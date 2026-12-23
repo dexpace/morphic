@@ -64,9 +64,12 @@ type listing struct {
 	depth   int
 }
 
+// segmentFolder folds one path segment as a volume compares names.
+type segmentFolder func(string) string
+
 // newListing indexes entries, already in byte order of name, folding each
 // name through fold.
-func newListing(entries []entry, fold func(string) string) *listing {
+func newListing(entries []entry, fold segmentFolder) *listing {
 	indexed := &listing{
 		byName:  make(map[string]int, len(entries)),
 		byFold:  make(map[string][]int, len(entries)),

@@ -79,7 +79,7 @@ type directoryUnderOtherSpelling struct {
 // Its rules follow the model on GitHub #2247.
 type judgement struct {
 	view   *snapshot
-	fold   func(string) string
+	fold   segmentFolder
 	held   map[string]heldArtifact
 	known  map[string]knownDigests
 	listed map[string]bool
@@ -359,7 +359,7 @@ func emptyDirectoriesFound(view *snapshot) map[string][]string {
 // path is folded once, and a prefix's fold is a slice of the path's, looked up
 // only where its length is one of empty's: a set of every prefix costs a
 // path's depth times its bytes.
-func directoriesNamed(view *snapshot, fold func(string) string, paths []string, empty map[string][]string) map[string]bool {
+func directoriesNamed(view *snapshot, fold segmentFolder, paths []string, empty map[string][]string) map[string]bool {
 	lengths := make(map[int]bool, len(empty))
 	for key := range empty {
 		lengths[len(key)] = true

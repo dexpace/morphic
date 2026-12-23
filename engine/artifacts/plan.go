@@ -442,7 +442,7 @@ func checkRecordSizes(encoded, encodedPending []byte) error {
 // there, which the listing shows, so a run cut again and again picks the names
 // the record holds rather than new ones. One of that many names and one more
 // is free.
-func temporaryNames(view *snapshot, fold func(string) string, held map[string]heldArtifact, known map[string]knownDigests, listed map[string]bool, writes []string) (map[string]string, error) {
+func temporaryNames(view *snapshot, fold segmentFolder, held map[string]heldArtifact, known map[string]knownDigests, listed map[string]bool, writes []string) (map[string]string, error) {
 	taken := make(map[string]map[string]bool)
 	take := func(spelled string) {
 		directory, name := split(spelled)

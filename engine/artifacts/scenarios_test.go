@@ -30,9 +30,9 @@ type modelGeneration struct {
 	files []modelFile
 }
 
-// gen returns a model generation of files, path then content in turn, each
-// marked but those plain names.
-func gen(label string, files []string, plain ...string) modelGeneration {
+// modelGenerationOf returns a model generation of files, path then content in
+// turn, each marked but those plain names.
+func modelGenerationOf(label string, files []string, plain ...string) modelGeneration {
 	held := modelGeneration{label: label}
 	for index := 0; index < len(files); index += 2 {
 		content := marked(files[index+1])
@@ -67,32 +67,32 @@ type modelScenario struct {
 // scenarios are the model's 26, sweep.py's SCEN, in its order.
 func modelScenarios() []modelScenario {
 	return []modelScenario{
-		{"change, add, drop", [3]modelGeneration{gen("1", []string{"a.go", "1", "b.go", "1"}), gen("2", []string{"a.go", "2", "c.go", "1"}), gen("3", []string{"c.go", "1"})}},
-		{"same files, other inputs", [3]modelGeneration{gen("1", []string{"a.go", "1"}), gen("2", []string{"a.go", "1"}), gen("3", []string{"a.go", "3", "b.json", "{}"}, "b.json")}},
-		{"plain file renamed in case", [3]modelGeneration{gen("1", []string{"Cfg.json", "1"}, "Cfg.json"), gen("2", []string{"cfg.json", "2"}, "cfg.json"), gen("3", []string{"z.go", "1"})}},
-		{"case rename, changed", [3]modelGeneration{gen("1", []string{"Setup.kt", "1"}), gen("2", []string{"SetUp.kt", "2"}), gen("3", []string{"SETUP.kt", "3"})}},
-		{"case rename, unchanged", [3]modelGeneration{gen("1", []string{"Setup.kt", "1"}), gen("2", []string{"SetUp.kt", "1"}), gen("3", []string{"Setup.kt", "1"})}},
-		{"case rename, then none held", [3]modelGeneration{gen("1", []string{"Setup.kt", "1", "z.go", "1"}), gen("2", []string{"SetUp.kt", "2", "z.go", "1"}), gen("3", []string{"z.go", "1"})}},
-		{"directory renamed in case", [3]modelGeneration{gen("1", []string{"Models/a.go", "1", "Models/b.go", "1"}), gen("2", []string{"models/a.go", "1", "models/b.go", "2"}), gen("3", []string{"MODELS/a.go", "1"})}},
-		{"nested directory renamed in case", [3]modelGeneration{gen("1", []string{"Api/Models/x.go", "1"}), gen("2", []string{"api/models/x.go", "1"}), gen("3", []string{"api/Models/y.go", "2"})}},
-		{"file to directory and back", [3]modelGeneration{gen("1", []string{"docs", "1"}), gen("2", []string{"docs/index", "2"}), gen("3", []string{"docs", "3"})}},
-		{"two deep, dropped", [3]modelGeneration{gen("1", []string{"a/b/c.go", "1", "z.go", "1"}), gen("2", []string{"z.go", "1"}), gen("3", []string{"a/b/c.go", "3"})}},
-		{"three deep, dropped", [3]modelGeneration{gen("1", []string{"a/b/c/d.go", "1", "a/x.go", "1"}), gen("2", []string{"a/x.go", "1"}), gen("3", []string{"q.go", "1"})}},
-		{"three deep, moved", [3]modelGeneration{gen("1", []string{"a/b/c/d.go", "1"}), gen("2", []string{"q.go", "1"}), gen("3", []string{"a/b/e.go", "1"})}},
-		{"three deep, to a file", [3]modelGeneration{gen("1", []string{"a/b/c/d.go", "1", "a/b/c/e.go", "1"}), gen("2", []string{"a/b", "2"}), gen("3", []string{"a", "3"})}},
-		{"siblings two deep", [3]modelGeneration{gen("1", []string{"a/b/c.go", "1", "a/d/e.go", "1"}), gen("2", []string{"a/d/e.go", "2"}), gen("3", []string{"a/b/f.go", "1"})}},
-		{"every file dropped", [3]modelGeneration{gen("1", []string{"a/b.go", "1", "c.go", "1"}), gen("2", nil), gen("3", []string{"a/b.go", "1"})}},
-		{"nested case rename, then none held", [3]modelGeneration{gen("1", []string{"a/b/Setup.kt", "1", "z.go", "1"}), gen("2", []string{"a/b/SetUp.kt", "2", "z.go", "1"}), gen("3", []string{"z.go", "1"})}},
-		{"nested case rename, then again", [3]modelGeneration{gen("1", []string{"a/b/Setup.kt", "1"}), gen("2", []string{"a/b/SetUp.kt", "2"}), gen("3", []string{"a/b/SETUP.kt", "2"})}},
-		{"directory and file renamed in case", [3]modelGeneration{gen("1", []string{"Api/Setup.kt", "1"}), gen("2", []string{"api/SetUp.kt", "1"}), gen("3", []string{"api/x/SetUp.kt", "3"})}},
-		{"three deep, top renamed in case, a file dropped", [3]modelGeneration{gen("1", []string{"A/b/c/d.go", "1", "A/b/e.go", "1"}), gen("2", []string{"a/b/e.go", "1"}), gen("3", []string{"a/b/c/d.go", "3", "a/b/e.go", "1"})}},
-		{"directory to file, nested, and back", [3]modelGeneration{gen("1", []string{"a/b/c.go", "1", "a/b/d/e.go", "1"}), gen("2", []string{"a/b", "2"}), gen("3", []string{"a/b/d", "3"})}},
-		{"a file where a directory goes, level by level", [3]modelGeneration{gen("1", []string{"a", "1"}), gen("2", []string{"a/b", "2"}), gen("3", []string{"a/b/c", "3"})}},
-		{"a directory past ASCII", [3]modelGeneration{gen("1", []string{"café/a.go", "1", "z.go", "1"}), gen("2", []string{"café/a.go", "2", "café/b.go", "1"}), gen("3", []string{"z.go", "1"})}},
-		{"a directory renamed in normalization", [3]modelGeneration{gen("1", []string{"café/a.go", "1"}), gen("2", []string{"café/a.go", "2"}), gen("3", []string{"café/a.go", "2"})}},
-		{"a file below, then its directory a file", [3]modelGeneration{gen("1", []string{"a/b", "1"}), gen("2", []string{"a", "2"}), gen("3", []string{"x", "3"})}},
-		{"a file, then another spelling of it as a directory", [3]modelGeneration{gen("1", []string{"a", "1"}), gen("2", []string{"A/b", "2"}), gen("3", []string{"a", "3"})}},
-		{"a file two deep, then elsewhere", [3]modelGeneration{gen("1", []string{"b/b", "1"}), gen("2", []string{"x", "2"}), gen("3", []string{"b/b", "3"})}},
+		{"change, add, drop", [3]modelGeneration{modelGenerationOf("1", []string{"a.go", "1", "b.go", "1"}), modelGenerationOf("2", []string{"a.go", "2", "c.go", "1"}), modelGenerationOf("3", []string{"c.go", "1"})}},
+		{"same files, other inputs", [3]modelGeneration{modelGenerationOf("1", []string{"a.go", "1"}), modelGenerationOf("2", []string{"a.go", "1"}), modelGenerationOf("3", []string{"a.go", "3", "b.json", "{}"}, "b.json")}},
+		{"plain file renamed in case", [3]modelGeneration{modelGenerationOf("1", []string{"Cfg.json", "1"}, "Cfg.json"), modelGenerationOf("2", []string{"cfg.json", "2"}, "cfg.json"), modelGenerationOf("3", []string{"z.go", "1"})}},
+		{"case rename, changed", [3]modelGeneration{modelGenerationOf("1", []string{"Setup.kt", "1"}), modelGenerationOf("2", []string{"SetUp.kt", "2"}), modelGenerationOf("3", []string{"SETUP.kt", "3"})}},
+		{"case rename, unchanged", [3]modelGeneration{modelGenerationOf("1", []string{"Setup.kt", "1"}), modelGenerationOf("2", []string{"SetUp.kt", "1"}), modelGenerationOf("3", []string{"Setup.kt", "1"})}},
+		{"case rename, then none held", [3]modelGeneration{modelGenerationOf("1", []string{"Setup.kt", "1", "z.go", "1"}), modelGenerationOf("2", []string{"SetUp.kt", "2", "z.go", "1"}), modelGenerationOf("3", []string{"z.go", "1"})}},
+		{"directory renamed in case", [3]modelGeneration{modelGenerationOf("1", []string{"Models/a.go", "1", "Models/b.go", "1"}), modelGenerationOf("2", []string{"models/a.go", "1", "models/b.go", "2"}), modelGenerationOf("3", []string{"MODELS/a.go", "1"})}},
+		{"nested directory renamed in case", [3]modelGeneration{modelGenerationOf("1", []string{"Api/Models/x.go", "1"}), modelGenerationOf("2", []string{"api/models/x.go", "1"}), modelGenerationOf("3", []string{"api/Models/y.go", "2"})}},
+		{"file to directory and back", [3]modelGeneration{modelGenerationOf("1", []string{"docs", "1"}), modelGenerationOf("2", []string{"docs/index", "2"}), modelGenerationOf("3", []string{"docs", "3"})}},
+		{"two deep, dropped", [3]modelGeneration{modelGenerationOf("1", []string{"a/b/c.go", "1", "z.go", "1"}), modelGenerationOf("2", []string{"z.go", "1"}), modelGenerationOf("3", []string{"a/b/c.go", "3"})}},
+		{"three deep, dropped", [3]modelGeneration{modelGenerationOf("1", []string{"a/b/c/d.go", "1", "a/x.go", "1"}), modelGenerationOf("2", []string{"a/x.go", "1"}), modelGenerationOf("3", []string{"q.go", "1"})}},
+		{"three deep, moved", [3]modelGeneration{modelGenerationOf("1", []string{"a/b/c/d.go", "1"}), modelGenerationOf("2", []string{"q.go", "1"}), modelGenerationOf("3", []string{"a/b/e.go", "1"})}},
+		{"three deep, to a file", [3]modelGeneration{modelGenerationOf("1", []string{"a/b/c/d.go", "1", "a/b/c/e.go", "1"}), modelGenerationOf("2", []string{"a/b", "2"}), modelGenerationOf("3", []string{"a", "3"})}},
+		{"siblings two deep", [3]modelGeneration{modelGenerationOf("1", []string{"a/b/c.go", "1", "a/d/e.go", "1"}), modelGenerationOf("2", []string{"a/d/e.go", "2"}), modelGenerationOf("3", []string{"a/b/f.go", "1"})}},
+		{"every file dropped", [3]modelGeneration{modelGenerationOf("1", []string{"a/b.go", "1", "c.go", "1"}), modelGenerationOf("2", nil), modelGenerationOf("3", []string{"a/b.go", "1"})}},
+		{"nested case rename, then none held", [3]modelGeneration{modelGenerationOf("1", []string{"a/b/Setup.kt", "1", "z.go", "1"}), modelGenerationOf("2", []string{"a/b/SetUp.kt", "2", "z.go", "1"}), modelGenerationOf("3", []string{"z.go", "1"})}},
+		{"nested case rename, then again", [3]modelGeneration{modelGenerationOf("1", []string{"a/b/Setup.kt", "1"}), modelGenerationOf("2", []string{"a/b/SetUp.kt", "2"}), modelGenerationOf("3", []string{"a/b/SETUP.kt", "2"})}},
+		{"directory and file renamed in case", [3]modelGeneration{modelGenerationOf("1", []string{"Api/Setup.kt", "1"}), modelGenerationOf("2", []string{"api/SetUp.kt", "1"}), modelGenerationOf("3", []string{"api/x/SetUp.kt", "3"})}},
+		{"three deep, top renamed in case, a file dropped", [3]modelGeneration{modelGenerationOf("1", []string{"A/b/c/d.go", "1", "A/b/e.go", "1"}), modelGenerationOf("2", []string{"a/b/e.go", "1"}), modelGenerationOf("3", []string{"a/b/c/d.go", "3", "a/b/e.go", "1"})}},
+		{"directory to file, nested, and back", [3]modelGeneration{modelGenerationOf("1", []string{"a/b/c.go", "1", "a/b/d/e.go", "1"}), modelGenerationOf("2", []string{"a/b", "2"}), modelGenerationOf("3", []string{"a/b/d", "3"})}},
+		{"a file where a directory goes, level by level", [3]modelGeneration{modelGenerationOf("1", []string{"a", "1"}), modelGenerationOf("2", []string{"a/b", "2"}), modelGenerationOf("3", []string{"a/b/c", "3"})}},
+		{"a directory past ASCII", [3]modelGeneration{modelGenerationOf("1", []string{"café/a.go", "1", "z.go", "1"}), modelGenerationOf("2", []string{"café/a.go", "2", "café/b.go", "1"}), modelGenerationOf("3", []string{"z.go", "1"})}},
+		{"a directory renamed in normalization", [3]modelGeneration{modelGenerationOf("1", []string{"café/a.go", "1"}), modelGenerationOf("2", []string{"café/a.go", "2"}), modelGenerationOf("3", []string{"café/a.go", "2"})}},
+		{"a file below, then its directory a file", [3]modelGeneration{modelGenerationOf("1", []string{"a/b", "1"}), modelGenerationOf("2", []string{"a", "2"}), modelGenerationOf("3", []string{"x", "3"})}},
+		{"a file, then another spelling of it as a directory", [3]modelGeneration{modelGenerationOf("1", []string{"a", "1"}), modelGenerationOf("2", []string{"A/b", "2"}), modelGenerationOf("3", []string{"a", "3"})}},
+		{"a file two deep, then elsewhere", [3]modelGeneration{modelGenerationOf("1", []string{"b/b", "1"}), modelGenerationOf("2", []string{"x", "2"}), modelGenerationOf("3", []string{"b/b", "3"})}},
 	}
 }
 
@@ -166,7 +166,7 @@ func rootsOf(generations [3]modelGeneration, encoded encodings) []modelRoot {
 	}
 	later := laterPath(generations)
 	directories := directoriesOf(every)
-	topDirs := slices.DeleteFunc(slices.Clone(directories), func(directoryPath string) bool { return strings.Contains(directoryPath, "/") })
+	topDirectories := slices.DeleteFunc(slices.Clone(directories), func(directoryPath string) bool { return strings.Contains(directoryPath, "/") })
 	roots := []modelRoot{
 		{"empty", nil},
 		{"an owner's files beside", []modelFile{fileAt("README.md", "mine"), fileAt("notes/todo.txt", "mine")}},
@@ -182,10 +182,10 @@ func rootsOf(generations [3]modelGeneration, encoded encodings) []modelRoot {
 		{"another target's manifest", []modelFile{fileAt(manifest.FileName, encoded.foreignManifest), fileAt("k/a.kt", marked("k"))}},
 		{"an owner's empty directory in each directory", consistent(append(each(directories, func(directoryPath string) modelFile { return directoryAt(directoryPath + "/EMPTY/x") }), directoryAt("keep/empty")))},
 		{"an owner's empty directories at every path", consistent(each(every, func(entry modelFile) modelFile { return directoryAt(entry.path + "/sub") }))},
-		{"an empty directory under another spelling of each", consistent(each(topDirs, func(directoryPath string) modelFile { return directoryAt(swapCase(directoryPath)) }))},
-		{"an owner's file under another spelling of each directory", consistent(each(topDirs, func(directoryPath string) modelFile { return fileAt(swapCase(directoryPath)+"/mine.txt", "mine") }))},
-		{"an owner's file named as another spelling of each directory", consistent(each(topDirs, func(directoryPath string) modelFile { return fileAt(swapCase(directoryPath), "mine") }))},
-		{"an owner's file under another normalization of each directory", consistent(otherNormalizations(topDirs))},
+		{"an empty directory under another spelling of each", consistent(each(topDirectories, func(directoryPath string) modelFile { return directoryAt(swapCase(directoryPath)) }))},
+		{"an owner's file under another spelling of each directory", consistent(each(topDirectories, func(directoryPath string) modelFile { return fileAt(swapCase(directoryPath)+"/mine.txt", "mine") }))},
+		{"an owner's file named as another spelling of each directory", consistent(each(topDirectories, func(directoryPath string) modelFile { return fileAt(swapCase(directoryPath), "mine") }))},
+		{"an owner's file under another normalization of each directory", consistent(otherNormalizations(topDirectories))},
 	}
 	if firstPath != "" {
 		roots = append(roots,

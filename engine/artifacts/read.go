@@ -57,7 +57,7 @@ func (r *reader) fold(segment string) string {
 
 // foldPath returns spelled folded segment by segment through fold, as a
 // volume compares a path.
-func foldPath(fold func(string) string, spelled string) string {
+func foldPath(fold segmentFolder, spelled string) string {
 	folded, _ := foldedPrefixes(fold, spelled, nil)
 	return folded
 }
@@ -66,7 +66,7 @@ func foldPath(fold func(string) string, spelled string) string {
 // ends where each of its prefixes ends in spelled and in the fold, so a
 // prefix's fold is a slice of the one string rather than a string of its
 // own: spelling every prefix whole costs the path's depth times its bytes.
-func foldedPrefixes(fold func(string) string, spelled string, ends []prefixEnd) (string, []prefixEnd) {
+func foldedPrefixes(fold segmentFolder, spelled string, ends []prefixEnd) (string, []prefixEnd) {
 	var folded strings.Builder
 	folded.Grow(len(spelled))
 	start := 0
@@ -95,13 +95,13 @@ func (r *reader) list(ctx context.Context, directory string) (*listing, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	dirEntries, err := r.volume.ReadDir(ctx, volumeName(directory), maxListedEntries)
+	directoryEntries, err := r.volume.ReadDir(ctx, volumeName(directory), maxListedEntries)
 	if err != nil {
 		return nil, fmt.Errorf("list %s: %w", pathquote.Quote(volumeName(directory)), err)
 	}
-	entries := make([]entry, len(dirEntries))
-	for index, dirEntry := range dirEntries {
-		entries[index] = entry{name: dirEntry.Name(), kind: kindOf(dirEntry.Type())}
+	entries := make([]entry, len(directoryEntries))
+	for index, directoryEntry := range directoryEntries {
+		entries[index] = entry{name: directoryEntry.Name(), kind: kindOf(directoryEntry.Type())}
 	}
 	listed := newListing(entries, r.fold)
 	listed.actual = directory

@@ -471,23 +471,23 @@ func TestPlan_StopsReadingRecordsAfterACancel(t *testing.T) {
 	}
 }
 
-// stubCancelledAtEmptyDirLstat cancels the run when Lstat describes target
+// stubCancelledAtEmptyDirectoryLstat cancels the run when Lstat describes target
 // after the pending manifest has landed, counting ReadDir calls made then.
-type stubCancelledAtEmptyDirLstat struct {
+type stubCancelledAtEmptyDirectoryLstat struct {
 	*fakeMemoryVolume
 	cancel               context.CancelFunc
 	target               string
 	readDirsAfterPending int
 }
 
-func (v *stubCancelledAtEmptyDirLstat) Lstat(name string) (fs.FileInfo, error) {
+func (v *stubCancelledAtEmptyDirectoryLstat) Lstat(name string) (fs.FileInfo, error) {
 	if v.pendingLanded && name == v.target {
 		v.cancel()
 	}
 	return v.fakeMemoryVolume.Lstat(name)
 }
 
-func (v *stubCancelledAtEmptyDirLstat) ReadDir(ctx context.Context, name string, limit int) ([]fs.DirEntry, error) {
+func (v *stubCancelledAtEmptyDirectoryLstat) ReadDir(ctx context.Context, name string, limit int) ([]fs.DirEntry, error) {
 	if v.pendingLanded {
 		v.readDirsAfterPending++
 	}
@@ -505,7 +505,7 @@ func TestApply_StopsBeforeCheckingEmptyDirectoryAfterACancel(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
-	stub := &stubCancelledAtEmptyDirLstat{fakeMemoryVolume: memory, cancel: cancel, target: "old"}
+	stub := &stubCancelledAtEmptyDirectoryLstat{fakeMemoryVolume: memory, cancel: cancel, target: "old"}
 	open := func(string) (artifacts.Volume, error) { return stub, nil }
 	err := artifacts.ApplyOn(ctx, open, refuseToCreate, plan)
 	require.ErrorIs(t, err, context.Canceled)
@@ -531,16 +531,16 @@ func TestApply_StopsCheckingContentAfterACancel(t *testing.T) {
 	assert.Equal(t, 3, ctx.Calls)
 }
 
-// stubCancelledAtMakeDirsLstat cancels the run on the first directory Lstat in
+// stubCancelledAtMakeDirectoriesLstat cancels the run on the first directory Lstat in
 // makeDirectoriesFor, counting directory Lstats made then.
-type stubCancelledAtMakeDirsLstat struct {
+type stubCancelledAtMakeDirectoriesLstat struct {
 	*fakeMemoryVolume
 	cancel    context.CancelFunc
 	writePath string
 	lstats    int
 }
 
-func (v *stubCancelledAtMakeDirsLstat) Lstat(name string) (fs.FileInfo, error) {
+func (v *stubCancelledAtMakeDirectoriesLstat) Lstat(name string) (fs.FileInfo, error) {
 	if v.pendingLanded && name != v.writePath {
 		v.lstats++
 		v.cancel()
@@ -558,7 +558,7 @@ func TestApply_StopsMakingDirectoriesAfterACancel(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
-	stub := &stubCancelledAtMakeDirsLstat{fakeMemoryVolume: memory, cancel: cancel, writePath: "a/b/c/d.go"}
+	stub := &stubCancelledAtMakeDirectoriesLstat{fakeMemoryVolume: memory, cancel: cancel, writePath: "a/b/c/d.go"}
 	open := func(string) (artifacts.Volume, error) { return stub, nil }
 	err := artifacts.ApplyOn(ctx, open, refuseToCreate, plan)
 	require.ErrorIs(t, err, context.Canceled)

@@ -196,7 +196,7 @@ func sharedDirectories(one, other string) int {
 
 // directoryBeneath returns the directory segment names in holder, judging
 // every entry of holder that folds as it does and is not its own name.
-func (t *step3Tree) directoryBeneath(fold func(string) string, holder directoryAbove, segment string) directoryAbove {
+func (t *step3Tree) directoryBeneath(fold segmentFolder, holder directoryAbove, segment string) directoryAbove {
 	if holder.listing == nil || holder.inTheWay != "" {
 		return holder
 	}

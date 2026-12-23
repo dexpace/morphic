@@ -414,8 +414,8 @@ func writeArtifact(ctx context.Context, opened volume, write plannedWrite, check
 
 // removeDirectoryAt removes the directory at spelled and every directory
 // under it, deepest first, each by a removal refusing one holding anything,
-// once a walk on its own stack, held to maxWalkDepth, finds nothing but
-// directories there.
+// once a walk on its own stack, held to maxWalkDepth and maxListedEntries
+// directories in all, finds nothing but directories there.
 func removeDirectoryAt(ctx context.Context, opened volume, spelled string) error {
 	type frame struct {
 		directory string
@@ -440,6 +440,9 @@ func removeDirectoryAt(ctx context.Context, opened volume, spelled string) error
 		for _, listed := range entries {
 			if !listed.IsDir() {
 				return fmt.Errorf("%s holds %s, in the way of a write: %w", pathquote.Quote(spelled), pathquote.Quote(listed.Name()), ErrRootMoved)
+			}
+			if len(directories)+len(stack) >= maxListedEntries {
+				return fmt.Errorf("%s holds more than %d directories: %w", pathquote.Quote(spelled), maxListedEntries, errPastBounds)
 			}
 			stack = append(stack, frame{directory: top.directory + "/" + listed.Name(), depth: top.depth + 1})
 		}

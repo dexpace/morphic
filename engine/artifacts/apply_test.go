@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -527,4 +528,82 @@ func TestApply_RemovesEveryEmptyDirectoryAtAWritesPath(t *testing.T) {
 	memory.directory("docs/a")
 	require.NoError(t, applyOn(context.Background(), memory, plan))
 	assert.Equal(t, marked("2"), string(memory.entries["docs"].content))
+}
+
+// stubDirectoryEntry is a virtual directory entry returned by
+// stubWideEmptyTree.
+type stubDirectoryEntry struct {
+	name string
+}
+
+func (e *stubDirectoryEntry) Name() string             { return e.name }
+func (*stubDirectoryEntry) IsDir() bool                { return true }
+func (*stubDirectoryEntry) Type() fs.FileMode          { return fs.ModeDir }
+func (*stubDirectoryEntry) Info() (fs.FileInfo, error) { return nil, fs.ErrNotExist }
+
+// stubWideEmptyTree is a memory volume whose "docs" directory holds a shallow
+// tree of empty subdirectories past MaxListedEntries in total, with each
+// directory's own listing within MaxListedEntries. If ReadDir calls pass
+// safetyLimit, it cancels the context so an unbounded walk stops promptly.
+type stubWideEmptyTree struct {
+	*fakeMemoryVolume
+	cancel       context.CancelFunc
+	top          []fs.DirEntry
+	children     []fs.DirEntry
+	readDirCalls int
+	safetyLimit  int
+}
+
+func (v *stubWideEmptyTree) ReadDir(ctx context.Context, name string, limit int) ([]fs.DirEntry, error) {
+	if name != "docs" && !strings.HasPrefix(name, "docs/") {
+		return v.fakeMemoryVolume.ReadDir(ctx, name, limit)
+	}
+	v.readDirCalls++
+	if v.readDirCalls > v.safetyLimit {
+		v.cancel()
+		return nil, nil
+	}
+	switch strings.Count(name, "/") {
+	case 0:
+		return v.top, nil
+	case 1, 2:
+		return v.children, nil
+	default:
+		return nil, nil
+	}
+}
+
+// TestApply_RefusesADirectoryTreePastTheDirectoryBound holds
+// removeDirectoryAt to refusing an empty directory tree holding more than
+// MaxListedEntries directories in total, even when depth stays well below
+// MaxWalkDepth and every directory's own listing stays within
+// MaxListedEntries.
+func TestApply_RefusesADirectoryTreePastTheDirectoryBound(t *testing.T) {
+	t.Parallel()
+	memory := newFakeMemoryVolume(false)
+	memory.directory("docs")
+	plan := plannedOver(t, memory, map[string]string{"docs": "1"})
+
+	const fanout = artifacts.MaxListedEntries / 2
+	entries := make([]stubDirectoryEntry, fanout)
+	children := make([]fs.DirEntry, fanout)
+	for index := range fanout {
+		entries[index].name = strconv.Itoa(index)
+		children[index] = &entries[index]
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
+	stub := &stubWideEmptyTree{
+		fakeMemoryVolume: memory,
+		cancel:           cancel,
+		top:              []fs.DirEntry{&stubDirectoryEntry{name: "a"}, &stubDirectoryEntry{name: "b"}},
+		children:         children,
+		safetyLimit:      2000,
+	}
+	err := artifacts.ApplyOn(ctx, func(string) (artifacts.Volume, error) { return stub, nil }, refuseToCreate, plan)
+	require.ErrorIs(t, err, artifacts.ErrPastBounds)
+	assert.ErrorContains(t, err, "holds more than 1048576 directories")
+	assert.LessOrEqual(t, stub.readDirCalls, 1026)
+	assert.True(t, memory.entries["docs"].mode.IsDir(), "a walk past the bound removes nothing")
 }
