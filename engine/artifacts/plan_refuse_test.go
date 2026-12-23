@@ -307,6 +307,21 @@ func TestPlan_HoldsAPathToTheWalksDepth(t *testing.T) {
 	require.ErrorIs(t, err, artifacts.ErrPastBounds, "a held path past the bound")
 }
 
+// TestPlan_RefusesARecordPlanningCouldNotReadBack holds a plan whose manifest
+// would pass the bytes planning reads of one to a Go error past planning's
+// bounds, with nothing to write, so no run leaves a root the next cannot plan.
+func TestPlan_RefusesARecordPlanningCouldNotReadBack(t *testing.T) {
+	t.Parallel()
+	long := inputs
+	long.Doc = strings.Repeat("d", artifacts.MaxManifestBytes)
+	planned, findings, err := artifacts.PlanOn(context.Background(), newMemoryVolume(false).opener(), testRoot,
+		generationHolding(map[string]string{"a.go": "1"}), long)
+	require.ErrorIs(t, err, artifacts.ErrPastBounds)
+	assert.ErrorContains(t, err, `plan "go" under "/sdk": morphic.manifest.json would hold `)
+	assert.Nil(t, findings)
+	assert.Empty(t, artifacts.Describe(planned).Writes)
+}
+
 // TestPlan_NamesTheFirstOfThePathsPastTheWalksDepth holds the path a plan is
 // refused for to the first in byte order of those too deep, on every run.
 func TestPlan_NamesTheFirstOfThePathsPastTheWalksDepth(t *testing.T) {

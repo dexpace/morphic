@@ -19,9 +19,9 @@ import (
 	"github.com/dexpace/morphic/pathquote"
 )
 
-// encodedValue is one value of an encoded configuration. It knows the object
-// it is a member of and its name there, so a pointer is spelled only for a
-// value the report names.
+// encodedValue is one value of an encoded configuration, or the document that
+// holds it. It knows the object it is a member of and its name there, so a
+// pointer is spelled only for a value the report names.
 type encodedValue struct {
 	parent *encodedValue
 	name   string
@@ -130,7 +130,8 @@ func (e *encoding) record(offset int64, value reflect.Value) {
 	e.types = append(e.types, writtenType{offset: offset, goType: value.Type(), awaitsHeld: awaitsHeld})
 }
 
-// tree reads the encoding once, token by token, to its tree: an object member
+// tree reads the encoding once, token by token, to its tree, whose document
+// holds the configuration as an object holds its one member: an object member
 // by member, and anything else whole. The decoder keeps the stack, so a value's
 // depth costs no call depth and no object is read twice.
 func (e encoding) tree() (*encodedValue, error) {
@@ -146,8 +147,6 @@ func (e encoding) tree() (*encodedValue, error) {
 		}
 		return types[0].goType
 	}
-	// document holds the root as an object holds a member, so every value is
-	// placed alike.
 	document := &encodedValue{}
 	open := []openObject{{value: document}}
 	var name string
@@ -182,12 +181,10 @@ func (e encoding) tree() (*encodedValue, error) {
 			}
 		}
 	}
-	if !errors.Is(err, io.EOF) {
-		return nil, err
+	if errors.Is(err, io.EOF) {
+		err = nil
 	}
-	root := document.members[0]
-	root.parent = nil
-	return root, nil
+	return document, err
 }
 
 // openObject is an object whose members are being read, begun at start.
@@ -218,27 +215,25 @@ type position struct {
 func changesBetween(before, after encoding) ([]defaultChange, error) {
 	beforeTree, beforeErr := before.tree()
 	afterTree, afterErr := after.tree()
-	if err := errors.Join(beforeErr, afterErr); err != nil {
-		return nil, err
-	}
 	var changes []defaultChange
-	pending := []position{{before: beforeTree, after: afterTree}}
-	for len(pending) > 0 {
+	pending := position{before: beforeTree, after: afterTree}.appendMembers(nil)
+	// One error ends the walk, wherever it came from: a tree's never does, since
+	// the encoder's text decodes, and a zero that does not encode does.
+	err := errors.Join(beforeErr, afterErr)
+	for err == nil && len(pending) > 0 {
 		at := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
 		if at.isWalkedByMember() {
 			pending = at.appendMembers(pending)
 			continue
 		}
-		change, differs, err := at.change()
-		if err != nil {
-			return nil, err
-		}
-		if differs {
+		var change defaultChange
+		var differs bool
+		if change, differs, err = at.change(); differs {
 			changes = append(changes, change)
 		}
 	}
-	return changes, nil
+	return changes, err
 }
 
 // isWalkedByMember reports whether the report reads the position member by
@@ -346,10 +341,11 @@ func (v *encodedValue) objectMembers() []*encodedValue {
 	return v.members
 }
 
-// pointer spells the value's JSON pointer from its names up to the root.
+// pointer spells the value's JSON pointer from its names up to the
+// configuration, which the tree's document alone holds.
 func (v *encodedValue) pointer() jsontext.Pointer {
 	var names []string
-	for at := v; at.parent != nil; at = at.parent {
+	for at := v; at.parent.parent != nil; at = at.parent {
 		names = append(names, at.name)
 	}
 	var pointer jsontext.Pointer

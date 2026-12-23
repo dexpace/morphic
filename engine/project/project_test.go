@@ -127,7 +127,7 @@ func TestDecode_RefusesWhatIsNoProject(t *testing.T) {
 		{name: "a version past the last", raw: []byte(`{"version":2,"plan":{"version":1}}`), want: options.ErrNewerVersion},
 		{name: "an unknown member", raw: []byte(`{"version":1,"plan":{"version":1},"output":"x"}`)},
 		{name: "a member in another case", raw: []byte(`{"version":1,"Plan":{"version":1}}`)},
-		{name: "no plan", raw: []byte(`{"version":1}`), contains: `no "plan"`},
+		{name: "no plan", raw: []byte(`{"version":1}`), contains: `no "plan" member, so no policy anyone chose; write "plan": {"version": 1}`},
 		{name: "a null plan", raw: []byte(`{"version":1,"plan":null}`), want: options.ErrNullMember},
 		{name: "a plan stating no version", raw: []byte(`{"version":1,"plan":{}}`), want: options.ErrNoVersion},
 		{name: "a plan member it does not know", raw: []byte(`{"version":1,"plan":{"version":1,"x":1}}`),
