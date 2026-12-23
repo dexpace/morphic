@@ -65,9 +65,9 @@ func readRecord(ctx context.Context, opened volume, name string) (record, error)
 		return record{kind: kind}, nil
 	}
 	if name == manifest.PendingTemporaryName {
-		digest, _, err := digestOf(ctx, opened, name, make([]byte, digestBufferBytes))
-		if err != nil {
-			return record{}, err
+		digest, _, digestErr := digestOf(ctx, opened, name, make([]byte, digestBufferBytes))
+		if digestErr != nil {
+			return record{}, digestErr
 		}
 		return record{digest: digest, kind: kindFile}, nil
 	}

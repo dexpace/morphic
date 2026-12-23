@@ -92,8 +92,8 @@ func TestPlan_RefusesARootHoldingNoManifestOfItsTarget(t *testing.T) {
 }
 
 // TestPlan_RefusesWhatItsCallerMustNotHandIt holds Plan to refusing a nil or
-// done context, a relative root, a generation naming no target and inputs
-// with an empty field, before it reads anything.
+// done context, a relative or uncleaned root, a generation naming no target
+// and inputs with an empty field, before it reads anything.
 func TestPlan_RefusesWhatItsCallerMustNotHandIt(t *testing.T) {
 	t.Parallel()
 	done, cancel := context.WithCancel(context.Background())
@@ -111,6 +111,10 @@ func TestPlan_RefusesWhatItsCallerMustNotHandIt(t *testing.T) {
 		{name: "nil context", context: "nil", root: testRoot, held: held, inputs: inputs, contains: "nil context"},
 		{name: "done context", context: "done", root: testRoot, held: held, inputs: inputs, contains: "canceled"},
 		{name: "relative root", root: "sdk", held: held, inputs: inputs, contains: "not absolute"},
+		{name: "root with parent segment", root: "/a/../sdk", held: held, inputs: inputs, contains: "not clean"},
+		{name: "root with trailing slash", root: "/sdk/", held: held, inputs: inputs, contains: "not clean"},
+		{name: "root with dot segment", root: "/a/./sdk", held: held, inputs: inputs, contains: "not clean"},
+		{name: "root with repeated slash", root: "/a//sdk", held: held, inputs: inputs, contains: "not clean"},
 		{name: "no target", root: testRoot, held: emitters.Generation{}, inputs: inputs, contains: `plan "" under "/sdk": target key: segment "" is empty`},
 		{name: "no document digest", root: testRoot, held: held,
 			inputs: manifest.Inputs{Plan: "p", Emitter: "e", Config: "c"}, contains: "an input is empty"},

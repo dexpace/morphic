@@ -28,10 +28,10 @@ type knownDigests struct {
 
 // recordedTemporaryOnly reports whether spelled is listed only as a temporary
 // name an earlier pending manifest records, held by no artifact.
-func (j *judgement) recordedTemporaryOnly(spelled string) bool {
-	_, held := j.held[spelled]
-	known := j.known[spelled]
-	return !held && known.every && len(known.digests) == 0
+func recordedTemporaryOnly(held map[string]heldArtifact, known map[string]knownDigests, spelled string) bool {
+	_, isHeld := held[spelled]
+	knownAt := known[spelled]
+	return !isHeld && knownAt.every && len(knownAt.digests) == 0
 }
 
 // rewrites reports whether the plan writes spelled or finds it fresh, so
@@ -117,14 +117,11 @@ func (j *judgement) read(spelled string) resolution {
 	resolved := j.view.resolve(spelled)
 	seen := observation{kind: resolved.kind}
 	if resolved.kind == kindFile {
-		seen.digest = j.digestAt(resolved.actual)
+		seen.digest = j.view.files[resolved.actual].digest
 	}
 	j.observed[spelled] = seen
 	return resolved
 }
-
-// digestAt returns the digest read at the actual file.
-func (j *judgement) digestAt(actual string) string { return j.view.files[actual].digest }
 
 // write plans spelled's artifact written.
 func (j *judgement) write(spelled string) {
@@ -238,7 +235,7 @@ func (j *judgement) judgeDropped(spelled string, known knownDigests) {
 	resolved := j.read(spelled)
 	switch resolved.kind {
 	case kindFile:
-		if known.holds(j.digestAt(resolved.actual)) {
+		if known.holds(j.view.files[resolved.actual].digest) {
 			j.prune(spelled, resolved.actual)
 			return
 		}
@@ -265,7 +262,7 @@ func (j *judgement) judgeSpellings(held string, others []string, known knownDige
 		listedAt[resolved[spelled].actual] = listedAt[resolved[spelled].actual] || j.listed[spelled]
 	}
 	for _, spelled := range paths {
-		if at := resolved[spelled]; !j.mayReplace(at, j.held[held], known, listedAt[at.actual]) {
+		if at := resolved[spelled]; !mayReplace(j.view.files, at, j.held[held], known, listedAt[at.actual]) {
 			j.refuse(held, at.actual)
 			return
 		}
@@ -295,12 +292,12 @@ func (j *judgement) judgeSpellings(held string, others []string, known knownDige
 // resolved to leaves the artifact's write free to replace it: a file of the
 // generation's, or anything but a file, a link or one above the path. listed
 // says whether a listed spelling answers with the same entry.
-func (j *judgement) mayReplace(at resolution, artifact heldArtifact, known knownDigests, listed bool) bool {
+func mayReplace(files map[string]fileRead, at resolution, artifact heldArtifact, known knownDigests, listed bool) bool {
 	switch at.kind {
 	case kindOther, kindOtherAbove:
 		return false
 	case kindFile:
-		file := j.view.files[at.actual]
+		file := files[at.actual]
 		return file.digest == artifact.digest || known.holds(file.digest) || !listed && artifact.header.Marked(file.head)
 	default:
 		return true
@@ -317,7 +314,7 @@ func (j *judgement) pruneSpellings(others []string, resolved map[string]resoluti
 			continue
 		}
 		if !j.listed[spelled] {
-			j.unlistedRead[spelled] = j.digestAt(at.actual)
+			j.unlistedRead[spelled] = j.view.files[at.actual].digest
 		}
 		j.prune(spelled, at.actual)
 	}
@@ -327,11 +324,12 @@ func (j *judgement) pruneSpellings(others []string, resolved map[string]resoluti
 // another spelling of a path held or listed, or of a directory one of those
 // passes through: one a volume that ignores case would answer that path with.
 func (j *judgement) dropEmptySpellings() {
-	empty := j.emptyDirectoriesFound()
+	empty := emptyDirectoriesFound(j.view)
 	if len(empty) == 0 {
 		return
 	}
-	named := j.directoriesNamed(empty)
+	paths := slices.Concat(slices.Collect(maps.Keys(j.held)), slices.Collect(maps.Keys(j.listed)))
+	named := directoriesNamed(j.view, j.fold, paths, empty)
 	for _, key := range slices.Sorted(maps.Keys(empty)) {
 		for _, actual := range empty[key] {
 			if !named[actual] {
@@ -343,11 +341,11 @@ func (j *judgement) dropEmptySpellings() {
 
 // emptyDirectoriesFound returns each empty directory standing at a folded path
 // a held or listed path passes through, by its actual path, under that fold.
-func (j *judgement) emptyDirectoriesFound() map[string][]string {
+func emptyDirectoriesFound(view *snapshot) map[string][]string {
 	empty := make(map[string][]string)
-	for key, entries := range j.view.found {
+	for key, entries := range view.found {
 		for _, found := range entries {
-			if found.kind == kindDirectory && len(j.view.listingAt(found.actual).entries) == 0 {
+			if found.kind == kindDirectory && len(view.listingAt(found.actual).entries) == 0 {
 				empty[key] = append(empty[key], found.actual)
 			}
 		}
@@ -356,28 +354,28 @@ func (j *judgement) emptyDirectoriesFound() map[string][]string {
 }
 
 // directoriesNamed returns the actual path of each directory that a prefix of
-// a held or listed path names, of those prefixes folding to a path empty holds:
+// a path in paths names, of those prefixes folding to a path empty holds:
 // each is resolved once, not compared with every directory folding alike. Each
 // path is folded once, and a prefix's fold is a slice of the path's, looked up
 // only where its length is one of empty's: a set of every prefix costs a
 // path's depth times its bytes.
-func (j *judgement) directoriesNamed(empty map[string][]string) map[string]bool {
+func directoriesNamed(view *snapshot, fold func(string) string, paths []string, empty map[string][]string) map[string]bool {
 	lengths := make(map[int]bool, len(empty))
 	for key := range empty {
 		lengths[len(key)] = true
 	}
 	named, resolved := make(map[string]bool), make(map[string]bool)
 	ends := make([]prefixEnd, 0, maxWalkDepth)
-	for _, spelled := range slices.Concat(slices.Collect(maps.Keys(j.held)), slices.Collect(maps.Keys(j.listed))) {
+	for _, spelled := range paths {
 		var folded string
-		folded, ends = foldedPrefixes(j.fold, spelled, ends[:0])
+		folded, ends = foldedPrefixes(fold, spelled, ends[:0])
 		for _, end := range ends {
 			key, prefix := folded[:end.folded], spelled[:end.spelled]
 			if !lengths[len(key)] || len(empty[key]) == 0 || resolved[prefix] {
 				continue
 			}
 			resolved[prefix] = true
-			if directory := j.view.resolve(prefix); directory.named {
+			if directory := view.resolve(prefix); directory.named {
 				named[directory.actual] = true
 			}
 		}

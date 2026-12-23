@@ -173,7 +173,7 @@ func (j *judgement) judgeDirectoriesAbove(tree *step3Tree) {
 			if len(above) > 0 {
 				holder = above[len(above)-1]
 			}
-			above = append(above, j.directoryBeneath(tree, holder, segment))
+			above = append(above, tree.directoryBeneath(j.fold, holder, segment))
 		}
 		if len(above) > 0 && above[len(above)-1].inTheWay != "" {
 			j.refuse(spelled, above[len(above)-1].inTheWay)
@@ -196,18 +196,18 @@ func sharedDirectories(one, other string) int {
 
 // directoryBeneath returns the directory segment names in holder, judging
 // every entry of holder that folds as it does and is not its own name.
-func (j *judgement) directoryBeneath(tree *step3Tree, holder directoryAbove, segment string) directoryAbove {
+func (t *step3Tree) directoryBeneath(fold func(string) string, holder directoryAbove, segment string) directoryAbove {
 	if holder.listing == nil || holder.inTheWay != "" {
 		return holder
 	}
 	own, isListed := holder.listing.lookup(segment)
 	isNamed := isListed && holder.listing.names(own, segment)
-	for _, index := range holder.listing.byFold[j.fold(segment)] {
-		if (!isNamed || index != own) && !tree.removed(holder.listing, index) {
+	for _, index := range holder.listing.byFold[fold(segment)] {
+		if (!isNamed || index != own) && !t.removed(holder.listing, index) {
 			return directoryAbove{inTheWay: join(holder.listing.actual, holder.listing.entries[index].name)}
 		}
 	}
-	if !isListed || tree.removed(holder.listing, own) {
+	if !isListed || t.removed(holder.listing, own) {
 		return directoryAbove{}
 	}
 	return directoryAbove{listing: holder.listing.beneath[own]}

@@ -16,11 +16,7 @@ import (
 // manifest's grammar refuses has no temporary name, and none is invented.
 func TestTemporaryNames_RefusesAPathNoTemporaryNameIsBuiltFor(t *testing.T) {
 	t.Parallel()
-	judged := &judgement{
-		view: &snapshot{}, fold: func(name string) string { return name },
-		held: map[string]heldArtifact{}, listed: map[string]bool{},
-	}
-	names, err := temporaryNames(judged, []string{"../escape.go"})
+	names, err := temporaryNames(&snapshot{}, func(name string) string { return name }, nil, nil, nil, []string{"../escape.go"})
 	require.Error(t, err)
 	assert.Nil(t, names)
 }

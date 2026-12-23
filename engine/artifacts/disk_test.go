@@ -242,3 +242,36 @@ func TestPlan_OnDiskRefusesARootThroughALinkLeadingToNothing(t *testing.T) {
 	require.NoError(t, artifacts.Apply(context.Background(), planned))
 	assert.FileExists(t, filepath.Join(directory, "made", "sdk", "go", "a.go"))
 }
+
+// TestPlan_OnDiskRefusesAnUncleanedRoot holds Plan to refusing an uncleaned
+// root before touching disk: a missing segment before ".." beside an existing
+// directory holding owner's content, and a link before ".." beside a dangling
+// link, both fail as not clean rather than resolving against disk.
+func TestPlan_OnDiskRefusesAnUncleanedRoot(t *testing.T) {
+	t.Parallel()
+	base := t.TempDir()
+	writeTree(t, base, map[string]string{"out/mine.go": "mine"})
+	require.NoError(t, os.MkdirAll(filepath.Join(base, "sub", "target"), 0o755))
+	require.NoError(t, os.Symlink(filepath.Join("sub", "target"), filepath.Join(base, "link")))
+	require.NoError(t, os.Symlink("nothing", filepath.Join(base, "dangling")))
+
+	held := generationHolding(map[string]string{"mine.go": "1"})
+	for _, tc := range []struct {
+		name string
+		root string
+	}{
+		{name: "missing segment before parent", root: base + "/ghost/../out"},
+		{name: "link before parent to dangling", root: base + "/link/../dangling"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, findings, err := artifacts.Plan(t.Context(), tc.root, held, inputs)
+			require.ErrorContains(t, err, "the output root is not clean")
+			assert.Nil(t, findings)
+		})
+	}
+	content, err := os.ReadFile(filepath.Join(base, "out", "mine.go"))
+	require.NoError(t, err)
+	assert.Equal(t, "mine", string(content))
+	_, err = os.Lstat(filepath.Join(base, "ghost"))
+	assert.ErrorIs(t, err, fs.ErrNotExist)
+}

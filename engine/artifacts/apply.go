@@ -30,7 +30,7 @@ var ErrRootMoved = errors.New("the output root changed since its writes were pla
 // does nothing, the root not created either. A root changed since it was
 // planned is ErrRootMoved, met before any write; a zero Planned, a nil or
 // done ctx and content whose digest changed since planning are the caller's
-// mistakes. ctx is asked before each operation.
+// mistakes. ctx is asked before each read, sync and operation.
 func Apply(ctx context.Context, planned Planned) error {
 	return applyOn(ctx, openRoot, createRoot, planned)
 }
@@ -202,7 +202,7 @@ func entriesMissingFrom(entries, other []foundEntry) []string {
 // takes back no record while what it records stands.
 func (p Planned) carryOut(ctx context.Context, opened volume) error {
 	for _, directory := range p.syncBeforePending {
-		if err := makeDurable(opened, directory); err != nil && !nothingStands(err) {
+		if err := makeDurable(ctx, opened, directory); err != nil && !nothingStands(err) {
 			return err
 		}
 	}
@@ -214,7 +214,7 @@ func (p Planned) carryOut(ctx context.Context, opened volume) error {
 	if err := replace(ctx, opened, manifest.PendingName, manifest.PendingTemporaryName, p.pending); err != nil {
 		return err
 	}
-	if err := makeDurable(opened, "."); err != nil {
+	if err := makeDurable(ctx, opened, "."); err != nil {
 		return err
 	}
 	changing := &changes{volume: opened, changed: make(map[string]bool)}
@@ -233,13 +233,13 @@ func (p Planned) carryOut(ctx context.Context, opened volume) error {
 			return err
 		}
 	}
-	if err := changing.syncChanged(); err != nil {
+	if err := changing.syncChanged(ctx); err != nil {
 		return err
 	}
 	if err := replace(ctx, opened, manifest.FileName, path.Base(p.manifestTemporary), p.manifest); err != nil {
 		return err
 	}
-	if err := makeDurable(opened, "."); err != nil {
+	if err := makeDurable(ctx, opened, "."); err != nil {
 		return err
 	}
 	return remove(ctx, opened, manifest.PendingName)
@@ -280,9 +280,9 @@ func (c *changes) Replace(ctx context.Context, name, temporary string, content [
 // syncChanged syncs each directory changed, in byte order, passing over one
 // that no longer stands: removed since, under its spelling or another that
 // folds alike, its removal changed the directory above it, which is synced.
-func (c *changes) syncChanged() error {
+func (c *changes) syncChanged(ctx context.Context) error {
 	for _, directory := range slices.Sorted(maps.Keys(c.changed)) {
-		if err := makeDurable(c.volume, directory); err != nil && !nothingStands(err) {
+		if err := makeDurable(ctx, c.volume, directory); err != nil && !nothingStands(err) {
 			return err
 		}
 	}
@@ -295,8 +295,12 @@ func parentOf(name string) string {
 	return volumeName(directory)
 }
 
-// makeDurable makes what changed in the directory name durable.
-func makeDurable(opened volume, name string) error {
+// makeDurable makes what changed in the directory name durable, ctx asked
+// first.
+func makeDurable(ctx context.Context, opened volume, name string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := opened.Sync(name); err != nil {
 		return fmt.Errorf("sync %s: %w", pathquote.Quote(name), err)
 	}
@@ -309,7 +313,7 @@ func makeDurable(opened volume, name string) error {
 // finds no file, the empty directory there and those above it left empty.
 func step3(ctx context.Context, opened volume, prunes, dropped []string) error {
 	for _, spelled := range prunes {
-		info, err := opened.Lstat(spelled)
+		info, err := lstat(ctx, opened, spelled)
 		switch {
 		case nothingStands(err):
 		case err != nil:
@@ -338,7 +342,7 @@ func step3(ctx context.Context, opened volume, prunes, dropped []string) error {
 // place among them.
 func removeEmptyFrom(ctx context.Context, opened volume, directory string) error {
 	for ; directory != ""; directory, _ = split(directory) {
-		info, err := opened.Lstat(directory)
+		info, err := lstat(ctx, opened, directory)
 		if nothingStands(err) {
 			continue
 		}
@@ -385,10 +389,10 @@ func holdsNothing(opened volume, name string) (bool, error) {
 // shallow first, then the file written through its temporary name. A
 // directory holding anything but directories by then is ErrRootMoved.
 func writeArtifact(ctx context.Context, opened volume, write plannedWrite, checked map[string]bool) error {
-	info, err := opened.Lstat(write.path)
+	info, err := lstat(ctx, opened, write.path)
 	switch {
 	case err == nil && info.IsDir():
-		if err := removeDirectoryAt(ctx, opened, write.path); err != nil {
+		if err = removeDirectoryAt(ctx, opened, write.path); err != nil {
 			return err
 		}
 	case err != nil && !nothingStands(err):
@@ -412,6 +416,9 @@ func removeDirectoryAt(ctx context.Context, opened volume, spelled string) error
 	var directories []frame
 	stack := []frame{{directory: spelled}}
 	for len(stack) > 0 {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		top := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		if top.depth > maxWalkDepth {
@@ -460,10 +467,10 @@ func makeDirectoriesFor(ctx context.Context, opened volume, spelled string, chec
 			continue
 		}
 		directory := spelled[:end]
-		info, err := opened.Lstat(directory)
+		info, err := lstat(ctx, opened, directory)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
-			if err := mkdir(ctx, opened, directory); err != nil {
+			if err = mkdir(ctx, opened, directory); err != nil {
 				return err
 			}
 		case err != nil:
@@ -474,6 +481,14 @@ func makeDirectoriesFor(ctx context.Context, opened volume, spelled string, chec
 		checked[directory] = true
 	}
 	return nil
+}
+
+// lstat describes name, ctx asked first.
+func lstat(ctx context.Context, opened volume, name string) (fs.FileInfo, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return opened.Lstat(name)
 }
 
 // remove is one operation: name removed, ctx asked first.
