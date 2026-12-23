@@ -117,7 +117,7 @@ func TestDecode_FillsWhatAConfigurationLeavesFromItsStatedVersion(t *testing.T) 
 			got, stated, err := decodeSettings(tc.raw)
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantStated, stated)
-			assert.Empty(t, cmp.Diff(tc.want(), got))
+			assert.Empty(t, cmp.Diff(tc.want(), got), "(-want +got)")
 		})
 	}
 }
@@ -135,7 +135,7 @@ func TestDecode_RefusesAConfigurationStatingNoVersion(t *testing.T) {
 			require.ErrorIs(t, err, options.ErrNoVersion)
 			assert.NotErrorIs(t, err, options.ErrNewerVersion)
 			assert.Zero(t, stated)
-			assert.Empty(t, cmp.Diff(settings{}, got))
+			assert.Empty(t, cmp.Diff(settings{}, got), "(-want +got)")
 		})
 	}
 }
@@ -212,7 +212,7 @@ func TestDecode_RefusesWhatIsNotAStrictObject(t *testing.T) {
 			}
 			assert.NotErrorIs(t, err, options.ErrNoVersion)
 			assert.Zero(t, stated)
-			assert.Empty(t, cmp.Diff(settings{}, got), "a refusal returns the zero value")
+			assert.Empty(t, cmp.Diff(settings{}, got), "a refusal returns the zero value (-want +got)")
 		})
 	}
 
@@ -249,7 +249,7 @@ func TestDecode_RefusesANullButAtAPointer(t *testing.T) {
 			got, _, err := decodeSettings(tc.raw)
 			require.ErrorIs(t, err, options.ErrNullMember)
 			assert.EqualError(t, err, strconv.Quote(tc.pointer)+": "+options.ErrNullMember.Error())
-			assert.Empty(t, cmp.Diff(settings{}, got))
+			assert.Empty(t, cmp.Diff(settings{}, got), "(-want +got)")
 		})
 	}
 
@@ -319,7 +319,7 @@ func TestDecode_MigratesFromTheStatedVersionsSuccessorInOrder(t *testing.T) {
 			got, _, _, err := options.Decode(migrating(&ran), []byte(tc.raw), behindCode)
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantRan, ran)
-			assert.Empty(t, cmp.Diff(tc.want(), got))
+			assert.Empty(t, cmp.Diff(tc.want(), got), "(-want +got)")
 		})
 	}
 
@@ -344,7 +344,7 @@ func TestDecode_WrapsAMigrationsRefusalNamingItsVersion(t *testing.T) {
 	assert.ErrorContains(t, err, "options version 3")
 	assert.Zero(t, stated)
 	assert.Empty(t, report)
-	assert.Empty(t, cmp.Diff(settings{}, got))
+	assert.Empty(t, cmp.Diff(settings{}, got), "(-want +got)")
 
 	_, _, _, err = options.Decode(refusing, []byte(`{"version":3}`), behindCode)
 	require.NoError(t, err, "a configuration at the last version migrates nothing")
@@ -386,7 +386,7 @@ func TestDecode_RefusesASchemaItCannotRead(t *testing.T) {
 			require.ErrorContains(t, err, tc.contains)
 			assert.Zero(t, stated)
 			assert.Empty(t, report)
-			assert.Empty(t, cmp.Diff(settings{}, got))
+			assert.Empty(t, cmp.Diff(settings{}, got), "(-want +got)")
 		})
 	}
 }
@@ -397,13 +397,13 @@ func TestDecode_WritesNotItsSchema(t *testing.T) {
 
 	got, _, _, err := options.Decode(schema, []byte(`{"version":1,"rows":{"c":"3"},"nested":{"label":"x"}}`), behindCode)
 	require.NoError(t, err)
-	assert.Empty(t, cmp.Diff(twoVersions(), schema, cmp.Comparer(sameMigration)), "decoding wrote the schema")
+	assert.Empty(t, cmp.Diff(twoVersions(), schema, cmp.Comparer(sameMigration)), "decoding wrote the schema (-want +got)")
 
 	got.Rows["d"] = "4"
 	*got.FirstPage = 9
 	got.Raw[0] = '['
 	assert.Empty(t, cmp.Diff(twoVersions(), schema, cmp.Comparer(sameMigration)),
-		"the value shares a map, a pointer or raw bytes with the defaults")
+		"the value shares a map, a pointer or raw bytes with the defaults (-want +got)")
 }
 
 // sameMigration compares two migrations by whether each is set, since Go

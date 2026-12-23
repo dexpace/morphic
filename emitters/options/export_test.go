@@ -11,9 +11,6 @@ type Encoding = encoding
 // race detector makes of them.
 var Encode = encode
 
-// DefaultsMoved returns how many defaults the report finds two encodings hold
-// differently, reading both.
-func DefaultsMoved(before, after *Encoding) (int, error) {
-	changes, err := changesBetween(before, after)
-	return len(changes), err
-}
+// ReportBetween is reportBetween, comparing two pre-encoded configurations and
+// writing their upgrade report findings apart from the codec.
+var ReportBetween = reportBetween

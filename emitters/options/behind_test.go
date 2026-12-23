@@ -32,7 +32,7 @@ func TestDecode_ReportsEachUnsetSettingWhoseDefaultMoved(t *testing.T) {
 	value, stated, report, err := options.Decode(twoVersions(), []byte(`{"version":1}`), behindCode)
 	require.NoError(t, err)
 	assert.Equal(t, 1, stated)
-	assert.Empty(t, cmp.Diff(firstSettings(), value), "the report moves no default into the value")
+	assert.Empty(t, cmp.Diff(firstSettings(), value), "the report moves no default into the value (-want +got)")
 	want := []ir.Diagnostic{
 		reported(`"/name": the default "\"first\"" at options version 1, the one stated, ` +
 			`and the default "\"second\"" at version 2, the current one`),
@@ -41,7 +41,7 @@ func TestDecode_ReportsEachUnsetSettingWhoseDefaultMoved(t *testing.T) {
 		reported(`"/rows/b": no default at options version 1, the one stated, ` +
 			`and the default "\"2\"" at version 2, the current one`),
 	}
-	assert.Empty(t, cmp.Diff(want, report))
+	assert.Empty(t, cmp.Diff(want, report), "(-want +got)")
 }
 
 func TestDecode_ReportsNoSettingTheConfigurationSets(t *testing.T) {
@@ -119,7 +119,7 @@ func TestDecode_OrdersTheReportByUnescapedSegments(t *testing.T) {
 			first = report
 			continue
 		}
-		assert.Empty(t, cmp.Diff(first, report), "the report reads alike on every run")
+		assert.Empty(t, cmp.Diff(first, report), "the report reads alike on every run (-first +report)")
 	}
 }
 
@@ -149,7 +149,7 @@ func TestDecode_RefusesAReportItCannotEncode(t *testing.T) {
 	assert.ErrorContains(t, err, "upgrade report from options version 1")
 	assert.Zero(t, stated)
 	assert.Empty(t, report)
-	assert.Empty(t, cmp.Diff(member[fragile]{}, got))
+	assert.Empty(t, cmp.Diff(member[fragile]{}, got), "(-want +got)")
 
 	got, _, _, err = options.Decode(schema, []byte(`{"version":2,"f":"refused"}`), behindCode)
 	require.NoError(t, err, "at the last version no report is encoded")
@@ -190,7 +190,7 @@ func TestDecode_ReportsSiblingsAtEveryDepth(t *testing.T) {
 		reported(`"/raw/a/b/f": no default at options version 1, the one stated, ` +
 			`and the default "5" at version 2, the current one`),
 	}
-	assert.Empty(t, cmp.Diff(want, report))
+	assert.Empty(t, cmp.Diff(want, report), "(-want +got)")
 }
 
 func TestDecode_QuotesWhatItReportsBounded(t *testing.T) {
@@ -275,7 +275,7 @@ func TestDecode_ReportsTheZeroAnEncodingLeavesOut(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Empty(t, cmp.Diff(tc.want, reportOf(t, tc.first, tc.second)))
+			assert.Empty(t, cmp.Diff(tc.want, reportOf(t, tc.first, tc.second)), "(-want +got)")
 		})
 	}
 }
@@ -295,7 +295,7 @@ func TestDecode_ReportsTheZeroAStructBehindAPointerLeavesOut(t *testing.T) {
 	_, _, report, err := options.Decode(schema, []byte(`{"version":1}`), behindCode)
 	require.NoError(t, err)
 	assert.Empty(t, cmp.Diff([]ir.Diagnostic{reported(`"/inner/on": the default "false" at options version 1, ` +
-		`the one stated, and the default "true" at version 2, the current one`)}, report))
+		`the one stated, and the default "true" at version 2, the current one`)}, report), "(-want +got)")
 }
 
 // refusesZero encodes as its text unless that text is empty, its zero, which
@@ -360,7 +360,7 @@ func TestDecode_ReportsNoDefaultWhereAStructWritingItselfLeavesAMemberOut(t *tes
 	require.NoError(t, err)
 	assert.Empty(t, cmp.Diff([]ir.Diagnostic{reported(`"/inner/x": no default at options version 1, ` +
 		`the one stated, and the default "1" at version 2, the current one`)}, report),
-		"what a struct writing itself leaves out is its own to say")
+		"what a struct writing itself leaves out is its own to say (-want +got)")
 }
 
 // line is the finding reporting one default as before under version 1 and
@@ -450,8 +450,8 @@ func TestDecode_ReportsADefaultThatChangesKindOnce(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Empty(t, cmp.Diff([]ir.Diagnostic{line(tc.pointer, tc.before, tc.after)}, reportOf(t, tc.first, tc.second)))
-			assert.Empty(t, cmp.Diff([]ir.Diagnostic{line(tc.pointer, tc.after, tc.before)}, reportOf(t, tc.second, tc.first)))
+			assert.Empty(t, cmp.Diff([]ir.Diagnostic{line(tc.pointer, tc.before, tc.after)}, reportOf(t, tc.first, tc.second)), "(-want +got)")
+			assert.Empty(t, cmp.Diff([]ir.Diagnostic{line(tc.pointer, tc.after, tc.before)}, reportOf(t, tc.second, tc.first)), "(-want +got)")
 		})
 	}
 }
@@ -504,10 +504,10 @@ func TestDecode_ReportsAMembersOwnTypeAfterOneTakenBack(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Empty(t, cmp.Diff([]ir.Diagnostic{tc.want}, reportOf(t, tc.first, tc.second)))
+			assert.Empty(t, cmp.Diff([]ir.Diagnostic{tc.want}, reportOf(t, tc.first, tc.second)), "(-want +got)")
 			tc.first.Prefix, tc.second.Prefix = "p", "p"
 			tc.first.Caches, tc.second.Caches = &resend{Limit: 1}, &resend{Limit: 1}
-			assert.Empty(t, cmp.Diff([]ir.Diagnostic{tc.want}, reportOf(t, tc.first, tc.second)), "beside members holding a value")
+			assert.Empty(t, cmp.Diff([]ir.Diagnostic{tc.want}, reportOf(t, tc.first, tc.second)), "beside members holding a value (-want +got)")
 		})
 	}
 }
@@ -540,7 +540,7 @@ func TestDecode_ReportsNoTypeOfWhatAMemberTakenBackHeld(t *testing.T) {
 	}}
 	_, _, report, err := options.Decode(schema, []byte(`{"version":1,"shaped":{"held":{}}}`), behindCode)
 	require.NoError(t, err)
-	assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/source/held/name", "no default", `the default "\"x\""`)}, report))
+	assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/source/held/name", "no default", `the default "\"x\""`)}, report), "(-want +got)")
 }
 
 // listed is a configuration whose list is left out only where it is nil.
@@ -555,4 +555,30 @@ func TestDecode_ReportsNoDefaultThatEncodesAlike(t *testing.T) {
 	t.Parallel()
 	assert.Empty(t, reportOf(t, listed{}, listed{Items: []string{}}))
 	assert.Empty(t, reportOf(t, listed{Items: []string{}}, listed{}))
+}
+
+// TestDecode_EscapesPointerTokens holds the report's pointers to RFC 6901
+// escaping: '~' as "~0", '/' as "~1", empty segments kept, and multi-byte
+// UTF-8 preserved.
+func TestDecode_EscapesPointerTokens(t *testing.T) {
+	t.Parallel()
+	schema := options.Schema[ordered]{Versions: []options.Version[ordered]{
+		{Defaults: ordered{}},
+		{Defaults: ordered{
+			Rows: map[string]string{"": "empty", "a/b": "slash", "a~b": "tilde", "~/": "both", "~1": "escaped", "é": "utf8"},
+			Raw:  jsontext.Value(`{"a/b":{"c~d":1}}`),
+		}},
+	}}
+	_, _, report, err := options.Decode(schema, []byte(`{"version":1}`), behindCode)
+	require.NoError(t, err)
+	want := []string{
+		"/raw/a~1b/c~0d",
+		"/rows/",
+		"/rows/a~1b",
+		"/rows/a~0b",
+		"/rows/~0~1",
+		"/rows/~01",
+		"/rows/é",
+	}
+	assert.Equal(t, want, reportedPointers(t, report))
 }

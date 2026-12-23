@@ -88,7 +88,7 @@ func TestDecodeLayer_ReadsOverACopyOfItsDefaults(t *testing.T) {
 			t.Parallel()
 			got, err := options.DecodeLayer(freshDefaults(), []byte(tc.raw))
 			require.NoError(t, err)
-			assert.Empty(t, cmp.Diff(tc.want(), got))
+			assert.Empty(t, cmp.Diff(tc.want(), got), "(-want +got)")
 		})
 	}
 }
@@ -99,11 +99,11 @@ func TestDecodeLayer_WritesNotItsDefaults(t *testing.T) {
 
 	got, err := options.DecodeLayer(defaults, []byte(`{"rows":{"b":"2"}}`))
 	require.NoError(t, err)
-	assert.Empty(t, cmp.Diff(freshDefaults(), defaults), "decoding wrote the defaults")
+	assert.Empty(t, cmp.Diff(freshDefaults(), defaults), "decoding wrote the defaults (-want +got)")
 
 	got.Rows["c"] = "3"
 	got.Pointer.Label = "written"
-	assert.Empty(t, cmp.Diff(freshDefaults(), defaults), "the result shares a map or a pointer with the defaults")
+	assert.Empty(t, cmp.Diff(freshDefaults(), defaults), "the result shares a map or a pointer with the defaults (-want +got)")
 
 	kept, err := options.DecodeLayer(defaults, []byte(`{"rows":{"b":"2"}}`))
 	require.NoError(t, err)
@@ -111,7 +111,7 @@ func TestDecodeLayer_WritesNotItsDefaults(t *testing.T) {
 	defaults.Pointer.Label = "owner"
 	want := freshDefaults()
 	want.Rows["b"] = "2"
-	assert.Empty(t, cmp.Diff(want, kept), "writing the defaults reached a layer decoded before")
+	assert.Empty(t, cmp.Diff(want, kept), "writing the defaults reached a layer decoded before (-want +got)")
 }
 
 func TestDecodeLayer_RefusesAMemberWrittenNull(t *testing.T) {
@@ -135,7 +135,7 @@ func TestDecodeLayer_RefusesAMemberWrittenNull(t *testing.T) {
 			require.ErrorIs(t, err, options.ErrNullMember)
 			assert.EqualError(t, err, strconv.Quote(tc.pointer)+": "+options.ErrNullMember.Error())
 			assert.NotContains(t, err.Error(), "interface {}")
-			assert.Empty(t, cmp.Diff(layer{}, got))
+			assert.Empty(t, cmp.Diff(layer{}, got), "(-want +got)")
 		})
 	}
 }
@@ -274,7 +274,7 @@ func TestDecodeLayer_RefusesWhatIsNotAStrictObject(t *testing.T) {
 			} else {
 				assert.NotErrorIs(t, err, options.ErrNullMember)
 			}
-			assert.Empty(t, cmp.Diff(layer{}, got), "a refusal returns the zero value")
+			assert.Empty(t, cmp.Diff(layer{}, got), "a refusal returns the zero value (-want +got)")
 		})
 	}
 }
@@ -298,7 +298,7 @@ func TestDecodeLayer_CopiesWhatItsJSONFormHolds(t *testing.T) {
 		Raw:   jsontext.Value(`{"a":null}`),
 		Extra: map[string]jsontext.Value{"a": jsontext.Value(`{"b":null}`)},
 	}
-	assert.Empty(t, cmp.Diff(want, got), "a member tagged - is not copied, and a raw member keeps what raw writes")
+	assert.Empty(t, cmp.Diff(want, got), "a member tagged - is not copied, and a raw member keeps what raw writes (-want +got)")
 }
 
 // unencodable holds a channel, which encodes only while it is nil and omitted.
@@ -398,5 +398,36 @@ func TestDecodeLayer_RefusesSyntacticFaultBeforeUnknownMemberInEitherOrder(t *te
 			assert.NotErrorIs(t, err, json.ErrUnknownName)
 			assert.ErrorContains(t, err, "/name")
 		}
+	})
+}
+
+// TestDecodeLayer_KeepsNumbersAsWritten holds member sorting to leaving
+// numbers as written: a 64-bit integer past float64's exact range decodes
+// exact, a fractional form is refused for an integer field, and a raw JSON
+// member keeps its written form.
+func TestDecodeLayer_KeepsNumbersAsWritten(t *testing.T) {
+	t.Parallel()
+
+	t.Run("64-bit integer past float64 precision", func(t *testing.T) {
+		t.Parallel()
+		const want int64 = 9007199254740993
+		got, err := options.DecodeLayer(member[int64]{}, []byte(`{"f":9007199254740993}`))
+		require.NoError(t, err)
+		assert.Equal(t, want, got.F)
+	})
+
+	t.Run("fractional form refused for an integer field", func(t *testing.T) {
+		t.Parallel()
+		got, err := options.DecodeLayer(member[int64]{}, []byte(`{"f":1.0}`))
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, options.ErrNullMember)
+		assert.Zero(t, got.F)
+	})
+
+	t.Run("raw JSON member keeps its written number", func(t *testing.T) {
+		t.Parallel()
+		got, err := options.DecodeLayer(member[jsontext.Value]{}, []byte(`{"f":1.0}`))
+		require.NoError(t, err)
+		assert.Equal(t, jsontext.Value("1.0"), got.F)
 	})
 }

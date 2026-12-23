@@ -53,7 +53,18 @@ type defaultChange struct {
 // both and only a default that moved differs. A value that does not encode is
 // an error rather than a report with a hole.
 func upgradeReport[T any](stated, current T, versionStated, last int, behindCode string) ([]ir.Diagnostic, error) {
-	changes, err := defaultChanges(stated, current)
+	before, beforeErr := encode(stated)
+	after, afterErr := encode(current)
+	if err := errors.Join(beforeErr, afterErr); err != nil {
+		return nil, fmt.Errorf("upgrade report from options version %d: %w", versionStated, err)
+	}
+	return reportBetween(before, after, versionStated, last, behindCode)
+}
+
+// reportBetween compares before and after and writes one info finding coded
+// behindCode for each default they hold differently.
+func reportBetween(before, after *encoding, versionStated, last int, behindCode string) ([]ir.Diagnostic, error) {
+	changes, err := changesBetween(before, after)
 	if err != nil {
 		return nil, fmt.Errorf("upgrade report from options version %d: %w", versionStated, err)
 	}
@@ -65,17 +76,6 @@ func upgradeReport[T any](stated, current T, versionStated, last int, behindCode
 			ir.Provenance{Source: ir.NoSource}))
 	}
 	return diagnostics, nil
-}
-
-// defaultChanges encodes stated and current and returns each default they hold
-// differently.
-func defaultChanges(stated, current any) ([]defaultChange, error) {
-	before, beforeErr := encode(stated)
-	after, afterErr := encode(current)
-	if err := errors.Join(beforeErr, afterErr); err != nil {
-		return nil, err
-	}
-	return changesBetween(before, after)
 }
 
 // encoding is a configuration encoded once, with the Go type each of its
@@ -97,10 +97,10 @@ type writtenType struct {
 // encode encodes value deterministically, recording the type of each value.
 func encode(value any) (*encoding, error) {
 	written := &encoding{}
-	recordType := json.MarshalToFunc(func(encoder *jsontext.Encoder, value any) error {
+	recordType := json.MarshalToFunc(func(encoder *jsontext.Encoder, element any) error {
 		// The encoder names a map's keys too, at a name's offset, where no value
 		// begins. A value of T any always arrives as a pointer to it.
-		written.record(encoder.OutputOffset(), reflect.ValueOf(value).Elem())
+		written.record(encoder.OutputOffset(), reflect.ValueOf(element).Elem())
 		return errors.ErrUnsupported
 	})
 	text, err := json.Marshal(value, json.Deterministic(true), json.WithMarshalers(recordType))
@@ -348,14 +348,27 @@ func (v *encodedValue) objectMembers() []*encodedValue {
 // configuration, which the tree's document alone holds.
 func (v *encodedValue) pointer() jsontext.Pointer {
 	var names []string
+	total := 0
 	for at := v; at.parent.parent != nil; at = at.parent {
 		names = append(names, at.name)
+		total += 1 + len(at.name) + strings.Count(at.name, "~") + strings.Count(at.name, "/")
 	}
-	var pointer jsontext.Pointer
+	var pointer strings.Builder
+	pointer.Grow(total)
 	for _, name := range slices.Backward(names) {
-		pointer = pointer.AppendToken(name)
+		pointer.WriteByte('/')
+		for i := range len(name) {
+			switch name[i] {
+			case '~':
+				pointer.WriteString("~0")
+			case '/':
+				pointer.WriteString("~1")
+			default:
+				pointer.WriteByte(name[i])
+			}
+		}
 	}
-	return pointer
+	return jsontext.Pointer(pointer.String())
 }
 
 // describeDefault names a default as the report writes it, bounded, nil being
