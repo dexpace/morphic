@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -20,45 +19,44 @@ import (
 	"github.com/dexpace/morphic/pathquote"
 )
 
-// node is one value of an encoded configuration: an object, holding its
-// members by name, or a leaf compared whole. It knows its parent and its name
-// there, so a pointer is spelled only for a leaf the report names.
-type node struct {
-	parent  *node
-	name    string
-	members map[string]*node
-	leaf    jsontext.Value
+// encodedValue is one value of an encoded configuration. It knows the object
+// it is a member of and its name there, so a pointer is spelled only for a
+// value the report names.
+type encodedValue struct {
+	parent *encodedValue
+	name   string
+	// members holds an object's members in byte order of name.
+	members []*encodedValue
+	// encoded is the value's text, a slice of the whole encoding.
+	encoded jsontext.Value
 	// written is the Go type the encoder wrote the value from, nil inside a
 	// value it wrote whole, as a jsontext.Value member's.
 	written reflect.Type
 }
 
-// moved is a leaf two decodes hold differently, or one holds alone: at, a
-// node either encoding holds at its pointer, and how the report describes
-// each decode's value, before under the stated version's defaults and after
+// isObject reports whether the value is an object.
+func (v *encodedValue) isObject() bool { return v.encoded.Kind() == '{' }
+
+// defaultChange is a default two decodes hold differently, or one holds alone:
+// at, a value either encoding holds at its pointer, and how the report
+// describes each decode's, before under the stated version's defaults and after
 // under the last's.
-type moved struct {
-	at            *node
+type defaultChange struct {
+	at            *encodedValue
 	before, after string
 }
 
-// upgradeReport returns one info finding coded behindCode for each leaf at
+// upgradeReport returns one info finding coded behindCode for each default at
 // which stated and current differ, by pointer (docs/emitters/contract/options.md).
 // stated is the configuration decoded over its version's defaults, current
 // over the last version's, so a setting the configuration writes is alike in
 // both and only a default that moved differs. A value that does not encode is
 // an error rather than a report with a hole.
 func upgradeReport[T any](stated, current T, statedVersion, last int, behindCode string) ([]ir.Diagnostic, error) {
-	before, beforeErr := encodedTree(stated)
-	after, afterErr := encodedTree(current)
-	if err := errors.Join(beforeErr, afterErr); err != nil {
-		return nil, fmt.Errorf("upgrade report from options version %d: %w", statedVersion, err)
-	}
-	changes, err := movedLeaves(before, after)
+	changes, err := defaultChanges(stated, current)
 	if err != nil {
 		return nil, fmt.Errorf("upgrade report from options version %d: %w", statedVersion, err)
 	}
-
 	diagnostics := make([]ir.Diagnostic, 0, len(changes))
 	for _, change := range changes {
 		diagnostics = append(diagnostics, ir.NewDiagnostic(ir.SeverityInfo, behindCode,
@@ -69,69 +67,139 @@ func upgradeReport[T any](stated, current T, statedVersion, last int, behindCode
 	return diagnostics, nil
 }
 
-// encodedTree encodes value and reads it once, token by token, to its tree:
-// an object member by member, and anything else a leaf. Each node records the
-// Go type the encoder wrote it from, which the encoder names at the offset
-// the decoder later reads it at; the decoder keeps the stack, so a value's
-// depth costs no call depth and no subtree is read twice.
-func encodedTree(value any) (*node, error) {
-	written := make(map[int64]reflect.Type)
+// defaultChanges encodes stated and current and returns each default they hold
+// differently.
+func defaultChanges(stated, current any) ([]defaultChange, error) {
+	before, beforeErr := encode(stated)
+	after, afterErr := encode(current)
+	if err := errors.Join(beforeErr, afterErr); err != nil {
+		return nil, err
+	}
+	return changesBetween(before, after)
+}
+
+// encoding is a configuration encoded once, with the Go type each of its
+// values was written from, in ascending order of offset.
+type encoding struct {
+	text  []byte
+	types []writtenType
+}
+
+// writtenType is the Go type the encoder wrote the value at an offset from.
+type writtenType struct {
+	offset int64
+	goType reflect.Type
+	// awaitsHeld says the last value the encoder named at the offset is a
+	// pointer or an interface holding a value, which it names there next.
+	awaitsHeld bool
+}
+
+// encode encodes value deterministically, recording the type of each value.
+func encode(value any) (encoding, error) {
+	var written encoding
 	recordType := json.MarshalToFunc(func(encoder *jsontext.Encoder, value any) error {
-		// The first type named at an offset is the member's own, a pointer's
-		// before what it points to. The encoder names a map's keys too, at a
-		// name's offset, which the decoder reads no value at. A value of T any
-		// always arrives as a pointer to it.
-		if _, named := written[encoder.OutputOffset()]; !named {
-			written[encoder.OutputOffset()] = reflect.TypeOf(value).Elem()
-		}
+		// The encoder names a map's keys too, at a name's offset, where no value
+		// begins. A value of T any always arrives as a pointer to it.
+		written.record(encoder.OutputOffset(), reflect.ValueOf(value).Elem())
 		return errors.ErrUnsupported
 	})
-	// An encoding error leaves the loop unentered; the bytes the encoder wrote
-	// decode, so the loop ends at io.EOF, and any other error ends it as one.
-	encoded, err := json.Marshal(value, json.Deterministic(true), json.WithMarshalers(recordType))
-	decoder := jsontext.NewDecoder(bytes.NewReader(encoded))
-	var root *node
-	var open []*node
+	text, err := json.Marshal(value, json.Deterministic(true), json.WithMarshalers(recordType))
+	written.text = text
+	return written, err
+}
+
+// record records the type of the value the encoder is about to write at offset.
+// What is recorded past offset is of a member the encoder wrote, saw to be
+// empty and took back, as omitempty has it, and so is what is recorded at
+// offset, unless value is what the pointer or interface recorded there holds:
+// a member's type is its own, a pointer's before what it points to.
+func (e *encoding) record(offset int64, value reflect.Value) {
+	kept := len(e.types)
+	for kept > 0 && e.types[kept-1].offset > offset {
+		kept--
+	}
+	e.types = e.types[:kept]
+	awaitsHeld := (value.Kind() == reflect.Pointer || value.Kind() == reflect.Interface) && !value.IsNil()
+	if kept > 0 && e.types[kept-1].offset == offset {
+		if e.types[kept-1].awaitsHeld {
+			e.types[kept-1].awaitsHeld = awaitsHeld
+			return
+		}
+		e.types = e.types[:kept-1]
+	}
+	e.types = append(e.types, writtenType{offset: offset, goType: value.Type(), awaitsHeld: awaitsHeld})
+}
+
+// tree reads the encoding once, token by token, to its tree: an object member
+// by member, and anything else whole. The decoder keeps the stack, so a value's
+// depth costs no call depth and no object is read twice.
+func (e encoding) tree() (*encodedValue, error) {
+	// The encoder refused a name twice, so the decoder keeps no set of names.
+	decoder := jsontext.NewDecoder(bytes.NewReader(e.text), jsontext.AllowDuplicateNames(true))
+	types := e.types
+	typeAt := func(offset int64) reflect.Type {
+		for len(types) > 0 && types[0].offset < offset {
+			types = types[1:]
+		}
+		if len(types) == 0 || types[0].offset != offset {
+			return nil
+		}
+		return types[0].goType
+	}
+	// document holds the root as an object holds a member, so every value is
+	// placed alike.
+	document := &encodedValue{}
+	open := []openObject{{value: document}}
 	var name string
+	var err error
+	// The encoder's own text decodes, so the loop ends at io.EOF, and any other
+	// error ends it as one.
 	for err == nil {
 		offset, kind := decoder.InputOffset(), decoder.PeekKind()
+		innermost := open[len(open)-1]
 		switch container, read := decoder.StackIndex(decoder.StackDepth()); {
 		case kind == '}':
 			_, err = decoder.ReadToken()
+			innermost.value.encoded = e.text[innermost.start:decoder.InputOffset()]
+			innermost.value.sortMembers()
 			open = open[:len(open)-1]
 		case container == '{' && read%2 == 0:
 			var token jsontext.Token
 			token, err = decoder.ReadToken()
 			name = token.String()
 		case kind == '{':
-			object := &node{members: make(map[string]*node), written: written[offset]}
-			if _, err = decoder.ReadToken(); err == nil {
-				root = place(root, open, name, object)
-				open = append(open, object)
-			}
+			object := &encodedValue{parent: innermost.value, name: name, written: typeAt(offset)}
+			innermost.value.members = append(innermost.value.members, object)
+			_, err = decoder.ReadToken()
+			open = append(open, openObject{value: object, start: decoder.InputOffset() - 1})
 		default:
 			var found jsontext.Value
 			if found, err = decoder.ReadValue(); err == nil {
-				root = place(root, open, name, &node{leaf: found.Clone(), written: written[offset]})
+				end := decoder.InputOffset()
+				innermost.value.members = append(innermost.value.members, &encodedValue{
+					parent: innermost.value, name: name, written: typeAt(offset), encoded: e.text[end-int64(len(found)) : end],
+				})
 			}
 		}
 	}
-	if errors.Is(err, io.EOF) {
-		err = nil
+	if !errors.Is(err, io.EOF) {
+		return nil, err
 	}
-	return root, err
+	root := document.members[0]
+	root.parent = nil
+	return root, nil
 }
 
-// place puts value as the member name of the innermost object open, and
-// returns the root: value itself where no object is open. json refuses a
-// name twice as it encodes, so each name is new to its object.
-func place(root *node, open []*node, name string, value *node) *node {
-	if len(open) == 0 {
-		return value
-	}
-	value.parent, value.name = open[len(open)-1], name
-	value.parent.members[name] = value
-	return root
+// openObject is an object whose members are being read, begun at start.
+type openObject struct {
+	value *encodedValue
+	start int64
+}
+
+// sortMembers puts an object's members in byte order of name, no two of which
+// share one, since json refuses a name twice as it encodes.
+func (v *encodedValue) sortMembers() {
+	slices.SortFunc(v.members, func(a, b *encodedValue) int { return strings.Compare(a.name, b.name) })
 }
 
 // position is a place the report's walk visits, by what each encoding holds
@@ -139,80 +207,107 @@ func place(root *node, open []*node, name string, value *node) *node {
 // encoding holding nothing there left out the zero of the other's type: it
 // leaves out a struct's member at its zero, and so the zero struct's members.
 type position struct {
-	before, after         *node
+	before, after         *encodedValue
 	beforeZero, afterZero bool
 }
 
-// movedLeaves returns each leaf before and after hold differently, or one of
-// them alone, in the report's order: by pointer, segment by segment, each
-// unescaped segment by its bytes, a pointer before any it is a prefix of. It
-// walks both trees once, in step, on a stack of its own.
-func movedLeaves(before, after *node) ([]moved, error) {
-	var changes []moved
-	pending := []position{{before: before, after: after}}
+// changesBetween returns each default before and after hold differently, or one
+// of them alone, in the report's order: by pointer, segment by segment, each
+// unescaped segment by its bytes. It walks both trees once, in step, on a stack
+// of its own.
+func changesBetween(before, after encoding) ([]defaultChange, error) {
+	beforeTree, beforeErr := before.tree()
+	afterTree, afterErr := after.tree()
+	if err := errors.Join(beforeErr, afterErr); err != nil {
+		return nil, err
+	}
+	var changes []defaultChange
+	pending := []position{{before: beforeTree, after: afterTree}}
 	for len(pending) > 0 {
 		at := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
-		change, differs, err := at.moved()
+		if at.isWalkedByMember() {
+			pending = at.appendMembers(pending)
+			continue
+		}
+		change, differs, err := at.change()
 		if err != nil {
 			return nil, err
 		}
 		if differs {
 			changes = append(changes, change)
 		}
-		pending = append(pending, at.members()...)
 	}
 	return changes, nil
 }
 
-// moved returns the change at the position, and whether the two encodings
-// hold a leaf there differently, or one of them alone.
-func (at position) moved() (moved, bool, error) {
-	beforeLeaf, afterLeaf := at.before.leafValue(), at.after.leafValue()
-	if (beforeLeaf == nil && afterLeaf == nil) || (beforeLeaf != nil && afterLeaf != nil && bytes.Equal(beforeLeaf, afterLeaf)) {
-		return moved{}, false, nil
+// isWalkedByMember reports whether the report reads the position member by
+// member: both encodings hold an object there, or one holds an object with a
+// member and the other holds nothing. Any other is one default compared whole:
+// an object beside a value of another kind, and one with no members that the
+// other encoding lacks, among them.
+func (at position) isWalkedByMember() bool {
+	if at.before != nil && at.after != nil {
+		return at.before.isObject() && at.after.isObject()
 	}
-	before, beforeErr := describe(beforeLeaf, at.beforeZero, at.after)
-	after, afterErr := describe(afterLeaf, at.afterZero, at.before)
-	if err := errors.Join(beforeErr, afterErr); err != nil {
-		return moved{}, false, err
-	}
-	return moved{at: cmp.Or(at.before, at.after), before: before, after: after}, true, nil
+	return len(cmp.Or(at.before, at.after).members) > 0
 }
 
-// members returns the positions beneath at, one for each member name either
-// encoding's object holds there, in descending byte order, so the walk's
-// stack visits them ascending.
-func (at position) members() []position {
-	names := make(map[string]bool)
-	for _, object := range []*node{at.before, at.after} {
-		if object != nil {
-			for name := range object.members {
-				names[name] = true
-			}
+// change returns how the two encodings hold the default at the position, and
+// whether they differ.
+func (at position) change() (defaultChange, bool, error) {
+	before, beforeErr := valueAt(at.before, at.beforeZero, at.after)
+	after, afterErr := valueAt(at.after, at.afterZero, at.before)
+	if err := errors.Join(beforeErr, afterErr); err != nil || bytes.Equal(before, after) {
+		return defaultChange{}, false, err
+	}
+	return defaultChange{at: cmp.Or(at.before, at.after), before: describeDefault(before), after: describeDefault(after)}, true, nil
+}
+
+// appendMembers appends to pending the positions beneath at, one for each
+// member name either encoding's object holds there, in descending byte order,
+// so the walk's stack visits them ascending.
+func (at position) appendMembers(pending []position) []position {
+	before, after := at.before.objectMembers(), at.after.objectMembers()
+	first := len(pending)
+	for len(before) > 0 || len(after) > 0 {
+		var next position
+		order := memberOrder(before, after)
+		if order <= 0 {
+			next.before, before = before[0], before[1:]
 		}
+		if order >= 0 {
+			next.after, after = after[0], after[1:]
+		}
+		next.beforeZero = next.before == nil && leavesOutAZero(at.before, at.beforeZero, at.after)
+		next.afterZero = next.after == nil && leavesOutAZero(at.after, at.afterZero, at.before)
+		pending = append(pending, next)
 	}
-	sorted := slices.SortedFunc(maps.Keys(names), func(a, b string) int { return strings.Compare(b, a) })
-	positions := make([]position, 0, len(sorted))
-	for _, name := range sorted {
-		before, after := at.before.member(name), at.after.member(name)
-		positions = append(positions, position{
-			before: before, after: after,
-			beforeZero: before == nil && leavesOutAZero(at.before, at.beforeZero, at.after),
-			afterZero:  after == nil && leavesOutAZero(at.after, at.afterZero, at.before),
-		})
-	}
-	return positions
+	slices.Reverse(pending[first:])
+	return pending
 }
 
-// leavesOutAZero reports whether an encoding holding own at a position, or
-// nothing where ownZero says it left out a zero there, holds the zero of each
-// member beneath it it leaves out: own is an object a Go struct wrote, or own
+// memberOrder compares the names of the first of before and of after, a list
+// with none left sorting last.
+func memberOrder(before, after []*encodedValue) int {
+	switch {
+	case len(after) == 0:
+		return -1
+	case len(before) == 0:
+		return 1
+	default:
+		return strings.Compare(before[0].name, after[0].name)
+	}
+}
+
+// leavesOutAZero reports whether an encoding holding the object own at a
+// position, or nothing where ownZero says it left out a zero there, holds the
+// zero of each member beneath it it leaves out: a Go struct wrote own, or own
 // is left out and other, the other encoding's object there, says it is a
 // struct's zero, not a nil pointer's.
-func leavesOutAZero(own *node, ownZero bool, other *node) bool {
+func leavesOutAZero(own *encodedValue, ownZero bool, other *encodedValue) bool {
 	if own != nil {
-		return own.members != nil && isStruct(own.written, true)
+		return isStruct(own.written, true)
 	}
 	return ownZero && isStruct(other.written, false)
 }
@@ -226,47 +321,35 @@ func isStruct(written reflect.Type, throughPointers bool) bool {
 	return written != nil && written.Kind() == reflect.Struct
 }
 
-// describe names an encoding's value at a leaf as the report writes it: the
-// leaf it holds, the zero it left out of other's type where zero says it left
-// one out, else no default.
-func describe(leaf jsontext.Value, zero bool, other *node) (string, error) {
-	if leaf != nil {
-		return describeDefault(leaf), nil
+// valueAt returns what an encoding holds at a position: own's text, the zero
+// it left out of other's type where zero says it left one out, else nil, as
+// for a pointer's zero, which is no default.
+func valueAt(own *encodedValue, zero bool, other *encodedValue) (jsontext.Value, error) {
+	if own != nil {
+		return own.encoded, nil
 	}
 	if !zero || other.written == nil {
-		return "no default", nil
+		return nil, nil
 	}
 	encoded, err := json.Marshal(reflect.Zero(other.written).Interface(), json.Deterministic(true))
-	if err != nil {
-		return "", err
+	if err != nil || string(encoded) == "null" {
+		return nil, err
 	}
-	if string(encoded) == "null" {
-		return "no default", nil
-	}
-	return describeDefault(encoded), nil
+	return encoded, nil
 }
 
-// leafValue returns the leaf the node holds, nil for an object or no node.
-func (n *node) leafValue() jsontext.Value {
-	if n == nil {
+// objectMembers returns the value's members, none for no value.
+func (v *encodedValue) objectMembers() []*encodedValue {
+	if v == nil {
 		return nil
 	}
-	return n.leaf
+	return v.members
 }
 
-// member returns the node's member name, nil for a leaf, no node or a name
-// it does not hold.
-func (n *node) member(name string) *node {
-	if n == nil {
-		return nil
-	}
-	return n.members[name]
-}
-
-// pointer spells the node's JSON pointer from its names up to the root.
-func (n *node) pointer() jsontext.Pointer {
+// pointer spells the value's JSON pointer from its names up to the root.
+func (v *encodedValue) pointer() jsontext.Pointer {
 	var names []string
-	for at := n; at.parent != nil; at = at.parent {
+	for at := v; at.parent != nil; at = at.parent {
 		names = append(names, at.name)
 	}
 	var pointer jsontext.Pointer
@@ -276,7 +359,11 @@ func (n *node) pointer() jsontext.Pointer {
 	return pointer
 }
 
-// describeDefault names a default as the report writes it, bounded.
+// describeDefault names a default as the report writes it, bounded, nil being
+// none.
 func describeDefault(value jsontext.Value) string {
+	if value == nil {
+		return "no default"
+	}
 	return fmt.Sprintf("the default %.64q", string(value))
 }

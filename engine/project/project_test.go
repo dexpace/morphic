@@ -98,6 +98,23 @@ func TestDecode_ResolvesARelativeOutputAgainstTheFilesDirectory(t *testing.T) {
 	}
 }
 
+// TestDecode_RefusesOneOfTwoFaultyTargetsInEitherOrder holds a project file
+// with two faulty targets to one refusal whichever is written first, for a
+// fault its own shape shows and one a target's rules do.
+func TestDecode_RefusesOneOfTwoFaultyTargetsInEitherOrder(t *testing.T) {
+	t.Parallel()
+	for _, faults := range [][2]string{
+		{`{"output":"a","options":{},"bogus":1}`, `{"output":"b","options":{},"other":1}`},
+		{`{"output":"","options":{}}`, `{"output":"b"}`},
+	} {
+		first, second := `"a":`+faults[0], `"b":`+faults[1]
+		_, _, err := project.Decode(withTargets(`{`+first+`,`+second+`}`), "/work")
+		require.Error(t, err)
+		_, _, reversed := project.Decode(withTargets(`{`+second+`,`+first+`}`), "/work")
+		assert.EqualError(t, reversed, err.Error())
+	}
+}
+
 func TestDecode_RefusesWhatIsNoProject(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

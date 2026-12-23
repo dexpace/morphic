@@ -7,6 +7,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -107,13 +108,13 @@ func TestDecode_OrdersTheReportByUnescapedSegments(t *testing.T) {
 			Raw:  jsontext.Value(`{"x":{"y":1}}`),
 		}},
 	}}
-	want := []string{"/raw", "/raw/x/y", "/rows/a", "/rows/a~1b", "/rows/a0", "/rows/a~0"}
+	want := []string{"/raw", "/rows/a", "/rows/a~1b", "/rows/a0", "/rows/a~0"}
 
 	var first []ir.Diagnostic
 	for range 16 {
 		_, _, report, err := options.Decode(schema, []byte(`{"version":1}`), behindCode)
 		require.NoError(t, err)
-		assert.Equal(t, want, reportedPointers(t, report), "a pointer before any it is a prefix of")
+		assert.Equal(t, want, reportedPointers(t, report))
 		if first == nil {
 			first = report
 			continue
@@ -248,10 +249,6 @@ func TestDecode_ReportsTheZeroAnEncodingLeavesOut(t *testing.T) {
 		Flag: true, Name: "n", Inner: omittedInner{On: true}, Guarded: &omittedInner{On: true},
 		Rows: map[string]string{"a": "A"}, Table: map[string]omittedInner{"k": {On: true}}, Page: &page,
 	}
-	line := func(pointer, before, after string) ir.Diagnostic {
-		return reported(strconv.Quote(pointer) + ": " + before + " at options version 1, the one stated, and " +
-			after + " at version 2, the current one")
-	}
 	for _, tc := range []struct {
 		name          string
 		first, second omitted
@@ -278,12 +275,7 @@ func TestDecode_ReportsTheZeroAnEncodingLeavesOut(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			schema := options.Schema[omitted]{Versions: []options.Version[omitted]{
-				{Defaults: tc.first}, {Defaults: tc.second},
-			}}
-			_, _, report, err := options.Decode(schema, []byte(`{"version":1}`), behindCode)
-			require.NoError(t, err)
-			assert.Empty(t, cmp.Diff(tc.want, report))
+			assert.Empty(t, cmp.Diff(tc.want, reportOf(t, tc.first, tc.second)))
 		})
 	}
 }
@@ -369,4 +361,198 @@ func TestDecode_ReportsNoDefaultWhereAStructWritingItselfLeavesAMemberOut(t *tes
 	assert.Empty(t, cmp.Diff([]ir.Diagnostic{reported(`"/inner/x": no default at options version 1, ` +
 		`the one stated, and the default "1" at version 2, the current one`)}, report),
 		"what a struct writing itself leaves out is its own to say")
+}
+
+// line is the finding reporting one default as before under version 1 and
+// after under version 2.
+func line(pointer, before, after string) ir.Diagnostic {
+	return reported(strconv.Quote(pointer) + ": " + before + " at options version 1, the one stated, and " +
+		after + " at version 2, the current one")
+}
+
+// reportOf returns the upgrade report of a configuration setting nothing whose
+// two versions hold first and second.
+func reportOf[T any](t *testing.T, first, second T) []ir.Diagnostic {
+	t.Helper()
+	schema := options.Schema[T]{Versions: []options.Version[T]{{Defaults: first}, {Defaults: second}}}
+	_, _, report, err := options.Decode(schema, []byte(`{"version":1}`), behindCode)
+	require.NoError(t, err)
+	return report
+}
+
+// changesKind is a configuration of members whose default can move between an
+// object and a value of another kind, or to or from an object with no member.
+type changesKind struct {
+	Raw     jsontext.Value               `json:"raw,omitempty"`
+	Any     any                          `json:"any,omitzero"`
+	Kept    *omittedInner                `json:"kept"`
+	Omitted *omittedInner                `json:"omitted,omitzero"`
+	Entries map[string]omittedInner      `json:"entries,omitempty"`
+	Tables  map[string]map[string]string `json:"tables,omitempty"`
+	Inner   nullAtZero                   `json:"inner"`
+}
+
+// nullAtZero is a struct that encodes itself, as null at its zero.
+type nullAtZero struct {
+	Set bool
+	X   int
+}
+
+// MarshalJSONTo writes null at the zero and an object otherwise.
+func (value nullAtZero) MarshalJSONTo(encoder *jsontext.Encoder) error {
+	if !value.Set {
+		return encoder.WriteToken(jsontext.Null)
+	}
+	return encoder.WriteValue(fmt.Appendf(nil, `{"x":%d}`, value.X))
+}
+
+// UnmarshalJSONFrom reads what MarshalJSONTo writes.
+func (value *nullAtZero) UnmarshalJSONFrom(decoder *jsontext.Decoder) error {
+	var read *struct {
+		X int `json:"x"`
+	}
+	if err := json.UnmarshalDecode(decoder, &read); err != nil || read == nil {
+		return err
+	}
+	value.Set, value.X = true, read.X
+	return nil
+}
+
+// TestDecode_ReportsADefaultThatChangesKindOnce holds a default that is an
+// object at one version and a value of another kind, or nothing, at the other
+// to one finding naming both values whole, in either direction, and an object
+// with no member, a map's entry among them, to being a default like any other.
+func TestDecode_ReportsADefaultThatChangesKindOnce(t *testing.T) {
+	t.Parallel()
+	const none = "no default"
+	for _, tc := range []struct {
+		name          string
+		first, second changesKind
+		pointer       string
+		before, after string
+	}{
+		{"an object and a number in raw JSON", changesKind{Raw: jsontext.Value(`{"a":1}`)}, changesKind{Raw: jsontext.Value(`7`)},
+			"/raw", `the default "{\"a\":1}"`, `the default "7"`},
+		{"an object and a string in an any", changesKind{Any: map[string]any{"a": true}}, changesKind{Any: "a"},
+			"/any", `the default "{\"a\":true}"`, `the default "\"a\""`},
+		{"a nil pointer written null and one to a zero struct", changesKind{}, changesKind{Kept: &omittedInner{}},
+			"/kept", `the default "null"`, `the default "{}"`},
+		{"a nil pointer left out and one to a zero struct", changesKind{}, changesKind{Omitted: &omittedInner{}},
+			"/omitted", none, `the default "{}"`},
+		{"a map's entry at its zero", changesKind{}, changesKind{Entries: map[string]omittedInner{"k": {}}},
+			"/entries/k", none, `the default "{}"`},
+		{"an empty map in a map", changesKind{}, changesKind{Tables: map[string]map[string]string{"k": {}}},
+			"/tables/k", none, `the default "{}"`},
+		{"a nil interface left out and a string", changesKind{}, changesKind{Any: "a"},
+			"/any", none, `the default "\"a\""`},
+		{"a struct writing itself null at its zero", changesKind{}, changesKind{Inner: nullAtZero{Set: true}},
+			"/inner", `the default "null"`, `the default "{\"x\":0}"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Empty(t, cmp.Diff([]ir.Diagnostic{line(tc.pointer, tc.before, tc.after)}, reportOf(t, tc.first, tc.second)))
+			assert.Empty(t, cmp.Diff([]ir.Diagnostic{line(tc.pointer, tc.after, tc.before)}, reportOf(t, tc.second, tc.first)))
+		})
+	}
+}
+
+// besideAnOmitted is a configuration whose members under omitempty are
+// followed by one of a name as long, whose value begins where theirs did
+// before the encoder saw them empty and took them back.
+type besideAnOmitted struct {
+	Prefix string         `json:"prefix,omitempty"`
+	Limits int            `json:"limits,omitzero"`
+	Labels *omittedInner  `json:"labels,omitempty"`
+	Resend resend         `json:"resend"`
+	Caches *resend        `json:"caches,omitempty"`
+	Tables map[string]int `json:"tables"`
+	Anyone any            `json:"anyone,omitempty"`
+	Others string         `json:"others,omitzero"`
+}
+
+// resend holds one number left out at its zero.
+type resend struct {
+	Limit int `json:"limit,omitzero"`
+}
+
+// TestDecode_ReportsAMembersOwnTypeAfterOneTakenBack holds the zero the report
+// names to the member's own type where the encoder wrote the member before it,
+// found it empty and took it back, a pointer's and an interface's among them,
+// and to the same words where the member before it holds a value.
+func TestDecode_ReportsAMembersOwnTypeAfterOneTakenBack(t *testing.T) {
+	t.Parallel()
+	base := func(change func(settings *besideAnOmitted)) besideAnOmitted {
+		settings := besideAnOmitted{Tables: map[string]int{}}
+		change(&settings)
+		return settings
+	}
+	for _, tc := range []struct {
+		name          string
+		first, second besideAnOmitted
+		want          ir.Diagnostic
+	}{
+		{"after an empty string", base(func(*besideAnOmitted) {}), base(func(settings *besideAnOmitted) { settings.Limits = 3 }),
+			line("/limits", `the default "0"`, `the default "3"`)},
+		{"after a pointer to an empty struct", base(func(settings *besideAnOmitted) { settings.Labels = &omittedInner{} }),
+			base(func(settings *besideAnOmitted) { settings.Labels, settings.Resend.Limit = &omittedInner{}, 3 }),
+			line("/resend/limit", `the default "0"`, `the default "3"`)},
+		{"after an interface holding an empty string", base(func(settings *besideAnOmitted) { settings.Anyone = "" }),
+			base(func(settings *besideAnOmitted) { settings.Anyone, settings.Others = "", "o" }),
+			line("/others", `the default "\"\""`, `the default "\"o\""`)},
+		{"after a nil pointer to a struct", base(func(settings *besideAnOmitted) { settings.Tables["a"] = 1 }), base(func(*besideAnOmitted) {}),
+			line("/tables/a", `the default "1"`, "no default")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Empty(t, cmp.Diff([]ir.Diagnostic{tc.want}, reportOf(t, tc.first, tc.second)))
+			tc.first.Prefix, tc.second.Prefix = "p", "p"
+			tc.first.Caches, tc.second.Caches = &resend{Limit: 1}, &resend{Limit: 1}
+			assert.Empty(t, cmp.Diff([]ir.Diagnostic{tc.want}, reportOf(t, tc.first, tc.second)), "beside members holding a value")
+		})
+	}
+}
+
+// rawAfterAnOmitted is a configuration whose raw member follows one of a name
+// as long, and holds members of the names that one's empty structs hold.
+type rawAfterAnOmitted struct {
+	Shaped *shaped        `json:"shaped,omitempty"`
+	Source jsontext.Value `json:"source,omitempty"`
+}
+
+// shaped and heldName are structs whose encoding is empty where the string
+// innermost is.
+type shaped struct {
+	Held *heldName `json:"held,omitempty"`
+}
+
+type heldName struct {
+	Name string `json:"name,omitempty"`
+}
+
+// TestDecode_ReportsNoTypeOfWhatAMemberTakenBackHeld holds what raw JSON leaves
+// out to being no default, though the structs the encoder wrote and took back
+// before it held a member of each name at the same place.
+func TestDecode_ReportsNoTypeOfWhatAMemberTakenBackHeld(t *testing.T) {
+	t.Parallel()
+	schema := options.Schema[rawAfterAnOmitted]{Versions: []options.Version[rawAfterAnOmitted]{
+		{Defaults: rawAfterAnOmitted{Source: jsontext.Value(`{"held":{}}`)}},
+		{Defaults: rawAfterAnOmitted{Source: jsontext.Value(`{"held":{"name":"x"}}`)}},
+	}}
+	_, _, report, err := options.Decode(schema, []byte(`{"version":1,"shaped":{"held":{}}}`), behindCode)
+	require.NoError(t, err)
+	assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/source/held/name", "no default", `the default "\"x\""`)}, report))
+}
+
+// listed is a configuration whose list is left out only where it is nil.
+type listed struct {
+	Items []string `json:"items,omitzero"`
+}
+
+// TestDecode_ReportsNoDefaultThatEncodesAlike holds a list that is nil at one
+// version, and so left out, and empty at the other to no finding: both are the
+// empty list a configuration reads.
+func TestDecode_ReportsNoDefaultThatEncodesAlike(t *testing.T) {
+	t.Parallel()
+	assert.Empty(t, reportOf(t, listed{}, listed{Items: []string{}}))
+	assert.Empty(t, reportOf(t, listed{Items: []string{}}, listed{}))
 }

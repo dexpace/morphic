@@ -343,3 +343,30 @@ func TestDecodeLayer_QuotesANullsPointerBounded(t *testing.T) {
 	assert.EqualError(t, err, pathquote.Quote("/rows/"+key)+": "+options.ErrNullMember.Error(),
 		"a pointer is quoted by its tail, at most 64 characters long")
 }
+
+// nestedTwice is a layer holding two members of one shape, each of which can be
+// faulty.
+type nestedTwice struct {
+	Rows map[string]nestedLayer `json:"rows,omitempty"`
+}
+
+// TestDecodeLayer_RefusesOneOfTwoFaultsInEitherOrder holds a configuration with
+// two nested faults to one refusal whichever its writer put first: an unknown
+// member, a value of another kind and a null alike.
+func TestDecodeLayer_RefusesOneOfTwoFaultsInEitherOrder(t *testing.T) {
+	t.Parallel()
+	for name, faults := range map[string][2]string{
+		"unknown members": {`{"bogus":1}`, `{"other":1}`},
+		"other kinds":     {`{"label":1}`, `{"label":[]}`},
+		"nulls":           {`{"label":null}`, `{"label":null}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			first, second := `"a":`+faults[0], `"b":`+faults[1]
+			_, err := options.DecodeLayer(nestedTwice{}, []byte(`{"rows":{`+first+`,`+second+`}}`))
+			require.ErrorContains(t, err, "/rows/a")
+			_, reversed := options.DecodeLayer(nestedTwice{}, []byte(`{"rows":{`+second+`,`+first+`}}`))
+			assert.EqualError(t, reversed, err.Error())
+		})
+	}
+}
