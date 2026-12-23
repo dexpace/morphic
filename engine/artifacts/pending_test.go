@@ -26,7 +26,7 @@ func TestPlan_RecordsAPendingManifestNoCutGrows(t *testing.T) {
 	for _, moving := range []bool{false, true} {
 		for _, kind := range volumes {
 			name := fmt.Sprintf("%s, bytes moving %v", kind.name, moving)
-			memory := newMemoryVolume(kind.joins)
+			memory := newFakeMemoryVolume(kind.joins)
 			held := func(run int) map[string]string {
 				content := "1"
 				if moving {

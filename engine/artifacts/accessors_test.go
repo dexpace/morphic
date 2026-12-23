@@ -22,7 +22,7 @@ func TestPlanned_ReportsWhatItWritesPrunesAndKeeps(t *testing.T) {
 	for _, volume := range volumes {
 		t.Run(volume.name, func(t *testing.T) {
 			t.Parallel()
-			memory := newMemoryVolume(volume.joins)
+			memory := newFakeMemoryVolume(volume.joins)
 			rootListing(map[string]string{"a.go": one, "b.go": one, "c.go": one},
 				map[string]string{"a.go": one, "b.go": "mine", "c.go": one, ".a.go0": "half a wri"})(t, memory)
 			memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {one}}, ".a.go0"))
@@ -56,7 +56,7 @@ func TestPlanned_ReportsWhatItWritesPrunesAndKeeps(t *testing.T) {
 func TestPlanned_CountsAPrunedFileARecordAlsoNamesTemporary(t *testing.T) {
 	t.Parallel()
 	one := marked("1")
-	memory := newMemoryVolume(false)
+	memory := newFakeMemoryVolume(false)
 	rootListing(map[string]string{".x0": one, "x": one}, map[string]string{".x0": one, "x": one, "Readme.md": one})(t, memory)
 	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{".x0": {one}, "x": {one}}, ".x0"))
 
@@ -73,7 +73,7 @@ func TestPlanned_CountsAPrunedFileARecordAlsoNamesTemporary(t *testing.T) {
 func TestPlanned_KeepsALinkAtARecordedTemporaryName(t *testing.T) {
 	t.Parallel()
 	one := marked("1")
-	memory := newMemoryVolume(false)
+	memory := newFakeMemoryVolume(false)
 	rootListing(map[string]string{"a.go": one}, map[string]string{"a.go": one})(t, memory)
 	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {one}}, ".a.go0"))
 	memory.link(".a.go0")
@@ -94,20 +94,20 @@ func TestPlanned_SaysWhetherItsPlanDrewAnError(t *testing.T) {
 	one := marked("1")
 	for _, tc := range []struct {
 		name string
-		root func(t *testing.T, memory *memoryVolume)
+		root func(t *testing.T, memory *fakeMemoryVolume)
 		want bool
 	}{
-		{name: "another target's pending manifest", want: true, root: func(_ *testing.T, memory *memoryVolume) {
+		{name: "another target's pending manifest", want: true, root: func(_ *testing.T, memory *fakeMemoryVolume) {
 			memory.put(manifest.PendingName, `{"schema":1,"target":"kotlin"}`)
 		}},
-		{name: "an owner's file at a held path", want: true, root: func(_ *testing.T, memory *memoryVolume) {
+		{name: "an owner's file at a held path", want: true, root: func(_ *testing.T, memory *fakeMemoryVolume) {
 			memory.put("a.go", "mine")
 		}},
 		{name: "a root already up to date", root: rootListing(map[string]string{"a.go": one}, map[string]string{"a.go": one})},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			memory := newMemoryVolume(false)
+			memory := newFakeMemoryVolume(false)
 			tc.root(t, memory)
 			planned, _, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot, generationHolding(map[string]string{"a.go": "1"}), inputs)
 			require.NoError(t, err)

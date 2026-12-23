@@ -63,7 +63,7 @@ type diskRuns struct {
 	made  int
 }
 
-func (r *diskRuns) run(start *memoryVolume, index int, held modelGeneration) sweepRun {
+func (r *diskRuns) run(start *fakeMemoryVolume, index int, held modelGeneration) sweepRun {
 	r.t.Helper()
 	key := start.key() + "\x00" + strconv.Itoa(index)
 	if ran, ok := r.cache[key]; ok {
@@ -79,7 +79,7 @@ func (r *diskRuns) run(start *memoryVolume, index int, held modelGeneration) swe
 	ran.plan.refused = slices.ContainsFunc(findings, func(finding ir.Diagnostic) bool { return finding.Severity == ir.SeverityError })
 	ran.status = statusRefused
 	if !ran.plan.refused {
-		recording := &recordingVolume{t: r.t, directory: directory}
+		recording := &spyVolume{t: r.t, directory: directory}
 		open := func(root string) (artifacts.Volume, error) {
 			opened, err := artifacts.OpenRoot(root)
 			recording.Volume = opened
@@ -100,10 +100,10 @@ func (r *diskRuns) run(start *memoryVolume, index int, held modelGeneration) swe
 	return ran
 }
 
-// recordingVolume is the disk's volume, reading the tree back after each
+// spyVolume is the disk's volume, reading the tree back after each
 // operation applying does, and before each write's rename, where a kill
 // leaves its temporary file.
-type recordingVolume struct {
+type spyVolume struct {
 	artifacts.Volume
 	t             *testing.T
 	directory     string
@@ -111,11 +111,11 @@ type recordingVolume struct {
 	pendingLanded bool
 }
 
-func (v *recordingVolume) record() {
+func (v *spyVolume) record() {
 	v.points = append(v.points, cutPoint{tree: readDiskTree(v.t, v.directory), pendingLanded: v.pendingLanded})
 }
 
-func (v *recordingVolume) Remove(name string) error {
+func (v *spyVolume) Remove(name string) error {
 	err := v.Volume.Remove(name)
 	if err == nil {
 		v.record()
@@ -123,7 +123,7 @@ func (v *recordingVolume) Remove(name string) error {
 	return err
 }
 
-func (v *recordingVolume) Mkdir(name string) error {
+func (v *spyVolume) Mkdir(name string) error {
 	err := v.Volume.Mkdir(name)
 	if err == nil {
 		v.record()
@@ -131,7 +131,7 @@ func (v *recordingVolume) Mkdir(name string) error {
 	return err
 }
 
-func (v *recordingVolume) Replace(ctx context.Context, name, temporary string, content []byte) error {
+func (v *spyVolume) Replace(ctx context.Context, name, temporary string, content []byte) error {
 	before := readDiskTree(v.t, v.directory)
 	before.entries[join(parentOf(name), temporary)] = memoryEntry{content: content}
 	v.points = append(v.points, cutPoint{tree: before, pendingLanded: v.pendingLanded})
@@ -144,7 +144,7 @@ func (v *recordingVolume) Replace(ctx context.Context, name, temporary string, c
 }
 
 // writeDiskTree makes directory hold tree.
-func writeDiskTree(t *testing.T, directory string, tree *memoryVolume) {
+func writeDiskTree(t *testing.T, directory string, tree *fakeMemoryVolume) {
 	t.Helper()
 	require.NoError(t, os.MkdirAll(directory, 0o750))
 	for _, actual := range slices.Sorted(maps.Keys(tree.entries)) {
@@ -160,9 +160,9 @@ func writeDiskTree(t *testing.T, directory string, tree *memoryVolume) {
 }
 
 // readDiskTree returns what directory holds as a volume joining no names.
-func readDiskTree(t *testing.T, directory string) *memoryVolume {
+func readDiskTree(t *testing.T, directory string) *fakeMemoryVolume {
 	t.Helper()
-	tree := newMemoryVolume(false)
+	tree := newFakeMemoryVolume(false)
 	require.NoError(t, filepath.WalkDir(directory, func(at string, entry fs.DirEntry, err error) error {
 		if err != nil || at == directory {
 			return err

@@ -59,7 +59,7 @@ func (p Planned) apply(ctx context.Context, open opener, create creator) error {
 	if p.changesNothing {
 		return nil
 	}
-	if err := p.checkContent(); err != nil {
+	if err := p.checkContent(ctx); err != nil {
 		return err
 	}
 	opened, err := p.openUnmoved(ctx, open, create)
@@ -70,11 +70,15 @@ func (p Planned) apply(ctx context.Context, open opener, create creator) error {
 }
 
 // checkContent holds each write's bytes, shared with the generation, to the
-// digest planned: bytes the caller changed since to another digest are no
-// write any plan judged. A change manifest.Digest normalizes away, such as a
-// line ending's, is written, as the manifest records it alike.
-func (p Planned) checkContent() error {
+// digest planned, ctx asked before each write: bytes the caller changed since
+// to another digest are no write any plan judged. A change manifest.Digest
+// normalizes away, such as a line ending's, is written, as the manifest records
+// it alike.
+func (p Planned) checkContent(ctx context.Context) error {
 	for _, write := range p.writes {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if manifest.Digest(write.content) != write.digest {
 			return fmt.Errorf("the content of %s changed since its write was planned", pathquote.Quote(write.path))
 		}
@@ -352,7 +356,7 @@ func removeEmptyFrom(ctx context.Context, opened volume, directory string) error
 		if !info.IsDir() {
 			return nil
 		}
-		empty, err := holdsNothing(opened, directory)
+		empty, err := holdsNothing(ctx, opened, directory)
 		if err != nil || !empty {
 			return err
 		}
@@ -370,10 +374,14 @@ func nothingStands(err error) bool {
 	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
 }
 
-// holdsNothing reports whether the directory at name holds no entry. It asks
-// for none, so a volume reads at most one before saying the directory holds
-// more, and a prune costs no listing of the directory it leaves.
-func holdsNothing(opened volume, name string) (bool, error) {
+// holdsNothing reports whether the directory at name holds no entry, ctx asked
+// first. It asks for none, so a volume reads at most one before saying the
+// directory holds more, and a prune costs no listing of the directory it
+// leaves.
+func holdsNothing(ctx context.Context, opened volume, name string) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
 	_, err := opened.ReadDir(name, 0)
 	switch {
 	case errors.Is(err, errPastBounds):
@@ -513,8 +521,12 @@ func mkdir(ctx context.Context, opened volume, name string) error {
 	return nil
 }
 
-// replace is one operation: name replaced with content through temporary.
+// replace is one operation: name replaced with content through temporary, ctx
+// asked first.
 func replace(ctx context.Context, opened volume, name, temporary string, content []byte) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := opened.Replace(ctx, name, temporary, content); err != nil {
 		return fmt.Errorf("write %s: %w", pathquote.Quote(name), err)
 	}

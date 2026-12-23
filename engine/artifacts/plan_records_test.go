@@ -23,7 +23,7 @@ import (
 // records.
 func TestPlan_RecordsWhatTheRootHoldsOnceApplied(t *testing.T) {
 	t.Parallel()
-	memory := newMemoryVolume(false)
+	memory := newFakeMemoryVolume(false)
 	rootListing(map[string]string{"kept.go": marked("1"), "fresh.go": marked("1"), "changed.go": marked("1")},
 		map[string]string{"kept.go": "mine", "fresh.go": marked("1"), "changed.go": marked("1"), "pending.go": "theirs"})(t, memory)
 	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"pending.go": {marked("9"), marked("8")}}))
@@ -53,7 +53,7 @@ func TestPlan_RecordsWhatTheRootHoldsOnceApplied(t *testing.T) {
 // first.
 func TestPlan_RecordsEveryDigestKnownToBeTheGenerations(t *testing.T) {
 	t.Parallel()
-	memory := newMemoryVolume(false)
+	memory := newFakeMemoryVolume(false)
 	rootListing(map[string]string{"a.go": marked("1"), "cut.go": marked("1"), "kept.go": marked("1")},
 		map[string]string{"a.go": marked("1"), "cut.go": marked("0"), "kept.go": "mine", "marked.go": marked("0"), "Other.go": marked("7")})(t, memory)
 	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{
@@ -93,7 +93,7 @@ func sortedDigests(contents ...string) []string {
 func TestPlan_PicksATemporaryNameNothingTakes(t *testing.T) {
 	t.Parallel()
 	for _, kind := range volumes {
-		memory := newMemoryVolume(kind.joins).put(".A.GO0", "mine").put("models/.b.go0", "mine")
+		memory := newFakeMemoryVolume(kind.joins).put(".A.GO0", "mine").put("models/.b.go0", "mine")
 		rootListing(map[string]string{".a.go1": marked("1")}, nil)(t, memory)
 		memory.put(".morphic.manifest.json0", "mine")
 		described, _ := planOn(t, memory, generationHolding(map[string]string{"a.go": "1", ".a.go2": "1", "models/b.go": "1"}))
@@ -113,7 +113,7 @@ func TestPlan_PicksATemporaryNameNothingTakes(t *testing.T) {
 // directory not made yet.
 func TestPlan_PicksNoTemporaryNameTheManifestLists(t *testing.T) {
 	t.Parallel()
-	memory := newMemoryVolume(false).put(".c0", "mine")
+	memory := newFakeMemoryVolume(false).put(".c0", "mine")
 	rootListing(map[string]string{".b0": marked("1"), "b": marked("1")}, nil)(t, memory)
 	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"b": {marked("1")}}, ".b0"))
 	described, _ := planOn(t, memory, generationHolding(map[string]string{"b": "1", "new/c": "1"}))
@@ -129,7 +129,7 @@ func TestPlan_PicksNoTemporaryNameTheManifestLists(t *testing.T) {
 func TestPlan_HoldsEachWritesBytes(t *testing.T) {
 	t.Parallel()
 	held := generationHolding(map[string]string{"a.go": "1"})
-	described, _ := planOn(t, newMemoryVolume(false), held)
+	described, _ := planOn(t, newFakeMemoryVolume(false), held)
 	require.Len(t, described.Writes, 1)
 	written := described.Writes[0]
 	assert.Same(t, &held.Artifacts[0].Content[0], &written.Content[0])
@@ -142,7 +142,7 @@ func TestPlan_HoldsEachWritesBytes(t *testing.T) {
 // or a file above.
 func TestPlan_RecordsWhatStoodAtEachPathItRead(t *testing.T) {
 	t.Parallel()
-	memory := newMemoryVolume(false)
+	memory := newFakeMemoryVolume(false)
 	rootListing(map[string]string{"gone.go": marked("1"), "x/y.go": marked("1")}, map[string]string{"a.go": marked("0"), "x": "mine"})(t, memory)
 	memory.directory("d")
 	described, _ := planOn(t, memory, generationHolding(map[string]string{"a.go": "1", "b.go": "1", "d": "1"}))
@@ -169,7 +169,7 @@ func TestPlan_RecordsWhatStoodAtEachPathItRead(t *testing.T) {
 // another spelling of its directory.
 func TestPlan_OrdersItsFindingsByPathThenCode(t *testing.T) {
 	t.Parallel()
-	memory := newMemoryVolume(false).put("z.go", "mine").put("b.go", "mine").put("a.go", "mine").put("m.go", "edited")
+	memory := newFakeMemoryVolume(false).put("z.go", "mine").put("b.go", "mine").put("a.go", "mine").put("m.go", "edited")
 	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"m.go": {marked("1")}, "b.go": {marked("1")}}))
 	_, findings := planOn(t, memory, generationHolding(map[string]string{"z.go": "1", "a.go": "1", "b.go": "1"}))
 	assert.Equal(t, []string{
@@ -180,7 +180,7 @@ func TestPlan_OrdersItsFindingsByPathThenCode(t *testing.T) {
 		wouldOverwrite + "z.go",
 	}, placed(findings))
 
-	memory = newMemoryVolume(false).put("Models/x", "mine").put("models/a.go", "edited")
+	memory = newFakeMemoryVolume(false).put("Models/x", "mine").put("models/a.go", "edited")
 	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"models/a.go": {marked("1")}}))
 	_, findings = planOn(t, memory, generationHolding(map[string]string{"models/a.go": "1"}))
 	assert.Equal(t, []string{
@@ -227,7 +227,7 @@ func TestPlan_NamesWhatStandsInAWritesWay(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			memory := newMemoryVolume(false)
+			memory := newFakeMemoryVolume(false)
 			memory.put(tc.onDisk, "mine")
 			_, findings := planOn(t, memory, generationHolding(map[string]string{tc.held: "1"}))
 			require.Len(t, findings, 2)
@@ -252,7 +252,7 @@ func TestPlan_TellsApartTheLongPathsItReports(t *testing.T) {
 	t.Parallel()
 	head := "src/main/kotlin/com/example/acme/sdk/models/generated/AccountSettings"
 	listed := map[string]string{head + "Request.kt": marked("1"), head + "Response.kt": marked("1")}
-	memory := newMemoryVolume(false)
+	memory := newFakeMemoryVolume(false)
 	rootListing(listed, map[string]string{head + "Request.kt": "edited", head + "Response.kt": "edited"})(t, memory)
 	_, findings := planOn(t, memory, generationHolding(nil))
 	require.Len(t, findings, 2)

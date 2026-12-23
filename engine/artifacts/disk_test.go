@@ -165,14 +165,14 @@ func TestReadDir_HoldsAListingToItsBound(t *testing.T) {
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
 
-// occupiedTemporary is a volume over the disk where each temporary file's
+// stubOccupiedTemporary is a volume over the disk where each temporary file's
 // name is taken as the write reaches it, past applying's own check.
-type occupiedTemporary struct {
+type stubOccupiedTemporary struct {
 	artifacts.Volume
 	root string
 }
 
-func (v occupiedTemporary) Replace(ctx context.Context, name, temporary string, content []byte) error {
+func (v stubOccupiedTemporary) Replace(ctx context.Context, name, temporary string, content []byte) error {
 	if name != manifest.PendingName {
 		if err := os.WriteFile(filepath.Join(v.root, filepath.Dir(name), temporary), nil, 0o644); err != nil {
 			return err
@@ -202,9 +202,9 @@ func TestApply_OnDiskNamesEachPathOnceWithinItsBound(t *testing.T) {
 	root := t.TempDir()
 	plan, _, err = artifacts.Plan(context.Background(), root, held, inputs)
 	require.NoError(t, err)
-	err = artifacts.ApplyOn(context.Background(), func(root string) (artifacts.Volume, error) {
-		opened, err := artifacts.OpenRoot(root)
-		return occupiedTemporary{Volume: opened, root: root}, err
+	err = artifacts.ApplyOn(context.Background(), func(rootPath string) (artifacts.Volume, error) {
+		opened, openErr := artifacts.OpenRoot(rootPath)
+		return stubOccupiedTemporary{Volume: opened, root: rootPath}, openErr
 	}, artifacts.CreateRoot, plan)
 	assert.EqualError(t, err, `apply "go" under `+pathquote.Quote(root)+": write "+pathquote.Quote(long+"/f.txt")+
 		`: create ".f.txt0": openat .f.txt0: file exists`)

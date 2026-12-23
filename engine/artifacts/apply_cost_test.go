@@ -115,7 +115,7 @@ func TestApply_ReadsEachDirectoryAWritePassesThroughOnce(t *testing.T) {
 	for index := range writes {
 		held[strings.Repeat("a/", depth-1)+fmt.Sprintf("f%03d.go", index)] = "1"
 	}
-	memory := newMemoryVolume(false)
+	memory := newFakeMemoryVolume(false)
 	plan := plannedOver(t, memory, held)
 	before := memory.calls["Lstat"]
 	require.NoError(t, applyOn(context.Background(), memory, plan))

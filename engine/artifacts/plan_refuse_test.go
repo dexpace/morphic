@@ -36,45 +36,45 @@ func TestPlan_RefusesARootHoldingNoManifestOfItsTarget(t *testing.T) {
 	}
 	longName := `{"schema": 1, "` + strings.Repeat("x", 1<<20) + `": 1}`
 	for _, tc := range []struct {
-		root func(t *testing.T, memory *memoryVolume)
+		root func(t *testing.T, memory *fakeMemoryVolume)
 		name string
 		want []string
 	}{
 		{name: "another target's manifest", want: []string{artifacts.CodeManifestForeign + " " + manifest.FileName},
-			root: func(t *testing.T, memory *memoryVolume) { t.Helper(); memory.put(manifest.FileName, foreign(t)) }},
+			root: func(t *testing.T, memory *fakeMemoryVolume) { t.Helper(); memory.put(manifest.FileName, foreign(t)) }},
 		{name: "another target's pending manifest alone", want: []string{artifacts.CodeManifestForeign + " " + manifest.PendingName},
-			root: func(_ *testing.T, memory *memoryVolume) {
+			root: func(_ *testing.T, memory *fakeMemoryVolume) {
 				memory.put(manifest.PendingName, `{"schema":1,"target":"kotlin"}`)
 			}},
 		{name: "a newer manifest and a newer pending manifest",
 			want: []string{artifacts.CodeManifestNewer + " " + manifest.FileName, artifacts.CodeManifestNewer + " " + manifest.PendingName},
-			root: func(_ *testing.T, memory *memoryVolume) {
+			root: func(_ *testing.T, memory *fakeMemoryVolume) {
 				memory.put(manifest.FileName, `{"schema":2,"whatever":true}`).put(manifest.PendingName, `{"schema":9}`)
 			}},
 		{name: "bytes that are no manifest", want: []string{artifacts.CodeManifestUnreadable + " " + manifest.FileName},
-			root: func(_ *testing.T, memory *memoryVolume) { memory.put(manifest.FileName, "not json") }},
+			root: func(_ *testing.T, memory *fakeMemoryVolume) { memory.put(manifest.FileName, "not json") }},
 		{name: "a directory at the manifest's name and a link at the pending manifest's",
 			want: []string{artifacts.CodeManifestUnreadable + " " + manifest.FileName, artifacts.CodeManifestUnreadable + " " + manifest.PendingName},
-			root: func(_ *testing.T, memory *memoryVolume) {
+			root: func(_ *testing.T, memory *fakeMemoryVolume) {
 				memory.directory(manifest.FileName)
 				memory.link(manifest.PendingName)
 			}},
 		{name: "a directory at the pending manifest's temporary name",
 			want: []string{artifacts.CodeManifestUnreadable + " " + manifest.PendingTemporaryName},
-			root: func(_ *testing.T, memory *memoryVolume) { memory.directory(manifest.PendingTemporaryName) }},
+			root: func(_ *testing.T, memory *fakeMemoryVolume) { memory.directory(manifest.PendingTemporaryName) }},
 		{name: "a link at the pending manifest's temporary name",
 			want: []string{artifacts.CodeManifestUnreadable + " " + manifest.PendingTemporaryName},
-			root: func(_ *testing.T, memory *memoryVolume) { memory.link(manifest.PendingTemporaryName) }},
+			root: func(_ *testing.T, memory *fakeMemoryVolume) { memory.link(manifest.PendingTemporaryName) }},
 		{name: "a manifest past the bound", want: []string{artifacts.CodeManifestUnreadable + " " + manifest.FileName},
-			root: func(_ *testing.T, memory *memoryVolume) {
+			root: func(_ *testing.T, memory *fakeMemoryVolume) {
 				memory.put(manifest.FileName, strings.Repeat(" ", artifacts.MaxManifestBytes)+"{}")
 			}},
 		{name: "a manifest whose error is a megabyte long", want: []string{artifacts.CodeManifestUnreadable + " " + manifest.FileName},
-			root: func(_ *testing.T, memory *memoryVolume) { memory.put(manifest.FileName, longName) }},
+			root: func(_ *testing.T, memory *fakeMemoryVolume) { memory.put(manifest.FileName, longName) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			memory := newMemoryVolume(false)
+			memory := newFakeMemoryVolume(false)
 			tc.root(t, memory)
 			memory.put("a.go", "mine")
 			described, findings := planOn(t, memory, generationHolding(map[string]string{"a.go": "1"}))
@@ -138,7 +138,7 @@ func TestPlan_RefusesWhatItsCallerMustNotHandIt(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			memory := newMemoryVolume(false)
+			memory := newFakeMemoryVolume(false)
 			_, findings, err := artifacts.PlanOn(contexts[tc.context], memory.opener(), tc.root, tc.held, tc.inputs)
 			require.ErrorContains(t, err, tc.contains)
 			assert.Nil(t, findings)
@@ -151,9 +151,9 @@ func TestPlan_RefusesWhatItsCallerMustNotHandIt(t *testing.T) {
 // volume: both manifests and the pending manifest's temporary file, a file
 // held, one dropped and two under another spelling of a held path, one of
 // which a listed spelling resolves to.
-func faultRoot(t *testing.T, joins bool) *memoryVolume {
+func faultRoot(t *testing.T, joins bool) *fakeMemoryVolume {
 	t.Helper()
-	memory := newMemoryVolume(joins)
+	memory := newFakeMemoryVolume(joins)
 	rootListing(map[string]string{"models/a.go": marked("1"), "Readme.md": marked("1")},
 		map[string]string{"models/a.go": marked("1"), "Readme.md": marked("1"), "Models/b.go": marked("0"), "Docs/x.go": marked("0")})(t, memory)
 	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"models/a.go": {marked("1")}}))
@@ -209,21 +209,26 @@ func TestPlan_StopsWhenItsContextIsDone(t *testing.T) {
 	}
 }
 
-// doneOnceJudged is a context that is done only when asked from Planned.judge
-// itself, which asks once the judge has run: every read before it found the
-// context live, so a plan the judge took long over is stopped by that ask
-// alone.
-type doneOnceJudged struct{}
+// stubDoneOnceJudged is a context that is done only on the second ask from
+// Planned.judge, which runs once the judge has run: every read and the check
+// after decodeRecords found the context live, so a plan the judge took long
+// over is stopped by that ask alone.
+type stubDoneOnceJudged struct {
+	judgeChecks int
+}
 
-func (doneOnceJudged) Deadline() (time.Time, bool) { return time.Time{}, false }
+func (*stubDoneOnceJudged) Deadline() (time.Time, bool) { return time.Time{}, false }
 
-func (doneOnceJudged) Done() <-chan struct{} { return nil }
+func (*stubDoneOnceJudged) Done() <-chan struct{} { return nil }
 
-func (doneOnceJudged) Value(any) any { return nil }
+func (*stubDoneOnceJudged) Value(any) any { return nil }
 
-func (doneOnceJudged) Err() error {
+func (s *stubDoneOnceJudged) Err() error {
 	if pc, _, _, ok := runtime.Caller(1); ok && strings.HasSuffix(runtime.FuncForPC(pc).Name(), ".Planned.judge") {
-		return context.Canceled
+		s.judgeChecks++
+		if s.judgeChecks == 2 {
+			return context.Canceled
+		}
 	}
 	return nil
 }
@@ -231,22 +236,24 @@ func (doneOnceJudged) Err() error {
 func TestPlan_StopsAtACancelMetWhileJudging(t *testing.T) {
 	t.Parallel()
 	held := generationHolding(map[string]string{"models/a.go": "2", "README.md": "1"})
-	_, findings, err := artifacts.PlanOn(doneOnceJudged{}, faultRoot(t, true).opener(), testRoot, held, inputs)
+	memory := faultRoot(t, true)
+	_, findings, err := artifacts.PlanOn(&stubDoneOnceJudged{}, memory.opener(), testRoot, held, inputs)
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Nil(t, findings)
+	assert.Positive(t, memory.calls["ReadDir"], "readTree ran before the judge check stopped the plan")
 }
 
-// answersElsewhere is a memory volume whose answer to a spelling it does not
+// stubAnswersElsewhere is a memory volume whose answer to a spelling it does not
 // list is no entry its listing holds, as a root changing while it is read
 // answers.
-type answersElsewhere struct{ *memoryVolume }
+type stubAnswersElsewhere struct{ *fakeMemoryVolume }
 
-func (answersElsewhere) SameFile(fs.FileInfo, fs.FileInfo) bool { return false }
+func (stubAnswersElsewhere) SameFile(fs.FileInfo, fs.FileInfo) bool { return false }
 
 func TestPlan_RefusesAnAnswerItsListingDoesNotHold(t *testing.T) {
 	t.Parallel()
-	memory := newMemoryVolume(true).put("Models/a.go", marked("1"))
-	open := func(string) (artifacts.Volume, error) { return answersElsewhere{memory}, nil }
+	memory := newFakeMemoryVolume(true).put("Models/a.go", marked("1"))
+	open := func(string) (artifacts.Volume, error) { return stubAnswersElsewhere{memory}, nil }
 	_, _, err := artifacts.PlanOn(context.Background(), open, testRoot, generationHolding(map[string]string{"models/a.go": "1"}), inputs)
 	require.ErrorContains(t, err, "does not list")
 }
@@ -272,7 +279,7 @@ func TestPlan_RefusesAGenerationItCannotRecord(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			memory := newMemoryVolume(false)
+			memory := newFakeMemoryVolume(false)
 			_, _, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, tc.held, inputs)
 			require.ErrorContains(t, err, tc.contains)
 			assert.Empty(t, memory.calls, "refused before anything is read")
@@ -293,7 +300,7 @@ func TestPlan_HoldsAPathToTheWalksDepth(t *testing.T) {
 		t.Run(fmt.Sprint(tc.segments), func(t *testing.T) {
 			t.Parallel()
 			deep := strings.Repeat("d/", tc.segments-1) + "x.go"
-			memory := newMemoryVolume(false)
+			memory := newFakeMemoryVolume(false)
 			rootListing(map[string]string{deep: marked("1")}, map[string]string{deep: marked("1")})(t, memory)
 			planned, _, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, generationHolding(map[string]string{"d": "1"}), inputs)
 			if tc.refused {
@@ -307,7 +314,7 @@ func TestPlan_HoldsAPathToTheWalksDepth(t *testing.T) {
 	}
 
 	held := generationHolding(map[string]string{strings.Repeat("h/", artifacts.MaxWalkDepth) + "x.go": "1"})
-	_, _, err := artifacts.PlanOn(context.Background(), newMemoryVolume(false).opener(), testRoot, held, inputs)
+	_, _, err := artifacts.PlanOn(context.Background(), newFakeMemoryVolume(false).opener(), testRoot, held, inputs)
 	require.ErrorIs(t, err, artifacts.ErrPastBounds, "a held path past the bound")
 }
 
@@ -318,7 +325,7 @@ func TestPlan_RefusesARecordPlanningCouldNotReadBack(t *testing.T) {
 	t.Parallel()
 	long := inputs
 	long.Doc = strings.Repeat("d", artifacts.MaxManifestBytes)
-	planned, findings, err := artifacts.PlanOn(context.Background(), newMemoryVolume(false).opener(), testRoot,
+	planned, findings, err := artifacts.PlanOn(context.Background(), newFakeMemoryVolume(false).opener(), testRoot,
 		generationHolding(map[string]string{"a.go": "1"}), long)
 	require.ErrorIs(t, err, artifacts.ErrPastBounds)
 	assert.ErrorContains(t, err, `plan "go" under "/sdk": morphic.manifest.json would hold `)
@@ -334,7 +341,7 @@ func TestPlan_NamesTheFirstOfThePathsPastTheWalksDepth(t *testing.T) {
 	for _, name := range []string{"a", "b", "c", "d"} {
 		listed[strings.Repeat("d/", artifacts.MaxWalkDepth)+name] = marked("1")
 	}
-	memory := newMemoryVolume(false)
+	memory := newFakeMemoryVolume(false)
 	rootListing(listed, nil)(t, memory)
 	for range 32 {
 		_, _, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, generationHolding(nil), inputs)
@@ -347,17 +354,17 @@ func TestPlan_NamesTheFirstOfThePathsPastTheWalksDepth(t *testing.T) {
 func TestPlan_ReportsAListingPastItsBound(t *testing.T) {
 	t.Parallel()
 	_, _, err := artifacts.PlanOn(context.Background(), func(string) (artifacts.Volume, error) {
-		return pastBounds{newMemoryVolume(false)}, nil
+		return stubPastBounds{newFakeMemoryVolume(false)}, nil
 	}, testRoot, generationHolding(map[string]string{"a.go": "1"}), inputs)
 	require.ErrorIs(t, err, artifacts.ErrPastBounds)
 	assert.Contains(t, err.Error(), fmt.Sprint(artifacts.MaxListedEntries))
 }
 
-// pastBounds is a memory volume holding more than any bound in each
+// stubPastBounds is a memory volume holding more than any bound in each
 // directory.
-type pastBounds struct{ *memoryVolume }
+type stubPastBounds struct{ *fakeMemoryVolume }
 
-func (pastBounds) ReadDir(name string, limit int) ([]fs.DirEntry, error) {
+func (stubPastBounds) ReadDir(name string, limit int) ([]fs.DirEntry, error) {
 	return nil, fmt.Errorf("%q holds more than %d entries: %w", name, limit, artifacts.ErrPastBounds)
 }
 
@@ -396,7 +403,7 @@ func TestPlan_ReadsAManifestUpToItsBound(t *testing.T) {
 		raw     string
 		refused bool
 	}{{raw: padded}, {raw: padded + " ", refused: true}} {
-		memory := newMemoryVolume(false).put(manifest.FileName, tc.raw).put("a.go", marked("1"))
+		memory := newFakeMemoryVolume(false).put(manifest.FileName, tc.raw).put("a.go", marked("1"))
 		described, findings := planOn(t, memory, generationHolding(map[string]string{"a.go": "1"}))
 		if !tc.refused {
 			assert.Empty(t, findings, "a manifest of exactly the bound is read")
@@ -415,15 +422,15 @@ func TestPlan_ReadsAManifestUpToItsBound(t *testing.T) {
 func TestPlan_NamesWhatStandsAtAReservedName(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		root func(memory *memoryVolume)
+		root func(memory *fakeMemoryVolume)
 		says string
 	}{
-		"another target's manifest": {root: func(memory *memoryVolume) { memory.put(manifest.PendingName, `{"schema":1,"target":"kotlin"}`) },
+		"another target's manifest": {root: func(memory *fakeMemoryVolume) { memory.put(manifest.PendingName, `{"schema":1,"target":"kotlin"}`) },
 			says: `is target "kotlin"'s, not "go"'s, and each target needs an output root of its own, so nothing is written to the root`},
-		"a directory": {root: func(memory *memoryVolume) { memory.directory(manifest.FileName) }, says: "it is a directory"},
-		"a link":      {root: func(memory *memoryVolume) { memory.link(manifest.PendingName) }, says: "it is neither a regular file nor a directory"},
+		"a directory": {root: func(memory *fakeMemoryVolume) { memory.directory(manifest.FileName) }, says: "it is a directory"},
+		"a link":      {root: func(memory *fakeMemoryVolume) { memory.link(manifest.PendingName) }, says: "it is neither a regular file nor a directory"},
 	} {
-		memory := newMemoryVolume(false)
+		memory := newFakeMemoryVolume(false)
 		tc.root(memory)
 		_, findings := planOn(t, memory, generationHolding(map[string]string{"a.go": "1"}))
 		require.Len(t, findings, 1, name)

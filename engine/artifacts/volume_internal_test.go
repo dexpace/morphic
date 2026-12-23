@@ -76,10 +76,10 @@ func TestRootVolume_LeavesNoDirectoryOpen(t *testing.T) {
 	assert.Equal(t, []string{directory}, held)
 }
 
-// syncAnswer is a directory whose Sync answers err.
-type syncAnswer struct{ err error }
+// stubSyncAnswer is a directory whose Sync answers err.
+type stubSyncAnswer struct{ err error }
 
-func (s syncAnswer) Sync() error { return s.err }
+func (s stubSyncAnswer) Sync() error { return s.err }
 
 // TestSyncOpened_PassesOverAVolumeSyncingNoDirectory holds a sync a volume
 // answers it cannot make, EINVAL or ENOTSUP, to no error, and any other
@@ -87,12 +87,12 @@ func (s syncAnswer) Sync() error { return s.err }
 func TestSyncOpened_PassesOverAVolumeSyncingNoDirectory(t *testing.T) {
 	t.Parallel()
 	for _, unsupported := range []error{syscall.EINVAL, fmt.Errorf("sync: %w", syscall.ENOTSUP)} {
-		assert.NoError(t, syncOpened(syncAnswer{err: unsupported}), "%v", unsupported)
+		assert.NoError(t, syncOpened(stubSyncAnswer{err: unsupported}), "%v", unsupported)
 	}
-	assert.NoError(t, syncOpened(syncAnswer{}))
+	assert.NoError(t, syncOpened(stubSyncAnswer{}))
 	failed := errors.New("the disk failed")
-	assert.ErrorIs(t, syncOpened(syncAnswer{err: syscall.EIO}), syscall.EIO)
-	assert.ErrorIs(t, syncOpened(syncAnswer{err: failed}), failed)
+	assert.ErrorIs(t, syncOpened(stubSyncAnswer{err: syscall.EIO}), syscall.EIO)
+	assert.ErrorIs(t, syncOpened(stubSyncAnswer{err: failed}), failed)
 }
 
 // TestRootVolume_SyncsADirectoryOnTheDisk holds rootVolume's Sync to a

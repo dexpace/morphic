@@ -89,7 +89,7 @@ type sweep struct {
 // sweptState is a tree a sequence leaves, beside the tree the same
 // generations leave uninterrupted, and how many sequences reach the pair.
 type sweptState struct {
-	volume, oracle *memoryVolume
+	volume, oracle *fakeMemoryVolume
 	history        string
 	count          int
 }
@@ -115,14 +115,14 @@ func sweepRoot(t *testing.T, at sweep, runs sweepRunner, depth int) int {
 
 // sweepRunner makes the uninterrupted run of a generation from a tree.
 type sweepRunner interface {
-	run(start *memoryVolume, index int, held modelGeneration) sweepRun
+	run(start *fakeMemoryVolume, index int, held modelGeneration) sweepRun
 }
 
 // sweepRun is an uninterrupted run from one tree: how it ended, its plan, the
 // tree it left, and the tree each of its operations left, which is the tree
 // a run cut after that operation leaves.
 type sweepRun struct {
-	tree   *memoryVolume
+	tree   *fakeMemoryVolume
 	status string
 	plan   modelPlan
 	points []cutPoint
@@ -138,7 +138,7 @@ type sweepRuns struct {
 
 // run returns the uninterrupted run of held, the index-th generation, from
 // start. Nothing it returns may be written.
-func (r *sweepRuns) run(start *memoryVolume, index int, held modelGeneration) sweepRun {
+func (r *sweepRuns) run(start *fakeMemoryVolume, index int, held modelGeneration) sweepRun {
 	r.t.Helper()
 	key := start.key() + "\x00" + strconv.Itoa(index)
 	if ran, ok := r.cache[key]; ok {
@@ -158,7 +158,7 @@ func (r *sweepRuns) run(start *memoryVolume, index int, held modelGeneration) sw
 func (at sweep) nextLevel(t *testing.T, runs sweepRunner, level map[string]sweptState) map[string]sweptState {
 	t.Helper()
 	next := make(map[string]sweptState)
-	add := func(tree, oracle *memoryVolume, history string, count int) {
+	add := func(tree, oracle *fakeMemoryVolume, history string, count int) {
 		pair := statePair(tree, oracle)
 		if seen, ok := next[pair]; ok {
 			seen.count += count
@@ -177,11 +177,11 @@ func (at sweep) nextLevel(t *testing.T, runs sweepRunner, level map[string]swept
 			}
 			add(ran.tree, oracle.tree, history+")", state.count)
 			for cut, point := range ran.points {
-				held := oracle.tree
+				expectedTree := oracle.tree
 				if !point.pendingLanded {
-					held = state.oracle
+					expectedTree = state.oracle
 				}
-				add(point.tree, held, fmt.Sprintf("%s cut %d)", history, cut+1), state.count)
+				add(point.tree, expectedTree, fmt.Sprintf("%s cut %d)", history, cut+1), state.count)
 			}
 		}
 	}
@@ -191,7 +191,7 @@ func (at sweep) nextLevel(t *testing.T, runs sweepRunner, level map[string]swept
 // finish runs each generation over each state of level and over its oracle,
 // once and then again, and holds the two alike; it returns how many sequences
 // it held.
-func (at sweep) finish(t *testing.T, runs sweepRunner, level map[string]sweptState, root0 *memoryVolume) int {
+func (at sweep) finish(t *testing.T, runs sweepRunner, level map[string]sweptState, root0 *fakeMemoryVolume) int {
 	t.Helper()
 	sequences := 0
 	for _, key := range slices.Sorted(maps.Keys(level)) {
@@ -226,15 +226,15 @@ func (at sweep) finish(t *testing.T, runs sweepRunner, level map[string]sweptSta
 }
 
 // newVolume returns an empty root of the sweep's kind.
-func (at sweep) newVolume() *memoryVolume {
-	memory := newMemoryVolume(at.joins)
+func (at sweep) newVolume() *fakeMemoryVolume {
+	memory := newFakeMemoryVolume(at.joins)
 	memory.takesNewName = at.takesNewName
 	return memory
 }
 
 // sameTree returns the tree as its volume tells names apart: on one joining
 // names, each path decomposed.
-func (at sweep) sameTree(memory *memoryVolume) map[string]string {
+func (at sweep) sameTree(memory *fakeMemoryVolume) map[string]string {
 	tree := make(map[string]string, len(memory.entries))
 	for actual, entry := range memory.entries {
 		if at.joins {
@@ -270,7 +270,7 @@ type modelPlan struct {
 
 // runModel plans held over v and applies the plan, cut after the cut-th
 // operation where cut is past 0, and returns how it ended.
-func runModel(t *testing.T, memory *memoryVolume, held modelGeneration, cut int) (string, modelPlan) {
+func runModel(t *testing.T, memory *fakeMemoryVolume, held modelGeneration, cut int) (string, modelPlan) {
 	t.Helper()
 	memory.operations, memory.cut, memory.pendingLanded = 0, cut, false
 	generation, given := held.generationOf()
@@ -300,7 +300,7 @@ func refuseToCreate(string) error { return errors.New("a modelled root always st
 
 // idealEnd returns what an uninterrupted run leaves that the document says
 // it does not, read off the tree itself, as sweep.py's ideal does.
-func idealEnd(memory *memoryVolume, held modelGeneration, planned modelPlan, root0 *memoryVolume, status string) []string {
+func idealEnd(memory *fakeMemoryVolume, held modelGeneration, planned modelPlan, root0 *fakeMemoryVolume, status string) []string {
 	if status != statusDone {
 		return nil
 	}
@@ -329,7 +329,7 @@ func idealEnd(memory *memoryVolume, held modelGeneration, planned modelPlan, roo
 
 // heldAsHeld returns each held path not standing as the generation holds it,
 // and each path the manifest lists that is neither held nor kept.
-func heldAsHeld(memory *memoryVolume, held modelGeneration, planned modelPlan) []string {
+func heldAsHeld(memory *fakeMemoryVolume, held modelGeneration, planned modelPlan) []string {
 	var wrong []string
 	heldPaths := map[string]bool{}
 	for _, entry := range held.files {
@@ -355,7 +355,7 @@ func heldAsHeld(memory *memoryVolume, held modelGeneration, planned modelPlan) [
 
 // foldingAlike returns each directory holding two names that fold alike, one
 // of them the run's: a pair the root held is its owner's.
-func foldingAlike(memory *memoryVolume, root0 *memoryVolume) []string {
+func foldingAlike(memory *fakeMemoryVolume, root0 *fakeMemoryVolume) []string {
 	directories := map[string]bool{"": true}
 	for actual := range memory.entries {
 		directories[parentOf(actual)] = true
@@ -382,7 +382,7 @@ func foldingAlike(memory *memoryVolume, root0 *memoryVolume) []string {
 // unheldLost returns each file of the root at a path no generation holds, in
 // any spelling, and no manifest of the root lists, that does not stand as it
 // stood: never read, so never touched.
-func unheldLost(memory *memoryVolume, root0 *memoryVolume, generations [3]modelGeneration) []string {
+func unheldLost(memory *fakeMemoryVolume, root0 *fakeMemoryVolume, generations [3]modelGeneration) []string {
 	held := map[string]bool{}
 	for _, generated := range generations {
 		for _, entry := range generated.files {
@@ -433,7 +433,7 @@ func listedIn(raw []byte) map[string]bool {
 
 // modelPut puts f into v as the model's put does: each directory resolved on
 // the way, made where none stands under its spelling.
-func modelPut(memory *memoryVolume, entry modelFile) {
+func modelPut(memory *fakeMemoryVolume, entry modelFile) {
 	directory := ""
 	segments := strings.Split(entry.path, "/")
 	for _, segment := range segments[:len(segments)-1] {
@@ -465,10 +465,12 @@ func entryText(entry memoryEntry) string {
 }
 
 // statePair keys a tree beside its oracle.
-func statePair(memory, oracle *memoryVolume) string { return memory.key() + "\x00\x00" + oracle.key() }
+func statePair(memory, oracle *fakeMemoryVolume) string {
+	return memory.key() + "\x00\x00" + oracle.key()
+}
 
 // treeDifference names the entries two trees hold apart.
-func treeDifference(one, other *memoryVolume) string {
+func treeDifference(one, other *fakeMemoryVolume) string {
 	var differ []string
 	for actual, entry := range one.entries {
 		if theirs, ok := other.entries[actual]; !ok || entryText(theirs) != entryText(entry) {

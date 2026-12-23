@@ -91,7 +91,7 @@ func pendingOf(t *testing.T, known map[string][]string, temporaries ...string) s
 }
 
 // planOn plans generation over v, failing t on a Go error.
-func planOn(t *testing.T, memory *memoryVolume, held emitters.Generation) (artifacts.Description, []ir.Diagnostic) {
+func planOn(t *testing.T, memory *fakeMemoryVolume, held emitters.Generation) (artifacts.Description, []ir.Diagnostic) {
 	t.Helper()
 	planned, findings, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, held, inputs)
 	require.NoError(t, err)

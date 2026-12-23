@@ -53,7 +53,7 @@ func readRecords(ctx context.Context, opened volume) (records, error) {
 // up to maxManifestBytes; the pending manifest's temporary file is only
 // digested, since the next pending manifest is written over it.
 func readRecord(ctx context.Context, opened volume, name string) (record, error) {
-	info, err := opened.Lstat(name)
+	info, err := lstat(ctx, opened, name)
 	if errors.Is(err, fs.ErrNotExist) {
 		return record{kind: kindNone}, nil
 	}
@@ -82,8 +82,12 @@ func readRecord(ctx context.Context, opened volume, name string) (record, error)
 }
 
 // readBounded reads the file name to its end or one byte past
-// maxManifestBytes, whichever comes first, asking ctx before each read.
+// maxManifestBytes, whichever comes first, asking ctx before opening and
+// before each read.
 func readBounded(ctx context.Context, opened volume, name string) (raw []byte, err error) {
+	if err = ctx.Err(); err != nil {
+		return nil, err
+	}
 	file, err := opened.Open(name)
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", pathquote.Quote(name), err)

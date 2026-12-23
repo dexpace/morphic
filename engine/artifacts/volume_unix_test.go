@@ -19,16 +19,16 @@ import (
 	"github.com/dexpace/morphic/engine/artifacts"
 )
 
-// fifoSwappingVolume is a disk volume that, as name is opened, puts in its
+// stubFIFOSwappingVolume is a disk volume that, as name is opened, puts in its
 // place a FIFO a writer holds open, as a process racing a run could between
 // the listing that judged a file there and the open.
-type fifoSwappingVolume struct {
+type stubFIFOSwappingVolume struct {
 	artifacts.Volume
 	t          *testing.T
 	root, name string
 }
 
-func (v *fifoSwappingVolume) Open(name string) (io.ReadCloser, error) {
+func (v *stubFIFOSwappingVolume) Open(name string) (io.ReadCloser, error) {
 	if name == v.name {
 		v.name = ""
 		path := filepath.Join(v.root, name)
@@ -54,7 +54,7 @@ func TestPlan_OnDiskRefusesAFIFOSwappedInAtAListedFile(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
-		return &fifoSwappingVolume{Volume: opened, t: t, root: root, name: "a.go"}, nil
+		return &stubFIFOSwappingVolume{Volume: opened, t: t, root: root, name: "a.go"}, nil
 	}
 	_, findings, err := artifacts.PlanOn(context.Background(), open, directory, generationHolding(map[string]string{"a.go": "1"}), inputs)
 	require.ErrorContains(t, err, `"a.go": it is no regular file by the time it is read`)

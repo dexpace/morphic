@@ -31,6 +31,10 @@ const (
 // as it was.
 var SameManifest = sameManifest
 
+// DirectoriesAbove exposes the directory-prefix collection that gathers every
+// directory above forgotten pending paths.
+var DirectoriesAbove = directoriesAbove
+
 // PlanOn is Plan reaching the root through open.
 func PlanOn(ctx context.Context, open func(root string) (Volume, error), root string, generation emitters.Generation,
 	inputs manifest.Inputs) (Planned, []ir.Diagnostic, error) {

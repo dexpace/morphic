@@ -124,9 +124,9 @@ func kindOf(mode fs.FileMode) entryKind {
 // listed, where no entry is listed under segment but those at candidates fold
 // as it does, and records the one it names. An answer that is none of them is
 // the root changing while it is read.
-func (r *reader) askVolume(listed *listing, segment string, candidates []int) error {
+func (r *reader) askVolume(ctx context.Context, listed *listing, segment string, candidates []int) error {
 	asked := join(listed.actual, segment)
-	answered, err := r.volume.Lstat(asked)
+	answered, err := lstat(ctx, r.volume, asked)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -134,10 +134,9 @@ func (r *reader) askVolume(listed *listing, segment string, candidates []int) er
 		return fmt.Errorf("read %s: %w", pathquote.Quote(asked), err)
 	}
 	for _, index := range candidates {
-		actual := join(listed.actual, listed.entries[index].name)
-		candidate, err := r.volume.Lstat(actual)
-		if err != nil {
-			return fmt.Errorf("read %s: %w", pathquote.Quote(actual), err)
+		candidate, infoErr := r.candidateInfo(ctx, listed, index)
+		if infoErr != nil {
+			return infoErr
 		}
 		if r.volume.SameFile(answered, candidate) {
 			if listed.joined == nil {
@@ -148,6 +147,24 @@ func (r *reader) askVolume(listed *listing, segment string, candidates []int) er
 		}
 	}
 	return fmt.Errorf("read %s: the volume answers it with an entry its directory does not list", pathquote.Quote(asked))
+}
+
+// candidateInfo returns the FileInfo of listed's entry at index, describing it
+// once and keeping the result in listed.infos for other spellings folding alike.
+func (r *reader) candidateInfo(ctx context.Context, listed *listing, index int) (fs.FileInfo, error) {
+	if info, ok := listed.infos[index]; ok {
+		return info, nil
+	}
+	actual := join(listed.actual, listed.entries[index].name)
+	info, err := lstat(ctx, r.volume, actual)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", pathquote.Quote(actual), err)
+	}
+	if listed.infos == nil {
+		listed.infos = make(map[int]fs.FileInfo)
+	}
+	listed.infos[index] = info
+	return info, nil
 }
 
 // foldedPath is a folded path the reads explore: the segments paths spell its
@@ -287,7 +304,7 @@ func (r *reader) visit(ctx context.Context, at visit) ([]visit, error) {
 			if _, exact := listed.byName[segment]; exact {
 				continue
 			}
-			if err := r.askVolume(listed, segment, candidates); err != nil {
+			if err := r.askVolume(ctx, listed, segment, candidates); err != nil {
 				return nil, err
 			}
 		}
@@ -332,9 +349,6 @@ func (r *reader) readFile(ctx context.Context, actual string) error {
 	if _, read := r.view.files[actual]; read {
 		return nil
 	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
 	if r.buffer == nil {
 		r.buffer = make([]byte, digestBufferBytes)
 	}
@@ -351,9 +365,13 @@ func (r *reader) readFile(ctx context.Context, actual string) error {
 const digestBufferBytes = 32 << 10
 
 // digestOf streams the file name through a manifest.Digester by way of
-// buffer, keeping its first emitters.MaxHeaderBytes, and asks ctx before each
-// chunk, so a file of any size stops the read within one buffer of a cancel.
+// buffer, keeping its first emitters.MaxHeaderBytes, and asks ctx before
+// opening and before each chunk, so a file of any size stops the read within
+// one buffer of a cancel.
 func digestOf(ctx context.Context, opened volume, name string, buffer []byte) (digest string, head []byte, err error) {
+	if err = ctx.Err(); err != nil {
+		return "", nil, err
+	}
 	file, err := opened.Open(name)
 	if err != nil {
 		return "", nil, fmt.Errorf("read %s: %w", pathquote.Quote(name), err)

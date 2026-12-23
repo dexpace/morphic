@@ -4,6 +4,7 @@
 package artifacts
 
 import (
+	"io/fs"
 	"path"
 	"slices"
 	"strings"
@@ -48,13 +49,16 @@ type listing struct {
 	joined map[string]int
 	// beneath holds the listing of each entry that is a directory planning read.
 	beneath map[int]*listing
+	// infos holds the FileInfo read for each entry askVolume compares against,
+	// so several spellings folding alike Lstat each candidate once.
+	infos map[int]fs.FileInfo
 	// parent is the listing this directory is an entry of, nil for the root.
-	parent  *listing
-	entries []entry
+	parent *listing
 	// actual is the directory's path as the listings name it, "" the root's,
 	// and depth how many directories are above it.
-	actual string
-	depth  int
+	actual  string
+	entries []entry
+	depth   int
 }
 
 // newListing indexes entries, already in byte order of name, folding each

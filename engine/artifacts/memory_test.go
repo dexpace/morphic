@@ -34,13 +34,13 @@ type memoryEntry struct {
 	mode    fs.FileMode
 }
 
-// memoryVolume is an output root in memory, read as planning reads a disk. It
+// fakeMemoryVolume is an output root in memory, read as planning reads a disk. It
 // joins names that fold alike where joins is set, a composed and a
 // decomposed letter among them, as APFS does, and joins none otherwise, as
 // ext4 keeps a name's bytes: the volumes of the model on GitHub #2247. A
 // failure is injected at the call fail names, counted from 1, so a test
 // reaches each read the disk can fail.
-type memoryVolume struct {
+type fakeMemoryVolume struct {
 	entries map[string]memoryEntry
 	// folds memoizes pathfold.Fold for the volume and its clones, which one
 	// test's goroutine reads alone.
@@ -64,57 +64,57 @@ type memoryVolume struct {
 	recording bool
 	// afterOperation, where set, runs after each operation applying does, as
 	// an owner acting while a run writes.
-	afterOperation func(memory *memoryVolume)
+	afterOperation func(memory *fakeMemoryVolume)
 }
 
 // cutPoint is the tree a run cut after one operation leaves, and whether its
 // pending manifest had landed by then.
 type cutPoint struct {
-	tree          *memoryVolume
+	tree          *fakeMemoryVolume
 	pendingLanded bool
 }
 
-// newMemoryVolume returns an empty root.
-func newMemoryVolume(joins bool) *memoryVolume {
-	return &memoryVolume{
+// newFakeMemoryVolume returns an empty root.
+func newFakeMemoryVolume(joins bool) *fakeMemoryVolume {
+	return &fakeMemoryVolume{
 		entries: make(map[string]memoryEntry), folds: make(map[string]string),
 		fail: make(map[string]int), calls: make(map[string]int), joins: joins,
 	}
 }
 
 // put writes a file at actual, making each directory above it.
-func (v *memoryVolume) put(actual, content string) *memoryVolume {
+func (v *fakeMemoryVolume) put(actual, content string) *fakeMemoryVolume {
 	v.makeParents(actual)
 	v.entries[actual] = memoryEntry{content: []byte(content)}
 	return v
 }
 
 // directory makes an empty directory at actual and each above it.
-func (v *memoryVolume) directory(actual string) {
+func (v *fakeMemoryVolume) directory(actual string) {
 	v.makeParents(actual)
 	v.entries[actual] = memoryEntry{mode: fs.ModeDir}
 }
 
 // link makes a link at actual.
-func (v *memoryVolume) link(actual string) {
+func (v *fakeMemoryVolume) link(actual string) {
 	v.makeParents(actual)
 	v.entries[actual] = memoryEntry{mode: fs.ModeSymlink}
 }
 
-func (v *memoryVolume) makeParents(actual string) {
+func (v *fakeMemoryVolume) makeParents(actual string) {
 	for parent := path.Dir(actual); parent != "."; parent = path.Dir(parent) {
 		v.entries[parent] = memoryEntry{mode: fs.ModeDir}
 	}
 }
 
 // opener returns an opener handing v out.
-func (v *memoryVolume) opener() func(string) (artifacts.Volume, error) {
+func (v *fakeMemoryVolume) opener() func(string) (artifacts.Volume, error) {
 	return func(string) (artifacts.Volume, error) { return v, nil }
 }
 
 // call counts a call to method and returns the injected failure where it is
 // the one fail names.
-func (v *memoryVolume) call(method string) error {
+func (v *fakeMemoryVolume) call(method string) error {
 	v.calls[method]++
 	if v.fail[method] == v.calls[method] {
 		return fmt.Errorf("%s: %w", method, errInjected)
@@ -124,7 +124,7 @@ func (v *memoryVolume) call(method string) error {
 
 // resolve returns the actual path name reaches, segment by segment: the entry
 // of that exact name, else, on a volume that joins names, one folding alike.
-func (v *memoryVolume) resolve(name string) (string, error) {
+func (v *fakeMemoryVolume) resolve(name string) (string, error) {
 	if name == "." {
 		return "", nil
 	}
@@ -144,7 +144,7 @@ func (v *memoryVolume) resolve(name string) (string, error) {
 
 // child returns the entry under the actual directory the volume answers
 // segment with.
-func (v *memoryVolume) child(directory, segment string) (string, bool) {
+func (v *fakeMemoryVolume) child(directory, segment string) (string, bool) {
 	exact := join(directory, segment)
 	if _, ok := v.entries[exact]; ok {
 		return exact, true
@@ -161,7 +161,7 @@ func (v *memoryVolume) child(directory, segment string) (string, bool) {
 }
 
 // fold returns name as pathfold folds it, folding each name once.
-func (v *memoryVolume) fold(name string) string {
+func (v *fakeMemoryVolume) fold(name string) string {
 	folded, ok := v.folds[name]
 	if !ok {
 		folded = pathfold.Fold(name)
@@ -173,7 +173,7 @@ func (v *memoryVolume) fold(name string) string {
 // entriesIn returns the entries directly under the actual directory, in byte
 // order. An entry's parent is what its key holds before its last slash: the
 // keys are clean, and cutting the key costs a deep tree no clean of each.
-func (v *memoryVolume) entriesIn(directory string) []string {
+func (v *fakeMemoryVolume) entriesIn(directory string) []string {
 	var found []string
 	for actual := range v.entries {
 		parent, _, nested := strings.CutLast(actual, "/")
@@ -188,7 +188,7 @@ func (v *memoryVolume) entriesIn(directory string) []string {
 	return found
 }
 
-func (v *memoryVolume) Lstat(name string) (fs.FileInfo, error) {
+func (v *fakeMemoryVolume) Lstat(name string) (fs.FileInfo, error) {
 	if err := v.call("Lstat"); err != nil {
 		return nil, err
 	}
@@ -196,10 +196,10 @@ func (v *memoryVolume) Lstat(name string) (fs.FileInfo, error) {
 	if err != nil {
 		return nil, &fs.PathError{Op: "lstat", Path: name, Err: err}
 	}
-	return memoryInfo{actual: actual, entry: v.entries[actual], root: actual == ""}, nil
+	return fakeMemoryInfo{actual: actual, entry: v.entries[actual], root: actual == ""}, nil
 }
 
-func (v *memoryVolume) ReadDir(name string, limit int) ([]fs.DirEntry, error) {
+func (v *fakeMemoryVolume) ReadDir(name string, limit int) ([]fs.DirEntry, error) {
 	if err := v.call("ReadDir"); err != nil {
 		return nil, err
 	}
@@ -213,12 +213,12 @@ func (v *memoryVolume) ReadDir(name string, limit int) ([]fs.DirEntry, error) {
 	}
 	entries := make([]fs.DirEntry, len(entryPaths))
 	for index, entryPath := range entryPaths {
-		entries[index] = fs.FileInfoToDirEntry(memoryInfo{actual: entryPath, entry: v.entries[entryPath]})
+		entries[index] = fs.FileInfoToDirEntry(fakeMemoryInfo{actual: entryPath, entry: v.entries[entryPath]})
 	}
 	return entries, nil
 }
 
-func (v *memoryVolume) Open(name string) (io.ReadCloser, error) {
+func (v *fakeMemoryVolume) Open(name string) (io.ReadCloser, error) {
 	if err := v.call("Open"); err != nil {
 		return nil, err
 	}
@@ -226,21 +226,21 @@ func (v *memoryVolume) Open(name string) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &memoryFile{volume: v, reader: bytes.NewReader(v.entries[actual].content)}, nil
+	return &fakeMemoryFile{volume: v, reader: bytes.NewReader(v.entries[actual].content)}, nil
 }
 
-func (*memoryVolume) SameFile(one, other fs.FileInfo) bool {
-	oneInfo, oneOK := one.(memoryInfo)
-	otherInfo, otherOK := other.(memoryInfo)
+func (*fakeMemoryVolume) SameFile(one, other fs.FileInfo) bool {
+	oneInfo, oneOK := one.(fakeMemoryInfo)
+	otherInfo, otherOK := other.(fakeMemoryInfo)
 	return oneOK && otherOK && oneInfo.actual == otherInfo.actual
 }
 
-func (v *memoryVolume) Close() error { return v.call("Close") }
+func (v *fakeMemoryVolume) Close() error { return v.call("Close") }
 
 // Sync changes nothing, since the model loses no power, and refuses a name
 // that is no standing directory, as a directory removed or never made cannot
 // be opened to sync.
-func (v *memoryVolume) Sync(name string) error {
+func (v *fakeMemoryVolume) Sync(name string) error {
 	if err := v.call("Sync"); err != nil {
 		return err
 	}
@@ -254,40 +254,40 @@ func (v *memoryVolume) Sync(name string) error {
 	return nil
 }
 
-// memoryFile reads a memory volume's file, failing at the read or the close
+// fakeMemoryFile reads a memory volume's file, failing at the read or the close
 // the volume's fail names.
-type memoryFile struct {
-	volume *memoryVolume
+type fakeMemoryFile struct {
+	volume *fakeMemoryVolume
 	reader io.Reader
 }
 
-func (f *memoryFile) Read(p []byte) (int, error) {
+func (f *fakeMemoryFile) Read(p []byte) (int, error) {
 	if err := f.volume.call("Read"); err != nil {
 		return 0, err
 	}
 	return f.reader.Read(p)
 }
 
-func (f *memoryFile) Close() error { return f.volume.call("FileClose") }
+func (f *fakeMemoryFile) Close() error { return f.volume.call("FileClose") }
 
-// memoryInfo describes a memory volume's entry.
-type memoryInfo struct {
+// fakeMemoryInfo describes a memory volume's entry.
+type fakeMemoryInfo struct {
 	actual string
 	entry  memoryEntry
 	root   bool
 }
 
-func (i memoryInfo) Name() string { return path.Base(i.actual) }
-func (i memoryInfo) Size() int64  { return int64(len(i.entry.content)) }
-func (i memoryInfo) Mode() fs.FileMode {
+func (i fakeMemoryInfo) Name() string { return path.Base(i.actual) }
+func (i fakeMemoryInfo) Size() int64  { return int64(len(i.entry.content)) }
+func (i fakeMemoryInfo) Mode() fs.FileMode {
 	if i.root {
 		return fs.ModeDir
 	}
 	return i.entry.mode
 }
-func (memoryInfo) ModTime() time.Time { return time.Time{} }
-func (i memoryInfo) IsDir() bool      { return i.Mode().IsDir() }
-func (memoryInfo) Sys() any           { return nil }
+func (fakeMemoryInfo) ModTime() time.Time { return time.Time{} }
+func (i fakeMemoryInfo) IsDir() bool      { return i.Mode().IsDir() }
+func (fakeMemoryInfo) Sys() any           { return nil }
 
 // join returns segment under the actual directory, "" being the root.
 func join(directory, segment string) string {
@@ -299,7 +299,7 @@ func join(directory, segment string) string {
 
 // operated counts one operation done, and returns errCut where it is the
 // one the run is cut after.
-func (v *memoryVolume) operated() error {
+func (v *fakeMemoryVolume) operated() error {
 	v.operations++
 	if v.recording {
 		v.recorded = append(v.recorded, cutPoint{tree: v.clone(), pendingLanded: v.pendingLanded})
@@ -315,7 +315,7 @@ func (v *memoryVolume) operated() error {
 
 // parentOf returns the actual directory name's parent resolves to, or an
 // error where none stands.
-func (v *memoryVolume) parentOf(name string) (string, error) {
+func (v *fakeMemoryVolume) parentOf(name string) (string, error) {
 	parent := path.Dir(name)
 	if parent == "." {
 		return "", nil
@@ -330,7 +330,7 @@ func (v *memoryVolume) parentOf(name string) (string, error) {
 	return actual, nil
 }
 
-func (v *memoryVolume) Remove(name string) error {
+func (v *fakeMemoryVolume) Remove(name string) error {
 	if err := v.call("Remove"); err != nil {
 		return err
 	}
@@ -349,7 +349,7 @@ func (v *memoryVolume) Remove(name string) error {
 // returns.
 var errDirectoryHoldsSomething = errors.New("directory not empty")
 
-func (v *memoryVolume) Mkdir(name string) error {
+func (v *fakeMemoryVolume) Mkdir(name string) error {
 	if err := v.call("Mkdir"); err != nil {
 		return err
 	}
@@ -367,7 +367,7 @@ func (v *memoryVolume) Mkdir(name string) error {
 // Replace writes content through temporary and renames it over name, two
 // operations, as the model on GitHub #2247 writes a file: a volume that
 // joins names keeps the spelling standing, or takes the new one.
-func (v *memoryVolume) Replace(ctx context.Context, name, temporary string, content []byte) error {
+func (v *fakeMemoryVolume) Replace(ctx context.Context, name, temporary string, content []byte) error {
 	if err := v.call("Replace"); err != nil {
 		return err
 	}
@@ -399,7 +399,7 @@ func (v *memoryVolume) Replace(ctx context.Context, name, temporary string, cont
 // rename puts content at name in the actual directory parent: over the file
 // the volume answers name with, under its spelling or, where takesNewName is
 // set, under name's.
-func (v *memoryVolume) rename(parent, name string, content []byte) error {
+func (v *fakeMemoryVolume) rename(parent, name string, content []byte) error {
 	spelled := join(parent, path.Base(name))
 	actual, err := v.resolve(name)
 	if err != nil || v.takesNewName {
@@ -417,15 +417,15 @@ func (v *memoryVolume) rename(parent, name string, content []byte) error {
 
 // clone returns a volume of v's kind holding v's tree, no call counted. The
 // entries' contents are shared, since nothing writes one in place.
-func (v *memoryVolume) clone() *memoryVolume {
-	copied := newMemoryVolume(v.joins)
+func (v *fakeMemoryVolume) clone() *fakeMemoryVolume {
+	copied := newFakeMemoryVolume(v.joins)
 	copied.takesNewName, copied.folds = v.takesNewName, v.folds
 	maps.Copy(copied.entries, v.entries)
 	return copied
 }
 
 // key names v's tree, each entry in byte order of actual path.
-func (v *memoryVolume) key() string {
+func (v *fakeMemoryVolume) key() string {
 	var named strings.Builder
 	for _, actual := range slices.Sorted(maps.Keys(v.entries)) {
 		entry := v.entries[actual]

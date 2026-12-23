@@ -16,33 +16,33 @@ import (
 	"github.com/dexpace/morphic/engine/artifacts"
 )
 
-// powerVolume is a memory volume tracking what a power loss could take back:
+// fakePowerVolume is a memory volume tracking what a power loss could take back:
 // each standing directory holding a change no sync has made durable, and each
 // record renamed in since the root was last synced. It fails t where applying acts
 // on a record, or records a change, a power loss could still undo.
-type powerVolume struct {
-	*memoryVolume
+type fakePowerVolume struct {
+	*fakeMemoryVolume
 	t        *testing.T
 	unsynced map[string]bool
 	landed   map[string]bool
 	durable  map[string]bool
 }
 
-func newPowerVolume(t *testing.T, memory *memoryVolume) *powerVolume {
+func newFakePowerVolume(t *testing.T, memory *fakeMemoryVolume) *fakePowerVolume {
 	t.Helper()
-	return &powerVolume{memoryVolume: memory, t: t, unsynced: map[string]bool{}, landed: map[string]bool{}, durable: map[string]bool{}}
+	return &fakePowerVolume{fakeMemoryVolume: memory, t: t, unsynced: map[string]bool{}, landed: map[string]bool{}, durable: map[string]bool{}}
 }
 
 // changed records a change in the directory holding name.
-func (v *powerVolume) changed(name string) { v.unsynced[path.Dir(name)] = true }
+func (v *fakePowerVolume) changed(name string) { v.unsynced[path.Dir(name)] = true }
 
 // operates checks an operation steps 3 and 4 make: one the pending manifest
 // records, so it must be durable first.
-func (v *powerVolume) operates(name string) {
+func (v *fakePowerVolume) operates(name string) {
 	assert.True(v.t, v.durable[manifest.PendingName], "%s changed before the pending manifest was durable", name)
 }
 
-func (v *powerVolume) Remove(name string) error {
+func (v *fakePowerVolume) Remove(name string) error {
 	switch name {
 	case manifest.PendingTemporaryName:
 	case manifest.PendingName:
@@ -50,7 +50,7 @@ func (v *powerVolume) Remove(name string) error {
 	default:
 		v.operates(name)
 	}
-	if err := v.memoryVolume.Remove(name); err != nil {
+	if err := v.fakeMemoryVolume.Remove(name); err != nil {
 		return err
 	}
 	delete(v.unsynced, name)
@@ -58,16 +58,16 @@ func (v *powerVolume) Remove(name string) error {
 	return nil
 }
 
-func (v *powerVolume) Mkdir(name string) error {
+func (v *fakePowerVolume) Mkdir(name string) error {
 	v.operates(name)
-	if err := v.memoryVolume.Mkdir(name); err != nil {
+	if err := v.fakeMemoryVolume.Mkdir(name); err != nil {
 		return err
 	}
 	v.changed(name)
 	return nil
 }
 
-func (v *powerVolume) Replace(ctx context.Context, name, temporary string, content []byte) error {
+func (v *fakePowerVolume) Replace(ctx context.Context, name, temporary string, content []byte) error {
 	switch name {
 	case manifest.PendingName:
 		v.forgets(content)
@@ -77,7 +77,7 @@ func (v *powerVolume) Replace(ctx context.Context, name, temporary string, conte
 	default:
 		v.operates(name)
 	}
-	if err := v.memoryVolume.Replace(ctx, name, temporary, content); err != nil {
+	if err := v.fakeMemoryVolume.Replace(ctx, name, temporary, content); err != nil {
 		return err
 	}
 	v.changed(name)
@@ -91,7 +91,7 @@ func (v *powerVolume) Replace(ctx context.Context, name, temporary string, conte
 // path whose earlier digest it no longer records must have nothing a power
 // loss could take back in any directory above it, so no file there can come
 // back holding that digest.
-func (v *powerVolume) forgets(content []byte) {
+func (v *fakePowerVolume) forgets(content []byte) {
 	earlier, ok := v.entries[manifest.PendingName]
 	if !ok {
 		return
@@ -115,8 +115,8 @@ func (v *powerVolume) forgets(content []byte) {
 	}
 }
 
-func (v *powerVolume) Sync(name string) error {
-	if err := v.memoryVolume.Sync(name); err != nil {
+func (v *fakePowerVolume) Sync(name string) error {
+	if err := v.fakeMemoryVolume.Sync(name); err != nil {
 		return err
 	}
 	delete(v.unsynced, name)
@@ -137,12 +137,12 @@ func (v *powerVolume) Sync(name string) error {
 func TestApply_MakesEachRecordDurableBeforeWhatItRecords(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		root func(t *testing.T) *memoryVolume
+		root func(t *testing.T) *fakeMemoryVolume
 		held map[string]string
 	}{
 		"every step": {root: busyRoot, held: busyGeneration()},
-		"a prune beside a file left as it is": {root: func(t *testing.T) *memoryVolume {
-			memory := newMemoryVolume(false)
+		"a prune beside a file left as it is": {root: func(t *testing.T) *fakeMemoryVolume {
+			memory := newFakeMemoryVolume(false)
 			rootListing(map[string]string{"lib/a.go": marked("0"), "lib/b.go": marked("0")},
 				map[string]string{"lib/a.go": marked("0"), "lib/b.go": marked("0")})(t, memory)
 			return memory
@@ -152,7 +152,7 @@ func TestApply_MakesEachRecordDurableBeforeWhatItRecords(t *testing.T) {
 			t.Parallel()
 			memory := tc.root(t)
 			plan := plannedOver(t, memory, tc.held)
-			powered := newPowerVolume(t, memory)
+			powered := newFakePowerVolume(t, memory)
 			open := func(string) (artifacts.Volume, error) { return powered, nil }
 
 			require.NoError(t, artifacts.ApplyOn(context.Background(), open, refuseToCreate, plan))
@@ -170,8 +170,8 @@ func TestApply_MakesEachRecordDurableBeforeWhatItRecords(t *testing.T) {
 func TestApply_MakesWhatItReadDurableBeforeForgettingIt(t *testing.T) {
 	t.Parallel()
 	for _, kind := range volumes {
-		memory := newMemoryVolume(kind.joins)
-		powered := newPowerVolume(t, memory)
+		memory := newFakeMemoryVolume(kind.joins)
+		powered := newFakePowerVolume(t, memory)
 		open := func(string) (artifacts.Volume, error) { return powered, nil }
 		held := func(content string) map[string]string {
 			return map[string]string{"c.go": content, "lib/b.go": content, "lib/deep/a.go": content}
@@ -193,7 +193,7 @@ func TestApply_MakesWhatItReadDurableBeforeForgettingIt(t *testing.T) {
 // could bring back; the next run heals.
 func TestApply_WritesNothingWhereItCannotSyncWhatItForgets(t *testing.T) {
 	t.Parallel()
-	memory := newMemoryVolume(false)
+	memory := newFakeMemoryVolume(false)
 	earlier := pendingOf(t, map[string][]string{"lib/a.go": {marked("0")}})
 	memory.put(manifest.PendingName, earlier)
 	plan := plannedOver(t, memory, map[string]string{"lib/a.go": "1"})

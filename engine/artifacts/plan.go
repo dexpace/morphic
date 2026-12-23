@@ -142,6 +142,9 @@ func (p Planned) judge(ctx context.Context, opened volume, generation emitters.G
 		manifest.PendingTemporaryName: {kind: recorded.temporary.kind, digest: recorded.temporary.digest},
 	}
 	prior, pending, refusals := decodeRecords(p.root, generation.Target, recorded)
+	if err := ctx.Err(); err != nil {
+		return Planned{}, nil, err
+	}
 	if len(refusals) > 0 {
 		p.changesNothing, p.refused = true, true
 		return p, refusals, nil
@@ -406,13 +409,13 @@ func directoriesAbove(paths []string) []string {
 	if len(paths) == 0 {
 		return nil
 	}
-	directories := []string{"."}
+	seen := map[string]bool{".": true}
 	for _, spelled := range paths {
-		for directory, _ := split(spelled); directory != ""; directory, _ = split(directory) {
-			directories = append(directories, directory)
+		for directory, _ := split(spelled); directory != "" && !seen[directory]; directory, _ = split(directory) {
+			seen[directory] = true
 		}
 	}
-	return sortedCopy(directories)
+	return slices.Sorted(maps.Keys(seen))
 }
 
 // checkRecordSizes refuses a manifest or a pending manifest that planning,

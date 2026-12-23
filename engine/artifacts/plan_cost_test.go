@@ -26,21 +26,21 @@ const listedPathBytes = 1 << 18
 // segments deep that differ from their first segment, of 32 bytes, each below
 // it of width bytes, and an empty directory at the first path's first
 // segment, which has planning gather the spellings of every path's prefixes.
-func listedRoot(t *testing.T, depth, width, count int) *memoryVolume {
+func listedRoot(t *testing.T, depth, width, count int) *fakeMemoryVolume {
 	t.Helper()
 	listed := make(map[string]string, count)
 	tail := strings.Repeat("/"+strings.Repeat("s", width), depth-1)
 	for index := range count {
 		listed[fmt.Sprintf("%032d", index)+tail] = marked("1")
 	}
-	memory := newMemoryVolume(false).put(manifest.FileName, manifestOf(t, listed))
+	memory := newFakeMemoryVolume(false).put(manifest.FileName, manifestOf(t, listed))
 	memory.directory(fmt.Sprintf("%032d", 0))
 	return memory
 }
 
 // listedPlanBytes returns the fewest bytes planning v's listed paths away
 // allocates, each dropped as nothing stands there.
-func listedPlanBytes(t *testing.T, memory *memoryVolume) uint64 {
+func listedPlanBytes(t *testing.T, memory *fakeMemoryVolume) uint64 {
 	t.Helper()
 	return costtest.FewestBytesAllocated(func() {
 		_, _, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, generationHolding(map[string]string{"kept.go": "1"}), inputs)
@@ -176,7 +176,7 @@ func TestPlan_CostIsLinearInDirectoriesFoldingAlike(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var counts [3]uint64
 			for i, count := range sizes {
-				memory := newMemoryVolume(false)
+				memory := newFakeMemoryVolume(false)
 				listed, held := map[string]string{}, map[string]string{"kept.go": "1"}
 				spellings := caseVariants(2 * count)
 				for index := range spellings {
@@ -227,7 +227,7 @@ func TestPlan_CostIsLinearInListedPathsFoldingAlike(t *testing.T) {
 		for index, spelled := range caseVariants(count) {
 			listed["d/"+spelled] = marked(fmt.Sprint(index))
 		}
-		memory := newMemoryVolume(false)
+		memory := newFakeMemoryVolume(false)
 		memory.put(manifest.FileName, manifestOf(t, listed))
 		memory.put("kept.go", marked("1"))
 		held := generationHolding(map[string]string{"kept.go": "1"})
@@ -248,4 +248,28 @@ func TestPlan_GathersAChainOnceForEveryPathBelowIt(t *testing.T) {
 	costtest.UseOneProcessor(t)
 	one, many := chainBytes(t, 1), chainBytes(t, 64)
 	assert.Less(t, many, 12*one, "bytes planning 64 files and one file under one chain")
+}
+
+// TestDirectoriesAbove_CostStaysFlatInSharedFiles holds directoriesAbove over
+// 1 and 256 files sharing one chain 256 directories deep to allocating nearly
+// the same bytes: appending every prefix of every path and sorting them grows
+// with files times depth. Not parallel: the count is the process's.
+func TestDirectoriesAbove_CostStaysFlatInSharedFiles(t *testing.T) {
+	costtest.UseOneProcessor(t)
+	chain := strings.Repeat("a/", 255)
+	makePaths := func(files int) []string {
+		paths := make([]string, files)
+		for index := range files {
+			paths[index] = chain + fmt.Sprintf("f%03d.go", index)
+		}
+		return paths
+	}
+	onePaths, manyPaths := makePaths(1), makePaths(256)
+	one := costtest.FewestBytesAllocated(func() {
+		require.Len(t, artifacts.DirectoriesAbove(onePaths), 256)
+	})
+	many := costtest.FewestBytesAllocated(func() {
+		require.Len(t, artifacts.DirectoriesAbove(manyPaths), 256)
+	})
+	assert.Less(t, many, 2*one, "bytes collecting directories above 256 shared paths vs 1")
 }
