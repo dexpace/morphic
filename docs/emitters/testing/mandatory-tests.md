@@ -1725,7 +1725,7 @@ throughout these documents.
     refusal carrying `ErrUnknownTarget` or `ErrContract` it refuses as a breach that quotes it,
     bounded, and matches neither it nor `ErrUnknownTarget`, as it does one whose `Is` panics as a
     sentinel is sought, one carrying a sentinel whose `Error` panics as it is quoted and one whose
-    `Unwrap` returns itself, alone or in a list, or that wraps an error more than 1,024. A breach
+    `Unwrap` returns itself, alone or in a list, or that wraps more than 1,024 others. A breach
     wrapping a panic whose error's `Is` panics matches `ErrContract` without calling it.
     `TargetKey.Validate`, and so `Register` and `project.Validate`, refuses an empty key, `a//b`,
     `-go`, `go/-x`, an upper-case letter and a first segment naming each kernel package, and

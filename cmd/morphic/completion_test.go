@@ -85,9 +85,9 @@ func TestComplete_OutputOffersJSONFiles(t *testing.T) {
 	assert.Equal(t, cobra.ShellCompDirectiveFilterFileExt, directive)
 }
 
-// TestComplete_CacheDirOffersDirectories holds both commands, which share the
-// flag: a directory is what it names, and a file offered there would be one the
-// cache could never use.
+// TestComplete_CacheDirOffersDirectories holds every spec-taking command, which
+// share the flag: a directory is what it names, and a file offered there would
+// be one the cache could never use.
 func TestComplete_CacheDirOffersDirectories(t *testing.T) {
 	t.Parallel()
 	for _, commandName := range []string{"compile", "validate", "generate"} {

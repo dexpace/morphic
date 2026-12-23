@@ -2,10 +2,10 @@
 
 Package `emitters` is the Layer-2 contract, as package `compilers` is the compilers'. It imports
 `ir`, `ir/irfacts`, `ir/irverify`, which holds the findings a target returns
-([below](#the-checked-calls)), `barrier`, `pathfold`, the shared packages whose types its own
-declarations name (`plan`, `policy`, `hints`, `manifest`, `verify`) and `symbol`, which reads the
-key a span holds, never a compiler, never `engine`, never a target package, and no kernel package
-imports it (INV1; architecture.md §3). Enforced by the import-graph test ([package
+([below](#the-checked-calls)), `barrier`, `pathfold`, `pathquote`, the shared packages whose types
+its own declarations name (`plan`, `policy`, `hints`, `manifest`, `verify`) and `symbol`, which
+reads the key a span holds, never a compiler, never `engine`, never a target package, and no kernel
+package imports it (INV1; architecture.md §3). Enforced by the import-graph test ([package
 layout](../packages.md)).
 
 A target is two values. The `Emitter` is constant: the registry holds it under its key, read once

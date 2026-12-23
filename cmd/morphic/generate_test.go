@@ -63,8 +63,8 @@ func changingTarget(key emitters.TargetKey, files *map[string]string) emitters.E
 // register targets. It swaps newEngine, so a test calling it is not parallel.
 func registering(t *testing.T, targets ...emitters.Emitter) {
 	t.Helper()
-	orig := newEngine
-	t.Cleanup(func() { newEngine = orig })
+	original := newEngine
+	t.Cleanup(func() { newEngine = original })
 	newEngine = func(flagged ...engine.Option) (*engine.Engine, error) {
 		return engine.New(append(flagged, engine.WithEmitters(targets...))...)
 	}
@@ -109,9 +109,9 @@ func tree(t *testing.T, root string) map[string]string {
 			return err
 		}
 		content, err := os.ReadFile(path)
-		relative, relErr := filepath.Rel(root, path)
+		relative, relativeErr := filepath.Rel(root, path)
 		files[filepath.ToSlash(relative)] = string(content)
-		return errors.Join(err, relErr)
+		return errors.Join(err, relativeErr)
 	}))
 	return files
 }
