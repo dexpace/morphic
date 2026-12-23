@@ -198,6 +198,28 @@ Run a single test with `go test ./ir -run TestName`. Beyond that:
   go test ./internal/harness/openapicases -run TestFull_ -full -update  # testdata/full
   ```
 
+- **Interrupted writes.** `go test ./engine/artifacts`, in the gate, runs every scenario of the
+  planning model over every root, on three modelled volumes, one run cut after each operation it
+  makes, and holds the runs after it to healing the root; `make interrupted`, which the nightly job
+  runs on `main`, cuts two runs and sweeps a disk too. When either fails, or the nightly job opens
+  `ci: the nightly interrupted-write sweep fails on main`, the failing subtest names the volume and
+  the scenario, and each line under it a sequence that ended wrong: the root it began from, the runs,
+  each a generation of the scenario by its label and the operation it was cut after, then the
+  generation that should have healed it, and what was left. `root "empty", (2 cut 5)(1 cut 4) then 1`
+  is generation 2 cut after its fifth operation, then 1 after its fourth, then 1 run whole, twice.
+  Rerun the scenario, which takes seconds:
+
+  ```bash
+  go test ./engine/artifacts -run 'TestInterrupted_EveryCutPointHeals/joins_none/change,_add,_drop$' -full -v
+  ```
+
+  No record excuses a sequence: the fault is in what planning decides or in the order applying does
+  it, never the model's to accept. Find the first run whose plan is wrong, add its root and
+  generation as a row of `TestPlan_JudgesEachPathByTheRules`, or a records test where the pending
+  manifest lost what the next run needed, and fix it there, by the rules in
+  `docs/emitters/write-integrate.md`. The sweep is what shows a rule complete, so run it with
+  `-full` before relying on a change to either half.
+
 - **Fuzzing.** `make fuzz` runs every fuzz target for 5s each (`make fuzz FUZZTIME=5m` for a
   longer search). One target runs on its own with, for example,
   `go test ./compilers/openapi/e2e -run '^$' -fuzz '^FuzzCompile$' -fuzztime 1m`.

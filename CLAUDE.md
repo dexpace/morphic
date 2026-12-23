@@ -406,6 +406,15 @@ These all exist already — extend them rather than building a parallel mechanis
   blind to spellings the compiler accepts (#409). Each package is loaded on its own, because
   `go/types` can race when one load checks several at once (golang/go#81122), so a type another
   package declares is compared through `Package.Imported`, the copy the package itself sees.
+- **Target tests**: `emitters/emittertest` holds what every target's tests share: `Fake`, a target
+  whose configuration and generation a test hands it, `Bind`, which configures one through the
+  registry's checked call, and `CompareTree`, which holds a generation's artifacts to a golden tree
+  of files, `-update` rewriting it.
+- **Interrupted-write sweep**: `TestInterrupted_EveryCutPointHeals` in `engine/artifacts` runs the
+  planning model's scenarios over its roots, each run cut after each operation, and holds the next
+  run to healing the root. The gate cuts one run on the modelled volumes; `make interrupted`, which
+  the nightly job runs, cuts two and sweeps a disk. A change to what planning decides or applying
+  does runs it, and `CONTRIBUTING.md` says how to read and rerun a failure.
 - **Goroutine leak check**: `internal/leakcheck` wraps `TestMain` around Go 1.27's `goroutineleak`
   profile, and `internal/archtest` requires it wherever a `go` statement or a single-argument
   `.Go(...)` call (`sync.WaitGroup.Go`, `errgroup.Group.Go`) appears. It finds only a goroutine
