@@ -277,6 +277,12 @@ linters:
         linters:
           - usetesting
         text: os\.MkdirTemp
+      # A Digester's bufio.Writer writes into a hash, which never fails a write
+      # (hash.Hash), so neither it nor its flush does, and Digest returns no error.
+      - path: ^emitters/manifest/digest\.go$
+        linters:
+          - errcheck
+        text: d\.normalized\.(Write|WriteByte|Flush)
       # The reader judges every address a read dials only through a transport
       # that dials through no function of the caller's, the deprecated Dial and
       # DialTLS among them, so it reads both to refuse the transport that sets one.

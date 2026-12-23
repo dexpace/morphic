@@ -223,16 +223,20 @@ func TestDigester_HashesContentPastItsBuffer(t *testing.T) {
 // returns it again, and a write after it fails and changes nothing.
 func TestDigester_EndsAtItsSum(t *testing.T) {
 	t.Parallel()
-	var digester manifest.Digester
-	_, err := digester.Write([]byte("a\r"))
-	require.NoError(t, err)
-	sum := digester.Sum()
-	assert.Equal(t, manifest.Digest([]byte("a\r")), sum)
+	// Bytes held back until the content ends are placed once: a carriage
+	// return no feed followed, and too few first bytes to tell a mark by.
+	for _, content := range []string{"a\r", "\xef", "ab"} {
+		var digester manifest.Digester
+		_, err := digester.Write([]byte(content))
+		require.NoError(t, err)
+		sum := digester.Sum()
+		assert.Equal(t, manifest.Digest([]byte(content)), sum, "%q", content)
 
-	written, err := digester.Write([]byte("b"))
-	require.Error(t, err)
-	assert.Zero(t, written)
-	assert.Equal(t, sum, digester.Sum())
+		written, err := digester.Write([]byte("b"))
+		require.Error(t, err)
+		assert.Zero(t, written)
+		assert.Equal(t, sum, digester.Sum(), "%q", content)
+	}
 
 	var unwritten manifest.Digester
 	assert.Equal(t, manifest.Digest(nil), unwritten.Sum(), "the zero Digester digests nothing")
