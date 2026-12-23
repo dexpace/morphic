@@ -256,8 +256,7 @@ git ls-files '*/*.go' | xargs -n1 dirname | sort -u
 The emitter half's packages sit in tiers of their own, no import pointing up: the
 contract, the kernel of shared packages beneath it, one package per target, and the engine's
 packages that run and write them. `docs/emitters/packages.md` tables each, with what it holds and
-what it may import, and says how to list the ones built; the diagram above marks as planned those
-outside `emitters/`.
+what it may import, and says how to list the ones built.
 
 Three things follow when you add a package: put it in `rules` (or, for tooling under `internal/`
 alone, in `exempt` with the reason it is out), because `TestImportGraph_EveryPackageIsRuledOrExempt`

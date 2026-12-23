@@ -27,7 +27,7 @@ import (
 const CodeProjectBehind = "engine/project-behind"
 
 // Project is the configuration a run generates from. It is safe for concurrent
-// reads while its Targets map is not changed.
+// reads while its Targets map and each Target's Options bytes are not changed.
 type Project struct {
 	// Plan is the policy the plan is built under (docs/emitters/plan/policy.md).
 	Plan plan.Policy

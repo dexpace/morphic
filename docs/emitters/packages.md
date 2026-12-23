@@ -70,7 +70,8 @@ The kernel is tiers 0 to 2. What the table implies:
   the contract, and policy and hints are two packages of one shape.
 - **`pathfold` is top-level**, in Layer 0 beside `barrier`, since the engine, the contract, `naming`
   and `manifest` compare by it and it names no Morphic concept. So is `pathquote`, below the
-  table, which each package reporting a path quotes it through.
+  table, through which packages reporting a path or JSON pointer can share one bounded quote
+  (`emitters/typemap` still pending, #2522).
 
 A package's entry in `internal/archtest` holds what its files import at the time, so it grows to
 its row here with the code that needs each import, and never past it.

@@ -51,13 +51,13 @@ func readTree(t *testing.T, directory string) map[string]string {
 
 // compareOn runs the tree compare against a fresh recorder, through the
 // disk's operations, and returns the recorder and whether it aborted.
-func compareOn(directory string, artifacts ...emitters.Artifact) (*recordingT, bool) {
+func compareOn(directory string, artifacts ...emitters.Artifact) (*spyT, bool) {
 	return compareThrough(emittertest.OperationsOf(nil, nil, nil), directory, artifacts...)
 }
 
 // compareThrough is compareOn through operations.
-func compareThrough(operations emittertest.TreeOperations, directory string, artifacts ...emitters.Artifact) (*recordingT, bool) {
-	recorder := &recordingT{}
+func compareThrough(operations emittertest.TreeOperations, directory string, artifacts ...emitters.Artifact) (*spyT, bool) {
+	recorder := &spyT{}
 	aborted := runOn(func() { emittertest.CompareTreeOn(recorder, directory, artifacts, operations) })
 	return recorder, aborted
 }
@@ -271,7 +271,7 @@ func TestCompareTree_UpdateRefusesAFailedTest(t *testing.T) {
 	directory := t.TempDir()
 	writeTree(t, directory, map[string]string{"kept.txt": "old\n"})
 
-	recorder := &recordingT{failed: true}
+	recorder := &spyT{failed: true}
 	require.True(t, runOn(func() {
 		emittertest.CompareTreeOn(recorder, directory, []emitters.Artifact{artifact("new.txt", "n\n")},
 			emittertest.OperationsOf(nil, nil, nil))

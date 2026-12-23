@@ -56,7 +56,7 @@ func TestDecode_ReadsAProject(t *testing.T) {
 		"go":      {Output: "/projects/acme/config/sdk/go", Options: jsontext.Value(`{"version":1}`)},
 		"mock/go": {Output: "/mock", Options: jsontext.Value(`{}`)},
 	}}
-	assert.Empty(t, cmp.Diff(want, got))
+	assert.Empty(t, cmp.Diff(want, got), "(-want +got)")
 }
 
 func TestDecode_AdmitsAProjectOfNoTargets(t *testing.T) {
@@ -171,7 +171,7 @@ func TestDecode_RefusesWhatIsNoProject(t *testing.T) {
 			}
 			assert.ErrorContains(t, err, tc.contains)
 			assert.Empty(t, report)
-			assert.Empty(t, cmp.Diff(project.Project{}, got))
+			assert.Empty(t, cmp.Diff(project.Project{}, got), "(-want +got)")
 		})
 	}
 }

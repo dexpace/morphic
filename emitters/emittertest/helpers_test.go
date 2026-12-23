@@ -11,36 +11,36 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// abort is what recordingT.Fatalf panics with, so a test can tell the abort
+// abort is what spyT.Fatalf panics with, so a test can tell the abort
 // of a failed test from a fault in the helper under test.
 type abort struct{}
 
-// recordingT records what a helper reports. Fatalf aborts the helper by
+// spyT records what a helper reports. Fatalf aborts the helper by
 // panicking with abort, which runOn recovers, so the code after the call does
 // not run, as under *testing.T. Both failures mark it failed, and failed can be
 // set before the call.
-type recordingT struct {
+type spyT struct {
 	fatalf      []string
 	errorf      []string
 	helperCalls int
 	failed      bool
 }
 
-func (r *recordingT) Helper()      { r.helperCalls++ }
-func (r *recordingT) Failed() bool { return r.failed }
+func (r *spyT) Helper()      { r.helperCalls++ }
+func (r *spyT) Failed() bool { return r.failed }
 
-func (r *recordingT) Fatalf(format string, args ...any) {
+func (r *spyT) Fatalf(format string, args ...any) {
 	r.fatalf = append(r.fatalf, fmt.Sprintf(format, args...))
 	r.failed = true
 	panic(abort{})
 }
 
-func (r *recordingT) Errorf(format string, args ...any) {
+func (r *spyT) Errorf(format string, args ...any) {
 	r.errorf = append(r.errorf, fmt.Sprintf(format, args...))
 	r.failed = true
 }
 
-// runOn calls helper and reports whether it aborted through recordingT.Fatalf.
+// runOn calls helper and reports whether it aborted through spyT.Fatalf.
 func runOn(helper func()) (aborted bool) {
 	defer func() {
 		if recovered := recover(); recovered != nil {

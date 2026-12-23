@@ -679,8 +679,9 @@ Dependency rules, enforced by an architecture test as in oagen:
 - `pathfold` imports `golang.org/x/text` alone: the fold a file system compares paths by and the
   rules of a portable segment, no morphic concept, so it sits beside `barrier`, below the engine,
   the contract (`emitters`), `emitters/naming` and `emitters/manifest`, which compare by it.
-  `pathquote` imports only the standard library: a path quoted for a message by its tail, which
-  `emitters/options`, `engine/project`, `engine/artifacts` and the CLI each quote through.
+  `pathquote` imports only the standard library: a path quoted for a message by its tail and
+  stripped from system errors, which `emitters`, `emitters/manifest`, `emitters/options`,
+  `engine/internal/atomicfile`, `engine/project`, `engine/artifacts` and the CLI import.
 - `compilers/compile` imports only `ir`: it is below every compiler, not beside them.
 - `compilers/*` and `pass` import `ir` (and their own format libraries), and `pass` also
   `ir/irfacts` and `scratchstate` — never each other, never `emitters` or `engine`. A compiler also

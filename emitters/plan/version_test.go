@@ -71,7 +71,7 @@ func TestDocumentDigest_WritesNotItsDocument(t *testing.T) {
 	t.Parallel()
 	doc := widgetDoc()
 	digestOf(t, doc)
-	assert.Empty(t, cmp.Diff(widgetDoc(), doc), "digesting wrote the document")
+	assert.Empty(t, cmp.Diff(widgetDoc(), doc), "digesting wrote the document (-want +got)")
 }
 
 func TestDocumentDigest_RefusesWhatHasNoDigest(t *testing.T) {

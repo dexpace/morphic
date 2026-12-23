@@ -363,9 +363,9 @@ func TestRun_GeneratesTheTargetsItNamesInKeyOrder(t *testing.T) {
 		"emitters/a/no-artifacts", "emitters/b/no-artifacts", "emitters/c/no-artifacts",
 		artifacts.CodeFirstGeneration, artifacts.CodeFirstGeneration, artifacts.CodeFirstGeneration,
 	}, codes, "the document's, the project's, the configure findings', each generation's, then each write plan's")
-	assert.Empty(t, cmp.Diff(compiled.Diagnostics, res.Diagnostics[:len(compiled.Diagnostics)], cmpopts.EquateEmpty()))
+	assert.Empty(t, cmp.Diff(compiled.Diagnostics, res.Diagnostics[:len(compiled.Diagnostics)], cmpopts.EquateEmpty()), "(-want +got)")
 	assert.Empty(t, cmp.Diff(compiled.Diagnostics, res.Document.Diagnostics),
-		"the document keeps the findings its stages reported, and gains none the run adds")
+		"the document keeps the findings its stages reported, and gains none the run adds (-want +got)")
 	require.Len(t, res.Findings, len(res.Diagnostics), "every finding is rated")
 }
 
@@ -399,7 +399,7 @@ func TestRun_GeneratesNothingWhereTheCompileFailsTheRun(t *testing.T) {
 	assert.Empty(t, recorded.keys, "no target generates")
 	assert.Nil(t, res.Generations)
 	assert.Empty(t, cmp.Diff(errorDocument().Diagnostics, res.Diagnostics),
-		"the compile it was: no project report and no lifecycle warning")
+		"the compile it was: no project report and no lifecycle warning (-want +got)")
 	assert.Equal(t, []triage.Rule{
 		{Code: "test/never-reported", Severity: ir.SeverityInfo, Reason: "a compile's code no finding has"},
 		{Code: engine.CodeNoCompilerForFormat, Severity: ir.SeverityWarning, Reason: "the engine's code of a compile"},
@@ -487,7 +487,7 @@ func TestRun_NamingNoTargetIsTheCompileItWas(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Empty(t, recorded.keys)
-	assert.Empty(t, cmp.Diff(plain, res, sameRun), "neither the project nor its report joins the result")
+	assert.Empty(t, cmp.Diff(plain, res, sameRun), "neither the project nor its report joins the result (-plain +got)")
 }
 
 func TestRun_EveryEntryPointGenerates(t *testing.T) {

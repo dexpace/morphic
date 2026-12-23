@@ -122,7 +122,7 @@ func TestRun_ReturnsEachGenerationAndThePlansFindingsFirst(t *testing.T) {
 	assert.Equal(t, emitters.TargetKey("b"), result.Generations[1].Target)
 	assert.Equal(t, []byte("a"), result.Generations[0].Artifacts[0].Content)
 	want := []ir.Diagnostic{planNote, result.Generations[0].Diagnostics[0], result.Generations[1].Diagnostics[0]}
-	assert.Empty(t, cmp.Diff(want, result.Diagnostics), "the plan's findings, then each generation's in key order")
+	assert.Empty(t, cmp.Diff(want, result.Diagnostics), "the plan's findings, then each generation's in key order (-want +got)")
 	assert.Equal(t, "emitters/a/note", result.Diagnostics[1].Code)
 }
 
@@ -132,7 +132,7 @@ func TestRun_LeavesTheDocumentAsItFoundIt(t *testing.T) {
 	doc := recursiveDoc()
 	_, err := emit.Run(t.Context(), configuredOf(t, log.fake("a"), log.fake("b")), doc)
 	require.NoError(t, err)
-	assert.Empty(t, cmp.Diff(recursiveDoc(), doc), "the run wrote the document")
+	assert.Empty(t, cmp.Diff(recursiveDoc(), doc), "the run wrote the document (-want +got)")
 }
 
 func TestRun_RefusesWhatItCannotRun(t *testing.T) {
@@ -171,7 +171,7 @@ func TestRun_RefusesWhatItCannotRun(t *testing.T) {
 				assert.ErrorIs(t, err, tc.want)
 			}
 			assert.ErrorContains(t, err, tc.contains)
-			assert.Empty(t, cmp.Diff(emit.Result{}, result))
+			assert.Empty(t, cmp.Diff(emit.Result{}, result), "(-want +got)")
 			assert.Empty(t, log.keys, "no target generated")
 		})
 	}
@@ -183,7 +183,7 @@ func TestRun_RefusesANilContext(t *testing.T) {
 	var noContext context.Context
 	result, err := emit.Run(noContext, configuredOf(t, log.fake("a")), recursiveDoc())
 	require.ErrorContains(t, err, "nil context")
-	assert.Empty(t, cmp.Diff(emit.Result{}, result))
+	assert.Empty(t, cmp.Diff(emit.Result{}, result), "(-want +got)")
 	assert.Empty(t, log.keys)
 }
 
@@ -197,13 +197,13 @@ func TestRun_RefusesAPlanWithNoVersion(t *testing.T) {
 	}
 	result, err := emit.RunBuiltBy(t.Context(), configuredOf(t, log.fake("a")), recursiveDoc(), build)
 	require.ErrorContains(t, err, "has no version")
-	assert.Empty(t, cmp.Diff(emit.Result{}, result))
+	assert.Empty(t, cmp.Diff(emit.Result{}, result), "(-want +got)")
 	assert.Empty(t, log.keys)
 
 	noPlan := func(*ir.Document, *irfacts.DocumentFacts, plan.Policy) (*plan.Plan, []ir.Diagnostic) { return nil, nil }
 	result, err = emit.RunBuiltBy(t.Context(), configuredOf(t, log.fake("a")), recursiveDoc(), noPlan)
 	require.ErrorContains(t, err, "has no version", "no plan is refused as a plan with no version, not a panic")
-	assert.Empty(t, cmp.Diff(emit.Result{}, result))
+	assert.Empty(t, cmp.Diff(emit.Result{}, result), "(-want +got)")
 	assert.Empty(t, log.keys)
 }
 
@@ -215,7 +215,7 @@ func TestRun_EndsAtATargetsBreach(t *testing.T) {
 	}}
 	result, err := emit.Run(t.Context(), configuredOf(t, panicking, log.fake("b")), recursiveDoc())
 	require.ErrorIs(t, err, emitters.ErrContract)
-	assert.Empty(t, cmp.Diff(emit.Result{}, result), "no result")
+	assert.Empty(t, cmp.Diff(emit.Result{}, result), "no result (-want +got)")
 	assert.Empty(t, log.keys, "no target after the breach generates")
 }
 
@@ -238,6 +238,6 @@ func TestRun_StopsAtACancelAtEveryCheck(t *testing.T) {
 			continue
 		}
 		require.ErrorIs(t, err, context.Canceled, "a cancel at check %d", left+1)
-		assert.Empty(t, cmp.Diff(emit.Result{}, result))
+		assert.Empty(t, cmp.Diff(emit.Result{}, result), "(-want +got)")
 	}
 }

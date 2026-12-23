@@ -59,7 +59,7 @@ func TestFake_ItsZeroValueConfiguresAndGeneratesNothing(t *testing.T) {
 			Diagnostics: []ir.Diagnostic{ir.NewDiagnostic(ir.SeverityWarning, "emitters/fake/no-artifacts",
 				"the fake target was handed no Generate, so it writes nothing", ir.Provenance{Source: ir.NoSource})},
 		}
-		assert.Empty(t, cmp.Diff(want, generation), "%s", raw)
+		assert.Empty(t, cmp.Diff(want, generation), "%s (-want +got)", raw)
 	}
 }
 
@@ -97,7 +97,7 @@ func TestFake_ReturnsWhatItIsTold(t *testing.T) {
 
 	bound, diagnostics := configured(t, target, `{"version":2}`)
 	assert.JSONEq(t, `{"version":2}`, string(received), "Configure receives the configuration")
-	assert.Empty(t, cmp.Diff([]ir.Diagnostic{behind}, diagnostics), "configuring returns the upgrade report")
+	assert.Empty(t, cmp.Diff([]ir.Diagnostic{behind}, diagnostics), "configuring returns the upgrade report (-want +got)")
 
 	generation, err := bound.Generate(t.Context(), input)
 	require.NoError(t, err)
@@ -105,7 +105,7 @@ func TestFake_ReturnsWhatItIsTold(t *testing.T) {
 		Target: "mock/go", Configuration: emitters.Configuration{Version: 2, Canonical: `{"a":1}`},
 		Artifacts: artifacts, Diagnostics: []ir.Diagnostic{finding},
 	}
-	assert.Empty(t, cmp.Diff(want, generation))
+	assert.Empty(t, cmp.Diff(want, generation), "(-want +got)")
 	assert.Same(t, input.Doc, receivedFrom.Doc, "Generate receives the input it is handed")
 	assert.Same(t, input.Facts, receivedFrom.Facts)
 	assert.Same(t, input.Plan, receivedFrom.Plan)
@@ -207,7 +207,7 @@ func TestBind_FailsTheTestWhereTheRegistryRefuses(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			recorder := &recordingT{}
+			recorder := &spyT{}
 			require.True(t, runOn(func() { emittertest.BindOn(recorder, tc.fake, []byte(tc.raw)) }))
 			require.Len(t, recorder.fatalf, 1)
 			assert.Contains(t, recorder.fatalf[0], "emittertest: bind: ")

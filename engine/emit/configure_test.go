@@ -208,11 +208,11 @@ func TestConfigure_ReportsEachTargetsLifecycleThenItsUpgradeReport(t *testing.T)
 		warning(emit.CodeTargetSunset, `target "u-sunset" is being retired`),
 		behind("u-sunset"),
 	}
-	assert.Empty(t, cmp.Diff(want, configured.Findings()))
+	assert.Empty(t, cmp.Diff(want, configured.Findings()), "(-want +got)")
 
 	held := configured.Findings()
 	held[0].Code = "written"
-	assert.Empty(t, cmp.Diff(want, configured.Findings()), "Findings returns a copy")
+	assert.Empty(t, cmp.Diff(want, configured.Findings()), "Findings returns a copy (-want +got)")
 }
 
 // TestConfigure_QuotesACallersKeyBounded holds the keys a caller names, and
