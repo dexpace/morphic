@@ -39,7 +39,7 @@ func Digest(content []byte) string {
 // first bytes until a byte-order mark can be told, a count of the line feeds
 // and carriage returns it has not yet placed, and a fixed buffer of what the
 // hash is next written. Its zero value is ready to use. Sum ends it: a write
-// after Sum fails.
+// after Sum fails. It is not safe for concurrent use.
 type Digester struct {
 	hash hash.Hash
 	sum  string

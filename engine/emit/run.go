@@ -14,7 +14,8 @@ import (
 	"github.com/dexpace/morphic/ir/irfacts"
 )
 
-// Result is what a run's targets generated from one document.
+// Result is what a run's targets generated from one document. It is safe for
+// concurrent reads while its slices are not changed.
 type Result struct {
 	// Generations holds each target's generation, in byte order of key.
 	Generations []emitters.Generation

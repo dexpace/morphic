@@ -136,9 +136,10 @@ func newCompileCmd() *cobra.Command {
 }
 
 // specOptions holds what the shared pipeline runner reads, parsed by the flags
-// every spec-taking command defines. validate is compile's pipeline with the
-// document dropped, so the two configure that pipeline the same way: a spec that
-// needs an option to compile needs it to be validated as it will be compiled.
+// every spec-taking command defines. validate and generate run compile's
+// pipeline without emitting the IR document, so all three configure that
+// pipeline the same way: a spec that needs an option to compile needs it to be
+// validated or generated as it will be compiled.
 type specOptions struct {
 	failOn       failOnFlag
 	skipValidate bool
@@ -203,8 +204,8 @@ func bindSpecFlags(fs *pflag.FlagSet, opts *specOptions) {
 		"in text, write this many findings of one code and severity, and count the rest; 0 writes every one")
 }
 
-// completeSpecFile offers spec files, by extension, for the one operand compile
-// and validate take, and nothing for a second.
+// completeSpecFile offers spec files, by extension, for the one operand every
+// spec-taking command takes, and nothing for a second.
 func completeSpecFile(_ *cobra.Command, args []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
 	if len(args) > 0 {
 		return nil, cobra.ShellCompDirectiveNoFileComp

@@ -17,7 +17,8 @@ const defaultKey emitters.TargetKey = "fake"
 // Fake is a target whose configuration and generation are what a test hands
 // it (docs/emitters/contract/emitter.md). Its zero value is a stable target
 // keyed "fake" that configures at version 1 with the options {} and generates
-// nothing, saying so.
+// nothing, saying so. It is safe for concurrent reads while its fields are not
+// changed.
 type Fake struct {
 	// Key is the key the target is registered under, "" being "fake".
 	Key emitters.TargetKey

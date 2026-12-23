@@ -26,7 +26,8 @@ import (
 // one.
 const CodeProjectBehind = "engine/project-behind"
 
-// Project is the configuration a run generates from.
+// Project is the configuration a run generates from. It is safe for concurrent
+// reads while its Targets map is not changed.
 type Project struct {
 	// Plan is the policy the plan is built under (docs/emitters/plan/policy.md).
 	Plan plan.Policy
@@ -34,7 +35,8 @@ type Project struct {
 	Targets map[emitters.TargetKey]Target
 }
 
-// Target is one target's output root and options.
+// Target is one target's output root and options. It is safe for concurrent
+// reads while its Options bytes are not changed.
 type Target struct {
 	// Output is the target's output root, absolute.
 	Output string

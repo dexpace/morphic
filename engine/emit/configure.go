@@ -37,7 +37,8 @@ var (
 // Configured is the targets a run names, each bound to its options, in byte
 // order of key, with the policy their plan is built under and the findings
 // configuring them reported. Only Configure builds one; its zero value names
-// no target, and Run refuses it.
+// no target, and Run refuses it. It is safe for concurrent use if the targets
+// it holds are.
 type Configured struct {
 	policy   plan.Policy
 	targets  []emitters.Bound
@@ -60,7 +61,7 @@ func Configure(registry *emitters.Registry, configured project.Project, targets 
 	if err != nil {
 		return Configured{}, err
 	}
-	if err := project.Validate(configured); err != nil {
+	if err = project.Validate(configured); err != nil {
 		return Configured{}, err
 	}
 	lifecycles, err := capabilitiesOf(registry, configured, keys)
