@@ -4,5 +4,6 @@
 // Package pathquote quotes a slash-separated path, a file's or a JSON
 // pointer's, for a one-line message within a bound that keeps its tail, since
 // the tail is what tells a path from its neighbours. It knows no morphic
-// concept, so the packages that report a path share one quote from below them.
+// concept, so any package that reports a path can share the one quote from below
+// it. WithoutPath leaves the path out of the system's error such a message wraps.
 package pathquote
