@@ -75,7 +75,8 @@ type Description struct {
 	Target                             emitters.TargetKey
 	Manifest, Pending                  []byte
 	Writes                             []Write
-	Prunes, Dropped, Kept, Temporaries []string
+	Prunes, Dropped, Kept              []string
+	PrunedTemporaries                  []string
 	SyncBeforePending                  []string
 	RootExists, Nothing                bool
 }
@@ -92,7 +93,7 @@ func Describe(planned Planned) Description {
 		Observed: make(map[string]Observation, len(planned.observed)),
 		Root:     planned.root, ManifestTemporary: planned.manifestTemporary, Target: planned.target,
 		Manifest: planned.manifest, Pending: planned.pending,
-		Prunes: planned.prunes, Dropped: planned.dropped, Kept: planned.kept, Temporaries: planned.temporaries,
+		Prunes: planned.prunes, Dropped: planned.dropped, Kept: planned.kept, PrunedTemporaries: planned.prunedTemporaries,
 		SyncBeforePending: planned.syncBeforePending, RootExists: planned.rootExists, Nothing: planned.nothing,
 	}
 	for _, at := range slices.Sorted(maps.Keys(planned.observed)) {

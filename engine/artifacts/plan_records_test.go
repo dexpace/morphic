@@ -72,7 +72,6 @@ func TestPlan_RecordsEveryDigestKnownToBeTheGenerations(t *testing.T) {
 	assert.Equal(t, want, pending.Known)
 	assert.Equal(t, string(target), pending.Target)
 	assert.Equal(t, []string{".a.go0", ".a.go3", ".marked.go0", ".morphic.manifest.json0", ".other.go0"}, pending.TemporaryFiles)
-	assert.Equal(t, []string{".a.go3"}, described.Temporaries)
 	assert.Equal(t, []string{"."}, described.SyncBeforePending)
 }
 

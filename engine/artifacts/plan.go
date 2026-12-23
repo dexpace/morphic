@@ -42,9 +42,9 @@ type Planned struct {
 	// those where it removes an empty directory or finds no file, in byte
 	// order; kept are the listed paths kept as their owner's.
 	prunes, dropped, kept []string
-	// temporaries are the names an earlier pending manifest records, which a
-	// file the plan prunes may stand at.
-	temporaries []string
+	// prunedTemporaries are the prunes at a path listed only as a temporary
+	// name an earlier pending manifest records, so of no file of the SDK.
+	prunedTemporaries []string
 	// manifestTemporary is the temporary file the manifest is written through.
 	manifestTemporary string
 	// syncBeforePending are the directories, standing or not, above each path
@@ -303,9 +303,7 @@ func (p *Planned) decide(judged *judgement, generation emitters.Generation, inpu
 	}
 	p.prunes, p.dropped = sortedCopy(judged.prunes), sortedCopy(judged.dropped)
 	p.kept = sortedCopy(judged.edited)
-	if pending != nil {
-		p.temporaries = slices.Clone(pending.TemporaryFiles)
-	}
+	p.prunedTemporaries = slices.DeleteFunc(slices.Clone(p.prunes), func(spelled string) bool { return !judged.recordedTemporaryOnly(spelled) })
 	p.manifest, p.pending, p.manifestTemporary = encoded, encodedPending, temporaries[manifest.FileName]
 	p.syncBeforePending = directoriesAbove(forgotten)
 	p.nothing = len(writes) == 0 && len(p.prunes) == 0 && len(p.dropped) == 0 && pending == nil &&

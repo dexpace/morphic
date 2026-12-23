@@ -37,6 +37,7 @@ func TestPlanned_ReportsWhatItWritesPrunesAndKeeps(t *testing.T) {
 			assert.Equal(t, []string{"a.go", "z.go"}, planned.Written())
 			assert.Equal(t, []string{"c.go"}, planned.Pruned(), "the recorded temporary file is pruned, and left out")
 			assert.Equal(t, []string{".a.go0", "c.go"}, artifacts.Describe(planned).Prunes)
+			assert.Equal(t, []string{".a.go0"}, artifacts.Describe(planned).PrunedTemporaries)
 			assert.Equal(t, []string{"b.go"}, planned.Kept())
 
 			planned.Written()[0], planned.Pruned()[0], planned.Kept()[0] = "x", "x", "x"
@@ -45,6 +46,24 @@ func TestPlanned_ReportsWhatItWritesPrunesAndKeeps(t *testing.T) {
 			assert.Equal(t, []string{"b.go"}, planned.Kept())
 		})
 	}
+}
+
+// TestPlanned_CountsAPrunedFileARecordAlsoNamesTemporary holds Pruned to
+// every file of the SDK a run removes: one the manifest lists, though an
+// earlier pending manifest records its path as a temporary name too, as a run
+// that held .x0, cut before its pending manifest went, leaves; and one of the
+// generation's under a spelling nothing lists.
+func TestPlanned_CountsAPrunedFileARecordAlsoNamesTemporary(t *testing.T) {
+	t.Parallel()
+	one := marked("1")
+	memory := newMemoryVolume(false)
+	listing(map[string]string{".x0": one, "x": one}, map[string]string{".x0": one, "x": one, "Readme.md": one})(t, memory)
+	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{".x0": {one}, "x": {one}}, ".x0"))
+
+	planned, _, err := artifacts.PlanOn(t.Context(), memory.opener(), root, generation(map[string]string{"x": "1", "README.md": "1"}), inputs)
+	require.NoError(t, err)
+	assert.Equal(t, []string{".x0", "Readme.md"}, planned.Pruned())
+	assert.Empty(t, artifacts.Describe(planned).PrunedTemporaries)
 }
 
 // TestPlanned_KeepsALinkAtARecordedTemporaryName holds Kept to what the run

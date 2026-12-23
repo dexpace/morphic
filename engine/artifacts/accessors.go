@@ -26,26 +26,17 @@ func (p Planned) Written() []string {
 	for _, write := range p.writes {
 		paths = append(paths, write.path)
 	}
-	slices.Sort(paths)
 	return paths
 }
 
-// Pruned returns each listed path p prunes, in byte order, a copy. A file at
-// a temporary name an interrupted write recorded is pruned too, and left out
-// here: it was never one of the SDK's files.
+// Pruned returns the path of each file of the SDK p prunes, in byte order, a
+// copy. A file at a path listed only as a temporary name an interrupted write
+// recorded is pruned too, and left out here: it was never one of them.
 func (p Planned) Pruned() []string {
-	recorded := make(map[string]bool, len(p.temporaries))
-	for _, temporary := range p.temporaries {
-		recorded[temporary] = true
-	}
-	pruned := make([]string, 0, len(p.prunes))
-	for _, path := range p.prunes {
-		if !recorded[path] {
-			pruned = append(pruned, path)
-		}
-	}
-	slices.Sort(pruned)
-	return pruned
+	return slices.DeleteFunc(slices.Clone(p.prunes), func(path string) bool {
+		_, temporary := slices.BinarySearch(p.prunedTemporaries, path)
+		return temporary
+	})
 }
 
 // Kept returns each listed path p keeps as its owner's edit, in byte order, a
@@ -53,7 +44,5 @@ func (p Planned) Pruned() []string {
 // write makes a link, so it is its owner's, where Pruned leaves out a file
 // there.
 func (p Planned) Kept() []string {
-	kept := slices.Clone(p.kept)
-	slices.Sort(kept)
-	return kept
+	return slices.Clone(p.kept)
 }
