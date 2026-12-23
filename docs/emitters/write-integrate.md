@@ -230,8 +230,8 @@ type Entry struct {
   directory or a link at the pending manifest's temporary name,
   `.morphic.manifest.pending.json.tmp`, is `engine/manifest-unreadable` too, since the pending
   manifest's own write would meet it after the verdict; a file there, which a run cut once it made
-  that file leaves, is work, so the next write of the pending manifest replaces it. A pending
-  manifest states its `Schema` and `Target` as the manifest does
+  that file leaves, is work, so the next run removes it first before writing its pending manifest.
+  A pending manifest states its `Schema` and `Target` as the manifest does
   ([below](#every-write-is-planned-before-the-verdict)) and is refused by each rule the same way, so
   a root where another target's first generation was cut short is refused, and none of that target's
   files is pruned.

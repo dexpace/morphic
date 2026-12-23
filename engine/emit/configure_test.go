@@ -151,10 +151,12 @@ func TestConfigure_ListsTheTargetsACallerMayName(t *testing.T) {
 
 	_, err := emit.Configure(registry, projectOf(t, "go"), []emitters.TargetKey{"gp"})
 	require.ErrorIs(t, err, emitters.ErrUnknownTarget)
-	assert.ErrorContains(t, err, `the targets are "go", "kotlin"`, "a hidden target is left out of every listing")
+	assert.EqualError(t, err, `emit: configure: target "gp" (the targets are "go", "kotlin"): target is not registered`,
+		"a hidden target is left out of every listing")
 
 	_, err = emit.Configure(emitters.NewRegistry(), projectOf(t, "go"), []emitters.TargetKey{"go"})
-	require.ErrorContains(t, err, "target is not registered; this build offers no target")
+	require.ErrorIs(t, err, emitters.ErrUnknownTarget)
+	assert.EqualError(t, err, `emit: configure: target "go" (this build offers no target): target is not registered`)
 
 	configured, err := emit.Configure(registry, projectOf(t, "hidden"), []emitters.TargetKey{"hidden"})
 	require.NoError(t, err, "a hidden target runs when named")

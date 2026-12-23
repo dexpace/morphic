@@ -114,7 +114,7 @@ func capabilitiesOf(registry *emitters.Registry, configured project.Project, key
 	for _, key := range keys {
 		declared, registered := registry.Capabilities(key)
 		if !registered {
-			return nil, fmt.Errorf("emit: configure: target %.64q: %w; %s", key, emitters.ErrUnknownTarget, targetsShown(registry.Targets()))
+			return nil, fmt.Errorf("emit: configure: target %.64q (%s): %w", key, targetsShown(registry.Targets()), emitters.ErrUnknownTarget)
 		}
 		if _, ok := configured.Targets[key]; !ok {
 			return nil, fmt.Errorf("emit: configure: target %q: %w", key, ErrNoConfiguration)
