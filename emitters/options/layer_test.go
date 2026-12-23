@@ -370,3 +370,33 @@ func TestDecodeLayer_RefusesOneOfTwoFaultsInEitherOrder(t *testing.T) {
 		})
 	}
 }
+
+// TestDecodeLayer_RefusesSyntacticFaultBeforeUnknownMemberInEitherOrder holds
+// a layer with both a syntactic fault and an unknown member to refusing the
+// syntactic fault regardless of member order.
+func TestDecodeLayer_RefusesSyntacticFaultBeforeUnknownMemberInEitherOrder(t *testing.T) {
+	t.Parallel()
+
+	t.Run("duplicate key and unknown member", func(t *testing.T) {
+		t.Parallel()
+		_, first := options.DecodeLayer(freshDefaults(), []byte(`{"unknown":1,"name":"a","name":"b"}`))
+		require.ErrorIs(t, first, jsontext.ErrDuplicateName)
+		_, second := options.DecodeLayer(freshDefaults(), []byte(`{"name":"a","name":"b","unknown":1}`))
+		require.ErrorIs(t, second, jsontext.ErrDuplicateName)
+		assert.EqualError(t, second, first.Error())
+	})
+
+	t.Run("invalid UTF-8 and unknown member", func(t *testing.T) {
+		t.Parallel()
+		for _, raw := range []string{
+			"{\"unknown\":1,\"name\":\"\xff\"}",
+			"{\"name\":\"\xff\",\"unknown\":1}",
+		} {
+			_, err := options.DecodeLayer(freshDefaults(), []byte(raw))
+			var syntax *jsontext.SyntacticError
+			require.ErrorAs(t, err, &syntax)
+			assert.NotErrorIs(t, err, json.ErrUnknownName)
+			assert.ErrorContains(t, err, "/name")
+		}
+	})
+}

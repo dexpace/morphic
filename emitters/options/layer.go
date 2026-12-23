@@ -67,11 +67,18 @@ func copyThroughJSON[T any](value T) (T, error) {
 
 // decodeStrictly decodes raw over value by the rules every configuration
 // shares (docs/emitters/contract/options.md), admitting a null as nulls says,
-// so DecodeLayer and Decode read a configuration by one set of options. Of
-// several faults it refuses the first in RFC 8785's order of member name at
-// every depth, whatever order the configuration writes its members in.
+// so DecodeLayer and Decode read a configuration by one set of options.
+// Malformed JSON, invalid UTF-8 and repeated keys are syntactic faults refused
+// at the first invalid token read in wire order; on a valid JSON object with
+// several decoding faults (unknown members, wrong types or disallowed nulls),
+// it refuses the first in RFC 8785's order of member name at every depth,
+// whatever order its members are written in.
 func decodeStrictly[T any](raw []byte, value *T, nulls nullReading) error {
-	err := json.Unmarshal(membersSorted(raw), value,
+	sorted, err := membersSorted(raw)
+	if err != nil {
+		return err
+	}
+	err = json.Unmarshal(sorted, value,
 		json.RejectUnknownMembers(true),
 		json.MatchCaseInsensitiveNames(false),
 		jsontext.AllowDuplicateNames(false),
@@ -89,14 +96,14 @@ func decodeStrictly[T any](raw []byte, value *T, nulls nullReading) error {
 }
 
 // membersSorted returns a copy of raw with each object's members in RFC 8785's
-// order of name and its numbers as written, or raw where it is no valid JSON, which
-// the decoding refuses in its own words.
-func membersSorted(raw []byte) []byte {
+// order of name and its numbers as written, or Canonicalize's error where raw
+// is not valid JSON with unique UTF-8 member names.
+func membersSorted(raw []byte) ([]byte, error) {
 	sorted := jsontext.Value(bytes.Clone(raw))
 	if err := sorted.Canonicalize(jsontext.CanonicalizeRawInts(false), jsontext.CanonicalizeRawFloats(false)); err != nil {
-		return raw
+		return nil, err
 	}
-	return sorted
+	return sorted, nil
 }
 
 // refuseNull refuses a null wherever json decodes a value, which it does not

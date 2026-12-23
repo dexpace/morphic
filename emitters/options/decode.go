@@ -28,12 +28,15 @@ var (
 )
 
 // Schema is a configuration's versions. Versions[i] is version i+1, and it
-// holds one at least.
+// holds one at least. A Schema is safe for concurrent reads while its Versions
+// slice and elements are not mutated.
 type Schema[T any] struct {
 	Versions []Version[T]
 }
 
-// Version is one version of a configuration.
+// Version is one version of a configuration. A Version is safe for concurrent
+// reads while its fields (and any values reachable from Defaults) are not
+// mutated and Migrate is safe for concurrent calls.
 type Version[T any] struct {
 	// Defaults are what a configuration stating this version leaves unset, in
 	// the current shape.

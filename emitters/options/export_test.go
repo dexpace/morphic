@@ -13,7 +13,7 @@ var Encode = encode
 
 // DefaultsMoved returns how many defaults the report finds two encodings hold
 // differently, reading both.
-func DefaultsMoved(before, after Encoding) (int, error) {
+func DefaultsMoved(before, after *Encoding) (int, error) {
 	changes, err := changesBetween(before, after)
 	return len(changes), err
 }

@@ -177,9 +177,10 @@ func TestDecode_RefusesAVersionPastTheLast(t *testing.T) {
 func TestDecode_RefusesWhatIsNotAStrictObject(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name string
-		raw  string
-		want error
+		name      string
+		raw       string
+		want      error
+		syntactic bool
 	}{
 		{name: "an unknown member", raw: `{"version":1,"bogus":1}`, want: json.ErrUnknownName},
 		{name: "an unknown nested member", raw: `{"version":1,"nested":{"bogus":1}}`, want: json.ErrUnknownName},
@@ -194,8 +195,8 @@ func TestDecode_RefusesWhatIsNotAStrictObject(t *testing.T) {
 		{name: "a string", raw: `"x"`},
 		{name: "trailing data", raw: `{"version":1} {}`},
 		{name: "a member of the wrong type", raw: `{"version":1,"name":1}`},
-		{name: "invalid UTF-8 in a value", raw: "{\"version\":1,\"name\":\"\xff\"}"},
-		{name: "invalid UTF-8 in a name", raw: "{\"version\":1,\"\xff\":1}"},
+		{name: "invalid UTF-8 in a value", raw: "{\"version\":1,\"name\":\"\xff\"}", syntactic: true},
+		{name: "invalid UTF-8 in a name", raw: "{\"version\":1,\"\xff\":1}", syntactic: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -204,11 +205,28 @@ func TestDecode_RefusesWhatIsNotAStrictObject(t *testing.T) {
 			if tc.want != nil {
 				assert.ErrorIs(t, err, tc.want)
 			}
+			if tc.syntactic {
+				var syntax *jsontext.SyntacticError
+				assert.ErrorAs(t, err, &syntax)
+				assert.NotErrorIs(t, err, json.ErrUnknownName)
+			}
 			assert.NotErrorIs(t, err, options.ErrNoVersion)
 			assert.Zero(t, stated)
 			assert.Empty(t, cmp.Diff(settings{}, got), "a refusal returns the zero value")
 		})
 	}
+
+	t.Run("invalid UTF-8 in a map key", func(t *testing.T) {
+		t.Parallel()
+		schema := options.Schema[map[string]int]{Versions: []options.Version[map[string]int]{{}}}
+		got, stated, _, err := options.Decode(schema, []byte("{\"version\":1,\"k\xff\":1}"), behindCode)
+		require.Error(t, err)
+		var syntax *jsontext.SyntacticError
+		assert.ErrorAs(t, err, &syntax)
+		assert.NotErrorIs(t, err, json.ErrUnknownName)
+		assert.Zero(t, stated)
+		assert.Nil(t, got)
+	})
 }
 
 func TestDecode_RefusesANullButAtAPointer(t *testing.T) {

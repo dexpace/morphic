@@ -95,8 +95,8 @@ type writtenType struct {
 }
 
 // encode encodes value deterministically, recording the type of each value.
-func encode(value any) (encoding, error) {
-	var written encoding
+func encode(value any) (*encoding, error) {
+	written := &encoding{}
 	recordType := json.MarshalToFunc(func(encoder *jsontext.Encoder, value any) error {
 		// The encoder names a map's keys too, at a name's offset, where no value
 		// begins. A value of T any always arrives as a pointer to it.
@@ -104,8 +104,11 @@ func encode(value any) (encoding, error) {
 		return errors.ErrUnsupported
 	})
 	text, err := json.Marshal(value, json.Deterministic(true), json.WithMarshalers(recordType))
+	if err != nil {
+		return nil, err
+	}
 	written.text = text
-	return written, err
+	return written, nil
 }
 
 // record records the type of the value the encoder is about to write at offset.
@@ -134,7 +137,7 @@ func (e *encoding) record(offset int64, value reflect.Value) {
 // holds the configuration as an object holds its one member: an object member
 // by member, and anything else whole. The decoder keeps the stack, so a value's
 // depth costs no call depth and no object is read twice.
-func (e encoding) tree() (*encodedValue, error) {
+func (e *encoding) tree() (*encodedValue, error) {
 	// The encoder refused a name twice, so the decoder keeps no set of names.
 	decoder := jsontext.NewDecoder(bytes.NewReader(e.text), jsontext.AllowDuplicateNames(true))
 	types := e.types
@@ -212,7 +215,7 @@ type position struct {
 // of them alone, in the report's order: by pointer, segment by segment, each
 // unescaped segment by its bytes. It walks both trees once, in step, on a stack
 // of its own.
-func changesBetween(before, after encoding) ([]defaultChange, error) {
+func changesBetween(before, after *encoding) ([]defaultChange, error) {
 	beforeTree, beforeErr := before.tree()
 	afterTree, afterErr := after.tree()
 	var changes []defaultChange
