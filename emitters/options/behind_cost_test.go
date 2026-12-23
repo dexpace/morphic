@@ -146,3 +146,42 @@ func TestUpgradeReport_CostIsLinearUnderALongAncestorKey(t *testing.T) {
 	}
 	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
 }
+
+type chainedOmitEmptyRaw struct {
+	Next  *chainedOmitEmptyRaw `json:"next,omitempty"`
+	Leaf  int                  `json:"leaf,omitzero"`
+	Extra jsontext.Value       `json:",embed"`
+}
+
+func makeOmitEmptyRawChain(depth, leaf int) chainedOmitEmptyRaw {
+	current := chainedOmitEmptyRaw{Leaf: leaf}
+	for range depth {
+		next := current
+		current = chainedOmitEmptyRaw{Next: &next}
+	}
+	return current
+}
+
+// TestUpgradeReport_CostIsLinearInDepthOfOmitEmptyStructsWithRawFallback holds
+// the bytes the report allocates for a chain of omitempty structs beside an
+// embedded jsontext.Value fallback to linear growth: re-marshaling each
+// omitempty field to test emptiness grows with the square of depth. Not
+// parallel: the count is the process's.
+func TestUpgradeReport_CostIsLinearInDepthOfOmitEmptyStructsWithRawFallback(t *testing.T) {
+	costtest.UseOneProcessor(t)
+	const n = 64
+	sizes := [3]int{n, 2 * n, 4 * n}
+	var counts [3]uint64
+	for i, depth := range sizes {
+		before, err := options.Encode(makeOmitEmptyRawChain(depth, 1))
+		require.NoError(t, err)
+		after, err := options.Encode(makeOmitEmptyRawChain(depth, 2))
+		require.NoError(t, err)
+		counts[i] = costtest.FewestBytesAllocated(func() {
+			report, reportErr := options.ReportBetween(before, after, 1, 2, behindCode)
+			require.NoError(t, reportErr)
+			require.Len(t, report, 1)
+		})
+	}
+	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+}

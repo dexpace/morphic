@@ -6,6 +6,7 @@ package options
 import (
 	"bytes"
 	"cmp"
+	stdencoding "encoding"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -23,6 +24,8 @@ import (
 var (
 	jsonMarshalerType   = reflect.TypeFor[json.Marshaler]()
 	jsonMarshalerToType = reflect.TypeFor[json.MarshalerTo]()
+	textAppenderType    = reflect.TypeFor[stdencoding.TextAppender]()
+	textMarshalerType   = reflect.TypeFor[stdencoding.TextMarshaler]()
 	jsontextValueType   = reflect.TypeFor[jsontext.Value]()
 )
 
@@ -145,11 +148,14 @@ func structSnapshot(value reflect.Value) reflect.Value {
 	return reflect.ValueOf(value.Interface())
 }
 
-// implementsMarshaler reports whether structType or its pointer implements
-// json.Marshaler or json.MarshalerTo.
+// implementsMarshaler reports whether structType or its pointer implements a
+// custom JSON or text marshaler interface.
 func implementsMarshaler(structType reflect.Type) bool {
 	pointer := reflect.PointerTo(structType)
-	return pointer.Implements(jsonMarshalerType) || pointer.Implements(jsonMarshalerToType)
+	return pointer.Implements(jsonMarshalerType) ||
+		pointer.Implements(jsonMarshalerToType) ||
+		pointer.Implements(textAppenderType) ||
+		pointer.Implements(textMarshalerType)
 }
 
 // tree reads the encoding once, token by token, to its tree, whose document
@@ -180,14 +186,23 @@ func (e *encoding) tree(layouts layoutCache) (*encodedValue, error) {
 			token, err = decoder.ReadToken()
 			name = token.String()
 		case kind == '{':
-			childRaw := isRawMember(innermost, name, layouts)
+			childRaw := innermost.isRawChild(name)
 			object := &encodedValue{parent: innermost.value, name: name}
+			var rawKeys map[string]struct{}
 			if !childRaw {
 				object.concrete = takeConcrete(&types, offset)
+				rawKeys, err = object.rawFallbackKeys(layouts)
 			}
 			innermost.value.members = append(innermost.value.members, object)
-			_, err = decoder.ReadToken()
-			open = append(open, openObject{value: object, start: decoder.InputOffset() - 1, raw: childRaw})
+			if err == nil {
+				_, err = decoder.ReadToken()
+				open = append(open, openObject{
+					value:   object,
+					rawKeys: rawKeys,
+					start:   decoder.InputOffset() - 1,
+					raw:     childRaw,
+				})
+			}
 		default:
 			var found jsontext.Value
 			if found, err = decoder.ReadValue(); err == nil {
@@ -218,30 +233,72 @@ func takeConcrete(types *[]writtenType, offset int64) reflect.Value {
 	return remaining[0].concrete
 }
 
-// isRawMember reports whether the object opening under name inside parent
-// belongs to raw embedded JSON rather than a present struct field, so it
-// inherits no stale concrete type left behind by an earlier unwound member.
-func isRawMember(parent openObject, name string, layouts layoutCache) bool {
-	if parent.raw {
-		return true
+// rawFallbackKeys returns the top-level member names written by v's dominant
+// embedded jsontext.Value fallback, or nil when v has none or it is empty.
+// Because json.Marshal rejects duplicate member names, every name present in
+// that raw JSON came from the fallback rather than a struct field.
+func (v *encodedValue) rawFallbackKeys(layouts layoutCache) (map[string]struct{}, error) {
+	if !v.concrete.IsValid() {
+		return nil, nil
 	}
-	if !parent.value.concrete.IsValid() {
-		return false
+	path := layouts.forType(v.concrete.Type()).rawFallbackPath
+	if len(path) == 0 {
+		return nil, nil
 	}
-	layout := layouts.forType(parent.value.concrete.Type())
-	if !layout.hasRawFallback {
-		return false
+	field, present := fieldByPath(v.concrete, path)
+	if !present {
+		return nil, nil
 	}
-	promoted, ok := layout.fields[name]
-	return !ok || !fieldPresent(parent.value.concrete, promoted.path)
+	if field.Kind() == reflect.Pointer {
+		if field.IsNil() {
+			return nil, nil
+		}
+		field = field.Elem()
+	}
+	raw, _ := reflect.TypeAssert[jsontext.Value](field)
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	return topLevelKeys(raw)
+}
+
+// topLevelKeys reads the unescaped top-level member names of a JSON object
+// value in one pass, skipping each member's value.
+func topLevelKeys(raw jsontext.Value) (map[string]struct{}, error) {
+	decoder := jsontext.NewDecoder(bytes.NewReader(raw), jsontext.AllowDuplicateNames(true))
+	_, err := decoder.ReadToken()
+	var keys map[string]struct{}
+	for err == nil && decoder.PeekKind() != '}' {
+		var token jsontext.Token
+		if token, err = decoder.ReadToken(); err == nil {
+			if keys == nil {
+				keys = make(map[string]struct{})
+			}
+			keys[token.String()] = struct{}{}
+			err = decoder.SkipValue()
+		}
+	}
+	return keys, err
 }
 
 // openObject is an object whose members are being read, begun at start. raw
-// marks an object inside raw embedded JSON, which inherits no concrete struct.
+// marks an object inside raw embedded JSON, which inherits no concrete struct;
+// rawKeys names the direct members written by value's embedded jsontext.Value.
 type openObject struct {
-	value *encodedValue
-	start int64
-	raw   bool
+	value   *encodedValue
+	rawKeys map[string]struct{}
+	start   int64
+	raw     bool
+}
+
+// isRawChild reports whether the member named name under o belongs to raw
+// embedded JSON rather than a struct field.
+func (o openObject) isRawChild(name string) bool {
+	if o.raw {
+		return true
+	}
+	_, ok := o.rawKeys[name]
+	return ok
 }
 
 // sortMembers puts an object's members in byte order of name, no two of which
@@ -258,19 +315,19 @@ type fieldSpec struct {
 }
 
 // promotedField is one visible JSON member of a struct, with its field index
-// path from the root struct, its value spec, and whether its JSON name came
-// from an explicit tag.
+// path from the root struct and its value spec.
 type promotedField struct {
 	spec     fieldSpec
 	path     []int
 	explicit bool
 }
 
-// structLayout is the statically resolved JSON member table of a Go struct
-// type under encoding/json/v2's level-by-level dominance rules.
+// structLayout is the statically resolved JSON member table and dominant
+// embedded jsontext.Value fallback path of a Go struct type under
+// encoding/json/v2's level-by-level dominance rules.
 type structLayout struct {
-	fields         map[string]promotedField
-	hasRawFallback bool
+	fields          map[string]promotedField
+	rawFallbackPath []int
 }
 
 // layoutCache caches resolved struct layouts by Go type within one report pass
@@ -289,19 +346,21 @@ func (c layoutCache) forType(structType reflect.Type) structLayout {
 }
 
 // typeNode is one struct visited along a specific embedding path during layout
-// resolution. ancestors is per path so cycles terminate while diamond embeds
-// still meet at the same depth.
+// resolution. visitChildren is false once structType has already been seen,
+// stopping cycles and exponential diamond walks while still visiting direct
+// fields so same-depth diamond duplicates cancel.
 type typeNode struct {
-	structType reflect.Type
-	path       []int
-	ancestors  []reflect.Type
+	structType    reflect.Type
+	path          []int
+	visitChildren bool
 }
 
-// layerFallback records whether an embedding depth declared a fallback field
-// and whether it is a raw jsontext.Value, so a shallower map fallback shadows
-// a deeper raw one.
+// layerFallback records how many embedded fallback fields an embedding depth
+// declared and, when one is a raw jsontext.Value fallback, its field path. Two
+// fallbacks at the same depth cancel each other and shadow deeper fallbacks.
 type layerFallback struct {
-	seen  bool
+	path  []int
+	count int
 	isRaw bool
 }
 
@@ -431,7 +490,10 @@ func omittedFieldSpec(layouts layoutCache, own *encodedValue, ownZero fieldSpec,
 		return fieldSpec{}
 	}
 	promoted, ok := layouts.forType(structValue.Type()).fields[name]
-	if !ok || !fieldPresent(structValue, promoted.path) {
+	if !ok {
+		return fieldSpec{}
+	}
+	if _, present := fieldByPath(structValue, promoted.path); !present {
 		return fieldSpec{}
 	}
 	return promoted.spec
@@ -440,22 +502,26 @@ func omittedFieldSpec(layouts layoutCache, own *encodedValue, ownZero fieldSpec,
 // resolveStructType resolves root's visible JSON struct fields layer by layer
 // under Go 1.27 encoding/json/v2's rules: shallower depth shadows deeper,
 // same-depth conflicts resolve to a unique explicit tag or cancel, and
-// per-path ancestors stop cycles without hiding diamond collisions.
+// visitChildren with a shared seen set stops cycles and diamond blowup while
+// preserving multi-level diamond cancellation.
 func resolveStructType(root reflect.Type) structLayout {
 	layout := structLayout{fields: make(map[string]promotedField)}
 	settled := make(map[string]bool)
+	seen := map[reflect.Type]bool{root: true}
 	fallbackSettled := false
-	currentLayer := []typeNode{{structType: root, ancestors: []reflect.Type{root}}}
+	currentLayer := []typeNode{{structType: root, visitChildren: true}}
 	for len(currentLayer) > 0 {
 		var nextLayer []typeNode
 		var fallback layerFallback
 		candidates := make(map[string][]promotedField)
 		for _, node := range currentLayer {
-			nextLayer = scanStructNode(node, settled, candidates, nextLayer, &fallback)
+			nextLayer = scanStructNode(node, settled, seen, candidates, nextLayer, &fallback)
 		}
-		if !fallbackSettled && fallback.seen {
+		if !fallbackSettled && fallback.count > 0 {
 			fallbackSettled = true
-			layout.hasRawFallback = fallback.isRaw
+			if fallback.count == 1 && fallback.isRaw {
+				layout.rawFallbackPath = fallback.path
+			}
 		}
 		for name, group := range candidates {
 			settled[name] = true
@@ -474,6 +540,7 @@ func resolveStructType(root reflect.Type) structLayout {
 func scanStructNode(
 	node typeNode,
 	settled map[string]bool,
+	seen map[reflect.Type]bool,
 	candidates map[string][]promotedField,
 	nextLayer []typeNode,
 	fallback *layerFallback,
@@ -485,7 +552,7 @@ func scanStructNode(
 			continue
 		}
 		if parsed.embedded {
-			nextLayer = enqueueEmbedded(node, i, field.Type, nextLayer, fallback)
+			nextLayer = enqueueEmbedded(node, i, field.Type, seen, nextLayer, fallback)
 			continue
 		}
 		if settled[parsed.name] {
@@ -515,52 +582,47 @@ func parseJSONField(field reflect.StructField) (parsedField, bool) {
 	if !explicit {
 		name = field.Name
 	}
-	return parsedField{
-		name:      name,
-		explicit:  explicit,
-		stringify: hasStringOption(tagOptions),
-	}, true
-}
-
-// hasStringOption reports whether comma-separated tag options include "string".
-func hasStringOption(tagOptions string) bool {
+	parsed := parsedField{name: name, explicit: explicit}
 	for option := range strings.SplitSeq(tagOptions, ",") {
 		if option == "string" {
-			return true
+			parsed.stringify = true
 		}
 	}
-	return false
+	return parsed, true
 }
 
-// enqueueEmbedded handles an embedded field: counting embedded fallbacks and
-// enqueuing acyclic embedded structs onto nextLayer.
+// enqueueEmbedded handles an embedded field: counting embedded fallbacks
+// regardless of visitChildren and enqueuing embedded structs onto nextLayer
+// when node.visitChildren holds, matching encoding/json/v2's BFS rules.
 func enqueueEmbedded(
 	node typeNode,
 	index int,
 	fieldType reflect.Type,
+	seen map[reflect.Type]bool,
 	nextLayer []typeNode,
 	fallback *layerFallback,
 ) []typeNode {
 	if fieldType.Kind() == reflect.Pointer && fieldType.Name() == "" {
 		fieldType = fieldType.Elem()
 	}
-	if fieldType == jsontextValueType {
-		fallback.seen = true
+	switch {
+	case fieldType == jsontextValueType:
+		fallback.count++
 		fallback.isRaw = true
-		return nextLayer
+		fallback.path = extendSlice(node.path, index)
+	case fieldType.Kind() == reflect.Map && fieldType.Key().Kind() == reflect.String:
+		fallback.count++
+	case fieldType.Kind() == reflect.Struct && !implementsMarshaler(fieldType):
+		if node.visitChildren {
+			nextLayer = append(nextLayer, typeNode{
+				structType:    fieldType,
+				path:          extendSlice(node.path, index),
+				visitChildren: !seen[fieldType],
+			})
+		}
+		seen[fieldType] = true
 	}
-	if fieldType.Kind() == reflect.Map && fieldType.Key().Kind() == reflect.String {
-		fallback.seen = true
-		return nextLayer
-	}
-	if fieldType.Kind() != reflect.Struct || implementsMarshaler(fieldType) || slices.Contains(node.ancestors, fieldType) {
-		return nextLayer
-	}
-	return append(nextLayer, typeNode{
-		structType: fieldType,
-		path:       extendSlice(node.path, index),
-		ancestors:  extendSlice(node.ancestors, fieldType),
-	})
+	return nextLayer
 }
 
 // dominantField picks the unique winning field among same-depth candidates:
@@ -583,20 +645,21 @@ func dominantField(candidates []promotedField) (promotedField, bool) {
 	return promotedField{}, false
 }
 
-// fieldPresent reports whether every intermediate embedded pointer along path
-// on structValue is non-nil.
-func fieldPresent(structValue reflect.Value, path []int) bool {
+// fieldByPath walks path from structValue through embedded structs and
+// pointers, returning the target field value and true when every intermediate
+// embedded pointer is non-nil.
+func fieldByPath(structValue reflect.Value, path []int) (reflect.Value, bool) {
 	current := structValue
 	for _, index := range path[:len(path)-1] {
 		current = current.Field(index)
 		if current.Kind() == reflect.Pointer {
 			if current.IsNil() {
-				return false
+				return reflect.Value{}, false
 			}
 			current = current.Elem()
 		}
 	}
-	return true
+	return current.Field(path[len(path)-1]), true
 }
 
 // extendSlice returns a new slice holding prefix followed by extra without
