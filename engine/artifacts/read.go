@@ -140,10 +140,10 @@ func (r *reader) askVolume(listed *listing, segment string, candidates []int) er
 			return fmt.Errorf("read %s: %w", pathquote.Quote(actual), err)
 		}
 		if r.volume.SameFile(answered, candidate) {
-			if listed.answers == nil {
-				listed.answers = make(map[string]int)
+			if listed.joined == nil {
+				listed.joined = make(map[string]int)
 			}
-			listed.answers[segment] = index
+			listed.joined[segment] = index
 			return nil
 		}
 	}
@@ -292,10 +292,10 @@ func (r *reader) visit(ctx context.Context, at visit) ([]visit, error) {
 			}
 		}
 		for _, index := range candidates {
-			met := listed.entries[index]
-			actual := join(at.actual, met.name)
-			r.view.found[child.key] = append(r.view.found[child.key], foundEntry{actual: actual, kind: met.kind})
-			if met.kind == kindDirectory {
+			candidate := listed.entries[index]
+			actual := join(at.actual, candidate.name)
+			r.view.found[child.key] = append(r.view.found[child.key], foundEntry{actual: actual, kind: candidate.kind})
+			if candidate.kind == kindDirectory {
 				beneath = append(beneath, visit{path: child, parent: listed, actual: actual, index: index})
 			}
 		}
@@ -307,18 +307,18 @@ func (r *reader) visit(ctx context.Context, at visit) ([]visit, error) {
 // another spelling of a held path, which the judge reads as the path's.
 func (r *reader) readFiles(ctx context.Context, held, listed []string) error {
 	for _, spelled := range append(slices.Clone(held), listed...) {
-		if met := r.view.resolve(spelled); met.kind == kindFile {
-			if err := r.readFile(ctx, met.actual); err != nil {
+		if resolved := r.view.resolve(spelled); resolved.kind == kindFile {
+			if err := r.readFile(ctx, resolved.actual); err != nil {
 				return err
 			}
 		}
 	}
 	for _, spelled := range held {
-		for _, met := range r.view.found[foldPath(r.fold, spelled)] {
-			if met.kind != kindFile {
+		for _, found := range r.view.found[foldPath(r.fold, spelled)] {
+			if found.kind != kindFile {
 				continue
 			}
-			if err := r.readFile(ctx, met.actual); err != nil {
+			if err := r.readFile(ctx, found.actual); err != nil {
 				return err
 			}
 		}

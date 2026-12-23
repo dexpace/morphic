@@ -67,9 +67,9 @@ func TestRootVolume_LeavesNoDirectoryOpen(t *testing.T) {
 	entries, err := os.ReadDir(descriptors)
 	require.NoError(t, err)
 	var held []string
-	for _, entry := range entries {
+	for _, listed := range entries {
 		// A descriptor another test closed since is no link any more.
-		if name, err := os.Readlink(filepath.Join(descriptors, entry.Name())); err == nil && strings.HasPrefix(name, directory) {
+		if name, err := os.Readlink(filepath.Join(descriptors, listed.Name())); err == nil && strings.HasPrefix(name, directory) {
 			held = append(held, name)
 		}
 	}

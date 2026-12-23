@@ -143,7 +143,7 @@ func TestApply_MakesEachRecordDurableBeforeWhatItRecords(t *testing.T) {
 		"every step": {root: busyRoot, held: busyGeneration()},
 		"a prune beside a file left as it is": {root: func(t *testing.T) *memoryVolume {
 			memory := newMemoryVolume(false)
-			listing(map[string]string{"lib/a.go": marked("0"), "lib/b.go": marked("0")},
+			rootListing(map[string]string{"lib/a.go": marked("0"), "lib/b.go": marked("0")},
 				map[string]string{"lib/a.go": marked("0"), "lib/b.go": marked("0")})(t, memory)
 			return memory
 		}, held: map[string]string{"lib/a.go": "0", "z.go": "1"}},

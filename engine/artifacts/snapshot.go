@@ -42,10 +42,10 @@ type entry struct {
 type listing struct {
 	byName map[string]int
 	byFold map[string][]int
-	// answers holds, for a spelling no entry has but some entry folds as, the
-	// entry the volume answers it with: a volume joining the two. A spelling it
-	// does not answer is not held.
-	answers map[string]int
+	// joined holds, for a spelling no entry has but some entry folds as, the
+	// entry the volume joins it with, answering the one name with the other. A
+	// spelling it joins with none is not held.
+	joined map[string]int
 	// beneath holds the listing of each entry that is a directory planning read.
 	beneath map[int]*listing
 	// parent is the listing this directory is an entry of, nil for the root.
@@ -83,7 +83,7 @@ func (l *listing) lookup(segment string) (int, bool) {
 	if index, ok := l.byName[segment]; ok {
 		return index, true
 	}
-	index, ok := l.answers[segment]
+	index, ok := l.joined[segment]
 	return index, ok
 }
 
@@ -187,18 +187,18 @@ func (s *snapshot) resolve(spelled string) resolution {
 		if !ok {
 			return resolution{parent: at.parent, kind: kindNone}
 		}
-		met := at.parent.entries[index]
+		next := at.parent.entries[index]
 		end := start + len(segment)
-		exact = exact && met.name == segment
+		exact = exact && next.name == segment
 		at.named = at.named && at.parent.names(index, segment)
-		if !more || met.kind != kindDirectory {
-			at.index, at.kind, at.directory = index, met.kind, at.parent.beneath[index]
+		if !more || next.kind != kindDirectory {
+			at.index, at.kind, at.directory = index, next.kind, at.parent.beneath[index]
 			at.actual = spelled[:end]
 			if !exact {
-				at.actual = join(at.parent.actual, met.name)
+				at.actual = join(at.parent.actual, next.name)
 			}
 			if more {
-				at.kind = above(met.kind)
+				at.kind = kindAbove(next.kind)
 			}
 			return at
 		}
@@ -206,9 +206,9 @@ func (s *snapshot) resolve(spelled string) resolution {
 	}
 }
 
-// above returns the kind of a resolution ending at an entry of kind where a
+// kindAbove returns the kind of a resolution ending at an entry of kind where a
 // directory must be.
-func above(kind entryKind) entryKind {
+func kindAbove(kind entryKind) entryKind {
 	if kind == kindFile {
 		return kindFileAbove
 	}

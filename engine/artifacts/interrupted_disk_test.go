@@ -64,16 +64,16 @@ func (r *diskRuns) run(start *memoryVolume, index int, held modelGeneration) swe
 		return ran
 	}
 	r.made++
-	dir := filepath.Join(r.base, strconv.Itoa(r.made))
-	writeDiskTree(r.t, dir, start)
+	directory := filepath.Join(r.base, strconv.Itoa(r.made))
+	writeDiskTree(r.t, directory, start)
 	generation, given := held.generationOf()
-	planned, findings, err := artifacts.Plan(context.Background(), dir, generation, given)
+	planned, findings, err := artifacts.Plan(context.Background(), directory, generation, given)
 	require.NoError(r.t, err)
 	ran := sweepRun{plan: modelPlan{Description: artifacts.Describe(planned)}}
 	ran.plan.refused = slices.ContainsFunc(findings, func(finding ir.Diagnostic) bool { return finding.Severity == ir.SeverityError })
 	ran.status = statusRefused
 	if !ran.plan.refused {
-		recording := &recordingVolume{t: r.t, dir: dir}
+		recording := &recordingVolume{t: r.t, directory: directory}
 		open := func(root string) (artifacts.Volume, error) {
 			opened, err := artifacts.OpenRoot(root)
 			recording.Volume = opened
@@ -88,8 +88,8 @@ func (r *diskRuns) run(start *memoryVolume, index int, held modelGeneration) swe
 		}
 		ran.points = recording.points
 	}
-	ran.tree = readDiskTree(r.t, dir)
-	require.NoError(r.t, os.RemoveAll(dir))
+	ran.tree = readDiskTree(r.t, directory)
+	require.NoError(r.t, os.RemoveAll(directory))
 	r.cache[key] = ran
 	return ran
 }
@@ -100,13 +100,13 @@ func (r *diskRuns) run(start *memoryVolume, index int, held modelGeneration) swe
 type recordingVolume struct {
 	artifacts.Volume
 	t             *testing.T
-	dir           string
+	directory     string
 	points        []cutPoint
 	pendingLanded bool
 }
 
 func (v *recordingVolume) record() {
-	v.points = append(v.points, cutPoint{tree: readDiskTree(v.t, v.dir), pendingLanded: v.pendingLanded})
+	v.points = append(v.points, cutPoint{tree: readDiskTree(v.t, v.directory), pendingLanded: v.pendingLanded})
 }
 
 func (v *recordingVolume) Remove(name string) error {
@@ -126,7 +126,7 @@ func (v *recordingVolume) Mkdir(name string) error {
 }
 
 func (v *recordingVolume) Replace(ctx context.Context, name, temporary string, content []byte) error {
-	before := readDiskTree(v.t, v.dir)
+	before := readDiskTree(v.t, v.directory)
 	before.entries[join(parentOf(name), temporary)] = memoryEntry{content: content}
 	v.points = append(v.points, cutPoint{tree: before, pendingLanded: v.pendingLanded})
 	err := v.Volume.Replace(ctx, name, temporary, content)
@@ -137,13 +137,13 @@ func (v *recordingVolume) Replace(ctx context.Context, name, temporary string, c
 	return err
 }
 
-// writeDiskTree makes dir hold tree.
-func writeDiskTree(t *testing.T, dir string, tree *memoryVolume) {
+// writeDiskTree makes directory hold tree.
+func writeDiskTree(t *testing.T, directory string, tree *memoryVolume) {
 	t.Helper()
-	require.NoError(t, os.MkdirAll(dir, 0o750))
+	require.NoError(t, os.MkdirAll(directory, 0o750))
 	for _, actual := range slices.Sorted(maps.Keys(tree.entries)) {
 		entry := tree.entries[actual]
-		target := filepath.Join(dir, filepath.FromSlash(actual))
+		target := filepath.Join(directory, filepath.FromSlash(actual))
 		if entry.mode.IsDir() {
 			require.NoError(t, os.MkdirAll(target, 0o750))
 			continue
@@ -153,15 +153,15 @@ func writeDiskTree(t *testing.T, dir string, tree *memoryVolume) {
 	}
 }
 
-// readDiskTree returns what dir holds as a volume joining no names.
-func readDiskTree(t *testing.T, dir string) *memoryVolume {
+// readDiskTree returns what directory holds as a volume joining no names.
+func readDiskTree(t *testing.T, directory string) *memoryVolume {
 	t.Helper()
 	tree := newMemoryVolume(false)
-	require.NoError(t, filepath.WalkDir(dir, func(at string, entry fs.DirEntry, err error) error {
-		if err != nil || at == dir {
+	require.NoError(t, filepath.WalkDir(directory, func(at string, entry fs.DirEntry, err error) error {
+		if err != nil || at == directory {
 			return err
 		}
-		relative, err := filepath.Rel(dir, at)
+		relative, err := filepath.Rel(directory, at)
 		if err != nil {
 			return err
 		}

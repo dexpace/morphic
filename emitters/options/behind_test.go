@@ -481,25 +481,25 @@ type resend struct {
 // and to the same words where the member before it holds a value.
 func TestDecode_ReportsAMembersOwnTypeAfterOneTakenBack(t *testing.T) {
 	t.Parallel()
-	base := func(change func(settings *besideAnOmitted)) besideAnOmitted {
-		settings := besideAnOmitted{Tables: map[string]int{}}
-		change(&settings)
-		return settings
+	base := func(change func(changed *besideAnOmitted)) besideAnOmitted {
+		changed := besideAnOmitted{Tables: map[string]int{}}
+		change(&changed)
+		return changed
 	}
 	for _, tc := range []struct {
 		name          string
 		first, second besideAnOmitted
 		want          ir.Diagnostic
 	}{
-		{"after an empty string", base(func(*besideAnOmitted) {}), base(func(settings *besideAnOmitted) { settings.Limits = 3 }),
+		{"after an empty string", base(func(*besideAnOmitted) {}), base(func(changed *besideAnOmitted) { changed.Limits = 3 }),
 			line("/limits", `the default "0"`, `the default "3"`)},
-		{"after a pointer to an empty struct", base(func(settings *besideAnOmitted) { settings.Labels = &omittedInner{} }),
-			base(func(settings *besideAnOmitted) { settings.Labels, settings.Resend.Limit = &omittedInner{}, 3 }),
+		{"after a pointer to an empty struct", base(func(changed *besideAnOmitted) { changed.Labels = &omittedInner{} }),
+			base(func(changed *besideAnOmitted) { changed.Labels, changed.Resend.Limit = &omittedInner{}, 3 }),
 			line("/resend/limit", `the default "0"`, `the default "3"`)},
-		{"after an interface holding an empty string", base(func(settings *besideAnOmitted) { settings.Anyone = "" }),
-			base(func(settings *besideAnOmitted) { settings.Anyone, settings.Others = "", "o" }),
+		{"after an interface holding an empty string", base(func(changed *besideAnOmitted) { changed.Anyone = "" }),
+			base(func(changed *besideAnOmitted) { changed.Anyone, changed.Others = "", "o" }),
 			line("/others", `the default "\"\""`, `the default "\"o\""`)},
-		{"after a nil pointer to a struct", base(func(settings *besideAnOmitted) { settings.Tables["a"] = 1 }), base(func(*besideAnOmitted) {}),
+		{"after a nil pointer to a struct", base(func(changed *besideAnOmitted) { changed.Tables["a"] = 1 }), base(func(*besideAnOmitted) {}),
 			line("/tables/a", `the default "1"`, "no default")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

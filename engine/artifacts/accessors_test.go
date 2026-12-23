@@ -23,17 +23,17 @@ func TestPlanned_ReportsWhatItWritesPrunesAndKeeps(t *testing.T) {
 		t.Run(volume.name, func(t *testing.T) {
 			t.Parallel()
 			memory := newMemoryVolume(volume.joins)
-			listing(map[string]string{"a.go": one, "b.go": one, "c.go": one},
+			rootListing(map[string]string{"a.go": one, "b.go": one, "c.go": one},
 				map[string]string{"a.go": one, "b.go": "mine", "c.go": one, ".a.go0": "half a wri"})(t, memory)
 			memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {one}}, ".a.go0"))
 
-			planned, findings, err := artifacts.PlanOn(t.Context(), memory.opener(), root,
-				generation(map[string]string{"z.go": "4", "a.go": "2"}), inputs)
+			planned, findings, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot,
+				generationHolding(map[string]string{"z.go": "4", "a.go": "2"}), inputs)
 			require.NoError(t, err)
 			require.Len(t, findings, 1, "the owner's edit is reported")
 
-			assert.Equal(t, root, planned.Root())
-			assert.Equal(t, target, planned.Target())
+			assert.Equal(t, testRoot, planned.Root())
+			assert.Equal(t, testTarget, planned.Target())
 			assert.Equal(t, []string{"a.go", "z.go"}, planned.Written())
 			assert.Equal(t, []string{"c.go"}, planned.Pruned(), "the recorded temporary file is pruned, and left out")
 			assert.Equal(t, []string{".a.go0", "c.go"}, artifacts.Describe(planned).Prunes)
@@ -57,10 +57,10 @@ func TestPlanned_CountsAPrunedFileARecordAlsoNamesTemporary(t *testing.T) {
 	t.Parallel()
 	one := marked("1")
 	memory := newMemoryVolume(false)
-	listing(map[string]string{".x0": one, "x": one}, map[string]string{".x0": one, "x": one, "Readme.md": one})(t, memory)
+	rootListing(map[string]string{".x0": one, "x": one}, map[string]string{".x0": one, "x": one, "Readme.md": one})(t, memory)
 	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{".x0": {one}, "x": {one}}, ".x0"))
 
-	planned, _, err := artifacts.PlanOn(t.Context(), memory.opener(), root, generation(map[string]string{"x": "1", "README.md": "1"}), inputs)
+	planned, _, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot, generationHolding(map[string]string{"x": "1", "README.md": "1"}), inputs)
 	require.NoError(t, err)
 	assert.Equal(t, []string{".x0", "Readme.md"}, planned.Pruned())
 	assert.Empty(t, artifacts.Describe(planned).PrunedTemporaries)
@@ -74,11 +74,11 @@ func TestPlanned_KeepsALinkAtARecordedTemporaryName(t *testing.T) {
 	t.Parallel()
 	one := marked("1")
 	memory := newMemoryVolume(false)
-	listing(map[string]string{"a.go": one}, map[string]string{"a.go": one})(t, memory)
+	rootListing(map[string]string{"a.go": one}, map[string]string{"a.go": one})(t, memory)
 	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {one}}, ".a.go0"))
 	memory.link(".a.go0")
 
-	planned, findings, err := artifacts.PlanOn(t.Context(), memory.opener(), root, generation(map[string]string{"a.go": "2"}), inputs)
+	planned, findings, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot, generationHolding(map[string]string{"a.go": "2"}), inputs)
 	require.NoError(t, err)
 	assert.Equal(t, []string{artifacts.CodeFileEdited + " .a.go0"}, placed(findings))
 	assert.Equal(t, []string{".a.go0"}, planned.Kept())
@@ -103,13 +103,13 @@ func TestPlanned_SaysWhetherItsPlanDrewAnError(t *testing.T) {
 		{name: "an owner's file at a held path", want: true, root: func(_ *testing.T, memory *memoryVolume) {
 			memory.put("a.go", "mine")
 		}},
-		{name: "a root already up to date", root: listing(map[string]string{"a.go": one}, map[string]string{"a.go": one})},
+		{name: "a root already up to date", root: rootListing(map[string]string{"a.go": one}, map[string]string{"a.go": one})},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			memory := newMemoryVolume(false)
 			tc.root(t, memory)
-			planned, _, err := artifacts.PlanOn(t.Context(), memory.opener(), root, generation(map[string]string{"a.go": "1"}), inputs)
+			planned, _, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot, generationHolding(map[string]string{"a.go": "1"}), inputs)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, planned.Refused())
 			assert.True(t, artifacts.Describe(planned).Nothing, "the plan changes nothing either way")

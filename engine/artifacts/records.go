@@ -100,7 +100,7 @@ func readBounded(ctx context.Context, opened volume, name string) (raw []byte, e
 // error finding each draws (docs/emitters/write-integrate.md#what-the-manifest-records),
 // and refuses a directory or a link at the pending manifest's temporary name,
 // which the pending manifest's own write would meet after the verdict.
-func decodeRecords(root string, target emitters.TargetKey, read records) (*manifest.Manifest, *manifest.Pending, []ir.Diagnostic) {
+func decodeRecords(root string, target emitters.TargetKey, recorded records) (*manifest.Manifest, *manifest.Pending, []ir.Diagnostic) {
 	var refusals []placedFinding
 	refuse := func(name, code, why string) {
 		refusals = append(refusals, newFinding(name, ir.SeverityError, code, fmt.Sprintf(
@@ -108,22 +108,22 @@ func decodeRecords(root string, target emitters.TargetKey, read records) (*manif
 	}
 	// A record that is no file, or too long, holds no bytes to decode, and
 	// refuseRecord says so before it reads the decoding's error.
-	prior, err := manifest.Decode(read.manifest.raw)
-	refuseRecord(manifest.FileName, read.manifest, err, prior.Target, target, refuse)
-	pending, err := manifest.DecodePending(read.pending.raw)
-	refuseRecord(manifest.PendingName, read.pending, err, pending.Target, target, refuse)
-	if read.temporary.kind != kindNone && read.temporary.kind != kindFile {
-		refuse(manifest.PendingTemporaryName, CodeManifestUnreadable, "cannot be read: it is "+kindName(read.temporary.kind))
+	prior, err := manifest.Decode(recorded.manifest.raw)
+	refuseRecord(manifest.FileName, recorded.manifest, err, prior.Target, target, refuse)
+	pending, err := manifest.DecodePending(recorded.pending.raw)
+	refuseRecord(manifest.PendingName, recorded.pending, err, pending.Target, target, refuse)
+	if recorded.temporary.kind != kindNone && recorded.temporary.kind != kindFile {
+		refuse(manifest.PendingTemporaryName, CodeManifestUnreadable, "cannot be read: it is "+kindName(recorded.temporary.kind))
 	}
 	if len(refusals) > 0 {
 		return nil, nil, sortFindings(refusals)
 	}
 	var priorAt *manifest.Manifest
-	if read.manifest.kind == kindFile {
+	if recorded.manifest.kind == kindFile {
 		priorAt = &prior
 	}
 	var pendingAt *manifest.Pending
-	if read.pending.kind == kindFile {
+	if recorded.pending.kind == kindFile {
 		pendingAt = &pending
 	}
 	return priorAt, pendingAt, nil

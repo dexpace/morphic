@@ -173,10 +173,9 @@ const maxLinkHops = 40
 // it passes through, one whose target does not exist yet included, since once
 // something makes the target the root is there. From the first name that does
 // not exist, cannot be read or follows maxLinkHops links, the rest is taken as
-// written: no link below it is followed. Each name is read once, spelling the
-// path above it, so reading names that exist costs the square of the path's
-// length, which the file system's path limit bounds, as a longer path cannot be
-// read; names that do not exist cost their own length.
+// written. Each name is read by the path above it, so names that exist cost the
+// square of the path's length, which the file system's path limit bounds;
+// those that do not cost their own.
 func throughLinks(root string) string {
 	volume := filepath.VolumeName(root)
 	resolved, pending := volume+string(filepath.Separator), reversedSegments(root[len(volume):])

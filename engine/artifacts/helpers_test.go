@@ -19,14 +19,14 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// target is the key every generation here is of.
-const target emitters.TargetKey = "go"
+// testTarget is the key every generation here is of.
+const testTarget emitters.TargetKey = "go"
 
 // inputs is what every generation here was built from.
 var inputs = manifest.Inputs{Doc: "doc", Plan: "plan", Emitter: "morphic devel go1.27", Config: "config"}
 
-// root is the output root every plan over a memory volume is made under.
-const root = "/sdk"
+// testRoot is the output root every plan over a memory volume is made under.
+const testRoot = "/sdk"
 
 // volumes names each kind of memory volume, joining names that fold alike or
 // none.
@@ -47,11 +47,11 @@ func markedAtTheHeadsEnd(past int) string {
 	return strings.Repeat("x", emitters.MaxHeaderBytes-len(line)+past) + line
 }
 
-// generation returns a generation of target holding each path of files at
+// generationHolding returns a generation of testTarget holding each path of files at
 // its content, marked on its first line, but those plain names, which hold
 // no marker.
-func generation(files map[string]string, plain ...string) emitters.Generation {
-	held := emitters.Generation{Target: target, Configuration: emitters.Configuration{Version: 1, Canonical: "{}"}}
+func generationHolding(files map[string]string, plain ...string) emitters.Generation {
+	held := emitters.Generation{Target: testTarget, Configuration: emitters.Configuration{Version: 1, Canonical: "{}"}}
 	for _, listedPath := range slices.Sorted(maps.Keys(files)) {
 		artifact := emitters.Artifact{Path: listedPath, Content: []byte(marked(files[listedPath])), Header: emitters.HeaderFirstLine}
 		if slices.Contains(plain, listedPath) {
@@ -66,7 +66,7 @@ func generation(files map[string]string, plain ...string) emitters.Generation {
 // of its content.
 func manifestOf(t *testing.T, files map[string]string) string {
 	t.Helper()
-	listed := manifest.Manifest{Schema: manifest.Schema, Target: string(target), Options: 1, Inputs: inputs}
+	listed := manifest.Manifest{Schema: manifest.Schema, Target: string(testTarget), Options: 1, Inputs: inputs}
 	for _, listedPath := range slices.Sorted(maps.Keys(files)) {
 		listed.Files = append(listed.Files, manifest.File{Path: listedPath, Digest: manifest.Digest([]byte(files[listedPath]))})
 	}
@@ -79,7 +79,7 @@ func manifestOf(t *testing.T, files map[string]string) string {
 // digests of its contents, and recording temporaries.
 func pendingOf(t *testing.T, known map[string][]string, temporaries ...string) string {
 	t.Helper()
-	pending := manifest.Pending{Schema: manifest.Schema, Target: string(target), Known: make(map[string][]string), TemporaryFiles: temporaries}
+	pending := manifest.Pending{Schema: manifest.Schema, Target: string(testTarget), Known: make(map[string][]string), TemporaryFiles: temporaries}
 	for listedPath, contents := range known {
 		for _, content := range contents {
 			pending.Known[listedPath] = append(pending.Known[listedPath], manifest.Digest([]byte(content)))
@@ -93,7 +93,7 @@ func pendingOf(t *testing.T, known map[string][]string, temporaries ...string) s
 // planOn plans generation over v, failing t on a Go error.
 func planOn(t *testing.T, memory *memoryVolume, held emitters.Generation) (artifacts.Description, []ir.Diagnostic) {
 	t.Helper()
-	planned, findings, err := artifacts.PlanOn(context.Background(), memory.opener(), root, held, inputs)
+	planned, findings, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, held, inputs)
 	require.NoError(t, err)
 	return artifacts.Describe(planned), findings
 }

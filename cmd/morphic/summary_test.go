@@ -27,11 +27,11 @@ func TestGenerate_SaysARootItLeftAsItWas(t *testing.T) {
 	generation := map[string]string{"index.ts": "export {};\n"}
 	registering(t, writingTarget("go", goFiles), changingTarget("ts", &generation))
 	spec := writeFile(t, "spec.yaml", testspec.Tiny)
-	project, dir := projectWith(t, "go", "ts")
+	project, directory := projectWith(t, "go", "ts")
 	code, _, stderr := generate(t.Context(), spec, "--project", project)
 	require.Equal(t, 0, code, stderr)
 
-	tsRoot := filepath.Join(dir, "sdk", "ts")
+	tsRoot := filepath.Join(directory, "sdk", "ts")
 	require.NoError(t, os.WriteFile(filepath.Join(tsRoot, "index.ts"), []byte("my own index\n"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(tsRoot, "extra.ts"), []byte("my own extra\n"), 0o644))
 	generation = map[string]string{"index.ts": "export {};\n", "extra.ts": "export const x = 1;\n"}
@@ -43,7 +43,7 @@ func TestGenerate_SaysARootItLeftAsItWas(t *testing.T) {
 	assert.Contains(t, stderr, fmt.Sprintf("ts: left as it was, its plan drew an error, under %s\n", pathquote.Quote(tsRoot)))
 	assert.NotContains(t, stderr, "ts: 0 written", "a refused root reads apart from one up to date")
 	assert.Contains(t, stderr, fmt.Sprintf("go: 0 written, 0 pruned, 0 kept, under %s\n",
-		pathquote.Quote(filepath.Join(dir, "sdk", "go"))))
+		pathquote.Quote(filepath.Join(directory, "sdk", "go"))))
 }
 
 // TestGenerate_QuotesTheRootItSummarizes holds the summary line to one line
@@ -52,18 +52,18 @@ func TestGenerate_SaysARootItLeftAsItWas(t *testing.T) {
 func TestGenerate_QuotesTheRootItSummarizes(t *testing.T) {
 	registering(t, writingTarget("go", goFiles))
 	spec := writeFile(t, "spec.yaml", testspec.Tiny)
-	dir, err := filepath.EvalSymlinks(t.TempDir())
+	directory, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
-	root := filepath.Join(dir, "x\x1b[2Jy\nz")
+	root := filepath.Join(directory, "x\x1b[2Jy\nz")
 	raw, err := json.Marshal(map[string]any{"version": 1, "plan": map[string]any{"version": 1},
 		"targets": map[string]any{"go": map[string]any{"output": root, "options": map[string]any{}}}})
 	require.NoError(t, err)
-	project := filepath.Join(dir, "morphic.json")
+	project := filepath.Join(directory, "morphic.json")
 	require.NoError(t, os.WriteFile(project, raw, 0o644))
 
 	code, _, stderr := generate(t.Context(), spec, "--project", project)
 	require.Equal(t, 0, code, stderr)
-	summary := fmt.Sprintf("go: 2 written, 0 pruned, 0 kept, under %s\n", pathquote.Quote(root))
-	assert.True(t, strings.HasSuffix(stderr, summary), "the summary is one quoted line:\n%q", stderr)
+	summaryLine := fmt.Sprintf("go: 2 written, 0 pruned, 0 kept, under %s\n", pathquote.Quote(root))
+	assert.True(t, strings.HasSuffix(stderr, summaryLine), "the summary is one quoted line:\n%q", stderr)
 	assert.NotContains(t, stderr, "\x1b", "no control sequence reaches the terminal")
 }

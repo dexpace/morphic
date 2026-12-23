@@ -50,8 +50,8 @@ func ReadDirOfRoot(root, name string, limit int) ([]string, error) {
 		return nil, err
 	}
 	names := make([]string, len(entries))
-	for index, entry := range entries {
-		names[index] = entry.Name()
+	for index, listed := range entries {
+		names[index] = listed.Name()
 	}
 	return names, closeErr
 }
@@ -94,7 +94,7 @@ func Describe(planned Planned) Description {
 		Root:     planned.root, ManifestTemporary: planned.manifestTemporary, Target: planned.target,
 		Manifest: planned.manifest, Pending: planned.pending,
 		Prunes: planned.prunes, Dropped: planned.dropped, Kept: planned.kept, PrunedTemporaries: planned.prunedTemporaries,
-		SyncBeforePending: planned.syncBeforePending, RootExists: planned.rootExists, Nothing: planned.nothing,
+		SyncBeforePending: planned.syncBeforePending, RootExists: planned.rootExists, Nothing: planned.changesNothing,
 	}
 	for _, at := range slices.Sorted(maps.Keys(planned.observed)) {
 		seen := planned.observed[at]

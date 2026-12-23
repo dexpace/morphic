@@ -22,10 +22,10 @@ import (
 // projectText is a project of one target whose output is relative.
 const projectText = `{"version":1,"plan":{"version":1},"targets":{"go":{"output":"sdk/go","options":{}}}}`
 
-// writeProject writes text to project.json in dir and returns its path.
-func writeProject(t *testing.T, dir, text string) string {
+// writeProject writes text to project.json in directory and returns its path.
+func writeProject(t *testing.T, directory, text string) string {
 	t.Helper()
-	path := filepath.Join(dir, "project.json")
+	path := filepath.Join(directory, "project.json")
 	require.NoError(t, os.WriteFile(path, []byte(text), 0o600))
 	return path
 }
@@ -34,18 +34,18 @@ func writeProject(t *testing.T, dir, text string) string {
 // a project file's directory is located.
 func realDir(t *testing.T) string {
 	t.Helper()
-	dir, err := filepath.EvalSymlinks(t.TempDir())
+	directory, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
-	return dir
+	return directory
 }
 
 func TestReadProject_ResolvesOutputsBesideTheFile(t *testing.T) {
 	t.Parallel()
-	dir := realDir(t)
-	got, report, err := engine.ReadProject(t.Context(), writeProject(t, dir, projectText))
+	directory := realDir(t)
+	got, report, err := engine.ReadProject(t.Context(), writeProject(t, directory, projectText))
 	require.NoError(t, err)
 	assert.Empty(t, report)
-	assert.Equal(t, filepath.Join(dir, "sdk", "go"), got.Targets["go"].Output)
+	assert.Equal(t, filepath.Join(directory, "sdk", "go"), got.Targets["go"].Output)
 }
 
 func TestReadProject_LocatesAProjectAsASpecIsLocated(t *testing.T) {

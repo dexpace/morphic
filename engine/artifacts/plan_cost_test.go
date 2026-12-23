@@ -43,7 +43,7 @@ func listedRoot(t *testing.T, depth, width, count int) *memoryVolume {
 func listedPlanBytes(t *testing.T, memory *memoryVolume) uint64 {
 	t.Helper()
 	return costtest.FewestBytesAllocated(func() {
-		_, _, err := artifacts.PlanOn(context.Background(), memory.opener(), root, generation(map[string]string{"kept.go": "1"}), inputs)
+		_, _, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, generationHolding(map[string]string{"kept.go": "1"}), inputs)
 		require.NoError(t, err)
 	})
 }
@@ -125,7 +125,7 @@ func regeneratedChain(t *testing.T, depth, width, files int) (uint64, int) {
 	}
 	require.NoError(t, opened.WriteFile(manifest.FileName, []byte(manifestOf(t, listed)), 0o644))
 	require.NoError(t, opened.Close())
-	generated := generation(held)
+	generated := generationHolding(held)
 	return costtest.FewestBytesAllocated(func() {
 		planned, _, err := artifacts.Plan(context.Background(), directory, generated, inputs)
 		require.NoError(t, err)
@@ -187,7 +187,7 @@ func TestPlan_CostIsLinearInDirectoriesFoldingAlike(t *testing.T) {
 					place(index, spellings[count:], listed, held)
 				}
 				memory.put(manifest.FileName, manifestOf(t, listed))
-				generated := generation(held)
+				generated := generationHolding(held)
 				counts[i] = costtest.FewestBytesAllocated(func() {
 					described, _ := planOn(t, memory, generated)
 					require.False(t, described.Nothing, "the directories are removed")
@@ -230,7 +230,7 @@ func TestPlan_CostIsLinearInListedPathsFoldingAlike(t *testing.T) {
 		memory := newMemoryVolume(false)
 		memory.put(manifest.FileName, manifestOf(t, listed))
 		memory.put("kept.go", marked("1"))
-		held := generation(map[string]string{"kept.go": "1"})
+		held := generationHolding(map[string]string{"kept.go": "1"})
 		counts[i] = costtest.FewestBytesAllocated(func() {
 			described, _ := planOn(t, memory, held)
 			require.Len(t, described.Dropped, count)

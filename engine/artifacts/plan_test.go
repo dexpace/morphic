@@ -58,9 +58,9 @@ const (
 // generated-by line kept.
 const editedUnderItsMarker = "// " + emitters.GeneratedMarker + "\n1\n// mine\n"
 
-// listing returns a root setup writing the manifest listing files, and each
+// rootListing returns a root setup writing the manifest listing files, and each
 // file of onDisk.
-func listing(files, onDisk map[string]string) func(*testing.T, *memoryVolume) {
+func rootListing(files, onDisk map[string]string) func(*testing.T, *memoryVolume) {
 	return func(t *testing.T, memory *memoryVolume) {
 		t.Helper()
 		memory.put(manifest.FileName, manifestOf(t, files))
@@ -70,8 +70,8 @@ func listing(files, onDisk map[string]string) func(*testing.T, *memoryVolume) {
 	}
 }
 
-// standing returns a root setup writing each file of onDisk and nothing else.
-func standing(onDisk map[string]string) func(*testing.T, *memoryVolume) {
+// rootHolding returns a root setup writing each file of onDisk and nothing else.
+func rootHolding(onDisk map[string]string) func(*testing.T, *memoryVolume) {
 	return func(_ *testing.T, memory *memoryVolume) {
 		for listedPath, content := range onDisk {
 			memory.put(listedPath, content)
@@ -84,7 +84,7 @@ func standing(onDisk map[string]string) func(*testing.T, *memoryVolume) {
 func movedInputs(onDisk map[string]string) func(*testing.T, *memoryVolume) {
 	return func(t *testing.T, memory *memoryVolume) {
 		t.Helper()
-		listed := manifest.Manifest{Schema: manifest.Schema, Target: string(target), Options: 1,
+		listed := manifest.Manifest{Schema: manifest.Schema, Target: string(testTarget), Options: 1,
 			Inputs: manifest.Inputs{Doc: "an older document", Plan: inputs.Plan, Emitter: inputs.Emitter, Config: inputs.Config}}
 		for _, listedPath := range slices.Sorted(maps.Keys(onDisk)) {
 			listed.Files = append(listed.Files, manifest.File{Path: listedPath, Digest: manifest.Digest([]byte(onDisk[listedPath]))})
@@ -99,188 +99,188 @@ func movedInputs(onDisk map[string]string) func(*testing.T, *memoryVolume) {
 func tableScenarios() []scenario {
 	one := marked("1")
 	return []scenario{
-		{name: "a first generation writes every file", root: standing(nil),
-			held: generation(map[string]string{"a.go": "1", "b/c.go": "1"}),
+		{name: "a first generation writes every file", root: rootHolding(nil),
+			held: generationHolding(map[string]string{"a.go": "1", "b/c.go": "1"}),
 			want: outcome{Writes: []string{"a.go", "b/c.go"}, Findings: []string{firstGeneration}}},
 		{name: "a regeneration that changes nothing does nothing",
-			root: listing(map[string]string{"a.go": one, "b/c.go": one}, map[string]string{"a.go": one, "b/c.go": one}),
-			held: generation(map[string]string{"a.go": "1", "b/c.go": "1"}), want: outcome{Nothing: true}},
+			root: rootListing(map[string]string{"a.go": one, "b/c.go": one}, map[string]string{"a.go": one, "b/c.go": one}),
+			held: generationHolding(map[string]string{"a.go": "1", "b/c.go": "1"}), want: outcome{Nothing: true}},
 		{name: "a file whose digest is known is written",
-			root: listing(map[string]string{"a.go": one}, map[string]string{"a.go": one}),
-			held: generation(map[string]string{"a.go": "2"}), want: outcome{Writes: []string{"a.go"}}},
+			root: rootListing(map[string]string{"a.go": one}, map[string]string{"a.go": one}),
+			held: generationHolding(map[string]string{"a.go": "2"}), want: outcome{Writes: []string{"a.go"}}},
 		{name: "a dropped file is pruned by its digest, marked or not",
-			root: listing(map[string]string{"a.go": one, "b.json": "{}"}, map[string]string{"a.go": one, "b.json": "{}"}),
-			held: generation(nil), want: outcome{Prunes: []string{"a.go", "b.json"}}},
+			root: rootListing(map[string]string{"a.go": one, "b.json": "{}"}, map[string]string{"a.go": one, "b.json": "{}"}),
+			held: generationHolding(nil), want: outcome{Prunes: []string{"a.go", "b.json"}}},
 		{name: "a held file its owner edited is kept",
-			root: listing(map[string]string{"a.go": one}, map[string]string{"a.go": "mine"}),
-			held: generation(map[string]string{"a.go": "2"}),
+			root: rootListing(map[string]string{"a.go": one}, map[string]string{"a.go": "mine"}),
+			held: generationHolding(map[string]string{"a.go": "2"}),
 			want: outcome{Kept: []string{"a.go"}, Findings: []string{fileEdited + "a.go"}, Nothing: true}},
 		{name: "a held file its owner edited under its marker is kept",
-			root: listing(map[string]string{"a.go": one}, map[string]string{"a.go": editedUnderItsMarker}),
-			held: generation(map[string]string{"a.go": "2"}),
+			root: rootListing(map[string]string{"a.go": one}, map[string]string{"a.go": editedUnderItsMarker}),
+			held: generationHolding(map[string]string{"a.go": "2"}),
 			want: outcome{Kept: []string{"a.go"}, Findings: []string{fileEdited + "a.go"}, Nothing: true}},
 		{name: "a dropped file its owner edited is kept",
-			root: listing(map[string]string{"a.go": one}, map[string]string{"a.go": "mine"}),
-			held: generation(nil), want: outcome{Kept: []string{"a.go"}, Findings: []string{fileEdited + "a.go"}, Nothing: true}},
+			root: rootListing(map[string]string{"a.go": one}, map[string]string{"a.go": "mine"}),
+			held: generationHolding(nil), want: outcome{Kept: []string{"a.go"}, Findings: []string{fileEdited + "a.go"}, Nothing: true}},
 		{name: "a dropped file its owner edited under its marker is kept",
-			root: listing(map[string]string{"a.go": one}, map[string]string{"a.go": editedUnderItsMarker}),
-			held: generation(nil), want: outcome{Kept: []string{"a.go"}, Findings: []string{fileEdited + "a.go"}, Nothing: true}},
-		{name: "a generated file its owner deleted is written again", root: listing(map[string]string{"a.go": one}, nil),
-			held: generation(map[string]string{"a.go": "1"}), want: outcome{Writes: []string{"a.go"}}},
+			root: rootListing(map[string]string{"a.go": one}, map[string]string{"a.go": editedUnderItsMarker}),
+			held: generationHolding(nil), want: outcome{Kept: []string{"a.go"}, Findings: []string{fileEdited + "a.go"}, Nothing: true}},
+		{name: "a generated file its owner deleted is written again", root: rootListing(map[string]string{"a.go": one}, nil),
+			held: generationHolding(map[string]string{"a.go": "1"}), want: outcome{Writes: []string{"a.go"}}},
 		{name: "a pending manifest beside an unchanged root is work",
 			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()
-				listing(map[string]string{"a.go": one}, map[string]string{"a.go": one})(t, memory)
+				rootListing(map[string]string{"a.go": one}, map[string]string{"a.go": one})(t, memory)
 				memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {one}}))
 			},
-			held: generation(map[string]string{"a.go": "1"}), want: outcome{}},
+			held: generationHolding(map[string]string{"a.go": "1"}), want: outcome{}},
 		{name: "a checkout's line endings are no edit",
-			root: listing(map[string]string{"a.go": one}, map[string]string{"a.go": "\ufeff// " + emitters.GeneratedMarker + "\r\n1\r\n"}),
-			held: generation(map[string]string{"a.go": "1"}), want: outcome{Nothing: true}},
+			root: rootListing(map[string]string{"a.go": one}, map[string]string{"a.go": "\ufeff// " + emitters.GeneratedMarker + "\r\n1\r\n"}),
+			held: generationHolding(map[string]string{"a.go": "1"}), want: outcome{Nothing: true}},
 		{name: "a pending manifest's digests are the generation's",
 			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()
 				memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {marked("0")}})).put("a.go", marked("0"))
 			},
-			held: generation(nil), want: outcome{Prunes: []string{"a.go"}, Findings: []string{firstGeneration}}},
+			held: generationHolding(nil), want: outcome{Prunes: []string{"a.go"}, Findings: []string{firstGeneration}}},
 		{name: "with the manifest deleted a file the generation drops stays",
-			root: standing(map[string]string{"a.go": one}), held: generation(map[string]string{"b.go": "1"}),
+			root: rootHolding(map[string]string{"a.go": one}), held: generationHolding(map[string]string{"b.go": "1"}),
 			want: outcome{Writes: []string{"b.go"}, Findings: []string{firstGeneration}}},
 		{name: "a run whose inputs alone moved rewrites its manifest", root: movedInputs(map[string]string{"a.go": one}),
-			held: generation(map[string]string{"a.go": "1"}), want: outcome{}},
+			held: generationHolding(map[string]string{"a.go": "1"}), want: outcome{}},
 		{name: "a kept edited listed file whose fold leads a held path refuses it",
-			root: listing(map[string]string{"Models": one}, map[string]string{"Models": "mine"}),
-			held: generation(map[string]string{"models/a.go": "1"}),
+			root: rootListing(map[string]string{"Models": one}, map[string]string{"Models": "mine"}),
+			held: generationHolding(map[string]string{"models/a.go": "1"}),
 			want: outcome{Findings: []string{fileEdited + "Models", wouldOverwrite + "models/a.go"}, Nothing: true}},
 		{name: "a held path a kept edited listed file's fold passes through refuses it",
-			root: listing(map[string]string{"Models/user.go": one}, map[string]string{"Models/user.go": "mine"}),
-			held: generation(map[string]string{"models": "1"}),
+			root: rootListing(map[string]string{"Models/user.go": one}, map[string]string{"Models/user.go": "mine"}),
+			held: generationHolding(map[string]string{"models": "1"}),
 			want: outcome{Findings: []string{fileEdited + "Models/user.go", wouldOverwrite + "models"}, Nothing: true}},
-		{name: "a marked file no manifest lists is written", root: standing(map[string]string{"a.go": marked("0")}),
-			held: generation(map[string]string{"a.go": "1"}),
+		{name: "a marked file no manifest lists is written", root: rootHolding(map[string]string{"a.go": marked("0")}),
+			held: generationHolding(map[string]string{"a.go": "1"}),
 			want: outcome{Writes: []string{"a.go"}, Findings: []string{firstGeneration}}},
 		{name: "a marked file no manifest lists is written where its marker ends at the last byte read",
-			root: standing(map[string]string{"a.go": markedAtTheHeadsEnd(0) + "\n0"}),
-			held: generation(map[string]string{"a.go": "1"}),
+			root: rootHolding(map[string]string{"a.go": markedAtTheHeadsEnd(0) + "\n0"}),
+			held: generationHolding(map[string]string{"a.go": "1"}),
 			want: outcome{Writes: []string{"a.go"}, Findings: []string{firstGeneration}}},
 		{name: "a file no manifest lists is refused where its marker ends a byte past what is read",
-			root: standing(map[string]string{"a.go": markedAtTheHeadsEnd(1) + "\n0"}),
-			held: generation(map[string]string{"a.go": "1"}),
+			root: rootHolding(map[string]string{"a.go": markedAtTheHeadsEnd(1) + "\n0"}),
+			held: generationHolding(map[string]string{"a.go": "1"}),
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "a.go"}, Nothing: true}},
 		{name: "a marked file no manifest lists is refused where the artifact holds no marker",
-			root: standing(map[string]string{"a.json": marked("0")}), held: generation(map[string]string{"a.json": "{}"}, "a.json"),
+			root: rootHolding(map[string]string{"a.json": marked("0")}), held: generationHolding(map[string]string{"a.json": "{}"}, "a.json"),
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "a.json"}, Nothing: true}},
 		{name: "a file that can hold no comment is written and pruned by its digest",
-			root: listing(map[string]string{"a.json": "{}", "b.json": "[]"}, map[string]string{"a.json": "{}", "b.json": "[]"}),
-			held: generation(map[string]string{"a.json": "{\"a\": 1}"}, "a.json"),
+			root: rootListing(map[string]string{"a.json": "{}", "b.json": "[]"}, map[string]string{"a.json": "{}", "b.json": "[]"}),
+			held: generationHolding(map[string]string{"a.json": "{\"a\": 1}"}, "a.json"),
 			want: outcome{Writes: []string{"a.json"}, Prunes: []string{"b.json"}}},
-		{name: "an unmarked file no manifest lists is refused", root: standing(map[string]string{"a.go": "mine"}),
-			held: generation(map[string]string{"a.go": "1"}),
+		{name: "an unmarked file no manifest lists is refused", root: rootHolding(map[string]string{"a.go": "mine"}),
+			held: generationHolding(map[string]string{"a.go": "1"}),
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "a.go"}, Nothing: true}},
 		{name: "a link under a directory at a held path refuses the write",
-			root: func(_ *testing.T, memory *memoryVolume) { memory.link("d/l") }, held: generation(map[string]string{"d": "1"}),
+			root: func(_ *testing.T, memory *memoryVolume) { memory.link("d/l") }, held: generationHolding(map[string]string{"d": "1"}),
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "d"}, Nothing: true}},
 		{name: "a link beside a pruned file refuses a write where their directory stands",
 			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()
-				listing(map[string]string{"m/a.go": one}, map[string]string{"m/a.go": one})(t, memory)
+				rootListing(map[string]string{"m/a.go": one}, map[string]string{"m/a.go": one})(t, memory)
 				memory.link("m/l")
 			},
-			held: generation(map[string]string{"m": "1"}), want: outcome{Findings: []string{wouldOverwrite + "m"}, Nothing: true}},
+			held: generationHolding(map[string]string{"m": "1"}), want: outcome{Findings: []string{wouldOverwrite + "m"}, Nothing: true}},
 		{name: "a marked file under a listed spelling is the owner's",
-			root: listing(map[string]string{"\u00e9": one}, map[string]string{"\u00e9": marked("2"), "e\u0301": marked("3")}),
-			held: generation(map[string]string{"\u00e9": "4"}),
+			root: rootListing(map[string]string{"\u00e9": one}, map[string]string{"\u00e9": marked("2"), "e\u0301": marked("3")}),
+			held: generationHolding(map[string]string{"\u00e9": "4"}),
 			want: outcome{Findings: []string{wouldOverwrite + "\u00e9"}, Nothing: true}},
 		{name: "a file renamed in letter case is pruned and written",
-			root: listing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": one}),
-			held: generation(map[string]string{"SetUp.kt": "2"}),
+			root: rootListing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": one}),
+			held: generationHolding(map[string]string{"SetUp.kt": "2"}),
 			want: outcome{Writes: []string{"SetUp.kt"}, Prunes: []string{"Setup.kt"}}},
 		{name: "a file renamed in letter case alone is pruned and written",
-			root: listing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": one}),
-			held: generation(map[string]string{"SetUp.kt": "1"}),
+			root: rootListing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": one}),
+			held: generationHolding(map[string]string{"SetUp.kt": "1"}),
 			want: outcome{Writes: []string{"SetUp.kt"}, Prunes: []string{"Setup.kt"}}},
 		{name: "a file renamed in letter case that already holds the new bytes is pruned and written",
-			root: listing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": marked("2")}),
-			held: generation(map[string]string{"SetUp.kt": "2"}),
+			root: rootListing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": marked("2")}),
+			held: generationHolding(map[string]string{"SetUp.kt": "2"}),
 			want: outcome{Writes: []string{"SetUp.kt"}, Prunes: []string{"Setup.kt"}}},
 		{name: "a rename over an owner's edit of the old spelling is refused",
-			root: listing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": "mine"}),
-			held: generation(map[string]string{"SetUp.kt": "2"}),
+			root: rootListing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": "mine"}),
+			held: generationHolding(map[string]string{"SetUp.kt": "2"}),
 			want: outcome{Findings: []string{wouldOverwrite + "SetUp.kt"}, Nothing: true}},
 		{name: "a rename over an owner's edit of the old spelling under its marker is refused",
-			root: listing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": editedUnderItsMarker}),
-			held: generation(map[string]string{"SetUp.kt": "2"}),
+			root: rootListing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": editedUnderItsMarker}),
+			held: generationHolding(map[string]string{"SetUp.kt": "2"}),
 			want: outcome{Findings: []string{wouldOverwrite + "SetUp.kt"}, Nothing: true}},
 		{name: "a rename over a link at the old spelling is refused",
 			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()
-				listing(map[string]string{"Setup.kt": one}, nil)(t, memory)
+				rootListing(map[string]string{"Setup.kt": one}, nil)(t, memory)
 				memory.link("Setup.kt")
 			},
-			held: generation(map[string]string{"SetUp.kt": "2"}),
+			held: generationHolding(map[string]string{"SetUp.kt": "2"}),
 			want: outcome{Findings: []string{wouldOverwrite + "SetUp.kt"}, Nothing: true}},
 		{name: "paths whose segments join alike are not spellings of one",
-			root: listing(map[string]string{"ab/c": one}, map[string]string{"ab/c": "mine"}),
-			held: generation(map[string]string{"a/bc": "1"}),
+			root: rootListing(map[string]string{"ab/c": one}, map[string]string{"ab/c": "mine"}),
+			held: generationHolding(map[string]string{"a/bc": "1"}),
 			want: outcome{Writes: []string{"a/bc"}, Kept: []string{"ab/c"}, Findings: []string{fileEdited + "ab/c"}}},
 		{name: "a file becomes a directory",
-			root: listing(map[string]string{"docs": one}, map[string]string{"docs": one}),
-			held: generation(map[string]string{"docs/index": "2"}),
+			root: rootListing(map[string]string{"docs": one}, map[string]string{"docs": one}),
+			held: generationHolding(map[string]string{"docs/index": "2"}),
 			want: outcome{Writes: []string{"docs/index"}, Prunes: []string{"docs"}}},
 		{name: "a directory becomes a file",
-			root: listing(map[string]string{"docs/index": one}, map[string]string{"docs/index": one}),
-			held: generation(map[string]string{"docs": "2"}),
+			root: rootListing(map[string]string{"docs/index": one}, map[string]string{"docs/index": one}),
+			held: generationHolding(map[string]string{"docs": "2"}),
 			want: outcome{Writes: []string{"docs"}, Prunes: []string{"docs/index"}}},
 		{name: "an owner's file under a directory a write replaces is refused",
-			root: listing(map[string]string{"docs/index": one}, map[string]string{"docs/index": one, "docs/notes.txt": "mine"}),
-			held: generation(map[string]string{"docs": "2"}),
+			root: rootListing(map[string]string{"docs/index": one}, map[string]string{"docs/index": one, "docs/notes.txt": "mine"}),
+			held: generationHolding(map[string]string{"docs": "2"}),
 			want: outcome{Findings: []string{wouldOverwrite + "docs"}, Nothing: true}},
-		{name: "an owner's file where a write needs a directory is refused", root: standing(map[string]string{"a": "mine"}),
-			held: generation(map[string]string{"a/b": "1"}),
+		{name: "an owner's file where a write needs a directory is refused", root: rootHolding(map[string]string{"a": "mine"}),
+			held: generationHolding(map[string]string{"a/b": "1"}),
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "a/b"}, Nothing: true}},
 		{name: "an owner's empty subdirectory under a directory a write replaces is refused",
 			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()
-				listing(map[string]string{"docs/index": one}, map[string]string{"docs/index": one})(t, memory)
+				rootListing(map[string]string{"docs/index": one}, map[string]string{"docs/index": one})(t, memory)
 				memory.directory("docs/sub")
 			},
-			held: generation(map[string]string{"docs": "2"}),
+			held: generationHolding(map[string]string{"docs": "2"}),
 			want: outcome{Findings: []string{wouldOverwrite + "docs"}, Nothing: true}},
 		{name: "an empty directory at a write's path is no obstacle",
 			root: func(_ *testing.T, memory *memoryVolume) { memory.directory("docs") },
-			held: generation(map[string]string{"docs": "1"}),
+			held: generationHolding(map[string]string{"docs": "1"}),
 			want: outcome{Writes: []string{"docs"}, Findings: []string{firstGeneration}}},
 		{name: "a dropped path the disk no longer holds is dropped",
-			root: listing(map[string]string{"a.go": one, "gone/b.go": one}, map[string]string{"a.go": one}),
-			held: generation(map[string]string{"a.go": "1"}), want: outcome{Dropped: []string{"gone/b.go"}}},
+			root: rootListing(map[string]string{"a.go": one, "gone/b.go": one}, map[string]string{"a.go": one}),
+			held: generationHolding(map[string]string{"a.go": "1"}), want: outcome{Dropped: []string{"gone/b.go"}}},
 		{name: "a dropped path under a file is dropped",
-			root: listing(map[string]string{"docs/index": one}, map[string]string{"docs": "mine"}),
-			held: generation(nil), want: outcome{Dropped: []string{"docs/index"}}},
+			root: rootListing(map[string]string{"docs/index": one}, map[string]string{"docs": "mine"}),
+			held: generationHolding(nil), want: outcome{Dropped: []string{"docs/index"}}},
 		{name: "a tree of directories becomes a file",
-			root: listing(map[string]string{"docs/a/b.go": one}, map[string]string{"docs/a/b.go": one}),
-			held: generation(map[string]string{"docs": "1"}),
+			root: rootListing(map[string]string{"docs/a/b.go": one}, map[string]string{"docs/a/b.go": one}),
+			held: generationHolding(map[string]string{"docs": "1"}),
 			want: outcome{Writes: []string{"docs"}, Prunes: []string{"docs/a/b.go"}}},
 		{name: "a file where the directories of a dropped path stand empty",
 			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()
-				listing(map[string]string{"a/b/x.go": one}, nil)(t, memory)
+				rootListing(map[string]string{"a/b/x.go": one}, nil)(t, memory)
 				memory.directory("a/b")
 			},
-			held: generation(map[string]string{"a": "1"}), want: outcome{Writes: []string{"a"}, Dropped: []string{"a/b/x.go"}}},
+			held: generationHolding(map[string]string{"a": "1"}), want: outcome{Writes: []string{"a"}, Dropped: []string{"a/b/x.go"}}},
 		{name: "a file where the directories of a dropped path stand empty, the lowest gone",
 			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()
-				listing(map[string]string{"a/b/c/x.go": one}, nil)(t, memory)
+				rootListing(map[string]string{"a/b/c/x.go": one}, nil)(t, memory)
 				memory.directory("a/b")
 			},
-			held: generation(map[string]string{"a": "1"}), want: outcome{Writes: []string{"a"}, Dropped: []string{"a/b/c/x.go"}}},
+			held: generationHolding(map[string]string{"a": "1"}), want: outcome{Writes: []string{"a"}, Dropped: []string{"a/b/c/x.go"}}},
 		{name: "an empty directory at a dropped listed path is dropped",
 			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()
-				listing(map[string]string{"a.go": one}, nil)(t, memory)
+				rootListing(map[string]string{"a.go": one}, nil)(t, memory)
 				memory.directory("a.go")
 			},
-			held: generation(nil), want: outcome{Dropped: []string{"a.go"}}},
+			held: generationHolding(nil), want: outcome{Dropped: []string{"a.go"}}},
 	}
 }
 
@@ -290,102 +290,102 @@ func spellingScenarios() []scenario {
 	composedName, decomposedName := "m/caf\u00e9.go", "m/cafe\u0301.go"
 	return []scenario{
 		{name: "an owner's directory under another spelling of a directory is refused",
-			root: standing(map[string]string{"Models/x.txt": "mine"}),
-			held: generation(map[string]string{"models/a.go": "1"}),
+			root: rootHolding(map[string]string{"Models/x.txt": "mine"}),
+			held: generationHolding(map[string]string{"models/a.go": "1"}),
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "models/a.go"}, Nothing: true}},
 		{name: "an owner's file under another spelling of a directory is refused",
-			root: standing(map[string]string{"Models": "mine"}),
-			held: generation(map[string]string{"models/a.go": "1"}),
+			root: rootHolding(map[string]string{"Models": "mine"}),
+			held: generationHolding(map[string]string{"models/a.go": "1"}),
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "models/a.go"}, Nothing: true}},
 		{name: "an owner's directory under another spelling of an unchanged file's directory is refused",
-			root: listing(map[string]string{"models/a.go": one}, map[string]string{"models/a.go": one, "Models/x.txt": "mine"}),
-			held: generation(map[string]string{"models/a.go": "1"}),
+			root: rootListing(map[string]string{"models/a.go": one}, map[string]string{"models/a.go": one, "Models/x.txt": "mine"}),
+			held: generationHolding(map[string]string{"models/a.go": "1"}),
 			want: outcome{Findings: []string{wouldOverwrite + "models/a.go"}, Nothing: true}},
 		{name: "a directory under another spelling the prunes empty is no obstacle",
-			root: listing(map[string]string{"Models/a.go": one}, map[string]string{"Models/a.go": one}),
-			held: generation(map[string]string{"models/a.go": "1"}),
+			root: rootListing(map[string]string{"Models/a.go": one}, map[string]string{"Models/a.go": one}),
+			held: generationHolding(map[string]string{"models/a.go": "1"}),
 			want: outcome{Writes: []string{"models/a.go"}, Prunes: []string{"Models/a.go"}}},
 		{name: "a file of the generation's under another spelling nothing lists is written again",
-			root: standing(map[string]string{"Readme.md": one}), held: generation(map[string]string{"README.md": "1"}),
+			root: rootHolding(map[string]string{"Readme.md": one}), held: generationHolding(map[string]string{"README.md": "1"}),
 			want: outcome{Writes: []string{"README.md"}, Prunes: []string{"Readme.md"}, Findings: []string{firstGeneration}}},
 		{name: "an owner's file under another spelling nothing lists is refused",
-			root: standing(map[string]string{"readme.md": "mine"}), held: generation(map[string]string{"README.md": "1"}),
+			root: rootHolding(map[string]string{"readme.md": "mine"}), held: generationHolding(map[string]string{"README.md": "1"}),
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "README.md"}, Nothing: true}},
 		{name: "an empty directory under another spelling is removed",
-			root: func(_ *testing.T, memory *memoryVolume) { memory.directory("B.GO") }, held: generation(map[string]string{"b.go": "1"}),
+			root: func(_ *testing.T, memory *memoryVolume) { memory.directory("B.GO") }, held: generationHolding(map[string]string{"b.go": "1"}),
 			want: outcome{Writes: []string{"b.go"}, Dropped: []string{"B.GO"}, Findings: []string{firstGeneration}}},
 		{name: "a directory holding anything at a dropped listed spelling is refused",
-			root: listing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt/notes.txt": "mine"}),
-			held: generation(map[string]string{"SetUp.kt": "2"}),
+			root: rootListing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt/notes.txt": "mine"}),
+			held: generationHolding(map[string]string{"SetUp.kt": "2"}),
 			want: outcome{Findings: []string{wouldOverwrite + "SetUp.kt"}, Nothing: true}},
 		{name: "a directory holding anything at a dropped listed spelling is refused beside a fresh held file",
-			root: listing(map[string]string{"Setup.kt": one}, map[string]string{"SetUp.kt": one, "Setup.kt/notes.txt": "mine"}),
-			held: generation(map[string]string{"SetUp.kt": "1"}),
+			root: rootListing(map[string]string{"Setup.kt": one}, map[string]string{"SetUp.kt": one, "Setup.kt/notes.txt": "mine"}),
+			held: generationHolding(map[string]string{"SetUp.kt": "1"}),
 			want: outcome{Findings: []string{wouldOverwrite + "SetUp.kt"}, Nothing: true}},
 		{name: "an empty directory at a dropped listed spelling is removed beside a fresh held file",
 			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()
-				listing(map[string]string{"Setup.kt": one}, map[string]string{"SetUp.kt": one})(t, memory)
+				rootListing(map[string]string{"Setup.kt": one}, map[string]string{"SetUp.kt": one})(t, memory)
 				memory.directory("Setup.kt")
 			},
-			held: generation(map[string]string{"SetUp.kt": "1"}), want: outcome{Dropped: []string{"Setup.kt"}}},
+			held: generationHolding(map[string]string{"SetUp.kt": "1"}), want: outcome{Dropped: []string{"Setup.kt"}}},
 		{name: "a file both listed spellings name is pruned once",
 			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()
-				listing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": one})(t, memory)
+				rootListing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": one})(t, memory)
 				memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"SetUp.kt": {marked("2")}}))
 			},
-			held: generation(nil), want: outcome{Prunes: []string{"Setup.kt"}, Dropped: []string{"SetUp.kt"}},
+			held: generationHolding(nil), want: outcome{Prunes: []string{"Setup.kt"}, Dropped: []string{"SetUp.kt"}},
 			joined: &outcome{Prunes: []string{"SetUp.kt"}, Dropped: []string{"Setup.kt"}}},
 		{name: "a file under one of two listed spellings is pruned and the held one written",
 			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()
-				listing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": one})(t, memory)
+				rootListing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": one})(t, memory)
 				memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"SETUP.kt": {marked("2")}}))
 			},
-			held:   generation(map[string]string{"SetUp.kt": "3"}),
+			held:   generationHolding(map[string]string{"SetUp.kt": "3"}),
 			want:   outcome{Writes: []string{"SetUp.kt"}, Prunes: []string{"Setup.kt"}, Dropped: []string{"SETUP.kt"}},
 			joined: &outcome{Writes: []string{"SetUp.kt"}, Prunes: []string{"SETUP.kt"}, Dropped: []string{"Setup.kt"}}},
 		{name: "an owner's directory under another spelling of a held path is refused",
-			root: standing(map[string]string{"B.GO/x": "mine"}), held: generation(map[string]string{"b.go": "1"}),
+			root: rootHolding(map[string]string{"B.GO/x": "mine"}), held: generationHolding(map[string]string{"b.go": "1"}),
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "b.go"}, Nothing: true}},
 		{name: "an owner's directory under another spelling of a held path is refused beside a listed file",
-			root: listing(map[string]string{"foo": one}, map[string]string{"foo": one, "FOO/mine.txt": "mine"}),
-			held: generation(map[string]string{"Foo": "2"}),
+			root: rootListing(map[string]string{"foo": one}, map[string]string{"foo": one, "FOO/mine.txt": "mine"}),
+			held: generationHolding(map[string]string{"Foo": "2"}),
 			want: outcome{Findings: []string{wouldOverwrite + "Foo"}, Nothing: true}},
 		{name: "an owner's directory under another spelling of a held path is refused beside a marked file",
-			root: standing(map[string]string{"Readme.md": one, "README.MD/notes.txt": "mine"}),
-			held: generation(map[string]string{"README.md": "1"}),
+			root: rootHolding(map[string]string{"Readme.md": one, "README.MD/notes.txt": "mine"}),
+			held: generationHolding(map[string]string{"README.md": "1"}),
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "README.md"}, Nothing: true}},
 		{name: "a link above a listed spelling of a held path is refused",
 			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()
-				listing(map[string]string{"a/x.go": one}, nil)(t, memory)
+				rootListing(map[string]string{"a/x.go": one}, nil)(t, memory)
 				memory.link("a")
 			},
-			held: generation(map[string]string{"A/x.go": "1"}),
+			held: generationHolding(map[string]string{"A/x.go": "1"}),
 			want: outcome{Findings: []string{wouldOverwrite + "A/x.go"}, Nothing: true}},
 		{name: "an empty directory at a dropped listed spelling is no obstacle",
 			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()
-				listing(map[string]string{"Setup.kt": one}, nil)(t, memory)
+				rootListing(map[string]string{"Setup.kt": one}, nil)(t, memory)
 				memory.directory("Setup.kt")
 			},
-			held: generation(map[string]string{"SetUp.kt": "2"}),
+			held: generationHolding(map[string]string{"SetUp.kt": "2"}),
 			want: outcome{Writes: []string{"SetUp.kt"}, Dropped: []string{"Setup.kt"}}},
 		{name: "another normalization is the same name only where the volume answers with it",
-			root:   listing(map[string]string{composed: one}, map[string]string{decomposed: one}),
-			held:   generation(map[string]string{composed: "1"}),
+			root:   rootListing(map[string]string{composed: one}, map[string]string{decomposed: one}),
+			held:   generationHolding(map[string]string{composed: "1"}),
 			want:   outcome{Writes: []string{composed}, Prunes: []string{decomposed}},
 			joined: &outcome{Nothing: true}},
 		{name: "a file in another normalization below a directory is the same name only where the volume answers with it",
-			root:   listing(map[string]string{composedName: one}, map[string]string{decomposedName: one}),
-			held:   generation(map[string]string{composedName: "1"}),
+			root:   rootListing(map[string]string{composedName: one}, map[string]string{decomposedName: one}),
+			held:   generationHolding(map[string]string{composedName: "1"}),
 			want:   outcome{Writes: []string{composedName}, Prunes: []string{decomposedName}},
 			joined: &outcome{Nothing: true}},
 		{name: "an owner's edit in another normalization below a directory is kept only where the volume answers with it",
-			root:   listing(map[string]string{composedName: one}, map[string]string{decomposedName: "mine"}),
-			held:   generation(map[string]string{composedName: "2"}),
+			root:   rootListing(map[string]string{composedName: one}, map[string]string{decomposedName: "mine"}),
+			held:   generationHolding(map[string]string{composedName: "2"}),
 			want:   outcome{Findings: []string{wouldOverwrite + composedName}, Nothing: true},
 			joined: &outcome{Kept: []string{composedName}, Findings: []string{fileEdited + composedName}, Nothing: true}},
 	}
@@ -395,25 +395,25 @@ func temporaryScenarios() []scenario {
 	one := marked("1")
 	recorded := func(t *testing.T, memory *memoryVolume) {
 		t.Helper()
-		listing(map[string]string{"a.go": one}, map[string]string{"a.go": one, ".a.go0": "half a wri"})(t, memory)
+		rootListing(map[string]string{"a.go": one}, map[string]string{"a.go": one, ".a.go0": "half a wri"})(t, memory)
 		memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {one, marked("2")}}, ".a.go0"))
 	}
 	return []scenario{
 		{name: "a file at a recorded temporary name the generation drops is pruned", root: recorded,
-			held: generation(map[string]string{"a.go": "2"}),
+			held: generationHolding(map[string]string{"a.go": "2"}),
 			want: outcome{Writes: []string{"a.go"}, Prunes: []string{".a.go0"}}},
 		{name: "a file at a recorded temporary name the generation holds is written", root: recorded,
-			held: generation(map[string]string{"a.go": "2", ".a.go0": "3"}),
+			held: generationHolding(map[string]string{"a.go": "2", ".a.go0": "3"}),
 			want: outcome{Writes: []string{".a.go0", "a.go"}}},
 		{name: "a file at a recorded temporary name the generation holds in another letter case is pruned", root: recorded,
-			held: generation(map[string]string{"a.go": "2", ".A.go0": "3"}),
+			held: generationHolding(map[string]string{"a.go": "2", ".A.go0": "3"}),
 			want: outcome{Writes: []string{".A.go0", "a.go"}, Prunes: []string{".a.go0"}}},
 		{name: "a file at the pending manifest's temporary name is work",
 			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()
-				listing(map[string]string{"a.go": one}, map[string]string{"a.go": one, manifest.PendingTemporaryName: "{\"sche"})(t, memory)
+				rootListing(map[string]string{"a.go": one}, map[string]string{"a.go": one, manifest.PendingTemporaryName: "{\"sche"})(t, memory)
 			},
-			held: generation(map[string]string{"a.go": "1"}), want: outcome{}},
+			held: generationHolding(map[string]string{"a.go": "1"}), want: outcome{}},
 	}
 }
 
@@ -446,10 +446,10 @@ func TestPlan_JudgesEachPathByTheRules(t *testing.T) {
 func TestPlan_DecidesAlikeOnEveryRun(t *testing.T) {
 	t.Parallel()
 	one := marked("1")
-	held := generation(map[string]string{"SetUp.kt": "2", "README.md": "1", "docs/x.go": "1", "b.go": "1"})
+	held := generationHolding(map[string]string{"SetUp.kt": "2", "README.md": "1", "docs/x.go": "1", "b.go": "1"})
 	root := func(joins bool) *memoryVolume {
 		memory := newMemoryVolume(joins)
-		listing(map[string]string{"Setup.kt": one, "setup.kt": one, "Readme.md": one},
+		rootListing(map[string]string{"Setup.kt": one, "setup.kt": one, "Readme.md": one},
 			map[string]string{"Setup.kt": one, "Readme.md": one, "Docs/x.go": marked("0"), "B.GO": one})(t, memory)
 		memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"SETUP.kt": {one}, "sETUP.kt": {one}}))
 		return memory
@@ -504,13 +504,13 @@ func TestPlan_ReadsInOneOrderOnEveryRun(t *testing.T) {
 	}
 	for _, kind := range volumes {
 		memory := newMemoryVolume(kind.joins)
-		listing(listed, onDisk)(t, memory)
+		rootListing(listed, onDisk)(t, memory)
 		readsOf := func() []string {
 			var reads []string
 			open := func(string) (artifacts.Volume, error) {
 				return readRecordingVolume{memoryVolume: memory, reads: &reads}, nil
 			}
-			_, _, err := artifacts.PlanOn(context.Background(), open, root, generation(nil), inputs)
+			_, _, err := artifacts.PlanOn(context.Background(), open, testRoot, generationHolding(nil), inputs)
 			require.NoError(t, err)
 			return reads
 		}
@@ -533,7 +533,7 @@ func TestPlan_PicksEachTemporaryNameFreeOfTheOthers(t *testing.T) {
 		for number := range 10 {
 			memory.put(fmt.Sprintf(".a%d", number), "mine")
 		}
-		described, _ := planOn(t, memory, generation(map[string]string{"a": "1", "a1": "1"}))
+		described, _ := planOn(t, memory, generationHolding(map[string]string{"a": "1", "a1": "1"}))
 		temporaries := map[string]string{}
 		for _, write := range described.Writes {
 			temporaries[write.Path] = write.Temporary
@@ -551,7 +551,7 @@ func TestPlan_QuotesALongRootByItsTail(t *testing.T) {
 	tail := `"…` + strings.Repeat("é", 48) + `/sdk/typescript"`
 	memory := newMemoryVolume(false).put("a.go", "mine")
 
-	plan, findings, err := artifacts.PlanOn(context.Background(), memory.opener(), long, generation(map[string]string{"b.go": "1"}), inputs)
+	plan, findings, err := artifacts.PlanOn(context.Background(), memory.opener(), long, generationHolding(map[string]string{"b.go": "1"}), inputs)
 	require.NoError(t, err)
 	require.Len(t, findings, 1)
 	assert.Equal(t, "the output root "+tail+" holds no manifest, so target \"go\" generates there for the first time",
@@ -562,7 +562,7 @@ func TestPlan_QuotesALongRootByItsTail(t *testing.T) {
 	require.ErrorIs(t, err, artifacts.ErrRootMoved)
 	assert.ErrorContains(t, err, `apply "go" under `+tail+": ")
 
-	_, findings, err = artifacts.PlanOn(context.Background(), memory.opener(), long+"/\xff", generation(map[string]string{"b.go": "1"}), inputs)
+	_, findings, err = artifacts.PlanOn(context.Background(), memory.opener(), long+"/\xff", generationHolding(map[string]string{"b.go": "1"}), inputs)
 	require.NoError(t, err)
 	require.NotEmpty(t, findings)
 	assert.Contains(t, findings[0].Message, `/sdk/typescript/\xff"`, "a byte that is no UTF-8 stays itself")

@@ -251,19 +251,19 @@ func TestRun_RefusesAGenerationBeforeTheSpecIsRead(t *testing.T) {
 // symbolic link to it.
 func linkedDirectory(t *testing.T) string {
 	t.Helper()
-	dir := t.TempDir()
-	require.NoError(t, os.Mkdir(filepath.Join(dir, "a"), 0o755))
-	require.NoError(t, os.Symlink(filepath.Join(dir, "a"), filepath.Join(dir, "link")))
-	return dir
+	directory := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(directory, "a"), 0o755))
+	require.NoError(t, os.Symlink(filepath.Join(directory, "a"), filepath.Join(directory, "link")))
+	return directory
 }
 
 // unmadeLink returns a directory holding link, a symbolic link to sdk/inner
 // beneath it, which does not stand: a link a run reads before any write.
 func unmadeLink(t *testing.T) string {
 	t.Helper()
-	dir := t.TempDir()
-	require.NoError(t, os.Symlink(filepath.Join(dir, "sdk", "inner"), filepath.Join(dir, "link")))
-	return dir
+	directory := t.TempDir()
+	require.NoError(t, os.Symlink(filepath.Join(directory, "sdk", "inner"), filepath.Join(directory, "link")))
+	return directory
 }
 
 // TestThroughLinks_ReadsARootThroughEachLink holds a root read top down
@@ -273,9 +273,9 @@ func unmadeLink(t *testing.T) string {
 // next one taken as written.
 func TestThroughLinks_ReadsARootThroughEachLink(t *testing.T) {
 	t.Parallel()
-	dir, err := filepath.EvalSymlinks(t.TempDir())
+	directory, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
-	at := func(segments ...string) string { return filepath.Join(append([]string{dir}, segments...)...) }
+	at := func(segments ...string) string { return filepath.Join(append([]string{directory}, segments...)...) }
 	link := func(target string, name ...string) {
 		t.Helper()
 		require.NoError(t, os.MkdirAll(filepath.Dir(at(name...)), 0o755))

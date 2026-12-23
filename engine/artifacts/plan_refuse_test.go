@@ -77,7 +77,7 @@ func TestPlan_RefusesARootHoldingNoManifestOfItsTarget(t *testing.T) {
 			memory := newMemoryVolume(false)
 			tc.root(t, memory)
 			memory.put("a.go", "mine")
-			described, findings := planOn(t, memory, generation(map[string]string{"a.go": "1"}))
+			described, findings := planOn(t, memory, generationHolding(map[string]string{"a.go": "1"}))
 			assert.Equal(t, tc.want, placed(findings))
 			for _, finding := range findings {
 				assert.Equal(t, ir.SeverityError, finding.Severity)
@@ -99,7 +99,7 @@ func TestPlan_RefusesWhatItsCallerMustNotHandIt(t *testing.T) {
 	done, cancel := context.WithCancel(context.Background())
 	cancel()
 	contexts := map[string]context.Context{"nil": nil, "done": done, "": context.Background()}
-	held := generation(map[string]string{"a.go": "1"})
+	held := generationHolding(map[string]string{"a.go": "1"})
 	for _, tc := range []struct {
 		held     emitters.Generation
 		inputs   manifest.Inputs
@@ -108,27 +108,27 @@ func TestPlan_RefusesWhatItsCallerMustNotHandIt(t *testing.T) {
 		root     string
 		contains string
 	}{
-		{name: "nil context", context: "nil", root: root, held: held, inputs: inputs, contains: "nil context"},
-		{name: "done context", context: "done", root: root, held: held, inputs: inputs, contains: "canceled"},
+		{name: "nil context", context: "nil", root: testRoot, held: held, inputs: inputs, contains: "nil context"},
+		{name: "done context", context: "done", root: testRoot, held: held, inputs: inputs, contains: "canceled"},
 		{name: "relative root", root: "sdk", held: held, inputs: inputs, contains: "not absolute"},
-		{name: "no target", root: root, held: emitters.Generation{}, inputs: inputs, contains: `plan "" under "/sdk": target key: segment "" is empty`},
-		{name: "no document digest", root: root, held: held,
+		{name: "no target", root: testRoot, held: emitters.Generation{}, inputs: inputs, contains: `plan "" under "/sdk": target key: segment "" is empty`},
+		{name: "no document digest", root: testRoot, held: held,
 			inputs: manifest.Inputs{Plan: "p", Emitter: "e", Config: "c"}, contains: "an input is empty"},
-		{name: "no plan version", root: root, held: held,
+		{name: "no plan version", root: testRoot, held: held,
 			inputs: manifest.Inputs{Doc: "d", Emitter: "e", Config: "c"}, contains: "an input is empty"},
-		{name: "no emitter", root: root, held: held,
+		{name: "no emitter", root: testRoot, held: held,
 			inputs: manifest.Inputs{Doc: "d", Plan: "p", Config: "c"}, contains: "an input is empty"},
-		{name: "no configuration digest", root: root, held: held,
+		{name: "no configuration digest", root: testRoot, held: held,
 			inputs: manifest.Inputs{Doc: "d", Plan: "p", Emitter: "e"}, contains: "an input is empty"},
-		{name: "two artifacts at one path", root: root, inputs: inputs, held: handBuilt(
+		{name: "two artifacts at one path", root: testRoot, inputs: inputs, held: handBuilt(
 			emitters.Artifact{Path: "a.go", Content: []byte("one"), Header: emitters.HeaderNone},
 			emitters.Artifact{Path: "a.go", Content: []byte("two"), Header: emitters.HeaderNone},
 		), contains: "already there"},
-		{name: "an artifact beneath another", root: root, inputs: inputs, held: handBuilt(
+		{name: "an artifact beneath another", root: testRoot, inputs: inputs, held: handBuilt(
 			emitters.Artifact{Path: "a", Content: []byte("one"), Header: emitters.HeaderNone},
 			emitters.Artifact{Path: "a/b.go", Content: []byte("two"), Header: emitters.HeaderNone},
 		), contains: "where a directory must pass"},
-		{name: "a header not where it says", root: root, inputs: inputs, held: handBuilt(
+		{name: "a header not where it says", root: testRoot, inputs: inputs, held: handBuilt(
 			emitters.Artifact{Path: "a.go", Content: []byte("no marker"), Header: emitters.HeaderFirstLine},
 		), contains: "a.go"},
 	} {
@@ -150,7 +150,7 @@ func TestPlan_RefusesWhatItsCallerMustNotHandIt(t *testing.T) {
 func faultRoot(t *testing.T, joins bool) *memoryVolume {
 	t.Helper()
 	memory := newMemoryVolume(joins)
-	listing(map[string]string{"models/a.go": marked("1"), "Readme.md": marked("1")},
+	rootListing(map[string]string{"models/a.go": marked("1"), "Readme.md": marked("1")},
 		map[string]string{"models/a.go": marked("1"), "Readme.md": marked("1"), "Models/b.go": marked("0"), "Docs/x.go": marked("0")})(t, memory)
 	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"models/a.go": {marked("1")}}))
 	memory.put(manifest.PendingTemporaryName, "{")
@@ -163,10 +163,10 @@ func faultRoot(t *testing.T, joins bool) *memoryVolume {
 // file it opened closed.
 func TestPlan_ReportsEachFailureOfTheDisk(t *testing.T) {
 	t.Parallel()
-	held := generation(map[string]string{"models/a.go": "2", "README.md": "1", "docs/x.go": "1"})
+	held := generationHolding(map[string]string{"models/a.go": "2", "README.md": "1", "docs/x.go": "1"})
 	for _, kind := range volumes {
 		clean := faultRoot(t, kind.joins)
-		_, _, err := artifacts.PlanOn(context.Background(), clean.opener(), root, held, inputs)
+		_, _, err := artifacts.PlanOn(context.Background(), clean.opener(), testRoot, held, inputs)
 		require.NoError(t, err)
 		assert.Equal(t, clean.calls["Open"], clean.calls["FileClose"], "%s: each file opened is closed", kind.name)
 		for _, method := range []string{"Lstat", "ReadDir", "Open", "Read", "FileClose", "Close"} {
@@ -174,9 +174,9 @@ func TestPlan_ReportsEachFailureOfTheDisk(t *testing.T) {
 			for call := 1; call <= clean.calls[method]; call++ {
 				memory := faultRoot(t, kind.joins)
 				memory.fail[method] = call
-				planned, findings, err := artifacts.PlanOn(context.Background(), memory.opener(), root, held, inputs)
+				planned, findings, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, held, inputs)
 				require.ErrorIs(t, err, errInjected, "%s: %s call %d", kind.name, method, call)
-				assert.Contains(t, err.Error(), root)
+				assert.Contains(t, err.Error(), testRoot)
 				if method != "Open" {
 					assert.Equal(t, memory.calls["Open"], memory.calls["FileClose"], "%s: %s call %d", kind.name, method, call)
 				}
@@ -191,14 +191,14 @@ func TestPlan_ReportsEachFailureOfTheDisk(t *testing.T) {
 // planning makes of it, and holds each to context.Canceled and no plan.
 func TestPlan_StopsWhenItsContextIsDone(t *testing.T) {
 	t.Parallel()
-	held := generation(map[string]string{"models/a.go": "2", "README.md": "1"})
+	held := generationHolding(map[string]string{"models/a.go": "2", "README.md": "1"})
 	counted := &ctxtest.Countdown{Context: context.Background(), Left: 1 << 20}
-	_, _, err := artifacts.PlanOn(counted, faultRoot(t, true).opener(), root, held, inputs)
+	_, _, err := artifacts.PlanOn(counted, faultRoot(t, true).opener(), testRoot, held, inputs)
 	require.NoError(t, err)
 	require.Greater(t, counted.Calls, 2)
 	for left := range counted.Calls {
 		cancelled := &ctxtest.Countdown{Context: context.Background(), Left: left}
-		_, findings, err := artifacts.PlanOn(cancelled, faultRoot(t, true).opener(), root, held, inputs)
+		_, findings, err := artifacts.PlanOn(cancelled, faultRoot(t, true).opener(), testRoot, held, inputs)
 		require.ErrorIs(t, err, context.Canceled, "cancelled after %d checks", left)
 		assert.True(t, strings.HasPrefix(err.Error(), `plan "go" under "/sdk": `), "cancelled after %d checks: %v", left, err)
 		assert.Nil(t, findings)
@@ -226,8 +226,8 @@ func (doneOnceJudged) Err() error {
 
 func TestPlan_StopsAtACancelMetWhileJudging(t *testing.T) {
 	t.Parallel()
-	held := generation(map[string]string{"models/a.go": "2", "README.md": "1"})
-	_, findings, err := artifacts.PlanOn(doneOnceJudged{}, faultRoot(t, true).opener(), root, held, inputs)
+	held := generationHolding(map[string]string{"models/a.go": "2", "README.md": "1"})
+	_, findings, err := artifacts.PlanOn(doneOnceJudged{}, faultRoot(t, true).opener(), testRoot, held, inputs)
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Nil(t, findings)
 }
@@ -243,7 +243,7 @@ func TestPlan_RefusesAnAnswerItsListingDoesNotHold(t *testing.T) {
 	t.Parallel()
 	memory := newMemoryVolume(true).put("Models/a.go", marked("1"))
 	open := func(string) (artifacts.Volume, error) { return answersElsewhere{memory}, nil }
-	_, _, err := artifacts.PlanOn(context.Background(), open, root, generation(map[string]string{"models/a.go": "1"}), inputs)
+	_, _, err := artifacts.PlanOn(context.Background(), open, testRoot, generationHolding(map[string]string{"models/a.go": "1"}), inputs)
 	require.ErrorContains(t, err, "does not list")
 }
 
@@ -253,15 +253,15 @@ func TestPlan_RefusesAnAnswerItsListingDoesNotHold(t *testing.T) {
 // holds, to a Go error.
 func TestPlan_RefusesAGenerationItCannotRecord(t *testing.T) {
 	t.Parallel()
-	unversioned, uncanonical, misnamed := generation(map[string]string{"a.go": "1"}), generation(map[string]string{"a.go": "1"}), generation(map[string]string{"a.go": "1"})
+	unversioned, uncanonical, misnamed := generationHolding(map[string]string{"a.go": "1"}), generationHolding(map[string]string{"a.go": "1"}), generationHolding(map[string]string{"a.go": "1"})
 	unversioned.Configuration.Version, uncanonical.Configuration.Canonical, misnamed.Target = 0, "{ }", "../x"
 	for _, tc := range []struct {
 		held     emitters.Generation
 		name     string
 		contains string
 	}{
-		{name: "two paths folding alike", held: generation(map[string]string{"a.go": "1", "A.go": "1"}), contains: "already there"},
-		{name: "a path above the root", held: generation(map[string]string{"../a.go": "1"}), contains: "climbs above"},
+		{name: "two paths folding alike", held: generationHolding(map[string]string{"a.go": "1", "A.go": "1"}), contains: "already there"},
+		{name: "a path above the root", held: generationHolding(map[string]string{"../a.go": "1"}), contains: "climbs above"},
 		{name: "no options version", held: unversioned, contains: "configuration version 0 is below 1"},
 		{name: "options in no canonical form", held: uncanonical, contains: "differs from its canonical form"},
 		{name: "a target key no registry holds", held: misnamed, contains: `plan "../x" under "/sdk": target key: segment ".." holds "."`},
@@ -269,7 +269,7 @@ func TestPlan_RefusesAGenerationItCannotRecord(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			memory := newMemoryVolume(false)
-			_, _, err := artifacts.PlanOn(context.Background(), memory.opener(), root, tc.held, inputs)
+			_, _, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, tc.held, inputs)
 			require.ErrorContains(t, err, tc.contains)
 			assert.Empty(t, memory.calls, "refused before anything is read")
 		})
@@ -290,8 +290,8 @@ func TestPlan_HoldsAPathToTheWalksDepth(t *testing.T) {
 			t.Parallel()
 			deep := strings.Repeat("d/", tc.segments-1) + "x.go"
 			memory := newMemoryVolume(false)
-			listing(map[string]string{deep: marked("1")}, map[string]string{deep: marked("1")})(t, memory)
-			planned, _, err := artifacts.PlanOn(context.Background(), memory.opener(), root, generation(map[string]string{"d": "1"}), inputs)
+			rootListing(map[string]string{deep: marked("1")}, map[string]string{deep: marked("1")})(t, memory)
+			planned, _, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, generationHolding(map[string]string{"d": "1"}), inputs)
 			if tc.refused {
 				require.ErrorIs(t, err, artifacts.ErrPastBounds)
 				assert.Equal(t, 0, memory.calls["ReadDir"], "refused before any listing is read")
@@ -302,8 +302,8 @@ func TestPlan_HoldsAPathToTheWalksDepth(t *testing.T) {
 		})
 	}
 
-	held := generation(map[string]string{strings.Repeat("h/", artifacts.MaxWalkDepth) + "x.go": "1"})
-	_, _, err := artifacts.PlanOn(context.Background(), newMemoryVolume(false).opener(), root, held, inputs)
+	held := generationHolding(map[string]string{strings.Repeat("h/", artifacts.MaxWalkDepth) + "x.go": "1"})
+	_, _, err := artifacts.PlanOn(context.Background(), newMemoryVolume(false).opener(), testRoot, held, inputs)
 	require.ErrorIs(t, err, artifacts.ErrPastBounds, "a held path past the bound")
 }
 
@@ -316,9 +316,9 @@ func TestPlan_NamesTheFirstOfThePathsPastTheWalksDepth(t *testing.T) {
 		listed[strings.Repeat("d/", artifacts.MaxWalkDepth)+name] = marked("1")
 	}
 	memory := newMemoryVolume(false)
-	listing(listed, nil)(t, memory)
+	rootListing(listed, nil)(t, memory)
 	for range 32 {
-		_, _, err := artifacts.PlanOn(context.Background(), memory.opener(), root, generation(nil), inputs)
+		_, _, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, generationHolding(nil), inputs)
 		require.ErrorContains(t, err, `/d/a" is 1025 segments deep`)
 	}
 }
@@ -329,7 +329,7 @@ func TestPlan_ReportsAListingPastItsBound(t *testing.T) {
 	t.Parallel()
 	_, _, err := artifacts.PlanOn(context.Background(), func(string) (artifacts.Volume, error) {
 		return pastBounds{newMemoryVolume(false)}, nil
-	}, root, generation(map[string]string{"a.go": "1"}), inputs)
+	}, testRoot, generationHolding(map[string]string{"a.go": "1"}), inputs)
 	require.ErrorIs(t, err, artifacts.ErrPastBounds)
 	assert.Contains(t, err.Error(), fmt.Sprint(artifacts.MaxListedEntries))
 }
@@ -348,15 +348,15 @@ var errOpen = errors.New("open root: permission denied")
 func TestPlan_ReportsARootItCannotOpen(t *testing.T) {
 	t.Parallel()
 	_, _, err := artifacts.PlanOn(context.Background(), func(string) (artifacts.Volume, error) { return nil, errOpen },
-		root, generation(nil), inputs)
+		testRoot, generationHolding(nil), inputs)
 	require.ErrorIs(t, err, errOpen)
 }
 
 func TestPlan_ReadsARootNotYetMadeAsEmpty(t *testing.T) {
 	t.Parallel()
 	planned, findings, err := artifacts.PlanOn(context.Background(), func(string) (artifacts.Volume, error) {
-		return nil, &fs.PathError{Op: "openat", Path: root, Err: fs.ErrNotExist}
-	}, root, generation(map[string]string{"a/b.go": "1"}), inputs)
+		return nil, &fs.PathError{Op: "openat", Path: testRoot, Err: fs.ErrNotExist}
+	}, testRoot, generationHolding(map[string]string{"a/b.go": "1"}), inputs)
 	require.NoError(t, err)
 	described := artifacts.Describe(planned)
 	assert.False(t, described.RootExists)
@@ -378,7 +378,7 @@ func TestPlan_ReadsAManifestUpToItsBound(t *testing.T) {
 		refused bool
 	}{{raw: padded}, {raw: padded + " ", refused: true}} {
 		memory := newMemoryVolume(false).put(manifest.FileName, tc.raw).put("a.go", marked("1"))
-		described, findings := planOn(t, memory, generation(map[string]string{"a.go": "1"}))
+		described, findings := planOn(t, memory, generationHolding(map[string]string{"a.go": "1"}))
 		if !tc.refused {
 			assert.Empty(t, findings, "a manifest of exactly the bound is read")
 			assert.Empty(t, described.Writes)
@@ -406,7 +406,7 @@ func TestPlan_NamesWhatStandsAtAReservedName(t *testing.T) {
 	} {
 		memory := newMemoryVolume(false)
 		tc.root(memory)
-		_, findings := planOn(t, memory, generation(map[string]string{"a.go": "1"}))
+		_, findings := planOn(t, memory, generationHolding(map[string]string{"a.go": "1"}))
 		require.Len(t, findings, 1, name)
 		assert.Contains(t, findings[0].Message, tc.says, name)
 	}

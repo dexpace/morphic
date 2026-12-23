@@ -35,11 +35,11 @@ func complete(t *testing.T, args ...string) (suggestions []string, directive cob
 func TestComplete_SpecOperandOffersSpecFiles(t *testing.T) {
 	t.Parallel()
 
-	for _, command := range []string{"compile", "validate", "generate"} {
-		t.Run(command, func(t *testing.T) {
+	for _, commandName := range []string{"compile", "validate", "generate"} {
+		t.Run(commandName, func(t *testing.T) {
 			t.Parallel()
 
-			got, directive := complete(t, command, "")
+			got, directive := complete(t, commandName, "")
 
 			assert.Equal(t, []string{"yaml", "yml", "json"}, got)
 			assert.Equal(t, cobra.ShellCompDirectiveFilterFileExt, directive,
@@ -51,11 +51,11 @@ func TestComplete_SpecOperandOffersSpecFiles(t *testing.T) {
 func TestComplete_SecondOperandOffersNothing(t *testing.T) {
 	t.Parallel()
 
-	for _, command := range []string{"compile", "validate", "generate"} {
-		t.Run(command, func(t *testing.T) {
+	for _, commandName := range []string{"compile", "validate", "generate"} {
+		t.Run(commandName, func(t *testing.T) {
 			t.Parallel()
 
-			got, directive := complete(t, command, "spec.yaml", "")
+			got, directive := complete(t, commandName, "spec.yaml", "")
 
 			assert.Empty(t, got)
 			assert.Equal(t, cobra.ShellCompDirectiveNoFileComp, directive,
@@ -90,10 +90,10 @@ func TestComplete_OutputOffersJSONFiles(t *testing.T) {
 // cache could never use.
 func TestComplete_CacheDirOffersDirectories(t *testing.T) {
 	t.Parallel()
-	for _, command := range []string{"compile", "validate", "generate"} {
-		got, directive := complete(t, command, "--cache-dir", "")
-		assert.Empty(t, got, command)
-		assert.Equal(t, cobra.ShellCompDirectiveFilterDirs, directive, command)
+	for _, commandName := range []string{"compile", "validate", "generate"} {
+		got, directive := complete(t, commandName, "--cache-dir", "")
+		assert.Empty(t, got, commandName)
+		assert.Equal(t, cobra.ShellCompDirectiveFilterDirs, directive, commandName)
 	}
 }
 

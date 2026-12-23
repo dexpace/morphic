@@ -56,10 +56,10 @@ func run(ctx context.Context, bound Configured, doc *ir.Document, build builder)
 	if doc == nil {
 		return Result{}, errors.New("emit: run: nil document")
 	}
-	// The digest is a second canonical encoding beside the one Build hashes
-	// for the plan's version: about 0.5 s of the golden spec's 1.2 to 1.6 s
-	// here. Plan carries no digest, since a member of its own would move its
-	// JSON shape and every plan golden (#2138, D11 and D18).
+	// The digest is a second canonical encoding beside the one Build hashes for
+	// the plan's version, and a large part of what a run costs here before its
+	// targets do. Plan carries no digest, since a member of its own would move
+	// its JSON shape and every plan golden (#2138).
 	digest, err := plan.DocumentDigest(doc)
 	if err != nil {
 		return Result{}, fmt.Errorf("emit: run: %w", err)

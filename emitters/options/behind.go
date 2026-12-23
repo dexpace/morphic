@@ -52,16 +52,16 @@ type defaultChange struct {
 // over the last version's, so a setting the configuration writes is alike in
 // both and only a default that moved differs. A value that does not encode is
 // an error rather than a report with a hole.
-func upgradeReport[T any](stated, current T, statedVersion, last int, behindCode string) ([]ir.Diagnostic, error) {
+func upgradeReport[T any](stated, current T, versionStated, last int, behindCode string) ([]ir.Diagnostic, error) {
 	changes, err := defaultChanges(stated, current)
 	if err != nil {
-		return nil, fmt.Errorf("upgrade report from options version %d: %w", statedVersion, err)
+		return nil, fmt.Errorf("upgrade report from options version %d: %w", versionStated, err)
 	}
 	diagnostics := make([]ir.Diagnostic, 0, len(changes))
 	for _, change := range changes {
 		diagnostics = append(diagnostics, ir.NewDiagnostic(ir.SeverityInfo, behindCode,
 			fmt.Sprintf("%s: %s at options version %d, the one stated, and %s at version %d, the current one",
-				pathquote.Quote(string(change.at.pointer())), change.before, statedVersion, change.after, last),
+				pathquote.Quote(string(change.at.pointer())), change.before, versionStated, change.after, last),
 			ir.Provenance{Source: ir.NoSource}))
 	}
 	return diagnostics, nil

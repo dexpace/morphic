@@ -48,8 +48,8 @@ func CompareTree(t *testing.T, directory string, artifacts []emitters.Artifact) 
 // test reaches each failing, which no permission bit does for root.
 type treeOperations struct {
 	remove    func(name string) error
-	mkdirAll  func(name string, perm fs.FileMode) error
-	writeFile func(name string, content []byte, perm fs.FileMode) error
+	mkdirAll  func(name string, permissions fs.FileMode) error
+	writeFile func(name string, content []byte, permissions fs.FileMode) error
 }
 
 // diskOperations returns the operations CompareTree makes on the disk.

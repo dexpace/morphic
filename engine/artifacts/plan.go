@@ -52,9 +52,9 @@ type Planned struct {
 	// lands, so what planning read there is what a power loss leaves.
 	syncBeforePending []string
 	rootExists        bool
-	// nothing marks a plan that changes nothing, a refused one among them, and
-	// refused one that drew an error, leaving its root as it was.
-	nothing, refused bool
+	// changesNothing marks a plan that leaves its root as it was, a refused one
+	// among them, and refused one that drew an error.
+	changesNothing, refused bool
 }
 
 // plannedWrite is one artifact to write: its bytes, shared with the
@@ -102,11 +102,11 @@ func planUnder(ctx context.Context, open opener, root string, generation emitter
 	}
 	defer func() { err = errors.Join(err, opened.Close()) }()
 	planned.rootExists = true
-	read, err := readRecords(ctx, opened)
+	recorded, err := readRecords(ctx, opened)
 	if err != nil {
 		return Planned{}, nil, err
 	}
-	return planned.judge(ctx, opened, generation, inputs, read)
+	return planned.judge(ctx, opened, generation, inputs, recorded)
 }
 
 // checkPlanArguments refuses what a caller of Plan must not hand it.
@@ -128,17 +128,17 @@ func checkPlanArguments(ctx context.Context, root string, generation emitters.Ge
 	return emitters.CheckGeneration(generation)
 }
 
-// judge decides the plan over what read holds of the root, reading the tree
+// judge decides the plan over what recorded holds of the root, reading the tree
 // through opened, nil for a root that does not exist yet.
-func (p Planned) judge(ctx context.Context, opened volume, generation emitters.Generation, inputs manifest.Inputs, read records) (Planned, []ir.Diagnostic, error) {
+func (p Planned) judge(ctx context.Context, opened volume, generation emitters.Generation, inputs manifest.Inputs, recorded records) (Planned, []ir.Diagnostic, error) {
 	p.observed = map[string]observation{
-		manifest.FileName:             {kind: read.manifest.kind, digest: read.manifest.digest},
-		manifest.PendingName:          {kind: read.pending.kind, digest: read.pending.digest},
-		manifest.PendingTemporaryName: {kind: read.temporary.kind, digest: read.temporary.digest},
+		manifest.FileName:             {kind: recorded.manifest.kind, digest: recorded.manifest.digest},
+		manifest.PendingName:          {kind: recorded.pending.kind, digest: recorded.pending.digest},
+		manifest.PendingTemporaryName: {kind: recorded.temporary.kind, digest: recorded.temporary.digest},
 	}
-	prior, pending, refusals := decodeRecords(p.root, generation.Target, read)
+	prior, pending, refusals := decodeRecords(p.root, generation.Target, recorded)
 	if len(refusals) > 0 {
-		p.nothing, p.refused = true, true
+		p.changesNothing, p.refused = true, true
 		return p, refusals, nil
 	}
 	held := heldArtifacts(generation)
@@ -163,10 +163,10 @@ func (p Planned) judge(ctx context.Context, opened volume, generation emitters.G
 	p.spellings = reads.view.found
 	findings := judged.findings(p.root, generation.Target, prior == nil)
 	if len(judged.refused) > 0 {
-		p.nothing, p.refused = true, true
+		p.changesNothing, p.refused = true, true
 		return p, findings, nil
 	}
-	if err := p.decide(judged, generation, inputs, prior, pending, read.temporary.kind == kindFile); err != nil {
+	if err := p.decide(judged, generation, inputs, prior, pending, recorded.temporary.kind == kindFile); err != nil {
 		return Planned{}, nil, err
 	}
 	return p, findings, nil
@@ -276,9 +276,9 @@ func (p *Planned) decide(judged *judgement, generation emitters.Generation, inpu
 	for _, temporary := range temporaries {
 		p.observed[temporary] = observation{kind: judged.view.resolve(temporary).kind}
 	}
-	record, forgotten := pendingRecord(judged, prior, pending, generation.Target, temporaries)
+	pendingManifest, forgotten := pendingRecord(judged, prior, pending, generation.Target, temporaries)
 	encoded, manifestErr := manifest.Encode(next)
-	encodedPending, pendingErr := manifest.EncodePending(record)
+	encodedPending, pendingErr := manifest.EncodePending(pendingManifest)
 	if err := errors.Join(namesErr, manifestErr, pendingErr, checkRecordSizes(encoded, encodedPending)); err != nil {
 		return err
 	}
@@ -296,7 +296,7 @@ func (p *Planned) decide(judged *judgement, generation emitters.Generation, inpu
 	p.prunedTemporaries = slices.DeleteFunc(slices.Clone(p.prunes), func(spelled string) bool { return !judged.recordedTemporaryOnly(spelled) })
 	p.manifest, p.pending, p.manifestTemporary = encoded, encodedPending, temporaries[manifest.FileName]
 	p.syncBeforePending = directoriesAbove(forgotten)
-	p.nothing = len(writes) == 0 && len(p.prunes) == 0 && len(p.dropped) == 0 && pending == nil &&
+	p.changesNothing = len(writes) == 0 && len(p.prunes) == 0 && len(p.dropped) == 0 && pending == nil &&
 		!temporaryLeft && prior != nil && sameManifest(*prior, next)
 	return nil
 }
@@ -349,17 +349,17 @@ func pendingRecord(judged *judgement, prior *manifest.Manifest, pending *manifes
 			digests.add(listedPath, judged.held[listedPath].digest)
 		}
 	}
-	record := manifest.Pending{Schema: manifest.Schema, Target: string(target), Known: make(map[string][]string)}
+	pendingManifest := manifest.Pending{Schema: manifest.Schema, Target: string(target), Known: make(map[string][]string)}
 	var forgotten []string
 	if pending != nil {
 		forgotten = digests.carry(judged, pending)
-		record.TemporaryFiles = slices.Clone(pending.TemporaryFiles)
+		pendingManifest.TemporaryFiles = slices.Clone(pending.TemporaryFiles)
 	}
 	for listedPath, known := range digests {
-		record.Known[listedPath] = slices.Sorted(maps.Keys(known))
+		pendingManifest.Known[listedPath] = slices.Sorted(maps.Keys(known))
 	}
-	record.TemporaryFiles = sortedCopy(append(record.TemporaryFiles, slices.Collect(maps.Values(temporaries))...))
-	return record, forgotten
+	pendingManifest.TemporaryFiles = sortedCopy(append(pendingManifest.TemporaryFiles, slices.Collect(maps.Values(temporaries))...))
+	return pendingManifest, forgotten
 }
 
 // digestSets holds, by listed path, the digests a record knows there.
@@ -411,13 +411,13 @@ func directoriesAbove(paths []string) []string {
 // which reads at most maxManifestBytes of either, could not read next time,
 // before the verdict and so before any write.
 func checkRecordSizes(encoded, encodedPending []byte) error {
-	for _, record := range []struct {
+	for _, written := range []struct {
 		name    string
 		encoded []byte
 	}{{manifest.FileName, encoded}, {manifest.PendingName, encodedPending}} {
-		if len(record.encoded) > maxManifestBytes {
+		if len(written.encoded) > maxManifestBytes {
 			return fmt.Errorf("%s would hold %d bytes, past the %d MiB planning reads: %w",
-				record.name, len(record.encoded), maxManifestBytes>>20, errPastBounds)
+				written.name, len(written.encoded), maxManifestBytes>>20, errPastBounds)
 		}
 	}
 	return nil

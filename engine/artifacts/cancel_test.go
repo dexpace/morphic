@@ -56,13 +56,13 @@ func (f *cancellingFile) Read(p []byte) (int, error) {
 // context.Canceled after one more chunk at most.
 func TestPlan_StopsReadingAFileWithinAChunkOfACancel(t *testing.T) {
 	t.Parallel()
-	held := generation(map[string]string{"a.go": "1"})
+	held := generationHolding(map[string]string{"a.go": "1"})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	planning := &cancellingVolume{memoryVolume: newMemoryVolume(false).put("a.go", marked("0")), cancel: cancel}
 	open := func(string) (artifacts.Volume, error) { return planning, nil }
-	_, _, err := artifacts.PlanOn(ctx, open, root, held, inputs)
+	_, _, err := artifacts.PlanOn(ctx, open, testRoot, held, inputs)
 	require.ErrorIs(t, err, context.Canceled)
 	assert.LessOrEqual(t, planning.reads, 2, "the read stops within a chunk of the cancel")
 
@@ -105,7 +105,7 @@ func TestPlan_ListsNoDirectoryAfterACancel(t *testing.T) {
 	open := func(string) (artifacts.Volume, error) {
 		return cancelledAtAListing{memoryVolume: memory, cancel: cancel}, nil
 	}
-	_, _, err := artifacts.PlanOn(ctx, open, root, generation(files), inputs)
+	_, _, err := artifacts.PlanOn(ctx, open, testRoot, generationHolding(files), inputs)
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Equal(t, 1, memory.calls["ReadDir"])
 }

@@ -56,7 +56,7 @@ func (p Planned) apply(ctx context.Context, open opener, create creator) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if p.nothing {
+	if p.changesNothing {
 		return nil
 	}
 	if err := p.checkContent(); err != nil {
@@ -135,13 +135,13 @@ func (p Planned) readAgain(ctx context.Context, opened volume) error {
 		return err
 	}
 	for _, spelled := range paths {
-		met := reads.view.resolve(spelled)
-		seen := observation{kind: met.kind}
-		if met.kind == kindFile {
-			if err := reads.readFile(ctx, met.actual); err != nil {
+		resolved := reads.view.resolve(spelled)
+		seen := observation{kind: resolved.kind}
+		if resolved.kind == kindFile {
+			if err := reads.readFile(ctx, resolved.actual); err != nil {
 				return err
 			}
-			seen.digest = reads.view.files[met.actual].digest
+			seen.digest = reads.view.files[resolved.actual].digest
 		}
 		again[spelled] = seen
 	}
@@ -182,13 +182,13 @@ func (p Planned) checkSpellings(found map[string][]foundEntry) error {
 // each entry, since a listing can hold a million names folding alike.
 func entriesMissingFrom(entries, other []foundEntry) []string {
 	held := make(map[foundEntry]bool, len(other))
-	for _, met := range other {
-		held[met] = true
+	for _, found := range other {
+		held[found] = true
 	}
 	var missing []string
-	for _, met := range entries {
-		if !held[met] {
-			missing = append(missing, met.actual)
+	for _, found := range entries {
+		if !held[found] {
+			missing = append(missing, found.actual)
 		}
 	}
 	return missing

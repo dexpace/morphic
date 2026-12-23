@@ -152,9 +152,9 @@ func (v *memoryVolume) child(directory, segment string) (string, bool) {
 	if !v.joins {
 		return "", false
 	}
-	for _, kid := range v.kids(directory) {
-		if v.fold(path.Base(kid)) == v.fold(segment) {
-			return kid, true
+	for _, entryPath := range v.entriesIn(directory) {
+		if v.fold(path.Base(entryPath)) == v.fold(segment) {
+			return entryPath, true
 		}
 	}
 	return "", false
@@ -170,10 +170,10 @@ func (v *memoryVolume) fold(name string) string {
 	return folded
 }
 
-// kids returns the entries directly under the actual directory, in byte
+// entriesIn returns the entries directly under the actual directory, in byte
 // order. An entry's parent is what its key holds before its last slash: the
 // keys are clean, and cutting the key costs a deep tree no clean of each.
-func (v *memoryVolume) kids(directory string) []string {
+func (v *memoryVolume) entriesIn(directory string) []string {
 	var found []string
 	for actual := range v.entries {
 		parent, _, nested := strings.CutLast(actual, "/")
@@ -207,13 +207,13 @@ func (v *memoryVolume) ReadDir(name string, limit int) ([]fs.DirEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	kids := v.kids(actual)
-	if len(kids) > limit {
+	entryPaths := v.entriesIn(actual)
+	if len(entryPaths) > limit {
 		return nil, fmt.Errorf("%q holds more than %d entries: %w", name, limit, artifacts.ErrPastBounds)
 	}
-	entries := make([]fs.DirEntry, len(kids))
-	for index, kid := range kids {
-		entries[index] = fs.FileInfoToDirEntry(memoryInfo{actual: kid, entry: v.entries[kid]})
+	entries := make([]fs.DirEntry, len(entryPaths))
+	for index, entryPath := range entryPaths {
+		entries[index] = fs.FileInfoToDirEntry(memoryInfo{actual: entryPath, entry: v.entries[entryPath]})
 	}
 	return entries, nil
 }
@@ -338,7 +338,7 @@ func (v *memoryVolume) Remove(name string) error {
 	if err != nil {
 		return &fs.PathError{Op: "remove", Path: name, Err: err}
 	}
-	if v.entries[actual].mode.IsDir() && len(v.kids(actual)) > 0 {
+	if v.entries[actual].mode.IsDir() && len(v.entriesIn(actual)) > 0 {
 		return &fs.PathError{Op: "remove", Path: name, Err: errDirectoryHoldsSomething}
 	}
 	delete(v.entries, actual)

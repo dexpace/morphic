@@ -189,9 +189,9 @@ func TestDecode_RefusesTheLeastKeyFirst(t *testing.T) {
 
 func TestDecode_RefusesADirectoryThatIsNotAbsolute(t *testing.T) {
 	t.Parallel()
-	for _, dir := range []string{"", "projects/acme", "./acme", "."} {
-		_, _, err := project.Decode(withTargets(`{}`), dir)
-		require.ErrorContains(t, err, "not an absolute path", "%q", dir)
+	for _, relative := range []string{"", "projects/acme", "./acme", "."} {
+		_, _, err := project.Decode(withTargets(`{}`), relative)
+		require.ErrorContains(t, err, "not an absolute path", "%q", relative)
 	}
 }
 

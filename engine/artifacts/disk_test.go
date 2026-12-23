@@ -34,7 +34,7 @@ func writeTree(t *testing.T, directory string, files map[string]string) {
 func TestPlan_OnDiskPlansAFirstGenerationAndThenNothing(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
-	held := generation(map[string]string{"a.go": "1", "models/b.go": "1"})
+	held := generationHolding(map[string]string{"a.go": "1", "models/b.go": "1"})
 	planned, findings, err := artifacts.Plan(context.Background(), directory, held, inputs)
 	require.NoError(t, err)
 	described := artifacts.Describe(planned)
@@ -42,7 +42,7 @@ func TestPlan_OnDiskPlansAFirstGenerationAndThenNothing(t *testing.T) {
 	assert.Equal(t, []string{artifacts.CodeFirstGeneration}, placed(findings))
 	assert.True(t, described.RootExists)
 	assert.Equal(t, directory, described.Root)
-	assert.Equal(t, target, described.Target)
+	assert.Equal(t, testTarget, described.Target)
 
 	writeTree(t, directory, map[string]string{
 		"a.go": marked("1"), "models/b.go": marked("1"), manifest.FileName: string(described.Manifest),
@@ -56,7 +56,7 @@ func TestPlan_OnDiskPlansAFirstGenerationAndThenNothing(t *testing.T) {
 func TestPlan_OnDiskReadsARootNotYetMadeAsEmpty(t *testing.T) {
 	t.Parallel()
 	directory := filepath.Join(t.TempDir(), "sdk", "go")
-	planned, findings, err := artifacts.Plan(context.Background(), directory, generation(map[string]string{"a.go": "1"}), inputs)
+	planned, findings, err := artifacts.Plan(context.Background(), directory, generationHolding(map[string]string{"a.go": "1"}), inputs)
 	require.NoError(t, err)
 	assert.False(t, artifacts.Describe(planned).RootExists)
 	assert.Equal(t, []string{artifacts.CodeFirstGeneration}, placed(findings))
@@ -69,7 +69,7 @@ func TestPlan_OnDiskRefusesARootThatIsAFile(t *testing.T) {
 	directory := t.TempDir()
 	writeTree(t, directory, map[string]string{"sdk": "a file"})
 	root := filepath.Join(directory, "sdk")
-	_, findings, err := artifacts.Plan(context.Background(), root, generation(nil), inputs)
+	_, findings, err := artifacts.Plan(context.Background(), root, generationHolding(nil), inputs)
 	require.ErrorContains(t, err, "not a directory")
 	assert.Equal(t, 1, strings.Count(err.Error(), pathquote.Quote(root)), "the root is named once: %v", err)
 	assert.Equal(t, 1, strings.Count(err.Error(), "sdk"), "and not again in the system's error: %v", err)
@@ -77,7 +77,7 @@ func TestPlan_OnDiskRefusesARootThatIsAFile(t *testing.T) {
 
 	long := filepath.Join(directory, strings.Repeat("d", 200))
 	writeTree(t, directory, map[string]string{strings.Repeat("d", 200): "a file"})
-	_, _, err = artifacts.Plan(context.Background(), long, generation(nil), inputs)
+	_, _, err = artifacts.Plan(context.Background(), long, generationHolding(nil), inputs)
 	require.ErrorContains(t, err, "not a directory")
 	assert.NotContains(t, err.Error(), long, "a long root is quoted within its bound alone")
 }
@@ -96,7 +96,7 @@ func TestPlan_OnDiskRefusesAWriteBesideAnOwnersDirectoryUnderAnotherSpelling(t *
 		t.Skip("the disk joins names folding alike, so it holds no FOO/ beside foo")
 	}
 	writeTree(t, directory, map[string]string{"FOO/mine.txt": "mine"})
-	planned, findings, err := artifacts.Plan(context.Background(), directory, generation(map[string]string{"Foo": "2"}), inputs)
+	planned, findings, err := artifacts.Plan(context.Background(), directory, generationHolding(map[string]string{"Foo": "2"}), inputs)
 	require.NoError(t, err)
 	assert.Equal(t, []string{artifacts.CodeArtifactWouldOverwrite + " Foo"}, placed(findings))
 	assert.True(t, artifacts.Describe(planned).Nothing)
@@ -138,7 +138,7 @@ func TestPlan_OnDiskMeetsALinkAsItself(t *testing.T) {
 			if tc.listed != nil {
 				writeTree(t, directory, map[string]string{manifest.FileName: manifestOf(t, tc.listed)})
 			}
-			planned, findings, err := artifacts.Plan(context.Background(), directory, generation(tc.held), inputs)
+			planned, findings, err := artifacts.Plan(context.Background(), directory, generationHolding(tc.held), inputs)
 			require.NoError(t, err)
 			described := artifacts.Describe(planned)
 			assert.Equal(t, tc.findings, placed(findings))
@@ -188,7 +188,7 @@ func (v occupiedTemporary) Replace(ctx context.Context, name, temporary string, 
 func TestApply_OnDiskNamesEachPathOnceWithinItsBound(t *testing.T) {
 	t.Parallel()
 	directory, long := t.TempDir(), strings.Repeat("d", 200)
-	held := generation(map[string]string{long + "/f.txt": "1"})
+	held := generationHolding(map[string]string{long + "/f.txt": "1"})
 
 	under := filepath.Join(directory, long, "sdk")
 	plan, _, err := artifacts.Plan(context.Background(), under, held, inputs)
@@ -225,7 +225,7 @@ func TestPlan_OnDiskRefusesARootThroughALinkLeadingToNothing(t *testing.T) {
 	for link, leadsTo := range map[string]string{"dangling": "nothing", "chained": "dangling", "standing": "made"} {
 		require.NoError(t, os.Symlink(leadsTo, filepath.Join(directory, link)))
 	}
-	held := generation(map[string]string{"a.go": "1"})
+	held := generationHolding(map[string]string{"a.go": "1"})
 	for _, tc := range []struct{ root, link string }{
 		{"dangling", "dangling"}, {"dangling/sdk/go", "dangling"}, {"chained/sdk", "chained"},
 	} {

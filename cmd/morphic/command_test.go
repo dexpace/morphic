@@ -100,15 +100,15 @@ func TestSpecFlags_SharedFlagsAgree(t *testing.T) {
 	t.Parallel()
 
 	compile := newCompileCmd().Flags()
-	for command, flags := range map[string]*pflag.FlagSet{
+	for commandName, flags := range map[string]*pflag.FlagSet{
 		"validate": newValidateCmd().Flags(), "generate": newGenerateCmd().Flags(),
 	} {
 		for _, name := range validateFlagNames {
 			mine, theirs := flags.Lookup(name), compile.Lookup(name)
-			require.NotNil(t, mine, "%s must define --%s", command, name)
+			require.NotNil(t, mine, "%s must define --%s", commandName, name)
 			require.NotNil(t, theirs, "compile must define --%s", name)
-			assert.Equal(t, theirs.Usage, mine.Usage, "%s: help text for --%s", command, name)
-			assert.Equal(t, theirs.DefValue, mine.DefValue, "%s: default for --%s", command, name)
+			assert.Equal(t, theirs.Usage, mine.Usage, "%s: help text for --%s", commandName, name)
+			assert.Equal(t, theirs.DefValue, mine.DefValue, "%s: default for --%s", commandName, name)
 		}
 	}
 }

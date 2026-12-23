@@ -32,7 +32,7 @@ func prunePlans(t *testing.T, count, runs int) []artifacts.Planned {
 		root := filepath.Join(t.TempDir(), "sdk")
 		writeTree(t, root, on)
 		writeTree(t, root, map[string]string{manifest.FileName: manifestOf(t, on)})
-		planned, _, err := artifacts.Plan(context.Background(), root, generation(map[string]string{"kept.go": "1"}), inputs)
+		planned, _, err := artifacts.Plan(context.Background(), root, generationHolding(map[string]string{"kept.go": "1"}), inputs)
 		require.NoError(t, err)
 		require.Len(t, artifacts.Describe(planned).Prunes, count)
 		plans = append(plans, planned)
@@ -80,7 +80,7 @@ func deepRootOnDisk(t *testing.T, depth, count int) string {
 func planBytes(t *testing.T, root string, prunes int) uint64 {
 	t.Helper()
 	return costtest.FewestBytesAllocated(func() {
-		planned, _, err := artifacts.Plan(context.Background(), root, generation(map[string]string{"kept.go": "1"}), inputs)
+		planned, _, err := artifacts.Plan(context.Background(), root, generationHolding(map[string]string{"kept.go": "1"}), inputs)
 		require.NoError(t, err)
 		require.Len(t, artifacts.Describe(planned).Prunes, prunes)
 	})

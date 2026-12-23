@@ -274,7 +274,7 @@ func runModel(t *testing.T, memory *memoryVolume, held modelGeneration, cut int)
 	t.Helper()
 	memory.operations, memory.cut, memory.pendingLanded = 0, cut, false
 	generation, given := held.generationOf()
-	planned, findings, err := artifacts.PlanOn(context.Background(), memory.opener(), root, generation, given)
+	planned, findings, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, generation, given)
 	require.NoError(t, err)
 	read := modelPlan{Description: artifacts.Describe(planned)}
 	read.refused = slices.ContainsFunc(findings, func(finding ir.Diagnostic) bool { return finding.Severity == ir.SeverityError })
@@ -314,7 +314,7 @@ func idealEnd(memory *memoryVolume, held modelGeneration, planned modelPlan, roo
 		switch {
 		case strings.HasPrefix(path.Base(actual), ".") && !inRoot:
 			wrong = append(wrong, "a temporary file left "+actual)
-		case entry.mode.IsDir() && len(memory.kids(actual)) == 0 && !inRoot:
+		case entry.mode.IsDir() && len(memory.entriesIn(actual)) == 0 && !inRoot:
 			wrong = append(wrong, "an empty directory left "+actual)
 		}
 	}
@@ -363,10 +363,10 @@ func foldingAlike(memory *memoryVolume, root0 *memoryVolume) []string {
 	var wrong []string
 	for _, directory := range slices.Sorted(maps.Keys(directories)) {
 		counts, made := map[string]int{}, map[string]bool{}
-		for _, kid := range memory.kids(directory) {
-			folded := modelFold(path.Base(kid))
+		for _, entryPath := range memory.entriesIn(directory) {
+			folded := modelFold(path.Base(entryPath))
 			counts[folded]++
-			if _, inRoot := root0.entries[kid]; !inRoot {
+			if _, inRoot := root0.entries[entryPath]; !inRoot {
 				made[folded] = true
 			}
 		}
@@ -382,9 +382,9 @@ func foldingAlike(memory *memoryVolume, root0 *memoryVolume) []string {
 // unheldLost returns each file of the root at a path no generation holds, in
 // any spelling, and no manifest of the root lists, that does not stand as it
 // stood: never read, so never touched.
-func unheldLost(memory *memoryVolume, root0 *memoryVolume, gens [3]modelGeneration) []string {
+func unheldLost(memory *memoryVolume, root0 *memoryVolume, generations [3]modelGeneration) []string {
 	held := map[string]bool{}
-	for _, generated := range gens {
+	for _, generated := range generations {
 		for _, entry := range generated.files {
 			held[modelFold(entry.path)] = true
 		}
@@ -506,11 +506,11 @@ func encodeModelManifests(t *testing.T) encodings {
 			Known: map[string][]string{"k/a.kt": {digestOf(marked("k"))}}}),
 		foreignManifest: encode(manifest.Manifest{Schema: manifest.Schema, Target: "kotlin", Options: 1, Inputs: modelInputs("k"),
 			Files: []manifest.File{{Path: "k/a.kt", Digest: digestOf(marked("k"))}}}),
-		ownPending: encodePending(manifest.Pending{Schema: manifest.Schema, Target: string(target),
+		ownPending: encodePending(manifest.Pending{Schema: manifest.Schema, Target: string(testTarget),
 			Known: map[string][]string{"p/q/left.go": {nine}, "p/r/gone.go": {nine}}}),
 		newer: `{"schema":2,"target":"go","options":1,"inputs":{"doc":"n","plan":"plan","emitter":"emitter","config":"config"}}`,
 		listing: func(listedPath string) string {
-			return encode(manifest.Manifest{Schema: manifest.Schema, Target: string(target), Options: 1, Inputs: modelInputs("0"),
+			return encode(manifest.Manifest{Schema: manifest.Schema, Target: string(testTarget), Options: 1, Inputs: modelInputs("0"),
 				Files: []manifest.File{{Path: listedPath, Digest: digestOf(marked("0"))}}})
 		},
 	}

@@ -312,10 +312,10 @@ const maxDescriptionColumns = 80
 func TestHelp_DescriptionsAreWrappedByHand(t *testing.T) {
 	t.Parallel()
 	root := newRootCmd()
-	for _, c := range append([]*cobra.Command{root}, root.Commands()...) {
-		for line := range strings.SplitSeq(c.Long, "\n") {
+	for _, described := range append([]*cobra.Command{root}, root.Commands()...) {
+		for line := range strings.SplitSeq(described.Long, "\n") {
 			assert.LessOrEqualf(t, utf8.RuneCountInString(line), maxDescriptionColumns,
-				"%s's description holds a line past %d columns: %q", c.Name(), maxDescriptionColumns, line)
+				"%s's description holds a line past %d columns: %q", described.Name(), maxDescriptionColumns, line)
 		}
 	}
 }
