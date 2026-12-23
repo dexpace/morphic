@@ -75,10 +75,10 @@ spec itself, including a spec no compiler can lower, is a diagnostic in the resu
 
 A compiler breaking its contract, say by returning a document whose source table does not describe
 the spec, or by panicking, fails the run with an error wrapping `compilers.ErrContract`; a pass
-doing so fails it with one wrapping `pass.ErrContract`. A panic arrives as a `*barrier.PanicError`
-in the chain, which keeps the value and the stack beside the one-line message. A stage that ignores
-`ctx` holds `Run` until it returns, and the run then fails with the context's error, whatever the
-stage returned.
+doing so fails it with one wrapping `pass.ErrContract`; and a target doing so fails it with one
+wrapping `emitters.ErrContract`. A panic arrives as a `*barrier.PanicError` in the chain, which
+keeps the value and the stack beside the one-line message. A stage that ignores `ctx` holds `Run`
+until it returns, and the run then fails with the context's error, whatever the stage returned.
 
 `Result.Failed` is the engine's verdict, the one the CLI's exit status reads: a run fails when it
 lowered no document, or when a finding no rule accepted is rated at `RunOptions.FailOn` or above,
@@ -141,17 +141,17 @@ for _, planned := range res.Writes {
 
 Every target is configured before the spec is read, so a fault in the invocation costs no compile.
 `Targets` without a `Project` fails the run with `engine.ErrTargetsWithoutProject`, and each of
-these fails it too, the first that applies: a finding in `ProjectFindings` that
-`project.CheckReport` does not admit, or that breaks the IR's rules for findings, a
-`*engine.VerifyError`; a project `project.Validate` refuses; output roots that meet once each is
-read through every link it passes through, one whose target is not made yet included, up to 40,
-`project.ErrRootsShared`; a key named twice; then, key by key in byte order, a key no registered target has, with an error
-wrapping `emitters.ErrUnknownTarget` that lists the targets a caller may name, or one the project
-does not configure, `emit.ErrNoConfiguration`; and only once every key passed, a configuration its
-target refuses. So no target is configured while a key is wrong. A run naming no target is the
-compile it was, though its `Project` is still validated and its `ProjectFindings` still held to the
-upgrade reports `project.Decode` returns (`project.CheckReport`), since a caller's malformed input
-is refused rather than ignored.
+these fails it too, the first that applies: `ProjectFindings` without a `Project`; a finding in
+`ProjectFindings` that `project.CheckReport` does not admit, or that breaks the IR's rules for
+findings, a `*engine.VerifyError`; a project `project.Validate` refuses; output roots that meet once
+each is read through every link it passes through, one whose target is not made yet included, up to
+40, `project.ErrRootsShared`; a key named twice; then, key by key in byte order, a key no registered
+target has, with an error wrapping `emitters.ErrUnknownTarget` that lists the targets a caller may
+name, or one the project does not configure, `emit.ErrNoConfiguration`; and only once every key
+passed, a configuration its target refuses. So no target is configured while a key is wrong. A run
+naming no target is the compile it was, though its `Project` is still validated and its
+`ProjectFindings` still held to the upgrade reports `project.Decode` returns (`project.CheckReport`)
+and the IR's rules for findings, since a caller's malformed input is refused rather than ignored.
 
 A run generates only where the findings its passes leave have not failed it: the document's findings
 are judged first, and a run they fail is the compile it was, holding nothing of the project or the
@@ -167,17 +167,20 @@ hold the whole list, index for index; `Result.Document.Diagnostics` keeps only w
 the passes reported, which lead it, so a document saved and run again through `RunDocument` carries
 no earlier run's target or write findings as its own.
 
-`Result.Generations` holds each target's generation, in key order, and `Result.Writes` one
-`artifacts.Planned` per generation, in the same order, for a run that has not failed; a failed run
-has none, so nothing it planned can be written. A plan is data and holds nothing open:
-`Planned.Root`, `Planned.Target`, and `Planned.Written`, `Planned.Pruned` and `Planned.Kept`, the
-paths of each kind in byte order, a temporary file an interrupted write recorded left out of the
-pruned, are what the CLI's summary reads, with `Planned.Refused`, which tells a root left as it was
-because its plan drew an error from one already up to date: each list is empty in both. A plan that drew an error, such as a file in the root the
-target did not write and would overwrite, holds no write at all, so under the `none` threshold, or a
-triage rule rating that code below the threshold, the other roots are written and that one is left
-as it was. The codes a run that generates adds name no place in the spec, so a triage rule can rate
-them but accept none.
+`Result.Generations` holds each target's generation, in key order, whenever the compile passed its
+verdict, even when the post-generation verdict then fails the run. `Result.Writes` holds one
+`artifacts.Planned` per generation, in the same order, only when the final verdict passed, and is
+nil on any failed run, so nothing a failed run planned can be written. A plan is data and holds
+nothing open: `Planned.Root`, `Planned.Target`, and `Planned.Written`, `Planned.Pruned` and
+`Planned.Kept`, the paths of each kind in byte order, a temporary file an interrupted write
+recorded left out of the pruned, are what the CLI's summary reads, with `Planned.Refused`, which
+tells a root left as it was because its plan drew an error from one already up to date: each list
+is empty in both. A plan that drew an error, such as a file in the root the target did not write
+and would overwrite, holds no write at all, so under the `none` threshold, or a triage rule rating
+that code below the threshold, the other roots are written and that one is left as it was. Project,
+target-lifecycle, configure-upgrade and write-plan findings carry `ir.NoSource` and name no node, so
+a triage rule can rate them by code but accept none; plan and target-generation findings that name
+a spec pointer or an IR node can be accepted like any other.
 
 `artifacts.Apply` carries a plan out and decides nothing: what it writes and prunes is what `Plan`
 judged. It reads every recorded path again first and fails with `artifacts.ErrRootMoved`, before

@@ -669,10 +669,12 @@ Dependency rules, enforced by an architecture test as in oagen:
   grammar, no morphic concept in either, so they sit below `ir`, and every package that condenses
   a graph or reads such a text shares one copy of each.
 - `barrier` imports only the standard library, and sits below the packages that run code they do not
-  own behind it: `compilers`, which runs a compiler, `engine`, which runs a pass, and the OpenAPI
-  compiler's `diag`, behind which that compiler runs its parser, the JSONPath evaluator it applies
-  an overlay with and its own alias scan. No other package recovers a panic outside its tests, as
-  `.golangci.yml` enforces.
+  own behind it or quote its errors on one bounded line: `compilers`, which runs a compiler,
+  `emitters`, which runs a target, `engine`, which runs a pass or a cache store, `engine/artifacts`,
+  which quotes a manifest decode error with `barrier.Line`, and the OpenAPI compiler's `diag`,
+  behind which that compiler runs its parser, the JSONPath evaluator it applies an overlay with and
+  its own alias scan. No other package recovers a panic outside its tests, as `.golangci.yml`
+  enforces.
 - `scratchstate` imports only the standard library: the map `ir/irverify` and `pass` each empty
   between collections, one type rather than a copy in each, and no morphic concept, so it sits below
   `ir`.
@@ -710,12 +712,15 @@ The engine owns every read, every write and every rendering for a person, so a s
 editor integration, an emitter driver, a test harness — reads, writes and reports exactly as the CLI
 does without importing it. It takes a spec file (`Run`), a spec held in memory beside documents on
 disk (`RunSpec`, for an edited buffer or a harness), sources already in memory (`RunSources`, which
-reads nothing else), or a document already compiled (`RunDocument`, which runs the passes alone).
-`engine/reader` reads what a source's references name, `engine/output` writes the document to a
-stream or replaces a file atomically, `engine/report` renders the findings and `--explain`,
-`engine/triage` rates the findings by a caller's rules (§4), and `engine/cache` keeps what a run
-compiled (§2.6). The CLI parses flags, picks the streams, cancels the run on SIGINT, SIGTERM or
-SIGHUP, and turns the run into an exit code.
+reads nothing else), or a document already compiled (`RunDocument`, which runs the passes over it
+and then judges and generates targets as `Run` does). `engine/reader` reads what a source's
+references name, `engine/output` writes the document to a stream or replaces a file atomically,
+`engine/report` renders the findings and `--explain`, `engine/triage` rates the findings by a
+caller's rules (§4), `engine/cache` keeps what a run compiled (§2.6), `engine/project` decodes and
+validates the project configuration, `engine/emit` configures and runs targets over the compiled
+document and shared plan, and `engine/artifacts` plans and applies each target's writes and prunes
+under its output root. The CLI parses flags, picks the streams, cancels the run on SIGINT, SIGTERM
+or SIGHUP, and turns the run into an exit code.
 
 The OpenAPI compiler's `internal/` packages sit in five layers, ordered by what a package knows of
 the source, least first, and a package may import its own layer and those below it. **Inference**

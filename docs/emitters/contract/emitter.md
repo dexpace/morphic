@@ -347,9 +347,10 @@ with a zero `Generation`, one it finds broken:
    a warning, and the output carries an error diagnostic or that warning ([emit
    rules](../emit/rules.md)).
 
-A breach of a path or a header names the artifact by its index and quotes its path, and one of a
-rule over a single segment also quotes that segment on its own, since a 64-rune cut of a deep path
-drops its last segment: `emitters: generate go: artifact 1 path "a/b": segment 0 "a": a file "A" is
+A breach of a path or a header names the artifact by its index and quotes its path by its tail
+(whole up to 64 runes, else an ellipsis and its last 63), and one of a rule over a single segment
+also quotes that segment on its own, since a deep path is quoted by its tail alone, which drops
+leading segments: `emitters: generate go: artifact 1 path "a/b": segment 0 "a": a file "A" is
 there, where a directory must pass: emitter broke its contract`. The checks run in the order above,
 so each reads only what it relies on: the tree folds only segments `pathfold.Portable` admitted,
 since the fold reads a byte that is not UTF-8 as U+FFFD and so joins names no file system joins, and

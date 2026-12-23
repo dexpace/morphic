@@ -64,8 +64,8 @@ func Validate(project Project) error
   target's `Configure` returns, so a threshold and a triage rule read all three alike. The plan's
   report follows the project's own. The caller hands them to the run as
   `RunOptions.ProjectFindings`, beside `RunOptions.Project`, and the run refuses them beside no
-  project and unless `project.CheckReport` admits them: an info naming no source, under one of the
-  two codes.
+  project and unless `project.CheckReport` admits them: an info naming no source, no node and no
+  related entries, under one of the two codes.
 - **A target is its output root and its options.** Both are required: an empty `output` is refused,
   and so is an `options` that is absent or no JSON object. It is kept undecoded here, since only the
   target knows its shape: a run decodes the options of the targets it runs, and reports their

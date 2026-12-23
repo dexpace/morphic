@@ -47,8 +47,9 @@ morphic compile openapi.yaml --explain /components/schemas/Pet
 `compile` lowers one spec into IR JSON, and `validate` runs the same pipeline and drops the
 document. `generate` runs it and then the targets a project file names, writing each target's files
 under its own output root (`morphic generate openapi.yaml --project morphic.json`); no target is
-built yet, so it has none to run. All three write what they find in the spec to stderr, one finding
-per line, as `<severity> <code> <location>: <message>`:
+built yet, so it has none to run. All three write their findings to stderr, one per line, as
+`<severity> <code> <location>: <message>`, omitting `<location>` when a finding names no place in
+the spec or IR:
 
 ```
 error openapi/unresolved-ref openapi.yaml#/components/schemas/Pet/discriminator/mapping/dog: discriminator mapping "dog" references unresolved schema "#/components/schemas/Dog": it names nothing in the document it points into

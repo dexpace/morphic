@@ -93,13 +93,14 @@ completes commands, flags, spec files by extension and a project file as a `.jso
 
 ## Diagnostics
 
-Diagnostics print one per line as `<severity> <code> <location>: <message>`:
+Diagnostics print one per line as `<severity> <code> <location>: <message>`, or as
+`<severity> <code>: <message>` when a finding carries `ir.NoSource` and names no IR node:
 
 ```
 error openapi/unresolved-ref openapi.yaml#/components/schemas/Pet/discriminator/mapping/dog: discriminator mapping "dog" references unresolved schema "#/components/schemas/Dog": it names nothing in the document it points into
 ```
 
-`<location>` is the most precise form available:
+`<location>`, when present, is the most precise form available:
 
 - `<path>#<pointer>` for a finding at a JSON Pointer in a spec file;
 - `<path>:<line>:<column> (#<pointer>)` for one the loader made on a node of the parsed tree, which
@@ -109,7 +110,11 @@ error openapi/unresolved-ref openapi.yaml#/components/schemas/Pet/discriminator/
   unknown;
 - `<path>` alone for one about the file as a whole, including a spec that was refused or that no
   compiler recognized;
-- the bare IR location for one an IR pass made about the document.
+- the bare IR location for one an IR pass or emitter made about an IR node.
+
+Findings that name no place in a spec or IR — carrying `ir.NoSource` and no node, such as project,
+target-lifecycle, upgrade-report and write-plan findings — omit `<location>` and print as
+`<severity> <code>: <message>`.
 
 A finding that concerns more than its own place, as a conflict between two declarations does, has
 one line all the same, at the place it sits: its message names the declaration it chose, and the
@@ -196,9 +201,11 @@ scope too.
 the run's exit status and stdout are what text gives. It is written for every run that reaches its
 verdict, a spec that lowered to no document included, and nothing else is written to stderr then,
 not even a warning about the cache. A run that exits `2` before its verdict writes text instead, its
-warnings and then `morphic: ...`. One stopped after its report, or whose document is then refused,
-adds that line after the report, the report staying the first line, whatever status it exits with: a
-refused document leaves a run its findings failed at `1`, as [Exit codes](#exit-codes) says.
+warnings and then `morphic: ...`. One stopped after its report, whose document or explanation write
+is then refused, or whose `generate` writes fail after it, adds that line after the report, the
+report staying the first line, whatever status it exits with: a refused output leaves a `compile`
+run whose findings failed at `1`, as [Exit codes](#exit-codes) says, while a `generate` run whose
+verdict failed writes nothing and a failed `generate` write exits `2`.
 
 ```json
 {"version": 3, "failed": false,

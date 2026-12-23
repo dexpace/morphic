@@ -498,9 +498,9 @@ knowing every digest at every path the run touches. A volume answering that it s
   the generation's whatever its bytes: pruned in step 3 as any file it knows where the generation
   does not hold the path, written where a later generation holds it, and never kept as its owner's
   edit, every rule over listed paths holding of it, its spellings among them. So the directory
-  holding it empties as its other files go. One the pending manifest's own write left is written
-  over by the next run's. The fixed name is the manifest's own, and a file's name is held short
-  enough that its temporary name fits ([emit rules](emit/rules.md)).
+  holding it empties as its other files go. One the pending manifest's own write left is removed
+  first before the next run writes its pending manifest. The fixed name is the manifest's own, and
+  a file's name is held short enough that its temporary name fits ([emit rules](emit/rules.md)).
 - **A path below a file is nothing to remove.** A volume reads a path that passes through a file as
   no directory, not as none: a run cut once it wrote a file where a listed path's directory was
   leaves that path below it. Applying reads that as nothing standing there, so a dropped path below
