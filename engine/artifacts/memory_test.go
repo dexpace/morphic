@@ -199,7 +199,7 @@ func (v *fakeMemoryVolume) Lstat(name string) (fs.FileInfo, error) {
 	return fakeMemoryInfo{actual: actual, entry: v.entries[actual], root: actual == ""}, nil
 }
 
-func (v *fakeMemoryVolume) ReadDir(name string, limit int) ([]fs.DirEntry, error) {
+func (v *fakeMemoryVolume) ReadDir(_ context.Context, name string, limit int) ([]fs.DirEntry, error) {
 	if err := v.call("ReadDir"); err != nil {
 		return nil, err
 	}

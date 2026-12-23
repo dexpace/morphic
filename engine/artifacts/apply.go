@@ -382,7 +382,7 @@ func holdsNothing(ctx context.Context, opened volume, name string) (bool, error)
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
-	_, err := opened.ReadDir(name, 0)
+	_, err := opened.ReadDir(ctx, name, 0)
 	switch {
 	case errors.Is(err, errPastBounds):
 		return false, nil
@@ -433,7 +433,7 @@ func removeDirectoryAt(ctx context.Context, opened volume, spelled string) error
 			return fmt.Errorf("%s is more than %d directories deep: %w", pathquote.Quote(top.directory), maxWalkDepth, errPastBounds)
 		}
 		directories = append(directories, top)
-		entries, err := opened.ReadDir(top.directory, maxListedEntries)
+		entries, err := opened.ReadDir(ctx, top.directory, maxListedEntries)
 		if err != nil {
 			return fmt.Errorf("list %s: %w", pathquote.Quote(top.directory), err)
 		}

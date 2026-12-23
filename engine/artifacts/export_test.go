@@ -43,12 +43,12 @@ func PlanOn(ctx context.Context, open func(root string) (Volume, error), root st
 
 // ReadDirOfRoot lists name under an os.Root opened at root, as planning does,
 // at a bound of limit entries.
-func ReadDirOfRoot(root, name string, limit int) ([]string, error) {
+func ReadDirOfRoot(ctx context.Context, root, name string, limit int) ([]string, error) {
 	opened, err := openRoot(root)
 	if err != nil {
 		return nil, err
 	}
-	entries, err := opened.ReadDir(name, limit)
+	entries, err := opened.ReadDir(ctx, name, limit)
 	closeErr := opened.Close()
 	if err != nil {
 		return nil, err

@@ -479,9 +479,9 @@ func (v spyReadVolume) Lstat(name string) (fs.FileInfo, error) {
 	return v.fakeMemoryVolume.Lstat(name)
 }
 
-func (v spyReadVolume) ReadDir(name string, limit int) ([]fs.DirEntry, error) {
+func (v spyReadVolume) ReadDir(ctx context.Context, name string, limit int) ([]fs.DirEntry, error) {
 	*v.reads = append(*v.reads, "list "+name)
-	return v.fakeMemoryVolume.ReadDir(name, limit)
+	return v.fakeMemoryVolume.ReadDir(ctx, name, limit)
 }
 
 func (v spyReadVolume) Open(name string) (io.ReadCloser, error) {

@@ -17,6 +17,7 @@ import (
 
 	"github.com/dexpace/morphic/emitters/manifest"
 	"github.com/dexpace/morphic/engine/artifacts"
+	"github.com/dexpace/morphic/internal/ctxtest"
 	"github.com/dexpace/morphic/pathquote"
 )
 
@@ -153,16 +154,33 @@ func TestReadDir_HoldsAListingToItsBound(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
 	writeTree(t, directory, map[string]string{"c": "", "a": "", "b": ""})
-	names, err := artifacts.ReadDirOfRoot(directory, ".", 3)
+	names, err := artifacts.ReadDirOfRoot(t.Context(), directory, ".", 3)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"a", "b", "c"}, names, "in byte order of name")
-	_, err = artifacts.ReadDirOfRoot(directory, ".", 2)
+	_, err = artifacts.ReadDirOfRoot(t.Context(), directory, ".", 2)
 	require.ErrorIs(t, err, artifacts.ErrPastBounds)
 
-	_, err = artifacts.ReadDirOfRoot(directory, "a", 3)
+	_, err = artifacts.ReadDirOfRoot(t.Context(), directory, "a", 3)
 	require.Error(t, err, "a file is no directory")
-	_, err = artifacts.ReadDirOfRoot(directory, "gone", 3)
+	_, err = artifacts.ReadDirOfRoot(t.Context(), directory, "gone", 3)
 	require.ErrorIs(t, err, os.ErrNotExist)
+}
+
+// TestReadDir_StopsBetweenBatchesAfterACancel holds rootVolume.ReadDir to
+// checking ctx before each listingBatch read, so a cancel arriving after the
+// first batch over a directory exceeding one batch ends with context.Canceled.
+func TestReadDir_StopsBetweenBatchesAfterACancel(t *testing.T) {
+	t.Parallel()
+	directory := t.TempDir()
+	const fileCount = 1025
+	for index := range fileCount {
+		require.NoError(t, os.WriteFile(filepath.Join(directory, fmt.Sprintf("f%04d", index)), nil, 0o644))
+	}
+	ctx := &ctxtest.Countdown{Context: t.Context(), Left: 1}
+	names, err := artifacts.ReadDirOfRoot(ctx, directory, ".", artifacts.MaxListedEntries)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Nil(t, names)
+	assert.Equal(t, 2, ctx.Calls)
 }
 
 // stubOccupiedTemporary is a volume over the disk where each temporary file's

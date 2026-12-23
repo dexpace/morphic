@@ -43,6 +43,9 @@ type entry struct {
 type listing struct {
 	byName map[string]int
 	byFold map[string][]int
+	// byDecompose indexes each multi-entry fold key's candidates by
+	// pathfold.Decompose of their name, built lazily on first lookup.
+	byDecompose map[string]map[string][]int
 	// joined holds, for a spelling no entry has but some entry folds as, the
 	// entry the volume joins it with, answering the one name with the other. A
 	// spelling it joins with none is not held.
@@ -133,6 +136,25 @@ func (l *listing) foldsUnder(folded *foldedPath) []string {
 	}
 	slices.Sort(keys)
 	return keys
+}
+
+// decomposedCandidates returns the indices among candidates (all under
+// foldKey) whose entry name shares segment's decomposition, indexing foldKey
+// once on first ask.
+func (l *listing) decomposedCandidates(foldKey, segment string, candidates []int) []int {
+	bucket := l.byDecompose[foldKey]
+	if bucket == nil {
+		if l.byDecompose == nil {
+			l.byDecompose = make(map[string]map[string][]int)
+		}
+		bucket = make(map[string][]int, len(candidates))
+		for _, index := range candidates {
+			key := pathfold.Decompose(l.entries[index].name)
+			bucket[key] = append(bucket[key], index)
+		}
+		l.byDecompose[foldKey] = bucket
+	}
+	return bucket[pathfold.Decompose(segment)]
 }
 
 // fileRead is what was read of a file: its digest, and its first

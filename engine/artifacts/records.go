@@ -51,7 +51,7 @@ func readRecords(ctx context.Context, opened volume) (records, error) {
 
 // readRecord reads what stands at the reserved name. A manifest is read whole
 // up to maxManifestBytes; the pending manifest's temporary file is only
-// digested, since the next pending manifest is written over it.
+// digested, since the next run removes it before writing its pending manifest.
 func readRecord(ctx context.Context, opened volume, name string) (record, error) {
 	info, err := lstat(ctx, opened, name)
 	if errors.Is(err, fs.ErrNotExist) {

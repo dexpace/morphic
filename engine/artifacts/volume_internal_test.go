@@ -58,9 +58,9 @@ func TestRootVolume_LeavesNoDirectoryOpen(t *testing.T) {
 	opened, err := openRoot(directory)
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, opened.Close()) })
-	_, err = opened.ReadDir("a", 1)
+	_, err = opened.ReadDir(t.Context(), "a", 1)
 	require.NoError(t, err)
-	_, err = opened.ReadDir("a", 0)
+	_, err = opened.ReadDir(t.Context(), "a", 0)
 	require.ErrorIs(t, err, errPastBounds)
 	require.NoError(t, opened.Sync("a"))
 

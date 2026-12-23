@@ -5,7 +5,9 @@ package artifacts_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"strings"
 	"testing"
@@ -16,6 +18,7 @@ import (
 	"github.com/dexpace/morphic/emitters/manifest"
 	"github.com/dexpace/morphic/engine/artifacts"
 	"github.com/dexpace/morphic/internal/costtest"
+	"github.com/dexpace/morphic/pathfold"
 )
 
 // listedPathBytes is the bytes of path the manifests the listed-path cost
@@ -272,4 +275,118 @@ func TestDirectoriesAbove_CostStaysFlatInSharedFiles(t *testing.T) {
 		require.Len(t, artifacts.DirectoriesAbove(manyPaths), 256)
 	})
 	assert.Less(t, many, 2*one, "bytes collecting directories above 256 shared paths vs 1")
+}
+
+// stubDecomposeVolume models a case-sensitive, normalization-insensitive
+// volume: exact names resolve directly, else names matching an entry's
+// pathfold.Decompose resolve to that entry, counting SameFile calls.
+type stubDecomposeVolume struct {
+	*fakeMemoryVolume
+	byDecompose   map[string]string
+	sameFileCalls int
+}
+
+func (v *stubDecomposeVolume) Lstat(name string) (fs.FileInfo, error) {
+	info, err := v.fakeMemoryVolume.Lstat(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		if actual, ok := v.byDecompose[pathfold.Decompose(name)]; ok {
+			return v.fakeMemoryVolume.Lstat(actual)
+		}
+	}
+	return info, err
+}
+
+func (v *stubDecomposeVolume) SameFile(one, other fs.FileInfo) bool {
+	v.sameFileCalls++
+	return v.fakeMemoryVolume.SameFile(one, other)
+}
+
+// TestPlan_AskVolumeMatchesDecomposedSpellingsInLinearTime holds askVolume over
+// a case-sensitive, normalization-insensitive volume holding N NFC case
+// variants queried by their NFD spellings to exactly N SameFile calls across
+// sizes, avoiding a quadratic candidate scan.
+func TestPlan_AskVolumeMatchesDecomposedSpellingsInLinearTime(t *testing.T) {
+	t.Parallel()
+	for _, count := range []int{32, 64, 128} {
+		t.Run(fmt.Sprintf("n=%d", count), func(t *testing.T) {
+			t.Parallel()
+			memory := newFakeMemoryVolume(false)
+			byDecompose := make(map[string]string, count)
+			listed := map[string]string{"kept.go": marked("1")}
+			for _, variant := range caseVariants(count) {
+				nfc := "\u00e9" + variant
+				nfd := "e\u0301" + variant
+				memory.put(nfc, marked("1"))
+				byDecompose[pathfold.Decompose(nfc)] = nfc
+				listed[nfd] = marked("1")
+			}
+			memory.put("kept.go", marked("1"))
+			memory.put(manifest.FileName, manifestOf(t, listed))
+
+			stub := &stubDecomposeVolume{fakeMemoryVolume: memory, byDecompose: byDecompose}
+			open := func(string) (artifacts.Volume, error) { return stub, nil }
+			planned, _, err := artifacts.PlanOn(t.Context(), open, testRoot, generationHolding(map[string]string{"kept.go": "1"}), inputs)
+			require.NoError(t, err)
+			assert.Len(t, artifacts.Describe(planned).Prunes, count)
+			assert.Equal(t, count, stub.sameFileCalls, "each NFD spelling matches its NFC entry in one SameFile call")
+		})
+	}
+}
+
+// stubMappedAnswerVolume answers asked with target's FileInfo and counts
+// SameFile comparisons.
+type stubMappedAnswerVolume struct {
+	*fakeMemoryVolume
+	asked         string
+	target        string
+	sameFileCalls int
+}
+
+func (v *stubMappedAnswerVolume) Lstat(name string) (fs.FileInfo, error) {
+	if name == v.asked {
+		return v.fakeMemoryVolume.Lstat(v.target)
+	}
+	return v.fakeMemoryVolume.Lstat(name)
+}
+
+func (v *stubMappedAnswerVolume) SameFile(one, other fs.FileInfo) bool {
+	v.sameFileCalls++
+	return v.fakeMemoryVolume.SameFile(one, other)
+}
+
+// TestPlan_AskVolumeFallsBackWhenNarrowedDoesNotMatch holds askVolume to
+// falling back to the remaining candidates when narrowed is empty or misses,
+// without re-checking indices already checked in narrowed.
+func TestPlan_AskVolumeFallsBackWhenNarrowedDoesNotMatch(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		asked string
+	}{
+		{name: "empty narrowed matches second candidate", asked: "\u00e9aA.go"},
+		{name: "non-empty narrowed misses and skips re-checking it", asked: "e\u0301AA.go"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			memory := newFakeMemoryVolume(false)
+			memory.put("\u00e9AA.go", marked("1"))
+			memory.put("\u00e9aa.go", marked("1"))
+			memory.put("kept.go", marked("1"))
+			memory.put(manifest.FileName, manifestOf(t, map[string]string{
+				"kept.go": marked("1"),
+				tc.asked:  marked("1"),
+			}))
+
+			stub := &stubMappedAnswerVolume{
+				fakeMemoryVolume: memory,
+				asked:            tc.asked,
+				target:           "\u00e9aa.go",
+			}
+			open := func(string) (artifacts.Volume, error) { return stub, nil }
+			planned, _, err := artifacts.PlanOn(t.Context(), open, testRoot, generationHolding(map[string]string{"kept.go": "1"}), inputs)
+			require.NoError(t, err)
+			assert.Equal(t, []string{tc.asked}, artifacts.Describe(planned).Prunes)
+			assert.Equal(t, 2, stub.sameFileCalls, "each candidate is checked at most once")
+		})
+	}
 }

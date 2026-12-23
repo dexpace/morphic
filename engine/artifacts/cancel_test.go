@@ -85,9 +85,9 @@ type stubCancelledAtAListing struct {
 	cancel context.CancelFunc
 }
 
-func (v stubCancelledAtAListing) ReadDir(name string, limit int) ([]fs.DirEntry, error) {
+func (v stubCancelledAtAListing) ReadDir(ctx context.Context, name string, limit int) ([]fs.DirEntry, error) {
 	v.cancel()
-	return v.fakeMemoryVolume.ReadDir(name, limit)
+	return v.fakeMemoryVolume.ReadDir(ctx, name, limit)
 }
 
 // TestPlan_ListsNoDirectoryAfterACancel holds a cancel met at the first of
@@ -120,12 +120,12 @@ type stubCancelledAtTreeWalk struct {
 	listed int
 }
 
-func (v *stubCancelledAtTreeWalk) ReadDir(name string, limit int) ([]fs.DirEntry, error) {
+func (v *stubCancelledAtTreeWalk) ReadDir(ctx context.Context, name string, limit int) ([]fs.DirEntry, error) {
 	if v.pendingLanded {
 		v.listed++
 		v.cancel()
 	}
-	return v.fakeMemoryVolume.ReadDir(name, limit)
+	return v.fakeMemoryVolume.ReadDir(ctx, name, limit)
 }
 
 // TestApply_StopsWalkingADirectoryTreeAfterACancel holds removeDirectoryAt to
@@ -487,11 +487,11 @@ func (v *stubCancelledAtEmptyDirLstat) Lstat(name string) (fs.FileInfo, error) {
 	return v.fakeMemoryVolume.Lstat(name)
 }
 
-func (v *stubCancelledAtEmptyDirLstat) ReadDir(name string, limit int) ([]fs.DirEntry, error) {
+func (v *stubCancelledAtEmptyDirLstat) ReadDir(ctx context.Context, name string, limit int) ([]fs.DirEntry, error) {
 	if v.pendingLanded {
 		v.readDirsAfterPending++
 	}
-	return v.fakeMemoryVolume.ReadDir(name, limit)
+	return v.fakeMemoryVolume.ReadDir(ctx, name, limit)
 }
 
 // TestApply_StopsBeforeCheckingEmptyDirectoryAfterACancel holds holdsNothing
@@ -692,8 +692,8 @@ func (v *stubCancelAfterVolumeCall) Lstat(name string) (fs.FileInfo, error) {
 	return info, err
 }
 
-func (v *stubCancelAfterVolumeCall) ReadDir(name string, limit int) ([]fs.DirEntry, error) {
-	entries, err := v.fakeMemoryVolume.ReadDir(name, limit)
+func (v *stubCancelAfterVolumeCall) ReadDir(ctx context.Context, name string, limit int) ([]fs.DirEntry, error) {
+	entries, err := v.fakeMemoryVolume.ReadDir(ctx, name, limit)
 	v.step("ReadDir", name)
 	return entries, err
 }
@@ -829,4 +829,68 @@ func TestCancel_MakesNoVolumeCallAfterACancel(t *testing.T) {
 			}
 		})
 	}
+}
+
+// stubCancelledAtCachedSameFile answers every spelling in asked with target's
+// FileInfo and cancels ctx once SameFile reaches cancelAt calls.
+type stubCancelledAtCachedSameFile struct {
+	*fakeMemoryVolume
+	cancel        context.CancelFunc
+	asked         map[string]bool
+	target        string
+	cancelAt      int
+	sameFileCalls int
+}
+
+func (v *stubCancelledAtCachedSameFile) Lstat(name string) (fs.FileInfo, error) {
+	if v.asked[name] {
+		return v.fakeMemoryVolume.Lstat(v.target)
+	}
+	return v.fakeMemoryVolume.Lstat(name)
+}
+
+func (v *stubCancelledAtCachedSameFile) SameFile(one, other fs.FileInfo) bool {
+	v.sameFileCalls++
+	if v.sameFileCalls == v.cancelAt {
+		v.cancel()
+	}
+	return v.fakeMemoryVolume.SameFile(one, other)
+}
+
+// TestPlan_StopsCachedCandidateScanAfterACancel holds askVolume's candidate
+// scan to checking ctx even on cached candidate FileInfo hits, stopping after
+// one SameFile call once canceled mid-scan.
+func TestPlan_StopsCachedCandidateScanAfterACancel(t *testing.T) {
+	t.Parallel()
+	const count = 8
+	spellings := caseVariants(count + 2)
+	entries, asked := spellings[:count], spellings[count:]
+
+	memory := newFakeMemoryVolume(false)
+	listed := map[string]string{"kept.go": marked("1")}
+	askedSet := make(map[string]bool, len(asked))
+	for _, name := range entries {
+		memory.put(name, marked("1"))
+	}
+	for _, name := range asked {
+		listed[name] = marked("1")
+		askedSet[name] = true
+	}
+	memory.put("kept.go", marked("1"))
+	memory.put(manifest.FileName, manifestOf(t, listed))
+
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
+	stub := &stubCancelledAtCachedSameFile{
+		fakeMemoryVolume: memory,
+		cancel:           cancel,
+		asked:            askedSet,
+		target:           slices.Max(entries),
+		cancelAt:         count + 1,
+	}
+	open := func(string) (artifacts.Volume, error) { return stub, nil }
+	_, findings, err := artifacts.PlanOn(ctx, open, testRoot, generationHolding(map[string]string{"kept.go": "1"}), inputs)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Nil(t, findings)
+	assert.Equal(t, count+1, stub.sameFileCalls, "cached candidate scan stops after cancel")
 }

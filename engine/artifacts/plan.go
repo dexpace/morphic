@@ -468,7 +468,7 @@ func temporaryNames(view *snapshot, fold func(string) string, held map[string]he
 				return nil, err
 			}
 			_, name := split(temporary)
-			if !inDirectory[fold(name)] || number == int64(len(inDirectory)) {
+			if !inDirectory[fold(name)] {
 				inDirectory[fold(name)] = true
 				names[spelled] = temporary
 				break

@@ -364,7 +364,7 @@ func TestPlan_ReportsAListingPastItsBound(t *testing.T) {
 // directory.
 type stubPastBounds struct{ *fakeMemoryVolume }
 
-func (stubPastBounds) ReadDir(name string, limit int) ([]fs.DirEntry, error) {
+func (stubPastBounds) ReadDir(_ context.Context, name string, limit int) ([]fs.DirEntry, error) {
 	return nil, fmt.Errorf("%q holds more than %d entries: %w", name, limit, artifacts.ErrPastBounds)
 }
 

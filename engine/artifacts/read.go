@@ -95,7 +95,7 @@ func (r *reader) list(ctx context.Context, directory string) (*listing, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	dirEntries, err := r.volume.ReadDir(volumeName(directory), maxListedEntries)
+	dirEntries, err := r.volume.ReadDir(ctx, volumeName(directory), maxListedEntries)
 	if err != nil {
 		return nil, fmt.Errorf("list %s: %w", pathquote.Quote(volumeName(directory)), err)
 	}
@@ -124,7 +124,7 @@ func kindOf(mode fs.FileMode) entryKind {
 // listed, where no entry is listed under segment but those at candidates fold
 // as it does, and records the one it names. An answer that is none of them is
 // the root changing while it is read.
-func (r *reader) askVolume(ctx context.Context, listed *listing, segment string, candidates []int) error {
+func (r *reader) askVolume(ctx context.Context, listed *listing, foldKey, segment string, candidates []int) error {
 	asked := join(listed.actual, segment)
 	answered, err := lstat(ctx, r.volume, asked)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -133,30 +133,59 @@ func (r *reader) askVolume(ctx context.Context, listed *listing, segment string,
 	if err != nil {
 		return fmt.Errorf("read %s: %w", pathquote.Quote(asked), err)
 	}
+	var narrowed []int
+	if len(candidates) > 1 {
+		narrowed = listed.decomposedCandidates(foldKey, segment, candidates)
+	}
+	index, matched, err := r.matchCandidate(ctx, listed, answered, narrowed, nil)
+	if err == nil && !matched {
+		index, matched, err = r.matchCandidate(ctx, listed, answered, candidates, narrowed)
+	}
+	if err != nil {
+		return err
+	}
+	if !matched {
+		return fmt.Errorf("read %s: the volume answers it with an entry its directory does not list", pathquote.Quote(asked))
+	}
+	if listed.joined == nil {
+		listed.joined = make(map[string]int)
+	}
+	listed.joined[segment] = index
+	return nil
+}
+
+// matchCandidate returns the first entry index in candidates, skipping any in
+// skipped (a sorted subsequence of candidates), whose FileInfo SameFile joins
+// with answered.
+func (r *reader) matchCandidate(ctx context.Context, listed *listing, answered fs.FileInfo, candidates, skipped []int) (int, bool, error) {
+	skip := 0
 	for _, index := range candidates {
-		candidate, infoErr := r.candidateInfo(ctx, listed, index)
-		if infoErr != nil {
-			return infoErr
+		if skip < len(skipped) && skipped[skip] == index {
+			skip++
+			continue
+		}
+		candidate, err := r.candidateInfo(ctx, listed, index)
+		if err != nil {
+			return 0, false, err
 		}
 		if r.volume.SameFile(answered, candidate) {
-			if listed.joined == nil {
-				listed.joined = make(map[string]int)
-			}
-			listed.joined[segment] = index
-			return nil
+			return index, true, nil
 		}
 	}
-	return fmt.Errorf("read %s: the volume answers it with an entry its directory does not list", pathquote.Quote(asked))
+	return 0, false, nil
 }
 
 // candidateInfo returns the FileInfo of listed's entry at index, describing it
 // once and keeping the result in listed.infos for other spellings folding alike.
 func (r *reader) candidateInfo(ctx context.Context, listed *listing, index int) (fs.FileInfo, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if info, ok := listed.infos[index]; ok {
 		return info, nil
 	}
 	actual := join(listed.actual, listed.entries[index].name)
-	info, err := lstat(ctx, r.volume, actual)
+	info, err := r.volume.Lstat(actual)
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", pathquote.Quote(actual), err)
 	}
@@ -304,7 +333,7 @@ func (r *reader) visit(ctx context.Context, at visit) ([]visit, error) {
 			if _, exact := listed.byName[segment]; exact {
 				continue
 			}
-			if err := r.askVolume(ctx, listed, segment, candidates); err != nil {
+			if err := r.askVolume(ctx, listed, key, segment, candidates); err != nil {
 				return nil, err
 			}
 		}
