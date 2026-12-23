@@ -35,6 +35,10 @@ var SameManifest = sameManifest
 // directory above forgotten pending paths.
 var DirectoriesAbove = directoriesAbove
 
+// SyncOpened exposes the directory sync helper that passes over volumes
+// answering that they sync no directory.
+var SyncOpened = syncOpened
+
 // PlanOn is Plan reaching the root through open.
 func PlanOn(ctx context.Context, open func(root string) (Volume, error), root string, generation emitters.Generation,
 	inputs manifest.Inputs) (Planned, []ir.Diagnostic, error) {

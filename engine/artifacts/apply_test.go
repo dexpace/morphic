@@ -542,16 +542,20 @@ func (*stubDirectoryEntry) Type() fs.FileMode          { return fs.ModeDir }
 func (*stubDirectoryEntry) Info() (fs.FileInfo, error) { return nil, fs.ErrNotExist }
 
 // stubWideEmptyTree is a memory volume whose "docs" directory holds a shallow
-// tree of empty subdirectories past MaxListedEntries in total, with each
-// directory's own listing within MaxListedEntries. If ReadDir calls pass
-// safetyLimit, it cancels the context so an unbounded walk stops promptly.
+// tree of empty subdirectories: "docs/a" holding children, and deepestBranch
+// holding grandchildren. If ReadDir calls pass safetyLimit, it cancels the
+// context so an unbounded walk stops promptly.
 type stubWideEmptyTree struct {
 	*fakeMemoryVolume
-	cancel       context.CancelFunc
-	top          []fs.DirEntry
-	children     []fs.DirEntry
-	readDirCalls int
-	safetyLimit  int
+	cancel          context.CancelFunc
+	deepestBranch   string
+	top             []fs.DirEntry
+	children        []fs.DirEntry
+	grandchildren   []fs.DirEntry
+	readDirCalls    int
+	safetyLimit     int
+	removedChildren int
+	wantRemoved     int
 }
 
 func (v *stubWideEmptyTree) ReadDir(ctx context.Context, name string, limit int) ([]fs.DirEntry, error) {
@@ -563,47 +567,99 @@ func (v *stubWideEmptyTree) ReadDir(ctx context.Context, name string, limit int)
 		v.cancel()
 		return nil, nil
 	}
-	switch strings.Count(name, "/") {
-	case 0:
+	switch name {
+	case "docs":
 		return v.top, nil
-	case 1, 2:
+	case "docs/a":
 		return v.children, nil
+	case v.deepestBranch:
+		return v.grandchildren, nil
 	default:
 		return nil, nil
 	}
 }
 
+func (v *stubWideEmptyTree) Remove(name string) error {
+	if strings.HasPrefix(name, "docs/") {
+		v.removedChildren++
+		return nil
+	}
+	if name == "docs" && v.removedChildren != v.wantRemoved {
+		return errDirectoryHoldsSomething
+	}
+	return v.fakeMemoryVolume.Remove(name)
+}
+
 // TestApply_RefusesADirectoryTreePastTheDirectoryBound holds
-// removeDirectoryAt to refusing an empty directory tree holding more than
-// MaxListedEntries directories in total, even when depth stays well below
-// MaxWalkDepth and every directory's own listing stays within
+// removeDirectoryAt to its exact directory bound: an empty tree of exactly
+// MaxListedEntries directories in total is removed cleanly, while one of
+// MaxListedEntries+1 directories is refused with ErrPastBounds even when depth
+// stays well below MaxWalkDepth and every directory's listing stays within
 // MaxListedEntries.
 func TestApply_RefusesADirectoryTreePastTheDirectoryBound(t *testing.T) {
 	t.Parallel()
-	memory := newFakeMemoryVolume(false)
-	memory.directory("docs")
-	plan := plannedOver(t, memory, map[string]string{"docs": "1"})
-
-	const fanout = artifacts.MaxListedEntries / 2
-	entries := make([]stubDirectoryEntry, fanout)
-	children := make([]fs.DirEntry, fanout)
-	for index := range fanout {
-		entries[index].name = strconv.Itoa(index)
-		children[index] = &entries[index]
+	const (
+		half         = artifacts.MaxListedEntries / 2
+		childCount   = half - 1
+		atBoundCount = half - 1
+		pastCount    = half
+	)
+	entries := make([]stubDirectoryEntry, pastCount)
+	allChildren := make([]fs.DirEntry, pastCount)
+	for index := range pastCount {
+		entries[index].name = strconv.Itoa(1_000_000 + index)
+		allChildren[index] = &entries[index]
 	}
+	top := []fs.DirEntry{&stubDirectoryEntry{name: "a"}}
+	children := allChildren[:childCount]
+	deepestBranch := "docs/a/" + entries[childCount-1].name
 
-	ctx, cancel := context.WithCancel(t.Context())
-	t.Cleanup(cancel)
-	stub := &stubWideEmptyTree{
-		fakeMemoryVolume: memory,
-		cancel:           cancel,
-		top:              []fs.DirEntry{&stubDirectoryEntry{name: "a"}, &stubDirectoryEntry{name: "b"}},
-		children:         children,
-		safetyLimit:      2000,
-	}
-	err := artifacts.ApplyOn(ctx, func(string) (artifacts.Volume, error) { return stub, nil }, refuseToCreate, plan)
-	require.ErrorIs(t, err, artifacts.ErrPastBounds)
-	assert.ErrorContains(t, err, "holds more than 1048576 directories")
-	assert.LessOrEqual(t, stub.readDirCalls, 1026)
-	assert.True(t, memory.entries["docs"].mode.IsDir(), "a walk past the bound removes nothing")
+	t.Run("exactly at bound", func(t *testing.T) {
+		t.Parallel()
+		memory := newFakeMemoryVolume(false)
+		memory.directory("docs")
+		plan := plannedOver(t, memory, map[string]string{"docs": "1"})
+
+		ctx, cancel := context.WithCancel(t.Context())
+		t.Cleanup(cancel)
+		stub := &stubWideEmptyTree{
+			fakeMemoryVolume: memory,
+			cancel:           cancel,
+			deepestBranch:    deepestBranch,
+			top:              top,
+			children:         children,
+			grandchildren:    allChildren[:atBoundCount],
+			safetyLimit:      artifacts.MaxListedEntries + 4,
+			wantRemoved:      artifacts.MaxListedEntries - 1,
+		}
+		err := artifacts.ApplyOn(ctx, func(string) (artifacts.Volume, error) { return stub, nil }, refuseToCreate, plan)
+		require.NoError(t, err)
+		assert.Equal(t, artifacts.MaxListedEntries-1, stub.removedChildren)
+		assert.Equal(t, marked("1"), string(memory.entries["docs"].content))
+	})
+
+	t.Run("one past bound", func(t *testing.T) {
+		t.Parallel()
+		memory := newFakeMemoryVolume(false)
+		memory.directory("docs")
+		plan := plannedOver(t, memory, map[string]string{"docs": "1"})
+
+		ctx, cancel := context.WithCancel(t.Context())
+		t.Cleanup(cancel)
+		stub := &stubWideEmptyTree{
+			fakeMemoryVolume: memory,
+			cancel:           cancel,
+			deepestBranch:    deepestBranch,
+			top:              top,
+			children:         children,
+			grandchildren:    allChildren[:pastCount],
+			safetyLimit:      artifacts.MaxListedEntries + 4,
+			wantRemoved:      artifacts.MaxListedEntries,
+		}
+		err := artifacts.ApplyOn(ctx, func(string) (artifacts.Volume, error) { return stub, nil }, refuseToCreate, plan)
+		require.ErrorIs(t, err, artifacts.ErrPastBounds)
+		assert.ErrorContains(t, err, "holds more than 1048576 directories")
+		assert.Zero(t, stub.removedChildren, "a walk past the bound removes nothing")
+		assert.True(t, memory.entries["docs"].mode.IsDir(), "a walk past the bound removes nothing")
+	})
 }

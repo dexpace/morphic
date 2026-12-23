@@ -894,3 +894,19 @@ func TestPlan_StopsCachedCandidateScanAfterACancel(t *testing.T) {
 	assert.Nil(t, findings)
 	assert.Equal(t, count+1, stub.sameFileCalls, "cached candidate scan stops after cancel")
 }
+
+// TestPlan_StopsDigestingArtifactsAfterACancel holds heldArtifacts to stopping
+// inside its artifact loop when ctx cancels, before readTree lists the root.
+func TestPlan_StopsDigestingArtifactsAfterACancel(t *testing.T) {
+	t.Parallel()
+	memory := newFakeMemoryVolume(false)
+	held := generationHolding(map[string]string{
+		"a.go": "1", "b.go": "1", "c.go": "1", "d.go": "1", "e.go": "1",
+	})
+	ctx := &ctxtest.Countdown{Context: t.Context(), Left: 8}
+	_, findings, err := artifacts.PlanOn(ctx, memory.opener(), testRoot, held, inputs)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Nil(t, findings)
+	assert.Zero(t, memory.calls["ReadDir"], "readTree does not run when heldArtifacts stops on cancel")
+	assert.Equal(t, 9, ctx.Calls)
+}

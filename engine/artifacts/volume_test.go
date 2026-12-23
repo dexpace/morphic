@@ -1,7 +1,7 @@
 // Copyright (c) 2026 dexpace.
 // Licensed under the MIT License. See LICENSE in the repository root for details.
 
-package artifacts
+package artifacts_test
 
 import (
 	"errors"
@@ -14,6 +14,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/engine/artifacts"
 )
 
 // TestRootVolume_SameFileComparesWhatItDescribes holds rootVolume's SameFile,
@@ -25,7 +27,7 @@ func TestRootVolume_SameFileComparesWhatItDescribes(t *testing.T) {
 	for _, name := range []string{"a", "b"} {
 		require.NoError(t, os.WriteFile(filepath.Join(directory, name), nil, 0o644))
 	}
-	opened, err := openRoot(directory)
+	opened, err := artifacts.OpenRoot(directory)
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, opened.Close()) })
 	first, err := opened.Lstat("a")
@@ -55,13 +57,13 @@ func TestRootVolume_LeavesNoDirectoryOpen(t *testing.T) {
 	directory, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	require.NoError(t, os.MkdirAll(filepath.Join(directory, "a", "b"), 0o755))
-	opened, err := openRoot(directory)
+	opened, err := artifacts.OpenRoot(directory)
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, opened.Close()) })
 	_, err = opened.ReadDir(t.Context(), "a", 1)
 	require.NoError(t, err)
 	_, err = opened.ReadDir(t.Context(), "a", 0)
-	require.ErrorIs(t, err, errPastBounds)
+	require.ErrorIs(t, err, artifacts.ErrPastBounds)
 	require.NoError(t, opened.Sync("a"))
 
 	entries, err := os.ReadDir(descriptors)
@@ -69,7 +71,7 @@ func TestRootVolume_LeavesNoDirectoryOpen(t *testing.T) {
 	var held []string
 	for _, listed := range entries {
 		// A descriptor another test closed since is no link any more.
-		if name, err := os.Readlink(filepath.Join(descriptors, listed.Name())); err == nil && strings.HasPrefix(name, directory) {
+		if name, linkErr := os.Readlink(filepath.Join(descriptors, listed.Name())); linkErr == nil && strings.HasPrefix(name, directory) {
 			held = append(held, name)
 		}
 	}
@@ -87,12 +89,12 @@ func (s stubSyncAnswer) Sync() error { return s.err }
 func TestSyncOpened_PassesOverAVolumeSyncingNoDirectory(t *testing.T) {
 	t.Parallel()
 	for _, unsupported := range []error{syscall.EINVAL, fmt.Errorf("sync: %w", syscall.ENOTSUP)} {
-		assert.NoError(t, syncOpened(stubSyncAnswer{err: unsupported}), "%v", unsupported)
+		assert.NoError(t, artifacts.SyncOpened(stubSyncAnswer{err: unsupported}), "%v", unsupported)
 	}
-	assert.NoError(t, syncOpened(stubSyncAnswer{}))
+	assert.NoError(t, artifacts.SyncOpened(stubSyncAnswer{}))
 	failed := errors.New("the disk failed")
-	assert.ErrorIs(t, syncOpened(stubSyncAnswer{err: syscall.EIO}), syscall.EIO)
-	assert.ErrorIs(t, syncOpened(stubSyncAnswer{err: failed}), failed)
+	assert.ErrorIs(t, artifacts.SyncOpened(stubSyncAnswer{err: syscall.EIO}), syscall.EIO)
+	assert.ErrorIs(t, artifacts.SyncOpened(stubSyncAnswer{err: failed}), failed)
 }
 
 // TestRootVolume_SyncsADirectoryOnTheDisk holds rootVolume's Sync to a
@@ -101,7 +103,7 @@ func TestRootVolume_SyncsADirectoryOnTheDisk(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
 	require.NoError(t, os.Mkdir(filepath.Join(directory, "a"), 0o755))
-	opened, err := openRoot(directory)
+	opened, err := artifacts.OpenRoot(directory)
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, opened.Close()) })
 

@@ -316,6 +316,7 @@ func makeDurable(ctx context.Context, opened volume, name string) error {
 // empty; then, at each path where the plan removes an empty directory or
 // finds no file, the empty directory there and those above it left empty.
 func step3(ctx context.Context, opened volume, prunes, dropped []string) error {
+	gone := make(map[string]bool)
 	for _, spelled := range prunes {
 		info, err := lstat(ctx, opened, spelled)
 		switch {
@@ -323,17 +324,17 @@ func step3(ctx context.Context, opened volume, prunes, dropped []string) error {
 		case err != nil:
 			return fmt.Errorf("read %s: %w", pathquote.Quote(spelled), err)
 		case info.Mode().IsRegular():
-			if err := remove(ctx, opened, spelled); err != nil {
+			if err = remove(ctx, opened, spelled); err != nil {
 				return err
 			}
 		}
 		directory, _ := split(spelled)
-		if err := removeEmptyFrom(ctx, opened, directory); err != nil {
+		if err = removeEmptyFrom(ctx, opened, directory, gone); err != nil {
 			return err
 		}
 	}
 	for _, spelled := range dropped {
-		if err := removeEmptyFrom(ctx, opened, spelled); err != nil {
+		if err := removeEmptyFrom(ctx, opened, spelled, gone); err != nil {
 			return err
 		}
 	}
@@ -343,11 +344,16 @@ func step3(ctx context.Context, opened volume, prunes, dropped []string) error {
 // removeEmptyFrom removes directory and each directory above it that holds
 // nothing, deepest first, passing over one already gone and ending at the first
 // that holds something or is no directory, a file standing in a directory's
-// place among them.
-func removeEmptyFrom(ctx context.Context, opened volume, directory string) error {
+// place among them. It records each path found absent or removed in gone so
+// later walks reaching an ancestor already gone stop there.
+func removeEmptyFrom(ctx context.Context, opened volume, directory string, gone map[string]bool) error {
 	for ; directory != ""; directory, _ = split(directory) {
+		if gone[directory] {
+			return nil
+		}
 		info, err := lstat(ctx, opened, directory)
 		if nothingStands(err) {
+			gone[directory] = true
 			continue
 		}
 		if err != nil {
@@ -360,9 +366,10 @@ func removeEmptyFrom(ctx context.Context, opened volume, directory string) error
 		if err != nil || !empty {
 			return err
 		}
-		if err := remove(ctx, opened, directory); err != nil {
+		if err = remove(ctx, opened, directory); err != nil {
 			return err
 		}
+		gone[directory] = true
 	}
 	return nil
 }

@@ -149,14 +149,17 @@ func (p Planned) judge(ctx context.Context, opened volume, generation emitters.G
 		p.changesNothing, p.refused = true, true
 		return p, refusals, nil
 	}
-	held := heldArtifacts(generation)
+	held, err := heldArtifacts(ctx, generation)
+	if err != nil {
+		return Planned{}, nil, err
+	}
 	known, listed, kept := knownOf(prior, pending)
-	if err := checkDepth(held, listed); err != nil {
+	if err = checkDepth(held, listed); err != nil {
 		return Planned{}, nil, err
 	}
 	reads := newReader(opened)
 	if opened != nil {
-		if err := readTree(ctx, reads, held, listed); err != nil {
+		if err = readTree(ctx, reads, held, listed); err != nil {
 			return Planned{}, nil, err
 		}
 	}
@@ -164,7 +167,7 @@ func (p Planned) judge(ctx context.Context, opened volume, generation emitters.G
 	// The judge reads the snapshot alone, sorting what readTree read and
 	// passing over it a fixed number of times, so one ask after it stops a plan
 	// a cancel met while it judged.
-	if err := ctx.Err(); err != nil {
+	if err = ctx.Err(); err != nil {
 		return Planned{}, nil, err
 	}
 	maps.Copy(p.observed, judged.observed)
@@ -174,7 +177,7 @@ func (p Planned) judge(ctx context.Context, opened volume, generation emitters.G
 		p.changesNothing, p.refused = true, true
 		return p, findings, nil
 	}
-	p, err := p.decide(judged, generation, inputs, prior, pending, recorded.temporary.kind == kindFile)
+	p, err = p.decide(judged, generation, inputs, prior, pending, recorded.temporary.kind == kindFile)
 	if err != nil {
 		return Planned{}, nil, err
 	}
@@ -195,13 +198,17 @@ func checkDepth(held map[string]heldArtifact, listed map[string]bool) error {
 	return nil
 }
 
-// heldArtifacts returns each artifact of generation by its path.
-func heldArtifacts(generation emitters.Generation) map[string]heldArtifact {
+// heldArtifacts returns each artifact of generation by its path, asking ctx
+// before each artifact is digested.
+func heldArtifacts(ctx context.Context, generation emitters.Generation) (map[string]heldArtifact, error) {
 	held := make(map[string]heldArtifact, len(generation.Artifacts))
 	for _, artifact := range generation.Artifacts {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		held[artifact.Path] = heldArtifact{digest: manifest.Digest(artifact.Content), header: artifact.Header}
 	}
-	return held
+	return held, nil
 }
 
 // knownOf returns what the manifest and the pending manifest know of each

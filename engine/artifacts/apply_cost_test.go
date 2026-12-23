@@ -136,3 +136,70 @@ func chainBytes(t *testing.T, files int) uint64 {
 	writeTree(t, root, map[string]string{manifest.FileName: manifestOf(t, on)})
 	return planBytes(t, root, files)
 }
+
+// droppedPrefixPlan builds a root whose manifest lists count absent paths
+// under one prefix of depth directories, optionally holding those empty
+// directories on the volume, and returns the volume and plan dropping them.
+func droppedPrefixPlan(t *testing.T, depth, count int, withEmptyDirectories bool) (*fakeMemoryVolume, artifacts.Planned) {
+	t.Helper()
+	prefix := strings.Repeat("a/", depth-1)
+	listed := make(map[string]string, count+1)
+	listed["kept.go"] = marked("1")
+	for index := range count {
+		listed[prefix+fmt.Sprintf("f%04d.go", index)] = marked("1")
+	}
+	memory := newFakeMemoryVolume(false).put("kept.go", marked("1")).put(manifest.FileName, manifestOf(t, listed))
+	if withEmptyDirectories {
+		memory.directory(strings.TrimSuffix(prefix, "/"))
+	}
+	plan := plannedOver(t, memory, map[string]string{"kept.go": "1"})
+	require.Len(t, artifacts.Describe(plan).Dropped, count)
+	return memory, plan
+}
+
+// TestApply_CostIsLinearInDroppedPathsUnderADeepPrefix holds applying a plan
+// that drops many absent paths under one deep directory prefix to linear
+// allocations and bounded Lstat counts, whether the prefix is absent or holds
+// empty directories: walking every ancestor again for each dropped path grows
+// with count times depth. Not parallel: the count is the process's.
+func TestApply_CostIsLinearInDroppedPathsUnderADeepPrefix(t *testing.T) {
+	costtest.UseOneProcessor(t)
+	const depth, n = 64, 64
+	sizes := [3]int{n, 2 * n, 4 * n}
+	for _, tc := range []struct {
+		name                 string
+		withEmptyDirectories bool
+	}{
+		{name: "absent prefix", withEmptyDirectories: false},
+		{name: "empty prefix directories", withEmptyDirectories: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var byteCounts [3]uint64
+			for i, size := range sizes {
+				base, plan := droppedPrefixPlan(t, depth, size, tc.withEmptyDirectories)
+				runs := [3]*fakeMemoryVolume{base.clone(), base.clone(), base.clone()}
+				next := 0
+				byteCounts[i] = costtest.FewestBytesAllocated(func() {
+					require.NoError(t, applyOn(t.Context(), runs[next], plan))
+					next++
+				})
+				require.Equal(t, len(runs), next, "each run applies to a volume of its own")
+				assert.LessOrEqual(t, runs[0].calls["Lstat"], depth+size+8,
+					"Lstat calls dropping %d paths %d deep", size, depth)
+			}
+			costtest.AssertMarginalGrowth(t, sizes, byteCounts, "bytes allocated")
+		})
+	}
+
+	const scaleBase = 32
+	scaleSizes := [3]int{scaleBase, 2 * scaleBase, 4 * scaleBase}
+	var lstatCounts [3]int
+	for i, size := range scaleSizes {
+		memory, plan := droppedPrefixPlan(t, size, size, false)
+		require.NoError(t, applyOn(t.Context(), memory, plan))
+		lstatCounts[i] = memory.calls["Lstat"]
+		assert.LessOrEqual(t, lstatCounts[i], 2*size+8,
+			"Lstat calls dropping %d paths %d deep", size, size)
+	}
+	costtest.AssertMarginalGrowth(t, scaleSizes, lstatCounts, "Lstat calls")
+}
