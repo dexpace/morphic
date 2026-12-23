@@ -110,16 +110,16 @@ func Bind(t testing.TB, fake Fake, raw []byte) emitters.Bound {
 }
 
 // bind is Bind against the testingT surface.
-func bind(testingT testingT, fake Fake, raw []byte) emitters.Bound {
-	testingT.Helper()
+func bind(recorder testingT, fake Fake, raw []byte) emitters.Bound {
+	recorder.Helper()
 	target := fake.Emitter()
 	registry := emitters.NewRegistry()
 	if err := registry.Register(target); err != nil {
-		testingT.Fatalf("emittertest: bind: %v", err)
+		recorder.Fatalf("emittertest: bind: %v", err)
 	}
 	bound, _, err := registry.Configure(target.Target(), raw)
 	if err != nil {
-		testingT.Fatalf("emittertest: bind: %v", err)
+		recorder.Fatalf("emittertest: bind: %v", err)
 	}
 	return bound
 }

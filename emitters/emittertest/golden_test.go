@@ -111,6 +111,25 @@ func TestCompareTree_ReportsAMissingAnExtraAndAChangedFile(t *testing.T) {
 	assert.Contains(t, recorder.errorf[0], "a.txt is not under")
 }
 
+// TestCompareTree_ReportsEveryFileWhereAFileAndADirectoryTradePlaces holds a
+// comparison to every file missing and extra where the tree holds a file at a
+// directory of an artifact's path, and a directory at an artifact's own.
+func TestCompareTree_ReportsEveryFileWhereAFileAndADirectoryTradePlaces(t *testing.T) {
+	// Not parallel: sets the shared -update flag.
+	setUpdate(t, false)
+	directory := t.TempDir()
+	writeTree(t, directory, map[string]string{"a": "a\n", "d/e/f.txt": "f\n"})
+	recorder, aborted := compareOn(directory, artifact("a/b.go", "b\n"), artifact("d", "d\n"), artifact("x/y/z.go", "z\n"))
+	require.False(t, aborted, "%q", recorder.fatalf)
+	require.Len(t, recorder.errorf, 5, "%q", recorder.errorf)
+	for index, want := range []string{
+		"a under " + directory + " is no artifact's path", "d/e/f.txt under " + directory + " is no artifact's path",
+		"a/b.go is not under", "d is not under", "x/y/z.go is not under",
+	} {
+		assert.Contains(t, recorder.errorf[index], want)
+	}
+}
+
 func TestCompareTree_RefusesABadCall(t *testing.T) {
 	// Not parallel: sets the shared -update flag.
 	for _, update := range []bool{false, true} {
@@ -166,10 +185,10 @@ func TestCompareTree_ReportsATreeItCannotRead(t *testing.T) {
 	for _, update := range []bool{false, true} {
 		setUpdate(t, update)
 		directory := t.TempDir()
-		writeTree(t, directory, map[string]string{"file": "f\n", "tree/dir/x.txt": "x\n", "linked/a.txt": "a\n"})
+		writeTree(t, directory, map[string]string{"file": "f\n", "linked/a.txt": "a\n"})
 		require.NoError(t, os.Symlink(filepath.Join(directory, "file"), filepath.Join(directory, "linked", "link")))
 
-		rows := []struct {
+		for _, tc := range []struct {
 			name      string
 			directory string
 			want      string
@@ -181,17 +200,7 @@ func TestCompareTree_ReportsATreeItCannotRead(t *testing.T) {
 				want: "walk " + filepath.Join(directory, "file", "sub") + ": "},
 			{name: "a link in the tree", directory: filepath.Join(directory, "linked"),
 				artifacts: []emitters.Artifact{artifact("link", "overwritten\n")}, want: "link is neither a directory nor a regular file"},
-		}
-		if !update {
-			rows = append(rows, struct {
-				name      string
-				directory string
-				want      string
-				artifacts []emitters.Artifact
-			}{name: "an artifact where a directory stands", directory: filepath.Join(directory, "tree"),
-				artifacts: []emitters.Artifact{artifact("dir", "d\n")}, want: "is a directory"})
-		}
-		for _, tc := range rows {
+		} {
 			recorder, aborted := compareOn(tc.directory, tc.artifacts...)
 			require.True(t, aborted, "%s, update %v", tc.name, update)
 			require.Len(t, recorder.fatalf, 1, tc.name)
@@ -220,9 +229,9 @@ func TestCompareTree_UpdateWritesTheTreeAndRemovesWhatItNoLongerHolds(t *testing
 		artifact("new/deep/y.txt", "y\n"), artifact("same.txt", "same\n"),
 	}
 
-	recorder, aborted := compareOn(directory, artifacts...)
-	require.False(t, aborted, "%q", recorder.fatalf)
-	assert.Empty(t, recorder.errorf)
+	// Through the function every target's golden test calls, not the one a
+	// recorder is handed: one that did nothing would pass on a tree that matches.
+	emittertest.CompareTree(t, directory, artifacts)
 	want := map[string]string{
 		"becomes/a/file.txt": "under what was a file\n", "changed.txt": "new\n",
 		"emptied": "a file where a directory was\n", "kept/new.txt": "k\n", "new/deep/y.txt": "y\n", "same.txt": "same\n",

@@ -22,8 +22,8 @@ import (
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
-// testingT is the part of testing.TB that Bind and CompareTree report
-// through, so a recording double reaches their failure branches.
+// testingT is the part of testing.TB that Bind and CompareTree report through,
+// the recorder of what each finds, so a double reaches their failure branches.
 type testingT interface {
 	Helper()
 	Failed() bool
@@ -57,22 +57,23 @@ func diskOperations() treeOperations {
 	return treeOperations{remove: os.Remove, mkdirAll: os.MkdirAll, writeFile: os.WriteFile}
 }
 
-// heldTree is what a tree holds: each regular file and each directory but the
-// tree itself, by its forward-slashed path relative to it.
+// heldTree is what a tree holds: the content of each regular file, and each
+// directory but the tree itself, by its forward-slashed path relative to it.
 type heldTree struct {
-	files, directories []string
+	files       map[string][]byte
+	directories []string
 }
 
 // compareTree is CompareTree against the testingT surface, updating through
 // operations. Its refusals come before the -update branch, so a bad call is
 // refused alike whether the tree is being compared or rewritten.
-func compareTree(testingT testingT, directory string, artifacts []emitters.Artifact, operations treeOperations) {
-	testingT.Helper()
+func compareTree(recorder testingT, directory string, artifacts []emitters.Artifact, operations treeOperations) {
+	recorder.Helper()
 	if directory == "" {
-		testingT.Fatalf("emittertest: compare tree: empty directory name")
+		recorder.Fatalf("emittertest: compare tree: empty directory name")
 	}
 	if err := emitters.CheckArtifacts(artifacts); err != nil {
-		testingT.Fatalf("emittertest: compare tree %s: %v", directory, err)
+		recorder.Fatalf("emittertest: compare tree %s: %v", directory, err)
 	}
 	generated := make(map[string][]byte, len(artifacts))
 	for _, artifact := range artifacts {
@@ -80,13 +81,13 @@ func compareTree(testingT testingT, directory string, artifacts []emitters.Artif
 	}
 	held, err := treeUnder(directory)
 	if err != nil {
-		testingT.Fatalf("emittertest: compare tree: %v", err)
+		recorder.Fatalf("emittertest: compare tree: %v", err)
 	}
 	if irtest.Update() {
-		updateTree(testingT, directory, generated, held, operations)
+		updateTree(recorder, directory, generated, held, operations)
 		return
 	}
-	compareFiles(testingT, directory, generated, held.files)
+	compareFiles(recorder, directory, generated, held.files)
 }
 
 // treeUnder returns what the tree under directory holds. A directory that does
@@ -95,9 +96,12 @@ func compareTree(testingT testingT, directory string, artifacts []emitters.Artif
 // such as a link, whose target a compare would read and an update write, are
 // errors naming it.
 func treeUnder(directory string) (heldTree, error) {
-	var held heldTree
-	err := fs.WalkDir(os.DirFS(directory), ".", func(name string, entry fs.DirEntry, err error) error {
+	held := heldTree{files: make(map[string][]byte)}
+	tree := os.DirFS(directory)
+	err := fs.WalkDir(tree, ".", func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {
+			// A tree not made yet holds nothing. An entry gone since its directory
+			// was listed, which no test times, is the tree changing as it is read.
 			if name == "." && errors.Is(err, fs.ErrNotExist) {
 				return fs.SkipAll
 			}
@@ -110,8 +114,8 @@ func treeUnder(directory string) (heldTree, error) {
 			}
 			return nil
 		case entry.Type().IsRegular():
-			held.files = append(held.files, name)
-			return nil
+			held.files[name], err = fs.ReadFile(tree, name)
+			return err
 		default:
 			return fmt.Errorf("%s is neither a directory nor a regular file", name)
 		}
@@ -123,26 +127,24 @@ func treeUnder(directory string) (heldTree, error) {
 }
 
 // compareFiles reports each file of held that generated does not name, then
-// each path of generated, in byte order, whose golden file is missing or holds
-// other bytes.
-func compareFiles(testingT testingT, directory string, generated map[string][]byte, held []string) {
-	testingT.Helper()
-	for _, relative := range held {
+// each path of generated, in byte order, that held does not list or whose
+// golden file holds other bytes. It asks the disk nothing, so a golden tree
+// with a file where an artifact needs a directory ends no comparison.
+func compareFiles(recorder testingT, directory string, generated, held map[string][]byte) {
+	recorder.Helper()
+	for _, relative := range slices.Sorted(maps.Keys(held)) {
 		if _, named := generated[relative]; !named {
-			testingT.Errorf("emittertest: %s under %s is no artifact's path; -update removes it", relative, directory)
+			recorder.Errorf("emittertest: %s under %s is no artifact's path; -update removes it", relative, directory)
 		}
 	}
 	for _, relative := range slices.Sorted(maps.Keys(generated)) {
-		golden, err := os.ReadFile(filepath.Join(directory, filepath.FromSlash(relative)))
-		if errors.Is(err, fs.ErrNotExist) {
-			testingT.Errorf("emittertest: %s is not under %s (run with -update to create)", relative, directory)
+		golden, isHeld := held[relative]
+		if !isHeld {
+			recorder.Errorf("emittertest: %s is not under %s (run with -update to create)", relative, directory)
 			continue
 		}
-		if err != nil {
-			testingT.Fatalf("emittertest: compare tree: %v", err)
-		}
 		if diff := gocmp.Diff(string(golden), string(generated[relative])); diff != "" {
-			testingT.Errorf("emittertest: golden mismatch for %s under %s (-golden +got); -update rewrites it:\n%s",
+			recorder.Errorf("emittertest: golden mismatch for %s under %s (-golden +got); -update rewrites it:\n%s",
 				relative, directory, diff)
 		}
 	}
@@ -153,10 +155,10 @@ func compareFiles(testingT testingT, directory string, generated map[string][]by
 // generated passes through, deepest first, so a file can take the place of a
 // directory it emptied, then writes each path, making the directories above it.
 // A test that has already failed writes and removes nothing.
-func updateTree(testingT testingT, directory string, generated map[string][]byte, held heldTree, operations treeOperations) {
-	testingT.Helper()
-	if testingT.Failed() {
-		testingT.Fatalf("emittertest: update tree %s: the test has already failed, so the tree is left as it was",
+func updateTree(recorder testingT, directory string, generated map[string][]byte, held heldTree, operations treeOperations) {
+	recorder.Helper()
+	if recorder.Failed() {
+		recorder.Fatalf("emittertest: update tree %s: the test has already failed, so the tree is left as it was",
 			directory)
 	}
 	kept := make(map[string]bool, len(generated))
@@ -165,26 +167,26 @@ func updateTree(testingT testingT, directory string, generated map[string][]byte
 			kept[above] = true
 		}
 	}
-	stale := slices.DeleteFunc(slices.Clone(held.files), func(file string) bool {
+	stale := slices.DeleteFunc(slices.Sorted(maps.Keys(held.files)), func(file string) bool {
 		_, named := generated[file]
 		return named
 	})
-	emptied := slices.DeleteFunc(slices.Clone(held.directories), func(dir string) bool { return kept[dir] })
+	emptied := slices.DeleteFunc(slices.Clone(held.directories), func(relative string) bool { return kept[relative] })
 	slices.SortFunc(emptied, func(a, b string) int {
 		return cmp.Or(cmp.Compare(strings.Count(b, "/"), strings.Count(a, "/")), strings.Compare(a, b))
 	})
 	for _, relative := range slices.Concat(stale, emptied) {
 		if err := operations.remove(filepath.Join(directory, filepath.FromSlash(relative))); err != nil {
-			testingT.Fatalf("emittertest: update tree: %v", err)
+			recorder.Fatalf("emittertest: update tree: %v", err)
 		}
 	}
 	for _, relative := range slices.Sorted(maps.Keys(generated)) {
 		name := filepath.Join(directory, filepath.FromSlash(relative))
 		if err := operations.mkdirAll(filepath.Dir(name), 0o755); err != nil {
-			testingT.Fatalf("emittertest: update tree: %v", err)
+			recorder.Fatalf("emittertest: update tree: %v", err)
 		}
 		if err := operations.writeFile(name, generated[relative], 0o644); err != nil {
-			testingT.Fatalf("emittertest: update tree: %v", err)
+			recorder.Fatalf("emittertest: update tree: %v", err)
 		}
 	}
 }

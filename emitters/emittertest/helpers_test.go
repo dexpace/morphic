@@ -40,8 +40,8 @@ func (r *recordingT) Errorf(format string, args ...any) {
 	r.failed = true
 }
 
-// runOn calls fn and reports whether it aborted through recordingT.Fatalf.
-func runOn(fn func()) (aborted bool) {
+// runOn calls helper and reports whether it aborted through recordingT.Fatalf.
+func runOn(helper func()) (aborted bool) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			if _, isAbort := recovered.(abort); !isAbort {
@@ -50,7 +50,7 @@ func runOn(fn func()) (aborted bool) {
 			aborted = true
 		}
 	}()
-	fn()
+	helper()
 	return false
 }
 
