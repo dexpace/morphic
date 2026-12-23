@@ -282,7 +282,7 @@ func runPipeline(
 	default:
 		warnCache(stderr, warning)
 	}
-	runOpts, err := generationOptions(ctx, request, engine.RunOptions{
+	runOptions, err := generationOptions(ctx, request, engine.RunOptions{
 		CompilerOptions: opts.settings,
 		DisablePasses:   opts.disabledPasses(),
 		FailOn:          engine.FailOn(opts.failOn),
@@ -299,7 +299,7 @@ func runPipeline(
 		return nil, 0, failure(err)
 	}
 
-	res, err = eng.Run(ctx, specPath, runOpts)
+	res, err = eng.Run(ctx, specPath, runOptions)
 	if err != nil {
 		warnAll(stderr, held)
 		return nil, 0, failure(err)

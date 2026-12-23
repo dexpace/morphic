@@ -27,7 +27,8 @@ the exit code and nothing else.
 configuration](emitters/contract/project.md) names, writing each target's files under its output
 root. It reads the triage file and the cache as the others do, then the project file `--project`
 names, then takes as its targets the `--target` values as given, or, where none is given, every key
-the project configures, in byte order. Every target is configured before the spec is read, so each
+the project configures, in byte order, a hidden target's among them, since a project that
+configures one names it. Every target is configured before the spec is read, so each
 of these is refused with exit `2` and the spec left unread: no `--project`; a project file that
 cannot be read or holds a project the [project rules](emitters/contract/project.md) refuse; a
 project configuring no target where no `--target` is given; a key given twice; a key no target has,
@@ -85,7 +86,7 @@ completes commands, flags, spec files by extension and a project file as a `.jso
 | `--min-severity error\|warning\|info` | all three | In text, write each finding rated at or above this severity, and count the rest (default `info`). Refused beside `--diagnostics-format json`. |
 | `--diagnostics-per-code-limit <n>` | all three | In text, write the first `<n>` findings of each code and severity, and count the rest (default `3`); `0` writes every one. Refused beside `--diagnostics-format json`. |
 | `--project <file>` | `generate` | The [project configuration](emitters/contract/project.md) to generate from: each target's output root and options, and the plan's policy. Required; a file that cannot be read, or holds a project the rules refuse, is refused with exit `2` before the spec is read. |
-| `--target <key>` | `generate` | Generate this target, which the project must configure. Repeatable, a key given twice refused; with none given, every target the project configures is generated. |
+| `--target <key>` | `generate` | Generate this target, which the project must configure. Repeatable, a key given twice refused; with none given, every target the project configures is generated, a hidden one included. |
 | `-o`, `--output <file>` | `compile` | Write IR JSON to `<file>` instead of stdout, compact rather than indented. |
 | `--pretty` | `compile` | Indent the JSON `--output` writes; stdout is indented either way. |
 | `--explain <json-pointer>` | `compile` | Instead of writing the document, report what compiling produced at this source coordinate: the type node the document holds there, the coordinates beneath it, each construct kept verbatim under `Unmodeled` at or beneath it with the node keeping it and its reason, and the diagnostics stamped at it, as their stages reported them. A node minted at a key naming no construct, as a variant distributed from an `allOf` entry's union (`…/allOf/-/<k>/…`), is listed under that key's path. A pass may replace or remove a node the compiler made, which `--disable-pass` shows. `''` is the whole document. Refused together with `--output`, which it would otherwise ignore. |
@@ -233,7 +234,7 @@ All three commands share them.
 |---|---|
 | `0` | Clean, or a help request; for `generate`, every target's plan was applied, a root whose plan drew an error rated below the threshold left as it was. |
 | `1` | The findings fail the run: a finding no triage rule accepted reached the `--fail-on` threshold, or the spec could not be lowered at all (an undecodable file, an unrecognized or unsupported format, a version no compiler claims). For `generate`, what its targets and the planning of their writes report is rated with the spec's findings, so a file it would overwrite fails the run too, and a run that fails writes nothing. |
-| `2` | The invocation or the filesystem was wrong, the run was stopped, or something inside morphic failed: a bad flag or argument, a spec, triage or project file that could not be read, a target no build has or a project does not configure, options a target refuses, an output or an output root that could not be written, a SIGINT, SIGTERM or SIGHUP that stopped the run, or a compiler, pass or target that broke its contract, which `--verify` also holds to the IR's invariants. Nothing in the spec's own contents leads to `2`. |
+| `2` | The invocation or the filesystem was wrong, the run was stopped, or something inside morphic failed: a bad flag or argument, a spec, triage or project file that could not be read, a target no build has or a project does not configure, options a target refuses, an output or an output root that could not be written, a SIGINT, SIGTERM or SIGHUP that stopped the run, or a compiler, pass or target that broke its contract; `--verify` also holds the compiler and the passes to the IR's invariants. Nothing in the spec's own contents leads to `2`. |
 
 One run can earn both `1` and `2`: a spec that reached the threshold, whose `-o` destination then
 refused the write. The verdict on the findings wins, so `1` always means a finding reached the

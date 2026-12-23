@@ -141,9 +141,11 @@ for _, planned := range res.Writes {
 
 Every target is configured before the spec is read, so a fault in the invocation costs no compile.
 `Targets` without a `Project` fails the run with `engine.ErrTargetsWithoutProject`, and each of
-these fails it too, the first that applies: a project `project.Validate` refuses; output roots that
-meet once read through the links their standing directories pass through, `project.ErrRootsShared`;
-a key named twice; then, key by key in byte order, a key no registered target has, with an error
+these fails it too, the first that applies: a finding in `ProjectFindings` that
+`project.CheckReport` does not admit, or that breaks the IR's rules for findings, a
+`*engine.VerifyError`; a project `project.Validate` refuses; output roots that meet once each is
+read through every link it passes through, one whose target is not made yet included, up to 40,
+`project.ErrRootsShared`; a key named twice; then, key by key in byte order, a key no registered target has, with an error
 wrapping `emitters.ErrUnknownTarget` that lists the targets a caller may name, or one the project
 does not configure, `emit.ErrNoConfiguration`; and only once every key passed, a configuration its
 target refuses. So no target is configured while a key is wrong. A run naming no target is the
@@ -170,7 +172,8 @@ no earlier run's target or write findings as its own.
 has none, so nothing it planned can be written. A plan is data and holds nothing open:
 `Planned.Root`, `Planned.Target`, and `Planned.Written`, `Planned.Pruned` and `Planned.Kept`, the
 paths of each kind in byte order, a temporary file an interrupted write recorded left out of the
-pruned, are what the CLI's summary reads. A plan that drew an error, such as a file in the root the
+pruned, are what the CLI's summary reads, with `Planned.Refused`, which tells a root left as it was
+because its plan drew an error from one already up to date: each list is empty in both. A plan that drew an error, such as a file in the root the
 target did not write and would overwrite, holds no write at all, so under the `none` threshold, or a
 triage rule rating that code below the threshold, the other roots are written and that one is left
 as it was. The codes a run that generates adds name no place in the spec, so a triage rule can rate

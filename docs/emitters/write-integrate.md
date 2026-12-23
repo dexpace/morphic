@@ -64,7 +64,10 @@ before any target runs, where two targets' roots are one directory or one holds 
 segment by segment under the path fold ([emit rules](emit/rules.md)), so `out` beside `Out` and
 `out` beside `out/go` are each refused, and once more with each root read through every link it
 passes through, one whose target is not made yet included, so a link leading one root into another
-is refused too, before either root stands. A root shared by two targets would make each one's
+is refused too, before either root stands. A root that is a link leading to nothing, or lies under
+one, is a Go error when its writes are planned, as a root under a file is: no write can make a
+directory at the link's own name, so the run would fail there once the roots before it were
+written. A root shared by two targets would make each one's
 files unlisted files in the other's way, and each one's manifest the other's.
 
 ## What the manifest records

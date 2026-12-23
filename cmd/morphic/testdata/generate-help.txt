@@ -51,8 +51,8 @@ Flags:
       --fail-on threshold                  exit 1 on a finding rated at or above this severity that no --triage rule accepted: error, warning or info; none exits 1 only when the spec lowered to no document (default error)
   -h, --help[=true|false]                  help for generate
       --min-severity severity              in text, write each finding at or above this severity, error, warning or info, and count the rest (default info)
-      --project string                     generate from this project file: each target's output root and options, and the plan's policy
+      --project file                       generate from this project file: each target's output root and options, and the plan's policy
       --skip-validate[=true|false]         alias for --disable-pass validate
-      --target stringArray                 generate this target, which the project must configure (repeatable); every target it configures when none is given
+      --target key                         generate this target, which the project must configure (repeatable); every target it configures when none is given
       --triage string                      rate or accept findings by code and place, as the rules this JSON file lists say
       --verify[=true|false]                check the IR each stage returns against the IR's invariants, and that no pass changes its input; for developing a stage, and slow

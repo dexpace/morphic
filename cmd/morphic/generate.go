@@ -61,8 +61,8 @@ const generateExample = `  # every target the project configures
 // generateOptions holds the values generate's flags parse into.
 type generateOptions struct {
 	specOptions
-	projectPath string
-	targets     []string
+	projectPath fileFlag
+	targets     targetFlag
 }
 
 // generateRequest is what generate hands the pipeline beside a spec's
@@ -91,10 +91,10 @@ func newGenerateCmd() *cobra.Command {
 
 	flags := cmd.Flags()
 	bindSpecFlags(flags, &opts.specOptions)
-	flags.StringVar(&opts.projectPath, "project", "",
+	flags.Var(&opts.projectPath, "project",
 		"generate from this project file: each target's output root and options, and the plan's policy")
 	flags.Lookup("project").Annotations = map[string][]string{cobra.BashCompFilenameExt: {"json"}}
-	flags.StringArrayVar(&opts.targets, "target", nil,
+	flags.Var(&opts.targets, "target",
 		"generate this target, which the project must configure (repeatable); every target it configures when none is given")
 	// No key is completed until a built-in target gives one to complete, and a
 	// file offered there would name no target. Registering fails only for a
@@ -123,7 +123,7 @@ func generateArgs(opts *generateOptions) cobra.PositionalArgs {
 // writes, so it writes nothing.
 func generateSpec(cmd *cobra.Command, specPath string, opts generateOptions) error {
 	ctx := cmd.Context()
-	request := &generateRequest{projectPath: opts.projectPath, commandPath: cmd.CommandPath(), targets: opts.targets}
+	request := &generateRequest{projectPath: string(opts.projectPath), commandPath: cmd.CommandPath(), targets: opts.targets}
 	res, code, err := runPipeline(ctx, specPath, opts.specOptions, request, cmd.ErrOrStderr())
 	if err != nil {
 		return err

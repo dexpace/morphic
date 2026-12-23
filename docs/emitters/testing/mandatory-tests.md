@@ -668,11 +668,11 @@ throughout these documents.
     again, the tree then an uninterrupted run's, with no empty directory the root did not hold, no
     temporary file, no pending manifest and no file reported as edited or in the way, and the run
     after it doing nothing, a run cut before its pending manifest landed being one that never ran
-    but for the temporary file the next run removes; a dropped path below a file such a cut leaves
-    removes nothing; so does a first generation over marked files no manifest lists, cut before it
-    replaced them, a run cut before it replaced an empty directory with a file whose path the next
-    generation drops, and a run cut once it replaced a directory `a/b` with a file `a/b`, whose next
-    run removes nothing above the dropped `a/b/x.go`; a pending manifest records no new digest at a
+    but for the temporary file the next run removes; so does a first generation over marked files no
+    manifest lists, cut before it replaced them, a run cut before it replaced an empty directory
+    with a file whose path the next generation drops, and a run cut once it replaced a directory
+    `a/b` with a file `a/b`, whose next run removes nothing above the dropped `a/b/x.go`; a dropped
+    path below a file such a cut leaves removes nothing; a pending manifest records no new digest at a
     path kept as its owner's, so a save of exactly those bytes after a cut run stays the owner's; a
     spec reformatted, one drawing a warning among them, is the same generation; a generated file
     edited outside its regions is reported `engine/file-edited` and neither overwritten nor pruned,
