@@ -117,8 +117,9 @@ func TestPlan_HoldsEachWritesBytes(t *testing.T) {
 }
 
 // TestPlan_RecordsWhatStoodAtEachPathItRead holds a plan to recording what it
-// read at each path a decision turned on, the reserved names among them, as
-// nothing, a file and its digest, a directory or a file above.
+// read at each path a decision turned on, the reserved names and the temporary
+// names it picked among them, as nothing, a file and its digest, a directory
+// or a file above.
 func TestPlan_RecordsWhatStoodAtEachPathItRead(t *testing.T) {
 	t.Parallel()
 	memory := newMemoryVolume(false)
@@ -135,6 +136,10 @@ func TestPlan_RecordsWhatStoodAtEachPathItRead(t *testing.T) {
 		"d":                           {Kind: "directory"},
 		"gone.go":                     {Kind: "none"},
 		"x/y.go":                      {Kind: "file above"},
+		".a.go0":                      {Kind: "none"},
+		".b.go0":                      {Kind: "none"},
+		".d0":                         {Kind: "none"},
+		".morphic.manifest.json0":     {Kind: "none"},
 	}, described.Observed)
 }
 

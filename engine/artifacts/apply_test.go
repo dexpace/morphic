@@ -124,6 +124,9 @@ func TestApply_RefusesARootChangedSinceItsPlan(t *testing.T) {
 		"a file under another spelling of a held path":    func(memory *memoryVolume) { memory.put("Kept.go", "mine") },
 		"a directory under another spelling of a new one": func(memory *memoryVolume) { memory.directory("New") },
 		"a file under another spelling of a dropped path": func(memory *memoryVolume) { memory.put("Dropped/x.go", "mine") },
+		"a file at a write's temporary name":              func(memory *memoryVolume) { memory.put(".kept.go0", "mine") },
+		"a file at the manifest's temporary name":         func(memory *memoryVolume) { memory.put(".morphic.manifest.json0", "mine") },
+		"a file folding as a write's temporary name":      func(memory *memoryVolume) { memory.put(".Kept.go0", "mine") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -135,6 +138,26 @@ func TestApply_RefusesARootChangedSinceItsPlan(t *testing.T) {
 			require.ErrorIs(t, err, artifacts.ErrRootMoved)
 			assert.Equal(t, before, memory.key(), "step 1 writes nothing")
 		})
+	}
+}
+
+// TestApply_KeepsAFileSavedAtATemporaryNameSinceItsPlan holds a file an owner
+// saves at a name a write's temporary file was to take, between the plan and
+// the run applying it, to staying theirs: the run is refused before its
+// pending manifest records that name as the generation's own, and the next
+// plan writes through another.
+func TestApply_KeepsAFileSavedAtATemporaryNameSinceItsPlan(t *testing.T) {
+	t.Parallel()
+	for _, kind := range volumes {
+		memory := newMemoryVolume(kind.joins)
+		plan := plannedOver(t, memory, map[string]string{"f.txt": "1"})
+		memory.put(".f.txt0", "mine")
+		require.ErrorIs(t, applyOn(context.Background(), memory, plan), artifacts.ErrRootMoved, kind.name)
+		assert.Zero(t, memory.operations, kind.name)
+
+		require.NoError(t, applyOn(context.Background(), memory, plannedOver(t, memory, map[string]string{"f.txt": "1"})), kind.name)
+		assert.Equal(t, "mine", string(memory.entries[".f.txt0"].content), kind.name)
+		assert.Equal(t, marked("1"), string(memory.entries["f.txt"].content), kind.name)
 	}
 }
 

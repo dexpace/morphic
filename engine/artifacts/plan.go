@@ -26,7 +26,8 @@ import (
 // builds one, so what applying it carries out is what was judged.
 type Planned struct {
 	// observed holds what stood at each path a decision turned on, the
-	// manifests' among them, which applying reads again.
+	// manifests' and each temporary name picked among them, which applying
+	// reads again.
 	observed map[string]observation
 	// spellings holds, by folded path, the entries standing under every
 	// spelling of a path a decision turned on, which applying lists again.
@@ -279,6 +280,11 @@ func (p *Planned) decide(judged *judgement, generation emitters.Generation, inpu
 	next := manifest.Manifest{
 		Schema: manifest.Schema, Target: string(generation.Target), Options: generation.Configuration.Version,
 		Inputs: inputs, Files: filesOf(judged.files),
+	}
+	// A name is picked because nothing is there, and the pending manifest then
+	// records it as the generation's own, whatever its bytes.
+	for _, temporary := range temporaries {
+		p.observed[temporary] = observation{kind: judged.view.resolve(temporary).kind}
 	}
 	record, forgotten := pendingRecord(judged, prior, pending, generation.Target, temporaries)
 	encoded, manifestErr := manifest.Encode(next)
