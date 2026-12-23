@@ -40,7 +40,8 @@ return output.ReplaceDocument(ctx, "api.ir.json", res.Document, output.Compact)
 reads every other document from disk as `Run` does. `RunSources` compiles sources already in memory:
 the first is the spec, every source is a document its references or its settings may name by its
 `Path`, and nothing else is read, so a spec split across files compiles without a file written.
-`RunDocument` runs the passes over a document already compiled, such as one decoded from a file.
+`RunDocument` runs the passes over a document already compiled, such as one decoded from a file,
+and then judges and generates targets as `Run` does.
 
 ## Output
 
@@ -89,13 +90,14 @@ and every diagnostic.
 
 `RunOptions.Triage` takes the [triage](cli.md#triage) rules, as `triage.Rule` values or read from a
 file by `engine.ReadTriage`; a rule `triage.NewRuleset` refuses fails the run with an error wrapping
-`triage.ErrInvalidRule` before the spec is read. `Result.Diagnostics` holds the findings as their
-stages reported them, as the document does, and `Result.Findings` the same findings as rated, index
-for index, each with the rule it met; `Result.UnusedRules` lists the rules that matched none, bar
-those the run stopped short of the findings of, as [the CLI's](cli.md#triage) are. The rules are
-applied once the run is in hand, so a cached run is rated by the rules of the run it answers.
-`report.WriteText` renders the findings as the CLI's text does, and `report.WriteJSON` as its JSON
-report.
+`triage.ErrInvalidRule` before the spec is read. `Result.Diagnostics` holds the run's findings as
+their stages reported them — `Result.Document.Diagnostics` keeps the compile and pass findings,
+which lead it, while a generating run appends its own findings to `Result.Diagnostics` alone — and
+`Result.Findings` holds the same findings as rated, index for index, each with the rule it met;
+`Result.UnusedRules` lists the rules that matched none, bar those the run stopped short of the
+findings of, as [the CLI's](cli.md#triage) are. The rules are applied once the run is in hand, so a
+cached run is rated by the rules of the run it answers. `report.WriteText` renders the findings as
+the CLI's text does, and `report.WriteJSON` as its JSON report.
 
 ## Generating
 

@@ -29,14 +29,14 @@ type spyT struct {
 func (r *spyT) Helper()      { r.helperCalls++ }
 func (r *spyT) Failed() bool { return r.failed }
 
-func (r *spyT) Fatalf(format string, args ...any) {
-	r.fatalf = append(r.fatalf, fmt.Sprintf(format, args...))
+func (r *spyT) Fatalf(format string, arguments ...any) {
+	r.fatalf = append(r.fatalf, fmt.Sprintf(format, arguments...))
 	r.failed = true
 	panic(abort{})
 }
 
-func (r *spyT) Errorf(format string, args ...any) {
-	r.errorf = append(r.errorf, fmt.Sprintf(format, args...))
+func (r *spyT) Errorf(format string, arguments ...any) {
+	r.errorf = append(r.errorf, fmt.Sprintf(format, arguments...))
 	r.failed = true
 }
 

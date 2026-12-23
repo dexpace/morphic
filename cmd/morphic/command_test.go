@@ -85,11 +85,11 @@ func TestValidateCmd_DefinesEveryFlag(t *testing.T) {
 func TestGenerateCmd_DefinesEveryFlag(t *testing.T) {
 	t.Parallel()
 
-	cmd := newGenerateCmd()
-	assert.ElementsMatch(t, generateFlagNames, flagNames(cmd),
+	command := newGenerateCmd()
+	assert.ElementsMatch(t, generateFlagNames, flagNames(command),
 		"generateFlagNames must be exactly the flags the constructor defines")
-	assert.Empty(t, cmd.Flags().Lookup("project").DefValue, "no project is assumed")
-	assert.Empty(t, cmd.Flags().Lookup("target").DefValue, "no target is named by default")
+	assert.Empty(t, command.Flags().Lookup("project").DefValue, "no project is assumed")
+	assert.Empty(t, command.Flags().Lookup("target").DefValue, "no target is named by default")
 }
 
 // TestSpecFlags_SharedFlagsAgree pins that the flags every spec-taking command

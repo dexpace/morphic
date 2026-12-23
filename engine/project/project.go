@@ -91,7 +91,7 @@ func Decode(raw []byte, directory string) (Project, []ir.Diagnostic, error) {
 		return Project{}, nil, err
 	}
 	decoded := Project{Plan: policy, Targets: targets}
-	if err := Validate(decoded); err != nil {
+	if err = Validate(decoded); err != nil {
 		return Project{}, nil, err
 	}
 	return decoded, append(report, planReport...), nil

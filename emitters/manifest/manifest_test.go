@@ -432,36 +432,54 @@ func TestEncode_RefusesWhatDecodeRefuses(t *testing.T) {
 // most 64 characters of it.
 const maxMessageBytes = 256
 
-// oversized is a string no message may quote whole.
-var oversized = strings.Repeat("a", 1<<16)
+// oversizedHead and oversizedTail mark the ends of oversized, so a message
+// quoting its tail keeps oversizedTail and drops oversizedHead, and one
+// quoting its prefix keeps oversizedHead and drops oversizedTail.
+const (
+	oversizedHead = "head-marker"
+	oversizedTail = "tail-marker"
+)
 
-// TestEncode_QuotesABoundedPrefixOfWhatItRefuses holds each message quoting a
-// manifest's path or digest to a bounded prefix of it, so an oversized one
-// cannot size the message.
-func TestEncode_QuotesABoundedPrefixOfWhatItRefuses(t *testing.T) {
+// oversized is a string no message may quote whole, with distinct head and
+// tail markers.
+var oversized = oversizedHead + strings.Repeat("a", 1<<16) + oversizedTail
+
+// TestEncode_QuotesWhatItRefusesWithinBounds holds each message refusing an
+// oversized path or digest to a bounded length: paths and temporary files are
+// quoted by their bounded tail through pathquote.Quote, and digests by their
+// bounded prefix (%.64q), so an oversized value cannot size the message.
+func TestEncode_QuotesWhatItRefusesWithinBounds(t *testing.T) {
 	t.Parallel()
 	rows := []struct {
 		name   string
+		want   string
+		prefix bool
 		mutate func(*manifest.Manifest)
 	}{
-		{name: "path holding a backslash", mutate: func(value *manifest.Manifest) {
+		{name: "path holding a backslash", want: "contains a backslash", mutate: func(value *manifest.Manifest) {
 			value.Files[0].Path = oversized + `\`
 		}},
-		{name: "path not clean", mutate: func(value *manifest.Manifest) { value.Files[0].Path = oversized + "/" }},
-		{name: "path not local", mutate: func(value *manifest.Manifest) { value.Files[0].Path = "/" + oversized }},
-		{name: "path under a reserved name", mutate: func(value *manifest.Manifest) {
+		{name: "path not clean", want: "is not clean", mutate: func(value *manifest.Manifest) {
+			value.Files[0].Path = oversized + "/"
+		}},
+		{name: "path not local", want: "is absolute", mutate: func(value *manifest.Manifest) {
+			value.Files[0].Path = "/" + oversized
+		}},
+		{name: "path under a reserved name", want: "uses a reserved manifest name", mutate: func(value *manifest.Manifest) {
 			value.Files[0].Path = manifest.FileName + "/" + oversized
 		}},
-		{name: "duplicate path", mutate: func(value *manifest.Manifest) {
+		{name: "duplicate path", want: "duplicate path", mutate: func(value *manifest.Manifest) {
 			value.Files = []manifest.File{{Path: oversized, Digest: digestAlpha}, {Path: oversized, Digest: digestBeta}}
 		}},
-		{name: "path with a short digest", mutate: func(value *manifest.Manifest) {
+		{name: "path with a short digest", want: "has invalid digest", mutate: func(value *manifest.Manifest) {
 			value.Files[0] = manifest.File{Path: oversized, Digest: "sha256:"}
 		}},
-		{name: "path with a digest holding a non-hex letter", mutate: func(value *manifest.Manifest) {
+		{name: "path with a digest holding a non-hex letter", want: "has invalid digest", mutate: func(value *manifest.Manifest) {
 			value.Files[0] = manifest.File{Path: oversized, Digest: "sha256:" + strings.Repeat("a", 63) + "g"}
 		}},
-		{name: "long digest", mutate: func(value *manifest.Manifest) { value.Files[0].Digest = "sha256:" + oversized }},
+		{name: "long digest", want: "has invalid digest", prefix: true, mutate: func(value *manifest.Manifest) {
+			value.Files[0].Digest = "sha256:" + oversized
+		}},
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
@@ -470,7 +488,18 @@ func TestEncode_QuotesABoundedPrefixOfWhatItRefuses(t *testing.T) {
 			row.mutate(&value)
 			_, err := manifest.Encode(value)
 			require.Error(t, err)
-			assert.Less(t, len(err.Error()), maxMessageBytes)
+			message := err.Error()
+			assert.Less(t, len(message), maxMessageBytes)
+			assert.Contains(t, message, row.want)
+			if row.prefix {
+				assert.Contains(t, message, `"sha256:`+oversizedHead)
+				assert.NotContains(t, message, `"…`)
+				assert.NotContains(t, message, oversizedTail)
+				return
+			}
+			assert.Contains(t, message, `"…`)
+			assert.Contains(t, message, oversizedTail)
+			assert.NotContains(t, message, oversizedHead)
 		})
 	}
 }

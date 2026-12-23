@@ -23,20 +23,20 @@ import (
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
-// recursiveDoc returns a fresh document of a model that holds itself and one
-// it holds, with a source and a diagnostic of its own.
-func recursiveDoc() *ir.Document {
+// recursiveDocument returns a fresh document of a model that holds itself and
+// one it holds, with a source and a diagnostic of its own.
+func recursiveDocument() *ir.Document {
 	node := irtest.ModelOf("type/node", func(model *ir.Model) {
 		model.Properties = []ir.Property{{
 			ID: "type/node/next", Name: ir.NamingFor("next"), Type: ir.TypeRef{Target: "type/node"},
 		}}
 	})
-	doc := irtest.DocOf(node, irtest.ModelOf("type/leaf", nil))
-	doc.IRVersion = ir.IRVersion
-	doc.Name = "nodes"
-	doc.Sources = []ir.SourceInfo{{Path: "nodes.yaml"}}
-	doc.Diagnostics = []ir.Diagnostic{ir.NewDiagnostic(ir.SeverityInfo, "test/note", "a note", ir.Provenance{})}
-	return doc
+	document := irtest.DocOf(node, irtest.ModelOf("type/leaf", nil))
+	document.IRVersion = ir.IRVersion
+	document.Name = "nodes"
+	document.Sources = []ir.SourceInfo{{Path: "nodes.yaml"}}
+	document.Diagnostics = []ir.Diagnostic{ir.NewDiagnostic(ir.SeverityInfo, "test/note", "a note", ir.Provenance{})}
+	return document
 }
 
 // generateLog records the input each target's generator was handed, by key.
@@ -75,16 +75,16 @@ func TestRun_HandsEveryTargetFactsAndAPlanOfTheDocument(t *testing.T) {
 	t.Parallel()
 	var log generateLog
 	configured := configuredOf(t, log.fake("b"), log.fake("a"), log.fake("c"))
-	doc := recursiveDoc()
+	document := recursiveDocument()
 
-	result, err := emit.Run(t.Context(), configured, doc)
+	result, err := emit.Run(t.Context(), configured, document)
 	require.NoError(t, err)
 	require.Len(t, log.inputs, 3)
 	assert.Equal(t, []emitters.TargetKey{"a", "b", "c"}, log.keys, "targets generate in byte order of key")
 
 	first := log.inputs[0]
 	for index, input := range log.inputs {
-		assert.Same(t, doc, input.Doc, "target %d is handed the document itself", index)
+		assert.Same(t, document, input.Doc, "target %d is handed the document itself", index)
 		assert.Same(t, first.Facts, input.Facts, "target %d shares the one facts index", index)
 		assert.Same(t, first.Plan, input.Plan, "target %d shares the one plan", index)
 	}
@@ -95,7 +95,7 @@ func TestRun_HandsEveryTargetFactsAndAPlanOfTheDocument(t *testing.T) {
 	assert.Equal(t, configured.Policy(), first.Plan.Policy, "the plan is built under the project's policy")
 	assert.Equal(t, first.Plan.Version, result.PlanVersion)
 
-	digest, err := plan.DocumentDigest(recursiveDoc())
+	digest, err := plan.DocumentDigest(recursiveDocument())
 	require.NoError(t, err)
 	assert.Equal(t, digest, result.DocumentDigest)
 }
@@ -110,12 +110,12 @@ func TestRun_ReturnsEachGenerationAndThePlansFindingsFirst(t *testing.T) {
 	var log generateLog
 	configured := configuredOf(t, log.fake("b"), log.fake("a"))
 	planNote := ir.NewDiagnostic(ir.SeverityInfo, "emitters/plan/note", "planned", ir.Provenance{Source: ir.NoSource})
-	build := func(doc *ir.Document, facts *irfacts.DocumentFacts, policy plan.Policy) (*plan.Plan, []ir.Diagnostic) {
-		built, diagnostics := plan.Build(doc, facts, policy)
+	build := func(document *ir.Document, facts *irfacts.DocumentFacts, policy plan.Policy) (*plan.Plan, []ir.Diagnostic) {
+		built, diagnostics := plan.Build(document, facts, policy)
 		return built, append(diagnostics, planNote)
 	}
 
-	result, err := emit.RunBuiltBy(t.Context(), configured, recursiveDoc(), build)
+	result, err := emit.RunBuiltBy(t.Context(), configured, recursiveDocument(), build)
 	require.NoError(t, err)
 	require.Len(t, result.Generations, 2)
 	assert.Equal(t, emitters.TargetKey("a"), result.Generations[0].Target)
@@ -129,30 +129,30 @@ func TestRun_ReturnsEachGenerationAndThePlansFindingsFirst(t *testing.T) {
 func TestRun_LeavesTheDocumentAsItFoundIt(t *testing.T) {
 	t.Parallel()
 	var log generateLog
-	doc := recursiveDoc()
-	_, err := emit.Run(t.Context(), configuredOf(t, log.fake("a"), log.fake("b")), doc)
+	document := recursiveDocument()
+	_, err := emit.Run(t.Context(), configuredOf(t, log.fake("a"), log.fake("b")), document)
 	require.NoError(t, err)
-	assert.Empty(t, cmp.Diff(recursiveDoc(), doc), "the run wrote the document (-want +got)")
+	assert.Empty(t, cmp.Diff(recursiveDocument(), document), "the run wrote the document (-want +got)")
 }
 
 func TestRun_RefusesWhatItCannotRun(t *testing.T) {
 	t.Parallel()
 	done, cancel := context.WithCancel(t.Context())
 	cancel()
-	unencodable := recursiveDoc()
+	unencodable := recursiveDocument()
 	unencodable.Name = "not UTF-8: \xff"
 	for _, tc := range []struct {
 		name     string
 		done     bool
 		zero     bool
-		doc      *ir.Document
+		document *ir.Document
 		want     error
 		contains string
 	}{
-		{name: "a done context", done: true, doc: recursiveDoc(), want: context.Canceled},
-		{name: "the zero Configured", zero: true, doc: recursiveDoc(), contains: "zero Configured"},
-		{name: "a nil document", doc: nil, contains: "nil document"},
-		{name: "a document with no digest", doc: unencodable, contains: "invalid UTF-8"},
+		{name: "a done context", done: true, document: recursiveDocument(), want: context.Canceled},
+		{name: "the zero Configured", zero: true, document: recursiveDocument(), contains: "zero Configured"},
+		{name: "a nil document", document: nil, contains: "nil document"},
+		{name: "a document with no digest", document: unencodable, contains: "invalid UTF-8"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -165,7 +165,7 @@ func TestRun_RefusesWhatItCannotRun(t *testing.T) {
 			if tc.done {
 				ctx = done
 			}
-			result, err := emit.Run(ctx, configured, tc.doc)
+			result, err := emit.Run(ctx, configured, tc.document)
 			require.Error(t, err)
 			if tc.want != nil {
 				assert.ErrorIs(t, err, tc.want)
@@ -181,7 +181,7 @@ func TestRun_RefusesANilContext(t *testing.T) {
 	t.Parallel()
 	var log generateLog
 	var noContext context.Context
-	result, err := emit.Run(noContext, configuredOf(t, log.fake("a")), recursiveDoc())
+	result, err := emit.Run(noContext, configuredOf(t, log.fake("a")), recursiveDocument())
 	require.ErrorContains(t, err, "nil context")
 	assert.Empty(t, cmp.Diff(emit.Result{}, result), "(-want +got)")
 	assert.Empty(t, log.keys)
@@ -190,18 +190,18 @@ func TestRun_RefusesANilContext(t *testing.T) {
 func TestRun_RefusesAPlanWithNoVersion(t *testing.T) {
 	t.Parallel()
 	var log generateLog
-	build := func(doc *ir.Document, facts *irfacts.DocumentFacts, policy plan.Policy) (*plan.Plan, []ir.Diagnostic) {
-		built, diagnostics := plan.Build(doc, facts, policy)
+	build := func(document *ir.Document, facts *irfacts.DocumentFacts, policy plan.Policy) (*plan.Plan, []ir.Diagnostic) {
+		built, diagnostics := plan.Build(document, facts, policy)
 		built.Version = ""
 		return built, diagnostics
 	}
-	result, err := emit.RunBuiltBy(t.Context(), configuredOf(t, log.fake("a")), recursiveDoc(), build)
+	result, err := emit.RunBuiltBy(t.Context(), configuredOf(t, log.fake("a")), recursiveDocument(), build)
 	require.ErrorContains(t, err, "has no version")
 	assert.Empty(t, cmp.Diff(emit.Result{}, result), "(-want +got)")
 	assert.Empty(t, log.keys)
 
 	noPlan := func(*ir.Document, *irfacts.DocumentFacts, plan.Policy) (*plan.Plan, []ir.Diagnostic) { return nil, nil }
-	result, err = emit.RunBuiltBy(t.Context(), configuredOf(t, log.fake("a")), recursiveDoc(), noPlan)
+	result, err = emit.RunBuiltBy(t.Context(), configuredOf(t, log.fake("a")), recursiveDocument(), noPlan)
 	require.ErrorContains(t, err, "has no version", "no plan is refused as a plan with no version, not a panic")
 	assert.Empty(t, cmp.Diff(emit.Result{}, result), "(-want +got)")
 	assert.Empty(t, log.keys)
@@ -213,7 +213,7 @@ func TestRun_EndsAtATargetsBreach(t *testing.T) {
 	panicking := emittertest.Fake{Key: "a", Generate: func(context.Context, emitters.EmitterInput) emitters.EmitterOutput {
 		panic("the target breaks")
 	}}
-	result, err := emit.Run(t.Context(), configuredOf(t, panicking, log.fake("b")), recursiveDoc())
+	result, err := emit.Run(t.Context(), configuredOf(t, panicking, log.fake("b")), recursiveDocument())
 	require.ErrorIs(t, err, emitters.ErrContract)
 	assert.Empty(t, cmp.Diff(emit.Result{}, result), "no result (-want +got)")
 	assert.Empty(t, log.keys, "no target after the breach generates")
@@ -230,7 +230,7 @@ func TestRun_StopsAtACancelAtEveryCheck(t *testing.T) {
 	for left := range checks + 1 {
 		var log generateLog
 		ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
-		result, err := emit.Run(ctx, configuredOf(t, log.fake("a"), log.fake("b")), recursiveDoc())
+		result, err := emit.Run(ctx, configuredOf(t, log.fake("a"), log.fake("b")), recursiveDocument())
 		if left == checks {
 			require.NoError(t, err)
 			assert.False(t, ctx.Refused(), "the run asks the context %d times", checks)

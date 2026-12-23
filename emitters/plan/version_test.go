@@ -17,10 +17,10 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// digestOf returns doc's digest, requiring it to be one.
-func digestOf(t *testing.T, doc *ir.Document) string {
+// digestOf returns document's digest, requiring it to be one.
+func digestOf(t *testing.T, document *ir.Document) string {
 	t.Helper()
-	digest, err := plan.DocumentDigest(doc)
+	digest, err := plan.DocumentDigest(document)
 	require.NoError(t, err)
 	require.Len(t, digest, 64, "a SHA-256 in hexadecimal")
 	return digest
@@ -55,23 +55,23 @@ func TestDocumentDigest_IsWhatThePlansVersionHashes(t *testing.T) {
 	t.Parallel()
 	policy, err := plan.DefaultPolicy(1)
 	require.NoError(t, err)
-	doc := widgetDoc()
-	digest, err := hex.DecodeString(digestOf(t, doc))
+	document := widgetDoc()
+	digest, err := hex.DecodeString(digestOf(t, document))
 	require.NoError(t, err)
 	require.Len(t, digest, sha256.Size)
 	policyJSON, err := json.Marshal(policy, ir.CanonicalOptions())
 	require.NoError(t, err)
 	want := sha256.Sum256(append(digest, policyJSON...))
 
-	assert.Equal(t, hex.EncodeToString(want[:]), build(t, doc, policy).Version,
+	assert.Equal(t, hex.EncodeToString(want[:]), build(t, document, policy).Version,
 		"the version hashes the digest's 32 bytes, then the policy's canonical JSON")
 }
 
 func TestDocumentDigest_WritesNotItsDocument(t *testing.T) {
 	t.Parallel()
-	doc := widgetDoc()
-	digestOf(t, doc)
-	assert.Empty(t, cmp.Diff(widgetDoc(), doc), "digesting wrote the document (-want +got)")
+	document := widgetDoc()
+	digestOf(t, document)
+	assert.Empty(t, cmp.Diff(widgetDoc(), document), "digesting wrote the document (-want +got)")
 }
 
 func TestDocumentDigest_RefusesWhatHasNoDigest(t *testing.T) {

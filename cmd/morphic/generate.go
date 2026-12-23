@@ -76,42 +76,42 @@ type generateRequest struct {
 // newGenerateCmd builds the generate subcommand: validate's flags, and the
 // project and the targets it generates.
 func newGenerateCmd() *cobra.Command {
-	var opts generateOptions
-	cmd := &cobra.Command{
+	var options generateOptions
+	command := &cobra.Command{
 		Use:     "generate <spec-file> --project <file>",
 		Short:   "generate the targets a project configures from an API spec",
 		Long:    withFormats(generateLong),
 		Example: generateExample,
-		Args:    generateArgs(&opts),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return generateSpec(cmd, args[0], opts)
+		Args:    generateArgs(&options),
+		RunE: func(command *cobra.Command, arguments []string) error {
+			return generateSpec(command, arguments[0], options)
 		},
 		ValidArgsFunction: completeSpecFile,
 	}
 
-	flags := cmd.Flags()
-	bindSpecFlags(flags, &opts.specOptions)
-	flags.Var(&opts.projectPath, "project",
+	flags := command.Flags()
+	bindSpecFlags(flags, &options.specOptions)
+	flags.Var(&options.projectPath, "project",
 		"generate from this project file: each target's output root and options, and the plan's policy")
 	flags.Lookup("project").Annotations = map[string][]string{cobra.BashCompFilenameExt: {"json"}}
-	flags.Var(&opts.targets, "target",
+	flags.Var(&options.targets, "target",
 		"generate this target, which the project must configure (repeatable); every target it configures when none is given")
 	// No key is completed until a built-in target gives one to complete, and a
 	// file offered there would name no target. Registering fails only for a
 	// flag this function did not define, a programmer's error.
-	cobra.CheckErr(cmd.RegisterFlagCompletionFunc("target", cobra.NoFileCompletions))
-	return cmd
+	cobra.CheckErr(command.RegisterFlagCompletionFunc("target", cobra.NoFileCompletions))
+	return command
 }
 
 // generateArgs checks generate's arguments: what every spec-taking command
 // takes, then that --project names the project to generate from.
-func generateArgs(opts *generateOptions) cobra.PositionalArgs {
-	return func(cmd *cobra.Command, args []string) error {
-		if err := specArgs(cmd, args); err != nil {
+func generateArgs(options *generateOptions) cobra.PositionalArgs {
+	return func(command *cobra.Command, arguments []string) error {
+		if err := specArgs(command, arguments); err != nil {
 			return err
 		}
-		if opts.projectPath == "" {
-			return misuse(cmd, "generate requires --project, the project file naming each target's output root and options")
+		if options.projectPath == "" {
+			return misuse(command, "generate requires --project, the project file naming each target's output root and options")
 		}
 		return nil
 	}
@@ -121,17 +121,17 @@ func generateArgs(opts *generateOptions) cobra.PositionalArgs {
 // configures, then writes each target's root the run planned, and returns the
 // error that ends the run with its exit code. A run its verdict failed has no
 // writes, so it writes nothing.
-func generateSpec(cmd *cobra.Command, specPath string, opts generateOptions) error {
-	ctx := cmd.Context()
-	request := &generateRequest{projectPath: string(opts.projectPath), commandPath: cmd.CommandPath(), targets: opts.targets}
-	res, code, err := runPipeline(ctx, specPath, opts.specOptions, request, cmd.ErrOrStderr())
+func generateSpec(command *cobra.Command, specPath string, options generateOptions) error {
+	ctx := command.Context()
+	request := &generateRequest{projectPath: string(options.projectPath), commandPath: command.CommandPath(), targets: options.targets}
+	result, code, err := runPipeline(ctx, specPath, options.specOptions, request, command.ErrOrStderr())
 	if err != nil {
 		return err
 	}
-	if res == nil {
+	if result == nil {
 		return exitWith(code)
 	}
-	if err := applyWrites(ctx, cmd.ErrOrStderr(), opts.format, res.Writes); err != nil {
+	if err = applyWrites(ctx, command.ErrOrStderr(), options.format, result.Writes); err != nil {
 		return err
 	}
 	return exitWith(code)
@@ -166,15 +166,15 @@ func summary(planned artifacts.Planned) string {
 		len(planned.Written()), len(planned.Pruned()), len(planned.Kept()), root)
 }
 
-// generationOptions returns opts with what request asks a run to generate:
+// generationOptions returns options with what request asks a run to generate:
 // the project its file holds, its upgrade report, and the targets, those
 // --target names as given or, where it names none, every key the project
 // configures in byte order. A nil request generates nothing. A project file
 // the engine refuses, and one configuring no target where none is named, are
 // errors ending the run before the spec is read.
-func generationOptions(ctx context.Context, request *generateRequest, opts engine.RunOptions) (engine.RunOptions, error) {
+func generationOptions(ctx context.Context, request *generateRequest, options engine.RunOptions) (engine.RunOptions, error) {
 	if request == nil {
-		return opts, nil
+		return options, nil
 	}
 	configured, report, err := engine.ReadProject(ctx, request.projectPath)
 	if err != nil {
@@ -191,6 +191,6 @@ func generationOptions(ctx context.Context, request *generateRequest, opts engin
 		return engine.RunOptions{}, &usageError{path: request.commandPath, err: fmt.Errorf(
 			"the project file %q configures no target, and no --target names one", request.projectPath)}
 	}
-	opts.Targets, opts.Project, opts.ProjectFindings = targets, &configured, report
-	return opts, nil
+	options.Targets, options.Project, options.ProjectFindings = targets, &configured, report
+	return options, nil
 }

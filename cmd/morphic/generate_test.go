@@ -37,13 +37,13 @@ const generatedHeader = "// " + emitters.GeneratedMarker + ". DO NOT EDIT.\n"
 // artifactsOf returns each of files, a path to its body, as an artifact
 // marked on its first line.
 func artifactsOf(files map[string]string) emitters.EmitterOutput {
-	var out emitters.EmitterOutput
+	var output emitters.EmitterOutput
 	for _, path := range slices.Sorted(maps.Keys(files)) {
-		out.Artifacts = append(out.Artifacts, emitters.Artifact{
+		output.Artifacts = append(output.Artifacts, emitters.Artifact{
 			Path: path, Content: []byte(generatedHeader + files[path]), Header: emitters.HeaderFirstLine,
 		})
 	}
-	return out
+	return output
 }
 
 // writingTarget returns a stable target keyed key generating each of files.
@@ -88,12 +88,12 @@ func projectWith(t *testing.T, keys ...emitters.TargetKey) (path, directory stri
 	return path, directory
 }
 
-// generate runs the CLI's generate under ctx with args after the spec and
+// generate runs the CLI's generate under ctx with arguments after the spec and
 // returns its exit code, stdout and stderr.
-func generate(ctx context.Context, spec string, args ...string) (code int, stdout, stderr string) {
-	var out, errs bytes.Buffer
-	code = run(ctx, append([]string{"generate", spec}, args...), &out, &errs)
-	return code, out.String(), errs.String()
+func generate(ctx context.Context, spec string, arguments ...string) (code int, stdout, stderr string) {
+	var stdoutBuffer, stderrBuffer bytes.Buffer
+	code = run(ctx, append([]string{"generate", spec}, arguments...), &stdoutBuffer, &stderrBuffer)
+	return code, stdoutBuffer.String(), stderrBuffer.String()
 }
 
 // tree returns every file under root, by its slash-separated path, at its
@@ -213,9 +213,9 @@ func TestGenerate_RefusesTheInvocation(t *testing.T) {
 	empty, _ := projectWith(t)
 	broken := writeFile(t, "broken.json", `{"version":1,"targets":{}}`)
 	for _, tc := range []struct {
-		name string
-		args []string
-		want string
+		name      string
+		arguments []string
+		want      string
 	}{
 		{"no project", nil, "generate requires --project"},
 		{"a missing project file", []string{"--project", filepath.Join(t.TempDir(), "none.json")}, "read project file"},
@@ -228,7 +228,7 @@ func TestGenerate_RefusesTheInvocation(t *testing.T) {
 		{"options a target refuses", []string{"--project", configured, "--target", "picky"}, errOptionsRefused.Error()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			code, stdout, stderr := generate(t.Context(), spec, tc.args...)
+			code, stdout, stderr := generate(t.Context(), spec, tc.arguments...)
 			assert.Equal(t, exitFailure, code, stderr)
 			assert.Empty(t, stdout)
 			assert.Contains(t, stderr, tc.want)
@@ -338,9 +338,9 @@ func TestGenerate_StopsAtASignalAndTheNextRunHeals(t *testing.T) {
 	spec := writeFile(t, "spec.yaml", testspec.Tiny)
 
 	counted := &ctxtest.Countdown{Context: t.Context(), Left: 1 << 30}
-	project, _ := projectWith(t, "go", "ts")
-	code, _, stderr := generate(counted, spec, "--project", project)
-	require.Equal(t, 0, code, stderr)
+	probeProject, _ := projectWith(t, "go", "ts")
+	probeCode, _, probeStderr := generate(counted, spec, "--project", probeProject)
+	require.Equal(t, 0, probeCode, probeStderr)
 
 	duringWrites := 0
 	for left := range counted.Calls {

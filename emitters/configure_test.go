@@ -363,7 +363,7 @@ func TestConfigure_RefusesATargetErrorWhoseChainNeverEnds(t *testing.T) {
 			t.Parallel()
 			registry := registryOf(t, stubEmitter{target: "go", capabilities: stable, err: tc.refusal})
 
-			bound, diags, err := registry.Configure("go", []byte(emptyObject))
+			bound, diagnostics, err := registry.Configure("go", []byte(emptyObject))
 
 			require.ErrorIs(t, err, emitters.ErrContract)
 			assert.EqualError(t, err, fmt.Sprintf(
@@ -371,7 +371,7 @@ func TestConfigure_RefusesATargetErrorWhoseChainNeverEnds(t *testing.T) {
 				emitters.MaxErrorsWrapped, tc.text))
 			assert.NotErrorIs(t, err, emitters.ErrUnknownTarget, "and the breach's own chain ends")
 			assert.Zero(t, bound)
-			assert.Nil(t, diags)
+			assert.Nil(t, diagnostics)
 		})
 	}
 }

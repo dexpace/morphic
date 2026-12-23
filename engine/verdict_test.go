@@ -486,15 +486,15 @@ func TestEngine_RunRefusesAnUnknownSeverityWhateverItIsRated(t *testing.T) {
 func TestRun_RefusesAnUnknownSeverityBeforeItGenerates(t *testing.T) {
 	t.Parallel()
 	var recorded generated
-	eng := generatingEngine(t, recorded.fake("a"))
-	doc := &ir.Document{IRVersion: ir.IRVersion, Diagnostics: []ir.Diagnostic{
+	runner := generatingEngine(t, recorded.fake("a"))
+	document := &ir.Document{IRVersion: ir.IRVersion, Diagnostics: []ir.Diagnostic{
 		ir.NewDiagnostic("fatal", "x/finding", "m", ir.Provenance{Source: ir.NoSource}),
 	}}
-	res, err := eng.RunDocument(t.Context(), doc, engine.RunOptions{
+	result, err := runner.RunDocument(t.Context(), document, engine.RunOptions{
 		Project: projectOf(t, "a"), Targets: []emitters.TargetKey{"a"}, DisablePasses: []string{engine.ValidatePass},
 	})
 	require.ErrorIs(t, err, engine.ErrUnknownSeverity)
-	assert.Nil(t, res)
+	assert.Nil(t, result)
 	assert.Empty(t, recorded.keys)
 }
 

@@ -30,9 +30,9 @@ func writeProject(t *testing.T, directory, text string) string {
 	return path
 }
 
-// realDir returns a directory of the test's own with its links resolved, as
-// a project file's directory is located.
-func realDir(t *testing.T) string {
+// realDirectory returns a directory of the test's own with its links resolved,
+// as a project file's directory is located.
+func realDirectory(t *testing.T) string {
 	t.Helper()
 	directory, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
@@ -41,7 +41,7 @@ func realDir(t *testing.T) string {
 
 func TestReadProject_ResolvesOutputsBesideTheFile(t *testing.T) {
 	t.Parallel()
-	directory := realDir(t)
+	directory := realDirectory(t)
 	got, report, err := engine.ReadProject(t.Context(), writeProject(t, directory, projectText))
 	require.NoError(t, err)
 	assert.Empty(t, report)
@@ -50,16 +50,16 @@ func TestReadProject_ResolvesOutputsBesideTheFile(t *testing.T) {
 
 func TestReadProject_LocatesAProjectAsASpecIsLocated(t *testing.T) {
 	t.Parallel()
-	resolved := realDir(t)
+	resolved := realDirectory(t)
 	writeProject(t, resolved, projectText)
 
-	linkedDir := filepath.Join(realDir(t), "linked")
-	require.NoError(t, os.Symlink(resolved, linkedDir))
-	got, _, err := engine.ReadProject(t.Context(), filepath.Join(linkedDir, "project.json"))
+	linkedDirectory := filepath.Join(realDirectory(t), "linked")
+	require.NoError(t, os.Symlink(resolved, linkedDirectory))
+	got, _, err := engine.ReadProject(t.Context(), filepath.Join(linkedDirectory, "project.json"))
 	require.NoError(t, err)
 	assert.Equal(t, filepath.Join(resolved, "sdk", "go"), got.Targets["go"].Output, "its directory's links are resolved")
 
-	beside := realDir(t)
+	beside := realDirectory(t)
 	link := filepath.Join(beside, "project.json")
 	require.NoError(t, os.Symlink(filepath.Join(resolved, "project.json"), link))
 	got, _, err = engine.ReadProject(t.Context(), link)
@@ -136,7 +136,7 @@ func TestReadProject_TakesAFileAtTheBound(t *testing.T) {
 	t.Parallel()
 	text := projectText + string(bytes.Repeat([]byte(" "), engine.MaxProjectBytes-len(projectText)))
 	require.Len(t, text, engine.MaxProjectBytes)
-	got, _, err := engine.ReadProject(t.Context(), writeProject(t, realDir(t), text))
+	got, _, err := engine.ReadProject(t.Context(), writeProject(t, realDirectory(t), text))
 	require.NoError(t, err)
 	assert.Len(t, got.Targets, 1)
 }

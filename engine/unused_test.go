@@ -44,13 +44,13 @@ func TestRun_NamesUnusedEveryRuleOfACodeTheCompileReports(t *testing.T) {
 	}
 	var recorded generated
 
-	res, err := generatingEngine(t, recorded.fake("a")).RunDocument(t.Context(), errorDocument(), engine.RunOptions{
+	result, err := generatingEngine(t, recorded.fake("a")).RunDocument(t.Context(), errorDocument(), engine.RunOptions{
 		Project: projectOf(t, "a"), Targets: []emitters.TargetKey{"a"}, Triage: rules,
 	})
 	require.NoError(t, err)
-	require.True(t, res.Failed, "the compile stops generation")
-	named := make([]string, 0, len(res.UnusedRules))
-	for _, rule := range res.UnusedRules {
+	require.True(t, result.Failed, "the compile stops generation")
+	named := make([]string, 0, len(result.UnusedRules))
+	for _, rule := range result.UnusedRules {
 		named = append(named, rule.Code)
 	}
 	assert.Equal(t, compile, named)
@@ -83,9 +83,9 @@ func declaredCodes(t *testing.T, patterns ...string) []string {
 	require.NoError(t, err)
 	var codes []string
 	for _, pkg := range pkgs {
-		for constDecl := range pkg.Objects[*types.Const]() {
-			if constDecl.Exported() && strings.HasPrefix(constDecl.Name(), "Code") && constDecl.Val().Kind() == constant.String {
-				codes = append(codes, constant.StringVal(constDecl.Val()))
+		for declaredConstant := range pkg.Objects[*types.Const]() {
+			if declaredConstant.Exported() && strings.HasPrefix(declaredConstant.Name(), "Code") && declaredConstant.Val().Kind() == constant.String {
+				codes = append(codes, constant.StringVal(declaredConstant.Val()))
 			}
 		}
 	}

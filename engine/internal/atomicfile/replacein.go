@@ -111,14 +111,14 @@ func replaceInDirectory(ctx context.Context, directory *os.Root, base, temporary
 	if err != nil {
 		return fmt.Errorf("create %q: %w", temporary, err)
 	}
-	if err := fillAndClose(created, exists, permissions, fill); err != nil {
+	if err = fillAndClose(created, exists, permissions, fill); err != nil {
 		return errors.Join(err, directory.Remove(temporary))
 	}
 	// The last point a cancellation can stop the replace: the rename publishes.
-	if err := ctx.Err(); err != nil {
+	if err = ctx.Err(); err != nil {
 		return errors.Join(err, directory.Remove(temporary))
 	}
-	if err := operations.rename(directory, temporary, base); err != nil {
+	if err = operations.rename(directory, temporary, base); err != nil {
 		return errors.Join(fmt.Errorf("rename %q over it: %w", temporary, pathquote.WithoutPath(err)), directory.Remove(temporary))
 	}
 	return nil

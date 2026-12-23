@@ -23,11 +23,11 @@ import (
 // the document, its facts and its plan.
 func inputOf(t *testing.T) emitters.EmitterInput {
 	t.Helper()
-	doc := &ir.Document{IRVersion: ir.IRVersion}
-	facts := irfacts.New(doc)
-	built, diagnostics := plan.Build(doc, facts, plan.Policy{})
+	document := &ir.Document{IRVersion: ir.IRVersion}
+	facts := irfacts.New(document)
+	built, diagnostics := plan.Build(document, facts, plan.Policy{})
 	require.Empty(t, diagnostics)
-	return emitters.EmitterInput{Doc: doc, Facts: facts, Plan: built}
+	return emitters.EmitterInput{Doc: document, Facts: facts, Plan: built}
 }
 
 // configured registers target and configures it with raw through the checked

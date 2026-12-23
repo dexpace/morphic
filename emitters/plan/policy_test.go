@@ -96,7 +96,7 @@ func TestDecodePolicy_ReadsAConfigurationOverItsVersionsDefaults(t *testing.T) {
 		`{"version":1,"firstPage":1}`:     json.ErrUnknownName,
 		`{"version":1,"OpenEnums":false}`: json.ErrUnknownName,
 	} {
-		got, stated, report, err := plan.DecodePolicy([]byte(raw))
+		got, stated, report, err = plan.DecodePolicy([]byte(raw))
 		require.ErrorIs(t, err, want, raw)
 		assert.Zero(t, stated, raw)
 		assert.Empty(t, report, raw)

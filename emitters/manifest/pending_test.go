@@ -392,29 +392,31 @@ func TestDecodePending_ReportsTheFirstBadKnownPathInByteOrder(t *testing.T) {
 	}
 }
 
-// TestEncodePending_QuotesABoundedPrefixOfWhatItRefuses holds each message
-// quoting a known path or a temporary file to a bounded prefix of it, so an
-// oversized one cannot size the message.
-func TestEncodePending_QuotesABoundedPrefixOfWhatItRefuses(t *testing.T) {
+// TestEncodePending_QuotesWhatItRefusesByItsTail holds each message quoting a
+// known path or a temporary file to its bounded tail through pathquote.Quote
+// (while digests are quoted by their bounded prefix via %.64q), so an
+// oversized value cannot size the message.
+func TestEncodePending_QuotesWhatItRefusesByItsTail(t *testing.T) {
 	t.Parallel()
 	rows := []struct {
 		name   string
+		want   string
 		mutate func(*manifest.Pending)
 	}{
-		{name: "known path with no digest", mutate: func(value *manifest.Pending) {
+		{name: "known path with no digest", want: "has no digest", mutate: func(value *manifest.Pending) {
 			value.Known, value.TemporaryFiles = map[string][]string{oversized: nil}, nil
 		}},
-		{name: "known path repeating a digest", mutate: func(value *manifest.Pending) {
+		{name: "known path repeating a digest", want: "repeats digest", mutate: func(value *manifest.Pending) {
 			value.Known, value.TemporaryFiles = map[string][]string{oversized: {digestAlpha, digestAlpha}}, nil
 		}},
-		{name: "duplicate temporary file", mutate: func(value *manifest.Pending) {
+		{name: "duplicate temporary file", want: "duplicate temporary file", mutate: func(value *manifest.Pending) {
 			value.Known = map[string][]string{oversized: {digestAlpha}}
 			value.TemporaryFiles = []string{"." + oversized + "1", "." + oversized + "1"}
 		}},
-		{name: "temporary file with no dot", mutate: func(value *manifest.Pending) {
+		{name: "temporary file with no dot", want: "must start with a dot", mutate: func(value *manifest.Pending) {
 			value.TemporaryFiles = []string{oversized}
 		}},
-		{name: "temporary file beside no known path", mutate: func(value *manifest.Pending) {
+		{name: "temporary file beside no known path", want: "matches no known path", mutate: func(value *manifest.Pending) {
 			value.TemporaryFiles = []string{"." + oversized}
 		}},
 	}
@@ -425,7 +427,12 @@ func TestEncodePending_QuotesABoundedPrefixOfWhatItRefuses(t *testing.T) {
 			row.mutate(&value)
 			_, err := manifest.EncodePending(value)
 			require.Error(t, err)
-			assert.Less(t, len(err.Error()), maxMessageBytes)
+			message := err.Error()
+			assert.Less(t, len(message), maxMessageBytes)
+			assert.Contains(t, message, row.want)
+			assert.Contains(t, message, `"…`)
+			assert.Contains(t, message, oversizedTail)
+			assert.NotContains(t, message, oversizedHead)
 		})
 	}
 }

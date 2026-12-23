@@ -1138,16 +1138,16 @@ func TestWithCache_AHitIsTheCompileOverTheCorpus(t *testing.T) {
 func TestRun_AnswersFromTheCacheAndStillGenerates(t *testing.T) {
 	t.Parallel()
 	var recorded generated
-	eng, counter := cachedEngine(t, newMemoryCache(), "b1", engine.WithEmitters(recorded.fake("a").Emitter()))
+	runner, counter := cachedEngine(t, newMemoryCache(), "b1", engine.WithEmitters(recorded.fake("a").Emitter()))
 	spec := writeSpec(t, testspec.Tiny)
-	opts := engine.RunOptions{
+	options := engine.RunOptions{
 		Project: projectOf(t, "a"), ProjectFindings: []ir.Diagnostic{behind(project.CodeProjectBehind)},
 		Targets: []emitters.TargetKey{"a"},
 	}
 
-	compiled, err := eng.Run(t.Context(), spec, opts)
+	compiled, err := runner.Run(t.Context(), spec, options)
 	require.NoError(t, err)
-	cached, err := eng.Run(t.Context(), spec, opts)
+	cached, err := runner.Run(t.Context(), spec, options)
 	require.NoError(t, err)
 	assert.EqualValues(t, 1, counter.compiles.Load(), "the second run is answered from the cache")
 	assert.Equal(t, []emitters.TargetKey{"a", "a"}, recorded.keys, "and still generates")

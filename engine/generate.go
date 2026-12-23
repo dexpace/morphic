@@ -77,34 +77,34 @@ type generation struct {
 // they pass through, before emit.Configure binds each target; so a caller's
 // malformed input is refused rather than ignored, and the root a run writes
 // is the root it held apart.
-func (e *Engine) prepareGeneration(opts RunOptions) (generation, error) {
-	if opts.Project == nil {
+func (e *Engine) prepareGeneration(options RunOptions) (generation, error) {
+	if options.Project == nil {
 		switch {
-		case len(opts.Targets) > 0:
+		case len(options.Targets) > 0:
 			return generation{}, ErrTargetsWithoutProject
-		case len(opts.ProjectFindings) > 0:
+		case len(options.ProjectFindings) > 0:
 			return generation{}, errProjectFindingsWithoutProject
 		}
 		return generation{}, nil
 	}
-	if err := project.CheckReport(opts.ProjectFindings); err != nil {
+	if err := project.CheckReport(options.ProjectFindings); err != nil {
 		return generation{}, fmt.Errorf("engine: %w", err)
 	}
-	findings := cloneProjectFindings(opts.ProjectFindings)
+	findings := cloneProjectFindings(options.ProjectFindings)
 	if violations := irverify.VerifyFindings(findings, nil); len(violations) > 0 {
 		return generation{}, &VerifyError{Stage: "project report", Violations: violations, Findings: true}
 	}
-	if err := project.Validate(*opts.Project); err != nil {
+	if err := project.Validate(*options.Project); err != nil {
 		return generation{}, fmt.Errorf("engine: %w", err)
 	}
-	if len(opts.Targets) == 0 {
+	if len(options.Targets) == 0 {
 		return generation{}, nil
 	}
-	cleaned := withRoots(*opts.Project, filepath.Clean)
+	cleaned := withRoots(*options.Project, filepath.Clean)
 	if err := project.Validate(withRoots(cleaned, throughLinks)); err != nil {
 		return generation{}, fmt.Errorf("engine: the output roots, read through the links they pass through: %w", err)
 	}
-	bound, err := emit.Configure(e.targets, cleaned, opts.Targets)
+	bound, err := emit.Configure(e.targets, cleaned, options.Targets)
 	if err != nil {
 		return generation{}, fmt.Errorf("engine: %w", err)
 	}
@@ -126,7 +126,7 @@ func cloneProjectFindings(findings []ir.Diagnostic) []ir.Diagnostic {
 	return cloned
 }
 
-// generate judges res, the run's compile, and for a run naming targets
+// generate judges result, the run's compile, and for a run naming targets
 // generates them where that verdict, over the findings the compile and the
 // passes left alone, did not fail it (docs/emitters/contract/registry.md): a
 // run it fails is the compile it was, naming no rule unused that only
@@ -135,8 +135,8 @@ func cloneProjectFindings(findings []ir.Diagnostic) []ir.Diagnostic {
 // target's writes reports, in that order, and is judged once more over the
 // whole list; only a run that verdict leaves passing keeps its Writes. The
 // document keeps its own findings.
-func (e *Engine) generate(ctx context.Context, res *Result, planValue plan) (*Result, error) {
-	gated, err := planValue.judge(res)
+func (e *Engine) generate(ctx context.Context, result *Result, planValue plan) (*Result, error) {
+	gated, err := planValue.judge(result)
 	if err != nil || !planValue.generation.generates {
 		return gated, err
 	}

@@ -71,9 +71,9 @@ func Configure(registry *emitters.Registry, configured project.Project, targets 
 
 	bound := Configured{policy: configured.Plan, targets: make([]emitters.Bound, 0, len(keys))}
 	for index, key := range keys {
-		target, report, err := registry.Configure(key, configured.Targets[key].Options)
-		if err != nil {
-			return Configured{}, err
+		target, report, configureErr := registry.Configure(key, configured.Targets[key].Options)
+		if configureErr != nil {
+			return Configured{}, configureErr
 		}
 		bound.targets = append(bound.targets, target)
 		bound.findings = append(bound.findings, lifecycleWarnings(key, lifecycles[index])...)
