@@ -335,22 +335,43 @@ func TestCheckReport_AdmitsOnlyTheUpgradeReports(t *testing.T) {
 	behind := func(code string) ir.Diagnostic {
 		return ir.NewDiagnostic(ir.SeverityInfo, code, "moved", ir.Provenance{Source: ir.NoSource})
 	}
+	emptyRelated := behind(project.CodeProjectBehind)
+	emptyRelated.Related = make([]ir.Related, 0, 2)
 	require.NoError(t, project.CheckReport(nil))
 	require.NoError(t, project.CheckReport([]ir.Diagnostic{
-		behind(project.CodeProjectBehind), behind(plan.CodePolicyBehind), behind(project.CodeProjectBehind),
+		behind(project.CodeProjectBehind), behind(plan.CodePolicyBehind), emptyRelated,
 	}))
 
 	warning := behind(plan.CodePolicyBehind)
 	warning.Severity = ir.SeverityWarning
 	sourced := behind(project.CodeProjectBehind)
 	sourced.Provenance.Source = 0
-	for name, finding := range map[string]ir.Diagnostic{
-		"another code":   behind("engine/other"),
-		"a target's":     behind("emitters/go/options-behind"),
-		"a warning":      warning,
-		"a named source": sourced,
+	namedNode := behind(project.CodeProjectBehind)
+	namedNode.Provenance.Node = "operation/listPets"
+	longNode := behind(plan.CodePolicyBehind)
+	longNode.Provenance.Node = strings.Repeat("x", 100) + "/tail"
+	withRelated := behind(plan.CodePolicyBehind)
+	withRelated.Related = []ir.Related{
+		{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: "operation/listPets"}},
+	}
+	for _, tc := range []struct {
+		name     string
+		finding  ir.Diagnostic
+		contains string
+	}{
+		{name: "another code", finding: behind("engine/other"), contains: "no upgrade report's code"},
+		{name: "a target's", finding: behind("emitters/go/options-behind"), contains: "no upgrade report's code"},
+		{name: "a warning", finding: warning, contains: "not info"},
+		{name: "a named source", finding: sourced, contains: "not ir.NoSource"},
+		{name: "a named node", finding: namedNode, contains: `names node "operation/listPets", where a project report reads no document`},
+		{name: "a long node quoted by its tail", finding: longNode, contains: strconv.Quote("…" + strings.Repeat("x", 58) + "/tail")},
+		{name: "related entries", finding: withRelated, contains: "carries 1 related entries, where a project report names no place in a document"},
 	} {
-		err := project.CheckReport([]ir.Diagnostic{behind(project.CodeProjectBehind), finding})
-		require.ErrorContains(t, err, "finding 1", name)
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := project.CheckReport([]ir.Diagnostic{behind(project.CodeProjectBehind), tc.finding})
+			require.ErrorContains(t, err, "finding 1")
+			assert.ErrorContains(t, err, tc.contains)
+		})
 	}
 }

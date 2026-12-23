@@ -8,12 +8,14 @@ import (
 
 	"github.com/dexpace/morphic/emitters/plan"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/pathquote"
 )
 
 // CheckReport holds findings a caller hands a run beside a project to what
-// Decode reports: info findings naming no source, coded CodeProjectBehind or
-// plan.CodePolicyBehind. Anything else is the caller's mistake, refused with
-// an error naming the first finding that breaks it.
+// Decode reports: info findings naming no source, no node and no related
+// entries, coded CodeProjectBehind or plan.CodePolicyBehind. Anything else is
+// the caller's mistake, refused with an error naming the first finding that
+// breaks it.
 func CheckReport(findings []ir.Diagnostic) error {
 	for index, finding := range findings {
 		switch {
@@ -23,6 +25,12 @@ func CheckReport(findings []ir.Diagnostic) error {
 			return fmt.Errorf("project report: finding %d is of severity %.64q, not info", index, finding.Severity)
 		case finding.Provenance.Source != ir.NoSource:
 			return fmt.Errorf("project report: finding %d names source %d, not ir.NoSource", index, finding.Provenance.Source)
+		case finding.Provenance.Node != "":
+			return fmt.Errorf("project report: finding %d names node %s, where a project report reads no document",
+				index, pathquote.Quote(finding.Provenance.Node))
+		case len(finding.Related) > 0:
+			return fmt.Errorf("project report: finding %d carries %d related entries, where a project report names no place in a document",
+				index, len(finding.Related))
 		}
 	}
 	return nil

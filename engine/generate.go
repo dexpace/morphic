@@ -90,7 +90,8 @@ func (e *Engine) prepareGeneration(opts RunOptions) (generation, error) {
 	if err := project.CheckReport(opts.ProjectFindings); err != nil {
 		return generation{}, fmt.Errorf("engine: %w", err)
 	}
-	if violations := irverify.VerifyFindings(opts.ProjectFindings, nil); len(violations) > 0 {
+	findings := cloneProjectFindings(opts.ProjectFindings)
+	if violations := irverify.VerifyFindings(findings, nil); len(violations) > 0 {
 		return generation{}, &VerifyError{Stage: "project report", Violations: violations, Findings: true}
 	}
 	if err := project.Validate(*opts.Project); err != nil {
@@ -108,9 +109,21 @@ func (e *Engine) prepareGeneration(opts RunOptions) (generation, error) {
 		return generation{}, fmt.Errorf("engine: %w", err)
 	}
 	return generation{
-		bound: bound, project: cleaned, projectFindings: slices.Clone(opts.ProjectFindings),
+		bound: bound, project: cleaned, projectFindings: findings,
 		generates: true,
 	}, nil
+}
+
+// cloneProjectFindings returns a copy of findings with every Related slice
+// cleared. project.CheckReport has already held each entry's Related slice to
+// length zero, so clearing it breaks any spare backing-array capacity the
+// caller retains.
+func cloneProjectFindings(findings []ir.Diagnostic) []ir.Diagnostic {
+	cloned := slices.Clone(findings)
+	for index := range cloned {
+		cloned[index].Related = nil
+	}
+	return cloned
 }
 
 // generate judges res, the run's compile, and for a run naming targets

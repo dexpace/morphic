@@ -54,7 +54,7 @@ func createExclusive(directory *os.Root, temporary string, permissions fs.FileMo
 // made at name's mode, or 0666 narrowed by the umask, filled, synced, closed
 // and renamed over name; a failure removes it. ctx is asked before the
 // creation and the rename. It syncs no directory, follows a link to a directory
-// inside the root, replaces a link at name only where its target shares its
+// inside the root, replaces a link at name only where its target lies under its
 // directory, and leaves other hard links the old content. Its errors leave
 // name out, for the caller to quote.
 func ReplaceIn(ctx context.Context, root *os.Root, name, temporary string, fill func(io.Writer) error) error {

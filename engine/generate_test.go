@@ -145,6 +145,12 @@ func TestRun_RefusesAGenerationBeforeTheSpecIsRead(t *testing.T) {
 	}}
 	pointed := behind(project.CodeProjectBehind)
 	pointed.Provenance.Pointer = "/version"
+	namedNode := behind(project.CodeProjectBehind)
+	namedNode.Provenance.Node = "operation/listPets"
+	withRelated := behind(plan.CodePolicyBehind)
+	withRelated.Related = []ir.Related{
+		{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: "operation/listPets"}},
+	}
 	shared := projectOf(t, "a")
 	shared.Targets["b"] = project.Target{Output: filepath.Join(shared.Targets["a"].Output, "b"), Options: jsontext.Value(`{}`)}
 	relative := projectOf(t, "a")
@@ -181,6 +187,12 @@ func TestRun_RefusesAGenerationBeforeTheSpecIsRead(t *testing.T) {
 		{name: "a report of another code",
 			opts:     engine.RunOptions{Project: projectOf(t, "a"), ProjectFindings: []ir.Diagnostic{behind("x/y")}},
 			contains: "no upgrade report's code"},
+		{name: "a report naming a node",
+			opts:     engine.RunOptions{Project: projectOf(t, "a"), ProjectFindings: []ir.Diagnostic{namedNode}},
+			contains: "names node"},
+		{name: "a report carrying related entries",
+			opts:     engine.RunOptions{Project: projectOf(t, "a"), ProjectFindings: []ir.Diagnostic{withRelated}},
+			contains: "related entries"},
 		{name: "a report breaking the IR's rules",
 			opts:     engine.RunOptions{Project: projectOf(t, "a"), ProjectFindings: []ir.Diagnostic{pointed}},
 			contains: "project report"},
@@ -432,22 +444,45 @@ func TestRun_GatesAtTheRunsOwnThresholdAndRules(t *testing.T) {
 }
 
 // TestRun_KeepsTheProjectsReportItWasHanded holds the run to the report it
-// checked: a caller writing the slice it handed in while the run generates
-// changes nothing the run reports or judges.
+// checked: a caller writing the slice or the spare capacity of a finding's
+// empty Related slice while the run configures or generates changes nothing
+// the run reports or judges.
 func TestRun_KeepsTheProjectsReportItWasHanded(t *testing.T) {
 	t.Parallel()
-	report := []ir.Diagnostic{behind(project.CodeProjectBehind)}
-	rewriting := emittertest.Fake{Key: "a", Generate: func(context.Context, emitters.EmitterInput) emitters.EmitterOutput {
-		report[0] = ir.NewDiagnostic(ir.SeverityError, "x/unchecked", "written after the check", ir.Provenance{Source: ir.NoSource})
-		return emitters.EmitterOutput{Diagnostics: []ir.Diagnostic{nothingWritten("a")}}
-	}}
+	first := behind(project.CodeProjectBehind)
+	first.Related = make([]ir.Related, 0, 4)
+	second := behind(plan.CodePolicyBehind)
+	second.Related = make([]ir.Related, 0, 4)
+	firstBacking := first.Related[:1]
+	secondBacking := second.Related[:1]
+	report := []ir.Diagnostic{first, second}
+	poison := ir.Related{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: "type/mutated"}}
+	rewriting := emittertest.Fake{
+		Key: "a",
+		Configure: func([]byte) (emitters.Configuration, []ir.Diagnostic, error) {
+			firstBacking[0] = poison
+			report[0] = ir.NewDiagnostic(ir.SeverityError, "x/unchecked", "written during configure", ir.Provenance{Source: ir.NoSource})
+			return emitters.Configuration{Version: 1, Canonical: "{}"}, nil, nil
+		},
+		Generate: func(context.Context, emitters.EmitterInput) emitters.EmitterOutput {
+			secondBacking[0] = poison
+			report[1] = ir.NewDiagnostic(ir.SeverityError, "x/unchecked", "written during generate", ir.Provenance{Source: ir.NoSource})
+			return emitters.EmitterOutput{Diagnostics: []ir.Diagnostic{nothingWritten("a")}}
+		},
+	}
 	res, err := generatingEngine(t, rewriting).RunDocument(t.Context(), &ir.Document{IRVersion: ir.IRVersion},
 		engine.RunOptions{Project: projectOf(t, "a"), ProjectFindings: report, Targets: []emitters.TargetKey{"a"}})
 	require.NoError(t, err)
 	assert.False(t, res.Failed, "a finding nothing checked fails no run")
-	assert.True(t, slices.ContainsFunc(res.Diagnostics, func(finding ir.Diagnostic) bool {
-		return finding.Code == project.CodeProjectBehind
-	}), "the report as it was checked is reported")
+	for _, code := range []string{project.CodeProjectBehind, plan.CodePolicyBehind} {
+		index := slices.IndexFunc(res.Diagnostics, func(finding ir.Diagnostic) bool {
+			return finding.Code == code
+		})
+		require.NotEqual(t, -1, index, "the report as it was checked is reported (%s)", code)
+		got := res.Diagnostics[index]
+		assert.Empty(t, cmp.Diff(behind(code), got), "(-want +got)")
+		assert.Zero(t, cap(got.Related), "zero capacity guarantees no backing-array aliasing (%s)", code)
+	}
 }
 
 // TestRun_GatesOnTheDocumentsFindingsAlone holds the gate to the findings the
