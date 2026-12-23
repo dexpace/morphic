@@ -151,7 +151,7 @@ func refuseRecord(name string, read record, err error, stated string, target emi
 	case err != nil:
 		refuse(name, CodeManifestUnreadable, "is no manifest: "+barrier.Line(err))
 	case stated != string(target):
-		refuse(name, CodeManifestForeign, fmt.Sprintf("is target %.64q's, not %.64q's", stated, string(target)))
+		refuse(name, CodeManifestForeign, fmt.Sprintf("is target %.64q's, not %q's", stated, target))
 	}
 }
 

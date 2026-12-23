@@ -450,7 +450,7 @@ func TestPlan_QuotesALongRootByItsTail(t *testing.T) {
 	memory.put("b.go", "mine")
 	err = artifacts.ApplyOn(context.Background(), memory.opener(), refuseToCreate, plan)
 	require.ErrorIs(t, err, artifacts.ErrRootMoved)
-	assert.ErrorContains(t, err, "apply go under "+tail+": ")
+	assert.ErrorContains(t, err, `apply "go" under `+tail+": ")
 
 	_, findings, err = artifacts.PlanOn(context.Background(), memory.opener(), long+"/\xff", generation(map[string]string{"b.go": "1"}), inputs)
 	require.NoError(t, err)

@@ -15,6 +15,7 @@ import (
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/emitters/manifest"
 	"github.com/dexpace/morphic/pathfold"
+	"github.com/dexpace/morphic/pathquote"
 )
 
 // pathRuleCase is a generation whose paths break a rule over paths, and the
@@ -51,7 +52,7 @@ func generateAt(t *testing.T, paths []string) (emitters.Generation, error) {
 // atPath returns the words a breach of artifact index at artifactPath opens
 // with: its index and its path, quoted.
 func atPath(index int, artifactPath string) string {
-	return fmt.Sprintf("artifact %d path %s: ", index, emitters.QuoteBounded(artifactPath))
+	return fmt.Sprintf("artifact %d path %s: ", index, pathquote.Quote(artifactPath))
 }
 
 // atSegment returns the words a breach of a segment rule opens with: the

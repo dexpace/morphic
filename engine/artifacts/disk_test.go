@@ -5,6 +5,7 @@ package artifacts_test
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/dexpace/morphic/emitters/manifest"
 	"github.com/dexpace/morphic/engine/artifacts"
+	"github.com/dexpace/morphic/pathquote"
 )
 
 // writeTree writes each file of files under directory, making each directory
@@ -68,7 +70,8 @@ func TestPlan_OnDiskRefusesARootThatIsAFile(t *testing.T) {
 	root := filepath.Join(directory, "sdk")
 	_, findings, err := artifacts.Plan(context.Background(), root, generation(nil), inputs)
 	require.ErrorContains(t, err, "not a directory")
-	assert.Equal(t, 1, strings.Count(err.Error(), root), "the root is named once: %v", err)
+	assert.Equal(t, 1, strings.Count(err.Error(), pathquote.Quote(root)), "the root is named once: %v", err)
+	assert.Equal(t, 1, strings.Count(err.Error(), "sdk"), "and not again in the system's error: %v", err)
 	assert.Nil(t, findings)
 
 	long := filepath.Join(directory, strings.Repeat("d", 200))
@@ -160,3 +163,51 @@ func TestReadDir_HoldsAListingToItsBound(t *testing.T) {
 	_, err = artifacts.ReadDirOfRoot(directory, "gone", 3)
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
+
+// occupiedTemporary is a volume over the disk where each temporary file's
+// name is taken as the write reaches it, past applying's own check.
+type occupiedTemporary struct {
+	artifacts.Volume
+	root string
+}
+
+func (v occupiedTemporary) Replace(ctx context.Context, name, temporary string, content []byte) error {
+	if name != manifest.PendingName {
+		if err := os.WriteFile(filepath.Join(v.root, filepath.Dir(name), temporary), nil, 0o644); err != nil {
+			return err
+		}
+	}
+	return v.Volume.Replace(ctx, name, temporary, content)
+}
+
+// TestApply_OnDiskNamesEachPathOnceWithinItsBound holds a root applying cannot
+// make, one it cannot open and a write that fails on a real disk to naming
+// each path once, by its tail: the system's error, and the atomic replace's,
+// would spell a long one again, whole.
+func TestApply_OnDiskNamesEachPathOnceWithinItsBound(t *testing.T) {
+	t.Parallel()
+	directory, long := t.TempDir(), strings.Repeat("d", 200)
+	held := generation(map[string]string{long + "/f.txt": "1"})
+
+	under := filepath.Join(directory, long, "sdk")
+	plan, _, err := artifacts.Plan(context.Background(), under, held, inputs)
+	require.NoError(t, err)
+	writeTree(t, directory, map[string]string{long: "a file"})
+	err = artifacts.Apply(context.Background(), plan)
+	assert.EqualError(t, err, `apply "go" under `+pathquote.Quote(under)+": open: not a directory")
+	err = artifacts.ApplyOn(context.Background(), absentRoot, artifacts.CreateRoot, plan)
+	assert.EqualError(t, err, `apply "go" under `+pathquote.Quote(under)+": create the root: mkdir: not a directory")
+
+	root := t.TempDir()
+	plan, _, err = artifacts.Plan(context.Background(), root, held, inputs)
+	require.NoError(t, err)
+	err = artifacts.ApplyOn(context.Background(), func(root string) (artifacts.Volume, error) {
+		opened, err := artifacts.OpenRoot(root)
+		return occupiedTemporary{Volume: opened, root: root}, err
+	}, artifacts.CreateRoot, plan)
+	assert.EqualError(t, err, `apply "go" under `+pathquote.Quote(root)+": write "+pathquote.Quote(long+"/f.txt")+
+		`: create ".f.txt0": openat .f.txt0: file exists`)
+}
+
+// absentRoot opens no root, as where nothing exists at its path.
+func absentRoot(string) (artifacts.Volume, error) { return nil, fs.ErrNotExist }

@@ -57,6 +57,6 @@ func TestPlan_OnDiskRefusesAFIFOSwappedInAtAListedFile(t *testing.T) {
 		return &fifoSwappingVolume{Volume: opened, t: t, root: root, name: "a.go"}, nil
 	}
 	_, findings, err := artifacts.PlanOn(context.Background(), open, directory, generation(map[string]string{"a.go": "1"}), inputs)
-	require.ErrorContains(t, err, `"a.go" is no regular file by the time it is read`)
+	require.ErrorContains(t, err, `"a.go": it is no regular file by the time it is read`)
 	assert.Nil(t, findings)
 }

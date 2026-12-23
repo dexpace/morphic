@@ -4,11 +4,14 @@
 package pathquote_test
 
 import (
+	"errors"
+	"io/fs"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/pathquote"
 )
@@ -55,4 +58,18 @@ func TestQuote_EscapesABrokenByteAtTheCut(t *testing.T) {
 	t.Parallel()
 	path := strings.Repeat("a", pathquote.MaxRunes) + "\xff\n" + strings.Repeat("b", pathquote.MaxRunes-3)
 	assert.Equal(t, `"…\xff\n`+strings.Repeat("b", pathquote.MaxRunes-3)+`"`, pathquote.Quote(path))
+}
+
+// TestWithoutPath_KeepsTheOperationAndItsCause holds a file system's error to
+// its operation and cause, the path it spells left out, and any other error,
+// nil among them, to itself.
+func TestWithoutPath_KeepsTheOperationAndItsCause(t *testing.T) {
+	t.Parallel()
+	err := pathquote.WithoutPath(&fs.PathError{Op: "openat", Path: strings.Repeat("a/", 500) + "x", Err: fs.ErrNotExist})
+	require.EqualError(t, err, "openat: file does not exist")
+	require.ErrorIs(t, err, fs.ErrNotExist)
+
+	other := errors.New("the volume is gone")
+	assert.Equal(t, other, pathquote.WithoutPath(other))
+	assert.NoError(t, pathquote.WithoutPath(nil))
 }

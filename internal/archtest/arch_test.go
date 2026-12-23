@@ -616,19 +616,20 @@ var rules = map[string][]string{
 	// (docs/emitters/contract/registry.md). It reaches ir, the facts derived
 	// from it and the plan, which a generation's input carries; irverify,
 	// pathfold and the manifest, whose rules hold the findings and the paths a
-	// target returns; and barrier, behind which it reads a target. It never
+	// target returns; pathquote, which quotes a path; and barrier, behind
+	// which it reads a target. It never
 	// reaches a compiler, the engine or another emitter
 	// (docs/emitters/packages.md). Each package beneath it carries its own
 	// entry (ownEntryRequired), and none goes in exempt (mayBeExempt).
 	"emitters": {
 		module + "/ir", module + "/ir/irfacts", module + "/ir/irverify", module + "/barrier",
-		module + "/pathfold", module + "/emitters/plan", module + "/emitters/manifest",
+		module + "/pathfold", module + "/pathquote", module + "/emitters/plan", module + "/emitters/manifest",
 	},
 	// The manifest as data, its codec and its digest rule; no I/O, which the
-	// engine owns. It tells its reserved names by the path fold, and takes
-	// nothing else until it holds entities, whose symbols it takes from
-	// emitters/symbol (docs/emitters/packages.md).
-	"emitters/manifest": {module + "/pathfold"},
+	// engine owns. It tells its reserved names by the path fold and quotes a
+	// path through pathquote, and takes nothing else until it holds entities,
+	// whose symbols it takes from emitters/symbol (docs/emitters/packages.md).
+	"emitters/manifest": {module + "/pathfold", module + "/pathquote"},
 	// The plan every emitter reads, derived once for all of them. It reaches ir,
 	// the facts derived from it and the strict reading its policy's
 	// configuration is decoded by, and nothing else, so it cannot read a
@@ -708,9 +709,9 @@ var rules = map[string][]string{
 	// The atomic replace every file the engine writes goes through. Replace
 	// reaches renameio, which creates, syncs and renames the file; ReplaceIn
 	// does so itself, under a root, through a temporary name its caller picks.
-	// It reaches nothing of the module, so each writer the engine grows can
-	// build on it.
-	"engine/internal/atomicfile": {"github.com/google/renameio/v2"},
+	// It reaches nothing of the module but pathquote, which leaves a path out
+	// of the system's error, so each writer the engine grows can build on it.
+	"engine/internal/atomicfile": {module + "/pathquote", "github.com/google/renameio/v2"},
 	// The CLI. Beyond the pipeline it reaches its command framework: cobra
 	// dispatches the commands and renders help, on pflag's parse. What it prints
 	// it asks the engine's renderer and writer for, it hands the run the

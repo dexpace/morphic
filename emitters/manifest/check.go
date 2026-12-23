@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/dexpace/morphic/pathfold"
+	"github.com/dexpace/morphic/pathquote"
 )
 
 const (
@@ -76,7 +77,7 @@ func checkManifest(manifest Manifest) error {
 			return err
 		}
 		if seen[entry.Path] {
-			return fmt.Errorf("duplicate path %.64q", entry.Path)
+			return fmt.Errorf("duplicate path %s", pathquote.Quote(entry.Path))
 		}
 		seen[entry.Path] = true
 		if err := checkDigest(entry.Path, entry.Digest); err != nil {
@@ -119,7 +120,7 @@ func checkPendingKnown(known map[string][]string) error {
 		}
 		digests := known[listedPath]
 		if len(digests) == 0 {
-			return fmt.Errorf("path %.64q has no digest", listedPath)
+			return fmt.Errorf("path %s has no digest", pathquote.Quote(listedPath))
 		}
 		seenDigests := make(map[string]bool, len(digests))
 		for _, digest := range digests {
@@ -127,7 +128,7 @@ func checkPendingKnown(known map[string][]string) error {
 				return err
 			}
 			if seenDigests[digest] {
-				return fmt.Errorf("path %.64q repeats digest %.64q", listedPath, digest)
+				return fmt.Errorf("path %s repeats digest %.64q", pathquote.Quote(listedPath), digest)
 			}
 			seenDigests[digest] = true
 		}
@@ -149,7 +150,7 @@ func checkPendingTemporaryFiles(temporaryFiles []string, known map[string][]stri
 			return err
 		}
 		if seenTemporaryFiles[temporaryFile] {
-			return fmt.Errorf("duplicate temporary file %.64q", temporaryFile)
+			return fmt.Errorf("duplicate temporary file %s", pathquote.Quote(temporaryFile))
 		}
 		seenTemporaryFiles[temporaryFile] = true
 		if err := checkTemporaryFile(temporaryFile, known); err != nil {
@@ -172,26 +173,26 @@ func CheckPath(listedPath string) error {
 		return err
 	}
 	if isReservedPath(listedPath) {
-		return fmt.Errorf("path %.64q uses a reserved manifest name", listedPath)
+		return fmt.Errorf("path %s uses a reserved manifest name", pathquote.Quote(listedPath))
 	}
 	return nil
 }
 
 func checkLocalPath(listedPath string) error {
 	if strings.ContainsRune(listedPath, '\\') {
-		return fmt.Errorf("path %.64q contains a backslash", listedPath)
+		return fmt.Errorf("path %s contains a backslash", pathquote.Quote(listedPath))
 	}
 	if path.Clean(listedPath) != listedPath {
-		return fmt.Errorf("path %.64q is not clean", listedPath)
+		return fmt.Errorf("path %s is not clean", pathquote.Quote(listedPath))
 	}
 	if listedPath == "." {
-		return fmt.Errorf("path %.64q does not name a file", listedPath)
+		return fmt.Errorf("path %s does not name a file", pathquote.Quote(listedPath))
 	}
 	if strings.HasPrefix(listedPath, "/") {
-		return fmt.Errorf("path %.64q is absolute", listedPath)
+		return fmt.Errorf("path %s is absolute", pathquote.Quote(listedPath))
 	}
 	if listedPath == ".." || strings.HasPrefix(listedPath, "../") {
-		return fmt.Errorf("path %.64q climbs above the output root", listedPath)
+		return fmt.Errorf("path %s climbs above the output root", pathquote.Quote(listedPath))
 	}
 	return nil
 }
@@ -210,12 +211,12 @@ func isReservedPath(listedPath string) bool {
 func checkDigest(listedPath, digest string) error {
 	hexDigits, ok := strings.CutPrefix(digest, digestPrefix)
 	if !ok || len(hexDigits) != sha256HexLength {
-		return fmt.Errorf("path %.64q has invalid digest %.64q", listedPath, digest)
+		return fmt.Errorf("path %s has invalid digest %.64q", pathquote.Quote(listedPath), digest)
 	}
 	for i := range len(hexDigits) {
 		character := hexDigits[i]
 		if (character < '0' || character > '9') && (character < 'a' || character > 'f') {
-			return fmt.Errorf("path %.64q has invalid digest %.64q", listedPath, digest)
+			return fmt.Errorf("path %s has invalid digest %.64q", pathquote.Quote(listedPath), digest)
 		}
 	}
 	return nil
@@ -224,7 +225,7 @@ func checkDigest(listedPath, digest string) error {
 func checkTemporaryFile(temporaryFile string, known map[string][]string) error {
 	dir, base := path.Split(temporaryFile)
 	if !strings.HasPrefix(base, ".") {
-		return fmt.Errorf("temporary file %.64q must start with a dot in its base name", temporaryFile)
+		return fmt.Errorf("temporary file %s must start with a dot in its base name", pathquote.Quote(temporaryFile))
 	}
 	rest := base[1:]
 	for digits := 1; digits <= maxTemporaryDigits && digits < len(rest); digits++ {
@@ -240,5 +241,5 @@ func checkTemporaryFile(temporaryFile string, known map[string][]string) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("temporary file %.64q matches no known path or %s", temporaryFile, FileName)
+	return fmt.Errorf("temporary file %s matches no known path or %s", pathquote.Quote(temporaryFile), FileName)
 }

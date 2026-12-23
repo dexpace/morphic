@@ -29,8 +29,8 @@ var ErrRootMoved = errors.New("the output root changed since its writes were pla
 // operation heals on the next run that writes. A plan that changes nothing
 // does nothing, the root not created either. A root changed since it was
 // planned is ErrRootMoved, met before any write; a zero Planned, a nil or
-// done ctx and content changed since planning are the caller's mistakes. ctx
-// is asked before each operation.
+// done ctx and content whose digest changed since planning are the caller's
+// mistakes. ctx is asked before each operation.
 func Apply(ctx context.Context, planned Planned) error {
 	return applyOn(ctx, openRoot, createRoot, planned)
 }
@@ -38,35 +38,41 @@ func Apply(ctx context.Context, planned Planned) error {
 // applyOn is Apply reaching the root through open, creating it through
 // create.
 func applyOn(ctx context.Context, open opener, create creator, planned Planned) error {
-	if ctx == nil {
-		return errors.New("apply: nil context")
-	}
 	if planned.root == "" {
 		return errors.New("apply: a zero Planned; only Plan builds one")
 	}
-	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("apply %s under %s: %w", planned.target, pathquote.Quote(planned.root), err)
-	}
-	if planned.nothing {
-		return nil
-	}
-	if err := planned.checkContent(); err != nil {
-		return fmt.Errorf("apply %s under %s: %w", planned.target, pathquote.Quote(planned.root), err)
-	}
-	opened, err := planned.openUnmoved(ctx, open, create)
-	if err != nil {
-		return fmt.Errorf("apply %s under %s: %w", planned.target, pathquote.Quote(planned.root), err)
-	}
-	err = errors.Join(planned.carryOut(ctx, opened), opened.Close())
-	if err != nil {
-		return fmt.Errorf("apply %s under %s: %w", planned.target, pathquote.Quote(planned.root), err)
+	if err := planned.apply(ctx, open, create); err != nil {
+		return fmt.Errorf("apply %q under %s: %w", planned.target, pathquote.Quote(planned.root), err)
 	}
 	return nil
 }
 
+// apply is applyOn over a plan Plan built, its errors naming neither the
+// target nor the root.
+func (p Planned) apply(ctx context.Context, open opener, create creator) error {
+	if ctx == nil {
+		return errors.New("nil context")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if p.nothing {
+		return nil
+	}
+	if err := p.checkContent(); err != nil {
+		return err
+	}
+	opened, err := p.openUnmoved(ctx, open, create)
+	if err != nil {
+		return err
+	}
+	return errors.Join(p.carryOut(ctx, opened), opened.Close())
+}
+
 // checkContent holds each write's bytes, shared with the generation, to the
-// digest planned: bytes the caller changed since are no write any plan
-// judged.
+// digest planned: bytes the caller changed since to another digest are no
+// write any plan judged. A change manifest.Digest normalizes away, such as a
+// line ending's, is written, as the manifest records it alike.
 func (p Planned) checkContent() error {
 	for _, write := range p.writes {
 		if manifest.Digest(write.content) != write.digest {
@@ -313,27 +319,25 @@ func step3(ctx context.Context, opened volume, prunes, dropped []string) error {
 				return err
 			}
 		}
-		if err := removeEmptyAbove(ctx, opened, spelled); err != nil {
+		directory, _ := split(spelled)
+		if err := removeEmptyFrom(ctx, opened, directory); err != nil {
 			return err
 		}
 	}
 	for _, spelled := range dropped {
-		if err := removeEmpty(ctx, opened, spelled); err != nil {
-			return err
-		}
-		if err := removeEmptyAbove(ctx, opened, spelled); err != nil {
+		if err := removeEmptyFrom(ctx, opened, spelled); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// removeEmptyAbove removes each directory above spelled that holds nothing,
-// deepest first, passing over one already gone and ending at the first that
-// holds something or is no directory, a file standing in a directory's place
-// among them.
-func removeEmptyAbove(ctx context.Context, opened volume, spelled string) error {
-	for directory, _ := split(spelled); directory != ""; directory, _ = split(directory) {
+// removeEmptyFrom removes directory and each directory above it that holds
+// nothing, deepest first, passing over one already gone and ending at the first
+// that holds something or is no directory, a file standing in a directory's
+// place among them.
+func removeEmptyFrom(ctx context.Context, opened volume, directory string) error {
+	for ; directory != ""; directory, _ = split(directory) {
 		info, err := opened.Lstat(directory)
 		if nothingStands(err) {
 			continue
@@ -353,25 +357,6 @@ func removeEmptyAbove(ctx context.Context, opened volume, spelled string) error 
 		}
 	}
 	return nil
-}
-
-// removeEmpty removes the directory at spelled where it holds nothing.
-func removeEmpty(ctx context.Context, opened volume, spelled string) error {
-	info, err := opened.Lstat(spelled)
-	if nothingStands(err) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("read %s: %w", pathquote.Quote(spelled), err)
-	}
-	if !info.IsDir() {
-		return nil
-	}
-	empty, err := holdsNothing(opened, spelled)
-	if err != nil || !empty {
-		return err
-	}
-	return remove(ctx, opened, spelled)
 }
 
 // nothingStands reports whether err, from reading a name, says nothing stands

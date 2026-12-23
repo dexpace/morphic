@@ -17,6 +17,7 @@ import (
 
 	"github.com/dexpace/morphic/emitters/manifest"
 	"github.com/dexpace/morphic/pathfold"
+	"github.com/dexpace/morphic/pathquote"
 )
 
 // reservedNameRule is what CheckPath says of a path whose first segment folds
@@ -75,7 +76,7 @@ func TestCheckPath_Refuses(t *testing.T) {
 			t.Parallel()
 			err := manifest.CheckPath(row.path)
 			require.Error(t, err)
-			assert.ErrorContains(t, err, fmt.Sprintf("path %.64q %s", row.path, row.rule))
+			assert.ErrorContains(t, err, fmt.Sprintf("path %s %s", pathquote.Quote(row.path), row.rule))
 		})
 	}
 }
@@ -134,4 +135,21 @@ func TestMaxFileNameBytes_LeavesRoomForATemporaryName(t *testing.T) {
 	t.Parallel()
 	const temporaryDigits = 19
 	assert.Equal(t, pathfold.MaxSegmentBytes, len(".")+manifest.MaxFileNameBytes+temporaryDigits)
+}
+
+// TestDecode_TellsApartTheLongPathsItRefuses holds two manifests each listing
+// a bad digest at a path sharing a head past 64 characters to two errors, each
+// naming its own file, which a quote keeping a path's head makes one.
+func TestDecode_TellsApartTheLongPathsItRefuses(t *testing.T) {
+	t.Parallel()
+	refusal := func(file string) string {
+		listed := strings.Repeat("models/", 12) + file
+		_, err := manifest.Decode(fmt.Appendf(nil, `{"schema":1,"target":"go","options":1,`+
+			`"inputs":{"doc":"d","plan":"p","emitter":"e","config":"c"},"files":[{"path":%q,"digest":"none"}]}`, listed))
+		require.Error(t, err)
+		return err.Error()
+	}
+	user, order := refusal("user.go"), refusal("order.go")
+	assert.Contains(t, user, `models/user.go" has invalid digest "none"`)
+	assert.NotEqual(t, user, order)
 }

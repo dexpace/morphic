@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/emitters/manifest"
 	"github.com/dexpace/morphic/engine/artifacts"
 	"github.com/dexpace/morphic/internal/ctxtest"
@@ -191,6 +192,25 @@ func TestApply_RefusesContentChangedSinceItsPlan(t *testing.T) {
 	require.ErrorContains(t, err, `the content of "a.go" changed since its write was planned`)
 	require.NotErrorIs(t, err, artifacts.ErrRootMoved)
 	assert.Zero(t, memory.operations)
+}
+
+// TestApply_WritesContentWhoseDigestHolds holds content changed since its plan
+// in line endings alone, which manifest.Digest normalizes away, to being
+// written, as the manifest records it alike.
+func TestApply_WritesContentWhoseDigestHolds(t *testing.T) {
+	t.Parallel()
+	memory := newMemoryVolume(false)
+	held := emitters.Generation{Target: target, Configuration: emitters.Configuration{Version: 1, Canonical: "{}"},
+		Artifacts: []emitters.Artifact{{Path: "a.txt", Content: []byte("x\r\n"), Header: emitters.HeaderNone}}}
+	plan, _, err := artifacts.PlanOn(context.Background(), memory.opener(), root, held, inputs)
+	require.NoError(t, err)
+	copy(held.Artifacts[0].Content, "x\n\n")
+
+	require.NoError(t, applyOn(context.Background(), memory, plan))
+	assert.Equal(t, "x\n\n", string(memory.entries["a.txt"].content))
+	again, _, err := artifacts.PlanOn(context.Background(), memory.opener(), root, held, inputs)
+	require.NoError(t, err)
+	assert.True(t, artifacts.Describe(again).Nothing)
 }
 
 func TestApply_RefusesWhatStandsInAWritesWayByThen(t *testing.T) {

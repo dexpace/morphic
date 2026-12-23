@@ -22,14 +22,14 @@ func ReplaceInWith(ctx context.Context, root *os.Root, name, temporary string, f
 	create func(directory *os.Root, temporary string, permissions fs.FileMode) (File, error),
 	rename func(directory *os.Root, temporary, base string) error,
 ) error {
-	return replaceIn(ctx, root, name, temporary, fill, steps{create: create, rename: rename})
+	return replaceIn(ctx, root, name, temporary, fill, fileOperations{create: create, rename: rename})
 }
 
-// DiskSteps returns ReplaceIn's own creation and rename, which a test's
+// DiskOperations returns ReplaceIn's own creation and rename, which a test's
 // double wraps.
-func DiskSteps() (create func(directory *os.Root, temporary string, permissions fs.FileMode) (File, error),
+func DiskOperations() (create func(directory *os.Root, temporary string, permissions fs.FileMode) (File, error),
 	rename func(directory *os.Root, temporary, base string) error,
 ) {
-	disk := diskSteps()
+	disk := diskOperations()
 	return disk.create, disk.rename
 }

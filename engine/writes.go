@@ -52,7 +52,7 @@ func planWrites(ctx context.Context, identity string, configured project.Project
 		}
 		planned, found, err := artifacts.Plan(ctx, configured.Targets[targetGeneration.Target].Output, targetGeneration, inputs)
 		if err != nil {
-			return nil, nil, fmt.Errorf("engine: plan the writes of target %q: %w", targetGeneration.Target, err)
+			return nil, nil, fmt.Errorf("engine: %w", err)
 		}
 		writes = append(writes, planned)
 		findings = append(findings, found...)

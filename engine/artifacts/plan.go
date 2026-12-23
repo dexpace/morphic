@@ -68,74 +68,64 @@ type plannedWrite struct {
 // there, writing nothing (docs/emitters/write-integrate.md). Its findings are
 // the engine's, in byte order of path then of code, and join the run's
 // before its verdict. A plan drawing an error holds nothing to write or
-// prune. A relative root, a generation with no target, inputs with an empty
-// field and a nil or done ctx are the caller's mistakes; a root that is a
-// file, a read the disk fails, a root past planning's bounds and a record past
-// what planning reads back are Go errors.
+// prune. A relative root, a generation emitters.CheckGeneration refuses, inputs
+// with an empty field and a nil or done ctx are the caller's mistakes; a root
+// that is a file, a failed read and a root or a record past planning's bounds
+// are Go errors. Each error names the target and the root.
 func Plan(ctx context.Context, root string, generation emitters.Generation, inputs manifest.Inputs) (Planned, []ir.Diagnostic, error) {
 	return planOn(ctx, openRoot, root, generation, inputs)
 }
 
 // planOn is Plan reaching the root through open.
-func planOn(ctx context.Context, open opener, root string, generation emitters.Generation, inputs manifest.Inputs) (planned Planned, findings []ir.Diagnostic, err error) {
+func planOn(ctx context.Context, open opener, root string, generation emitters.Generation, inputs manifest.Inputs) (Planned, []ir.Diagnostic, error) {
 	if err := checkPlanArguments(ctx, root, generation, inputs); err != nil {
-		return Planned{}, nil, err
+		// The key may be the fault, so it is cut as no registered one is.
+		return Planned{}, nil, fmt.Errorf("plan %.64q under %s: %w", generation.Target, pathquote.Quote(root), err)
 	}
+	planned, findings, err := planUnder(ctx, open, root, generation, inputs)
+	if err != nil {
+		return Planned{}, nil, fmt.Errorf("plan %q under %s: %w", generation.Target, pathquote.Quote(root), err)
+	}
+	return planned, findings, nil
+}
+
+// planUnder is planOn once its arguments are checked, its errors naming
+// neither the target nor the root.
+func planUnder(ctx context.Context, open opener, root string, generation emitters.Generation, inputs manifest.Inputs) (planned Planned, findings []ir.Diagnostic, err error) {
 	planned = Planned{root: root, target: generation.Target}
 	opened, err := open(root)
 	if errors.Is(err, fs.ErrNotExist) {
 		return planned.judge(ctx, nil, generation, inputs, records{})
 	}
 	if err != nil {
-		return Planned{}, nil, fmt.Errorf("plan %s under %s: %w", generation.Target, pathquote.Quote(root), withoutPath(err))
+		return Planned{}, nil, err
 	}
-	defer func() {
-		if closeErr := opened.Close(); closeErr != nil {
-			planned, findings = Planned{}, nil
-			err = errors.Join(err, fmt.Errorf("plan %s under %s: %w", generation.Target, pathquote.Quote(root), closeErr))
-		}
-	}()
+	defer func() { err = errors.Join(err, opened.Close()) }()
 	planned.rootExists = true
 	read, err := readRecords(ctx, opened)
 	if err != nil {
-		return Planned{}, nil, fmt.Errorf("plan %s under %s: %w", generation.Target, pathquote.Quote(root), err)
+		return Planned{}, nil, err
 	}
 	return planned.judge(ctx, opened, generation, inputs, read)
-}
-
-// withoutPath returns err with the path an *fs.PathError spells left out,
-// its operation and cause kept: the message wrapping it quotes the root within
-// its bound, and the error would spell it again, whole.
-func withoutPath(err error) error {
-	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
-		return fmt.Errorf("%s: %w", pathErr.Op, pathErr.Err)
-	}
-	return err
 }
 
 // checkPlanArguments refuses what a caller of Plan must not hand it.
 func checkPlanArguments(ctx context.Context, root string, generation emitters.Generation, inputs manifest.Inputs) error {
 	if ctx == nil {
-		return errors.New("plan: nil context")
+		return errors.New("nil context")
 	}
 	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("plan: %w", err)
+		return err
 	}
 	if !filepath.IsAbs(root) {
-		return fmt.Errorf("plan: the output root %s is not absolute", pathquote.Quote(root))
-	}
-	if generation.Target == "" {
-		return errors.New("plan: the generation names no target")
+		return errors.New("the output root is not absolute")
 	}
 	if inputs.Doc == "" || inputs.Plan == "" || inputs.Emitter == "" || inputs.Config == "" {
-		return fmt.Errorf("plan %s: an input is empty: %+v", generation.Target, inputs)
+		return fmt.Errorf("an input is empty: %+v", inputs)
 	}
 	// A Generation's fields are exported, so one built by hand meets the
 	// contract's rules here rather than in a write they forbid.
-	if err := emitters.CheckArtifacts(generation.Artifacts); err != nil {
-		return fmt.Errorf("plan %s: %w", generation.Target, err)
-	}
-	return nil
+	return emitters.CheckGeneration(generation)
 }
 
 // judge decides the plan over what read holds of the root, reading the tree
@@ -154,12 +144,12 @@ func (p Planned) judge(ctx context.Context, opened volume, generation emitters.G
 	held := heldArtifacts(generation)
 	known, listed, kept := knownOf(prior, pending)
 	if err := checkDepth(held, listed); err != nil {
-		return Planned{}, nil, fmt.Errorf("plan %s under %s: %w", generation.Target, pathquote.Quote(p.root), err)
+		return Planned{}, nil, err
 	}
 	reads := newReader(opened)
 	if opened != nil {
 		if err := readTree(ctx, reads, held, listed); err != nil {
-			return Planned{}, nil, fmt.Errorf("plan %s under %s: %w", generation.Target, pathquote.Quote(p.root), err)
+			return Planned{}, nil, err
 		}
 	}
 	judged := judgeTree(reads, held, known, listed, kept)
@@ -177,7 +167,7 @@ func (p Planned) judge(ctx context.Context, opened volume, generation emitters.G
 		return p, findings, nil
 	}
 	if err := p.decide(judged, generation, inputs, prior, pending, read.temporary.kind == kindFile); err != nil {
-		return Planned{}, nil, fmt.Errorf("plan %s under %s: %w", generation.Target, pathquote.Quote(p.root), err)
+		return Planned{}, nil, err
 	}
 	return p, findings, nil
 }
@@ -466,7 +456,7 @@ func temporaryNames(judged *judgement, writes []string) (map[string]string, erro
 		directory, _ := split(spelled)
 		inDirectory := taken[foldPath(judged.fold, directory)]
 		for number := int64(0); ; number++ {
-			temporary, err := manifest.TemporaryPath(spelled, number)
+			temporary, err := manifest.TemporaryFile(spelled, number)
 			if err != nil {
 				return nil, err
 			}
@@ -500,7 +490,7 @@ func (j *judgement) findings(root string, target emitters.TargetKey, first bool)
 	var found []placedFinding
 	if first {
 		found = append(found, newFinding("", ir.SeverityInfo, CodeFirstGeneration, fmt.Sprintf(
-			"the output root %s holds no manifest, so target %.64q generates there for the first time", pathquote.Quote(root), string(target))))
+			"the output root %s holds no manifest, so target %q generates there for the first time", pathquote.Quote(root), target)))
 	}
 	for _, kept := range sortedCopy(j.edited) {
 		found = append(found, newFinding(kept, ir.SeverityWarning, CodeFileEdited, fmt.Sprintf(

@@ -13,7 +13,7 @@ import (
 	"github.com/dexpace/morphic/emitters/manifest"
 )
 
-func TestTemporaryPath_NamesTheFileBesideItsPath(t *testing.T) {
+func TestTemporaryFile_NamesTheFileBesideItsPath(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		listedPath string
@@ -25,13 +25,13 @@ func TestTemporaryPath_NamesTheFileBesideItsPath(t *testing.T) {
 		{listedPath: "a/b/c", number: math.MaxInt64, want: "a/b/.c9223372036854775807"},
 		{listedPath: manifest.FileName, number: 3, want: ".morphic.manifest.json3"},
 	} {
-		got, err := manifest.TemporaryPath(tc.listedPath, tc.number)
+		got, err := manifest.TemporaryFile(tc.listedPath, tc.number)
 		require.NoError(t, err, tc.listedPath)
 		assert.Equal(t, tc.want, got)
 	}
 }
 
-func TestTemporaryPath_Refuses(t *testing.T) {
+func TestTemporaryFile_Refuses(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		listedPath string
@@ -46,21 +46,21 @@ func TestTemporaryPath_Refuses(t *testing.T) {
 		{listedPath: "../a", number: 0, contains: "climbs"},
 		{listedPath: `a\b`, number: 0, contains: "backslash"},
 	} {
-		got, err := manifest.TemporaryPath(tc.listedPath, tc.number)
+		got, err := manifest.TemporaryFile(tc.listedPath, tc.number)
 		require.ErrorContains(t, err, tc.contains, "%q %d", tc.listedPath, tc.number)
 		assert.Empty(t, got)
 	}
 }
 
-// TestTemporaryPath_IsWhatAPendingManifestReadsBack holds the name TemporaryPath
+// TestTemporaryFile_IsWhatAPendingManifestReadsBack holds the name TemporaryFile
 // builds to the grammar DecodePending reads a recorded temporary file by: the
 // name of a known path's file and the manifest's are read back, and one beside
 // no known path is refused.
-func TestTemporaryPath_IsWhatAPendingManifestReadsBack(t *testing.T) {
+func TestTemporaryFile_IsWhatAPendingManifestReadsBack(t *testing.T) {
 	t.Parallel()
 	for _, listedPath := range []string{"x.go", "a/b/x.go", "a/.x", "x0", manifest.FileName} {
 		for _, number := range []int64{0, 7, 10, math.MaxInt64} {
-			temporary, err := manifest.TemporaryPath(listedPath, number)
+			temporary, err := manifest.TemporaryFile(listedPath, number)
 			require.NoError(t, err)
 
 			pending := validPending()

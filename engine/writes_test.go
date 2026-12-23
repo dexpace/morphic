@@ -189,7 +189,7 @@ func TestRun_FailsWhereARootCannotBeRead(t *testing.T) {
 
 	res, err := generatingEngine(t, writing("a"), writing("b")).RunDocument(t.Context(), &ir.Document{IRVersion: ir.IRVersion},
 		engine.RunOptions{Project: configured, Targets: []emitters.TargetKey{"a", "b"}})
-	require.ErrorContains(t, err, `plan the writes of target "b"`)
+	require.ErrorContains(t, err, `engine: plan "b" under `)
 	assert.Nil(t, res)
 }
 

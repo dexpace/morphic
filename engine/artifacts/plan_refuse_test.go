@@ -111,7 +111,7 @@ func TestPlan_RefusesWhatItsCallerMustNotHandIt(t *testing.T) {
 		{name: "nil context", context: "nil", root: root, held: held, inputs: inputs, contains: "nil context"},
 		{name: "done context", context: "done", root: root, held: held, inputs: inputs, contains: "canceled"},
 		{name: "relative root", root: "sdk", held: held, inputs: inputs, contains: "not absolute"},
-		{name: "no target", root: root, held: emitters.Generation{}, inputs: inputs, contains: "names no target"},
+		{name: "no target", root: root, held: emitters.Generation{}, inputs: inputs, contains: `plan "" under "/sdk": target key: segment "" is empty`},
 		{name: "no document digest", root: root, held: held,
 			inputs: manifest.Inputs{Plan: "p", Emitter: "e", Config: "c"}, contains: "an input is empty"},
 		{name: "no plan version", root: root, held: held,
@@ -195,6 +195,7 @@ func TestPlan_StopsWhenItsContextIsDone(t *testing.T) {
 		cancelled := &ctxtest.Countdown{Context: context.Background(), Left: left}
 		_, findings, err := artifacts.PlanOn(cancelled, faultRoot(t, true).opener(), root, held, inputs)
 		require.ErrorIs(t, err, context.Canceled, "cancelled after %d checks", left)
+		assert.True(t, strings.HasPrefix(err.Error(), `plan "go" under "/sdk": `), "cancelled after %d checks: %v", left, err)
 		assert.Nil(t, findings)
 	}
 }
@@ -242,12 +243,13 @@ func TestPlan_RefusesAnAnswerItsListingDoesNotHold(t *testing.T) {
 }
 
 // TestPlan_RefusesAGenerationItCannotRecord holds a generation the contract
-// would have refused, two paths folding alike, a path no manifest may list
-// and a configuration of no version, to a Go error.
+// would have refused, two paths folding alike, a path no manifest may list,
+// a configuration of no version or in no canonical form and a key no registry
+// holds, to a Go error.
 func TestPlan_RefusesAGenerationItCannotRecord(t *testing.T) {
 	t.Parallel()
-	unversioned := generation(map[string]string{"a.go": "1"})
-	unversioned.Configuration.Version = 0
+	unversioned, uncanonical, misnamed := generation(map[string]string{"a.go": "1"}), generation(map[string]string{"a.go": "1"}), generation(map[string]string{"a.go": "1"})
+	unversioned.Configuration.Version, uncanonical.Configuration.Canonical, misnamed.Target = 0, "{ }", "../x"
 	for _, tc := range []struct {
 		held     emitters.Generation
 		name     string
@@ -255,12 +257,16 @@ func TestPlan_RefusesAGenerationItCannotRecord(t *testing.T) {
 	}{
 		{name: "two paths folding alike", held: generation(map[string]string{"a.go": "1", "A.go": "1"}), contains: "already there"},
 		{name: "a path above the root", held: generation(map[string]string{"../a.go": "1"}), contains: "climbs above"},
-		{name: "no options version", held: unversioned, contains: "options version"},
+		{name: "no options version", held: unversioned, contains: "configuration version 0 is below 1"},
+		{name: "options in no canonical form", held: uncanonical, contains: "differs from its canonical form"},
+		{name: "a target key no registry holds", held: misnamed, contains: `plan "../x" under "/sdk": target key: segment ".." holds "."`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, _, err := artifacts.PlanOn(context.Background(), newMemoryVolume(false).opener(), root, tc.held, inputs)
+			memory := newMemoryVolume(false)
+			_, _, err := artifacts.PlanOn(context.Background(), memory.opener(), root, tc.held, inputs)
 			require.ErrorContains(t, err, tc.contains)
+			assert.Empty(t, memory.calls, "refused before anything is read")
 		})
 	}
 }

@@ -23,14 +23,16 @@ import (
 const listingBatch = 1024
 
 // errPastBounds is wrapped where a root cannot be judged within planning's
-// bounds: a listing of more than maxListedEntries, or a walk deeper than
-// maxWalkDepth.
+// bounds: a listing of more than maxListedEntries, a path or a walk deeper
+// than maxWalkDepth, or a manifest or a pending manifest the plan would write
+// past the maxManifestBytes planning reads back.
 var errPastBounds = errors.New("the output root cannot be judged within its bounds")
 
 // volume is what planning reads of an output root and applying does to it,
 // every read and every operation through it, so a test hands one that fails
 // or is cut at any call, or answers as another kind of volume does. Each name
-// is relative to the root and forward-slashed, "." the root.
+// is relative to the root and forward-slashed, "." the root. An error leaves
+// the name out, for the caller to quote within its message's bound.
 type volume interface {
 	// Lstat describes name, not following a link at its last segment.
 	Lstat(name string) (fs.FileInfo, error)
@@ -72,14 +74,16 @@ type creator func(root string) error
 const newDirectoryPermissions fs.FileMode = 0o777
 
 // createRoot is the creator over the disk.
-func createRoot(root string) error { return os.MkdirAll(root, newDirectoryPermissions) }
+func createRoot(root string) error {
+	return pathquote.WithoutPath(os.MkdirAll(root, newDirectoryPermissions))
+}
 
 // openRoot is the opener over the disk: an os.Root, which refuses a link
 // leading out of the root.
 func openRoot(root string) (volume, error) {
 	opened, err := os.OpenRoot(root)
 	if err != nil {
-		return nil, err
+		return nil, pathquote.WithoutPath(err)
 	}
 	return rootVolume{root: opened}, nil
 }
@@ -89,25 +93,28 @@ type rootVolume struct {
 	root *os.Root
 }
 
-func (v rootVolume) Lstat(name string) (fs.FileInfo, error) { return v.root.Lstat(name) }
+func (v rootVolume) Lstat(name string) (fs.FileInfo, error) {
+	info, err := v.root.Lstat(name)
+	return info, pathquote.WithoutPath(err)
+}
 
 func (v rootVolume) ReadDir(name string, limit int) (entries []fs.DirEntry, err error) {
 	directory, err := v.root.Open(name)
 	if err != nil {
-		return nil, err
+		return nil, pathquote.WithoutPath(err)
 	}
 	defer func() { err = errors.Join(err, directory.Close()) }()
 	for {
 		batch, readErr := directory.ReadDir(min(listingBatch, limit+1))
 		entries = append(entries, batch...)
 		if len(entries) > limit {
-			return nil, fmt.Errorf("directory %s holds more than %d entries: %w", pathquote.Quote(name), limit, errPastBounds)
+			return nil, fmt.Errorf("it holds more than %d entries: %w", limit, errPastBounds)
 		}
 		if errors.Is(readErr, io.EOF) {
 			break
 		}
 		if readErr != nil {
-			return nil, readErr
+			return nil, pathquote.WithoutPath(readErr)
 		}
 	}
 	slices.SortFunc(entries, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
@@ -123,23 +130,27 @@ func (v rootVolume) ReadDir(name string, limit int) (entries []fs.DirEntry, err 
 func (v rootVolume) Open(name string) (io.ReadCloser, error) {
 	file, err := v.root.Open(name)
 	if err != nil {
-		return nil, err
+		return nil, pathquote.WithoutPath(err)
 	}
 	info, err := file.Stat()
+	// A Stat of a file just opened fails only where the disk does, which no
+	// test reaches, and it then returns no info to read.
 	if err == nil && !info.Mode().IsRegular() {
-		err = fmt.Errorf("%s is no regular file by the time it is read", pathquote.Quote(name))
+		err = errors.New("it is no regular file by the time it is read")
 	}
 	if err != nil {
-		return nil, errors.Join(err, file.Close())
+		return nil, errors.Join(pathquote.WithoutPath(err), file.Close())
 	}
 	return file, nil
 }
 
 func (rootVolume) SameFile(one, other fs.FileInfo) bool { return os.SameFile(one, other) }
 
-func (v rootVolume) Remove(name string) error { return v.root.Remove(name) }
+func (v rootVolume) Remove(name string) error { return pathquote.WithoutPath(v.root.Remove(name)) }
 
-func (v rootVolume) Mkdir(name string) error { return v.root.Mkdir(name, newDirectoryPermissions) }
+func (v rootVolume) Mkdir(name string) error {
+	return pathquote.WithoutPath(v.root.Mkdir(name, newDirectoryPermissions))
+}
 
 func (v rootVolume) Replace(ctx context.Context, name, temporary string, content []byte) error {
 	return atomicfile.ReplaceIn(ctx, v.root, name, temporary, func(written io.Writer) error {
@@ -151,10 +162,10 @@ func (v rootVolume) Replace(ctx context.Context, name, temporary string, content
 func (v rootVolume) Sync(name string) (err error) {
 	directory, err := v.root.Open(name)
 	if err != nil {
-		return err
+		return pathquote.WithoutPath(err)
 	}
 	defer func() { err = errors.Join(err, directory.Close()) }()
-	return syncOpened(directory)
+	return pathquote.WithoutPath(syncOpened(directory))
 }
 
 // syncOpened syncs an open directory. A volume answering that it syncs no

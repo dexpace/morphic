@@ -70,15 +70,15 @@ type Observation struct {
 
 // Description is everything a plan holds, for tests to read.
 type Description struct {
-	Observed                           map[string]Observation
-	Root, ManifestTemporary            string
-	Target                             emitters.TargetKey
-	Manifest, Pending                  []byte
-	Writes                             []Write
-	Prunes, Dropped, Kept              []string
-	PrunedTemporaries                  []string
-	SyncBeforePending                  []string
-	RootExists, Nothing                bool
+	Observed                map[string]Observation
+	Root, ManifestTemporary string
+	Target                  emitters.TargetKey
+	Manifest, Pending       []byte
+	Writes                  []Write
+	Prunes, Dropped, Kept   []string
+	PrunedTemporaries       []string
+	SyncBeforePending       []string
+	RootExists, Nothing     bool
 }
 
 // kindNames names each entry kind as Observation does.
