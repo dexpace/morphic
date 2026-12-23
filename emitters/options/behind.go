@@ -96,19 +96,27 @@ type encoding struct {
 }
 
 // writtenType is the concrete Go struct the encoder wrote the value at an
-// offset from, or the zero reflect.Value for any other value.
+// offset from, or the zero reflect.Value for any other value. When custom is
+// true, the value at offset uses a custom marshaler and pointer holds the
+// encoder's stack pointer so same-offset MarshalEncode delegation stays opaque
+// while a subsequent sibling after an unwound omitempty member overwrites it.
 type writtenType struct {
 	concrete reflect.Value
+	pointer  jsontext.Pointer
 	offset   int64
+	custom   bool
 }
 
 // encode encodes value deterministically, recording each struct value written.
 func encode(value any) (*encoding, error) {
+	if err := checkSupportedType(reflect.TypeOf(value)); err != nil {
+		return nil, err
+	}
 	written := &encoding{}
 	recordType := json.MarshalToFunc(func(encoder *jsontext.Encoder, element any) error {
 		// The encoder names a map's keys too, at a name's offset, where no value
 		// begins. A value of T any always arrives as a pointer to it.
-		written.record(encoder.OutputOffset(), reflect.ValueOf(element).Elem())
+		written.record(encoder, reflect.ValueOf(element).Elem())
 		return errors.ErrUnsupported
 	})
 	text, err := json.Marshal(value, json.Deterministic(true), json.WithMarshalers(recordType))
@@ -119,39 +127,53 @@ func encode(value any) (*encoding, error) {
 	return written, nil
 }
 
-// record records the concrete struct the encoder is about to write at offset.
-// Entries past offset are of a member the encoder wrote, saw to be empty and
-// took back, as omitempty does; an entry at offset is overwritten by what took
-// its place or by the value a pointer or interface recorded there holds.
-func (e *encoding) record(offset int64, value reflect.Value) {
+// record records the concrete struct the encoder is about to write at its
+// current offset, or marks the offset custom when value uses a custom
+// marshaler. Entries past offset are of a member the encoder wrote, saw to be
+// empty and took back, as omitempty does; an entry at offset is kept when an
+// enclosing custom marshaler delegates at the same pointer via MarshalEncode,
+// and overwritten otherwise by what took its place or by the value a pointer or
+// interface recorded there holds.
+func (e *encoding) record(encoder *jsontext.Encoder, value reflect.Value) {
+	offset := encoder.OutputOffset()
 	kept := len(e.types)
 	for kept > 0 && e.types[kept-1].offset > offset {
 		kept--
 	}
 	e.types = e.types[:kept]
-	concrete := structSnapshot(value)
-	if kept > 0 && e.types[kept-1].offset == offset {
-		e.types[kept-1].concrete = concrete
+	if kept > 0 && e.types[kept-1].offset == offset && e.types[kept-1].custom &&
+		e.types[kept-1].pointer == encoder.StackPointer() {
 		return
 	}
-	e.types = append(e.types, writtenType{offset: offset, concrete: concrete})
+	custom := value.Kind() != reflect.Pointer && value.Kind() != reflect.Interface &&
+		implementsMarshaler(value.Type())
+	entry := writtenType{offset: offset, custom: custom}
+	if custom {
+		entry.pointer = encoder.StackPointer()
+	} else {
+		entry.concrete = structSnapshot(value)
+	}
+	if kept > 0 && e.types[kept-1].offset == offset {
+		e.types[kept-1] = entry
+		return
+	}
+	e.types = append(e.types, entry)
 }
 
-// structSnapshot returns an independent copy of value when it is a Go struct
-// encoded by its fields, or the zero reflect.Value otherwise: json/v2 reuses
-// one addressable map-value slot across entries, so retaining value directly
-// would alias the next entry.
+// structSnapshot returns an independent copy of value when it is a Go struct,
+// or the zero reflect.Value otherwise: json/v2 reuses one addressable map-value
+// slot across entries, so retaining value directly would alias the next entry.
 func structSnapshot(value reflect.Value) reflect.Value {
-	if value.Kind() != reflect.Struct || implementsMarshaler(value.Type()) {
+	if value.Kind() != reflect.Struct {
 		return reflect.Value{}
 	}
 	return reflect.ValueOf(value.Interface())
 }
 
-// implementsMarshaler reports whether structType or its pointer implements a
+// implementsMarshaler reports whether valueType or its pointer implements a
 // custom JSON or text marshaler interface.
-func implementsMarshaler(structType reflect.Type) bool {
-	pointer := reflect.PointerTo(structType)
+func implementsMarshaler(valueType reflect.Type) bool {
+	pointer := reflect.PointerTo(valueType)
 	return pointer.Implements(jsonMarshalerType) ||
 		pointer.Implements(jsonMarshalerToType) ||
 		pointer.Implements(textAppenderType) ||
@@ -190,8 +212,12 @@ func (e *encoding) tree(layouts layoutCache) (*encodedValue, error) {
 			object := &encodedValue{parent: innermost.value, name: name}
 			var rawKeys map[string]struct{}
 			if !childRaw {
-				object.concrete = takeConcrete(&types, offset)
-				rawKeys, err = object.rawFallbackKeys(layouts)
+				concrete, custom := takeConcrete(&types, offset)
+				object.concrete = concrete
+				childRaw = custom
+				if !custom {
+					rawKeys, err = object.rawFallbackKeys(layouts)
+				}
 			}
 			innermost.value.members = append(innermost.value.members, object)
 			if err == nil {
@@ -220,17 +246,19 @@ func (e *encoding) tree(layouts layoutCache) (*encodedValue, error) {
 }
 
 // takeConcrete advances types past entries before offset and returns the
-// concrete struct recorded at offset, or the zero reflect.Value if none.
-func takeConcrete(types *[]writtenType, offset int64) reflect.Value {
+// concrete struct recorded at offset and whether the entry belongs to a custom
+// marshaler, or the zero reflect.Value and false if none.
+func takeConcrete(types *[]writtenType, offset int64) (reflect.Value, bool) {
 	remaining := *types
 	for len(remaining) > 0 && remaining[0].offset < offset {
 		remaining = remaining[1:]
 	}
 	*types = remaining
-	if len(remaining) == 0 || remaining[0].offset != offset {
-		return reflect.Value{}
+	var entry writtenType
+	if len(remaining) > 0 && remaining[0].offset == offset {
+		entry = remaining[0]
 	}
-	return remaining[0].concrete
+	return entry.concrete, entry.custom
 }
 
 // rawFallbackKeys returns the top-level member names written by v's dominant
@@ -282,8 +310,9 @@ func topLevelKeys(raw jsontext.Value) (map[string]struct{}, error) {
 }
 
 // openObject is an object whose members are being read, begun at start. raw
-// marks an object inside raw embedded JSON, which inherits no concrete struct;
-// rawKeys names the direct members written by value's embedded jsontext.Value.
+// marks an object inside raw embedded JSON or a custom marshaler, which
+// inherits no concrete struct; rawKeys names the direct members written by
+// value's embedded jsontext.Value.
 type openObject struct {
 	value   *encodedValue
 	rawKeys map[string]struct{}
@@ -292,7 +321,7 @@ type openObject struct {
 }
 
 // isRawChild reports whether the member named name under o belongs to raw
-// embedded JSON rather than a struct field.
+// embedded JSON or a custom marshaler rather than a struct field.
 func (o openObject) isRawChild(name string) bool {
 	if o.raw {
 		return true
@@ -559,7 +588,7 @@ func scanStructNode(
 			continue
 		}
 		candidates[parsed.name] = append(candidates[parsed.name], promotedField{
-			path:     extendSlice(node.path, i),
+			path:     append(slices.Clip(node.path), i),
 			spec:     fieldSpec{goType: field.Type, stringify: parsed.stringify},
 			explicit: parsed.explicit,
 		})
@@ -602,21 +631,19 @@ func enqueueEmbedded(
 	nextLayer []typeNode,
 	fallback *layerFallback,
 ) []typeNode {
-	if fieldType.Kind() == reflect.Pointer && fieldType.Name() == "" {
-		fieldType = fieldType.Elem()
-	}
+	fieldType = indirectType(fieldType)
 	switch {
 	case fieldType == jsontextValueType:
 		fallback.count++
 		fallback.isRaw = true
-		fallback.path = extendSlice(node.path, index)
+		fallback.path = append(slices.Clip(node.path), index)
 	case fieldType.Kind() == reflect.Map && fieldType.Key().Kind() == reflect.String:
 		fallback.count++
 	case fieldType.Kind() == reflect.Struct && !implementsMarshaler(fieldType):
 		if node.visitChildren {
 			nextLayer = append(nextLayer, typeNode{
 				structType:    fieldType,
-				path:          extendSlice(node.path, index),
+				path:          append(slices.Clip(node.path), index),
 				visitChildren: !seen[fieldType],
 			})
 		}
@@ -660,15 +687,6 @@ func fieldByPath(structValue reflect.Value, path []int) (reflect.Value, bool) {
 		}
 	}
 	return current.Field(path[len(path)-1]), true
-}
-
-// extendSlice returns a new slice holding prefix followed by extra without
-// aliasing prefix's backing array.
-func extendSlice[T any](prefix []T, extra T) []T {
-	extended := make([]T, len(prefix)+1)
-	copy(extended, prefix)
-	extended[len(prefix)] = extra
-	return extended
 }
 
 // valueAt returns what an encoding holds at a position: own's text, the zero

@@ -431,3 +431,209 @@ func TestDecodeLayer_KeepsNumbersAsWritten(t *testing.T) {
 		assert.Equal(t, jsontext.Value("1.0"), got.F)
 	})
 }
+
+type hiddenEmbedded struct {
+	Label string `json:"label,omitempty"`
+}
+
+type normalEmbeddedUnexported struct {
+	hiddenEmbedded
+}
+
+type normalEmbeddedTagUnexported struct {
+	hiddenEmbedded `json:",embed"`
+}
+
+type namedValueUnexported struct {
+	hiddenEmbedded `json:"in"`
+}
+
+type namedPointerUnexported struct {
+	*hiddenEmbedded `json:"in"`
+}
+
+type namedOmitZeroUnexported struct {
+	hiddenEmbedded `json:"in,omitzero"`
+}
+
+type nestedPointerBadUnexported struct {
+	Child *namedValueUnexported `json:"child,omitzero"`
+}
+
+type nestedSliceBadUnexported struct {
+	Items []namedPointerUnexported `json:"items,omitempty"`
+}
+
+type nestedArrayBadUnexported struct {
+	Items [1]namedValueUnexported `json:"items"`
+}
+
+type nestedMapBadUnexported struct {
+	Rows map[string]namedPointerUnexported `json:"rows,omitempty"`
+}
+
+type embeddedHolderOfBad struct {
+	hiddenEmbedded `json:"in"`
+}
+
+type nestedEmbeddedValueBad struct {
+	embeddedHolderOfBad
+}
+
+type nestedEmbeddedPointerBad struct {
+	*embeddedHolderOfBad
+}
+
+type cyclicValidUnexported struct {
+	Next *cyclicValidUnexported `json:"next,omitzero"`
+	hiddenEmbedded
+}
+
+type cyclicBadUnexported struct {
+	Next           *cyclicBadUnexported `json:"next,omitzero"`
+	hiddenEmbedded `json:"in"`
+}
+
+type ignoredBadUnexported struct {
+	Skip namedValueUnexported `json:"-"`
+	Keep string               `json:"keep,omitempty"`
+}
+
+type ignoredAnonymousUnexported struct {
+	hiddenEmbedded `json:"-"`
+	Keep           string `json:"keep,omitempty"`
+}
+
+type privateFieldBadUnexported struct {
+	private namedValueUnexported
+	Keep    string `json:"keep,omitempty"`
+}
+
+type hiddenScalar int
+
+type namedScalarUnexported struct {
+	hiddenScalar `json:"in"`
+}
+
+func rejectAcrossEntryPoints[T any](t *testing.T, defaults T, layerRaw, versionedRaw string) {
+	t.Helper()
+	var zero T
+
+	gotLayer, layerErr := options.DecodeLayer(defaults, []byte(layerRaw))
+	require.Error(t, layerErr)
+	assert.ErrorContains(t, layerErr, "unexported anonymous struct field")
+	assert.False(t, strings.HasSuffix(layerErr.Error(), "."), "error must be unpunctuated: %q", layerErr.Error())
+	assert.Empty(t, cmp.Diff(zero, gotLayer, cmp.AllowUnexported(
+		hiddenEmbedded{}, namedValueUnexported{}, namedPointerUnexported{},
+		namedOmitZeroUnexported{}, embeddedHolderOfBad{}, nestedEmbeddedValueBad{},
+		nestedEmbeddedPointerBad{}, cyclicBadUnexported{},
+	)), "DecodeLayer returns zero value (-want +got)")
+
+	schema := options.Schema[T]{Versions: []options.Version[T]{{Defaults: defaults}}}
+	gotDecode, stated, report, decodeErr := options.Decode(schema, []byte(versionedRaw), behindCode)
+	require.Error(t, decodeErr)
+	assert.ErrorContains(t, decodeErr, "unexported anonymous struct field")
+	assert.False(t, strings.HasSuffix(decodeErr.Error(), "."), "error must be unpunctuated: %q", decodeErr.Error())
+	assert.Zero(t, stated)
+	assert.Empty(t, report)
+	assert.Empty(t, cmp.Diff(zero, gotDecode, cmp.AllowUnexported(
+		hiddenEmbedded{}, namedValueUnexported{}, namedPointerUnexported{},
+		namedOmitZeroUnexported{}, embeddedHolderOfBad{}, nestedEmbeddedValueBad{},
+		nestedEmbeddedPointerBad{}, cyclicBadUnexported{},
+	)), "Decode returns zero value (-want +got)")
+
+	_, encodeErr := options.Encode(defaults)
+	require.Error(t, encodeErr)
+	assert.ErrorContains(t, encodeErr, "unexported anonymous struct field")
+	assert.False(t, strings.HasSuffix(encodeErr.Error(), "."), "error must be unpunctuated: %q", encodeErr.Error())
+}
+
+// TestDecode_RejectsNamedUnexportedAnonymousStructFields holds Decode,
+// DecodeLayer, and Encode to returning clean errors instead of panicking on
+// unexported anonymous struct fields with explicit JSON names, while normal
+// embedded unexported structs and ignored fields continue to work.
+func TestDecode_RejectsNamedUnexportedAnonymousStructFields(t *testing.T) {
+	t.Parallel()
+
+	t.Run("normal embedded unexported structs still work", func(t *testing.T) {
+		t.Parallel()
+		gotLayer, err := options.DecodeLayer(normalEmbeddedUnexported{Label: "a"}, []byte(`{"label":"b"}`))
+		require.NoError(t, err)
+		assert.Equal(t, "b", gotLayer.Label)
+
+		schema := options.Schema[normalEmbeddedUnexported]{Versions: []options.Version[normalEmbeddedUnexported]{
+			{Defaults: normalEmbeddedUnexported{Label: "a"}},
+			{Defaults: normalEmbeddedUnexported{Label: "b"}},
+		}}
+		gotDecode, stated, report, err := options.Decode(schema, []byte(`{"version":1}`), behindCode)
+		require.NoError(t, err)
+		assert.Equal(t, 1, stated)
+		assert.Equal(t, "a", gotDecode.Label)
+		assert.Len(t, report, 1)
+
+		gotTag, err := options.DecodeLayer(normalEmbeddedTagUnexported{}, []byte(`{"label":"c"}`))
+		require.NoError(t, err)
+		assert.Equal(t, "c", gotTag.Label)
+
+		gotCyclic, err := options.DecodeLayer(cyclicValidUnexported{}, []byte(`{"label":"root","next":{"label":"leaf"}}`))
+		require.NoError(t, err)
+		assert.Equal(t, "root", gotCyclic.Label)
+		require.NotNil(t, gotCyclic.Next)
+		assert.Equal(t, "leaf", gotCyclic.Next.Label)
+
+		_, err = options.Encode(gotCyclic)
+		require.NoError(t, err)
+		_, err = options.Encode(nil)
+		require.NoError(t, err)
+	})
+
+	t.Run("ignored dash fields and non-anonymous unexported fields stay allowed", func(t *testing.T) {
+		t.Parallel()
+		gotIgnored, err := options.DecodeLayer(ignoredBadUnexported{}, []byte(`{"keep":"ok"}`))
+		require.NoError(t, err)
+		assert.Equal(t, "ok", gotIgnored.Keep)
+		_, err = options.Encode(gotIgnored)
+		require.NoError(t, err)
+
+		gotAnonIgnored, err := options.DecodeLayer(ignoredAnonymousUnexported{}, []byte(`{"keep":"ok"}`))
+		require.NoError(t, err)
+		assert.Equal(t, "ok", gotAnonIgnored.Keep)
+		_, err = options.Encode(gotAnonIgnored)
+		require.NoError(t, err)
+
+		gotPrivate, err := options.DecodeLayer(privateFieldBadUnexported{private: namedValueUnexported{}}, []byte(`{"keep":"ok"}`))
+		require.NoError(t, err)
+		assert.Equal(t, "ok", gotPrivate.Keep)
+		assert.Empty(t, gotPrivate.private.Label)
+		_, err = options.Encode(gotPrivate)
+		require.NoError(t, err)
+	})
+
+	t.Run("unexported anonymous non-struct field falls through to json/v2 error", func(t *testing.T) {
+		t.Parallel()
+		sample := namedScalarUnexported{hiddenScalar: 1}
+		assert.Equal(t, hiddenScalar(1), sample.hiddenScalar)
+		_, err := options.Encode(sample)
+		require.Error(t, err)
+		assert.NotContains(t, err.Error(), "unexported anonymous struct field")
+	})
+
+	t.Run("direct value and pointer named unexported anonymous structs fail cleanly", func(t *testing.T) {
+		t.Parallel()
+		rejectAcrossEntryPoints(t, namedValueUnexported{Label: "a"}, `{"in":{"label":"b"}}`, `{"version":1,"in":{"label":"b"}}`)
+		rejectAcrossEntryPoints(t, namedPointerUnexported{}, `{"in":{"label":"b"}}`, `{"version":1,"in":{"label":"b"}}`)
+		rejectAcrossEntryPoints(t, namedPointerUnexported{hiddenEmbedded: &hiddenEmbedded{Label: "a"}}, `{}`, `{"version":1}`)
+		rejectAcrossEntryPoints(t, namedOmitZeroUnexported{}, `{}`, `{"version":1}`)
+	})
+
+	t.Run("nested via pointer, slice, array, map, embedded struct, and cycle fail cleanly", func(t *testing.T) {
+		t.Parallel()
+		rejectAcrossEntryPoints(t, nestedPointerBadUnexported{}, `{}`, `{"version":1}`)
+		rejectAcrossEntryPoints(t, nestedSliceBadUnexported{}, `{}`, `{"version":1}`)
+		rejectAcrossEntryPoints(t, nestedArrayBadUnexported{}, `{}`, `{"version":1}`)
+		rejectAcrossEntryPoints(t, nestedMapBadUnexported{}, `{}`, `{"version":1}`)
+		rejectAcrossEntryPoints(t, nestedEmbeddedValueBad{}, `{}`, `{"version":1}`)
+		rejectAcrossEntryPoints(t, nestedEmbeddedPointerBad{}, `{}`, `{"version":1}`)
+		rejectAcrossEntryPoints(t, cyclicBadUnexported{}, `{}`, `{"version":1}`)
+	})
+}

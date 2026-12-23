@@ -180,7 +180,7 @@ func decodeVersion[T any](schema Schema[T], version int, migrated []byte) (T, er
 	if err != nil {
 		return zero, fmt.Errorf("options schema version %d: %w", version, err)
 	}
-	if err := decodeStrictly(migrated, &value, admitNullAtPointer); err != nil {
+	if err = decodeStrictly(migrated, &value, admitNullAtPointer); err != nil {
 		return zero, err
 	}
 	return value, nil

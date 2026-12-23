@@ -216,11 +216,11 @@ func TestDecode_QuotesWhatItReportsBounded(t *testing.T) {
 		`{"version":"` + long("x") + `"}`: options.ErrNoVersion,
 		`{"version":` + long("9") + `}`:   options.ErrNewerVersion,
 	} {
-		_, _, _, err := options.Decode(twoVersions(), []byte(raw), behindCode)
-		require.ErrorIs(t, err, want)
-		assert.NotContains(t, err.Error(), strings.Repeat("x", 65))
-		assert.NotContains(t, err.Error(), strings.Repeat("9", 65))
-		assert.Less(t, len(err.Error()), 256, "the version is quoted at most 64 characters long")
+		_, _, _, decodeErr := options.Decode(twoVersions(), []byte(raw), behindCode)
+		require.ErrorIs(t, decodeErr, want)
+		assert.NotContains(t, decodeErr.Error(), strings.Repeat("x", 65))
+		assert.NotContains(t, decodeErr.Error(), strings.Repeat("9", 65))
+		assert.Less(t, len(decodeErr.Error()), 256, "the version is quoted at most 64 characters long")
 	}
 }
 
@@ -1101,8 +1101,14 @@ func TestDecode_RewoundOmitEmptyDoesNotPoisonRawEmbeddedFallback(t *testing.T) {
 	})
 	t.Run("shallower map fallback shadows deeper raw fallback", func(t *testing.T) {
 		t.Parallel()
-		mapFirst := mapFallbackShadowsRaw{Entries: map[string]omittedInner{"k": {}}}
-		mapSecond := mapFallbackShadowsRaw{Entries: map[string]omittedInner{"k": {On: true}}}
+		mapFirst := mapFallbackShadowsRaw{
+			Entries: map[string]omittedInner{"k": {}},
+			Extra:   jsontext.Value(`{"k":{}}`),
+		}
+		mapSecond := mapFallbackShadowsRaw{
+			Entries: map[string]omittedInner{"k": {On: true}},
+			Extra:   jsontext.Value(`{"k":{}}`),
+		}
 		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/k/on", `the default "false"`, `the default "true"`)},
 			reportBetweenValues(t, mapFirst, mapSecond)), "(-want +got)")
 	})
@@ -1520,6 +1526,7 @@ type cancelledMapThenRawFallback struct {
 	rawFallbackEmbed
 	deepRawFallbackWrap
 	Flag  bool                   `json:"flag,omitzero"`
+	Query omittedInner           `json:"q"`
 	Check *countingObjectWrapper `json:"check,omitempty"`
 }
 
@@ -1528,6 +1535,7 @@ type cancelledRawThenMapFallback struct {
 	mapFallbackEmbed
 	deepRawFallbackWrap
 	Flag  bool                   `json:"flag,omitzero"`
+	Query omittedInner           `json:"q"`
 	Check *countingObjectWrapper `json:"check,omitempty"`
 }
 
@@ -1548,6 +1556,7 @@ type diamondCancelledRawFallback struct {
 	diamondMidDirectRawLeft
 	diamondMidDirectRawRight
 	Flag  bool                   `json:"flag,omitzero"`
+	Query omittedInner           `json:"q"`
 	Check *countingObjectWrapper `json:"check,omitempty"`
 }
 
@@ -1605,15 +1614,20 @@ func TestDecode_MatchesJSONv2DiamondAndFallbackCancellation(t *testing.T) {
 	})
 	t.Run("same-depth map and raw fallbacks cancel and shadow deeper raw fallback", func(t *testing.T) {
 		t.Parallel()
+		want := []ir.Diagnostic{
+			line("/flag", `the default "false"`, `the default "true"`),
+			line("/q/on", `the default "false"`, `the default "true"`),
+		}
 		callsMapFirst := 0
 		firstMap := cancelledMapThenRawFallback{
 			Entries:             map[string]omittedInner{"entry": {}},
-			Raw:                 jsontext.Value(`{"raw":{}}`),
-			deepRawFallbackWrap: deepRawFallbackWrap{rawFallbackEmbed: rawFallbackEmbed{Raw: jsontext.Value(`{"deep":{}}`)}},
+			Raw:                 jsontext.Value(`{"q":{}}`),
+			deepRawFallbackWrap: deepRawFallbackWrap{rawFallbackEmbed: rawFallbackEmbed{Raw: jsontext.Value(`{"q":{}}`)}},
 			Check:               &countingObjectWrapper{Marker: countingObjectMarshaler{calls: &callsMapFirst}},
 		}
 		secondMap := firstMap
 		secondMap.Flag = true
+		secondMap.Query = omittedInner{On: true}
 		beforeMap, err := options.Encode(firstMap)
 		require.NoError(t, err)
 		afterMap, err := options.Encode(secondMap)
@@ -1621,18 +1635,19 @@ func TestDecode_MatchesJSONv2DiamondAndFallbackCancellation(t *testing.T) {
 		callsMapFirst = 0
 		reportMap, err := options.ReportBetween(beforeMap, afterMap, 1, 2, behindCode)
 		require.NoError(t, err)
-		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/flag", `the default "false"`, `the default "true"`)}, reportMap), "(-want +got)")
+		assert.Empty(t, cmp.Diff(want, reportMap), "(-want +got)")
 		assert.Equal(t, 0, callsMapFirst, "cancelled fallback must not activate raw-member omission checks")
 
 		callsRawFirst := 0
 		firstRaw := cancelledRawThenMapFallback{
-			Raw:                 jsontext.Value(`{"raw":{}}`),
+			Raw:                 jsontext.Value(`{"q":{}}`),
 			Entries:             map[string]omittedInner{"entry": {}},
-			deepRawFallbackWrap: deepRawFallbackWrap{rawFallbackEmbed: rawFallbackEmbed{Raw: jsontext.Value(`{"deep":{}}`)}},
+			deepRawFallbackWrap: deepRawFallbackWrap{rawFallbackEmbed: rawFallbackEmbed{Raw: jsontext.Value(`{"q":{}}`)}},
 			Check:               &countingObjectWrapper{Marker: countingObjectMarshaler{calls: &callsRawFirst}},
 		}
 		secondRaw := firstRaw
 		secondRaw.Flag = true
+		secondRaw.Query = omittedInner{On: true}
 		beforeRaw, err := options.Encode(firstRaw)
 		require.NoError(t, err)
 		afterRaw, err := options.Encode(secondRaw)
@@ -1640,17 +1655,24 @@ func TestDecode_MatchesJSONv2DiamondAndFallbackCancellation(t *testing.T) {
 		callsRawFirst = 0
 		reportRaw, err := options.ReportBetween(beforeRaw, afterRaw, 1, 2, behindCode)
 		require.NoError(t, err)
-		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/flag", `the default "false"`, `the default "true"`)}, reportRaw), "(-want +got)")
+		assert.Empty(t, cmp.Diff(want, reportRaw), "(-want +got)")
 		assert.Equal(t, 0, callsRawFirst, "cancelled raw-then-map fallback must not activate raw-member omission checks")
 	})
 	t.Run("diamond-duplicated fallback cancels regardless of visitChildren and shadows deeper raw fallback", func(t *testing.T) {
 		t.Parallel()
 		calls := 0
 		first := diamondCancelledRawFallback{
+			diamondMidDirectRawLeft: diamondMidDirectRawLeft{
+				diamondMidDirectRaw: diamondMidDirectRaw{
+					Raw:              jsontext.Value(`{"q":{}}`),
+					rawFallbackEmbed: rawFallbackEmbed{Raw: jsontext.Value(`{"q":{}}`)},
+				},
+			},
 			Check: &countingObjectWrapper{Marker: countingObjectMarshaler{calls: &calls}},
 		}
 		second := first
 		second.Flag = true
+		second.Query = omittedInner{On: true}
 		before, err := options.Encode(first)
 		require.NoError(t, err)
 		after, err := options.Encode(second)
@@ -1658,7 +1680,11 @@ func TestDecode_MatchesJSONv2DiamondAndFallbackCancellation(t *testing.T) {
 		calls = 0
 		report, err := options.ReportBetween(before, after, 1, 2, behindCode)
 		require.NoError(t, err)
-		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/flag", `the default "false"`, `the default "true"`)}, report), "(-want +got)")
+		want := []ir.Diagnostic{
+			line("/flag", `the default "false"`, `the default "true"`),
+			line("/q/on", `the default "false"`, `the default "true"`),
+		}
+		assert.Empty(t, cmp.Diff(want, report), "(-want +got)")
 		assert.Equal(t, 0, calls, "diamond-cancelled fallback must not activate raw-member omission checks")
 	})
 }
@@ -2063,5 +2089,284 @@ func TestDecode_OmittedFieldsBesideRawEmbeddedFallback(t *testing.T) {
 				nilEmbeddedRawHolder{},
 				nilEmbeddedRawHolder{Query: omittedInner{On: true}},
 			)), "nil embedded pointer to raw fallback (-want +got)")
+	})
+}
+
+type explicitBoolInner struct {
+	On bool `json:"on"`
+}
+
+type valueDelegatingMarshaler struct {
+	Inner     omittedInner
+	WriteZero bool
+}
+
+var _ json.MarshalerTo = valueDelegatingMarshaler{}
+
+func (marshaler valueDelegatingMarshaler) MarshalJSONTo(encoder *jsontext.Encoder) error {
+	if marshaler.WriteZero {
+		return json.MarshalEncode(encoder, explicitBoolInner{On: marshaler.Inner.On})
+	}
+	return json.MarshalEncode(encoder, marshaler.Inner)
+}
+
+func (marshaler *valueDelegatingMarshaler) UnmarshalJSONFrom(decoder *jsontext.Decoder) error {
+	var raw map[string]bool
+	if err := json.UnmarshalDecode(decoder, &raw); err != nil {
+		return err
+	}
+	on, ok := raw["on"]
+	marshaler.Inner.On = on
+	marshaler.WriteZero = ok && !on
+	return nil
+}
+
+type pointerDelegatingMarshaler struct {
+	Inner     omittedInner
+	WriteZero bool
+}
+
+var _ json.MarshalerTo = (*pointerDelegatingMarshaler)(nil)
+
+func (marshaler *pointerDelegatingMarshaler) MarshalJSONTo(encoder *jsontext.Encoder) error {
+	if marshaler.WriteZero {
+		return json.MarshalEncode(encoder, explicitBoolInner{On: marshaler.Inner.On})
+	}
+	return json.MarshalEncode(encoder, marshaler.Inner)
+}
+
+type nestedDelegatingMarshaler struct {
+	Sub       omittedInner
+	WriteZero bool
+}
+
+var _ json.MarshalerTo = nestedDelegatingMarshaler{}
+
+func (marshaler nestedDelegatingMarshaler) MarshalJSONTo(encoder *jsontext.Encoder) error {
+	if err := encoder.WriteToken(jsontext.BeginObject); err != nil {
+		return err
+	}
+	if err := encoder.WriteToken(jsontext.String("sub")); err != nil {
+		return err
+	}
+	if marshaler.WriteZero {
+		if err := json.MarshalEncode(encoder, explicitBoolInner{On: marshaler.Sub.On}); err != nil {
+			return err
+		}
+	} else if err := json.MarshalEncode(encoder, marshaler.Sub); err != nil {
+		return err
+	}
+	return encoder.WriteToken(jsontext.EndObject)
+}
+
+type customDelegatingMap map[string]omittedInner
+
+var _ json.MarshalerTo = customDelegatingMap(nil)
+
+func (entries customDelegatingMap) MarshalJSONTo(encoder *jsontext.Encoder) error {
+	return json.MarshalEncode(encoder, map[string]omittedInner(entries))
+}
+
+type valueDelegatingOuter struct {
+	Custom valueDelegatingMarshaler `json:"custom"`
+}
+
+type pointerReceiverValueFieldOuter struct {
+	Custom pointerDelegatingMarshaler `json:"custom"`
+}
+
+type pointerFieldDelegatingOuter struct {
+	Custom *pointerDelegatingMarshaler `json:"custom,omitzero"`
+}
+
+type nestedDelegatingOuter struct {
+	Custom  nestedDelegatingMarshaler `json:"custom"`
+	Sibling omittedInner              `json:"sibling"`
+}
+
+type customDelegatingMapOuter struct {
+	Entries customDelegatingMap `json:"entries"`
+	Sibling omittedInner        `json:"sibling"`
+}
+
+type siblingAfterEmptyValueCustom struct {
+	First  *valueDelegatingMarshaler `json:"a,omitempty"`
+	Second omittedInner              `json:"b"`
+}
+
+type siblingAfterEmptyPointerCustom struct {
+	First  *pointerDelegatingMarshaler `json:"a,omitempty"`
+	Second omittedInner                `json:"b"`
+}
+
+type siblingAfterEmptyMapCustom struct {
+	First  customDelegatingMap `json:"a,omitempty"`
+	Second omittedInner        `json:"b"`
+}
+
+type anyHeldCustomOuter struct {
+	Value any `json:"value"`
+}
+
+type typedInterfaceCustomOuter struct {
+	Value json.MarshalerTo `json:"value,omitzero"`
+}
+
+// TestDecode_TreatsMarshalerToDelegatingViaMarshalEncodeAsOpaque holds custom
+// json.MarshalerTo types delegating to structs or maps through MarshalEncode
+// to staying opaque at the same offset and beneath nested objects, while a
+// sibling following an unwound omitempty custom marshaler keeps its struct.
+func TestDecode_TreatsMarshalerToDelegatingViaMarshalEncodeAsOpaque(t *testing.T) {
+	t.Parallel()
+	const none = "no default"
+
+	t.Run("value receiver delegating at field, root, and public Decode", func(t *testing.T) {
+		t.Parallel()
+		firstField := valueDelegatingOuter{}
+		secondFieldTrue := valueDelegatingOuter{Custom: valueDelegatingMarshaler{Inner: omittedInner{On: true}}}
+		secondFieldFalse := valueDelegatingOuter{Custom: valueDelegatingMarshaler{WriteZero: true}}
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/custom/on", none, `the default "true"`)},
+			reportBetweenValues(t, firstField, secondFieldTrue)), "field true (-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/custom/on", none, `the default "false"`)},
+			reportBetweenValues(t, firstField, secondFieldFalse)), "field explicit false (-want +got)")
+
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/on", none, `the default "true"`)},
+			reportBetweenValues(t, valueDelegatingMarshaler{}, valueDelegatingMarshaler{Inner: omittedInner{On: true}})),
+			"root true (-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/on", none, `the default "false"`)},
+			reportBetweenValues(t, valueDelegatingMarshaler{}, valueDelegatingMarshaler{WriteZero: true})),
+			"root explicit false (-want +got)")
+
+		schema := options.Schema[valueDelegatingOuter]{Versions: []options.Version[valueDelegatingOuter]{
+			{Defaults: valueDelegatingOuter{}},
+			{Defaults: valueDelegatingOuter{Custom: valueDelegatingMarshaler{WriteZero: true}}},
+		}}
+		_, _, report, err := options.Decode(schema, []byte(`{"version":1}`), behindCode)
+		require.NoError(t, err)
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/custom/on", none, `the default "false"`)}, report), "Decode (-want +got)")
+	})
+
+	t.Run("pointer receiver delegating as value field, pointer field, and root", func(t *testing.T) {
+		t.Parallel()
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/custom/on", none, `the default "true"`)},
+			reportBetweenValues(t,
+				pointerReceiverValueFieldOuter{},
+				pointerReceiverValueFieldOuter{Custom: pointerDelegatingMarshaler{Inner: omittedInner{On: true}}},
+			)), "value field with pointer receiver (-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/custom/on", none, `the default "false"`)},
+			reportBetweenValues(t,
+				pointerReceiverValueFieldOuter{},
+				pointerReceiverValueFieldOuter{Custom: pointerDelegatingMarshaler{WriteZero: true}},
+			)), "value field explicit false (-want +got)")
+
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/custom/on", none, `the default "true"`)},
+			reportBetweenValues(t,
+				pointerFieldDelegatingOuter{Custom: &pointerDelegatingMarshaler{}},
+				pointerFieldDelegatingOuter{Custom: &pointerDelegatingMarshaler{Inner: omittedInner{On: true}}},
+			)), "pointer field true (-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/custom/on", none, `the default "false"`)},
+			reportBetweenValues(t,
+				pointerFieldDelegatingOuter{Custom: &pointerDelegatingMarshaler{}},
+				pointerFieldDelegatingOuter{Custom: &pointerDelegatingMarshaler{WriteZero: true}},
+			)), "pointer field explicit false (-want +got)")
+
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/on", none, `the default "true"`)},
+			reportBetweenValues(t,
+				&pointerDelegatingMarshaler{},
+				&pointerDelegatingMarshaler{Inner: omittedInner{On: true}},
+			)), "root pointer (-want +got)")
+	})
+
+	t.Run("nested object written via MarshalEncode stays opaque while later sibling keeps struct", func(t *testing.T) {
+		t.Parallel()
+		first := nestedDelegatingOuter{}
+		secondTrue := nestedDelegatingOuter{
+			Custom:  nestedDelegatingMarshaler{Sub: omittedInner{On: true}},
+			Sibling: omittedInner{On: true},
+		}
+		wantTrue := []ir.Diagnostic{
+			line("/custom/sub/on", none, `the default "true"`),
+			line("/sibling/on", `the default "false"`, `the default "true"`),
+		}
+		assert.Empty(t, cmp.Diff(wantTrue, reportBetweenValues(t, first, secondTrue)), "field true (-want +got)")
+
+		secondFalse := nestedDelegatingOuter{Custom: nestedDelegatingMarshaler{WriteZero: true}}
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/custom/sub/on", none, `the default "false"`)},
+			reportBetweenValues(t, first, secondFalse)), "field explicit false (-want +got)")
+
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/sub/on", none, `the default "true"`)},
+			reportBetweenValues(t, nestedDelegatingMarshaler{}, nestedDelegatingMarshaler{Sub: omittedInner{On: true}})),
+			"root nested (-want +got)")
+	})
+
+	t.Run("named map MarshalerTo delegating to underlying map keeps entry structs opaque", func(t *testing.T) {
+		t.Parallel()
+		first := customDelegatingMapOuter{Entries: customDelegatingMap{"k": {}}}
+		second := customDelegatingMapOuter{
+			Entries: customDelegatingMap{"k": {On: true}},
+			Sibling: omittedInner{On: true},
+		}
+		want := []ir.Diagnostic{
+			line("/entries/k/on", none, `the default "true"`),
+			line("/sibling/on", `the default "false"`, `the default "true"`),
+		}
+		assert.Empty(t, cmp.Diff(want, reportBetweenValues(t, first, second)), "field map (-want +got)")
+
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/k/on", none, `the default "true"`)},
+			reportBetweenValues(t, customDelegatingMap{"k": {}}, customDelegatingMap{"k": {On: true}})),
+			"root map (-want +got)")
+	})
+
+	t.Run("unwound omitempty MarshalerTo followed by same-offset sibling preserves sibling struct", func(t *testing.T) {
+		t.Parallel()
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/b/on", `the default "false"`, `the default "true"`)},
+			reportBetweenValues(t,
+				siblingAfterEmptyValueCustom{First: &valueDelegatingMarshaler{}},
+				siblingAfterEmptyValueCustom{First: &valueDelegatingMarshaler{}, Second: omittedInner{On: true}},
+			)), "value receiver omitempty (-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/b/on", `the default "false"`, `the default "true"`)},
+			reportBetweenValues(t,
+				siblingAfterEmptyPointerCustom{First: &pointerDelegatingMarshaler{}},
+				siblingAfterEmptyPointerCustom{First: &pointerDelegatingMarshaler{}, Second: omittedInner{On: true}},
+			)), "pointer receiver omitempty (-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/b/on", `the default "false"`, `the default "true"`)},
+			reportBetweenValues(t,
+				siblingAfterEmptyMapCustom{First: customDelegatingMap{}},
+				siblingAfterEmptyMapCustom{First: customDelegatingMap{}, Second: omittedInner{On: true}},
+			)), "named map omitempty (-want +got)")
+	})
+
+	t.Run("interface-held custom marshalers stay opaque while plain structs keep type", func(t *testing.T) {
+		t.Parallel()
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/value/on", none, `the default "true"`)},
+			reportBetweenValues(t,
+				anyHeldCustomOuter{Value: valueDelegatingMarshaler{}},
+				anyHeldCustomOuter{Value: valueDelegatingMarshaler{Inner: omittedInner{On: true}}},
+			)), "any value receiver (-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/value/on", none, `the default "true"`)},
+			reportBetweenValues(t,
+				anyHeldCustomOuter{Value: &pointerDelegatingMarshaler{}},
+				anyHeldCustomOuter{Value: &pointerDelegatingMarshaler{Inner: omittedInner{On: true}}},
+			)), "any pointer receiver (-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/value/on", `the default "false"`, `the default "true"`)},
+			reportBetweenValues(t,
+				anyHeldCustomOuter{Value: omittedInner{}},
+				anyHeldCustomOuter{Value: omittedInner{On: true}},
+			)), "any plain struct (-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/value/on", none, `the default "true"`)},
+			reportBetweenValues(t,
+				typedInterfaceCustomOuter{Value: valueDelegatingMarshaler{}},
+				typedInterfaceCustomOuter{Value: valueDelegatingMarshaler{Inner: omittedInner{On: true}}},
+			)), "typed MarshalerTo interface (-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/value/on", none, `the default "true"`)},
+			reportBetweenValues(t,
+				typedInterfaceCustomOuter{},
+				typedInterfaceCustomOuter{Value: &pointerDelegatingMarshaler{Inner: omittedInner{On: true}}},
+			)), "nil MarshalerTo interface (-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/value", `the default "null"`, `the default "{\"on\":true}"`)},
+			reportBetweenValues(t,
+				typedInterfaceCustomOuter{Value: (*pointerDelegatingMarshaler)(nil)},
+				typedInterfaceCustomOuter{Value: &pointerDelegatingMarshaler{Inner: omittedInner{On: true}}},
+			)), "typed-nil pointer in MarshalerTo interface (-want +got)")
 	})
 }

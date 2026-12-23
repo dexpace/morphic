@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 
 	"github.com/dexpace/morphic/pathquote"
 )
@@ -44,7 +45,7 @@ func DecodeLayer[T any](defaults T, raw []byte) (T, error) {
 	if err != nil {
 		return zero, err
 	}
-	if err := decodeStrictly(raw, &layer, refuseEveryNull); err != nil {
+	if err = decodeStrictly(raw, &layer, refuseEveryNull); err != nil {
 		return zero, err
 	}
 	return layer, nil
@@ -52,13 +53,19 @@ func DecodeLayer[T any](defaults T, raw []byte) (T, error) {
 
 // copyThroughJSON returns a copy of value sharing no map, slice or pointer with
 // it, made through value's own JSON form, which is what a configuration is.
+// It checks T first so unsupported unexported anonymous struct fields with
+// explicit JSON names fail cleanly before either copyThroughJSON or
+// decodeStrictly reaches reflection paths Go's encoding/json/v2 panics on.
 func copyThroughJSON[T any](value T) (T, error) {
 	var copied T
+	if err := checkSupportedType(reflect.TypeFor[T]()); err != nil {
+		return copied, err
+	}
 	encoded, err := json.Marshal(value)
 	if err != nil {
 		return copied, fmt.Errorf("copy defaults: %w", err)
 	}
-	if err := json.Unmarshal(encoded, &copied); err != nil {
+	if err = json.Unmarshal(encoded, &copied); err != nil {
 		var zero T
 		return zero, fmt.Errorf("copy defaults: %w", err)
 	}
@@ -130,4 +137,69 @@ func nullMemberByPointer(err error) error {
 		return err
 	}
 	return fmt.Errorf("%s: %w", pathquote.Quote(string(semantic.JSONPointer)), ErrNullMember)
+}
+
+// checkSupportedType rejects any type reachable from root that declares an
+// unexported anonymous struct field with an explicit JSON name, which Go's
+// encoding/json/v2 panics on when invoked with any-typed hooks or pointer
+// field unmarshaling.
+func checkSupportedType(root reflect.Type) error {
+	if root == nil {
+		return nil
+	}
+	seen := make(map[reflect.Type]bool)
+	pending := []reflect.Type{root}
+	for len(pending) > 0 {
+		current := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		if seen[current] {
+			continue
+		}
+		seen[current] = true
+		switch current.Kind() {
+		case reflect.Pointer, reflect.Slice, reflect.Array, reflect.Map:
+			pending = append(pending, current.Elem())
+		case reflect.Struct:
+			var err error
+			pending, err = checkStructFields(current, pending)
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// checkStructFields validates each JSON-visible field of structType and appends
+// its reachable child types to pending.
+func checkStructFields(structType reflect.Type, pending []reflect.Type) ([]reflect.Type, error) {
+	for field := range structType.Fields() {
+		tag := field.Tag.Get("json")
+		if tag == "-" || (!field.IsExported() && !field.Anonymous) {
+			continue
+		}
+		if field.IsExported() {
+			pending = append(pending, field.Type)
+			continue
+		}
+		embedded := indirectType(field.Type)
+		if embedded.Kind() != reflect.Struct {
+			continue
+		}
+		if name, _, _ := strings.Cut(tag, ","); name != "" {
+			return nil, fmt.Errorf("type %s: unexported anonymous struct field %s cannot have explicit JSON name %q",
+				structType, field.Name, name)
+		}
+		pending = append(pending, embedded)
+	}
+	return pending, nil
+}
+
+// indirectType unwraps one unnamed pointer level, matching Go's embedding rule
+// where only T and *T can be embedded.
+func indirectType(fieldType reflect.Type) reflect.Type {
+	if fieldType.Kind() == reflect.Pointer && fieldType.Name() == "" {
+		return fieldType.Elem()
+	}
+	return fieldType
 }
