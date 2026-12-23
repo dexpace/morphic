@@ -45,10 +45,10 @@ func planWrites(ctx context.Context, identity string, configured project.Project
 	writes := make([]artifacts.Planned, 0, len(generated.Generations))
 	var findings []ir.Diagnostic
 	for _, targetGeneration := range generated.Generations {
-		configuration := sha256.Sum256([]byte(targetGeneration.Configuration.Canonical))
+		configurationDigest := sha256.Sum256([]byte(targetGeneration.Configuration.Canonical))
 		inputs := manifest.Inputs{
 			Doc: generated.DocumentDigest, Plan: generated.PlanVersion, Emitter: identity,
-			Config: hex.EncodeToString(configuration[:]),
+			Config: hex.EncodeToString(configurationDigest[:]),
 		}
 		planned, found, err := artifacts.Plan(ctx, configured.Targets[targetGeneration.Target].Output, targetGeneration, inputs)
 		if err != nil {

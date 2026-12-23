@@ -193,6 +193,24 @@ func TestRun_FailsWhereARootCannotBeRead(t *testing.T) {
 	assert.Nil(t, res)
 }
 
+// TestRun_WritesNoRootWhereALaterOneCannotBeMade holds a run one of whose
+// targets writes under a link leading to nothing to failing before the first
+// root in key order is planned to be written, in whichever place the link is.
+func TestRun_WritesNoRootWhereALaterOneCannotBeMade(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	require.NoError(t, os.Symlink("notyet", filepath.Join(dir, "link")))
+	for _, output := range []string{"link", filepath.Join("link", "b")} {
+		configured := projectUnder(t, dir, "a", "b")
+		configured.Targets["b"] = project.Target{Output: filepath.Join(dir, output), Options: jsontext.Value(`{}`)}
+		res, err := generatingEngine(t, writing("a"), writing("b")).RunDocument(t.Context(), &ir.Document{IRVersion: ir.IRVersion},
+			engine.RunOptions{Project: configured, Targets: []emitters.TargetKey{"a", "b"}})
+		require.ErrorContains(t, err, "a link leading to nothing is in the root's way")
+		assert.Nil(t, res)
+		assert.NoDirExists(t, filepath.Join(dir, "a"))
+	}
+}
+
 // TestRun_RecordsWhatEachGenerationWasBuiltFrom holds a written manifest to
 // the inputs the engine composes (manifest.Inputs), byte for byte: the
 // document's digest, the plan's version, the build and the options' digest.
@@ -200,8 +218,9 @@ func TestRun_RecordsWhatEachGenerationWasBuiltFrom(t *testing.T) {
 	t.Parallel()
 	const identity = "v1.2.3 go1.99.0"
 	dir := t.TempDir()
-	eng, err := engine.New(engine.WithEmitters(writing("a").Emitter()), engine.WithBuildIdentity(identity))
+	eng, err := engine.New(engine.WithEmitters(writing("a").Emitter()))
 	require.NoError(t, err)
+	engine.SetBuildIdentity(eng, identity)
 	res, err := eng.RunDocument(t.Context(), &ir.Document{IRVersion: ir.IRVersion},
 		engine.RunOptions{Project: projectUnder(t, dir, "a"), Targets: []emitters.TargetKey{"a"}})
 	require.NoError(t, err)

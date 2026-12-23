@@ -19,7 +19,9 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/engine"
+	"github.com/dexpace/morphic/engine/project"
 	"github.com/dexpace/morphic/internal/testspec"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irtest"
@@ -503,6 +505,17 @@ func TestRunOptions_VerifyIsOffAndAbsentFromTheEncodingByDefault(t *testing.T) {
 
 	assert.NotContains(t, string(off), "verify")
 	assert.Contains(t, string(on), `"verify":true`)
+}
+
+// TestRunOptions_EncodesNothingOfAGeneration holds the options' JSON to leaving
+// out the targets with the project that configures them, so no encoding names a
+// target read back with nothing to configure it.
+func TestRunOptions_EncodesNothingOfAGeneration(t *testing.T) {
+	t.Parallel()
+	encoded, err := json.Marshal(engine.RunOptions{Targets: []emitters.TargetKey{"go"}, Project: &project.Project{},
+		ProjectFindings: []ir.Diagnostic{{Code: project.CodeProjectBehind}}})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{}`, string(encoded))
 }
 
 // TestEngine_RunWalksADocumentOnlyWhereItChanged pins what a verified run

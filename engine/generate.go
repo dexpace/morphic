@@ -143,6 +143,9 @@ func (e *Engine) generate(ctx context.Context, res *Result, planValue plan) (*Re
 		planValue.generation.bound.Findings(), generated.Diagnostics, planningFindings)
 	gated.Generations = generated.Generations
 	judged, err := planValue.judge(gated)
+	// Every finding joined since the first verdict was held to the severities the
+	// IR declares by what reported it, so no input is known to reach an error
+	// here; one that did would hold no Result to read.
 	if err != nil || judged.Failed {
 		return judged, err
 	}
@@ -167,12 +170,13 @@ func withRoots(configured project.Project, rewrite func(root string) string) pro
 const maxLinkHops = 40
 
 // throughLinks returns the clean absolute root read top down through each link
-// it passes through, one whose target does not stand yet included, since a
-// write that makes the target then reaches it through the link. From the first
-// name that does not stand, cannot be read or is a link past maxLinkHops, the
-// rest is taken as written: no link stands below it yet. Each name is read
-// once, each read spelling the path above it, which a standing name keeps
-// within the file system's path limit, since a longer one cannot be read.
+// it passes through, one whose target does not exist yet included, since once
+// something makes the target the root is there. From the first name that does
+// not exist, cannot be read or follows maxLinkHops links, the rest is taken as
+// written: no link below it is followed. Each name is read once, spelling the
+// path above it, so reading names that exist costs the square of the path's
+// length, which the file system's path limit bounds, as a longer path cannot be
+// read; names that do not exist cost their own length.
 func throughLinks(root string) string {
 	volume := filepath.VolumeName(root)
 	resolved, pending := volume+string(filepath.Separator), reversedSegments(root[len(volume):])
@@ -188,9 +192,9 @@ func throughLinks(root string) string {
 			continue
 		}
 		next := filepath.Join(resolved, segment)
-		target, isLink, stands := readName(next)
+		target, isLink, exists := readName(next)
 		switch {
-		case !stands || isLink && hops == maxLinkHops:
+		case !exists || hops == maxLinkHops:
 			return asWritten(next, pending)
 		case isLink:
 			hops++
@@ -205,9 +209,9 @@ func throughLinks(root string) string {
 	return resolved
 }
 
-// readName reports what stands at name: whether anything there can be read,
+// readName reports what is at name: whether anything there can be read,
 // and whether it is a link, with the path the link names.
-func readName(name string) (target string, isLink, stands bool) {
+func readName(name string) (target string, isLink, exists bool) {
 	info, err := os.Lstat(name)
 	if err != nil {
 		return "", false, false

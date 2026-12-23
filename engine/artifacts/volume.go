@@ -10,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -60,8 +61,8 @@ type volume interface {
 }
 
 // opener opens the output root at an absolute path. An error wrapping
-// fs.ErrNotExist is a root that does not exist yet, which planning reads as
-// empty.
+// fs.ErrNotExist is a root that does not exist yet and can be made, which
+// planning reads as empty.
 type opener func(root string) (volume, error)
 
 // creator makes the output root and each directory above it, as applying a
@@ -78,14 +79,39 @@ func createRoot(root string) error {
 	return pathquote.WithoutPath(os.MkdirAll(root, newDirectoryPermissions))
 }
 
+// errDanglingLink reports a root that is, or lies under, a link whose target
+// does not exist: making the root through it fails, since the link's name is
+// taken, so it is refused before any root is written.
+var errDanglingLink = errors.New("a link leading to nothing is in the root's way; make the directory it leads to")
+
 // openRoot is the opener over the disk: an os.Root, which refuses a link
 // leading out of the root.
 func openRoot(root string) (volume, error) {
 	opened, err := os.OpenRoot(root)
+	if errors.Is(err, fs.ErrNotExist) {
+		if link, dangles := danglingLink(root); dangles {
+			return nil, fmt.Errorf("%s: %w", pathquote.Quote(link), errDanglingLink)
+		}
+	}
 	if err != nil {
 		return nil, pathquote.WithoutPath(err)
 	}
 	return rootVolume{root: opened}, nil
+}
+
+// danglingLink returns the deepest name of root, an absolute path that does not
+// exist, that does, and whether it is a link leading to nothing. The walk up
+// ends at the file system's root at the latest, which exists.
+func danglingLink(root string) (string, bool) {
+	at := filepath.Clean(root)
+	for at != filepath.Dir(at) {
+		if _, err := os.Lstat(at); err == nil {
+			break
+		}
+		at = filepath.Dir(at)
+	}
+	_, err := os.Stat(at)
+	return at, errors.Is(err, fs.ErrNotExist)
 }
 
 // rootVolume is a volume over an os.Root.

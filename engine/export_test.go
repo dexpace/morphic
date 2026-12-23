@@ -142,11 +142,9 @@ func ReadProjectLocatedBy(ctx context.Context, path string, locate func(string) 
 // BuildIdentity exposes the rule a manifest's Emitter is spelt by.
 var BuildIdentity = buildIdentity
 
-// WithBuildIdentity builds an engine recording identity as the build that
+// SetBuildIdentity makes compileEngine record identity as the build that
 // generated, so a test compares a manifest byte for byte.
-func WithBuildIdentity(identity string) Option {
-	return func(configValue *config) { configValue.identity = identity }
-}
+func SetBuildIdentity(compileEngine *Engine, identity string) { compileEngine.identity = identity }
 
 // ThroughLinks exposes how a run reads an output root through the links it
 // passes through, before holding the roots apart.

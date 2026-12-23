@@ -5,6 +5,7 @@ package artifacts_test
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -211,3 +212,33 @@ func TestApply_OnDiskNamesEachPathOnceWithinItsBound(t *testing.T) {
 
 // absentRoot opens no root, as where nothing exists at its path.
 func absentRoot(string) (artifacts.Volume, error) { return nil, fs.ErrNotExist }
+
+// TestPlan_OnDiskRefusesARootThroughALinkLeadingToNothing holds a root that is
+// a link whose target does not exist, or lies under one, to an error naming the
+// link before anything is written, as making the root through it would fail
+// once other roots were; and one under a link to a directory that exists to a
+// root like any other, made there.
+func TestPlan_OnDiskRefusesARootThroughALinkLeadingToNothing(t *testing.T) {
+	t.Parallel()
+	directory := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(directory, "made"), 0o755))
+	for link, leadsTo := range map[string]string{"dangling": "nothing", "chained": "dangling", "standing": "made"} {
+		require.NoError(t, os.Symlink(leadsTo, filepath.Join(directory, link)))
+	}
+	held := generation(map[string]string{"a.go": "1"})
+	for _, tc := range []struct{ root, link string }{
+		{"dangling", "dangling"}, {"dangling/sdk/go", "dangling"}, {"chained/sdk", "chained"},
+	} {
+		root := filepath.Join(directory, filepath.FromSlash(tc.root))
+		_, findings, err := artifacts.Plan(context.Background(), root, held, inputs)
+		assert.EqualError(t, err, fmt.Sprintf(`plan "go" under %s: %s: a link leading to nothing is in the root's way; make the directory it leads to`,
+			pathquote.Quote(root), pathquote.Quote(filepath.Join(directory, tc.link))))
+		assert.Nil(t, findings)
+	}
+
+	root := filepath.Join(directory, "standing", "sdk", "go")
+	planned, _, err := artifacts.Plan(context.Background(), root, held, inputs)
+	require.NoError(t, err)
+	require.NoError(t, artifacts.Apply(context.Background(), planned))
+	assert.FileExists(t, filepath.Join(directory, "made", "sdk", "go", "a.go"))
+}

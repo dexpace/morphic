@@ -63,15 +63,20 @@ type RunOptions struct {
 	// engine does not register, one Project does not configure and a
 	// configuration a target refuses each fail the run then, as does Targets
 	// beside no Project (ErrTargetsWithoutProject).
-	Targets []emitters.TargetKey `json:"targets,omitempty"`
+	//
+	// It is left out of the options' JSON with the two fields below: a project
+	// holds roots of one machine and each target's own configuration, and
+	// targets read back without it would name what nothing configures.
+	Targets []emitters.TargetKey `json:"-"`
 	// Project is the project the run generates from, as engine.ReadProject
 	// reads it or a caller builds it in Go. A run validates it whether or not it
 	// names a target.
 	Project *project.Project `json:"-"`
 	// ProjectFindings is the project's upgrade report, as engine.ReadProject
 	// returns it, which a run whose targets run reports and rates with its own.
-	// It is refused beside no Project, unless project.CheckReport admits it, and
-	// with a *VerifyError where a finding breaks the IR's rules for findings.
+	// It is refused beside no Project; where project.CheckReport does not admit
+	// it; and, with a *VerifyError, where a finding breaks the IR's rules for
+	// findings.
 	ProjectFindings []ir.Diagnostic `json:"-"`
 }
 
@@ -181,10 +186,7 @@ type config struct {
 	compilers []compilers.Compiler
 	emitters  []emitters.Emitter
 	passes    []pass.Pass
-	// identity replaces the build's identity where a test sets it, so a
-	// manifest compares byte for byte.
-	identity string
-	cache    *cacheBinding
+	cache     *cacheBinding
 }
 
 // WithCompilers registers cs, in order, in place of the built-in compilers, for
@@ -243,11 +245,7 @@ func New(opts ...Option) (*Engine, error) {
 			return nil, err
 		}
 	}
-	identity := cfg.identity
-	if identity == "" {
-		identity = readBuildIdentity()
-	}
-	return &Engine{registry: reg, targets: targets, identity: identity, passes: passes, verifier: irverify.Verify,
+	return &Engine{registry: reg, targets: targets, identity: readBuildIdentity(), passes: passes, verifier: irverify.Verify,
 		cache: cfg.cache, locate: reader.SpecLocation}, nil
 }
 

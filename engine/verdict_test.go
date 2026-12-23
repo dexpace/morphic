@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers"
+	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/engine"
 	"github.com/dexpace/morphic/engine/triage"
 	"github.com/dexpace/morphic/internal/testspec"
@@ -476,6 +477,25 @@ func TestEngine_RunRefusesAnUnknownSeverityWhateverItIsRated(t *testing.T) {
 			assert.Nil(t, res)
 		})
 	}
+}
+
+// TestRun_RefusesAnUnknownSeverityBeforeItGenerates holds a run naming a target
+// over a document whose finding has a severity the IR does not define to that
+// error, with no target generated: the first verdict refuses it and hands back
+// no result to generate from.
+func TestRun_RefusesAnUnknownSeverityBeforeItGenerates(t *testing.T) {
+	t.Parallel()
+	var recorded generated
+	eng := generatingEngine(t, recorded.fake("a"))
+	doc := &ir.Document{IRVersion: ir.IRVersion, Diagnostics: []ir.Diagnostic{
+		ir.NewDiagnostic("fatal", "x/finding", "m", ir.Provenance{Source: ir.NoSource}),
+	}}
+	res, err := eng.RunDocument(t.Context(), doc, engine.RunOptions{
+		Project: projectOf(t, "a"), Targets: []emitters.TargetKey{"a"}, DisablePasses: []string{engine.ValidatePass},
+	})
+	require.ErrorIs(t, err, engine.ErrUnknownSeverity)
+	assert.Nil(t, res)
+	assert.Empty(t, recorded.keys)
 }
 
 // TestVerdict_RefusesARatingNoThresholdRanks holds the verdict to refusing a
