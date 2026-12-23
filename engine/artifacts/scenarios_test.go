@@ -155,7 +155,8 @@ type modelRoot struct {
 	files []modelFile
 }
 
-// rootsOf derives the roots the model runs a modelScenario over, sweep.py's roots.
+// rootsOf derives the roots the model runs a modelScenario over: sweep.py's
+// roots, and one holding a listed file edited under its marker.
 func rootsOf(gens [3]modelGeneration, encoded encodings) []modelRoot {
 	first := gens[0].files
 	every := everyFile(gens)
@@ -189,6 +190,7 @@ func rootsOf(gens [3]modelGeneration, encoded encodings) []modelRoot {
 	if firstPath != "" {
 		roots = append(roots,
 			modelRoot{"the first's path listed, an owner's directory there", []modelFile{file(manifest.FileName, encoded.listing(firstPath)), file(firstPath+"/notes.txt", "mine")}},
+			modelRoot{"the first's path listed, its owner's edit under its marker there", []modelFile{file(manifest.FileName, encoded.listing(firstPath)), file(firstPath, editedUnderItsMarker)}},
 			modelRoot{"the first's path listed, an empty directory there", []modelFile{file(manifest.FileName, encoded.listing(firstPath)), directory(firstPath + "/sub")}})
 	}
 	roots = append(roots,

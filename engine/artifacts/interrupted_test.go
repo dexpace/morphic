@@ -319,7 +319,7 @@ func idealEnd(memory *memoryVolume, held modelGeneration, planned modelPlan, roo
 		}
 	}
 	for _, actual := range slices.Sorted(maps.Keys(root0.entries)) {
-		if now := memory.entries[actual]; entryText(root0.entries[actual]) == "mine" && entryText(now) != "mine" {
+		if now := memory.entries[actual]; strings.Contains(entryText(root0.entries[actual]), "mine") && entryText(now) != entryText(root0.entries[actual]) {
 			wrong = append(wrong, "an owner's file lost "+actual)
 		}
 	}

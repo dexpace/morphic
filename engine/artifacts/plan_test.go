@@ -52,6 +52,10 @@ const (
 	wouldOverwrite  = artifacts.CodeArtifactWouldOverwrite + " "
 )
 
+// editedUnderItsMarker is a generated file its owner added a line to, its
+// generated-by line kept.
+const editedUnderItsMarker = "// " + emitters.GeneratedMarker + "\n1\n// mine\n"
+
 // listing returns a root setup writing the manifest listing files, and each
 // file of onDisk.
 func listing(files, onDisk map[string]string) func(*testing.T, *memoryVolume) {
@@ -109,9 +113,25 @@ func tableScenarios() []scenario {
 			root: listing(map[string]string{"a.go": one}, map[string]string{"a.go": "mine"}),
 			held: generation(map[string]string{"a.go": "2"}),
 			want: outcome{Kept: []string{"a.go"}, Findings: []string{fileEdited + "a.go"}, Nothing: true}},
+		{name: "a held file its owner edited under its marker is kept",
+			root: listing(map[string]string{"a.go": one}, map[string]string{"a.go": editedUnderItsMarker}),
+			held: generation(map[string]string{"a.go": "2"}),
+			want: outcome{Kept: []string{"a.go"}, Findings: []string{fileEdited + "a.go"}, Nothing: true}},
 		{name: "a dropped file its owner edited is kept",
 			root: listing(map[string]string{"a.go": one}, map[string]string{"a.go": "mine"}),
 			held: generation(nil), want: outcome{Kept: []string{"a.go"}, Findings: []string{fileEdited + "a.go"}, Nothing: true}},
+		{name: "a dropped file its owner edited under its marker is kept",
+			root: listing(map[string]string{"a.go": one}, map[string]string{"a.go": editedUnderItsMarker}),
+			held: generation(nil), want: outcome{Kept: []string{"a.go"}, Findings: []string{fileEdited + "a.go"}, Nothing: true}},
+		{name: "a generated file its owner deleted is written again", root: listing(map[string]string{"a.go": one}, nil),
+			held: generation(map[string]string{"a.go": "1"}), want: outcome{Writes: []string{"a.go"}}},
+		{name: "a pending manifest beside an unchanged root is work",
+			root: func(t *testing.T, memory *memoryVolume) {
+				t.Helper()
+				listing(map[string]string{"a.go": one}, map[string]string{"a.go": one})(t, memory)
+				memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {one}}))
+			},
+			held: generation(map[string]string{"a.go": "1"}), want: outcome{}},
 		{name: "a checkout's line endings are no edit",
 			root: listing(map[string]string{"a.go": one}, map[string]string{"a.go": "\ufeff// " + emitters.GeneratedMarker + "\r\n1\r\n"}),
 			held: generation(map[string]string{"a.go": "1"}), want: outcome{Nothing: true}},
@@ -177,10 +197,30 @@ func tableScenarios() []scenario {
 			root: listing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": one}),
 			held: generation(map[string]string{"SetUp.kt": "1"}),
 			want: outcome{Writes: []string{"SetUp.kt"}, Prunes: []string{"Setup.kt"}}},
+		{name: "a file renamed in letter case that already holds the new bytes is pruned and written",
+			root: listing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": marked("2")}),
+			held: generation(map[string]string{"SetUp.kt": "2"}),
+			want: outcome{Writes: []string{"SetUp.kt"}, Prunes: []string{"Setup.kt"}}},
 		{name: "a rename over an owner's edit of the old spelling is refused",
 			root: listing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": "mine"}),
 			held: generation(map[string]string{"SetUp.kt": "2"}),
 			want: outcome{Findings: []string{wouldOverwrite + "SetUp.kt"}, Nothing: true}},
+		{name: "a rename over an owner's edit of the old spelling under its marker is refused",
+			root: listing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": editedUnderItsMarker}),
+			held: generation(map[string]string{"SetUp.kt": "2"}),
+			want: outcome{Findings: []string{wouldOverwrite + "SetUp.kt"}, Nothing: true}},
+		{name: "a rename over a link at the old spelling is refused",
+			root: func(t *testing.T, memory *memoryVolume) {
+				t.Helper()
+				listing(map[string]string{"Setup.kt": one}, nil)(t, memory)
+				memory.link("Setup.kt")
+			},
+			held: generation(map[string]string{"SetUp.kt": "2"}),
+			want: outcome{Findings: []string{wouldOverwrite + "SetUp.kt"}, Nothing: true}},
+		{name: "paths whose segments join alike are not spellings of one",
+			root: listing(map[string]string{"ab/c": one}, map[string]string{"ab/c": "mine"}),
+			held: generation(map[string]string{"a/bc": "1"}),
+			want: outcome{Writes: []string{"a/bc"}, Kept: []string{"ab/c"}, Findings: []string{fileEdited + "ab/c"}}},
 		{name: "a file becomes a directory",
 			root: listing(map[string]string{"docs": one}, map[string]string{"docs": one}),
 			held: generation(map[string]string{"docs/index": "2"}),
@@ -245,6 +285,7 @@ func tableScenarios() []scenario {
 func spellingScenarios() []scenario {
 	one := marked("1")
 	composed, decomposed := "caf\u00e9/a.go", "cafe\u0301/a.go"
+	composedName, decomposedName := "m/caf\u00e9.go", "m/cafe\u0301.go"
 	return []scenario{
 		{name: "an owner's directory under another spelling of a directory is refused",
 			root: standing(map[string]string{"Models/x.txt": "mine"}),
@@ -335,6 +376,16 @@ func spellingScenarios() []scenario {
 			held:   generation(map[string]string{composed: "1"}),
 			want:   outcome{Writes: []string{composed}, Prunes: []string{decomposed}},
 			joined: &outcome{Nothing: true}},
+		{name: "a file in another normalization below a directory is the same name only where the volume answers with it",
+			root:   listing(map[string]string{composedName: one}, map[string]string{decomposedName: one}),
+			held:   generation(map[string]string{composedName: "1"}),
+			want:   outcome{Writes: []string{composedName}, Prunes: []string{decomposedName}},
+			joined: &outcome{Nothing: true}},
+		{name: "an owner's edit in another normalization below a directory is kept only where the volume answers with it",
+			root:   listing(map[string]string{composedName: one}, map[string]string{decomposedName: "mine"}),
+			held:   generation(map[string]string{composedName: "2"}),
+			want:   outcome{Findings: []string{wouldOverwrite + composedName}, Nothing: true},
+			joined: &outcome{Kept: []string{composedName}, Findings: []string{fileEdited + composedName}, Nothing: true}},
 	}
 }
 
@@ -352,6 +403,9 @@ func temporaryScenarios() []scenario {
 		{name: "a file at a recorded temporary name the generation holds is written", root: recorded,
 			held: generation(map[string]string{"a.go": "2", ".a.go0": "3"}),
 			want: outcome{Writes: []string{".a.go0", "a.go"}}},
+		{name: "a file at a recorded temporary name the generation holds in another letter case is pruned", root: recorded,
+			held: generation(map[string]string{"a.go": "2", ".A.go0": "3"}),
+			want: outcome{Writes: []string{".A.go0", "a.go"}, Prunes: []string{".a.go0"}}},
 		{name: "a file at the pending manifest's temporary name is work",
 			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()

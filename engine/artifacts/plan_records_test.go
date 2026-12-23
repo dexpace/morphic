@@ -46,23 +46,26 @@ func TestPlan_RecordsWhatTheRootHoldsOnceApplied(t *testing.T) {
 
 // TestPlan_RecordsEveryDigestKnownToBeTheGenerations holds the pending
 // manifest a plan records to every digest either manifest records, the one
-// read at a file no manifest lists that the plan overwrites or prunes, and
-// the new one where it writes the path or finds it fresh, never at a path
-// kept as its owner's. At a path it writes, an earlier pending manifest's
+// read at a file the plan overwrites or prunes, which an earlier pending
+// manifest alone may record or none, and the new one where it writes the path
+// or finds it fresh, never at a path kept as its owner's. At a path it writes, an earlier pending manifest's
 // digest no file there holds is forgotten, the directories above it synced
 // first.
 func TestPlan_RecordsEveryDigestKnownToBeTheGenerations(t *testing.T) {
 	t.Parallel()
 	memory := newMemoryVolume(false)
-	listing(map[string]string{"a.go": marked("1"), "kept.go": marked("1")},
-		map[string]string{"a.go": marked("1"), "kept.go": "mine", "marked.go": marked("0"), "Other.go": marked("7")})(t, memory)
-	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {marked("0")}, "b.go": {marked("5")}}, ".a.go3"))
-	described, _ := planOn(t, memory, generation(map[string]string{"a.go": "2", "kept.go": "2", "marked.go": "1", "other.go": "1"}))
+	listing(map[string]string{"a.go": marked("1"), "cut.go": marked("1"), "kept.go": marked("1")},
+		map[string]string{"a.go": marked("1"), "cut.go": marked("0"), "kept.go": "mine", "marked.go": marked("0"), "Other.go": marked("7")})(t, memory)
+	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{
+		"a.go": {marked("0")}, "cut.go": {marked("0")}, "b.go": {marked("5")},
+	}, ".a.go3"))
+	described, _ := planOn(t, memory, generation(map[string]string{"a.go": "2", "cut.go": "2", "kept.go": "2", "marked.go": "1", "other.go": "1"}))
 
 	pending, err := manifest.DecodePending(described.Pending)
 	require.NoError(t, err)
 	want := map[string][]string{
 		"a.go":      sortedDigests(marked("1"), marked("2")),
+		"cut.go":    sortedDigests(marked("0"), marked("1"), marked("2")),
 		"b.go":      sortedDigests(marked("5")),
 		"kept.go":   sortedDigests(marked("1")),
 		"marked.go": sortedDigests(marked("0"), marked("1")),
@@ -71,7 +74,7 @@ func TestPlan_RecordsEveryDigestKnownToBeTheGenerations(t *testing.T) {
 	}
 	assert.Equal(t, want, pending.Known)
 	assert.Equal(t, string(target), pending.Target)
-	assert.Equal(t, []string{".a.go0", ".a.go3", ".marked.go0", ".morphic.manifest.json0", ".other.go0"}, pending.TemporaryFiles)
+	assert.Equal(t, []string{".a.go0", ".a.go3", ".cut.go0", ".marked.go0", ".morphic.manifest.json0", ".other.go0"}, pending.TemporaryFiles)
 	assert.Equal(t, []string{"."}, described.SyncBeforePending)
 }
 
@@ -101,6 +104,24 @@ func TestPlan_PicksATemporaryNameNothingTakes(t *testing.T) {
 		assert.Equal(t, map[string]string{".a.go2": "..a.go20", "a.go": ".a.go3", "models/b.go": "models/.b.go1"}, temporaries, kind.name)
 		assert.Equal(t, ".morphic.manifest.json1", described.ManifestTemporary, kind.name)
 	}
+}
+
+// TestPlan_PicksNoTemporaryNameTheManifestLists holds a write's temporary name
+// off one the manifest lists as a file, though an earlier pending manifest
+// records it as a temporary name too and nothing is there; and to its own
+// directory's names alone, a name taken at the root taking none in a
+// directory not made yet.
+func TestPlan_PicksNoTemporaryNameTheManifestLists(t *testing.T) {
+	t.Parallel()
+	memory := newMemoryVolume(false).put(".c0", "mine")
+	listing(map[string]string{".b0": marked("1"), "b": marked("1")}, nil)(t, memory)
+	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"b": {marked("1")}}, ".b0"))
+	described, _ := planOn(t, memory, generation(map[string]string{"b": "1", "new/c": "1"}))
+	temporaries := make(map[string]string)
+	for _, write := range described.Writes {
+		temporaries[write.Path] = write.Temporary
+	}
+	assert.Equal(t, map[string]string{"b": ".b1", "new/c": "new/.c0"}, temporaries)
 }
 
 // TestPlan_HoldsEachWritesBytes holds a write to the artifact's own bytes,
