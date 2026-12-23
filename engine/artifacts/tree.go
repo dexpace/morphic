@@ -130,15 +130,15 @@ func (t *step3Tree) resolve(spelled string) resolution {
 }
 
 // judgeStep3Tree refuses each write the tree step 3 leaves stands in the way
-// of: a directory holding anything at its path, a file where it needs a
-// directory, a directory at a dropped listed spelling of it, a directory
-// under another spelling of it that nothing lists, and anything under another
-// spelling of a directory it passes through.
+// of: a directory holding anything at its path and a file where it needs a
+// directory; and each held path, written or fresh, a directory stands beside
+// under another spelling of it, or anything under another spelling of a
+// directory it passes through.
 func (j *judgement) judgeStep3Tree() {
 	writes := slices.Sorted(maps.Keys(j.writes))
 	tree := newStep3Tree(j.view, j.prunes, j.dropped, writes)
 	for _, spelled := range writes {
-		if inTheWay, blocked := j.inWriteWay(tree, spelled); blocked {
+		if inTheWay, blocked := inWriteWay(tree, spelled); blocked {
 			j.refuse(spelled, inTheWay)
 		}
 	}
@@ -157,24 +157,17 @@ func (j *judgement) judgeStep3Tree() {
 	}
 }
 
-// inWriteWay returns the actual path of what step 3 leaves at a write's path,
-// or at a dropped listed spelling of it, where it is in the write's way.
-func (j *judgement) inWriteWay(tree *step3Tree, spelled string) (string, bool) {
+// inWriteWay returns the actual path of what step 3 leaves at a write's path
+// where it is in the write's way.
+func inWriteWay(tree *step3Tree, spelled string) (string, bool) {
 	switch met := tree.resolve(spelled); met.kind {
 	case kindDirectory:
-		if !tree.emptied[met.actual] {
-			return met.actual, true
-		}
+		return met.actual, !tree.emptied[met.actual]
 	case kindNone, kindFile:
+		return "", false
 	default:
 		return met.actual, true
 	}
-	for _, other := range j.groups[foldPath(j.fold, spelled)] {
-		if met := tree.resolve(other); other != spelled && j.listed[other] && met.kind == kindDirectory {
-			return met.actual, true
-		}
-	}
-	return "", false
 }
 
 // otherSpellingAbove returns the actual path of anything step 3 leaves under

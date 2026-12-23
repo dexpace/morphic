@@ -64,7 +64,7 @@ type observation struct {
 }
 
 // directoryUnderOtherSpelling is a directory standing under another spelling
-// of a held path that nothing lists, judged on the tree step 3 leaves.
+// of a held path, listed or not, judged on the tree step 3 leaves.
 type directoryUnderOtherSpelling struct {
 	actual, held string
 }
@@ -97,7 +97,7 @@ type judgement struct {
 	dropped      []string
 	edited       []string
 	// otherSpellings holds each directory under another spelling of a held
-	// path that nothing lists.
+	// path.
 	otherSpellings []directoryUnderOtherSpelling
 }
 
@@ -286,11 +286,12 @@ func (j *judgement) judgeSpellings(held string, olds []string, known knownDigest
 			return
 		}
 	}
-	// A directory under a spelling nothing lists refuses the held path where
-	// step 3 leaves it, whether or not a file stands under another spelling.
+	// A directory under another spelling refuses the held path where step 3
+	// leaves it, whether the held file is written or fresh: the manifest drops
+	// that spelling, so the next run would refuse it as one nothing lists.
 	for _, spelled := range olds {
-		if unlisted[spelled] && states[spelled].kind == kindDirectory {
-			j.otherSpellings = append(j.otherSpellings, directoryUnderOtherSpelling{actual: spelled, held: held})
+		if met := states[spelled]; met.kind == kindDirectory {
+			j.otherSpellings = append(j.otherSpellings, directoryUnderOtherSpelling{actual: met.actual, held: held})
 		}
 	}
 	if slices.ContainsFunc(olds, func(spelled string) bool { return states[spelled].kind == kindFile }) {

@@ -275,6 +275,17 @@ func spellingScenarios() []scenario {
 			root: listing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt/notes.txt": "mine"}),
 			held: generation(map[string]string{"SetUp.kt": "2"}),
 			want: outcome{Findings: []string{wouldOverwrite + "SetUp.kt"}, Nothing: true}},
+		{name: "a directory holding anything at a dropped listed spelling is refused beside a fresh held file",
+			root: listing(map[string]string{"Setup.kt": one}, map[string]string{"SetUp.kt": one, "Setup.kt/notes.txt": "mine"}),
+			held: generation(map[string]string{"SetUp.kt": "1"}),
+			want: outcome{Findings: []string{wouldOverwrite + "SetUp.kt"}, Nothing: true}},
+		{name: "an empty directory at a dropped listed spelling is removed beside a fresh held file",
+			root: func(t *testing.T, memory *memoryVolume) {
+				t.Helper()
+				listing(map[string]string{"Setup.kt": one}, map[string]string{"SetUp.kt": one})(t, memory)
+				memory.directory("Setup.kt")
+			},
+			held: generation(map[string]string{"SetUp.kt": "1"}), want: outcome{Dropped: []string{"Setup.kt"}}},
 		{name: "a file both listed spellings name is pruned once",
 			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()
