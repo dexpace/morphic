@@ -87,7 +87,7 @@ func replaceIn(ctx context.Context, root *os.Root, name, temporary string, fill 
 // own name, a nil fill, and a nil or done ctx.
 func checkCall(ctx context.Context, base, temporary string, fill func(io.Writer) error) error {
 	switch {
-	case temporary == "." || temporary == ".." || filepath.Base(temporary) != temporary:
+	case temporary == "." || !filepath.IsLocal(temporary) || filepath.Base(temporary) != temporary:
 		return fmt.Errorf("temporary name %q is not one segment", temporary)
 	case temporary == base:
 		return fmt.Errorf("temporary name %q is the output's own", temporary)

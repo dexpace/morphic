@@ -199,6 +199,7 @@ func TestReplaceIn_RefusesAnUnusableCall(t *testing.T) {
 		{"a temporary name of two segments", root, "ir.json", "a/.t", fill, `temporary name "a/.t" is not one segment`},
 		{"a temporary name of the directory", root, "ir.json", ".", fill, `temporary name "." is not one segment`},
 		{"a temporary name of the parent", root, "ir.json", "..", fill, `temporary name ".." is not one segment`},
+		{"a temporary name of the root", root, "ir.json", "/", fill, `temporary name "/" is not one segment`},
 		{"the output's own name", root, "ir.json", "ir.json", fill, `temporary name "ir.json" is the output's own`},
 		{"no fill", root, "ir.json", ".t", nil, "nothing to fill it with"},
 	} {
