@@ -70,7 +70,7 @@ func projectSchema() options.Schema[file] {
 // project's own under CodeProjectBehind, then the plan's policy's under
 // plan.CodePolicyBehind. A fault is an error, the invocation's.
 func Decode(raw []byte, directory string) (Project, []ir.Diagnostic, error) {
-	if directory == "" || !filepath.IsAbs(directory) {
+	if !filepath.IsAbs(directory) {
 		return Project{}, nil, fmt.Errorf("project: directory %s is not an absolute path", pathquote.Quote(directory))
 	}
 	written, _, report, err := options.Decode(projectSchema(), raw, CodeProjectBehind)
@@ -78,7 +78,7 @@ func Decode(raw []byte, directory string) (Project, []ir.Diagnostic, error) {
 		return Project{}, nil, fmt.Errorf("project: %w", err)
 	}
 	if written.Plan == nil {
-		return Project{}, nil, errors.New(`project: no "plan" member, so no policy anyone chose`)
+		return Project{}, nil, errors.New(`project: no "plan" member, so no policy anyone chose; write "plan": {"version": 1} for that version's defaults`)
 	}
 	policy, _, planReport, err := plan.DecodePolicy(written.Plan)
 	if err != nil {

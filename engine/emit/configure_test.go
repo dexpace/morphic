@@ -154,7 +154,7 @@ func TestConfigure_ListsTheTargetsACallerMayName(t *testing.T) {
 	assert.ErrorContains(t, err, `the targets are "go", "kotlin"`, "a hidden target is left out of every listing")
 
 	_, err = emit.Configure(emitters.NewRegistry(), projectOf(t, "go"), []emitters.TargetKey{"go"})
-	require.ErrorContains(t, err, "the targets are none")
+	require.ErrorContains(t, err, "target is not registered; this build offers no target")
 
 	configured, err := emit.Configure(registry, projectOf(t, "hidden"), []emitters.TargetKey{"hidden"})
 	require.NoError(t, err, "a hidden target runs when named")
@@ -198,14 +198,14 @@ func TestConfigure_ReportsEachTargetsLifecycleThenItsUpgradeReport(t *testing.T)
 	require.NoError(t, err)
 
 	want := []ir.Diagnostic{
-		warning(emit.CodeTargetExperimental, "target e-experimental is experimental: its output may change in any release"),
+		warning(emit.CodeTargetExperimental, `target "e-experimental" is experimental: its output may change in any release`),
 		behind("e-experimental"),
-		warning(emit.CodeTargetExperimental, "target h-hidden is hidden: its output may change in any release"),
+		warning(emit.CodeTargetExperimental, `target "h-hidden" is hidden: its output may change in any release`),
 		behind("h-hidden"),
 		behind("s-stable"),
-		warning(emit.CodeTargetSunset, "target t-sunset is being retired; its successor is s-stable"),
+		warning(emit.CodeTargetSunset, `target "t-sunset" is being retired; generate its successor "s-stable" instead`),
 		behind("t-sunset"),
-		warning(emit.CodeTargetSunset, "target u-sunset is being retired"),
+		warning(emit.CodeTargetSunset, `target "u-sunset" is being retired`),
 		behind("u-sunset"),
 	}
 	assert.Empty(t, cmp.Diff(want, configured.Findings()))

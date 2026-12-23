@@ -34,7 +34,7 @@ func Validate(project Project) error {
 			return fmt.Errorf("project: target key %.64q: %w", key, err)
 		}
 		if err := checkTarget(project.Targets[key]); err != nil {
-			return fmt.Errorf("project: target %.64q: %w", key, err)
+			return fmt.Errorf("project: target %q: %w", key, err)
 		}
 	}
 	return checkRoots(project, keys)
@@ -64,7 +64,7 @@ func checkRoots(project Project, keys []emitters.TargetKey) error {
 			continue
 		}
 		first, second := min(holder.key, held.key), max(holder.key, held.key)
-		return fmt.Errorf("project: targets %.64q and %.64q, at %s and %s: %w", first, second,
+		return fmt.Errorf("project: targets %q and %q, at %s and %s: %w", first, second,
 			pathquote.Quote(project.Targets[first].Output), pathquote.Quote(project.Targets[second].Output), ErrRootsShared)
 	}
 	return nil
@@ -73,7 +73,7 @@ func checkRoots(project Project, keys []emitters.TargetKey) error {
 // checkTarget refuses a target whose output is empty or relative, or whose
 // options are no valid JSON object.
 func checkTarget(target Target) error {
-	if target.Output == "" || !filepath.IsAbs(target.Output) {
+	if !filepath.IsAbs(target.Output) {
 		return fmt.Errorf("output %s is not an absolute path", pathquote.Quote(target.Output))
 	}
 	if !target.Options.IsValid() || target.Options.Kind() != '{' {

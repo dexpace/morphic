@@ -63,7 +63,7 @@ func Configure(registry *emitters.Registry, configured project.Project, targets 
 	if err := project.Validate(configured); err != nil {
 		return Configured{}, err
 	}
-	lifecycles, err := lookUp(registry, configured, keys)
+	lifecycles, err := capabilitiesOf(registry, configured, keys)
 	if err != nil {
 		return Configured{}, err
 	}
@@ -104,17 +104,16 @@ func namedOnce(targets []emitters.TargetKey) ([]emitters.TargetKey, error) {
 	return slices.Sorted(slices.Values(targets)), nil
 }
 
-// lookUp returns the capabilities of each of keys, which are sorted, walking
+// capabilitiesOf returns the capabilities of each of keys, which are sorted, walking
 // them in that order, each asked of the registry and then of the project
 // before the next: a key the registry lacks is refused, listing the targets it
 // shows, and a key the project does not configure is too.
-func lookUp(registry *emitters.Registry, configured project.Project, keys []emitters.TargetKey) ([]emitters.Capabilities, error) {
+func capabilitiesOf(registry *emitters.Registry, configured project.Project, keys []emitters.TargetKey) ([]emitters.Capabilities, error) {
 	capabilities := make([]emitters.Capabilities, 0, len(keys))
 	for _, key := range keys {
 		declared, registered := registry.Capabilities(key)
 		if !registered {
-			return nil, fmt.Errorf("emit: configure: target %.64q: %w; the targets are %s",
-				key, emitters.ErrUnknownTarget, listed(registry.Targets()))
+			return nil, fmt.Errorf("emit: configure: target %.64q: %w; %s", key, emitters.ErrUnknownTarget, targetsShown(registry.Targets()))
 		}
 		if _, ok := configured.Targets[key]; !ok {
 			return nil, fmt.Errorf("emit: configure: target %q: %w", key, ErrNoConfiguration)
@@ -124,18 +123,19 @@ func lookUp(registry *emitters.Registry, configured project.Project, keys []emit
 	return capabilities, nil
 }
 
-// listed spells keys for a message, quoted and in the order given, or "none".
-// Each is quoted whole: a registered key is valid, so cutting it would name a
-// target the registry does not hold.
-func listed(keys []emitters.TargetKey) string {
+// targetsShown says which targets a message offers in place of an unknown one:
+// keys, quoted and in the order given, or that there is none to name. Each is
+// quoted whole: a registered key is valid, so cutting it would name a target
+// the registry does not hold.
+func targetsShown(keys []emitters.TargetKey) string {
 	if len(keys) == 0 {
-		return "none"
+		return "this build offers no target"
 	}
 	quoted := make([]string, 0, len(keys))
 	for _, key := range keys {
 		quoted = append(quoted, fmt.Sprintf("%q", key))
 	}
-	return strings.Join(quoted, ", ")
+	return "the targets are " + strings.Join(quoted, ", ")
 }
 
 // lifecycleWarnings returns the warning a run reports of the target keyed key
@@ -149,12 +149,12 @@ func lifecycleWarnings(key emitters.TargetKey, capabilities emitters.Capabilitie
 		return nil
 	case emitters.LifecycleHidden, emitters.LifecycleExperimental:
 		code = CodeTargetExperimental
-		message = fmt.Sprintf("target %s is %s: its output may change in any release", key, capabilities.Lifecycle)
+		message = fmt.Sprintf("target %q is %s: its output may change in any release", key, capabilities.Lifecycle)
 	case emitters.LifecycleSunset:
 		code = CodeTargetSunset
-		message = fmt.Sprintf("target %s is being retired", key)
+		message = fmt.Sprintf("target %q is being retired", key)
 		if capabilities.Successor != "" {
-			message += fmt.Sprintf("; its successor is %s", capabilities.Successor)
+			message += fmt.Sprintf("; generate its successor %q instead", capabilities.Successor)
 		}
 	}
 	return []ir.Diagnostic{ir.NewDiagnostic(ir.SeverityWarning, code, message, ir.Provenance{Source: ir.NoSource})}
