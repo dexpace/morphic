@@ -391,7 +391,8 @@ root holding another target's manifest or a newer Morphic's.
 Applying a plan, in order:
 
 1. **The root is read again.** The plan records what it read at every path a decision turned on, the
-   manifest's among them, a digest or an absence, and each entry standing under another spelling of
+   manifest's and each temporary name it picked among them, a digest or an absence, and each entry
+   standing under another spelling of
    one or of a directory one passes through. Where one no longer holds, or such an entry came or
    went, the root moved: another run wrote there, or its owner saved a file. Nothing is written, and
    the run fails with an error naming the root. A root planning found absent is made only once this
@@ -454,11 +455,18 @@ knowing every digest at every path the run touches. A volume answering that it s
   lists it set out to replace or prune, and each temporary file's name, and planning reads it as it
   reads the manifest. So the next run recognizes a half-written tree as the generation's own,
   finishes it, removes what the cut left, and reports no file as its owner's edit, however many runs
-  were cut short. Nor does a pending manifest grow with each run cut: a run's record keeps, at a
-  path it writes, the digest read there and the new one, and reuses a recorded temporary name where
-  nothing stands at it, so a root cut again and again, its generation's bytes moving or not, never
-  holds a record planning cannot read back. A plan whose manifest or pending manifest would hold
-  more than the 64 MiB planning reads is a Go error before any write.
+  were cut short. Nor does a pending manifest grow with each run cut while the generation's paths
+  stay: a run's record keeps, at a path it writes, the digest read there and the new one, and reuses
+  a recorded temporary name where nothing is at it, its generation's bytes moving or not. A plan
+  whose manifest or pending manifest would hold more than the 64 MiB planning reads is a Go error
+  before any write.
+- **A root cut while its paths change can outgrow the bound.** A run's record also carries every
+  path and temporary name an earlier pending manifest holds and it does not write, whether or not
+  anything is there, since they tell the next run what a cut left to remove. So runs each cut once
+  their pending manifest lands, each generating paths the ones before did not, grow it by what each
+  added, until the next would pass the 64 MiB and the root is refused, the same generation again
+  included (#2623). Removing the pending manifest by hand frees it, its cut runs' files then judged
+  as files no manifest lists.
 - **The gaps that stay.** Reading the root again narrows the time between a plan and its writes and
   does not close it: a file saved between that check and its own write is replaced, so two runs into
   one root at once are not supported. Nor does it compare what an empty directory the plan removes

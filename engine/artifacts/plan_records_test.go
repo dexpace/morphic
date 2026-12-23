@@ -233,10 +233,11 @@ func TestPlan_NamesWhatStandsInAWritesWay(t *testing.T) {
 			require.Len(t, findings, 2)
 			want := "writing " + strconv.Quote(tc.held) + ` under the output root "/sdk" would overwrite or pass through `
 			if tc.inTheWay == "" {
-				want += "what its owner holds there, so nothing is written to the root"
+				want += "what its owner holds there"
 			} else {
-				want += strconv.Quote(tc.inTheWay) + ", which its owner holds there, so nothing is written to the root"
+				want += strconv.Quote(tc.inTheWay) + ", which its owner holds there"
 			}
+			want += ", so nothing is written to the root; move or remove it to let the target write there"
 			assert.Equal(t, artifacts.CodeArtifactWouldOverwrite, findings[1].Code)
 			assert.Equal(t, want, findings[1].Message)
 		})

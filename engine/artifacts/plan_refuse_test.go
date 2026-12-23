@@ -390,14 +390,17 @@ func TestPlan_ReadsAManifestUpToItsBound(t *testing.T) {
 }
 
 // TestPlan_NamesWhatStandsAtAReservedName holds the refusal of a reserved
-// name holding no file to saying what does: a directory, or anything else,
-// a link or a device, as neither a regular file nor a directory.
+// name to saying what is there: another target's manifest, and what each
+// needs; a directory; or anything else but a file, a link or a device, as
+// neither a regular file nor a directory.
 func TestPlan_NamesWhatStandsAtAReservedName(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
 		root func(memory *memoryVolume)
 		says string
 	}{
+		"another target's manifest": {root: func(memory *memoryVolume) { memory.put(manifest.PendingName, `{"schema":1,"target":"kotlin"}`) },
+			says: `is target "kotlin"'s, not "go"'s, and each target needs an output root of its own, so nothing is written to the root`},
 		"a directory": {root: func(memory *memoryVolume) { memory.directory(manifest.FileName) }, says: "it is a directory"},
 		"a link":      {root: func(memory *memoryVolume) { memory.link(manifest.PendingName) }, says: "it is neither a regular file nor a directory"},
 	} {

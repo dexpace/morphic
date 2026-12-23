@@ -324,13 +324,12 @@ func sameManifest(one, other manifest.Manifest) bool {
 }
 
 // pendingRecord returns the pending manifest a plan writes before its first
-// write: every digest known to be the generation's at each path that can
-// still hold it, and every temporary name an earlier pending manifest records
-// with each one this plan picks. At a path the plan writes or finds fresh,
-// that is the manifest's digest, the one read there and the new one; it
-// returns each such path where an earlier pending manifest records more, so
-// what planning read there is made durable before the record forgets it.
-// Elsewhere every digest is kept, as no run adds one there.
+// write. At a path the plan writes or finds fresh it holds the manifest's
+// digest, the one read there and the new one; it returns each such path where
+// an earlier pending manifest records more, so what planning read there is made
+// durable before the record forgets it. Every other digest and every temporary
+// name an earlier one records is kept, beside each name this plan picks, so
+// runs cut while their paths change grow the record (#2623).
 func pendingRecord(judged *judgement, prior *manifest.Manifest, pending *manifest.Pending, target emitters.TargetKey,
 	temporaries map[string]string) (manifest.Pending, []string) {
 	digests := make(digestSets)
@@ -493,8 +492,8 @@ func (j *judgement) findings(root string, target emitters.TargetKey, first bool)
 func wouldOverwrite(root, held, inTheWay string) string {
 	if inTheWay == held {
 		return fmt.Sprintf("writing %s under the output root %s would overwrite or pass through what its owner holds there, "+
-			"so nothing is written to the root", pathquote.Quote(held), pathquote.Quote(root))
+			"so nothing is written to the root; move or remove it to let the target write there", pathquote.Quote(held), pathquote.Quote(root))
 	}
 	return fmt.Sprintf("writing %s under the output root %s would overwrite or pass through %s, which its owner holds there, "+
-		"so nothing is written to the root", pathquote.Quote(held), pathquote.Quote(root), pathquote.Quote(inTheWay))
+		"so nothing is written to the root; move or remove it to let the target write there", pathquote.Quote(held), pathquote.Quote(root), pathquote.Quote(inTheWay))
 }
