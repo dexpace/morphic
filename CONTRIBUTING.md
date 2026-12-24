@@ -258,6 +258,10 @@ Run a single test with `go test ./ir -run TestName`. Beyond that:
   go test ./engine/artifacts -run 'TestInterrupted_EveryRandomHistoryRecovers/joins_none$'
   ```
 
+  A line `no history reached` names no seed. The histories drew nothing of the kind it goes on to
+  name, such as a run cut with its pending manifest landed, so they show nothing of it: mend the
+  draws.
+
   No record excuses a sequence or a history: the fault is in what planning decides or in the order
   applying does it, never the model's to accept. Find the first run whose plan is wrong, add its
   root and generation as a row of `TestPlan_JudgesEachPathByTheRules`, or a records test where the

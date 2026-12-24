@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/emitters"
@@ -32,6 +33,16 @@ func historiesEach() int {
 	return 600
 }
 
+// What the histories of each volume are drawn to reach, each at least once.
+const (
+	reachedCut              = "a run cut"
+	reachedCutWhileRecorded = "a run cut with its pending manifest landed"
+	reachedLeftover         = "a file a cut run left at a temporary name pruned"
+	reachedRefusal          = "a plan refused"
+	reachedTemporaryRefusal = "a plan refused for what its owner holds at a temporary name"
+	reachedLoss             = "a power loss that took something back"
+)
+
 // TestInterrupted_EveryRandomHistoryRecovers draws histories the sweep's
 // scenarios do not hold: runs of generations whose paths change, each cut after
 // some operation or none, in a root whose owner saves, deletes and links between
@@ -45,19 +56,20 @@ func TestInterrupted_EveryRandomHistoryRecovers(t *testing.T) {
 	for index, kind := range sweepVolumes {
 		t.Run(kind.name, func(t *testing.T) {
 			t.Parallel()
-			var cuts, refusals, losses int
+			reached := map[string]int{}
 			for seed := range historiesEach() {
-				history := newRandomHistory(t, kind.joins, kind.takesNewName, rand.New(rand.NewPCG(uint64(seed), uint64(index)))) //#nosec G404 -- a seeded draw a failure repeats
+				history := newRandomHistory(t, reached, kind.joins, kind.takesNewName, rand.New(rand.NewPCG(uint64(seed), uint64(index)))) //#nosec G404 -- a seeded draw a failure repeats
 				history.play()
-				cuts, refusals, losses = cuts+history.cuts, refusals+history.refusals, losses+history.losses
 				if t.Failed() {
 					t.Fatalf("seed %d:\n%s", seed, strings.Join(history.events, "\n"))
 				}
 			}
-			require.Positive(t, cuts, "no run was cut")
-			require.Positive(t, refusals, "no plan was refused")
-			require.Positive(t, losses, "no power loss took anything back")
-			t.Logf("%d runs cut, %d plans refused, %d power losses taking something back", cuts, refusals, losses)
+			for _, what := range []string{
+				reachedCut, reachedCutWhileRecorded, reachedLeftover, reachedRefusal, reachedTemporaryRefusal, reachedLoss,
+			} {
+				t.Logf("%s: %d times", what, reached[what])
+				assert.Positive(t, reached[what], "no history reached %s", what)
+			}
 		})
 	}
 }
@@ -76,18 +88,16 @@ type randomHistory struct {
 	untracked   map[string]bool
 	generations []emitters.Generation
 	events      []string
-	saves       int
-	cuts        int
-	refusals    int
-	// losses counts the power losses that took something back.
-	losses int
+	// reached counts what the histories of one volume reached, by its name above.
+	reached map[string]int
+	saves   int
 }
 
-func newRandomHistory(t *testing.T, joins, takesNewName bool, random *rand.Rand) *randomHistory {
+func newRandomHistory(t *testing.T, reached map[string]int, joins, takesNewName bool, random *rand.Rand) *randomHistory {
 	t.Helper()
 	memory := newFakeMemoryVolume(joins)
 	memory.takesNewName = takesNewName
-	history := &randomHistory{testingT: t, random: random, volume: newFakePowerVolume(t, memory),
+	history := &randomHistory{testingT: t, reached: reached, random: random, volume: newFakePowerVolume(t, memory),
 		saved: map[string]memoryEntry{}, directories: map[string]bool{}, untracked: map[string]bool{}}
 	for range 3 {
 		history.generations = append(history.generations, history.drawGeneration())
@@ -151,7 +161,7 @@ func (h *randomHistory) losePower() {
 	before := h.volume.key()
 	h.volume.losePower(func() bool { return h.random.IntN(2) == 0 })
 	if h.volume.key() != before {
-		h.losses++
+		h.reached[reachedLoss]++
 	}
 	h.events = append(h.events, "the power is lost, leaving "+strings.Join(slices.Sorted(maps.Keys(h.volume.entries)), " "))
 }
@@ -284,22 +294,31 @@ func (h *randomHistory) run(generation emitters.Generation, cut int, ownerActs f
 	planned, findings, err := artifacts.PlanOn(h.testingT.Context(), h.volume.opener(), testRoot, generation, inputs)
 	require.NoError(h.testingT, err)
 	acted := ownerActs()
-	h.volume.cut, h.volume.operations = cut, 0
+	left := h.leftoversPruned(planned)
+	h.volume.cut, h.volume.operations, h.volume.pendingLanded = cut, 0, false
 	err = artifacts.ApplyOn(h.testingT.Context(), h.volume.opener(), refuseToCreate, planned)
 	h.volume.cut = 0
 	ended := "finished"
 	switch {
 	case planned.Refused():
 		ended = "refused"
-		h.refusals++
+		h.reached[reachedRefusal]++
+		if slices.ContainsFunc(placed(findings), h.namesASaveAtATemporaryName) {
+			h.reached[reachedTemporaryRefusal]++
+		}
 	case errors.Is(err, errCut):
 		ended = "cut"
-		h.cuts++
+		h.reached[reachedCut]++
+		if h.volume.pendingLanded {
+			h.reached[reachedCutWhileRecorded]++
+		}
 	case acted && errors.Is(err, artifacts.ErrRootChanged):
 		ended = "stopped, the root changed"
 	case err != nil:
 		ended = "failed"
 		h.testingT.Errorf("the run failed: %v", err)
+	default:
+		h.reached[reachedLeftover] += left
 	}
 	h.events = append(h.events, fmt.Sprintf("a run of %s: %s after %d operations, finding %v", generationText(generation), ended, h.volume.operations, placed(findings)))
 	for stored, entry := range h.saved {
@@ -308,6 +327,28 @@ func (h *randomHistory) run(generation emitters.Generation, cut int, ownerActs f
 		}
 	}
 	return planned, findings
+}
+
+// namesASaveAtATemporaryName reports whether a finding, as placed writes it,
+// refuses a plan for what its owner saved at a temporary name. A cut run's file
+// is taken for its owner's too, once its owner deletes the pending manifest.
+func (h *randomHistory) namesASaveAtATemporaryName(finding string) bool {
+	stored, refuses := strings.CutPrefix(finding, wouldOverwrite)
+	_, isSaved := h.saved[stored]
+	return refuses && isSaved && strings.EqualFold(path.Base(stored), manifest.TemporaryName)
+}
+
+// leftoversPruned returns how many files planned prunes at a temporary name that a
+// cut run made, not its owner.
+func (h *randomHistory) leftoversPruned(planned artifacts.WritePlan) int {
+	var left int
+	for _, pruned := range artifacts.Describe(planned).Prunes {
+		stored, err := h.volume.resolve(pruned)
+		if path.Base(pruned) == manifest.TemporaryName && err == nil && !strings.HasPrefix(string(h.volume.entries[stored].content), "saved ") {
+			left++
+		}
+	}
+	return left
 }
 
 // finish runs generation until it is not refused, its owner moving away each
