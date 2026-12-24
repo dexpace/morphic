@@ -18,12 +18,7 @@ import (
 	"github.com/dexpace/morphic/pathquote"
 )
 
-const (
-	sha256HexLength = 64
-	// maxTemporaryDigits mirrors docs/emitters/write-integrate.md: a temporary
-	// file's name is a dot, its file's name and a number of up to 19 digits.
-	maxTemporaryDigits = 19
-)
+const sha256HexLength = 64
 
 // maxReservedSpellingBytes bounds a spelling of a reserved name: a fold holds
 // no fewer characters than what it folds, and a character is at most
@@ -104,10 +99,7 @@ func checkPending(pending Pending) error {
 	if pending.Target == "" {
 		return errors.New("target is empty")
 	}
-	if err := checkPendingKnown(pending.Known); err != nil {
-		return err
-	}
-	return checkPendingTemporaryFiles(pending.TemporaryFiles, pending.Known)
+	return checkPendingKnown(pending.Known)
 }
 
 func checkPendingKnown(known map[string][]string) error {
@@ -128,30 +120,6 @@ func checkPendingKnown(known map[string][]string) error {
 				return fmt.Errorf("path %s repeats digest %.64q", pathquote.Quote(listedPath), digest)
 			}
 			seenDigests[digest] = true
-		}
-	}
-	return nil
-}
-
-// checkPendingTemporaryFiles admits a temporary file that is also a known path: a
-// later generation can hold a name an earlier pending manifest recorded
-// (docs/emitters/write-integrate.md, apply step 2). The planner reads a
-// recorded name as a listed path whose every digest is known, so a file there
-// is the generation's: written where the generation holds the path, pruned
-// where it does not, and never kept as its owner's edit.
-func checkPendingTemporaryFiles(temporaryFiles []string, known map[string][]string) error {
-	seenTemporaryFiles := make(map[string]bool, len(temporaryFiles))
-	for _, temporaryFile := range temporaryFiles {
-		// Kept for its clearer message: checkTemporaryFile admits only a name beside a held path.
-		if err := checkLocalPath(temporaryFile); err != nil {
-			return err
-		}
-		if seenTemporaryFiles[temporaryFile] {
-			return fmt.Errorf("duplicate temporary file %s", pathquote.Quote(temporaryFile))
-		}
-		seenTemporaryFiles[temporaryFile] = true
-		if err := checkTemporaryFile(temporaryFile, known); err != nil {
-			return err
 		}
 	}
 	return nil
@@ -230,26 +198,4 @@ func checkDigest(listedPath, digest string) error {
 		}
 	}
 	return nil
-}
-
-func checkTemporaryFile(temporaryFile string, known map[string][]string) error {
-	dir, base := path.Split(temporaryFile)
-	if !strings.HasPrefix(base, ".") {
-		return fmt.Errorf("temporary file %s must start with a dot in its base name", pathquote.Quote(temporaryFile))
-	}
-	rest := base[1:]
-	for digits := 1; digits <= maxTemporaryDigits && digits < len(rest); digits++ {
-		digitStart := len(rest) - digits
-		if rest[digitStart] < '0' || rest[digitStart] > '9' {
-			break
-		}
-		targetName := rest[:digitStart]
-		if dir == "" && targetName == FileName {
-			return nil
-		}
-		if _, ok := known[dir+targetName]; ok {
-			return nil
-		}
-	}
-	return fmt.Errorf("temporary file %s matches no known path or %s", pathquote.Quote(temporaryFile), FileName)
 }
