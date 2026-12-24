@@ -42,13 +42,14 @@ func TestInterrupted_EveryCutPointHealsOnTheDisk(t *testing.T) {
 	for _, swept := range modelScenarios() {
 		t.Run(swept.name, func(t *testing.T) {
 			t.Parallel()
-			var sequences int
+			var sequences, cuts int
 			for _, modelled := range rootsOf(swept.generations, encoded) {
 				runs := &diskRuns{base: t.TempDir(), cache: make(map[string]sweepRun)}
-				sequences += sweepRoot(t, sweep{generations: swept.generations, root: modelled}, runs, 1)
+				held, cut := sweepRoot(t, sweep{generations: swept.generations, root: modelled}, runs, 1)
+				sequences, cuts = sequences+held, cuts+cut
 			}
-			require.Positive(t, sequences)
-			t.Logf("%d sequences", sequences)
+			require.Positive(t, cuts, "no run was cut")
+			t.Logf("%d sequences, %d runs cut", sequences, cuts)
 		})
 	}
 }
