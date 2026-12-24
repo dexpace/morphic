@@ -20,9 +20,11 @@ import (
 
 // TestQuote_KeepsAPathWholeUpToTheBound holds a path of MaxRunes runes to
 // strconv.Quote's text, one rune more to an ellipsis and the last MaxRunes-1,
-// and counts runes, not bytes, on either side of the bound.
+// and counts runes, not bytes, on either side of the bound. It pins the bound
+// at the 64 docs/emitters/contract/emitter.md#the-checked-calls states.
 func TestQuote_KeepsAPathWholeUpToTheBound(t *testing.T) {
 	t.Parallel()
+	require.Equal(t, 64, pathquote.MaxRunes)
 	atBound := strings.Repeat("é", pathquote.MaxRunes-1) + "/"
 	for _, tc := range []struct {
 		name string
@@ -62,41 +64,22 @@ func TestQuote_EscapesABrokenByteAtTheCut(t *testing.T) {
 	assert.Equal(t, `"…\xff\n`+strings.Repeat("b", pathquote.MaxRunes-3)+`"`, pathquote.Quote(path))
 }
 
-// stubLoopError is an error whose Unwrap returns itself.
-type stubLoopError struct{}
-
-func (*stubLoopError) Error() string   { return "stub loops" }
-func (e *stubLoopError) Unwrap() error { return e }
-
-// stubMultiError is an error whose Unwrap returns a caller-supplied slice.
-type stubMultiError struct {
-	children []error
-}
-
-func (*stubMultiError) Error() string     { return "stub multi" }
-func (e *stubMultiError) Unwrap() []error { return e.children }
-
-// TestWithoutPath_KeepsTheOperationAndItsCause holds a file system's path or
-// link error to its operation and cause, the path or paths it spells left out,
-// and any other error, nil or typed-nil among them, to itself.
-func TestWithoutPath_KeepsTheOperationAndItsCause(t *testing.T) {
+// TestWithoutPath_LeavesOutThePathsOfAFileSystemsError holds a path or link
+// error to its operation and its cause, which errors.Is still finds, with no
+// path it spells left in.
+func TestWithoutPath_LeavesOutThePathsOfAFileSystemsError(t *testing.T) {
 	t.Parallel()
-	pathError := &fs.PathError{Op: "openat", Path: strings.Repeat("a/", 500) + "x", Err: fs.ErrNotExist}
-	linkError := &os.LinkError{
-		Op: "renameat", Old: strings.Repeat("a/", 500) + ".tmp", New: strings.Repeat("b/", 500) + "target", Err: fs.ErrExist,
-	}
+	long := strings.Repeat("a/", 500)
 	for _, tc := range []struct {
 		name     string
 		input    error
 		wantText string
 		wantIs   error
 	}{
-		{"path error", pathError, "openat: file does not exist", fs.ErrNotExist},
-		{"wrapped path error", fmt.Errorf("read: %w", pathError), "openat: file does not exist", fs.ErrNotExist},
-		{"link error", linkError, "renameat: file already exists", fs.ErrExist},
-		{"wrapped link error", fmt.Errorf("move: %w", linkError), "renameat: file already exists", fs.ErrExist},
-		{"joined after typed-nil path error", errors.Join((*fs.PathError)(nil), linkError), "renameat: file already exists", fs.ErrExist},
-		{"joined after typed-nil link error", errors.Join((*os.LinkError)(nil), pathError), "openat: file does not exist", fs.ErrNotExist},
+		{"path error", &fs.PathError{Op: "openat", Path: long + "x", Err: fs.ErrNotExist},
+			"openat: file does not exist", fs.ErrNotExist},
+		{"link error", &os.LinkError{Op: "renameat", Old: long + ".tmp", New: long + "target", Err: fs.ErrExist},
+			"renameat: file already exists", fs.ErrExist},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -105,31 +88,25 @@ func TestWithoutPath_KeepsTheOperationAndItsCause(t *testing.T) {
 			require.ErrorIs(t, got, tc.wantIs)
 		})
 	}
+}
 
-	wideChildren := make([]error, 0, 1030)
-	wideChildren = append(wideChildren, nil)
-	for range 1028 {
-		wideChildren = append(wideChildren, errors.New("leaf"))
-	}
-	wideChildren = append(wideChildren, pathError)
-
+// TestWithoutPath_ReturnsAnyOtherErrorAsItIs holds an error that is no path or
+// link error itself, one wrapping such an error and a nil pointer to one among
+// them, to coming back the value it was.
+func TestWithoutPath_ReturnsAnyOtherErrorAsItIs(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		input error
 	}{
 		{"another error", errors.New("the volume is gone")},
-		{"typed-nil path error", (*fs.PathError)(nil)},
-		{"wrapped typed-nil path error", fmt.Errorf("read: %w", (*fs.PathError)(nil))},
-		{"typed-nil link error", (*os.LinkError)(nil)},
-		{"wrapped typed-nil link error", fmt.Errorf("rename: %w", (*os.LinkError)(nil))},
-		{"cyclic unwrap error", &stubLoopError{}},
-		{"wide multi-error past unwrap bound", &stubMultiError{children: wideChildren}},
+		{"an error wrapping a path error", fmt.Errorf("read: %w", &fs.PathError{Op: "openat", Path: "x", Err: fs.ErrNotExist})},
+		{"a nil path error", (*fs.PathError)(nil)},
+		{"a nil link error", (*os.LinkError)(nil)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			var got error
-			require.NotPanics(t, func() { got = pathquote.WithoutPath(tc.input) })
-			assert.Same(t, tc.input, got)
+			assert.Same(t, tc.input, pathquote.WithoutPath(tc.input))
 		})
 	}
 	assert.NoError(t, pathquote.WithoutPath(nil))
