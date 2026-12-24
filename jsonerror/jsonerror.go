@@ -122,7 +122,9 @@ func misspelling(err *json.SemanticError) string {
 	return fmt.Sprintf("want %s, got %s", want, bounded(string(err.JSONValue), maxValueRunes))
 }
 
-// jsonErrorIn returns the outermost json error in cause's chain, or nil.
+// jsonErrorIn returns the outermost json error in cause's chain, or nil. A
+// semantic one is asked for first: it can hold a syntactic one, and never lies
+// in one.
 func jsonErrorIn(cause error) error {
 	if semantic, ok := errors.AsType[*json.SemanticError](cause); ok {
 		return semantic

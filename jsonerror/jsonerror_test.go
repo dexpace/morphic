@@ -50,6 +50,7 @@ type document struct {
 	Whole    whole             `json:"whole"`
 	Streamed streamed          `json:"streamed"`
 	Level    level             `json:"level"`
+	Envelope envelope          `json:"envelope"`
 }
 
 // nested is document's struct member, and what whole and streamed decode.
@@ -95,6 +96,32 @@ func (*streamed) UnmarshalJSONFrom(decoder *jsontext.Decoder) error {
 	var read nested
 	if err := json.UnmarshalDecode(decoder, &read); err != nil {
 		return fmt.Errorf("a streamed value: %w", err)
+	}
+	return nil
+}
+
+// embedded decodes itself from a string holding JSON of its own.
+type embedded struct{}
+
+// UnmarshalText reads a nested, wrapping json's error in words of its own.
+func (*embedded) UnmarshalText(text []byte) error {
+	var read nested
+	if err := json.Unmarshal(text, &read); err != nil {
+		return fmt.Errorf("JSON in a string: %w", err)
+	}
+	return nil
+}
+
+// envelope decodes itself through json, from an object holding an embedded.
+type envelope struct{}
+
+// UnmarshalJSON reads the object, wrapping json's error in words of its own.
+func (*envelope) UnmarshalJSON(raw []byte) error {
+	var read struct {
+		Body embedded `json:"body"`
+	}
+	if err := json.Unmarshal(raw, &read); err != nil {
+		return fmt.Errorf("an envelope: %w", err)
 	}
 	return nil
 }
@@ -157,6 +184,7 @@ func TestDescribe_SaysWhatIsWrongAndWhatIsWanted(t *testing.T) {
 		{`{"whole":{"bogus":1}}`, `"/whole": a whole value: "/bogus": unknown member`},
 		{`{"whole":[]}`, `"/whole": a whole value: want an object, got an array`},
 		{`{"streamed":{"level":"x"}}`, `"/streamed": a streamed value: "/streamed/level": want an integer, got a string`},
+		{`{"envelope":{"body":"{"}}`, `"/envelope": an envelope: "/body": JSON in a string: invalid JSON after byte 1: unexpected EOF`},
 		{`{"streamed":[]}`, `"/streamed": a streamed value: want an object, got an array`},
 
 		{``, `top-level value: invalid JSON after byte 0: unexpected EOF`},
@@ -242,6 +270,8 @@ func TestDescribe_BoundsWhatItQuotes(t *testing.T) {
 	long := strings.Repeat("k", 1<<20)
 	digits := strings.Repeat("9", 1<<20)
 	wordy := &json.SemanticError{JSONPointer: "/a", Err: errors.New(long)}
+	wrapping := &json.SemanticError{JSONPointer: "/a", Err: fmt.Errorf("%s: %w", long, wordy)}
+	unparsed := &jsontext.SyntacticError{JSONPointer: "/a", ByteOffset: 7, Err: errors.New(long)}
 	for _, tc := range []struct {
 		name string
 		err  error
@@ -253,7 +283,11 @@ func TestDescribe_BoundsWhatItQuotes(t *testing.T) {
 			pathquote.Quote("/any"+strings.Repeat("/a", 500)) + ": 1e999 is out of range"},
 		{"a number of 64 digits", decode(`{"count":` + digits[:64] + `}`), `"/count": ` + digits[:64] + ` is out of range`},
 		{"a number of a million", decode(`{"count":` + digits + `}`), `"/count": ` + digits[:64] + `… is out of range`},
+		{"a number misspelt over a million", decode(`{"count":1.` + strings.Repeat("0", 1<<20) + `}`),
+			`"/count": want an integer, written with no fraction or exponent, got 1.` + strings.Repeat("0", 62) + "…"},
 		{"a type's own words", wordy, `"/a": ` + long[:256] + "…"},
+		{"a type's own words about json's error", wrapping, `"/a": ` + long[:256] + "…"},
+		{"a syntax error's own words", unparsed, `"/a": invalid JSON after byte 7: ` + long[:256] + "…"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -264,11 +298,12 @@ func TestDescribe_BoundsWhatItQuotes(t *testing.T) {
 }
 
 // TestDescribe_WritesOneLine holds a type's own words to one line of characters
-// that print, whatever they hold.
+// that print, whatever they hold, a line separator and a mark reversing the text
+// after it among them, neither of which is a control character.
 func TestDescribe_WritesOneLine(t *testing.T) {
 	t.Parallel()
-	err := jsonerror.Describe(&json.SemanticError{JSONPointer: "/a\nb", Err: errors.New("two\nlines, \x1b[31m and \xff")})
-	assert.EqualError(t, err, "\"/a\\nb\": two\uFFFDlines, \uFFFD[31m and \uFFFD")
+	err := jsonerror.Describe(&json.SemanticError{JSONPointer: "/a\nb", Err: errors.New("two\nlines, \x1b[31m, \u2028, \u202E and \xff")})
+	assert.EqualError(t, err, "\"/a\\nb\": two\uFFFDlines, \uFFFD[31m, \uFFFD, \uFFFD and \uFFFD")
 	assert.True(t, utf8.ValidString(err.Error()))
 }
 
