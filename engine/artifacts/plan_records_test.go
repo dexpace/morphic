@@ -192,7 +192,8 @@ func TestSameManifest_ReadsEveryField(t *testing.T) {
 // overwrite to naming the entry its owner holds where it stands under
 // another spelling of the held path, or of a directory the held path passes
 // through, since a volume telling names apart shows nothing at the held path
-// itself; and to the held path alone where that is where it stands.
+// itself, and to saying where the two names print alike; and to the held path
+// alone where that is where it stands.
 func TestPlan_NamesWhatStandsInAWritesWay(t *testing.T) {
 	t.Parallel()
 	const decomposed = "cafe\u0301"
@@ -204,6 +205,10 @@ func TestPlan_NamesWhatStandsInAWritesWay(t *testing.T) {
 		{"a file under another spelling", "README.md", "readme.md", "readme.md", false},
 		{"a directory under another spelling of one passed through", "models/user.go", "Models/x.txt", "Models", false},
 		{"a directory in another normalization", "caf\u00e9/x.go", decomposed + "/notes.txt", decomposed, false},
+		{"a file in another normalization, two deep", "m/caf\u00e9/x.go", "m/" + decomposed, "m/" + decomposed, false},
+		{"a file at the held path in another normalization", "caf\u00e9", decomposed, decomposed, false},
+		{"a file where a directory goes", "docs/index", "docs", "docs", false},
+		{"a file in another case and normalization", "caf\u00e9", "Cafe\u0301", "Cafe\u0301", false},
 		{"a directory at a colliding path, beside an edited file", "user.go", "User.go/x.txt", "User.go", true},
 		{"a file at the held path", "a.go", "a.go", "", false},
 	} {
@@ -221,7 +226,11 @@ func TestPlan_NamesWhatStandsInAWritesWay(t *testing.T) {
 			if tc.inTheWay == "" {
 				want += "what its owner holds there"
 			} else {
-				want += strconv.Quote(tc.inTheWay) + ", which its owner holds there"
+				want += strconv.Quote(tc.inTheWay)
+				if strings.HasSuffix(tc.inTheWay, decomposed) {
+					want += ", the same name in another Unicode normalization"
+				}
+				want += ", which its owner holds there"
 			}
 			want += ", so nothing is written to the root; move or remove it to let the target write there"
 			assert.Equal(t, artifacts.CodeArtifactWouldOverwrite, findings[0].Code)

@@ -17,6 +17,7 @@ import (
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/emitters/manifest"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/pathfold"
 	"github.com/dexpace/morphic/pathquote"
 )
 
@@ -463,12 +464,17 @@ func planFindings(root string, target emitters.TargetKey, first bool, reconciled
 // wouldOverwrite returns the message of a write refused for what exists at
 // blockingPath: the generated path alone where that is where it exists, and
 // the colliding path too where it exists there, as a case-sensitive volume
-// shows nothing at the generated path.
+// shows nothing at the generated path. A blocking path that differs from it in
+// normalization alone prints as it does, so the message says it is another.
 func wouldOverwrite(root, generatedPath, blockingPath string) string {
 	if blockingPath == generatedPath {
 		return fmt.Sprintf("writing %s under the output root %s would overwrite or pass through what its owner holds there, "+
 			"so nothing is written to the root; move or remove it to let the target write there", pathquote.Quote(generatedPath), pathquote.Quote(root))
 	}
+	through := pathquote.Quote(blockingPath)
+	if !strings.HasPrefix(generatedPath+"/", blockingPath+"/") && strings.HasPrefix(pathfold.Decompose(generatedPath)+"/", pathfold.Decompose(blockingPath)+"/") {
+		through += ", the same name in another Unicode normalization"
+	}
 	return fmt.Sprintf("writing %s under the output root %s would overwrite or pass through %s, which its owner holds there, "+
-		"so nothing is written to the root; move or remove it to let the target write there", pathquote.Quote(generatedPath), pathquote.Quote(root), pathquote.Quote(blockingPath))
+		"so nothing is written to the root; move or remove it to let the target write there", pathquote.Quote(generatedPath), pathquote.Quote(root), through)
 }
