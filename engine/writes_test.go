@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -26,6 +27,7 @@ import (
 	"github.com/dexpace/morphic/engine/artifacts"
 	"github.com/dexpace/morphic/engine/project"
 	"github.com/dexpace/morphic/engine/triage"
+	"github.com/dexpace/morphic/internal/ctxtest"
 	"github.com/dexpace/morphic/internal/testspec"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irfacts"
@@ -191,6 +193,33 @@ func TestRun_FailsWhereARootCannotBeRead(t *testing.T) {
 		engine.RunOptions{Project: configured, Targets: []emitters.TargetKey{"a", "b"}})
 	require.ErrorContains(t, err, `engine: plan "b" under `)
 	assert.Nil(t, result)
+}
+
+// TestRun_StopsWhileItPlansItsWrites stops a run at each check of its context
+// in turn and holds every stop, those that come while a root is planned among
+// them, to the context's error and no result: a stop is never outrun by the
+// planning, which lists and digests what a root holds.
+func TestRun_StopsWhileItPlansItsWrites(t *testing.T) {
+	t.Parallel()
+	configured := projectOf(t, "a", "b")
+	run := func(ctx context.Context) (*engine.Result, error) {
+		return generatingEngine(t, writing("a"), writing("b")).RunDocument(ctx, &ir.Document{IRVersion: ir.IRVersion},
+			engine.RunOptions{Project: configured, Targets: []emitters.TargetKey{"a", "b"}})
+	}
+	counted := &ctxtest.Countdown{Context: t.Context(), Left: 1 << 30}
+	_, err := run(counted)
+	require.NoError(t, err)
+
+	planning := map[string]bool{}
+	for left := range counted.Calls {
+		result, err := run(&ctxtest.Countdown{Context: t.Context(), Left: left})
+		require.ErrorIs(t, err, context.Canceled, "stopped at check %d", left)
+		assert.Nil(t, result, "stopped at check %d", left)
+		for _, key := range []string{"a", "b"} {
+			planning[key] = planning[key] || strings.HasPrefix(err.Error(), `engine: plan "`+key+`" under `)
+		}
+	}
+	assert.Equal(t, map[string]bool{"a": true, "b": true}, planning, "a stop came while each root was planned")
 }
 
 // TestRun_WritesNoRootWhereALaterOneCannotBeMade holds a run one of whose
