@@ -4,9 +4,11 @@
 package artifacts
 
 import (
+	"path"
 	"slices"
 
 	"github.com/dexpace/morphic/emitters"
+	"github.com/dexpace/morphic/emitters/manifest"
 )
 
 // Root returns the output root p writes under.
@@ -30,19 +32,16 @@ func (p WritePlan) Writes() []string {
 }
 
 // Prunes returns the path of each file of the SDK p prunes, in byte order, a
-// copy. A file at a path tracked only as a temporary path an interrupted write
-// recorded is pruned too, and left out here: it was never one of them.
+// copy. A temporary file an interrupted write left is pruned too, and left out
+// here: it was never one of them, as no generation or manifest holds its name.
 func (p WritePlan) Prunes() []string {
-	return slices.DeleteFunc(slices.Clone(p.prunes), func(path string) bool {
-		_, temporary := slices.BinarySearch(p.prunedTemporaries, path)
-		return temporary
+	return slices.DeleteFunc(slices.Clone(p.prunes), func(pruned string) bool {
+		return path.Base(pruned) == manifest.TemporaryName
 	})
 }
 
 // Edited returns each tracked path p keeps as user-edited, in byte order, a
-// copy. A symlink at a temporary path an interrupted write recorded is
-// included: no write makes a symlink, so it is user-owned, where Prunes leaves
-// out a file there.
+// copy.
 func (p WritePlan) Edited() []string {
 	return slices.Clone(p.edited)
 }

@@ -65,8 +65,8 @@ func ReadDirOfRoot(ctx context.Context, root, name string, limit int) ([]string,
 
 // Write is one write a plan holds.
 type Write struct {
-	Path, Digest, Temporary string
-	Content                 []byte
+	Path, Digest string
+	Content      []byte
 }
 
 // Observation is what a plan read at a path: "none", "file", "directory",
@@ -78,12 +78,11 @@ type Observation struct {
 // Description is everything a plan holds, for tests to read.
 type Description struct {
 	Observed                map[string]Observation
-	Root, ManifestTemporary string
+	Root                    string
 	Target                  emitters.TargetKey
 	Manifest, Pending       []byte
 	Writes                  []Write
 	Prunes, Dropped, Edited []string
-	PrunedTemporaries       []string
 	SyncBeforePending       []string
 	RootExists, NoOp        bool
 }
@@ -98,9 +97,9 @@ var kindNames = map[entryKind]string{
 func Describe(planned WritePlan) Description {
 	described := Description{
 		Observed: make(map[string]Observation, len(planned.observed)),
-		Root:     planned.root, ManifestTemporary: planned.manifestTemporary, Target: planned.target,
+		Root:     planned.root, Target: planned.target,
 		Manifest: planned.manifest, Pending: planned.pending,
-		Prunes: planned.prunes, Dropped: planned.droppedEntries, Edited: planned.edited, PrunedTemporaries: planned.prunedTemporaries,
+		Prunes: planned.prunes, Dropped: planned.droppedEntries, Edited: planned.edited,
 		SyncBeforePending: planned.syncBeforePending, RootExists: planned.rootExists, NoOp: planned.noOp,
 	}
 	for _, at := range slices.Sorted(maps.Keys(planned.observed)) {
@@ -109,7 +108,7 @@ func Describe(planned WritePlan) Description {
 	}
 	for _, write := range planned.writes {
 		described.Writes = append(described.Writes, Write{
-			Path: write.path, Digest: write.digest, Temporary: write.temporary, Content: write.content,
+			Path: write.path, Digest: write.digest, Content: write.content,
 		})
 	}
 	return described

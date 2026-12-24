@@ -235,7 +235,7 @@ func (p WritePlan) carryOut(ctx context.Context, fsys rootFS) error {
 	if err := tracker.syncDirty(ctx); err != nil {
 		return err
 	}
-	if err := replace(ctx, fsys, manifest.FileName, path.Base(p.manifestTemporary), p.manifest); err != nil {
+	if err := replace(ctx, fsys, manifest.FileName, manifest.PendingTemporaryName, p.manifest); err != nil {
 		return err
 	}
 	if err := makeDurable(ctx, fsys, "."); err != nil {
@@ -404,7 +404,7 @@ func writeArtifact(ctx context.Context, fsys rootFS, write plannedWrite, checked
 	if err = makeDirectoriesFor(ctx, fsys, write.path, checked); err != nil {
 		return err
 	}
-	return replace(ctx, fsys, write.path, path.Base(write.temporary), write.content)
+	return replace(ctx, fsys, write.path, manifest.TemporaryName, write.content)
 }
 
 // removeDirectoryAt removes the directory at requestedPath and every directory

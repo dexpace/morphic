@@ -44,12 +44,6 @@ type WritePlan struct {
 	// removes a file, and those where it removes an empty directory or finds
 	// no file, in byte order; edited are the tracked paths kept as user-owned.
 	prunes, droppedEntries, edited []string
-	// prunedTemporaries are the prunes at a temporary path, each a file an
-	// interrupted write left and not an SDK artifact.
-	prunedTemporaries []string
-	// manifestTemporary is the temporary path the manifest is written through,
-	// the pending manifest's own.
-	manifestTemporary string
 	// syncBeforePending are the directories planning read above each path an
 	// earlier pending manifest records, synced before the new one lands: what
 	// planning read there, an interrupted run changed, and either manifest
@@ -62,10 +56,10 @@ type WritePlan struct {
 }
 
 // plannedWrite is one artifact to write: its bytes, shared with the
-// generation, their digest, and the temporary path it is written through.
+// generation, and their digest.
 type plannedWrite struct {
-	path, digest, temporary string
-	content                 []byte
+	path, digest string
+	content      []byte
 }
 
 // Plan reads the output root and plans every write and prune of generation
@@ -299,16 +293,12 @@ func (p WritePlan) decide(reconciled *reconciler, generation emitters.Generation
 	}
 	for _, requestedPath := range slices.Sorted(maps.Keys(reconciled.writes)) {
 		p.writes = append(p.writes, plannedWrite{
-			path: requestedPath, digest: reconciled.writes[requestedPath], temporary: manifest.TemporaryName, content: content[requestedPath],
+			path: requestedPath, digest: reconciled.writes[requestedPath], content: content[requestedPath],
 		})
 	}
 	p.prunes, p.droppedEntries = sortedCopy(reconciled.prunes), sortedCopy(reconciled.droppedEntries)
 	p.edited = sortedCopy(reconciled.edited)
-	p.prunedTemporaries = slices.DeleteFunc(slices.Clone(p.prunes), func(requestedPath string) bool {
-		_, name := split(requestedPath)
-		return name != manifest.TemporaryName
-	})
-	p.manifest, p.pending, p.manifestTemporary = encoded, encodedPending, manifest.PendingTemporaryName
+	p.manifest, p.pending = encoded, encodedPending
 	if pending != nil {
 		p.syncBeforePending = directoriesAbove(reconciled.snapshot, maps.Keys(pending.Known))
 	}
