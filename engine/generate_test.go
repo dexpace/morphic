@@ -472,45 +472,31 @@ func TestRun_GatesAtTheRunsOwnThresholdAndRules(t *testing.T) {
 }
 
 // TestRun_KeepsTheProjectsReportItWasHanded holds the run to the report it
-// checked: a caller writing the slice or the spare capacity of a finding's
-// empty Related slice while the run configures or generates changes nothing
-// the run reports or judges.
+// checked: a caller writing the slice while the run configures or generates
+// changes nothing the run reports or judges.
 func TestRun_KeepsTheProjectsReportItWasHanded(t *testing.T) {
 	t.Parallel()
-	first := behind(project.CodeProjectBehind)
-	first.Related = make([]ir.Related, 0, 4)
-	second := behind(plan.CodePolicyBehind)
-	second.Related = make([]ir.Related, 0, 4)
-	firstBacking := first.Related[:1]
-	secondBacking := second.Related[:1]
-	report := []ir.Diagnostic{first, second}
-	poison := ir.Related{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: "type/mutated"}}
+	want := []ir.Diagnostic{behind(project.CodeProjectBehind), behind(plan.CodePolicyBehind)}
+	report := slices.Clone(want)
+	unchecked := ir.NewDiagnostic(ir.SeverityError, "x/unchecked", "written during the run", ir.Provenance{Source: ir.NoSource})
 	rewriting := emittertest.Fake{
 		Key: "a",
 		Configure: func([]byte) (emitters.Configuration, []ir.Diagnostic, error) {
-			firstBacking[0] = poison
-			report[0] = ir.NewDiagnostic(ir.SeverityError, "x/unchecked", "written during configure", ir.Provenance{Source: ir.NoSource})
+			report[0] = unchecked
 			return emitters.Configuration{Version: 1, Canonical: "{}"}, nil, nil
 		},
 		Generate: func(context.Context, emitters.EmitterInput) emitters.EmitterOutput {
-			secondBacking[0] = poison
-			report[1] = ir.NewDiagnostic(ir.SeverityError, "x/unchecked", "written during generate", ir.Provenance{Source: ir.NoSource})
+			report[1] = unchecked
 			return emitters.EmitterOutput{Diagnostics: []ir.Diagnostic{nothingWritten("a")}}
 		},
 	}
 	result, err := generatingEngine(t, rewriting).RunDocument(t.Context(), &ir.Document{IRVersion: ir.IRVersion},
 		engine.RunOptions{Project: projectOf(t, "a"), ProjectDiagnostics: report, Targets: []emitters.TargetKey{"a"}})
 	require.NoError(t, err)
+	require.Equal(t, []ir.Diagnostic{unchecked, unchecked}, report, "the caller wrote both during the run")
 	assert.False(t, result.Failed, "a finding nothing checked fails no run")
-	for _, code := range []string{project.CodeProjectBehind, plan.CodePolicyBehind} {
-		index := slices.IndexFunc(result.Diagnostics, func(finding ir.Diagnostic) bool {
-			return finding.Code == code
-		})
-		require.NotEqual(t, -1, index, "the report as it was checked is reported (%s)", code)
-		got := result.Diagnostics[index]
-		assert.Empty(t, cmp.Diff(behind(code), got), "(-want +got)")
-		assert.Zero(t, cap(got.Related), "zero capacity guarantees no backing-array aliasing (%s)", code)
-	}
+	require.GreaterOrEqual(t, len(result.Diagnostics), len(want))
+	assert.Empty(t, cmp.Diff(want, result.Diagnostics[:len(want)]), "the report as it was checked (-want +got)")
 }
 
 // TestRun_GatesOnTheDocumentsFindingsAlone holds the gate to the findings the

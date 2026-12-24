@@ -88,10 +88,12 @@ func (e *Engine) prepareGeneration(ctx context.Context, options RunOptions) (tar
 		}
 		return targetRun{}, nil
 	}
-	if err := project.CheckUpgradeReport(options.ProjectDiagnostics); err != nil {
+	// A copy, so what the run reports is what it checked here, whatever the
+	// caller writes to the slice while the targets configure and generate.
+	diagnostics := slices.Clone(options.ProjectDiagnostics)
+	if err := project.CheckUpgradeReport(diagnostics); err != nil {
 		return targetRun{}, fmt.Errorf("engine: %w", err)
 	}
-	diagnostics := cloneProjectDiagnostics(options.ProjectDiagnostics)
 	if violations := irverify.VerifyFindings(diagnostics, nil); len(violations) > 0 {
 		return targetRun{}, &VerifyError{Stage: "project diagnostics", Violations: violations, Findings: true}
 	}
@@ -113,18 +115,6 @@ func (e *Engine) prepareGeneration(ctx context.Context, options RunOptions) (tar
 		registry: e.targets, targets: bound, project: cleaned, projectDiagnostics: diagnostics,
 		generates: true,
 	}, nil
-}
-
-// cloneProjectDiagnostics returns a copy of diagnostics with every Related
-// slice cleared. project.CheckUpgradeReport has already held each entry's
-// Related slice to length zero, so clearing it breaks any spare backing-array
-// capacity the caller retains.
-func cloneProjectDiagnostics(diagnostics []ir.Diagnostic) []ir.Diagnostic {
-	cloned := slices.Clone(diagnostics)
-	for index := range cloned {
-		cloned[index].Related = nil
-	}
-	return cloned
 }
 
 // generate judges result, the run's compile, and for a run naming targets
