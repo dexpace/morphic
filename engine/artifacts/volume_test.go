@@ -21,10 +21,10 @@ import (
 	"github.com/dexpace/morphic/engine/artifacts"
 )
 
-// TestRootVolume_SameFileComparesWhatItDescribes holds osRoot's SameFile,
+// TestOsRoot_SameFileComparesWhatItDescribes holds osRoot's SameFile,
 // which planning asks only where a volume joins two spellings, to os.SameFile,
 // and its Open to an error and no file where nothing stands.
-func TestRootVolume_SameFileComparesWhatItDescribes(t *testing.T) {
+func TestOsRoot_SameFileComparesWhatItDescribes(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
 	for _, name := range []string{"a", "b"} {
@@ -47,11 +47,11 @@ func TestRootVolume_SameFileComparesWhatItDescribes(t *testing.T) {
 	assert.Nil(t, file, "no file stands behind the interface")
 }
 
-// TestRootVolume_LeavesNoDirectoryOpen holds a listing, one refused past its
+// TestOsRoot_LeavesNoDirectoryOpen holds a listing, one refused past its
 // bound among them, and a sync to closing the directory each opened: the
 // process holds the root alone open afterwards. A directory left to the garbage
 // collector is closed too late to say its close failed.
-func TestRootVolume_LeavesNoDirectoryOpen(t *testing.T) {
+func TestOsRoot_LeavesNoDirectoryOpen(t *testing.T) {
 	t.Parallel()
 	const descriptors = "/proc/self/fd"
 	if _, err := os.Stat(descriptors); err != nil {
@@ -199,9 +199,9 @@ func TestSyncOpened_PassesOverAVolumeSyncingNoDirectory(t *testing.T) {
 	assert.ErrorIs(t, artifacts.SyncOpened(stubSyncAnswer{err: failed}), failed)
 }
 
-// TestRootVolume_SyncsADirectoryOnTheDisk holds osRoot's Sync to a
+// TestOsRoot_SyncsADirectoryOnTheDisk holds osRoot's Sync to a
 // directory that stands, and to an error where none does.
-func TestRootVolume_SyncsADirectoryOnTheDisk(t *testing.T) {
+func TestOsRoot_SyncsADirectoryOnTheDisk(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
 	require.NoError(t, os.Mkdir(filepath.Join(directory, "a"), 0o755))
@@ -214,10 +214,10 @@ func TestRootVolume_SyncsADirectoryOnTheDisk(t *testing.T) {
 	assert.ErrorIs(t, opened.Sync("gone"), os.ErrNotExist)
 }
 
-// TestRootVolume_StripsOSPathsOnOpenReadAndClose holds the file returned by
+// TestOsRoot_StripsOSPathsOnOpenReadAndClose holds the file returned by
 // osRoot.Open to stripping raw *fs.PathError paths on Read and Close while
 // preserving normal reads, io.EOF, and the underlying OS error.
-func TestRootVolume_StripsOSPathsOnOpenReadAndClose(t *testing.T) {
+func TestOsRoot_StripsOSPathsOnOpenReadAndClose(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
 	long := strings.Repeat("d", 200)
