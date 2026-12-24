@@ -79,6 +79,14 @@ func TestReadProject_RefusesWhatItCannotRead(t *testing.T) {
 		{name: "a missing file", path: func(t *testing.T) string {
 			return filepath.Join(t.TempDir(), "absent.json")
 		}, want: os.ErrNotExist, contains: "read project file"},
+		{name: "a trailing slash", path: func(t *testing.T) string {
+			return writeProject(t, t.TempDir(), projectText) + "/"
+		}, contains: "read project file"},
+		{name: "a missing intermediate segment", path: func(t *testing.T) string {
+			directory := t.TempDir()
+			writeProject(t, directory, projectText)
+			return directory + "/missing/../project.json"
+		}, want: os.ErrNotExist, contains: "read project file"},
 		{name: "a directory", path: func(t *testing.T) string { return t.TempDir() }, contains: "read project file"},
 		{name: "a URL", path: func(*testing.T) string { return "https://example.com/project.json" },
 			contains: "no file path"},

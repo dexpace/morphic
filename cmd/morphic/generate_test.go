@@ -116,8 +116,8 @@ func tree(t *testing.T, root string) map[string]string {
 	return files
 }
 
-// generatedTree returns files as a root holding them, generated, beside its
-// manifest, whose content the caller does not compare.
+// generatedTree asserts that root holds manifest.FileName, without comparing
+// its content, and each file in files prefixed with generatedHeader.
 func generatedTree(t *testing.T, root string, files map[string]string) {
 	t.Helper()
 	got := tree(t, root)

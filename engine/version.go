@@ -13,8 +13,8 @@ const morphicModule = "github.com/dexpace/morphic"
 const devVersion = "devel"
 
 // ModuleVersion returns the version of Morphic that info describes, the one
-// rule --version prints and a manifest records: the main module's version
-// where Morphic is the main module, else the version of its entry among the
+// --version prints and a manifest records: the main module's version where
+// Morphic is the main module, else the version of its entry among the
 // dependencies, so an embedder's own version never names Morphic. An entry a
 // replace directive points elsewhere names the code built in only where it
 // points at another version of Morphic's own module. A release tag or a

@@ -39,7 +39,7 @@ func readProject(ctx context.Context, path string, locate func(string) (string, 
 	if location == "" {
 		return project.Project{}, nil, fmt.Errorf("engine: project file %q is no file path", path)
 	}
-	data, err := reader.ReadSource(ctx, location, maxProjectBytes)
+	data, err := reader.ReadSource(ctx, path, maxProjectBytes)
 	if err != nil {
 		return project.Project{}, nil, fmt.Errorf("engine: read project file %q: %w", path, err)
 	}

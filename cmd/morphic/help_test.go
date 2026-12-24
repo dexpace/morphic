@@ -376,10 +376,10 @@ func TestHelp_GoldenTableCoversEveryCommand(t *testing.T) {
 	}
 }
 
-// TestHelp_MatchesGolden pins every text the CLI renders. The two help texts
-// are the ones a user asks for; the two misuse texts are the ones a user gets
-// by accident, and nothing else holds their wording — the error line and the
-// hint that misuse prints to stderr could otherwise drift in silence.
+// TestHelp_MatchesGolden pins every text the CLI renders. The help texts are
+// the ones a user asks for; the misuse texts are the ones a user gets by
+// accident, and nothing else holds their wording — the error line and the hint
+// that misuse prints to stderr could otherwise drift in silence.
 //
 // The wantStderr column doubles as the stream-discipline assertion: help must
 // never reach stderr, misuse must never reach stdout, and whichever stream is

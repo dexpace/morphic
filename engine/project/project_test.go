@@ -5,6 +5,7 @@ package project_test
 
 import (
 	"encoding/json/jsontext"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -299,19 +300,47 @@ func TestValidate_RefusesWhatNoRunCanUse(t *testing.T) {
 }
 
 // TestValidate_RefusesTheLeastPairOfKeysFirst holds the refusal to one on
-// every run: of three targets sharing a root, the two least keys are named.
+// every run: among targets sharing a root, whether nested or equal among
+// other targets, the two least keys are named.
 func TestValidate_RefusesTheLeastPairOfKeysFirst(t *testing.T) {
 	t.Parallel()
-	shared := project.Project{Targets: map[emitters.TargetKey]project.Target{
-		"c": {Output: "/out", Options: jsontext.Value(`{}`)},
-		"b": {Output: "/out/b", Options: jsontext.Value(`{}`)},
-		"a": {Output: "/out/a", Options: jsontext.Value(`{}`)},
-	}}
-	for range 16 {
-		err := project.Validate(shared)
-		require.ErrorIs(t, err, project.ErrRootsShared)
-		assert.ErrorContains(t, err, `targets "a" and "c"`)
-	}
+	t.Run("nested roots", func(t *testing.T) {
+		t.Parallel()
+		shared := project.Project{Targets: map[emitters.TargetKey]project.Target{
+			"c": {Output: "/out", Options: jsontext.Value(`{}`)},
+			"b": {Output: "/out/b", Options: jsontext.Value(`{}`)},
+			"a": {Output: "/out/a", Options: jsontext.Value(`{}`)},
+		}}
+		for range 16 {
+			err := project.Validate(shared)
+			require.ErrorIs(t, err, project.ErrRootsShared)
+			assert.ErrorContains(t, err, `targets "a" and "c"`)
+		}
+	})
+	t.Run("equal roots among many targets", func(t *testing.T) {
+		t.Parallel()
+		object := jsontext.Value(`{}`)
+		targets := make(map[emitters.TargetKey]project.Target, 21)
+		for index := range 8 {
+			targets[emitters.TargetKey(fmt.Sprintf("a%02d", index))] = project.Target{
+				Output: fmt.Sprintf("/z%02d", index), Options: object,
+			}
+			targets[emitters.TargetKey(fmt.Sprintf("c%02d", index))] = project.Target{
+				Output: fmt.Sprintf("/a%02d", index), Options: object,
+			}
+		}
+		for index := range 5 {
+			targets[emitters.TargetKey(fmt.Sprintf("b%02d", index))] = project.Target{
+				Output: "/m", Options: object,
+			}
+		}
+		shared := project.Project{Targets: targets}
+		for range 16 {
+			err := project.Validate(shared)
+			require.ErrorIs(t, err, project.ErrRootsShared)
+			assert.ErrorContains(t, err, `targets "b00" and "b01"`)
+		}
+	})
 }
 
 // TestValidate_QuotesAnOutputBounded holds an output past the bound to its
