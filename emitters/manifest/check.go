@@ -13,6 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/dexpace/morphic/jsonerror"
 	"github.com/dexpace/morphic/pathfold"
 	"github.com/dexpace/morphic/pathquote"
 )
@@ -45,7 +46,7 @@ type schemaHeader struct {
 func checkSchema(raw []byte, kind string) error {
 	var header schemaHeader
 	if err := json.Unmarshal(raw, &header); err != nil {
-		return fmt.Errorf("decode %s: %w", kind, err)
+		return fmt.Errorf("decode %s: %w", kind, jsonerror.Describe(err))
 	}
 	if header.Schema == nil {
 		return fmt.Errorf("decode %s: schema is missing", kind)

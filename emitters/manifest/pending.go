@@ -8,6 +8,8 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"slices"
+
+	"github.com/dexpace/morphic/jsonerror"
 )
 
 // Pending records the known file digests and temporary file paths of an
@@ -27,15 +29,15 @@ type Pending struct {
 
 // DecodePending reads a JSON pending manifest, checking [Schema] before strict
 // decoding so a newer pending manifest returns [ErrNewerSchema] even with
-// unknown members. Returned digests and TemporaryFiles are sorted. A JSON
-// error is returned whole; a caller quoting it bounds it (barrier.Line).
+// unknown members. Returned digests and TemporaryFiles are sorted. An error is
+// worded for a message, bounded and the same on every run.
 func DecodePending(raw []byte) (Pending, error) {
 	if err := checkSchema(raw, "pending manifest"); err != nil {
 		return Pending{}, err
 	}
 	var decoded Pending
 	if err := json.Unmarshal(raw, &decoded, json.RejectUnknownMembers(true)); err != nil {
-		return Pending{}, fmt.Errorf("decode pending manifest: %w", err)
+		return Pending{}, fmt.Errorf("decode pending manifest: %w", jsonerror.Describe(err))
 	}
 	if err := checkPending(decoded); err != nil {
 		return Pending{}, fmt.Errorf("decode pending manifest: %w", err)

@@ -117,24 +117,23 @@ func TestDecodeLayer_WritesNotItsDefaults(t *testing.T) {
 func TestDecodeLayer_RefusesAMemberWrittenNull(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		raw     string
-		pointer string
+		raw   string
+		place string
 	}{
-		{raw: `null`, pointer: ""},
-		{raw: `{"name":null}`, pointer: "/name"},
-		{raw: `{"count":null}`, pointer: "/count"},
-		{raw: `{"rows":null}`, pointer: "/rows"},
-		{raw: `{"rows":{"a":null}}`, pointer: "/rows/a"},
-		{raw: `{"nested":null}`, pointer: "/nested"},
-		{raw: `{"nested":{"label":null}}`, pointer: "/nested/label"},
-		{raw: `{"pointer":null}`, pointer: "/pointer"},
+		{raw: `null`, place: "top-level value"},
+		{raw: `{"name":null}`, place: `"/name"`},
+		{raw: `{"count":null}`, place: `"/count"`},
+		{raw: `{"rows":null}`, place: `"/rows"`},
+		{raw: `{"rows":{"a":null}}`, place: `"/rows/a"`},
+		{raw: `{"nested":null}`, place: `"/nested"`},
+		{raw: `{"nested":{"label":null}}`, place: `"/nested/label"`},
+		{raw: `{"pointer":null}`, place: `"/pointer"`},
 	} {
 		t.Run(tc.raw, func(t *testing.T) {
 			t.Parallel()
 			got, err := options.DecodeLayer(freshDefaults(), []byte(tc.raw))
 			require.ErrorIs(t, err, options.ErrNullMember)
-			assert.EqualError(t, err, strconv.Quote(tc.pointer)+": "+options.ErrNullMember.Error())
-			assert.NotContains(t, err.Error(), "interface {}")
+			assert.EqualError(t, err, tc.place+": "+options.ErrNullMember.Error())
 			assert.Empty(t, cmp.Diff(layer{}, got), "(-want +got)")
 		})
 	}
@@ -275,6 +274,53 @@ func TestDecodeLayer_RefusesWhatIsNotAStrictObject(t *testing.T) {
 				assert.NotErrorIs(t, err, options.ErrNullMember)
 			}
 			assert.Empty(t, cmp.Diff(layer{}, got), "a refusal returns the zero value (-want +got)")
+		})
+	}
+}
+
+// TestDecode_WordsARefusalForItsWriter holds each stage's refusal of JSON to
+// words for whoever wrote it, bounded and naming no Go type: the reading of the
+// whole object, the decoding of its members, and, for whoever wrote a schema,
+// its defaults and its migrations.
+func TestDecode_WordsARefusalForItsWriter(t *testing.T) {
+	t.Parallel()
+	writingInvalidJSON := twoVersions()
+	writingInvalidJSON.Versions[1].Migrate = func(members map[string]jsontext.Value) error {
+		members["name"] = jsontext.Value(`{`)
+		return nil
+	}
+	versioned := func(schema options.Schema[settings], raw string) func() error {
+		return func() error {
+			_, _, _, err := options.Decode(schema, []byte(raw), behindCode)
+			return err
+		}
+	}
+	long := strings.Repeat("k", 1<<20)
+	for _, tc := range []struct {
+		name   string
+		decode func() error
+		want   string
+	}{
+		{"no object", versioned(twoVersions(), `[1]`), "configuration: top-level value: want an object, got an array"},
+		{"a repeated member", versioned(twoVersions(), `{"name":"a","name":"b"}`), `configuration: "/name": repeated member`},
+		{"an unknown member", versioned(twoVersions(), `{"version":1,"`+long+`":1}`), `"…` + long[:63] + `": unknown member`},
+		{"another kind", versioned(twoVersions(), `{"version":1,"rows":{"a":1}}`), `"/rows/a": want a string, got a number`},
+		{"a layer of invalid UTF-8", func() error { return decodeLayerOf[layer]("{\"name\":\"\xff\"}") },
+			`"/name": invalid JSON after byte 9: invalid UTF-8`},
+		{"a migration", versioned(writingInvalidJSON, `{"version":1}`),
+			`migrated configuration: "/name": invalid JSON after byte 9: unexpected EOF`},
+		{"defaults that do not encode", func() error {
+			_, err := options.DecodeLayer(unencodable{Channel: make(chan int)}, []byte(`{}`))
+			return err
+		}, `copy defaults: "/channel": a type with no JSON form`},
+		{"defaults that do not decode", func() error {
+			_, err := options.DecodeLayer(member[undecodable]{}, []byte(`{}`))
+			return err
+		}, `copy defaults: "/f": undecodable refuses every value`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.EqualError(t, tc.decode(), tc.want)
 		})
 	}
 }

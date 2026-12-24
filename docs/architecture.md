@@ -601,6 +601,7 @@ morphic/
 ├── scratchstate/           # Layer 0 — scratch state both checkers read collection after collection.
 ├── pathfold/               # Layer 0 — the path fold, and what makes a path segment portable.
 ├── pathquote/              # Layer 0 — a path or JSON pointer quoted for a message, keeping its tail.
+├── jsonerror/              # Layer 0 — an error of the JSON library, worded for whoever wrote the JSON.
 ├── stronglyconnected/      # Layer 0 — Tarjan's search for a directed graph's strongly connected components.
 ├── rfc3339/                # Layer 0 — the RFC 3339 time and date-time texts, read by their grammar.
 ├── ir/                     # Layer 0 — IR node types, IDs, shared traversals, editing, JSON round-trip.
@@ -683,12 +684,17 @@ Dependency rules, enforced by an architecture test as in oagen:
   the contract (`emitters`), `emitters/naming` and `emitters/manifest`, which compare by it.
   `pathquote` imports only the standard library: a path quoted for a message by its tail and
   stripped from system errors, which `emitters`, `emitters/manifest`, `emitters/options`,
-  `engine/internal/atomicfile`, `engine/project`, `engine/artifacts` and the CLI import.
+  `engine/internal/atomicfile`, `engine/project`, `engine/artifacts`, `jsonerror` and the CLI
+  import. `jsonerror` imports `pathquote` alone: an error of the JSON library under a message
+  naming the place and the kind of value wanted in JSON's words, for `emitters/options`,
+  `emitters/manifest`, `engine/triage` and a compiler's options, whose text a user reads about JSON
+  they wrote. The library's own message names the Go type decoded into, quotes a member's name
+  however long and words one fault in two ways, one picked as a process starts.
 - `compilers/compile` imports only `ir`: it is below every compiler, not beside them.
 - `compilers/*` and `pass` import `ir` (and their own format libraries), and `pass` also
   `ir/irfacts` and `scratchstate` — never each other, never `emitters` or `engine`. A compiler also
-  names the contract package and `compilers/compile`; each is allowed in its own right, so no
-  sibling compiler rides in beside them.
+  names the contract package, `compilers/compile` and `jsonerror`; each is allowed in its own right,
+  so no sibling compiler rides in beside them.
 - A compiler's own `internal/` packages each carry their own allowlist rather than inheriting the
   compiler's. That is what keeps the ordering among them real: `diag` reaches only `ir` and
   `barrier`, and no lowering package may reach the compiler that calls it.

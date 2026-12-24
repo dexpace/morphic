@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/jsonerror"
 	"github.com/dexpace/morphic/pathquote"
 )
 
@@ -47,7 +48,8 @@ func upgradeReport[T any](stated, current T, versionStated, lastVersion int, beh
 // encode returns value's JSON text, the members of each object in one order at
 // every depth, one held as raw JSON among them, so one value is one text.
 func encode(value any) (jsontext.Value, error) {
-	return json.Marshal(value, json.Deterministic(true), jsontext.ReorderRawObjects(true))
+	text, err := json.Marshal(value, json.Deterministic(true), jsontext.ReorderRawObjects(true))
+	return text, jsonerror.Describe(err)
 }
 
 // reportBetween returns upgradeReport's findings for the texts of the two

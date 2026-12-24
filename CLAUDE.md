@@ -182,6 +182,8 @@ pathfold/    Layer 0 — the fold a file system compares paths by, and what make
              portable. Imports golang.org/x/text only.
 pathquote/   Layer 0 — a path or JSON pointer quoted for a message, bounded and keeping its
              tail. Imports ONLY the stdlib.
+jsonerror/   Layer 0 — an error of the JSON library, worded for whoever wrote the JSON. Imports
+             pathquote only.
 stronglyconnected/
              Layer 0 — Tarjan's search for a directed graph's strongly connected components,
              on stacks of its own. Imports ONLY the stdlib.
@@ -199,8 +201,8 @@ compilers/   Layer 1 — the Compiler contract and the format-keyed registry. Im
              diagnostics, and the naming and identifier grammars. Imports ir only.
   <format>/  Layer 1 — one compiler per format: its public face and nothing else — the
              Compiler, its Options, and the run that calls its lowerings in order. Imports ir,
-             compilers, compilers/compile, its own internal/* (+ own format libs); never each
-             other, never emitters/engine.
+             jsonerror, compilers, compilers/compile, its own internal/* (+ own format libs);
+             never each other, never emitters/engine.
     internal/  Layer 1 — that compiler's own packages, each with its own allowlist rather than
              the compiler's. The ordering among them is real and enforced, from diag (reaches
              only ir and barrier) up to operation, document and detect: each sits in one of
@@ -218,7 +220,7 @@ engine/      Layer 3 — orchestration; imports everything below. It owns every 
              Imports reader and internal/atomicfile.
   reader/    what a run's references name, from disk, the network or memory. Imports compilers.
   triage/    the rules a caller writes about a run's findings, and the findings as rated.
-             Imports ir only.
+             Imports ir and jsonerror.
   report/    the findings, as text or a JSON report, and --explain. Imports ir and triage.
   output/    the IR document to a stream or a file, through engine/internal/atomicfile.
   project/   the project configuration a run generates from: the plan's policy and each

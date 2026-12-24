@@ -7,6 +7,8 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+
+	"github.com/dexpace/morphic/jsonerror"
 )
 
 // file is the shape of a triage file: an object whose rules member lists the
@@ -23,7 +25,7 @@ type file struct {
 func Decode(data []byte) ([]Rule, error) {
 	var fileValue *file
 	if err := json.Unmarshal(data, &fileValue, json.RejectUnknownMembers(true)); err != nil {
-		return nil, fmt.Errorf("triage: %w", err)
+		return nil, fmt.Errorf("triage: %w", jsonerror.Describe(err))
 	}
 	if fileValue == nil {
 		return nil, errors.New("triage: the file holds null, not an object listing rules")

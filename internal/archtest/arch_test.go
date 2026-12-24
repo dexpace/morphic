@@ -62,6 +62,11 @@ var rules = map[string][]string{
 	// that keeps its tail, which names no morphic concept, so any package that
 	// reports a path can share the one quote from below it.
 	"pathquote": {},
+	// An error of the JSON library, worded for whoever wrote the JSON, which
+	// names no morphic concept, so any package whose error a user reads for JSON
+	// they wrote can share the one wording from below it. It quotes a place
+	// through pathquote.
+	"jsonerror": {module + "/pathquote"},
 	// The IR reaches the standard library and the two packages below it alone.
 	"ir":          {module + "/rfc3339", module + "/stronglyconnected"},
 	"ir/irfacts":  {module + "/ir", module + "/stronglyconnected"},
@@ -71,7 +76,7 @@ var rules = map[string][]string{
 	// What every compiler shares: the type registry, diagnostics and the naming
 	// and ID grammars. It reaches ir alone, so no compiler's vocabulary rides in.
 	"compilers/compile": {module + "/ir"},
-	"compilers/openapi": {module + "/ir", module + "/compilers", module + "/compilers/compile",
+	"compilers/openapi": {module + "/ir", module + "/jsonerror", module + "/compilers", module + "/compilers/compile",
 		module + "/compilers/openapi/internal" + subtreeSuffix},
 	// The diagnostic vocabulary sits at the bottom of the compiler's own import
 	// graph: every package that reports anything reaches it, so it must reach
@@ -626,10 +631,11 @@ var rules = map[string][]string{
 		module + "/pathfold", module + "/pathquote", module + "/emitters/plan", module + "/emitters/manifest",
 	},
 	// The manifest as data, its codec and its digest rule; no I/O, which the
-	// engine owns. It tells its reserved names by the path fold and quotes a
-	// path through pathquote, and takes nothing else until it holds entities,
-	// whose symbols it takes from emitters/symbol (docs/emitters/packages.md).
-	"emitters/manifest": {module + "/pathfold", module + "/pathquote"},
+	// engine owns. It tells its reserved names by the path fold, quotes a path
+	// through pathquote and words a JSON error through jsonerror, and takes
+	// nothing else until it holds entities, whose symbols it takes from
+	// emitters/symbol (docs/emitters/packages.md).
+	"emitters/manifest": {module + "/jsonerror", module + "/pathfold", module + "/pathquote"},
 	// The plan every emitter reads, derived once for all of them. It reaches ir,
 	// the facts derived from it and the strict reading its policy's
 	// configuration is decoded by, and nothing else, so it cannot read a
@@ -638,8 +644,9 @@ var rules = map[string][]string{
 	"emitters/plan": {module + "/ir", module + "/ir/irfacts", module + "/emitters/options"},
 	// The strict reading every configuration shares
 	// (docs/emitters/contract/options.md). It reaches ir, whose findings carry
-	// a configuration's upgrade report, and pathquote, which quotes a pointer.
-	"emitters/options": {module + "/ir", module + "/pathquote"},
+	// a configuration's upgrade report, pathquote, which quotes a pointer, and
+	// jsonerror, which words a refusal.
+	"emitters/options": {module + "/ir", module + "/jsonerror", module + "/pathquote"},
 	// The type table's shape and the rules every target holds a table to, and
 	// no target's rows. It knows no plan, since a refine helper resolves a
 	// reference to its key (docs/emitters/packages.md).
@@ -687,8 +694,9 @@ var rules = map[string][]string{
 	// composing a pipeline.
 	"engine/reader": {module + "/compilers"},
 	// What a caller rules about a run's findings, and the findings as rated. It
-	// reaches ir alone: the engine applies it, and the renderer reads it.
-	"engine/triage": {module + "/ir"},
+	// reaches ir, and jsonerror, which words a refusal of the rules' file: the
+	// engine applies it, and the renderer reads it.
+	"engine/triage": {module + "/ir", module + "/jsonerror"},
 	// The one renderer of a run's findings, for a person and for a program. It
 	// reaches ir and the rated findings: it renders what a run returned and
 	// nothing of how the run was composed.

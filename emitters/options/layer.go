@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"reflect"
 
-	"github.com/dexpace/morphic/pathquote"
+	"github.com/dexpace/morphic/jsonerror"
 )
 
 // ErrNullMember reports a member written null where the configuration admits no
@@ -56,11 +56,11 @@ func copyThroughJSON[T any](value T) (T, error) {
 	var copied T
 	encoded, err := json.Marshal(value, json.Deterministic(true))
 	if err != nil {
-		return copied, fmt.Errorf("copy defaults: %w", err)
+		return copied, fmt.Errorf("copy defaults: %w", jsonerror.Describe(err))
 	}
 	if err = json.Unmarshal(encoded, &copied); err != nil {
 		var zero T
-		return zero, fmt.Errorf("copy defaults: %w", err)
+		return zero, fmt.Errorf("copy defaults: %w", jsonerror.Describe(err))
 	}
 	return copied, nil
 }
@@ -80,7 +80,7 @@ func decodeStrictly[T any](raw []byte, value *T, nulls nullRule) error {
 	}
 	sorted := jsontext.Value(bytes.Clone(raw))
 	if tokenErr := sorted.Canonicalize(jsontext.CanonicalizeRawInts(false), jsontext.CanonicalizeRawFloats(false)); tokenErr != nil {
-		return tokenErr
+		return jsonerror.Describe(tokenErr)
 	}
 	// What value holds by now is of no use to a caller, so the fault is found by
 	// decoding over it again. A type whose own codec reads the order of its
@@ -104,9 +104,7 @@ func unmarshalStrictly[T any](raw []byte, value *T, nulls nullRule) error {
 			return refuseNull(decoder, destination, nulls)
 		})),
 	)
-	// json's own refusal of an unknown member quotes its name whole, a length
-	// this package does not bound (#2622).
-	return nullMemberByPointer(err)
+	return jsonerror.Describe(err)
 }
 
 // refuseNull refuses a null wherever json decodes a value, which it does not
@@ -121,16 +119,4 @@ func refuseNull(decoder *jsontext.Decoder, destination any, nulls nullRule) erro
 		return errors.ErrUnsupported
 	}
 	return ErrNullMember
-}
-
-// nullMemberByPointer rewrites a null refusal to name the member's JSON
-// pointer, bounded, since json's message names the type refuseNull reads,
-// interface {}, rather than the member's. Every other error is returned as
-// json gave it.
-func nullMemberByPointer(err error) error {
-	var semantic *json.SemanticError
-	if !errors.As(err, &semantic) || !errors.Is(semantic.Err, ErrNullMember) {
-		return err
-	}
-	return fmt.Errorf("%s: %w", pathquote.Quote(string(semantic.JSONPointer)), ErrNullMember)
 }

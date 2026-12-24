@@ -262,8 +262,8 @@ func TestDecode_RefusesAReportItCannotEncode(t *testing.T) {
 	}}
 	got, stated, report, err := options.Decode(schema, []byte(`{"version":1,"f":"refused"}`), behindCode)
 	require.ErrorIs(t, err, errFragile, "never a report with a hole")
-	assert.ErrorContains(t, err, "upgrade report from options version 1")
-	assert.NotContains(t, err.Error(), "\n", "a value neither decode encodes is named once")
+	assert.EqualError(t, err, `upgrade report from options version 1: "/f": fragile refuses to encode`,
+		"a value neither decode encodes is named once")
 	assert.Zero(t, stated)
 	assert.Empty(t, report)
 	assert.Empty(t, cmp.Diff(member[fragile]{}, got), "(-want +got)")

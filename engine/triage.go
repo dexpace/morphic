@@ -30,8 +30,6 @@ func ReadTriage(ctx context.Context, path string) ([]triage.Rule, error) {
 	}
 	rules, err := triage.Decode(data)
 	if err != nil {
-		// The error quotes an unknown member's name whole, as json reports it,
-		// bounded by the file's size alone (#2622).
 		return nil, fmt.Errorf("engine: triage file %q: %w", path, err)
 	}
 	return rules, nil
