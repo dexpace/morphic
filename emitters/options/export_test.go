@@ -3,14 +3,13 @@
 
 package options
 
-// Encoding is a configuration encoded for the upgrade report.
-type Encoding = typedEncoding
-
-// Encode is encode, the report's encoding of a configuration, so a test counts
-// what comes after it apart from the codec, whose pooled buffers cost what the
-// race detector makes of them.
+// Encode is encode, the text the report compares, so a test counts what comes
+// after it apart from the encoder, whose pooled buffers cost what the race
+// detector makes of them.
 var Encode = encode
 
-// ReportBetween is reportBetween, comparing two pre-encoded configurations and
-// writing their upgrade report findings apart from the codec.
+// ReportBetween is reportBetween, the report of two texts Encode returned.
 var ReportBetween = reportBetween
+
+// PointerTail is pointerTail, all of a pointer the walk hands a member.
+var PointerTail = pointerTail

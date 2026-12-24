@@ -16,6 +16,7 @@ import (
 
 	"github.com/dexpace/morphic/barrier"
 	"github.com/dexpace/morphic/emitters"
+	"github.com/dexpace/morphic/emitters/options"
 	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 )
@@ -704,6 +705,40 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 			assert.Nil(t, diags)
 		})
 	}
+}
+
+// hiddenOptions is embedded in unreadableOptions through a pointer.
+type hiddenOptions struct{ Level int }
+
+// unreadableOptions is a target's options in a layout json/v2 panics decoding.
+type unreadableOptions struct {
+	*hiddenOptions `json:"hidden"`
+}
+
+// stubUnreadableOptions is a stubEmitter decoding its options as
+// unreadableOptions, through the reading every target's Configure calls.
+type stubUnreadableOptions struct{ stubEmitter }
+
+// Configure panics as json/v2 does.
+func (s stubUnreadableOptions) Configure(raw []byte) (emitters.Generator, []ir.Diagnostic, error) {
+	schema := options.Schema[unreadableOptions]{Versions: []options.Version[unreadableOptions]{{}}}
+	_, _, report, err := options.Decode(schema, raw, "emitters/go/options-behind")
+	return s.generator, report, err
+}
+
+// TestConfigure_RefusesOptionsJSONPanicsOn holds options of a type json/v2
+// panics on to being the target's breach, not an error in the project's
+// configuration.
+func TestConfigure_RefusesOptionsJSONPanicsOn(t *testing.T) {
+	t.Parallel()
+	registry := registryOf(t, stubUnreadableOptions{stubEmitter{
+		target: "go", capabilities: stable, generator: stubGenerator{configuration: firstVersion},
+	}})
+	bound, _, err := registry.Configure("go", []byte(`{"version":1}`))
+	require.ErrorIs(t, err, emitters.ErrContract)
+	var panicErr *barrier.PanicError
+	require.ErrorAs(t, err, &panicErr)
+	assert.Zero(t, bound)
 }
 
 // TestConfigure_AdmitsWhatTheContractAllows configures a target reporting the

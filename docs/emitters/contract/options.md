@@ -88,34 +88,39 @@ func Canonical[T any](value T) (string, error)
   diagnostics (`ir.SeverityInfo`, `ir.NoSource`, since decoding reads no IR document) under
   `behindCode`, which a target gives as `emitters/<target>/options-behind`, each setting it leaves
   unset whose default differs between its version and the current one, under the name the current
-  shape gives it, so an owner sees exactly what moving changes. For a map setting merged key by key
-  (such as a naming table), the report diffs entries key by key and reports each default entry
+  shape gives it, so an owner sees what moving changes. For a map setting merged key by key
+  (such as a naming table), the report compares entries key by key and reports each default entry
   added, changed or removed between those versions that the configuration does not set, as
   `typemap.Moved` does for a type table. The report is the difference of two decodes of one
   configuration: the migrated members over the stated version's `Defaults`, which is the value
-  `Decode` returns, and again over the current version's. Both are encoded and walked together in
-  one pass, an object both sides hold, or one alone does, member by member, and anything else
+  `Decode` returns, and again over the current version's. Both are encoded and the two encodings
+  walked together, an object both hold, or one alone does, member by member, and anything else
   compared whole: a list or a scalar, an object one side holds where the other holds a value of
   another kind, and an object with no member that one side alone holds, such as a map's entry at its
-  zero. Each that differs, or that one side alone holds, a default added or removed, is one finding
-  naming its JSON pointer, past 64 characters quoted by its last 63 after an ellipsis, and both
-  values, each by its first 64. A side that holds nothing there is named by what its value holds: a
-  struct's member its encoding leaves out at its zero, under `omitzero` or `omitempty`, and each
-  member of a struct so left out, is that zero as it encodes alone, and a map's missing entry, a nil
-  pointer left out, and anything inside a value written whole, a `jsontext.Value` member or a type
-  encoding itself, is no default. The walk reads each object's members once, in order of name, and
-  spells a pointer only for a default it reports, so its cost grows with what the two encodings
-  hold, not with how deep they hold it. A setting the
-  configuration writes holds its value in both decodes, so it is never reported, whatever the codec
-  merges or replaces: json/v2 (Go 1.27.5) merges a struct and a map member by member, but replaces
-  a `jsontext.Value` member whole, decoding `{"raw":{"a":1}}` over a default of `{"a":0,"b":0}` as
-  `{"a":1}`. So whether an object written above a leaf sets that leaf turns on the member's type,
-  which only the codec reads.
-  The report is sorted by pointer, compared segment by segment, each unescaped segment by its bytes:
-  each setting's path in the current shape, a map's entries by key, so it reads alike on every run (INV7) though Go ranges over a map in no fixed order. A
-  configuration at the current version reports nothing and is decoded once, and a value that does
-  not encode is an error, never a report with a hole. The manifest ([write /
-  integrate](../write-integrate.md)) records the stated version, `Configuration.Version`.
+  zero. Each place the two differ at is one finding naming its JSON pointer, past 64 characters
+  quoted by its last 63 after an ellipsis, and what each side holds there. A default past 64
+  characters is quoted by at most 64, an ellipsis at each cut end among them, around the first place
+  the two differ at, so no two that differ read alike.
+  The codec alone reads the types, so a side whose encoding holds nothing is reported as what that
+  tells, "no default, or a false, zero or empty one": an encoding leaves a struct's member out at
+  its zero under `omitzero` and at an empty value under `omitempty`, and holds nothing for a map's
+  missing entry or a nil pointer left out. Telling these apart takes the codec's rules of struct
+  layout, tags and custom encoders a second time, beside the codec.
+  A setting the configuration writes holds its value in both decodes, so it is never reported,
+  whatever the codec merges or replaces: json/v2 (Go 1.27.5) merges a struct and a map member by
+  member, but replaces a `jsontext.Value` member whole, decoding `{"raw":{"a":1}}` over a default of
+  `{"a":0,"b":0}` as `{"a":1}`. So whether an object written above a leaf sets that leaf turns on
+  the member's type, which only the codec reads. An options type therefore encodes whatever a
+  configuration can set, as its [canonical form](emitter.md#a-target-is-configured-once) needs too:
+  one whose own codec leaves out a value that is set would have it reported.
+  The walk reads each encoding once and carries no more of a pointer to the members beneath it than
+  a message quotes, so its cost grows with what the two encodings hold, not with how deep they hold
+  it. The report is sorted by pointer, compared segment by segment, each unescaped segment by its
+  bytes: each setting's path in the current shape, a map's entries by key, so it reads alike on
+  every run (INV7) though Go ranges over a map in no fixed order. A configuration at the current
+  version reports nothing and is decoded once, and a value that does not encode is an error, never a
+  report with a hole. The manifest ([write / integrate](../write-integrate.md)) records the stated
+  version, `Configuration.Version`.
 - **One canonical form.** `Configuration.Canonical` ([the
   contract](emitter.md#a-target-is-configured-once)) is the decoded value as `Canonical` writes it:
   RFC 8785's form with each integer's digits kept as written, which is the bytes

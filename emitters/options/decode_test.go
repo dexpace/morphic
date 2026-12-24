@@ -174,6 +174,21 @@ func TestDecode_RefusesAVersionPastTheLast(t *testing.T) {
 	}
 }
 
+// TestDecode_QuotesAStatedVersionBounded holds a refusal of what a
+// configuration states as its version to quoting its first 64 characters.
+func TestDecode_QuotesAStatedVersionBounded(t *testing.T) {
+	t.Parallel()
+	for raw, want := range map[string]error{
+		`{"version":"` + strings.Repeat("x", 4096) + `"}`: options.ErrInvalidVersion,
+		`{"version":` + strings.Repeat("9", 4096) + `}`:   options.ErrNewerVersion,
+	} {
+		_, _, err := decodeSettings(raw)
+		require.ErrorIs(t, err, want)
+		assert.Contains(t, err.Error(), strconv.Quote(raw[len(`{"version":`):][:64]))
+		assert.Less(t, len(err.Error()), 256)
+	}
+}
+
 func TestDecode_RefusesWhatIsNotAStrictObject(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
