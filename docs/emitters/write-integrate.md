@@ -487,6 +487,11 @@ without it.
   file as `ENOTDIR` rather than `ENOENT`: a run interrupted after replacing a directory with a file
   leaves older tracked paths beneath it. Applying treats both `ENOENT` and `ENOTDIR` as absent, so
   pruning or ancestor cleanup beneath a file skips missing paths and stops at the file.
+- **So is a path the volume cannot hold.** A manifest moved from a volume that takes longer names, or
+  edited by hand, can record a path with a segment longer than this one takes, or holding a NUL.
+  Planning finds no such entry in a listing, and a lookup of the name fails with `ENAMETOOLONG` or
+  `EINVAL`, which planning and applying both read as absent, so its entry is dropped like any other
+  path where nothing exists.
 
 The rules were modelled before they were written: planning and applying, over a volume that joins
 names that fold alike, a composed and a decomposed letter among them, keeping a replaced file's old

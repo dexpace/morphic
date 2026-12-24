@@ -35,7 +35,9 @@ var errLimitExceeded = errors.New("the output root cannot be reconciled within i
 // is relative to the root and forward-slashed, "." the root. An error leaves
 // the name out, for the caller to quote within its message's bound.
 type rootFS interface {
-	// Lstat describes name, not following a symlink at its last segment.
+	// Lstat describes name, not following a symlink at its last segment. A
+	// name no entry of the volume can have, longer than it takes or holding a
+	// NUL, does not exist: its error wraps fs.ErrNotExist.
 	Lstat(name string) (fs.FileInfo, error)
 	// ReadDir returns the directory name's entries sorted by name bytes, read
 	// in batches of at most limit and one, asking ctx before each batch, and an
@@ -130,7 +132,22 @@ type osRoot struct {
 
 func (v osRoot) Lstat(name string) (fs.FileInfo, error) {
 	info, err := v.root.Lstat(name)
-	return info, pathquote.WithoutPath(err)
+	return info, lookupError(err)
+}
+
+// lookupError returns err, what an Lstat failed with, its path left out, and
+// adds fs.ErrNotExist where no entry of the volume can have the name: a segment
+// past NAME_MAX, which POSIX answers with ENAMETOOLONG, or one holding a NUL,
+// which Go answers with EINVAL before any system call
+// (syscall.ByteSliceFromString). No path is too long as a whole, since os.Root
+// looks it up segment by segment. An operation's EINVAL can say something
+// else, as a sync's does, so no other error is passed here.
+func lookupError(err error) error {
+	err = pathquote.WithoutPath(err)
+	if errors.Is(err, syscall.ENAMETOOLONG) || errors.Is(err, syscall.EINVAL) {
+		return fmt.Errorf("%w: %w", err, fs.ErrNotExist)
+	}
+	return err
 }
 
 func (v osRoot) ReadDir(ctx context.Context, name string, limit int) (entries []fs.DirEntry, err error) {

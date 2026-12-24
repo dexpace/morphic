@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -227,6 +228,42 @@ func TestApply_OnDiskNamesEachPathOnceWithinItsBound(t *testing.T) {
 	}, artifacts.CreateRoot, plan)
 	assert.EqualError(t, err, `apply "go" under `+pathquote.Quote(root)+": write "+pathquote.Quote(long+"/f.txt")+
 		`: create ".f.txt0": openat: file exists`)
+}
+
+// TestApply_OnDiskDropsARecordedPathNoVolumeHolds holds a path the manifest or
+// a pending manifest records, and no volume can hold, to being dropped like
+// any other the generation leaves out and nothing is at: applying looks each
+// up by name, where planning found nothing listed. Planning itself asks the
+// volume for the last, 600 bytes long, as a listed name of 200 folds alike.
+func TestApply_OnDiskDropsARecordedPathNoVolumeHolds(t *testing.T) {
+	t.Parallel()
+	held := generationHolding(map[string]string{"a.go": "2"})
+	const composed, decomposed = "\u0390", "\u03b9\u0308\u0301"
+	for _, recorded := range append(slices.Clone(unholdablePaths), strings.Repeat(decomposed, 100)) {
+		for name, files := range map[string]map[string]string{
+			"in the manifest": {
+				"a.go": marked("1"), manifest.FileName: manifestOf(t, map[string]string{"a.go": marked("1"), recorded: "x"}),
+			},
+			"in a pending manifest": {
+				"a.go": marked("1"), manifest.PendingName: pendingOf(t, map[string][]string{"a.go": {marked("1")}, recorded: {"x"}}),
+			},
+		} {
+			files[strings.Repeat(composed, 100)] = "mine"
+			directory := t.TempDir()
+			writeTree(t, directory, files)
+			planned, _, err := artifacts.Plan(t.Context(), directory, held, inputs)
+			require.NoError(t, err, "%s: %q", name, recorded)
+			require.NoError(t, artifacts.Apply(t.Context(), planned), "%s: %q", name, recorded)
+
+			written, err := os.ReadFile(filepath.Join(directory, manifest.FileName))
+			require.NoError(t, err)
+			assert.Equal(t, map[string]string{"a.go": digestOf(marked("2"))}, manifestFiles(t, written), "%s: %q", name, recorded)
+			planned, findings, err := artifacts.Plan(t.Context(), directory, held, inputs)
+			require.NoError(t, err)
+			assert.True(t, artifacts.Describe(planned).NoOp, "%s: %q", name, recorded)
+			assert.Empty(t, findings, "%s: %q", name, recorded)
+		}
+	}
 }
 
 // absentRoot opens no root, as where nothing exists at its path.

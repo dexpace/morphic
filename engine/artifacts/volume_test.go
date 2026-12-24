@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -77,6 +78,49 @@ func TestRootVolume_LeavesNoDirectoryOpen(t *testing.T) {
 		}
 	}
 	assert.Equal(t, []string{directory}, held)
+}
+
+// TestLookupError_SaysANameNoVolumeHoldsDoesNotExist holds a lookup refused
+// for its name, ENAMETOOLONG or EINVAL, to an error that is fs.ErrNotExist
+// too, and one refused for anything else, what is above the name among them,
+// to what it is alone.
+func TestLookupError_SaysANameNoVolumeHoldsDoesNotExist(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		cause  syscall.Errno
+		absent bool
+	}{
+		{syscall.ENAMETOOLONG, true}, {syscall.EINVAL, true}, {syscall.ENOENT, true},
+		{syscall.ENOTDIR, false}, {syscall.EACCES, false}, {syscall.EIO, false}, {syscall.ELOOP, false},
+	} {
+		err := artifacts.LookupError(&fs.PathError{Op: "statat", Path: "a/b", Err: tc.cause})
+		require.ErrorIs(t, err, tc.cause)
+		assert.Equal(t, tc.absent, errors.Is(err, fs.ErrNotExist), "%v", tc.cause)
+		assert.NotContains(t, err.Error(), "a/b")
+	}
+	assert.NoError(t, artifacts.LookupError(nil))
+}
+
+// unholdablePaths are paths a manifest may record and no volume can hold: a
+// segment past the 255 bytes most take, and one holding a NUL, each a file's
+// own name and a directory's.
+var unholdablePaths = []string{strings.Repeat("x", 300), strings.Repeat("x", 300) + "/f.go", "a\x00b", "a\x00/f.go"}
+
+// TestOsRoot_FindsNothingUnderANameNoVolumeHolds holds the disk's Lstat of such
+// a path to nothing there, and its Remove, which applying calls only on what a
+// lookup found, to the system's own error.
+func TestOsRoot_FindsNothingUnderANameNoVolumeHolds(t *testing.T) {
+	t.Parallel()
+	opened, err := artifacts.OpenRoot(t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, opened.Close()) })
+	for _, unholdable := range unholdablePaths {
+		_, err = opened.Lstat(unholdable)
+		require.ErrorIs(t, err, fs.ErrNotExist, "%q", unholdable)
+		err = opened.Remove(unholdable)
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, fs.ErrNotExist, "%q", unholdable)
+	}
 }
 
 // stubSyncAnswer is a directory whose Sync answers err.

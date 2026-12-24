@@ -39,6 +39,9 @@ var DirectoriesAbove = directoriesAbove
 // answering that they sync no directory.
 var SyncOpened = syncOpened
 
+// LookupError exposes what a failed lookup says to the external tests.
+var LookupError = lookupError
+
 // PlanOn is Plan reaching the root through open.
 func PlanOn(ctx context.Context, open func(root string) (Volume, error), root string, generation emitters.Generation,
 	inputs manifest.Inputs) (WritePlan, []ir.Diagnostic, error) {
