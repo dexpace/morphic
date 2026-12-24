@@ -198,6 +198,42 @@ func TestApply_NamesTheFirstSpellingChangedSinceItsPlan(t *testing.T) {
 	}
 }
 
+// TestApply_NamesTheFirstChangedOfEntriesFoldingAlike holds the entry named to
+// the first in byte order among those one folded path gained, lost or saw take
+// another kind since the plan, where New/ was the one entry beside new/.
+func TestApply_NamesTheFirstChangedOfEntriesFoldingAlike(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		gone  bool
+		files []string
+		named string
+	}{
+		"two came around it":               {files: []string{"nEW", "NEW"}, named: "NEW"},
+		"one came after it":                {files: []string{"nEW"}, named: "nEW"},
+		"it went":                          {gone: true, named: "New"},
+		"it went and one came before it":   {gone: true, files: []string{"NEW"}, named: "NEW"},
+		"it went and one came after it":    {gone: true, files: []string{"nEW"}, named: "New"},
+		"a file came in place of it":       {gone: true, files: []string{"New"}, named: "New"},
+		"a file came in its place, beside": {gone: true, files: []string{"New", "nEW"}, named: "New"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			memory := busyRoot(t)
+			memory.directory("New")
+			plan := plannedOver(t, memory, busyGeneration())
+			if tc.gone {
+				delete(memory.entries, "New")
+			}
+			for _, file := range tc.files {
+				memory.put(file, "mine")
+			}
+			err := applyOn(context.Background(), memory, plan)
+			require.ErrorIs(t, err, artifacts.ErrRootChanged)
+			assert.ErrorContains(t, err, "entry at "+strconv.Quote(tc.named)+", colliding with a planned path, changed since")
+		})
+	}
+}
+
 func TestApply_RefusesContentChangedSinceItsPlan(t *testing.T) {
 	t.Parallel()
 	memory := newFakeMemoryVolume(false)

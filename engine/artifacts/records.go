@@ -32,6 +32,15 @@ type reservedFiles struct {
 	manifest, pending, temporary reservedFile
 }
 
+// observations returns what exists at each reserved name, as a plan records it.
+func (r reservedFiles) observations() map[string]observation {
+	return map[string]observation{
+		manifest.FileName:             {kind: r.manifest.kind, digest: r.manifest.digest},
+		manifest.PendingName:          {kind: r.pending.kind, digest: r.pending.digest},
+		manifest.PendingTemporaryName: {kind: r.temporary.kind, digest: r.temporary.digest},
+	}
+}
+
 // readReservedFiles reads the root's reserved names, by Lstat, since nothing
 // can exist above the root's top.
 func readReservedFiles(ctx context.Context, fsys rootFS) (reservedFiles, error) {

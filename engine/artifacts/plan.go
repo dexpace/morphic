@@ -135,11 +135,7 @@ func checkPlanArguments(ctx context.Context, root string, generation emitters.Ge
 // reconcile decides the plan over reserved files at the root, reading the tree
 // through fsys, nil for a root that does not exist yet.
 func (p WritePlan) reconcile(ctx context.Context, fsys rootFS, generation emitters.Generation, inputs manifest.Inputs, reserved reservedFiles) (WritePlan, []ir.Diagnostic, error) {
-	p.observed = map[string]observation{
-		manifest.FileName:             {kind: reserved.manifest.kind, digest: reserved.manifest.digest},
-		manifest.PendingName:          {kind: reserved.pending.kind, digest: reserved.pending.digest},
-		manifest.PendingTemporaryName: {kind: reserved.temporary.kind, digest: reserved.temporary.digest},
-	}
+	p.observed = reserved.observations()
 	prior, pending, refusals := decodeReservedFiles(p.root, generation.Target, reserved)
 	if err := ctx.Err(); err != nil {
 		return WritePlan{}, nil, err

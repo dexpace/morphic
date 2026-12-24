@@ -117,23 +117,20 @@ func (p WritePlan) createRoot(ctx context.Context, open opener, create creator) 
 }
 
 // readAgain reads every path reconciliation depended on as planning read it,
-// and returns ErrRootChanged for the first, in byte order, holding something else.
+// and returns ErrRootChanged for the first, in byte order, holding something
+// else. Files are read in byte order too, so the first of several that cannot
+// be read is the one named.
 func (p WritePlan) readAgain(ctx context.Context, fsys rootFS) error {
 	reserved, err := readReservedFiles(ctx, fsys)
 	if err != nil {
 		return err
 	}
-	again := map[string]observation{
-		manifest.FileName:             {kind: reserved.manifest.kind, digest: reserved.manifest.digest},
-		manifest.PendingName:          {kind: reserved.pending.kind, digest: reserved.pending.digest},
-		manifest.PendingTemporaryName: {kind: reserved.temporary.kind, digest: reserved.temporary.digest},
-	}
-	var paths []string
-	for _, requestedPath := range slices.Sorted(maps.Keys(p.observed)) {
-		if _, isReserved := again[requestedPath]; !isReserved {
-			paths = append(paths, requestedPath)
-		}
-	}
+	again := reserved.observations()
+	planned := slices.Sorted(maps.Keys(p.observed))
+	paths := slices.DeleteFunc(slices.Clone(planned), func(requestedPath string) bool {
+		_, isReserved := again[requestedPath]
+		return isReserved
+	})
 	reads := newReader(fsys)
 	if err = reads.explore(ctx, paths); err != nil {
 		return err
@@ -149,7 +146,7 @@ func (p WritePlan) readAgain(ctx context.Context, fsys rootFS) error {
 		}
 		again[requestedPath] = seen
 	}
-	for _, requestedPath := range slices.Sorted(maps.Keys(p.observed)) {
+	for _, requestedPath := range planned {
 		if again[requestedPath] != p.observed[requestedPath] {
 			return fmt.Errorf("%s no longer holds what was read there: %w", pathquote.Quote(requestedPath), ErrRootChanged)
 		}
@@ -171,31 +168,29 @@ func (p WritePlan) checkCollisions(entriesByFoldKey map[string][]storedEntry) er
 	}
 	slices.Sort(folded)
 	for _, key := range folded {
-		changed := entriesMissingFrom(entriesByFoldKey[key], p.entriesByFoldKey[key])
-		changed = append(changed, entriesMissingFrom(p.entriesByFoldKey[key], entriesByFoldKey[key])...)
-		if len(changed) > 0 {
-			return fmt.Errorf("entry at %s, colliding with a planned path, changed since: %w",
-				pathquote.Quote(slices.Min(changed)), ErrRootChanged)
+		if changed, differs := firstDifference(entriesByFoldKey[key], p.entriesByFoldKey[key]); differs {
+			return fmt.Errorf("entry at %s, colliding with a planned path, changed since: %w", pathquote.Quote(changed), ErrRootChanged)
 		}
 	}
 	return nil
 }
 
-// entriesMissingFrom returns the storedPath of each entry of entries that
-// other does not hold, through a set of other rather than a scan of it for
-// each entry, since a listing can hold a million names folding alike.
-func entriesMissingFrom(entries, other []storedEntry) []string {
-	held := make(map[storedEntry]bool, len(other))
-	for _, found := range other {
-		held[found] = true
-	}
-	var missing []string
-	for _, found := range entries {
-		if !held[found] {
-			missing = append(missing, found.storedPath)
+// firstDifference returns the storedPath of the first entry, in byte order,
+// that one of two listings holds and the other does not, each in byte order of
+// storedPath as explore leaves it. They hold the same entries up to where they
+// first differ, so the lesser path there is missing from the other.
+func firstDifference(one, other []storedEntry) (string, bool) {
+	for index := range max(len(one), len(other)) {
+		switch {
+		case index == len(one):
+			return other[index].storedPath, true
+		case index == len(other):
+			return one[index].storedPath, true
+		case one[index] != other[index]:
+			return min(one[index].storedPath, other[index].storedPath), true
 		}
 	}
-	return missing
+	return "", false
 }
 
 // carryOut runs steps 2 to 5 on the opened root: the pending manifest written
@@ -225,12 +220,12 @@ func (p WritePlan) carryOut(ctx context.Context, fsys rootFS) error {
 	if err := applyPrunes(ctx, tracker, p.prunes, p.droppedEntries); err != nil {
 		return err
 	}
-	// Each directory a write passes through is checked once in the run, not
-	// once for each write under it, which keeps a deep tree's apply linear:
-	// so a symlink put in place of one already checked while the run writes is
-	// not caught here. os.Root still refuses one leading out of the root, and
-	// the next plan catches one leading inside it
-	// (docs/emitters/write-integrate.md, "Known limitations").
+	// Each directory a write passes through is looked up once in the run, not
+	// once for each write under it, so lookups grow with the directories and
+	// the writes, not with the writes times their depth. A symlink put in place
+	// of one already looked up is therefore not caught here. os.Root still refuses
+	// one leading out of the root, and the next plan catches one leading inside
+	// it (docs/emitters/write-integrate.md, "Known limitations").
 	checked := make(map[string]bool)
 	for _, write := range p.writes {
 		if err := writeArtifact(ctx, tracker, write, checked); err != nil {
@@ -262,7 +257,7 @@ func (t *syncTracker) Remove(name string) error {
 	if err := t.rootFS.Remove(name); err != nil {
 		return err
 	}
-	t.dirty[parentOf(name)] = true
+	t.dirty[path.Dir(name)] = true
 	return nil
 }
 
@@ -270,7 +265,7 @@ func (t *syncTracker) Mkdir(name string) error {
 	if err := t.rootFS.Mkdir(name); err != nil {
 		return err
 	}
-	t.dirty[parentOf(name)] = true
+	t.dirty[path.Dir(name)] = true
 	return nil
 }
 
@@ -278,7 +273,7 @@ func (t *syncTracker) Replace(ctx context.Context, name, temporary string, conte
 	if err := t.rootFS.Replace(ctx, name, temporary, content); err != nil {
 		return err
 	}
-	t.dirty[parentOf(name)] = true
+	t.dirty[path.Dir(name)] = true
 	return nil
 }
 
@@ -292,12 +287,6 @@ func (t *syncTracker) syncDirty(ctx context.Context) error {
 		}
 	}
 	return nil
-}
-
-// parentOf returns the directory holding name, "." for the root.
-func parentOf(name string) string {
-	directory, _ := split(name)
-	return fsName(directory)
 }
 
 // makeDurable syncs directory name, checking ctx first.
