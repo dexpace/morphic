@@ -347,6 +347,29 @@ func TestDecodeLayer_CopiesWhatItsJSONFormHolds(t *testing.T) {
 	assert.Empty(t, cmp.Diff(want, got), "a member tagged - is not copied, and a raw member keeps what raw writes (-want +got)")
 }
 
+// patterns is a list whose own decoder refuses a null.
+type patterns []string
+
+// UnmarshalJSON reads a list, refusing anything else.
+func (value *patterns) UnmarshalJSON(raw []byte) error {
+	if raw[0] != '[' {
+		return errors.New("patterns are a list")
+	}
+	var read []string
+	err := json.Unmarshal(raw, &read)
+	*value = read
+	return err
+}
+
+// TestDecodeLayer_CopiesANilListAsJSONWritesIt holds defaults holding a nil list
+// to the empty one json writes, never a null, which its type may refuse.
+func TestDecodeLayer_CopiesANilListAsJSONWritesIt(t *testing.T) {
+	t.Parallel()
+	got, err := options.DecodeLayer(member[patterns]{}, []byte(`{}`))
+	require.NoError(t, err)
+	assert.Equal(t, patterns{}, got.F)
+}
+
 // unencodable holds a channel, which encodes only while it is nil and omitted.
 type unencodable struct {
 	Channel chan int `json:"channel,omitzero"`

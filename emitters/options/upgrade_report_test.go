@@ -7,6 +7,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -398,8 +399,8 @@ func TestDecode_ReportsWhatEachEncodingHolds(t *testing.T) {
 		{"a pointer to a zero struct", shapes{}, shapes{Pointer: &innerShape{}}, []moved{{"/pointer", unwritten, `the default "{}"`}}},
 		{"a pointer to a set struct", shapes{}, shapes{Pointer: &innerShape{On: true}},
 			[]moved{{"/pointer/on", unwritten, `the default "true"`}}},
-		{"a pointer written null", shapes{}, shapes{Kept: &innerShape{On: true}},
-			[]moved{{"/kept", `the default "null"`, `the default "{\"on\":true}"`}}},
+		{"a pointer its encoding writes null", shapes{}, shapes{Kept: &innerShape{On: true}},
+			[]moved{{"/kept/on", unwritten, `the default "true"`}}},
 		{"a map's entry", shapes{}, shapes{Rows: map[string]string{"a": ""}}, []moved{{"/rows/a", unwritten, `the default "\"\""`}}},
 		{"a map's entry at its zero", shapes{}, shapes{Table: map[string]innerShape{"k": {}}},
 			[]moved{{"/table/k", unwritten, `the default "{}"`}}},
@@ -416,7 +417,8 @@ func TestDecode_ReportsWhatEachEncodingHolds(t *testing.T) {
 		{"an interface of another kind", shapes{Any: map[string]any{"a": true}}, shapes{Any: "a"},
 			[]moved{{"/any", `the default "{\"a\":true}"`, `the default "\"a\""`}}},
 		{"a type encoding itself", shapes{}, shapes{Itself: writesItself{Value: 1}}, []moved{{"/itself/x", unwritten, `the default "1"`}}},
-		{"an embedded struct", shapes{}, shapes{PromotedShape: &PromotedShape{}}, []moved{{"/label", unwritten, `the default "\"\""`}}},
+		{"an embedded struct", shapes{}, shapes{PromotedShape: &PromotedShape{Label: "l"}}, []moved{{"/label", unwritten, `the default "\"l\""`}}},
+		{"an embedded struct at its zero", shapes{}, shapes{PromotedShape: &PromotedShape{}}, nil},
 		{"an embedded map", shapes{}, shapes{Extra: map[string]string{"k": "v"}}, []moved{{"/k", unwritten, `the default "\"v\""`}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -462,6 +464,102 @@ func TestDecode_ReportsNoSettingWrittenAtItsZero(t *testing.T) {
 	assert.Equal(t, []string{"/inner/limit", "/rows/b"}, reportedPointers(t, report))
 }
 
+// plainMembers is a struct whose members no tag leaves out at their zero.
+type plainMembers struct {
+	A int `json:"a"`
+	B int `json:"b"`
+}
+
+// holdsPlainMembers leaves plainMembers out whole at its zero.
+type holdsPlainMembers struct {
+	Nested plainMembers `json:"nested,omitzero"`
+}
+
+// TestDecode_ReportsNoMemberAtItsZeroOfAStructLeftOut holds a struct one version
+// leaves out whole to a finding for the member the other moves alone: one it
+// holds at its zero is unmoved, whether or not the configuration writes it.
+func TestDecode_ReportsNoMemberAtItsZeroOfAStructLeftOut(t *testing.T) {
+	t.Parallel()
+	schema := options.Schema[holdsPlainMembers]{Versions: []options.Version[holdsPlainMembers]{
+		{}, {Defaults: holdsPlainMembers{Nested: plainMembers{A: 1}}},
+	}}
+	for _, raw := range []string{`{"version":1}`, `{"version":1,"nested":{"b":0}}`} {
+		_, _, report, err := options.Decode(schema, []byte(raw), behindCode)
+		require.NoError(t, err)
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/nested/a", unwritten, `the default "1"`)}, report), "%s (-want +got)", raw)
+	}
+}
+
+// switched is a struct at its zero while it is off, whatever its limit, so an
+// encoding leaves out a limit a configuration sets.
+type switched struct {
+	On    bool `json:"on"`
+	Limit int  `json:"limit"`
+}
+
+// IsZero reports whether the struct is off.
+func (value switched) IsZero() bool { return !value.On }
+
+// pages is a range writing itself as text and reading that text, or an object
+// setting either end.
+type pages struct{ first, last int }
+
+// MarshalText writes the range about a dash.
+func (value pages) MarshalText() ([]byte, error) {
+	return fmt.Appendf(nil, "%d-%d", value.first, value.last), nil
+}
+
+// UnmarshalJSON reads the text or the object.
+func (value *pages) UnmarshalJSON(raw []byte) error {
+	if raw[0] == '"' {
+		_, err := fmt.Sscanf(string(raw), `"%d-%d"`, &value.first, &value.last)
+		return err
+	}
+	read := struct{ First, Last *int }{&value.first, &value.last}
+	return json.Unmarshal(raw, &read)
+}
+
+// ownForms is a configuration of types whose encoding is not what a
+// configuration writes.
+type ownForms struct {
+	Switched switched `json:"switched"`
+	Pages    pages    `json:"pages"`
+}
+
+// TestDecode_ReportsATypeWithACodecOfItsOwnByWhatIsWritten holds a setting the
+// configuration writes to no finding where its type's encoding leaves it out or
+// writes it in another form, and what the configuration leaves of such a type to
+// one.
+func TestDecode_ReportsATypeWithACodecOfItsOwnByWhatIsWritten(t *testing.T) {
+	t.Parallel()
+	schema := options.Schema[ownForms]{Versions: []options.Version[ownForms]{
+		{Defaults: ownForms{Pages: pages{first: 0, last: 1}}},
+		{Defaults: ownForms{Switched: switched{On: true, Limit: 1}, Pages: pages{first: 0, last: 9}}},
+	}}
+	switchedOn := line("/switched/on", unwritten, `the default "true"`)
+	for _, tc := range []struct {
+		name, raw string
+		want      []ir.Diagnostic
+	}{
+		{"nothing", `{"version":1}`, []ir.Diagnostic{
+			line("/pages", `the default "\"0-1\""`, `the default "\"0-9\""`),
+			line("/switched/limit", unwritten, `the default "1"`), switchedOn,
+		}},
+		{"a member its type's zero drops", `{"version":1,"switched":{"limit":7},"pages":"0-1"}`, []ir.Diagnostic{switchedOn}},
+		{"one end of a range written whole", `{"version":1,"switched":{"on":false,"limit":7},"pages":{"First":2}}`,
+			[]ir.Diagnostic{line("/pages", `the default "\"2-1\""`, `the default "\"2-9\""`)}},
+		{"both ends of a range", `{"version":1,"switched":{"on":true},"pages":{"First":2,"Last":3}}`,
+			[]ir.Diagnostic{line("/switched/limit", unwritten, `the default "1"`)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, _, report, err := options.Decode(schema, []byte(tc.raw), behindCode)
+			require.NoError(t, err)
+			assert.Empty(t, cmp.Diff(tc.want, report), "(-want +got)")
+		})
+	}
+}
+
 // TestDecode_QuotesALongDefaultAroundWhatDiffers holds a default too long to
 // quote whole to 64 characters of it, an ellipsis at each end cut among them,
 // and two that differ to reading apart, wherever they do.
@@ -502,7 +600,7 @@ func TestDecode_QuotesALongDefaultAroundWhatDiffers(t *testing.T) {
 // a text does not read back, never a report with a hole.
 func TestReportBetween_RefusesATextThatIsNotJSON(t *testing.T) {
 	t.Parallel()
-	report, err := options.ReportBetween(jsontext.Value(`{"a":1}`), jsontext.Value(`{"a":`), 1, 2, behindCode)
+	report, err := options.ReportBetween(jsontext.Value(`{}`), jsontext.Value(`{"a":1}`), jsontext.Value(`{"a":`), 1, 2, behindCode)
 	require.ErrorContains(t, err, "upgrade report from options version 1")
 	assert.Nil(t, report)
 }

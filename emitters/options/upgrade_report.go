@@ -8,7 +8,6 @@ import (
 	"cmp"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -24,38 +23,41 @@ const (
 	// ellipsis at each cut end among them.
 	maxDefaultRunes = 64
 	// unwrittenDefault says what an encoding holding nothing at a place tells of
-	// it: there is no default, or there is one the encoding leaves out, which
-	// omitzero does at a zero and omitempty at an empty value.
+	// it: there is no default, or there is one the encoding leaves out, as
+	// encode does at a zero and omitempty at an empty value.
 	unwrittenDefault = "no default, or a false, zero or empty one,"
 )
 
 // upgradeReport returns one info finding coded behindCode for each default
 // stated and current hold differently, by pointer
-// (docs/emitters/contract/options.md). stated is the configuration decoded over
-// its version's defaults, current over the last version's, so a setting the
-// configuration writes is alike in both and only a default that moved differs.
-// The two are compared as they encode, so the codec alone reads their types. A
-// value that does not encode is an error rather than a report with a hole.
-func upgradeReport[T any](stated, current T, versionStated, lastVersion int, behindCode string) ([]ir.Diagnostic, error) {
+// (docs/emitters/contract/options.md). stated is written, the configuration at
+// the current shape, decoded over its version's defaults, and current over the
+// last version's, so a setting written is alike in both and only a default that
+// moved differs. The two are compared as they encode, so the codec alone reads
+// their types. A value that does not encode is an error rather than a report
+// with a hole.
+func upgradeReport[T any](written jsontext.Value, stated, current T, versionStated, lastVersion int, behindCode string) ([]ir.Diagnostic, error) {
 	before, beforeErr := encode(stated)
 	after, afterErr := encode(current)
 	if err := cmp.Or(beforeErr, afterErr); err != nil {
 		return nil, fmt.Errorf("upgrade report from options version %d: %w", versionStated, err)
 	}
-	return reportBetween(before, after, versionStated, lastVersion, behindCode)
+	return reportBetween(written, before, after, versionStated, lastVersion, behindCode)
 }
 
-// encode returns value's JSON text, the members of each object in one order at
-// every depth, one held as raw JSON among them, so one value is one text.
+// encode returns value's JSON text with each struct member at its zero left
+// out, whatever its tag. A struct at its zero is itself left out by some tags, so
+// writing its members' zeros beside it in the other of two texts would tell them
+// apart where they are alike.
 func encode(value any) (jsontext.Value, error) {
-	text, err := json.Marshal(value, json.Deterministic(true), jsontext.ReorderRawObjects(true))
+	text, err := json.Marshal(value, json.Deterministic(true), json.OmitZeroStructFields(true))
 	return text, jsonerror.Describe(err)
 }
 
 // reportBetween returns upgradeReport's findings for the texts of the two
-// decodes.
-func reportBetween(before, after jsontext.Value, versionStated, lastVersion int, behindCode string) ([]ir.Diagnostic, error) {
-	changes, err := changesBetween(before, after)
+// decodes and of the configuration.
+func reportBetween(written, before, after jsontext.Value, versionStated, lastVersion int, behindCode string) ([]ir.Diagnostic, error) {
+	changes, err := changesBetween(written, before, after)
 	if err != nil {
 		return nil, fmt.Errorf("upgrade report from options version %d: %w", versionStated, err)
 	}
@@ -70,48 +72,34 @@ func reportBetween(before, after jsontext.Value, versionStated, lastVersion int,
 	return diagnostics, nil
 }
 
-// readMembers reads text: an object as a map[string]any of its members, each
-// read so in turn, and any other value as its own jsontext.Value.
-func readMembers(text jsontext.Value) (any, error) {
-	var read any
-	err := json.Unmarshal(text, &read, json.WithUnmarshalers(json.UnmarshalFromFunc(readAllButObjects)))
-	return read, err
-}
-
-// readAllButObjects reads any value but an object as it is written, leaving an
-// object to json, which reads its members through readAllButObjects in turn.
-func readAllButObjects(decoder *jsontext.Decoder, read *any) error {
-	if decoder.PeekKind() == '{' {
-		return errors.ErrUnsupported
-	}
-	written, err := decoder.ReadValue()
-	*read = written.Clone()
-	return err
-}
-
-// encodedPair is one place of a configuration and what each of two texts holds
-// there, as readMembers reads it, nil where the text holds nothing.
+// encodedPair is one place of a configuration, what the configuration writes
+// there and what each of two texts holds there, as readTree reads each, nil for
+// nothing.
 type encodedPair struct {
 	// pointer is the tail of the place's JSON pointer, all pathquote.Quote
 	// reads of it, so that spelling a member's costs no more the deeper it is.
-	pointer       string
-	before, after any
+	pointer                string
+	written, before, after any
 }
 
-// changesBetween returns each place two texts differ at, by pointer: segment
-// by segment, each unescaped segment by its bytes. It walks both together on a
-// stack of its own, an object both hold, or one alone does, member by member,
-// and compares any other value whole, an object with no member that one text
-// alone holds among them.
-func changesBetween(before, after jsontext.Value) ([]defaultChange, error) {
-	beforeRead, beforeErr := readMembers(before)
-	afterRead, afterErr := readMembers(after)
-	err := cmp.Or(beforeErr, afterErr)
+// changesBetween returns each place before and after differ at that written
+// does not set, by pointer: segment by segment, each unescaped segment by its
+// bytes. It walks the texts together on a stack of its own, an object before
+// and after both hold, or one alone does, member by member, and compares any
+// other value whole, an object with no member that one alone holds among them.
+func changesBetween(written, before, after jsontext.Value) ([]defaultChange, error) {
+	writtenTree, writtenErr := readTree(written)
+	beforeTree, beforeErr := readTree(before)
+	afterTree, afterErr := readTree(after)
+	err := cmp.Or(writtenErr, beforeErr, afterErr)
 	var changes []defaultChange
-	pending := []encodedPair{{before: beforeRead, after: afterRead}}
+	pending := []encodedPair{{written: writtenTree, before: beforeTree, after: afterTree}}
 	for err == nil && len(pending) > 0 {
 		pair := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
+		if pair.isSet() {
+			continue
+		}
 		if members, isObject := pair.members(); isObject {
 			pending = append(pending, members...)
 			continue
@@ -122,6 +110,13 @@ func changesBetween(before, after jsontext.Value) ([]defaultChange, error) {
 		}
 	}
 	return changes, err
+}
+
+// isSet reports whether the configuration sets the place whole, by any value
+// but an object, whose own members say what it sets.
+func (p encodedPair) isSet() bool {
+	_, isObject := p.written.(map[string]any)
+	return p.written != nil && !isObject
 }
 
 // members returns the pairs beneath p, one for each member either object
@@ -137,13 +132,14 @@ func (p encodedPair) members() ([]encodedPair, bool) {
 	default:
 		return nil, false
 	}
+	written, _ := p.written.(map[string]any)
 	names := slices.AppendSeq(slices.Collect(maps.Keys(before)), maps.Keys(after))
 	slices.Sort(names)
 	names = slices.Compact(names)
 	members := make([]encodedPair, 0, len(names))
 	for _, name := range slices.Backward(names) {
 		members = append(members, encodedPair{
-			pointer: pointerTail(p.pointer, name), before: before[name], after: after[name],
+			pointer: pointerTail(p.pointer, name), written: written[name], before: before[name], after: after[name],
 		})
 	}
 	return members, true
@@ -167,18 +163,6 @@ func pointerTail(parent, name string) string {
 		start -= size
 	}
 	return pointer[start:]
-}
-
-// textOf returns the JSON text of what readMembers read, nil for nothing.
-func textOf(read any) (jsontext.Value, error) {
-	switch value := read.(type) {
-	case nil:
-		return nil, nil
-	case jsontext.Value:
-		return value, nil
-	default:
-		return json.Marshal(value, json.Deterministic(true))
-	}
 }
 
 // defaultChange is a default two versions hold differently: the tail of its

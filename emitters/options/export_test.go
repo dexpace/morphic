@@ -8,7 +8,8 @@ package options
 // detector makes of them.
 var Encode = encode
 
-// ReportBetween is reportBetween, the report of two texts Encode returned.
+// ReportBetween is reportBetween, the report of a configuration's text and of two
+// texts Encode returned.
 var ReportBetween = reportBetween
 
 // PointerTail is pointerTail, all of a pointer the walk hands a member.

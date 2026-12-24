@@ -51,10 +51,11 @@ func DecodeLayer[T any](defaults T, raw []byte) (T, error) {
 }
 
 // copyThroughJSON returns a copy of value sharing no map, slice or pointer with
-// it, made through value's own JSON form, which is what a configuration is.
-func copyThroughJSON[T any](value T) (T, error) {
+// it, made through value's own JSON form, which is what a configuration is,
+// written under formats.
+func copyThroughJSON[T any](value T, formats ...json.Options) (T, error) {
 	var copied T
-	encoded, err := json.Marshal(value, json.Deterministic(true))
+	encoded, err := json.Marshal(value, append(formats, json.Deterministic(true))...)
 	if err != nil {
 		return copied, fmt.Errorf("copy defaults: %w", jsonerror.Describe(err))
 	}

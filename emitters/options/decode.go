@@ -40,7 +40,8 @@ type Schema[T any] struct {
 // mutated and Migrate is safe for concurrent calls.
 type Version[T any] struct {
 	// Defaults are what a configuration stating this version leaves unset, in
-	// the current shape.
+	// the current shape. Decode copies them through their JSON form, a nil list
+	// or map as a null, which a type decoding itself has to read.
 	Defaults T
 	// Migrate changes the raw members, the version member aside, from the
 	// shape of the version before into this one's. Nil changes nothing, and
@@ -87,7 +88,7 @@ func Decode[T any](schema Schema[T], raw []byte, behindCode string) (value T, st
 	if err != nil {
 		return zero, 0, nil, err
 	}
-	if diagnostics, err = upgradeReport(value, current, stated, lastVersion, behindCode); err != nil {
+	if diagnostics, err = upgradeReport(migrated, value, current, stated, lastVersion, behindCode); err != nil {
 		return zero, 0, nil, err
 	}
 	return value, stated, diagnostics, nil
@@ -161,7 +162,10 @@ func migrate[T any](schema Schema[T], members map[string]jsontext.Value, stated 
 // a null only at a pointer.
 func decodeVersion[T any](schema Schema[T], version int, migrated []byte) (T, error) {
 	var zero T
-	value, err := copyThroughJSON(schema.Versions[version-1].Defaults)
+	// json writes a nil list or map as an empty one, which the upgrade report
+	// would tell from the nil one of a version leaving the struct around it out.
+	value, err := copyThroughJSON(schema.Versions[version-1].Defaults,
+		json.FormatNilSliceAsNull(true), json.FormatNilMapAsNull(true))
 	if err != nil {
 		return zero, fmt.Errorf("options schema version %d: %w", version, err)
 	}

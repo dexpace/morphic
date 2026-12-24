@@ -41,7 +41,7 @@ func reportBytesBetween(t *testing.T, beforeRaw, afterRaw string, wantMoved int)
 		require.NoError(t, err)
 	}
 	return costtest.FewestBytesAllocated(func() {
-		report, reportErr := options.ReportBetween(before, after, 1, 2, behindCode)
+		report, reportErr := options.ReportBetween(jsontext.Value(`{}`), before, after, 1, 2, behindCode)
 		require.NoError(t, reportErr)
 		require.Len(t, report, wantMoved)
 	})
