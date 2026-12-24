@@ -20,16 +20,16 @@ func CheckUpgradeReport(findings []ir.Diagnostic) error {
 	for index, finding := range findings {
 		switch {
 		case finding.Code != CodeProjectBehind && finding.Code != plan.CodePolicyBehind:
-			return fmt.Errorf("project report: finding %d is coded %.64q, no upgrade report's code", index, finding.Code)
+			return fmt.Errorf("project: upgrade report: finding %d is coded %.64q, no upgrade report's code", index, finding.Code)
 		case finding.Severity != ir.SeverityInfo:
-			return fmt.Errorf("project report: finding %d is of severity %.64q, not info", index, finding.Severity)
+			return fmt.Errorf("project: upgrade report: finding %d is of severity %.64q, not info", index, finding.Severity)
 		case finding.Provenance.Source != ir.NoSource:
-			return fmt.Errorf("project report: finding %d names source %d, not ir.NoSource", index, finding.Provenance.Source)
+			return fmt.Errorf("project: upgrade report: finding %d names source %d, not ir.NoSource", index, finding.Provenance.Source)
 		case finding.Provenance.Node != "":
-			return fmt.Errorf("project report: finding %d names node %s, where a project report reads no document",
+			return fmt.Errorf("project: upgrade report: finding %d names node %s, where an upgrade report reads no document",
 				index, pathquote.Quote(finding.Provenance.Node))
 		case len(finding.Related) > 0:
-			return fmt.Errorf("project report: finding %d carries %d related entries, where a project report names no place in a document",
+			return fmt.Errorf("project: upgrade report: finding %d carries %d related entries, where an upgrade report names no place in a document",
 				index, len(finding.Related))
 		}
 	}

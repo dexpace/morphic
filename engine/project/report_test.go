@@ -49,14 +49,14 @@ func TestCheckUpgradeReport_AdmitsOnlyTheUpgradeReports(t *testing.T) {
 		{name: "a target's", finding: behind("emitters/go/options-behind"), contains: "no upgrade report's code"},
 		{name: "a warning", finding: warning, contains: "not info"},
 		{name: "a named source", finding: sourced, contains: "not ir.NoSource"},
-		{name: "a named node", finding: namedNode, contains: `names node "operation/listPets", where a project report reads no document`},
+		{name: "a named node", finding: namedNode, contains: `names node "operation/listPets", where an upgrade report reads no document`},
 		{name: "a long node quoted by its tail", finding: longNode, contains: strconv.Quote("…" + strings.Repeat("x", 58) + "/tail")},
-		{name: "related entries", finding: withRelated, contains: "carries 1 related entries, where a project report names no place in a document"},
+		{name: "related entries", finding: withRelated, contains: "carries 1 related entries, where an upgrade report names no place in a document"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			err := project.CheckUpgradeReport([]ir.Diagnostic{behind(project.CodeProjectBehind), tc.finding})
-			require.ErrorContains(t, err, "finding 1")
+			require.ErrorContains(t, err, "project: upgrade report: finding 1 ")
 			assert.ErrorContains(t, err, tc.contains)
 		})
 	}
