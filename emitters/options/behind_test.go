@@ -997,6 +997,8 @@ type embeddedRawBase struct {
 	Extra jsontext.Value `json:",embed"`
 }
 
+// embeddedBaseRawFallback places embeddedRawBase after Gone so Gone rewinds
+// before Extra writes.
 type embeddedBaseRawFallback struct {
 	Gone *omittedInner `json:"g,omitempty"`
 	embeddedRawBase
@@ -1774,8 +1776,9 @@ type omitEmptyTextAppenderOuter struct {
 }
 
 // TestDecode_TreatsTextMarshalerAndTextAppenderStructsAsCustom holds structs
-// implementing encoding.TextMarshaler or encoding.TextAppender to reporting no
-// field-encoded default when omitted beside raw JSON holding matching keys.
+// implementing encoding.TextMarshaler or encoding.TextAppender to comparing
+// whole against their text zero when omitted beside raw JSON holding matching
+// keys, and reporting no default when both sides hold raw objects.
 func TestDecode_TreatsTextMarshalerAndTextAppenderStructsAsCustom(t *testing.T) {
 	t.Parallel()
 	const none = "no default"
@@ -1784,9 +1787,9 @@ func TestDecode_TreatsTextMarshalerAndTextAppenderStructsAsCustom(t *testing.T) 
 		var first omittedTextMarshalerOuter
 		secondTrue := omittedTextMarshalerOuter{Extra: jsontext.Value(`{"item":{"enabled":true}}`)}
 		secondFalse := omittedTextMarshalerOuter{Extra: jsontext.Value(`{"item":{"enabled":false}}`)}
-		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/item/enabled", none, `the default "true"`)},
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/item", `the default "\"\""`, `the default "{\"enabled\":true}"`)},
 			reportBetweenValues(t, first, secondTrue)), "(-want +got)")
-		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/item/enabled", none, `the default "false"`)},
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/item", `the default "\"\""`, `the default "{\"enabled\":false}"`)},
 			reportBetweenValues(t, first, secondFalse)), "(-want +got)")
 
 		emptyFirst := omitEmptyTextMarshalerOuter{Item: &textMarshalerFlag{}, Extra: jsontext.Value(`{"item":{}}`)}
@@ -1799,9 +1802,9 @@ func TestDecode_TreatsTextMarshalerAndTextAppenderStructsAsCustom(t *testing.T) 
 		var first omittedTextAppenderOuter
 		secondTrue := omittedTextAppenderOuter{Extra: jsontext.Value(`{"item":{"enabled":true}}`)}
 		secondFalse := omittedTextAppenderOuter{Extra: jsontext.Value(`{"item":{"enabled":false}}`)}
-		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/item/enabled", none, `the default "true"`)},
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/item", `the default "\"\""`, `the default "{\"enabled\":true}"`)},
 			reportBetweenValues(t, first, secondTrue)), "(-want +got)")
-		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/item/enabled", none, `the default "false"`)},
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/item", `the default "\"\""`, `the default "{\"enabled\":false}"`)},
 			reportBetweenValues(t, first, secondFalse)), "(-want +got)")
 
 		emptyFirst := omitEmptyTextAppenderOuter{Item: &textAppenderFlag{}, Extra: jsontext.Value(`{"item":{}}`)}
@@ -2119,9 +2122,8 @@ func TestDecode_OmittedFieldsBesideRawEmbeddedFallback(t *testing.T) {
 			Extra jsontext.Value `json:",embed"`
 		}
 		type nilEmbeddedRawHolder struct {
-			*embeddedRawHolder
-
-			Query omittedInner `json:"q"`
+			Holder *embeddedRawHolder `json:",embed"`
+			Query  omittedInner       `json:"q"`
 		}
 		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/q/on", `the default "false"`, `the default "true"`)},
 			reportBetweenValues(t,
@@ -2175,7 +2177,7 @@ func (marshaler *pointerDelegatingMarshaler) MarshalJSONTo(encoder *jsontext.Enc
 }
 
 type nestedDelegatingMarshaler struct {
-	Sub       omittedInner
+	Nested    omittedInner
 	WriteZero bool
 }
 
@@ -2185,14 +2187,14 @@ func (marshaler nestedDelegatingMarshaler) MarshalJSONTo(encoder *jsontext.Encod
 	if err := encoder.WriteToken(jsontext.BeginObject); err != nil {
 		return err
 	}
-	if err := encoder.WriteToken(jsontext.String("sub")); err != nil {
+	if err := encoder.WriteToken(jsontext.String("nested")); err != nil {
 		return err
 	}
 	if marshaler.WriteZero {
-		if err := json.MarshalEncode(encoder, explicitBoolInner{On: marshaler.Sub.On}); err != nil {
+		if err := json.MarshalEncode(encoder, explicitBoolInner{On: marshaler.Nested.On}); err != nil {
 			return err
 		}
-	} else if err := json.MarshalEncode(encoder, marshaler.Sub); err != nil {
+	} else if err := json.MarshalEncode(encoder, marshaler.Nested); err != nil {
 		return err
 	}
 	return encoder.WriteToken(jsontext.EndObject)
@@ -2320,21 +2322,21 @@ func TestDecode_TreatsMarshalerToDelegatingViaMarshalEncodeAsOpaque(t *testing.T
 		t.Parallel()
 		var first nestedDelegatingOuter
 		secondTrue := nestedDelegatingOuter{
-			Custom:  nestedDelegatingMarshaler{Sub: omittedInner{On: true}},
+			Custom:  nestedDelegatingMarshaler{Nested: omittedInner{On: true}},
 			Sibling: omittedInner{On: true},
 		}
 		wantTrue := []ir.Diagnostic{
-			line("/custom/sub/on", none, `the default "true"`),
+			line("/custom/nested/on", none, `the default "true"`),
 			line("/sibling/on", `the default "false"`, `the default "true"`),
 		}
 		assert.Empty(t, cmp.Diff(wantTrue, reportBetweenValues(t, first, secondTrue)), "field true (-want +got)")
 
 		secondFalse := nestedDelegatingOuter{Custom: nestedDelegatingMarshaler{WriteZero: true}}
-		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/custom/sub/on", none, `the default "false"`)},
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/custom/nested/on", none, `the default "false"`)},
 			reportBetweenValues(t, first, secondFalse)), "field explicit false (-want +got)")
 
-		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/sub/on", none, `the default "true"`)},
-			reportBetweenValues(t, nestedDelegatingMarshaler{}, nestedDelegatingMarshaler{Sub: omittedInner{On: true}})),
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/nested/on", none, `the default "true"`)},
+			reportBetweenValues(t, nestedDelegatingMarshaler{}, nestedDelegatingMarshaler{Nested: omittedInner{On: true}})),
 			"root nested (-want +got)")
 	})
 
@@ -2486,25 +2488,25 @@ func (marshaler countingDecliningInner) MarshalJSONTo(*jsontext.Encoder) error {
 }
 
 type delegatingToDeclining struct {
-	Sub countingDecliningInner
+	Inner countingDecliningInner
 }
 
 var _ json.MarshalerTo = delegatingToDeclining{}
 
 func (marshaler delegatingToDeclining) MarshalJSONTo(encoder *jsontext.Encoder) error {
-	return json.MarshalEncode(encoder, marshaler.Sub)
+	return json.MarshalEncode(encoder, marshaler.Inner)
 }
 
 type decliningValueOuter struct {
-	Sub decliningValueMarshaler `json:"sub"`
+	Inner decliningValueMarshaler `json:"inner"`
 }
 
 type decliningPointerOuter struct {
-	Sub *decliningPointerMarshaler `json:"sub,omitzero"`
+	Inner *decliningPointerMarshaler `json:"inner,omitzero"`
 }
 
 type decliningWithMarshalJSONOuter struct {
-	Sub decliningWithMarshalJSON `json:"sub"`
+	Inner decliningWithMarshalJSON `json:"inner"`
 }
 
 // TestDecode_HandlesMarshalerToErrUnsupportedAndErrors holds json.MarshalerTo
@@ -2518,15 +2520,15 @@ func TestDecode_HandlesMarshalerToErrUnsupportedAndErrors(t *testing.T) {
 	t.Run("ErrUnsupported falls back to struct encoding and reports omitted zero defaults", func(t *testing.T) {
 		t.Parallel()
 		var first decliningValueOuter
-		second := decliningValueOuter{Sub: decliningValueMarshaler{
+		second := decliningValueOuter{Inner: decliningValueMarshaler{
 			Value: 7,
 			Label: "hi",
 			Inner: omittedInner{On: true},
 		}}
 		want := []ir.Diagnostic{
-			line("/sub/a", `the default "0"`, `the default "7"`),
-			line("/sub/inner/on", `the default "false"`, `the default "true"`),
-			line("/sub/label", `the default "\"\""`, `the default "\"hi\""`),
+			line("/inner/a", `the default "0"`, `the default "7"`),
+			line("/inner/inner/on", `the default "false"`, `the default "true"`),
+			line("/inner/label", `the default "\"\""`, `the default "\"hi\""`),
 		}
 		assert.Empty(t, cmp.Diff(want, reportBetweenValues(t, first, second)), "value receiver field (-want +got)")
 
@@ -2539,10 +2541,10 @@ func TestDecode_HandlesMarshalerToErrUnsupportedAndErrors(t *testing.T) {
 		assert.Equal(t, 1, stated)
 		assert.Empty(t, cmp.Diff(want, report), "Decode (-want +got)")
 
-		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/sub/a", `the default "0"`, `the default "3"`)},
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/inner/a", `the default "0"`, `the default "3"`)},
 			reportBetweenValues(t,
-				decliningPointerOuter{Sub: &decliningPointerMarshaler{}},
-				decliningPointerOuter{Sub: &decliningPointerMarshaler{Value: 3}},
+				decliningPointerOuter{Inner: &decliningPointerMarshaler{}},
+				decliningPointerOuter{Inner: &decliningPointerMarshaler{Value: 3}},
 			)), "pointer receiver field (-want +got)")
 
 		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/a", `the default "0"`, `the default "5"`)},
@@ -2553,20 +2555,20 @@ func TestDecode_HandlesMarshalerToErrUnsupportedAndErrors(t *testing.T) {
 	t.Run("ErrUnsupported on type also implementing MarshalJSON stays opaque", func(t *testing.T) {
 		t.Parallel()
 		var first decliningWithMarshalJSONOuter
-		secondNonZero := decliningWithMarshalJSONOuter{Sub: decliningWithMarshalJSON{Value: 4}}
-		secondZero := decliningWithMarshalJSONOuter{Sub: decliningWithMarshalJSON{WriteZero: true}}
+		secondNonZero := decliningWithMarshalJSONOuter{Inner: decliningWithMarshalJSON{Value: 4}}
+		secondZero := decliningWithMarshalJSONOuter{Inner: decliningWithMarshalJSON{WriteZero: true}}
 
-		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/sub/a", none, `the default "4"`)},
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/inner/a", none, `the default "4"`)},
 			reportBetweenValues(t, first, secondNonZero)), "non-zero fallback (-want +got)")
-		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/sub/a", none, `the default "0"`)},
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/inner/a", none, `the default "0"`)},
 			reportBetweenValues(t, first, secondZero)), "explicit zero fallback (-want +got)")
 	})
 
 	t.Run("nested declining MarshalerTo inside MarshalerTo runs once and stays opaque", func(t *testing.T) {
 		t.Parallel()
 		var calls int
-		first := delegatingToDeclining{Sub: countingDecliningInner{calls: &calls}}
-		second := delegatingToDeclining{Sub: countingDecliningInner{Value: 9}}
+		first := delegatingToDeclining{Inner: countingDecliningInner{calls: &calls}}
+		second := delegatingToDeclining{Inner: countingDecliningInner{Value: 9}}
 		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/a", none, `the default "9"`)},
 			reportBetweenValues(t, first, second)), "nested declining stays opaque (-want +got)")
 		assert.Equal(t, 1, calls, "inner declining MarshalJSONTo must run once under customDepth")
@@ -2574,14 +2576,14 @@ func TestDecode_HandlesMarshalerToErrUnsupportedAndErrors(t *testing.T) {
 
 	t.Run("non-ErrUnsupported error propagates cleanly from Encode and Decode", func(t *testing.T) {
 		t.Parallel()
-		_, encodeErr := options.Encode(decliningValueOuter{Sub: decliningValueMarshaler{Fail: true}})
+		_, encodeErr := options.Encode(decliningValueOuter{Inner: decliningValueMarshaler{Fail: true}})
 		require.ErrorIs(t, encodeErr, errDecliningMarshalerFailed)
 
 		schema := options.Schema[decliningValueOuter]{Versions: []options.Version[decliningValueOuter]{
 			{Defaults: decliningValueOuter{}},
-			{Defaults: decliningValueOuter{Sub: decliningValueMarshaler{Value: 1}}},
+			{Defaults: decliningValueOuter{Inner: decliningValueMarshaler{Value: 1}}},
 		}}
-		got, stated, report, decodeErr := options.Decode(schema, []byte(`{"version":1,"sub":{"fail":true}}`), behindCode)
+		got, stated, report, decodeErr := options.Decode(schema, []byte(`{"version":1,"inner":{"fail":true}}`), behindCode)
 		require.ErrorIs(t, decodeErr, errDecliningMarshalerFailed)
 		assert.ErrorContains(t, decodeErr, "upgrade report from options version 1")
 		assert.Zero(t, stated)
@@ -2611,11 +2613,12 @@ func (marshaler decliningOmitZeroSiblingMarshaler) MarshalJSONTo(*jsontext.Encod
 }
 
 type decliningOmitZeroSiblingOuter struct {
-	Sub decliningOmitZeroSiblingMarshaler `json:"sub,omitzero"`
+	Inner  decliningOmitZeroSiblingMarshaler `json:"inner,omitzero"`
+	Second decliningOmitZeroSiblingMarshaler `json:"second,omitzero"`
 }
 
 type decliningOmitZeroPointerReceiverOuter struct {
-	Sub decliningPointerMarshaler `json:"sub,omitzero"`
+	Inner decliningPointerMarshaler `json:"inner,omitzero"`
 }
 
 type opaqueOmitZeroMarshalerTo struct {
@@ -2630,11 +2633,29 @@ func (marshaler opaqueOmitZeroMarshalerTo) MarshalJSONTo(encoder *jsontext.Encod
 }
 
 type opaqueOmitZeroMarshalerToOuter struct {
-	Sub opaqueOmitZeroMarshalerTo `json:"sub,omitzero"`
+	Inner opaqueOmitZeroMarshalerTo `json:"inner,omitzero"`
+}
+
+type opaqueEmptyOmitZeroMarshalerTo struct {
+	Changed   int `json:"changed,omitzero"`
+	Unchanged int `json:"unchanged"`
+}
+
+var _ json.MarshalerTo = opaqueEmptyOmitZeroMarshalerTo{}
+
+func (marshaler opaqueEmptyOmitZeroMarshalerTo) MarshalJSONTo(encoder *jsontext.Encoder) error {
+	if marshaler == (opaqueEmptyOmitZeroMarshalerTo{}) {
+		return encoder.WriteValue(jsontext.Value(`{}`))
+	}
+	return encoder.WriteValue(fmt.Appendf(nil, `{"changed":%d,"unchanged":%d}`, marshaler.Changed, marshaler.Unchanged))
+}
+
+type opaqueEmptyOmitZeroMarshalerToOuter struct {
+	Inner opaqueEmptyOmitZeroMarshalerTo `json:"inner,omitzero"`
 }
 
 type decliningWithMarshalJSONOmitZeroOuter struct {
-	Sub decliningWithMarshalJSON `json:"sub,omitzero"`
+	Inner decliningWithMarshalJSON `json:"inner,omitzero"`
 }
 
 type failingZeroMarshalerTo struct {
@@ -2651,7 +2672,7 @@ func (marshaler failingZeroMarshalerTo) MarshalJSONTo(*jsontext.Encoder) error {
 }
 
 type failingZeroOmitZeroOuter struct {
-	Sub failingZeroMarshalerTo `json:"sub,omitzero"`
+	Inner failingZeroMarshalerTo `json:"inner,omitzero"`
 }
 
 type mutatingValueZeroMarshalerTo struct {
@@ -2671,7 +2692,7 @@ func (marshaler mutatingValueZeroMarshalerTo) MarshalJSONTo(encoder *jsontext.En
 }
 
 type mutatingValueZeroOmitZeroOuter struct {
-	Sub mutatingValueZeroMarshalerTo `json:"sub,omitzero"`
+	Inner mutatingValueZeroMarshalerTo `json:"inner,omitzero"`
 }
 
 type mutatingOpenZeroMarshalerTo struct {
@@ -2691,25 +2712,34 @@ func (marshaler mutatingOpenZeroMarshalerTo) MarshalJSONTo(encoder *jsontext.Enc
 }
 
 type mutatingOpenZeroOmitZeroOuter struct {
-	Sub mutatingOpenZeroMarshalerTo `json:"sub,omitzero"`
+	Inner mutatingOpenZeroMarshalerTo `json:"inner,omitzero"`
 }
 
 // TestDecode_ProbesOmittedMarshalerToStructs holds omitted omitzero and
 // omitempty json.MarshalerTo struct fields to probing their zero value once per
 // type: falling back to field defaults on clean ErrUnsupported without false
-// positives on unchanged siblings, staying opaque on nil or secondary custom
-// marshalers, and returning errors when the zero probe fails or mutates the
-// encoder.
+// positives on unchanged siblings, comparing non-empty custom zeros whole,
+// staying opaque on empty-object custom marshalers, and returning errors when
+// the zero probe fails or mutates the encoder.
 func TestDecode_ProbesOmittedMarshalerToStructs(t *testing.T) {
 	t.Parallel()
 	const none = "no default"
 
-	t.Run("value-receiver ErrUnsupported in omitzero reports changed field and skips unchanged zero sibling", func(t *testing.T) {
+	t.Run("value-receiver ErrUnsupported in omitzero reports changed field and caches probe per type", func(t *testing.T) {
 		t.Parallel()
 		var first decliningOmitZeroSiblingOuter
-		second := decliningOmitZeroSiblingOuter{Sub: decliningOmitZeroSiblingMarshaler{Changed: 7}}
-		wantForward := []ir.Diagnostic{line("/sub/changed", `the default "0"`, `the default "7"`)}
-		wantReverse := []ir.Diagnostic{line("/sub/changed", `the default "7"`, `the default "0"`)}
+		second := decliningOmitZeroSiblingOuter{
+			Inner:  decliningOmitZeroSiblingMarshaler{Changed: 7},
+			Second: decliningOmitZeroSiblingMarshaler{Changed: 9},
+		}
+		wantForward := []ir.Diagnostic{
+			line("/inner/changed", `the default "0"`, `the default "7"`),
+			line("/second/changed", `the default "0"`, `the default "9"`),
+		}
+		wantReverse := []ir.Diagnostic{
+			line("/inner/changed", `the default "7"`, `the default "0"`),
+			line("/second/changed", `the default "9"`, `the default "0"`),
+		}
 
 		before, err := options.Encode(first)
 		require.NoError(t, err)
@@ -2739,13 +2769,13 @@ func TestDecode_ProbesOmittedMarshalerToStructs(t *testing.T) {
 
 	t.Run("pointer-receiver ErrUnsupported in omitempty and omitzero reports omitted zero default", func(t *testing.T) {
 		t.Parallel()
-		wantForward := []ir.Diagnostic{line("/sub/a", `the default "0"`, `the default "3"`)}
-		wantReverse := []ir.Diagnostic{line("/sub/a", `the default "3"`, `the default "0"`)}
+		wantForward := []ir.Diagnostic{line("/inner/a", `the default "0"`, `the default "3"`)}
+		wantReverse := []ir.Diagnostic{line("/inner/a", `the default "3"`, `the default "0"`)}
 
 		omitEmptyOuterType := reflect.StructOf([]reflect.StructField{{
-			Name: "Sub",
+			Name: "Inner",
 			Type: reflect.TypeFor[decliningPointerMarshaler](),
-			Tag:  `json:"sub,omitempty"`,
+			Tag:  `json:"inner,omitempty"`,
 		}})
 		firstOmitEmpty := reflect.Zero(omitEmptyOuterType).Interface()
 		encodedZero, err := json.Marshal(firstOmitEmpty)
@@ -2760,7 +2790,7 @@ func TestDecode_ProbesOmittedMarshalerToStructs(t *testing.T) {
 		assert.Empty(t, cmp.Diff(wantReverse, reportBetweenValues(t, secondOmitEmpty, firstOmitEmpty)), "omitempty reverse (-want +got)")
 
 		var firstOmitZero decliningOmitZeroPointerReceiverOuter
-		secondOmitZero := decliningOmitZeroPointerReceiverOuter{Sub: decliningPointerMarshaler{Value: 3}}
+		secondOmitZero := decliningOmitZeroPointerReceiverOuter{Inner: decliningPointerMarshaler{Value: 3}}
 		assert.Empty(t, cmp.Diff(wantForward, reportBetweenValues(t, firstOmitZero, secondOmitZero)), "omitzero forward (-want +got)")
 		assert.Empty(t, cmp.Diff(wantReverse, reportBetweenValues(t, secondOmitZero, firstOmitZero)), "omitzero reverse (-want +got)")
 
@@ -2774,29 +2804,40 @@ func TestDecode_ProbesOmittedMarshalerToStructs(t *testing.T) {
 		assert.Empty(t, cmp.Diff(wantForward, report), "Decode (-want +got)")
 	})
 
-	t.Run("MarshalJSONTo returning nil or pairing with MarshalJSON in omitzero stays opaque", func(t *testing.T) {
+	t.Run("non-empty custom MarshalerTo compares whole while empty-object custom marshalers stay opaque", func(t *testing.T) {
 		t.Parallel()
 		var firstOpaque opaqueOmitZeroMarshalerToOuter
-		secondOpaque := opaqueOmitZeroMarshalerToOuter{Sub: opaqueOmitZeroMarshalerTo{Changed: 4}}
-		wantOpaque := []ir.Diagnostic{
-			line("/sub/changed", none, `the default "4"`),
-			line("/sub/unchanged", none, `the default "0"`),
+		secondOpaque := opaqueOmitZeroMarshalerToOuter{Inner: opaqueOmitZeroMarshalerTo{Changed: 4}}
+		wantWholeForward := []ir.Diagnostic{
+			line("/inner", `the default "{\"changed\":0,\"unchanged\":0}"`, `the default "{\"changed\":4,\"unchanged\":0}"`),
 		}
-		assert.Empty(t, cmp.Diff(wantOpaque, reportBetweenValues(t, firstOpaque, secondOpaque)), "nil return stays opaque (-want +got)")
+		wantWholeReverse := []ir.Diagnostic{
+			line("/inner", `the default "{\"changed\":4,\"unchanged\":0}"`, `the default "{\"changed\":0,\"unchanged\":0}"`),
+		}
+		assert.Empty(t, cmp.Diff(wantWholeForward, reportBetweenValues(t, firstOpaque, secondOpaque)), "non-empty zero compares whole forward (-want +got)")
+		assert.Empty(t, cmp.Diff(wantWholeReverse, reportBetweenValues(t, secondOpaque, firstOpaque)), "non-empty zero compares whole reverse (-want +got)")
+
+		var firstEmptyOpaque opaqueEmptyOmitZeroMarshalerToOuter
+		secondEmptyOpaque := opaqueEmptyOmitZeroMarshalerToOuter{Inner: opaqueEmptyOmitZeroMarshalerTo{Changed: 4}}
+		wantEmptyOpaque := []ir.Diagnostic{
+			line("/inner/changed", none, `the default "4"`),
+			line("/inner/unchanged", none, `the default "0"`),
+		}
+		assert.Empty(t, cmp.Diff(wantEmptyOpaque, reportBetweenValues(t, firstEmptyOpaque, secondEmptyOpaque)), "empty-object zero stays opaque (-want +got)")
 
 		var firstDual decliningWithMarshalJSONOmitZeroOuter
-		secondDual := decliningWithMarshalJSONOmitZeroOuter{Sub: decliningWithMarshalJSON{Value: 4}}
-		secondDualZero := decliningWithMarshalJSONOmitZeroOuter{Sub: decliningWithMarshalJSON{WriteZero: true}}
-		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/sub/a", none, `the default "4"`)},
+		secondDual := decliningWithMarshalJSONOmitZeroOuter{Inner: decliningWithMarshalJSON{Value: 4}}
+		secondDualZero := decliningWithMarshalJSONOmitZeroOuter{Inner: decliningWithMarshalJSON{WriteZero: true}}
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/inner/a", none, `the default "4"`)},
 			reportBetweenValues(t, firstDual, secondDual)), "dual marshaler non-zero stays opaque (-want +got)")
-		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/sub/a", none, `the default "0"`)},
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/inner/a", none, `the default "0"`)},
 			reportBetweenValues(t, firstDual, secondDualZero)), "dual marshaler zero stays opaque (-want +got)")
 	})
 
 	t.Run("omitzero zero probe returning a real error fails ReportBetween and Decode", func(t *testing.T) {
 		t.Parallel()
 		var first failingZeroOmitZeroOuter
-		second := failingZeroOmitZeroOuter{Sub: failingZeroMarshalerTo{Value: 1}}
+		second := failingZeroOmitZeroOuter{Inner: failingZeroMarshalerTo{Value: 1}}
 
 		before, err := options.Encode(first)
 		require.NoError(t, err)
@@ -2825,7 +2866,7 @@ func TestDecode_ProbesOmittedMarshalerToStructs(t *testing.T) {
 		const wantMutationText = "MarshalJSONTo mutated encoder before returning ErrUnsupported"
 
 		var firstValue mutatingValueZeroOmitZeroOuter
-		secondValue := mutatingValueZeroOmitZeroOuter{Sub: mutatingValueZeroMarshalerTo{Value: 1}}
+		secondValue := mutatingValueZeroOmitZeroOuter{Inner: mutatingValueZeroMarshalerTo{Value: 1}}
 		beforeValue, err := options.Encode(firstValue)
 		require.NoError(t, err)
 		afterValue, err := options.Encode(secondValue)
@@ -2853,7 +2894,7 @@ func TestDecode_ProbesOmittedMarshalerToStructs(t *testing.T) {
 		assert.Empty(t, cmp.Diff(mutatingValueZeroOmitZeroOuter{}, gotValue), "(-want +got)")
 
 		var firstOpen mutatingOpenZeroOmitZeroOuter
-		secondOpen := mutatingOpenZeroOmitZeroOuter{Sub: mutatingOpenZeroMarshalerTo{Value: 1}}
+		secondOpen := mutatingOpenZeroOmitZeroOuter{Inner: mutatingOpenZeroMarshalerTo{Value: 1}}
 		beforeOpen, err := options.Encode(firstOpen)
 		require.NoError(t, err)
 		afterOpen, err := options.Encode(secondOpen)
@@ -2873,5 +2914,165 @@ func TestDecode_ProbesOmittedMarshalerToStructs(t *testing.T) {
 		assert.Zero(t, statedOpen)
 		assert.Empty(t, reportOpen)
 		assert.Empty(t, cmp.Diff(mutatingOpenZeroOmitZeroOuter{}, gotOpen), "(-want +got)")
+	})
+}
+
+type nestedCount struct {
+	Count int `json:"count"`
+}
+
+type nonOmittableNullInner struct {
+	Dynamic        any            `json:"dynamic"`
+	Raw            jsontext.Value `json:"raw"`
+	Pointer        *int           `json:"pointer"`
+	Nested         *nestedCount   `json:"nested"`
+	OmittableZero  *nestedCount   `json:"omittableZero,omitzero"`
+	OmittableEmpty *nestedCount   `json:"omittableEmpty,omitempty"`
+	Entries        map[string]int `json:"entries"`
+	Active         int            `json:"active,omitzero"`
+}
+
+type nonOmittableNullOuter struct {
+	Inner nonOmittableNullInner `json:"inner,omitzero"`
+}
+
+type omittedPrimitiveHolder struct {
+	Value int `json:"value,omitzero"`
+}
+
+type objectFieldHolder struct {
+	Value nestedCount `json:"value"`
+}
+
+type omittedMapHolder struct {
+	Entries map[string]int `json:"entries,omitempty"`
+}
+
+// TestDecode_PreservesNonOmittableNullDefaultsAndComparesNonEmptyOmittedWhole
+// holds omitted omitzero structs to preserving non-omittable null defaults
+// without false positives (including when null is written explicitly),
+// comparing non-omittable nil struct pointers and omitted primitives whole
+// against objects, and walking omittable struct pointers and omitted maps by
+// member.
+func TestDecode_PreservesNonOmittableNullDefaultsAndComparesNonEmptyOmittedWhole(t *testing.T) {
+	t.Parallel()
+	const none = "no default"
+
+	t.Run("unchanged non-omittable pointer, jsontext.Value, and any produce no false positives", func(t *testing.T) {
+		t.Parallel()
+		var zeroOuter nonOmittableNullOuter
+		activeOuter := nonOmittableNullOuter{Inner: nonOmittableNullInner{Active: 1}}
+		wantForward := []ir.Diagnostic{line("/inner/active", `the default "0"`, `the default "1"`)}
+		wantReverse := []ir.Diagnostic{line("/inner/active", `the default "1"`, `the default "0"`)}
+
+		assert.Empty(t, cmp.Diff(wantForward, reportBetweenValues(t, zeroOuter, activeOuter)), "forward (-want +got)")
+		assert.Empty(t, cmp.Diff(wantReverse, reportBetweenValues(t, activeOuter, zeroOuter)), "reverse (-want +got)")
+
+		forwardSchema := options.Schema[nonOmittableNullOuter]{Versions: []options.Version[nonOmittableNullOuter]{
+			{Defaults: zeroOuter},
+			{Defaults: activeOuter},
+		}}
+		for _, raw := range []string{
+			`{"version":1}`,
+			`{"version":1,"inner":{"pointer":null}}`,
+			`{"version":1,"inner":{"pointer":null,"nested":null}}`,
+		} {
+			_, stated, report, err := options.Decode(forwardSchema, []byte(raw), behindCode)
+			require.NoError(t, err, raw)
+			assert.Equal(t, 1, stated, raw)
+			assert.Empty(t, cmp.Diff(wantForward, report), "Decode forward %s (-want +got)", raw)
+		}
+
+		reverseSchema := options.Schema[nonOmittableNullOuter]{Versions: []options.Version[nonOmittableNullOuter]{
+			{Defaults: activeOuter},
+			{Defaults: zeroOuter},
+		}}
+		for _, raw := range []string{
+			`{"version":1}`,
+			`{"version":1,"inner":{"pointer":null}}`,
+		} {
+			_, stated, report, err := options.Decode(reverseSchema, []byte(raw), behindCode)
+			require.NoError(t, err, raw)
+			assert.Equal(t, 1, stated, raw)
+			assert.Empty(t, cmp.Diff(wantReverse, report), "Decode reverse %s (-want +got)", raw)
+		}
+
+		five := 5
+		pointerOuter := nonOmittableNullOuter{Inner: nonOmittableNullInner{Pointer: &five}}
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/inner/pointer", `the default "null"`, `the default "5"`)},
+			reportBetweenValues(t, zeroOuter, pointerOuter)), "null to value (-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/inner/pointer", `the default "5"`, `the default "null"`)},
+			reportBetweenValues(t, pointerOuter, zeroOuter)), "value to null (-want +got)")
+		pointerSchema := options.Schema[nonOmittableNullOuter]{Versions: []options.Version[nonOmittableNullOuter]{
+			{Defaults: pointerOuter},
+			{Defaults: zeroOuter},
+		}}
+		_, _, clearedReport, err := options.Decode(pointerSchema, []byte(`{"version":1,"inner":{"pointer":null}}`), behindCode)
+		require.NoError(t, err)
+		assert.Empty(t, clearedReport, "explicit null overriding non-nil pointer produces no finding")
+	})
+
+	t.Run("non-omittable nil struct pointer compares whole while omittable pointers walk by member", func(t *testing.T) {
+		t.Parallel()
+		var zeroOuter nonOmittableNullOuter
+		populated := nonOmittableNullOuter{Inner: nonOmittableNullInner{
+			Nested:         &nestedCount{Count: 1},
+			OmittableZero:  &nestedCount{Count: 2},
+			OmittableEmpty: &nestedCount{Count: 3},
+			Raw:            jsontext.Value(`{"k":1}`),
+			Dynamic:        map[string]int{"k": 1},
+			Entries:        map[string]int{"a": 4},
+		}}
+		wantForward := []ir.Diagnostic{
+			line("/inner/dynamic", `the default "null"`, `the default "{\"k\":1}"`),
+			line("/inner/entries/a", none, `the default "4"`),
+			line("/inner/nested", `the default "null"`, `the default "{\"count\":1}"`),
+			line("/inner/omittableEmpty/count", none, `the default "3"`),
+			line("/inner/omittableZero/count", none, `the default "2"`),
+			line("/inner/raw", `the default "null"`, `the default "{\"k\":1}"`),
+		}
+		wantReverse := []ir.Diagnostic{
+			line("/inner/dynamic", `the default "{\"k\":1}"`, `the default "null"`),
+			line("/inner/entries/a", `the default "4"`, none),
+			line("/inner/nested", `the default "{\"count\":1}"`, `the default "null"`),
+			line("/inner/omittableEmpty/count", `the default "3"`, none),
+			line("/inner/omittableZero/count", `the default "2"`, none),
+			line("/inner/raw", `the default "{\"k\":1}"`, `the default "null"`),
+		}
+		assert.Empty(t, cmp.Diff(wantForward, reportBetweenValues(t, zeroOuter, populated)), "forward (-want +got)")
+		assert.Empty(t, cmp.Diff(wantReverse, reportBetweenValues(t, populated, zeroOuter)), "reverse (-want +got)")
+
+		nonOmittedBase := nonOmittableNullOuter{Inner: nonOmittableNullInner{Active: 1}}
+		nonOmittedSet := nonOmittableNullOuter{Inner: nonOmittableNullInner{
+			Active:         1,
+			Nested:         &nestedCount{Count: 1},
+			OmittableZero:  &nestedCount{Count: 2},
+			OmittableEmpty: &nestedCount{Count: 3},
+			Raw:            jsontext.Value(`{"k":1}`),
+			Dynamic:        map[string]int{"k": 1},
+			Entries:        map[string]int{"a": 4},
+		}}
+		assert.Empty(t, cmp.Diff(wantForward, reportBetweenValues(t, nonOmittedBase, nonOmittedSet)),
+			"omitted struct matches non-omitted sibling (-want +got)")
+	})
+
+	t.Run("omitted primitive compares whole against non-empty object", func(t *testing.T) {
+		t.Parallel()
+		var first omittedPrimitiveHolder
+		second := objectFieldHolder{Value: nestedCount{Count: 1}}
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/value", `the default "0"`, `the default "{\"count\":1}"`)},
+			reportBetweenValues(t, first, second)), "forward (-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/value", `the default "{\"count\":1}"`, `the default "0"`)},
+			reportBetweenValues(t, second, first)), "reverse (-want +got)")
+	})
+
+	t.Run("omitted omitempty map walks by member against non-empty map", func(t *testing.T) {
+		t.Parallel()
+		var first omittedMapHolder
+		second := omittedMapHolder{Entries: map[string]int{"a": 1}}
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/entries/a", none, `the default "1"`)},
+			reportBetweenValues(t, first, second)), "forward (-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/entries/a", `the default "1"`, none)},
+			reportBetweenValues(t, second, first)), "reverse (-want +got)")
 	})
 }

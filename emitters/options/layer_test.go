@@ -651,8 +651,8 @@ type anySlicePrefixHolder struct {
 }
 
 type anyArrayHolder struct {
-	Items [1]any `json:"items"`
-	Nums  [1]int `json:"nums"`
+	Items   [1]any `json:"items"`
+	Numbers [1]int `json:"numbers"`
 }
 
 type cyclicAnyHolder struct {
@@ -763,7 +763,7 @@ func TestDecode_RejectsNamedUnexportedAnonymousStructsBehindInterfaces(t *testin
 		t.Parallel()
 		_, err := options.Encode(anyFieldHolder{Value: "ok"})
 		require.NoError(t, err)
-		_, err = options.Encode(anyArrayHolder{Items: [1]any{"ok"}, Nums: [1]int{1}})
+		_, err = options.Encode(anyArrayHolder{Items: [1]any{"ok"}, Numbers: [1]int{1}})
 		require.NoError(t, err)
 		_, err = options.Encode(ignoredAndPrivateAny{
 			private: namedValueUnexported{},
@@ -958,5 +958,376 @@ func TestDecode_RejectsNamedUnexportedAnonymousStructsBehindInterfaces(t *testin
 		_, nestedErr := options.Encode(nested)
 		assertRejected(t, nestedErr)
 		assert.ErrorContains(t, nestedErr, "aaaBad")
+	})
+}
+
+type unexportedWithRaw struct {
+	Extra jsontext.Value `json:",embed"`
+}
+
+type unexportedWithRawPointer struct {
+	Extra *jsontext.Value `json:",embed"`
+}
+
+type unexportedWithMap struct {
+	Entries map[string]int `json:",embed"`
+}
+
+type unexportedWithMapPointer struct {
+	Entries *map[string]int `json:",embed"`
+}
+
+type unexportedNormalFields struct {
+	Label string `json:"label,omitempty"`
+}
+
+type outerUnexportedPointerRaw struct {
+	*unexportedWithRaw
+}
+
+type outerUnexportedPointerRawPointer struct {
+	*unexportedWithRawPointer
+}
+
+type outerUnexportedPointerMap struct {
+	*unexportedWithMap
+}
+
+type outerUnexportedPointerMapPointer struct {
+	*unexportedWithMapPointer
+}
+
+// ExportedMiddleWithUnexportedPointerRaw promotes an embedded fallback through
+// an unexported anonymous pointer-to-struct one level deeper.
+type ExportedMiddleWithUnexportedPointerRaw struct {
+	*unexportedWithRaw
+}
+
+type outerExportedMiddleValue struct {
+	ExportedMiddleWithUnexportedPointerRaw
+}
+
+type outerExportedMiddlePointer struct {
+	*ExportedMiddleWithUnexportedPointerRaw
+}
+
+type outerNamedEmbedMiddle struct {
+	Middle ExportedMiddleWithUnexportedPointerRaw `json:",embed"`
+}
+
+type unexportedMiddleValueHoldingPointer struct {
+	*unexportedWithRaw
+}
+
+type outerUnexportedValueHoldingPointer struct {
+	unexportedMiddleValueHoldingPointer
+}
+
+type middleWithUnexportedPointerRaw struct {
+	*unexportedWithRaw
+
+	Dynamic any `json:"dynamic,omitempty"`
+}
+
+type secondMiddleWithRaw struct {
+	ExportedWithRaw
+}
+
+type outerUnexportedValueRaw struct {
+	unexportedWithRaw
+}
+
+type outerUnexportedValueRawPointer struct {
+	unexportedWithRawPointer
+}
+
+type outerUnexportedValueMap struct {
+	unexportedWithMap
+}
+
+type outerUnexportedValueMapPointer struct {
+	unexportedWithMapPointer
+}
+
+// ExportedWithRaw holds an exported raw embedded fallback.
+type ExportedWithRaw struct {
+	Extra jsontext.Value `json:",embed"`
+}
+
+type outerExportedPointerRaw struct {
+	*ExportedWithRaw
+}
+
+type outerShadowedDirectRaw struct {
+	*unexportedWithRaw
+
+	Extra jsontext.Value `json:",embed"`
+}
+
+type outerShadowedDirectMap struct {
+	*unexportedWithMap
+
+	Entries map[string]int `json:",embed"`
+}
+
+type outerShadowedMiddle struct {
+	middleWithUnexportedPointerRaw
+
+	Extra jsontext.Value `json:",embed"`
+}
+
+type outerShadowedMiddlePointer struct {
+	*middleWithUnexportedPointerRaw
+
+	Extra jsontext.Value `json:",embed"`
+}
+
+type outerShadowedNamedMiddle struct {
+	Middle *middleWithUnexportedPointerRaw `json:",embed"`
+	Extra  jsontext.Value                  `json:",embed"`
+}
+
+type outerCanceledDirect struct {
+	*unexportedWithRaw
+	*unexportedWithMap
+
+	Label string `json:"label,omitempty"`
+}
+
+type outerCanceledMiddle struct {
+	middleWithUnexportedPointerRaw
+	secondMiddleWithRaw
+
+	Label string `json:"label,omitempty"`
+}
+
+type outerUnexportedPointerNoFallback struct {
+	*unexportedNormalFields
+}
+
+type outerShadowedAndRegularFirst struct {
+	middleWithUnexportedPointerRaw
+
+	Extra   jsontext.Value                 `json:",embed"`
+	Regular middleWithUnexportedPointerRaw `json:"regular,omitzero"`
+}
+
+type outerRegularBeforeShadowed struct {
+	Regular middleWithUnexportedPointerRaw `json:"regular,omitzero"`
+	Middle  middleWithUnexportedPointerRaw `json:",embed"`
+	Extra   jsontext.Value                 `json:",embed"`
+}
+
+type hiddenEmbeddedMap map[string]int
+
+type outerUnexportedEmbeddedMap struct {
+	hiddenEmbeddedMap `json:",embed"`
+}
+
+type marshaledMapKey string
+
+func (key marshaledMapKey) MarshalText() ([]byte, error) {
+	return []byte(key), nil
+}
+
+type outerMarshaledKeyEmbeddedMap struct {
+	Entries map[marshaledMapKey]int `json:",embed"`
+}
+
+type outerNamedEmbedTag struct {
+	Extra jsontext.Value `json:"extra,embed"`
+}
+
+func rejectFallbackAcrossEntryPoints[T any](t *testing.T, defaults T, layerRaw, versionedRaw string) {
+	t.Helper()
+	var zero T
+	allow := cmp.AllowUnexported(
+		unexportedWithRaw{}, unexportedWithRawPointer{}, unexportedWithMap{}, unexportedWithMapPointer{},
+		outerUnexportedPointerRaw{}, outerUnexportedPointerRawPointer{}, outerUnexportedPointerMap{},
+		outerUnexportedPointerMapPointer{}, ExportedMiddleWithUnexportedPointerRaw{},
+		outerExportedMiddleValue{}, outerExportedMiddlePointer{}, outerNamedEmbedMiddle{},
+		unexportedMiddleValueHoldingPointer{}, outerUnexportedValueHoldingPointer{},
+		middleWithUnexportedPointerRaw{}, outerShadowedAndRegularFirst{}, outerRegularBeforeShadowed{},
+	)
+
+	gotLayer, layerErr := options.DecodeLayer(defaults, []byte(layerRaw))
+	require.Error(t, layerErr)
+	assert.ErrorContains(t, layerErr, "embedded fallback cannot pass through unexported anonymous pointer field")
+	assert.False(t, strings.HasSuffix(layerErr.Error(), "."), "error must be unpunctuated: %q", layerErr.Error())
+	assert.Empty(t, cmp.Diff(zero, gotLayer, allow), "DecodeLayer returns zero value (-want +got)")
+
+	schema := options.Schema[T]{Versions: []options.Version[T]{{Defaults: defaults}}}
+	gotDecode, stated, report, decodeErr := options.Decode(schema, []byte(versionedRaw), behindCode)
+	require.Error(t, decodeErr)
+	assert.ErrorContains(t, decodeErr, "embedded fallback cannot pass through unexported anonymous pointer field")
+	assert.False(t, strings.HasSuffix(decodeErr.Error(), "."), "error must be unpunctuated: %q", decodeErr.Error())
+	assert.Zero(t, stated)
+	assert.Empty(t, report)
+	assert.Empty(t, cmp.Diff(zero, gotDecode, allow), "Decode returns zero value (-want +got)")
+
+	_, encodeErr := options.Encode(defaults)
+	require.Error(t, encodeErr)
+	assert.ErrorContains(t, encodeErr, "embedded fallback cannot pass through unexported anonymous pointer field")
+	assert.False(t, strings.HasSuffix(encodeErr.Error(), "."), "error must be unpunctuated: %q", encodeErr.Error())
+}
+
+// TestDecode_RejectsEmbeddedFallbackThroughUnexportedAnonymousPointer holds
+// Decode, DecodeLayer, and Encode to rejecting structs whose dominant embedded
+// fallback passes through an unexported anonymous pointer-to-struct instead of
+// panicking, while allowing non-panicking value, shadowed, and canceled shapes.
+func TestDecode_RejectsEmbeddedFallbackThroughUnexportedAnonymousPointer(t *testing.T) {
+	t.Parallel()
+
+	t.Run("direct and nested dominant fallbacks through unexported anonymous pointers fail cleanly", func(t *testing.T) {
+		t.Parallel()
+		rejectFallbackAcrossEntryPoints(t, outerUnexportedPointerRaw{}, `{"extra":1}`, `{"version":1,"extra":1}`)
+		rejectFallbackAcrossEntryPoints(t, outerUnexportedPointerRawPointer{}, `{"extra":1}`, `{"version":1,"extra":1}`)
+		rejectFallbackAcrossEntryPoints(t, outerUnexportedPointerMap{}, `{"extra":1}`, `{"version":1,"extra":1}`)
+		rejectFallbackAcrossEntryPoints(t, outerUnexportedPointerMapPointer{}, `{"extra":1}`, `{"version":1,"extra":1}`)
+		rejectFallbackAcrossEntryPoints(t, outerExportedMiddleValue{}, `{"extra":1}`, `{"version":1,"extra":1}`)
+		rejectFallbackAcrossEntryPoints(t, outerExportedMiddlePointer{}, `{"extra":1}`, `{"version":1,"extra":1}`)
+		rejectFallbackAcrossEntryPoints(t, outerNamedEmbedMiddle{}, `{"extra":1}`, `{"version":1,"extra":1}`)
+		rejectFallbackAcrossEntryPoints(t, outerUnexportedValueHoldingPointer{}, `{"extra":1}`, `{"version":1,"extra":1}`)
+	})
+
+	t.Run("populated defaults still reject cleanly before copyThroughJSON unmarshals into zero value", func(t *testing.T) {
+		t.Parallel()
+		populatedRaw := outerUnexportedPointerRaw{
+			unexportedWithRaw: &unexportedWithRaw{Extra: jsontext.Value(`{"a":1}`)},
+		}
+		rejectFallbackAcrossEntryPoints(t, populatedRaw, `{}`, `{"version":1}`)
+
+		populatedMap := outerUnexportedPointerMap{
+			unexportedWithMap: &unexportedWithMap{Entries: map[string]int{"a": 1}},
+		}
+		rejectFallbackAcrossEntryPoints(t, populatedMap, `{}`, `{"version":1}`)
+	})
+
+	t.Run("shadowed middle struct still rejects when also used as a regular or dynamic field", func(t *testing.T) {
+		t.Parallel()
+		rejectFallbackAcrossEntryPoints(t, outerShadowedAndRegularFirst{}, `{"extra":1}`, `{"version":1,"extra":1}`)
+		rejectFallbackAcrossEntryPoints(t, outerRegularBeforeShadowed{}, `{"extra":1}`, `{"version":1,"extra":1}`)
+
+		dynamicMiddle := middleWithUnexportedPointerRaw{
+			Dynamic: middleWithUnexportedPointerRaw{},
+		}
+		dynamicBad := outerShadowedMiddle{middleWithUnexportedPointerRaw: dynamicMiddle}
+		_, err := options.Encode(dynamicBad)
+		require.Error(t, err)
+		assert.ErrorContains(t, err, "embedded fallback cannot pass through unexported anonymous pointer field")
+	})
+
+	t.Run("multiple unsupported fallback structs in a map report deterministically", func(t *testing.T) {
+		t.Parallel()
+		type alphaFallbackBad struct {
+			*unexportedWithRaw
+		}
+		type zetaFallbackBad struct {
+			*unexportedWithMap
+		}
+		input := map[string]any{"z": zetaFallbackBad{}, "a": alphaFallbackBad{}}
+		_, firstErr := options.Encode(input)
+		require.Error(t, firstErr)
+		assert.ErrorContains(t, firstErr, "alphaFallbackBad")
+		assert.ErrorContains(t, firstErr, "embedded fallback cannot pass through unexported anonymous pointer field")
+		for range 32 {
+			_, repeatErr := options.Encode(input)
+			require.EqualError(t, repeatErr, firstErr.Error())
+		}
+	})
+
+	t.Run("unexported embedded value structs and exported pointer structs with fallbacks stay allowed", func(t *testing.T) {
+		t.Parallel()
+		gotRaw, err := options.DecodeLayer(outerUnexportedValueRaw{}, []byte(`{"extra":1}`))
+		require.NoError(t, err)
+		assert.Equal(t, jsontext.Value(`{"extra":1}`), gotRaw.Extra)
+
+		gotRawPointer, err := options.DecodeLayer(outerUnexportedValueRawPointer{}, []byte(`{"extra":1}`))
+		require.NoError(t, err)
+		require.NotNil(t, gotRawPointer.Extra)
+		assert.Equal(t, jsontext.Value(`{"extra":1}`), *gotRawPointer.Extra)
+
+		gotMap, err := options.DecodeLayer(outerUnexportedValueMap{}, []byte(`{"extra":1}`))
+		require.NoError(t, err)
+		assert.Equal(t, map[string]int{"extra": 1}, gotMap.Entries)
+
+		gotMapPointer, err := options.DecodeLayer(outerUnexportedValueMapPointer{}, []byte(`{"extra":1}`))
+		require.NoError(t, err)
+		require.NotNil(t, gotMapPointer.Entries)
+		assert.Equal(t, map[string]int{"extra": 1}, *gotMapPointer.Entries)
+
+		gotExportedPointer, err := options.DecodeLayer(outerExportedPointerRaw{}, []byte(`{"extra":1}`))
+		require.NoError(t, err)
+		require.NotNil(t, gotExportedPointer.ExportedWithRaw)
+		assert.Equal(t, jsontext.Value(`{"extra":1}`), gotExportedPointer.Extra)
+	})
+
+	t.Run("shadowed, canceled, and non-fallback unexported pointer embeds stay allowed", func(t *testing.T) {
+		t.Parallel()
+		gotDirectRaw, err := options.DecodeLayer(outerShadowedDirectRaw{}, []byte(`{"extra":1}`))
+		require.NoError(t, err)
+		assert.Equal(t, jsontext.Value(`{"extra":1}`), gotDirectRaw.Extra)
+
+		gotDirectMap, err := options.DecodeLayer(outerShadowedDirectMap{}, []byte(`{"extra":1}`))
+		require.NoError(t, err)
+		assert.Equal(t, map[string]int{"extra": 1}, gotDirectMap.Entries)
+
+		populatedMiddle := middleWithUnexportedPointerRaw{unexportedWithRaw: &unexportedWithRaw{}}
+		gotShadowedMiddle, err := options.DecodeLayer(outerShadowedMiddle{
+			middleWithUnexportedPointerRaw: populatedMiddle,
+		}, []byte(`{"extra":1}`))
+		require.NoError(t, err)
+		assert.Equal(t, jsontext.Value(`{"extra":1}`), gotShadowedMiddle.Extra)
+
+		gotShadowedPointer, err := options.DecodeLayer(outerShadowedMiddlePointer{
+			middleWithUnexportedPointerRaw: &middleWithUnexportedPointerRaw{
+				unexportedWithRaw: &unexportedWithRaw{},
+			},
+		}, []byte(`{"extra":1}`))
+		require.NoError(t, err)
+		assert.Equal(t, jsontext.Value(`{"extra":1}`), gotShadowedPointer.Extra)
+
+		gotShadowedNamed, err := options.DecodeLayer(outerShadowedNamedMiddle{
+			Middle: &middleWithUnexportedPointerRaw{},
+		}, []byte(`{"extra":1}`))
+		require.NoError(t, err)
+		assert.Equal(t, jsontext.Value(`{"extra":1}`), gotShadowedNamed.Extra)
+
+		gotCanceledDirect, err := options.DecodeLayer(outerCanceledDirect{}, []byte(`{"label":"ok"}`))
+		require.NoError(t, err)
+		assert.Equal(t, "ok", gotCanceledDirect.Label)
+		_, unknownDirectErr := options.DecodeLayer(outerCanceledDirect{}, []byte(`{"extra":1}`))
+		require.ErrorIs(t, unknownDirectErr, json.ErrUnknownName)
+
+		gotCanceledMiddle, err := options.DecodeLayer(outerCanceledMiddle{}, []byte(`{"label":"ok"}`))
+		require.NoError(t, err)
+		assert.Equal(t, "ok", gotCanceledMiddle.Label)
+		_, unknownMiddleErr := options.DecodeLayer(outerCanceledMiddle{}, []byte(`{"extra":1}`))
+		require.ErrorIs(t, unknownMiddleErr, json.ErrUnknownName)
+
+		gotNoFallback, err := options.DecodeLayer(outerUnexportedPointerNoFallback{}, []byte(`{}`))
+		require.NoError(t, err)
+		assert.Nil(t, gotNoFallback.unexportedNormalFields)
+
+		_, err = options.Encode(gotShadowedMiddle)
+		require.NoError(t, err)
+	})
+
+	t.Run("invalid non-fallback embed tags fall through to json/v2 error", func(t *testing.T) {
+		t.Parallel()
+		unexportedMapSample := outerUnexportedEmbeddedMap{hiddenEmbeddedMap: hiddenEmbeddedMap{"a": 1}}
+		assert.Equal(t, hiddenEmbeddedMap{"a": 1}, unexportedMapSample.hiddenEmbeddedMap)
+		for name, sample := range map[string]any{
+			"unexported embedded map":    unexportedMapSample,
+			"marshaled key embedded map": outerMarshaledKeyEmbeddedMap{},
+			"named embed tag":            outerNamedEmbedTag{},
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				_, err := options.Encode(sample)
+				require.Error(t, err)
+				assert.NotContains(t, err.Error(), "embedded fallback cannot pass through")
+			})
+		}
 	})
 }
