@@ -27,19 +27,19 @@ import (
 // historiesEach returns how many histories each modelled volume is held to.
 func historiesEach() int {
 	if *full {
-		return 10_000
+		return 30_000
 	}
 	return 600
 }
 
 // TestInterrupted_EveryRandomHistoryRecovers draws histories the sweep's
-// scenarios do not hold: a root its owner has files in, runs of generations
-// whose paths change, each cut after some operation or not at all, and its
-// owner saving, deleting and linking between them, at the temporary name as
-// often as elsewhere. No run, cut or not, may lose what its owner saved or act
-// on a record a power loss could take back, and a generation run to its end,
-// its owner moving what it names away, leaves its own files, its owner's and
-// its manifest, and nothing else.
+// scenarios do not hold: runs of generations whose paths change, each cut after
+// some operation or not at all, in a root whose owner saves, deletes and links
+// between them, at the temporary name as often as elsewhere. No run may lose
+// what its owner saved or act on a record a power loss could take back. A
+// generation run to its end, its owner moving away what it names, leaves its
+// own files, none beside an entry it collides with, its owner's and its
+// manifest, and nothing else.
 func TestInterrupted_EveryRandomHistoryRecovers(t *testing.T) {
 	t.Parallel()
 	for index, kind := range sweepVolumes {
@@ -314,6 +314,7 @@ func (h *randomHistory) assertFinished(generation emitters.Generation, planned a
 			h.testingT.Errorf("%s is not what the generation holds", artifact.Path)
 		}
 		generated[stored] = true
+		h.assertNothingCollides(stored)
 	}
 	for _, stored := range slices.Sorted(maps.Keys(h.volume.entries)) {
 		_, isSaved := h.saved[stored]
@@ -327,6 +328,18 @@ func (h *randomHistory) assertFinished(generation emitters.Generation, planned a
 	before := h.volume.key()
 	if again, findings := h.run(generation, 0); !artifacts.Describe(again).NoOp || h.volume.key() != before {
 		h.testingT.Errorf("the run after it did something: %v", placed(findings))
+	}
+}
+
+// assertNothingCollides holds the entry at stored, and each directory above it,
+// to being the one entry of its directory that folds as it does.
+func (h *randomHistory) assertNothingCollides(stored string) {
+	for at := stored; at != ""; at = parentOf(at) {
+		for _, beside := range h.volume.entriesIn(parentOf(at)) {
+			if beside != at && modelFold(path.Base(beside)) == modelFold(path.Base(at)) {
+				h.testingT.Errorf("%s is left beside %s", beside, at)
+			}
+		}
 	}
 }
 
