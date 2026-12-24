@@ -32,12 +32,12 @@ const (
 
 // DecodeLayer reads raw, a JSON object stating no version, over a copy of
 // defaults made through their JSON form, leaving defaults unwritten: a map
-// merges key by key, a struct member by member. A member that form omits, as
-// one tagged "-", is not copied; defaults it cannot carry are an error. It
+// merges key by key, a struct member by member. What that form omits, as a
+// member tagged "-", is not copied; defaults it cannot carry are an error. It
 // refuses an unknown or repeated member, a name in another case, invalid UTF-8
-// and each null json decodes, a pointer's or a jsontext.Value member's own. A
-// null's error wraps ErrNullMember and names its JSON pointer; a null inside a
-// jsontext.Value is kept. Any error returns the zero T.
+// and each null json decodes, a pointer's or a jsontext.Value member's own
+// among them, wrapping ErrNullMember. A jsontext.Value member is otherwise kept
+// as raw writes it. Any error returns the zero T.
 func DecodeLayer[T any](defaults T, raw []byte) (T, error) {
 	var zero T
 	layer, err := copyThroughJSON(defaults)
@@ -67,18 +67,35 @@ func copyThroughJSON[T any](value T) (T, error) {
 
 // decodeStrictly decodes raw over value by the rules every configuration
 // shares (docs/emitters/contract/options.md), admitting a null as nulls says,
-// so DecodeLayer and Decode read a configuration by one set of options.
-// Malformed JSON, invalid UTF-8 and repeated keys are syntactic faults refused
-// at the first invalid token read in wire order; on a valid JSON object with
-// several decoding faults (unknown members, wrong types or disallowed nulls),
-// it refuses the first in RFC 8785's order of member name at every depth,
-// whatever order its members are written in.
+// so DecodeLayer and Decode read a configuration by one set of options. A
+// jsontext.Value member keeps the bytes raw writes it in. A refused raw is
+// refused for one fault whatever order its members are written in: the first
+// invalid token, of malformed JSON, invalid UTF-8 and a repeated member, else,
+// of an unknown member, a value of the wrong type and a refused null, the first
+// in RFC 8785's order of member name at every depth.
 func decodeStrictly[T any](raw []byte, value *T, nulls nullRule) error {
-	sorted, err := membersSorted(raw)
-	if err != nil {
-		return err
+	err := unmarshalStrictly(raw, value, nulls)
+	if err == nil {
+		return nil
 	}
-	err = json.Unmarshal(sorted, value,
+	sorted := jsontext.Value(bytes.Clone(raw))
+	if tokenErr := sorted.Canonicalize(jsontext.CanonicalizeRawInts(false), jsontext.CanonicalizeRawFloats(false)); tokenErr != nil {
+		return tokenErr
+	}
+	// What value holds by now is of no use to a caller, so the fault is found by
+	// decoding over it again. A type whose own codec reads the order of its
+	// members can refuse raw and admit it sorted, and is refused for err.
+	if first := unmarshalStrictly(sorted, value, nulls); first != nil {
+		return first
+	}
+	return err
+}
+
+// unmarshalStrictly decodes raw over value, refusing an unknown or repeated
+// member, a name in another case, invalid UTF-8 and each null nulls does not
+// admit, at the first of them raw writes.
+func unmarshalStrictly[T any](raw []byte, value *T, nulls nullRule) error {
+	err := json.Unmarshal(raw, value,
 		json.RejectUnknownMembers(true),
 		json.MatchCaseInsensitiveNames(false),
 		jsontext.AllowDuplicateNames(false),
@@ -87,23 +104,9 @@ func decodeStrictly[T any](raw []byte, value *T, nulls nullRule) error {
 			return refuseNull(decoder, destination, nulls)
 		})),
 	)
-	if err != nil {
-		// json's own refusal of an unknown member quotes its name whole, a
-		// length this package does not bound (#2622).
-		return nullMemberByPointer(err)
-	}
-	return nil
-}
-
-// membersSorted returns a copy of raw with each object's members in RFC 8785's
-// order of name and its numbers as written, or Canonicalize's error where raw
-// is not valid JSON with unique UTF-8 member names.
-func membersSorted(raw []byte) ([]byte, error) {
-	sorted := jsontext.Value(bytes.Clone(raw))
-	if err := sorted.Canonicalize(jsontext.CanonicalizeRawInts(false), jsontext.CanonicalizeRawFloats(false)); err != nil {
-		return nil, err
-	}
-	return sorted, nil
+	// json's own refusal of an unknown member quotes its name whole, a length
+	// this package does not bound (#2622).
+	return nullMemberByPointer(err)
 }
 
 // refuseNull refuses a null wherever json decodes a value, which it does not

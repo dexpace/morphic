@@ -8,5 +8,6 @@
 // configuration over its stated version's defaults, admitting a null only at a
 // pointer, and reports the defaults a later version moves. DecodeLayer reads a
 // layer stating no version, such as a user's type table, refusing every null
-// it decodes. Both keep a null inside a member held as raw JSON.
+// it decodes. Both keep the nulls and the member order written inside a member
+// held as raw JSON.
 package options

@@ -401,6 +401,62 @@ func TestDecodeLayer_RefusesSyntacticFaultBeforeUnknownMemberInEitherOrder(t *te
 	})
 }
 
+// TestDecode_LeavesTheConfigurationUnwritten holds a decode that sorts a
+// refused configuration's members to sorting a copy, since the bytes are the
+// caller's.
+func TestDecode_LeavesTheConfigurationUnwritten(t *testing.T) {
+	t.Parallel()
+	const written = `{"version":1,"rows":{"b":1,"a":2},"name":[]}`
+	raw := []byte(written)
+	_, err := options.DecodeLayer(freshDefaults(), raw)
+	require.Error(t, err)
+	assert.Equal(t, written, string(raw))
+
+	_, _, _, err = options.Decode(twoVersions(), raw, behindCode)
+	require.Error(t, err)
+	assert.Equal(t, written, string(raw))
+}
+
+// TestDecode_KeepsRawJSONAsWritten holds a member held as raw JSON to the bytes
+// a layer writes it in, and in a versioned configuration, whose members a
+// migration can change, to the order and the numbers written.
+func TestDecode_KeepsRawJSONAsWritten(t *testing.T) {
+	t.Parallel()
+	const written = `{"b": 1.0, "a": ["\u0041", {"d":1,"c":2}]}`
+	layered, err := options.DecodeLayer(member[jsontext.Value]{}, []byte(`{"f":`+written+`}`))
+	require.NoError(t, err)
+	assert.Equal(t, written, string(layered.F))
+
+	schema := options.Schema[member[jsontext.Value]]{Versions: []options.Version[member[jsontext.Value]]{{}}}
+	versioned, _, _, err := options.Decode(schema, []byte(`{"f":`+written+`,"version":1}`), behindCode)
+	require.NoError(t, err)
+	assert.Equal(t, `{"b":1.0,"a":["A",{"d":1,"c":2}]}`, string(versioned.F))
+}
+
+// readsOrder is a type whose own decoder refuses an object writing b first.
+type readsOrder struct{}
+
+// errReadsOrder is what readsOrder refuses with.
+var errReadsOrder = errors.New("b is written before a")
+
+// UnmarshalJSON refuses an object writing b first.
+func (*readsOrder) UnmarshalJSON(raw []byte) error {
+	if strings.HasPrefix(string(raw), `{"b"`) {
+		return errReadsOrder
+	}
+	return nil
+}
+
+// TestDecodeLayer_RefusesWhatOnlyTheWrittenOrderFaults holds a layer refused as
+// written and admitted sorted to its refusal, never to a value half read.
+func TestDecodeLayer_RefusesWhatOnlyTheWrittenOrderFaults(t *testing.T) {
+	t.Parallel()
+	_, err := options.DecodeLayer(member[readsOrder]{}, []byte(`{"f":{"b":1,"a":2}}`))
+	require.ErrorIs(t, err, errReadsOrder)
+	_, err = options.DecodeLayer(member[readsOrder]{}, []byte(`{"f":{"a":2,"b":1}}`))
+	require.NoError(t, err)
+}
+
 // pageSpan is embedded in pageRange, unexported and under a name of its own.
 type pageSpan struct{ first, last byte }
 
@@ -430,10 +486,16 @@ func TestDecodeLayer_ReadsATypeByItsOwnCodec(t *testing.T) {
 	assert.Equal(t, pageSpan{first: '1', last: '3'}, got.F.pageSpan)
 }
 
-// TestDecodeLayer_KeepsNumbersAsWritten holds member sorting to leaving
-// numbers as written: a 64-bit integer past float64's exact range decodes
-// exact, a fractional form is refused for an integer field, and a raw JSON
-// member keeps its written form.
+// numbered is a layer holding a number and a member after it, in name order.
+type numbered struct {
+	Count uint64 `json:"count"`
+	Name  string `json:"name"`
+}
+
+// TestDecodeLayer_KeepsNumbersAsWritten holds every number to its written form:
+// a 64-bit integer past float64's exact range decodes exact, and finding the
+// fault of a layer holding several rewrites none, so an integer that fits is no
+// fault and a fraction for an integer stays one.
 func TestDecodeLayer_KeepsNumbersAsWritten(t *testing.T) {
 	t.Parallel()
 
@@ -453,10 +515,12 @@ func TestDecodeLayer_KeepsNumbersAsWritten(t *testing.T) {
 		assert.Zero(t, got.F)
 	})
 
-	t.Run("raw JSON member keeps its written number", func(t *testing.T) {
-		t.Parallel()
-		got, err := options.DecodeLayer(member[jsontext.Value]{}, []byte(`{"f":1.0}`))
-		require.NoError(t, err)
-		assert.Equal(t, jsontext.Value("1.0"), got.F)
-	})
+	for raw, pointer := range map[string]string{
+		`{"name":1,"count":18446744073709551615}`: "/name",
+		`{"name":1,"count":1.0}`:                  "/count",
+	} {
+		_, err := options.DecodeLayer(numbered{}, []byte(raw))
+		require.Error(t, err)
+		assert.ErrorContains(t, err, pointer, raw)
+	}
 }

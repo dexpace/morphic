@@ -53,7 +53,8 @@ func Canonical[T any](value T) (string, error)
   syntactic faults refused before decoding at the first invalid token read (wire order). For a
   valid JSON object (unique UTF-8 member names) with several decoding faults — unknown members,
   wrong types or disallowed nulls — it refuses the same one, the first in RFC 8785 member-name
-  order at every depth, whatever order its members are written in.
+  order at every depth, whatever order its members are written in. A member held as raw JSON keeps
+  its members' order and its numbers as the configuration writes them.
 - **Versioned.** A configuration states the options `version` it was written against. One that
   states none is refused, and so is an absent configuration, because the version decides which
   defaults apply and that must not be guessed. A version newer than the target knows is refused: it
