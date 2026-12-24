@@ -359,15 +359,18 @@ func TestApply_OnDiskNamesEachPathOnceWithinItsBound(t *testing.T) {
 }
 
 // TestApply_OnDiskDropsARecordedPathNoVolumeHolds holds a path the manifest or
-// a pending manifest records, and no volume can hold, to being dropped like
-// any other the generation leaves out and nothing is at: applying looks each
-// up by name, where planning found nothing listed. Planning itself asks the
-// volume for the last, 600 bytes long, as a listed name of 200 folds alike.
+// a pending manifest records, and the volume cannot hold, to being dropped like
+// another the generation leaves out: applying looks each up by name, where
+// planning found nothing listed. Planning itself asks the volume for the last,
+// 510 bytes long, as a listed name of 170 folds alike. A volume counting a name's
+// characters and not its bytes, as APFS does, can hold that one and find the
+// listed file there: Apple does not say whether it counts before it normalizes or
+// after. The case is skipped on one that does.
 func TestApply_OnDiskDropsARecordedPathNoVolumeHolds(t *testing.T) {
 	t.Parallel()
 	held := generationHolding(map[string]string{"a.go": "2"})
-	const composed, decomposed = "\u0390", "\u03b9\u0308\u0301"
-	for _, recorded := range append(slices.Clone(unholdablePaths), strings.Repeat(decomposed, 100)) {
+	const composed, decomposed, count = "\u0390", "\u03b9\u0308\u0301", 85
+	for index, recorded := range append(slices.Clone(unholdablePaths), strings.Repeat(decomposed, count)) {
 		for name, files := range map[string]map[string]string{
 			"in the manifest": {
 				"a.go": marked("1"), manifest.FileName: manifestOf(t, map[string]string{"a.go": marked("1"), recorded: "x"}),
@@ -376,20 +379,28 @@ func TestApply_OnDiskDropsARecordedPathNoVolumeHolds(t *testing.T) {
 				"a.go": marked("1"), manifest.PendingName: pendingOf(t, map[string][]string{"a.go": {marked("1")}, recorded: {"x"}}),
 			},
 		} {
-			files[strings.Repeat(composed, 100)] = "mine"
-			directory := t.TempDir()
-			writeTree(t, directory, files)
-			planned, _, err := artifacts.Plan(t.Context(), directory, held, inputs)
-			require.NoError(t, err, "%s: %q", name, recorded)
-			require.NoError(t, artifacts.Apply(t.Context(), planned), "%s: %q", name, recorded)
+			files[strings.Repeat(composed, count)] = "mine"
+			t.Run(fmt.Sprintf("%s/path %d", name, index), func(t *testing.T) {
+				t.Parallel()
+				directory := t.TempDir()
+				writeTree(t, directory, files)
+				_, lookupErr := os.Lstat(filepath.Join(directory, recorded))
+				if lookupErr == nil {
+					t.Skipf("this volume finds the owner's file under %q", recorded)
+				}
+				require.NotErrorIs(t, lookupErr, fs.ErrNotExist, "%q is refused for its name, not absent", recorded)
+				planned, _, err := artifacts.Plan(t.Context(), directory, held, inputs)
+				require.NoError(t, err, "%q", recorded)
+				require.NoError(t, artifacts.Apply(t.Context(), planned), "%q", recorded)
 
-			written, err := os.ReadFile(filepath.Join(directory, manifest.FileName))
-			require.NoError(t, err)
-			assert.Equal(t, map[string]string{"a.go": digestOf(marked("2"))}, manifestFiles(t, written), "%s: %q", name, recorded)
-			planned, findings, err := artifacts.Plan(t.Context(), directory, held, inputs)
-			require.NoError(t, err)
-			assert.True(t, artifacts.Describe(planned).NoOp, "%s: %q", name, recorded)
-			assert.Empty(t, findings, "%s: %q", name, recorded)
+				written, err := os.ReadFile(filepath.Join(directory, manifest.FileName))
+				require.NoError(t, err)
+				assert.Equal(t, map[string]string{"a.go": digestOf(marked("2"))}, manifestFiles(t, written), "%q", recorded)
+				planned, findings, err := artifacts.Plan(t.Context(), directory, held, inputs)
+				require.NoError(t, err)
+				assert.True(t, artifacts.Describe(planned).NoOp, "%q", recorded)
+				assert.Empty(t, findings, "%q", recorded)
+			})
 		}
 	}
 }
