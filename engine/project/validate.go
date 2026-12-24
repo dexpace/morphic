@@ -25,8 +25,9 @@ var ErrOverlappingRoots = errors.New("two targets have overlapping output roots"
 // TargetKey.Validate, every Output is non-empty and absolute, every Options a
 // JSON object, and no two roots overlap, which wraps ErrOverlappingRoots. Keys
 // are walked in byte order, and the roots then in order of their folded
-// segments, so the first refusal is one on every run. Plan is not refused
-// here: Build reports a policy's faults.
+// segments, so the first refusal is one on every run, and each key and root it
+// names is quoted bounded. Plan is not refused here: Build reports a policy's
+// faults.
 func Validate(project Project) error {
 	keys := slices.Sorted(maps.Keys(project.Targets))
 	for _, key := range keys {
@@ -34,7 +35,7 @@ func Validate(project Project) error {
 			return fmt.Errorf("project: target key %.64q: %w", key, err)
 		}
 		if err := checkTarget(project.Targets[key]); err != nil {
-			return fmt.Errorf("project: target %q: %w", key, err)
+			return fmt.Errorf("project: target %.64q: %w", key, err)
 		}
 	}
 	return checkRoots(project, keys)
@@ -64,7 +65,7 @@ func checkRoots(project Project, keys []emitters.TargetKey) error {
 			continue
 		}
 		first, second := min(outer.key, inner.key), max(outer.key, inner.key)
-		return fmt.Errorf("project: targets %q and %q, at %s and %s: %w", first, second,
+		return fmt.Errorf("project: targets %.64q and %.64q, at %s and %s: %w", first, second,
 			pathquote.Quote(project.Targets[first].Output), pathquote.Quote(project.Targets[second].Output), ErrOverlappingRoots)
 	}
 	return nil

@@ -121,7 +121,7 @@ func TestValidate_RefusesTheLeastPairOfKeysFirst(t *testing.T) {
 			"b": {Output: "/out/b", Options: jsontext.Value(`{}`)},
 			"a": {Output: "/out/a", Options: jsontext.Value(`{}`)},
 		}}
-		for range 16 {
+		for range 128 {
 			err := project.Validate(shared)
 			require.ErrorIs(t, err, project.ErrOverlappingRoots)
 			assert.ErrorContains(t, err, `targets "a" and "c"`)
@@ -145,12 +145,54 @@ func TestValidate_RefusesTheLeastPairOfKeysFirst(t *testing.T) {
 			}
 		}
 		shared := project.Project{Targets: targets}
-		for range 16 {
+		for range 128 {
 			err := project.Validate(shared)
 			require.ErrorIs(t, err, project.ErrOverlappingRoots)
 			assert.ErrorContains(t, err, `targets "b00" and "b01"`)
 		}
 	})
+}
+
+// TestValidate_FindsRootsThatSortApartAsStrings holds roots one inside another
+// to a refusal where a third sorts between them as a string: "-" sorts before
+// "/", so /sdk-x comes between /sdk and /sdk/go, which its segments do not.
+func TestValidate_FindsRootsThatSortApartAsStrings(t *testing.T) {
+	t.Parallel()
+	object := jsontext.Value(`{}`)
+	err := project.Validate(project.Project{Targets: map[emitters.TargetKey]project.Target{
+		"a": {Output: "/sdk", Options: object},
+		"b": {Output: "/sdk-x", Options: object},
+		"c": {Output: "/sdk/go", Options: object},
+	}})
+	require.ErrorIs(t, err, project.ErrOverlappingRoots)
+	assert.ErrorContains(t, err, `targets "a" and "c"`)
+}
+
+// TestValidate_QuotesAKeyBounded holds a key, however long and however valid,
+// to its first 64 characters in each refusal that names it.
+func TestValidate_QuotesAKeyBounded(t *testing.T) {
+	t.Parallel()
+	long, object := emitters.TargetKey(strings.Repeat("k", 4096)), jsontext.Value(`{}`)
+	quoted := strconv.Quote(strings.Repeat("k", 64))
+	for name, tc := range map[string]struct {
+		targets  map[emitters.TargetKey]project.Target
+		contains string
+	}{
+		"a key breaking the rule": {map[emitters.TargetKey]project.Target{long + "K": {Output: "/out", Options: object}},
+			"target key " + quoted},
+		"a target's fault": {map[emitters.TargetKey]project.Target{long: {Output: "out", Options: object}},
+			"target " + quoted + ": output"},
+		"two roots overlapping": {map[emitters.TargetKey]project.Target{
+			long: {Output: "/out", Options: object}, long + "k": {Output: "/out/go", Options: object},
+		}, "targets " + quoted + " and " + quoted},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			err := project.Validate(project.Project{Targets: tc.targets})
+			require.ErrorContains(t, err, tc.contains)
+			assert.Less(t, len(err.Error()), 1024, "no key is quoted whole")
+		})
+	}
 }
 
 // TestValidate_QuotesAnOutputBounded holds an output past the bound to its

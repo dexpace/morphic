@@ -178,7 +178,7 @@ func TestDecode_RefusesWhatIsNoProject(t *testing.T) {
 func TestDecode_RefusesTheLeastKeyFirst(t *testing.T) {
 	t.Parallel()
 	raw := withTargets(`{"zz":{"output":"","options":{}},"mm":{"output":"x","options":1},"aa":{"output":"","options":{}}}`)
-	for range 16 {
+	for range 128 {
 		_, _, err := project.Decode(raw, directory)
 		require.ErrorContains(t, err, `target "aa"`)
 	}
