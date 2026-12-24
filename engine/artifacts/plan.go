@@ -125,8 +125,8 @@ func checkPlanArguments(ctx context.Context, root string, generation emitters.Ge
 	if filepath.Clean(root) != root {
 		return errors.New("the output root is not clean")
 	}
-	if inputs.Doc == "" || inputs.Plan == "" || inputs.Emitter == "" || inputs.Config == "" {
-		return fmt.Errorf("an input is empty: %+v", inputs)
+	if err := manifest.CheckInputs(inputs); err != nil {
+		return err
 	}
 	// A Generation's fields are exported, so one built by hand meets the
 	// contract's rules here rather than in a write they forbid.

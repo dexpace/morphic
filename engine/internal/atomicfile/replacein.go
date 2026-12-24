@@ -79,7 +79,7 @@ func replaceIn(ctx context.Context, root *os.Root, name, temporary string, fill 
 		return fmt.Errorf("open its directory: %w", pathquote.WithoutPath(err))
 	}
 	err = replaceInDirectory(ctx, directory, filepath.Base(name), temporary, fill, operations)
-	return errors.Join(err, directory.Close())
+	return errors.Join(err, pathquote.WithoutPath(directory.Close()))
 }
 
 // checkCall refuses the rest of a call ReplaceIn cannot carry out before
@@ -88,9 +88,9 @@ func replaceIn(ctx context.Context, root *os.Root, name, temporary string, fill 
 func checkCall(ctx context.Context, base, temporary string, fill func(io.Writer) error) error {
 	switch {
 	case temporary == "." || !filepath.IsLocal(temporary) || filepath.Base(temporary) != temporary:
-		return fmt.Errorf("temporary name %q is not one segment", temporary)
+		return fmt.Errorf("temporary name %s is not one segment", pathquote.Quote(temporary))
 	case temporary == base:
-		return fmt.Errorf("temporary name %q is the output's own", temporary)
+		return fmt.Errorf("temporary name %s is the output's own", pathquote.Quote(temporary))
 	case fill == nil:
 		return errors.New("nothing to fill it with")
 	case ctx == nil:
@@ -109,17 +109,17 @@ func replaceInDirectory(ctx context.Context, directory *os.Root, base, temporary
 	}
 	created, err := operations.create(directory, temporary, permissions)
 	if err != nil {
-		return fmt.Errorf("create %q: %w", temporary, err)
+		return fmt.Errorf("create %s: %w", pathquote.Quote(temporary), pathquote.WithoutPath(err))
 	}
 	if err = fillAndClose(created, exists, permissions, fill); err != nil {
-		return errors.Join(err, directory.Remove(temporary))
+		return errors.Join(err, pathquote.WithoutPath(directory.Remove(temporary)))
 	}
 	// The last point a cancellation can stop the replace: the rename publishes.
 	if err = ctx.Err(); err != nil {
-		return errors.Join(err, directory.Remove(temporary))
+		return errors.Join(err, pathquote.WithoutPath(directory.Remove(temporary)))
 	}
 	if err = operations.rename(directory, temporary, base); err != nil {
-		return errors.Join(fmt.Errorf("rename %q over it: %w", temporary, pathquote.WithoutPath(err)), directory.Remove(temporary))
+		return errors.Join(fmt.Errorf("rename %s over it: %w", pathquote.Quote(temporary), pathquote.WithoutPath(err)), pathquote.WithoutPath(directory.Remove(temporary)))
 	}
 	return nil
 }
@@ -143,10 +143,10 @@ func modeOf(directory *os.Root, base string) (fs.FileMode, bool, error) {
 // close closes it too, the errors joined.
 func fillAndClose(created file, exists bool, permissions fs.FileMode, fill func(io.Writer) error) error {
 	if err := fillAndSync(created, exists, permissions, fill); err != nil {
-		return errors.Join(err, created.Close())
+		return errors.Join(err, pathquote.WithoutPath(created.Close()))
 	}
 	if err := created.Close(); err != nil {
-		return fmt.Errorf("close: %w", err)
+		return fmt.Errorf("close: %w", pathquote.WithoutPath(err))
 	}
 	return nil
 }
@@ -156,14 +156,14 @@ func fillAndClose(created file, exists bool, permissions fs.FileMode, fill func(
 func fillAndSync(created file, exists bool, permissions fs.FileMode, fill func(io.Writer) error) error {
 	if exists {
 		if err := created.Chmod(permissions); err != nil {
-			return fmt.Errorf("chmod: %w", err)
+			return fmt.Errorf("chmod: %w", pathquote.WithoutPath(err))
 		}
 	}
 	if err := fill(created); err != nil {
 		return err
 	}
 	if err := created.Sync(); err != nil {
-		return fmt.Errorf("sync: %w", err)
+		return fmt.Errorf("sync: %w", pathquote.WithoutPath(err))
 	}
 	return nil
 }

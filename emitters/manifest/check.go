@@ -68,7 +68,7 @@ func checkManifest(manifest Manifest) error {
 	if manifest.Options < 1 {
 		return fmt.Errorf("options version %d must be at least 1", manifest.Options)
 	}
-	if err := checkInputs(manifest.Inputs); err != nil {
+	if err := CheckInputs(manifest.Inputs); err != nil {
 		return err
 	}
 	seen := make(map[string]bool, len(manifest.Files))
@@ -87,7 +87,9 @@ func checkManifest(manifest Manifest) error {
 	return nil
 }
 
-func checkInputs(inputs Inputs) error {
+// CheckInputs returns nil if every field of inputs is non-empty, or an error
+// naming the first empty field without quoting any field's value.
+func CheckInputs(inputs Inputs) error {
 	if inputs.Doc == "" {
 		return errors.New("inputs.doc is empty")
 	}

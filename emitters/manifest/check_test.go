@@ -153,3 +153,28 @@ func TestDecode_TellsApartTheLongPathsItRefuses(t *testing.T) {
 	assert.Contains(t, user, `models/user.go" has invalid digest "none"`)
 	assert.NotEqual(t, user, order)
 }
+
+func TestCheckInputs_RefusesEmptyFields(t *testing.T) {
+	t.Parallel()
+	assert.NoError(t, manifest.CheckInputs(manifest.Inputs{Doc: "d", Plan: "p", Emitter: "e", Config: "c"}))
+
+	noisy := strings.Repeat("A", 200) + "\x1b[2J\ninjected"
+	for _, tc := range []struct {
+		inputs manifest.Inputs
+		name   string
+		want   string
+	}{
+		{name: "empty doc", inputs: manifest.Inputs{Plan: noisy, Emitter: "e", Config: "c"}, want: "inputs.doc is empty"},
+		{name: "empty plan", inputs: manifest.Inputs{Doc: noisy, Emitter: "e", Config: "c"}, want: "inputs.plan is empty"},
+		{name: "empty emitter", inputs: manifest.Inputs{Doc: noisy, Plan: "p", Config: "c"}, want: "inputs.emitter is empty"},
+		{name: "empty config", inputs: manifest.Inputs{Doc: noisy, Plan: "p", Emitter: "e"}, want: "inputs.config is empty"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := manifest.CheckInputs(tc.inputs)
+			require.EqualError(t, err, tc.want)
+			assert.NotContains(t, err.Error(), "AAAA")
+			assert.NotContains(t, err.Error(), "\x1b")
+		})
+	}
+}

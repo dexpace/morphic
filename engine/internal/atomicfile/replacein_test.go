@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/engine/internal/atomicfile"
+	"github.com/dexpace/morphic/pathquote"
 )
 
 // errStep is the cause a failing step of a test's double returns.
@@ -36,19 +37,28 @@ func openRoot(t *testing.T, directory string) *os.Root {
 // real file's own close still made, so the file is closed either way.
 type stubFailingFile struct {
 	atomicfile.File
+
+	err   error
 	fails string
+}
+
+func (f stubFailingFile) failure() error {
+	if f.err != nil {
+		return f.err
+	}
+	return errStep
 }
 
 func (f stubFailingFile) Chmod(mode fs.FileMode) error {
 	if f.fails == "chmod" {
-		return errStep
+		return f.failure()
 	}
 	return f.File.Chmod(mode)
 }
 
 func (f stubFailingFile) Sync() error {
 	if f.fails == "sync" {
-		return errStep
+		return f.failure()
 	}
 	return f.File.Sync()
 }
@@ -56,7 +66,7 @@ func (f stubFailingFile) Sync() error {
 func (f stubFailingFile) Close() error {
 	err := f.File.Close()
 	if f.fails == "close" {
-		return errStep
+		return f.failure()
 	}
 	return err
 }
@@ -64,13 +74,19 @@ func (f stubFailingFile) Close() error {
 // creatingFailing returns a creation that makes the real file and hands
 // back a double failing the step named.
 func creatingFailing(fails string) func(*os.Root, string, fs.FileMode) (atomicfile.File, error) {
+	return creatingFailingWith(fails, errStep)
+}
+
+// creatingFailingWith returns a creation that makes the real file and hands
+// back a double failing the step named with cause.
+func creatingFailingWith(fails string, cause error) func(*os.Root, string, fs.FileMode) (atomicfile.File, error) {
 	create, _ := atomicfile.DiskOperations()
 	return func(directory *os.Root, temporary string, permissions fs.FileMode) (atomicfile.File, error) {
 		created, err := create(directory, temporary, permissions)
 		if err != nil {
 			return nil, err
 		}
-		return stubFailingFile{File: created, fails: fails}, nil
+		return stubFailingFile{File: created, fails: fails, err: cause}, nil
 	}
 }
 
@@ -245,6 +261,7 @@ func TestReplaceIn_RefusesATemporaryNameSomethingHolds(t *testing.T) {
 
 			require.ErrorIs(t, err, fs.ErrExist)
 			assert.ErrorContains(t, err, `create ".ir.json.0": `)
+			assert.Equal(t, 1, strings.Count(err.Error(), ".ir.json.0"), "raw path from *fs.PathError is stripped: %v", err)
 			assert.False(t, filled)
 			assert.Equal(t, "old\n", contentOf(t, destination))
 			assert.Equal(t, "kept\n", contentOf(t, filepath.Join(directory, "kept")), "nothing is written through a link")
@@ -533,4 +550,103 @@ func TestReplaceIn_ReleasesItsHandles(t *testing.T) {
 			require.ErrorIs(t, created.Sync(), os.ErrClosed, "the temporary file is closed")
 		})
 	}
+}
+
+// TestReplaceIn_BoundsTemporaryNameAndStripsOSPaths pins that long temporary
+// names are bounded through pathquote.Quote and OS errors strip raw paths
+// through pathquote.WithoutPath across checkCall, creation, cleanup removal
+// and file operations.
+func TestReplaceIn_BoundsTemporaryNameAndStripsOSPaths(t *testing.T) {
+	t.Parallel()
+	longTemporary := "." + strings.Repeat("a", pathquote.MaxRunes+16) + ".0"
+	quoted := pathquote.Quote(longTemporary)
+
+	t.Run("invalid temporary names are bounded", func(t *testing.T) {
+		t.Parallel()
+		root := openRoot(t, t.TempDir())
+		nested := "dir/" + longTemporary
+
+		err := atomicfile.ReplaceIn(t.Context(), root, "ir.json", nested, writing("new\n"))
+		require.EqualError(t, err, fmt.Sprintf("temporary name %s is not one segment", pathquote.Quote(nested)))
+		assert.NotContains(t, err.Error(), longTemporary)
+
+		err = atomicfile.ReplaceIn(t.Context(), root, longTemporary, longTemporary, writing("new\n"))
+		require.EqualError(t, err, fmt.Sprintf("temporary name %s is the output's own", quoted))
+		assert.NotContains(t, err.Error(), longTemporary)
+	})
+
+	t.Run("existing temporary strips *fs.PathError path and bounds quote", func(t *testing.T) {
+		t.Parallel()
+		directory := t.TempDir()
+		seed(t, filepath.Join(directory, longTemporary), "owner's\n", 0o644)
+
+		err := atomicfile.ReplaceIn(t.Context(), openRoot(t, directory), "ir.json", longTemporary, writing("new\n"))
+		require.ErrorIs(t, err, fs.ErrExist)
+		assert.ErrorContains(t, err, fmt.Sprintf("create %s: ", quoted))
+		assert.NotContains(t, err.Error(), longTemporary, "raw temporary path from OpenFile is stripped")
+	})
+
+	t.Run("cleanup removal strips *fs.PathError path", func(t *testing.T) {
+		t.Parallel()
+		create, _ := atomicfile.DiskOperations()
+		refusedRename := func(*os.Root, string, string) error { return errStep }
+		for _, tc := range []struct {
+			end      func(cancel context.CancelFunc) error
+			cause    error
+			name     string
+			wantText string
+		}{
+			{name: "fill fails", end: func(context.CancelFunc) error { return errFill }, cause: errFill},
+			{name: "context ends", end: func(cancel context.CancelFunc) error { cancel(); return nil }, cause: context.Canceled},
+			{name: "rename fails", end: func(context.CancelFunc) error { return nil }, cause: errStep, wantText: fmt.Sprintf("rename %s over it: ", quoted)},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				ctx, cancel := context.WithCancel(t.Context())
+				t.Cleanup(cancel)
+				directory := t.TempDir()
+				fill := func(io.Writer) error {
+					require.NoError(t, os.Remove(filepath.Join(directory, longTemporary)))
+					return tc.end(cancel)
+				}
+
+				err := atomicfile.ReplaceInWith(ctx, openRoot(t, directory), "ir.json", longTemporary, fill, create, refusedRename)
+				require.ErrorIs(t, err, tc.cause)
+				require.ErrorIs(t, err, fs.ErrNotExist)
+				if tc.wantText != "" {
+					assert.ErrorContains(t, err, tc.wantText)
+				}
+				assert.NotContains(t, err.Error(), longTemporary, "raw temporary path from Remove is stripped")
+			})
+		}
+	})
+
+	t.Run("file operations strip *fs.PathError path", func(t *testing.T) {
+		t.Parallel()
+		_, rename := atomicfile.DiskOperations()
+		for _, tc := range []struct {
+			fill      func(io.Writer) error
+			cause     error
+			name      string
+			fails     string
+			operation string
+		}{
+			{name: "chmod", fails: "chmod", operation: "chmod", fill: writing("new\n"), cause: errStep},
+			{name: "sync", fails: "sync", operation: "sync", fill: writing("new\n"), cause: errStep},
+			{name: "close", fails: "close", operation: "close", fill: writing("new\n"), cause: errStep},
+			{name: "close after fill failure", fails: "close", operation: "close", fill: func(io.Writer) error { return errFill }, cause: errFill},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				directory := t.TempDir()
+				seed(t, filepath.Join(directory, "ir.json"), "old\n", 0o640)
+				pathErr := &fs.PathError{Op: tc.operation, Path: longTemporary, Err: errStep}
+
+				err := atomicfile.ReplaceInWith(t.Context(), openRoot(t, directory), "ir.json", longTemporary, tc.fill, creatingFailingWith(tc.fails, pathErr), rename)
+				require.ErrorIs(t, err, tc.cause)
+				require.ErrorIs(t, err, errStep)
+				assert.NotContains(t, err.Error(), longTemporary, "raw temporary path from %s is stripped", tc.operation)
+			})
+		}
+	})
 }

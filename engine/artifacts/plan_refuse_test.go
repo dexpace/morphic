@@ -117,13 +117,13 @@ func TestPlan_RefusesWhatItsCallerMustNotHandIt(t *testing.T) {
 		{name: "root with repeated slash", root: "/a//sdk", held: held, inputs: inputs, contains: "not clean"},
 		{name: "no target", root: testRoot, held: emitters.Generation{}, inputs: inputs, contains: `plan "" under "/sdk": target key: segment "" is empty`},
 		{name: "no document digest", root: testRoot, held: held,
-			inputs: manifest.Inputs{Plan: "p", Emitter: "e", Config: "c"}, contains: "an input is empty"},
+			inputs: manifest.Inputs{Plan: "p", Emitter: "e", Config: "c"}, contains: "inputs.doc is empty"},
 		{name: "no plan version", root: testRoot, held: held,
-			inputs: manifest.Inputs{Doc: "d", Emitter: "e", Config: "c"}, contains: "an input is empty"},
+			inputs: manifest.Inputs{Doc: "d", Emitter: "e", Config: "c"}, contains: "inputs.plan is empty"},
 		{name: "no emitter", root: testRoot, held: held,
-			inputs: manifest.Inputs{Doc: "d", Plan: "p", Config: "c"}, contains: "an input is empty"},
+			inputs: manifest.Inputs{Doc: "d", Plan: "p", Config: "c"}, contains: "inputs.emitter is empty"},
 		{name: "no configuration digest", root: testRoot, held: held,
-			inputs: manifest.Inputs{Doc: "d", Plan: "p", Emitter: "e"}, contains: "an input is empty"},
+			inputs: manifest.Inputs{Doc: "d", Plan: "p", Emitter: "e"}, contains: "inputs.config is empty"},
 		{name: "two artifacts at one path", root: testRoot, inputs: inputs, held: handBuilt(
 			emitters.Artifact{Path: "a.go", Content: []byte("one"), Header: emitters.HeaderNone},
 			emitters.Artifact{Path: "a.go", Content: []byte("two"), Header: emitters.HeaderNone},
@@ -145,6 +145,21 @@ func TestPlan_RefusesWhatItsCallerMustNotHandIt(t *testing.T) {
 			assert.Empty(t, memory.calls, "nothing was read")
 		})
 	}
+	t.Run("oversized input with control characters is not echoed", func(t *testing.T) {
+		t.Parallel()
+		memory := newFakeMemoryVolume(false)
+		noisy := strings.Repeat("A", 200) + "\x1b[2J\ninjected"
+		_, findings, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, held, manifest.Inputs{
+			Doc: noisy, Emitter: "e", Config: "c",
+		})
+		require.EqualError(t, err, `plan "go" under "/sdk": inputs.plan is empty`)
+		assert.NotContains(t, err.Error(), "AAAA")
+		assert.NotContains(t, err.Error(), "\x1b")
+		assert.NotContains(t, err.Error(), "\n")
+		assert.NotContains(t, err.Error(), "injected")
+		assert.Nil(t, findings)
+		assert.Empty(t, memory.calls, "nothing was read")
+	})
 }
 
 // faultRoot returns a root that makes planning call every method of its
@@ -178,9 +193,9 @@ func TestPlan_ReportsEachFailureOfTheDisk(t *testing.T) {
 			for call := 1; call <= clean.calls[method]; call++ {
 				memory := faultRoot(t, kind.joins)
 				memory.fail[method] = call
-				planned, findings, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, held, inputs)
-				require.ErrorIs(t, err, errInjected, "%s: %s call %d", kind.name, method, call)
-				assert.Contains(t, err.Error(), testRoot)
+				planned, findings, planErr := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, held, inputs)
+				require.ErrorIs(t, planErr, errInjected, "%s: %s call %d", kind.name, method, call)
+				assert.Contains(t, planErr.Error(), testRoot)
 				if method != "Open" {
 					assert.Equal(t, memory.calls["Open"], memory.calls["FileClose"], "%s: %s call %d", kind.name, method, call)
 				}
@@ -202,9 +217,9 @@ func TestPlan_StopsWhenItsContextIsDone(t *testing.T) {
 	require.Greater(t, counted.Calls, 2)
 	for left := range counted.Calls {
 		cancelled := &ctxtest.Countdown{Context: context.Background(), Left: left}
-		_, findings, err := artifacts.PlanOn(cancelled, faultRoot(t, true).opener(), testRoot, held, inputs)
-		require.ErrorIs(t, err, context.Canceled, "cancelled after %d checks", left)
-		assert.True(t, strings.HasPrefix(err.Error(), `plan "go" under "/sdk": `), "cancelled after %d checks: %v", left, err)
+		_, findings, planErr := artifacts.PlanOn(cancelled, faultRoot(t, true).opener(), testRoot, held, inputs)
+		require.ErrorIs(t, planErr, context.Canceled, "cancelled after %d checks", left)
+		assert.True(t, strings.HasPrefix(planErr.Error(), `plan "go" under "/sdk": `), "cancelled after %d checks: %v", left, planErr)
 		assert.Nil(t, findings)
 	}
 }

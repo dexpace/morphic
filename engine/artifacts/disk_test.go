@@ -225,7 +225,7 @@ func TestApply_OnDiskNamesEachPathOnceWithinItsBound(t *testing.T) {
 		return stubOccupiedTemporary{Volume: opened, root: rootPath}, openErr
 	}, artifacts.CreateRoot, plan)
 	assert.EqualError(t, err, `apply "go" under `+pathquote.Quote(root)+": write "+pathquote.Quote(long+"/f.txt")+
-		`: create ".f.txt0": openat .f.txt0: file exists`)
+		`: create ".f.txt0": openat: file exists`)
 }
 
 // absentRoot opens no root, as where nothing exists at its path.
