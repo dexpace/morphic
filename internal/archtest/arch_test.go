@@ -637,11 +637,12 @@ var rules = map[string][]string{
 	// emitters/symbol (docs/emitters/packages.md).
 	"emitters/manifest": {module + "/jsonerror", module + "/pathfold", module + "/pathquote"},
 	// The plan every emitter reads, derived once for all of them. It reaches ir,
-	// the facts derived from it and the strict reading its policy's
-	// configuration is decoded by, and nothing else, so it cannot read a
-	// target's naming data, a runtime policy or a target
+	// the facts derived from it, the strict reading its policy's configuration
+	// is decoded by, and jsonerror, which words a document that does not encode,
+	// and nothing else, so it cannot read a target's naming data, a runtime
+	// policy or a target
 	// (docs/emitters/plan/plan-or-refine.md).
-	"emitters/plan": {module + "/ir", module + "/ir/irfacts", module + "/emitters/options"},
+	"emitters/plan": {module + "/ir", module + "/ir/irfacts", module + "/jsonerror", module + "/emitters/options"},
 	// The strict reading every configuration shares
 	// (docs/emitters/contract/options.md). It reaches ir, whose findings carry
 	// a configuration's upgrade report, pathquote, which quotes a pointer, and
