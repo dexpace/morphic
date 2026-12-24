@@ -80,24 +80,34 @@ func TestDefaultPolicy_RefusesAVersionItDoesNotHold(t *testing.T) {
 	assert.Equal(t, plan.Policy{}, got)
 }
 
+// TestDecodePolicy_ReadsAConfigurationOverItsVersionsDefaults holds a
+// configuration stating the last version to that version's defaults with the
+// members it states in their place, and one stating a later version, no
+// version or a member the policy lacks to its refusal. It reads the last
+// version from the schema, so a version added there fails its own golden alone.
 func TestDecodePolicy_ReadsAConfigurationOverItsVersionsDefaults(t *testing.T) {
 	t.Parallel()
-	got, stated, report, err := plan.DecodePolicy([]byte(`{"version":1,"openEnums":false,"strictExclusive":true}`))
+	last := plan.PolicyVersions()
+	want, err := plan.DefaultPolicy(last)
 	require.NoError(t, err)
-	assert.Equal(t, 1, stated)
+	want.OpenEnums, want.StrictExclusive = !want.OpenEnums, !want.StrictExclusive
+	got, stated, report, err := plan.DecodePolicy(fmt.Appendf(nil, `{"version":%d,"openEnums":%t,"strictExclusive":%t}`,
+		last, want.OpenEnums, want.StrictExclusive))
+	require.NoError(t, err)
+	assert.Equal(t, last, stated)
 	assert.Empty(t, report)
-	assert.Equal(t, plan.Policy{OpenUnions: true, StrictExclusive: true, ProtocolEffects: true}, got)
+	assert.Equal(t, want, got)
 
-	for raw, want := range map[string]error{
-		`{}`:                              options.ErrInvalidVersion,
-		`{"openUnions":true}`:             options.ErrInvalidVersion,
-		`{"version":2}`:                   options.ErrNewerVersion,
-		`{"version":1,"openEnums":null}`:  options.ErrNullMember,
-		`{"version":1,"firstPage":1}`:     json.ErrUnknownName,
-		`{"version":1,"OpenEnums":false}`: json.ErrUnknownName,
+	for raw, refusal := range map[string]error{
+		`{}`:                                  options.ErrInvalidVersion,
+		`{"openUnions":true}`:                 options.ErrInvalidVersion,
+		fmt.Sprintf(`{"version":%d}`, last+1): options.ErrNewerVersion,
+		`{"version":1,"openEnums":null}`:      options.ErrNullMember,
+		`{"version":1,"firstPage":1}`:         json.ErrUnknownName,
+		`{"version":1,"OpenEnums":false}`:     json.ErrUnknownName,
 	} {
 		got, stated, report, err = plan.DecodePolicy([]byte(raw))
-		require.ErrorIs(t, err, want, raw)
+		require.ErrorIs(t, err, refusal, raw)
 		assert.Zero(t, stated, raw)
 		assert.Empty(t, report, raw)
 		assert.Equal(t, plan.Policy{}, got, raw)

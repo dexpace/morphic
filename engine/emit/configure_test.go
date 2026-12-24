@@ -212,9 +212,9 @@ func TestConfigure_ReportsEachTargetsLifecycleThenItsUpgradeReport(t *testing.T)
 	}
 	assert.Empty(t, cmp.Diff(want, configured.Diagnostics()), "(-want +got)")
 
-	held := configured.Diagnostics()
-	held[0].Code = "written"
-	assert.Empty(t, cmp.Diff(want, configured.Diagnostics()), "Findings returns a copy (-want +got)")
+	returned := configured.Diagnostics()
+	returned[0].Code = "written"
+	assert.Empty(t, cmp.Diff(want, configured.Diagnostics()), "Diagnostics returns a copy (-want +got)")
 }
 
 // TestConfigure_QuotesACallersKeyBounded holds the keys a caller names, and

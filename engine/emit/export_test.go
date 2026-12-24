@@ -19,4 +19,4 @@ func RunBuiltBy(ctx context.Context, bound BoundTargets, document *ir.Document,
 }
 
 // Policy returns the policy bound builds its plan under.
-func (c BoundTargets) Policy() plan.Policy { return c.policy }
+func (b BoundTargets) Policy() plan.Policy { return b.policy }
