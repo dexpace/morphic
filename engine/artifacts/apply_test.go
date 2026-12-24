@@ -60,7 +60,10 @@ func busyGeneration() map[string]string {
 func TestApply_CarriesOutEveryStep(t *testing.T) {
 	t.Parallel()
 	memory := busyRoot(t)
-	require.NoError(t, applyOn(context.Background(), memory, plannedOver(t, memory, busyGeneration())))
+	plan := plannedOver(t, memory, busyGeneration())
+	closed := memory.calls["Close"]
+	require.NoError(t, applyOn(context.Background(), memory, plan))
+	assert.Equal(t, closed+1, memory.calls["Close"], "a finished run closes the root it opened")
 
 	want := map[string]string{
 		manifest.FileName: "", "kept.go": marked("1"), "docs": marked("2"), "new": "", "new/deeper": "",
@@ -173,6 +176,30 @@ func TestApply_RefusesARootChangedSinceItsPlan(t *testing.T) {
 			require.ErrorIs(t, err, artifacts.ErrRootChanged)
 			assert.Equal(t, before, memory.key(), "step 1 writes nothing")
 			assert.Equal(t, closed+1, memory.calls["Close"], "a refused run closes the root it opened")
+		})
+	}
+}
+
+// TestApply_RefusesAReservedFileRewrittenSinceItsPlan holds each file the engine
+// keeps at the root, a manifest, a pending manifest and the temporary file of
+// either, to the bytes planning read there: another run's record or its
+// owner's file put in its place is left as it is.
+func TestApply_RefusesAReservedFileRewrittenSinceItsPlan(t *testing.T) {
+	t.Parallel()
+	recorded := map[string][]string{"kept.go": {marked("0")}}
+	for name, rewritten := range map[string]string{
+		manifest.FileName: manifestOf(t, nil), manifest.PendingName: pendingOf(t, nil), manifest.PendingTemporaryName: "mine",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			memory := busyRoot(t).put(manifest.PendingName, pendingOf(t, recorded))
+			plan := plannedOver(t, memory, busyGeneration())
+			memory.put(name, rewritten)
+			err := applyOn(t.Context(), memory, plan)
+			require.ErrorIs(t, err, artifacts.ErrRootChanged)
+			require.ErrorContains(t, err, strconv.Quote(name)+" no longer holds what was read there")
+			assert.Zero(t, memory.operations, "step 1 writes nothing")
+			assert.Equal(t, rewritten, string(memory.entries[name].content))
 		})
 	}
 }

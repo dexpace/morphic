@@ -339,6 +339,43 @@ func TestApply_LeavesNoPendingManifestAPowerLossBringsBack(t *testing.T) {
 	}
 }
 
+// TestApply_PassesOverADirectoryGoneBeforeItIsSynced holds a directory whose
+// changes a cut run may have left unsynced, removed since step 1 found it or a
+// file put in its place, to no error before the pending manifest lands: its going
+// is a change in the root, which is synced with that manifest, and the run
+// finishes with nothing of its owner's lost.
+func TestApply_PassesOverADirectoryGoneBeforeItIsSynced(t *testing.T) {
+	t.Parallel()
+	for name, replaced := range map[string]bool{"gone": false, "a file in its place": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			memory := newFakeMemoryVolume(false).put("lib/a.go", marked("0"))
+			memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"lib/a.go": {marked("0")}}))
+			held := map[string]string{"b.go": "1"}
+			plan := plannedOver(t, memory, held)
+			require.Equal(t, []string{".", "lib"}, artifacts.Describe(plan).SyncBeforePending)
+
+			var asked int
+			removing := &stubHookedVolume{fakeMemoryVolume: memory, before: func(method, name string) {
+				if method != "Sync" || name != "lib" {
+					return
+				}
+				asked++
+				delete(memory.entries, "lib/a.go")
+				delete(memory.entries, "lib")
+				if replaced {
+					memory.put("lib", "mine")
+				}
+			}}
+			require.NoError(t, artifacts.ApplyOn(t.Context(), removing.opener(), refuseToCreate, plan))
+			assert.Equal(t, 1, asked, "the directory went as the run came to sync it")
+			assert.Equal(t, marked("1"), string(memory.entries["b.go"].content))
+			assert.Equal(t, replaced, string(memory.entries["lib"].content) == "mine")
+			assert.True(t, artifacts.Describe(plannedOver(t, memory, held)).NoOp, "the run after it does nothing")
+		})
+	}
+}
+
 // TestApply_WritesNothingWhereItCannotSyncWhatItRead holds a sync before the
 // pending manifest lands, failing, to an error naming it with the earlier
 // pending manifest left as it was, so no record forgets a digest a power loss

@@ -223,6 +223,60 @@ func TestPlan_NamesWhatIsAtATemporaryName(t *testing.T) {
 	assert.Equal(t, []string{wouldOverwrite + "models/a.go"}, placed(findings), "a run that changes nothing once its owner moves Models needs no name")
 }
 
+// TestPlan_TakesALeftoverOnlyBesideAPathThePendingManifestRecords holds a file at
+// the temporary name in a directory the manifest alone records a path in to its
+// owner, whatever a pending manifest records elsewhere: the interrupted run wrote
+// nothing there, so the plan is refused, naming the file and reading none of it,
+// where the one it could have left beside a.go is read and pruned.
+func TestPlan_TakesALeftoverOnlyBesideAPathThePendingManifestRecords(t *testing.T) {
+	t.Parallel()
+	const saved = "lib/" + manifest.TemporaryName
+	one := marked("1")
+	for _, kind := range volumes {
+		memory := newFakeMemoryVolume(kind.joins)
+		rootTracking(map[string]string{"a.go": one, "lib/b.go": one}, map[string]string{"a.go": one, "lib/b.go": one})(t, memory)
+		memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {one}}))
+		memory.put(manifest.TemporaryName, "half a wri").put(saved, "mine")
+		var opened []string
+		hooked := &stubHookedVolume{fakeMemoryVolume: memory, before: func(method, name string) {
+			if method == "Open" && filepath.Base(name) == manifest.TemporaryName {
+				opened = append(opened, name)
+			}
+		}}
+		planned, findings, err := artifacts.PlanOn(t.Context(), hooked.opener(), testRoot, generationHolding(map[string]string{"a.go": "2", "lib/b.go": "1"}), inputs)
+		require.NoError(t, err, kind.name)
+		assert.Equal(t, []string{wouldOverwrite + saved}, placed(findings), kind.name)
+		assert.Equal(t, []string{manifest.TemporaryName}, opened, "%s: its owner's file is not read", kind.name)
+		require.NoError(t, applyOn(t.Context(), memory, planned), kind.name)
+		assert.Equal(t, "mine", string(memory.entries[saved].content), kind.name)
+	}
+}
+
+// TestPlan_NamesATemporaryNameTwoPathsReachOnce holds the one file at the
+// temporary name of a directory a rename reaches under two names, on a volume
+// that joins them, to one finding, beside the one for the directory it keeps.
+func TestPlan_NamesATemporaryNameTwoPathsReachOnce(t *testing.T) {
+	t.Parallel()
+	one := marked("1")
+	memory := newFakeMemoryVolume(true).put("Lib/"+manifest.TemporaryName, "mine")
+	rootTracking(map[string]string{"Lib/a.go": one}, map[string]string{"Lib/a.go": one})(t, memory)
+	_, findings := planOn(t, memory, generationHolding(map[string]string{"lib/a.go": "2"}))
+	assert.Equal(t, []string{wouldOverwrite + "Lib/" + manifest.TemporaryName, wouldOverwrite + "lib/a.go"}, placed(findings))
+}
+
+// TestPlan_NeedsNoTemporaryNameForACollidingDirectoryAlone holds a root up to
+// date but for its owner's directory at a colliding path to the finding for that
+// directory alone: nothing tracks it, so the plan drops nothing there, and a run
+// that changes nothing once its owner moves it needs no temporary name.
+func TestPlan_NeedsNoTemporaryNameForACollidingDirectoryAlone(t *testing.T) {
+	t.Parallel()
+	one := marked("1")
+	memory := newFakeMemoryVolume(false).put("A.go/notes.txt", "mine").put(manifest.TemporaryName, "mine")
+	rootTracking(map[string]string{"a.go": one}, map[string]string{"a.go": one})(t, memory)
+	_, findings := planOn(t, memory, generationHolding(map[string]string{"a.go": "1"}))
+	assert.Equal(t, []string{wouldOverwrite + "a.go"}, placed(findings))
+}
+
 // TestApply_MindsATemporaryNameBesideACollidingFileItPrunes holds the directory
 // of an untracked file at a colliding path, which the plan prunes and its pending
 // manifest records, to the rule of every directory that manifest records a path
