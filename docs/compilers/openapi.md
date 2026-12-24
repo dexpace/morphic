@@ -70,8 +70,7 @@ Retired from the rules, and renamed where met: *stand*, in every sense, for a li
 *voice*; *claim* and *ledger*, for pending keep; *elect*, *beat*, *winner*, *loser* and *keeper*, for
 chosen and passed over; *meet* and *join*, for intersection; *silent* and *inert*, for says
 nothing; *verdict* outside the harness, for answer; and *reach* in the sense of scope, for keyword
-scope. Diagnostic codes, rule keys and code names retain the words they have. The list binds these
-rules and the code under `compilers/openapi`: elsewhere each word is an ordinary one.
+scope. Diagnostic codes, rule keys and code names retain the words they have.
 
 ## 1. Reading a document
 
