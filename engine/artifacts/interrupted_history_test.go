@@ -287,17 +287,21 @@ func (h *randomHistory) run(generation emitters.Generation, cut int, ownerActs f
 	h.volume.cut, h.volume.operations = cut, 0
 	err = artifacts.ApplyOn(h.testingT.Context(), h.volume.opener(), refuseToCreate, planned)
 	h.volume.cut = 0
-	event := fmt.Sprintf("a run of %v after %d operations: %v; it found %v", generationText(generation), h.volume.operations, err, placed(findings))
-	h.events = append(h.events, event)
+	ended := "finished"
 	switch {
 	case planned.Refused():
+		ended = "refused"
 		h.refusals++
 	case errors.Is(err, errCut):
+		ended = "cut"
 		h.cuts++
 	case acted && errors.Is(err, artifacts.ErrRootChanged):
+		ended = "stopped, the root changed"
 	case err != nil:
+		ended = "failed"
 		h.testingT.Errorf("the run failed: %v", err)
 	}
+	h.events = append(h.events, fmt.Sprintf("a run of %s: %s after %d operations, finding %v", generationText(generation), ended, h.volume.operations, placed(findings)))
 	for stored, entry := range h.saved {
 		if now, stands := h.volume.entries[stored]; !stands || entryText(now) != entryText(entry) || now.mode != entry.mode {
 			h.testingT.Errorf("what its owner saved at %s is gone", stored)
@@ -405,6 +409,9 @@ func (h *randomHistory) assertNothingCollides(stored string) {
 
 // generationText names a generation's paths and contents.
 func generationText(generation emitters.Generation) string {
+	if len(generation.Artifacts) == 0 {
+		return "no file"
+	}
 	files := make([]string, 0, len(generation.Artifacts))
 	for _, artifact := range generation.Artifacts {
 		files = append(files, artifact.Path+"="+strconv.Quote(string(artifact.Content)))

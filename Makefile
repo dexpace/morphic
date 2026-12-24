@@ -212,17 +212,19 @@ cases:
 
 # Every sequence of interrupted writes over the model's scenarios: each run cut
 # two runs deep on the modelled volumes, and one deep on the disk, where the
-# gate's coverage run sweeps the modelled volumes one run deep alone. It fails
-# unless both sweeps ran and passed, so a disk sweep that skips, as it does
-# without -full, fails it too. tee writes the output to stderr as it comes, so a
-# run stopped short has said how far it got, and hands it on to be judged.
+# gate's coverage run sweeps the modelled volumes one run deep alone; and more of
+# the random histories of runs, cuts, an owner's saves and power losses than the
+# gate draws. It fails unless both sweeps and the histories ran and passed, so a
+# disk sweep that skips, as it does without -full, fails it too. tee writes the
+# output to stderr as it comes, so a run stopped short has said how far it got,
+# and hands it on to be judged.
 interrupted:
 	@out="$$({ $(GO) test ./engine/artifacts -run 'TestInterrupted_' -full -count=1 -timeout 15m -v 2>&1 || \
 		echo "interrupted: go test failed"; } | tee -a /dev/stderr)"; \
 	if printf '%s\n' "$$out" | grep -q '^interrupted: '; then exit 1; fi; \
-	for sweep in TestInterrupted_EveryCutPointHeals TestInterrupted_EveryCutPointHealsOnTheDisk; do \
-		if ! printf '%s\n' "$$out" | grep -q "^--- PASS: $$sweep "; then \
-			echo "interrupted: $$sweep did not run and pass" >&2; \
+	for held in TestInterrupted_EveryCutPointHeals TestInterrupted_EveryCutPointHealsOnTheDisk TestInterrupted_EveryRandomHistoryRecovers; do \
+		if ! printf '%s\n' "$$out" | grep -q "^--- PASS: $$held "; then \
+			echo "interrupted: $$held did not run and pass" >&2; \
 			exit 1; \
 		fi; \
 	done

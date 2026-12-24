@@ -200,41 +200,70 @@ Run a single test with `go test ./ir -run TestName`. Beyond that:
 
 - **Interrupted writes.** `go test ./engine/artifacts`, in the gate, runs every scenario of the
   planning model over every root, on three modelled volumes, one run cut after each operation it
-  makes, and holds the runs after it to healing the root; `make interrupted`, which the nightly job
-  runs on `main`, cuts two runs and sweeps a disk too. When either fails, or the nightly job opens
-  `ci: the nightly interrupted-write sweep fails on main`, the failing subtest names the volume and
-  the scenario, and each line under it a sequence that ended wrong: the root it began from, the runs,
-  each a generation of the scenario by its label and the operation it was cut after, then the
-  generation that should have healed it, and what was left. `root "empty", (2 cut 5)(1 cut 4) then 1`
-  is generation 2 cut after its fifth operation, then 1 after its fourth, then 1 run whole, twice.
+  makes, and holds the runs after it to recovering the root. Beside that sweep it draws random
+  histories of runs, cuts, an owner's saves and power losses. `make interrupted`, which the nightly
+  job runs on `main`, cuts two runs, sweeps a disk too and draws more histories. When either fails,
+  or the nightly job opens `ci: the nightly interrupted-write sweep fails on main`, the failing test
+  says which of the two it was.
+
+  Under `TestInterrupted_EveryCutPointHeals`, or its twin on the disk, the failing subtest names the
+  volume and the scenario, and each line under it a sequence that ended wrong: the root it began
+  from, the runs, each a generation of the scenario by its label and the operation it was cut after,
+  then the generation that should have recovered it, and what was left.
+  `root "empty", (2 cut 5)(1 cut 4) then 1` is generation 2 cut after its fifth operation, then 1
+  after its fourth, then 1 run whole, twice.
 
   A run that is not cut shows its label alone. A line naming no cut reports a fault that needs no
   interruption, in what planning decides or applying does on an ordinary run. Where applying leaves
-  its pending manifest behind, the scenario `change, add, drop` prints these two among its lines:
+  its pending manifest behind, the scenario `change, add, drop` prints these among its lines:
 
   ```text
   root "empty", uninterrupted 1: a pending manifest left
+  root "empty", (1): a run left 8 trees to cut it at, where its plan takes 9 operations or more
   root "empty", (2) then 1: a pending manifest left
   ```
 
-  The first is generation 1 run whole over the root, with no run before it. The second is generation
-  2 run whole, then 1. Read such lines first, since the same fault shows again in lines naming a cut.
-  A line with no `then`, as in `root "empty", (1 cut 5)(2): a run reports what the uninterrupted one
-  does not`, is about the last run it names, here one of generation 2: it was refused or reported a
-  file edited, where the same runs with none cut do neither.
+  The first is generation 1 run whole over the root, with no run before it. The second is the same
+  run, which made an operation fewer than its plan asks for, here the removal of that manifest: a
+  sweep has no more places to cut a run at than it makes operations, so where no line beside it says
+  what is left undone, the modelled volume fails to record one. The third is generation 2 run whole,
+  then 1. Read such lines first, since the same fault shows again in lines naming a cut. A line with
+  no `then`, as in `root "empty", (1 cut 5)(2): a run reports what the uninterrupted one does not`,
+  is about the last run it names, here one of generation 2: it was refused or reported a file
+  edited, where the same runs with none cut do neither.
 
-  Rerun the scenario, which takes seconds:
+  Rerun the scenario, which takes seconds, with `-full` where a line names two cut runs:
 
   ```bash
-  go test ./engine/artifacts -run 'TestInterrupted_EveryCutPointHeals/joins_none/change,_add,_drop$' -full -v
+  go test ./engine/artifacts -run 'TestInterrupted_EveryCutPointHeals$/joins_none/change,_add,_drop$'
   ```
 
-  No record excuses a sequence: the fault is in what planning decides or in the order applying does
-  it, never the model's to accept. Find the first run whose plan is wrong, add its root and
-  generation as a row of `TestPlan_JudgesEachPathByTheRules`, or a records test where the pending
-  manifest lost what the next run needed, and fix it there, by the rules in
-  `docs/emitters/write-integrate.md`. The sweep is what shows a rule complete, so run it with
-  `-full` before relying on a change to either half.
+  Under `TestInterrupted_EveryRandomHistoryRecovers` the subtest names the volume, and the lines
+  above `seed N:` say what went wrong at the end of the history below it, one event a line: a run by
+  its files, how it ended and after how many operations, and what it found; what its owner saved or
+  deleted; and what a power loss left. Where applying leaves its pending manifest behind, the first
+  history on the volume `joins_none` fails, and this is how its report opens:
+
+  ```text
+  the run after it did something: []
+  seed 0:
+  its owner saves A/a/B, mode ----------
+  a run of b/b/b="0": finished after 8 operations, finding [engine/first-generation]
+  ```
+
+  Every draw follows from the seed, so the volume run again stops at the same history, with `-full`
+  where N is past those the gate draws:
+
+  ```bash
+  go test ./engine/artifacts -run 'TestInterrupted_EveryRandomHistoryRecovers/joins_none$'
+  ```
+
+  No record excuses a sequence or a history: the fault is in what planning decides or in the order
+  applying does it, never the model's to accept. Find the first run whose plan is wrong, add its
+  root and generation as a row of `TestPlan_JudgesEachPathByTheRules`, or a records test where the
+  pending manifest lost what the next run needed, and fix it there, by the rules in
+  `docs/emitters/write-integrate.md`. The sweep and the histories are what show a rule complete, so
+  run `make interrupted` before relying on a change to either half.
 
 - **Fuzzing.** `make fuzz` runs every fuzz target for 5s each (`make fuzz FUZZTIME=5m` for a
   longer search). One target runs on its own with, for example,

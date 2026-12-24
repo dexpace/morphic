@@ -156,17 +156,17 @@ func (r *sweepRuns) run(t *testing.T, start *fakeMemoryVolume, index int, held m
 	return ran
 }
 
-// requireEachOperation holds a finished run to having left a tree for each
-// operation its plan takes, so a sweep that records too few cuts nowhere fails:
-// each file is a temporary file and a rename, either manifest among them, each
-// prune a removal, and so is the pending manifest's.
-func requireEachOperation(t *testing.T, ran sweepRun) {
-	t.Helper()
-	if ran.status != statusDone || ran.plan.NoOp {
-		return
-	}
+// operationsMissing returns a finding where a finished run left fewer trees than
+// its plan takes operations, which has a sweep cut it at fewer places than it
+// can be cut: each file is a temporary file and a rename, either manifest among
+// them, each prune a removal, and so is the pending manifest's.
+func operationsMissing(ran sweepRun) []string {
 	const manifests = 2
-	require.GreaterOrEqual(t, len(ran.points), 2*(len(ran.plan.Writes)+manifests)+len(ran.plan.Prunes)+1, "a tree for each operation")
+	least := 2*(len(ran.plan.Writes)+manifests) + len(ran.plan.Prunes) + 1
+	if ran.status != statusDone || ran.plan.NoOp || len(ran.points) >= least {
+		return nil
+	}
+	return []string{fmt.Sprintf("a run left %d trees to cut it at, where its plan takes %d operations or more", len(ran.points), least)}
 }
 
 // nextLevel runs each generation over each state of level, cut after each
@@ -188,9 +188,9 @@ func (at sweep) nextLevel(t *testing.T, runs sweepRunner, level map[string]swept
 		state := level[key]
 		for index, held := range at.generations {
 			ran, oracle := runs.run(t, state.volume, index, held), runs.run(t, state.oracle, index, held)
-			requireEachOperation(t, ran)
 			cuts += len(ran.points)
 			history := state.history + "(" + held.label
+			reportEach(t, at, history+")", operationsMissing(ran))
 			if (len(ran.plan.Edited) > 0 && len(oracle.plan.Edited) == 0) || (ran.plan.refused && !oracle.plan.refused) {
 				reportEach(t, at, history+")", []string{"a run reports what the uninterrupted one does not"})
 			}

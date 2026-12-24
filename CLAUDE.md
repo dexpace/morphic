@@ -412,11 +412,14 @@ These all exist already — extend them rather than building a parallel mechanis
   whose configuration and generation a test hands it, `Bind`, which configures one through the
   registry's checked call, and `CompareTree`, which holds a generation's artifacts to a golden tree
   of files, `-update` rewriting it.
-- **Interrupted-write sweep**: `TestInterrupted_EveryCutPointHeals` in `engine/artifacts` runs the
+- **Interrupted writes**: `TestInterrupted_EveryCutPointHeals` in `engine/artifacts` runs the
   planning model's scenarios over its roots, each run cut after each operation, and holds the next
-  run to healing the root. The gate cuts one run on the modelled volumes; `make interrupted`, which
-  the nightly job runs, cuts two and sweeps a disk. A change to what planning decides or applying
-  does runs it, and `CONTRIBUTING.md` says how to read and rerun a failure.
+  run to recovering the root. `TestInterrupted_EveryRandomHistoryRecovers` draws histories those
+  scenarios do not hold, paths changing from run to run, the owner saving between and within them
+  and the power lost, and holds each to losing nothing of the owner's. The gate cuts one run on the
+  modelled volumes and draws some histories; `make interrupted`, which the nightly job runs, cuts
+  two, sweeps a disk and draws more. A change to what planning decides or applying does runs it, and
+  `CONTRIBUTING.md` says how to read and rerun a failure.
 - **Goroutine leak check**: `internal/leakcheck` wraps `TestMain` around Go 1.27's `goroutineleak`
   profile, and `internal/archtest` requires it wherever a `go` statement or a single-argument
   `.Go(...)` call (`sync.WaitGroup.Go`, `errgroup.Group.Go`) appears. It finds only a goroutine
