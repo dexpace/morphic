@@ -215,6 +215,12 @@ func TestPlan_NamesWhatIsAtATemporaryName(t *testing.T) {
 		`so nothing is written to the root; move or remove it to let the target write there`, findings[1].Message)
 	assert.Equal(t, ir.SeverityError, findings[1].Severity)
 	assert.Equal(t, ir.NoSource, findings[1].Provenance.Source)
+
+	one := marked("1")
+	memory = newFakeMemoryVolume(false).put("lib/"+manifest.TemporaryName, "mine").put("Models/x.txt", "mine")
+	rootListing(map[string]string{"lib/b.go": one, "models/a.go": one}, map[string]string{"lib/b.go": one, "models/a.go": one})(t, memory)
+	_, findings = planOn(t, memory, generationHolding(map[string]string{"lib/b.go": "1", "models/a.go": "1"}))
+	assert.Equal(t, []string{wouldOverwrite + "models/a.go"}, placed(findings), "a run that changes nothing once its owner moves Models needs no name")
 }
 
 // TestPlan_WritesWhereADirectoryBecomesAFileThroughItsLeftover holds a

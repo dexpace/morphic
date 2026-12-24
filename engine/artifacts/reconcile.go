@@ -94,9 +94,9 @@ func (r *reconciler) tracked(requestedPath string) bool {
 }
 
 // changesNothing reports whether reconciling the tree planned no write, no
-// prune, no removal and no refusal.
+// prune and no removal.
 func (r *reconciler) changesNothing() bool {
-	return len(r.writes) == 0 && len(r.prunes) == 0 && len(r.droppedEntries) == 0 && len(r.refused) == 0
+	return len(r.writes) == 0 && len(r.prunes) == 0 && len(r.droppedEntries) == 0
 }
 
 // isRefused reports whether anything its owner holds refuses the plan.
