@@ -81,12 +81,12 @@ func (r *diskRuns) run(start *fakeMemoryVolume, index int, held modelGeneration)
 	if !ran.plan.refused {
 		recording := &spyVolume{t: r.t, directory: directory}
 		open := func(root string) (artifacts.Volume, error) {
-			opened, err := artifacts.OpenRoot(root)
+			opened, openErr := artifacts.OpenRoot(root)
 			recording.Volume = opened
-			return recording, err
+			return recording, openErr
 		}
 		ran.status = statusDone
-		if err := artifacts.ApplyOn(context.Background(), open, artifacts.CreateRoot, planned); err != nil {
+		if err = artifacts.ApplyOn(context.Background(), open, artifacts.CreateRoot, planned); err != nil {
 			ran.status = statusFailed + ": " + err.Error()
 			if errors.Is(err, artifacts.ErrRootMoved) {
 				ran.status = statusMoved

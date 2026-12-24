@@ -60,8 +60,8 @@ func TestGolden_PlanOfEveryCorpusDocument(t *testing.T) {
 		for _, document := range documents {
 			t.Run(document, func(t *testing.T) {
 				t.Parallel()
-				doc, err := irtest.ReadGolden(filepath.Join(root, filepath.FromSlash(document)))
-				require.NoError(t, err)
+				doc, readErr := irtest.ReadGolden(filepath.Join(root, filepath.FromSlash(document)))
+				require.NoError(t, readErr)
 
 				built, diagnostics := plan.Build(doc, irfacts.New(doc), policy)
 				require.Empty(t, diagnostics)
@@ -70,8 +70,8 @@ func TestGolden_PlanOfEveryCorpusDocument(t *testing.T) {
 				require.Len(t, built.Types, len(doc.Types), "one entry for each registry type")
 				built.Version = ""
 
-				raw, err := json.Marshal(built, jsontext.WithIndent("  "))
-				require.NoError(t, err)
+				raw, marshalErr := json.Marshal(built, jsontext.WithIndent("  "))
+				require.NoError(t, marshalErr)
 				irtest.CompareBytes(t, planGolden(document), append(raw, '\n'))
 			})
 		}

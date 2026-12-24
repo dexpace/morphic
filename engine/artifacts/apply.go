@@ -99,7 +99,7 @@ func (p Planned) openUnmoved(ctx context.Context, open opener, create creator) (
 	case err != nil:
 		return nil, err
 	}
-	if err := p.readAgain(ctx, opened); err != nil {
+	if err = p.readAgain(ctx, opened); err != nil {
 		return nil, errors.Join(err, opened.Close())
 	}
 	return opened, nil
@@ -135,14 +135,14 @@ func (p Planned) readAgain(ctx context.Context, opened volume) error {
 		}
 	}
 	reads := newReader(opened)
-	if err := reads.explore(ctx, paths); err != nil {
+	if err = reads.explore(ctx, paths); err != nil {
 		return err
 	}
 	for _, spelled := range paths {
 		resolved := reads.view.resolve(spelled)
 		seen := observation{kind: resolved.kind}
 		if resolved.kind == kindFile {
-			if err := reads.readFile(ctx, resolved.actual); err != nil {
+			if err = reads.readFile(ctx, resolved.actual); err != nil {
 				return err
 			}
 			seen.digest = reads.view.files[resolved.actual].digest
@@ -254,6 +254,7 @@ func (p Planned) carryOut(ctx context.Context, opened volume) error {
 // each operation.
 type changes struct {
 	volume
+
 	changed map[string]bool
 }
 
@@ -413,7 +414,7 @@ func writeArtifact(ctx context.Context, opened volume, write plannedWrite, check
 	case err != nil && !nothingStands(err):
 		return fmt.Errorf("read %s: %w", pathquote.Quote(write.path), err)
 	}
-	if err := makeDirectoriesFor(ctx, opened, write.path, checked); err != nil {
+	if err = makeDirectoriesFor(ctx, opened, write.path, checked); err != nil {
 		return err
 	}
 	return replace(ctx, opened, write.path, path.Base(write.temporary), write.content)
@@ -473,7 +474,7 @@ func removeDirectoryAt(ctx context.Context, opened volume, spelled string) error
 // ErrRootMoved. It reads only the directories checked holds no record of,
 // below the deepest it does, and records each it reads or makes.
 func makeDirectoriesFor(ctx context.Context, opened volume, spelled string, checked map[string]bool) error {
-	from := 0
+	var from int
 	for directory, _ := split(spelled); directory != ""; directory, _ = split(directory) {
 		if checked[directory] {
 			from = len(directory) + 1

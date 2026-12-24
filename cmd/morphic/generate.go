@@ -61,6 +61,7 @@ const generateExample = `  # every target the project configures
 // generateOptions holds the values generate's flags parse into.
 type generateOptions struct {
 	specOptions
+
 	projectPath fileFlag
 	targets     targetFlag
 }
@@ -77,19 +78,19 @@ type generateRequest struct {
 // project and the targets it generates.
 func newGenerateCmd() *cobra.Command {
 	var options generateOptions
-	command := &cobra.Command{
+	generateCommand := &cobra.Command{
 		Use:     "generate <spec-file> --project <file>",
 		Short:   "generate the targets a project configures from an API spec",
 		Long:    withFormats(generateLong),
 		Example: generateExample,
 		Args:    generateArgs(&options),
-		RunE: func(command *cobra.Command, arguments []string) error {
-			return generateSpec(command, arguments[0], options)
+		RunE: func(subcommand *cobra.Command, arguments []string) error {
+			return generateSpec(subcommand, arguments[0], options)
 		},
 		ValidArgsFunction: completeSpecFile,
 	}
 
-	flags := command.Flags()
+	flags := generateCommand.Flags()
 	bindSpecFlags(flags, &options.specOptions)
 	flags.Var(&options.projectPath, "project",
 		"generate from this project file: each target's output root and options, and the plan's policy")
@@ -99,19 +100,19 @@ func newGenerateCmd() *cobra.Command {
 	// No key is completed until a built-in target gives one to complete, and a
 	// file offered there would name no target. Registering fails only for a
 	// flag this function did not define, a programmer's error.
-	cobra.CheckErr(command.RegisterFlagCompletionFunc("target", cobra.NoFileCompletions))
-	return command
+	cobra.CheckErr(generateCommand.RegisterFlagCompletionFunc("target", cobra.NoFileCompletions))
+	return generateCommand
 }
 
 // generateArgs checks generate's arguments: what every spec-taking command
 // takes, then that --project names the project to generate from.
 func generateArgs(options *generateOptions) cobra.PositionalArgs {
-	return func(command *cobra.Command, arguments []string) error {
-		if err := specArgs(command, arguments); err != nil {
+	return func(subcommand *cobra.Command, arguments []string) error {
+		if err := specArgs(subcommand, arguments); err != nil {
 			return err
 		}
 		if options.projectPath == "" {
-			return misuse(command, "generate requires --project, the project file naming each target's output root and options")
+			return misuse(subcommand, "generate requires --project, the project file naming each target's output root and options")
 		}
 		return nil
 	}
@@ -121,17 +122,17 @@ func generateArgs(options *generateOptions) cobra.PositionalArgs {
 // configures, then writes each target's root the run planned, and returns the
 // error that ends the run with its exit code. A run its verdict failed has no
 // writes, so it writes nothing.
-func generateSpec(command *cobra.Command, specPath string, options generateOptions) error {
-	ctx := command.Context()
-	request := &generateRequest{projectPath: string(options.projectPath), commandPath: command.CommandPath(), targets: options.targets}
-	result, code, err := runPipeline(ctx, specPath, options.specOptions, request, command.ErrOrStderr())
+func generateSpec(subcommand *cobra.Command, specPath string, options generateOptions) error {
+	ctx := subcommand.Context()
+	request := &generateRequest{projectPath: string(options.projectPath), commandPath: subcommand.CommandPath(), targets: options.targets}
+	result, code, err := runPipeline(ctx, specPath, options.specOptions, request, subcommand.ErrOrStderr())
 	if err != nil {
 		return err
 	}
 	if result == nil {
 		return exitWith(code)
 	}
-	if err = applyWrites(ctx, command.ErrOrStderr(), options.format, result.Writes); err != nil {
+	if err = applyWrites(ctx, subcommand.ErrOrStderr(), options.format, result.Writes); err != nil {
 		return err
 	}
 	return exitWith(code)

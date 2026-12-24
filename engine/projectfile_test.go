@@ -53,9 +53,9 @@ func TestReadProject_LocatesAProjectAsASpecIsLocated(t *testing.T) {
 	resolved := realDirectory(t)
 	writeProject(t, resolved, projectText)
 
-	linkedDirectory := filepath.Join(realDirectory(t), "linked")
-	require.NoError(t, os.Symlink(resolved, linkedDirectory))
-	got, _, err := engine.ReadProject(t.Context(), filepath.Join(linkedDirectory, "project.json"))
+	symlinkDirectory := filepath.Join(realDirectory(t), "linked")
+	require.NoError(t, os.Symlink(resolved, symlinkDirectory))
+	got, _, err := engine.ReadProject(t.Context(), filepath.Join(symlinkDirectory, "project.json"))
 	require.NoError(t, err)
 	assert.Equal(t, filepath.Join(resolved, "sdk", "go"), got.Targets["go"].Output, "its directory's links are resolved")
 

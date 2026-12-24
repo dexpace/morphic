@@ -130,8 +130,8 @@ func regeneratedChain(t *testing.T, depth, width, files int) (uint64, int) {
 	require.NoError(t, opened.Close())
 	generated := generationHolding(held)
 	return costtest.FewestBytesAllocated(func() {
-		planned, _, err := artifacts.Plan(context.Background(), directory, generated, inputs)
-		require.NoError(t, err)
+		planned, _, planErr := artifacts.Plan(context.Background(), directory, generated, inputs)
+		require.NoError(t, planErr)
 		require.True(t, artifacts.Describe(planned).Nothing)
 	}), len(chain) + len("f000.go")
 }

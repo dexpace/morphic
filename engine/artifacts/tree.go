@@ -164,7 +164,7 @@ type directoryAbove struct {
 func (j *judgement) judgeDirectoriesAbove(tree *step3Tree) {
 	top := directoryAbove{listing: j.view.root}
 	var above []directoryAbove
-	previous := ""
+	var previous string
 	for _, spelled := range slices.Sorted(maps.Keys(j.held)) {
 		segments := strings.Split(spelled, "/")
 		above = above[:sharedDirectories(previous, spelled)]
@@ -185,7 +185,7 @@ func (j *judgement) judgeDirectoriesAbove(tree *step3Tree) {
 // sharedDirectories returns how many of the directories two paths pass
 // through, from the root down, they share.
 func sharedDirectories(one, other string) int {
-	shared := 0
+	var shared int
 	for index := 0; index < min(len(one), len(other)) && one[index] == other[index]; index++ {
 		if one[index] == '/' {
 			shared++

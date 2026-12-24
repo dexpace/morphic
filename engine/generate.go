@@ -192,7 +192,7 @@ const maxLinkHops = 40
 func throughLinks(root string) string {
 	volume := filepath.VolumeName(root)
 	resolved, pending := volume+string(filepath.Separator), reversedSegments(root[len(volume):])
-	hops := 0
+	var hops int
 	for len(pending) > 0 {
 		segment := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]

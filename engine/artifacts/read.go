@@ -69,7 +69,7 @@ func foldPath(fold segmentFolder, spelled string) string {
 func foldedPrefixes(fold segmentFolder, spelled string, ends []prefixEnd) (string, []prefixEnd) {
 	var folded strings.Builder
 	folded.Grow(len(spelled))
-	start := 0
+	var start int
 	for segment := range strings.SplitSeq(spelled, "/") {
 		if start > 0 {
 			folded.WriteByte('/')
@@ -158,7 +158,7 @@ func (r *reader) askVolume(ctx context.Context, listed *listing, foldKey, segmen
 // skipped (a sorted subsequence of candidates), whose FileInfo SameFile joins
 // with answered.
 func (r *reader) matchCandidate(ctx context.Context, listed *listing, answered fs.FileInfo, candidates, skipped []int) (int, bool, error) {
-	skip := 0
+	var skip int
 	for _, index := range candidates {
 		if skip < len(skipped) && skipped[skip] == index {
 			skip++
@@ -333,7 +333,7 @@ func (r *reader) visit(ctx context.Context, at visit) ([]visit, error) {
 			if _, exact := listed.byName[segment]; exact {
 				continue
 			}
-			if err := r.askVolume(ctx, listed, key, segment, candidates); err != nil {
+			if err = r.askVolume(ctx, listed, key, segment, candidates); err != nil {
 				return nil, err
 			}
 		}
@@ -410,8 +410,8 @@ func digestOf(ctx context.Context, opened volume, name string, buffer []byte) (d
 	kept := headWriter{limit: emitters.MaxHeaderBytes}
 	// stoppable hides the file too: an *os.File writes itself through a buffer
 	// of its own, which CopyBuffer would let it do.
-	if _, err := io.CopyBuffer(io.MultiWriter(&digester, &kept), stoppable(ctx, file), buffer); err != nil {
-		return "", nil, fmt.Errorf("read %s: %w", pathquote.Quote(name), err)
+	if _, copyErr := io.CopyBuffer(io.MultiWriter(&digester, &kept), stoppable(ctx, file), buffer); copyErr != nil {
+		return "", nil, fmt.Errorf("read %s: %w", pathquote.Quote(name), copyErr)
 	}
 	return digester.Sum(), kept.bytes, nil
 }

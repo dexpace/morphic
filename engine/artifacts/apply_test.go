@@ -250,7 +250,7 @@ func TestApply_RefusesWhatStandsInAWritesWayByThen(t *testing.T) {
 		"a file where a directory goes, put once the pending manifest lands": {
 			after: func(memory *fakeMemoryVolume) {
 				if _, err := memory.resolve(manifest.PendingName); err == nil {
-					if _, err := memory.resolve("new"); err != nil {
+					if _, err = memory.resolve("new"); err != nil {
 						memory.put("new", "mine")
 					}
 				}

@@ -357,7 +357,7 @@ func (v *fakeMemoryVolume) Mkdir(name string) error {
 	if err != nil {
 		return &fs.PathError{Op: "mkdir", Path: name, Err: err}
 	}
-	if _, err := v.resolve(name); err == nil {
+	if _, err = v.resolve(name); err == nil {
 		return &fs.PathError{Op: "mkdir", Path: name, Err: fs.ErrExist}
 	}
 	v.entries[join(parent, path.Base(name))] = memoryEntry{mode: fs.ModeDir}
@@ -375,20 +375,20 @@ func (v *fakeMemoryVolume) Replace(ctx context.Context, name, temporary string, 
 	if err != nil {
 		return &fs.PathError{Op: "replace", Path: name, Err: err}
 	}
-	if actual, err := v.resolve(name); err == nil && v.entries[actual].mode.IsDir() {
+	if actual, resolveErr := v.resolve(name); resolveErr == nil && v.entries[actual].mode.IsDir() {
 		return &fs.PathError{Op: "replace", Path: name, Err: fs.ErrExist}
 	}
-	if _, err := v.resolve(join(parent, temporary)); err == nil {
+	if _, err = v.resolve(join(parent, temporary)); err == nil {
 		return &fs.PathError{Op: "replace", Path: temporary, Err: fs.ErrExist}
 	}
-	if err := ctx.Err(); err != nil {
+	if err = ctx.Err(); err != nil {
 		return err
 	}
 	v.entries[join(parent, temporary)] = memoryEntry{content: slices.Clone(content)}
-	if err := v.operated(); err != nil {
+	if err = v.operated(); err != nil {
 		return err
 	}
-	if err := ctx.Err(); err != nil {
+	if err = ctx.Err(); err != nil {
 		delete(v.entries, join(parent, temporary))
 		return err
 	}
