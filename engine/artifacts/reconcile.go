@@ -370,7 +370,9 @@ func emptyDirectoriesFound(onDisk *snapshot) map[string][]string {
 // folding to a path empty holds: each is resolved once, not compared with
 // every colliding directory. Each path is folded once, and a prefix's fold is
 // a slice of the path's, looked up only where its length is one of empty's: a
-// set of every prefix costs a path's depth times its bytes.
+// lookup hashes the whole fold, so one of every prefix costs a path's depth
+// times its bytes. That is time alone, with the same answer and nothing
+// allocated, so no test fails without the length check.
 func canonicallyEquivalentDirectories(onDisk *snapshot, fold segmentFolder, paths []string, empty map[string][]string) map[string]bool {
 	lengths := make(map[int]bool, len(empty))
 	for key := range empty {
