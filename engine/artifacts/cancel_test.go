@@ -172,25 +172,6 @@ func TestPlan_ListsNoDirectoryAfterACancel(t *testing.T) {
 	assert.Equal(t, 1, *listed)
 }
 
-// TestApply_StopsWalkingADirectoryTreeAfterACancel holds removeDirectoryAt to
-// stopping on its first listing when a cancel arrives there, walking no
-// deeper directory under the write's path.
-func TestApply_StopsWalkingADirectoryTreeAfterACancel(t *testing.T) {
-	t.Parallel()
-	memory := newFakeMemoryVolume(false)
-	memory.directory("docs")
-	plan := plannedOver(t, memory, map[string]string{"docs": "1"})
-	memory.directory("docs/a/deep")
-	memory.directory("docs/b/deep")
-
-	ctx, cancel := context.WithCancel(t.Context())
-	t.Cleanup(cancel)
-	walking, listed := cancelledAt(memory, cancel, func(method, _ string) bool { return memory.pendingLanded && method == "ReadDir" })
-	err := artifacts.ApplyOn(ctx, walking.opener(), refuseToCreate, plan)
-	require.ErrorIs(t, err, context.Canceled)
-	assert.Equal(t, 1, *listed)
-}
-
 // TestApply_StopsSyncingDirtyDirectoriesAfterACancel holds syncDirty to
 // stopping after the first sync when a cancel arrives there, syncing no
 // further dirty directory, and holds the next run to healing the root.
@@ -672,7 +653,6 @@ func TestApply_MakesNoVolumeCallAfterACancel(t *testing.T) {
 				plan := plannedOver(t, stub.clone(), busyGeneration())
 				require.False(t, artifacts.Describe(plan).NoOp)
 				require.Equal(t, []string{".", "old", "old/deep"}, artifacts.Describe(plan).SyncBeforePending)
-				stub.directory("docs/nested")
 				return artifacts.ApplyOn(ctx, stub.opener(), refuseToCreate, plan)
 			},
 		},

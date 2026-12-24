@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -86,9 +85,8 @@ func TestApply_CarriesOutEveryStep(t *testing.T) {
 
 // TestApply_MakesItsOperationsInOrder holds every operation of a run to the
 // order docs/emitters/write-integrate.md gives applying: each prune in byte
-// order with the directories it empties, each dropped path, the directories at
-// a write's path deepest first and then in byte order, the directories it
-// needs and the write, each directory changed synced in byte order, and the
+// order with the directories it empties, each dropped path, the directory at a
+// write's path, the directories it needs and the write, each directory changed synced in byte order, and the
 // manifest, then the pending manifest's removal, each synced after it.
 func TestApply_MakesItsOperationsInOrder(t *testing.T) {
 	t.Parallel()
@@ -100,9 +98,6 @@ func TestApply_MakesItsOperationsInOrder(t *testing.T) {
 	memory.put("old/gone.go", marked("0"))
 	memory.directory("absent")
 	plan := plannedOver(t, memory, busyGeneration())
-	for _, empty := range []string{"docs/b/inner", "docs/a/inner"} {
-		memory.directory(empty)
-	}
 
 	var made []string
 	recording := &stubHookedVolume{fakeMemoryVolume: memory, before: func(method, name string) {
@@ -116,9 +111,9 @@ func TestApply_MakesItsOperationsInOrder(t *testing.T) {
 		"Remove " + manifest.PendingTemporaryName, "Replace " + manifest.PendingName, "Sync .",
 		"Remove old/deep/gone.go", "Remove old/deep", "Remove old/gone.go", "Remove old",
 		"Remove absent", "Remove dropped/x.go", "Remove dropped",
-		"Remove docs/a/inner", "Remove docs/b/inner", "Remove docs/a", "Remove docs/b", "Remove docs", "Replace docs",
+		"Remove docs", "Replace docs",
 		"Replace kept.go", "Mkdir new", "Mkdir new/deeper", "Replace new/deeper/a.go",
-		"Sync .", "Sync docs", "Sync docs/a", "Sync docs/b", "Sync dropped", "Sync new", "Sync new/deeper", "Sync old", "Sync old/deep",
+		"Sync .", "Sync dropped", "Sync new", "Sync new/deeper", "Sync old", "Sync old/deep",
 		"Replace " + manifest.FileName, "Sync .", "Remove " + manifest.PendingName, "Sync .",
 	}, made)
 }
@@ -358,22 +353,15 @@ func TestApply_RefusesWhatStandsInAWritesWayByThen(t *testing.T) {
 	for name, tc := range map[string]struct {
 		between func(memory *fakeMemoryVolume)
 		after   func(memory *fakeMemoryVolume)
-		want    error
 		says    string
 	}{
 		"a file put in an empty directory at the path": {
 			between: func(memory *fakeMemoryVolume) { memory.put("docs/mine.txt", "mine") },
-			want:    artifacts.ErrRootChanged, says: `"docs/mine.txt" is in the way of writing "docs": `,
+			says:    `the directory "docs" holds something by now, in the way of writing it: `,
 		},
-		"a file put deeper in it": {
-			between: func(memory *fakeMemoryVolume) { memory.put("docs/sub/mine.txt", "mine") },
-			want:    artifacts.ErrRootChanged, says: `"docs/sub/mine.txt" is in the way of writing "docs": `,
-		},
-		"directories deeper than a walk reads": {
-			between: func(memory *fakeMemoryVolume) {
-				memory.directory("docs/" + strings.Repeat("d/", artifacts.MaxWalkDepth) + "d")
-			},
-			want: artifacts.ErrPastBounds, says: `"docs" holds directories more than 1024 deep: `,
+		"an empty directory made in one": {
+			between: func(memory *fakeMemoryVolume) { memory.directory("docs/mine") },
+			says:    `the directory "docs" holds something by now, in the way of writing it: `,
 		},
 		"a file where a directory goes, put once the pending manifest lands": {
 			after: func(memory *fakeMemoryVolume) {
@@ -383,7 +371,7 @@ func TestApply_RefusesWhatStandsInAWritesWayByThen(t *testing.T) {
 					}
 				}
 			},
-			want: artifacts.ErrRootChanged, says: `"new" is no directory, in the way of writing "new/deeper/a.go": `,
+			says: `"new" is no directory, in the way of writing "new/deeper/a.go": `,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -395,23 +383,15 @@ func TestApply_RefusesWhatStandsInAWritesWayByThen(t *testing.T) {
 			}
 			memory.afterOperation = tc.after
 			err := applyOn(context.Background(), memory, plan)
-			require.ErrorIs(t, err, tc.want)
+			require.ErrorIs(t, err, artifacts.ErrRootChanged)
 			assert.ErrorContains(t, err, tc.says)
+			if tc.between != nil {
+				assert.Len(t, memory.entriesIn("docs"), 1, "what its owner put there is left")
+			}
+			_, findings := planOn(t, memory, generationHolding(busyGeneration()))
+			assert.NotEmpty(t, findings, "the next plan names what is in the way")
 		})
 	}
-}
-
-// TestApply_RemovesAnEmptyTreeAsDeepAsAWalkReads holds removing what stands
-// at a write's path to its bound: an empty tree whose deepest directory lies
-// maxWalkDepth below the path is removed and the write made, where one a
-// directory deeper is past the bound (TestApply_RefusesWhatStandsInAWritesWayByThen).
-func TestApply_RemovesAnEmptyTreeAsDeepAsAWalkReads(t *testing.T) {
-	t.Parallel()
-	memory := busyRoot(t)
-	plan := plannedOver(t, memory, busyGeneration())
-	memory.directory("docs/" + strings.Repeat("d/", artifacts.MaxWalkDepth-1) + "d")
-	require.NoError(t, applyOn(context.Background(), memory, plan))
-	assert.Equal(t, marked("2"), string(memory.entries["docs"].content))
 }
 
 // TestApply_PassesOverWhatAnOwnerDidBetweenItsOperations holds the removals
@@ -681,150 +661,16 @@ func TestApply_PassesOverAFilePutAboveAPrune(t *testing.T) {
 	assert.Equal(t, marked("1"), string(memory.entries["kept.go"].content), "the run went on to its writes")
 }
 
-// TestApply_RemovesEveryEmptyDirectoryAtAWritesPath holds a directory at a
-// write's path, empty directories an owner made in it after the plan among
-// what it holds, to being removed deepest first before the write.
-func TestApply_RemovesEveryEmptyDirectoryAtAWritesPath(t *testing.T) {
+// TestApply_RemovesTheEmptyDirectoriesOfDroppedPathsAtAWritesPath holds a
+// directory that becomes a file, whose tracked files are gone and whose own
+// directories stand empty, to those being removed with the dropped paths they
+// are above, before the one at the write's path.
+func TestApply_RemovesTheEmptyDirectoriesOfDroppedPathsAtAWritesPath(t *testing.T) {
 	t.Parallel()
-	memory := busyRoot(t)
-	plan := plannedOver(t, memory, busyGeneration())
-	memory.directory("docs/b/inner")
+	memory := newFakeMemoryVolume(false)
+	rootListing(map[string]string{"docs/a/x.go": marked("0"), "docs/b/inner/y.go": marked("0")}, nil)(t, memory)
 	memory.directory("docs/a")
-	require.NoError(t, applyOn(context.Background(), memory, plan))
+	memory.directory("docs/b/inner")
+	require.NoError(t, applyOn(context.Background(), memory, plannedOver(t, memory, map[string]string{"docs": "2"})))
 	assert.Equal(t, marked("2"), string(memory.entries["docs"].content))
-}
-
-// stubDirectoryEntry is a virtual directory entry returned by
-// stubWideEmptyTree.
-type stubDirectoryEntry struct {
-	name string
-}
-
-func (e *stubDirectoryEntry) Name() string             { return e.name }
-func (*stubDirectoryEntry) IsDir() bool                { return true }
-func (*stubDirectoryEntry) Type() fs.FileMode          { return fs.ModeDir }
-func (*stubDirectoryEntry) Info() (fs.FileInfo, error) { return nil, fs.ErrNotExist }
-
-// stubWideEmptyTree is a memory volume whose "docs" directory holds a shallow
-// tree of empty subdirectories: "docs/a" holding children, and deepestBranch
-// holding grandchildren. If ReadDir calls pass safetyLimit, it cancels the
-// context so an unbounded walk stops promptly.
-type stubWideEmptyTree struct {
-	*fakeMemoryVolume
-
-	cancel          context.CancelFunc
-	deepestBranch   string
-	top             []fs.DirEntry
-	children        []fs.DirEntry
-	grandchildren   []fs.DirEntry
-	readDirCalls    int
-	safetyLimit     int
-	removedChildren int
-	wantRemoved     int
-}
-
-func (v *stubWideEmptyTree) ReadDir(ctx context.Context, name string, limit int) ([]fs.DirEntry, error) {
-	if name != "docs" && !strings.HasPrefix(name, "docs/") {
-		return v.fakeMemoryVolume.ReadDir(ctx, name, limit)
-	}
-	v.readDirCalls++
-	if v.readDirCalls > v.safetyLimit {
-		v.cancel()
-		return nil, nil
-	}
-	switch name {
-	case "docs":
-		return v.top, nil
-	case "docs/a":
-		return v.children, nil
-	case v.deepestBranch:
-		return v.grandchildren, nil
-	default:
-		return nil, nil
-	}
-}
-
-func (v *stubWideEmptyTree) Remove(name string) error {
-	if strings.HasPrefix(name, "docs/") {
-		v.removedChildren++
-		return nil
-	}
-	if name == "docs" && v.removedChildren != v.wantRemoved {
-		return errDirectoryHoldsSomething
-	}
-	return v.fakeMemoryVolume.Remove(name)
-}
-
-// TestApply_RefusesADirectoryTreePastTheDirectoryBound holds
-// removeDirectoryAt to its exact directory bound: an empty tree of exactly
-// MaxListedEntries directories in total is removed cleanly, while one of
-// MaxListedEntries+1 directories is refused with ErrPastBounds even when depth
-// stays well below MaxWalkDepth and every directory's listing stays within
-// MaxListedEntries.
-func TestApply_RefusesADirectoryTreePastTheDirectoryBound(t *testing.T) {
-	t.Parallel()
-	const (
-		half         = artifacts.MaxListedEntries / 2
-		childCount   = half - 1
-		atBoundCount = half - 1
-		pastCount    = half
-	)
-	entries := make([]stubDirectoryEntry, pastCount)
-	allChildren := make([]fs.DirEntry, pastCount)
-	for index := range pastCount {
-		entries[index].name = strconv.Itoa(1_000_000 + index)
-		allChildren[index] = &entries[index]
-	}
-	top := []fs.DirEntry{&stubDirectoryEntry{name: "a"}}
-	children := allChildren[:childCount]
-	deepestBranch := "docs/a/" + entries[childCount-1].name
-
-	t.Run("exactly at bound", func(t *testing.T) {
-		t.Parallel()
-		memory := newFakeMemoryVolume(false)
-		memory.directory("docs")
-		plan := plannedOver(t, memory, map[string]string{"docs": "1"})
-
-		ctx, cancel := context.WithCancel(t.Context())
-		t.Cleanup(cancel)
-		stub := &stubWideEmptyTree{
-			fakeMemoryVolume: memory,
-			cancel:           cancel,
-			deepestBranch:    deepestBranch,
-			top:              top,
-			children:         children,
-			grandchildren:    allChildren[:atBoundCount],
-			safetyLimit:      artifacts.MaxListedEntries + 4,
-			wantRemoved:      artifacts.MaxListedEntries - 1,
-		}
-		err := artifacts.ApplyOn(ctx, func(string) (artifacts.Volume, error) { return stub, nil }, refuseToCreate, plan)
-		require.NoError(t, err)
-		assert.Equal(t, artifacts.MaxListedEntries-1, stub.removedChildren)
-		assert.Equal(t, marked("1"), string(memory.entries["docs"].content))
-	})
-
-	t.Run("one past bound", func(t *testing.T) {
-		t.Parallel()
-		memory := newFakeMemoryVolume(false)
-		memory.directory("docs")
-		plan := plannedOver(t, memory, map[string]string{"docs": "1"})
-
-		ctx, cancel := context.WithCancel(t.Context())
-		t.Cleanup(cancel)
-		stub := &stubWideEmptyTree{
-			fakeMemoryVolume: memory,
-			cancel:           cancel,
-			deepestBranch:    deepestBranch,
-			top:              top,
-			children:         children,
-			grandchildren:    allChildren[:pastCount],
-			safetyLimit:      artifacts.MaxListedEntries + 4,
-			wantRemoved:      artifacts.MaxListedEntries,
-		}
-		err := artifacts.ApplyOn(ctx, func(string) (artifacts.Volume, error) { return stub, nil }, refuseToCreate, plan)
-		require.ErrorIs(t, err, artifacts.ErrPastBounds)
-		assert.ErrorContains(t, err, "holds more than 1048576 directories")
-		assert.Zero(t, stub.removedChildren, "a walk past the bound removes nothing")
-		assert.True(t, memory.entries["docs"].mode.IsDir(), "a walk past the bound removes nothing")
-	})
 }

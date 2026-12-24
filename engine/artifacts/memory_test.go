@@ -339,15 +339,11 @@ func (v *fakeMemoryVolume) Remove(name string) error {
 		return &fs.PathError{Op: "remove", Path: name, Err: err}
 	}
 	if v.entries[actual].mode.IsDir() && len(v.entriesIn(actual)) > 0 {
-		return &fs.PathError{Op: "remove", Path: name, Err: errDirectoryHoldsSomething}
+		return &fs.PathError{Op: "remove", Path: name, Err: syscall.ENOTEMPTY}
 	}
 	delete(v.entries, actual)
 	return v.operated()
 }
-
-// errDirectoryHoldsSomething is what removing a directory holding anything
-// returns.
-var errDirectoryHoldsSomething = errors.New("directory not empty")
 
 func (v *fakeMemoryVolume) Mkdir(name string) error {
 	if err := v.call("Mkdir"); err != nil {

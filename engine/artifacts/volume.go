@@ -24,9 +24,9 @@ import (
 const listingBatch = 1024
 
 // errLimitExceeded is wrapped where a root cannot be reconciled within
-// planning's bounds: a listing of more than maxListedEntries, a path or a walk
-// deeper than maxWalkDepth, or a manifest or a pending manifest the plan would
-// write past the maxManifestBytes planning reads back.
+// planning's bounds: a listing of more than maxListedEntries, a path of more
+// than maxWalkDepth segments, or a manifest or a pending manifest the plan
+// would write past the maxManifestBytes planning reads back.
 var errLimitExceeded = errors.New("the output root cannot be reconciled within its bounds")
 
 // rootFS is what planning reads of an output root and applying does to it,

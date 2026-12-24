@@ -433,17 +433,17 @@ Applying a `WritePlan`, in order:
    removes: the old case variant of a renamed file, or a file where a directory must go. Writing
    first on a case-insensitive volume would let the subsequent prune delete the new file, or land
    the file under an old-cased empty directory left by an interrupted run.
-4. **Each file is replaced atomically**, in byte order of path, after removing any empty directory
-   tree at its path deepest first (refusing non-empty directories) and creating any needed ancestor
-   directories shallow first, each removal and directory creation as its own operation: written to
-   `.morphic.tmp` beside it (`O_EXCL`), then renamed over the destination under a root opened at the
-   file's directory (`os.Root.OpenRoot`) ([emit rules](emit/rules.md)). Files are written one at a
-   time, so one name in each directory is enough, and it is the same in every run, so the run after
-   an interrupted one knows the file it left. `renameio`, used by other engine writes, picks a
-   random name (v2.0.2), which no later run would know, so `atomicfile.ReplaceInRoot` manages the
-   temporary file directly. A directory at a write's path that is no longer empty by then returns
-   `ErrRootChanged` mid-apply: the run stops like an interrupted run, and the next plan reports it
-   as blocking the write.
+4. **Each file is replaced atomically**, in byte order of path, after removing the empty directory
+   at its path, if one is there, and creating any needed ancestor directories shallow first, each
+   removal and directory creation as its own operation: written to `.morphic.tmp` beside it
+   (`O_EXCL`), then renamed over the destination under a root opened at the file's directory
+   (`os.Root.OpenRoot`) ([emit rules](emit/rules.md)). Files are written one at a time, so one name
+   in each directory is enough, and it is the same in every run, so the run after an interrupted one
+   knows the file it left. `renameio`, used by other engine writes, picks a random name (v2.0.2),
+   which no later run would know, so `atomicfile.ReplaceInRoot` manages the temporary file directly.
+   A directory at a write's path that holds anything by then, even an empty directory, is left as it
+   is, and the run stops there with `ErrRootChanged`, as an interrupted one does; the next plan
+   reports it as blocking the write.
 5. **The manifest is written last**, through the pending manifest's temporary path, whose own rename
    freed it in step 2, and then the pending manifest is removed.
 

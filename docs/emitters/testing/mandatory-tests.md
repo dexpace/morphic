@@ -672,9 +672,8 @@ throughout these documents.
     root of a target reporting an error and no artifact is, where one reporting a warning and none
     has its files pruned; a root
     changed between its plan and its writes, a file edited or a second plan applied, is refused with
-    nothing written, and a file added under a directory a write replaces is refused when that write
-    meets it, the next run finding it in the write's way, where empty directories added there are
-    removed with it;
+    nothing written, and a file or an empty directory added under a directory a write replaces is
+    refused when that write meets it and left there, the next run finding it in the write's way;
     a root planning found absent is made only once its writes are applied, and a refused run leaves
     none; a write interrupted after any single operation on the disk, a temporary file made, a file
     removed, a directory removed, the lower of two that one pruned file leaves empty among them, a

@@ -5,6 +5,7 @@ package artifacts_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -176,34 +177,46 @@ func TestPlan_OnDiskReadsNoReservedNameThroughASymlink(t *testing.T) {
 }
 
 // stubSavingOwner is a volume over the disk where an owner saves a file in
-// directory once applying, its pending manifest landed, has found it empty.
+// directory once applying, its pending manifest landed, has asked method of it,
+// the last call before its removal.
 type stubSavingOwner struct {
 	artifacts.Volume
 
-	root, directory string
+	root, directory, method string
+}
+
+// save has the owner save the file where method asked of name is the call.
+func (v stubSavingOwner) save(method, name string) error {
+	_, err := os.Stat(filepath.Join(v.root, manifest.PendingName))
+	if isWriting := err == nil; isWriting && name == v.directory && method == v.method {
+		return os.WriteFile(filepath.Join(v.root, name, "mine.txt"), []byte("mine"), 0o600)
+	}
+	return nil
+}
+
+func (v stubSavingOwner) Lstat(name string) (fs.FileInfo, error) {
+	info, err := v.Volume.Lstat(name)
+	return info, errors.Join(err, v.save("Lstat", name))
 }
 
 func (v stubSavingOwner) ReadDir(ctx context.Context, name string, limit int) ([]fs.DirEntry, error) {
 	entries, err := v.Volume.ReadDir(ctx, name, limit)
-	if _, pending := os.Stat(filepath.Join(v.root, manifest.PendingName)); pending == nil && err == nil && name == v.directory {
-		err = os.WriteFile(filepath.Join(v.root, name, "mine.txt"), []byte("mine"), 0o600)
-	}
-	return entries, err
+	return entries, errors.Join(err, v.save("ReadDir", name))
 }
 
 // TestApply_OnDiskKeepsAFileSavedInADirectoryItFoundEmpty holds a directory a
 // prune emptied, and one at a write's path, to staying where an owner saves a
-// file in it between the check that finds it empty and its removal: the run
-// stops there with the file kept, as a removal of a whole tree would not.
+// file in it between the last call made of it and its removal: the run stops
+// there with the file kept, as a removal of a whole tree would not.
 func TestApply_OnDiskKeepsAFileSavedInADirectoryItFoundEmpty(t *testing.T) {
 	t.Parallel()
 	one := marked("1")
 	for name, tc := range map[string]struct {
-		tracked map[string]string
-		empty   string
+		tracked             map[string]string
+		empty, method, says string
 	}{
-		"above a prune":     {tracked: map[string]string{"old/gone.go": one}, empty: "old"},
-		"at a write's path": {empty: "new.go"},
+		"above a prune":     {tracked: map[string]string{"old/gone.go": one}, empty: "old", method: "ReadDir", says: `remove "old": `},
+		"at a write's path": {empty: "new.go", method: "Lstat", says: `the directory "new.go" holds something by now, in the way of writing it: `},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -215,9 +228,9 @@ func TestApply_OnDiskKeepsAFileSavedInADirectoryItFoundEmpty(t *testing.T) {
 			require.NoError(t, err)
 			open := func(rootPath string) (artifacts.Volume, error) {
 				opened, openErr := artifacts.OpenRoot(rootPath)
-				return stubSavingOwner{Volume: opened, root: rootPath, directory: tc.empty}, openErr
+				return stubSavingOwner{Volume: opened, root: rootPath, directory: tc.empty, method: tc.method}, openErr
 			}
-			require.ErrorContains(t, artifacts.ApplyOn(t.Context(), open, artifacts.CreateRoot, planned), "remove "+pathquote.Quote(tc.empty)+": ")
+			require.ErrorContains(t, artifacts.ApplyOn(t.Context(), open, artifacts.CreateRoot, planned), tc.says)
 			saved, err := os.ReadFile(filepath.Join(root, tc.empty, "mine.txt"))
 			require.NoError(t, err)
 			assert.Equal(t, "mine", string(saved))

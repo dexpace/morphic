@@ -11,7 +11,6 @@ import (
 	"maps"
 	"path"
 	"slices"
-	"strings"
 	"syscall"
 
 	"github.com/dexpace/morphic/emitters/manifest"
@@ -392,15 +391,21 @@ func isEmptyDirectory(ctx context.Context, fsys rootFS, name string) (bool, erro
 	return true, nil
 }
 
-// writeArtifact writes one artifact (step 4): each directory at its path is
-// removed deepest first, then each parent directory its path needs is created
-// shallow first, then the file is written through its temporary path. A
-// directory holding anything other than directories by then is ErrRootChanged.
+// writeArtifact writes one artifact (step 4): the empty directory planning found
+// at its path, where there is one, is removed, then each parent directory its
+// path needs is created shallow first, then the file is written through its
+// temporary path. Planning refuses a write over a directory anything stays in,
+// so one holding anything by then, even an empty directory, is ErrRootChanged
+// and left as it is.
 func writeArtifact(ctx context.Context, fsys rootFS, write plannedWrite, checked map[string]bool) error {
 	info, err := lstat(ctx, fsys, write.path)
 	switch {
 	case err == nil && info.IsDir():
-		if err = removeDirectoryAt(ctx, fsys, write.path); err != nil {
+		err = remove(ctx, fsys, write.path)
+		if errors.Is(err, fs.ErrExist) {
+			return fmt.Errorf("the directory %s holds something by now, in the way of writing it: %w", pathquote.Quote(write.path), ErrRootChanged)
+		}
+		if err != nil {
 			return err
 		}
 	case err != nil && !isNotExistOrNotDirectory(err):
@@ -410,56 +415,6 @@ func writeArtifact(ctx context.Context, fsys rootFS, write plannedWrite, checked
 		return err
 	}
 	return replace(ctx, fsys, write.path, manifest.TemporaryName, write.content)
-}
-
-// removeDirectoryAt removes the directory at requestedPath and every directory
-// under it, deepest first, each by a removal refusing a non-empty directory,
-// once an iterative walk bounded by maxWalkDepth and maxListedEntries finds
-// only directories there.
-func removeDirectoryAt(ctx context.Context, fsys rootFS, requestedPath string) error {
-	type frame struct {
-		directory string
-		depth     int
-	}
-	var directories []frame
-	stack := []frame{{directory: requestedPath}}
-	for len(stack) > 0 {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		top := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
-		if top.depth > maxWalkDepth {
-			return fmt.Errorf("%s holds directories more than %d deep: %w", pathquote.Quote(requestedPath), maxWalkDepth, errLimitExceeded)
-		}
-		directories = append(directories, top)
-		entries, err := fsys.ReadDir(ctx, top.directory, maxListedEntries)
-		if err != nil {
-			return fmt.Errorf("list %s: %w", pathquote.Quote(top.directory), err)
-		}
-		for _, listed := range entries {
-			child := top.directory + "/" + listed.Name()
-			if !listed.IsDir() {
-				return fmt.Errorf("%s is in the way of writing %s: %w", pathquote.Quote(child), pathquote.Quote(requestedPath), ErrRootChanged)
-			}
-			if len(directories)+len(stack) >= maxListedEntries {
-				return fmt.Errorf("%s holds more than %d directories: %w", pathquote.Quote(requestedPath), maxListedEntries, errLimitExceeded)
-			}
-			stack = append(stack, frame{directory: child, depth: top.depth + 1})
-		}
-	}
-	slices.SortFunc(directories, func(a, b frame) int {
-		if a.depth != b.depth {
-			return b.depth - a.depth
-		}
-		return strings.Compare(a.directory, b.directory)
-	})
-	for _, directory := range directories {
-		if err := remove(ctx, fsys, directory.directory); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // makeDirectoriesFor creates each parent directory requestedPath needs, shallow
