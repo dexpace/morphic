@@ -440,6 +440,15 @@ func TestDecodeLayer_RefusesOneOfTwoFaultsInEitherOrder(t *testing.T) {
 	}
 }
 
+// TestDecodeLayer_RefusesTheFirstFaultInByteOrderOfName holds the fault refused
+// to the first in the order of the names' UTF-8 bytes, which UTF-16's code units
+// put otherwise: U+FF5E is before U+1F600 by its bytes and after it by those.
+func TestDecodeLayer_RefusesTheFirstFaultInByteOrderOfName(t *testing.T) {
+	t.Parallel()
+	_, err := options.DecodeLayer(freshDefaults(), []byte(`{"rows":{"😀":1,"～":2}}`))
+	assert.EqualError(t, err, `"/rows/～": want a string, got a number`)
+}
+
 // TestDecodeLayer_RefusesSyntacticFaultBeforeUnknownMemberInEitherOrder holds
 // a layer with both a syntactic fault and an unknown member to refusing the
 // syntactic fault regardless of member order.

@@ -4,7 +4,7 @@
 package options
 
 import (
-	"bytes"
+	"cmp"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -73,23 +73,21 @@ func copyThroughJSON[T any](value T, formats ...json.Options) (T, error) {
 // refused for one fault whatever order its members are written in: the first
 // invalid token, of malformed JSON, invalid UTF-8 and a repeated member, else,
 // of an unknown member, a value of the wrong type and a refused null, the first
-// in RFC 8785's order of member name at every depth.
+// in byte order of member name at every depth.
 func decodeStrictly[T any](raw []byte, value *T, nulls nullRule) error {
 	err := unmarshalStrictly(raw, value, nulls)
 	if err == nil {
 		return nil
 	}
-	sorted := jsontext.Value(bytes.Clone(raw))
-	if tokenErr := sorted.Canonicalize(jsontext.CanonicalizeRawInts(false), jsontext.CanonicalizeRawFloats(false)); tokenErr != nil {
+	tree, tokenErr := readTree(raw)
+	if tokenErr != nil {
 		return jsonerror.Describe(tokenErr)
 	}
+	sorted, textErr := textOf(tree)
 	// What value holds by now is of no use to a caller, so the fault is found by
 	// decoding over it again. A type whose own codec reads the order of its
 	// members can refuse raw and admit it sorted, and is refused for err.
-	if first := unmarshalStrictly(sorted, value, nulls); first != nil {
-		return first
-	}
-	return err
+	return cmp.Or(textErr, unmarshalStrictly(sorted, value, nulls), err)
 }
 
 // unmarshalStrictly decodes raw over value, refusing an unknown or repeated
