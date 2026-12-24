@@ -31,13 +31,13 @@ const (
 )
 
 // DecodeLayer reads raw, a JSON object stating no version, over a copy of
-// defaults made through their JSON form, leaving defaults unwritten: a map
-// merges key by key, a struct member by member. What that form omits, as a
-// member tagged "-", is not copied; defaults it cannot carry are an error. It
-// refuses an unknown or repeated member, a name in another case, invalid UTF-8
-// and each null json decodes, a pointer's or a jsontext.Value member's own
-// among them, wrapping ErrNullMember. A jsontext.Value member is otherwise kept
-// as raw writes it. Any error returns the zero T.
+// defaults made through their JSON form: a map merges key by key, a struct
+// member by member. What that form omits, as a member tagged "-", is not copied;
+// defaults it cannot carry are an error. It refuses an unknown or repeated
+// member, a name in another case, invalid UTF-8 and, wrapping ErrNullMember,
+// each null json decodes, a pointer's or a jsontext.Value member's own too. A
+// jsontext.Value member is otherwise kept as raw writes it. Any error returns
+// the zero T. A T json/v2 panics on panics here.
 func DecodeLayer[T any](defaults T, raw []byte) (T, error) {
 	var zero T
 	layer, err := copyThroughJSON(defaults)
