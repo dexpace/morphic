@@ -273,15 +273,21 @@ func TestApply_RefusesWhatStandsInAWritesWayByThen(t *testing.T) {
 		between func(memory *fakeMemoryVolume)
 		after   func(memory *fakeMemoryVolume)
 		want    error
+		says    string
 	}{
 		"a file put in an empty directory at the path": {
-			between: func(memory *fakeMemoryVolume) { memory.put("docs/mine.txt", "mine") }, want: artifacts.ErrRootChanged,
+			between: func(memory *fakeMemoryVolume) { memory.put("docs/mine.txt", "mine") },
+			want:    artifacts.ErrRootChanged, says: `"docs/mine.txt" is in the way of writing "docs": `,
+		},
+		"a file put deeper in it": {
+			between: func(memory *fakeMemoryVolume) { memory.put("docs/sub/mine.txt", "mine") },
+			want:    artifacts.ErrRootChanged, says: `"docs/sub/mine.txt" is in the way of writing "docs": `,
 		},
 		"directories deeper than a walk reads": {
 			between: func(memory *fakeMemoryVolume) {
 				memory.directory("docs/" + strings.Repeat("d/", artifacts.MaxWalkDepth) + "d")
 			},
-			want: artifacts.ErrPastBounds,
+			want: artifacts.ErrPastBounds, says: `"docs" holds directories more than 1024 deep: `,
 		},
 		"a file where a directory goes, put once the pending manifest lands": {
 			after: func(memory *fakeMemoryVolume) {
@@ -291,7 +297,7 @@ func TestApply_RefusesWhatStandsInAWritesWayByThen(t *testing.T) {
 					}
 				}
 			},
-			want: artifacts.ErrRootChanged,
+			want: artifacts.ErrRootChanged, says: `"new" is no directory, in the way of writing "new/deeper/a.go": `,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -302,8 +308,9 @@ func TestApply_RefusesWhatStandsInAWritesWayByThen(t *testing.T) {
 				tc.between(memory)
 			}
 			memory.afterOperation = tc.after
-			require.ErrorIs(t, applyOn(context.Background(), memory, plan), tc.want)
-			memory.afterOperation = nil
+			err := applyOn(context.Background(), memory, plan)
+			require.ErrorIs(t, err, tc.want)
+			assert.ErrorContains(t, err, tc.says)
 		})
 	}
 }

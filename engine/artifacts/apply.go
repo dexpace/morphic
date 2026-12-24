@@ -425,7 +425,7 @@ func removeDirectoryAt(ctx context.Context, fsys rootFS, requestedPath string) e
 		top := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		if top.depth > maxWalkDepth {
-			return fmt.Errorf("%s is more than %d directories deep: %w", pathquote.Quote(top.directory), maxWalkDepth, errLimitExceeded)
+			return fmt.Errorf("%s holds directories more than %d deep: %w", pathquote.Quote(requestedPath), maxWalkDepth, errLimitExceeded)
 		}
 		directories = append(directories, top)
 		entries, err := fsys.ReadDir(ctx, top.directory, maxListedEntries)
@@ -433,13 +433,14 @@ func removeDirectoryAt(ctx context.Context, fsys rootFS, requestedPath string) e
 			return fmt.Errorf("list %s: %w", pathquote.Quote(top.directory), err)
 		}
 		for _, listed := range entries {
+			child := top.directory + "/" + listed.Name()
 			if !listed.IsDir() {
-				return fmt.Errorf("%s holds %s, in the way of a write: %w", pathquote.Quote(requestedPath), pathquote.Quote(listed.Name()), ErrRootChanged)
+				return fmt.Errorf("%s is in the way of writing %s: %w", pathquote.Quote(child), pathquote.Quote(requestedPath), ErrRootChanged)
 			}
 			if len(directories)+len(stack) >= maxListedEntries {
 				return fmt.Errorf("%s holds more than %d directories: %w", pathquote.Quote(requestedPath), maxListedEntries, errLimitExceeded)
 			}
-			stack = append(stack, frame{directory: top.directory + "/" + listed.Name(), depth: top.depth + 1})
+			stack = append(stack, frame{directory: child, depth: top.depth + 1})
 		}
 	}
 	slices.SortFunc(directories, func(a, b frame) int {
@@ -482,7 +483,7 @@ func makeDirectoriesFor(ctx context.Context, fsys rootFS, requestedPath string, 
 		case err != nil:
 			return fmt.Errorf("read %s: %w", pathquote.Quote(directory), err)
 		case !info.IsDir():
-			return fmt.Errorf("%s is no directory, in the way of %s: %w", pathquote.Quote(directory), pathquote.Quote(requestedPath), ErrRootChanged)
+			return fmt.Errorf("%s is no directory, in the way of writing %s: %w", pathquote.Quote(directory), pathquote.Quote(requestedPath), ErrRootChanged)
 		}
 		checked[directory] = true
 	}
