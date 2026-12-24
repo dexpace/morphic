@@ -33,10 +33,12 @@ type document struct {
 	Size     uint8             `json:"size"`
 	Ratio    float32           `json:"ratio"`
 	Quoted   int               `json:"quoted,string"`
+	Portion  float64           `json:"portion,string"`
 	Nested   nested            `json:"nested"`
 	Pointer  *nested           `json:"pointer"`
 	Table    map[string]string `json:"table"`
 	Numbered map[int]bool      `json:"numbered"`
+	Weighed  map[float64]int   `json:"weighed"`
 	List     []string          `json:"list"`
 	Pair     [2]string         `json:"pair"`
 	Bytes    []byte            `json:"bytes"`
@@ -135,7 +137,12 @@ func TestDescribe_SaysWhatIsWrongAndWhatIsWanted(t *testing.T) {
 
 		{`{"count":1.0}`, `"/count": want an integer, written with no fraction or exponent, got 1.0`},
 		{`{"size":-1}`, `"/size": want an integer of 0 or more, written with no fraction or exponent, got -1`},
-		{`{"numbered":{"x":true}}`, `"/numbered/x": want an integer, written with no fraction or exponent, got "x"`},
+		{`{"numbered":{"x":true}}`, `"/numbered/x": want a string holding an integer, written with no fraction or exponent, got "x"`},
+		{`{"quoted":"1.0"}`, `"/quoted": want a string holding an integer, written with no fraction or exponent, got "1.0"`},
+		{`{"weighed":{"x":1}}`, `"/weighed/x": want a string holding a number, got "x"`},
+		{`{"portion":"01"}`, `"/portion": want a string holding a number, got "01"`},
+		{`{"portion":"NaN"}`, `"/portion": want a string holding a number, got "NaN"`},
+		{`{"portion":1.5}`, `"/portion": want a string holding a number, got a number`},
 		{`{"count":128}`, `"/count": 128 is out of range`},
 		{`{"ratio":1e400}`, `"/ratio": 1e400 is out of range`},
 		{`{"any":[-1e999]}`, `"/any/0": -1e999 is out of range`},
@@ -181,6 +188,22 @@ func TestDescribe_NamesAValueThatDoesNotEncode(t *testing.T) {
 		require.Error(t, err, want)
 		assert.EqualError(t, jsonerror.Describe(err), want)
 	}
+}
+
+// illFormed is a type json refuses whatever it decodes.
+type illFormed struct {
+	Extra int `json:",embed"`
+}
+
+// TestDescribe_KeepsWhatJSONSaysOfAnIllFormedType holds json's refusal of a type
+// to the words naming what is wrong with it, for whoever wrote the type.
+func TestDescribe_KeepsWhatJSONSaysOfAnIllFormedType(t *testing.T) {
+	t.Parallel()
+	var read illFormed
+	err := json.Unmarshal([]byte(`{}`), &read)
+	require.Error(t, err)
+	assert.EqualError(t, jsonerror.Describe(err),
+		"top-level value: embedded Go struct field Extra of type int must be a Go struct, Go map of string key, or jsontext.Value")
 }
 
 // TestDescribe_KeepsTheErrorReachable holds what callers match on to errors.Is

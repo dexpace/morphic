@@ -43,10 +43,10 @@ func (e *describedError) Unwrap() error { return e.err }
 // Describe returns err, an error a call into encoding/json/v2 or jsontext
 // returned, under a message for whoever wrote the JSON: the place, by its JSON
 // pointer, then what is wrong there and what was wanted, in JSON's words. The
-// message is bounded, reads alike in every process and names no Go type, but
-// for what a type's own decoder says. errors.Is and errors.As read err through
-// it. An error json did not return itself, one wrapping json's among them, and
-// nil are returned as they are.
+// message is bounded, reads alike in every process and names no Go type, save
+// where a type's own decoder does or json refuses the type itself as ill-formed.
+// errors.Is and errors.As read err through it. An error json did not return
+// itself, one wrapping json's among them, and nil are returned as they are.
 func Describe(err error) error {
 	pointer, fault, ok := read(err, 0)
 	if !ok {
@@ -100,13 +100,26 @@ func semanticFault(err *json.SemanticError, depth int) string {
 	case errors.Is(err.Err, json.ErrUnknownName):
 		return "unknown member"
 	case number && errors.Is(err.Err, strconv.ErrSyntax):
-		return fmt.Sprintf("want %s, written with no fraction or exponent, got %s",
-			wanted(err.GoType), bounded(string(err.JSONValue), maxValueRunes))
+		return misspelling(err)
 	case number && errors.Is(err.Err, strconv.ErrRange):
 		return bounded(string(err.JSONValue), maxValueRunes) + " is out of range"
 	default:
 		return bounded(err.Err.Error(), maxCauseRunes)
 	}
+}
+
+// misspelling says how the number json could not parse is to be written: in a
+// string where it read one, as a map's key is and a member tagged string, and
+// an integer in its digits alone, since json admits neither 1.0 nor 1e0.
+func misspelling(err *json.SemanticError) string {
+	want := wanted(err.GoType)
+	if err.JSONValue.Kind() == '"' {
+		want = "a string holding " + want
+	}
+	if isInteger(err.GoType) {
+		want += ", written with no fraction or exponent"
+	}
+	return fmt.Sprintf("want %s, got %s", want, bounded(string(err.JSONValue), maxValueRunes))
 }
 
 // jsonErrorIn returns the outermost json error in cause's chain, or nil.
@@ -121,9 +134,9 @@ func jsonErrorIn(cause error) error {
 }
 
 // nestedCause returns the text of outer's cause with that of inner, the json
-// error jsonErrorIn found in it, replaced by inner's fault, and its place where that is
-// another: a type's own decoder calling json wraps what json returned in words
-// of its own.
+// error jsonErrorIn found in it, replaced by inner's fault, and its place where
+// that is another: a type's own decoder calling json wraps what json returned in
+// words of its own.
 func nestedCause(outer *json.SemanticError, inner error, depth int) string {
 	pointer, fault, _ := read(inner, depth)
 	if pointer != "" && pointer != outer.JSONPointer {
@@ -133,7 +146,8 @@ func nestedCause(outer *json.SemanticError, inner error, depth int) string {
 }
 
 // mismatch says which kind of value was wanted and which was found, for an
-// error json gives no other cause.
+// error json gives no other cause. Such an error does not say that a number is
+// wanted in a string, so only a number found where a number type is says it.
 func mismatch(err *json.SemanticError) string {
 	want, got := wanted(err.GoType), kindName(err.JSONKind)
 	switch {
@@ -168,9 +182,14 @@ func kindName(kind jsontext.Kind) string {
 	}
 }
 
+// isInteger reports whether goType is an integer.
+func isInteger(goType reflect.Type) bool {
+	return goType != nil && goType.Kind() >= reflect.Int && goType.Kind() <= reflect.Uintptr
+}
+
 // isNumber reports whether goType is a number json decodes a JSON number into.
 func isNumber(goType reflect.Type) bool {
-	return goType != nil && goType.Kind() >= reflect.Int && goType.Kind() <= reflect.Float64
+	return isInteger(goType) || goType != nil && (goType.Kind() == reflect.Float32 || goType.Kind() == reflect.Float64)
 }
 
 // wanted names the kind of JSON value json decodes into goType, "" where the
