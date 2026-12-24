@@ -86,8 +86,16 @@ func createRoot(root string) error {
 var errDanglingSymlink = errors.New("a dangling symlink blocks the output root; make the directory it leads to")
 
 // openRoot is the opener over the disk: an os.Root, which refuses a symlink
-// leading out of the root.
+// leading out of the root. What is no directory is refused before it is opened,
+// since opening a FIFO waits for a writer, past any cancel. A trailing slash,
+// which has the system refuse it in the one call, is no substitute: macOS can
+// pass over it (os/root_test.go, go1.27.5). So a FIFO put there between the
+// two calls still blocks, as in osRoot.Open. A root Stat cannot read is left to
+// the open, whose error says why.
 func openRoot(root string) (rootFS, error) {
+	if info, err := os.Stat(root); err == nil && !info.IsDir() {
+		return nil, errors.New("the output root is not a directory")
+	}
 	fsys, err := os.OpenRoot(root)
 	if errors.Is(err, fs.ErrNotExist) {
 		if symlink, dangles := danglingSymlink(root); dangles {

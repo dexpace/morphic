@@ -66,9 +66,10 @@ and `out` beside `out/go` are each refused, and once more after resolving symlin
 (including dangling symlinks), so a symlink leading one root into another is refused too, before
 either root exists. A root that is a dangling symlink, or lies under one, is a Go error when its
 writes are planned, as a root under a file is: no write can make a directory at the symlink's own
-name, so the run would fail there once the roots before it were written. A root shared by two
-targets would make each one's files untracked files blocking the other, and each one's manifest
-collide with the other's.
+name, so the run would fail there once the roots before it were written. So is a root that is no
+directory, which is refused before it is opened, since opening a FIFO waits for a writer. A root
+shared by two targets would make each one's files untracked files blocking the other, and each one's
+manifest collide with the other's.
 
 ## What the manifest records
 
