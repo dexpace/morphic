@@ -54,11 +54,11 @@ read as a root already up to date:
 ts: left as it was, its plan drew an error, under "/srv/acme/sdk/ts"
 ```
 
-The JSON report is the one thing
-`--diagnostics-format json` writes to stderr, so it gets no summary line. A run whose verdict fails
-writes nothing at all, in any root. A root that cannot be written ends the run with exit `2` naming
-it; the roots written before it stay written and those after it are left as they were. `generate`
-is not built for Windows ([write / integrate](emitters/write-integrate.md#where-generation-runs)).
+The JSON report is the one thing `--diagnostics-format json` writes to stderr, so it gets no summary
+line. A run whose verdict fails writes nothing at all, in any root. A root that cannot be written
+ends the run with exit `2` naming it and the targets not reached; the roots written before it stay
+written and those after it are left as they were. `generate` is not built for Windows ([write /
+integrate](emitters/write-integrate.md#where-generation-runs)).
 
 `morphic help` lists the commands, and `morphic help <command>` or `morphic <command> --help`
 prints a command's description, examples and flags. Help always goes to stdout and exits `0`.
@@ -291,11 +291,19 @@ background job ignoring SIGINT and `nohup` a command ignoring SIGHUP.
 `generate` is the exception once its writes begin. A document is one write, which a stop waits for;
 a tree is written in many operations, and holding off a stop for all of them would leave Ctrl-C
 without effect for as long as an SDK takes to write. So a signal during the writes stops them at the
-next operation, and the run exits `2` naming it: the root it stopped in heals on the next run that
-writes it, since every write records what it is about to do before doing it ([write /
-integrate](emitters/write-integrate.md#every-write-is-planned-before-the-verdict)), and the roots
-after it are left as they were. A signal before the writes stops `generate` as it stops `compile`:
-nothing is written.
+next operation, and the run exits `2`. In both formats, the line naming the signal also names the
+root it stopped in and, in key order, the targets it did not reach, the first ten by name and the
+rest counted:
+
+```
+morphic: stopped: interrupt signal received; "go" may be part-written under "/srv/acme/sdk/go", and the next run that writes it recovers it; not reached: "kotlin", "ts"
+```
+
+The root it stopped in recovers on the next run that writes it, since every write records what it is
+about to do before doing it ([write /
+integrate](emitters/write-integrate.md#every-write-is-planned-before-the-verdict)); the roots before
+it stay written, and those not reached are left as they were. A signal before the writes stops
+`generate` as it stops `compile`: nothing is written.
 
 ## Compiler options
 

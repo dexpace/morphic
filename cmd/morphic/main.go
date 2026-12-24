@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -39,9 +40,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 // parses anything (commandFirst, misreadDashes).
 //
 // A run that failed once ctx had ended was stopped, whatever the command made
-// of seeing it, and fails with what ended ctx as its reason. Every check of
-// ctx fails a run that finds it ended, so one that finished checked it last
-// before it ended: its output is whole, and ctx changes nothing.
+// of seeing it, and fails with what ended ctx as its reason (stopped). Every
+// check of ctx fails a run that finds it ended, so one that finished checked it
+// last before it ended: its output is whole, and ctx changes nothing.
 func execute(ctx context.Context, root *cobra.Command, args []string, stdout, stderr io.Writer) int {
 	// cobra adds the help and completion commands as it executes, too late for
 	// commandFirst and misreadDashes to find them.
@@ -57,10 +58,20 @@ func execute(ctx context.Context, root *cobra.Command, args []string, stdout, st
 		err = root.ExecuteContext(ctx)
 	}
 	if ctx.Err() != nil && !finished(err) {
-		err = failure(fmt.Errorf("stopped: %w", context.Cause(ctx)))
+		err = failure(stopped(ctx, err))
 	}
 	reportError(stderr, err)
 	return exitCode(err)
+}
+
+// stopped returns the error of a run that failed with err once ctx had ended:
+// what ended ctx, and nothing of err but where it left generate's writes, the
+// one output a stop can leave part-written.
+func stopped(ctx context.Context, err error) error {
+	if unfinished, ok := errors.AsType[*unfinishedWritesError](err); ok {
+		return fmt.Errorf("stopped: %w; %s", context.Cause(ctx), unfinished.stoppedAt())
+	}
+	return fmt.Errorf("stopped: %w", context.Cause(ctx))
 }
 
 // emitf writes a formatted line to w. Write errors on a human-facing stream are

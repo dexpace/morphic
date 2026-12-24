@@ -9,6 +9,8 @@ import (
 	"io"
 	"maps"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -48,8 +50,9 @@ that could not be written, a compiler, pass or target that broke its contract,
 or a run a signal stopped.
 
 SIGINT, SIGTERM or SIGHUP stops the run. Once the writes have begun it stops
-them at the next operation: the root it stopped in heals on the next run that
-writes it, and the roots after it are left as they were.`
+them at the next operation: the root it stopped in recovers on the next run
+that writes it, and the roots after it are left as they were. The error names
+that root and the targets not reached.`
 
 // generateExample is generate's examples — see compileExample.
 const generateExample = `  # every target the project configures
@@ -140,18 +143,60 @@ func generateSpec(subcommand *cobra.Command, specPath string, options generateOp
 
 // applyWritePlans carries out each write plan, in order, under ctx, and in
 // text follows each root written with its summary line. A plan that fails,
-// a stop among the ways, ends the writes with an error naming its root: the
+// a stop among the ways, ends the writes with an unfinishedWritesError: the
 // roots before it stay written and those after it are left as they were.
 func applyWritePlans(ctx context.Context, stderr io.Writer, format formatFlag, writePlans []artifacts.WritePlan) error {
-	for _, planned := range writePlans {
+	for index, planned := range writePlans {
 		if err := artifacts.Apply(ctx, planned); err != nil {
-			return failure(err)
+			return failure(&unfinishedWritesError{err: err, plans: writePlans[index:]})
 		}
 		if format == formatText {
 			emitf(stderr, "%s\n", summaryLine(planned))
 		}
 	}
 	return nil
+}
+
+// maxNotReached bounds the targets an unfinishedWritesError names as not
+// reached, the rest counted.
+const maxNotReached = 10
+
+// unfinishedWritesError is the error of a generate run whose writes ended
+// before every plan was applied: err is why the first of plans was not, naming
+// its target and root, and the writes did not reach the rest.
+type unfinishedWritesError struct {
+	err   error
+	plans []artifacts.WritePlan
+}
+
+func (e *unfinishedWritesError) Error() string { return e.err.Error() + e.notReached() }
+
+func (e *unfinishedWritesError) Unwrap() error { return e.err }
+
+// stoppedAt says where a stop left the writes, in place of err, which says of
+// it only that it came. It can come before the first operation under a root,
+// so the root is said to be one it may have left part-written.
+func (e *unfinishedWritesError) stoppedAt() string {
+	return fmt.Sprintf("%q may be part-written under %s, and the next run that writes it recovers it%s",
+		e.plans[0].Target(), pathquote.Quote(e.plans[0].Root()), e.notReached())
+}
+
+// notReached names, in key order, the targets whose roots the writes did not
+// reach, or returns "" where there are none.
+func (e *unfinishedWritesError) notReached() string {
+	after := e.plans[1:]
+	if len(after) == 0 {
+		return ""
+	}
+	var named []string
+	for _, planned := range after[:min(len(after), maxNotReached)] {
+		named = append(named, strconv.Quote(string(planned.Target())))
+	}
+	line := "; not reached: " + strings.Join(named, ", ")
+	if more := len(after) - len(named); more > 0 {
+		line += fmt.Sprintf(" and %d more", more)
+	}
+	return line
 }
 
 // summaryLine returns the line saying what planned did under its root, quoted

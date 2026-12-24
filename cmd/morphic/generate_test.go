@@ -9,11 +9,13 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -305,11 +307,11 @@ func recordInterruptedWrite(t *testing.T, root, path, temporary string) {
 }
 
 // TestGenerate_ReportsAFailedApply holds a root that cannot be written to exit
-// 2 naming it, the roots before it written and its summary line among theirs.
-// The root lies where no directory can be made, which planning reads as an
-// absent root, and so as a first generation.
+// 2 naming it and the target after it, the root before it written and its
+// summary line among the findings'. The root lies where no directory can be
+// made, which planning reads as an absent root, and so as a first generation.
 func TestGenerate_ReportsAFailedApply(t *testing.T) {
-	registering(t, writingTarget("a", tsFiles), writingTarget("b", tsFiles))
+	registering(t, writingTarget("a", tsFiles), writingTarget("b", tsFiles), writingTarget("c", tsFiles))
 	spec := writeFile(t, "spec.yaml", testspec.Tiny)
 	directory, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
@@ -317,6 +319,7 @@ func TestGenerate_ReportsAFailedApply(t *testing.T) {
 	raw, err := json.Marshal(map[string]any{"version": 1, "plan": map[string]any{"version": 1}, "targets": map[string]any{
 		"a": map[string]any{"output": "sdk/a", "options": map[string]any{}},
 		"b": map[string]any{"output": unwritable, "options": map[string]any{}},
+		"c": map[string]any{"output": "sdk/c", "options": map[string]any{}},
 	}})
 	require.NoError(t, err)
 	project := filepath.Join(directory, "morphic.json")
@@ -325,15 +328,35 @@ func TestGenerate_ReportsAFailedApply(t *testing.T) {
 	code, _, stderr := generate(t.Context(), spec, "--project", project)
 	assert.Equal(t, exitFailure, code, stderr)
 	assert.Contains(t, stderr, fmt.Sprintf(`morphic: apply "b" under %q: `, unwritable))
+	assert.True(t, strings.HasSuffix(stderr, "; not reached: \"c\"\n"), stderr)
 	assert.Contains(t, stderr, "a: 1 written, 0 pruned, 0 kept, under ")
 	generatedTree(t, filepath.Join(directory, "sdk", "a"), tsFiles)
+	assert.NoDirExists(t, filepath.Join(directory, "sdk", "c"), "the roots after the one that failed are left as they were")
 }
 
-// TestGenerate_StopsAtASignalAndTheNextRunHeals stops a run at every check
-// of its context in turn, as a signal would, and holds each stop that came
-// during the writes to exit 2, after which the next run leaves every root
-// whole and a third finds nothing to write.
-func TestGenerate_StopsAtASignalAndTheNextRunHeals(t *testing.T) {
+// interruptedAt returns a context that ends as SIGINT ends the CLI's once it
+// has been checked left times.
+func interruptedAt(t *testing.T, left int) *ctxtest.Countdown {
+	t.Helper()
+	ctx, cancel := context.WithCancelCause(t.Context())
+	t.Cleanup(func() { cancel(nil) })
+	return &ctxtest.Countdown{Context: ctx, Left: left, OnRefuse: func() { cancel(errInterrupted) }}
+}
+
+// stoppedWriting returns what a generate run SIGINT stopped while it wrote the
+// root of the target keyed key says on stderr, less the targets it did not
+// reach and the line's end.
+func stoppedWriting(key, root string) string {
+	return fmt.Sprintf("morphic: stopped: interrupt signal received; %q may be part-written under %s, "+
+		"and the next run that writes it recovers it", key, pathquote.Quote(root))
+}
+
+// TestGenerate_StopsAtASignalAndTheNextRunRecovers stops a run at every check
+// of its context in turn, as a signal would. Each stop during the writes exits
+// 2 and says once which root it came in and which target it did not reach,
+// after which the next run leaves every root whole and a third finds nothing
+// to write.
+func TestGenerate_StopsAtASignalAndTheNextRunRecovers(t *testing.T) {
 	registering(t, writingTarget("go", goFiles), writingTarget("ts", tsFiles))
 	spec := writeFile(t, "spec.yaml", testspec.Tiny)
 
@@ -342,33 +365,84 @@ func TestGenerate_StopsAtASignalAndTheNextRunHeals(t *testing.T) {
 	probeCode, _, probeStderr := generate(counted, spec, "--project", probeProject)
 	require.Equal(t, 0, probeCode, probeStderr)
 
-	var duringWrites int
+	stops := map[string]int{}
 	for left := range counted.Calls {
 		project, directory := projectWith(t, "go", "ts")
-		code, _, stderr := generate(&ctxtest.Countdown{Context: t.Context(), Left: left}, spec, "--project", project)
+		goRoot, tsRoot := filepath.Join(directory, "sdk", "go"), filepath.Join(directory, "sdk", "ts")
+		code, _, stderr := generate(interruptedAt(t, left), spec, "--project", project)
 		if code == 0 {
 			// The stop came once every write was done, at the run's last check.
-			generatedTree(t, filepath.Join(directory, "sdk", "go"), goFiles)
-			generatedTree(t, filepath.Join(directory, "sdk", "ts"), tsFiles)
+			generatedTree(t, goRoot, goFiles)
+			generatedTree(t, tsRoot, tsFiles)
 			continue
 		}
 		assert.Equal(t, exitFailure, code, "stopped at check %d: %s", left, stderr)
-		assert.Contains(t, stderr, "morphic: stopped: ", "stopped at check %d", left)
-		if tree(t, filepath.Join(directory, "sdk")) == nil {
+		assert.Equal(t, 1, strings.Count(stderr, "morphic: "), "stopped at check %d: %s", left, stderr)
+		if tree(t, filepath.Dir(goRoot)) == nil {
+			assert.Contains(t, stderr, strings.TrimSuffix(stoppedByInterrupt, "\n"), "stopped at check %d", left)
 			continue
 		}
-		duringWrites++
+		in, line := "go", stoppedWriting("go", goRoot)+`; not reached: "ts"`
+		if strings.Contains(stderr, "go: 2 written, ") {
+			in, line = "ts", stoppedWriting("ts", tsRoot)
+		}
+		stops[in]++
+		assert.True(t, strings.HasSuffix(stderr, line+"\n"), "stopped at check %d, in %s: %s", left, in, stderr)
 
 		code, _, stderr = generate(t.Context(), spec, "--project", project)
 		require.Equal(t, 0, code, "the run after a stop at check %d: %s", left, stderr)
-		generatedTree(t, filepath.Join(directory, "sdk", "go"), goFiles)
-		generatedTree(t, filepath.Join(directory, "sdk", "ts"), tsFiles)
+		generatedTree(t, goRoot, goFiles)
+		generatedTree(t, tsRoot, tsFiles)
 		code, _, stderr = generate(t.Context(), spec, "--project", project)
 		require.Equal(t, 0, code, stderr)
 		assert.Contains(t, stderr, "go: 0 written, 0 pruned, 0 kept, under ", "stopped at check %d", left)
 		assert.Contains(t, stderr, "ts: 0 written, 0 pruned, 0 kept, under ", "stopped at check %d", left)
 	}
-	assert.Positive(t, duringWrites, "some check falls during the writes")
+	assert.Positive(t, stops["go"], "some check falls during the first root's writes")
+	assert.Positive(t, stops["ts"], "some check falls during the last root's writes")
+}
+
+// TestGenerate_NamesTheTargetsItDidNotReach holds the line that says where a
+// stop left the writes to the targets after it, in key order: the first
+// maxNotReached by name, and the rest counted. The stop comes as the findings
+// are written, before the first root is, and a JSON report stays the first
+// line, with that line after it.
+func TestGenerate_NamesTheTargetsItDidNotReach(t *testing.T) {
+	const count = maxNotReached + 2
+	keys, targets, quoted := make([]emitters.TargetKey, count), make([]emitters.Emitter, count), make([]string, count)
+	for index := range count {
+		keys[index] = emitters.TargetKey(fmt.Sprintf("t%02d", index))
+		targets[index], quoted[index] = writingTarget(keys[index], tsFiles), strconv.Quote(string(keys[index]))
+	}
+	registering(t, targets...)
+	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	for _, tc := range []struct {
+		name, format string
+		after        int
+		want         string
+	}{
+		{"one", "text", 1, `"t01"`},
+		{"as many as are named", "text", maxNotReached, strings.Join(quoted[1:maxNotReached+1], ", ")},
+		{"more than are named", "text", maxNotReached + 1, strings.Join(quoted[1:maxNotReached+1], ", ") + " and 1 more"},
+		{"after a JSON report", "json", 2, `"t01", "t02"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project, directory := projectWith(t, keys[:1+tc.after]...)
+			ctx, cancel := context.WithCancelCause(t.Context())
+			stderr := &cancelOnWrite{cancel: cancel}
+
+			code := run(ctx, []string{"generate", spec, "--project", project, "--diagnostics-format", tc.format}, io.Discard, stderr)
+			assert.Equal(t, exitFailure, code)
+			line := stoppedWriting("t00", filepath.Join(directory, "sdk", "t00")) + "; not reached: " + tc.want + "\n"
+			report, ended := strings.CutSuffix(stderr.buf.String(), line)
+			require.True(t, ended, "want %s, got %s", line, &stderr.buf)
+			assert.NotContains(t, report, "morphic: ", "the stop is said once")
+			assert.Nil(t, tree(t, filepath.Join(directory, "sdk")), "no root was reached")
+			if tc.format == "json" {
+				decodeReport(t, report)
+			}
+		})
+	}
 }
 
 func TestGenerate_WritesNothingForASpecThatLowersToNoDocument(t *testing.T) {
