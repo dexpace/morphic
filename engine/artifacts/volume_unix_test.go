@@ -45,14 +45,17 @@ func makeFIFO(t *testing.T, path string) {
 // TestOpenRoot_OpensADirectoryAlone holds a root that is a FIFO, a socket, a
 // device or a file, itself or through a symlink, to an error saying so without
 // opening it: opening a FIFO waits for a writer, past any cancel. A path below
-// one is refused by the system itself.
+// one is refused by the system itself. Not parallel: the working directory it
+// changes is the process's.
 func TestOpenRoot_OpensADirectoryAlone(t *testing.T) {
-	t.Parallel()
 	directory := t.TempDir()
 	at := func(name string) string { return filepath.Join(directory, name) }
 	makeFIFO(t, at("fifo"))
-	// macOS takes a socket's path of 103 bytes at most, this test's name in it.
-	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "unix", at("s"))
+	// A socket's path is at most 103 bytes on macOS and 107 on Linux, which the
+	// directory's own, TMPDIR and this test's name in it, can pass: the socket is
+	// made by its name alone, from that directory.
+	t.Chdir(directory)
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "unix", "s")
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, listener.Close()) })
 	writeTree(t, directory, map[string]string{"file": "x"})
