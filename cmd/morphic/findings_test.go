@@ -377,15 +377,18 @@ func TestRun_DiagFormatJSONWritesAFailureAfterItsReport(t *testing.T) {
 
 // TestRun_DiagFormatJSONWritesWhatItHeldOnAFailure pins the warnings a JSON
 // run held for its report as written on their own lines when the run fails
-// before its report, as text writes them, so the failure drops none: the
-// engine refusing to be built, or the run refusing the spec.
+// before its report, as text writes them, so the failure drops none: a project
+// file refused, the engine refusing to be built, or the run refusing the spec.
 func TestRun_DiagFormatJSONWritesWhatItHeldOnAFailure(t *testing.T) {
+	absentProject := filepath.Join(t.TempDir(), "absent.json")
 	for _, tc := range []struct {
 		name, reason string
+		command      []string
 		refuse       bool
 	}{
-		{"an engine it could not build", "morphic: no compilers", true},
-		{"a run that failed", "morphic: engine: read spec", false},
+		{"a project file it refused", "morphic: engine: read project file", []string{"generate", "--project", absentProject}, false},
+		{"an engine it could not build", "morphic: no compilers", []string{"validate"}, true},
+		{"a run that failed", "morphic: engine: read spec", []string{"validate"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			failBuildID(t, os.ErrPermission)
@@ -395,7 +398,7 @@ func TestRun_DiagFormatJSONWritesWhatItHeldOnAFailure(t *testing.T) {
 				newEngine = func(...engine.Option) (*engine.Engine, error) { return nil, errors.New("no compilers") }
 			}
 			missing := filepath.Join(t.TempDir(), "absent.yaml")
-			code, stdout, stderr := runCommand(t, "validate", missing, "--cache-dir", t.TempDir(), "--diagnostics-format", "json")
+			code, stdout, stderr := runCommand(t, append(tc.command, missing, "--cache-dir", t.TempDir(), "--diagnostics-format", "json")...)
 			assert.Equal(t, exitFailure, code)
 			assert.Empty(t, stdout)
 			lines := strings.Split(strings.TrimSuffix(stderr, "\n"), "\n")
