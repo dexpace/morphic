@@ -15,8 +15,8 @@ import (
 	"github.com/dexpace/morphic/pathquote"
 )
 
-// file is what replaceIn writes a temporary file through: an *os.File, or a
-// test's double that fails one of its operations.
+// file is what replaceInRoot writes a temporary file through: an *os.File, or
+// a test's double that fails one of its operations.
 type file interface {
 	io.Writer
 	Chmod(mode fs.FileMode) error
@@ -24,7 +24,7 @@ type file interface {
 	Close() error
 }
 
-// fileOperations are the calls replaceIn makes that create and publish a
+// fileOperations are the calls replaceInRoot makes that create and publish a
 // temporary file, handed in so a test can fail each without permission bits.
 type fileOperations struct {
 	// create makes temporary in directory exclusively, at permissions narrowed by the umask.
@@ -57,12 +57,12 @@ func createExclusive(directory *os.Root, temporary string, permissions fs.FileMo
 // inside the root, replaces a link at name only where its target lies under its
 // directory, and leaves other hard links the old content. Its errors leave
 // name out, for the caller to quote.
-func ReplaceInRoot(ctx context.Context, root *os.Root, name, temporary string, fill func(io.Writer) error) error {
+func ReplaceInRoot(ctx context.Context, root *os.Root, name, temporary string, fill FillFunc) error {
 	return replaceInRoot(ctx, root, name, temporary, fill, diskOperations())
 }
 
 // replaceInRoot is ReplaceInRoot with its operations handed in.
-func replaceInRoot(ctx context.Context, root *os.Root, name, temporary string, fill func(io.Writer) error, operations fileOperations) error {
+func replaceInRoot(ctx context.Context, root *os.Root, name, temporary string, fill FillFunc, operations fileOperations) error {
 	switch {
 	case name == "":
 		return errors.New("no path to replace")
@@ -85,7 +85,7 @@ func replaceInRoot(ctx context.Context, root *os.Root, name, temporary string, f
 // checkReplaceArguments refuses the rest of a call ReplaceInRoot cannot carry
 // out before anything is read or created: a temporary that is not one segment,
 // or is base's own name, a nil fill, and a nil or done ctx.
-func checkReplaceArguments(ctx context.Context, base, temporary string, fill func(io.Writer) error) error {
+func checkReplaceArguments(ctx context.Context, base, temporary string, fill FillFunc) error {
 	switch {
 	case temporary == "." || !filepath.IsLocal(temporary) || filepath.Base(temporary) != temporary:
 		return fmt.Errorf("temporary name %s is not one segment", pathquote.Quote(temporary))
@@ -102,7 +102,7 @@ func checkReplaceArguments(ctx context.Context, base, temporary string, fill fun
 // replaceInDirectory replaces base in directory through temporary: created at the mode
 // base holds, filled and closed, then renamed over base once ctx is asked. A
 // failure once temporary exists removes it, the errors joined.
-func replaceInDirectory(ctx context.Context, directory *os.Root, base, temporary string, fill func(io.Writer) error, operations fileOperations) error {
+func replaceInDirectory(ctx context.Context, directory *os.Root, base, temporary string, fill FillFunc, operations fileOperations) error {
 	permissions, exists, err := modeOf(directory, base)
 	if err != nil {
 		return err
@@ -141,7 +141,7 @@ func modeOf(directory *os.Root, base string) (fs.FileMode, bool, error) {
 // fillAndClose gives created an existing destination's mode exactly, before
 // fill writes a byte, then fills, syncs and closes it. A failure before the
 // close closes it too, the errors joined.
-func fillAndClose(created file, exists bool, permissions fs.FileMode, fill func(io.Writer) error) error {
+func fillAndClose(created file, exists bool, permissions fs.FileMode, fill FillFunc) error {
 	if err := fillAndSync(created, exists, permissions, fill); err != nil {
 		return errors.Join(err, pathquote.WithoutPath(created.Close()))
 	}
@@ -153,7 +153,7 @@ func fillAndClose(created file, exists bool, permissions fs.FileMode, fill func(
 
 // fillAndSync is what fillAndClose does before the close: the mode, the fill,
 // the sync.
-func fillAndSync(created file, exists bool, permissions fs.FileMode, fill func(io.Writer) error) error {
+func fillAndSync(created file, exists bool, permissions fs.FileMode, fill FillFunc) error {
 	if exists {
 		if err := created.Chmod(permissions); err != nil {
 			return fmt.Errorf("chmod: %w", pathquote.WithoutPath(err))

@@ -97,10 +97,10 @@ func creatingFailingWith(fails string, cause error) func(*os.Root, string, fs.Fi
 	}
 }
 
-// TestReplaceIn_ReplacesAtomically pins the success path: a new name at the
+// TestReplaceInRoot_ReplacesAtomically pins the success path: a new name at the
 // root's top, a new name in a directory under it, and an existing name, whose
 // mode is kept, each hold the new bytes, with no temporary file left.
-func TestReplaceIn_ReplacesAtomically(t *testing.T) {
+func TestReplaceInRoot_ReplacesAtomically(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name, path string
@@ -130,10 +130,10 @@ func TestReplaceIn_ReplacesAtomically(t *testing.T) {
 	}
 }
 
-// TestReplaceIn_NewFileTakesTheUmaskNarrowedMode pins that a destination that
+// TestReplaceInRoot_NewFileTakesTheUmaskNarrowedMode pins that a destination that
 // did not exist is made as os.Create makes one: 0666 narrowed by the umask,
 // which the temporary file holds while it is filled too.
-func TestReplaceIn_NewFileTakesTheUmaskNarrowedMode(t *testing.T) {
+func TestReplaceInRoot_NewFileTakesTheUmaskNarrowedMode(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
 	var filling fs.FileMode
@@ -148,10 +148,10 @@ func TestReplaceIn_NewFileTakesTheUmaskNarrowedMode(t *testing.T) {
 	assert.Equal(t, processCreationMode(t), modeOf(t, filepath.Join(directory, "ir.json")))
 }
 
-// TestReplaceIn_ContentIsNeverWiderThanTheDestination pins that the new
+// TestReplaceInRoot_ContentIsNeverWiderThanTheDestination pins that the new
 // content is held at the destination's exact mode before the fill writes a
 // byte, a mode the umask would narrow included.
-func TestReplaceIn_ContentIsNeverWiderThanTheDestination(t *testing.T) {
+func TestReplaceInRoot_ContentIsNeverWiderThanTheDestination(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []fs.FileMode{0o400, 0o600, 0o640, 0o644, 0o666} {
 		t.Run(mode.String(), func(t *testing.T) {
@@ -174,10 +174,10 @@ func TestReplaceIn_ContentIsNeverWiderThanTheDestination(t *testing.T) {
 	}
 }
 
-// TestReplaceIn_WritesThroughTheNameItIsGiven pins where the temporary file
+// TestReplaceInRoot_WritesThroughTheNameItIsGiven pins where the temporary file
 // goes: under the name its caller picked, in the destination's own directory
-// and not at the root's top, so a record made before the write names it.
-func TestReplaceIn_WritesThroughTheNameItIsGiven(t *testing.T) {
+// and not at the root's top, where its caller finds what a cut replace left.
+func TestReplaceInRoot_WritesThroughTheNameItIsGiven(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
 	models := filepath.Join(directory, "models")
@@ -195,9 +195,9 @@ func TestReplaceIn_WritesThroughTheNameItIsGiven(t *testing.T) {
 	assert.Equal(t, []string{"pet.go"}, entriesIn(t, models))
 }
 
-// TestReplaceIn_RefusesAnUnusableCall pins each call refused before anything
+// TestReplaceInRoot_RefusesAnUnusableCall pins each call refused before anything
 // is read or created, the fill not run.
-func TestReplaceIn_RefusesAnUnusableCall(t *testing.T) {
+func TestReplaceInRoot_RefusesAnUnusableCall(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
 	root := openRoot(t, directory)
@@ -209,7 +209,7 @@ func TestReplaceIn_RefusesAnUnusableCall(t *testing.T) {
 		name            string
 		root            *os.Root
 		path, temporary string
-		fill            func(io.Writer) error
+		fill            atomicfile.FillFunc
 		want            string
 	}{
 		{"no name", root, "", ".t", fill, "no path to replace"},
@@ -237,11 +237,11 @@ func TestReplaceIn_RefusesAnUnusableCall(t *testing.T) {
 	assert.Empty(t, entriesIn(t, directory), "nothing is created for any")
 }
 
-// TestReplaceIn_RefusesATemporaryNameSomethingHolds pins the exclusive
+// TestReplaceInRoot_RefusesATemporaryNameSomethingHolds pins the exclusive
 // creation: a file, a directory, or a link, dangling or not, at the temporary
 // name is refused and left as it was, never removed as the replace's own and
 // never written through, and the destination too.
-func TestReplaceIn_RefusesATemporaryNameSomethingHolds(t *testing.T) {
+func TestReplaceInRoot_RefusesATemporaryNameSomethingHolds(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name  string
@@ -280,9 +280,9 @@ func TestReplaceIn_RefusesATemporaryNameSomethingHolds(t *testing.T) {
 	}
 }
 
-// TestReplaceIn_NeedsItsDirectory pins that a destination's directory is never
+// TestReplaceInRoot_NeedsItsDirectory pins that a destination's directory is never
 // made: one missing is an error, and nothing is created.
-func TestReplaceIn_NeedsItsDirectory(t *testing.T) {
+func TestReplaceInRoot_NeedsItsDirectory(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
 
@@ -294,10 +294,10 @@ func TestReplaceIn_NeedsItsDirectory(t *testing.T) {
 	assert.Empty(t, entriesIn(t, directory))
 }
 
-// TestReplaceIn_StaysInsideItsRoot pins that a link leaving the root, as the
+// TestReplaceInRoot_StaysInsideItsRoot pins that a link leaving the root, as the
 // destination's directory or as the destination, is refused before anything
 // is created, and what lies outside is untouched.
-func TestReplaceIn_StaysInsideItsRoot(t *testing.T) {
+func TestReplaceInRoot_StaysInsideItsRoot(t *testing.T) {
 	t.Parallel()
 	outside := t.TempDir()
 	target := filepath.Join(outside, "ir.json")
@@ -330,11 +330,11 @@ func TestReplaceIn_StaysInsideItsRoot(t *testing.T) {
 	assert.Equal(t, []string{"ir.json", "out", "up"}, entriesIn(t, directory), "no temporary file is made")
 }
 
-// TestReplaceIn_EachFailedStepLeavesTheOldContent pins every step that can
+// TestReplaceInRoot_EachFailedStepLeavesTheOldContent pins every step that can
 // fail once the call is admitted: the error names the destination and the
 // cause, the destination keeps its bytes and mode, and the temporary file is
 // removed, or never made where its creation failed.
-func TestReplaceIn_EachFailedStepLeavesTheOldContent(t *testing.T) {
+func TestReplaceInRoot_EachFailedStepLeavesTheOldContent(t *testing.T) {
 	t.Parallel()
 	create, rename := atomicfile.DiskOperations()
 	refusedCreate := func(*os.Root, string, fs.FileMode) (atomicfile.File, error) { return nil, errStep }
@@ -349,7 +349,7 @@ func TestReplaceIn_EachFailedStepLeavesTheOldContent(t *testing.T) {
 		name   string
 		create func(*os.Root, string, fs.FileMode) (atomicfile.File, error)
 		rename func(*os.Root, string, string) error
-		fill   func(io.Writer) error
+		fill   atomicfile.FillFunc
 		cause  error
 		says   string
 	}{
@@ -378,10 +378,10 @@ func TestReplaceIn_EachFailedStepLeavesTheOldContent(t *testing.T) {
 	}
 }
 
-// TestReplaceIn_ADirectoryAtTheDestinationIsNotReplaced pins a rename the
+// TestReplaceInRoot_ADirectoryAtTheDestinationIsNotReplaced pins a rename the
 // disk refuses: a directory holding a file takes no file renamed over it, the
 // temporary file is removed and the directory kept.
-func TestReplaceIn_ADirectoryAtTheDestinationIsNotReplaced(t *testing.T) {
+func TestReplaceInRoot_ADirectoryAtTheDestinationIsNotReplaced(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
 	destination := filepath.Join(directory, "ir.json")
@@ -397,10 +397,10 @@ func TestReplaceIn_ADirectoryAtTheDestinationIsNotReplaced(t *testing.T) {
 	assert.Equal(t, "kept\n", contentOf(t, filepath.Join(destination, "inside")))
 }
 
-// TestReplaceIn_AContextDoneDuringTheFillPublishesNothing pins the last point
+// TestReplaceInRoot_AContextDoneDuringTheFillPublishesNothing pins the last point
 // a cancellation stops the replace, the rename: a context that ends while the
 // fill runs leaves the destination as it was, or absent, and no temporary file.
-func TestReplaceIn_AContextDoneDuringTheFillPublishesNothing(t *testing.T) {
+func TestReplaceInRoot_AContextDoneDuringTheFillPublishesNothing(t *testing.T) {
 	t.Parallel()
 	for _, exists := range []bool{true, false} {
 		t.Run(fmt.Sprintf("destination exists %t", exists), func(t *testing.T) {
@@ -431,10 +431,10 @@ func TestReplaceIn_AContextDoneDuringTheFillPublishesNothing(t *testing.T) {
 	}
 }
 
-// TestReplaceIn_ReportsAFailedCleanupWithTheCause pins that removing the
+// TestReplaceInRoot_ReportsAFailedCleanupWithTheCause pins that removing the
 // temporary file, when it fails, is reported beside the cause rather than in
 // its place: the fill takes the file away, so its removal finds nothing.
-func TestReplaceIn_ReportsAFailedCleanupWithTheCause(t *testing.T) {
+func TestReplaceInRoot_ReportsAFailedCleanupWithTheCause(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name  string
@@ -468,10 +468,10 @@ func TestReplaceIn_ReportsAFailedCleanupWithTheCause(t *testing.T) {
 	}
 }
 
-// TestReplaceIn_CreatesItsTemporaryFileAtTheDestinationsMode pins the mode
+// TestReplaceInRoot_CreatesItsTemporaryFileAtTheDestinationsMode pins the mode
 // the temporary file is created at, before anything is written to it: the
 // destination's, so no reader opening it in that window sees wider bits.
-func TestReplaceIn_CreatesItsTemporaryFileAtTheDestinationsMode(t *testing.T) {
+func TestReplaceInRoot_CreatesItsTemporaryFileAtTheDestinationsMode(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
 	seed(t, filepath.Join(directory, "ir.json"), "old\n", 0o640)
@@ -492,10 +492,10 @@ func TestReplaceIn_CreatesItsTemporaryFileAtTheDestinationsMode(t *testing.T) {
 	assert.Equal(t, fs.FileMode(0o640), created, "created at the destination's mode, not the umask's")
 }
 
-// TestReplaceIn_ReplacedLinkTakesItsTargetsMode pins the mode kept for a link
+// TestReplaceInRoot_ReplacedLinkTakesItsTargetsMode pins the mode kept for a link
 // at name whose target shares its directory: the target's, as Replace keeps
 // it, never the link's own bits.
-func TestReplaceIn_ReplacedLinkTakesItsTargetsMode(t *testing.T) {
+func TestReplaceInRoot_ReplacedLinkTakesItsTargetsMode(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
 	seed(t, filepath.Join(directory, "target.json"), "PREVIOUS\n", 0o600)
@@ -519,7 +519,7 @@ func TestReplaceInRoot_ReleasesItsHandles(t *testing.T) {
 	refusedRename := func(*os.Root, string, string) error { return errStep }
 	for _, tc := range []struct {
 		name   string
-		fill   func(io.Writer) error
+		fill   atomicfile.FillFunc
 		rename func(*os.Root, string, string) error
 		wrap   func(atomicfile.File) atomicfile.File
 		cause  error
@@ -559,11 +559,11 @@ func TestReplaceInRoot_ReleasesItsHandles(t *testing.T) {
 	}
 }
 
-// TestReplaceIn_BoundsTemporaryNameAndStripsOSPaths pins that long temporary
-// names are bounded through pathquote.Quote and OS errors strip raw paths
-// through pathquote.WithoutPath across checkCall, creation, cleanup removal
-// and file operations.
-func TestReplaceIn_BoundsTemporaryNameAndStripsOSPaths(t *testing.T) {
+// TestReplaceInRoot_BoundsTemporaryNameAndStripsOSPaths pins that a long
+// temporary name is bounded through pathquote.Quote, in what
+// checkReplaceArguments refuses and in each step's error, and that no error of
+// a creation, a removal or a file operation spells its raw path.
+func TestReplaceInRoot_BoundsTemporaryNameAndStripsOSPaths(t *testing.T) {
 	t.Parallel()
 	longTemporary := "." + strings.Repeat("a", pathquote.MaxRunes+16) + ".0"
 	quoted := pathquote.Quote(longTemporary)
@@ -632,7 +632,7 @@ func TestReplaceIn_BoundsTemporaryNameAndStripsOSPaths(t *testing.T) {
 		t.Parallel()
 		_, rename := atomicfile.DiskOperations()
 		for _, tc := range []struct {
-			fill      func(io.Writer) error
+			fill      atomicfile.FillFunc
 			cause     error
 			name      string
 			fails     string

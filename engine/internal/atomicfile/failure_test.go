@@ -28,7 +28,7 @@ func TestReplace_FillErrorLeavesDestinationUntouched(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
-		fill func(io.Writer) error
+		fill atomicfile.FillFunc
 	}{
 		{"fails before writing", func(io.Writer) error { return errFill }},
 		{"fails after a partial write", func(w io.Writer) error {

@@ -5,7 +5,6 @@ package atomicfile
 
 import (
 	"context"
-	"io"
 	"io/fs"
 	"os"
 )
@@ -18,7 +17,7 @@ type File = file
 
 // ReplaceInWith is replaceInRoot with its creation and rename handed in, for
 // the external tests.
-func ReplaceInWith(ctx context.Context, root *os.Root, name, temporary string, fill func(io.Writer) error,
+func ReplaceInWith(ctx context.Context, root *os.Root, name, temporary string, fill FillFunc,
 	create func(directory *os.Root, temporary string, permissions fs.FileMode) (File, error),
 	rename func(directory *os.Root, temporary, base string) error,
 ) error {
