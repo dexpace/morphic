@@ -280,16 +280,17 @@ content, its temporary file removed, and stdout gets none of it. Stopped during 
 writes nothing at all; stopped during `compile`'s diagnostics, it finishes them, and no document or
 `--explain` report follows. A signal that comes once the run's last output has begun is too late to
 stop it: once the document is being written to stdout or to the FIFO or device `-o` names, or moved
-into place over `-o`'s file, once an `--explain` report has begun, or once the compile is over for a
-run that writes nothing after its diagnostics, `validate` or `compile` of a spec that lowered to no
-document. The run then finishes and exits as though the signal had not been sent, so it never
-reports a stop for a document it wrote. Another signal while the run is stopping changes nothing, so
-a copy that a shell or a wrapper delivers along with the first cannot cut the cleanup short, and a
-signal that comes as morphic exits does not end it by that signal either. Stopping can take a few
-seconds on a large spec; SIGQUIT (`Ctrl-\`), which prints every goroutine's stack, or SIGKILL ends
-morphic sooner, and either can leave the temporary file behind: a dot, the destination's name, then
-digits. A SIGINT or SIGHUP morphic was started ignoring stays ignored, as a script's shell starts a
-background job ignoring SIGINT and `nohup` a command ignoring SIGHUP.
+into place over `-o`'s file, once an `--explain` report has begun, or once the diagnostics have
+begun for a run that writes nothing after them: `validate`, `compile` of a spec that lowered to no
+document, or a `generate` its verdict fails, which writes to no root. The run then finishes and
+exits as though the signal had not been sent, so it never reports a stop for a document it wrote,
+nor in place of a verdict whose findings it wrote. Another signal while the run is stopping changes
+nothing, so a copy that a shell or a wrapper delivers along with the first cannot cut the cleanup
+short, and a signal that comes as morphic exits does not end it by that signal either. Stopping can
+take a few seconds on a large spec; SIGQUIT (`Ctrl-\`), which prints every goroutine's stack, or
+SIGKILL ends morphic sooner, and either can leave the temporary file behind: a dot, the
+destination's name, then digits. A SIGINT or SIGHUP morphic was started ignoring stays ignored, as a
+script's shell starts a background job ignoring SIGINT and `nohup` a command ignoring SIGHUP.
 
 `generate` is the exception once its writes begin. A document is one write, which a stop waits for;
 a tree is written in many operations, and holding off a stop for all of them would leave Ctrl-C

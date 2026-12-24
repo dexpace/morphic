@@ -428,6 +428,35 @@ func TestGenerate_AStopDuringItsFindingsWritesNothing(t *testing.T) {
 	}
 }
 
+// TestGenerate_AStopDuringTheFindingsOfAFailedRunComesTooLate stops a run its
+// verdict failed as its findings are written, its last output, in both formats:
+// it ends as the same run no signal reached does, whether the compile failed it
+// or the plan of a write did.
+func TestGenerate_AStopDuringTheFindingsOfAFailedRunComesTooLate(t *testing.T) {
+	registering(t, writingTarget("go", goFiles))
+	for _, format := range []string{"text", "json"} {
+		for name, spec := range map[string]string{"the compile's": unresolvedRefSpec, "a write's plan's": testspec.Tiny} {
+			t.Run(name+" findings in "+format, func(t *testing.T) {
+				project, directory := projectWith(t, "go")
+				owned := filepath.Join(directory, "sdk", "go", "client.go")
+				require.NoError(t, os.MkdirAll(filepath.Dir(owned), 0o755))
+				require.NoError(t, os.WriteFile(owned, []byte("package mine\n"), 0o644))
+				arguments := []string{"generate", writeFile(t, "spec.yaml", spec), "--project", project, "--diagnostics-format", format}
+				var want bytes.Buffer
+				require.Equal(t, exitFindings, run(t.Context(), arguments, io.Discard, &want), "unsignalled: %s", &want)
+
+				ctx, cancel := context.WithCancelCause(t.Context())
+				stderr := &cancelOnWrite{cancel: cancel}
+				code := run(ctx, arguments, io.Discard, stderr)
+				require.ErrorIs(t, context.Cause(ctx), errInterrupted, "the signal came")
+				assert.Equal(t, exitFindings, code)
+				assert.Equal(t, want.String(), stderr.buf.String())
+				assert.Equal(t, map[string]string{"client.go": "package mine\n"}, tree(t, filepath.Dir(owned)))
+			})
+		}
+	}
+}
+
 // partWritten is what the line of a run stopped while it wrote the root of the
 // target keyed key says of that root.
 func partWritten(key, root string) string {

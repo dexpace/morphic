@@ -52,7 +52,9 @@ contract, or a run a signal stopped.
 SIGINT, SIGTERM or SIGHUP stops the run. Once the writes have begun it stops
 them at the next operation: a root it stopped in recovers on the next run
 that writes it, and the roots after it are left as they were. The error names
-that root and the targets not reached.`
+that root and the targets not reached. One that comes once the findings of a
+run they fail are being written, after which it writes nothing, is too late to
+stop the run, which finishes as though it had not come.`
 
 // generateExample is generate's examples — see compileExample.
 const generateExample = `  # every target the project configures
