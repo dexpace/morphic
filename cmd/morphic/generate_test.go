@@ -342,7 +342,7 @@ func TestGenerate_StopsAtASignalAndTheNextRunHeals(t *testing.T) {
 	probeCode, _, probeStderr := generate(counted, spec, "--project", probeProject)
 	require.Equal(t, 0, probeCode, probeStderr)
 
-	duringWrites := 0
+	var duringWrites int
 	for left := range counted.Calls {
 		project, directory := projectWith(t, "go", "ts")
 		code, _, stderr := generate(&ctxtest.Countdown{Context: t.Context(), Left: left}, spec, "--project", project)

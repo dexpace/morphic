@@ -18,17 +18,30 @@ import (
 // no plan reads, so a spec moved or reformatted digests alike. A nil document
 // is an error; any other is the codec's.
 func DocumentDigest(document *ir.Document) (string, error) {
+	sum, err := documentDigestSum(document)
+	if err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(sum[:]), nil
+}
+
+// documentDigestSum returns the raw SHA-256 bytes of document's canonical JSON
+// with its sources and diagnostics left out, shared by DocumentDigest and
+// versionOf so the plan version hashes the 32 bytes directly.
+func documentDigestSum(document *ir.Document) ([sha256.Size]byte, error) {
 	if document == nil {
-		return "", errors.New("digest a document: nil document")
+		return [sha256.Size]byte{}, errors.New("digest a document: nil document")
 	}
 	// A shallow copy: the encoder reads it and nothing writes it.
 	read := *document
 	read.Sources, read.Diagnostics = nil, nil
 	hasher := sha256.New()
 	if err := json.MarshalWrite(hasher, &read, ir.CanonicalOptions()); err != nil {
-		return "", err
+		return [sha256.Size]byte{}, err
 	}
-	return hex.EncodeToString(hasher.Sum(nil)), nil
+	var sum [sha256.Size]byte
+	hasher.Sum(sum[:0])
+	return sum, nil
 }
 
 // versionOf returns the plan version of document under policy
@@ -37,21 +50,18 @@ func DocumentDigest(document *ir.Document) (string, error) {
 // canonical JSON. The digest's fixed length ends it where the policy's bytes
 // begin. It fails for a document that does not encode.
 func versionOf(document *ir.Document, policy Policy) (string, error) {
-	// One error flows through every step, since only the document's encoding
-	// fails: the digest's hexadecimal decodes, and a policy of plain data
-	// encodes.
-	digest, err := DocumentDigest(document)
-	hasher := sha256.New()
+	// One error flows through both steps, since only the document's encoding
+	// fails: a policy of plain data encodes.
+	sum, err := documentDigestSum(document)
+	var version [sha256.Size]byte
 	if err == nil {
-		var sum []byte
-		sum, err = hex.DecodeString(digest)
-		hasher.Write(sum)
-	}
-	if err == nil {
+		hasher := sha256.New()
+		hasher.Write(sum[:])
 		err = json.MarshalWrite(hasher, policy, ir.CanonicalOptions())
+		hasher.Sum(version[:0])
 	}
 	if err != nil {
 		return "", err
 	}
-	return hex.EncodeToString(hasher.Sum(nil)), nil
+	return hex.EncodeToString(version[:]), nil
 }

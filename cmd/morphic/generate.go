@@ -181,12 +181,14 @@ func generationOptions(ctx context.Context, request *generateRequest, options en
 	if err != nil {
 		return engine.RunOptions{}, failure(err)
 	}
-	targets := make([]emitters.TargetKey, 0, max(len(request.targets), len(configured.Targets)))
-	for _, named := range request.targets {
-		targets = append(targets, emitters.TargetKey(named))
-	}
-	if len(targets) == 0 {
+	var targets []emitters.TargetKey
+	if len(request.targets) == 0 {
 		targets = slices.Sorted(maps.Keys(configured.Targets))
+	} else {
+		targets = make([]emitters.TargetKey, len(request.targets))
+		for index, named := range request.targets {
+			targets[index] = emitters.TargetKey(named)
+		}
 	}
 	if len(targets) == 0 {
 		return engine.RunOptions{}, &usageError{path: request.commandPath, err: fmt.Errorf(

@@ -1,12 +1,12 @@
 # Morphic as a Go library
 
 The pipeline the [`morphic` command](cli.md) runs is available as a Go package. `engine.New` builds
-the default engine: every built-in compiler and the default IR passes. `engine.WithCompilers` and
-`engine.WithPasses` replace either set, so an embedder can run a pass of its own, composed with
-`engine.Passes`, the default list in order; a pass changes a document through an `ir.Editor`. `Run`
-reads the spec, no further than a compiler would read it, asks the registered compilers which one
-recognizes it, compiles, and runs the passes in order, each over the document the one before it
-returned.
+the default engine: every built-in compiler, the default IR passes and the built-in targets.
+`engine.WithCompilers`, `engine.WithPasses` and `engine.WithEmitters` replace those sets, so an
+embedder can run a pass or target of its own, composed with `engine.Passes` (the default list in
+order) or `engine.Emitters`; a pass changes a document through an `ir.Editor`. `Run` reads the
+spec, no further than a compiler would read it, asks the registered compilers which one recognizes
+it, compiles, and runs the passes in order, each over the document the one before it returned.
 
 ```go
 eng, err := engine.New()

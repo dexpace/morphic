@@ -129,23 +129,30 @@ func wrapFault(err error) string {
 const maxErrorsWrapped = 1024
 
 // wrapsAtMost reports whether err wraps at most limit errors, itself aside,
-// walking them on a stack of its own that holds what one error returns.
+// counting each before pushing so the pending stack never grows past limit.
 func wrapsAtMost(err error, limit int) bool {
 	pending := []error{err}
-	for visited := 0; len(pending) > 0; visited++ {
-		if visited > limit {
-			return false
-		}
+	var enqueued int
+	for len(pending) > 0 {
 		next := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
 		// Asked of the error itself, as errors.Is asks each it visits.
 		switch wrapping := any(next).(type) {
 		case interface{ Unwrap() error }:
 			if wrapped := wrapping.Unwrap(); wrapped != nil {
+				if enqueued >= limit {
+					return false
+				}
+				enqueued++
 				pending = append(pending, wrapped)
 			}
 		case interface{ Unwrap() []error }:
-			pending = append(pending, wrapping.Unwrap()...)
+			children := wrapping.Unwrap()
+			if len(children) > limit-enqueued {
+				return false
+			}
+			enqueued += len(children)
+			pending = append(pending, children...)
 		}
 	}
 	return true
