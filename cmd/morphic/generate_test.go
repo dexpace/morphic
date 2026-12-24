@@ -465,9 +465,10 @@ func partWritten(key, root string) string {
 
 // TestGenerate_NamesTheTargetsItDidNotReach holds the line of a stopped run to
 // the targets after the last root written, in key order: the first
-// maxNotReached by name, and the rest counted. The stop comes as the first
-// root's summary line is written.
+// maxNotReached by name, the ten docs/cli.md states, and the rest counted. The
+// stop comes as the first root's summary line is written.
 func TestGenerate_NamesTheTargetsItDidNotReach(t *testing.T) {
+	require.Equal(t, 10, maxNotReached, "docs/cli.md says the first ten are named")
 	const count = maxNotReached + 2
 	keys, targets, quoted := make([]emitters.TargetKey, count), make([]emitters.Emitter, count), make([]string, count)
 	for index := range count {
