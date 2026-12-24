@@ -84,6 +84,45 @@ func TestApply_CarriesOutEveryStep(t *testing.T) {
 	assert.Zero(t, memory.operations, "a plan that changes nothing does nothing")
 }
 
+// TestApply_MakesItsOperationsInOrder holds every operation of a run to the
+// order docs/emitters/write-integrate.md gives applying: each prune in byte
+// order with the directories it empties, each dropped path, the directories at
+// a write's path deepest first and then in byte order, the directories it
+// needs and the write, each directory changed synced in byte order, and the
+// manifest between the two syncs of the root that make it durable.
+func TestApply_MakesItsOperationsInOrder(t *testing.T) {
+	t.Parallel()
+	memory := busyRoot(t)
+	memory.put(manifest.FileName, manifestOf(t, map[string]string{
+		"old/deep/gone.go": marked("0"), "old/gone.go": marked("0"), "kept.go": marked("0"),
+		"dropped/x.go": marked("0"), "absent/y.go": marked("0"),
+	}))
+	memory.put("old/gone.go", marked("0"))
+	memory.directory("absent")
+	plan := plannedOver(t, memory, busyGeneration())
+	for _, empty := range []string{"docs/b/inner", "docs/a/inner"} {
+		memory.directory(empty)
+	}
+
+	var made []string
+	recording := &stubHookedVolume{fakeMemoryVolume: memory, before: func(method, name string) {
+		switch method {
+		case "Remove", "Mkdir", "Replace", "Sync":
+			made = append(made, method+" "+name)
+		}
+	}}
+	require.NoError(t, artifacts.ApplyOn(t.Context(), recording.opener(), refuseToCreate, plan))
+	assert.Equal(t, []string{
+		"Remove " + manifest.PendingTemporaryName, "Replace " + manifest.PendingName, "Sync .",
+		"Remove old/deep/gone.go", "Remove old/deep", "Remove old/gone.go", "Remove old",
+		"Remove absent", "Remove dropped/x.go", "Remove dropped",
+		"Remove docs/a/inner", "Remove docs/b/inner", "Remove docs/a", "Remove docs/b", "Remove docs", "Replace docs",
+		"Replace kept.go", "Mkdir new", "Mkdir new/deeper", "Replace new/deeper/a.go",
+		"Sync .", "Sync docs", "Sync docs/a", "Sync docs/b", "Sync dropped", "Sync new", "Sync new/deeper", "Sync old", "Sync old/deep",
+		"Replace " + manifest.FileName, "Sync .", "Remove " + manifest.PendingName,
+	}, made)
+}
+
 func TestApply_RefusesWhatOnlyPlanBuilds(t *testing.T) {
 	t.Parallel()
 	memory := newFakeMemoryVolume(false)
@@ -135,10 +174,11 @@ func TestApply_RefusesARootChangedSinceItsPlan(t *testing.T) {
 			memory := busyRoot(t)
 			plan := plannedOver(t, memory, busyGeneration())
 			change(memory)
-			before := memory.key()
+			before, closed := memory.key(), memory.calls["Close"]
 			err := applyOn(context.Background(), memory, plan)
 			require.ErrorIs(t, err, artifacts.ErrRootChanged)
 			assert.Equal(t, before, memory.key(), "step 1 writes nothing")
+			assert.Equal(t, closed+1, memory.calls["Close"], "a refused run closes the root it opened")
 		})
 	}
 }
@@ -181,12 +221,17 @@ func TestApply_RefusesASpellingGoneSinceItsPlan(t *testing.T) {
 	assert.Zero(t, memory.operations, "step 1 writes nothing")
 }
 
+// orderRuns is how many times a test asks for an outcome that must not follow a
+// map's order. One that does is right in some share of the runs, and right in
+// all of 128 by chance about never.
+const orderRuns = 128
+
 // TestApply_NamesTheFirstSpellingChangedSinceItsPlan holds the entry a changed
 // root is refused for to the first in byte order of its folded path, on every
 // run, where several colliding entries of several paths came since the plan.
 func TestApply_NamesTheFirstSpellingChangedSinceItsPlan(t *testing.T) {
 	t.Parallel()
-	for range 32 {
+	for range orderRuns {
 		memory := busyRoot(t)
 		plan := plannedOver(t, memory, busyGeneration())
 		for _, spelled := range []string{"OLD", "NEW", "Kept.go", "Dropped", "DOCS"} {
@@ -230,6 +275,45 @@ func TestApply_NamesTheFirstChangedOfEntriesFoldingAlike(t *testing.T) {
 			err := applyOn(context.Background(), memory, plan)
 			require.ErrorIs(t, err, artifacts.ErrRootChanged)
 			assert.ErrorContains(t, err, "entry at "+strconv.Quote(tc.named)+", colliding with a planned path, changed since")
+		})
+	}
+}
+
+// TestApply_NamesTheFirstPathInByteOrder holds the path an error names, where
+// several are at fault, to the first in byte order on every run: of the paths
+// that changed since the plan, of the files that cannot be read again, and of
+// the directories the run changed that cannot be synced.
+func TestApply_NamesTheFirstPathInByteOrder(t *testing.T) {
+	t.Parallel()
+	held := map[string]string{"a/x.go": "1", "b/y.go": "1", "c/z.go": "1", "d.go": "1"}
+	written := map[string]string{"a/x.go": marked("0"), "b/y.go": marked("0"), "c/z.go": marked("0"), "d.go": marked("0")}
+	for _, tc := range []struct {
+		name  string
+		fault func(memory *fakeMemoryVolume)
+		want  string
+	}{
+		{name: "changed since the plan", want: `"a/x.go" no longer holds what was read there`, fault: func(memory *fakeMemoryVolume) {
+			for saved := range written {
+				memory.put(saved, "mine")
+			}
+		}},
+		{name: "unreadable since the plan", want: `read "a/x.go": `, fault: func(memory *fakeMemoryVolume) {
+			memory.fail["Open"] = 2 // the first after the manifest
+		}},
+		{name: "unsynced once written", want: `sync "a": `, fault: func(memory *fakeMemoryVolume) {
+			memory.fail["Sync"] = 3 // the first after the root's, once for the pending manifest and once as changed
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			for range orderRuns {
+				memory := newFakeMemoryVolume(false)
+				rootListing(written, written)(t, memory)
+				plan := plannedOver(t, memory, held)
+				memory.calls = map[string]int{}
+				tc.fault(memory)
+				require.ErrorContains(t, applyOn(context.Background(), memory, plan), tc.want)
+			}
 		})
 	}
 }
@@ -399,21 +483,32 @@ func TestApply_PassesOverWhatAnOwnerDidBetweenItsOperations(t *testing.T) {
 }
 
 // TestApply_FailsAtEachCallTheVolumeFails injects a failure at each call of
-// each method applying makes, and holds each to an error naming it, the tree
-// healing on the next run.
+// each method applying makes, and holds each to an error saying what was done
+// to which path, the tree healing on the next run.
 func TestApply_FailsAtEachCallTheVolumeFails(t *testing.T) {
 	t.Parallel()
 	counted := busyRoot(t)
 	plan := plannedOver(t, counted, busyGeneration())
 	counted.calls = map[string]int{}
 	require.NoError(t, applyOn(context.Background(), counted, plan))
+	doing := map[string]string{
+		"Lstat": "read", "ReadDir": "list", "Open": "read", "Read": "read", "FileClose": "read",
+		"Remove": "remove", "Mkdir": "make directory", "Replace": "write", "Sync": "sync",
+	}
 	for method, calls := range counted.calls {
 		for call := 1; call <= calls; call++ {
 			memory := busyRoot(t)
 			replayed := plannedOver(t, memory, busyGeneration())
 			memory.calls, memory.fail = map[string]int{}, map[string]int{method: call}
-			err := applyOn(context.Background(), memory, replayed)
+			var last string
+			hooked := &stubHookedVolume{fakeMemoryVolume: memory, before: func(_, name string) { last = name }}
+			err := artifacts.ApplyOn(context.Background(), hooked.opener(), refuseToCreate, replayed)
 			require.ErrorIs(t, err, errInjected, "%s call %d", method, call)
+			if verb, ofAPath := doing[method]; ofAPath {
+				require.ErrorContains(t, err, verb+" "+strconv.Quote(last)+": ", "%s call %d", method, call)
+			} else {
+				require.Equal(t, "Close", method, "each method but Close is of a path")
+			}
 			memory.fail = map[string]int{}
 			require.NoError(t, applyOn(context.Background(), memory, plannedOver(t, memory, busyGeneration())), "%s call %d heals", method, call)
 		}
@@ -498,7 +593,9 @@ func TestApply_RefusesARootThatAppearedOrWent(t *testing.T) {
 	standing, _, err := artifacts.Plan(context.Background(), outputRoot, generationHolding(map[string]string{"b.go": "1"}), inputs)
 	require.NoError(t, err)
 	require.NoError(t, os.RemoveAll(outputRoot))
-	require.ErrorIs(t, artifacts.Apply(context.Background(), standing), artifacts.ErrRootChanged)
+	err = artifacts.Apply(context.Background(), standing)
+	require.ErrorIs(t, err, artifacts.ErrRootChanged)
+	require.ErrorContains(t, err, "the root is gone: ")
 	_, err = os.Stat(outputRoot)
 	require.ErrorIs(t, err, fs.ErrNotExist, "a refused Apply leaves no directory behind")
 }
@@ -558,6 +655,28 @@ func TestApply_PassesOverAFileAboveADroppedPath(t *testing.T) {
 	written, err := os.ReadFile(filepath.Join(outputRoot, "x.go"))
 	require.NoError(t, err)
 	assert.Equal(t, marked("1"), string(written))
+}
+
+// TestApply_PassesOverAFilePutAboveAPrune holds a file an owner puts where a
+// directory above a pruned file was, once the pending manifest landed, to
+// staying theirs: nothing is at the pruned path, which the volume says by
+// ENOTDIR, and the walk up ends at the file.
+func TestApply_PassesOverAFilePutAboveAPrune(t *testing.T) {
+	t.Parallel()
+	memory := busyRoot(t)
+	plan := plannedOver(t, memory, busyGeneration())
+	memory.afterOperation = func(current *fakeMemoryVolume) {
+		if current.pendingLanded {
+			for _, gone := range []string{"old/deep/gone.go", "old/deep", "old"} {
+				delete(current.entries, gone)
+			}
+			current.put("old", "mine")
+			current.afterOperation = nil
+		}
+	}
+	require.NoError(t, applyOn(context.Background(), memory, plan))
+	assert.Equal(t, "mine", string(memory.entries["old"].content))
+	assert.Equal(t, marked("1"), string(memory.entries["kept.go"].content), "the run went on to its writes")
 }
 
 // TestApply_RemovesEveryEmptyDirectoryAtAWritesPath holds a directory at a
