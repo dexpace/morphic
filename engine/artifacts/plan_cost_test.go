@@ -255,167 +255,48 @@ func TestPlan_GathersAChainOnceForEveryPathBelowIt(t *testing.T) {
 	assert.Less(t, many, 12*one, "bytes planning 64 files and one file under one chain")
 }
 
-// stubDecomposeVolume models a case-sensitive, normalization-insensitive
-// volume: exact names resolve directly, else names matching an entry's
-// pathfold.Decompose resolve to that entry, counting SameFile calls.
-type stubDecomposeVolume struct {
+// stubFoldingVolume models a volume that resolves an exact name directly and
+// else the entry whose name takes the same key, as each kind of volume folds
+// names less than pathfold.Fold does, counting SameFile calls.
+type stubFoldingVolume struct {
 	*fakeMemoryVolume
 
-	byDecompose   map[string]string
+	keyOf         func(name string) string
+	stored        map[string]string
 	sameFileCalls int
 }
 
-func (v *stubDecomposeVolume) Lstat(name string) (fs.FileInfo, error) {
+func (v *stubFoldingVolume) Lstat(name string) (fs.FileInfo, error) {
 	info, err := v.fakeMemoryVolume.Lstat(name)
 	if errors.Is(err, fs.ErrNotExist) {
-		if actual, ok := v.byDecompose[pathfold.Decompose(name)]; ok {
-			return v.fakeMemoryVolume.Lstat(actual)
+		if stored, ok := v.stored[v.keyOf(name)]; ok {
+			return v.fakeMemoryVolume.Lstat(stored)
 		}
 	}
 	return info, err
 }
 
-func (v *stubDecomposeVolume) SameFile(one, other fs.FileInfo) bool {
+func (v *stubFoldingVolume) SameFile(one, other fs.FileInfo) bool {
 	v.sameFileCalls++
 	return v.fakeMemoryVolume.SameFile(one, other)
 }
 
-// TestPlan_AskVolumeMatchesDecomposedSpellingsInLinearTime holds askVolume over
-// a case-sensitive, normalization-insensitive volume holding N NFC case
-// variants queried by their NFD spellings to exactly N SameFile calls across
-// sizes, avoiding a quadratic candidate scan.
-func TestPlan_AskVolumeMatchesDecomposedSpellingsInLinearTime(t *testing.T) {
-	t.Parallel()
-	for _, count := range []int{32, 64, 128} {
-		t.Run(fmt.Sprintf("n=%d", count), func(t *testing.T) {
-			t.Parallel()
-			memory := newFakeMemoryVolume(false)
-			byDecompose := make(map[string]string, count)
-			listed := map[string]string{"kept.go": marked("1")}
-			for _, variant := range caseVariants(count) {
-				nfc := "\u00e9" + variant
-				nfd := "e\u0301" + variant
-				memory.put(nfc, marked("1"))
-				byDecompose[pathfold.Decompose(nfc)] = nfc
-				listed[nfd] = marked("1")
-			}
-			memory.put("kept.go", marked("1"))
-			memory.put(manifest.FileName, manifestOf(t, listed))
-
-			stub := &stubDecomposeVolume{fakeMemoryVolume: memory, byDecompose: byDecompose}
-			open := func(string) (artifacts.Volume, error) { return stub, nil }
-			planned, _, err := artifacts.PlanOn(t.Context(), open, testRoot, generationHolding(map[string]string{"kept.go": "1"}), inputs)
-			require.NoError(t, err)
-			assert.Len(t, artifacts.Describe(planned).Prunes, count)
-			assert.Equal(t, count, stub.sameFileCalls, "each NFD spelling matches its NFC entry in one SameFile call")
-		})
+// binarySpellings returns count distinct names of as many places as tell them
+// apart, each place written zero or one.
+func binarySpellings(count int, zero, one string) []string {
+	places := 1
+	for 1<<places < count {
+		places++
 	}
-}
-
-// stubLowerDecomposeVolume models a case-insensitive, normalization-insensitive
-// volume that folds letter case through strings.ToLower(pathfold.Decompose)
-// while keeping "ß" and "ss" distinct, counting SameFile calls.
-type stubLowerDecomposeVolume struct {
-	*fakeMemoryVolume
-
-	byLowerDecompose map[string]string
-	sameFileCalls    int
-}
-
-func (v *stubLowerDecomposeVolume) Lstat(name string) (fs.FileInfo, error) {
-	info, err := v.fakeMemoryVolume.Lstat(name)
-	if errors.Is(err, fs.ErrNotExist) {
-		if actual, ok := v.byLowerDecompose[strings.ToLower(pathfold.Decompose(name))]; ok {
-			return v.fakeMemoryVolume.Lstat(actual)
-		}
-	}
-	return info, err
-}
-
-func (v *stubLowerDecomposeVolume) SameFile(one, other fs.FileInfo) bool {
-	v.sameFileCalls++
-	return v.fakeMemoryVolume.SameFile(one, other)
-}
-
-// sharpSVariants returns count distinct names made of "ß" and "ss" pairs that
-// all share one pathfold.Fold while staying distinct under
-// strings.ToLower(pathfold.Decompose).
-func sharpSVariants(count int) []string {
-	bits := 1
-	for 1<<bits < count {
-		bits++
-	}
-	variants := make([]string, 0, count)
+	spellings := make([]string, 0, count)
 	for pattern := range count {
 		var name strings.Builder
-		for bit := range bits {
-			if pattern>>bit&1 == 1 {
-				name.WriteString("ß")
-			} else {
-				name.WriteString("ss")
-			}
+		for place := range places {
+			name.WriteString([]string{zero, one}[pattern>>place&1])
 		}
-		variants = append(variants, name.String())
+		spellings = append(spellings, name.String())
 	}
-	return variants
-}
-
-// TestPlan_AskVolumeMatchesSharpSCaseVariantsInLinearTime holds askVolume over
-// a case-insensitive volume keeping "ß" and "ss" distinct to exactly N SameFile
-// calls across N uppercase queries, avoiding a quadratic candidate scan.
-func TestPlan_AskVolumeMatchesSharpSCaseVariantsInLinearTime(t *testing.T) {
-	t.Parallel()
-	upper := strings.NewReplacer("ß", "ẞ", "ss", "SS")
-	for _, count := range []int{32, 64, 128} {
-		t.Run(fmt.Sprintf("n=%d", count), func(t *testing.T) {
-			t.Parallel()
-			memory := newFakeMemoryVolume(false)
-			byLower := make(map[string]string, count)
-			listed := map[string]string{"kept.go": marked("1")}
-			for _, variant := range sharpSVariants(count) {
-				actual := variant + ".go"
-				asked := upper.Replace(variant) + ".go"
-				memory.put(actual, marked("1"))
-				byLower[strings.ToLower(pathfold.Decompose(actual))] = actual
-				listed[asked] = marked("1")
-			}
-			memory.put("kept.go", marked("1"))
-			memory.put(manifest.FileName, manifestOf(t, listed))
-
-			stub := &stubLowerDecomposeVolume{fakeMemoryVolume: memory, byLowerDecompose: byLower}
-			open := func(string) (artifacts.Volume, error) { return stub, nil }
-			planned, _, err := artifacts.PlanOn(t.Context(), open, testRoot, generationHolding(map[string]string{"kept.go": "1"}), inputs)
-			require.NoError(t, err)
-			assert.Len(t, artifacts.Describe(planned).Prunes, count)
-			assert.Equal(t, count, stub.sameFileCalls, "each uppercase sharp-s spelling matches its entry in one SameFile call")
-		})
-	}
-}
-
-// stubSimpleFoldVolume models a case-insensitive, normalization-insensitive
-// volume using Unicode C+S simple case folding over canonical decomposition
-// (such as APFS/HFS+), keeping "ß" and "ss" distinct while folding 'ſ'/'s',
-// 'ς'/'σ', 'µ'/'μ', 'ι'/'ι' and 'ß'/'ẞ' alike, counting SameFile calls.
-type stubSimpleFoldVolume struct {
-	*fakeMemoryVolume
-
-	bySimpleFold  map[string]string
-	sameFileCalls int
-}
-
-func (v *stubSimpleFoldVolume) Lstat(name string) (fs.FileInfo, error) {
-	info, err := v.fakeMemoryVolume.Lstat(name)
-	if errors.Is(err, fs.ErrNotExist) {
-		if actual, ok := v.bySimpleFold[simpleFoldDecompose(name)]; ok {
-			return v.fakeMemoryVolume.Lstat(actual)
-		}
-	}
-	return info, err
-}
-
-func (v *stubSimpleFoldVolume) SameFile(one, other fs.FileInfo) bool {
-	v.sameFileCalls++
-	return v.fakeMemoryVolume.SameFile(one, other)
+	return spellings
 }
 
 // simpleFoldDecompose returns name's canonical decomposition with each rune
@@ -430,138 +311,112 @@ func simpleFoldDecompose(name string) string {
 	}, pathfold.Decompose(name))
 }
 
-// TestPlan_AskVolumeMatchesSimpleFoldVariantsInLinearTime holds askVolume over
-// a Unicode C+S simple-case-folding volume holding N {ß, ss} variants prefixed
-// with s/σ/μ/ι/θ to exactly N SameFile calls when queried with
-// ſ/ς/µ/ι/U+0345/ϴ, avoiding a quadratic candidate scan.
-func TestPlan_AskVolumeMatchesSimpleFoldVariantsInLinearTime(t *testing.T) {
-	t.Parallel()
-	upper := strings.NewReplacer("ß", "ẞ", "ss", "SS")
-	for _, tc := range []struct {
-		name         string
-		actualPrefix string
-		askedPrefix  string
-		upperVariant bool
-	}{
-		{name: "long-s", actualPrefix: "s", askedPrefix: "ſ"},
-		{name: "long-s-and-sharp-s", actualPrefix: "s", askedPrefix: "ſ", upperVariant: true},
-		{name: "final-sigma", actualPrefix: "σ", askedPrefix: "ς"},
-		{name: "micro-sign", actualPrefix: "μ", askedPrefix: "µ"},
-		{name: "prosgegrammeni", actualPrefix: "ι", askedPrefix: "ι", upperVariant: true},
-		{name: "ypogegrammeni", actualPrefix: "ι", askedPrefix: "\u0345"},
-		{name: "theta-symbol", actualPrefix: "θ", askedPrefix: "ϴ"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			for _, count := range []int{32, 64, 128} {
-				t.Run(fmt.Sprintf("n=%d", count), func(t *testing.T) {
-					t.Parallel()
-					memory := newFakeMemoryVolume(false)
-					bySimpleFold := make(map[string]string, count)
-					listed := map[string]string{"kept.go": marked("1")}
-					for _, variant := range sharpSVariants(count) {
-						actual := tc.actualPrefix + variant + ".go"
-						askedVariant := variant
-						if tc.upperVariant {
-							askedVariant = upper.Replace(variant)
-						}
-						asked := tc.askedPrefix + askedVariant + ".go"
-						memory.put(actual, marked("1"))
-						bySimpleFold[simpleFoldDecompose(actual)] = actual
-						listed[asked] = marked("1")
-					}
-					memory.put("kept.go", marked("1"))
-					memory.put(manifest.FileName, manifestOf(t, listed))
+// collidingNames is a directory of names that all fold alike, asked for by
+// names it holds none of, on a volume that tells them apart by keyOf.
+type collidingNames struct {
+	name  string
+	keyOf func(name string) string
+	// spellings returns count of the names, and stored and asked the stored
+	// spelling and the asked one of each.
+	spellings     func(count int) []string
+	stored, asked func(spelling string) string
+}
 
-					stub := &stubSimpleFoldVolume{fakeMemoryVolume: memory, bySimpleFold: bySimpleFold}
-					open := func(string) (artifacts.Volume, error) { return stub, nil }
-					planned, _, err := artifacts.PlanOn(t.Context(), open, testRoot, generationHolding(map[string]string{"kept.go": "1"}), inputs)
-					require.NoError(t, err)
-					assert.Len(t, artifacts.Describe(planned).Prunes, count)
-					assert.Equal(t, count, stub.sameFileCalls, "each C+S simple-fold spelling matches its entry in one SameFile call")
-				})
-			}
-		})
+func collidingNamesByVolume() []collidingNames {
+	sharpS := func(count int) []string { return binarySpellings(count, "ss", "\u00df") }
+	prefixed := func(prefix string) func(string) string {
+		return func(spelling string) string { return prefix + spelling + ".go" }
+	}
+	upper := strings.NewReplacer("\u00df", "\u1e9e", "ss", "SS")
+	upperPrefixed := func(prefix string) func(string) string {
+		return func(spelling string) string { return prefix + upper.Replace(spelling) + ".go" }
+	}
+	lowerDecompose := func(name string) string { return strings.ToLower(pathfold.Decompose(name)) }
+	upperDecompose := func(name string) string { return strings.Map(unicode.ToUpper, pathfold.Decompose(name)) }
+	return []collidingNames{
+		// A case-sensitive volume that joins normalizations, as APFS formatted
+		// so is.
+		{name: "normalization", keyOf: pathfold.Decompose, spellings: caseVariants,
+			stored: func(spelling string) string { return "\u00e9" + spelling }, asked: func(spelling string) string { return "e\u0301" + spelling }},
+		// A volume lowering case and keeping sharp s from ss.
+		{name: "sharp s", keyOf: lowerDecompose, spellings: sharpS, stored: prefixed(""), asked: upperPrefixed("")},
+		// A volume folding by Unicode's simple mappings, as APFS and HFS+ do,
+		// each character asked for its class's other member.
+		{name: "long s", keyOf: simpleFoldDecompose, spellings: sharpS, stored: prefixed("s"), asked: prefixed("\u017f")},
+		{name: "long s and sharp s", keyOf: simpleFoldDecompose, spellings: sharpS, stored: prefixed("s"), asked: upperPrefixed("\u017f")},
+		{name: "final sigma", keyOf: simpleFoldDecompose, spellings: sharpS, stored: prefixed("\u03c3"), asked: prefixed("\u03c2")},
+		{name: "micro sign", keyOf: simpleFoldDecompose, spellings: sharpS, stored: prefixed("\u03bc"), asked: prefixed("\u00b5")},
+		{name: "prosgegrammeni", keyOf: simpleFoldDecompose, spellings: sharpS, stored: prefixed("\u03b9"), asked: upperPrefixed("\u1fbe")},
+		{name: "ypogegrammeni", keyOf: simpleFoldDecompose, spellings: sharpS, stored: prefixed("\u03b9"), asked: prefixed("\u0345")},
+		{name: "theta symbol", keyOf: simpleFoldDecompose, spellings: sharpS, stored: prefixed("\u03b8"), asked: prefixed("\u03f4")},
+		// A volume uppercasing names by a table, as NTFS does, keeping the two
+		// cases of sharp s apart.
+		{name: "an uppercase table", keyOf: upperDecompose,
+			spellings: func(count int) []string { return binarySpellings(count, "\u00df", "\u1e9e") }, stored: prefixed("a"), asked: prefixed("A")},
 	}
 }
 
-// stubUpperDecomposeVolume models an uppercase-folding ($UpCase) volume that
-// folds letter case through unicode.ToUpper over canonical decomposition,
-// keeping "ß" and "ẞ" distinct while folding ASCII case, counting SameFile
-// calls.
-type stubUpperDecomposeVolume struct {
-	*fakeMemoryVolume
-
-	byUpperDecompose map[string]string
-	sameFileCalls    int
+// volumeAsked returns the volume names describes holding count of its names,
+// and a manifest listing the asked spelling of each.
+func volumeAsked(t *testing.T, names collidingNames, count int) *stubFoldingVolume {
+	t.Helper()
+	memory := newFakeMemoryVolume(false).put("kept.go", marked("1"))
+	volume := &stubFoldingVolume{fakeMemoryVolume: memory, keyOf: names.keyOf, stored: make(map[string]string, count)}
+	listed := map[string]string{"kept.go": marked("1")}
+	for _, spelling := range names.spellings(count) {
+		stored := names.stored(spelling)
+		memory.put(stored, marked("1"))
+		volume.stored[names.keyOf(stored)] = stored
+		listed[names.asked(spelling)] = marked("1")
+	}
+	require.Len(t, volume.stored, count, "the volume tells the names apart")
+	memory.put(manifest.FileName, manifestOf(t, listed))
+	return volume
 }
 
-func (v *stubUpperDecomposeVolume) Lstat(name string) (fs.FileInfo, error) {
-	info, err := v.fakeMemoryVolume.Lstat(name)
-	if errors.Is(err, fs.ErrNotExist) {
-		if actual, ok := v.byUpperDecompose[strings.Map(unicode.ToUpper, pathfold.Decompose(name))]; ok {
-			return v.fakeMemoryVolume.Lstat(actual)
+// planAsked plans every asked name of volume pruned.
+func planAsked(t *testing.T, volume *stubFoldingVolume, count int) {
+	t.Helper()
+	open := func(string) (artifacts.Volume, error) { return volume, nil }
+	planned, _, err := artifacts.PlanOn(t.Context(), open, testRoot, generationHolding(map[string]string{"kept.go": "1"}), inputs)
+	require.NoError(t, err)
+	require.Len(t, artifacts.Describe(planned).Prunes, count)
+}
+
+// TestPlan_AsksForACollidingNameOnce holds finding the entry each of n, 2n and
+// 4n asked names resolves to, among as many that fold alike, to one SameFile
+// call a name on each kind of volume: comparing each with every entry makes a
+// product of the two.
+func TestPlan_AsksForACollidingNameOnce(t *testing.T) {
+	t.Parallel()
+	for _, names := range collidingNamesByVolume() {
+		for _, count := range []int{32, 64, 128} {
+			t.Run(fmt.Sprintf("%s/%d", names.name, count), func(t *testing.T) {
+				t.Parallel()
+				volume := volumeAsked(t, names, count)
+				planAsked(t, volume, count)
+				assert.Equal(t, count, volume.sameFileCalls)
+			})
 		}
 	}
-	return info, err
 }
 
-func (v *stubUpperDecomposeVolume) SameFile(one, other fs.FileInfo) bool {
-	v.sameFileCalls++
-	return v.fakeMemoryVolume.SameFile(one, other)
-}
-
-// sharpSCaseVariants returns count distinct names made of "ß" and "ẞ" that all
-// share one pathfold.Fold and one strings.ToLower key while staying distinct
-// under unicode.ToUpper.
-func sharpSCaseVariants(count int) []string {
-	bits := 1
-	for 1<<bits < count {
-		bits++
-	}
-	variants := make([]string, 0, count)
-	for pattern := range count {
-		var name strings.Builder
-		for bit := range bits {
-			if pattern>>bit&1 == 1 {
-				name.WriteString("ẞ")
-			} else {
-				name.WriteString("ß")
+// TestPlan_CostIsLinearInCollidingNamesAskedFor holds the bytes planning n, 2n
+// and 4n such names allocates to linear growth: indexing the entries again for
+// each name makes the same calls of the volume and allocates the product. Not
+// parallel: the count is the process's.
+func TestPlan_CostIsLinearInCollidingNamesAskedFor(t *testing.T) {
+	costtest.UseOneProcessor(t)
+	const n = 64
+	sizes := [3]int{n, 2 * n, 4 * n}
+	for _, names := range collidingNamesByVolume() {
+		t.Run(names.name, func(t *testing.T) {
+			var counts [3]uint64
+			for i, count := range sizes {
+				volume := volumeAsked(t, names, count)
+				counts[i] = costtest.FewestBytesAllocated(func() { planAsked(t, volume, count) })
 			}
-		}
-		variants = append(variants, name.String())
-	}
-	return variants
-}
-
-// TestPlan_AskVolumeMatchesUpCaseSharpSVariantsInLinearTime holds askVolume
-// over a $UpCase volume keeping "ß" and "ẞ" distinct to exactly N SameFile
-// calls across N case-differing queries, avoiding a quadratic scan when
-// strings.ToLower would collapse all N entries into one bucket.
-func TestPlan_AskVolumeMatchesUpCaseSharpSVariantsInLinearTime(t *testing.T) {
-	t.Parallel()
-	for _, count := range []int{32, 64, 128} {
-		t.Run(fmt.Sprintf("n=%d", count), func(t *testing.T) {
-			t.Parallel()
-			memory := newFakeMemoryVolume(false)
-			byUpper := make(map[string]string, count)
-			listed := map[string]string{"kept.go": marked("1")}
-			for _, variant := range sharpSCaseVariants(count) {
-				actual := "a" + variant + ".go"
-				asked := "A" + variant + ".go"
-				memory.put(actual, marked("1"))
-				byUpper[strings.Map(unicode.ToUpper, pathfold.Decompose(actual))] = actual
-				listed[asked] = marked("1")
-			}
-			memory.put("kept.go", marked("1"))
-			memory.put(manifest.FileName, manifestOf(t, listed))
-
-			stub := &stubUpperDecomposeVolume{fakeMemoryVolume: memory, byUpperDecompose: byUpper}
-			open := func(string) (artifacts.Volume, error) { return stub, nil }
-			planned, _, err := artifacts.PlanOn(t.Context(), open, testRoot, generationHolding(map[string]string{"kept.go": "1"}), inputs)
-			require.NoError(t, err)
-			assert.Len(t, artifacts.Describe(planned).Prunes, count)
-			assert.Equal(t, count, stub.sameFileCalls, "each $UpCase spelling matches its entry in one SameFile call")
+			costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
 		})
 	}
 }
@@ -588,11 +443,11 @@ func (v *stubMappedAnswerVolume) SameFile(one, other fs.FileInfo) bool {
 	return v.fakeMemoryVolume.SameFile(one, other)
 }
 
-// TestPlan_AskVolumeFallsBackWhenNarrowedDoesNotMatch holds askVolume to
+// TestPlan_FallsBackWhereANarrowerKeyDoesNotMatch holds resolving a name to
 // falling back through uppercased decomposition, simple-folded decomposition,
 // and remaining candidates when finer buckets are empty or miss, checking each
 // candidate at most once.
-func TestPlan_AskVolumeFallsBackWhenNarrowedDoesNotMatch(t *testing.T) {
+func TestPlan_FallsBackWhereANarrowerKeyDoesNotMatch(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name         string
