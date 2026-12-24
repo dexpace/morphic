@@ -305,8 +305,9 @@ morphic: stopped: interrupt signal received; "go" may be part-written under "/sr
 The root it stopped in recovers on the next run that writes it, since every write records what it is
 about to do before doing it ([write /
 integrate](emitters/write-integrate.md#every-write-is-planned-before-the-verdict)); the roots before
-it stay written, and those not reached are left as they were. A signal before the writes stops
-`generate` as it stops `compile`: nothing is written.
+it stay written, and those not reached are left as they were. A signal that comes between two roots
+left none part-written, so the line names only the targets not reached. A signal before the writes
+stops `generate` as it stops `compile`: nothing is written, and the line names the signal alone.
 
 ## Compiler options
 

@@ -29,7 +29,7 @@ a root that could not be written, a compiler, pass or target that broke its
 contract, or a run a signal stopped.
 
 SIGINT, SIGTERM or SIGHUP stops the run. Once the writes have begun it stops
-them at the next operation: the root it stopped in recovers on the next run
+them at the next operation: a root it stopped in recovers on the next run
 that writes it, and the roots after it are left as they were. The error names
 that root and the targets not reached.
 

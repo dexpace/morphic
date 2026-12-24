@@ -50,7 +50,7 @@ a root that could not be written, a compiler, pass or target that broke its
 contract, or a run a signal stopped.
 
 SIGINT, SIGTERM or SIGHUP stops the run. Once the writes have begun it stops
-them at the next operation: the root it stopped in recovers on the next run
+them at the next operation: a root it stopped in recovers on the next run
 that writes it, and the roots after it are left as they were. The error names
 that root and the targets not reached.`
 
@@ -144,11 +144,19 @@ func generateSpec(subcommand *cobra.Command, specPath string, options generateOp
 // applyWritePlans carries out each write plan, in order, under ctx, and in
 // text follows each root written with its summary line. A plan that fails,
 // a stop among the ways, ends the writes with an unfinishedWritesError: the
-// roots before it stay written and those after it are left as they were.
+// roots before it stay written and those after it are left as they were. ctx is
+// asked before each plan as well, so a stop between two of them is not taken
+// for one in the second, and one before the first is a stop like any other.
 func applyWritePlans(ctx context.Context, stderr io.Writer, format formatFlag, writePlans []artifacts.WritePlan) error {
 	for index, planned := range writePlans {
+		if err := ctx.Err(); err != nil {
+			if index == 0 {
+				return failure(err)
+			}
+			return failure(&unfinishedWritesError{err: err, notReached: writePlans[index:]})
+		}
 		if err := artifacts.Apply(ctx, planned); err != nil {
-			return failure(&unfinishedWritesError{err: err, plans: writePlans[index:]})
+			return failure(&unfinishedWritesError{err: err, begun: &planned, notReached: writePlans[index+1:]})
 		}
 		if format == formatText {
 			emitf(stderr, "%s\n", summaryLine(planned))
@@ -161,39 +169,46 @@ func applyWritePlans(ctx context.Context, stderr io.Writer, format formatFlag, w
 // reached, the rest counted.
 const maxNotReached = 10
 
-// unfinishedWritesError is the error of a generate run whose writes ended
-// before every plan was applied: err is why the first of plans was not, naming
-// its target and root, and the writes did not reach the rest.
+// unfinishedWritesError is the error of a generate run whose writes ended, once
+// they had begun, before every plan was applied.
 type unfinishedWritesError struct {
-	err   error
-	plans []artifacts.WritePlan
+	// err is why they ended, naming begun's target and root where there is one.
+	err error
+	// begun is the plan whose apply err ended, nil where a stop came between
+	// two, and notReached are the plans after it.
+	begun      *artifacts.WritePlan
+	notReached []artifacts.WritePlan
 }
 
-func (e *unfinishedWritesError) Error() string { return e.err.Error() + e.notReached() }
+func (e *unfinishedWritesError) Error() string { return e.err.Error() + e.targetsNotReached() }
 
 func (e *unfinishedWritesError) Unwrap() error { return e.err }
 
 // stoppedAt says where a stop left the writes, in place of err, which says of
-// it only that it came. It can come before the first operation under a root,
-// so the root is said to be one it may have left part-written.
+// it only that it came. An apply can stop while it still reads the root, before
+// its first operation there, and does not say so, so the root is said to be one
+// it may have left part-written.
 func (e *unfinishedWritesError) stoppedAt() string {
-	return fmt.Sprintf("%q may be part-written under %s, and the next run that writes it recovers it%s",
-		e.plans[0].Target(), pathquote.Quote(e.plans[0].Root()), e.notReached())
+	var begun string
+	if e.begun != nil {
+		begun = fmt.Sprintf("; %q may be part-written under %s, and the next run that writes it recovers it",
+			e.begun.Target(), pathquote.Quote(e.begun.Root()))
+	}
+	return begun + e.targetsNotReached()
 }
 
-// notReached names, in key order, the targets whose roots the writes did not
-// reach, or returns "" where there are none.
-func (e *unfinishedWritesError) notReached() string {
-	after := e.plans[1:]
-	if len(after) == 0 {
+// targetsNotReached names, in key order, the targets whose roots the writes did
+// not reach, or returns "" where there are none.
+func (e *unfinishedWritesError) targetsNotReached() string {
+	if len(e.notReached) == 0 {
 		return ""
 	}
 	var named []string
-	for _, planned := range after[:min(len(after), maxNotReached)] {
+	for _, planned := range e.notReached[:min(len(e.notReached), maxNotReached)] {
 		named = append(named, strconv.Quote(string(planned.Target())))
 	}
 	line := "; not reached: " + strings.Join(named, ", ")
-	if more := len(after) - len(named); more > 0 {
+	if more := len(e.notReached) - len(named); more > 0 {
 		line += fmt.Sprintf(" and %d more", more)
 	}
 	return line
