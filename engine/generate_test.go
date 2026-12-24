@@ -27,6 +27,7 @@ import (
 	"github.com/dexpace/morphic/engine/emit"
 	"github.com/dexpace/morphic/engine/project"
 	"github.com/dexpace/morphic/engine/triage"
+	"github.com/dexpace/morphic/internal/ctxtest"
 	"github.com/dexpace/morphic/internal/testspec"
 	"github.com/dexpace/morphic/ir"
 )
@@ -321,6 +322,34 @@ func TestResolveSymlinks_ReadsARootThroughEachSymlink(t *testing.T) {
 			t.Parallel()
 			assert.Equal(t, tc.want, engine.ResolveSymlinks(tc.root))
 		})
+	}
+}
+
+// TestRun_StopsBeforeItConfiguresATarget stops a run at each check of its
+// context before its target is configured, as a signal would, and holds it to
+// configuring none: it checks before it resolves each root the project
+// configures, named or not, and once more after the last, so a stop does not
+// wait for a wide project's every root.
+func TestRun_StopsBeforeItConfiguresATarget(t *testing.T) {
+	t.Parallel()
+	options := engine.RunOptions{Project: projectOf(t, "a", "b", "c", "d"), Targets: []emitters.TargetKey{"a"}}
+	stoppedAt := func(left int) (checks int, configured bool, err error) {
+		counted := &ctxtest.Countdown{Context: t.Context(), Left: left}
+		target := emittertest.Fake{Key: "a", Configure: func([]byte) (emitters.Configuration, []ir.Diagnostic, error) {
+			checks, configured = counted.Calls, true
+			return emitters.Configuration{Version: 1, Canonical: "{}"}, nil, nil
+		}}
+		_, err = generatingEngine(t, target).RunDocument(counted, &ir.Document{IRVersion: ir.IRVersion}, options)
+		return checks, configured, err
+	}
+	checks, configured, _ := stoppedAt(1 << 30)
+	require.True(t, configured, "a run nothing stops configures its target")
+	require.Greater(t, checks, len(options.Project.Targets), "a check at each root, and one after")
+	for left := range checks {
+		_, configured, err := stoppedAt(left)
+		require.ErrorIs(t, err, context.Canceled, "stopped at check %d", left)
+		assert.ErrorContains(t, err, "engine: stop before the targets are configured", "stopped at check %d", left)
+		assert.False(t, configured, "stopped at check %d", left)
 	}
 }
 

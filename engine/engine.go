@@ -263,7 +263,7 @@ func New(opts ...Option) (*Engine, error) {
 // emitters.ErrContract). Everything wrong with the spec is a diagnostic. Calls
 // may overlap; each owns the document it returns.
 func (e *Engine) Run(ctx context.Context, specPath string, opts RunOptions) (*Result, error) {
-	plan, err := e.prepare(opts)
+	plan, err := e.prepare(ctx, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -288,7 +288,7 @@ func (e *Engine) Run(ctx context.Context, specPath string, opts RunOptions) (*Re
 // Source.Parsed is not read, and the bytes must not change during the run. It
 // shares Run's other contracts.
 func (e *Engine) RunSpec(ctx context.Context, spec compilers.Source, opts RunOptions) (*Result, error) {
-	plan, err := e.prepare(opts)
+	plan, err := e.prepare(ctx, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -350,7 +350,7 @@ func specMemory(spec compilers.Source) *reader.Memory {
 // An empty list and two sources naming one document are Go errors: the run is
 // misconfigured. It shares Run's other contracts.
 func (e *Engine) RunSources(ctx context.Context, sources []compilers.Source, opts RunOptions) (*Result, error) {
-	plan, err := e.prepare(opts)
+	plan, err := e.prepare(ctx, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -380,7 +380,7 @@ func (e *Engine) RunSources(ctx context.Context, sources []compilers.Source, opt
 // indexing none of its Sources, one breaking the IR's invariants under
 // opts.Verify, and compiler options.
 func (e *Engine) RunDocument(ctx context.Context, doc *ir.Document, opts RunOptions) (*Result, error) {
-	plan, err := e.prepare(opts)
+	plan, err := e.prepare(ctx, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -449,7 +449,7 @@ type plan struct {
 // ways is wrong whatever the source, and refusing it here names the fields the
 // caller set, where a compile's detection, which refuses it too, would name the
 // registry's.
-func (e *Engine) prepare(opts RunOptions) (plan, error) {
+func (e *Engine) prepare(ctx context.Context, opts RunOptions) (plan, error) {
 	if e == nil || e.registry == nil {
 		return plan{}, errors.New("engine: uninitialized; build one with New")
 	}
@@ -469,7 +469,7 @@ func (e *Engine) prepare(opts RunOptions) (plan, error) {
 	if err != nil {
 		return plan{}, fmt.Errorf("engine: %w", err)
 	}
-	generating, err := e.prepareGeneration(opts)
+	generating, err := e.prepareGeneration(ctx, opts)
 	if err != nil {
 		return plan{}, err
 	}

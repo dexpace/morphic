@@ -76,8 +76,9 @@ type targetRun struct {
 // project, held to project.CheckUpgradeReport and the IR's diagnostic rules;
 // the project validated, and for a run naming targets its roots cleaned, as
 // project.Validate compares them, and checked for overlaps after resolving
-// symlinks, before emit.Configure binds each target.
-func (e *Engine) prepareGeneration(options RunOptions) (targetRun, error) {
+// symlinks, before emit.Configure binds each target. A ctx done by then ends it
+// with no target configured.
+func (e *Engine) prepareGeneration(ctx context.Context, options RunOptions) (targetRun, error) {
 	if options.Project == nil {
 		switch {
 		case len(options.Targets) > 0:
@@ -101,8 +102,8 @@ func (e *Engine) prepareGeneration(options RunOptions) (targetRun, error) {
 		return targetRun{}, nil
 	}
 	cleaned := withRoots(*options.Project, filepath.Clean)
-	if err := project.Validate(withRoots(cleaned, resolveSymlinks)); err != nil {
-		return targetRun{}, fmt.Errorf("engine: the output roots, read through the symlinks they pass through: %w", err)
+	if err := checkResolvedRoots(ctx, cleaned); err != nil {
+		return targetRun{}, err
 	}
 	bound, err := emit.Configure(e.targets, cleaned, options.Targets)
 	if err != nil {
@@ -158,6 +159,26 @@ func (e *Engine) generate(ctx context.Context, result *Result, planValue plan) (
 	}
 	judged.WritePlans = writePlans
 	return judged, nil
+}
+
+// checkResolvedRoots refuses cleaned, a project project.Validate admits, where
+// two of its roots overlap once each is resolved through symlinks. Resolving a
+// root reads the disk, and a project configures any number of them, so ctx is
+// asked before each, and once more after the last.
+func checkResolvedRoots(ctx context.Context, cleaned project.Project) error {
+	resolved := withRoots(cleaned, func(root string) string {
+		if ctx.Err() != nil {
+			return root
+		}
+		return resolveSymlinks(root)
+	})
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("engine: stop before the targets are configured: %w", err)
+	}
+	if err := project.Validate(resolved); err != nil {
+		return fmt.Errorf("engine: the output roots, read through the symlinks they pass through: %w", err)
+	}
+	return nil
 }
 
 // withRoots returns projectValue with each target's output passed through
