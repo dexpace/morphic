@@ -87,7 +87,7 @@ func (r *diskRuns) run(t *testing.T, start *fakeMemoryVolume, index int, held mo
 		ran.status = statusDone
 		if err = artifacts.ApplyOn(context.Background(), open, artifacts.CreateRoot, planned); err != nil {
 			ran.status = statusFailed + ": " + err.Error()
-			if errors.Is(err, artifacts.ErrRootMoved) {
+			if errors.Is(err, artifacts.ErrRootChanged) {
 				ran.status = statusMoved
 			}
 		}

@@ -17,8 +17,8 @@ const (
 	digestPrefix = "sha256:"
 )
 
-// errSummed reports a write to a Digester whose Sum has been taken.
-var errSummed = errors.New("written to a digester after its sum was taken")
+// errWriteAfterSum reports a write to a Digester whose Sum has been taken.
+var errWriteAfterSum = errors.New("written to a digester after its sum was taken")
 
 // Digest returns "sha256:" followed by the lowercase hex SHA-256 of content
 // after stripping at most one leading UTF-8 byte-order mark, dropping every CR
@@ -37,32 +37,33 @@ func Digest(content []byte) string {
 // Digester applies Digest's normalization to bytes as they stream through it,
 // so a file of any size is digested without being held: it keeps the content's
 // first bytes until a byte-order mark can be told, a count of the line feeds
-// and carriage returns it has not yet placed, and a fixed buffer of what the
-// hash is next written. Its zero value is ready to use. Sum ends it: a write
-// after Sum fails. It is not safe for concurrent use.
+// and carriage returns not yet flushed, and a fixed buffer of what the hash is
+// next written. Its zero value is ready to use. Sum ends it: a write after Sum
+// fails. It is not safe for concurrent use.
 type Digester struct {
 	hash hash.Hash
 	sum  string
 	// normalized gathers what the hash is next written, so a file of short
 	// lines costs few writes into it. A hash refuses no write, so neither does
 	// this, and no error of it is read.
-	normalized bufio.Writer
-	startBytes int
-	// heldFeeds counts the line feeds read since the last other byte, and
-	// heldReturns the carriage returns read after them: the feeds are dropped
-	// where the content ends, and the returns where a feed ends their run.
-	heldFeeds, heldReturns int
-	// start holds the content's first startBytes bytes until it is started:
+	normalized   bufio.Writer
+	prefixLength int
+	// pendingLineFeeds counts the line feeds read since the last other byte,
+	// and pendingCarriageReturns the carriage returns read after them: the
+	// feeds are dropped where the content ends, and the returns where a feed
+	// ends their run.
+	pendingLineFeeds, pendingCarriageReturns int
+	// prefix holds the content's first prefixLength bytes until prefixTaken:
 	// until there are as many as a byte-order mark's, or the content ends.
-	start           [len(utf8BOM)]byte
-	started, summed bool
+	prefix              [len(utf8BOM)]byte
+	prefixTaken, summed bool
 }
 
 // Write normalizes p into the digest. It never fails before Sum, and always
 // after it.
 func (d *Digester) Write(p []byte) (int, error) {
 	if d.summed {
-		return 0, errSummed
+		return 0, errWriteAfterSum
 	}
 	d.write(p)
 	return len(p), nil
@@ -70,39 +71,39 @@ func (d *Digester) Write(p []byte) (int, error) {
 
 // write normalizes content into the digest of a Digester not yet summed.
 func (d *Digester) write(content []byte) {
-	d.begin()
-	if !d.started {
-		content = d.takeStart(content)
+	d.lazyInit()
+	if !d.prefixTaken {
+		content = d.takePrefix(content)
 	}
-	d.place(content)
+	d.writeLines(content)
 }
 
-// begin makes the hash of a zero Digester.
-func (d *Digester) begin() {
+// lazyInit makes the hash of a zero Digester.
+func (d *Digester) lazyInit() {
 	if d.hash == nil {
 		d.hash = sha256.New()
 		d.normalized.Reset(d.hash)
 	}
 }
 
-// takeStart moves content's first bytes into start until it holds as many as a
-// byte-order mark, and returns what follows them. Once it does, it places them,
-// a mark dropped; until then it takes all of content.
-func (d *Digester) takeStart(content []byte) []byte {
-	taken := copy(d.start[d.startBytes:], content)
-	d.startBytes += taken
-	if d.startBytes < len(utf8BOM) {
+// takePrefix moves content's first bytes into prefix until it holds as many as
+// a byte-order mark, and returns what follows them. Once it does, it writes
+// them, a mark dropped; until then it takes all of content.
+func (d *Digester) takePrefix(content []byte) []byte {
+	taken := copy(d.prefix[d.prefixLength:], content)
+	d.prefixLength += taken
+	if d.prefixLength < len(utf8BOM) {
 		return nil
 	}
-	d.started = true
-	d.place(bytes.TrimPrefix(d.start[:], []byte(utf8BOM)))
+	d.prefixTaken = true
+	d.writeLines(bytes.TrimPrefix(d.prefix[:], []byte(utf8BOM)))
 	return content[taken:]
 }
 
-// place hashes content a line at a time, holding each line feed and the
+// writeLines hashes content a line at a time, buffering each line feed and the
 // carriage returns ending a line until a later byte says whether they stay. A
 // return inside a line is content, written with it.
-func (d *Digester) place(content []byte) {
+func (d *Digester) writeLines(content []byte) {
 	for len(content) > 0 {
 		next := bytes.IndexByte(content, '\n')
 		line := content
@@ -111,30 +112,30 @@ func (d *Digester) place(content []byte) {
 		}
 		kept := bytes.TrimRight(line, "\r")
 		if len(kept) > 0 {
-			d.release()
+			d.flushLineEnds()
 			d.normalized.Write(kept)
 		}
 		if next < 0 {
-			d.heldReturns += len(line) - len(kept)
+			d.pendingCarriageReturns += len(line) - len(kept)
 			return
 		}
 		// A feed ends the run of returns before it, which are dropped.
-		d.heldReturns = 0
-		d.heldFeeds++
+		d.pendingCarriageReturns = 0
+		d.pendingLineFeeds++
 		content = content[next+1:]
 	}
 }
 
-// release hashes the held feeds and returns, which a byte that is neither
-// shows to be content.
-func (d *Digester) release() {
-	for range d.heldFeeds {
+// flushLineEnds hashes the pending line feeds and carriage returns, which a
+// byte that is neither shows to be content.
+func (d *Digester) flushLineEnds() {
+	for range d.pendingLineFeeds {
 		d.normalized.WriteByte('\n')
 	}
-	for range d.heldReturns {
+	for range d.pendingCarriageReturns {
 		d.normalized.WriteByte('\r')
 	}
-	d.heldFeeds, d.heldReturns = 0, 0
+	d.pendingLineFeeds, d.pendingCarriageReturns = 0, 0
 }
 
 // Sum returns "sha256:" and the lowercase hex digest of what was written,
@@ -145,14 +146,14 @@ func (d *Digester) Sum() string {
 	if d.summed {
 		return d.sum
 	}
-	d.begin()
-	if !d.started {
+	d.lazyInit()
+	if !d.prefixTaken {
 		// Fewer bytes than a byte-order mark holds are content, as a mark cut
 		// short is.
-		d.place(d.start[:d.startBytes])
+		d.writeLines(d.prefix[:d.prefixLength])
 	}
-	if d.heldReturns > 0 {
-		d.release()
+	if d.pendingCarriageReturns > 0 {
+		d.flushLineEnds()
 	}
 	d.normalized.Flush()
 	var sum [sha256.Size]byte

@@ -23,7 +23,7 @@ import (
 )
 
 // plannedOver plans held over v, failing t on a Go error.
-func plannedOver(t *testing.T, memory *fakeMemoryVolume, held map[string]string) artifacts.Planned {
+func plannedOver(t *testing.T, memory *fakeMemoryVolume, held map[string]string) artifacts.WritePlan {
 	t.Helper()
 	plan, _, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, generationHolding(held), inputs)
 	require.NoError(t, err)
@@ -31,7 +31,7 @@ func plannedOver(t *testing.T, memory *fakeMemoryVolume, held map[string]string)
 }
 
 // applyOn applies plan over v.
-func applyOn(ctx context.Context, memory *fakeMemoryVolume, plan artifacts.Planned) error {
+func applyOn(ctx context.Context, memory *fakeMemoryVolume, plan artifacts.WritePlan) error {
 	return artifacts.ApplyOn(ctx, memory.opener(), refuseToCreate, plan)
 }
 
@@ -78,7 +78,7 @@ func TestApply_CarriesOutEveryStep(t *testing.T) {
 	assert.Equal(t, digestOf(marked("3")), manifestFiles(t, memory.entries[manifest.FileName].content)["new/deeper/a.go"])
 
 	again := plannedOver(t, memory, busyGeneration())
-	assert.True(t, artifacts.Describe(again).Nothing, "the run after it does nothing")
+	assert.True(t, artifacts.Describe(again).NoOp, "the run after it does nothing")
 	memory.operations = 0
 	require.NoError(t, applyOn(context.Background(), memory, again))
 	assert.Zero(t, memory.operations, "a plan that changes nothing does nothing")
@@ -90,7 +90,7 @@ func TestApply_RefusesWhatOnlyPlanBuilds(t *testing.T) {
 	plan := plannedOver(t, memory, map[string]string{"a.go": "1"})
 
 	require.ErrorContains(t, artifacts.ApplyOn(nilContext(), memory.opener(), refuseToCreate, plan), "nil context")
-	require.ErrorContains(t, applyOn(context.Background(), memory, artifacts.Planned{}), "zero Planned")
+	require.ErrorContains(t, applyOn(context.Background(), memory, artifacts.WritePlan{}), "zero WritePlan")
 	done, cancel := context.WithCancel(context.Background())
 	cancel()
 	require.ErrorIs(t, applyOn(done, memory, plan), context.Canceled)
@@ -137,7 +137,7 @@ func TestApply_RefusesARootChangedSinceItsPlan(t *testing.T) {
 			change(memory)
 			before := memory.key()
 			err := applyOn(context.Background(), memory, plan)
-			require.ErrorIs(t, err, artifacts.ErrRootMoved)
+			require.ErrorIs(t, err, artifacts.ErrRootChanged)
 			assert.Equal(t, before, memory.key(), "step 1 writes nothing")
 		})
 	}
@@ -154,7 +154,7 @@ func TestApply_KeepsAFileSavedAtATemporaryNameSinceItsPlan(t *testing.T) {
 		memory := newFakeMemoryVolume(kind.joins)
 		plan := plannedOver(t, memory, map[string]string{"f.txt": "1"})
 		memory.put(".f.txt0", "mine")
-		require.ErrorIs(t, applyOn(context.Background(), memory, plan), artifacts.ErrRootMoved, kind.name)
+		require.ErrorIs(t, applyOn(context.Background(), memory, plan), artifacts.ErrRootChanged, kind.name)
 		assert.Zero(t, memory.operations, kind.name)
 
 		require.NoError(t, applyOn(context.Background(), memory, plannedOver(t, memory, map[string]string{"f.txt": "1"})), kind.name)
@@ -164,7 +164,7 @@ func TestApply_KeepsAFileSavedAtATemporaryNameSinceItsPlan(t *testing.T) {
 }
 
 // TestApply_RefusesASpellingGoneSinceItsPlan holds step 1 to what stood under
-// another spelling of a directory a held path passes through when planning
+// a colliding path of a directory a generated path passes through when planning
 // read the root, which no decision reads as a path: an empty directory the
 // plan removes, gone by the time it is applied.
 func TestApply_RefusesASpellingGoneSinceItsPlan(t *testing.T) {
@@ -176,14 +176,14 @@ func TestApply_RefusesASpellingGoneSinceItsPlan(t *testing.T) {
 	delete(memory.entries, "New")
 
 	err := applyOn(context.Background(), memory, plan)
-	require.ErrorIs(t, err, artifacts.ErrRootMoved)
-	assert.ErrorContains(t, err, `what stands at "New", a spelling of a path the plan judged, changed since`)
+	require.ErrorIs(t, err, artifacts.ErrRootChanged)
+	assert.ErrorContains(t, err, `entry at "New", colliding with a planned path, changed since`)
 	assert.Zero(t, memory.operations, "step 1 writes nothing")
 }
 
 // TestApply_NamesTheFirstSpellingChangedSinceItsPlan holds the entry a changed
 // root is refused for to the first in byte order of its folded path, on every
-// run, where several spellings of several paths came since the plan.
+// run, where several colliding entries of several paths came since the plan.
 func TestApply_NamesTheFirstSpellingChangedSinceItsPlan(t *testing.T) {
 	t.Parallel()
 	for range 32 {
@@ -193,8 +193,8 @@ func TestApply_NamesTheFirstSpellingChangedSinceItsPlan(t *testing.T) {
 			memory.put(spelled, "mine")
 		}
 		err := applyOn(context.Background(), memory, plan)
-		require.ErrorIs(t, err, artifacts.ErrRootMoved)
-		require.ErrorContains(t, err, `what stands at "DOCS", a spelling of`)
+		require.ErrorIs(t, err, artifacts.ErrRootChanged)
+		require.ErrorContains(t, err, `entry at "DOCS", colliding with a planned path, changed since`)
 	}
 }
 
@@ -208,7 +208,7 @@ func TestApply_RefusesContentChangedSinceItsPlan(t *testing.T) {
 
 	err = applyOn(context.Background(), memory, plan)
 	require.ErrorContains(t, err, `the content of "a.go" changed since its write was planned`)
-	require.NotErrorIs(t, err, artifacts.ErrRootMoved)
+	require.NotErrorIs(t, err, artifacts.ErrRootChanged)
 	assert.Zero(t, memory.operations)
 }
 
@@ -228,7 +228,7 @@ func TestApply_WritesContentWhoseDigestHolds(t *testing.T) {
 	assert.Equal(t, "x\n\n", string(memory.entries["a.txt"].content))
 	again, _, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, held, inputs)
 	require.NoError(t, err)
-	assert.True(t, artifacts.Describe(again).Nothing)
+	assert.True(t, artifacts.Describe(again).NoOp)
 }
 
 func TestApply_RefusesWhatStandsInAWritesWayByThen(t *testing.T) {
@@ -239,7 +239,7 @@ func TestApply_RefusesWhatStandsInAWritesWayByThen(t *testing.T) {
 		want    error
 	}{
 		"a file put in an empty directory at the path": {
-			between: func(memory *fakeMemoryVolume) { memory.put("docs/mine.txt", "mine") }, want: artifacts.ErrRootMoved,
+			between: func(memory *fakeMemoryVolume) { memory.put("docs/mine.txt", "mine") }, want: artifacts.ErrRootChanged,
 		},
 		"directories deeper than a walk reads": {
 			between: func(memory *fakeMemoryVolume) {
@@ -255,7 +255,7 @@ func TestApply_RefusesWhatStandsInAWritesWayByThen(t *testing.T) {
 					}
 				}
 			},
-			want: artifacts.ErrRootMoved,
+			want: artifacts.ErrRootChanged,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -450,12 +450,12 @@ func TestApply_RefusesARootThatAppearedOrWent(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, os.MkdirAll(outputRoot, 0o750))
 	require.NoError(t, os.WriteFile(filepath.Join(outputRoot, "a.go"), []byte("mine"), 0o600))
-	require.ErrorIs(t, artifacts.Apply(context.Background(), absent), artifacts.ErrRootMoved)
+	require.ErrorIs(t, artifacts.Apply(context.Background(), absent), artifacts.ErrRootChanged)
 
 	standing, _, err := artifacts.Plan(context.Background(), outputRoot, generationHolding(map[string]string{"b.go": "1"}), inputs)
 	require.NoError(t, err)
 	require.NoError(t, os.RemoveAll(outputRoot))
-	require.ErrorIs(t, artifacts.Apply(context.Background(), standing), artifacts.ErrRootMoved)
+	require.ErrorIs(t, artifacts.Apply(context.Background(), standing), artifacts.ErrRootChanged)
 	_, err = os.Stat(outputRoot)
 	require.ErrorIs(t, err, fs.ErrNotExist, "a refused Apply leaves no directory behind")
 }

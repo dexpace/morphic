@@ -33,7 +33,7 @@ type outcome struct {
 func outcomeOf(described artifacts.Description, findings []string) outcome {
 	return outcome{
 		Writes: writtenPaths(described), Prunes: described.Prunes, Dropped: described.Dropped,
-		Kept: described.Kept, Findings: findings, Nothing: described.Nothing,
+		Kept: described.Edited, Findings: findings, Nothing: described.NoOp,
 	}
 }
 
@@ -560,7 +560,7 @@ func TestPlan_QuotesALongRootByItsTail(t *testing.T) {
 
 	memory.put("b.go", "mine")
 	err = artifacts.ApplyOn(context.Background(), memory.opener(), refuseToCreate, plan)
-	require.ErrorIs(t, err, artifacts.ErrRootMoved)
+	require.ErrorIs(t, err, artifacts.ErrRootChanged)
 	assert.ErrorContains(t, err, `apply "go" under `+tail+": ")
 
 	_, findings, err = artifacts.PlanOn(context.Background(), memory.opener(), long+"/\xff", generationHolding(map[string]string{"b.go": "1"}), inputs)

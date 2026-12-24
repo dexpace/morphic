@@ -19,16 +19,16 @@ import (
 // null.
 var ErrNullMember = errors.New("member written null where no null is admitted")
 
-// nullReading says where a decode admits a member written null.
-type nullReading bool
+// nullRule says where a decode admits a member written null.
+type nullRule bool
 
 const (
 	// refuseEveryNull refuses each null json decodes, a pointer's among them:
 	// a layer leaves out any member it does not set.
-	refuseEveryNull nullReading = false
+	refuseEveryNull nullRule = false
 	// admitNullAtPointer admits a null where the member's type is a pointer,
 	// which holds a value for none, and refuses every other.
-	admitNullAtPointer nullReading = true
+	admitNullAtPointer nullRule = true
 )
 
 // DecodeLayer reads raw, a JSON object stating no version, over a copy of
@@ -80,7 +80,7 @@ func copyThroughJSON[T any](value T) (T, error) {
 // several decoding faults (unknown members, wrong types or disallowed nulls),
 // it refuses the first in RFC 8785's order of member name at every depth,
 // whatever order its members are written in.
-func decodeStrictly[T any](raw []byte, value *T, nulls nullReading) error {
+func decodeStrictly[T any](raw []byte, value *T, nulls nullRule) error {
 	sorted, err := membersSorted(raw)
 	if err != nil {
 		return err
@@ -120,7 +120,7 @@ func membersSorted(raw []byte) ([]byte, error) {
 // inside a jsontext.Value, unless nulls admits one at destination, a pointer
 // to what json decodes into. Every other token it leaves to json's own
 // decoding, which sets a pointer it admits a null at to nil.
-func refuseNull(decoder *jsontext.Decoder, destination any, nulls nullReading) error {
+func refuseNull(decoder *jsontext.Decoder, destination any, nulls nullRule) error {
 	if decoder.PeekKind() != 'n' {
 		return errors.ErrUnsupported
 	}
@@ -182,7 +182,7 @@ type visitedValue struct {
 // typeSupportChecker validates static Go types and runtime values behind
 // interfaces against encoding/json/v2's unexported anonymous struct panics.
 type typeSupportChecker struct {
-	chosen     error
+	firstErr   error
 	seenTypes  map[reflect.Type]typeVisit
 	seenValues map[visitedValue]bool
 	layouts    layoutCache
@@ -208,8 +208,8 @@ func checkSupportedValue(value any) error {
 // recordError keeps the lexicographically least error across all reachable
 // unsupported types so map iteration order cannot vary the result.
 func (c *typeSupportChecker) recordError(err error) {
-	if c.chosen == nil || err.Error() < c.chosen.Error() {
-		c.chosen = err
+	if c.firstErr == nil || err.Error() < c.firstErr.Error() {
+		c.firstErr = err
 	}
 }
 
@@ -227,7 +227,7 @@ func (c *typeSupportChecker) checkValue(root reflect.Value) error {
 		}
 		pending = c.appendValueChildren(item, pending)
 	}
-	return c.chosen
+	return c.firstErr
 }
 
 // checkType validates every static type reachable from standalone root,

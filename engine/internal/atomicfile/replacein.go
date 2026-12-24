@@ -33,7 +33,7 @@ type fileOperations struct {
 	rename func(directory *os.Root, temporary, base string) error
 }
 
-// diskOperations returns the operations ReplaceIn makes on the disk.
+// diskOperations returns the operations ReplaceInRoot makes on the disk.
 func diskOperations() fileOperations {
 	return fileOperations{create: createExclusive, rename: (*os.Root).Rename}
 }
@@ -48,8 +48,8 @@ func createExclusive(directory *os.Root, temporary string, permissions fs.FileMo
 	return created, nil
 }
 
-// ReplaceIn atomically replaces name, a clean path under root, with what fill
-// writes, through temporary, a new segment beside it its caller picked
+// ReplaceInRoot atomically replaces name, a clean path under root, with what
+// fill writes, through temporary, a new segment beside it its caller picked
 // (docs/emitters/write-integrate.md#every-write-is-planned-before-the-verdict):
 // made at name's mode, or 0666 narrowed by the umask, filled, synced, closed
 // and renamed over name; a failure removes it. ctx is asked before the
@@ -57,12 +57,12 @@ func createExclusive(directory *os.Root, temporary string, permissions fs.FileMo
 // inside the root, replaces a link at name only where its target lies under its
 // directory, and leaves other hard links the old content. Its errors leave
 // name out, for the caller to quote.
-func ReplaceIn(ctx context.Context, root *os.Root, name, temporary string, fill func(io.Writer) error) error {
-	return replaceIn(ctx, root, name, temporary, fill, diskOperations())
+func ReplaceInRoot(ctx context.Context, root *os.Root, name, temporary string, fill func(io.Writer) error) error {
+	return replaceInRoot(ctx, root, name, temporary, fill, diskOperations())
 }
 
-// replaceIn is ReplaceIn with its operations handed in.
-func replaceIn(ctx context.Context, root *os.Root, name, temporary string, fill func(io.Writer) error, operations fileOperations) error {
+// replaceInRoot is ReplaceInRoot with its operations handed in.
+func replaceInRoot(ctx context.Context, root *os.Root, name, temporary string, fill func(io.Writer) error, operations fileOperations) error {
 	switch {
 	case name == "":
 		return errors.New("no path to replace")
@@ -71,7 +71,7 @@ func replaceIn(ctx context.Context, root *os.Root, name, temporary string, fill 
 	case root == nil:
 		return errors.New("no root to replace it under")
 	}
-	if err := checkCall(ctx, filepath.Base(name), temporary, fill); err != nil {
+	if err := checkReplaceArguments(ctx, filepath.Base(name), temporary, fill); err != nil {
 		return err
 	}
 	directory, err := root.OpenRoot(filepath.Dir(name))
@@ -82,10 +82,10 @@ func replaceIn(ctx context.Context, root *os.Root, name, temporary string, fill 
 	return errors.Join(err, pathquote.WithoutPath(directory.Close()))
 }
 
-// checkCall refuses the rest of a call ReplaceIn cannot carry out before
-// anything is read or created: a temporary that is not one segment, or is base's
-// own name, a nil fill, and a nil or done ctx.
-func checkCall(ctx context.Context, base, temporary string, fill func(io.Writer) error) error {
+// checkReplaceArguments refuses the rest of a call ReplaceInRoot cannot carry
+// out before anything is read or created: a temporary that is not one segment,
+// or is base's own name, a nil fill, and a nil or done ctx.
+func checkReplaceArguments(ctx context.Context, base, temporary string, fill func(io.Writer) error) error {
 	switch {
 	case temporary == "." || !filepath.IsLocal(temporary) || filepath.Base(temporary) != temporary:
 		return fmt.Errorf("temporary name %s is not one segment", pathquote.Quote(temporary))

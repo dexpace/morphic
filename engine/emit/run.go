@@ -33,18 +33,18 @@ type Result struct {
 type builder func(*ir.Document, *irfacts.DocumentFacts, plan.Policy) (*plan.Plan, []ir.Diagnostic)
 
 // Run generates each target bound binds from document, which it does not
-// write. It refuses a nil or done ctx, the zero Configured and a nil document;
-// digests document, an error ending the run before any target; builds its
-// facts and its plan once, handing the same to every target
+// write. It refuses a nil or done ctx, the zero BoundTargets and a nil
+// document; digests document, an error ending the run before any target; builds
+// its facts and its plan once, handing the same to every target
 // (docs/emitters/contract/emitter.md#who-computes-the-plan); and runs each
 // target in key order through Bound.Generate, asking ctx first. Any error, a
 // breach or ctx's, ends the run with no result.
-func Run(ctx context.Context, bound Configured, document *ir.Document) (Result, error) {
+func Run(ctx context.Context, bound BoundTargets, document *ir.Document) (Result, error) {
 	return run(ctx, bound, document, plan.Build)
 }
 
 // run is Run building the plan through build.
-func run(ctx context.Context, bound Configured, document *ir.Document, build builder) (Result, error) {
+func run(ctx context.Context, bound BoundTargets, document *ir.Document, build builder) (Result, error) {
 	if ctx == nil {
 		return Result{}, errors.New("emit: run: nil context")
 	}
@@ -52,7 +52,7 @@ func run(ctx context.Context, bound Configured, document *ir.Document, build bui
 		return Result{}, err
 	}
 	if len(bound.targets) == 0 {
-		return Result{}, errors.New("emit: run: the zero Configured names no target")
+		return Result{}, errors.New("emit: run: the zero BoundTargets names no target")
 	}
 	if document == nil {
 		return Result{}, errors.New("emit: run: nil document")

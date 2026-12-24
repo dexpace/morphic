@@ -89,8 +89,8 @@ func TestDecodePolicy_ReadsAConfigurationOverItsVersionsDefaults(t *testing.T) {
 	assert.Equal(t, plan.Policy{OpenUnions: true, StrictExclusive: true, ProtocolEffects: true}, got)
 
 	for raw, want := range map[string]error{
-		`{}`:                              options.ErrNoVersion,
-		`{"openUnions":true}`:             options.ErrNoVersion,
+		`{}`:                              options.ErrInvalidVersion,
+		`{"openUnions":true}`:             options.ErrInvalidVersion,
 		`{"version":2}`:                   options.ErrNewerVersion,
 		`{"version":1,"openEnums":null}`:  options.ErrNullMember,
 		`{"version":1,"firstPage":1}`:     json.ErrUnknownName,

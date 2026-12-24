@@ -119,7 +119,7 @@ func TestReplaceIn_ReplacesAtomically(t *testing.T) {
 				seed(t, destination, "stale\n", tc.existing)
 			}
 
-			require.NoError(t, atomicfile.ReplaceIn(t.Context(), openRoot(t, directory), tc.path, ".pet.go.0", writing("fresh\n")))
+			require.NoError(t, atomicfile.ReplaceInRoot(t.Context(), openRoot(t, directory), tc.path, ".pet.go.0", writing("fresh\n")))
 
 			assert.Equal(t, "fresh\n", contentOf(t, destination))
 			assert.Equal(t, []string{filepath.Base(destination)}, entriesIn(t, filepath.Dir(destination)), "no temporary file survives")
@@ -142,7 +142,7 @@ func TestReplaceIn_NewFileTakesTheUmaskNarrowedMode(t *testing.T) {
 		return writing("new\n")(writer)
 	}
 
-	require.NoError(t, atomicfile.ReplaceIn(t.Context(), openRoot(t, directory), "ir.json", ".ir.json.3", fill))
+	require.NoError(t, atomicfile.ReplaceInRoot(t.Context(), openRoot(t, directory), "ir.json", ".ir.json.3", fill))
 
 	assert.Equal(t, processCreationMode(t), filling)
 	assert.Equal(t, processCreationMode(t), modeOf(t, filepath.Join(directory, "ir.json")))
@@ -165,7 +165,7 @@ func TestReplaceIn_ContentIsNeverWiderThanTheDestination(t *testing.T) {
 				return writing("new\n")(writer)
 			}
 
-			require.NoError(t, atomicfile.ReplaceIn(t.Context(), openRoot(t, directory), "ir.json", ".ir.json.0", fill))
+			require.NoError(t, atomicfile.ReplaceInRoot(t.Context(), openRoot(t, directory), "ir.json", ".ir.json.0", fill))
 
 			assert.Equal(t, mode, filling, "holding the destination's mode exactly while it is filled")
 			assert.Equal(t, mode, modeOf(t, destination))
@@ -188,7 +188,7 @@ func TestReplaceIn_WritesThroughTheNameItIsGiven(t *testing.T) {
 		return writing("new\n")(writer)
 	}
 
-	require.NoError(t, atomicfile.ReplaceIn(t.Context(), openRoot(t, directory), filepath.Join("models", "pet.go"), ".pet.go.12", fill))
+	require.NoError(t, atomicfile.ReplaceInRoot(t.Context(), openRoot(t, directory), filepath.Join("models", "pet.go"), ".pet.go.12", fill))
 
 	assert.Equal(t, []string{".pet.go.12"}, modelsEntries)
 	assert.Equal(t, []string{"models"}, rootEntries)
@@ -226,11 +226,11 @@ func TestReplaceIn_RefusesAnUnusableCall(t *testing.T) {
 		{"the output's own name", root, "ir.json", "ir.json", fill, `temporary name "ir.json" is the output's own`},
 		{"no fill", root, "ir.json", ".t", nil, "nothing to fill it with"},
 	} {
-		assert.EqualError(t, atomicfile.ReplaceIn(t.Context(), tc.root, tc.path, tc.temporary, tc.fill), tc.want, tc.name)
+		assert.EqualError(t, atomicfile.ReplaceInRoot(t.Context(), tc.root, tc.path, tc.temporary, tc.fill), tc.want, tc.name)
 	}
 	var noContext context.Context // nil, to reach the guard
-	assert.EqualError(t, atomicfile.ReplaceIn(noContext, root, "ir.json", ".t", fill), "no context to replace it under")
-	err := atomicfile.ReplaceIn(done, root, "ir.json", ".t", fill)
+	assert.EqualError(t, atomicfile.ReplaceInRoot(noContext, root, "ir.json", ".t", fill), "no context to replace it under")
+	err := atomicfile.ReplaceInRoot(done, root, "ir.json", ".t", fill)
 	require.ErrorIs(t, err, context.Canceled)
 	assert.EqualError(t, err, "context canceled")
 	assert.False(t, filled, "the fill does not run for a refused call")
@@ -264,7 +264,7 @@ func TestReplaceIn_RefusesATemporaryNameSomethingHolds(t *testing.T) {
 			var filled bool
 			fill := func(io.Writer) error { filled = true; return nil }
 
-			err = atomicfile.ReplaceIn(t.Context(), openRoot(t, directory), "ir.json", ".ir.json.0", fill)
+			err = atomicfile.ReplaceInRoot(t.Context(), openRoot(t, directory), "ir.json", ".ir.json.0", fill)
 
 			require.ErrorIs(t, err, fs.ErrExist)
 			assert.ErrorContains(t, err, `create ".ir.json.0": `)
@@ -286,7 +286,7 @@ func TestReplaceIn_NeedsItsDirectory(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
 
-	err := atomicfile.ReplaceIn(t.Context(), openRoot(t, directory), filepath.Join("models", "pet.go"), ".pet.go.0", writing("new\n"))
+	err := atomicfile.ReplaceInRoot(t.Context(), openRoot(t, directory), filepath.Join("models", "pet.go"), ".pet.go.0", writing("new\n"))
 
 	require.ErrorIs(t, err, fs.ErrNotExist)
 	assert.ErrorContains(t, err, "open its directory: ")
@@ -313,13 +313,13 @@ func TestReplaceIn_StaysInsideItsRoot(t *testing.T) {
 	root := openRoot(t, directory)
 
 	for _, link := range []string{"out", "up"} {
-		err = atomicfile.ReplaceIn(t.Context(), root, filepath.Join(link, "ir.json"), ".tmp.0", writing("new\n"))
+		err = atomicfile.ReplaceInRoot(t.Context(), root, filepath.Join(link, "ir.json"), ".tmp.0", writing("new\n"))
 		require.Error(t, err)
 		assert.ErrorContains(t, err, "open its directory: ")
 		assert.NotContains(t, err.Error(), "ir.json", "the path is left to the caller's message")
 	}
 
-	err = atomicfile.ReplaceIn(t.Context(), root, "ir.json", ".tmp.0", writing("new\n"))
+	err = atomicfile.ReplaceInRoot(t.Context(), root, "ir.json", ".tmp.0", writing("new\n"))
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "stat it: ")
 	assert.NotContains(t, err.Error(), "ir.json", "the path is left to the caller's message")
@@ -388,7 +388,7 @@ func TestReplaceIn_ADirectoryAtTheDestinationIsNotReplaced(t *testing.T) {
 	require.NoError(t, os.Mkdir(destination, 0o755))
 	seed(t, filepath.Join(destination, "inside"), "kept\n", 0o644)
 
-	err := atomicfile.ReplaceIn(t.Context(), openRoot(t, directory), "ir.json", ".tmp.0", writing("new\n"))
+	err := atomicfile.ReplaceInRoot(t.Context(), openRoot(t, directory), "ir.json", ".tmp.0", writing("new\n"))
 
 	require.Error(t, err)
 	assert.ErrorContains(t, err, `rename ".tmp.0" over it: `)
@@ -417,7 +417,7 @@ func TestReplaceIn_AContextDoneDuringTheFillPublishesNothing(t *testing.T) {
 				return writing("new\n")(writer)
 			}
 
-			err := atomicfile.ReplaceIn(ctx, openRoot(t, directory), "ir.json", ".ir.json.0", fill)
+			err := atomicfile.ReplaceInRoot(ctx, openRoot(t, directory), "ir.json", ".ir.json.0", fill)
 
 			require.ErrorIs(t, err, context.Canceled)
 			assert.EqualError(t, err, "context canceled")
@@ -501,7 +501,7 @@ func TestReplaceIn_ReplacedLinkTakesItsTargetsMode(t *testing.T) {
 	seed(t, filepath.Join(directory, "target.json"), "PREVIOUS\n", 0o600)
 	require.NoError(t, os.Symlink("target.json", filepath.Join(directory, "link.json")))
 
-	require.NoError(t, atomicfile.ReplaceIn(t.Context(), openRoot(t, directory), "link.json", ".link.json.0", writing("fresh\n")))
+	require.NoError(t, atomicfile.ReplaceInRoot(t.Context(), openRoot(t, directory), "link.json", ".link.json.0", writing("fresh\n")))
 
 	info, err := os.Lstat(filepath.Join(directory, "link.json"))
 	require.NoError(t, err)
@@ -510,10 +510,10 @@ func TestReplaceIn_ReplacedLinkTakesItsTargetsMode(t *testing.T) {
 	assert.Equal(t, "PREVIOUS\n", contentOf(t, filepath.Join(directory, "target.json")), "the target is untouched")
 }
 
-// TestReplaceIn_ReleasesItsHandles pins that the root opened at name's
-// directory and the temporary file are both closed when ReplaceIn returns,
+// TestReplaceInRoot_ReleasesItsHandles pins that the root opened at name's
+// directory and the temporary file are both closed when ReplaceInRoot returns,
 // whether it succeeded or a step failed.
-func TestReplaceIn_ReleasesItsHandles(t *testing.T) {
+func TestReplaceInRoot_ReleasesItsHandles(t *testing.T) {
 	t.Parallel()
 	create, rename := atomicfile.DiskOperations()
 	refusedRename := func(*os.Root, string, string) error { return errStep }
@@ -573,11 +573,11 @@ func TestReplaceIn_BoundsTemporaryNameAndStripsOSPaths(t *testing.T) {
 		root := openRoot(t, t.TempDir())
 		nested := "dir/" + longTemporary
 
-		err := atomicfile.ReplaceIn(t.Context(), root, "ir.json", nested, writing("new\n"))
+		err := atomicfile.ReplaceInRoot(t.Context(), root, "ir.json", nested, writing("new\n"))
 		require.EqualError(t, err, fmt.Sprintf("temporary name %s is not one segment", pathquote.Quote(nested)))
 		assert.NotContains(t, err.Error(), longTemporary)
 
-		err = atomicfile.ReplaceIn(t.Context(), root, longTemporary, longTemporary, writing("new\n"))
+		err = atomicfile.ReplaceInRoot(t.Context(), root, longTemporary, longTemporary, writing("new\n"))
 		require.EqualError(t, err, fmt.Sprintf("temporary name %s is the output's own", quoted))
 		assert.NotContains(t, err.Error(), longTemporary)
 	})
@@ -587,7 +587,7 @@ func TestReplaceIn_BoundsTemporaryNameAndStripsOSPaths(t *testing.T) {
 		directory := t.TempDir()
 		seed(t, filepath.Join(directory, longTemporary), "owner's\n", 0o644)
 
-		err := atomicfile.ReplaceIn(t.Context(), openRoot(t, directory), "ir.json", longTemporary, writing("new\n"))
+		err := atomicfile.ReplaceInRoot(t.Context(), openRoot(t, directory), "ir.json", longTemporary, writing("new\n"))
 		require.ErrorIs(t, err, fs.ErrExist)
 		assert.ErrorContains(t, err, fmt.Sprintf("create %s: ", quoted))
 		assert.NotContains(t, err.Error(), longTemporary, "raw temporary path from OpenFile is stripped")
@@ -663,7 +663,7 @@ func TestReplaceIn_BoundsTemporaryNameAndStripsOSPaths(t *testing.T) {
 		directory := t.TempDir()
 		customErr := &fs.PathError{Op: "encode", Path: "source/spec.yaml", Err: errFill}
 
-		err := atomicfile.ReplaceIn(t.Context(), openRoot(t, directory), "ir.json", ".ir.json.0", func(io.Writer) error {
+		err := atomicfile.ReplaceInRoot(t.Context(), openRoot(t, directory), "ir.json", ".ir.json.0", func(io.Writer) error {
 			return customErr
 		})
 		require.ErrorIs(t, err, errFill)

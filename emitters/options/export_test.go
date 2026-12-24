@@ -4,7 +4,7 @@
 package options
 
 // Encoding is a configuration encoded for the upgrade report.
-type Encoding = encoding
+type Encoding = typedEncoding
 
 // Encode is encode, the report's encoding of a configuration, so a test counts
 // what comes after it apart from the codec, whose pooled buffers cost what the

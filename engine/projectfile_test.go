@@ -99,11 +99,11 @@ func TestReadProject_RefusesWhatItCannotRead(t *testing.T) {
 		}, contains: "holds more than"},
 		{name: "a file Decode refuses", path: func(t *testing.T) string {
 			return writeProject(t, t.TempDir(), `{"plan":{"version":1}}`)
-		}, want: options.ErrNoVersion},
+		}, want: options.ErrInvalidVersion},
 		{name: "a project sharing a root", path: func(t *testing.T) string {
 			return writeProject(t, t.TempDir(), `{"version":1,"plan":{"version":1},"targets":{`+
 				`"go":{"output":"out","options":{}},"ts":{"output":"OUT","options":{}}}}`)
-		}, want: project.ErrRootsShared},
+		}, want: project.ErrOverlappingRoots},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

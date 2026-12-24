@@ -26,9 +26,9 @@ import (
 // which is where each target's options and output root come from.
 var ErrTargetsWithoutProject = errors.New("engine: a run naming targets needs a Project to configure them")
 
-// errProjectFindingsWithoutProject reports a project's report handed to a run
-// beside no project: the caller's mistake, refused rather than ignored.
-var errProjectFindingsWithoutProject = errors.New("engine: ProjectFindings beside no Project")
+// errProjectDiagnosticsWithoutProject reports project diagnostics handed to a
+// run beside no project: the caller's mistake, refused rather than ignored.
+var errProjectDiagnosticsWithoutProject = errors.New("engine: ProjectDiagnostics beside no Project")
 
 // Emitters returns the built-in targets, fresh values in registration order:
 // the set New registers, empty until the first target lands. Future targets
@@ -57,69 +57,67 @@ func registerEmitters(targets []emitters.Emitter) (*emitters.Registry, error) {
 	return registry, nil
 }
 
-// generation is what a run naming targets generates by: the targets
-// configured before its spec was read, and the project's report it was
-// handed. The zero generation generates nothing.
-type generation struct {
-	bound emit.Configured
+// targetRun holds what a run naming targets generates with: the targets bound
+// before its spec was read, the project with cleaned output roots, and the
+// project diagnostics it was handed. The zero targetRun generates nothing.
+type targetRun struct {
+	targets emit.BoundTargets
 	// project is the run's project, each output root cleaned: the root each
 	// target's writes are planned under.
-	project         project.Project
-	projectFindings []ir.Diagnostic
-	generates       bool
+	project            project.Project
+	projectDiagnostics []ir.Diagnostic
+	generates          bool
 }
 
 // prepareGeneration checks what a run's generation needs before the spec is
-// read (docs/emitters/contract/registry.md): the project's report only beside
-// a project, held to project.CheckReport and to the IR's rules for findings;
+// read (docs/emitters/contract/registry.md): project diagnostics only beside a
+// project, held to project.CheckUpgradeReport and the IR's diagnostic rules;
 // the project validated, and for a run naming targets its roots cleaned, as
-// project.Validate compares them, and held apart once more through the links
-// they pass through, before emit.Configure binds each target; so a caller's
-// malformed input is refused rather than ignored, and the root a run writes
-// is the root it held apart.
-func (e *Engine) prepareGeneration(options RunOptions) (generation, error) {
+// project.Validate compares them, and checked for overlaps after resolving
+// symlinks, before emit.Configure binds each target.
+func (e *Engine) prepareGeneration(options RunOptions) (targetRun, error) {
 	if options.Project == nil {
 		switch {
 		case len(options.Targets) > 0:
-			return generation{}, ErrTargetsWithoutProject
-		case len(options.ProjectFindings) > 0:
-			return generation{}, errProjectFindingsWithoutProject
+			return targetRun{}, ErrTargetsWithoutProject
+		case len(options.ProjectDiagnostics) > 0:
+			return targetRun{}, errProjectDiagnosticsWithoutProject
 		}
-		return generation{}, nil
+		return targetRun{}, nil
 	}
-	if err := project.CheckReport(options.ProjectFindings); err != nil {
-		return generation{}, fmt.Errorf("engine: %w", err)
+	if err := project.CheckUpgradeReport(options.ProjectDiagnostics); err != nil {
+		return targetRun{}, fmt.Errorf("engine: %w", err)
 	}
-	findings := cloneProjectFindings(options.ProjectFindings)
-	if violations := irverify.VerifyFindings(findings, nil); len(violations) > 0 {
-		return generation{}, &VerifyError{Stage: "project report", Violations: violations, Findings: true}
+	diagnostics := cloneProjectDiagnostics(options.ProjectDiagnostics)
+	if violations := irverify.VerifyFindings(diagnostics, nil); len(violations) > 0 {
+		return targetRun{}, &VerifyError{Stage: "project diagnostics", Violations: violations, Findings: true}
 	}
 	if err := project.Validate(*options.Project); err != nil {
-		return generation{}, fmt.Errorf("engine: %w", err)
+		return targetRun{}, fmt.Errorf("engine: %w", err)
 	}
 	if len(options.Targets) == 0 {
-		return generation{}, nil
+		return targetRun{}, nil
 	}
 	cleaned := withRoots(*options.Project, filepath.Clean)
-	if err := project.Validate(withRoots(cleaned, throughLinks)); err != nil {
-		return generation{}, fmt.Errorf("engine: the output roots, read through the links they pass through: %w", err)
+	if err := project.Validate(withRoots(cleaned, resolveSymlinks)); err != nil {
+		return targetRun{}, fmt.Errorf("engine: the output roots, read through the symlinks they pass through: %w", err)
 	}
 	bound, err := emit.Configure(e.targets, cleaned, options.Targets)
 	if err != nil {
-		return generation{}, fmt.Errorf("engine: %w", err)
+		return targetRun{}, fmt.Errorf("engine: %w", err)
 	}
-	return generation{
-		bound: bound, project: cleaned, projectFindings: findings,
+	return targetRun{
+		targets: bound, project: cleaned, projectDiagnostics: diagnostics,
 		generates: true,
 	}, nil
 }
 
-// cloneProjectFindings returns a copy of findings with every Related slice
-// cleared. project.CheckReport has already held each entry's Related slice to
-// length zero, so clearing it breaks any spare backing-array capacity the
-// caller retains.
-func cloneProjectFindings(findings []ir.Diagnostic) []ir.Diagnostic {
-	cloned := slices.Clone(findings)
+// cloneProjectDiagnostics returns a copy of diagnostics with every Related
+// slice cleared. project.CheckUpgradeReport has already held each entry's
+// Related slice to length zero, so clearing it breaks any spare backing-array
+// capacity the caller retains.
+func cloneProjectDiagnostics(diagnostics []ir.Diagnostic) []ir.Diagnostic {
+	cloned := slices.Clone(diagnostics)
 	for index := range cloned {
 		cloned[index].Related = nil
 	}
@@ -130,30 +128,29 @@ func cloneProjectFindings(findings []ir.Diagnostic) []ir.Diagnostic {
 // generates them where that verdict, over the findings the compile and the
 // passes left alone, did not fail it (docs/emitters/contract/registry.md): a
 // run it fails is the compile it was, naming no rule unused that only
-// generating could have met. A run it passes appends the project's report,
-// the configure findings, what emit.Run reports and what planning each
-// target's writes reports, in that order, and is judged once more over the
-// whole list; only a run that verdict leaves passing keeps its Writes. The
-// document keeps its own findings.
+// generating could have met. A run it passes appends project diagnostics,
+// configure diagnostics, what emit.Run reports, and write-plan diagnostics, in
+// that order, and is judged once more over the whole list; only a passing
+// verdict keeps WritePlans. The document keeps its own findings.
 func (e *Engine) generate(ctx context.Context, result *Result, planValue plan) (*Result, error) {
 	gated, err := planValue.judge(result)
-	if err != nil || !planValue.generation.generates {
+	if err != nil || !planValue.targetRun.generates {
 		return gated, err
 	}
 	if gated.Failed {
-		gated.UnusedRules = unusedByTheCompile(gated.UnusedRules)
+		gated.UnusedRules = compileUnusedRules(gated.UnusedRules)
 		return gated, nil
 	}
-	generated, err := emit.Run(ctx, planValue.generation.bound, gated.Document)
+	generated, err := emit.Run(ctx, planValue.targetRun.targets, gated.Document)
 	if err != nil {
 		return nil, fmt.Errorf("engine: generate: %w", err)
 	}
-	writes, planningFindings, err := planWrites(ctx, e.identity, planValue.generation.project, generated)
+	writePlans, planningDiagnostics, err := planWrites(ctx, e.identity, planValue.targetRun.project, generated)
 	if err != nil {
 		return nil, err
 	}
-	gated.Diagnostics = slices.Concat(gated.Diagnostics, planValue.generation.projectFindings,
-		planValue.generation.bound.Findings(), generated.Diagnostics, planningFindings)
+	gated.Diagnostics = slices.Concat(gated.Diagnostics, planValue.targetRun.projectDiagnostics,
+		planValue.targetRun.targets.Diagnostics(), generated.Diagnostics, planningDiagnostics)
 	gated.Generations = generated.Generations
 	judged, err := planValue.judge(gated)
 	// Every finding joined since the first verdict was held to the severities the
@@ -162,15 +159,15 @@ func (e *Engine) generate(ctx context.Context, result *Result, planValue plan) (
 	if err != nil || judged.Failed {
 		return judged, err
 	}
-	judged.Writes = writes
+	judged.WritePlans = writePlans
 	return judged, nil
 }
 
-// withRoots returns configured with each target's output passed through
+// withRoots returns projectValue with each target's output passed through
 // rewrite, its targets copied.
-func withRoots(configured project.Project, rewrite func(root string) string) project.Project {
-	rewritten := configured
-	rewritten.Targets = maps.Clone(configured.Targets)
+func withRoots(projectValue project.Project, rewrite func(root string) string) project.Project {
+	rewritten := projectValue
+	rewritten.Targets = maps.Clone(projectValue.Targets)
 	for key, target := range rewritten.Targets {
 		target.Output = rewrite(target.Output)
 		rewritten.Targets[key] = target
@@ -178,18 +175,16 @@ func withRoots(configured project.Project, rewrite func(root string) string) pro
 	return rewritten
 }
 
-// maxLinkHops bounds the links a root is read through: Linux follows 40 in one
-// lookup and macOS 32, so a root that needs more is one no write reaches.
-const maxLinkHops = 40
+// maxSymlinks bounds the symlinks a root is resolved through: Linux follows 40
+// in one lookup and macOS 32, so a root that needs more is one no write reaches.
+const maxSymlinks = 40
 
-// throughLinks returns the clean absolute root read top down through each link
-// it passes through, one whose target does not exist yet included, since once
-// something makes the target the root is there. From the first name that does
-// not exist, cannot be read or follows maxLinkHops links, the rest is taken as
-// written. Each name is read by the path above it, so names that exist cost the
-// square of the path's length, which the file system's path limit bounds;
-// those that do not cost their own.
-func throughLinks(root string) string {
+// resolveSymlinks returns the clean absolute root resolved top down through
+// each symlink it passes through, including dangling symlinks, since once
+// something creates the target the root is there. From the first segment that
+// does not exist, cannot be read, or exceeds maxSymlinks, the rest is kept as
+// written.
+func resolveSymlinks(root string) string {
 	volume := filepath.VolumeName(root)
 	resolved, pending := volume+string(filepath.Separator), reversedSegments(root[len(volume):])
 	var hops int
@@ -204,11 +199,11 @@ func throughLinks(root string) string {
 			continue
 		}
 		next := filepath.Join(resolved, segment)
-		target, isLink, exists := readName(next)
+		target, isSymlink, exists := readSymlink(next)
 		switch {
-		case !exists || hops == maxLinkHops:
+		case !exists || hops == maxSymlinks:
 			return asWritten(next, pending)
-		case isLink:
+		case isSymlink:
 			hops++
 			if targetVolume := filepath.VolumeName(target); filepath.IsAbs(target) {
 				resolved, target = targetVolume+string(filepath.Separator), target[len(targetVolume):]
@@ -221,9 +216,9 @@ func throughLinks(root string) string {
 	return resolved
 }
 
-// readName reports what is at name: whether anything there can be read,
-// and whether it is a link, with the path the link names.
-func readName(name string) (target string, isLink, exists bool) {
+// readSymlink reports what is at name: whether anything there can be read,
+// and whether it is a symlink, with the symlink target path.
+func readSymlink(name string) (target string, isSymlink, exists bool) {
 	info, err := os.Lstat(name)
 	if err != nil {
 		return "", false, false
@@ -251,23 +246,23 @@ func asWritten(name string, pending []string) string {
 	return filepath.Join(append([]string{name}, rest...)...)
 }
 
-// unusedByTheCompile returns the rules of unused whose code a compile that
+// compileUnusedRules returns the rules of unused whose code a compile that
 // failed a run naming targets could have reported.
-func unusedByTheCompile(unused []triage.Rule) []triage.Rule {
+func compileUnusedRules(unused []triage.Rule) []triage.Rule {
 	var ofTheCompile []triage.Rule
 	for _, rule := range unused {
-		if !onlyGeneratingReports(rule.Code) {
+		if !isGenerationCode(rule.Code) {
 			ofTheCompile = append(ofTheCompile, rule)
 		}
 	}
 	return ofTheCompile
 }
 
-// onlyGeneratingReports reports whether code is one only a run's generation
+// isGenerationCode reports whether code is one only a run's generation
 // reports: every target and shared package reports under emitters/
 // (docs/emitters/contract/emitter.md#the-codes-a-target-reports), and the
-// engine under engine/, but for the codes it reports of a source it compiles.
-func onlyGeneratingReports(code string) bool {
+// engine under engine/, except the codes it reports for a source it compiles.
+func isGenerationCode(code string) bool {
 	switch code {
 	case CodeUnrecognizedFormat, CodeNoCompilerForFormat:
 		return false

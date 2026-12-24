@@ -19,7 +19,7 @@ import (
 	"github.com/dexpace/morphic/engine/artifacts"
 )
 
-// TestRootVolume_SameFileComparesWhatItDescribes holds rootVolume's SameFile,
+// TestRootVolume_SameFileComparesWhatItDescribes holds osRoot's SameFile,
 // which planning asks only where a volume joins two spellings, to os.SameFile,
 // and its Open to an error and no file where nothing stands.
 func TestRootVolume_SameFileComparesWhatItDescribes(t *testing.T) {
@@ -98,7 +98,7 @@ func TestSyncOpened_PassesOverAVolumeSyncingNoDirectory(t *testing.T) {
 	assert.ErrorIs(t, artifacts.SyncOpened(stubSyncAnswer{err: failed}), failed)
 }
 
-// TestRootVolume_SyncsADirectoryOnTheDisk holds rootVolume's Sync to a
+// TestRootVolume_SyncsADirectoryOnTheDisk holds osRoot's Sync to a
 // directory that stands, and to an error where none does.
 func TestRootVolume_SyncsADirectoryOnTheDisk(t *testing.T) {
 	t.Parallel()
@@ -114,7 +114,7 @@ func TestRootVolume_SyncsADirectoryOnTheDisk(t *testing.T) {
 }
 
 // TestRootVolume_StripsOSPathsOnOpenReadAndClose holds the file returned by
-// rootVolume.Open to stripping raw *fs.PathError paths on Read and Close while
+// osRoot.Open to stripping raw *fs.PathError paths on Read and Close while
 // preserving normal reads, io.EOF, and the underlying OS error.
 func TestRootVolume_StripsOSPathsOnOpenReadAndClose(t *testing.T) {
 	t.Parallel()

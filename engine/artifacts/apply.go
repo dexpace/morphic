@@ -18,28 +18,28 @@ import (
 	"github.com/dexpace/morphic/pathquote"
 )
 
-// ErrRootMoved reports a root that changed since its writes were planned: a
-// path a decision turned on no longer holds what was read there, an entry
-// under another spelling of one came or went, or a directory in a write's way
-// holds something by the time it is written.
-var ErrRootMoved = errors.New("the output root changed since its writes were planned")
+// ErrRootChanged reports a root that changed since its writes were planned: a
+// path reconciliation depended on no longer holds what was read there, a
+// colliding entry came or went, or a directory blocking a write is no longer
+// empty by the time it is written.
+var ErrRootChanged = errors.New("the output root changed since its writes were planned")
 
 // Apply carries out planned's writes and prunes in the five steps of
-// docs/emitters/write-integrate.md, deciding nothing, so a run cut after any
-// operation heals on the next run that writes. A plan that changes nothing
-// does nothing, the root not created either. A root changed since it was
-// planned is ErrRootMoved, met before any write; a zero Planned, a nil or
-// done ctx and content whose digest changed since planning are the caller's
-// mistakes. ctx is asked before each read, sync and operation.
-func Apply(ctx context.Context, planned Planned) error {
+// docs/emitters/write-integrate.md, deciding nothing, so a run interrupted
+// after any operation recovers on the next run that writes. A no-op plan does
+// nothing and does not create the root. A root changed since planning returns
+// ErrRootChanged before any write; a zero WritePlan, a nil or done ctx, and
+// content whose digest changed since planning are caller mistakes. ctx is
+// checked before each read, sync, and operation.
+func Apply(ctx context.Context, planned WritePlan) error {
 	return applyOn(ctx, openRoot, createRoot, planned)
 }
 
 // applyOn is Apply reaching the root through open, creating it through
 // create.
-func applyOn(ctx context.Context, open opener, create creator, planned Planned) error {
+func applyOn(ctx context.Context, open opener, create creator, planned WritePlan) error {
 	if planned.root == "" {
-		return errors.New("apply: a zero Planned; only Plan builds one")
+		return errors.New("apply: a zero WritePlan; only Plan builds one")
 	}
 	if err := planned.apply(ctx, open, create); err != nil {
 		return fmt.Errorf("apply %q under %s: %w", planned.target, pathquote.Quote(planned.root), err)
@@ -49,32 +49,32 @@ func applyOn(ctx context.Context, open opener, create creator, planned Planned) 
 
 // apply is applyOn over a plan Plan built, its errors naming neither the
 // target nor the root.
-func (p Planned) apply(ctx context.Context, open opener, create creator) error {
+func (p WritePlan) apply(ctx context.Context, open opener, create creator) error {
 	if ctx == nil {
 		return errors.New("nil context")
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if p.changesNothing {
+	if p.noOp {
 		return nil
 	}
 	if err := p.checkContent(ctx); err != nil {
 		return err
 	}
-	opened, err := p.openUnmoved(ctx, open, create)
+	fsys, err := p.openUnchanged(ctx, open, create)
 	if err != nil {
 		return err
 	}
-	return errors.Join(p.carryOut(ctx, opened), opened.Close())
+	return errors.Join(p.carryOut(ctx, fsys), fsys.Close())
 }
 
 // checkContent holds each write's bytes, shared with the generation, to the
-// digest planned, ctx asked before each write: bytes the caller changed since
-// to another digest are no write any plan judged. A change manifest.Digest
-// normalizes away, such as a line ending's, is written, as the manifest records
-// it alike.
-func (p Planned) checkContent(ctx context.Context) error {
+// digest planned, checking ctx before each write: bytes the caller changed
+// since to another digest were not reconciled by Plan. A change manifest.Digest
+// normalizes away, such as a line ending, is written because the manifest
+// records it identically.
+func (p WritePlan) checkContent(ctx context.Context) error {
 	for _, write := range p.writes {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -86,27 +86,27 @@ func (p Planned) checkContent(ctx context.Context) error {
 	return nil
 }
 
-// openUnmoved opens the root once step 1 finds every path planned on as it
-// was read (docs/emitters/write-integrate.md): a root Plan found absent is
-// created where it is absent still, and one standing is read again.
-func (p Planned) openUnmoved(ctx context.Context, open opener, create creator) (volume, error) {
-	opened, err := open(p.root)
+// openUnchanged opens the root once step 1 finds every path planned on
+// unchanged (docs/emitters/write-integrate.md): a root Plan found absent is
+// created if still absent, and an existing one is verified again.
+func (p WritePlan) openUnchanged(ctx context.Context, open opener, create creator) (rootFS, error) {
+	fsys, err := open(p.root)
 	switch {
 	case errors.Is(err, fs.ErrNotExist) && p.rootExists:
-		return nil, fmt.Errorf("the root is gone: %w", ErrRootMoved)
+		return nil, fmt.Errorf("the root is gone: %w", ErrRootChanged)
 	case errors.Is(err, fs.ErrNotExist):
 		return p.createRoot(ctx, open, create)
 	case err != nil:
 		return nil, err
 	}
-	if err = p.readAgain(ctx, opened); err != nil {
-		return nil, errors.Join(err, opened.Close())
+	if err = p.readAgain(ctx, fsys); err != nil {
+		return nil, errors.Join(err, fsys.Close())
 	}
-	return opened, nil
+	return fsys, nil
 }
 
 // createRoot makes the root Plan found absent, one operation, and opens it.
-func (p Planned) createRoot(ctx context.Context, open opener, create creator) (volume, error) {
+func (p WritePlan) createRoot(ctx context.Context, open opener, create creator) (rootFS, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -116,10 +116,10 @@ func (p Planned) createRoot(ctx context.Context, open opener, create creator) (v
 	return open(p.root)
 }
 
-// readAgain reads every path a decision turned on as planning read it, and
-// returns ErrRootMoved for the first, in byte order, holding something else.
-func (p Planned) readAgain(ctx context.Context, opened volume) error {
-	reserved, err := readRecords(ctx, opened)
+// readAgain reads every path reconciliation depended on as planning read it,
+// and returns ErrRootChanged for the first, in byte order, holding something else.
+func (p WritePlan) readAgain(ctx context.Context, fsys rootFS) error {
+	reserved, err := readReservedFiles(ctx, fsys)
 	if err != nil {
 		return err
 	}
@@ -129,165 +129,165 @@ func (p Planned) readAgain(ctx context.Context, opened volume) error {
 		manifest.PendingTemporaryName: {kind: reserved.temporary.kind, digest: reserved.temporary.digest},
 	}
 	var paths []string
-	for _, spelled := range slices.Sorted(maps.Keys(p.observed)) {
-		if _, isReserved := again[spelled]; !isReserved {
-			paths = append(paths, spelled)
+	for _, requestedPath := range slices.Sorted(maps.Keys(p.observed)) {
+		if _, isReserved := again[requestedPath]; !isReserved {
+			paths = append(paths, requestedPath)
 		}
 	}
-	reads := newReader(opened)
+	reads := newReader(fsys)
 	if err = reads.explore(ctx, paths); err != nil {
 		return err
 	}
-	for _, spelled := range paths {
-		resolved := reads.view.resolve(spelled)
+	for _, requestedPath := range paths {
+		resolved := reads.snapshot.resolve(requestedPath)
 		seen := observation{kind: resolved.kind}
 		if resolved.kind == kindFile {
-			if err = reads.readFile(ctx, resolved.actual); err != nil {
+			if err = reads.readFile(ctx, resolved.storedPath); err != nil {
 				return err
 			}
-			seen.digest = reads.view.files[resolved.actual].digest
+			seen.digest = reads.snapshot.files[resolved.storedPath].digest
 		}
-		again[spelled] = seen
+		again[requestedPath] = seen
 	}
-	for _, spelled := range slices.Sorted(maps.Keys(p.observed)) {
-		if again[spelled] != p.observed[spelled] {
-			return fmt.Errorf("%s no longer holds what was read there: %w", pathquote.Quote(spelled), ErrRootMoved)
+	for _, requestedPath := range slices.Sorted(maps.Keys(p.observed)) {
+		if again[requestedPath] != p.observed[requestedPath] {
+			return fmt.Errorf("%s no longer holds what was read there: %w", pathquote.Quote(requestedPath), ErrRootChanged)
 		}
 	}
-	return p.checkSpellings(reads.view.found)
+	return p.checkCollisions(reads.snapshot.entriesByFoldKey)
 }
 
-// checkSpellings returns ErrRootMoved for the first entry, in byte order of its
-// folded path and then of its own, that stands under a spelling of a path a
-// decision turned on where planning found none, or no longer stands where
-// planning found one: on a volume telling names apart, the paths readAgain
-// reads are blind to another spelling made since.
-func (p Planned) checkSpellings(found map[string][]foundEntry) error {
-	folded := slices.Collect(maps.Keys(found))
-	for key := range p.spellings {
-		if _, listedNow := found[key]; !listedNow {
+// checkCollisions returns ErrRootChanged for the first entry, in byte order of
+// its folded path and then of its storedPath, that exists under a colliding
+// path of a planned path where planning found none, or no longer exists where
+// planning found one: on a case-sensitive volume, the paths readAgain reads
+// are blind to another colliding entry created since.
+func (p WritePlan) checkCollisions(entriesByFoldKey map[string][]storedEntry) error {
+	folded := slices.Collect(maps.Keys(entriesByFoldKey))
+	for key := range p.entriesByFoldKey {
+		if _, listedNow := entriesByFoldKey[key]; !listedNow {
 			folded = append(folded, key)
 		}
 	}
 	slices.Sort(folded)
 	for _, key := range folded {
-		changed := entriesMissingFrom(found[key], p.spellings[key])
-		changed = append(changed, entriesMissingFrom(p.spellings[key], found[key])...)
+		changed := entriesMissingFrom(entriesByFoldKey[key], p.entriesByFoldKey[key])
+		changed = append(changed, entriesMissingFrom(p.entriesByFoldKey[key], entriesByFoldKey[key])...)
 		if len(changed) > 0 {
-			return fmt.Errorf("what stands at %s, a spelling of a path the plan judged, changed since: %w",
-				pathquote.Quote(slices.Min(changed)), ErrRootMoved)
+			return fmt.Errorf("entry at %s, colliding with a planned path, changed since: %w",
+				pathquote.Quote(slices.Min(changed)), ErrRootChanged)
 		}
 	}
 	return nil
 }
 
-// entriesMissingFrom returns the actual path of each entry of entries that
+// entriesMissingFrom returns the storedPath of each entry of entries that
 // other does not hold, through a set of other rather than a scan of it for
 // each entry, since a listing can hold a million names folding alike.
-func entriesMissingFrom(entries, other []foundEntry) []string {
-	held := make(map[foundEntry]bool, len(other))
+func entriesMissingFrom(entries, other []storedEntry) []string {
+	held := make(map[storedEntry]bool, len(other))
 	for _, found := range other {
 		held[found] = true
 	}
 	var missing []string
 	for _, found := range entries {
 		if !held[found] {
-			missing = append(missing, found.actual)
+			missing = append(missing, found.storedPath)
 		}
 	}
 	return missing
 }
 
-// carryOut runs steps 2 to 5 on the opened root: the pending manifest
-// written, a file at its temporary name removed first; the prunes and
-// removals; the writes; then the manifest written and the pending manifest
-// removed. Each record is made durable before what it records is done, and
-// what steps 3 and 4 changed before the manifest records it, so a power loss
-// takes back no record while what it records stands.
-func (p Planned) carryOut(ctx context.Context, opened volume) error {
+// carryOut runs steps 2 to 5 on the opened root: the pending manifest written
+// (removing any existing temporary file first), the prunes and empty-directory
+// removals, the writes, then the manifest written and the pending manifest
+// removed. Each manifest is synced before what it records is done, and steps
+// 3 and 4 are synced before the manifest records them, so a power loss cannot
+// roll back a record while its effects persist.
+func (p WritePlan) carryOut(ctx context.Context, fsys rootFS) error {
 	for _, directory := range p.syncBeforePending {
-		if err := makeDurable(ctx, opened, directory); err != nil && !nothingStands(err) {
+		if err := makeDurable(ctx, fsys, directory); err != nil && !isNotExistOrNotDirectory(err) {
 			return err
 		}
 	}
 	if p.observed[manifest.PendingTemporaryName].kind == kindFile {
-		if err := remove(ctx, opened, manifest.PendingTemporaryName); err != nil {
+		if err := remove(ctx, fsys, manifest.PendingTemporaryName); err != nil {
 			return err
 		}
 	}
-	if err := replace(ctx, opened, manifest.PendingName, manifest.PendingTemporaryName, p.pending); err != nil {
+	if err := replace(ctx, fsys, manifest.PendingName, manifest.PendingTemporaryName, p.pending); err != nil {
 		return err
 	}
-	if err := makeDurable(ctx, opened, "."); err != nil {
+	if err := makeDurable(ctx, fsys, "."); err != nil {
 		return err
 	}
-	changing := &changes{volume: opened, changed: make(map[string]bool)}
-	if err := step3(ctx, changing, p.prunes, p.dropped); err != nil {
+	tracker := &syncTracker{rootFS: fsys, dirty: make(map[string]bool)}
+	if err := applyPrunes(ctx, tracker, p.prunes, p.droppedEntries); err != nil {
 		return err
 	}
-	// Each directory a write passes through is read once in the run, not
+	// Each directory a write passes through is checked once in the run, not
 	// once for each write under it, which keeps a deep tree's apply linear:
-	// so a link put in place of one already read while the run writes is not
-	// met here. os.Root still refuses one leading out of the root, and the
-	// next plan meets one leading inside it as itself
-	// (docs/emitters/write-integrate.md, "The gaps that stay").
+	// so a symlink put in place of one already checked while the run writes is
+	// not caught here. os.Root still refuses one leading out of the root, and
+	// the next plan catches one leading inside it
+	// (docs/emitters/write-integrate.md, "Known limitations").
 	checked := make(map[string]bool)
 	for _, write := range p.writes {
-		if err := writeArtifact(ctx, changing, write, checked); err != nil {
+		if err := writeArtifact(ctx, tracker, write, checked); err != nil {
 			return err
 		}
 	}
-	if err := changing.syncChanged(ctx); err != nil {
+	if err := tracker.syncDirty(ctx); err != nil {
 		return err
 	}
-	if err := replace(ctx, opened, manifest.FileName, path.Base(p.manifestTemporary), p.manifest); err != nil {
+	if err := replace(ctx, fsys, manifest.FileName, path.Base(p.manifestTemporary), p.manifest); err != nil {
 		return err
 	}
-	if err := makeDurable(ctx, opened, "."); err != nil {
+	if err := makeDurable(ctx, fsys, "."); err != nil {
 		return err
 	}
-	return remove(ctx, opened, manifest.PendingName)
+	return remove(ctx, fsys, manifest.PendingName)
 }
 
-// changes is a volume recording each directory a removal, a directory made
-// or a replace changed, so they are synced together once rather than after
-// each operation.
-type changes struct {
-	volume
+// syncTracker wraps a rootFS to record each directory dirtied by a removal,
+// directory creation, or replace, so they are synced together once rather than
+// after each operation.
+type syncTracker struct {
+	rootFS
 
-	changed map[string]bool
+	dirty map[string]bool
 }
 
-func (c *changes) Remove(name string) error {
-	if err := c.volume.Remove(name); err != nil {
+func (t *syncTracker) Remove(name string) error {
+	if err := t.rootFS.Remove(name); err != nil {
 		return err
 	}
-	c.changed[parentOf(name)] = true
+	t.dirty[parentOf(name)] = true
 	return nil
 }
 
-func (c *changes) Mkdir(name string) error {
-	if err := c.volume.Mkdir(name); err != nil {
+func (t *syncTracker) Mkdir(name string) error {
+	if err := t.rootFS.Mkdir(name); err != nil {
 		return err
 	}
-	c.changed[parentOf(name)] = true
+	t.dirty[parentOf(name)] = true
 	return nil
 }
 
-func (c *changes) Replace(ctx context.Context, name, temporary string, content []byte) error {
-	if err := c.volume.Replace(ctx, name, temporary, content); err != nil {
+func (t *syncTracker) Replace(ctx context.Context, name, temporary string, content []byte) error {
+	if err := t.rootFS.Replace(ctx, name, temporary, content); err != nil {
 		return err
 	}
-	c.changed[parentOf(name)] = true
+	t.dirty[parentOf(name)] = true
 	return nil
 }
 
-// syncChanged syncs each directory changed, in byte order, passing over one
-// that no longer stands: removed since, under its spelling or another that
-// folds alike, its removal changed the directory above it, which is synced.
-func (c *changes) syncChanged(ctx context.Context) error {
-	for _, directory := range slices.Sorted(maps.Keys(c.changed)) {
-		if err := makeDurable(ctx, c.volume, directory); err != nil && !nothingStands(err) {
+// syncDirty syncs each dirty directory, in byte order, skipping any that no
+// longer exist: removed since, under its own name or a colliding one, its
+// removal dirtied its parent directory, which is synced.
+func (t *syncTracker) syncDirty(ctx context.Context) error {
+	for _, directory := range slices.Sorted(maps.Keys(t.dirty)) {
+		if err := makeDurable(ctx, t.rootFS, directory); err != nil && !isNotExistOrNotDirectory(err) {
 			return err
 		}
 	}
@@ -297,63 +297,62 @@ func (c *changes) syncChanged(ctx context.Context) error {
 // parentOf returns the directory holding name, "." for the root.
 func parentOf(name string) string {
 	directory, _ := split(name)
-	return volumeName(directory)
+	return fsName(directory)
 }
 
-// makeDurable makes what changed in the directory name durable, ctx asked
-// first.
-func makeDurable(ctx context.Context, opened volume, name string) error {
+// makeDurable syncs directory name, checking ctx first.
+func makeDurable(ctx context.Context, fsys rootFS, name string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := opened.Sync(name); err != nil {
+	if err := fsys.Sync(name); err != nil {
 		return fmt.Errorf("sync %s: %w", pathquote.Quote(name), err)
 	}
 	return nil
 }
 
-// step3 removes each file the plan prunes, in byte order of path, where one
-// stands still, each followed by the removal of the directories above it left
-// empty; then, at each path where the plan removes an empty directory or
-// finds no file, the empty directory there and those above it left empty.
-func step3(ctx context.Context, opened volume, prunes, dropped []string) error {
+// applyPrunes removes each file the plan prunes, in byte order of path, where
+// one still exists, each followed by the removal of empty ancestor directories;
+// then, at each droppedEntries path, removes the empty directory there and any
+// empty ancestor directories.
+func applyPrunes(ctx context.Context, fsys rootFS, prunes, droppedEntries []string) error {
 	gone := make(map[string]bool)
-	for _, spelled := range prunes {
-		info, err := lstat(ctx, opened, spelled)
+	for _, requestedPath := range prunes {
+		info, err := lstat(ctx, fsys, requestedPath)
 		switch {
-		case nothingStands(err):
+		case isNotExistOrNotDirectory(err):
 		case err != nil:
-			return fmt.Errorf("read %s: %w", pathquote.Quote(spelled), err)
+			return fmt.Errorf("read %s: %w", pathquote.Quote(requestedPath), err)
 		case info.Mode().IsRegular():
-			if err = remove(ctx, opened, spelled); err != nil {
+			if err = remove(ctx, fsys, requestedPath); err != nil {
 				return err
 			}
 		}
-		directory, _ := split(spelled)
-		if err = removeEmptyFrom(ctx, opened, directory, gone); err != nil {
+		directory, _ := split(requestedPath)
+		if err = removeEmptyFrom(ctx, fsys, directory, gone); err != nil {
 			return err
 		}
 	}
-	for _, spelled := range dropped {
-		if err := removeEmptyFrom(ctx, opened, spelled, gone); err != nil {
+	for _, requestedPath := range droppedEntries {
+		if err := removeEmptyFrom(ctx, fsys, requestedPath, gone); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// removeEmptyFrom removes directory and each directory above it that holds
-// nothing, deepest first, passing over one already gone and ending at the first
-// that holds something or is no directory, a file standing in a directory's
-// place among them. It records each path found absent or removed in gone so
-// later walks reaching an ancestor already gone stop there.
-func removeEmptyFrom(ctx context.Context, opened volume, directory string, gone map[string]bool) error {
+// removeEmptyFrom removes directory and each ancestor directory that is empty,
+// deepest first, skipping any already gone and stopping at the first that is
+// non-empty or not a directory, including a file in a directory's place. It
+// records each path found absent or removed in gone so later walks reaching an
+// ancestor already gone stop there.
+func removeEmptyFrom(ctx context.Context, fsys rootFS, directory string, gone map[string]bool) error {
 	for ; directory != ""; directory, _ = split(directory) {
 		if gone[directory] {
 			return nil
 		}
-		info, err := lstat(ctx, opened, directory)
-		if nothingStands(err) {
+		info, err := lstat(ctx, fsys, directory)
+		if isNotExistOrNotDirectory(err) {
 			gone[directory] = true
 			continue
 		}
@@ -363,11 +362,11 @@ func removeEmptyFrom(ctx context.Context, opened volume, directory string, gone 
 		if !info.IsDir() {
 			return nil
 		}
-		empty, err := holdsNothing(ctx, opened, directory)
+		empty, err := isEmptyDirectory(ctx, fsys, directory)
 		if err != nil || !empty {
 			return err
 		}
-		if err = remove(ctx, opened, directory); err != nil {
+		if err = remove(ctx, fsys, directory); err != nil {
 			return err
 		}
 		gone[directory] = true
@@ -375,24 +374,23 @@ func removeEmptyFrom(ctx context.Context, opened volume, directory string, gone 
 	return nil
 }
 
-// nothingStands reports whether err, from reading a name, says nothing stands
-// there: no entry, or a file where a directory above it goes, which a volume
-// reports as no directory rather than as none.
-func nothingStands(err error) bool {
+// isNotExistOrNotDirectory reports whether err indicates that nothing exists
+// at a path: either no entry, or a non-directory ancestor, which the OS
+// reports as ENOTDIR rather than ENOENT.
+func isNotExistOrNotDirectory(err error) bool {
 	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
 }
 
-// holdsNothing reports whether the directory at name holds no entry, ctx asked
-// first. It asks for none, so a volume reads at most one before saying the
-// directory holds more, and a prune costs no listing of the directory it
-// leaves.
-func holdsNothing(ctx context.Context, opened volume, name string) (bool, error) {
+// isEmptyDirectory reports whether the directory at name holds no entry,
+// checking ctx first. It asks for limit 0, so the rootFS reads at most one
+// entry before reporting non-empty, avoiding a full listing on prune.
+func isEmptyDirectory(ctx context.Context, fsys rootFS, name string) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
-	_, err := opened.ReadDir(ctx, name, 0)
+	_, err := fsys.ReadDir(ctx, name, 0)
 	switch {
-	case errors.Is(err, errPastBounds):
+	case errors.Is(err, errLimitExceeded):
 		return false, nil
 	case err != nil:
 		return false, fmt.Errorf("list %s: %w", pathquote.Quote(name), err)
@@ -400,37 +398,37 @@ func holdsNothing(ctx context.Context, opened volume, name string) (bool, error)
 	return true, nil
 }
 
-// writeArtifact writes one artifact (step 4): each directory standing at its
-// path removed, deepest first, then each directory its path needs made,
-// shallow first, then the file written through its temporary name. A
-// directory holding anything but directories by then is ErrRootMoved.
-func writeArtifact(ctx context.Context, opened volume, write plannedWrite, checked map[string]bool) error {
-	info, err := lstat(ctx, opened, write.path)
+// writeArtifact writes one artifact (step 4): each directory at its path is
+// removed deepest first, then each parent directory its path needs is created
+// shallow first, then the file is written through its temporary path. A
+// directory holding anything other than directories by then is ErrRootChanged.
+func writeArtifact(ctx context.Context, fsys rootFS, write plannedWrite, checked map[string]bool) error {
+	info, err := lstat(ctx, fsys, write.path)
 	switch {
 	case err == nil && info.IsDir():
-		if err = removeDirectoryAt(ctx, opened, write.path); err != nil {
+		if err = removeDirectoryAt(ctx, fsys, write.path); err != nil {
 			return err
 		}
-	case err != nil && !nothingStands(err):
+	case err != nil && !isNotExistOrNotDirectory(err):
 		return fmt.Errorf("read %s: %w", pathquote.Quote(write.path), err)
 	}
-	if err = makeDirectoriesFor(ctx, opened, write.path, checked); err != nil {
+	if err = makeDirectoriesFor(ctx, fsys, write.path, checked); err != nil {
 		return err
 	}
-	return replace(ctx, opened, write.path, path.Base(write.temporary), write.content)
+	return replace(ctx, fsys, write.path, path.Base(write.temporary), write.content)
 }
 
-// removeDirectoryAt removes the directory at spelled and every directory
-// under it, deepest first, each by a removal refusing one holding anything,
-// once a walk on its own stack, held to maxWalkDepth and maxListedEntries
-// directories in all, finds nothing but directories there.
-func removeDirectoryAt(ctx context.Context, opened volume, spelled string) error {
+// removeDirectoryAt removes the directory at requestedPath and every directory
+// under it, deepest first, each by a removal refusing a non-empty directory,
+// once an iterative walk bounded by maxWalkDepth and maxListedEntries finds
+// only directories there.
+func removeDirectoryAt(ctx context.Context, fsys rootFS, requestedPath string) error {
 	type frame struct {
 		directory string
 		depth     int
 	}
 	var directories []frame
-	stack := []frame{{directory: spelled}}
+	stack := []frame{{directory: requestedPath}}
 	for len(stack) > 0 {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -438,19 +436,19 @@ func removeDirectoryAt(ctx context.Context, opened volume, spelled string) error
 		top := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		if top.depth > maxWalkDepth {
-			return fmt.Errorf("%s is more than %d directories deep: %w", pathquote.Quote(top.directory), maxWalkDepth, errPastBounds)
+			return fmt.Errorf("%s is more than %d directories deep: %w", pathquote.Quote(top.directory), maxWalkDepth, errLimitExceeded)
 		}
 		directories = append(directories, top)
-		entries, err := opened.ReadDir(ctx, top.directory, maxListedEntries)
+		entries, err := fsys.ReadDir(ctx, top.directory, maxListedEntries)
 		if err != nil {
 			return fmt.Errorf("list %s: %w", pathquote.Quote(top.directory), err)
 		}
 		for _, listed := range entries {
 			if !listed.IsDir() {
-				return fmt.Errorf("%s holds %s, in the way of a write: %w", pathquote.Quote(spelled), pathquote.Quote(listed.Name()), ErrRootMoved)
+				return fmt.Errorf("%s holds %s, in the way of a write: %w", pathquote.Quote(requestedPath), pathquote.Quote(listed.Name()), ErrRootChanged)
 			}
 			if len(directories)+len(stack) >= maxListedEntries {
-				return fmt.Errorf("%s holds more than %d directories: %w", pathquote.Quote(spelled), maxListedEntries, errPastBounds)
+				return fmt.Errorf("%s holds more than %d directories: %w", pathquote.Quote(requestedPath), maxListedEntries, errLimitExceeded)
 			}
 			stack = append(stack, frame{directory: top.directory + "/" + listed.Name(), depth: top.depth + 1})
 		}
@@ -462,83 +460,83 @@ func removeDirectoryAt(ctx context.Context, opened volume, spelled string) error
 		return strings.Compare(a.directory, b.directory)
 	})
 	for _, directory := range directories {
-		if err := remove(ctx, opened, directory.directory); err != nil {
+		if err := remove(ctx, fsys, directory.directory); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// makeDirectoriesFor makes each directory spelled's path needs, shallow
-// first, where nothing stands; a file or a link standing there is
-// ErrRootMoved. It reads only the directories checked holds no record of,
-// below the deepest it does, and records each it reads or makes.
-func makeDirectoriesFor(ctx context.Context, opened volume, spelled string, checked map[string]bool) error {
+// makeDirectoriesFor creates each parent directory requestedPath needs, shallow
+// first, where none exists; a file or symlink there is ErrRootChanged. It
+// checks only directories not yet in checked, below the deepest recorded one,
+// and records each it checks or creates.
+func makeDirectoriesFor(ctx context.Context, fsys rootFS, requestedPath string, checked map[string]bool) error {
 	var from int
-	for directory, _ := split(spelled); directory != ""; directory, _ = split(directory) {
+	for directory, _ := split(requestedPath); directory != ""; directory, _ = split(directory) {
 		if checked[directory] {
 			from = len(directory) + 1
 			break
 		}
 	}
-	for end := from; end < len(spelled); end++ {
-		if spelled[end] != '/' {
+	for end := from; end < len(requestedPath); end++ {
+		if requestedPath[end] != '/' {
 			continue
 		}
-		directory := spelled[:end]
-		info, err := lstat(ctx, opened, directory)
+		directory := requestedPath[:end]
+		info, err := lstat(ctx, fsys, directory)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
-			if err = mkdir(ctx, opened, directory); err != nil {
+			if err = mkdir(ctx, fsys, directory); err != nil {
 				return err
 			}
 		case err != nil:
 			return fmt.Errorf("read %s: %w", pathquote.Quote(directory), err)
 		case !info.IsDir():
-			return fmt.Errorf("%s is no directory, in the way of %s: %w", pathquote.Quote(directory), pathquote.Quote(spelled), ErrRootMoved)
+			return fmt.Errorf("%s is no directory, in the way of %s: %w", pathquote.Quote(directory), pathquote.Quote(requestedPath), ErrRootChanged)
 		}
 		checked[directory] = true
 	}
 	return nil
 }
 
-// lstat describes name, ctx asked first.
-func lstat(ctx context.Context, opened volume, name string) (fs.FileInfo, error) {
+// lstat describes name, checking ctx first.
+func lstat(ctx context.Context, fsys rootFS, name string) (fs.FileInfo, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return opened.Lstat(name)
+	return fsys.Lstat(name)
 }
 
-// remove is one operation: name removed, ctx asked first.
-func remove(ctx context.Context, opened volume, name string) error {
+// remove is one operation: name removed, checking ctx first.
+func remove(ctx context.Context, fsys rootFS, name string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := opened.Remove(name); err != nil {
+	if err := fsys.Remove(name); err != nil {
 		return fmt.Errorf("remove %s: %w", pathquote.Quote(name), err)
 	}
 	return nil
 }
 
-// mkdir is one operation: the directory name made, ctx asked first.
-func mkdir(ctx context.Context, opened volume, name string) error {
+// mkdir is one operation: the directory name created, checking ctx first.
+func mkdir(ctx context.Context, fsys rootFS, name string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := opened.Mkdir(name); err != nil {
+	if err := fsys.Mkdir(name); err != nil {
 		return fmt.Errorf("make directory %s: %w", pathquote.Quote(name), err)
 	}
 	return nil
 }
 
-// replace is one operation: name replaced with content through temporary, ctx
-// asked first.
-func replace(ctx context.Context, opened volume, name, temporary string, content []byte) error {
+// replace is one operation: name replaced with content through temporary,
+// checking ctx first.
+func replace(ctx context.Context, fsys rootFS, name, temporary string, content []byte) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := opened.Replace(ctx, name, temporary, content); err != nil {
+	if err := fsys.Replace(ctx, name, temporary, content); err != nil {
 		return fmt.Errorf("write %s: %w", pathquote.Quote(name), err)
 	}
 	return nil

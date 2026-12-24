@@ -41,7 +41,7 @@ func TestPlan_RecordsWhatTheRootHoldsOnceApplied(t *testing.T) {
 		"new.go":     digestOf(marked("1")),
 		"pending.go": min(digestOf(marked("9")), digestOf(marked("8"))),
 	}, manifestFiles(t, described.Manifest))
-	assert.Equal(t, []string{"kept.go", "pending.go"}, described.Kept)
+	assert.Equal(t, []string{"kept.go", "pending.go"}, described.Edited)
 }
 
 // TestPlan_RecordsEveryDigestKnownToBeTheGenerations holds the pending

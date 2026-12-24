@@ -707,7 +707,7 @@ var rules = map[string][]string{
 		module + "/emitters/manifest", module + "/engine/internal/atomicfile",
 	},
 	// The atomic replace every file the engine writes goes through. Replace
-	// reaches renameio, which creates, syncs and renames the file; ReplaceIn
+	// reaches renameio, which creates, syncs and renames the file; ReplaceInRoot
 	// does so itself, under a root, through a temporary name its caller picks.
 	// It reaches nothing of the module but pathquote, which leaves a path out
 	// of the system's error, so each writer the engine grows can build on it.

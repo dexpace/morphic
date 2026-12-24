@@ -214,7 +214,7 @@ func TestDecode_QuotesWhatItReportsBounded(t *testing.T) {
 	assert.NotContains(t, message, strings.Repeat("v", 64))
 
 	for raw, want := range map[string]error{
-		`{"version":"` + long("x") + `"}`: options.ErrNoVersion,
+		`{"version":"` + long("x") + `"}`: options.ErrInvalidVersion,
 		`{"version":` + long("9") + `}`:   options.ErrNewerVersion,
 	} {
 		_, _, _, decodeErr := options.Decode(twoVersions(), []byte(raw), behindCode)

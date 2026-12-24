@@ -513,7 +513,7 @@ func TestRunOptions_VerifyIsOffAndAbsentFromTheEncodingByDefault(t *testing.T) {
 func TestRunOptions_EncodesNothingOfAGeneration(t *testing.T) {
 	t.Parallel()
 	encoded, err := json.Marshal(engine.RunOptions{Targets: []emitters.TargetKey{"go"}, Project: &project.Project{},
-		ProjectFindings: []ir.Diagnostic{{Code: project.CodeProjectBehind}}})
+		ProjectDiagnostics: []ir.Diagnostic{{Code: project.CodeProjectBehind}}})
 	require.NoError(t, err)
 	assert.JSONEq(t, `{}`, string(encoded))
 }

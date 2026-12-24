@@ -25,32 +25,32 @@ func ModuleVersion(info *debug.BuildInfo) string {
 		return devVersion
 	}
 	if info.Main.Path == morphicModule {
-		return stamped(info.Main.Version)
+		return versionOrDevel(info.Main.Version)
 	}
 	for _, dependency := range info.Deps {
 		if dependency != nil && dependency.Path == morphicModule {
-			return builtInVersion(dependency)
+			return dependencyVersion(dependency)
 		}
 	}
 	return devVersion
 }
 
-// builtInVersion returns the version of the code a dependency entry built in:
+// dependencyVersion returns the version of the code a dependency entry built in:
 // its replacement's where a replace directive names one, which is Morphic's
 // version only where the replacement is Morphic's module at a version.
-func builtInVersion(dependency *debug.Module) string {
+func dependencyVersion(dependency *debug.Module) string {
 	if dependency.Replace == nil {
-		return stamped(dependency.Version)
+		return versionOrDevel(dependency.Version)
 	}
 	if dependency.Replace.Path != morphicModule {
 		return devVersion
 	}
-	return stamped(dependency.Replace.Version)
+	return versionOrDevel(dependency.Replace.Version)
 }
 
-// stamped returns version, or devVersion where the toolchain stamped none: an
-// empty version, or "(devel)" for a build outside a module's checkout.
-func stamped(version string) string {
+// versionOrDevel returns version, or devVersion where the toolchain stamped
+// none: an empty version, or "(devel)" for a build outside a module's checkout.
+func versionOrDevel(version string) string {
 	if version == "" || version == "(devel)" {
 		return devVersion
 	}

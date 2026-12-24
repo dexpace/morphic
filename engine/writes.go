@@ -41,8 +41,8 @@ func readBuildIdentity() string {
 // nothing. Each plan records the document, the plan, the build and the
 // target's configuration it was made from. It returns the plans and their
 // findings, each plan's in turn.
-func planWrites(ctx context.Context, identity string, configured project.Project, generated emit.Result) ([]artifacts.Planned, []ir.Diagnostic, error) {
-	writes := make([]artifacts.Planned, 0, len(generated.Generations))
+func planWrites(ctx context.Context, identity string, projectValue project.Project, generated emit.Result) ([]artifacts.WritePlan, []ir.Diagnostic, error) {
+	writePlans := make([]artifacts.WritePlan, 0, len(generated.Generations))
 	var findings []ir.Diagnostic
 	for _, targetGeneration := range generated.Generations {
 		configurationDigest := sha256.Sum256([]byte(targetGeneration.Configuration.Canonical))
@@ -50,12 +50,12 @@ func planWrites(ctx context.Context, identity string, configured project.Project
 			Doc: generated.DocumentDigest, Plan: generated.PlanVersion, Emitter: identity,
 			Config: hex.EncodeToString(configurationDigest[:]),
 		}
-		planned, found, err := artifacts.Plan(ctx, configured.Targets[targetGeneration.Target].Output, targetGeneration, inputs)
+		planned, found, err := artifacts.Plan(ctx, projectValue.Targets[targetGeneration.Target].Output, targetGeneration, inputs)
 		if err != nil {
 			return nil, nil, fmt.Errorf("engine: %w", err)
 		}
-		writes = append(writes, planned)
+		writePlans = append(writePlans, planned)
 		findings = append(findings, found...)
 	}
-	return writes, findings, nil
+	return writePlans, findings, nil
 }

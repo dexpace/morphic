@@ -16,27 +16,25 @@ import (
 	"github.com/dexpace/morphic/internal/costtest"
 )
 
-// TestThroughLinks_CostIsLinearInTheRootsSegments holds reading a root through
-// its links to linear growth in its segments, below a directory that does not
-// stand, which a run reads for every target its project configures before
-// the spec is read, whatever the target names.
-func TestThroughLinks_CostIsLinearInTheRootsSegments(t *testing.T) {
+// TestResolveSymlinks_CostIsLinearInTheRootsSegments holds resolving a root
+// through symlinks to linear growth in its segments, below a directory that
+// does not exist.
+func TestResolveSymlinks_CostIsLinearInTheRootsSegments(t *testing.T) {
 	costtest.UseOneProcessor(t)
 	const n = 1024
 	sizes := [3]int{n, 2 * n, 4 * n}
 	var counts [3]uint64
 	for i, segments := range sizes {
 		root := filepath.Join("/morphic-engine-test-absent", strings.Repeat("a/", segments)+"b")
-		counts[i] = costtest.FewestBytesAllocated(func() { _ = engine.ThroughLinks(root) })
+		counts[i] = costtest.FewestBytesAllocated(func() { _ = engine.ResolveSymlinks(root) })
 	}
 	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
 }
 
-// TestThroughLinks_CostThroughNamesThatExistIsTheSquareOfThePathsLength holds
-// reading a root through directories that exist to the square of its length in
-// bytes, each name read by the path above it: a bound, since the file system
-// reads no path past its limit.
-func TestThroughLinks_CostThroughNamesThatExistIsTheSquareOfThePathsLength(t *testing.T) {
+// TestResolveSymlinks_CostThroughNamesThatExistIsTheSquareOfThePathsLength
+// holds resolving a root through directories that exist to the square of its
+// length in bytes, bounded by the OS path limit.
+func TestResolveSymlinks_CostThroughNamesThatExistIsTheSquareOfThePathsLength(t *testing.T) {
 	costtest.UseOneProcessor(t)
 	directory, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
@@ -44,7 +42,7 @@ func TestThroughLinks_CostThroughNamesThatExistIsTheSquareOfThePathsLength(t *te
 	// engine builds for.
 	root := directory + strings.Repeat("/a", (1000-len(directory))/2)
 	require.NoError(t, os.MkdirAll(root, 0o755))
-	require.Equal(t, root, engine.ThroughLinks(root))
-	cost := costtest.FewestBytesAllocated(func() { _ = engine.ThroughLinks(root) })
+	require.Equal(t, root, engine.ResolveSymlinks(root))
+	cost := costtest.FewestBytesAllocated(func() { _ = engine.ResolveSymlinks(root) })
 	assert.LessOrEqual(t, cost, uint64(2*len(root)*len(root)), "bytes reading a root of %d bytes allocates", len(root))
 }

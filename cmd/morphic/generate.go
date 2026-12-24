@@ -132,58 +132,58 @@ func generateSpec(subcommand *cobra.Command, specPath string, options generateOp
 	if result == nil {
 		return exitWith(code)
 	}
-	if err = applyWrites(ctx, subcommand.ErrOrStderr(), options.format, result.Writes); err != nil {
+	if err = applyWritePlans(ctx, subcommand.ErrOrStderr(), options.format, result.WritePlans); err != nil {
 		return err
 	}
 	return exitWith(code)
 }
 
-// applyWrites carries out each plan of writes, in order, under ctx, and in
+// applyWritePlans carries out each write plan, in order, under ctx, and in
 // text follows each root written with its summary line. A plan that fails,
 // a stop among the ways, ends the writes with an error naming its root: the
 // roots before it stay written and those after it are left as they were.
-func applyWrites(ctx context.Context, stderr io.Writer, format formatFlag, writes []artifacts.Planned) error {
-	for _, planned := range writes {
+func applyWritePlans(ctx context.Context, stderr io.Writer, format formatFlag, writePlans []artifacts.WritePlan) error {
+	for _, planned := range writePlans {
 		if err := artifacts.Apply(ctx, planned); err != nil {
 			return failure(err)
 		}
 		if format == formatText {
-			emitf(stderr, "%s\n", summary(planned))
+			emitf(stderr, "%s\n", summaryLine(planned))
 		}
 	}
 	return nil
 }
 
-// summary returns the line saying what planned did under its root, quoted as
-// the findings quote it so a root holding a line break stays on the line: a
+// summaryLine returns the line saying what planned did under its root, quoted
+// as the findings quote it so a root holding a line break stays on the line: a
 // root whose plan drew an error says it was left as it was, since counts of
 // nothing would read as a root already up to date.
-func summary(planned artifacts.Planned) string {
+func summaryLine(planned artifacts.WritePlan) string {
 	root := pathquote.Quote(planned.Root())
 	if planned.Refused() {
 		return fmt.Sprintf("%s: left as it was, its plan drew an error, under %s", planned.Target(), root)
 	}
 	return fmt.Sprintf("%s: %d written, %d pruned, %d kept, under %s", planned.Target(),
-		len(planned.Written()), len(planned.Pruned()), len(planned.Kept()), root)
+		len(planned.Writes()), len(planned.Prunes()), len(planned.Edited()), root)
 }
 
-// generationOptions returns options with what request asks a run to generate:
+// withProjectTargets returns options with what request asks a run to generate:
 // the project its file holds, its upgrade report, and the targets, those
 // --target names as given or, where it names none, every key the project
 // configures in byte order. A nil request generates nothing. A project file
 // the engine refuses, and one configuring no target where none is named, are
 // errors ending the run before the spec is read.
-func generationOptions(ctx context.Context, request *generateRequest, options engine.RunOptions) (engine.RunOptions, error) {
+func withProjectTargets(ctx context.Context, request *generateRequest, options engine.RunOptions) (engine.RunOptions, error) {
 	if request == nil {
 		return options, nil
 	}
-	configured, report, err := engine.ReadProject(ctx, request.projectPath)
+	projectValue, report, err := engine.ReadProject(ctx, request.projectPath)
 	if err != nil {
 		return engine.RunOptions{}, failure(err)
 	}
 	var targets []emitters.TargetKey
 	if len(request.targets) == 0 {
-		targets = slices.Sorted(maps.Keys(configured.Targets))
+		targets = slices.Sorted(maps.Keys(projectValue.Targets))
 	} else {
 		targets = make([]emitters.TargetKey, len(request.targets))
 		for index, named := range request.targets {
@@ -194,6 +194,6 @@ func generationOptions(ctx context.Context, request *generateRequest, options en
 		return engine.RunOptions{}, &usageError{path: request.commandPath, err: fmt.Errorf(
 			"the project file %q configures no target, and no --target names one", request.projectPath)}
 	}
-	options.Targets, options.Project, options.ProjectFindings = targets, &configured, report
+	options.Targets, options.Project, options.ProjectDiagnostics = targets, &projectValue, report
 	return options, nil
 }

@@ -123,7 +123,7 @@ func checkOutput(key TargetKey, output EmitterOutput, sources []ir.SourceInfo) e
 	if err := checkFindings(key, output.Diagnostics, sources); err != nil {
 		return err
 	}
-	return checkSomethingSaid(key, output)
+	return checkNoArtifacts(key, output)
 }
 
 // CheckArtifacts returns nil for artifacts Bound.Generate admits: each path
@@ -154,13 +154,13 @@ func CheckGeneration(generation Generation) error {
 	return CheckArtifacts(generation.Artifacts)
 }
 
-// checkSomethingSaid returns nil for output of the target keyed key that says
-// what it wrote or why it wrote nothing (docs/emitters/emit/rules.md): beside
-// an artifact, no finding is coded emitters/<key>/no-artifacts; with none,
-// each finding so coded is a warning, and an error or such a warning says
-// why. Otherwise it returns an error naming the rule broken. It runs after
-// checkFindings, so each severity it reads is one the IR declares.
-func checkSomethingSaid(key TargetKey, output EmitterOutput) error {
+// checkNoArtifacts returns nil for output of the target keyed key that follows
+// the no-artifacts contract (docs/emitters/emit/rules.md): beside an artifact,
+// no finding is coded emitters/<key>/no-artifacts; with none, each finding so
+// coded is a warning, and an error or such a warning says why. Otherwise it
+// returns an error naming the rule broken. It runs after checkFindings, so
+// each severity it reads is one the IR declares.
+func checkNoArtifacts(key TargetKey, output EmitterOutput) error {
 	if len(output.Artifacts) > 0 {
 		return refuseNoArtifacts(key, output.Diagnostics, "a generation wrote an artifact")
 	}

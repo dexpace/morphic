@@ -13,10 +13,10 @@ import (
 	"github.com/dexpace/morphic/engine/artifacts"
 )
 
-// TestPlanned_ReportsWhatItWritesPrunesAndKeeps holds the accessors a
-// command's summary reads to the plan: the paths it writes, prunes and keeps,
+// TestWritePlan_ReportsWritesPrunesAndEdited holds the accessors a command's
+// summary reads to the plan: the paths it writes, prunes and keeps as edited,
 // each in byte order, a recorded temporary file left out of the pruned.
-func TestPlanned_ReportsWhatItWritesPrunesAndKeeps(t *testing.T) {
+func TestWritePlan_ReportsWritesPrunesAndEdited(t *testing.T) {
 	t.Parallel()
 	one := marked("1")
 	for _, volume := range volumes {
@@ -34,26 +34,26 @@ func TestPlanned_ReportsWhatItWritesPrunesAndKeeps(t *testing.T) {
 
 			assert.Equal(t, testRoot, planned.Root())
 			assert.Equal(t, testTarget, planned.Target())
-			assert.Equal(t, []string{"a.go", "z.go"}, planned.Written())
-			assert.Equal(t, []string{"c.go"}, planned.Pruned(), "the recorded temporary file is pruned, and left out")
+			assert.Equal(t, []string{"a.go", "z.go"}, planned.Writes())
+			assert.Equal(t, []string{"c.go"}, planned.Prunes(), "the recorded temporary file is pruned, and left out")
 			assert.Equal(t, []string{".a.go0", "c.go"}, artifacts.Describe(planned).Prunes)
 			assert.Equal(t, []string{".a.go0"}, artifacts.Describe(planned).PrunedTemporaries)
-			assert.Equal(t, []string{"b.go"}, planned.Kept())
+			assert.Equal(t, []string{"b.go"}, planned.Edited())
 
-			planned.Written()[0], planned.Pruned()[0], planned.Kept()[0] = "x", "x", "x"
-			assert.Equal(t, []string{"a.go", "z.go"}, planned.Written(), "each is a copy")
-			assert.Equal(t, []string{"c.go"}, planned.Pruned())
-			assert.Equal(t, []string{"b.go"}, planned.Kept())
+			planned.Writes()[0], planned.Prunes()[0], planned.Edited()[0] = "x", "x", "x"
+			assert.Equal(t, []string{"a.go", "z.go"}, planned.Writes(), "each is a copy")
+			assert.Equal(t, []string{"c.go"}, planned.Prunes())
+			assert.Equal(t, []string{"b.go"}, planned.Edited())
 		})
 	}
 }
 
-// TestPlanned_CountsAPrunedFileARecordAlsoNamesTemporary holds Pruned to
+// TestWritePlan_CountsAPrunedFileARecordAlsoNamesTemporary holds Prunes to
 // every file of the SDK a run removes: one the manifest lists, though an
 // earlier pending manifest records its path as a temporary name too, as a run
 // that held .x0, cut before its pending manifest went, leaves; and one of the
-// generation's under a spelling nothing lists.
-func TestPlanned_CountsAPrunedFileARecordAlsoNamesTemporary(t *testing.T) {
+// generation's under a colliding path nothing lists.
+func TestWritePlan_CountsAPrunedFileARecordAlsoNamesTemporary(t *testing.T) {
 	t.Parallel()
 	one := marked("1")
 	memory := newFakeMemoryVolume(false)
@@ -62,15 +62,15 @@ func TestPlanned_CountsAPrunedFileARecordAlsoNamesTemporary(t *testing.T) {
 
 	planned, _, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot, generationHolding(map[string]string{"x": "1", "README.md": "1"}), inputs)
 	require.NoError(t, err)
-	assert.Equal(t, []string{".x0", "Readme.md"}, planned.Pruned())
+	assert.Equal(t, []string{".x0", "Readme.md"}, planned.Prunes())
 	assert.Empty(t, artifacts.Describe(planned).PrunedTemporaries)
 }
 
-// TestPlanned_KeepsALinkAtARecordedTemporaryName holds Kept to what the run
+// TestWritePlan_KeepsALinkAtARecordedTemporaryName holds Edited to what the run
 // leaves as no file of the generation's: a link at a temporary name the
 // pending manifest records, which no write makes, is kept, reported and
-// listed, where a file there is pruned and left out of Pruned.
-func TestPlanned_KeepsALinkAtARecordedTemporaryName(t *testing.T) {
+// listed, where a file there is pruned and left out of Prunes.
+func TestWritePlan_KeepsALinkAtARecordedTemporaryName(t *testing.T) {
 	t.Parallel()
 	one := marked("1")
 	memory := newFakeMemoryVolume(false)
@@ -81,15 +81,15 @@ func TestPlanned_KeepsALinkAtARecordedTemporaryName(t *testing.T) {
 	planned, findings, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot, generationHolding(map[string]string{"a.go": "2"}), inputs)
 	require.NoError(t, err)
 	assert.Equal(t, []string{artifacts.CodeFileEdited + " .a.go0"}, placed(findings))
-	assert.Equal(t, []string{".a.go0"}, planned.Kept())
-	assert.Empty(t, planned.Pruned())
-	assert.Equal(t, []string{"a.go"}, planned.Written())
+	assert.Equal(t, []string{".a.go0"}, planned.Edited())
+	assert.Empty(t, planned.Prunes())
+	assert.Equal(t, []string{"a.go"}, planned.Writes())
 }
 
-// TestPlanned_SaysWhetherItsPlanDrewAnError holds Refused to a plan whose
-// records or whose judgement drew an error, each of which changes nothing,
+// TestWritePlan_SaysWhetherItsPlanDrewAnError holds Refused to a plan whose
+// records or reconciliation drew an error, each of which changes nothing,
 // and apart from a plan that changes nothing because the root is up to date.
-func TestPlanned_SaysWhetherItsPlanDrewAnError(t *testing.T) {
+func TestWritePlan_SaysWhetherItsPlanDrewAnError(t *testing.T) {
 	t.Parallel()
 	one := marked("1")
 	for _, tc := range []struct {
@@ -100,7 +100,7 @@ func TestPlanned_SaysWhetherItsPlanDrewAnError(t *testing.T) {
 		{name: "another target's pending manifest", want: true, root: func(_ *testing.T, memory *fakeMemoryVolume) {
 			memory.put(manifest.PendingName, `{"schema":1,"target":"kotlin"}`)
 		}},
-		{name: "an owner's file at a held path", want: true, root: func(_ *testing.T, memory *fakeMemoryVolume) {
+		{name: "an owner's file at a generated path", want: true, root: func(_ *testing.T, memory *fakeMemoryVolume) {
 			memory.put("a.go", "mine")
 		}},
 		{name: "a root already up to date", root: rootListing(map[string]string{"a.go": one}, map[string]string{"a.go": one})},
@@ -112,18 +112,18 @@ func TestPlanned_SaysWhetherItsPlanDrewAnError(t *testing.T) {
 			planned, _, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot, generationHolding(map[string]string{"a.go": "1"}), inputs)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, planned.Refused())
-			assert.True(t, artifacts.Describe(planned).Nothing, "the plan changes nothing either way")
+			assert.True(t, artifacts.Describe(planned).NoOp, "the plan changes nothing either way")
 		})
 	}
 }
 
-func TestPlanned_TheZeroPlanReportsNothing(t *testing.T) {
+func TestWritePlan_TheZeroPlanReportsNothing(t *testing.T) {
 	t.Parallel()
-	var planned artifacts.Planned
+	var planned artifacts.WritePlan
 	assert.False(t, planned.Refused())
 	assert.Empty(t, planned.Root())
 	assert.Empty(t, planned.Target())
-	assert.Empty(t, planned.Written())
-	assert.Empty(t, planned.Pruned())
-	assert.Empty(t, planned.Kept())
+	assert.Empty(t, planned.Writes())
+	assert.Empty(t, planned.Prunes())
+	assert.Empty(t, planned.Edited())
 }

@@ -171,7 +171,7 @@ func (at sweep) nextLevel(t *testing.T, runs sweepRunner, level map[string]swept
 		for index, held := range at.generations {
 			ran, oracle := runs.run(t, state.volume, index, held), runs.run(t, state.oracle, index, held)
 			history := state.history + "(" + held.label
-			if (len(ran.plan.Kept) > 0 && len(oracle.plan.Kept) == 0) || (ran.plan.refused && !oracle.plan.refused) {
+			if (len(ran.plan.Edited) > 0 && len(oracle.plan.Edited) == 0) || (ran.plan.refused && !oracle.plan.refused) {
 				reportEach(t, at, history+")", []string{"a run reports what the uninterrupted one does not"})
 			}
 			add(ran.tree, oracle.tree, history+")", state.count)
@@ -207,8 +207,8 @@ func (at sweep) finish(t *testing.T, runs sweepRunner, level map[string]sweptSta
 				continue
 			}
 			var wrong []string
-			if !slices.Equal(finished.plan.Kept, oracle.plan.Kept) {
-				wrong = append(wrong, fmt.Sprintf("reported edited %v, uninterrupted %v", finished.plan.Kept, oracle.plan.Kept))
+			if !slices.Equal(finished.plan.Edited, oracle.plan.Edited) {
+				wrong = append(wrong, fmt.Sprintf("reported edited %v, uninterrupted %v", finished.plan.Edited, oracle.plan.Edited))
 			}
 			if !maps.Equal(at.sameTree(finished.tree), at.sameTree(oracle.tree)) {
 				wrong = append(wrong, "the tree is not the uninterrupted one's: "+treeDifference(finished.tree, oracle.tree))
@@ -288,7 +288,7 @@ func runModel(t *testing.T, memory *fakeMemoryVolume, held modelGeneration, cut 
 		return statusDone, read
 	case errors.Is(err, errCut):
 		return statusCut, read
-	case errors.Is(err, artifacts.ErrRootMoved):
+	case errors.Is(err, artifacts.ErrRootChanged):
 		return statusMoved, read
 	default:
 		return statusFailed + ": " + err.Error(), read
@@ -328,13 +328,13 @@ func idealEnd(memory *fakeMemoryVolume, held modelGeneration, planned modelPlan,
 }
 
 // heldAsHeld returns each held path not standing as the generation holds it,
-// and each path the manifest lists that is neither held nor kept.
+// and each path the manifest lists that is neither held nor edited.
 func heldAsHeld(memory *fakeMemoryVolume, held modelGeneration, planned modelPlan) []string {
 	var wrong []string
 	heldPaths := map[string]bool{}
 	for _, entry := range held.files {
 		heldPaths[entry.path] = true
-		if slices.Contains(planned.Kept, entry.path) {
+		if slices.Contains(planned.Edited, entry.path) {
 			continue
 		}
 		actual, err := memory.resolve(entry.path)
@@ -346,7 +346,7 @@ func heldAsHeld(memory *fakeMemoryVolume, held modelGeneration, planned modelPla
 		}
 	}
 	for listedPath := range listedIn(memory.entries[manifest.FileName].content) {
-		if !heldPaths[listedPath] && !slices.Contains(planned.Kept, listedPath) {
+		if !heldPaths[listedPath] && !slices.Contains(planned.Edited, listedPath) {
 			wrong = append(wrong, "the manifest lists "+listedPath+", which is neither held nor kept")
 		}
 	}

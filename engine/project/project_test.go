@@ -124,13 +124,13 @@ func TestDecode_RefusesWhatIsNoProject(t *testing.T) {
 		want     error
 		contains string
 	}{
-		{name: "no version", raw: []byte(`{"plan":{"version":1}}`), want: options.ErrNoVersion},
+		{name: "no version", raw: []byte(`{"plan":{"version":1}}`), want: options.ErrInvalidVersion},
 		{name: "a version past the last", raw: []byte(`{"version":2,"plan":{"version":1}}`), want: options.ErrNewerVersion},
 		{name: "an unknown member", raw: []byte(`{"version":1,"plan":{"version":1},"output":"x"}`)},
 		{name: "a member in another case", raw: []byte(`{"version":1,"Plan":{"version":1}}`)},
 		{name: "no plan", raw: []byte(`{"version":1}`), contains: `no "plan" member, so no policy anyone chose; write "plan": {"version": 1}`},
 		{name: "a null plan", raw: []byte(`{"version":1,"plan":null}`), want: options.ErrNullMember},
-		{name: "a plan stating no version", raw: []byte(`{"version":1,"plan":{}}`), want: options.ErrNoVersion},
+		{name: "a plan stating no version", raw: []byte(`{"version":1,"plan":{}}`), want: options.ErrInvalidVersion},
 		{name: "a plan member it does not know", raw: []byte(`{"version":1,"plan":{"version":1,"x":1}}`),
 			contains: "plan:"},
 		{name: "null targets", raw: withTargets(`null`), want: options.ErrNullMember},
@@ -149,19 +149,19 @@ func TestDecode_RefusesWhatIsNoProject(t *testing.T) {
 			want: pathfold.ErrNotPortable},
 		{name: "a key no target may hold", raw: withTargets(`{"Go":{"output":"sdk","options":{}}}`), contains: "target key"},
 		{name: "two roots in one", raw: withTargets(`{"go":{"output":"out","options":{}},"ts":{"output":"out","options":{}}}`),
-			want: project.ErrRootsShared},
+			want: project.ErrOverlappingRoots},
 		{name: "two roots alike by the fold",
 			raw:  withTargets(`{"go":{"output":"Out","options":{}},"ts":{"output":"out","options":{}}}`),
-			want: project.ErrRootsShared},
+			want: project.ErrOverlappingRoots},
 		{name: "a root inside another",
 			raw:  withTargets(`{"go":{"output":"out","options":{}},"ts":{"output":"out/go","options":{}}}`),
-			want: project.ErrRootsShared},
+			want: project.ErrOverlappingRoots},
 		{name: "a root inside another by the fold",
 			raw:  withTargets(`{"go":{"output":"Out","options":{}},"ts":{"output":"out/go","options":{}}}`),
-			want: project.ErrRootsShared},
+			want: project.ErrOverlappingRoots},
 		{name: "a root cleaned to another",
 			raw:  withTargets(`{"go":{"output":"a/../out","options":{}},"ts":{"output":"out","options":{}}}`),
-			want: project.ErrRootsShared},
+			want: project.ErrOverlappingRoots},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -204,7 +204,7 @@ func TestDecode_ReportsNothingAtTheLastVersions(t *testing.T) {
 	_, report, err := project.Decode(withTargets(`{}`), directory)
 	require.NoError(t, err)
 	assert.Empty(t, report)
-	require.NoError(t, project.CheckReport(report))
+	require.NoError(t, project.CheckUpgradeReport(report))
 }
 
 // validProject returns a project of two targets Validate admits.
@@ -271,21 +271,21 @@ func TestValidate_RefusesWhatNoRunCanUse(t *testing.T) {
 			project:  withTarget("zz", project.Target{Output: "/zz", Options: jsontext.Value("{\"\xff\":1}")}),
 			contains: "no JSON object"},
 		{name: "one root", project: withTarget("zz", project.Target{Output: "/out/go", Options: object}),
-			want: project.ErrRootsShared},
+			want: project.ErrOverlappingRoots},
 		{name: "one root by the fold", project: withTarget("zz", project.Target{Output: "/OUT/Go", Options: object}),
-			want: project.ErrRootsShared},
+			want: project.ErrOverlappingRoots},
 		{name: "a root inside another", project: withTarget("zz", project.Target{Output: "/out/ts/inner", Options: object}),
-			want: project.ErrRootsShared},
+			want: project.ErrOverlappingRoots},
 		{name: "a root holding another by the fold", project: withTarget("zz", project.Target{Output: "/OUT", Options: object}),
-			want: project.ErrRootsShared},
+			want: project.ErrOverlappingRoots},
 		{name: "a root inside another by the fold",
-			project: withTarget("zz", project.Target{Output: "/out/TS/inner", Options: object}), want: project.ErrRootsShared},
+			project: withTarget("zz", project.Target{Output: "/out/TS/inner", Options: object}), want: project.ErrOverlappingRoots},
 		{name: "a root holding another", project: withTarget("zz", project.Target{Output: "/out", Options: object}),
-			want: project.ErrRootsShared},
+			want: project.ErrOverlappingRoots},
 		{name: "the file system's root", project: withTarget("zz", project.Target{Output: "/", Options: object}),
-			want: project.ErrRootsShared},
+			want: project.ErrOverlappingRoots},
 		{name: "a root uncleaned", project: withTarget("zz", project.Target{Output: "/out/./go/", Options: object}),
-			want: project.ErrRootsShared},
+			want: project.ErrOverlappingRoots},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -313,7 +313,7 @@ func TestValidate_RefusesTheLeastPairOfKeysFirst(t *testing.T) {
 		}}
 		for range 16 {
 			err := project.Validate(shared)
-			require.ErrorIs(t, err, project.ErrRootsShared)
+			require.ErrorIs(t, err, project.ErrOverlappingRoots)
 			assert.ErrorContains(t, err, `targets "a" and "c"`)
 		}
 	})
@@ -337,7 +337,7 @@ func TestValidate_RefusesTheLeastPairOfKeysFirst(t *testing.T) {
 		shared := project.Project{Targets: targets}
 		for range 16 {
 			err := project.Validate(shared)
-			require.ErrorIs(t, err, project.ErrRootsShared)
+			require.ErrorIs(t, err, project.ErrOverlappingRoots)
 			assert.ErrorContains(t, err, `targets "b00" and "b01"`)
 		}
 	})
@@ -366,8 +366,8 @@ func TestCheckReport_AdmitsOnlyTheUpgradeReports(t *testing.T) {
 	}
 	emptyRelated := behind(project.CodeProjectBehind)
 	emptyRelated.Related = make([]ir.Related, 0, 2)
-	require.NoError(t, project.CheckReport(nil))
-	require.NoError(t, project.CheckReport([]ir.Diagnostic{
+	require.NoError(t, project.CheckUpgradeReport(nil))
+	require.NoError(t, project.CheckUpgradeReport([]ir.Diagnostic{
 		behind(project.CodeProjectBehind), behind(plan.CodePolicyBehind), emptyRelated,
 	}))
 
@@ -398,7 +398,7 @@ func TestCheckReport_AdmitsOnlyTheUpgradeReports(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			err := project.CheckReport([]ir.Diagnostic{behind(project.CodeProjectBehind), tc.finding})
+			err := project.CheckUpgradeReport([]ir.Diagnostic{behind(project.CodeProjectBehind), tc.finding})
 			require.ErrorContains(t, err, "finding 1")
 			assert.ErrorContains(t, err, tc.contains)
 		})

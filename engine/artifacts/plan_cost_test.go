@@ -134,7 +134,7 @@ func regeneratedChain(t *testing.T, depth, width, files int) (uint64, int) {
 	return costtest.FewestBytesAllocated(func() {
 		planned, _, planErr := artifacts.Plan(context.Background(), directory, generated, inputs)
 		require.NoError(t, planErr)
-		require.True(t, artifacts.Describe(planned).Nothing)
+		require.True(t, artifacts.Describe(planned).NoOp)
 	}), len(chain) + len("f000.go")
 }
 
@@ -195,7 +195,7 @@ func TestPlan_CostIsLinearInDirectoriesFoldingAlike(t *testing.T) {
 				generated := generationHolding(held)
 				counts[i] = costtest.FewestBytesAllocated(func() {
 					described, _ := planOn(t, memory, generated)
-					require.False(t, described.Nothing, "the directories are removed")
+					require.False(t, described.NoOp, "the directories are removed")
 				})
 			}
 			costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
@@ -683,7 +683,7 @@ func TestPlan_AskVolumeFallsBackWhenNarrowedDoesNotMatch(t *testing.T) {
 // TestPlan_CostOfCollidingTemporaryNamesIsLinear holds the bytes planning a
 // write allocates when its deep directory already holds K colliding temporary
 // files (.f.go0..K-1) to linear growth as path length and collision count both
-// double: calling manifest.TemporaryFile on every collision grows as K times
+// double: calling manifest.TemporaryPath on every collision grows as K times
 // the path length. Not parallel: the count is the process's.
 func TestPlan_CostOfCollidingTemporaryNamesIsLinear(t *testing.T) {
 	costtest.UseOneProcessor(t)

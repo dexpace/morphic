@@ -103,10 +103,10 @@ the CLI's text does, and `report.WriteJSON` as its JSON report.
 
 A run generates SDKs where it names targets: `RunOptions.Targets` lists the keys of the targets to
 run, `RunOptions.Project` is the [project configuration](emitters/contract/project.md) holding each
-one's output root and options, and the plan's policy, and `RunOptions.ProjectFindings` is the report
+one's output root and options, and the plan's policy, and `RunOptions.ProjectDiagnostics` is the report
 that came with it. `engine.ReadProject` reads a project file, as `ReadTriage` reads a triage file:
 no further than 16 MiB, a regular file and never a URL, a relative output resolved against the
-directory holding the file, its links resolved, and returns the project and its upgrade report,
+directory holding the file, its symlinks resolved, and returns the project and its upgrade report,
 which go into the run as they are. A project built in Go starts its policy from `plan.DefaultPolicy`
 rather than transcribing it.
 
@@ -122,9 +122,9 @@ if err != nil {
 }
 
 res, err := eng.Run(ctx, "openapi.yaml", engine.RunOptions{
-    Targets:         []emitters.TargetKey{"go"},
-    Project:         &proj,
-    ProjectFindings: projectReport,
+    Targets:            []emitters.TargetKey{"go"},
+    Project:            &proj,
+    ProjectDiagnostics: projectReport,
 })
 if err != nil {
     return err // misuse, I/O, a target the registry lacks or a configuration it refuses
@@ -134,7 +134,7 @@ if res.Failed {
 }
 
 // One plan per target, in byte order of key; each writes its own root.
-for _, planned := range res.Writes {
+for _, planned := range res.WritePlans {
     if err := artifacts.Apply(ctx, planned); err != nil {
         return err
     }
@@ -143,24 +143,25 @@ for _, planned := range res.Writes {
 
 Every target is configured before the spec is read, so a fault in the invocation costs no compile.
 `Targets` without a `Project` fails the run with `engine.ErrTargetsWithoutProject`, and each of
-these fails it too, the first that applies: `ProjectFindings` without a `Project`; a finding in
-`ProjectFindings` that `project.CheckReport` does not admit, or that breaks the IR's rules for
-findings, a `*engine.VerifyError`; a project `project.Validate` refuses; output roots that meet once
-each is read through every link it passes through, one whose target is not made yet included, up to
-40, `project.ErrRootsShared`; a key named twice; then, key by key in byte order, a key no registered
+these fails it too, the first that applies: `ProjectDiagnostics` without a `Project`; a finding in
+`ProjectDiagnostics` that `project.CheckUpgradeReport` does not admit, or that breaks the IR's rules
+for findings, a `*engine.VerifyError`; a project `project.Validate` refuses; output roots that overlap
+once each is resolved through symlinks, including dangling symlinks, up to 40,
+`project.ErrOverlappingRoots`; a key named twice; then, key by key in byte order, a key no registered
 target has, with an error wrapping `emitters.ErrUnknownTarget` that lists the targets a caller may
-name, or one the project does not configure, `emit.ErrNoConfiguration`; and only once every key
+name, or one the project does not configure, `emit.ErrUnconfiguredTarget`; and only once every key
 passed, a configuration its target refuses. So no target is configured while a key is wrong. A run
 naming no target is the compile it was, though its `Project` is still validated and its
-`ProjectFindings` still held to the upgrade reports `project.Decode` returns (`project.CheckReport`)
-and the IR's rules for findings, since a caller's malformed input is refused rather than ignored.
+`ProjectDiagnostics` still held to the upgrade reports `project.Decode` returns
+(`project.CheckUpgradeReport`) and the IR's rules for findings, since a caller's malformed input is
+refused rather than ignored.
 
 A run generates only where the findings its passes leave have not failed it: the document's findings
 are judged first, and a run they fail is the compile it was, holding nothing of the project or the
 targets. A run they pass builds the plan once, hands every target the same document, facts and plan,
 generates each in byte order of key, and plans each target's writes against its output root, reading
 the root and writing nothing. Its findings are then, in this order: the document's;
-`ProjectFindings`; each target's lifecycle warning (`engine/target-experimental`,
+`ProjectDiagnostics`; each target's lifecycle warning (`engine/target-experimental`,
 `engine/target-sunset`) and upgrade report, in key order; the plan's; each generation's, in key
 order; and each write plan's, in key order. One verdict over all of them sets `Result.Failed`, so a
 lifecycle warning or a planning finding fails a run only at a threshold that rates it, and only once
@@ -170,27 +171,27 @@ the passes reported, which lead it, so a document saved and run again through `R
 no earlier run's target or write findings as its own.
 
 `Result.Generations` holds each target's generation, in key order, whenever the compile passed its
-verdict, even when the post-generation verdict then fails the run. `Result.Writes` holds one
-`artifacts.Planned` per generation, in the same order, only when the final verdict passed, and is
-nil on any failed run, so nothing a failed run planned can be written. A plan is data and holds
-nothing open: `Planned.Root`, `Planned.Target`, and `Planned.Written`, `Planned.Pruned` and
-`Planned.Kept`, the paths of each kind in byte order, a temporary file an interrupted write
-recorded left out of the pruned, are what the CLI's summary reads, with `Planned.Refused`, which
-tells a root left as it was because its plan drew an error from one already up to date: each list
-is empty in both. A plan that drew an error, such as a file in the root the target did not write
+verdict, even when the post-generation verdict then fails the run. `Result.WritePlans` holds one
+`artifacts.WritePlan` per generation, in the same order, only when the final verdict passed, and is
+nil on any failed run, so nothing a failed run planned can be written. A write plan is data and holds
+nothing open: `WritePlan.Root`, `WritePlan.Target`, and `WritePlan.Writes`, `WritePlan.Prunes` and
+`WritePlan.Edited`, the paths of each kind in byte order, a temporary file an interrupted write
+recorded left out of `Prunes`, are what the CLI's summary reads, with `WritePlan.Refused`, which
+distinguishes a root left untouched because its plan drew an error from one already up to date: each
+list is empty in both. A plan that drew an error, such as a file in the root the target did not write
 and would overwrite, holds no write at all, so under the `none` threshold, or a triage rule rating
-that code below the threshold, the other roots are written and that one is left as it was. Project,
+that code below the threshold, the other roots are written and that one is left untouched. Project,
 target-lifecycle, configure-upgrade and write-plan findings carry `ir.NoSource` and name no node, so
 a triage rule can rate them by code but accept none; plan and target-generation findings that name
 a spec pointer or an IR node can be accepted like any other.
 
-`artifacts.Apply` carries a plan out and decides nothing: what it writes and prunes is what `Plan`
-judged. It reads every recorded path again first and fails with `artifacts.ErrRootMoved`, before
-writing anything, where the root changed since it was planned; it then records what it is about to
-do, prunes, writes each file atomically and records the result last. A change it meets later, such
-as a directory filled at a write's path, stops it with `ErrRootMoved` as an interruption does, and a
-write that is interrupted, by a signal, a crash or a full disk, heals on the next run that writes
-that root ([write /
+`artifacts.Apply` carries a write plan out and decides nothing: what it writes and prunes is what
+`Plan` reconciled. It verifies every recorded path again first and fails with
+`artifacts.ErrRootChanged`, before writing anything, where the root changed since it was planned; it
+then records what it is about to do, prunes, writes each file atomically and records the result last.
+A change it encounters later, such as a directory filled at a write's path, stops it with
+`ErrRootChanged` as an interruption does, and a write that is interrupted, by a signal, a crash or a
+full disk, recovers on the next run that writes that root ([write /
 integrate](emitters/write-integrate.md#every-write-is-planned-before-the-verdict)). A caller decides
 whether and when to write; the CLI's `generate` is one such caller.
 

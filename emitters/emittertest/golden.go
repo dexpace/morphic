@@ -57,9 +57,9 @@ func diskOperations() treeOperations {
 	return treeOperations{remove: os.Remove, mkdirAll: os.MkdirAll, writeFile: os.WriteFile}
 }
 
-// heldTree is what a tree holds: the content of each regular file, and each
-// directory but the tree itself, by its forward-slashed path relative to it.
-type heldTree struct {
+// goldenTree is what a golden directory holds: the content of each regular
+// file, and each subdirectory, by its forward-slashed path relative to it.
+type goldenTree struct {
 	files       map[string][]byte
 	directories []string
 }
@@ -79,24 +79,24 @@ func compareTree(recorder testingT, directory string, artifacts []emitters.Artif
 	for _, artifact := range artifacts {
 		generated[artifact.Path] = artifact.Content
 	}
-	held, err := treeUnder(directory)
+	golden, err := readGoldenTree(directory)
 	if err != nil {
 		recorder.Fatalf("emittertest: compare tree: %v", err)
 	}
 	if irtest.Update() {
-		updateTree(recorder, directory, generated, held, operations)
+		updateTree(recorder, directory, generated, golden, operations)
 		return
 	}
-	compareFiles(recorder, directory, generated, held.files)
+	compareFiles(recorder, directory, generated, golden.files)
 }
 
-// treeUnder returns what the tree under directory holds. A directory that does
-// not exist holds nothing. Any other failure to walk it, such as a file
+// readGoldenTree returns what the tree under directory holds. A directory that
+// does not exist holds nothing. Any other failure to walk it, such as a file
 // standing there, and an entry that is neither a directory nor a regular file,
 // such as a link, whose target a compare would read and an update write, are
 // errors naming it.
-func treeUnder(directory string) (heldTree, error) {
-	held := heldTree{files: make(map[string][]byte)}
+func readGoldenTree(directory string) (goldenTree, error) {
+	golden := goldenTree{files: make(map[string][]byte)}
 	tree := os.DirFS(directory)
 	err := fs.WalkDir(tree, ".", func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {
@@ -110,40 +110,40 @@ func treeUnder(directory string) (heldTree, error) {
 		switch {
 		case entry.IsDir():
 			if name != "." {
-				held.directories = append(held.directories, name)
+				golden.directories = append(golden.directories, name)
 			}
 			return nil
 		case entry.Type().IsRegular():
-			held.files[name], err = fs.ReadFile(tree, name)
+			golden.files[name], err = fs.ReadFile(tree, name)
 			return err
 		default:
 			return fmt.Errorf("%s is neither a directory nor a regular file", name)
 		}
 	})
 	if err != nil {
-		return heldTree{}, fmt.Errorf("walk %s: %w", directory, err)
+		return goldenTree{}, fmt.Errorf("walk %s: %w", directory, err)
 	}
-	return held, nil
+	return golden, nil
 }
 
-// compareFiles reports each file of held that generated does not name, then
-// each path of generated, in byte order, that held does not list or whose
+// compareFiles reports each file of golden that generated does not name, then
+// each path of generated, in byte order, that golden does not list or whose
 // golden file holds other bytes. It asks the disk nothing, so a golden tree
 // with a file where an artifact needs a directory ends no comparison.
-func compareFiles(recorder testingT, directory string, generated, held map[string][]byte) {
+func compareFiles(recorder testingT, directory string, generated, golden map[string][]byte) {
 	recorder.Helper()
-	for _, relative := range slices.Sorted(maps.Keys(held)) {
+	for _, relative := range slices.Sorted(maps.Keys(golden)) {
 		if _, named := generated[relative]; !named {
 			recorder.Errorf("emittertest: %s under %s is no artifact's path; -update removes it", relative, directory)
 		}
 	}
 	for _, relative := range slices.Sorted(maps.Keys(generated)) {
-		golden, isHeld := held[relative]
-		if !isHeld {
+		want, exists := golden[relative]
+		if !exists {
 			recorder.Errorf("emittertest: %s is not under %s (run with -update to create)", relative, directory)
 			continue
 		}
-		if diff := gocmp.Diff(string(golden), string(generated[relative])); diff != "" {
+		if diff := gocmp.Diff(string(want), string(generated[relative])); diff != "" {
 			recorder.Errorf("emittertest: golden mismatch for %s under %s (-golden +got); -update rewrites it:\n%s",
 				relative, directory, diff)
 		}
@@ -155,27 +155,29 @@ func compareFiles(recorder testingT, directory string, generated, held map[strin
 // generated passes through, deepest first, so a file can take the place of a
 // directory it emptied, then writes each path, making the directories above it.
 // A test that has already failed writes and removes nothing.
-func updateTree(recorder testingT, directory string, generated map[string][]byte, held heldTree, operations treeOperations) {
+func updateTree(recorder testingT, directory string, generated map[string][]byte, golden goldenTree, operations treeOperations) {
 	recorder.Helper()
 	if recorder.Failed() {
 		recorder.Fatalf("emittertest: update tree %s: the test has already failed, so the tree is left as it was",
 			directory)
 	}
-	kept := make(map[string]bool, len(generated))
+	neededDirectories := make(map[string]bool, len(generated))
 	for artifactPath := range generated {
 		for above := path.Dir(artifactPath); above != "."; above = path.Dir(above) {
-			kept[above] = true
+			neededDirectories[above] = true
 		}
 	}
-	stale := slices.DeleteFunc(slices.Sorted(maps.Keys(held.files)), func(file string) bool {
+	staleFiles := slices.DeleteFunc(slices.Sorted(maps.Keys(golden.files)), func(file string) bool {
 		_, named := generated[file]
 		return named
 	})
-	emptied := slices.DeleteFunc(slices.Clone(held.directories), func(relative string) bool { return kept[relative] })
-	slices.SortFunc(emptied, func(a, b string) int {
+	staleDirectories := slices.DeleteFunc(slices.Clone(golden.directories), func(relative string) bool {
+		return neededDirectories[relative]
+	})
+	slices.SortFunc(staleDirectories, func(a, b string) int {
 		return cmp.Or(cmp.Compare(strings.Count(b, "/"), strings.Count(a, "/")), strings.Compare(a, b))
 	})
-	for _, relative := range slices.Concat(stale, emptied) {
+	for _, relative := range slices.Concat(staleFiles, staleDirectories) {
 		if err := operations.remove(filepath.Join(directory, filepath.FromSlash(relative))); err != nil {
 			recorder.Fatalf("emittertest: update tree: %v", err)
 		}

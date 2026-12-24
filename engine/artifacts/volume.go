@@ -23,23 +23,23 @@ import (
 // directory is listed in bounded steps.
 const listingBatch = 1024
 
-// errPastBounds is wrapped where a root cannot be judged within planning's
-// bounds: a listing of more than maxListedEntries, a path or a walk deeper
-// than maxWalkDepth, or a manifest or a pending manifest the plan would write
-// past the maxManifestBytes planning reads back.
-var errPastBounds = errors.New("the output root cannot be judged within its bounds")
+// errLimitExceeded is wrapped where a root cannot be reconciled within
+// planning's bounds: a listing of more than maxListedEntries, a path or a walk
+// deeper than maxWalkDepth, or a manifest or a pending manifest the plan would
+// write past the maxManifestBytes planning reads back.
+var errLimitExceeded = errors.New("the output root cannot be reconciled within its bounds")
 
-// volume is what planning reads of an output root and applying does to it,
+// rootFS is what planning reads of an output root and applying does to it,
 // every read and every operation through it, so a test hands one that fails
-// or is cut at any call, or answers as another kind of volume does. Each name
+// or is cut at any call, or behaves as another kind of volume does. Each name
 // is relative to the root and forward-slashed, "." the root. An error leaves
 // the name out, for the caller to quote within its message's bound.
-type volume interface {
-	// Lstat describes name, not following a link at its last segment.
+type rootFS interface {
+	// Lstat describes name, not following a symlink at its last segment.
 	Lstat(name string) (fs.FileInfo, error)
 	// ReadDir returns the directory name's entries sorted by name bytes, read
 	// in batches of at most limit and one, asking ctx before each batch, and an
-	// error wrapping errPastBounds past limit entries, so a limit of 0 reads
+	// error wrapping errLimitExceeded past limit entries, so a limit of 0 reads
 	// one entry at most.
 	ReadDir(ctx context.Context, name string, limit int) ([]fs.DirEntry, error)
 	// Open opens the file name for a streaming read.
@@ -49,10 +49,10 @@ type volume interface {
 	// Remove removes the file or the empty directory name, refusing a
 	// directory holding anything.
 	Remove(name string) error
-	// Mkdir makes the directory name, its parent standing.
+	// Mkdir makes the directory name, its parent existing.
 	Mkdir(name string) error
 	// Replace replaces name with content through temporary, one segment in name's
-	// directory, which must exist (atomicfile.ReplaceIn).
+	// directory, which must exist (atomicfile.ReplaceInRoot).
 	Replace(ctx context.Context, name, temporary string, content []byte) error
 	// Sync makes durable what the renames, removals and directories made in
 	// the directory name changed, so a power loss cannot take them back.
@@ -64,7 +64,7 @@ type volume interface {
 // opener opens the output root at an absolute path. An error wrapping
 // fs.ErrNotExist is a root that does not exist yet and can be made, which
 // planning reads as empty.
-type opener func(root string) (volume, error)
+type opener func(root string) (rootFS, error)
 
 // creator makes the output root and each directory above it, as applying a
 // plan whose root Plan found absent does.
@@ -80,30 +80,30 @@ func createRoot(root string) error {
 	return pathquote.WithoutPath(os.MkdirAll(root, newDirectoryPermissions))
 }
 
-// errDanglingLink reports a root that is, or lies under, a link whose target
-// does not exist: making the root through it fails, since the link's name is
-// taken, so it is refused before any root is written.
-var errDanglingLink = errors.New("a link leading to nothing is in the root's way; make the directory it leads to")
+// errDanglingSymlink reports a root that is, or lies under, a symlink whose
+// target does not exist: making the root through it fails, since the symlink's
+// name is taken, so it is refused before any root is written.
+var errDanglingSymlink = errors.New("a dangling symlink blocks the output root; make the directory it leads to")
 
-// openRoot is the opener over the disk: an os.Root, which refuses a link
+// openRoot is the opener over the disk: an os.Root, which refuses a symlink
 // leading out of the root.
-func openRoot(root string) (volume, error) {
-	opened, err := os.OpenRoot(root)
+func openRoot(root string) (rootFS, error) {
+	fsys, err := os.OpenRoot(root)
 	if errors.Is(err, fs.ErrNotExist) {
-		if link, dangles := danglingLink(root); dangles {
-			return nil, fmt.Errorf("%s: %w", pathquote.Quote(link), errDanglingLink)
+		if symlink, dangles := danglingSymlink(root); dangles {
+			return nil, fmt.Errorf("%s: %w", pathquote.Quote(symlink), errDanglingSymlink)
 		}
 	}
 	if err != nil {
 		return nil, pathquote.WithoutPath(err)
 	}
-	return rootVolume{root: opened}, nil
+	return osRoot{root: fsys}, nil
 }
 
-// danglingLink returns the deepest name of root, an absolute path that does not
-// exist, that does, and whether it is a link leading to nothing. The walk up
-// ends at the file system's root at the latest, which exists.
-func danglingLink(root string) (string, bool) {
+// danglingSymlink returns the deepest name of root, an absolute path that does
+// not exist, that does, and whether it is a symlink whose target does not
+// exist. The walk up ends at the file system's root at the latest, which exists.
+func danglingSymlink(root string) (string, bool) {
 	at := filepath.Clean(root)
 	for at != filepath.Dir(at) {
 		if _, err := os.Lstat(at); err == nil {
@@ -115,17 +115,17 @@ func danglingLink(root string) (string, bool) {
 	return at, errors.Is(err, fs.ErrNotExist)
 }
 
-// rootVolume is a volume over an os.Root.
-type rootVolume struct {
+// osRoot is a rootFS over an os.Root.
+type osRoot struct {
 	root *os.Root
 }
 
-func (v rootVolume) Lstat(name string) (fs.FileInfo, error) {
+func (v osRoot) Lstat(name string) (fs.FileInfo, error) {
 	info, err := v.root.Lstat(name)
 	return info, pathquote.WithoutPath(err)
 }
 
-func (v rootVolume) ReadDir(ctx context.Context, name string, limit int) (entries []fs.DirEntry, err error) {
+func (v osRoot) ReadDir(ctx context.Context, name string, limit int) (entries []fs.DirEntry, err error) {
 	directory, err := v.root.Open(name)
 	if err != nil {
 		return nil, pathquote.WithoutPath(err)
@@ -138,7 +138,7 @@ func (v rootVolume) ReadDir(ctx context.Context, name string, limit int) (entrie
 		batch, readErr := directory.ReadDir(min(listingBatch, limit+1))
 		entries = append(entries, batch...)
 		if len(entries) > limit {
-			return nil, fmt.Errorf("it holds more than %d entries: %w", limit, errPastBounds)
+			return nil, fmt.Errorf("it holds more than %d entries: %w", limit, errLimitExceeded)
 		}
 		if errors.Is(readErr, io.EOF) {
 			break
@@ -152,12 +152,12 @@ func (v rootVolume) ReadDir(ctx context.Context, name string, limit int) (entrie
 }
 
 // Open opens name to read, refusing what is no regular file by then: a
-// listing judged a file there, but another entry can stand there by the time
+// listing found a file there, but another entry can exist there by the time
 // it is opened, as engine/reader's judgeOpened says of a spec. A FIFO swapped
 // in before the open still blocks it, past a cancel: only a process racing
 // the run can do that, never a generation, and the non-blocking open that
 // would not wait is missing on the wasm ports the engine builds for.
-func (v rootVolume) Open(name string) (io.ReadCloser, error) {
+func (v osRoot) Open(name string) (io.ReadCloser, error) {
 	file, err := v.root.Open(name)
 	if err != nil {
 		return nil, pathquote.WithoutPath(err)
@@ -189,22 +189,22 @@ func (f pathlessFile) Close() error {
 	return pathquote.WithoutPath(f.file.Close())
 }
 
-func (rootVolume) SameFile(one, other fs.FileInfo) bool { return os.SameFile(one, other) }
+func (osRoot) SameFile(one, other fs.FileInfo) bool { return os.SameFile(one, other) }
 
-func (v rootVolume) Remove(name string) error { return pathquote.WithoutPath(v.root.Remove(name)) }
+func (v osRoot) Remove(name string) error { return pathquote.WithoutPath(v.root.Remove(name)) }
 
-func (v rootVolume) Mkdir(name string) error {
+func (v osRoot) Mkdir(name string) error {
 	return pathquote.WithoutPath(v.root.Mkdir(name, newDirectoryPermissions))
 }
 
-func (v rootVolume) Replace(ctx context.Context, name, temporary string, content []byte) error {
-	return atomicfile.ReplaceIn(ctx, v.root, name, temporary, func(written io.Writer) error {
+func (v osRoot) Replace(ctx context.Context, name, temporary string, content []byte) error {
+	return atomicfile.ReplaceInRoot(ctx, v.root, name, temporary, func(written io.Writer) error {
 		_, err := written.Write(content)
 		return err
 	})
 }
 
-func (v rootVolume) Sync(name string) (err error) {
+func (v osRoot) Sync(name string) (err error) {
 	directory, err := v.root.Open(name)
 	if err != nil {
 		return pathquote.WithoutPath(err)
@@ -224,4 +224,4 @@ func syncOpened(directory interface{ Sync() error }) error {
 	return err
 }
 
-func (v rootVolume) Close() error { return pathquote.WithoutPath(v.root.Close()) }
+func (v osRoot) Close() error { return pathquote.WithoutPath(v.root.Close()) }

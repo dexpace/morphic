@@ -218,11 +218,11 @@ func TestApply_StopsStep3OnAbsentPathsAfterACancel(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name  string
-		setup func(t *testing.T) (*fakeMemoryVolume, artifacts.Planned)
+		setup func(t *testing.T) (*fakeMemoryVolume, artifacts.WritePlan)
 	}{
 		{
 			name: "absent pruned paths",
-			setup: func(t *testing.T) (*fakeMemoryVolume, artifacts.Planned) {
+			setup: func(t *testing.T) (*fakeMemoryVolume, artifacts.WritePlan) {
 				t.Helper()
 				listed := map[string]string{
 					"a.go": marked("0"), "b.go": marked("0"), "c.go": marked("0"), "kept.go": marked("1"),
@@ -243,7 +243,7 @@ func TestApply_StopsStep3OnAbsentPathsAfterACancel(t *testing.T) {
 		},
 		{
 			name: "absent dropped paths",
-			setup: func(t *testing.T) (*fakeMemoryVolume, artifacts.Planned) {
+			setup: func(t *testing.T) (*fakeMemoryVolume, artifacts.WritePlan) {
 				t.Helper()
 				listed := map[string]string{
 					"a/x.go": marked("0"), "b/y.go": marked("0"), "c/z.go": marked("0"), "kept.go": marked("1"),
@@ -503,8 +503,9 @@ func (v *stubCancelledAtEmptyDirectoryLstat) ReadDir(ctx context.Context, name s
 	return v.fakeMemoryVolume.ReadDir(ctx, name, limit)
 }
 
-// TestApply_StopsBeforeCheckingEmptyDirectoryAfterACancel holds holdsNothing
-// to stopping before ReadDir(name, 0) when a cancel arrives right before it.
+// TestApply_StopsBeforeCheckingEmptyDirectoryAfterACancel holds
+// isEmptyDirectory to stopping before ReadDir(name, 0) when a cancel arrives
+// right before it.
 func TestApply_StopsBeforeCheckingEmptyDirectoryAfterACancel(t *testing.T) {
 	t.Parallel()
 	listed := map[string]string{"old/gone.go": marked("0"), "kept.go": marked("1")}
@@ -518,11 +519,11 @@ func TestApply_StopsBeforeCheckingEmptyDirectoryAfterACancel(t *testing.T) {
 	open := func(string) (artifacts.Volume, error) { return stub, nil }
 	err := artifacts.ApplyOn(ctx, open, refuseToCreate, plan)
 	require.ErrorIs(t, err, context.Canceled)
-	assert.Zero(t, stub.readDirsAfterPending, "holdsNothing stops before ReadDir(name, 0)")
+	assert.Zero(t, stub.readDirsAfterPending, "isEmptyDirectory stops before ReadDir(name, 0)")
 }
 
 // TestApply_StopsCheckingContentAfterACancel holds checkContent to stopping
-// inside its writes loop before openUnmoved opens the root.
+// inside its writes loop before openUnchanged opens the root.
 func TestApply_StopsCheckingContentAfterACancel(t *testing.T) {
 	t.Parallel()
 	memory := newFakeMemoryVolume(false)
@@ -536,7 +537,7 @@ func TestApply_StopsCheckingContentAfterACancel(t *testing.T) {
 	}
 	err := artifacts.ApplyOn(ctx, open, refuseToCreate, plan)
 	require.ErrorIs(t, err, context.Canceled)
-	assert.Zero(t, opened, "openUnmoved does not run when checkContent stops on cancel")
+	assert.Zero(t, opened, "openUnchanged does not run when checkContent stops on cancel")
 	assert.Equal(t, 3, ctx.Calls)
 }
 
@@ -804,7 +805,7 @@ func TestCancel_MakesNoVolumeCallAfterACancel(t *testing.T) {
 			run: func(t *testing.T, ctx context.Context, stub *stubCancelAfterVolumeCall) error {
 				t.Helper()
 				plan := plannedOver(t, stub.clone(), busyGeneration())
-				require.False(t, artifacts.Describe(plan).Nothing)
+				require.False(t, artifacts.Describe(plan).NoOp)
 				require.Equal(t, []string{".", "new", "new/deeper"}, artifacts.Describe(plan).SyncBeforePending)
 				stub.directory("docs/nested")
 				open := func(string) (artifacts.Volume, error) { return stub, nil }

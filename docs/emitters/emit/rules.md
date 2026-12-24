@@ -50,7 +50,7 @@ the tree the rule exists to prevent.
   first, where the manifest lists the other, and one that does not holds two directories no other
   volume can. A directory on disk under another spelling is the writer's to judge,
   where a held path passes through it
-  ([write / integrate](../write-integrate.md#a-file-is-judged-by-its-digest)).
+  ([write / integrate](../write-integrate.md#a-file-is-reconciled-by-its-digest)).
 - **No path is the manifest's own.** The engine keeps the generation's manifest at the output root,
   as `morphic.manifest.json`, and while it writes, `morphic.manifest.pending.json` beside it, written
   through `.morphic.manifest.pending.json.tmp` ([write

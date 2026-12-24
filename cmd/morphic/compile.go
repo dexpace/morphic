@@ -283,7 +283,7 @@ func runPipeline(
 	default:
 		warnCache(stderr, warning)
 	}
-	runOptions, err := generationOptions(ctx, request, engine.RunOptions{
+	runOptions, err := withProjectTargets(ctx, request, engine.RunOptions{
 		CompilerOptions: opts.settings,
 		DisablePasses:   opts.disabledPasses(),
 		FailOn:          engine.FailOn(opts.failOn),

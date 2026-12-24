@@ -136,7 +136,7 @@ var callShapeBaseline = map[string]map[string]int{
 		"ir":                                9,
 	},
 	"engine/internal/atomicfile": {
-		// Replace and ReplaceIn call the fill they are handed before they
+		// Replace and ReplaceInRoot call the fill they are handed before they
 		// return: an immediate callback.
 		"engine/artifacts": 1,
 		"engine/cache":     1,

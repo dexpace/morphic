@@ -18,10 +18,10 @@ import (
 const versionMember = "version"
 
 var (
-	// ErrNoVersion reports a configuration stating no version, or one that is
-	// not a JSON integer of 1 or more, written with no sign, fraction,
+	// ErrInvalidVersion reports a configuration stating no version, or one that
+	// is not a JSON integer of 1 or more, written with no sign, fraction,
 	// exponent or leading zero.
-	ErrNoVersion = errors.New("configuration states no version that is a JSON integer of 1 or more")
+	ErrInvalidVersion = errors.New("configuration states no version that is a JSON integer of 1 or more")
 	// ErrNewerVersion reports a version past the last a schema holds: the
 	// configuration was written for a later Morphic.
 	ErrNewerVersion = errors.New("configuration states a version newer than this build knows")
@@ -52,8 +52,8 @@ type Version[T any] struct {
 // strictly over a copy of the stated version's defaults, a null admitted only
 // where the member's type is a pointer. It returns the value, the version
 // stated, and, for one behind the last, the upgrade report coded behindCode. A
-// version that is no integer of 1 or more wraps ErrNoVersion, one past the
-// last ErrNewerVersion. Any error returns the zero T.
+// version that is no integer of 1 or more wraps ErrInvalidVersion, one past
+// the last ErrNewerVersion. Any error returns the zero T.
 func Decode[T any](schema Schema[T], raw []byte, behindCode string) (value T, stated int, diagnostics []ir.Diagnostic, err error) {
 	var zero T
 	if err = checkSchema(schema, behindCode); err != nil {
@@ -63,8 +63,8 @@ func Decode[T any](schema Schema[T], raw []byte, behindCode string) (value T, st
 	if err != nil {
 		return zero, 0, nil, err
 	}
-	last := len(schema.Versions)
-	if stated, err = statedVersion(members, last); err != nil {
+	lastVersion := len(schema.Versions)
+	if stated, err = statedVersion(members, lastVersion); err != nil {
 		return zero, 0, nil, err
 	}
 	delete(members, versionMember)
@@ -76,17 +76,17 @@ func Decode[T any](schema Schema[T], raw []byte, behindCode string) (value T, st
 	if value, err = decodeVersion(schema, stated, migrated); err != nil {
 		return zero, 0, nil, err
 	}
-	if stated == last {
+	if stated == lastVersion {
 		return value, stated, nil, nil
 	}
 	// The report is the difference of two decodes of one configuration
 	// (docs/emitters/contract/options.md): a setting it writes holds one value
 	// in both, whatever the codec merges or replaces, so only defaults differ.
-	current, err := decodeVersion(schema, last, migrated)
+	current, err := decodeVersion(schema, lastVersion, migrated)
 	if err != nil {
 		return zero, 0, nil, err
 	}
-	if diagnostics, err = upgradeReport(value, current, stated, last, behindCode); err != nil {
+	if diagnostics, err = upgradeReport(value, current, stated, lastVersion, behindCode); err != nil {
 		return zero, 0, nil, err
 	}
 	return value, stated, diagnostics, nil
@@ -119,24 +119,24 @@ func objectMembers(raw []byte) (map[string]jsontext.Value, error) {
 }
 
 // statedVersion returns the version members state, a JSON number written as
-// the digits of an integer from 1 to last.
-func statedVersion(members map[string]jsontext.Value, last int) (int, error) {
+// the digits of an integer from 1 to lastVersion.
+func statedVersion(members map[string]jsontext.Value, lastVersion int) (int, error) {
 	written, ok := members[versionMember]
 	if !ok {
-		return 0, fmt.Errorf("no %q member: %w", versionMember, ErrNoVersion)
+		return 0, fmt.Errorf("no %q member: %w", versionMember, ErrInvalidVersion)
 	}
 	digits := string(written)
 	if !isPositiveInteger(digits) {
-		return 0, fmt.Errorf("%q is %.64q: %w", versionMember, digits, ErrNoVersion)
+		return 0, fmt.Errorf("%q is %.64q: %w", versionMember, digits, ErrInvalidVersion)
 	}
 	// Each version's digits are compared, not parsed, so no number of digits
 	// overflows: a positive integer naming none of them is past the last.
-	for version := 1; version <= last; version++ {
+	for version := 1; version <= lastVersion; version++ {
 		if strconv.Itoa(version) == digits {
 			return version, nil
 		}
 	}
-	return 0, fmt.Errorf("version %.64q, the last being %d: %w", digits, last, ErrNewerVersion)
+	return 0, fmt.Errorf("version %.64q, the last being %d: %w", digits, lastVersion, ErrNewerVersion)
 }
 
 // isPositiveInteger reports whether digits spell an integer of 1 or more with

@@ -181,7 +181,7 @@ touches some slice of it:
   prunes a file by the digest its manifest records, since a header cannot be written in a file with
   no comment syntax and outlives its owner's edit, and the header gates only the overwrite of a file
   no manifest lists ([write /
-  integrate](./emitters/write-integrate.md#a-file-is-judged-by-its-digest)). Morphic's other
+  integrate](./emitters/write-integrate.md#a-file-is-reconciled-by-its-digest)). Morphic's other
   improvement (already specced): key the entity→symbol map by **IR stable ID**, not oagen's
   `"METHOD /path"` string, so it survives a rename of anything the ID is not built from, and record
   a [correlation key](./ir/derived-facts.md#correlation-keys) beside it for a reordered array or a

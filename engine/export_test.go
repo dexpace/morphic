@@ -146,9 +146,9 @@ var BuildIdentity = buildIdentity
 // generated, so a test compares a manifest byte for byte.
 func SetBuildIdentity(compileEngine *Engine, identity string) { compileEngine.identity = identity }
 
-// ThroughLinks exposes how a run reads an output root through the links it
-// passes through, before holding the roots apart.
-var ThroughLinks = throughLinks
+// ResolveSymlinks exposes how a run resolves an output root through symlinks
+// before checking for overlapping roots.
+var ResolveSymlinks = resolveSymlinks
 
-// MaxLinkHops exposes the bound on the links a root is read through.
-const MaxLinkHops = maxLinkHops
+// MaxSymlinks exposes the symlink hop limit for output root resolution.
+const MaxSymlinks = maxSymlinks

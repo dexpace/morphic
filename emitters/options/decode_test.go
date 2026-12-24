@@ -132,7 +132,7 @@ func TestDecode_RefusesAConfigurationStatingNoVersion(t *testing.T) {
 		t.Run(raw, func(t *testing.T) {
 			t.Parallel()
 			got, stated, err := decodeSettings(raw)
-			require.ErrorIs(t, err, options.ErrNoVersion)
+			require.ErrorIs(t, err, options.ErrInvalidVersion)
 			assert.NotErrorIs(t, err, options.ErrNewerVersion)
 			assert.Zero(t, stated)
 			assert.Empty(t, cmp.Diff(settings{}, got), "(-want +got)")
@@ -168,7 +168,7 @@ func TestDecode_RefusesAVersionPastTheLast(t *testing.T) {
 			t.Parallel()
 			_, stated, err := decodeSettings(`{"version":` + version + `}`)
 			require.ErrorIs(t, err, options.ErrNewerVersion)
-			assert.NotErrorIs(t, err, options.ErrNoVersion)
+			assert.NotErrorIs(t, err, options.ErrInvalidVersion)
 			assert.Zero(t, stated)
 		})
 	}
@@ -210,7 +210,7 @@ func TestDecode_RefusesWhatIsNotAStrictObject(t *testing.T) {
 				assert.ErrorAs(t, err, &syntax)
 				assert.NotErrorIs(t, err, json.ErrUnknownName)
 			}
-			assert.NotErrorIs(t, err, options.ErrNoVersion)
+			assert.NotErrorIs(t, err, options.ErrInvalidVersion)
 			assert.Zero(t, stated)
 			assert.Empty(t, cmp.Diff(settings{}, got), "a refusal returns the zero value (-want +got)")
 		})

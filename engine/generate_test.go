@@ -182,59 +182,59 @@ func TestRun_RefusesAGenerationBeforeTheSpecIsRead(t *testing.T) {
 		{name: "targets beside no project", options: engine.RunOptions{Targets: []emitters.TargetKey{"a"}},
 			want: engine.ErrTargetsWithoutProject},
 		{name: "a report beside no project",
-			options:  engine.RunOptions{ProjectFindings: []ir.Diagnostic{behind(project.CodeProjectBehind)}},
-			contains: "ProjectFindings beside no Project"},
+			options:  engine.RunOptions{ProjectDiagnostics: []ir.Diagnostic{behind(project.CodeProjectBehind)}},
+			contains: "ProjectDiagnostics beside no Project"},
 		{name: "a report of another code",
-			options:  engine.RunOptions{Project: projectOf(t, "a"), ProjectFindings: []ir.Diagnostic{behind("x/y")}},
+			options:  engine.RunOptions{Project: projectOf(t, "a"), ProjectDiagnostics: []ir.Diagnostic{behind("x/y")}},
 			contains: "no upgrade report's code"},
 		{name: "a report naming a node",
-			options:  engine.RunOptions{Project: projectOf(t, "a"), ProjectFindings: []ir.Diagnostic{namedNode}},
+			options:  engine.RunOptions{Project: projectOf(t, "a"), ProjectDiagnostics: []ir.Diagnostic{namedNode}},
 			contains: "names node"},
 		{name: "a report carrying related entries",
-			options:  engine.RunOptions{Project: projectOf(t, "a"), ProjectFindings: []ir.Diagnostic{withRelated}},
+			options:  engine.RunOptions{Project: projectOf(t, "a"), ProjectDiagnostics: []ir.Diagnostic{withRelated}},
 			contains: "related entries"},
 		{name: "a report breaking the IR's rules",
-			options:  engine.RunOptions{Project: projectOf(t, "a"), ProjectFindings: []ir.Diagnostic{pointed}},
-			contains: "project report"},
+			options:  engine.RunOptions{Project: projectOf(t, "a"), ProjectDiagnostics: []ir.Diagnostic{pointed}},
+			contains: "project diagnostics"},
 		{name: "a project naming no target, sharing a root", options: engine.RunOptions{Project: shared},
-			want: project.ErrRootsShared},
+			want: project.ErrOverlappingRoots},
 		{name: "a project naming targets, sharing a root",
-			options: engine.RunOptions{Project: shared, Targets: []emitters.TargetKey{"a"}}, want: project.ErrRootsShared,
-			excludes: "links"},
+			options: engine.RunOptions{Project: shared, Targets: []emitters.TargetKey{"a"}}, want: project.ErrOverlappingRoots,
+			excludes: "symlinks"},
 		{name: "a project naming targets, a root relative",
 			options:  engine.RunOptions{Project: relative, Targets: []emitters.TargetKey{"a"}},
-			contains: "not an absolute path", excludes: "links"},
+			contains: "not an absolute path", excludes: "symlinks"},
 		{name: "roots one inside the other through a link, before a target refuses its options",
 			options:  engine.RunOptions{Project: inside, Targets: []emitters.TargetKey{"a", "b", "refusing"}},
-			want:     project.ErrRootsShared,
-			contains: "the output roots, read through the links they pass through"},
+			want:     project.ErrOverlappingRoots,
+			contains: "the output roots, read through the symlinks they pass through"},
 		{name: "roots not made yet, one inside the other through a link, one written with a trailing separator",
-			want:    project.ErrRootsShared,
+			want:    project.ErrOverlappingRoots,
 			options: engine.RunOptions{Project: aliased, Targets: []emitters.TargetKey{"b"}}},
 		{name: "a key named twice beside a project validation refuses",
 			options:  engine.RunOptions{Project: relative, Targets: []emitters.TargetKey{"a", "a"}},
 			contains: "not an absolute path", excludes: "named twice"},
 		{name: "a key named twice beside roots one inside the other through a link",
 			options: engine.RunOptions{Project: inside, Targets: []emitters.TargetKey{"a", "b", "a"}},
-			want:    project.ErrRootsShared, excludes: "named twice"},
+			want:    project.ErrOverlappingRoots, excludes: "named twice"},
 		{name: "a key named twice",
 			options:  engine.RunOptions{Project: projectOf(t, "a"), Targets: []emitters.TargetKey{"a", "a"}},
 			contains: `"a" is named twice`},
 		{name: "roots not made yet, the outer one keyed first, the inner reached through a link to it",
-			options: engine.RunOptions{Project: outerFirst, Targets: []emitters.TargetKey{"a", "b"}}, want: project.ErrRootsShared,
-			contains: "the output roots, read through the links they pass through"},
+			options: engine.RunOptions{Project: outerFirst, Targets: []emitters.TargetKey{"a", "b"}}, want: project.ErrOverlappingRoots,
+			contains: "the output roots, read through the symlinks they pass through"},
 		{name: "roots not made yet, the inner one keyed first, reached through a link to the outer",
-			options: engine.RunOptions{Project: innerFirst, Targets: []emitters.TargetKey{"a", "b"}}, want: project.ErrRootsShared,
-			contains: "the output roots, read through the links they pass through"},
+			options: engine.RunOptions{Project: innerFirst, Targets: []emitters.TargetKey{"a", "b"}}, want: project.ErrOverlappingRoots,
+			contains: "the output roots, read through the symlinks they pass through"},
 		{name: "a root that is a link to a directory not made yet inside another root",
-			options: engine.RunOptions{Project: isTheLink, Targets: []emitters.TargetKey{"b"}}, want: project.ErrRootsShared,
-			contains: "the output roots, read through the links they pass through"},
+			options: engine.RunOptions{Project: isTheLink, Targets: []emitters.TargetKey{"b"}}, want: project.ErrOverlappingRoots,
+			contains: "the output roots, read through the symlinks they pass through"},
 		{name: "a key no target is registered under",
 			options: engine.RunOptions{Project: projectOf(t, "a", "z"), Targets: []emitters.TargetKey{"z"}},
 			want:    emitters.ErrUnknownTarget},
 		{name: "a key the project does not configure",
 			options: engine.RunOptions{Project: projectOf(t, "a"), Targets: []emitters.TargetKey{"b"}},
-			want:    emit.ErrNoConfiguration},
+			want:    emit.ErrUnconfiguredTarget},
 		{name: "options a target refuses",
 			options: engine.RunOptions{Project: projectOf(t, "refusing"), Targets: []emitters.TargetKey{"refusing"}},
 			want:    errRefused},
@@ -278,12 +278,11 @@ func unmadeLink(t *testing.T) string {
 	return directory
 }
 
-// TestThroughLinks_ReadsARootThroughEachLink holds a root read top down
-// through each link it passes through, one whose target does not stand
-// included, and taken as written from the first name that does not stand, a
-// file in the way or a link past MaxLinkHops, the last link followed and the
-// next one taken as written.
-func TestThroughLinks_ReadsARootThroughEachLink(t *testing.T) {
+// TestResolveSymlinks_ReadsARootThroughEachSymlink holds a root resolved top
+// down through each symlink it passes through, including dangling symlinks,
+// and taken as written from the first segment that does not exist, a file in
+// the way, or a symlink past MaxSymlinks.
+func TestResolveSymlinks_ReadsARootThroughEachSymlink(t *testing.T) {
 	t.Parallel()
 	directory, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
@@ -300,10 +299,10 @@ func TestThroughLinks_ReadsARootThroughEachLink(t *testing.T) {
 	link(filepath.Join("..", "real"), "sub", "up")
 	link("loop-b", "loop-a")
 	link("loop-a", "loop-b")
-	for hop := 1; hop <= engine.MaxLinkHops; hop++ {
+	for hop := 1; hop <= engine.MaxSymlinks; hop++ {
 		link(fmt.Sprintf("chain-%d", hop+1), fmt.Sprintf("chain-%d", hop))
 	}
-	link(at("sdk"), fmt.Sprintf("chain-%d", engine.MaxLinkHops+1))
+	link(at("sdk"), fmt.Sprintf("chain-%d", engine.MaxSymlinks+1))
 	for _, tc := range []struct {
 		name, root, want string
 	}{
@@ -315,12 +314,12 @@ func TestThroughLinks_ReadsARootThroughEachLink(t *testing.T) {
 		{"through a relative link climbing out of its directory", at("sub", "up", "x"), at("real", "x")},
 		{"through a file in the way", at("file", "x"), at("file", "x")},
 		{"through as many links as the bound, to the last", at("chain-2", "x"), at("sdk", "x")},
-		{"through one link more than the bound", at("chain-1", "x"), at(fmt.Sprintf("chain-%d", engine.MaxLinkHops+1), "x")},
+		{"through one link more than the bound", at("chain-1", "x"), at(fmt.Sprintf("chain-%d", engine.MaxSymlinks+1), "x")},
 		{"through a loop of links, which ends at the bound", at("loop-a", "x"), at("loop-a", "x")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, engine.ThroughLinks(tc.root))
+			assert.Equal(t, tc.want, engine.ResolveSymlinks(tc.root))
 		})
 	}
 }
@@ -342,7 +341,7 @@ func TestRun_GeneratesWhereNoLinkJoinsTwoRoots(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, []emitters.TargetKey{"a", "b", "c"}, recorded.keys)
-	assert.Len(t, result.Writes, 3)
+	assert.Len(t, result.WritePlans, 3)
 }
 
 func TestRun_GeneratesTheTargetsItNamesInKeyOrder(t *testing.T) {
@@ -356,7 +355,7 @@ func TestRun_GeneratesTheTargetsItNamesInKeyOrder(t *testing.T) {
 	require.NoError(t, err)
 
 	result, err := runner.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{
-		Project: projectOf(t, "a", "b", "c", "d"), ProjectFindings: report, Targets: []emitters.TargetKey{"c", "b", "a"},
+		Project: projectOf(t, "a", "b", "c", "d"), ProjectDiagnostics: report, Targets: []emitters.TargetKey{"c", "b", "a"},
 	})
 	require.NoError(t, err)
 	assert.False(t, result.Failed)
@@ -397,7 +396,7 @@ func TestRun_GeneratesNothingWhereTheCompileFailsTheRun(t *testing.T) {
 	runner := generatingEngine(t, experimental)
 
 	result, err := runner.RunDocument(t.Context(), errorDocument(), engine.RunOptions{
-		Project: projectOf(t, "a"), ProjectFindings: []ir.Diagnostic{behind(project.CodeProjectBehind)},
+		Project: projectOf(t, "a"), ProjectDiagnostics: []ir.Diagnostic{behind(project.CodeProjectBehind)},
 		Targets: []emitters.TargetKey{"a"},
 		Triage: []triage.Rule{
 			{Code: "emitters/a/no-artifacts", Severity: ir.SeverityInfo, Reason: "the fake writes nothing"},
@@ -471,7 +470,7 @@ func TestRun_KeepsTheProjectsReportItWasHanded(t *testing.T) {
 		},
 	}
 	result, err := generatingEngine(t, rewriting).RunDocument(t.Context(), &ir.Document{IRVersion: ir.IRVersion},
-		engine.RunOptions{Project: projectOf(t, "a"), ProjectFindings: report, Targets: []emitters.TargetKey{"a"}})
+		engine.RunOptions{Project: projectOf(t, "a"), ProjectDiagnostics: report, Targets: []emitters.TargetKey{"a"}})
 	require.NoError(t, err)
 	assert.False(t, result.Failed, "a finding nothing checked fails no run")
 	for _, code := range []string{project.CodeProjectBehind, plan.CodePolicyBehind} {
@@ -518,7 +517,7 @@ func TestRun_NamingNoTargetIsTheCompileItWas(t *testing.T) {
 	require.NoError(t, err)
 
 	result, err := runner.Run(t.Context(), spec, engine.RunOptions{
-		Project: projectOf(t, "a"), ProjectFindings: []ir.Diagnostic{behind(project.CodeProjectBehind)},
+		Project: projectOf(t, "a"), ProjectDiagnostics: []ir.Diagnostic{behind(project.CodeProjectBehind)},
 	})
 	require.NoError(t, err)
 	assert.Empty(t, recorded.keys)

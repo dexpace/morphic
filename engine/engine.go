@@ -72,12 +72,12 @@ type RunOptions struct {
 	// reads it or a caller builds it in Go. A run validates it whether or not it
 	// names a target.
 	Project *project.Project `json:"-"`
-	// ProjectFindings is the project's upgrade report, as engine.ReadProject
+	// ProjectDiagnostics is the project's upgrade report, as engine.ReadProject
 	// returns it, which a run whose targets run reports and rates with its own.
-	// It is refused beside no Project; where project.CheckReport does not admit
-	// it; and, with a *VerifyError, where a finding breaks the IR's rules for
-	// findings.
-	ProjectFindings []ir.Diagnostic `json:"-"`
+	// It is refused beside no Project; where project.CheckUpgradeReport does
+	// not admit it; and, with a *VerifyError, where a diagnostic breaks the
+	// IR's rules for findings.
+	ProjectDiagnostics []ir.Diagnostic `json:"-"`
 }
 
 // errOptionChannels reports both option channels set at once. Which one wins
@@ -122,7 +122,7 @@ type Result struct {
 	// failed run still returns what it produced, to inspect or persist. What
 	// failing stops is building on it: the engine starts no target where the
 	// compile's and the passes' findings fail the run, and a run that generated
-	// and then failed hands back no Writes.
+	// and then failed hands back no WritePlans.
 	Failed bool `json:"failed,omitzero"`
 	// CacheErr is why the engine's cache could not answer this run or keep what
 	// it compiled. The run is otherwise whole: a cache never fails one.
@@ -130,11 +130,12 @@ type Result struct {
 	// Generations holds what each target RunOptions.Targets names generated, in
 	// byte order of key, on a run whose compile the threshold did not fail.
 	Generations []emitters.Generation `json:"-"`
-	// Writes holds one plan of the writes and prunes under each target's root,
-	// in the order of Generations, on a run not Failed, and nil on one that is
-	// (docs/emitters/write-integrate.md). Nothing is written until the caller
-	// hands each to artifacts.Apply; a plan that drew an error holds nothing.
-	Writes []artifacts.Planned `json:"-"`
+	// WritePlans holds one plan of the writes and prunes under each target's
+	// root, in the order of Generations, on a run not Failed, and nil on one
+	// that is (docs/emitters/write-integrate.md). Nothing is written until the
+	// caller hands each to artifacts.Apply; a plan that drew an error holds
+	// nothing.
+	WritePlans []artifacts.WritePlan `json:"-"`
 }
 
 // Engine orchestrates the detect → compiler → passes → targets pipeline.
@@ -433,8 +434,8 @@ type plan struct {
 	// verify is the verifier a verified run holds each document to, nil for a
 	// run that does not verify.
 	verify verifier
-	// generation is the targets the run generates, configured.
-	generation generation
+	// targetRun holds the targets the run generates, bound and validated.
+	targetRun targetRun
 }
 
 // prepare checks what every entry point checks before it reads anything, and
@@ -471,7 +472,7 @@ func (e *Engine) prepare(opts RunOptions) (plan, error) {
 	if err != nil {
 		return plan{}, err
 	}
-	planValue := plan{passes: passes, rules: rules, failOn: failOn, generation: generating}
+	planValue := plan{passes: passes, rules: rules, failOn: failOn, targetRun: generating}
 	if opts.Verify {
 		planValue.verify = e.verifier
 	}

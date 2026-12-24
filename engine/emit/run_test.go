@@ -60,7 +60,7 @@ func (log *generateLog) fake(key emitters.TargetKey) emittertest.Fake {
 }
 
 // configuredOf configures fakes, keyed as named, under projectOf's project.
-func configuredOf(t *testing.T, fakes ...emittertest.Fake) emit.Configured {
+func configuredOf(t *testing.T, fakes ...emittertest.Fake) emit.BoundTargets {
 	t.Helper()
 	keys := make([]emitters.TargetKey, 0, len(fakes))
 	for _, fake := range fakes {
@@ -150,7 +150,7 @@ func TestRun_RefusesWhatItCannotRun(t *testing.T) {
 		contains string
 	}{
 		{name: "a done context", done: true, document: recursiveDocument(), want: context.Canceled},
-		{name: "the zero Configured", zero: true, document: recursiveDocument(), contains: "zero Configured"},
+		{name: "the zero BoundTargets", zero: true, document: recursiveDocument(), contains: "zero BoundTargets"},
 		{name: "a nil document", document: nil, contains: "nil document"},
 		{name: "a document with no digest", document: unencodable, contains: "invalid UTF-8"},
 	} {
@@ -159,7 +159,7 @@ func TestRun_RefusesWhatItCannotRun(t *testing.T) {
 			var log generateLog
 			configured := configuredOf(t, log.fake("a"))
 			if tc.zero {
-				configured = emit.Configured{}
+				configured = emit.BoundTargets{}
 			}
 			ctx := t.Context()
 			if tc.done {

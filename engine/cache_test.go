@@ -158,7 +158,7 @@ func cachedEngine(t *testing.T, store engine.Cache, build string, opts ...engine
 var sameRun = cmp.Options{
 	cmpopts.IgnoreFields(engine.Result{}, "CacheErr"),
 	cmpopts.EquateEmpty(),
-	// A write plan is opaque data (artifacts.Planned): compared as what it
+	// A write plan is opaque data (artifacts.WritePlan): compared as what it
 	// holds, every field of every engine/artifacts type it reaches.
 	cmp.Exporter(func(held reflect.Type) bool {
 		return held.PkgPath() == "github.com/dexpace/morphic/engine/artifacts"
@@ -204,8 +204,8 @@ func TestAssertSameRun_SeesEachField(t *testing.T) {
 		"Generations": func(result *engine.Result) {
 			result.Generations = []emitters.Generation{{Target: "a"}}
 		},
-		"Writes": func(result *engine.Result) {
-			result.Writes = []artifacts.Planned{{}}
+		"WritePlans": func(result *engine.Result) {
+			result.WritePlans = []artifacts.WritePlan{{}}
 		},
 	}
 	for field, change := range rows {
@@ -866,15 +866,15 @@ func declaredFields(t *testing.T, name string) []string {
 func TestWithCache_EveryRunOptionIsAnswered(t *testing.T) {
 	t.Parallel()
 	answered := map[string]string{
-		"CompilerOptions": "in the key: TestWithCache_AChangedInputMisses",
-		"DisablePasses":   "in the key, as the passes left on: TestWithCache_APassTurnedOffDoesNotSeeItsDiagnostics",
-		"FailOn":          "judged afresh on a hit: TestWithCache_AHitIsJudgedAtTheRunsOwnThreshold",
-		"FormatOptions":   "keeps its run out: TestWithCache_FormatOptionsTakeNoPart",
-		"Project":         "generation follows the cache: TestRun_AnswersFromTheCacheAndStillGenerates",
-		"ProjectFindings": "generation follows the cache: TestRun_AnswersFromTheCacheAndStillGenerates",
-		"Targets":         "generation follows the cache: TestRun_AnswersFromTheCacheAndStillGenerates",
-		"Triage":          "rated afresh on a hit: TestWithCache_AHitIsRatedByTheRunsOwnRules",
-		"Verify":          "keeps its run out: TestWithCache_AVerifiedRunRunsItsStages",
+		"CompilerOptions":    "in the key: TestWithCache_AChangedInputMisses",
+		"DisablePasses":      "in the key, as the passes left on: TestWithCache_APassTurnedOffDoesNotSeeItsDiagnostics",
+		"FailOn":             "judged afresh on a hit: TestWithCache_AHitIsJudgedAtTheRunsOwnThreshold",
+		"FormatOptions":      "keeps its run out: TestWithCache_FormatOptionsTakeNoPart",
+		"Project":            "generation follows the cache: TestRun_AnswersFromTheCacheAndStillGenerates",
+		"ProjectDiagnostics": "generation follows the cache: TestRun_AnswersFromTheCacheAndStillGenerates",
+		"Targets":            "generation follows the cache: TestRun_AnswersFromTheCacheAndStillGenerates",
+		"Triage":             "rated afresh on a hit: TestWithCache_AHitIsRatedByTheRunsOwnRules",
+		"Verify":             "keeps its run out: TestWithCache_AVerifiedRunRunsItsStages",
 	}
 	assert.Empty(t, cmp.Diff(slices.Sorted(maps.Keys(answered)), declaredFields(t, "RunOptions")),
 		"say how a cached run treats each field (-answered +declared)")
@@ -1141,7 +1141,7 @@ func TestRun_AnswersFromTheCacheAndStillGenerates(t *testing.T) {
 	runner, counter := cachedEngine(t, newMemoryCache(), "b1", engine.WithEmitters(recorded.fake("a").Emitter()))
 	spec := writeSpec(t, testspec.Tiny)
 	options := engine.RunOptions{
-		Project: projectOf(t, "a"), ProjectFindings: []ir.Diagnostic{behind(project.CodeProjectBehind)},
+		Project: projectOf(t, "a"), ProjectDiagnostics: []ir.Diagnostic{behind(project.CodeProjectBehind)},
 		Targets: []emitters.TargetKey{"a"},
 	}
 

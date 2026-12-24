@@ -84,7 +84,7 @@ func TestPlan_RefusesARootHoldingNoManifestOfItsTarget(t *testing.T) {
 				assert.Equal(t, ir.NoSource, finding.Provenance.Source)
 				assert.Less(t, len(finding.Message), 5<<10, "the message is quoted on one bounded line")
 			}
-			assert.True(t, described.Nothing)
+			assert.True(t, described.NoOp)
 			assert.Empty(t, described.Writes)
 			assert.Nil(t, described.Manifest)
 		})
@@ -266,9 +266,9 @@ func TestPlan_StopsWhenItsContextIsDone(t *testing.T) {
 }
 
 // stubDoneOnceJudged is a context that is done only on the second ask from
-// Planned.judge, which runs once the judge has run: every read and the check
-// after decodeRecords found the context live, so a plan the judge took long
-// over is stopped by that ask alone.
+// WritePlan.reconcile, which runs once reconciliation has run: every read and
+// the check after decodeReservedFiles found the context live, so a plan
+// reconciliation took long over is stopped by that ask alone.
 type stubDoneOnceJudged struct {
 	judgeChecks int
 }
@@ -280,7 +280,7 @@ func (*stubDoneOnceJudged) Done() <-chan struct{} { return nil }
 func (*stubDoneOnceJudged) Value(any) any { return nil }
 
 func (s *stubDoneOnceJudged) Err() error {
-	if programCounter, _, _, ok := runtime.Caller(1); ok && strings.HasSuffix(runtime.FuncForPC(programCounter).Name(), ".Planned.judge") {
+	if programCounter, _, _, ok := runtime.Caller(1); ok && strings.HasSuffix(runtime.FuncForPC(programCounter).Name(), ".WritePlan.reconcile") {
 		s.judgeChecks++
 		if s.judgeChecks == 2 {
 			return context.Canceled

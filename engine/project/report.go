@@ -11,12 +11,12 @@ import (
 	"github.com/dexpace/morphic/pathquote"
 )
 
-// CheckReport holds findings a caller hands a run beside a project to what
-// Decode reports: info findings naming no source, no node and no related
+// CheckUpgradeReport holds findings a caller hands a run beside a project to
+// what Decode reports: info findings naming no source, no node and no related
 // entries, coded CodeProjectBehind or plan.CodePolicyBehind. Anything else is
 // the caller's mistake, refused with an error naming the first finding that
 // breaks it.
-func CheckReport(findings []ir.Diagnostic) error {
+func CheckUpgradeReport(findings []ir.Diagnostic) error {
 	for index, finding := range findings {
 		switch {
 		case finding.Code != CodeProjectBehind && finding.Code != plan.CodePolicyBehind:

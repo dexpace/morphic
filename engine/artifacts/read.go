@@ -28,20 +28,20 @@ const (
 	maxManifestBytes = 64 << 20
 )
 
-// reader fills a snapshot from a volume, reading each directory once and each
-// file once, by its actual path, through one buffer made at its first file.
+// reader fills a snapshot from a rootFS, reading each directory once and each
+// file once, by its storedPath, through one buffer made at its first file.
 type reader struct {
-	volume volume
-	folds  map[string]string
-	view   *snapshot
-	buffer []byte
+	fsys     rootFS
+	folds    map[string]string
+	snapshot *snapshot
+	buffer   []byte
 }
 
-// newReader returns a reader of opened with an empty snapshot.
-func newReader(opened volume) *reader {
+// newReader returns a reader of fsys with an empty snapshot.
+func newReader(fsys rootFS) *reader {
 	return &reader{
-		volume: opened, folds: make(map[string]string),
-		view: &snapshot{files: make(map[string]fileRead), found: make(map[string][]foundEntry)},
+		fsys: fsys, folds: make(map[string]string),
+		snapshot: &snapshot{files: make(map[string]fileRead), entriesByFoldKey: make(map[string][]storedEntry)},
 	}
 }
 
@@ -55,56 +55,57 @@ func (r *reader) fold(segment string) string {
 	return folded
 }
 
-// foldPath returns spelled folded segment by segment through fold, as a
+// foldPath returns requestedPath folded segment by segment through fold, as a
 // volume compares a path.
-func foldPath(fold segmentFolder, spelled string) string {
-	folded, _ := foldedPrefixes(fold, spelled, nil)
+func foldPath(fold segmentFolder, requestedPath string) string {
+	folded, _ := foldedPrefixes(fold, requestedPath, nil)
 	return folded
 }
 
-// foldedPrefixes returns spelled folded as foldPath folds it, and appends to
-// ends where each of its prefixes ends in spelled and in the fold, so a
-// prefix's fold is a slice of the one string rather than a string of its
-// own: spelling every prefix whole costs the path's depth times its bytes.
-func foldedPrefixes(fold segmentFolder, spelled string, ends []prefixEnd) (string, []prefixEnd) {
+// foldedPrefixes returns requestedPath folded as foldPath folds it, and
+// appends to ends where each of its prefixes ends in requestedPath and in the
+// fold, so a prefix's fold is a slice of the one string rather than a string
+// of its own: spelling every prefix whole costs the path's depth times its
+// bytes.
+func foldedPrefixes(fold segmentFolder, requestedPath string, ends []prefixEnd) (string, []prefixEnd) {
 	var folded strings.Builder
-	folded.Grow(len(spelled))
+	folded.Grow(len(requestedPath))
 	var start int
-	for segment := range strings.SplitSeq(spelled, "/") {
+	for segment := range strings.SplitSeq(requestedPath, "/") {
 		if start > 0 {
 			folded.WriteByte('/')
 		}
 		folded.WriteString(fold(segment))
 		start += len(segment) + 1
 		if ends != nil {
-			ends = append(ends, prefixEnd{spelled: start - 1, folded: folded.Len()})
+			ends = append(ends, prefixEnd{requested: start - 1, folded: folded.Len()})
 		}
 	}
 	return folded.String(), ends
 }
 
-// prefixEnd is where a prefix of a path ends, in the path as spelled and as
+// prefixEnd is where a prefix of a path ends, in the path as requested and as
 // folded.
 type prefixEnd struct {
-	spelled, folded int
+	requested, folded int
 }
 
-// list returns the listing of the actual directory. Exploration asks for each
+// list returns the listing of the stored directory. Exploration asks for each
 // directory once.
 func (r *reader) list(ctx context.Context, directory string) (*listing, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	directoryEntries, err := r.volume.ReadDir(ctx, volumeName(directory), maxListedEntries)
+	directoryEntries, err := r.fsys.ReadDir(ctx, fsName(directory), maxListedEntries)
 	if err != nil {
-		return nil, fmt.Errorf("list %s: %w", pathquote.Quote(volumeName(directory)), err)
+		return nil, fmt.Errorf("list %s: %w", pathquote.Quote(fsName(directory)), err)
 	}
 	entries := make([]entry, len(directoryEntries))
 	for index, directoryEntry := range directoryEntries {
 		entries[index] = entry{name: directoryEntry.Name(), kind: kindOf(directoryEntry.Type())}
 	}
 	listed := newListing(entries, r.fold)
-	listed.actual = directory
+	listed.storedPath = directory
 	return listed, nil
 }
 
@@ -120,60 +121,60 @@ func kindOf(mode fs.FileMode) entryKind {
 	}
 }
 
-// askVolume asks the volume what it answers segment with in the directory
-// listed, where no entry is listed under segment but those at candidates fold
-// as it does, and records the one it names. An answer that is none of them is
-// the root changing while it is read.
-func (r *reader) askVolume(ctx context.Context, listed *listing, foldKey, segment string, candidates []int) error {
-	asked := join(listed.actual, segment)
-	answered, err := lstat(ctx, r.volume, asked)
+// resolveOnVolume asks the volume what it resolves segment to in the directory
+// listed, where no entry is stored literally under segment but those at
+// candidates fold as it does, and records the alias it resolves to. A result
+// matching none of them is the root changing while it is read.
+func (r *reader) resolveOnVolume(ctx context.Context, listed *listing, foldKey, segment string, candidates []int) error {
+	asked := join(listed.storedPath, segment)
+	resolved, err := lstat(ctx, r.fsys, asked)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("read %s: %w", pathquote.Quote(asked), err)
 	}
-	index, matched, err := r.matchEntry(ctx, listed, foldKey, segment, answered, candidates)
+	index, matched, err := r.matchEntry(ctx, listed, foldKey, segment, resolved, candidates)
 	if err != nil {
 		return err
 	}
 	if !matched {
-		return fmt.Errorf("read %s: the volume answers it with an entry its directory does not list", pathquote.Quote(asked))
+		return fmt.Errorf("read %s: the volume resolves it to an entry its directory does not list", pathquote.Quote(asked))
 	}
-	if listed.joined == nil {
-		listed.joined = make(map[string]int)
+	if listed.aliases == nil {
+		listed.aliases = make(map[string]int)
 	}
-	listed.joined[segment] = index
+	listed.aliases[segment] = index
 	return nil
 }
 
-// matchEntry finds the candidate index whose FileInfo SameFile joins with
-// answered, narrowing multi-entry fold buckets through progressively coarser
+// matchEntry finds the candidate index whose FileInfo SameFile matches
+// resolved, narrowing multi-entry fold buckets through progressively coarser
 // keys (decomposition, uppercased decomposition, simple-folded decomposition)
 // before scanning any remaining candidates, checking each candidate at most
 // once.
-func (r *reader) matchEntry(ctx context.Context, listed *listing, foldKey, segment string, answered fs.FileInfo, candidates []int) (int, bool, error) {
+func (r *reader) matchEntry(ctx context.Context, listed *listing, foldKey, segment string, resolved fs.FileInfo, candidates []int) (int, bool, error) {
 	if len(candidates) <= 1 {
-		return r.matchCandidate(ctx, listed, answered, candidates, nil)
+		return r.matchCandidate(ctx, listed, resolved, candidates, nil)
 	}
 	var tried []int
-	for level := range narrowCount {
-		subset := listed.narrowCandidates(level, foldKey, segment, candidates)
-		index, matched, err := r.matchCandidate(ctx, listed, answered, subset, tried)
+	for level := range matchLevelCount {
+		subset := listed.candidatesAtLevel(level, foldKey, segment, candidates)
+		index, matched, err := r.matchCandidate(ctx, listed, resolved, subset, tried)
 		if err != nil || matched {
 			return index, matched, err
 		}
-		// Each coarser narrowing key maps equal finer keys alike, so every
+		// Each coarser match level maps equal finer keys alike, so every
 		// previously tried slice is a sorted subsequence of the next.
 		tried = subset
 	}
-	return r.matchCandidate(ctx, listed, answered, candidates, tried)
+	return r.matchCandidate(ctx, listed, resolved, candidates, tried)
 }
 
 // matchCandidate returns the first entry index in candidates, skipping any in
-// skipped (a sorted subsequence of candidates), whose FileInfo SameFile joins
-// with answered.
-func (r *reader) matchCandidate(ctx context.Context, listed *listing, answered fs.FileInfo, candidates, skipped []int) (int, bool, error) {
+// skipped (a sorted subsequence of candidates), whose FileInfo SameFile
+// matches resolved.
+func (r *reader) matchCandidate(ctx context.Context, listed *listing, resolved fs.FileInfo, candidates, skipped []int) (int, bool, error) {
 	var skip int
 	for _, index := range candidates {
 		if skip < len(skipped) && skipped[skip] == index {
@@ -184,7 +185,7 @@ func (r *reader) matchCandidate(ctx context.Context, listed *listing, answered f
 		if err != nil {
 			return 0, false, err
 		}
-		if r.volume.SameFile(answered, candidate) {
+		if r.fsys.SameFile(resolved, candidate) {
 			return index, true, nil
 		}
 	}
@@ -192,46 +193,46 @@ func (r *reader) matchCandidate(ctx context.Context, listed *listing, answered f
 }
 
 // candidateInfo returns the FileInfo of listed's entry at index, describing it
-// once and keeping the result in listed.infos for other spellings folding alike.
+// once and keeping the result in listed.lstatCache for other colliding names.
 func (r *reader) candidateInfo(ctx context.Context, listed *listing, index int) (fs.FileInfo, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if info, ok := listed.infos[index]; ok {
+	if info, ok := listed.lstatCache[index]; ok {
 		return info, nil
 	}
-	actual := join(listed.actual, listed.entries[index].name)
-	info, err := r.volume.Lstat(actual)
+	storedPath := join(listed.storedPath, listed.entries[index].name)
+	info, err := r.fsys.Lstat(storedPath)
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", pathquote.Quote(actual), err)
+		return nil, fmt.Errorf("read %s: %w", pathquote.Quote(storedPath), err)
 	}
-	if listed.infos == nil {
-		listed.infos = make(map[int]fs.FileInfo)
+	if listed.lstatCache == nil {
+		listed.lstatCache = make(map[int]fs.FileInfo)
 	}
-	listed.infos[index] = info
+	listed.lstatCache[index] = info
 	return info, nil
 }
 
-// foldedPath is a folded path the reads explore: the segments paths spell its
-// last segment with, and the folded paths one segment beneath it. Its key is a
-// slice of the fold of the first path through it. Most have one spelling and at
-// most one child, so each map is made only for a second.
-type foldedPath struct {
+// foldTrie is a trie of folded paths the reads explore: the requested segments
+// at its level, and the folded segments one level beneath it. Its key is a
+// slice of the fold of the first path through it. Most have one requested
+// segment and at most one child, so each map is made only for a second.
+type foldTrie struct {
 	// child is the first child, under its folded segment childKey, and
 	// children each other one.
 	childKey string
-	child    *foldedPath
-	children map[string]*foldedPath
-	// spelling is the first segment a path spells it with, and others each
-	// other one.
-	spelling string
-	others   map[string]bool
-	key      string
+	child    *foldTrie
+	children map[string]*foldTrie
+	// segment is the first requested segment at this level, and others each
+	// other colliding segment.
+	segment string
+	others  map[string]bool
+	key     string
 }
 
 // childAt returns the child under the folded segment key. No segment is
 // empty, so none matches the key of a child not set.
-func (f *foldedPath) childAt(key string) (*foldedPath, bool) {
+func (f *foldTrie) childAt(key string) (*foldTrie, bool) {
 	if f.childKey == key {
 		return f.child, true
 	}
@@ -240,23 +241,23 @@ func (f *foldedPath) childAt(key string) (*foldedPath, bool) {
 }
 
 // addChild records child under the folded segment key.
-func (f *foldedPath) addChild(key string, child *foldedPath) {
+func (f *foldTrie) addChild(key string, child *foldTrie) {
 	if f.child == nil {
 		f.childKey, f.child = key, child
 		return
 	}
 	if f.children == nil {
-		f.children = make(map[string]*foldedPath)
+		f.children = make(map[string]*foldTrie)
 	}
 	f.children[key] = child
 }
 
-// addSpelling records segment as a spelling of the folded path.
-func (f *foldedPath) addSpelling(segment string) {
+// addSegment records segment as a requested segment at this trie level.
+func (f *foldTrie) addSegment(segment string) {
 	switch {
-	case f.spelling == "":
-		f.spelling = segment
-	case segment != f.spelling:
+	case f.segment == "":
+		f.segment = segment
+	case segment != f.segment:
 		if f.others == nil {
 			f.others = make(map[string]bool)
 		}
@@ -264,124 +265,127 @@ func (f *foldedPath) addSpelling(segment string) {
 	}
 }
 
-// spellings returns the segments paths spell the folded path with, in byte
-// order.
-func (f *foldedPath) spellings() []string {
-	all := append(slices.Collect(maps.Keys(f.others)), f.spelling)
+// segments returns the requested segments at this trie level, in byte order.
+func (f *foldTrie) segments() []string {
+	all := append(slices.Collect(maps.Keys(f.others)), f.segment)
 	slices.Sort(all)
 	return all
 }
 
-// visit is a folded path met at an actual directory: the one beneath parent at
-// index, or the root, which has none.
-type visit struct {
-	path   *foldedPath
-	parent *listing
-	actual string
-	index  int
+// directoryVisit is a foldTrie visited at a stored directory: the one under
+// parent at index, or the root, which has none.
+type directoryVisit struct {
+	trie       *foldTrie
+	parent     *listing
+	storedPath string
+	index      int
 }
 
 // explore lists every directory each of paths passes through, under every
-// spelling that folds as its own, and records what stands at each folded
-// path in found, asking the volume which entry it answers each spelling with.
-// Each actual directory is listed once: it folds to one folded path, and is
-// met once in its parent's listing.
+// colliding name, and records what exists at each folded path in
+// entriesByFoldKey, asking the volume which entry it resolves each requested
+// segment to. Each stored directory is listed once: it folds to one folded
+// path, and is visited once in its parent's listing.
 func (r *reader) explore(ctx context.Context, paths []string) error {
-	pending := []visit{{path: r.foldTogether(paths)}}
+	pending := []directoryVisit{{trie: r.buildFoldTrie(paths)}}
 	for len(pending) > 0 {
 		next := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
-		beneath, err := r.visit(ctx, next)
+		children, err := r.visit(ctx, next)
 		if err != nil {
 			return err
 		}
-		pending = append(pending, beneath...)
+		pending = append(pending, children...)
 	}
-	for key := range r.view.found {
-		slices.SortFunc(r.view.found[key], func(a, b foundEntry) int { return strings.Compare(a.actual, b.actual) })
+	for key := range r.snapshot.entriesByFoldKey {
+		slices.SortFunc(r.snapshot.entriesByFoldKey[key], func(a, b storedEntry) int {
+			return strings.Compare(a.storedPath, b.storedPath)
+		})
 	}
 	return nil
 }
 
-// foldTogether returns the root of the folded paths each of paths passes
-// through.
-func (r *reader) foldTogether(paths []string) *foldedPath {
-	root := &foldedPath{}
+// buildFoldTrie returns the root of the fold trie covering every path in
+// paths.
+func (r *reader) buildFoldTrie(paths []string) *foldTrie {
+	root := &foldTrie{}
 	// ends is reused from one path to the next, as a path's ends are read
 	// once.
 	ends := make([]prefixEnd, 0, maxWalkDepth)
-	for _, spelled := range paths {
+	for _, requestedPath := range paths {
 		var folded string
-		folded, ends = foldedPrefixes(r.fold, spelled, ends[:0])
+		folded, ends = foldedPrefixes(r.fold, requestedPath, ends[:0])
 		var start int
 		at := root
 		for _, end := range ends {
-			segment := spelled[start:end.spelled]
+			segment := requestedPath[start:end.requested]
 			key := r.fold(segment)
 			child, ok := at.childAt(key)
 			if !ok {
-				child = &foldedPath{key: folded[:end.folded]}
+				child = &foldTrie{key: folded[:end.folded]}
 				at.addChild(key, child)
 			}
-			child.addSpelling(segment)
-			at, start = child, end.spelled+1
+			child.addSegment(segment)
+			at, start = child, end.requested+1
 		}
 	}
 	return root
 }
 
-// visit lists the directory at was met at, joins the listing to its parent's
-// and returns the directories beneath it that fold as a child of at's path.
-func (r *reader) visit(ctx context.Context, at visit) ([]visit, error) {
-	listed, err := r.list(ctx, at.actual)
+// visit lists the directory at was visited at, attaches the listing to its
+// parent's and returns the subdirectories folding to a child of at's trie.
+func (r *reader) visit(ctx context.Context, at directoryVisit) ([]directoryVisit, error) {
+	listed, err := r.list(ctx, at.storedPath)
 	if err != nil {
 		return nil, err
 	}
 	if at.parent == nil {
-		r.view.root = listed
+		r.snapshot.root = listed
 	} else {
-		at.parent.addBeneath(at.index, listed)
+		at.parent.addSubdirectory(at.index, listed)
 	}
-	var beneath []visit
-	for _, key := range listed.foldsUnder(at.path) {
-		child, _ := at.path.childAt(key)
+	var children []directoryVisit
+	for _, key := range listed.foldsUnder(at.trie) {
+		child, _ := at.trie.childAt(key)
 		candidates := listed.byFold[key]
-		for _, segment := range child.spellings() {
+		for _, segment := range child.segments() {
 			if _, exact := listed.byName[segment]; exact {
 				continue
 			}
-			if err = r.askVolume(ctx, listed, key, segment, candidates); err != nil {
+			if err = r.resolveOnVolume(ctx, listed, key, segment, candidates); err != nil {
 				return nil, err
 			}
 		}
 		for _, index := range candidates {
 			candidate := listed.entries[index]
-			actual := join(at.actual, candidate.name)
-			r.view.found[child.key] = append(r.view.found[child.key], foundEntry{actual: actual, kind: candidate.kind})
+			storedPath := join(at.storedPath, candidate.name)
+			r.snapshot.entriesByFoldKey[child.key] = append(r.snapshot.entriesByFoldKey[child.key],
+				storedEntry{storedPath: storedPath, kind: candidate.kind})
 			if candidate.kind == kindDirectory {
-				beneath = append(beneath, visit{path: child, parent: listed, actual: actual, index: index})
+				children = append(children, directoryVisit{trie: child, parent: listed, storedPath: storedPath, index: index})
 			}
 		}
 	}
-	return beneath, nil
+	return children, nil
 }
 
-// readFiles reads each file a path resolves to, and each file standing under
-// another spelling of a held path, which the judge reads as the path's.
-func (r *reader) readFiles(ctx context.Context, held, listed []string) error {
-	for _, spelled := range append(slices.Clone(held), listed...) {
-		if resolved := r.view.resolve(spelled); resolved.kind == kindFile {
-			if err := r.readFile(ctx, resolved.actual); err != nil {
+// readFiles reads each file a path resolves to, and each file existing under a
+// colliding path of a generated path, which the reconciler reads as the
+// path's.
+func (r *reader) readFiles(ctx context.Context, generated, tracked []string) error {
+	for _, requestedPath := range append(slices.Clone(generated), tracked...) {
+		if resolved := r.snapshot.resolve(requestedPath); resolved.kind == kindFile {
+			if err := r.readFile(ctx, resolved.storedPath); err != nil {
 				return err
 			}
 		}
 	}
-	for _, spelled := range held {
-		for _, found := range r.view.found[foldPath(r.fold, spelled)] {
+	for _, requestedPath := range generated {
+		for _, found := range r.snapshot.entriesByFoldKey[foldPath(r.fold, requestedPath)] {
 			if found.kind != kindFile {
 				continue
 			}
-			if err := r.readFile(ctx, found.actual); err != nil {
+			if err := r.readFile(ctx, found.storedPath); err != nil {
 				return err
 			}
 		}
@@ -389,20 +393,20 @@ func (r *reader) readFiles(ctx context.Context, held, listed []string) error {
 	return nil
 }
 
-// readFile reads the actual file the first time it is asked for: its digest,
+// readFile reads the stored file the first time it is asked for: its digest,
 // streamed, and the bytes a marker would stand in.
-func (r *reader) readFile(ctx context.Context, actual string) error {
-	if _, read := r.view.files[actual]; read {
+func (r *reader) readFile(ctx context.Context, storedPath string) error {
+	if _, read := r.snapshot.files[storedPath]; read {
 		return nil
 	}
 	if r.buffer == nil {
 		r.buffer = make([]byte, digestBufferBytes)
 	}
-	digest, head, err := digestOf(ctx, r.volume, actual, r.buffer)
+	digest, head, err := digestOf(ctx, r.fsys, storedPath, r.buffer)
 	if err != nil {
 		return err
 	}
-	r.view.files[actual] = fileRead{digest: digest, head: head}
+	r.snapshot.files[storedPath] = fileRead{digest: digest, head: head}
 	return nil
 }
 
@@ -414,11 +418,11 @@ const digestBufferBytes = 32 << 10
 // buffer, keeping its first emitters.MaxHeaderBytes, and asks ctx before
 // opening and before each chunk, so a file of any size stops the read within
 // one buffer of a cancel.
-func digestOf(ctx context.Context, opened volume, name string, buffer []byte) (string, []byte, error) {
+func digestOf(ctx context.Context, fsys rootFS, name string, buffer []byte) (string, []byte, error) {
 	if err := ctx.Err(); err != nil {
 		return "", nil, err
 	}
-	digest, head, err := digestFile(ctx, opened, name, buffer)
+	digest, head, err := digestFile(ctx, fsys, name, buffer)
 	if err != nil {
 		return "", nil, fmt.Errorf("read %s: %w", pathquote.Quote(name), err)
 	}
@@ -427,17 +431,17 @@ func digestOf(ctx context.Context, opened volume, name string, buffer []byte) (s
 
 // digestFile opens name and streams it through a manifest.Digester by way of
 // buffer, joining any close error so digestOf wraps every file error once.
-func digestFile(ctx context.Context, opened volume, name string, buffer []byte) (digest string, head []byte, err error) {
-	file, err := opened.Open(name)
+func digestFile(ctx context.Context, fsys rootFS, name string, buffer []byte) (digest string, head []byte, err error) {
+	file, err := fsys.Open(name)
 	if err != nil {
 		return "", nil, err
 	}
 	defer func() { err = errors.Join(err, file.Close()) }()
 	var digester manifest.Digester
 	kept := headWriter{limit: emitters.MaxHeaderBytes}
-	// stoppable hides the file too: an *os.File writes itself through a buffer
-	// of its own, which CopyBuffer would let it do.
-	if _, err = io.CopyBuffer(io.MultiWriter(&digester, &kept), stoppable(ctx, file), buffer); err != nil {
+	// contextReader hides the file too: an *os.File writes itself through a
+	// buffer of its own, which CopyBuffer would let it do.
+	if _, err = io.CopyBuffer(io.MultiWriter(&digester, &kept), contextReader(ctx, file), buffer); err != nil {
 		return "", nil, err
 	}
 	return digester.Sum(), kept.bytes, nil
@@ -448,11 +452,11 @@ type readerFunc func(p []byte) (int, error)
 
 func (read readerFunc) Read(p []byte) (int, error) { return read(p) }
 
-// stoppable returns source asking ctx before each read, so a read of any size
-// stops within one read of a cancel. The OpenAPI compiler's doctree holds the
-// same reader for its parser; neither package may import the other, and a
+// contextReader returns source asking ctx before each read, so a read of any
+// size stops within one read of a cancel. The OpenAPI compiler's doctree holds
+// the same reader for its parser; neither package may import the other, and a
 // type this small earns no package beneath both.
-func stoppable(ctx context.Context, source io.Reader) io.Reader {
+func contextReader(ctx context.Context, source io.Reader) io.Reader {
 	return readerFunc(func(p []byte) (int, error) {
 		if err := ctx.Err(); err != nil {
 			return 0, err

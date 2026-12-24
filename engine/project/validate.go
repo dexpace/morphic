@@ -16,14 +16,14 @@ import (
 	"github.com/dexpace/morphic/pathquote"
 )
 
-// ErrRootsShared reports two targets whose output roots are one directory, or
-// one inside the other, under the path fold.
-var ErrRootsShared = errors.New("two targets share an output root")
+// ErrOverlappingRoots reports two targets whose output roots are one
+// directory, or one inside the other, under the path fold.
+var ErrOverlappingRoots = errors.New("two targets have overlapping output roots")
 
 // Validate holds a project to what every run needs of one, however it was
 // built (docs/emitters/contract/project.md): every key passes
 // TargetKey.Validate, every Output is non-empty and absolute, every Options a
-// JSON object, and no two roots are shared, which wraps ErrRootsShared. Keys
+// JSON object, and no two roots overlap, which wraps ErrOverlappingRoots. Keys
 // are walked in byte order, and the roots then in order of their folded
 // segments, so the first refusal is one on every run. Plan is not refused
 // here: Build reports a policy's faults.
@@ -49,8 +49,8 @@ type keyedRoot struct {
 // checkRoots refuses two targets of project whose roots are one directory or
 // one inside the other. Sorted by their folded segments, a root holding
 // another sorts before it, and every root between the two shares it as a
-// prefix, so comparing each root with the one before it finds a shared pair
-// wherever one exists, in n log n rather than n² comparisons. keys are in
+// prefix, so comparing each root with the one before it finds an overlapping
+// pair wherever one exists, in n log n rather than n² comparisons. keys are in
 // byte order, which the stable sort keeps among equal roots.
 func checkRoots(project Project, keys []emitters.TargetKey) error {
 	roots := make([]keyedRoot, 0, len(keys))
@@ -59,13 +59,13 @@ func checkRoots(project Project, keys []emitters.TargetKey) error {
 	}
 	slices.SortStableFunc(roots, func(a, b keyedRoot) int { return slices.Compare(a.segments, b.segments) })
 	for index := 1; index < len(roots); index++ {
-		holder, held := roots[index-1], roots[index]
-		if !isPrefix(holder.segments, held.segments) {
+		outer, inner := roots[index-1], roots[index]
+		if !isPrefix(outer.segments, inner.segments) {
 			continue
 		}
-		first, second := min(holder.key, held.key), max(holder.key, held.key)
+		first, second := min(outer.key, inner.key), max(outer.key, inner.key)
 		return fmt.Errorf("project: targets %q and %q, at %s and %s: %w", first, second,
-			pathquote.Quote(project.Targets[first].Output), pathquote.Quote(project.Targets[second].Output), ErrRootsShared)
+			pathquote.Quote(project.Targets[first].Output), pathquote.Quote(project.Targets[second].Output), ErrOverlappingRoots)
 	}
 	return nil
 }

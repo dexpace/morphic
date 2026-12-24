@@ -5,7 +5,7 @@ package options
 
 import (
 	"bytes"
-	stdencoding "encoding"
+	"encoding"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -23,8 +23,8 @@ import (
 var (
 	jsonMarshalerType   = reflect.TypeFor[json.Marshaler]()
 	jsonMarshalerToType = reflect.TypeFor[json.MarshalerTo]()
-	textAppenderType    = reflect.TypeFor[stdencoding.TextAppender]()
-	textMarshalerType   = reflect.TypeFor[stdencoding.TextMarshaler]()
+	textAppenderType    = reflect.TypeFor[encoding.TextAppender]()
+	textMarshalerType   = reflect.TypeFor[encoding.TextMarshaler]()
 	jsontextValueType   = reflect.TypeFor[jsontext.Value]()
 )
 
@@ -47,11 +47,11 @@ type encodedValue struct {
 func (v *encodedValue) isObject() bool { return v.encoded.Kind() == '{' }
 
 // defaultChange is a default two decodes hold differently, or one holds alone:
-// at, a value either encoding holds at its pointer, and how the report
+// pointer, a value either encoding holds at its pointer, and how the report
 // describes each decode's, before under the stated version's defaults and after
 // under the last's.
 type defaultChange struct {
-	at            *encodedValue
+	pointer       *encodedValue
 	before, after string
 }
 
@@ -61,18 +61,18 @@ type defaultChange struct {
 // over the last version's, so a setting the configuration writes is alike in
 // both and only a default that moved differs. A value that does not encode is
 // an error rather than a report with a hole.
-func upgradeReport[T any](stated, current T, versionStated, last int, behindCode string) ([]ir.Diagnostic, error) {
+func upgradeReport[T any](stated, current T, versionStated, lastVersion int, behindCode string) ([]ir.Diagnostic, error) {
 	before, beforeErr := encode(stated)
 	after, afterErr := encode(current)
 	if err := errors.Join(beforeErr, afterErr); err != nil {
 		return nil, fmt.Errorf("upgrade report from options version %d: %w", versionStated, err)
 	}
-	return reportBetween(before, after, versionStated, last, behindCode)
+	return reportBetween(before, after, versionStated, lastVersion, behindCode)
 }
 
 // reportBetween compares before and after and writes one info finding coded
 // behindCode for each default they hold differently.
-func reportBetween(before, after *encoding, versionStated, last int, behindCode string) ([]ir.Diagnostic, error) {
+func reportBetween(before, after *typedEncoding, versionStated, lastVersion int, behindCode string) ([]ir.Diagnostic, error) {
 	changes, err := changesBetween(before, after)
 	if err != nil {
 		return nil, fmt.Errorf("upgrade report from options version %d: %w", versionStated, err)
@@ -81,15 +81,15 @@ func reportBetween(before, after *encoding, versionStated, last int, behindCode 
 	for _, change := range changes {
 		diagnostics = append(diagnostics, ir.NewDiagnostic(ir.SeverityInfo, behindCode,
 			fmt.Sprintf("%s: %s at options version %d, the one stated, and %s at version %d, the current one",
-				pathquote.Quote(change.at.pointerTail()), change.before, versionStated, change.after, last),
+				pathquote.Quote(change.pointer.pointerTail()), change.before, versionStated, change.after, lastVersion),
 			ir.Provenance{Source: ir.NoSource}))
 	}
 	return diagnostics, nil
 }
 
-// encoding is a configuration encoded once, with the concrete Go struct each
-// of its struct objects was written from, in ascending order of offset.
-type encoding struct {
+// typedEncoding is a configuration encoded once, with the concrete Go struct
+// each of its struct objects was written from, in ascending order of offset.
+type typedEncoding struct {
 	text  []byte
 	types []writtenType
 }
@@ -103,16 +103,16 @@ type writtenType struct {
 
 // typeRecorder records concrete Go struct values as json.Marshal writes them.
 type typeRecorder struct {
-	written     *encoding
+	written     *typedEncoding
 	customDepth int
 }
 
 // encode encodes value deterministically, recording each struct value written.
-func encode(value any) (*encoding, error) {
+func encode(value any) (*typedEncoding, error) {
 	if err := checkSupportedValue(value); err != nil {
 		return nil, err
 	}
-	recorder := typeRecorder{written: &encoding{}}
+	recorder := typeRecorder{written: &typedEncoding{}}
 	recordType := json.MarshalToFunc(recorder.marshal)
 	text, err := json.Marshal(value, json.Deterministic(true), json.WithMarshalers(recordType))
 	if err != nil {
@@ -145,8 +145,8 @@ func (r *typeRecorder) marshal(encoder *jsontext.Encoder, element any) error {
 // marshalCustom runs a value's MarshalJSONTo under customDepth so any inner
 // json.MarshalEncode calls record nothing. If MarshalJSONTo declines with
 // errors.ErrUnsupported, the fallback representation is recorded using
-// implementsNonToMarshaler so another custom marshaler stays opaque while a
-// plain struct keeps its concrete value.
+// implementsNonStreamingMarshaler so another custom marshaler stays opaque
+// while a plain struct keeps its concrete value.
 func (r *typeRecorder) marshalCustom(
 	encoder *jsontext.Encoder,
 	marshaler json.MarshalerTo,
@@ -163,7 +163,7 @@ func (r *typeRecorder) marshalCustom(
 	if !errors.Is(err, errors.ErrUnsupported) {
 		return err
 	}
-	r.written.record(offset, structSnapshot(value, implementsNonToMarshaler))
+	r.written.record(offset, structSnapshot(value, implementsNonStreamingMarshaler))
 	return errors.ErrUnsupported
 }
 
@@ -172,7 +172,7 @@ func (r *typeRecorder) marshalCustom(
 // member the encoder wrote, saw to be empty and took back, as omitempty does;
 // an entry at offset is overwritten by what took its place, or by the value a
 // pointer or interface recorded there holds.
-func (e *encoding) record(offset int64, concrete reflect.Value) {
+func (e *typedEncoding) record(offset int64, concrete reflect.Value) {
 	kept := len(e.types)
 	for kept > 0 && e.types[kept-1].offset > offset {
 		kept--
@@ -200,12 +200,12 @@ func structSnapshot(value reflect.Value, isCustom func(reflect.Type) bool) refle
 // custom JSON or text marshaler interface.
 func implementsMarshaler(valueType reflect.Type) bool {
 	return reflect.PointerTo(valueType).Implements(jsonMarshalerToType) ||
-		implementsNonToMarshaler(valueType)
+		implementsNonStreamingMarshaler(valueType)
 }
 
-// implementsNonToMarshaler reports whether valueType or its pointer implements
-// a custom JSON or text marshaler other than json.MarshalerTo.
-func implementsNonToMarshaler(valueType reflect.Type) bool {
+// implementsNonStreamingMarshaler reports whether valueType or its pointer
+// implements a custom JSON or text marshaler other than json.MarshalerTo.
+func implementsNonStreamingMarshaler(valueType reflect.Type) bool {
 	pointer := reflect.PointerTo(valueType)
 	return pointer.Implements(jsonMarshalerType) ||
 		pointer.Implements(textAppenderType) ||
@@ -216,7 +216,7 @@ func implementsNonToMarshaler(valueType reflect.Type) bool {
 // holds the configuration as an object holds its one member: an object member
 // by member, and anything else whole. The decoder keeps the stack, so a value's
 // depth costs no call depth and no object is read twice.
-func (e *encoding) tree(layouts layoutCache) (*encodedValue, error) {
+func (e *typedEncoding) tree(layouts layoutCache) (*encodedValue, error) {
 	// The encoder refused a name twice, so the decoder keeps no set of names.
 	decoder := jsontext.NewDecoder(bytes.NewReader(e.text), jsontext.AllowDuplicateNames(true))
 	types := e.types
@@ -296,7 +296,7 @@ func (v *encodedValue) rawFallbackKeys(layouts layoutCache) (map[string]struct{}
 		return nil, nil
 	}
 	layout := layouts.forType(v.concrete.Type())
-	if !layout.fallbackIsRaw {
+	if !layout.fallbackIsJSONValue {
 		return nil, nil
 	}
 	field, present := fieldByPath(v.concrete, layout.fallbackPath)
@@ -361,18 +361,18 @@ func (v *encodedValue) sortMembers() {
 	slices.SortFunc(v.members, func(a, b *encodedValue) int { return strings.Compare(a.name, b.name) })
 }
 
-// fieldSpec is the Go type, number-stringification rule, and omission rule of
-// one JSON struct member.
-type fieldSpec struct {
+// fieldEncoding is the Go type, number-stringification rule, and omission rule
+// of one JSON struct member.
+type fieldEncoding struct {
 	goType    reflect.Type
 	stringify bool
 	omittable bool
 }
 
 // promotedField is one visible JSON member of a struct, with its field index
-// path from the root struct and its value spec.
+// path from the root struct and its value encoding.
 type promotedField struct {
-	spec     fieldSpec
+	encoding fieldEncoding
 	path     []int
 	explicit bool
 }
@@ -381,13 +381,13 @@ type promotedField struct {
 // dominant embedded fallback path (jsontext.Value or string-keyed map) of a Go
 // struct type under encoding/json/v2's level-by-level dominance rules.
 type structLayout struct {
-	fields        map[string]promotedField
-	fallbackPath  []int
-	fallbackIsRaw bool
+	fields              map[string]promotedField
+	fallbackPath        []int
+	fallbackIsJSONValue bool
 }
 
 // layoutCache caches resolved struct layouts by Go type within one report pass
-// so encoding stays immutable across concurrent ReportBetween calls.
+// so typedEncoding stays immutable across concurrent ReportBetween calls.
 type layoutCache map[reflect.Type]structLayout
 
 // forType returns the resolved JSON struct layout for structType, computing
@@ -402,11 +402,11 @@ func (c layoutCache) forType(structType reflect.Type) structLayout {
 }
 
 // reportCache caches resolved struct layouts and zero-value MarshalerTo probe
-// results within one report pass so encoding stays immutable across concurrent
-// ReportBetween calls.
+// results within one report pass so typedEncoding stays immutable across
+// concurrent ReportBetween calls.
 type reportCache struct {
-	layouts         layoutCache
-	decliningZeroes map[reflect.Type]bool
+	layouts                 layoutCache
+	zeroDeclinesMarshalerTo map[reflect.Type]bool
 }
 
 // probeZeroMarshalerTo reports whether a zero value of goType, which must
@@ -414,7 +414,7 @@ type reportCache struct {
 // errors.ErrUnsupported without mutating the encoder, caching the result per
 // type for the report pass.
 func (c *reportCache) probeZeroMarshalerTo(goType reflect.Type) (bool, error) {
-	if declines, cached := c.decliningZeroes[goType]; cached {
+	if declines, cached := c.zeroDeclinesMarshalerTo[goType]; cached {
 		return declines, nil
 	}
 	encoder := jsontext.NewEncoder(io.Discard)
@@ -430,30 +430,30 @@ func (c *reportCache) probeZeroMarshalerTo(goType reflect.Type) (bool, error) {
 		}
 		declines = true
 	}
-	if c.decliningZeroes == nil {
-		c.decliningZeroes = make(map[reflect.Type]bool)
+	if c.zeroDeclinesMarshalerTo == nil {
+		c.zeroDeclinesMarshalerTo = make(map[reflect.Type]bool)
 	}
-	c.decliningZeroes[goType] = declines
+	c.zeroDeclinesMarshalerTo[goType] = declines
 	return declines, nil
 }
 
-// typeNode is one struct visited along a specific embedding path during layout
-// resolution. visitChildren is false once structType has already been seen,
-// stopping cycles and exponential diamond walks while still visiting direct
-// fields so same-depth diamond duplicates cancel.
-type typeNode struct {
+// embeddedStruct is one struct visited along a specific embedding path during
+// layout resolution. visitChildren is false once structType has already been
+// seen, stopping cycles and exponential diamond walks while still visiting
+// direct fields so same-depth diamond duplicates cancel.
+type embeddedStruct struct {
 	structType    reflect.Type
 	path          []int
 	visitChildren bool
 }
 
-// layerFallback records how many embedded fallback fields an embedding depth
-// declared and the fallback's field path and kind (raw jsontext.Value or map).
+// depthFallback records how many embedded fallback fields an embedding depth
+// declared and the fallback's field path and kind (jsontext.Value or map).
 // Two fallbacks at the same depth cancel each other and shadow deeper ones.
-type layerFallback struct {
-	path  []int
-	count int
-	isRaw bool
+type depthFallback struct {
+	path        []int
+	count       int
+	isJSONValue bool
 }
 
 // parsedField is the tag classification of one direct Go struct field.
@@ -465,84 +465,85 @@ type parsedField struct {
 	omittable bool
 }
 
-// position is a place the report's walk visits, by what each encoding holds
+// valuePair is a place the report's walk visits, by what each encoding holds
 // there, nil where it holds nothing. beforeZero and afterZero hold the Go type,
 // stringify rule, and omission rule of the zero an absent side left out from
-// its enclosing struct, or the zero fieldSpec when that side holds no default.
-type position struct {
+// its enclosing struct, or the zero fieldEncoding when that side holds no
+// default.
+type valuePair struct {
 	before, after         *encodedValue
-	beforeZero, afterZero fieldSpec
+	beforeZero, afterZero fieldEncoding
 }
 
 // changesBetween returns each default before and after hold differently, or one
 // of them alone, in the report's order: by pointer, segment by segment, each
 // unescaped segment by its bytes. It walks both trees once, in step, on a stack
 // of its own.
-func changesBetween(before, after *encoding) ([]defaultChange, error) {
+func changesBetween(before, after *typedEncoding) ([]defaultChange, error) {
 	cache := reportCache{layouts: make(layoutCache)}
 	beforeTree, beforeErr := before.tree(cache.layouts)
 	afterTree, afterErr := after.tree(cache.layouts)
 	var changes []defaultChange
-	pending := position{before: beforeTree, after: afterTree}.appendMembers(
+	pending := valuePair{before: beforeTree, after: afterTree}.appendMembers(
 		nil, cache.layouts, beforeTree.concrete, afterTree.concrete,
 	)
 	// One error ends the walk, wherever it came from: a tree's never does, since
 	// the encoder's text decodes, and a zero that does not encode does.
 	err := errors.Join(beforeErr, afterErr)
 	for err == nil && len(pending) > 0 {
-		at := pending[len(pending)-1]
+		pair := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
-		pending, changes, err = at.visit(pending, changes, &cache)
+		pending, changes, err = pair.visit(pending, changes, &cache)
 	}
 	return changes, err
 }
 
-// visit either expands at into its members on pending or appends a whole-value
+// visit either expands p into its members on pending or appends a whole-value
 // defaultChange to changes when both sides differ.
-func (at position) visit(
-	pending []position,
+func (p valuePair) visit(
+	pending []valuePair,
 	changes []defaultChange,
 	cache *reportCache,
-) ([]position, []defaultChange, error) {
-	if at.before != nil && at.after != nil {
-		if at.before.isObject() && at.after.isObject() {
-			return at.appendMembers(pending, cache.layouts, at.before.concrete, at.after.concrete), changes, nil
+) ([]valuePair, []defaultChange, error) {
+	if p.before != nil && p.after != nil {
+		if p.before.isObject() && p.after.isObject() {
+			return p.appendMembers(pending, cache.layouts, p.before.concrete, p.after.concrete), changes, nil
 		}
-		if !bytes.Equal(at.before.encoded, at.after.encoded) {
+		if !bytes.Equal(p.before.encoded, p.after.encoded) {
 			changes = append(changes, defaultChange{
-				at:     at.before,
-				before: describeDefault(at.before.encoded),
-				after:  describeDefault(at.after.encoded),
+				pointer: p.before,
+				before:  describeDefault(p.before.encoded),
+				after:   describeDefault(p.after.encoded),
 			})
 		}
 		return pending, changes, nil
 	}
-	return at.visitOneSided(pending, changes, cache)
+	return p.visitOneSided(pending, changes, cache)
 }
 
-// visitOneSided resolves a position where exactly one encoding holds a value:
+// visitOneSided resolves a valuePair where exactly one encoding holds a value:
 // walking member by member when the present side is a non-empty object and the
 // absent side is an omitted struct, absent default, or empty object, or
 // comparing the two values whole otherwise.
-func (at position) visitOneSided(
-	pending []position,
+func (p valuePair) visitOneSided(
+	pending []valuePair,
 	changes []defaultChange,
 	cache *reportCache,
-) ([]position, []defaultChange, error) {
-	present, absentZero := at.before, at.afterZero
+) ([]valuePair, []defaultChange, error) {
+	present, absentZero := p.before, p.afterZero
 	if present == nil {
-		present, absentZero = at.after, at.beforeZero
+		present, absentZero = p.after, p.beforeZero
 	}
 	if len(present.members) > 0 {
 		if absentZero.goType == nil {
-			return at.appendOneSidedMembers(pending, cache.layouts, reflect.Value{}), changes, nil
+			return p.appendOneSidedMembers(pending, cache.layouts, reflect.Value{}), changes, nil
 		}
 		structValue, isStruct, err := cache.omittedStructValue(absentZero.goType)
 		if err != nil {
 			return nil, nil, err
 		}
 		if isStruct {
-			return at.appendOneSidedMembers(pending, cache.layouts, structValue), changes, nil
+			return p.appendOneSidedMembers(pending, cache.layouts, structValue), changes, nil
 		}
 	}
 	absentEncoded, err := zeroValue(absentZero)
@@ -550,48 +551,48 @@ func (at position) visitOneSided(
 		return nil, nil, err
 	}
 	if len(present.members) > 0 && (len(absentEncoded) == 0 || string(absentEncoded) == "{}") {
-		return at.appendOneSidedMembers(pending, cache.layouts, reflect.Value{}), changes, nil
+		return p.appendOneSidedMembers(pending, cache.layouts, reflect.Value{}), changes, nil
 	}
 	if bytes.Equal(absentEncoded, present.encoded) {
 		return pending, changes, nil
 	}
 	beforeEncoded, afterEncoded := present.encoded, absentEncoded
-	if at.before == nil {
+	if p.before == nil {
 		beforeEncoded, afterEncoded = absentEncoded, present.encoded
 	}
 	changes = append(changes, defaultChange{
-		at:     present,
-		before: describeDefault(beforeEncoded),
-		after:  describeDefault(afterEncoded),
+		pointer: present,
+		before:  describeDefault(beforeEncoded),
+		after:   describeDefault(afterEncoded),
 	})
 	return pending, changes, nil
 }
 
 // appendOneSidedMembers appends the present side's members to pending,
 // supplying absentStruct as the omitted struct context for the missing side.
-func (at position) appendOneSidedMembers(
-	pending []position,
+func (p valuePair) appendOneSidedMembers(
+	pending []valuePair,
 	layouts layoutCache,
 	absentStruct reflect.Value,
-) []position {
-	if at.before == nil {
-		return at.appendMembers(pending, layouts, absentStruct, reflect.Value{})
+) []valuePair {
+	if p.before == nil {
+		return p.appendMembers(pending, layouts, absentStruct, reflect.Value{})
 	}
-	return at.appendMembers(pending, layouts, reflect.Value{}, absentStruct)
+	return p.appendMembers(pending, layouts, reflect.Value{}, absentStruct)
 }
 
-// appendMembers appends to pending the positions beneath at, one for each
+// appendMembers appends to pending the valuePairs beneath p, one for each
 // member name either encoding's object holds there, in descending byte order,
 // so the walk's stack visits them ascending.
-func (at position) appendMembers(
-	pending []position,
+func (p valuePair) appendMembers(
+	pending []valuePair,
 	layouts layoutCache,
 	beforeStruct, afterStruct reflect.Value,
-) []position {
-	before, after := at.before.objectMembers(), at.after.objectMembers()
+) []valuePair {
+	before, after := p.before.objectMembers(), p.after.objectMembers()
 	first := len(pending)
 	for len(before) > 0 || len(after) > 0 {
-		var next position
+		var next valuePair
 		order := memberOrder(before, after)
 		if order <= 0 {
 			next.before, before = before[0], before[1:]
@@ -600,9 +601,9 @@ func (at position) appendMembers(
 			next.after, after = after[0], after[1:]
 		}
 		if next.before == nil {
-			next.beforeZero = omittedFieldSpec(layouts, beforeStruct, next.after.name)
+			next.beforeZero = omittedFieldEncoding(layouts, beforeStruct, next.after.name)
 		} else if next.after == nil {
-			next.afterZero = omittedFieldSpec(layouts, afterStruct, next.before.name)
+			next.afterZero = omittedFieldEncoding(layouts, afterStruct, next.before.name)
 		}
 		pending = append(pending, next)
 	}
@@ -623,21 +624,21 @@ func memberOrder(before, after []*encodedValue) int {
 	}
 }
 
-// omittedFieldSpec returns the fieldSpec of the zero that structValue left out
-// for member name, or the zero fieldSpec when structValue is invalid or has no
-// present struct field named name.
-func omittedFieldSpec(layouts layoutCache, structValue reflect.Value, name string) fieldSpec {
+// omittedFieldEncoding returns the fieldEncoding of the zero that structValue
+// left out for member name, or the zero fieldEncoding when structValue is
+// invalid or has no present struct field named name.
+func omittedFieldEncoding(layouts layoutCache, structValue reflect.Value, name string) fieldEncoding {
 	if !structValue.IsValid() {
-		return fieldSpec{}
+		return fieldEncoding{}
 	}
 	promoted, ok := layouts.forType(structValue.Type()).fields[name]
 	if !ok {
-		return fieldSpec{}
+		return fieldEncoding{}
 	}
 	if _, present := fieldByPath(structValue, promoted.path); !present {
-		return fieldSpec{}
+		return fieldEncoding{}
 	}
-	return promoted.spec
+	return promoted.encoding
 }
 
 // omittedStructValue resolves the zero Go struct value of goType when it
@@ -650,7 +651,7 @@ func (c *reportCache) omittedStructValue(goType reflect.Type) (reflect.Value, bo
 	if !implementsMarshaler(goType) {
 		return reflect.Zero(goType), true, nil
 	}
-	if implementsNonToMarshaler(goType) {
+	if implementsNonStreamingMarshaler(goType) {
 		return reflect.Value{}, false, nil
 	}
 	declines, err := c.probeZeroMarshalerTo(goType)
@@ -660,69 +661,69 @@ func (c *reportCache) omittedStructValue(goType reflect.Type) (reflect.Value, bo
 	return reflect.Zero(goType), true, nil
 }
 
-// resolveStructType resolves root's visible JSON struct fields layer by layer
+// resolveStructType resolves root's visible JSON struct fields depth by depth
 // under Go 1.27 encoding/json/v2's rules: shallower depth shadows deeper,
 // same-depth conflicts resolve to a unique explicit tag or cancel, and
 // visitChildren with a shared seen set stops cycles and diamond blowup while
 // preserving multi-level diamond cancellation.
 func resolveStructType(root reflect.Type) structLayout {
 	layout := structLayout{fields: make(map[string]promotedField)}
-	settled := make(map[string]bool)
+	resolvedNames := make(map[string]bool)
 	seen := map[reflect.Type]bool{root: true}
-	var fallbackSettled bool
-	currentLayer := []typeNode{{structType: root, visitChildren: true}}
-	for len(currentLayer) > 0 {
-		var nextLayer []typeNode
-		var fallback layerFallback
+	var fallbackResolved bool
+	currentDepth := []embeddedStruct{{structType: root, visitChildren: true}}
+	for len(currentDepth) > 0 {
+		var nextDepth []embeddedStruct
+		var fallback depthFallback
 		candidates := make(map[string][]promotedField)
-		for _, node := range currentLayer {
-			nextLayer = scanStructNode(node, settled, seen, candidates, nextLayer, &fallback)
+		for _, entry := range currentDepth {
+			nextDepth = scanStructNode(entry, resolvedNames, seen, candidates, nextDepth, &fallback)
 		}
-		if !fallbackSettled && fallback.count > 0 {
-			fallbackSettled = true
+		if !fallbackResolved && fallback.count > 0 {
+			fallbackResolved = true
 			if fallback.count == 1 {
 				layout.fallbackPath = fallback.path
-				layout.fallbackIsRaw = fallback.isRaw
+				layout.fallbackIsJSONValue = fallback.isJSONValue
 			}
 		}
 		for name, group := range candidates {
-			settled[name] = true
-			if chosen, ok := dominantField(group); ok {
-				layout.fields[name] = chosen
+			resolvedNames[name] = true
+			if dominant, ok := dominantField(group); ok {
+				layout.fields[name] = dominant
 			}
 		}
-		currentLayer = nextLayer
+		currentDepth = nextDepth
 	}
 	return layout
 }
 
 // scanStructNode inspects one struct's direct fields, recording non-embedded
-// candidates not yet settled at a shallower depth and enqueuing embedded
-// structs onto nextLayer.
+// candidates not yet resolved at a shallower depth and enqueuing embedded
+// structs onto nextDepth.
 func scanStructNode(
-	node typeNode,
-	settled map[string]bool,
+	entry embeddedStruct,
+	resolvedNames map[string]bool,
 	seen map[reflect.Type]bool,
 	candidates map[string][]promotedField,
-	nextLayer []typeNode,
-	fallback *layerFallback,
-) []typeNode {
-	for i := range node.structType.NumField() {
-		field := node.structType.Field(i)
+	nextDepth []embeddedStruct,
+	fallback *depthFallback,
+) []embeddedStruct {
+	for i := range entry.structType.NumField() {
+		field := entry.structType.Field(i)
 		parsed, keep := parseJSONField(field)
 		if !keep {
 			continue
 		}
 		if parsed.embedded {
-			nextLayer = enqueueEmbedded(node, i, field, seen, nextLayer, fallback)
+			nextDepth = enqueueEmbedded(entry, i, field, seen, nextDepth, fallback)
 			continue
 		}
-		if settled[parsed.name] {
+		if resolvedNames[parsed.name] {
 			continue
 		}
 		candidates[parsed.name] = append(candidates[parsed.name], promotedField{
-			path: append(slices.Clip(node.path), i),
-			spec: fieldSpec{
+			path: append(slices.Clip(entry.path), i),
+			encoding: fieldEncoding{
 				goType:    field.Type,
 				stringify: parsed.stringify,
 				omittable: parsed.omittable,
@@ -730,7 +731,7 @@ func scanStructNode(
 			explicit: parsed.explicit,
 		})
 	}
-	return nextLayer
+	return nextDepth
 }
 
 // parseJSONField classifies one struct field under encoding/json/v2's tag
@@ -763,40 +764,40 @@ func parseJSONField(field reflect.StructField) (parsedField, bool) {
 
 // enqueueEmbedded handles an embedded field: counting exported embedded
 // fallbacks regardless of visitChildren and enqueuing embedded structs onto
-// nextLayer when node.visitChildren holds, matching encoding/json/v2's BFS
+// nextDepth when entry.visitChildren holds, matching encoding/json/v2's BFS
 // rules.
 func enqueueEmbedded(
-	node typeNode,
+	entry embeddedStruct,
 	index int,
 	field reflect.StructField,
 	seen map[reflect.Type]bool,
-	nextLayer []typeNode,
-	fallback *layerFallback,
-) []typeNode {
+	nextDepth []embeddedStruct,
+	fallback *depthFallback,
+) []embeddedStruct {
 	fieldType := indirectType(field.Type)
 	switch {
 	case fieldType.Kind() == reflect.Struct && !implementsMarshaler(fieldType):
-		if node.visitChildren {
-			nextLayer = append(nextLayer, typeNode{
+		if entry.visitChildren {
+			nextDepth = append(nextDepth, embeddedStruct{
 				structType:    fieldType,
-				path:          append(slices.Clip(node.path), index),
+				path:          append(slices.Clip(entry.path), index),
 				visitChildren: !seen[fieldType],
 			})
 		}
 		seen[fieldType] = true
 	case !field.IsExported():
-		return nextLayer
+		return nextDepth
 	case fieldType == jsontextValueType:
 		fallback.count++
-		fallback.isRaw = true
-		fallback.path = append(slices.Clip(node.path), index)
+		fallback.isJSONValue = true
+		fallback.path = append(slices.Clip(entry.path), index)
 	case fieldType.Kind() == reflect.Map && fieldType.Key().Kind() == reflect.String &&
 		!implementsMarshaler(fieldType.Key()):
 		fallback.count++
-		fallback.isRaw = false
-		fallback.path = append(slices.Clip(node.path), index)
+		fallback.isJSONValue = false
+		fallback.path = append(slices.Clip(entry.path), index)
 	}
-	return nextLayer
+	return nextDepth
 }
 
 // dominantField picks the unique winning field among same-depth candidates:
@@ -805,16 +806,16 @@ func dominantField(candidates []promotedField) (promotedField, bool) {
 	if len(candidates) == 1 {
 		return candidates[0], true
 	}
-	var chosen promotedField
+	var dominant promotedField
 	var explicitCount int
 	for _, candidate := range candidates {
 		if candidate.explicit {
-			chosen = candidate
+			dominant = candidate
 			explicitCount++
 		}
 	}
 	if explicitCount == 1 {
-		return chosen, true
+		return dominant, true
 	}
 	return promotedField{}, false
 }
@@ -839,7 +840,7 @@ func fieldByPath(structValue reflect.Value, path []int) (reflect.Value, bool) {
 // zeroValue returns the encoded JSON form of zero's type when left out from an
 // enclosing struct, or nil (no default) when zero carries no type or is an
 // omittable field whose zero encodes as JSON null.
-func zeroValue(zero fieldSpec) (jsontext.Value, error) {
+func zeroValue(zero fieldEncoding) (jsontext.Value, error) {
 	if zero.goType == nil {
 		return nil, nil
 	}

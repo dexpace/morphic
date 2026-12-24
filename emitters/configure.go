@@ -59,7 +59,7 @@ func (r *Registry) Configure(key TargetKey, raw []byte) (Bound, []ir.Diagnostic,
 	// checked and returned.
 	diags = copyDiagnostics(diags)
 	if err != nil {
-		return Bound{}, nil, targetsOwnError(key, err)
+		return Bound{}, nil, wrapTargetError(key, err)
 	}
 	if isNilTarget(generator) {
 		return Bound{}, nil, contractf("emitters: configure %s: Configure returned a nil generator and no error", key)
@@ -81,16 +81,16 @@ func (r *Registry) Configure(key TargetKey, raw []byte) (Bound, []ir.Diagnostic,
 	return Bound{key: key, generator: generator, configuration: configuration}, diags, nil
 }
 
-// targetsOwnError returns what Configure reports for err, the target keyed
-// key's own error: err wrapped with the key, or, where wrapFault finds one, a
-// breach naming the fault and quoting err's text without wrapping err, so the
-// breach carries no sentinel the target claimed. Finding a fault runs err's Is
-// and Unwrap, and quoting err its Error, so each runs behind a barrier, and a
-// panic there is a breach too.
-func targetsOwnError(key TargetKey, err error) error {
+// wrapTargetError returns what Configure reports for err, the target keyed
+// key's own error: err wrapped with the key, or, where wrappingFault finds
+// one, a breach naming the fault and quoting err's text without wrapping err,
+// so the breach carries no sentinel the target claimed. Finding a fault runs
+// err's Is and Unwrap, and quoting err its Error, so each runs behind a
+// barrier, and a panic there is a breach too.
+func wrapTargetError(key TargetKey, err error) error {
 	var fault, text string
 	if caught := barrier.Catch(func() {
-		if fault = wrapFault(err); fault != "" {
+		if fault = wrappingFault(err); fault != "" {
 			text = err.Error()
 		}
 	}); caught != nil {
@@ -105,12 +105,12 @@ func targetsOwnError(key TargetKey, err error) error {
 	return fmt.Errorf("emitters: configure %s: %w", key, err)
 }
 
-// wrapFault says why a target's error may not be wrapped, or "" where it may:
-// it wraps more errors than maxErrorsWrapped, or carries under errors.Is one of
-// the sentinels only the registry assigns, ErrContract named first. The count
-// comes first, since errors.Is bounds no chain: over one that never ends it
-// hangs or overflows the stack, which no barrier recovers.
-func wrapFault(err error) string {
+// wrappingFault says why a target's error may not be wrapped, or "" where it
+// may: it wraps more errors than maxErrorsWrapped, or carries under errors.Is
+// one of the sentinels only the registry assigns, ErrContract named first. The
+// count comes first, since errors.Is bounds no chain: over one that never ends
+// it hangs or overflows the stack, which no barrier recovers.
+func wrappingFault(err error) string {
 	switch {
 	case !wrapsAtMost(err, maxErrorsWrapped):
 		return fmt.Sprintf("wrapping more than %d errors", maxErrorsWrapped)
@@ -175,16 +175,16 @@ func checkUpgradeReport(key TargetKey, diags []ir.Diagnostic) error {
 			return fmt.Errorf("diagnostic %d is coded %s, outside %s, where the upgrade report is the target's own",
 				index, quoteBounded(diag.Code), namespace)
 		}
-		if node, named := nodeNamed(diag); named {
+		if node, named := firstNamedNode(diag); named {
 			return fmt.Errorf("diagnostic %d names node %s, but configuring reads no document", index, quoteBounded(node))
 		}
 	}
 	return nil
 }
 
-// nodeNamed returns the node diag's own provenance names, or else the first a
-// related entry's names, and whether any does.
-func nodeNamed(diag ir.Diagnostic) (string, bool) {
+// firstNamedNode returns the node diag's own provenance names, or else the
+// first a related entry's names, and whether any does.
+func firstNamedNode(diag ir.Diagnostic) (string, bool) {
 	if diag.Provenance.Node != "" {
 		return diag.Provenance.Node, true
 	}

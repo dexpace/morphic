@@ -388,7 +388,7 @@ The first line is the bytes read before the first `\n`, or all of them where non
 the bytes after that `\n`, to the next or to the end of those read, so a file of one line has none.
 `none`, and a value outside the three, is never marked. The write plan calls the same predicate on a
 file no manifest lists, reading no more of it than `MaxHeaderBytes` ([write /
-integrate](../write-integrate.md#a-file-is-judged-by-its-digest)), so what it reads of a file it
+integrate](../write-integrate.md#a-file-is-reconciled-by-its-digest)), so what it reads of a file it
 does not own is bounded. A checkout may move a marker within that read: a UTF-8 byte-order mark adds
 3 bytes before the first line, and `\r\n` line endings add 1, the `\r` ending the first line, before
 a marker on the second. So the checked call refuses a placement outside the three, the empty one
@@ -402,7 +402,7 @@ placement and quotes the marker. 1024 bytes holds a shebang line, of which Linux
 bytes, and a comment line after it with room to spare; a target whose first line runs longer, as
 minified output may, places its marker first or nowhere. What a line holds beside the marker is not
 checked. A file with no marker is still the generation's own, by its digest ([write /
-integrate](../write-integrate.md#a-file-is-judged-by-its-digest)).
+integrate](../write-integrate.md#a-file-is-reconciled-by-its-digest)).
 
 ## The codes a target reports
 

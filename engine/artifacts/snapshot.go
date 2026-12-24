@@ -13,41 +13,41 @@ import (
 	"github.com/dexpace/morphic/pathfold"
 )
 
-// entryKind is what stands at a name.
+// entryKind is what exists at a name.
 type entryKind uint8
 
-// The kinds of entry, and of what stands at a path a resolution reads.
+// The kinds of entry, and of what exists at a path a resolution reads.
 const (
 	kindNone entryKind = iota
 	kindFile
 	kindDirectory
 	// kindOther is an entry that is neither a regular file nor a directory: a
-	// symbolic link, a FIFO, a socket or a device. It is its owner's, and never
+	// symbolic link, a FIFO, a socket or a device. It is user-owned, and never
 	// read or read through.
 	kindOther
-	// kindFileAbove is a file where a directory of the path must be, and
-	// kindOtherAbove any other entry there: the path itself was not reached.
-	kindFileAbove
-	kindOtherAbove
+	// kindFileAncestor is a file where a directory of the path must be, and
+	// kindOtherAncestor any other entry there: the path itself was not reached.
+	kindFileAncestor
+	kindOtherAncestor
 )
 
-// narrowLevel names one of the progressively coarser keys by which matchEntry
+// matchLevel names one of the progressively coarser keys by which matchEntry
 // narrows a multi-entry fold bucket before falling back to a full scan.
-type narrowLevel int
+type matchLevel int
 
 const (
-	// narrowDecompose matches entries sharing a segment's canonical
-	// decomposition. It is the zero value so narrowing starts at the finest key.
-	narrowDecompose narrowLevel = iota
-	// narrowUpperDecompose matches entries sharing a segment's uppercased
+	// matchDecompose matches entries sharing a segment's canonical
+	// decomposition. It is the zero value so matching starts at the finest key.
+	matchDecompose matchLevel = iota
+	// matchUpperDecompose matches entries sharing a segment's uppercased
 	// decomposition, keeping "ß" and "ẞ" apart as $UpCase volumes do.
-	narrowUpperDecompose
-	// narrowSimpleFoldDecompose matches entries sharing a segment's
+	matchUpperDecompose
+	// matchSimpleFoldDecompose matches entries sharing a segment's
 	// simple-case-folded decomposition, joining single-rune folds such as
 	// 'ſ'/'s', 'ς'/'σ', 'µ'/'μ', 'ι'/'ι', 'ß'/'ẞ' and 'ı'/'i' while keeping
 	// "ß" apart from "ss".
-	narrowSimpleFoldDecompose
-	narrowCount
+	matchSimpleFoldDecompose
+	matchLevelCount
 )
 
 // entry is one name a directory's listing holds.
@@ -57,31 +57,32 @@ type entry struct {
 }
 
 // listing is one directory of the root as planning read it: its entries in
-// byte order of name, indexed by name and by fold, so a spelling is looked up
-// once and not by a scan, and joined to the listings above and beneath it, so
-// a path is walked by its segments alone, never spelling a prefix of it.
+// byte order of name, indexed by name and by fold, so a name is looked up once
+// and not by a scan, and linked to its parent and subdirectories, so a path is
+// walked by its segments alone, never spelling a prefix of it.
 type listing struct {
 	byName map[string]int
 	byFold map[string][]int
-	// byNarrow indexes each multi-entry fold key's candidates at each
-	// narrowing level, built lazily on first lookup.
-	byNarrow [narrowCount]map[string]map[string][]int
-	// joined holds, for a spelling no entry has but some entry folds as, the
-	// entry the volume joins it with, answering the one name with the other. A
-	// spelling it joins with none is not held.
-	joined map[string]int
-	// beneath holds the listing of each entry that is a directory planning read.
-	beneath map[int]*listing
-	// infos holds the FileInfo read for each entry askVolume compares against,
-	// so several spellings folding alike Lstat each candidate once.
-	infos map[int]fs.FileInfo
+	// byMatchLevel indexes each multi-entry fold key's candidates at each
+	// match level, built lazily on first lookup.
+	byMatchLevel [matchLevelCount]map[string]map[string][]int
+	// aliases holds, for a segment no entry has literally but some entry folds
+	// as, the entry index the volume resolves it to. A segment it resolves to
+	// none is not held.
+	aliases map[string]int
+	// subdirectories holds the listing of each entry that is a directory
+	// planning read.
+	subdirectories map[int]*listing
+	// lstatCache holds the FileInfo read for each entry resolveOnVolume
+	// compares against, so several colliding names Lstat each candidate once.
+	lstatCache map[int]fs.FileInfo
 	// parent is the listing this directory is an entry of, nil for the root.
 	parent *listing
-	// actual is the directory's path as the listings name it, "" the root's,
-	// and depth how many directories are above it.
-	actual  string
-	entries []entry
-	depth   int
+	// storedPath is the directory's path as the listings store it, "" the
+	// root's, and depth how many directories are above it.
+	storedPath string
+	entries    []entry
+	depth      int
 }
 
 // segmentFolder folds one path segment as a volume compares names.
@@ -103,8 +104,8 @@ func newListing(entries []entry, fold segmentFolder) *listing {
 	return indexed
 }
 
-// lookup returns the index of the entry the volume answers segment with: one
-// listed under that exact name, else the one the volume joins it with, else
+// lookup returns the index of the entry the volume resolves segment to: one
+// listed under that exact name, else the alias the volume resolves it to, else
 // none, as for a directory planning did not read, a nil listing.
 func (l *listing) lookup(segment string) (int, bool) {
 	if l == nil {
@@ -113,15 +114,14 @@ func (l *listing) lookup(segment string) (int, bool) {
 	if index, ok := l.byName[segment]; ok {
 		return index, true
 	}
-	index, ok := l.joined[segment]
+	index, ok := l.aliases[segment]
 	return index, ok
 }
 
-// names reports whether the entry lookup answers segment with is the name
-// segment spells (docs/emitters/write-integrate.md): the same bytes, or the
-// same decomposition. Two names in another letter case are two spellings on
-// every volume.
-func (l *listing) names(index int, segment string) bool {
+// canonicallyEquivalent reports whether the entry at index has the same bytes
+// or canonical decomposition as segment (docs/emitters/write-integrate.md).
+// Two names differing in letter case are collisions on every volume.
+func (l *listing) canonicallyEquivalent(index int, segment string) bool {
 	name := l.entries[index].name
 	return name == segment || pathfold.Decompose(name) == pathfold.Decompose(segment)
 }
@@ -138,22 +138,22 @@ func (l *listing) folds() map[string]bool {
 	return folds
 }
 
-// addBeneath joins the listing of the directory at index to l.
-func (l *listing) addBeneath(index int, beneath *listing) {
-	if l.beneath == nil {
-		l.beneath = make(map[int]*listing)
+// addSubdirectory attaches the listing of the subdirectory at index to l.
+func (l *listing) addSubdirectory(index int, child *listing) {
+	if l.subdirectories == nil {
+		l.subdirectories = make(map[int]*listing)
 	}
-	l.beneath[index] = beneath
-	beneath.parent, beneath.depth = l, l.depth+1
+	l.subdirectories[index] = child
+	child.parent, child.depth = l, l.depth+1
 }
 
-// foldsUnder returns, in byte order, each fold an entry of l takes that folded
-// has a child under: read off the entries, so the directories folding alike
-// each cost their own entries and not every child of the path they fold to.
-func (l *listing) foldsUnder(folded *foldedPath) []string {
+// foldsUnder returns, in byte order, each fold an entry of l takes that trie
+// has a child under: read off the entries, so colliding directories each cost
+// their own entries and not every child of the path they fold to.
+func (l *listing) foldsUnder(trie *foldTrie) []string {
 	var keys []string
 	for key := range l.byFold {
-		if _, ok := folded.childAt(key); ok {
+		if _, ok := trie.childAt(key); ok {
 			keys = append(keys, key)
 		}
 	}
@@ -161,34 +161,34 @@ func (l *listing) foldsUnder(folded *foldedPath) []string {
 	return keys
 }
 
-// narrowCandidates returns the indices among candidates (all under foldKey)
+// candidatesAtLevel returns the indices among candidates (all under foldKey)
 // whose entry name shares segment's key at level, indexing foldKey once on
 // first ask.
-func (l *listing) narrowCandidates(level narrowLevel, foldKey, segment string, candidates []int) []int {
-	keyOf := narrowKey(level)
-	bucket := l.byNarrow[level][foldKey]
+func (l *listing) candidatesAtLevel(level matchLevel, foldKey, segment string, candidates []int) []int {
+	keyOf := matchKey(level)
+	bucket := l.byMatchLevel[level][foldKey]
 	if bucket == nil {
-		if l.byNarrow[level] == nil {
-			l.byNarrow[level] = make(map[string]map[string][]int)
+		if l.byMatchLevel[level] == nil {
+			l.byMatchLevel[level] = make(map[string]map[string][]int)
 		}
 		bucket = make(map[string][]int, len(candidates))
 		for _, index := range candidates {
 			key := keyOf(l.entries[index].name)
 			bucket[key] = append(bucket[key], index)
 		}
-		l.byNarrow[level][foldKey] = bucket
+		l.byMatchLevel[level][foldKey] = bucket
 	}
 	return bucket[keyOf(segment)]
 }
 
-// narrowKey returns the key function for level. Each coarser level maps equal
+// matchKey returns the key function for level. Each coarser level maps equal
 // finer keys alike, so a level's matching indices form a sorted subsequence of
 // the next level's.
-func narrowKey(level narrowLevel) func(string) string {
-	return [narrowCount]func(string) string{
-		narrowDecompose:           pathfold.Decompose,
-		narrowUpperDecompose:      upperDecompose,
-		narrowSimpleFoldDecompose: simpleFoldDecompose,
+func matchKey(level matchLevel) func(string) string {
+	return [matchLevelCount]func(string) string{
+		matchDecompose:           pathfold.Decompose,
+		matchUpperDecompose:      upperDecompose,
+		matchSimpleFoldDecompose: simpleFoldDecompose,
 	}[level]
 }
 
@@ -223,32 +223,32 @@ type fileRead struct {
 	head   []byte
 }
 
-// snapshot is the description of a root that planning judges: every listing
-// and file read. The judge reads nothing else, so a test feeds what any kind
-// of volume answers. A path not read is absent.
+// snapshot is the description of a root that planning reconciles: every
+// listing and file read. The reconciler reads nothing else, so a test feeds
+// what any kind of volume returns. A path not read is absent.
 type snapshot struct {
 	// root is the root's own listing, nil for a root that does not exist yet.
 	root *listing
-	// files holds each file read, by its actual path.
+	// files holds each file read, by its storedPath.
 	files map[string]fileRead
-	// found holds, for each folded path a held or listed path or one of its
-	// directories folds to, every entry standing at it, by actual path in byte
-	// order.
-	found map[string][]foundEntry
+	// entriesByFoldKey holds, for each folded path a generated or tracked path
+	// or one of its directories folds to, every entry existing at it, by
+	// storedPath in byte order.
+	entriesByFoldKey map[string][]storedEntry
 }
 
-// foundEntry is an entry met at a folded path, by its actual path.
-type foundEntry struct {
-	actual string
-	kind   entryKind
+// storedEntry is an entry found at a folded path, by its storedPath.
+type storedEntry struct {
+	storedPath string
+	kind       entryKind
 }
 
-// resolution is what stands at a path as a volume answers it.
+// resolution is what exists at a path as a volume resolves it.
 type resolution struct {
-	// actual is the path of the entry the walk ended at as the listings name
-	// it, the one above the path for kindFileAbove and kindOtherAbove, and ""
-	// for kindNone.
-	actual string
+	// storedPath is the path of the entry the walk ended at as the listings
+	// store it, the ancestor for kindFileAncestor and kindOtherAncestor, and
+	// "" for kindNone.
+	storedPath string
 	// parent is the deepest directory the path's own directories reach, which
 	// holds the entry at index where there is one.
 	parent *listing
@@ -256,18 +256,18 @@ type resolution struct {
 	directory *listing
 	index     int
 	kind      entryKind
-	// named reports that each segment is the name of the entry met rather than
-	// another spelling the volume answers with it.
-	named bool
+	// canonicallyEquivalent reports that each segment is canonically
+	// equivalent to the stored entry rather than a case collision.
+	canonicallyEquivalent bool
 }
 
-// resolve returns what stands at spelled, segment by segment off each
-// directory's listing, as the volume answers each segment. It allocates
-// nothing where every name is listed as spelled, whatever the depth.
-func (s *snapshot) resolve(spelled string) resolution {
-	at, exact := resolution{parent: s.root, named: true}, true
+// resolve returns what exists at requestedPath, segment by segment off each
+// directory's listing, as the volume resolves each segment. It allocates
+// nothing where every name is stored literally, whatever the depth.
+func (s *snapshot) resolve(requestedPath string) resolution {
+	at, exact := resolution{parent: s.root, canonicallyEquivalent: true}, true
 	for start := 0; ; {
-		segment, _, more := strings.Cut(spelled[start:], "/")
+		segment, _, more := strings.Cut(requestedPath[start:], "/")
 		index, ok := at.parent.lookup(segment)
 		if !ok {
 			return resolution{parent: at.parent, kind: kindNone}
@@ -275,59 +275,58 @@ func (s *snapshot) resolve(spelled string) resolution {
 		next := at.parent.entries[index]
 		end := start + len(segment)
 		exact = exact && next.name == segment
-		at.named = at.named && at.parent.names(index, segment)
+		at.canonicallyEquivalent = at.canonicallyEquivalent && at.parent.canonicallyEquivalent(index, segment)
 		if !more || next.kind != kindDirectory {
-			at.index, at.kind, at.directory = index, next.kind, at.parent.beneath[index]
-			at.actual = spelled[:end]
+			at.index, at.kind, at.directory = index, next.kind, at.parent.subdirectories[index]
+			at.storedPath = requestedPath[:end]
 			if !exact {
-				at.actual = join(at.parent.actual, next.name)
+				at.storedPath = join(at.parent.storedPath, next.name)
 			}
 			if more {
-				at.kind = kindAbove(next.kind)
+				at.kind = ancestorKind(next.kind)
 			}
 			return at
 		}
-		at.parent, start = at.parent.beneath[index], end+1
+		at.parent, start = at.parent.subdirectories[index], end+1
 	}
 }
 
-// kindAbove returns the kind of a resolution ending at an entry of kind where a
-// directory must be.
-func kindAbove(kind entryKind) entryKind {
+// ancestorKind returns the kind of a resolution ending at an entry of kind
+// where a directory must be.
+func ancestorKind(kind entryKind) entryKind {
 	if kind == kindFile {
-		return kindFileAbove
+		return kindFileAncestor
 	}
-	return kindOtherAbove
+	return kindOtherAncestor
 }
 
-// listingAt returns the listing of the directory spelled resolves to, "" the
-// root, or nil where it resolves to no directory.
-func (s *snapshot) listingAt(spelled string) *listing {
-	if spelled == "" {
+// listingAt returns the listing of the directory requestedPath resolves to, ""
+// the root, or nil where it resolves to no directory.
+func (s *snapshot) listingAt(requestedPath string) *listing {
+	if requestedPath == "" {
 		return s.root
 	}
-	return s.resolve(spelled).directory
+	return s.resolve(requestedPath).directory
 }
 
-// join returns segment under the actual directory, "" being the root.
-func join(directory, segment string) string {
-	if directory == "" {
+// join returns segment under storedDirectory, "" being the root.
+func join(storedDirectory, segment string) string {
+	if storedDirectory == "" {
 		return segment
 	}
-	return directory + "/" + segment
+	return storedDirectory + "/" + segment
 }
 
 // split returns the directory a path is in, "" for the root, and its name.
-func split(spelled string) (string, string) {
-	directory, name := path.Split(spelled)
+func split(requestedPath string) (string, string) {
+	directory, name := path.Split(requestedPath)
 	return strings.TrimSuffix(directory, "/"), name
 }
 
-// volumeName returns the name a volume reads an actual path by, "." being the
-// root.
-func volumeName(actual string) string {
-	if actual == "" {
+// fsName returns the name a rootFS reads a stored path by, "." being the root.
+func fsName(storedPath string) string {
+	if storedPath == "" {
 		return "."
 	}
-	return actual
+	return storedPath
 }

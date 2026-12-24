@@ -9,25 +9,25 @@ import (
 	"strings"
 )
 
-// maxWalkDepth bounds the segments of a held or listed path (checkDepth), and
-// so a walk under a directory, which says whether the run's prunes and
-// removals empty it: a walk descends only the directories a removal reaches,
-// each above a held or listed path.
+// maxWalkDepth bounds the segments of a generated or tracked path
+// (checkDepth), and so a walk under a directory, which says whether the run's
+// prunes and removals empty it: a walk descends only the directories a removal
+// reaches, each above a generated or tracked path.
 const maxWalkDepth = 1024
 
-// step3Tree is the root as step 3 of applying leaves it
+// prunedTree is the root as applying prunes leaves it
 // (docs/emitters/write-integrate.md#every-write-is-planned-before-the-verdict):
 // each pruned file gone, and each directory a removal reaches gone where
 // everything under it is. Nothing is read or written: every directory a
 // removal can reach lies on a path planning already listed.
-type step3Tree struct {
+type prunedTree struct {
 	// files holds each file a prune removes.
 	files map[listedEntry]bool
-	// reached holds each directory a removal going up reaches, or one it
-	// removes at a dropped path, which goes where it holds nothing left.
-	reached map[*listing]bool
-	// emptied holds, for each directory walked, whether nothing under it
-	// stays; one not walked is taken to hold something.
+	// removalCandidates holds each directory a removal going up visits, or one
+	// it removes at a dropped entry, which goes where it holds nothing left.
+	removalCandidates map[*listing]bool
+	// emptied holds, for each directory checked, whether nothing under it
+	// stays; one not checked is taken to hold something.
 	emptied map[*listing]bool
 }
 
@@ -37,62 +37,66 @@ type listedEntry struct {
 	index     int
 }
 
-// newStep3Tree derives the tree from the prunes and the dropped paths, and
-// walks each directory a removal reaches and each at a write's path. A
-// removal going up from a path passes over a directory already gone and ends
-// at anything that is no directory, a file standing in a directory's place
+// newPrunedTree derives the tree from the prunes and droppedEntries, and
+// checks each removal-candidate directory and each directory at a write's
+// path. A removal going up from a path passes over a directory already gone
+// and ends at anything that is no directory, a file in a directory's place
 // among them.
-func newStep3Tree(view *snapshot, prunes, dropped, writes []string) *step3Tree {
-	tree := &step3Tree{files: make(map[listedEntry]bool), reached: make(map[*listing]bool), emptied: make(map[*listing]bool)}
-	for _, spelled := range prunes {
-		pruned := view.resolve(spelled)
+func newPrunedTree(snapshot *snapshot, prunes, droppedEntries, writes []string) *prunedTree {
+	tree := &prunedTree{
+		files:             make(map[listedEntry]bool),
+		removalCandidates: make(map[*listing]bool),
+		emptied:           make(map[*listing]bool),
+	}
+	for _, requestedPath := range prunes {
+		pruned := snapshot.resolve(requestedPath)
 		if pruned.kind == kindFile {
 			tree.files[listedEntry{directory: pruned.parent, index: pruned.index}] = true
 		}
-		tree.reachAbove(pruned)
+		tree.markAncestors(pruned)
 	}
-	for _, spelled := range dropped {
-		removed := view.resolve(spelled)
+	for _, requestedPath := range droppedEntries {
+		removed := snapshot.resolve(requestedPath)
 		if removed.directory != nil {
-			tree.reached[removed.directory] = true
+			tree.removalCandidates[removed.directory] = true
 		}
-		tree.reachAbove(removed)
+		tree.markAncestors(removed)
 	}
-	walked := slices.Collect(maps.Keys(tree.reached))
-	for _, spelled := range writes {
-		if directory := view.resolve(spelled).directory; directory != nil {
-			walked = append(walked, directory)
+	checked := slices.Collect(maps.Keys(tree.removalCandidates))
+	for _, requestedPath := range writes {
+		if directory := snapshot.resolve(requestedPath).directory; directory != nil {
+			checked = append(checked, directory)
 		}
 	}
-	// Deepest first, so each directory reads whether the reached directories
-	// it holds are emptied rather than walking them again.
-	slices.SortFunc(walked, func(a, b *listing) int { return b.depth - a.depth })
-	for _, directory := range walked {
-		tree.walk(directory)
+	// Deepest first, so each directory reads whether its candidate
+	// subdirectories are emptied rather than checking them again.
+	slices.SortFunc(checked, func(a, b *listing) int { return b.depth - a.depth })
+	for _, directory := range checked {
+		tree.checkEmptied(directory)
 	}
 	return tree
 }
 
-// reachAbove records each directory a removal going up from what a path
-// resolved to reaches: passing over the directories gone, every directory the
-// path's directories stand at. One going up ends at a file or a link above the
-// path, and reaching past it changes nothing: the directory holding that entry
-// is emptied only where a prune removes it, which reaches the directory too.
-// The marking up stops at one already reached, whose own directories were
-// reached with it.
-func (t *step3Tree) reachAbove(resolved resolution) {
-	for directory := resolved.parent; directory != nil && directory.parent != nil && !t.reached[directory]; directory = directory.parent {
-		t.reached[directory] = true
+// markAncestors records each directory a removal going up from what a path
+// resolved to visits: passing over the directories gone, every directory the
+// path's directories exist at. One going up ends at a file or a symlink above
+// the path, and going past it changes nothing: the directory holding that
+// entry is emptied only where a prune removes it, which marks the directory
+// too. Marking up stops at one already marked, whose own ancestors were marked
+// with it.
+func (t *prunedTree) markAncestors(resolved resolution) {
+	for directory := resolved.parent; directory != nil && directory.parent != nil && !t.removalCandidates[directory]; directory = directory.parent {
+		t.removalCandidates[directory] = true
 	}
 }
 
-// walk records whether anything under the directory stays once step 3 has
-// run: a file no prune removes, a link, a directory no removal reaches, or one
-// a removal reaches that something under it keeps. It reads the directory's
-// own listing alone, each reached directory under it walked before it, and
-// stops at the first entry that stays.
-func (t *step3Tree) walk(directory *listing) {
-	if _, walked := t.emptied[directory]; walked {
+// checkEmptied records whether anything under the directory stays once prunes
+// have run: a file no prune removes, a symlink, a directory not marked for
+// removal, or a candidate directory that something under it keeps. It reads
+// the directory's own listing alone, each candidate subdirectory checked before
+// it, and stops at the first entry that stays.
+func (t *prunedTree) checkEmptied(directory *listing) {
+	if _, checked := t.emptied[directory]; checked {
 		return
 	}
 	for index := range directory.entries {
@@ -104,40 +108,40 @@ func (t *step3Tree) walk(directory *listing) {
 	t.emptied[directory] = true
 }
 
-// removed reports whether step 3 removes the entry at index of directory.
-func (t *step3Tree) removed(directory *listing, index int) bool {
-	if beneath := directory.beneath[index]; beneath != nil {
-		return t.reached[beneath] && t.emptied[beneath]
+// removed reports whether applying prunes removes the entry at index of
+// directory.
+func (t *prunedTree) removed(directory *listing, index int) bool {
+	if child := directory.subdirectories[index]; child != nil {
+		return t.removalCandidates[child] && t.emptied[child]
 	}
 	return t.files[listedEntry{directory: directory, index: index}]
 }
 
-// judgeStep3Tree refuses each write the tree step 3 leaves stands in the way
-// of: a directory holding anything at its path and a file where it needs a
-// directory; and each held path, written or fresh, a directory stands beside
-// under another spelling of it, or anything under another spelling of a
-// directory it passes through.
-func (j *judgement) judgeStep3Tree() {
-	writes := slices.Sorted(maps.Keys(j.writes))
-	tree := newStep3Tree(j.view, j.prunes, j.dropped, writes)
-	for _, spelled := range writes {
-		if written := j.view.resolve(spelled); tree.inWriteWay(written) {
-			j.refuse(spelled, written.actual)
+// reconcilePrunedTree refuses each write the post-prune tree blocks: a
+// directory holding anything at its path and a file where it needs a
+// directory; and each generated path, written or up to date, a colliding
+// directory exists beside, or anything under a colliding ancestor directory.
+func (r *reconciler) reconcilePrunedTree() {
+	writes := slices.Sorted(maps.Keys(r.writes))
+	tree := newPrunedTree(r.snapshot, r.prunes, r.droppedEntries, writes)
+	for _, requestedPath := range writes {
+		if written := r.snapshot.resolve(requestedPath); tree.blocksWrite(written) {
+			r.refuse(requestedPath, written.storedPath)
 		}
 	}
-	for _, other := range j.otherSpellings {
-		if !tree.removed(other.directory.parent, other.directory.index) {
-			j.refuse(other.held, other.directory.actual)
+	for _, colliding := range r.collidingDirectories {
+		if !tree.removed(colliding.directory.parent, colliding.directory.index) {
+			r.refuse(colliding.generatedPath, colliding.directory.storedPath)
 		}
 	}
-	j.judgeDirectoriesAbove(tree)
+	r.checkAncestorCollisions(tree)
 }
 
-// inWriteWay reports whether step 3 leaves what a write's path resolved to in
-// the write's way: anything where the path needs a directory, or a directory
-// holding anything at the path itself. A file there is the generation's own,
-// and a link refused the path before.
-func (t *step3Tree) inWriteWay(written resolution) bool {
+// blocksWrite reports whether applying prunes leaves what a write's path
+// resolved to blocking the write: anything where the path needs a directory,
+// or a directory holding anything at the path itself. A file there is the
+// generation's own, and a symlink refused the path before.
+func (t *prunedTree) blocksWrite(written resolution) bool {
 	switch written.kind {
 	case kindNone, kindFile:
 		return false
@@ -148,37 +152,37 @@ func (t *step3Tree) inWriteWay(written resolution) bool {
 	}
 }
 
-// directoryAbove is a directory held paths pass through on the tree step 3
-// leaves: its listing, nil where nothing it holds stays there, and the actual
-// path of what is in the way of every path through it, "" for nothing.
-type directoryAbove struct {
-	listing  *listing
-	inTheWay string
+// ancestorDirectory is a directory generated paths pass through on the
+// post-prune tree: its listing, nil where nothing it holds stays there, and
+// the storedPath of what blocks every path through it, "" for nothing.
+type ancestorDirectory struct {
+	listing      *listing
+	blockingPath string
 }
 
-// judgeDirectoriesAbove refuses each held path where step 3 leaves anything
-// under another spelling of a directory the path passes through: written
-// there, a volume that ignores case would land under the old spelling. Held
-// paths are walked in byte order, so the paths under one directory follow one
-// another and each directory is judged once.
-func (j *judgement) judgeDirectoriesAbove(tree *step3Tree) {
-	top := directoryAbove{listing: j.view.root}
-	var above []directoryAbove
+// checkAncestorCollisions refuses each generated path where applying prunes
+// leaves anything under a colliding directory the path passes through: written
+// there, a volume that ignores case would land under the colliding directory.
+// Generated paths are walked in byte order, so paths under one directory
+// follow one another and each directory is checked once.
+func (r *reconciler) checkAncestorCollisions(tree *prunedTree) {
+	top := ancestorDirectory{listing: r.snapshot.root}
+	var above []ancestorDirectory
 	var previous string
-	for _, spelled := range slices.Sorted(maps.Keys(j.held)) {
-		segments := strings.Split(spelled, "/")
-		above = above[:sharedDirectories(previous, spelled)]
+	for _, requestedPath := range slices.Sorted(maps.Keys(r.generated)) {
+		segments := strings.Split(requestedPath, "/")
+		above = above[:sharedDirectories(previous, requestedPath)]
 		for _, segment := range segments[len(above) : len(segments)-1] {
 			holder := top
 			if len(above) > 0 {
 				holder = above[len(above)-1]
 			}
-			above = append(above, tree.directoryBeneath(j.fold, holder, segment))
+			above = append(above, tree.childDirectory(r.fold, holder, segment))
 		}
-		if len(above) > 0 && above[len(above)-1].inTheWay != "" {
-			j.refuse(spelled, above[len(above)-1].inTheWay)
+		if len(above) > 0 && above[len(above)-1].blockingPath != "" {
+			r.refuse(requestedPath, above[len(above)-1].blockingPath)
 		}
-		previous = spelled
+		previous = requestedPath
 	}
 }
 
@@ -194,21 +198,21 @@ func sharedDirectories(one, other string) int {
 	return shared
 }
 
-// directoryBeneath returns the directory segment names in holder, judging
-// every entry of holder that folds as it does and is not its own name.
-func (t *step3Tree) directoryBeneath(fold segmentFolder, holder directoryAbove, segment string) directoryAbove {
-	if holder.listing == nil || holder.inTheWay != "" {
+// childDirectory returns the directory segment names in holder, checking every
+// entry of holder that folds as it does and is not canonically equivalent.
+func (t *prunedTree) childDirectory(fold segmentFolder, holder ancestorDirectory, segment string) ancestorDirectory {
+	if holder.listing == nil || holder.blockingPath != "" {
 		return holder
 	}
 	own, isListed := holder.listing.lookup(segment)
-	isNamed := isListed && holder.listing.names(own, segment)
+	equivalent := isListed && holder.listing.canonicallyEquivalent(own, segment)
 	for _, index := range holder.listing.byFold[fold(segment)] {
-		if (!isNamed || index != own) && !t.removed(holder.listing, index) {
-			return directoryAbove{inTheWay: join(holder.listing.actual, holder.listing.entries[index].name)}
+		if (!equivalent || index != own) && !t.removed(holder.listing, index) {
+			return ancestorDirectory{blockingPath: join(holder.listing.storedPath, holder.listing.entries[index].name)}
 		}
 	}
 	if !isListed || t.removed(holder.listing, own) {
-		return directoryAbove{}
+		return ancestorDirectory{}
 	}
-	return directoryAbove{listing: holder.listing.beneath[own]}
+	return ancestorDirectory{listing: holder.listing.subdirectories[own]}
 }

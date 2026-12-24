@@ -22,7 +22,7 @@ const maxProjectBytes = 16 << 20
 // decoded by project.Decode against the directory holding it, placed as a
 // spec is (reader.SpecLocation): absolute, that directory's links resolved,
 // and a project that is a link read beside the link. It returns the project
-// and its upgrade report, which a run takes as RunOptions.ProjectFindings. A
+// and its upgrade report, which a run takes as RunOptions.ProjectDiagnostics. A
 // file it cannot read, one past the bound and one Decode refuses are each an
 // error naming path.
 func ReadProject(ctx context.Context, path string) (project.Project, []ir.Diagnostic, error) {

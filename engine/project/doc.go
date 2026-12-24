@@ -6,6 +6,6 @@
 // its output root and its options, undecoded. Decode reads the file strictly,
 // as every versioned configuration is read, resolving a relative output
 // against the file's directory; Validate holds a project to what every run
-// needs of one, however it was built; CheckReport holds the findings a caller
-// hands a run beside a project to the upgrade reports Decode returns.
+// needs of one, however it was built; CheckUpgradeReport holds the findings a
+// caller hands a run beside a project to the upgrade reports Decode returns.
 package project

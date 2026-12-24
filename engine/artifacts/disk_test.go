@@ -50,7 +50,7 @@ func TestPlan_OnDiskPlansAFirstGenerationAndThenNothing(t *testing.T) {
 	})
 	planned, findings, err = artifacts.Plan(context.Background(), directory, held, inputs)
 	require.NoError(t, err)
-	assert.True(t, artifacts.Describe(planned).Nothing)
+	assert.True(t, artifacts.Describe(planned).NoOp)
 	assert.Empty(t, findings)
 }
 
@@ -100,7 +100,7 @@ func TestPlan_OnDiskRefusesAWriteBesideAnOwnersDirectoryUnderAnotherSpelling(t *
 	planned, findings, err := artifacts.Plan(context.Background(), directory, generationHolding(map[string]string{"Foo": "2"}), inputs)
 	require.NoError(t, err)
 	assert.Equal(t, []string{artifacts.CodeArtifactWouldOverwrite + " Foo"}, placed(findings))
-	assert.True(t, artifacts.Describe(planned).Nothing)
+	assert.True(t, artifacts.Describe(planned).NoOp)
 }
 
 // TestPlan_OnDiskMeetsALinkAsItself holds a link at or above a held path to
@@ -143,7 +143,7 @@ func TestPlan_OnDiskMeetsALinkAsItself(t *testing.T) {
 			require.NoError(t, err)
 			described := artifacts.Describe(planned)
 			assert.Equal(t, tc.findings, placed(findings))
-			assert.Equal(t, tc.kept, described.Kept)
+			assert.Equal(t, tc.kept, described.Edited)
 			assert.Empty(t, described.Prunes)
 			assert.Empty(t, described.Writes)
 		})
@@ -166,7 +166,7 @@ func TestReadDir_HoldsAListingToItsBound(t *testing.T) {
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
 
-// TestReadDir_StopsBetweenBatchesAfterACancel holds rootVolume.ReadDir to
+// TestReadDir_StopsBetweenBatchesAfterACancel holds osRoot.ReadDir to
 // checking ctx before each listingBatch read, so a cancel arriving after the
 // first batch over a directory exceeding one batch ends with context.Canceled.
 func TestReadDir_StopsBetweenBatchesAfterACancel(t *testing.T) {
@@ -250,7 +250,7 @@ func TestPlan_OnDiskRefusesARootThroughALinkLeadingToNothing(t *testing.T) {
 	} {
 		root := filepath.Join(directory, filepath.FromSlash(tc.root))
 		_, findings, err := artifacts.Plan(context.Background(), root, held, inputs)
-		assert.EqualError(t, err, fmt.Sprintf(`plan "go" under %s: %s: a link leading to nothing is in the root's way; make the directory it leads to`,
+		assert.EqualError(t, err, fmt.Sprintf(`plan "go" under %s: %s: a dangling symlink blocks the output root; make the directory it leads to`,
 			pathquote.Quote(root), pathquote.Quote(filepath.Join(directory, tc.link))))
 		assert.Nil(t, findings)
 	}

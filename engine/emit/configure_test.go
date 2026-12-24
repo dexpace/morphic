@@ -66,7 +66,7 @@ func TestConfigure_BindsEachTargetInByteOrderOfKey(t *testing.T) {
 	configured, err := emit.Configure(registry, projectOf(t, "a", "b", "c"), []emitters.TargetKey{"b", "a"})
 	require.NoError(t, err)
 	assert.Equal(t, []emitters.TargetKey{"a", "b"}, log.keys, "configured in byte order, and only the targets named")
-	assert.Empty(t, configured.Findings(), "stable targets reporting nothing")
+	assert.Empty(t, configured.Diagnostics(), "stable targets reporting nothing")
 	assert.Equal(t, projectOf(t).Plan, configured.Policy(), "the project's policy")
 }
 
@@ -101,14 +101,14 @@ func TestConfigure_RefusesInItsOrder(t *testing.T) {
 		{name: "the first repeat in the order given", project: func(t *testing.T) project.Project { return shared(t, "a") },
 			targets: []emitters.TargetKey{"zz", "b", "zz", "b"}, contains: `"zz" is named twice`},
 		{name: "a project Validate refuses", project: func(t *testing.T) project.Project { return shared(t, "a") },
-			targets: []emitters.TargetKey{"zz", "a"}, want: project.ErrRootsShared},
+			targets: []emitters.TargetKey{"zz", "a"}, want: project.ErrOverlappingRoots},
 		{name: "an unknown key before an unconfigured one",
 			project: func(t *testing.T) project.Project { return projectOf(t, "a") },
 			targets: []emitters.TargetKey{"c-unconfigured", "b-unknown", "a"}, want: emitters.ErrUnknownTarget,
 			contains: `"b-unknown"`},
 		{name: "an unconfigured key before an unknown one",
 			project: func(t *testing.T) project.Project { return projectOf(t, "a") },
-			targets: []emitters.TargetKey{"c-unknown", "b-unconfigured", "a"}, want: emit.ErrNoConfiguration,
+			targets: []emitters.TargetKey{"c-unknown", "b-unconfigured", "a"}, want: emit.ErrUnconfiguredTarget,
 			contains: "b-unconfigured"},
 		{name: "a configuration a target refuses",
 			project: func(t *testing.T) project.Project { return projectOf(t, "a", "refuses") },
@@ -124,7 +124,7 @@ func TestConfigure_RefusesInItsOrder(t *testing.T) {
 				assert.ErrorIs(t, err, tc.want)
 			}
 			assert.ErrorContains(t, err, tc.contains)
-			assert.Empty(t, configured.Findings())
+			assert.Empty(t, configured.Diagnostics())
 			if !errors.Is(err, errRefused) {
 				assert.Empty(t, log.keys, "no target is configured while any key named is refused")
 				return
@@ -160,7 +160,7 @@ func TestConfigure_ListsTheTargetsACallerMayName(t *testing.T) {
 
 	configured, err := emit.Configure(registry, projectOf(t, "hidden"), []emitters.TargetKey{"hidden"})
 	require.NoError(t, err, "a hidden target runs when named")
-	assert.Len(t, configured.Findings(), 1)
+	assert.Len(t, configured.Diagnostics(), 1)
 }
 
 // behind returns the upgrade report a fake keyed key's Configure returns.
@@ -210,11 +210,11 @@ func TestConfigure_ReportsEachTargetsLifecycleThenItsUpgradeReport(t *testing.T)
 		warning(emit.CodeTargetSunset, `target "u-sunset" is being retired`),
 		behind("u-sunset"),
 	}
-	assert.Empty(t, cmp.Diff(want, configured.Findings()), "(-want +got)")
+	assert.Empty(t, cmp.Diff(want, configured.Diagnostics()), "(-want +got)")
 
-	held := configured.Findings()
+	held := configured.Diagnostics()
 	held[0].Code = "written"
-	assert.Empty(t, cmp.Diff(want, configured.Findings()), "Findings returns a copy (-want +got)")
+	assert.Empty(t, cmp.Diff(want, configured.Diagnostics()), "Findings returns a copy (-want +got)")
 }
 
 // TestConfigure_QuotesACallersKeyBounded holds the keys a caller names, and

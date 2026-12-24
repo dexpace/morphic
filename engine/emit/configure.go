@@ -29,64 +29,64 @@ const (
 var (
 	// ErrNoTargets reports a run asked to generate that names no target.
 	ErrNoTargets = errors.New("the run names no target")
-	// ErrNoConfiguration reports a target the run names that the project does
-	// not configure.
-	ErrNoConfiguration = errors.New("the project configures no such target")
+	// ErrUnconfiguredTarget reports a target the run names that the project
+	// does not configure.
+	ErrUnconfiguredTarget = errors.New("the project configures no such target")
 )
 
-// Configured is the targets a run names, each bound to its options, in byte
-// order of key, with the policy their plan is built under and the findings
+// BoundTargets is the targets a run names, each bound to its options, in byte
+// order of key, with the policy their plan is built under and the diagnostics
 // configuring them reported. Only Configure builds one; its zero value names
 // no target, and Run refuses it. It is safe for concurrent use if the targets
 // it holds are.
-type Configured struct {
-	policy   plan.Policy
-	targets  []emitters.Bound
-	findings []ir.Diagnostic
+type BoundTargets struct {
+	policy      plan.Policy
+	targets     []emitters.Bound
+	diagnostics []ir.Diagnostic
 }
 
-// Configure binds each target in targets to the options configured gives it,
+// Configure binds each target in targets to the options projectValue gives it,
 // before the spec is read, so a configuration a target refuses fails the run
 // first. It refuses, the first that applies: a nil registry; an empty list,
 // ErrNoTargets; a key named twice; a project Validate refuses; in byte order
 // of key, one the registry lacks, wrapping emitters.ErrUnknownTarget and
 // listing the targets it shows, or one the project does not configure,
-// ErrNoConfiguration; and only then Registry.Configure's error, as it is. So
-// no target is configured while any key named is unknown or unconfigured.
-func Configure(registry *emitters.Registry, configured project.Project, targets []emitters.TargetKey) (Configured, error) {
+// ErrUnconfiguredTarget; and only then Registry.Configure's error, as it is.
+// So no target is configured while any key named is unknown or unconfigured.
+func Configure(registry *emitters.Registry, projectValue project.Project, targets []emitters.TargetKey) (BoundTargets, error) {
 	if registry == nil {
-		return Configured{}, errors.New("emit: configure: nil registry")
+		return BoundTargets{}, errors.New("emit: configure: nil registry")
 	}
 	keys, err := namedOnce(targets)
 	if err != nil {
-		return Configured{}, err
+		return BoundTargets{}, err
 	}
-	if err = project.Validate(configured); err != nil {
-		return Configured{}, err
+	if err = project.Validate(projectValue); err != nil {
+		return BoundTargets{}, err
 	}
-	lifecycles, err := capabilitiesOf(registry, configured, keys)
+	lifecycles, err := capabilitiesOf(registry, projectValue, keys)
 	if err != nil {
-		return Configured{}, err
+		return BoundTargets{}, err
 	}
 
-	bound := Configured{policy: configured.Plan, targets: make([]emitters.Bound, 0, len(keys))}
+	bound := BoundTargets{policy: projectValue.Plan, targets: make([]emitters.Bound, 0, len(keys))}
 	for index, key := range keys {
-		target, report, configureErr := registry.Configure(key, configured.Targets[key].Options)
+		target, report, configureErr := registry.Configure(key, projectValue.Targets[key].Options)
 		if configureErr != nil {
-			return Configured{}, configureErr
+			return BoundTargets{}, configureErr
 		}
 		bound.targets = append(bound.targets, target)
-		bound.findings = append(bound.findings, lifecycleWarnings(key, lifecycles[index])...)
-		bound.findings = append(bound.findings, report...)
+		bound.diagnostics = append(bound.diagnostics, lifecycleWarnings(key, lifecycles[index])...)
+		bound.diagnostics = append(bound.diagnostics, report...)
 	}
 	return bound, nil
 }
 
-// Findings returns the findings configuring the targets reported, a copy:
+// Diagnostics returns the diagnostics configuring the targets reported, a copy:
 // for each key in byte order, its lifecycle warning, then the upgrade report
 // its Configure returned.
-func (c Configured) Findings() []ir.Diagnostic {
-	return slices.Clone(c.findings)
+func (b BoundTargets) Diagnostics() []ir.Diagnostic {
+	return slices.Clone(b.diagnostics)
 }
 
 // namedOnce returns targets sorted by bytes, refusing an empty list and a key
@@ -109,15 +109,15 @@ func namedOnce(targets []emitters.TargetKey) ([]emitters.TargetKey, error) {
 // them in that order, each asked of the registry and then of the project
 // before the next: a key the registry lacks is refused, listing the targets it
 // shows, and a key the project does not configure is too.
-func capabilitiesOf(registry *emitters.Registry, configured project.Project, keys []emitters.TargetKey) ([]emitters.Capabilities, error) {
+func capabilitiesOf(registry *emitters.Registry, projectValue project.Project, keys []emitters.TargetKey) ([]emitters.Capabilities, error) {
 	capabilities := make([]emitters.Capabilities, 0, len(keys))
 	for _, key := range keys {
 		declared, registered := registry.Capabilities(key)
 		if !registered {
 			return nil, fmt.Errorf("emit: configure: target %.64q (%s): %w", key, targetsShown(registry.Targets()), emitters.ErrUnknownTarget)
 		}
-		if _, ok := configured.Targets[key]; !ok {
-			return nil, fmt.Errorf("emit: configure: target %q: %w", key, ErrNoConfiguration)
+		if _, ok := projectValue.Targets[key]; !ok {
+			return nil, fmt.Errorf("emit: configure: target %q: %w", key, ErrUnconfiguredTarget)
 		}
 		capabilities = append(capabilities, declared)
 	}

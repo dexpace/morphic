@@ -21,13 +21,13 @@ import (
 // prunePlans returns runs plans, each of a root on disk holding count files
 // of one directory a manifest lists and a generation holding none of them,
 // so applying it prunes them all.
-func prunePlans(t *testing.T, count, runs int) []artifacts.Planned {
+func prunePlans(t *testing.T, count, runs int) []artifacts.WritePlan {
 	t.Helper()
 	on := map[string]string{"kept.go": marked("1")}
 	for index := range count {
 		on[fmt.Sprintf("d/f%06d.go", index)] = marked("1")
 	}
-	plans := make([]artifacts.Planned, 0, runs)
+	plans := make([]artifacts.WritePlan, 0, runs)
 	for range runs {
 		root := filepath.Join(t.TempDir(), "sdk")
 		writeTree(t, root, on)
@@ -140,7 +140,7 @@ func chainBytes(t *testing.T, files int) uint64 {
 // droppedPrefixPlan builds a root whose manifest lists count absent paths
 // under one prefix of depth directories, optionally holding those empty
 // directories on the volume, and returns the volume and plan dropping them.
-func droppedPrefixPlan(t *testing.T, depth, count int, withEmptyDirectories bool) (*fakeMemoryVolume, artifacts.Planned) {
+func droppedPrefixPlan(t *testing.T, depth, count int, withEmptyDirectories bool) (*fakeMemoryVolume, artifacts.WritePlan) {
 	t.Helper()
 	prefix := strings.Repeat("a/", depth-1)
 	listed := make(map[string]string, count+1)
