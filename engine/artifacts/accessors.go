@@ -17,7 +17,8 @@ func (p WritePlan) Root() string { return p.root }
 // Target returns the key of the target whose generation p writes.
 func (p WritePlan) Target() emitters.TargetKey { return p.target }
 
-// Refused reports whether p's plan drew an error, so it writes, prunes and
+// Refused reports whether an error leaves p nothing to do: its plan drew one,
+// or its generation reported one and holds no artifact. It writes, prunes and
 // keeps nothing and leaves its root as it was; a caller tells it from a plan
 // that changes nothing because the root is up to date.
 func (p WritePlan) Refused() bool { return p.refused }

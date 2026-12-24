@@ -51,7 +51,8 @@ type WritePlan struct {
 	syncBeforePending []string
 	rootExists        bool
 	// noOp marks a plan that leaves its root unchanged, including a refused
-	// one; refused marks one that drew an error diagnostic.
+	// one; refused marks one that drew an error diagnostic, or whose generation
+	// reported one and holds no artifact.
 	noOp, refused bool
 }
 
@@ -65,7 +66,8 @@ type plannedWrite struct {
 // Plan reads the output root and plans every write and prune of generation
 // there without writing (docs/emitters/write-integrate.md). Its diagnostics
 // are ordered by path then code and join the run's before its verdict. A plan
-// drawing an error writes and prunes nothing. A non-absolute or uncleaned
+// drawing an error writes and prunes nothing, and so does one of a generation
+// an error stopped before it held an artifact. A non-absolute or uncleaned
 // root, an invalid generation, empty inputs, or a nil or done ctx are caller
 // mistakes; a file at root, a failed read, or exceeding planning limits are Go
 // errors naming the target and root.
@@ -79,11 +81,22 @@ func planOn(ctx context.Context, open opener, root string, generation emitters.G
 		// The key may be the fault, so it is cut as no registered one is.
 		return WritePlan{}, nil, fmt.Errorf("plan %.64q under %s: %w", generation.Target, pathquote.Quote(root), err)
 	}
+	if stoppedShort(generation) {
+		return WritePlan{root: root, target: generation.Target, noOp: true, refused: true}, nil, nil
+	}
 	planned, findings, err := planUnder(ctx, open, root, generation, inputs)
 	if err != nil {
 		return WritePlan{}, nil, fmt.Errorf("plan %q under %s: %w", generation.Target, pathquote.Quote(root), err)
 	}
 	return planned, findings, nil
+}
+
+// stoppedShort reports whether an error ended generation before it held an
+// artifact (docs/emitters/emit/rules.md, "Nothing written, something said"): it
+// says nothing of what the SDK holds, where a generation of no artifact that
+// reports none says the SDK is empty.
+func stoppedShort(generation emitters.Generation) bool {
+	return len(generation.Artifacts) == 0 && ir.HasError(generation.Diagnostics)
 }
 
 // planUnder is planOn once its arguments are checked, its errors naming

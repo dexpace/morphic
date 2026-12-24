@@ -424,6 +424,53 @@ func (stubPastBounds) ReadDir(_ context.Context, name string, limit int) ([]fs.D
 	return nil, fmt.Errorf("%q holds more than %d entries: %w", name, limit, artifacts.ErrPastBounds)
 }
 
+// TestPlan_LeavesTheRootOfAGenerationAnErrorStoppedShort holds a generation that
+// reports an error and holds no artifact to leaving its root as it was, unread:
+// under a threshold or a triage rule that lets the run go on, a plan of nothing
+// would prune the whole SDK, though an error stopping emission says nothing of
+// what the SDK holds. One that reports a warning in its place empties the root,
+// and one that holds an artifact beside its error is planned as any other.
+func TestPlan_LeavesTheRootOfAGenerationAnErrorStoppedShort(t *testing.T) {
+	t.Parallel()
+	tracked := map[string]string{"a.go": marked("1"), "models/b.go": marked("1")}
+	reporting := func(severity ir.Severity, files map[string]string) emitters.Generation {
+		held := generationHolding(files)
+		held.Diagnostics = []ir.Diagnostic{ir.NewDiagnostic(severity, "emitters/go/x", "the formatter failed", ir.Provenance{Source: ir.NoSource})}
+		return held
+	}
+	for _, tc := range []struct {
+		name           string
+		held           emitters.Generation
+		refused        bool
+		writes, prunes []string
+	}{
+		{name: "an error and no artifact", held: reporting(ir.SeverityError, nil), refused: true},
+		{name: "a warning and no artifact", held: reporting(ir.SeverityWarning, nil), prunes: []string{"a.go", "models/b.go"}},
+		{name: "an error beside an artifact", held: reporting(ir.SeverityError, map[string]string{"a.go": "2"}),
+			writes: []string{"a.go"}, prunes: []string{"models/b.go"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			memory := newFakeMemoryVolume(false)
+			rootListing(tracked, tracked)(t, memory)
+			before := memory.key()
+			planned, findings, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot, tc.held, inputs)
+			require.NoError(t, err)
+			assert.Empty(t, findings, "the target's own error says why")
+			assert.Equal(t, tc.refused, planned.Refused())
+			assert.ElementsMatch(t, tc.writes, planned.Writes())
+			assert.ElementsMatch(t, tc.prunes, planned.Prunes())
+			assert.Equal(t, testRoot, planned.Root())
+			assert.Equal(t, testTarget, planned.Target())
+			require.NoError(t, applyOn(t.Context(), memory, planned))
+			assert.Equal(t, tc.refused, memory.key() == before, "the root is left as it was")
+			if tc.refused {
+				assert.Empty(t, memory.calls, "nothing was read")
+			}
+		})
+	}
+}
+
 // errOpen is what an opener failing to open the root returns.
 var errOpen = errors.New("open root: permission denied")
 

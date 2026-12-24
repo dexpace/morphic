@@ -662,7 +662,9 @@ throughout these documents.
     roots are one directory, or one inside the other, by the path fold or through a link, are
     refused before any target runs; of two targets one of which would overwrite a file, neither is
     written, in either order they are named, and at the `none` threshold, or under a triage rule
-    rating the code below the threshold, the other is written and that root left as it was; a root
+    rating the code below the threshold, the other is written and that root left as it was, as the
+    root of a target reporting an error and no artifact is, where one reporting a warning and none
+    has its files pruned; a root
     changed between its plan and its writes, a file edited or a second plan applied, is refused with
     nothing written, and a file added under a directory a write replaces is refused when that write
     meets it, the next run finding it in the write's way, where empty directories added there are

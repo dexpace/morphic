@@ -167,9 +167,13 @@ the tree the rule exists to prevent.
   output a target returns, one snapshot's for a cross-version target, which is run once on each:
   beside an artifact, a finding coded `emitters/<target>/no-artifacts` is a breach; with no
   artifact, each finding so coded must be a warning, and the output must carry an error diagnostic
-  or that warning, or it is a breach. Configuring writes nothing and is no generation, so
-  `Registry.Configure` refuses the code outright, at any severity, as a breach ([the
-  contract](../contract/emitter.md#the-checked-calls)).
+  or that warning, or it is a breach. An error with no artifact says nothing of what the SDK holds,
+  so where a threshold or a triage rule lets that run go on, the target's root is left as it was,
+  while the warning with none is a generation of no file, whose root is emptied of the files the
+  last one wrote ([write /
+  integrate](../write-integrate.md#every-write-is-planned-before-the-verdict)). Configuring writes
+  nothing and is no generation, so `Registry.Configure` refuses the code outright, at any severity,
+  as a breach ([the contract](../contract/emitter.md#the-checked-calls)).
 - **Contained writes.** Every `Path` is one `manifest.CheckPath` admits, or the generation is a
   breach and nothing of the run is written. Its rule is lexical: it reads the string alone, so its
   verdict is the same on every host. The path is forward-slashed, holding no `\`; clean, which

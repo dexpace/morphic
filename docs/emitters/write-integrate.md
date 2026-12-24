@@ -389,7 +389,11 @@ README](README.md#a-renderer-outside-morphic)).
 A `WritePlan` that draws an error holds no writes and no prunes, so applying it is a no-op whatever
 the verdict. Where the `none` threshold or a triage rule lets such a run continue, the other
 targets' roots are written and that one is left untouched: no rating overwrites a user-owned file,
-or writes into a root holding another target's manifest or a newer Morphic's.
+or writes into a root holding another target's manifest or a newer Morphic's. The `WritePlan` of a
+generation that reports an error and holds no artifact is a no-op too, its root unread: emission
+stopped ([emit rules](emit/rules.md)), which says nothing of what the SDK holds, so a run let
+continue would otherwise prune every file of it. A generation of no artifact that reports a warning
+in its place has nothing to emit, and its files are pruned as any dropped file is.
 
 Applying a `WritePlan`, in order:
 
