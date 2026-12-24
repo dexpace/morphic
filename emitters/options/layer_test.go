@@ -361,13 +361,17 @@ func (value *patterns) UnmarshalJSON(raw []byte) error {
 	return err
 }
 
-// TestDecodeLayer_CopiesANilListAsJSONWritesIt holds defaults holding a nil list
-// to the empty one json writes, never a null, which its type may refuse.
-func TestDecodeLayer_CopiesANilListAsJSONWritesIt(t *testing.T) {
+// TestDecodeLayer_CopiesNilAsJSONWritesIt holds defaults holding a nil list or
+// map to the empty one json writes, never a null, which its type may refuse.
+func TestDecodeLayer_CopiesNilAsJSONWritesIt(t *testing.T) {
 	t.Parallel()
-	got, err := options.DecodeLayer(member[patterns]{}, []byte(`{}`))
+	list, err := options.DecodeLayer(member[patterns]{}, []byte(`{}`))
 	require.NoError(t, err)
-	assert.Equal(t, patterns{}, got.F)
+	assert.Equal(t, patterns{}, list.F)
+
+	table, err := options.DecodeLayer(member[map[string]string]{}, []byte(`{}`))
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{}, table.F)
 }
 
 // unencodable holds a channel, which encodes only while it is nil and omitted.

@@ -597,10 +597,14 @@ func TestDecode_QuotesALongDefaultAroundWhatDiffers(t *testing.T) {
 }
 
 // TestReportBetween_RefusesATextThatIsNotJSON holds the report to an error where
-// a text does not read back, never a report with a hole.
+// one of its three texts does not read back, never a report with a hole.
 func TestReportBetween_RefusesATextThatIsNotJSON(t *testing.T) {
 	t.Parallel()
-	report, err := options.ReportBetween(jsontext.Value(`{}`), jsontext.Value(`{"a":1}`), jsontext.Value(`{"a":`), 1, 2, behindCode)
-	require.ErrorContains(t, err, "upgrade report from options version 1")
-	assert.Nil(t, report)
+	for _, name := range []string{"written", "before", "after"} {
+		texts := map[string]jsontext.Value{"written": []byte(`{}`), "before": []byte(`{"a":1}`), "after": []byte(`{"a":2}`)}
+		texts[name] = []byte(`{"a":`)
+		report, err := options.ReportBetween(texts["written"], texts["before"], texts["after"], 1, 2, behindCode)
+		require.ErrorContains(t, err, "upgrade report from options version 1", name)
+		assert.Nil(t, report, name)
+	}
 }

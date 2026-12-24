@@ -33,6 +33,8 @@ func readScalar(decoder *jsontext.Decoder, read *any) error {
 // members of each object in byte order of name at every depth, and no
 // whitespace. It writes each value once, where jsontext's Canonicalize copies
 // an object's body again at each unsorted level above it.
+// readTree reads nothing json does not write back, so no text makes it fail;
+// its error is passed on all the same.
 func textOf(read any) (jsontext.Value, error) {
 	switch value := read.(type) {
 	case nil:

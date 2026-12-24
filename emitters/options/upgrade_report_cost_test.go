@@ -126,9 +126,9 @@ func TestUpgradeReport_CostIsLinearInWidthAndDepthWithMovedDefaults(t *testing.T
 
 // TestUpgradeReport_CostIsLinearUnderALongAncestorKey holds the bytes the
 // report allocates when size defaults move beneath one ancestor key of length
-// 32*size (4 KiB at n=128) to linear growth: copying or scanning the whole key
-// per finding grows with the square of size. Not parallel: the count is the
-// process's.
+// 32*size (4 KiB at n=128) to linear growth: copying the whole key per finding
+// grows with the square of size. A scan of the key copies nothing, so no count
+// here sees one. Not parallel: the count is the process's.
 func TestUpgradeReport_CostIsLinearUnderALongAncestorKey(t *testing.T) {
 	costtest.UseOneProcessor(t)
 	const n = 128
@@ -150,12 +150,11 @@ func TestUpgradeReport_CostIsLinearUnderALongAncestorKey(t *testing.T) {
 	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
 }
 
-// TestPointerTail_BoundsWhatAMemberReadsOfItsPointer holds the end of a pointer
-// to one size however deep its place and however long the names above it. It is
-// all the walk hands a member of the names above, so it bounds the steps taken
-// under them as well as the bytes, which a scan that copies nothing leaves
-// alone.
-func TestPointerTail_BoundsWhatAMemberReadsOfItsPointer(t *testing.T) {
+// TestPointerTail_IsBoundedHoweverLongThePointer holds the end of a pointer a
+// member is handed to one size however deep its place and however long the names
+// above it, so reading it costs a member no more there. It holds nothing of what
+// else the walk may come to hand a member.
+func TestPointerTail_IsBoundedHoweverLongThePointer(t *testing.T) {
 	t.Parallel()
 	var pointer string
 	for _, name := range []string{strings.Repeat("k", 4096), "", strings.Repeat("~é", 4096), "a/b", strings.Repeat("d", 60)} {
