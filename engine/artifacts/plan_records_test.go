@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -43,6 +44,23 @@ func TestPlan_RecordsWhatTheRootHoldsOnceApplied(t *testing.T) {
 		"pending.go": min(digestOf(marked("9")), digestOf(marked("8"))),
 	}, manifestFiles(t, described.Manifest))
 	assert.Equal(t, []string{"kept.go", "pending.go"}, described.Edited)
+}
+
+// TestPlan_KeepsTheManifestsDigestAtAnEditedPath holds an edited path both
+// manifests track to the digest the manifest records, though the pending one
+// records a lesser and a greater: it is what a finished run wrote there, which
+// the owner may bring back.
+func TestPlan_KeepsTheManifestsDigestAtAnEditedPath(t *testing.T) {
+	t.Parallel()
+	contents := []string{marked("1"), marked("2"), marked("3")}
+	slices.SortFunc(contents, func(a, b string) int { return strings.Compare(digestOf(a), digestOf(b)) })
+	memory := newFakeMemoryVolume(false)
+	rootListing(map[string]string{"a.go": contents[1]}, map[string]string{"a.go": "mine"})(t, memory)
+	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {contents[0], contents[2]}}))
+	for _, held := range []map[string]string{nil, {"a.go": "4"}} {
+		described, _ := planOn(t, memory, generationHolding(held))
+		assert.Equal(t, map[string]string{"a.go": digestOf(contents[1])}, manifestFiles(t, described.Manifest))
+	}
 }
 
 // TestPlan_RecordsEveryDigestKnownToBeTheGenerations holds the pending
@@ -210,6 +228,17 @@ func TestPlan_NamesWhatStandsInAWritesWay(t *testing.T) {
 			assert.Equal(t, want, findings[0].Message)
 		})
 	}
+}
+
+// TestPlan_NamesTheFirstThingInAWritesWay holds a write two directories block,
+// one at its path and one at a colliding path, to one finding, naming what is
+// at the path itself.
+func TestPlan_NamesTheFirstThingInAWritesWay(t *testing.T) {
+	t.Parallel()
+	memory := newFakeMemoryVolume(false).put("user.go/x.txt", "mine").put("User.go/x.txt", "mine")
+	_, findings := planOn(t, memory, generationHolding(map[string]string{"user.go": "1"}))
+	require.Equal(t, []string{artifacts.CodeFirstGeneration, wouldOverwrite + "user.go"}, placed(findings))
+	assert.Contains(t, findings[1].Message, "would overwrite or pass through what its owner holds there")
 }
 
 // TestPlan_TellsApartTheLongPathsItReports holds two edited files whose
