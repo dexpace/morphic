@@ -804,6 +804,7 @@ func TestWithCache_ADamagedEntryCostsACompile(t *testing.T) {
 			assert.EqualValues(t, 2, counter.compiles.Load())
 			assertSameRun(t, want, got)
 			require.ErrorContains(t, got.CacheErr, key.String(), "the failure names the entry")
+			assert.NotRegexp(t, "json(text)?: ", got.CacheErr.Error(), "the failure is worded alike in every process")
 
 			healed, err := eng.Run(t.Context(), spec, engine.RunOptions{})
 			require.NoError(t, err)
@@ -990,8 +991,8 @@ func TestWithCache_AnEntryThatWillNotEncodeIsNotKept(t *testing.T) {
 		compiler compilers.Compiler
 		want     string
 	}{
-		"its document": {unencodableCompiler{}, "encode document"},
-		"its head":     {readingCompiler{location: beyondUTF8.Path}, "encode head"},
+		"its document": {unencodableCompiler{}, `encode document: "/name": invalid JSON after byte `},
+		"its head":     {readingCompiler{location: beyondUTF8.Path}, `encode head: "/reads/0/request/Location": invalid JSON after byte `},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

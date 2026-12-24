@@ -668,8 +668,10 @@ var rules = map[string][]string{
 	// The orchestration. It reaches the compiler package to compose the default
 	// registry and nothing of any source format: what a spec looks like and what
 	// its options are called are answered through the contract, so no parser is
-	// named here. It reads a run's documents through its own reader package.
-	"engine": {module + "/barrier", module + "/ir", module + "/ir/irverify", module + "/compilers",
+	// named here. It reads a run's documents through its own reader package, and
+	// words a document or a cache entry that does not encode or decode through
+	// jsonerror.
+	"engine": {module + "/barrier", module + "/ir", module + "/ir/irverify", module + "/jsonerror", module + "/compilers",
 		module + "/compilers/openapi", module + "/emitters", module + "/emitters/manifest", module + "/engine/artifacts",
 		module + "/engine/cache", module + "/engine/emit", module + "/engine/project", module + "/engine/reader",
 		module + "/engine/triage", module + "/pass"},
@@ -699,12 +701,14 @@ var rules = map[string][]string{
 	// engine applies it, and the renderer reads it.
 	"engine/triage": {module + "/ir", module + "/jsonerror"},
 	// The one renderer of a run's findings, for a person and for a program. It
-	// reaches ir and the rated findings: it renders what a run returned and
-	// nothing of how the run was composed.
-	"engine/report": {module + "/ir", module + "/engine/triage"},
+	// reaches ir, the rated findings and jsonerror, which words a report that
+	// does not encode: it renders what a run returned and nothing of how the run
+	// was composed.
+	"engine/report": {module + "/ir", module + "/jsonerror", module + "/engine/triage"},
 	// The engine's writer: the IR document to a stream or a file, published
-	// through the atomic replace beneath it.
-	"engine/output": {module + "/ir", module + "/engine/internal/atomicfile"},
+	// through the atomic replace beneath it, one that does not encode refused
+	// through jsonerror.
+	"engine/output": {module + "/ir", module + "/jsonerror", module + "/engine/internal/atomicfile"},
 	// A generation's writes and prunes under its output root, planned before
 	// the run's verdict and applied after it through the atomic replace
 	// (docs/emitters/write-integrate.md). It reads the contract's artifacts

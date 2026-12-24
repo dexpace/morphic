@@ -10,6 +10,7 @@ import (
 	"errors"
 
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/jsonerror"
 )
 
 // DocumentDigest returns the digest naming document, which a plan's version
@@ -37,7 +38,7 @@ func documentDigestSum(document *ir.Document) ([sha256.Size]byte, error) {
 	read.Sources, read.Diagnostics = nil, nil
 	hasher := sha256.New()
 	if err := json.MarshalWrite(hasher, &read, ir.CanonicalOptions()); err != nil {
-		return [sha256.Size]byte{}, err
+		return [sha256.Size]byte{}, jsonerror.Describe(err)
 	}
 	var sum [sha256.Size]byte
 	hasher.Sum(sum[:0])

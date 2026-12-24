@@ -13,6 +13,7 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/engine/cache"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/jsonerror"
 )
 
 var _ Cache = (*cache.Dir)(nil)
@@ -114,7 +115,7 @@ func (b *cacheBinding) fetch(ctx context.Context, key cache.Key, docs compilers.
 	}
 	var doc ir.Document
 	if err := json.Unmarshal(body, &doc); err != nil {
-		return nil, false, fmt.Errorf("engine: cache: entry %s: %w", key, err)
+		return nil, false, fmt.Errorf("engine: cache: entry %s: %w", key, jsonerror.Describe(err))
 	}
 	return &Result{Document: &doc, Diagnostics: doc.Diagnostics, Sources: doc.Sources, Format: head.Format}, true, nil
 }

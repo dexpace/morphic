@@ -83,6 +83,6 @@ func TestDocumentDigest_RefusesWhatHasNoDigest(t *testing.T) {
 	unencodable := widgetDoc()
 	unencodable.Name = "not UTF-8: \xff"
 	digest, err = plan.DocumentDigest(unencodable)
-	require.ErrorContains(t, err, "invalid UTF-8", "the codec's error")
+	require.ErrorContains(t, err, `"/name": invalid JSON after byte `, "the codec's error, worded alike in every process")
 	assert.Empty(t, digest)
 }

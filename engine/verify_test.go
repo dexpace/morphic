@@ -459,7 +459,7 @@ func TestEngine_RunVerifiesADocumentThatWillNotEncode(t *testing.T) {
 	verr, _ := errors.AsType[*engine.VerifyError](err)
 	last := verr.Violations[len(verr.Violations)-1]
 	assert.Equal(t, "engine/unencodable", last.Code, "the encoding failure follows what irverify found")
-	assert.Contains(t, last.Message, "invalid UTF-8")
+	assert.Regexp(t, `/name.*: invalid JSON after byte \d+: invalid UTF-8"$`, last.Message, "worded for a message, alike on every run")
 }
 
 // TestVerifyError_NamesTheFirstViolationsOnOneLine pins the message: a bounded

@@ -145,7 +145,7 @@ func TestWriteJSON_RefusesWhatJSONCannotCarry(t *testing.T) {
 	failingWriterValue := &failingWriter{failAt: 1}
 	err := report.WriteJSON(failingWriterValue, runReport)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "report: encode:")
+	assert.Regexp(t, `^report: encode: "/findings/0/diagnostic/provenance/pointer": invalid JSON after byte \d+: invalid UTF-8$`, err.Error())
 	assert.Zero(t, failingWriterValue.attempts)
 }
 

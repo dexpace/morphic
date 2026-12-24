@@ -13,6 +13,7 @@ import (
 
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irverify"
+	"github.com/dexpace/morphic/jsonerror"
 	"github.com/dexpace/morphic/pass"
 )
 
@@ -94,7 +95,7 @@ type fingerprint [sha256.Size]byte
 func fingerprintOf(doc *ir.Document) (fingerprint, error) {
 	h := sha256.New()
 	if err := json.MarshalWrite(h, doc); err != nil {
-		return fingerprint{}, err
+		return fingerprint{}, jsonerror.Describe(err)
 	}
 	return fingerprint(h.Sum(nil)), nil
 }

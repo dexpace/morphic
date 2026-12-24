@@ -12,7 +12,6 @@ import (
 
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irfacts"
-	"github.com/dexpace/morphic/jsonerror"
 )
 
 // codeUnencodable reports a document that has no canonical JSON, so no digest
@@ -100,7 +99,7 @@ func Build(doc *ir.Document, _ *irfacts.DocumentFacts, policy Policy) (*Plan, []
 	version, err := versionOf(doc, policy)
 	if err != nil {
 		return built, append(diags, ir.NewDiagnostic(ir.SeverityError, codeUnencodable,
-			fmt.Sprintf("the document has no canonical JSON, so its plan has no version: %v", jsonerror.Describe(err)),
+			fmt.Sprintf("the document has no canonical JSON, so its plan has no version: %v", err),
 			ir.Provenance{Source: ir.NoSource}))
 	}
 	built.Version = version

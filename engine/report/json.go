@@ -7,6 +7,8 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"io"
+
+	"github.com/dexpace/morphic/jsonerror"
 )
 
 // SchemaVersion numbers the shape of the report WriteJSON writes. It moves
@@ -35,7 +37,7 @@ func WriteJSON(w io.Writer, runReport Report) error {
 	}
 	data, err := json.Marshal(versioned{Version: SchemaVersion, Report: runReport}, json.Deterministic(true))
 	if err != nil {
-		return fmt.Errorf("report: encode: %w", err)
+		return fmt.Errorf("report: encode: %w", jsonerror.Describe(err))
 	}
 	_, err = w.Write(append(data, '\n'))
 	return err

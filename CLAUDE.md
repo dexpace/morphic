@@ -221,7 +221,8 @@ engine/      Layer 3 — orchestration; imports everything below. It owns every 
   reader/    what a run's references name, from disk, the network or memory. Imports compilers.
   triage/    the rules a caller writes about a run's findings, and the findings as rated.
              Imports ir and jsonerror.
-  report/    the findings, as text or a JSON report, and --explain. Imports ir and triage.
+  report/    the findings, as text or a JSON report, and --explain. Imports ir, jsonerror and
+             triage.
   output/    the IR document to a stream or a file, through engine/internal/atomicfile.
   project/   the project configuration a run generates from: the plan's policy and each
              target's output root and options, decoded and validated. Imports ir, pathfold,

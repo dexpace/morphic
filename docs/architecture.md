@@ -688,9 +688,10 @@ Dependency rules, enforced by an architecture test as in oagen:
   import. `jsonerror` imports `pathquote` alone: an error of the JSON library under a message
   naming the place and the kind of value wanted in JSON's words, for `emitters/options`,
   `emitters/manifest`, `engine/triage` and a compiler's options, whose text a user reads about JSON
-  they wrote, and for `emitters/plan`, whose finding on a document that does not encode reads alike
-  on every run (INV7). The library's own message names the Go type decoded into, quotes a member's
-  name however long and words one fault in two ways, one picked as a process starts.
+  they wrote, and for what fails to encode or decode JSON of Morphic's own, `emitters/plan`, the
+  engine, `engine/output` and `engine/report`, so that one fault reads alike on every run (INV7).
+  The library's own message names the Go type decoded into, quotes a member's name however long and
+  words one fault in two ways, one picked as a process starts.
 - `compilers/compile` imports only `ir`: it is below every compiler, not beside them.
 - `compilers/*` and `pass` import `ir` (and their own format libraries), and `pass` also
   `ir/irfacts` and `scratchstate` — never each other, never `emitters` or `engine`. A compiler also
