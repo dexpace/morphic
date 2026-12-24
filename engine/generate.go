@@ -61,7 +61,9 @@ func registerEmitters(targets []emitters.Emitter) (*emitters.Registry, error) {
 // before its spec was read, the project with cleaned output roots, and the
 // project diagnostics it was handed. The zero targetRun generates nothing.
 type targetRun struct {
-	targets emit.BoundTargets
+	// registry holds every target the engine registers, run or not.
+	registry *emitters.Registry
+	targets  emit.BoundTargets
 	// project is the run's project, each output root cleaned: the root each
 	// target's writes are planned under.
 	project            project.Project
@@ -107,7 +109,7 @@ func (e *Engine) prepareGeneration(options RunOptions) (targetRun, error) {
 		return targetRun{}, fmt.Errorf("engine: %w", err)
 	}
 	return targetRun{
-		targets: bound, project: cleaned, projectDiagnostics: diagnostics,
+		registry: e.targets, targets: bound, project: cleaned, projectDiagnostics: diagnostics,
 		generates: true,
 	}, nil
 }
@@ -127,19 +129,14 @@ func cloneProjectDiagnostics(diagnostics []ir.Diagnostic) []ir.Diagnostic {
 // generate judges result, the run's compile, and for a run naming targets
 // generates them where that verdict, over the findings the compile and the
 // passes left alone, did not fail it (docs/emitters/contract/registry.md): a
-// run it fails is the compile it was, naming no rule unused that only
-// generating could have met. A run it passes appends project diagnostics,
-// configure diagnostics, what emit.Run reports, and write-plan diagnostics, in
-// that order, and is judged once more over the whole list; only a passing
-// verdict keeps WritePlans. The document keeps its own findings.
+// run it fails is the compile it was. A run it passes appends project
+// diagnostics, configure diagnostics, what emit.Run reports, and write-plan
+// diagnostics, in that order, and is judged once more over the whole list; only
+// a passing verdict keeps WritePlans. The document keeps its own findings.
 func (e *Engine) generate(ctx context.Context, result *Result, planValue plan) (*Result, error) {
 	gated, err := planValue.judge(result)
-	if err != nil || !planValue.targetRun.generates {
+	if err != nil || gated.Failed || !planValue.targetRun.generates {
 		return gated, err
-	}
-	if gated.Failed {
-		gated.UnusedRules = compileUnusedRules(gated.UnusedRules)
-		return gated, nil
 	}
 	generated, err := emit.Run(ctx, planValue.targetRun.targets, gated.Document)
 	if err != nil {
@@ -246,26 +243,45 @@ func asWritten(name string, pending []string) string {
 	return filepath.Join(append([]string{name}, rest...)...)
 }
 
-// compileUnusedRules returns the rules of unused whose code a compile that
-// failed a run naming targets could have reported.
-func compileUnusedRules(unused []triage.Rule) []triage.Rule {
-	var ofTheCompile []triage.Rule
-	for _, rule := range unused {
-		if !isGenerationCode(rule.Code) {
-			ofTheCompile = append(ofTheCompile, rule)
+// unusedRules returns the rules of unmatched, those that matched no finding of
+// a run that generated generations, that the run shows unused
+// (docs/cli.md#triage): every one of a compile's code; of a code of
+// generation, one a target that ran reports, and, once every target the
+// project configures has run, one no other registered target reports. A rule
+// left out may match on a run that generates more.
+func (t targetRun) unusedRules(unmatched []triage.Rule, generations []emitters.Generation) []triage.Rule {
+	ran := make(map[emitters.TargetKey]bool, len(generations))
+	for _, generation := range generations {
+		ran[generation.Target] = true
+	}
+	// A run generates none but targets its project configures, each once.
+	everyTargetRan := len(ran) > 0 && len(ran) == len(t.project.Targets)
+
+	var unused []triage.Rule
+	for _, rule := range unmatched {
+		target, generating := generationCode(rule.Code)
+		_, registered := t.registry.Capabilities(target)
+		if !generating || ran[target] || everyTargetRan && !registered {
+			unused = append(unused, rule)
 		}
 	}
-	return ofTheCompile
+	return unused
 }
 
-// isGenerationCode reports whether code is one only a run's generation
-// reports: every target and shared package reports under emitters/
+// generationCode reports whether code is one only a run's generation reports:
+// every target and shared package reports under emitters/
 // (docs/emitters/contract/emitter.md#the-codes-a-target-reports), and the
 // engine under engine/, except the codes it reports for a source it compiles.
-func isGenerationCode(code string) bool {
+// target is the key whose namespace a code under emitters/ is in, naming no
+// target for a shared package's code or a code no target may report.
+func generationCode(code string) (target emitters.TargetKey, generating bool) {
 	switch code {
 	case CodeUnrecognizedFormat, CodeNoCompilerForFormat:
-		return false
+		return "", false
 	}
-	return strings.HasPrefix(code, "emitters/") || strings.HasPrefix(code, "engine/")
+	if named, found := strings.CutPrefix(code, "emitters/"); found {
+		key, _, _ := strings.CutLast(named, "/")
+		return emitters.TargetKey(key), true
+	}
+	return "", strings.HasPrefix(code, "engine/")
 }

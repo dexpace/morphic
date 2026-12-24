@@ -56,13 +56,14 @@ func triageFile(t *testing.T, text string) string {
 // commands: with no file the spec's errors exit 1; a rule accepting one at its
 // place and another rating the other a warning exit 0, the warning written at
 // its rated severity, the accepted one counted, and the rule no finding met
-// named.
+// named, but one of a code only a target would report.
 func TestRun_TriageRatesTheFindingsTheVerdictReads(t *testing.T) {
 	t.Parallel()
 	rules := triageFile(t, `{"rules": [
 		{"code": "`+formatCode+`", "pointer": "`+emailPointer+`", "accept": true, "reason": "the vendor's address"},
 		{"code": "`+valuesCode+`", "severity": "warning", "reason": "lowered as required"},
-		{"code": "openapi/unmet", "severity": "info", "reason": "stale"}
+		{"code": "openapi/unmet", "severity": "info", "reason": "stale"},
+		{"code": "emitters/ts/unmet", "severity": "info", "reason": "met where ts generates"}
 	]}`)
 	for _, command := range []string{"compile", "validate"} {
 		t.Run(command, func(t *testing.T) {
@@ -137,7 +138,8 @@ func decodeReport(t *testing.T, stderr string) (int, report.Report) {
 func TestRun_DiagFormatJSONWritesOneReport(t *testing.T) {
 	t.Parallel()
 	rules := triageFile(t, `{"rules": [
-		{"code": "`+valuesCode+`", "severity": "warning", "reason": "lowered as required"}
+		{"code": "`+valuesCode+`", "severity": "warning", "reason": "lowered as required"},
+		{"code": "emitters/ts/unmet", "severity": "info", "reason": "met where ts generates"}
 	]}`)
 	for _, command := range []string{"compile", "validate"} {
 		t.Run(command, func(t *testing.T) {
@@ -161,7 +163,7 @@ func TestRun_DiagFormatJSONWritesOneReport(t *testing.T) {
 			assert.Equal(t, "lowered as required", got.Findings[1].Rule.Reason)
 			require.Len(t, got.Sources, 1)
 			assert.Equal(t, spec, got.Sources[0].Path)
-			assert.Empty(t, got.UnusedRules)
+			assert.Empty(t, got.UnusedRules, "no target ran to meet the rule of its code")
 			assert.Empty(t, got.Warnings)
 		})
 	}

@@ -11,22 +11,115 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/tools/go/packages"
 
 	"github.com/dexpace/morphic/emitters"
+	"github.com/dexpace/morphic/emitters/plan"
 	"github.com/dexpace/morphic/engine"
+	"github.com/dexpace/morphic/engine/artifacts"
+	"github.com/dexpace/morphic/engine/emit"
+	"github.com/dexpace/morphic/engine/project"
 	"github.com/dexpace/morphic/engine/triage"
 	"github.com/dexpace/morphic/internal/decls"
+	"github.com/dexpace/morphic/internal/testspec"
 	"github.com/dexpace/morphic/ir"
 )
+
+// TestRun_NamesARuleUnusedOnlyWhereAllThatReportsItsCodeRan holds each kind of
+// run to the rules it names unused, of one that no finding matches for each
+// kind of code: a run leaves out a code only what it did not run reports,
+// since the rule may match on a run that does.
+func TestRun_NamesARuleUnusedOnlyWhereAllThatReportsItsCodeRan(t *testing.T) {
+	t.Parallel()
+	compile := []string{"openapi/no-such-code", "ir/no-such-code", engine.CodeUnrecognizedFormat, engine.CodeNoCompilerForFormat}
+	generation := []string{project.CodeProjectBehind, emit.CodeTargetSunset, artifacts.CodeFileEdited, "engine/no-such-code",
+		plan.CodePolicyBehind, "emitters/naming/collision", "emitters/no-such-target/code", "emitters/a/nested/code", "emitters/no-target"}
+	targets := []string{"emitters/a/unmet", "emitters/b/unmet", "emitters/hidden/unmet", "emitters/elsewhere/unmet"}
+	rules := rulesOf(slices.Concat(compile, generation, targets)...)
+	spec, compiled := writeSpec(t, testspec.Tiny), &ir.Document{IRVersion: ir.IRVersion}
+	for _, tc := range []struct {
+		name string
+		// spec is the file the run compiles, or document the one it is handed.
+		spec     string
+		document *ir.Document
+		// configured are the targets the project configures, no project where
+		// none is, and named those the run names. "hidden" is a hidden target,
+		// and "elsewhere" one no engine here registers.
+		configured, named []emitters.TargetKey
+		want              []string
+	}{
+		{name: "a compile", spec: spec, want: compile},
+		{name: "a compile beside a project", spec: spec, configured: []emitters.TargetKey{"a", "b"}, want: compile},
+		{name: "the passes over a document", document: compiled, want: compile},
+		{name: "a compile that failed the run before its targets", document: errorDocument(),
+			configured: []emitters.TargetKey{"a", "b"}, named: []emitters.TargetKey{"a", "b"}, want: compile},
+		{name: "a spec lowering to no document", spec: writeSpec(t, "no API spec"),
+			configured: []emitters.TargetKey{"a"}, named: []emitters.TargetKey{"a"}},
+		{name: "every target the project configures", spec: spec,
+			configured: []emitters.TargetKey{"a", "b"}, named: []emitters.TargetKey{"a", "b"},
+			want: slices.Concat(compile, generation, []string{"emitters/a/unmet", "emitters/b/unmet", "emitters/elsewhere/unmet"})},
+		{name: "every target, over a document", document: compiled,
+			configured: []emitters.TargetKey{"a", "hidden"}, named: []emitters.TargetKey{"hidden", "a"},
+			want: slices.Concat(compile, generation, []string{"emitters/a/unmet", "emitters/hidden/unmet", "emitters/elsewhere/unmet"})},
+		{name: "a hidden target, the one the project configures", spec: spec,
+			configured: []emitters.TargetKey{"hidden"}, named: []emitters.TargetKey{"hidden"},
+			want: slices.Concat(compile, generation, []string{"emitters/hidden/unmet", "emitters/elsewhere/unmet"})},
+		{name: "some of the targets the project configures", spec: spec,
+			configured: []emitters.TargetKey{"a", "b", "hidden"}, named: []emitters.TargetKey{"a"},
+			want: slices.Concat(compile, []string{"emitters/a/unmet"})},
+		{name: "every target but one no engine here registers", spec: spec,
+			configured: []emitters.TargetKey{"a", "elsewhere"}, named: []emitters.TargetKey{"a"},
+			want: slices.Concat(compile, []string{"emitters/a/unmet"})},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			hidden := writing("hidden")
+			hidden.Capabilities.Lifecycle = emitters.LifecycleHidden
+			runner := generatingEngine(t, writing("a"), writing("b"), hidden)
+			options := engine.RunOptions{Triage: rules, Targets: tc.named}
+			if len(tc.configured) > 0 {
+				options.Project = projectOf(t, tc.configured...)
+			}
+			run := func() (*engine.Result, error) { return runner.Run(t.Context(), tc.spec, options) }
+			if tc.document != nil {
+				run = func() (*engine.Result, error) { return runner.RunDocument(t.Context(), tc.document, options) }
+			}
+
+			result, err := run()
+			require.NoError(t, err)
+			assert.Empty(t, cmp.Diff(tc.want, ruledCodes(result.UnusedRules), cmpopts.EquateEmpty()), "(-want +got)")
+		})
+	}
+}
+
+// rulesOf returns a rule rating the findings of each of codes as info.
+func rulesOf(codes ...string) []triage.Rule {
+	rules := make([]triage.Rule, 0, len(codes))
+	for _, code := range codes {
+		rules = append(rules, triage.Rule{Code: code, Severity: ir.SeverityInfo, Reason: "a code a test rules on"})
+	}
+	return rules
+}
+
+// ruledCodes returns the code of each of rules.
+func ruledCodes(rules []triage.Rule) []string {
+	codes := make([]string, 0, len(rules))
+	for _, rule := range rules {
+		codes = append(codes, rule.Code)
+	}
+	return codes
+}
 
 // TestRun_NamesUnusedEveryRuleOfACodeTheCompileReports derives its rules from
 // the exported Code constants the packages declare: on a generate run its
 // compile stopped, a rule of each code an engine package declares, but one
 // that generates, is named unused, and none of a code a generating package
-// declares, which no finding of that run could have met.
+// declares, which no finding of that run could have met; and on one that ran
+// every target, a rule of each is, but those of the findings it reports.
 func TestRun_NamesUnusedEveryRuleOfACodeTheCompileReports(t *testing.T) {
 	t.Parallel()
 	engineGenerating := []string{"github.com/dexpace/morphic/engine/artifacts", "github.com/dexpace/morphic/engine/emit",
@@ -38,22 +131,22 @@ func TestRun_NamesUnusedEveryRuleOfACodeTheCompileReports(t *testing.T) {
 	require.NotEmpty(t, compile)
 	require.NotEmpty(t, generating)
 	codes := slices.Concat(compile, generating)
-	rules := make([]triage.Rule, 0, len(codes))
-	for _, code := range codes {
-		rules = append(rules, triage.Rule{Code: code, Severity: ir.SeverityInfo, Reason: "a code no finding has"})
-	}
+	options := engine.RunOptions{Project: projectOf(t, "a"), Targets: []emitters.TargetKey{"a"}, Triage: rulesOf(codes...)}
 	var recorded generated
 
-	result, err := generatingEngine(t, recorded.fake("a")).RunDocument(t.Context(), errorDocument(), engine.RunOptions{
-		Project: projectOf(t, "a"), Targets: []emitters.TargetKey{"a"}, Triage: rules,
-	})
+	result, err := generatingEngine(t, recorded.fake("a")).RunDocument(t.Context(), errorDocument(), options)
 	require.NoError(t, err)
 	require.True(t, result.Failed, "the compile stops generation")
-	named := make([]string, 0, len(result.UnusedRules))
-	for _, rule := range result.UnusedRules {
-		named = append(named, rule.Code)
-	}
-	assert.Equal(t, compile, named)
+	assert.Equal(t, compile, ruledCodes(result.UnusedRules))
+
+	result, err = generatingEngine(t, recorded.fake("a")).RunDocument(t.Context(), &ir.Document{IRVersion: ir.IRVersion}, options)
+	require.NoError(t, err)
+	require.Len(t, result.Generations, 1)
+	unmet := slices.DeleteFunc(slices.Clone(codes), func(code string) bool {
+		return slices.ContainsFunc(result.Diagnostics, func(finding ir.Diagnostic) bool { return finding.Code == code })
+	})
+	require.Less(t, len(compile), len(unmet), "some code of generation met no finding")
+	assert.Equal(t, unmet, ruledCodes(result.UnusedRules))
 }
 
 // withProductionFiles returns the import path of each package pattern names

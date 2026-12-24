@@ -173,13 +173,22 @@ exactly, and a reason:
 
 A rule names no pattern: a `*` in a code is refused, as is a rule both rating and accepting, an
 acceptance naming no place, two rules ruling the same findings, a pointer that is not RFC 6901, a
-member the file does not define and a missing reason. A rule no finding matched is named after the
-findings, as many of each code as of a code's findings, and listed as `unusedRules` in the JSON
-report: unless a pass it was written for is off, the finding it names is gone, and the rule can go
-too. A run that lowered no document stopped short of most findings, so it names no rule unused, and
-a `generate` run whose compile failed it before its targets ran names none of a code only
-generating reports: one under `emitters/`, or under `engine/` but for `engine/unrecognized-format`
-and `engine/no-compiler-for-format`. A file is read as a spec is, no further than 16 MiB.
+member the file does not define and a missing reason. A file is read as a spec is, no further than
+16 MiB.
+
+A rule no finding matched is named after the findings, as many of each code as of a code's findings,
+and listed as `unusedRules` in the JSON report, where the run ran everything that reports its code:
+unless a pass it was written for is off, the finding it names is gone, and the rule can go too. A
+rule a run leaves out may still match on a run that does more:
+
+- A run that lowered no document stopped short of most findings, so it names no rule.
+- A run that generated nothing, a `compile`, a `validate` or a `generate` whose compile failed it
+  before its targets ran, leaves out each rule of a code only generating reports: one under
+  `emitters/`, or under `engine/` but for `engine/unrecognized-format` and
+  `engine/no-compiler-for-format`.
+- A `generate` that ran some of the targets its project configures leaves those out too, but for a
+  code under the `emitters/<target>/` of a target it ran.
+- A `generate` that ran every one of them leaves out only a code of another target this build has.
 
 A file accepting each finding a run now draws at a place can start from the run's own report:
 
@@ -224,7 +233,7 @@ verdict failed writes nothing and a failed `generate` write exits `2`.
 | `failed` | the verdict, the one the exit status reads |
 | `sources` | the files each `provenance.source` indexes, as an IR document's `sources` |
 | `findings` | every finding, in the order reported: `diagnostic` as its stage reported it, an IR diagnostic, its `related` list naming what else the finding concerns ([provenance](ir/provenance.md#related-places)), `severity` as it is rated, `accepted` when a rule accepted it, and `rule`, the rule it met |
-| `unusedRules` | the triage rules no finding matched |
+| `unusedRules` | the triage rules the run shows unused ([Triage](#triage)) |
 | `warnings` | what kept the run from working as asked without failing it, such as a cache it could not use, one line each |
 
 Each list is present, empty when there is nothing in it. A change to any member's shape, a

@@ -94,9 +94,10 @@ file by `engine.ReadTriage`; a rule `triage.NewRuleset` refuses fails the run wi
 their stages reported them — `Result.Document.Diagnostics` keeps the compile and pass findings,
 which lead it, while a generating run appends its own findings to `Result.Diagnostics` alone — and
 `Result.Findings` holds the same findings as rated, index for index, each with the rule it met;
-`Result.UnusedRules` lists the rules that matched none, bar those the run stopped short of the
-findings of, as [the CLI's](cli.md#triage) are. The rules are applied once the run is in hand, so a
-cached run is rated by the rules of the run it answers. `report.WriteText` renders the findings as
+`Result.UnusedRules` lists the rules that matched none, where the run ran everything that reports
+their code ([the CLI's rule](cli.md#triage)): a run naming no target lists none of a code only
+generating reports. The rules are applied once the run is in hand, so a cached run is rated by the
+rules of the run it answers. `report.WriteText` renders the findings as
 the CLI's text does, and `report.WriteJSON` as its JSON report.
 
 ## Generating
