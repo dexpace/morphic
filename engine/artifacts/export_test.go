@@ -31,9 +31,9 @@ const (
 // as it was.
 var SameManifest = sameManifest
 
-// SyncOpened exposes the directory sync helper that passes over volumes
-// answering that they sync no directory.
-var SyncOpened = syncOpened
+// SyncAndClose exposes the sync of an open directory, which passes over a volume
+// answering that it syncs none.
+var SyncAndClose = syncAndClose
 
 // LookupError exposes what a failed lookup says to the external tests.
 var LookupError = lookupError

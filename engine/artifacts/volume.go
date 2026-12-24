@@ -229,24 +229,29 @@ func (v osRoot) Replace(ctx context.Context, name, temporary string, content []b
 	})
 }
 
-func (v osRoot) Sync(name string) (err error) {
+func (v osRoot) Sync(name string) error {
 	directory, err := v.root.Open(name)
 	if err != nil {
 		return pathquote.WithoutPath(err)
 	}
-	defer func() { err = errors.Join(err, pathquote.WithoutPath(directory.Close())) }()
-	return pathquote.WithoutPath(syncOpened(directory))
+	return syncAndClose(directory)
 }
 
-// syncOpened syncs an open directory. A volume answering that it syncs no
-// directory (EINVAL, ENOTSUP) is written without, as a volume that cannot
-// make a rename durable leaves nothing to wait for.
-func syncOpened(directory interface{ Sync() error }) error {
+// openDirectory is what syncAndClose does to a directory opened to be synced.
+type openDirectory interface {
+	Sync() error
+	Close() error
+}
+
+// syncAndClose syncs an open directory and closes it. A volume answering that
+// it syncs no directory (EINVAL, ENOTSUP) is written without, as a volume that
+// cannot make a rename durable leaves nothing to wait for.
+func syncAndClose(directory openDirectory) error {
 	err := directory.Sync()
 	if errors.Is(err, syscall.EINVAL) || errors.Is(err, syscall.ENOTSUP) {
-		return nil
+		err = nil
 	}
-	return err
+	return errors.Join(pathquote.WithoutPath(err), pathquote.WithoutPath(directory.Close()))
 }
 
 func (v osRoot) Close() error { return pathquote.WithoutPath(v.root.Close()) }

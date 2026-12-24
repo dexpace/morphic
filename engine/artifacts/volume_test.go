@@ -180,28 +180,59 @@ func TestOsRoot_DescribesASymlinkAsItself(t *testing.T) {
 	}
 }
 
-// stubSyncAnswer is a directory whose Sync answers err.
-type stubSyncAnswer struct{ err error }
-
-func (s stubSyncAnswer) Sync() error { return s.err }
-
-// TestSyncOpened_PassesOverAVolumeSyncingNoDirectory holds a sync a volume
-// answers it cannot make, EINVAL or ENOTSUP, to no error, and any other
-// failure, a disk's among them, to the error it is.
-func TestSyncOpened_PassesOverAVolumeSyncingNoDirectory(t *testing.T) {
-	t.Parallel()
-	for _, unsupported := range []error{syscall.EINVAL, fmt.Errorf("sync: %w", syscall.ENOTSUP)} {
-		assert.NoError(t, artifacts.SyncOpened(stubSyncAnswer{err: unsupported}), "%v", unsupported)
-	}
-	assert.NoError(t, artifacts.SyncOpened(stubSyncAnswer{}))
-	failed := errors.New("the disk failed")
-	assert.ErrorIs(t, artifacts.SyncOpened(stubSyncAnswer{err: syscall.EIO}), syscall.EIO)
-	assert.ErrorIs(t, artifacts.SyncOpened(stubSyncAnswer{err: failed}), failed)
+// stubOpenDirectory is an open directory recording what is done to it, its Sync
+// and its Close answering an error each.
+type stubOpenDirectory struct {
+	syncErr, closeErr error
+	done              []string
 }
 
-// TestOsRoot_SyncsADirectoryOnTheDisk holds osRoot's Sync to a
-// directory that stands, and to an error where none does.
-func TestOsRoot_SyncsADirectoryOnTheDisk(t *testing.T) {
+func (s *stubOpenDirectory) Sync() error {
+	s.done = append(s.done, "sync")
+	return s.syncErr
+}
+
+func (s *stubOpenDirectory) Close() error {
+	s.done = append(s.done, "close")
+	return s.closeErr
+}
+
+// TestSyncAndClose_PassesOverAVolumeSyncingNoDirectory holds an open directory to
+// being synced and then closed, a sync the volume answers it cannot make, EINVAL
+// or ENOTSUP, to no error, and any other failure, a disk's or a close's among
+// them, to the error it is.
+func TestSyncAndClose_PassesOverAVolumeSyncingNoDirectory(t *testing.T) {
+	t.Parallel()
+	failed, unclosed := errors.New("the disk failed"), errors.New("the close failed")
+	for _, tc := range []struct {
+		name      string
+		directory stubOpenDirectory
+		want      []error
+	}{
+		{name: "one synced"},
+		{name: "EINVAL", directory: stubOpenDirectory{syncErr: syscall.EINVAL}},
+		{name: "ENOTSUP, wrapped", directory: stubOpenDirectory{syncErr: fmt.Errorf("sync: %w", syscall.ENOTSUP)}},
+		{name: "EIO", directory: stubOpenDirectory{syncErr: syscall.EIO}, want: []error{syscall.EIO}},
+		{name: "any other failure, and the close's", directory: stubOpenDirectory{syncErr: failed, closeErr: unclosed}, want: []error{failed, unclosed}},
+		{name: "a close failing where no directory is synced", directory: stubOpenDirectory{syncErr: syscall.EINVAL, closeErr: unclosed}, want: []error{unclosed}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := artifacts.SyncAndClose(&tc.directory)
+			assert.Equal(t, []string{"sync", "close"}, tc.directory.done)
+			assert.Equal(t, len(tc.want) == 0, err == nil, "%v", err)
+			for _, want := range tc.want {
+				assert.ErrorIs(t, err, want)
+			}
+		})
+	}
+}
+
+// TestOsRoot_SyncOpensTheDirectoryItNames holds osRoot's Sync to no error at a
+// directory that stands, and to one where none does. No test sees the disk
+// synced: TestOsRoot_LeavesNoDirectoryOpen holds what it opens to being handed to
+// syncAndClose, and that function's own test to being synced there.
+func TestOsRoot_SyncOpensTheDirectoryItNames(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
 	require.NoError(t, os.Mkdir(filepath.Join(directory, "a"), 0o755))
