@@ -151,6 +151,100 @@ func TestPlan_OnDiskMeetsALinkAsItself(t *testing.T) {
 	}
 }
 
+// TestPlan_OnDiskReadsNoReservedNameThroughASymlink holds a symlink at each of
+// the root's reserved names, leading to what a run would read there, to an
+// error with nothing planned, as os.Root would follow each to the file.
+func TestPlan_OnDiskReadsNoReservedNameThroughASymlink(t *testing.T) {
+	t.Parallel()
+	one := marked("1")
+	for reserved, content := range map[string]string{
+		manifest.FileName:             manifestOf(t, map[string]string{"a.go": one}),
+		manifest.PendingName:          pendingOf(t, map[string][]string{"a.go": {one}}),
+		manifest.PendingTemporaryName: `{"sche`,
+	} {
+		t.Run(reserved, func(t *testing.T) {
+			t.Parallel()
+			directory := t.TempDir()
+			writeTree(t, directory, map[string]string{"a.go": one, "elsewhere.json": content})
+			require.NoError(t, os.Symlink("elsewhere.json", filepath.Join(directory, reserved)))
+			planned, findings, err := artifacts.Plan(t.Context(), directory, generationHolding(map[string]string{"b.go": "2"}), inputs)
+			require.NoError(t, err)
+			assert.Equal(t, []string{artifacts.CodeManifestUnreadable + " " + reserved}, placed(findings))
+			assert.True(t, planned.Refused())
+		})
+	}
+}
+
+// stubSavingOwner is a volume over the disk where an owner saves a file in
+// directory once applying, its pending manifest landed, has found it empty.
+type stubSavingOwner struct {
+	artifacts.Volume
+
+	root, directory string
+}
+
+func (v stubSavingOwner) ReadDir(ctx context.Context, name string, limit int) ([]fs.DirEntry, error) {
+	entries, err := v.Volume.ReadDir(ctx, name, limit)
+	if _, pending := os.Stat(filepath.Join(v.root, manifest.PendingName)); pending == nil && err == nil && name == v.directory {
+		err = os.WriteFile(filepath.Join(v.root, name, "mine.txt"), []byte("mine"), 0o600)
+	}
+	return entries, err
+}
+
+// TestApply_OnDiskKeepsAFileSavedInADirectoryItFoundEmpty holds a directory a
+// prune emptied, and one at a write's path, to staying where an owner saves a
+// file in it between the check that finds it empty and its removal: the run
+// stops there with the file kept, as a removal of a whole tree would not.
+func TestApply_OnDiskKeepsAFileSavedInADirectoryItFoundEmpty(t *testing.T) {
+	t.Parallel()
+	one := marked("1")
+	for name, tc := range map[string]struct {
+		tracked map[string]string
+		empty   string
+	}{
+		"above a prune":     {tracked: map[string]string{"old/gone.go": one}, empty: "old"},
+		"at a write's path": {empty: "new.go"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			writeTree(t, root, tc.tracked)
+			writeTree(t, root, map[string]string{manifest.FileName: manifestOf(t, tc.tracked)})
+			require.NoError(t, os.MkdirAll(filepath.Join(root, tc.empty), 0o755))
+			planned, _, err := artifacts.Plan(t.Context(), root, generationHolding(map[string]string{"new.go": "1"}), inputs)
+			require.NoError(t, err)
+			open := func(rootPath string) (artifacts.Volume, error) {
+				opened, openErr := artifacts.OpenRoot(rootPath)
+				return stubSavingOwner{Volume: opened, root: rootPath, directory: tc.empty}, openErr
+			}
+			require.ErrorContains(t, artifacts.ApplyOn(t.Context(), open, artifacts.CreateRoot, planned), "remove "+pathquote.Quote(tc.empty)+": ")
+			saved, err := os.ReadFile(filepath.Join(root, tc.empty, "mine.txt"))
+			require.NoError(t, err)
+			assert.Equal(t, "mine", string(saved))
+		})
+	}
+}
+
+// TestApply_OnDiskLetsTheUmaskNarrowADirectorysMode holds each directory
+// applying makes, the root and those above it among them, to the mode the
+// umask leaves of 0777, which is what os.Mkdir gives one beside them: an SDK
+// is its owner's to share, so none is made private.
+func TestApply_OnDiskLetsTheUmaskNarrowADirectorysMode(t *testing.T) {
+	t.Parallel()
+	directory := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(directory, "beside"), 0o777))
+	planned, _, err := artifacts.Plan(t.Context(), filepath.Join(directory, "out", "sdk"), generationHolding(map[string]string{"a/b/c.go": "1"}), inputs)
+	require.NoError(t, err)
+	require.NoError(t, artifacts.Apply(t.Context(), planned))
+	want, err := os.Stat(filepath.Join(directory, "beside"))
+	require.NoError(t, err)
+	for _, made := range []string{"out", "out/sdk", "out/sdk/a", "out/sdk/a/b"} {
+		info, statErr := os.Stat(filepath.Join(directory, filepath.FromSlash(made)))
+		require.NoError(t, statErr)
+		assert.Equal(t, want.Mode(), info.Mode(), made)
+	}
+}
+
 func TestReadDir_HoldsAListingToItsBound(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()

@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/emitters/manifest"
 	"github.com/dexpace/morphic/engine/artifacts"
 )
 
@@ -120,6 +121,62 @@ func TestOsRoot_FindsNothingUnderANameNoVolumeHolds(t *testing.T) {
 		err = opened.Remove(unholdable)
 		require.Error(t, err)
 		assert.NotErrorIs(t, err, fs.ErrNotExist, "%q", unholdable)
+	}
+}
+
+// TestOsRoot_RemovesNoDirectoryHoldingAnything holds the disk's Remove to a
+// file, an empty directory and a symlink itself, and to refusing a directory
+// that holds anything, however little, with what it holds left there.
+func TestOsRoot_RemovesNoDirectoryHoldingAnything(t *testing.T) {
+	t.Parallel()
+	directory := t.TempDir()
+	writeTree(t, directory, map[string]string{"file": "", "full/mine.txt": "mine", "nested/empty/x": "", "target/mine.txt": "mine"})
+	require.NoError(t, os.Remove(filepath.Join(directory, "nested", "empty", "x")))
+	require.NoError(t, os.Mkdir(filepath.Join(directory, "empty"), 0o755))
+	require.NoError(t, os.Symlink("target", filepath.Join(directory, "link")))
+	opened, err := artifacts.OpenRoot(directory)
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, opened.Close()) })
+
+	for _, name := range []string{"full", "nested"} {
+		require.Error(t, opened.Remove(name), name)
+	}
+	for _, name := range []string{"file", "empty", "link"} {
+		require.NoError(t, opened.Remove(name), name)
+	}
+	left, err := opened.ReadDir(t.Context(), ".", 10)
+	require.NoError(t, err)
+	names := make([]string, len(left))
+	for index, entry := range left {
+		names[index] = entry.Name()
+	}
+	assert.Equal(t, []string{"full", "nested", "target"}, names)
+	assert.FileExists(t, filepath.Join(directory, "full", "mine.txt"))
+	assert.DirExists(t, filepath.Join(directory, "nested", "empty"))
+	assert.FileExists(t, filepath.Join(directory, "target", "mine.txt"), "a symlink goes, and what it leads to stays")
+}
+
+// TestOsRoot_DescribesASymlinkAsItself holds the disk's Lstat to the symlink
+// at a path's last segment, whether it leads to a file, a directory, nothing
+// or out of the root, at a reserved name as at any other.
+func TestOsRoot_DescribesASymlinkAsItself(t *testing.T) {
+	t.Parallel()
+	directory := t.TempDir()
+	writeTree(t, directory, map[string]string{"lib/a.go": ""})
+	leadsTo := map[string]string{
+		manifest.FileName: "lib/a.go", manifest.PendingName: "lib", manifest.PendingTemporaryName: "nothing",
+		"to-file": "lib/a.go", "to-directory": "lib", "to-nothing": "nothing", "out": "..", "lib/nested": "a.go",
+	}
+	for name, target := range leadsTo {
+		require.NoError(t, os.Symlink(target, filepath.Join(directory, filepath.FromSlash(name))))
+	}
+	opened, err := artifacts.OpenRoot(directory)
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, opened.Close()) })
+	for name := range leadsTo {
+		info, lstatErr := opened.Lstat(name)
+		require.NoError(t, lstatErr, name)
+		assert.Equal(t, fs.ModeSymlink, info.Mode().Type(), name)
 	}
 }
 
