@@ -175,8 +175,8 @@ func checkUpgradeReport(key TargetKey, diags []ir.Diagnostic) error {
 			return fmt.Errorf("diagnostic %d is coded %s, outside %s, where the upgrade report is the target's own",
 				index, quoteBounded(diag.Code), namespace)
 		}
-		if node, named := firstNamedNode(diag); named {
-			return fmt.Errorf("diagnostic %d names node %s, but configuring reads no document", index, quoteBounded(node))
+		if named, found := firstNamedNode(diag); found {
+			return fmt.Errorf("diagnostic %d names node %s, but configuring reads no document", index, quoteBounded(named))
 		}
 	}
 	return nil

@@ -307,6 +307,9 @@ func TestConfigure_WrapsTheTargetsError(t *testing.T) {
 		{name: "an error listing nil entries up to the bound", emitter: stubEmitter{
 			target: "go", capabilities: stable, err: &stubListError{wrapped: nilsAtBound},
 		}},
+		{name: "an error listing two lists, together as many as a target's may", emitter: stubEmitter{
+			target: "go", capabilities: stable, err: wrappedLists(refusal, emitters.MaxErrorsWrapped),
+		}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -333,6 +336,14 @@ func wrappedTimes(err error, count int) error {
 	return err
 }
 
+// wrappedLists returns an error listing two lists of one length, which wraps
+// count errors in all: the two lists and what each holds, err the last. count
+// is even.
+func wrappedLists(err error, count int) error {
+	half := (count - 2) / 2
+	return &stubListError{wrapped: []error{wrappedList(errors.New("stub leaf"), half), wrappedList(err, half)}}
+}
+
 // wrappedList returns an error whose Unwrap holds count non-nil errors ending in err.
 func wrappedList(err error, count int) error {
 	leaf := errors.New("stub leaf")
@@ -350,50 +361,78 @@ type stubWrapError struct{ wrapped error }
 func (e stubWrapError) Error() string { return "stub wraps an error" }
 func (e stubWrapError) Unwrap() error { return e.wrapped }
 
+// unwrapsAtBound is the most Unwrap calls a count of what an error wraps makes
+// before it refuses: the error's own, then one for each error up to the bound.
+const unwrapsAtBound = emitters.MaxErrorsWrapped + 1
+
+// unwrapCounter counts the Unwrap calls made of a stub error whose chain never
+// ends, and panics on one past most, so a walk that lost its bound ends in a
+// failed test rather than in a hang or the end of the machine's memory. A zero
+// most sets no limit.
+type unwrapCounter struct{ calls, most int }
+
+// count adds one call.
+func (c *unwrapCounter) count() {
+	c.calls++
+	if c.most > 0 && c.calls > c.most {
+		panic(fmt.Sprintf("stub unwrapped more than %d times", c.most))
+	}
+}
+
 // stubListError wraps one slice of errors and counts each Unwrap call.
 type stubListError struct {
 	wrapped []error
-	unwraps int
+	unwraps unwrapCounter
 }
 
 func (*stubListError) Error() string { return "stub lists errors" }
 func (e *stubListError) Unwrap() []error {
-	e.unwraps++
+	e.unwraps.count()
 	return e.wrapped
 }
 
+// listingItself returns an error whose tree never ends: its Unwrap holds itself
+// width times. It panics on an Unwrap past most.
+func listingItself(width, most int) *stubListError {
+	listing := &stubListError{wrapped: make([]error, width), unwraps: unwrapCounter{most: most}}
+	for index := range listing.wrapped {
+		listing.wrapped[index] = listing
+	}
+	return listing
+}
+
 // stubLoopError is an error whose chain never ends: its Unwrap returns itself.
-type stubLoopError struct{}
+type stubLoopError struct{ unwraps unwrapCounter }
 
-func (*stubLoopError) Error() string   { return "stub loops" }
-func (e *stubLoopError) Unwrap() error { return e }
-
-// stubTreeError is an error whose tree never ends: its Unwrap holds itself.
-type stubTreeError struct{}
-
-func (*stubTreeError) Error() string     { return "stub branches" }
-func (e *stubTreeError) Unwrap() []error { return []error{e, e} }
+func (*stubLoopError) Error() string { return "stub loops" }
+func (e *stubLoopError) Unwrap() error {
+	e.unwraps.count()
+	return e
+}
 
 // TestConfigure_RefusesATargetErrorWhoseChainNeverEnds holds a target's own
-// error that wraps itself, alone or in a list, or one error more than a
-// target's may wrap, to a breach quoting it and not wrapping it: errors.Is over
-// either would hang the run, past its context, or overflow the stack, which
-// ends the process.
+// error that wraps itself, alone or in a list, or more errors than a target's
+// may wrap, in one list or between two, to a breach quoting it and not wrapping
+// it, found within the unwraps the bound allows: errors.Is over either would
+// hang the run, past its context, or overflow the stack, which ends the process.
 func TestConfigure_RefusesATargetErrorWhoseChainNeverEnds(t *testing.T) {
 	t.Parallel()
+	require.Equal(t, 1024, emitters.MaxErrorsWrapped, "docs/emitters/contract/emitter.md#the-checked-calls states the bound")
 	past := wrappedTimes(errors.New("stub refuses"), emitters.MaxErrorsWrapped+1)
 	pastList := wrappedList(errors.New("stub refuses"), emitters.MaxErrorsWrapped+1)
 	pastNils := &stubListError{wrapped: make([]error, emitters.MaxErrorsWrapped+1)}
+	pastLists := wrappedLists(errors.New("stub refuses"), emitters.MaxErrorsWrapped+2)
 	for _, tc := range []struct {
 		refusal error
 		name    string
 		text    string
 	}{
-		{name: "an error unwrapping to itself", refusal: &stubLoopError{}, text: "stub loops"},
-		{name: "an error holding itself", refusal: &stubTreeError{}, text: "stub branches"},
+		{name: "an error unwrapping to itself", refusal: &stubLoopError{unwraps: unwrapCounter{most: unwrapsAtBound}}, text: "stub loops"},
+		{name: "an error holding itself", refusal: listingItself(2, unwrapsAtBound), text: "stub lists errors"},
 		{name: "one error past the bound", refusal: past, text: "stub wraps an error"},
 		{name: "one listed error past the bound", refusal: pastList, text: "stub lists errors"},
 		{name: "one nil entry past the bound", refusal: pastNils, text: "stub lists errors"},
+		{name: "two lists past the bound together", refusal: pastLists, text: "stub lists errors"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -419,10 +458,7 @@ func TestConfigure_RefusesATargetErrorWhoseChainNeverEnds(t *testing.T) {
 func TestConfigure_RefusesAWideSelfReferencingErrorWithoutGrowingItsStack(t *testing.T) {
 	costtest.UseOneProcessor(t)
 	const width = 16_384
-	wide := &stubListError{wrapped: make([]error, width)}
-	for index := range wide.wrapped {
-		wide.wrapped[index] = wide
-	}
+	wide := listingItself(width, 1)
 	registry := registryOf(t, stubEmitter{target: "go", capabilities: stable, err: wide})
 	raw := []byte(emptyObject)
 
@@ -432,7 +468,7 @@ func TestConfigure_RefusesAWideSelfReferencingErrorWithoutGrowingItsStack(t *tes
 		err         error
 	)
 	bytesAllocated := costtest.FewestBytesAllocated(func() {
-		wide.unwraps = 0
+		wide.unwraps.calls = 0
 		bound, diagnostics, err = registry.Configure("go", raw)
 	})
 
@@ -441,7 +477,7 @@ func TestConfigure_RefusesAWideSelfReferencingErrorWithoutGrowingItsStack(t *tes
 		"emitters: configure go: Configure returned an error wrapping more than %d errors: %q: emitter broke its contract",
 		emitters.MaxErrorsWrapped, wide.Error()))
 	assert.NotErrorIs(t, err, emitters.ErrUnknownTarget, "and the breach's own chain ends")
-	assert.Equal(t, 1, wide.unwraps, "wide error should be refused on its first Unwrap")
+	assert.Equal(t, 1, wide.unwraps.calls, "wide error should be refused on its first Unwrap")
 	assert.Zero(t, bound)
 	assert.Nil(t, diagnostics)
 	// Pushing wide.wrapped even once would allocate width*16 bytes (256 KiB);
