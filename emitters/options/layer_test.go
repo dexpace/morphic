@@ -485,13 +485,15 @@ type nestedEmbeddedPointerBad struct {
 }
 
 type cyclicValidUnexported struct {
-	Next *cyclicValidUnexported `json:"next,omitzero"`
 	hiddenEmbedded
+
+	Next *cyclicValidUnexported `json:"next,omitzero"`
 }
 
 type cyclicBadUnexported struct {
-	Next           *cyclicBadUnexported `json:"next,omitzero"`
 	hiddenEmbedded `json:"in"`
+
+	Next *cyclicBadUnexported `json:"next,omitzero"`
 }
 
 type ignoredBadUnexported struct {
@@ -501,7 +503,8 @@ type ignoredBadUnexported struct {
 
 type ignoredAnonymousUnexported struct {
 	hiddenEmbedded `json:"-"`
-	Keep           string `json:"keep,omitempty"`
+
+	Keep string `json:"keep,omitempty"`
 }
 
 type privateFieldBadUnexported struct {
@@ -769,9 +772,9 @@ func TestDecode_RejectsNamedUnexportedAnonymousStructsBehindInterfaces(t *testin
 		})
 		require.NoError(t, err)
 
-		cyclicPtr := &cyclicAnyHolder{}
-		cyclicPtr.Next = cyclicPtr
-		_, err = options.Encode(cyclicPtr)
+		cyclicPointer := &cyclicAnyHolder{}
+		cyclicPointer.Next = cyclicPointer
+		_, err = options.Encode(cyclicPointer)
 		require.Error(t, err)
 		assert.NotContains(t, err.Error(), "unexported anonymous struct field")
 
@@ -850,5 +853,110 @@ func TestDecode_RejectsNamedUnexportedAnonymousStructsBehindInterfaces(t *testin
 			_, repeatErr := options.Encode(input)
 			require.EqualError(t, repeatErr, firstErr.Error())
 		}
+	})
+
+	t.Run("shared seen types behind nil pointer wrapper report deterministically across entry points", func(t *testing.T) {
+		t.Parallel()
+		type aaaBad struct {
+			hiddenEmbedded `json:"in"`
+		}
+		type zzzBad struct {
+			hiddenEmbedded `json:"in"`
+		}
+		type innerPair struct {
+			First  *aaaBad `json:"first,omitzero"`
+			Second *zzzBad `json:"second,omitzero"`
+		}
+		type wrapNil struct {
+			In *innerPair `json:"in,omitzero"`
+		}
+		input := map[string]any{"k1": zzzBad{}, "k2": wrapNil{In: nil}}
+		schema := options.Schema[map[string]any]{Versions: []options.Version[map[string]any]{{Defaults: input}}}
+
+		_, firstEncodeErr := options.Encode(input)
+		assertRejected(t, firstEncodeErr)
+		assert.ErrorContains(t, firstEncodeErr, "aaaBad")
+
+		_, firstLayerErr := options.DecodeLayer(input, []byte(`{}`))
+		assertRejected(t, firstLayerErr)
+		assert.EqualError(t, firstLayerErr, firstEncodeErr.Error())
+
+		_, _, _, firstDecodeErr := options.Decode(schema, []byte(`{"version":1}`), behindCode)
+		assertRejected(t, firstDecodeErr)
+		assert.ErrorContains(t, firstDecodeErr, "aaaBad")
+
+		for range 200 {
+			_, encodeErr := options.Encode(input)
+			require.EqualError(t, encodeErr, firstEncodeErr.Error())
+
+			gotLayer, layerErr := options.DecodeLayer(input, []byte(`{}`))
+			require.EqualError(t, layerErr, firstLayerErr.Error())
+			assert.Nil(t, gotLayer)
+
+			gotDecode, stated, report, decodeErr := options.Decode(schema, []byte(`{"version":1}`), behindCode)
+			require.EqualError(t, decodeErr, firstDecodeErr.Error())
+			assert.Nil(t, gotDecode)
+			assert.Zero(t, stated)
+			assert.Empty(t, report)
+		}
+	})
+
+	t.Run("struct with direct bad embedded field still checks subsequent fields for smaller error", func(t *testing.T) {
+		t.Parallel()
+		type aaaBad struct {
+			hiddenEmbedded `json:"in"`
+		}
+		type zzzDirectAndChild struct {
+			hiddenEmbedded `json:"in"`
+
+			Child *aaaBad `json:"child,omitzero"`
+		}
+		type wrapNilDirectAndChild struct {
+			In *zzzDirectAndChild `json:"in,omitzero"`
+		}
+		var sample wrapNilDirectAndChild
+		_, encodeErr := options.Encode(sample)
+		assertRejected(t, encodeErr)
+		assert.ErrorContains(t, encodeErr, "aaaBad")
+
+		_, layerErr := options.DecodeLayer(sample, []byte(`{}`))
+		assertRejected(t, layerErr)
+		assert.EqualError(t, layerErr, encodeErr.Error())
+
+		schema := options.Schema[wrapNilDirectAndChild]{Versions: []options.Version[wrapNilDirectAndChild]{{Defaults: sample}}}
+		_, stated, report, decodeErr := options.Decode(schema, []byte(`{"version":1}`), behindCode)
+		assertRejected(t, decodeErr)
+		assert.ErrorContains(t, decodeErr, "aaaBad")
+		assert.Zero(t, stated)
+		assert.Empty(t, report)
+
+		type hiddenZzz struct {
+			Zeta string `json:"zeta,omitempty"`
+		}
+		type hiddenAaa struct {
+			Alpha string `json:"alpha,omitempty"`
+		}
+		type twoBadEmbedded struct {
+			hiddenZzz `json:"z"`
+			hiddenAaa `json:"a"`
+		}
+		var pair twoBadEmbedded
+		_, pairErr := options.Encode(pair)
+		assertRejected(t, pairErr)
+		assert.ErrorContains(t, pairErr, "hiddenAaa")
+
+		type hiddenCarryingChild struct {
+			Child *aaaBad `json:"child,omitzero"`
+		}
+		type zzzBadEmbeddedWithChild struct {
+			hiddenCarryingChild `json:"in"`
+		}
+		type wrapNilBadEmbeddedWithChild struct {
+			In *zzzBadEmbeddedWithChild `json:"in,omitzero"`
+		}
+		var nested wrapNilBadEmbeddedWithChild
+		_, nestedErr := options.Encode(nested)
+		assertRejected(t, nestedErr)
+		assert.ErrorContains(t, nestedErr, "aaaBad")
 	})
 }

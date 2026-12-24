@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -704,16 +705,19 @@ type omittedOuterWithEmbedded struct {
 
 type recursiveEmbedded struct {
 	*recursiveEmbedded
+
 	Name string `json:"name,omitempty"`
 }
 
 type cycleAlpha struct {
 	*cycleBeta
+
 	Name string `json:"name,omitempty"`
 }
 
 type cycleBeta struct {
 	*cycleAlpha
+
 	Label string `json:"label,omitempty"`
 }
 
@@ -1009,13 +1013,15 @@ type nilPointerHolder struct {
 
 type rawFallbackWithNilEmbeddedField struct {
 	*nilPointerHolder
+
 	Gone  *omittedInner  `json:"g,omitempty"`
 	Extra jsontext.Value `json:",embed"`
 }
 
 type mapFallbackShadowsRaw struct {
-	Entries map[string]omittedInner `json:",embed"`
 	embeddedRawBase
+
+	Entries map[string]omittedInner `json:",embed"`
 }
 
 // TestDecode_RewoundOmitEmptyDoesNotPoisonRawEmbeddedFallback holds objects
@@ -1133,6 +1139,7 @@ type ShadowDeepWrap struct {
 type staticNilShadowOuter struct {
 	*ShadowNilInner
 	ShadowDeepWrap
+
 	Extra map[string]any `json:",embed"`
 }
 
@@ -1151,6 +1158,7 @@ type ambiguousUntaggedString struct {
 type ambiguousWithFallback struct {
 	ambiguousUntaggedInt
 	ambiguousUntaggedString
+
 	Extra map[string]any `json:",embed"`
 }
 
@@ -1166,6 +1174,7 @@ type cancelledShadowsDeeper struct {
 	ambiguousUntaggedInt
 	ambiguousUntaggedString
 	deepBoolWrap
+
 	Extra map[string]any `json:",embed"`
 }
 
@@ -1184,6 +1193,7 @@ type diamondRight struct {
 type diamondWithFallback struct {
 	diamondLeft
 	diamondRight
+
 	Extra map[string]any `json:",embed"`
 }
 
@@ -1216,8 +1226,9 @@ type shadowedInner struct {
 }
 
 type shadowsEmbeddedField struct {
-	Value string `json:"value,omitempty"`
 	shadowedInner
+
+	Value string `json:"value,omitempty"`
 }
 
 // TestDecode_MatchesJSONv2StructFieldLayout holds omitted-field resolution to
@@ -1373,6 +1384,7 @@ type multiDiamondLeaf struct {
 
 type multiDiamondMid struct {
 	multiDiamondLeaf
+
 	MidCount int `json:"midCount,omitzero"`
 }
 
@@ -1387,6 +1399,7 @@ type multiDiamondRight struct {
 type multiDiamondOuter struct {
 	multiDiamondLeft
 	multiDiamondRight
+
 	Extra map[string]any `json:",embed"`
 }
 
@@ -1396,6 +1409,7 @@ type multiDiamondRawLeaf struct {
 
 type multiDiamondRawMid struct {
 	multiDiamondRawLeaf
+
 	MidNested omittedInner `json:"midObj"`
 }
 
@@ -1410,6 +1424,7 @@ type multiDiamondRawRight struct {
 type multiDiamondRawOuter struct {
 	multiDiamondRawLeft
 	multiDiamondRawRight
+
 	Rewind *omittedInner  `json:"rewind,omitempty"`
 	Extra  jsontext.Value `json:",embed"`
 }
@@ -1486,9 +1501,9 @@ func populateLeftDiamondChain(rootType reflect.Type, depth int, leafFlag bool) a
 	root := reflect.New(rootType).Elem()
 	cursor := root
 	for range depth + 1 {
-		nextPtr := reflect.New(cursor.Field(0).Type().Elem())
-		cursor.Field(0).Set(nextPtr)
-		cursor = nextPtr.Elem()
+		nextPointer := reflect.New(cursor.Field(0).Type().Elem())
+		cursor.Field(0).Set(nextPointer)
+		cursor = nextPointer.Elem()
 	}
 	cursor.Field(0).SetBool(leafFlag)
 	return root.Interface()
@@ -1525,6 +1540,7 @@ type cancelledMapThenRawFallback struct {
 	mapFallbackEmbed
 	rawFallbackEmbed
 	deepRawFallbackWrap
+
 	Flag  bool                   `json:"flag,omitzero"`
 	Query omittedInner           `json:"q"`
 	Check *countingObjectWrapper `json:"check,omitempty"`
@@ -1534,14 +1550,16 @@ type cancelledRawThenMapFallback struct {
 	rawFallbackEmbed
 	mapFallbackEmbed
 	deepRawFallbackWrap
+
 	Flag  bool                   `json:"flag,omitzero"`
 	Query omittedInner           `json:"q"`
 	Check *countingObjectWrapper `json:"check,omitempty"`
 }
 
 type diamondMidDirectRaw struct {
-	Raw jsontext.Value `json:",embed"`
 	rawFallbackEmbed
+
+	Raw jsontext.Value `json:",embed"`
 }
 
 type diamondMidDirectRawLeft struct {
@@ -1555,6 +1573,7 @@ type diamondMidDirectRawRight struct {
 type diamondCancelledRawFallback struct {
 	diamondMidDirectRawLeft
 	diamondMidDirectRawRight
+
 	Flag  bool                   `json:"flag,omitzero"`
 	Query omittedInner           `json:"q"`
 	Check *countingObjectWrapper `json:"check,omitempty"`
@@ -1570,7 +1589,7 @@ func TestDecode_MatchesJSONv2DiamondAndFallbackCancellation(t *testing.T) {
 	const none = "no default"
 	t.Run("multi-level diamond cancels mid fields while leaf stays live", func(t *testing.T) {
 		t.Parallel()
-		first := multiDiamondOuter{}
+		var first multiDiamondOuter
 		secondLeaf := multiDiamondOuter{
 			multiDiamondLeft: multiDiamondLeft{
 				multiDiamondMid: multiDiamondMid{
@@ -1587,7 +1606,7 @@ func TestDecode_MatchesJSONv2DiamondAndFallbackCancellation(t *testing.T) {
 	})
 	t.Run("multi-level diamond beside raw embedded fallback", func(t *testing.T) {
 		t.Parallel()
-		firstLeaf := multiDiamondRawOuter{}
+		var firstLeaf multiDiamondRawOuter
 		secondLeaf := multiDiamondRawOuter{
 			multiDiamondRawLeft: multiDiamondRawLeft{
 				multiDiamondRawMid: multiDiamondRawMid{
@@ -1660,32 +1679,51 @@ func TestDecode_MatchesJSONv2DiamondAndFallbackCancellation(t *testing.T) {
 	})
 	t.Run("diamond-duplicated fallback cancels regardless of visitChildren and shadows deeper raw fallback", func(t *testing.T) {
 		t.Parallel()
-		var calls int
-		first := diamondCancelledRawFallback{
-			diamondMidDirectRawLeft: diamondMidDirectRawLeft{
-				diamondMidDirectRaw: diamondMidDirectRaw{
-					Raw:              jsontext.Value(`{"q":{}}`),
-					rawFallbackEmbed: rawFallbackEmbed{Raw: jsontext.Value(`{"q":{}}`)},
-				},
-			},
-			Check: &countingObjectWrapper{Marker: countingObjectMarshaler{calls: &calls}},
+		populated := diamondMidDirectRaw{
+			rawFallbackEmbed: rawFallbackEmbed{Raw: jsontext.Value(`{"q":{}}`)},
+			Raw:              jsontext.Value(`{"q":{}}`),
 		}
-		second := first
-		second.Flag = true
-		second.Query = omittedInner{On: true}
-		before, err := options.Encode(first)
-		require.NoError(t, err)
-		after, err := options.Encode(second)
-		require.NoError(t, err)
-		calls = 0
-		report, err := options.ReportBetween(before, after, 1, 2, behindCode)
-		require.NoError(t, err)
 		want := []ir.Diagnostic{
 			line("/flag", `the default "false"`, `the default "true"`),
 			line("/q/on", `the default "false"`, `the default "true"`),
 		}
-		assert.Empty(t, cmp.Diff(want, report), "(-want +got)")
-		assert.Equal(t, 0, calls, "diamond-cancelled fallback must not activate raw-member omission checks")
+		for _, tc := range []struct {
+			name  string
+			first diamondCancelledRawFallback
+		}{
+			{
+				name: "both diamond branches populated",
+				first: diamondCancelledRawFallback{
+					diamondMidDirectRawLeft:  diamondMidDirectRawLeft{diamondMidDirectRaw: populated},
+					diamondMidDirectRawRight: diamondMidDirectRawRight{diamondMidDirectRaw: populated},
+				},
+			},
+			{
+				name: "right diamond branch only populated",
+				first: diamondCancelledRawFallback{
+					diamondMidDirectRawRight: diamondMidDirectRawRight{diamondMidDirectRaw: populated},
+				},
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				var calls int
+				first := tc.first
+				first.Check = &countingObjectWrapper{Marker: countingObjectMarshaler{calls: &calls}}
+				second := first
+				second.Flag = true
+				second.Query = omittedInner{On: true}
+				before, err := options.Encode(first)
+				require.NoError(t, err)
+				after, err := options.Encode(second)
+				require.NoError(t, err)
+				calls = 0
+				report, err := options.ReportBetween(before, after, 1, 2, behindCode)
+				require.NoError(t, err)
+				assert.Empty(t, cmp.Diff(want, report), "(-want +got)")
+				assert.Equal(t, 0, calls, "diamond-cancelled fallback must not activate raw-member omission checks")
+			})
+		}
 	})
 }
 
@@ -1743,7 +1781,7 @@ func TestDecode_TreatsTextMarshalerAndTextAppenderStructsAsCustom(t *testing.T) 
 	const none = "no default"
 	t.Run("TextMarshaler omitted beside raw fallback", func(t *testing.T) {
 		t.Parallel()
-		first := omittedTextMarshalerOuter{}
+		var first omittedTextMarshalerOuter
 		secondTrue := omittedTextMarshalerOuter{Extra: jsontext.Value(`{"item":{"enabled":true}}`)}
 		secondFalse := omittedTextMarshalerOuter{Extra: jsontext.Value(`{"item":{"enabled":false}}`)}
 		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/item/enabled", none, `the default "true"`)},
@@ -1758,7 +1796,7 @@ func TestDecode_TreatsTextMarshalerAndTextAppenderStructsAsCustom(t *testing.T) 
 	})
 	t.Run("TextAppender omitted beside raw fallback", func(t *testing.T) {
 		t.Parallel()
-		first := omittedTextAppenderOuter{}
+		var first omittedTextAppenderOuter
 		secondTrue := omittedTextAppenderOuter{Extra: jsontext.Value(`{"item":{"enabled":true}}`)}
 		secondFalse := omittedTextAppenderOuter{Extra: jsontext.Value(`{"item":{"enabled":false}}`)}
 		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/item/enabled", none, `the default "true"`)},
@@ -1793,7 +1831,7 @@ type keptEmptyObjectSameName struct {
 	Extra jsontext.Value `json:",embed"`
 }
 
-type omitEmptyNilPtrSameName struct {
+type omitEmptyNilPointerSameName struct {
 	Query *omittedInner  `json:"q,omitempty"`
 	Gone  *omittedInner  `json:"g,omitempty"`
 	Extra jsontext.Value `json:",embed"`
@@ -1817,12 +1855,12 @@ type omitZeroDefaultSameName struct {
 	Extra jsontext.Value `json:",embed"`
 }
 
-type valCustomZero struct {
+type valueCustomZero struct {
 	On   bool `json:"on,omitzero"`
 	Note int  `json:"note,omitzero"`
 }
 
-func (value valCustomZero) IsZero() bool { return !value.On }
+func (value valueCustomZero) IsZero() bool { return !value.On }
 
 type neverZeroStruct struct {
 	On bool `json:"on,omitzero"`
@@ -1830,21 +1868,21 @@ type neverZeroStruct struct {
 
 func (neverZeroStruct) IsZero() bool { return false }
 
-type ptrCustomZero struct {
+type pointerCustomZero struct {
 	On   bool `json:"on,omitzero"`
 	Note int  `json:"note,omitzero"`
 }
 
-func (value *ptrCustomZero) IsZero() bool { return !value.On }
+func (value *pointerCustomZero) IsZero() bool { return !value.On }
 
 type customZeroInterface interface {
 	IsZero() bool
 }
 
-type omitZeroValCustomSameName struct {
-	Gone  *omittedInner  `json:"g,omitempty"`
-	Query valCustomZero  `json:"q,omitzero"`
-	Extra jsontext.Value `json:",embed"`
+type omitZeroValueCustomSameName struct {
+	Gone  *omittedInner   `json:"g,omitempty"`
+	Query valueCustomZero `json:"q,omitzero"`
+	Extra jsontext.Value  `json:",embed"`
 }
 
 type omitZeroNeverZeroSameName struct {
@@ -1852,16 +1890,16 @@ type omitZeroNeverZeroSameName struct {
 	Extra jsontext.Value  `json:",embed"`
 }
 
-type omitZeroPtrReceiverSameName struct {
-	Gone  *omittedInner  `json:"g,omitempty"`
-	Query ptrCustomZero  `json:"q,omitzero"`
-	Extra jsontext.Value `json:",embed"`
+type omitZeroPointerReceiverSameName struct {
+	Gone  *omittedInner     `json:"g,omitempty"`
+	Query pointerCustomZero `json:"q,omitzero"`
+	Extra jsontext.Value    `json:",embed"`
 }
 
-type omitZeroPtrFieldSameName struct {
-	Gone  *omittedInner  `json:"g,omitempty"`
-	Query *ptrCustomZero `json:"q,omitzero"`
-	Extra jsontext.Value `json:",embed"`
+type omitZeroPointerFieldSameName struct {
+	Gone  *omittedInner      `json:"g,omitempty"`
+	Query *pointerCustomZero `json:"q,omitzero"`
+	Extra jsontext.Value     `json:",embed"`
 }
 
 type omitZeroInterfaceSameName struct {
@@ -1946,7 +1984,7 @@ func TestDecode_OmittedFieldsBesideRawEmbeddedFallback(t *testing.T) {
 		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/q/on", `the default "false"`, `the default "true"`)},
 			reportBetweenValues(t, nonEmptyFirst, nonEmptySecond)), "(-want +got)")
 
-		keptFirst := keptEmptyObjectSameName{}
+		var keptFirst keptEmptyObjectSameName
 		keptSecond := keptEmptyObjectSameName{Query: omittedInner{On: true}}
 		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/q/on", `the default "false"`, `the default "true"`)},
 			reportBetweenValues(t, keptFirst, keptSecond)), "non-omitempty empty struct keeps concrete type (-want +got)")
@@ -1955,8 +1993,8 @@ func TestDecode_OmittedFieldsBesideRawEmbeddedFallback(t *testing.T) {
 		t.Parallel()
 		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/q/on", none, `the default "false"`)},
 			reportBetweenValues(t,
-				omitEmptyNilPtrSameName{Gone: &omittedInner{}, Extra: jsontext.Value(`{"q":{}}`)},
-				omitEmptyNilPtrSameName{Gone: &omittedInner{}, Extra: jsontext.Value(`{"q":{"on":false}}`)},
+				omitEmptyNilPointerSameName{Gone: &omittedInner{}, Extra: jsontext.Value(`{"q":{}}`)},
+				omitEmptyNilPointerSameName{Gone: &omittedInner{}, Extra: jsontext.Value(`{"q":{"on":false}}`)},
 			)), "nil pointer (-want +got)")
 		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/q/on", none, `the default "false"`)},
 			reportBetweenValues(t,
@@ -1986,8 +2024,8 @@ func TestDecode_OmittedFieldsBesideRawEmbeddedFallback(t *testing.T) {
 		t.Parallel()
 		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/q/on", none, `the default "false"`)},
 			reportBetweenValues(t,
-				omitZeroValCustomSameName{Gone: &omittedInner{}, Query: valCustomZero{Note: 1}, Extra: jsontext.Value(`{"q":{}}`)},
-				omitZeroValCustomSameName{Gone: &omittedInner{}, Query: valCustomZero{Note: 1}, Extra: jsontext.Value(`{"q":{"on":false}}`)},
+				omitZeroValueCustomSameName{Gone: &omittedInner{}, Query: valueCustomZero{Note: 1}, Extra: jsontext.Value(`{"q":{}}`)},
+				omitZeroValueCustomSameName{Gone: &omittedInner{}, Query: valueCustomZero{Note: 1}, Extra: jsontext.Value(`{"q":{"on":false}}`)},
 			)), "value-receiver IsZero returning true despite non-zero Note (-want +got)")
 		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/q/on", `the default "false"`, `the default "true"`)},
 			reportBetweenValues(t,
@@ -1996,18 +2034,18 @@ func TestDecode_OmittedFieldsBesideRawEmbeddedFallback(t *testing.T) {
 			)), "value-receiver IsZero returning false despite zero struct (-want +got)")
 		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/q/on", none, `the default "false"`)},
 			reportBetweenValues(t,
-				omitZeroPtrReceiverSameName{Gone: &omittedInner{}, Query: ptrCustomZero{Note: 1}, Extra: jsontext.Value(`{"q":{}}`)},
-				omitZeroPtrReceiverSameName{Gone: &omittedInner{}, Query: ptrCustomZero{Note: 1}, Extra: jsontext.Value(`{"q":{"on":false}}`)},
+				omitZeroPointerReceiverSameName{Gone: &omittedInner{}, Query: pointerCustomZero{Note: 1}, Extra: jsontext.Value(`{"q":{}}`)},
+				omitZeroPointerReceiverSameName{Gone: &omittedInner{}, Query: pointerCustomZero{Note: 1}, Extra: jsontext.Value(`{"q":{"on":false}}`)},
 			)), "pointer-receiver IsZero on value field (-want +got)")
 		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/q/on", none, `the default "false"`)},
 			reportBetweenValues(t,
-				omitZeroPtrFieldSameName{Gone: &omittedInner{}, Query: nil, Extra: jsontext.Value(`{"q":{}}`)},
-				omitZeroPtrFieldSameName{Gone: &omittedInner{}, Query: nil, Extra: jsontext.Value(`{"q":{"on":false}}`)},
+				omitZeroPointerFieldSameName{Gone: &omittedInner{}, Query: nil, Extra: jsontext.Value(`{"q":{}}`)},
+				omitZeroPointerFieldSameName{Gone: &omittedInner{}, Query: nil, Extra: jsontext.Value(`{"q":{"on":false}}`)},
 			)), "nil pointer implementing IsZero (-want +got)")
 		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/q/on", none, `the default "false"`)},
 			reportBetweenValues(t,
-				omitZeroPtrFieldSameName{Gone: &omittedInner{}, Query: &ptrCustomZero{Note: 1}, Extra: jsontext.Value(`{"q":{}}`)},
-				omitZeroPtrFieldSameName{Gone: &omittedInner{}, Query: &ptrCustomZero{Note: 1}, Extra: jsontext.Value(`{"q":{"on":false}}`)},
+				omitZeroPointerFieldSameName{Gone: &omittedInner{}, Query: &pointerCustomZero{Note: 1}, Extra: jsontext.Value(`{"q":{}}`)},
+				omitZeroPointerFieldSameName{Gone: &omittedInner{}, Query: &pointerCustomZero{Note: 1}, Extra: jsontext.Value(`{"q":{"on":false}}`)},
 			)), "non-nil pointer implementing IsZero (-want +got)")
 		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/q/on", none, `the default "false"`)},
 			reportBetweenValues(t,
@@ -2016,13 +2054,13 @@ func TestDecode_OmittedFieldsBesideRawEmbeddedFallback(t *testing.T) {
 			)), "nil IsZero interface (-want +got)")
 		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/q/on", none, `the default "false"`)},
 			reportBetweenValues(t,
-				omitZeroInterfaceSameName{Gone: &omittedInner{}, Query: (*ptrCustomZero)(nil), Extra: jsontext.Value(`{"q":{}}`)},
-				omitZeroInterfaceSameName{Gone: &omittedInner{}, Query: (*ptrCustomZero)(nil), Extra: jsontext.Value(`{"q":{"on":false}}`)},
+				omitZeroInterfaceSameName{Gone: &omittedInner{}, Query: (*pointerCustomZero)(nil), Extra: jsontext.Value(`{"q":{}}`)},
+				omitZeroInterfaceSameName{Gone: &omittedInner{}, Query: (*pointerCustomZero)(nil), Extra: jsontext.Value(`{"q":{"on":false}}`)},
 			)), "typed-nil pointer inside IsZero interface (-want +got)")
 		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/q/on", none, `the default "false"`)},
 			reportBetweenValues(t,
-				omitZeroInterfaceSameName{Gone: &omittedInner{}, Query: valCustomZero{Note: 1}, Extra: jsontext.Value(`{"q":{}}`)},
-				omitZeroInterfaceSameName{Gone: &omittedInner{}, Query: valCustomZero{Note: 1}, Extra: jsontext.Value(`{"q":{"on":false}}`)},
+				omitZeroInterfaceSameName{Gone: &omittedInner{}, Query: valueCustomZero{Note: 1}, Extra: jsontext.Value(`{"q":{}}`)},
+				omitZeroInterfaceSameName{Gone: &omittedInner{}, Query: valueCustomZero{Note: 1}, Extra: jsontext.Value(`{"q":{"on":false}}`)},
 			)), "non-nil value inside IsZero interface (-want +got)")
 		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/q/on", `the default "false"`, `the default "true"`)},
 			reportBetweenValues(t,
@@ -2082,6 +2120,7 @@ func TestDecode_OmittedFieldsBesideRawEmbeddedFallback(t *testing.T) {
 		}
 		type nilEmbeddedRawHolder struct {
 			*embeddedRawHolder
+
 			Query omittedInner `json:"q"`
 		}
 		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/q/on", `the default "false"`, `the default "true"`)},
@@ -2222,7 +2261,7 @@ func TestDecode_TreatsMarshalerToDelegatingViaMarshalEncodeAsOpaque(t *testing.T
 
 	t.Run("value receiver delegating at field, root, and public Decode", func(t *testing.T) {
 		t.Parallel()
-		firstField := valueDelegatingOuter{}
+		var firstField valueDelegatingOuter
 		secondFieldTrue := valueDelegatingOuter{Custom: valueDelegatingMarshaler{Inner: omittedInner{On: true}}}
 		secondFieldFalse := valueDelegatingOuter{Custom: valueDelegatingMarshaler{WriteZero: true}}
 		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/custom/on", none, `the default "true"`)},
@@ -2279,7 +2318,7 @@ func TestDecode_TreatsMarshalerToDelegatingViaMarshalEncodeAsOpaque(t *testing.T
 
 	t.Run("nested object written via MarshalEncode stays opaque while later sibling keeps struct", func(t *testing.T) {
 		t.Parallel()
-		first := nestedDelegatingOuter{}
+		var first nestedDelegatingOuter
 		secondTrue := nestedDelegatingOuter{
 			Custom:  nestedDelegatingMarshaler{Sub: omittedInner{On: true}},
 			Sibling: omittedInner{On: true},
@@ -2385,7 +2424,7 @@ var errDecliningMarshalerFailed = errors.New("declining marshaler failed")
 
 type decliningValueMarshaler struct {
 	Label string       `json:"label,omitempty"`
-	A     int          `json:"a,omitzero"`
+	Value int          `json:"a,omitzero"`
 	Inner omittedInner `json:"inner,omitzero"`
 	Fail  bool         `json:"fail,omitzero"`
 }
@@ -2400,7 +2439,7 @@ func (marshaler decliningValueMarshaler) MarshalJSONTo(*jsontext.Encoder) error 
 }
 
 type decliningPointerMarshaler struct {
-	A int `json:"a,omitzero"`
+	Value int `json:"a,omitzero"`
 }
 
 var _ json.MarshalerTo = (*decliningPointerMarshaler)(nil)
@@ -2410,7 +2449,7 @@ func (*decliningPointerMarshaler) MarshalJSONTo(*jsontext.Encoder) error {
 }
 
 type decliningWithMarshalJSON struct {
-	A         int  `json:"a,omitzero"`
+	Value     int  `json:"a,omitzero"`
 	WriteZero bool `json:"writeZero,omitzero"`
 }
 
@@ -2424,17 +2463,17 @@ func (decliningWithMarshalJSON) MarshalJSONTo(*jsontext.Encoder) error {
 }
 
 func (marshaler decliningWithMarshalJSON) MarshalJSON() ([]byte, error) {
-	if marshaler.A == 0 && !marshaler.WriteZero {
+	if marshaler.Value == 0 && !marshaler.WriteZero {
 		return []byte(`{}`), nil
 	}
 	return json.Marshal(struct {
-		A int `json:"a"`
-	}{A: marshaler.A})
+		Value int `json:"a"`
+	}{Value: marshaler.Value})
 }
 
 type countingDecliningInner struct {
 	calls *int
-	A     int `json:"a,omitzero"`
+	Value int `json:"a,omitzero"`
 }
 
 var _ json.MarshalerTo = countingDecliningInner{}
@@ -2478,9 +2517,9 @@ func TestDecode_HandlesMarshalerToErrUnsupportedAndErrors(t *testing.T) {
 
 	t.Run("ErrUnsupported falls back to struct encoding and reports omitted zero defaults", func(t *testing.T) {
 		t.Parallel()
-		first := decliningValueOuter{}
+		var first decliningValueOuter
 		second := decliningValueOuter{Sub: decliningValueMarshaler{
-			A:     7,
+			Value: 7,
 			Label: "hi",
 			Inner: omittedInner{On: true},
 		}}
@@ -2503,18 +2542,18 @@ func TestDecode_HandlesMarshalerToErrUnsupportedAndErrors(t *testing.T) {
 		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/sub/a", `the default "0"`, `the default "3"`)},
 			reportBetweenValues(t,
 				decliningPointerOuter{Sub: &decliningPointerMarshaler{}},
-				decliningPointerOuter{Sub: &decliningPointerMarshaler{A: 3}},
+				decliningPointerOuter{Sub: &decliningPointerMarshaler{Value: 3}},
 			)), "pointer receiver field (-want +got)")
 
 		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/a", `the default "0"`, `the default "5"`)},
-			reportBetweenValues(t, decliningValueMarshaler{}, decliningValueMarshaler{A: 5})),
+			reportBetweenValues(t, decliningValueMarshaler{}, decliningValueMarshaler{Value: 5})),
 			"root declining struct (-want +got)")
 	})
 
 	t.Run("ErrUnsupported on type also implementing MarshalJSON stays opaque", func(t *testing.T) {
 		t.Parallel()
-		first := decliningWithMarshalJSONOuter{}
-		secondNonZero := decliningWithMarshalJSONOuter{Sub: decliningWithMarshalJSON{A: 4}}
+		var first decliningWithMarshalJSONOuter
+		secondNonZero := decliningWithMarshalJSONOuter{Sub: decliningWithMarshalJSON{Value: 4}}
 		secondZero := decliningWithMarshalJSONOuter{Sub: decliningWithMarshalJSON{WriteZero: true}}
 
 		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/sub/a", none, `the default "4"`)},
@@ -2527,7 +2566,7 @@ func TestDecode_HandlesMarshalerToErrUnsupportedAndErrors(t *testing.T) {
 		t.Parallel()
 		var calls int
 		first := delegatingToDeclining{Sub: countingDecliningInner{calls: &calls}}
-		second := delegatingToDeclining{Sub: countingDecliningInner{A: 9}}
+		second := delegatingToDeclining{Sub: countingDecliningInner{Value: 9}}
 		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/a", none, `the default "9"`)},
 			reportBetweenValues(t, first, second)), "nested declining stays opaque (-want +got)")
 		assert.Equal(t, 1, calls, "inner declining MarshalJSONTo must run once under customDepth")
@@ -2540,7 +2579,7 @@ func TestDecode_HandlesMarshalerToErrUnsupportedAndErrors(t *testing.T) {
 
 		schema := options.Schema[decliningValueOuter]{Versions: []options.Version[decliningValueOuter]{
 			{Defaults: decliningValueOuter{}},
-			{Defaults: decliningValueOuter{Sub: decliningValueMarshaler{A: 1}}},
+			{Defaults: decliningValueOuter{Sub: decliningValueMarshaler{Value: 1}}},
 		}}
 		got, stated, report, decodeErr := options.Decode(schema, []byte(`{"version":1,"sub":{"fail":true}}`), behindCode)
 		require.ErrorIs(t, decodeErr, errDecliningMarshalerFailed)
@@ -2548,5 +2587,291 @@ func TestDecode_HandlesMarshalerToErrUnsupportedAndErrors(t *testing.T) {
 		assert.Zero(t, stated)
 		assert.Empty(t, report)
 		assert.Empty(t, cmp.Diff(decliningValueOuter{}, got), "(-want +got)")
+	})
+}
+
+var (
+	countedZeroProbes        atomic.Int64
+	errZeroMarshalerToFailed = errors.New("zero marshaler failed")
+)
+
+type decliningOmitZeroSiblingMarshaler struct {
+	Changed   int `json:"changed,omitzero"`
+	Unchanged int `json:"unchanged"`
+	Extra     int `json:"extra"`
+}
+
+var _ json.MarshalerTo = decliningOmitZeroSiblingMarshaler{}
+
+func (marshaler decliningOmitZeroSiblingMarshaler) MarshalJSONTo(*jsontext.Encoder) error {
+	if marshaler == (decliningOmitZeroSiblingMarshaler{}) {
+		countedZeroProbes.Add(1)
+	}
+	return errors.ErrUnsupported
+}
+
+type decliningOmitZeroSiblingOuter struct {
+	Sub decliningOmitZeroSiblingMarshaler `json:"sub,omitzero"`
+}
+
+type decliningOmitZeroPointerReceiverOuter struct {
+	Sub decliningPointerMarshaler `json:"sub,omitzero"`
+}
+
+type opaqueOmitZeroMarshalerTo struct {
+	Changed   int `json:"changed,omitzero"`
+	Unchanged int `json:"unchanged"`
+}
+
+var _ json.MarshalerTo = opaqueOmitZeroMarshalerTo{}
+
+func (marshaler opaqueOmitZeroMarshalerTo) MarshalJSONTo(encoder *jsontext.Encoder) error {
+	return encoder.WriteValue(fmt.Appendf(nil, `{"changed":%d,"unchanged":%d}`, marshaler.Changed, marshaler.Unchanged))
+}
+
+type opaqueOmitZeroMarshalerToOuter struct {
+	Sub opaqueOmitZeroMarshalerTo `json:"sub,omitzero"`
+}
+
+type decliningWithMarshalJSONOmitZeroOuter struct {
+	Sub decliningWithMarshalJSON `json:"sub,omitzero"`
+}
+
+type failingZeroMarshalerTo struct {
+	Value int `json:"value,omitzero"`
+}
+
+var _ json.MarshalerTo = failingZeroMarshalerTo{}
+
+func (marshaler failingZeroMarshalerTo) MarshalJSONTo(*jsontext.Encoder) error {
+	if marshaler.Value == 0 {
+		return errZeroMarshalerToFailed
+	}
+	return errors.ErrUnsupported
+}
+
+type failingZeroOmitZeroOuter struct {
+	Sub failingZeroMarshalerTo `json:"sub,omitzero"`
+}
+
+type mutatingValueZeroMarshalerTo struct {
+	Value int `json:"value,omitzero"`
+}
+
+var _ json.MarshalerTo = mutatingValueZeroMarshalerTo{}
+
+func (marshaler mutatingValueZeroMarshalerTo) MarshalJSONTo(encoder *jsontext.Encoder) error {
+	if marshaler.Value == 0 {
+		if err := encoder.WriteToken(jsontext.Null); err != nil {
+			return err
+		}
+		return errors.ErrUnsupported
+	}
+	return errors.ErrUnsupported
+}
+
+type mutatingValueZeroOmitZeroOuter struct {
+	Sub mutatingValueZeroMarshalerTo `json:"sub,omitzero"`
+}
+
+type mutatingOpenZeroMarshalerTo struct {
+	Value int `json:"value,omitzero"`
+}
+
+var _ json.MarshalerTo = mutatingOpenZeroMarshalerTo{}
+
+func (marshaler mutatingOpenZeroMarshalerTo) MarshalJSONTo(encoder *jsontext.Encoder) error {
+	if marshaler.Value == 0 {
+		if err := encoder.WriteToken(jsontext.BeginObject); err != nil {
+			return err
+		}
+		return errors.ErrUnsupported
+	}
+	return errors.ErrUnsupported
+}
+
+type mutatingOpenZeroOmitZeroOuter struct {
+	Sub mutatingOpenZeroMarshalerTo `json:"sub,omitzero"`
+}
+
+// TestDecode_ProbesOmittedMarshalerToStructs holds omitted omitzero and
+// omitempty json.MarshalerTo struct fields to probing their zero value once per
+// type: falling back to field defaults on clean ErrUnsupported without false
+// positives on unchanged siblings, staying opaque on nil or secondary custom
+// marshalers, and returning errors when the zero probe fails or mutates the
+// encoder.
+func TestDecode_ProbesOmittedMarshalerToStructs(t *testing.T) {
+	t.Parallel()
+	const none = "no default"
+
+	t.Run("value-receiver ErrUnsupported in omitzero reports changed field and skips unchanged zero sibling", func(t *testing.T) {
+		t.Parallel()
+		var first decliningOmitZeroSiblingOuter
+		second := decliningOmitZeroSiblingOuter{Sub: decliningOmitZeroSiblingMarshaler{Changed: 7}}
+		wantForward := []ir.Diagnostic{line("/sub/changed", `the default "0"`, `the default "7"`)}
+		wantReverse := []ir.Diagnostic{line("/sub/changed", `the default "7"`, `the default "0"`)}
+
+		before, err := options.Encode(first)
+		require.NoError(t, err)
+		after, err := options.Encode(second)
+		require.NoError(t, err)
+
+		probesBefore := countedZeroProbes.Load()
+		gotForward, err := options.ReportBetween(before, after, 1, 2, behindCode)
+		require.NoError(t, err)
+		assert.Empty(t, cmp.Diff(wantForward, gotForward), "forward (-want +got)")
+		assert.Equal(t, int64(1), countedZeroProbes.Load()-probesBefore,
+			"zero MarshalerTo probe must be cached per type across sibling fields")
+
+		gotReverse, err := options.ReportBetween(after, before, 1, 2, behindCode)
+		require.NoError(t, err)
+		assert.Empty(t, cmp.Diff(wantReverse, gotReverse), "reverse (-want +got)")
+
+		schema := options.Schema[decliningOmitZeroSiblingOuter]{Versions: []options.Version[decliningOmitZeroSiblingOuter]{
+			{Defaults: first},
+			{Defaults: second},
+		}}
+		_, stated, report, err := options.Decode(schema, []byte(`{"version":1}`), behindCode)
+		require.NoError(t, err)
+		assert.Equal(t, 1, stated)
+		assert.Empty(t, cmp.Diff(wantForward, report), "Decode (-want +got)")
+	})
+
+	t.Run("pointer-receiver ErrUnsupported in omitempty and omitzero reports omitted zero default", func(t *testing.T) {
+		t.Parallel()
+		wantForward := []ir.Diagnostic{line("/sub/a", `the default "0"`, `the default "3"`)}
+		wantReverse := []ir.Diagnostic{line("/sub/a", `the default "3"`, `the default "0"`)}
+
+		omitEmptyOuterType := reflect.StructOf([]reflect.StructField{{
+			Name: "Sub",
+			Type: reflect.TypeFor[decliningPointerMarshaler](),
+			Tag:  `json:"sub,omitempty"`,
+		}})
+		firstOmitEmpty := reflect.Zero(omitEmptyOuterType).Interface()
+		encodedZero, err := json.Marshal(firstOmitEmpty)
+		require.NoError(t, err)
+		require.Equal(t, `{}`, string(encodedZero), "omitempty must omit empty declining struct")
+
+		secondOmitEmptyValue := reflect.New(omitEmptyOuterType).Elem()
+		secondOmitEmptyValue.Field(0).Set(reflect.ValueOf(decliningPointerMarshaler{Value: 3}))
+		secondOmitEmpty := secondOmitEmptyValue.Interface()
+
+		assert.Empty(t, cmp.Diff(wantForward, reportBetweenValues(t, firstOmitEmpty, secondOmitEmpty)), "omitempty forward (-want +got)")
+		assert.Empty(t, cmp.Diff(wantReverse, reportBetweenValues(t, secondOmitEmpty, firstOmitEmpty)), "omitempty reverse (-want +got)")
+
+		var firstOmitZero decliningOmitZeroPointerReceiverOuter
+		secondOmitZero := decliningOmitZeroPointerReceiverOuter{Sub: decliningPointerMarshaler{Value: 3}}
+		assert.Empty(t, cmp.Diff(wantForward, reportBetweenValues(t, firstOmitZero, secondOmitZero)), "omitzero forward (-want +got)")
+		assert.Empty(t, cmp.Diff(wantReverse, reportBetweenValues(t, secondOmitZero, firstOmitZero)), "omitzero reverse (-want +got)")
+
+		schema := options.Schema[decliningOmitZeroPointerReceiverOuter]{Versions: []options.Version[decliningOmitZeroPointerReceiverOuter]{
+			{Defaults: firstOmitZero},
+			{Defaults: secondOmitZero},
+		}}
+		_, stated, report, err := options.Decode(schema, []byte(`{"version":1}`), behindCode)
+		require.NoError(t, err)
+		assert.Equal(t, 1, stated)
+		assert.Empty(t, cmp.Diff(wantForward, report), "Decode (-want +got)")
+	})
+
+	t.Run("MarshalJSONTo returning nil or pairing with MarshalJSON in omitzero stays opaque", func(t *testing.T) {
+		t.Parallel()
+		var firstOpaque opaqueOmitZeroMarshalerToOuter
+		secondOpaque := opaqueOmitZeroMarshalerToOuter{Sub: opaqueOmitZeroMarshalerTo{Changed: 4}}
+		wantOpaque := []ir.Diagnostic{
+			line("/sub/changed", none, `the default "4"`),
+			line("/sub/unchanged", none, `the default "0"`),
+		}
+		assert.Empty(t, cmp.Diff(wantOpaque, reportBetweenValues(t, firstOpaque, secondOpaque)), "nil return stays opaque (-want +got)")
+
+		var firstDual decliningWithMarshalJSONOmitZeroOuter
+		secondDual := decliningWithMarshalJSONOmitZeroOuter{Sub: decliningWithMarshalJSON{Value: 4}}
+		secondDualZero := decliningWithMarshalJSONOmitZeroOuter{Sub: decliningWithMarshalJSON{WriteZero: true}}
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/sub/a", none, `the default "4"`)},
+			reportBetweenValues(t, firstDual, secondDual)), "dual marshaler non-zero stays opaque (-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/sub/a", none, `the default "0"`)},
+			reportBetweenValues(t, firstDual, secondDualZero)), "dual marshaler zero stays opaque (-want +got)")
+	})
+
+	t.Run("omitzero zero probe returning a real error fails ReportBetween and Decode", func(t *testing.T) {
+		t.Parallel()
+		var first failingZeroOmitZeroOuter
+		second := failingZeroOmitZeroOuter{Sub: failingZeroMarshalerTo{Value: 1}}
+
+		before, err := options.Encode(first)
+		require.NoError(t, err)
+		after, err := options.Encode(second)
+		require.NoError(t, err)
+
+		_, forwardErr := options.ReportBetween(before, after, 1, 2, behindCode)
+		require.ErrorIs(t, forwardErr, errZeroMarshalerToFailed)
+		_, reverseErr := options.ReportBetween(after, before, 1, 2, behindCode)
+		require.ErrorIs(t, reverseErr, errZeroMarshalerToFailed)
+
+		schema := options.Schema[failingZeroOmitZeroOuter]{Versions: []options.Version[failingZeroOmitZeroOuter]{
+			{Defaults: first},
+			{Defaults: second},
+		}}
+		got, stated, report, decodeErr := options.Decode(schema, []byte(`{"version":1}`), behindCode)
+		require.ErrorIs(t, decodeErr, errZeroMarshalerToFailed)
+		assert.ErrorContains(t, decodeErr, "upgrade report from options version 1")
+		assert.Zero(t, stated)
+		assert.Empty(t, report)
+		assert.Empty(t, cmp.Diff(failingZeroOmitZeroOuter{}, got), "(-want +got)")
+	})
+
+	t.Run("omitzero zero probe mutating encoder before ErrUnsupported fails ReportBetween and Decode", func(t *testing.T) {
+		t.Parallel()
+		const wantMutationText = "MarshalJSONTo mutated encoder before returning ErrUnsupported"
+
+		var firstValue mutatingValueZeroOmitZeroOuter
+		secondValue := mutatingValueZeroOmitZeroOuter{Sub: mutatingValueZeroMarshalerTo{Value: 1}}
+		beforeValue, err := options.Encode(firstValue)
+		require.NoError(t, err)
+		afterValue, err := options.Encode(secondValue)
+		require.NoError(t, err)
+
+		_, reportValueErr := options.ReportBetween(beforeValue, afterValue, 1, 2, behindCode)
+		require.Error(t, reportValueErr)
+		assert.ErrorContains(t, reportValueErr, wantMutationText)
+		assert.False(t, strings.HasSuffix(reportValueErr.Error(), "."), "error must be unpunctuated: %q", reportValueErr.Error())
+
+		_, reverseValueErr := options.ReportBetween(afterValue, beforeValue, 1, 2, behindCode)
+		require.Error(t, reverseValueErr)
+		assert.ErrorContains(t, reverseValueErr, wantMutationText)
+
+		valueSchema := options.Schema[mutatingValueZeroOmitZeroOuter]{Versions: []options.Version[mutatingValueZeroOmitZeroOuter]{
+			{Defaults: firstValue},
+			{Defaults: secondValue},
+		}}
+		gotValue, statedValue, reportValue, decodeValueErr := options.Decode(valueSchema, []byte(`{"version":1}`), behindCode)
+		require.Error(t, decodeValueErr)
+		assert.ErrorContains(t, decodeValueErr, wantMutationText)
+		assert.ErrorContains(t, decodeValueErr, "upgrade report from options version 1")
+		assert.Zero(t, statedValue)
+		assert.Empty(t, reportValue)
+		assert.Empty(t, cmp.Diff(mutatingValueZeroOmitZeroOuter{}, gotValue), "(-want +got)")
+
+		var firstOpen mutatingOpenZeroOmitZeroOuter
+		secondOpen := mutatingOpenZeroOmitZeroOuter{Sub: mutatingOpenZeroMarshalerTo{Value: 1}}
+		beforeOpen, err := options.Encode(firstOpen)
+		require.NoError(t, err)
+		afterOpen, err := options.Encode(secondOpen)
+		require.NoError(t, err)
+
+		_, reportOpenErr := options.ReportBetween(beforeOpen, afterOpen, 1, 2, behindCode)
+		require.Error(t, reportOpenErr)
+		assert.ErrorContains(t, reportOpenErr, wantMutationText)
+
+		openSchema := options.Schema[mutatingOpenZeroOmitZeroOuter]{Versions: []options.Version[mutatingOpenZeroOmitZeroOuter]{
+			{Defaults: firstOpen},
+			{Defaults: secondOpen},
+		}}
+		gotOpen, statedOpen, reportOpen, decodeOpenErr := options.Decode(openSchema, []byte(`{"version":1}`), behindCode)
+		require.Error(t, decodeOpenErr)
+		assert.ErrorContains(t, decodeOpenErr, wantMutationText)
+		assert.Zero(t, statedOpen)
+		assert.Empty(t, reportOpen)
+		assert.Empty(t, cmp.Diff(mutatingOpenZeroOmitZeroOuter{}, gotOpen), "(-want +got)")
 	})
 }

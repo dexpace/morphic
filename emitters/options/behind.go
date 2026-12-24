@@ -400,6 +400,42 @@ func (c layoutCache) forType(structType reflect.Type) structLayout {
 	return layout
 }
 
+// reportCache caches resolved struct layouts and zero-value MarshalerTo probe
+// results within one report pass so encoding stays immutable across concurrent
+// ReportBetween calls.
+type reportCache struct {
+	layouts         layoutCache
+	decliningZeroes map[reflect.Type]bool
+}
+
+// probeZeroMarshalerTo reports whether a zero value of goType, which must
+// implement json.MarshalerTo on its pointer, declines encoding with
+// errors.ErrUnsupported without mutating the encoder, caching the result per
+// type for the report pass.
+func (c *reportCache) probeZeroMarshalerTo(goType reflect.Type) (bool, error) {
+	if declines, cached := c.decliningZeroes[goType]; cached {
+		return declines, nil
+	}
+	encoder := jsontext.NewEncoder(io.Discard)
+	marshaler, _ := reflect.TypeAssert[json.MarshalerTo](reflect.New(goType))
+	err := marshaler.MarshalJSONTo(encoder)
+	var declines bool
+	if err != nil {
+		if !errors.Is(err, errors.ErrUnsupported) {
+			return false, err
+		}
+		if encoder.StackDepth() != 0 || encoder.OutputOffset() != 0 {
+			return false, fmt.Errorf("zero %s: MarshalJSONTo mutated encoder before returning ErrUnsupported", goType)
+		}
+		declines = true
+	}
+	if c.decliningZeroes == nil {
+		c.decliningZeroes = make(map[reflect.Type]bool)
+	}
+	c.decliningZeroes[goType] = declines
+	return declines, nil
+}
+
 // typeNode is one struct visited along a specific embedding path during layout
 // resolution. visitChildren is false once structType has already been seen,
 // stopping cycles and exponential diamond walks while still visiting direct
@@ -441,19 +477,19 @@ type position struct {
 // unescaped segment by its bytes. It walks both trees once, in step, on a stack
 // of its own.
 func changesBetween(before, after *encoding) ([]defaultChange, error) {
-	layouts := make(layoutCache)
-	beforeTree, beforeErr := before.tree(layouts)
-	afterTree, afterErr := after.tree(layouts)
+	cache := reportCache{layouts: make(layoutCache)}
+	beforeTree, beforeErr := before.tree(cache.layouts)
+	afterTree, afterErr := after.tree(cache.layouts)
 	var changes []defaultChange
-	pending := position{before: beforeTree, after: afterTree}.appendMembers(nil, layouts)
+	pending, appendErr := position{before: beforeTree, after: afterTree}.appendMembers(nil, &cache)
 	// One error ends the walk, wherever it came from: a tree's never does, since
 	// the encoder's text decodes, and a zero that does not encode does.
-	err := errors.Join(beforeErr, afterErr)
+	err := errors.Join(beforeErr, afterErr, appendErr)
 	for err == nil && len(pending) > 0 {
 		at := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
 		if at.isWalkedByMember() {
-			pending = at.appendMembers(pending, layouts)
+			pending, err = at.appendMembers(pending, &cache)
 			continue
 		}
 		var change defaultChange
@@ -491,7 +527,7 @@ func (at position) change() (defaultChange, bool, error) {
 // appendMembers appends to pending the positions beneath at, one for each
 // member name either encoding's object holds there, in descending byte order,
 // so the walk's stack visits them ascending.
-func (at position) appendMembers(pending []position, layouts layoutCache) []position {
+func (at position) appendMembers(pending []position, cache *reportCache) ([]position, error) {
 	before, after := at.before.objectMembers(), at.after.objectMembers()
 	first := len(pending)
 	for len(before) > 0 || len(after) > 0 {
@@ -503,16 +539,19 @@ func (at position) appendMembers(pending []position, layouts layoutCache) []posi
 		if order >= 0 {
 			next.after, after = after[0], after[1:]
 		}
+		var err error
 		if next.before == nil {
-			next.beforeZero = omittedFieldSpec(layouts, at.before, at.beforeZero, next.after.name)
+			next.beforeZero, err = omittedFieldSpec(cache, at.before, at.beforeZero, next.after.name)
+		} else if next.after == nil {
+			next.afterZero, err = omittedFieldSpec(cache, at.after, at.afterZero, next.before.name)
 		}
-		if next.after == nil {
-			next.afterZero = omittedFieldSpec(layouts, at.after, at.afterZero, next.before.name)
+		if err != nil {
+			return nil, err
 		}
 		pending = append(pending, next)
 	}
 	slices.Reverse(pending[first:])
-	return pending
+	return pending, nil
 }
 
 // memberOrder compares the names of the first of before and of after, a list
@@ -531,27 +570,44 @@ func memberOrder(before, after []*encodedValue) int {
 // omittedFieldSpec returns the Go type and stringify flag of the zero that the
 // own side left out for member name, or the zero fieldSpec when that side has
 // no present struct field named name.
-func omittedFieldSpec(layouts layoutCache, own *encodedValue, ownZero fieldSpec, name string) fieldSpec {
-	var structValue reflect.Value
-	switch {
-	case own != nil:
-		if !own.concrete.IsValid() {
-			return fieldSpec{}
-		}
-		structValue = own.concrete
-	case ownZero.goType != nil && ownZero.goType.Kind() == reflect.Struct && !implementsMarshaler(ownZero.goType):
-		structValue = reflect.Zero(ownZero.goType)
-	default:
-		return fieldSpec{}
+func omittedFieldSpec(cache *reportCache, own *encodedValue, ownZero fieldSpec, name string) (fieldSpec, error) {
+	structValue, ok, err := omittedStructValue(cache, own, ownZero)
+	if err != nil || !ok {
+		return fieldSpec{}, err
 	}
-	promoted, ok := layouts.forType(structValue.Type()).fields[name]
+	promoted, ok := cache.layouts.forType(structValue.Type()).fields[name]
 	if !ok {
-		return fieldSpec{}
+		return fieldSpec{}, nil
 	}
 	if _, present := fieldByPath(structValue, promoted.path); !present {
-		return fieldSpec{}
+		return fieldSpec{}, nil
 	}
-	return promoted.spec
+	return promoted.spec, nil
+}
+
+// omittedStructValue resolves the Go struct value whose fields own omitted:
+// own's concrete struct when present, or the zero value of ownZero.goType when
+// it is a struct encoded by its fields (including a json.MarshalerTo-only
+// struct whose zero declines with errors.ErrUnsupported).
+func omittedStructValue(cache *reportCache, own *encodedValue, ownZero fieldSpec) (reflect.Value, bool, error) {
+	if own != nil {
+		return own.concrete, own.concrete.IsValid(), nil
+	}
+	goType := ownZero.goType
+	if goType == nil || goType.Kind() != reflect.Struct {
+		return reflect.Value{}, false, nil
+	}
+	if !implementsMarshaler(goType) {
+		return reflect.Zero(goType), true, nil
+	}
+	if implementsNonToMarshaler(goType) {
+		return reflect.Value{}, false, nil
+	}
+	declines, err := cache.probeZeroMarshalerTo(goType)
+	if err != nil || !declines {
+		return reflect.Value{}, false, err
+	}
+	return reflect.Zero(goType), true, nil
 }
 
 // resolveStructType resolves root's visible JSON struct fields layer by layer

@@ -154,6 +154,7 @@ type visitedValue struct {
 // typeSupportChecker validates static Go types and runtime values behind
 // interfaces against encoding/json/v2's unexported anonymous struct panic.
 type typeSupportChecker struct {
+	chosen     error
 	seenTypes  map[reflect.Type]bool
 	seenValues map[visitedValue]bool
 }
@@ -171,29 +172,35 @@ func checkSupportedValue(value any) error {
 	return checker.checkValue(root)
 }
 
+// recordError keeps the lexicographically least error across all reachable
+// unsupported types so map iteration order cannot vary the result.
+func (c *typeSupportChecker) recordError(err error) {
+	if c.chosen == nil || err.Error() < c.chosen.Error() {
+		c.chosen = err
+	}
+}
+
 // checkValue walks root iteratively, validating each reached type statically
 // and descending into containers and interfaces for dynamic concrete values.
 // When multiple unsupported types exist, it returns the lexicographically
 // least error so map iteration order cannot vary the result.
 func (c *typeSupportChecker) checkValue(root reflect.Value) error {
-	var chosen error
 	pending := []reflect.Value{root}
 	for len(pending) > 0 {
 		current := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
-		if err := c.checkType(current.Type()); err != nil && (chosen == nil || err.Error() < chosen.Error()) {
-			chosen = err
-		}
+		c.checkType(current.Type())
 		pending = c.appendValueChildren(current, pending)
 	}
-	return chosen
+	return c.chosen
 }
 
 // checkType rejects any static type reachable from root that declares an
-// unexported anonymous struct field with an explicit JSON name.
-func (c *typeSupportChecker) checkType(root reflect.Type) error {
+// unexported anonymous struct field with an explicit JSON name, walking every
+// reachable type so shared seenTypes entries cannot drop a smaller error.
+func (c *typeSupportChecker) checkType(root reflect.Type) {
 	if c.seenTypes[root] {
-		return nil
+		return
 	}
 	pending := []reflect.Type{root}
 	for len(pending) > 0 {
@@ -209,14 +216,9 @@ func (c *typeSupportChecker) checkType(root reflect.Type) error {
 		case reflect.Map:
 			pending = append(pending, current.Key(), current.Elem())
 		case reflect.Struct:
-			var err error
-			pending, err = checkStructFields(current, pending)
-			if err != nil {
-				return err
-			}
+			pending = c.checkStructFields(current, pending)
 		}
 	}
-	return nil
 }
 
 // appendValueChildren pushes any child values of current that can hold a
@@ -291,16 +293,16 @@ func (c *typeSupportChecker) appendMapChildren(mapValue reflect.Value, pending [
 		return pending
 	}
 	walkKey := isWalkableKind(mapValue.Type().Key().Kind())
-	walkElem := isWalkableKind(mapValue.Type().Elem().Kind())
-	if (!walkKey && !walkElem) || !c.markValue(mapValue.Type(), mapValue.Pointer(), 0) {
+	walkElement := isWalkableKind(mapValue.Type().Elem().Kind())
+	if (!walkKey && !walkElement) || !c.markValue(mapValue.Type(), mapValue.Pointer(), 0) {
 		return pending
 	}
-	for iter := mapValue.MapRange(); iter.Next(); {
+	for entries := mapValue.MapRange(); entries.Next(); {
 		if walkKey {
-			pending = append(pending, iter.Key())
+			pending = append(pending, entries.Key())
 		}
-		if walkElem {
-			pending = append(pending, iter.Value())
+		if walkElement {
+			pending = append(pending, entries.Value())
 		}
 	}
 	return pending
@@ -329,9 +331,10 @@ func isWalkableKind(kind reflect.Kind) bool {
 	}
 }
 
-// checkStructFields validates each JSON-visible field of structType and appends
-// its reachable child types to pending.
-func checkStructFields(structType reflect.Type, pending []reflect.Type) ([]reflect.Type, error) {
+// checkStructFields validates each JSON-visible field of structType, recording
+// any unsupported unexported anonymous struct field error and appending all
+// reachable child types to pending without returning early.
+func (c *typeSupportChecker) checkStructFields(structType reflect.Type, pending []reflect.Type) []reflect.Type {
 	for field := range structType.Fields() {
 		tag := field.Tag.Get("json")
 		if tag == "-" || (!field.IsExported() && !field.Anonymous) {
@@ -346,12 +349,12 @@ func checkStructFields(structType reflect.Type, pending []reflect.Type) ([]refle
 			continue
 		}
 		if name, _, _ := strings.Cut(tag, ","); name != "" {
-			return nil, fmt.Errorf("type %s: unexported anonymous struct field %s cannot have explicit JSON name %q",
-				structType, field.Name, name)
+			c.recordError(fmt.Errorf("type %s: unexported anonymous struct field %s cannot have explicit JSON name %q",
+				structType, field.Name, name))
 		}
 		pending = append(pending, embedded)
 	}
-	return pending, nil
+	return pending
 }
 
 // indirectType unwraps one unnamed pointer level, matching Go's embedding rule
