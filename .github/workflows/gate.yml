@@ -259,8 +259,10 @@ jobs:
             report "ci: the nightly cases run finds a difference on main" cases cases.log \
               '(^panic:|^--- FAIL|_test\.go:[0-9]+: )' "the cases"
           fi
-          # interrupted: is the Makefile's own line, for a sweep that skipped.
+          # interrupted: is the Makefile's own line, for a sweep that failed or
+          # skipped. One that passed logs a line too, how many sequences it ran,
+          # so a test log line that starts with a number is no failure.
           if [ "$INTERRUPTED" = failure ]; then
             report "ci: the nightly interrupted-write sweep fails on main" interrupted interrupted.log \
-              '(^panic:|^--- FAIL|^interrupted: |_test\.go:[0-9]+: )' "the sweep"
+              '(^panic:|^--- FAIL|^interrupted: |_test\.go:[0-9]+: ([^0-9]|$))' "the sweep"
           fi
