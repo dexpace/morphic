@@ -207,6 +207,22 @@ Run a single test with `go test ./ir -run TestName`. Beyond that:
   each a generation of the scenario by its label and the operation it was cut after, then the
   generation that should have healed it, and what was left. `root "empty", (2 cut 5)(1 cut 4) then 1`
   is generation 2 cut after its fifth operation, then 1 after its fourth, then 1 run whole, twice.
+
+  A run that is not cut shows its label alone. A line naming no cut reports a fault that needs no
+  interruption, in what planning decides or applying does on an ordinary run. Where applying leaves
+  its pending manifest behind, the scenario `change, add, drop` prints these two among its lines:
+
+  ```text
+  root "empty", uninterrupted 1: a pending manifest left
+  root "empty", (2) then 1: a pending manifest left
+  ```
+
+  The first is generation 1 run whole over the root, with no run before it. The second is generation
+  2 run whole, then 1. Read such lines first, since the same fault shows again in lines naming a cut.
+  A line with no `then`, as in `root "empty", (1 cut 5)(2): a run reports what the uninterrupted one
+  does not`, is about the last run it names, here one of generation 2: it was refused or reported a
+  file edited, where the same runs with none cut do neither.
+
   Rerun the scenario, which takes seconds:
 
   ```bash
