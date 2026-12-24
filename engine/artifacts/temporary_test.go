@@ -119,12 +119,12 @@ func TestPlan_ReconcilesWhatIsAtATemporaryName(t *testing.T) {
 					// A path a pending manifest records is one the plan records.
 					continue
 				}
+				if row.joined && !kind.joins {
+					due = dueLeft
+				}
 				for _, directory := range []string{"", "lib", "lib/deep"} {
 					t.Run(row.name+"/"+part+"/"+kind.name+"/in "+storedName(directory), func(t *testing.T) {
 						t.Parallel()
-						if row.joined && !kind.joins {
-							due = dueLeft
-						}
 						memory, held := rootWithPart(t, kind.joins, directory, part, row.pending)
 						row.put(memory, directory)
 						assertTemporaryNameDue(t, memory, held, join(directory, row.stored), due)
