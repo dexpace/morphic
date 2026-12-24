@@ -36,6 +36,7 @@ each package.
 | Package | Tier | Holds | Imports beside the standard library |
 |---|---|---|---|
 | `pathfold` | 0 | the path fold and the rules of a portable path segment ([emit rules](emit/rules.md)) | `golang.org/x/text` |
+| `pathquote` | 0 | the quote of a path or a JSON pointer by its tail, within one bound ([the checked calls](contract/emitter.md#the-checked-calls)) | none |
 | `emitters/symbol` | 0 | a symbol's key and its text form ([write / integrate](write-integrate.md)) | `ir` |
 | `emitters/options` | 0 | versioned, strict configuration decoding ([target options](contract/options.md)) | `ir`, `pathquote` |
 | `emitters/plan` | 1 | the shared plan, its policy decoding, and under `plantest` its goldens ([the plan](plan/overview.md)) | `ir`, `ir/irfacts`, `emitters/options` |
@@ -68,10 +69,10 @@ The kernel is tiers 0 to 2. What the table implies:
   second no knowledge of how a generation was made.
 - **`ShapeHint` is `emitters/hints`'s**, not the contract's, so `embed` reads it without importing
   the contract, and policy and hints are two packages of one shape.
-- **`pathfold` is top-level**, in Layer 0 beside `barrier`, since the engine, the contract, `naming`
-  and `manifest` compare by it and it names no Morphic concept. So is `pathquote`, below the
-  table, through which packages reporting a path or JSON pointer can share one bounded quote
-  (`emitters/typemap` still pending, #2522).
+- **`pathfold` and `pathquote` are top-level**, in Layer 0 beside `barrier`, since neither names a
+  Morphic concept and packages outside `emitters/` import both. The engine, the contract, `naming`
+  and `manifest` compare by the fold; the engine, the CLI, the contract, `options` and `manifest`
+  quote through `pathquote`, and `typemap` is to (#2522).
 
 A package's entry in `internal/archtest` holds what its files import at the time, so it grows to
 its row here with the code that needs each import, and never past it.
@@ -82,8 +83,8 @@ The table is the design, and most of it is ahead of the code. A package is built
 holds it:
 
 ```bash
-git ls-files 'pathfold/*.go' 'emitters/*.go' 'engine/project/*.go' 'engine/emit/*.go' \
-  'engine/artifacts/*.go' | xargs -r -n1 dirname | sort -u
+git ls-files 'pathfold/*.go' 'pathquote/*.go' 'emitters/*.go' 'engine/project/*.go' \
+  'engine/emit/*.go' 'engine/artifacts/*.go' | xargs -r -n1 dirname | sort -u
 ```
 
 Every other row is planned. The [milestone plan](milestones.md#the-foundation) says which land

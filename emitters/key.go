@@ -21,6 +21,7 @@ type kernelPackage string
 // The kernel packages, in the layer table's order.
 const (
 	kernelPathfold  kernelPackage = "pathfold"
+	kernelPathquote kernelPackage = "pathquote"
 	kernelSymbol    kernelPackage = "symbol"
 	kernelOptions   kernelPackage = "options"
 	kernelPlan      kernelPackage = "plan"
@@ -83,8 +84,9 @@ func checkSegment(segment string) error {
 // first segment may not.
 func reserved(segment string) bool {
 	switch kernelPackage(segment) {
-	case kernelPathfold, kernelSymbol, kernelOptions, kernelPlan, kernelNaming, kernelTypemap, kernelPolicy,
-		kernelHints, kernelEmbed, kernelRefine, kernelPlacement, kernelProse, kernelManifest, kernelVerify:
+	case kernelPathfold, kernelPathquote, kernelSymbol, kernelOptions, kernelPlan, kernelNaming, kernelTypemap,
+		kernelPolicy, kernelHints, kernelEmbed, kernelRefine, kernelPlacement, kernelProse, kernelManifest,
+		kernelVerify:
 		return true
 	default:
 		return false
