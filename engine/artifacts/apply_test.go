@@ -22,7 +22,7 @@ import (
 	"github.com/dexpace/morphic/internal/ctxtest"
 )
 
-// plannedOver plans held over v, failing t on a Go error.
+// plannedOver plans held over memory, failing t on a Go error.
 func plannedOver(t *testing.T, memory *fakeMemoryVolume, held map[string]string) artifacts.WritePlan {
 	t.Helper()
 	plan, _, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, generationHolding(held), inputs)
@@ -30,7 +30,7 @@ func plannedOver(t *testing.T, memory *fakeMemoryVolume, held map[string]string)
 	return plan
 }
 
-// applyOn applies plan over v.
+// applyOn applies plan over memory.
 func applyOn(ctx context.Context, memory *fakeMemoryVolume, plan artifacts.WritePlan) error {
 	return artifacts.ApplyOn(ctx, memory.opener(), refuseToCreate, plan)
 }
@@ -628,10 +628,10 @@ func TestApply_ReportsARootItCannotMakeOrOpen(t *testing.T) {
 	require.ErrorIs(t, err, fs.ErrNotExist)
 }
 
-// TestApply_PassesOverAFileAboveADroppedPath holds a listed path the
-// generation drops, under a file a run cut short left where its directory
-// was, to no removal: a volume reports a path below a file as no directory,
-// which is nothing standing there.
+// TestApply_PassesOverAFileAboveADroppedPath holds a tracked path the
+// generation drops, under a file an interrupted run left where its directory
+// was, to no removal: a volume answers a path below a file with ENOTDIR, which
+// is nothing there.
 func TestApply_PassesOverAFileAboveADroppedPath(t *testing.T) {
 	t.Parallel()
 	listing := func(t *testing.T) string {

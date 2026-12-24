@@ -85,10 +85,10 @@ func TestPlan_OnDiskRefusesARootThatIsAFile(t *testing.T) {
 }
 
 // TestPlan_OnDiskRefusesAWriteBesideAnOwnersDirectoryUnderAnotherSpelling
-// holds a held Foo, beside a listed foo of the generation's and an owner's
-// FOO/ holding a file, to engine/artifact-would-overwrite with nothing
-// written, on a disk that tells the three apart: pruning foo and writing Foo
-// would leave Foo beside FOO/, which no volume that ignores case can hold.
+// holds a generated Foo, beside a tracked foo and an owner's FOO/ holding a
+// file, to engine/artifact-would-overwrite with nothing written, on a disk that
+// tells the three apart: pruning foo and writing Foo would leave Foo beside
+// FOO/, which no volume that ignores case can hold.
 func TestPlan_OnDiskRefusesAWriteBesideAnOwnersDirectoryUnderAnotherSpelling(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
@@ -104,11 +104,11 @@ func TestPlan_OnDiskRefusesAWriteBesideAnOwnersDirectoryUnderAnotherSpelling(t *
 	assert.True(t, artifacts.Describe(planned).NoOp)
 }
 
-// TestPlan_OnDiskMeetsALinkAsItself holds a link at or above a held path to
-// an error, and one at or above a dropped listed path to a kept file: nothing
-// is written or pruned through either, though os.Root would follow the link
-// above to a file the manifest's digest names.
-func TestPlan_OnDiskMeetsALinkAsItself(t *testing.T) {
+// TestPlan_OnDiskMeetsASymlinkAsItself holds a symlink at or above a generated
+// path to an error, and one at or above a dropped tracked path to a file kept
+// as edited: nothing is written or pruned through either, though os.Root would
+// follow the symlink above to a file with the digest the manifest records.
+func TestPlan_OnDiskMeetsASymlinkAsItself(t *testing.T) {
 	t.Parallel()
 	one := marked("1")
 	for _, tc := range []struct {
@@ -119,13 +119,13 @@ func TestPlan_OnDiskMeetsALinkAsItself(t *testing.T) {
 		findings []string
 		kept     []string
 	}{
-		{name: "a link at a held path", link: "a.go", held: map[string]string{"a.go": "1"},
+		{name: "a symlink at a generated path", link: "a.go", held: map[string]string{"a.go": "1"},
 			findings: []string{artifacts.CodeFirstGeneration, wouldOverwrite + "a.go"}},
-		{name: "a link above a held path", link: "models", held: map[string]string{"models/b/x.go": "1"},
+		{name: "a symlink above a generated path", link: "models", held: map[string]string{"models/b/x.go": "1"},
 			findings: []string{artifacts.CodeFirstGeneration, wouldOverwrite + "models/b/x.go"}},
-		{name: "a link at a dropped listed path", link: "a.go", listed: map[string]string{"a.go": one},
+		{name: "a symlink at a dropped tracked path", link: "a.go", listed: map[string]string{"a.go": one},
 			findings: []string{fileEdited + "a.go"}, kept: []string{"a.go"}},
-		{name: "a link above a dropped listed path", link: "models", listed: map[string]string{"models/b/x.go": one},
+		{name: "a symlink above a dropped tracked path", link: "models", listed: map[string]string{"models/b/x.go": one},
 			findings: []string{fileEdited + "models/b/x.go"}, kept: []string{"models/b/x.go"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -261,6 +261,27 @@ func TestReadDir_HoldsAListingToItsBound(t *testing.T) {
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
 
+// TestReadDir_ListsADirectoryPastABatch holds a listing to every entry of a
+// directory of as many files as one read of it takes, and of one more, in byte
+// order, and to its bound where the last batch passes it by one.
+func TestReadDir_ListsADirectoryPastABatch(t *testing.T) {
+	t.Parallel()
+	directory := t.TempDir()
+	var files []string
+	for index := range 1025 {
+		files = append(files, fmt.Sprintf("f%04d", index))
+		require.NoError(t, os.WriteFile(filepath.Join(directory, files[index]), nil, 0o600))
+		if len(files) < 1024 {
+			continue
+		}
+		names, err := artifacts.ReadDirOfRoot(t.Context(), directory, ".", len(files))
+		require.NoError(t, err)
+		assert.Equal(t, files, names)
+		_, err = artifacts.ReadDirOfRoot(t.Context(), directory, ".", len(files)-1)
+		assert.ErrorIs(t, err, artifacts.ErrPastBounds)
+	}
+}
+
 // TestReadDir_StopsBetweenBatchesAfterACancel holds osRoot.ReadDir to
 // checking ctx before each listingBatch read, so a cancel arriving after the
 // first batch over a directory exceeding one batch ends with context.Canceled.
@@ -363,12 +384,12 @@ func TestApply_OnDiskDropsARecordedPathNoVolumeHolds(t *testing.T) {
 // absentRoot opens no root, as where nothing exists at its path.
 func absentRoot(string) (artifacts.Volume, error) { return nil, fs.ErrNotExist }
 
-// TestPlan_OnDiskRefusesARootThroughALinkLeadingToNothing holds a root that is
-// a link whose target does not exist, or lies under one, to an error naming the
-// link before anything is written, as making the root through it would fail
-// once other roots were; and one under a link to a directory that exists to a
-// root like any other, made there.
-func TestPlan_OnDiskRefusesARootThroughALinkLeadingToNothing(t *testing.T) {
+// TestPlan_OnDiskRefusesARootThroughADanglingSymlink holds a root that is a
+// symlink whose target does not exist, or lies under one, to an error naming
+// the symlink before anything is written, as making the root through it would
+// fail once other roots were; and one under a symlink to a directory that
+// exists to a root like any other, made there.
+func TestPlan_OnDiskRefusesARootThroughADanglingSymlink(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
 	require.NoError(t, os.Mkdir(filepath.Join(directory, "made"), 0o755))
@@ -395,8 +416,8 @@ func TestPlan_OnDiskRefusesARootThroughALinkLeadingToNothing(t *testing.T) {
 
 // TestPlan_OnDiskRefusesAnUncleanedRoot holds Plan to refusing an uncleaned
 // root before touching disk: a missing segment before ".." beside an existing
-// directory holding owner's content, and a link before ".." beside a dangling
-// link, both fail as not clean rather than resolving against disk.
+// directory holding owner's content, and a symlink before ".." beside a
+// dangling one, both fail as not clean rather than resolving against disk.
 func TestPlan_OnDiskRefusesAnUncleanedRoot(t *testing.T) {
 	t.Parallel()
 	base := t.TempDir()
@@ -411,7 +432,7 @@ func TestPlan_OnDiskRefusesAnUncleanedRoot(t *testing.T) {
 		root string
 	}{
 		{name: "missing segment before parent", root: base + "/ghost/../out"},
-		{name: "link before parent to dangling", root: base + "/link/../dangling"},
+		{name: "symlink before parent to dangling", root: base + "/link/../dangling"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, findings, err := artifacts.Plan(t.Context(), tc.root, held, inputs)
