@@ -148,8 +148,9 @@ type Result struct {
 // before the Engine exists, and a run only reads them. The rest is the purity
 // of compilers, passes and targets: one holding mutable state breaks both.
 //
-// TestEngine_ConcurrentRunSharesOneEngine pins both properties: the second on
-// every run, the first only under -race, which make race uses.
+// TestEngine_ConcurrentRunSharesOneEngine pins both over compiles and
+// TestEngine_ConcurrentGeneratingRunsShareOneEngine over generating runs, the
+// first only under -race.
 type Engine struct {
 	registry *compilers.Registry
 	// targets holds the targets a run may name.

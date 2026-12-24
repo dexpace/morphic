@@ -5,17 +5,24 @@ package engine_test
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/emitters"
+	"github.com/dexpace/morphic/emitters/emittertest"
 	"github.com/dexpace/morphic/engine"
+	"github.com/dexpace/morphic/engine/project"
+	"github.com/dexpace/morphic/engine/triage"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irtest"
 )
@@ -99,6 +106,96 @@ func TestEngine_ConcurrentRunSharesOneEngine(t *testing.T) {
 					w, filepath.Base(spec), diff)
 			}
 		}
+	}
+}
+
+// TestEngine_ConcurrentGeneratingRunsShareOneEngine runs one engine from
+// several goroutines at once, each run generating from a document, a project
+// and rules of its own, and requires each result to be the one the same run
+// gets from an engine no other run shares. The target and the pass hold every
+// run in its Configure, its passes and its Generate until all have come there,
+// so each step of one run overlaps every other's, and a run reading what
+// another left on the engine is seen.
+func TestEngine_ConcurrentGeneratingRunsShareOneEngine(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	engineHolding := func(meeting func() func()) *engine.Engine {
+		inPass := meeting()
+		holding := funcPass{name: "holding", run: func(doc *ir.Document) (*ir.Document, []ir.Diagnostic) {
+			inPass()
+			return doc, nil
+		}}
+		built, err := engine.New(engine.WithEmitters(echoing("a", meeting(), meeting()).Emitter()), engine.WithPasses(holding))
+		require.NoError(t, err)
+		return built
+	}
+
+	directory := t.TempDir()
+	documents, options := make([]*ir.Document, concurrentWorkers), make([]engine.RunOptions, concurrentWorkers)
+	want := make([]*engine.Result, concurrentWorkers)
+	for worker := range concurrentWorkers {
+		name := fmt.Sprintf("worker-%d", worker)
+		configured := projectUnder(t, filepath.Join(directory, name))
+		configured.Targets["a"] = project.Target{
+			Output: filepath.Join(directory, name), Options: jsontext.Value(`{"worker":"` + name + `"}`),
+		}
+		documents[worker] = &ir.Document{IRVersion: ir.IRVersion, Name: name}
+		options[worker] = engine.RunOptions{Project: configured, Targets: []emitters.TargetKey{"a"},
+			Triage: []triage.Rule{{Code: "emitters/a/options-behind", Severity: ir.SeverityWarning, Reason: name}}}
+		alone, err := engineHolding(func() func() { return func() {} }).RunDocument(ctx, documents[worker], options[worker])
+		require.NoError(t, err)
+		require.Len(t, alone.WritePlans, 1)
+		want[worker] = alone
+	}
+
+	shared := engineHolding(func() func() { return meetingOf(ctx, concurrentWorkers) })
+	got, errs := make([]*engine.Result, concurrentWorkers), make([]error, concurrentWorkers)
+	var group sync.WaitGroup
+	for worker := range concurrentWorkers {
+		group.Go(func() { got[worker], errs[worker] = shared.RunDocument(ctx, documents[worker], options[worker]) })
+	}
+	group.Wait()
+	for worker := range concurrentWorkers {
+		require.NoError(t, errs[worker], "worker %d", worker)
+		assert.Empty(t, cmp.Diff(want[worker], got[worker], sameRun), "worker %d's run (-alone +shared)", worker)
+	}
+}
+
+// meetingOf returns a function that holds each caller until count have called
+// it or ctx is done.
+func meetingOf(ctx context.Context, count int32) func() {
+	var come atomic.Int32
+	all := make(chan struct{})
+	return func() {
+		if come.Add(1) == count {
+			close(all)
+		}
+		select {
+		case <-all:
+		case <-ctx.Done():
+		}
+	}
+}
+
+// echoing returns a stable fake keyed key that reports its options and writes
+// the name of the document it is handed, calling configuring as it configures
+// and generating as it generates.
+func echoing(key emitters.TargetKey, configuring, generating func()) emittertest.Fake {
+	return emittertest.Fake{
+		Key: key,
+		Configure: func(raw []byte) (emitters.Configuration, []ir.Diagnostic, error) {
+			configuring()
+			return emitters.Configuration{Version: 1, Canonical: string(raw)}, []ir.Diagnostic{
+				ir.NewDiagnostic(ir.SeverityInfo, "emitters/"+string(key)+"/options-behind", string(raw), ir.Provenance{Source: ir.NoSource}),
+			}, nil
+		},
+		Generate: func(_ context.Context, input emitters.EmitterInput) emitters.EmitterOutput {
+			generating()
+			return emitters.EmitterOutput{Artifacts: []emitters.Artifact{
+				{Path: "sdk.go", Content: []byte(generatedFile + "// " + input.Doc.Name + "\n"), Header: emitters.HeaderFirstLine},
+			}}
+		},
 	}
 }
 
