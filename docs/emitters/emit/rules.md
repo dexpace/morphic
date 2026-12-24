@@ -147,17 +147,9 @@ the tree the rule exists to prevent.
   rules](../contract/emitter.md#contract-rules-the-type-system-and-tests-enforce),
   [naming](../refine/naming.md#a-name-too-long-for-a-path-is-shortened),
   [Go](../targets/go/naming.md#file-names), [Kotlin](../targets/kotlin/naming.md#reserved-names),
-  [docs](../docs-and-mock.md#routes-and-links)). T-25 holds it.
-- **A file name the writer can write.** A file's own name, its path's last segment, is at most
-  `manifest.MaxFileNameBytes`, 235 bytes. The writer replaces a file through a temporary one beside
-  it, named for it with a dot before and up to 19 digits after ([write /
-  integrate](../write-integrate.md#every-write-is-planned-before-the-verdict)), which is 20 bytes
-  more and a segment like any other, so `manifest`, which holds that name's grammar, derives the
-  limit from `pathfold.MaxSegmentBytes`. A longer name would generate and then fail at its write,
-  after the run's verdict, and on every rerun, so the contract refuses it as a breach. A directory's
-  name is held to the 255 bytes every segment is: no temporary name is made from it, and a snapshot
-  label's directory may run past 235 bytes ([contract
-  rules](../contract/emitter.md#contract-rules-the-type-system-and-tests-enforce)).
+  [docs](../docs-and-mock.md#routes-and-links)). A file's own name is held to the same 255 bytes as
+  a directory's, since the temporary file it is written through takes nothing from its name (above).
+  T-25 holds it.
 - **Formatter failures.** A formatter that fails is the located, hard diagnostic of the [format
   pass](templates.md#two-guards-on-the-boilerplate-templates), and its artifact is not written:
   `Format` has no path that returns its input. No artifact reads the build that made it — a

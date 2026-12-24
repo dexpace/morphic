@@ -25,12 +25,6 @@ const (
 	maxTemporaryDigits = 19
 )
 
-// MaxFileNameBytes is the most bytes a file's own name, its path's last
-// segment, may hold: the writer replaces a file through a temporary one named
-// a dot, the file's name and up to 19 digits, which must fit in one segment
-// (docs/emitters/emit/rules.md).
-const MaxFileNameBytes = pathfold.MaxSegmentBytes - len(".") - maxTemporaryDigits
-
 // maxReservedSpellingBytes bounds a spelling of a reserved name: a fold holds
 // no fewer characters than what it folds, and a character is at most
 // utf8.UTFMax bytes.
@@ -170,7 +164,7 @@ func checkPendingTemporaryFiles(temporaryFiles []string, known map[string][]stri
 // not start with "/", is not ".." and does not start with "../", its first
 // segment does not fold to a reserved manifest name, and no segment folds to
 // [TemporaryName]. A path a generation writes must pass it and also hold each
-// segment to [pathfold.Portable] and its file name to [MaxFileNameBytes].
+// segment to [pathfold.Portable].
 func CheckPath(listedPath string) error {
 	if err := checkLocalPath(listedPath); err != nil {
 		return err

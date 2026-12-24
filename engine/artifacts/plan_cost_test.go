@@ -656,35 +656,6 @@ func TestPlan_AskVolumeFallsBackWhenNarrowedDoesNotMatch(t *testing.T) {
 	}
 }
 
-// TestPlan_CostOfCollidingTemporaryNamesIsLinear holds the bytes planning a
-// write allocates when its deep directory already holds K colliding temporary
-// files (.f.go0..K-1) to linear growth as path length and collision count both
-// double: calling manifest.TemporaryPath on every collision grows as K times
-// the path length. Not parallel: the count is the process's.
-func TestPlan_CostOfCollidingTemporaryNamesIsLinear(t *testing.T) {
-	costtest.UseOneProcessor(t)
-	const depth = 20
-	sizes := [3]int{32, 64, 128}
-	var counts [3]uint64
-	for i, size := range sizes {
-		prefix := strings.Repeat(strings.Repeat("a", size)+"/", depth-1)
-		memory := newFakeMemoryVolume(false)
-		collisions := 8 * size
-		for number := range collisions {
-			memory.put(prefix+fmt.Sprintf(".f.go%d", number), "owner")
-		}
-		spelled := prefix + "f.go"
-		held := generationHolding(map[string]string{spelled: "1"})
-		wantTemporary := prefix + fmt.Sprintf(".f.go%d", collisions)
-		counts[i] = costtest.FewestBytesAllocated(func() {
-			described, _ := planOn(t, memory, held)
-			require.Len(t, described.Writes, 1)
-			require.Equal(t, wantTemporary, described.Writes[0].Temporary)
-		})
-	}
-	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
-}
-
 // stubOpenCountingVolume wraps a memory volume and counts Open calls per path.
 type stubOpenCountingVolume struct {
 	*fakeMemoryVolume

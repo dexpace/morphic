@@ -76,10 +76,10 @@ func manifestOf(t *testing.T, files map[string]string) string {
 }
 
 // pendingOf returns a pending manifest of target knowing each path at the
-// digests of its contents, and recording temporaries.
-func pendingOf(t *testing.T, known map[string][]string, temporaries ...string) string {
+// digests of its contents.
+func pendingOf(t *testing.T, known map[string][]string) string {
 	t.Helper()
-	pending := manifest.Pending{Schema: manifest.Schema, Target: string(testTarget), Known: make(map[string][]string), TemporaryFiles: temporaries}
+	pending := manifest.Pending{Schema: manifest.Schema, Target: string(testTarget), Known: make(map[string][]string)}
 	for listedPath, contents := range known {
 		for _, content := range contents {
 			pending.Known[listedPath] = append(pending.Known[listedPath], manifest.Digest([]byte(content)))

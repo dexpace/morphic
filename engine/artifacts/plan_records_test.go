@@ -59,7 +59,7 @@ func TestPlan_RecordsEveryDigestKnownToBeTheGenerations(t *testing.T) {
 		map[string]string{"a.go": marked("1"), "cut.go": marked("0"), "kept.go": "mine", "marked.go": marked("0"), "Other.go": marked("7")})(t, memory)
 	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{
 		"a.go": {marked("0")}, "cut.go": {marked("0")}, "b.go": {marked("5")},
-	}, ".a.go3"))
+	}))
 	described, _ := planOn(t, memory, generationHolding(map[string]string{"a.go": "2", "cut.go": "2", "kept.go": "2", "marked.go": "1", "other.go": "1"}))
 
 	pending, err := manifest.DecodePending(described.Pending)
@@ -75,7 +75,6 @@ func TestPlan_RecordsEveryDigestKnownToBeTheGenerations(t *testing.T) {
 	}
 	assert.Equal(t, want, pending.Known)
 	assert.Equal(t, string(testTarget), pending.Target)
-	assert.Equal(t, []string{".a.go0", ".a.go3", ".cut.go0", ".marked.go0", ".morphic.manifest.json0", ".other.go0"}, pending.TemporaryFiles)
 	assert.Equal(t, []string{"."}, described.SyncBeforePending)
 }
 
@@ -86,43 +85,6 @@ func sortedDigests(contents ...string) []string {
 	}
 	slices.Sort(digests)
 	return digests
-}
-
-// TestPlan_PicksATemporaryNameNothingTakes holds each write's temporary name
-// to the least number whose name folds unlike what its directory lists, every
-// artifact and listed path there, and each name picked there before it.
-func TestPlan_PicksATemporaryNameNothingTakes(t *testing.T) {
-	t.Parallel()
-	for _, kind := range volumes {
-		memory := newFakeMemoryVolume(kind.joins).put(".A.GO0", "mine").put("models/.b.go0", "mine")
-		rootListing(map[string]string{".a.go1": marked("1")}, nil)(t, memory)
-		memory.put(".morphic.manifest.json0", "mine")
-		described, _ := planOn(t, memory, generationHolding(map[string]string{"a.go": "1", ".a.go2": "1", "models/b.go": "1"}))
-		temporaries := make(map[string]string)
-		for _, write := range described.Writes {
-			temporaries[write.Path] = write.Temporary
-		}
-		assert.Equal(t, map[string]string{".a.go2": "..a.go20", "a.go": ".a.go3", "models/b.go": "models/.b.go1"}, temporaries, kind.name)
-		assert.Equal(t, ".morphic.manifest.json1", described.ManifestTemporary, kind.name)
-	}
-}
-
-// TestPlan_PicksNoTemporaryNameTheManifestLists holds a write's temporary name
-// off one the manifest lists as a file, though an earlier pending manifest
-// records it as a temporary name too and nothing is there; and to its own
-// directory's names alone, a name taken at the root taking none in a
-// directory not made yet.
-func TestPlan_PicksNoTemporaryNameTheManifestLists(t *testing.T) {
-	t.Parallel()
-	memory := newFakeMemoryVolume(false).put(".c0", "mine")
-	rootListing(map[string]string{".b0": marked("1"), "b": marked("1")}, nil)(t, memory)
-	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"b": {marked("1")}}, ".b0"))
-	described, _ := planOn(t, memory, generationHolding(map[string]string{"b": "1", "new/c": "1"}))
-	temporaries := make(map[string]string)
-	for _, write := range described.Writes {
-		temporaries[write.Path] = write.Temporary
-	}
-	assert.Equal(t, map[string]string{"b": ".b1", "new/c": "new/.c0"}, temporaries)
 }
 
 // TestPlan_HoldsEachWritesBytes holds a write to the artifact's own bytes,
@@ -139,8 +101,8 @@ func TestPlan_HoldsEachWritesBytes(t *testing.T) {
 
 // TestPlan_RecordsWhatStoodAtEachPathItRead holds a plan to recording what it
 // read at each path a decision turned on, the reserved names and the temporary
-// names it picked among them, as nothing, a file and its digest, a directory
-// or a file above.
+// name in each directory it records a path in among them, as nothing, a file
+// and its digest, a directory or a file above.
 func TestPlan_RecordsWhatStoodAtEachPathItRead(t *testing.T) {
 	t.Parallel()
 	memory := newFakeMemoryVolume(false)
@@ -157,10 +119,8 @@ func TestPlan_RecordsWhatStoodAtEachPathItRead(t *testing.T) {
 		"d":                           {Kind: "directory"},
 		"gone.go":                     {Kind: "none"},
 		"x/y.go":                      {Kind: "file above"},
-		".a.go0":                      {Kind: "none"},
-		".b.go0":                      {Kind: "none"},
-		".d0":                         {Kind: "none"},
-		".morphic.manifest.json0":     {Kind: "none"},
+		manifest.TemporaryName:        {Kind: "none"},
+		"x/" + manifest.TemporaryName: {Kind: "file above"},
 	}, described.Observed)
 }
 

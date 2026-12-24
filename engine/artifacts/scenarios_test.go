@@ -202,7 +202,7 @@ func rootsOf(generations [3]modelGeneration, encoded encodings) []modelRoot {
 		modelRoot{"an owner's file under another spelling of each held path", consistent(each(first, func(entry modelFile) modelFile { return fileAt(swapCase(entry.path), "mine") }))},
 	)
 	if firstPath != "" {
-		temporary := path.Join(parentOf(firstPath), "."+path.Base(firstPath)+"0")
+		temporary := join(parentOf(firstPath), manifest.TemporaryName)
 		roots = append(roots, modelRoot{"an owner's file at the first's temporary name", []modelFile{fileAt(temporary, "mine")}})
 	}
 	roots = append(roots,

@@ -356,6 +356,11 @@ func (r *reader) visit(ctx context.Context, at directoryVisit) ([]directoryVisit
 				return nil, err
 			}
 		}
+		// What is at a temporary path collides with no path, since neither a
+		// generation nor a manifest holds the name.
+		if key == manifest.TemporaryName {
+			continue
+		}
 		for _, index := range candidates {
 			candidate := listed.entries[index]
 			storedPath := join(at.storedPath, candidate.name)

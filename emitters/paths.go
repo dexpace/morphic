@@ -118,12 +118,8 @@ func enterDirectory(directory *node, segment string, fold func(string) string) (
 }
 
 // placeFile adds a file named name beneath directory. It returns an error
-// where the name is longer than manifest.MaxFileNameBytes, or where a file or
-// a directory beneath folds as name does.
+// where a file or a directory beneath folds as name does.
 func placeFile(directory *node, name string, fold func(string) string) error {
-	if len(name) > manifest.MaxFileNameBytes {
-		return fmt.Errorf("a file name is longer than %d bytes", manifest.MaxFileNameBytes)
-	}
 	key := fold(name)
 	existing, found := directory.children[key]
 	if !found {

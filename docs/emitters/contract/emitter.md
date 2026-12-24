@@ -330,9 +330,8 @@ with a zero `Generation`, one it finds broken:
      names;
    - its segments take their place in one tree of the paths' segments, keyed by the path fold: each
      directory meets no file there and is spelled as the paths before spelled it, then the file's
-     own name is at most `manifest.MaxFileNameBytes`, 235 bytes, and folds as no file or directory
-     there. So no two paths are equal under the fold, none is a directory of another, and no
-     directory is spelled two ways.
+     own name folds as no file or directory there. So no two paths are equal under the fold, none is
+     a directory of another, and no directory is spelled two ways.
 2. **Headers**, over every artifact in order: each `Header` is one of the three placements, and the
    line it names holds the marker ([below](#the-generated-by-line)).
 3. **Findings.** On every call, not in a verified run alone, `irverify.VerifyFindings` runs its

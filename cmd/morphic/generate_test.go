@@ -258,7 +258,7 @@ func TestGenerate_NamesEveryConfiguredTargetWhenNoneIsGiven(t *testing.T) {
 
 // TestGenerate_ReportsWhatItWrote holds the summary line, one per target in
 // key order after the findings, to what each root's plan did: a file kept as
-// its owner's counted kept, and a temporary file an interrupted write recorded,
+// its owner's counted kept, and a temporary file an interrupted write left,
 // pruned, counted nowhere. The JSON report is all JSON writes to stderr.
 func TestGenerate_ReportsWhatItWrote(t *testing.T) {
 	generation := map[string]string{"a.go": "a\n", "b.go": "b\n", "c.go": "c\n", "e.go": "e\n"}
@@ -273,15 +273,15 @@ func TestGenerate_ReportsWhatItWrote(t *testing.T) {
 		pathquote.Quote(goRoot), pathquote.Quote(tsRoot))), "one line per target, in key order, after the findings:\n%s", stderr)
 
 	require.NoError(t, os.WriteFile(filepath.Join(goRoot, "b.go"), []byte("b, edited by its owner\n"), 0o644))
-	recordInterruptedWrite(t, goRoot, "a.go", ".a.go0")
+	recordInterruptedWrite(t, goRoot, "a.go")
 	generation = map[string]string{"a.go": "a2\n", "d.go": "d\n"}
 
 	code, _, stderr = generate(t.Context(), spec, "--project", project)
 	require.Equal(t, 0, code, stderr)
 	assert.Contains(t, stderr, "engine/file-edited")
 	assert.Contains(t, stderr, fmt.Sprintf("go: 2 written, 2 pruned, 1 kept, under %s\n", pathquote.Quote(goRoot)),
-		"c.go and e.go are pruned, b.go kept, and the recorded temporary file counted nowhere")
-	assert.NoFileExists(t, filepath.Join(goRoot, ".a.go0"), "the recorded temporary file is pruned all the same")
+		"c.go and e.go are pruned, b.go kept, and the temporary file counted nowhere")
+	assert.NoFileExists(t, filepath.Join(goRoot, manifest.TemporaryName), "the temporary file is pruned all the same")
 
 	code, _, stderr = generate(t.Context(), spec, "--project", project, "--diagnostics-format", "json")
 	require.Equal(t, 0, code, stderr)
@@ -291,19 +291,18 @@ func TestGenerate_ReportsWhatItWrote(t *testing.T) {
 }
 
 // recordInterruptedWrite leaves at root what a write of path interrupted
-// after making its temporary file leaves: a file at that name, and a pending
-// manifest recording it beside the digest path holds.
-func recordInterruptedWrite(t *testing.T, root, path, temporary string) {
+// after making its temporary file leaves: a file at the temporary name beside
+// it, and a pending manifest recording the digest path holds.
+func recordInterruptedWrite(t *testing.T, root, path string) {
 	t.Helper()
 	held, err := os.ReadFile(filepath.Join(root, path))
 	require.NoError(t, err)
 	pending, err := manifest.EncodePending(manifest.Pending{
 		Schema: manifest.Schema, Target: "go", Known: map[string][]string{path: {manifest.Digest(held)}},
-		TemporaryFiles: []string{temporary},
 	})
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(root, manifest.PendingName), pending, 0o644))
-	require.NoError(t, os.WriteFile(filepath.Join(root, temporary), []byte("half a wri"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(root, filepath.Dir(path), manifest.TemporaryName), []byte("half a wri"), 0o644))
 }
 
 // TestGenerate_ReportsAFailedApply holds a root that cannot be written to exit

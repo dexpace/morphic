@@ -111,11 +111,10 @@ func refusedCharacterCases() []pathRuleCase {
 // the temporary file's name at the root and below it.
 func reservedNameCases() []pathRuleCase {
 	names := []string{manifest.FileName, manifest.PendingName, manifest.PendingTemporaryName}
+	temporaries := []string{manifest.TemporaryName, ".MORPHIC.TMP", "models/deep/" + manifest.TemporaryName, "models/.Morphic.Tmp/x.go"}
 	const temporaryRule = "uses the reserved temporary file name .morphic.tmp"
-	var cases []pathRuleCase
-	for _, reserved := range []string{
-		manifest.TemporaryName, ".MORPHIC.TMP", "models/deep/" + manifest.TemporaryName, "models/.Morphic.Tmp/x.go",
-	} {
+	cases := make([]pathRuleCase, 0, len(temporaries)+2*len(names))
+	for _, reserved := range temporaries {
 		cases = append(cases, pathRuleCase{name: "the temporary file at " + reserved, paths: []string{reserved}, wholePath: true,
 			words: []string{atPath(0, reserved), temporaryRule}})
 	}
@@ -158,10 +157,10 @@ func lexicalCases() []pathRuleCase {
 // together: their order, one path twice, a path that is a directory of
 // another, and a directory spelled two ways, each by bytes and by the fold,
 // wherever the pair meets in the tree. It also holds a file name one byte
-// over the tree's limit, and a file and a directory not UTF-8 beside one
+// longer than a segment may be, and a file and a directory not UTF-8 beside one
 // spelled with U+FFFD, which the fold joins them with though no file system
-// does: each is refused as not UTF-8, since the tree folds only what
-// pathfold.Portable admitted.
+// does: each is refused by pathfold.Portable's rule, since the tree folds only
+// what that admitted.
 func treeCases() []pathRuleCase {
 	const decomposed, composed = "e\u0301", "\u00E9"
 	return []pathRuleCase{
@@ -189,8 +188,8 @@ func treeCases() []pathRuleCase {
 			words: []string{atSegment(1, composed, 0, composed) + "a directory " + emitters.QuoteBounded(decomposed) + " is already there"}},
 		{name: "a decomposed directory beside a composed directory", paths: []string{decomposed + "/x", composed + "/y"},
 			words: []string{atSegment(1, composed+"/y", 0, composed) + "the directory is spelled " + emitters.QuoteBounded(decomposed) + " already"}},
-		{name: "a file name of 236 bytes", paths: []string{strings.Repeat("a", 236)},
-			words: []string{atSegment(0, strings.Repeat("a", 236), 0, strings.Repeat("a", 236)) + "a file name is longer than 235 bytes"}},
+		{name: "a file name of 256 bytes", paths: []string{strings.Repeat("a", 256)},
+			words: []string{atSegment(0, strings.Repeat("a", 256), 0, strings.Repeat("a", 256)) + "is longer than 255 bytes"}},
 		{name: "a file not UTF-8 beside one the fold joins it with", paths: []string{"a\uFFFD", "a\xff"},
 			words: []string{atSegment(1, "a\xff", 0, "a\xff") + "is not UTF-8"}},
 		{name: "a directory not UTF-8 beside one the fold joins it with", paths: []string{"x/a\uFFFD/y", "x/a\xff/z"},
@@ -247,9 +246,9 @@ func TestGenerate_RefusesABreachOfAPathRule(t *testing.T) {
 
 // TestGenerate_AdmitsWhatThePathRulesAllow holds a generation whose paths
 // keep every rule, each at its limit where it has one, to the artifacts it
-// returned: a segment that is long in bytes but not in characters, a
-// directory longer than a file's name may be, characters the rules leave
-// alone, and paths that fold apart.
+// returned: a segment that is long in bytes but not in characters, a directory
+// and a file named by as many bytes as a segment may hold, characters the
+// rules leave alone, and paths that fold apart.
 func TestGenerate_AdmitsWhatThePathRulesAllow(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -258,7 +257,7 @@ func TestGenerate_AdmitsWhatThePathRulesAllow(t *testing.T) {
 	}{
 		{name: "85 three-byte characters as a directory holding a file", paths: []string{strings.Repeat("日", 85) + "/x.go"}},
 		{name: "a 255-byte directory segment", paths: []string{strings.Repeat("a", 255) + "/x.go"}},
-		{name: "a 235-byte file name", paths: []string{strings.Repeat("a", 235)}},
+		{name: "a 255-byte file name", paths: []string{strings.Repeat("a", 255)}},
 		{name: "a private-use code point", paths: []string{"a\uE000.go"}},
 		{name: "30 marks", paths: []string{"a" + strings.Repeat("\u0301", 30) + ".go"}},
 		{name: "85 conjoining vowels as a directory holding a file", paths: []string{strings.Repeat("\u1161", 85) + "/x.go"}},

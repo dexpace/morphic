@@ -15,7 +15,7 @@ import (
 
 // TestWritePlan_ReportsWritesPrunesAndEdited holds the accessors a command's
 // summary reads to the plan: the paths it writes, prunes and keeps as edited,
-// each in byte order, a recorded temporary file left out of the pruned.
+// each in byte order, a leftover temporary file left out of the pruned.
 func TestWritePlan_ReportsWritesPrunesAndEdited(t *testing.T) {
 	t.Parallel()
 	one := marked("1")
@@ -24,8 +24,8 @@ func TestWritePlan_ReportsWritesPrunesAndEdited(t *testing.T) {
 			t.Parallel()
 			memory := newFakeMemoryVolume(volume.joins)
 			rootListing(map[string]string{"a.go": one, "b.go": one, "c.go": one},
-				map[string]string{"a.go": one, "b.go": "mine", "c.go": one, ".a.go0": "half a wri"})(t, memory)
-			memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {one}}, ".a.go0"))
+				map[string]string{"a.go": one, "b.go": "mine", "c.go": one, manifest.TemporaryName: "half a wri"})(t, memory)
+			memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {one}}))
 
 			planned, findings, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot,
 				generationHolding(map[string]string{"z.go": "4", "a.go": "2"}), inputs)
@@ -35,9 +35,8 @@ func TestWritePlan_ReportsWritesPrunesAndEdited(t *testing.T) {
 			assert.Equal(t, testRoot, planned.Root())
 			assert.Equal(t, testTarget, planned.Target())
 			assert.Equal(t, []string{"a.go", "z.go"}, planned.Writes())
-			assert.Equal(t, []string{"c.go"}, planned.Prunes(), "the recorded temporary file is pruned, and left out")
-			assert.Equal(t, []string{".a.go0", "c.go"}, artifacts.Describe(planned).Prunes)
-			assert.Equal(t, []string{".a.go0"}, artifacts.Describe(planned).PrunedTemporaries)
+			assert.Equal(t, []string{"c.go"}, planned.Prunes(), "the leftover temporary file is pruned, and left out")
+			assert.Equal(t, []string{manifest.TemporaryName, "c.go"}, artifacts.Describe(planned).Prunes)
 			assert.Equal(t, []string{"b.go"}, planned.Edited())
 
 			planned.Writes()[0], planned.Prunes()[0], planned.Edited()[0] = "x", "x", "x"
@@ -48,42 +47,18 @@ func TestWritePlan_ReportsWritesPrunesAndEdited(t *testing.T) {
 	}
 }
 
-// TestWritePlan_CountsAPrunedFileARecordAlsoNamesTemporary holds Prunes to
-// every file of the SDK a run removes: one the manifest lists, though an
-// earlier pending manifest records its path as a temporary name too, as a run
-// that held .x0, cut before its pending manifest went, leaves; and one of the
-// generation's under a colliding path nothing lists.
-func TestWritePlan_CountsAPrunedFileARecordAlsoNamesTemporary(t *testing.T) {
+// TestWritePlan_CountsAPrunedFileAtACollidingPath holds Prunes to every file of
+// the SDK a run removes, one of the generation's under a colliding path no
+// manifest lists among them.
+func TestWritePlan_CountsAPrunedFileAtACollidingPath(t *testing.T) {
 	t.Parallel()
 	one := marked("1")
 	memory := newFakeMemoryVolume(false)
-	rootListing(map[string]string{".x0": one, "x": one}, map[string]string{".x0": one, "x": one, "Readme.md": one})(t, memory)
-	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{".x0": {one}, "x": {one}}, ".x0"))
+	rootListing(map[string]string{"gone.go": one}, map[string]string{"gone.go": one, "Readme.md": one})(t, memory)
 
-	planned, _, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot, generationHolding(map[string]string{"x": "1", "README.md": "1"}), inputs)
+	planned, _, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot, generationHolding(map[string]string{"README.md": "1"}), inputs)
 	require.NoError(t, err)
-	assert.Equal(t, []string{".x0", "Readme.md"}, planned.Prunes())
-	assert.Empty(t, artifacts.Describe(planned).PrunedTemporaries)
-}
-
-// TestWritePlan_KeepsALinkAtARecordedTemporaryName holds Edited to what the run
-// leaves as no file of the generation's: a link at a temporary name the
-// pending manifest records, which no write makes, is kept, reported and
-// listed, where a file there is pruned and left out of Prunes.
-func TestWritePlan_KeepsALinkAtARecordedTemporaryName(t *testing.T) {
-	t.Parallel()
-	one := marked("1")
-	memory := newFakeMemoryVolume(false)
-	rootListing(map[string]string{"a.go": one}, map[string]string{"a.go": one})(t, memory)
-	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {one}}, ".a.go0"))
-	memory.link(".a.go0")
-
-	planned, findings, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot, generationHolding(map[string]string{"a.go": "2"}), inputs)
-	require.NoError(t, err)
-	assert.Equal(t, []string{artifacts.CodeFileEdited + " .a.go0"}, placed(findings))
-	assert.Equal(t, []string{".a.go0"}, planned.Edited())
-	assert.Empty(t, planned.Prunes())
-	assert.Equal(t, []string{"a.go"}, planned.Writes())
+	assert.Equal(t, []string{"Readme.md", "gone.go"}, planned.Prunes())
 }
 
 // TestWritePlan_SaysWhetherItsPlanDrewAnError holds Refused to a plan whose

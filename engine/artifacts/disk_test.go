@@ -342,7 +342,7 @@ func TestApply_OnDiskNamesEachPathOnceWithinItsBound(t *testing.T) {
 		return stubOccupiedTemporary{Volume: opened, root: rootPath}, openErr
 	}, artifacts.CreateRoot, plan)
 	assert.EqualError(t, err, `apply "go" under `+pathquote.Quote(root)+": write "+pathquote.Quote(long+"/f.txt")+
-		`: create ".f.txt0": openat: file exists`)
+		`: create ".morphic.tmp": openat: file exists`)
 }
 
 // TestApply_OnDiskDropsARecordedPathNoVolumeHolds holds a path the manifest or

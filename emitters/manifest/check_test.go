@@ -16,7 +16,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/emitters/manifest"
-	"github.com/dexpace/morphic/pathfold"
 	"github.com/dexpace/morphic/pathquote"
 )
 
@@ -136,15 +135,6 @@ func TestCheckPath_AgreesWithIsLocalOnThisHost(t *testing.T) {
 	}
 	assert.Positive(t, comparedByVerdict[true], "paths IsLocal admits")
 	assert.Positive(t, comparedByVerdict[false], "paths IsLocal refuses")
-}
-
-// TestMaxFileNameBytes_LeavesRoomForATemporaryName holds the dot, a file name
-// of MaxFileNameBytes and the up to 19 digits a temporary name adds
-// (docs/emitters/write-integrate.md) to one segment's bytes.
-func TestMaxFileNameBytes_LeavesRoomForATemporaryName(t *testing.T) {
-	t.Parallel()
-	const temporaryDigits = 19
-	assert.Equal(t, pathfold.MaxSegmentBytes, len(".")+manifest.MaxFileNameBytes+temporaryDigits)
 }
 
 // TestDecode_TellsApartTheLongPathsItRefuses holds two manifests each listing

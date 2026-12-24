@@ -15,48 +15,6 @@ import (
 	"github.com/dexpace/morphic/internal/costtest"
 )
 
-// TestTemporaryNames_RefusesAPathNoTemporaryNameIsBuiltFor holds the
-// assertion Plan's checked arguments leave unreached: a write at a path the
-// manifest's grammar refuses has no temporary name, and none is invented.
-func TestTemporaryNames_RefusesAPathNoTemporaryNameIsBuiltFor(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name    string
-		spelled string
-	}{
-		{name: "bad directory", spelled: "../escape.go"},
-		{name: "bad base", spelled: "a/.."},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			names, err := temporaryNames(t.Context(), &snapshot{}, func(name string) string { return name }, nil, nil, nil, []string{tc.spelled})
-			require.Error(t, err)
-			assert.Nil(t, names)
-		})
-	}
-}
-
-// TestTemporaryNames_DoesNotCacheEphemeralCandidatesInFold holds
-// temporaryNames to checking colliding candidate names without calling the
-// reader's memoized fold, so ephemeral candidates do not pollute r.folds.
-func TestTemporaryNames_DoesNotCacheEphemeralCandidatesInFold(t *testing.T) {
-	t.Parallel()
-	const collisions = 32
-	entries := make([]entry, 0, collisions)
-	for number := range collisions {
-		entries = append(entries, entry{name: fmt.Sprintf(".f.go%d", number), kind: kindFile})
-	}
-	root := newListing(entries, func(name string) string { return name })
-	var asked int
-	fold := func(name string) string { asked++; return name }
-	generated := map[string]generatedArtifact{"f.go": {}}
-
-	names, err := temporaryNames(t.Context(), &snapshot{root: root}, fold, generated, nil, nil, []string{"f.go"})
-	require.NoError(t, err)
-	assert.Equal(t, fmt.Sprintf(".f.go%d", collisions), names["f.go"])
-	assert.Equal(t, 6, asked, "fold is called only for generated/manifest paths and directory keys, not colliding candidates")
-}
-
 // TestDirectoriesAbove_VisitsASharedDirectoryOnce holds the directories above 1
 // and 256 files sharing one chain 256 deep to nearly the same bytes allocated:
 // gathering the chain again for each file grows with files times depth. Not

@@ -165,9 +165,8 @@ func TestApply_RefusesARootChangedSinceItsPlan(t *testing.T) {
 		"a file under another spelling of a held path":    func(memory *fakeMemoryVolume) { memory.put("Kept.go", "mine") },
 		"a directory under another spelling of a new one": func(memory *fakeMemoryVolume) { memory.directory("New") },
 		"a file under another spelling of a dropped path": func(memory *fakeMemoryVolume) { memory.put("Dropped/x.go", "mine") },
-		"a file at a write's temporary name":              func(memory *fakeMemoryVolume) { memory.put(".kept.go0", "mine") },
-		"a file at the manifest's temporary name":         func(memory *fakeMemoryVolume) { memory.put(".morphic.manifest.json0", "mine") },
-		"a file folding as a write's temporary name":      func(memory *fakeMemoryVolume) { memory.put(".Kept.go0", "mine") },
+		"a file at a write's temporary name":              func(memory *fakeMemoryVolume) { memory.put(manifest.TemporaryName, "mine") },
+		"a directory at a write's temporary name":         func(memory *fakeMemoryVolume) { memory.directory(manifest.TemporaryName) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -184,21 +183,24 @@ func TestApply_RefusesARootChangedSinceItsPlan(t *testing.T) {
 }
 
 // TestApply_KeepsAFileSavedAtATemporaryNameSinceItsPlan holds a file an owner
-// saves at a name a write's temporary file was to take, between the plan and
-// the run applying it, to staying theirs: the run is refused before its
-// pending manifest records that name as the generation's own, and the next
-// plan writes through another.
+// saves at the name a write goes through, between the plan and the run applying
+// it, to staying theirs: the run is refused before its pending manifest would
+// have the next one take the file for a leftover, and the next plan is refused
+// for it until its owner moves it.
 func TestApply_KeepsAFileSavedAtATemporaryNameSinceItsPlan(t *testing.T) {
 	t.Parallel()
 	for _, kind := range volumes {
 		memory := newFakeMemoryVolume(kind.joins)
 		plan := plannedOver(t, memory, map[string]string{"f.txt": "1"})
-		memory.put(".f.txt0", "mine")
+		memory.put(manifest.TemporaryName, "mine")
 		require.ErrorIs(t, applyOn(context.Background(), memory, plan), artifacts.ErrRootChanged, kind.name)
 		assert.Zero(t, memory.operations, kind.name)
 
+		require.True(t, plannedOver(t, memory, map[string]string{"f.txt": "1"}).Refused(), kind.name)
+		assert.Equal(t, "mine", string(memory.entries[manifest.TemporaryName].content), kind.name)
+
+		delete(memory.entries, manifest.TemporaryName)
 		require.NoError(t, applyOn(context.Background(), memory, plannedOver(t, memory, map[string]string{"f.txt": "1"})), kind.name)
-		assert.Equal(t, "mine", string(memory.entries[".f.txt0"].content), kind.name)
 		assert.Equal(t, marked("1"), string(memory.entries["f.txt"].content), kind.name)
 	}
 }

@@ -17,9 +17,8 @@ import (
 // TestPlan_RecordsAPendingManifestNoCutGrows holds the pending manifest of
 // a root cut once its pending manifest landed, again and again, to what can
 // stand after the cut: per path the digest read there and the one written,
-// and per file at most the temporary names a cut left standing and the one
-// picked, however many runs were cut, the generation's bytes moving each run
-// or not. The run then finished heals the root.
+// however many runs were cut, the generation's bytes moving each run or not.
+// The run then finished heals the root.
 func TestPlan_RecordsAPendingManifestNoCutGrows(t *testing.T) {
 	t.Parallel()
 	const files, runs = 12, 10
@@ -47,7 +46,6 @@ func TestPlan_RecordsAPendingManifestNoCutGrows(t *testing.T) {
 			}
 			pending, err := manifest.DecodePending(memory.entries[manifest.PendingName].content)
 			require.NoError(t, err, name)
-			assert.LessOrEqual(t, len(pending.TemporaryFiles), 2*(files+1), name)
 			for listedPath, digests := range pending.Known {
 				assert.LessOrEqual(t, len(digests), 2, "%s: %s", name, listedPath)
 			}

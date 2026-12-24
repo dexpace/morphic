@@ -275,8 +275,8 @@ throughout these documents.
     device name the rule lists, `conin$` and `com¹` among them, before a first dot in two letter
     cases, before the first of two (`aux.v1.go`) and before spaces and a dot (`nul .txt`); each
     character Windows refuses, U+001F among them; a trailing dot or space, where a space inside a
-    segment is admitted; a file's name of 236 bytes, where one of 235 is admitted, as a directory's
-    of 255 is; each path `manifest.CheckPath` refuses by its spelling, an empty one, `.`, an
+    segment is admitted; a file's name of 256 bytes, where one of 255 is admitted, as a directory's
+    is; each path `manifest.CheckPath` refuses by its spelling, an empty one, `.`, an
     absolute one, one holding `\`, and one holding an empty, `.` or `..` segment (`a//b`, `a/`,
     `a/./b`, `..`, `../a`), each of which also holds a segment `pathfold.Portable` refuses, so its
     breach names either rule; and a file and a directory not UTF-8 beside one spelled with U+FFFD,
@@ -287,8 +287,6 @@ throughout these documents.
     `C:/a` admitted on every host, and `TestCheckPath_AgreesWithIsLocalOnThisHost` holds it to
     `filepath.IsLocal` on the host the gate runs on, over their rows that are clean, are not `.`
     and hold neither `\` nor a reserved name.
-    `TestMaxFileNameBytes_LeavesRoomForATemporaryName` holds
-    a dot, a name of `manifest.MaxFileNameBytes` and 19 digits to one segment.
     `TestMarked_ReadsThePlacementsLine` holds `HeaderPlacement.Marked` to its line: `first-line`
     with the marker on line 2, and `second-line` with it on line 1, on line 3 or on a file of one
     line, are not marked; a marker ending at byte 1024 is found and one running past it is not; a
@@ -648,12 +646,18 @@ throughout these documents.
     directory or a link at its path or at the pending manifest's temporary name, is
     `engine/manifest-unreadable` with nothing written, and a file at that temporary name makes a
     regeneration that otherwise changes nothing remove that temporary file first and write its
-    pending manifest; a write cut between its temporary file and the rename leaves that file beside
-    its destination, under the name the pending manifest records, and the next run removes it, or
-    writes it where it holds that name, never keeping its bytes as its owner's, one the pending
-    manifest's own write left being removed first before the next pending manifest is written, while
-    a file at the name a write would take gives that write's temporary file another; a root holding
-    another target's manifest, or its pending
+    pending manifest; a write cut between its temporary file and the rename leaves that file at
+    `.morphic.tmp` beside its destination, and the next run removes it before its first write,
+    whether or not it writes that destination, never keeping its bytes as its owner's, counting it
+    pruned or reporting it, one either manifest's own write left being removed first before the next
+    pending manifest is written; anything else its owner holds at `.morphic.tmp` where the run
+    writes a file beside it, and a file there where the run records a path beside it, `.Morphic.Tmp`
+    among them on a volume that ignores case, is `engine/artifact-would-overwrite` naming it before
+    any write, while a run that changes nothing minds none of them and one writing no file beside a
+    directory or a link there leaves it; no history of runs cut anywhere, their paths changing, with
+    its owner saving, deleting and linking between them, at that name as elsewhere, loses what its
+    owner saved, but a file saved there beside a path an interrupted run's pending manifest records;
+    a root holding another target's manifest, or its pending
     manifest alone, is `engine/manifest-foreign`, and nothing there is pruned; two targets whose
     roots are one directory, or one inside the other, by the path fold or through a link, are
     refused before any target runs; of two targets one of which would overwrite a file, neither is

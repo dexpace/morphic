@@ -74,6 +74,9 @@ func (v *fakePowerVolume) operates(name string) {
 func (v *fakePowerVolume) Remove(name string) error {
 	switch name {
 	case manifest.PendingTemporaryName:
+		// Nothing rests on this removal: a file a power loss brings back there
+		// is removed again by the next run that writes.
+		return v.fakeMemoryVolume.Remove(name)
 	case manifest.PendingName:
 		assert.True(v.testingT, v.durable[manifest.FileName], "the pending manifest removed before the manifest was durable")
 	default:

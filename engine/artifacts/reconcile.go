@@ -17,24 +17,6 @@ type generatedArtifact struct {
 	header emitters.HeaderPlacement
 }
 
-// recordedDigests is what is recorded as the generation's at a tracked path:
-// the digests either manifest records there, or any digest, at a temporary
-// path a pending manifest records, since a killed write leaves bytes no record
-// names.
-type recordedDigests struct {
-	digests   map[string]bool
-	anyDigest bool
-}
-
-// recordedTemporaryOnly reports whether requestedPath is tracked only as a
-// temporary path an earlier pending manifest records, with no generated
-// artifact.
-func recordedTemporaryOnly(generated map[string]generatedArtifact, recorded map[string]recordedDigests, requestedPath string) bool {
-	_, isGenerated := generated[requestedPath]
-	recordedAt := recorded[requestedPath]
-	return !isGenerated && recordedAt.anyDigest && len(recordedAt.digests) == 0
-}
-
 // rewrites reports whether the plan writes requestedPath or finds it up to
 // date, so what exists there once the run is cut is what planning read or the
 // new artifact.
@@ -43,20 +25,16 @@ func (r *reconciler) rewrites(requestedPath string) bool {
 	return written || r.upToDate[requestedPath]
 }
 
-// holds reports whether digest is recorded as the generation's.
-func (k recordedDigests) holds(digest string) bool { return k.anyDigest || k.digests[digest] }
-
-// mergeRecordedDigests returns what is recorded of paths together, gathered
-// into one set rather than a copy of what is recorded so far for each path,
-// or, of one path alone, what is recorded of it.
-func mergeRecordedDigests(recorded map[string]recordedDigests, paths []string) recordedDigests {
+// mergedDigests returns the digests recorded of paths together, gathered into
+// one set rather than a copy of what is recorded so far for each path, or, of
+// one path alone, those recorded of it.
+func mergedDigests(recorded digestSets, paths []string) map[string]bool {
 	if len(paths) == 1 {
 		return recorded[paths[0]]
 	}
-	merged := recordedDigests{digests: make(map[string]bool)}
+	merged := make(map[string]bool)
 	for _, requestedPath := range paths {
-		merged.anyDigest = merged.anyDigest || recorded[requestedPath].anyDigest
-		maps.Copy(merged.digests, recorded[requestedPath].digests)
+		maps.Copy(merged, recorded[requestedPath])
 	}
 	return merged
 }
@@ -82,18 +60,22 @@ type reconciler struct {
 	snapshot  *snapshot
 	fold      segmentFolder
 	generated map[string]generatedArtifact
-	recorded  map[string]recordedDigests
-	tracked   map[string]bool
-	// recordedDigest holds the digest an edited tracked path keeps in the
-	// manifest: the manifest's, else the least a pending manifest records.
-	recordedDigest map[string]string
+	// recorded holds the digests recorded of each tracked path.
+	recorded digestSets
+	// keptDigests holds the digest a tracked path keeps in the manifest where
+	// its file is kept as edited.
+	keptDigests map[string]string
 
 	nextManifestFiles map[string]string
 	writes            map[string]string
 	upToDate          map[string]bool
 	// refused holds, for each generated path whose write is refused, the
 	// storedPath of what blocks it, which a finding names.
-	refused           map[string]string
+	refused map[string]string
+	// temporaryNamesInUse holds the storedPath of what its owner holds at each
+	// temporary path that refuses the plan.
+	temporaryNamesInUse []string
+
 	untrackedDigests  map[string]string
 	prunedStoredPaths map[string]bool
 	observed          map[string]observation
@@ -104,6 +86,21 @@ type reconciler struct {
 	// generated path.
 	collidingDirectories []collidingDirectory
 }
+
+// tracked reports whether either manifest records requestedPath.
+func (r *reconciler) tracked(requestedPath string) bool {
+	_, isTracked := r.recorded[requestedPath]
+	return isTracked
+}
+
+// changesNothing reports whether reconciling the tree planned no write, no
+// prune, no removal and no refusal.
+func (r *reconciler) changesNothing() bool {
+	return len(r.writes) == 0 && len(r.prunes) == 0 && len(r.droppedEntries) == 0 && len(r.refused) == 0
+}
+
+// isRefused reports whether anything its owner holds refuses the plan.
+func (r *reconciler) isRefused() bool { return len(r.refused) > 0 || len(r.temporaryNamesInUse) > 0 }
 
 // refuse refuses generatedPath's write for what exists at blockingPath, the
 // first one met where several exist.
@@ -134,7 +131,7 @@ func (r *reconciler) write(requestedPath string) {
 // kept where a manifest records a digest for it.
 func (r *reconciler) markEdited(requestedPath string) {
 	r.edited = append(r.edited, requestedPath)
-	if digest, ok := r.recordedDigest[requestedPath]; ok {
+	if digest, ok := r.keptDigests[requestedPath]; ok {
 		r.nextManifestFiles[requestedPath] = digest
 	}
 }
@@ -154,22 +151,22 @@ func (r *reconciler) prune(requestedPath, storedPath string) {
 // under colliding paths of a generated path that nothing tracks, into groups
 // of paths folding alike, and reconciles each group in byte order of its fold.
 func (r *reconciler) reconcileFoldGroups() {
-	groups := make(map[string][]string, len(r.tracked)+len(r.generated))
-	for requestedPath := range r.tracked {
+	groups := make(map[string][]string, len(r.recorded)+len(r.generated))
+	for requestedPath := range r.recorded {
 		key := foldPath(r.fold, requestedPath)
 		groups[key] = append(groups[key], requestedPath)
 	}
 	untracked := make(map[string]bool)
 	for _, requestedPath := range slices.Sorted(maps.Keys(r.generated)) {
 		key := foldPath(r.fold, requestedPath)
-		if !r.tracked[requestedPath] {
+		if !r.tracked(requestedPath) {
 			groups[key] = append(groups[key], requestedPath)
 		}
 		// The generated path is resolved once, not compared with each entry: a
 		// listing can hold a million colliding names.
 		own := r.snapshot.resolve(requestedPath)
 		for _, found := range r.snapshot.entriesByFoldKey[key] {
-			if r.tracked[found.storedPath] || own.canonicallyEquivalent && own.storedPath == found.storedPath {
+			if r.tracked(found.storedPath) || own.canonicallyEquivalent && own.storedPath == found.storedPath {
 				continue
 			}
 			groups[key] = append(groups[key], found.storedPath)
@@ -187,7 +184,7 @@ func (r *reconciler) reconcileFoldGroups() {
 // manifest records of any of them. The generation holds one of them at most
 // (emitters.CheckGeneration).
 func (r *reconciler) reconcileFoldGroup(paths []string, untracked map[string]bool) {
-	recorded := mergeRecordedDigests(r.recorded, paths)
+	recorded := mergedDigests(r.recorded, paths)
 	generatedIndex := slices.IndexFunc(paths, func(requestedPath string) bool {
 		_, isGenerated := r.generated[requestedPath]
 		return isGenerated
@@ -208,7 +205,7 @@ func (r *reconciler) reconcileFoldGroup(paths []string, untracked map[string]boo
 // reconcileGenerated reconciles a path the generation produces: the table's
 // middle column. A directory and a file ancestor are reconciled on the
 // post-prune tree.
-func (r *reconciler) reconcileGenerated(requestedPath string, recorded recordedDigests) {
+func (r *reconciler) reconcileGenerated(requestedPath string, recorded map[string]bool) {
 	artifact := r.generated[requestedPath]
 	resolved := r.read(requestedPath)
 	r.nextManifestFiles[requestedPath] = artifact.digest
@@ -220,9 +217,9 @@ func (r *reconciler) reconcileGenerated(requestedPath string, recorded recordedD
 		switch {
 		case file.digest == artifact.digest:
 			r.upToDate[requestedPath] = true
-		case recorded.holds(file.digest):
+		case recorded[file.digest]:
 			r.write(requestedPath)
-		case r.tracked[requestedPath]:
+		case r.tracked(requestedPath):
 			r.markEdited(requestedPath)
 		case artifact.header.Marked(file.head):
 			r.write(requestedPath)
@@ -237,11 +234,11 @@ func (r *reconciler) reconcileGenerated(requestedPath string, recorded recordedD
 // reconcileOrphaned reconciles a tracked path the generation no longer
 // produces: the table's right column. A symlink at or above it is user-owned,
 // and so kept as edited.
-func (r *reconciler) reconcileOrphaned(requestedPath string, recorded recordedDigests) {
+func (r *reconciler) reconcileOrphaned(requestedPath string, recorded map[string]bool) {
 	resolved := r.read(requestedPath)
 	switch resolved.kind {
 	case kindFile:
-		if recorded.holds(r.snapshot.files[resolved.storedPath].digest) {
+		if recorded[r.snapshot.files[resolved.storedPath].digest] {
 			r.prune(requestedPath, resolved.storedPath)
 			return
 		}
@@ -260,13 +257,13 @@ func (r *reconciler) reconcileOrphaned(requestedPath string, recorded recordedDi
 // refuses the write. Where one of the others holds a file, it is pruned and the
 // generated path written, which holds the generated path's own file to the same
 // rule; where none does, each path is reconciled by the table.
-func (r *reconciler) reconcileCollisions(generatedPath string, others []string, recorded recordedDigests, untracked map[string]bool) {
+func (r *reconciler) reconcileCollisions(generatedPath string, others []string, recorded map[string]bool, untracked map[string]bool) {
 	resolved := make(map[string]resolution, len(others)+1)
 	trackedAt := make(map[string]bool)
 	for _, requestedPath := range append([]string{generatedPath}, others...) {
 		at := r.read(requestedPath)
 		resolved[requestedPath] = at
-		trackedAt[at.storedPath] = trackedAt[at.storedPath] || r.tracked[requestedPath]
+		trackedAt[at.storedPath] = trackedAt[at.storedPath] || r.tracked(requestedPath)
 	}
 	blocks := func(requestedPath string) bool {
 		at := resolved[requestedPath]
@@ -305,13 +302,13 @@ func (r *reconciler) reconcileCollisions(generatedPath string, others []string, 
 // resolved to leaves the artifact's write free to replace it: a file of the
 // generation's, or anything but a file, a symlink or one above the path.
 // tracked says whether a tracked path resolves to the same stored entry.
-func mayReplace(files map[string]fileRead, at resolution, artifact generatedArtifact, recorded recordedDigests, tracked bool) bool {
+func mayReplace(files map[string]fileRead, at resolution, artifact generatedArtifact, recorded map[string]bool, tracked bool) bool {
 	switch at.kind {
 	case kindOther, kindOtherAncestor:
 		return false
 	case kindFile:
 		file := files[at.storedPath]
-		return file.digest == artifact.digest || recorded.holds(file.digest) || !tracked && artifact.header.Marked(file.head)
+		return file.digest == artifact.digest || recorded[file.digest] || !tracked && artifact.header.Marked(file.head)
 	default:
 		return true
 	}
@@ -326,7 +323,7 @@ func (r *reconciler) pruneCollidingFiles(others []string, resolved map[string]re
 			r.droppedEntries = append(r.droppedEntries, requestedPath)
 			continue
 		}
-		if !r.tracked[requestedPath] {
+		if !r.tracked(requestedPath) {
 			r.untrackedDigests[requestedPath] = r.snapshot.files[at.storedPath].digest
 		}
 		r.prune(requestedPath, at.storedPath)
@@ -342,7 +339,7 @@ func (r *reconciler) removeEmptyCollidingDirectories() {
 	if len(empty) == 0 {
 		return
 	}
-	paths := slices.Concat(slices.Collect(maps.Keys(r.generated)), slices.Collect(maps.Keys(r.tracked)))
+	paths := slices.Concat(slices.Collect(maps.Keys(r.generated)), slices.Collect(maps.Keys(r.recorded)))
 	equivalent := canonicallyEquivalentDirectories(r.snapshot, r.fold, paths, empty)
 	for _, key := range slices.Sorted(maps.Keys(empty)) {
 		for _, storedPath := range empty[key] {
@@ -360,7 +357,7 @@ func emptyDirectoriesFound(snapshot *snapshot) map[string][]string {
 	empty := make(map[string][]string)
 	for key, entries := range snapshot.entriesByFoldKey {
 		for _, found := range entries {
-			if found.kind == kindDirectory && len(snapshot.listingAt(found.storedPath).entries) == 0 {
+			if found.kind == kindDirectory && len(snapshot.resolve(found.storedPath).directory.entries) == 0 {
 				empty[key] = append(empty[key], found.storedPath)
 			}
 		}

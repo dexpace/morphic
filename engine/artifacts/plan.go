@@ -17,7 +17,6 @@ import (
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/emitters/manifest"
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/pathfold"
 	"github.com/dexpace/morphic/pathquote"
 )
 
@@ -29,8 +28,8 @@ import (
 // no caller modifies the artifact byte slices shared with its generation.
 type WritePlan struct {
 	// observed holds what existed at each path reconciliation depended on, the
-	// manifests, and each temporary path picked among them, which applying
-	// verifies again.
+	// manifests and each temporary path among them, which applying verifies
+	// again.
 	observed map[string]observation
 	// entriesByFoldKey holds, by folded path, the entries existing under every
 	// colliding path reconciliation depended on, which applying lists again.
@@ -45,10 +44,11 @@ type WritePlan struct {
 	// removes a file, and those where it removes an empty directory or finds
 	// no file, in byte order; edited are the tracked paths kept as user-owned.
 	prunes, droppedEntries, edited []string
-	// prunedTemporaries are the prunes at a path recorded only as a temporary
-	// path in an earlier pending manifest, not an SDK artifact.
+	// prunedTemporaries are the prunes at a temporary path, each a file an
+	// interrupted write left and not an SDK artifact.
 	prunedTemporaries []string
-	// manifestTemporary is the temporary path the manifest is written through.
+	// manifestTemporary is the temporary path the manifest is written through,
+	// the pending manifest's own.
 	manifestTemporary string
 	// syncBeforePending are the directories planning read above each path an
 	// earlier pending manifest records, synced before the new one lands: what
@@ -150,17 +150,26 @@ func (p WritePlan) reconcile(ctx context.Context, fsys rootFS, generation emitte
 	if err != nil {
 		return WritePlan{}, nil, err
 	}
-	recorded, tracked, recordedDigest := recordedOf(prior, pending)
-	if err = checkDepth(generated, tracked); err != nil {
+	recorded, keptDigests := recordedOf(prior, pending)
+	paths := pathsToRead(generated, recorded, pending)
+	if err = paths.checkDepth(); err != nil {
 		return WritePlan{}, nil, err
 	}
 	reads := newReader(fsys)
 	if fsys != nil {
-		if err = readTree(ctx, reads, generated, tracked); err != nil {
+		if err = readTree(ctx, reads, paths); err != nil {
 			return WritePlan{}, nil, err
 		}
 	}
-	reconciled := reconcileTree(reads, generated, recorded, tracked, recordedDigest)
+	reconciled := reconcileTree(reads, generated, recorded, keptDigests, paths.leftovers)
+	next := manifest.Manifest{
+		Schema: manifest.Schema, Target: string(generation.Target), Options: generation.Configuration.Version,
+		Inputs: inputs, Files: filesOf(reconciled.nextManifestFiles),
+	}
+	p.noOp = reconciled.changesNothing() && pending == nil && reserved.temporary.kind == kindNone && prior != nil && sameManifest(*prior, next)
+	if !p.noOp {
+		reconciled.refuseTemporaryNamesInUse(paths.temporaries)
+	}
 	// Reconciliation reads the snapshot alone, sorting what readTree read and
 	// passing over it a fixed number of times, so one ctx check after it stops
 	// a plan cancelled during reconciliation.
@@ -169,23 +178,40 @@ func (p WritePlan) reconcile(ctx context.Context, fsys rootFS, generation emitte
 	}
 	maps.Copy(p.observed, reconciled.observed)
 	p.entriesByFoldKey = reads.snapshot.entriesByFoldKey
-	findings := planFindings(p.root, generation.Target, prior == nil, reconciled.edited, reconciled.refused)
-	if len(reconciled.refused) > 0 {
+	findings := planFindings(p.root, generation.Target, prior == nil, reconciled)
+	if reconciled.isRefused() {
 		p.noOp, p.refused = true, true
 		return p, findings, nil
 	}
-	p, err = p.decide(ctx, reconciled, generation, inputs, prior, pending, reserved.temporary.kind == kindFile)
-	if err != nil {
+	if p, err = p.decide(reconciled, generation, next, prior, pending); err != nil {
 		return WritePlan{}, nil, err
 	}
 	return p, findings, nil
 }
 
+// treePaths is each path planning reads of the tree, each list in byte order:
+// the generated ones, the ones either manifest records, the temporary path in
+// each directory holding one of either, and those of the temporary paths beside
+// a path the pending manifest records, where an interrupted write left its file.
+type treePaths struct {
+	generated, tracked, temporaries, leftovers []string
+}
+
+// pathsToRead returns the paths planning reads of the tree.
+func pathsToRead(generated map[string]generatedArtifact, recorded digestSets, pending *manifest.Pending) treePaths {
+	paths := treePaths{generated: slices.Sorted(maps.Keys(generated)), tracked: slices.Sorted(maps.Keys(recorded))}
+	paths.temporaries = temporaryPaths(slices.Values(slices.Concat(paths.generated, paths.tracked)))
+	if pending != nil {
+		paths.leftovers = temporaryPaths(maps.Keys(pending.Known))
+	}
+	return paths
+}
+
 // checkDepth refuses a generated or tracked path of more segments than a walk
 // reads (maxWalkDepth), in byte order: past it the root cannot be reconciled
 // within planning's bounds, and reading it would cost the square of its depth.
-func checkDepth(generated map[string]generatedArtifact, tracked map[string]bool) error {
-	paths := slices.Concat(slices.Collect(maps.Keys(generated)), slices.Collect(maps.Keys(tracked)))
+func (t treePaths) checkDepth() error {
+	paths := slices.Concat(t.generated, t.tracked)
 	slices.Sort(paths)
 	for _, requestedPath := range paths {
 		if depth := strings.Count(requestedPath, "/") + 1; depth > maxWalkDepth {
@@ -208,62 +234,48 @@ func generatedArtifacts(ctx context.Context, generation emitters.Generation) (ma
 	return generated, nil
 }
 
-// recordedOf returns the digests recorded in the manifest and pending manifest
-// for each tracked path, treating a temporary path recorded in the pending
-// manifest as matching any digest, and the digest an edited path keeps in the
-// manifest.
-func recordedOf(prior *manifest.Manifest, pending *manifest.Pending) (recorded map[string]recordedDigests, tracked map[string]bool, recordedDigest map[string]string) {
-	recorded, tracked, recordedDigest = make(map[string]recordedDigests), make(map[string]bool), make(map[string]string)
-	add := func(trackedPath, digest string) {
-		digests := recorded[trackedPath]
-		if digests.digests == nil {
-			digests.digests = make(map[string]bool)
-		}
-		digests.digests[digest] = true
-		recorded[trackedPath] = digests
-		tracked[trackedPath] = true
-	}
+// recordedOf returns the digests the manifest and the pending manifest record
+// for each path, which is the tracked paths' own set, and the digest each keeps
+// in the next manifest where its file is kept as edited: the manifest's, else
+// the least the pending manifest records.
+func recordedOf(prior *manifest.Manifest, pending *manifest.Pending) (recorded digestSets, keptDigests map[string]string) {
+	recorded, keptDigests = make(digestSets), make(map[string]string)
 	if pending != nil {
 		for trackedPath, digests := range pending.Known {
 			for _, digest := range digests {
-				add(trackedPath, digest)
+				recorded.add(trackedPath, digest)
 			}
-			recordedDigest[trackedPath] = slices.Min(digests)
-		}
-		for _, temporary := range pending.TemporaryFiles {
-			digests := recorded[temporary]
-			digests.anyDigest = true
-			recorded[temporary] = digests
-			tracked[temporary] = true
+			keptDigests[trackedPath] = slices.Min(digests)
 		}
 	}
 	if prior != nil {
 		for _, file := range prior.Files {
-			add(file.Path, file.Digest)
-			recordedDigest[file.Path] = file.Digest
+			recorded.add(file.Path, file.Digest)
+			keptDigests[file.Path] = file.Digest
 		}
 	}
-	return recorded, tracked, recordedDigest
+	return recorded, keptDigests
 }
 
-// readTree reads every directory and file reconciliation depends on.
-func readTree(ctx context.Context, reads *reader, generated map[string]generatedArtifact, tracked map[string]bool) error {
-	generatedPaths := slices.Sorted(maps.Keys(generated))
-	trackedPaths := slices.Sorted(maps.Keys(tracked))
-	if err := reads.explore(ctx, slices.Concat(generatedPaths, trackedPaths)); err != nil {
+// readTree reads every directory and file reconciliation depends on. What is at
+// a temporary path is read whole only where it can be a leftover: any other
+// file there is its owner's, whatever its bytes.
+func readTree(ctx context.Context, reads *reader, paths treePaths) error {
+	if err := reads.explore(ctx, slices.Concat(paths.generated, paths.tracked, paths.temporaries)); err != nil {
 		return err
 	}
-	return reads.readFiles(ctx, generatedPaths, trackedPaths)
+	return reads.readFiles(ctx, paths.generated, slices.Concat(paths.tracked, paths.leftovers))
 }
 
 // reconcileTree reconciles what reads holds of the tree.
-func reconcileTree(reads *reader, generated map[string]generatedArtifact, recorded map[string]recordedDigests, tracked map[string]bool, recordedDigest map[string]string) *reconciler {
+func reconcileTree(reads *reader, generated map[string]generatedArtifact, recorded digestSets, keptDigests map[string]string, leftovers []string) *reconciler {
 	reconciled := &reconciler{
-		snapshot: reads.snapshot, fold: reads.fold, generated: generated, recorded: recorded, tracked: tracked, recordedDigest: recordedDigest,
+		snapshot: reads.snapshot, fold: reads.fold, generated: generated, recorded: recorded, keptDigests: keptDigests,
 		nextManifestFiles: make(map[string]string), writes: make(map[string]string),
 		upToDate: make(map[string]bool), refused: make(map[string]string), untrackedDigests: make(map[string]string),
 		prunedStoredPaths: make(map[string]bool), observed: make(map[string]observation),
 	}
+	reconciled.pruneLeftoverTemporaryFiles(leftovers)
 	reconciled.reconcileFoldGroups()
 	reconciled.removeEmptyCollidingDirectories()
 	if len(reconciled.refused) == 0 {
@@ -272,50 +284,34 @@ func reconcileTree(reads *reader, generated map[string]generatedArtifact, record
 	return reconciled
 }
 
-// decide returns p with reconciled's writes and prunes recorded, beside the
-// manifest the root holds once applied, the pending manifest written before
-// them, and each temporary path.
-func (p WritePlan) decide(ctx context.Context, reconciled *reconciler, generation emitters.Generation, inputs manifest.Inputs, prior *manifest.Manifest, pending *manifest.Pending, pendingTemporaryExists bool) (WritePlan, error) {
-	writes := slices.Sorted(maps.Keys(reconciled.writes))
-	temporaries, err := temporaryNames(ctx, reconciled.snapshot, reconciled.fold, reconciled.generated, reconciled.recorded, reconciled.tracked, writes)
-	if err != nil {
-		return WritePlan{}, err
-	}
-	next := manifest.Manifest{
-		Schema: manifest.Schema, Target: string(generation.Target), Options: generation.Configuration.Version,
-		Inputs: inputs, Files: filesOf(reconciled.nextManifestFiles),
-	}
-	// A name is picked because nothing exists there, and the pending manifest
-	// then records it as the generation's own, whatever its bytes.
-	for _, temporary := range temporaries {
-		p.observed[temporary] = observation{kind: reconciled.snapshot.resolve(temporary).kind}
-	}
-	pendingManifest := pendingRecord(reconciled, prior, pending, generation.Target, temporaries)
+// decide returns p with reconciled's writes and prunes recorded, beside next,
+// the manifest the root holds once applied, and the pending manifest written
+// before them.
+func (p WritePlan) decide(reconciled *reconciler, generation emitters.Generation, next manifest.Manifest, prior *manifest.Manifest, pending *manifest.Pending) (WritePlan, error) {
 	encoded, manifestErr := manifest.Encode(next)
-	encodedPending, pendingErr := manifest.EncodePending(pendingManifest)
-	if err = errors.Join(manifestErr, pendingErr, checkManifestSizes(encoded, encodedPending)); err != nil {
+	encodedPending, pendingErr := manifest.EncodePending(pendingRecord(reconciled, prior, pending, generation.Target))
+	if err := errors.Join(manifestErr, pendingErr, checkManifestSizes(encoded, encodedPending)); err != nil {
 		return WritePlan{}, err
 	}
 	content := make(map[string][]byte, len(generation.Artifacts))
 	for _, artifact := range generation.Artifacts {
 		content[artifact.Path] = artifact.Content
 	}
-	for _, requestedPath := range writes {
+	for _, requestedPath := range slices.Sorted(maps.Keys(reconciled.writes)) {
 		p.writes = append(p.writes, plannedWrite{
-			path: requestedPath, digest: reconciled.writes[requestedPath], temporary: temporaries[requestedPath], content: content[requestedPath],
+			path: requestedPath, digest: reconciled.writes[requestedPath], temporary: manifest.TemporaryName, content: content[requestedPath],
 		})
 	}
 	p.prunes, p.droppedEntries = sortedCopy(reconciled.prunes), sortedCopy(reconciled.droppedEntries)
 	p.edited = sortedCopy(reconciled.edited)
 	p.prunedTemporaries = slices.DeleteFunc(slices.Clone(p.prunes), func(requestedPath string) bool {
-		return !recordedTemporaryOnly(reconciled.generated, reconciled.recorded, requestedPath)
+		_, name := split(requestedPath)
+		return name != manifest.TemporaryName
 	})
-	p.manifest, p.pending, p.manifestTemporary = encoded, encodedPending, temporaries[manifest.FileName]
+	p.manifest, p.pending, p.manifestTemporary = encoded, encodedPending, manifest.PendingTemporaryName
 	if pending != nil {
 		p.syncBeforePending = directoriesAbove(reconciled.snapshot, maps.Keys(pending.Known))
 	}
-	p.noOp = len(writes) == 0 && len(p.prunes) == 0 && len(p.droppedEntries) == 0 && pending == nil &&
-		!pendingTemporaryExists && prior != nil && sameManifest(*prior, next)
 	return p, nil
 }
 
@@ -345,11 +341,11 @@ func sameManifest(one, other manifest.Manifest) bool {
 // write. At a path the plan writes or finds up to date it holds the manifest's
 // digest, the one read there and the new one, forgetting what else an earlier
 // pending manifest records there, since what planning read is made durable
-// before the record lands. Every other digest and every temporary path an
-// earlier one records is kept, beside each path this plan picks, so runs
-// interrupted while their paths change grow the record (#2623).
-func pendingRecord(reconciled *reconciler, prior *manifest.Manifest, pending *manifest.Pending, target emitters.TargetKey,
-	temporaries map[string]string) manifest.Pending {
+// before the record lands. Every other digest an earlier one records is kept:
+// runs interrupted while their paths change grow the record (#2623), and the
+// temporary file one left beside a path it records is known for one until a run
+// finishes.
+func pendingRecord(reconciled *reconciler, prior *manifest.Manifest, pending *manifest.Pending, target emitters.TargetKey) manifest.Pending {
 	digests := make(digestSets)
 	if prior != nil {
 		for _, file := range prior.Files {
@@ -370,16 +366,14 @@ func pendingRecord(reconciled *reconciler, prior *manifest.Manifest, pending *ma
 	pendingManifest := manifest.Pending{Schema: manifest.Schema, Target: string(target), Known: make(map[string][]string)}
 	if pending != nil {
 		digests.carry(reconciled.rewrites, pending)
-		pendingManifest.TemporaryFiles = slices.Clone(pending.TemporaryFiles)
 	}
 	for trackedPath, known := range digests {
 		pendingManifest.Known[trackedPath] = slices.Sorted(maps.Keys(known))
 	}
-	pendingManifest.TemporaryFiles = sortedCopy(append(pendingManifest.TemporaryFiles, slices.Collect(maps.Values(temporaries))...))
 	return pendingManifest
 }
 
-// digestSets holds, by tracked path, the digests a pending manifest records there.
+// digestSets holds, by path, the digests recorded there.
 type digestSets map[string]map[string]bool
 
 // add records digest at trackedPath.
@@ -436,83 +430,26 @@ func checkManifestSizes(encoded, encodedPending []byte) error {
 	return nil
 }
 
-// temporaryNames picks the temporary path of each write, in byte order of
-// path, and then of the manifest: the least number whose name folds unlike
-// every name the directory's listing holds, every generated and tracked path
-// in that directory, and every name already picked there. A temporary path an
-// earlier pending manifest records takes its name only where something exists
-// there, which the listing shows, so a repeatedly interrupted run picks the
-// names already recorded rather than new ones.
-func temporaryNames(ctx context.Context, snapshot *snapshot, fold segmentFolder, generated map[string]generatedArtifact, recorded map[string]recordedDigests, tracked map[string]bool, writes []string) (map[string]string, error) {
-	taken := make(map[string]map[string]bool)
-	take := func(requestedPath string) {
-		directory, name := split(requestedPath)
-		key := foldPath(fold, directory)
-		if taken[key] == nil {
-			taken[key] = snapshot.listingAt(directory).folds()
-		}
-		taken[key][fold(name)] = true
-	}
-	for _, requestedPath := range slices.Concat(slices.Collect(maps.Keys(generated)), slices.Collect(maps.Keys(tracked))) {
-		if !recordedTemporaryOnly(generated, recorded, requestedPath) {
-			take(requestedPath)
-		}
-	}
-	take(manifest.FileName)
-	names := make(map[string]string, len(writes)+1)
-	for _, requestedPath := range append(slices.Clone(writes), manifest.FileName) {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		directory, base := split(requestedPath)
-		temporary, err := pickTemporaryName(ctx, taken[foldPath(fold, directory)], requestedPath, base)
-		if err != nil {
-			return nil, err
-		}
-		names[requestedPath] = temporary
-	}
-	return names, nil
-}
-
-// pickTemporaryName finds the least non-negative number whose temporary base
-// name for requestedPath folds unlike every entry in inDirectory, checks ctx
-// on collisions, marks its fold taken, and builds the full temporary path once.
-func pickTemporaryName(ctx context.Context, inDirectory map[string]bool, requestedPath, base string) (string, error) {
-	for number := int64(0); ; number++ {
-		candidate, err := manifest.TemporaryPath(base, number)
-		if err != nil {
-			return "", err
-		}
-		folded := pathfold.Fold(candidate)
-		if inDirectory[folded] {
-			if err = ctx.Err(); err != nil {
-				return "", err
-			}
-			continue
-		}
-		temporary, err := manifest.TemporaryPath(requestedPath, number)
-		if err != nil {
-			return "", err
-		}
-		inDirectory[folded] = true
-		return temporary, nil
-	}
-}
-
 // planFindings returns what reconciliation reports: the first generation, each
-// edited file kept as user-owned, and each refused write.
-func planFindings(root string, target emitters.TargetKey, first bool, edited []string, refused map[string]string) []ir.Diagnostic {
+// edited file kept as user-owned, each refused write, and each temporary name
+// its owner holds.
+func planFindings(root string, target emitters.TargetKey, first bool, reconciled *reconciler) []ir.Diagnostic {
 	var found []placedFinding
 	if first {
 		found = append(found, newFinding("", ir.SeverityInfo, CodeFirstGeneration, fmt.Sprintf(
 			"the output root %s holds no manifest, so target %q generates there for the first time", pathquote.Quote(root), target)))
 	}
-	for _, editedPath := range sortedCopy(edited) {
+	for _, editedPath := range sortedCopy(reconciled.edited) {
 		found = append(found, newFinding(editedPath, ir.SeverityWarning, CodeFileEdited, fmt.Sprintf(
 			"%s under the output root %s was edited by its owner, so it is kept as it is, neither written nor pruned", pathquote.Quote(editedPath), pathquote.Quote(root))))
 	}
-	for _, pathRefused := range slices.Sorted(maps.Keys(refused)) {
-		found = append(found, newFinding(pathRefused, ir.SeverityError, CodeArtifactWouldOverwrite, wouldOverwrite(root, pathRefused, refused[pathRefused])))
+	for _, pathRefused := range slices.Sorted(maps.Keys(reconciled.refused)) {
+		found = append(found, newFinding(pathRefused, ir.SeverityError, CodeArtifactWouldOverwrite, wouldOverwrite(root, pathRefused, reconciled.refused[pathRefused])))
+	}
+	for _, storedPath := range sortedCopy(reconciled.temporaryNamesInUse) {
+		found = append(found, newFinding(storedPath, ir.SeverityError, CodeArtifactWouldOverwrite, fmt.Sprintf(
+			"a run needs the name %s under the output root %s for a temporary file, and its owner holds it, "+
+				"so nothing is written to the root; move or remove it to let the target write there", pathquote.Quote(storedPath), pathquote.Quote(root))))
 	}
 	return sortFindings(found)
 }

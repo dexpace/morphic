@@ -1,0 +1,340 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package artifacts_test
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"math/rand/v2"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/emitters"
+	"github.com/dexpace/morphic/emitters/manifest"
+	"github.com/dexpace/morphic/engine/artifacts"
+	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/pathfold"
+)
+
+// historiesEach returns how many histories each modelled volume is held to.
+func historiesEach() int {
+	if *full {
+		return 10_000
+	}
+	return 600
+}
+
+// TestInterrupted_EveryRandomHistoryRecovers draws histories the sweep's
+// scenarios do not hold: a root its owner has files in, runs of generations
+// whose paths change, each cut after some operation or not at all, and its
+// owner saving, deleting and linking between them, at the temporary name as
+// often as elsewhere. No run, cut or not, may lose what its owner saved or act
+// on a record a power loss could take back, and a generation run to its end,
+// its owner moving what it names away, leaves its own files, its owner's and
+// its manifest, and nothing else.
+func TestInterrupted_EveryRandomHistoryRecovers(t *testing.T) {
+	t.Parallel()
+	for index, kind := range sweepVolumes {
+		t.Run(kind.name, func(t *testing.T) {
+			t.Parallel()
+			var cuts, refusals int
+			for seed := range historiesEach() {
+				history := newRandomHistory(t, kind.joins, kind.takesNewName, rand.New(rand.NewPCG(uint64(seed), uint64(index)))) //#nosec G404 -- a seeded draw a failure repeats
+				history.play()
+				cuts, refusals = cuts+history.cuts, refusals+history.refusals
+				if t.Failed() {
+					t.Fatalf("seed %d:\n%s", seed, strings.Join(history.events, "\n"))
+				}
+			}
+			require.Positive(t, cuts, "no run was cut")
+			require.Positive(t, refusals, "no plan was refused")
+			t.Logf("%d runs cut, %d plans refused", cuts, refusals)
+		})
+	}
+}
+
+// randomHistory is one root and what has happened to it.
+type randomHistory struct {
+	testingT *testing.T
+	random   *rand.Rand
+	volume   *fakePowerVolume
+	// saved holds what its owner saved and has not deleted, by stored path, and
+	// directories each directory a save made, which its owner may leave empty.
+	saved       map[string]memoryEntry
+	directories map[string]bool
+	generations []emitters.Generation
+	events      []string
+	saves       int
+	cuts        int
+	refusals    int
+}
+
+func newRandomHistory(t *testing.T, joins, takesNewName bool, random *rand.Rand) *randomHistory {
+	t.Helper()
+	memory := newFakeMemoryVolume(joins)
+	memory.takesNewName = takesNewName
+	history := &randomHistory{testingT: t, random: random, volume: newFakePowerVolume(t, memory),
+		saved: map[string]memoryEntry{}, directories: map[string]bool{}}
+	for range 3 {
+		history.generations = append(history.generations, history.drawGeneration())
+	}
+	return history
+}
+
+// drawPath returns a path of up to three segments that fold alike as often as
+// not.
+func (h *randomHistory) drawPath() string {
+	names := []string{"a", "A", "b", "B", "caf\u00e9", "cafe\u0301"}
+	segments := make([]string, 1+h.random.IntN(3))
+	for index := range segments {
+		segments[index] = names[h.random.IntN(len(names))]
+	}
+	return strings.Join(segments, "/")
+}
+
+// drawGeneration returns a generation of up to four paths the contract admits.
+func (h *randomHistory) drawGeneration() emitters.Generation {
+	generation := emitters.Generation{Target: testTarget, Configuration: emitters.Configuration{Version: 1, Canonical: "{}"}}
+	for range h.random.IntN(5) {
+		artifact := emitters.Artifact{Path: h.drawPath(), Content: []byte(strconv.Itoa(h.random.IntN(3))), Header: emitters.HeaderNone}
+		if h.random.IntN(2) == 0 {
+			artifact.Content, artifact.Header = []byte(marked(string(artifact.Content))), emitters.HeaderFirstLine
+		}
+		grown := append(slices.Clone(generation.Artifacts), artifact)
+		slices.SortFunc(grown, func(a, b emitters.Artifact) int { return strings.Compare(a.Path, b.Path) })
+		if emitters.CheckArtifacts(grown) == nil {
+			generation.Artifacts = grown
+		}
+	}
+	return generation
+}
+
+// play runs the history: its owner's acts and runs in turn, its owner mostly
+// moving away what a refused one names, then a generation run to its end.
+func (h *randomHistory) play() {
+	for range 2 + h.random.IntN(6) {
+		if h.random.IntN(2) == 0 {
+			h.ownerActs()
+		}
+		planned, findings := h.run(h.generations[h.random.IntN(len(h.generations))], 1+h.random.IntN(14))
+		if planned.Refused() && h.random.IntN(4) > 0 {
+			h.ownerMovesAway(findings)
+		}
+	}
+	h.finish(h.generations[h.random.IntN(len(h.generations))])
+}
+
+// ownerMovesAway has the owner delete what each finding that refuses a plan
+// names.
+func (h *randomHistory) ownerMovesAway(findings []ir.Diagnostic) {
+	for _, finding := range findings {
+		if finding.Severity != ir.SeverityError {
+			continue
+		}
+		if stored, err := h.volume.resolve(blockingPathOf(h.testingT, finding)); err == nil {
+			h.ownerDeletes(stored)
+		}
+	}
+}
+
+// ownerActs has the owner save or link something, or delete a file.
+func (h *randomHistory) ownerActs() {
+	at := h.drawPath()
+	if h.random.IntN(2) == 0 {
+		at = join(parentOf(at), []string{manifest.TemporaryName, manifest.TemporaryName, ".Morphic.Tmp"}[h.random.IntN(3)])
+	}
+	stored, err := h.volume.resolve(at)
+	switch {
+	case err == nil && h.random.IntN(3) == 0:
+		h.ownerDeletes(stored)
+	case err == nil && h.volume.entries[stored].mode != 0, err != nil && !h.directoryCanBeMade(at):
+		// A directory or a symlink is there, or a file where a directory must go.
+	default:
+		h.ownerSaves(at)
+	}
+}
+
+// directoryCanBeMade reports whether nothing but directories is above at.
+func (h *randomHistory) directoryCanBeMade(at string) bool {
+	for directory := parentOf(at); directory != ""; directory = parentOf(directory) {
+		if stored, err := h.volume.resolve(directory); err == nil && !h.volume.entries[stored].mode.IsDir() {
+			return false
+		}
+	}
+	return true
+}
+
+// ownerSaves puts a file at the path at, or a symlink or a directory where it
+// is a temporary name nothing is at.
+func (h *randomHistory) ownerSaves(at string) {
+	h.saves++
+	entry := memoryEntry{content: fmt.Appendf(nil, "saved %d", h.saves)}
+	_, err := h.volume.resolve(at)
+	if strings.EqualFold(path.Base(at), manifest.TemporaryName) && err != nil {
+		entry.mode = []fs.FileMode{0, 0, fs.ModeSymlink, fs.ModeDir}[h.random.IntN(4)]
+	}
+	modelPut(h.volume.fakeMemoryVolume, modelFile{path: at, content: string(entry.content)})
+	stored, err := h.volume.resolve(at)
+	require.NoError(h.testingT, err)
+	h.volume.entries[stored] = entry
+	for directory := stored; directory != ""; directory = parentOf(directory) {
+		h.directories[directory] = true
+	}
+	delete(h.saved, stored)
+	if h.canBeALeftover(stored) {
+		// Nothing tells a file saved there while an interrupted run waits to be
+		// finished from the run's own (write-integrate.md, "Known limitations").
+		h.events = append(h.events, "its owner saves "+stored+", taken for a leftover")
+		return
+	}
+	h.events = append(h.events, fmt.Sprintf("its owner saves %s, mode %v", stored, entry.mode))
+	if !entry.mode.IsDir() {
+		h.saved[stored] = entry
+	}
+}
+
+// canBeALeftover reports whether stored is a file at the temporary name in a
+// directory of a path the pending manifest records.
+func (h *randomHistory) canBeALeftover(stored string) bool {
+	pending, isPending := h.volume.entries[manifest.PendingName]
+	if !isPending || path.Base(stored) != manifest.TemporaryName || h.volume.entries[stored].mode != 0 {
+		return false
+	}
+	for recorded := range listedIn(pending.content) {
+		if directory, err := h.volume.parentOf(recorded); err == nil && directory == parentOf(stored) {
+			return true
+		}
+	}
+	return false
+}
+
+// ownerDeletes removes the entry at stored and everything beneath it, but not
+// what the engine keeps at the root.
+func (h *randomHistory) ownerDeletes(stored string) {
+	h.events = append(h.events, "its owner deletes "+stored)
+	for actual := range h.volume.entries {
+		if actual == stored || strings.HasPrefix(actual, stored+"/") {
+			delete(h.volume.entries, actual)
+			delete(h.volume.unsynced, actual)
+			delete(h.saved, actual)
+		}
+	}
+	for directory := parentOf(stored); directory != ""; directory = parentOf(directory) {
+		h.directories[directory] = true
+	}
+}
+
+// run plans generation and applies it, cut after the cut-th operation where cut
+// is past 0, holds what its owner saved to standing, and returns the plan and
+// what it found.
+func (h *randomHistory) run(generation emitters.Generation, cut int) (artifacts.WritePlan, []ir.Diagnostic) {
+	planned, findings, err := artifacts.PlanOn(h.testingT.Context(), h.volume.opener(), testRoot, generation, inputs)
+	require.NoError(h.testingT, err)
+	h.volume.cut, h.volume.operations = cut, 0
+	err = artifacts.ApplyOn(h.testingT.Context(), h.volume.opener(), refuseToCreate, planned)
+	h.volume.cut = 0
+	event := fmt.Sprintf("a run of %v after %d operations: %v; it found %v", generationText(generation), h.volume.operations, err, placed(findings))
+	h.events = append(h.events, event)
+	switch {
+	case planned.Refused():
+		h.refusals++
+	case errors.Is(err, errCut):
+		h.cuts++
+	case err != nil:
+		h.testingT.Errorf("the run failed: %v", err)
+	}
+	for stored, entry := range h.saved {
+		if now, stands := h.volume.entries[stored]; !stands || entryText(now) != entryText(entry) || now.mode != entry.mode {
+			h.testingT.Errorf("what its owner saved at %s is gone", stored)
+		}
+	}
+	return planned, findings
+}
+
+// finish runs generation until it is not refused, its owner moving away each
+// thing a finding names, then holds the root to what a finished run leaves.
+func (h *randomHistory) finish(generation emitters.Generation) {
+	const maxRefusals = 32
+	planned, findings := h.run(generation, 0)
+	for range maxRefusals {
+		if !planned.Refused() {
+			break
+		}
+		h.ownerMovesAway(findings)
+		planned, findings = h.run(generation, 0)
+	}
+	if planned.Refused() {
+		h.testingT.Errorf("refused still, once its owner moved what was named: %v", placed(findings))
+		return
+	}
+	h.assertFinished(generation, planned)
+}
+
+// blockingPathOf returns the last path a finding names under the root it
+// names: what its owner holds in a write's way.
+func blockingPathOf(t *testing.T, finding ir.Diagnostic) string {
+	t.Helper()
+	var named []string
+	for rest := finding.Message; ; {
+		start := strings.IndexByte(rest, '"')
+		if start < 0 {
+			break
+		}
+		quoted, err := strconv.QuotedPrefix(rest[start:])
+		require.NoError(t, err)
+		text, err := strconv.Unquote(quoted)
+		require.NoError(t, err)
+		if text != testRoot {
+			named = append(named, text)
+		}
+		rest = rest[start+len(quoted):]
+	}
+	require.NotEmpty(t, named, finding.Message)
+	return named[len(named)-1]
+}
+
+// assertFinished holds the root a finished run of generation leaves to its
+// files, what its owner saved, the manifest, and the directories above them.
+func (h *randomHistory) assertFinished(generation emitters.Generation, planned artifacts.WritePlan) {
+	generated := map[string]bool{}
+	for _, artifact := range generation.Artifacts {
+		stored, err := h.volume.resolve(artifact.Path)
+		if slices.Contains(planned.Edited(), artifact.Path) {
+			continue
+		}
+		if err != nil || string(h.volume.entries[stored].content) != string(artifact.Content) || pathfold.Decompose(stored) != pathfold.Decompose(artifact.Path) {
+			h.testingT.Errorf("%s is not what the generation holds", artifact.Path)
+		}
+		generated[stored] = true
+	}
+	for _, stored := range slices.Sorted(maps.Keys(h.volume.entries)) {
+		_, isSaved := h.saved[stored]
+		isEmpty := h.volume.entries[stored].mode.IsDir() && len(h.volume.entriesIn(stored)) == 0
+		switch {
+		case stored == manifest.FileName, generated[stored], isSaved, h.directories[stored]:
+		case !h.volume.entries[stored].mode.IsDir(), isEmpty:
+			h.testingT.Errorf("%s is left", stored)
+		}
+	}
+	before := h.volume.key()
+	if again, findings := h.run(generation, 0); !artifacts.Describe(again).NoOp || h.volume.key() != before {
+		h.testingT.Errorf("the run after it did something: %v", placed(findings))
+	}
+}
+
+// generationText names a generation's paths and contents.
+func generationText(generation emitters.Generation) string {
+	files := make([]string, 0, len(generation.Artifacts))
+	for _, artifact := range generation.Artifacts {
+		files = append(files, artifact.Path+"="+strconv.Quote(string(artifact.Content)))
+	}
+	return strings.Join(files, " ")
+}

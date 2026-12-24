@@ -126,18 +126,6 @@ func (l *listing) canonicallyEquivalent(index int, segment string) bool {
 	return name == segment || pathfold.Decompose(name) == pathfold.Decompose(segment)
 }
 
-// folds returns the fold of each entry's name, a set of its own, empty for a
-// nil listing.
-func (l *listing) folds() map[string]bool {
-	folds := make(map[string]bool)
-	if l != nil {
-		for folded := range l.byFold {
-			folds[folded] = true
-		}
-	}
-	return folds
-}
-
 // addSubdirectory attaches the listing of the subdirectory at index to l.
 func (l *listing) addSubdirectory(index int, child *listing) {
 	if l.subdirectories == nil {
@@ -298,15 +286,6 @@ func ancestorKind(kind entryKind) entryKind {
 		return kindFileAncestor
 	}
 	return kindOtherAncestor
-}
-
-// listingAt returns the listing of the directory requestedPath resolves to, ""
-// the root, or nil where it resolves to no directory.
-func (s *snapshot) listingAt(requestedPath string) *listing {
-	if requestedPath == "" {
-		return s.root
-	}
-	return s.resolve(requestedPath).directory
 }
 
 // join returns segment under storedDirectory, "" being the root.

@@ -407,35 +407,18 @@ func spellingScenarios() []scenario {
 	}
 }
 
-func temporaryScenarios() []scenario {
+// pendingTemporaryScenario is a root up to date but for a file at the pending
+// manifest's temporary name, which the next run removes.
+func pendingTemporaryScenario() scenario {
 	one := marked("1")
-	recorded := func(t *testing.T, memory *fakeMemoryVolume) {
-		t.Helper()
-		rootListing(map[string]string{"a.go": one}, map[string]string{"a.go": one, ".a.go0": "half a wri"})(t, memory)
-		memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {one, marked("2")}}, ".a.go0"))
-	}
-	return []scenario{
-		{name: "a file at a recorded temporary name the generation drops is pruned", root: recorded,
-			held: generationHolding(map[string]string{"a.go": "2"}),
-			want: outcome{Writes: []string{"a.go"}, Prunes: []string{".a.go0"}}},
-		{name: "a file at a recorded temporary name the generation holds is written", root: recorded,
-			held: generationHolding(map[string]string{"a.go": "2", ".a.go0": "3"}),
-			want: outcome{Writes: []string{".a.go0", "a.go"}}},
-		{name: "a file at a recorded temporary name the generation holds in another letter case is pruned", root: recorded,
-			held: generationHolding(map[string]string{"a.go": "2", ".A.go0": "3"}),
-			want: outcome{Writes: []string{".A.go0", "a.go"}, Prunes: []string{".a.go0"}}},
-		{name: "a file at the pending manifest's temporary name is work",
-			root: func(t *testing.T, memory *fakeMemoryVolume) {
-				t.Helper()
-				rootListing(map[string]string{"a.go": one}, map[string]string{"a.go": one, manifest.PendingTemporaryName: "{\"sche"})(t, memory)
-			},
-			held: generationHolding(map[string]string{"a.go": "1"}), want: outcome{}},
-	}
+	return scenario{name: "a file at the pending manifest's temporary name is work",
+		root: rootListing(map[string]string{"a.go": one}, map[string]string{"a.go": one, manifest.PendingTemporaryName: "{\"sche"}),
+		held: generationHolding(map[string]string{"a.go": "1"}), want: outcome{}}
 }
 
 func TestPlan_JudgesEachPathByTheRules(t *testing.T) {
 	t.Parallel()
-	for _, tc := range append(append(tableScenarios(), spellingScenarios()...), temporaryScenarios()...) {
+	for _, tc := range append(append(tableScenarios(), spellingScenarios()...), pendingTemporaryScenario()) {
 		for _, kind := range volumes {
 			t.Run(tc.name+"/"+kind.name, func(t *testing.T) {
 				t.Parallel()
@@ -536,26 +519,6 @@ func TestPlan_ReadsInOneOrderOnEveryRun(t *testing.T) {
 		for range 32 {
 			require.Equal(t, first, readsOf(), kind.name)
 		}
-	}
-}
-
-// TestPlan_PicksEachTemporaryNameFreeOfTheOthers holds a write's temporary
-// name to folding unlike every name its directory lists and every one the
-// plan has picked there: a write of a and of a1, beside .a0 to .a9, write
-// through .a10 and .a11, never one name twice.
-func TestPlan_PicksEachTemporaryNameFreeOfTheOthers(t *testing.T) {
-	t.Parallel()
-	for _, kind := range volumes {
-		memory := newFakeMemoryVolume(kind.joins)
-		for number := range 10 {
-			memory.put(fmt.Sprintf(".a%d", number), "mine")
-		}
-		described, _ := planOn(t, memory, generationHolding(map[string]string{"a": "1", "a1": "1"}))
-		temporaries := map[string]string{}
-		for _, write := range described.Writes {
-			temporaries[write.Path] = write.Temporary
-		}
-		assert.Equal(t, map[string]string{"a": ".a10", "a1": ".a11"}, temporaries, kind.name)
 	}
 }
 
