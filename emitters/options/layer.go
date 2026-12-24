@@ -54,7 +54,7 @@ func DecodeLayer[T any](defaults T, raw []byte) (T, error) {
 // it, made through value's own JSON form, which is what a configuration is.
 func copyThroughJSON[T any](value T) (T, error) {
 	var copied T
-	encoded, err := json.Marshal(value)
+	encoded, err := json.Marshal(value, json.Deterministic(true))
 	if err != nil {
 		return copied, fmt.Errorf("copy defaults: %w", err)
 	}

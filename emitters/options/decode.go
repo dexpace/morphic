@@ -125,32 +125,16 @@ func statedVersion(members map[string]jsontext.Value, lastVersion int) (int, err
 	if !ok {
 		return 0, fmt.Errorf("no %q member: %w", versionMember, ErrInvalidVersion)
 	}
-	digits := string(written)
-	if !isPositiveInteger(digits) {
-		return 0, fmt.Errorf("%q is %.64q: %w", versionMember, digits, ErrInvalidVersion)
+	// Of the values JSON writes, ParseUint reads only an integer with no sign,
+	// fraction or exponent, one past its range as the greatest in it.
+	version, err := strconv.ParseUint(string(written), 10, strconv.IntSize-1)
+	switch {
+	case version > uint64(lastVersion):
+		return 0, fmt.Errorf("version %.64q, the last being %d: %w", string(written), lastVersion, ErrNewerVersion)
+	case err != nil || version < 1:
+		return 0, fmt.Errorf("%q is %.64q: %w", versionMember, string(written), ErrInvalidVersion)
 	}
-	// Each version's digits are compared, not parsed, so no number of digits
-	// overflows: a positive integer naming none of them is past the last.
-	for version := 1; version <= lastVersion; version++ {
-		if strconv.Itoa(version) == digits {
-			return version, nil
-		}
-	}
-	return 0, fmt.Errorf("version %.64q, the last being %d: %w", digits, lastVersion, ErrNewerVersion)
-}
-
-// isPositiveInteger reports whether digits spell an integer of 1 or more with
-// no sign, fraction, exponent or leading zero, as JSON writes one.
-func isPositiveInteger(digits string) bool {
-	if digits == "" || digits[0] < '1' || digits[0] > '9' {
-		return false
-	}
-	for _, digit := range []byte(digits[1:]) {
-		if digit < '0' || digit > '9' {
-			return false
-		}
-	}
-	return true
+	return int(version), nil
 }
 
 // migrate applies each migration from the stated version's successor to the

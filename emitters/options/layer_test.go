@@ -486,6 +486,43 @@ func TestDecodeLayer_ReadsATypeByItsOwnCodec(t *testing.T) {
 	assert.Equal(t, pageSpan{first: '1', last: '3'}, got.F.pageSpan)
 }
 
+// TestDecode_RefusesOneFaultOfAMap holds a refusal whose fault a map holds, in
+// the defaults, in what a migration writes and in what a report encodes, to the
+// same one on every run, though Go ranges over a map in no fixed order.
+func TestDecode_RefusesOneFaultOfAMap(t *testing.T) {
+	t.Parallel()
+	faulty := map[string]string{"a": "\xff", "b": "\xff", "c": "\xff"}
+	migrating := twoVersions()
+	migrating.Versions[1].Migrate = func(members map[string]jsontext.Value) error {
+		members["name"], members["list"], members["raw"] = jsontext.Value(`{`), jsontext.Value(`]`), jsontext.Value(`}`)
+		return nil
+	}
+	reported := options.Schema[member[map[string]fragile]]{Versions: []options.Version[member[map[string]fragile]]{{}, {}}}
+	for name, decode := range map[string]func() error{
+		"a report": func() error {
+			_, _, _, err := options.Decode(reported, []byte(`{"version":1,"f":{"a":"refused","b":"refused","c":"refused"}}`), behindCode)
+			return err
+		},
+		"defaults": func() error {
+			_, err := options.DecodeLayer(member[map[string]string]{F: faulty}, []byte(`{}`))
+			return err
+		},
+		"a migration": func() error {
+			_, _, _, err := options.Decode(migrating, []byte(`{"version":1}`), behindCode)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			first := decode()
+			require.Error(t, first)
+			for range orderRepeats {
+				require.EqualError(t, decode(), first.Error())
+			}
+		})
+	}
+}
+
 // numbered is a layer holding a number and a member after it, in name order.
 type numbered struct {
 	Count uint64 `json:"count"`
