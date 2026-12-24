@@ -530,7 +530,7 @@ func TestApply_StopsSyncingBeforePendingAfterACancel(t *testing.T) {
 	t.Parallel()
 	memory := newFakeMemoryVolume(false)
 	earlier := pendingOf(t, map[string][]string{"a/b/c.go": {marked("0")}})
-	memory.put(manifest.PendingName, earlier)
+	memory.put(manifest.PendingName, earlier).put("a/b/c.go", marked("0"))
 	plan := plannedOver(t, memory, map[string]string{"a/b/c.go": "1"})
 	require.Equal(t, []string{".", "a", "a/b"}, artifacts.Describe(plan).SyncBeforePending)
 
@@ -620,7 +620,7 @@ func cancelSweepRoot(t *testing.T) *fakeMemoryVolume {
 	memory.put(manifest.FileName, manifestOf(t, map[string]string{
 		"old/deep/gone.go": marked("0"), "kept.go": marked("0"), "Other.go": marked("0"), "dropped/x.go": marked("0"),
 	}))
-	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"new/deeper/a.go": {marked("9")}}))
+	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"new/deeper/a.go": {marked("9")}, "old/deep/gone.go": {marked("0")}}))
 	memory.put(manifest.PendingTemporaryName, `{"sche`)
 	memory.put("old/deep/gone.go", marked("0"))
 	memory.put("kept.go", marked("0"))
@@ -671,7 +671,7 @@ func TestApply_MakesNoVolumeCallAfterACancel(t *testing.T) {
 				t.Helper()
 				plan := plannedOver(t, stub.clone(), busyGeneration())
 				require.False(t, artifacts.Describe(plan).NoOp)
-				require.Equal(t, []string{".", "new", "new/deeper"}, artifacts.Describe(plan).SyncBeforePending)
+				require.Equal(t, []string{".", "old", "old/deep"}, artifacts.Describe(plan).SyncBeforePending)
 				stub.directory("docs/nested")
 				return artifacts.ApplyOn(ctx, stub.opener(), refuseToCreate, plan)
 			},

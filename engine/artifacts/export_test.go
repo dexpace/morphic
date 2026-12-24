@@ -31,10 +31,6 @@ const (
 // as it was.
 var SameManifest = sameManifest
 
-// DirectoriesAbove exposes the directory-prefix collection that gathers every
-// directory above forgotten pending paths.
-var DirectoriesAbove = directoriesAbove
-
 // SyncOpened exposes the directory sync helper that passes over volumes
 // answering that they sync no directory.
 var SyncOpened = syncOpened

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"iter"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -49,9 +50,10 @@ type WritePlan struct {
 	prunedTemporaries []string
 	// manifestTemporary is the temporary path the manifest is written through.
 	manifestTemporary string
-	// syncBeforePending are the directories, existing or not, above each path
-	// whose earlier digests the pending manifest forgets, synced before it
-	// lands, so what planning read there is durable on power loss.
+	// syncBeforePending are the directories planning read above each path an
+	// earlier pending manifest records, synced before the new one lands: what
+	// planning read there, an interrupted run changed, and either manifest
+	// records it as it was read.
 	syncBeforePending []string
 	rootExists        bool
 	// noOp marks a plan that leaves its root unchanged, including a refused
@@ -288,7 +290,7 @@ func (p WritePlan) decide(ctx context.Context, reconciled *reconciler, generatio
 	for _, temporary := range temporaries {
 		p.observed[temporary] = observation{kind: reconciled.snapshot.resolve(temporary).kind}
 	}
-	pendingManifest, forgotten := pendingRecord(reconciled, prior, pending, generation.Target, temporaries)
+	pendingManifest := pendingRecord(reconciled, prior, pending, generation.Target, temporaries)
 	encoded, manifestErr := manifest.Encode(next)
 	encodedPending, pendingErr := manifest.EncodePending(pendingManifest)
 	if err = errors.Join(manifestErr, pendingErr, checkManifestSizes(encoded, encodedPending)); err != nil {
@@ -309,7 +311,9 @@ func (p WritePlan) decide(ctx context.Context, reconciled *reconciler, generatio
 		return !recordedTemporaryOnly(reconciled.generated, reconciled.recorded, requestedPath)
 	})
 	p.manifest, p.pending, p.manifestTemporary = encoded, encodedPending, temporaries[manifest.FileName]
-	p.syncBeforePending = directoriesAbove(forgotten)
+	if pending != nil {
+		p.syncBeforePending = directoriesAbove(reconciled.snapshot, maps.Keys(pending.Known))
+	}
 	p.noOp = len(writes) == 0 && len(p.prunes) == 0 && len(p.droppedEntries) == 0 && pending == nil &&
 		!pendingTemporaryExists && prior != nil && sameManifest(*prior, next)
 	return p, nil
@@ -339,13 +343,13 @@ func sameManifest(one, other manifest.Manifest) bool {
 
 // pendingRecord returns the pending manifest a plan writes before its first
 // write. At a path the plan writes or finds up to date it holds the manifest's
-// digest, the one read there and the new one; it returns each such path where
-// an earlier pending manifest records more, so what planning read there is made
-// durable before the record forgets it. Every other digest and every temporary
-// path an earlier one records is kept, beside each path this plan picks, so
-// runs interrupted while their paths change grow the record (#2623).
+// digest, the one read there and the new one, forgetting what else an earlier
+// pending manifest records there, since what planning read is made durable
+// before the record lands. Every other digest and every temporary path an
+// earlier one records is kept, beside each path this plan picks, so runs
+// interrupted while their paths change grow the record (#2623).
 func pendingRecord(reconciled *reconciler, prior *manifest.Manifest, pending *manifest.Pending, target emitters.TargetKey,
-	temporaries map[string]string) (manifest.Pending, []string) {
+	temporaries map[string]string) manifest.Pending {
 	digests := make(digestSets)
 	if prior != nil {
 		for _, file := range prior.Files {
@@ -364,16 +368,15 @@ func pendingRecord(reconciled *reconciler, prior *manifest.Manifest, pending *ma
 		}
 	}
 	pendingManifest := manifest.Pending{Schema: manifest.Schema, Target: string(target), Known: make(map[string][]string)}
-	var forgotten []string
 	if pending != nil {
-		forgotten = digests.carry(reconciled.rewrites, pending)
+		digests.carry(reconciled.rewrites, pending)
 		pendingManifest.TemporaryFiles = slices.Clone(pending.TemporaryFiles)
 	}
 	for trackedPath, known := range digests {
 		pendingManifest.Known[trackedPath] = slices.Sorted(maps.Keys(known))
 	}
 	pendingManifest.TemporaryFiles = sortedCopy(append(pendingManifest.TemporaryFiles, slices.Collect(maps.Values(temporaries))...))
-	return pendingManifest, forgotten
+	return pendingManifest
 }
 
 // digestSets holds, by tracked path, the digests a pending manifest records there.
@@ -387,38 +390,34 @@ func (d digestSets) add(trackedPath, digest string) {
 	d[trackedPath][digest] = true
 }
 
-// carry adds each digest pending records at a path the plan does not
-// rewrite, and returns each path it rewrites where pending records a digest
-// d does not.
-func (d digestSets) carry(rewrites func(string) bool, pending *manifest.Pending) []string {
-	var forgotten []string
+// carry adds each digest pending records at a path the plan does not rewrite.
+func (d digestSets) carry(rewrites func(string) bool, pending *manifest.Pending) {
 	for trackedPath, recorded := range pending.Known {
-		rewritten := rewrites(trackedPath)
+		if rewrites(trackedPath) {
+			continue
+		}
 		for _, digest := range recorded {
-			switch {
-			case !rewritten:
-				d.add(trackedPath, digest)
-			case !d[trackedPath][digest]:
-				forgotten = append(forgotten, trackedPath)
-			}
+			d.add(trackedPath, digest)
 		}
 	}
-	return forgotten
 }
 
-// directoriesAbove returns each directory above each path, by the name a
-// rootFS reads it, the root among them, in byte order and each once.
-func directoriesAbove(paths []string) []string {
-	if len(paths) == 0 {
-		return nil
-	}
-	seen := map[string]bool{".": true}
-	for _, requestedPath := range paths {
-		for directory, _ := split(requestedPath); directory != "" && !seen[directory]; directory, _ = split(directory) {
+// directoriesAbove returns each directory planning read above each path, by
+// the name a rootFS reads it, the root among them, in byte order and each once.
+// A directory gone by then is left out, its removal a change in the one that
+// held it, and so is anything else in a directory's place, a symlink or a FIFO
+// among them, which syncing would open.
+func directoriesAbove(snapshot *snapshot, paths iter.Seq[string]) []string {
+	seen := make(map[*listing]bool)
+	var directories []string
+	for requestedPath := range paths {
+		for directory := snapshot.resolve(requestedPath).parent; directory != nil && !seen[directory]; directory = directory.parent {
 			seen[directory] = true
+			directories = append(directories, fsName(directory.storedPath))
 		}
 	}
-	return slices.Sorted(maps.Keys(seen))
+	slices.Sort(directories)
+	return directories
 }
 
 // checkManifestSizes refuses a manifest or a pending manifest that planning,

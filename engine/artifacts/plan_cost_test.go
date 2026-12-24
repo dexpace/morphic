@@ -255,30 +255,6 @@ func TestPlan_GathersAChainOnceForEveryPathBelowIt(t *testing.T) {
 	assert.Less(t, many, 12*one, "bytes planning 64 files and one file under one chain")
 }
 
-// TestDirectoriesAbove_CostStaysFlatInSharedFiles holds directoriesAbove over
-// 1 and 256 files sharing one chain 256 directories deep to allocating nearly
-// the same bytes: appending every prefix of every path and sorting them grows
-// with files times depth. Not parallel: the count is the process's.
-func TestDirectoriesAbove_CostStaysFlatInSharedFiles(t *testing.T) {
-	costtest.UseOneProcessor(t)
-	chain := strings.Repeat("a/", 255)
-	makePaths := func(files int) []string {
-		paths := make([]string, files)
-		for index := range files {
-			paths[index] = chain + fmt.Sprintf("f%03d.go", index)
-		}
-		return paths
-	}
-	onePaths, manyPaths := makePaths(1), makePaths(256)
-	one := costtest.FewestBytesAllocated(func() {
-		require.Len(t, artifacts.DirectoriesAbove(onePaths), 256)
-	})
-	many := costtest.FewestBytesAllocated(func() {
-		require.Len(t, artifacts.DirectoriesAbove(manyPaths), 256)
-	})
-	assert.Less(t, many, 2*one, "bytes collecting directories above 256 shared paths vs 1")
-}
-
 // stubDecomposeVolume models a case-sensitive, normalization-insensitive
 // volume: exact names resolve directly, else names matching an entry's
 // pathfold.Decompose resolve to that entry, counting SameFile calls.

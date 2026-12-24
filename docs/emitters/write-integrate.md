@@ -408,7 +408,7 @@ Applying a `WritePlan`, in order:
    to date (never at a user-edited path kept as is); and each temporary path picked for the plan's
    writes (including the manifest's), merged with those in any earlier pending manifest. At a path
    the plan writes or finds up to date, an earlier pending manifest's digest is kept only if it is
-   the manifest's or the one read there: no other can remain once each ancestor directory is synced,
+   the manifest's or the one read there: no other can remain once what planning read there is synced,
    which this step does first. A temporary path's base name is a dot, the file's base name, and a
    number of up to 19 digits, picked so nothing in that directory and no artifact collides with it; a
    path an earlier pending manifest records blocks reuse only if an entry currently exists there.
@@ -434,16 +434,18 @@ Applying a `WritePlan`, in order:
    the run stops like an interrupted run, and the next plan reports it as blocking the write.
 5. **The manifest is written last**, and then the pending manifest is removed.
 
-Each manifest is synced before what it records is performed: each ancestor directory of a path whose
-earlier digest the pending manifest forgets is synced before the pending manifest lands, so what
-planning read there survives power loss; the root is synced once the pending manifest lands, before
-step 3; each directory dirtied by steps 3 and 4 that still exists is synced before the manifest is
-written; and the root is synced again before the pending manifest is removed. Each file's own bytes
-are synced before its rename (step 4). Thus a power loss can roll back renames and removals of steps
-3 and 4, but not the pending manifest once any of them occurs, nor any of them once the manifest
-records it. Recovery from power loss rests on the pending manifest recording every digest at every
-path the run touches. A volume that does not support directory sync (`EINVAL`, `ENOTSUP`) proceeds
-without it.
+Each manifest is synced before what it records is performed. Where an interrupted run left a pending
+manifest, each directory planning read above a path it records is synced before the new one lands:
+the interrupted run changed what stands there and may have synced none of it, planning read it, and
+a file found up to date is recorded and not written again. Anything else in a directory's place, a
+symlink among them, is not synced, nor is a directory gone by then, whose removal is a change in the
+one above it. The root is synced once the pending manifest lands, before step 3; each directory
+dirtied by steps 3 and 4 that still exists is synced before the manifest is written; and the root is
+synced again before the pending manifest is removed. Each file's own bytes are synced before its
+rename (step 4). Thus a power loss can roll back renames and removals of steps 3 and 4, but not the
+pending manifest once any of them occurs, nor any of them once the manifest records it. Recovery
+from power loss rests on the pending manifest recording every digest at every path the run touches.
+A volume that does not support directory sync (`EINVAL`, `ENOTSUP`) proceeds without it.
 
 - **An interrupted write recovers.** A run killed once it has begun to write leaves the pending
   manifest, which tracks every digest the generation may have written, that of each untracked file it
