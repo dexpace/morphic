@@ -52,10 +52,10 @@ func markedAtTheHeadsEnd(past int) string {
 // no marker.
 func generationHolding(files map[string]string, plain ...string) emitters.Generation {
 	held := emitters.Generation{Target: testTarget, Configuration: emitters.Configuration{Version: 1, Canonical: "{}"}}
-	for _, listedPath := range slices.Sorted(maps.Keys(files)) {
-		artifact := emitters.Artifact{Path: listedPath, Content: []byte(marked(files[listedPath])), Header: emitters.HeaderFirstLine}
-		if slices.Contains(plain, listedPath) {
-			artifact = emitters.Artifact{Path: listedPath, Content: []byte(files[listedPath]), Header: emitters.HeaderNone}
+	for _, artifactPath := range slices.Sorted(maps.Keys(files)) {
+		artifact := emitters.Artifact{Path: artifactPath, Content: []byte(marked(files[artifactPath])), Header: emitters.HeaderFirstLine}
+		if slices.Contains(plain, artifactPath) {
+			artifact = emitters.Artifact{Path: artifactPath, Content: []byte(files[artifactPath]), Header: emitters.HeaderNone}
 		}
 		held.Artifacts = append(held.Artifacts, artifact)
 	}
@@ -66,11 +66,11 @@ func generationHolding(files map[string]string, plain ...string) emitters.Genera
 // of its content.
 func manifestOf(t *testing.T, files map[string]string) string {
 	t.Helper()
-	listed := manifest.Manifest{Schema: manifest.Schema, Target: string(testTarget), Options: 1, Inputs: inputs}
-	for _, listedPath := range slices.Sorted(maps.Keys(files)) {
-		listed.Files = append(listed.Files, manifest.File{Path: listedPath, Digest: manifest.Digest([]byte(files[listedPath]))})
+	recorded := manifest.Manifest{Schema: manifest.Schema, Target: string(testTarget), Options: 1, Inputs: inputs}
+	for _, trackedPath := range slices.Sorted(maps.Keys(files)) {
+		recorded.Files = append(recorded.Files, manifest.File{Path: trackedPath, Digest: manifest.Digest([]byte(files[trackedPath]))})
 	}
-	raw, err := manifest.Encode(listed)
+	raw, err := manifest.Encode(recorded)
 	require.NoError(t, err)
 	return string(raw)
 }
@@ -80,9 +80,9 @@ func manifestOf(t *testing.T, files map[string]string) string {
 func pendingOf(t *testing.T, known map[string][]string) string {
 	t.Helper()
 	pending := manifest.Pending{Schema: manifest.Schema, Target: string(testTarget), Known: make(map[string][]string)}
-	for listedPath, contents := range known {
+	for trackedPath, contents := range known {
 		for _, content := range contents {
-			pending.Known[listedPath] = append(pending.Known[listedPath], manifest.Digest([]byte(content)))
+			pending.Known[trackedPath] = append(pending.Known[trackedPath], manifest.Digest([]byte(content)))
 		}
 	}
 	raw, err := manifest.EncodePending(pending)

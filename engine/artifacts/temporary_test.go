@@ -97,7 +97,7 @@ func rootWithPart(t *testing.T, joins bool, directory, part string, pending bool
 	default:
 		require.Equal(t, partPruned, part)
 	}
-	rootListing(tracked, tracked)(t, memory)
+	rootTracking(tracked, tracked)(t, memory)
 	if pending {
 		memory.put(manifest.PendingName, pendingOf(t, map[string][]string{path: {one}}))
 	}
@@ -183,7 +183,7 @@ func TestPlan_LeavesATemporaryNameWhereItChangesNothing(t *testing.T) {
 			t.Run(name+"/"+kind.name, func(t *testing.T) {
 				t.Parallel()
 				memory := newFakeMemoryVolume(kind.joins)
-				rootListing(map[string]string{"a.go": one, "lib/b.go": one}, map[string]string{"a.go": one, "lib/b.go": one})(t, memory)
+				rootTracking(map[string]string{"a.go": one, "lib/b.go": one}, map[string]string{"a.go": one, "lib/b.go": one})(t, memory)
 				put(memory, manifest.TemporaryName)
 				put(memory, "lib/"+manifest.TemporaryName)
 				described, findings := planOn(t, memory, generationHolding(map[string]string{"a.go": "1", "lib/b.go": "1"}))
@@ -218,7 +218,7 @@ func TestPlan_NamesWhatIsAtATemporaryName(t *testing.T) {
 
 	one := marked("1")
 	memory = newFakeMemoryVolume(false).put("lib/"+manifest.TemporaryName, "mine").put("Models/x.txt", "mine")
-	rootListing(map[string]string{"lib/b.go": one, "models/a.go": one}, map[string]string{"lib/b.go": one, "models/a.go": one})(t, memory)
+	rootTracking(map[string]string{"lib/b.go": one, "models/a.go": one}, map[string]string{"lib/b.go": one, "models/a.go": one})(t, memory)
 	_, findings = planOn(t, memory, generationHolding(map[string]string{"lib/b.go": "1", "models/a.go": "1"}))
 	assert.Equal(t, []string{wouldOverwrite + "models/a.go"}, placed(findings), "a run that changes nothing once its owner moves Models needs no name")
 }

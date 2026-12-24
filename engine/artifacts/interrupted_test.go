@@ -27,7 +27,7 @@ import (
 
 // sweepVolumes are the model's three volumes: one joining no names, as ext4
 // does, and two joining names that fold alike, as APFS does, one keeping a
-// replaced file's old spelling and one taking the new.
+// replaced file's old name and one taking the new.
 var sweepVolumes = []struct {
 	name                string
 	joins, takesNewName bool
@@ -51,7 +51,7 @@ func sweepDepth() int {
 	return 1
 }
 
-// TestInterrupted_EveryCutPointHeals runs every sequence of up to sweepDepth
+// TestInterrupted_EveryCutPointRecovers runs every sequence of up to sweepDepth
 // runs over each scenario of the model on GitHub #2247 and each root it
 // derives, on each modelled volume, each run cut after any single operation
 // or not at all, then finished by each generation and run once more. Each
@@ -59,7 +59,7 @@ func sweepDepth() int {
 // docs/emitters/write-integrate.md says an uninterrupted run leaves, and the
 // run after it doing nothing. A run cut before its pending manifest landed is
 // held to the history without it.
-func TestInterrupted_EveryCutPointHeals(t *testing.T) {
+func TestInterrupted_EveryCutPointRecovers(t *testing.T) {
 	t.Parallel()
 	encoded := encodeModelManifests(t)
 	for _, kind := range sweepVolumes {
@@ -349,7 +349,7 @@ func idealEnd(memory *fakeMemoryVolume, held modelGeneration, planned modelPlan,
 }
 
 // heldAsHeld returns each held path not standing as the generation holds it,
-// and each path the manifest lists that is neither held nor edited.
+// and each path the manifest records that is neither held nor edited.
 func heldAsHeld(memory *fakeMemoryVolume, held modelGeneration, planned modelPlan) []string {
 	var wrong []string
 	heldPaths := map[string]bool{}
@@ -363,12 +363,12 @@ func heldAsHeld(memory *fakeMemoryVolume, held modelGeneration, planned modelPla
 		case err != nil || memory.entries[actual].mode.IsDir() || string(memory.entries[actual].content) != entry.content:
 			wrong = append(wrong, entry.path+" is not what the generation holds")
 		case actual != entry.path && (!memory.joins || pathfold.Decompose(actual) != pathfold.Decompose(entry.path)):
-			wrong = append(wrong, "the manifest lists a spelling the disk lacks: "+entry.path)
+			wrong = append(wrong, "the manifest records a name the disk lacks: "+entry.path)
 		}
 	}
-	for listedPath := range listedIn(memory.entries[manifest.FileName].content) {
-		if !heldPaths[listedPath] && !slices.Contains(planned.Edited, listedPath) {
-			wrong = append(wrong, "the manifest lists "+listedPath+", which is neither held nor kept")
+	for recordedPath := range recordedIn(memory.entries[manifest.FileName].content) {
+		if !heldPaths[recordedPath] && !slices.Contains(planned.Edited, recordedPath) {
+			wrong = append(wrong, "the manifest records "+recordedPath+", which is neither held nor kept")
 		}
 	}
 	return wrong
@@ -401,8 +401,8 @@ func foldingAlike(memory *fakeMemoryVolume, root0 *fakeMemoryVolume) []string {
 }
 
 // unheldLost returns each file of the root at a path no generation holds, in
-// any spelling, and no manifest of the root lists, that does not stand as it
-// stood: never read, so never touched.
+// nor one that collides with it, and no manifest of the root records, that does
+// not stand as it stood: never read, so never touched.
 func unheldLost(memory *fakeMemoryVolume, root0 *fakeMemoryVolume, generations [3]modelGeneration) []string {
 	held := map[string]bool{}
 	for _, generated := range generations {
@@ -410,50 +410,50 @@ func unheldLost(memory *fakeMemoryVolume, root0 *fakeMemoryVolume, generations [
 			held[modelFold(entry.path)] = true
 		}
 	}
-	listed := map[string]bool{}
+	recorded := map[string]bool{}
 	for _, name := range []string{manifest.FileName, manifest.PendingName} {
-		for listedPath := range listedIn(root0.entries[name].content) {
-			listed[modelFold(listedPath)] = true
+		for recordedPath := range recordedIn(root0.entries[name].content) {
+			recorded[modelFold(recordedPath)] = true
 		}
 	}
 	var wrong []string
 	for _, actual := range slices.Sorted(maps.Keys(root0.entries)) {
 		entry := root0.entries[actual]
 		reserved := actual == manifest.FileName || actual == manifest.PendingName || actual == manifest.PendingTemporaryName
-		if entry.mode.IsDir() || reserved || held[modelFold(actual)] || listed[modelFold(actual)] {
+		if entry.mode.IsDir() || reserved || held[modelFold(actual)] || recorded[modelFold(actual)] {
 			continue
 		}
 		if now, stands := memory.entries[actual]; !stands || entryText(now) != entryText(entry) {
-			wrong = append(wrong, "an unlisted file nobody holds is gone: "+actual)
+			wrong = append(wrong, "an untracked file nobody holds is gone: "+actual)
 		}
 	}
 	return wrong
 }
 
-// listedIn returns the paths an encoded manifest or pending manifest lists,
+// recordedIn returns the paths an encoded manifest or pending manifest records,
 // whatever its schema or target.
-func listedIn(raw []byte) map[string]bool {
+func recordedIn(raw []byte) map[string]bool {
 	var read struct {
 		Files []struct {
 			Path string `json:"path"`
 		} `json:"files"`
 		Known map[string][]string `json:"known"`
 	}
-	listed := map[string]bool{}
+	recorded := map[string]bool{}
 	if json.Unmarshal(raw, &read) != nil {
-		return listed
+		return recorded
 	}
 	for _, entry := range read.Files {
-		listed[entry.Path] = true
+		recorded[entry.Path] = true
 	}
-	for listedPath := range read.Known {
-		listed[listedPath] = true
+	for recordedPath := range read.Known {
+		recorded[recordedPath] = true
 	}
-	return listed
+	return recorded
 }
 
 // modelPut puts f into v as the model's put does: each directory resolved on
-// the way, made where none stands under its spelling.
+// the way, made where none stands under its name.
 func modelPut(memory *fakeMemoryVolume, entry modelFile) {
 	var directory string
 	segments := strings.Split(entry.path, "/")
@@ -510,8 +510,8 @@ func treeDifference(one, other *fakeMemoryVolume) string {
 // encodeModelManifests encodes the manifests the model's roots hold.
 func encodeModelManifests(t *testing.T) encodings {
 	t.Helper()
-	encode := func(listed manifest.Manifest) string {
-		raw, err := manifest.Encode(listed)
+	encode := func(recorded manifest.Manifest) string {
+		raw, err := manifest.Encode(recorded)
 		require.NoError(t, err)
 		return string(raw)
 	}
@@ -532,9 +532,9 @@ func encodeModelManifests(t *testing.T) encodings {
 		ownPending: encodePending(manifest.Pending{Schema: manifest.Schema, Target: string(testTarget),
 			Known: map[string][]string{"p/q/left.go": {nine}, "p/r/gone.go": {nine}}}),
 		newer: `{"schema":2,"target":"go","options":1,"inputs":{"doc":"n","plan":"plan","emitter":"emitter","config":"config"}}`,
-		listing: func(listedPath string) string {
+		recording: func(recordedPath string) string {
 			return encode(manifest.Manifest{Schema: manifest.Schema, Target: string(testTarget), Options: 1, Inputs: modelInputs("0"),
-				Files: []manifest.File{{Path: listedPath, Digest: digestOf(marked("0"))}}})
+				Files: []manifest.File{{Path: recordedPath, Digest: digestOf(marked("0"))}}})
 		},
 	}
 }

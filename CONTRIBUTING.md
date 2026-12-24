@@ -206,8 +206,8 @@ Run a single test with `go test ./ir -run TestName`. Beyond that:
   or the nightly job opens `ci: the nightly interrupted-write sweep fails on main`, the failing test
   says which of the two it was.
 
-  Under `TestInterrupted_EveryCutPointHeals`, or its twin on the disk, the failing subtest names the
-  volume and the scenario, and each line under it a sequence that ended wrong: the root it began
+  Under `TestInterrupted_EveryCutPointRecovers`, or its twin on the disk, the failing subtest names
+  the volume and the scenario, and each line under it a sequence that ended wrong: the root it began
   from, the runs, each a generation of the scenario by its label and the operation it was cut after,
   then the generation that should have recovered it, and what was left.
   `root "empty", (2 cut 5)(1 cut 4) then 1` is generation 2 cut after its fifth operation, then 1
@@ -235,7 +235,7 @@ Run a single test with `go test ./ir -run TestName`. Beyond that:
   Rerun the scenario, which takes seconds, with `-full` where a line names two cut runs:
 
   ```bash
-  go test ./engine/artifacts -run 'TestInterrupted_EveryCutPointHeals$/joins_none/change,_add,_drop$'
+  go test ./engine/artifacts -run 'TestInterrupted_EveryCutPointRecovers$/joins_none/change,_add,_drop$'
   ```
 
   Under `TestInterrupted_EveryRandomHistoryRecovers` the subtest names the volume, and the lines

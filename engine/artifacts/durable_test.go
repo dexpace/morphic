@@ -133,14 +133,14 @@ func (v *fakePowerVolume) forgets(content []byte) {
 	require.NoError(v.testingT, err)
 	after, err := manifest.DecodePending(content)
 	require.NoError(v.testingT, err)
-	for listedPath, digests := range before.Known {
+	for recordedPath, digests := range before.Known {
 		for _, digest := range digests {
-			if slices.Contains(after.Known[listedPath], digest) {
+			if slices.Contains(after.Known[recordedPath], digest) {
 				continue
 			}
-			for directory := path.Dir(listedPath); ; directory = path.Dir(directory) {
+			for directory := path.Dir(recordedPath); ; directory = path.Dir(directory) {
 				if stored, resolveErr := v.resolve(directory); resolveErr == nil {
-					assert.False(v.testingT, v.unsynced[storedName(stored)], "%s forgotten while %s held an unsynced change", listedPath, directory)
+					assert.False(v.testingT, v.unsynced[storedName(stored)], "%s forgotten while %s held an unsynced change", recordedPath, directory)
 				}
 				if directory == "." {
 					break
@@ -263,7 +263,7 @@ func TestApply_MakesEachRecordDurableBeforeWhatItRecords(t *testing.T) {
 		"every step": {root: busyRoot, held: busyGeneration()},
 		"a prune beside a file left as it is": {root: func(t *testing.T) *fakeMemoryVolume {
 			memory := newFakeMemoryVolume(false)
-			rootListing(map[string]string{"lib/a.go": marked("0"), "lib/b.go": marked("0")},
+			rootTracking(map[string]string{"lib/a.go": marked("0"), "lib/b.go": marked("0")},
 				map[string]string{"lib/a.go": marked("0"), "lib/b.go": marked("0")})(t, memory)
 			return memory
 		}, held: map[string]string{"lib/a.go": "0", "z.go": "1"}},
@@ -301,7 +301,7 @@ func TestApply_MakesWhatACutRunChangedDurable(t *testing.T) {
 			t.Run(kind.name+"/"+name, func(t *testing.T) {
 				t.Parallel()
 				start := newFakeMemoryVolume(kind.joins)
-				rootListing(map[string]string{"c.go": marked("1"), "old/x.go": marked("1")}, map[string]string{"c.go": marked("1"), "old/x.go": marked("1")})(t, start)
+				rootTracking(map[string]string{"c.go": marked("1"), "old/x.go": marked("1")}, map[string]string{"c.go": marked("1"), "old/x.go": marked("1")})(t, start)
 				whole := start.clone()
 				require.NoError(t, applyOn(t.Context(), whole, plannedOver(t, whole, held("2"))))
 				for cut := 1; cut < whole.operations; cut++ {

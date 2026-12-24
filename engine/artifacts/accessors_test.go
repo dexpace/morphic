@@ -23,7 +23,7 @@ func TestWritePlan_ReportsWritesPrunesAndEdited(t *testing.T) {
 		t.Run(volume.name, func(t *testing.T) {
 			t.Parallel()
 			memory := newFakeMemoryVolume(volume.joins)
-			rootListing(map[string]string{"a.go": one, "b.go": one, "c.go": one},
+			rootTracking(map[string]string{"a.go": one, "b.go": one, "c.go": one},
 				map[string]string{"a.go": one, "b.go": "mine", "c.go": one, manifest.TemporaryName: "half a wri"})(t, memory)
 			memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {one}}))
 
@@ -48,13 +48,13 @@ func TestWritePlan_ReportsWritesPrunesAndEdited(t *testing.T) {
 }
 
 // TestWritePlan_CountsAPrunedFileAtACollidingPath holds Prunes to every file of
-// the SDK a run removes, one of the generation's under a colliding path no
-// manifest lists among them.
+// the SDK a run removes, one of the generation's at a colliding path nothing
+// tracks among them.
 func TestWritePlan_CountsAPrunedFileAtACollidingPath(t *testing.T) {
 	t.Parallel()
 	one := marked("1")
 	memory := newFakeMemoryVolume(false)
-	rootListing(map[string]string{"gone.go": one}, map[string]string{"gone.go": one, "Readme.md": one})(t, memory)
+	rootTracking(map[string]string{"gone.go": one}, map[string]string{"gone.go": one, "Readme.md": one})(t, memory)
 
 	planned, _, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot, generationHolding(map[string]string{"README.md": "1"}), inputs)
 	require.NoError(t, err)
@@ -78,7 +78,7 @@ func TestWritePlan_SaysWhetherItsPlanDrewAnError(t *testing.T) {
 		{name: "an owner's file at a generated path", want: true, root: func(_ *testing.T, memory *fakeMemoryVolume) {
 			memory.put("a.go", "mine")
 		}},
-		{name: "a root already up to date", root: rootListing(map[string]string{"a.go": one}, map[string]string{"a.go": one})},
+		{name: "a root already up to date", root: rootTracking(map[string]string{"a.go": one}, map[string]string{"a.go": one})},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

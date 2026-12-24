@@ -164,12 +164,12 @@ func TestPlan_RefusesWhatItsCallerMustNotHandIt(t *testing.T) {
 
 // faultRoot returns a root that makes planning call every method of its
 // volume: both manifests and the pending manifest's temporary file, a file
-// held, one dropped and two under another spelling of a held path, one of
-// which a listed spelling resolves to.
+// held, one dropped and two at colliding paths of a held path, one of which a
+// tracked path resolves to.
 func faultRoot(t *testing.T, joins bool) *fakeMemoryVolume {
 	t.Helper()
 	memory := newFakeMemoryVolume(joins)
-	rootListing(map[string]string{"models/a.go": marked("1"), "Readme.md": marked("1")},
+	rootTracking(map[string]string{"models/a.go": marked("1"), "Readme.md": marked("1")},
 		map[string]string{"models/a.go": marked("1"), "Readme.md": marked("1"), "Models/b.go": marked("0"), "Docs/x.go": marked("0")})(t, memory)
 	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"models/a.go": {marked("1")}}))
 	memory.put(manifest.PendingTemporaryName, "{")
@@ -299,7 +299,7 @@ func TestPlan_StopsAtACancelMetWhileJudging(t *testing.T) {
 	assert.Positive(t, memory.calls["ReadDir"], "readTree ran before the judge check stopped the plan")
 }
 
-// stubAnswersElsewhere is a memory volume whose answer to a spelling it does not
+// stubAnswersElsewhere is a memory volume whose answer to a name it does not
 // list is no entry its listing holds, as a root changing while it is read
 // answers.
 type stubAnswersElsewhere struct{ *fakeMemoryVolume }
@@ -315,7 +315,7 @@ func TestPlan_RefusesAnAnswerItsListingDoesNotHold(t *testing.T) {
 }
 
 // TestPlan_RefusesAGenerationItCannotRecord holds a generation the contract
-// would have refused, two paths folding alike, a path no manifest may list,
+// would have refused, two paths folding alike, a path no manifest may record,
 // a configuration of no version or in no canonical form and a key no registry
 // holds, to a Go error.
 func TestPlan_RefusesAGenerationItCannotRecord(t *testing.T) {
@@ -344,7 +344,7 @@ func TestPlan_RefusesAGenerationItCannotRecord(t *testing.T) {
 }
 
 // TestPlan_HoldsAPathToTheWalksDepth plans a file where a chain of
-// directories a prune empties stands, its listed path as deep as a walk reads
+// directories a prune empties stands, its tracked path as deep as a walk reads
 // and one segment past it, and a held path past it: no walk goes deeper than
 // a path, and a path past the bound is refused before any read.
 func TestPlan_HoldsAPathToTheWalksDepth(t *testing.T) {
@@ -357,7 +357,7 @@ func TestPlan_HoldsAPathToTheWalksDepth(t *testing.T) {
 			t.Parallel()
 			deep := strings.Repeat("d/", tc.segments-1) + "x.go"
 			memory := newFakeMemoryVolume(false)
-			rootListing(map[string]string{deep: marked("1")}, map[string]string{deep: marked("1")})(t, memory)
+			rootTracking(map[string]string{deep: marked("1")}, map[string]string{deep: marked("1")})(t, memory)
 			planned, _, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, generationHolding(map[string]string{"d": "1"}), inputs)
 			if tc.refused {
 				require.ErrorIs(t, err, artifacts.ErrPastBounds)
@@ -393,12 +393,12 @@ func TestPlan_RefusesARecordPlanningCouldNotReadBack(t *testing.T) {
 // refused for to the first in byte order of those too deep, on every run.
 func TestPlan_NamesTheFirstOfThePathsPastTheWalksDepth(t *testing.T) {
 	t.Parallel()
-	listed := make(map[string]string)
+	tracked := make(map[string]string)
 	for _, name := range []string{"a", "b", "c", "d"} {
-		listed[strings.Repeat("d/", artifacts.MaxWalkDepth)+name] = marked("1")
+		tracked[strings.Repeat("d/", artifacts.MaxWalkDepth)+name] = marked("1")
 	}
 	memory := newFakeMemoryVolume(false)
-	rootListing(listed, nil)(t, memory)
+	rootTracking(tracked, nil)(t, memory)
 	for range 32 {
 		_, _, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, generationHolding(nil), inputs)
 		require.ErrorContains(t, err, `/d/a" is 1025 segments deep`)
@@ -452,7 +452,7 @@ func TestPlan_LeavesTheRootOfAGenerationAnErrorStoppedShort(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			memory := newFakeMemoryVolume(false)
-			rootListing(tracked, tracked)(t, memory)
+			rootTracking(tracked, tracked)(t, memory)
 			before := memory.key()
 			planned, findings, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot, tc.held, inputs)
 			require.NoError(t, err)
@@ -499,8 +499,8 @@ func TestPlan_ReadsARootNotYetMadeAsEmpty(t *testing.T) {
 // longer refused as holding more.
 func TestPlan_ReadsAManifestUpToItsBound(t *testing.T) {
 	t.Parallel()
-	listed := strings.TrimRight(manifestOf(t, map[string]string{"a.go": marked("1")}), "\n")
-	padded := listed[:len(listed)-1] + strings.Repeat(" ", artifacts.MaxManifestBytes-len(listed)) + "}"
+	encoded := strings.TrimRight(manifestOf(t, map[string]string{"a.go": marked("1")}), "\n")
+	padded := encoded[:len(encoded)-1] + strings.Repeat(" ", artifacts.MaxManifestBytes-len(encoded)) + "}"
 	require.Len(t, padded, artifacts.MaxManifestBytes)
 	for _, tc := range []struct {
 		raw     string

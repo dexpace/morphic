@@ -148,20 +148,20 @@ func TestApply_DoesNothingForARefusedPlan(t *testing.T) {
 func TestApply_RefusesARootChangedSinceItsPlan(t *testing.T) {
 	t.Parallel()
 	for name, change := range map[string]func(memory *fakeMemoryVolume){
-		"a file rewritten":                                func(memory *fakeMemoryVolume) { memory.put("kept.go", "mine") },
-		"a file where none stood":                         func(memory *fakeMemoryVolume) { memory.put("new/deeper/a.go", "mine") },
-		"a file above a held path":                        func(memory *fakeMemoryVolume) { memory.put("new", "mine") },
-		"the manifest rewritten":                          func(memory *fakeMemoryVolume) { memory.put(manifest.FileName, manifestOf(t, nil)) },
-		"a pending manifest written":                      func(memory *fakeMemoryVolume) { memory.put(manifest.PendingName, pendingOf(t, nil)) },
-		"the temporary file gone":                         func(memory *fakeMemoryVolume) { delete(memory.entries, manifest.PendingTemporaryName) },
-		"a directory where a file stood":                  func(memory *fakeMemoryVolume) { delete(memory.entries, "kept.go"); memory.directory("kept.go") },
-		"a file where a directory stood":                  func(memory *fakeMemoryVolume) { delete(memory.entries, "docs"); memory.put("docs", "mine") },
-		"a link where a dropped path goes":                func(memory *fakeMemoryVolume) { delete(memory.entries, "dropped/x.go"); memory.link("dropped/x.go") },
-		"a file under another spelling of a held path":    func(memory *fakeMemoryVolume) { memory.put("Kept.go", "mine") },
-		"a directory under another spelling of a new one": func(memory *fakeMemoryVolume) { memory.directory("New") },
-		"a file under another spelling of a dropped path": func(memory *fakeMemoryVolume) { memory.put("Dropped/x.go", "mine") },
-		"a file at a write's temporary name":              func(memory *fakeMemoryVolume) { memory.put(manifest.TemporaryName, "mine") },
-		"a directory at a write's temporary name":         func(memory *fakeMemoryVolume) { memory.directory(manifest.TemporaryName) },
+		"a file rewritten":                             func(memory *fakeMemoryVolume) { memory.put("kept.go", "mine") },
+		"a file where none stood":                      func(memory *fakeMemoryVolume) { memory.put("new/deeper/a.go", "mine") },
+		"a file above a held path":                     func(memory *fakeMemoryVolume) { memory.put("new", "mine") },
+		"the manifest rewritten":                       func(memory *fakeMemoryVolume) { memory.put(manifest.FileName, manifestOf(t, nil)) },
+		"a pending manifest written":                   func(memory *fakeMemoryVolume) { memory.put(manifest.PendingName, pendingOf(t, nil)) },
+		"the temporary file gone":                      func(memory *fakeMemoryVolume) { delete(memory.entries, manifest.PendingTemporaryName) },
+		"a directory where a file stood":               func(memory *fakeMemoryVolume) { delete(memory.entries, "kept.go"); memory.directory("kept.go") },
+		"a file where a directory stood":               func(memory *fakeMemoryVolume) { delete(memory.entries, "docs"); memory.put("docs", "mine") },
+		"a link where a dropped path goes":             func(memory *fakeMemoryVolume) { delete(memory.entries, "dropped/x.go"); memory.link("dropped/x.go") },
+		"a file at a colliding path of a held path":    func(memory *fakeMemoryVolume) { memory.put("Kept.go", "mine") },
+		"a directory at a colliding path of a new one": func(memory *fakeMemoryVolume) { memory.directory("New") },
+		"a file at a colliding path of a dropped path": func(memory *fakeMemoryVolume) { memory.put("Dropped/x.go", "mine") },
+		"a file at a write's temporary name":           func(memory *fakeMemoryVolume) { memory.put(manifest.TemporaryName, "mine") },
+		"a directory at a write's temporary name":      func(memory *fakeMemoryVolume) { memory.directory(manifest.TemporaryName) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -200,11 +200,11 @@ func TestApply_KeepsAFileSavedAtATemporaryNameSinceItsPlan(t *testing.T) {
 	}
 }
 
-// TestApply_RefusesASpellingGoneSinceItsPlan holds step 1 to what stood under
-// a colliding path of a directory a generated path passes through when planning
-// read the root, which no decision reads as a path: an empty directory the
-// plan removes, gone by the time it is applied.
-func TestApply_RefusesASpellingGoneSinceItsPlan(t *testing.T) {
+// TestApply_RefusesACollidingDirectoryGoneSinceItsPlan holds step 1 to what
+// stood under a colliding path of a directory a generated path passes through
+// when planning read the root, which no decision reads as a path: an empty
+// directory the plan removes, gone by the time it is applied.
+func TestApply_RefusesACollidingDirectoryGoneSinceItsPlan(t *testing.T) {
 	t.Parallel()
 	memory := busyRoot(t)
 	memory.directory("New")
@@ -223,16 +223,17 @@ func TestApply_RefusesASpellingGoneSinceItsPlan(t *testing.T) {
 // all of 128 by chance about never.
 const orderRuns = 128
 
-// TestApply_NamesTheFirstSpellingChangedSinceItsPlan holds the entry a changed
-// root is refused for to the first in byte order of its folded path, on every
-// run, where several colliding entries of several paths came since the plan.
-func TestApply_NamesTheFirstSpellingChangedSinceItsPlan(t *testing.T) {
+// TestApply_NamesTheFirstCollidingPathChangedSinceItsPlan holds the entry a
+// changed root is refused for to the first in byte order of its folded path, on
+// every run, where several colliding entries of several paths came since the
+// plan.
+func TestApply_NamesTheFirstCollidingPathChangedSinceItsPlan(t *testing.T) {
 	t.Parallel()
 	for range orderRuns {
 		memory := busyRoot(t)
 		plan := plannedOver(t, memory, busyGeneration())
-		for _, spelled := range []string{"OLD", "NEW", "Kept.go", "Dropped", "DOCS"} {
-			memory.put(spelled, "mine")
+		for _, colliding := range []string{"OLD", "NEW", "Kept.go", "Dropped", "DOCS"} {
+			memory.put(colliding, "mine")
 		}
 		err := applyOn(context.Background(), memory, plan)
 		require.ErrorIs(t, err, artifacts.ErrRootChanged)
@@ -305,7 +306,7 @@ func TestApply_NamesTheFirstPathInByteOrder(t *testing.T) {
 			t.Parallel()
 			for range orderRuns {
 				memory := newFakeMemoryVolume(false)
-				rootListing(written, written)(t, memory)
+				rootTracking(written, written)(t, memory)
 				plan := plannedOver(t, memory, held)
 				memory.calls = map[string]int{}
 				tc.fault(memory)
@@ -466,7 +467,7 @@ func TestApply_PassesOverWhatAnOwnerDidBetweenItsOperations(t *testing.T) {
 
 // TestApply_FailsAtEachCallTheVolumeFails injects a failure at each call of
 // each method applying makes, and holds each to an error saying what was done
-// to which path, the tree healing on the next run.
+// to which path, the next run recovering the tree.
 func TestApply_FailsAtEachCallTheVolumeFails(t *testing.T) {
 	t.Parallel()
 	counted := busyRoot(t)
@@ -492,7 +493,7 @@ func TestApply_FailsAtEachCallTheVolumeFails(t *testing.T) {
 				require.Equal(t, "Close", method, "each method but Close is of a path")
 			}
 			memory.fail = map[string]int{}
-			require.NoError(t, applyOn(context.Background(), memory, plannedOver(t, memory, busyGeneration())), "%s call %d heals", method, call)
+			require.NoError(t, applyOn(context.Background(), memory, plannedOver(t, memory, busyGeneration())), "%s call %d recovers", method, call)
 		}
 	}
 }
@@ -510,13 +511,13 @@ func TestApply_StopsAtACancelAtEveryCheck(t *testing.T) {
 			return
 		}
 		require.ErrorIs(t, err, context.Canceled, "a cancel at check %d", left)
-		require.NoError(t, applyOn(context.Background(), memory, plannedOver(t, memory, busyGeneration())), "a cancel at check %d heals", left)
+		require.NoError(t, applyOn(context.Background(), memory, plannedOver(t, memory, busyGeneration())), "a cancel at check %d recovers", left)
 	}
 }
 
 // TestApply_MakesNoOperationAfterACancel cancels a run right after each of its
 // operations in turn: a run that had one more to make ends at that operation,
-// making no other, and the next run heals what it left.
+// making no other, and the next run recovers what it left.
 func TestApply_MakesNoOperationAfterACancel(t *testing.T) {
 	t.Parallel()
 	for after := 1; ; after++ {
@@ -540,7 +541,7 @@ func TestApply_MakesNoOperationAfterACancel(t *testing.T) {
 		require.ErrorIs(t, err, context.Canceled, "a cancel after operation %d", after)
 		require.Equal(t, after, memory.operations, "no operation follows a cancel after operation %d", after)
 		require.NoError(t, applyOn(context.Background(), memory, plannedOver(t, memory, busyGeneration())),
-			"a cancel after operation %d heals", after)
+			"a cancel after operation %d recovers", after)
 	}
 }
 
@@ -668,7 +669,7 @@ func TestApply_PassesOverAFilePutAboveAPrune(t *testing.T) {
 func TestApply_RemovesTheEmptyDirectoriesOfDroppedPathsAtAWritesPath(t *testing.T) {
 	t.Parallel()
 	memory := newFakeMemoryVolume(false)
-	rootListing(map[string]string{"docs/a/x.go": marked("0"), "docs/b/inner/y.go": marked("0")}, nil)(t, memory)
+	rootTracking(map[string]string{"docs/a/x.go": marked("0"), "docs/b/inner/y.go": marked("0")}, nil)(t, memory)
 	memory.directory("docs/a")
 	memory.directory("docs/b/inner")
 	require.NoError(t, applyOn(context.Background(), memory, plannedOver(t, memory, map[string]string{"docs": "2"})))

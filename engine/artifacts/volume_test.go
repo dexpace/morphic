@@ -22,7 +22,7 @@ import (
 )
 
 // TestOsRoot_SameFileComparesWhatItDescribes holds osRoot's SameFile,
-// which planning asks only where a volume joins two spellings, to os.SameFile,
+// which planning asks only where a volume joins two names, to os.SameFile,
 // and its Open to an error and no file where nothing stands.
 func TestOsRoot_SameFileComparesWhatItDescribes(t *testing.T) {
 	t.Parallel()

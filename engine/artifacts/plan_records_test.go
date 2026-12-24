@@ -20,16 +20,16 @@ import (
 
 // TestPlan_RecordsWhatTheRootHoldsOnceApplied holds the manifest a plan
 // records to the generation's target, options version and inputs, each path
-// written or fresh at its new digest, and a kept path at the digest the
-// manifest recorded, or, where only a pending manifest lists it, the least it
+// written or up to date at its new digest, and a kept path at the digest the
+// manifest recorded, or, where only a pending manifest records it, the least it
 // records.
 func TestPlan_RecordsWhatTheRootHoldsOnceApplied(t *testing.T) {
 	t.Parallel()
 	memory := newFakeMemoryVolume(false)
-	rootListing(map[string]string{"kept.go": marked("1"), "fresh.go": marked("1"), "changed.go": marked("1")},
-		map[string]string{"kept.go": "mine", "fresh.go": marked("1"), "changed.go": marked("1"), "pending.go": "theirs"})(t, memory)
+	rootTracking(map[string]string{"kept.go": marked("1"), "current.go": marked("1"), "changed.go": marked("1")},
+		map[string]string{"kept.go": "mine", "current.go": marked("1"), "changed.go": marked("1"), "pending.go": "theirs"})(t, memory)
 	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"pending.go": {marked("9"), marked("8")}}))
-	described, _ := planOn(t, memory, generationHolding(map[string]string{"fresh.go": "1", "changed.go": "2", "new.go": "1", "kept.go": "2"}))
+	described, _ := planOn(t, memory, generationHolding(map[string]string{"current.go": "1", "changed.go": "2", "new.go": "1", "kept.go": "2"}))
 
 	recorded, err := manifest.Decode(described.Manifest)
 	require.NoError(t, err)
@@ -38,7 +38,7 @@ func TestPlan_RecordsWhatTheRootHoldsOnceApplied(t *testing.T) {
 	assert.Equal(t, inputs, recorded.Inputs)
 	assert.Equal(t, map[string]string{
 		"kept.go":    digestOf(marked("1")),
-		"fresh.go":   digestOf(marked("1")),
+		"current.go": digestOf(marked("1")),
 		"changed.go": digestOf(marked("2")),
 		"new.go":     digestOf(marked("1")),
 		"pending.go": min(digestOf(marked("9")), digestOf(marked("8"))),
@@ -55,7 +55,7 @@ func TestPlan_KeepsTheManifestsDigestAtAnEditedPath(t *testing.T) {
 	contents := []string{marked("1"), marked("2"), marked("3")}
 	slices.SortFunc(contents, func(a, b string) int { return strings.Compare(digestOf(a), digestOf(b)) })
 	memory := newFakeMemoryVolume(false)
-	rootListing(map[string]string{"a.go": contents[1]}, map[string]string{"a.go": "mine"})(t, memory)
+	rootTracking(map[string]string{"a.go": contents[1]}, map[string]string{"a.go": "mine"})(t, memory)
 	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {contents[0], contents[2]}}))
 	for _, held := range []map[string]string{nil, {"a.go": "4"}} {
 		described, _ := planOn(t, memory, generationHolding(held))
@@ -63,17 +63,17 @@ func TestPlan_KeepsTheManifestsDigestAtAnEditedPath(t *testing.T) {
 	}
 }
 
-// TestPlan_RecordsEveryDigestKnownToBeTheGenerations holds the pending
-// manifest a plan records to every digest either manifest records, the one
-// read at a file the plan overwrites or prunes, which an earlier pending
-// manifest alone may record or none, and the new one where it writes the path
-// or finds it fresh, never at a path kept as its owner's. At a path it writes, an earlier pending manifest's
-// digest no file there holds is forgotten, the directories above it synced
-// first.
+// TestPlan_RecordsEveryDigestKnownToBeTheGenerations holds the pending manifest
+// a plan records to every digest either manifest records, the one read at a
+// file the plan overwrites or prunes, which an earlier pending manifest alone
+// may record or none, and the new one where it writes the path or finds it up
+// to date, never at a path kept as its owner's. At a path it writes, an earlier
+// pending manifest's digest no file there holds is forgotten, the directories
+// above it synced first.
 func TestPlan_RecordsEveryDigestKnownToBeTheGenerations(t *testing.T) {
 	t.Parallel()
 	memory := newFakeMemoryVolume(false)
-	rootListing(map[string]string{"a.go": marked("1"), "cut.go": marked("1"), "kept.go": marked("1")},
+	rootTracking(map[string]string{"a.go": marked("1"), "cut.go": marked("1"), "kept.go": marked("1")},
 		map[string]string{"a.go": marked("1"), "cut.go": marked("0"), "kept.go": "mine", "marked.go": marked("0"), "Other.go": marked("7")})(t, memory)
 	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{
 		"a.go": {marked("0")}, "cut.go": {marked("0")}, "b.go": {marked("5")},
@@ -124,7 +124,7 @@ func TestPlan_HoldsEachWritesBytes(t *testing.T) {
 func TestPlan_RecordsWhatStoodAtEachPathItRead(t *testing.T) {
 	t.Parallel()
 	memory := newFakeMemoryVolume(false)
-	rootListing(map[string]string{"gone.go": marked("1"), "x/y.go": marked("1")}, map[string]string{"a.go": marked("0"), "x": "mine"})(t, memory)
+	rootTracking(map[string]string{"gone.go": marked("1"), "x/y.go": marked("1")}, map[string]string{"a.go": marked("0"), "x": "mine"})(t, memory)
 	memory.directory("d")
 	described, _ := planOn(t, memory, generationHolding(map[string]string{"a.go": "1", "b.go": "1", "d": "1"}))
 	raw := manifestOf(t, map[string]string{"gone.go": marked("1"), "x/y.go": marked("1")})
@@ -144,8 +144,8 @@ func TestPlan_RecordsWhatStoodAtEachPathItRead(t *testing.T) {
 
 // TestPlan_OrdersItsFindingsByPathThenCode holds a plan's findings to byte
 // order of the path each names, the root first, then of code: a held path
-// kept as its owner's edit is refused too where an owner's file stands under
-// another spelling of its directory.
+// kept as its owner's edit is refused too where an owner's file stands in a
+// colliding directory.
 func TestPlan_OrdersItsFindingsByPathThenCode(t *testing.T) {
 	t.Parallel()
 	memory := newFakeMemoryVolume(false).put("z.go", "mine").put("b.go", "mine").put("a.go", "mine").put("m.go", "edited")
@@ -189,11 +189,11 @@ func TestSameManifest_ReadsEveryField(t *testing.T) {
 }
 
 // TestPlan_NamesWhatStandsInAWritesWay holds each engine/artifact-would-
-// overwrite to naming the entry its owner holds where it stands under
-// another spelling of the held path, or of a directory the held path passes
-// through, since a volume telling names apart shows nothing at the held path
-// itself, and to saying where the two names print alike; and to the held path
-// alone where that is where it stands.
+// overwrite to naming the entry its owner holds where it stands at a colliding
+// path of the held path, or of a directory the held path passes through, since
+// a volume telling names apart shows nothing at the held path itself, and to
+// saying where the two names print alike; and to the held path alone where that
+// is where it stands.
 func TestPlan_NamesWhatStandsInAWritesWay(t *testing.T) {
 	t.Parallel()
 	const decomposed = "cafe\u0301"
@@ -202,8 +202,8 @@ func TestPlan_NamesWhatStandsInAWritesWay(t *testing.T) {
 		// edited marks the held path as a tracked file its owner edited.
 		edited bool
 	}{
-		{"a file under another spelling", "README.md", "readme.md", "readme.md", false},
-		{"a directory under another spelling of one passed through", "models/user.go", "Models/x.txt", "Models", false},
+		{"a file at a colliding path", "README.md", "readme.md", "readme.md", false},
+		{"a directory at a colliding path of one passed through", "models/user.go", "Models/x.txt", "Models", false},
 		{"a directory in another normalization", "caf\u00e9/x.go", decomposed + "/notes.txt", decomposed, false},
 		{"a file in another normalization, two deep", "m/caf\u00e9/x.go", "m/" + decomposed, "m/" + decomposed, false},
 		{"a file at the held path in another normalization", "caf\u00e9", decomposed, decomposed, false},
@@ -257,9 +257,9 @@ func TestPlan_NamesTheFirstThingInAWritesWay(t *testing.T) {
 func TestPlan_TellsApartTheLongPathsItReports(t *testing.T) {
 	t.Parallel()
 	head := "src/main/kotlin/com/example/acme/sdk/models/generated/AccountSettings"
-	listed := map[string]string{head + "Request.kt": marked("1"), head + "Response.kt": marked("1")}
+	tracked := map[string]string{head + "Request.kt": marked("1"), head + "Response.kt": marked("1")}
 	memory := newFakeMemoryVolume(false)
-	rootListing(listed, map[string]string{head + "Request.kt": "edited", head + "Response.kt": "edited"})(t, memory)
+	rootTracking(tracked, map[string]string{head + "Request.kt": "edited", head + "Response.kt": "edited"})(t, memory)
 	_, findings := planOn(t, memory, generationHolding(nil))
 	require.Len(t, findings, 2)
 	for index, file := range []string{"Request.kt", "Response.kt"} {

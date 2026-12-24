@@ -52,7 +52,7 @@ type fakeMemoryVolume struct {
 	// count to cut is done and then returns errCut, as a run killed there.
 	operations, cut int
 	joins           bool
-	// takesNewName makes a replace over another spelling of a name take the
+	// takesNewName makes a replace over a name that folds alike take the
 	// new one, where a volume that joins names otherwise keeps the old.
 	takesNewName bool
 	// pendingLanded marks the pending manifest renamed into place, so a run
@@ -362,7 +362,7 @@ func (v *fakeMemoryVolume) Mkdir(name string) error {
 
 // Replace writes content through temporary and renames it over name, two
 // operations, as the model on GitHub #2247 writes a file: a volume that
-// joins names keeps the spelling standing, or takes the new one.
+// joins names keeps the name standing, or takes the new one.
 func (v *fakeMemoryVolume) Replace(ctx context.Context, name, temporary string, content []byte) error {
 	if err := v.call("Replace"); err != nil {
 		return err
@@ -393,16 +393,16 @@ func (v *fakeMemoryVolume) Replace(ctx context.Context, name, temporary string, 
 }
 
 // rename puts content at name in the actual directory parent: over the file
-// the volume answers name with, under its spelling or, where takesNewName is
+// the volume answers name with, under its own name or, where takesNewName is
 // set, under name's.
 func (v *fakeMemoryVolume) rename(parent, name string, content []byte) error {
-	spelled := join(parent, path.Base(name))
+	requested := join(parent, path.Base(name))
 	actual, err := v.resolve(name)
 	if err != nil || v.takesNewName {
 		if err == nil {
 			delete(v.entries, actual)
 		}
-		actual = spelled
+		actual = requested
 	}
 	v.entries[actual] = memoryEntry{content: slices.Clone(content)}
 	if name == manifest.PendingName {

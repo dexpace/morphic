@@ -238,8 +238,8 @@ func (h *randomHistory) canBeALeftover(stored string) bool {
 	if path.Base(stored) != manifest.TemporaryName || h.volume.entries[stored].mode != 0 {
 		return false
 	}
-	records := listedIn(h.volume.entries[manifest.PendingName].content)
-	maps.Copy(records, listedIn(h.volume.synced[manifest.PendingName].content))
+	records := recordedIn(h.volume.entries[manifest.PendingName].content)
+	maps.Copy(records, recordedIn(h.volume.synced[manifest.PendingName].content))
 	for recorded := range records {
 		if directory, err := h.volume.parentOf(recorded); err == nil && directory == parentOf(stored) {
 			return true

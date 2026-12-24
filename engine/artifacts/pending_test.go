@@ -18,7 +18,7 @@ import (
 // a root cut once its pending manifest landed, again and again, to what can
 // stand after the cut: per path the digest read there and the one written,
 // however many runs were cut, the generation's bytes moving each run or not.
-// The run then finished heals the root.
+// The run then finished recovers the root.
 func TestPlan_RecordsAPendingManifestNoCutGrows(t *testing.T) {
 	t.Parallel()
 	const files, runs = 12, 10
@@ -46,14 +46,14 @@ func TestPlan_RecordsAPendingManifestNoCutGrows(t *testing.T) {
 			}
 			pending, err := manifest.DecodePending(memory.entries[manifest.PendingName].content)
 			require.NoError(t, err, name)
-			for listedPath, digests := range pending.Known {
-				assert.LessOrEqual(t, len(digests), 2, "%s: %s", name, listedPath)
+			for recordedPath, digests := range pending.Known {
+				assert.LessOrEqual(t, len(digests), 2, "%s: %s", name, recordedPath)
 			}
 
 			memory.cut = 0
 			require.NoError(t, applyOn(context.Background(), memory, plannedOver(t, memory, held(runs))), name)
 			_, err = memory.resolve(manifest.PendingName)
-			require.Error(t, err, "%s: the finished run heals the root", name)
+			require.Error(t, err, "%s: the finished run recovers the root", name)
 			assert.Len(t, manifestFiles(t, memory.entries[manifest.FileName].content), files, name)
 		}
 	}

@@ -19,7 +19,7 @@ import (
 )
 
 // prunePlans returns runs plans, each of a root on disk holding count files
-// of one directory a manifest lists and a generation holding none of them,
+// of one directory a manifest records and a generation holding none of them,
 // so applying it prunes them all.
 func prunePlans(t *testing.T, count, runs int) []artifacts.WritePlan {
 	t.Helper()
@@ -62,7 +62,7 @@ func TestApply_CostIsLinearInTheFilesItPrunes(t *testing.T) {
 }
 
 // deepRootOnDisk writes count chains of depth directories on disk, a file at
-// the foot of each that the manifest lists, and returns the root; a
+// the foot of each that the manifest records, and returns the root; a
 // generation holding none of them prunes them all.
 func deepRootOnDisk(t *testing.T, depth, count int) string {
 	t.Helper()
@@ -86,22 +86,22 @@ func planBytes(t *testing.T, root string, prunes int) uint64 {
 	})
 }
 
-// caseVariants returns count spellings of one name, each folding as every
+// caseVariants returns count names of one length, each folding as every
 // other: its letters in each pattern of upper and lower case.
 func caseVariants(count int) []string {
 	letters := 1
 	for 1<<letters < count {
 		letters++
 	}
-	spellings := make([]string, 0, count)
+	names := make([]string, 0, count)
 	for pattern := range count {
 		var name strings.Builder
 		for letter := range letters {
 			name.WriteByte("aA"[pattern>>letter&1])
 		}
-		spellings = append(spellings, name.String()+".go")
+		names = append(names, name.String()+".go")
 	}
-	return spellings
+	return names
 }
 
 // TestApply_ReadsEachDirectoryAWritePassesThroughOnce holds applying writes
@@ -137,18 +137,18 @@ func chainBytes(t *testing.T, files int) uint64 {
 	return planBytes(t, root, files)
 }
 
-// droppedPrefixPlan builds a root whose manifest lists count absent paths
+// droppedPrefixPlan builds a root whose manifest records count absent paths
 // under one prefix of depth directories, optionally holding those empty
 // directories on the volume, and returns the volume and plan dropping them.
 func droppedPrefixPlan(t *testing.T, depth, count int, withEmptyDirectories bool) (*fakeMemoryVolume, artifacts.WritePlan) {
 	t.Helper()
 	prefix := strings.Repeat("a/", depth-1)
-	listed := make(map[string]string, count+1)
-	listed["kept.go"] = marked("1")
+	tracked := make(map[string]string, count+1)
+	tracked["kept.go"] = marked("1")
 	for index := range count {
-		listed[prefix+fmt.Sprintf("f%04d.go", index)] = marked("1")
+		tracked[prefix+fmt.Sprintf("f%04d.go", index)] = marked("1")
 	}
-	memory := newFakeMemoryVolume(false).put("kept.go", marked("1")).put(manifest.FileName, manifestOf(t, listed))
+	memory := newFakeMemoryVolume(false).put("kept.go", marked("1")).put(manifest.FileName, manifestOf(t, tracked))
 	if withEmptyDirectories {
 		memory.directory(strings.TrimSuffix(prefix, "/"))
 	}

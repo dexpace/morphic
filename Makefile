@@ -222,7 +222,7 @@ interrupted:
 	@out="$$({ $(GO) test ./engine/artifacts -run 'TestInterrupted_' -full -count=1 -timeout 15m -v 2>&1 || \
 		echo "interrupted: go test failed"; } | tee -a /dev/stderr)"; \
 	if printf '%s\n' "$$out" | grep -q '^interrupted: '; then exit 1; fi; \
-	for held in TestInterrupted_EveryCutPointHeals TestInterrupted_EveryCutPointHealsOnTheDisk TestInterrupted_EveryRandomHistoryRecovers; do \
+	for held in TestInterrupted_EveryCutPointRecovers TestInterrupted_EveryCutPointRecoversOnTheDisk TestInterrupted_EveryRandomHistoryRecovers; do \
 		if ! printf '%s\n' "$$out" | grep -q "^--- PASS: $$held "; then \
 			echo "interrupted: $$held did not run and pass" >&2; \
 			exit 1; \

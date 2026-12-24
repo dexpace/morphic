@@ -21,14 +21,14 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestInterrupted_EveryCutPointHealsOnTheDisk runs the sequences one run
+// TestInterrupted_EveryCutPointRecoversOnTheDisk runs the sequences one run
 // deep on the disk, which joins no names, over every scenario and root of
-// TestInterrupted_EveryCutPointHeals: each run cut after any operation of
+// TestInterrupted_EveryCutPointRecovers: each run cut after any operation of
 // the disk's volume, or between a write's temporary file and its rename,
 // then finished and run once more. It runs with -full, as make interrupted
 // does, and skips on a disk joining names that fold alike, as macOS's default
 // does, which make interrupted reports as a sweep that did not run.
-func TestInterrupted_EveryCutPointHealsOnTheDisk(t *testing.T) {
+func TestInterrupted_EveryCutPointRecoversOnTheDisk(t *testing.T) {
 	if !*full {
 		t.Skip("the disk is swept with -full, as make interrupted does")
 	}

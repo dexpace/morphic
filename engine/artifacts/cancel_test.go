@@ -174,7 +174,7 @@ func TestPlan_ListsNoDirectoryAfterACancel(t *testing.T) {
 
 // TestApply_StopsSyncingDirtyDirectoriesAfterACancel holds syncDirty to
 // stopping after the first sync when a cancel arrives there, syncing no
-// further dirty directory, and holds the next run to healing the root.
+// further dirty directory, and holds the next run to recovering the root.
 func TestApply_StopsSyncingDirtyDirectoriesAfterACancel(t *testing.T) {
 	t.Parallel()
 	held := map[string]string{"a/x.go": "1", "b/y.go": "1", "c/z.go": "1"}
@@ -212,11 +212,11 @@ func TestApply_StopsPruningAbsentPathsAfterACancel(t *testing.T) {
 			name: "absent pruned paths",
 			setup: func(t *testing.T) (*fakeMemoryVolume, artifacts.WritePlan) {
 				t.Helper()
-				listed := map[string]string{
+				tracked := map[string]string{
 					"a.go": marked("0"), "b.go": marked("0"), "c.go": marked("0"), "kept.go": marked("1"),
 				}
 				memory := newFakeMemoryVolume(false)
-				rootListing(listed, listed)(t, memory)
+				rootTracking(tracked, tracked)(t, memory)
 				plan := plannedOver(t, memory, map[string]string{"kept.go": "1"})
 				memory.afterOperation = func(current *fakeMemoryVolume) {
 					if current.pendingLanded {
@@ -233,11 +233,11 @@ func TestApply_StopsPruningAbsentPathsAfterACancel(t *testing.T) {
 			name: "absent dropped paths",
 			setup: func(t *testing.T) (*fakeMemoryVolume, artifacts.WritePlan) {
 				t.Helper()
-				listed := map[string]string{
+				tracked := map[string]string{
 					"a/x.go": marked("0"), "b/y.go": marked("0"), "c/z.go": marked("0"), "kept.go": marked("1"),
 				}
 				memory := newFakeMemoryVolume(false)
-				rootListing(listed, map[string]string{"kept.go": marked("1")})(t, memory)
+				rootTracking(tracked, map[string]string{"kept.go": marked("1")})(t, memory)
 				plan := plannedOver(t, memory, map[string]string{"kept.go": "1"})
 				return memory, plan
 			},
@@ -267,7 +267,7 @@ func isReservedName(name string) bool {
 // volume kinds (covering both the requested path's Lstat and a candidate's).
 func TestPlan_StopsResolvingOnTheVolumeAfterACancel(t *testing.T) {
 	t.Parallel()
-	listed := map[string]string{
+	tracked := map[string]string{
 		"kept.go": marked("1"),
 		"zzzz.go": marked("1"), "Zzzz.go": marked("1"), "zZzz.go": marked("1"),
 		"zzZz.go": marked("1"), "zzzZ.go": marked("1"),
@@ -279,7 +279,7 @@ func TestPlan_StopsResolvingOnTheVolumeAfterACancel(t *testing.T) {
 		t.Run(kind.name, func(t *testing.T) {
 			t.Parallel()
 			memory := newFakeMemoryVolume(kind.joins)
-			rootListing(listed, onDisk)(t, memory)
+			rootTracking(tracked, onDisk)(t, memory)
 
 			ctx, cancel := context.WithCancel(t.Context())
 			t.Cleanup(cancel)
@@ -446,9 +446,9 @@ func TestPlan_StopsReadingReservedFilesAfterACancel(t *testing.T) {
 // right before it.
 func TestApply_StopsBeforeCheckingEmptyDirectoryAfterACancel(t *testing.T) {
 	t.Parallel()
-	listed := map[string]string{"old/gone.go": marked("0"), "kept.go": marked("1")}
+	tracked := map[string]string{"old/gone.go": marked("0"), "kept.go": marked("1")}
 	memory := newFakeMemoryVolume(false)
-	rootListing(listed, listed)(t, memory)
+	rootTracking(tracked, tracked)(t, memory)
 	plan := plannedOver(t, memory, map[string]string{"kept.go": "1"})
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -572,7 +572,7 @@ func TestPlan_OpensNoFileAfterACancel(t *testing.T) {
 	held := map[string]string{"a.go": "1", "b.go": "1", "c.go": "1"}
 
 	memory := newFakeMemoryVolume(false)
-	rootListing(files, files)(t, memory)
+	rootTracking(files, files)(t, memory)
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	planning := &stubCancelledOnCloseVolume{fakeMemoryVolume: memory, cancel: cancel, target: "a.go"}

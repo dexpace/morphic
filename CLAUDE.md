@@ -231,7 +231,7 @@ engine/      Layer 3 — orchestration; imports everything below. It owns every 
              built once and each target run through the contract's checked calls. No I/O.
              Imports ir, ir/irfacts, emitters, emitters/plan and engine/project.
   artifacts/ a generation's writes and prunes under its output root, planned before the run's
-             verdict and applied after, so an interrupted write heals. Imports ir, barrier,
+             verdict and applied after, so an interrupted write recovers. Imports ir, barrier,
              pathfold, pathquote, emitters, emitters/manifest and engine/internal/atomicfile.
 cmd/morphic/ Layer 4 — CLI; imports ir + emitters + engine (and its cache, report, output,
              triage and artifacts) + pathquote + its command framework (cobra, pflag).
@@ -412,7 +412,7 @@ These all exist already — extend them rather than building a parallel mechanis
   whose configuration and generation a test hands it, `Bind`, which configures one through the
   registry's checked call, and `CompareTree`, which holds a generation's artifacts to a golden tree
   of files, `-update` rewriting it.
-- **Interrupted writes**: `TestInterrupted_EveryCutPointHeals` in `engine/artifacts` runs the
+- **Interrupted writes**: `TestInterrupted_EveryCutPointRecovers` in `engine/artifacts` runs the
   planning model's scenarios over its roots, each run cut after each operation, and holds the next
   run to recovering the root. `TestInterrupted_EveryRandomHistoryRecovers` draws histories those
   scenarios do not hold, paths changing from run to run, the owner saving between and within them

@@ -23,29 +23,29 @@ import (
 	"github.com/dexpace/morphic/pathfold"
 )
 
-// listedPathBytes is the bytes of path the manifests the listed-path cost
-// tests plan list.
-const listedPathBytes = 1 << 18
+// trackedPathBytes is the bytes of path the manifests the tracked-path cost
+// tests plan record.
+const trackedPathBytes = 1 << 18
 
-// listedRoot returns a root holding a manifest listing count paths depth
+// trackingRoot returns a root holding a manifest recording count paths depth
 // segments deep that differ from their first segment, of 32 bytes, each below
 // it of width bytes, and an empty directory at the first path's first
-// segment, which has planning gather the spellings of every path's prefixes.
-func listedRoot(t *testing.T, depth, width, count int) *fakeMemoryVolume {
+// segment, which has planning gather what collides with every path's prefixes.
+func trackingRoot(t *testing.T, depth, width, count int) *fakeMemoryVolume {
 	t.Helper()
-	listed := make(map[string]string, count)
+	tracked := make(map[string]string, count)
 	tail := strings.Repeat("/"+strings.Repeat("s", width), depth-1)
 	for index := range count {
-		listed[fmt.Sprintf("%032d", index)+tail] = marked("1")
+		tracked[fmt.Sprintf("%032d", index)+tail] = marked("1")
 	}
-	memory := newFakeMemoryVolume(false).put(manifest.FileName, manifestOf(t, listed))
+	memory := newFakeMemoryVolume(false).put(manifest.FileName, manifestOf(t, tracked))
 	memory.directory(fmt.Sprintf("%032d", 0))
 	return memory
 }
 
-// listedPlanBytes returns the fewest bytes planning v's listed paths away
-// allocates, each dropped as nothing stands there.
-func listedPlanBytes(t *testing.T, memory *fakeMemoryVolume) uint64 {
+// orphaningPlanBytes returns the fewest bytes planning every tracked path of
+// memory away allocates, each dropped as nothing stands there.
+func orphaningPlanBytes(t *testing.T, memory *fakeMemoryVolume) uint64 {
 	t.Helper()
 	return costtest.FewestBytesAllocated(func() {
 		_, _, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, generationHolding(map[string]string{"kept.go": "1"}), inputs)
@@ -53,32 +53,32 @@ func listedPlanBytes(t *testing.T, memory *fakeMemoryVolume) uint64 {
 	})
 }
 
-// TestPlan_CostOfListedPathsStaysAtTheirBytesWhateverTheirDepth holds the
-// bytes planning allocates for a manifest of fixed size, listing paths 64,
+// TestPlan_CostOfTrackedPathsStaysAtTheirBytesWhateverTheirDepth holds the
+// bytes planning allocates for a manifest of fixed size, recording paths 64,
 // 128 and 256 segments deep that the root does not hold, within 1.5 times at
 // every depth: spelling each prefix of a path whole, as exploring the root or
-// gathering the spellings of a directory does, grows with the depth times the
+// gathering what collides with a directory does, grows with the depth times the
 // path's bytes. Not parallel: the count is the process's.
-func TestPlan_CostOfListedPathsStaysAtTheirBytesWhateverTheirDepth(t *testing.T) {
+func TestPlan_CostOfTrackedPathsStaysAtTheirBytesWhateverTheirDepth(t *testing.T) {
 	costtest.UseOneProcessor(t)
 	depths := [3]int{64, 128, 256}
 	var counts [3]uint64
 	for i, depth := range depths {
-		counts[i] = listedPlanBytes(t, listedRoot(t, depth, 31, listedPathBytes/(32*depth)))
+		counts[i] = orphaningPlanBytes(t, trackingRoot(t, depth, 31, trackedPathBytes/(32*depth)))
 	}
 	assert.LessOrEqual(t, float64(counts[2]), 1.5*float64(counts[0]), "bytes allocated at depths %v: %v", depths, counts)
 }
 
-// TestPlan_CostOfListedPathsIsLinearInTheirCount holds the bytes planning a
+// TestPlan_CostOfTrackedPathsIsLinearInTheirCount holds the bytes planning a
 // manifest listing n, 2n and 4n paths 256 segments deep allocates to linear
 // growth. Not parallel: the count is the process's.
-func TestPlan_CostOfListedPathsIsLinearInTheirCount(t *testing.T) {
+func TestPlan_CostOfTrackedPathsIsLinearInTheirCount(t *testing.T) {
 	costtest.UseOneProcessor(t)
 	const n = 64
 	sizes := [3]int{n, 2 * n, 4 * n}
 	var counts [3]uint64
 	for i, count := range sizes {
-		counts[i] = listedPlanBytes(t, listedRoot(t, 256, 1, count))
+		counts[i] = orphaningPlanBytes(t, trackingRoot(t, 256, 1, count))
 	}
 	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
 }
@@ -122,13 +122,13 @@ func regeneratedChain(t *testing.T, depth, width, files int) (uint64, int) {
 	opened, err := os.OpenRoot(directory)
 	require.NoError(t, err)
 	require.NoError(t, opened.MkdirAll(strings.TrimSuffix(chain, "/"), 0o755))
-	held, listed := make(map[string]string, files), make(map[string]string, files)
+	held, tracked := make(map[string]string, files), make(map[string]string, files)
 	for index := range files {
-		spelled := chain + fmt.Sprintf("f%03d.go", index)
-		held[spelled], listed[spelled] = "1", marked("1")
-		require.NoError(t, opened.WriteFile(spelled, []byte(marked("1")), 0o644))
+		filePath := chain + fmt.Sprintf("f%03d.go", index)
+		held[filePath], tracked[filePath] = "1", marked("1")
+		require.NoError(t, opened.WriteFile(filePath, []byte(marked("1")), 0o644))
 	}
-	require.NoError(t, opened.WriteFile(manifest.FileName, []byte(manifestOf(t, listed)), 0o644))
+	require.NoError(t, opened.WriteFile(manifest.FileName, []byte(manifestOf(t, tracked)), 0o644))
 	require.NoError(t, opened.Close())
 	generated := generationHolding(held)
 	return costtest.FewestBytesAllocated(func() {
@@ -157,22 +157,22 @@ func TestPlan_CostOfAFileThatExistsStaysAtItsPathsBytes(t *testing.T) {
 
 // TestPlan_CostIsLinearInDirectoriesFoldingAlike holds the bytes planning a
 // root of n, 2n and 4n empty directories whose names fold alike allocates to
-// linear growth, where as many spellings are listed or a path through them has
-// as many children, or as many files are held under one of them: comparing each
-// directory with each spelling, sorting every child again at each directory, or
-// judging the directories again for each file grows with the square. The names
-// hold a letter past ASCII, whose decomposition each comparison allocates. Not
-// parallel: the count is the process's.
+// linear growth, where as many colliding directories are tracked or a path
+// through them has as many children, or as many files are held under one of
+// them: comparing each directory with each other, sorting every child again at
+// each directory, or judging the directories again for each file grows with the
+// square. The names hold a letter past ASCII, whose decomposition each
+// comparison allocates. Not parallel: the count is the process's.
 func TestPlan_CostIsLinearInDirectoriesFoldingAlike(t *testing.T) {
 	costtest.UseOneProcessor(t)
 	const n = 128
 	sizes := [3]int{n, 2 * n, 4 * n}
-	for name, place := range map[string]func(index int, others []string, listed, held map[string]string){
-		"as many spellings listed": func(index int, others []string, listed, _ map[string]string) {
-			listed[others[index]+"/x.go"] = marked("1")
+	for name, place := range map[string]func(index int, others []string, tracked, held map[string]string){
+		"as many colliding directories tracked": func(index int, others []string, tracked, _ map[string]string) {
+			tracked[others[index]+"/x.go"] = marked("1")
 		},
-		"as many children listed": func(index int, others []string, listed, _ map[string]string) {
-			listed[fmt.Sprintf("%s/x%03d.go", others[0], index)] = marked("1")
+		"as many children tracked": func(index int, others []string, tracked, _ map[string]string) {
+			tracked[fmt.Sprintf("%s/x%03d.go", others[0], index)] = marked("1")
 		},
 		"as many files held": func(index int, others []string, _, held map[string]string) {
 			held[fmt.Sprintf("%s/x%03d.go", others[0], index)] = "1"
@@ -182,16 +182,16 @@ func TestPlan_CostIsLinearInDirectoriesFoldingAlike(t *testing.T) {
 			var counts [3]uint64
 			for i, count := range sizes {
 				memory := newFakeMemoryVolume(false)
-				listed, held := map[string]string{}, map[string]string{"kept.go": "1"}
-				spellings := caseVariants(2 * count)
-				for index := range spellings {
-					spellings[index] = "\u00e9" + spellings[index]
+				tracked, held := map[string]string{}, map[string]string{"kept.go": "1"}
+				names := caseVariants(2 * count)
+				for index := range names {
+					names[index] = "\u00e9" + names[index]
 				}
 				for index := range count {
-					memory.directory(spellings[index])
-					place(index, spellings[count:], listed, held)
+					memory.directory(names[index])
+					place(index, names[count:], tracked, held)
 				}
-				memory.put(manifest.FileName, manifestOf(t, listed))
+				memory.put(manifest.FileName, manifestOf(t, tracked))
 				generated := generationHolding(held)
 				counts[i] = costtest.FewestBytesAllocated(func() {
 					described, _ := planOn(t, memory, generated)
@@ -217,23 +217,23 @@ func TestPlan_CostIsLinearInThePathsItJudges(t *testing.T) {
 	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
 }
 
-// TestPlan_CostIsLinearInListedPathsFoldingAlike holds the bytes planning a
-// manifest listing n, 2n and 4n spellings of one path, nothing of them on
-// disk, allocates to linear growth: gathering what is known of the spellings
-// by copying what is known so far once for each grows with the square. Not
-// parallel: the count is the process's.
-func TestPlan_CostIsLinearInListedPathsFoldingAlike(t *testing.T) {
+// TestPlan_CostIsLinearInTrackedPathsFoldingAlike holds the bytes planning a
+// manifest recording n, 2n and 4n colliding paths, nothing of them on disk,
+// allocates to linear growth: gathering what is known of the paths by copying
+// what is known so far once for each grows with the square. Not parallel: the
+// count is the process's.
+func TestPlan_CostIsLinearInTrackedPathsFoldingAlike(t *testing.T) {
 	costtest.UseOneProcessor(t)
 	const n = 64
 	sizes := [3]int{n, 2 * n, 4 * n}
 	var counts [3]uint64
 	for i, count := range sizes {
-		listed := map[string]string{"kept.go": marked("1")}
-		for index, spelled := range caseVariants(count) {
-			listed["d/"+spelled] = marked(fmt.Sprint(index))
+		tracked := map[string]string{"kept.go": marked("1")}
+		for index, name := range caseVariants(count) {
+			tracked["d/"+name] = marked(fmt.Sprint(index))
 		}
 		memory := newFakeMemoryVolume(false)
-		memory.put(manifest.FileName, manifestOf(t, listed))
+		memory.put(manifest.FileName, manifestOf(t, tracked))
 		memory.put("kept.go", marked("1"))
 		held := generationHolding(map[string]string{"kept.go": "1"})
 		counts[i] = costtest.FewestBytesAllocated(func() {
@@ -246,7 +246,7 @@ func TestPlan_CostIsLinearInListedPathsFoldingAlike(t *testing.T) {
 
 // TestPlan_GathersAChainOnceForEveryPathBelowIt holds planning 64 files under
 // one chain 256 deep to less than 12 times what one file there allocates:
-// gathering the spellings of every directory on the chain again for each file
+// gathering what collides with every directory on the chain again for each file
 // below it allocates about 18 times. Not parallel: the count is the
 // process's.
 func TestPlan_GathersAChainOnceForEveryPathBelowIt(t *testing.T) {
@@ -281,22 +281,22 @@ func (v *stubFoldingVolume) SameFile(one, other fs.FileInfo) bool {
 	return v.fakeMemoryVolume.SameFile(one, other)
 }
 
-// binarySpellings returns count distinct names of as many places as tell them
+// binaryNames returns count distinct names of as many places as tell them
 // apart, each place written zero or one.
-func binarySpellings(count int, zero, one string) []string {
+func binaryNames(count int, zero, one string) []string {
 	places := 1
 	for 1<<places < count {
 		places++
 	}
-	spellings := make([]string, 0, count)
+	names := make([]string, 0, count)
 	for pattern := range count {
 		var name strings.Builder
 		for place := range places {
 			name.WriteString([]string{zero, one}[pattern>>place&1])
 		}
-		spellings = append(spellings, name.String())
+		names = append(names, name.String())
 	}
-	return spellings
+	return names
 }
 
 // simpleFoldDecompose returns name's canonical decomposition with each rune
@@ -316,61 +316,61 @@ func simpleFoldDecompose(name string) string {
 type collidingNames struct {
 	name  string
 	keyOf func(name string) string
-	// spellings returns count of the names, and stored and asked the stored
-	// spelling and the asked one of each.
-	spellings     func(count int) []string
-	stored, asked func(spelling string) string
+	// variants returns what tells count of the names apart, and stored and
+	// asked the name stored for each and the one asked for.
+	variants      func(count int) []string
+	stored, asked func(variant string) string
 }
 
 func collidingNamesByVolume() []collidingNames {
-	sharpS := func(count int) []string { return binarySpellings(count, "ss", "\u00df") }
+	sharpS := func(count int) []string { return binaryNames(count, "ss", "\u00df") }
 	prefixed := func(prefix string) func(string) string {
-		return func(spelling string) string { return prefix + spelling + ".go" }
+		return func(variant string) string { return prefix + variant + ".go" }
 	}
 	upper := strings.NewReplacer("\u00df", "\u1e9e", "ss", "SS")
 	upperPrefixed := func(prefix string) func(string) string {
-		return func(spelling string) string { return prefix + upper.Replace(spelling) + ".go" }
+		return func(variant string) string { return prefix + upper.Replace(variant) + ".go" }
 	}
 	lowerDecompose := func(name string) string { return strings.ToLower(pathfold.Decompose(name)) }
 	upperDecompose := func(name string) string { return strings.Map(unicode.ToUpper, pathfold.Decompose(name)) }
 	return []collidingNames{
 		// A case-sensitive volume that joins normalizations, as APFS formatted
 		// so is.
-		{name: "normalization", keyOf: pathfold.Decompose, spellings: caseVariants,
-			stored: func(spelling string) string { return "\u00e9" + spelling }, asked: func(spelling string) string { return "e\u0301" + spelling }},
+		{name: "normalization", keyOf: pathfold.Decompose, variants: caseVariants,
+			stored: func(variant string) string { return "\u00e9" + variant }, asked: func(variant string) string { return "e\u0301" + variant }},
 		// A volume lowering case and keeping sharp s from ss.
-		{name: "sharp s", keyOf: lowerDecompose, spellings: sharpS, stored: prefixed(""), asked: upperPrefixed("")},
+		{name: "sharp s", keyOf: lowerDecompose, variants: sharpS, stored: prefixed(""), asked: upperPrefixed("")},
 		// A volume folding by Unicode's simple mappings, as APFS and HFS+ do,
 		// each character asked for its class's other member.
-		{name: "long s", keyOf: simpleFoldDecompose, spellings: sharpS, stored: prefixed("s"), asked: prefixed("\u017f")},
-		{name: "long s and sharp s", keyOf: simpleFoldDecompose, spellings: sharpS, stored: prefixed("s"), asked: upperPrefixed("\u017f")},
-		{name: "final sigma", keyOf: simpleFoldDecompose, spellings: sharpS, stored: prefixed("\u03c3"), asked: prefixed("\u03c2")},
-		{name: "micro sign", keyOf: simpleFoldDecompose, spellings: sharpS, stored: prefixed("\u03bc"), asked: prefixed("\u00b5")},
-		{name: "prosgegrammeni", keyOf: simpleFoldDecompose, spellings: sharpS, stored: prefixed("\u03b9"), asked: upperPrefixed("\u1fbe")},
-		{name: "ypogegrammeni", keyOf: simpleFoldDecompose, spellings: sharpS, stored: prefixed("\u03b9"), asked: prefixed("\u0345")},
-		{name: "theta symbol", keyOf: simpleFoldDecompose, spellings: sharpS, stored: prefixed("\u03b8"), asked: prefixed("\u03f4")},
+		{name: "long s", keyOf: simpleFoldDecompose, variants: sharpS, stored: prefixed("s"), asked: prefixed("\u017f")},
+		{name: "long s and sharp s", keyOf: simpleFoldDecompose, variants: sharpS, stored: prefixed("s"), asked: upperPrefixed("\u017f")},
+		{name: "final sigma", keyOf: simpleFoldDecompose, variants: sharpS, stored: prefixed("\u03c3"), asked: prefixed("\u03c2")},
+		{name: "micro sign", keyOf: simpleFoldDecompose, variants: sharpS, stored: prefixed("\u03bc"), asked: prefixed("\u00b5")},
+		{name: "prosgegrammeni", keyOf: simpleFoldDecompose, variants: sharpS, stored: prefixed("\u03b9"), asked: upperPrefixed("\u1fbe")},
+		{name: "ypogegrammeni", keyOf: simpleFoldDecompose, variants: sharpS, stored: prefixed("\u03b9"), asked: prefixed("\u0345")},
+		{name: "theta symbol", keyOf: simpleFoldDecompose, variants: sharpS, stored: prefixed("\u03b8"), asked: prefixed("\u03f4")},
 		// A volume uppercasing names by a table, as NTFS does, keeping the two
 		// cases of sharp s apart.
 		{name: "an uppercase table", keyOf: upperDecompose,
-			spellings: func(count int) []string { return binarySpellings(count, "\u00df", "\u1e9e") }, stored: prefixed("a"), asked: prefixed("A")},
+			variants: func(count int) []string { return binaryNames(count, "\u00df", "\u1e9e") }, stored: prefixed("a"), asked: prefixed("A")},
 	}
 }
 
 // volumeAsked returns the volume names describes holding count of its names,
-// and a manifest listing the asked spelling of each.
+// and a manifest recording the name asked for each.
 func volumeAsked(t *testing.T, names collidingNames, count int) *stubFoldingVolume {
 	t.Helper()
 	memory := newFakeMemoryVolume(false).put("kept.go", marked("1"))
 	volume := &stubFoldingVolume{fakeMemoryVolume: memory, keyOf: names.keyOf, stored: make(map[string]string, count)}
-	listed := map[string]string{"kept.go": marked("1")}
-	for _, spelling := range names.spellings(count) {
-		stored := names.stored(spelling)
+	tracked := map[string]string{"kept.go": marked("1")}
+	for _, variant := range names.variants(count) {
+		stored := names.stored(variant)
 		memory.put(stored, marked("1"))
 		volume.stored[names.keyOf(stored)] = stored
-		listed[names.asked(spelling)] = marked("1")
+		tracked[names.asked(variant)] = marked("1")
 	}
 	require.Len(t, volume.stored, count, "the volume tells the names apart")
-	memory.put(manifest.FileName, manifestOf(t, listed))
+	memory.put(manifest.FileName, manifestOf(t, tracked))
 	return volume
 }
 
@@ -524,45 +524,45 @@ func (v *stubOpenCountingVolume) Open(name string) (io.ReadCloser, error) {
 }
 
 // TestPlan_ReadsEachActualFileOnce holds reader.readFile to opening each actual
-// file at most once even when multiple held and listed spellings resolve to it,
+// file at most once even when several held and tracked paths resolve to it,
 // in both Plan and Apply's second read.
 func TestPlan_ReadsEachActualFileOnce(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		listed map[string]string
-		held   map[string]string
-		name   string
-		joins  bool
+		tracked map[string]string
+		held    map[string]string
+		name    string
+		joins   bool
 	}{
 		{
-			name:   "case-sensitive held and listed share path",
-			joins:  false,
-			listed: map[string]string{"a.go": marked("1")},
-			held:   map[string]string{"a.go": "2"},
+			name:    "case-sensitive held and tracked share path",
+			joins:   false,
+			tracked: map[string]string{"a.go": marked("1")},
+			held:    map[string]string{"a.go": "2"},
 		},
 		{
-			name:   "case-insensitive multiple spellings resolve to one file",
-			joins:  true,
-			listed: map[string]string{"a.go": marked("1"), "A.go": marked("1"), "a.GO": marked("1")},
-			held:   map[string]string{"A.GO": "2"},
+			name:    "case-insensitive colliding paths resolve to one file",
+			joins:   true,
+			tracked: map[string]string{"a.go": marked("1"), "A.go": marked("1"), "a.GO": marked("1")},
+			held:    map[string]string{"A.GO": "2"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			memory := newFakeMemoryVolume(tc.joins)
 			memory.put("a.go", marked("1"))
-			memory.put(manifest.FileName, manifestOf(t, tc.listed))
+			memory.put(manifest.FileName, manifestOf(t, tc.tracked))
 
 			planStub := &stubOpenCountingVolume{fakeMemoryVolume: memory, opens: make(map[string]int)}
 			openPlan := func(string) (artifacts.Volume, error) { return planStub, nil }
 			planned, _, err := artifacts.PlanOn(t.Context(), openPlan, testRoot, generationHolding(tc.held), inputs)
 			require.NoError(t, err)
-			assert.Equal(t, 1, planStub.opens["a.go"], "Plan opens the actual file once across all spellings")
+			assert.Equal(t, 1, planStub.opens["a.go"], "Plan opens the actual file once across all paths")
 
 			applyStub := &stubOpenCountingVolume{fakeMemoryVolume: memory, opens: make(map[string]int)}
 			openApply := func(string) (artifacts.Volume, error) { return applyStub, nil }
 			require.NoError(t, artifacts.ApplyOn(t.Context(), openApply, refuseToCreate, planned))
-			assert.Equal(t, 1, applyStub.opens["a.go"], "Apply reads the actual file once across all observed spellings")
+			assert.Equal(t, 1, applyStub.opens["a.go"], "Apply reads the actual file once across all observed paths")
 		})
 	}
 }

@@ -27,8 +27,8 @@ import (
 // above it.
 func writeTree(t *testing.T, directory string, files map[string]string) {
 	t.Helper()
-	for listedPath, content := range files {
-		at := filepath.Join(directory, filepath.FromSlash(listedPath))
+	for filePath, content := range files {
+		at := filepath.Join(directory, filepath.FromSlash(filePath))
 		require.NoError(t, os.MkdirAll(filepath.Dir(at), 0o755))
 		require.NoError(t, os.WriteFile(at, []byte(content), 0o644))
 	}
@@ -85,16 +85,16 @@ func TestPlan_OnDiskRefusesARootThatIsAFile(t *testing.T) {
 	assert.NotContains(t, err.Error(), long, "a long root is quoted within its bound alone")
 }
 
-// TestPlan_OnDiskRefusesAWriteBesideAnOwnersDirectoryUnderAnotherSpelling
+// TestPlan_OnDiskRefusesAWriteBesideAnOwnersDirectoryAtACollidingPath
 // holds a generated Foo, beside a tracked foo and an owner's FOO/ holding a
 // file, to engine/artifact-would-overwrite with nothing written, on a disk that
 // tells the three apart: pruning foo and writing Foo would leave Foo beside
 // FOO/, which no volume that ignores case can hold.
-func TestPlan_OnDiskRefusesAWriteBesideAnOwnersDirectoryUnderAnotherSpelling(t *testing.T) {
+func TestPlan_OnDiskRefusesAWriteBesideAnOwnersDirectoryAtACollidingPath(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
-	listed := map[string]string{"foo": marked("1")}
-	writeTree(t, directory, map[string]string{"foo": marked("1"), manifest.FileName: manifestOf(t, listed)})
+	tracked := map[string]string{"foo": marked("1")}
+	writeTree(t, directory, map[string]string{"foo": marked("1"), manifest.FileName: manifestOf(t, tracked)})
 	if _, err := os.Stat(filepath.Join(directory, "FOO")); err == nil {
 		t.Skip("the disk joins names folding alike, so it holds no FOO/ beside foo")
 	}
@@ -106,7 +106,7 @@ func TestPlan_OnDiskRefusesAWriteBesideAnOwnersDirectoryUnderAnotherSpelling(t *
 }
 
 // TestPlan_OnDiskMeetsASymlinkAsItself holds a symlink at or above a generated
-// path to an error, and one at or above a dropped tracked path to a file kept
+// path to an error, and one at or above an orphaned path to a file kept
 // as edited: nothing is written or pruned through either, though os.Root would
 // follow the symlink above to a file with the digest the manifest records.
 func TestPlan_OnDiskMeetsASymlinkAsItself(t *testing.T) {
@@ -114,7 +114,7 @@ func TestPlan_OnDiskMeetsASymlinkAsItself(t *testing.T) {
 	one := marked("1")
 	for _, tc := range []struct {
 		held     map[string]string
-		listed   map[string]string
+		tracked  map[string]string
 		link     string
 		name     string
 		findings []string
@@ -124,9 +124,9 @@ func TestPlan_OnDiskMeetsASymlinkAsItself(t *testing.T) {
 			findings: []string{artifacts.CodeFirstGeneration, wouldOverwrite + "a.go"}},
 		{name: "a symlink above a generated path", link: "models", held: map[string]string{"models/b/x.go": "1"},
 			findings: []string{artifacts.CodeFirstGeneration, wouldOverwrite + "models/b/x.go"}},
-		{name: "a symlink at a dropped tracked path", link: "a.go", listed: map[string]string{"a.go": one},
+		{name: "a symlink at an orphaned path", link: "a.go", tracked: map[string]string{"a.go": one},
 			findings: []string{fileEdited + "a.go"}, kept: []string{"a.go"}},
-		{name: "a symlink above a dropped tracked path", link: "models", listed: map[string]string{"models/b/x.go": one},
+		{name: "a symlink above an orphaned path", link: "models", tracked: map[string]string{"models/b/x.go": one},
 			findings: []string{fileEdited + "models/b/x.go"}, kept: []string{"models/b/x.go"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -138,8 +138,8 @@ func TestPlan_OnDiskMeetsASymlinkAsItself(t *testing.T) {
 				pointsTo = "util.go"
 			}
 			require.NoError(t, os.Symlink(pointsTo, filepath.Join(directory, tc.link)))
-			if tc.listed != nil {
-				writeTree(t, directory, map[string]string{manifest.FileName: manifestOf(t, tc.listed)})
+			if tc.tracked != nil {
+				writeTree(t, directory, map[string]string{manifest.FileName: manifestOf(t, tc.tracked)})
 			}
 			planned, findings, err := artifacts.Plan(context.Background(), directory, generationHolding(tc.held), inputs)
 			require.NoError(t, err)
@@ -332,7 +332,7 @@ func (v stubOccupiedTemporary) Replace(ctx context.Context, name, temporary stri
 // TestApply_OnDiskNamesEachPathOnceWithinItsBound holds a root applying cannot
 // make, one it cannot open and a write that fails on a real disk to naming
 // each path once, by its tail: the system's error, and the atomic replace's,
-// would spell a long one again, whole.
+// would write a long one again, whole.
 func TestApply_OnDiskNamesEachPathOnceWithinItsBound(t *testing.T) {
 	t.Parallel()
 	directory, long := t.TempDir(), strings.Repeat("d", 200)
