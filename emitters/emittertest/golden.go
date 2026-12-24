@@ -22,8 +22,8 @@ import (
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
-// testingT is the part of testing.TB that Bind and CompareTree report through,
-// the recorder of what each finds, so a double reaches their failure branches.
+// testingT is the part of testing.TB that Bind and CompareTree use, so a double
+// reads what each reports of a failure.
 type testingT interface {
 	Helper()
 	Failed() bool
@@ -41,7 +41,19 @@ type testingT interface {
 // anything but directories and regular files.
 func CompareTree(t *testing.T, directory string, artifacts []emitters.Artifact) {
 	t.Helper()
-	compareTree(t, directory, artifacts, diskOperations())
+	compareTree(t, directory, artifacts)
+}
+
+// compareTree is CompareTree against the testingT surface.
+func compareTree(recorder testingT, directory string, artifacts []emitters.Artifact) {
+	recorder.Helper()
+	mismatches, err := compareOrUpdateTree(directory, artifacts, irtest.Update(), recorder.Failed(), diskOperations())
+	if err != nil {
+		recorder.Fatalf("emittertest: %v", err)
+	}
+	for _, mismatch := range mismatches {
+		recorder.Errorf("emittertest: %s", mismatch)
+	}
 }
 
 // treeOperations are the calls an update makes on the tree, handed in so a
@@ -64,16 +76,18 @@ type goldenTree struct {
 	directories []string
 }
 
-// compareTree is CompareTree against the testingT surface, updating through
-// operations. Its refusals come before the -update branch, so a bad call is
-// refused alike whether the tree is being compared or rewritten.
-func compareTree(recorder testingT, directory string, artifacts []emitters.Artifact, operations treeOperations) {
-	recorder.Helper()
+// compareOrUpdateTree compares artifacts with the golden tree under directory,
+// or, where update is set, rewrites the tree to hold them through operations.
+// It returns a message for each mismatch, and an error for a call CompareTree
+// refuses, for an update where failed says the test has already failed, and
+// for an update that fails. A call is refused alike whether the tree is being
+// compared or rewritten.
+func compareOrUpdateTree(directory string, artifacts []emitters.Artifact, update, failed bool, operations treeOperations) ([]string, error) {
 	if directory == "" {
-		recorder.Fatalf("emittertest: compare tree: empty directory name")
+		return nil, errors.New("compare tree: empty directory name")
 	}
 	if err := emitters.CheckArtifacts(artifacts); err != nil {
-		recorder.Fatalf("emittertest: compare tree %s: %v", directory, err)
+		return nil, fmt.Errorf("compare tree %s: %w", directory, err)
 	}
 	generated := make(map[string][]byte, len(artifacts))
 	for _, artifact := range artifacts {
@@ -81,13 +95,19 @@ func compareTree(recorder testingT, directory string, artifacts []emitters.Artif
 	}
 	golden, err := readGoldenTree(directory)
 	if err != nil {
-		recorder.Fatalf("emittertest: compare tree: %v", err)
+		return nil, fmt.Errorf("compare tree: %w", err)
 	}
-	if irtest.Update() {
-		updateTree(recorder, directory, generated, golden, operations)
-		return
+
+	switch {
+	case !update:
+		return compareFiles(directory, generated, golden.files), nil
+	case failed:
+		return nil, fmt.Errorf("update tree %s: the test has already failed, so the tree is left as it was", directory)
 	}
-	compareFiles(recorder, directory, generated, golden.files)
+	if err = updateTree(directory, generated, golden, operations); err != nil {
+		return nil, fmt.Errorf("update tree: %w", err)
+	}
+	return nil, nil
 }
 
 // readGoldenTree returns what the tree under directory holds. A directory that
@@ -126,41 +146,40 @@ func readGoldenTree(directory string) (goldenTree, error) {
 	return golden, nil
 }
 
-// compareFiles reports each file of golden that generated does not name, then
-// each path of generated, in byte order, that golden does not list or whose
-// golden file holds other bytes. It asks the disk nothing, so a golden tree
-// with a file where an artifact needs a directory ends no comparison.
-func compareFiles(recorder testingT, directory string, generated, golden map[string][]byte) {
-	recorder.Helper()
+// compareFiles returns a message for each file of golden that generated does not
+// name, then for each path of generated, in byte order, that golden does not
+// list or whose golden file holds other bytes. It asks the disk nothing, so a
+// golden tree with a file where an artifact needs a directory ends no
+// comparison.
+func compareFiles(directory string, generated, golden map[string][]byte) []string {
+	var mismatches []string
 	for _, relative := range slices.Sorted(maps.Keys(golden)) {
 		if _, named := generated[relative]; !named {
-			recorder.Errorf("emittertest: %s under %s is no artifact's path; -update removes it", relative, directory)
+			mismatches = append(mismatches,
+				fmt.Sprintf("%s under %s is no artifact's path; -update removes it", relative, directory))
 		}
 	}
 	for _, relative := range slices.Sorted(maps.Keys(generated)) {
 		want, exists := golden[relative]
 		if !exists {
-			recorder.Errorf("emittertest: %s is not under %s (run with -update to create)", relative, directory)
+			mismatches = append(mismatches,
+				fmt.Sprintf("%s is not under %s (run with -update to create)", relative, directory))
 			continue
 		}
 		if diff := gocmp.Diff(string(want), string(generated[relative])); diff != "" {
-			recorder.Errorf("emittertest: golden mismatch for %s under %s (-golden +got); -update rewrites it:\n%s",
-				relative, directory, diff)
+			mismatches = append(mismatches,
+				fmt.Sprintf("golden mismatch for %s under %s (-golden +got); -update rewrites it:\n%s", relative, directory, diff))
 		}
 	}
+	return mismatches
 }
 
 // updateTree rewrites the tree to hold generated alone, through operations:
 // it removes each file generated does not name, then each directory no path of
 // generated passes through, deepest first, so a file can take the place of a
 // directory it emptied, then writes each path, making the directories above it.
-// A test that has already failed writes and removes nothing.
-func updateTree(recorder testingT, directory string, generated map[string][]byte, golden goldenTree, operations treeOperations) {
-	recorder.Helper()
-	if recorder.Failed() {
-		recorder.Fatalf("emittertest: update tree %s: the test has already failed, so the tree is left as it was",
-			directory)
-	}
+// It returns the first operation's error, with nothing done after it.
+func updateTree(directory string, generated map[string][]byte, golden goldenTree, operations treeOperations) error {
 	neededDirectories := make(map[string]bool, len(generated))
 	for artifactPath := range generated {
 		for above := path.Dir(artifactPath); above != "."; above = path.Dir(above) {
@@ -179,16 +198,17 @@ func updateTree(recorder testingT, directory string, generated map[string][]byte
 	})
 	for _, relative := range slices.Concat(staleFiles, staleDirectories) {
 		if err := operations.remove(filepath.Join(directory, filepath.FromSlash(relative))); err != nil {
-			recorder.Fatalf("emittertest: update tree: %v", err)
+			return err
 		}
 	}
 	for _, relative := range slices.Sorted(maps.Keys(generated)) {
 		name := filepath.Join(directory, filepath.FromSlash(relative))
 		if err := operations.mkdirAll(filepath.Dir(name), 0o755); err != nil {
-			recorder.Fatalf("emittertest: update tree: %v", err)
+			return err
 		}
 		if err := operations.writeFile(name, generated[relative], 0o644); err != nil {
-			recorder.Fatalf("emittertest: update tree: %v", err)
+			return err
 		}
 	}
+	return nil
 }

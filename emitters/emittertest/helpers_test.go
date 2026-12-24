@@ -11,47 +11,25 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// abort is what spyT.Fatalf panics with, so a test can tell the abort
-// of a failed test from a fault in the helper under test.
-type abort struct{}
-
-// spyT records what a helper reports. Fatalf aborts the helper by
-// panicking with abort, which runOn recovers, so the code after the call does
-// not run, as under *testing.T. Both failures mark it failed, and failed can be
-// set before the call.
-type spyT struct {
-	fatalf      []string
-	errorf      []string
+// stubT is a test that records what Bind and CompareTree report to it. Its
+// Fatalf returns, since neither does anything after one. A caller sets failed
+// for a test that has already failed.
+type stubT struct {
+	fatals      []string
+	errors      []string
 	helperCalls int
 	failed      bool
 }
 
-func (r *spyT) Helper()      { r.helperCalls++ }
-func (r *spyT) Failed() bool { return r.failed }
+func (s *stubT) Helper()      { s.helperCalls++ }
+func (s *stubT) Failed() bool { return s.failed }
 
-func (r *spyT) Fatalf(format string, arguments ...any) {
-	r.fatalf = append(r.fatalf, fmt.Sprintf(format, arguments...))
-	r.failed = true
-	panic(abort{})
+func (s *stubT) Fatalf(format string, arguments ...any) {
+	s.fatals = append(s.fatals, fmt.Sprintf(format, arguments...))
 }
 
-func (r *spyT) Errorf(format string, arguments ...any) {
-	r.errorf = append(r.errorf, fmt.Sprintf(format, arguments...))
-	r.failed = true
-}
-
-// runOn calls helper and reports whether it aborted through spyT.Fatalf.
-func runOn(helper func()) (aborted bool) {
-	defer func() {
-		if recovered := recover(); recovered != nil {
-			if _, isAbort := recovered.(abort); !isAbort {
-				panic(recovered)
-			}
-			aborted = true
-		}
-	}()
-	helper()
-	return false
+func (s *stubT) Errorf(format string, arguments ...any) {
+	s.errors = append(s.errors, fmt.Sprintf(format, arguments...))
 }
 
 // setUpdate sets -update, which irtest declares, to on until the test ends.

@@ -207,12 +207,12 @@ func TestBind_FailsTheTestWhereTheRegistryRefuses(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			recorder := &spyT{}
-			require.True(t, runOn(func() { emittertest.BindOn(recorder, tc.fake, []byte(tc.raw)) }))
-			require.Len(t, recorder.fatalf, 1)
-			assert.Contains(t, recorder.fatalf[0], "emittertest: bind: ")
-			assert.Contains(t, recorder.fatalf[0], tc.want)
-			assert.Positive(t, recorder.helperCalls)
+			recorder := &stubT{}
+			assert.Zero(t, emittertest.BindOn(recorder, tc.fake, []byte(tc.raw)))
+			require.Len(t, recorder.fatals, 1)
+			assert.Contains(t, recorder.fatals[0], "emittertest: bind: ")
+			assert.Contains(t, recorder.fatals[0], tc.want)
+			assert.Equal(t, 1, recorder.helperCalls)
 		})
 	}
 }

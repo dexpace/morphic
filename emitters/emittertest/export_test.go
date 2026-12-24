@@ -11,6 +11,9 @@ var BindOn = bind
 // CompareTreeOn is compareTree, for the external tests.
 var CompareTreeOn = compareTree
 
+// CompareOrUpdateTree is compareOrUpdateTree, for the external tests.
+var CompareOrUpdateTree = compareOrUpdateTree
+
 // TreeOperations is treeOperations, for the external tests.
 type TreeOperations = treeOperations
 
