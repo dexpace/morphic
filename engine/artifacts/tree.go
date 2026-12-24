@@ -37,26 +37,24 @@ type listedEntry struct {
 	index     int
 }
 
-// newPrunedTree derives the tree from the prunes and droppedEntries, and
-// checks each removal-candidate directory and each directory at a write's
-// path. A removal going up from a path passes over a directory already gone
-// and ends at anything that is no directory, a file in a directory's place
-// among them.
-func newPrunedTree(snapshot *snapshot, prunes, droppedEntries, writes []string) *prunedTree {
+// newPrunedTree derives the tree from the prunes, each a file, and the
+// droppedEntries, and checks each removal-candidate directory and each
+// directory at a write's path. A removal going up from a path passes over a
+// directory already gone and ends at anything that is no directory, a file in
+// a directory's place among them.
+func newPrunedTree(onDisk *snapshot, prunes, droppedEntries, writes []string) *prunedTree {
 	tree := &prunedTree{
 		files:             make(map[listedEntry]bool),
 		removalCandidates: make(map[*listing]bool),
 		emptied:           make(map[*listing]bool),
 	}
 	for _, requestedPath := range prunes {
-		pruned := snapshot.resolve(requestedPath)
-		if pruned.kind == kindFile {
-			tree.files[listedEntry{directory: pruned.parent, index: pruned.index}] = true
-		}
+		pruned := onDisk.resolve(requestedPath)
+		tree.files[listedEntry{directory: pruned.parent, index: pruned.index}] = true
 		tree.markAncestors(pruned)
 	}
 	for _, requestedPath := range droppedEntries {
-		removed := snapshot.resolve(requestedPath)
+		removed := onDisk.resolve(requestedPath)
 		if removed.directory != nil {
 			tree.removalCandidates[removed.directory] = true
 		}
@@ -64,7 +62,7 @@ func newPrunedTree(snapshot *snapshot, prunes, droppedEntries, writes []string) 
 	}
 	checked := slices.Collect(maps.Keys(tree.removalCandidates))
 	for _, requestedPath := range writes {
-		if directory := snapshot.resolve(requestedPath).directory; directory != nil {
+		if directory := onDisk.resolve(requestedPath).directory; directory != nil {
 			checked = append(checked, directory)
 		}
 	}

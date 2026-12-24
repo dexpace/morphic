@@ -17,10 +17,10 @@ type generatedArtifact struct {
 	header emitters.HeaderPlacement
 }
 
-// rewrites reports whether the plan writes requestedPath or finds it up to
-// date, so what exists there once the run is cut is what planning read or the
-// new artifact.
-func (r *reconciler) rewrites(requestedPath string) bool {
+// willHoldArtifact reports whether requestedPath holds the generation's
+// artifact once the plan is applied, written or up to date already, so what
+// exists there once the run is cut is what planning read or the artifact.
+func (r *reconciler) willHoldArtifact(requestedPath string) bool {
 	_, written := r.writes[requestedPath]
 	return written || r.upToDate[requestedPath]
 }
@@ -353,11 +353,11 @@ func (r *reconciler) removeEmptyCollidingDirectories() {
 // emptyDirectoriesFound returns each empty directory existing at a folded path
 // a generated or tracked path passes through, by its storedPath, under that
 // fold.
-func emptyDirectoriesFound(snapshot *snapshot) map[string][]string {
+func emptyDirectoriesFound(onDisk *snapshot) map[string][]string {
 	empty := make(map[string][]string)
-	for key, entries := range snapshot.entriesByFoldKey {
+	for key, entries := range onDisk.entriesByFoldKey {
 		for _, found := range entries {
-			if found.kind == kindDirectory && len(snapshot.resolve(found.storedPath).directory.entries) == 0 {
+			if found.kind == kindDirectory && len(onDisk.resolve(found.storedPath).directory.entries) == 0 {
 				empty[key] = append(empty[key], found.storedPath)
 			}
 		}
@@ -371,7 +371,7 @@ func emptyDirectoriesFound(snapshot *snapshot) map[string][]string {
 // every colliding directory. Each path is folded once, and a prefix's fold is
 // a slice of the path's, looked up only where its length is one of empty's: a
 // set of every prefix costs a path's depth times its bytes.
-func canonicallyEquivalentDirectories(snapshot *snapshot, fold segmentFolder, paths []string, empty map[string][]string) map[string]bool {
+func canonicallyEquivalentDirectories(onDisk *snapshot, fold segmentFolder, paths []string, empty map[string][]string) map[string]bool {
 	lengths := make(map[int]bool, len(empty))
 	for key := range empty {
 		lengths[len(key)] = true
@@ -387,7 +387,7 @@ func canonicallyEquivalentDirectories(snapshot *snapshot, fold segmentFolder, pa
 				continue
 			}
 			resolved[prefix] = true
-			if directory := snapshot.resolve(prefix); directory.canonicallyEquivalent {
+			if directory := onDisk.resolve(prefix); directory.canonicallyEquivalent {
 				equivalent[directory.storedPath] = true
 			}
 		}

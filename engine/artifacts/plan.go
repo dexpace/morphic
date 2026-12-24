@@ -359,7 +359,7 @@ func pendingRecord(reconciled *reconciler, prior *manifest.Manifest, pending *ma
 		digests.add(trackedPath, digest)
 	}
 	for trackedPath := range reconciled.generated {
-		if reconciled.rewrites(trackedPath) {
+		if reconciled.willHoldArtifact(trackedPath) {
 			if seen := reconciled.observed[trackedPath]; seen.kind == kindFile {
 				digests.add(trackedPath, seen.digest)
 			}
@@ -368,7 +368,7 @@ func pendingRecord(reconciled *reconciler, prior *manifest.Manifest, pending *ma
 	}
 	pendingManifest := manifest.Pending{Schema: manifest.Schema, Target: string(target), Known: make(map[string][]string)}
 	if pending != nil {
-		digests.carry(reconciled.rewrites, pending)
+		digests.carry(pending, reconciled.willHoldArtifact)
 	}
 	for trackedPath, known := range digests {
 		pendingManifest.Known[trackedPath] = slices.Sorted(maps.Keys(known))
@@ -387,10 +387,11 @@ func (d digestSets) add(trackedPath, digest string) {
 	d[trackedPath][digest] = true
 }
 
-// carry adds each digest pending records at a path the plan does not rewrite.
-func (d digestSets) carry(rewrites func(string) bool, pending *manifest.Pending) {
+// carry adds each digest pending records at a path that will not hold the
+// generation's artifact once the plan is applied.
+func (d digestSets) carry(pending *manifest.Pending, willHoldArtifact func(string) bool) {
 	for trackedPath, recorded := range pending.Known {
-		if rewrites(trackedPath) {
+		if willHoldArtifact(trackedPath) {
 			continue
 		}
 		for _, digest := range recorded {
@@ -404,11 +405,11 @@ func (d digestSets) carry(rewrites func(string) bool, pending *manifest.Pending)
 // A directory gone by then is left out, its removal a change in the one that
 // held it, and so is anything else in a directory's place, a symlink or a FIFO
 // among them, which syncing would open.
-func directoriesAbove(snapshot *snapshot, paths iter.Seq[string]) []string {
+func directoriesAbove(onDisk *snapshot, paths iter.Seq[string]) []string {
 	seen := make(map[*listing]bool)
 	var directories []string
 	for requestedPath := range paths {
-		for directory := snapshot.resolve(requestedPath).parent; directory != nil && !seen[directory]; directory = directory.parent {
+		for directory := onDisk.resolve(requestedPath).parent; directory != nil && !seen[directory]; directory = directory.parent {
 			seen[directory] = true
 			directories = append(directories, fsName(directory.storedPath))
 		}
@@ -442,7 +443,7 @@ func planFindings(root string, target emitters.TargetKey, first bool, reconciled
 		found = append(found, newFinding("", ir.SeverityInfo, CodeFirstGeneration, fmt.Sprintf(
 			"the output root %s holds no manifest, so target %q generates there for the first time", pathquote.Quote(root), target)))
 	}
-	for _, editedPath := range sortedCopy(reconciled.edited) {
+	for _, editedPath := range reconciled.edited {
 		found = append(found, newFinding(editedPath, ir.SeverityWarning, CodeFileEdited, fmt.Sprintf(
 			"%s under the output root %s was edited by its owner, so it is kept as it is, neither written nor pruned", pathquote.Quote(editedPath), pathquote.Quote(root))))
 	}

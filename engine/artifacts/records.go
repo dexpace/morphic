@@ -118,9 +118,9 @@ func readBoundedFile(ctx context.Context, fsys rootFS, name string) (raw []byte,
 // decodeReservedFiles decodes the manifest and the pending manifest, returning
 // the error finding each draws
 // (docs/emitters/write-integrate.md#what-the-manifest-records), and refuses a
-// directory or a symlink at the pending manifest's temporary name, which the
-// pending manifest's own write would meet after the verdict.
-func decodeReservedFiles(root string, target emitters.TargetKey, reserved reservedFiles) (*manifest.Manifest, *manifest.Pending, []ir.Diagnostic) {
+// directory or a symlink at the temporary name both are written through, which
+// those writes would meet after the verdict.
+func decodeReservedFiles(root string, target emitters.TargetKey, reserved reservedFiles) (prior *manifest.Manifest, pending *manifest.Pending, findings []ir.Diagnostic) {
 	var refusals []placedFinding
 	refuse := func(name, code, why string) {
 		refusals = append(refusals, newFinding(name, ir.SeverityError, code, fmt.Sprintf(
@@ -128,25 +128,23 @@ func decodeReservedFiles(root string, target emitters.TargetKey, reserved reserv
 	}
 	// A reserved file that is no file, or too long, holds no bytes to decode,
 	// and refuseReservedFile says so before it reads the decoding's error.
-	prior, err := manifest.Decode(reserved.manifest.raw)
-	refuseReservedFile(manifest.FileName, reserved.manifest, err, prior.Target, target, refuse)
-	pending, err := manifest.DecodePending(reserved.pending.raw)
-	refuseReservedFile(manifest.PendingName, reserved.pending, err, pending.Target, target, refuse)
+	decodedManifest, err := manifest.Decode(reserved.manifest.raw)
+	refuseReservedFile(manifest.FileName, reserved.manifest, err, decodedManifest.Target, target, refuse)
+	decodedPending, err := manifest.DecodePending(reserved.pending.raw)
+	refuseReservedFile(manifest.PendingName, reserved.pending, err, decodedPending.Target, target, refuse)
 	if reserved.temporary.kind != kindNone && reserved.temporary.kind != kindFile {
 		refuse(manifest.PendingTemporaryName, CodeManifestUnreadable, "cannot be read: it is "+kindName(reserved.temporary.kind))
 	}
 	if len(refusals) > 0 {
 		return nil, nil, sortFindings(refusals)
 	}
-	var priorAt *manifest.Manifest
 	if reserved.manifest.kind == kindFile {
-		priorAt = &prior
+		prior = &decodedManifest
 	}
-	var pendingAt *manifest.Pending
 	if reserved.pending.kind == kindFile {
-		pendingAt = &pending
+		pending = &decodedPending
 	}
-	return priorAt, pendingAt, nil
+	return prior, pending, nil
 }
 
 // refuseReservedFile refuses what exists at the reserved name, found and
