@@ -25,6 +25,10 @@ const (
 	// PendingTemporaryName is the fixed temporary file through which
 	// [PendingName] is replaced atomically.
 	PendingTemporaryName = ".morphic.manifest.pending.json.tmp"
+	// TemporaryName is the fixed name of the temporary file through which each
+	// generated file is replaced atomically, in the file's own directory. No
+	// path in either manifest holds it, at any depth.
+	TemporaryName = ".morphic.tmp"
 )
 
 // ErrNewerSchema is wrapped when decoding a manifest or pending manifest whose

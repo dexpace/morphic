@@ -266,7 +266,9 @@ throughout these documents.
     that spell one directory two ways, `Models/a.go` beside `models/b.go` and beside
     `models/sub/b.go`; a decomposed `é` directory beside a composed `é`, a file or a directory; one
     that is, in upper case, the manifest's own, its pending twin's or that one's temporary file's,
-    or lies under any of them; at a directory, where the rule on a file's name cannot answer for it,
+    or lies under any of them; one holding `.morphic.tmp` in a segment, at the root and below it, as
+    a file and as a directory, in any letter case; at a directory, where the rule on a file's name
+    cannot answer for it,
     a segment of 86 three-byte characters, 258 bytes, where one of 85 is admitted, one holding an
     unassigned code point or a noncharacter, where a private-use one is admitted, and one of 31
     marks in a row, where 30 is admitted, and 85 conjoining vowels, of class zero, are; each Windows
@@ -283,8 +285,8 @@ throughout these documents.
     `TestGenerate_AdmitsWhatThePathRulesAllow` admits each row above said to be admitted.
     `TestCheckPath_Refuses` and `TestCheckPath_Admits` hold `manifest.CheckPath` itself, `nul` and
     `C:/a` admitted on every host, and `TestCheckPath_AgreesWithIsLocalOnThisHost` holds it to
-    `filepath.IsLocal` on the host the gate runs on, over their rows that are clean, are not `.`,
-    hold no `\` and name no manifest file.
+    `filepath.IsLocal` on the host the gate runs on, over their rows that are clean, are not `.`
+    and hold neither `\` nor a reserved name.
     `TestMaxFileNameBytes_LeavesRoomForATemporaryName` holds
     a dot, a name of `manifest.MaxFileNameBytes` and 19 digits to one segment.
     `TestMarked_ReadsThePlacementsLine` holds `HeaderPlacement.Marked` to its line: `first-line`

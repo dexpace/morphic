@@ -107,10 +107,18 @@ func refusedCharacterCases() []pathRuleCase {
 }
 
 // reservedNameCases returns, for each name the manifest reserves, a case
-// writing it in upper case, and one writing it as a directory.
+// writing it in upper case, and one writing it as a directory, and the same of
+// the temporary file's name at the root and below it.
 func reservedNameCases() []pathRuleCase {
 	names := []string{manifest.FileName, manifest.PendingName, manifest.PendingTemporaryName}
-	cases := make([]pathRuleCase, 0, 2*len(names))
+	const temporaryRule = "uses the reserved temporary file name .morphic.tmp"
+	var cases []pathRuleCase
+	for _, reserved := range []string{
+		manifest.TemporaryName, ".MORPHIC.TMP", "models/deep/" + manifest.TemporaryName, "models/.Morphic.Tmp/x.go",
+	} {
+		cases = append(cases, pathRuleCase{name: "the temporary file at " + reserved, paths: []string{reserved}, wholePath: true,
+			words: []string{atPath(0, reserved), temporaryRule}})
+	}
 	for _, name := range names {
 		upper, directory := strings.ToUpper(name), name+"/x.go"
 		cases = append(cases,
@@ -311,8 +319,8 @@ func segmentBytes(paths []string) int {
 // depths d, 2d and 4d, so linear. Folding ancestors whole, refolding earlier
 // paths, or slicing a folded path's prefixes reddens it. It is blind to work
 // handing that fold nothing: a scan of children kept in a slice, and a fold
-// called directly, as manifest.CheckPath folds a first segment of at most 136
-// bytes. A change that skips refolding a byte-equal segment updates it.
+// called directly, as manifest.CheckPath folds a short segment a reserved name
+// may match. A change that skips refolding a byte-equal segment updates it.
 func TestCheckPaths_FoldsEachSegmentOnce(t *testing.T) {
 	t.Parallel()
 	const (

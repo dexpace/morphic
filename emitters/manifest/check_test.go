@@ -20,9 +20,14 @@ import (
 	"github.com/dexpace/morphic/pathquote"
 )
 
-// reservedNameRule is what CheckPath says of a path whose first segment folds
-// to a reserved manifest name.
-const reservedNameRule = "uses a reserved manifest name"
+const (
+	// reservedNameRule is what CheckPath says of a path whose first segment
+	// folds to a reserved manifest name.
+	reservedNameRule = "uses a reserved manifest name"
+	// temporaryNameRule is what CheckPath says of a path any segment of which
+	// folds to the reserved temporary file name.
+	temporaryNameRule = "uses the reserved temporary file name .morphic.tmp"
+)
 
 // refusedPath is a path CheckPath refuses and the rule its error names.
 type refusedPath struct {
@@ -47,6 +52,10 @@ func refusedPaths() []refusedPath {
 		{name: "under the manifest in capitals", path: "MORPHIC.MANIFEST.JSON/x", rule: reservedNameRule},
 		{name: "pending manifest", path: "morphic.manifest.pending.json", rule: reservedNameRule},
 		{name: "pending temporary file", path: ".morphic.manifest.pending.json.tmp", rule: reservedNameRule},
+		{name: "temporary file", path: ".morphic.tmp", rule: temporaryNameRule},
+		{name: "temporary file below the root, in capitals", path: "models/deep/.MORPHIC.TMP", rule: temporaryNameRule},
+		{name: "temporary file as a directory", path: "models/.Morphic.tmp/a.go", rule: temporaryNameRule},
+		{name: "temporary file with a dotless i", path: "a/.morph\u0131c.tmp", rule: temporaryNameRule},
 	}
 }
 
@@ -56,6 +65,7 @@ func admittedPaths() []namedString {
 		{name: "two segments", value: "a/b.go"},
 		{name: "two dots before a name", value: "..a"},
 		{name: "two dots inside a segment", value: "a..b/c"},
+		{name: "names beginning and ending as the temporary file's", value: ".morphic.tmp2/x.morphic.tmp"},
 	}
 }
 
@@ -93,7 +103,7 @@ func TestCheckPath_Admits(t *testing.T) {
 
 // TestCheckPath_AgreesWithIsLocalOnThisHost holds CheckPath's lexical rule to
 // filepath.IsLocal over the rows of both tests above that are clean, hold no
-// backslash, are not "." and name no reserved manifest file, which leaves
+// backslash, are not "." and hold no reserved name, which leaves
 // IsLocal alone to decide. IsLocal reads the host's syntax, so the rows of
 // windowsSyntaxPaths, which CheckPath admits by design and IsLocal refuses on
 // Windows, are left out there; generation does not run on Windows
@@ -102,7 +112,7 @@ func TestCheckPath_AgreesWithIsLocalOnThisHost(t *testing.T) {
 	t.Parallel()
 	candidates := make([]string, 0, len(refusedPaths())+len(admittedPaths())+len(windowsSyntaxPaths()))
 	for _, row := range refusedPaths() {
-		if row.rule != reservedNameRule {
+		if row.rule != reservedNameRule && row.rule != temporaryNameRule {
 			candidates = append(candidates, row.path)
 		}
 	}

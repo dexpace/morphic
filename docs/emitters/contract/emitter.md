@@ -322,11 +322,12 @@ with a zero `Generation`, one it finds broken:
    rules](../emit/rules.md):
    - the path sorts at or after the one before it, by bytes;
    - `manifest.CheckPath` admits it: forward-slashed, clean, local by a rule that reads the string
-     alone and so answers alike on every host, naming a file, and neither the manifest's own nor
-     under it, by the fold;
+     alone and so answers alike on every host, naming a file, neither the manifest's own nor under
+     it, by the fold, and with no segment that folds to `manifest.TemporaryName`;
    - each of its segments is one `pathfold.Portable` admits, checked before the tree folds any of
-     them, though `manifest.CheckPath` has by then folded a first segment short enough to spell a
-     reserved name, whatever it holds, to compare it with those names;
+     them, though `manifest.CheckPath` has by then folded a first segment, and one that begins with
+     a dot, each short enough to spell a reserved name, whatever it holds, to compare it with those
+     names;
    - its segments take their place in one tree of the paths' segments, keyed by the path fold: each
      directory meets no file there and is spelled as the paths before spelled it, then the file's
      own name is at most `manifest.MaxFileNameBytes`, 235 bytes, and folds as no file or directory
@@ -501,11 +502,11 @@ the document, which determines it.
   on a file system that ignores case, as macOS's and Windows' do by default. So each label, in
   `Document.Versions` order, names its directory where that folds as no directory an earlier label
   took, and otherwise the label followed by `-` and the lowest number, `2` up, that does not: `v1`,
-  `V1` and `V1-2` write under `v1`, `V1-2` and `V1-2-2`. The manifest's three names are taken
-  before the first label, so a label `morphic.manifest.json` writes under `morphic.manifest.json-2`:
-  an artifact at any of them, or under one, is a breach of its target's ([emit
-  rules](../emit/rules.md)), and the label, which the document chose and no target, would else fail
-  every valid run that writes it. Every run reads `Document.Versions` whole,
+  `V1` and `V1-2` write under `v1`, `V1-2` and `V1-2-2`. The manifest's three names and
+  `manifest.TemporaryName` are taken before the first label, so a label `morphic.manifest.json`
+  writes under `morphic.manifest.json-2`: an artifact at any of them, or under one, is a breach of
+  its target's ([emit rules](../emit/rules.md)), and the label, which the document chose and no
+  target, would else fail every valid run that writes it. Every run reads `Document.Versions` whole,
   so each derives the same directories; a version added after the others moves none, and one removed
   can return a later label to its own name. A set of the folded directories taken, each base holding
   the next number to try, keeps this linear in the labels. Each directory so named, its suffix

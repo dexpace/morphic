@@ -167,16 +167,21 @@ func checkPendingTemporaryFiles(temporaryFiles []string, known map[string][]stri
 // the path and a rule it breaks (docs/emitters/emit/rules.md). The rules read
 // the string alone, so the verdict is the same on every host: the path holds
 // no backslash, is clean ([path.Clean] leaves it as written), is not ".", does
-// not start with "/", is not ".." and does not start with "../", and its first
-// segment does not fold to a reserved manifest name. A path a generation writes
-// must pass it and also hold each segment to [pathfold.Portable] and its file
-// name to [MaxFileNameBytes].
+// not start with "/", is not ".." and does not start with "../", its first
+// segment does not fold to a reserved manifest name, and no segment folds to
+// [TemporaryName]. A path a generation writes must pass it and also hold each
+// segment to [pathfold.Portable] and its file name to [MaxFileNameBytes].
 func CheckPath(listedPath string) error {
 	if err := checkLocalPath(listedPath); err != nil {
 		return err
 	}
 	if isReservedPath(listedPath) {
 		return fmt.Errorf("path %s uses a reserved manifest name", pathquote.Quote(listedPath))
+	}
+	for segment := range strings.SplitSeq(listedPath, "/") {
+		if isTemporaryName(segment) {
+			return fmt.Errorf("path %s uses the reserved temporary file name %s", pathquote.Quote(listedPath), TemporaryName)
+		}
 	}
 	return nil
 }
@@ -209,6 +214,14 @@ func isReservedPath(listedPath string) bool {
 	// so only the listed segment is folded.
 	folded := pathfold.Fold(first)
 	return folded == FileName || folded == PendingName || folded == PendingTemporaryName
+}
+
+// isTemporaryName reports whether segment folds to TemporaryName. A fold
+// begins with a dot only where what it folds does
+// (TestFold_BeginsWithADotOnlyWhereANameDoes), so no other segment is folded:
+// folding each one doubles what decoding a manifest costs.
+func isTemporaryName(segment string) bool {
+	return strings.HasPrefix(segment, ".") && len(segment) <= maxReservedSpellingBytes && pathfold.Fold(segment) == TemporaryName
 }
 
 func checkDigest(listedPath, digest string) error {

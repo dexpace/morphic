@@ -66,6 +66,14 @@ the tree the rule exists to prevent.
   rules](../contract/emitter.md#contract-rules-the-type-system-and-tests-enforce)), and the docs
   route plan refuses a page routed there as its own finding
   ([docs](../docs-and-mock.md#routes-and-links)).
+- **No path holds the temporary file's name.** The engine writes each file through `.morphic.tmp`
+  (`manifest.TemporaryName`), a temporary file in the file's own directory ([write /
+  integrate](../write-integrate.md#every-write-is-planned-before-the-verdict)). An artifact path any
+  segment of which folds to that name, its file's or a directory's, at any depth, is a breach: a
+  write into the same directory would meet it, after the run's verdict. A manifest or pending
+  manifest recording such a path is refused as it is decoded, by the same comparison. No valid
+  document leads a target there: a snapshot label takes a directory other than it, as it does the
+  manifest's names, and the docs route plan refuses a page routed there.
 - **The path fold.** Two paths are one where their folds are equal, and a string's fold
   (`pathfold.Fold`, the one implementation the engine, the contract, naming and the manifest compare
   by) is its canonical decomposition (NFD) with each character upper-cased by its simple mapping,

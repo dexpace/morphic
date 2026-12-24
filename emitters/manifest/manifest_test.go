@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
@@ -537,37 +538,55 @@ func reservedSpellings() []namedString {
 		{name: "pending temporary file with two long s", value: ".morphic.manife\u017ft.pending.j\u017fon.tmp"},
 		{name: "manifest with an st ligature", value: "morphic.manife\ufb06.json"},
 		{name: "pending temporary file with dotless i and long s", value: ".morph\u0131c.man\u0131fe\u017ft.pend\u0131ng.j\u017fon.tmp"},
+		{name: "temporary file in capitals", value: ".MORPHIC.TMP"},
+		{name: "temporary file below the root", value: "models/deep/.morphic.tmp"},
+		{name: "temporary file as a directory below the root", value: "models/.Morph\u0131c.tmp/a.go"},
 	}
 }
 
-// TestDecode_AllocatesAtMostTwiceALongFirstSegment decodes a manifest whose
-// one path is 1 MiB of combining marks, which the reserved-name check would
-// fold were its length not bounded, and holds what the decode allocates to
-// twice the input, the fewest of three runs. It does not run in parallel,
-// since the count is process-wide.
-func TestDecode_AllocatesAtMostTwiceALongFirstSegment(t *testing.T) {
+// TestDecode_AllocatesAtMostTwiceALongSegment decodes a manifest whose one
+// path is 1 MiB of combining marks, and one where they follow a dot below the
+// root, each of which a reserved-name check would fold were its length not
+// bounded, and holds what the decode allocates to twice the input, the fewest
+// of three runs. It does not run in parallel, since the count is process-wide.
+func TestDecode_AllocatesAtMostTwiceALongSegment(t *testing.T) {
 	previous := runtime.GOMAXPROCS(1)
 	t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
-	raw := []byte(`{"schema":1,"target":"go","options":1,"inputs":{"doc":"d","plan":"p","emitter":"e","config":"c"},` +
-		`"files":[{"path":"` + strings.Repeat("\u0301", 1<<19) + `","digest":"` + digestAlpha + `"}]}`)
-	fewest := uint64(math.MaxUint64)
-	for range 3 {
-		var before, after runtime.MemStats
-		runtime.ReadMemStats(&before)
-		_, err := manifest.Decode(raw)
-		runtime.ReadMemStats(&after)
-		require.NoError(t, err)
-		fewest = min(fewest, after.TotalAlloc-before.TotalAlloc)
+	for _, prefix := range []string{"", "a/."} {
+		raw := []byte(`{"schema":1,"target":"go","options":1,"inputs":{"doc":"d","plan":"p","emitter":"e","config":"c"},` +
+			`"files":[{"path":"` + prefix + strings.Repeat("\u0301", 1<<19) + `","digest":"` + digestAlpha + `"}]}`)
+		fewest := uint64(math.MaxUint64)
+		for range 3 {
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			_, err := manifest.Decode(raw)
+			runtime.ReadMemStats(&after)
+			require.NoError(t, err)
+			fewest = min(fewest, after.TotalAlloc-before.TotalAlloc)
+		}
+		assert.LessOrEqual(t, fewest, uint64(2*len(raw)), "bytes allocated decoding %d bytes of marks after %q", len(raw), prefix)
 	}
-	assert.LessOrEqual(t, fewest, uint64(2*len(raw)), "bytes allocated decoding %d bytes", len(raw))
 }
 
 // TestFold_LeavesEachReservedNameAsWritten pins that each reserved name is its
 // own fold, which comparing a path's fold to the name alone relies on.
 func TestFold_LeavesEachReservedNameAsWritten(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{manifest.FileName, manifest.PendingName, manifest.PendingTemporaryName} {
+	for _, name := range []string{manifest.FileName, manifest.PendingName, manifest.PendingTemporaryName, manifest.TemporaryName} {
 		assert.Equal(t, name, pathfold.Fold(name))
+	}
+}
+
+// TestFold_BeginsWithADotOnlyWhereANameDoes holds the fold of every character
+// but a dot to beginning otherwise, which not folding a segment that begins
+// with none relies on: a fold orders marks among themselves alone, so what a
+// name's fold begins with is what its first character's does.
+func TestFold_BeginsWithADotOnlyWhereANameDoes(t *testing.T) {
+	t.Parallel()
+	for character := range unicode.MaxRune + 1 {
+		if character != '.' && strings.HasPrefix(pathfold.Fold(string(character)), ".") {
+			t.Errorf("%U folds to a name beginning with a dot", character)
+		}
 	}
 }
 
