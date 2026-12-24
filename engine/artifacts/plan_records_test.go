@@ -14,6 +14,7 @@ import (
 
 	"github.com/dexpace/morphic/emitters/manifest"
 	"github.com/dexpace/morphic/engine/artifacts"
+	"github.com/dexpace/morphic/ir"
 )
 
 // TestPlan_RecordsWhatTheRootHoldsOnceApplied holds the manifest a plan
@@ -219,18 +220,25 @@ func TestPlan_NamesWhatStandsInAWritesWay(t *testing.T) {
 	const decomposed = "cafe\u0301"
 	for _, tc := range []struct {
 		name, held, onDisk, inTheWay string
+		// edited marks the held path as a tracked file its owner edited.
+		edited bool
 	}{
-		{"a file under another spelling", "README.md", "readme.md", "readme.md"},
-		{"a directory under another spelling of one passed through", "models/user.go", "Models/x.txt", "Models"},
-		{"a directory in another normalization", "caf\u00e9/x.go", decomposed + "/notes.txt", decomposed},
-		{"a file at the held path", "a.go", "a.go", ""},
+		{"a file under another spelling", "README.md", "readme.md", "readme.md", false},
+		{"a directory under another spelling of one passed through", "models/user.go", "Models/x.txt", "Models", false},
+		{"a directory in another normalization", "caf\u00e9/x.go", decomposed + "/notes.txt", decomposed, false},
+		{"a directory at a colliding path, beside an edited file", "user.go", "User.go/x.txt", "User.go", true},
+		{"a file at the held path", "a.go", "a.go", "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			memory := newFakeMemoryVolume(false)
 			memory.put(tc.onDisk, "mine")
+			if tc.edited {
+				memory.put(tc.held, "edited").put(manifest.PendingName, pendingOf(t, map[string][]string{tc.held: {marked("1")}}))
+			}
 			_, findings := planOn(t, memory, generationHolding(map[string]string{tc.held: "1"}))
-			require.Len(t, findings, 2)
+			findings = slices.DeleteFunc(findings, func(finding ir.Diagnostic) bool { return finding.Severity != ir.SeverityError })
+			require.Len(t, findings, 1)
 			want := "writing " + strconv.Quote(tc.held) + ` under the output root "/sdk" would overwrite or pass through `
 			if tc.inTheWay == "" {
 				want += "what its owner holds there"
@@ -238,8 +246,8 @@ func TestPlan_NamesWhatStandsInAWritesWay(t *testing.T) {
 				want += strconv.Quote(tc.inTheWay) + ", which its owner holds there"
 			}
 			want += ", so nothing is written to the root; move or remove it to let the target write there"
-			assert.Equal(t, artifacts.CodeArtifactWouldOverwrite, findings[1].Code)
-			assert.Equal(t, want, findings[1].Message)
+			assert.Equal(t, artifacts.CodeArtifactWouldOverwrite, findings[0].Code)
+			assert.Equal(t, want, findings[0].Message)
 		})
 	}
 }

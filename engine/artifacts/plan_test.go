@@ -329,6 +329,22 @@ func spellingScenarios() []scenario {
 				memory.directory("Setup.kt")
 			},
 			held: generationHolding(map[string]string{"SetUp.kt": "1"}), want: outcome{Dropped: []string{"Setup.kt"}}},
+		{name: "an owner's edit beside an empty directory at a colliding path is kept",
+			root: func(t *testing.T, memory *fakeMemoryVolume) {
+				t.Helper()
+				rootListing(map[string]string{"models/user.go": one}, map[string]string{"models/user.go": "mine"})(t, memory)
+				memory.directory("models/User.go")
+			},
+			held: generationHolding(map[string]string{"models/user.go": "1"}),
+			want: outcome{Kept: []string{"models/user.go"}, Dropped: []string{"models/User.go"}, Findings: []string{fileEdited + "models/user.go"}}},
+		{name: "an owner's edit beside a directory holding anything at a colliding path is refused",
+			root: rootListing(map[string]string{"user.go": one}, map[string]string{"user.go": "mine", "User.go/notes.txt": "mine"}),
+			held: generationHolding(map[string]string{"user.go": "1"}),
+			want: outcome{Findings: []string{wouldOverwrite + "user.go", fileEdited + "user.go"}, Nothing: true}},
+		{name: "an owner's edit beside a generated file at a colliding path is refused",
+			root: rootListing(map[string]string{"user.go": one, "User.go": one}, map[string]string{"user.go": "mine", "User.go": one}),
+			held: generationHolding(map[string]string{"user.go": "1"}),
+			want: outcome{Findings: []string{wouldOverwrite + "user.go"}, Nothing: true}},
 		{name: "a file both listed spellings name is pruned once",
 			root: func(t *testing.T, memory *fakeMemoryVolume) {
 				t.Helper()

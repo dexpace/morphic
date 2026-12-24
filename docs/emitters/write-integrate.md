@@ -319,11 +319,13 @@ the same way.
   hold. Otherwise, if a colliding path holds a file, it is pruned and the generated path is written
   regardless of whether the generated path already resolves to matching bytes, so a generated file
   under an old case variant of its name or ancestor directory is rewritten under the generation's
-  path; if none holds a file, the generated path is reconciled by the table. Where the generation
-  contains none of the group's paths, each tracked path is reconciled by the table, so an edited
-  file is kept under each tracked path that resolves to it: on a case-insensitive volume a user-edited
-  file named by two tracked paths reports `engine/file-edited` for each and keeps both entries,
-  whereas a case-sensitive volume keeps one entry and drops the other.
+  path, and a file its owner edited at the generated path refuses that write as one at a colliding
+  path does; if none holds a file, the generated path is reconciled by the table, so an edited file
+  beside an empty directory at a colliding path is kept with `engine/file-edited`. Where the
+  generation contains none of the group's paths, each tracked path is reconciled by the table, so an
+  edited file is kept under each tracked path that resolves to it: on a case-insensitive volume a
+  user-edited file named by two tracked paths reports `engine/file-edited` for each and keeps both
+  entries, whereas a case-sensitive volume keeps one entry and drops the other.
 - **A blocking file or directory is refused before the verdict.** Any file that stays (user-owned or
   edited), an untracked subdirectory (even empty) under a directory a write needs as a file, or a
   file that stays where a write needs a directory draws `engine/artifact-would-overwrite`. A

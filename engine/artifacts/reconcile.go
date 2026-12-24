@@ -254,25 +254,27 @@ func (r *reconciler) reconcileOrphaned(requestedPath string, recorded recordedDi
 }
 
 // reconcileCollisions reconciles the colliding paths of one generated path,
-// others being the rest: a file under any of them is the generation's where
-// its digest is up to date or recorded, or where it carries the marker and no
-// tracked colliding path resolves to it. Any other file, or a symlink, refuses
-// the write. A file of the generation's under a colliding path is pruned and
-// the generated path written; where none exists, each path is reconciled by
-// the table.
+// others being the rest. A file under any of the others is the generation's
+// where its digest is up to date or recorded, or where it carries the marker
+// and no tracked colliding path resolves to it. Any other file, or a symlink,
+// refuses the write. Where one of the others holds a file, it is pruned and the
+// generated path written, which holds the generated path's own file to the same
+// rule; where none does, each path is reconciled by the table.
 func (r *reconciler) reconcileCollisions(generatedPath string, others []string, recorded recordedDigests, untracked map[string]bool) {
 	resolved := make(map[string]resolution, len(others)+1)
 	trackedAt := make(map[string]bool)
-	paths := append([]string{generatedPath}, others...)
-	for _, requestedPath := range paths {
-		resolved[requestedPath] = r.read(requestedPath)
-		trackedAt[resolved[requestedPath].storedPath] = trackedAt[resolved[requestedPath].storedPath] || r.tracked[requestedPath]
+	for _, requestedPath := range append([]string{generatedPath}, others...) {
+		at := r.read(requestedPath)
+		resolved[requestedPath] = at
+		trackedAt[at.storedPath] = trackedAt[at.storedPath] || r.tracked[requestedPath]
 	}
-	for _, requestedPath := range paths {
-		if at := resolved[requestedPath]; !mayReplace(r.snapshot.files, at, r.generated[generatedPath], recorded, trackedAt[at.storedPath]) {
-			r.refuse(generatedPath, at.storedPath)
-			return
-		}
+	blocks := func(requestedPath string) bool {
+		at := resolved[requestedPath]
+		return !mayReplace(r.snapshot.files, at, r.generated[generatedPath], recorded, trackedAt[at.storedPath])
+	}
+	if index := slices.IndexFunc(others, blocks); index >= 0 {
+		r.refuse(generatedPath, resolved[others[index]].storedPath)
+		return
 	}
 	// A colliding directory refuses the generated path where pruning leaves
 	// it, whether the generated file is written or up to date: the manifest
@@ -283,6 +285,10 @@ func (r *reconciler) reconcileCollisions(generatedPath string, others []string, 
 		}
 	}
 	if slices.ContainsFunc(others, func(requestedPath string) bool { return resolved[requestedPath].kind == kindFile }) {
+		if blocks(generatedPath) {
+			r.refuse(generatedPath, resolved[generatedPath].storedPath)
+			return
+		}
 		r.pruneCollidingFiles(others, resolved)
 		r.write(generatedPath)
 		return
