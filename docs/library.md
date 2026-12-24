@@ -96,9 +96,10 @@ which lead it, while a generating run appends its own findings to `Result.Diagno
 `Result.Findings` holds the same findings as rated, index for index, each with the rule it met;
 `Result.UnusedRules` lists the rules that matched none, where the run ran everything that reports
 their code ([the CLI's rule](cli.md#triage)): a run naming no target lists none of a code only
-generating reports. The rules are applied once the run is in hand, so a cached run is rated by the
-rules of the run it answers. `report.WriteText` renders the findings as
-the CLI's text does, and `report.WriteJSON` as its JSON report.
+generating reports, and a target counts as one that did not run where an error reported for it left
+nothing planned under its root (`WritePlan.Refused`). The rules are applied once the run is in hand,
+so a cached run is rated by the rules of the run it answers. `report.WriteText` renders the findings
+as the CLI's text does, and `report.WriteJSON` as its JSON report.
 
 ## Generating
 

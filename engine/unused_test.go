@@ -4,9 +4,11 @@
 package engine_test
 
 import (
+	"context"
 	"go/constant"
 	"go/types"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -18,6 +20,8 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"github.com/dexpace/morphic/emitters"
+	"github.com/dexpace/morphic/emitters/emittertest"
+	"github.com/dexpace/morphic/emitters/manifest"
 	"github.com/dexpace/morphic/emitters/plan"
 	"github.com/dexpace/morphic/engine"
 	"github.com/dexpace/morphic/engine/artifacts"
@@ -38,7 +42,7 @@ func TestRun_NamesARuleUnusedOnlyWhereAllThatReportsItsCodeRan(t *testing.T) {
 	compile := []string{"openapi/no-such-code", "ir/no-such-code", engine.CodeUnrecognizedFormat, engine.CodeNoCompilerForFormat}
 	generation := []string{project.CodeProjectBehind, emit.CodeTargetSunset, artifacts.CodeFileEdited, "engine/no-such-code",
 		plan.CodePolicyBehind, "emitters/naming/collision", "emitters/no-such-target/code", "emitters/a/nested/code", "emitters/no-target"}
-	targets := []string{"emitters/a/unmet", "emitters/b/unmet", "emitters/hidden/unmet", "emitters/elsewhere/unmet"}
+	targets := []string{"emitters/a/unmet", "emitters/b/unmet", "emitters/hidden/unmet", "emitters/elsewhere/unmet", "emitters/stops/unmet"}
 	rules := rulesOf(slices.Concat(compile, generation, targets)...)
 	spec, compiled := writeSpec(t, testspec.Tiny), &ir.Document{IRVersion: ir.IRVersion}
 	for _, tc := range []struct {
@@ -48,9 +52,14 @@ func TestRun_NamesARuleUnusedOnlyWhereAllThatReportsItsCodeRan(t *testing.T) {
 		document *ir.Document
 		// configured are the targets the project configures, no project where
 		// none is, and named those the run names. "hidden" is a hidden target,
-		// and "elsewhere" one no engine here registers.
+		// "stops" one whose generation an error stops before it holds an
+		// artifact, and "elsewhere" one no engine here registers.
 		configured, named []emitters.TargetKey
-		want              []string
+		// rootOfA holds the files under a's root before the run, by path.
+		rootOfA map[string]string
+		// failOn is the threshold the run is judged at.
+		failOn engine.FailOn
+		want   []string
 	}{
 		{name: "a compile", spec: spec, want: compile},
 		{name: "a compile beside a project", spec: spec, configured: []emitters.TargetKey{"a", "b"}, want: compile},
@@ -74,15 +83,36 @@ func TestRun_NamesARuleUnusedOnlyWhereAllThatReportsItsCodeRan(t *testing.T) {
 		{name: "every target but one no engine here registers", spec: spec,
 			configured: []emitters.TargetKey{"a", "elsewhere"}, named: []emitters.TargetKey{"a"},
 			want: slices.Concat(compile, []string{"emitters/a/unmet"})},
+		{name: "a target an error stopped, which no root was read for", spec: spec, failOn: engine.FailOnNone,
+			configured: []emitters.TargetKey{"stops"}, named: []emitters.TargetKey{"stops"}, want: compile},
+		{name: "a target beside one an error stopped", spec: spec, failOn: engine.FailOnNone,
+			configured: []emitters.TargetKey{"a", "stops"}, named: []emitters.TargetKey{"a", "stops"},
+			want: slices.Concat(compile, []string{"emitters/a/unmet"})},
+		{name: "a root whose manifest cannot be read, beside one that is planned", spec: spec,
+			rootOfA:    map[string]string{manifest.FileName: "{"},
+			configured: []emitters.TargetKey{"a", "b"}, named: []emitters.TargetKey{"a", "b"},
+			want: slices.Concat(compile, []string{"emitters/b/unmet"})},
+		{name: "a root holding a user's file in a write's way", spec: spec, failOn: engine.FailOnNone,
+			rootOfA:    map[string]string{"sdk.go": "package mine\n"},
+			configured: []emitters.TargetKey{"a"}, named: []emitters.TargetKey{"a"}, want: compile},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			hidden := writing("hidden")
 			hidden.Capabilities.Lifecycle = emitters.LifecycleHidden
-			runner := generatingEngine(t, writing("a"), writing("b"), hidden)
-			options := engine.RunOptions{Triage: rules, Targets: tc.named}
+			stops := emittertest.Fake{Key: "stops", Generate: func(context.Context, emitters.EmitterInput) emitters.EmitterOutput {
+				return emitters.EmitterOutput{Diagnostics: []ir.Diagnostic{ir.NewDiagnostic(ir.SeverityError,
+					"emitters/stops/broken", "the formatter failed", ir.Provenance{Source: ir.NoSource})}}
+			}}
+			runner := generatingEngine(t, writing("a"), writing("b"), hidden, stops)
+			options := engine.RunOptions{Triage: rules, Targets: tc.named, FailOn: tc.failOn}
 			if len(tc.configured) > 0 {
 				options.Project = projectOf(t, tc.configured...)
+			}
+			for name, content := range tc.rootOfA {
+				root := options.Project.Targets["a"].Output
+				require.NoError(t, os.MkdirAll(root, 0o755))
+				require.NoError(t, os.WriteFile(filepath.Join(root, name), []byte(content), 0o644))
 			}
 			run := func() (*engine.Result, error) { return runner.Run(t.Context(), tc.spec, options) }
 			if tc.document != nil {

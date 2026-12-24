@@ -187,7 +187,10 @@ rule a run leaves out may still match on a run that does more:
   `emitters/`, or under `engine/` but for `engine/unrecognized-format` and
   `engine/no-compiler-for-format`.
 - A `generate` that ran some of the targets its project configures leaves those out too, but for a
-  code under the `emitters/<target>/` of a target it ran.
+  code under the `emitters/<target>/` of a target it ran. A target counts as one that did not run
+  where an error reported for it left nothing planned under its root, whether or not that failed the
+  run: the error can have ended the target's generation, or the planning of its writes before the
+  root was read.
 - A `generate` that ran every one of them leaves out only a code of another target this build has.
 
 A file accepting each finding a run now draws at a place can start from the run's own report:

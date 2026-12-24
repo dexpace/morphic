@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/dexpace/morphic/engine/artifacts"
 	"github.com/dexpace/morphic/engine/triage"
 	"github.com/dexpace/morphic/ir"
 )
@@ -118,10 +119,11 @@ func (t threshold) verdict(doc *ir.Document, findings []triage.Finding) (bool, e
 // they show unused on res, and its verdict at the plan's threshold as
 // Result.Failed. It returns res, or the error the verdict refused it with.
 //
-// A rule is shown to have outlived its finding only where the run ran all that
-// reports its code (targetRun.unusedRules). A run that produced no document
-// stopped short of most of the findings a rule is written for, so it lists none.
-func (p plan) judge(res *Result) (*Result, error) {
+// writePlans is what the run planned to write, nil before it generates. A rule
+// is shown to have outlived its finding only where the run ran all that reports
+// its code (targetRun.unusedRules). A run that produced no document stopped
+// short of most of the findings a rule is written for, so it lists none.
+func (p plan) judge(res *Result, writePlans []artifacts.WritePlan) (*Result, error) {
 	findings, unmatched := p.rules.Rate(res.Diagnostics)
 	failed, err := p.failOn.verdict(res.Document, findings)
 	if err != nil {
@@ -129,7 +131,7 @@ func (p plan) judge(res *Result) (*Result, error) {
 	}
 	var unused []triage.Rule
 	if res.Document != nil {
-		unused = p.targetRun.unusedRules(unmatched, res.Generations)
+		unused = p.targetRun.unusedRules(unmatched, writePlans)
 	}
 	res.Findings, res.UnusedRules, res.Failed = findings, unused, failed
 	return res, nil

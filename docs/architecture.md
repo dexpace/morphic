@@ -798,11 +798,12 @@ edited, as a line does not. The decisions it rests on:
   takes for an approval.
 - *A rule that matches nothing is reported.* `Result.UnusedRules` lists it on a run that ran all
   that reports its code, so never one of a code only generating reports on a run that generated
-  nothing, nor one of a target's that did not run ([triage](cli.md#triage)), and the CLI names it:
-  unless its pass is off, the finding it was written for has gone, because the spec changed or a
-  later build lowers the construct, and the rule can go too. That is the decay an approval's expiry
-  guards against, found by the run itself; an expiry by date would make one run's verdict depend on
-  the day it ran, and morphic has no release a rule could name.
+  nothing, nor one of a target's that did not run, or that an error stopped
+  ([triage](cli.md#triage)), and the CLI names it: unless its pass is off, the finding it was
+  written for has gone, because the spec changed or a later build lowers the construct, and the rule
+  can go too. That is the decay an approval's expiry guards against, found by the run itself; an
+  expiry by date would make one run's verdict depend on the day it ran, and morphic has no release a
+  rule could name.
 - *Rules are applied after the run, never stored.* `Result.Diagnostics` and the document keep the
   findings as their stages reported them, `Result.Findings` holds them as rated, and the cache keys
   no rule, so a cached run is rated by the rules of the run it answers. The document keeps only the

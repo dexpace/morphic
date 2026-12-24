@@ -15,6 +15,7 @@ import (
 	"syscall"
 
 	"github.com/dexpace/morphic/emitters"
+	"github.com/dexpace/morphic/engine/artifacts"
 	"github.com/dexpace/morphic/engine/emit"
 	"github.com/dexpace/morphic/engine/project"
 	"github.com/dexpace/morphic/engine/triage"
@@ -125,7 +126,7 @@ func (e *Engine) prepareGeneration(ctx context.Context, options RunOptions) (tar
 // diagnostics, in that order, and is judged once more over the whole list; only
 // a passing verdict keeps WritePlans. The document keeps its own findings.
 func (e *Engine) generate(ctx context.Context, result *Result, planValue plan) (*Result, error) {
-	gated, err := planValue.judge(result)
+	gated, err := planValue.judge(result, nil)
 	if err != nil || gated.Failed || !planValue.targetRun.generates {
 		return gated, err
 	}
@@ -140,7 +141,7 @@ func (e *Engine) generate(ctx context.Context, result *Result, planValue plan) (
 	gated.Diagnostics = slices.Concat(gated.Diagnostics, planValue.targetRun.projectDiagnostics,
 		planValue.targetRun.targets.Diagnostics(), generated.Diagnostics, planningDiagnostics)
 	gated.Generations = generated.Generations
-	judged, err := planValue.judge(gated)
+	judged, err := planValue.judge(gated, writePlans)
 	// Every finding joined since the first verdict was held to the severities the
 	// IR declares by what reported it, so no input is known to reach an error
 	// here; one that did would hold no Result to read.
@@ -236,17 +237,21 @@ func asWritten(name string, pending []string) string {
 }
 
 // unusedRules returns the rules of unmatched, those that matched no finding of
-// a run that generated generations, that the run shows unused
+// a run that planned writePlans, that the run shows unused
 // (docs/cli.md#triage): every one of a compile's code; of a code of
 // generation, one a target that ran reports, and, once every target the
-// project configures has run, one no other registered target reports. A rule
-// left out may match on a run that generates more.
-func (t targetRun) unusedRules(unmatched []triage.Rule, generations []emitters.Generation) []triage.Rule {
-	ran := make(map[emitters.TargetKey]bool, len(generations))
-	for _, generation := range generations {
-		ran[generation.Target] = true
+// project configures has run, one no other registered target reports. A target
+// whose plan is refused counts as not run: an error can end its generation, or
+// its planning before the root is read. A rule left out may match on a run
+// that does more.
+func (t targetRun) unusedRules(unmatched []triage.Rule, writePlans []artifacts.WritePlan) []triage.Rule {
+	ran := make(map[emitters.TargetKey]bool, len(writePlans))
+	for _, planned := range writePlans {
+		if !planned.Refused() {
+			ran[planned.Target()] = true
+		}
 	}
-	// A run generates none but targets its project configures, each once.
+	// A run plans none but targets its project configures, each once.
 	everyTargetRan := len(ran) > 0 && len(ran) == len(t.project.Targets)
 
 	var unused []triage.Rule
