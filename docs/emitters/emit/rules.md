@@ -48,21 +48,21 @@ the tree the rule exists to prevent.
   alike are spelled alike, so `Models/a.go` beside `models/b.go` is a breach, as it is beside
   `models/sub/b.go`. A file system that ignores case keeps both files under the spelling written
   first, where the manifest lists the other, and one that does not holds two directories no other
-  volume can. A directory on disk under another spelling is the writer's to judge,
-  where a held path passes through it
+  volume can. A directory on disk that folds as one a generated path passes through, and is spelled
+  otherwise, is the writer's to reconcile
   ([write / integrate](../write-integrate.md#a-file-is-reconciled-by-its-digest)).
 - **No path is the manifest's own.** The engine keeps the generation's manifest at the output root,
   as `morphic.manifest.json`, and while it writes, `morphic.manifest.pending.json` beside it, written
   through `.morphic.manifest.pending.json.tmp` ([write
   / integrate](../write-integrate.md#every-write-is-planned-before-the-verdict)). An artifact at any
   of the three paths, or under one as a directory, compared by the fold, is a breach: the manifest's
-  own writes would meet it, after the run's verdict. A manifest or pending manifest listing such a
-  path is refused as it is decoded, by the same comparison. A listed path is held to no other
-  segment rule: a pending manifest lists what was on disk under another spelling of a held path,
-  which may be longer than a segment the engine writes, and a manifest a build with newer Unicode
-  tables wrote may list a character this build's tables leave unassigned, which `Portable` would
-  refuse. No valid document leads a target there: a snapshot label takes a directory other than any
-  of the three names ([contract
+  own writes would meet it, after the run's verdict. A manifest or pending manifest recording such a
+  path is refused as it is decoded, by the same comparison. A recorded path is held to no other
+  segment rule than this and the next: a pending manifest records what was on disk at a path that
+  collides with a generated one, which may be longer than a segment the engine writes, and a
+  manifest a build with newer Unicode tables wrote may record a character this build's tables leave
+  unassigned, which `Portable` would refuse. No valid document leads a target there: a snapshot
+  label takes a directory other than any of the three names ([contract
   rules](../contract/emitter.md#contract-rules-the-type-system-and-tests-enforce)), and the docs
   route plan refuses a page routed there as its own finding
   ([docs](../docs-and-mock.md#routes-and-links)).

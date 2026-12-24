@@ -21,6 +21,6 @@ const (
 	// build reads.
 	CodeManifestNewer = "engine/manifest-newer"
 	// CodeManifestUnreadable is an error: what stands at a manifest's name is
-	// no manifest, a directory or a link among them.
+	// no manifest, a directory or a symlink among them.
 	CodeManifestUnreadable = "engine/manifest-unreadable"
 )
