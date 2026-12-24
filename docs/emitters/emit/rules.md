@@ -47,13 +47,13 @@ the tree the rule exists to prevent.
 - **One spelling per directory.** Of the directories the paths pass through, any two that fold
   alike are spelled alike, so `Models/a.go` beside `models/b.go` is a breach, as it is beside
   `models/sub/b.go`. A file system that ignores case keeps both files under the spelling written
-  first, where the manifest lists the other, and one that does not holds two directories no other
+  first, where the manifest records the other, and one that does not holds two directories no other
   volume can. A directory on disk that folds as one a generated path passes through, and is spelled
   otherwise, is the writer's to reconcile
   ([write / integrate](../write-integrate.md#a-file-is-reconciled-by-its-digest)).
 - **No path is the manifest's own.** The engine keeps the generation's manifest at the output root,
-  as `morphic.manifest.json`, and while it writes, `morphic.manifest.pending.json` beside it, written
-  through `.morphic.manifest.pending.json.tmp` ([write
+  as `morphic.manifest.json`, and while it writes, `morphic.manifest.pending.json` beside it, each
+  written through `.morphic.manifest.pending.json.tmp` ([write
   / integrate](../write-integrate.md#every-write-is-planned-before-the-verdict)). An artifact at any
   of the three paths, or under one as a directory, compared by the fold, is a breach: the manifest's
   own writes would meet it, after the run's verdict. A manifest or pending manifest recording such a
@@ -170,10 +170,10 @@ the tree the rule exists to prevent.
   or that warning, or it is a breach. An error with no artifact says nothing of what the SDK holds,
   so where a threshold or a triage rule lets that run go on, the target's root is left as it was,
   while the warning with none is a generation of no file, whose root is emptied of the files the
-  last one wrote ([write /
-  integrate](../write-integrate.md#every-write-is-planned-before-the-verdict)). Configuring writes
-  nothing and is no generation, so `Registry.Configure` refuses the code outright, at any severity,
-  as a breach ([the contract](../contract/emitter.md#the-checked-calls)).
+  last one wrote; an error beside some artifacts leaves them written and the files missing pruned
+  ([write / integrate](../write-integrate.md#every-write-is-planned-before-the-verdict)).
+  Configuring writes nothing and is no generation, so `Registry.Configure` refuses the code
+  outright, at any severity, as a breach ([the contract](../contract/emitter.md#the-checked-calls)).
 - **Contained writes.** Every `Path` is one `manifest.CheckPath` admits, or the generation is a
   breach and nothing of the run is written. Its rule is lexical: it reads the string alone, so its
   verdict is the same on every host. The path is forward-slashed, holding no `\`; clean, which
@@ -181,10 +181,10 @@ the tree the rule exists to prevent.
   `../`; and names a file, not being `.`. Together these leave no segment empty, `.` or `..`. Clean
   is required because `a//b` and `a/./b` are each a second spelling of `a/b` that the fold, which
   compares strings, does not join with it. The same call holds the manifest's own names (above), and
-  `manifest.Decode` holds every path a manifest lists to it, so a generation writes no path its next
-  run's manifest refuses to read. `filepath.IsLocal`, which this rule once named, reads the host's
-  syntax: over a clean path other than `.` holding no `\` it agrees with this rule on Linux and
-  macOS, and on Windows it also refuses `nul` and `C:/a`, which no generation writes, since
+  `manifest.Decode` holds every path a manifest records to it, so a generation writes no path its
+  next run's manifest refuses to read. `filepath.IsLocal`, which this rule once named, reads the
+  host's syntax: over a clean path other than `.` holding no `\` it agrees with this rule on Linux
+  and macOS, and on Windows it also refuses `nul` and `C:/a`, which no generation writes, since
   `pathfold.Portable` refuses a device name and a `:` in a segment (above). The engine then reads
   and writes through an `os.Root` opened at the target's output root, which refuses what only the
   disk shows: a symlink in the tree that leaves it. A string prefix is no check, as `out-evil`

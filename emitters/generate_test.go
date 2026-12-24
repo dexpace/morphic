@@ -608,7 +608,7 @@ func brokenEverywhere(count int) emitters.EmitterOutput {
 	artifacts := []emitters.Artifact{
 		{Path: "a//b"}, {Path: `a\b`}, {Path: "con.x/y"}, {Path: "a<b"}, {Path: "a."}, {Path: "a\u0378"},
 		{Path: "a\xff"}, {Path: strings.Repeat("日", 86) + "/y"}, {Path: "a" + strings.Repeat("\u0301", 31)},
-		{Path: strings.Repeat("a", 236)}, {Path: "x.go", Header: "top"},
+		{Path: strings.Repeat("a", 256)}, {Path: "x.go", Header: "top"},
 		{Path: "x.go", Header: emitters.HeaderFirstLine, Content: []byte("package x\n")},
 	}
 	changes := []func(*ir.Diagnostic){

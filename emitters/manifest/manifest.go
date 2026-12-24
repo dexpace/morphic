@@ -23,7 +23,7 @@ const (
 	// is in flight.
 	PendingName = "morphic.manifest.pending.json"
 	// PendingTemporaryName is the fixed temporary file through which
-	// [PendingName] is replaced atomically.
+	// [PendingName] and then [FileName] are replaced atomically.
 	PendingTemporaryName = ".morphic.manifest.pending.json.tmp"
 	// TemporaryName is the fixed name of the temporary file through which each
 	// generated file is replaced atomically, in the file's own directory. No

@@ -59,8 +59,8 @@ func readReservedFiles(ctx context.Context, fsys rootFS) (reservedFiles, error) 
 }
 
 // readReservedFile reads what exists at the reserved name. A manifest is read
-// whole up to maxManifestBytes; the pending manifest's temporary file is only
-// digested, since the next run removes it before writing its pending manifest.
+// whole up to maxManifestBytes; the temporary file both are written through is
+// only digested, since the next run removes it before writing either.
 func readReservedFile(ctx context.Context, fsys rootFS, name string) (reservedFile, error) {
 	info, err := lstat(ctx, fsys, name)
 	if errors.Is(err, fs.ErrNotExist) {

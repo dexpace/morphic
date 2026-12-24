@@ -267,16 +267,15 @@ throughout these documents.
     `models/sub/b.go`; a decomposed `é` directory beside a composed `é`, a file or a directory; one
     that is, in upper case, the manifest's own, its pending twin's or that one's temporary file's,
     or lies under any of them; one holding `.morphic.tmp` in a segment, at the root and below it, as
-    a file and as a directory, in any letter case; at a directory, where the rule on a file's name
-    cannot answer for it,
-    a segment of 86 three-byte characters, 258 bytes, where one of 85 is admitted, one holding an
-    unassigned code point or a noncharacter, where a private-use one is admitted, and one of 31
-    marks in a row, where 30 is admitted, and 85 conjoining vowels, of class zero, are; each Windows
-    device name the rule lists, `conin$` and `com¹` among them, before a first dot in two letter
-    cases, before the first of two (`aux.v1.go`) and before spaces and a dot (`nul .txt`); each
-    character Windows refuses, U+001F among them; a trailing dot or space, where a space inside a
-    segment is admitted; a file's name of 256 bytes, where one of 255 is admitted, as a directory's
-    is; each path `manifest.CheckPath` refuses by its spelling, an empty one, `.`, an
+    a file and as a directory, in any letter case; at a directory, as the rules hold for every
+    segment, a segment of 86 three-byte characters, 258 bytes, where one of 85 is admitted, one
+    holding an unassigned code point or a noncharacter, where a private-use one is admitted, and one
+    of 31 marks in a row, where 30 is admitted, and 85 conjoining vowels, of class zero, are; each
+    Windows device name the rule lists, `conin$` and `com¹` among them, before a first dot in two
+    letter cases, before the first of two (`aux.v1.go`) and before spaces and a dot (`nul .txt`);
+    each character Windows refuses, U+001F among them; a trailing dot or space, where a space inside
+    a segment is admitted; a file's name of 256 bytes, where one of 255 is admitted, as a
+    directory's is; each path `manifest.CheckPath` refuses by its spelling, an empty one, `.`, an
     absolute one, one holding `\`, and one holding an empty, `.` or `..` segment (`a//b`, `a/`,
     `a/./b`, `..`, `../a`), each of which also holds a segment `pathfold.Portable` refuses, so its
     breach names either rule; and a file and a directory not UTF-8 beside one spelled with U+FFFD,

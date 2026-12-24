@@ -386,8 +386,8 @@ func (p HeaderPlacement) Marked(content []byte) bool
 
 The first line is the bytes read before the first `\n`, or all of them where none is; the second is
 the bytes after that `\n`, to the next or to the end of those read, so a file of one line has none.
-`none`, and a value outside the three, is never marked. The write plan calls the same predicate on a
-file no manifest lists, reading no more of it than `MaxHeaderBytes` ([write /
+`none`, and a value outside the three, is never marked. The write plan calls the same predicate on
+an untracked file, reading no more of it than `MaxHeaderBytes` ([write /
 integrate](../write-integrate.md#a-file-is-reconciled-by-its-digest)), so what it reads of a file it
 does not own is bounded. A checkout may move a marker within that read: a UTF-8 byte-order mark adds
 3 bytes before the first line, and `\r\n` line endings add 1, the `\r` ending the first line, before
@@ -396,7 +396,7 @@ among them, then requires `none` or a line `Marked` finds marked within the firs
 less those 4 bytes, 1020 bytes: a marker it admits is one the write plan finds in a file a checkout
 gave a byte-order mark or `\r\n` line endings. A conversion that re-encodes the file or rewrites
 text before the marker, as git's `working-tree-encoding` and `ident` and a smudge filter can, may
-hide it, and the write plan then takes a file no manifest lists for one not its own, an error
+hide it, and the write plan then takes an untracked file for one not its own, an error
 `engine/artifact-would-overwrite`, and writes nothing. A breach names the artifact, its path and its
 placement and quotes the marker. 1024 bytes holds a shebang line, of which Linux reads at most 256
 bytes, and a comment line after it with room to spare; a target whose first line runs longer, as

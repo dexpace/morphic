@@ -157,7 +157,7 @@ type Entry struct {
   are not mistaken for an edit. A carriage return no `\n` ends the run of, and a second byte-order
   mark, are content: no checkout adds or removes either, and a file taken for unedited is
   overwritten. Every later release compares a recorded digest, so this reading changes only with
-  `Schema`. A file the manifest lists whose bytes on disk, normalized alike, match neither a digest
+  `Schema`. A tracked file whose bytes on disk, normalized alike, match neither a digest
   recorded for it nor what this run generates was edited outside its regions. The writer leaves it
   as it is, neither overwriting nor pruning it, reports it as a warning `engine/file-edited`, since
   nothing is lost, and keeps an entry for it in the new manifest
@@ -168,10 +168,10 @@ type Entry struct {
   written, pruned or checked for an edit, and a file integrated as blocks is checked by its blocks
   alone ([below](#a-document-the-user-writes-around)).
 - **Nothing to do.** A file whose bytes on disk are what this run generated is not written, and
-  where no file is written or pruned, no pending manifest exists, no file exists at the manifests'
-  temporary path and the manifest the run would write is the one the root holds, its
-  `Options` and every `Inputs` field included, nothing is written, so a regeneration that changes
-  nothing touches nothing and leaves every modification time. A file written once or marked
+  where no file is written or pruned, no directory is removed, no pending manifest exists, no file
+  exists at the manifests' temporary path and the manifest the run would write is the one the root
+  holds, its `Options` and every `Inputs` field included, nothing is written, so a regeneration that
+  changes nothing touches nothing and leaves every modification time. A file written once or marked
   `@morphic:ignore-file` is set aside. `Emitter` is a version, not the hash of the executable the
   plan and IR caches key on, since a team's machines share the manifest and must agree on what it
   holds, and it holds the Go release beside Morphic's, since its `go/format` shapes Go's output
@@ -244,12 +244,14 @@ Before a run writes, the engine reads the output root and reconciles every gener
 tracked path. A path is *tracked* where the manifest, or a pending manifest an interrupted run left
 ([below](#every-write-is-planned-before-the-verdict)), records it. *Recorded* is every digest either
 records for the path, and *up to date* means the file on disk matches this generation's artifact
-digest there. Two paths *collide* where they are not one string and their folds are equal ([emit
-rules](emit/rules.md)), and a *colliding path* of a path is any that collides with it, tracked or
-only on disk. Two names are *canonically equivalent* where their canonical decompositions are equal,
-as `é` in NFC and in NFD is, which reads the two names alone: whether the volume resolves one to the
-other is asked of it. A *symlink* stands in these rules for a device, a socket and a FIFO too. A run
-*recovers* what an interrupted one left where it ends in the tree an uninterrupted run leaves.
+digest there. A tracked path is *orphaned* where the generation does not hold it. Two names are
+*canonically equivalent* where their canonical decompositions are equal, as `é` in NFC and in NFD
+is, which reads the two names alone: whether the volume resolves one to the other is asked of it.
+Two paths *collide* where they are two strings whose folds are equal ([emit rules](emit/rules.md)),
+but for canonically equivalent ones the volume resolves to one entry, and a *colliding path* of a
+path is any that collides with it, tracked or only on disk. A *symlink* stands in these rules for a
+device, a socket and a FIFO too. A run *recovers* what an interrupted one left where it ends in the
+tree an uninterrupted run leaves.
 
 | On disk at the path | In the generation | Not in the generation |
 |---|---|---|
@@ -401,7 +403,11 @@ or writes into a root holding another target's manifest or a newer Morphic's. Th
 generation that reports an error and holds no artifact is a no-op too, its root unread: emission
 stopped ([emit rules](emit/rules.md)), which says nothing of what the SDK holds, so a run let
 continue would otherwise prune every file of it. A generation of no artifact that reports a warning
-in its place has nothing to emit, and its files are pruned as any dropped file is.
+in its place has nothing to emit, and its files are pruned as any dropped file is. A generation that
+reports an error beside some artifacts is planned as it is, a file it lacks pruned as a dropped one:
+nothing ties a finding to the file it kept from being emitted, and leaving the root of every
+generation that reports an error would keep an SDK whose owner rated one down from ever being
+written.
 
 Applying a `WritePlan`, in order:
 
@@ -480,8 +486,13 @@ without it.
   anything exists there, since they tell the next run what an interruption left to remove, the
   temporary file beside one of them included. Repeatedly interrupted runs that each introduce new
   paths grow it until the next run exceeds 64 MiB and refuses the root (#2623). Removing the pending
-  manifest by hand unblocks it, after which files from interrupted runs are reconciled as untracked
-  files.
+  manifest by hand unblocks it, and leaves the next run no record of what the interrupted runs
+  wrote. What they wrote at a tracked path, where this run generates other bytes or none, is
+  reported `engine/file-edited` and kept; an unmarked file they added refuses the root where this
+  run generates other bytes there, and so does a `.morphic.tmp` they left beside a file this run
+  writes or records. Each finding names its file, and deleting those nobody edited lets the run
+  after write what it generates. A file they added at a path this run does not generate stays, since
+  nothing tracks it.
 - **Known limitations.** Re-verifying the root narrows the window between `Plan` and `Apply` without
   closing it: a file saved between that check and its write is overwritten, so concurrent runs into
   one root are not supported. Nor does it re-check whether an empty directory being removed has been
@@ -524,10 +535,10 @@ without it.
   The finding names the path as it is stored, before the verdict, as any blocking file is. A file is
   refused where the plan writes none beside it too, because the plan's pending manifest records a
   path beside it: were the run interrupted, the next one would take the file for a leftover. A plan
-  that changes nothing writes no pending manifest and minds nothing there, and a directory holding
-  no generated or tracked path is not read. The volume is asked what the path resolves to, so where
-  it ignores case a file `.Morphic.Tmp` is one of those rows, and never a leftover, since no write
-  stores that name; where it does not, nothing is at the path.
+  that changes nothing writes no pending manifest and minds nothing there, and none looks for the
+  name in a directory its pending manifest records no path in. The volume is asked what the path
+  resolves to, so where it ignores case a file `.Morphic.Tmp` is one of those rows, and never a
+  leftover, since no write stores that name; where it does not, nothing is at the path.
 - **A leftover of either manifest's own write recovers.** A file at
   `.morphic.manifest.pending.json.tmp` is removed before writing the next pending manifest.
 - **A path below a file is nothing to remove.** A filesystem reports a path traversing a regular

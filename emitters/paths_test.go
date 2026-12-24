@@ -63,8 +63,9 @@ func atSegment(index int, artifactPath string, segmentIndex int, segment string)
 }
 
 // portableRuleCase is a generation whose one artifact holds segment as a
-// directory, so the rule on a file's name cannot answer for it, and the
-// breach naming the segment, then the rule pathfold.Portable refuses it by.
+// directory, since the rules hold for every segment and not a file's own name
+// alone, and the breach naming the segment, then the rule pathfold.Portable
+// refuses it by.
 func portableRuleCase(name, segment, rule string) pathRuleCase {
 	artifactPath := segment + "/y.go"
 	return pathRuleCase{name: name, paths: []string{artifactPath}, words: []string{atSegment(0, artifactPath, 0, segment) + rule}}
