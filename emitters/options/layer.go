@@ -58,7 +58,7 @@ func DecodeLayer[T any](defaults T, raw []byte) (T, error) {
 // decodeStrictly reaches reflection paths Go's encoding/json/v2 panics on.
 func copyThroughJSON[T any](value T) (T, error) {
 	var copied T
-	if err := checkSupportedType(reflect.TypeFor[T]()); err != nil {
+	if err := checkSupportedValue(value); err != nil {
 		return copied, err
 	}
 	encoded, err := json.Marshal(value)
@@ -83,6 +83,9 @@ func copyThroughJSON[T any](value T) (T, error) {
 func decodeStrictly[T any](raw []byte, value *T, nulls nullReading) error {
 	sorted, err := membersSorted(raw)
 	if err != nil {
+		return err
+	}
+	if err = checkSupportedValue(*value); err != nil {
 		return err
 	}
 	err = json.Unmarshal(sorted, value,
@@ -139,26 +142,72 @@ func nullMemberByPointer(err error) error {
 	return fmt.Errorf("%s: %w", pathquote.Quote(string(semantic.JSONPointer)), ErrNullMember)
 }
 
-// checkSupportedType rejects any type reachable from root that declares an
-// unexported anonymous struct field with an explicit JSON name, which Go's
-// encoding/json/v2 panics on when invoked with any-typed hooks or pointer
-// field unmarshaling.
-func checkSupportedType(root reflect.Type) error {
-	if root == nil {
+// visitedValue identifies a pointer, map, or slice already walked so cyclic
+// runtime values terminate without skipping longer slices sharing a backing
+// array.
+type visitedValue struct {
+	goType  reflect.Type
+	pointer uintptr
+	length  int
+}
+
+// typeSupportChecker validates static Go types and runtime values behind
+// interfaces against encoding/json/v2's unexported anonymous struct panic.
+type typeSupportChecker struct {
+	seenTypes  map[reflect.Type]bool
+	seenValues map[visitedValue]bool
+}
+
+// checkSupportedValue rejects any static type or runtime value behind an
+// interface reachable from value that declares an unexported anonymous struct
+// field with an explicit JSON name, which Go's encoding/json/v2 panics on when
+// invoked with any-typed hooks or pointer field unmarshaling.
+func checkSupportedValue(value any) error {
+	root := reflect.ValueOf(value)
+	if !root.IsValid() {
 		return nil
 	}
-	seen := make(map[reflect.Type]bool)
+	checker := typeSupportChecker{seenTypes: make(map[reflect.Type]bool)}
+	return checker.checkValue(root)
+}
+
+// checkValue walks root iteratively, validating each reached type statically
+// and descending into containers and interfaces for dynamic concrete values.
+// When multiple unsupported types exist, it returns the lexicographically
+// least error so map iteration order cannot vary the result.
+func (c *typeSupportChecker) checkValue(root reflect.Value) error {
+	var chosen error
+	pending := []reflect.Value{root}
+	for len(pending) > 0 {
+		current := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		if err := c.checkType(current.Type()); err != nil && (chosen == nil || err.Error() < chosen.Error()) {
+			chosen = err
+		}
+		pending = c.appendValueChildren(current, pending)
+	}
+	return chosen
+}
+
+// checkType rejects any static type reachable from root that declares an
+// unexported anonymous struct field with an explicit JSON name.
+func (c *typeSupportChecker) checkType(root reflect.Type) error {
+	if c.seenTypes[root] {
+		return nil
+	}
 	pending := []reflect.Type{root}
 	for len(pending) > 0 {
 		current := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
-		if seen[current] {
+		if c.seenTypes[current] {
 			continue
 		}
-		seen[current] = true
+		c.seenTypes[current] = true
 		switch current.Kind() {
-		case reflect.Pointer, reflect.Slice, reflect.Array, reflect.Map:
+		case reflect.Pointer, reflect.Slice, reflect.Array:
 			pending = append(pending, current.Elem())
+		case reflect.Map:
+			pending = append(pending, current.Key(), current.Elem())
 		case reflect.Struct:
 			var err error
 			pending, err = checkStructFields(current, pending)
@@ -168,6 +217,116 @@ func checkSupportedType(root reflect.Type) error {
 		}
 	}
 	return nil
+}
+
+// appendValueChildren pushes any child values of current that can hold a
+// dynamic value behind an interface onto pending, skipping already-visited
+// pointers, slices, and maps.
+func (c *typeSupportChecker) appendValueChildren(current reflect.Value, pending []reflect.Value) []reflect.Value {
+	switch current.Kind() {
+	case reflect.Interface:
+		if !current.IsNil() {
+			return append(pending, current.Elem())
+		}
+	case reflect.Pointer:
+		if !current.IsNil() && isWalkableKind(current.Type().Elem().Kind()) &&
+			c.markValue(current.Type(), current.Pointer(), 0) {
+			return append(pending, current.Elem())
+		}
+	case reflect.Struct:
+		return appendStructChildren(current, pending)
+	case reflect.Slice:
+		if current.Len() > 0 && isWalkableKind(current.Type().Elem().Kind()) &&
+			c.markValue(current.Type(), current.Pointer(), current.Len()) {
+			return appendSequenceChildren(current, pending)
+		}
+	case reflect.Array:
+		if isWalkableKind(current.Type().Elem().Kind()) {
+			return appendSequenceChildren(current, pending)
+		}
+	case reflect.Map:
+		return c.appendMapChildren(current, pending)
+	}
+	return pending
+}
+
+// markValue records (goType, pointer, length) as visited and reports true if
+// it had not been seen before.
+func (c *typeSupportChecker) markValue(goType reflect.Type, pointer uintptr, length int) bool {
+	key := visitedValue{goType: goType, pointer: pointer, length: length}
+	if c.seenValues[key] {
+		return false
+	}
+	if c.seenValues == nil {
+		c.seenValues = make(map[visitedValue]bool)
+	}
+	c.seenValues[key] = true
+	return true
+}
+
+// appendStructChildren pushes each JSON-visible field of structValue whose
+// kind can hold a dynamic value behind an interface.
+func appendStructChildren(structValue reflect.Value, pending []reflect.Value) []reflect.Value {
+	structType := structValue.Type()
+	for i := range structValue.NumField() {
+		if isWalkableStructField(structType.Field(i)) {
+			pending = append(pending, structValue.Field(i))
+		}
+	}
+	return pending
+}
+
+// appendSequenceChildren pushes every element of a slice or array onto pending.
+func appendSequenceChildren(sequence reflect.Value, pending []reflect.Value) []reflect.Value {
+	for i := range sequence.Len() {
+		pending = append(pending, sequence.Index(i))
+	}
+	return pending
+}
+
+// appendMapChildren pushes each walkable key and value of mapValue onto
+// pending when mapValue is non-empty and not yet visited.
+func (c *typeSupportChecker) appendMapChildren(mapValue reflect.Value, pending []reflect.Value) []reflect.Value {
+	if mapValue.Len() == 0 {
+		return pending
+	}
+	walkKey := isWalkableKind(mapValue.Type().Key().Kind())
+	walkElem := isWalkableKind(mapValue.Type().Elem().Kind())
+	if (!walkKey && !walkElem) || !c.markValue(mapValue.Type(), mapValue.Pointer(), 0) {
+		return pending
+	}
+	for iter := mapValue.MapRange(); iter.Next(); {
+		if walkKey {
+			pending = append(pending, iter.Key())
+		}
+		if walkElem {
+			pending = append(pending, iter.Value())
+		}
+	}
+	return pending
+}
+
+// isWalkableStructField reports whether field is JSON-visible and can hold a
+// nested runtime value behind an interface.
+func isWalkableStructField(field reflect.StructField) bool {
+	if field.Tag.Get("json") == "-" || !isWalkableKind(field.Type.Kind()) {
+		return false
+	}
+	if field.IsExported() {
+		return true
+	}
+	return field.Anonymous && indirectType(field.Type).Kind() == reflect.Struct
+}
+
+// isWalkableKind reports whether a Go value of kind can hold a nested runtime
+// value behind an interface.
+func isWalkableKind(kind reflect.Kind) bool {
+	switch kind {
+	case reflect.Interface, reflect.Pointer, reflect.Struct, reflect.Slice, reflect.Array, reflect.Map:
+		return true
+	default:
+		return false
+	}
 }
 
 // checkStructFields validates each JSON-visible field of structType and appends

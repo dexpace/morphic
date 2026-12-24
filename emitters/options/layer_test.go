@@ -637,3 +637,218 @@ func TestDecode_RejectsNamedUnexportedAnonymousStructFields(t *testing.T) {
 		rejectAcrossEntryPoints(t, cyclicBadUnexported{}, `{}`, `{"version":1}`)
 	})
 }
+
+type anyFieldHolder struct {
+	Value any `json:"value,omitempty"`
+}
+
+type anySlicePrefixHolder struct {
+	Full   []any `json:"full,omitempty"`
+	Prefix []any `json:"prefix,omitempty"`
+}
+
+type anyArrayHolder struct {
+	Items [1]any `json:"items"`
+	Nums  [1]int `json:"nums"`
+}
+
+type cyclicAnyHolder struct {
+	Next  *cyclicAnyHolder `json:"next,omitzero"`
+	Value any              `json:"value,omitempty"`
+}
+
+type hiddenAnyEmbedded struct {
+	Value any `json:"value,omitempty"`
+}
+
+type embeddedHiddenAnyValue struct {
+	hiddenAnyEmbedded
+}
+
+type embeddedHiddenAnyPointer struct {
+	*hiddenAnyEmbedded
+}
+
+type ignoredAndPrivateAny struct {
+	private any
+	Skip    any    `json:"-"`
+	Keep    string `json:"keep,omitempty"`
+}
+
+type copyInjectingAny struct {
+	Value any `json:"value,omitempty"`
+}
+
+func (target *copyInjectingAny) UnmarshalJSONFrom(decoder *jsontext.Decoder) error {
+	if target.Value == nil {
+		if err := decoder.SkipValue(); err != nil {
+			return err
+		}
+		target.Value = &namedValueUnexported{}
+		return nil
+	}
+	return errors.ErrUnsupported
+}
+
+type decodeInjectingAny struct {
+	Value  any  `json:"value,omitempty"`
+	Inject bool `json:"inject,omitzero"`
+}
+
+func (target *decodeInjectingAny) UnmarshalJSONFrom(decoder *jsontext.Decoder) error {
+	var parsed struct {
+		Inject bool `json:"inject,omitzero"`
+	}
+	if err := json.UnmarshalDecode(decoder, &parsed); err != nil {
+		return err
+	}
+	target.Inject = parsed.Inject
+	if parsed.Inject {
+		target.Value = namedValueUnexported{Label: "x"}
+	}
+	return nil
+}
+
+// TestDecode_RejectsNamedUnexportedAnonymousStructsBehindInterfaces holds
+// Encode, DecodeLayer, and Decode to rejecting unsupported structs hidden
+// behind runtime interfaces, containers, cycles, or custom UnmarshalJSONFrom
+// hooks instead of panicking.
+func TestDecode_RejectsNamedUnexportedAnonymousStructsBehindInterfaces(t *testing.T) {
+	t.Parallel()
+
+	assertRejected := func(t *testing.T, err error) {
+		t.Helper()
+		require.Error(t, err)
+		assert.ErrorContains(t, err, "unexported anonymous struct field")
+		assert.False(t, strings.HasSuffix(err.Error(), "."), "error must be unpunctuated: %q", err.Error())
+	}
+
+	t.Run("Encode rejects unsupported structs behind interfaces, slices, arrays, maps, and cycles", func(t *testing.T) {
+		t.Parallel()
+		cyclicBad := &cyclicAnyHolder{}
+		cyclicBad.Next = &cyclicAnyHolder{Next: cyclicBad, Value: namedValueUnexported{}}
+
+		sharedBacking := []any{"ok", namedValueUnexported{}}
+		cyclicSliceBad := make([]any, 2)
+		cyclicSliceBad[0] = namedValueUnexported{}
+		cyclicSliceBad[1] = cyclicSliceBad
+
+		for name, sample := range map[string]any{
+			"any holding value":                 anyFieldHolder{Value: namedValueUnexported{}},
+			"any holding pointer":               anyFieldHolder{Value: &namedValueUnexported{}},
+			"any holding typed nil pointer":     anyFieldHolder{Value: (*namedValueUnexported)(nil)},
+			"slice of any":                      []any{"ok", namedValueUnexported{}},
+			"subslice prefix before full slice": anySlicePrefixHolder{Full: sharedBacking, Prefix: sharedBacking[:1]},
+			"array of any":                      anyArrayHolder{Items: [1]any{namedValueUnexported{}}},
+			"map string to any":                 map[string]any{"bad": namedValueUnexported{}},
+			"map any key to string":             map[any]string{namedValueUnexported{}: "x"},
+			"static bad map key":                map[namedValueUnexported]string{},
+			"cyclic pointer struct":             cyclicBad,
+			"cyclic slice":                      cyclicSliceBad,
+			"embedded unexported value any":     embeddedHiddenAnyValue{hiddenAnyEmbedded{Value: namedValueUnexported{}}},
+			"embedded unexported pointer any":   embeddedHiddenAnyPointer{&hiddenAnyEmbedded{Value: namedValueUnexported{}}},
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				_, err := options.Encode(sample)
+				assertRejected(t, err)
+			})
+		}
+	})
+
+	t.Run("valid interface values, ignored fields, and cycles terminate cleanly", func(t *testing.T) {
+		t.Parallel()
+		_, err := options.Encode(anyFieldHolder{Value: "ok"})
+		require.NoError(t, err)
+		_, err = options.Encode(anyArrayHolder{Items: [1]any{"ok"}, Nums: [1]int{1}})
+		require.NoError(t, err)
+		_, err = options.Encode(ignoredAndPrivateAny{
+			private: namedValueUnexported{},
+			Skip:    namedValueUnexported{},
+			Keep:    "ok",
+		})
+		require.NoError(t, err)
+
+		cyclicPtr := &cyclicAnyHolder{}
+		cyclicPtr.Next = cyclicPtr
+		_, err = options.Encode(cyclicPtr)
+		require.Error(t, err)
+		assert.NotContains(t, err.Error(), "unexported anonymous struct field")
+
+		cyclicSlice := make([]any, 1)
+		cyclicSlice[0] = cyclicSlice
+		_, err = options.Encode(cyclicSlice)
+		require.Error(t, err)
+		assert.NotContains(t, err.Error(), "unexported anonymous struct field")
+
+		cyclicMap := map[string]any{}
+		cyclicMap["self"] = cyclicMap
+		_, err = options.Encode(cyclicMap)
+		require.Error(t, err)
+		assert.NotContains(t, err.Error(), "unexported anonymous struct field")
+	})
+
+	t.Run("DecodeLayer and Decode reject unsupported struct in defaults behind any", func(t *testing.T) {
+		t.Parallel()
+		defaults := anyFieldHolder{Value: namedValueUnexported{}}
+
+		gotLayer, layerErr := options.DecodeLayer(defaults, []byte(`{}`))
+		assertRejected(t, layerErr)
+		assert.Empty(t, cmp.Diff(anyFieldHolder{}, gotLayer), "(-want +got)")
+
+		schema := options.Schema[anyFieldHolder]{Versions: []options.Version[anyFieldHolder]{{Defaults: defaults}}}
+		gotDecode, stated, report, decodeErr := options.Decode(schema, []byte(`{"version":1}`), behindCode)
+		assertRejected(t, decodeErr)
+		assert.Zero(t, stated)
+		assert.Empty(t, report)
+		assert.Empty(t, cmp.Diff(anyFieldHolder{}, gotDecode), "(-want +got)")
+	})
+
+	t.Run("DecodeLayer and Decode reject unsupported struct injected by UnmarshalJSONFrom during copy", func(t *testing.T) {
+		t.Parallel()
+		gotLayer, layerErr := options.DecodeLayer(copyInjectingAny{}, []byte(`{"value":{"in":{"label":"b"}}}`))
+		assertRejected(t, layerErr)
+		assert.Empty(t, cmp.Diff(copyInjectingAny{}, gotLayer), "(-want +got)")
+
+		schema := options.Schema[copyInjectingAny]{Versions: []options.Version[copyInjectingAny]{
+			{Defaults: copyInjectingAny{}},
+		}}
+		gotDecode, stated, report, decodeErr := options.Decode(schema, []byte(`{"version":1,"value":{"in":{"label":"b"}}}`), behindCode)
+		assertRejected(t, decodeErr)
+		assert.Zero(t, stated)
+		assert.Empty(t, report)
+		assert.Empty(t, cmp.Diff(copyInjectingAny{}, gotDecode), "(-want +got)")
+	})
+
+	t.Run("Decode rejects unsupported struct injected by UnmarshalJSONFrom during decode before report encode", func(t *testing.T) {
+		t.Parallel()
+		schema := options.Schema[decodeInjectingAny]{Versions: []options.Version[decodeInjectingAny]{
+			{Defaults: decodeInjectingAny{}},
+			{Defaults: decodeInjectingAny{}},
+		}}
+		got, stated, report, err := options.Decode(schema, []byte(`{"version":1,"inject":true}`), behindCode)
+		assertRejected(t, err)
+		assert.ErrorContains(t, err, "upgrade report from options version 1")
+		assert.Zero(t, stated)
+		assert.Empty(t, report)
+		assert.Empty(t, cmp.Diff(decodeInjectingAny{}, got), "(-want +got)")
+	})
+
+	t.Run("multiple unsupported structs in a map report deterministically", func(t *testing.T) {
+		t.Parallel()
+		type alphaBad struct {
+			hiddenEmbedded `json:"in"`
+		}
+		type zetaBad struct {
+			hiddenEmbedded `json:"in"`
+		}
+		input := map[string]any{"z": zetaBad{}, "a": alphaBad{}}
+		_, firstErr := options.Encode(input)
+		require.Error(t, firstErr)
+		assert.ErrorContains(t, firstErr, "alphaBad")
+		for range 32 {
+			_, repeatErr := options.Encode(input)
+			require.EqualError(t, repeatErr, firstErr.Error())
+		}
+	})
+}

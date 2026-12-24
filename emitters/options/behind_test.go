@@ -1618,7 +1618,7 @@ func TestDecode_MatchesJSONv2DiamondAndFallbackCancellation(t *testing.T) {
 			line("/flag", `the default "false"`, `the default "true"`),
 			line("/q/on", `the default "false"`, `the default "true"`),
 		}
-		callsMapFirst := 0
+		var callsMapFirst int
 		firstMap := cancelledMapThenRawFallback{
 			Entries:             map[string]omittedInner{"entry": {}},
 			Raw:                 jsontext.Value(`{"q":{}}`),
@@ -1638,7 +1638,7 @@ func TestDecode_MatchesJSONv2DiamondAndFallbackCancellation(t *testing.T) {
 		assert.Empty(t, cmp.Diff(want, reportMap), "(-want +got)")
 		assert.Equal(t, 0, callsMapFirst, "cancelled fallback must not activate raw-member omission checks")
 
-		callsRawFirst := 0
+		var callsRawFirst int
 		firstRaw := cancelledRawThenMapFallback{
 			Raw:                 jsontext.Value(`{"q":{}}`),
 			Entries:             map[string]omittedInner{"entry": {}},
@@ -1660,7 +1660,7 @@ func TestDecode_MatchesJSONv2DiamondAndFallbackCancellation(t *testing.T) {
 	})
 	t.Run("diamond-duplicated fallback cancels regardless of visitChildren and shadows deeper raw fallback", func(t *testing.T) {
 		t.Parallel()
-		calls := 0
+		var calls int
 		first := diamondCancelledRawFallback{
 			diamondMidDirectRawLeft: diamondMidDirectRawLeft{
 				diamondMidDirectRaw: diamondMidDirectRaw{
@@ -2334,6 +2334,11 @@ func TestDecode_TreatsMarshalerToDelegatingViaMarshalEncodeAsOpaque(t *testing.T
 				siblingAfterEmptyMapCustom{First: customDelegatingMap{}},
 				siblingAfterEmptyMapCustom{First: customDelegatingMap{}, Second: omittedInner{On: true}},
 			)), "named map omitempty (-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/b/on", none, `the default "false"`)},
+			reportBetweenValues(t,
+				customAfterEmptyPlain{First: &omittedInner{}},
+				customAfterEmptyPlain{First: &omittedInner{}, Second: valueDelegatingMarshaler{WriteZero: true}},
+			)), "unwound plain struct before same-offset MarshalerTo (-want +got)")
 	})
 
 	t.Run("interface-held custom marshalers stay opaque while plain structs keep type", func(t *testing.T) {
@@ -2368,5 +2373,180 @@ func TestDecode_TreatsMarshalerToDelegatingViaMarshalEncodeAsOpaque(t *testing.T
 				typedInterfaceCustomOuter{Value: (*pointerDelegatingMarshaler)(nil)},
 				typedInterfaceCustomOuter{Value: &pointerDelegatingMarshaler{Inner: omittedInner{On: true}}},
 			)), "typed-nil pointer in MarshalerTo interface (-want +got)")
+	})
+}
+
+type customAfterEmptyPlain struct {
+	First  *omittedInner            `json:"a,omitempty"`
+	Second valueDelegatingMarshaler `json:"b"`
+}
+
+var errDecliningMarshalerFailed = errors.New("declining marshaler failed")
+
+type decliningValueMarshaler struct {
+	Label string       `json:"label,omitempty"`
+	A     int          `json:"a,omitzero"`
+	Inner omittedInner `json:"inner,omitzero"`
+	Fail  bool         `json:"fail,omitzero"`
+}
+
+var _ json.MarshalerTo = decliningValueMarshaler{}
+
+func (marshaler decliningValueMarshaler) MarshalJSONTo(*jsontext.Encoder) error {
+	if marshaler.Fail {
+		return errDecliningMarshalerFailed
+	}
+	return errors.ErrUnsupported
+}
+
+type decliningPointerMarshaler struct {
+	A int `json:"a,omitzero"`
+}
+
+var _ json.MarshalerTo = (*decliningPointerMarshaler)(nil)
+
+func (*decliningPointerMarshaler) MarshalJSONTo(*jsontext.Encoder) error {
+	return errors.ErrUnsupported
+}
+
+type decliningWithMarshalJSON struct {
+	A         int  `json:"a,omitzero"`
+	WriteZero bool `json:"writeZero,omitzero"`
+}
+
+var (
+	_ json.MarshalerTo = decliningWithMarshalJSON{}
+	_ json.Marshaler   = decliningWithMarshalJSON{}
+)
+
+func (decliningWithMarshalJSON) MarshalJSONTo(*jsontext.Encoder) error {
+	return errors.ErrUnsupported
+}
+
+func (marshaler decliningWithMarshalJSON) MarshalJSON() ([]byte, error) {
+	if marshaler.A == 0 && !marshaler.WriteZero {
+		return []byte(`{}`), nil
+	}
+	return json.Marshal(struct {
+		A int `json:"a"`
+	}{A: marshaler.A})
+}
+
+type countingDecliningInner struct {
+	calls *int
+	A     int `json:"a,omitzero"`
+}
+
+var _ json.MarshalerTo = countingDecliningInner{}
+
+func (marshaler countingDecliningInner) MarshalJSONTo(*jsontext.Encoder) error {
+	if marshaler.calls != nil {
+		*marshaler.calls++
+	}
+	return errors.ErrUnsupported
+}
+
+type delegatingToDeclining struct {
+	Sub countingDecliningInner
+}
+
+var _ json.MarshalerTo = delegatingToDeclining{}
+
+func (marshaler delegatingToDeclining) MarshalJSONTo(encoder *jsontext.Encoder) error {
+	return json.MarshalEncode(encoder, marshaler.Sub)
+}
+
+type decliningValueOuter struct {
+	Sub decliningValueMarshaler `json:"sub"`
+}
+
+type decliningPointerOuter struct {
+	Sub *decliningPointerMarshaler `json:"sub,omitzero"`
+}
+
+type decliningWithMarshalJSONOuter struct {
+	Sub decliningWithMarshalJSON `json:"sub"`
+}
+
+// TestDecode_HandlesMarshalerToErrUnsupportedAndErrors holds json.MarshalerTo
+// implementations returning errors.ErrUnsupported to recording default struct
+// fields when falling back to struct encoding, staying opaque when falling back
+// to json.Marshaler, and propagating other errors from Decode and Encode.
+func TestDecode_HandlesMarshalerToErrUnsupportedAndErrors(t *testing.T) {
+	t.Parallel()
+	const none = "no default"
+
+	t.Run("ErrUnsupported falls back to struct encoding and reports omitted zero defaults", func(t *testing.T) {
+		t.Parallel()
+		first := decliningValueOuter{}
+		second := decliningValueOuter{Sub: decliningValueMarshaler{
+			A:     7,
+			Label: "hi",
+			Inner: omittedInner{On: true},
+		}}
+		want := []ir.Diagnostic{
+			line("/sub/a", `the default "0"`, `the default "7"`),
+			line("/sub/inner/on", `the default "false"`, `the default "true"`),
+			line("/sub/label", `the default "\"\""`, `the default "\"hi\""`),
+		}
+		assert.Empty(t, cmp.Diff(want, reportBetweenValues(t, first, second)), "value receiver field (-want +got)")
+
+		schema := options.Schema[decliningValueOuter]{Versions: []options.Version[decliningValueOuter]{
+			{Defaults: first},
+			{Defaults: second},
+		}}
+		_, stated, report, err := options.Decode(schema, []byte(`{"version":1}`), behindCode)
+		require.NoError(t, err)
+		assert.Equal(t, 1, stated)
+		assert.Empty(t, cmp.Diff(want, report), "Decode (-want +got)")
+
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/sub/a", `the default "0"`, `the default "3"`)},
+			reportBetweenValues(t,
+				decliningPointerOuter{Sub: &decliningPointerMarshaler{}},
+				decliningPointerOuter{Sub: &decliningPointerMarshaler{A: 3}},
+			)), "pointer receiver field (-want +got)")
+
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/a", `the default "0"`, `the default "5"`)},
+			reportBetweenValues(t, decliningValueMarshaler{}, decliningValueMarshaler{A: 5})),
+			"root declining struct (-want +got)")
+	})
+
+	t.Run("ErrUnsupported on type also implementing MarshalJSON stays opaque", func(t *testing.T) {
+		t.Parallel()
+		first := decliningWithMarshalJSONOuter{}
+		secondNonZero := decliningWithMarshalJSONOuter{Sub: decliningWithMarshalJSON{A: 4}}
+		secondZero := decliningWithMarshalJSONOuter{Sub: decliningWithMarshalJSON{WriteZero: true}}
+
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/sub/a", none, `the default "4"`)},
+			reportBetweenValues(t, first, secondNonZero)), "non-zero fallback (-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/sub/a", none, `the default "0"`)},
+			reportBetweenValues(t, first, secondZero)), "explicit zero fallback (-want +got)")
+	})
+
+	t.Run("nested declining MarshalerTo inside MarshalerTo runs once and stays opaque", func(t *testing.T) {
+		t.Parallel()
+		var calls int
+		first := delegatingToDeclining{Sub: countingDecliningInner{calls: &calls}}
+		second := delegatingToDeclining{Sub: countingDecliningInner{A: 9}}
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/a", none, `the default "9"`)},
+			reportBetweenValues(t, first, second)), "nested declining stays opaque (-want +got)")
+		assert.Equal(t, 1, calls, "inner declining MarshalJSONTo must run once under customDepth")
+	})
+
+	t.Run("non-ErrUnsupported error propagates cleanly from Encode and Decode", func(t *testing.T) {
+		t.Parallel()
+		_, encodeErr := options.Encode(decliningValueOuter{Sub: decliningValueMarshaler{Fail: true}})
+		require.ErrorIs(t, encodeErr, errDecliningMarshalerFailed)
+
+		schema := options.Schema[decliningValueOuter]{Versions: []options.Version[decliningValueOuter]{
+			{Defaults: decliningValueOuter{}},
+			{Defaults: decliningValueOuter{Sub: decliningValueMarshaler{A: 1}}},
+		}}
+		got, stated, report, decodeErr := options.Decode(schema, []byte(`{"version":1,"sub":{"fail":true}}`), behindCode)
+		require.ErrorIs(t, decodeErr, errDecliningMarshalerFailed)
+		assert.ErrorContains(t, decodeErr, "upgrade report from options version 1")
+		assert.Zero(t, stated)
+		assert.Empty(t, report)
+		assert.Empty(t, cmp.Diff(decliningValueOuter{}, got), "(-want +got)")
 	})
 }
