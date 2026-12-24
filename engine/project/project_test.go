@@ -4,7 +4,9 @@
 package project_test
 
 import (
+	"bytes"
 	"encoding/json/jsontext"
+	"fmt"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -22,33 +24,48 @@ import (
 // working directory, so a root resolved against that is told apart.
 const directory = "/projects/acme/config"
 
-// withTargets returns a project file stating version 1 and plan version 1,
-// whose targets member is targets, raw JSON.
+// withTargets returns a project file stating the last version of the project's
+// configuration and of its plan's, whose targets member is targets, raw JSON.
 func withTargets(targets string) []byte {
-	return []byte(`{"version":1,"plan":{"version":1},"targets":` + targets + `}`)
+	return fmt.Appendf(nil, `{"version":%d,"plan":{"version":%d},"targets":%s}`,
+		project.ProjectVersions(), lastPolicyVersion(), targets)
 }
 
+// lastPolicyVersion returns the last version of the plan's policy: the one
+// before the first DefaultPolicy refuses, since only plan's own tests can
+// count them.
+func lastPolicyVersion() int {
+	last := 0
+	for {
+		if _, err := plan.DefaultPolicy(last + 1); err != nil {
+			return last
+		}
+		last++
+	}
+}
+
+// defaultPolicy returns the defaults of the policy's last version.
 func defaultPolicy(t *testing.T) plan.Policy {
 	t.Helper()
-	policy, err := plan.DefaultPolicy(1)
+	policy, err := plan.DefaultPolicy(lastPolicyVersion())
 	require.NoError(t, err)
 	return policy
 }
 
 func TestDecode_ReadsAProject(t *testing.T) {
 	t.Parallel()
-	got, report, err := project.Decode([]byte(`{
-		"version": 1,
-		"plan": {"version": 1, "openEnums": false},
+	policy := defaultPolicy(t)
+	policy.OpenEnums = !policy.OpenEnums
+	got, report, err := project.Decode(fmt.Appendf(nil, `{
+		"version": %d,
+		"plan": {"version": %d, "openEnums": %t},
 		"targets": {
 			"go": {"output": "sdk/go", "options": {"version": 1}},
 			"mock/go": {"output": "/abs/../mock", "options": {}}
 		}
-	}`), directory)
+	}`, project.ProjectVersions(), lastPolicyVersion(), policy.OpenEnums), directory)
 	require.NoError(t, err)
 	assert.Empty(t, report, "every configuration states its last version")
-	policy := defaultPolicy(t)
-	policy.OpenEnums = false
 	want := project.Project{Plan: policy, Targets: map[emitters.TargetKey]project.Target{
 		"go":      {Output: "/projects/acme/config/sdk/go", Options: jsontext.Value(`{"version":1}`)},
 		"mock/go": {Output: "/mock", Options: jsontext.Value(`{}`)},
@@ -58,12 +75,15 @@ func TestDecode_ReadsAProject(t *testing.T) {
 
 func TestDecode_AdmitsAProjectOfNoTargets(t *testing.T) {
 	t.Parallel()
-	for _, raw := range []string{`{"version":1,"plan":{"version":1}}`, string(withTargets(`{}`))} {
-		got, report, err := project.Decode([]byte(raw), directory)
-		require.NoError(t, err, raw)
-		assert.Empty(t, report)
-		assert.Empty(t, got.Targets, raw)
-		assert.Equal(t, defaultPolicy(t), got.Plan, raw)
+	written := withTargets(`{}`)
+	absent := bytes.Replace(written, []byte(`,"targets":{}`), nil, 1)
+	require.Less(t, len(absent), len(written))
+	for _, raw := range [][]byte{absent, written} {
+		got, report, err := project.Decode(raw, directory)
+		require.NoError(t, err, "%s", raw)
+		assert.Empty(t, report, "%s", raw)
+		assert.Empty(t, got.Targets, "%s", raw)
+		assert.Equal(t, defaultPolicy(t), got.Plan, "%s", raw)
 	}
 }
 
@@ -121,7 +141,8 @@ func TestDecode_RefusesWhatIsNoProject(t *testing.T) {
 		contains string
 	}{
 		{name: "no version", raw: []byte(`{"plan":{"version":1}}`), want: options.ErrInvalidVersion},
-		{name: "a version past the last", raw: []byte(`{"version":2,"plan":{"version":1}}`), want: options.ErrNewerVersion},
+		{name: "a version past the last", raw: fmt.Appendf(nil, `{"version":%d,"plan":{"version":1}}`, project.ProjectVersions()+1),
+			want: options.ErrNewerVersion},
 		{name: "an unknown member", raw: []byte(`{"version":1,"plan":{"version":1},"output":"x"}`)},
 		{name: "a member in another case", raw: []byte(`{"version":1,"Plan":{"version":1}}`)},
 		{name: "no plan", raw: []byte(`{"version":1}`), contains: `no "plan" member, so no policy anyone chose; write "plan": {"version": 1}`},

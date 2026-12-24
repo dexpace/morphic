@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -39,12 +40,18 @@ func realDirectory(t *testing.T) string {
 	return directory
 }
 
+// TestReadProject_ResolvesOutputsBesideTheFile holds a project read from a file
+// to what Decode returns of its bytes against the file's directory, the upgrade
+// report among it.
 func TestReadProject_ResolvesOutputsBesideTheFile(t *testing.T) {
 	t.Parallel()
 	directory := realDirectory(t)
+	want, wantReport, err := project.Decode([]byte(projectText), directory)
+	require.NoError(t, err)
 	got, report, err := engine.ReadProject(t.Context(), writeProject(t, directory, projectText))
 	require.NoError(t, err)
-	assert.Empty(t, report)
+	assert.Empty(t, cmp.Diff(want, got), "(-want +got)")
+	assert.Empty(t, cmp.Diff(wantReport, report), "(-want +got)")
 	assert.Equal(t, filepath.Join(directory, "sdk", "go"), got.Targets["go"].Output)
 }
 
