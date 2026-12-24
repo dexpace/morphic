@@ -133,14 +133,7 @@ func (r *reader) askVolume(ctx context.Context, listed *listing, foldKey, segmen
 	if err != nil {
 		return fmt.Errorf("read %s: %w", pathquote.Quote(asked), err)
 	}
-	var narrowed []int
-	if len(candidates) > 1 {
-		narrowed = listed.decomposedCandidates(foldKey, segment, candidates)
-	}
-	index, matched, err := r.matchCandidate(ctx, listed, answered, narrowed, nil)
-	if err == nil && !matched {
-		index, matched, err = r.matchCandidate(ctx, listed, answered, candidates, narrowed)
-	}
+	index, matched, err := r.matchEntry(ctx, listed, foldKey, segment, answered, candidates)
 	if err != nil {
 		return err
 	}
@@ -152,6 +145,29 @@ func (r *reader) askVolume(ctx context.Context, listed *listing, foldKey, segmen
 	}
 	listed.joined[segment] = index
 	return nil
+}
+
+// matchEntry finds the candidate index whose FileInfo SameFile joins with
+// answered, narrowing multi-entry fold buckets by case-preserving
+// decomposition, then lowercased decomposition, and finally any remaining
+// candidates without re-checking already-tried indices.
+func (r *reader) matchEntry(ctx context.Context, listed *listing, foldKey, segment string, answered fs.FileInfo, candidates []int) (int, bool, error) {
+	if len(candidates) <= 1 {
+		return r.matchCandidate(ctx, listed, answered, candidates, nil)
+	}
+	decomposed := listed.decomposedCandidates(foldKey, segment, candidates)
+	index, matched, err := r.matchCandidate(ctx, listed, answered, decomposed, nil)
+	if err != nil || matched {
+		return index, matched, err
+	}
+	// Every entry sharing segment's decomposition also shares its lowercased
+	// decomposition, so decomposed is a sorted subsequence of lowerDecomposed.
+	lowerDecomposed := listed.lowerDecomposedCandidates(foldKey, segment, candidates)
+	index, matched, err = r.matchCandidate(ctx, listed, answered, lowerDecomposed, decomposed)
+	if err != nil || matched {
+		return index, matched, err
+	}
+	return r.matchCandidate(ctx, listed, answered, candidates, lowerDecomposed)
 }
 
 // matchCandidate returns the first entry index in candidates, skipping any in

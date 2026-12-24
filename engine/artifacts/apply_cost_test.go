@@ -51,7 +51,7 @@ func TestApply_CostIsLinearInTheFilesItPrunes(t *testing.T) {
 	var counts [3]uint64
 	for i, size := range sizes {
 		plans := prunePlans(t, size, 3)
-		next := 0
+		var next int
 		counts[i] = costtest.FewestBytesAllocated(func() {
 			require.NoError(t, artifacts.Apply(context.Background(), plans[next]))
 			next++
@@ -178,7 +178,7 @@ func TestApply_CostIsLinearInDroppedPathsUnderADeepPrefix(t *testing.T) {
 			for i, size := range sizes {
 				base, plan := droppedPrefixPlan(t, depth, size, tc.withEmptyDirectories)
 				runs := [3]*fakeMemoryVolume{base.clone(), base.clone(), base.clone()}
-				next := 0
+				var next int
 				byteCounts[i] = costtest.FewestBytesAllocated(func() {
 					require.NoError(t, applyOn(t.Context(), runs[next], plan))
 					next++

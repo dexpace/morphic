@@ -476,7 +476,7 @@ func TestApply_ReportsARootItCannotMakeOrOpen(t *testing.T) {
 	err = artifacts.ApplyOn(context.Background(), func(string) (artifacts.Volume, error) { return nil, errUnopened }, artifacts.CreateRoot, plan)
 	require.ErrorIs(t, err, errUnopened)
 
-	opened := 0
+	var opened int
 	cancelling := &ctxtest.Countdown{Context: context.Background(), Left: 2}
 	err = artifacts.ApplyOn(cancelling, func(rootPath string) (artifacts.Volume, error) {
 		opened++
@@ -547,6 +547,7 @@ func (*stubDirectoryEntry) Info() (fs.FileInfo, error) { return nil, fs.ErrNotEx
 // context so an unbounded walk stops promptly.
 type stubWideEmptyTree struct {
 	*fakeMemoryVolume
+
 	cancel          context.CancelFunc
 	deepestBranch   string
 	top             []fs.DirEntry

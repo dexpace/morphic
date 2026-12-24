@@ -68,7 +68,7 @@ func TestInterrupted_EveryCutPointHeals(t *testing.T) {
 				t.Parallel()
 				var sequences int
 				for _, modelled := range rootsOf(swept.generations, encoded) {
-					runs := &sweepRuns{t: t, cache: make(map[string]sweepRun)}
+					runs := &sweepRuns{cache: make(map[string]sweepRun)}
 					sequences += sweepRoot(t, sweep{joins: kind.joins, takesNewName: kind.takesNewName,
 						generations: swept.generations, root: modelled}, runs, sweepDepth())
 				}
@@ -103,7 +103,7 @@ func sweepRoot(t *testing.T, at sweep, runs sweepRunner, depth int) int {
 		modelPut(root0, entry)
 	}
 	for index, held := range at.generations {
-		alone := runs.run(root0, index, held)
+		alone := runs.run(t, root0, index, held)
 		reportEach(t, at, "uninterrupted "+held.label, idealEnd(alone.tree, held, alone.plan, root0, alone.status))
 	}
 	level := map[string]sweptState{statePair(root0, root0): {volume: root0, oracle: root0, count: 1}}
@@ -115,7 +115,7 @@ func sweepRoot(t *testing.T, at sweep, runs sweepRunner, depth int) int {
 
 // sweepRunner makes the uninterrupted run of a generation from a tree.
 type sweepRunner interface {
-	run(start *fakeMemoryVolume, index int, held modelGeneration) sweepRun
+	run(t *testing.T, start *fakeMemoryVolume, index int, held modelGeneration) sweepRun
 }
 
 // sweepRun is an uninterrupted run from one tree: how it ended, its plan, the
@@ -132,21 +132,20 @@ type sweepRun struct {
 // deterministic: one cut after an operation stops where the uninterrupted
 // run stood after it.
 type sweepRuns struct {
-	t     *testing.T
 	cache map[string]sweepRun
 }
 
 // run returns the uninterrupted run of held, the index-th generation, from
 // start. Nothing it returns may be written.
-func (r *sweepRuns) run(start *fakeMemoryVolume, index int, held modelGeneration) sweepRun {
-	r.t.Helper()
+func (r *sweepRuns) run(t *testing.T, start *fakeMemoryVolume, index int, held modelGeneration) sweepRun {
+	t.Helper()
 	key := start.key() + "\x00" + strconv.Itoa(index)
 	if ran, ok := r.cache[key]; ok {
 		return ran
 	}
 	memory := start.clone()
 	memory.recording = true
-	status, planned := runModel(r.t, memory, held, 0)
+	status, planned := runModel(t, memory, held, 0)
 	ran := sweepRun{tree: memory, status: status, plan: planned, points: memory.recorded}
 	memory.recording, memory.recorded = false, nil
 	r.cache[key] = ran
@@ -170,7 +169,7 @@ func (at sweep) nextLevel(t *testing.T, runs sweepRunner, level map[string]swept
 	for _, key := range slices.Sorted(maps.Keys(level)) {
 		state := level[key]
 		for index, held := range at.generations {
-			ran, oracle := runs.run(state.volume, index, held), runs.run(state.oracle, index, held)
+			ran, oracle := runs.run(t, state.volume, index, held), runs.run(t, state.oracle, index, held)
 			history := state.history + "(" + held.label
 			if (len(ran.plan.Kept) > 0 && len(oracle.plan.Kept) == 0) || (ran.plan.refused && !oracle.plan.refused) {
 				reportEach(t, at, history+")", []string{"a run reports what the uninterrupted one does not"})
@@ -193,12 +192,12 @@ func (at sweep) nextLevel(t *testing.T, runs sweepRunner, level map[string]swept
 // it held.
 func (at sweep) finish(t *testing.T, runs sweepRunner, level map[string]sweptState, root0 *fakeMemoryVolume) int {
 	t.Helper()
-	sequences := 0
+	var sequences int
 	for _, key := range slices.Sorted(maps.Keys(level)) {
 		state := level[key]
 		for index, held := range at.generations {
 			sequences += state.count
-			finished, oracle := runs.run(state.volume, index, held), runs.run(state.oracle, index, held)
+			finished, oracle := runs.run(t, state.volume, index, held), runs.run(t, state.oracle, index, held)
 			where := state.history + " then " + held.label
 			if finished.status != oracle.status {
 				reportEach(t, at, where, []string{fmt.Sprintf("the last run is %s, the uninterrupted one %s", finished.status, oracle.status)})
@@ -216,7 +215,7 @@ func (at sweep) finish(t *testing.T, runs sweepRunner, level map[string]sweptSta
 			}
 			wrong = append(wrong, idealEnd(finished.tree, held, finished.plan, root0, finished.status)...)
 			wrong = append(wrong, unheldLost(finished.tree, root0, at.generations)...)
-			if again := runs.run(finished.tree, index, held); again.status != statusDone || len(again.points) > 0 {
+			if again := runs.run(t, finished.tree, index, held); again.status != statusDone || len(again.points) > 0 {
 				wrong = append(wrong, "the run after it did something: "+again.status)
 			}
 			reportEach(t, at, where, wrong)
@@ -265,6 +264,7 @@ const (
 // modelPlan is what the sweep reads of a plan.
 type modelPlan struct {
 	artifacts.Description
+
 	refused bool
 }
 
@@ -434,7 +434,7 @@ func listedIn(raw []byte) map[string]bool {
 // modelPut puts f into v as the model's put does: each directory resolved on
 // the way, made where none stands under its spelling.
 func modelPut(memory *fakeMemoryVolume, entry modelFile) {
-	directory := ""
+	var directory string
 	segments := strings.Split(entry.path, "/")
 	for _, segment := range segments[:len(segments)-1] {
 		actual, ok := memory.child(directory, segment)

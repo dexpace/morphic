@@ -44,7 +44,7 @@ func TestInterrupted_EveryCutPointHealsOnTheDisk(t *testing.T) {
 			t.Parallel()
 			var sequences int
 			for _, modelled := range rootsOf(swept.generations, encoded) {
-				runs := &diskRuns{t: t, base: t.TempDir(), cache: make(map[string]sweepRun)}
+				runs := &diskRuns{base: t.TempDir(), cache: make(map[string]sweepRun)}
 				sequences += sweepRoot(t, sweep{generations: swept.generations, root: modelled}, runs, 1)
 			}
 			require.Positive(t, sequences)
@@ -57,29 +57,28 @@ func TestInterrupted_EveryCutPointHealsOnTheDisk(t *testing.T) {
 // back after each of its operations, which is the tree a run cut there
 // leaves.
 type diskRuns struct {
-	t     *testing.T
 	cache map[string]sweepRun
 	base  string
 	made  int
 }
 
-func (r *diskRuns) run(start *fakeMemoryVolume, index int, held modelGeneration) sweepRun {
-	r.t.Helper()
+func (r *diskRuns) run(t *testing.T, start *fakeMemoryVolume, index int, held modelGeneration) sweepRun {
+	t.Helper()
 	key := start.key() + "\x00" + strconv.Itoa(index)
 	if ran, ok := r.cache[key]; ok {
 		return ran
 	}
 	r.made++
 	directory := filepath.Join(r.base, strconv.Itoa(r.made))
-	writeDiskTree(r.t, directory, start)
+	writeDiskTree(t, directory, start)
 	generation, given := held.generationOf()
 	planned, findings, err := artifacts.Plan(context.Background(), directory, generation, given)
-	require.NoError(r.t, err)
+	require.NoError(t, err)
 	ran := sweepRun{plan: modelPlan{Description: artifacts.Describe(planned)}}
 	ran.plan.refused = slices.ContainsFunc(findings, func(finding ir.Diagnostic) bool { return finding.Severity == ir.SeverityError })
 	ran.status = statusRefused
 	if !ran.plan.refused {
-		recording := &spyVolume{t: r.t, directory: directory}
+		recording := &spyVolume{testingT: t, directory: directory}
 		open := func(root string) (artifacts.Volume, error) {
 			opened, openErr := artifacts.OpenRoot(root)
 			recording.Volume = opened
@@ -94,8 +93,8 @@ func (r *diskRuns) run(start *fakeMemoryVolume, index int, held modelGeneration)
 		}
 		ran.points = recording.points
 	}
-	ran.tree = readDiskTree(r.t, directory)
-	require.NoError(r.t, os.RemoveAll(directory))
+	ran.tree = readDiskTree(t, directory)
+	require.NoError(t, os.RemoveAll(directory))
 	r.cache[key] = ran
 	return ran
 }
@@ -105,14 +104,15 @@ func (r *diskRuns) run(start *fakeMemoryVolume, index int, held modelGeneration)
 // leaves its temporary file.
 type spyVolume struct {
 	artifacts.Volume
-	t             *testing.T
+
+	testingT      *testing.T
 	directory     string
 	points        []cutPoint
 	pendingLanded bool
 }
 
 func (v *spyVolume) record() {
-	v.points = append(v.points, cutPoint{tree: readDiskTree(v.t, v.directory), pendingLanded: v.pendingLanded})
+	v.points = append(v.points, cutPoint{tree: readDiskTree(v.testingT, v.directory), pendingLanded: v.pendingLanded})
 }
 
 func (v *spyVolume) Remove(name string) error {
@@ -132,7 +132,7 @@ func (v *spyVolume) Mkdir(name string) error {
 }
 
 func (v *spyVolume) Replace(ctx context.Context, name, temporary string, content []byte) error {
-	before := readDiskTree(v.t, v.directory)
+	before := readDiskTree(v.testingT, v.directory)
 	before.entries[join(parentOf(name), temporary)] = memoryEntry{content: content}
 	v.points = append(v.points, cutPoint{tree: before, pendingLanded: v.pendingLanded})
 	err := v.Volume.Replace(ctx, name, temporary, content)

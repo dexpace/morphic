@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"strings"
@@ -282,6 +283,7 @@ func TestDirectoriesAbove_CostStaysFlatInSharedFiles(t *testing.T) {
 // pathfold.Decompose resolve to that entry, counting SameFile calls.
 type stubDecomposeVolume struct {
 	*fakeMemoryVolume
+
 	byDecompose   map[string]string
 	sameFileCalls int
 }
@@ -333,10 +335,91 @@ func TestPlan_AskVolumeMatchesDecomposedSpellingsInLinearTime(t *testing.T) {
 	}
 }
 
+// stubLowerDecomposeVolume models a case-insensitive, normalization-insensitive
+// volume that folds letter case through strings.ToLower(pathfold.Decompose)
+// while keeping "ß" and "ss" distinct, counting SameFile calls.
+type stubLowerDecomposeVolume struct {
+	*fakeMemoryVolume
+
+	byLowerDecompose map[string]string
+	sameFileCalls    int
+}
+
+func (v *stubLowerDecomposeVolume) Lstat(name string) (fs.FileInfo, error) {
+	info, err := v.fakeMemoryVolume.Lstat(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		if actual, ok := v.byLowerDecompose[strings.ToLower(pathfold.Decompose(name))]; ok {
+			return v.fakeMemoryVolume.Lstat(actual)
+		}
+	}
+	return info, err
+}
+
+func (v *stubLowerDecomposeVolume) SameFile(one, other fs.FileInfo) bool {
+	v.sameFileCalls++
+	return v.fakeMemoryVolume.SameFile(one, other)
+}
+
+// sharpSVariants returns count distinct names made of "ß" and "ss" pairs that
+// all share one pathfold.Fold while staying distinct under
+// strings.ToLower(pathfold.Decompose).
+func sharpSVariants(count int) []string {
+	bits := 1
+	for 1<<bits < count {
+		bits++
+	}
+	variants := make([]string, 0, count)
+	for pattern := range count {
+		var name strings.Builder
+		for bit := range bits {
+			if pattern>>bit&1 == 1 {
+				name.WriteString("ß")
+			} else {
+				name.WriteString("ss")
+			}
+		}
+		variants = append(variants, name.String())
+	}
+	return variants
+}
+
+// TestPlan_AskVolumeMatchesSharpSCaseVariantsInLinearTime holds askVolume over
+// a case-insensitive volume keeping "ß" and "ss" distinct to exactly N SameFile
+// calls across N uppercase queries, avoiding a quadratic candidate scan.
+func TestPlan_AskVolumeMatchesSharpSCaseVariantsInLinearTime(t *testing.T) {
+	t.Parallel()
+	upper := strings.NewReplacer("ß", "ẞ", "ss", "SS")
+	for _, count := range []int{32, 64, 128} {
+		t.Run(fmt.Sprintf("n=%d", count), func(t *testing.T) {
+			t.Parallel()
+			memory := newFakeMemoryVolume(false)
+			byLower := make(map[string]string, count)
+			listed := map[string]string{"kept.go": marked("1")}
+			for _, variant := range sharpSVariants(count) {
+				actual := variant + ".go"
+				asked := upper.Replace(variant) + ".go"
+				memory.put(actual, marked("1"))
+				byLower[strings.ToLower(pathfold.Decompose(actual))] = actual
+				listed[asked] = marked("1")
+			}
+			memory.put("kept.go", marked("1"))
+			memory.put(manifest.FileName, manifestOf(t, listed))
+
+			stub := &stubLowerDecomposeVolume{fakeMemoryVolume: memory, byLowerDecompose: byLower}
+			open := func(string) (artifacts.Volume, error) { return stub, nil }
+			planned, _, err := artifacts.PlanOn(t.Context(), open, testRoot, generationHolding(map[string]string{"kept.go": "1"}), inputs)
+			require.NoError(t, err)
+			assert.Len(t, artifacts.Describe(planned).Prunes, count)
+			assert.Equal(t, count, stub.sameFileCalls, "each uppercase sharp-s spelling matches its entry in one SameFile call")
+		})
+	}
+}
+
 // stubMappedAnswerVolume answers asked with target's FileInfo and counts
 // SameFile comparisons.
 type stubMappedAnswerVolume struct {
 	*fakeMemoryVolume
+
 	asked         string
 	target        string
 	sameFileCalls int
@@ -355,22 +438,45 @@ func (v *stubMappedAnswerVolume) SameFile(one, other fs.FileInfo) bool {
 }
 
 // TestPlan_AskVolumeFallsBackWhenNarrowedDoesNotMatch holds askVolume to
-// falling back to the remaining candidates when narrowed is empty or misses,
-// without re-checking indices already checked in narrowed.
+// falling back through lowerDecomposed and then remaining candidates when
+// narrowed buckets are empty or miss, checking each candidate at most once.
 func TestPlan_AskVolumeFallsBackWhenNarrowedDoesNotMatch(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name  string
-		asked string
+		name         string
+		asked        string
+		target       string
+		entries      []string
+		wantSameFile int
 	}{
-		{name: "empty narrowed matches second candidate", asked: "\u00e9aA.go"},
-		{name: "non-empty narrowed misses and skips re-checking it", asked: "e\u0301AA.go"},
+		{
+			name:         "empty decomposed matches via lowerDecomposed",
+			entries:      []string{"\u00e9AA.go", "\u00e9aa.go"},
+			asked:        "\u00e9aA.go",
+			target:       "\u00e9aa.go",
+			wantSameFile: 2,
+		},
+		{
+			name:         "decomposed misses and lowerDecomposed skips already-checked",
+			entries:      []string{"\u00e9AA.go", "\u00e9aa.go"},
+			asked:        "e\u0301AA.go",
+			target:       "\u00e9aa.go",
+			wantSameFile: 2,
+		},
+		{
+			name:         "decomposed and lowerDecomposed miss and full scan skips both",
+			entries:      []string{"\u00e9ßss.go", "\u00e9ẞss.go", "\u00e9ẞß.go"},
+			asked:        "e\u0301ßss.go",
+			target:       "\u00e9ẞß.go",
+			wantSameFile: 3,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			memory := newFakeMemoryVolume(false)
-			memory.put("\u00e9AA.go", marked("1"))
-			memory.put("\u00e9aa.go", marked("1"))
+			for _, name := range tc.entries {
+				memory.put(name, marked("1"))
+			}
 			memory.put("kept.go", marked("1"))
 			memory.put(manifest.FileName, manifestOf(t, map[string]string{
 				"kept.go": marked("1"),
@@ -380,13 +486,98 @@ func TestPlan_AskVolumeFallsBackWhenNarrowedDoesNotMatch(t *testing.T) {
 			stub := &stubMappedAnswerVolume{
 				fakeMemoryVolume: memory,
 				asked:            tc.asked,
-				target:           "\u00e9aa.go",
+				target:           tc.target,
 			}
 			open := func(string) (artifacts.Volume, error) { return stub, nil }
 			planned, _, err := artifacts.PlanOn(t.Context(), open, testRoot, generationHolding(map[string]string{"kept.go": "1"}), inputs)
 			require.NoError(t, err)
 			assert.Equal(t, []string{tc.asked}, artifacts.Describe(planned).Prunes)
-			assert.Equal(t, 2, stub.sameFileCalls, "each candidate is checked at most once")
+			assert.Equal(t, tc.wantSameFile, stub.sameFileCalls, "each candidate is checked at most once")
+		})
+	}
+}
+
+// TestPlan_CostOfCollidingTemporaryNamesIsLinear holds the bytes planning a
+// write allocates when its deep directory already holds K colliding temporary
+// files (.f.go0..K-1) to linear growth as path length and collision count both
+// double: calling manifest.TemporaryFile on every collision grows as K times
+// the path length. Not parallel: the count is the process's.
+func TestPlan_CostOfCollidingTemporaryNamesIsLinear(t *testing.T) {
+	costtest.UseOneProcessor(t)
+	const depth = 20
+	sizes := [3]int{32, 64, 128}
+	var counts [3]uint64
+	for i, size := range sizes {
+		prefix := strings.Repeat(strings.Repeat("a", size)+"/", depth-1)
+		memory := newFakeMemoryVolume(false)
+		collisions := 8 * size
+		for number := range collisions {
+			memory.put(prefix+fmt.Sprintf(".f.go%d", number), "owner")
+		}
+		spelled := prefix + "f.go"
+		held := generationHolding(map[string]string{spelled: "1"})
+		wantTemporary := prefix + fmt.Sprintf(".f.go%d", collisions)
+		counts[i] = costtest.FewestBytesAllocated(func() {
+			described, _ := planOn(t, memory, held)
+			require.Len(t, described.Writes, 1)
+			require.Equal(t, wantTemporary, described.Writes[0].Temporary)
+		})
+	}
+	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+}
+
+// stubOpenCountingVolume wraps a memory volume and counts Open calls per path.
+type stubOpenCountingVolume struct {
+	*fakeMemoryVolume
+
+	opens map[string]int
+}
+
+func (v *stubOpenCountingVolume) Open(name string) (io.ReadCloser, error) {
+	v.opens[name]++
+	return v.fakeMemoryVolume.Open(name)
+}
+
+// TestPlan_ReadsEachActualFileOnce holds reader.readFile to opening each actual
+// file at most once even when multiple held and listed spellings resolve to it,
+// in both Plan and Apply's second read.
+func TestPlan_ReadsEachActualFileOnce(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		listed map[string]string
+		held   map[string]string
+		name   string
+		joins  bool
+	}{
+		{
+			name:   "case-sensitive held and listed share path",
+			joins:  false,
+			listed: map[string]string{"a.go": marked("1")},
+			held:   map[string]string{"a.go": "2"},
+		},
+		{
+			name:   "case-insensitive multiple spellings resolve to one file",
+			joins:  true,
+			listed: map[string]string{"a.go": marked("1"), "A.go": marked("1"), "a.GO": marked("1")},
+			held:   map[string]string{"A.GO": "2"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			memory := newFakeMemoryVolume(tc.joins)
+			memory.put("a.go", marked("1"))
+			memory.put(manifest.FileName, manifestOf(t, tc.listed))
+
+			planStub := &stubOpenCountingVolume{fakeMemoryVolume: memory, opens: make(map[string]int)}
+			openPlan := func(string) (artifacts.Volume, error) { return planStub, nil }
+			planned, _, err := artifacts.PlanOn(t.Context(), openPlan, testRoot, generationHolding(tc.held), inputs)
+			require.NoError(t, err)
+			assert.Equal(t, 1, planStub.opens["a.go"], "Plan opens the actual file once across all spellings")
+
+			applyStub := &stubOpenCountingVolume{fakeMemoryVolume: memory, opens: make(map[string]int)}
+			openApply := func(string) (artifacts.Volume, error) { return applyStub, nil }
+			require.NoError(t, artifacts.ApplyOn(t.Context(), openApply, refuseToCreate, planned))
+			assert.Equal(t, 1, applyStub.opens["a.go"], "Apply reads the actual file once across all observed spellings")
 		})
 	}
 }

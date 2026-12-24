@@ -187,6 +187,7 @@ func TestReadDir_StopsBetweenBatchesAfterACancel(t *testing.T) {
 // name is taken as the write reaches it, past applying's own check.
 type stubOccupiedTemporary struct {
 	artifacts.Volume
+
 	root string
 }
 

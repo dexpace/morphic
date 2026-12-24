@@ -16,9 +16,30 @@ import (
 // manifest's grammar refuses has no temporary name, and none is invented.
 func TestTemporaryNames_RefusesAPathNoTemporaryNameIsBuiltFor(t *testing.T) {
 	t.Parallel()
-	names, err := temporaryNames(&snapshot{}, func(name string) string { return name }, nil, nil, nil, []string{"../escape.go"})
+	names, err := temporaryNames(t.Context(), &snapshot{}, func(name string) string { return name }, nil, nil, nil, []string{"../escape.go"})
 	require.Error(t, err)
 	assert.Nil(t, names)
+}
+
+// TestTemporaryNames_DoesNotCacheEphemeralCandidatesInFold holds
+// temporaryNames to checking colliding candidate names without calling the
+// reader's memoized fold, so ephemeral candidates do not pollute r.folds.
+func TestTemporaryNames_DoesNotCacheEphemeralCandidatesInFold(t *testing.T) {
+	t.Parallel()
+	const collisions = 32
+	entries := make([]entry, 0, collisions)
+	for number := range collisions {
+		entries = append(entries, entry{name: fmt.Sprintf(".f.go%d", number), kind: kindFile})
+	}
+	root := newListing(entries, func(name string) string { return name })
+	var asked int
+	fold := func(name string) string { asked++; return name }
+	held := map[string]heldArtifact{"f.go": {}}
+
+	names, err := temporaryNames(t.Context(), &snapshot{root: root}, fold, held, nil, nil, []string{"f.go"})
+	require.NoError(t, err)
+	assert.Equal(t, fmt.Sprintf(".f.go%d", collisions), names["f.go"])
+	assert.Equal(t, 6, asked, "fold is called only for held/manifest paths and directory keys, not colliding candidates")
 }
 
 // TestCheckRecordSizes_RefusesARecordPlanningCannotReadBack holds each
@@ -49,7 +70,7 @@ func TestCheckRecordSizes_RefusesARecordPlanningCannotReadBack(t *testing.T) {
 // folding alike in each as many times, a product no manifest's bound holds.
 func TestJudgeDirectoriesAbove_JudgesEachDirectoryOnce(t *testing.T) {
 	t.Parallel()
-	asked := 0
+	var asked int
 	fold := func(name string) string { asked++; return name }
 	root := newListing([]entry{{name: "a", kind: kindDirectory}}, fold)
 	middle, bottom := newListing([]entry{{name: "b", kind: kindDirectory}}, fold), newListing([]entry{{name: "c", kind: kindDirectory}}, fold)

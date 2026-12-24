@@ -159,11 +159,22 @@ func fillAndSync(created file, exists bool, permissions fs.FileMode, fill func(i
 			return fmt.Errorf("chmod: %w", pathquote.WithoutPath(err))
 		}
 	}
-	if err := fill(created); err != nil {
+	if err := fill(pathlessWriter{writer: created}); err != nil {
 		return err
 	}
 	if err := created.Sync(); err != nil {
 		return fmt.Errorf("sync: %w", pathquote.WithoutPath(err))
 	}
 	return nil
+}
+
+// pathlessWriter wraps an open file writer so Write errors leave out the raw
+// OS path, while errors returned directly by fill stay untouched.
+type pathlessWriter struct {
+	writer io.Writer
+}
+
+func (w pathlessWriter) Write(p []byte) (int, error) {
+	written, err := w.writer.Write(p)
+	return written, pathquote.WithoutPath(err)
 }

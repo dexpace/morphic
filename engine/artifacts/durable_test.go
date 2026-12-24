@@ -22,7 +22,8 @@ import (
 // on a record, or records a change, a power loss could still undo.
 type fakePowerVolume struct {
 	*fakeMemoryVolume
-	t        *testing.T
+
+	testingT *testing.T
 	unsynced map[string]bool
 	landed   map[string]bool
 	durable  map[string]bool
@@ -30,7 +31,7 @@ type fakePowerVolume struct {
 
 func newFakePowerVolume(t *testing.T, memory *fakeMemoryVolume) *fakePowerVolume {
 	t.Helper()
-	return &fakePowerVolume{fakeMemoryVolume: memory, t: t, unsynced: map[string]bool{}, landed: map[string]bool{}, durable: map[string]bool{}}
+	return &fakePowerVolume{fakeMemoryVolume: memory, testingT: t, unsynced: map[string]bool{}, landed: map[string]bool{}, durable: map[string]bool{}}
 }
 
 // changed records a change in the directory holding name.
@@ -39,14 +40,14 @@ func (v *fakePowerVolume) changed(name string) { v.unsynced[path.Dir(name)] = tr
 // operates checks an operation steps 3 and 4 make: one the pending manifest
 // records, so it must be durable first.
 func (v *fakePowerVolume) operates(name string) {
-	assert.True(v.t, v.durable[manifest.PendingName], "%s changed before the pending manifest was durable", name)
+	assert.True(v.testingT, v.durable[manifest.PendingName], "%s changed before the pending manifest was durable", name)
 }
 
 func (v *fakePowerVolume) Remove(name string) error {
 	switch name {
 	case manifest.PendingTemporaryName:
 	case manifest.PendingName:
-		assert.True(v.t, v.durable[manifest.FileName], "the pending manifest removed before the manifest was durable")
+		assert.True(v.testingT, v.durable[manifest.FileName], "the pending manifest removed before the manifest was durable")
 	default:
 		v.operates(name)
 	}
@@ -73,7 +74,7 @@ func (v *fakePowerVolume) Replace(ctx context.Context, name, temporary string, c
 		v.forgets(content)
 	case manifest.FileName:
 		v.operates(name)
-		assert.Empty(v.t, v.unsynced, "the manifest written before what it records was durable")
+		assert.Empty(v.testingT, v.unsynced, "the manifest written before what it records was durable")
 	default:
 		v.operates(name)
 	}
@@ -97,16 +98,16 @@ func (v *fakePowerVolume) forgets(content []byte) {
 		return
 	}
 	before, err := manifest.DecodePending(earlier.content)
-	require.NoError(v.t, err)
+	require.NoError(v.testingT, err)
 	after, err := manifest.DecodePending(content)
-	require.NoError(v.t, err)
+	require.NoError(v.testingT, err)
 	for listedPath, digests := range before.Known {
 		for _, digest := range digests {
 			if slices.Contains(after.Known[listedPath], digest) {
 				continue
 			}
 			for directory := path.Dir(listedPath); ; directory = path.Dir(directory) {
-				assert.False(v.t, v.unsynced[directory], "%s forgotten while %s held an unsynced change", listedPath, directory)
+				assert.False(v.testingT, v.unsynced[directory], "%s forgotten while %s held an unsynced change", listedPath, directory)
 				if directory == "." {
 					break
 				}

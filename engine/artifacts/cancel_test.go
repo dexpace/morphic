@@ -28,6 +28,7 @@ const cancellingChunks = 1000
 // stop arriving while a large file is read.
 type stubCancellingVolume struct {
 	*fakeMemoryVolume
+
 	cancel context.CancelFunc
 	reads  int
 }
@@ -82,6 +83,7 @@ func TestPlan_StopsReadingAFileWithinAChunkOfACancel(t *testing.T) {
 // as a stop arriving while a root's directories are listed.
 type stubCancelledAtAListing struct {
 	*fakeMemoryVolume
+
 	cancel context.CancelFunc
 }
 
@@ -116,6 +118,7 @@ func TestPlan_ListsNoDirectoryAfterACancel(t *testing.T) {
 // listing after the pending manifest has landed, counting listings made then.
 type stubCancelledAtTreeWalk struct {
 	*fakeMemoryVolume
+
 	cancel context.CancelFunc
 	listed int
 }
@@ -152,6 +155,7 @@ func TestApply_StopsWalkingADirectoryTreeAfterACancel(t *testing.T) {
 // sync once every write has landed, counting syncs made from then on.
 type stubCancelledAtChangedSync struct {
 	*fakeMemoryVolume
+
 	cancel    context.CancelFunc
 	lastWrite string
 	syncs     int
@@ -194,6 +198,7 @@ func TestApply_StopsSyncingChangedDirectoriesAfterACancel(t *testing.T) {
 // Lstat after the pending manifest has landed, counting Lstats made then.
 type stubCancelledAtStep3Lstat struct {
 	*fakeMemoryVolume
+
 	cancel context.CancelFunc
 	lstats int
 }
@@ -274,6 +279,7 @@ func isReservedRecord(name string) bool {
 // Lstat, counting non-reserved Lstats made during askVolume.
 type stubCancelledAtAskVolumeLstat struct {
 	*fakeMemoryVolume
+
 	cancel context.CancelFunc
 	lstats int
 }
@@ -328,6 +334,7 @@ func TestPlan_StopsAskingVolumeAfterACancel(t *testing.T) {
 // info, counting asked-spelling and candidate Lstat calls separately.
 type stubFoldingLastVolume struct {
 	*fakeMemoryVolume
+
 	asked           map[string]bool
 	candidates      map[string]bool
 	target          string
@@ -386,6 +393,7 @@ func TestPlan_CachesCandidateLstatsInAskVolume(t *testing.T) {
 // counting all Lstat and Open calls.
 type stubCancelledAtRecordLstat struct {
 	*fakeMemoryVolume
+
 	cancel context.CancelFunc
 	target string
 	lstats int
@@ -475,6 +483,7 @@ func TestPlan_StopsReadingRecordsAfterACancel(t *testing.T) {
 // after the pending manifest has landed, counting ReadDir calls made then.
 type stubCancelledAtEmptyDirectoryLstat struct {
 	*fakeMemoryVolume
+
 	cancel               context.CancelFunc
 	target               string
 	readDirsAfterPending int
@@ -520,7 +529,7 @@ func TestApply_StopsCheckingContentAfterACancel(t *testing.T) {
 	plan := plannedOver(t, memory, map[string]string{"a.go": "1", "b.go": "1", "c.go": "1"})
 
 	ctx := &ctxtest.Countdown{Context: t.Context(), Left: 2}
-	opened := 0
+	var opened int
 	open := func(string) (artifacts.Volume, error) {
 		opened++
 		return memory, nil
@@ -535,6 +544,7 @@ func TestApply_StopsCheckingContentAfterACancel(t *testing.T) {
 // makeDirectoriesFor, counting directory Lstats made then.
 type stubCancelledAtMakeDirectoriesLstat struct {
 	*fakeMemoryVolume
+
 	cancel    context.CancelFunc
 	writePath string
 	lstats    int
@@ -569,6 +579,7 @@ func TestApply_StopsMakingDirectoriesAfterACancel(t *testing.T) {
 // counting all Sync calls made.
 type stubCancelledAtBeforePendingSync struct {
 	*fakeMemoryVolume
+
 	cancel context.CancelFunc
 	syncs  int
 }
@@ -604,6 +615,7 @@ func TestApply_StopsSyncingBeforePendingAfterACancel(t *testing.T) {
 // counting any Open calls arriving after that cancel.
 type stubCancelledOnCloseVolume struct {
 	*fakeMemoryVolume
+
 	cancel           context.CancelFunc
 	target           string
 	opensAfterCancel int
@@ -627,6 +639,7 @@ func (v *stubCancelledOnCloseVolume) Open(name string) (io.ReadCloser, error) {
 // stubCancelOnCloseFile is a file whose Close cancels its volume's context.
 type stubCancelOnCloseFile struct {
 	io.ReadCloser
+
 	volume *stubCancelledOnCloseVolume
 }
 
@@ -670,6 +683,7 @@ func TestPlan_OpensNoFileAfterACancel(t *testing.T) {
 // where cancelAfter is positive, cancels its context right after that call.
 type stubCancelAfterVolumeCall struct {
 	*fakeMemoryVolume
+
 	cancel      context.CancelFunc
 	recorded    []string
 	cancelAfter int
@@ -835,6 +849,7 @@ func TestCancel_MakesNoVolumeCallAfterACancel(t *testing.T) {
 // FileInfo and cancels ctx once SameFile reaches cancelAt calls.
 type stubCancelledAtCachedSameFile struct {
 	*fakeMemoryVolume
+
 	cancel        context.CancelFunc
 	asked         map[string]bool
 	target        string
@@ -909,4 +924,64 @@ func TestPlan_StopsDigestingArtifactsAfterACancel(t *testing.T) {
 	assert.Nil(t, findings)
 	assert.Zero(t, memory.calls["ReadDir"], "readTree does not run when heldArtifacts stops on cancel")
 	assert.Equal(t, 9, ctx.Calls)
+}
+
+// TestPlan_StopsPickingTemporaryNamesAfterACancel holds temporaryNames to
+// checking ctx before each write and on each colliding candidate, stopping
+// promptly with context.Canceled and no findings.
+func TestPlan_StopsPickingTemporaryNamesAfterACancel(t *testing.T) {
+	t.Parallel()
+
+	t.Run("across writes", func(t *testing.T) {
+		t.Parallel()
+		const extraWrites = 16
+		oneHeld := generationHolding(map[string]string{"w00.go": "1"})
+		oneCounted := &ctxtest.Countdown{Context: t.Context(), Left: 1 << 20}
+		_, _, err := artifacts.PlanOn(oneCounted, absentRoot, testRoot, oneHeld, inputs)
+		require.NoError(t, err)
+
+		many := make(map[string]string, 1+extraWrites)
+		for index := range 1 + extraWrites {
+			many[fmt.Sprintf("w%02d.go", index)] = "1"
+		}
+		manyHeld := generationHolding(many)
+		manyCounted := &ctxtest.Countdown{Context: t.Context(), Left: 1 << 20}
+		_, _, err = artifacts.PlanOn(manyCounted, absentRoot, testRoot, manyHeld, inputs)
+		require.NoError(t, err)
+		assert.Equal(t, 2*extraWrites, manyCounted.Calls-oneCounted.Calls)
+
+		left := manyCounted.Calls - extraWrites/2
+		cancelled := &ctxtest.Countdown{Context: t.Context(), Left: left}
+		_, findings, err := artifacts.PlanOn(cancelled, absentRoot, testRoot, manyHeld, inputs)
+		require.ErrorIs(t, err, context.Canceled)
+		assert.Nil(t, findings)
+		assert.Equal(t, left+1, cancelled.Calls)
+	})
+
+	t.Run("across collisions", func(t *testing.T) {
+		t.Parallel()
+		const collisions = 64
+		held := generationHolding(map[string]string{"f.go": "1"})
+
+		base := newFakeMemoryVolume(false)
+		baseCounted := &ctxtest.Countdown{Context: t.Context(), Left: 1 << 20}
+		_, _, err := artifacts.PlanOn(baseCounted, base.opener(), testRoot, held, inputs)
+		require.NoError(t, err)
+
+		colliding := newFakeMemoryVolume(false)
+		for number := range collisions {
+			colliding.put(fmt.Sprintf(".f.go%d", number), "owner")
+		}
+		collidingCounted := &ctxtest.Countdown{Context: t.Context(), Left: 1 << 20}
+		_, _, err = artifacts.PlanOn(collidingCounted, colliding.opener(), testRoot, held, inputs)
+		require.NoError(t, err)
+		assert.Equal(t, collisions, collidingCounted.Calls-baseCounted.Calls)
+
+		left := baseCounted.Calls + 5
+		cancelled := &ctxtest.Countdown{Context: t.Context(), Left: left}
+		_, findings, err := artifacts.PlanOn(cancelled, colliding.opener(), testRoot, held, inputs)
+		require.ErrorIs(t, err, context.Canceled)
+		assert.Nil(t, findings)
+		assert.Equal(t, left+1, cancelled.Calls)
+	})
 }

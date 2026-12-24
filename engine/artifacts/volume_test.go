@@ -6,6 +6,7 @@ package artifacts_test
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -110,4 +111,37 @@ func TestRootVolume_SyncsADirectoryOnTheDisk(t *testing.T) {
 	require.NoError(t, opened.Sync("."))
 	require.NoError(t, opened.Sync("a"))
 	assert.ErrorIs(t, opened.Sync("gone"), os.ErrNotExist)
+}
+
+// TestRootVolume_StripsOSPathsOnOpenReadAndClose holds the file returned by
+// rootVolume.Open to stripping raw *fs.PathError paths on Read and Close while
+// preserving normal reads, io.EOF, and the underlying OS error.
+func TestRootVolume_StripsOSPathsOnOpenReadAndClose(t *testing.T) {
+	t.Parallel()
+	directory := t.TempDir()
+	long := strings.Repeat("d", 200)
+	relative := filepath.Join(long, "f.txt")
+	require.NoError(t, os.MkdirAll(filepath.Join(directory, long), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(directory, relative), []byte("hello"), 0o644))
+
+	opened, err := artifacts.OpenRoot(directory)
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, opened.Close()) })
+
+	file, err := opened.Open(filepath.ToSlash(relative))
+	require.NoError(t, err)
+	content, err := io.ReadAll(file)
+	require.NoError(t, err)
+	assert.Equal(t, "hello", string(content))
+	require.NoError(t, file.Close())
+
+	_, err = file.Read(make([]byte, 1))
+	require.ErrorIs(t, err, os.ErrClosed)
+	assert.EqualError(t, err, "read: file already closed")
+	assert.NotContains(t, err.Error(), long)
+
+	err = file.Close()
+	require.ErrorIs(t, err, os.ErrClosed)
+	assert.EqualError(t, err, "close: file already closed")
+	assert.NotContains(t, err.Error(), long)
 }

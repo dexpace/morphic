@@ -160,7 +160,7 @@ type modelRoot struct {
 func rootsOf(generations [3]modelGeneration, encoded encodings) []modelRoot {
 	first := generations[0].files
 	every := everyFile(generations)
-	firstPath := ""
+	var firstPath string
 	if len(first) > 0 {
 		firstPath = slices.Min(pathsOf(first))
 	}

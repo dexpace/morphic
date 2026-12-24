@@ -128,7 +128,7 @@ func (v *fakeMemoryVolume) resolve(name string) (string, error) {
 	if name == "." {
 		return "", nil
 	}
-	actual := ""
+	var actual string
 	for segment := range strings.SplitSeq(name, "/") {
 		if actual != "" && !v.entries[actual].mode.IsDir() {
 			return "", syscall.ENOTDIR

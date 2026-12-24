@@ -471,6 +471,7 @@ func TestPlan_DecidesAlikeOnEveryRun(t *testing.T) {
 // spyReadVolume is a memory volume recording each read made of it, in order.
 type spyReadVolume struct {
 	*fakeMemoryVolume
+
 	reads *[]string
 }
 

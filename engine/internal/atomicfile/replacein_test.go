@@ -49,6 +49,13 @@ func (f stubFailingFile) failure() error {
 	return errStep
 }
 
+func (f stubFailingFile) Write(p []byte) (int, error) {
+	if f.fails == "write" {
+		return 0, f.failure()
+	}
+	return f.File.Write(p)
+}
+
 func (f stubFailingFile) Chmod(mode fs.FileMode) error {
 	if f.fails == "chmod" {
 		return f.failure()
@@ -196,7 +203,7 @@ func TestReplaceIn_RefusesAnUnusableCall(t *testing.T) {
 	root := openRoot(t, directory)
 	done, cancel := context.WithCancel(t.Context())
 	cancel()
-	filled := false
+	var filled bool
 	fill := func(io.Writer) error { filled = true; return nil }
 	for _, tc := range []struct {
 		name            string
@@ -254,7 +261,7 @@ func TestReplaceIn_RefusesATemporaryNameSomethingHolds(t *testing.T) {
 			tc.stand(t, temporary)
 			before, err := os.Lstat(temporary)
 			require.NoError(t, err)
-			filled := false
+			var filled bool
 			fill := func(io.Writer) error { filled = true; return nil }
 
 			err = atomicfile.ReplaceIn(t.Context(), openRoot(t, directory), "ir.json", ".ir.json.0", fill)
@@ -632,6 +639,7 @@ func TestReplaceIn_BoundsTemporaryNameAndStripsOSPaths(t *testing.T) {
 			operation string
 		}{
 			{name: "chmod", fails: "chmod", operation: "chmod", fill: writing("new\n"), cause: errStep},
+			{name: "write", fails: "write", operation: "write", fill: writing("new\n"), cause: errStep},
 			{name: "sync", fails: "sync", operation: "sync", fill: writing("new\n"), cause: errStep},
 			{name: "close", fails: "close", operation: "close", fill: writing("new\n"), cause: errStep},
 			{name: "close after fill failure", fails: "close", operation: "close", fill: func(io.Writer) error { return errFill }, cause: errFill},
@@ -648,5 +656,17 @@ func TestReplaceIn_BoundsTemporaryNameAndStripsOSPaths(t *testing.T) {
 				assert.NotContains(t, err.Error(), longTemporary, "raw temporary path from %s is stripped", tc.operation)
 			})
 		}
+	})
+
+	t.Run("custom fill errors stay untouched", func(t *testing.T) {
+		t.Parallel()
+		directory := t.TempDir()
+		customErr := &fs.PathError{Op: "encode", Path: "source/spec.yaml", Err: errFill}
+
+		err := atomicfile.ReplaceIn(t.Context(), openRoot(t, directory), "ir.json", ".ir.json.0", func(io.Writer) error {
+			return customErr
+		})
+		require.ErrorIs(t, err, errFill)
+		assert.EqualError(t, err, customErr.Error())
 	})
 }

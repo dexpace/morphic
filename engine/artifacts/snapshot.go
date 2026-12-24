@@ -46,6 +46,9 @@ type listing struct {
 	// byDecompose indexes each multi-entry fold key's candidates by
 	// pathfold.Decompose of their name, built lazily on first lookup.
 	byDecompose map[string]map[string][]int
+	// byLowerDecompose indexes each multi-entry fold key's candidates by
+	// strings.ToLower(pathfold.Decompose(name)), built lazily on first lookup.
+	byLowerDecompose map[string]map[string][]int
 	// joined holds, for a spelling no entry has but some entry folds as, the
 	// entry the volume joins it with, answering the one name with the other. A
 	// spelling it joins with none is not held.
@@ -158,6 +161,25 @@ func (l *listing) decomposedCandidates(foldKey, segment string, candidates []int
 		l.byDecompose[foldKey] = bucket
 	}
 	return bucket[pathfold.Decompose(segment)]
+}
+
+// lowerDecomposedCandidates returns the indices among candidates (all under
+// foldKey) whose entry name shares segment's lowercased decomposition, indexing
+// foldKey once on first ask.
+func (l *listing) lowerDecomposedCandidates(foldKey, segment string, candidates []int) []int {
+	bucket := l.byLowerDecompose[foldKey]
+	if bucket == nil {
+		if l.byLowerDecompose == nil {
+			l.byLowerDecompose = make(map[string]map[string][]int)
+		}
+		bucket = make(map[string][]int, len(candidates))
+		for _, index := range candidates {
+			key := strings.ToLower(pathfold.Decompose(l.entries[index].name))
+			bucket[key] = append(bucket[key], index)
+		}
+		l.byLowerDecompose[foldKey] = bucket
+	}
+	return bucket[strings.ToLower(pathfold.Decompose(segment))]
 }
 
 // fileRead is what was read of a file: its digest, and its first

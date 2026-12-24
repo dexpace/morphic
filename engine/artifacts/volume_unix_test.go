@@ -24,7 +24,8 @@ import (
 // the listing that judged a file there and the open.
 type stubFIFOSwappingVolume struct {
 	artifacts.Volume
-	t          *testing.T
+
+	testingT   *testing.T
 	root, name string
 }
 
@@ -32,11 +33,11 @@ func (v *stubFIFOSwappingVolume) Open(name string) (io.ReadCloser, error) {
 	if name == v.name {
 		v.name = ""
 		path := filepath.Join(v.root, name)
-		require.NoError(v.t, os.Remove(path))
-		require.NoError(v.t, syscall.Mkfifo(path, 0o600))
+		require.NoError(v.testingT, os.Remove(path))
+		require.NoError(v.testingT, syscall.Mkfifo(path, 0o600))
 		writer, err := os.OpenFile(path, os.O_RDWR, 0)
-		require.NoError(v.t, err)
-		v.t.Cleanup(func() { assert.NoError(v.t, writer.Close()) })
+		require.NoError(v.testingT, err)
+		v.testingT.Cleanup(func() { assert.NoError(v.testingT, writer.Close()) })
 	}
 	return v.Volume.Open(name)
 }
@@ -54,7 +55,7 @@ func TestPlan_OnDiskRefusesAFIFOSwappedInAtAListedFile(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
-		return &stubFIFOSwappingVolume{Volume: opened, t: t, root: root, name: "a.go"}, nil
+		return &stubFIFOSwappingVolume{Volume: opened, testingT: t, root: root, name: "a.go"}, nil
 	}
 	_, findings, err := artifacts.PlanOn(context.Background(), open, directory, generationHolding(map[string]string{"a.go": "1"}), inputs)
 	require.ErrorContains(t, err, `"a.go": it is no regular file by the time it is read`)

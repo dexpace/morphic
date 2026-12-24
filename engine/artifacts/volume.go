@@ -130,7 +130,7 @@ func (v rootVolume) ReadDir(ctx context.Context, name string, limit int) (entrie
 	if err != nil {
 		return nil, pathquote.WithoutPath(err)
 	}
-	defer func() { err = errors.Join(err, directory.Close()) }()
+	defer func() { err = errors.Join(err, pathquote.WithoutPath(directory.Close())) }()
 	for {
 		if err = ctx.Err(); err != nil {
 			return nil, err
@@ -169,9 +169,24 @@ func (v rootVolume) Open(name string) (io.ReadCloser, error) {
 		err = errors.New("it is no regular file by the time it is read")
 	}
 	if err != nil {
-		return nil, errors.Join(pathquote.WithoutPath(err), file.Close())
+		return nil, errors.Join(pathquote.WithoutPath(err), pathquote.WithoutPath(file.Close()))
 	}
-	return file, nil
+	return pathlessFile{file: file}, nil
+}
+
+// pathlessFile wraps an open file so Read and Close errors leave out the raw
+// OS path, for callers to quote within their message's bound.
+type pathlessFile struct {
+	file *os.File
+}
+
+func (f pathlessFile) Read(p []byte) (int, error) {
+	read, err := f.file.Read(p)
+	return read, pathquote.WithoutPath(err)
+}
+
+func (f pathlessFile) Close() error {
+	return pathquote.WithoutPath(f.file.Close())
 }
 
 func (rootVolume) SameFile(one, other fs.FileInfo) bool { return os.SameFile(one, other) }
@@ -194,7 +209,7 @@ func (v rootVolume) Sync(name string) (err error) {
 	if err != nil {
 		return pathquote.WithoutPath(err)
 	}
-	defer func() { err = errors.Join(err, directory.Close()) }()
+	defer func() { err = errors.Join(err, pathquote.WithoutPath(directory.Close())) }()
 	return pathquote.WithoutPath(syncOpened(directory))
 }
 
@@ -209,4 +224,4 @@ func syncOpened(directory interface{ Sync() error }) error {
 	return err
 }
 
-func (v rootVolume) Close() error { return v.root.Close() }
+func (v rootVolume) Close() error { return pathquote.WithoutPath(v.root.Close()) }

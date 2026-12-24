@@ -11,11 +11,13 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/emitters/manifest"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/pathfold"
 	"github.com/dexpace/morphic/pathquote"
 )
 
@@ -177,7 +179,7 @@ func (p Planned) judge(ctx context.Context, opened volume, generation emitters.G
 		p.changesNothing, p.refused = true, true
 		return p, findings, nil
 	}
-	p, err = p.decide(judged, generation, inputs, prior, pending, recorded.temporary.kind == kindFile)
+	p, err = p.decide(ctx, judged, generation, inputs, prior, pending, recorded.temporary.kind == kindFile)
 	if err != nil {
 		return Planned{}, nil, err
 	}
@@ -278,11 +280,12 @@ func judgeTree(reads *reader, held map[string]heldArtifact, known map[string]kno
 // decide returns p with the judgement's writes and prunes recorded, beside the
 // manifest the root holds once they are made, the pending manifest written
 // before them and each temporary file's name.
-func (p Planned) decide(judged *judgement, generation emitters.Generation, inputs manifest.Inputs, prior *manifest.Manifest, pending *manifest.Pending, temporaryLeft bool) (Planned, error) {
+func (p Planned) decide(ctx context.Context, judged *judgement, generation emitters.Generation, inputs manifest.Inputs, prior *manifest.Manifest, pending *manifest.Pending, temporaryLeft bool) (Planned, error) {
 	writes := slices.Sorted(maps.Keys(judged.writes))
-	// Plan's checked arguments leave temporaryNames no path it refuses, so its
-	// error joins the encoders' rather than returning on its own.
-	temporaries, namesErr := temporaryNames(judged.view, judged.fold, judged.held, judged.known, judged.listed, writes)
+	temporaries, err := temporaryNames(ctx, judged.view, judged.fold, judged.held, judged.known, judged.listed, writes)
+	if err != nil {
+		return Planned{}, err
+	}
 	next := manifest.Manifest{
 		Schema: manifest.Schema, Target: string(generation.Target), Options: generation.Configuration.Version,
 		Inputs: inputs, Files: filesOf(judged.files),
@@ -295,7 +298,7 @@ func (p Planned) decide(judged *judgement, generation emitters.Generation, input
 	pendingManifest, forgotten := pendingRecord(judged, prior, pending, generation.Target, temporaries)
 	encoded, manifestErr := manifest.Encode(next)
 	encodedPending, pendingErr := manifest.EncodePending(pendingManifest)
-	if err := errors.Join(namesErr, manifestErr, pendingErr, checkRecordSizes(encoded, encodedPending)); err != nil {
+	if err = errors.Join(manifestErr, pendingErr, checkRecordSizes(encoded, encodedPending)); err != nil {
 		return Planned{}, err
 	}
 	content := make(map[string][]byte, len(generation.Artifacts))
@@ -449,7 +452,7 @@ func checkRecordSizes(encoded, encodedPending []byte) error {
 // there, which the listing shows, so a run cut again and again picks the names
 // the record holds rather than new ones. One of that many names and one more
 // is free.
-func temporaryNames(view *snapshot, fold segmentFolder, held map[string]heldArtifact, known map[string]knownDigests, listed map[string]bool, writes []string) (map[string]string, error) {
+func temporaryNames(ctx context.Context, view *snapshot, fold segmentFolder, held map[string]heldArtifact, known map[string]knownDigests, listed map[string]bool, writes []string) (map[string]string, error) {
 	taken := make(map[string]map[string]bool)
 	take := func(spelled string) {
 		directory, name := split(spelled)
@@ -467,22 +470,39 @@ func temporaryNames(view *snapshot, fold segmentFolder, held map[string]heldArti
 	take(manifest.FileName)
 	names := make(map[string]string, len(writes)+1)
 	for _, spelled := range append(slices.Clone(writes), manifest.FileName) {
-		directory, _ := split(spelled)
-		inDirectory := taken[foldPath(fold, directory)]
-		for number := int64(0); ; number++ {
-			temporary, err := manifest.TemporaryFile(spelled, number)
-			if err != nil {
-				return nil, err
-			}
-			_, name := split(temporary)
-			if !inDirectory[fold(name)] {
-				inDirectory[fold(name)] = true
-				names[spelled] = temporary
-				break
-			}
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
+		directory, base := split(spelled)
+		temporary, err := pickTemporaryName(ctx, taken[foldPath(fold, directory)], spelled, base)
+		if err != nil {
+			return nil, err
+		}
+		names[spelled] = temporary
 	}
 	return names, nil
+}
+
+// pickTemporaryName finds the least non-negative number whose temporary base
+// name for spelled folds unlike every entry in inDirectory, checks ctx on
+// collisions, marks its fold taken, and builds the full temporary path once.
+func pickTemporaryName(ctx context.Context, inDirectory map[string]bool, spelled, base string) (string, error) {
+	for number := int64(0); ; number++ {
+		candidate := "." + base + strconv.FormatInt(number, 10)
+		folded := pathfold.Fold(candidate)
+		if inDirectory[folded] {
+			if err := ctx.Err(); err != nil {
+				return "", err
+			}
+			continue
+		}
+		temporary, err := manifest.TemporaryFile(spelled, number)
+		if err != nil {
+			return "", err
+		}
+		inDirectory[folded] = true
+		return temporary, nil
+	}
 }
 
 // planFindings returns what the judgement reports: the first generation, each
