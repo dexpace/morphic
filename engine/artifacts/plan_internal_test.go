@@ -16,9 +16,20 @@ import (
 // manifest's grammar refuses has no temporary name, and none is invented.
 func TestTemporaryNames_RefusesAPathNoTemporaryNameIsBuiltFor(t *testing.T) {
 	t.Parallel()
-	names, err := temporaryNames(t.Context(), &snapshot{}, func(name string) string { return name }, nil, nil, nil, []string{"../escape.go"})
-	require.Error(t, err)
-	assert.Nil(t, names)
+	for _, tc := range []struct {
+		name    string
+		spelled string
+	}{
+		{name: "bad directory", spelled: "../escape.go"},
+		{name: "bad base", spelled: "a/.."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			names, err := temporaryNames(t.Context(), &snapshot{}, func(name string) string { return name }, nil, nil, nil, []string{tc.spelled})
+			require.Error(t, err)
+			assert.Nil(t, names)
+		})
+	}
 }
 
 // TestTemporaryNames_DoesNotCacheEphemeralCandidatesInFold holds

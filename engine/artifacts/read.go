@@ -148,26 +148,26 @@ func (r *reader) askVolume(ctx context.Context, listed *listing, foldKey, segmen
 }
 
 // matchEntry finds the candidate index whose FileInfo SameFile joins with
-// answered, narrowing multi-entry fold buckets by case-preserving
-// decomposition, then lowercased decomposition, and finally any remaining
-// candidates without re-checking already-tried indices.
+// answered, narrowing multi-entry fold buckets through progressively coarser
+// keys (decomposition, uppercased decomposition, simple-folded decomposition)
+// before scanning any remaining candidates, checking each candidate at most
+// once.
 func (r *reader) matchEntry(ctx context.Context, listed *listing, foldKey, segment string, answered fs.FileInfo, candidates []int) (int, bool, error) {
 	if len(candidates) <= 1 {
 		return r.matchCandidate(ctx, listed, answered, candidates, nil)
 	}
-	decomposed := listed.decomposedCandidates(foldKey, segment, candidates)
-	index, matched, err := r.matchCandidate(ctx, listed, answered, decomposed, nil)
-	if err != nil || matched {
-		return index, matched, err
+	var tried []int
+	for level := range narrowCount {
+		subset := listed.narrowCandidates(level, foldKey, segment, candidates)
+		index, matched, err := r.matchCandidate(ctx, listed, answered, subset, tried)
+		if err != nil || matched {
+			return index, matched, err
+		}
+		// Each coarser narrowing key maps equal finer keys alike, so every
+		// previously tried slice is a sorted subsequence of the next.
+		tried = subset
 	}
-	// Every entry sharing segment's decomposition also shares its lowercased
-	// decomposition, so decomposed is a sorted subsequence of lowerDecomposed.
-	lowerDecomposed := listed.lowerDecomposedCandidates(foldKey, segment, candidates)
-	index, matched, err = r.matchCandidate(ctx, listed, answered, lowerDecomposed, decomposed)
-	if err != nil || matched {
-		return index, matched, err
-	}
-	return r.matchCandidate(ctx, listed, answered, candidates, lowerDecomposed)
+	return r.matchCandidate(ctx, listed, answered, candidates, tried)
 }
 
 // matchCandidate returns the first entry index in candidates, skipping any in
@@ -313,7 +313,8 @@ func (r *reader) foldTogether(paths []string) *foldedPath {
 	for _, spelled := range paths {
 		var folded string
 		folded, ends = foldedPrefixes(r.fold, spelled, ends[:0])
-		at, start := root, 0
+		var start int
+		at := root
 		for _, end := range ends {
 			segment := spelled[start:end.spelled]
 			key := r.fold(segment)
@@ -413,21 +414,31 @@ const digestBufferBytes = 32 << 10
 // buffer, keeping its first emitters.MaxHeaderBytes, and asks ctx before
 // opening and before each chunk, so a file of any size stops the read within
 // one buffer of a cancel.
-func digestOf(ctx context.Context, opened volume, name string, buffer []byte) (digest string, head []byte, err error) {
-	if err = ctx.Err(); err != nil {
+func digestOf(ctx context.Context, opened volume, name string, buffer []byte) (string, []byte, error) {
+	if err := ctx.Err(); err != nil {
 		return "", nil, err
 	}
-	file, err := opened.Open(name)
+	digest, head, err := digestFile(ctx, opened, name, buffer)
 	if err != nil {
 		return "", nil, fmt.Errorf("read %s: %w", pathquote.Quote(name), err)
+	}
+	return digest, head, nil
+}
+
+// digestFile opens name and streams it through a manifest.Digester by way of
+// buffer, joining any close error so digestOf wraps every file error once.
+func digestFile(ctx context.Context, opened volume, name string, buffer []byte) (digest string, head []byte, err error) {
+	file, err := opened.Open(name)
+	if err != nil {
+		return "", nil, err
 	}
 	defer func() { err = errors.Join(err, file.Close()) }()
 	var digester manifest.Digester
 	kept := headWriter{limit: emitters.MaxHeaderBytes}
 	// stoppable hides the file too: an *os.File writes itself through a buffer
 	// of its own, which CopyBuffer would let it do.
-	if _, copyErr := io.CopyBuffer(io.MultiWriter(&digester, &kept), stoppable(ctx, file), buffer); copyErr != nil {
-		return "", nil, fmt.Errorf("read %s: %w", pathquote.Quote(name), copyErr)
+	if _, err = io.CopyBuffer(io.MultiWriter(&digester, &kept), stoppable(ctx, file), buffer); err != nil {
+		return "", nil, err
 	}
 	return digester.Sum(), kept.bytes, nil
 }

@@ -8,6 +8,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/dexpace/morphic/pathfold"
 )
@@ -30,6 +31,25 @@ const (
 	kindOtherAbove
 )
 
+// narrowLevel names one of the progressively coarser keys by which matchEntry
+// narrows a multi-entry fold bucket before falling back to a full scan.
+type narrowLevel int
+
+const (
+	// narrowDecompose matches entries sharing a segment's canonical
+	// decomposition. It is the zero value so narrowing starts at the finest key.
+	narrowDecompose narrowLevel = iota
+	// narrowUpperDecompose matches entries sharing a segment's uppercased
+	// decomposition, keeping "ß" and "ẞ" apart as $UpCase volumes do.
+	narrowUpperDecompose
+	// narrowSimpleFoldDecompose matches entries sharing a segment's
+	// simple-case-folded decomposition, joining single-rune folds such as
+	// 'ſ'/'s', 'ς'/'σ', 'µ'/'μ', 'ι'/'ι', 'ß'/'ẞ' and 'ı'/'i' while keeping
+	// "ß" apart from "ss".
+	narrowSimpleFoldDecompose
+	narrowCount
+)
+
 // entry is one name a directory's listing holds.
 type entry struct {
 	name string
@@ -43,12 +63,9 @@ type entry struct {
 type listing struct {
 	byName map[string]int
 	byFold map[string][]int
-	// byDecompose indexes each multi-entry fold key's candidates by
-	// pathfold.Decompose of their name, built lazily on first lookup.
-	byDecompose map[string]map[string][]int
-	// byLowerDecompose indexes each multi-entry fold key's candidates by
-	// strings.ToLower(pathfold.Decompose(name)), built lazily on first lookup.
-	byLowerDecompose map[string]map[string][]int
+	// byNarrow indexes each multi-entry fold key's candidates at each
+	// narrowing level, built lazily on first lookup.
+	byNarrow [narrowCount]map[string]map[string][]int
 	// joined holds, for a spelling no entry has but some entry folds as, the
 	// entry the volume joins it with, answering the one name with the other. A
 	// spelling it joins with none is not held.
@@ -144,42 +161,59 @@ func (l *listing) foldsUnder(folded *foldedPath) []string {
 	return keys
 }
 
-// decomposedCandidates returns the indices among candidates (all under
-// foldKey) whose entry name shares segment's decomposition, indexing foldKey
-// once on first ask.
-func (l *listing) decomposedCandidates(foldKey, segment string, candidates []int) []int {
-	bucket := l.byDecompose[foldKey]
+// narrowCandidates returns the indices among candidates (all under foldKey)
+// whose entry name shares segment's key at level, indexing foldKey once on
+// first ask.
+func (l *listing) narrowCandidates(level narrowLevel, foldKey, segment string, candidates []int) []int {
+	keyOf := narrowKey(level)
+	bucket := l.byNarrow[level][foldKey]
 	if bucket == nil {
-		if l.byDecompose == nil {
-			l.byDecompose = make(map[string]map[string][]int)
+		if l.byNarrow[level] == nil {
+			l.byNarrow[level] = make(map[string]map[string][]int)
 		}
 		bucket = make(map[string][]int, len(candidates))
 		for _, index := range candidates {
-			key := pathfold.Decompose(l.entries[index].name)
+			key := keyOf(l.entries[index].name)
 			bucket[key] = append(bucket[key], index)
 		}
-		l.byDecompose[foldKey] = bucket
+		l.byNarrow[level][foldKey] = bucket
 	}
-	return bucket[pathfold.Decompose(segment)]
+	return bucket[keyOf(segment)]
 }
 
-// lowerDecomposedCandidates returns the indices among candidates (all under
-// foldKey) whose entry name shares segment's lowercased decomposition, indexing
-// foldKey once on first ask.
-func (l *listing) lowerDecomposedCandidates(foldKey, segment string, candidates []int) []int {
-	bucket := l.byLowerDecompose[foldKey]
-	if bucket == nil {
-		if l.byLowerDecompose == nil {
-			l.byLowerDecompose = make(map[string]map[string][]int)
-		}
-		bucket = make(map[string][]int, len(candidates))
-		for _, index := range candidates {
-			key := strings.ToLower(pathfold.Decompose(l.entries[index].name))
-			bucket[key] = append(bucket[key], index)
-		}
-		l.byLowerDecompose[foldKey] = bucket
+// narrowKey returns the key function for level. Each coarser level maps equal
+// finer keys alike, so a level's matching indices form a sorted subsequence of
+// the next level's.
+func narrowKey(level narrowLevel) func(string) string {
+	return [narrowCount]func(string) string{
+		narrowDecompose:           pathfold.Decompose,
+		narrowUpperDecompose:      upperDecompose,
+		narrowSimpleFoldDecompose: simpleFoldDecompose,
+	}[level]
+}
+
+// upperDecompose returns name's canonical decomposition with each rune mapped
+// through unicode.ToUpper.
+func upperDecompose(name string) string {
+	return strings.Map(unicode.ToUpper, pathfold.Decompose(name))
+}
+
+// simpleFoldDecompose returns name's canonical decomposition with each rune
+// mapped through simpleFoldRune.
+func simpleFoldDecompose(name string) string {
+	return strings.Map(simpleFoldRune, pathfold.Decompose(name))
+}
+
+// simpleFoldRune returns the least rune in character's unicode.SimpleFold
+// cycle after unicode.ToUpper. Every SimpleFold equivalence class is a finite
+// cycle returning to its start, so the loop always terminates.
+func simpleFoldRune(character rune) rune {
+	start := unicode.ToUpper(character)
+	lowest := start
+	for folded := unicode.SimpleFold(start); folded != start; folded = unicode.SimpleFold(folded) {
+		lowest = min(lowest, folded)
 	}
-	return bucket[strings.ToLower(pathfold.Decompose(segment))]
+	return lowest
 }
 
 // fileRead is what was read of a file: its digest, and its first

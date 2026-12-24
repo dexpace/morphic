@@ -84,20 +84,26 @@ func readRecord(ctx context.Context, opened volume, name string) (record, error)
 // readBounded reads the file name to its end or one byte past
 // maxManifestBytes, whichever comes first, asking ctx before opening and
 // before each read.
-func readBounded(ctx context.Context, opened volume, name string) (raw []byte, err error) {
-	if err = ctx.Err(); err != nil {
+func readBounded(ctx context.Context, opened volume, name string) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	file, err := opened.Open(name)
-	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", pathquote.Quote(name), err)
-	}
-	defer func() { err = errors.Join(err, file.Close()) }()
-	raw, err = io.ReadAll(io.LimitReader(stoppable(ctx, file), maxManifestBytes+1))
+	raw, err := readBoundedFile(ctx, opened, name)
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", pathquote.Quote(name), err)
 	}
 	return raw, nil
+}
+
+// readBoundedFile opens name and reads up to one byte past maxManifestBytes,
+// joining any close error so readBounded wraps every file error once.
+func readBoundedFile(ctx context.Context, opened volume, name string) (raw []byte, err error) {
+	file, err := opened.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, file.Close()) }()
+	return io.ReadAll(io.LimitReader(stoppable(ctx, file), maxManifestBytes+1))
 }
 
 // decodeRecords decodes the manifest and the pending manifest, returning the

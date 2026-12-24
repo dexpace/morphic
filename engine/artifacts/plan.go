@@ -11,7 +11,6 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/dexpace/morphic/emitters"
@@ -488,10 +487,13 @@ func temporaryNames(ctx context.Context, view *snapshot, fold segmentFolder, hel
 // collisions, marks its fold taken, and builds the full temporary path once.
 func pickTemporaryName(ctx context.Context, inDirectory map[string]bool, spelled, base string) (string, error) {
 	for number := int64(0); ; number++ {
-		candidate := "." + base + strconv.FormatInt(number, 10)
+		candidate, err := manifest.TemporaryFile(base, number)
+		if err != nil {
+			return "", err
+		}
 		folded := pathfold.Fold(candidate)
 		if inDirectory[folded] {
-			if err := ctx.Err(); err != nil {
+			if err = ctx.Err(); err != nil {
 				return "", err
 			}
 			continue

@@ -206,6 +206,47 @@ func TestPlan_ReportsEachFailureOfTheDisk(t *testing.T) {
 	}
 }
 
+// TestPlan_ReportsFileNameOnCloseError holds close-only errors from both a
+// regular file (digestOf) and a manifest file (readBounded) to naming the file
+// read while preserving errors.Is on the underlying close failure.
+func TestPlan_ReportsFileNameOnCloseError(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		setup func(t *testing.T, memory *fakeMemoryVolume)
+		name  string
+		want  string
+	}{
+		{
+			name: "regular file",
+			setup: func(_ *testing.T, memory *fakeMemoryVolume) {
+				memory.put("a.go", marked("1"))
+			},
+			want: `read "a.go":`,
+		},
+		{
+			name: "manifest file",
+			setup: func(t *testing.T, memory *fakeMemoryVolume) {
+				t.Helper()
+				memory.put(manifest.FileName, manifestOf(t, map[string]string{"a.go": marked("1")}))
+				memory.put("a.go", marked("1"))
+			},
+			want: fmt.Sprintf("read %q:", manifest.FileName),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			memory := newFakeMemoryVolume(false)
+			tc.setup(t, memory)
+			memory.fail["FileClose"] = 1
+			_, findings, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot, generationHolding(map[string]string{"a.go": "2"}), inputs)
+			require.ErrorIs(t, err, errInjected)
+			assert.ErrorContains(t, err, tc.want)
+			assert.Nil(t, findings)
+			assert.Equal(t, 1, memory.calls["FileClose"])
+		})
+	}
+}
+
 // TestPlan_StopsWhenItsContextIsDone cancels the context at each check
 // planning makes of it, and holds each to context.Canceled and no plan.
 func TestPlan_StopsWhenItsContextIsDone(t *testing.T) {
@@ -239,7 +280,7 @@ func (*stubDoneOnceJudged) Done() <-chan struct{} { return nil }
 func (*stubDoneOnceJudged) Value(any) any { return nil }
 
 func (s *stubDoneOnceJudged) Err() error {
-	if pc, _, _, ok := runtime.Caller(1); ok && strings.HasSuffix(runtime.FuncForPC(pc).Name(), ".Planned.judge") {
+	if programCounter, _, _, ok := runtime.Caller(1); ok && strings.HasSuffix(runtime.FuncForPC(programCounter).Name(), ".Planned.judge") {
 		s.judgeChecks++
 		if s.judgeChecks == 2 {
 			return context.Canceled
