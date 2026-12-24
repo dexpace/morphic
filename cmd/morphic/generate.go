@@ -36,18 +36,18 @@ The findings are compile's, with what the targets and the planning of their
 writes report rated beside them under one verdict. A run that verdict does not
 fail writes each target's root, in byte order of key, and in text follows the
 findings with one line per target saying what it wrote, pruned and kept, and
-where, or that it left a root whose plan drew an error as it was. A run it
+where, or that an error reported for it left its root as it was. A run it
 fails writes nothing.
 
 --fail-on, --triage, --diagnostics-format, --min-severity,
 --diagnostics-per-code-limit, --disable-pass, --skip-validate, --verify,
 --compiler-option and --cache-dir are compile's.
 
-Exit status is 0 when every root's plan was applied, a root whose plan drew an
-error rated below --fail-on left as it was; 1 when a finding reaches --fail-on
-or the spec lowered to no document; and 2 for a misuse, an I/O error, a root
-that could not be written, a compiler, pass or target that broke its contract,
-or a run a signal stopped.
+Exit status is 0 when every root's plan was applied, that of a root left as it
+was for an error rated below --fail-on among them; 1 when a finding reaches
+--fail-on or the spec lowered to no document; and 2 for a misuse, an I/O error,
+a root that could not be written, a compiler, pass or target that broke its
+contract, or a run a signal stopped.
 
 SIGINT, SIGTERM or SIGHUP stops the run. Once the writes have begun it stops
 them at the next operation: the root it stopped in recovers on the next run
@@ -200,13 +200,14 @@ func (e *unfinishedWritesError) notReached() string {
 }
 
 // summaryLine returns the line saying what planned did under its root, quoted
-// as the findings quote it so a root holding a line break stays on the line: a
-// root whose plan drew an error says it was left as it was, since counts of
-// nothing would read as a root already up to date.
+// as the findings quote it so a root holding a line break stays on the line. A
+// refused plan's says its root was left as it was for a reported error, the
+// plan's or the generation's, since counts of nothing would read as a root
+// already up to date.
 func summaryLine(planned artifacts.WritePlan) string {
 	root := pathquote.Quote(planned.Root())
 	if planned.Refused() {
-		return fmt.Sprintf("%s: left as it was, its plan drew an error, under %s", planned.Target(), root)
+		return fmt.Sprintf("%s: left as it was, an error was reported for it, under %s", planned.Target(), root)
 	}
 	return fmt.Sprintf("%s: %d written, %d pruned, %d kept, under %s", planned.Target(),
 		len(planned.Writes()), len(planned.Prunes()), len(planned.Edited()), root)

@@ -43,15 +43,15 @@ follows the findings with one line per target, in key order:
 go: 41 written, 2 pruned, 1 kept, under "/srv/acme/sdk/go"
 ```
 
-`written` counts the files written, `pruned` the files the target no longer writes that were removed,
-and `kept` the files a generation wrote that someone has edited since, left as they are and each
-reported as a warning (`engine/file-edited`). The root is quoted as a finding quotes a path, past 64
-characters by its last 63 after an ellipsis. A root whose plan drew an error, rated below the
-threshold so the run passes, is left as it was, and its line says so in place of counts that would
-read as a root already up to date:
+`written` counts the files written, `pruned` the files the target no longer writes that were
+removed, and `kept` the files a generation wrote that someone has edited since, left as they are and
+each reported as a warning (`engine/file-edited`). The root is quoted as a finding quotes a path,
+past 64 characters by its last 63 after an ellipsis. A root nothing is planned under because of an
+error, rated below the threshold so the run passes, is left as it was, and its line says so in place
+of counts that would read as a root already up to date:
 
 ```
-ts: left as it was, its plan drew an error, under "/srv/acme/sdk/ts"
+ts: left as it was, an error was reported for it, under "/srv/acme/sdk/ts"
 ```
 
 The JSON report is the one thing `--diagnostics-format json` writes to stderr, so it gets no summary
@@ -248,7 +248,7 @@ All three commands share them.
 
 | Code | Meaning |
 |---|---|
-| `0` | Clean, or a help request; for `generate`, every target's plan was applied, a root whose plan drew an error rated below the threshold left as it was. |
+| `0` | Clean, or a help request; for `generate`, every target's plan was applied, that of a root left as it was for an error rated below the threshold among them. |
 | `1` | The findings fail the run: a finding no triage rule accepted reached the `--fail-on` threshold, or the spec could not be lowered at all (an undecodable file, an unrecognized or unsupported format, a version no compiler claims). For `generate`, what its targets and the planning of their writes report is rated with the spec's findings, so a file it would overwrite fails the run too, and a run that fails writes nothing. |
 | `2` | The invocation or the filesystem was wrong, the run was stopped, or something inside morphic failed: a bad flag or argument, a spec, triage or project file that could not be read, a target no build has or a project does not configure, options a target refuses, an output or an output root that could not be written, a SIGINT, SIGTERM or SIGHUP that stopped the run, or a compiler, pass or target that broke its contract; `--verify` also holds the compiler and the passes to the IR's invariants. Nothing in the spec's own contents leads to `2`. |
 

@@ -40,7 +40,7 @@ func TestGenerate_SaysARootItLeftAsItWas(t *testing.T) {
 	require.Equal(t, 0, code, stderr)
 	assert.Contains(t, stderr, "engine/file-edited")
 	assert.Contains(t, stderr, "engine/artifact-would-overwrite")
-	assert.Contains(t, stderr, fmt.Sprintf("ts: left as it was, its plan drew an error, under %s\n", pathquote.Quote(tsRoot)))
+	assert.Contains(t, stderr, fmt.Sprintf("ts: left as it was, an error was reported for it, under %s\n", pathquote.Quote(tsRoot)))
 	assert.NotContains(t, stderr, "ts: 0 written", "a refused root reads apart from one up to date")
 	assert.Contains(t, stderr, fmt.Sprintf("go: 0 written, 0 pruned, 0 kept, under %s\n",
 		pathquote.Quote(filepath.Join(directory, "sdk", "go"))))

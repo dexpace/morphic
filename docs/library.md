@@ -174,17 +174,17 @@ no earlier run's target or write findings as its own.
 `Result.Generations` holds each target's generation, in key order, whenever the compile passed its
 verdict, even when the post-generation verdict then fails the run. `Result.WritePlans` holds one
 `artifacts.WritePlan` per generation, in the same order, only when the final verdict passed, and is
-nil on any failed run, so nothing a failed run planned can be written. A write plan is data and holds
-nothing open: `WritePlan.Root`, `WritePlan.Target`, and `WritePlan.Writes`, `WritePlan.Prunes` and
-`WritePlan.Edited`, the paths of each kind in byte order, a temporary file an interrupted write
-recorded left out of `Prunes`, are what the CLI's summary reads, with `WritePlan.Refused`, which
-distinguishes a root left untouched because its plan drew an error from one already up to date: each
-list is empty in both. A plan that drew an error, such as a file in the root the target did not write
-and would overwrite, holds no write at all, so under the `none` threshold, or a triage rule rating
-that code below the threshold, the other roots are written and that one is left untouched. Project,
+nil on any failed run, so nothing a failed run planned can be written. A write plan is data and
+holds nothing open: `WritePlan.Root`, `WritePlan.Target`, and `WritePlan.Writes`, `WritePlan.Prunes`
+and `WritePlan.Edited`, the paths of each kind in byte order, a temporary file an interrupted write
+left not among `Prunes`, are what the CLI's summary reads, with `WritePlan.Refused`, which
+tells a root left as it was because of an error from one already up to date, as neither plan writes
+or prunes. A plan that drew an error, such as a file in the root the target did not write and would
+overwrite, holds no write at all, so under the `none` threshold, or a triage rule rating that code
+below the threshold, the other roots are written and that one is left untouched. Project,
 target-lifecycle, configure-upgrade and write-plan findings carry `ir.NoSource` and name no node, so
-a triage rule can rate them by code but accept none; plan and target-generation findings that name
-a spec pointer or an IR node can be accepted like any other.
+a triage rule can rate them by code but accept none; plan and target-generation findings that name a
+spec pointer or an IR node can be accepted like any other.
 
 `artifacts.Apply` carries a write plan out and decides nothing: what it writes and prunes is what
 `Plan` reconciled. It verifies every recorded path again first and fails with
