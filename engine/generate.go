@@ -7,12 +7,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/engine/emit"
@@ -201,51 +201,32 @@ const maxSymlinks = 40
 // each symlink it passes through, including dangling symlinks, since once
 // something creates the target the root is there. From the first segment that
 // does not exist, cannot be read, or exceeds maxSymlinks, the rest is kept as
-// written.
+// written. Generation is not built for Windows, so no volume leads a root
+// (docs/emitters/write-integrate.md#where-generation-runs).
 func resolveSymlinks(root string) string {
-	volume := filepath.VolumeName(root)
-	resolved, pending := volume+string(filepath.Separator), reversedSegments(root[len(volume):])
+	fileSystemRoot := string(filepath.Separator)
+	resolved, pending := fileSystemRoot, reversedSegments(root)
 	var hops int
 	for len(pending) > 0 {
-		segment := pending[len(pending)-1]
+		// Joining cleans, so an empty segment stays and ".." climbs from
+		// resolved, which holds no symlink left to climb out of.
+		next := filepath.Join(resolved, pending[len(pending)-1])
 		pending = pending[:len(pending)-1]
-		switch segment {
-		case "", ".":
-			continue
-		case "..":
-			resolved = filepath.Dir(resolved)
-			continue
-		}
-		next := filepath.Join(resolved, segment)
-		target, isSymlink, exists := readSymlink(next)
+		target, err := os.Readlink(next)
 		switch {
-		case !exists || hops == maxSymlinks:
+		case hops == maxSymlinks, err != nil && !errors.Is(err, syscall.EINVAL):
 			return asWritten(next, pending)
-		case isSymlink:
+		case err != nil: // EINVAL: something stands at next, and it is no symlink.
+			resolved = next
+		default:
 			hops++
-			if targetVolume := filepath.VolumeName(target); filepath.IsAbs(target) {
-				resolved, target = targetVolume+string(filepath.Separator), target[len(targetVolume):]
+			if filepath.IsAbs(target) {
+				resolved = fileSystemRoot
 			}
 			pending = append(pending, reversedSegments(target)...)
-		default:
-			resolved = next
 		}
 	}
 	return resolved
-}
-
-// readSymlink reports what is at name: whether anything there can be read,
-// and whether it is a symlink, with the symlink target path.
-func readSymlink(name string) (target string, isSymlink, exists bool) {
-	info, err := os.Lstat(name)
-	if err != nil {
-		return "", false, false
-	}
-	if info.Mode()&fs.ModeSymlink == 0 {
-		return "", false, true
-	}
-	target, err = os.Readlink(name)
-	return target, true, err == nil
 }
 
 // reversedSegments returns path's segments, its last first, as a stack the
