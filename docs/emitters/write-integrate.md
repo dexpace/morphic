@@ -454,14 +454,17 @@ a file found up to date is recorded and not written again. Anything else in a di
 symlink among them, is not synced, nor is a directory gone by then, whose removal is a change in the
 one above it. The root is synced once the pending manifest lands, before step 3; each directory
 dirtied by steps 3 and 4 that still exists is synced before the manifest is written; and the root is
-synced again before the pending manifest is removed. Each file's own bytes are synced before its
-rename (step 4). Thus a power loss can roll back renames and removals of steps 3 and 4, but not the
-pending manifest once any of them occurs, nor any of them once the manifest records it. The tree a
-power loss leaves is none an interrupted run leaves, since it can keep a later operation and roll
-back an earlier one, and no sweep builds one: T-40's interrupted runs stop after an operation, each
-before it kept. That such a tree recovers rests on the pending manifest recording every digest at
-every path the run touches, and on the order of these syncs, which T-40's runs are held to. A volume
-that does not support directory sync (`EINVAL`, `ENOTSUP`) proceeds without it.
+synced again before the pending manifest is removed, and once more after, so no power loss brings
+that manifest back, by which the next run would take a `.morphic.tmp` its owner saved since for a
+leftover. Each file's own bytes are synced before its rename (step 4). Thus a power loss can roll
+back renames and removals of steps 3 and 4, but not the pending manifest once any of them occurs,
+nor any of them once the manifest records it. The tree a power loss leaves is none an interrupted
+run leaves, since it can keep a later operation and roll back an earlier one. That it recovers rests
+on the pending manifest recording every digest at every path the run touches, and on the order of
+these syncs. T-40's sweeps build no such tree, as each run they interrupt stops after an operation,
+every one before it kept; its random histories do, each change no sync made durable kept or rolled
+back on its own. A volume that does not support directory sync (`EINVAL`, `ENOTSUP`) proceeds
+without it.
 
 - **An interrupted write recovers.** A run killed once it has begun to write leaves the pending
   manifest, which tracks every digest the generation may have written and that of each untracked
@@ -499,6 +502,8 @@ that does not support directory sync (`EINVAL`, `ENOTSUP`) proceeds without it.
   until the user edit is reverted or moved. Nor is a file its owner saves as `.morphic.tmp` told
   from an interrupted write's while an interrupted run waits to be finished, in a directory of a
   path its pending manifest records: nothing on disk tells the two apart, so the next run prunes it.
+  A run interrupted between removing its pending manifest and syncing that removal is one that waits
+  so, once a power loss brings the manifest back.
 - **One temporary path in each directory.** A file is written through `.morphic.tmp` in its own
   directory, a name no generated path and no path in either manifest holds in any segment, by the
   fold ([emit rules](emit/rules.md)), so no write meets a file or a directory of the generation's

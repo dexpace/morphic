@@ -658,9 +658,11 @@ throughout these documents.
     among them on a volume that ignores case, is `engine/artifact-would-overwrite` naming it before
     any write, while a run that changes nothing minds none of them and one writing no file beside a
     directory or a symlink there leaves it; no history of runs interrupted anywhere, their paths
-    changing, with its owner saving, deleting and linking between them, at that name as elsewhere,
-    loses what its owner saved, but a file saved there beside a path an interrupted run's pending
-    manifest records, or lets a record land before what it records is durable;
+    changing, with its owner saving, deleting and linking between and within them, at that name as
+    elsewhere, a manifest deleted among them, and a power loss keeping or rolling back each change
+    no sync made durable, loses what its owner saved, but a file saved there beside a path an
+    interrupted run's pending manifest records, or lets a record land before what it records is
+    durable, and none takes back what a finished run did;
     a root holding another target's manifest, or its pending
     manifest alone, is `engine/manifest-foreign`, and nothing there is pruned; two targets whose
     roots are one directory, or one inside the other, by the path fold or through a symlink, are

@@ -34,29 +34,30 @@ func historiesEach() int {
 
 // TestInterrupted_EveryRandomHistoryRecovers draws histories the sweep's
 // scenarios do not hold: runs of generations whose paths change, each cut after
-// some operation or not at all, in a root whose owner saves, deletes and links
-// between them, at the temporary name as often as elsewhere. No run may lose
-// what its owner saved or act on a record a power loss could take back. A
-// generation run to its end, its owner moving away what it names, leaves its
-// own files, none beside an entry it collides with, its owner's and its
-// manifest, and nothing else.
+// some operation or none, in a root whose owner saves, deletes and links between
+// and within them, at the temporary name as often as elsewhere, and whose power
+// is lost now and then. No run may lose what its owner saved or act on a record a
+// power loss could take back. One run to its end leaves its files, none beside
+// an entry it collides with, its owner's and its manifest, which no power loss
+// undoes.
 func TestInterrupted_EveryRandomHistoryRecovers(t *testing.T) {
 	t.Parallel()
 	for index, kind := range sweepVolumes {
 		t.Run(kind.name, func(t *testing.T) {
 			t.Parallel()
-			var cuts, refusals int
+			var cuts, refusals, losses int
 			for seed := range historiesEach() {
 				history := newRandomHistory(t, kind.joins, kind.takesNewName, rand.New(rand.NewPCG(uint64(seed), uint64(index)))) //#nosec G404 -- a seeded draw a failure repeats
 				history.play()
-				cuts, refusals = cuts+history.cuts, refusals+history.refusals
+				cuts, refusals, losses = cuts+history.cuts, refusals+history.refusals, losses+history.losses
 				if t.Failed() {
 					t.Fatalf("seed %d:\n%s", seed, strings.Join(history.events, "\n"))
 				}
 			}
 			require.Positive(t, cuts, "no run was cut")
 			require.Positive(t, refusals, "no plan was refused")
-			t.Logf("%d runs cut, %d plans refused", cuts, refusals)
+			require.Positive(t, losses, "no power loss took anything back")
+			t.Logf("%d runs cut, %d plans refused, %d power losses taking something back", cuts, refusals, losses)
 		})
 	}
 }
@@ -70,11 +71,16 @@ type randomHistory struct {
 	// directories each directory a save made, which its owner may leave empty.
 	saved       map[string]memoryEntry
 	directories map[string]bool
+	// untracked holds what stood when its owner deleted a manifest, which no run
+	// need remove since.
+	untracked   map[string]bool
 	generations []emitters.Generation
 	events      []string
 	saves       int
 	cuts        int
 	refusals    int
+	// losses counts the power losses that took something back.
+	losses int
 }
 
 func newRandomHistory(t *testing.T, joins, takesNewName bool, random *rand.Rand) *randomHistory {
@@ -82,7 +88,7 @@ func newRandomHistory(t *testing.T, joins, takesNewName bool, random *rand.Rand)
 	memory := newFakeMemoryVolume(joins)
 	memory.takesNewName = takesNewName
 	history := &randomHistory{testingT: t, random: random, volume: newFakePowerVolume(t, memory),
-		saved: map[string]memoryEntry{}, directories: map[string]bool{}}
+		saved: map[string]memoryEntry{}, directories: map[string]bool{}, untracked: map[string]bool{}}
 	for range 3 {
 		history.generations = append(history.generations, history.drawGeneration())
 	}
@@ -124,12 +130,30 @@ func (h *randomHistory) play() {
 		if h.random.IntN(2) == 0 {
 			h.ownerActs()
 		}
-		planned, findings := h.run(h.generations[h.random.IntN(len(h.generations))], 1+h.random.IntN(14))
+		ownerActs := func() bool { return false }
+		if h.random.IntN(4) == 0 {
+			ownerActs = func() bool { h.ownerActs(); return true }
+		}
+		planned, findings := h.run(h.generations[h.random.IntN(len(h.generations))], 1+h.random.IntN(24), ownerActs)
 		if planned.Refused() && h.random.IntN(4) > 0 {
 			h.ownerMovesAway(findings)
 		}
+		if h.random.IntN(3) == 0 {
+			h.losePower()
+		}
 	}
 	h.finish(h.generations[h.random.IntN(len(h.generations))])
+}
+
+// losePower takes back some of what no sync made durable, none of what its
+// owner saved.
+func (h *randomHistory) losePower() {
+	before := h.volume.key()
+	h.volume.losePower(func() bool { return h.random.IntN(2) == 0 })
+	if h.volume.key() != before {
+		h.losses++
+	}
+	h.events = append(h.events, "the power is lost, leaving "+strings.Join(slices.Sorted(maps.Keys(h.volume.entries)), " "))
 }
 
 // ownerMovesAway has the owner delete what each finding that refuses a plan
@@ -145,8 +169,13 @@ func (h *randomHistory) ownerMovesAway(findings []ir.Diagnostic) {
 	}
 }
 
-// ownerActs has the owner save or link something, or delete a file.
+// ownerActs has the owner save or link something, or delete a file or, now and
+// then, a manifest.
 func (h *randomHistory) ownerActs() {
+	if h.random.IntN(8) == 0 {
+		h.ownerDeletesARecord([]string{manifest.FileName, manifest.PendingName}[h.random.IntN(2)])
+		return
+	}
 	at := h.drawPath()
 	if h.random.IntN(2) == 0 {
 		at = join(parentOf(at), []string{manifest.TemporaryName, manifest.TemporaryName, ".Morphic.Tmp"}[h.random.IntN(3)])
@@ -187,6 +216,7 @@ func (h *randomHistory) ownerSaves(at string) {
 	h.volume.entries[stored] = entry
 	for directory := stored; directory != ""; directory = parentOf(directory) {
 		h.directories[directory] = true
+		h.volume.keep(directory)
 	}
 	delete(h.saved, stored)
 	if h.canBeALeftover(stored) {
@@ -202,13 +232,15 @@ func (h *randomHistory) ownerSaves(at string) {
 }
 
 // canBeALeftover reports whether stored is a file at the temporary name in a
-// directory of a path the pending manifest records.
+// directory of a path a pending manifest records: the one there, or the one a
+// power loss brings back, a run cut before it synced its removal.
 func (h *randomHistory) canBeALeftover(stored string) bool {
-	pending, isPending := h.volume.entries[manifest.PendingName]
-	if !isPending || path.Base(stored) != manifest.TemporaryName || h.volume.entries[stored].mode != 0 {
+	if path.Base(stored) != manifest.TemporaryName || h.volume.entries[stored].mode != 0 {
 		return false
 	}
-	for recorded := range listedIn(pending.content) {
+	records := listedIn(h.volume.entries[manifest.PendingName].content)
+	maps.Copy(records, listedIn(h.volume.synced[manifest.PendingName].content))
+	for recorded := range records {
 		if directory, err := h.volume.parentOf(recorded); err == nil && directory == parentOf(stored) {
 			return true
 		}
@@ -220,6 +252,7 @@ func (h *randomHistory) canBeALeftover(stored string) bool {
 // what the engine keeps at the root.
 func (h *randomHistory) ownerDeletes(stored string) {
 	h.events = append(h.events, "its owner deletes "+stored)
+	h.volume.forget(stored)
 	for actual := range h.volume.entries {
 		if actual == stored || strings.HasPrefix(actual, stored+"/") {
 			delete(h.volume.entries, actual)
@@ -232,12 +265,25 @@ func (h *randomHistory) ownerDeletes(stored string) {
 	}
 }
 
+// ownerDeletesARecord removes either manifest, so nothing it alone tracked is
+// known for the generation's any longer. It is a person's act, long after the
+// disk has settled: a pending manifest removed at once would leave the next run
+// no record of what a cut one left unsynced.
+func (h *randomHistory) ownerDeletesARecord(name string) {
+	h.volume.settle()
+	for stored := range h.volume.entries {
+		h.untracked[stored] = true
+	}
+	h.ownerDeletes(name)
+}
+
 // run plans generation and applies it, cut after the cut-th operation where cut
-// is past 0, holds what its owner saved to standing, and returns the plan and
-// what it found.
-func (h *randomHistory) run(generation emitters.Generation, cut int) (artifacts.WritePlan, []ir.Diagnostic) {
+// is past 0, its owner acting in between where ownerActs does and says so, holds
+// what its owner saved to standing, and returns the plan and what it found.
+func (h *randomHistory) run(generation emitters.Generation, cut int, ownerActs func() bool) (artifacts.WritePlan, []ir.Diagnostic) {
 	planned, findings, err := artifacts.PlanOn(h.testingT.Context(), h.volume.opener(), testRoot, generation, inputs)
 	require.NoError(h.testingT, err)
+	acted := ownerActs()
 	h.volume.cut, h.volume.operations = cut, 0
 	err = artifacts.ApplyOn(h.testingT.Context(), h.volume.opener(), refuseToCreate, planned)
 	h.volume.cut = 0
@@ -248,6 +294,7 @@ func (h *randomHistory) run(generation emitters.Generation, cut int) (artifacts.
 		h.refusals++
 	case errors.Is(err, errCut):
 		h.cuts++
+	case acted && errors.Is(err, artifacts.ErrRootChanged):
 	case err != nil:
 		h.testingT.Errorf("the run failed: %v", err)
 	}
@@ -263,13 +310,14 @@ func (h *randomHistory) run(generation emitters.Generation, cut int) (artifacts.
 // thing a finding names, then holds the root to what a finished run leaves.
 func (h *randomHistory) finish(generation emitters.Generation) {
 	const maxRefusals = 32
-	planned, findings := h.run(generation, 0)
+	untouched := func() bool { return false }
+	planned, findings := h.run(generation, 0, untouched)
 	for range maxRefusals {
 		if !planned.Refused() {
 			break
 		}
 		h.ownerMovesAway(findings)
-		planned, findings = h.run(generation, 0)
+		planned, findings = h.run(generation, 0, untouched)
 	}
 	if planned.Refused() {
 		h.testingT.Errorf("refused still, once its owner moved what was named: %v", placed(findings))
@@ -320,13 +368,25 @@ func (h *randomHistory) assertFinished(generation emitters.Generation, planned a
 		_, isSaved := h.saved[stored]
 		isEmpty := h.volume.entries[stored].mode.IsDir() && len(h.volume.entriesIn(stored)) == 0
 		switch {
-		case stored == manifest.FileName, generated[stored], isSaved, h.directories[stored]:
+		case stored == manifest.FileName, generated[stored], isSaved, h.directories[stored], h.untracked[stored]:
 		case !h.volume.entries[stored].mode.IsDir(), isEmpty:
 			h.testingT.Errorf("%s is left", stored)
 		}
 	}
+	untouched := func() bool { return false }
+	wrote := h.volume.operations > 0
+	switch {
+	case h.volume.hasSettled():
+	case wrote:
+		h.testingT.Errorf("a power loss could take back what a finished run did")
+	default:
+		// A run cut between removing a reserved file and syncing that leaves a
+		// root up to date, which no run writes again, so the file may return.
+		h.losePower()
+		h.run(generation, 0, untouched)
+	}
 	before := h.volume.key()
-	if again, findings := h.run(generation, 0); !artifacts.Describe(again).NoOp || h.volume.key() != before {
+	if again, findings := h.run(generation, 0, untouched); !artifacts.Describe(again).NoOp || h.volume.key() != before {
 		h.testingT.Errorf("the run after it did something: %v", placed(findings))
 	}
 }

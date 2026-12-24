@@ -6,8 +6,10 @@ package artifacts_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"path"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -30,11 +32,16 @@ type fakePowerVolume struct {
 	unsynced map[string]bool
 	landed   map[string]bool
 	durable  map[string]bool
+	// synced holds each entry as the last sync of its directory left it, which
+	// losePower can bring back.
+	synced map[string]memoryEntry
 }
 
+// newFakePowerVolume returns memory tracked, what it holds durable.
 func newFakePowerVolume(t *testing.T, memory *fakeMemoryVolume) *fakePowerVolume {
 	t.Helper()
-	return &fakePowerVolume{fakeMemoryVolume: memory, testingT: t, unsynced: map[string]bool{}, landed: map[string]bool{}, durable: map[string]bool{}}
+	return &fakePowerVolume{fakeMemoryVolume: memory, testingT: t, unsynced: map[string]bool{}, landed: map[string]bool{},
+		durable: map[string]bool{}, synced: maps.Clone(memory.entries)}
 }
 
 // opener returns an opener handing v out.
@@ -150,6 +157,14 @@ func (v *fakePowerVolume) Sync(name string) error {
 	synced, err := v.resolve(name)
 	require.NoError(v.testingT, err)
 	delete(v.unsynced, storedName(synced))
+	for stored := range v.synced {
+		if _, stands := v.entries[stored]; parentOf(stored) == synced && !stands {
+			v.forget(stored)
+		}
+	}
+	for _, stored := range v.entriesIn(synced) {
+		v.keep(stored)
+	}
 	if name == "." {
 		for record := range v.landed {
 			v.durable[record] = true
@@ -157,6 +172,81 @@ func (v *fakePowerVolume) Sync(name string) error {
 		clear(v.landed)
 	}
 	return nil
+}
+
+// keep makes the entry at stored durable as it is, and with it that nothing
+// else stands under its name.
+func (v *fakePowerVolume) keep(stored string) {
+	for was := range v.synced {
+		if was == stored && v.entries[stored].mode.IsDir() || parentOf(was) != parentOf(stored) {
+			continue
+		}
+		if was == stored || v.joins && v.fold(path.Base(was)) == v.fold(path.Base(stored)) {
+			v.forget(was)
+		}
+	}
+	v.synced[stored] = v.entries[stored]
+}
+
+// hasSettled reports whether a power loss has nothing to take back.
+func (v *fakePowerVolume) hasSettled() bool {
+	return maps.EqualFunc(v.entries, v.synced, func(now, was memoryEntry) bool {
+		return now.mode == was.mode && string(now.content) == string(was.content)
+	})
+}
+
+// settle makes everything durable, as the disk does in its own time.
+func (v *fakePowerVolume) settle() {
+	v.synced = maps.Clone(v.entries)
+	clear(v.unsynced)
+	for record := range v.landed {
+		v.durable[record] = true
+	}
+	clear(v.landed)
+}
+
+// forget makes the absence of the entry at stored, and of everything beneath
+// it, durable.
+func (v *fakePowerVolume) forget(stored string) {
+	for beneath := range v.synced {
+		if beneath == stored || strings.HasPrefix(beneath, stored+"/") {
+			delete(v.synced, beneath)
+		}
+	}
+}
+
+// losePower leaves the tree a power loss can: each entry that changed since its
+// directory was last synced as it is or as it was then, whichever choose says of
+// each, so a later change can stand where an earlier one is taken back. A
+// file's own bytes are synced before its rename, so none is cut short. On a
+// volume that joins names, a directory holds one entry of those that fold
+// alike.
+func (v *fakePowerVolume) losePower(choose func() bool) {
+	stored := slices.Concat(slices.Collect(maps.Keys(v.entries)), slices.Collect(maps.Keys(v.synced)))
+	slices.Sort(stored)
+	left := newFakeMemoryVolume(v.joins)
+	for _, at := range slices.Compact(stored) {
+		now, stands := v.entries[at]
+		if was, stood := v.synced[at]; stands != stood || now.mode != was.mode || string(now.content) != string(was.content) {
+			if choose() {
+				now, stands = was, stood
+			}
+		}
+		parent := parentOf(at)
+		if !stands || parent != "" && !left.entries[parent].mode.IsDir() {
+			continue
+		}
+		if _, joined := left.child(parent, path.Base(at)); joined {
+			continue
+		}
+		left.entries[at] = now
+	}
+	v.entries, v.synced = left.entries, maps.Clone(left.entries)
+	clear(v.unsynced)
+	clear(v.landed)
+	for _, record := range []string{manifest.FileName, manifest.PendingName} {
+		_, v.durable[record] = left.entries[record]
+	}
 }
 
 // TestApply_MakesEachRecordDurableBeforeWhatItRecords holds applying to the
@@ -187,7 +277,7 @@ func TestApply_MakesEachRecordDurableBeforeWhatItRecords(t *testing.T) {
 
 			require.NoError(t, artifacts.ApplyOn(context.Background(), open, refuseToCreate, plan))
 			assert.True(t, powered.durable[manifest.FileName], "the manifest is durable once applied")
-			assert.Equal(t, map[string]bool{".": true}, powered.unsynced, "only the pending manifest's removal is left unsynced")
+			assert.Empty(t, powered.unsynced, "nothing is left unsynced")
 		})
 	}
 }
@@ -221,10 +311,31 @@ func TestApply_MakesWhatACutRunChangedDurable(t *testing.T) {
 					require.ErrorIs(t, artifacts.ApplyOn(t.Context(), powered.opener(), refuseToCreate, plannedOver(t, memory, held("2"))), errCut)
 					memory.cut = 0
 					require.NoError(t, artifacts.ApplyOn(t.Context(), powered.opener(), refuseToCreate, plannedOver(t, memory, finishing)), "cut %d", cut)
-					assert.Equal(t, map[string]bool{".": true}, powered.unsynced, "cut %d: only the pending manifest's removal is left unsynced", cut)
+					assert.Empty(t, powered.unsynced, "cut %d: nothing is left unsynced", cut)
 				}
 			})
 		}
+	}
+}
+
+// TestApply_LeavesNoPendingManifestAPowerLossBringsBack loses the power once a
+// run has finished and its owner has saved a file at a temporary path: a pending
+// manifest brought back beside it would have the next run prune that file as an
+// interrupted write's, where one that stays gone has it refused by name.
+func TestApply_LeavesNoPendingManifestAPowerLossBringsBack(t *testing.T) {
+	t.Parallel()
+	for _, kind := range volumes {
+		memory := newFakeMemoryVolume(kind.joins)
+		powered := newFakePowerVolume(t, memory)
+		require.NoError(t, artifacts.ApplyOn(t.Context(), powered.opener(), refuseToCreate, plannedOver(t, memory, map[string]string{"lib/a.go": "1"})), kind.name)
+		const saved = "lib/" + manifest.TemporaryName
+		memory.put(saved, "mine")
+		powered.keep(saved)
+
+		powered.losePower(func() bool { return true })
+		_, findings := planOn(t, memory, generationHolding(map[string]string{"lib/a.go": "2"}))
+		assert.Equal(t, []string{wouldOverwrite + saved}, placed(findings), kind.name)
+		assert.Equal(t, "mine", string(memory.entries[saved].content), kind.name)
 	}
 }
 

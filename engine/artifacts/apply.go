@@ -198,7 +198,9 @@ func firstDifference(one, other []storedEntry) (string, bool) {
 // removals, the writes, then the manifest written and the pending manifest
 // removed. Each manifest is synced before what it records is done, and steps
 // 3 and 4 are synced before the manifest records them, so a power loss cannot
-// roll back a record while its effects persist.
+// roll back a record while its effects persist. So is the pending manifest's
+// removal, since one a power loss brings back has the next run take a file its
+// owner saved at a temporary path meanwhile for a leftover.
 func (p WritePlan) carryOut(ctx context.Context, fsys rootFS) error {
 	for _, directory := range p.syncBeforePending {
 		if err := makeDurable(ctx, fsys, directory); err != nil && !isNotExistOrNotDirectory(err) {
@@ -241,7 +243,10 @@ func (p WritePlan) carryOut(ctx context.Context, fsys rootFS) error {
 	if err := makeDurable(ctx, fsys, "."); err != nil {
 		return err
 	}
-	return remove(ctx, fsys, manifest.PendingName)
+	if err := remove(ctx, fsys, manifest.PendingName); err != nil {
+		return err
+	}
+	return makeDurable(ctx, fsys, ".")
 }
 
 // syncTracker wraps a rootFS to record each directory dirtied by a removal,

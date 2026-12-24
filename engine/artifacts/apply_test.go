@@ -89,7 +89,7 @@ func TestApply_CarriesOutEveryStep(t *testing.T) {
 // order with the directories it empties, each dropped path, the directories at
 // a write's path deepest first and then in byte order, the directories it
 // needs and the write, each directory changed synced in byte order, and the
-// manifest between the two syncs of the root that make it durable.
+// manifest, then the pending manifest's removal, each synced after it.
 func TestApply_MakesItsOperationsInOrder(t *testing.T) {
 	t.Parallel()
 	memory := busyRoot(t)
@@ -119,7 +119,7 @@ func TestApply_MakesItsOperationsInOrder(t *testing.T) {
 		"Remove docs/a/inner", "Remove docs/b/inner", "Remove docs/a", "Remove docs/b", "Remove docs", "Replace docs",
 		"Replace kept.go", "Mkdir new", "Mkdir new/deeper", "Replace new/deeper/a.go",
 		"Sync .", "Sync docs", "Sync docs/a", "Sync docs/b", "Sync dropped", "Sync new", "Sync new/deeper", "Sync old", "Sync old/deep",
-		"Replace " + manifest.FileName, "Sync .", "Remove " + manifest.PendingName,
+		"Replace " + manifest.FileName, "Sync .", "Remove " + manifest.PendingName, "Sync .",
 	}, made)
 }
 
