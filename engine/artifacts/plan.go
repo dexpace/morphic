@@ -174,8 +174,9 @@ func (p WritePlan) reconcile(ctx context.Context, fsys rootFS, generation emitte
 		Inputs: inputs, Files: filesOf(reconciled.nextManifestFiles),
 	}
 	p.noOp = reconciled.changesNothing() && pending == nil && reserved.temporary.kind == kindNone && prior != nil && sameManifest(*prior, next)
+	record := pendingRecord(reconciled, prior, pending, generation.Target)
 	if !p.noOp {
-		reconciled.refuseTemporaryNamesInUse(paths.temporaries)
+		reconciled.refuseTemporaryNamesInUse(temporaryPaths(maps.Keys(record.Known)))
 	}
 	// Reconciliation reads the snapshot alone, sorting what readTree read and
 	// passing over it a fixed number of times, so one ctx check after it stops
@@ -190,7 +191,7 @@ func (p WritePlan) reconcile(ctx context.Context, fsys rootFS, generation emitte
 		p.noOp, p.refused = true, true
 		return p, findings, nil
 	}
-	if p, err = p.decide(reconciled, generation, next, prior, pending); err != nil {
+	if p, err = p.decide(reconciled, generation, next, record, pending); err != nil {
 		return WritePlan{}, nil, err
 	}
 	return p, findings, nil
@@ -198,8 +199,9 @@ func (p WritePlan) reconcile(ctx context.Context, fsys rootFS, generation emitte
 
 // treePaths is each path planning reads of the tree, each list in byte order:
 // the generated ones, the ones either manifest records, the temporary path in
-// each directory holding one of either, and those of the temporary paths beside
-// a path the pending manifest records, where an interrupted write left its file.
+// each directory holding one of either, by which that of a colliding directory
+// is read too, and those of the temporary paths beside a path the pending
+// manifest records, where an interrupted write left its file.
 type treePaths struct {
 	generated, tracked, temporaries, leftovers []string
 }
@@ -292,11 +294,11 @@ func reconcileTree(reads *reader, generated map[string]generatedArtifact, record
 }
 
 // decide returns p with reconciled's writes and prunes recorded, beside next,
-// the manifest the root holds once applied, and the pending manifest written
-// before them.
-func (p WritePlan) decide(reconciled *reconciler, generation emitters.Generation, next manifest.Manifest, prior *manifest.Manifest, pending *manifest.Pending) (WritePlan, error) {
+// the manifest the root holds once applied, and record, the pending manifest
+// written before them; pending is the one the root holds, nil for none.
+func (p WritePlan) decide(reconciled *reconciler, generation emitters.Generation, next manifest.Manifest, record manifest.Pending, pending *manifest.Pending) (WritePlan, error) {
 	encoded, manifestErr := manifest.Encode(next)
-	encodedPending, pendingErr := manifest.EncodePending(pendingRecord(reconciled, prior, pending, generation.Target))
+	encodedPending, pendingErr := manifest.EncodePending(record)
 	if err := errors.Join(manifestErr, pendingErr, checkManifestSizes(encoded, encodedPending)); err != nil {
 		return WritePlan{}, err
 	}

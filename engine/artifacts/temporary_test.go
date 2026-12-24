@@ -223,6 +223,28 @@ func TestPlan_NamesWhatIsAtATemporaryName(t *testing.T) {
 	assert.Equal(t, []string{wouldOverwrite + "models/a.go"}, placed(findings), "a run that changes nothing once its owner moves Models needs no name")
 }
 
+// TestApply_MindsATemporaryNameBesideACollidingFileItPrunes holds the directory
+// of an untracked file at a colliding path, which the plan prunes and its pending
+// manifest records, to the rule of every directory that manifest records a path
+// in: a file its owner saves at the temporary name there is refused by name, and
+// one saved between the plan and its run changes the root, where a cut run would
+// have the next one prune it for a leftover.
+func TestApply_MindsATemporaryNameBesideACollidingFileItPrunes(t *testing.T) {
+	t.Parallel()
+	const saved = "Models/" + manifest.TemporaryName
+	held := map[string]string{"models/user.go": "1"}
+	memory := newFakeMemoryVolume(false).put("Models/user.go", marked("0"))
+	plan := plannedOver(t, memory, held)
+	require.Equal(t, []string{"Models/user.go"}, plan.Prunes())
+	assert.Equal(t, artifacts.Observation{Kind: "none"}, artifacts.Describe(plan).Observed[saved])
+
+	memory.put(saved, "mine")
+	require.ErrorIs(t, applyOn(t.Context(), memory, plan), artifacts.ErrRootChanged)
+	assert.Zero(t, memory.operations)
+	_, findings := planOn(t, memory, generationHolding(held))
+	assert.Equal(t, []string{firstGeneration, wouldOverwrite + saved, wouldOverwrite + "models/user.go"}, placed(findings))
+}
+
 // TestPlan_WritesWhereADirectoryBecomesAFileThroughItsLeftover holds a
 // directory whose last write was interrupted, and which the generation now
 // writes as a file, to holding nothing its write would meet.

@@ -43,10 +43,11 @@ func (r *reconciler) pruneLeftoverTemporaryFiles(leftovers []string) {
 	}
 }
 
-// refuseTemporaryNamesInUse refuses the plan for what its owner holds at a
-// temporary path in a directory the pending manifest will record a path in, of
-// temporaries: anything, where the plan writes there, and a file, where it does
-// not, since the run after an interrupted one would take it for a leftover.
+// refuseTemporaryNamesInUse refuses the plan for what its owner holds at a path
+// of temporaries, the temporary path in each directory its pending manifest
+// records a path in: anything, where the plan writes there, and a file, where
+// it does not, since the run after an interrupted one would take it for a
+// leftover.
 func (r *reconciler) refuseTemporaryNamesInUse(temporaries []string) {
 	written := make(map[string]bool)
 	for _, temporary := range temporaryPaths(maps.Keys(r.writes)) {
