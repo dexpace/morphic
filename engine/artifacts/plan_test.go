@@ -529,8 +529,9 @@ func TestPlan_ReconcilesEachPathByTheRules(t *testing.T) {
 
 // TestPlan_DecidesAlikeOnEveryRun plans one root again and again, on each
 // kind of volume, and holds every plan and its findings to the first, so no
-// decision turns on the order Go ranges over a map in. Colliding
-// tracked paths of one file, on a volume joining names, decide which is pruned.
+// decision turns on the order Go ranges over a map in. Colliding tracked paths
+// of one file, on a volume joining names, decide which is pruned, and so do those
+// of one directory, for what an interrupted write left in it.
 func TestPlan_DecidesAlikeOnEveryRun(t *testing.T) {
 	t.Parallel()
 	one := marked("1")
@@ -539,7 +540,10 @@ func TestPlan_DecidesAlikeOnEveryRun(t *testing.T) {
 		memory := newFakeMemoryVolume(joins)
 		rootTracking(map[string]string{"Setup.kt": one, "setup.kt": one, "Readme.md": one},
 			map[string]string{"Setup.kt": one, "Readme.md": one, "Docs/x.go": marked("0"), "B.GO": one})(t, memory)
-		memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"SETUP.kt": {one}, "sETUP.kt": {one}}))
+		memory.put(manifest.PendingName, pendingOf(t, map[string][]string{
+			"SETUP.kt": {one}, "sETUP.kt": {one}, "lib/a.go": {one}, "Lib/b.go": {one}, "LIB/c.go": {one},
+		}))
+		memory.put("lib/"+manifest.TemporaryName, "half a wri")
 		return memory
 	}
 	for _, kind := range volumes {
