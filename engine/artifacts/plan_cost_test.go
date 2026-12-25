@@ -68,6 +68,16 @@ func TestPlan_CostOfTrackedPathsStaysAtTheirBytesWhateverTheirDepth(t *testing.T
 	assert.LessOrEqual(t, float64(counts[2]), 1.5*float64(counts[0]), "bytes allocated at depths %v: %v", depths, counts)
 }
 
+// assertBytesAnItem holds the bytes allocated for each of 4n items to 1.5 times
+// those for each of n, counts being those of n, 2n and 4n: linear work allocates
+// as many and quadratic work four times. It suits a plan of many maps, where
+// costtest.AssertMarginalGrowth has no room: maps doubling between two of the
+// sizes take the second step of linear work to within a hundredth of its limit.
+func assertBytesAnItem(t *testing.T, sizes [3]int, counts [3]uint64) {
+	t.Helper()
+	assert.LessOrEqual(t, float64(counts[2])/float64(sizes[2]), 1.5*float64(counts[0])/float64(sizes[0]), "bytes allocated at %v: %v", sizes, counts)
+}
+
 // TestPlan_CostOfTrackedPathsIsLinearInTheirCount holds the bytes planning a
 // manifest listing n, 2n and 4n paths 256 segments deep allocates to linear
 // growth. Not parallel: the count is the process's.
@@ -79,7 +89,7 @@ func TestPlan_CostOfTrackedPathsIsLinearInTheirCount(t *testing.T) {
 	for i, count := range sizes {
 		counts[i] = orphaningPlanBytes(t, trackingRoot(t, 256, 1, count))
 	}
-	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+	assertBytesAnItem(t, sizes, counts)
 }
 
 // TestPlan_CostOfDeepPathsGrowsAsTheirDepth holds the bytes planning paths of
@@ -197,7 +207,7 @@ func TestPlan_CostIsLinearInDirectoriesFoldingAlike(t *testing.T) {
 					require.False(t, described.NoOp, "the directories are removed")
 				})
 			}
-			costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+			assertBytesAnItem(t, sizes, counts)
 		})
 	}
 }
