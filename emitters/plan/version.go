@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/jsonerror"
@@ -19,20 +20,22 @@ import (
 // no plan reads, so a spec moved or reformatted digests alike. A nil document
 // is an error; any other is the codec's.
 func DocumentDigest(document *ir.Document) (string, error) {
+	if document == nil {
+		return "", errors.New("digest the document: nil document")
+	}
 	sum, err := documentDigestSum(document)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("digest the document: encode it as JSON: %w", err)
 	}
 	return hex.EncodeToString(sum[:]), nil
 }
 
 // documentDigestSum returns the raw SHA-256 bytes of document's canonical JSON
 // with its sources and diagnostics left out, shared by DocumentDigest and
-// versionOf so the plan version hashes the 32 bytes directly.
+// versionOf so the plan version hashes the 32 bytes directly. Its error is the
+// codec's, for each caller to say what the encoding was for, and document is not
+// nil.
 func documentDigestSum(document *ir.Document) ([sha256.Size]byte, error) {
-	if document == nil {
-		return [sha256.Size]byte{}, errors.New("digest a document: nil document")
-	}
 	// A shallow copy: the encoder reads it and nothing writes it.
 	read := *document
 	read.Sources, read.Diagnostics = nil, nil

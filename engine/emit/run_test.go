@@ -152,7 +152,8 @@ func TestRun_RefusesWhatItCannotRun(t *testing.T) {
 		{name: "a done context", done: true, document: recursiveDocument(), want: context.Canceled},
 		{name: "the zero BoundTargets", zero: true, document: recursiveDocument(), contains: "zero BoundTargets"},
 		{name: "a nil document", document: nil, contains: "nil document"},
-		{name: "a document with no digest", document: unencodable, contains: `emit: run: "/name": invalid JSON after byte `},
+		{name: "a document with no digest", document: unencodable,
+			contains: `emit: run: digest the document: encode it as JSON: "/name": invalid JSON after byte `},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

@@ -77,12 +77,13 @@ func TestDocumentDigest_WritesNotItsDocument(t *testing.T) {
 func TestDocumentDigest_RefusesWhatHasNoDigest(t *testing.T) {
 	t.Parallel()
 	digest, err := plan.DocumentDigest(nil)
-	require.ErrorContains(t, err, "nil document")
+	require.EqualError(t, err, "digest the document: nil document")
 	assert.Empty(t, digest)
 
 	unencodable := widgetDoc()
 	unencodable.Name = "not UTF-8: \xff"
 	digest, err = plan.DocumentDigest(unencodable)
-	require.ErrorContains(t, err, `"/name": invalid JSON after byte `, "the codec's error, worded alike in every process")
+	require.ErrorContains(t, err, `digest the document: encode it as JSON: "/name": invalid JSON after byte `,
+		"the codec's error, worded alike in every process, and no file's: the JSON is what the document encodes to")
 	assert.Empty(t, digest)
 }
