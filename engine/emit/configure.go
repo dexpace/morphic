@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/dexpace/morphic/emitters"
@@ -142,7 +143,7 @@ func targetsShown(keys []emitters.TargetKey) string {
 	}
 	quoted := make([]string, 0, len(keys))
 	for _, key := range keys {
-		quoted = append(quoted, fmt.Sprintf("%q", key))
+		quoted = append(quoted, strconv.Quote(string(key)))
 	}
 	return "the targets are " + strings.Join(quoted, ", ")
 }

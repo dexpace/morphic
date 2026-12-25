@@ -119,7 +119,7 @@ func TestEngine_ConcurrentRunSharesOneEngine(t *testing.T) {
 func TestEngine_ConcurrentGeneratingRunsShareOneEngine(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-	defer cancel()
+	t.Cleanup(cancel)
 	engineHolding := func(meeting func() func()) *engine.Engine {
 		inPass := meeting()
 		holding := funcPass{name: "holding", run: func(doc *ir.Document) (*ir.Document, []ir.Diagnostic) {

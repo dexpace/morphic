@@ -35,7 +35,7 @@ func withTargets(targets string) []byte {
 // before the first DefaultPolicy refuses, since only plan's own tests can
 // count them.
 func lastPolicyVersion() int {
-	last := 0
+	var last int
 	for {
 		if _, err := plan.DefaultPolicy(last + 1); err != nil {
 			return last

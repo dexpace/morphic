@@ -188,7 +188,7 @@ func TestRun_RefusesANilContext(t *testing.T) {
 	assert.Empty(t, log.keys)
 }
 
-func TestRun_RefusesAPlanWithNoVersion(t *testing.T) {
+func TestRun_RefusesNoPlanAndAPlanWithNoVersion(t *testing.T) {
 	t.Parallel()
 	var log generateLog
 	build := func(document *ir.Document, facts *irfacts.DocumentFacts, policy plan.Policy) (*plan.Plan, []ir.Diagnostic) {
@@ -203,7 +203,7 @@ func TestRun_RefusesAPlanWithNoVersion(t *testing.T) {
 
 	noPlan := func(*ir.Document, *irfacts.DocumentFacts, plan.Policy) (*plan.Plan, []ir.Diagnostic) { return nil, nil }
 	result, err = emit.RunBuiltBy(t.Context(), configuredOf(t, log.fake("a")), recursiveDocument(), noPlan)
-	require.ErrorContains(t, err, "has no version", "no plan is refused as a plan with no version, not a panic")
+	require.ErrorContains(t, err, "no plan was built", "no plan is refused, not a panic")
 	assert.Empty(t, cmp.Diff(emit.Result{}, result), "(-want +got)")
 	assert.Empty(t, log.keys)
 }

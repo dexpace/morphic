@@ -35,7 +35,7 @@ var errProjectDiagnosticsWithoutProject = errors.New("engine: ProjectDiagnostics
 // the set New registers, empty until the first target lands. Future targets
 // are added here and only here.
 func Emitters() []emitters.Emitter {
-	return []emitters.Emitter{}
+	return nil
 }
 
 // WithEmitters registers targets, in order, in place of the built-in targets,

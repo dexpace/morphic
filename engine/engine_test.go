@@ -673,15 +673,15 @@ func TestEngine_EveryEntryPointRefusesANilContext(t *testing.T) {
 		},
 		"ReadTriage": func() (any, error) { return engine.ReadTriage(noContext, spec.Path) },
 		"ReadProject": func() (any, error) {
-			configured, _, err := engine.ReadProject(noContext, spec.Path)
-			return configured, err
+			configured, _, readErr := engine.ReadProject(noContext, spec.Path)
+			return configured, readErr
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got, err := call()
-			require.ErrorContains(t, err, "nil context")
-			assert.ErrorContains(t, err, "engine: ")
+			got, callErr := call()
+			require.ErrorContains(t, callErr, "nil context")
+			assert.ErrorContains(t, callErr, "engine: ")
 			assert.Zero(t, got, "nothing beside the error")
 		})
 	}

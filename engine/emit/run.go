@@ -67,8 +67,11 @@ func run(ctx context.Context, bound BoundTargets, document *ir.Document, build b
 	}
 	facts := irfacts.New(document)
 	built, diagnostics := build(document, facts, bound.policy)
+	if built == nil {
+		return Result{}, errors.New("emit: run: no plan was built of the document")
+	}
 	// A document that digests has canonical JSON, so its plan has a version.
-	if built == nil || built.Version == "" {
+	if built.Version == "" {
 		return Result{}, errors.New("emit: run: the plan of a document that digests has no version")
 	}
 

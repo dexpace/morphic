@@ -207,12 +207,13 @@ func TestRun_StopsWhileItPlansItsWrites(t *testing.T) {
 			engine.RunOptions{Project: configured, Targets: []emitters.TargetKey{"a", "b"}})
 	}
 	counted := &ctxtest.Countdown{Context: t.Context(), Left: 1 << 30}
-	_, err := run(counted)
+	result, err := run(counted)
 	require.NoError(t, err)
+	require.NotNil(t, result)
 
 	planning := map[string]bool{}
 	for left := range counted.Calls {
-		result, err := run(&ctxtest.Countdown{Context: t.Context(), Left: left})
+		result, err = run(&ctxtest.Countdown{Context: t.Context(), Left: left})
 		require.ErrorIs(t, err, context.Canceled, "stopped at check %d", left)
 		assert.Nil(t, result, "stopped at check %d", left)
 		for _, key := range []string{"a", "b"} {

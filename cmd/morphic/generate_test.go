@@ -373,12 +373,12 @@ func TestGenerate_StopsAtASignalAndTheNextRunRecovers(t *testing.T) {
 				}
 				require.Equal(t, exitFailure, code, "stopped at check %d: %s", left, stderr)
 				require.Equal(t, 1, strings.Count(stderr, "morphic: "), "stopped at check %d: %s", left, stderr)
-				stopped := strings.TrimSuffix(stoppedByInterrupt, "\n")
+				signalNamed := strings.TrimSuffix(stoppedByInterrupt, "\n")
 				where, named := map[string]string{
-					stopped: before,
-					stopped + partWritten("go", goRoot) + `; not reached: "ts"`: inGo,
-					stopped + `; not reached: "ts"`:                             between,
-					stopped + partWritten("ts", tsRoot):                         inTS,
+					signalNamed: before,
+					signalNamed + partWritten("go", goRoot) + `; not reached: "ts"`: inGo,
+					signalNamed + `; not reached: "ts"`:                             between,
+					signalNamed + partWritten("ts", tsRoot):                         inTS,
 				}[lastLine(stderr)]
 				require.True(t, named, "stopped at check %d: %s", left, stderr)
 				stops = append(stops, where)
@@ -421,8 +421,8 @@ func TestGenerate_AStopDuringItsFindingsWritesNothing(t *testing.T) {
 
 			code := run(ctx, []string{"generate", spec, "--project", project, "--diagnostics-format", format}, io.Discard, stderr)
 			assert.Equal(t, exitFailure, code)
-			findings, stopped := strings.CutSuffix(stderr.buf.String(), stoppedByInterrupt)
-			require.True(t, stopped, "stderr: %s", &stderr.buf)
+			findings, saysStopped := strings.CutSuffix(stderr.buf.String(), stoppedByInterrupt)
+			require.True(t, saysStopped, "stderr: %s", &stderr.buf)
 			assert.Equal(t, 2, strings.Count(findings, "engine/first-generation"), "the findings under way are finished")
 			assert.Nil(t, tree(t, filepath.Join(directory, "sdk")), "no root is written")
 		})

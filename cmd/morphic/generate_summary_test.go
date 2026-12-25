@@ -63,7 +63,7 @@ func TestGenerate_QuotesTheRootItSummarizes(t *testing.T) {
 
 	code, _, stderr := generate(t.Context(), spec, "--project", project)
 	require.Equal(t, 0, code, stderr)
-	summaryLine := fmt.Sprintf("go: 2 written, 0 pruned, 0 kept, under %s\n", pathquote.Quote(root))
-	assert.True(t, strings.HasSuffix(stderr, summaryLine), "the summary is one quoted line:\n%q", stderr)
+	want := fmt.Sprintf("go: 2 written, 0 pruned, 0 kept, under %s\n", pathquote.Quote(root))
+	assert.True(t, strings.HasSuffix(stderr, want), "the summary is one quoted line:\n%q", stderr)
 	assert.NotContains(t, stderr, "\x1b", "no control sequence reaches the terminal")
 }

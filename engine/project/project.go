@@ -105,10 +105,10 @@ func decodeTargets(written map[emitters.TargetKey]fileTarget, directory string) 
 	for _, key := range slices.Sorted(maps.Keys(written)) {
 		target := written[key]
 		if target.Output == "" {
-			return nil, fmt.Errorf("project: target %.64q: empty \"output\"", key)
+			return nil, fmt.Errorf(`project: target %.64q: empty "output"`, key)
 		}
 		if target.Options == nil {
-			return nil, fmt.Errorf("project: target %.64q: \"options\" is absent", key)
+			return nil, fmt.Errorf(`project: target %.64q: "options" is absent`, key)
 		}
 		output, err := resolveOutput(target.Output, directory)
 		if err != nil {
