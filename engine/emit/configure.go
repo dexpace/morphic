@@ -4,6 +4,7 @@
 package emit
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -47,13 +48,17 @@ type BoundTargets struct {
 
 // Configure binds each target in targets to the options projectValue gives it,
 // before the spec is read, so a configuration a target refuses fails the run
-// first. It refuses, the first that applies: a nil registry; an empty list,
-// ErrNoTargets; a key named twice; a project Validate refuses; in byte order
-// of key, one the registry lacks, wrapping emitters.ErrUnknownTarget and
+// first. It refuses, the first that applies: a nil ctx or registry; an empty
+// list, ErrNoTargets; a key named twice; a project Validate refuses; in byte
+// order of key, one the registry lacks, wrapping emitters.ErrUnknownTarget and
 // listing the targets it shows, or one the project does not configure,
 // ErrUnconfiguredTarget; and only then Registry.Configure's error, as it is.
-// So no target is configured while any key named is unknown or unconfigured.
-func Configure(registry *emitters.Registry, projectValue project.Project, targets []emitters.TargetKey) (BoundTargets, error) {
+// So none is configured while a key is unknown or unconfigured, nor once ctx is
+// done.
+func Configure(ctx context.Context, registry *emitters.Registry, projectValue project.Project, targets []emitters.TargetKey) (BoundTargets, error) {
+	if ctx == nil {
+		return BoundTargets{}, errors.New("emit: configure: nil context")
+	}
 	if registry == nil {
 		return BoundTargets{}, errors.New("emit: configure: nil registry")
 	}
@@ -71,6 +76,9 @@ func Configure(registry *emitters.Registry, projectValue project.Project, target
 
 	bound := BoundTargets{policy: projectValue.Plan, targets: make([]emitters.Bound, 0, len(keys))}
 	for index, key := range keys {
+		if err = ctx.Err(); err != nil {
+			return BoundTargets{}, fmt.Errorf("emit: configure: stop before target %q: %w", key, err)
+		}
 		target, report, configureErr := registry.Configure(key, projectValue.Targets[key].Options)
 		if configureErr != nil {
 			return BoundTargets{}, configureErr

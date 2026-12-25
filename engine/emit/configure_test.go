@@ -4,8 +4,10 @@
 package emit_test
 
 import (
+	"context"
 	"encoding/json/jsontext"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -63,7 +65,7 @@ func TestConfigure_BindsEachTargetInByteOrderOfKey(t *testing.T) {
 	t.Parallel()
 	var log configureLog
 	registry := registryOf(t, log.fake("b"), log.fake("a"), log.fake("c"))
-	configured, err := emit.Configure(registry, projectOf(t, "a", "b", "c"), []emitters.TargetKey{"b", "a"})
+	configured, err := emit.Configure(t.Context(), registry, projectOf(t, "a", "b", "c"), []emitters.TargetKey{"b", "a"})
 	require.NoError(t, err)
 	assert.Equal(t, []emitters.TargetKey{"a", "b"}, log.keys, "configured in byte order, and only the targets named")
 	assert.Empty(t, configured.Diagnostics(), "stable targets reporting nothing")
@@ -118,7 +120,7 @@ func TestConfigure_RefusesInItsOrder(t *testing.T) {
 			t.Parallel()
 			var log configureLog
 			registry := registryOf(t, log.fake("a"), log.fake("b-unconfigured"), log.fake("c-unconfigured"), refusing)
-			configured, err := emit.Configure(registry, tc.project(t), tc.targets)
+			configured, err := emit.Configure(t.Context(), registry, tc.project(t), tc.targets)
 			require.Error(t, err)
 			if tc.want != nil {
 				assert.ErrorIs(t, err, tc.want)
@@ -136,10 +138,48 @@ func TestConfigure_RefusesInItsOrder(t *testing.T) {
 	}
 }
 
-func TestConfigure_RefusesANilRegistry(t *testing.T) {
+func TestConfigure_RefusesANilContextAndANilRegistry(t *testing.T) {
 	t.Parallel()
-	_, err := emit.Configure(nil, projectOf(t, "a"), []emitters.TargetKey{"a"})
+	var noContext context.Context
+	_, err := emit.Configure(noContext, registryOf(t), projectOf(t, "a"), []emitters.TargetKey{"a"})
+	require.ErrorContains(t, err, "nil context")
+	_, err = emit.Configure(t.Context(), nil, projectOf(t, "a"), []emitters.TargetKey{"a"})
 	require.ErrorContains(t, err, "nil registry")
+}
+
+// TestConfigure_StopsBetweenTwoTargets cancels the run inside each target's
+// Configure in turn, and holds the targets after it to staying unconfigured: a
+// target's Configure is code the engine does not own and reads no context, so
+// the stop is taken before the next.
+func TestConfigure_StopsBetweenTwoTargets(t *testing.T) {
+	t.Parallel()
+	keys := []emitters.TargetKey{"a", "b", "c"}
+	for index, stopping := range keys[:2] {
+		t.Run(string(stopping), func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithCancel(t.Context())
+			t.Cleanup(cancel)
+			var log configureLog
+			fakes := make([]emittertest.Fake, 0, len(keys))
+			for _, key := range keys {
+				fake := log.fake(key)
+				configure := fake.Configure
+				fake.Configure = func(raw []byte) (emitters.Configuration, []ir.Diagnostic, error) {
+					if key == stopping {
+						cancel()
+					}
+					return configure(raw)
+				}
+				fakes = append(fakes, fake)
+			}
+
+			bound, err := emit.Configure(ctx, registryOf(t, fakes...), projectOf(t, keys...), keys)
+			require.ErrorIs(t, err, context.Canceled)
+			assert.EqualError(t, err, fmt.Sprintf("emit: configure: stop before target %q: context canceled", keys[index+1]))
+			assert.Equal(t, keys[:index+1], log.keys, "no target after the stop is configured")
+			assert.Empty(t, cmp.Diff(emit.BoundTargets{}.Diagnostics(), bound.Diagnostics()), "(-want +got)")
+		})
+	}
 }
 
 func TestConfigure_ListsTheTargetsACallerMayName(t *testing.T) {
@@ -149,16 +189,16 @@ func TestConfigure_ListsTheTargetsACallerMayName(t *testing.T) {
 	hidden.Capabilities.Lifecycle = emitters.LifecycleHidden
 	registry := registryOf(t, log.fake("go"), hidden, log.fake("kotlin"))
 
-	_, err := emit.Configure(registry, projectOf(t, "go"), []emitters.TargetKey{"gp"})
+	_, err := emit.Configure(t.Context(), registry, projectOf(t, "go"), []emitters.TargetKey{"gp"})
 	require.ErrorIs(t, err, emitters.ErrUnknownTarget)
 	assert.EqualError(t, err, `emit: configure: target "gp" (the targets are "go", "kotlin"): target is not registered`,
 		"a hidden target is left out of every listing")
 
-	_, err = emit.Configure(emitters.NewRegistry(), projectOf(t, "go"), []emitters.TargetKey{"go"})
+	_, err = emit.Configure(t.Context(), emitters.NewRegistry(), projectOf(t, "go"), []emitters.TargetKey{"go"})
 	require.ErrorIs(t, err, emitters.ErrUnknownTarget)
 	assert.EqualError(t, err, `emit: configure: target "go" (this build offers no target): target is not registered`)
 
-	configured, err := emit.Configure(registry, projectOf(t, "hidden"), []emitters.TargetKey{"hidden"})
+	configured, err := emit.Configure(t.Context(), registry, projectOf(t, "hidden"), []emitters.TargetKey{"hidden"})
 	require.NoError(t, err, "a hidden target runs when named")
 	assert.Len(t, configured.Diagnostics(), 1)
 }
@@ -196,7 +236,7 @@ func TestConfigure_ReportsEachTargetsLifecycleThenItsUpgradeReport(t *testing.T)
 		reporting("e-experimental", emitters.LifecycleExperimental, ""),
 	)
 	keys := []emitters.TargetKey{"u-sunset", "t-sunset", "s-stable", "h-hidden", "e-experimental"}
-	configured, err := emit.Configure(registry, projectOf(t, keys...), keys)
+	configured, err := emit.Configure(t.Context(), registry, projectOf(t, keys...), keys)
 	require.NoError(t, err)
 
 	want := []ir.Diagnostic{
@@ -225,7 +265,7 @@ func TestConfigure_QuotesACallersKeyBounded(t *testing.T) {
 	var log configureLog
 	registry := registryOf(t, log.fake("a"))
 	for _, targets := range [][]emitters.TargetKey{{long, long}, {"a", long}} {
-		_, err := emit.Configure(registry, projectOf(t, "a"), targets)
+		_, err := emit.Configure(t.Context(), registry, projectOf(t, "a"), targets)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), strconv.Quote(string(long[:64])))
 		assert.NotContains(t, err.Error(), string(long[:65]))
@@ -239,7 +279,7 @@ func TestConfigure_ListsARegisteredKeyWhole(t *testing.T) {
 	registered := emitters.TargetKey(strings.Repeat("k", 70))
 	var log configureLog
 	registry := registryOf(t, log.fake(registered))
-	_, err := emit.Configure(registry, projectOf(t, "x"), []emitters.TargetKey{"x"})
+	_, err := emit.Configure(t.Context(), registry, projectOf(t, "x"), []emitters.TargetKey{"x"})
 	require.ErrorIs(t, err, emitters.ErrUnknownTarget)
 	assert.Contains(t, err.Error(), strconv.Quote(string(registered)))
 }

@@ -328,8 +328,8 @@ func TestResolveSymlinks_ReadsARootThroughEachSymlink(t *testing.T) {
 // TestRun_StopsBeforeItConfiguresATarget stops a run at each check of its
 // context before its target is configured, as a signal would, and holds it to
 // configuring none: it checks before it resolves each root the project
-// configures, named or not, and once more after the last, so a stop does not
-// wait for a wide project's every root.
+// configures, named or not, after the last, and before the target, so a stop
+// does not wait for a wide project's every root.
 func TestRun_StopsBeforeItConfiguresATarget(t *testing.T) {
 	t.Parallel()
 	options := engine.RunOptions{Project: projectOf(t, "a", "b", "c", "d"), Targets: []emitters.TargetKey{"a"}}
@@ -342,13 +342,14 @@ func TestRun_StopsBeforeItConfiguresATarget(t *testing.T) {
 		_, err = generatingEngine(t, target).RunDocument(counted, &ir.Document{IRVersion: ir.IRVersion}, options)
 		return checks, configured, err
 	}
-	checks, configured, _ := stoppedAt(1 << 30)
+	checks, configured, err := stoppedAt(1 << 30)
+	require.NoError(t, err)
 	require.True(t, configured, "a run nothing stops configures its target")
-	require.Greater(t, checks, len(options.Project.Targets), "a check at each root, and one after")
+	require.Equal(t, len(options.Project.Targets)+2, checks, "a check at each root, one after and one before the target")
 	for left := range checks {
-		_, configured, err := stoppedAt(left)
+		_, configured, err = stoppedAt(left)
 		require.ErrorIs(t, err, context.Canceled, "stopped at check %d", left)
-		assert.ErrorContains(t, err, "engine: stop before the targets are configured", "stopped at check %d", left)
+		assert.ErrorContains(t, err, "stop before ", "stopped at check %d", left)
 		assert.False(t, configured, "stopped at check %d", left)
 	}
 }

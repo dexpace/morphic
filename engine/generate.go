@@ -77,8 +77,8 @@ type targetRun struct {
 // project, held to project.CheckUpgradeReport and the IR's diagnostic rules;
 // the project validated, and for a run naming targets its roots cleaned, as
 // project.Validate compares them, and checked for overlaps after resolving
-// symlinks, before emit.Configure binds each target. A ctx done by then ends it
-// with no target configured.
+// symlinks, before emit.Configure binds each target. ctx is asked before each
+// root is resolved and each target configured.
 func (e *Engine) prepareGeneration(ctx context.Context, options RunOptions) (targetRun, error) {
 	if options.Project == nil {
 		switch {
@@ -108,7 +108,7 @@ func (e *Engine) prepareGeneration(ctx context.Context, options RunOptions) (tar
 	if err := checkResolvedRoots(ctx, cleaned); err != nil {
 		return targetRun{}, err
 	}
-	bound, err := emit.Configure(e.targets, cleaned, options.Targets)
+	bound, err := emit.Configure(ctx, e.targets, cleaned, options.Targets)
 	if err != nil {
 		return targetRun{}, fmt.Errorf("engine: %w", err)
 	}

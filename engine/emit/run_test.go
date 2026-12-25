@@ -66,7 +66,7 @@ func configuredOf(t *testing.T, fakes ...emittertest.Fake) emit.BoundTargets {
 	for _, fake := range fakes {
 		keys = append(keys, fake.Key)
 	}
-	configured, err := emit.Configure(registryOf(t, fakes...), projectOf(t, keys...), keys)
+	configured, err := emit.Configure(t.Context(), registryOf(t, fakes...), projectOf(t, keys...), keys)
 	require.NoError(t, err)
 	return configured
 }
