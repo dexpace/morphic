@@ -353,12 +353,14 @@ the same way.
 - **One run names what to move.** A generated path draws one finding, for the first thing found in
   its own way, and the rest is reconciled as if its owner had moved that away. So a refused path
   hides no other: a user-owned `client.go` and a user-owned file `internal` where `internal/http.go`
-  goes are reported together. Nor is a path refused only for what another path's finding, or a
-  temporary name's, already names: where `Models/user.go` is the one thing `Models` would keep, it
-  is reported at `models/user.go` and not again at `models/order.go`. Once its owner has moved each
-  thing named, a run can still refuse one of those paths for a second thing in its way, or, where it
-  had nothing to do and a move left an empty directory for it to remove, a temporary name it now
-  needs ([below](#every-write-is-planned-before-the-verdict)), and nothing else.
+  goes are reported together, and so are two paths one entry is in the way of, each naming it. But a
+  directory is in no path's way where all that would keep it is what other findings name, a
+  temporary name's among them: where `Models/user.go` is the one thing `Models` would keep, it is
+  reported at `models/user.go`, and `models/order.go` is not refused for `Models`. Once its owner
+  has moved each thing named, a run can still refuse one of those paths for a second thing in its
+  way, or, where it had nothing to do and a move left an empty directory for it to remove, a
+  temporary name it now needs ([below](#every-write-is-planned-before-the-verdict)), and nothing
+  else.
 - **Ancestor directories keep the case the generation gives them.** A directory or file at a
   colliding path of an ancestor directory a generated path passes through (`Models` for `models`)
   draws `engine/artifact-would-overwrite` unless prunes and directory removals remove it: a pruned
@@ -526,8 +528,9 @@ proceeds without it.
   edit: while both paths remain tracked in the pending manifest, a file its user edited at the
   path the generation does not hold draws `engine/artifact-would-overwrite`
   ([above](#a-file-is-reconciled-by-its-digest)), leaving the interrupted tree and pending manifest
-  until the user edit is reverted or moved. So does one at the path it holds on a volume that
-  resolves both paths to one file; on one that tells them apart, that file is kept with
+  until the user edit is reverted or moved. So does one at the path it holds, on a volume that
+  resolves both paths to one file, and on one that tells them apart while the file at the other
+  path still waits to be pruned; once that is gone, the edited file is kept with
   `engine/file-edited` and the run finishes. Nor is a file its owner saves as `.morphic.tmp` told
   from an interrupted write's while an interrupted run waits to be finished, in a directory of a
   path its pending manifest records: nothing on disk tells the two apart, so the next run prunes it.

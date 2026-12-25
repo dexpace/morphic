@@ -104,8 +104,8 @@ func (r *reconciler) isRefused() bool { return len(r.refused) > 0 || len(r.tempo
 
 // refuse refuses generatedPath's write for what exists at blockingPath, the
 // first one met where several exist. Reconciling goes on as if that were moved
-// away, so one plan names what refuses each path, and none refused only for
-// what another path's finding names.
+// away, so one plan names what refuses each path, and refuses none for a
+// directory that only what other findings name keeps.
 func (r *reconciler) refuse(generatedPath, blockingPath string) {
 	if _, refused := r.refused[generatedPath]; !refused {
 		r.refused[generatedPath] = blockingPath

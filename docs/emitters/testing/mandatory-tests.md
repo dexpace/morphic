@@ -633,21 +633,21 @@ throughout these documents.
     path is a directory prefix of a generated path or vice versa (`Models` beside `models/user.go`,
     `Models/user.go` beside `models`), on a volume that ignores case and one that does not, is
     `engine/artifact-would-overwrite` before any write; one plan refuses every path something of
-    its owner's is in the way of, none only for what another finding names, so a plan its owner has
-    moved everything named for refuses no generated path the one before it did not; a directory at a
-    colliding path of a directory a generated path passes through, an up-to-date file's too, is the
-    same error unless the run's prunes and directory removals remove it first, and so is a file
-    there, `Models` beside `models/user.go`, on either volume, one named by a canonically equivalent
-    name being the path's own on a volume that joins the two and a colliding one on a volume that
-    does not; a directory at an orphaned tracked path that collides with a generated one,
-    `Setup.kt/notes.txt` beside `SetUp.kt`, is the same error where it holds anything; an empty
-    directory at an orphaned tracked path, or at a colliding path of a generated or tracked one or
-    of a directory one of them passes through, is removed with each directory above it that leaves
-    empty; a symlink at a generated path or above one is the same error, and one at or above an
-    orphaned tracked path is kept and reported `engine/file-edited`, nothing written or pruned
-    through it, though `os.Root` follows a symlink above the path to a file whose digest the
-    manifest records; a manifest or a pending manifest that is no manifest, or a directory or a
-    symlink at its path or at the manifests' temporary path, is
+    its owner's is in the way of, and none for a directory that only what other findings name keeps,
+    so a plan its owner has moved everything named for refuses no generated path the one before it
+    did not; a directory at a colliding path of a directory a generated path passes through, an
+    up-to-date file's too, is the same error unless the run's prunes and directory removals remove
+    it first, and so is a file there, `Models` beside `models/user.go`, on either volume, one named
+    by a canonically equivalent name being the path's own on a volume that joins the two and a
+    colliding one on a volume that does not; a directory at an orphaned tracked path that collides
+    with a generated one, `Setup.kt/notes.txt` beside `SetUp.kt`, is the same error where it holds
+    anything; an empty directory at an orphaned tracked path, or at a colliding path of a generated
+    or tracked one or of a directory one of them passes through, is removed with each directory
+    above it that leaves empty; a symlink at a generated path or above one is the same error, and
+    one at or above an orphaned tracked path is kept and reported `engine/file-edited`, nothing
+    written or pruned through it, though `os.Root` follows a symlink above the path to a file whose
+    digest the manifest records; a manifest or a pending manifest that is no manifest, or a
+    directory or a symlink at its path or at the manifests' temporary path, is
     `engine/manifest-unreadable` with nothing written, and a file at that temporary path makes a
     regeneration that otherwise changes nothing remove that temporary file first and write its
     pending manifest; a write interrupted between its temporary file and the rename leaves that file

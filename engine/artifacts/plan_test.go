@@ -425,6 +425,18 @@ func collidingScenarios() []scenario {
 			held:   generationHolding(map[string]string{"SetUp.kt": "3"}),
 			want:   outcome{Kept: []string{"SetUp.kt"}, Findings: []string{fileEdited + "SetUp.kt"}},
 			joined: &outcome{Findings: []string{wouldOverwrite + "SetUp.kt"}, Nothing: true}},
+		{name: "an owner's file at the new path of a rename interrupted before its prune is refused",
+			root: func(t *testing.T, memory *fakeMemoryVolume) {
+				t.Helper()
+				interruptedRename("SetUp.kt")(t, memory)
+				memory.put("Setup.kt", one)
+			},
+			held: generationHolding(map[string]string{"SetUp.kt": "3"}),
+			want: outcome{Findings: []string{wouldOverwrite + "SetUp.kt"}, Nothing: true}},
+		{name: "one entry in the way of two paths is named at each",
+			root: rootHolding(map[string]string{"internal": "mine"}),
+			held: generationHolding(map[string]string{"internal/a.go": "1", "internal/b.go": "1"}),
+			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "internal/a.go", wouldOverwrite + "internal/b.go"}, Nothing: true}},
 		{name: "an owner's edit at the old path of an interrupted rename is refused",
 			root: interruptedRename("Setup.kt"), held: generationHolding(map[string]string{"SetUp.kt": "3"}),
 			want: outcome{Findings: []string{wouldOverwrite + "SetUp.kt"}, Nothing: true}},
