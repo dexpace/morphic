@@ -288,9 +288,9 @@ nor in place of a verdict whose findings it wrote. Another signal while the run 
 nothing, so a copy that a shell or a wrapper delivers along with the first cannot cut the cleanup
 short, and a signal that comes as morphic exits does not end it by that signal either. Stopping can
 take a few seconds on a large spec; SIGQUIT (`Ctrl-\`), which prints every goroutine's stack, or
-SIGKILL ends morphic sooner, and either can leave the temporary file behind: a dot, the
-destination's name, then digits. A SIGINT or SIGHUP morphic was started ignoring stays ignored, as a
-script's shell starts a background job ignoring SIGINT and `nohup` a command ignoring SIGHUP.
+SIGKILL ends morphic sooner, and either can leave behind the temporary file `-o` was writing: a dot,
+the destination's name, then digits. A SIGINT or SIGHUP morphic was started ignoring stays ignored,
+as a script's shell starts a background job ignoring SIGINT and `nohup` a command ignoring SIGHUP.
 
 `generate` is the exception once its writes begin. A document is one write, which a stop waits for;
 a tree is written in many operations, and holding off a stop for all of them would leave Ctrl-C
@@ -308,7 +308,10 @@ about to do before doing it ([write /
 integrate](emitters/write-integrate.md#every-write-is-planned-before-the-verdict)); the roots before
 it stay written, and those not reached are left as they were. A signal that comes between two roots
 left none part-written, so the line names only the targets not reached. A signal before the writes
-stops `generate` as it stops `compile`: nothing is written, and the line names the signal alone.
+stops `generate` as it stops `compile`: nothing is written, and the line names the signal alone. A
+root a run was stopped or killed in can hold `morphic.manifest.pending.json`, the record of what the
+run was doing, and one it was killed in `.morphic.tmp` too, a file half written, in the directory it
+was being written to. The next run that writes the root removes both.
 
 ## Compiler options
 
