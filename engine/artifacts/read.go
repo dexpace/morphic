@@ -65,7 +65,7 @@ func foldPath(fold segmentFolder, requestedPath string) string {
 // appends to ends where each of its prefixes ends in requestedPath and in the
 // fold, so a prefix's fold is a slice of the one string rather than a string
 // of its own: spelling every prefix whole costs the path's depth times its
-// bytes.
+// bytes. A nil ends asks for the fold alone, where an empty one is filled.
 func foldedPrefixes(fold segmentFolder, requestedPath string, ends []prefixEnd) (string, []prefixEnd) {
 	var folded strings.Builder
 	folded.Grow(len(requestedPath))

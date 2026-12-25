@@ -130,8 +130,8 @@ type osRoot struct {
 	root *os.Root
 }
 
-func (v osRoot) Lstat(name string) (fs.FileInfo, error) {
-	info, err := v.root.Lstat(name)
+func (r osRoot) Lstat(name string) (fs.FileInfo, error) {
+	info, err := r.root.Lstat(name)
 	return info, lookupError(err)
 }
 
@@ -150,8 +150,8 @@ func lookupError(err error) error {
 	return err
 }
 
-func (v osRoot) ReadDir(ctx context.Context, name string, limit int) (entries []fs.DirEntry, err error) {
-	directory, err := v.root.Open(name)
+func (r osRoot) ReadDir(ctx context.Context, name string, limit int) (entries []fs.DirEntry, err error) {
+	directory, err := r.root.Open(name)
 	if err != nil {
 		return nil, pathquote.WithoutPath(err)
 	}
@@ -182,8 +182,8 @@ func (v osRoot) ReadDir(ctx context.Context, name string, limit int) (entries []
 // in before the open still blocks it, past a cancel: only a process racing
 // the run can do that, never a generation, and the non-blocking open that
 // would not wait is missing on the wasm ports the engine builds for.
-func (v osRoot) Open(name string) (io.ReadCloser, error) {
-	file, err := v.root.Open(name)
+func (r osRoot) Open(name string) (io.ReadCloser, error) {
+	file, err := r.root.Open(name)
 	if err != nil {
 		return nil, pathquote.WithoutPath(err)
 	}
@@ -216,21 +216,21 @@ func (f pathlessFile) Close() error {
 
 func (osRoot) SameFile(one, other fs.FileInfo) bool { return os.SameFile(one, other) }
 
-func (v osRoot) Remove(name string) error { return pathquote.WithoutPath(v.root.Remove(name)) }
+func (r osRoot) Remove(name string) error { return pathquote.WithoutPath(r.root.Remove(name)) }
 
-func (v osRoot) Mkdir(name string) error {
-	return pathquote.WithoutPath(v.root.Mkdir(name, newDirectoryPermissions))
+func (r osRoot) Mkdir(name string) error {
+	return pathquote.WithoutPath(r.root.Mkdir(name, newDirectoryPermissions))
 }
 
-func (v osRoot) Replace(ctx context.Context, name, temporary string, content []byte) error {
-	return atomicfile.ReplaceInRoot(ctx, v.root, name, temporary, func(written io.Writer) error {
+func (r osRoot) Replace(ctx context.Context, name, temporary string, content []byte) error {
+	return atomicfile.ReplaceInRoot(ctx, r.root, name, temporary, func(written io.Writer) error {
 		_, err := written.Write(content)
 		return err
 	})
 }
 
-func (v osRoot) Sync(name string) error {
-	directory, err := v.root.Open(name)
+func (r osRoot) Sync(name string) error {
+	directory, err := r.root.Open(name)
 	if err != nil {
 		return pathquote.WithoutPath(err)
 	}
@@ -254,4 +254,4 @@ func syncAndClose(directory openDirectory) error {
 	return errors.Join(pathquote.WithoutPath(err), pathquote.WithoutPath(directory.Close()))
 }
 
-func (v osRoot) Close() error { return pathquote.WithoutPath(v.root.Close()) }
+func (r osRoot) Close() error { return pathquote.WithoutPath(r.root.Close()) }

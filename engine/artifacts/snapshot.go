@@ -303,8 +303,8 @@ func join(storedDirectory, segment string) string {
 }
 
 // split returns the directory a path is in, "" for the root, and its name.
-func split(requestedPath string) (string, string) {
-	directory, name := path.Split(requestedPath)
+func split(requestedPath string) (directory, name string) {
+	directory, name = path.Split(requestedPath)
 	return strings.TrimSuffix(directory, "/"), name
 }
 

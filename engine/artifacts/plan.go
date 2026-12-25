@@ -301,7 +301,7 @@ func reconcileTree(reads *reader, generated map[string]generatedArtifact, record
 func (p WritePlan) decide(reconciled *reconciler, generation emitters.Generation, next manifest.Manifest, record manifest.Pending, pending *manifest.Pending) (WritePlan, error) {
 	encoded, manifestErr := manifest.Encode(next)
 	encodedPending, pendingErr := manifest.EncodePending(record)
-	if err := errors.Join(manifestErr, pendingErr, checkManifestSizes(encoded, encodedPending)); err != nil {
+	if err := errors.Join(checkEncoded(manifest.FileName, encoded, manifestErr), checkEncoded(manifest.PendingName, encodedPending, pendingErr)); err != nil {
 		return WritePlan{}, err
 	}
 	content := make(map[string][]byte, len(generation.Artifacts))
@@ -422,20 +422,15 @@ func directoriesAbove(onDisk *snapshot, paths iter.Seq[string]) []string {
 	return directories
 }
 
-// checkManifestSizes refuses a manifest or a pending manifest that planning,
-// which reads at most maxManifestBytes of either, could not read next time,
-// before the verdict and so before any write.
-func checkManifestSizes(encoded, encodedPending []byte) error {
-	for _, written := range []struct {
-		name    string
-		encoded []byte
-	}{{manifest.FileName, encoded}, {manifest.PendingName, encodedPending}} {
-		if len(written.encoded) > maxManifestBytes {
-			return fmt.Errorf("%s would hold %d bytes, past the %d MiB planning reads: %w",
-				written.name, len(written.encoded), maxManifestBytes>>20, errLimitExceeded)
-		}
+// checkEncoded returns err, what encoding the manifest name as encoded returned,
+// or, where that is nil, a refusal of one that planning, which reads at most
+// maxManifestBytes of it, could not read next time, before the verdict and so
+// before any write.
+func checkEncoded(name string, encoded []byte, err error) error {
+	if err == nil && len(encoded) > maxManifestBytes {
+		return fmt.Errorf("%s would hold %d bytes, past the %d MiB planning reads: %w", name, len(encoded), maxManifestBytes>>20, errLimitExceeded)
 	}
-	return nil
+	return err
 }
 
 // planFindings returns what reconciliation reports: the first generation, each

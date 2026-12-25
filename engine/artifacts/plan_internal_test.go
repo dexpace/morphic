@@ -5,6 +5,7 @@ package artifacts
 
 import (
 	"fmt"
+	"io/fs"
 	"slices"
 	"strings"
 	"testing"
@@ -43,26 +44,19 @@ func TestDirectoriesAbove_VisitsASharedDirectoryOnce(t *testing.T) {
 	assert.Less(t, bytesFor(files), 2*bytesFor(1), "bytes gathering the directories above 256 files of one chain, and above 1")
 }
 
-// TestCheckManifestSizes_RefusesARecordPlanningCannotReadBack holds each
-// manifest a plan writes to the bound planning reads either manifest within: at
-// it a record passes, one byte past it is refused as past bounds, naming
-// which record, so no run writes what the next cannot read.
-func TestCheckManifestSizes_RefusesARecordPlanningCannotReadBack(t *testing.T) {
+// TestCheckEncoded_RefusesARecordPlanningCannotReadBack holds each manifest a
+// plan writes to the bound planning reads either within: at it a record passes,
+// one byte past it is refused as past bounds, naming which record, so no run
+// writes what the next cannot read. One that did not encode has no size, and is
+// refused for that.
+func TestCheckEncoded_RefusesARecordPlanningCannotReadBack(t *testing.T) {
 	t.Parallel()
-	atBound, pastBound := make([]byte, maxManifestBytes), make([]byte, maxManifestBytes+1)
-	require.NoError(t, checkManifestSizes(atBound, atBound))
-	for _, tc := range []struct {
-		name                    string
-		encoded, encodedPending []byte
-		names                   string
-	}{
-		{"the manifest", pastBound, atBound, "morphic.manifest.json would hold"},
-		{"the pending manifest", atBound, pastBound, "morphic.manifest.pending.json would hold"},
-	} {
-		err := checkManifestSizes(tc.encoded, tc.encodedPending)
-		require.ErrorIs(t, err, errLimitExceeded, tc.name)
-		assert.ErrorContains(t, err, tc.names, tc.name)
-	}
+	pastBound := make([]byte, maxManifestBytes+1)
+	require.NoError(t, checkEncoded("morphic.manifest.json", pastBound[1:], nil))
+	err := checkEncoded("morphic.manifest.json", pastBound, nil)
+	require.ErrorIs(t, err, errLimitExceeded)
+	require.ErrorContains(t, err, "morphic.manifest.json would hold")
+	require.ErrorIs(t, checkEncoded("morphic.manifest.json", pastBound, fs.ErrInvalid), fs.ErrInvalid)
 }
 
 // TestCheckAncestorCollisions_ChecksEachDirectoryOnce holds the directories 100
