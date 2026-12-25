@@ -21,7 +21,8 @@ import (
 )
 
 // randomLeaves holds a member of each kind of plain type but a struct, under
-// each tag that decides whether an encoding leaves it out.
+// each tag that decides whether an encoding leaves it out, and of types with a
+// codec or a zero of their own.
 type randomLeaves struct {
 	PlainFlag    bool              `json:"plainFlag"`
 	ZeroFlag     bool              `json:"zeroFlag,omitzero"`
@@ -45,6 +46,11 @@ type randomLeaves struct {
 	RawList  []jsontext.Value          `json:"rawList"`
 	RawPair  [2]jsontext.Value         `json:"rawPair"`
 	RawRows  map[string]jsontext.Value `json:"rawRows"`
+
+	Ports    sortedPorts         `json:"ports"`
+	PortRows map[string]listener `json:"portRows"`
+	Listener listener            `json:"listener"`
+	Switched switched            `json:"switched"`
 }
 
 // randomBranch holds randomLeaves by value, through a pointer and in a map.
@@ -72,14 +78,16 @@ var randomKeys = []string{"a", "b/c", "d"}
 
 // randomList returns a new list of type goType, one of four, nil and an empty
 // one among them. Raw JSON is a list of bytes, and never one of the objects the
-// report walks member by member.
+// report walks member by member, nor a null, which a copy holds as nil.
 func randomList(random *rand.Rand, goType reflect.Type) any {
 	choice := random.IntN(4)
 	switch goType {
 	case reflect.TypeFor[jsontext.Value]():
-		return []jsontext.Value{nil, jsontext.Value(`[]`), jsontext.Value(`null`), jsontext.Value(`1`)}[choice]
+		return []jsontext.Value{nil, jsontext.Value(`[]`), jsontext.Value(`"x"`), jsontext.Value(`1`)}[choice]
 	case reflect.TypeFor[[]jsontext.Value]():
 		return [][]jsontext.Value{nil, {}, {nil}, {jsontext.Value(`1`)}}[choice]
+	case reflect.TypeFor[sortedPorts]():
+		return []sortedPorts{nil, {}, {443, 0, 80}, {80, 0, 443}}[choice]
 	default:
 		return [][]string{nil, {}, {""}, {"x"}}[choice]
 	}
@@ -209,13 +217,22 @@ func (p place) isHeld() bool {
 }
 
 // isLeftOut reports whether a version's defaults hold nothing at a struct's
-// member tagged tag: its zero, what omitempty drops, or a struct of only those,
-// since a copy made through JSON holds no member that JSON drops.
+// member tagged tag: a zero by its type's IsZero, where it has one, or what a
+// copy holds at its zero.
 func isLeftOut(value reflect.Value, tag string) bool {
+	if zeroer, ok := reflect.TypeAssert[interface{ IsZero() bool }](value); ok {
+		return zeroer.IsZero()
+	}
+	return isCopiedAsZero(value, tag)
+}
+
+// isCopiedAsZero reports whether a copy holds a struct's member tagged tag at its
+// zero: one at it, one omitempty drops, or a struct of only those.
+func isCopiedAsZero(value reflect.Value, tag string) bool {
 	switch value.Kind() {
 	case reflect.Struct:
 		for field, memberValue := range value.Fields() {
-			if !isLeftOut(memberValue, field.Tag.Get("json")) {
+			if !isCopiedAsZero(memberValue, field.Tag.Get("json")) {
 				return false
 			}
 		}
@@ -315,8 +332,8 @@ func (o *movedOracle) emptyText(at place) string {
 
 // TestDecode_ReportsEachMovedDefaultOfRandomValues holds the report to exactly
 // the defaults movedOracle finds between the stated version and the last, over
-// random defaults at three versions and random configurations of plain types
-// stating the first or the second: every one that moved, none the configuration
+// random defaults at three versions and random configurations stating the first
+// or the second: every one that moved, none the configuration
 // sets, and none the two versions hold alike, one a struct left out whole holds
 // at its zero among them.
 func TestDecode_ReportsEachMovedDefaultOfRandomValues(t *testing.T) {

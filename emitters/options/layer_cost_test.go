@@ -4,9 +4,11 @@
 package options_test
 
 import (
+	"encoding/json/jsontext"
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/emitters/options"
@@ -32,6 +34,26 @@ func TestDecodeLayer_CostOfARefusalIsLinearInUnsortedLevels(t *testing.T) {
 			_, err := options.DecodeLayer(member[any]{}, raw)
 			require.ErrorIs(t, err, options.ErrNullMember)
 		})
+	}
+	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+}
+
+// TestDecodeLayer_CostOfALargeRawDefaultIsAFewCopies holds the bytes allocated
+// for a default of n, 2n and 4n bytes of raw JSON to linear growth and to a few
+// times its size: a copy looking at raw JSON a byte at a time is linear too, at
+// hundreds of bytes for each. Not parallel: the count is the process's.
+func TestDecodeLayer_CostOfALargeRawDefaultIsAFewCopies(t *testing.T) {
+	costtest.UseOneProcessor(t)
+	const n = 1 << 16
+	sizes := [3]int{n, 2 * n, 4 * n}
+	var counts [3]uint64
+	for i, size := range sizes {
+		defaults := member[jsontext.Value]{F: jsontext.Value(`"` + strings.Repeat("x", size) + `"`)}
+		counts[i] = costtest.FewestBytesAllocated(func() {
+			_, err := options.DecodeLayer(defaults, []byte(`{}`))
+			require.NoError(t, err)
+		})
+		assert.Less(t, counts[i], uint64(16*size), "bytes allocated to copy %d", size)
 	}
 	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
 }

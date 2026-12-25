@@ -600,7 +600,8 @@ func TestDecode_ReportsATypeWithACodecOfItsOwnByWhatIsWritten(t *testing.T) {
 }
 
 // TestDecode_TellsAZeroApartByWhatHoldsIt holds a nil list and an empty one to a
-// finding as a struct's member alone, since both encode alike anywhere else, and
+// finding as a struct's member alone, since both encode alike in a map or a list,
+// a pointer to a nil one, which is copied as a nil pointer, being none, and
 // two values their type's IsZero calls zero to one anywhere but there, a pointer
 // to either as a member among them, since there alone neither is encoded.
 func TestDecode_TellsAZeroApartByWhatHoldsIt(t *testing.T) {
@@ -624,13 +625,18 @@ func TestDecode_TellsAZeroApartByWhatHoldsIt(t *testing.T) {
 			reportOf(t, member[[]lists]{F: []lists{nil}}, member[[]lists]{F: []lists{empty}}), nil,
 		},
 		"a list, behind a pointer": {
-			reportOf(t, member[*lists]{F: new(lists)}, member[*lists]{F: &empty}), nil,
+			reportOf(t, member[*lists]{F: new(lists)}, member[*lists]{F: &empty}),
+			[]ir.Diagnostic{line("/f", unwritten, `the default "[]"`)},
 		},
 		"a zero by its type, as a member": {
 			reportOf(t, member[switched]{F: off}, member[switched]{F: limited}), nil,
 		},
 		"a zero by its type, behind a pointer": {
 			reportOf(t, member[*switched]{}, member[*switched]{F: &limited}), nil,
+		},
+		"a zero by its type, alone in a struct": {
+			reportOf(t, member[member[switched]]{}, member[member[switched]]{F: member[switched]{F: limited}}),
+			[]ir.Diagnostic{line("/f", unwritten, `the default "{}"`)},
 		},
 		"a zero by its type, as an entry of a map": {
 			reportOf(t, member[switchedByName]{F: switchedByName{"a": off}}, member[switchedByName]{F: switchedByName{"a": limited}}),
