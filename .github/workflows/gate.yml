@@ -212,18 +212,21 @@ jobs:
           CASES: ${{ steps.cases.outcome }}
           INTERRUPTED: ${{ steps.interrupted.outcome }}
         run: |
-          # failing LOG prints LOG without what a test that did not fail logged,
-          # which go test -v prints too, under a line naming its test: === RUN,
-          # === CONT or === NAME, the name third. A log of no such line is whole.
-          failing() {
-            awk 'NR == FNR { if ($1 == "---" && $2 == "FAIL:") failed[$3]; next }
+          # unpassed LOG prints LOG without what a test that passed or skipped
+          # logged, which go test -v prints too, under a line naming its test:
+          # === RUN, === CONT or === NAME, the name third. A test a timeout cut
+          # off has no result, nor has any under it, so what they logged stays,
+          # their counts with their failures. A log of no such line, as one not
+          # verbose, is whole.
+          unpassed() {
+            awk 'NR == FNR { if ($1 == "---" && ($2 == "PASS:" || $2 == "SKIP:")) passed[$3]; next }
               /^=== / { name = $3 }
-              name == "" || name in failed || /^(panic:|--- FAIL|interrupted: )/' "$1" "$1"
+              !(name in passed) || /^(panic:|--- FAIL|interrupted: )/' "$1" "$1"
           }
           # report TITLE RUN LOG PATTERN BEFORE opens an issue titled TITLE, or
-          # comments on the one open, saying RUN failed, with the lines of a
-          # failure in LOG that PATTERN matches, or that it failed before BEFORE
-          # ran.
+          # comments on the one open, saying RUN failed, with the lines of LOG
+          # that PATTERN matches, but for those of tests that passed, or that it
+          # failed before BEFORE ran.
           report() {
             {
               echo "The $2 run failed on $GITHUB_REF_NAME at $GITHUB_SHA: $RUN_URL"
@@ -231,17 +234,17 @@ jobs:
                 echo
                 echo "The last scheduled run finished at $LAST: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$LAST...$GITHUB_SHA"
               fi
-              failures="$(failing "$3" 2>/dev/null | grep -E "$4" | head -n 100)"
+              failures="$(unpassed "$3" 2>/dev/null | grep -E "$4" | head -n 100)"
               if [ -n "$failures" ]; then
                 echo
-                echo "Its failures, at most 100 lines; the run's log holds the rest:"
+                echo "What failed or did not finish, at most 100 lines; the run's log holds the rest:"
                 echo
                 echo '```'
                 echo "$failures"
                 echo '```'
               elif [ -s "$3" ]; then
                 echo
-                echo "Its output names no failure, as when the step times out: read the run's log."
+                echo "Its output names no failure, as where the step stopped it first: read the run's log."
               else
                 echo
                 echo "It failed before $5 ran: read the run's log."

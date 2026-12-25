@@ -44,11 +44,12 @@ func reportScript(t *testing.T) string {
 
 // TestNightlyReport_QuotesOnlyWhatFailed runs the script reporting a nightly
 // failure over logs of the shapes go test writes, with a gh that keeps the body
-// it is given, and holds each report to the failure's own lines: a test that
-// passed logs under -v as one that failed does.
+// it is given, and holds each report to the lines of tests that did not pass: one
+// that passed logs under -v as one that failed does, and one a timeout cut off
+// has logged its failure and is named by no result.
 func TestNightlyReport_QuotesOnlyWhatFailed(t *testing.T) {
 	t.Parallel()
-	const quoted = "Its failures, at most 100 lines; the run's log holds the rest:"
+	const quoted = "What failed or did not finish, at most 100 lines; the run's log holds the rest:"
 	for _, tc := range []struct {
 		name, failed, log string
 		says, omits       []string
@@ -63,8 +64,15 @@ func TestNightlyReport_QuotesOnlyWhatFailed(t *testing.T) {
 			log:   "=== RUN   TestA\n    a_test.go:1: a run cut: 8 times\n--- PASS: TestA (0.00s)\nPASS\ninterrupted: TestB did not run and pass\n",
 			says:  []string{quoted, "interrupted: TestB did not run and pass"},
 			omits: []string{"a_test.go"}},
-		{name: "a verbose run stopped short", failed: "interrupted", log: "=== RUN   TestA\n    a_test.go:1: a run cut: 8 times\n",
-			says: []string{"Its output names no failure"}, omits: []string{"a_test.go", quoted}},
+		{name: "a verbose run past its timeout", failed: "interrupted",
+			log: "=== RUN   TestA\n=== RUN   TestA/one\n    a_test.go:1: 12 sequences\n    --- PASS: TestA/one (0.00s)\n=== RUN   TestA/two\n" +
+				"    a_test.go:2: a file is lost\npanic: test timed out after 4s\nFAIL\ninterrupted: go test failed\n",
+			says:  []string{quoted, "a_test.go:2: a file is lost", "panic: test timed out after 4s"},
+			omits: []string{"a_test.go:1"}},
+		{name: "a verbose run the step stopped", failed: "interrupted", log: "=== RUN   TestA\n    a_test.go:2: a file is lost\n",
+			says: []string{quoted, "a_test.go:2: a file is lost"}},
+		{name: "a run the step stopped before it said anything", failed: "interrupted", log: "=== RUN   TestA\n",
+			says: []string{"Its output names no failure"}, omits: []string{quoted}},
 		{name: "a run that is not verbose", failed: "cases", log: "--- FAIL: TestFull_A (0.00s)\n    a_test.go:4: a/b/c: lowers apart\nFAIL\n",
 			says: []string{quoted, "a_test.go:4: a/b/c: lowers apart"}},
 		{name: "no log", failed: "race", says: []string{"It failed before the suite ran"}},
