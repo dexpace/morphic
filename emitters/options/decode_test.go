@@ -48,11 +48,11 @@ func firstSettings() settings {
 }
 
 func secondSettings() settings {
-	moved := firstSettings()
-	moved.Name = "second"
-	moved.Rows = map[string]string{"a": "1", "b": "2"}
-	moved.Raw = jsontext.Value(`{"a":0,"b":2}`)
-	return moved
+	second := firstSettings()
+	second.Name = "second"
+	second.Rows = map[string]string{"a": "1", "b": "2"}
+	second.Raw = jsontext.Value(`{"a":0,"b":2}`)
+	return second
 }
 
 // twoVersions is a schema of two versions and no migration.
@@ -512,15 +512,15 @@ func TestDecode_KeepsRawJSONAsWritten(t *testing.T) {
 func TestDecode_RefusesOneFaultOfAMap(t *testing.T) {
 	t.Parallel()
 	faulty := map[string]string{"a": "\xff", "b": "\xff", "c": "\xff"}
-	migrating := twoVersions()
-	migrating.Versions[1].Migrate = func(members map[string]jsontext.Value) error {
+	writingInvalidJSON := twoVersions()
+	writingInvalidJSON.Versions[1].Migrate = func(members map[string]jsontext.Value) error {
 		members["name"], members["list"], members["raw"] = jsontext.Value(`{`), jsontext.Value(`]`), jsontext.Value(`}`)
 		return nil
 	}
-	reported := options.Schema[member[map[string]fragile]]{Versions: []options.Version[member[map[string]fragile]]{{}, {}}}
+	unreportable := options.Schema[member[map[string]fragile]]{Versions: []options.Version[member[map[string]fragile]]{{}, {}}}
 	for name, decode := range map[string]func() error{
 		"a report": func() error {
-			_, _, _, err := options.Decode(reported, []byte(`{"version":1,"f":{"a":"refused","b":"refused","c":"refused"}}`), behindCode)
+			_, _, _, err := options.Decode(unreportable, []byte(`{"version":1,"f":{"a":"refused","b":"refused","c":"refused"}}`), behindCode)
 			return err
 		},
 		"defaults": func() error {
@@ -528,7 +528,7 @@ func TestDecode_RefusesOneFaultOfAMap(t *testing.T) {
 			return err
 		},
 		"a migration": func() error {
-			_, _, _, err := options.Decode(migrating, []byte(`{"version":1}`), behindCode)
+			_, _, _, err := options.Decode(writingInvalidJSON, []byte(`{"version":1}`), behindCode)
 			return err
 		},
 	} {

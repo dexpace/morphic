@@ -215,25 +215,25 @@ func TestDecodeLayer_RefusesNullWhereverJSONDecodes(t *testing.T) {
 		{"a type decoding itself from text", reflect.Struct, decodeLayerOf[member[netip.Addr]], `{"f":null}`, "/f"},
 		{"a time", reflect.Struct, decodeLayerOf[member[time.Time]], `{"f":null}`, "/f"},
 	}
-	for _, place := range places {
-		t.Run(place.name, func(t *testing.T) {
+	for _, tc := range places {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			err := place.decode(place.raw)
+			err := tc.decode(tc.raw)
 			require.ErrorIs(t, err, options.ErrNullMember)
-			assert.EqualError(t, err, strconv.Quote(place.pointer)+": "+options.ErrNullMember.Error())
+			assert.EqualError(t, err, strconv.Quote(tc.pointer)+": "+options.ErrNullMember.Error())
 		})
 	}
 
-	unencodable := map[reflect.Kind]any{
+	unencodableKinds := map[reflect.Kind]any{
 		reflect.Complex64: complex64(1), reflect.Complex128: complex128(1), reflect.Chan: make(chan int),
 		reflect.Func: func() {}, reflect.UnsafePointer: unsafe.Pointer(nil),
 	}
 	covered := map[reflect.Kind]bool{}
-	for _, place := range places {
-		covered[place.kind] = true
+	for _, tc := range places {
+		covered[tc.kind] = true
 	}
 	for kind := reflect.Bool; kind <= reflect.UnsafePointer; kind++ {
-		sample, cannotEncode := unencodable[kind]
+		sample, cannotEncode := unencodableKinds[kind]
 		if covered[kind] {
 			assert.False(t, cannotEncode, "%s is both a row's kind and listed as one json cannot encode", kind)
 			continue

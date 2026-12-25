@@ -230,7 +230,7 @@ func wanted(goType reflect.Type) string {
 // bounded returns text up to limit runes, an ellipsis in place of the rest, on
 // one line: each character that does not print is U+FFFD.
 func bounded(text string, limit int) string {
-	end := 0
+	var end int
 	for range limit {
 		_, size := utf8.DecodeRuneInString(text[end:])
 		end += size

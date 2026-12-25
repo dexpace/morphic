@@ -89,8 +89,8 @@ func randomList(random *rand.Rand, goType reflect.Type) any {
 // among them, one time in rarity, and leaves the others.
 func randomize(random *rand.Rand, value reflect.Value, rarity int) {
 	if value.Kind() == reflect.Struct {
-		for _, member := range value.Fields() {
-			randomize(random, member, rarity)
+		for _, memberValue := range value.Fields() {
+			randomize(random, memberValue, rarity)
 		}
 		return
 	}
@@ -214,8 +214,8 @@ func (p place) isHeld() bool {
 func isLeftOut(value reflect.Value, tag string) bool {
 	switch value.Kind() {
 	case reflect.Struct:
-		for field, member := range value.Fields() {
-			if !isLeftOut(member, field.Tag.Get("json")) {
+		for field, memberValue := range value.Fields() {
+			if !isLeftOut(memberValue, field.Tag.Get("json")) {
 				return false
 			}
 		}
@@ -262,7 +262,7 @@ func (o *movedOracle) compare(path []string, written any, before, after place) {
 	members, _ := written.(map[string]any)
 	names = append(names, afterNames...)
 	slices.Sort(names)
-	anyHeld := false
+	var anyHeld bool
 	for _, name := range slices.Compact(names) {
 		anyHeld = anyHeld || beforeMembers[name].isHeld() || afterMembers[name].isHeld()
 		o.compare(append(slices.Clip(path), name), members[name], beforeMembers[name], afterMembers[name])
@@ -279,11 +279,11 @@ func membersOf(value reflect.Value) ([]string, map[string]place) {
 	var names []string
 	switch value.Kind() {
 	case reflect.Struct:
-		for field, member := range value.Fields() {
+		for field, memberValue := range value.Fields() {
 			tag := field.Tag.Get("json")
 			name, _, _ := strings.Cut(tag, ",")
 			names = append(names, name)
-			members[name] = place{value: member, isMember: true, tag: tag}
+			members[name] = place{value: memberValue, isMember: true, tag: tag}
 		}
 	case reflect.Map:
 		for _, key := range value.MapKeys() {
