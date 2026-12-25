@@ -383,6 +383,57 @@ func planAsked(t *testing.T, volume *stubFoldingVolume, count int) {
 	require.Len(t, artifacts.Describe(planned).Prunes, count)
 }
 
+// TestPlan_AsksTheVolumeOnlyWhereAPathLeads holds the calls planning n tracked
+// names of one file makes, n directories folding as theirs beside it, to linear
+// growth, and to one Lstat a name: a name is asked for in the directory its path
+// reaches, where asking each directory for each name makes a product of the two.
+func TestPlan_AsksTheVolumeOnlyWhereAPathLeads(t *testing.T) {
+	t.Parallel()
+	const n = 32
+	sizes := [3]int{n, 2 * n, 4 * n}
+	var counts [3]int
+	for i, count := range sizes {
+		names := caseVariants(count)
+		memory := newFakeMemoryVolume(false).put("kept.go", marked("1"))
+		tracked := map[string]string{"kept.go": marked("1")}
+		for index, directory := range names {
+			memory.put(directory+"/"+strings.ToUpper(names[0]), "mine")
+			tracked[names[0]+"/"+names[index]] = marked("1")
+		}
+		memory.put(manifest.FileName, manifestOf(t, tracked))
+		described, _ := planOn(t, memory, generationHolding(map[string]string{"kept.go": "1"}))
+		require.Len(t, described.Dropped, count)
+		counts[i] = memory.calls["Lstat"]
+		assert.LessOrEqual(t, counts[i], count+3, "Lstat calls planning %d names in %d directories", count, count)
+	}
+	costtest.AssertMarginalGrowth(t, sizes, counts, "Lstat calls")
+}
+
+// TestPlan_AsksForADirectorysNameOnce holds planning files of a directory tracked
+// under another case of its name to asking the volume for that name once, not
+// once a file, whether it finds the directory or none.
+func TestPlan_AsksForADirectorysNameOnce(t *testing.T) {
+	t.Parallel()
+	for _, kind := range volumes {
+		memory := newFakeMemoryVolume(kind.joins).put("kept.go", marked("1"))
+		tracked := map[string]string{"kept.go": marked("1")}
+		for index := range 64 {
+			memory.put(fmt.Sprintf("lib/f%02d.go", index), marked("1"))
+			tracked[fmt.Sprintf("LIB/f%02d.go", index)] = marked("1")
+		}
+		memory.put(manifest.FileName, manifestOf(t, tracked))
+		var asked int
+		hooked := &stubHookedVolume{fakeMemoryVolume: memory, before: func(method, name string) {
+			if method == "Lstat" && name == "LIB" {
+				asked++
+			}
+		}}
+		_, _, err := artifacts.PlanOn(t.Context(), hooked.opener(), testRoot, generationHolding(map[string]string{"kept.go": "1"}), inputs)
+		require.NoError(t, err, kind.name)
+		assert.Equal(t, 1, asked, kind.name)
+	}
+}
+
 // TestPlan_AsksForACollidingNameOnce holds finding the entry each of n, 2n and
 // 4n asked names resolves to, among as many that fold alike, to one SameFile
 // call a name on each kind of volume: comparing each with every entry makes a

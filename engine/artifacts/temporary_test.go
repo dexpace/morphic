@@ -299,6 +299,18 @@ func TestApply_MindsATemporaryNameBesideACollidingFileItPrunes(t *testing.T) {
 	assert.Equal(t, []string{firstGeneration, wouldOverwrite + saved, wouldOverwrite + "models/user.go"}, placed(findings))
 }
 
+// TestPlan_AsksForATemporaryNameInACollidingDirectory holds a file its owner
+// keeps under another case of the temporary name, beside a colliding file the
+// plan prunes, to the refusal of one stored as the name where that directory
+// joins the two: a volume can fold names in some directories alone, as ext4 does,
+// so one that tells Models from models may join them within Models.
+func TestPlan_AsksForATemporaryNameInACollidingDirectory(t *testing.T) {
+	t.Parallel()
+	memory := newFakeMemoryVolume(true).put("models/x.go", marked("1")).put("Models/user.go", marked("0")).put("Models/.Morphic.Tmp", "mine")
+	_, findings := planOn(t, memory, generationHolding(map[string]string{"models/x.go": "1", "models/user.go": "1"}))
+	assert.Contains(t, placed(findings), wouldOverwrite+"Models/.Morphic.Tmp")
+}
+
 // TestPlan_WritesWhereADirectoryBecomesAFileThroughItsLeftover holds a
 // directory whose last write was interrupted, and which the generation now
 // writes as a file, to holding nothing its write would meet.

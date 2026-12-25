@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"slices"
 	"strings"
 
@@ -122,13 +121,25 @@ func kindOf(mode fs.FileMode) entryKind {
 }
 
 // resolveOnVolume asks the volume what it resolves segment to in the directory
-// listed, where no entry is stored literally under segment but those at
-// candidates fold as it does, and records the alias it resolves to. A result
-// matching none of them is the root changing while it is read.
-func (r *reader) resolveOnVolume(ctx context.Context, listed *listing, foldKey, segment string, candidates []int) error {
+// listed, where no entry is stored literally under segment but some fold as it
+// does, and records the answer. One matching none of them is the root changing
+// while it is read.
+func (r *reader) resolveOnVolume(ctx context.Context, listed *listing, segment string) error {
+	if _, isStored := listed.byName[segment]; isStored {
+		return nil
+	}
+	foldKey := r.fold(segment)
+	candidates := listed.byFold[foldKey]
+	if _, isAnswered := listed.aliases[segment]; isAnswered || len(candidates) == 0 {
+		return nil
+	}
+	if listed.aliases == nil {
+		listed.aliases = make(map[string]alias)
+	}
 	asked := join(listed.storedPath, segment)
 	resolved, err := lstat(ctx, r.fsys, asked)
 	if errors.Is(err, fs.ErrNotExist) {
+		listed.aliases[segment] = alias{}
 		return nil
 	}
 	if err != nil {
@@ -141,10 +152,7 @@ func (r *reader) resolveOnVolume(ctx context.Context, listed *listing, foldKey, 
 	if !matched {
 		return fmt.Errorf("read %s: the volume resolves it to an entry its directory does not list", pathquote.Quote(asked))
 	}
-	if listed.aliases == nil {
-		listed.aliases = make(map[string]int)
-	}
-	listed.aliases[segment] = index
+	listed.aliases[segment] = alias{index: index, found: true}
 	return nil
 }
 
@@ -213,21 +221,17 @@ func (r *reader) candidateInfo(ctx context.Context, listed *listing, index int) 
 	return info, nil
 }
 
-// foldTrie is a trie of folded paths the reads explore: the requested segments
-// at its level, and the folded segments one level beneath it. Its key is a
-// slice of the fold of the first path through it. Most have one requested
-// segment and at most one child, so each map is made only for a second.
+// foldTrie is a trie of the folded paths the reads explore, each segment's
+// children under their folded segments. Its key is a slice of the fold of the
+// first path through it. Most have at most one child, so the map is made only
+// for a second.
 type foldTrie struct {
 	// child is the first child, under its folded segment childKey, and
 	// children each other one.
 	childKey string
 	child    *foldTrie
 	children map[string]*foldTrie
-	// segment is the first requested segment at this level, and others each
-	// other colliding segment.
-	segment string
-	others  map[string]bool
-	key     string
+	key      string
 }
 
 // childAt returns the child under the folded segment key. No segment is
@@ -252,26 +256,6 @@ func (f *foldTrie) addChild(key string, child *foldTrie) {
 	f.children[key] = child
 }
 
-// addSegment records segment as a requested segment at this trie level.
-func (f *foldTrie) addSegment(segment string) {
-	switch {
-	case f.segment == "":
-		f.segment = segment
-	case segment != f.segment:
-		if f.others == nil {
-			f.others = make(map[string]bool)
-		}
-		f.others[segment] = true
-	}
-}
-
-// segments returns the requested segments at this trie level, in byte order.
-func (f *foldTrie) segments() []string {
-	all := append(slices.Collect(maps.Keys(f.others)), f.segment)
-	slices.Sort(all)
-	return all
-}
-
 // directoryVisit is a foldTrie visited at a stored directory: the one under
 // parent at index, or the root, which has none.
 type directoryVisit struct {
@@ -282,10 +266,10 @@ type directoryVisit struct {
 }
 
 // explore lists every directory each of paths passes through, under every
-// colliding name, and records what exists at each folded path in
-// entriesByFoldKey, asking the volume which entry it resolves each requested
-// segment to. Each stored directory is listed once: it folds to one folded
-// path, and is visited once in its parent's listing.
+// colliding name, records what exists at each folded path in entriesByFoldKey,
+// and then asks the volume what each path resolves to. Each stored directory is
+// listed once: it folds to one folded path, and is visited once in its parent's
+// listing.
 func (r *reader) explore(ctx context.Context, paths []string) error {
 	pending := []directoryVisit{{trie: r.buildFoldTrie(paths)}}
 	for len(pending) > 0 {
@@ -297,10 +281,37 @@ func (r *reader) explore(ctx context.Context, paths []string) error {
 		}
 		pending = append(pending, children...)
 	}
+	for _, requestedPath := range paths {
+		if err := r.resolveSegments(ctx, requestedPath); err != nil {
+			return err
+		}
+	}
 	for key := range r.snapshot.entriesByFoldKey {
 		slices.SortFunc(r.snapshot.entriesByFoldKey[key], func(a, b storedEntry) int {
 			return strings.Compare(a.storedPath, b.storedPath)
 		})
+	}
+	return nil
+}
+
+// resolveSegments walks requestedPath down the listings, asking the volume for
+// each segment no entry has literally, once in each directory the path itself
+// reaches: asking it in every directory folding as that one makes a product of
+// the colliding directories and the names asked for in them.
+func (r *reader) resolveSegments(ctx context.Context, requestedPath string) error {
+	at := r.snapshot.root
+	for segment := range strings.SplitSeq(requestedPath, "/") {
+		if at == nil {
+			return nil
+		}
+		if err := r.resolveOnVolume(ctx, at, segment); err != nil {
+			return err
+		}
+		index, found := at.lookup(segment)
+		if !found {
+			return nil
+		}
+		at = at.subdirectories[index]
 	}
 	return nil
 }
@@ -325,7 +336,6 @@ func (r *reader) buildFoldTrie(paths []string) *foldTrie {
 				child = &foldTrie{key: folded[:end.folded]}
 				at.addChild(key, child)
 			}
-			child.addSegment(segment)
 			at, start = child, end.requested+1
 		}
 	}
@@ -347,21 +357,17 @@ func (r *reader) visit(ctx context.Context, at directoryVisit) ([]directoryVisit
 	var children []directoryVisit
 	for _, key := range listed.foldsUnder(at.trie) {
 		child, _ := at.trie.childAt(key)
-		candidates := listed.byFold[key]
-		for _, segment := range child.segments() {
-			if _, exact := listed.byName[segment]; exact {
-				continue
-			}
-			if err = r.resolveOnVolume(ctx, listed, key, segment, candidates); err != nil {
+		// What is at a temporary path collides with no path, since neither a
+		// generation nor a manifest holds the name. It is asked for in every
+		// colliding directory, as the plan may prune a file of one, and its
+		// pending manifest then records a path beside the name there.
+		if key == manifest.TemporaryName {
+			if err = r.resolveOnVolume(ctx, listed, manifest.TemporaryName); err != nil {
 				return nil, err
 			}
-		}
-		// What is at a temporary path collides with no path, since neither a
-		// generation nor a manifest holds the name.
-		if key == manifest.TemporaryName {
 			continue
 		}
-		for _, index := range candidates {
+		for _, index := range listed.byFold[key] {
 			candidate := listed.entries[index]
 			storedPath := join(at.storedPath, candidate.name)
 			r.snapshot.entriesByFoldKey[child.key] = append(r.snapshot.entriesByFoldKey[child.key],

@@ -172,7 +172,7 @@ func faultRoot(t *testing.T, joins bool) *fakeMemoryVolume {
 	rootTracking(map[string]string{"models/a.go": marked("1"), "Readme.md": marked("1")},
 		map[string]string{"models/a.go": marked("1"), "Readme.md": marked("1"), "Models/b.go": marked("0"), "Docs/x.go": marked("0")})(t, memory)
 	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"models/a.go": {marked("1")}}))
-	memory.put(manifest.PendingTemporaryName, "{")
+	memory.put(manifest.PendingTemporaryName, "{").put("Docs/.Morphic.Tmp", "mine")
 	return memory
 }
 

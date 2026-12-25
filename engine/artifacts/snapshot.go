@@ -67,9 +67,8 @@ type listing struct {
 	// match level, built lazily on first lookup.
 	byMatchLevel [matchLevelCount]map[string]map[string][]int
 	// aliases holds, for a segment no entry has literally but some entry folds
-	// as, the entry index the volume resolves it to. A segment it resolves to
-	// none is not held.
-	aliases map[string]int
+	// as, what the volume was asked and answered.
+	aliases map[string]alias
 	// subdirectories holds the listing of each entry that is a directory
 	// planning read.
 	subdirectories map[int]*listing
@@ -83,6 +82,13 @@ type listing struct {
 	storedPath string
 	entries    []entry
 	depth      int
+}
+
+// alias is what a volume resolves a name to that no entry has literally: the
+// entry at index, or none where it is not found.
+type alias struct {
+	index int
+	found bool
 }
 
 // segmentFolder folds one path segment as a volume compares names.
@@ -114,8 +120,8 @@ func (l *listing) lookup(segment string) (int, bool) {
 	if index, ok := l.byName[segment]; ok {
 		return index, true
 	}
-	index, ok := l.aliases[segment]
-	return index, ok
+	resolved := l.aliases[segment]
+	return resolved.index, resolved.found
 }
 
 // canonicallyEquivalent reports whether the entry at index has the same bytes
