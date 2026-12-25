@@ -140,10 +140,12 @@ func CheckArtifacts(artifacts []Artifact) error {
 
 // CheckGeneration returns nil for a generation whose target, configuration and
 // artifacts are ones Bound.Generate returns: a key TargetKey.Validate admits,
-// a version of 1 or later beside a canonical form, and what CheckArtifacts
-// admits. Otherwise it returns an error naming the rule broken. A caller handed
-// a Generation it did not get from Generate holds it here, by the contract's
-// own rules; its findings are not read.
+// a version of 1 or later beside a canonical form, what CheckArtifacts admits,
+// and, where there is no artifact, a finding saying why, without which an SDK
+// a target forgot to write would read as one with nothing left in it. Otherwise
+// it returns an error naming the rule broken. A caller handed a Generation it
+// did not get from Generate holds it here, by the contract's own rules; its
+// findings are read for that one alone.
 func CheckGeneration(generation Generation) error {
 	if err := generation.Target.Validate(); err != nil {
 		return fmt.Errorf("target key: %w", err)
@@ -151,15 +153,17 @@ func CheckGeneration(generation Generation) error {
 	if err := checkConfiguration(generation.Configuration); err != nil {
 		return err
 	}
-	return CheckArtifacts(generation.Artifacts)
+	if err := CheckArtifacts(generation.Artifacts); err != nil {
+		return err
+	}
+	return checkNoArtifacts(generation.Target, EmitterOutput{Artifacts: generation.Artifacts, Diagnostics: generation.Diagnostics})
 }
 
 // checkNoArtifacts returns nil for output of the target keyed key that follows
 // the no-artifacts contract (docs/emitters/emit/rules.md): beside an artifact,
 // no finding is coded emitters/<key>/no-artifacts; with none, each finding so
 // coded is a warning, and an error or such a warning says why. Otherwise it
-// returns an error naming the rule broken. It runs after checkFindings, so
-// each severity it reads is one the IR declares.
+// returns an error naming the rule broken.
 func checkNoArtifacts(key TargetKey, output EmitterOutput) error {
 	if len(output.Artifacts) > 0 {
 		return refuseNoArtifacts(key, output.Diagnostics, "a generation wrote an artifact")

@@ -132,6 +132,7 @@ func TestPlan_RefusesWhatItsCallerMustNotHandIt(t *testing.T) {
 			emitters.Artifact{Path: "a", Content: []byte("one"), Header: emitters.HeaderNone},
 			emitters.Artifact{Path: "a/b.go", Content: []byte("two"), Header: emitters.HeaderNone},
 		), contains: "where a directory must pass"},
+		{name: "no artifact and no reason", root: testRoot, inputs: inputs, held: handBuilt(), contains: "no artifact was written, and neither"},
 		{name: "a header not where it says", root: testRoot, inputs: inputs, held: handBuilt(
 			emitters.Artifact{Path: "a.go", Content: []byte("no marker"), Header: emitters.HeaderFirstLine},
 		), contains: "a.go"},
@@ -433,9 +434,9 @@ func (stubPastBounds) ReadDir(_ context.Context, name string, limit int) ([]fs.D
 func TestPlan_LeavesTheRootOfAGenerationAnErrorStoppedShort(t *testing.T) {
 	t.Parallel()
 	tracked := map[string]string{"a.go": marked("1"), "models/b.go": marked("1")}
-	reporting := func(severity ir.Severity, files map[string]string) emitters.Generation {
+	failing := func(files map[string]string) emitters.Generation {
 		held := generationHolding(files)
-		held.Diagnostics = []ir.Diagnostic{ir.NewDiagnostic(severity, "emitters/go/x", "the formatter failed", ir.Provenance{Source: ir.NoSource})}
+		held.Diagnostics = []ir.Diagnostic{ir.NewDiagnostic(ir.SeverityError, "emitters/go/x", "the formatter failed", ir.Provenance{Source: ir.NoSource})}
 		return held
 	}
 	for _, tc := range []struct {
@@ -444,9 +445,9 @@ func TestPlan_LeavesTheRootOfAGenerationAnErrorStoppedShort(t *testing.T) {
 		refused        bool
 		writes, prunes []string
 	}{
-		{name: "an error and no artifact", held: reporting(ir.SeverityError, nil), refused: true},
-		{name: "a warning and no artifact", held: reporting(ir.SeverityWarning, nil), prunes: []string{"a.go", "models/b.go"}},
-		{name: "an error beside an artifact", held: reporting(ir.SeverityError, map[string]string{"a.go": "2"}),
+		{name: "an error and no artifact", held: failing(nil), refused: true},
+		{name: "a warning and no artifact", held: generationHolding(nil), prunes: []string{"a.go", "models/b.go"}},
+		{name: "an error beside an artifact", held: failing(map[string]string{"a.go": "2"}),
 			writes: []string{"a.go"}, prunes: []string{"models/b.go"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -456,7 +457,7 @@ func TestPlan_LeavesTheRootOfAGenerationAnErrorStoppedShort(t *testing.T) {
 			before := memory.key()
 			planned, findings, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot, tc.held, inputs)
 			require.NoError(t, err)
-			assert.Empty(t, findings, "the target's own error says why")
+			assert.Empty(t, findings, "the target's own finding says why")
 			assert.Equal(t, tc.refused, planned.Refused())
 			assert.ElementsMatch(t, tc.writes, planned.Writes())
 			assert.ElementsMatch(t, tc.prunes, planned.Prunes())

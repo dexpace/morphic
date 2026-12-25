@@ -715,8 +715,9 @@ func TestGenerate_BreachLengthIsIndependentOfTheTargetsText(t *testing.T) {
 
 // TestCheckGeneration_HoldsWhatGenerateReturns holds a generation built by
 // hand to what Bound.Generate returns: a key the registry admits, a
-// configuration Configure admits and artifacts keeping the emit rules, each
-// refusal naming the rule, a key first.
+// configuration Configure admits, artifacts keeping the emit rules, and a
+// finding saying why where there is none, each refusal naming the rule, a key
+// first.
 func TestCheckGeneration_HoldsWhatGenerateReturns(t *testing.T) {
 	t.Parallel()
 	built := func(change func(generation *emitters.Generation)) emitters.Generation {
@@ -724,6 +725,13 @@ func TestCheckGeneration_HoldsWhatGenerateReturns(t *testing.T) {
 			Artifacts: []emitters.Artifact{{Path: "a.txt", Content: []byte("a"), Header: emitters.HeaderNone}}}
 		change(&generation)
 		return generation
+	}
+	failing := warningAtTheSource()
+	failing.Severity = ir.SeverityError
+	for name, diag := range map[string]ir.Diagnostic{"a warning that there is no artifact": noArtifactsAt(ir.SeverityWarning), "an error": failing} {
+		require.NoError(t, emitters.CheckGeneration(built(func(generation *emitters.Generation) {
+			generation.Artifacts, generation.Diagnostics = nil, []ir.Diagnostic{diag}
+		})), name)
 	}
 	require.NoError(t, emitters.CheckGeneration(built(func(*emitters.Generation) {})))
 	for _, tc := range []struct {
@@ -743,6 +751,16 @@ func TestCheckGeneration_HoldsWhatGenerateReturns(t *testing.T) {
 			want: "differs from its canonical form"},
 		{name: "a path the rules refuse", change: func(generation *emitters.Generation) { generation.Artifacts[0].Path = "../a" },
 			want: "climbs above the output root"},
+		{name: "no artifact and no reason", change: func(generation *emitters.Generation) { generation.Artifacts = nil },
+			want: "no artifact was written, and neither an error nor a warning coded emitters/go/no-artifacts says why"},
+		{name: "no artifact and another warning", want: "no artifact was written, and neither",
+			change: func(generation *emitters.Generation) {
+				generation.Artifacts, generation.Diagnostics = nil, []ir.Diagnostic{warningAtTheSource()}
+			}},
+		{name: "an artifact beside a warning that there is none", want: "a generation wrote an artifact",
+			change: func(generation *emitters.Generation) {
+				generation.Diagnostics = []ir.Diagnostic{noArtifactsAt(ir.SeverityWarning)}
+			}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

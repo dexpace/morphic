@@ -130,7 +130,7 @@ func (h *randomHistory) drawGeneration() emitters.Generation {
 			generation.Artifacts = grown
 		}
 	}
-	return generation
+	return sayingWhyEmpty(generation)
 }
 
 // play runs the history: its owner's acts and runs in turn, its owner mostly

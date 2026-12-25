@@ -412,7 +412,9 @@ or writes into a root holding another target's manifest or a newer Morphic's. Th
 generation that reports an error and holds no artifact is a no-op too, its root unread: emission
 stopped ([emit rules](emit/rules.md)), which says nothing of what the SDK holds, so a run let
 continue would otherwise prune every file of it. A generation of no artifact that reports a warning
-in its place has nothing to emit, and its files are pruned as any dropped file is. A generation that
+in its place has nothing to emit, and its files are pruned as any dropped file is. One that reports
+neither breaks the contract, which planning holds a generation to as the checked call does, since
+its caller may have built it (`emitters.CheckGeneration`). A generation that
 reports an error beside some artifacts is planned as it is, a file it lacks pruned as a dropped one:
 nothing ties a finding to the file it kept from being emitted, and leaving the root of every
 generation that reports an error would keep an SDK whose owner rated one down from ever being

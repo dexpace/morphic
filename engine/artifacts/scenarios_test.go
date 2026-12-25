@@ -55,7 +55,7 @@ func (m modelGeneration) generationOf() (emitters.Generation, manifest.Inputs) {
 		}
 		held.Artifacts = append(held.Artifacts, emitters.Artifact{Path: file.path, Content: []byte(file.content), Header: header})
 	}
-	return held, manifest.Inputs{Doc: m.label, Plan: "plan", Emitter: "emitter", Config: "config"}
+	return sayingWhyEmpty(held), manifest.Inputs{Doc: m.label, Plan: "plan", Emitter: "emitter", Config: "config"}
 }
 
 // modelScenario is three generations, run in every order and cut anywhere.

@@ -49,7 +49,7 @@ func markedAtTheHeadsEnd(past int) string {
 
 // generationHolding returns a generation of testTarget holding each path of files at
 // its content, marked on its first line, but those plain names, which hold
-// no marker.
+// no marker, and, of no file, warning that there is none.
 func generationHolding(files map[string]string, plain ...string) emitters.Generation {
 	held := emitters.Generation{Target: testTarget, Configuration: emitters.Configuration{Version: 1, Canonical: "{}"}}
 	for _, artifactPath := range slices.Sorted(maps.Keys(files)) {
@@ -58,6 +58,16 @@ func generationHolding(files map[string]string, plain ...string) emitters.Genera
 			artifact = emitters.Artifact{Path: artifactPath, Content: []byte(files[artifactPath]), Header: emitters.HeaderNone}
 		}
 		held.Artifacts = append(held.Artifacts, artifact)
+	}
+	return sayingWhyEmpty(held)
+}
+
+// sayingWhyEmpty returns held, warning that there is no artifact where it holds
+// none, as the contract asks.
+func sayingWhyEmpty(held emitters.Generation) emitters.Generation {
+	if len(held.Artifacts) == 0 {
+		held.Diagnostics = []ir.Diagnostic{ir.NewDiagnostic(ir.SeverityWarning, "emitters/"+string(testTarget)+"/no-artifacts",
+			"the document declares nothing", ir.Provenance{Source: ir.NoSource})}
 	}
 	return held
 }
