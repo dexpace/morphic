@@ -54,8 +54,8 @@ type Version[T any] struct {
 // where the member's type is a pointer. It returns the value, the version
 // stated, and, for one behind the last, the upgrade report coded behindCode. A
 // version that is no integer of 1 or more wraps ErrInvalidVersion, one past
-// the last ErrNewerVersion. Any error returns the zero T. A T json/v2 panics on
-// panics here, which Registry.Configure returns as the target's breach.
+// the last ErrNewerVersion. Any error returns the zero T. A T DecodeLayer
+// panics on panics here, which Registry.Configure returns as the target's breach.
 func Decode[T any](schema Schema[T], raw []byte, behindCode string) (value T, stated int, diagnostics []ir.Diagnostic, err error) {
 	var zero T
 	if err = checkSchema(schema, behindCode); err != nil {

@@ -288,8 +288,14 @@ func (value *unmarshalsText) UnmarshalText(text []byte) error {
 	return err
 }
 
-// partlyExported holds a list json does not read beside one it does.
+// hiddenList is embedded in partlyExported, itself not exported.
+type hiddenList []string
+
+// partlyExported holds two lists json does not read beside one it does, neither
+// of which reflect sets.
 type partlyExported struct {
+	hiddenList `json:"-"`
+
 	Names  []string `json:"names"`
 	hidden []string
 }
@@ -346,8 +352,9 @@ func requireCopy[T any](t *testing.T, defaults, read, want T) {
 
 // TestDecodeLayer_CopiesWhatJSONReadsBackKeepingNil holds the copy of a default
 // to what json alone reads back of what it writes, whatever a type's codec makes
-// of either, but that a nil list, map or raw value outside a type with a codec
-// stays nil, where json reads back an empty one or the text null.
+// of either, but that a nil list, map or raw value json reads back as an empty one
+// or the text null stays nil, except in an interface, in a type with a codec and
+// under a map key that reads back as another.
 func TestDecodeLayer_CopiesWhatJSONReadsBackKeepingNil(t *testing.T) {
 	t.Parallel()
 	type lists = map[string][]string
@@ -373,7 +380,9 @@ func TestDecodeLayer_CopiesWhatJSONReadsBackKeepingNil(t *testing.T) {
 		asJSONReads("a pointer to a type with a codec", new(basket), &basket{items: []string{}}),
 		asJSONReads("a raw null", null, null),
 		asJSONReads("a pointer to a nil raw value", new(jsontext.Value(nil)), nil),
-		asJSONReads("a list json does not read", partlyExported{Names: []string{}, hidden: nil}, partlyExported{Names: []string{}}),
+		asJSONReads("lists json does not read", partlyExported{hiddenList: hiddenList{"a"}, Names: []string{}, hidden: []string{"b"}},
+			partlyExported{Names: []string{}}),
+		asJSONReads("nil lists json does not read", partlyExported{Names: []string{}}, partlyExported{Names: []string{}}),
 		asJSONReads("a key read back as another", map[lowerName][]string{"A": nil}, map[lowerName][]string{"a": {}}),
 		asJSONReads("two keys read back as each other", map[mirroredName][]string{"ab": nil, "ba": {"x"}},
 			map[mirroredName][]string{"ba": {}, "ab": {"x"}}),
@@ -382,6 +391,11 @@ func TestDecodeLayer_CopiesWhatJSONReadsBackKeepingNil(t *testing.T) {
 			map[mirroredName][][]string{"ba": {{"x"}}, "ab": {{"y"}, {"z"}}}),
 		asJSONReads("two keys read back as each other, one holding a nil pointer",
 			map[mirroredName]*[]string{"ab": nil, "ba": {"x"}}, map[mirroredName]*[]string{"ba": nil, "ab": {"x"}}),
+		asJSONReads("two keys read back as each other, one holding a nil raw value",
+			map[mirroredName]jsontext.Value{"ab": nil, "ba": jsontext.Value(`1`)},
+			map[mirroredName]jsontext.Value{"ba": null, "ab": jsontext.Value(`1`)}),
+		asJSONReads("two keys read back as each other, one holding the bytes of null",
+			map[mirroredName][]byte{"ab": nil, "ba": []byte("null")}, map[mirroredName][]byte{"ba": {}, "ab": []byte("null")}),
 		asJSONReads("a list in an interface", any([]string(nil)), any([]any{})),
 		asJSONReads("a struct embedded unexported", embedsLabels{labels{Names: []string{"a"}}, 1}, embedsLabels{labels{Names: []string{"a"}}, 1}),
 

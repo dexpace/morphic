@@ -46,10 +46,10 @@ func DecodeLayer[T any](defaults T, raw []byte) (T, error)
 func Canonical[T any](value T) (string, error)
 ```
 
-- **Strict.** An unknown key, a repeated key, a missing required field and an invalid value are an
-  error, as a compiler's unknown setting is (architecture.md §2.1): a setting silently ignored
-  leaves its author believing they configured something. A fault is a Go error,
-  the invocation's, and no diagnostic, worded for whoever wrote the configuration: the place by its
+- **Strict.** An unknown key, one in another case among them, a repeated key, a missing required
+  field and an invalid value are an error, as a compiler's unknown setting is (architecture.md
+  §2.1): a setting silently ignored leaves its author believing they configured something. A fault
+  is a Go error, the invocation's, and no diagnostic, worded for whoever wrote the configuration: the place by its
   JSON pointer, what is wrong there and the kind of value wanted. Malformed JSON, invalid UTF-8 and
   repeated keys are syntactic faults refused before decoding at the first invalid token read (wire
   order). For a valid JSON object (unique UTF-8 member names) with several decoding faults — unknown

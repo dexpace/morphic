@@ -30,13 +30,13 @@ const (
 )
 
 // DecodeLayer reads raw, a JSON object stating no version, over a copy of
-// defaults: what json, writing them, reads back, but that a nil list, map or raw
-// value outside an interface and a type with a codec stays nil. Defaults json
-// cannot copy are an error. A map merges key by key, a struct member by member. It
-// refuses an unknown or repeated member, one in another case, invalid UTF-8 and,
-// wrapping ErrNullMember, each null json decodes, a jsontext.Value's own too,
-// whose text is otherwise kept. Any error returns the zero T. A T json/v2 panics
-// on panics here.
+// defaults by the strict rules of docs/emitters/contract/options.md, refusing each
+// null json decodes, a jsontext.Value's too, with ErrNullMember. The copy is what
+// json reads back of defaults, but a nil list, map or raw value stays nil, except
+// in an interface, a type with a codec and under a map key read back as another.
+// Defaults json cannot copy are refused. Any error returns the zero T. A T json/v2
+// panics on panics here, as one embedding an unexported struct under a tag does
+// once raw writes it.
 func DecodeLayer[T any](defaults T, raw []byte) (T, error) {
 	var zero T
 	layer, err := copyThroughJSON(defaults)

@@ -15,8 +15,9 @@ import (
 
 // copyThroughJSON returns what json reads back of what it writes of value, its
 // JSON form being what a configuration is, but that a nil list, map or raw value
-// stays nil, except inside an interface or a type with a codec. json is handed no
-// option that changes the form, since a type's codec is handed them in turn.
+// stays nil, except in an interface, in a type with a codec and under a map key
+// that reads back as another. json is handed no option that changes the form,
+// since a type's codec is handed them in turn.
 func copyThroughJSON[T any](value T) (T, error) {
 	var copied T
 	encoded, err := json.Marshal(value, json.Deterministic(true))
@@ -43,8 +44,8 @@ type copiedPlace struct {
 // empty one, or the text null. It pairs places by field, index and key, and a
 // codec can put what it reads anywhere, so it enters no type with one. Where the
 // codec of a map's keys reads two of them back as each other, the most it does is
-// make an empty value nil. It walks what both sides hold on a stack of its own,
-// and json read copied as a tree, so the walk ends.
+// make an empty value or a raw null nil. It walks what copied holds on a stack of
+// its own, and json read that as a tree, so the walk ends.
 func restoreNils(value, copied reflect.Value) {
 	withCodec := map[reflect.Type]bool{}
 	pending := []copiedPlace{{value: value, copied: copied}}
@@ -60,7 +61,9 @@ func restoreNils(value, copied reflect.Value) {
 			withCodec[goType] = hasCodec(goType)
 		}
 		switch {
-		case withCodec[goType]:
+		// A zero has no nil to put back, and a member json does not write is one,
+		// which value can hold much at, or change under a lock of its own.
+		case withCodec[goType], place.copied.IsZero():
 		case place.isLostNil():
 			place.copied.SetZero()
 		default:
@@ -97,21 +100,17 @@ func (p copiedPlace) isLostNil() bool {
 }
 
 // beneath returns the places beneath p that both sides hold and that can be nil
-// or hold others: copied holds nothing at a member json does not write.
+// or hold others.
 func (p copiedPlace) beneath() []copiedPlace {
 	var places []copiedPlace
 	switch kind := p.value.Kind(); kind {
 	case reflect.Pointer:
-		if !p.value.IsNil() && !p.copied.IsNil() {
+		if !p.value.IsNil() {
 			places = append(places, copiedPlace{value: p.value.Elem(), copied: p.copied.Elem()})
 		}
 	case reflect.Struct:
 		for index := range p.value.NumField() {
-			field := p.value.Type().Field(index)
-			// Of the fields reflect does not set, json reads a struct embedded under
-			// an unexported name, whose exported fields reflect does.
-			isRead := field.IsExported() || field.Anonymous && field.Type.Kind() == reflect.Struct
-			if isRead && isComposite(field.Type) {
+			if isComposite(p.value.Field(index).Type()) {
 				places = append(places, copiedPlace{value: p.value.Field(index), copied: p.copied.Field(index)})
 			}
 		}
@@ -143,19 +142,19 @@ func isComposite(goType reflect.Type) bool {
 }
 
 // entries returns the entries both sides hold of the map p, each above what puts
-// it back on the stack. A key read back as one the map does not hold has none.
+// it back on the stack. A key read back as one value does not hold has none.
 func (p copiedPlace) entries() []copiedPlace {
 	var places []copiedPlace
-	for _, key := range p.value.MapKeys() {
-		held := p.copied.MapIndex(key)
-		if !held.IsValid() {
+	for _, key := range p.copied.MapKeys() {
+		original := p.value.MapIndex(key)
+		if !original.IsValid() {
 			continue
 		}
-		entry := reflect.New(held.Type()).Elem()
-		entry.Set(held)
+		entry := reflect.New(original.Type()).Elem()
+		entry.Set(p.copied.MapIndex(key))
 		places = append(places,
 			copiedPlace{copied: entry, table: p.copied, key: key},
-			copiedPlace{value: p.value.MapIndex(key), copied: entry})
+			copiedPlace{value: original, copied: entry})
 	}
 	return places
 }
