@@ -31,9 +31,13 @@ const (
 // as it was.
 var SameManifest = sameManifest
 
-// SyncAndClose exposes the sync of an open directory, which passes over a volume
-// answering that it syncs none.
-var SyncAndClose = syncAndClose
+// SyncDirectory syncs the directory name as osRoot.Sync does, opened through open.
+func SyncDirectory(open func(name string) (OpenDirectory, error), name string) error {
+	return syncDirectory(open, name)
+}
+
+// OpenDirectory exposes what a sync does to the directory it opens.
+type OpenDirectory = openDirectory
 
 // LookupError exposes what a failed lookup says to the external tests.
 var LookupError = lookupError

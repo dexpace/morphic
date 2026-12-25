@@ -229,26 +229,24 @@ func (r osRoot) Replace(ctx context.Context, name, temporary string, content []b
 	})
 }
 
-func (r osRoot) Sync(name string) error {
-	directory, err := r.root.Open(name)
-	if err != nil {
-		return pathquote.WithoutPath(err)
-	}
-	return syncAndClose(directory)
-}
+func (r osRoot) Sync(name string) error { return syncDirectory(r.root.Open, name) }
 
-// openDirectory is what syncAndClose does to a directory opened to be synced.
+// openDirectory is what syncDirectory does to the directory it opens.
 type openDirectory interface {
 	Sync() error
 	Close() error
 }
 
-// syncAndClose syncs an open directory and closes it. A volume answering that
-// it syncs no directory (EINVAL, ENOTSUP) is written without, as a volume that
-// cannot make a rename durable leaves nothing to wait for.
-func syncAndClose(directory openDirectory) error {
-	err := directory.Sync()
-	if errors.Is(err, syscall.EINVAL) || errors.Is(err, syscall.ENOTSUP) {
+// syncDirectory opens the directory name through open, syncs it and closes it. A
+// volume answering that it syncs no directory (EINVAL, ENOTSUP) is written
+// without, as a volume that cannot make a rename durable leaves nothing to wait
+// for.
+func syncDirectory[Directory openDirectory](open func(name string) (Directory, error), name string) error {
+	directory, err := open(name)
+	if err != nil {
+		return pathquote.WithoutPath(err)
+	}
+	if err = directory.Sync(); errors.Is(err, syscall.EINVAL) || errors.Is(err, syscall.ENOTSUP) {
 		err = nil
 	}
 	return errors.Join(pathquote.WithoutPath(err), pathquote.WithoutPath(directory.Close()))
