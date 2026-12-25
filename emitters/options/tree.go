@@ -7,6 +7,8 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+
+	"github.com/dexpace/morphic/jsonerror"
 )
 
 // readTree reads text: an object as a map[string]any, a list as a []any, each
@@ -15,7 +17,7 @@ import (
 func readTree(text jsontext.Value) (any, error) {
 	var read any
 	err := json.Unmarshal(text, &read, json.WithUnmarshalers(json.UnmarshalFromFunc(readScalar)))
-	return read, err
+	return read, jsonerror.Describe(err)
 }
 
 // readScalar reads a value but an object or a list as it is written, leaving
@@ -25,16 +27,20 @@ func readScalar(decoder *jsontext.Decoder, read *any) error {
 		return errors.ErrUnsupported
 	}
 	written, err := decoder.ReadValue()
+	if err != nil {
+		return err
+	}
 	*read = written.Clone()
-	return err
+	return nil
 }
 
 // textOf returns the JSON text of what readTree read, nil for nothing: the
 // members of each object in byte order of name at every depth, and no
 // whitespace. It writes each value once, where jsontext's Canonicalize copies
 // an object's body again at each unsorted level above it.
-// readTree reads nothing json does not write back, so no text makes it fail;
-// its error is passed on all the same.
+//
+// json writes back all that readTree reads, so no input reaches the error. Each
+// caller passes it on, saying so where a branch of its own would never run.
 func textOf(read any) (jsontext.Value, error) {
 	switch value := read.(type) {
 	case nil:

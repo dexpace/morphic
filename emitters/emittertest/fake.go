@@ -115,11 +115,11 @@ func bind(recorder testingT, fake Fake, raw []byte) emitters.Bound {
 	recorder.Helper()
 	target := fake.Emitter()
 	registry := emitters.NewRegistry()
-	var bound emitters.Bound
-	err := registry.Register(target)
-	if err == nil {
-		bound, _, err = registry.Configure(target.Target(), raw)
+	if err := registry.Register(target); err != nil {
+		recorder.Fatalf("emittertest: bind: %v", err)
+		return emitters.Bound{}
 	}
+	bound, _, err := registry.Configure(target.Target(), raw)
 	if err != nil {
 		recorder.Fatalf("emittertest: bind: %v", err)
 	}

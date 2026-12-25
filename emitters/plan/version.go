@@ -54,18 +54,14 @@ func documentDigestSum(document *ir.Document) ([sha256.Size]byte, error) {
 // canonical JSON. The digest's fixed length ends it where the policy's bytes
 // begin. It fails for a document that does not encode.
 func versionOf(document *ir.Document, policy Policy) (string, error) {
-	// One error flows through both steps, since only the document's encoding
-	// fails: a policy of plain data encodes.
 	sum, err := documentDigestSum(document)
-	var version [sha256.Size]byte
-	if err == nil {
-		hasher := sha256.New()
-		hasher.Write(sum[:])
-		err = json.MarshalWrite(hasher, policy, ir.CanonicalOptions())
-		hasher.Sum(version[:0])
-	}
 	if err != nil {
 		return "", err
 	}
-	return hex.EncodeToString(version[:]), nil
+	hasher := sha256.New()
+	hasher.Write(sum[:])
+	// A policy is plain data, which always encodes, so no input reaches this error
+	// and no branch returns it alone.
+	err = json.MarshalWrite(hasher, policy, ir.CanonicalOptions())
+	return hex.EncodeToString(hasher.Sum(nil)), err
 }

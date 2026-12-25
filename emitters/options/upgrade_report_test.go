@@ -653,7 +653,7 @@ func TestReportBetween_RefusesATextThatIsNotJSON(t *testing.T) {
 		texts := map[string]jsontext.Value{"written": []byte(`{}`), "before": []byte(`{"a":1}`), "after": []byte(`{"a":2}`)}
 		texts[name] = []byte(`{"a":`)
 		report, err := options.ReportBetween(texts["written"], texts["before"], texts["after"], 1, 2, behindCode)
-		require.ErrorContains(t, err, "upgrade report from options version 1", name)
+		require.EqualError(t, err, `"/a": invalid JSON after byte 5: unexpected EOF`, name)
 		assert.Nil(t, report, name)
 	}
 }

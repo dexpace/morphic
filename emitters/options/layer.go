@@ -64,13 +64,18 @@ func decodeStrictly[T any](raw []byte, value *T, nulls nullRule) error {
 	}
 	tree, tokenErr := readTree(raw)
 	if tokenErr != nil {
-		return jsonerror.Describe(tokenErr)
+		return tokenErr
 	}
-	sorted, textErr := textOf(tree)
-	// What value holds by now is of no use to a caller, so the fault is found by
-	// decoding over it again. A type whose own codec reads the order of its
-	// members can refuse raw and admit it sorted, and is refused for err.
-	return cmp.Or(textErr, unmarshalStrictly(sorted, value, nulls), err)
+	// No input reaches textOf's error, so no branch returns it alone.
+	sorted, firstErr := textOf(tree)
+	if firstErr == nil {
+		// What value holds by now is of no use to a caller, so the fault is found
+		// by decoding over it again.
+		firstErr = unmarshalStrictly(sorted, value, nulls)
+	}
+	// A type whose own codec reads the order of its members can refuse raw and
+	// admit it sorted, and is refused for err.
+	return cmp.Or(firstErr, err)
 }
 
 // unmarshalStrictly decodes raw over value, refusing an unknown or repeated

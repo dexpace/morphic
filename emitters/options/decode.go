@@ -89,7 +89,7 @@ func Decode[T any](schema Schema[T], raw []byte, behindCode string) (value T, st
 		return zero, 0, nil, err
 	}
 	if diagnostics, err = upgradeReport(migrated, value, current, stated, lastVersion, behindCode); err != nil {
-		return zero, 0, nil, err
+		return zero, 0, nil, fmt.Errorf("upgrade report from options version %d: %w", stated, err)
 	}
 	return value, stated, diagnostics, nil
 }

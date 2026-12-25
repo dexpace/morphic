@@ -37,10 +37,13 @@ const (
 // their types. A value that does not encode is an error rather than a report
 // with a hole.
 func upgradeReport[T any](written jsontext.Value, stated, current T, versionStated, lastVersion int, behindCode string) ([]ir.Diagnostic, error) {
-	before, beforeErr := encode(stated)
-	after, afterErr := encode(current)
-	if err := cmp.Or(beforeErr, afterErr); err != nil {
-		return nil, fmt.Errorf("upgrade report from options version %d: %w", versionStated, err)
+	before, err := encode(stated)
+	if err != nil {
+		return nil, err
+	}
+	after, err := encode(current)
+	if err != nil {
+		return nil, err
 	}
 	return reportBetween(written, before, after, versionStated, lastVersion, behindCode)
 }
@@ -59,7 +62,7 @@ func encode(value any) (jsontext.Value, error) {
 func reportBetween(written, before, after jsontext.Value, versionStated, lastVersion int, behindCode string) ([]ir.Diagnostic, error) {
 	changes, err := changesBetween(written, before, after)
 	if err != nil {
-		return nil, fmt.Errorf("upgrade report from options version %d: %w", versionStated, err)
+		return nil, err
 	}
 	diagnostics := make([]ir.Diagnostic, 0, len(changes))
 	for _, change := range changes {
@@ -88,12 +91,21 @@ type encodedPair struct {
 // and after both hold, or one alone does, member by member, and compares any
 // other value whole, an object with no member that one alone holds among them.
 func changesBetween(written, before, after jsontext.Value) ([]defaultChange, error) {
-	writtenTree, writtenErr := readTree(written)
-	beforeTree, beforeErr := readTree(before)
-	afterTree, afterErr := readTree(after)
-	err := cmp.Or(writtenErr, beforeErr, afterErr)
+	writtenTree, err := readTree(written)
+	if err != nil {
+		return nil, err
+	}
+	beforeTree, err := readTree(before)
+	if err != nil {
+		return nil, err
+	}
+	afterTree, err := readTree(after)
+	if err != nil {
+		return nil, err
+	}
 	var changes []defaultChange
 	pending := []encodedPair{{written: writtenTree, before: beforeTree, after: afterTree}}
+	// No input reaches whole's error, so no branch returns it: the loop ends on it.
 	for err == nil && len(pending) > 0 {
 		pair := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
@@ -105,7 +117,7 @@ func changesBetween(written, before, after jsontext.Value) ([]defaultChange, err
 			continue
 		}
 		var change defaultChange
-		if change, err = pair.whole(); !bytes.Equal(change.before, change.after) {
+		if change, err = pair.whole(); err == nil && !bytes.Equal(change.before, change.after) {
 			changes = append(changes, change)
 		}
 	}
@@ -149,6 +161,7 @@ func (p encodedPair) members() ([]encodedPair, bool) {
 func (p encodedPair) whole() (defaultChange, error) {
 	before, beforeErr := textOf(p.before)
 	after, afterErr := textOf(p.after)
+	// No input reaches either error, so no branch returns the first alone.
 	return defaultChange{pointer: p.pointer, before: before, after: after}, cmp.Or(beforeErr, afterErr)
 }
 
