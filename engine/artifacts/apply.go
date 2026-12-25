@@ -20,8 +20,8 @@ import (
 // ErrRootChanged reports a root that changed since its writes were planned: a
 // path reconciliation depended on no longer holds what was read there, a
 // colliding entry came or went, or a directory blocking a write is no longer
-// empty by the time it is written.
-var ErrRootChanged = errors.New("the output root changed since its writes were planned")
+// empty by the time it is written. Planning again reads the root as it is now.
+var ErrRootChanged = errors.New("the output root changed since its writes were planned; run again to plan them afresh")
 
 // Apply carries out planned's writes and prunes in the five steps of
 // docs/emitters/write-integrate.md, deciding nothing, so a run interrupted

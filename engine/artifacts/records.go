@@ -123,8 +123,11 @@ func readBoundedFile(ctx context.Context, fsys rootFS, name string) (raw []byte,
 func decodeReservedFiles(root string, target emitters.TargetKey, reserved reservedFiles) (prior *manifest.Manifest, pending *manifest.Pending, findings []ir.Diagnostic) {
 	var refusals []placedFinding
 	refuse := func(name, code, why string) {
-		refusals = append(refusals, newFinding(name, ir.SeverityError, code, fmt.Sprintf(
-			"%s under the output root %s %s, so nothing is written to the root", pathquote.Quote(name), pathquote.Quote(root), why)))
+		message := fmt.Sprintf("%s under the output root %s %s, so nothing is written to the root", pathquote.Quote(name), pathquote.Quote(root), why)
+		if code == CodeManifestUnreadable {
+			message += "; " + remedyAt(name)
+		}
+		refusals = append(refusals, newFinding(name, ir.SeverityError, code, message))
 	}
 	// A reserved file that is no file, or too long, holds no bytes to decode,
 	// and refuseReservedFile says so before it reads the decoding's error.
@@ -145,6 +148,22 @@ func decodeReservedFiles(root string, target emitters.TargetKey, reserved reserv
 		pending = &decodedPending
 	}
 	return prior, pending, nil
+}
+
+// remedyAt returns what the root's owner does about something unreadable at the
+// reserved name, whatever is there, and what that costs: without a manifest a
+// run cannot tell its files from its owner's.
+func remedyAt(name string) string {
+	switch name {
+	case manifest.FileName:
+		return "put back the manifest the last run wrote, or move this away: the next run then keeps each file it does not generate, " +
+			"and rewrites each it does that holds the generated-by line, its owner's edits with it"
+	case manifest.PendingName:
+		return "move it away unless a run is writing there: the next run then knows nothing of what an interrupted one wrote, " +
+			"and can keep such a file as its owner's or be refused for it"
+	default:
+		return "move it away: a run writes its manifests through that name"
+	}
 }
 
 // refuseReservedFile refuses what exists at the reserved name, found and

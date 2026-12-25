@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -539,6 +541,58 @@ func TestPlan_NamesWhatStandsAtAReservedName(t *testing.T) {
 		_, findings := planOn(t, memory, generationHolding(map[string]string{"a.go": "1"}))
 		require.Len(t, findings, 1, name)
 		assert.Contains(t, findings[0].Message, tc.says, name)
+	}
+}
+
+// TestPlan_SaysWhatToDoAboutAnUnreadableManifest holds the refusal of what cannot
+// be read at a reserved name, whatever it is, to saying what to do about it and
+// what that costs, and the run after its owner did so to the cost it said.
+func TestPlan_SaysWhatToDoAboutAnUnreadableManifest(t *testing.T) {
+	t.Parallel()
+	const old = "dropped.go"
+	onDisk := map[string]string{old: marked("0"), "edited.go": editedUnderItsMarker, "cut.go": marked("1")}
+	held := generationHolding(map[string]string{"edited.go": "1", "cut.go": "2"})
+	for reserved, tc := range map[string]struct {
+		says string
+		want outcome
+	}{
+		manifest.FileName: {
+			says: "put back the manifest the last run wrote, or move this away: the next run then keeps each file it does not generate, " +
+				"and rewrites each it does that holds the generated-by line, its owner's edits with it",
+			want: outcome{Writes: []string{"cut.go", "edited.go"}, Findings: []string{firstGeneration}},
+		},
+		manifest.PendingName: {
+			says: "move it away unless a run is writing there: the next run then knows nothing of what an interrupted one wrote, " +
+				"and can keep such a file as its owner's or be refused for it",
+			want: outcome{Prunes: []string{old}, Kept: []string{"cut.go", "edited.go"}, Findings: []string{fileEdited + "cut.go", fileEdited + "edited.go"}},
+		},
+		manifest.PendingTemporaryName: {
+			says: "move it away: a run writes its manifests through that name",
+			want: outcome{Prunes: []string{old}, Kept: []string{"cut.go", "edited.go"}, Findings: []string{fileEdited + "cut.go", fileEdited + "edited.go"}},
+		},
+	} {
+		for what, put := range map[string]func(memory *fakeMemoryVolume){
+			"no JSON":     func(memory *fakeMemoryVolume) { memory.put(reserved, `{"sche`) },
+			"a directory": func(memory *fakeMemoryVolume) { memory.directory(reserved) },
+			"a symlink":   func(memory *fakeMemoryVolume) { memory.link(reserved) },
+		} {
+			if reserved == manifest.PendingTemporaryName && what == "no JSON" {
+				continue // A file there is what an interrupted write left, and draws nothing.
+			}
+			t.Run(reserved+"/"+what, func(t *testing.T) {
+				t.Parallel()
+				memory := newFakeMemoryVolume(false)
+				rootTracking(map[string]string{old: marked("0"), "edited.go": marked("0"), "cut.go": marked("0")}, onDisk)(t, memory)
+				put(memory)
+				_, findings := planOn(t, memory, held)
+				require.Equal(t, []string{artifacts.CodeManifestUnreadable + " " + reserved}, placed(findings))
+				assert.Truef(t, strings.HasSuffix(findings[0].Message, ", so nothing is written to the root; "+tc.says), "%s", findings[0].Message)
+
+				delete(memory.entries, reserved)
+				described, findings := planOn(t, memory, held)
+				assert.Empty(t, cmp.Diff(tc.want, outcomeOf(described, placed(findings)), cmpopts.EquateEmpty()))
+			})
+		}
 	}
 }
 

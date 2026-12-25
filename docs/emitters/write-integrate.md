@@ -219,17 +219,20 @@ type Entry struct {
   any `Schema`, or a directory or a symlink at its path, is an error `engine/manifest-unreadable`
   naming the path and quoting why on one bounded line (`barrier.Line`), and nothing is written,
   since what it held cannot be read and a generation run without it would treat the root as a first
-  one; a read the disk fails is a Go error, as any I/O is. Planning reads at most 64 MiB of either
-  manifest, and one holding more is `engine/manifest-unreadable` saying so. A file's entry is its
-  path and 121 bytes, so the bound holds about 500,000 files of 11-byte paths and 435,000 of 33-byte
-  ones. Decoding and reconciling a path costs its own bytes however deep it is, since a path is
-  walked by its segments down the listings of the directories it passes through, and a prefix's fold
-  is a slice of its path's, neither a string of its own. The two manifests are read together, so
-  what they cost is their sum: a manifest and a pending manifest of 8 MiB each, no path in both and
-  none on disk, 54,000 and 65,000 of 33 bytes, allocate 760 MB where each path is a file in a
-  directory of its own and 830 MB, some 500 MB of it at once, where each is 17 segments of one byte
-  (go1.27.5, linux/amd64). Two that record the same paths allocate over a third less, and two at the
-  bound up to about 7 GB. A directory or a symlink at the manifests' temporary path,
+  one. The finding says what to do and what it costs: with the manifest moved away the next run
+  keeps each file it does not generate, and rewrites each it does that carries the marker, its
+  user's edits with it, so putting back the one the last run wrote comes first. A read the disk
+  fails is a Go error, as any I/O is. Planning reads at most 64 MiB of either manifest, and one
+  holding more is `engine/manifest-unreadable` saying so. A file's entry is its path and 121 bytes,
+  so the bound holds about 500,000 files of 11-byte paths and 435,000 of 33-byte ones. Decoding and
+  reconciling a path costs its own bytes however deep it is, since a path is walked by its segments
+  down the listings of the directories it passes through, and a prefix's fold is a slice of its
+  path's, neither a string of its own. The two manifests are read together, so what they cost is
+  their sum: a manifest and a pending manifest of 8 MiB each, no path in both and none on disk,
+  54,000 and 65,000 of 33 bytes, allocate 760 MB where each path is a file in a directory of its own
+  and 830 MB, some 500 MB of it at once, where each is 17 segments of one byte (go1.27.5,
+  linux/amd64). Two that record the same paths allocate over a third less, and two at the bound up
+  to about 7 GB. A directory or a symlink at the manifests' temporary path,
   `.morphic.manifest.pending.json.tmp`, which either manifest is written through, is
   `engine/manifest-unreadable` too, since those writes would meet it after the verdict; a file
   there, which an interrupted run left after creating that file, is work in progress, so the next
@@ -427,7 +430,8 @@ Applying a `WritePlan`, in order:
    in (a digest or absence), plus every entry under a colliding path of a planned path or its
    ancestor directories. If any observation no longer matches, or a colliding entry appeared or
    disappeared, the root changed: another run wrote there, or the user saved a file. Nothing is
-   written, and `Apply` fails with `ErrRootChanged` naming the root. A root planning found absent is
+   written, and `Apply` fails with `ErrRootChanged` naming the root and saying to run again, which
+   plans it as it is now. A root planning found absent is
    created only once this step confirms it is still absent, so a refused run leaves no directory
    behind.
 2. **A pending manifest is written**, `morphic.manifest.pending.json`, through a temporary file of
