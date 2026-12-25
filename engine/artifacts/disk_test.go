@@ -238,6 +238,71 @@ func TestApply_OnDiskKeepsAFileSavedInADirectoryItFoundEmpty(t *testing.T) {
 	}
 }
 
+// stubOwnerOnceLanded is a volume over the disk whose owner acts as soon as the
+// pending manifest has landed.
+type stubOwnerOnceLanded struct {
+	artifacts.Volume
+
+	acts func() error
+}
+
+func (v stubOwnerOnceLanded) Replace(ctx context.Context, name, temporary string, content []byte) error {
+	err := v.Volume.Replace(ctx, name, temporary, content)
+	if err == nil && name == manifest.PendingName {
+		err = v.acts()
+	}
+	return err
+}
+
+// TestApply_OnDiskFollowsNoSymlinkPutInADirectorysPlace holds a symlink its owner
+// puts where a write needs a directory, or where a pruned file's was, once the
+// writes have begun, to being left with what it leads to: os.Root follows one
+// inside the root, so a write through it would land over the owner's file, and a
+// directory it leads to that is empty would have it removed for one.
+func TestApply_OnDiskFollowsNoSymlinkPutInADirectorysPlace(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		tracked, held map[string]string
+		// from is where the owner puts the symlink, and leadsTo what to.
+		from, leadsTo string
+		refused       bool
+	}{
+		"where a write needs one": {held: map[string]string{"models/a.go": "1"}, from: "models", leadsTo: "util", refused: true},
+		"where a pruned file's was": {tracked: map[string]string{"old/gone.go": marked("1")}, held: map[string]string{"new.go": "1"},
+			from: "old", leadsTo: "empty"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			writeTree(t, root, tc.tracked)
+			writeTree(t, root, map[string]string{"util/a.go": "mine", manifest.FileName: manifestOf(t, tc.tracked)})
+			require.NoError(t, os.Mkdir(filepath.Join(root, "empty"), 0o755))
+			planned, _, err := artifacts.Plan(t.Context(), root, generationHolding(tc.held), inputs)
+			require.NoError(t, err)
+			at := filepath.Join(root, tc.from)
+			open := func(rootPath string) (artifacts.Volume, error) {
+				opened, openErr := artifacts.OpenRoot(rootPath)
+				return stubOwnerOnceLanded{Volume: opened, acts: func() error {
+					return errors.Join(os.RemoveAll(at), os.Symlink(tc.leadsTo, at))
+				}}, openErr
+			}
+			err = artifacts.ApplyOn(t.Context(), open, artifacts.CreateRoot, planned)
+			if tc.refused {
+				require.ErrorIs(t, err, artifacts.ErrRootChanged)
+			} else {
+				require.NoError(t, err)
+			}
+			leadsTo, err := os.Readlink(at)
+			require.NoError(t, err, "the symlink stays")
+			assert.Equal(t, tc.leadsTo, leadsTo)
+			assert.DirExists(t, filepath.Join(root, "empty"))
+			saved, err := os.ReadFile(filepath.Join(root, "util", "a.go"))
+			require.NoError(t, err)
+			assert.Equal(t, "mine", string(saved))
+		})
+	}
+}
+
 // TestApply_OnDiskLetsTheUmaskNarrowADirectorysMode holds each directory
 // applying makes, the root and those above it among them, to the mode the
 // umask leaves of 0777, which is what os.Mkdir gives one beside them: an SDK
