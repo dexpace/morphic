@@ -13,15 +13,11 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// maxProjectBytes bounds a project file ReadProject reads, 16 MiB, as a
-// triage file is bounded: a target takes a few hundred bytes of it.
-const maxProjectBytes = 16 << 20
-
 // ReadProject reads the project configuration at path, a regular file and
 // never a URL, as ReadTriage reads a triage file: no further than 16 MiB, and
 // decoded by project.Decode against the directory holding it, placed as a
-// spec is (reader.SpecLocation): absolute, that directory's links resolved,
-// and a project that is a link read beside the link. It returns the project
+// spec is (reader.SpecLocation): absolute, that directory's symlinks resolved,
+// and a project that is a symlink read beside the symlink. It returns the project
 // and its upgrade report, which a run takes as RunOptions.ProjectDiagnostics. A
 // file it cannot read, one past the bound and one Decode refuses are each an
 // error naming path.
@@ -39,12 +35,9 @@ func readProject(ctx context.Context, path string, locate func(string) (string, 
 	if location == "" {
 		return project.Project{}, nil, fmt.Errorf("engine: project file %q is no file path", path)
 	}
-	data, err := reader.ReadSource(ctx, path, maxProjectBytes)
+	data, err := readConfigurationFile(ctx, "project file", path)
 	if err != nil {
-		return project.Project{}, nil, fmt.Errorf("engine: read project file %q: %w", path, err)
-	}
-	if len(data) > maxProjectBytes {
-		return project.Project{}, nil, fmt.Errorf("engine: project file %q holds more than %d bytes", path, maxProjectBytes)
+		return project.Project{}, nil, err
 	}
 	decoded, report, err := project.Decode(data, filepath.Dir(location))
 	if err != nil {

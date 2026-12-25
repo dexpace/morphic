@@ -101,7 +101,7 @@ func TestReadProject_RefusesWhatItCannotRead(t *testing.T) {
 			return writeProject(t, t.TempDir(), projectText)
 		}, want: context.Canceled},
 		{name: "a file past the bound", path: func(t *testing.T) string {
-			text := projectText + string(bytes.Repeat([]byte(" "), engine.MaxProjectBytes))
+			text := projectText + string(bytes.Repeat([]byte(" "), engine.MaxConfigurationBytes))
 			return writeProject(t, t.TempDir(), text)
 		}, contains: "holds more than"},
 		{name: "a file Decode refuses", path: func(t *testing.T) string {
@@ -146,11 +146,11 @@ func TestReadProject_RefusesAPathItCannotLocate(t *testing.T) {
 }
 
 // TestReadProject_TakesAFileAtTheBound holds the bound at its edge: a file of
-// exactly MaxProjectBytes is read, one byte more is refused above.
+// exactly MaxConfigurationBytes is read, one byte more is refused above.
 func TestReadProject_TakesAFileAtTheBound(t *testing.T) {
 	t.Parallel()
-	text := projectText + string(bytes.Repeat([]byte(" "), engine.MaxProjectBytes-len(projectText)))
-	require.Len(t, text, engine.MaxProjectBytes)
+	text := projectText + string(bytes.Repeat([]byte(" "), engine.MaxConfigurationBytes-len(projectText)))
+	require.Len(t, text, engine.MaxConfigurationBytes)
 	got, _, err := engine.ReadProject(t.Context(), writeProject(t, realDirectory(t), text))
 	require.NoError(t, err)
 	assert.Len(t, got.Targets, 1)

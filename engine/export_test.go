@@ -29,8 +29,8 @@ var ErrSourceOutOfRange = errSourceOutOfRange
 // severity the IR does not define fails a run with.
 var ErrUnknownSeverity = errUnknownSeverity
 
-// MaxTriageBytes exposes the bound on a triage file.
-const MaxTriageBytes = maxTriageBytes
+// MaxConfigurationBytes exposes the bound on a triage file and a project file.
+const MaxConfigurationBytes = maxConfigurationBytes
 
 // ErrVersionChanged exposes the error a pass returning a document stamped with
 // another IR version fails a run with.
@@ -130,9 +130,6 @@ func Verdict(failOn FailOn, doc *ir.Document, findings []triage.Finding) (bool, 
 func ReadUnder(compileEngine *Engine, documentReader compilers.DocumentReader) {
 	compileEngine.under = documentReader
 }
-
-// MaxProjectBytes exposes the bound on a project file.
-const MaxProjectBytes = maxProjectBytes
 
 // ReadProjectLocatedBy is ReadProject locating path by locate.
 func ReadProjectLocatedBy(ctx context.Context, path string, locate func(string) (string, error)) (project.Project, []ir.Diagnostic, error) {
