@@ -219,24 +219,28 @@ type Entry struct {
   any `Schema`, or a directory or a symlink at its path, is an error `engine/manifest-unreadable`
   naming the path and quoting why on one bounded line (`barrier.Line`), and nothing is written,
   since what it held cannot be read and a generation run without it would treat the root as a first
-  one. The finding says what to do and what it costs: with the manifest moved away the next run
-  keeps each file it does not generate, and rewrites each it does that carries the marker, its
-  user's edits with it, so putting back the one the last run wrote comes first. A read the disk
-  fails is a Go error, as any I/O is. Planning reads at most 64 MiB of either manifest, and one
-  holding more is `engine/manifest-unreadable` saying so. A file's entry is its path and 121 bytes,
-  so the bound holds about 500,000 files of 11-byte paths and 435,000 of 33-byte ones. Decoding and
-  reconciling a path costs its own bytes however deep it is, since a path is walked by its segments
-  down the listings of the directories it passes through, and a prefix's fold is a slice of its
-  path's, neither a string of its own. The two manifests are read together, so what they cost is
-  their sum: planning a manifest and a pending manifest of 8 MiB each, no path in both, allocates up
-  to some fifty times their bytes, however deep the paths, and over a third less where both record
-  the same ones, so two at the bound cost several gigabytes. A directory or a symlink at the
-  manifests' temporary path, `.morphic.manifest.pending.json.tmp`, which either manifest is written
-  through, is `engine/manifest-unreadable` too, since those writes would meet it after the verdict;
-  a file there, which an interrupted run left after creating that file, is work in progress, so the
-  next run removes it first before writing its pending manifest. A pending manifest states its
-  `Schema` and `Target` as the manifest does ([below](#every-write-is-planned-before-the-verdict))
-  and is refused by each rule the same way, so a root where another target's first generation was
+  one. The finding says what to do: put back the manifest the last run wrote, or copy out each file
+  edited under the root and move away what is there. Without it, what no readable pending manifest
+  beside it tracks is untracked, its user's edits indistinguishable from the generation's own bytes:
+  a file carrying the marker is rewritten at a generated path and pruned at a colliding one, one
+  that carries none refuses the root where the run generates other bytes, and one at a path no
+  generated path collides with stays. A read the disk fails is a Go error, as any I/O is. Planning
+  reads at most 64 MiB of either manifest, and one holding more is `engine/manifest-unreadable`
+  saying so. A file's entry is its path and 121 bytes, so the bound holds about 500,000 files of
+  11-byte paths and 435,000 of 33-byte ones. Decoding and reconciling a path costs its own bytes
+  however deep it is, since a path is walked by its segments down the listings of the directories it
+  passes through, and a prefix's fold is a slice of its path's, neither a string of its own. The two
+  manifests are read together, so what they cost is their sum: planning a manifest and a pending
+  manifest of 8 MiB each, no path in both, allocated 85 to 112 times their bytes where each path was
+  a file on disk and 33 to 47 where none was, and over a third less where both recorded the same
+  ones (33-byte paths of 2 to 17 segments, 3293eb1e, go1.27.5, linux/amd64). So two at the bound,
+  their files there, cost up to about 15 GB. A directory or a symlink at the manifests' temporary
+  path, `.morphic.manifest.pending.json.tmp`, which either manifest is written through, is
+  `engine/manifest-unreadable` too, since those writes would meet it after the verdict; a file
+  there, which an interrupted run left after creating that file, is work in progress, so the next
+  run removes it first before writing its pending manifest. A pending manifest states its `Schema`
+  and `Target` as the manifest does ([below](#every-write-is-planned-before-the-verdict)) and is
+  refused by each rule the same way, so a root where another target's first generation was
   interrupted is refused, and none of that target's files is pruned.
 
 ## A file is reconciled by its digest
@@ -505,12 +509,14 @@ proceeds without it.
   temporary file beside one of them included. Repeatedly interrupted runs that each introduce new
   paths grow it until the next run exceeds 64 MiB and refuses the root (#2623). Removing the pending
   manifest by hand unblocks it, and leaves the next run no record of what the interrupted runs
-  wrote. What they wrote at a tracked path, where this run generates other bytes or none, is
-  reported `engine/file-edited` and kept; an unmarked file they added refuses the root where this
-  run generates other bytes there, and so does a `.morphic.tmp` they left beside a file this run
-  writes or records. Each finding names its file, and deleting those nobody edited lets the run
-  after write what it generates. A file they added at a path this run does not generate stays, since
-  nothing tracks it.
+  wrote, so each file edited under the root is copied out first: a file they added that carries the
+  marker is rewritten where this run generates other bytes, and pruned at a path that collides with
+  a generated one, its user's edits since with it and no finding. What they wrote at a path the
+  manifest tracks, where this run generates other bytes or none, is reported `engine/file-edited`
+  and kept; an unmarked file they added refuses the root where this run generates other bytes there,
+  and so does a `.morphic.tmp` they left beside a file this run writes or records. Each finding
+  names its file, and deleting those nobody edited lets the run after write what it generates. A
+  file they added at a path this run does not generate stays, since nothing tracks it.
 - **Known limitations.** Re-verifying the root narrows the window between `Plan` and `Apply` without
   closing it: a file saved between that check and its write is overwritten, so concurrent runs into
   one root are not supported. Nor does it re-check whether an empty directory being removed has been

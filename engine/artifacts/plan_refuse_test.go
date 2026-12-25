@@ -9,12 +9,11 @@ import (
 	"fmt"
 	"io/fs"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/google/go-cmp/cmp"
-	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -530,17 +529,21 @@ func TestPlan_ReadsAManifestUpToItsBound(t *testing.T) {
 }
 
 // TestPlan_NamesWhatStandsAtAReservedName holds the refusal of a reserved
-// name to saying what is there: another target's manifest, and what each
-// needs; a directory; or anything else but a file, a symlink or a device, as
-// neither a regular file nor a directory.
+// name to saying what is there: another target's manifest, and what each needs, or
+// a newer Morphic's, neither of which its owner is told to move away; a directory;
+// or anything else but a file, a symlink or a device, as neither a regular file
+// nor a directory.
 func TestPlan_NamesWhatStandsAtAReservedName(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		root func(memory *fakeMemoryVolume)
-		says string
+		root  func(memory *fakeMemoryVolume)
+		says  string
+		whole bool
 	}{
 		"another target's manifest": {root: func(memory *fakeMemoryVolume) { memory.put(manifest.PendingName, `{"schema":1,"target":"kotlin"}`) },
-			says: `is target "kotlin"'s, not "go"'s, and each target needs an output root of its own, so nothing is written to the root`},
+			says: `"morphic.manifest.pending.json" under the output root "/sdk" is target "kotlin"'s, not "go"'s, and each target needs an output root of its own`, whole: true},
+		"a newer Morphic's manifest": {root: func(memory *fakeMemoryVolume) { memory.put(manifest.FileName, `{"schema":2,"target":"go"}`) },
+			says: `"morphic.manifest.json" under the output root "/sdk" was written by a newer Morphic, of a manifest schema past 1`, whole: true},
 		"a directory": {root: func(memory *fakeMemoryVolume) { memory.directory(manifest.FileName) }, says: "it is a directory"},
 		"a symlink":   {root: func(memory *fakeMemoryVolume) { memory.symlink(manifest.PendingName) }, says: "it is neither a regular file nor a directory"},
 	} {
@@ -548,36 +551,28 @@ func TestPlan_NamesWhatStandsAtAReservedName(t *testing.T) {
 		tc.root(memory)
 		_, findings := planOn(t, memory, generationHolding(map[string]string{"a.go": "1"}))
 		require.Len(t, findings, 1, name)
+		if tc.whole {
+			assert.Equal(t, tc.says+", so nothing is written to the root", findings[0].Message, name)
+		}
 		assert.Contains(t, findings[0].Message, tc.says, name)
 	}
 }
 
+// The remedies for something unreadable at a reserved name.
+const (
+	manifestRemedy = "put back the manifest the last run wrote, or, with none to put back, copy out each file edited under this root and then " +
+		"move this away: the next run can rewrite or remove such a file, as nothing tells it from the target's own"
+	pendingRemedy = "unless a run is writing there now, copy out each file edited under this root and then " +
+		"move this away: the next run can rewrite or remove such a file, as nothing tells it from the target's own"
+	temporaryRemedy = "move it away: a run writes its manifests through that name"
+)
+
 // TestPlan_SaysWhatToDoAboutAnUnreadableManifest holds the refusal of what cannot
-// be read at a reserved name, whatever it is, to saying what to do about it and
-// what that costs, and the run after its owner did so to the cost it said.
+// be read at a reserved name, whatever it is, to saying what to do about it.
 func TestPlan_SaysWhatToDoAboutAnUnreadableManifest(t *testing.T) {
 	t.Parallel()
-	const old = "dropped.go"
-	onDisk := map[string]string{old: marked("0"), "edited.go": editedUnderItsMarker, "cut.go": marked("1")}
-	held := generationHolding(map[string]string{"edited.go": "1", "cut.go": "2"})
-	for reserved, tc := range map[string]struct {
-		says string
-		want outcome
-	}{
-		manifest.FileName: {
-			says: "put back the manifest the last run wrote, or move this away: the next run then keeps each file it does not generate, " +
-				"and rewrites each it does that holds the generated-by line, its owner's edits with it",
-			want: outcome{Writes: []string{"cut.go", "edited.go"}, Findings: []string{firstGeneration}},
-		},
-		manifest.PendingName: {
-			says: "move it away unless a run is writing there: the next run then knows nothing of what an interrupted one wrote, " +
-				"and can keep such a file as its owner's or be refused for it",
-			want: outcome{Prunes: []string{old}, Kept: []string{"cut.go", "edited.go"}, Findings: []string{fileEdited + "cut.go", fileEdited + "edited.go"}},
-		},
-		manifest.PendingTemporaryName: {
-			says: "move it away: a run writes its manifests through that name",
-			want: outcome{Prunes: []string{old}, Kept: []string{"cut.go", "edited.go"}, Findings: []string{fileEdited + "cut.go", fileEdited + "edited.go"}},
-		},
+	for reserved, remedy := range map[string]string{
+		manifest.FileName: manifestRemedy, manifest.PendingName: pendingRemedy, manifest.PendingTemporaryName: temporaryRemedy,
 	} {
 		for what, put := range map[string]func(memory *fakeMemoryVolume){
 			"no JSON":     func(memory *fakeMemoryVolume) { memory.put(reserved, `{"sche`) },
@@ -587,20 +582,104 @@ func TestPlan_SaysWhatToDoAboutAnUnreadableManifest(t *testing.T) {
 			if reserved == manifest.PendingTemporaryName && what == "no JSON" {
 				continue // A file there is what an interrupted write left, and draws nothing.
 			}
-			t.Run(reserved+"/"+what, func(t *testing.T) {
-				t.Parallel()
-				memory := newFakeMemoryVolume(false)
-				rootTracking(map[string]string{old: marked("0"), "edited.go": marked("0"), "cut.go": marked("0")}, onDisk)(t, memory)
-				put(memory)
-				_, findings := planOn(t, memory, held)
-				require.Equal(t, []string{artifacts.CodeManifestUnreadable + " " + reserved}, placed(findings))
-				assert.Truef(t, strings.HasSuffix(findings[0].Message, ", so nothing is written to the root; "+tc.says), "%s", findings[0].Message)
-
-				delete(memory.entries, reserved)
-				described, findings := planOn(t, memory, held)
-				assert.Empty(t, cmp.Diff(tc.want, outcomeOf(described, placed(findings)), cmpopts.EquateEmpty()))
-			})
+			memory := newFakeMemoryVolume(false)
+			put(memory)
+			_, findings := planOn(t, memory, generationHolding(map[string]string{"a.go": "1"}))
+			require.Equal(t, []string{artifacts.CodeManifestUnreadable + " " + reserved}, placed(findings))
+			assert.Truef(t, strings.HasSuffix(findings[0].Message, ", so nothing is written to the root; "+remedy), "%s: %s", what, findings[0].Message)
 		}
+	}
+}
+
+// editedRoot returns a root two generations were written to, the second cut once
+// it wrote two files more where cut is set, and what its owner has edited since:
+// a file each generation wrote, one the next renames in letter case, each kept
+// under its marker, and one that can hold none.
+func editedRoot(t *testing.T, cut bool) (memory *fakeMemoryVolume, edited map[string]string) {
+	t.Helper()
+	memory = newFakeMemoryVolume(false).put("notes.txt", "mine")
+	first := map[string]string{"dropped.go": "1", "edited.go": "1", "same.go": "1", "Setup.kt": "1", "plain.json": "1"}
+	planned, _, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot, generationHolding(first, "plain.json"), inputs)
+	require.NoError(t, err)
+	require.NoError(t, applyOn(t.Context(), memory, planned))
+	first["added.go"], first["added-edited.go"] = "1", "1"
+	planned, _, err = artifacts.PlanOn(t.Context(), memory.opener(), testRoot, generationHolding(first, "plain.json"), inputs)
+	require.NoError(t, err)
+	if cut {
+		// The pending manifest and each file is a temporary file and a rename.
+		memory.operations, memory.cut = 0, 6
+		require.ErrorIs(t, applyOn(t.Context(), memory, planned), errCut)
+		memory.cut = 0
+	} else {
+		require.NoError(t, applyOn(t.Context(), memory, planned))
+	}
+	edited = map[string]string{
+		"edited.go": editedUnderItsMarker, "Setup.kt": editedUnderItsMarker, "added-edited.go": editedUnderItsMarker, "plain.json": "mine",
+	}
+	for editedPath, content := range edited {
+		require.Contains(t, memory.entries, editedPath)
+		memory.put(editedPath, content)
+	}
+	return memory, edited
+}
+
+// TestApply_RewritesAnEditOnlyWhereARemedySaysItCan follows each remedy over a
+// root holding every kind of file its owner can have edited, moving away what
+// the next run then names, and holds that run to losing no edit unnamed but where
+// the remedy has it copied out first, and to losing one there.
+func TestApply_RewritesAnEditOnlyWhereARemedySaysItCan(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		reserved string
+		cut      bool
+		putBack  bool
+		lost     []string
+	}{
+		"the manifest moved away":                           {reserved: manifest.FileName, lost: []string{"Setup.kt", "added-edited.go", "edited.go"}},
+		"the manifest put back":                             {reserved: manifest.FileName, putBack: true},
+		"the manifest moved away beside a pending one":      {reserved: manifest.FileName, cut: true},
+		"the pending manifest moved away beside a manifest": {reserved: manifest.PendingName, cut: true, lost: []string{"added-edited.go"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			memory, edited := editedRoot(t, tc.cut)
+			lastWritten := memory.entries[tc.reserved]
+			held := generationHolding(map[string]string{
+				"edited.go": "3", "same.go": "3", "SetUp.kt": "3", "plain.json": "3", "added.go": "3", "added-edited.go": "3",
+			}, "plain.json")
+			memory.put(tc.reserved, `{"sche`)
+			_, findings := planOn(t, memory, held)
+			require.Equal(t, []string{artifacts.CodeManifestUnreadable + " " + tc.reserved}, placed(findings))
+
+			delete(memory.entries, tc.reserved)
+			if tc.putBack {
+				memory.entries[tc.reserved] = lastWritten
+			}
+			planned, findings, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot, held, inputs)
+			require.NoError(t, err)
+			for _, finding := range findings {
+				if finding.Severity == ir.SeverityError {
+					named := blockingPathOf(t, finding)
+					delete(memory.entries, named)
+					delete(edited, named)
+				}
+			}
+			if planned.Refused() {
+				planned, _, err = artifacts.PlanOn(t.Context(), memory.opener(), testRoot, held, inputs)
+				require.NoError(t, err)
+			}
+			require.False(t, planned.Refused())
+			require.NoError(t, applyOn(t.Context(), memory, planned))
+			var lost []string
+			for editedPath, content := range edited {
+				if string(memory.entries[editedPath].content) != content {
+					lost = append(lost, editedPath)
+				}
+			}
+			slices.Sort(lost)
+			assert.Equal(t, tc.lost, lost)
+			assert.Equal(t, "mine", string(memory.entries["notes.txt"].content))
+		})
 	}
 }
 
