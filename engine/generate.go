@@ -269,15 +269,18 @@ func (t targetRun) unusedRules(unmatched []triage.Rule, writePlans []artifacts.W
 // every target and shared package reports under emitters/
 // (docs/emitters/contract/emitter.md#the-codes-a-target-reports), and the
 // engine under engine/, except the codes it reports for a source it compiles.
-// target is the key whose namespace a code under emitters/ is in, naming no
-// target for a shared package's code or a code no target may report.
+// target is the key a code under emitters/ writes before its name: no target's
+// for a shared package's code, and "" for a code with no name after a key.
 func generationCode(code string) (target emitters.TargetKey, generating bool) {
 	switch code {
 	case CodeUnrecognizedFormat, CodeNoCompilerForFormat:
 		return "", false
 	}
 	if named, found := strings.CutPrefix(code, "emitters/"); found {
-		key, _, _ := strings.CutLast(named, "/")
+		key, _, hasName := strings.CutLast(named, "/")
+		if !hasName {
+			return "", true
+		}
 		return emitters.TargetKey(key), true
 	}
 	return "", strings.HasPrefix(code, "engine/")

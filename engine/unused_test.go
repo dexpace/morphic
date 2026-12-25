@@ -41,7 +41,8 @@ func TestRun_NamesARuleUnusedOnlyWhereAllThatReportsItsCodeRan(t *testing.T) {
 	t.Parallel()
 	compile := []string{"openapi/no-such-code", "ir/no-such-code", engine.CodeUnrecognizedFormat, engine.CodeNoCompilerForFormat}
 	generation := []string{project.CodeProjectBehind, emit.CodeTargetSunset, artifacts.CodeFileEdited, "engine/no-such-code",
-		plan.CodePolicyBehind, "emitters/naming/collision", "emitters/no-such-target/code", "emitters/a/nested/code", "emitters/no-target"}
+		plan.CodePolicyBehind, "emitters/naming/collision", "emitters/no-such-target/code", "emitters/a/nested/code",
+		"emitters/a", "emitters/hidden"}
 	targets := []string{"emitters/a/unmet", "emitters/b/unmet", "emitters/hidden/unmet", "emitters/elsewhere/unmet", "emitters/stops/unmet"}
 	rules := rulesOf(slices.Concat(compile, generation, targets)...)
 	spec, compiled := writeSpec(t, testspec.Tiny), &ir.Document{IRVersion: ir.IRVersion}
