@@ -328,6 +328,7 @@ func TestGenerate_ReportsAFailedApply(t *testing.T) {
 	assert.Equal(t, exitFailure, code, stderr)
 	assert.Contains(t, stderr, fmt.Sprintf(`morphic: apply "b" under %q: `, unwritable))
 	assert.True(t, strings.HasSuffix(stderr, "; not reached: \"c\"\n"), stderr)
+	assert.NotContains(t, stderr, "may be part-written", "the reason names the root already")
 	assert.Contains(t, stderr, "a: 1 written, 0 pruned, 0 kept, under ")
 	generatedTree(t, filepath.Join(directory, "sdk", "a"), tsFiles)
 	assert.NoDirExists(t, filepath.Join(directory, "sdk", "c"), "the roots after the one that failed are left as they were")

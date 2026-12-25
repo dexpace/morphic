@@ -68,10 +68,11 @@ func execute(ctx context.Context, root *cobra.Command, args []string, stdout, st
 // what ended ctx, and nothing of err but where it left generate's writes, the
 // one output a stop can leave part-written.
 func stopped(ctx context.Context, err error) error {
+	stop := fmt.Errorf("stopped: %w", context.Cause(ctx))
 	if unfinished, ok := errors.AsType[*unfinishedWritesError](err); ok {
-		return fmt.Errorf("stopped: %w%s", context.Cause(ctx), unfinished.stoppedAt())
+		return unfinished.stoppedBy(stop)
 	}
-	return fmt.Errorf("stopped: %w", context.Cause(ctx))
+	return stop
 }
 
 // emitf writes a formatted line to w. Write errors on a human-facing stream are

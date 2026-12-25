@@ -174,29 +174,35 @@ const maxNotReached = 10
 // unfinishedWritesError is the error of a generate run whose writes ended, once
 // they had begun, before every plan was applied.
 type unfinishedWritesError struct {
-	// err is why they ended, naming begun's target and root where there is one.
+	// err is why they ended: what an apply failed with, naming begun's target
+	// and root, or, where isStop, what stopped the run, which names neither.
 	err error
 	// begun is the plan whose apply err ended, nil where a stop came between
 	// two, and notReached are the plans after it.
 	begun      *artifacts.WritePlan
 	notReached []artifacts.WritePlan
+	isStop     bool
 }
 
-func (e *unfinishedWritesError) Error() string { return e.err.Error() + e.targetsNotReached() }
+// Error says why the writes ended and which targets they did not reach, and of
+// a stop which root it came in. An apply can stop while it still reads the
+// root, before its first operation there, and does not say so, so the root is
+// said to be one the stop may have left part-written.
+func (e *unfinishedWritesError) Error() string {
+	line := e.err.Error()
+	if e.isStop && e.begun != nil {
+		line += fmt.Sprintf("; %q may be part-written under %s, and the next run that writes it recovers it",
+			e.begun.Target(), pathquote.Quote(e.begun.Root()))
+	}
+	return line + e.targetsNotReached()
+}
 
 func (e *unfinishedWritesError) Unwrap() error { return e.err }
 
-// stoppedAt says where a stop left the writes, in place of err, which says of
-// it only that it came. An apply can stop while it still reads the root, before
-// its first operation there, and does not say so, so the root is said to be one
-// it may have left part-written.
-func (e *unfinishedWritesError) stoppedAt() string {
-	var begun string
-	if e.begun != nil {
-		begun = fmt.Sprintf("; %q may be part-written under %s, and the next run that writes it recovers it",
-			e.begun.Target(), pathquote.Quote(e.begun.Root()))
-	}
-	return begun + e.targetsNotReached()
+// stoppedBy returns e as the error of a run that stop, what stopped it, ended:
+// in place of err, which says of the stop only that it came.
+func (e *unfinishedWritesError) stoppedBy(stop error) error {
+	return &unfinishedWritesError{err: stop, begun: e.begun, notReached: e.notReached, isStop: true}
 }
 
 // targetsNotReached names, in key order, the targets whose roots the writes did
