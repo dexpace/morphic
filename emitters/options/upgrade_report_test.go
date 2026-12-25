@@ -464,10 +464,12 @@ func TestDecode_ReportsNoSettingWrittenAtItsZero(t *testing.T) {
 	assert.Equal(t, []string{"/inner/limit", "/rows/b"}, reportedPointers(t, report))
 }
 
-// plainMembers is a struct whose members no tag leaves out at their zero.
+// plainMembers is a struct whose members no tag leaves out at their zero, one of
+// them raw JSON, whose zero json writes as a null.
 type plainMembers struct {
-	A int `json:"a"`
-	B int `json:"b"`
+	A   int            `json:"a"`
+	B   int            `json:"b"`
+	Raw jsontext.Value `json:"raw"`
 }
 
 // holdsPlainMembers leaves plainMembers out whole at its zero.

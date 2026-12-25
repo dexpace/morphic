@@ -38,6 +38,13 @@ type randomLeaves struct {
 	ZeroPage     *int              `json:"zeroPage,omitzero"`
 	PlainRows    map[string]string `json:"plainRows"`
 	EmptyRows    map[string]string `json:"emptyRows,omitempty"`
+	PlainAny     any               `json:"plainAny"`
+
+	PlainRaw jsontext.Value            `json:"plainRaw"`
+	ZeroRaw  jsontext.Value            `json:"zeroRaw,omitzero"`
+	RawList  []jsontext.Value          `json:"rawList"`
+	RawPair  [2]jsontext.Value         `json:"rawPair"`
+	RawRows  map[string]jsontext.Value `json:"rawRows"`
 }
 
 // randomBranch holds randomLeaves by value, through a pointer and in a map.
@@ -63,6 +70,21 @@ type randomOptions struct {
 // randomKeys are the keys a random map holds, one of them escaped in a pointer.
 var randomKeys = []string{"a", "b/c", "d"}
 
+// randomList returns a new list of type goType, one of four, nil and an empty
+// one among them. Raw JSON is a list of bytes, and never one of the objects the
+// report walks member by member.
+func randomList(random *rand.Rand, goType reflect.Type) any {
+	choice := random.IntN(4)
+	switch goType {
+	case reflect.TypeFor[jsontext.Value]():
+		return []jsontext.Value{nil, jsontext.Value(`[]`), jsontext.Value(`null`), jsontext.Value(`1`)}[choice]
+	case reflect.TypeFor[[]jsontext.Value]():
+		return [][]jsontext.Value{nil, {}, {nil}, {jsontext.Value(`1`)}}[choice]
+	default:
+		return [][]string{nil, {}, {""}, {"x"}}[choice]
+	}
+}
+
 // randomize sets each member beneath value to one of a few values, its zero
 // among them, one time in rarity, and leaves the others.
 func randomize(random *rand.Rand, value reflect.Value, rarity int) {
@@ -87,9 +109,12 @@ func randomize(random *rand.Rand, value reflect.Value, rarity int) {
 	case reflect.Array:
 		randomize(random, value.Index(random.IntN(value.Len())), 1)
 	case reflect.Slice:
-		value.Set([]reflect.Value{
-			reflect.Zero(value.Type()), reflect.MakeSlice(value.Type(), 0, 0), reflect.ValueOf([]string{"x"}), reflect.ValueOf([]string{""}),
-		}[random.IntN(4)])
+		value.Set(reflect.ValueOf(randomList(random, value.Type())))
+	case reflect.Interface:
+		value.SetZero()
+		if random.IntN(3) != 0 {
+			value.Set(reflect.ValueOf([]string{"x", "y"}[random.IntN(2)]))
+		}
 	case reflect.Pointer:
 		value.SetZero()
 		if random.IntN(3) != 0 {
@@ -150,7 +175,8 @@ func randomWritten(t *testing.T, random *rand.Rand, field reflect.StructField) a
 	randomize(random, value, 1)
 	encoded, err := json.Marshal(value.Interface(), json.StringifyNumbers(strings.HasSuffix(string(field.Tag), `string"`)))
 	require.NoError(t, err)
-	return jsontext.Value(encoded)
+	// Only a pointer admits a null, and none of these is one.
+	return jsontext.Value(strings.ReplaceAll(string(encoded), "null", `"w"`))
 }
 
 // movedOracle finds what the report should say of two values by reading their
@@ -179,11 +205,26 @@ type place struct {
 
 // isHeld reports whether the place holds a value the report tells from none.
 func (p place) isHeld() bool {
-	if !p.value.IsValid() || (p.isMember && p.value.IsZero()) {
-		return false
+	return p.value.IsValid() && (!p.isMember || !isLeftOut(p.value, p.tag))
+}
+
+// isLeftOut reports whether a version's defaults hold nothing at a struct's
+// member tagged tag: its zero, what omitempty drops, or a struct of only those,
+// since a copy made through JSON holds no member that JSON drops.
+func isLeftOut(value reflect.Value, tag string) bool {
+	switch value.Kind() {
+	case reflect.Struct:
+		for field, member := range value.Fields() {
+			if !isLeftOut(member, field.Tag.Get("json")) {
+				return false
+			}
+		}
+		return true
+	case reflect.Slice, reflect.Map, reflect.String:
+		return value.IsZero() || (strings.HasSuffix(tag, ",omitempty") && value.Len() == 0)
+	default:
+		return value.IsZero()
 	}
-	hasLength := p.value.Kind() == reflect.Slice || p.value.Kind() == reflect.Map || p.value.Kind() == reflect.String
-	return !strings.HasSuffix(p.tag, ",omitempty") || !hasLength || p.value.Len() > 0
 }
 
 // compare records each default beneath path that before and after hold
@@ -281,11 +322,8 @@ func TestDecode_ReportsEachMovedDefaultOfRandomValues(t *testing.T) {
 	t.Parallel()
 	random := rand.New(rand.NewPCG(1, 2))
 	var findings, set int
-	for range 800 {
-		var first randomOptions
-		randomize(random, reflect.ValueOf(&first).Elem(), 8)
-		second := cloneThroughJSON(t, first)
-		randomize(random, reflect.ValueOf(&second).Elem(), 12)
+	for seed := range uint64(800) {
+		first, second := randomDefaults(seed)
 		written := randomConfiguration(t, random, reflect.TypeFor[randomOptions]())
 		written["leaves"] = randomConfiguration(t, random, reflect.TypeFor[randomLeaves]())
 		schema := options.Schema[randomOptions]{Versions: []options.Version[randomOptions]{{Defaults: first}, {Defaults: second}}}
@@ -294,7 +332,7 @@ func TestDecode_ReportsEachMovedDefaultOfRandomValues(t *testing.T) {
 		_, _, report, err := options.Decode(schema, []byte(strings.Replace(string(raw), "{", `{"version":1,`, 1)), behindCode)
 		require.NoError(t, err, "%s", raw)
 
-		before, after := cloneThroughJSON(t, first), cloneThroughJSON(t, second)
+		before, after := randomDefaults(seed)
 		require.NoError(t, json.Unmarshal(raw, &before))
 		require.NoError(t, json.Unmarshal(raw, &after))
 		oracle := movedOracle{t: t}
@@ -315,13 +353,13 @@ func TestDecode_ReportsEachMovedDefaultOfRandomValues(t *testing.T) {
 	require.Greater(t, set, 1000, "too few settings were set to prove anything")
 }
 
-// cloneThroughJSON returns a copy of value sharing nothing with it, a nil list
-// or map kept nil.
-func cloneThroughJSON[T any](t *testing.T, value T) T {
-	t.Helper()
-	encoded, err := json.Marshal(value, json.FormatNilSliceAsNull(true), json.FormatNilMapAsNull(true))
-	require.NoError(t, err)
-	var clone T
-	require.NoError(t, json.Unmarshal(encoded, &clone))
-	return clone
+// randomDefaults returns the defaults of two versions, the second the first with
+// some members moved. Two calls with one seed return values alike and sharing
+// nothing.
+func randomDefaults(seed uint64) (first, second randomOptions) {
+	for _, defaults := range []*randomOptions{&first, &second} {
+		randomize(rand.New(rand.NewPCG(seed, 1)), reflect.ValueOf(defaults).Elem(), 8)
+	}
+	randomize(rand.New(rand.NewPCG(seed, 2)), reflect.ValueOf(&second).Elem(), 12)
+	return first, second
 }

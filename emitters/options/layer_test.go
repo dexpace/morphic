@@ -325,26 +325,33 @@ func TestDecode_WordsARefusalForItsWriter(t *testing.T) {
 	}
 }
 
-// partlyEncoded holds a member its JSON form leaves out and members it holds
-// as raw JSON: one alone, and a map of them, as a hint's Extra is.
+// partlyEncoded holds a member of each shape its JSON form leaves out, a pointer
+// that form writes null at, and members it holds as raw JSON: one alone, and a
+// map of them, as a hint's Extra is.
 type partlyEncoded struct {
-	Name   string                    `json:"name,omitempty"`
-	Hidden string                    `json:"-"`
-	Raw    jsontext.Value            `json:"raw,omitempty"`
-	Extra  map[string]jsontext.Value `json:"extra,omitempty"`
+	Name        string                    `json:"name,omitempty"`
+	Hidden      string                    `json:"-"`
+	HiddenList  []string                  `json:"-"`
+	HiddenTable map[string]string         `json:"-"`
+	HiddenRaw   *jsontext.Value           `json:"-"`
+	Null        *jsontext.Value           `json:"null"`
+	Raw         jsontext.Value            `json:"raw,omitempty"`
+	Extra       map[string]jsontext.Value `json:"extra,omitempty"`
 }
 
 func TestDecodeLayer_CopiesWhatItsJSONFormHolds(t *testing.T) {
 	t.Parallel()
-	got, err := options.DecodeLayer(partlyEncoded{Name: "n", Hidden: "h"},
-		[]byte(`{"raw":{"a":null},"extra":{"a":{"b":null}}}`))
+	got, err := options.DecodeLayer(partlyEncoded{
+		Name: "n", Hidden: "h", HiddenList: []string{"h"}, HiddenTable: map[string]string{"h": "h"},
+		HiddenRaw: new(jsontext.Value("1")), Null: new(jsontext.Value(nil)),
+	}, []byte(`{"raw":{"a":null},"extra":{"a":{"b":null}}}`))
 	require.NoError(t, err, "a null inside a member held as raw JSON is that member's to judge")
 	want := partlyEncoded{
 		Name:  "n",
 		Raw:   jsontext.Value(`{"a":null}`),
 		Extra: map[string]jsontext.Value{"a": jsontext.Value(`{"b":null}`)},
 	}
-	assert.Empty(t, cmp.Diff(want, got), "a member tagged - is not copied, and a raw member keeps what raw writes (-want +got)")
+	assert.Empty(t, cmp.Diff(want, got), "a member tagged - is not copied, a pointer written null is nil, and a raw member keeps what raw writes (-want +got)")
 }
 
 // patterns is a list whose own decoder refuses a null.
@@ -361,17 +368,51 @@ func (value *patterns) UnmarshalJSON(raw []byte) error {
 	return err
 }
 
-// TestDecodeLayer_CopiesNilAsJSONWritesIt holds defaults holding a nil list or
-// map to the empty one json writes, never a null, which its type may refuse.
-func TestDecodeLayer_CopiesNilAsJSONWritesIt(t *testing.T) {
-	t.Parallel()
-	list, err := options.DecodeLayer(member[patterns]{}, []byte(`{}`))
-	require.NoError(t, err)
-	assert.Equal(t, patterns{}, list.F)
+// embeddedZeros is embedded in heldZeros under its unexported name, so reflect
+// sets its fields and not the struct.
+type embeddedZeros struct {
+	Promoted jsontext.Value `json:"promoted"`
+	Label    string         `json:"label"`
+}
 
-	table, err := options.DecodeLayer(member[map[string]string]{}, []byte(`{}`))
+// heldZeros holds, at each place a value can, one whose zero json writes as text
+// it reads back as another value.
+type heldZeros struct {
+	embeddedZeros
+
+	List       []string                  `json:"list"`
+	Table      map[string]string         `json:"table"`
+	Raw        jsontext.Value            `json:"raw"`
+	Itself     selfDecoded               `json:"itself"`
+	NullsKept  patterns                  `json:"nullsKept"`
+	RawList    []jsontext.Value          `json:"rawList"`
+	RawPair    [2]jsontext.Value         `json:"rawPair"`
+	RawRows    map[string]jsontext.Value `json:"rawRows"`
+	ListInside *[]string                 `json:"listInside"`
+	Nested     map[string]*heldZeros     `json:"nested"`
+	Interface  any                       `json:"interface"`
+}
+
+// newHeldZeros returns a heldZeros holding a zero at each of its places.
+func newHeldZeros() heldZeros {
+	return heldZeros{
+		Label:      "embedded",
+		RawList:    []jsontext.Value{nil, jsontext.Value(`null`), jsontext.Value(`1`)},
+		RawPair:    [2]jsontext.Value{jsontext.Value(`1`), nil},
+		RawRows:    map[string]jsontext.Value{"none": nil, "null": jsontext.Value(`null`)},
+		ListInside: new([]string),
+		Nested:     map[string]*heldZeros{"a": {RawList: []jsontext.Value{nil}}, "b": nil},
+	}
+}
+
+// TestDecodeLayer_CopiesAZeroAsAZero holds each default at its zero, wherever
+// one is held, to that zero in the copy, no null handed to a type refusing one,
+// and a raw null a default states to the null it is.
+func TestDecodeLayer_CopiesAZeroAsAZero(t *testing.T) {
+	t.Parallel()
+	got, err := options.DecodeLayer(newHeldZeros(), []byte(`{}`))
 	require.NoError(t, err)
-	assert.Equal(t, map[string]string{}, table.F)
+	assert.Equal(t, newHeldZeros(), got)
 }
 
 // unencodable holds a channel, which encodes only while it is nil and omitted.
@@ -566,6 +607,47 @@ func TestDecodeLayer_ReadsATypeByItsOwnCodec(t *testing.T) {
 	got, err := options.DecodeLayer(defaults, []byte(`{"f":"1-3"}`))
 	require.NoError(t, err)
 	assert.Equal(t, pageSpan{first: '1', last: '3'}, got.F.pageSpan)
+}
+
+// wrappedRows is a map embedded in wrapped, unexported, so reflect sets none of
+// its entries.
+type wrappedRows map[string]string
+
+// wrapped writes and reads the map it embeds as itself.
+type wrapped struct {
+	wrappedRows
+}
+
+// MarshalJSON writes the rows.
+func (value wrapped) MarshalJSON() ([]byte, error) { return json.Marshal(value.wrappedRows) }
+
+// UnmarshalJSON reads what MarshalJSON writes.
+func (value *wrapped) UnmarshalJSON(raw []byte) error { return json.Unmarshal(raw, &value.wrappedRows) }
+
+// ended is a list its own decoder ends with an entry it does not write.
+type ended []string
+
+// UnmarshalJSON reads the list and adds its end.
+func (value *ended) UnmarshalJSON(raw []byte) error {
+	read := make([]string, 0, 2)
+	err := json.Unmarshal(raw, &read)
+	read = append(read, "end")
+	*value = read
+	return err
+}
+
+// TestDecodeLayer_CopiesATypeByItsOwnCodec holds the copy of a default to what
+// its type's codec makes of it, where reflect sets none of what the type holds
+// and where the codec reads more than it was written from.
+func TestDecodeLayer_CopiesATypeByItsOwnCodec(t *testing.T) {
+	t.Parallel()
+	rows, err := options.DecodeLayer(member[wrapped]{F: wrapped{wrappedRows{"a": "", "b": "2"}}}, []byte(`{}`))
+	require.NoError(t, err)
+	assert.Equal(t, wrappedRows{"a": "", "b": "2"}, rows.F.wrappedRows)
+
+	list, err := options.DecodeLayer(member[ended]{F: ended{"a"}}, []byte(`{}`))
+	require.NoError(t, err)
+	assert.Equal(t, ended{"a", "end"}, list.F)
 }
 
 // TestDecode_RefusesOneFaultOfAMap holds a refusal whose fault a map holds, in

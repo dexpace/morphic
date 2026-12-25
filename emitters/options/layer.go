@@ -8,7 +8,6 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
-	"fmt"
 	"reflect"
 
 	"github.com/dexpace/morphic/jsonerror"
@@ -48,22 +47,6 @@ func DecodeLayer[T any](defaults T, raw []byte) (T, error) {
 		return zero, err
 	}
 	return layer, nil
-}
-
-// copyThroughJSON returns a copy of value sharing no map, slice or pointer with
-// it, made through value's own JSON form, which is what a configuration is,
-// written under formats.
-func copyThroughJSON[T any](value T, formats ...json.Options) (T, error) {
-	var copied T
-	encoded, err := json.Marshal(value, append(formats, json.Deterministic(true))...)
-	if err != nil {
-		return copied, fmt.Errorf("copy defaults: %w", jsonerror.Describe(err))
-	}
-	if err = json.Unmarshal(encoded, &copied); err != nil {
-		var zero T
-		return zero, fmt.Errorf("copy defaults: %w", jsonerror.Describe(err))
-	}
-	return copied, nil
 }
 
 // decodeStrictly decodes raw over value by the rules every configuration
