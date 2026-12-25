@@ -212,9 +212,18 @@ jobs:
           CASES: ${{ steps.cases.outcome }}
           INTERRUPTED: ${{ steps.interrupted.outcome }}
         run: |
+          # failing LOG prints LOG without what a test that did not fail logged,
+          # which go test -v prints too, under a line naming its test: === RUN,
+          # === CONT or === NAME, the name third. A log of no such line is whole.
+          failing() {
+            awk 'NR == FNR { if ($1 == "---" && $2 == "FAIL:") failed[$3]; next }
+              /^=== / { name = $3 }
+              name == "" || name in failed || /^(panic:|--- FAIL|interrupted: )/' "$1" "$1"
+          }
           # report TITLE RUN LOG PATTERN BEFORE opens an issue titled TITLE, or
-          # comments on the one open, saying RUN failed, with LOG's lines that
-          # PATTERN matches, or that it failed before BEFORE ran.
+          # comments on the one open, saying RUN failed, with the lines of a
+          # failure in LOG that PATTERN matches, or that it failed before BEFORE
+          # ran.
           report() {
             {
               echo "The $2 run failed on $GITHUB_REF_NAME at $GITHUB_SHA: $RUN_URL"
@@ -222,7 +231,7 @@ jobs:
                 echo
                 echo "The last scheduled run finished at $LAST: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$LAST...$GITHUB_SHA"
               fi
-              failures="$(grep -E "$4" "$3" 2>/dev/null | head -n 100)"
+              failures="$(failing "$3" 2>/dev/null | grep -E "$4" | head -n 100)"
               if [ -n "$failures" ]; then
                 echo
                 echo "Its failures, at most 100 lines; the run's log holds the rest:"
@@ -260,9 +269,8 @@ jobs:
               '(^panic:|^--- FAIL|_test\.go:[0-9]+: )' "the cases"
           fi
           # interrupted: is the Makefile's own line, for a sweep that failed or
-          # skipped. One that passed logs a line too, how many sequences it ran,
-          # so a test log line that starts with a number is no failure.
+          # skipped.
           if [ "$INTERRUPTED" = failure ]; then
             report "ci: the nightly interrupted-write sweep fails on main" interrupted interrupted.log \
-              '(^panic:|^--- FAIL|^interrupted: |_test\.go:[0-9]+: ([^0-9]|$))' "the sweep"
+              '(^panic:|^--- FAIL|^interrupted: |_test\.go:[0-9]+: )' "the sweep"
           fi

@@ -1,0 +1,99 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package archtest_test
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v3"
+
+	"github.com/dexpace/morphic/internal/exectest"
+	"github.com/dexpace/morphic/ir/irtest"
+)
+
+// reportScript returns the script of gate.yml's step that reports a nightly
+// failure.
+func reportScript(t *testing.T) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(irtest.RepoRoot(t), ".github", "workflows", "gate.yml"))
+	require.NoError(t, err)
+	var workflow struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				Name string `yaml:"name"`
+				Run  string `yaml:"run"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal(raw, &workflow))
+	for _, job := range workflow.Jobs {
+		for _, step := range job.Steps {
+			if step.Name == "report the failure" {
+				return step.Run
+			}
+		}
+	}
+	require.Fail(t, "gate.yml reports no failure")
+	return ""
+}
+
+// TestNightlyReport_QuotesOnlyWhatFailed runs the script reporting a nightly
+// failure over logs of the shapes go test writes, with a gh that keeps the body
+// it is given, and holds each report to the failure's own lines: a test that
+// passed logs under -v as one that failed does.
+func TestNightlyReport_QuotesOnlyWhatFailed(t *testing.T) {
+	t.Parallel()
+	const quoted = "Its failures, at most 100 lines; the run's log holds the rest:"
+	for _, tc := range []struct {
+		name, failed, log string
+		says, omits       []string
+	}{
+		{name: "one test of a verbose run", failed: "interrupted",
+			log: "=== RUN   TestA\n=== RUN   TestA/one\n    a_test.go:1: a run cut: 8 times\n=== RUN   TestA/two\n    a_test.go:2: a file is lost\n" +
+				"=== NAME  TestA/one\n    a_test.go:3: 12 sequences\n--- FAIL: TestA (0.00s)\n    --- PASS: TestA/one (0.00s)\n    --- FAIL: TestA/two (0.00s)\n" +
+				"FAIL\ninterrupted: go test failed\n",
+			says:  []string{quoted, "a_test.go:2: a file is lost", "--- FAIL: TestA (0.00s)", "interrupted: go test failed"},
+			omits: []string{"a_test.go:1", "a_test.go:3"}},
+		{name: "a verbose run whose test skipped", failed: "interrupted",
+			log:   "=== RUN   TestA\n    a_test.go:1: a run cut: 8 times\n--- PASS: TestA (0.00s)\nPASS\ninterrupted: TestB did not run and pass\n",
+			says:  []string{quoted, "interrupted: TestB did not run and pass"},
+			omits: []string{"a_test.go"}},
+		{name: "a verbose run stopped short", failed: "interrupted", log: "=== RUN   TestA\n    a_test.go:1: a run cut: 8 times\n",
+			says: []string{"Its output names no failure"}, omits: []string{"a_test.go", quoted}},
+		{name: "a run that is not verbose", failed: "cases", log: "--- FAIL: TestFull_A (0.00s)\n    a_test.go:4: a/b/c: lowers apart\nFAIL\n",
+			says: []string{quoted, "a_test.go:4: a/b/c: lowers apart"}},
+		{name: "no log", failed: "race", says: []string{"It failed before the suite ran"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			directory := t.TempDir()
+			if tc.log != "" {
+				require.NoError(t, os.WriteFile(filepath.Join(directory, tc.failed+".log"), []byte(tc.log), 0o600))
+			}
+			gh := "#!/bin/sh\nwhile [ $# -gt 0 ]; do [ \"$1\" = --body-file ] && cat \"$2\" >>reported; shift; done\n"
+			require.NoError(t, os.WriteFile(filepath.Join(directory, "gh"), []byte(gh), 0o700)) //#nosec G306 -- a script the test runs
+			outcomes := map[string]string{"race": "RACE", "cases": "CASES", "interrupted": "INTERRUPTED"}
+			run := exectest.Command(t.Context(), t, []string{
+				"PATH=" + directory + string(os.PathListSeparator) + os.Getenv("PATH"), "RUNNER_TEMP=" + directory, outcomes[tc.failed] + "=failure",
+				"LAST=", "RUN_URL=", "GITHUB_REPOSITORY=", "GITHUB_REF_NAME=main", "GITHUB_SHA=0", "GITHUB_SERVER_URL=",
+			}, "bash", "-e", "-c", reportScript(t))
+			run.Dir = directory
+			output, err := run.CombinedOutput()
+			require.NoError(t, err, "%s", output)
+
+			reported, err := os.ReadFile(filepath.Join(directory, "reported"))
+			require.NoError(t, err)
+			for _, said := range tc.says {
+				assert.Contains(t, string(reported), said)
+			}
+			for _, omitted := range tc.omits {
+				assert.NotContains(t, string(reported), omitted)
+			}
+		})
+	}
+}
