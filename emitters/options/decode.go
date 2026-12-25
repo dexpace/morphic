@@ -127,16 +127,16 @@ func statedVersion(members map[string]jsontext.Value, lastVersion int) (int, err
 	if !ok {
 		return 0, fmt.Errorf("no %q member: %w", versionMember, ErrInvalidVersion)
 	}
-	// Of the values JSON writes, ParseUint reads only an integer with no sign,
-	// fraction or exponent, one past its range as the greatest in it.
-	version, err := strconv.ParseUint(string(written), 10, strconv.IntSize-1)
+	// Of the values JSON writes, Atoi reads only an integer with no fraction or
+	// exponent, one past its range as the nearest in it.
+	version, err := strconv.Atoi(string(written))
 	switch {
-	case version > uint64(lastVersion):
+	case version > lastVersion:
 		return 0, fmt.Errorf("version %.64q, the last being %d: %w", string(written), lastVersion, ErrNewerVersion)
 	case err != nil || version < 1:
 		return 0, fmt.Errorf("%q is %.64q: %w", versionMember, string(written), ErrInvalidVersion)
 	}
-	return int(version), nil
+	return version, nil
 }
 
 // migrate applies each migration from the stated version's successor to the
