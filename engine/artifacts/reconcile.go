@@ -81,6 +81,7 @@ type reconciler struct {
 	observed          map[string]observation
 	prunes            []string
 	droppedEntries    []string
+	emptyDirectories  []string
 	edited            []string
 	// collidingDirectories holds each directory under a colliding path of a
 	// generated path.

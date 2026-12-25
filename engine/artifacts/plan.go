@@ -41,10 +41,11 @@ type WritePlan struct {
 	// plan is applied, and the pending manifest written before its first write.
 	manifest, pending []byte
 	writes            []plannedWrite
-	// prunes and droppedEntries are the requested paths where applyPrunes
-	// removes a file, and those where it removes an empty directory or finds
-	// no file, in byte order; edited are the tracked paths kept as user-owned.
-	prunes, droppedEntries, edited []string
+	// prunes are the requested paths where applyPrunes removes a file,
+	// emptyDirectories the directories it then removes with each ancestor that
+	// leaves empty (prunedTree.emptyDirectories), and edited the tracked paths
+	// kept as user-owned, each in byte order.
+	prunes, emptyDirectories, edited []string
 	// syncBeforePending are the directories planning read above each path an
 	// earlier pending manifest records, synced before the new one lands: what
 	// planning read there, an interrupted run changed, and either manifest
@@ -312,7 +313,7 @@ func (p WritePlan) decide(reconciled *reconciler, generation emitters.Generation
 			path: requestedPath, digest: reconciled.writes[requestedPath], content: content[requestedPath],
 		})
 	}
-	p.prunes, p.droppedEntries = sortedCopy(reconciled.prunes), sortedCopy(reconciled.droppedEntries)
+	p.prunes, p.emptyDirectories = sortedCopy(reconciled.prunes), reconciled.emptyDirectories
 	p.edited = sortedCopy(reconciled.edited)
 	p.manifest, p.pending = encoded, encodedPending
 	if pending != nil {

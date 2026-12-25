@@ -7,8 +7,10 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -236,7 +238,7 @@ func TestApply_RefusesACollidingDirectoryGoneSinceItsPlan(t *testing.T) {
 	memory := busyRoot(t)
 	memory.directory("New")
 	plan := plannedOver(t, memory, busyGeneration())
-	require.Contains(t, artifacts.Describe(plan).Dropped, "New", "the plan removes the empty directory")
+	require.Contains(t, artifacts.Describe(plan).EmptyDirectories, "New", "the plan removes the empty directory")
 	delete(memory.entries, "New")
 
 	err := applyOn(context.Background(), memory, plan)
@@ -652,7 +654,8 @@ func TestApply_PassesOverAFileAboveADroppedPath(t *testing.T) {
 
 	memory := newFakeMemoryVolume(false).put(manifest.FileName, listing(t)).put("a", marked("2"))
 	described, _ := planOn(t, memory, generationHolding(held))
-	require.Equal(t, []string{"a/b/c.go"}, described.Dropped)
+	require.Equal(t, map[string]string{"x.go": digestOf(marked("1"))}, manifestFiles(t, described.Manifest), "the path is dropped")
+	require.Empty(t, described.EmptyDirectories)
 	require.NoError(t, applyOn(context.Background(), memory, plannedOver(t, memory, held)))
 	assert.Equal(t, marked("2"), string(memory.entries["a"].content), "the file above is no directory to remove")
 
@@ -687,6 +690,22 @@ func TestApply_PassesOverAFilePutAboveAPrune(t *testing.T) {
 	require.NoError(t, applyOn(context.Background(), memory, plan))
 	assert.Equal(t, "mine", string(memory.entries["old"].content))
 	assert.Equal(t, marked("1"), string(memory.entries["kept.go"].content), "the run went on to its writes")
+}
+
+// TestApply_PassesOverAnEmptyDirectoryAPruneRemoved holds a directory a pruned
+// file and a dropped path were both in, which the prune leaves empty and removes,
+// to being gone by the time the dropped path's turn comes, and an ancestor the
+// two leave empty together to going with the later.
+func TestApply_PassesOverAnEmptyDirectoryAPruneRemoved(t *testing.T) {
+	t.Parallel()
+	for _, kind := range volumes {
+		memory := newFakeMemoryVolume(kind.joins)
+		rootTracking(map[string]string{"lib/a/x.go": marked("0"), "LIB/a/gone/y.go": marked("0"), "lib/b/gone/z.go": marked("0")},
+			map[string]string{"lib/a/x.go": marked("0")})(t, memory)
+		memory.directory("lib/b")
+		require.NoError(t, applyOn(t.Context(), memory, plannedOver(t, memory, map[string]string{"new.go": "1"})), kind.name)
+		assert.Equal(t, []string{manifest.FileName, "new.go"}, slices.Sorted(maps.Keys(memory.entries)), kind.name)
+	}
 }
 
 // TestApply_RemovesTheEmptyDirectoriesOfDroppedPathsAtAWritesPath holds a

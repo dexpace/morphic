@@ -201,7 +201,8 @@ func TestApply_StopsSyncingDirtyDirectoriesAfterACancel(t *testing.T) {
 
 // TestApply_StopsPruningAbsentPathsAfterACancel holds applyPrunes and
 // removeEmptyFrom to stopping on the first Lstat over already-absent pruned
-// or dropped paths when a cancel arrives there.
+// paths, or over the empty directories of dropped ones, when a cancel arrives
+// there.
 func TestApply_StopsPruningAbsentPathsAfterACancel(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -230,7 +231,7 @@ func TestApply_StopsPruningAbsentPathsAfterACancel(t *testing.T) {
 			},
 		},
 		{
-			name: "absent dropped paths",
+			name: "empty directories of dropped paths",
 			setup: func(t *testing.T) (*fakeMemoryVolume, artifacts.WritePlan) {
 				t.Helper()
 				tracked := map[string]string{
@@ -238,7 +239,11 @@ func TestApply_StopsPruningAbsentPathsAfterACancel(t *testing.T) {
 				}
 				memory := newFakeMemoryVolume(false)
 				rootTracking(tracked, map[string]string{"kept.go": marked("1")})(t, memory)
+				for _, directory := range []string{"a", "b", "c"} {
+					memory.directory(directory)
+				}
 				plan := plannedOver(t, memory, map[string]string{"kept.go": "1"})
+				require.Equal(t, []string{"a", "b", "c"}, artifacts.Describe(plan).EmptyDirectories)
 				return memory, plan
 			},
 		},

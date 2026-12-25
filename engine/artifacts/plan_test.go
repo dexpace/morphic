@@ -25,14 +25,14 @@ import (
 
 // outcome is what a plan decides, read off its description and findings.
 type outcome struct {
-	Writes, Prunes, Dropped, Kept, Findings []string
-	Nothing                                 bool
+	Writes, Prunes, EmptyDirectories, Kept, Findings []string
+	Nothing                                          bool
 }
 
 // outcomeOf returns what a plan decided.
 func outcomeOf(described artifacts.Description, findings []string) outcome {
 	return outcome{
-		Writes: writtenPaths(described), Prunes: described.Prunes, Dropped: described.Dropped,
+		Writes: writtenPaths(described), Prunes: described.Prunes, EmptyDirectories: described.EmptyDirectories,
 		Kept: described.Edited, Findings: findings, Nothing: described.NoOp,
 	}
 }
@@ -254,10 +254,10 @@ func tableScenarios() []scenario {
 			want: outcome{Writes: []string{"docs"}, Findings: []string{firstGeneration}}},
 		{name: "a dropped path the disk no longer holds is dropped",
 			root: rootTracking(map[string]string{"a.go": one, "gone/b.go": one}, map[string]string{"a.go": one}),
-			held: generationHolding(map[string]string{"a.go": "1"}), want: outcome{Dropped: []string{"gone/b.go"}}},
+			held: generationHolding(map[string]string{"a.go": "1"}), want: outcome{}},
 		{name: "a dropped path under a file is dropped",
 			root: rootTracking(map[string]string{"docs/index": one}, map[string]string{"docs": "mine"}),
-			held: generationHolding(nil), want: outcome{Dropped: []string{"docs/index"}}},
+			held: generationHolding(nil), want: outcome{}},
 		{name: "a tree of directories becomes a file",
 			root: rootTracking(map[string]string{"docs/a/b.go": one}, map[string]string{"docs/a/b.go": one}),
 			held: generationHolding(map[string]string{"docs": "1"}),
@@ -268,21 +268,24 @@ func tableScenarios() []scenario {
 				rootTracking(map[string]string{"a/b/x.go": one}, nil)(t, memory)
 				memory.directory("a/b")
 			},
-			held: generationHolding(map[string]string{"a": "1"}), want: outcome{Writes: []string{"a"}, Dropped: []string{"a/b/x.go"}}},
+			held: generationHolding(map[string]string{"a": "1"}), want: outcome{Writes: []string{"a"}, EmptyDirectories: []string{"a/b"}}},
 		{name: "a file where the directories of a dropped path stand empty, the lowest gone",
 			root: func(t *testing.T, memory *fakeMemoryVolume) {
 				t.Helper()
 				rootTracking(map[string]string{"a/b/c/x.go": one}, nil)(t, memory)
 				memory.directory("a/b")
 			},
-			held: generationHolding(map[string]string{"a": "1"}), want: outcome{Writes: []string{"a"}, Dropped: []string{"a/b/c/x.go"}}},
+			held: generationHolding(map[string]string{"a": "1"}), want: outcome{Writes: []string{"a"}, EmptyDirectories: []string{"a/b"}}},
+		{name: "a directory a dropped path was in stays where it holds anything",
+			root: rootTracking(map[string]string{"lib/gone.go": one}, map[string]string{"lib/mine.txt": "mine"}),
+			held: generationHolding(nil), want: outcome{}},
 		{name: "an empty directory at an orphaned path is dropped",
 			root: func(t *testing.T, memory *fakeMemoryVolume) {
 				t.Helper()
 				rootTracking(map[string]string{"a.go": one}, nil)(t, memory)
 				memory.directory("a.go")
 			},
-			held: generationHolding(nil), want: outcome{Dropped: []string{"a.go"}}},
+			held: generationHolding(nil), want: outcome{EmptyDirectories: []string{"a.go"}}},
 	}
 }
 
@@ -331,7 +334,7 @@ func collidingScenarios() []scenario {
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "README.md"}, Nothing: true}},
 		{name: "an empty directory at a colliding path is removed",
 			root: func(_ *testing.T, memory *fakeMemoryVolume) { memory.directory("B.GO") }, held: generationHolding(map[string]string{"b.go": "1"}),
-			want: outcome{Writes: []string{"b.go"}, Dropped: []string{"B.GO"}, Findings: []string{firstGeneration}}},
+			want: outcome{Writes: []string{"b.go"}, EmptyDirectories: []string{"B.GO"}, Findings: []string{firstGeneration}}},
 		{name: "a directory holding anything at an orphaned colliding path is refused",
 			root: rootTracking(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt/notes.txt": "mine"}),
 			held: generationHolding(map[string]string{"SetUp.kt": "2"}),
@@ -346,7 +349,7 @@ func collidingScenarios() []scenario {
 				rootTracking(map[string]string{"Setup.kt": one}, map[string]string{"SetUp.kt": one})(t, memory)
 				memory.directory("Setup.kt")
 			},
-			held: generationHolding(map[string]string{"SetUp.kt": "1"}), want: outcome{Dropped: []string{"Setup.kt"}}},
+			held: generationHolding(map[string]string{"SetUp.kt": "1"}), want: outcome{EmptyDirectories: []string{"Setup.kt"}}},
 		{name: "an owner's edit beside an empty directory at a colliding path is kept",
 			root: func(t *testing.T, memory *fakeMemoryVolume) {
 				t.Helper()
@@ -354,7 +357,7 @@ func collidingScenarios() []scenario {
 				memory.directory("models/User.go")
 			},
 			held: generationHolding(map[string]string{"models/user.go": "1"}),
-			want: outcome{Kept: []string{"models/user.go"}, Dropped: []string{"models/User.go"}, Findings: []string{fileEdited + "models/user.go"}}},
+			want: outcome{Kept: []string{"models/user.go"}, EmptyDirectories: []string{"models/User.go"}, Findings: []string{fileEdited + "models/user.go"}}},
 		{name: "an owner's edit beside a directory holding anything at a colliding path is refused",
 			root: rootTracking(map[string]string{"user.go": one}, map[string]string{"user.go": "mine", "User.go/notes.txt": "mine"}),
 			held: generationHolding(map[string]string{"user.go": "1"}),
@@ -369,8 +372,8 @@ func collidingScenarios() []scenario {
 				rootTracking(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": one})(t, memory)
 				memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"SetUp.kt": {marked("2")}}))
 			},
-			held: generationHolding(nil), want: outcome{Prunes: []string{"Setup.kt"}, Dropped: []string{"SetUp.kt"}},
-			joined: &outcome{Prunes: []string{"SetUp.kt"}, Dropped: []string{"Setup.kt"}}},
+			held: generationHolding(nil), want: outcome{Prunes: []string{"Setup.kt"}},
+			joined: &outcome{Prunes: []string{"SetUp.kt"}}},
 		{name: "a file at one of two orphaned colliding paths is pruned and the held one written",
 			root: func(t *testing.T, memory *fakeMemoryVolume) {
 				t.Helper()
@@ -378,8 +381,8 @@ func collidingScenarios() []scenario {
 				memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"SETUP.kt": {marked("2")}}))
 			},
 			held:   generationHolding(map[string]string{"SetUp.kt": "3"}),
-			want:   outcome{Writes: []string{"SetUp.kt"}, Prunes: []string{"Setup.kt"}, Dropped: []string{"SETUP.kt"}},
-			joined: &outcome{Writes: []string{"SetUp.kt"}, Prunes: []string{"SETUP.kt"}, Dropped: []string{"Setup.kt"}}},
+			want:   outcome{Writes: []string{"SetUp.kt"}, Prunes: []string{"Setup.kt"}},
+			joined: &outcome{Writes: []string{"SetUp.kt"}, Prunes: []string{"SETUP.kt"}}},
 		{name: "an owner's directory at a colliding path of a held path is refused",
 			root: rootHolding(map[string]string{"B.GO/x": "mine"}), held: generationHolding(map[string]string{"b.go": "1"}),
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "b.go"}, Nothing: true}},
@@ -406,7 +409,7 @@ func collidingScenarios() []scenario {
 				memory.directory("Setup.kt")
 			},
 			held: generationHolding(map[string]string{"SetUp.kt": "2"}),
-			want: outcome{Writes: []string{"SetUp.kt"}, Dropped: []string{"Setup.kt"}}},
+			want: outcome{Writes: []string{"SetUp.kt"}, EmptyDirectories: []string{"Setup.kt"}}},
 		{name: "another normalization is the same name only where the volume answers with it",
 			root:   rootTracking(map[string]string{composed: one}, map[string]string{decomposed: one}),
 			held:   generationHolding(map[string]string{composed: "1"}),
@@ -434,6 +437,21 @@ func pendingTemporaryScenario() scenario {
 		held: generationHolding(map[string]string{"a.go": "1"}), want: outcome{}}
 }
 
+// assertRecordsWhatStands holds the manifest a plan writes to each path of its
+// generation and each tracked file kept as edited, every other path a manifest
+// tracked dropped from it.
+func assertRecordsWhatStands(t *testing.T, held emitters.Generation, described artifacts.Description) {
+	t.Helper()
+	standing := map[string]bool{}
+	for _, artifact := range held.Artifacts {
+		standing[artifact.Path] = true
+	}
+	for _, editedPath := range described.Edited {
+		standing[editedPath] = true
+	}
+	assert.Equal(t, slices.Sorted(maps.Keys(standing)), slices.Sorted(maps.Keys(manifestFiles(t, described.Manifest))))
+}
+
 func TestPlan_JudgesEachPathByTheRules(t *testing.T) {
 	t.Parallel()
 	for _, tc := range append(append(tableScenarios(), collidingScenarios()...), pendingTemporaryScenario()) {
@@ -450,6 +468,9 @@ func TestPlan_JudgesEachPathByTheRules(t *testing.T) {
 				got := outcomeOf(described, placed(findings))
 				if diff := cmp.Diff(want, got, cmpopts.EquateEmpty()); diff != "" {
 					t.Errorf("outcome (-want +got):\n%s", diff)
+				}
+				if !want.Nothing {
+					assertRecordsWhatStands(t, tc.held, described)
 				}
 			})
 		}

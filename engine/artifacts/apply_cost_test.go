@@ -153,15 +153,16 @@ func droppedPrefixPlan(t *testing.T, depth, count int, withEmptyDirectories bool
 		memory.directory(strings.TrimSuffix(prefix, "/"))
 	}
 	plan := plannedOver(t, memory, map[string]string{"kept.go": "1"})
-	require.Len(t, artifacts.Describe(plan).Dropped, count)
+	require.Len(t, manifestFiles(t, artifacts.Describe(plan).Manifest), 1, "every path under the prefix is dropped")
 	return memory, plan
 }
 
 // TestApply_CostIsLinearInDroppedPathsUnderADeepPrefix holds applying a plan
 // that drops many absent paths under one deep directory prefix to linear
-// allocations and bounded Lstat counts, whether the prefix is absent or holds
-// empty directories: walking every ancestor again for each dropped path grows
-// with count times depth. Not parallel: the count is the process's.
+// allocations and to one Lstat for each directory standing in it, whether the
+// prefix is absent or holds empty directories: walking the ancestors of each
+// dropped path grows with count times depth. Not parallel: the count is the
+// process's.
 func TestApply_CostIsLinearInDroppedPathsUnderADeepPrefix(t *testing.T) {
 	costtest.UseOneProcessor(t)
 	const depth, n = 64, 64
@@ -187,22 +188,32 @@ func TestApply_CostIsLinearInDroppedPathsUnderADeepPrefix(t *testing.T) {
 					next++
 				})
 				require.Equal(t, len(runs), next, "each run applies to a volume of its own")
-				assert.LessOrEqual(t, runs[0].calls["Lstat"], depth+size+8,
-					"Lstat calls dropping %d paths %d deep", size, depth)
+				var standing int
+				if tc.withEmptyDirectories {
+					standing = depth - 1
+				}
+				assert.LessOrEqual(t, runs[0].calls["Lstat"], standing+8, "Lstat calls dropping %d paths %d deep", size, depth)
 			}
 			costtest.AssertMarginalGrowth(t, sizes, byteCounts, "bytes allocated")
 		})
 	}
+}
 
-	const scaleBase = 32
-	scaleSizes := [3]int{scaleBase, 2 * scaleBase, 4 * scaleBase}
-	var lstatCounts [3]int
-	for i, size := range scaleSizes {
-		memory, plan := droppedPrefixPlan(t, size, size, false)
+// TestApply_LooksUpNoDirectoryOfAPathNothingStandsAt holds applying a plan that
+// drops 40 paths, each under directories of its own, to as many Lstat calls at 64
+// segments deep as at 128 and 256: each is a walk of its own on the disk, so
+// looking up every directory such a path names costs the square of its depth.
+func TestApply_LooksUpNoDirectoryOfAPathNothingStandsAt(t *testing.T) {
+	t.Parallel()
+	for _, depth := range []int{64, 128, 256} {
+		tracked := map[string]string{"kept.go": marked("1")}
+		for index := range 40 {
+			tracked[fmt.Sprintf("p%02d/", index)+strings.Repeat("a/", depth-2)+"f.go"] = marked("1")
+		}
+		memory := newFakeMemoryVolume(false).put("kept.go", marked("1")).put(manifest.FileName, manifestOf(t, tracked))
+		plan := plannedOver(t, memory, map[string]string{"kept.go": "1"})
+		planned := memory.calls["Lstat"]
 		require.NoError(t, applyOn(t.Context(), memory, plan))
-		lstatCounts[i] = memory.calls["Lstat"]
-		assert.LessOrEqual(t, lstatCounts[i], 2*size+8,
-			"Lstat calls dropping %d paths %d deep", size, size)
+		assert.LessOrEqual(t, memory.calls["Lstat"]-planned, 8, "%d segments deep", depth)
 	}
-	costtest.AssertMarginalGrowth(t, scaleSizes, lstatCounts, "Lstat calls")
 }

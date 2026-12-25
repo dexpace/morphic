@@ -238,7 +238,7 @@ func TestPlan_CostIsLinearInTrackedPathsFoldingAlike(t *testing.T) {
 		held := generationHolding(map[string]string{"kept.go": "1"})
 		counts[i] = costtest.FewestBytesAllocated(func() {
 			described, _ := planOn(t, memory, held)
-			require.Len(t, described.Dropped, count)
+			require.Len(t, manifestFiles(t, described.Manifest), 1, "every other path is dropped")
 		})
 	}
 	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
@@ -402,7 +402,7 @@ func TestPlan_AsksTheVolumeOnlyWhereAPathLeads(t *testing.T) {
 		}
 		memory.put(manifest.FileName, manifestOf(t, tracked))
 		described, _ := planOn(t, memory, generationHolding(map[string]string{"kept.go": "1"}))
-		require.Len(t, described.Dropped, count)
+		require.Len(t, manifestFiles(t, described.Manifest), 1, "every other path is dropped")
 		counts[i] = memory.calls["Lstat"]
 		assert.LessOrEqual(t, counts[i], count+3, "Lstat calls planning %d names in %d directories", count, count)
 	}
