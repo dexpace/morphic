@@ -54,21 +54,74 @@ func TestNightlyReport_QuotesOnlyWhatFailed(t *testing.T) {
 		name, failed, log string
 		says, omits       []string
 	}{
-		{name: "one test of a verbose run", failed: "interrupted",
-			log: "=== RUN   TestA\n=== RUN   TestA/one\n    a_test.go:1: a run cut: 8 times\n=== RUN   TestA/two\n    a_test.go:2: a file is lost\n" +
-				"=== NAME  TestA/one\n    a_test.go:3: 12 sequences\n--- FAIL: TestA (0.00s)\n    --- PASS: TestA/one (0.00s)\n    --- FAIL: TestA/two (0.00s)\n" +
-				"FAIL\ninterrupted: go test failed\n",
-			says:  []string{quoted, "a_test.go:2: a file is lost", "--- FAIL: TestA (0.00s)", "interrupted: go test failed"},
-			omits: []string{"a_test.go:1", "a_test.go:3"}},
-		{name: "a verbose run whose test skipped", failed: "interrupted",
-			log:   "=== RUN   TestA\n    a_test.go:1: a run cut: 8 times\n--- PASS: TestA (0.00s)\nPASS\ninterrupted: TestB did not run and pass\n",
-			says:  []string{quoted, "interrupted: TestB did not run and pass"},
+		{name: "one test of a verbose run", failed: "interrupted", log: `=== RUN   TestA
+=== RUN   TestA/one
+=== PAUSE TestA/one
+=== RUN   TestA/two
+=== PAUSE TestA/two
+=== CONT  TestA/one
+=== CONT  TestA/two
+    a_test.go:14: a run cut: 8 times
+    a_test.go:16: a file is lost
+=== NAME  TestA/one
+    a_test.go:11: 12 sequences
+--- FAIL: TestA (0.00s)
+    --- PASS: TestA/one (0.00s)
+    --- FAIL: TestA/two (0.00s)
+FAIL
+FAIL	example	0.002s
+FAIL
+interrupted: go test failed
+`,
+			says:  []string{quoted, "a_test.go:16: a file is lost", "--- FAIL: TestA (0.00s)", "interrupted: go test failed"},
+			omits: []string{"12 sequences"}},
+		{name: "a verbose run one test skipped", failed: "interrupted", log: `=== RUN   TestB
+    a_test.go:23: 4 sequences
+--- PASS: TestB (0.00s)
+=== RUN   TestC
+    a_test.go:25: swept with -full alone
+--- SKIP: TestC (0.00s)
+PASS
+ok  	example	0.002s
+interrupted: TestC did not run and pass
+`,
+			says:  []string{quoted, "interrupted: TestC did not run and pass"},
 			omits: []string{"a_test.go"}},
-		{name: "a verbose run past its timeout", failed: "interrupted",
-			log: "=== RUN   TestA\n=== RUN   TestB\n=== CONT  TestA\n    a_test.go:2: a file is lost\n=== CONT  TestB\n    a_test.go:1: 12 sequences\n" +
-				"--- PASS: TestB (0.00s)\npanic: test timed out after 4s\nFAIL\ninterrupted: go test failed\n",
-			says:  []string{quoted, "a_test.go:2: a file is lost", "panic: test timed out after 4s"},
-			omits: []string{"a_test.go:1"}},
+		{name: "a verbose run past its timeout, a test passed last", failed: "interrupted", log: `=== RUN   TestA
+=== PAUSE TestA
+=== RUN   TestB
+=== PAUSE TestB
+=== CONT  TestA
+    a_test.go:7: a file is lost
+=== CONT  TestB
+    a_test.go:16: 12 sequences
+--- PASS: TestB (0.09s)
+panic: test timed out after 3s
+	running tests:
+		TestA (3s)
+FAIL	example	3.008s
+FAIL
+interrupted: go test failed
+`,
+			says:  []string{quoted, "a_test.go:7: a file is lost", "panic: test timed out after 3s"},
+			omits: []string{"12 sequences"}},
+		{name: "a verbose run past its timeout under one parent, which leaves no subtest a result", failed: "interrupted", log: `=== RUN   TestA
+=== RUN   TestA/one
+=== PAUSE TestA/one
+=== RUN   TestA/two
+=== PAUSE TestA/two
+=== CONT  TestA/one
+    a_test.go:11: 12 sequences
+=== CONT  TestA/two
+    a_test.go:16: a file is lost
+panic: test timed out after 3s
+	running tests:
+		TestA/two (3s)
+FAIL	example	3.008s
+FAIL
+interrupted: go test failed
+`,
+			says: []string{quoted, "12 sequences", "a_test.go:16: a file is lost", "panic: test timed out after 3s"}},
 		{name: "a verbose run the step stopped", failed: "interrupted", log: "=== RUN   TestA\n    a_test.go:2: a file is lost\n",
 			says: []string{quoted, "a_test.go:2: a file is lost"}},
 		{name: "a run the step stopped before it said anything", failed: "interrupted", log: "=== RUN   TestA\n",
