@@ -188,7 +188,8 @@ func (t *prunedTree) blocksWrite(written resolution) bool {
 
 // ancestorDirectory is a directory generated paths pass through on the
 // post-prune tree: its listing, nil where nothing it holds stays there, and
-// the storedPath of what blocks every path through it, "" for nothing.
+// the storedPath of what blocks every path through it, "" for nothing, beside
+// which there is no listing.
 type ancestorDirectory struct {
 	listing      *listing
 	blockingPath string
@@ -235,7 +236,7 @@ func sharedDirectories(one, other string) int {
 // childDirectory returns the directory segment names in holder, checking every
 // entry of holder that folds as it does and is not canonically equivalent.
 func (t *prunedTree) childDirectory(fold segmentFolder, holder ancestorDirectory, segment string) ancestorDirectory {
-	if holder.listing == nil || holder.blockingPath != "" {
+	if holder.listing == nil {
 		return holder
 	}
 	own, isListed := holder.listing.lookup(segment)
