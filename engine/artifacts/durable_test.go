@@ -275,7 +275,7 @@ func TestApply_MakesEachRecordDurableBeforeWhatItRecords(t *testing.T) {
 			powered := newFakePowerVolume(t, memory)
 			open := func(string) (artifacts.Volume, error) { return powered, nil }
 
-			require.NoError(t, artifacts.ApplyOn(context.Background(), open, refuseToCreate, plan))
+			require.NoError(t, artifacts.ApplyOn(t.Context(), open, refuseToCreate, plan))
 			assert.True(t, powered.durable[manifest.FileName], "the manifest is durable once applied")
 			assert.Empty(t, powered.unsynced, "nothing is left unsynced")
 		})
@@ -346,8 +346,8 @@ func TestApply_LeavesNoPendingManifestAPowerLossBringsBack(t *testing.T) {
 // finishes with nothing of its owner's lost.
 func TestApply_PassesOverADirectoryGoneBeforeItIsSynced(t *testing.T) {
 	t.Parallel()
-	for name, replaced := range map[string]bool{"gone": false, "a file in its place": true} {
-		t.Run(name, func(t *testing.T) {
+	for state, replaced := range map[string]bool{"gone": false, "a file in its place": true} {
+		t.Run(state, func(t *testing.T) {
 			t.Parallel()
 			memory := newFakeMemoryVolume(false).put("lib/a.go", marked("0"))
 			memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"lib/a.go": {marked("0")}}))
@@ -389,12 +389,12 @@ func TestApply_WritesNothingWhereItCannotSyncWhatItRead(t *testing.T) {
 	require.Equal(t, []string{".", "lib"}, artifacts.Describe(plan).SyncBeforePending)
 
 	memory.calls, memory.fail = map[string]int{}, map[string]int{"Sync": 1}
-	err := applyOn(context.Background(), memory, plan)
+	err := applyOn(t.Context(), memory, plan)
 	require.ErrorIs(t, err, errInjected)
 	assert.ErrorContains(t, err, `sync ".": `)
 	assert.Equal(t, earlier, string(memory.entries[manifest.PendingName].content), "the earlier pending manifest stays")
 
 	memory.fail = map[string]int{}
-	require.NoError(t, applyOn(context.Background(), memory, plannedOver(t, memory, map[string]string{"lib/a.go": "1"})))
+	require.NoError(t, applyOn(t.Context(), memory, plannedOver(t, memory, map[string]string{"lib/a.go": "1"})))
 	assert.Equal(t, map[string]string{"lib/a.go": digestOf(marked("1"))}, manifestFiles(t, memory.entries[manifest.FileName].content))
 }

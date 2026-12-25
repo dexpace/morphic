@@ -134,7 +134,7 @@ func TestPlan_StopsReadingAFileWithinAChunkOfACancel(t *testing.T) {
 	t.Parallel()
 	held := generationHolding(map[string]string{"a.go": "1"})
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	planning := &stubCancellingVolume{fakeMemoryVolume: newFakeMemoryVolume(false).put("a.go", marked("0")), cancel: cancel}
 	open := func(string) (artifacts.Volume, error) { return planning, nil }
@@ -144,7 +144,7 @@ func TestPlan_StopsReadingAFileWithinAChunkOfACancel(t *testing.T) {
 
 	memory := newFakeMemoryVolume(false).put("a.go", marked("0")).put(manifest.FileName, manifestOf(t, map[string]string{"a.go": marked("0")}))
 	plan := plannedOver(t, memory, map[string]string{"a.go": "1"})
-	ctx, cancel = context.WithCancel(context.Background())
+	ctx, cancel = context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	applying := &stubCancellingVolume{fakeMemoryVolume: memory, cancel: cancel}
 	err = artifacts.ApplyOn(ctx, func(string) (artifacts.Volume, error) { return applying, nil }, refuseToCreate, plan)
@@ -164,7 +164,7 @@ func TestPlan_ListsNoDirectoryAfterACancel(t *testing.T) {
 		files[fmt.Sprintf("d%03d/a.go", number)] = "1"
 		memory.put(fmt.Sprintf("d%03d/a.go", number), marked("0"))
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	listing, listed := cancelledAt(memory, cancel, func(method, _ string) bool { return method == "ReadDir" })
 	_, _, err := artifacts.PlanOn(ctx, listing.opener(), testRoot, generationHolding(files), inputs)

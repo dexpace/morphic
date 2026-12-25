@@ -238,12 +238,12 @@ func TestPlan_TakesALeftoverOnlyBesideAPathThePendingManifestRecords(t *testing.
 		memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {one}}))
 		memory.put(manifest.TemporaryName, "half a wri").put(saved, "mine")
 		var opened []string
-		hooked := &stubHookedVolume{fakeMemoryVolume: memory, before: func(method, name string) {
+		recording := &stubHookedVolume{fakeMemoryVolume: memory, before: func(method, name string) {
 			if method == "Open" && filepath.Base(name) == manifest.TemporaryName {
 				opened = append(opened, name)
 			}
 		}}
-		planned, findings, err := artifacts.PlanOn(t.Context(), hooked.opener(), testRoot, generationHolding(map[string]string{"a.go": "2", "lib/b.go": "1"}), inputs)
+		planned, findings, err := artifacts.PlanOn(t.Context(), recording.opener(), testRoot, generationHolding(map[string]string{"a.go": "2", "lib/b.go": "1"}), inputs)
 		require.NoError(t, err, kind.name)
 		assert.Equal(t, []string{wouldOverwrite + saved}, placed(findings), kind.name)
 		assert.Equal(t, []string{manifest.TemporaryName}, opened, "%s: its owner's file is not read", kind.name)

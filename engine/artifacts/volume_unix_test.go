@@ -6,7 +6,6 @@
 package artifacts_test
 
 import (
-	"context"
 	"io"
 	"net"
 	"os"
@@ -119,7 +118,7 @@ func TestPlan_OnDiskRefusesAFIFOSwappedInAtAListedFile(t *testing.T) {
 		}
 		return &stubFIFOSwappingVolume{Volume: opened, testingT: t, root: root, name: "a.go"}, nil
 	}
-	_, findings, err := artifacts.PlanOn(context.Background(), open, directory, generationHolding(map[string]string{"a.go": "1"}), inputs)
+	_, findings, err := artifacts.PlanOn(t.Context(), open, directory, generationHolding(map[string]string{"a.go": "1"}), inputs)
 	require.ErrorContains(t, err, `"a.go": it is no regular file by the time it is read`)
 	assert.Nil(t, findings)
 }

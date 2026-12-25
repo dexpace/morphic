@@ -4,7 +4,6 @@
 package artifacts_test
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
@@ -40,7 +39,7 @@ func TestPlan_RecordsAPendingManifestNoCutGrows(t *testing.T) {
 			for run := range runs {
 				plan := plannedOver(t, memory, held(run))
 				memory.cut = memory.operations + 3 + run%2
-				require.ErrorIs(t, applyOn(context.Background(), memory, plan), errCut, name)
+				require.ErrorIs(t, applyOn(t.Context(), memory, plan), errCut, name)
 				require.True(t, memory.pendingLanded, name)
 				memory.pendingLanded = false
 			}
@@ -51,7 +50,7 @@ func TestPlan_RecordsAPendingManifestNoCutGrows(t *testing.T) {
 			}
 
 			memory.cut = 0
-			require.NoError(t, applyOn(context.Background(), memory, plannedOver(t, memory, held(runs))), name)
+			require.NoError(t, applyOn(t.Context(), memory, plannedOver(t, memory, held(runs))), name)
 			_, err = memory.resolve(manifest.PendingName)
 			require.Error(t, err, "%s: the finished run recovers the root", name)
 			assert.Len(t, manifestFiles(t, memory.entries[manifest.FileName].content), files, name)

@@ -73,7 +73,7 @@ func (r *diskRuns) run(t *testing.T, start *fakeMemoryVolume, index int, held mo
 	directory := filepath.Join(r.base, strconv.Itoa(r.made))
 	writeDiskTree(t, directory, start)
 	generation, given := held.generationOf()
-	planned, findings, err := artifacts.Plan(context.Background(), directory, generation, given)
+	planned, findings, err := artifacts.Plan(t.Context(), directory, generation, given)
 	require.NoError(t, err)
 	ran := sweepRun{plan: modelPlan{Description: artifacts.Describe(planned)}}
 	ran.plan.refused = slices.ContainsFunc(findings, func(finding ir.Diagnostic) bool { return finding.Severity == ir.SeverityError })
@@ -86,7 +86,7 @@ func (r *diskRuns) run(t *testing.T, start *fakeMemoryVolume, index int, held mo
 			return recording, openErr
 		}
 		ran.status = statusDone
-		if err = artifacts.ApplyOn(context.Background(), open, artifacts.CreateRoot, planned); err != nil {
+		if err = artifacts.ApplyOn(t.Context(), open, artifacts.CreateRoot, planned); err != nil {
 			ran.status = statusFailed + ": " + err.Error()
 			if errors.Is(err, artifacts.ErrRootChanged) {
 				ran.status = statusMoved

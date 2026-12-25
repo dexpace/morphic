@@ -174,7 +174,7 @@ func tableScenarios() []scenario {
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "a.json"}, Nothing: true}},
 		{name: "a file that can hold no comment is written and pruned by its digest",
 			root: rootTracking(map[string]string{"a.json": "{}", "b.json": "[]"}, map[string]string{"a.json": "{}", "b.json": "[]"}),
-			held: generationHolding(map[string]string{"a.json": "{\"a\": 1}"}, "a.json"),
+			held: generationHolding(map[string]string{"a.json": `{"a": 1}`}, "a.json"),
 			want: outcome{Writes: []string{"a.json"}, Prunes: []string{"b.json"}}},
 		{name: "an unmarked untracked file is refused", root: rootHolding(map[string]string{"a.go": "mine"}),
 			held: generationHolding(map[string]string{"a.go": "1"}),
@@ -483,7 +483,7 @@ func interruptedRename(edited string) func(*testing.T, *fakeMemoryVolume) {
 func pendingTemporaryScenario() scenario {
 	one := marked("1")
 	return scenario{name: "a file at the pending manifest's temporary name is work",
-		root: rootTracking(map[string]string{"a.go": one}, map[string]string{"a.go": one, manifest.PendingTemporaryName: "{\"sche"}),
+		root: rootTracking(map[string]string{"a.go": one}, map[string]string{"a.go": one, manifest.PendingTemporaryName: `{"sche`}),
 		held: generationHolding(map[string]string{"a.go": "1"}), want: outcome{}}
 }
 
@@ -599,7 +599,7 @@ func TestPlan_ReadsInOneOrderOnEveryRun(t *testing.T) {
 			open := func(string) (artifacts.Volume, error) {
 				return spyReadVolume{fakeMemoryVolume: memory, reads: &reads}, nil
 			}
-			_, _, err := artifacts.PlanOn(context.Background(), open, testRoot, generationHolding(nil), inputs)
+			_, _, err := artifacts.PlanOn(t.Context(), open, testRoot, generationHolding(nil), inputs)
 			require.NoError(t, err)
 			return reads
 		}
@@ -620,18 +620,18 @@ func TestPlan_QuotesALongRootByItsTail(t *testing.T) {
 	tail := `"…` + strings.Repeat("é", 48) + `/sdk/typescript"`
 	memory := newFakeMemoryVolume(false).put("a.go", "mine")
 
-	plan, findings, err := artifacts.PlanOn(context.Background(), memory.opener(), long, generationHolding(map[string]string{"b.go": "1"}), inputs)
+	plan, findings, err := artifacts.PlanOn(t.Context(), memory.opener(), long, generationHolding(map[string]string{"b.go": "1"}), inputs)
 	require.NoError(t, err)
 	require.Len(t, findings, 1)
-	assert.Equal(t, "the output root "+tail+" holds no manifest, so target \"go\" generates there for the first time",
+	assert.Equal(t, "the output root "+tail+` holds no manifest, so target "go" generates there for the first time`,
 		findings[0].Message)
 
 	memory.put("b.go", "mine")
-	err = artifacts.ApplyOn(context.Background(), memory.opener(), refuseToCreate, plan)
+	err = artifacts.ApplyOn(t.Context(), memory.opener(), refuseToCreate, plan)
 	require.ErrorIs(t, err, artifacts.ErrRootChanged)
 	assert.ErrorContains(t, err, `apply "go" under `+tail+": ")
 
-	_, findings, err = artifacts.PlanOn(context.Background(), memory.opener(), long+"/\xff", generationHolding(map[string]string{"b.go": "1"}), inputs)
+	_, findings, err = artifacts.PlanOn(t.Context(), memory.opener(), long+"/\xff", generationHolding(map[string]string{"b.go": "1"}), inputs)
 	require.NoError(t, err)
 	require.NotEmpty(t, findings)
 	assert.Contains(t, findings[0].Message, `/sdk/typescript/\xff"`, "a byte that is no UTF-8 stays itself")

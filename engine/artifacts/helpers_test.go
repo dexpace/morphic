@@ -4,7 +4,6 @@
 package artifacts_test
 
 import (
-	"context"
 	"maps"
 	"slices"
 	"strconv"
@@ -103,7 +102,7 @@ func pendingOf(t *testing.T, known map[string][]string) string {
 // planOn plans held over memory, failing t on a Go error.
 func planOn(t *testing.T, memory *fakeMemoryVolume, held emitters.Generation) (artifacts.Description, []ir.Diagnostic) {
 	t.Helper()
-	planned, findings, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, held, inputs)
+	planned, findings, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot, held, inputs)
 	require.NoError(t, err)
 	return artifacts.Describe(planned), findings
 }

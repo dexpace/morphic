@@ -4,7 +4,6 @@
 package artifacts_test
 
 import (
-	"context"
 	"encoding/json/v2"
 	"errors"
 	"flag"
@@ -295,14 +294,14 @@ func runModel(t *testing.T, memory *fakeMemoryVolume, held modelGeneration, cut 
 	t.Helper()
 	memory.operations, memory.cut, memory.pendingLanded = 0, cut, false
 	generation, given := held.generationOf()
-	planned, findings, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, generation, given)
+	planned, findings, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot, generation, given)
 	require.NoError(t, err)
 	read := modelPlan{Description: artifacts.Describe(planned)}
 	read.refused = slices.ContainsFunc(findings, func(finding ir.Diagnostic) bool { return finding.Severity == ir.SeverityError })
 	if read.refused {
 		return statusRefused, read
 	}
-	err = artifacts.ApplyOn(context.Background(), memory.opener(), refuseToCreate, planned)
+	err = artifacts.ApplyOn(t.Context(), memory.opener(), refuseToCreate, planned)
 	memory.cut = 0
 	switch {
 	case err == nil:

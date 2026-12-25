@@ -4,7 +4,6 @@
 package artifacts_test
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -48,7 +47,7 @@ func trackingRoot(t *testing.T, depth, width, count int) *fakeMemoryVolume {
 func orphaningPlanBytes(t *testing.T, memory *fakeMemoryVolume) uint64 {
 	t.Helper()
 	return costtest.FewestBytesAllocated(func() {
-		_, _, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, generationHolding(map[string]string{"kept.go": "1"}), inputs)
+		_, _, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot, generationHolding(map[string]string{"kept.go": "1"}), inputs)
 		require.NoError(t, err)
 	})
 }
@@ -132,7 +131,7 @@ func regeneratedChain(t *testing.T, depth, width, files int) (uint64, int) {
 	require.NoError(t, opened.Close())
 	generated := generationHolding(held)
 	return costtest.FewestBytesAllocated(func() {
-		planned, _, planErr := artifacts.Plan(context.Background(), directory, generated, inputs)
+		planned, _, planErr := artifacts.Plan(t.Context(), directory, generated, inputs)
 		require.NoError(t, planErr)
 		require.True(t, artifacts.Describe(planned).NoOp)
 	}), len(chain) + len("f000.go")
@@ -423,12 +422,12 @@ func TestPlan_AsksForADirectorysNameOnce(t *testing.T) {
 		}
 		memory.put(manifest.FileName, manifestOf(t, tracked))
 		var asked int
-		hooked := &stubHookedVolume{fakeMemoryVolume: memory, before: func(method, name string) {
+		counting := &stubHookedVolume{fakeMemoryVolume: memory, before: func(method, name string) {
 			if method == "Lstat" && name == "LIB" {
 				asked++
 			}
 		}}
-		_, _, err := artifacts.PlanOn(t.Context(), hooked.opener(), testRoot, generationHolding(map[string]string{"kept.go": "1"}), inputs)
+		_, _, err := artifacts.PlanOn(t.Context(), counting.opener(), testRoot, generationHolding(map[string]string{"kept.go": "1"}), inputs)
 		require.NoError(t, err, kind.name)
 		assert.Equal(t, 1, asked, kind.name)
 	}

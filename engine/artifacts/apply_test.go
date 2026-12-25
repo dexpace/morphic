@@ -26,7 +26,7 @@ import (
 // plannedOver plans held over memory, failing t on a Go error.
 func plannedOver(t *testing.T, memory *fakeMemoryVolume, held map[string]string) artifacts.WritePlan {
 	t.Helper()
-	plan, _, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, generationHolding(held), inputs)
+	plan, _, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot, generationHolding(held), inputs)
 	require.NoError(t, err)
 	return plan
 }
@@ -64,7 +64,7 @@ func TestApply_CarriesOutEveryStep(t *testing.T) {
 	memory := busyRoot(t)
 	plan := plannedOver(t, memory, busyGeneration())
 	closed := memory.calls["Close"]
-	require.NoError(t, applyOn(context.Background(), memory, plan))
+	require.NoError(t, applyOn(t.Context(), memory, plan))
 	assert.Equal(t, closed+1, memory.calls["Close"], "a finished run closes the root it opened")
 
 	want := map[string]string{
@@ -84,7 +84,7 @@ func TestApply_CarriesOutEveryStep(t *testing.T) {
 	again := plannedOver(t, memory, busyGeneration())
 	assert.True(t, artifacts.Describe(again).NoOp, "the run after it does nothing")
 	memory.operations = 0
-	require.NoError(t, applyOn(context.Background(), memory, again))
+	require.NoError(t, applyOn(t.Context(), memory, again))
 	assert.Zero(t, memory.operations, "a plan that changes nothing does nothing")
 }
 
@@ -129,8 +129,8 @@ func TestApply_RefusesWhatOnlyPlanBuilds(t *testing.T) {
 	plan := plannedOver(t, memory, map[string]string{"a.go": "1"})
 
 	require.ErrorContains(t, artifacts.ApplyOn(nilContext(), memory.opener(), refuseToCreate, plan), "nil context")
-	require.ErrorContains(t, applyOn(context.Background(), memory, artifacts.WritePlan{}), "zero WritePlan")
-	done, cancel := context.WithCancel(context.Background())
+	require.ErrorContains(t, applyOn(t.Context(), memory, artifacts.WritePlan{}), "zero WritePlan")
+	done, cancel := context.WithCancel(t.Context())
 	cancel()
 	require.ErrorIs(t, applyOn(done, memory, plan), context.Canceled)
 	assert.Zero(t, memory.operations)
@@ -142,10 +142,10 @@ func nilContext() context.Context { return nil }
 func TestApply_DoesNothingForARefusedPlan(t *testing.T) {
 	t.Parallel()
 	memory := newFakeMemoryVolume(false).put("a.go", "mine")
-	plan, findings, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, generationHolding(map[string]string{"a.go": "1"}), inputs)
+	plan, findings, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot, generationHolding(map[string]string{"a.go": "1"}), inputs)
 	require.NoError(t, err)
 	require.Equal(t, []string{artifacts.CodeFirstGeneration, artifacts.CodeArtifactWouldOverwrite + " a.go"}, placed(findings))
-	require.NoError(t, applyOn(context.Background(), memory, plan))
+	require.NoError(t, applyOn(t.Context(), memory, plan))
 	assert.Zero(t, memory.operations)
 	assert.Equal(t, "mine", string(memory.entries["a.go"].content))
 }
@@ -174,7 +174,7 @@ func TestApply_RefusesARootChangedSinceItsPlan(t *testing.T) {
 			plan := plannedOver(t, memory, busyGeneration())
 			change(memory)
 			before, closed := memory.key(), memory.calls["Close"]
-			err := applyOn(context.Background(), memory, plan)
+			err := applyOn(t.Context(), memory, plan)
 			require.ErrorIs(t, err, artifacts.ErrRootChanged)
 			assert.Equal(t, before, memory.key(), "step 1 writes nothing")
 			assert.Equal(t, closed+1, memory.calls["Close"], "a refused run closes the root it opened")
@@ -189,19 +189,19 @@ func TestApply_RefusesARootChangedSinceItsPlan(t *testing.T) {
 func TestApply_RefusesAReservedFileRewrittenSinceItsPlan(t *testing.T) {
 	t.Parallel()
 	recorded := map[string][]string{"kept.go": {marked("0")}}
-	for name, rewritten := range map[string]string{
+	for name, content := range map[string]string{
 		manifest.FileName: manifestOf(t, nil), manifest.PendingName: pendingOf(t, nil), manifest.PendingTemporaryName: "mine",
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			memory := busyRoot(t).put(manifest.PendingName, pendingOf(t, recorded))
 			plan := plannedOver(t, memory, busyGeneration())
-			memory.put(name, rewritten)
+			memory.put(name, content)
 			err := applyOn(t.Context(), memory, plan)
 			require.ErrorIs(t, err, artifacts.ErrRootChanged)
 			require.ErrorContains(t, err, strconv.Quote(name)+" no longer holds what was read there")
 			assert.Zero(t, memory.operations, "step 1 writes nothing")
-			assert.Equal(t, rewritten, string(memory.entries[name].content))
+			assert.Equal(t, content, string(memory.entries[name].content))
 		})
 	}
 }
@@ -217,14 +217,14 @@ func TestApply_KeepsAFileSavedAtATemporaryNameSinceItsPlan(t *testing.T) {
 		memory := newFakeMemoryVolume(kind.joins)
 		plan := plannedOver(t, memory, map[string]string{"f.txt": "1"})
 		memory.put(manifest.TemporaryName, "mine")
-		require.ErrorIs(t, applyOn(context.Background(), memory, plan), artifacts.ErrRootChanged, kind.name)
+		require.ErrorIs(t, applyOn(t.Context(), memory, plan), artifacts.ErrRootChanged, kind.name)
 		assert.Zero(t, memory.operations, kind.name)
 
 		require.True(t, plannedOver(t, memory, map[string]string{"f.txt": "1"}).Refused(), kind.name)
 		assert.Equal(t, "mine", string(memory.entries[manifest.TemporaryName].content), kind.name)
 
 		delete(memory.entries, manifest.TemporaryName)
-		require.NoError(t, applyOn(context.Background(), memory, plannedOver(t, memory, map[string]string{"f.txt": "1"})), kind.name)
+		require.NoError(t, applyOn(t.Context(), memory, plannedOver(t, memory, map[string]string{"f.txt": "1"})), kind.name)
 		assert.Equal(t, marked("1"), string(memory.entries["f.txt"].content), kind.name)
 	}
 }
@@ -241,7 +241,7 @@ func TestApply_RefusesACollidingDirectoryGoneSinceItsPlan(t *testing.T) {
 	require.Contains(t, artifacts.Describe(plan).EmptyDirectories, "New", "the plan removes the empty directory")
 	delete(memory.entries, "New")
 
-	err := applyOn(context.Background(), memory, plan)
+	err := applyOn(t.Context(), memory, plan)
 	require.ErrorIs(t, err, artifacts.ErrRootChanged)
 	assert.ErrorContains(t, err, `entry at "New", colliding with a planned path, changed since`)
 	assert.Zero(t, memory.operations, "step 1 writes nothing")
@@ -264,7 +264,7 @@ func TestApply_NamesTheFirstCollidingPathChangedSinceItsPlan(t *testing.T) {
 		for _, colliding := range []string{"OLD", "NEW", "Kept.go", "Dropped", "DOCS"} {
 			memory.put(colliding, "mine")
 		}
-		err := applyOn(context.Background(), memory, plan)
+		err := applyOn(t.Context(), memory, plan)
 		require.ErrorIs(t, err, artifacts.ErrRootChanged)
 		require.ErrorContains(t, err, `entry at "DOCS", colliding with a planned path, changed since`)
 	}
@@ -299,7 +299,7 @@ func TestApply_NamesTheFirstChangedOfEntriesFoldingAlike(t *testing.T) {
 			for _, file := range tc.files {
 				memory.put(file, "mine")
 			}
-			err := applyOn(context.Background(), memory, plan)
+			err := applyOn(t.Context(), memory, plan)
 			require.ErrorIs(t, err, artifacts.ErrRootChanged)
 			assert.ErrorContains(t, err, "entry at "+strconv.Quote(tc.named)+", colliding with a planned path, changed since")
 		})
@@ -339,7 +339,7 @@ func TestApply_NamesTheFirstPathInByteOrder(t *testing.T) {
 				plan := plannedOver(t, memory, held)
 				memory.calls = map[string]int{}
 				tc.fault(memory)
-				require.ErrorContains(t, applyOn(context.Background(), memory, plan), tc.want)
+				require.ErrorContains(t, applyOn(t.Context(), memory, plan), tc.want)
 			}
 		})
 	}
@@ -349,11 +349,11 @@ func TestApply_RefusesContentChangedSinceItsPlan(t *testing.T) {
 	t.Parallel()
 	memory := newFakeMemoryVolume(false)
 	held := generationHolding(map[string]string{"a.go": "1"})
-	plan, _, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, held, inputs)
+	plan, _, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot, held, inputs)
 	require.NoError(t, err)
 	held.Artifacts[0].Content[len(held.Artifacts[0].Content)-1] = '2'
 
-	err = applyOn(context.Background(), memory, plan)
+	err = applyOn(t.Context(), memory, plan)
 	require.ErrorContains(t, err, `the content of "a.go" changed since its write was planned`)
 	require.NotErrorIs(t, err, artifacts.ErrRootChanged)
 	assert.Zero(t, memory.operations)
@@ -367,13 +367,13 @@ func TestApply_WritesContentWhoseDigestHolds(t *testing.T) {
 	memory := newFakeMemoryVolume(false)
 	held := emitters.Generation{Target: testTarget, Configuration: emitters.Configuration{Version: 1, Canonical: "{}"},
 		Artifacts: []emitters.Artifact{{Path: "a.txt", Content: []byte("x\r\n"), Header: emitters.HeaderNone}}}
-	plan, _, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, held, inputs)
+	plan, _, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot, held, inputs)
 	require.NoError(t, err)
 	copy(held.Artifacts[0].Content, "x\n\n")
 
-	require.NoError(t, applyOn(context.Background(), memory, plan))
+	require.NoError(t, applyOn(t.Context(), memory, plan))
 	assert.Equal(t, "x\n\n", string(memory.entries["a.txt"].content))
-	again, _, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, held, inputs)
+	again, _, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot, held, inputs)
 	require.NoError(t, err)
 	assert.True(t, artifacts.Describe(again).NoOp)
 }
@@ -412,7 +412,7 @@ func TestApply_RefusesWhatStandsInAWritesWayByThen(t *testing.T) {
 				tc.between(memory)
 			}
 			memory.afterOperation = tc.after
-			err := applyOn(context.Background(), memory, plan)
+			err := applyOn(t.Context(), memory, plan)
 			require.ErrorIs(t, err, artifacts.ErrRootChanged)
 			assert.ErrorContains(t, err, tc.says)
 			if tc.between != nil {
@@ -439,7 +439,7 @@ func TestApply_PassesOverWhatAnOwnerDidBetweenItsOperations(t *testing.T) {
 			current.afterOperation = nil
 		}
 	}
-	require.NoError(t, applyOn(context.Background(), memory, plan))
+	require.NoError(t, applyOn(t.Context(), memory, plan))
 	_, err := memory.resolve("old")
 	require.ErrorIs(t, err, fs.ErrNotExist, "the walk passed over a directory already gone")
 	_, err = memory.resolve("dropped/x.go/sub")
@@ -454,7 +454,7 @@ func TestApply_PassesOverWhatAnOwnerDidBetweenItsOperations(t *testing.T) {
 			current.afterOperation = nil
 		}
 	}
-	require.NoError(t, applyOn(context.Background(), replaced, plan))
+	require.NoError(t, applyOn(t.Context(), replaced, plan))
 	assert.Equal(t, "mine", string(replaced.entries["old/deep"].content), "a file standing where a directory was ends the walk")
 
 	saved := busyRoot(t)
@@ -466,7 +466,7 @@ func TestApply_PassesOverWhatAnOwnerDidBetweenItsOperations(t *testing.T) {
 			current.afterOperation = nil
 		}
 	}
-	require.NoError(t, applyOn(context.Background(), saved, plan))
+	require.NoError(t, applyOn(t.Context(), saved, plan))
 	assert.Equal(t, "mine", string(saved.entries["dropped/x.go"].content), "a file saved at a dropped path is no directory to remove")
 
 	linked := busyRoot(t)
@@ -478,7 +478,7 @@ func TestApply_PassesOverWhatAnOwnerDidBetweenItsOperations(t *testing.T) {
 			current.afterOperation = nil
 		}
 	}
-	require.NoError(t, applyOn(context.Background(), linked, plan))
+	require.NoError(t, applyOn(t.Context(), linked, plan))
 	assert.Equal(t, fs.ModeSymlink, linked.entries["old/deep/gone.go"].mode, "a symlink put at a pruned path is its owner's")
 
 	deleted := busyRoot(t)
@@ -489,7 +489,7 @@ func TestApply_PassesOverWhatAnOwnerDidBetweenItsOperations(t *testing.T) {
 			current.afterOperation = nil
 		}
 	}
-	require.NoError(t, applyOn(context.Background(), deleted, plan), "a file its owner removed is no prune left")
+	require.NoError(t, applyOn(t.Context(), deleted, plan), "a file its owner removed is no prune left")
 	_, err = deleted.resolve("old")
 	require.ErrorIs(t, err, fs.ErrNotExist, "the directories above it are removed all the same")
 }
@@ -502,7 +502,7 @@ func TestApply_FailsAtEachCallTheVolumeFails(t *testing.T) {
 	counted := busyRoot(t)
 	plan := plannedOver(t, counted, busyGeneration())
 	counted.calls = map[string]int{}
-	require.NoError(t, applyOn(context.Background(), counted, plan))
+	require.NoError(t, applyOn(t.Context(), counted, plan))
 	doing := map[string]string{
 		"Lstat": "read", "ReadDir": "list", "Open": "read", "Read": "read", "FileClose": "read",
 		"Remove": "remove", "Mkdir": "make directory", "Replace": "write", "Sync": "sync",
@@ -513,8 +513,8 @@ func TestApply_FailsAtEachCallTheVolumeFails(t *testing.T) {
 			replayed := plannedOver(t, memory, busyGeneration())
 			memory.calls, memory.fail = map[string]int{}, map[string]int{method: call}
 			var last string
-			hooked := &stubHookedVolume{fakeMemoryVolume: memory, before: func(_, name string) { last = name }}
-			err := artifacts.ApplyOn(context.Background(), hooked.opener(), refuseToCreate, replayed)
+			recording := &stubHookedVolume{fakeMemoryVolume: memory, before: func(_, name string) { last = name }}
+			err := artifacts.ApplyOn(t.Context(), recording.opener(), refuseToCreate, replayed)
 			require.ErrorIs(t, err, errInjected, "%s call %d", method, call)
 			if verb, ofAPath := doing[method]; ofAPath {
 				require.ErrorContains(t, err, verb+" "+strconv.Quote(last)+": ", "%s call %d", method, call)
@@ -522,7 +522,7 @@ func TestApply_FailsAtEachCallTheVolumeFails(t *testing.T) {
 				require.Equal(t, "Close", method, "each method but Close is of a path")
 			}
 			memory.fail = map[string]int{}
-			require.NoError(t, applyOn(context.Background(), memory, plannedOver(t, memory, busyGeneration())), "%s call %d recovers", method, call)
+			require.NoError(t, applyOn(t.Context(), memory, plannedOver(t, memory, busyGeneration())), "%s call %d recovers", method, call)
 		}
 	}
 }
@@ -532,7 +532,7 @@ func TestApply_StopsAtACancelAtEveryCheck(t *testing.T) {
 	for left := 0; ; left++ {
 		memory := busyRoot(t)
 		plan := plannedOver(t, memory, busyGeneration())
-		ctx := &ctxtest.Countdown{Context: context.Background(), Left: left}
+		ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
 		err := applyOn(ctx, memory, plan)
 		if !ctx.Refused() {
 			require.NoError(t, err)
@@ -540,7 +540,7 @@ func TestApply_StopsAtACancelAtEveryCheck(t *testing.T) {
 			return
 		}
 		require.ErrorIs(t, err, context.Canceled, "a cancel at check %d", left)
-		require.NoError(t, applyOn(context.Background(), memory, plannedOver(t, memory, busyGeneration())), "a cancel at check %d recovers", left)
+		require.NoError(t, applyOn(t.Context(), memory, plannedOver(t, memory, busyGeneration())), "a cancel at check %d recovers", left)
 	}
 }
 
@@ -552,7 +552,7 @@ func TestApply_MakesNoOperationAfterACancel(t *testing.T) {
 	for after := 1; ; after++ {
 		memory := busyRoot(t)
 		plan := plannedOver(t, memory, busyGeneration())
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		memory.afterOperation = func(current *fakeMemoryVolume) {
 			if current.operations == after {
 				cancel()
@@ -569,7 +569,7 @@ func TestApply_MakesNoOperationAfterACancel(t *testing.T) {
 		}
 		require.ErrorIs(t, err, context.Canceled, "a cancel after operation %d", after)
 		require.Equal(t, after, memory.operations, "no operation follows a cancel after operation %d", after)
-		require.NoError(t, applyOn(context.Background(), memory, plannedOver(t, memory, busyGeneration())),
+		require.NoError(t, applyOn(t.Context(), memory, plannedOver(t, memory, busyGeneration())),
 			"a cancel after operation %d recovers", after)
 	}
 }
@@ -578,13 +578,13 @@ func TestApply_CreatesARootPlanFoundAbsent(t *testing.T) {
 	t.Parallel()
 	outputRoot := filepath.Join(t.TempDir(), "out", "sdk")
 	held := generationHolding(map[string]string{"a/b.go": "1"})
-	plan, findings, err := artifacts.Plan(context.Background(), outputRoot, held, inputs)
+	plan, findings, err := artifacts.Plan(t.Context(), outputRoot, held, inputs)
 	require.NoError(t, err)
 	require.Equal(t, []string{artifacts.CodeFirstGeneration}, placed(findings))
 	_, err = os.Stat(outputRoot)
 	require.ErrorIs(t, err, fs.ErrNotExist, "planning writes nothing")
 
-	require.NoError(t, artifacts.Apply(context.Background(), plan))
+	require.NoError(t, artifacts.Apply(t.Context(), plan))
 	written, err := os.ReadFile(filepath.Join(outputRoot, "a", "b.go"))
 	require.NoError(t, err)
 	assert.Equal(t, marked("1"), string(written))
@@ -596,16 +596,16 @@ func TestApply_RefusesARootThatAppearedOrWent(t *testing.T) {
 	t.Parallel()
 	outputRoot := filepath.Join(t.TempDir(), "sdk")
 	held := generationHolding(map[string]string{"a.go": "1"})
-	absent, _, err := artifacts.Plan(context.Background(), outputRoot, held, inputs)
+	absent, _, err := artifacts.Plan(t.Context(), outputRoot, held, inputs)
 	require.NoError(t, err)
 	require.NoError(t, os.MkdirAll(outputRoot, 0o750))
 	require.NoError(t, os.WriteFile(filepath.Join(outputRoot, "a.go"), []byte("mine"), 0o600))
-	require.ErrorIs(t, artifacts.Apply(context.Background(), absent), artifacts.ErrRootChanged)
+	require.ErrorIs(t, artifacts.Apply(t.Context(), absent), artifacts.ErrRootChanged)
 
-	standing, _, err := artifacts.Plan(context.Background(), outputRoot, generationHolding(map[string]string{"b.go": "1"}), inputs)
+	standing, _, err := artifacts.Plan(t.Context(), outputRoot, generationHolding(map[string]string{"b.go": "1"}), inputs)
 	require.NoError(t, err)
 	require.NoError(t, os.RemoveAll(outputRoot))
-	err = artifacts.Apply(context.Background(), standing)
+	err = artifacts.Apply(t.Context(), standing)
 	require.ErrorIs(t, err, artifacts.ErrRootChanged)
 	require.ErrorContains(t, err, "the root is gone: ")
 	_, err = os.Stat(outputRoot)
@@ -618,18 +618,18 @@ var errCreate = errors.New("the root cannot be made")
 func TestApply_ReportsARootItCannotMakeOrOpen(t *testing.T) {
 	t.Parallel()
 	outputRoot := filepath.Join(t.TempDir(), "sdk")
-	plan, _, err := artifacts.Plan(context.Background(), outputRoot, generationHolding(map[string]string{"a.go": "1"}), inputs)
+	plan, _, err := artifacts.Plan(t.Context(), outputRoot, generationHolding(map[string]string{"a.go": "1"}), inputs)
 	require.NoError(t, err)
 
-	err = artifacts.ApplyOn(context.Background(), artifacts.OpenRoot, func(string) error { return errCreate }, plan)
+	err = artifacts.ApplyOn(t.Context(), artifacts.OpenRoot, func(string) error { return errCreate }, plan)
 	require.ErrorIs(t, err, errCreate)
 
 	errUnopened := errors.New("the root cannot be opened")
-	err = artifacts.ApplyOn(context.Background(), func(string) (artifacts.Volume, error) { return nil, errUnopened }, artifacts.CreateRoot, plan)
+	err = artifacts.ApplyOn(t.Context(), func(string) (artifacts.Volume, error) { return nil, errUnopened }, artifacts.CreateRoot, plan)
 	require.ErrorIs(t, err, errUnopened)
 
 	var opened int
-	cancelling := &ctxtest.Countdown{Context: context.Background(), Left: 2}
+	cancelling := &ctxtest.Countdown{Context: t.Context(), Left: 2}
 	err = artifacts.ApplyOn(cancelling, func(rootPath string) (artifacts.Volume, error) {
 		opened++
 		return artifacts.OpenRoot(rootPath)
@@ -656,15 +656,15 @@ func TestApply_PassesOverAFileAboveADroppedPath(t *testing.T) {
 	described, _ := planOn(t, memory, generationHolding(held))
 	require.Equal(t, map[string]string{"x.go": digestOf(marked("1"))}, manifestFiles(t, described.Manifest), "the path is dropped")
 	require.Empty(t, described.EmptyDirectories)
-	require.NoError(t, applyOn(context.Background(), memory, plannedOver(t, memory, held)))
+	require.NoError(t, applyOn(t.Context(), memory, plannedOver(t, memory, held)))
 	assert.Equal(t, marked("2"), string(memory.entries["a"].content), "the file above is no directory to remove")
 
 	outputRoot := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(outputRoot, manifest.FileName), []byte(listing(t)), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(outputRoot, "a"), []byte(marked("2")), 0o600))
-	plan, _, err := artifacts.Plan(context.Background(), outputRoot, generationHolding(held), inputs)
+	plan, _, err := artifacts.Plan(t.Context(), outputRoot, generationHolding(held), inputs)
 	require.NoError(t, err)
-	require.NoError(t, artifacts.Apply(context.Background(), plan))
+	require.NoError(t, artifacts.Apply(t.Context(), plan))
 	written, err := os.ReadFile(filepath.Join(outputRoot, "x.go"))
 	require.NoError(t, err)
 	assert.Equal(t, marked("1"), string(written))
@@ -687,7 +687,7 @@ func TestApply_PassesOverAFilePutAboveAPrune(t *testing.T) {
 			current.afterOperation = nil
 		}
 	}
-	require.NoError(t, applyOn(context.Background(), memory, plan))
+	require.NoError(t, applyOn(t.Context(), memory, plan))
 	assert.Equal(t, "mine", string(memory.entries["old"].content))
 	assert.Equal(t, marked("1"), string(memory.entries["kept.go"].content), "the run went on to its writes")
 }
@@ -718,6 +718,6 @@ func TestApply_RemovesTheEmptyDirectoriesOfDroppedPathsAtAWritesPath(t *testing.
 	rootTracking(map[string]string{"docs/a/x.go": marked("0"), "docs/b/inner/y.go": marked("0")}, nil)(t, memory)
 	memory.directory("docs/a")
 	memory.directory("docs/b/inner")
-	require.NoError(t, applyOn(context.Background(), memory, plannedOver(t, memory, map[string]string{"docs": "2"})))
+	require.NoError(t, applyOn(t.Context(), memory, plannedOver(t, memory, map[string]string{"docs": "2"})))
 	assert.Equal(t, marked("2"), string(memory.entries["docs"].content))
 }

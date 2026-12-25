@@ -4,7 +4,6 @@
 package artifacts_test
 
 import (
-	"context"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -32,7 +31,7 @@ func prunePlans(t *testing.T, count, runs int) []artifacts.WritePlan {
 		root := filepath.Join(t.TempDir(), "sdk")
 		writeTree(t, root, on)
 		writeTree(t, root, map[string]string{manifest.FileName: manifestOf(t, on)})
-		planned, _, err := artifacts.Plan(context.Background(), root, generationHolding(map[string]string{"kept.go": "1"}), inputs)
+		planned, _, err := artifacts.Plan(t.Context(), root, generationHolding(map[string]string{"kept.go": "1"}), inputs)
 		require.NoError(t, err)
 		require.Len(t, artifacts.Describe(planned).Prunes, count)
 		plans = append(plans, planned)
@@ -53,7 +52,7 @@ func TestApply_CostIsLinearInTheFilesItPrunes(t *testing.T) {
 		plans := prunePlans(t, size, costtest.AllocationRuns())
 		var next int
 		counts[i] = costtest.FewestBytesAllocated(func() {
-			require.NoError(t, artifacts.Apply(context.Background(), plans[next]))
+			require.NoError(t, artifacts.Apply(t.Context(), plans[next]))
 			next++
 		})
 		require.Equal(t, len(plans), next, "each run applies a plan of its own")
@@ -80,7 +79,7 @@ func deepRootOnDisk(t *testing.T, depth, count int) string {
 func planBytes(t *testing.T, root string, prunes int) uint64 {
 	t.Helper()
 	return costtest.FewestBytesAllocated(func() {
-		planned, _, err := artifacts.Plan(context.Background(), root, generationHolding(map[string]string{"kept.go": "1"}), inputs)
+		planned, _, err := artifacts.Plan(t.Context(), root, generationHolding(map[string]string{"kept.go": "1"}), inputs)
 		require.NoError(t, err)
 		require.Len(t, artifacts.Describe(planned).Prunes, prunes)
 	})
@@ -118,7 +117,7 @@ func TestApply_ReadsEachDirectoryAWritePassesThroughOnce(t *testing.T) {
 	memory := newFakeMemoryVolume(false)
 	plan := plannedOver(t, memory, held)
 	before := memory.calls["Lstat"]
-	require.NoError(t, applyOn(context.Background(), memory, plan))
+	require.NoError(t, applyOn(t.Context(), memory, plan))
 	read := memory.calls["Lstat"] - before
 	assert.LessOrEqual(t, read, depth+4*writes, "Lstat calls applying %d writes %d deep", writes, depth)
 }
