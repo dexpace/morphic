@@ -41,6 +41,8 @@ const (
 	reachedRefusal          = "a plan refused"
 	reachedTemporaryRefusal = "a plan refused for what its owner holds at a temporary name"
 	reachedLoss             = "a power loss that took something back"
+	reachedStop             = "a run stopped by what its owner did since its plan"
+	reachedSymlink          = "a plan refused for a symlink at another name"
 )
 
 // TestInterrupted_EveryRandomHistoryRecovers draws histories the sweep's
@@ -66,6 +68,7 @@ func TestInterrupted_EveryRandomHistoryRecovers(t *testing.T) {
 			}
 			for _, what := range []string{
 				reachedCut, reachedCutWhileRecorded, reachedLeftover, reachedRefusal, reachedTemporaryRefusal, reachedLoss,
+				reachedStop, reachedSymlink,
 			} {
 				t.Logf("%s: %d times", what, reached[what])
 				assert.Positive(t, reached[what], "no history reached %s", what)
@@ -211,13 +214,13 @@ func (h *randomHistory) directoryCanBeMade(at string) bool {
 	return true
 }
 
-// ownerSaves puts a file at the path at, or a symlink or a directory where it
-// is a temporary name nothing is at.
+// ownerSaves puts a file at the path at, or, where nothing is there, a symlink or
+// a directory now and then.
 func (h *randomHistory) ownerSaves(at string) {
 	h.saves++
 	entry := memoryEntry{content: fmt.Appendf(nil, "saved %d", h.saves)}
 	_, err := h.volume.resolve(at)
-	if strings.EqualFold(path.Base(at), manifest.TemporaryName) && err != nil {
+	if err != nil {
 		entry.mode = []fs.FileMode{0, 0, fs.ModeSymlink, fs.ModeDir}[h.random.IntN(4)]
 	}
 	modelPut(h.volume.fakeMemoryVolume, modelFile{path: at, content: string(entry.content)})
@@ -293,6 +296,7 @@ func (h *randomHistory) ownerDeletesARecord(name string) {
 func (h *randomHistory) run(generation emitters.Generation, cut int, ownerActs func() bool) (artifacts.WritePlan, []ir.Diagnostic) {
 	planned, findings, err := artifacts.PlanOn(h.testingT.Context(), h.volume.opener(), testRoot, generation, inputs)
 	require.NoError(h.testingT, err)
+	h.countRefusals(findings)
 	acted := ownerActs()
 	left := h.leftoversPruned(planned)
 	h.volume.cut, h.volume.operations, h.volume.pendingLanded = cut, 0, false
@@ -302,10 +306,6 @@ func (h *randomHistory) run(generation emitters.Generation, cut int, ownerActs f
 	switch {
 	case planned.Refused():
 		ended = "refused"
-		h.reached[reachedRefusal]++
-		if slices.ContainsFunc(placed(findings), h.namesASaveAtATemporaryName) {
-			h.reached[reachedTemporaryRefusal]++
-		}
 	case errors.Is(err, errCut):
 		ended = "cut"
 		h.reached[reachedCut]++
@@ -314,6 +314,7 @@ func (h *randomHistory) run(generation emitters.Generation, cut int, ownerActs f
 		}
 	case acted && errors.Is(err, artifacts.ErrRootChanged):
 		ended = "stopped, the root changed"
+		h.reached[reachedStop]++
 	case err != nil:
 		ended = "failed"
 		h.testingT.Errorf("the run failed: %v", err)
@@ -329,13 +330,25 @@ func (h *randomHistory) run(generation emitters.Generation, cut int, ownerActs f
 	return planned, findings
 }
 
-// namesASaveAtATemporaryName reports whether a finding, as placed writes it,
-// refuses a plan for what its owner saved at a temporary name. A cut run's file
-// is taken for its owner's too, once its owner deletes the pending manifest.
-func (h *randomHistory) namesASaveAtATemporaryName(finding string) bool {
-	stored, refuses := strings.CutPrefix(finding, wouldOverwrite)
-	_, isSaved := h.saved[stored]
-	return refuses && isSaved && strings.EqualFold(path.Base(stored), manifest.TemporaryName)
+// countRefusals counts a plan findings refuse, and what its owner saved in its way:
+// a symlink, and anything at a temporary name. A cut run's file there is taken for
+// its owner's too, once its owner deletes the pending manifest.
+func (h *randomHistory) countRefusals(findings []ir.Diagnostic) {
+	refused := h.refusals(findings)
+	if len(refused) == 0 {
+		return
+	}
+	h.reached[reachedRefusal]++
+	for _, blocking := range refused {
+		entry, isSaved := h.saved[blocking]
+		switch {
+		case !isSaved:
+		case strings.EqualFold(path.Base(blocking), manifest.TemporaryName):
+			h.reached[reachedTemporaryRefusal]++
+		case entry.mode == fs.ModeSymlink:
+			h.reached[reachedSymlink]++
+		}
+	}
 }
 
 // leftoversPruned returns how many files planned prunes at a temporary name that a
@@ -395,10 +408,11 @@ func (h *randomHistory) refusals(findings []ir.Diagnostic) map[string]string {
 	return refused
 }
 
-// assertEachRefusalStandsAlone holds one refused path, drawn at random, to being
-// refused still where the owner moves away all the other findings name, but for
-// what holds the entry in its own way: a finding that goes with another's tells
-// the owner nothing more to move.
+// assertEachRefusalStandsAlone holds one refused path, drawn at random, to what is
+// in its way still refusing a path where the owner moves away all the other
+// findings name, but for what holds it: a finding that goes with another's tells
+// the owner nothing more to move. The path refused then can be another, whose
+// second thing in its way is in this one's directory.
 func (h *randomHistory) assertEachRefusalStandsAlone(generation emitters.Generation, refused map[string]string) {
 	paths := slices.Sorted(maps.Keys(refused))
 	chosen := paths[h.random.IntN(len(paths))]
@@ -412,7 +426,9 @@ func (h *randomHistory) assertEachRefusalStandsAlone(generation emitters.Generat
 		})
 	}
 	_, findings := planOn(h.testingT, left, generation)
-	if !slices.Contains(placed(findings), wouldOverwrite+chosen) {
+	if !slices.ContainsFunc(findings, func(finding ir.Diagnostic) bool {
+		return finding.Severity == ir.SeverityError && strings.HasPrefix(blockingPathOf(h.testingT, finding)+"/", refused[chosen]+"/")
+	}) {
 		h.testingT.Errorf("%s is refused only for what another finding names: %v", chosen, refused)
 	}
 }
