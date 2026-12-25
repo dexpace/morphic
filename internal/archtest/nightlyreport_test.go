@@ -65,8 +65,8 @@ func TestNightlyReport_QuotesOnlyWhatFailed(t *testing.T) {
 			says:  []string{quoted, "interrupted: TestB did not run and pass"},
 			omits: []string{"a_test.go"}},
 		{name: "a verbose run past its timeout", failed: "interrupted",
-			log: "=== RUN   TestA\n=== RUN   TestA/one\n    a_test.go:1: 12 sequences\n    --- PASS: TestA/one (0.00s)\n=== RUN   TestA/two\n" +
-				"    a_test.go:2: a file is lost\npanic: test timed out after 4s\nFAIL\ninterrupted: go test failed\n",
+			log: "=== RUN   TestA\n=== RUN   TestB\n=== CONT  TestA\n    a_test.go:2: a file is lost\n=== CONT  TestB\n    a_test.go:1: 12 sequences\n" +
+				"--- PASS: TestB (0.00s)\npanic: test timed out after 4s\nFAIL\ninterrupted: go test failed\n",
 			says:  []string{quoted, "a_test.go:2: a file is lost", "panic: test timed out after 4s"},
 			omits: []string{"a_test.go:1"}},
 		{name: "a verbose run the step stopped", failed: "interrupted", log: "=== RUN   TestA\n    a_test.go:2: a file is lost\n",

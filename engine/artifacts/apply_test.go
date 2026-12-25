@@ -199,7 +199,8 @@ func TestApply_RefusesAReservedFileRewrittenSinceItsPlan(t *testing.T) {
 			memory.put(name, content)
 			err := applyOn(t.Context(), memory, plan)
 			require.ErrorIs(t, err, artifacts.ErrRootChanged)
-			require.ErrorContains(t, err, strconv.Quote(name)+" no longer holds what was read there")
+			require.EqualError(t, err, `apply "go" under "/sdk": `+strconv.Quote(name)+" no longer holds what was read there: "+
+				"the output root changed since its writes were planned; run again to plan them afresh")
 			assert.Zero(t, memory.operations, "step 1 writes nothing")
 			assert.Equal(t, content, string(memory.entries[name].content))
 		})
