@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/emitters"
@@ -99,11 +100,13 @@ func pendingOf(t *testing.T, known map[string][]string) string {
 	return string(raw)
 }
 
-// planOn plans held over memory, failing t on a Go error.
+// planOn plans held over memory, failing t on a Go error, and holds each finding
+// to its severity.
 func planOn(t *testing.T, memory *fakeMemoryVolume, held emitters.Generation) (artifacts.Description, []ir.Diagnostic) {
 	t.Helper()
 	planned, findings, err := artifacts.PlanOn(t.Context(), memory.opener(), testRoot, held, inputs)
 	require.NoError(t, err)
+	assertSeverities(t, findings)
 	return artifacts.Describe(planned), findings
 }
 
@@ -114,6 +117,22 @@ func writtenPaths(described artifacts.Description) []string {
 		paths = append(paths, write.Path)
 	}
 	return paths
+}
+
+// assertSeverities holds each finding to the severity its code is documented at
+// (docs/emitters/write-integrate.md): a threshold and a report's floor read it.
+func assertSeverities(t *testing.T, findings []ir.Diagnostic) {
+	t.Helper()
+	for _, finding := range findings {
+		severity := ir.SeverityError
+		switch finding.Code {
+		case artifacts.CodeFirstGeneration:
+			severity = ir.SeverityInfo
+		case artifacts.CodeFileEdited:
+			severity = ir.SeverityWarning
+		}
+		assert.Equal(t, severity, finding.Severity, finding.Code)
+	}
 }
 
 // placed returns each finding as its code and the path its message names

@@ -188,6 +188,17 @@ func TestSameManifest_ReadsEveryField(t *testing.T) {
 	assert.True(t, artifacts.SameManifest(filled, filled))
 }
 
+// TestPlan_SaysAnEditedFileIsKept holds engine/file-edited to naming the file and
+// the root and saying what becomes of it.
+func TestPlan_SaysAnEditedFileIsKept(t *testing.T) {
+	t.Parallel()
+	memory := newFakeMemoryVolume(false)
+	rootTracking(map[string]string{"lib/a.go": marked("1")}, map[string]string{"lib/a.go": "mine"})(t, memory)
+	_, findings := planOn(t, memory, generationHolding(map[string]string{"lib/a.go": "2"}))
+	require.Len(t, findings, 1)
+	assert.Equal(t, `"lib/a.go" under the output root "/sdk" was edited by its owner, so it is kept as it is, neither written nor pruned`, findings[0].Message)
+}
+
 // TestPlan_NamesWhatStandsInAWritesWay holds each engine/artifact-would-
 // overwrite to naming the entry its owner holds where it stands at a colliding
 // path of the generated path, or of a directory the generated path passes
