@@ -457,10 +457,11 @@ Applying a `WritePlan`, in order:
    directory at each dropped entry (an empty directory, or an orphaned tracked path with no file),
    or the deepest one above it where nothing is there, is removed where it is empty, with any
    ancestors that leaves empty. Planning names those directories: a path nothing is at can name a
-   thousand, and looking each up would cost the square of its depth. A path a write needs may be occupied by a
-   file a prune removes: the old case variant of a renamed file, or a file where a directory must
-   go. Writing first on a case-insensitive volume would let the subsequent prune delete the new
-   file, or land the file under an old-cased empty directory left by an interrupted run.
+   thousand, and looking each up would cost the square of its depth. A path a write needs may be
+   occupied by a file a prune removes: the old case variant of a renamed file, or a file where a
+   directory must go. Writing first on a case-insensitive volume would let the subsequent prune
+   delete the new file, or land the file under an old-cased empty directory left by an interrupted
+   run.
 4. **Each file is replaced atomically**, in byte order of path, after removing the empty directory
    at its path, if one is there, and creating any needed ancestor directories shallow first, each
    removal and directory creation as its own operation: written to `.morphic.tmp` beside it
