@@ -107,10 +107,10 @@ func Canonical[T any](value T) (string, error)
     table.
   - **Anything else is compared whole**: a scalar, a list, and an object where the other version
     holds a value of another kind. A struct's member left a nil list or map differs from an empty
-    one, but under `omitempty`, which writes neither. In a map or a list the two are written alike,
-    and are alike. A pointer to a nil one is a nil pointer, JSON writing a null for both.
+    one, but under `omitempty`, which writes neither. In a map, in a list or behind a pointer the two
+    are written alike, and are alike.
   - **Raw JSON is compared as it stands**, an object member by member with its zeros, the order of an
-    object's members aside. A default of `null`, which no configuration writes there, is none.
+    object's members aside.
   - **A type's `IsZero` says what its zero is as a struct's member**, or as what one points to, so two
     values it calls zero are alike there, and a struct holding nothing else is reported as `{}` where
     the other version leaves it at its zero. In a map or a list each is written, and they are

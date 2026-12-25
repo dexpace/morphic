@@ -40,10 +40,7 @@ type Schema[T any] struct {
 // mutated and Migrate is safe for concurrent calls.
 type Version[T any] struct {
 	// Defaults are what a configuration stating this version leaves unset, in
-	// the current shape. Decode copies them through their JSON form, where a null
-	// says nil: raw JSON of null and a pointer to a nil list or map are copied as
-	// nil, and a type that decodes itself and leaves its encoding to json reads a
-	// null for each nil list or map it holds.
+	// the current shape. Decode copies them as DecodeLayer does.
 	Defaults T
 	// Migrate changes the raw members, the version member aside, from the
 	// shape of the version before into this one's. Nil changes nothing, and

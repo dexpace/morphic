@@ -78,12 +78,12 @@ var randomKeys = []string{"a", "b/c", "d"}
 
 // randomList returns a new list of type goType, one of four, nil and an empty
 // one among them. Raw JSON is a list of bytes, and never one of the objects the
-// report walks member by member, nor a null, which a copy holds as nil.
+// report walks member by member.
 func randomList(random *rand.Rand, goType reflect.Type) any {
 	choice := random.IntN(4)
 	switch goType {
 	case reflect.TypeFor[jsontext.Value]():
-		return []jsontext.Value{nil, jsontext.Value(`[]`), jsontext.Value(`"x"`), jsontext.Value(`1`)}[choice]
+		return []jsontext.Value{nil, jsontext.Value(`[]`), jsontext.Value(`null`), jsontext.Value(`1`)}[choice]
 	case reflect.TypeFor[[]jsontext.Value]():
 		return [][]jsontext.Value{nil, {}, {nil}, {jsontext.Value(`1`)}}[choice]
 	case reflect.TypeFor[sortedPorts]():
@@ -183,8 +183,13 @@ func randomWritten(t *testing.T, random *rand.Rand, field reflect.StructField) a
 	randomize(random, value, 1)
 	encoded, err := json.Marshal(value.Interface(), json.StringifyNumbers(strings.HasSuffix(string(field.Tag), `string"`)))
 	require.NoError(t, err)
-	// Only a pointer admits a null, and none of these is one.
-	return jsontext.Value(strings.ReplaceAll(string(encoded), "null", `"w"`))
+	// Only a pointer admits a null, and none of these is one. An interface
+	// holding a default takes a value of its kind, and those are strings.
+	instead := "[]"
+	if held.Kind() == reflect.Interface {
+		instead = `"w"`
+	}
+	return jsontext.Value(strings.ReplaceAll(string(encoded), "null", instead))
 }
 
 // movedOracle finds what the report should say of two values by reading their
