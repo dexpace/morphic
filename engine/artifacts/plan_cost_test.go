@@ -159,10 +159,10 @@ func TestPlan_CostOfAFileThatExistsStaysAtItsPathsBytes(t *testing.T) {
 // root of n, 2n and 4n empty directories whose names fold alike allocates to
 // linear growth, where as many colliding directories are tracked or a path
 // through them has as many children, or as many files are held under one of
-// them: comparing each directory with each other, sorting every child again at
-// each directory, or judging the directories again for each file grows with the
-// square. The names hold a letter past ASCII, whose decomposition each
-// comparison allocates. Not parallel: the count is the process's.
+// them: comparing each directory with each other or sorting every child again at
+// each directory grows with the square. The names hold a letter past ASCII,
+// whose decomposition each comparison allocates. Not parallel: the count is the
+// process's.
 func TestPlan_CostIsLinearInDirectoriesFoldingAlike(t *testing.T) {
 	costtest.UseOneProcessor(t)
 	const n = 128
