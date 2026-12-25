@@ -106,14 +106,17 @@ func Canonical[T any](value T) (string, error)
     so each default entry added, changed or removed is reported, as `typemap.Moved` does for a type
     table.
   - **Anything else is compared whole**: a scalar, a list, and an object where the other version
-    holds a value of another kind. A list or a map left nil differs from an empty one, but under
-    `omitempty`, which writes neither.
+    holds a value of another kind. A struct's member left a nil list or map differs from an empty
+    one, but under `omitempty`, which writes neither. In a map, in a list or behind a pointer the two
+    are written alike, and are alike.
   - **Raw JSON is compared as it stands**, an object member by member with its zeros, the order of an
     object's members aside.
-  - **A type that encodes itself is compared as what it writes.** Two values its `IsZero` calls zero
-    are alike, and a member its encoder writes at its zero is reported where the other version leaves
-    the type at its zero. One written as a scalar that a configuration sets in part, through an
-    object, is reported whole, each version's value with that part in it.
+  - **A type's `IsZero` says what its zero is as a struct's member**, or as what one points to, so two
+    values it calls zero are alike there. In a map or a list each is written, and they are compared.
+  - **A type that encodes itself is compared as what it writes.** A member its encoder writes at its
+    zero is reported where the other version leaves the type at its zero. One written as a scalar
+    that a configuration sets in part, through an object, is reported whole, each version's value
+    with that part in it.
 
   Each finding names the place's JSON pointer, past 64 characters quoted by its last 63 after an
   ellipsis, and what each version holds there. A default past 64 characters is quoted by at most 64,

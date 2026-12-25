@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -559,6 +560,52 @@ func TestDecode_ReportsATypeWithACodecOfItsOwnByWhatIsWritten(t *testing.T) {
 			require.NoError(t, err)
 			assert.Empty(t, cmp.Diff(tc.want, report), "(-want +got)")
 		})
+	}
+}
+
+// TestDecode_TellsAZeroApartByWhatHoldsIt holds a nil list and an empty one to a
+// finding as a struct's member alone, since both encode alike anywhere else, and
+// two values their type's IsZero calls zero to one anywhere but there, a pointer
+// to either as a member among them, since there alone neither is encoded.
+func TestDecode_TellsAZeroApartByWhatHoldsIt(t *testing.T) {
+	t.Parallel()
+	type lists = []string
+	type listsByName = map[string]lists
+	type switchedByName = map[string]switched
+	empty, off, limited := lists{}, switched{}, switched{Limit: 1}
+	for name, tc := range map[string]struct{ got, want []ir.Diagnostic }{
+		"a list, as a member": {
+			reportOf(t, member[lists]{}, member[lists]{F: empty}),
+			[]ir.Diagnostic{line("/f", unwritten, `the default "[]"`)},
+		},
+		"a list, as a member omitempty drops": {
+			reportOf(t, randomLeaves{}, randomLeaves{EmptyList: empty}), nil,
+		},
+		"a list, as an entry of a map": {
+			reportOf(t, member[listsByName]{F: listsByName{"a": nil}}, member[listsByName]{F: listsByName{"a": empty}}), nil,
+		},
+		"a list, as an element of a list": {
+			reportOf(t, member[[]lists]{F: []lists{nil}}, member[[]lists]{F: []lists{empty}}), nil,
+		},
+		"a list, behind a pointer": {
+			reportOf(t, member[*lists]{F: new(lists)}, member[*lists]{F: &empty}), nil,
+		},
+		"a zero by its type, as a member": {
+			reportOf(t, member[switched]{F: off}, member[switched]{F: limited}), nil,
+		},
+		"a zero by its type, behind a pointer": {
+			reportOf(t, member[*switched]{}, member[*switched]{F: &limited}), nil,
+		},
+		"a zero by its type, as an entry of a map": {
+			reportOf(t, member[switchedByName]{F: switchedByName{"a": off}}, member[switchedByName]{F: switchedByName{"a": limited}}),
+			[]ir.Diagnostic{line("/f/a/limit", unwritten, `the default "1"`)},
+		},
+		"a zero by its type, as an element of a list": {
+			reportOf(t, member[[]switched]{F: []switched{off}}, member[[]switched]{F: []switched{limited}}),
+			[]ir.Diagnostic{line("/f", `the default "[{}]"`, `the default "[{\"limit\":1}]"`)},
+		},
+	} {
+		assert.Empty(t, cmp.Diff(tc.want, tc.got, cmpopts.EquateEmpty()), "%s (-want +got)", name)
 	}
 }
 
