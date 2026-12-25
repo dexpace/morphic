@@ -88,11 +88,12 @@ generation used, so that release notes could name the steps that moved, was weig
 ## The output builds
 
 `Generate` performs no I/O, so building what it returned is an engine stage of its own, the build
-check. It runs after the writes are applied, in the output root as they left it, and only for a run
-that asks for it. A run writes nothing: it returns `Result.WritePlans`, which the caller carries out
-through `artifacts.Apply` ([the library](../library.md#generating)), so the check cannot sit inside
-`Run` behind a run option. Whether it is a call after `Apply` or a stage `Apply` ends with is
-#2260's to settle. Each target declares how its output is checked, in `Capabilities.Build`:
+check. It runs after the writes are applied, in the output root as they left it, and only where the
+caller asks for it. It cannot sit inside `Run` behind a run option: `Run` writes nothing, and
+returns `Result.WritePlans`, which the caller carries out through `artifacts.Apply` ([the
+library](../library.md#generating)). So it is either a call the caller makes after `Apply` or a
+stage `Apply` ends with, and which is open until the check is built (#2260). Each target declares
+how its output is checked, in `Capabilities.Build`:
 
 ```go
 type Build struct {
