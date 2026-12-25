@@ -63,7 +63,7 @@ func Describe(err error) error {
 // any other error. depth counts the errors err is a cause of.
 func read(err error, depth int) (pointer jsontext.Pointer, fault string, ok bool) {
 	// Asked of err itself, since what wraps a json error has words of its own.
-	switch jsonErr := any(err).(type) {
+	switch jsonErr := err.(type) {
 	case *json.SemanticError:
 		return jsonErr.JSONPointer, semanticFault(jsonErr, depth), true
 	case *jsontext.SyntacticError:

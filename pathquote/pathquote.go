@@ -36,7 +36,7 @@ func Quote(path string) string {
 // error, so WithoutPath is called on what a file system call returned.
 func WithoutPath(err error) error {
 	// Asked of err itself, not of what it wraps.
-	switch matched := any(err).(type) {
+	switch matched := err.(type) {
 	case *fs.PathError:
 		if matched != nil {
 			return fmt.Errorf("%s: %w", matched.Op, matched.Err)

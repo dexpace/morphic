@@ -136,8 +136,9 @@ func wrapsAtMost(err error, limit int) bool {
 	for len(pending) > 0 {
 		next := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
-		// Asked of the error itself, as errors.Is asks each it visits.
-		switch wrapping := any(next).(type) {
+		// Asked of the error itself, as errors.Is asks each it visits: one with
+		// neither method wraps nothing.
+		switch wrapping := next.(type) {
 		case interface{ Unwrap() error }:
 			if wrapped := wrapping.Unwrap(); wrapped != nil {
 				if enqueued >= limit {
@@ -153,6 +154,7 @@ func wrapsAtMost(err error, limit int) bool {
 			}
 			enqueued += len(children)
 			pending = append(pending, children...)
+		default:
 		}
 	}
 	return true
