@@ -39,8 +39,14 @@ func reported(message string) ir.Diagnostic {
 // line is the finding reporting one default as before under version 1 and
 // after under version 2.
 func line(pointer, before, after string) ir.Diagnostic {
-	return reported(strconv.Quote(pointer) + ": " + before + " at options version 1, the one stated, and " +
-		after + " at version 2, the current one")
+	return lineBetween(1, 2, pointer, before, after)
+}
+
+// lineBetween is line for a configuration stating version stated of a schema
+// whose last version is last.
+func lineBetween(stated, last int, pointer, before, after string) ir.Diagnostic {
+	return reported(fmt.Sprintf("%q: %s at options version %d, the one stated, and %s at version %d, the current one",
+		pointer, before, stated, after, last))
 }
 
 // reportOf returns the upgrade report of a configuration setting nothing whose
@@ -118,6 +124,36 @@ func TestDecode_ReportsNothingAtTheCurrentVersion(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 2, stated)
 	assert.Nil(t, report)
+}
+
+// TestDecode_ReportsWhatMovedByTheLastVersion holds the report to the last
+// version's defaults, whatever a version between the stated one and it holds.
+func TestDecode_ReportsWhatMovedByTheLastVersion(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		defaults [3]int
+		stated   int
+		want     []ir.Diagnostic
+	}{
+		{"moved by the last version alone", [3]int{1, 1, 3}, 1,
+			[]ir.Diagnostic{lineBetween(1, 3, "/f", `the default "1"`, `the default "3"`)}},
+		{"moved twice, reported once", [3]int{1, 2, 3}, 1,
+			[]ir.Diagnostic{lineBetween(1, 3, "/f", `the default "1"`, `the default "3"`)}},
+		{"moved and moved back", [3]int{1, 2, 1}, 1, nil},
+		{"moved before the stated version", [3]int{1, 3, 3}, 2, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var schema options.Schema[member[int]]
+			for _, number := range tc.defaults {
+				schema.Versions = append(schema.Versions, options.Version[member[int]]{Defaults: member[int]{F: number}})
+			}
+			_, _, report, err := options.Decode(schema, fmt.Appendf(nil, `{"version":%d}`, tc.stated), behindCode)
+			require.NoError(t, err)
+			assert.Empty(t, cmp.Diff(tc.want, report, cmpopts.EquateEmpty()), "(-want +got)")
+		})
+	}
 }
 
 func TestDecode_ReportsASettingAMigrationRenamedUnderItsCurrentName(t *testing.T) {

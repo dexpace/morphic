@@ -314,25 +314,32 @@ func (o *movedOracle) emptyText(at place) string {
 }
 
 // TestDecode_ReportsEachMovedDefaultOfRandomValues holds the report to exactly
-// the defaults movedOracle finds, over random defaults at two versions and
-// random configurations of plain types: every one that moved, none the
-// configuration sets, and none the two versions hold alike, one a struct left
-// out whole holds at its zero among them.
+// the defaults movedOracle finds between the stated version and the last, over
+// random defaults at three versions and random configurations of plain types
+// stating the first or the second: every one that moved, none the configuration
+// sets, and none the two versions hold alike, one a struct left out whole holds
+// at its zero among them.
 func TestDecode_ReportsEachMovedDefaultOfRandomValues(t *testing.T) {
 	t.Parallel()
 	random := rand.New(rand.NewPCG(1, 2))
 	var findings, set int
 	for seed := range uint64(800) {
-		first, second := randomDefaults(seed)
+		var schema options.Schema[randomOptions]
+		for _, defaults := range randomDefaults(seed) {
+			schema.Versions = append(schema.Versions, options.Version[randomOptions]{Defaults: defaults})
+		}
+		last := len(schema.Versions)
+		stated := 1 + random.IntN(last-1)
 		written := randomConfiguration(t, random, reflect.TypeFor[randomOptions]())
 		written["leaves"] = randomConfiguration(t, random, reflect.TypeFor[randomLeaves]())
-		schema := options.Schema[randomOptions]{Versions: []options.Version[randomOptions]{{Defaults: first}, {Defaults: second}}}
 		raw, err := json.Marshal(written, json.Deterministic(true))
 		require.NoError(t, err)
-		_, _, report, err := options.Decode(schema, []byte(strings.Replace(string(raw), "{", `{"version":1,`, 1)), behindCode)
+		versioned := strings.Replace(string(raw), "{", `{"version":`+strconv.Itoa(stated)+`,`, 1)
+		_, _, report, err := options.Decode(schema, []byte(versioned), behindCode)
 		require.NoError(t, err, "%s", raw)
 
-		before, after := randomDefaults(seed)
+		again := randomDefaults(seed)
+		before, after := again[stated-1], again[last-1]
 		require.NoError(t, json.Unmarshal(raw, &before))
 		require.NoError(t, json.Unmarshal(raw, &after))
 		oracle := movedOracle{t: t}
@@ -344,22 +351,26 @@ func TestDecode_ReportsEachMovedDefaultOfRandomValues(t *testing.T) {
 			for _, name := range each.path {
 				pointer = pointer.AppendToken(name)
 			}
-			want = append(want, line(string(pointer), each.before, each.after))
+			want = append(want, lineBetween(stated, last, string(pointer), each.before, each.after))
 		}
-		require.Empty(t, cmp.Diff(want, report), "%+v\n%+v\n%s (-want +got)", first, second, raw)
+		require.Empty(t, cmp.Diff(want, report), "%+v\n%s (-want +got)", schema.Versions, versioned)
 		findings, set = findings+len(want), set+oracle.set
 	}
 	require.Greater(t, findings, 1000, "too few defaults moved to prove anything")
 	require.Greater(t, set, 1000, "too few settings were set to prove anything")
 }
 
-// randomDefaults returns the defaults of two versions, the second the first with
-// some members moved. Two calls with one seed return values alike and sharing
-// nothing.
-func randomDefaults(seed uint64) (first, second randomOptions) {
-	for _, defaults := range []*randomOptions{&first, &second} {
-		randomize(rand.New(rand.NewPCG(seed, 1)), reflect.ValueOf(defaults).Elem(), 8)
+// randomDefaults returns the defaults of three versions, each past the first the
+// one before it with some members moved. Two calls with one seed return values
+// alike and sharing nothing.
+func randomDefaults(seed uint64) [3]randomOptions {
+	var versions [3]randomOptions
+	for version := range versions {
+		defaults := reflect.ValueOf(&versions[version]).Elem()
+		randomize(rand.New(rand.NewPCG(seed, 0)), defaults, 8)
+		for step := range uint64(version) {
+			randomize(rand.New(rand.NewPCG(seed, 1+step)), defaults, 12)
+		}
 	}
-	randomize(rand.New(rand.NewPCG(seed, 2)), reflect.ValueOf(&second).Elem(), 12)
-	return first, second
+	return versions
 }
