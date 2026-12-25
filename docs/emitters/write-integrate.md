@@ -228,17 +228,15 @@ type Entry struct {
   reconciling a path costs its own bytes however deep it is, since a path is walked by its segments
   down the listings of the directories it passes through, and a prefix's fold is a slice of its
   path's, neither a string of its own. The two manifests are read together, so what they cost is
-  their sum: a manifest and a pending manifest of 8 MiB each, no path in both and none on disk,
-  54,000 and 65,000 of 33 bytes, allocate 760 MB where each path is a file in a directory of its own
-  and 830 MB, some 500 MB of it at once, where each is 17 segments of one byte (go1.27.5,
-  linux/amd64). Two that record the same paths allocate over a third less, and two at the bound up
-  to about 7 GB. A directory or a symlink at the manifests' temporary path,
-  `.morphic.manifest.pending.json.tmp`, which either manifest is written through, is
-  `engine/manifest-unreadable` too, since those writes would meet it after the verdict; a file
-  there, which an interrupted run left after creating that file, is work in progress, so the next
-  run removes it first before writing its pending manifest. A pending manifest states its `Schema`
-  and `Target` as the manifest does ([below](#every-write-is-planned-before-the-verdict)) and is
-  refused by each rule the same way, so a root where another target's first generation was
+  their sum: planning a manifest and a pending manifest of 8 MiB each, no path in both, allocates up
+  to some fifty times their bytes, however deep the paths, and over a third less where both record
+  the same ones, so two at the bound cost several gigabytes. A directory or a symlink at the
+  manifests' temporary path, `.morphic.manifest.pending.json.tmp`, which either manifest is written
+  through, is `engine/manifest-unreadable` too, since those writes would meet it after the verdict;
+  a file there, which an interrupted run left after creating that file, is work in progress, so the
+  next run removes it first before writing its pending manifest. A pending manifest states its
+  `Schema` and `Target` as the manifest does ([below](#every-write-is-planned-before-the-verdict))
+  and is refused by each rule the same way, so a root where another target's first generation was
   interrupted is refused, and none of that target's files is pruned.
 
 ## A file is reconciled by its digest
@@ -251,10 +249,11 @@ digest there. A tracked path is *orphaned* where the generation does not hold it
 *canonically equivalent* where their canonical decompositions are equal, as `é` in NFC and in NFD
 is, which reads the two names alone: whether the volume resolves one to the other is asked of it.
 Two paths *collide* where they are two strings whose folds are equal ([emit rules](emit/rules.md)),
-but for canonically equivalent ones the volume resolves to one entry, and a *colliding path* of a
-path is any that collides with it, tracked or only on disk. A *symlink* stands in these rules for a
-device, a socket and a FIFO too. A run *recovers* what an interrupted one left where it ends in the
-tree an uninterrupted run leaves.
+and a *colliding path* of a path is any that collides with it, tracked or only on disk. One on disk
+alone, canonically equivalent to the path and what the volume resolves it to, is no other path but
+the path's own; a tracked one collides whatever the volume does, since another volume would hold the
+two as two files. A *symlink* stands in these rules for a device, a socket and a FIFO too. A run
+*recovers* what an interrupted one left where it ends in the tree an uninterrupted run leaves.
 
 | On disk at the path | In the generation | Not in the generation |
 |---|---|---|
@@ -524,10 +523,12 @@ without it.
   written tree and leave files in place on failure
   ([verification](verification.md#the-output-builds)). Finally, an interrupted rename between two
   colliding paths (case or normalization) does not recover automatically over a concurrent user
-  edit: while both paths remain tracked in the pending manifest, a user-edited file at either path
-  draws `engine/artifact-would-overwrite` for a generation holding either
+  edit: while both paths remain tracked in the pending manifest, a file its user edited at the
+  path the generation does not hold draws `engine/artifact-would-overwrite`
   ([above](#a-file-is-reconciled-by-its-digest)), leaving the interrupted tree and pending manifest
-  until the user edit is reverted or moved. Nor is a file its owner saves as `.morphic.tmp` told
+  until the user edit is reverted or moved. So does one at the path it holds on a volume that
+  resolves both paths to one file; on one that tells them apart, that file is kept with
+  `engine/file-edited` and the run finishes. Nor is a file its owner saves as `.morphic.tmp` told
   from an interrupted write's while an interrupted run waits to be finished, in a directory of a
   path its pending manifest records: nothing on disk tells the two apart, so the next run prunes it.
   A run interrupted between removing its pending manifest and syncing that removal is one that waits

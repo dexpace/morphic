@@ -411,6 +411,18 @@ func collidingScenarios() []scenario {
 			held:   generationHolding(map[string]string{"SetUp.kt": "3"}),
 			want:   outcome{Writes: []string{"SetUp.kt"}, Prunes: []string{"Setup.kt"}},
 			joined: &outcome{Writes: []string{"SetUp.kt"}, Prunes: []string{"SETUP.kt"}}},
+		{name: "an owner's edit at the new path of an interrupted rename is kept where the volume tells the two apart",
+			root:   interruptedRename("SetUp.kt"),
+			held:   generationHolding(map[string]string{"SetUp.kt": "3"}),
+			want:   outcome{Kept: []string{"SetUp.kt"}, Findings: []string{fileEdited + "SetUp.kt"}},
+			joined: &outcome{Findings: []string{wouldOverwrite + "SetUp.kt"}, Nothing: true}},
+		{name: "an owner's edit at the old path of an interrupted rename is refused",
+			root: interruptedRename("Setup.kt"), held: generationHolding(map[string]string{"SetUp.kt": "3"}),
+			want: outcome{Findings: []string{wouldOverwrite + "SetUp.kt"}, Nothing: true}},
+		{name: "a path tracked in another normalization collides though the volume resolves both to one file",
+			root: rootTracking(map[string]string{decomposedName: one}, map[string]string{composedName: one}),
+			held: generationHolding(map[string]string{composedName: "1"}),
+			want: outcome{}, joined: &outcome{Writes: []string{composedName}, Prunes: []string{decomposedName}}},
 		{name: "an owner's directory at a colliding path of a held path is refused",
 			root: rootHolding(map[string]string{"B.GO/x": "mine"}), held: generationHolding(map[string]string{"b.go": "1"}),
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "b.go"}, Nothing: true}},
@@ -453,6 +465,16 @@ func collidingScenarios() []scenario {
 			held:   generationHolding(map[string]string{composedName: "2"}),
 			want:   outcome{Findings: []string{wouldOverwrite + composedName}, Nothing: true},
 			joined: &outcome{Kept: []string{composedName}, Findings: []string{fileEdited + composedName}, Nothing: true}},
+	}
+}
+
+// interruptedRename returns a root setup for a run cut while it renamed Setup.kt
+// to SetUp.kt, both recorded, and its owner's file at edited since.
+func interruptedRename(edited string) func(*testing.T, *fakeMemoryVolume) {
+	return func(t *testing.T, memory *fakeMemoryVolume) {
+		t.Helper()
+		rootTracking(map[string]string{"Setup.kt": marked("1")}, map[string]string{edited: "mine"})(t, memory)
+		memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"Setup.kt": {marked("1")}, "SetUp.kt": {marked("2")}}))
 	}
 }
 
