@@ -448,10 +448,10 @@ Applying a `WritePlan`, in order:
 3. **Prunes come before writes.** Each file the plan prunes — including each temporary file an
    interrupted write left ([below](#every-write-is-planned-before-the-verdict)) — is removed in byte
    order of path, each followed by removing empty ancestor directories; then, in byte order, the
-   empty directory at each dropped entry (an empty directory, or an orphaned tracked path with no
-   file) is removed, or the deepest one above it where nothing is there, with any ancestors that
-   leaves empty. Planning names those directories: a path nothing is at can name a thousand, and
-   looking each up would cost the square of its depth. A path a write needs may be occupied by a
+   directory at each dropped entry (an empty directory, or an orphaned tracked path with no file),
+   or the deepest one above it where nothing is there, is removed where it is empty, with any
+   ancestors that leaves empty. Planning names those directories: a path nothing is at can name a
+   thousand, and looking each up would cost the square of its depth. A path a write needs may be occupied by a
    file a prune removes: the old case variant of a renamed file, or a file where a directory must
    go. Writing first on a case-insensitive volume would let the subsequent prune delete the new
    file, or land the file under an old-cased empty directory left by an interrupted run.

@@ -328,7 +328,7 @@ func TestApply_SyncsACollidingDirectoryACutRunChanged(t *testing.T) {
 	memory.directory("b/x.go")
 	powered := newFakePowerVolume(t, memory)
 	plan := plannedOver(t, memory, map[string]string{"B/x.go": "1"})
-	require.Equal(t, []string{"b/x.go"}, artifacts.Describe(plan).EmptyDirectories)
+	require.Equal(t, []string{"b/x.go"}, artifacts.Describe(plan).DroppedDirectories)
 	memory.put("b/mine.txt", "mine")
 	memory.cut = 3
 	require.ErrorIs(t, artifacts.ApplyOn(t.Context(), powered.opener(), refuseToCreate, plan), errCut)

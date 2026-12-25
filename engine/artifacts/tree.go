@@ -117,31 +117,10 @@ func (t *prunedTree) removed(directory *listing, index int) bool {
 	return child != nil && t.removalCandidates[child] && t.emptied[child]
 }
 
-// emptyDirectories returns, by storedPath in byte order and each once, the
-// directory at each of droppedEntries, or the deepest one above it where none is,
-// that applying prunes leaves empty. Applying removes each with the ancestors
-// that leaves empty: a path nothing is at names every directory it would pass
-// through, and asking the volume for each costs the square of its depth.
-func (t *prunedTree) emptyDirectories(onDisk *snapshot, droppedEntries []string) []string {
-	var empty []string
-	for _, requestedPath := range droppedEntries {
-		at := onDisk.resolve(requestedPath)
-		directory := at.directory
-		if directory == nil {
-			directory = at.parent
-		}
-		if t.removalCandidates[directory] && t.emptied[directory] {
-			empty = append(empty, directory.storedPath)
-		}
-	}
-	return sortedCopy(empty)
-}
-
 // reconcilePrunedTree refuses each write the post-prune tree blocks: a
 // directory holding anything at its path and a file where it needs a
 // directory; and each generated path, written or up to date, a colliding
-// directory exists beside, or anything under a colliding ancestor directory. It
-// then names the empty directories applying removes.
+// directory exists beside, or anything under a colliding ancestor directory.
 func (r *reconciler) reconcilePrunedTree() {
 	writes := slices.Sorted(maps.Keys(r.writes))
 	tree := r.prunedTree(writes)
@@ -160,7 +139,6 @@ func (r *reconciler) reconcilePrunedTree() {
 		tree = r.prunedTree(writes)
 	}
 	r.checkAncestorCollisions(tree)
-	r.emptyDirectories = tree.emptyDirectories(r.snapshot, r.droppedEntries)
 }
 
 // prunedTree returns the tree the prunes leave once its owner has moved away

@@ -238,7 +238,7 @@ func TestApply_RefusesACollidingDirectoryGoneSinceItsPlan(t *testing.T) {
 	memory := busyRoot(t)
 	memory.directory("New")
 	plan := plannedOver(t, memory, busyGeneration())
-	require.Contains(t, artifacts.Describe(plan).EmptyDirectories, "New", "the plan removes the empty directory")
+	require.Contains(t, artifacts.Describe(plan).DroppedDirectories, "New", "the plan removes the empty directory")
 	delete(memory.entries, "New")
 
 	err := applyOn(t.Context(), memory, plan)
@@ -655,7 +655,7 @@ func TestApply_PassesOverAFileAboveADroppedPath(t *testing.T) {
 	memory := newFakeMemoryVolume(false).put(manifest.FileName, listing(t)).put("a", marked("2"))
 	described, _ := planOn(t, memory, generationHolding(held))
 	require.Equal(t, map[string]string{"x.go": digestOf(marked("1"))}, manifestFiles(t, described.Manifest), "the path is dropped")
-	require.Empty(t, described.EmptyDirectories)
+	require.Empty(t, described.DroppedDirectories)
 	require.NoError(t, applyOn(t.Context(), memory, plannedOver(t, memory, held)))
 	assert.Equal(t, marked("2"), string(memory.entries["a"].content), "the file above is no directory to remove")
 
@@ -706,6 +706,19 @@ func TestApply_PassesOverAnEmptyDirectoryAPruneRemoved(t *testing.T) {
 		require.NoError(t, applyOn(t.Context(), memory, plannedOver(t, memory, map[string]string{"new.go": "1"})), kind.name)
 		assert.Equal(t, []string{manifest.FileName, "new.go"}, slices.Sorted(maps.Keys(memory.entries)), kind.name)
 	}
+}
+
+// TestApply_RemovesADirectoryItsOwnerEmptiedSinceThePlan holds a directory only
+// dropped paths were in to being removed where its owner has deleted since the
+// plan what kept it: the paths are tracked no more, so no later run would.
+func TestApply_RemovesADirectoryItsOwnerEmptiedSinceThePlan(t *testing.T) {
+	t.Parallel()
+	memory := newFakeMemoryVolume(false)
+	rootTracking(map[string]string{"lib/deep/gone.go": marked("0")}, map[string]string{"lib/mine.txt": "mine"})(t, memory)
+	plan := plannedOver(t, memory, map[string]string{"new.go": "1"})
+	delete(memory.entries, "lib/mine.txt")
+	require.NoError(t, applyOn(t.Context(), memory, plan))
+	assert.NotContains(t, memory.entries, "lib")
 }
 
 // TestApply_RemovesTheEmptyDirectoriesOfDroppedPathsAtAWritesPath holds a

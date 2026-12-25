@@ -87,9 +87,10 @@ type Description struct {
 	Manifest, Pending []byte
 	Writes            []Write
 	Prunes, Edited    []string
-	EmptyDirectories  []string
-	SyncBeforePending []string
-	RootExists, NoOp  bool
+	// DroppedDirectories are the plan's droppedDirectories.
+	DroppedDirectories []string
+	SyncBeforePending  []string
+	RootExists, NoOp   bool
 }
 
 // kindNames names each entry kind as Observation does.
@@ -104,7 +105,7 @@ func Describe(planned WritePlan) Description {
 		Observed: make(map[string]Observation, len(planned.observed)),
 		Root:     planned.root, Target: planned.target,
 		Manifest: planned.manifest, Pending: planned.pending,
-		Prunes: planned.prunes, EmptyDirectories: planned.emptyDirectories, Edited: planned.edited,
+		Prunes: planned.prunes, DroppedDirectories: planned.droppedDirectories, Edited: planned.edited,
 		SyncBeforePending: planned.syncBeforePending, RootExists: planned.rootExists, NoOp: planned.noOp,
 	}
 	for _, at := range slices.Sorted(maps.Keys(planned.observed)) {

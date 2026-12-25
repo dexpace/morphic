@@ -218,7 +218,7 @@ func (p WritePlan) carryOut(ctx context.Context, fsys rootFS) error {
 		return err
 	}
 	tracker := &syncTracker{rootFS: fsys, dirty: make(map[string]bool)}
-	if err := applyPrunes(ctx, tracker, p.prunes, p.emptyDirectories); err != nil {
+	if err := applyPrunes(ctx, tracker, p.prunes, p.droppedDirectories); err != nil {
 		return err
 	}
 	// Each directory a write passes through is looked up once in the run, not
@@ -306,8 +306,9 @@ func makeDurable(ctx context.Context, fsys rootFS, name string) error {
 
 // applyPrunes removes each file the plan prunes, in byte order of path, where
 // one still exists, each followed by the removal of empty ancestor directories;
-// then removes each of emptyDirectories and any ancestor that leaves empty.
-func applyPrunes(ctx context.Context, fsys rootFS, prunes, emptyDirectories []string) error {
+// then removes each of droppedDirectories that is empty and any ancestor that
+// leaves empty.
+func applyPrunes(ctx context.Context, fsys rootFS, prunes, droppedDirectories []string) error {
 	gone := make(map[string]bool)
 	for _, requestedPath := range prunes {
 		info, err := lstat(ctx, fsys, requestedPath)
@@ -325,7 +326,7 @@ func applyPrunes(ctx context.Context, fsys rootFS, prunes, emptyDirectories []st
 			return err
 		}
 	}
-	for _, directory := range emptyDirectories {
+	for _, directory := range droppedDirectories {
 		if err := removeEmptyFrom(ctx, fsys, directory, gone); err != nil {
 			return err
 		}

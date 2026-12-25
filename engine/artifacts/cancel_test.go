@@ -243,7 +243,7 @@ func TestApply_StopsPruningAbsentPathsAfterACancel(t *testing.T) {
 					memory.directory(directory)
 				}
 				plan := plannedOver(t, memory, map[string]string{"kept.go": "1"})
-				require.Equal(t, []string{"a", "b", "c"}, artifacts.Describe(plan).EmptyDirectories)
+				require.Equal(t, []string{"a", "b", "c"}, artifacts.Describe(plan).DroppedDirectories)
 				return memory, plan
 			},
 		},

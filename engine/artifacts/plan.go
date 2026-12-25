@@ -41,10 +41,10 @@ type WritePlan struct {
 	manifest, pending []byte
 	writes            []plannedWrite
 	// prunes are the requested paths where applyPrunes removes a file,
-	// emptyDirectories the directories it then removes with each ancestor that
-	// leaves empty (prunedTree.emptyDirectories), and edited the tracked paths
-	// kept as user-owned, each in byte order.
-	prunes, emptyDirectories, edited []string
+	// droppedDirectories the directories it then removes where they are empty,
+	// with each ancestor that leaves empty, and edited the tracked paths kept as
+	// user-owned, each in byte order.
+	prunes, droppedDirectories, edited []string
 	// syncBeforePending are the directories planning read, where an earlier
 	// pending manifest is there, synced before the new one lands: what planning
 	// read there, an interrupted run changed, and either manifest records it as
@@ -312,13 +312,33 @@ func (p WritePlan) decide(reconciled *reconciler, generation emitters.Generation
 			path: requestedPath, digest: reconciled.writes[requestedPath], content: content[requestedPath],
 		})
 	}
-	p.prunes, p.emptyDirectories = sortedCopy(reconciled.prunes), reconciled.emptyDirectories
+	p.prunes, p.droppedDirectories = sortedCopy(reconciled.prunes), droppedDirectories(reconciled.snapshot, reconciled.droppedEntries)
 	p.edited = sortedCopy(reconciled.edited)
 	p.manifest, p.pending = encoded, encodedPending
 	if pending != nil {
 		p.syncBeforePending = directoriesRead(reconciled.snapshot)
 	}
 	return p, nil
+}
+
+// droppedDirectories returns, by storedPath in byte order and each once, the
+// directory at each of droppedEntries, or the deepest one above it where none is,
+// but for the root. Going up from there finds each directory a dropped path leaves
+// empty: the path itself, where nothing is, names every directory it would pass
+// through, and asking the volume for each costs the square of its depth.
+func droppedDirectories(onDisk *snapshot, droppedEntries []string) []string {
+	var directories []string
+	for _, requestedPath := range droppedEntries {
+		at := onDisk.resolve(requestedPath)
+		directory := at.directory
+		if directory == nil {
+			directory = at.parent
+		}
+		if directory != onDisk.root {
+			directories = append(directories, directory.storedPath)
+		}
+	}
+	return sortedCopy(directories)
 }
 
 // sortedCopy returns paths in byte order, repeated ones once.
