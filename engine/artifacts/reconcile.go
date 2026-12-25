@@ -291,7 +291,7 @@ func (r *reconciler) reconcileCollisions(generatedPath string, others []string, 
 		}
 	}
 	if ownMoved || slices.ContainsFunc(others, func(requestedPath string) bool { return resolved[requestedPath].kind == kindFile }) {
-		if !ownMoved && blocks(generatedPath) {
+		if blocks(generatedPath) {
 			r.refuse(generatedPath, resolved[generatedPath].storedPath)
 		}
 		r.pruneCollidingFiles(others, resolved)
