@@ -139,13 +139,13 @@ func CheckArtifacts(artifacts []Artifact) error {
 }
 
 // CheckGeneration returns nil for a generation whose target, configuration and
-// artifacts are ones Bound.Generate returns: a key TargetKey.Validate admits,
-// a version of 1 or later beside a canonical form, what CheckArtifacts admits,
-// and, where there is no artifact, a finding saying why, without which an SDK
-// a target forgot to write would read as one with nothing left in it. Otherwise
-// it returns an error naming the rule broken. A caller handed a Generation it
-// did not get from Generate holds it here, by the contract's own rules; its
-// findings are read for that one alone.
+// artifacts are ones Bound.Generate returns: a key TargetKey.Validate admits, a
+// version of 1 or later beside a canonical form, what CheckArtifacts admits, and
+// findings that agree on whether there is an artifact: with none, one says why,
+// or an SDK a target forgot to write would read as one with nothing left in it,
+// and beside one, none is coded emitters/<key>/no-artifacts. Otherwise it returns
+// an error naming the rule broken. A caller holds a Generation it did not get
+// from Generate here; its findings are read for no other rule.
 func CheckGeneration(generation Generation) error {
 	if err := generation.Target.Validate(); err != nil {
 		return fmt.Errorf("target key: %w", err)
