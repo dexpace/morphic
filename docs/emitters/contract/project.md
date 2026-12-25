@@ -43,11 +43,11 @@ func Validate(project Project) error
   it was started would generate two trees from one command line, started in two directories. A
   relative `output` is resolved against `directory`, the directory holding the file, for the same
   reason, and never against the working directory; `Decode` refuses a `directory` that is empty or
-  relative (not `filepath.IsAbs`). The engine reads the file, as it reads every file a run names,
-  so a second driver needs nothing from the command: `engine.ReadProject(ctx, path)` reads at most
-  16 MiB of a regular file, never a URL, and hands `Decode` the directory the file lies in, placed
-  as a spec is (`reader.SpecLocation`): absolute, that directory's links resolved, and a project
-  that is a link read beside the link.
+  relative (not `filepath.IsAbs`). The engine reads the file, as it reads every file a run names, so
+  a second driver needs nothing from the command: `engine.ReadProject(ctx, path)` reads at most 16
+  MiB of a regular file, never a URL, and hands `Decode` the directory the file lies in, placed as a
+  spec is (`reader.SpecLocation`): absolute, that directory's symlinks resolved, and a project that
+  is a symlink read beside the symlink.
 - **Strict and versioned.** The file is decoded as every configuration is ([target
   options](options.md)): it states its `version`, an unknown or repeated member and a misplaced
   `null` are refused, and what it leaves unset takes the defaults of the version it states. Its
@@ -84,12 +84,12 @@ func Validate(project Project) error
   beside that directory, `../../sdk/go` one beside its parent and `..` that parent itself; and
   `sdk/nul` and `C:\sdk\go` are refused. Each `..` that leads and a `.` that is the whole cleaned
   output are path syntax and no name, and refusing either would send a project kept in a directory
-  of its own, or in the root it generates, to an absolute output, which no second checkout shares.
-  A run naming targets, which reads the disk, writes each root cleaned, as compared here, and holds
-  the roots to the same rule once more before the spec is read, each read through every link it
-  passes through, one whose target is not made yet included, up to 40 links, as many as a lookup
-  follows on Linux: a root a link leads into another is refused as one written inside it, before
-  either root stands.
+  of its own, or in the root it generates, to an absolute output, which no second checkout shares. A
+  run naming targets, which reads the disk, writes each root cleaned, as compared here, and holds
+  the roots to the same rule once more before the spec is read, each resolved through every symlink
+  it passes through, a dangling one included, up to 40 symlinks, as many as a lookup follows on
+  Linux: a root a symlink leads into another is refused as one written inside it, before either root
+  exists.
 - **One rule for a file and for Go.** A caller using the engine as a library builds the same
   `Project` value in Go. `Validate` is what every project must hold, and both `Decode` and the
   engine call it: `Targets` may be empty; every key of `Targets` passes `TargetKey.Validate`, its
