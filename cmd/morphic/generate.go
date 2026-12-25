@@ -155,7 +155,7 @@ func applyWritePlans(ctx context.Context, stderr io.Writer, format formatFlag, w
 			if index == 0 {
 				return failure(err)
 			}
-			return failure(&unfinishedWritesError{err: err, notReached: writePlans[index:]})
+			return failure(&unfinishedWritesError{err: err, notReached: writePlans[index:], isStop: true})
 		}
 		if err := artifacts.Apply(ctx, planned); err != nil {
 			return failure(&unfinishedWritesError{err: err, begun: &planned, notReached: writePlans[index+1:]})
