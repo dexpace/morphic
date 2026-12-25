@@ -105,7 +105,7 @@ func (m *Memory) ReadDocument(ctx context.Context, req compilers.DocumentRequest
 // read returns the bytes of the document req names, and the http(s) URL it
 // is held at, or "" for one held at a path.
 func (m *Memory) read(ctx context.Context, req compilers.DocumentRequest) ([]byte, string, error) {
-	if err := ctx.Err(); err != nil {
+	if err := checkContext(ctx); err != nil {
 		return nil, "", err
 	}
 	loc, err := locate(req, runtime.GOOS == "windows")

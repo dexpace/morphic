@@ -64,10 +64,7 @@ func locateDirectory(dir string) string {
 
 // readSource is ReadSource over fsys.
 func readSource(ctx context.Context, fsys files, path string, limit int) ([]byte, error) {
-	if ctx == nil {
-		return nil, errors.New("nil context")
-	}
-	if err := ctx.Err(); err != nil {
+	if err := checkContext(ctx); err != nil {
 		return nil, err
 	}
 	f, err := openRegular(fsys, path)

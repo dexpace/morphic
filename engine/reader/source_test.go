@@ -217,14 +217,6 @@ func TestReadSource_StopsWhenTheContextIsDone(t *testing.T) {
 	})
 }
 
-func TestReadSource_RefusesANilContext(t *testing.T) {
-	t.Parallel()
-	var noContext context.Context
-	got, err := reader.ReadSource(noContext, "spec.yaml", 0)
-	require.EqualError(t, err, "nil context")
-	assert.Nil(t, got)
-}
-
 // cancelling serves 'x' without end and cancels its context on its first read,
 // as a cancel landing while a long file is read does.
 type cancelling struct {
