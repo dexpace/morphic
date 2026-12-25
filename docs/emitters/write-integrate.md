@@ -470,23 +470,23 @@ Applying a `WritePlan`, in order:
    freed it in step 2, and then the pending manifest is removed.
 
 Each manifest is synced before what it records is performed. Where an interrupted run left a pending
-manifest, each directory planning read above a path it records is synced before the new one lands:
-the interrupted run changed what stands there and may have synced none of it, planning read it, and
-a file found up to date is recorded and not written again. Anything else in a directory's place, a
-symlink among them, is not synced, nor is a directory gone by then, whose removal is a change in the
-one above it. The root is synced once the pending manifest lands, before step 3; each directory
-dirtied by steps 3 and 4 that still exists is synced before the manifest is written; and the root is
-synced again before the pending manifest is removed, and once more after, so no power loss brings
-that manifest back, by which the next run would take a `.morphic.tmp` its owner saved since for a
-leftover. Each file's own bytes are synced before its rename (step 4). Thus a power loss can roll
-back renames and removals of steps 3 and 4, but not the pending manifest once any of them occurs,
-nor any of them once the manifest records it. The tree a power loss leaves is none an interrupted
-run leaves, since it can keep a later operation and roll back an earlier one. That it recovers rests
-on the pending manifest recording every digest at every path the run touches, and on the order of
-these syncs. T-40's sweeps build no such tree, as each run they interrupt stops after an operation,
-every one before it kept; its random histories do, each change no sync made durable kept or rolled
-back on its own. A volume that does not support directory sync (`EINVAL`, `ENOTSUP`) proceeds
-without it.
+manifest, each directory planning read is synced before the new one lands, a colliding one among
+them: the interrupted run changed what stands there and may have synced none of it, planning read
+it, and a file found up to date is recorded and not written again. Anything else in a directory's
+place, a symlink among them, is not synced, nor is a directory gone by then, whose removal is a
+change in the one above it. The root is synced once the pending manifest lands, before step 3; each
+directory dirtied by steps 3 and 4 that still exists is synced before the manifest is written; and
+the root is synced again before the pending manifest is removed, and once more after, so no power
+loss brings that manifest back, by which the next run would take a `.morphic.tmp` its owner saved
+since for a leftover. Each file's own bytes are synced before its rename (step 4). Thus a power loss
+can roll back renames and removals of steps 3 and 4, but not the pending manifest once any of them
+occurs, nor any of them once the manifest records it. The tree a power loss leaves is none an
+interrupted run leaves, since it can keep a later operation and roll back an earlier one. That it
+recovers rests on the pending manifest recording every digest at every path the run touches, and on
+the order of these syncs. T-40's sweeps build no such tree, as each run they interrupt stops after
+an operation, every one before it kept; its random histories do, each change no sync made durable
+kept or rolled back on its own. A volume that does not support directory sync (`EINVAL`, `ENOTSUP`)
+proceeds without it.
 
 - **An interrupted write recovers.** A run killed once it has begun to write leaves the pending
   manifest, which tracks every digest the generation may have written and that of each untracked

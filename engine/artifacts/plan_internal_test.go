@@ -6,43 +6,11 @@ package artifacts
 import (
 	"fmt"
 	"io/fs"
-	"slices"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/dexpace/morphic/internal/costtest"
 )
-
-// TestDirectoriesAbove_VisitsASharedDirectoryOnce holds the directories above 1
-// and 256 files sharing one chain 256 deep to nearly the same bytes allocated:
-// gathering the chain again for each file grows with files times depth. Not
-// parallel: the count is the process's.
-func TestDirectoriesAbove_VisitsASharedDirectoryOnce(t *testing.T) {
-	costtest.UseOneProcessor(t)
-	const depth, files = 256, 256
-	unfolded := func(name string) string { return name }
-	root := newListing([]entry{{name: "a", kind: kindDirectory}}, unfolded)
-	deepest := root
-	for level := range depth {
-		next := newListing([]entry{{name: "a", kind: kindDirectory}}, unfolded)
-		next.storedPath = strings.Repeat("a/", level) + "a"
-		deepest.addSubdirectory(0, next)
-		deepest = next
-	}
-	paths := make([]string, files)
-	for index := range files {
-		paths[index] = strings.Repeat("a/", depth) + fmt.Sprintf("f%03d.go", index)
-	}
-	bytesFor := func(count int) uint64 {
-		return costtest.FewestBytesAllocated(func() {
-			require.Len(t, directoriesAbove(&snapshot{root: root}, slices.Values(paths[:count])), depth+1)
-		})
-	}
-	assert.Less(t, bytesFor(files), 2*bytesFor(1), "bytes gathering the directories above 256 files of one chain, and above 1")
-}
 
 // TestCheckEncoded_RefusesARecordPlanningCannotReadBack holds each manifest a
 // plan writes to the bound planning reads either within: at it a record passes,

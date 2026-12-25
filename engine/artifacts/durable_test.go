@@ -318,6 +318,29 @@ func TestApply_MakesWhatACutRunChangedDurable(t *testing.T) {
 	}
 }
 
+// TestApply_SyncsACollidingDirectoryACutRunChanged holds a directory a cut run
+// removed an empty one from, kept since by a file its owner saved there, to being
+// synced by the run after it, though no path the pending manifest records is
+// beneath it: it collides with a directory of one, B/x.go.
+func TestApply_SyncsACollidingDirectoryACutRunChanged(t *testing.T) {
+	t.Parallel()
+	memory := newFakeMemoryVolume(false)
+	memory.directory("b/x.go")
+	powered := newFakePowerVolume(t, memory)
+	plan := plannedOver(t, memory, map[string]string{"B/x.go": "1"})
+	require.Equal(t, []string{"b/x.go"}, artifacts.Describe(plan).EmptyDirectories)
+	memory.put("b/mine.txt", "mine")
+	memory.cut = 3
+	require.ErrorIs(t, artifacts.ApplyOn(t.Context(), powered.opener(), refuseToCreate, plan), errCut)
+	require.Equal(t, map[string]bool{"b": true}, powered.unsynced, "the run is cut as it removed b/x.go")
+
+	memory.cut = 0
+	next := plannedOver(t, memory, map[string]string{"a.go": "1"})
+	assert.Equal(t, []string{".", "b"}, artifacts.Describe(next).SyncBeforePending)
+	require.NoError(t, artifacts.ApplyOn(t.Context(), powered.opener(), refuseToCreate, next))
+	assert.Empty(t, powered.unsynced)
+}
+
 // TestApply_LeavesNoPendingManifestAPowerLossBringsBack loses the power once a
 // run has finished and its owner has saved a file at a temporary path: a pending
 // manifest brought back beside it would have the next run prune that file as an

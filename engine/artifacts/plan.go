@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"iter"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -46,10 +45,10 @@ type WritePlan struct {
 	// leaves empty (prunedTree.emptyDirectories), and edited the tracked paths
 	// kept as user-owned, each in byte order.
 	prunes, emptyDirectories, edited []string
-	// syncBeforePending are the directories planning read above each path an
-	// earlier pending manifest records, synced before the new one lands: what
-	// planning read there, an interrupted run changed, and either manifest
-	// records it as it was read.
+	// syncBeforePending are the directories planning read, where an earlier
+	// pending manifest is there, synced before the new one lands: what planning
+	// read there, an interrupted run changed, and either manifest records it as
+	// it was read.
 	syncBeforePending []string
 	rootExists        bool
 	// noOp marks a plan that leaves its root unchanged, including a refused
@@ -317,7 +316,7 @@ func (p WritePlan) decide(reconciled *reconciler, generation emitters.Generation
 	p.edited = sortedCopy(reconciled.edited)
 	p.manifest, p.pending = encoded, encodedPending
 	if pending != nil {
-		p.syncBeforePending = directoriesAbove(reconciled.snapshot, maps.Keys(pending.Known))
+		p.syncBeforePending = directoriesRead(reconciled.snapshot)
 	}
 	return p, nil
 }
@@ -404,19 +403,17 @@ func (d digestSets) carry(pending *manifest.Pending, willHoldArtifact func(strin
 	}
 }
 
-// directoriesAbove returns each directory planning read above each path, by
-// the name a rootFS reads it, the root among them, in byte order and each once.
-// A directory gone by then is left out, its removal a change in the one that
-// held it, and so is anything else in a directory's place, a symlink or a FIFO
-// among them, which syncing would open.
-func directoriesAbove(onDisk *snapshot, paths iter.Seq[string]) []string {
-	seen := make(map[*listing]bool)
+// directoriesRead returns each directory planning read, by the name a rootFS
+// reads it, the root among them, in byte order. A directory gone by then is left
+// out, its removal a change in the one that held it, and so is anything else in a
+// directory's place, a symlink or a FIFO among them, which syncing would open.
+func directoriesRead(onDisk *snapshot) []string {
 	var directories []string
-	for requestedPath := range paths {
-		for directory := onDisk.resolve(requestedPath).parent; directory != nil && !seen[directory]; directory = directory.parent {
-			seen[directory] = true
-			directories = append(directories, fsName(directory.storedPath))
-		}
+	unvisited := []*listing{onDisk.root}
+	for len(unvisited) > 0 {
+		next := unvisited[len(unvisited)-1]
+		unvisited = append(unvisited[:len(unvisited)-1], slices.Collect(maps.Values(next.subdirectories))...)
+		directories = append(directories, fsName(next.storedPath))
 	}
 	slices.Sort(directories)
 	return directories

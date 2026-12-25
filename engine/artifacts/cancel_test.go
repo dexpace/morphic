@@ -657,7 +657,7 @@ func TestApply_MakesNoVolumeCallAfterACancel(t *testing.T) {
 				t.Helper()
 				plan := plannedOver(t, stub.clone(), busyGeneration())
 				require.False(t, artifacts.Describe(plan).NoOp)
-				require.Equal(t, []string{".", "old", "old/deep"}, artifacts.Describe(plan).SyncBeforePending)
+				require.Equal(t, []string{".", "docs", "dropped", "dropped/x.go", "old", "old/deep"}, artifacts.Describe(plan).SyncBeforePending)
 				return artifacts.ApplyOn(ctx, stub.opener(), refuseToCreate, plan)
 			},
 		},
