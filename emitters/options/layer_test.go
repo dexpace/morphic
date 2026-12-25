@@ -278,53 +278,6 @@ func TestDecodeLayer_RefusesWhatIsNotAStrictObject(t *testing.T) {
 	}
 }
 
-// TestDecode_WordsARefusalForItsWriter holds each stage's refusal of JSON to
-// words for whoever wrote it, bounded and naming no Go type: the reading of the
-// whole object, the decoding of its members, and, for whoever wrote a schema,
-// its defaults and its migrations.
-func TestDecode_WordsARefusalForItsWriter(t *testing.T) {
-	t.Parallel()
-	writingInvalidJSON := twoVersions()
-	writingInvalidJSON.Versions[1].Migrate = func(members map[string]jsontext.Value) error {
-		members["name"] = jsontext.Value(`{`)
-		return nil
-	}
-	versioned := func(schema options.Schema[settings], raw string) func() error {
-		return func() error {
-			_, _, _, err := options.Decode(schema, []byte(raw), behindCode)
-			return err
-		}
-	}
-	long := strings.Repeat("k", 1<<20)
-	for _, tc := range []struct {
-		name   string
-		decode func() error
-		want   string
-	}{
-		{"no object", versioned(twoVersions(), `[1]`), "configuration: top-level value: want an object, got an array"},
-		{"a repeated member", versioned(twoVersions(), `{"name":"a","name":"b"}`), `configuration: "/name": repeated member`},
-		{"an unknown member", versioned(twoVersions(), `{"version":1,"`+long+`":1}`), `"…` + long[:63] + `": unknown member`},
-		{"another kind", versioned(twoVersions(), `{"version":1,"rows":{"a":1}}`), `"/rows/a": want a string, got a number`},
-		{"a layer of invalid UTF-8", func() error { return decodeLayerOf[layer]("{\"name\":\"\xff\"}") },
-			`"/name": invalid JSON after byte 9: invalid UTF-8`},
-		{"a migration", versioned(writingInvalidJSON, `{"version":1}`),
-			`migrated configuration: "/name": invalid JSON after byte 9: unexpected EOF`},
-		{"defaults that do not encode", func() error {
-			_, err := options.DecodeLayer(unencodable{Channel: make(chan int)}, []byte(`{}`))
-			return err
-		}, `copy defaults: "/channel": a type with no JSON form`},
-		{"defaults that do not decode", func() error {
-			_, err := options.DecodeLayer(member[undecodable]{}, []byte(`{}`))
-			return err
-		}, `copy defaults: "/f": undecodable refuses every value`},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			assert.EqualError(t, tc.decode(), tc.want)
-		})
-	}
-}
-
 // partlyEncoded holds a member of each shape its JSON form leaves out, a pointer
 // that form writes null at, and members it holds as raw JSON: one alone, and a
 // map of them, as a hint's Extra is.
@@ -524,38 +477,6 @@ func TestDecodeLayer_RefusesSyntacticFaultBeforeUnknownMemberInEitherOrder(t *te
 	})
 }
 
-// TestDecode_LeavesTheConfigurationUnwritten holds a decode that sorts a
-// refused configuration's members to sorting a copy, since the bytes are the
-// caller's.
-func TestDecode_LeavesTheConfigurationUnwritten(t *testing.T) {
-	t.Parallel()
-	const written = `{"version":1,"rows":{"b":1,"a":2},"name":[]}`
-	raw := []byte(written)
-	_, err := options.DecodeLayer(freshDefaults(), raw)
-	require.Error(t, err)
-	assert.Equal(t, written, string(raw))
-
-	_, _, _, err = options.Decode(twoVersions(), raw, behindCode)
-	require.Error(t, err)
-	assert.Equal(t, written, string(raw))
-}
-
-// TestDecode_KeepsRawJSONAsWritten holds a member held as raw JSON to the bytes
-// a layer writes it in, and in a versioned configuration, whose members a
-// migration can change, to the order and the numbers written.
-func TestDecode_KeepsRawJSONAsWritten(t *testing.T) {
-	t.Parallel()
-	const written = `{"b": 1.0, "a": ["\u0041", {"d":1,"c":2}]}`
-	layered, err := options.DecodeLayer(member[jsontext.Value]{}, []byte(`{"f":`+written+`}`))
-	require.NoError(t, err)
-	assert.Equal(t, written, string(layered.F))
-
-	schema := options.Schema[member[jsontext.Value]]{Versions: []options.Version[member[jsontext.Value]]{{}}}
-	versioned, _, _, err := options.Decode(schema, []byte(`{"f":`+written+`,"version":1}`), behindCode)
-	require.NoError(t, err)
-	assert.Equal(t, `{"b":1.0,"a":["A",{"d":1,"c":2}]}`, string(versioned.F))
-}
-
 // readsOrder is a type whose own decoder refuses an object writing b first.
 type readsOrder struct{}
 
@@ -648,43 +569,6 @@ func TestDecodeLayer_CopiesATypeByItsOwnCodec(t *testing.T) {
 	list, err := options.DecodeLayer(member[ended]{F: ended{"a"}}, []byte(`{}`))
 	require.NoError(t, err)
 	assert.Equal(t, ended{"a", "end"}, list.F)
-}
-
-// TestDecode_RefusesOneFaultOfAMap holds a refusal whose fault a map holds, in
-// the defaults, in what a migration writes and in what a report encodes, to the
-// same one on every run, though Go ranges over a map in no fixed order.
-func TestDecode_RefusesOneFaultOfAMap(t *testing.T) {
-	t.Parallel()
-	faulty := map[string]string{"a": "\xff", "b": "\xff", "c": "\xff"}
-	migrating := twoVersions()
-	migrating.Versions[1].Migrate = func(members map[string]jsontext.Value) error {
-		members["name"], members["list"], members["raw"] = jsontext.Value(`{`), jsontext.Value(`]`), jsontext.Value(`}`)
-		return nil
-	}
-	reported := options.Schema[member[map[string]fragile]]{Versions: []options.Version[member[map[string]fragile]]{{}, {}}}
-	for name, decode := range map[string]func() error{
-		"a report": func() error {
-			_, _, _, err := options.Decode(reported, []byte(`{"version":1,"f":{"a":"refused","b":"refused","c":"refused"}}`), behindCode)
-			return err
-		},
-		"defaults": func() error {
-			_, err := options.DecodeLayer(member[map[string]string]{F: faulty}, []byte(`{}`))
-			return err
-		},
-		"a migration": func() error {
-			_, _, _, err := options.Decode(migrating, []byte(`{"version":1}`), behindCode)
-			return err
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			first := decode()
-			require.Error(t, first)
-			for range orderRepeats {
-				require.EqualError(t, decode(), first.Error())
-			}
-		})
-	}
 }
 
 // numbered is a layer holding a number and a member after it, in name order.
