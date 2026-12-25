@@ -653,6 +653,40 @@ func TestEngine_RunHandsTheCompileAReaderForWhatASettingNames(t *testing.T) {
 	assert.Equal(t, "Widget\n", string(got.Data))
 }
 
+// TestEngine_EveryEntryPointRefusesANilContext holds each way into the engine,
+// and each file it reads for a caller, to an error where the caller hands it no
+// context, rather than a panic where the work first asks it.
+func TestEngine_EveryEntryPointRefusesANilContext(t *testing.T) {
+	t.Parallel()
+	var noContext context.Context
+	eng, err := engine.New()
+	require.NoError(t, err)
+	spec := compilers.Source{Path: writeSpec(t, testspec.Tiny), Data: []byte(testspec.Tiny)}
+	for name, call := range map[string]func() (any, error){
+		"Run":     func() (any, error) { return eng.Run(noContext, spec.Path, engine.RunOptions{}) },
+		"RunSpec": func() (any, error) { return eng.RunSpec(noContext, spec, engine.RunOptions{}) },
+		"RunSources": func() (any, error) {
+			return eng.RunSources(noContext, []compilers.Source{spec}, engine.RunOptions{})
+		},
+		"RunDocument": func() (any, error) {
+			return eng.RunDocument(noContext, &ir.Document{IRVersion: ir.IRVersion}, engine.RunOptions{})
+		},
+		"ReadTriage": func() (any, error) { return engine.ReadTriage(noContext, spec.Path) },
+		"ReadProject": func() (any, error) {
+			configured, _, err := engine.ReadProject(noContext, spec.Path)
+			return configured, err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got, err := call()
+			require.ErrorContains(t, err, "nil context")
+			assert.ErrorContains(t, err, "engine: ")
+			assert.Zero(t, got, "nothing beside the error")
+		})
+	}
+}
+
 // TestEngine_RunRefusesTwoOptionChannelsWhateverTheSource pins that the
 // refusal does not wait on detection: a source no compiler recognizes is still
 // a run configured two ways.

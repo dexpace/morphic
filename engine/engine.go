@@ -446,15 +446,17 @@ type plan struct {
 // returns the plan opts leave: the passes left on, the rules, the threshold and
 // the targets, configured.
 //
-// An engine no constructor built is the caller's mistake whatever the input
-// says, and reporting the input first would send them to look at it;
-// unchecked, the nil registry panics during detection. A run configured two
-// ways is wrong whatever the source, and refusing it here names the fields the
-// caller set, where a compile's detection, which refuses it too, would name the
-// registry's.
+// An engine no constructor built and a nil ctx are the caller's mistake whatever
+// the input says, and reporting the input first would send them to look at it;
+// unchecked, each panics once the run uses it. A run configured two ways is
+// wrong whatever the source, and refusing it here names the fields the caller
+// set, where a compile's detection, refusing it too, would name the registry's.
 func (e *Engine) prepare(ctx context.Context, opts RunOptions) (plan, error) {
 	if e == nil || e.registry == nil {
 		return plan{}, errors.New("engine: uninitialized; build one with New")
+	}
+	if ctx == nil {
+		return plan{}, errors.New("engine: nil context")
 	}
 	if opts.FormatOptions != nil && len(opts.CompilerOptions) > 0 {
 		return plan{}, errOptionChannels
