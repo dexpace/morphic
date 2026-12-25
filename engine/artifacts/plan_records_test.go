@@ -143,7 +143,7 @@ func TestPlan_RecordsWhatStoodAtEachPathItRead(t *testing.T) {
 }
 
 // TestPlan_OrdersItsFindingsByPathThenCode holds a plan's findings to byte
-// order of the path each names, the root first, then of code: a held path
+// order of the path each names, the root first, then of code: a generated path
 // kept as its owner's edit is refused too where an owner's file stands in a
 // colliding directory.
 func TestPlan_OrdersItsFindingsByPathThenCode(t *testing.T) {
@@ -190,27 +190,27 @@ func TestSameManifest_ReadsEveryField(t *testing.T) {
 
 // TestPlan_NamesWhatStandsInAWritesWay holds each engine/artifact-would-
 // overwrite to naming the entry its owner holds where it stands at a colliding
-// path of the held path, or of a directory the held path passes through, since
-// a volume telling names apart shows nothing at the held path itself, and to
-// saying where the two names print alike; and to the held path alone where that
-// is where it stands.
+// path of the generated path, or of a directory the generated path passes
+// through, since a volume telling names apart shows nothing at the generated
+// path itself, and to saying where the two names print alike; and to the
+// generated path alone where that is where it stands.
 func TestPlan_NamesWhatStandsInAWritesWay(t *testing.T) {
 	t.Parallel()
 	const decomposed = "cafe\u0301"
 	for _, tc := range []struct {
 		name, held, onDisk, inTheWay string
-		// edited marks the held path as a tracked file its owner edited.
+		// edited marks the generated path as a tracked file its owner edited.
 		edited bool
 	}{
 		{"a file at a colliding path", "README.md", "readme.md", "readme.md", false},
 		{"a directory at a colliding path of one passed through", "models/user.go", "Models/x.txt", "Models", false},
 		{"a directory in another normalization", "caf\u00e9/x.go", decomposed + "/notes.txt", decomposed, false},
 		{"a file in another normalization, two deep", "m/caf\u00e9/x.go", "m/" + decomposed, "m/" + decomposed, false},
-		{"a file at the held path in another normalization", "caf\u00e9", decomposed, decomposed, false},
+		{"a file at the generated path in another normalization", "caf\u00e9", decomposed, decomposed, false},
 		{"a file where a directory goes", "docs/index", "docs", "docs", false},
 		{"a file in another case and normalization", "caf\u00e9", "Cafe\u0301", "Cafe\u0301", false},
 		{"a directory at a colliding path, beside an edited file", "user.go", "User.go/x.txt", "User.go", true},
-		{"a file at the held path", "a.go", "a.go", "", false},
+		{"a file at the generated path", "a.go", "a.go", "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

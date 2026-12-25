@@ -72,8 +72,8 @@ func sayingWhyEmpty(held emitters.Generation) emitters.Generation {
 	return held
 }
 
-// manifestOf returns the manifest of target listing each path at the digest
-// of its content.
+// manifestOf returns the manifest of testTarget recording each path at the
+// digest of its content.
 func manifestOf(t *testing.T, files map[string]string) string {
 	t.Helper()
 	recorded := manifest.Manifest{Schema: manifest.Schema, Target: string(testTarget), Options: 1, Inputs: inputs}
@@ -85,7 +85,7 @@ func manifestOf(t *testing.T, files map[string]string) string {
 	return string(raw)
 }
 
-// pendingOf returns a pending manifest of target knowing each path at the
+// pendingOf returns a pending manifest of testTarget recording each path at the
 // digests of its contents.
 func pendingOf(t *testing.T, known map[string][]string) string {
 	t.Helper()
@@ -100,7 +100,7 @@ func pendingOf(t *testing.T, known map[string][]string) string {
 	return string(raw)
 }
 
-// planOn plans generation over v, failing t on a Go error.
+// planOn plans held over memory, failing t on a Go error.
 func planOn(t *testing.T, memory *fakeMemoryVolume, held emitters.Generation) (artifacts.Description, []ir.Diagnostic) {
 	t.Helper()
 	planned, findings, err := artifacts.PlanOn(context.Background(), memory.opener(), testRoot, held, inputs)

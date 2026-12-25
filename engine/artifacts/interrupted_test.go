@@ -289,7 +289,7 @@ type modelPlan struct {
 	refused bool
 }
 
-// runModel plans held over v and applies the plan, cut after the cut-th
+// runModel plans held over memory and applies the plan, cut after the cut-th
 // operation where cut is past 0, and returns how it ended.
 func runModel(t *testing.T, memory *fakeMemoryVolume, held modelGeneration, cut int) (string, modelPlan) {
 	t.Helper()
@@ -320,7 +320,7 @@ func runModel(t *testing.T, memory *fakeMemoryVolume, held modelGeneration, cut 
 func refuseToCreate(string) error { return errors.New("a modelled root always stands") }
 
 // idealEnd returns what an uninterrupted run leaves that the document says
-// it does not, read off the tree itself, as sweep.py's ideal does.
+// it does not, read off the tree itself.
 func idealEnd(memory *fakeMemoryVolume, held modelGeneration, planned modelPlan, root0 *fakeMemoryVolume, status string) []string {
 	if status != statusDone {
 		return nil
@@ -344,13 +344,13 @@ func idealEnd(memory *fakeMemoryVolume, held modelGeneration, planned modelPlan,
 			wrong = append(wrong, "an owner's file lost "+actual)
 		}
 	}
-	wrong = append(wrong, heldAsHeld(memory, held, planned)...)
+	wrong = append(wrong, notAsGenerated(memory, held, planned)...)
 	return append(wrong, foldingAlike(memory, root0)...)
 }
 
-// heldAsHeld returns each held path not standing as the generation holds it,
-// and each path the manifest records that is neither held nor edited.
-func heldAsHeld(memory *fakeMemoryVolume, held modelGeneration, planned modelPlan) []string {
+// notAsGenerated returns each generated path not standing as the generation
+// holds it, and each path the manifest records that is neither held nor edited.
+func notAsGenerated(memory *fakeMemoryVolume, held modelGeneration, planned modelPlan) []string {
 	var wrong []string
 	heldPaths := map[string]bool{}
 	for _, entry := range held.files {
@@ -452,8 +452,8 @@ func recordedIn(raw []byte) map[string]bool {
 	return recorded
 }
 
-// modelPut puts f into v as the model's put does: each directory resolved on
-// the way, made where none stands under its name.
+// modelPut puts entry into memory as the planning model does: each directory
+// resolved on the way, made where none stands under its name.
 func modelPut(memory *fakeMemoryVolume, entry modelFile) {
 	var directory string
 	segments := strings.Split(entry.path, "/")

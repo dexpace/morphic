@@ -59,7 +59,7 @@ func temporaryNameTable() []atTemporaryName {
 		memory.directory(join(directory, manifest.TemporaryName))
 	}
 	symlink := func(memory *fakeMemoryVolume, directory string) {
-		memory.link(join(directory, manifest.TemporaryName))
+		memory.symlink(join(directory, manifest.TemporaryName))
 	}
 	nothing := map[string]string{partWritten: dueNothing, partRecorded: dueNothing, partPruned: dueNothing, partUntouched: dueNothing}
 	refused := map[string]string{partWritten: dueRefused, partRecorded: dueRefused, partPruned: dueRefused, partUntouched: dueLeft}
@@ -177,7 +177,7 @@ func TestPlan_LeavesATemporaryNameWhereItChangesNothing(t *testing.T) {
 	for name, put := range map[string]func(memory *fakeMemoryVolume, at string){
 		"a file":      func(memory *fakeMemoryVolume, at string) { memory.put(at, "mine") },
 		"a directory": func(memory *fakeMemoryVolume, at string) { memory.directory(at) },
-		"a symlink":   func(memory *fakeMemoryVolume, at string) { memory.link(at) },
+		"a symlink":   func(memory *fakeMemoryVolume, at string) { memory.symlink(at) },
 	} {
 		for _, kind := range volumes {
 			t.Run(name+"/"+kind.name, func(t *testing.T) {

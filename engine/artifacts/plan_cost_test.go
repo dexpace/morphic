@@ -203,10 +203,10 @@ func TestPlan_CostIsLinearInDirectoriesFoldingAlike(t *testing.T) {
 	}
 }
 
-// TestPlan_CostIsLinearInThePathsItJudges holds the bytes planning n, 2n and
-// 4n paths 128 deep allocates to linear growth. Not parallel: the count is
+// TestPlan_CostIsLinearInThePathsItReconciles holds the bytes planning n, 2n
+// and 4n paths 128 deep allocates to linear growth. Not parallel: the count is
 // the process's.
-func TestPlan_CostIsLinearInThePathsItJudges(t *testing.T) {
+func TestPlan_CostIsLinearInThePathsItReconciles(t *testing.T) {
 	costtest.UseOneProcessor(t)
 	const n = 8
 	sizes := [3]int{n, 2 * n, 4 * n}

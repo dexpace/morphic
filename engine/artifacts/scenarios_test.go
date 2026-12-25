@@ -64,7 +64,8 @@ type modelScenario struct {
 	generations [3]modelGeneration
 }
 
-// scenarios are the model's 26, sweep.py's SCEN, in its order.
+// modelScenarios are the planning model's scenarios (GitHub #2247), in its
+// order.
 func modelScenarios() []modelScenario {
 	return []modelScenario{
 		{"change, add, drop", [3]modelGeneration{modelGenerationOf("1", []string{"a.go", "1", "b.go", "1"}), modelGenerationOf("2", []string{"a.go", "2", "c.go", "1"}), modelGenerationOf("3", []string{"c.go", "1"})}},
@@ -157,8 +158,8 @@ type modelRoot struct {
 	files []modelFile
 }
 
-// rootsOf derives the roots the model runs a modelScenario over: sweep.py's
-// roots, and one holding a tracked file edited under its marker.
+// rootsOf derives the roots a modelScenario is run over: the planning model's
+// (GitHub #2247), and one holding a tracked file edited under its marker.
 func rootsOf(generations [3]modelGeneration, encoded encodings) []modelRoot {
 	first := generations[0].files
 	every := everyFile(generations)
@@ -200,8 +201,8 @@ func rootsOf(generations [3]modelGeneration, encoded encodings) []modelRoot {
 		modelRoot{"marked, older, in directories nobody holds, three deep", []modelFile{fileAt("old/deep/er/gone.go", marked("0")), fileAt("old/deep/mine.txt", "mine"), fileAt("old/x.go", marked("0"))}},
 		modelRoot{"this target's pending manifest alone, recording a file there and one gone", []modelFile{fileAt(manifest.PendingName, encoded.ownPending), fileAt("p/q/left.go", marked("9")), directoryAt("p/r")}},
 		modelRoot{"an empty directory at every path", each(sortedFiles(every), func(entry modelFile) modelFile { return directoryAt(entry.path) })},
-		modelRoot{"an empty directory at a colliding path of each held path", each(sortedFiles(first), func(entry modelFile) modelFile { return directoryAt(swapCase(entry.path)) })},
-		modelRoot{"an owner's file at a colliding path of each held path", consistent(each(first, func(entry modelFile) modelFile { return fileAt(swapCase(entry.path), "mine") }))},
+		modelRoot{"an empty directory at a colliding path of each generated path", each(sortedFiles(first), func(entry modelFile) modelFile { return directoryAt(swapCase(entry.path)) })},
+		modelRoot{"an owner's file at a colliding path of each generated path", consistent(each(first, func(entry modelFile) modelFile { return fileAt(swapCase(entry.path), "mine") }))},
 	)
 	if firstPath != "" {
 		temporary := join(parentOf(firstPath), manifest.TemporaryName)

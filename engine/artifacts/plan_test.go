@@ -113,11 +113,11 @@ func tableScenarios() []scenario {
 		{name: "a dropped file is pruned by its digest, marked or not",
 			root: rootTracking(map[string]string{"a.go": one, "b.json": "{}"}, map[string]string{"a.go": one, "b.json": "{}"}),
 			held: generationHolding(nil), want: outcome{Prunes: []string{"a.go", "b.json"}}},
-		{name: "a held file its owner edited is kept",
+		{name: "a generated file its owner edited is kept",
 			root: rootTracking(map[string]string{"a.go": one}, map[string]string{"a.go": "mine"}),
 			held: generationHolding(map[string]string{"a.go": "2"}),
 			want: outcome{Kept: []string{"a.go"}, Findings: []string{fileEdited + "a.go"}, Nothing: true}},
-		{name: "a held file its owner edited under its marker is kept",
+		{name: "a generated file its owner edited under its marker is kept",
 			root: rootTracking(map[string]string{"a.go": one}, map[string]string{"a.go": editedUnderItsMarker}),
 			held: generationHolding(map[string]string{"a.go": "2"}),
 			want: outcome{Kept: []string{"a.go"}, Findings: []string{fileEdited + "a.go"}, Nothing: true}},
@@ -150,11 +150,11 @@ func tableScenarios() []scenario {
 			want: outcome{Writes: []string{"b.go"}, Findings: []string{firstGeneration}}},
 		{name: "a run whose inputs alone moved rewrites its manifest", root: movedInputs(map[string]string{"a.go": one}),
 			held: generationHolding(map[string]string{"a.go": "1"}), want: outcome{}},
-		{name: "a kept edited tracked file whose fold leads a held path refuses it",
+		{name: "a kept edited tracked file whose fold leads a generated path refuses it",
 			root: rootTracking(map[string]string{"Models": one}, map[string]string{"Models": "mine"}),
 			held: generationHolding(map[string]string{"models/a.go": "1"}),
 			want: outcome{Findings: []string{fileEdited + "Models", wouldOverwrite + "models/a.go"}, Nothing: true}},
-		{name: "a held path a kept edited tracked file's fold passes through refuses it",
+		{name: "a generated path a kept edited tracked file's fold passes through refuses it",
 			root: rootTracking(map[string]string{"Models/user.go": one}, map[string]string{"Models/user.go": "mine"}),
 			held: generationHolding(map[string]string{"models": "1"}),
 			want: outcome{Findings: []string{fileEdited + "Models/user.go", wouldOverwrite + "models"}, Nothing: true}},
@@ -179,14 +179,14 @@ func tableScenarios() []scenario {
 		{name: "an unmarked untracked file is refused", root: rootHolding(map[string]string{"a.go": "mine"}),
 			held: generationHolding(map[string]string{"a.go": "1"}),
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "a.go"}, Nothing: true}},
-		{name: "a link under a directory at a held path refuses the write",
-			root: func(_ *testing.T, memory *fakeMemoryVolume) { memory.link("d/l") }, held: generationHolding(map[string]string{"d": "1"}),
+		{name: "a symlink under a directory at a generated path refuses the write",
+			root: func(_ *testing.T, memory *fakeMemoryVolume) { memory.symlink("d/l") }, held: generationHolding(map[string]string{"d": "1"}),
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "d"}, Nothing: true}},
-		{name: "a link beside a pruned file refuses a write where their directory stands",
+		{name: "a symlink beside a pruned file refuses a write where their directory stands",
 			root: func(t *testing.T, memory *fakeMemoryVolume) {
 				t.Helper()
 				rootTracking(map[string]string{"m/a.go": one}, map[string]string{"m/a.go": one})(t, memory)
-				memory.link("m/l")
+				memory.symlink("m/l")
 			},
 			held: generationHolding(map[string]string{"m": "1"}), want: outcome{Findings: []string{wouldOverwrite + "m"}, Nothing: true}},
 		{name: "a marked file under a name canonically equivalent to a tracked one is the owner's",
@@ -213,11 +213,11 @@ func tableScenarios() []scenario {
 			root: rootTracking(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": editedUnderItsMarker}),
 			held: generationHolding(map[string]string{"SetUp.kt": "2"}),
 			want: outcome{Findings: []string{wouldOverwrite + "SetUp.kt"}, Nothing: true}},
-		{name: "a rename over a link at the old name is refused",
+		{name: "a rename over a symlink at the old name is refused",
 			root: func(t *testing.T, memory *fakeMemoryVolume) {
 				t.Helper()
 				rootTracking(map[string]string{"Setup.kt": one}, nil)(t, memory)
-				memory.link("Setup.kt")
+				memory.symlink("Setup.kt")
 			},
 			held: generationHolding(map[string]string{"SetUp.kt": "2"}),
 			want: outcome{Findings: []string{wouldOverwrite + "SetUp.kt"}, Nothing: true}},
@@ -330,7 +330,7 @@ func collidingScenarios() []scenario {
 		{name: "a symlink in a path's way is reported beside the temporary name its write needs",
 			root: func(_ *testing.T, memory *fakeMemoryVolume) {
 				memory.put("lib/"+manifest.TemporaryName, "mine")
-				memory.link("lib/a.go")
+				memory.symlink("lib/a.go")
 			},
 			held: generationHolding(map[string]string{"lib/a.go": "1"}),
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "lib/" + manifest.TemporaryName, wouldOverwrite + "lib/a.go"}, Nothing: true}},
@@ -367,11 +367,11 @@ func collidingScenarios() []scenario {
 			root: rootTracking(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt/notes.txt": "mine"}),
 			held: generationHolding(map[string]string{"SetUp.kt": "2"}),
 			want: outcome{Findings: []string{wouldOverwrite + "SetUp.kt"}, Nothing: true}},
-		{name: "a directory holding anything at an orphaned colliding path is refused beside an up-to-date held file",
+		{name: "a directory holding anything at an orphaned colliding path is refused beside an up-to-date generated file",
 			root: rootTracking(map[string]string{"Setup.kt": one}, map[string]string{"SetUp.kt": one, "Setup.kt/notes.txt": "mine"}),
 			held: generationHolding(map[string]string{"SetUp.kt": "1"}),
 			want: outcome{Findings: []string{wouldOverwrite + "SetUp.kt"}, Nothing: true}},
-		{name: "an empty directory at an orphaned colliding path is removed beside an up-to-date held file",
+		{name: "an empty directory at an orphaned colliding path is removed beside an up-to-date generated file",
 			root: func(t *testing.T, memory *fakeMemoryVolume) {
 				t.Helper()
 				rootTracking(map[string]string{"Setup.kt": one}, map[string]string{"SetUp.kt": one})(t, memory)
@@ -402,7 +402,7 @@ func collidingScenarios() []scenario {
 			},
 			held: generationHolding(nil), want: outcome{Prunes: []string{"Setup.kt"}},
 			joined: &outcome{Prunes: []string{"SetUp.kt"}}},
-		{name: "a file at one of two orphaned colliding paths is pruned and the held one written",
+		{name: "a file at one of two orphaned colliding paths is pruned and the generated one written",
 			root: func(t *testing.T, memory *fakeMemoryVolume) {
 				t.Helper()
 				rootTracking(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": one})(t, memory)
@@ -423,22 +423,22 @@ func collidingScenarios() []scenario {
 			root: rootTracking(map[string]string{decomposedName: one}, map[string]string{composedName: one}),
 			held: generationHolding(map[string]string{composedName: "1"}),
 			want: outcome{}, joined: &outcome{Writes: []string{composedName}, Prunes: []string{decomposedName}}},
-		{name: "an owner's directory at a colliding path of a held path is refused",
+		{name: "an owner's directory at a colliding path of a generated path is refused",
 			root: rootHolding(map[string]string{"B.GO/x": "mine"}), held: generationHolding(map[string]string{"b.go": "1"}),
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "b.go"}, Nothing: true}},
-		{name: "an owner's directory at a colliding path of a held path is refused beside a tracked file",
+		{name: "an owner's directory at a colliding path of a generated path is refused beside a tracked file",
 			root: rootTracking(map[string]string{"foo": one}, map[string]string{"foo": one, "FOO/mine.txt": "mine"}),
 			held: generationHolding(map[string]string{"Foo": "2"}),
 			want: outcome{Findings: []string{wouldOverwrite + "Foo"}, Nothing: true}},
-		{name: "an owner's directory at a colliding path of a held path is refused beside a marked file",
+		{name: "an owner's directory at a colliding path of a generated path is refused beside a marked file",
 			root: rootHolding(map[string]string{"Readme.md": one, "README.MD/notes.txt": "mine"}),
 			held: generationHolding(map[string]string{"README.md": "1"}),
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "README.md"}, Nothing: true}},
-		{name: "a link above an orphaned path colliding with a held one is refused",
+		{name: "a symlink above an orphaned path colliding with a generated one is refused",
 			root: func(t *testing.T, memory *fakeMemoryVolume) {
 				t.Helper()
 				rootTracking(map[string]string{"a/x.go": one}, nil)(t, memory)
-				memory.link("a")
+				memory.symlink("a")
 			},
 			held: generationHolding(map[string]string{"A/x.go": "1"}),
 			want: outcome{Findings: []string{wouldOverwrite + "A/x.go"}, Nothing: true}},
@@ -502,7 +502,7 @@ func assertRecordsWhatStands(t *testing.T, held emitters.Generation, described a
 	assert.Equal(t, slices.Sorted(maps.Keys(standing)), slices.Sorted(maps.Keys(manifestFiles(t, described.Manifest))))
 }
 
-func TestPlan_JudgesEachPathByTheRules(t *testing.T) {
+func TestPlan_ReconcilesEachPathByTheRules(t *testing.T) {
 	t.Parallel()
 	for _, tc := range append(append(tableScenarios(), collidingScenarios()...), pendingTemporaryScenario()) {
 		for _, kind := range volumes {

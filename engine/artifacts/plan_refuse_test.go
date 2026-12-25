@@ -55,18 +55,18 @@ func TestPlan_RefusesARootHoldingNoManifestOfItsTarget(t *testing.T) {
 			}},
 		{name: "bytes that are no manifest", want: []string{artifacts.CodeManifestUnreadable + " " + manifest.FileName},
 			root: func(_ *testing.T, memory *fakeMemoryVolume) { memory.put(manifest.FileName, "not json") }},
-		{name: "a directory at the manifest's name and a link at the pending manifest's",
+		{name: "a directory at the manifest's name and a symlink at the pending manifest's",
 			want: []string{artifacts.CodeManifestUnreadable + " " + manifest.FileName, artifacts.CodeManifestUnreadable + " " + manifest.PendingName},
 			root: func(_ *testing.T, memory *fakeMemoryVolume) {
 				memory.directory(manifest.FileName)
-				memory.link(manifest.PendingName)
+				memory.symlink(manifest.PendingName)
 			}},
 		{name: "a directory at the pending manifest's temporary name",
 			want: []string{artifacts.CodeManifestUnreadable + " " + manifest.PendingTemporaryName},
 			root: func(_ *testing.T, memory *fakeMemoryVolume) { memory.directory(manifest.PendingTemporaryName) }},
-		{name: "a link at the pending manifest's temporary name",
+		{name: "a symlink at the pending manifest's temporary name",
 			want: []string{artifacts.CodeManifestUnreadable + " " + manifest.PendingTemporaryName},
-			root: func(_ *testing.T, memory *fakeMemoryVolume) { memory.link(manifest.PendingTemporaryName) }},
+			root: func(_ *testing.T, memory *fakeMemoryVolume) { memory.symlink(manifest.PendingTemporaryName) }},
 		{name: "a manifest past the bound", want: []string{artifacts.CodeManifestUnreadable + " " + manifest.FileName},
 			root: func(_ *testing.T, memory *fakeMemoryVolume) {
 				memory.put(manifest.FileName, strings.Repeat(" ", artifacts.MaxManifestBytes)+"{}")
@@ -165,9 +165,9 @@ func TestPlan_RefusesWhatItsCallerMustNotHandIt(t *testing.T) {
 	})
 }
 
-// faultRoot returns a root that makes planning call every method of its
-// volume: both manifests and the pending manifest's temporary file, a file
-// held, one dropped and two at colliding paths of a held path, one of which a
+// faultRoot returns a root that makes planning call every method of its volume:
+// both manifests and the pending manifest's temporary file, a file held, one
+// dropped and two at colliding paths of a generated path, one of which a
 // tracked path resolves to.
 func faultRoot(t *testing.T, joins bool) *fakeMemoryVolume {
 	t.Helper()
@@ -268,38 +268,38 @@ func TestPlan_StopsWhenItsContextIsDone(t *testing.T) {
 	}
 }
 
-// stubDoneOnceJudged is a context that is done only on the second ask from
+// stubDoneOnceReconciled is a context that is done only on the second ask from
 // WritePlan.reconcile, which runs once reconciliation has run: every read and
 // the check after decodeReservedFiles found the context live, so a plan
 // reconciliation took long over is stopped by that ask alone.
-type stubDoneOnceJudged struct {
-	judgeChecks int
+type stubDoneOnceReconciled struct {
+	reconcileChecks int
 }
 
-func (*stubDoneOnceJudged) Deadline() (time.Time, bool) { return time.Time{}, false }
+func (*stubDoneOnceReconciled) Deadline() (time.Time, bool) { return time.Time{}, false }
 
-func (*stubDoneOnceJudged) Done() <-chan struct{} { return nil }
+func (*stubDoneOnceReconciled) Done() <-chan struct{} { return nil }
 
-func (*stubDoneOnceJudged) Value(any) any { return nil }
+func (*stubDoneOnceReconciled) Value(any) any { return nil }
 
-func (s *stubDoneOnceJudged) Err() error {
+func (s *stubDoneOnceReconciled) Err() error {
 	if programCounter, _, _, ok := runtime.Caller(1); ok && strings.HasSuffix(runtime.FuncForPC(programCounter).Name(), ".WritePlan.reconcile") {
-		s.judgeChecks++
-		if s.judgeChecks == 2 {
+		s.reconcileChecks++
+		if s.reconcileChecks == 2 {
 			return context.Canceled
 		}
 	}
 	return nil
 }
 
-func TestPlan_StopsAtACancelMetWhileJudging(t *testing.T) {
+func TestPlan_StopsAtACancelMetWhileReconciling(t *testing.T) {
 	t.Parallel()
 	held := generationHolding(map[string]string{"models/a.go": "2", "README.md": "1"})
 	memory := faultRoot(t, true)
-	_, findings, err := artifacts.PlanOn(&stubDoneOnceJudged{}, memory.opener(), testRoot, held, inputs)
+	_, findings, err := artifacts.PlanOn(&stubDoneOnceReconciled{}, memory.opener(), testRoot, held, inputs)
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Nil(t, findings)
-	assert.Positive(t, memory.calls["ReadDir"], "readTree ran before the judge check stopped the plan")
+	assert.Positive(t, memory.calls["ReadDir"], "readTree ran before the check after reconciling stopped the plan")
 }
 
 // stubAnswersElsewhere is a memory volume whose answer to a name it does not
@@ -346,10 +346,10 @@ func TestPlan_RefusesAGenerationItCannotRecord(t *testing.T) {
 	}
 }
 
-// TestPlan_HoldsAPathToTheWalksDepth plans a file where a chain of
-// directories a prune empties stands, its tracked path as deep as a walk reads
-// and one segment past it, and a held path past it: no walk goes deeper than
-// a path, and a path past the bound is refused before any read.
+// TestPlan_HoldsAPathToTheWalksDepth plans a file where a chain of directories
+// a prune empties stands, its tracked path as deep as a walk reads and one
+// segment past it, and a generated path past it: no walk goes deeper than a
+// path, and a path past the bound is refused before any read.
 func TestPlan_HoldsAPathToTheWalksDepth(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -374,7 +374,7 @@ func TestPlan_HoldsAPathToTheWalksDepth(t *testing.T) {
 
 	held := generationHolding(map[string]string{strings.Repeat("h/", artifacts.MaxWalkDepth) + "x.go": "1"})
 	_, _, err := artifacts.PlanOn(context.Background(), newFakeMemoryVolume(false).opener(), testRoot, held, inputs)
-	require.ErrorIs(t, err, artifacts.ErrPastBounds, "a held path past the bound")
+	require.ErrorIs(t, err, artifacts.ErrPastBounds, "a generated path past the bound")
 }
 
 // TestPlan_RefusesARecordPlanningCouldNotReadBack holds a plan whose manifest
@@ -523,7 +523,7 @@ func TestPlan_ReadsAManifestUpToItsBound(t *testing.T) {
 
 // TestPlan_NamesWhatStandsAtAReservedName holds the refusal of a reserved
 // name to saying what is there: another target's manifest, and what each
-// needs; a directory; or anything else but a file, a link or a device, as
+// needs; a directory; or anything else but a file, a symlink or a device, as
 // neither a regular file nor a directory.
 func TestPlan_NamesWhatStandsAtAReservedName(t *testing.T) {
 	t.Parallel()
@@ -534,7 +534,7 @@ func TestPlan_NamesWhatStandsAtAReservedName(t *testing.T) {
 		"another target's manifest": {root: func(memory *fakeMemoryVolume) { memory.put(manifest.PendingName, `{"schema":1,"target":"kotlin"}`) },
 			says: `is target "kotlin"'s, not "go"'s, and each target needs an output root of its own, so nothing is written to the root`},
 		"a directory": {root: func(memory *fakeMemoryVolume) { memory.directory(manifest.FileName) }, says: "it is a directory"},
-		"a link":      {root: func(memory *fakeMemoryVolume) { memory.link(manifest.PendingName) }, says: "it is neither a regular file nor a directory"},
+		"a symlink":   {root: func(memory *fakeMemoryVolume) { memory.symlink(manifest.PendingName) }, says: "it is neither a regular file nor a directory"},
 	} {
 		memory := newFakeMemoryVolume(false)
 		tc.root(memory)
@@ -574,7 +574,7 @@ func TestPlan_SaysWhatToDoAboutAnUnreadableManifest(t *testing.T) {
 		for what, put := range map[string]func(memory *fakeMemoryVolume){
 			"no JSON":     func(memory *fakeMemoryVolume) { memory.put(reserved, `{"sche`) },
 			"a directory": func(memory *fakeMemoryVolume) { memory.directory(reserved) },
-			"a symlink":   func(memory *fakeMemoryVolume) { memory.link(reserved) },
+			"a symlink":   func(memory *fakeMemoryVolume) { memory.symlink(reserved) },
 		} {
 			if reserved == manifest.PendingTemporaryName && what == "no JSON" {
 				continue // A file there is what an interrupted write left, and draws nothing.

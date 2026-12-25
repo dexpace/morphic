@@ -153,20 +153,20 @@ func TestApply_DoesNothingForARefusedPlan(t *testing.T) {
 func TestApply_RefusesARootChangedSinceItsPlan(t *testing.T) {
 	t.Parallel()
 	for name, change := range map[string]func(memory *fakeMemoryVolume){
-		"a file rewritten":                             func(memory *fakeMemoryVolume) { memory.put("kept.go", "mine") },
-		"a file where none stood":                      func(memory *fakeMemoryVolume) { memory.put("new/deeper/a.go", "mine") },
-		"a file above a held path":                     func(memory *fakeMemoryVolume) { memory.put("new", "mine") },
-		"the manifest rewritten":                       func(memory *fakeMemoryVolume) { memory.put(manifest.FileName, manifestOf(t, nil)) },
-		"a pending manifest written":                   func(memory *fakeMemoryVolume) { memory.put(manifest.PendingName, pendingOf(t, nil)) },
-		"the temporary file gone":                      func(memory *fakeMemoryVolume) { delete(memory.entries, manifest.PendingTemporaryName) },
-		"a directory where a file stood":               func(memory *fakeMemoryVolume) { delete(memory.entries, "kept.go"); memory.directory("kept.go") },
-		"a file where a directory stood":               func(memory *fakeMemoryVolume) { delete(memory.entries, "docs"); memory.put("docs", "mine") },
-		"a link where a dropped path goes":             func(memory *fakeMemoryVolume) { delete(memory.entries, "dropped/x.go"); memory.link("dropped/x.go") },
-		"a file at a colliding path of a held path":    func(memory *fakeMemoryVolume) { memory.put("Kept.go", "mine") },
-		"a directory at a colliding path of a new one": func(memory *fakeMemoryVolume) { memory.directory("New") },
-		"a file at a colliding path of a dropped path": func(memory *fakeMemoryVolume) { memory.put("Dropped/x.go", "mine") },
-		"a file at a write's temporary name":           func(memory *fakeMemoryVolume) { memory.put(manifest.TemporaryName, "mine") },
-		"a directory at a write's temporary name":      func(memory *fakeMemoryVolume) { memory.directory(manifest.TemporaryName) },
+		"a file rewritten":                               func(memory *fakeMemoryVolume) { memory.put("kept.go", "mine") },
+		"a file where none stood":                        func(memory *fakeMemoryVolume) { memory.put("new/deeper/a.go", "mine") },
+		"a file above a generated path":                  func(memory *fakeMemoryVolume) { memory.put("new", "mine") },
+		"the manifest rewritten":                         func(memory *fakeMemoryVolume) { memory.put(manifest.FileName, manifestOf(t, nil)) },
+		"a pending manifest written":                     func(memory *fakeMemoryVolume) { memory.put(manifest.PendingName, pendingOf(t, nil)) },
+		"the temporary file gone":                        func(memory *fakeMemoryVolume) { delete(memory.entries, manifest.PendingTemporaryName) },
+		"a directory where a file stood":                 func(memory *fakeMemoryVolume) { delete(memory.entries, "kept.go"); memory.directory("kept.go") },
+		"a file where a directory stood":                 func(memory *fakeMemoryVolume) { delete(memory.entries, "docs"); memory.put("docs", "mine") },
+		"a symlink where a dropped path goes":            func(memory *fakeMemoryVolume) { delete(memory.entries, "dropped/x.go"); memory.symlink("dropped/x.go") },
+		"a file at a colliding path of a generated path": func(memory *fakeMemoryVolume) { memory.put("Kept.go", "mine") },
+		"a directory at a colliding path of a new one":   func(memory *fakeMemoryVolume) { memory.directory("New") },
+		"a file at a colliding path of a dropped path":   func(memory *fakeMemoryVolume) { memory.put("Dropped/x.go", "mine") },
+		"a file at a write's temporary name":             func(memory *fakeMemoryVolume) { memory.put(manifest.TemporaryName, "mine") },
+		"a directory at a write's temporary name":        func(memory *fakeMemoryVolume) { memory.directory(manifest.TemporaryName) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -426,7 +426,7 @@ func TestApply_RefusesWhatStandsInAWritesWayByThen(t *testing.T) {
 
 // TestApply_PassesOverWhatAnOwnerDidBetweenItsOperations holds the removals
 // going up to the tree as it stands: a directory an owner removed is passed
-// over, a file standing where a directory was ends the walk, and a link an
+// over, a file standing where a directory was ends the walk, and a symlink an
 // owner put at a pruned path once the pending manifest landed stays.
 func TestApply_PassesOverWhatAnOwnerDidBetweenItsOperations(t *testing.T) {
 	t.Parallel()
@@ -474,12 +474,12 @@ func TestApply_PassesOverWhatAnOwnerDidBetweenItsOperations(t *testing.T) {
 	linked.afterOperation = func(current *fakeMemoryVolume) {
 		if current.pendingLanded {
 			delete(current.entries, "old/deep/gone.go")
-			current.link("old/deep/gone.go")
+			current.symlink("old/deep/gone.go")
 			current.afterOperation = nil
 		}
 	}
 	require.NoError(t, applyOn(context.Background(), linked, plan))
-	assert.Equal(t, fs.ModeSymlink, linked.entries["old/deep/gone.go"].mode, "a link put at a pruned path is its owner's")
+	assert.Equal(t, fs.ModeSymlink, linked.entries["old/deep/gone.go"].mode, "a symlink put at a pruned path is its owner's")
 
 	deleted := busyRoot(t)
 	plan = plannedOver(t, deleted, busyGeneration())

@@ -45,12 +45,12 @@ const (
 
 // TestInterrupted_EveryRandomHistoryRecovers draws histories the sweep's
 // scenarios do not hold: runs of generations whose paths change, each cut after
-// some operation or none, in a root whose owner saves, deletes and links between
-// and within them, at the temporary name as often as elsewhere, and whose power
-// is lost now and then. No run may lose what its owner saved or act on a record a
-// power loss could take back. One run to its end leaves its files, none beside
-// an entry it collides with, its owner's and its manifest, which no power loss
-// undoes.
+// some operation or none, in a root whose owner saves, deletes and symlinks
+// between and within them, at the temporary name as often as elsewhere, and
+// whose power is lost now and then. No run may lose what its owner saved or act
+// on a record a power loss could take back. One run to its end leaves its
+// files, none beside an entry it collides with, its owner's and its manifest,
+// which no power loss undoes.
 func TestInterrupted_EveryRandomHistoryRecovers(t *testing.T) {
 	t.Parallel()
 	for index, kind := range sweepVolumes {
@@ -179,8 +179,8 @@ func (h *randomHistory) ownerMovesAway(findings []ir.Diagnostic) {
 	}
 }
 
-// ownerActs has the owner save or link something, or delete a file or, now and
-// then, a manifest.
+// ownerActs has the owner save or symlink something, or delete a file or, now
+// and then, a manifest.
 func (h *randomHistory) ownerActs() {
 	if h.random.IntN(8) == 0 {
 		h.ownerDeletesARecord([]string{manifest.FileName, manifest.PendingName}[h.random.IntN(2)])

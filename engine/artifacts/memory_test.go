@@ -28,7 +28,7 @@ var errInjected = errors.New("injected failure")
 // errCut is what a memory volume returns once a run is cut.
 var errCut = errors.New("the run is cut here")
 
-// memoryEntry is a file, a directory or a link of a memory volume.
+// memoryEntry is a file, a directory or a symlink of a memory volume.
 type memoryEntry struct {
 	content []byte
 	mode    fs.FileMode
@@ -95,8 +95,8 @@ func (v *fakeMemoryVolume) directory(actual string) {
 	v.entries[actual] = memoryEntry{mode: fs.ModeDir}
 }
 
-// link makes a link at actual.
-func (v *fakeMemoryVolume) link(actual string) {
+// symlink makes a symlink at actual.
+func (v *fakeMemoryVolume) symlink(actual string) {
 	v.makeParents(actual)
 	v.entries[actual] = memoryEntry{mode: fs.ModeSymlink}
 }

@@ -264,7 +264,7 @@ Run a single test with `go test ./ir -run TestName`. Beyond that:
 
   No record excuses a sequence or a history: the fault is in what planning decides or in the order
   applying does it, never the model's to accept. Find the first run whose plan is wrong, add its
-  root and generation as a row of `TestPlan_JudgesEachPathByTheRules`, or a records test where the
+  root and generation as a row of `TestPlan_ReconcilesEachPathByTheRules`, or a records test where the
   pending manifest lost what the next run needed, and fix it there, by the rules in
   `docs/emitters/write-integrate.md`. The sweep and the histories are what show a rule complete, so
   run `make interrupted` before relying on a change to either half.

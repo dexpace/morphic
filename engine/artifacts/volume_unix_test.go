@@ -83,7 +83,7 @@ func TestOpenRoot_OpensADirectoryAlone(t *testing.T) {
 
 // stubFIFOSwappingVolume is a disk volume that, as name is opened, puts in its
 // place a FIFO a writer holds open, as a process racing a run could between
-// the listing that judged a file there and the open.
+// the listing that found a file there and the open.
 type stubFIFOSwappingVolume struct {
 	artifacts.Volume
 

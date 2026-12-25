@@ -451,8 +451,8 @@ func planFindings(root string, target emitters.TargetKey, first bool, reconciled
 		found = append(found, newFinding(editedPath, ir.SeverityWarning, CodeFileEdited, fmt.Sprintf(
 			"%s under the output root %s was edited by its owner, so it is kept as it is, neither written nor pruned", pathquote.Quote(editedPath), pathquote.Quote(root))))
 	}
-	for _, pathRefused := range slices.Sorted(maps.Keys(reconciled.refused)) {
-		found = append(found, newFinding(pathRefused, ir.SeverityError, CodeArtifactWouldOverwrite, wouldOverwrite(root, pathRefused, reconciled.refused[pathRefused])))
+	for _, refusedPath := range slices.Sorted(maps.Keys(reconciled.refused)) {
+		found = append(found, newFinding(refusedPath, ir.SeverityError, CodeArtifactWouldOverwrite, wouldOverwrite(root, refusedPath, reconciled.refused[refusedPath])))
 	}
 	for _, storedPath := range sortedCopy(reconciled.temporaryNamesInUse) {
 		found = append(found, newFinding(storedPath, ir.SeverityError, CodeArtifactWouldOverwrite, fmt.Sprintf(
