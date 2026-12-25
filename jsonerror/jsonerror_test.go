@@ -42,6 +42,8 @@ type document struct {
 	List     []string          `json:"list"`
 	Pair     [2]string         `json:"pair"`
 	Bytes    []byte            `json:"bytes"`
+	Digest   [4]byte           `json:"digest"`
+	Grades   []grade           `json:"grades"`
 	When     time.Time         `json:"when"`
 	Any      any               `json:"any"`
 	Raw      jsontext.Value    `json:"raw"`
@@ -50,6 +52,7 @@ type document struct {
 	Whole    whole             `json:"whole"`
 	Streamed streamed          `json:"streamed"`
 	Level    level             `json:"level"`
+	Port     port              `json:"port"`
 	Envelope envelope          `json:"envelope"`
 }
 
@@ -57,6 +60,10 @@ type document struct {
 type nested struct {
 	Level int `json:"level"`
 }
+
+// grade is a byte of a name of its own, so json writes a list of them as an
+// array of numbers, where it writes bytes as a string.
+type grade byte
 
 // errRefusing is what refusing refuses with.
 var errRefusing = errors.New("refusing refuses every value")
@@ -73,6 +80,14 @@ type level int
 // UnmarshalText refuses every text with strconv's error.
 func (*level) UnmarshalText([]byte) error {
 	return fmt.Errorf("a level is high or low: %w", strconv.ErrSyntax)
+}
+
+// port is a number that decodes itself from text.
+type port uint16
+
+// UnmarshalText refuses every text with strconv's error.
+func (*port) UnmarshalText([]byte) error {
+	return fmt.Errorf("a port is 1 to 65535: %w", strconv.ErrRange)
 }
 
 // whole decodes itself through json from the bytes of its value, whose places
@@ -159,6 +174,9 @@ func TestDescribe_SaysWhatIsWrongAndWhatIsWanted(t *testing.T) {
 		{`{"list":["a",2]}`, `"/list/1": want a string, got a number`},
 		{`{"pair":"x"}`, `"/pair": want an array, got a string`},
 		{`{"bytes":[1]}`, `"/bytes": want a string, got an array`},
+		{`{"digest":[1,2,3,4]}`, `"/digest": want a string, got an array`},
+		{`{"grades":1}`, `"/grades": want an array, got a number`},
+		{`{"grades":"x"}`, `"/grades": want an array, got a string`},
 		{`{"when":1}`, `"/when": want a string, got a number`},
 		{`{"quoted":1}`, `"/quoted": want a string holding an integer, got a number`},
 
@@ -176,10 +194,12 @@ func TestDescribe_SaysWhatIsWrongAndWhatIsWanted(t *testing.T) {
 
 		{`{"pair":["a"]}`, `"/pair": too few array elements`},
 		{`{"bytes":"%"}`, `"/bytes": illegal base64 data at input byte 0`},
+		{`{"digest":"AAAA"}`, `"/digest": decoded length of 3 mismatches array length of 4`},
 		{`{"channel":1}`, `"/channel": a type with no JSON form`},
 		{`{"refusing":1}`, `"/refusing": refusing refuses every value`},
 		{`{"level":"x"}`, `"/level": a level is high or low: invalid syntax`},
 		{`{"level":1}`, `"/level": JSON value must be string type`},
+		{`{"port":"70000"}`, `"/port": a port is 1 to 65535: value out of range`},
 		{`{"whole":{"level":"x"}}`, `"/whole": a whole value: "/level": want an integer, got a string`},
 		{`{"whole":{"bogus":1}}`, `"/whole": a whole value: "/bogus": unknown member`},
 		{`{"whole":[]}`, `"/whole": a whole value: want an object, got an array`},

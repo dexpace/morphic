@@ -217,8 +217,9 @@ func wanted(goType reflect.Type) string {
 	case reflect.Struct, reflect.Map:
 		return "an object"
 	case reflect.Array, reflect.Slice:
-		// json writes bytes as a base64 string.
-		if goType.Elem().Kind() == reflect.Uint8 {
+		// json writes bytes as a base64 string, and a list of any other type of
+		// that kind, one with a name of its own, as an array.
+		if goType.Elem() == reflect.TypeFor[byte]() {
 			return "a string"
 		}
 		return "an array"
