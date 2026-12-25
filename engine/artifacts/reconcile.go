@@ -104,7 +104,9 @@ func (r *reconciler) changesNothing() bool {
 func (r *reconciler) isRefused() bool { return len(r.refused) > 0 || len(r.temporaryNamesInUse) > 0 }
 
 // refuse refuses generatedPath's write for what exists at blockingPath, the
-// first one met where several exist.
+// first one met where several exist. Reconciling goes on as if that were moved
+// away, so one plan names what refuses each path, and none refused only for
+// what another path's finding names.
 func (r *reconciler) refuse(generatedPath, blockingPath string) {
 	if _, refused := r.refused[generatedPath]; !refused {
 		r.refused[generatedPath] = blockingPath
@@ -226,9 +228,11 @@ func (r *reconciler) reconcileGenerated(requestedPath string, recorded map[strin
 			r.write(requestedPath)
 		default:
 			r.refuse(requestedPath, resolved.storedPath)
+			r.write(requestedPath)
 		}
 	default:
 		r.refuse(requestedPath, resolved.storedPath)
+		r.write(requestedPath)
 	}
 }
 
@@ -270,9 +274,14 @@ func (r *reconciler) reconcileCollisions(generatedPath string, others []string, 
 		at := resolved[requestedPath]
 		return !mayReplace(r.snapshot.files, at, r.generated[generatedPath], recorded, trackedAt[at.storedPath])
 	}
+	// Refused, the group is reconciled on as if the entry named were gone, and
+	// with it the generated path's own where a volume resolves both to one.
+	var ownMoved bool
 	if index := slices.IndexFunc(others, blocks); index >= 0 {
-		r.refuse(generatedPath, resolved[others[index]].storedPath)
-		return
+		blockingPath := resolved[others[index]].storedPath
+		r.refuse(generatedPath, blockingPath)
+		ownMoved = resolved[generatedPath].storedPath == blockingPath
+		others = slices.DeleteFunc(others, blocks)
 	}
 	// A colliding directory refuses the generated path where pruning leaves
 	// it, whether the generated file is written or up to date: the manifest
@@ -282,10 +291,9 @@ func (r *reconciler) reconcileCollisions(generatedPath string, others []string, 
 			r.collidingDirectories = append(r.collidingDirectories, collidingDirectory{directory: at, generatedPath: generatedPath})
 		}
 	}
-	if slices.ContainsFunc(others, func(requestedPath string) bool { return resolved[requestedPath].kind == kindFile }) {
-		if blocks(generatedPath) {
+	if ownMoved || slices.ContainsFunc(others, func(requestedPath string) bool { return resolved[requestedPath].kind == kindFile }) {
+		if !ownMoved && blocks(generatedPath) {
 			r.refuse(generatedPath, resolved[generatedPath].storedPath)
-			return
 		}
 		r.pruneCollidingFiles(others, resolved)
 		r.write(generatedPath)

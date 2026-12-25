@@ -361,14 +361,60 @@ func (h *randomHistory) finish(generation emitters.Generation) {
 		if !planned.Refused() {
 			break
 		}
+		before := h.refusals(findings)
+		h.assertEachRefusalStandsAlone(generation, before)
 		h.ownerMovesAway(findings)
 		planned, findings = h.run(generation, 0, untouched)
+		for refused := range h.refusals(findings) {
+			// A move can leave an empty directory at a colliding path, which gives a
+			// run that had nothing to do a removal, and so a temporary name to need.
+			if _, wasRefused := before[refused]; !wasRefused && !strings.EqualFold(path.Base(refused), manifest.TemporaryName) {
+				h.testingT.Errorf("%s is refused only once its owner moved what the plan before it named", refused)
+			}
+		}
 	}
 	if planned.Refused() {
 		h.testingT.Errorf("refused still, once its owner moved what was named: %v", placed(findings))
 		return
 	}
 	h.assertFinished(generation, planned)
+}
+
+// refusals returns what stands in the way of each path findings refuse, by its
+// stored path.
+func (h *randomHistory) refusals(findings []ir.Diagnostic) map[string]string {
+	refused := map[string]string{}
+	for _, finding := range findings {
+		if finding.Severity != ir.SeverityError {
+			continue
+		}
+		blocking, err := h.volume.resolve(blockingPathOf(h.testingT, finding))
+		require.NoError(h.testingT, err)
+		refused[strings.TrimPrefix(placed([]ir.Diagnostic{finding})[0], wouldOverwrite)] = blocking
+	}
+	return refused
+}
+
+// assertEachRefusalStandsAlone holds one refused path, drawn at random, to being
+// refused still where the owner moves away all the other findings name, but for
+// what holds the entry in its own way: a finding that goes with another's tells
+// the owner nothing more to move.
+func (h *randomHistory) assertEachRefusalStandsAlone(generation emitters.Generation, refused map[string]string) {
+	paths := slices.Sorted(maps.Keys(refused))
+	chosen := paths[h.random.IntN(len(paths))]
+	left := h.volume.clone()
+	for _, moved := range refused {
+		if moved == refused[chosen] || strings.HasPrefix(refused[chosen], moved+"/") {
+			continue
+		}
+		maps.DeleteFunc(left.entries, func(stored string, _ memoryEntry) bool {
+			return stored == moved || strings.HasPrefix(stored, moved+"/")
+		})
+	}
+	_, findings := planOn(h.testingT, left, generation)
+	if !slices.Contains(placed(findings), wouldOverwrite+chosen) {
+		h.testingT.Errorf("%s is refused only for what another finding names: %v", chosen, refused)
+	}
 }
 
 // blockingPathOf returns the last path a finding names under the root it

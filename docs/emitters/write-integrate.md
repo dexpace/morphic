@@ -348,6 +348,15 @@ the same way.
   through, which a case-insensitive volume cannot hold. That is said of generated paths alone: on a
   case-sensitive volume two edited files at colliding tracked paths keep both their entries, and a
   user-owned `Morphic.Manifest.json` stays beside the manifest.
+- **One run names what to move.** A generated path draws one finding, for the first thing found in
+  its own way, and the rest is reconciled as if its owner had moved that away. So a refused path
+  hides no other: a user-owned `client.go` and a user-owned file `internal` where `internal/http.go`
+  goes are reported together. Nor is a path refused only for what another path's finding, or a
+  temporary name's, already names: where `Models/user.go` is the one thing `Models` would keep, it
+  is reported at `models/user.go` and not again at `models/order.go`. Once its owner has moved each
+  thing named, a run can still refuse one of those paths for a second thing in its way, or, where it
+  had nothing to do and a move left an empty directory for it to remove, a temporary name it now
+  needs ([below](#every-write-is-planned-before-the-verdict)), and nothing else.
 - **Ancestor directories keep the case the generation gives them.** A directory or file at a
   colliding path of an ancestor directory a generated path passes through (`Models` for `models`)
   draws `engine/artifact-would-overwrite` unless prunes and directory removals remove it: a pruned

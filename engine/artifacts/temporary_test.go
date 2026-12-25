@@ -254,14 +254,14 @@ func TestPlan_TakesALeftoverOnlyBesideAPathThePendingManifestRecords(t *testing.
 
 // TestPlan_NamesATemporaryNameTwoPathsReachOnce holds the one file at the
 // temporary name of a directory a rename reaches under two names, on a volume
-// that joins them, to one finding, beside the one for the directory it keeps.
+// that joins them, to one finding, and to none for the directory it alone keeps.
 func TestPlan_NamesATemporaryNameTwoPathsReachOnce(t *testing.T) {
 	t.Parallel()
 	one := marked("1")
 	memory := newFakeMemoryVolume(true).put("Lib/"+manifest.TemporaryName, "mine")
 	rootTracking(map[string]string{"Lib/a.go": one}, map[string]string{"Lib/a.go": one})(t, memory)
 	_, findings := planOn(t, memory, generationHolding(map[string]string{"lib/a.go": "2"}))
-	assert.Equal(t, []string{wouldOverwrite + "Lib/" + manifest.TemporaryName, wouldOverwrite + "lib/a.go"}, placed(findings))
+	assert.Equal(t, []string{wouldOverwrite + "Lib/" + manifest.TemporaryName}, placed(findings))
 }
 
 // TestPlan_NeedsNoTemporaryNameForACollidingDirectoryAlone holds a root up to
@@ -296,7 +296,7 @@ func TestApply_MindsATemporaryNameBesideACollidingFileItPrunes(t *testing.T) {
 	require.ErrorIs(t, applyOn(t.Context(), memory, plan), artifacts.ErrRootChanged)
 	assert.Zero(t, memory.operations)
 	_, findings := planOn(t, memory, generationHolding(held))
-	assert.Equal(t, []string{firstGeneration, wouldOverwrite + saved, wouldOverwrite + "models/user.go"}, placed(findings))
+	assert.Equal(t, []string{firstGeneration, wouldOverwrite + saved}, placed(findings))
 }
 
 // TestPlan_AsksForATemporaryNameInACollidingDirectory holds a file its owner

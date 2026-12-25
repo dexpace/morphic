@@ -21,8 +21,9 @@ const maxWalkDepth = 1024
 // everything under it is. Nothing is read or written: every directory a
 // removal can reach lies on a path planning already listed.
 type prunedTree struct {
-	// files holds each file a prune removes.
-	files map[listedEntry]bool
+	// removedEntries holds each file a prune removes, and each entry a finding
+	// names for its owner to move away, whatever it is.
+	removedEntries map[listedEntry]bool
 	// removalCandidates holds each directory a removal going up visits, or one
 	// it removes at a dropped entry, which goes where it holds nothing left.
 	removalCandidates map[*listing]bool
@@ -37,21 +38,21 @@ type listedEntry struct {
 	index     int
 }
 
-// newPrunedTree derives the tree from the prunes, each a file, and the
-// droppedEntries, and checks each removal-candidate directory and each
-// directory at a write's path. A removal going up from a path passes over a
-// directory already gone and ends at anything that is no directory, a file in
-// a directory's place among them.
-func newPrunedTree(onDisk *snapshot, prunes, droppedEntries, writes []string) *prunedTree {
+// newPrunedTree derives the tree from the removals, each a file prunes remove or
+// what its owner is told to move away, and the droppedEntries, and checks each
+// removal-candidate directory and each directory at a write's path. A removal
+// going up from a path passes over a directory already gone and ends at anything
+// that is no directory, a file in a directory's place among them.
+func newPrunedTree(onDisk *snapshot, removals, droppedEntries, writes []string) *prunedTree {
 	tree := &prunedTree{
-		files:             make(map[listedEntry]bool),
+		removedEntries:    make(map[listedEntry]bool),
 		removalCandidates: make(map[*listing]bool),
 		emptied:           make(map[*listing]bool),
 	}
-	for _, requestedPath := range prunes {
-		pruned := onDisk.resolve(requestedPath)
-		tree.files[listedEntry{directory: pruned.parent, index: pruned.index}] = true
-		tree.markAncestors(pruned)
+	for _, requestedPath := range removals {
+		removed := onDisk.resolve(requestedPath)
+		tree.removedEntries[listedEntry{directory: removed.parent, index: removed.index}] = true
+		tree.markAncestors(removed)
 	}
 	for _, requestedPath := range droppedEntries {
 		removed := onDisk.resolve(requestedPath)
@@ -106,13 +107,14 @@ func (t *prunedTree) checkEmptied(directory *listing) {
 	t.emptied[directory] = true
 }
 
-// removed reports whether applying prunes removes the entry at index of
-// directory.
+// removed reports whether the entry at index of directory is gone once the
+// prunes have run and its owner has moved away what the findings name.
 func (t *prunedTree) removed(directory *listing, index int) bool {
-	if child := directory.subdirectories[index]; child != nil {
-		return t.removalCandidates[child] && t.emptied[child]
+	if t.removedEntries[listedEntry{directory: directory, index: index}] {
+		return true
 	}
-	return t.files[listedEntry{directory: directory, index: index}]
+	child := directory.subdirectories[index]
+	return child != nil && t.removalCandidates[child] && t.emptied[child]
 }
 
 // emptyDirectories returns, by storedPath in byte order and each once, the
@@ -142,7 +144,8 @@ func (t *prunedTree) emptyDirectories(onDisk *snapshot, droppedEntries []string)
 // then names the empty directories applying removes.
 func (r *reconciler) reconcilePrunedTree() {
 	writes := slices.Sorted(maps.Keys(r.writes))
-	tree := newPrunedTree(r.snapshot, r.prunes, r.droppedEntries, writes)
+	tree := r.prunedTree(writes)
+	refusedBefore := len(r.refused)
 	for _, requestedPath := range writes {
 		if written := r.snapshot.resolve(requestedPath); tree.blocksWrite(written) {
 			r.refuse(requestedPath, written.storedPath)
@@ -153,8 +156,19 @@ func (r *reconciler) reconcilePrunedTree() {
 			r.refuse(colliding.generatedPath, colliding.directory.storedPath)
 		}
 	}
+	if len(r.refused) > refusedBefore {
+		tree = r.prunedTree(writes)
+	}
 	r.checkAncestorCollisions(tree)
 	r.emptyDirectories = tree.emptyDirectories(r.snapshot, r.droppedEntries)
+}
+
+// prunedTree returns the tree the prunes leave once its owner has moved away
+// what the findings so far name. A directory that alone keeps in the way of
+// another path is no second finding: moving that is what lets both be written.
+func (r *reconciler) prunedTree(writes []string) *prunedTree {
+	removals := slices.Concat(r.prunes, slices.Collect(maps.Values(r.refused)), r.temporaryNamesInUse)
+	return newPrunedTree(r.snapshot, removals, r.droppedEntries, writes)
 }
 
 // blocksWrite reports whether applying prunes leaves what a write's path

@@ -180,6 +180,7 @@ func (p WritePlan) reconcile(ctx context.Context, fsys rootFS, generation emitte
 	if !p.noOp {
 		reconciled.refuseTemporaryNamesInUse(temporaryPaths(maps.Keys(record.Known)))
 	}
+	reconciled.reconcilePrunedTree()
 	// Reconciliation reads the snapshot alone, sorting what readTree read and
 	// passing over it a fixed number of times, so one ctx check after it stops
 	// a plan cancelled during reconciliation.
@@ -278,7 +279,9 @@ func readTree(ctx context.Context, reads *reader, paths treePaths) error {
 	return reads.readFiles(ctx, paths.generated, slices.Concat(paths.tracked, paths.leftovers))
 }
 
-// reconcileTree reconciles what reads holds of the tree.
+// reconcileTree reconciles each path by what reads holds of the tree, but for
+// what applying the prunes leaves in a write's way, which
+// reconciler.reconcilePrunedTree refuses.
 func reconcileTree(reads *reader, generated map[string]generatedArtifact, recorded digestSets, keptDigests map[string]string, leftovers []string) *reconciler {
 	reconciled := &reconciler{
 		snapshot: reads.snapshot, fold: reads.fold, generated: generated, recorded: recorded, keptDigests: keptDigests,
@@ -289,9 +292,6 @@ func reconcileTree(reads *reader, generated map[string]generatedArtifact, record
 	reconciled.pruneLeftoverTemporaryFiles(leftovers)
 	reconciled.reconcileFoldGroups()
 	reconciled.removeEmptyCollidingDirectories()
-	if len(reconciled.refused) == 0 {
-		reconciled.reconcilePrunedTree()
-	}
 	return reconciled
 }
 
