@@ -757,6 +757,10 @@ func TestCheckGeneration_HoldsWhatGenerateReturns(t *testing.T) {
 			change: func(generation *emitters.Generation) {
 				generation.Artifacts, generation.Diagnostics = nil, []ir.Diagnostic{warningAtTheSource()}
 			}},
+		{name: "no artifact, and an info that there is none beside an error", want: "is coded emitters/go/no-artifacts at info, where that code is a warning",
+			change: func(generation *emitters.Generation) {
+				generation.Artifacts, generation.Diagnostics = nil, []ir.Diagnostic{failing, noArtifactsAt(ir.SeverityInfo)}
+			}},
 		{name: "an artifact beside a warning that there is none", want: "a generation wrote an artifact",
 			change: func(generation *emitters.Generation) {
 				generation.Diagnostics = []ir.Diagnostic{noArtifactsAt(ir.SeverityWarning)}
