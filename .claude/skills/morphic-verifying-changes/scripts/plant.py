@@ -25,13 +25,15 @@ is its one bound unless args hold a -timeout, a GOCACHE of its own (cleaned past
 work directory beside the worktree and removed after it, and stops below --disk-floor of free disk,
 --timeout from a millisecond to two weeks and each GiB bound from a byte to 8 EiB. git and go run
 with the caller's configuration and environment set aside, as
-.claude/skills/morphic-curating-skills/references/scripts.md asks, bar the safe.directory values of
-the caller's system, global and command scopes, carried through so a repository its git reads is
-read. A survivor of a run narrower than ./..., by its packages or by args, is run again over ./...
-with no args, in the tree restored and planted afresh, unless --no-confirm; ./...'s own clean run is
-made when the first such survivor needs it, and where it does not pass, which stderr notes once,
-naming --no-confirm and --timeout, each such survivor reads no verdict and the run goes on. A
---gocache naming go's own cache is refused.
+.claude/skills/morphic-curating-skills/references/scripts.md asks, bar two things of git's: the
+safe.directory values of the caller's system, global and command scopes, carried through so a
+repository its git reads is read, and the fetch, made with all the caller's settings before the
+worktree is added, of the blobs of REV a partial clone lacks. A survivor of a run narrower than
+./..., by its packages or by args, is run again over ./... with no args, in the tree restored and
+planted afresh, unless --no-confirm; ./...'s own clean run is made when the first such survivor
+needs it, and where it does not pass, which stderr notes once, naming --no-confirm and --timeout,
+each such survivor reads no verdict and the run goes on. A --gocache naming go's own cache is
+refused.
 
 Each mutant prints one tab-separated line: its name, a label, and the facts the label is read from.
 The facts are exit=<status> (or exit=timeout), passed=<packages passing with a test run>,
@@ -150,6 +152,34 @@ def safe_directories() -> tuple[str, ...]:
         else:
             values.clear()
     return tuple(values)
+
+
+# The variables naming a repository's place, which would turn the caller's git to another one.
+GIT_PLACES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
+              "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE")
+
+
+def fetch_missing_blobs(root: Path, revision: str) -> str:
+    """Fetch each blob of revision's tree a partial clone lacks, all at once and with the caller's
+    own git settings: its remote may be reached through them alone, and a git reading the blobs one
+    by one fetches them one by one. Return git's error, "" when it had none. Only the objects are
+    kept, which no setting changes, so what the script reads still turns on none. A clone that is
+    not partial is left alone."""
+    environment = {name: value for name, value in os.environ.items() if name not in GIT_PLACES}
+
+    def git(*args: str) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.run(["git", "-C", str(root), *args], input=b"", capture_output=True,
+                              env=environment)
+
+    partial = r"^(remote\..*\.promisor|extensions\.partialclone)$"
+    if git("config", "--get-regexp", partial).returncode != 0:
+        return ""
+    empty = git("hash-object", "-t", "tree", "--stdin").stdout.decode().strip()
+    # A diff's statistics read every blob, and git fetches the ones a diff needs in one request.
+    done = git("diff-tree", "-r", "--shortstat", empty, revision, "--")
+    if done.returncode == 0:
+        return ""
+    return done.stderr.decode(errors="replace").strip() or f"git diff-tree exited {done.returncode}"
 
 
 @dataclass(frozen=True)
@@ -425,6 +455,8 @@ def plant_all(root: Path, revision: str, mutants: list[Mutant], options: argpars
         commit = git(root, "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}").strip()
     except PlantError as error:
         raise PlantError(f"{revision!r} names no commit") from error
+    if error := fetch_missing_blobs(root, commit):
+        raise PlantError(error)
     # Each stop waits for a run's go test, so none cuts short what adds, restores or removes the
     # worktree: a git worktree add killed part way leaves it locked, its checkout still writing.
     with signal_mask(signal.SIG_BLOCK), tempfile.TemporaryDirectory(prefix="plant-") as work:

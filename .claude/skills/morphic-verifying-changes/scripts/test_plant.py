@@ -894,6 +894,33 @@ class WorktreeTest(RepositoryTest):
             self.survivors(self.root)
         self.assert_left_clean()
 
+    def partial_clone(self) -> tuple[Path, Path]:
+        """A clone of the repository lacking each blob, and the settings that reach its remote."""
+        settings, clone = Path(self.work.name) / "global", Path(self.work.name) / "clone"
+        settings.write_text(f"[url \"{self.root}\"]\n\tinsteadOf = partial://origin\n"
+                            "[protocol]\n\tallow = always\n[safe]\n\tdirectory = *\n")
+        for key in ("uploadpack.allowFilter", "uploadpack.allowAnySHA1InWant"):
+            git(self.root, "config", key, "true")
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(settings)}):
+            git(Path(self.work.name), "clone", "-q", "--no-checkout", "--no-local",
+                "--filter=blob:none", "partial://origin", str(clone))
+        return clone, settings
+
+    def test_a_partial_clones_blobs_are_fetched_by_the_callers_settings(self):
+        clone, settings = self.partial_clone()
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(settings)}):
+            self.assertEqual(self.survivors(clone), ["a\tsurvived\texit=0\tpassed=1"])
+
+    def test_a_partial_clone_whose_remote_is_out_of_reach_says_so(self):
+        clone, settings = self.partial_clone()
+        settings.write_text("[safe]\n\tdirectory = *\n")
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(settings)}), \
+                self.assertRaises(plant.PlantError) as failed:
+            self.survivors(clone)
+        self.assertIn("could not fetch", str(failed.exception))
+        self.assertNotIn("git worktree", str(failed.exception))
+        self.assertEqual(git(clone, "worktree", "list", "--porcelain").count("worktree "), 1)
+
 
 def documented_keys() -> list[str]:
     """Each key git help --config documents, a <...> in it naming sweep; none where git lists none."""
