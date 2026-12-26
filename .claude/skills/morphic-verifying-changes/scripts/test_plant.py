@@ -61,7 +61,23 @@ WORKTEST = ("package w\n\nimport (\n\t\"os\"\n\t\"path/filepath\"\n\t\"strings\"
 # A file whose text holds "0, 0" twice, the two overlapping.
 ZERO = "package p\n\nvar zeros = []int{0, 0, 0}\n"
 IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "safe.directory=*",
-            "-c", "commit.gpgsign=false"]
+            "-c", "commit.gpgsign=false", "-c", f"core.hooksPath={os.devnull}"]
+# A test failing where its environment places a repository for git.
+TOLDTEST = """package p
+
+import (
+	"os"
+	"testing"
+)
+
+func TestTold(t *testing.T) {
+	for _, name := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"} {
+		if place, ok := os.LookupEnv(name); ok {
+			t.Errorf("%s=%s", name, place)
+		}
+	}
+}
+"""
 
 
 def git(root: Path, *args: str) -> str:
@@ -472,6 +488,13 @@ class PlantTest(Fixture):
             lines = self.plant([dict(name="a", path="p/add.go", old="a + b", new="a - b")])
         self.assertEqual(lines, ["a\tkilled\texit=1\tpassed=3\tfailed=TestAdd"])
         self.assert_left_clean()
+
+    def test_a_planted_test_is_told_of_no_repository_of_the_callers(self):
+        made = repository(Path(self.work.name) / "told" / "tree", {"p/told_test.go": TOLDTEST})
+        with mock.patch.dict(os.environ, {"GIT_DIR": "/nowhere", "GIT_WORK_TREE": "/nowhere",
+                                          "GIT_INDEX_FILE": "/nowhere"}):
+            outcome = plant.go_test(made, self.cache, [], ["./p"], 120.0)
+        self.assertEqual(outcome.status, 0, outcome.output)
 
     @unittest.skipUnless(hasattr(os, "geteuid") and os.geteuid() == 0, "chown needs root")
     def test_a_repository_the_callers_safe_directory_admits_is_read(self):
@@ -1143,7 +1166,7 @@ class TimeoutTest(unittest.TestCase):
         child, parent = folder / "child.pid", folder / "go.pid"
         go = folder / "bin" / "go"
         go.parent.mkdir()
-        go.write_text(f"#!/bin/sh\necho $$ > {parent}\nsleep 600 >/dev/null 2>&1 </dev/null &\n"
+        go.write_text(f"#!/bin/sh\necho $$ > {parent}\necho unread\nsleep 600 >/dev/null 2>&1 </dev/null &\n"
                       f"echo $! > {child}\nexec sleep 600\n")
         go.chmod(0o755)
 
@@ -1166,7 +1189,8 @@ class TimeoutTest(unittest.TestCase):
                 stop()
                 worker.join(30)
         self.assertTrue(returned, "go_test still waited 15 s past its 1 s timeout")
-        self.assertIsNone(read["outcome"].status, "the run was not read as timed out")
+        # Its output is left unread, as a looping test can print past what memory holds.
+        self.assertEqual(read["outcome"], plant.Outcome(None, b""), "not read as timed out alone")
         # go's work directory goes with each run, so a long list of killed runs piles none up.
         self.assertFalse((folder / "gotmp").exists(), "go's work directory outlived its run")
         pid = int(child.read_text())

@@ -106,7 +106,7 @@ class Mutant:
 
 @dataclass
 class Outcome:
-    status: int | None  # None where the run passed its timeout
+    status: int | None  # None where the run passed its timeout, its output unread
     output: bytes
 
 
@@ -254,12 +254,15 @@ def go_test(tree: Path, cache: Path, args: list[str], packages: list[str], timeo
     command = ["go", "test", "-count=1", "-vet=off", limit, *args, *packages]
     scratch = tree.parent / "gotmp"
     scratch.mkdir(exist_ok=True)
+    # A test running git would act on the repository a GIT_DIR of the caller's names, not the tree.
+    environment = {name: value for name, value in go_cache_environment(cache).items()
+                   if name not in GIT_PLACES}
     process = None
     with tempfile.TemporaryFile() as output:
         try:
             # The child lifts the mask again, as a test may signal itself or a command it starts.
             process = subprocess.Popen(
-                command, cwd=tree, env={**go_cache_environment(cache), "GOTMPDIR": str(scratch)},
+                command, cwd=tree, env={**environment, "GOTMPDIR": str(scratch)},
                 stdout=output, stderr=subprocess.STDOUT, start_new_session=True,
                 preexec_fn=lambda: signal.pthread_sigmask(signal.SIG_UNBLOCK, STOP_SIGNALS))
             with signal_mask(signal.SIG_UNBLOCK):
@@ -270,6 +273,8 @@ def go_test(tree: Path, cache: Path, args: list[str], packages: list[str], timeo
             if process is not None:
                 kill_group(process)
             shutil.rmtree(scratch, ignore_errors=True)
+        if status is None:
+            return Outcome(None, b"")
         output.seek(0)
         return Outcome(status, output.read())
 

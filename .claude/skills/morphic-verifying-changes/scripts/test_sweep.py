@@ -732,7 +732,7 @@ class IsolationTest(unittest.TestCase):
         (home / ".gitconfig").write_text("[safe]\n\tdirectory = /somewhere\n")
         sweep.safe_directories.cache_clear()
         self.addCleanup(sweep.safe_directories.cache_clear)
-        with unittest.mock.patch.dict(os.environ, {"HOME": str(home)}):
+        with unittest.mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(home / ".gitconfig")}):
             command = sweep.git_command(self.root, "status")
         self.assertIn("safe.directory=/somewhere", command)
 

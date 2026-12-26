@@ -1222,7 +1222,7 @@ class IsolationTest(unittest.TestCase):
         write(home, ".gitconfig", "[safe]\n\tdirectory = /somewhere\n")
         skills_lint.safe_directories.cache_clear()
         self.addCleanup(skills_lint.safe_directories.cache_clear)
-        with mock.patch.dict(os.environ, {"HOME": str(home)}):
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(home / ".gitconfig")}):
             command = skills_lint.git_command(self.root, "ls-files")
         self.assertIn("safe.directory=/somewhere", command)
 
