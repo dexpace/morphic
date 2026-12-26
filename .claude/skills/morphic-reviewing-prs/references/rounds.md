@@ -82,23 +82,23 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
   remote, `gh` found no repository; an unpacked copy, no history (#1537).
 - **Probe.** In a new `git init`, run both fetches, then `git for-each-ref`.
 
-## Read the gate from CI, and run locally only what CI cannot
+## Read the gate from CI, running locally only what CI cannot
 `ci-is-the-gate`
 
-- **Rule.** The gate is CI's `.github/workflows/gate.yml` run, read at its commit by
+- **Rule.** Read CI's `.github/workflows/gate.yml` run at its commit by
   `references/rounds.md#gate-run-by-workflow`. Never rerun it, suites included, nor re-check by eye
   what it enforces. For a head behind `main`, list `main`'s commits touching its files
   (`references/rounds.md#recheck-reads-mains-added-lines`), run `go build ./...` on the merged tree,
   and name merging `main` next. Locally, run only what CI cannot: probes, mutants, differentials,
-  measurements, `make cases` and `-race`
+  measurements, `make cases`, `-race`
   (`.claude/skills/morphic-verifying-changes/references/toolchain.md#cases-before-done`,
-  `.claude/skills/morphic-verifying-changes/references/toolchain.md#race-before-done`), skills lint
-  and scripts' tests. Report a running gate, never wait on it; a conflicting PR or an
-  unpushed commit has none, its cell unreached
-  (`references/claims-and-process.md#gate-claim-without-a-run`). Read job logs by
+  `.claude/skills/morphic-verifying-changes/references/toolchain.md#race-before-done`), skills lint,
+  scripts' tests and, for a change to planning or applying writes, `make interrupted` (`CLAUDE.md`).
+  Report a running gate, never waiting; a conflicting PR or unpushed commit has none, its cell
+  unreached (`references/claims-and-process.md#gate-claim-without-a-run`). Read job logs by
   `.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#read-a-ci-jobs-log`.
-- **Why.** A local `make gate` on #1278's merged tree failed on a stale linter, then stalled in
-  coverage (#1286); a conflicting PR's empty check list read as pending (#1285).
+- **Why.** A local `make gate` on #1278's tree failed on a stale linter, then stalled (#1286);
+  a conflicting PR's empty check list read as pending (#1285).
 - **Probe.** `gh pr view <N> --json headRefOid,mergeable`.
 
 ## Read the gate's run by its workflow, not the PR's checks

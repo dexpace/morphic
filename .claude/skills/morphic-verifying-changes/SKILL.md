@@ -3,7 +3,7 @@ name: morphic-verifying-changes
 description: Use when writing or changing a test, a verifier, a lint or archtest rule, or a script under .claude/skills in this repository, fixing a defect, claiming that a test, check or fix catches or prevents something, comparing behaviour with main, stating a count, a cost, or an every/never/only claim about the code, or before calling a change done.
 ---
 
-# Verifying changes in morphic
+# Verifying changes
 
 A result holds only when something outside could disagree: a planted defect, a
 probe, a `main` control, the opposite order. `CLAUDE.md`'s "Verify by executing" is the rule; this
@@ -16,7 +16,7 @@ to stop
 goes to the type owning the broken state
 (`references/sweep-every-site.md#fix-at-the-invariants-owner`).
 
-## Claim → probe
+## Probes
 
 | Claim | Probe |
 |---|---|
@@ -38,28 +38,29 @@ goes to the type owning the broken state
 - Read every result line: an uncompiled mutant, an unrun test and another test's panic look like
   verdicts.
 - Iterate with `go test` on touched packages; finish on `make gate` or CI's run
-  on the final head: `go test` passing is not the coverage gate
-  (`references/toolchain.md#coverage-per-package`), and the gate neither races
-  (`references/toolchain.md#race-before-done`) nor runs the full schema cases
-  (`references/toolchain.md#cases-before-done`).
+  on the final head: `go test` is no coverage gate
+  (`references/toolchain.md#coverage-per-package`), and the gate runs no race detector
+  (`references/toolchain.md#race-before-done`), full schema cases
+  (`references/toolchain.md#cases-before-done`) or, for a change to planning or applying writes,
+  `make interrupted` (`CLAUDE.md`).
 
 ## Scripts
 
-`scripts/sweep.py` compiles a corpus at a base and the working tree and prints what differs
-(`references/differentials.md`). `scripts/plant.py` plants each mutant of a
-list alone (`references/plant-worktrees.md#plant-a-list-by-script`). Neither judges the change.
+`scripts/sweep.py` compiles a corpus at a base and the working tree, printing what differs
+(`references/differentials.md`). `scripts/plant.py` plants each mutant of a list alone
+(`references/plant-worktrees.md#plant-a-list-by-script`). Neither judges the change.
 
 ## References
 
 - `references/claims.md`: what comments, docs, commits, PR bodies and safety arguments claim.
 - `references/derive-never-maintain.md`: counts, lists and copies that drift.
 - `references/sweep-every-site.md`: every site and sentence a change touches.
-- `references/tests-that-bite.md`: tests that fail when the code is wrong.
+- `references/tests-that-bite.md`: tests failing when the code is wrong.
 - `references/assertions-and-reach.md`: assertions, fixtures, goldens, subtests, stability, failure
   safety and test rewrites.
-- `references/checkers.md`: scanners, loaders, lint and archtest rules that reach what they claim.
+- `references/checkers.md`: scanners, loaders, lint and archtest rules reaching what they claim.
 - `references/mutation.md` and `references/plant-worktrees.md`: planting defects without fooling
-  yourself, and a plant's tree, its restore and removal.
+  yourself, a plant's tree, restore and removal.
 - `references/differentials.md`: controls, corpus sweeps and generated inputs.
 - `references/toolchain.md`: Go versions, dependency bumps, caches, coverage, test output, ports,
   runs and shell tools.
