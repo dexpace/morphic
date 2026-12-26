@@ -745,8 +745,7 @@ class MainTest(unittest.TestCase):
         for p in (self.root, self.empty, self.specs):
             p.mkdir()
         (self.specs / "a.yaml").write_text("openapi: 3.1.0\n")
-        self.env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
-                    "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        self.env = dict(COMMITTER)
         self.git("init", "-q")
         self.first = self.commit("first")
 
@@ -786,6 +785,10 @@ class MainTest(unittest.TestCase):
                 code, out = self.sweep(FAILING_GO, *argv)
                 self.assertEqual(code, 2, out)
                 self.assertNotIn("Traceback", out)
+
+    def test_gits_error_over_the_base_is_printed_as_text(self):
+        code, out = self.sweep(FAILING_GO, "-b", "no-such-ref", str(self.specs))
+        self.assertEqual((code, out), (2, "sweep: fatal: Needed a single revision\n"))
 
     def test_gits_error_over_the_bases_tree_is_printed_as_text(self):
         (self.root / "marker.txt").write_text("at-base\n")
@@ -1111,13 +1114,11 @@ class UnheldBaseTest(unittest.TestCase):
     def test_a_base_the_branch_lacks_draws_a_warning(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@localhost",
-                   "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@localhost"}
 
             def commit(name):
                 (root / name).write_text(name)
-                subprocess.run(["git", "-C", d, "add", name], check=True, env=env)
-                subprocess.run(["git", "-C", d, "commit", "-qm", name], check=True, env=env)
+                subprocess.run(["git", "-C", d, "add", name], check=True, env=COMMITTER)
+                subprocess.run(["git", "-C", d, "commit", "-qm", name], check=True, env=COMMITTER)
                 return subprocess.run(["git", "-C", d, "rev-parse", "HEAD"], check=True,
                                       capture_output=True, text=True).stdout.strip()
 

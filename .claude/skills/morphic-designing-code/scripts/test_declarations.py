@@ -16,8 +16,11 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import declarations  # noqa: E402
 
+# Who commits a test's fixtures, no commit signed whatever the caller's configuration asks.
 IDENTITY = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
-            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
+            "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "commit.gpgsign",
+            "GIT_CONFIG_VALUE_0": "false"}
 
 TYPES = """\
 package p

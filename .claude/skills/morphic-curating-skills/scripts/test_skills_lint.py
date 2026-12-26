@@ -1083,7 +1083,8 @@ class LoadTreeTest(unittest.TestCase):
     def test_top_level_entries_and_every_file_path_are_read(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+            env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+                   "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
                    "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
             git = ["git", "-C", d]
             subprocess.run(git + ["init", "-q"], check=True, env=env)

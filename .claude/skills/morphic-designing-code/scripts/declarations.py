@@ -47,9 +47,10 @@ attributes or excludes file read, bar the safe.directory values it sets, passed 
 repository's own configuration and attributes stay in force, so the change is read through plumbing
 with its rename limit, text, external diff and textconv pinned, and a revision from its blobs,
 which no attribute filters. Only a partial clone's missing blobs of the revisions read are fetched
-first with the caller's configuration, as it may be all that reaches the remote. go runs the scan
-with the caller's go settings and environment file set aside. Exit 0 when it ran, 2 when it cannot
-run or crashes.
+first with the caller's configuration, as it may be all that reaches the remote: every one of a
+revision's, so one that cannot be fetched exits 2 though it lies outside the DIR or PATH asked for.
+go runs the scan with the caller's go settings and environment file set aside. Exit 0 when it ran,
+2 when it cannot run or crashes.
 """
 
 import argparse

@@ -60,7 +60,8 @@ WORKTEST = ("package w\n\nimport (\n\t\"os\"\n\t\"path/filepath\"\n\t\"strings\"
             "\t\tt.Fatal(\"GOTMPDIR \" + work + \" is inside \" + root)\n\t}\n}\n")
 # A file whose text holds "0, 0" twice, the two overlapping.
 ZERO = "package p\n\nvar zeros = []int{0, 0, 0}\n"
-IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "safe.directory=*"]
+IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "safe.directory=*",
+            "-c", "commit.gpgsign=false"]
 
 
 def git(root: Path, *args: str) -> str:
@@ -1008,7 +1009,7 @@ class WorktreeTest(RepositoryTest):
         with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(settings)}), \
                 self.assertRaises(plant.PlantError) as failed:
             self.survivors(clone)
-        self.assertIn("could not fetch", str(failed.exception))
+        self.assertIn("remote-partial", str(failed.exception))
         self.assertNotIn("git worktree", str(failed.exception))
         self.assertEqual(git(clone, "worktree", "list", "--porcelain").count("worktree "), 1)
 
