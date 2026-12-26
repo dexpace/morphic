@@ -211,7 +211,7 @@ Kotlin targets' adapter is a JVM helper the engine runs, since the engine owns a
 exists the Kotlin targets have no adapter and merge nothing
 ([capabilities](../../contract/registry.md#a-capability-an-interface-shows)): a file is written and
 pruned whole, by its digest ([write /
-integrate](../../write-integrate.md#a-file-is-judged-by-its-digest)), and no hand-written file is
+integrate](../../write-integrate.md#a-file-is-reconciled-by-its-digest)), and no hand-written file is
 touched.
 
 The Kotlin targets' extractors ([surface verification](../../surface-verification.md)) read the ABI

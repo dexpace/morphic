@@ -101,6 +101,39 @@ func (p *passFlag) Set(raw string) error {
 	return nil
 }
 
+// targetFlag collects the repeated `--target key` values, verbatim and in
+// order: which keys a project configures, and what a repeated one means, is the
+// engine's to say.
+type targetFlag []string
+
+// String renders the keys as typed. A flag never given renders as the empty
+// string, which pflag reads as having no default.
+func (t *targetFlag) String() string { return strings.Join(*t, " ") }
+
+// Type names the value in flag documentation.
+func (t *targetFlag) Type() string { return "key" }
+
+// Set records one target key.
+func (t *targetFlag) Set(raw string) error {
+	*t = append(*t, raw)
+	return nil
+}
+
+// fileFlag is a flag naming a file, --project's.
+type fileFlag string
+
+// String renders the path as typed.
+func (f *fileFlag) String() string { return string(*f) }
+
+// Type names the value in flag documentation.
+func (f *fileFlag) Type() string { return "file" }
+
+// Set records the path.
+func (f *fileFlag) Set(raw string) error {
+	*f = fileFlag(raw)
+	return nil
+}
+
 // failOnFlag is --fail-on's value. Unlike a pass name, a threshold does not
 // depend on which engine runs, so it is parsed as it is set: one the engine
 // does not know is a misuse reported while the flags are read, and the run is

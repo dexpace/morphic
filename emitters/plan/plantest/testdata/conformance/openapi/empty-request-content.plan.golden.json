@@ -1,13 +1,40 @@
 {
   "ops": {
-    "operation/openapi/paths/~1inline/post": {},
-    "operation/openapi/paths/~1shared/post": {},
-    "operation/openapi/paths/~1shared/put": {}
+    "operation/openapi/paths/~1inline/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1inline/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1shared/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1shared/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1shared/put": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1shared/put",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "idempotent": true
+      }
+    }
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

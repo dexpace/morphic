@@ -35,11 +35,11 @@ func complete(t *testing.T, args ...string) (suggestions []string, directive cob
 func TestComplete_SpecOperandOffersSpecFiles(t *testing.T) {
 	t.Parallel()
 
-	for _, command := range []string{"compile", "validate"} {
-		t.Run(command, func(t *testing.T) {
+	for _, commandName := range []string{"compile", "validate", "generate"} {
+		t.Run(commandName, func(t *testing.T) {
 			t.Parallel()
 
-			got, directive := complete(t, command, "")
+			got, directive := complete(t, commandName, "")
 
 			assert.Equal(t, []string{"yaml", "yml", "json"}, got)
 			assert.Equal(t, cobra.ShellCompDirectiveFilterFileExt, directive,
@@ -51,17 +51,29 @@ func TestComplete_SpecOperandOffersSpecFiles(t *testing.T) {
 func TestComplete_SecondOperandOffersNothing(t *testing.T) {
 	t.Parallel()
 
-	for _, command := range []string{"compile", "validate"} {
-		t.Run(command, func(t *testing.T) {
+	for _, commandName := range []string{"compile", "validate", "generate"} {
+		t.Run(commandName, func(t *testing.T) {
 			t.Parallel()
 
-			got, directive := complete(t, command, "spec.yaml", "")
+			got, directive := complete(t, commandName, "spec.yaml", "")
 
 			assert.Empty(t, got)
 			assert.Equal(t, cobra.ShellCompDirectiveNoFileComp, directive,
 				"a spec takes one operand; offering files for a second would invite a misuse")
 		})
 	}
+}
+
+func TestComplete_ProjectOffersJSONFilesAndTargetNothing(t *testing.T) {
+	t.Parallel()
+
+	got, directive := complete(t, "generate", "--project", "")
+	assert.Equal(t, []string{"json"}, got)
+	assert.Equal(t, cobra.ShellCompDirectiveFilterFileExt, directive)
+
+	got, directive = complete(t, "generate", "--target", "")
+	assert.Empty(t, got, "no key is completed until a built-in target gives one")
+	assert.Equal(t, cobra.ShellCompDirectiveNoFileComp, directive, "a file names no target")
 }
 
 func TestComplete_OutputOffersJSONFiles(t *testing.T) {
@@ -73,15 +85,15 @@ func TestComplete_OutputOffersJSONFiles(t *testing.T) {
 	assert.Equal(t, cobra.ShellCompDirectiveFilterFileExt, directive)
 }
 
-// TestComplete_CacheDirOffersDirectories holds both commands, which share the
-// flag: a directory is what it names, and a file offered there would be one the
-// cache could never use.
+// TestComplete_CacheDirOffersDirectories holds every spec-taking command, which
+// share the flag: a directory is what it names, and a file offered there would
+// be one the cache could never use.
 func TestComplete_CacheDirOffersDirectories(t *testing.T) {
 	t.Parallel()
-	for _, command := range []string{"compile", "validate"} {
-		got, directive := complete(t, command, "--cache-dir", "")
-		assert.Empty(t, got, command)
-		assert.Equal(t, cobra.ShellCompDirectiveFilterDirs, directive, command)
+	for _, commandName := range []string{"compile", "validate", "generate"} {
+		got, directive := complete(t, commandName, "--cache-dir", "")
+		assert.Empty(t, got, commandName)
+		assert.Equal(t, cobra.ShellCompDirectiveFilterDirs, directive, commandName)
 	}
 }
 
@@ -100,7 +112,7 @@ func TestComplete_HelpOffersCommandsButNotItself(t *testing.T) {
 		assert.NotEmpty(t, summary)
 		names = append(names, name)
 	}
-	assert.ElementsMatch(t, []string{"compile", "validate", "completion"}, names)
+	assert.ElementsMatch(t, []string{"compile", "validate", "generate", "completion"}, names)
 	assert.Equal(t, cobra.ShellCompDirectiveNoFileComp, directive)
 
 	again, directive := complete(t, "help", "compile", "")

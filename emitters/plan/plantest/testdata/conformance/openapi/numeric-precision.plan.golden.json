@@ -1,7 +1,25 @@
 {
   "types": {
-    "type/anonymous/components/schemas/S/properties/choice": {},
-    "type/anonymous/components/schemas/S/properties/mode": {},
+    "type/anonymous/components/schemas/S/properties/choice": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/S/properties/choice",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
+    "type/anonymous/components/schemas/S/properties/mode": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/S/properties/mode",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
     "type/anonymous/components/schemas/S/properties/pinned": {},
     "type/openapi/components/schemas/S": {
       "flattened": [
@@ -23,9 +41,9 @@
     "type/primitive/number": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

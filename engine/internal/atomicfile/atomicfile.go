@@ -19,6 +19,11 @@ import (
 // os.Create requests, so the umask narrows it identically.
 const newFilePerm fs.FileMode = 0o666
 
+// FillFunc writes a file's new content to the temporary file that is to take
+// the file's place. An error it returns fails the replace, which keeps the
+// previous content.
+type FillFunc func(writer io.Writer) error
+
 // Replace atomically replaces path with what fill writes. An empty path, a
 // nil fill and a nil or done ctx are refused first. fill's error comes back
 // joined with any failed cleanup, and a ctx done when fill returns publishes
@@ -28,13 +33,13 @@ const newFilePerm fs.FileMode = 0o666
 // FIFO at path, leaves other hard links the old content, and does not sync the
 // directory. The temporary name adds a dot and up to 19 digits, so a base
 // within 20 of the name limit fails on some runs.
-func Replace(ctx context.Context, path string, fill func(io.Writer) error) error {
+func Replace(ctx context.Context, path string, fill FillFunc) error {
 	return replace(ctx, path, fill, (*renameio.PendingFile).Chmod)
 }
 
 // replace is Replace with the step that gives the temporary file an existing
 // destination's mode handed in, so a test can fail it.
-func replace(ctx context.Context, path string, fill func(io.Writer) error,
+func replace(ctx context.Context, path string, fill FillFunc,
 	chmod func(*renameio.PendingFile, fs.FileMode) error,
 ) error {
 	if path == "" {

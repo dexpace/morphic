@@ -136,9 +136,10 @@ func newCompileCmd() *cobra.Command {
 }
 
 // specOptions holds what the shared pipeline runner reads, parsed by the flags
-// every spec-taking command defines. validate is compile's pipeline with the
-// document dropped, so the two configure that pipeline the same way: a spec that
-// needs an option to compile needs it to be validated as it will be compiled.
+// every spec-taking command defines. validate and generate run compile's
+// pipeline without emitting the IR document, so all three configure that
+// pipeline the same way: a spec that needs an option to compile needs it to be
+// validated or generated as it will be compiled.
 type specOptions struct {
 	failOn       failOnFlag
 	skipValidate bool
@@ -203,8 +204,8 @@ func bindSpecFlags(fs *pflag.FlagSet, opts *specOptions) {
 		"in text, write this many findings of one code and severity, and count the rest; 0 writes every one")
 }
 
-// completeSpecFile offers spec files, by extension, for the one operand compile
-// and validate take, and nothing for a second.
+// completeSpecFile offers spec files, by extension, for the one operand every
+// spec-taking command takes, and nothing for a second.
 func completeSpecFile(_ *cobra.Command, args []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
 	if len(args) > 0 {
 		return nil, cobra.ShellCompDirectiveNoFileComp
@@ -251,16 +252,17 @@ func specArgs(cmd *cobra.Command, args []string) error {
 }
 
 // runPipeline runs the engine over specPath under ctx and renders every
-// finding the run produced to stderr, in the format opts names.
+// finding the run produced to stderr, in the format opts names. A non-nil
+// request also generates what it names, read after the triage file and the
+// cache.
 //
 // A non-nil err ends the run with its exit code: 2 when the run could not
-// happen, the triage file or the engine refused, the run failed or was
-// cancelled, and a refused diagnostics write as writeFailureExit says, so no
-// document follows findings nobody saw. Otherwise code is the exit code the
-// engine's verdict calls for, and res holds the document, or is nil when the
-// spec lowered to none.
+// happen, a file or the engine refused, the run failed or was cancelled, and a
+// refused diagnostics write as writeFailureExit says. Otherwise code is the
+// exit code the engine's verdict calls for, and res holds the document, or is
+// nil when the spec lowered to none.
 func runPipeline(
-	ctx context.Context, specPath string, opts specOptions, stderr io.Writer,
+	ctx context.Context, specPath string, opts specOptions, request *generateRequest, stderr io.Writer,
 ) (res *engine.Result, code int, err error) {
 	rules, err := readTriage(ctx, opts.triagePath)
 	if err != nil {
@@ -281,19 +283,24 @@ func runPipeline(
 	default:
 		warnCache(stderr, warning)
 	}
-	eng, err := newEngine(cached...)
-	if err != nil {
-		warnAll(stderr, held)
-		return nil, 0, failure(err)
-	}
-
-	res, err = eng.Run(ctx, specPath, engine.RunOptions{
+	runOptions, err := withProjectTargets(ctx, request, engine.RunOptions{
 		CompilerOptions: opts.settings,
 		DisablePasses:   opts.disabledPasses(),
 		FailOn:          engine.FailOn(opts.failOn),
 		Verify:          opts.verify,
 		Triage:          rules,
 	})
+	if err != nil {
+		warnAll(stderr, held)
+		return nil, 0, err
+	}
+	eng, err := newEngine(cached...)
+	if err != nil {
+		warnAll(stderr, held)
+		return nil, 0, failure(err)
+	}
+
+	res, err = eng.Run(ctx, specPath, runOptions)
 	if err != nil {
 		warnAll(stderr, held)
 		return nil, 0, failure(err)
@@ -315,7 +322,7 @@ func runPipeline(
 // diagnostics, and returns the error that ends the run with its exit code.
 func compileSpec(cmd *cobra.Command, specPath string, opts compileOptions) error {
 	ctx := cmd.Context()
-	res, code, err := runPipeline(ctx, specPath, opts.specOptions, cmd.ErrOrStderr())
+	res, code, err := runPipeline(ctx, specPath, opts.specOptions, nil, cmd.ErrOrStderr())
 	if err != nil {
 		return err
 	}

@@ -58,7 +58,7 @@ func (Disk) LocateDirectory(dir string) string { return locateDirectory(dir) }
 
 // ReadDocument implements compilers.DocumentReader.
 func (d Disk) ReadDocument(ctx context.Context, req compilers.DocumentRequest) (compilers.DocumentRead, error) {
-	if err := ctx.Err(); err != nil {
+	if err := checkContext(ctx); err != nil {
 		return compilers.DocumentRead{}, err
 	}
 	loc, err := locate(req, runtime.GOOS == "windows")

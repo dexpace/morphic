@@ -1,10 +1,58 @@
 {
   "ops": {
-    "operation/openapi/paths/~1books/additionalOperations/PURGE": {},
-    "operation/openapi/paths/~1books/get": {},
-    "operation/openapi/paths/~1books/post": {},
-    "operation/openapi/paths/~1books/query": {},
-    "operation/openapi/webhooks/bookAdded/post": {}
+    "operation/openapi/paths/~1books/additionalOperations/PURGE": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1books/additionalOperations/PURGE",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1books/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1books/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1books/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1books/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1books/query": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1books/query",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/webhooks/bookAdded/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/webhooks/bookAdded/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    }
   },
   "types": {
     "type/anonymous/components/schemas/Edition/properties/number": {},
@@ -45,7 +93,15 @@
         "locator": "property",
         "wireKey": "kind",
         "default": "type/openapi/components/schemas/Novel"
-      }
+      },
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Item",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Novel": {
       "flattened": [
@@ -59,9 +115,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

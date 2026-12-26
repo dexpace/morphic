@@ -180,6 +180,10 @@ scratchstate/
              map both checkers empty between collections. Imports ONLY the stdlib.
 pathfold/    Layer 0 — the fold a file system compares paths by, and what makes a path segment
              portable. Imports golang.org/x/text only.
+pathquote/   Layer 0 — a path or JSON pointer quoted for a message, bounded and keeping its
+             tail. Imports ONLY the stdlib.
+jsonerror/   Layer 0 — an error of the JSON library, worded for whoever wrote the JSON. Imports
+             pathquote only.
 stronglyconnected/
              Layer 0 — Tarjan's search for a directed graph's strongly connected components,
              on stacks of its own. Imports ONLY the stdlib.
@@ -197,8 +201,8 @@ compilers/   Layer 1 — the Compiler contract and the format-keyed registry. Im
              diagnostics, and the naming and identifier grammars. Imports ir only.
   <format>/  Layer 1 — one compiler per format: its public face and nothing else — the
              Compiler, its Options, and the run that calls its lowerings in order. Imports ir,
-             compilers, compilers/compile, its own internal/* (+ own format libs); never each
-             other, never emitters/engine.
+             jsonerror, compilers, compilers/compile, its own internal/* (+ own format libs);
+             never each other, never emitters/engine.
     internal/  Layer 1 — that compiler's own packages, each with its own allowlist rather than
              the compiler's. The ordering among them is real and enforced, from diag (reaches
              only ir and barrier) up to operation, document and detect: each sits in one of
@@ -216,16 +220,21 @@ engine/      Layer 3 — orchestration; imports everything below. It owns every 
              Imports reader and internal/atomicfile.
   reader/    what a run's references name, from disk, the network or memory. Imports compilers.
   triage/    the rules a caller writes about a run's findings, and the findings as rated.
-             Imports ir only.
-  report/    the findings, as text or a JSON report, and --explain. Imports ir and triage.
+             Imports ir and jsonerror.
+  report/    the findings, as text or a JSON report, and --explain. Imports ir, jsonerror and
+             triage.
   output/    the IR document to a stream or a file, through engine/internal/atomicfile.
-  project/   the project configuration a run generates from. (Planned.)
-  emit/      the emit stage: the plan built once, each target configured and run through the
-             contract's checked calls. No I/O. (Planned.)
+  project/   the project configuration a run generates from: the plan's policy and each
+             target's output root and options, decoded and validated. Imports ir, pathfold,
+             pathquote, emitters, emitters/options and emitters/plan.
+  emit/      the emit stage: each target configured before the spec is read, then the plan
+             built once and each target run through the contract's checked calls. No I/O.
+             Imports ir, ir/irfacts, emitters, emitters/plan and engine/project.
   artifacts/ a generation's writes and prunes under its output root, planned before the run's
-             verdict and applied after. (Planned.)
-cmd/morphic/ Layer 4 — CLI; imports ir + engine (and its report, output and triage) + its
-             command framework (cobra, pflag).
+             verdict and applied after, so an interrupted write recovers. Imports ir, barrier,
+             pathfold, pathquote, emitters, emitters/manifest and engine/internal/atomicfile.
+cmd/morphic/ Layer 4 — CLI; imports ir + emitters + engine (and its cache, report, output,
+             triage and artifacts) + pathquote + its command framework (cobra, pflag).
 cmd/morphic-harness/
              Layer 4 — sweeps a spec or directory through the oracles; imports internal/harness.
 cmd/morphic-census/
@@ -250,8 +259,7 @@ git ls-files '*/*.go' | xargs -n1 dirname | sort -u
 The emitter half's packages sit in tiers of their own, no import pointing up: the
 contract, the kernel of shared packages beneath it, one package per target, and the engine's
 packages that run and write them. `docs/emitters/packages.md` tables each, with what it holds and
-what it may import, and says how to list the ones built; the diagram above marks as planned those
-outside `emitters/`.
+what it may import, and says how to list the ones built.
 
 Three things follow when you add a package: put it in `rules` (or, for tooling under `internal/`
 alone, in `exempt` with the reason it is out), because `TestImportGraph_EveryPackageIsRuledOrExempt`
@@ -400,6 +408,18 @@ These all exist already — extend them rather than building a parallel mechanis
   blind to spellings the compiler accepts (#409). Each package is loaded on its own, because
   `go/types` can race when one load checks several at once (golang/go#81122), so a type another
   package declares is compared through `Package.Imported`, the copy the package itself sees.
+- **Target tests**: `emitters/emittertest` holds what every target's tests share: `Fake`, a target
+  whose configuration and generation a test hands it, `Bind`, which configures one through the
+  registry's checked call, and `CompareTree`, which holds a generation's artifacts to a golden tree
+  of files, `-update` rewriting it.
+- **Interrupted writes**: `TestInterrupted_EveryCutPointRecovers` in `engine/artifacts` runs the
+  planning model's scenarios over its roots, each run cut after each operation, and holds the next
+  run to recovering the root. `TestInterrupted_EveryRandomHistoryRecovers` draws histories those
+  scenarios do not hold, paths changing from run to run, the owner saving between and within them
+  and the power lost, and holds each to losing nothing of the owner's. The gate cuts one run on the
+  modelled volumes and draws some histories; `make interrupted`, which the nightly job runs, cuts
+  two, sweeps a disk and draws more. A change to what planning decides or applying does runs it, and
+  `CONTRIBUTING.md` says how to read and rerun a failure.
 - **Goroutine leak check**: `internal/leakcheck` wraps `TestMain` around Go 1.27's `goroutineleak`
   profile, and `internal/archtest` requires it wherever a `go` statement or a single-argument
   `.Go(...)` call (`sync.WaitGroup.Go`, `errgroup.Group.Go`) appears. It finds only a goroutine
@@ -576,10 +596,11 @@ make gate
 That is not a summary of CI — it is what CI runs. Every check in `.github/workflows/gate.yml` runs a
 `Makefile` target bar `lint`, which the golangci-lint action runs at the version the `Makefile`
 pins, so the local command and CI are the same commands; CI splits them across two jobs that run
-side by side. The race detector and every schema case are outside it: a nightly job runs
-`make race`, then `make cases`, on `main`, and opens an issue when either fails. Read the `Makefile`
-for the step list rather than restating it here; `make coverage`, `make race`, `make cases`,
-`make fuzz`, `make bench` and the rest are individually runnable while iterating.
+side by side. The race detector, every schema case and every interrupted write are outside it: a
+nightly job runs `make race`, then `make cases`, then `make interrupted`, on `main`, and opens an
+issue when any fails. Read the `Makefile` for the step list rather than restating it here;
+`make coverage`, `make race`, `make cases`, `make fuzz`, `make bench` and the rest are individually
+runnable while iterating.
 
 **Coverage is a gate at exactly 100%, not a target.** `cmd/morphic-covergate` counts
 statements from the profile rather than reading `go test`'s rounded percentage, so one uncovered
@@ -597,9 +618,9 @@ context-switch between repos.
   or invent content for files that aren't there.
 - CI is one `gate` workflow (`.github/workflows/gate.yml`) of two jobs that run side by side, on PR
   and on push to `main`, and a third, the race detector, that runs nightly or by hand and never
-  beside them. After the race run, whether or not it passed, that job runs `make cases`, and each
-  run's failure is reported under an issue title of its own. Keep it that way — add a check as a
-  step of one of the two jobs rather than a new job
+  beside them. After the race run, whether or not it passed, that job runs `make cases` and then
+  `make interrupted`, and each run's failure is reported under an issue title of its own. Keep it
+  that way — add a check as a step of one of the two jobs rather than a new job
   or workflow; both reference repos converge on one bundled gate over granular per-check pipelines,
   and two jobs is as far as a pull request's run splits. The gate builds, vets and lints for the
   host alone; Windows and wasm are not targets it checks.

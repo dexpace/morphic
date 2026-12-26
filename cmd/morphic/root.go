@@ -8,10 +8,14 @@ import (
 	"runtime/debug"
 
 	"github.com/spf13/cobra"
+
+	"github.com/dexpace/morphic/engine"
 )
 
-// rootDescription is the one-paragraph summary shown in root help.
-const rootDescription = "morphic lowers an API spec into Morphic IR."
+// rootDescription is the one-paragraph summary shown in root help, wrapped by
+// hand as compileLong is.
+const rootDescription = `morphic lowers an API spec into Morphic IR, and generates from it the
+targets a project configures.`
 
 // newRootCmd builds the morphic command tree. It is a function, not a
 // package-level var, so each run gets a tree of its own with no shared state:
@@ -20,9 +24,9 @@ func newRootCmd() *cobra.Command {
 	info, _ := debug.ReadBuildInfo()
 	root := &cobra.Command{
 		Use:     "morphic",
-		Short:   "lower an API spec into Morphic IR",
+		Short:   "lower an API spec into Morphic IR, and generate the targets a project configures",
 		Long:    rootDescription,
-		Version: moduleVersion(info),
+		Version: engine.ModuleVersion(info),
 		RunE:    runRoot,
 
 		// execute reports what ended the run, in one shape for every cause.
@@ -32,7 +36,7 @@ func newRootCmd() *cobra.Command {
 	root.SetVersionTemplate(versionTemplate)
 	root.SetHelpCommand(newHelpCmd())
 	root.SetFlagErrorFunc(asMisuse)
-	root.AddCommand(newCompileCmd(), newValidateCmd())
+	root.AddCommand(newCompileCmd(), newValidateCmd(), newGenerateCmd())
 
 	// cobra resolves the command before it defines -h and -v, and an undefined
 	// short flag is assumed to take a value: "morphic -h compile" would read

@@ -31,7 +31,7 @@ const combiningGraphemeJoiner = "\u034f"
 func Fold(name string) string {
 	// Build the caser per call: a cases.Caser holds transform state and is not
 	// safe to share across goroutines.
-	return cases.Fold().String(strings.Map(unicode.ToUpper, decompose(name)))
+	return cases.Fold().String(strings.Map(unicode.ToUpper, Decompose(name)))
 }
 
 // decomposeStreamSafe returns name as norm.NFD decomposes it and whether that
@@ -48,9 +48,12 @@ func decomposeStreamSafe(name string) (decomposed string, cut bool) {
 	return decomposed, written != strings.Count(name, combiningGraphemeJoiner)
 }
 
-// decompose returns name's canonical decomposition, whole: a name norm.NFD
-// cuts is decomposed again with no cut, since APFS orders a run of 31 marks.
-func decompose(name string) string {
+// Decompose returns name's canonical decomposition (NFD), whole: a name
+// norm.NFD cuts is decomposed again with no cut, since APFS orders a run of 31
+// marks. Two names with one decomposition differ in normalization alone, which
+// a volume may or may not join, so the write plan asks the volume as well
+// (docs/emitters/write-integrate.md).
+func Decompose(name string) string {
 	if !utf8.ValidString(name) {
 		// norm.NFD can leave the character after an invalid byte undecomposed,
 		// as after a four-byte lead (F0 to F7) with fewer than three bytes left,
@@ -97,7 +100,7 @@ func combiningClass(character rune) uint8 {
 // decomposition, where a letter composed with a mark adds one.
 func longestMarkRun(name string) int {
 	longest, run := 0, 0
-	for _, character := range decompose(name) {
+	for _, character := range Decompose(name) {
 		if combiningClass(character) == 0 {
 			run = 0
 			continue

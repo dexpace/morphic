@@ -1,9 +1,30 @@
 {
   "ops": {
-    "operation/openapi/paths/~1items/get": {}
+    "operation/openapi/paths/~1items/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1items/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    }
   },
   "types": {
-    "type/openapi/components/schemas/D": {},
+    "type/openapi/components/schemas/D": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/D",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
     "type/openapi/components/schemas/K": {},
     "type/openapi/components/schemas/R": {},
     "type/openapi/components/schemas/S": {
@@ -14,9 +35,9 @@
     "type/primitive/date": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

@@ -117,25 +117,54 @@ func copyOutput(output EmitterOutput) EmitterOutput {
 // nothing, each check returning the first breach it finds, so an output
 // breaking several duties names the same one on every run.
 func checkOutput(key TargetKey, output EmitterOutput, sources []ir.SourceInfo) error {
-	if err := checkPaths(output.Artifacts, pathfold.Fold); err != nil {
-		return err
-	}
-	if err := checkHeaders(output.Artifacts); err != nil {
+	if err := CheckArtifacts(output.Artifacts); err != nil {
 		return err
 	}
 	if err := checkFindings(key, output.Diagnostics, sources); err != nil {
 		return err
 	}
-	return checkSomethingSaid(key, output)
+	return checkNoArtifacts(key, output)
 }
 
-// checkSomethingSaid returns nil for output of the target keyed key that says
-// what it wrote or why it wrote nothing (docs/emitters/emit/rules.md): beside
-// an artifact, no finding is coded emitters/<key>/no-artifacts; with none,
-// each finding so coded is a warning, and an error or such a warning says
-// why. Otherwise it returns an error naming the rule broken. It runs after
-// checkFindings, so each severity it reads is one the IR declares.
-func checkSomethingSaid(key TargetKey, output EmitterOutput) error {
+// CheckArtifacts returns nil for artifacts Bound.Generate admits: each path
+// one the emit rules admit, in byte order, no two folding alike and none
+// beneath a file (docs/emitters/emit/rules.md), and each header at its
+// placement. Otherwise it returns an error naming the first artifact to break
+// a rule.
+func CheckArtifacts(artifacts []Artifact) error {
+	if err := checkPaths(artifacts, pathfold.Fold); err != nil {
+		return err
+	}
+	return checkHeaders(artifacts)
+}
+
+// CheckGeneration returns nil for a generation whose target, configuration and
+// artifacts are ones Bound.Generate returns: a key TargetKey.Validate admits, a
+// version of 1 or later beside a canonical form, what CheckArtifacts admits, and
+// findings that follow the no-artifacts contract as checkNoArtifacts holds
+// Generate's to it, without which an SDK a target forgot to write would read as
+// one with nothing left in it. Otherwise it returns an error naming the rule
+// broken. A caller holds a Generation it did not get from Generate here; its
+// findings are held to that contract alone.
+func CheckGeneration(generation Generation) error {
+	if err := generation.Target.Validate(); err != nil {
+		return fmt.Errorf("target key: %w", err)
+	}
+	if err := checkConfiguration(generation.Configuration); err != nil {
+		return err
+	}
+	if err := CheckArtifacts(generation.Artifacts); err != nil {
+		return err
+	}
+	return checkNoArtifacts(generation.Target, EmitterOutput{Artifacts: generation.Artifacts, Diagnostics: generation.Diagnostics})
+}
+
+// checkNoArtifacts returns nil for output of the target keyed key that follows
+// the no-artifacts contract (docs/emitters/emit/rules.md): beside an artifact,
+// no finding is coded emitters/<key>/no-artifacts; with none, each finding so
+// coded is a warning, and an error or such a warning says why. Otherwise it
+// returns an error naming the rule broken.
+func checkNoArtifacts(key TargetKey, output EmitterOutput) error {
 	if len(output.Artifacts) > 0 {
 		return refuseNoArtifacts(key, output.Diagnostics, "a generation wrote an artifact")
 	}

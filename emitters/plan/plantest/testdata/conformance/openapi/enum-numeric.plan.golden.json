@@ -1,13 +1,40 @@
 {
   "types": {
-    "type/openapi/components/schemas/BigCodes": {},
-    "type/openapi/components/schemas/OversizedCodes": {},
-    "type/openapi/components/schemas/SizedCodes": {}
+    "type/openapi/components/schemas/BigCodes": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/BigCodes",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
+    "type/openapi/components/schemas/OversizedCodes": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/OversizedCodes",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
+    "type/openapi/components/schemas/SizedCodes": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/SizedCodes",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    }
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

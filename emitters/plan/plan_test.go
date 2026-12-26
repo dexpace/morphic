@@ -231,8 +231,8 @@ func TestBuild_ADocumentThatDoesNotEncodeHasNoVersion(t *testing.T) {
 	require.Len(t, diagnostics, 1)
 	assert.Equal(t, ir.SeverityError, diagnostics[0].Severity)
 	assert.Equal(t, "emitters/plan/unencodable", diagnostics[0].Code)
-	assert.Contains(t, diagnostics[0].Message, "invalid UTF-8")
-	assert.NotContains(t, diagnostics[0].Message, "plan: version:", "the diagnostic states the version failure once")
+	assert.Regexp(t, `^the document has no canonical JSON, so its plan has no version: `+
+		`"/name": invalid JSON after byte \d+: invalid UTF-8$`, diagnostics[0].Message)
 	assert.Equal(t, ir.NoSource, diagnostics[0].Provenance.Source, "the finding names no place in a source")
 	require.NotNil(t, built)
 	assert.Empty(t, built.Version)

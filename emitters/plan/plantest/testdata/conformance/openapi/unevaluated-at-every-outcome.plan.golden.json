@@ -1,6 +1,18 @@
 {
   "ops": {
-    "operation/openapi/paths/~1things/get": {}
+    "operation/openapi/paths/~1things/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1things/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    }
   },
   "types": {
     "type/anonymous/components/schemas/Distributed/oneOf/0": {
@@ -102,9 +114,26 @@
         },
         "locator": "property_name",
         "wireKey": "t"
-      }
+      },
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Distributed",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
-    "type/openapi/components/schemas/Enumerated": {},
+    "type/openapi/components/schemas/Enumerated": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Enumerated",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
     "type/openapi/components/schemas/Holder": {
       "flattened": [
         "property/openapi/components/schemas/Holder/properties/scalar",
@@ -119,17 +148,49 @@
       }
     },
     "type/openapi/components/schemas/NoObjectVariant": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/NoObjectVariant",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/ObjectVariant": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/ObjectVariant",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Overlapping": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Overlapping",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Paired": {},
     "type/openapi/components/schemas/PlainUnion": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/PlainUnion",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Scalar": {
       "scalar": {
@@ -141,9 +202,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

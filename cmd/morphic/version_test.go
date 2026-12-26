@@ -5,7 +5,6 @@ package main
 
 import (
 	"bytes"
-	"runtime/debug"
 	"strings"
 	"testing"
 
@@ -15,35 +14,10 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-func TestModuleVersion_Cases(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name string
-		info *debug.BuildInfo
-		want string
-	}{
-		{"no build info", nil, "devel"},
-		{"no module version", &debug.BuildInfo{}, "devel"},
-		{"a build outside a checkout", &debug.BuildInfo{Main: debug.Module{Version: "(devel)"}}, "devel"},
-		{"a release", &debug.BuildInfo{Main: debug.Module{Version: "v1.2.3"}}, "v1.2.3"},
-		{"a checkout with changes",
-			&debug.BuildInfo{Main: debug.Module{Version: "v0.0.0-20261009160651-e0c9762651cc+dirty"}},
-			"v0.0.0-20261009160651-e0c9762651cc+dirty"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			assert.Equal(t, tt.want, moduleVersion(tt.info))
-		})
-	}
-}
-
 // TestRun_VersionNamesTheBuildAndTheIRSchema pins both lines: the build says
 // which binary this is, and the schema says which IR its output follows. The
-// build's own text is left to TestModuleVersion_Cases, since what a test binary
-// is stamped with is the toolchain's to decide.
+// build's own text is left to engine.ModuleVersion's tests, since what a test
+// binary is stamped with is the toolchain's to decide.
 func TestRun_VersionNamesTheBuildAndTheIRSchema(t *testing.T) {
 	t.Parallel()
 

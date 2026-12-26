@@ -1,6 +1,13 @@
 {
   "ops": {
     "operation/openapi/paths/~1gadgets/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1gadgets/get",
+          "inferred": "protocol-effects"
+        }
+      },
       "auth": [
         {
           "schemes": [
@@ -9,9 +16,20 @@
             }
           ]
         }
-      ]
+      ],
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
     },
     "operation/openapi/paths/~1sprockets/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1sprockets/post",
+          "inferred": "protocol-effects"
+        }
+      },
       "auth": [
         {
           "schemes": [
@@ -23,6 +41,13 @@
       ]
     },
     "operation/openapi/paths/~1widgets/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1widgets/get",
+          "inferred": "protocol-effects"
+        }
+      },
       "auth": [
         {
           "schemes": [
@@ -31,7 +56,11 @@
             }
           ]
         }
-      ]
+      ],
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
     }
   },
   "types": {
@@ -50,9 +79,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

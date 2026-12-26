@@ -10,6 +10,7 @@ import (
 
 	"github.com/dexpace/morphic/emitters/manifest"
 	"github.com/dexpace/morphic/pathfold"
+	"github.com/dexpace/morphic/pathquote"
 )
 
 // node is a segment of the tree one generation's paths make: the spelling
@@ -38,7 +39,7 @@ func checkPaths(artifacts []Artifact, fold func(string) string) error {
 	previous := ""
 	for index, artifact := range artifacts {
 		if err := checkPath(root, previous, artifact.Path, fold); err != nil {
-			return fmt.Errorf("artifact %d path %s: %w", index, quoteBounded(artifact.Path), err)
+			return fmt.Errorf("artifact %d path %s: %w", index, pathquote.Quote(artifact.Path), err)
 		}
 		previous = artifact.Path
 	}
@@ -50,7 +51,7 @@ func checkPaths(artifacts []Artifact, fold func(string) string) error {
 // pathfold.Portable admits, and takes its place in the tree under root;
 // otherwise an error naming the rule it breaks. The
 // error of manifest.CheckPath is wrapped as it is, since it quotes the path
-// cut to 64 runes, and so is that of pathfold.Portable, which quotes no
+// through pathquote, and so is that of pathfold.Portable, which quotes no
 // segment: segmentError names it. Portable reads every segment before the
 // tree folds any, since the fold reads a byte that is not UTF-8 as U+FFFD and
 // so joins names no file system joins.
@@ -91,7 +92,7 @@ func placeSegments(root *node, segments []string, fold func(string) string) erro
 }
 
 // segmentError returns err naming the segment at index that broke it, quoted
-// on its own, since a cut of a deep path drops its last segment.
+// on its own, since a deep path is quoted by its tail alone.
 func segmentError(index int, segment string, err error) error {
 	return fmt.Errorf("segment %d %s: %w", index, quoteBounded(segment), err)
 }
@@ -117,12 +118,8 @@ func enterDirectory(directory *node, segment string, fold func(string) string) (
 }
 
 // placeFile adds a file named name beneath directory. It returns an error
-// where the name is longer than manifest.MaxFileNameBytes, or where a file or
-// a directory beneath folds as name does.
+// where a file or a directory beneath folds as name does.
 func placeFile(directory *node, name string, fold func(string) string) error {
-	if len(name) > manifest.MaxFileNameBytes {
-		return fmt.Errorf("a file name is longer than %d bytes", manifest.MaxFileNameBytes)
-	}
 	key := fold(name)
 	existing, found := directory.children[key]
 	if !found {

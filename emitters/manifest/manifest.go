@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/dexpace/morphic/jsonerror"
 )
 
 const (
@@ -21,8 +23,12 @@ const (
 	// is in flight.
 	PendingName = "morphic.manifest.pending.json"
 	// PendingTemporaryName is the fixed temporary file through which
-	// [PendingName] is replaced atomically.
+	// [PendingName] and then [FileName] are replaced atomically.
 	PendingTemporaryName = ".morphic.manifest.pending.json.tmp"
+	// TemporaryName is the fixed name of the temporary file through which each
+	// generated file is replaced atomically, in the file's own directory. No
+	// path in either manifest holds it, at any depth.
+	TemporaryName = ".morphic.tmp"
 )
 
 // ErrNewerSchema is wrapped when decoding a manifest or pending manifest whose
@@ -70,15 +76,15 @@ type File struct {
 
 // Decode reads a canonical or unordered JSON manifest, checking [Schema] before
 // strict decoding so a newer manifest returns [ErrNewerSchema] even when it
-// carries unknown members. Returned Files are sorted by Path. A JSON error is
-// returned whole; a caller quoting it bounds it (barrier.Line).
+// carries unknown members. Returned Files are sorted by Path. An error is
+// worded for a message, bounded and the same on every run.
 func Decode(raw []byte) (Manifest, error) {
 	if err := checkSchema(raw, "manifest"); err != nil {
 		return Manifest{}, err
 	}
 	var decoded Manifest
 	if err := json.Unmarshal(raw, &decoded, json.RejectUnknownMembers(true)); err != nil {
-		return Manifest{}, fmt.Errorf("decode manifest: %w", err)
+		return Manifest{}, fmt.Errorf("decode manifest: %w", jsonerror.Describe(err))
 	}
 	if err := checkManifest(decoded); err != nil {
 		return Manifest{}, fmt.Errorf("decode manifest: %w", err)

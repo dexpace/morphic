@@ -363,7 +363,7 @@ func TestRun_StdoutIsTheGoldenEncoding(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	require.Equal(t, 0, run(t.Context(), []string{"compile", spec}, &stdout, &stderr), "stderr: %s", stderr.String())
 
-	res, _, err := runPipeline(context.Background(), spec, specOptions{}, io.Discard)
+	res, _, err := runPipeline(context.Background(), spec, specOptions{}, nil, io.Discard)
 	require.NoError(t, err)
 	require.NotNil(t, res, "the pipeline must produce a document")
 	golden := filepath.Join(t.TempDir(), "doc.golden.json")

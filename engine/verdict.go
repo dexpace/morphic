@@ -8,13 +8,15 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/dexpace/morphic/engine/artifacts"
 	"github.com/dexpace/morphic/engine/triage"
 	"github.com/dexpace/morphic/ir"
 )
 
 // FailOn is the lowest severity a finding is rated at that fails a run,
 // spelled as that severity, or FailOnNone. The engine judges a run once its
-// passes have reported and its triage has rated their findings, and records
+// passes have reported and its triage has rated their findings, again once a
+// run's targets have generated and their writes are planned, and records
 // the verdict as Result.Failed, so the CLI's exit status and any other driver's
 // decision to go on rest on one rule rather than on each caller's reading of
 // the diagnostics.
@@ -114,20 +116,22 @@ func (t threshold) verdict(doc *ir.Document, findings []triage.Finding) (bool, e
 }
 
 // judge rates res's findings by the plan's rules, records them and the rules
-// none matched on res, and its verdict at the plan's threshold as
+// they show unused on res, and its verdict at the plan's threshold as
 // Result.Failed. It returns res, or the error the verdict refused it with.
 //
-// A run that produced no document stopped short of most of the findings a
-// rule is written for, so it lists no rule as unused: none it missed is shown
-// to have outlived its finding.
-func (p plan) judge(res *Result) (*Result, error) {
-	findings, unused := p.rules.Rate(res.Diagnostics)
+// writePlans is what the run planned to write, nil before it generates. A rule
+// is shown to have outlived its finding only where the run ran all that reports
+// its code (targetRun.unusedRules). A run that produced no document stopped
+// short of most of the findings a rule is written for, so it lists none.
+func (p plan) judge(res *Result, writePlans []artifacts.WritePlan) (*Result, error) {
+	findings, unmatched := p.rules.Rate(res.Diagnostics)
 	failed, err := p.failOn.verdict(res.Document, findings)
 	if err != nil {
 		return nil, err
 	}
-	if res.Document == nil {
-		unused = nil
+	var unused []triage.Rule
+	if res.Document != nil {
+		unused = p.targetRun.unusedRules(unmatched, writePlans)
 	}
 	res.Findings, res.UnusedRules, res.Failed = findings, unused, failed
 	return res, nil

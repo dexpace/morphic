@@ -1,14 +1,37 @@
 {
   "ops": {
-    "operation/openapi/paths/~1absent/get": {},
+    "operation/openapi/paths/~1absent/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1absent/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
     "operation/openapi/paths/~1public/get": {
-      "auth": []
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1public/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "auth": [],
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
     }
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

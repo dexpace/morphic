@@ -31,9 +31,9 @@ type Bound struct {
 // nor capabilities again. A nil registry, an unregistered key, wrapping
 // ErrUnknownTarget, and raw that is not one valid object are caller mistakes;
 // the target's own error comes back wrapped with the key, unless it carries
-// ErrUnknownTarget or ErrContract. That, and any other fault, a panic among
-// them, is a breach wrapping ErrContract. On failure the Bound is zero and no
-// findings return.
+// ErrUnknownTarget or ErrContract or wraps past maxErrorsWrapped errors. That,
+// and any other fault, a panic among them, is a breach wrapping ErrContract. On
+// failure the Bound is zero and no findings return.
 func (r *Registry) Configure(key TargetKey, raw []byte) (Bound, []ir.Diagnostic, error) {
 	if r == nil {
 		return Bound{}, nil, errors.New("emitters: configure: nil registry")
@@ -59,7 +59,7 @@ func (r *Registry) Configure(key TargetKey, raw []byte) (Bound, []ir.Diagnostic,
 	// checked and returned.
 	diags = copyDiagnostics(diags)
 	if err != nil {
-		return Bound{}, nil, targetsOwnError(key, err)
+		return Bound{}, nil, wrapTargetError(key, err)
 	}
 	if isNilTarget(generator) {
 		return Bound{}, nil, contractf("emitters: configure %s: Configure returned a nil generator and no error", key)
@@ -81,44 +81,83 @@ func (r *Registry) Configure(key TargetKey, raw []byte) (Bound, []ir.Diagnostic,
 	return Bound{key: key, generator: generator, configuration: configuration}, diags, nil
 }
 
-// targetsOwnError returns what Configure reports for err, the target keyed
-// key's own error: err wrapped with the key, or, where err carries
-// ErrContract or ErrUnknownTarget, which only the registry assigns, a breach
-// naming that sentinel and quoting err's text without wrapping err, so the
-// breach carries no sentinel the target claimed. Finding a sentinel runs err's
-// Is and Unwrap, and quoting err its Error, so both run behind a barrier, and
-// a panic there is a breach too.
-func targetsOwnError(key TargetKey, err error) error {
-	var (
-		sentinel, text string
-		carried        bool
-	)
-	// The barrier stops a panic alone. errors.Is bounds no chain, so an error
-	// whose Unwrap returns itself hangs this call, and one whose Unwrap()
-	// []error holds itself overflows the stack, which no barrier recovers. The
-	// wrap below calls err's Error outside the barrier, where fmt turns a panic
-	// into text. Bounding what a target's error can run is #2520.
-	if caught := barrier.Catch(func() { sentinel, text, carried = registrySentinelCarried(err) }); caught != nil {
+// wrapTargetError returns what Configure reports for err, the target keyed
+// key's own error: err wrapped with the key, or, where wrappingFault finds
+// one, a breach naming the fault and quoting err's text without wrapping err,
+// so the breach carries no sentinel the target claimed. Finding a fault runs
+// err's Is and Unwrap, and quoting err its Error, so each runs behind a
+// barrier, and a panic there is a breach too.
+func wrapTargetError(key TargetKey, err error) error {
+	var fault, text string
+	if caught := barrier.Catch(func() {
+		if fault = wrappingFault(err); fault != "" {
+			text = err.Error()
+		}
+	}); caught != nil {
 		return contractf("emitters: configure %s: Configure's error: %w", key, caught)
 	}
-	if carried {
-		return contractf("emitters: configure %s: Configure returned an error carrying %s, which only the registry assigns: %s",
-			key, sentinel, quoteBounded(text))
+	if fault != "" {
+		return contractf("emitters: configure %s: Configure returned an error %s: %s", key, fault, quoteBounded(text))
 	}
+	// This wrap calls err's Error outside the barrier, where fmt turns a panic
+	// into text of any length, and a caller's errors.Is runs err's methods
+	// again: what a target's error can run past here is #2520.
 	return fmt.Errorf("emitters: configure %s: %w", key, err)
 }
 
-// registrySentinelCarried returns the name of the first of ErrContract and
-// ErrUnknownTarget that err carries under errors.Is, err's text, and true; or
-// false where err carries neither.
-func registrySentinelCarried(err error) (string, string, bool) {
-	if errors.Is(err, ErrContract) {
-		return "ErrContract", err.Error(), true
+// wrappingFault says why a target's error may not be wrapped, or "" where it
+// may: it wraps more errors than maxErrorsWrapped, or carries under errors.Is
+// one of the sentinels only the registry assigns, ErrContract named first. The
+// count comes first, since errors.Is bounds no chain: over one that never ends
+// it hangs or overflows the stack, which no barrier recovers.
+func wrappingFault(err error) string {
+	switch {
+	case !wrapsAtMost(err, maxErrorsWrapped):
+		return fmt.Sprintf("wrapping more than %d errors", maxErrorsWrapped)
+	case errors.Is(err, ErrContract):
+		return "carrying ErrContract, which only the registry assigns"
+	case errors.Is(err, ErrUnknownTarget):
+		return "carrying ErrUnknownTarget, which only the registry assigns"
+	default:
+		return ""
 	}
-	if errors.Is(err, ErrUnknownTarget) {
-		return "ErrUnknownTarget", err.Error(), true
+}
+
+// maxErrorsWrapped bounds the errors a target's own error may wrap, one reached
+// along two paths counted at each, as errors.Is visits it. No refusal of a
+// configuration needs so many, so past it the chain is taken never to end.
+const maxErrorsWrapped = 1024
+
+// wrapsAtMost reports whether err wraps at most limit errors, itself aside,
+// counting each before pushing so the pending stack never grows past limit.
+func wrapsAtMost(err error, limit int) bool {
+	pending := []error{err}
+	var enqueued int
+	for len(pending) > 0 {
+		next := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		// Asked of the error itself, as errors.Is asks each it visits: one with
+		// neither method wraps nothing.
+		switch wrapping := next.(type) {
+		case interface{ Unwrap() error }:
+			if wrapped := wrapping.Unwrap(); wrapped != nil {
+				if enqueued >= limit {
+					return false
+				}
+				enqueued++
+				pending = append(pending, wrapped)
+			}
+		case interface{ Unwrap() []error }:
+			children := wrapping.Unwrap()
+			if len(children) > limit-enqueued {
+				return false
+			}
+			enqueued += len(children)
+			pending = append(pending, children...)
+		default:
+		}
 	}
-	return "", "", false
+	return true
 }
 
 // checkUpgradeReport returns nil for findings that are the upgrade report
@@ -138,16 +177,16 @@ func checkUpgradeReport(key TargetKey, diags []ir.Diagnostic) error {
 			return fmt.Errorf("diagnostic %d is coded %s, outside %s, where the upgrade report is the target's own",
 				index, quoteBounded(diag.Code), namespace)
 		}
-		if node, named := nodeNamed(diag); named {
-			return fmt.Errorf("diagnostic %d names node %s, but configuring reads no document", index, quoteBounded(node))
+		if named, found := firstNamedNode(diag); found {
+			return fmt.Errorf("diagnostic %d names node %s, but configuring reads no document", index, quoteBounded(named))
 		}
 	}
 	return nil
 }
 
-// nodeNamed returns the node diag's own provenance names, or else the first a
-// related entry's names, and whether any does.
-func nodeNamed(diag ir.Diagnostic) (string, bool) {
+// firstNamedNode returns the node diag's own provenance names, or else the
+// first a related entry's names, and whether any does.
+func firstNamedNode(diag ir.Diagnostic) (string, bool) {
 	if diag.Provenance.Node != "" {
 		return diag.Provenance.Node, true
 	}
@@ -160,32 +199,37 @@ func nodeNamed(diag ir.Diagnostic) (string, bool) {
 }
 
 // configurationOf reads generator's configuration behind a barrier and holds
-// it to the contract: a version of 1 or later, and a canonical form
-// checkConfiguration admits. Each failure, a panic among them, is a breach of
-// the target keyed key.
+// it to the contract (checkConfiguration). Each failure, a panic among them, is
+// a breach of the target keyed key.
 func configurationOf(key TargetKey, generator Generator) (Configuration, error) {
 	var configuration Configuration
 	if caught := barrier.Catch(func() { configuration = generator.Configuration() }); caught != nil {
 		return Configuration{}, contractf("emitters: configure %s: Configuration: %w", key, caught)
 	}
-	if configuration.Version < 1 {
-		return Configuration{}, contractf("emitters: configure %s: configuration version %d is below 1",
-			key, configuration.Version)
-	}
-	if err := checkConfiguration(configuration.Canonical); err != nil {
+	if err := checkConfiguration(configuration); err != nil {
 		return Configuration{}, contractf("emitters: configure %s: %w", key, err)
 	}
 	return configuration, nil
 }
 
-// checkConfiguration returns nil for a canonical configuration in the one form
+// checkConfiguration returns nil for a configuration of version 1 or later
+// whose canonical form checkCanonical admits, and otherwise an error naming the
+// rule broken.
+func checkConfiguration(configuration Configuration) error {
+	if configuration.Version < 1 {
+		return fmt.Errorf("configuration version %d is below 1", configuration.Version)
+	}
+	return checkCanonical(configuration.Canonical)
+}
+
+// checkCanonical returns nil for a canonical configuration in the one form
 // a configuration is digested in (docs/emitters/contract/options.md): a JSON
 // object that canonicalizes, its integers kept as written, to itself byte for
 // byte. Otherwise it returns an error naming the rule broken. It quotes
 // jsontext's error bounded rather than wrapping it, since that error quotes
 // what the target wrote whole. Canonicalizing runs on a copy, which the
 // conversion from canonical makes.
-func checkConfiguration(canonical string) error {
+func checkCanonical(canonical string) error {
 	value := jsontext.Value(canonical)
 	if value.Kind() != '{' {
 		return fmt.Errorf("canonical configuration %s is not a JSON object", quoteBounded(canonical))

@@ -110,7 +110,7 @@ func TestWriteDocument_BadDocumentWritesNothing(t *testing.T) {
 			err := output.WriteDocument(t.Context(), &w, bigBadDoc(), tt.layout)
 
 			require.Error(t, err)
-			assert.ErrorContains(t, err, "marshal ir document")
+			assert.Regexp(t, `^marshal ir document: "/unmodeled/openapi:x/value": invalid JSON after byte \d+: invalid character`, err.Error())
 			assert.Error(t, errors.Unwrap(err), "the encoder's own error stays behind the message")
 			assert.Empty(t, w.String(), "a document that will not marshal leaves the writer untouched")
 		})

@@ -1,14 +1,50 @@
 {
   "ops": {
-    "operation/openapi/paths/~1pets/get": {},
-    "operation/openapi/paths/~1pets/post": {},
-    "operation/openapi/paths/~1pets/post/callbacks/onCreated/{$request.body#~1callbackUrl}/post": {},
-    "operation/openapi/webhooks/petDeleted/post": {}
+    "operation/openapi/paths/~1pets/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1pets/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1pets/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1pets/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1pets/post/callbacks/onCreated/{$request.body#~1callbackUrl}/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1pets/post/callbacks/onCreated/{$request.body#~1callbackUrl}/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/webhooks/petDeleted/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/webhooks/petDeleted/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    }
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

@@ -313,10 +313,11 @@ a way to show one entity across API versions. Each is decided by data, never by 
   templates produce, over every route a run plans, its table's and its agent documents' together, so
   no template can reintroduce a collision the catalog did not have. A route whose page would sit at
   a path of the manifest's own, `morphic.manifest.json`, `morphic.manifest.pending.json` or
-  `.morphic.manifest.pending.json.tmp` at the output root, or under one, compared by the fold, is
-  the same error, naming the entity and the manifest: a template routing a page there is the
-  options' fault, which the check of a generation's paths would otherwise report as a breach of the
-  target's, after every target ran ([emit rules](emit/rules.md)).
+  `.morphic.manifest.pending.json.tmp` at the output root, or under one, or whose path holds
+  `.morphic.tmp` in any segment, each compared by the fold, is the same error, naming the entity and
+  the manifest or that name: a template routing a page there is the options' fault, which the check
+  of a generation's paths would otherwise report as a breach of the target's, after every target ran
+  ([emit rules](emit/rules.md)).
 - **Links are requests.** A renderer never formats a URL. It writes a link request, an entity's ID
   with the projection it wants (a page, an anchor, a model's table in one shape, the agent document
   of one target and language), and the route plan answers it. A spec's

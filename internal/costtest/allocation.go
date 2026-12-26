@@ -6,21 +6,41 @@ package costtest
 import (
 	"math"
 	"runtime"
+	"runtime/debug"
+	"slices"
 	"testing"
 )
 
-// allocationRuns is how many times FewestBytesAllocated runs its work: a
-// collection or another goroutine can only raise one run's count, so the
-// fewest is the work's own.
-const allocationRuns = 3
+// AllocationRuns returns how many times FewestBytesAllocated runs its work in
+// this build, for work that takes an input of its own each time.
+func AllocationRuns() int {
+	var settings []debug.BuildSetting
+	if info, ok := debug.ReadBuildInfo(); ok {
+		settings = info.Settings
+	}
+	return allocationRuns(settings)
+}
 
-// FewestBytesAllocated returns the fewest bytes one of allocationRuns runs of
+// allocationRuns is AllocationRuns in a build of settings: a collection or
+// another goroutine can only raise one run's count, so the fewest is the
+// work's own. Under the race detector a sync.Pool drops one Put in four at
+// random, and what is dropped is allocated again, so work passing through a
+// pool a few times, as encoding JSON does, needs more runs for one to drop
+// nothing.
+func allocationRuns(settings []debug.BuildSetting) int {
+	if slices.Contains(settings, debug.BuildSetting{Key: "-race", Value: "true"}) {
+		return 12
+	}
+	return 3
+}
+
+// FewestBytesAllocated returns the fewest bytes one of AllocationRuns runs of
 // work allocates, read from the runtime's totals around each run. The totals
 // are the process's, so a test reading them runs alone, on one processor as
 // UseOneProcessor sets.
 func FewestBytesAllocated(work func()) uint64 {
 	fewest := uint64(math.MaxUint64)
-	for range allocationRuns {
+	for range AllocationRuns() {
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
 		work()

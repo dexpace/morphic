@@ -324,10 +324,12 @@ func TestDecodeOptions_Refusals(t *testing.T) {
 		// The mapping replaces the default whole, so text that reads as less than
 		// the caller wrote would drop what the default reads in silence.
 		{"a mapping that is no JSON", map[string]string{"promotion-targets": "deprecation.message=x-why"},
-			`option "promotion-targets": want a JSON object from each target to its sources`},
+			`option "promotion-targets": want a JSON object from each target to its sources: ` +
+				`top-level value: invalid JSON after byte 0: invalid character 'd' at start of value`},
 		{"a mapping holding a member no source declares", map[string]string{
 			"promotion-targets": `{"deprecation.message": [{"key": "x-why", "membr": "a"}]}`,
-		}, `option "promotion-targets": want a JSON object from each target to its sources`},
+		}, `option "promotion-targets": want a JSON object from each target to its sources: ` +
+			`"/deprecation.message/0/membr": unknown member`},
 		{"an empty mapping", map[string]string{"promotion-targets": "{}"},
 			`option "promotion-targets": want a target, got none; "extension-promotion" turns promotion off`},
 		{"a mapping naming an unknown target", map[string]string{

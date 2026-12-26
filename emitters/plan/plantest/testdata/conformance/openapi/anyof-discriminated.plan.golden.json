@@ -34,14 +34,22 @@
         },
         "locator": "property_name",
         "wireKey": "kind"
-      }
+      },
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Resource",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

@@ -102,6 +102,15 @@ func outside(name, within string) error {
 	return fmt.Errorf("%s: %w %q", name, compilers.ErrOutsideWithin, within)
 }
 
+// checkContext returns why a read under ctx must not begin, or nil where it
+// may: ctx is nil, the caller's mistake, or done, which is ctx's own error.
+func checkContext(ctx context.Context) error {
+	if ctx == nil {
+		return errors.New("nil context")
+	}
+	return ctx.Err()
+}
+
 // readLimited reads r, the document name, no further than one byte past limit,
 // and refuses what is past it. A limit of zero or less reads everything. size
 // is how many bytes r says it holds, or zero when it says nothing.

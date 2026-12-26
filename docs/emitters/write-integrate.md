@@ -5,8 +5,8 @@ Regenerating into a directory its owner also writes in has two halves, and they 
 The **file-level** half lands with the first write, since a second generation into a directory is
 only correct if the files the first wrote and this one does not are removed, and removing a file
 needs the list of what was written: [one output root per target](#one-output-root-per-target), a
-manifest of the files a generation wrote, [a file judged by its
-digest](#a-file-is-judged-by-its-digest), and [every write planned before the run's
+manifest of the files a generation wrote, [a file reconciled by its
+digest](#a-file-is-reconciled-by-its-digest), and [every write planned before the run's
 verdict](#every-write-is-planned-before-the-verdict).
 
 The **entity-level** half is post-milestone (architecture.md §2.3; M4 of the [milestone
@@ -34,12 +34,12 @@ blocks and staleness. The contract is designed so it bolts on with **no IR chang
   `x#create` beside it, where the two joined as written were one key. So no two symbols share a key
   (T-60). Write/integrate and surface verification (architecture.md §2.3) both rest on it.
 - **A digest gates pruning.** The writer deletes a file only where the manifest, or a pending one an
-  interrupted run left, lists its path and its bytes are ones a generation wrote
-  ([below](#a-file-is-judged-by-its-digest)), so it **never deletes a file its owner wrote or
-  edited**. First adoption (no manifest, and no pending one) prunes nothing, writes a baseline,
-  emits a notice. The generated-by line a target writes ([the
+  interrupted run left, tracks its path and its bytes match a recorded digest
+  ([below](#a-file-is-reconciled-by-its-digest)), so it **never deletes a user-owned or
+  user-edited file**. First adoption (no manifest, and no pending one) prunes nothing, writes a
+  baseline, emits a notice. The generated-by line a target writes ([the
   contract](contract/emitter.md#the-generated-by-line)) tells a reader the file is generated, and
-  gates one thing: overwriting a file no manifest lists.
+  gates one thing: overwriting an untracked file.
 - **Ignore regions & additive-only merge.** Two provenance markers — whole-file
   (`@morphic:ignore-file`) and region (`@morphic:keep <name>`/`:end`,
   [below](#regions-follow-their-entity)) — with append-only merge. The structural merge is
@@ -47,7 +47,7 @@ blocks and staleness. The contract is designed so it bolts on with **no IR chang
   ([capabilities](contract/registry.md#a-capability-an-interface-shows);
   [Go](targets/go/overview.md#merging-and-surface-extraction),
   [Kotlin](targets/kotlin/overview.md#merging-and-surface-extraction)). No adapter ⇒ skip, never
-  clobber. A file renamed in letter case alone needs no temporary name: its old spelling is pruned
+  clobber. A file renamed in letter case alone needs no temporary name: its old path is pruned
   before its new one is written ([below](#every-write-is-planned-before-the-verdict)).
 - **Staleness check.** `(prior-manifest entities − current entities) ∩ files-on-disk` surfaces
   dead code additive writers cannot prune — cheap because both manifests are ID-keyed and the prior
@@ -60,10 +60,16 @@ blocks and staleness. The contract is designed so it bolts on with **no IR chang
 
 Each target a project configures has an output root of its own ([the
 project](contract/project.md)), and every path of its generation is under it. A run is refused,
-before any target runs, where two targets' roots are one directory or one holds the other, compared
-segment by segment under the path fold ([emit rules](emit/rules.md)), so `out` beside `Out` and
-`out` beside `out/go` are each refused. A root shared by two targets would make each one's files
-unlisted files in the other's way, and each one's manifest the other's.
+before any target runs, where two targets' roots are the same directory or one contains the other,
+compared segment by segment under the path fold ([emit rules](emit/rules.md)), so `out` beside `Out`
+and `out` beside `out/go` are each refused, and once more after resolving symlinks along each root
+(including dangling symlinks), so a symlink leading one root into another is refused too, before
+either root exists. A root that is a dangling symlink, or lies under one, is a Go error when its
+writes are planned, as a root under a file is: no write can make a directory at the symlink's own
+name, so the run would fail there once the roots before it were written. So is a root that is no
+directory, which is refused before it is opened, since opening a FIFO waits for a writer. A root
+shared by two targets would make each one's files untracked files blocking the other, and each one's
+manifest collide with the other's.
 
 ## What the manifest records
 
@@ -151,26 +157,26 @@ type Entry struct {
   are not mistaken for an edit. A carriage return no `\n` ends the run of, and a second byte-order
   mark, are content: no checkout adds or removes either, and a file taken for unedited is
   overwritten. Every later release compares a recorded digest, so this reading changes only with
-  `Schema`. A file the manifest lists whose bytes on disk, normalized alike, match neither a digest
+  `Schema`. A tracked file whose bytes on disk, normalized alike, match neither a digest
   recorded for it nor what this run generates was edited outside its regions. The writer leaves it
   as it is, neither overwriting nor pruning it, reports it as a warning `engine/file-edited`, since
   nothing is lost, and keeps an entry for it in the new manifest
-  ([below](#a-file-is-judged-by-its-digest)), so the next generation reports it again. An entity a
+  ([below](#a-file-is-reconciled-by-its-digest)), so the next generation reports it again. An entity a
   rename moves out of it is written in its new place as any other, since its callers name it there,
   and its regions stay in the kept file, which still holds them, rather than being written twice. A
   file marked `@morphic:ignore-file` is its user's whole, as a file written once is, so it is never
   written, pruned or checked for an edit, and a file integrated as blocks is checked by its blocks
   alone ([below](#a-document-the-user-writes-around)).
 - **Nothing to do.** A file whose bytes on disk are what this run generated is not written, and
-  where no file is written or pruned, no pending manifest exists and the manifest the run would
-  write is the one the root holds, its `Options` and every `Inputs` field included, nothing is
-  written, so a regeneration that changes nothing touches nothing and leaves every modification
-  time. A file written once or marked `@morphic:ignore-file` is set aside. `Emitter` is a version,
-  not the hash of the executable the plan and IR caches key on, since a team's machines share the
-  manifest and must agree on what it holds, and it holds the Go release beside Morphic's, since its
-  `go/format` shapes Go's output ([emit rules](emit/rules.md)). The run generates whatever the
-  manifest says: what is compared is what it generated, so a change being developed, whose version
-  names no one tree, is never skipped.
+  where no file is written or pruned, no directory is removed, no pending manifest exists, no file
+  exists at the manifests' temporary path and the manifest the run would write is the one the root
+  holds, its `Options` and every `Inputs` field included, nothing is written, so a regeneration that
+  changes nothing touches nothing and leaves every modification time. A file written once or marked
+  `@morphic:ignore-file` is set aside. `Emitter` is a version, not the hash of the executable the
+  plan and IR caches key on, since a team's machines share the manifest and must agree on what it
+  holds, and it holds the Go release beside Morphic's, since its `go/format` shapes Go's output
+  ([emit rules](emit/rules.md)). The run generates whatever the manifest says: what is compared is
+  what it generated, so a change being developed, whose version names no one tree, is never skipped.
 - **A scoped run.** A run under a `Scope` writes what the scope selects, removes and prunes nothing
   outside it, a README block among them, and keeps the prior manifest's entry of every entity, file
   and region it leaves out, so its manifest is the whole SDK's: the next run's names, staleness
@@ -208,149 +214,198 @@ type Entry struct {
   older `Schema` is never refused: each version step has a migration, applied in order, and a
   manifest from a newer Morphic is refused as an error `engine/manifest-newer` and nothing is
   written, since its fields cannot be read and a generation run without them would rename what was
-  shipped. A manifest whose `Target` is another target's is an error `engine/manifest-foreign`,
-  and nothing is written: the root is another generation's. A manifest whose bytes are no manifest
-  of any `Schema`, or a directory or a link at its path, is an error `engine/manifest-unreadable`
+  shipped. A manifest whose `Target` is another target's is an error `engine/manifest-foreign`, and
+  nothing is written: the root belongs to another target. A manifest whose bytes are no manifest of
+  any `Schema`, or a directory or a symlink at its path, is an error `engine/manifest-unreadable`
   naming the path and quoting why on one bounded line (`barrier.Line`), and nothing is written,
   since what it held cannot be read and a generation run without it would treat the root as a first
-  one; a read the disk fails is a Go error, as any I/O is. A pending manifest states its `Schema`
+  one. The finding says what to do: put back the manifest the last run wrote, or copy out each file
+  edited under the root and move away what is there. Without it, what no readable pending manifest
+  beside it tracks is untracked, its user's edits indistinguishable from the generation's own bytes:
+  a file carrying the marker is rewritten at a generated path and pruned at a colliding one, one
+  that carries none refuses the root where the run generates other bytes, and one at a path no
+  generated path collides with stays. A read the disk fails is a Go error, as any I/O is. Planning
+  reads at most 64 MiB of either manifest, and one holding more is `engine/manifest-unreadable`
+  saying so. A file's entry is its path and 121 bytes, so the bound holds about 500,000 files of
+  11-byte paths and 435,000 of 33-byte ones. Decoding and reconciling a path costs its own bytes
+  however deep it is, since a path is walked by its segments down the listings of the directories it
+  passes through, and a prefix's fold is a slice of its path's, neither a string of its own. The two
+  manifests are read together, so what they cost is their sum: planning a manifest and a pending
+  manifest of 8 MiB each, no path in both, allocated 85 to 112 times their bytes where each path was
+  a file on disk and 33 to 47 where none was, and over a third less where both recorded the same
+  ones (33-byte paths of 2 to 17 segments, 3293eb1e, go1.27.5, linux/amd64). So two at the bound,
+  their files there, cost up to about 15 GB. A directory or a symlink at the manifests' temporary
+  path, `.morphic.manifest.pending.json.tmp`, which either manifest is written through, is
+  `engine/manifest-unreadable` too, since those writes would meet it after the verdict; a file
+  there, which an interrupted run left after creating that file, is work in progress, so the next
+  run removes it first before writing its pending manifest. A pending manifest states its `Schema`
   and `Target` as the manifest does ([below](#every-write-is-planned-before-the-verdict)) and is
-  refused by each rule the same way, so a root where another target's first generation was cut short
-  is refused, and none of that target's files is pruned.
+  refused by each rule the same way, so a root where another target's first generation was
+  interrupted is refused, and none of that target's files is pruned.
 
-## A file is judged by its digest
+## A file is reconciled by its digest
 
-Before a run writes, the engine reads the output root and judges every path the generation holds
-and every path the manifest lists. A path is *listed* where the manifest, or a pending manifest an
-interrupted run left ([below](#every-write-is-planned-before-the-verdict)), records it. *Known* is
-every digest either records for the path, and *fresh* the digest of this generation's artifact
-there, where it has one.
+Before a run writes, the engine reads the output root and reconciles every generated path and every
+tracked path. A path is *tracked* where the manifest, or a pending manifest an interrupted run left
+([below](#every-write-is-planned-before-the-verdict)), records it. *Recorded* is every digest either
+records for the path, and *up to date* means the file on disk matches this generation's artifact
+digest there. A tracked path is *orphaned* where the generation does not hold it. Two names are
+*canonically equivalent* where their canonical decompositions are equal, as `é` in NFC and in NFD
+is, which reads the two names alone: whether the volume resolves one to the other is asked of it.
+Two paths *collide* where they are two strings whose folds are equal ([emit rules](emit/rules.md)),
+and a *colliding path* of a path is any that collides with it, tracked or only on disk. One on disk
+alone, canonically equivalent to the path and what the volume resolves it to, is no other path but
+the path's own; a tracked one collides whatever the volume does, since another volume would hold the
+two as two files. A *symlink* stands in these rules for a device, a socket and a FIFO too. A run
+*recovers* what an interrupted one left where it ends in the tree an uninterrupted run leaves.
 
-| On disk at the path | The generation holds the path | It does not |
+| On disk at the path | In the generation | Not in the generation |
 |---|---|---|
-| nothing | write | drop the entry |
-| a file whose digest is fresh | nothing to do | — |
-| a file whose digest is known | write | prune |
-| a file of any other digest, the path listed | keep, `engine/file-edited` | keep, `engine/file-edited` |
-| a file of any other digest, the path unlisted, the marker present | write | — |
-| a file of any other digest, the path unlisted, no marker | `engine/artifact-would-overwrite` | — |
+| does not exist | write | drop the entry |
+| a file that is up to date | no-op | — |
+| a file with a recorded digest | write | prune |
+| a file of any other digest, tracked | keep, `engine/file-edited` | keep, `engine/file-edited` |
+| a file of any other digest, untracked, marker present | write | — |
+| a file of any other digest, untracked, no marker | `engine/artifact-would-overwrite` | — |
 | an empty directory | write | remove it, and drop the entry |
-| a directory holding anything | write where the run's prunes and directory removals leave it empty or gone, else `engine/artifact-would-overwrite` | drop the entry |
-| a file where the path needs a directory | write where that file is pruned, else `engine/artifact-would-overwrite` | drop the entry |
-| a symbolic link, at the path or at a directory above it | `engine/artifact-would-overwrite` | keep, `engine/file-edited` |
+| a non-empty directory | write if prunes and directory removals leave it empty or gone, else `engine/artifact-would-overwrite` | drop the entry |
+| a file where the path needs a directory | write if that file is pruned, else `engine/artifact-would-overwrite` | drop the entry |
+| a symlink, at the path or at an ancestor directory | `engine/artifact-would-overwrite` | keep, `engine/file-edited` |
 
-A path the generation does not hold and nothing lists is its owner's, read only as another spelling
-of a path held or listed (below). Planning reads a path segment by segment without following a link
-(`os.Root.Lstat`), so a link is met as itself, and it is its owner's, as no generation writes one:
-nothing is written or pruned through it. `os.Root` refuses a link that leaves the root ([emit
-rules](emit/rules.md)) and follows one that stays inside it, so a write through `models`, a link to
-`util`, would land in `util/` while the manifest listed `models/`, and a prune there would remove a
-file the link's target holds. A kept file's entry keeps the digest the manifest recorded for it, or,
-where only a pending manifest lists the path, the least of the digests that one records, so the path
-stays listed and the next generation judges it the same way.
+A path that is neither generated nor tracked is user-owned, inspected only if it collides with a
+generated or tracked path (below). Planning reads every path reconciliation depends on segment by
+segment, each segment from its parent directory's listing: each generated path, each tracked path,
+the temporary path in each directory that holds one of either
+([below](#every-write-is-planned-before-the-verdict)), and each ancestor directory removed on prune.
+Each is read within bounds: a directory listing more than 1,048,576 entries, or a generated or
+tracked path of more than 1,024 segments, exceeds limits and returns a Go error naming it, and no
+walk under a directory descends deeper either. `os.Root.Lstat` and `os.Root.Remove` follow a symlink
+in the middle of a path, so `Lstat` of `models/b/x.go` where `models` is a symlink to `util` inside
+the root reports `util/b/x.go`, and only the listing of the root reveals the symlink, at a generated
+path and at an orphaned path alike. So a symlink is treated as itself and as user-owned, since no
+generation creates one: nothing is written or pruned through it. `os.Root` refuses a symlink that
+leaves the root ([emit rules](emit/rules.md)) and follows one that stays inside it, so a write
+through `models`, a symlink to `util`, would land in `util/` while the manifest tracked `models/`,
+and a prune there would remove a file the symlink's target holds. An edited file's manifest entry
+keeps the digest the manifest recorded for it, or, where only a pending manifest tracks the path,
+the least of the digests it records, so the path stays tracked and the next generation reconciles it
+the same way.
 
-- **The digest decides, with or without a marker.** A file is the generation's own where its bytes
-  are ones a generation wrote there, which the manifest records, and its owner's where they are
-  not. So a file that can hold no comment, a JSON file whose `Header` is `none`, is rewritten and
-  pruned as any other, and a file carrying the generated-by line that its owner then edited is
-  kept. Gating a prune on the line alone, as the generators this design was drawn from do
-  ([reference learnings](../reference-learnings.md)), fails both ways: it can never prune a file
-  with no comment syntax, and it prunes a marked file whatever its owner did to it.
-- **The marker gates one thing: a file no manifest lists.** A first generation into a tree an
-  older generation wrote, or one whose manifest was deleted, meets files it has no digest for. One
+- **The digest decides, with or without a marker.** A file belongs to the generation where its bytes
+  match a recorded digest, and is user-owned where they do not. So a file that can hold no comment,
+  a JSON file whose `Header` is `none`, is rewritten and pruned like any other, and a file carrying
+  the generated-by line that the user then edited is kept. Gating a prune on the line alone, as the
+  generators this design was drawn from do ([reference learnings](../reference-learnings.md)), fails
+  both ways: it can never prune a file with no comment syntax, and it prunes a marked file even
+  after user edits.
+- **The marker gates one thing: an untracked file.** A first generation into a tree an older
+  generation wrote, or one whose manifest was deleted, encounters files it has no digest for. One
   carrying the marker where its artifact's `Header` places it ([the
   contract](contract/emitter.md#the-generated-by-line)) is rewritten; any other is an error
-  `engine/artifact-would-overwrite`, and nothing is written. Planning will read at most
-  `emitters.MaxHeaderBytes` of such a file, which its owner may have made of any size, and ask
-  `HeaderPlacement.Marked` (#2246). The checked call holds each artifact's marker to that predicate
-  4 bytes inside the bound, room for the byte-order mark and the `\r` a checkout may add before it
-  ([the contract](contract/emitter.md#the-generated-by-line)), so a generated file a checkout gave a
-  byte-order mark or `\r\n` line endings is still found marked. With the manifest gone, a file an
-  earlier generation wrote and this one drops stays, since nothing lists it.
+  `engine/artifact-would-overwrite`, and nothing is written. Planning reads at most
+  `emitters.MaxHeaderBytes` of such a file, which may be of any size, for its marker, and calls
+  `HeaderPlacement.Marked`; it digests every file it reconciles as the bytes stream
+  (`manifest.Digester`), so a file of any size is reconciled without buffering it. The checked call
+  holds each artifact's marker to that predicate 4 bytes inside the bound, leaving room for a BOM
+  and the `\r` a checkout may add before it ([the
+  contract](contract/emitter.md#the-generated-by-line)), so a generated file a checkout gave a BOM
+  or `\r\n` line endings is still recognized as marked. With the manifest gone, a file an earlier
+  generation wrote and this one drops stays, since nothing tracks it.
 - **A first generation says so.** A root holding no manifest is a first generation, and the run
-  reports an info `engine/first-generation`. Nothing is pruned there but what a pending manifest
-  lists, as a first generation cut short leaves one, and a file of the generation's under
-  another spelling of a path it holds (below).
-- **Spellings a disk may not tell apart are judged together, on every volume.** A path's spellings
-  are the paths folding as it that the generation holds or a manifest lists, and what is on disk
-  under another spelling of a held path, read off the listing of each directory it passes through, a
-  name in another normalization being the same name where the volume answers with it (below). Where
-  a listed path the generation drops folds as a path it holds, `Setup.kt` and then `SetUp.kt`, a
-  volume that ignores case answers the new spelling with the old file, and a run cut short there
-  leaves both spellings listed, whatever the next generation holds; and a spelling nothing lists,
-  `Setup.kt` in a root whose manifest was deleted or an owner's `readme.md` where a generation adds
-  `README.md`, is the file such a volume answers the held path with. So what is known of one listed
-  spelling is known of every spelling, whether the generation holds one of them or none, and a file
-  that answers several of them is pruned once. Where the generation holds one, a file under any
-  spelling is the generation's where its digest is fresh or known, or where it carries the marker
-  and nothing lists it. Where any holds another file, or a directory the run's prunes and directory
-  removals leave in place, what is there is its owner's and the write is
-  `engine/artifact-would-overwrite` on every volume: on one that ignores case the write would
-  replace the file or meet the directory, and on one that does not it would replace the file at the
-  new spelling, or leave beside an edited old one, or beside the directory, a second name no volume
-  that ignores case can hold. Otherwise, where another spelling holds a file, it is pruned and the
-  held one written, whatever the held spelling answers, since the old file may be what answers, so a
-  file of the generation's under another spelling of its name or of a directory it passes through is
-  written again under the generation's, its bytes fresh or not; where none does, the held spelling
-  is judged by the table. Where the generation holds none of them, each listed spelling is judged by
-  the table, so a file that is kept is kept under each listed spelling it answers: on a volume that
-  ignores case a saved file two listed spellings name is reported `engine/file-edited` at each and
-  keeps both entries, where a volume that tells case apart keeps one entry and drops the other.
-- **A file or directory in a write's way is refused before the verdict.** A file that stays, its
-  owner's or an edited one, or an unlisted subdirectory, even empty, under a directory a write needs
-  as a file, or a file that stays where a write needs a directory, is
-  `engine/artifact-would-overwrite`. A directory left empty at a write's path, already empty on disk
-  or emptied by the run's prunes and directory removals, is removed. The same holds across letter
-  case for listed paths on every volume: where a kept edited listed path's folded path is a
-  directory prefix of a held path (`Models` beside `models/user.go`), or a held path's folded path
-  is a directory prefix of a kept edited listed path (`models` beside `Models/user.go`), that held
-  path draws `engine/artifact-would-overwrite` on a volume that tells case apart as on one that does
-  not, so no run writes a tree or manifest a volume that ignores case cannot hold.
-- **A directory a held path passes through keeps the spelling the generation gives it.** A directory
-  or a file under another spelling of a directory a held path passes through, `Models` for
-  `models`, is `engine/artifact-would-overwrite` unless the run's prunes and directory removals
-  remove it: a file the run prunes, or a directory holding only files it prunes, the generation's
-  own under that spelling among them (above), or only empty directories it removes, at any depth.
-  Under a directory left in place, a write on a volume that ignores case would land under the old
-  spelling, and the manifest would list a path another volume lacks; beside a file, a volume that
-  ignores case meets it where the directory must go, and one that does not holds two names no volume
-  that ignores case can. Planning lists each directory every held path passes through, an unchanged
-  file's among them, so the rule holds whether or not the run writes there, and a file there costs
-  no further read. A name a volume lists in another normalization, a composed `é` decomposed, is the
-  same name where the volume answers the held spelling with it (`os.SameFile` holds of the two), as
-  APFS does; on a volume that keeps the two apart, as ext4 stores a name's bytes, it is another
-  spelling, judged as one, since left there it would sit beside a second directory no volume that
-  joins them can hold.
-- **An emptied directory does not outlive its files.** A prune removes each directory above the
-  file that it leaves empty. An empty directory at a listed path the generation drops is
-  removed: a run cut before it replaced one with a file leaves it there, where an uninterrupted run
-  would have written the file a later generation prunes. So is an empty directory under another
-  spelling of a path held or listed, or of a directory one of those passes through, which a volume
-  that ignores case would answer that path with. A listed path the generation drops where no file is
-  has the empty directories above it removed too. Each removal goes up from the path, passes over a
-  directory already gone and ends at the first that is no empty directory, one holding something or
-  a file in a directory's place, which it leaves, so a run cut between a prune and the
-  removal of its directory, or between the removals of two directories above one file, is finished
-  by the next. `os.Root` removes a file and an empty directory by one call, `Remove`, so each is
-  read without following a link (`os.Root.Lstat`) before it is removed: a run cut once it had
-  replaced a directory `a/b` with a file `a/b` would else lose that file to the next run's removals
-  above the dropped `a/b/x.go`.
+  reports an info `engine/first-generation`. Nothing is pruned there except what a pending manifest
+  tracks (left by an interrupted first generation) and a generated file at a colliding path (below).
+- **Colliding paths are reconciled together on every volume.** A fold group contains the generated
+  or tracked paths that fold to the same key, plus any on-disk entries under a colliding path of a
+  generated path read from each ancestor directory listing, but for the entry whose name is
+  canonically equivalent to the requested one and to which the volume resolves it, which is that
+  path's own (below). Where an orphaned tracked path folds to the same key as a generated path
+  (`Setup.kt` renamed to `SetUp.kt`), a case-insensitive volume resolves the new path to the old
+  file, and an interrupted run leaves both paths tracked; an untracked colliding path (`Setup.kt`
+  after manifest deletion, or a user-owned `readme.md` where a generation adds `README.md`) is the
+  file such a volume resolves the generated path to. Therefore digests recorded for one tracked path
+  apply across its fold group, whether the generation contains one of them or none, and a file that
+  several paths resolve to is pruned once. Where the generation contains a path in the group, a file
+  at any colliding path belongs to the generation if its digest is up to date or recorded, or if it
+  carries the marker and is untracked. Where any colliding path holds another file, or a directory
+  that prunes and empty-directory removals leave in place, it is user-owned and the write draws
+  `engine/artifact-would-overwrite` on every volume: on a case-insensitive volume the write would
+  replace the file or hit the directory, and on a case-sensitive volume it would replace the file at
+  the new path, or leave two colliding names side by side that a case-insensitive volume cannot
+  hold. Otherwise, if a colliding path holds a file, it is pruned and the generated path is written
+  regardless of whether the generated path already resolves to matching bytes, so a generated file
+  under an old case variant of its name or ancestor directory is rewritten under the generation's
+  path, and a file its owner edited at the generated path refuses that write as one at a colliding
+  path does; if none holds a file, the generated path is reconciled by the table, so an edited file
+  beside an empty directory at a colliding path is kept with `engine/file-edited`. Where the
+  generation contains none of the group's paths, each tracked path is reconciled by the table, so an
+  edited file is kept under each tracked path that resolves to it: on a case-insensitive volume a
+  user-edited file named by two tracked paths reports `engine/file-edited` for each and keeps both
+  entries, whereas a case-sensitive volume keeps one entry and drops the other.
+- **A blocking file or directory is refused before the verdict.** Any file that stays (user-owned or
+  edited), an untracked subdirectory (even empty) under a directory a write needs as a file, or a
+  file that stays where a write needs a directory draws `engine/artifact-would-overwrite`. A
+  directory left empty at a write's path — already empty on disk or emptied by the run's prunes and
+  directory removals — is removed. The same holds across letter case for tracked paths on every
+  volume: where an edited tracked path's folded path is a directory prefix of a generated path
+  (`Models` beside `models/user.go`), or a generated path's folded path is a directory prefix of an
+  edited tracked path (`models` beside `Models/user.go`), that generated path draws
+  `engine/artifact-would-overwrite` on case-sensitive and case-insensitive volumes alike. So no run
+  writes a generated path beside an entry that collides with it, or with a directory it passes
+  through, which a case-insensitive volume cannot hold. That is said of generated paths alone: on a
+  case-sensitive volume two edited files at colliding tracked paths keep both their entries, and a
+  user-owned `Morphic.Manifest.json` stays beside the manifest.
+- **One run names what to move.** A generated path draws one finding, for the first thing found in
+  its own way, and the rest is reconciled as if its owner had moved that away. So a refused path
+  hides no other: a user-owned `client.go` and a user-owned file `internal` where `internal/http.go`
+  goes are reported together, and so are two paths one entry is in the way of, each naming it. But a
+  directory is in no path's way where all that would keep it is what other findings name, a
+  temporary name's among them: where `Models/user.go` is the one thing `Models` would keep, it is
+  reported at `models/user.go`, and `models/order.go` is not refused for `Models`. Once its owner
+  has moved each thing named, a run can still refuse one of those paths for a second thing in its
+  way, or, where it had nothing to do and a move left an empty directory for it to remove, a
+  temporary name it now needs ([below](#every-write-is-planned-before-the-verdict)), and nothing
+  else.
+- **Ancestor directories keep the case the generation gives them.** A directory or file at a
+  colliding path of an ancestor directory a generated path passes through (`Models` for `models`)
+  draws `engine/artifact-would-overwrite` unless prunes and directory removals remove it: a pruned
+  file, a directory holding only pruned files (including generated files under that colliding path),
+  or only empty directories being removed, at any depth. Under a directory left in place, a write on
+  a case-insensitive volume would land under the old case and the manifest would track a path
+  another volume lacks; beside a file, a case-insensitive volume hits it where the directory must go
+  and a case-sensitive volume would hold two colliding names. Planning lists every ancestor
+  directory of every generated path, including up-to-date files, so this holds whether or not the
+  run writes there. An entry whose name is canonically equivalent to the requested segment (NFD for
+  NFC `é`) is the path's own where the volume resolves the path to it (`os.SameFile` holds), as APFS
+  does; on a volume that tells the two apart, as ext4 does, it is a colliding path and reconciled as
+  one, since leaving it would create a collision on a volume that joins them.
+- **An emptied directory does not outlive its files.** A prune removes each ancestor directory it
+  leaves empty. An empty directory at an orphaned tracked path is removed: an interrupted run
+  stopped before replacing one with a file leaves it behind where an uninterrupted run would have
+  written the file a later generation prunes. So is an empty directory at a colliding path of a
+  generated or tracked path, or of an ancestor directory, which a case-insensitive volume would
+  resolve that path to. An orphaned tracked path where no file exists has empty ancestor directories
+  removed too. Each removal walks upward, skips directories already gone, and stops at the first
+  non-empty directory or non-directory (such as a file in a directory's place), so a run interrupted
+  between a prune and removing its ancestor directory finishes on the next run. `os.Root.Remove`
+  removes both files and empty directories, so each is checked with `os.Root.Lstat` first: a run
+  interrupted after replacing directory `a/b` with file `a/b` would otherwise lose that file during
+  ancestor cleanup for orphaned `a/b/x.go`.
 
-`engine/file-edited` is a warning, since nothing is lost, and `engine/artifact-would-overwrite` an
-error. Each is a finding about the output root, which the engine reports and a threshold or a triage
-rule reads as any other. Whatever either makes of an error, the root it was found in is not written:
-its plan holds nothing ([below](#every-write-is-planned-before-the-verdict)).
+`engine/file-edited` is a warning, since nothing is lost, and `engine/artifact-would-overwrite` is an
+error. Each is a diagnostic about the output root, which the engine reports and a threshold or triage
+rule evaluates like any other. Whatever either makes of an error, the root it was found in is not
+written: its `WritePlan` is a no-op ([below](#every-write-is-planned-before-the-verdict)).
 
 ## Every write is planned before the verdict
 
-The engine splits writing in two. *Planning* reads a target's output root and decides every write
-and every prune of its generation, by the rules above, and writes nothing. *Applying* carries a plan
-out and decides nothing. Every target's plan is made before the run's one verdict (architecture.md
-§4), and its findings join the run's, so everything that can fail a run is found before anything is
-written, and a failed run writes nothing: of two targets one of which would overwrite a file,
-neither is written, whichever order they are named in. That order decides nothing else either: a
-run's targets have their findings reported, and their writes planned and applied, in the byte order
-of their keys.
+The engine splits writing in two. *Planning* reads a target's output root, reconciles every write
+and prune of its generation into a `WritePlan`, and writes nothing. *Applying* executes a
+`WritePlan` and decides nothing. Every target's `WritePlan` is built before the run's single verdict
+(architecture.md §4), and its diagnostics join the run's, so everything that can fail a run is found
+before anything is written, and a failed run writes nothing: of two targets where one would
+overwrite a file, neither is written regardless of flag order. Flag order decides nothing else
+either: a run's targets have their diagnostics reported and their write plans built and applied in
+byte order of their keys.
 
 Planning reads a generation's artifacts, what it was built from (`Inputs`) and its output root,
 never the target, its AST or its printer, since `engine/artifacts` knows nothing of how a
@@ -358,109 +413,206 @@ generation was made ([package layout](packages.md)). So files a renderer outside
 would be planned and applied by these same rules, under the same manifest ([the
 README](README.md#a-renderer-outside-morphic)).
 
-A plan that draws an error holds no write and no prune, so applying it changes nothing, whatever the
-verdict. Where the `none` threshold or a triage rule lets such a run go on, the other targets' roots
-are written and that one is left as it was: no rating writes over a file its owner wrote, or into a
-root holding another target's manifest or a newer Morphic's.
+A `WritePlan` that draws an error holds no writes and no prunes, so applying it is a no-op whatever
+the verdict. Where the `none` threshold or a triage rule lets such a run continue, the other
+targets' roots are written and that one is left untouched: no rating overwrites a user-owned file,
+or writes into a root holding another target's manifest or a newer Morphic's. The `WritePlan` of a
+generation that reports an error and holds no artifact is a no-op too, its root unread: emission
+stopped ([emit rules](emit/rules.md)), which says nothing of what the SDK holds, so a run let
+continue would otherwise prune every file of it. A generation of no artifact that reports a warning
+in its place has nothing to emit, and its files are pruned as any dropped file is. One that reports
+neither breaks the contract, which planning holds a generation to as the checked call does, since
+its caller may have built it (`emitters.CheckGeneration`). A generation that
+reports an error beside some artifacts is planned as it is, a file it lacks pruned as a dropped one:
+nothing ties a finding to the file it kept from being emitted, and leaving the root of every
+generation that reports an error would keep an SDK whose owner rated one down from ever being
+written.
 
-Applying a plan, in order:
+Applying a `WritePlan`, in order:
 
-1. **The root is read again.** The plan records what it read at every path a decision turned on,
-   the manifest's among them, a digest or an absence. Where one no longer holds, the root moved:
-   another run wrote there, or its owner saved a file. Nothing is written, and the run fails with
-   an error naming the root.
+1. **The root is verified again.** The plan records what it observed at every path reconciliation
+   depended on, including the manifests and the temporary path in each directory it records a path
+   in (a digest or absence), plus every entry under a colliding path of a planned path or its
+   ancestor directories. If any observation no longer matches, or a colliding entry appeared or
+   disappeared, the root changed: another run wrote there, or the user saved a file. Nothing is
+   written, and `Apply` fails with `ErrRootChanged` naming the root and saying to run again, which
+   plans it as it is now. A root planning found absent is
+   created only once this step confirms it is still absent, so a refused run leaves no directory
+   behind.
 2. **A pending manifest is written**, `morphic.manifest.pending.json`, through a temporary file of
-   the fixed name `.morphic.manifest.pending.json.tmp`, written over where an interrupted run left
-   one. It holds the `Schema` and `Target` the manifest will state; for each path, every digest
-   known to be the generation's: those the manifest and any earlier pending manifest record, the one
-   read at a file no manifest lists that the plan overwrites or prunes, a marked file or one under
-   another spelling of a held path, and the new one where the plan writes the path or finds it
-   fresh, never at a path kept as its owner's, whose bytes the run leaves as they are; and the name
-   of each temporary file the plan's writes make, the manifest's among them, with those any earlier
-   pending manifest records. A temporary file's name is a dot, its file's name and a number of up to
-   19 digits, one planning picks so that nothing in that directory, and no artifact, takes it. The
-   read digest is recorded because this record makes its path a listed one: left out, a run cut
-   before that file's write or prune would leave it under a digest nothing knows, at a listed path
-   read as its owner's edit, and under another spelling where no generation that drops the path
-   reads it again.
-3. **Prunes come before writes.** Each file the plan prunes, a temporary file the pending manifest
-   records and an interrupted run left among them, is removed in byte order of path, each followed
-   by the removal of the directories above it left empty; then, in byte order, each path where the
-   plan removes an empty directory or finds no file of a listed path it drops, the empty directory
-   there removed and those above it left empty. A path a write needs may be held by a file a prune
-   removes: the other spelling of a file renamed in letter case alone, or a file where a directory
-   must go. Written first on a volume that ignores case, the new file is the one the prune of the
-   old then removes, or it lands under the old spelling of a directory an interrupted run emptied
-   and left in place.
-4. **Each file is replaced atomically**, in byte order of path, after an empty directory at its path
-   is removed: written to its temporary file beside it, under the name the pending manifest records,
-   created where nothing is, then renamed over it, under a root opened at the file's own directory
-   (`os.Root.OpenRoot`) ([emit rules](emit/rules.md)). `renameio`, the atomic replace the engine's
-   other writes go through, picks the temporary name at random (v2.0.2), which no record made before
-   the write could name, so the writer makes the temporary file itself. A directory no longer empty
-   there, a file or subdirectory added under it since the plan, is the root moved as well, met after
-   the prunes and the writes before it: the run stops as an interrupted one does, and the next plan
-   finds it in the write's way.
-5. **The manifest is written last**, and then the pending manifest is removed.
+   the fixed name `.morphic.manifest.pending.json.tmp`, removing any file left there by an
+   interrupted run first as its own operation. It holds the `Schema` and `Target` the manifest will
+   state and, for each path, every recorded digest for the generation: those in the manifest and any
+   earlier pending manifest, the digest read at an untracked file the plan overwrites or prunes (a
+   marked file or colliding path), and the new digest where the plan writes the path or finds it up
+   to date (never at a user-edited path kept as is). At a path the plan writes or finds up to date,
+   an earlier pending manifest's digest is kept only if it is the manifest's or the one read there:
+   no other can remain once what planning read there is synced, which this step does first.
+   Recording the read digest makes its path tracked: without it, a run interrupted before that
+   file's write or prune would leave it with an unknown digest at a tracked path (reported as
+   user-edited) or at a colliding path a later generation that drops the path would never revisit.
+3. **Prunes come before writes.** Each file the plan prunes — including each temporary file an
+   interrupted write left ([below](#every-write-is-planned-before-the-verdict)) — is removed in byte
+   order of path, each followed by removing empty ancestor directories; then, in byte order, the
+   directory at each dropped entry (an empty directory, or an orphaned tracked path with no file),
+   or the deepest one above it where nothing is there, is removed where it is empty, with any
+   ancestors that leaves empty. Planning names those directories: a path nothing is at can name a
+   thousand, and looking each up would cost the square of its depth. A path a write needs may be
+   occupied by a file a prune removes: the old case variant of a renamed file, or a file where a
+   directory must go. Writing first on a case-insensitive volume would let the subsequent prune
+   delete the new file, or land the file under an old-cased empty directory left by an interrupted
+   run.
+4. **Each file is replaced atomically**, in byte order of path, after removing the empty directory
+   at its path, if one is there, and creating any needed ancestor directories shallow first, each
+   removal and directory creation as its own operation: written to `.morphic.tmp` beside it
+   (`O_EXCL`), then renamed over the destination under a root opened at the file's directory
+   (`os.Root.OpenRoot`) ([emit rules](emit/rules.md)). Files are written one at a time, so one name
+   in each directory is enough, and it is the same in every run, so the run after an interrupted one
+   knows the file it left. `renameio`, used by other engine writes, picks a random name (v2.0.2),
+   which no later run would know, so `atomicfile.ReplaceInRoot` manages the temporary file directly.
+   A directory at a write's path that holds anything by then, even an empty directory, is left as it
+   is, and the run stops there with `ErrRootChanged`, as an interrupted one does; the next plan
+   reports it as blocking the write.
+5. **The manifest is written last**, through the pending manifest's temporary path, whose own rename
+   freed it in step 2, and then the pending manifest is removed.
 
-- **An interrupted write heals.** A run killed once it has begun to write leaves the pending
-  manifest, which lists every digest the generation may have written, that of each file no manifest
-  lists it set out to replace or prune, and each temporary file's name, and planning reads it as it
-  reads the manifest. So the next run recognizes a half-written tree as the generation's own,
-  finishes it, removes what the cut left, and reports no file as its owner's edit, however many runs
-  were cut short: a pending manifest only grows until a manifest lands.
-- **The gaps that stay.** Reading the root again narrows the time between a plan and its writes and
-  does not close it: a file saved between that check and its own write is replaced, so two runs into
-  one root at once are not supported. And that a failed run writes nothing holds for what planning
-  can find. A root that moved, or a disk that fails, is met only while applying, after an earlier
-  target's plan was carried out; the root it stops in heals on the next run that writes, as any
-  interrupted one does. Nor is the verdict the last thing that can fail a run that asks for the
-  build check, which runs on the tree as written: a check that fails the run leaves the files in
-  place ([verification](verification.md#the-output-builds)). And a rename between two spellings that
-  fold alike, in letter case or in normalization, cut short does not heal over its owner's save.
-  While two spellings of a path are listed, as the pending manifest of such a run lists them, a file
-  saved under either is `engine/artifact-would-overwrite` to a generation holding either
-  ([above](#a-file-is-judged-by-its-digest)). That holds for the generation whose spelling the file
-  is under too, where an uninterrupted run keeps the file and reports `engine/file-edited`. The
-  refused plan holds nothing, so what the cut run left, its pending manifest and its half-written
-  tree, stays until the save is undone or the file moved away.
-- **What a killed write leaves heals too.** A write killed between its temporary file and the
-  rename leaves that file beside its destination, under the name the pending manifest records, and
-  the next run prunes it in step 3 as it prunes any file it knows, so the directory holding it
-  empties as its other files go; one the pending manifest's own write left is written over by the
-  next run's. Neither name is any artifact's: the fixed one is the manifest's own, and a file's
-  name is held short enough that its temporary name fits ([emit rules](emit/rules.md)).
+Each manifest is synced before what it records is performed. Where an interrupted run left a pending
+manifest, each directory planning read is synced before the new one lands, a colliding one among
+them: the interrupted run changed what stands there and may have synced none of it, planning read
+it, and a file found up to date is recorded and not written again. Anything else in a directory's
+place, a symlink among them, is not synced, nor is a directory gone by then, whose removal is a
+change in the one above it. The root is synced once the pending manifest lands, before step 3; each
+directory dirtied by steps 3 and 4 that still exists is synced before the manifest is written; and
+the root is synced again before the pending manifest is removed, and once more after, so no power
+loss brings that manifest back, by which the next run would take a `.morphic.tmp` its owner saved
+since for a leftover. Each file's own bytes are synced before its rename (step 4). Thus a power loss
+can roll back renames and removals of steps 3 and 4, but not the pending manifest once any of them
+occurs, nor any of them once the manifest records it. The tree a power loss leaves is none an
+interrupted run leaves, since it can keep a later operation and roll back an earlier one. That it
+recovers rests on the pending manifest recording every digest at every path the run touches, and on
+the order of these syncs. T-40's sweeps build no such tree, as each run they interrupt stops after
+an operation, every one before it kept; its random histories do, each change no sync made durable
+kept or rolled back on its own. A volume that does not support directory sync (`EINVAL`, `ENOTSUP`)
+proceeds without it.
+
+- **An interrupted write recovers.** A run killed once it has begun to write leaves the pending
+  manifest, which tracks every digest the generation may have written and that of each untracked
+  file it set out to replace or prune; planning reads it alongside the manifest. So the next run
+  recognizes a half-written tree as belonging to the generation, finishes it, cleans up leftovers,
+  and reports no file as user-edited regardless of how many runs were interrupted. Nor does a
+  pending manifest grow across repeated interruptions while the generation's paths stay fixed: at a
+  rewritten path it keeps only the manifest digest, the observed digest, and the new digest. A plan
+  whose manifest or pending manifest exceeds the 64 MiB planning limit fails with a Go error before
+  any write.
+- **A root interrupted while its paths change can outgrow the bound.** A pending manifest also
+  carries every path from an earlier pending manifest that this run does not rewrite, whether or not
+  anything exists there, since they tell the next run what an interruption left to remove, the
+  temporary file beside one of them included. Repeatedly interrupted runs that each introduce new
+  paths grow it until the next run exceeds 64 MiB and refuses the root (#2623). Removing the pending
+  manifest by hand unblocks it, and leaves the next run no record of what the interrupted runs
+  wrote, so each file edited under the root is copied out first: a file they added that carries the
+  marker is rewritten where this run generates other bytes, and pruned at a path that collides with
+  a generated one, its user's edits since with it and no finding. What they wrote at a path the
+  manifest tracks, where this run generates other bytes or none, is reported `engine/file-edited`
+  and kept; an unmarked file they added refuses the root where this run generates other bytes there,
+  and so does a `.morphic.tmp` they left beside a file this run writes or records. Each finding
+  names its file, and deleting those nobody edited lets the run after write what it generates. A
+  file they added at a path this run does not generate stays, since nothing tracks it.
+- **Known limitations.** Re-verifying the root narrows the window between `Plan` and `Apply` without
+  closing it: a file saved between that check and its write is overwritten, so concurrent runs into
+  one root are not supported. Nor does it re-check whether an empty directory being removed has been
+  populated in the meantime: `Remove` refuses non-empty directories, leaving it in place for the next
+  plan. Nor does `Apply` re-stat ancestor directories more than once per run, so a symlink swapped in
+  for an already-checked ancestor directory during `Apply` is not caught until the next plan
+  (`os.Root` still refuses symlinks escaping the root). Nor can planning prevent a FIFO swapped in
+  before `Open` from blocking past cancellation; any non-regular file that opens without blocking is
+  refused. And the guarantee that a failed run writes nothing covers what planning can detect: an
+  `ErrRootChanged` or disk I/O error during `Apply` can occur after an earlier target's root was
+  written, and the interrupted root recovers on the next run. Likewise, build checks run on the
+  written tree and leave files in place on failure
+  ([verification](verification.md#the-output-builds)). Finally, an interrupted rename between two
+  colliding paths (case or normalization) does not recover automatically over a concurrent user
+  edit: while both paths remain tracked in the pending manifest, a file its user edited at the
+  path the generation does not hold draws `engine/artifact-would-overwrite`
+  ([above](#a-file-is-reconciled-by-its-digest)), leaving the interrupted tree and pending manifest
+  until the user edit is reverted or moved. So does one at the path it holds, on a volume that
+  resolves both paths to one file, and on one that tells them apart while the file at the other
+  path still waits to be pruned; once that is gone, the edited file is kept with
+  `engine/file-edited` and the run finishes. Nor is a file its owner saves as `.morphic.tmp` told
+  from an interrupted write's while an interrupted run waits to be finished, in a directory of a
+  path its pending manifest records: nothing on disk tells the two apart, so the next run prunes it.
+  A run interrupted between removing its pending manifest and syncing that removal is one that waits
+  so, once a power loss brings the manifest back.
+- **One temporary path in each directory.** A file is written through `.morphic.tmp` in its own
+  directory, a name no generated path and no path in either manifest holds in any segment, by the
+  fold ([emit rules](emit/rules.md)), so no write meets a file or a directory of the generation's
+  there. What planning finds at that path decides by what it is and whether an interrupted run could
+  have left it. A temporary file is made only in a directory of a path the pending manifest records,
+  and only once that manifest is durable, and each later pending manifest keeps the path until a run
+  finishes. So a regular file stored under that name, in a directory of a path the pending manifest
+  on disk records, is one an interrupted write left, whatever its bytes: it is pruned in step 3, its
+  directory with it where that leaves it empty, and it is counted among no pruned files and reported
+  by no finding. Anything else there is its owner's:
+
+  | At `.morphic.tmp` in a directory | The plan writes a file there | It records a path there and writes none |
+  |---|---|---|
+  | a file an interrupted write left | prune it, then write | prune it |
+  | any other file | `engine/artifact-would-overwrite` | `engine/artifact-would-overwrite` |
+  | a directory, a symlink or a device | `engine/artifact-would-overwrite` | leave it |
+
+  The finding names the path as it is stored, before the verdict, as any blocking file is. A file is
+  refused where the plan writes none beside it too, because the plan's pending manifest records a
+  path beside it: were the run interrupted, the next one would take the file for a leftover. A plan
+  that changes nothing writes no pending manifest and minds nothing there, and none looks for the
+  name in a directory its pending manifest records no path in. The volume is asked what the path
+  resolves to, so where it ignores case a file `.Morphic.Tmp` is one of those rows, and never a
+  leftover, since no write stores that name; where it does not, nothing is at the path.
+- **A leftover of either manifest's own write recovers.** A file at
+  `.morphic.manifest.pending.json.tmp` is removed before writing the next pending manifest.
+- **A path below a file is nothing to remove.** A filesystem reports a path traversing a regular
+  file as `ENOTDIR` rather than `ENOENT`: a run interrupted after replacing a directory with a file
+  leaves older tracked paths beneath it. Applying treats both `ENOENT` and `ENOTDIR` as absent, so
+  pruning or ancestor cleanup beneath a file skips missing paths and stops at the file.
+- **So is a path the volume cannot hold.** A manifest moved from a volume that takes longer names, or
+  edited by hand, can record a path with a segment longer than this one takes, or holding a NUL.
+  Planning finds no such entry in a listing, and a lookup of the name fails with `ENAMETOOLONG` or
+  `EINVAL`, which planning and applying both read as absent, so its entry is dropped like any other
+  path where nothing exists.
 
 The rules were modelled before they were written: planning and applying, over a volume that joins
 names that fold alike, a composed and a decomposed letter among them, keeping a replaced file's old
-name or taking the new one, and one that joins none, each run cut after every single operation on
-the disk, a temporary file made among them, then rerun with the same generation and with a later
-one, cut again, and finished. Every sequence ended in the tree an uninterrupted run leaves, with no
-pending manifest, no temporary file, no empty directory the root did not hold, no file reported as
-edited, no two names that fold alike the run made and no held path under another spelling than the
-manifest's, over every root the model builds, a run cut before its pending manifest landed being
-held to the history without it. Each rule taken out failed sequences of its own: prunes before
-writes, a pending manifest that keeps every earlier digest and temporary name, planning that reads
-the pending manifest, spellings judged together, a spelling nothing lists read off the disk, the
-digest read at an unlisted file the plan overwrites or prunes, each temporary name recorded, an
-empty directory at a dropped listed path removed, the removal above a dropped path where no file is,
-passing over a directory already gone, a removal going up that stops at a file, a directory at a
-dropped spelling read, a file under another spelling of a directory, another normalization the same
-name only where the volume answers with it, and an owner's empty subdirectory refused. The orders
-steps 3 and 4 fix, taken another way, failed none. Two rules change a verdict and not a tree, which
-probes beside the model show: an empty directory under another spelling is removed where it would
-else refuse the write on every volume, and, on a volume that tells case apart, an owner's directory
-under another spelling of an unchanged file's is refused before a write passes through it, so the
-verdict does not turn on whether a file's bytes changed. Recording no new digest at a path kept as
-its owner's needs an owner's save the sequences do not make, which a trace beside the model shows:
-with that digest recorded, a run cut once its pending manifest is written, and its owner then saving
-exactly those bytes, the next generation replaces a save an uninterrupted run keeps. With an owner's
-save or delete between two runs, each cut anywhere, the saved bytes remained, no other file was
-reported, and every finished run healed, but where this document says otherwise: a saved file two
-listed spellings name keeps both entries on a volume that joins them, and a rename cut short is
-refused over the save (above). Links and an unreadable manifest are not modelled. T-40 holds the
-rules, the interrupted runs among them. The model is on #2247, in the comment that brings the one
-its body holds to these rules, and the owner's saves in the comment after it.
+name or taking the new one, and one that joins none, each run interrupted after every single
+operation on the disk, the making of a temporary file among them, then rerun with the same
+generation and with a later one, interrupted again, and finished. Every sequence ended in the tree
+an uninterrupted run leaves, with no pending manifest, no temporary file, no empty directory the
+root did not hold, no file reported as edited, no two names that fold alike where the run wrote one,
+and no generated path stored under another name than the manifest's, over every root the model
+builds, a run interrupted before its pending manifest landed being held to the history without it.
+Each rule taken out failed sequences of its own: prunes before writes, a pending manifest that keeps
+every earlier path and every earlier digest a file can still match, planning that reads the pending
+manifest, colliding paths reconciled together, an untracked colliding path read off the disk, the
+digest read at an untracked file the plan overwrites or prunes, an empty directory at an orphaned
+tracked path removed, the empty directories above an orphaned tracked path with no file removed,
+passing over a directory already gone, a removal going up that stops at a file, a directory at an
+orphaned colliding path read, a file at a colliding path of a directory, a canonically equivalent
+name the path's own only where the volume resolves the path to it, and a user-owned empty
+subdirectory refused. The orders steps 3 and 4 fix, taken another way, failed none. Two rules change
+a verdict and not a tree, which probes beside the model show: an empty directory at a colliding path
+is removed where it would else refuse the write on every volume, and, on a case-sensitive volume, a
+user-owned directory at a colliding path of an up-to-date file's directory is refused before a write
+passes through it, so the verdict does not turn on whether a file's bytes changed. Recording no new
+digest at a path kept as user-edited needs a save the sequences do not make, which a trace beside
+the model shows: with that digest recorded, a run interrupted once its pending manifest is written,
+and the user then saving exactly those bytes, the next generation replaces a save an uninterrupted
+run keeps. With a user's save or deletion between two runs, each interrupted anywhere, the saved
+bytes remained, no other file was reported, and every finished run recovered, but where this
+document says otherwise: a saved file two tracked paths resolve to keeps both entries on a volume
+that joins them, and an interrupted rename is refused over the save (above). Symlinks and an
+unreadable manifest are not modelled. T-40 holds the rules, the interrupted runs among them. The
+model wrote each file through a numbered name its pending manifest recorded, where every write now
+goes through one name in its directory, which T-40's interrupted runs and random histories hold in
+its place. The model is on #2247, in the comment that brings the one its body holds to these rules,
+and the user's saves in the comment after it.
 
 ## Where generation runs
 

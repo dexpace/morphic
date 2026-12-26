@@ -301,8 +301,8 @@ target](../docs-and-mock.md#a-command-line-target)), a mock reads a request body
 mock accepts](../docs-and-mock.md#what-a-mock-accepts)), and the samples and a mock show values of
 it, which the example set holds ([one set of examples](../docs-and-mock.md#one-set-of-examples)).
 Two of them reading the shapes apart would show members another lacks, which is the third test of
-[plan or refine](plan-or-refine.md), and the example set is the plan's, which imports only `ir`,
-`ir/irfacts` and `emitters/options` ([packages](../packages.md)), so no refine helper can serve it.
+[plan or refine](plan-or-refine.md), and the example set is the plan's, which imports no refine
+helper ([packages](../packages.md)), so none can serve it.
 A target with intersection types writes the composition as it is and need not read `Composed`,
 as a class-based one need not read `Flattened`. On the golden spec (spec @bc6fad24, morphic
 @ea70eba79), 23 models narrow a union beside a member of their own, in 158 entries:

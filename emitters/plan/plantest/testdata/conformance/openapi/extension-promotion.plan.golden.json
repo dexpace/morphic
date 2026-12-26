@@ -1,13 +1,99 @@
 {
   "ops": {
-    "operation/openapi/paths/~1members/delete": {},
-    "operation/openapi/paths/~1members/get": {},
-    "operation/openapi/paths/~1members/patch": {},
-    "operation/openapi/paths/~1members/post": {},
-    "operation/openapi/paths/~1members/put": {},
-    "operation/openapi/paths/~1x/get": {},
-    "operation/openapi/paths/~1y/get": {},
-    "operation/openapi/paths/~1z/get": {}
+    "operation/openapi/paths/~1members/delete": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1members/delete",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1members/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1members/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1members/patch": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1members/patch",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1members/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1members/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1members/put": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1members/put",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1x/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1x/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1y/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1y/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1z/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1z/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    }
   },
   "types": {
     "type/anonymous/components/schemas/Mixed/enum/0": {},
@@ -22,16 +108,41 @@
         "property/openapi/components/schemas/ByKey/properties/p": {}
       }
     },
-    "type/openapi/components/schemas/Fixed": {},
+    "type/openapi/components/schemas/Fixed": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Fixed",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
     "type/openapi/components/schemas/Mixed": {
       "union": "one_of",
       "open": true
     },
     "type/openapi/components/schemas/MixedFixed": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/MixedFixed",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/NotAnEnum": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/NotAnEnum",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Old": {
       "flattened": [
@@ -45,7 +156,16 @@
         }
       }
     },
-    "type/openapi/components/schemas/Shade": {},
+    "type/openapi/components/schemas/Shade": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Shade",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
     "type/openapi/components/schemas/Size": {
       "open": true
     },
@@ -56,9 +176,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

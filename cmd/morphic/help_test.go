@@ -11,8 +11,10 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -299,6 +301,25 @@ func TestRootHelp_ListsEveryCommand(t *testing.T) {
 	}
 }
 
+// maxDescriptionColumns bounds a line of a command's description, which cobra
+// prints as written, so each is wrapped by hand to fit a terminal of 80.
+const maxDescriptionColumns = 80
+
+// TestHelp_DescriptionsAreWrappedByHand holds every line of the root's and
+// each command's description to maxDescriptionColumns runes, as compileLong's
+// comment asks: a golden written by -update pins a line past it as readily as
+// one within it.
+func TestHelp_DescriptionsAreWrappedByHand(t *testing.T) {
+	t.Parallel()
+	root := newRootCmd()
+	for _, described := range append([]*cobra.Command{root}, root.Commands()...) {
+		for line := range strings.SplitSeq(described.Long, "\n") {
+			assert.LessOrEqualf(t, utf8.RuneCountInString(line), maxDescriptionColumns,
+				"%s's description holds a line past %d columns: %q", described.Name(), maxDescriptionColumns, line)
+		}
+	}
+}
+
 // helpGoldenCase is one rendering with a committed golden: the args that produce
 // it, the file it is compared against, and which stream it must arrive on.
 type helpGoldenCase struct {
@@ -325,6 +346,8 @@ func helpGoldenCases() []helpGoldenCase {
 		{"compile misuse", []string{"compile"}, "compile-usage.txt", 2, true},
 		{"validate", []string{"help", "validate"}, "validate-help.txt", 0, false},
 		{"validate misuse", []string{"validate"}, "validate-usage.txt", 2, true},
+		{"generate", []string{"help", "generate"}, "generate-help.txt", 0, false},
+		{"generate misuse", []string{"generate"}, "generate-usage.txt", 2, true},
 	}
 }
 
@@ -353,10 +376,10 @@ func TestHelp_GoldenTableCoversEveryCommand(t *testing.T) {
 	}
 }
 
-// TestHelp_MatchesGolden pins every text the CLI renders. The two help texts
-// are the ones a user asks for; the two misuse texts are the ones a user gets
-// by accident, and nothing else holds their wording — the error line and the
-// hint that misuse prints to stderr could otherwise drift in silence.
+// TestHelp_MatchesGolden pins every text the CLI renders. The help texts are
+// the ones a user asks for; the misuse texts are the ones a user gets by
+// accident, and nothing else holds their wording — the error line and the hint
+// that misuse prints to stderr could otherwise drift in silence.
 //
 // The wantStderr column doubles as the stream-discipline assertion: help must
 // never reach stderr, misuse must never reach stdout, and whichever stream is

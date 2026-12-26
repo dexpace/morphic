@@ -4,6 +4,7 @@
 package triage_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -50,13 +51,15 @@ func TestDecode_RefusesWhatItCannotReadAsWritten(t *testing.T) {
 	for _, tc := range []struct {
 		name, text, want string
 	}{
-		{"a misspelt rule member", `{"rules": [{"code": "c", "severty": "info", "reason": "r"}]}`, "severty"},
-		{"a misspelt file member", `{"rule": []}`, "rule"},
+		{"a misspelt rule member", `{"rules": [{"code": "c", "severty": "info", "reason": "r"}]}`,
+			`triage: "/rules/0/severty": unknown member`},
+		{"a misspelt file member", `{"rule": []}`, `triage: "/rule": unknown member`},
 		{"a member given twice", `{"rules": [{"code": "c", "code": "d", "severity": "info", "reason": "r"}]}`,
-			"duplicate"},
+			`triage: "/rules/0/code": repeated member`},
 		{"null", `null`, "holds null"},
-		{"a list", `[]`, "triage:"},
-		{"no JSON", `rules: []`, "triage:"},
+		{"a list", `[]`, "triage: top-level value: want an object, got an array"},
+		{"no JSON", `rules: []`, "triage: top-level value: invalid JSON after byte 0: invalid character 'r'"},
+		{"a name of a mebibyte", `{"` + strings.Repeat("k", 1<<20) + `": 1}`, `triage: "…` + strings.Repeat("k", 63) + `": unknown member`},
 		{"bytes that are not UTF-8", "{\"rules\": [{\"code\": \"c\xff\", \"severity\": \"info\", \"reason\": \"r\"}]}",
 			"UTF-8"},
 		{"a rule no run can apply", `{"rules": [{"code": "c", "accept": true, "reason": "r"}]}`,

@@ -600,6 +600,8 @@ morphic/
 ├── barrier/                # Layer 0 — turns a panic in code the caller does not own into an error.
 ├── scratchstate/           # Layer 0 — scratch state both checkers read collection after collection.
 ├── pathfold/               # Layer 0 — the path fold, and what makes a path segment portable.
+├── pathquote/              # Layer 0 — a path or JSON pointer quoted for a message, keeping its tail.
+├── jsonerror/              # Layer 0 — an error of the JSON library, worded for whoever wrote the JSON.
 ├── stronglyconnected/      # Layer 0 — Tarjan's search for a directed graph's strongly connected components.
 ├── rfc3339/                # Layer 0 — the RFC 3339 time and date-time texts, read by their grammar.
 ├── ir/                     # Layer 0 — IR node types, IDs, shared traversals, editing, JSON round-trip.
@@ -618,13 +620,17 @@ morphic/
 │   │                       #             five layers (below): `git ls-files` lists them.
 │   ├── typespec/ smithy/ graphql/ asyncapi/ protobuf/ otp/   (future)
 ├── pass/                   # Layer 1 — IR passes: validate, names, dedup, filter, slice, overlay.
-├── emitters/               # Layer 2 — contract and registry; manifest/, naming/, options/, plan/, typemap/.
+├── emitters/               # Layer 2 — contract and registry; emittertest/, manifest/, naming/,
+│                           #           options/, plan/, typemap/.
 ├── engine/                 # Layer 3 — orchestration: detect format, run compiler, passes, emitters.
 │   ├── cache/              #           Keeps a run's entries on disk, and names the build.
 │   ├── reader/             #           Reads what a run's references name: disk, network or memory.
 │   ├── triage/             #           The rules a caller writes about a run's findings, and the findings as rated.
 │   ├── report/             #           Renders the findings, as text or a JSON report, and --explain.
-│   └── output/             #           Writes the IR document to a stream, or to a file atomically.
+│   ├── output/             #           Writes the IR document to a stream, or to a file atomically.
+│   ├── project/            #           The project a run generates from: each target's root and options.
+│   ├── emit/               #           The emit stage: each target configured, then run on one plan.
+│   └── artifacts/          #           A generation's writes and prunes, planned, then applied.
 ├── internal/archtest/      #           Layering, the recursion pin, reachability, call shape, caps (tooling).
 ├── internal/census/        #           Counts which IR facts a set of documents sets (tooling).
 ├── internal/conformance/   #           Holds each registered format to its matrix column (tooling, tests only).
@@ -664,21 +670,33 @@ Dependency rules, enforced by an architecture test as in oagen:
   grammar, no morphic concept in either, so they sit below `ir`, and every package that condenses
   a graph or reads such a text shares one copy of each.
 - `barrier` imports only the standard library, and sits below the packages that run code they do not
-  own behind it: `compilers`, which runs a compiler, `engine`, which runs a pass, and the OpenAPI
-  compiler's `diag`, behind which that compiler runs its parser, the JSONPath evaluator it applies
-  an overlay with and its own alias scan. No other package recovers a panic outside its tests, as
-  `.golangci.yml` enforces.
+  own behind it or quote its errors on one bounded line: `compilers`, which runs a compiler,
+  `emitters`, which runs a target, `engine`, which runs a pass or a cache store, `engine/artifacts`,
+  which quotes a manifest decode error with `barrier.Line`, and the OpenAPI compiler's `diag`,
+  behind which that compiler runs its parser, the JSONPath evaluator it applies an overlay with and
+  its own alias scan. No other package recovers a panic outside its tests, as `.golangci.yml`
+  enforces.
 - `scratchstate` imports only the standard library: the map `ir/irverify` and `pass` each empty
   between collections, one type rather than a copy in each, and no morphic concept, so it sits below
   `ir`.
 - `pathfold` imports `golang.org/x/text` alone: the fold a file system compares paths by and the
   rules of a portable segment, no morphic concept, so it sits beside `barrier`, below the engine,
   the contract (`emitters`), `emitters/naming` and `emitters/manifest`, which compare by it.
+  `pathquote` imports only the standard library: a path quoted for a message by its tail and
+  stripped from system errors, which `emitters`, `emitters/manifest`, `emitters/options`,
+  `engine/internal/atomicfile`, `engine/project`, `engine/artifacts`, `jsonerror` and the CLI
+  import. `jsonerror` imports `pathquote` alone: an error of the JSON library under a message
+  naming the place and the kind of value wanted in JSON's words, for `emitters/options`,
+  `emitters/manifest`, `engine/triage` and a compiler's options, whose text a user reads about JSON
+  they wrote, and for what fails to encode or decode JSON of Morphic's own, `emitters/plan`, the
+  engine, `engine/output` and `engine/report`, so that one fault reads alike on every run (INV7).
+  The library's own message names the Go type decoded into, quotes a member's name however long and
+  words one fault in two ways, one picked as a process starts.
 - `compilers/compile` imports only `ir`: it is below every compiler, not beside them.
 - `compilers/*` and `pass` import `ir` (and their own format libraries), and `pass` also
   `ir/irfacts` and `scratchstate` — never each other, never `emitters` or `engine`. A compiler also
-  names the contract package and `compilers/compile`; each is allowed in its own right, so no
-  sibling compiler rides in beside them.
+  names the contract package, `compilers/compile` and `jsonerror`; each is allowed in its own right,
+  so no sibling compiler rides in beside them.
 - A compiler's own `internal/` packages each carry their own allowlist rather than inheriting the
   compiler's. That is what keeps the ordering among them real: `diag` reaches only `ir` and
   `barrier`, and no lowering package may reach the compiler that calls it.
@@ -702,12 +720,15 @@ The engine owns every read, every write and every rendering for a person, so a s
 editor integration, an emitter driver, a test harness — reads, writes and reports exactly as the CLI
 does without importing it. It takes a spec file (`Run`), a spec held in memory beside documents on
 disk (`RunSpec`, for an edited buffer or a harness), sources already in memory (`RunSources`, which
-reads nothing else), or a document already compiled (`RunDocument`, which runs the passes alone).
-`engine/reader` reads what a source's references name, `engine/output` writes the document to a
-stream or replaces a file atomically, `engine/report` renders the findings and `--explain`,
-`engine/triage` rates the findings by a caller's rules (§4), and `engine/cache` keeps what a run
-compiled (§2.6). The CLI parses flags, picks the streams, cancels the run on SIGINT, SIGTERM or
-SIGHUP, and turns the run into an exit code.
+reads nothing else), or a document already compiled (`RunDocument`, which runs the passes over it
+and then judges and generates targets as `Run` does). `engine/reader` reads what a source's
+references name, `engine/output` writes the document to a stream or replaces a file atomically,
+`engine/report` renders the findings and `--explain`, `engine/triage` rates the findings by a
+caller's rules (§4), `engine/cache` keeps what a run compiled (§2.6), `engine/project` decodes and
+validates the project configuration, `engine/emit` configures and runs targets over the compiled
+document and shared plan, and `engine/artifacts` plans and applies each target's writes and prunes
+under its output root. The CLI parses flags, picks the streams, cancels the run on SIGINT, SIGTERM
+or SIGHUP, and turns the run into an exit code.
 
 The OpenAPI compiler's `internal/` packages sit in five layers, ordered by what a package knows of
 the source, least first, and a package may import its own layer and those below it. **Inference**
@@ -776,15 +797,22 @@ edited, as a line does not. The decisions it rests on:
 - *An acceptance names a place.* Accepting a code everywhere would be a blanket suppression, so an
   acceptance is keyed by code and place, the code-by-entity key the [prior art](./prior-art.md)
   takes for an approval.
-- *A rule that matches nothing is reported.* `Result.UnusedRules` lists it on a run that
-  produced a document, and the CLI names it: unless its pass is off, the finding it was written
-  for has gone, because the spec changed or a later build lowers the construct, and the rule
-  can go too. That is the decay an approval's expiry guards against, found by the run
-  itself; an expiry by date would make one run's verdict depend on the day it ran, and morphic
-  has no release a rule could name.
+- *A rule that matches nothing is reported.* `Result.UnusedRules` lists it on a run that ran all
+  that reports its code, so never one of a code only generating reports on a run that generated
+  nothing, nor one of a target's that did not run, or that an error stopped
+  ([triage](cli.md#triage)), and the CLI names it: unless its pass is off, the finding it was
+  written for has gone, because the spec changed or a later build lowers the construct, and the rule
+  can go too. That is the decay an approval's expiry guards against, found by the run itself; an
+  expiry by date would make one run's verdict depend on the day it ran, and morphic has no release a
+  rule could name.
 - *Rules are applied after the run, never stored.* `Result.Diagnostics` and the document keep the
   findings as their stages reported them, `Result.Findings` holds them as rated, and the cache keys
-  no rule, so a cached run is rated by the rules of the run it answers.
+  no rule, so a cached run is rated by the rules of the run it answers. The document keeps only the
+  findings its own stages reported, the compiler's and the passes', which lead `Result.Diagnostics`.
+  A run that generates adds what it reports after them there alone: the project's upgrade report,
+  each target's lifecycle warning and upgrade report, the plan's findings, each generation's and
+  each write plan's ([library](library.md#generating)). A document saved and run again through
+  `RunDocument` would otherwise carry one run's target and write findings into the next as its own.
 - *A rule cannot hide a broken stage.* A finding reported at a severity the IR does not declare
   fails the run with a Go error whatever a rule makes of it.
 - *No profile ships.* A profile of the codes whose findings change no lowering cannot be written

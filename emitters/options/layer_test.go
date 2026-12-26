@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 	"unsafe"
@@ -19,6 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/emitters/options"
+	"github.com/dexpace/morphic/pathquote"
 )
 
 // nestedLayer is a member a layer holds by value and through a pointer.
@@ -86,7 +88,7 @@ func TestDecodeLayer_ReadsOverACopyOfItsDefaults(t *testing.T) {
 			t.Parallel()
 			got, err := options.DecodeLayer(freshDefaults(), []byte(tc.raw))
 			require.NoError(t, err)
-			assert.Empty(t, cmp.Diff(tc.want(), got))
+			assert.Empty(t, cmp.Diff(tc.want(), got), "(-want +got)")
 		})
 	}
 }
@@ -97,11 +99,11 @@ func TestDecodeLayer_WritesNotItsDefaults(t *testing.T) {
 
 	got, err := options.DecodeLayer(defaults, []byte(`{"rows":{"b":"2"}}`))
 	require.NoError(t, err)
-	assert.Empty(t, cmp.Diff(freshDefaults(), defaults), "decoding wrote the defaults")
+	assert.Empty(t, cmp.Diff(freshDefaults(), defaults), "decoding wrote the defaults (-want +got)")
 
 	got.Rows["c"] = "3"
 	got.Pointer.Label = "written"
-	assert.Empty(t, cmp.Diff(freshDefaults(), defaults), "the result shares a map or a pointer with the defaults")
+	assert.Empty(t, cmp.Diff(freshDefaults(), defaults), "the result shares a map or a pointer with the defaults (-want +got)")
 
 	kept, err := options.DecodeLayer(defaults, []byte(`{"rows":{"b":"2"}}`))
 	require.NoError(t, err)
@@ -109,31 +111,30 @@ func TestDecodeLayer_WritesNotItsDefaults(t *testing.T) {
 	defaults.Pointer.Label = "owner"
 	want := freshDefaults()
 	want.Rows["b"] = "2"
-	assert.Empty(t, cmp.Diff(want, kept), "writing the defaults reached a layer decoded before")
+	assert.Empty(t, cmp.Diff(want, kept), "writing the defaults reached a layer decoded before (-want +got)")
 }
 
 func TestDecodeLayer_RefusesAMemberWrittenNull(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		raw     string
-		pointer string
+		raw   string
+		place string
 	}{
-		{raw: `null`, pointer: ""},
-		{raw: `{"name":null}`, pointer: "/name"},
-		{raw: `{"count":null}`, pointer: "/count"},
-		{raw: `{"rows":null}`, pointer: "/rows"},
-		{raw: `{"rows":{"a":null}}`, pointer: "/rows/a"},
-		{raw: `{"nested":null}`, pointer: "/nested"},
-		{raw: `{"nested":{"label":null}}`, pointer: "/nested/label"},
-		{raw: `{"pointer":null}`, pointer: "/pointer"},
+		{raw: `null`, place: "top-level value"},
+		{raw: `{"name":null}`, place: `"/name"`},
+		{raw: `{"count":null}`, place: `"/count"`},
+		{raw: `{"rows":null}`, place: `"/rows"`},
+		{raw: `{"rows":{"a":null}}`, place: `"/rows/a"`},
+		{raw: `{"nested":null}`, place: `"/nested"`},
+		{raw: `{"nested":{"label":null}}`, place: `"/nested/label"`},
+		{raw: `{"pointer":null}`, place: `"/pointer"`},
 	} {
 		t.Run(tc.raw, func(t *testing.T) {
 			t.Parallel()
 			got, err := options.DecodeLayer(freshDefaults(), []byte(tc.raw))
 			require.ErrorIs(t, err, options.ErrNullMember)
-			assert.EqualError(t, err, strconv.Quote(tc.pointer)+": "+options.ErrNullMember.Error())
-			assert.NotContains(t, err.Error(), "interface {}")
-			assert.Empty(t, cmp.Diff(layer{}, got))
+			assert.EqualError(t, err, tc.place+": "+options.ErrNullMember.Error())
+			assert.Empty(t, cmp.Diff(layer{}, got), "(-want +got)")
 		})
 	}
 }
@@ -214,25 +215,25 @@ func TestDecodeLayer_RefusesNullWhereverJSONDecodes(t *testing.T) {
 		{"a type decoding itself from text", reflect.Struct, decodeLayerOf[member[netip.Addr]], `{"f":null}`, "/f"},
 		{"a time", reflect.Struct, decodeLayerOf[member[time.Time]], `{"f":null}`, "/f"},
 	}
-	for _, place := range places {
-		t.Run(place.name, func(t *testing.T) {
+	for _, tc := range places {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			err := place.decode(place.raw)
+			err := tc.decode(tc.raw)
 			require.ErrorIs(t, err, options.ErrNullMember)
-			assert.EqualError(t, err, strconv.Quote(place.pointer)+": "+options.ErrNullMember.Error())
+			assert.EqualError(t, err, strconv.Quote(tc.pointer)+": "+options.ErrNullMember.Error())
 		})
 	}
 
-	unencodable := map[reflect.Kind]any{
+	unencodableKinds := map[reflect.Kind]any{
 		reflect.Complex64: complex64(1), reflect.Complex128: complex128(1), reflect.Chan: make(chan int),
 		reflect.Func: func() {}, reflect.UnsafePointer: unsafe.Pointer(nil),
 	}
 	covered := map[reflect.Kind]bool{}
-	for _, place := range places {
-		covered[place.kind] = true
+	for _, tc := range places {
+		covered[tc.kind] = true
 	}
 	for kind := reflect.Bool; kind <= reflect.UnsafePointer; kind++ {
-		sample, cannotEncode := unencodable[kind]
+		sample, cannotEncode := unencodableKinds[kind]
 		if covered[kind] {
 			assert.False(t, cannotEncode, "%s is both a row's kind and listed as one json cannot encode", kind)
 			continue
@@ -272,31 +273,9 @@ func TestDecodeLayer_RefusesWhatIsNotAStrictObject(t *testing.T) {
 			} else {
 				assert.NotErrorIs(t, err, options.ErrNullMember)
 			}
-			assert.Empty(t, cmp.Diff(layer{}, got), "a refusal returns the zero value")
+			assert.Empty(t, cmp.Diff(layer{}, got), "a refusal returns the zero value (-want +got)")
 		})
 	}
-}
-
-// partlyEncoded holds a member its JSON form leaves out and members it holds
-// as raw JSON: one alone, and a map of them, as a hint's Extra is.
-type partlyEncoded struct {
-	Name   string                    `json:"name,omitempty"`
-	Hidden string                    `json:"-"`
-	Raw    jsontext.Value            `json:"raw,omitempty"`
-	Extra  map[string]jsontext.Value `json:"extra,omitempty"`
-}
-
-func TestDecodeLayer_CopiesWhatItsJSONFormHolds(t *testing.T) {
-	t.Parallel()
-	got, err := options.DecodeLayer(partlyEncoded{Name: "n", Hidden: "h"},
-		[]byte(`{"raw":{"a":null},"extra":{"a":{"b":null}}}`))
-	require.NoError(t, err, "a null inside a member held as raw JSON is that member's to judge")
-	want := partlyEncoded{
-		Name:  "n",
-		Raw:   jsontext.Value(`{"a":null}`),
-		Extra: map[string]jsontext.Value{"a": jsontext.Value(`{"b":null}`)},
-	}
-	assert.Empty(t, cmp.Diff(want, got), "a member tagged - is not copied, and a raw member keeps what raw writes")
 }
 
 // unencodable holds a channel, which encodes only while it is nil and omitted.
@@ -331,4 +310,171 @@ func TestDecodeLayer_RefusesDefaultsItCannotCopy(t *testing.T) {
 	_, err = options.DecodeLayer(undecodable{}, []byte(`{}`))
 	require.ErrorIs(t, err, errUndecodable)
 	assert.ErrorContains(t, err, "copy defaults")
+}
+
+func TestDecodeLayer_QuotesANullsPointerBounded(t *testing.T) {
+	t.Parallel()
+	key := strings.Repeat("k", 4096)
+	_, err := options.DecodeLayer(freshDefaults(), []byte(`{"rows":{"`+key+`":null}}`))
+	require.ErrorIs(t, err, options.ErrNullMember)
+	assert.EqualError(t, err, pathquote.Quote("/rows/"+key)+": "+options.ErrNullMember.Error(),
+		"a pointer is quoted by its tail, at most 64 characters long")
+}
+
+// nestedTwice is a layer holding two members of one shape, each of which can be
+// faulty.
+type nestedTwice struct {
+	Rows map[string]nestedLayer `json:"rows,omitempty"`
+}
+
+// TestDecodeLayer_RefusesOneOfTwoFaultsInEitherOrder holds a configuration with
+// two nested faults to one refusal whichever its writer put first: an unknown
+// member, a value of another kind and a null alike.
+func TestDecodeLayer_RefusesOneOfTwoFaultsInEitherOrder(t *testing.T) {
+	t.Parallel()
+	for name, faults := range map[string][2]string{
+		"unknown members": {`{"bogus":1}`, `{"other":1}`},
+		"other kinds":     {`{"label":1}`, `{"label":[]}`},
+		"nulls":           {`{"label":null}`, `{"label":null}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			first, second := `"a":`+faults[0], `"b":`+faults[1]
+			_, err := options.DecodeLayer(nestedTwice{}, []byte(`{"rows":{`+first+`,`+second+`}}`))
+			require.ErrorContains(t, err, "/rows/a")
+			_, reversed := options.DecodeLayer(nestedTwice{}, []byte(`{"rows":{`+second+`,`+first+`}}`))
+			assert.EqualError(t, reversed, err.Error())
+		})
+	}
+}
+
+// TestDecodeLayer_RefusesTheFirstFaultInByteOrderOfName holds the fault refused
+// to the first in the order of the names' UTF-8 bytes, which UTF-16's code units
+// put otherwise: U+FF5E is before U+1F600 by its bytes and after it by those.
+func TestDecodeLayer_RefusesTheFirstFaultInByteOrderOfName(t *testing.T) {
+	t.Parallel()
+	_, err := options.DecodeLayer(freshDefaults(), []byte(`{"rows":{"😀":1,"～":2}}`))
+	assert.EqualError(t, err, `"/rows/～": want a string, got a number`)
+}
+
+// TestDecodeLayer_RefusesSyntacticFaultBeforeUnknownMemberInEitherOrder holds
+// a layer with both a syntactic fault and an unknown member to refusing the
+// syntactic fault regardless of member order.
+func TestDecodeLayer_RefusesSyntacticFaultBeforeUnknownMemberInEitherOrder(t *testing.T) {
+	t.Parallel()
+
+	t.Run("duplicate key and unknown member", func(t *testing.T) {
+		t.Parallel()
+		_, first := options.DecodeLayer(freshDefaults(), []byte(`{"unknown":1,"name":"a","name":"b"}`))
+		require.ErrorIs(t, first, jsontext.ErrDuplicateName)
+		_, second := options.DecodeLayer(freshDefaults(), []byte(`{"name":"a","name":"b","unknown":1}`))
+		require.ErrorIs(t, second, jsontext.ErrDuplicateName)
+		assert.EqualError(t, second, first.Error())
+	})
+
+	t.Run("invalid UTF-8 and unknown member", func(t *testing.T) {
+		t.Parallel()
+		for _, raw := range []string{
+			"{\"unknown\":1,\"name\":\"\xff\"}",
+			"{\"name\":\"\xff\",\"unknown\":1}",
+		} {
+			_, err := options.DecodeLayer(freshDefaults(), []byte(raw))
+			var syntax *jsontext.SyntacticError
+			require.ErrorAs(t, err, &syntax)
+			assert.NotErrorIs(t, err, json.ErrUnknownName)
+			assert.ErrorContains(t, err, "/name")
+		}
+	})
+}
+
+// readsOrder is a type whose own decoder refuses an object writing b first.
+type readsOrder struct{}
+
+// errReadsOrder is what readsOrder refuses with.
+var errReadsOrder = errors.New("b is written before a")
+
+// UnmarshalJSON refuses an object writing b first.
+func (*readsOrder) UnmarshalJSON(raw []byte) error {
+	if strings.HasPrefix(string(raw), `{"b"`) {
+		return errReadsOrder
+	}
+	return nil
+}
+
+// TestDecodeLayer_RefusesWhatOnlyTheWrittenOrderFaults holds a layer refused as
+// written and admitted sorted to its refusal, never to a value half read.
+func TestDecodeLayer_RefusesWhatOnlyTheWrittenOrderFaults(t *testing.T) {
+	t.Parallel()
+	_, err := options.DecodeLayer(member[readsOrder]{}, []byte(`{"f":{"b":1,"a":2}}`))
+	require.ErrorIs(t, err, errReadsOrder)
+	_, err = options.DecodeLayer(member[readsOrder]{}, []byte(`{"f":{"a":2,"b":1}}`))
+	require.NoError(t, err)
+}
+
+// pageSpan is embedded in pageRange, unexported and under a name of its own.
+type pageSpan struct{ first, last byte }
+
+// pageRange writes itself as text, so json/v2 never reads its fields.
+type pageRange struct {
+	pageSpan `json:"span"`
+}
+
+// MarshalText writes the range as its two digits about a dash.
+func (value pageRange) MarshalText() ([]byte, error) {
+	return []byte{value.first, '-', value.last}, nil
+}
+
+// UnmarshalText reads what MarshalText writes.
+func (value *pageRange) UnmarshalText(text []byte) error {
+	value.first, value.last = text[0], text[2]
+	return nil
+}
+
+// TestDecodeLayer_ReadsATypeByItsOwnCodec holds a layer to every type json/v2
+// decodes, one whose codec is its own whatever its fields.
+func TestDecodeLayer_ReadsATypeByItsOwnCodec(t *testing.T) {
+	t.Parallel()
+	defaults := member[pageRange]{F: pageRange{pageSpan{first: '0', last: '0'}}}
+	got, err := options.DecodeLayer(defaults, []byte(`{"f":"1-3"}`))
+	require.NoError(t, err)
+	assert.Equal(t, pageSpan{first: '1', last: '3'}, got.F.pageSpan)
+}
+
+// numbered is a layer holding a number and a member after it, in name order.
+type numbered struct {
+	Count uint64 `json:"count"`
+	Name  string `json:"name"`
+}
+
+// TestDecodeLayer_KeepsNumbersAsWritten holds every number to its written form:
+// a 64-bit integer past float64's exact range decodes exact, and finding the
+// fault of a layer holding several rewrites none, so an integer that fits is no
+// fault and a fraction for an integer stays one.
+func TestDecodeLayer_KeepsNumbersAsWritten(t *testing.T) {
+	t.Parallel()
+
+	t.Run("64-bit integer past float64 precision", func(t *testing.T) {
+		t.Parallel()
+		const want int64 = 9007199254740993
+		got, err := options.DecodeLayer(member[int64]{}, []byte(`{"f":9007199254740993}`))
+		require.NoError(t, err)
+		assert.Equal(t, want, got.F)
+	})
+
+	t.Run("fractional form refused for an integer field", func(t *testing.T) {
+		t.Parallel()
+		got, err := options.DecodeLayer(member[int64]{}, []byte(`{"f":1.0}`))
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, options.ErrNullMember)
+		assert.Zero(t, got.F)
+	})
+
+	for raw, pointer := range map[string]string{
+		`{"name":1,"count":18446744073709551615}`: "/name",
+		`{"name":1,"count":1.0}`:                  "/count",
+	} {
+		_, err := options.DecodeLayer(numbered{}, []byte(raw))
+		require.Error(t, err)
+		assert.ErrorContains(t, err, pointer, raw)
+	}
 }

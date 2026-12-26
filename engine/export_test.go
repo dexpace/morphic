@@ -4,8 +4,11 @@
 package engine
 
 import (
+	"context"
+
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/engine/cache"
+	"github.com/dexpace/morphic/engine/project"
 	"github.com/dexpace/morphic/engine/triage"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irverify"
@@ -26,8 +29,8 @@ var ErrSourceOutOfRange = errSourceOutOfRange
 // severity the IR does not define fails a run with.
 var ErrUnknownSeverity = errUnknownSeverity
 
-// MaxTriageBytes exposes the bound on a triage file.
-const MaxTriageBytes = maxTriageBytes
+// MaxConfigurationBytes exposes the bound on a triage file and a project file.
+const MaxConfigurationBytes = maxConfigurationBytes
 
 // ErrVersionChanged exposes the error a pass returning a document stamped with
 // another IR version fails a run with.
@@ -127,3 +130,22 @@ func Verdict(failOn FailOn, doc *ir.Document, findings []triage.Finding) (bool, 
 func ReadUnder(compileEngine *Engine, documentReader compilers.DocumentReader) {
 	compileEngine.under = documentReader
 }
+
+// ReadProjectLocatedBy is ReadProject locating path by locate.
+func ReadProjectLocatedBy(ctx context.Context, path string, locate func(string) (string, error)) (project.Project, []ir.Diagnostic, error) {
+	return readProject(ctx, path, locate)
+}
+
+// BuildIdentity exposes the rule a manifest's Emitter is spelt by.
+var BuildIdentity = buildIdentity
+
+// SetBuildIdentity makes compileEngine record identity as the build that
+// generated, so a test compares a manifest byte for byte.
+func SetBuildIdentity(compileEngine *Engine, identity string) { compileEngine.identity = identity }
+
+// ResolveSymlinks exposes how a run resolves an output root through symlinks
+// before checking for overlapping roots.
+var ResolveSymlinks = resolveSymlinks
+
+// MaxSymlinks exposes the symlink hop limit for output root resolution.
+const MaxSymlinks = maxSymlinks

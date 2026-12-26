@@ -2,10 +2,10 @@
 
 Package `emitters` is the Layer-2 contract, as package `compilers` is the compilers'. It imports
 `ir`, `ir/irfacts`, `ir/irverify`, which holds the findings a target returns
-([below](#the-checked-calls)), `barrier`, `pathfold`, the shared packages whose types its own
-declarations name (`plan`, `policy`, `hints`, `manifest`, `verify`) and `symbol`, which reads the
-key a span holds, never a compiler, never `engine`, never a target package, and no kernel package
-imports it (INV1; architecture.md §3). Enforced by the import-graph test ([package
+([below](#the-checked-calls)), `barrier`, `pathfold`, `pathquote`, the shared packages whose types
+its own declarations name (`plan`, `policy`, `hints`, `manifest`, `verify`) and `symbol`, which
+reads the key a span holds, never a compiler, never `engine`, never a target package, and no kernel
+package imports it (INV1; architecture.md §3). Enforced by the import-graph test ([package
 layout](../packages.md)).
 
 A target is two values. The `Emitter` is constant: the registry holds it under its key, read once
@@ -273,11 +273,14 @@ those bytes reaches the caller's. A panic in the target's `Configure` is a breac
 the target itself refuses is then the target's error, read before anything returned beside it and
 wrapped with its key (`emitters: configure go: …`) so no caller adds it; `errors.Is` and `errors.As`
 reach the target's error through the wrap, and no `Bound` and no diagnostic is returned. An error
-that carries `ErrContract` or `ErrUnknownTarget` under `errors.Is` is instead a breach, which names
-the sentinel and quotes the error's text, bounded, without wrapping it. Finding a sentinel runs the
-target's `Is` and `Unwrap`, and quoting an error that carries one runs its `Error`, behind the
-barrier, so a panic in either is a breach. Otherwise it holds the target to these duties, checked in
-this order, and refuses as a breach, with no `Bound` and no diagnostic, one it finds broken:
+that wraps more than 1,024 others, as one whose `Unwrap` returns itself does, or that carries
+`ErrContract` or `ErrUnknownTarget` under `errors.Is`, is instead a breach, which names the fault
+and quotes the error's text, bounded, without wrapping it. The errors wrapped are counted first,
+since `errors.Is` over a chain that never ends hangs or overflows the stack, which no barrier
+recovers. Finding either runs the target's `Is` and `Unwrap`, and quoting the error runs its
+`Error`, behind the barrier, so a panic in any is a breach. Otherwise it holds the target to these
+duties, checked in this order, and refuses as a breach, with no `Bound` and no diagnostic, one it
+finds broken:
 
 1. **A generator.** One returned with no error is not nil, nor a nil pointer, func or chan.
 2. **Findings.** They are copied before any is read, and the copy is what is checked and returned,
@@ -319,16 +322,16 @@ with a zero `Generation`, one it finds broken:
    rules](../emit/rules.md):
    - the path sorts at or after the one before it, by bytes;
    - `manifest.CheckPath` admits it: forward-slashed, clean, local by a rule that reads the string
-     alone and so answers alike on every host, naming a file, and neither the manifest's own nor
-     under it, by the fold;
+     alone and so answers alike on every host, naming a file, neither the manifest's own nor under
+     it, by the fold, and with no segment that folds to `manifest.TemporaryName`;
    - each of its segments is one `pathfold.Portable` admits, checked before the tree folds any of
-     them, though `manifest.CheckPath` has by then folded a first segment short enough to spell a
-     reserved name, whatever it holds, to compare it with those names;
+     them, though `manifest.CheckPath` has by then folded a first segment, and one that begins with
+     a dot, each short enough to spell a reserved name, whatever it holds, to compare it with those
+     names;
    - its segments take their place in one tree of the paths' segments, keyed by the path fold: each
      directory meets no file there and is spelled as the paths before spelled it, then the file's
-     own name is at most `manifest.MaxFileNameBytes`, 235 bytes, and folds as no file or directory
-     there. So no two paths are equal under the fold, none is a directory of another, and no
-     directory is spelled two ways.
+     own name folds as no file or directory there. So no two paths are equal under the fold, none is
+     a directory of another, and no directory is spelled two ways.
 2. **Headers**, over every artifact in order: each `Header` is one of the three placements, and the
    line it names holds the marker ([below](#the-generated-by-line)).
 3. **Findings.** On every call, not in a verified run alone, `irverify.VerifyFindings` runs its
@@ -344,9 +347,10 @@ with a zero `Generation`, one it finds broken:
    a warning, and the output carries an error diagnostic or that warning ([emit
    rules](../emit/rules.md)).
 
-A breach of a path or a header names the artifact by its index and quotes its path, and one of a
-rule over a single segment also quotes that segment on its own, since a 64-rune cut of a deep path
-drops its last segment: `emitters: generate go: artifact 1 path "a/b": segment 0 "a": a file "A" is
+A breach of a path or a header names the artifact by its index and quotes its path by its tail
+(whole up to 64 runes, else an ellipsis and its last 63), and one of a rule over a single segment
+also quotes that segment on its own, since a deep path is quoted by its tail alone, which drops
+leading segments: `emitters: generate go: artifact 1 path "a/b": segment 0 "a": a file "A" is
 there, where a directory must pass: emitter broke its contract`. The checks run in the order above,
 so each reads only what it relies on: the tree folds only segments `pathfold.Portable` admitted,
 since the fold reads a byte that is not UTF-8 as U+FFFD and so joins names no file system joins, and
@@ -382,9 +386,9 @@ func (p HeaderPlacement) Marked(content []byte) bool
 
 The first line is the bytes read before the first `\n`, or all of them where none is; the second is
 the bytes after that `\n`, to the next or to the end of those read, so a file of one line has none.
-`none`, and a value outside the three, is never marked. The write plan will call the same predicate
-on a file no manifest lists, reading no more of it than `MaxHeaderBytes` (#2246, [write /
-integrate](../write-integrate.md#a-file-is-judged-by-its-digest)), so what it reads of a file it
+`none`, and a value outside the three, is never marked. The write plan calls the same predicate on
+an untracked file, reading no more of it than `MaxHeaderBytes` ([write /
+integrate](../write-integrate.md#a-file-is-reconciled-by-its-digest)), so what it reads of a file it
 does not own is bounded. A checkout may move a marker within that read: a UTF-8 byte-order mark adds
 3 bytes before the first line, and `\r\n` line endings add 1, the `\r` ending the first line, before
 a marker on the second. So the checked call refuses a placement outside the three, the empty one
@@ -392,13 +396,13 @@ among them, then requires `none` or a line `Marked` finds marked within the firs
 less those 4 bytes, 1020 bytes: a marker it admits is one the write plan finds in a file a checkout
 gave a byte-order mark or `\r\n` line endings. A conversion that re-encodes the file or rewrites
 text before the marker, as git's `working-tree-encoding` and `ident` and a smudge filter can, may
-hide it, and the write plan then takes a file no manifest lists for one not its own, an error
+hide it, and the write plan then takes an untracked file for one not its own, an error
 `engine/artifact-would-overwrite`, and writes nothing. A breach names the artifact, its path and its
 placement and quotes the marker. 1024 bytes holds a shebang line, of which Linux reads at most 256
 bytes, and a comment line after it with room to spare; a target whose first line runs longer, as
 minified output may, places its marker first or nowhere. What a line holds beside the marker is not
 checked. A file with no marker is still the generation's own, by its digest ([write /
-integrate](../write-integrate.md#a-file-is-judged-by-its-digest)).
+integrate](../write-integrate.md#a-file-is-reconciled-by-its-digest)).
 
 ## The codes a target reports
 
@@ -497,11 +501,11 @@ the document, which determines it.
   on a file system that ignores case, as macOS's and Windows' do by default. So each label, in
   `Document.Versions` order, names its directory where that folds as no directory an earlier label
   took, and otherwise the label followed by `-` and the lowest number, `2` up, that does not: `v1`,
-  `V1` and `V1-2` write under `v1`, `V1-2` and `V1-2-2`. The manifest's three names are taken
-  before the first label, so a label `morphic.manifest.json` writes under `morphic.manifest.json-2`:
-  an artifact at any of them, or under one, is a breach of its target's ([emit
-  rules](../emit/rules.md)), and the label, which the document chose and no target, would else fail
-  every valid run that writes it. Every run reads `Document.Versions` whole,
+  `V1` and `V1-2` write under `v1`, `V1-2` and `V1-2-2`. The manifest's three names and
+  `manifest.TemporaryName` are taken before the first label, so a label `morphic.manifest.json`
+  writes under `morphic.manifest.json-2`: an artifact at any of them, or under one, is a breach of
+  its target's ([emit rules](../emit/rules.md)), and the label, which the document chose and no
+  target, would else fail every valid run that writes it. Every run reads `Document.Versions` whole,
   so each derives the same directories; a version added after the others moves none, and one removed
   can return a later label to its own name. A set of the folded directories taken, each base holding
   the next number to try, keeps this linear in the labels. Each directory so named, its suffix

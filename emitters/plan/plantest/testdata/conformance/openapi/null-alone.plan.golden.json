@@ -4,12 +4,28 @@
     "type/anonymous/components/schemas/Holder/properties/enumNull": {},
     "type/anonymous/components/schemas/Holder/properties/listed": {},
     "type/anonymous/components/schemas/Holder/properties/many": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Holder/properties/many",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/anonymous/components/schemas/Holder/properties/nullUnion": {},
     "type/anonymous/components/schemas/Holder/properties/onlyNull": {},
     "type/anonymous/components/schemas/Holder/properties/refNull": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Holder/properties/refNull",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/anonymous/components/schemas/Holder/properties/withProps": {},
     "type/openapi/components/schemas/Holder": {
@@ -49,9 +65,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }
