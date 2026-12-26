@@ -27,28 +27,30 @@ plants a list, and how a run is stopped before the next restore. Reading what a 
 ## Restore a planted worktree however its runner ends
 `restore-however-the-run-ends`
 
-- **Rule.** Restore with `git -C <dir> reset -q --hard && git -C <dir> clean -qfd`, which undoes a
-  `git mv` too, from a `finally` (in a shell, `trap '<restore>' EXIT`): an exception, a bound on the
-  runner's command or output it cannot decode then leaves no plant. Read that output as bytes or
-  with `errors="replace"`. Before each plant, and each other probe run in the worktree,
-  `git -C <dir> status --short` prints nothing, and a failed restore stops the loop.
-- **Why.** A runner restoring after its run planted in `barrier/text.go`, timed its `go test` out at
-  0.05 s and left the plant for the next probe run there (#2519).
-- **Probe.** A runner whose bounded command times out: restoring after the run,
-  `git -C <dir> status --short` names the planted file; restoring from a `finally`, nothing.
+- **Rule.** Restore with `git -C <dir> reset -q --hard && git -C <dir> clean -qffdx`, which undoes a
+  `git mv` and takes ignored files: in Python from a `finally`, beside a `TERM` and `HUP` handler
+  that raises, as either signal unhandled skips it; in a shell by `trap '<restore>' EXIT` under
+  `bash`, as `dash` runs none on a signal. Read a command's output as bytes or with
+  `errors="replace"`. Before each plant or other probe there,
+  `git -C <dir> status --short --ignored` prints nothing, and a failed restore stops the loop.
+- **Why.** A restore after the run left the plant for the next probe once `go test` timed out
+  (#2519), and an ignored leftover failed the next mutant's run (#2543).
+- **Probe.** Send a runner `TERM`, and let another's command time out: after each, that `status`
+  prints nothing.
 
-## Remove a throwaway worktree once restored, prune a gone one, and keep go's work beside it
+## Remove a throwaway worktree by its path, gone or not, and keep go's work beside it
 `remove-the-throwaway-worktree`
 
-- **Rule.** At the end, restore, then run `git worktree remove <dir>`, which refuses a worktree still
-  holding its plant (`--force` discards it). A worktree whose directory was deleted stays listed, as
-  `prunable`, until `git worktree prune`. A killed `go test` leaves its `go-build` work directory in
-  `TMPDIR`, so a run points `GOTMPDIR` beside the worktree, never inside it, and removes it.
-- **Why.** The rule said to remove the worktree and named no command, and a worktree deleted with
-  `rm -rf` stayed listed (#2470); timed-out runs left 28 MB in `TMPDIR` (#2543).
-- **Probe.** `git status --short` in your own tree lists only your changes,
-  `git worktree list` no longer names the throwaway, and `TMPDIR` holds no `go-build` directory
-  of the run's.
+- **Rule.** Restore, then `git worktree remove <dir>`, which refuses one still holding its plant
+  (`--force` discards it) and drops a `prunable` one, its directory gone; `--force` twice drops a
+  locked one, as a killed `git worktree add` leaves. Never run `git worktree prune`, which drops
+  every worktree whose directory is missing, as on an unmounted disk, index and `HEAD` too. A killed
+  `go test` leaves its `go-build` directory in `TMPDIR`: point `GOTMPDIR` beside the worktree, never
+  inside it, and remove it.
+- **Why.** A worktree deleted with `rm -rf` stayed listed (#2470); a prune lost another's index, and
+  timed-out runs left 28 MB in `TMPDIR` (#2543).
+- **Probe.** `git status --short` lists only your changes, `git worktree list` lacks the throwaway
+  alone, and `TMPDIR` holds no `go-build` directory of the run's.
 
 ## Plant a list of Go mutants with `scripts/plant.py`
 `plant-a-list-by-script`
