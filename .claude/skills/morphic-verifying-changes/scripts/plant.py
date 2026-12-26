@@ -61,7 +61,7 @@ import sys
 import tempfile
 import traceback
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 # The go settings a run keeps from the caller's: where things live and how modules are fetched.
@@ -189,8 +189,10 @@ def fetch_missing_blobs(root: Path, revision: str) -> str:
 
 @dataclass(frozen=True)
 class Git:
-    """git run with the caller's configuration set aside, bar the safe.directory values it carries."""
+    """git run with the caller's configuration set aside, bar the safe.directory values it carries,
+    and looking for no repository in ceiling or above it, where one is given."""
     safe: tuple[str, ...] = ()
+    ceiling: Path | None = None
 
     def command(self, *args: str) -> list[str]:
         settings = [f"core.attributesFile={os.devnull}", f"core.excludesFile={os.devnull}",
@@ -199,8 +201,10 @@ class Git:
 
     def __call__(self, root: Path, *args: str) -> str:
         """Run git in root; raise PlantError on failure."""
-        done = subprocess.run(self.command(*args), cwd=root, capture_output=True,
-                              env=git_environment())
+        environment = git_environment()
+        if self.ceiling is not None:
+            environment["GIT_CEILING_DIRECTORIES"] = str(self.ceiling)
+        done = subprocess.run(self.command(*args), cwd=root, capture_output=True, env=environment)
         if done.returncode != 0:
             error = done.stderr.decode(errors="replace").strip()
             raise PlantError(f"git {args[0]}: {error or f'exit {done.returncode}'}")
@@ -469,8 +473,11 @@ def plant_all(root: Path, revision: str, mutants: list[Mutant], options: argpars
         cache = Path(options.gocache).resolve() if options.gocache else Path(work) / "gocache"
         try:
             git(root, "worktree", "add", "--detach", "--quiet", str(tree), commit)
+            # A test can delete the worktree's .git file, and a restore would then reset and clean
+            # whatever repository TMPDIR lies in.
             run = Run(tree, cache, options.timeout, int(options.cache_limit * GIB),
-                      int(options.disk_floor * GIB), git, tester, notify=notify)
+                      int(options.disk_floor * GIB), replace(git, ceiling=tree.parent), tester,
+                      notify=notify)
             for mutant in mutants:
                 label, facts = run.plant(mutant, not options.no_confirm)
                 emit("\t".join((mutant.name, label, *facts)))

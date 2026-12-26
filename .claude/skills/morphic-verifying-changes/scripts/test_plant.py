@@ -884,6 +884,25 @@ class WorktreeTest(RepositoryTest):
             self.survivors(self.root, tester)
         self.assert_left_clean()
 
+    def test_a_restore_reaches_no_repository_the_worktree_lies_in(self):
+        # Without its .git file, a git in the worktree would look for a repository above it.
+        outer = Path(self.work.name) / "outer"
+        outer.mkdir()
+        git(outer, "init", "-q")
+        (outer / "work.txt").write_text("staged\n")
+        git(outer, "add", "work.txt")
+        (outer / "work.txt").write_text("not staged\n")
+
+        def tester(tree, *given):
+            (tree / ".git").unlink()
+            return plant.Outcome(0, b"")
+
+        with mock.patch.object(tempfile, "tempdir", str(outer)), \
+                self.assertRaisesRegex(plant.PlantError, "not a git repository"):
+            self.survivors(self.root, tester)
+        self.assertEqual((outer / "work.txt").read_text(), "not staged\n")
+        self.assert_left_clean()
+
     def test_a_worktree_git_was_killed_adding_is_removed(self):
         # The filter kills git worktree add, its own git's parent, which leaves the worktree locked,
         # and its own git, which would go on writing it.
