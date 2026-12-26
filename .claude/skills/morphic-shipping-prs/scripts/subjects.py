@@ -100,11 +100,13 @@ def git_command(*args: str) -> list[str]:
 
 
 def git_environment() -> dict[str, str]:
-    """The environment git runs in: the caller's with every GIT_ variable dropped and the user's
-    and the system's configuration set aside, so only the repository's own applies."""
+    """The environment git runs in: the caller's with every GIT_ variable dropped, and the user's
+    and the system's configuration and the system's attributes file set aside, so only the
+    repository's own applies."""
     environment = {name: value for name, value in os.environ.items()
                    if not name.startswith("GIT_")}
-    environment.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    environment.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
+                       GIT_ATTR_NOSYSTEM="1")
     return environment
 
 

@@ -1192,6 +1192,14 @@ class IsolationTest(unittest.TestCase):
             with self.subTest(row=row), mock.patch.dict(os.environ, environment):
                 self.assertEqual(skills_lint.go_sources(self.root), alone)
 
+    def test_git_reads_no_attributes_file_of_the_systems(self):
+        environment = skills_lint.git_environment()
+        self.assertEqual(environment["GIT_ATTR_NOSYSTEM"], "1")
+        # git names the file it would read, and fails where it reads none.
+        named = subprocess.run(["git", "var", "GIT_ATTR_SYSTEM"], capture_output=True, text=True,
+                               env=environment)
+        self.assertNotEqual(named.returncode, 0, named.stdout)
+
     def test_safe_directories_are_read_in_scope_order_byte_for_byte(self):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)
