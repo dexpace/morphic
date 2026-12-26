@@ -28,16 +28,16 @@ plants a list, and how a run is stopped before the next restore. Reading what a 
 `restore-however-the-run-ends`
 
 - **Rule.** Stop the run (`references/plant-worktrees.md#stop-a-plant-run`), then restore with
-  `git -C <dir> checkout -qf --detach <its-commit> && git -C <dir> clean -qffdx`, which undoes a
-  `git mv` or a commit and takes ignored files: in Python from a `finally`, beside a `TERM`, `HUP`
-  and `INT` handler that ignores all three, then raises, as the first two unhandled skip it; in
-  `bash`, not `dash`, by `trap 'trap "" INT TERM HUP; <restore>' EXIT`. Read output as bytes or with
+  `git -C <dir> checkout -qf --detach <its-commit> && git -C <dir> clean -qffdx`, undoing a `git mv`
+  or commit and taking ignored files: in Python from a `finally`, beside a `TERM`, `HUP` and `INT`
+  handler ignoring all three, then raising, as the first two unhandled skip it; in `bash`, not
+  `dash`, by `trap 'trap "" INT TERM HUP; <restore>' EXIT`. Read output as bytes or with
   `errors="replace"`. Before each plant or probe, `git -C <dir> status --short --ignored` prints
-  nothing; a failed restore stops the loop.
-- **Why.** A restore after the run left the plant once `go test` timed out (#2519); an ignored leftover
-  failed the next run (#2543).
-- **Probe.** Send a runner `TERM`, and let another's command time out: after each, that `status`
-  prints nothing.
+  nothing, as stops milliseconds apart can cut one short; a failed restore ends the loop.
+- **Why.** A restore after the run left a timed-out plant (#2519); an ignored leftover failed the
+  next run (#2543).
+- **Probe.** Send a runner `TERM`, and let another's command time out: each leaves that
+  `status` empty.
 
 ## Remove a throwaway worktree by its path, gone or not, and keep go's work beside it
 `remove-the-throwaway-worktree`

@@ -80,6 +80,26 @@ func TestTold(t *testing.T) {
 """
 
 
+def setUpModule() -> None:
+    """Let through each stop the caller ignores, as nohup does a HUP and a shell a background job's
+    INT: plant.py keeps an ignored stop ignored, and the tests below send it each."""
+    for signum in plant.STOP_SIGNALS:
+        if signal.getsignal(signum) is signal.SIG_IGN:
+            signal.signal(signum, signal.SIG_DFL)
+            unittest.addModuleCleanup(signal.signal, signum, signal.SIG_IGN)
+
+
+def end(runner: subprocess.Popen) -> None:
+    """Stop a runner a failing test left at work, so that it ends its go test and removes its
+    worktree; one that ended already is left alone."""
+    runner.terminate()
+    try:
+        runner.wait(30)
+    except subprocess.TimeoutExpired:
+        runner.kill()
+        runner.wait()
+
+
 def git(root: Path, *args: str) -> str:
     return subprocess.run(["git", *IDENTITY, *args], cwd=root, check=True, capture_output=True,
                           text=True).stdout
@@ -678,6 +698,7 @@ class SignalTest(Fixture):
             [sys.executable, str(Path(plant.__file__)), "--no-confirm", "--gocache", str(self.cache),
              str(listing)], cwd=self.root, env=dict(os.environ, TMPDIR=str(temporary)),
             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.addCleanup(end, runner)
         planted = re.compile(r"return 2")
         deadline = time.monotonic() + 90
         while time.monotonic() < deadline:
