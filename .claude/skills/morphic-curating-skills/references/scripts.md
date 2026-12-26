@@ -21,12 +21,12 @@ how small it stays (`references/scripts.md#probe-command-short-script-small`).
 `git-and-go-in-isolation`
 
 - **Rule.** A script's git runs without the caller's `GIT_*` variables, with
-  `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`, the caller's `safe.directory` by `-c`,
-  and `core.attributesFile` or `core.excludesFile` at `/dev/null` where a command reads it, as git
-  reads XDG files unset. It reads plumbing over porcelain and `git archive`, passes `-l0`,
-  `--text` and `--indent-heuristic` against the repository's own, runs go with `GOENV=off`,
-  building with `-buildvcs=false`, and first fetches a partial clone's blobs
-  (`references/scripts.md#partial-clone-blobs-fetched-first`). Its test holds its output alike under
+  `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_ATTR_NOSYSTEM=1`, the caller's
+  `safe.directory` by `-c`, and `core.attributesFile` or `core.excludesFile` at `/dev/null` where a
+  command reads it, as git reads XDG files unset. It reads plumbing over porcelain and
+  `git archive`, passes `-l0`, `--text` and `--indent-heuristic` against the repository's own, runs
+  go with `GOENV=off`, building with `-buildvcs=false`, and first fetches a partial clone's blobs
+  (`references/scripts.md#partial-clone-blobs-fetched-first`). Its test holds output alike under
   every key `git help --config` lists, each configuration file and variable.
 - **Why.** `.claude/skills/morphic-designing-code/scripts/declarations.py`'s added lines moved
   under `diff.interHunkContext`, and its renames dropped under `diff.renameLimit=1` (#2560);
