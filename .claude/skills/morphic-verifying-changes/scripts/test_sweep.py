@@ -822,6 +822,8 @@ class MainTest(unittest.TestCase):
         exports = BUILDING_GO.replace("while", 'case "$PWD" in */base-src) grep -c "at base" a.txt '
                                       "b.txt c.txt >&2 || exit 1;; esac\nwhile", 1)
         for settings, want in (({**reached, "GIT_CONFIG_GLOBAL": os.devnull}, 2), (reached, 0)):
+            # GIT_CONFIG names a file git config alone reads, which would hide the partial clone.
+            settings = {**settings, "GIT_CONFIG": os.devnull}
             with self.subTest(want=want), unittest.mock.patch.dict(os.environ, settings):
                 requests.write_text("")
                 code, out = self.sweep(exports, "-b", "HEAD^", str(self.specs))

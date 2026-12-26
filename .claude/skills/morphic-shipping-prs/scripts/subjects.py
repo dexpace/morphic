@@ -75,9 +75,12 @@ SAFE_SCOPES = (b"system", b"global", b"command")
 def safe_directories() -> tuple[str, ...]:
     """The safe.directory values the caller's own git honours, which git_environment sets aside:
     its system, global and command scopes in the order git reads them, an empty value emptying the
-    list, each value byte for byte; a repository's own value, which git ignores, is skipped."""
+    list, each value byte for byte; a repository's own value, which git ignores, is skipped.
+    GIT_CONFIG, the one file git config alone would read, is dropped."""
     done = subprocess.run(["git", "config", "--show-scope", "-z", "--get-all", "safe.directory"],
-                          cwd=os.path.abspath(os.sep), capture_output=True)
+                          cwd=os.path.abspath(os.sep), capture_output=True,
+                          env={name: value for name, value in os.environ.items()
+                               if name != "GIT_CONFIG"})
     fields = done.stdout.split(b"\0")
     values: list[str] = []
     for scope, value in zip(fields[0::2], fields[1::2]):

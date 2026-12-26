@@ -1199,6 +1199,7 @@ class IsolationTest(unittest.TestCase):
         settings.write_bytes(b"[safe]\n\tdirectory = /a\n\tdirectory =\n\tdirectory = /b\n")
         unusual = os.fsdecode(b"/caf\xe9")
         environment = {"GIT_CONFIG_GLOBAL": str(settings), "GIT_CONFIG_NOSYSTEM": "1",
+                       "GIT_CONFIG": os.devnull,
                        "GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "safe.directory",
                        "GIT_CONFIG_VALUE_0": "/c", "GIT_CONFIG_KEY_1": "safe.directory",
                        "GIT_CONFIG_VALUE_1": unusual}
@@ -1229,8 +1230,10 @@ COPIES = {"morphic-designing-code/scripts/declarations.py": GIT_HELPERS + GO_HEL
 BLOB_HELPERS = ("batch_contents", "inside")
 BLOB_COPIES = ("morphic-designing-code/scripts/declarations.py",
                "morphic-verifying-changes/scripts/sweep.py")
-# What a script reading or checking out a revision fetches a partial clone's missing blobs with.
+# What a script reading or checking out a revision fetches a partial clone's missing blobs with,
+# and the scripts holding a copy.
 FETCH_HELPERS = ("GIT_PLACES", "fetch_missing_blobs")
+FETCH_COPIES = (*BLOB_COPIES, "morphic-verifying-changes/scripts/plant.py")
 
 
 def definitions(path: Path) -> dict[str, str]:
@@ -1283,8 +1286,8 @@ class HelperCopiesTest(unittest.TestCase):
                   if not path.name.startswith("test_")}
         holding = {path: copy for path, copy in copies.items()
                    if any(name in copy for name in FETCH_HELPERS)}
-        self.assertLessEqual(set(BLOB_COPIES), set(holding), "one reading blobs lacks it")
-        first = holding[BLOB_COPIES[0]]
+        self.assertEqual(sorted(holding), sorted(FETCH_COPIES), "FETCH_COPIES names each copy")
+        first = holding[FETCH_COPIES[0]]
         for path, copy in sorted(holding.items()):
             for name in FETCH_HELPERS:
                 with self.subTest(script=path, helper=name):
