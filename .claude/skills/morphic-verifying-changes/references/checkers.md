@@ -23,16 +23,17 @@ own verifier and codecs are in
 ## Key a write check on every way Go writes a variable
 `every-write-form`
 
-- **Rule.** A check for writes keys on each of these, through any selector base or parentheses: an
-  assignment's left side, compound ones included; `++` and `--`; a `range` clause's `=`, key and
-  value; an address taken: `&`, an array sliced, a pointer-receiver method called or taken as a
-  value; the first argument of `append`, `clear`, `close`, `copy` and `delete`; and a channel send
-  or receive, a channel's `range` included. Read a set the language declares from it: each builtin
-  `types.Universe` declares, each operator `go/token` gives precedence 4 or 5.
-- **Why.** At #2559's `412615ae`, a walk for writes to package-level variables missed six:
-  `append`, `close`, a sliced array and three channel operations (#2578).
-- **Probe.** Planted alone in a scratch package declaring an array and a channel, each form draws
-  one write from the check.
+- **Rule.** A write check keys on each of these, through a selector, index, slice, dereference,
+  parentheses or package-qualified name: an assignment's left side, compound included; `++` and
+  `--`; a `range` clause's `=`, key and value; an address taken: `&`, an array sliced (its type
+  literal or defined), a pointer-receiver method called or taken as a value (its receiver aliased
+  too); the first argument of `append`, `clear`, `close`, `copy` and `delete`, spelled `(copy)` too;
+  and a channel's send, receive or `range`. Read a set the language declares from it:
+  `types.Universe`'s builtins, `go/token`'s operators of precedence 4 or 5.
+- **Why.** At #2559's `412615ae`, a walk for package-variable writes missed `append`, `close`, a
+  sliced array and three channel operations (#2578).
+- **Probe.** Planted alone in a scratch package declaring an array and a channel, each draws one
+  write.
 
 ## Plant each form by each route a check follows to it
 `plant-each-form-by-each-route`
