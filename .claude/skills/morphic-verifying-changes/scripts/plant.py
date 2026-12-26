@@ -20,11 +20,12 @@ before each plant the tree is checked clean, ignored files included, after it th
 one file changed, and the tree is restored whatever the run does. A TERM, HUP or INT ends the run,
 its go test's process group killed and the worktree removed; one arriving while git or a check is at
 work on the worktree waits for the next go test, or the end, and one ignored from the start, as
-nohup leaves a HUP, ends nothing. Each go test runs with -count=1 -vet=off -timeout=0, so --timeout
-is its one bound unless args hold a -timeout, a GOCACHE of its own (cleaned past --cache-limit), its
-work directory beside the worktree and removed after it, and stops below --disk-floor of free disk,
---timeout from a millisecond to two weeks and each GiB bound from a byte to 8 EiB. git and go run
-with the caller's configuration and environment set aside, as
+nohup leaves a HUP, ends nothing. Each go test runs with -count=1 -vet=off, a -timeout a minute past
+--timeout unless args hold one, so --timeout ends it first, a GOCACHE of its own (cleaned past
+--cache-limit) and its work directory beside the worktree; as it ends, that directory is removed and
+what its process group still runs is killed. The run stops where the worktree's or the cache's file
+system has less than --disk-floor free. --timeout is a millisecond to two weeks and each GiB bound a
+byte to 8 EiB. git and go run with the caller's configuration and environment set aside, as
 .claude/skills/morphic-curating-skills/references/scripts.md asks, bar two things of git's: the
 safe.directory values of the caller's system, global and command scopes, carried through so a
 repository its git reads is read, and the fetch, made with all the caller's settings before the
@@ -76,8 +77,8 @@ FAILED_TEST = re.compile(rb"^\s*--- FAIL: (\S+)", re.M)
 BUILD_FAILED = re.compile(rb"\[(build|setup) failed\]")
 PASSED_PACKAGE = re.compile(rb"^ok\s+\S+\s+(?!.*\[no tests to run\])", re.M)
 GIB = 1 << 30
-# The longest --timeout, two weeks: go test's output is read through poll, which waits at most
-# 2**31 - 1 milliseconds, about 24.8 days, and refuses a longer wait with an OverflowError.
+# The longest --timeout, two weeks: longer than any run, and short of the 292 years go's -timeout,
+# a count of nanoseconds in 64 bits, takes.
 MAX_TIMEOUT = 14 * 24 * 60 * 60
 # The largest GiB bound, 8 EiB or 2**63 bytes: no file system counts more, its sizes being signed
 # 64-bit numbers.
@@ -104,7 +105,7 @@ class Mutant:
 
 @dataclass
 class Outcome:
-    status: int | None  # None where the run passed its timeout, its output unread
+    status: int | None  # None where the run passed its timeout
     output: bytes
 
 
@@ -227,8 +228,7 @@ def signal_mask(how: int) -> Iterator[None]:
 
 
 def kill_group(process: subprocess.Popen) -> None:
-    """Kill process's whole group, and wait for process alone: one that left the group may hold
-    its output open."""
+    """Kill what still runs of process's whole group, and wait for process."""
     with process:
         try:
             os.killpg(process.pid, signal.SIGKILL)
@@ -237,36 +237,38 @@ def kill_group(process: subprocess.Popen) -> None:
 
 
 def go_test(tree: Path, cache: Path, args: list[str], packages: list[str], timeout: float) -> Outcome:
-    """Run go test in tree, killing its whole process group past timeout or on any exception, a
-    signal's SystemExit and an INT's KeyboardInterrupt among them, before it goes on. Called with
-    the signals that stop a run blocked, it lets them through only while it waits, so none falls
-    between go's start and the kill. go's work directory (GOTMPDIR) is beside the tree and removed
-    after each run, as a killed go test leaves its own behind."""
-    # -timeout=0 leaves timeout the one bound: go would end a test binary at 10 minutes of its own.
-    command = ["go", "test", "-count=1", "-vet=off", "-timeout=0", *args, *packages]
+    """Run go test in tree until it ends or passes timeout, then kill whatever its process group
+    still runs, as a test can leave a process writing into the tree; so too on any exception, a
+    signal's SystemExit and an INT's KeyboardInterrupt among them. Called with the signals that stop
+    a run blocked, it lets them through only while it waits, so none falls between go's start and
+    the kill. go's output goes to a file, which such a process holds open without holding up the
+    wait. go's work directory (GOTMPDIR) is beside the tree and removed after each run, as a killed
+    go test leaves its own behind."""
+    # Past timeout, so go's own limit, 10 minutes unless told, never comes first. Under 0, none, go
+    # waits without end for output a test's leftover process holds open, and else for a tenth of the
+    # limit, 5 seconds at least.
+    limit = f"-timeout={int(timeout) + 60}s"
+    command = ["go", "test", "-count=1", "-vet=off", limit, *args, *packages]
     scratch = tree.parent / "gotmp"
     scratch.mkdir(exist_ok=True)
     process = None
-    try:
-        # The child takes the mask off again, as a test may signal itself or a command it starts.
-        process = subprocess.Popen(command, cwd=tree,
-                                   env={**go_cache_environment(cache), "GOTMPDIR": str(scratch)},
-                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                   start_new_session=True,
-                                   preexec_fn=lambda: signal.pthread_sigmask(signal.SIG_UNBLOCK,
-                                                                             STOP_SIGNALS))
-        with signal_mask(signal.SIG_UNBLOCK):
-            output, _ = process.communicate(timeout=timeout)
-        return Outcome(process.returncode, output)
-    except subprocess.TimeoutExpired:
-        kill_group(process)
-        return Outcome(None, b"")
-    except BaseException:
-        if process is not None:
-            kill_group(process)
-        raise
-    finally:
-        shutil.rmtree(scratch, ignore_errors=True)
+    with tempfile.TemporaryFile() as output:
+        try:
+            # The child lifts the mask again, as a test may signal itself or a command it starts.
+            process = subprocess.Popen(
+                command, cwd=tree, env={**go_cache_environment(cache), "GOTMPDIR": str(scratch)},
+                stdout=output, stderr=subprocess.STDOUT, start_new_session=True,
+                preexec_fn=lambda: signal.pthread_sigmask(signal.SIG_UNBLOCK, STOP_SIGNALS))
+            with signal_mask(signal.SIG_UNBLOCK):
+                status = process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            status = None
+        finally:
+            if process is not None:
+                kill_group(process)
+            shutil.rmtree(scratch, ignore_errors=True)
+        output.seek(0)
+        return Outcome(status, output.read())
 
 
 def read_run(outcome: Outcome) -> tuple[str, list[str]]:
@@ -354,12 +356,14 @@ class Run:
     notify: Callable[[str], None] = lambda line: None
 
     def guard_disk(self) -> None:
-        """Clean the cache past its limit, and stop below the disk floor."""
-        used = sum(f.stat().st_size for f in self.cache.rglob("*") if f.is_file()) if self.cache.exists() else 0
+        """Make the cache where it is missing, clean it past its limit, and stop where its file
+        system or the tree's is below the disk floor."""
+        self.cache.mkdir(parents=True, exist_ok=True)
+        used = sum(f.stat().st_size for f in self.cache.rglob("*") if f.is_file())
         if used > self.cache_limit:
             subprocess.run(["go", "clean", "-cache"], cwd=self.tree,
                            env=go_cache_environment(self.cache), capture_output=True)
-        if shutil.disk_usage(self.tree).free < self.disk_floor:
+        if min(shutil.disk_usage(each).free for each in (self.tree, self.cache)) < self.disk_floor:
             raise PlantError(f"less than {self.disk_floor / GIB:g} GiB of disk free")
 
     def test(self, args: list[str], packages: list[str]) -> Outcome:

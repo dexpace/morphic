@@ -119,6 +119,14 @@ def listed(text: str) -> bool:
     return any(text in line and not line.lstrip().startswith("Z") for line in table.splitlines())
 
 
+def ended(text: str) -> bool:
+    """Whether each live process holding text in its arguments ends within a few seconds."""
+    deadline = time.monotonic() + 5
+    while listed(text) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    return not listed(text)
+
+
 class RepositoryTest(unittest.TestCase):
     """A repository of FILES per test."""
 
@@ -417,6 +425,16 @@ class PlantTest(Fixture):
             with self.assertRaisesRegex(plant.PlantError, "disk free"):
                 run.guard_disk()
 
+    def test_the_disk_floor_holds_the_tree_and_the_cache_each_on_its_own_disk(self):
+        run = plant.Run(self.root, Path(self.work.name) / "disk" / "cache", 60.0, 1 << 40, plant.GIB)
+        for full in (run.tree, run.cache):
+            def usage(path):
+                return mock.Mock(free=0 if path == full else plant.GIB)
+
+            with self.subTest(full=full), mock.patch.object(plant.shutil, "disk_usage", usage), \
+                    self.assertRaisesRegex(plant.PlantError, "disk free"):
+                run.guard_disk()
+
     def test_the_disk_floor_is_named_as_given(self):
         # The floor is held in bytes; its message names the GiB it was given, not a whole part.
         run = plant.Run(self.root, self.cache, 60.0, 1 << 40, int(9.67 * plant.GIB))
@@ -590,24 +608,25 @@ SLOWTEST = ("package {name}\n\nimport (\n\t\"testing\"\n\t\"time\"\n)\n\n"
             "\t}}\n}}\n")
 
 
-# A test failing where go bounds its binary, naming the bound.
+# A test naming the bound go puts on its binary.
 LIMITTEST = ("package limit\n\nimport (\n\t\"flag\"\n\t\"testing\"\n)\n\n"
              "func TestLimit(t *testing.T) {\n"
-             "\tif limit := flag.Lookup(\"test.timeout\").Value.String(); limit != \"0s\" {\n"
-             "\t\tt.Fatal(\"bounded at \" + limit)\n\t}\n}\n")
+             "\tt.Fatal(\"bounded at\", flag.Lookup(\"test.timeout\").Value)\n}\n")
 
 
 class GoTest(Fixture):
-    """What go_test hands go: a work directory outside the tree a run plants in, and no bound of
-    go's own on a test binary, bar one args give."""
+    """What go_test hands go: a work directory outside the tree a run plants in, and a bound of go's
+    own on a test binary past the run's."""
 
-    def test_go_bounds_a_test_binary_only_where_args_do(self):
-        # go's own limit, 10 minutes, would end a run whose --timeout is longer, naming no test.
+    def test_go_bounds_a_test_binary_past_the_runs_timeout_unless_args_do(self):
+        # go's own limit, 10 minutes, would end a run whose --timeout is longer, naming no test, and
+        # none at all would leave go waiting on whatever holds a test's output open.
         tree = repository(Path(self.work.name) / "limit", {"limit/limit_test.go": LIMITTEST})
-        outcome = plant.go_test(tree, self.cache, [], ["./..."], 60.0)
-        self.assertEqual(outcome.status, 0, outcome.output.decode(errors="replace"))
-        outcome = plant.go_test(tree, self.cache, ["-timeout", "30s"], ["./..."], 60.0)
-        self.assertIn(b"bounded at 30s", outcome.output)
+        for args, timeout, bound in (([], 60.0, b"2m0s"), ([], plant.MAX_TIMEOUT, b"336h1m0s"),
+                                     (["-timeout", "30s"], 60.0, b"30s")):
+            with self.subTest(args=args, timeout=timeout):
+                outcome = plant.go_test(tree, self.cache, args, ["./..."], timeout)
+                self.assertIn(b"bounded at " + bound + b"\n", outcome.output)
 
     def test_go_test_puts_its_work_directory_outside_the_tree(self):
         tree = repository(Path(self.work.name) / "w", {"w/w_test.go": WORKTEST})
@@ -829,6 +848,19 @@ class StopTest(RepositoryTest):
         self.assertEqual(runner.returncode, 2)
         self.assertIn("clean tree's run of ./p: timed out", err)
         self.assert_nothing_left()
+
+    def test_a_process_a_test_leaves_is_killed_as_its_run_ends(self):
+        # It would write into the tree under the next mutant, and one holding go's output open would
+        # hold the run to its timeout, its failure unread.
+        for row, output in (("holds go's output", ""), ("writes elsewhere", ">/dev/null 2>&1")):
+            script(self.bin / "go",
+                   f"while [ -d {self.folder} ]; do touch late.txt; sleep 0.05; done {output} &",
+                   "echo '--- FAIL: TestA (0.00s)'", "exit 1")
+            with self.subTest(row=row), mock.patch.dict(os.environ, self.environment()):
+                outcome = plant.go_test(self.root, self.folder / "cache", [], ["./p"], 10.0)
+                self.assertEqual((outcome.status, outcome.output),
+                                 (1, b"--- FAIL: TestA (0.00s)\n"))
+                self.assertTrue(ended(str(self.bin / "go")), "the process outlived the run")
 
     def test_a_hup_ignored_from_the_start_ends_nothing(self):
         runner = self.start(before=("nohup",))
@@ -1060,9 +1092,7 @@ def running(pid: int) -> bool:
 
 class TimeoutTest(unittest.TestCase):
     def test_a_run_past_its_timeout_leaves_no_process_of_its_group(self):
-        # go test's test binary writes to go, not to this pipe, so it outlives a kill of go alone:
-        # the fake go's child stands for it, its output sent elsewhere, and the fake itself holds
-        # the pipe, so a kill of it alone ends the read at once.
+        # go test's test binary outlives a kill of go alone: the fake go's child stands for it.
         if not Path("/proc/self/stat").exists():
             self.skipTest("reads processes from /proc")
         # Both outlive the test by far, so only a kill ends them: a go_test that waited the run out
@@ -1103,25 +1133,6 @@ class TimeoutTest(unittest.TestCase):
         while running(pid) and time.monotonic() < deadline:
             time.sleep(0.05)
         self.assertFalse(running(pid), "a process of the timed-out run's group is still alive")
-
-    def test_go_test_waits_the_longest_timeout_and_poll_refuses_one_past_its_own(self):
-        # MAX_TIMEOUT is a wait go_test holds, and poll's own limit, 2**31 - 1 milliseconds, is
-        # real: a timeout a minute past it, which no time elapsed in the call brings back under
-        # it, raises where the run reads go test's output.
-        folder = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, folder)
-        go = folder / "bin" / "go"
-        go.parent.mkdir()
-        go.write_text("#!/bin/sh\necho ok\n")
-        go.chmod(0o755)
-        (folder / "tree").mkdir()
-        with mock.patch.dict(os.environ, {"PATH": f"{go.parent}{os.pathsep}{os.environ['PATH']}"}):
-            outcome = plant.go_test(folder / "tree", folder / "cache", [], ["./..."],
-                                    plant.MAX_TIMEOUT)
-            self.assertEqual((outcome.status, outcome.output), (0, b"ok\n"))
-            with self.assertRaises(OverflowError):
-                plant.go_test(folder / "tree", folder / "cache", [], ["./..."],
-                              (2**31 - 1) / 1000 + 60)
 
 
 class UnexpectedErrorTest(unittest.TestCase):
