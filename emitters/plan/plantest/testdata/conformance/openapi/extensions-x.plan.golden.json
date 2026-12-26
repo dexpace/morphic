@@ -1,8 +1,36 @@
 {
   "ops": {
-    "operation/openapi/paths/~1widgets/get": {},
-    "operation/openapi/paths/~1widgets/get/callbacks/onEvent/{$request.body#~1u}/post": {},
-    "operation/openapi/paths/~1widgets/post": {}
+    "operation/openapi/paths/~1widgets/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1widgets/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1widgets/get/callbacks/onEvent/{$request.body#~1u}/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1widgets/get/callbacks/onEvent/{$request.body#~1u}/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1widgets/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1widgets/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1widgets/post/requestBody/content/multipart~1form-data/schema": {
@@ -23,7 +51,15 @@
         },
         "locator": "property_name",
         "wireKey": "k"
-      }
+      },
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/D",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/S": {
       "flattened": [
@@ -33,9 +69,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

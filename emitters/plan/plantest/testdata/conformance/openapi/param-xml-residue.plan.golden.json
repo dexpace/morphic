@@ -1,14 +1,26 @@
 {
   "ops": {
-    "operation/openapi/paths/~1docs/get": {}
+    "operation/openapi/paths/~1docs/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1docs/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    }
   },
   "types": {
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

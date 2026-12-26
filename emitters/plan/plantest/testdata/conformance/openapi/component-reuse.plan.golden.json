@@ -1,13 +1,71 @@
 {
   "ops": {
-    "operation/openapi/paths/~1gadgets/get": {},
-    "operation/openapi/paths/~1orders/post": {},
-    "operation/openapi/paths/~1orders/post/callbacks/onShipped/{$request.body#~1callbackUrl}/post": {},
-    "operation/openapi/paths/~1widgets/get": {}
+    "operation/openapi/paths/~1gadgets/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/components/pathItems/Listing/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1orders/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1orders/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1orders/post/callbacks/onShipped/{$request.body#~1callbackUrl}/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/components/callbacks/Shipped/{$request.body#~1callbackUrl}/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1widgets/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/components/pathItems/Listing/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    }
   },
   "types": {
-    "type/anonymous/components/headers/RateUnit/schema": {},
-    "type/anonymous/components/parameters/Sort/schema": {},
+    "type/anonymous/components/headers/RateUnit/schema": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/headers/RateUnit/schema",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
+    "type/anonymous/components/parameters/Sort/schema": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/parameters/Sort/schema",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
     "type/anonymous/components/requestBodies/OrderBody/content/application~1json/schema": {
       "flattened": [
         "property/openapi/components/requestBodies/OrderBody/content/application~1json/schema/properties/sku"
@@ -27,9 +85,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

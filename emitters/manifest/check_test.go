@@ -16,12 +16,17 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/emitters/manifest"
-	"github.com/dexpace/morphic/pathfold"
+	"github.com/dexpace/morphic/pathquote"
 )
 
-// reservedNameRule is what CheckPath says of a path whose first segment folds
-// to a reserved manifest name.
-const reservedNameRule = "uses a reserved manifest name"
+const (
+	// reservedNameRule is what CheckPath says of a path whose first segment
+	// folds to a reserved manifest name.
+	reservedNameRule = "uses a reserved manifest name"
+	// temporaryNameRule is what CheckPath says of a path any segment of which
+	// folds to the reserved temporary file name.
+	temporaryNameRule = "uses the reserved temporary file name .morphic.tmp"
+)
 
 // refusedPath is a path CheckPath refuses and the rule its error names.
 type refusedPath struct {
@@ -46,6 +51,10 @@ func refusedPaths() []refusedPath {
 		{name: "under the manifest in capitals", path: "MORPHIC.MANIFEST.JSON/x", rule: reservedNameRule},
 		{name: "pending manifest", path: "morphic.manifest.pending.json", rule: reservedNameRule},
 		{name: "pending temporary file", path: ".morphic.manifest.pending.json.tmp", rule: reservedNameRule},
+		{name: "temporary file", path: ".morphic.tmp", rule: temporaryNameRule},
+		{name: "temporary file below the root, in capitals", path: "models/deep/.MORPHIC.TMP", rule: temporaryNameRule},
+		{name: "temporary file as a directory", path: "models/.Morphic.tmp/a.go", rule: temporaryNameRule},
+		{name: "temporary file with a dotless i", path: "a/.morph\u0131c.tmp", rule: temporaryNameRule},
 	}
 }
 
@@ -55,6 +64,7 @@ func admittedPaths() []namedString {
 		{name: "two segments", value: "a/b.go"},
 		{name: "two dots before a name", value: "..a"},
 		{name: "two dots inside a segment", value: "a..b/c"},
+		{name: "names beginning and ending as the temporary file's", value: ".morphic.tmp2/x.morphic.tmp"},
 	}
 }
 
@@ -75,7 +85,7 @@ func TestCheckPath_Refuses(t *testing.T) {
 			t.Parallel()
 			err := manifest.CheckPath(row.path)
 			require.Error(t, err)
-			assert.ErrorContains(t, err, fmt.Sprintf("path %.64q %s", row.path, row.rule))
+			assert.ErrorContains(t, err, fmt.Sprintf("path %s %s", pathquote.Quote(row.path), row.rule))
 		})
 	}
 }
@@ -92,7 +102,7 @@ func TestCheckPath_Admits(t *testing.T) {
 
 // TestCheckPath_AgreesWithIsLocalOnThisHost holds CheckPath's lexical rule to
 // filepath.IsLocal over the rows of both tests above that are clean, hold no
-// backslash, are not "." and name no reserved manifest file, which leaves
+// backslash, are not "." and hold no reserved name, which leaves
 // IsLocal alone to decide. IsLocal reads the host's syntax, so the rows of
 // windowsSyntaxPaths, which CheckPath admits by design and IsLocal refuses on
 // Windows, are left out there; generation does not run on Windows
@@ -101,7 +111,7 @@ func TestCheckPath_AgreesWithIsLocalOnThisHost(t *testing.T) {
 	t.Parallel()
 	candidates := make([]string, 0, len(refusedPaths())+len(admittedPaths())+len(windowsSyntaxPaths()))
 	for _, row := range refusedPaths() {
-		if row.rule != reservedNameRule {
+		if row.rule != reservedNameRule && row.rule != temporaryNameRule {
 			candidates = append(candidates, row.path)
 		}
 	}
@@ -127,11 +137,44 @@ func TestCheckPath_AgreesWithIsLocalOnThisHost(t *testing.T) {
 	assert.Positive(t, comparedByVerdict[false], "paths IsLocal refuses")
 }
 
-// TestMaxFileNameBytes_LeavesRoomForATemporaryName holds the dot, a file name
-// of MaxFileNameBytes and the up to 19 digits a temporary name adds
-// (docs/emitters/write-integrate.md) to one segment's bytes.
-func TestMaxFileNameBytes_LeavesRoomForATemporaryName(t *testing.T) {
+// TestDecode_TellsApartTheLongPathsItRefuses holds two manifests each listing
+// a bad digest at a path sharing a head past 64 characters to two errors, each
+// naming its own file, which a quote keeping a path's head makes one.
+func TestDecode_TellsApartTheLongPathsItRefuses(t *testing.T) {
 	t.Parallel()
-	const temporaryDigits = 19
-	assert.Equal(t, pathfold.MaxSegmentBytes, len(".")+manifest.MaxFileNameBytes+temporaryDigits)
+	refusal := func(file string) string {
+		listed := strings.Repeat("models/", 12) + file
+		_, err := manifest.Decode(fmt.Appendf(nil, `{"schema":1,"target":"go","options":1,`+
+			`"inputs":{"doc":"d","plan":"p","emitter":"e","config":"c"},"files":[{"path":%q,"digest":"none"}]}`, listed))
+		require.Error(t, err)
+		return err.Error()
+	}
+	user, order := refusal("user.go"), refusal("order.go")
+	assert.Contains(t, user, `models/user.go" has invalid digest "none"`)
+	assert.NotEqual(t, user, order)
+}
+
+func TestCheckInputs_RefusesEmptyFields(t *testing.T) {
+	t.Parallel()
+	assert.NoError(t, manifest.CheckInputs(manifest.Inputs{Doc: "d", Plan: "p", Emitter: "e", Config: "c"}))
+
+	noisy := strings.Repeat("A", 200) + "\x1b[2J\ninjected"
+	for _, tc := range []struct {
+		inputs manifest.Inputs
+		name   string
+		want   string
+	}{
+		{name: "empty doc", inputs: manifest.Inputs{Plan: noisy, Emitter: "e", Config: "c"}, want: "inputs.doc is empty"},
+		{name: "empty plan", inputs: manifest.Inputs{Doc: noisy, Emitter: "e", Config: "c"}, want: "inputs.plan is empty"},
+		{name: "empty emitter", inputs: manifest.Inputs{Doc: noisy, Plan: "p", Config: "c"}, want: "inputs.emitter is empty"},
+		{name: "empty config", inputs: manifest.Inputs{Doc: noisy, Plan: "p", Emitter: "e"}, want: "inputs.config is empty"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := manifest.CheckInputs(tc.inputs)
+			require.EqualError(t, err, tc.want)
+			assert.NotContains(t, err.Error(), "AAAA")
+			assert.NotContains(t, err.Error(), "\x1b")
+		})
+	}
 }

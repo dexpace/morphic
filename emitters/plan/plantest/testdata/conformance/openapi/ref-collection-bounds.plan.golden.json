@@ -1,6 +1,18 @@
 {
   "ops": {
-    "operation/openapi/paths/~1tags~1{tags}/get": {}
+    "operation/openapi/paths/~1tags~1{tags}/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1tags~1{tags}/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    }
   },
   "types": {
     "type/anonymous/components/schemas/Element/items": {
@@ -48,9 +60,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

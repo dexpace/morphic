@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+
+	"github.com/dexpace/morphic/pathquote"
 )
 
 // MaxHeaderBytes is how much of a file's start HeaderPlacement.Marked reads.
@@ -29,8 +31,8 @@ const headerConversionMargin = len("\uFEFF") + len("\r")
 // second is the bytes after that "\n", to the next or to the end of those read,
 // so a file of one line has none. HeaderNone, and a value outside the
 // placements, is never marked. Generate holds each marker to it with room for a
-// byte-order mark and a "\r", and the write plan (#2246) will call it on a file
-// not its own (docs/emitters/contract/emitter.md#the-generated-by-line).
+// byte-order mark and a "\r", and the write plan calls it on a file not its
+// own (docs/emitters/contract/emitter.md#the-generated-by-line).
 func (p HeaderPlacement) Marked(content []byte) bool {
 	read := content[:min(len(content), MaxHeaderBytes)]
 	switch p {
@@ -61,7 +63,7 @@ func checkHeaders(artifacts []Artifact) error {
 	for index, artifact := range artifacts {
 		if err := checkHeader(artifact.Header, artifact.Content); err != nil {
 			return fmt.Errorf("artifact %d path %s: header %s: %w",
-				index, quoteBounded(artifact.Path), quoteBounded(string(artifact.Header)), err)
+				index, pathquote.Quote(artifact.Path), quoteBounded(string(artifact.Header)), err)
 		}
 	}
 	return nil

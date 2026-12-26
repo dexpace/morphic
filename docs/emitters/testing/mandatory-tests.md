@@ -266,15 +266,16 @@ throughout these documents.
     that spell one directory two ways, `Models/a.go` beside `models/b.go` and beside
     `models/sub/b.go`; a decomposed `é` directory beside a composed `é`, a file or a directory; one
     that is, in upper case, the manifest's own, its pending twin's or that one's temporary file's,
-    or lies under any of them; at a directory, where the rule on a file's name cannot answer for it,
-    a segment of 86 three-byte characters, 258 bytes, where one of 85 is admitted, one holding an
-    unassigned code point or a noncharacter, where a private-use one is admitted, and one of 31
-    marks in a row, where 30 is admitted, and 85 conjoining vowels, of class zero, are; each Windows
-    device name the rule lists, `conin$` and `com¹` among them, before a first dot in two letter
-    cases, before the first of two (`aux.v1.go`) and before spaces and a dot (`nul .txt`); each
-    character Windows refuses, U+001F among them; a trailing dot or space, where a space inside a
-    segment is admitted; a file's name of 236 bytes, where one of 235 is admitted, as a directory's
-    of 255 is; each path `manifest.CheckPath` refuses by its spelling, an empty one, `.`, an
+    or lies under any of them; one holding `.morphic.tmp` in a segment, at the root and below it, as
+    a file and as a directory, in any letter case; at a directory, as the rules hold for every
+    segment, a segment of 86 three-byte characters, 258 bytes, where one of 85 is admitted, one
+    holding an unassigned code point or a noncharacter, where a private-use one is admitted, and one
+    of 31 marks in a row, where 30 is admitted, and 85 conjoining vowels, of class zero, are; each
+    Windows device name the rule lists, `conin$` and `com¹` among them, before a first dot in two
+    letter cases, before the first of two (`aux.v1.go`) and before spaces and a dot (`nul .txt`);
+    each character Windows refuses, U+001F among them; a trailing dot or space, where a space inside
+    a segment is admitted; a file's name of 256 bytes, where one of 255 is admitted, as a
+    directory's is; each path `manifest.CheckPath` refuses by its spelling, an empty one, `.`, an
     absolute one, one holding `\`, and one holding an empty, `.` or `..` segment (`a//b`, `a/`,
     `a/./b`, `..`, `../a`), each of which also holds a segment `pathfold.Portable` refuses, so its
     breach names either rule; and a file and a directory not UTF-8 beside one spelled with U+FFFD,
@@ -283,10 +284,8 @@ throughout these documents.
     `TestGenerate_AdmitsWhatThePathRulesAllow` admits each row above said to be admitted.
     `TestCheckPath_Refuses` and `TestCheckPath_Admits` hold `manifest.CheckPath` itself, `nul` and
     `C:/a` admitted on every host, and `TestCheckPath_AgreesWithIsLocalOnThisHost` holds it to
-    `filepath.IsLocal` on the host the gate runs on, over their rows that are clean, are not `.`,
-    hold no `\` and name no manifest file.
-    `TestMaxFileNameBytes_LeavesRoomForATemporaryName` holds
-    a dot, a name of `manifest.MaxFileNameBytes` and 19 digits to one segment.
+    `filepath.IsLocal` on the host the gate runs on, over their rows that are clean, are not `.`
+    and hold neither `\` nor a reserved name.
     `TestMarked_ReadsThePlacementsLine` holds `HeaderPlacement.Marked` to its line: `first-line`
     with the marker on line 2, and `second-line` with it on line 1, on line 3 or on a file of one
     line, are not marked; a marker ending at byte 1024 is found and one running past it is not; a
@@ -611,71 +610,96 @@ throughout these documents.
     [breaks](../refine/naming.md#a-break-letter-case-cannot-mark-takes-an-underscore)).
 40. **T-40 · Manifest and integration** — a first generation writes every file and its manifest and
     reports `engine/first-generation`, into a root that does not exist yet too, and prunes nothing
-    but what a pending manifest lists and a file of the generation's under another spelling of a
-    path it holds; a regeneration whose inputs all match writes nothing and leaves every
+    but what a pending manifest records and a file of the generation's at a path colliding with a
+    generated one; a regeneration whose inputs all match writes nothing and leaves every
     modification time; a file the generation drops is pruned by its digest, a marked one and one
-    that can hold no comment alike, with each directory that leaves empty; a file at a path no
-    manifest lists is rewritten where it carries the marker and is `engine/artifact-would-overwrite`
+    that can hold no comment alike, with each directory that leaves empty; an untracked file at a
+    generated path is rewritten where it carries the marker and is `engine/artifact-would-overwrite`
     where it does not, nothing written; with the manifest deleted a file this generation drops
     stays; a file renamed in letter case alone is pruned and written, its content changed or not,
-    and is `engine/artifact-would-overwrite` where its owner edited the old spelling, on a volume
-    that ignores case and one that does not, and where that rename was cut short and the next
-    generation drops the file or renames it again, a file both spellings name is pruned once and
-    none is reported edited; a file under another spelling of a held path that nothing
-    lists, of its name or of a directory it passes through, `readme.md` where a generation adds
-    `README.md` and `Models/user.go` where it holds `models/user.go`, is pruned and the held
-    spelling written where its digest is fresh or it carries the marker, its bytes changed or not,
-    and is `engine/artifact-would-overwrite` where its bytes are its owner's, alike on both volumes;
-    a file and a directory trade places both ways, a directory left empty in the way removed, and a
-    file that stays in a write's way, its owner's or an edited one, an unlisted empty subdirectory
-    under a directory a write replaces, or a kept edited listed path whose folded path is a
-    directory prefix of a held path or vice versa (`Models` beside `models/user.go`,
+    and is `engine/artifact-would-overwrite` where its owner edited the file at the old path, on a
+    volume that ignores case and one that does not, and where that rename was interrupted and the
+    next generation drops the file or renames it again, a file both paths resolve to is pruned once
+    and none is reported edited; an untracked file at a colliding path of a generated one, by its
+    name or by a directory it passes through, `readme.md` where a generation adds
+    `README.md` and `Models/user.go` where it generates `models/user.go`, is pruned and the
+    generated path written where its digest is up to date or it carries the marker, its bytes
+    changed or not, and is `engine/artifact-would-overwrite` where its bytes are its owner's, alike
+    on both volumes, as an edited file under its marker is where the volume resolves the tracked
+    path to it, while an edited file at the generated path beside an empty directory at a colliding
+    one is kept; a file and a directory trade places both ways, a directory left empty in the way
+    removed, and a file that stays in a write's way, its owner's or an edited one, an untracked
+    empty subdirectory under a directory a write replaces, or an edited tracked path whose folded
+    path is a directory prefix of a generated path or vice versa (`Models` beside `models/user.go`,
     `Models/user.go` beside `models`), on a volume that ignores case and one that does not, is
-    `engine/artifact-would-overwrite` before any write; a directory under another spelling
-    of a directory a held path passes through, an unchanged file's too, is the same error unless the
-    run's prunes and directory removals remove it first, and so is a file there, `Models`
-    beside `models/user.go`, on either volume, one a volume lists decomposed being the same name on
-    a volume that joins the two and another spelling on one that does not; a directory at a dropped
-    listed spelling of a held path, `Setup.kt/notes.txt` beside `SetUp.kt`, is the same error where
-    it holds anything; an empty directory at a listed path the generation drops, or under another
-    spelling of a path held or listed or of a directory one of them passes through, is removed with
-    each directory above it that leaves empty; a symbolic link at a held path or above one is the
-    same error, and one at or above a dropped listed path is kept and reported `engine/file-edited`,
-    nothing written or pruned through it; a manifest or a pending manifest that is no manifest, or a
-    directory or a link at its path, is `engine/manifest-unreadable` with nothing written; a write
-    cut between its temporary file and the rename leaves that file beside its destination, under the
-    name the pending manifest records, and the next run removes it, one the pending manifest's own
-    write left being written over, while a file at the name a write would take gives that
-    write's temporary file another; a root holding another target's manifest, or its pending
+    `engine/artifact-would-overwrite` before any write; one plan refuses every path something of
+    its owner's is in the way of, and none for a directory that only what other findings name keeps,
+    so a plan its owner has moved everything named for refuses no generated path the one before it
+    did not; a directory at a colliding path of a directory a generated path passes through, an
+    up-to-date file's too, is the same error unless the run's prunes and directory removals remove
+    it first, and so is a file there, `Models` beside `models/user.go`, on either volume, one named
+    by a canonically equivalent name being the path's own on a volume that joins the two and a
+    colliding one on a volume that does not; a directory at an orphaned tracked path that collides
+    with a generated one, `Setup.kt/notes.txt` beside `SetUp.kt`, is the same error where it holds
+    anything; an empty directory at an orphaned tracked path, or at a colliding path of a generated
+    or tracked one or of a directory one of them passes through, is removed with each directory
+    above it that leaves empty; a symlink at a generated path or above one is the same error, and
+    one at or above an orphaned tracked path is kept and reported `engine/file-edited`, nothing
+    written or pruned through it, though `os.Root` follows a symlink above the path to a file whose
+    digest the manifest records; a manifest or a pending manifest that is no manifest, or a
+    directory or a symlink at its path or at the manifests' temporary path, is
+    `engine/manifest-unreadable` with nothing written, and a file at that temporary path makes a
+    regeneration that otherwise changes nothing remove that temporary file first and write its
+    pending manifest; a write interrupted between its temporary file and the rename leaves that file
+    at `.morphic.tmp` beside its destination, and the next run removes it before its first write,
+    whether or not it writes that destination, never keeping its bytes as its owner's, counting it
+    pruned or reporting it, one either manifest's own write left being removed first before the next
+    pending manifest is written; anything else its owner holds at `.morphic.tmp` where the run
+    writes a file beside it, and a file there where the run records a path beside it, `.Morphic.Tmp`
+    among them on a volume that ignores case, is `engine/artifact-would-overwrite` naming it before
+    any write, while a run that changes nothing minds none of them and one writing no file beside a
+    directory or a symlink there leaves it; no history of runs interrupted anywhere, their paths
+    changing, with its owner saving, deleting and linking between and within them, at that name as
+    elsewhere, a manifest deleted among them, and a power loss keeping or rolling back each change
+    no sync made durable, loses what its owner saved, but a file saved there beside a path an
+    interrupted run's pending manifest records, or lets a record land before what it records is
+    durable, and none takes back what a finished run did;
+    a root holding another target's manifest, or its pending
     manifest alone, is `engine/manifest-foreign`, and nothing there is pruned; two targets whose
-    roots are one directory, or one inside the other, by the path fold, are refused before any
-    target runs; of two targets one of which would overwrite a file, neither is written, in either
-    order they are named, and at the `none` threshold, or under a triage rule accepting the code,
-    the other is written and that root left as it was; a root changed between its plan and its
-    writes, a file edited or a second plan applied, is refused with nothing written, and a file
-    added under a directory a write replaces is refused when that write meets it, the next run
-    finding it in the write's way; a write cut after any single operation on the disk, a temporary
-    file made, a file removed, a directory removed, the lower of two that one pruned file leaves
-    empty among them, or a file written, heals over any root when the same generation or a later one
-    runs next, itself cut at any operation and run again, the tree then an uninterrupted run's, with
-    no empty directory the root did not hold, no temporary file, no pending manifest and no file
-    reported as edited or in the way, and the run after it doing nothing, a run cut before its
-    pending manifest landed being one that never ran but for the temporary file the next run writes
-    over; so does a first generation over marked files no manifest lists, cut before it replaced
-    them, a run cut before it replaced an empty directory with a file whose path the next generation
-    drops, and a run cut once it replaced a directory `a/b` with a file `a/b`, whose next run
-    removes nothing above the dropped `a/b/x.go`; a pending manifest records no new digest at a path
-    kept as its owner's, so a save of exactly those bytes after a cut run stays the owner's; a spec
-    reformatted, one drawing a warning among them, is the same generation; a generated file edited
-    outside its regions is reported `engine/file-edited` and neither overwritten nor pruned, by the
-    next generation too, an entity a rename moves out of it written in its new place and its regions
-    left in the kept file, written once, while one edited only inside a region, or checked out with
-    other line endings, is not an edit; a region follows its entity into the file a rename moves it
-    to, one the declaration enclosed still inside it, and one whose entity is gone is reported and
-    its file kept; a scoped run's manifest keeps every entry it left out; the staleness check lists
-    no entity a correlation key carried across a renamed path variable; a file written once is never
-    written again, even after its user deletes it, nor reported when its user edits it, and one
-    marked `@morphic:ignore-file` is never written, pruned or reported; a hint's key, a
+    roots are one directory, or one inside the other, by the path fold or through a symlink, are
+    refused before any target runs; of two targets one of which would overwrite a file, neither is
+    written, in either order they are named, and at the `none` threshold, or under a triage rule
+    rating the code below the threshold, the other is written and that root left as it was, as the
+    root of a target reporting an error and no artifact is, where one reporting a warning and none
+    has its files pruned; a root
+    changed between its plan and its writes, a file edited or a second plan applied, is refused with
+    nothing written, and a file or an empty directory added under a directory a write replaces is
+    refused when that write meets it and left there, the next run finding it in the write's way;
+    a root planning found absent is made only once its writes are applied, and a refused run leaves
+    none; a write interrupted after any single operation on the disk, a temporary file made, a file
+    removed, a directory removed, the lower of two that one pruned file leaves empty among them, a
+    directory made, the manifests' leftover temporary file removed, or a file written, recovers over
+    any root when the same generation or a later one runs next, itself interrupted at any operation
+    and run again, the tree then an uninterrupted run's, with no empty directory the root did not
+    hold, no temporary file, no pending manifest and no file reported as edited or in the way, and
+    the run after it doing nothing, a run interrupted before its pending manifest landed being one
+    that never ran but for the temporary file the next run removes; so does a first generation over
+    untracked marked files, interrupted before it replaced them, a run interrupted before it
+    replaced an empty directory with a file whose path the next generation drops, and a run
+    interrupted once it replaced a directory `a/b` with a file `a/b`, whose next run removes nothing
+    above the orphaned `a/b/x.go`; an orphaned path below a file such an interruption leaves removes
+    nothing; a pending manifest records no new digest at a path kept as user-edited, so a save of
+    exactly those bytes after an interrupted run stays its owner's; a
+    spec reformatted, one drawing a warning among them, is the same generation; a generated file
+    edited outside its regions is reported `engine/file-edited` and neither overwritten nor pruned,
+    by the next generation too, an entity a rename moves out of it written in its new place and its
+    regions left in the kept file, written once, while one edited only inside a region, or checked
+    out with other line endings, is not an edit; a region follows its entity into the file a rename
+    moves it to, one the declaration enclosed still inside it, and one whose entity is gone is
+    reported and its file kept; a scoped run's manifest keeps every entry it left out; the staleness
+    check lists no entity a correlation key carried across a renamed path variable; a file written
+    once is never written again, even after its user deletes it, nor reported when its user edits
+    it, and one marked `@morphic:ignore-file` is never written, pruned or reported; a hint's key, a
     runtime-policy key, an envelope's `Except` entry and a `Remount` group naming nothing in the
     document each draw `emitters/unmatched-key` once, naming the entity of the same correlation key,
     and no other diagnostic; a README's text outside its blocks and its frozen blocks survive byte
@@ -1715,7 +1739,8 @@ throughout these documents.
     `Bound`, though a finding and a configuration returned beside it each break the contract. A
     refusal carrying `ErrUnknownTarget` or `ErrContract` it refuses as a breach that quotes it,
     bounded, and matches neither it nor `ErrUnknownTarget`, as it does one whose `Is` panics as a
-    sentinel is sought and one carrying a sentinel whose `Error` panics as it is quoted. A breach
+    sentinel is sought, one carrying a sentinel whose `Error` panics as it is quoted and one whose
+    `Unwrap` returns itself, alone or in a list, or that wraps more than 1,024 others. A breach
     wrapping a panic whose error's `Is` panics matches `ErrContract` without calling it.
     `TargetKey.Validate`, and so `Register` and `project.Validate`, refuses an empty key, `a//b`,
     `-go`, `go/-x`, an upper-case letter and a first segment naming each kernel package, and

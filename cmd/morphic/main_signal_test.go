@@ -174,14 +174,18 @@ func TestMain_KeepsTheSignalWatchUntilItHasExited(t *testing.T) {
 }
 
 // cancelOnWrite is a stream that cancels the run, as SIGINT does, when it is
-// written to, and keeps what it is given.
+// written text holding of, any write while of is empty, and keeps what it is
+// given.
 type cancelOnWrite struct {
 	cancel context.CancelCauseFunc
+	of     string
 	buf    bytes.Buffer
 }
 
 func (w *cancelOnWrite) Write(p []byte) (int, error) {
-	w.cancel(errInterrupted)
+	if bytes.Contains(p, []byte(w.of)) {
+		w.cancel(errInterrupted)
+	}
 	return w.buf.Write(p)
 }
 

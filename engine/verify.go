@@ -13,6 +13,7 @@ import (
 
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irverify"
+	"github.com/dexpace/morphic/jsonerror"
 	"github.com/dexpace/morphic/pass"
 )
 
@@ -34,13 +35,15 @@ const (
 var errInputChanged = errors.New("changed the document it was handed")
 
 // VerifyError reports a stage whose output breaks the IR's structural
-// invariants, found under RunOptions.Verify. These are not the spec's problems
-// but the stage's: a compiler or pass returned a document, or findings, it
-// should not have, so it wraps the stage's contract error, compilers.ErrContract
-// or pass.ErrContract, and none for a document handed to RunDocument.
+// invariants, found under RunOptions.Verify, or a project's report breaking
+// the IR's rules for findings, found on every run. These are not the spec's
+// problems but the stage's: a compiler or pass returned a document, or
+// findings, it should not have, so it wraps the stage's contract error,
+// compilers.ErrContract or pass.ErrContract, and none for a document handed to
+// RunDocument or a report handed beside a Project.
 type VerifyError struct {
-	// Stage names what returned the document: a compile of a source, a pass, or
-	// the document RunDocument was handed.
+	// Stage names what returned the document: a compile of a source, a pass,
+	// the document RunDocument was handed, or the project's report.
 	Stage string
 	// Violations is every invariant the document breaks, as irverify reports
 	// them, with a violation of its own code for a document that will not encode.
@@ -92,7 +95,7 @@ type fingerprint [sha256.Size]byte
 func fingerprintOf(doc *ir.Document) (fingerprint, error) {
 	h := sha256.New()
 	if err := json.MarshalWrite(h, doc); err != nil {
-		return fingerprint{}, err
+		return fingerprint{}, jsonerror.Describe(err)
 	}
 	return fingerprint(h.Sum(nil)), nil
 }

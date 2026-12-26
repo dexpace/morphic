@@ -1,6 +1,14 @@
 {
   "ops": {
-    "operation/openapi/paths/~1upload/post": {}
+    "operation/openapi/paths/~1upload/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1upload/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema": {
@@ -11,9 +19,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

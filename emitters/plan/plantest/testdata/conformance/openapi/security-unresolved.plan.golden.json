@@ -1,6 +1,13 @@
 {
   "ops": {
     "operation/openapi/paths/~1both/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1both/get",
+          "inferred": "protocol-effects"
+        }
+      },
       "auth": [
         {
           "schemes": [
@@ -16,9 +23,20 @@
             }
           ]
         }
-      ]
+      ],
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
     },
     "operation/openapi/paths/~1broken-ref/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1broken-ref/get",
+          "inferred": "protocol-effects"
+        }
+      },
       "auth": [
         {
           "schemes": [
@@ -27,9 +45,20 @@
             }
           ]
         }
-      ]
+      ],
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
     },
     "operation/openapi/paths/~1inherits/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1inherits/get",
+          "inferred": "protocol-effects"
+        }
+      },
       "auth": [
         {
           "schemes": [
@@ -49,9 +78,20 @@
           ]
         },
         {}
-      ]
+      ],
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
     },
     "operation/openapi/paths/~1no-mechanism/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1no-mechanism/get",
+          "inferred": "protocol-effects"
+        }
+      },
       "auth": [
         {
           "schemes": [
@@ -60,9 +100,20 @@
             }
           ]
         }
-      ]
+      ],
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
     },
     "operation/openapi/paths/~1no-scopes/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1no-scopes/get",
+          "inferred": "protocol-effects"
+        }
+      },
       "auth": [
         {
           "schemes": [
@@ -74,12 +125,34 @@
             }
           ]
         }
-      ]
+      ],
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
     },
     "operation/openapi/paths/~1public/get": {
-      "auth": []
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1public/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "auth": [],
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
     },
     "operation/openapi/paths/~1sole-again/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1sole-again/get",
+          "inferred": "protocol-effects"
+        }
+      },
       "auth": [
         {
           "schemes": [
@@ -88,9 +161,20 @@
             }
           ]
         }
-      ]
+      ],
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
     },
     "operation/openapi/paths/~1sole/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1sole/post",
+          "inferred": "protocol-effects"
+        }
+      },
       "auth": [
         {
           "schemes": [
@@ -102,6 +186,13 @@
       ]
     },
     "operation/openapi/paths/~1sole/post/callbacks/onEvent/{$request.body#~1url}/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1sole/post/callbacks/onEvent/{$request.body#~1url}/post",
+          "inferred": "protocol-effects"
+        }
+      },
       "auth": [
         {
           "schemes": [
@@ -113,6 +204,13 @@
       ]
     },
     "operation/openapi/webhooks/created/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/webhooks/created/post",
+          "inferred": "protocol-effects"
+        }
+      },
       "auth": [
         {
           "schemes": [
@@ -125,9 +223,9 @@
     }
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

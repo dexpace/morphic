@@ -129,7 +129,8 @@ until a messaging target needs to
 the one field the engine acts on in every run, and only to tell the user, never to change an
 artifact. The states are a target's life in order. A `hidden` target is under construction: it is
 left out of every listing — help, completion, the targets a misspelt name is answered with — and
-runs only when named, with the `experimental` warning. An `experimental` target runs with a warning
+runs only when named, with the `experimental` warning. A project configuring its key names it, so
+`morphic generate` given no `--target` runs it with the rest of the project's targets. An `experimental` target runs with a warning
 `engine/target-experimental` saying its output may change in any release. A `sunset` target runs
 with a warning `engine/target-sunset` that names its `Successor` when it has one. The engine
 reports each once per run in which the target runs, on however many snapshots. The registry refuses

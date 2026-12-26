@@ -1,8 +1,35 @@
 {
   "ops": {
-    "operation/openapi/paths/~1render/post": {},
-    "operation/openapi/paths/~1upload/post": {},
-    "operation/openapi/paths/~1value/put": {}
+    "operation/openapi/paths/~1render/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1render/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1upload/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1upload/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1value/put": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1value/put",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "idempotent": true
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1render/post/responses/200/content/image~1png/schema": {
@@ -31,22 +58,38 @@
       }
     },
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/fileOrFiles": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/fileOrFiles",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/fileOrFiles/oneOf/1": {},
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/files": {},
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/pair": {},
     "type/anonymous/paths/~1value/put/requestBody/content/application~1octet-stream/schema": {
-      "union": "any_of"
+      "union": "any_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/paths/~1value/put/requestBody/content/application~1octet-stream/schema",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/primitive/any": {},
     "type/primitive/bytes": {},
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

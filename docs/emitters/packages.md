@@ -36,9 +36,11 @@ each package.
 | Package | Tier | Holds | Imports beside the standard library |
 |---|---|---|---|
 | `pathfold` | 0 | the path fold and the rules of a portable path segment ([emit rules](emit/rules.md)) | `golang.org/x/text` |
+| `pathquote` | 0 | the quote of a path or a JSON pointer by its tail, within one bound ([the checked calls](contract/emitter.md#the-checked-calls)) | none |
+| `jsonerror` | 0 | an error of the JSON library, worded for whoever wrote the JSON ([target options](contract/options.md)) | `pathquote` |
 | `emitters/symbol` | 0 | a symbol's key and its text form ([write / integrate](write-integrate.md)) | `ir` |
-| `emitters/options` | 0 | versioned, strict configuration decoding ([target options](contract/options.md)) | `ir` |
-| `emitters/plan` | 1 | the shared plan, its policy decoding, and under `plantest` its goldens ([the plan](plan/overview.md)) | `ir`, `ir/irfacts`, `emitters/options` |
+| `emitters/options` | 0 | versioned, strict configuration decoding ([target options](contract/options.md)) | `ir`, `pathquote`, `jsonerror` |
+| `emitters/plan` | 1 | the shared plan, its policy decoding, and under `plantest` its goldens ([the plan](plan/overview.md)) | `ir`, `ir/irfacts`, `emitters/options`, `jsonerror` |
 | `emitters/naming` | 2 | words, casing primitives, scopes, collisions ([naming](refine/naming.md)) | `ir`, `pathfold` |
 | `emitters/typemap` | 2 | the type table: shape, merge, lookup ([type table](contract/type-table.md)) | `ir`, `emitters/options` |
 | `emitters/policy` | 2 | runtime policy: vocabulary, layers, resolve ([runtime policy](contract/runtime-policy.md)) | `ir`, `emitters/options` |
@@ -47,14 +49,14 @@ each package.
 | `emitters/refine` | 2 | the step runner and the lowering helpers targets share, never a plan fact ([the refine layer](refine/pipeline.md)) | `ir`, `ir/irfacts`, `emitters/plan`, `emitters/typemap` |
 | `emitters/placement` | 2 | which output unit a declaration lands in ([output units](refine/output-units.md)) | `ir`, `emitters/plan`, `emitters/hints` |
 | `emitters/prose` | 2 | documentation text holding its references by ID | `ir`, `emitters/symbol` |
-| `emitters/manifest` | 2 | the generation manifest as data, and its migrations ([write / integrate](write-integrate.md)) | `pathfold`; `emitters/symbol`, once it holds entities |
+| `emitters/manifest` | 2 | the generation manifest as data, and its migrations ([write / integrate](write-integrate.md)) | `pathfold`, `pathquote`, `jsonerror`; `emitters/symbol`, once it holds entities |
 | `emitters/verify` | 2 | the neutral surface, the differ, the severity type ([surface verification](surface-verification.md)) | `emitters/symbol` |
-| `emitters` | 3 | the contract, the registry, the checked calls ([the contract](contract/emitter.md)) | `ir`, `ir/irfacts`, `ir/irverify`, `barrier`, `pathfold`, `emitters/plan`, `emitters/policy`, `emitters/hints`, `emitters/symbol`, `emitters/manifest`, `emitters/verify` |
+| `emitters` | 3 | the contract, the registry, the checked calls ([the contract](contract/emitter.md)) | `ir`, `ir/irfacts`, `ir/irverify`, `barrier`, `pathfold`, `pathquote`, `emitters/plan`, `emitters/policy`, `emitters/hints`, `emitters/symbol`, `emitters/manifest`, `emitters/verify` |
 | `emitters/emittertest` | 4 | the fake target, the golden tree, the oracles every target is held to | `ir`, `ir/irfacts`, `ir/irtest`, `emitters`, the kernel, go-cmp |
 | `emitters/<target>` | 4 | one target | `ir`, `ir/irfacts`, `emitters`, any kernel package, its own packages; `emitters/golang` also `github.com/dave/dst` and `golang.org/x/mod` |
-| `engine/project` | Layer 3 | the project configuration, decoded ([the project](contract/project.md)) | `ir`, `pathfold`, `emitters`, `emitters/options`, `emitters/plan`, `emitters/policy`, `emitters/hints`, `emitters/embed` |
+| `engine/project` | Layer 3 | the project configuration, decoded ([the project](contract/project.md)) | `ir`, `pathfold`, `pathquote`, `emitters`, `emitters/options`, `emitters/plan`, `emitters/policy`, `emitters/hints`, `emitters/embed` |
 | `engine/emit` | Layer 3 | the emit stage, with no I/O | `ir`, `ir/irfacts`, `pathfold`, `emitters`, `emitters/plan`, `emitters/policy`, `emitters/hints`, `emitters/embed`, `engine/project` |
-| `engine/artifacts` | Layer 3 | planning and applying a generation's writes under its root ([write / integrate](write-integrate.md)) | `ir`, `barrier`, `pathfold`, `emitters`, `emitters/manifest`, `engine/internal/atomicfile` |
+| `engine/artifacts` | Layer 3 | planning and applying a generation's writes under its root ([write / integrate](write-integrate.md)) | `ir`, `barrier`, `pathfold`, `pathquote`, `emitters`, `emitters/manifest`, `engine/internal/atomicfile` |
 
 The kernel is tiers 0 to 2. What the table implies:
 
@@ -68,8 +70,11 @@ The kernel is tiers 0 to 2. What the table implies:
   second no knowledge of how a generation was made.
 - **`ShapeHint` is `emitters/hints`'s**, not the contract's, so `embed` reads it without importing
   the contract, and policy and hints are two packages of one shape.
-- **`pathfold` is top-level**, in Layer 0 beside `barrier`, since the engine, the contract, `naming`
-  and `manifest` compare by it and it names no Morphic concept.
+- **`pathfold`, `pathquote` and `jsonerror` are top-level**, in Layer 0 beside `barrier`, since none
+  names a Morphic concept and packages outside `emitters/` import each. The engine, the contract,
+  `naming` and `manifest` compare by the fold; the engine, the CLI, the contract, `options` and
+  `manifest` quote through `pathquote`, and `typemap` is to (#2522); and `options`, `manifest`,
+  `engine/triage` and the OpenAPI compiler's options refuse JSON a user wrote in `jsonerror`'s words.
 
 A package's entry in `internal/archtest` holds what its files import at the time, so it grows to
 its row here with the code that needs each import, and never past it.
@@ -80,8 +85,8 @@ The table is the design, and most of it is ahead of the code. A package is built
 holds it:
 
 ```bash
-git ls-files 'pathfold/*.go' 'emitters/*.go' 'engine/project/*.go' 'engine/emit/*.go' \
-  'engine/artifacts/*.go' | xargs -r -n1 dirname | sort -u
+git ls-files 'pathfold/*.go' 'pathquote/*.go' 'jsonerror/*.go' 'emitters/*.go' \
+  'engine/project/*.go' 'engine/emit/*.go' 'engine/artifacts/*.go' | xargs -r -n1 dirname | sort -u
 ```
 
 Every other row is planned. The [milestone plan](milestones.md#the-foundation) says which land

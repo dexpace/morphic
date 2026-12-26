@@ -23,6 +23,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/replacement"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/jsonerror"
 )
 
 // GroupingStrategy selects how operations are grouped into OperationGroups. It
@@ -813,7 +814,7 @@ func decodePromotionTargets(out *map[ExtensionTarget][]ExtensionSource, value st
 	var targets map[ExtensionTarget][]ExtensionSource
 	if err := json.Unmarshal([]byte(value), &targets, json.RejectUnknownMembers(true)); err != nil {
 		return fmt.Errorf("openapi: option %q: want a JSON object from each target to its sources: %w",
-			optPromotionTargets, err)
+			optPromotionTargets, jsonerror.Describe(err))
 	}
 	if len(targets) == 0 {
 		return fmt.Errorf("openapi: option %q: want a target, got none; %q turns promotion off",

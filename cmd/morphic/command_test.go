@@ -4,6 +4,7 @@
 package main
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -12,14 +13,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// compileFlagNames and validateFlagNames are every flag each command defines,
-// asserted from the command that declares them so the documented set and the
-// parsed set cannot drift. help is cobra's and is added when a command runs.
+// compileFlagNames, validateFlagNames and generateFlagNames are every flag
+// each command defines, asserted from the command that declares them so the
+// documented set and the parsed set cannot drift. help is cobra's and is added
+// when a command runs.
 var (
 	compileFlagNames = []string{"output", "fail-on", "skip-validate", "disable-pass", "verify", "explain", "pretty", "compiler-option",
 		"cache-dir", "triage", "diagnostics-format", "min-severity", "diagnostics-per-code-limit"}
 	validateFlagNames = []string{"fail-on", "skip-validate", "disable-pass", "verify", "compiler-option", "cache-dir", "triage",
 		"diagnostics-format", "min-severity", "diagnostics-per-code-limit"}
+	generateFlagNames = append(slices.Clone(validateFlagNames), "project", "target")
 )
 
 func flagNames(cmd *cobra.Command) []string {
@@ -51,7 +54,7 @@ func TestNewRootCmd_CommandsAreWellFormed(t *testing.T) {
 		assert.NotEmpty(t, c.Long, "%s needs a description", c.Name())
 		assert.NotEmpty(t, c.Example, "%s needs an example", c.Name())
 	}
-	assert.ElementsMatch(t, []string{"compile", "validate"}, names)
+	assert.ElementsMatch(t, []string{"compile", "validate", "generate"}, names)
 }
 
 func TestCompileCmd_DefinesEveryFlag(t *testing.T) {
@@ -79,20 +82,34 @@ func TestValidateCmd_DefinesEveryFlag(t *testing.T) {
 	assert.Equal(t, "false", cmd.Flags().Lookup("skip-validate").DefValue)
 }
 
-// TestSpecFlags_SharedFlagsAgree pins that the flags both spec-taking commands
-// take are one definition and not two that currently read alike: a default or a
-// help string that drifted would make the same flag mean different things
-// depending on which command it was typed after.
+func TestGenerateCmd_DefinesEveryFlag(t *testing.T) {
+	t.Parallel()
+
+	generateCommand := newGenerateCmd()
+	assert.ElementsMatch(t, generateFlagNames, flagNames(generateCommand),
+		"generateFlagNames must be exactly the flags the constructor defines")
+	assert.Empty(t, generateCommand.Flags().Lookup("project").DefValue, "no project is assumed")
+	assert.Empty(t, generateCommand.Flags().Lookup("target").DefValue, "no target is named by default")
+}
+
+// TestSpecFlags_SharedFlagsAgree pins that the flags every spec-taking command
+// takes are one definition and not several that currently read alike: a
+// default or a help string that drifted would make the same flag mean
+// different things depending on which command it was typed after.
 func TestSpecFlags_SharedFlagsAgree(t *testing.T) {
 	t.Parallel()
 
-	compile, validate := newCompileCmd().Flags(), newValidateCmd().Flags()
-	for _, name := range validateFlagNames {
-		mine, theirs := validate.Lookup(name), compile.Lookup(name)
-		require.NotNil(t, mine, "validate must define --%s", name)
-		require.NotNil(t, theirs, "compile must define --%s", name)
-		assert.Equal(t, theirs.Usage, mine.Usage, "help text for --%s", name)
-		assert.Equal(t, theirs.DefValue, mine.DefValue, "default for --%s", name)
+	compile := newCompileCmd().Flags()
+	for commandName, flags := range map[string]*pflag.FlagSet{
+		"validate": newValidateCmd().Flags(), "generate": newGenerateCmd().Flags(),
+	} {
+		for _, name := range validateFlagNames {
+			mine, theirs := flags.Lookup(name), compile.Lookup(name)
+			require.NotNil(t, mine, "%s must define --%s", commandName, name)
+			require.NotNil(t, theirs, "compile must define --%s", name)
+			assert.Equal(t, theirs.Usage, mine.Usage, "%s: help text for --%s", commandName, name)
+			assert.Equal(t, theirs.DefValue, mine.DefValue, "%s: default for --%s", commandName, name)
+		}
 	}
 }
 

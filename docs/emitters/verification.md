@@ -88,9 +88,12 @@ generation used, so that release notes could name the steps that moved, was weig
 ## The output builds
 
 `Generate` performs no I/O, so building what it returned is an engine stage of its own, the build
-check. It runs after the writer, in the output root as the write left it, and only for a run that
-asks for it (`RunOptions.Build`). Each target declares how its output is checked, in
-`Capabilities.Build`:
+check. It runs after the writes are applied, in the output root as they left it, and only where the
+caller asks for it. It cannot sit inside `Run` behind a run option: `Run` writes nothing, and
+returns `Result.WritePlans`, which the caller carries out through `artifacts.Apply` ([the
+library](../library.md#generating)). So it is either a call the caller makes after `Apply` or a
+stage `Apply` ends with, and which is open until the check is built (#2260). Each target declares
+how its output is checked, in `Capabilities.Build`:
 
 ```go
 type Build struct {
@@ -153,7 +156,7 @@ type Check struct {
   form. A tool names a file its own way, by an absolute path or one from a package's directory, so
   the function is handed the output root and the paths the generation holds, whether this run wrote
   the file there or left it, with each path it dropped where the run kept an edited file ([write /
-  integrate](write-integrate.md#a-file-is-judged-by-its-digest)), and gives each message the one it
+  integrate](write-integrate.md#a-file-is-reconciled-by-its-digest)), and gives each message the one it
   lies in. The engine maps the message's line through `Artifact.Spans` to the innermost declaration
   holding it, and reports an error `emitters/<target>/check-failed` carrying that entity's
   provenance. A file's `Origins` would not do: they list every entity of the file, which for one of
@@ -163,8 +166,8 @@ type Check struct {
   finding names no source, and its message the file or the target.
 - **Spans are of the file as written.** A span counts the lines of `Artifact.Content`, which a
   target that formats in `Generate` returns formatted. They hold for a file this run wrote from that
-  content, and for one it judged fresh and so left ([write /
-  integrate](write-integrate.md#a-file-is-judged-by-its-digest)). Of what a digest sets aside,
+  content, and for one it found up to date and so left ([write /
+  integrate](write-integrate.md#a-file-is-reconciled-by-its-digest)). Of what a digest sets aside,
   converted line endings, a byte-order mark and trailing newlines move no line and a region's text
   does, so the writer shifts each span past the regions the file holds above it and lengthens one a
   region lies inside, since it alone knows them. Any other file keeps no span, so a message there is

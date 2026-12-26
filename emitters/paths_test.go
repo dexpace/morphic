@@ -15,6 +15,7 @@ import (
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/emitters/manifest"
 	"github.com/dexpace/morphic/pathfold"
+	"github.com/dexpace/morphic/pathquote"
 )
 
 // pathRuleCase is a generation whose paths break a rule over paths, and the
@@ -51,7 +52,7 @@ func generateAt(t *testing.T, paths []string) (emitters.Generation, error) {
 // atPath returns the words a breach of artifact index at artifactPath opens
 // with: its index and its path, quoted.
 func atPath(index int, artifactPath string) string {
-	return fmt.Sprintf("artifact %d path %s: ", index, emitters.QuoteBounded(artifactPath))
+	return fmt.Sprintf("artifact %d path %s: ", index, pathquote.Quote(artifactPath))
 }
 
 // atSegment returns the words a breach of a segment rule opens with: the
@@ -62,8 +63,9 @@ func atSegment(index int, artifactPath string, segmentIndex int, segment string)
 }
 
 // portableRuleCase is a generation whose one artifact holds segment as a
-// directory, so the rule on a file's name cannot answer for it, and the
-// breach naming the segment, then the rule pathfold.Portable refuses it by.
+// directory, since the rules hold for every segment and not a file's own name
+// alone, and the breach naming the segment, then the rule pathfold.Portable
+// refuses it by.
 func portableRuleCase(name, segment, rule string) pathRuleCase {
 	artifactPath := segment + "/y.go"
 	return pathRuleCase{name: name, paths: []string{artifactPath}, words: []string{atSegment(0, artifactPath, 0, segment) + rule}}
@@ -106,10 +108,17 @@ func refusedCharacterCases() []pathRuleCase {
 }
 
 // reservedNameCases returns, for each name the manifest reserves, a case
-// writing it in upper case, and one writing it as a directory.
+// writing it in upper case, and one writing it as a directory, and the same of
+// the temporary file's name at the root and below it.
 func reservedNameCases() []pathRuleCase {
 	names := []string{manifest.FileName, manifest.PendingName, manifest.PendingTemporaryName}
-	cases := make([]pathRuleCase, 0, 2*len(names))
+	temporaries := []string{manifest.TemporaryName, ".MORPHIC.TMP", "models/deep/" + manifest.TemporaryName, "models/.Morphic.Tmp/x.go"}
+	const temporaryRule = "uses the reserved temporary file name .morphic.tmp"
+	cases := make([]pathRuleCase, 0, len(temporaries)+2*len(names))
+	for _, reserved := range temporaries {
+		cases = append(cases, pathRuleCase{name: "the temporary file at " + reserved, paths: []string{reserved}, wholePath: true,
+			words: []string{atPath(0, reserved), temporaryRule}})
+	}
 	for _, name := range names {
 		upper, directory := strings.ToUpper(name), name+"/x.go"
 		cases = append(cases,
@@ -149,10 +158,10 @@ func lexicalCases() []pathRuleCase {
 // together: their order, one path twice, a path that is a directory of
 // another, and a directory spelled two ways, each by bytes and by the fold,
 // wherever the pair meets in the tree. It also holds a file name one byte
-// over the tree's limit, and a file and a directory not UTF-8 beside one
+// longer than a segment may be, and a file and a directory not UTF-8 beside one
 // spelled with U+FFFD, which the fold joins them with though no file system
-// does: each is refused as not UTF-8, since the tree folds only what
-// pathfold.Portable admitted.
+// does: each is refused by pathfold.Portable's rule, since the tree folds only
+// what that admitted.
 func treeCases() []pathRuleCase {
 	const decomposed, composed = "e\u0301", "\u00E9"
 	return []pathRuleCase{
@@ -180,8 +189,8 @@ func treeCases() []pathRuleCase {
 			words: []string{atSegment(1, composed, 0, composed) + "a directory " + emitters.QuoteBounded(decomposed) + " is already there"}},
 		{name: "a decomposed directory beside a composed directory", paths: []string{decomposed + "/x", composed + "/y"},
 			words: []string{atSegment(1, composed+"/y", 0, composed) + "the directory is spelled " + emitters.QuoteBounded(decomposed) + " already"}},
-		{name: "a file name of 236 bytes", paths: []string{strings.Repeat("a", 236)},
-			words: []string{atSegment(0, strings.Repeat("a", 236), 0, strings.Repeat("a", 236)) + "a file name is longer than 235 bytes"}},
+		{name: "a file name of 256 bytes", paths: []string{strings.Repeat("a", 256)},
+			words: []string{atSegment(0, strings.Repeat("a", 256), 0, strings.Repeat("a", 256)) + "is longer than 255 bytes"}},
 		{name: "a file not UTF-8 beside one the fold joins it with", paths: []string{"a\uFFFD", "a\xff"},
 			words: []string{atSegment(1, "a\xff", 0, "a\xff") + "is not UTF-8"}},
 		{name: "a directory not UTF-8 beside one the fold joins it with", paths: []string{"x/a\uFFFD/y", "x/a\xff/z"},
@@ -238,9 +247,9 @@ func TestGenerate_RefusesABreachOfAPathRule(t *testing.T) {
 
 // TestGenerate_AdmitsWhatThePathRulesAllow holds a generation whose paths
 // keep every rule, each at its limit where it has one, to the artifacts it
-// returned: a segment that is long in bytes but not in characters, a
-// directory longer than a file's name may be, characters the rules leave
-// alone, and paths that fold apart.
+// returned: a segment that is long in bytes but not in characters, a directory
+// and a file named by as many bytes as a segment may hold, characters the
+// rules leave alone, and paths that fold apart.
 func TestGenerate_AdmitsWhatThePathRulesAllow(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -249,7 +258,7 @@ func TestGenerate_AdmitsWhatThePathRulesAllow(t *testing.T) {
 	}{
 		{name: "85 three-byte characters as a directory holding a file", paths: []string{strings.Repeat("日", 85) + "/x.go"}},
 		{name: "a 255-byte directory segment", paths: []string{strings.Repeat("a", 255) + "/x.go"}},
-		{name: "a 235-byte file name", paths: []string{strings.Repeat("a", 235)}},
+		{name: "a 255-byte file name", paths: []string{strings.Repeat("a", 255)}},
 		{name: "a private-use code point", paths: []string{"a\uE000.go"}},
 		{name: "30 marks", paths: []string{"a" + strings.Repeat("\u0301", 30) + ".go"}},
 		{name: "85 conjoining vowels as a directory holding a file", paths: []string{strings.Repeat("\u1161", 85) + "/x.go"}},
@@ -310,8 +319,8 @@ func segmentBytes(paths []string) int {
 // depths d, 2d and 4d, so linear. Folding ancestors whole, refolding earlier
 // paths, or slicing a folded path's prefixes reddens it. It is blind to work
 // handing that fold nothing: a scan of children kept in a slice, and a fold
-// called directly, as manifest.CheckPath folds a first segment of at most 136
-// bytes. A change that skips refolding a byte-equal segment updates it.
+// called directly, as manifest.CheckPath folds a short segment a reserved name
+// may match. A change that skips refolding a byte-equal segment updates it.
 func TestCheckPaths_FoldsEachSegmentOnce(t *testing.T) {
 	t.Parallel()
 	const (

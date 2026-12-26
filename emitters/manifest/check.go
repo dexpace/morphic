@@ -13,21 +13,12 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/dexpace/morphic/jsonerror"
 	"github.com/dexpace/morphic/pathfold"
+	"github.com/dexpace/morphic/pathquote"
 )
 
-const (
-	sha256HexLength = 64
-	// maxTemporaryDigits mirrors docs/emitters/write-integrate.md: a temporary
-	// file's name is a dot, its file's name and a number of up to 19 digits.
-	maxTemporaryDigits = 19
-)
-
-// MaxFileNameBytes is the most bytes a file's own name, its path's last
-// segment, may hold: the writer replaces a file through a temporary one named
-// a dot, the file's name and up to 19 digits, which must fit in one segment
-// (docs/emitters/emit/rules.md).
-const MaxFileNameBytes = pathfold.MaxSegmentBytes - len(".") - maxTemporaryDigits
+const sha256HexLength = 64
 
 // maxReservedSpellingBytes bounds a spelling of a reserved name: a fold holds
 // no fewer characters than what it folds, and a character is at most
@@ -44,7 +35,7 @@ type schemaHeader struct {
 func checkSchema(raw []byte, kind string) error {
 	var header schemaHeader
 	if err := json.Unmarshal(raw, &header); err != nil {
-		return fmt.Errorf("decode %s: %w", kind, err)
+		return fmt.Errorf("decode %s: %w", kind, jsonerror.Describe(err))
 	}
 	if header.Schema == nil {
 		return fmt.Errorf("decode %s: schema is missing", kind)
@@ -67,7 +58,7 @@ func checkManifest(manifest Manifest) error {
 	if manifest.Options < 1 {
 		return fmt.Errorf("options version %d must be at least 1", manifest.Options)
 	}
-	if err := checkInputs(manifest.Inputs); err != nil {
+	if err := CheckInputs(manifest.Inputs); err != nil {
 		return err
 	}
 	seen := make(map[string]bool, len(manifest.Files))
@@ -76,7 +67,7 @@ func checkManifest(manifest Manifest) error {
 			return err
 		}
 		if seen[entry.Path] {
-			return fmt.Errorf("duplicate path %.64q", entry.Path)
+			return fmt.Errorf("duplicate path %s", pathquote.Quote(entry.Path))
 		}
 		seen[entry.Path] = true
 		if err := checkDigest(entry.Path, entry.Digest); err != nil {
@@ -86,7 +77,9 @@ func checkManifest(manifest Manifest) error {
 	return nil
 }
 
-func checkInputs(inputs Inputs) error {
+// CheckInputs returns nil if every field of inputs is non-empty, or an error
+// naming the first empty field without quoting any field's value.
+func CheckInputs(inputs Inputs) error {
 	if inputs.Doc == "" {
 		return errors.New("inputs.doc is empty")
 	}
@@ -106,10 +99,7 @@ func checkPending(pending Pending) error {
 	if pending.Target == "" {
 		return errors.New("target is empty")
 	}
-	if err := checkPendingKnown(pending.Known); err != nil {
-		return err
-	}
-	return checkPendingTemporaryFiles(pending.TemporaryFiles, pending.Known)
+	return checkPendingKnown(pending.Known)
 }
 
 func checkPendingKnown(known map[string][]string) error {
@@ -119,7 +109,7 @@ func checkPendingKnown(known map[string][]string) error {
 		}
 		digests := known[listedPath]
 		if len(digests) == 0 {
-			return fmt.Errorf("path %.64q has no digest", listedPath)
+			return fmt.Errorf("path %s has no digest", pathquote.Quote(listedPath))
 		}
 		seenDigests := make(map[string]bool, len(digests))
 		for _, digest := range digests {
@@ -127,31 +117,9 @@ func checkPendingKnown(known map[string][]string) error {
 				return err
 			}
 			if seenDigests[digest] {
-				return fmt.Errorf("path %.64q repeats digest %.64q", listedPath, digest)
+				return fmt.Errorf("path %s repeats digest %.64q", pathquote.Quote(listedPath), digest)
 			}
 			seenDigests[digest] = true
-		}
-	}
-	return nil
-}
-
-// checkPendingTemporaryFiles admits a temporary file that is also a known path: a
-// later generation can hold a name an earlier pending manifest recorded
-// (docs/emitters/write-integrate.md, apply step 2). How the planner treats such
-// a file is the planner's to decide (GitHub #2246).
-func checkPendingTemporaryFiles(temporaryFiles []string, known map[string][]string) error {
-	seenTemporaryFiles := make(map[string]bool, len(temporaryFiles))
-	for _, temporaryFile := range temporaryFiles {
-		// Kept for its clearer message: checkTemporaryFile admits only a name beside a held path.
-		if err := checkLocalPath(temporaryFile); err != nil {
-			return err
-		}
-		if seenTemporaryFiles[temporaryFile] {
-			return fmt.Errorf("duplicate temporary file %.64q", temporaryFile)
-		}
-		seenTemporaryFiles[temporaryFile] = true
-		if err := checkTemporaryFile(temporaryFile, known); err != nil {
-			return err
 		}
 	}
 	return nil
@@ -161,35 +129,40 @@ func checkPendingTemporaryFiles(temporaryFiles []string, known map[string][]stri
 // the path and a rule it breaks (docs/emitters/emit/rules.md). The rules read
 // the string alone, so the verdict is the same on every host: the path holds
 // no backslash, is clean ([path.Clean] leaves it as written), is not ".", does
-// not start with "/", is not ".." and does not start with "../", and its first
-// segment does not fold to a reserved manifest name. A path a generation writes
-// must pass it and also hold each segment to [pathfold.Portable] and its file
-// name to [MaxFileNameBytes].
+// not start with "/", is not ".." and does not start with "../", its first
+// segment does not fold to a reserved manifest name, and no segment folds to
+// [TemporaryName]. A path a generation writes must pass it and also hold each
+// segment to [pathfold.Portable].
 func CheckPath(listedPath string) error {
 	if err := checkLocalPath(listedPath); err != nil {
 		return err
 	}
 	if isReservedPath(listedPath) {
-		return fmt.Errorf("path %.64q uses a reserved manifest name", listedPath)
+		return fmt.Errorf("path %s uses a reserved manifest name", pathquote.Quote(listedPath))
+	}
+	for segment := range strings.SplitSeq(listedPath, "/") {
+		if isTemporaryName(segment) {
+			return fmt.Errorf("path %s uses the reserved temporary file name %s", pathquote.Quote(listedPath), TemporaryName)
+		}
 	}
 	return nil
 }
 
 func checkLocalPath(listedPath string) error {
 	if strings.ContainsRune(listedPath, '\\') {
-		return fmt.Errorf("path %.64q contains a backslash", listedPath)
+		return fmt.Errorf("path %s contains a backslash", pathquote.Quote(listedPath))
 	}
 	if path.Clean(listedPath) != listedPath {
-		return fmt.Errorf("path %.64q is not clean", listedPath)
+		return fmt.Errorf("path %s is not clean", pathquote.Quote(listedPath))
 	}
 	if listedPath == "." {
-		return fmt.Errorf("path %.64q does not name a file", listedPath)
+		return fmt.Errorf("path %s does not name a file", pathquote.Quote(listedPath))
 	}
 	if strings.HasPrefix(listedPath, "/") {
-		return fmt.Errorf("path %.64q is absolute", listedPath)
+		return fmt.Errorf("path %s is absolute", pathquote.Quote(listedPath))
 	}
 	if listedPath == ".." || strings.HasPrefix(listedPath, "../") {
-		return fmt.Errorf("path %.64q climbs above the output root", listedPath)
+		return fmt.Errorf("path %s climbs above the output root", pathquote.Quote(listedPath))
 	}
 	return nil
 }
@@ -205,38 +178,24 @@ func isReservedPath(listedPath string) bool {
 	return folded == FileName || folded == PendingName || folded == PendingTemporaryName
 }
 
+// isTemporaryName reports whether segment folds to TemporaryName. A fold
+// begins with a dot only where what it folds does
+// (TestFold_BeginsWithADotOnlyWhereANameDoes), so no other segment is folded:
+// folding each one doubles what decoding a manifest costs.
+func isTemporaryName(segment string) bool {
+	return strings.HasPrefix(segment, ".") && len(segment) <= maxReservedSpellingBytes && pathfold.Fold(segment) == TemporaryName
+}
+
 func checkDigest(listedPath, digest string) error {
 	hexDigits, ok := strings.CutPrefix(digest, digestPrefix)
 	if !ok || len(hexDigits) != sha256HexLength {
-		return fmt.Errorf("path %.64q has invalid digest %.64q", listedPath, digest)
+		return fmt.Errorf("path %s has invalid digest %.64q", pathquote.Quote(listedPath), digest)
 	}
 	for i := range len(hexDigits) {
 		character := hexDigits[i]
 		if (character < '0' || character > '9') && (character < 'a' || character > 'f') {
-			return fmt.Errorf("path %.64q has invalid digest %.64q", listedPath, digest)
+			return fmt.Errorf("path %s has invalid digest %.64q", pathquote.Quote(listedPath), digest)
 		}
 	}
 	return nil
-}
-
-func checkTemporaryFile(temporaryFile string, known map[string][]string) error {
-	dir, base := path.Split(temporaryFile)
-	if !strings.HasPrefix(base, ".") {
-		return fmt.Errorf("temporary file %.64q must start with a dot in its base name", temporaryFile)
-	}
-	rest := base[1:]
-	for digits := 1; digits <= maxTemporaryDigits && digits < len(rest); digits++ {
-		digitStart := len(rest) - digits
-		if rest[digitStart] < '0' || rest[digitStart] > '9' {
-			break
-		}
-		targetName := rest[:digitStart]
-		if dir == "" && targetName == FileName {
-			return nil
-		}
-		if _, ok := known[dir+targetName]; ok {
-			return nil
-		}
-	}
-	return fmt.Errorf("temporary file %.64q matches no known path or %s", temporaryFile, FileName)
 }

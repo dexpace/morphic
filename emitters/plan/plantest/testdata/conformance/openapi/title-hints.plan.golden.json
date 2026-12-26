@@ -1,6 +1,14 @@
 {
   "ops": {
-    "operation/openapi/paths/~1lookups/post": {}
+    "operation/openapi/paths/~1lookups/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1lookups/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    }
   },
   "types": {
     "type/anonymous/components/schemas/Holder/$defs/Local": {
@@ -82,7 +90,15 @@
       ]
     },
     "type/openapi/components/schemas/Lookup": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Lookup",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Pet": {
       "flattened": [
@@ -93,9 +109,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

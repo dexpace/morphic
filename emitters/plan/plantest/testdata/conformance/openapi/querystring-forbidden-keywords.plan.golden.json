@@ -1,16 +1,40 @@
 {
   "ops": {
-    "operation/openapi/paths/~1a/get": {},
-    "operation/openapi/paths/~1b/get": {}
+    "operation/openapi/paths/~1a/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1a/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1b/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1b/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1a/get/parameters/0/content/application~1x-www-form-urlencoded/schema": {},
     "type/anonymous/paths/~1b/get/parameters/0/content/application~1x-www-form-urlencoded/schema": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

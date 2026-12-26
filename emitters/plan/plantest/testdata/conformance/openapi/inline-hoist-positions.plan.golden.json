@@ -1,8 +1,32 @@
 {
   "ops": {
-    "operation/openapi/paths/~1orders/post": {},
-    "operation/openapi/paths/~1orders/post/callbacks/onProgress/{$request.body#~1callbackUrl}/post": {},
-    "operation/openapi/webhooks/onShipped/post": {}
+    "operation/openapi/paths/~1orders/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1orders/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1orders/post/callbacks/onProgress/{$request.body#~1callbackUrl}/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1orders/post/callbacks/onProgress/{$request.body#~1callbackUrl}/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/webhooks/onShipped/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/webhooks/onShipped/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1orders/post/callbacks/onProgress/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/schema": {
@@ -48,9 +72,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

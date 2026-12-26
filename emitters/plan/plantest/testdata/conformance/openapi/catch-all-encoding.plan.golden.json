@@ -1,13 +1,48 @@
 {
   "ops": {
-    "operation/openapi/paths/~1assets/post": {},
-    "operation/openapi/paths/~1mixed/post": {},
-    "operation/openapi/paths/~1snippet/put": {}
+    "operation/openapi/paths/~1assets/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1assets/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1mixed/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1mixed/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1snippet/put": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1snippet/put",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "idempotent": true
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1assets/post/requestBody/content/multipart~1form-data/schema": {},
     "type/anonymous/paths/~1mixed/post/requestBody/content/multipart~1form-data/schema": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/paths/~1mixed/post/requestBody/content/multipart~1form-data/schema",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/anonymous/paths/~1snippet/put/requestBody/content/multipart~1form-data/schema": {
       "flattened": [
@@ -27,9 +62,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

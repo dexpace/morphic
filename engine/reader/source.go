@@ -13,7 +13,7 @@ import (
 // is read for compilers.Registry.Detect: whole, or for a file holding more than
 // limit bytes, its first limit+1, which is as far as a compiler held to limit
 // reads before declining it (compilers.Compiler.SourceLimit). A limit of zero
-// or less reads any size.
+// or less reads any size. A nil ctx is an error.
 //
 // It reads a regular file and refuses anything else, as Disk does, before
 // opening it: opening a FIFO waits for a writer, and a device can stream
@@ -64,7 +64,7 @@ func locateDirectory(dir string) string {
 
 // readSource is ReadSource over fsys.
 func readSource(ctx context.Context, fsys files, path string, limit int) ([]byte, error) {
-	if err := ctx.Err(); err != nil {
+	if err := checkContext(ctx); err != nil {
 		return nil, err
 	}
 	f, err := openRegular(fsys, path)

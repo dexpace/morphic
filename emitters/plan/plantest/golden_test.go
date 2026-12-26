@@ -41,9 +41,8 @@ func planGolden(document string) string {
 }
 
 // TestGolden_PlanOfEveryCorpusDocument builds each committed IR golden's plan
-// under the zero policy — the default while every switch defaults off,
-// following DefaultPolicy once GitHub #2215 brings it — and holds it to its
-// own golden; -update rewrites them. A golden leaves Version out, as an IR
+// under version 1's default policy, the plan a target receives, and holds it
+// to its own golden; -update rewrites them. A golden leaves Version out, as an IR
 // golden leaves out irVersion, so bumping that rewrites none:
 // TestBuild_VersionIsPinned holds the version.
 //
@@ -53,24 +52,26 @@ func TestGolden_PlanOfEveryCorpusDocument(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join(irtest.RepoRoot(t), corpus)
 	documents := irtest.CorpusGoldens(t)
+	policy, err := plan.DefaultPolicy(1)
+	require.NoError(t, err)
 	// Not parallel itself, so it returns once its parallel subtests have: every
 	// golden is written before the goldens are listed below.
 	t.Run("built", func(t *testing.T) {
 		for _, document := range documents {
 			t.Run(document, func(t *testing.T) {
 				t.Parallel()
-				doc, err := irtest.ReadGolden(filepath.Join(root, filepath.FromSlash(document)))
-				require.NoError(t, err)
+				doc, readErr := irtest.ReadGolden(filepath.Join(root, filepath.FromSlash(document)))
+				require.NoError(t, readErr)
 
-				built, diagnostics := plan.Build(doc, irfacts.New(doc), plan.Policy{})
+				built, diagnostics := plan.Build(doc, irfacts.New(doc), policy)
 				require.Empty(t, diagnostics)
 				require.NotNil(t, built)
 				require.NotEmpty(t, built.Version)
 				require.Len(t, built.Types, len(doc.Types), "one entry for each registry type")
 				built.Version = ""
 
-				raw, err := json.Marshal(built, jsontext.WithIndent("  "))
-				require.NoError(t, err)
+				raw, marshalErr := json.Marshal(built, jsontext.WithIndent("  "))
+				require.NoError(t, marshalErr)
 				irtest.CompareBytes(t, planGolden(document), append(raw, '\n'))
 			})
 		}

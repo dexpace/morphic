@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/engine/internal/atomicfile"
 )
 
 // errFill is the cause a failing fill returns, matched with errors.Is rather
@@ -20,7 +22,7 @@ var errFill = errors.New("fill refused")
 
 // writing returns a fill that writes data and succeeds. It calls Write itself:
 // io.WriteString would take a file's own WriteString, past a wrapper's Write.
-func writing(data string) func(io.Writer) error {
+func writing(data string) atomicfile.FillFunc {
 	return func(w io.Writer) error {
 		_, err := w.Write([]byte(data))
 		return err

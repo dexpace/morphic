@@ -59,7 +59,7 @@ func TestReadTriage_RefusesWhatItCannotRead(t *testing.T) {
 		}, "read triage file"},
 		{"a directory", false, func(t *testing.T) string { return t.TempDir() }, "read triage file"},
 		{"a file past the bound", false, func(t *testing.T) string {
-			return writeTriage(t, bytes.Repeat([]byte(" "), engine.MaxTriageBytes+1))
+			return writeTriage(t, bytes.Repeat([]byte(" "), engine.MaxConfigurationBytes+1))
 		}, "holds more than 16777216 bytes"},
 		{"text that is no triage file", false, func(t *testing.T) string {
 			return writeTriage(t, []byte(`{"rule": []}`))
@@ -93,7 +93,7 @@ func TestReadTriage_RefusesWhatItCannotRead(t *testing.T) {
 func TestReadTriage_TakesAFileAtTheBound(t *testing.T) {
 	t.Parallel()
 	text := []byte(`{"rules": []}`)
-	text = append(text, bytes.Repeat([]byte(" "), engine.MaxTriageBytes-len(text))...)
+	text = append(text, bytes.Repeat([]byte(" "), engine.MaxConfigurationBytes-len(text))...)
 	rules, err := engine.ReadTriage(t.Context(), writeTriage(t, text))
 	require.NoError(t, err)
 	assert.Empty(t, rules)

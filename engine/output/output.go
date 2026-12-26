@@ -15,6 +15,7 @@ import (
 
 	"github.com/dexpace/morphic/engine/internal/atomicfile"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/jsonerror"
 )
 
 // Layout is how an IR document's JSON is laid out.
@@ -143,7 +144,7 @@ func encode(ctx context.Context, w io.Writer, doc *ir.Document, layout Layout) e
 		if dest.err != nil {
 			return fmt.Errorf("write ir document: %w", dest.err)
 		}
-		return fmt.Errorf("marshal ir document: %w", err)
+		return fmt.Errorf("marshal ir document: %w", jsonerror.Describe(err))
 	}
 	if _, err := dest.Write([]byte("\n")); err != nil {
 		return fmt.Errorf("write ir document: %w", err)

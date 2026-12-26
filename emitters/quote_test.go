@@ -50,8 +50,8 @@ const breachWordsBytes = 300
 // a row's panic says little.
 const maxBreachLength = breachWordsBytes + quotesPerBreach*maxQuotedBytes
 
-// TestQuoteBounded_CutsAtSixtyFourRunes holds the one quote the package
-// writes to the first 64 runes of what it quotes, counted in runes and not
+// TestQuoteBounded_CutsAtSixtyFourRunes holds the quote the package writes of
+// anything but a path to the first 64 runes of what it quotes, counted in runes and not
 // bytes, and to the whole of a shorter string.
 func TestQuoteBounded_CutsAtSixtyFourRunes(t *testing.T) {
 	t.Parallel()
@@ -107,10 +107,9 @@ func TestQuoteBounded_WritesAtMostMaxQuotedBytes(t *testing.T) {
 // quoteBounded: a format verb that quotes, and a call of a strconv or jsontext
 // function quoting a string. An unbounded quote lets a target's string size
 // the message, and a bound written at each site is one a site can drop.
-// quoteBounded's own quote is found exactly once, so moving it is noticed. It
-// cannot see a verb built by concatenation, such as "%"+"q", nor text inside
-// another package's error it wraps: the target's own, and a
-// barrier.PanicError, which barrier bounds.
+// quoteBounded's own quote is found exactly once, so moving it is noticed. A
+// path goes through pathquote, whose bound is its own. It cannot see a verb
+// built by concatenation, nor text inside another package's error it wraps.
 func TestSources_QuoteOnlyThroughQuoteBounded(t *testing.T) {
 	t.Parallel()
 	files, err := filepath.Glob("*.go")

@@ -6,11 +6,28 @@
       ]
     },
     "type/openapi/components/schemas/BothCombinators": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/BothCombinators",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/ConstWithinEnum": {},
     "type/openapi/components/schemas/NarrowedConst": {},
-    "type/openapi/components/schemas/NarrowedEnum": {},
+    "type/openapi/components/schemas/NarrowedEnum": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/NarrowedEnum",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
     "type/openapi/components/schemas/NullableWithCombinators": {
       "scalar": {
         "root": "type/primitive/any"
@@ -21,9 +38,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

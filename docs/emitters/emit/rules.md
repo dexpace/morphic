@@ -47,25 +47,33 @@ the tree the rule exists to prevent.
 - **One spelling per directory.** Of the directories the paths pass through, any two that fold
   alike are spelled alike, so `Models/a.go` beside `models/b.go` is a breach, as it is beside
   `models/sub/b.go`. A file system that ignores case keeps both files under the spelling written
-  first, where the manifest lists the other, and one that does not holds two directories no other
-  volume can. A directory on disk under another spelling is the writer's to judge,
-  where a held path passes through it
-  ([write / integrate](../write-integrate.md#a-file-is-judged-by-its-digest)).
+  first, where the manifest records the other, and one that does not holds two directories no other
+  volume can. A directory on disk that folds as one a generated path passes through, and is spelled
+  otherwise, is the writer's to reconcile
+  ([write / integrate](../write-integrate.md#a-file-is-reconciled-by-its-digest)).
 - **No path is the manifest's own.** The engine keeps the generation's manifest at the output root,
-  as `morphic.manifest.json`, and while it writes, `morphic.manifest.pending.json` beside it, written
-  through `.morphic.manifest.pending.json.tmp` ([write
+  as `morphic.manifest.json`, and while it writes, `morphic.manifest.pending.json` beside it, each
+  written through `.morphic.manifest.pending.json.tmp` ([write
   / integrate](../write-integrate.md#every-write-is-planned-before-the-verdict)). An artifact at any
   of the three paths, or under one as a directory, compared by the fold, is a breach: the manifest's
-  own writes would meet it, after the run's verdict. A manifest or pending manifest listing such a
-  path is refused as it is decoded, by the same comparison. A listed path is held to no other
-  segment rule: a pending manifest lists what was on disk under another spelling of a held path,
-  which may be longer than a segment the engine writes, and a manifest a build with newer Unicode
-  tables wrote may list a character this build's tables leave unassigned, which `Portable` would
-  refuse. No valid document leads a target there: a snapshot label takes a directory other than any
-  of the three names ([contract
+  own writes would meet it, after the run's verdict. A manifest or pending manifest recording such a
+  path is refused as it is decoded, by the same comparison. A recorded path is held to no other
+  segment rule than this and the next: a pending manifest records what was on disk at a path that
+  collides with a generated one, which may be longer than a segment the engine writes, and a
+  manifest a build with newer Unicode tables wrote may record a character this build's tables leave
+  unassigned, which `Portable` would refuse. No valid document leads a target there: a snapshot
+  label takes a directory other than any of the three names ([contract
   rules](../contract/emitter.md#contract-rules-the-type-system-and-tests-enforce)), and the docs
   route plan refuses a page routed there as its own finding
   ([docs](../docs-and-mock.md#routes-and-links)).
+- **No path holds the temporary file's name.** The engine writes each file through `.morphic.tmp`
+  (`manifest.TemporaryName`), a temporary file in the file's own directory ([write /
+  integrate](../write-integrate.md#every-write-is-planned-before-the-verdict)). An artifact path any
+  segment of which folds to that name, its file's or a directory's, at any depth, is a breach: a
+  write into the same directory would meet it, after the run's verdict. A manifest or pending
+  manifest recording such a path is refused as it is decoded, by the same comparison. No valid
+  document leads a target there: a snapshot label takes a directory other than it, as it does the
+  manifest's names, and the docs route plan refuses a page routed there.
 - **The path fold.** Two paths are one where their folds are equal, and a string's fold
   (`pathfold.Fold`, the one implementation the engine, the contract, naming and the manifest compare
   by) is its canonical decomposition (NFD) with each character upper-cased by its simple mapping,
@@ -139,17 +147,9 @@ the tree the rule exists to prevent.
   rules](../contract/emitter.md#contract-rules-the-type-system-and-tests-enforce),
   [naming](../refine/naming.md#a-name-too-long-for-a-path-is-shortened),
   [Go](../targets/go/naming.md#file-names), [Kotlin](../targets/kotlin/naming.md#reserved-names),
-  [docs](../docs-and-mock.md#routes-and-links)). T-25 holds it.
-- **A file name the writer can write.** A file's own name, its path's last segment, is at most
-  `manifest.MaxFileNameBytes`, 235 bytes. The writer replaces a file through a temporary one beside
-  it, named for it with a dot before and up to 19 digits after ([write /
-  integrate](../write-integrate.md#every-write-is-planned-before-the-verdict)), which is 20 bytes
-  more and a segment like any other, so `manifest`, which holds that name's grammar, derives the
-  limit from `pathfold.MaxSegmentBytes`. A longer name would generate and then fail at its write,
-  after the run's verdict, and on every rerun, so the contract refuses it as a breach. A directory's
-  name is held to the 255 bytes every segment is: no temporary name is made from it, and a snapshot
-  label's directory may run past 235 bytes ([contract
-  rules](../contract/emitter.md#contract-rules-the-type-system-and-tests-enforce)).
+  [docs](../docs-and-mock.md#routes-and-links)). A file's own name is held to the same 255 bytes as
+  a directory's, since the temporary file it is written through takes nothing from its name (above).
+  T-25 holds it.
 - **Formatter failures.** A formatter that fails is the located, hard diagnostic of the [format
   pass](templates.md#two-guards-on-the-boilerplate-templates), and its artifact is not written:
   `Format` has no path that returns its input. No artifact reads the build that made it — a
@@ -167,9 +167,13 @@ the tree the rule exists to prevent.
   output a target returns, one snapshot's for a cross-version target, which is run once on each:
   beside an artifact, a finding coded `emitters/<target>/no-artifacts` is a breach; with no
   artifact, each finding so coded must be a warning, and the output must carry an error diagnostic
-  or that warning, or it is a breach. Configuring writes nothing and is no generation, so
-  `Registry.Configure` refuses the code outright, at any severity, as a breach ([the
-  contract](../contract/emitter.md#the-checked-calls)).
+  or that warning, or it is a breach. An error with no artifact says nothing of what the SDK holds,
+  so where a threshold or a triage rule lets that run go on, the target's root is left as it was,
+  while the warning with none is a generation of no file, whose root is emptied of the files the
+  last one wrote; an error beside some artifacts leaves them written and the files missing pruned
+  ([write / integrate](../write-integrate.md#every-write-is-planned-before-the-verdict)).
+  Configuring writes nothing and is no generation, so `Registry.Configure` refuses the code
+  outright, at any severity, as a breach ([the contract](../contract/emitter.md#the-checked-calls)).
 - **Contained writes.** Every `Path` is one `manifest.CheckPath` admits, or the generation is a
   breach and nothing of the run is written. Its rule is lexical: it reads the string alone, so its
   verdict is the same on every host. The path is forward-slashed, holding no `\`; clean, which
@@ -177,10 +181,10 @@ the tree the rule exists to prevent.
   `../`; and names a file, not being `.`. Together these leave no segment empty, `.` or `..`. Clean
   is required because `a//b` and `a/./b` are each a second spelling of `a/b` that the fold, which
   compares strings, does not join with it. The same call holds the manifest's own names (above), and
-  `manifest.Decode` holds every path a manifest lists to it, so a generation writes no path its next
-  run's manifest refuses to read. `filepath.IsLocal`, which this rule once named, reads the host's
-  syntax: over a clean path other than `.` holding no `\` it agrees with this rule on Linux and
-  macOS, and on Windows it also refuses `nul` and `C:/a`, which no generation writes, since
+  `manifest.Decode` holds every path a manifest records to it, so a generation writes no path its
+  next run's manifest refuses to read. `filepath.IsLocal`, which this rule once named, reads the
+  host's syntax: over a clean path other than `.` holding no `\` it agrees with this rule on Linux
+  and macOS, and on Windows it also refuses `nul` and `C:/a`, which no generation writes, since
   `pathfold.Portable` refuses a device name and a `:` in a segment (above). The engine then reads
   and writes through an `os.Root` opened at the target's output root, which refuses what only the
   disk shows: a symlink in the tree that leaves it. A string prefix is no check, as `out-evil`

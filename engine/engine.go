@@ -12,6 +12,9 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/emitters"
+	"github.com/dexpace/morphic/engine/artifacts"
+	"github.com/dexpace/morphic/engine/project"
 	"github.com/dexpace/morphic/engine/reader"
 	"github.com/dexpace/morphic/engine/triage"
 	"github.com/dexpace/morphic/ir"
@@ -54,6 +57,27 @@ type RunOptions struct {
 	// ctx does not interrupt it, though a run cancelled meanwhile still fails,
 	// so it is for developing a stage.
 	Verify bool `json:"verify,omitzero"`
+	// Targets names the targets the run generates, each of which Project must
+	// configure (docs/emitters/contract/project.md). A run naming none is the
+	// compile it was. Each is configured before the spec is read, so a key the
+	// engine does not register, one Project does not configure and a
+	// configuration a target refuses each fail the run then, as does Targets
+	// beside no Project (ErrTargetsWithoutProject).
+	//
+	// It is left out of the options' JSON with the two fields below: a project
+	// holds roots of one machine and each target's own configuration, and
+	// targets read back without it would name what nothing configures.
+	Targets []emitters.TargetKey `json:"-"`
+	// Project is the project the run generates from, as engine.ReadProject
+	// reads it or a caller builds it in Go. A run validates it whether or not it
+	// names a target.
+	Project *project.Project `json:"-"`
+	// ProjectDiagnostics is the project's upgrade report, as engine.ReadProject
+	// returns it, which a run whose targets run reports and rates with its own.
+	// It is refused beside no Project; where project.CheckUpgradeReport does
+	// not admit it; and, with a *VerifyError, where a diagnostic breaks the
+	// IR's rules for findings.
+	ProjectDiagnostics []ir.Diagnostic `json:"-"`
 }
 
 // errOptionChannels reports both option channels set at once. Which one wins
@@ -72,8 +96,9 @@ var errCompilerOptionsUnused = errors.New(
 // is a legal outcome and the shape every refusal takes — a source no compiler
 // claims, or one a compiler declined to lower.
 //
-// Diagnostics is the whole list for the run. When Document is non-nil it holds
-// the same values, so a caller reading either channel sees every finding.
+// Diagnostics is the whole list for the run. A non-nil Document holds the
+// compile's and the passes' findings, which lead it; what a generating run adds
+// after them never joins the document.
 //
 // Sources is what each Provenance.Source in Diagnostics indexes, NoSource
 // aside, on every path: the Document's table, the refusing compiler's, or the
@@ -86,34 +111,55 @@ type Result struct {
 	// Findings is Diagnostics as RunOptions.Triage rated them, index for
 	// index: what the verdict reads, and what a renderer shows.
 	Findings []triage.Finding `json:"findings,omitempty"`
-	// UnusedRules lists the rules of RunOptions.Triage that matched no finding,
-	// in the order given, on a run that produced a document: a rule that may
-	// have outlived the finding it was written for, or whose pass is off.
+	// UnusedRules lists, in the order given, the rules of RunOptions.Triage
+	// that matched no finding on a run that ran all that reports their code
+	// (docs/cli.md#triage): a rule that may have outlived the finding it was
+	// written for, or whose pass is off. A run that produced no document lists
+	// none, and one that generated nothing, or not every target its project
+	// configures, leaves out what only the rest would report. A target counts
+	// as one it did not run where an error reported for it left nothing planned
+	// under its root (artifacts.WritePlan.Refused).
 	UnusedRules []triage.Rule `json:"unusedRules,omitempty"`
-	// Failed is the engine's verdict: the run produced no document, or one
-	// with a finding rated at or above RunOptions.FailOn that no rule accepted.
-	// A failed run still returns what it produced, to inspect or persist. What
-	// failing stops is building on it: the engine starts no emitter on a failed
-	// run.
+	// Failed is the engine's verdict: the run produced no document, or a
+	// finding is rated at or above RunOptions.FailOn that no rule accepted. A
+	// failed run still returns what it produced, to inspect or persist. What
+	// failing stops is building on it: the engine starts no target where the
+	// compile's and the passes' findings fail the run, and a run that generated
+	// and then failed hands back no WritePlans.
 	Failed bool `json:"failed,omitzero"`
 	// CacheErr is why the engine's cache could not answer this run or keep what
 	// it compiled. The run is otherwise whole: a cache never fails one.
 	CacheErr error `json:"-"`
+	// Generations holds what each target RunOptions.Targets names generated, in
+	// byte order of key, on a run whose compile the threshold did not fail.
+	Generations []emitters.Generation `json:"-"`
+	// WritePlans holds one plan of the writes and prunes under each target's
+	// root, in the order of Generations, on a run not Failed, and nil on one
+	// that is (docs/emitters/write-integrate.md). Nothing is written until the
+	// caller hands each to artifacts.Apply; a plan that drew an error holds
+	// nothing.
+	WritePlans []artifacts.WritePlan `json:"-"`
 }
 
-// Engine orchestrates the detect → compiler → passes pipeline.
+// Engine orchestrates the detect → compiler → passes → targets pipeline.
 //
 // An Engine is safe for concurrent use, and concurrent runs over one spec yield
 // identical documents, not merely uncorrupted ones. Each run builds a fresh
 // compilers.Source, so the state a compiler leaves on one (Source.Parsed) is
-// never shared between runs. New finishes the registry and the pass list
+// never shared between runs. New finishes the registries and the pass list
 // before the Engine exists, and a run only reads them. The rest is the purity
-// of compilers and passes: one holding mutable state breaks both.
+// of compilers, passes and targets: one holding mutable state breaks both.
 //
-// TestEngine_ConcurrentRunSharesOneEngine pins both properties: the second on
-// every run, the first only under -race, which make race uses.
+// TestEngine_ConcurrentRunSharesOneEngine pins both over compiles and
+// TestEngine_ConcurrentGeneratingRunsShareOneEngine over generating runs, the
+// first only under -race.
 type Engine struct {
 	registry *compilers.Registry
+	// targets holds the targets a run may name.
+	targets *emitters.Registry
+	// identity is the build a manifest records generating
+	// (manifest.Inputs.Emitter), read once in New.
+	identity string
 	passes   []namedPass
 	// verifier is what a verified run holds each document to, fixed when the
 	// engine is built.
@@ -139,10 +185,11 @@ func Compilers() []compilers.Compiler {
 // one setting what an earlier one set wins.
 type Option func(*config)
 
-// config is what New builds an Engine from: the built-in compilers and the
-// default passes, as the options leave them.
+// config is what New builds an Engine from: the built-in compilers and
+// targets and the default passes, as the options leave them.
 type config struct {
 	compilers []compilers.Compiler
+	emitters  []emitters.Emitter
 	passes    []pass.Pass
 	cache     *cacheBinding
 }
@@ -164,16 +211,16 @@ func WithPasses(ps ...pass.Pass) Option {
 }
 
 // New builds an Engine registering every built-in compiler (Compilers) and
-// running the default passes (Passes), unless opts say otherwise. A nil option,
-// a compiler the registry refuses, and a pass list a run could not address by
-// name (a nil pass, an unnamed one, one whose Name panics, two sharing a name)
-// are each a Go error naming the position, rather than a panic.
+// target (Emitters) and running the default passes (Passes), unless opts say
+// otherwise. A nil option, a compiler or target its registry refuses, and a
+// pass list a run could not address by name (a nil, unnamed or panicking pass,
+// two sharing a name) are each a Go error naming the position.
 //
 // An empty compiler set is refused too. A built engine cannot gain a compiler,
 // so one with none could compile nothing and would report every source as
 // unrecognized, blaming the document for the caller's misconfiguration.
 func New(opts ...Option) (*Engine, error) {
-	cfg := config{compilers: Compilers(), passes: Passes()}
+	cfg := config{compilers: Compilers(), emitters: Emitters(), passes: Passes()}
 	for i, opt := range opts {
 		if opt == nil {
 			return nil, fmt.Errorf("engine: option %d is nil", i)
@@ -190,6 +237,10 @@ func New(opts ...Option) (*Engine, error) {
 			return nil, fmt.Errorf("engine: register compiler %d: %w", i, err)
 		}
 	}
+	targets, err := registerEmitters(cfg.emitters)
+	if err != nil {
+		return nil, err
+	}
 	passes, err := bindPasses(cfg.passes)
 	if err != nil {
 		return nil, err
@@ -199,22 +250,23 @@ func New(opts ...Option) (*Engine, error) {
 			return nil, err
 		}
 	}
-	return &Engine{registry: reg, passes: passes, verifier: irverify.Verify, cache: cfg.cache,
-		locate: reader.SpecLocation}, nil
+	return &Engine{registry: reg, targets: targets, identity: readBuildIdentity(), passes: passes, verifier: irverify.Verify,
+		cache: cfg.cache, locate: reader.SpecLocation}, nil
 }
 
-// Run executes the pipeline for the spec at specPath, a regular file: read it
-// once, no further than a compiler would (compilers.Registry.SourceLimit),
-// compile it, run the passes opts.DisablePasses does not name, and judge the
-// Result at opts.FailOn. Other documents are read as RunSpec reads them.
+// Run executes the pipeline for the spec file at specPath: read it once, no
+// further than a compiler would (compilers.Registry.SourceLimit), compile it,
+// run the passes opts.DisablePasses leaves on, judge the Result at
+// opts.FailOn, and generate opts.Targets where that verdict passes, judging
+// again. Other documents are read as RunSpec reads them.
 //
 // A Go error is reserved for I/O, cancellation and programmer errors: an
-// unreadable file, a cancelled ctx, a refused option (ErrUnknownPass,
-// ErrUnknownFailOn), or a compiler or pass breaking its contract, a panic among
-// the ways (compilers.ErrContract, pass.ErrContract). Everything wrong with the
-// spec is a diagnostic. Calls may overlap; each owns the document it returns.
+// unreadable file, a cancelled ctx, a refused option or target, or a stage
+// breaking its contract (compilers.ErrContract, pass.ErrContract,
+// emitters.ErrContract). Everything wrong with the spec is a diagnostic. Calls
+// may overlap; each owns the document it returns.
 func (e *Engine) Run(ctx context.Context, specPath string, opts RunOptions) (*Result, error) {
-	plan, err := e.prepare(opts)
+	plan, err := e.prepare(ctx, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -239,7 +291,7 @@ func (e *Engine) Run(ctx context.Context, specPath string, opts RunOptions) (*Re
 // Source.Parsed is not read, and the bytes must not change during the run. It
 // shares Run's other contracts.
 func (e *Engine) RunSpec(ctx context.Context, spec compilers.Source, opts RunOptions) (*Result, error) {
-	plan, err := e.prepare(opts)
+	plan, err := e.prepare(ctx, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -250,7 +302,7 @@ func (e *Engine) RunSpec(ctx context.Context, spec compilers.Source, opts RunOpt
 }
 
 // runHeld runs the pipeline over spec, whose bytes it holds, located where its
-// Path lies (Engine.located), and judges the Result at planValue's threshold. A
+// Path lies (Engine.located), and judges and generates as Run does. A
 // reference or a setting naming spec.Path is served those bytes, as
 // reader.Memory names a document, so the run reads one spec even where a
 // compiler asks for it again. Every other document is read from disk.
@@ -263,7 +315,7 @@ func (e *Engine) runHeld(ctx context.Context, spec compilers.Source, opts RunOpt
 	if err != nil {
 		return nil, err
 	}
-	return planValue.judge(res)
+	return e.generate(ctx, res, planValue)
 }
 
 // located returns spec with its Location set where reader.SpecLocation
@@ -301,7 +353,7 @@ func specMemory(spec compilers.Source) *reader.Memory {
 // An empty list and two sources naming one document are Go errors: the run is
 // misconfigured. It shares Run's other contracts.
 func (e *Engine) RunSources(ctx context.Context, sources []compilers.Source, opts RunOptions) (*Result, error) {
-	plan, err := e.prepare(opts)
+	plan, err := e.prepare(ctx, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -317,13 +369,13 @@ func (e *Engine) RunSources(ctx context.Context, sources []compilers.Source, opt
 	if err != nil {
 		return nil, err
 	}
-	return plan.judge(res)
+	return e.generate(ctx, res, plan)
 }
 
 // RunDocument runs the passes not named in opts.DisablePasses over doc, a
-// document already compiled, such as a decoded file, and judges the Result at
-// opts.FailOn. No compiler runs, so opts may name no compiler option and
-// Result.Format is zero. Result.Diagnostics starts from doc's own findings.
+// document already compiled, then judges and generates as Run does. No
+// compiler runs, so opts may name no compiler option and Result.Format is
+// zero. Result.Diagnostics starts from doc's own findings.
 //
 // doc is not modified. The Result's document may share any field of doc but
 // Diagnostics, so neither may change while the other is read. Go errors: a nil
@@ -331,7 +383,7 @@ func (e *Engine) RunSources(ctx context.Context, sources []compilers.Source, opt
 // indexing none of its Sources, one breaking the IR's invariants under
 // opts.Verify, and compiler options.
 func (e *Engine) RunDocument(ctx context.Context, doc *ir.Document, opts RunOptions) (*Result, error) {
-	plan, err := e.prepare(opts)
+	plan, err := e.prepare(ctx, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -373,12 +425,12 @@ func (e *Engine) RunDocument(ctx context.Context, doc *ir.Document, opts RunOpti
 	// the document it is handed; a copy of the list keeps the Result from sharing
 	// the caller's slice.
 	out = withFindings(out, ir.MergeDiagnostics(slices.Clone(doc.Diagnostics), found))
-	return plan.judge(&Result{Document: out, Diagnostics: out.Diagnostics, Sources: out.Sources})
+	return e.generate(ctx, &Result{Document: out, Diagnostics: out.Diagnostics, Sources: out.Sources}, plan)
 }
 
 // plan is what a run needs once its options are checked: the passes it runs,
 // in order, the rules its findings are rated by, the threshold it is judged at,
-// and the verifier it holds each stage to, if any.
+// the verifier it holds each stage to, if any, and what it generates.
 type plan struct {
 	passes []namedPass
 	rules  triage.Ruleset
@@ -386,21 +438,25 @@ type plan struct {
 	// verify is the verifier a verified run holds each document to, nil for a
 	// run that does not verify.
 	verify verifier
+	// targetRun holds the targets the run generates, bound and validated.
+	targetRun targetRun
 }
 
 // prepare checks what every entry point checks before it reads anything, and
-// returns the plan opts leave: the passes left on, the rules and the
-// threshold.
+// returns the plan opts leave: the passes left on, the rules, the threshold and
+// the targets, configured.
 //
-// An engine no constructor built is the caller's mistake whatever the input
-// says, and reporting the input first would send them to look at it;
-// unchecked, the nil registry panics during detection. A run configured two
-// ways is wrong whatever the source, and refusing it here names the fields the
-// caller set, where a compile's detection, which refuses it too, would name the
-// registry's.
-func (e *Engine) prepare(opts RunOptions) (plan, error) {
+// An engine no constructor built and a nil ctx are the caller's mistake whatever
+// the input says, and reporting the input first would send them to look at it;
+// unchecked, each panics once the run uses it. A run configured two ways is
+// wrong whatever the source, and refusing it here names the fields the caller
+// set, where a compile's detection, refusing it too, would name the registry's.
+func (e *Engine) prepare(ctx context.Context, opts RunOptions) (plan, error) {
 	if e == nil || e.registry == nil {
 		return plan{}, errors.New("engine: uninitialized; build one with New")
+	}
+	if ctx == nil {
+		return plan{}, errors.New("engine: nil context")
 	}
 	if opts.FormatOptions != nil && len(opts.CompilerOptions) > 0 {
 		return plan{}, errOptionChannels
@@ -418,7 +474,11 @@ func (e *Engine) prepare(opts RunOptions) (plan, error) {
 	if err != nil {
 		return plan{}, fmt.Errorf("engine: %w", err)
 	}
-	planValue := plan{passes: passes, rules: rules, failOn: failOn}
+	generating, err := e.prepareGeneration(ctx, opts)
+	if err != nil {
+		return plan{}, err
+	}
+	planValue := plan{passes: passes, rules: rules, failOn: failOn, targetRun: generating}
 	if opts.Verify {
 		planValue.verify = e.verifier
 	}

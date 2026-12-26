@@ -1,6 +1,13 @@
 {
   "ops": {
     "operation/openapi/paths/~1pets/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/x-paths/Pets/get",
+          "inferred": "protocol-effects"
+        }
+      },
       "auth": [
         {
           "schemes": [
@@ -9,7 +16,11 @@
             }
           ]
         }
-      ]
+      ],
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
     }
   },
   "types": {
@@ -40,7 +51,15 @@
         },
         "locator": "property",
         "wireKey": "kind"
-      }
+      },
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Kennel",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Pet": {
       "flattened": [
@@ -51,9 +70,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }
