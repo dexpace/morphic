@@ -918,22 +918,62 @@ class WorktreeTest(RepositoryTest):
 
     def test_a_restore_reaches_no_repository_the_worktree_lies_in(self):
         # Without its .git file, a git in the worktree would look for a repository above it.
-        outer = Path(self.work.name) / "outer"
-        outer.mkdir()
-        git(outer, "init", "-q")
-        (outer / "work.txt").write_text("staged\n")
-        git(outer, "add", "work.txt")
-        (outer / "work.txt").write_text("not staged\n")
-
         def tester(tree, *given):
             (tree / ".git").unlink()
             return plant.Outcome(0, b"")
 
-        with mock.patch.object(tempfile, "tempdir", str(outer)), \
-                self.assertRaisesRegex(plant.PlantError, "not a git repository"):
-            self.survivors(self.root, tester)
-        self.assertEqual((outer / "work.txt").read_text(), "not staged\n")
+        # A colon parts the paths of a list git reads from its environment.
+        for name in ("outer", "out:er"):
+            outer = Path(self.work.name) / name
+            outer.mkdir()
+            git(outer, "init", "-q")
+            (outer / "work.txt").write_text("staged\n")
+            git(outer, "add", "work.txt")
+            (outer / "work.txt").write_text("not staged\n")
+            with self.subTest(name=name):
+                with mock.patch.object(tempfile, "tempdir", str(outer)), \
+                        self.assertRaisesRegex(plant.PlantError, "not a git repository"):
+                    self.survivors(self.root, tester)
+                self.assertEqual((outer / "work.txt").read_text(), "not staged\n")
+                self.assert_left_clean()
+
+    def test_a_commit_a_test_makes_reaches_no_later_mutant(self):
+        for branch in ("", "made"):
+            base, seen = git(self.root, "rev-parse", "HEAD"), []
+
+            def tester(tree, *given):
+                seen.append(git(tree, "rev-parse", "HEAD"))
+                if branch and len(seen) == 1:
+                    git(tree, "checkout", "-q", "-b", branch)
+                git(tree, "commit", "-q", "--allow-empty", "-am", "the test's own")
+                return plant.Outcome(0, b"ok  \texample.com/m/p\t0.1s\n")
+
+            lines = []
+            with self.subTest(branch=branch):
+                plant.plant_all(self.root, "HEAD", [
+                    plant.Mutant("a", "p/add.go", "a + b", "a - b"),
+                    plant.Mutant("b", "p/add.go", "a + b", "a * b")], options(), lines.append, tester)
+                self.assertEqual(lines, ["a\tsurvived\texit=0\tpassed=1",
+                                         "b\tsurvived\texit=0\tpassed=1"])
+                self.assertEqual(seen, [base] * 3)
+                if branch:  # which the caller's repository holds, so a restore moves it nowhere
+                    self.assertEqual(git(self.root, "rev-parse", f"{branch}^"), base)
+                self.assert_left_clean()
+
+    def test_the_worktree_holds_what_a_sparse_checkout_leaves_out(self):
+        # Without the test of package q no run could kill a mutant only it kills.
+        git(self.root, "sparse-checkout", "set", "--no-cone", "/p/")
+        self.assertFalse((self.root / "q").exists())
+        held = []
+
+        def tester(tree, *given):
+            held.append((tree / "q" / "q_test.go").exists())
+            return plant.Outcome(0, b"ok  \texample.com/m/p\t0.1s\n")
+
+        self.survivors(self.root, tester)
+        self.assertEqual(held, [True, True])
         self.assert_left_clean()
+        self.assertFalse((self.root / "q").exists())
 
     def test_a_worktree_git_was_killed_adding_is_removed(self):
         # The filter kills git worktree add, its own git's parent, which leaves the worktree locked,

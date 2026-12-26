@@ -12,7 +12,8 @@ from the repository root, in printable characters, so no tab or line break), "ol
 exactly once in it), "new" (its replacement), and optionally "name" (a non-empty string of printable
 characters), "run" (the packages to test, default ["./..."]) and "args" (go test flags before the
 packages, such as ["-run", "^TestX$"]), and no other key. REV (default HEAD) is the revision the
-worktree holds; pass "$(git stash create)" for uncommitted work, with new files added first.
+worktree holds, what a sparse checkout leaves out included; pass "$(git stash create)" for
+uncommitted work, with new files added first.
 
 The run is held to references/plant-worktrees.md and references/mutation.md: one worktree for the
 whole list, removed at the end; each package list's clean run first, which must pass and run a test;
@@ -193,20 +194,22 @@ def fetch_missing_blobs(root: Path, revision: str) -> str:
 @dataclass(frozen=True)
 class Git:
     """git run with the caller's configuration set aside, bar the safe.directory values it carries,
-    and looking for no repository in ceiling or above it, where one is given."""
+    checking out what a sparse checkout leaves out too. With tree given it runs on that worktree
+    alone, and fails where its .git file is gone rather than look for a repository above it."""
     safe: tuple[str, ...] = ()
-    ceiling: Path | None = None
+    tree: Path | None = None
 
     def command(self, *args: str) -> list[str]:
         settings = [f"core.attributesFile={os.devnull}", f"core.excludesFile={os.devnull}",
+                    "core.sparseCheckout=false",
                     *(f"safe.directory={value}" for value in self.safe)]
         return ["git", *(part for setting in settings for part in ("-c", setting)), *args]
 
     def __call__(self, root: Path, *args: str) -> str:
         """Run git in root; raise PlantError on failure."""
         environment = git_environment()
-        if self.ceiling is not None:
-            environment["GIT_CEILING_DIRECTORIES"] = str(self.ceiling)
+        if self.tree is not None:
+            environment.update(GIT_DIR=str(self.tree / ".git"), GIT_WORK_TREE=str(self.tree))
         done = subprocess.run(self.command(*args), cwd=root, capture_output=True, env=environment)
         if done.returncode != 0:
             error = done.stderr.decode(errors="replace").strip()
@@ -344,7 +347,7 @@ def changed(git: Git, tree: Path) -> list[str]:
 @dataclass
 class Run:
     """One worktree and cache, what each clean run already made read, the limits each verdict waits
-    on, and where a notice goes."""
+    on, where a notice goes, and the commit a restore puts the worktree at."""
     tree: Path
     cache: Path
     timeout: float
@@ -354,6 +357,7 @@ class Run:
     tester: Callable[[Path, Path, list[str], list[str], float], Outcome] = go_test
     clean_runs: dict[tuple[str, ...], tuple[str, list[str]]] = field(default_factory=dict)
     notify: Callable[[str], None] = lambda line: None
+    commit: str = "HEAD"
 
     def guard_disk(self) -> None:
         """Make the cache where it is missing, clean it past its limit, and stop where its file
@@ -405,6 +409,10 @@ class Run:
         return facts
 
     def restore(self) -> None:
+        """Put the tree back at commit, whatever a run did to it."""
+        # A test can commit in the tree or check a branch out. HEAD alone is moved back: a reset to
+        # commit would move that branch, which the caller's repository shares.
+        self.git(self.tree, "update-ref", "--no-deref", "HEAD", self.commit)
         self.git(self.tree, "reset", "-q", "--hard")
         # -x takes what git ignores too, and -f twice a repository a test made.
         self.git(self.tree, "clean", "-qffdx")
@@ -482,8 +490,8 @@ def plant_all(root: Path, revision: str, mutants: list[Mutant], options: argpars
             # A test can delete the worktree's .git file, and a restore would then reset and clean
             # whatever repository TMPDIR lies in.
             run = Run(tree, cache, options.timeout, int(options.cache_limit * GIB),
-                      int(options.disk_floor * GIB), replace(git, ceiling=tree.parent), tester,
-                      notify=notify)
+                      int(options.disk_floor * GIB), replace(git, tree=tree), tester,
+                      notify=notify, commit=commit)
             for mutant in mutants:
                 label, facts = run.plant(mutant, not options.no_confirm)
                 emit("\t".join((mutant.name, label, *facts)))
