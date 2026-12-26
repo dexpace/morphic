@@ -133,15 +133,16 @@ The matrix is each claim class with the members checked, and each closed issue w
 - **Probe.** The report lists each removed span beside where it went, or the stated change it
   makes.
 
-## Read each section a hunk touches against its own text at main
+## Read each section a hunk touches against main's text
 `read-a-touched-section-whole`
 
-- **Rule.** A file's word diff prints words a rule loses to a rule added in its hunk as kept. Diff
-  each section a hunk touches against its text at `main`, by its key, old or new:
+- **Rule.** A file's word diff prints words a rule loses to one added in its hunk as kept. Diff each
+  touched section against its text at `main`, by its key, old or new:
   `: "${main:?}" && git diff --no-index --word-diff-regex='[^[:space:]]+' <(git show "${main:?}":<old file> | <range>) <(<range> <file>)`,
-  the range `` awk -v k='`<key>`' 'f&&/^## /{exit} $0==k{f=1; print p} f; {p=$0}' `` for a rule
-  and its heading, `sed -n '/^## <heading>$/,/^## /p'` for a keyless section and
-  `sed -n '1,/^## /p'` for a preamble or frontmatter. An empty side misnames the section.
+  the range `` awk -v k='`<key>`' 'f&&/^## /{exit} $0==k{f=1;print p} f;{p=$0}' `` for a rule,
+  `sed -n '/^## <heading>$/,/^## /p'` for a keyless section and `sed -n '1,/^## /p'` for a preamble
+  or frontmatter. Below git 2.42, which compares their links, use two temporary files. An empty side
+  misnames the section.
 - **Why.** At #2543's `1b12f68c8`, `shadowing-package-half-unheld`'s Probe words went to a rule
   added in its hunk, unmarked (#2597).
 - **Probe.** For

@@ -143,7 +143,7 @@ Which issues a pull request closes, and how to show each is finished before a re
   on the head, or the report says why not. Reading the site its title names clears a fix
   made at one site of the mechanism while another beside it keeps the defect.
 - **Why.** At #1619's 51bcb107, the review setup pinned `main=$(git rev-parse origin/main)` and
-  merged `"${main:?}"`, which read as meeting #1590's title, while its first merge still read
+  merged `"$main"`, which read as meeting #1590's title, while its first merge still read
   `origin/$base`, `origin/main` itself for a PR on `main`, and #1590's reproduction failed that
   merge as it failed `main`'s (#1627).
 - **Probe.** The report quotes each reproduction's output on the base and on the head
@@ -165,12 +165,12 @@ Which issues a pull request closes, and how to show each is finished before a re
 `gh-issue-and-list-fields-in-rest`
 
 - **Rule.** Beside `references/commits-and-prs.md#gh-pr-fields-in-rest`, an issue read over REST
-  names its `--json` fields otherwise, and a name it lacks reads as `null`: `url` is `.html_url`,
-  as `.url` is the API's and names `/issues/` for a pull request too; `stateReason` is
+  names its `--json` fields otherwise, and a name it lacks reads as empty, not as an error: `url` is
+  `.html_url`, as `.url` is the API's and names `/issues/` for a pull request too; `stateReason` is
   `.state_reason`, `updatedAt` `.updated_at` and `closedAt` `.closed_at`; `state` is `open` or
   `closed`. A pull-request list takes no `state=merged`, which REST ignores to list open ones: read
   `state=closed` and keep those whose `.merged_at` is set.
 - **Why.** Through REST, #2543's `.url` named an issue where the number is a pull request,
-  `.updatedAt` printed `null`, and a `state=merged` list held open pull requests (#2543).
+  `.updatedAt` printed an empty line, and a `state=merged` list held open pull requests (#2543).
 - **Probe.** `gh api repos/dexpace/morphic/issues/2543 --jq '[.url, .html_url] | @tsv'` prints
   `/issues/2543` beside `/pull/2543`.

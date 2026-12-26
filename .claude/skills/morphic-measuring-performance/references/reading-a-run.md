@@ -15,15 +15,14 @@ a rate takes them from a native run, and reads a peak by
   the work (`references/reading-a-run.md#count-stops-at-the-timed-process`), base and head run
   alternately, and report each side's median, spread and load at both ends, quoting a gap only
   as `references/reading-a-run.md#count-holds-across-rounds` allows. Quote allocations beside them,
-  never in their place, since an allocation-free path can cost more. Run nothing else yourself
-  meanwhile.
+  never in their place, since an allocation-free path can cost more. Run nothing else meanwhile.
 - **Why.** Replacing `FieldByName` with an allocation-free field scan made `Verify` slower (#1133);
   runs alternating with the author's test runs showed a gap quiet runs did not (#1140).
-- **Probe.** Run `go build -o <bin> ./cmd/morphic` at the merge base and head, and run
-  them alternately (`references/reading-a-run.md#count-on-one-thread`) under `/usr/bin/time -l`
-  on macOS or `perf stat` on Linux (`references/reading-a-run.md#perf-stat-unscaled`). A run
-  exiting 2 measured a failure, as 1 reports findings (`docs/cli.md#exit-codes`). With neither, take
-  `references/reading-a-run.md#callgrind-where-no-counter`.
+- **Probe.** `go build -o <bin> ./cmd/morphic` at the merge base and head, the binaries run
+  alternately (`references/reading-a-run.md#count-on-one-thread`) under `/usr/bin/time -l` on macOS,
+  `perf stat` on Linux (`references/reading-a-run.md#perf-stat-unscaled`) or, with neither,
+  `references/reading-a-run.md#callgrind-where-no-counter`. Exit 2, or 1 writing no document,
+  measured a failure; else 1 reports findings (`docs/cli.md#exit-codes`).
 
 ## On Linux, quote `perf stat`'s unscaled count, summed over the core types
 `perf-stat-unscaled`
