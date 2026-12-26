@@ -173,11 +173,14 @@ class MethodCapTest(unittest.TestCase):
             func dereferenced(value *T) int { return (*value).own }
 
             func none(value T) int { return 0 }
+
+            func fromCall(value T) int { return copied(value).own }
             """)
         _, lines = self.repository.run("method-cap", "r", "T")
         readings = {line.split("\t")[2]: line.split("\t")[3] for line in lines[:-1]}
+        # A field of what a call returns is not read on the parameter it takes.
         self.assertEqual(readings, {"parenthesized": "own", "dereferenced": "own",
-                                    "none": "no field"})
+                                    "none": "no field", "fromCall": "no field"})
 
     def test_an_alias_given_as_the_type_counts_the_type_it_names(self) -> None:
         self.repository.write("p/p.go", TYPES)
@@ -236,6 +239,44 @@ class MethodCapTest(unittest.TestCase):
         code, lines = self.repository.run("method-cap", "b", "whole")
         self.assertEqual(code, 0)
         self.assertEqual(lines[0].split("\t")[2:], ["external", "no field"])
+
+    def test_embeddings_and_aliases_are_followed_sixteen_deep(self) -> None:
+        # S0 embeds S1 and so on to S17, S16 and S17 holding a field each, and A1 to A17 name S0
+        # through as many aliases.
+        self.repository.write("e/e.go", "package e\n\n" + "".join(
+            f"type S{depth} struct {{\n\tS{depth + 1}\n\tfield{depth} int\n}}\n\n"
+            for depth in range(17)) + "type S17 struct{ field17 int }\n\ntype A1 = S0\n\n"
+            + "".join(f"type A{hop + 1} = A{hop}\n\n" for hop in range(1, 17))
+            + "func sixteen(value S0) int { return value.field16 }\n\n"
+            "func seventeen(value S0) int { return value.field17 }\n\n"
+            "func alias16(value A16) int { return value.field0 }\n\n"
+            "func alias17(value A17) int { return value.field0 }\n")
+        code, lines = self.repository.run("method-cap", "e", "A16")
+        self.assertEqual(code, 0)
+        self.assertEqual([line.split("\t")[2:] for line in lines[:-1]],
+                         [["sixteen", "from S1"], ["seventeen", "no field"], ["alias16", "own"]])
+        self.assertEqual(self.repository.run("method-cap", "e", "A17"), (2, []))
+
+    def test_a_field_of_a_struct_defined_elsewhere_is_no_field(self) -> None:
+        # The limit the docstring states: only a struct DIR's files write out has its fields read.
+        self.repository.write("d/d.go", """\
+            package d
+
+            import "example.com/remote"
+
+            type A struct{ own int }
+
+            type B A
+
+            type C struct{ remote.Part }
+
+            func defined(value B) int { return value.own }
+
+            func imported(value C) int { return value.Inner }
+            """)
+        _, lines = self.repository.run("method-cap", "d", "B", "C")
+        self.assertEqual([line.split("\t")[2:] for line in lines if "\t" in line],
+                         [["defined", "no field"], ["imported", "no field"]])
 
     def test_reads_a_path_holding_a_unicode_line_end_whole(self) -> None:
         self.repository.write("u/a\u2028b.go", "package u\n\ntype T struct{ x int }\n\n"
@@ -482,6 +523,22 @@ class NamesTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual([line.split("\t")[0] for line in lines],
                          ["p/p.go:4:7", "p/q.go:3:5", "p/r.go:3:10"])
+
+    def test_a_line_directive_moves_no_site(self) -> None:
+        # A //line comment gives the lines after it another file's name and numbers, as a generator
+        # writes them, where the change and every printed site are of the file itself.
+        start = "package p\n\nfunc helper() {}\n\ntype T struct{}\n\n//line gen.y:900\n"
+        self.repository.base({"p/p.go": start})
+        self.repository.write("p/p.go", start + "func use(x T, helper int) {}\n")
+        for argv, line in ((("names",), "p/p.go:8:10\tx\tparameter"),
+                           (("shadows",), "p/p.go:8:15\thelper\tfunc\tuse"),
+                           (("shadows", "--all", "p"), "p/p.go:8:15\thelper\tfunc\tuse"),
+                           (("method-cap", "p", "T"), "p/p.go:8\tT\tuse\tno field")):
+            with self.subTest(argv=argv):
+                code, lines = self.repository.run(*argv)
+                self.assertEqual((code, lines[:1]), (0, [line]))
+        self.assertEqual(self.repository.run("names", "--all", "p")[1],
+                         ["p/p.go:5:6\tT\ttype", "p/p.go:8:10\tx\tparameter"])
 
     def test_reads_a_committed_change_against_origin_main(self) -> None:
         self.repository.base({"p/p.go": "package p\n"})

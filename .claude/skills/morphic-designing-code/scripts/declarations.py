@@ -17,14 +17,17 @@ how it reads TYPE's fields on that parameter, through parentheses or a dereferen
 embedded part named whole included), "from <part>" (fields promoted from an embedded part alone,
 the shallowest as Go selects) or "no field". Then a line per TYPE: its methods, the functions and
 other types' methods taking it and those reading a field, and the sum of the methods and readers,
-which the method cap counts. A read through a helper or a local copy is not seen, so the sum is a
-floor. phases prints DIR's free functions, then each production file holding a function whose
+which the method cap counts. A read through a helper or a local copy is not seen, nor is a field
+TYPE takes from a struct another definition writes out (type TYPE Other), another package declares
+or more than 16 embeddings reach, so the sum is a floor. phases prints DIR's free functions, then
+each production file holding a function whose
 parameters' types name BUILD beside one naming READ without BUILD. BUILD and READ are type text as
 Go writes it, such as *compile.Types, matched within each parameter's type and never as a pattern:
 one written in no parameter type of DIR's functions, an empty one, or READ equal to BUILD exits 2.
 Both read DIR as it is at REV
-when given, else in the working tree; a TYPE that is an alias is read as the type it names, and one
-naming no type DIR declares exits 2. names prints each one-letter name a declaration gives: a type,
+when given, else in the working tree; a TYPE that is an alias is read as the type it names, through
+at most 16 aliases, and one naming no type DIR declares exits 2. names prints each one-letter name a
+declaration gives: a type,
 function, method, label, import, field, constant, variable, parameter or result, bar a receiver, a
 type parameter, a for or range statement's first variable, a parameter list's leading pair of
 one-letter names sharing a type and t, b, f or m typed as a testing type. shadows prints each
@@ -259,21 +262,13 @@ func follow(aliasOf map[string]string, name string) string {
 	return name
 }
 
-// spellings is the set of names the files give the named type: the name and each alias of it,
-// through at most maxAliases aliases.
+// spellings is the set of names the files give the type defined as name: the name and each alias
+// that follow ends at it.
 func spellings(sources []source, name string) map[string]bool {
 	aliasOf := aliases(sources)
 	names := map[string]bool{name: true}
 	for alias := range aliasOf {
-		target := aliasOf[alias]
-		for hop := 0; hop < maxAliases && target != name; hop++ {
-			next, ok := aliasOf[target]
-			if !ok {
-				break
-			}
-			target = next
-		}
-		if target == name {
+		if follow(aliasOf, alias) == name {
 			names[alias] = true
 		}
 	}
@@ -484,7 +479,7 @@ func methodCap(directory string, names []string) {
 						otherReaders++
 					}
 				}
-				position := fileSet.Position(function.Pos())
+				position := fileSet.PositionFor(function.Pos(), false)
 				fmt.Printf("%s:%d\t%s\t%s\t%s\n", position.Filename, position.Line, name, label, reading)
 			}
 		}
@@ -557,8 +552,10 @@ func testingConvention(name string, typeExpression ast.Expr) bool {
 }
 
 // record prints a site as its path, line, column and fields, each ending in a NUL, so a path
-// holding any other byte reads back whole.
-func record(position token.Position, fields ...string) {
+// holding any other byte reads back whole. The position is the file's own, as git counts its
+// lines: a //line directive before the site names another file and line for it.
+func record(fileSet *token.FileSet, site token.Pos, fields ...string) {
+	position := fileSet.PositionFor(site, false)
 	fmt.Printf("%s\x00%d\x00%d\x00", position.Filename, position.Line, position.Column)
 	for _, field := range fields {
 		fmt.Printf("%s\x00", field)
@@ -584,7 +581,7 @@ func names(paths []string) {
 			if !oneLetter(identifier.Name) {
 				return
 			}
-			record(fileSet.Position(identifier.Pos()), identifier.Name, kind)
+			record(fileSet, identifier.Pos(), identifier.Name, kind)
 		}
 		passed := map[*ast.Ident]bool{}
 		ast.Inspect(each.file, func(node ast.Node) bool {
@@ -770,7 +767,7 @@ func scope(fileSet *token.FileSet, function ast.Node, label string, declared map
 		if !ok || identifier.Name == "_" {
 			return
 		}
-		record(fileSet.Position(identifier.Pos()), identifier.Name, kind, label)
+		record(fileSet, identifier.Pos(), identifier.Name, kind, label)
 	}
 	if declaration, ok := function.(*ast.FuncDecl); ok {
 		fieldListNames(declaration.Recv, report)
