@@ -178,7 +178,7 @@ ones.
   it adds for an export whose caller lands later and those it drops when that caller lands, as
   `TestReachability_OnlyTestsReachNoFunction` refuses an entry a binary reaches. Each generic
   export lands in the slice of its first caller that is not generic: rooting one panics the
-  analysis. Its commits follow
+  analysis (#2624). Its commits follow
   `.claude/skills/morphic-shipping-prs/references/commit-and-push-checks.md#split-into-tested-commits`.
 - **Why.** #2138's first draft put the generic `options.Decode` a slice ahead of
   `plan.DecodePolicy`, its first caller that is not generic, and left every `apiRoots` removal to

@@ -184,8 +184,8 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
   guard to delete.
 - **Why.** On #2559, a parse error `unaryOperatorWrites` checked decided nothing its `!isUnary` did
   not, and a test's `mostReported` limit capped a report that read only its first entries. Each
-  removal passed every test, errcheck as configured passed `parsed, _ :=`, and a review kept both on
-  CLAUDE.md alone, as the rule read as asking for their deletion (#2585).
+  removal passed every test, errcheck as configured passed `parsed, _ :=` (#2625), and a review
+  kept both on CLAUDE.md alone, as the rule read as asking for their deletion (#2585).
 - **Probe.** The report lists each such survivor beside the rule that keeps its check.
 
 ## Judge a guard redundant by an input of each class its reader tells apart
