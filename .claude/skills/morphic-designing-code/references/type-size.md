@@ -63,17 +63,17 @@ How a type stays under the method cap, a package splits by phase and a struct la
 - **Probe.** This prints the free functions, then each mixed file:
   `python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py phases <dir> '<build>' '<read>'`.
 
-## Order a new or grown production struct's fields for the size `fieldalignment` reports as optimal
+## Order a new or grown production struct's fields to `fieldalignment`'s optimal size
 `fields-in-optimal-size-order`
 
-- **Rule.** A production struct a change adds or grows orders its fields to the size
-  `fieldalignment` reports as optimal, `ir` structs included, over a document's order: goldens move
-  with JSON v2's member order, the shape pin and `IRVersion` do not. Reorder by hand, each field
-  with its comment, as `-fix` deletes a rewritten struct's field comments. #2300 would add the lint.
-- **Why.** #1388 packed `ir.HTTPBinding` and `ir.PartEncoding`, a revert to `docs/ir`'s order undone
-  at the maintainer's request, moving 50 goldens; `-fix` stripped a planted struct's field comments
-  (#2468).
+- **Rule.** A production struct a change adds or grows orders its fields to `fieldalignment`'s
+  optimal size, `ir` structs included, over a document's order: goldens move with JSON v2's member
+  order, the shape pin and `IRVersion` do not. Reorder by hand, each field with its comment, which
+  `-fix` deletes. #2300 would add the lint.
+- **Why.** #1388 packed `ir.HTTPBinding`, a revert to `docs/ir`'s order undone at the maintainer's
+  request, moving 50 goldens; `-fix` stripped a planted struct's field comments (#2468).
 - **Probe.** Over each touched package,
   `go run golang.org/x/tools/go/analysis/passes/fieldalignment/cmd/fieldalignment ./<package> 2>&1 | grep 'optimal size' | grep -v '_test.go'`
   names none the change adds or grows, and
-  `git diff origin/main...HEAD -U0 -- '*.go' | grep -E '^-[[:space:]]*//'` lists no field comment.
+  `git diff origin/main...HEAD -U0 -- '*.go' | awk 'match($0,"//.*"){n[substr($0,RSTART)]+=(/^-/)-(/^[+]/)} END{for(c in n)if(n[c]>0)print c}'`
+  prints no field comment, though it misses one left at another field or also added elsewhere.
