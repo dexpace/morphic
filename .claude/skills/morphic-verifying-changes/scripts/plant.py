@@ -17,18 +17,20 @@ packages to test, default ["./..."]) and "args" (go test flags before the packag
 The run is held to references/plant-worktrees.md and references/mutation.md: one worktree for the
 whole list, removed at the end; each package list's clean run first, which must pass and run a test;
 before each plant the tree is checked clean, after it the tree holds that one file changed, and the
-tree is restored whatever the run does, a TERM, HUP or INT included, its go test's process group
-killed first. Each go test runs with -count=1 -vet=off, a GOCACHE of its own (cleaned past
+tree is restored whatever the run does. A TERM, HUP or INT ends the run, its go test's process group
+killed and the worktree removed; one arriving while git or a check is at work on the worktree waits
+for the next go test, or the end, and one ignored from the start, as nohup leaves a HUP, ends
+nothing. Each go test runs with -count=1 -vet=off, a GOCACHE of its own (cleaned past
 --cache-limit), its work directory beside the worktree and removed after it, under --timeout, and
 stops below --disk-floor of free disk, --timeout from a millisecond to two weeks and each GiB bound
-from a byte to 8 EiB. git and go run with the caller's configuration and environment set aside,
-as .claude/skills/morphic-curating-skills/references/scripts.md asks, bar the safe.directory values
-of the caller's system, global and command scopes, carried through so a repository its git reads
-is read. A survivor of a run narrower than ./..., by its packages or by args, is run again over
-./... with no args, in the tree restored and planted afresh, unless --no-confirm; ./...'s own
-clean run is made when the first such survivor needs it, and where it does not pass, which stderr
-notes once, naming --no-confirm and --timeout, each such survivor reads no verdict and the run goes
-on. A --gocache naming go's own cache is refused.
+from a byte to 8 EiB. git and go run with the caller's configuration and environment set aside, as
+.claude/skills/morphic-curating-skills/references/scripts.md asks, bar the safe.directory values of
+the caller's system, global and command scopes, carried through so a repository its git reads is
+read. A survivor of a run narrower than ./..., by its packages or by args, is run again over ./...
+with no args, in the tree restored and planted afresh, unless --no-confirm; ./...'s own clean run is
+made when the first such survivor needs it, and where it does not pass, which stderr notes once,
+naming --no-confirm and --timeout, each such survivor reads no verdict and the run goes on. A
+--gocache naming go's own cache is refused.
 
 Each mutant prints one tab-separated line: its name, a label, and the facts the label is read from.
 The facts are exit=<status> (or exit=timeout), passed=<packages passing with a test run>,
@@ -44,6 +46,7 @@ run cannot go on or crashes, 128 plus the signal's number when stopped.
 """
 
 import argparse
+import contextlib
 import functools
 import json
 import os
@@ -54,7 +57,7 @@ import subprocess
 import sys
 import tempfile
 import traceback
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -78,6 +81,8 @@ MAX_TIMEOUT = 14 * 24 * 60 * 60
 MAX_GIB = 1 << 33
 # The key of ./...'s clean run, which confirms a survivor of a narrowed run.
 MODULE = ("--", "./...")
+# The signals that end a run early, its worktree removed first.
+STOP_SIGNALS = (signal.SIGHUP, signal.SIGINT, signal.SIGTERM)
 
 
 class PlantError(Exception):
@@ -96,7 +101,7 @@ class Mutant:
 
 @dataclass
 class Outcome:
-    status: int | None  # None where the run passed its timeout
+    status: int | None  # None where the run passed its timeout, its output unread
     output: bytes
 
 
@@ -166,37 +171,57 @@ class Git:
         return done.stdout.decode(errors="replace")
 
 
-def kill_group(process: subprocess.Popen) -> None:
+@contextlib.contextmanager
+def signal_mask(how: int) -> Iterator[None]:
+    """Block (signal.SIG_BLOCK) or let through (signal.SIG_UNBLOCK) the signals that stop a run
+    until the body ends, then put the mask back: one arriving while blocked is handled once let
+    through, and a command the body starts keeps the mask, so no terminal's INT ends it."""
+    before = signal.pthread_sigmask(signal.SIG_BLOCK, ())
     try:
-        os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
+        signal.pthread_sigmask(how, STOP_SIGNALS)
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, before)
+
+
+def kill_group(process: subprocess.Popen) -> None:
+    """Kill process's whole group, and wait for process alone: one that left the group may hold
+    its output open."""
+    with process:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
 
 
 def go_test(tree: Path, cache: Path, args: list[str], packages: list[str], timeout: float) -> Outcome:
     """Run go test in tree, killing its whole process group past timeout or on any exception, a
-    signal's SystemExit and an INT's KeyboardInterrupt among them, before it goes on. go's work
-    directory (GOTMPDIR) is beside the tree and removed after each run, as a killed go test leaves
-    its own behind."""
+    signal's SystemExit and an INT's KeyboardInterrupt among them, before it goes on. Called with
+    the signals that stop a run blocked, it lets them through only while it waits, so none falls
+    between go's start and the kill. go's work directory (GOTMPDIR) is beside the tree and removed
+    after each run, as a killed go test leaves its own behind."""
     command = ["go", "test", "-count=1", "-vet=off", *args, *packages]
     scratch = tree.parent / "gotmp"
     scratch.mkdir(exist_ok=True)
+    process = None
     try:
+        # The child takes the mask off again, as a test may signal itself or a command it starts.
         process = subprocess.Popen(command, cwd=tree,
                                    env={**go_cache_environment(cache), "GOTMPDIR": str(scratch)},
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                   start_new_session=True)
-        try:
+                                   start_new_session=True,
+                                   preexec_fn=lambda: signal.pthread_sigmask(signal.SIG_UNBLOCK,
+                                                                             STOP_SIGNALS))
+        with signal_mask(signal.SIG_UNBLOCK):
             output, _ = process.communicate(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            kill_group(process)
-            output, _ = process.communicate()
-            return Outcome(None, output)
-        except BaseException:
-            kill_group(process)
-            process.wait()
-            raise
         return Outcome(process.returncode, output)
+    except subprocess.TimeoutExpired:
+        kill_group(process)
+        return Outcome(None, b"")
+    except BaseException:
+        if process is not None:
+            kill_group(process)
+        raise
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 
@@ -394,20 +419,26 @@ def plant_all(root: Path, revision: str, mutants: list[Mutant], options: argpars
         commit = git(root, "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}").strip()
     except PlantError as error:
         raise PlantError(f"{revision!r} names no commit") from error
-    with tempfile.TemporaryDirectory(prefix="plant-") as work:
+    # Each stop waits for a run's go test, so none cuts short what adds, restores or removes the
+    # worktree: a git worktree add killed part way leaves it locked, its checkout still writing.
+    with signal_mask(signal.SIG_BLOCK), tempfile.TemporaryDirectory(prefix="plant-") as work:
         tree = Path(work) / "tree"
         cache = Path(options.gocache).resolve() if options.gocache else Path(work) / "gocache"
-        git(root, "worktree", "add", "--detach", "--quiet", str(tree), commit)
         try:
+            git(root, "worktree", "add", "--detach", "--quiet", str(tree), commit)
             run = Run(tree, cache, options.timeout, int(options.cache_limit * GIB),
                       int(options.disk_floor * GIB), git, tester, notify=notify)
             for mutant in mutants:
                 label, facts = run.plant(mutant, not options.no_confirm)
                 emit("\t".join((mutant.name, label, *facts)))
         finally:
-            for args in (("worktree", "remove", "--force", str(tree)), ("worktree", "prune")):
-                subprocess.run(git.command(*args), cwd=root, capture_output=True,
-                               env=git_environment())
+            # git refuses to remove a worktree lacking its .git file, as a test can leave one, but
+            # not one whose directory is gone, and a second --force removes a locked one. A prune
+            # would drop every other worktree whose directory is missing, as on an unmounted disk.
+            if tree.exists():
+                tree.rename(tree.with_name("removed"))
+            subprocess.run(git.command("worktree", "remove", "--force", "--force", str(tree)),
+                           cwd=root, capture_output=True, env=git_environment())
 
 
 def refuse_shared_cache(gocache: str | None) -> None:
@@ -423,8 +454,11 @@ def refuse_shared_cache(gocache: str | None) -> None:
 
 
 def stop(signum: int, frame: object) -> None:
-    """End the run as an exception would, so each restore and removal runs."""
-    raise SystemExit(128 + signum)
+    """End the run as an exception would, so each restore and removal runs, and only once: a second
+    exception would cut them short."""
+    for each in STOP_SIGNALS:
+        signal.signal(each, lambda signum, frame: None)
+    raise KeyboardInterrupt if signum == signal.SIGINT else SystemExit(128 + signum)
 
 
 def within(least: float, most: float, span: str, text: str) -> float:
@@ -454,8 +488,9 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--disk-floor", type=gibibytes, default=2, metavar="GIB")
     parser.add_argument("--no-confirm", action="store_true", help="read no survivor over ./...")
     options = parser.parse_args(argv)
-    for each in (signal.SIGTERM, signal.SIGHUP):
-        signal.signal(each, stop)
+    for each in STOP_SIGNALS:
+        if signal.getsignal(each) is not signal.SIG_IGN:  # nohup's, or a background job's INT
+            signal.signal(each, stop)
     try:
         mutants = read_mutants(options.mutants)
         refuse_shared_cache(options.gocache)

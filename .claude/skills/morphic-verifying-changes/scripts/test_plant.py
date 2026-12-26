@@ -1,6 +1,7 @@
 """Tests for plant.py: a mutant of each label planted in a scratch Go module repository."""
 
 import argparse
+import contextlib
 import io
 import json
 import os
@@ -80,6 +81,14 @@ def repository(root: Path, files: dict[str, str]) -> Path:
     return root
 
 
+def script(path: Path, *lines: str) -> Path:
+    """An executable shell script holding lines."""
+    path.parent.mkdir(exist_ok=True)
+    path.write_text("\n".join(("#!/bin/sh", *lines, "")))
+    path.chmod(0o755)
+    return path
+
+
 def options(**given) -> argparse.Namespace:
     values = dict(gocache=None, timeout=60.0, cache_limit=50.0, disk_floor=0.0, no_confirm=False)
     values.update(given)
@@ -92,7 +101,40 @@ FILES = {"p/add.go": ADD, "p/count.go": COUNT, "p/twice.go": TWICE, "p/zero.go":
          "fresh/fresh.go": FRESH, "fresh/fresh_test.go": FRESHTEST}
 
 
-class Fixture(unittest.TestCase):
+@contextlib.contextmanager
+def handlers_kept():
+    """Put the handlers of the signals that stop a run back once the body ends."""
+    kept = {each: signal.getsignal(each) for each in plant.STOP_SIGNALS}
+    try:
+        yield
+    finally:
+        for each, handler in kept.items():
+            signal.signal(each, handler)
+
+
+def listed(text: str) -> bool:
+    """Whether a live process holds text in its arguments: a killed one this container's init has
+    not yet reaped lingers as a zombie, which has ended."""
+    table = subprocess.run(["ps", "-eo", "stat=,args="], capture_output=True, text=True).stdout
+    return any(text in line and not line.lstrip().startswith("Z") for line in table.splitlines())
+
+
+class RepositoryTest(unittest.TestCase):
+    """A repository of FILES per test."""
+
+    def setUp(self):
+        self.work = tempfile.TemporaryDirectory()
+        self.addCleanup(self.work.cleanup)
+        self.root = repository(Path(self.work.name) / "repo", FILES)
+        plant.safe_directories.cache_clear()
+        self.addCleanup(plant.safe_directories.cache_clear)
+
+    def assert_left_clean(self):
+        self.assertEqual(git(self.root, "status", "--porcelain", "--untracked-files=all"), "")
+        self.assertEqual(git(self.root, "worktree", "list", "--porcelain").count("worktree "), 1)
+
+
+class Fixture(RepositoryTest):
     """A repository of FILES per test, and one go cache the class warms and shares."""
 
     @classmethod
@@ -109,13 +151,6 @@ class Fixture(unittest.TestCase):
     def tearDownClass(cls):
         cls.dir.cleanup()
 
-    def setUp(self):
-        self.work = tempfile.TemporaryDirectory()
-        self.addCleanup(self.work.cleanup)
-        self.root = repository(Path(self.work.name) / "repo", FILES)
-        plant.safe_directories.cache_clear()
-        self.addCleanup(plant.safe_directories.cache_clear)
-
     def plant(self, entries, **given) -> list[str]:
         lines = []
         mutants = [plant.Mutant(str(e.get("name")), e["path"], e["old"], e["new"],
@@ -123,10 +158,6 @@ class Fixture(unittest.TestCase):
         plant.plant_all(self.root, "HEAD", mutants, options(gocache=str(self.cache), **given),
                         lines.append)
         return lines
-
-    def assert_left_clean(self):
-        self.assertEqual(git(self.root, "status", "--porcelain", "--untracked-files=all"), "")
-        self.assertEqual(git(self.root, "worktree", "list", "--porcelain").count("worktree "), 1)
 
 
 class PlantTest(Fixture):
@@ -427,7 +458,7 @@ class PlantTest(Fixture):
         cwd = os.getcwd()
         os.chdir(self.root)
         try:
-            with redirect_stdout(out), redirect_stderr(err):
+            with redirect_stdout(out), redirect_stderr(err), handlers_kept():
                 ran = plant.main(["--gocache", str(self.cache), str(listing)])
                 refused = plant.main(["-r", "nosuchrev", str(listing)])
                 unnamed = plant.main(["-r", "", str(listing)])
@@ -435,8 +466,6 @@ class PlantTest(Fixture):
                 malformed = plant.main([str(listing)])
         finally:
             os.chdir(cwd)
-            for each in (signal.SIGTERM, signal.SIGHUP):
-                signal.signal(each, signal.SIG_DFL)
         self.assertEqual((ran, refused, unnamed, malformed), (0, 2, 2, 2))
         self.assertEqual(out.getvalue(), "a\tkilled\texit=1\tpassed=3\tfailed=TestAdd\n")
         self.assertIn("'nosuchrev' names no commit", err.getvalue())
@@ -506,13 +535,11 @@ class PlantTest(Fixture):
         cwd = os.getcwd()
         os.chdir(self.root)
         try:
-            with redirect_stdout(out), redirect_stderr(err), \
+            with redirect_stdout(out), redirect_stderr(err), handlers_kept(), \
                     mock.patch.dict(os.environ, environment or {}):
                 code = plant.main([*args, str(listing)])
         finally:
             os.chdir(cwd)
-            for each in (signal.SIGTERM, signal.SIGHUP):
-                signal.signal(each, signal.SIG_DFL)
         return code, out.getvalue(), err.getvalue()
 
     def test_main_exits_2_where_go_cannot_be_run(self):
@@ -586,7 +613,7 @@ class SignalTest(Fixture):
         deadline = time.monotonic() + 90
         while time.monotonic() < deadline:
             trees = list(temporary.glob(f"plant-*/tree/{name}/{name}.go"))
-            if trees and planted.search(trees[0].read_text()) and self.running(name):
+            if trees and planted.search(trees[0].read_text()) and listed(f"{name}.test"):
                 break
             time.sleep(0.2)
         else:
@@ -595,18 +622,10 @@ class SignalTest(Fixture):
         runner.send_signal(signum)
         runner.communicate(timeout=60)
         time.sleep(0.5)
-        self.assertFalse(self.running(name), "the run's test binary outlived the runner")
+        self.assertFalse(listed(f"{name}.test"), "the run's test binary outlived the runner")
         self.assertEqual(list(temporary.iterdir()), [])
         self.assert_left_clean()
         return runner.returncode
-
-    @staticmethod
-    def running(name: str) -> bool:
-        """Whether a live process runs the test binary: a killed one this container's init has not
-        yet reaped lingers as a zombie, which has ended."""
-        table = subprocess.run(["ps", "-eo", "stat=,args="], capture_output=True, text=True).stdout
-        return any(f"{name}.test" in line and not line.lstrip().startswith("Z")
-                   for line in table.splitlines())
 
     def test_a_term_ends_the_run_with_its_status_and_leaves_no_plant(self):
         self.assertEqual(self.signalled(signal.SIGTERM, "slowterm"), 128 + signal.SIGTERM)
@@ -616,6 +635,238 @@ class SignalTest(Fixture):
 
     def test_an_int_ends_the_run_and_leaves_no_plant(self):
         self.assertEqual(self.signalled(signal.SIGINT, "slowint"), 128 + signal.SIGINT)
+
+
+def held(process: subprocess.Popen, signum: int) -> bool:
+    """Whether process blocks signum and holds it pending, waiting until it does or has ended."""
+    deadline = time.monotonic() + 30
+    while process.poll() is None and time.monotonic() < deadline:
+        status = Path(f"/proc/{process.pid}/status").read_text()
+        blocked, pending = (int(re.search(rf"^{field}:\s*(\w+)", status, re.M)[1], 16)
+                            for field in ("SigBlk", "ShdPnd"))
+        if blocked & pending & 1 << signum - 1:
+            return True
+        time.sleep(0.01)
+    return False
+
+
+@unittest.skipUnless(Path("/proc/self/status").exists(), "reads processes from /proc")
+class StopTest(RepositoryTest):
+    """A stop landing where none may cut in: git and go are scripts that report where a run is and
+    wait there to be released, so each window is held open and no build is made."""
+
+    def setUp(self):
+        super().setUp()
+        self.folder = Path(self.work.name)
+        self.bin, self.temporary = self.folder / "bin", self.folder / "tmp"
+        self.temporary.mkdir()
+        self.listing = self.folder / "mutants.json"
+        self.listing.write_text(json.dumps([dict(name="a", path="p/add.go", old="a + b", new="a - b",
+                                                 run=["./p"])]))
+        self.go(self.window("go"))
+
+    def window(self, name: str) -> str:
+        """Shell that reports a script reached name and waits until name is released, or the test's
+        folder is gone, so none outlives a failed test."""
+        reached, released = self.folder / f"{name}.reached", self.folder / f"{name}.released"
+        return (f"touch {reached}; "
+                f"while [ -d {self.folder} ] && [ ! -e {released} ]; do sleep 0.01; done")
+
+    def release(self, name: str) -> None:
+        (self.folder / f"{name}.released").touch()
+
+    def reach(self, process: subprocess.Popen, name: str) -> None:
+        reached, deadline = self.folder / f"{name}.reached", time.monotonic() + 30
+        while not reached.exists():
+            if process.poll() is not None or time.monotonic() > deadline:
+                process.kill()
+                self.fail(f"the run never reached {name}: {process.communicate()}")
+            time.sleep(0.01)
+
+    def go(self, *lines: str) -> None:
+        """A go whose test passes once lines have run."""
+        script(self.bin / "go", *lines, "printf 'ok  \\texample.com/m/p\\t0.1s\\n'")
+
+    def git_at_removal(self, name: str) -> None:
+        """A git that waits in the window name before it removes a worktree."""
+        script(self.bin / "git", f'case " $* " in *" worktree remove "*) {self.window(name)};; esac',
+               f'exec {shutil.which("git")} "$@"')
+
+    def environment(self) -> dict[str, str]:
+        return dict(os.environ, TMPDIR=str(self.temporary),
+                    PATH=f"{self.bin}{os.pathsep}{os.environ['PATH']}")
+
+    def start(self, *args: str, before: tuple[str, ...] = ()) -> subprocess.Popen:
+        runner = subprocess.Popen(
+            [*before, sys.executable, plant.__file__, "--no-confirm", *args, str(self.listing)],
+            cwd=self.root, env=self.environment(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True)
+        self.addCleanup(lambda: runner.poll() is None and runner.kill())
+        return runner
+
+    def assert_ended(self, process: subprocess.Popen, *statuses: int) -> str:
+        """Hold process to ending with one of statuses and leaving nothing, and give its stderr."""
+        _, err = process.communicate(timeout=60)
+        self.assertIn(process.returncode, statuses, err)
+        self.assert_nothing_left()
+        return err
+
+    def assert_nothing_left(self) -> None:
+        self.assertFalse(listed(str(self.bin / "go")), "go test outlived the run")
+        self.assertEqual(list(self.temporary.iterdir()), [])
+        self.assert_left_clean()
+
+    def test_a_stop_while_the_worktree_is_added_waits_until_it_can_be_removed(self):
+        # The filter holds git's checkout part way, as a stop in a large one finds it.
+        (self.root / ".git" / "info" / "attributes").write_text("p/add.go filter=slow\n")
+        for number, sent in enumerate(((signal.SIGTERM,), (signal.SIGHUP,), (signal.SIGINT,),
+                                       plant.STOP_SIGNALS)):
+            with self.subTest(sent=sent):
+                git(self.root, "config", "filter.slow.smudge", str(
+                    script(self.folder / "smudge", self.window(f"add{number}"), "cat")))
+                runner = self.start()
+                self.reach(runner, f"add{number}")
+                for each in sent:
+                    runner.send_signal(each)
+                    self.assertTrue(held(runner, each), "the stop cut git worktree add short")
+                self.release(f"add{number}")
+                err = self.assert_ended(runner, *(128 + each for each in sent))
+                if sent == (signal.SIGINT,):
+                    self.assertIn("plant: interrupted; the tree is restored", err)
+
+    def test_a_stop_while_the_worktree_is_removed_waits_until_it_is(self):
+        self.release("go")
+        self.git_at_removal("removal")
+        runner = self.start()
+        self.reach(runner, "removal")
+        runner.send_signal(signal.SIGTERM)
+        self.assertTrue(held(runner, signal.SIGTERM), "the stop cut the removal short")
+        self.release("removal")
+        self.assert_ended(runner, 128 + signal.SIGTERM)
+
+    def test_a_second_stop_changes_nothing_of_the_first(self):
+        self.git_at_removal("removal")
+        runner = self.start()
+        self.reach(runner, "go")
+        runner.send_signal(signal.SIGTERM)
+        self.reach(runner, "removal")
+        runner.send_signal(signal.SIGHUP)
+        self.assertTrue(held(runner, signal.SIGHUP), "the second stop cut the removal short")
+        self.release("removal")
+        self.assert_ended(runner, 128 + signal.SIGTERM)
+
+    def test_a_stop_is_met_after_each_step_it_could_cut_short(self):
+        # Each row sends a TERM from inside the step, where only a test in this process can stand.
+        popen, kill_group, rmtree = subprocess.Popen, plant.kill_group, shutil.rmtree
+
+        def stop_now() -> None:
+            os.kill(os.getpid(), signal.SIGTERM)
+
+        class Started(popen):
+            def __init__(self, command, **given):
+                super().__init__(command, **given)
+                if command[0] == "go":
+                    stop_now()
+
+        def killing(process):
+            stop_now()
+            kill_group(process)
+
+        def removing(path, *args, **given):
+            if Path(path).parent == self.temporary:
+                stop_now()
+            rmtree(path, *args, **given)
+
+        rows = {"go starts": (mock.patch.object(subprocess, "Popen", Started), 60.0, "go"),
+                "a timeout kills go": (mock.patch.object(plant, "kill_group", killing), 0.5, "go"),
+                "the directory goes": (mock.patch.object(shutil, "rmtree", removing), 60.0, None)}
+        for row, (patched, timeout, waits) in rows.items():
+            if waits is None:
+                self.release("go")
+            with self.subTest(row=row), patched, handlers_kept(), \
+                    mock.patch.dict(os.environ, self.environment()), \
+                    mock.patch.object(tempfile, "tempdir", str(self.temporary)):
+                for each in plant.STOP_SIGNALS:
+                    signal.signal(each, plant.stop)
+                with self.assertRaises(SystemExit) as stopped:
+                    plant.plant_all(self.root, "HEAD", plant.read_mutants(self.listing),
+                                    options(timeout=timeout, no_confirm=True), lambda line: None)
+                self.assertEqual(stopped.exception.code, 128 + signal.SIGTERM)
+                self.assert_nothing_left()
+
+    def test_a_process_that_left_the_group_holds_up_no_timed_out_run(self):
+        # It keeps go's output open past the kill of go's group.
+        self.go(f"setsid sh -c 'while [ -d {self.folder} ]; do sleep 0.05; done' &",
+                self.window("go"))
+        runner = self.start("--timeout", "0.5")
+        _, err = runner.communicate(timeout=20)
+        self.assertEqual(runner.returncode, 2)
+        self.assertIn("clean tree's run of ./p: timed out", err)
+        self.assert_nothing_left()
+
+    def test_a_hup_ignored_from_the_start_ends_nothing(self):
+        runner = self.start(before=("nohup",))
+        self.reach(runner, "go")
+        runner.send_signal(signal.SIGHUP)
+        self.release("go")
+        out, err = runner.communicate(timeout=60)
+        self.assertEqual((runner.returncode, out), (0, "a\tsurvived\texit=0\tpassed=1\n"), err)
+        self.assert_nothing_left()
+
+    def test_go_starts_with_no_signal_blocked_and_git_with_each_that_stops_a_run(self):
+        # A test may signal a command it starts; a terminal's INT, sent to git too, must not end it.
+        # Neither script is a shell's, as dash lets every signal through as it starts.
+        blocked = (f"#!{sys.executable}\nimport signal\n"
+                   "print(sorted(map(int, signal.pthread_sigmask(signal.SIG_BLOCK, ()))))\n")
+        for name in ("go", "git"):
+            script(self.bin / name).write_text(blocked)
+        with mock.patch.dict(os.environ, self.environment()), plant.signal_mask(signal.SIG_BLOCK):
+            by_go = plant.go_test(self.root, self.folder / "cache", [], ["./p"], 60.0).output
+            by_git = plant.Git()(self.root, "status")
+        self.assertEqual((by_go, by_git), (b"[]\n", f"{sorted(map(int, plant.STOP_SIGNALS))}\n"))
+
+
+class WorktreeTest(RepositoryTest):
+    """What adding and removing the worktree reads and writes of the caller's repository, its tests
+    a stand-in that passes."""
+
+    def survivors(self, root: Path, tester=None) -> list[str]:
+        lines = []
+        passed = plant.Outcome(0, b"ok  \texample.com/m/p\t0.1s\n")
+        plant.plant_all(root, "HEAD", [plant.Mutant("a", "p/add.go", "a + b", "a - b")], options(),
+                        lines.append, tester or (lambda *given: passed))
+        return lines
+
+    def test_a_worktree_whose_directory_is_away_keeps_its_index(self):
+        other, away = Path(self.work.name) / "other", Path(self.work.name) / "away"
+        git(self.root, "worktree", "add", "-q", "--detach", str(other))
+        (other / "staged.txt").write_text("staged\n")
+        git(other, "add", "staged.txt")
+        other.rename(away)
+        self.assertEqual(self.survivors(self.root), ["a\tsurvived\texit=0\tpassed=1"])
+        away.rename(other)
+        self.assertEqual(git(other, "status", "--porcelain"), "A  staged.txt\n")
+        self.assertEqual(git(self.root, "worktree", "list", "--porcelain").count("worktree "), 2)
+
+    def test_a_worktree_a_test_took_the_git_file_of_is_removed(self):
+        # git removes a worktree whose directory is gone, and refuses one lacking its .git alone.
+        def tester(tree, *given):
+            (tree / ".git").unlink()
+            return plant.Outcome(0, b"")
+
+        with self.assertRaisesRegex(plant.PlantError, "not a git repository"):
+            self.survivors(self.root, tester)
+        self.assert_left_clean()
+
+    def test_a_worktree_git_was_killed_adding_is_removed(self):
+        # The filter kills git worktree add, its own git's parent, which leaves the worktree locked,
+        # and its own git, which would go on writing it.
+        (self.root / ".git" / "info" / "attributes").write_text("p/add.go filter=kills\n")
+        git(self.root, "config", "filter.kills.smudge", str(script(
+            Path(self.work.name) / "smudge", "kill -9 $(ps -o ppid= -p $PPID) $PPID")))
+        with self.assertRaisesRegex(plant.PlantError, "^git worktree: exit -9$"):
+            self.survivors(self.root)
+        self.assert_left_clean()
 
 
 def documented_keys() -> list[str]:
