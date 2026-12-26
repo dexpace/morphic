@@ -20,18 +20,33 @@ how small it stays (`references/scripts.md#probe-command-short-script-small`).
 ## Run git and go with the caller's configuration and environment set aside
 `git-and-go-in-isolation`
 
-- **Rule.** A script's git runs in a fresh environment: no `GIT_*` variable the caller set,
+- **Rule.** A script's git runs without the caller's `GIT_*` variables, with
   `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`, the caller's `safe.directory` by `-c`,
   and `core.attributesFile` or `core.excludesFile` at `/dev/null` where a command reads it, as git
   reads XDG files unset. It reads plumbing over porcelain and `git archive`, passes `-l0`,
-  `--text` and `--indent-heuristic` against the repository's own, runs go
-  with `GOENV=off` and `go build` with `-buildvcs=false`. Its test holds its output alike under
+  `--text` and `--indent-heuristic` against the repository's own, runs go with `GOENV=off`,
+  building with `-buildvcs=false`, and first fetches a partial clone's blobs
+  (`references/scripts.md#partial-clone-blobs-fetched-first`). Its test holds its output alike under
   every key `git help --config` lists, each configuration file and variable.
 - **Why.** `.claude/skills/morphic-designing-code/scripts/declarations.py`'s added lines moved
   under `diff.interHunkContext`, and its renames dropped under `diff.renameLimit=1` (#2560);
   pinned flag by flag, it followed `GIT_DIFF_OPTS`, a clean filter and `export-ignore`, and,
   isolated, refused a repository `safe.directory` admitted (#2543).
 - **Probe.** Pass the caller's environment to that script's git and go: its sweep reddens.
+
+## Fetch a partial clone's missing blobs before reading a revision, with the caller's settings
+`partial-clone-blobs-fetched-first`
+
+- **Rule.** A script reading or checking out a revision's blobs first calls `fetch_missing_blobs`,
+  copied from `.claude/skills/morphic-verifying-changes/scripts/sweep.py`, on each revision it
+  reads, HEAD among them where a sparse checkout may lack it. That git alone keeps the caller's
+  settings: the remote may be reached only through them (an `insteadOf`, a credential helper, an SSH
+  command), and it keeps nothing but objects, which no setting changes.
+- **Why.** An isolated git fetches missing blobs one request apiece: a sweep lacking 412 took 178 s
+  where `git archive`, which asks once, took 5 s, and it exited 2 where the caller's
+  settings alone reached the remote (#2543).
+- **Probe.** In a script's test, clone with `--filter=blob:none` through a URL only a global
+  `insteadOf` rewrites: with the call taken out, reading an older revision fails.
 
 ## Keep a Probe's command to three lines and a script to what its lesson needs
 `probe-command-short-script-small`

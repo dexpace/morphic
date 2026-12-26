@@ -1229,6 +1229,8 @@ COPIES = {"morphic-designing-code/scripts/declarations.py": GIT_HELPERS + GO_HEL
 BLOB_HELPERS = ("batch_contents", "inside")
 BLOB_COPIES = ("morphic-designing-code/scripts/declarations.py",
                "morphic-verifying-changes/scripts/sweep.py")
+# What a script reading or checking out a revision fetches a partial clone's missing blobs with.
+FETCH_HELPERS = ("GIT_PLACES", "fetch_missing_blobs")
 
 
 def definitions(path: Path) -> dict[str, str]:
@@ -1274,6 +1276,20 @@ class HelperCopiesTest(unittest.TestCase):
             for name in BLOB_HELPERS:
                 with self.subTest(script=path, helper=name):
                     self.assertEqual(copy.get(name), first[name])
+
+    def test_the_scripts_fetching_a_partial_clones_blobs_copy_their_helper_alike(self):
+        copies = {path.relative_to(HERE.parent.parent).as_posix(): definitions(path)
+                  for path in HERE.parent.parent.glob("*/scripts/*.py")
+                  if not path.name.startswith("test_")}
+        holding = {path: copy for path, copy in copies.items()
+                   if any(name in copy for name in FETCH_HELPERS)}
+        self.assertLessEqual(set(BLOB_COPIES), set(holding), "one reading blobs lacks it")
+        first = holding[BLOB_COPIES[0]]
+        for path, copy in sorted(holding.items()):
+            for name in FETCH_HELPERS:
+                with self.subTest(script=path, helper=name):
+                    self.assertEqual(copy.get(name), first[name])
+
 
 class GoEnvironmentTest(unittest.TestCase):
     def test_go_keeps_where_things_live_and_how_modules_are_fetched_and_drops_the_rest(self):

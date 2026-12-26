@@ -746,6 +746,38 @@ class MainTest(unittest.TestCase):
                 self.assertEqual(code, 2, out)
                 self.assertNotIn("Traceback", out)
 
+    def test_a_base_a_partial_clone_lacks_is_fetched_with_the_callers_settings(self):
+        # The caller's own configuration alone leads to the clone's remote, as a credential helper
+        # or an SSH command would, and the remote's upload-pack logs each request it answers.
+        folder = Path(self.dir.name).resolve()
+        for revision in ("base", "head"):
+            for name in ("a.txt", "b.txt", "c.txt"):
+                (self.root / name).write_text(f"{name} at {revision}\n")
+            self.git("add", "-A")
+            self.commit(revision)
+        for key in ("uploadpack.allowFilter", "uploadpack.allowAnySHA1InWant"):
+            self.git("config", key, "true")
+        upload_pack, requests = folder / "upload-pack", folder / "requests"
+        upload_pack.write_text(f"#!/bin/sh\necho >>'{requests}'\nexec git upload-pack \"$@\"\n")
+        upload_pack.chmod(0o755)
+        (folder / "global").write_text(f'[url "file://{folder}/"]\n'
+                                       "\tinsteadOf = file:///nowhere/\n")
+        reached = {"HOME": str(folder), "GIT_CONFIG_NOSYSTEM": "1",
+                   "GIT_CONFIG_GLOBAL": str(folder / "global")}
+        self.env.update(reached)
+        self.git("clone", "-q", "--filter=blob:none", "file:///nowhere/repo", str(folder / "clone"))
+        self.root = folder / "clone"
+        self.git("config", "remote.origin.uploadpack", str(upload_pack))
+        exports = BUILDING_GO.replace("while", 'case "$PWD" in */base-src) grep -c "at base" a.txt '
+                                      "b.txt c.txt >&2 || exit 1;; esac\nwhile", 1)
+        for settings, want in (({**reached, "GIT_CONFIG_GLOBAL": os.devnull}, 2), (reached, 0)):
+            with self.subTest(want=want), unittest.mock.patch.dict(os.environ, settings):
+                requests.write_text("")
+                code, out = self.sweep(exports, "-b", "HEAD^", str(self.specs))
+                self.assertEqual(code, want, out)
+                self.assertEqual("sweep: fetching the base's blobs: fatal: " in out, want == 2, out)
+                self.assertEqual(requests.read_text(), "\n", "not one request for every blob")
+
     def test_a_base_the_branch_lacks_is_named_before_the_build(self):
         later = self.commit("later")
         self.git("checkout", "-q", "--detach", self.first)

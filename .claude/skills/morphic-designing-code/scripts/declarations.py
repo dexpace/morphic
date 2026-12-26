@@ -34,16 +34,19 @@ package-level declaration it shadows, not its own, and the function: a productio
 production files' names, an in-package test file those and its tests', an external test package its
 own. Without --all, both read the .go files changed since the merge base with BASE (default
 origin/main) under each PATH given, else everywhere, the working tree's changes and untracked files
-git does not ignore included, a file renamed into a PATH read by its rename, and print the names on
-lines added there. With --all they print every name in each PATH's .go files, as it is at REV when
+git does not ignore included, a file renamed into a PATH read by its rename and one a sparse
+checkout leaves out passed over, and print the names on lines added there. With --all they print
+every name in each PATH's .go files, as it is at REV when
 given. A PATH that is no file or directory, or none at REV, exits 2. A path is read from the
 current directory and printed from the repository root. git runs with the caller's configuration
 and environment set aside: its GIT_ variables dropped, and no user's or system's configuration,
 attributes or excludes file read, bar the safe.directory values it sets, passed as settings. The
 repository's own configuration and attributes stay in force, so the change is read through plumbing
 with its rename limit, text, external diff and textconv pinned, and a revision from its blobs,
-which no attribute filters. go runs the scan with the caller's go settings and environment file set
-aside. Exit 0 when it ran, 2 when it cannot run or crashes.
+which no attribute filters. Only a partial clone's missing blobs of the revisions read are fetched
+first with the caller's configuration, as it may be all that reaches the remote. go runs the scan
+with the caller's go settings and environment file set aside. Exit 0 when it ran, 2 when it cannot
+run or crashes.
 """
 
 import argparse
@@ -947,6 +950,23 @@ def run(args: list[str], cwd: Path, data: bool = False, stdin: bytes | None = No
     return done.stdout
 
 
+def fetch(root: Path, revision: str) -> None:
+    """Fetch the blobs of revision's tree a partial clone lacks; raise ScanError on failure."""
+    if error := fetch_missing_blobs(root, revision):
+        raise ScanError(f"fetching {revision}'s blobs: {error}")
+
+
+def fetch_change(root: Path, base: str) -> None:
+    """Fetch the blobs a diff from the merge base with base reads: the merge base's, and HEAD's,
+    which a sparse checkout leaves missing beside the files it leaves out."""
+    try:
+        merge_base = run([*GIT, "merge-base", base, "HEAD"], root).strip()
+    except ScanError:
+        return  # a base naming no commit, or sharing none with HEAD: diff-index says which
+    for revision in (merge_base, "HEAD"):
+        fetch(root, revision)
+
+
 def scan(command: str, arguments: list[str]) -> bytes:
     """Run the scan program on absolute paths; return what it prints."""
     with tempfile.TemporaryDirectory(prefix="declarations-") as work:
@@ -1005,8 +1025,8 @@ def at_revision(root: Path, revision: str, path: str, into: Path) -> Path:
     return into / path
 
 
-# batch_contents and inside are copied in sweep.py, and test_skills_lint holds the copies alike,
-# as each script runs on its own.
+# batch_contents, inside and fetch_missing_blobs, with its GIT_PLACES, are copied in other scripts,
+# and test_skills_lint holds the copies alike, as each script runs on its own.
 def batch_contents(batch: bytes, count: int) -> Iterator[bytes]:
     """Each of count objects' contents in git cat-file --batch's output, in order, read by index
     so that each costs its own size alone."""
@@ -1026,6 +1046,34 @@ def inside(into: Path, name: str) -> Path:
     if not target.resolve().is_relative_to(into.resolve()):
         raise ValueError(f"{name!r} leaves {into}")
     return target
+
+
+# The variables naming a repository's place, which would turn the caller's git to another one.
+GIT_PLACES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
+              "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE")
+
+
+def fetch_missing_blobs(root: Path, revision: str) -> str:
+    """Fetch each blob of revision's tree a partial clone lacks, all at once and with the caller's
+    own git settings: its remote may be reached through them alone, and a git reading the blobs one
+    by one fetches them one by one. Return git's error, "" when it had none. Only the objects are
+    kept, which no setting changes, so what the script reads still turns on none. A clone that is
+    not partial is left alone."""
+    environment = {name: value for name, value in os.environ.items() if name not in GIT_PLACES}
+
+    def git(*args: str) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.run(["git", "-C", str(root), *args], input=b"", capture_output=True,
+                              env=environment)
+
+    partial = r"^(remote\..*\.promisor|extensions\.partialclone)$"
+    if git("config", "--get-regexp", partial).returncode != 0:
+        return ""
+    empty = git("hash-object", "-t", "tree", "--stdin").stdout.decode().strip()
+    # A diff's statistics read every blob, and git fetches the ones a diff needs in one request.
+    done = git("diff-tree", "-r", "--shortstat", empty, revision, "--")
+    if done.returncode == 0:
+        return ""
+    return done.stderr.decode(errors="replace").strip() or f"git diff-tree exited {done.returncode}"
 
 
 def under(name: str, paths: list[str]) -> bool:
@@ -1056,6 +1104,7 @@ def added_lines(root: Path, base: str, paths: list[str]) -> dict[str, set[int]]:
     """Map each .go file changed since the merge base with base under paths to the lines it
     adds, and each untracked one to all its lines. Each file's lines are read from its own patch's
     hunk headers, so no path is read back out of text."""
+    fetch_change(root, base)
     added: dict[str, set[int]] = {}
     for pair in changed(root, base, paths):
         if not pair[-1].endswith(".go"):
@@ -1201,6 +1250,8 @@ def main(argv: list[str] | None = None) -> int:
     options = parse(argv)
     try:
         root = Path(run([*GIT, "rev-parse", "--show-toplevel"], Path.cwd()).strip()).resolve()
+        if options.revision is not None:
+            fetch(root, options.revision)
         match options.command:
             case "method-cap":
                 lines = revision_command(root, options, options.types)

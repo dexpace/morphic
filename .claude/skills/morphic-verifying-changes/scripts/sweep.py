@@ -34,8 +34,9 @@ CORPUS argument is checked on its own, exiting 2 naming the first that yields no
 summary prints each argument's count beside the total. The sweep reports facts and judges none:
 specs that fail alike on both sides agree, so read the exit codes before taking agreement for a
 pass. git and go run with the caller's configuration and environment set aside, so the base is
-written from its blobs and both sides built alike whatever the caller's settings. Exit 0 when no
-spec differs but for its stamp, 1 when one does, 2 when the sweep cannot run.
+written from its blobs and both sides built alike whatever the caller's settings; only a partial
+clone's missing blobs of the base are fetched first with them, as they may be all that reaches its
+remote. Exit 0 when no spec differs but for its stamp, 1 when one does, 2 when the sweep cannot run.
 """
 
 import argparse
@@ -405,8 +406,8 @@ def export_base(root: Path, sha: str, dest: Path) -> None:
         target.chmod(0o755 if mode == EXECUTABLE else 0o644)
 
 
-# batch_contents and inside are copied in declarations.py, and test_skills_lint holds the copies
-# alike, as each script runs on its own.
+# batch_contents, inside and fetch_missing_blobs, with its GIT_PLACES, are copied in other scripts,
+# and test_skills_lint holds the copies alike, as each script runs on its own.
 def batch_contents(batch: bytes, count: int) -> Iterator[bytes]:
     """Each of count objects' contents in git cat-file --batch's output, in order, read by index
     so that each costs its own size alone."""
@@ -426,6 +427,34 @@ def inside(into: Path, name: str) -> Path:
     if not target.resolve().is_relative_to(into.resolve()):
         raise ValueError(f"{name!r} leaves {into}")
     return target
+
+
+# The variables naming a repository's place, which would turn the caller's git to another one.
+GIT_PLACES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
+              "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE")
+
+
+def fetch_missing_blobs(root: Path, revision: str) -> str:
+    """Fetch each blob of revision's tree a partial clone lacks, all at once and with the caller's
+    own git settings: its remote may be reached through them alone, and a git reading the blobs one
+    by one fetches them one by one. Return git's error, "" when it had none. Only the objects are
+    kept, which no setting changes, so what the script reads still turns on none. A clone that is
+    not partial is left alone."""
+    environment = {name: value for name, value in os.environ.items() if name not in GIT_PLACES}
+
+    def git(*args: str) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.run(["git", "-C", str(root), *args], input=b"", capture_output=True,
+                              env=environment)
+
+    partial = r"^(remote\..*\.promisor|extensions\.partialclone)$"
+    if git("config", "--get-regexp", partial).returncode != 0:
+        return ""
+    empty = git("hash-object", "-t", "tree", "--stdin").stdout.decode().strip()
+    # A diff's statistics read every blob, and git fetches the ones a diff needs in one request.
+    done = git("diff-tree", "-r", "--shortstat", empty, revision, "--")
+    if done.returncode == 0:
+        return ""
+    return done.stderr.decode(errors="replace").strip() or f"git diff-tree exited {done.returncode}"
 
 
 def build_pair(root: Path, sha: str, out: Path) -> tuple[Path, Path]:
@@ -499,6 +528,9 @@ def main(argv: list[str] | None = None) -> int:
     specs = [p for _, found in groups for p in found]
     prefixes = [path_prefix(spec_base(p, d, root)) for d, found in groups for p in found]
     counts = [(d, len(found)) for d, found in groups]
+    if error := fetch_missing_blobs(root, sha):
+        print(f"sweep: fetching the base's blobs: {error}", file=sys.stderr)
+        return 2
     print(f"sweep: building head from the working tree and base at {sha[:12]}")
     try:
         base, head = build_pair(root, sha, out)

@@ -971,6 +971,87 @@ class PathSweepTest(unittest.TestCase):
                 declarations.scan_records("names", ["p.go"])
 
 
+class PartialCloneTest(unittest.TestCase):
+    """What a partial clone lacks of the revisions a command reads is fetched whole and first,
+    with the caller's own configuration: it alone leads to the clone's remote here, as a credential
+    helper or an SSH command would. The remote's upload-pack logs each request it answers."""
+
+    FILES = [f"{package}/{name}.go" for package in ("p", "q") for name in ("a", "b", "c")]
+
+    def setUp(self) -> None:
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        folder = Path(work.name).resolve()
+        (folder / "origin").mkdir()
+        origin = Repository(folder / "origin")
+        base = {name: f"package {name[0]}\n\nvar long_{name[2]} = 1\n" for name in self.FILES}
+        origin.base(base)
+        origin.git("branch", "change")
+        # main moves on after the change leaves it, so its own blobs are not the merge base's.
+        for branch, line in (("change", "var k = 1"), ("main", "var later = 1")):
+            origin.git("checkout", "-q", branch)
+            for name, text in base.items():
+                origin.write(name, f"{text}\n{line}\n")
+            origin.commit(branch)
+        for key in ("uploadpack.allowFilter", "uploadpack.allowAnySHA1InWant"):
+            origin.git("config", key, "true")
+        self.requests = folder / "requests"
+        upload_pack = folder / "upload-pack"
+        upload_pack.write_text(f"#!/bin/sh\necho >>'{self.requests}'\n"
+                               'exec git upload-pack "$@"\n')
+        upload_pack.chmod(0o755)
+        (folder / "global").write_text(f'[url "file://{folder}/"]\n'
+                                       "\tinsteadOf = file:///nowhere/\n")
+        # HOME stays the caller's: go keeps its cache below it, and git, given a global
+        # configuration, reads none there.
+        caller = mock.patch.dict(os.environ, {"GIT_CONFIG_NOSYSTEM": "1",
+                                              "GIT_CONFIG_GLOBAL": str(folder / "global")})
+        caller.start()
+        self.addCleanup(caller.stop)
+        (folder / "clone").mkdir()
+        self.repository = Repository(folder / "clone")
+        self.repository.git("remote", "add", "origin", "file:///nowhere/origin")
+        self.repository.git("config", "remote.origin.uploadpack", str(upload_pack))
+
+    def checkout(self, *sparse: str) -> None:
+        """Check the change out blobless, only the directories sparse names where it names any."""
+        self.repository.git("fetch", "-q", "--filter=blob:none", "origin")
+        if sparse:
+            self.repository.git("sparse-checkout", "set", *sparse)
+        self.repository.git("checkout", "-q", "change")
+        self.requests.write_text("")
+
+    def test_a_revision_is_read_after_one_request(self) -> None:
+        self.checkout()
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": os.devnull}):
+            error = self.repository.error("names", "--all", "-r", "origin/main", "p")
+        self.assertTrue(error.startswith("declarations: fetching origin/main's blobs: fatal: "),
+                        error)
+        self.requests.write_text("")
+        self.assertEqual(self.repository.run("names", "--all", "-r", "origin/main", "p", "q"),
+                         (0, []))
+        self.assertEqual(self.requests.read_text(), "\n")
+
+    def test_a_directory_at_a_revision_is_read_after_one_request(self) -> None:
+        self.checkout()
+        self.assertEqual(self.repository.error("method-cap", "-r", "origin/main", "p", "T"),
+                         "declarations: scan: T names no type its directory declares\n")
+        self.assertEqual(self.requests.read_text(), "\n")
+
+    def test_a_change_is_read_after_one_request(self) -> None:
+        self.checkout()
+        self.assertEqual(self.repository.run("names"),
+                         (0, [f"{name}:5:5\tk\tvar" for name in self.FILES]))
+        self.assertEqual(self.requests.read_text(), "\n")
+
+    def test_a_change_outside_a_sparse_checkout_is_read_past(self) -> None:
+        # HEAD's own blobs are missing there too, and the change's diff reads them as well.
+        self.checkout("p")
+        self.assertEqual(self.repository.run("names"),
+                         (0, [f"{name}:5:5\tk\tvar" for name in self.FILES if name[0] == "p"]))
+        self.assertEqual(self.requests.read_text(), "\n\n")
+
+
 class ShadowsTest(unittest.TestCase):
     def setUp(self) -> None:
         work = tempfile.TemporaryDirectory()
