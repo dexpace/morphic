@@ -2,23 +2,33 @@
 
 What a round reads from the third on, when it questions earlier fix text
 (`references/later-rounds.md#question-the-fixed-text-first`), narrows to fixes, widens on a miss,
-or settles a repeat mechanism (`references/later-rounds.md#mechanism-found-twice-gets-a-sweep`),
-each from the reports `references/later-rounds.md#keep-each-rounds-report` keeps.
-`references/rounds.md` says how a round runs and when the loop ends.
+or settles a repeat mechanism (`references/later-rounds.md#mechanism-found-twice-gets-a-sweep`,
+named in the next brief by `references/later-rounds.md#brief-names-each-repeat-mechanism`, its rows
+held by `references/later-rounds.md#sweep-rows-hold-every-refusal` and crossed by
+`references/later-rounds.md#sweep-crosses-every-value`, a function's findings
+counting as one by `references/later-rounds.md#one-functions-inputs-one-mechanism`,
+a mechanism in prose, of surviving mutants or of a check's reach swept by
+`references/later-rounds.md#sweep-a-mechanism-in-prose`,
+`references/later-rounds.md#sweep-mutants-by-operator` and
+`references/later-rounds.md#sweep-reach-by-a-plant-per-row`), each from the reports
+`references/later-rounds.md#keep-each-rounds-report` keeps.
+`references/rounds.md` says how a round runs and when the loop ends, and
+`references/later-rounds.md#merged-pr-routes-its-findings` what a round does when its PR merges.
 
 ## Keep each round's report where the next round reads it
 `keep-each-rounds-report`
 
-- **Rule.** Each round appends its report, first line included, to
+- **Rule.** The main session appends each round's report, first line included, to
   `"$(git rev-parse --path-format=absolute --git-common-dir)/morphic-review/<N>.md"`, which every
-  worktree of the clone shares and no commit carries. A later round's main session reads it before
-  choosing what the round reads, its reader getting only what
-  `references/readers.md#fresh-reader-for-the-second-round` allows. A round finding no report there,
-  as in another clone, reads the whole change as the first two rounds do, and its report says why.
-- **Why.** A round of #1647 at 894da789c, after rounds whose fixes were on the branch, found no
-  comment, review, body line, ref or file holding their reports, so neither `<merged>` nor whether
-  its `issue:` sat in a filled cell could be told (#1649).
-- **Probe.** The file's last `Round` line names the round before, its `merged` commit one
+  worktree and session of the clone shares (#2545) and no commit carries, and runs the Probe before
+  hand-off. A later round's main session reads it before choosing what to read, its
+  reader getting only what `references/readers.md#fresh-reader-for-the-second-round` allows. A
+  round finding none, as in another clone, reads the whole change as the first two rounds do, its
+  report saying why.
+- **Why.** A round of #1647 at 894da789c found no comment, review, body line, ref or file holding
+  earlier reports, so neither `<merged>` nor whether its `issue:` sat in a filled cell was
+  known (#1649); #2512's file opened at round 3 (#2513).
+- **Probe.** The file's last `Round` line names this round, its `merged` commit one
   `git cat-file -t` finds.
 
 ## Read what moved, from the third round on
@@ -27,15 +37,25 @@ each from the reports `references/later-rounds.md#keep-each-rounds-report` keeps
 - **Rule.** From the third round, short of `references/later-rounds.md#nit-round-checks-its-fixes`,
   readers run every angle over each file both `git diff --name-only <merged> HEAD` and
   `git diff --name-only "$b"...<head>` list, `<merged>` the round before's commit and
-  `<head>` the PR's unmerged head, and each line citing a rule changed there
-  (`git grep -n '#<key>'`); over each fix since, wording included, read by
-  `references/rounds.md#deep-and-broad`; over each unreached or reopened cell, named without
-  findings; and over the PR body, not the whole change
+  `<head>` the PR's unmerged head, read whole (`references/later-rounds.md#listed-file-read-whole`),
+  and each line citing a rule changed there (`git grep -n '#<key>'`); each fix since, wording
+  included, read by `references/rounds.md#deep-and-broad`; each unreached or reopened cell, named
+  without findings; and the PR body, not the whole change
   (`references/later-rounds.md#missed-cell-widens-the-round`).
 - **Why.** #1522's later rounds reread the whole change, though 12 of its 13 findings in rounds 3
   to 5 sat in what moved, the body, a refused clearance or an unlisted member (#1522, #1530); from
   the merged `HEAD`, a stacked PR's list held `main`'s files (#1614).
 - **Probe.** The reader's brief lists those cells; the report runs or settles each.
+
+## Read whole each file a later round lists, its moved hunks first
+`listed-file-read-whole`
+
+- **Rule.** A file `references/later-rounds.md#later-rounds-read-what-moved` lists is read whole,
+  its moved hunks first: a line no commit since touched can hold a defect a fix makes reachable, or
+  one no earlier round reached.
+- **Why.** Reviewing #2543, round 3 read `declarations.py` whole and found its porcelain `git diff`
+  following user configuration in lines no commit since round 2 had touched (#2553).
+- **Probe.** The report names, for each listed file, the lines it read.
 
 ## From the third round, question whether earlier fix text is needed before repairing it
 `question-the-fixed-text-first`
@@ -63,7 +83,7 @@ each from the reports `references/later-rounds.md#keep-each-rounds-report` keeps
   record, this one.
 - **Why.** Whatever their fixes, such rounds took 34% of reviewer CPU for 17% of `issue:` findings
   (#1611); a `question:` beside a `nit:` read either way (#1617).
-- **Probe.** `git diff --name-only <main the previous report records> "$main"`, and the base's,
+- **Probe.** `git diff --name-only <main the previous report records> "${main:?}"`, and the base's,
   share no file with `git diff --name-only "$b"...<head>`.
 
 ## Narrow a round only on a record of each commit since
@@ -111,13 +131,138 @@ each from the reports `references/later-rounds.md#keep-each-rounds-report` keeps
 `mechanism-found-twice-gets-a-sweep`
 
 - **Rule.** Once one mechanism has drawn findings in two rounds, the next round settles it with a
-  sweep test in the tree, written where the review fixes and else asked for in an `issue:`, not by
-  reading for its next site: rows derived from what the code declares (every registry, keyword or
-  route) or from the specification, and a control, the fix reverted, reddening rows
+  sweep test in the tree (in prose, `references/later-rounds.md#sweep-a-mechanism-in-prose`),
+  written where the review fixes and else asked for in an `issue:`, not by reading for its next
+  site: rows derived from what the code declares (every registry, keyword or route) or the
+  specification, held by `references/later-rounds.md#sweep-expects-what-no-row-reads`, and a
+  control, the fix reverted, reddening rows
   (`.claude/skills/morphic-verifying-changes/references/sweep-every-site.md#sweep-every-site-of-the-mechanism`).
-- **Why.** Five mechanisms drew findings round after round until a sweep settled them: unbudgeted
+- **Why.** Five mechanisms drew findings each round until swept: unbudgeted
   read paths (#1927), nondeterministic verdicts (#1926), readers of a registry key as an ID (#1938),
-  overlays erasing a source's errors, and the YAML 1.1 number comparison, swept against both YAML
+  overlays erasing a source's errors, and the YAML 1.1 number comparison, swept against both
   specifications (#1940).
-- **Probe.** The report names the sweep test, its rows' source and the rows the control reddens, or
-  the `issue:` asking for it.
+- **Probe.** The report names the sweep test, its rows' source and the rows each control reddens,
+  or the `issue:` asking for it.
+
+## Name each mechanism found in two rounds in the next reader's brief
+`brief-names-each-repeat-mechanism`
+
+- **Rule.** The main session, which keeps the reports
+  (`references/later-rounds.md#keep-each-rounds-report`), counts the rounds each mechanism drew
+  findings in, grouped as `references/later-rounds.md#one-functions-inputs-one-mechanism` says,
+  and names each found in two in the next round's brief as a cell: the mechanism, its rounds and
+  each fix commit. The cell asks for
+  `references/later-rounds.md#mechanism-found-twice-gets-a-sweep`'s sweep; the reader reads no
+  earlier report. Where no agent runs, the main session applies that rule itself.
+- **Why.** #2559's walk for writes to package-level variables missed a write form in rounds 12, 13
+  and 14. Round 13's reader, briefed with the previous round's findings alone, asked for more rows,
+  and round 14's rebuilt the history from the fix commits' bodies (#2580).
+- **Probe.** The brief names each mechanism the kept reports show drawing findings in two rounds,
+  with its rounds and fix commits.
+
+## Sweep a mechanism in prose by a derived search and a planted sentence
+`sweep-a-mechanism-in-prose`
+
+- **Rule.** Where a mechanism's sites are document sentences, with no declaration to derive rows
+  from or test to redden, its sweep is
+  `.claude/skills/morphic-verifying-changes/references/sweep-every-site.md#sweep-prose-a-meaning-change-falsifies`'s
+  search, also listing each term the new meaning needs, kept in the round's report, each hit
+  judged. A sentence in the old form, planted in a copy of the tree, must be listed. A fact
+  repeated across documents is stated once in a keyed one the others cite.
+- **Why.** #2559 changed how colliding names are told apart, and three rounds in a row each found a
+  document stating the old order, the last an amended sentence missing a term (#2564).
+- **Probe.** The report holds the search, its hits with verdicts, and the planted sentence it
+  listed.
+
+## Count findings on one function's input classes as one mechanism
+`one-functions-inputs-one-mechanism`
+
+- **Rule.** For `references/later-rounds.md#mechanism-found-twice-gets-a-sweep`, findings on the
+  input classes of one function are one mechanism, whatever property each names: what it stores, a
+  threshold's side, an end two inputs share. The second asks for the sweep over that function's
+  input classes, its expected answers derived from what the function should do.
+- **Why.** #2559's `NewRuneSet` drew a finding three rounds running, on what it stored and then on
+  each side of its merge's threshold; judged one mechanism, a sweep over every pair of ranges within
+  a..g settled it, where two mechanisms would have asked for one more row (#2564).
+- **Probe.** The report names the function each finding tests, and a sweep for any named twice.
+
+## Sweep surviving mutants by swapping each operator alone
+`sweep-mutants-by-operator`
+
+- **Rule.** Where tests missing a planted defect draw findings in two rounds, swap each comparison
+  and boolean operator in the change's production files alone (`<` and `<=`, `==` and `!=`, `&&`
+  and `||`), and kill each survivor with a test or argue it equivalent
+  (`.claude/skills/morphic-verifying-changes/references/mutation.md#equivalent-means-every-input`).
+  A swap a test is known to catch is the control, and must redden.
+- **Why.** A survivor's site is an operator, which no declaration lists; #2559's rounds four and
+  five met survivors, and round five's 177 operator swaps of its 263 plants found them (#2564).
+- **Probe.** The report lists each swap with its verdict, the control reddening.
+
+## Plant each row a check declares, and list a library's rows by its enumeration
+`sweep-reach-by-a-plant-per-row`
+
+- **Rule.** Where a check's rows come from declarations, its control is the mechanism planted in
+  each row, such as a write on a function's first call into each value the row hands it, run at
+  the fix and before it: a declared row says a function has one, not what it reaches. Where the
+  subject is a library's own types, derive the rows from the library's enumeration, held
+  to it as `internal/decls` holds a kind list.
+- **Why.** #2559's concurrency rows, one per exported function from its `d022828e`, passed a write
+  into a handed value and a package cache through rounds eight to twelve, and its case-table sweep
+  listed `golang.org/x/tools/go/ssa`'s value kinds by hand (#2564).
+- **Probe.** The report lists each row's plant with its verdict at the fix and before it.
+
+## Take a sweep's expected values from a source its subject reads on no row's path
+`sweep-expects-what-no-row-reads`
+
+- **Rule.** Each row of a sweep `references/later-rounds.md#mechanism-found-twice-gets-a-sweep`
+  asks for takes its expected value from the specification or a source the code under test reads
+  on no row's path, such as main's code, each row where the change departs from it labelled by
+  hand: rows may list the code's declarations, never what each must do. Beside the reverted fix,
+  two controls redden rows: a declared member dropped, and one added. #2541 reads the tree's
+  sweeps against it.
+- **Why.** At #2435's `0c5f8f53a`, a sweep reading rows and expectations off `PROSE_KEY_END`
+  passed with its comma dropped, as reverting the fix left the declaration. #2171's `8eaae8b` took
+  them from a table read on no row's path (#2441).
+- **Probe.** The report names each row's source of expected values and the rows each control
+  reddens.
+
+## Make each input the suite refuses under a swept mechanism a row of the sweep
+`sweep-rows-hold-every-refusal`
+
+- **Rule.** Each input the suite's tests refuse under the mechanism a sweep settles is a row of it,
+  or names the row holding its rule, as #2512's `082998db4` held `CheckPath`'s rule table to
+  `checkedPaths`, every path its package's other tests refuse or admit. A control moves each such
+  rule into a pass of its own, run after the others, and must redden rows.
+- **Why.** At that commit, a sweep took one row per duty the contract's list of checked calls
+  names, one link short of a code rule `TestGenerate_RefusesABreachOfTheFindings` refused, so a
+  plant checking that rule in a second loop passed every test while changing which breach
+  `Generate` names (#2515).
+- **Probe.** The report lists each refusal test's inputs with the row holding each, and the rows
+  the moved-rule control reddens.
+
+## Cross a sweep's rows with each value and input class they act on
+`sweep-crosses-every-value`
+
+- **Rule.** A sweep `references/later-rounds.md#mechanism-found-twice-gets-a-sweep` asks for takes a
+  row per value a field's type declares, and one per kind where they are open, as a JSON and a
+  non-JSON media type. It crosses a field overriding others with each value of theirs, each row
+  with the input classes its values act on, and an axis it gains with every row set and every
+  disjunct of the condition its gap was seen in.
+- **Why.** #2171's serialization sweep left, in turn, a declared value, an overridden field's value,
+  an input class, a row set and a disjunct of one `if` off its rows, and each time a plant honouring
+  it passed `go test ./...` (#2594).
+- **Probe.** Plant, for each kind the Why lists, a value honoured only off the rows: rows redden.
+
+## Route a round's findings once its PR merges while the round runs
+`merged-pr-routes-its-findings`
+
+- **Rule.** A round whose PR merges while it runs checks what landed against the head it read:
+  the merge commit's subject and body (`git show -s <merge>`), what its first parent also changed,
+  and `main`'s gate on it. It ranks its findings against the merged tree and routes each `issue:`
+  and `nit:` to a follow-up pull request the author asks for, else to an issue citing the merge
+  commit, the loop ending once each has a home.
+- **Why.** #2171 merged as `489c46b65` mid-round; its reader found four `nit:`s, a squash body
+  holding only the PR's link and #2559 sharing `docs/emitters/testing/mandatory-tests.md`, and left
+  their routing to its session (#2615).
+- **Probe.** `gh api repos/<owner>/<repo>/pulls/<N> --jq .merged_at` before the report; where set,
+  the report names the merge commit, what landed and each finding's home.

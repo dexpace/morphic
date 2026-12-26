@@ -1,19 +1,26 @@
 # Claims and process
 
 The last angle: whether every sentence the change writes is true on the final tree, and whether the
-PR ships by the repository's rules. It loads `morphic-shipping-prs`.
+PR ships by the repository's rules. It loads `morphic-shipping-prs`, and `morphic-verifying-changes`
+for the runs it starts, each stopped by
+`.claude/skills/morphic-verifying-changes/references/toolchain.md#list-a-run-by-descent`.
 
 1. **Claims.** Check every member of each claim class
    (`references/claims-and-process.md#sweep-each-claim-class`), counts by
    `.claude/skills/morphic-verifying-changes/references/derive-never-maintain.md`, a gate sentence
    at a head with no run by `references/claims-and-process.md#gate-claim-without-a-run`, each
    edited rule and `SKILL.md` line, a cut to meet a word cap too, against `main`'s words
-   (`references/claims-and-process.md#cut-against-mains-words`) and as an edited rule beside the
-   rule it cites (`references/claims-and-process.md#edited-rule-against-its-neighbours`), and run
+   (`references/claims-and-process.md#cut-against-mains-words`, a rewritten command run beside its
+   old form by `references/claims-and-process.md#run-a-rewritten-command-beside-its-old`) and as an
+   edited rule beside the rule it cites (`references/claims-and-process.md#edited-rule-against-its-neighbours`), and run
    each command an edited rule prescribes
-   (`references/claims-and-process.md#run-prescribed-commands`), quoting the line holding the fact
-   each Probe asks for (`references/claims-and-process.md#probe-output-holds-its-fact`), with the
-   flags a neighbouring rule passes the same tool
+   (`references/claims-and-process.md#run-prescribed-commands`), again where its result varies
+   (`references/claims-and-process.md#run-a-varying-command-again`), a pipeline's stages each
+   quoted (`references/claims-and-process.md#quote-a-pipelines-own-status`) and a Probe outlasting
+   the round at a count it names (`references/claims-and-process.md#probe-outlasting-a-round`),
+   quoting the line holding the fact each Probe asks for
+   (`references/claims-and-process.md#probe-output-holds-its-fact`), with the flags a neighbouring
+   rule passes the same tool
    (`references/claims-and-process.md#command-keeps-its-neighbours-flags`).
    Run each guarantee a doc comment states on the input that breaks it
    (`.claude/skills/morphic-verifying-changes/references/claims.md#doc-names-every-outcome`).
@@ -23,8 +30,11 @@ PR ships by the repository's rules. It loads `morphic-shipping-prs`.
    (`.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#pushed-subject-is-disclosed`);
    then hold title, commits, body, labels, scope and added complexity
    (`references/claims-and-process.md#added-complexity-removed-or-blocked`) to
-   `.claude/skills/morphic-shipping-prs/references/commits-and-prs.md`, closing keywords to
-   `.claude/skills/morphic-shipping-prs/references/closing-issues.md`, and open PRs to
+   `.claude/skills/morphic-shipping-prs/references/commits-and-prs.md` and
+   `.claude/skills/morphic-shipping-prs/references/commit-and-push-checks.md`, closing keywords to
+   `.claude/skills/morphic-shipping-prs/references/closing-issues.md`, a body about the OpenAPI rules
+   to `.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#retired-words-in-a-body`,
+   and open PRs to
    `.claude/skills/morphic-shipping-prs/references/merging-main.md#trial-merge-open-prs`, counting a
    cap they share at each head
    (`.claude/skills/morphic-shipping-prs/references/merging-main.md#cap-two-prs-share`). An edited
@@ -108,17 +118,86 @@ The matrix is each claim class with the members checked, and each closed issue w
 ## Read each cut against main's words, not only beside the rules it cites
 `cut-against-mains-words`
 
-- **Rule.** Where the change shortens or rewords a rule or a `SKILL.md` read-through, as a word cap
-  forces, read `git diff --word-diff "$main"...<head> -- '.claude/skills/*.md'` and place each
-  removed span: carried into the head's text, or a change of meaning the PR states and wants. A
-  span that is neither is a condition the cut dropped.
+- **Rule.** Where the change shortens or rewords a rule, a `SKILL.md` read-through or `CLAUDE.md`, as
+  a word cap forces, read
+  `git diff --word-diff-regex='[^[:space:]]+' "${main:?}"...<head> -- '.claude/skills/*.md' CLAUDE.md`
+  and each section a hunk touches by `references/claims-and-process.md#read-a-touched-section-whole`,
+  and place each removed span (`references/claims-and-process.md#place-what-did-not-move`):
+  carried into the head's text, or a change of meaning the PR body states and wants. A span that is neither is a dropped condition, forced or not
+  (`references/claims-and-process.md#cut-forced-by-the-lints-count`).
 - **Why.** At #1619's de5d2d471, a cut fitting
   `.claude/skills/morphic-verifying-changes/references/mutation.md#read-the-kill-in-the-output`
-  within 150 words dropped "a timeout" from the runs giving no verdict, so a new panic clause read a
-  `-timeout` expiry as a kill. Rounds reading cut lines beside the rules they cite passed it, and
-  the word diff against `main` showed it (#1619 at ef0739abe).
+  within 150 words dropped "a timeout", so a `-timeout` expiry read as a kill. Rounds reading cut
+  lines beside the rules they cite passed it, and the word diff against `main` showed it (#1619 at
+  ef0739abe).
 - **Probe.** The report lists each removed span beside where it went, or the stated change it
   makes.
+
+## Read each section a hunk touches against main's text
+`read-a-touched-section-whole`
+
+- **Rule.** A file's word diff prints words a rule loses to one added in its hunk as kept. Diff each
+  touched section against its text at `main`, by its key, old or new:
+  `: "${main:?}" && git diff --no-index --word-diff-regex='[^[:space:]]+' <(git show "${main:?}":<old file> | <range>) <(<range> <file>)`,
+  the range `` awk -v k='`<key>`' 'f&&/^## /{exit} $0==k{f=1;print p} f;{p=$0}' `` for a rule,
+  `sed -n '/^## <heading>$/,/^## /p'` for a keyless section and `sed -n '1,/^## /p'` for a preamble
+  or frontmatter. Git before 2.42 compares their links: use two temporary files. An empty side
+  misnames the section.
+- **Why.** At #2543's `1b12f68c8`, `shadowing-package-half-unheld`'s Probe words went to a rule
+  added in its hunk, unmarked (#2597).
+- **Probe.** For
+  `.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#read-a-ci-jobs-log` at
+  `489c46b65` and the head, it prints "with `gh run view`," removed, which the file's diff misses.
+
+## Judge a cut forced only by the lint's count with its span restored
+`cut-forced-by-the-lints-count`
+
+- **Rule.** A cut is forced only where restoring its span in a copy of the head makes
+  `python3.14 .claude/skills/morphic-curating-skills/scripts/skills_lint.py` report the rule or
+  `SKILL.md` body over its cap; a count of one's own measures nothing. A forced cut still carries
+  or states its span, and an unforced one dropping a condition is fixed by restoring it.
+- **Why.** On #2543, a round counted a read-through at 445 words and ranked its cut unforced, where
+  the lint put the restored text at 501 of 500 (#2600).
+- **Probe.** Restore a cut span in a copy of the head and run the lint: it names the rule or body
+  over its cap, or nothing.
+
+## Place a rewritten command by running it beside its old form
+`run-a-rewritten-command-beside-its-old`
+
+- **Rule.** Where a span `references/claims-and-process.md#cut-against-mains-words` reads is a
+  command, pattern or flag the change rewrites, run its old and new forms on one input `main`
+  holds and compare what each keeps or prints. A rewrite read as a widening is placed only once
+  the runs agree; a difference the PR body does not state is a dropped case.
+- **Why.** On #2543, `references/consistency.md#list-a-shapes-names`' filter read as dropping a
+  literal's named pair too, but run over `main`'s production function types it also dropped twelve
+  unnamed types the old one kept, such as `func(int, int) bool` (#2619).
+- **Probe.** Over `git grep -h -o -E 'func\([^()]*\) (\([^()]*\)|[][*A-Za-z0-9_.]+)' 489c46b65 -- '*.go' ':!*_test.go'`,
+  `grep -v -E 'func\([a-z][A-Za-z0-9_]* '` keeps 530 lines and #2543's `f5de126b9` filter 389.
+
+## Set aside the lines git marks as moved before placing a cut's spans
+`place-what-did-not-move`
+
+- **Rule.** A rule moved whole into another file reads as removed in a word diff. Place only the
+  spans on removed lines git does not mark as moved, which this lists, a line moved and then edited
+  staying, by `references/claims-and-process.md#place-a-span-in-its-own-rule`:
+  `: "${main:?}" && git -c color.diff.old=red -c color.diff.oldMoved=magenta diff --color=always --color-moved=blocks --color-moved-ws=allow-indentation-change "${main:?}"...<head> -- '.claude/skills/*.md' CLAUDE.md | grep $'^\e\\[31m-'`.
+  The `-c` pair pins the escapes a configured palette would change.
+- **Why.** #2543's reader set aside by hand the rules its split files moved whole (#2550), and
+  `--color-moved=plain` set aside blank lines too (#2543).
+- **Probe.** At #2543's `7bbf3540` the command keeps 251 removed lines, and the same with
+  `\e\\[35m-` counts the 199 set aside as moved.
+
+## Place a removed span in its own rule's text at the head
+`place-a-span-in-its-own-rule`
+
+- **Rule.** Place each span `references/claims-and-process.md#cut-against-mains-words` reads in its
+  rule's text at the head, aligned with `main`'s: a rule by its key in any file, a section by its
+  heading, a preamble by its file or title and frontmatter by its field, each renamed or not,
+  stated or not; a span split out, or a line's account of a rule, in what the head's text cites,
+  the account read against that rule; a short span with the words beside it; never by searching
+  the whole head. A line git marks as moved lands in its own rule or one split from it.
+- **Why.** #1619's dropped "a timeout" stands in four other files of #2543's head (#2543).
+- **Probe.** The report names, for each span placed, its rule's key and the head's line holding it.
 
 ## Run each command an edited rule prescribes
 `run-prescribed-commands`
@@ -132,6 +211,48 @@ The matrix is each claim class with the members checked, and each closed issue w
   the pair, and passed review on reading (#1364). Three `git grep` Probes matched nothing, or were
   refused, on such values until they took `-F` (#1532).
 - **Probe.** The report lists each prescribed command with its exit status.
+
+## Run a command whose result varies at least three times
+`run-a-varying-command-again`
+
+- **Rule.** Run a prescribed command whose result can vary between runs on one revision at least
+  three times, quoting each exit status, the spread and the load (`cat /proc/loadavg`) before each:
+  a measurement (an instruction count, a peak, a duration), valgrind, coverage, a profile, a
+  scheduler-dependent run, or any run on a host loaded past its core count. A race plant takes
+  `.claude/skills/morphic-verifying-changes/references/mutation.md#kill-rate-for-a-scheduled-detector`'s
+  runs. A verdict the runs split on is reported with its rate.
+- **Why.** At #2543's ninth round, the command of
+  `.claude/skills/morphic-measuring-performance/references/reading-a-run.md#callgrind-where-no-counter`
+  at `3146099` printed no count in 7 of 9 runs at a load near 20 on 4 CPUs, and one in 5 of 5 near
+  4 (#2582).
+- **Probe.** The report lists each such command's runs, with exit status and load, and the spread.
+
+## Quote the status of the stage a Probe turns on, not a pipeline's last
+`quote-a-pipelines-own-status`
+
+- **Rule.** Run a prescribed pipeline under bash and quote each stage's status, `${PIPESTATUS[@]}`
+  read right after it, naming the stage whose status the Probe turns on: a pipeline's own status is
+  its last stage's, so a failed command piped into `wc -l` reads 0. A `grep` exiting 1 on no match,
+  a `grep -c` printing 0 among them, has answered, not failed, where each stage before it exited 0;
+  2 is its failure.
+- **Why.** At #2543's `814fcbf88`, 61 lines of the skills' references held a span piping into
+  `wc`, `grep`, `head`, `sort`, `tail` or `uniq`, and its tenth review round quoted each from
+  `PIPESTATUS` on its own judgment (#2588).
+- **Probe.** `bash -c 'false | wc -l; echo "${PIPESTATUS[@]}"'` prints `0`, then `1 0`.
+
+## Run a Probe that outlasts a round at a count it names
+`probe-outlasting-a-round`
+
+- **Rule.** A Probe one run of which outlasts a round states its runtime and the host measured.
+  The reader runs it at a smaller count it names, such as fewer sessions or windows, under
+  `timeout`, quoting the reason and the line the smaller run prints. Where that line holds the fact
+  the Probe asks for, the command is run; else the cell is partly reached.
+- **Why.** At #2543's `efb7199ac`, one of the three sessions of #2482's program, the Probe of
+  `.claude/skills/morphic-measuring-performance/references/cost-tests.md#collect-after-switching-off`,
+  ran past 50 minutes on four cores, so `timeout 3000` ended the run with three of that session's
+  four lines printed, and the cell stayed partly run (#2605).
+- **Probe.** The report names each such Probe's stated runtime, the count run, its reason and the
+  line holding the fact.
 
 ## Quote the output line holding the fact each edited Probe asks for
 `probe-output-holds-its-fact`
@@ -154,15 +275,16 @@ The matrix is each claim class with the members checked, and each closed issue w
 
 - **Rule.** For each tool a command in an edited rule runs, list the other rules running it
   (`git grep -nF '<tool>' -- .claude/skills CLAUDE.md CONTRIBUTING.md`) and compare the flags.
-  Each flag a neighbour passes for the same reading, such as one lifting a default cutoff, is
-  passed too, or the edited rule says why not.
+  Each flag a neighbour passes for the same reading or run, such as one lifting a default cutoff or
+  `--allow-serial-runners`, is passed too, or the edited rule says why not.
 - **Why.** The Probe of
   `.claude/skills/morphic-measuring-performance/references/finding-cost.md#share-no-module-frame-holds`
   read a total off pprof's `-top` without the `-nodefraction=0` the rule before it passes. On a
   15.40 s profile of the OpenAPI end-to-end tests at c524701b5, it printed 9.57 s where those
-  stacks held 10.14 s, as pprof dropped 137 nodes (#1667).
+  stacks held 10.14 s, as pprof dropped 137 nodes (#1667); `dupl` lacked a runner flag
+  (#2552).
 - **Probe.** The report lists each edited command beside each neighbour's call of its tool, and each
-  flag only one of them passes, with its reason.
+  flag only one passes, with its reason.
 
 ## Search the tracker for each construct a rule settles
 `tracker-on-what-a-rule-settles`
@@ -228,8 +350,8 @@ The matrix is each claim class with the members checked, and each closed issue w
 - **Why.** #1996 added `ownHomes`, `nodeTypes` and `restKinds` and #2083 recorded them without a
   blocker; #2132 removed `nodeTypes`, replaced `restKinds` with extracted `ownKinds` and named #2133
   as the blocker for `ownHomes` (#2281).
-- **Probe.** Inspect `git diff "$main"...HEAD` for added helpers mirroring another phase's decision,
-  each beside the body's blocker.
+- **Probe.** Inspect `git diff "${main:?}"...HEAD` for added helpers mirroring another phase's
+  decision, each beside the body's blocker.
 
 ## A gate sentence at a head with no CI run is unverified
 `gate-claim-without-a-run`

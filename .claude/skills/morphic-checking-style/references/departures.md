@@ -1,7 +1,8 @@
 # Where this repository departs from the styleguide
 
 Each rule says where the guide, or the org's go-styleguide skill, tells a reader otherwise than this
-repository does, and what holds the difference. A number such as 9.1 is a rule of the guide, read at
+repository does, and what holds the difference, or how a rule readers have read two ways is read
+here. A number such as 9.1 is a rule of the guide, read at
 styleguide @591e5243. If one no longer says what a rule here quotes, the guide has moved: correct
 the rule here rather than reading it across.
 
@@ -193,32 +194,63 @@ the rule here rather than reading it across.
 - **Rule.** Rules 2.1 and 2.18 size a name to its scope, allowing one letter or `cfg` in a few
   lines. Here names stay long, literal and unabbreviated at any scope, bar the one-letter names
   `.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds` allows
-  (`r io.Reader`, `w io.Writer` among them), `ctx`, `err`, `tc` (table-test case), and
-  `pkg`/`pkgs` (Go package, since `package` is a keyword). Rule 2.18's point 5 (no type
-  information) still holds. `.golangci.yml` leaves off `varnamelen`, which measures distance
-  from declaration.
+  (`r io.Reader`, `w io.Writer` among them), `ctx`, `err`, `tc` (table-test case), `pkg`/`pkgs`
+  (Go package) and `typ` (a type), since `package` and `type` are keywords. Rule 2.18's point 5
+  (no type information) still holds. `.golangci.yml` leaves off `varnamelen`, which measures
+  distance from declaration.
 - **Why.** Names needing comments left code unreadable (#2130); chapter 02 allowed
-  `ts *compile.Types` in short functions (#2394); `tc` and `pkg`/`pkgs` stay as unambiguous
-  idioms (#2416).
+  `ts *compile.Types` in short functions (#2394); `tc`, `pkg`/`pkgs` and `typ` stay as unambiguous
+  idioms (#2416, #2613).
 - **Probe.** `grep -c varnamelen .golangci.yml` prints 0, and
   `.claude/skills/morphic-designing-code/references/design-rules.md#one-letter-names-by-kind`
   lists a change's one-letter names.
 
 ## Hold rule 2.8's package-level and outer-local shadowing in review
-`shadowing-package-half-unheld`
+`shadowing-package-and-outer-local-unheld`
 
 - **Rule.** Rule 2.8's builtin half is held by `predeclared` and its import half by revive's
-  `import-shadowing`. Its package-level and outer-local halves are held by no configured tool:
-  `.golangci.yml` leaves `shadow` off, and `shadow` misses a local whose type differs from the
-  shadowed name's. Hold lines a change adds to rule 2.8 in review, and do not report sites already
-  in the tree (#2033).
-- **Why.** `golangci-lint run ./internal/harness/...` prints `0 issues` with 27 package-level sites
-  in `internal/harness` (#2033, #2034) and a closure shadowing a package function in #1996.
-- **Probe.** `golangci-lint run --allow-serial-runners ./internal/harness/...` prints `0 issues`;
-  `go build -o <dir>/shadow golang.org/x/tools/go/analysis/passes/shadow/cmd/shadow` then
-  `go vet -vettool=<dir>/shadow ./internal/harness` prints 9 findings at `cfb366317` (4 `fake`
-  locals over `type fake`, including `internal/harness/presence_internal_test.go` and
-  `internal/harness/spelling_internal_test.go`, plus 5 local-over-local).
+  `import-shadowing`. No configured tool holds its package-level and outer-local halves, as
+  `.golangci.yml` leaves off `shadow`. Hold lines a change adds in review, package-level sites as
+  the probe lists them and outer locals by `references/departures.md#shadowing-outer-local-half`,
+  and report none already in the tree (#2033).
+- **Why.** `golangci-lint run --allow-serial-runners ./internal/harness/...` prints `0 issues` over
+  27 package-level sites in `internal/harness` (#2033, #2034) and a closure shadowing a package
+  function in #1996. `shadow` finds 16 of the 235 sites #2478's scan lists in
+  `compilers/openapi/internal/merge` at `f0eead952`, so review read each added name against every
+  package-level one (#2478).
+- **Probe.** `python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py shadows`
+  lists each receiver, parameter, result and local a change adds under a package-level name its
+  file sees; `golangci-lint run --allow-serial-runners ./internal/harness/...` prints `0 issues`.
+
+## Hold an outer local a change shadows by `shadow`, and by reading where the types differ
+`shadowing-outer-local-half`
+
+- **Rule.** Rule 2.8's outer-local half, a local declared over one of an enclosing scope, is held
+  in review: `shadow` lists a local a change adds over one of the same type, and each block the
+  change adds is read for one of another type, which `shadow` misses, bar the forms
+  `references/departures.md#shadowing-exempt-forms` leaves. Report none already in the tree
+  (#2033).
+- **Why.** `.claude/skills/morphic-designing-code/scripts/declarations.py shadows` lists only names
+  a package declares (#2478), and `shadow` reports no local whose type differs from the shadowed
+  one's (#2033).
+- **Probe.** `go build -o <dir>/shadow golang.org/x/tools/go/analysis/passes/shadow/cmd/shadow`,
+  then `go vet -vettool=<dir>/shadow ./internal/harness` prints 9 findings at `cfb366317`, 3 of
+  them a local over a local and 6 a local over a package-level type.
+
+## Leave a `t.Run` closure's `t` and a type switch rebinding its operand
+`shadowing-exempt-forms`
+
+- **Rule.** Rule 2.8's outer-local half leaves two forms: a `t.Run` closure's `t *testing.T` over
+  the test's `t`, as the guide's testing chapter writes each subtest, and a type switch rebinding
+  its operand's name, `switch x := x.(type)`, whose every clause holds the operand's own value.
+  Rule 2.8's text refuses both, but `shadow`, its Enforcement, reports neither, and Effective Go
+  calls the type switch's reuse idiomatic. A maintainer may revisit this; until then a review
+  reports neither.
+- **Why.** Each review of #2559 settled both forms again, renaming four switches in `b3bf5062`
+  (#2592).
+- **Probe.** `git grep -nE 'switch ([a-zA-Z_][a-zA-Z0-9_]*) := \1\.\(type\)' ecfbd9e2e -- '*.go'`
+  lists 19; `go vet -vettool=<dir>/shadow` over a module holding each form beside a local over a
+  local of its type reports that local alone.
 
 ## Start an enum at one, name its zero, or say the zero is its default
 `enum-zero-states-its-meaning`
@@ -250,3 +282,16 @@ the rule here rather than reading it across.
 - **Probe.** `git grep -n 'http.DefaultClient' -- 'engine/reader/*.go' ':!*_test.go'`, and the
   commands in #1206, #1279 and #2378. `gh issue list --state open --limit 1000 --search styleguide`
   lists what else is filed.
+
+## State each exported type's concurrency guarantee in its own doc, as rule 11.12 reads
+`concurrency-guarantee-per-type`
+
+- **Rule.** Rule 11.12 is read as written: each exported type's doc comment says whether its
+  values are safe for concurrent use, beside any package doc saying it of every value. Hold the
+  types a change adds or whose doc it edits to it in review, and report none already in the tree.
+  A claim a change adds or edits is tested by
+  `.claude/skills/morphic-verifying-changes/references/claims.md#concurrency-claim-held-both-ways`.
+- **Why.** No reading was recorded, so two review rounds of #2559 read the rule two ways over one
+  package, one for the four types sharing maps and slices and one for all nineteen; its `aef3e3a`
+  states it on each exported type (#2571).
+- **Probe.** For each exported type a change adds, `go doc <package>.<Type>` prints its guarantee.

@@ -7,7 +7,7 @@ description: Use when asked to review a pull request, branch or commit range in 
 
 A review finds every flaw in round one and confirms fixes in round two. A full round runs every
 angle below regardless of earlier findings, deep into the change and broad over surrounding code
-(`references/rounds.md#deep-and-broad`). Each angle loads its rule skills and fills a matrix, each
+(`references/rounds.md#deep-and-broad`). Each angle loads its skills and fills a matrix, each
 cell holding a run or reason. Decide nothing on assumption
 (`references/rounds.md#decide-on-evidence`), and each finding survives an attempt to disprove it
 (`references/rounds.md#disprove-each-finding`). Post nothing unless asked, then by
@@ -28,7 +28,7 @@ cell holding a run or reason. Decide nothing on assumption
 | `references/performance.md` | new work's growth and cost against `main` | `morphic-measuring-performance` |
 | `references/developer-experience.md` | names, placement, comments, messages | `morphic-checking-style` |
 | `references/consistency.md` | each construct and name, against the codebase's own | `morphic-checking-style`, `morphic-designing-code` |
-| `references/claims-and-process.md` | every sentence the change writes, and how it ships | `morphic-shipping-prs` |
+| `references/claims-and-process.md` | every sentence the change writes, and how it ships | `morphic-shipping-prs`, `morphic-verifying-changes` |
 
 Run them in order in one reader unless split or asked to fan out
 (`references/readers.md#fan-out-an-angle-to-a-reader`); settle an inapplicable angle in one line
@@ -36,7 +36,8 @@ saying why.
 
 ## Rounds
 
-1. **Setup**: the merged tree in a throwaway worktree, as `references/rounds.md` opens.
+1. **Setup**: the merged tree in a throwaway worktree, as `references/rounds.md` opens
+   (`references/setup.md`).
 2. **Gate**: CI's run (`references/rounds.md#ci-is-the-gate`).
 3. **Angles**: the whole change in rounds one and two
    (`references/rounds.md#first-round-finds-everything`), then what moved
@@ -45,15 +46,19 @@ saying why.
 4. **Posted reviews**: after round one's angles (`references/rounds.md#read-standing-reviews`).
 5. **Fixes** (its own PR, or asked): design each first (`references/rounds.md#design-the-fix-first`)
    and review it before it leaves (`references/rounds.md#review-own-fixes`).
-6. **Next round**: from Setup when branch, base, `origin/main` or PR body moves
+6. **Report**: appended and checked before hand-off
+   (`references/later-rounds.md#keep-each-rounds-report`).
+7. **Next round**: from Setup when branch, base, `origin/main` or PR body moves
    (`references/rounds.md#recheck-against-final-tree`), until
    `references/rounds.md#review-ends-with-nothing-left`.
 
 ## Findings
 
 Rank each finding `issue:`, `nit:` (a defect breaking nothing), `suggestion:` (no defect) or
-`question:` (`references/rounds.md#rank-by-what-was-shown`). Fix or justify in writing every
-`issue:` and `nit:` before merge. Each names its angle, broken rule, file and line, run and output,
-and smallest fix removing the class, not the instance. A defect the change introduces, exposes or
-makes reachable is in scope however old its root; a stated limitation is an `issue:` when a valid
-input shows head worse than base. Report each angle's matrix and each equivalent mutant's reason.
+`question:` (`references/rounds.md#rank-by-what-was-shown`). Where a rule names a finding's rank, as
+an `issue:` asking for a sweep, that rank governs (#2546 weighs each). Fix or justify in writing
+every `issue:` and `nit:` before merge. Each names its angle, broken rule, file and line, run and
+output, and smallest fix removing the class, not the instance. A defect the change introduces,
+exposes or makes reachable is in scope however old its root; a stated limitation is an `issue:` when
+a valid input shows head worse than base. Report each angle's matrix and each equivalent mutant's
+reason.

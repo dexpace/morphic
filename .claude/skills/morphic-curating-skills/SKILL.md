@@ -15,8 +15,8 @@ next changes (`references/recorded-lessons.md#recorded-lesson-goes-to-the-skills
 1. **A check.** If a test, lint or archtest rule can catch it, write or file that check. A filed
    check keeps a rule naming its issue until it lands.
 2. **A script**, only to hold an invariant through a crash, count or compare exactly, or check
-   every member of a large set no one command lists, printing facts, not verdicts parsed from tool
-   output. Otherwise its command goes in a Probe: nothing runs a script's tests.
+   every member of a large set no one command lists, printing facts, and a label only beside them.
+   Otherwise its command goes in a Probe: nothing runs a script's tests.
 3. **A rule in a skill.** Add it to a reference of the narrowest skill whose trigger fires when
    the lesson applies. If none does, widen a description or add a skill: a rule no trigger
    reaches is never read.
@@ -48,7 +48,8 @@ Word caps, evidence, citations, headings and routing live in `references/rule-fo
   one.
 - Everything works from a fresh clone's root, where paths start, bar those inside the skill's
   folder, and paths sit in code spans the lint holds to the tree.
-- Scripts are executable Python 3.14, standard library only, each beside a `test_<name>.py`.
+- Scripts are executable Python 3.14, standard library only, each beside a `test_<name>.py`
+  (`references/scripts.md#embedded-program-checked`).
   Run a skill's tests with `python3.14 -m unittest discover -s .claude/skills/<skill>/scripts`.
 
 ## Upkeep

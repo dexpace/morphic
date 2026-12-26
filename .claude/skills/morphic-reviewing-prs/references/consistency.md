@@ -11,10 +11,11 @@ tiebreaker: matching the code around it never defends what is unclear or wrong t
    first, and hold the change to that idiom (`references/consistency.md#match-the-codebase`).
 2. Hold each name to the one its package, `docs/ir` and `docs/compilers` give the same concept (a
    second name is a finding), and to its near-synonyms and the names bound to the same function
-   type in every package (`references/consistency.md#one-shape-one-name`). Hold each rule a change
+   type in every package, written out or named (`references/consistency.md#one-shape-one-name`,
+   `references/consistency.md#list-a-named-types-bindings`). Hold each rule a change
    writes into `docs/ir`, `docs/compilers` or `docs/emitters` to every statement of the same rule
    elsewhere under `docs/`, found by the construct's vocabulary
-   (`git grep -n '<construct>' -- docs/`); a disagreement is an `issue:`.
+   (`git grep -n -F -e '<construct>' -- docs/`); a disagreement is an `issue:`.
 3. Hold each meaning to the codebase's: what nil, empty and absent say, what a severity does to a
    run, which tag a field takes, how an ID is derived.
 4. Sweep every name the change renames or deletes (`references/consistency.md#renamed-names-leave-no-trace`,
@@ -59,24 +60,38 @@ skill rule it adds, moves or rewords, with what routes to it.
 ## List a function type's names and a name's near-synonyms
 `list-a-shapes-names`
 
-- **Rule.** Rank the function types written out most often:
-  `git grep -h -o -E 'func\([^()]*\) (\([^()]*\)|[][*A-Za-z0-9_.]+)' -- '*.go' ':!*_test.go' | grep -v -E 'func\([a-z][A-Za-z0-9_]* ' | sort | uniq -c | sort -rn | head`.
+- **Rule.** Rank the function types written out most:
+  `git grep -h -o -E 'func\([^()]*\) (\([^()]*\)|[][*A-Za-z0-9_.]+)' -- '*.go' ':!*_test.go' | grep -v -E 'func\(([a-z_][A-Za-z0-9_]*, )*[a-z_][A-Za-z0-9_]* [^,)]' | sort | uniq -c | sort -rn | head`.
   With `p` and `r` matching one's parameters and results, list its names (`return` marks a
-  returned closure):
+  returned closure, `func` a passed literal):
   `git grep -h -o -E "[A-Za-z_][A-Za-z0-9_]*(( +| *[:=]+ *)func\(([a-z][A-Za-z0-9_]* )?|\([a-z][A-Za-z0-9_]* )$p\) $r" -- '*.go' | grep -o -E '^[A-Za-z_][A-Za-z0-9_]*' | sort | uniq -c`.
-  A name's near-synonyms are functions taking the same parameters, named with a word of its
-  family (`lookup|resolve|find|node|registered|get`, `read|reading|reader`, `keep|kept|keeper`):
+  A name's near-synonyms are functions taking those parameters, named from its family
+  (`lookup|resolve|find|node|registered|get`, `read|reading|reader`, `keep|kept|keeper`):
   `git grep -n -i -E '^func (\([^)]*\) )?[A-Za-z]*(<family>)' -- '*.go'`.
-- **Why.** These found the type lookup's 25 production spellings and its names across packages
+- **Why.** These found the type lookup's 25 production spellings and names across packages
   (#2396).
-- **Probe.** With `p='(ir\.)?TypeID'` and `r='\((ir\.)?TypeDef, bool\)'`, the second prints
-  `node`, `Node`, `resolve`, `return` and `Type`.
+- **Probe.** At `9cd5f6b7`, with `p='(ir\.)?TypeID'` and `r='\((ir\.)?TypeDef, bool\)'`, the
+  second prints `node`, `Node`, `resolve`, `return` and `Type`.
+
+## List the names a named function type is bound under
+`list-a-named-types-bindings`
+
+- **Rule.** A function type given a named type, as `ir.TypeLookup`, escapes
+  `references/consistency.md#list-a-shapes-names`, whose commands match `func(` written out. With
+  `T` the named type, list the parameters, fields and variables bound to it (`return` marks a
+  returned value):
+  `git grep -h -w "$T" -- '*.go' ':!*_test.go' | grep -v -E '^[[:space:]]*//' | grep -o -E "(^[[:space:]]+|[(,] *)[a-z][A-Za-z0-9_]* [].*[]*([A-Za-z0-9_]+\.)?$T\b" | grep -o -E '[a-z][A-Za-z0-9_]* [^ ]+$' | cut -d ' ' -f 1 | sort | uniq -c`.
+  More than one name is a finding by `references/consistency.md#one-shape-one-name`.
+- **Why.** At #2354's `4155fde8e`, the bindings of `ir.TypeLookup` split across `lookup`, `node`
+  and `resolve`, which `references/consistency.md#list-a-shapes-names` could not list (#2490).
+- **Probe.** At `3146099`, `T=verifier` prints `verifier` and `verify`, and `T=TypeLookup` prints
+  `lookup` alone.
 
 ## Sweep every renamed or deleted name from the code, not from memory
 `renamed-names-leave-no-trace`
 
 - **Rule.** Build the rename map from the code with git's word diff,
-  `git diff --word-diff --word-diff-regex='[A-Za-z_][A-Za-z0-9_]*' "$main"...HEAD -- '*.go'`,
+  `git diff --word-diff --word-diff-regex='[A-Za-z_][A-Za-z0-9_]*' "${main:?}"...HEAD -- '*.go'`,
   which prints a renamed identifier as `[-old-]{+new+}` and a deleted one as `[-old-]`, fields,
   methods and locals included, where `^-(func|type) ` lists only deleted declarations. Run
   `git grep -nw` for each old name across comments, documents and `Test<Old>_` names; search single

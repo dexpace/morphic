@@ -7,8 +7,9 @@ Who runs a round's angles, and how a delegated reader is briefed, housed and aud
 `fan-out-an-angle-to-a-reader`
 
 - **Rule.** A review runs its angles in one reader by default, bar the fresh one of each round after
-  the first (`references/readers.md#fresh-reader-for-the-second-round`) and the two of a split round
-  (`references/readers.md#split-whole-reads-from-what-moved`). When asked to fan out, give each
+  the first (`references/readers.md#fresh-reader-for-the-second-round`), the two of a split round
+  (`references/readers.md#split-whole-reads-from-what-moved`) and one a cell takes
+  (`references/readers.md#cell-sized-by-the-change-gets-a-reader`). When asked to fan out, give each
   reader one angle and the code, briefed by `references/readers.md#brief-a-reader-to-its-cells`, in
   a directory of its own (`references/readers.md#reader-owns-its-directory`), with no conclusion of
   yours and, for Correctness, no PR body, so that independent reads stay independent. What returns
@@ -25,17 +26,17 @@ Who runs a round's angles, and how a delegated reader is briefed, housed and aud
 - **Rule.** From the second round, one fresh agent runs the angles, or two in a split round
   (`references/readers.md#split-whole-reads-from-what-moved`), given the PR, this skill and its own
   directory holding the merged tree (`references/readers.md#reader-owns-its-directory`), nothing
-  earlier but names of cells to read and what
-  `references/later-rounds.md#nit-round-checks-its-fixes` asks. Its brief follows
-  `references/readers.md#brief-a-reader-to-its-cells`. The main session disproves each returned
-  finding and audits each clearance (`references/rounds.md#disprove-each-finding`,
+  earlier but cell names, what `references/later-rounds.md#nit-round-checks-its-fixes` asks and
+  each mechanism `references/later-rounds.md#brief-names-each-repeat-mechanism` names. Its brief
+  follows `references/readers.md#brief-a-reader-to-its-cells`. The main session disproves each
+  returned finding and audits each clearance (`references/rounds.md#disprove-each-finding`,
   `references/readers.md#audit-what-a-reader-cleared`) before it counts. Where no agent can run, the
   main session rereads the merged diff before its own notes.
 - **Why.** Fixes #1329's rounds proposed each passed a prototype of its own property and failed a
   sibling document's requirement, seen a round later (#1402); seven finders on #1016 ran 55 minutes
   before one returned (#1016).
-- **Probe.** The reader's brief holds nothing earlier but cell names and what
-  `references/later-rounds.md#nit-round-checks-its-fixes` asks, and names a budget and directory.
+- **Probe.** The reader's brief holds nothing earlier than the Rule allows, and names a budget and
+  directory.
 
 ## Brief a reader to reach each of its cells
 `brief-a-reader-to-its-cells`
@@ -59,10 +60,11 @@ Who runs a round's angles, and how a delegated reader is briefed, housed and aud
   its brief: `effort: "xhigh"` on Claude Code's `Agent` tool, or `Model: "inherit"` where the host
   exposes model choice without an `effort` parameter.
 - **Why.** #1532's readers started without effort set ran at the session's (#1532, #1542); #2272
-  showed the old Probe read an 83-call Antigravity reader as 0.
+  showed the old Probe read an 83-call Antigravity reader as 0, and #2543 a fork as a reader.
 - **Probe.** Run the host's effort query from `references/readers.md#transcript-probes-per-host` on
-  the starting session's transcript (a reader's own records only the effort it ran at): it prints
-  `xhigh` or `inherit` per reader, and empty output on a supported host marks the cell unreached.
+  the starting session's transcript (a reader's own records only the effort it ran at): each
+  reader's row reads `xhigh` or `inherit`, a fork's `unset`, and empty output from a transcript
+  marks the cell unreached.
 
 ## Brief a reader to batch its calls
 `reader-batches-its-calls`
@@ -74,15 +76,16 @@ Who runs a round's angles, and how a delegated reader is briefed, housed and aud
   Antigravity reader as blank.
 - **Probe.** The reader's brief asks both, and the host's batching query in
   `references/readers.md#transcript-probes-per-host` prints its turns and batched turns; empty
-  output on a supported host marks the cell unreached.
+  output from a transcript marks the cell unreached.
 
 ## Match each transcript probe to the host's schema
 `transcript-probes-per-host`
 
-- **Rule.** On the host's transcript, run the queries for that host's schema; empty output on a
-  supported host marks the cell unreached, never clean.
+- **Rule.** On the host's transcript, run the queries for that host's schema; empty output from a
+  transcript marks the cell unreached, never clean; with no file, take
+  `references/readers.md#no-transcript-reads-the-calls`.
   - Claude Code: effort
-    `jq -r 'select(.type=="assistant") | .message.content[]? | select(.type=="tool_use" and .name=="Agent") | .input.effort // "unset"'`;
+    `jq -r 'select(.type=="assistant") | .message.content[]? | select(.type=="tool_use" and .name=="Agent") | [.input.subagent_type,.input.description,.input.effort//"unset"]|@tsv'`;
     batching
     `jq -r 'select(.type=="assistant") | "\(.message.id) \([.message.content[]? | select(.type=="tool_use")] | length)"' | awk '{n[$1]+=$2} END {for (i in n) {c++; b+=n[i]>1}; if (c) print c, b}'`.
   - Antigravity: effort
@@ -91,6 +94,21 @@ Who runs a round's angles, and how a delegated reader is briefed, housed and aud
 - **Why.** Claude Code's `.message.content[]` queries returned `0` and blank on an 83-call
   Antigravity transcript with 29 turns and 23 batched (#2272).
 - **Probe.** Run the host's queries on a recorded transcript and confirm non-zero turns.
+
+## Read effort and batching from the calls where the host writes no transcript
+`no-transcript-reads-the-calls`
+
+- **Rule.** Where no transcript exists at the path a host's queries read, as remote Antigravity
+  writes none at the `transcript.jsonl` path `invoke_subagent` returns, the report names the path
+  found missing and settles the effort and batching cells from the calls: the `Model` or `effort`
+  argument quoted from each call that started a reader, and each reader's turns and batched turns
+  from its hand-back. A transcript present whose query prints nothing stays unreached
+  (`references/readers.md#transcript-probes-per-host`).
+- **Why.** On remote Antigravity neither the session nor its 20 readers wrote a transcript, so those
+  cells stayed unreached on every round and no review could end
+  (`references/rounds.md#review-ends-with-nothing-left`, #2502).
+- **Probe.** `test -e <path>; echo $?` prints 1 for the path the report names, beside each quoted
+  call.
 
 ## Brief a reader to bound long commands and confirm trial merges
 `reader-bounds-its-commands`
@@ -108,10 +126,13 @@ Who runs a round's angles, and how a delegated reader is briefed, housed and aud
 - **Rule.** A delegated reader's brief names a new directory only it writes, holding a detached
   worktree of the merged tree, and forbids writing elsewhere: the reviewer's files and harnesses,
   the main checkout and the repository's refs, bar the objects and worktrees it adds. What the
-  reviewer reruns is checked across the hand-off by `references/readers.md#one-harness-directory`.
+  reviewer reruns is checked across the hand-off by `references/readers.md#one-harness-directory`,
+  and the main session appends the round's report from the hand-back
+  (`references/later-rounds.md#keep-each-rounds-report`).
 - **Why.** A reader vetting the Go blocks #1337's reviewer vetted rewrote the reviewer's harness
   `go.mod`, so its `go vet` failed, and would have checked the reader's tree had it resolved
-  (#1529). A reader of #1522 fetched six refs into the repository (#1522).
+  (#1529). A reader of #1522 fetched six refs into the repository (#1522). #2559's barred readers
+  left its report unkept through round four (#2513).
 - **Probe.** The reader's brief names the directory and the prohibition.
 
 ## Keep every harness under one directory, fingerprinted across each hand-off
@@ -151,6 +172,36 @@ Who runs a round's angles, and how a delegated reader is briefed, housed and aud
 - **Why.** On #1532, a reader holding both files found a departure disagreeing with the sweep rule
   it cites (#1532).
 - **Probe.** No two briefs of one round each name part of the files it reads.
+
+## Give a cell the change sizes past one reader's budget a reader of its own
+`cell-sized-by-the-change-gets-a-reader`
+
+- **Rule.** Where a cell's work grows with the change past one reader's budget, as the commands
+  `references/claims-and-process.md#run-prescribed-commands` runs or the spans
+  `references/claims-and-process.md#cut-against-mains-words` places, the round gives that cell a
+  reader of its own holding every file (`references/readers.md#no-split-by-file`) and a share of the
+  disk (`references/readers.md#readers-share-the-disk`), reviewing nothing else, whose report names
+  what it left unreached. A later round runs the cell again, as an earlier round's verdicts describe
+  another tree.
+- **Why.** #2543's eighth reader ran about 40 commands of about 110 edited rules. From the ninth, a
+  reader of the commands alone ran 108 of 130 rule blocks, the rest holding none or not runnable
+  there, and one of the removed spans reached every span (#2579).
+- **Probe.** Each brief names its one cell, and each report counts what it left unreached.
+
+## Give readers run at once a share of the disk each
+`readers-share-the-disk`
+
+- **Rule.** Before readers run at once, read free disk (`df -h /`) and give each brief a share and
+  a floor, below which it frees its own caches before a run, each worker's `GOCACHE` bounded as
+  `.claude/skills/morphic-verifying-changes/references/mutation.md#mutant-run-owns-its-cache` says.
+  Before the next round, remove each finished reader's directory and worktree, its cited probe logs
+  kept aside.
+- **Why.** In #2543's eleventh round three readers left 1.2 GB free and a build failed with
+  `no space left on device`, beside 6.9 GB of finished rounds' directories. Later briefs named a 5
+  or 7 GB share and a 3 GB floor, the directories went after each round, and no later round
+  records a full disk (#2591).
+- **Probe.** Each brief names its share and floor; before the next round, `git worktree list` names
+  none of the last round's readers.
 
 ## Name the skills each reader loaded, and leave an angle without its skills unreached
 `round-names-loaded-skills`

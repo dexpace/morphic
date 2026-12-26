@@ -37,7 +37,21 @@ it.
   their goldens did not show, and a time bound protected nothing because the fixture ran unbounded
   elsewhere (#342, #119).
 - **Probe.** Plant the defect the test claims to catch; for a sweep, print the skipped and checked
-  counts; for a witness, grep the golden for the construct.
+  counts, and those `references/assertions-and-reach.md#count-rows-per-axis-value` takes; for a
+  witness, grep the golden for the construct.
+
+## Count a sweep's rows by the verdicts each axis value decides
+`count-rows-per-axis-value`
+
+- **Rule.** Count a sweep's rows per value of each axis, and per pair of axes a skip reads
+  together, taking only rows whose verdict the value can change, and `require` each count above
+  zero. A total of skipped and checked rows misses a value whose rows a skip removes or keeps only
+  where it changes nothing, as does a tally of the rows it touches.
+- **Why.** At #2171's `e2e7942`, 976 rows ran, none skipped, but ambiguous rows at the position ran
+  only where ambiguity changed nothing, and a build dropping the position's counts passed
+  `go test ./...` and `make cases`. Of 384 rows `3396c9f` counted for an exclusive union, 224
+  passed either way, so dropping the 160 it decides left the count positive (#2594).
+- **Probe.** Drop the rows one value decides: its count fails.
 
 ## Assert the field, location or direction the name claims
 `assertion-targets-what-the-name-names`
@@ -136,10 +150,24 @@ it.
 - **Rule.** Assert that a value is absent by reading the field that would hold it, not by
   searching an encoding of the document: a spelling the encoder never writes matches nothing, on
   any document. Where the encoding is the subject, assert the same spelling present in a control
-  first, so the search is shown to match.
+  first, so the search is shown to match. An input asserted unchanged takes
+  `references/assertions-and-reach.md#unchanged-by-value-not-encoding`.
 - **Why.** `NotContains` of a spaced `"minItems": 1` in compact JSON passed whatever the document
   held, and a planted bound survived until the assertion read the node's field (#1302).
 - **Probe.** Plant the value where the assertion looks; it reddens.
+
+## Assert an input unchanged by comparing its value, never its encoding
+`unchanged-by-value-not-encoding`
+
+- **Rule.** A check that a stage leaves its input unchanged compares the value, by `cmp.Diff`
+  against a copy built alike, never two encodings: an encoding drops what it does not write, so an
+  empty map or slice the stage writes into a nil one encodes as before under `omitempty`. Plant
+  such a write and see the check redden. #2531 tracks the tree's checks comparing encodings.
+- **Why.** `TestBuild_LeavesTheDocumentAsItFoundIt` compared `irtest.Encoded` before and after
+  `plan.Build`, and a plant writing an empty map into a base discriminator's nil `Mapping` passed it
+  until it compared a document built alike (#2322's `b9a90b7fa` and `7ea6bfad2`, #2530).
+- **Probe.** Two documents alike but for a union's `Discriminator.Mapping`, nil in one and empty in
+  the other, encode alike by `irtest.Encoded` and differ by `cmp.Diff`.
 
 ## Assert every output a change writes or preserves
 `assert-every-output-the-change-touches`

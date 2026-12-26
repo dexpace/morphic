@@ -13,9 +13,9 @@ never rewritten.
 - Work in your own worktree, checking `git branch --show-current` before committing: other work
   moves a shared checkout's branch.
 - Gate the commit on each check's exit status, in one command
-  (`references/commits-and-prs.md#gate-by-exit-status`).
+  (`references/commit-and-push-checks.md#gate-by-exit-status`).
 - `git status --untracked-files=all` lists only what you meant to add
-  (`references/commits-and-prs.md#commit-only-what-you-meant`).
+  (`references/commit-and-push-checks.md#commit-only-what-you-meant`).
 - A removed or changed exported identifier, or a method added to an exported interface with no
   unexported method, outside `internal/` and `main` packages makes the change breaking
   (`references/commits-and-prs.md#exported-api-change-needs-bang`).
@@ -23,10 +23,10 @@ never rewritten.
 ## Before each push
 
 Run from the repository root; with no `origin`, fetch by
-`.claude/skills/morphic-reviewing-prs/references/rounds.md#review-without-origin` instead. N is the
+`.claude/skills/morphic-reviewing-prs/references/rounds.md#review-without-origin`. N is the
 PR's number, or before it exists one past
 `gh api 'repos/dexpace/morphic/issues?state=all&per_page=1' --jq '.[0].number'`. `<base>` is the
-branch it targets (`gh pr view N --json baseRefName --jq .baseRefName`). Measure any side branch
+branch it targets (`gh api repos/dexpace/morphic/pulls/N --jq .base.ref`). Measure any side branch
 before merging it (`references/merging-main.md#measure-a-side-branch-before-merging-it`).
 
 ```bash
@@ -43,24 +43,25 @@ grep -niE "${pat:?}" "$o"; grep -nE "${cs:?}" "$o"
 ```
 
 `git status` is empty, as the push carries HEAD; judge each hit. Grep the PR's text alike
-(`gh pr view N --json title,body --jq '.title, .body'`), and an edited body before sending.
+(`gh api repos/dexpace/morphic/pulls/N --jq '.title, .body'`), an edited body before sending, and
+both by `references/commits-and-prs.md#retired-words-in-a-body`.
 
 With every hit fixed or justified, push behind the linter
-(`references/commits-and-prs.md#lint-the-touched-packages`), Upkeep's checks
+(`references/commit-and-push-checks.md#lint-the-changed-files`), Upkeep's checks
 (`.claude/skills/morphic-curating-skills/SKILL.md`) and the subject check
 (`references/commits-and-prs.md#pushed-subject-is-disclosed`), which gate it by exit status. `<title>`
 serves until the PR opens.
 
 ```bash
-t=$(gh pr view N --json title --jq .title 2>/dev/null) || t="<title>"
-h=$(gh pr view N --json headRefName --jq .headRefName 2>/dev/null) || h=$(git branch --show-current)
-cd -P . && make check-lint-version && golangci-lint run --allow-serial-runners --new-from-merge-base="origin/<base>" ./... &&
+t=$(gh api repos/dexpace/morphic/pulls/N --jq .title 2>/dev/null) || t="<title>"
+h=$(gh api repos/dexpace/morphic/pulls/N --jq .head.ref 2>/dev/null) || h=$(git branch --show-current)
+cd -P . && make check-lint-version && golangci-lint run --allow-serial-runners --new-from-merge-base="origin/<base>" --whole-files ./... &&
   <Upkeep's checks> &&
   python3.14 .claude/skills/morphic-shipping-prs/scripts/subjects.py --base "origin/<base>" --pushed "origin/$h" N "$t" &&
   git push origin "HEAD:refs/heads/${h:?name the branch}"
 ```
 
-Then read CI by `references/commits-and-prs.md#conflicting-pr-has-no-run`.
+Then read CI by `references/commits-and-prs.md#read-ci-after-a-push`.
 
 ## Merging main in
 
@@ -73,7 +74,7 @@ bump's version.
 ## Before the first push
 
 Give the branch the review's first round yourself, every angle in full (`morphic-reviewing-prs`);
-the opened PR's review is its second. Also check
+the opened PR's is its second. Check
 `references/commits-and-prs.md#limitation-stated-where-it-lives`, and read each closing issue whole
 (`references/closing-issues.md#closing-issue-read-whole`).
 
@@ -87,8 +88,8 @@ from the live copy (`references/commits-and-prs.md#edit-pr-body-from-live-copy`)
 
 ## References
 
-- `references/commits-and-prs.md`: commit and PR text, scope, recorded decisions, commit contents,
-  `.gitignore`, splitting commits.
+- `references/commits-and-prs.md`: commit and PR text, scope, recorded decisions.
+- `references/commit-and-push-checks.md`: commit contents, `.gitignore`, splitting commits, coverage.
 - `references/closing-issues.md`: closing issues.
 - `references/merging-main.md`: merging `main` in, rewording unpushed commits, recorded bases,
   losing neither side.

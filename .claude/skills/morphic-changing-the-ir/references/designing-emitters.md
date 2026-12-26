@@ -1,7 +1,8 @@
 # Designing emitters
 
 What a design in `docs/emitters` meets that its own text does not say: the inputs each rule reads,
-the order its steps run in, and the requirements of the layer a mechanism lives in.
+the order its steps run in, the requirements of the layer a mechanism lives in, and the documents a
+new IR field reaches.
 
 ## Check a design rule against every input it reads and its document's sibling sections
 `design-rule-over-its-document`
@@ -91,3 +92,32 @@ the order its steps run in, and the requirements of the layer a mechanism lives 
   `type Code int64` into `type Code string` (#1334).
 - **Probe.** Add a member, a variant and an operation to a fixture: the declaration's form holds,
   or the document names its break.
+
+## Read every emitter document naming a struct that gains a field
+`new-field-across-emitter-documents`
+
+- **Rule.** When an `ir` struct gains a field, read each document under `docs/emitters` naming the
+  struct, in prose or code, its plan, refine, target, surface-verification and mandatory-test
+  documents among them, and state in each how it handles the field or ignores it. A rule
+  that changes updates or adds its `T-<n>` in `docs/emitters/testing/mandatory-tests.md`. A
+  `TypeID` position also takes `references/ir-lessons.md#reference-lists-in-documents`.
+- **Why.** #2354 added `Enum.Constraints` and `Discriminator.DecodeOnlyRoutes`, and ten documents
+  across those layers disagreed through its `87338c76` and `dbb5aa18` (#2506).
+- **Probe.** `git grep -l -i -w -E '<struct>' -- docs/emitters`, the struct spelt by
+  `references/designing-emitters.md#struct-as-documents-spell-it`, lists them. At `be54d0d3^`, for
+  `enums?` and `discriminators?`, it lists 41, the ten among them; the Go names (`git grep -l -w`)
+  miss `docs/emitters/surface-verification.md`, `docs/emitters/testing/mandatory-tests.md` and
+  both targets' `types.md`.
+
+## Search documents for a struct as they spell it, not as Go names it
+`struct-as-documents-spell-it`
+
+- **Rule.** A search of `docs/emitters` for an `ir` struct matches it as prose writes it,
+  ignoring case and whole words only: the words of its Go name joined by an optional space or
+  hyphen, and the last word in both numbers, `s?` after a singular, `(y|ies)` for one ending in
+  `y`, and a plural name's singular beside it, as `constraints?` for `Constraints`.
+- **Why.** Reviewing #2543, `httpbindings\?` missed the documents writing "HTTP binding", and
+  `propertys?` those writing "properties", and `constraintss?` those writing "constraint" (#2543).
+- **Probe.** At `3146099`, `git grep -l -i -w -E 'http[ -]?bindings?' -- docs/emitters` lists 16
+  documents where `httpbindings?` lists 10, `propert(y|ies)` 36 where `propertys?` lists 32, and
+  `constraints?` 30 where `constraintss?` lists 25.

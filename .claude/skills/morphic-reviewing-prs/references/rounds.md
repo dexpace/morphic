@@ -3,9 +3,9 @@
 How a round runs and when the loop ends: where the review reads the change, what a decision rests
 on, how a finding is ranked, a fix designed and checked, and what is posted. The angle references
 say what a round attacks, and `references/readers.md` who reads it. The rules are read from `main`
-at the commit the setup below pins, by `git show "$main":<path>` or
-`git archive "$main" .claude/skills | tar -x -C <dir>`, whatever the head holds, unless the change
-under review edits them, when its copy is what is reviewed.
+at the commit the setup below pins, by `git show "${main:?}":<path>` or
+`: "${main:?}" && git archive "${main:?}" .claude/skills | tar -x -C <dir>`, whatever the head holds, unless the
+change under review edits them, when its copy is what is reviewed.
 
 Before any fetch: take the round's number from the rounds and heads kept in
 `"$(git rev-parse --path-format=absolute --git-common-dir)/morphic-review/<N>.md"`, which the main
@@ -13,7 +13,8 @@ session reads. Where it runs a second round's angles itself, which must stay una
 only each round's first line until they finish, and a delegated reader gets only what
 `references/readers.md#fresh-reader-for-the-second-round` allows. With no `origin`, or in a
 repository that must stay unwritten, take `references/rounds.md#review-without-origin`; check that
-no other checkout holds work on the PR's branch (`references/rounds.md#branch-held-elsewhere`); and
+no other checkout holds work on the PR's branch (`references/setup.md#branch-held-elsewhere`) and
+that git can commit the merges (`references/setup.md#setup-merges-need-an-identity`); and
 where the PR's stacked base has landed, as `gh pr view <base PR> --json state,mergedAt` shows while
 a `baseRefName` read before the retarget still names the deleted branch, take
 `.claude/skills/morphic-shipping-prs/references/merging-main.md#merge-a-landed-bases-final-head`.
@@ -26,7 +27,7 @@ holding the fetched ref, and the gate cell stays unreached until a push gives th
 (`references/rounds.md#ci-is-the-gate`).
 
 Each round reviews the tree as it will land, in a throwaway worktree
-(`references/rounds.md#review-head-in-own-ref`):
+(`references/setup.md#review-head-in-own-ref`):
 
 ```bash
 base=$(gh pr view <N> --json baseRefName --jq .baseRefName)
@@ -35,12 +36,13 @@ git fetch origin main "$base" "+pull/<N>/head:refs/rv<session>/<N>" &&
   main=$(git rev-parse origin/main) && b=$(git rev-parse "origin/$base") &&
   git worktree add --detach <dir> refs/rv<session>/<N> && cd <dir> &&
   git merge --no-edit -m "Merge branch '$base' into $h" "$b" &&
-  git merge --no-edit -m "Merge branch 'main' into $h" "$main" &&
-  git merge-base --is-ancestor refs/rv<session>/<N> HEAD && git merge-base --is-ancestor "$main" HEAD
+  git merge --no-edit -m "Merge branch 'main' into $h" "${main:?}" &&
+  git merge-base --is-ancestor refs/rv<session>/<N> HEAD && git merge-base --is-ancestor "${main:?}" HEAD
 ```
 
 Each merge is titled for the PR's branch, as the round's fixes push it there: untitled, a detached
-merge reads `Merge commit '<sha>' into HEAD` (#1629).
+merge reads `Merge commit '<sha>' into HEAD` (#1629). Where `git var GIT_COMMITTER_IDENT` fails,
+each takes an identity by `references/setup.md#setup-merges-need-an-identity`.
 
 A conflict the review can resolve mechanically is resolved in that worktree and reported as the
 review's own resolution, so every angle reads `main`'s new commits beside the branch; one whose
@@ -48,9 +50,9 @@ resolution is a design choice is aborted and reported with what could not be che
 the conflict is an `issue:`. Read and run only against that tree or a copy of it: a plant, a trial
 merge or a sweep takes a worktree or copy of its own, and nothing writes to the checkout you started
 from. Every later read of `main` is `$main`, and of the base `$b`
-(`references/rounds.md#pin-main-for-the-round`). A
-round's report names what it reviewed, the merged commit among it, each delegated reader's minutes
-and tool calls from its hand-back, each reader's skills
+(`references/setup.md#pin-main-for-the-round`). A round's report names what it reviewed, the
+merged commit among it, each delegated reader's minutes and tool calls from its hand-back, each
+reader's skills
 (`references/readers.md#round-names-loaded-skills`), each angle's matrix, then the findings ranked,
 and is kept by `references/later-rounds.md#keep-each-rounds-report`:
 
@@ -64,35 +66,6 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
 <rank> <angle> <file>:<line> <rule broken> <command> <output> <smallest fix>
 ```
 
-## Build the review from a ref no other fetch replaces
-`review-head-in-own-ref`
-
-- **Rule.** Add the worktree from the PR's head fetched into a ref only your session names, or `$h`
-  where the setup lists unpushed commits, never from `FETCH_HEAD`, which another fetch replaces.
-  Before any merge its `HEAD` is the commit it was added from, and after the merges both
-  `--is-ancestor` checks exit 0. "Already up to date" from both merges marks a wrong fetch only when
-  the first check fails, as a head holding `main` prints it too.
-- **Why.** A worktree added at `FETCH_HEAD` after the PR's fetch held `main`'s head, and the merge
-  of `main` printed "Already up to date" (#1464); a correct no-op printed the same and failed a
-  check by both parents (#1605).
-- **Probe.** `git rev-parse HEAD` in the worktree, beside
-  `gh pr view <N> --json headRefOid --jq .headRefOid`, or `git rev-parse "$h"`.
-
-## Pin main's and the base's commits, as every worktree shares their refs
-`pin-main-for-the-round`
-
-- **Rule.** A remote-tracking ref, as `refs/remotes/origin/main`, is one across a repository's
-  worktrees, so another session's fetch moves it and its deletion fails a read. The setup pins what
-  it fetched, `main` as `$main` and the base as `$b`, which every later read of the round takes and
-  the report's first line names. Where other sessions share the repository and a tool reads
-  `origin/main` itself, as `subjects.py` does, review in the clone
-  `references/rounds.md#review-without-origin` makes.
-- **Why.** A fetch in one worktree of a clone moved `origin/main` in another, and a deletion there
-  failed its merge, as it did a setup's merge of `origin/$base` with `main` the base (#1590);
-  `subjects.py` exits 2 on `main` under another name (#1403).
-- **Probe.** After the setup's fetch, delete `refs/remotes/origin/main` from a second worktree: its
-  merges and checks still exit 0.
-
 ## Review with no `origin`, or in a repository you must not write to
 `review-without-origin`
 
@@ -101,7 +74,7 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
   `GH_REPO=<owner>/<repo>`, which `gh` and its placeholders read without a remote. Where the
   repository must stay unwritten, probe through
   `.claude/skills/morphic-verifying-changes/references/mutation.md#overlay-before-a-copy`; review
-  in a local clone with history (`references/rounds.md#clone-with-no-checkout`):
+  in a local clone with history (`references/setup.md#clone-with-no-checkout`):
   `git clone -n <repo> <dir>`, `git -C <dir> update-ref refs/remotes/origin/main <base>`, then
   `git -C <dir> switch --detach <head>`.
 - **Why.** #1233's, #1235's and #1238's reviews improvised these, one writing metadata its round
@@ -109,48 +82,23 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
   remote, `gh` found no repository; an unpacked copy, no history (#1537).
 - **Probe.** In a new `git init`, run both fetches, then `git for-each-ref`.
 
-## Clone with no checkout a switch would keep
-`clone-with-no-checkout`
-
-- **Rule.** A clone that goes on to another commit, for a review or a simulated run, is made with
-  `git clone -n`: a first checkout converts line endings by the attributes of the branch it starts
-  on, and a switch to a commit holding the same blob keeps the conversion, which `git status` does
-  not show.
-- **Why.** With `eol=crlf` asked for a golden on the starting branch alone, a clone switched to
-  `main` held the golden converted, `git status` empty and `TestGolden_HintPositions` failing,
-  where a `-n` clone passed (#1599).
-- **Probe.** After a switch, `cmp` a file the starting branch's attributes convert against the same
-  file in a `-n` clone.
-
-## Check that no other checkout holds work on the PR's branch
-`branch-held-elsewhere`
-
-- **Rule.** Before the setup's fetch, look for another checkout on the PR's branch:
-  `git worktree list | grep -F "[<head ref>]"`. Where one holds commits its remote lacks
-  (`git -C <dir> log --oneline origin/<branch>..HEAD`), read them before reviewing and ask who owns
-  the branch before pushing, and before each push
-  `git merge-base --is-ancestor origin/<branch> HEAD` confirms nothing moved the remote meanwhile.
-- **Why.** A second worktree on #1269's branch held eight unpushed commits fixing three inputs whose
-  cost grew with the square of their size, which the setup never led to (#1269).
-- **Probe.** `git worktree list`, read before the fetch.
-
-## Read the gate from CI, and run locally only what CI cannot
+## Read the gate from CI, running locally only what CI cannot
 `ci-is-the-gate`
 
-- **Rule.** The gate is CI's `.github/workflows/gate.yml` run, read at its commit by
+- **Rule.** Read CI's `.github/workflows/gate.yml` run at its commit by
   `references/rounds.md#gate-run-by-workflow`. Never rerun it, suites included, nor re-check by eye
   what it enforces. For a head behind `main`, list `main`'s commits touching its files
   (`references/rounds.md#recheck-reads-mains-added-lines`), run `go build ./...` on the merged tree,
   and name merging `main` next. Locally, run only what CI cannot: probes, mutants, differentials,
-  measurements, `make cases` and `-race`
+  measurements, `make cases`, `-race`
   (`.claude/skills/morphic-verifying-changes/references/toolchain.md#cases-before-done`,
-  `.claude/skills/morphic-verifying-changes/references/toolchain.md#race-before-done`), skills lint
-  and scripts' tests. Report a running gate, never wait on it; a conflicting PR or an
-  unpushed commit has none, its cell unreached
-  (`references/claims-and-process.md#gate-claim-without-a-run`). Read job logs by
+  `.claude/skills/morphic-verifying-changes/references/toolchain.md#race-before-done`), skills lint,
+  scripts' tests and, for a change to planning or applying writes, `make interrupted` (`CLAUDE.md`).
+  Report a running gate, never waiting; a conflicting PR or unpushed commit has none, its cell
+  unreached (`references/claims-and-process.md#gate-claim-without-a-run`). Read job logs by
   `.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#read-a-ci-jobs-log`.
-- **Why.** A local `make gate` on #1278's merged tree failed on a stale linter, then stalled in
-  coverage (#1286); a conflicting PR's empty check list read as pending (#1285).
+- **Why.** A local `make gate` on #1278's tree failed on a stale linter, then stalled (#1286);
+  a conflicting PR's empty check list read as pending (#1285).
 - **Probe.** `gh pr view <N> --json headRefOid,mergeable`.
 
 ## Read the gate's run by its workflow, not the PR's checks
@@ -349,7 +297,7 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
 - **Why.** Merges dropped `main`'s wider change in a conflict, left comments asserting behaviour
   `main` changed, and left PR bodies stating facts a later commit falsified (#837, #382); a merge
   base read after the merge was `main` itself (#1613).
-- **Probe.** `git diff "$(git merge-base <merge>^1 "$main")" "$main" -- <files the branch touches>`,
+- **Probe.** `git diff "$(git merge-base <merge>^1 "${main:?}")" "${main:?}" -- <files the branch touches>`,
   `<merge>` the merge of `main`: each hunk survives; rerun each command the body quotes, diffing its
   output.
 
@@ -359,7 +307,7 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
 - **Rule.** Where a branch changes a meaning (an IR field's, a lowering's, a code's), also scan
   `main`'s added lines since the pre-merge base (`<pre>` is `<merge>^1` after a merge, else
   `<head>`):
-  `git diff "$(git merge-base <pre> "$main")" "$main" | awk -v pat='<field>|<old value>' '/^diff --git/{f=$4; h=0} /^@@/{h=1} h && /^\+/ && $0 ~ pat {print f": "$0}'`.
+  `: "${main:?}" && git diff "$(git merge-base <pre> "${main:?}")" "${main:?}" | awk -v pat='<field>|<old value>' '/^diff --git/{f=$4; h=0} /^@@/{h=1} h && /^\+/ && $0 ~ pat {print f": "$0}'`.
   Read each hit against the new meaning.
 - **Why.** #1784 touched none of #1783's files (0, 0) while `main`'s added lines held 41
   `Explode`/`explode` hits, including `docs/emitters/refine/text.md` (`0cd087ff6`, #1794).

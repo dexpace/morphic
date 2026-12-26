@@ -1,16 +1,17 @@
 # Differentials and controls
 
-A comparison is evidence only when it could have come out the other way. `scripts/sweep.py`
-compiles a corpus with two builds and prints facts, never a verdict: each side's exit codes, each
-spec whose exit code, IR or diagnostics differ, and a row per spec in `results.tsv`. An `IRVersion`
-bump is set aside and printed once, a spec it alone changed is `stamp` in `results.tsv`, and only a
-spec that differs past that keeps its outputs for diffing. Morphic exits 0 when no diagnostic
-reaches `--fail-on` (errors, by default), so a spec with only warnings exits 0; 1 when one does or
-the spec lowered to no document; and 2 when it was misused, could not do its I/O, ran a stage that
-broke its contract or was stopped by a signal. The sweep records 137 for a compile it killed at its
-time limit and minus the number of a signal that ended one. A spec that agrees on 2, 137 or a
-negative code was compiled by neither build, so its agreement says nothing. These rules decide
-whether the answer means anything.
+A comparison is evidence only when it could have come out the other way. `scripts/sweep.py` compiles
+a corpus with two builds and prints facts, never a verdict: each side's exit codes, each spec whose
+exit code, IR or diagnostics differ, every finding compared unless the flags after `--` set a
+per-code limit or a severity above info (#2437), and a row per spec in `results.tsv`; its `--help`
+gives its options. An `IRVersion` bump is set aside and printed once, a spec it alone changed is
+`stamp` in `results.tsv`, and only a spec that differs past that keeps its outputs for diffing.
+Morphic exits 0 when no diagnostic reaches `--fail-on` (errors, by default), so a spec with only
+warnings exits 0; 1 when one does or the spec lowered to no document; and 2 when it was misused,
+could not do its I/O, ran a stage that broke its contract or was stopped by a signal. The sweep
+records 137 for a compile it killed at its time limit and minus the number of a signal that ended
+one. A spec that agrees on 2, 137 or a negative code was compiled by neither build, so its agreement
+says nothing. These rules decide whether the answer means anything.
 
 ## A probe that passes on main did not reach the defect
 `main-control`
@@ -86,6 +87,20 @@ whether the answer means anything.
   (#2279).
 - **Probe.** Plant a value the writer's library and consumer read differently (a literal block
   scalar ending in raw U+2029); the check reports it.
+
+## Run a real tool as an oracle with its writes switched off, outside every tree
+`oracle-tool-writes-nothing`
+
+- **Rule.** An interpreter run as an oracle over generated input runs with its file and command
+  execution switched off where it offers a switch (`sed --sandbox` refuses `e`, `r` and `w`), its
+  working directory a scratch one outside every tree, and the report lists what that directory
+  holds after the run. A tool with no such switch runs in an empty directory, read after the run
+  the same way.
+- **Why.** A review reader checking `skills_lint.py`'s sed reading ran GNU sed over a sweep's
+  generated scripts in the review tree, and `s/a/b/w<TAB>f` wrote a file `f` into its
+  `.claude/skills` (#2606).
+- **Probe.** In an empty directory, `echo a | sed $'s/a/b/w\tf'; ls -A` lists `f`, and
+  `echo a | sed --sandbox $'s/a/b/w\tf'` exits 1: "e/r/w commands disabled in sandbox mode".
 
 ## Probe the join, not only the output
 `invariant-probe`
@@ -219,7 +234,7 @@ whether the answer means anything.
 ## A change to the command line needs an argv differential
 `argv-differential`
 
-- **Rule.** `scripts/sweep.py` runs only `compile`, with one set of flags on both builds, so it
+- **Rule.** `scripts/sweep.py` runs only `compile`, with the same `--` flags on both builds, so it
   cannot see a change to argument parsing, help or another subcommand. For a change under
   `cmd/morphic`, run both builds over every spelling `docs/cli.md` documents and each misuse class (no operand, an
   unknown flag, conflicting flags, a stray `--`, a one-dash long flag), and read stdout, stderr and

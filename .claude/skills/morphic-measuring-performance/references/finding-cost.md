@@ -184,6 +184,36 @@ Reading the code shows neither a quadratic loop nor an escape. These rules say w
   (#1227).
 - **Probe.** The work at 2n is about twice the work at n.
 
+## Read the live data in a peak as its floor under a falling memory limit
+`live-data-under-a-memory-limit`
+
+- **Rule.** A peak resident set is the live heap, the headroom `GOGC` allows, and the runtime's own
+  memory. A claim that a change lowers a peak, or of a peak's make-up, splits them: compile under
+  falling `GOMEMLIMIT` values, and the peak falls to the live data, then holds while
+  CPU time climbs. Quote that floor as live data, which no collector setting removes, attributed by
+  `references/finding-cost.md#heap-profile-at-the-live-peak`.
+- **Why.** The golden spec peaked at 2,999 to 3,014 MiB at the defaults, 2,262 to 2,270 MiB at
+  `GOMEMLIMIT=2GiB` and 2,248 to 2,249 MiB at `1500MiB`, at 10 to 16 times the defaults' user CPU
+  (#2454, #2461; spec `431b573bf`, morphic `f9f23aebd`).
+- **Probe.** The peak (`references/reading-a-run.md#peak-in-its-unit`) and CPU time at the
+  defaults and at falling limits: the last peaks agree while CPU time rises.
+
+## Attribute live data by a heap profile written at the live peak
+`heap-profile-at-the-live-peak`
+
+- **Rule.** Sample `runtime/metrics`' `/gc/heap/live:bytes` during the run, write
+  `pprof.Lookup("heap")` each time it grows by a twentieth, and read `inuse_space` from the last
+  profile written. A heap profile states the heap as of the last completed collection, so that one
+  is the live data at the peak, by allocation site; one written once the run returns states only
+  what its result holds.
+- **Why.** Such a profile, every frame kept, put the parser library's model at 79% of the golden
+  spec's heap in use at the live peak, and 200 MB stayed live once the run returned (#2454, #2461;
+  spec `135328df7`).
+- **Probe.** #2454's `peakheap` over the golden spec, as a shorter run writes none or a cut one,
+  then
+  `go tool pprof -sample_index=inuse_space -top -nodecount=100000 -nodefraction=0 -edgefraction=0 <bin> peak.pprof`
+  names the sites holding it.
+
 ## Do not take main's fast failure as the baseline for a fix
 `failing-fast-is-no-baseline`
 
@@ -201,9 +231,15 @@ Reading the code shows neither a quadratic loop nor an escape. These rules say w
 `quadratic-pointer-append`
 
 - **Rule.** `jsontext.Pointer` is a string and `AppendToken` returns a new one, so
-  `p = p.AppendToken(t)` in a loop copies the prefix at every token. Spell the pointer into one
-  byte slice, or slice a prefix of an existing pointer at its n-th `/`.
-- **Why.** A per-schema pointer builder allocated 112 GB on a deep schema (#1016).
+  `p = p.AppendToken(t)` in a loop copies the prefix at every token. Under `compilers/openapi`,
+  spell a pointer through `compilers/openapi/internal/jsonpointer`: `Append` spells any number of
+  tokens in one allocation, `AppendEscaped` escapes a token into a caller's buffer, and a walk
+  pushes and pops its position on a `Path`. `.golangci.yml` refuses `AppendToken` there, but not a
+  builder written by hand, which `FuzzAppend_SpellsAsTheLibrary` does not hold to the library's
+  spelling. Elsewhere, spell the pointer into one byte slice, or slice a prefix of an existing
+  pointer at its n-th `/`.
+- **Why.** A per-schema pointer builder allocated 112 GB on a deep schema (#1016), and the rule
+  named none of `jsonpointer`'s helpers (#2483).
 - **Probe.** A `TotalAlloc` doubling test: twice the depth, under three times the bytes.
 
 ## Never escape output that is already escaped

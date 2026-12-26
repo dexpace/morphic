@@ -36,7 +36,7 @@ and what is reported.
 ## A PR that moves readers off the library inherits what the library skipped
 `moved-reader-parity`
 
-- **Rule.** Where `git diff "$main"...HEAD` replaces any parser-library read with our own reader
+- **Rule.** Where `git diff "${main:?}"...HEAD` replaces any parser-library read with our own reader
   (`resolutionBaseline` in `internal/archtest/resolution_test.go` is already empty), probe each
   moved reader with inputs the old reader never reached (references inside other documents,
   components behind chains, aliases, escapes), and account for every diagnostic `main` reported

@@ -2,7 +2,8 @@
 
 How new code keeps scaling with the document, takes the next format and emitter without a rewrite,
 and stays simple. Each rule is a cost a later refactor or performance change had to pay.
-`references/deciding-once.md` holds the rules on deciding a fact once and folding declarations.
+`references/deciding-once.md` holds the rules on deciding a fact once and folding declarations, and
+`references/type-size.md` those on a type's method cap, a package's phases and a struct's layout.
 
 ## Write a function of what it reads; split a type or package as it grows
 `functional-core`
@@ -11,54 +12,13 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   options) returning its value and diagnostics (in `irverify`, its violations). A run's
   accumulators are its owning function's locals, bar `references/design-rules.md#shared-run-state`.
   A method belongs on a type only to read or guard its state. A type nearing the method cap splits
-  by the state its methods read (`references/design-rules.md#function-over-a-type-is-its-method`),
-  a package past 300 free functions by phase (`references/design-rules.md#split-a-package-by-phase`).
+  by the state its methods read (`references/type-size.md#function-or-method-over-a-type-counts`),
+  a package past 300 free functions by phase (`references/type-size.md#split-a-package-by-phase`).
 - **Why.** The OpenAPI lowerer reached 159 methods on 13 fields without one long function, until
   #217 dissolved it into functions of an immutable context. The cap now holding it counts
   `compilers/` alone (#1159).
 - **Probe.** For a type outside `compilers/`, against `maxMethodsPerType`:
   `git grep -hE '^func \(([[:alnum:]_]+ )?\*?<Type>(\[[^]]*\])?\) ' -- ':(glob)<dir>/*.go' ':!*_test.go' | wc -l`.
-
-## Count a same-package function reading a type's fields as its method
-`function-over-a-type-is-its-method`
-
-- **Rule.** A function in a type's package taking it or its pointer as any parameter and reading
-  its fields counts toward its method cap, as it could be a method; another package's, such as each
-  lowering over `lowering.Ctx`, counts for none. #2377 lists the types over 20, and
-  `references/design-rules.md#leave-a-type-by-a-narrower-input` says how one sheds a function.
-- **Why.** `reftable`'s `binder` held 20 methods and 15 functions over it (#2365). A first-parameter
-  count is evaded by reordering parameters, and misses 34 of the 40 functions taking
-  `allOfComposition`, 28 of them after `lowering.Ctx` at 4a7a384c9 (#2377).
-- **Probe.** Beside `references/design-rules.md#functional-core`'s receiver count, read each
-  function this lists for a field read; it misses a signature wrapping or holding a parenthesis
-  before the type:
-  `git grep -hE '^func [[:alnum:]_]+(\[[^]]*\])?\(([^()]*[ ,])?\*?<Type>(\[[^]]*\])?[,)]' -- ':(glob)<dir>/*.go' ':!*_test.go'`.
-
-## Shed a function from a type by giving it the narrower input it reads
-`leave-a-type-by-a-narrower-input`
-
-- **Rule.** A type over the cap sheds a function by giving it the narrower input it reads, as #2081
-  moved `admission`'s methods to `lowering.Ctx` and a `declarationSet` reader, never by making a
-  method a function over the same type, which still counts while `internal/archtest`, counting
-  receivers, stays green.
-- **Why.** `reftable`'s `binder` held 20 methods beside 15 functions over it, and a builder near the
-  cap read that as the convention (#2365).
-- **Probe.** `references/design-rules.md#function-over-a-type-is-its-method`'s count for the type
-  falls across the change.
-
-## Probe a grown package's phases, and split one past 300 free functions
-`split-a-package-by-phase`
-
-- **Rule.** A package past 300 free functions splits by phase: read, build, keep and report
-  (#2408 splits `schema`). Probe each grown package, marking phases by a parameter (`schema`'s
-  builds take `*compile.Types`, its reads `*statement.Schema` without it); a listed file mixes
-  phases where something besides its build calls a read.
-  `TestRegistryFreeFiles_NameNoRegistry` holds its listed `schema` files free of `compile.Types`;
-  a cross-package measure waits for a proxy omitting a build's reads of its own source.
-- **Why.** `schema` reached 755 free functions, 21 of its 55 files mixing phases, under the method
-  cap, growing #2083's copied build decisions and #2077's disagreeing phases (#2398).
-- **Probe.** This counts free functions, listing mixed files:
-  `awk '/^func [A-Za-z]/{free++} /^func /{if(index($0,"<build>"))build[FILENAME]; else if(index($0,"<read>"))read[FILENAME]} END{print free; for (file in build) if (file in read) print file}' $(git ls-files ':(glob)<dir>/*.go' ':!*_test.go') </dev/null`.
 
 ## Share a run-wide holder through one pointer, and say what it changes
 `shared-run-state`
@@ -142,28 +102,43 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   indexing nothing), a question for a bool (`HasFilename`), and its type's noun for a parameter
   (`schema`, not `s`). One letter names only a loop counter, receiver, comparison pair or
   standard-library convention (`t *testing.T`). Figurative words, abbreviations (bar `ctx`, `err`,
-  `tc` for a table case and `pkg`/`pkgs` for a package, where `package` is a keyword) and nouns
+  `tc` for a table case, and `pkg`/`pkgs` and `typ` for the keywords `package` and `type`) and nouns
   another package or Words table uses otherwise (`references/design-rules.md#one-sense-per-word`)
   are renamed, not explained in comments; which word a name takes follows
   `references/design-rules.md#term-an-engineer-would-use`.
-- **Why.** Coined names left code and IR unreadable (#2130); `tc` and `pkg`/`pkgs` remain as
-  unambiguous idioms (#2416).
+- **Why.** Coined names left code and IR unreadable (#2130); `tc`, `pkg`/`pkgs` and `typ` remain
+  unambiguous idioms (#2416, #2613).
 - **Probe.** `references/design-rules.md#one-letter-names-by-kind` lists one-letter names;
-  `references/design-rules.md#read-each-declared-name` reads the rest.
+  `references/design-rules.md#read-each-declared-name` reads the rest, and
+  `references/design-rules.md#read-comments-after-a-rename` a tool's rename.
 
-## Hold each word in a Words table to its one sense, list new terms there, and omit retired words
+## Hold each word in a Words table to its one sense, and list new terms there
 `one-sense-per-word`
 
 - **Rule.** A word defined in `docs/ir/README.md#words` or the Words table opening
   `docs/compilers/openapi.md` holds that sense in code, comments and documents. A change needing a
-  new term adds it there. A retired word is not written again, bar a diagnostic code, rule key or
-  code name retaining it.
+  new term adds it there. A word that table retires is held by
+  `references/design-rules.md#retired-words-in-their-scope`.
 - **Why.** At 7ac4686c7 (#2354), `docs/compilers/openapi.md` wrote *entry* for an `allOf` element
   and for an Unmodeled entry and *stand* in several senses, and the schema code's comments coined
   *voice* and *ledger*, which no document defined.
-- **Probe.** Lists each added line writing a retired word as `file:line:text` (exits 0 when clean),
-  each read for a code name or key:
-  `git diff origin/main...HEAD -U0 | awk '/^diff/{h=0} !h&&/^\+\+\+ /{f=substr($0,5);sub(/^b\//,"",f)} /^@@/{n=substr($3,2)+0;h=1;next} h&&/^\+/{t=substr($0,2);if(tolower(t) ~ /(^|[^[:alnum:]_])(stand(s|ing)?|stood|voices?|claims?|ledgers?|elect(s|ed|ion)?|beats?|beaten|win(s|ning|ners?)?|won|los(e(s|rs?)?|ing|t)|keepers?|meets?|met|joins?|joined|reach(es|ed|ing)?|silent|inert|verdicts?)([^[:alnum:]_]|$)/)print f":"n":"t;n++}'`.
+- **Probe.** This lists a defined word's uses, each read for its sense:
+  `git grep -n -w -i -F -e '<word>' -- . ':!*testdata/*'`.
+
+## Omit the words the OpenAPI rules retire, in their document and the compiler
+`retired-words-in-their-scope`
+
+- **Rule.** In `docs/compilers/openapi.md` and `compilers/openapi`, which #2439 moved to the rules'
+  words, a word the Words table retires is not written, bar a diagnostic code, rule key or code
+  name retaining it; elsewhere it retires nothing. Read a hit of *reach*, *verdict*, *meet* or
+  *join*, retired in one sense, or *body*, an HTTP body alone, for its sense.
+- **Why.** The probe read every path and sense, listing 54 lines of #2512's `e35765a34`, none in
+  scope (#2517), and no file name, identifier part or unlisted inflection, passing
+  `nullverdict`, `keeperSpec` and `meeting` (#2438).
+- **Probe.** The words, added lines with identifiers split, then files:
+  `w='stand(s|ing)?|stood|voic(e[sd]?|ing)|claim[a-z]*|ledgers?|elect[a-z]*|beat[a-z]*|win(s|ning|ners?)?|won|los(e(s|rs?)?|ing|t)|keepers?|meet[a-z]*|met|join[a-z]*|reach[a-z]*|silent|inert|verdicts?|bod(y|ies)'`;
+  `git diff origin/main...HEAD -U0 -- docs/compilers/openapi.md compilers/openapi | sed -E '/^\+/!d; /^\+\+\+ /!s/([[:lower:][:digit:]])([[:upper:]])|([[:upper:]])([[:upper:]][[:lower:]])|_/\1\3 \2\4/g' | grep -iwE "^\+\+\+|$w"`;
+  `git diff origin/main...HEAD --name-only --diff-filter=AR -- compilers/openapi | grep -iE 'stand|stood|voice|claim|ledger|elect|beat|winner|loser|keeper|meet|join|silent|inert|verdict|reach|bod(y|ie)'`.
 
 ## Read each name a change declares against what it holds
 `read-each-declared-name`
@@ -179,18 +154,34 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   reading it:
   `git diff origin/main...HEAD -U0 -- '*.go' | grep -nE '^\+.*:= |^\+(.*[^[:alnum:]_])?(var|const|func|type) '`.
 
-## Hold each one-letter parameter, field and local a change adds
+## After a tool renames a declaration, read every comment naming the old or the new word
+`read-comments-after-a-rename`
+
+- **Rule.** After `gopls rename` or another tool renames a declaration, read each comment line the
+  rename changed and each comment still naming the old word: `gopls` rewrites the word in the
+  declaration's own doc comment, prose included, and leaves every other comment naming the
+  declaration as it was. The build, `go vet` and the linters pass both.
+- **Why.** gopls v0.24.0 renamed `written` to `writtenAsSchema` and wrote "the schema as
+  writtenAsSchema" in its doc comment, leaving "Use calls written" beside it; renaming #2354's
+  shadowed package-level names met it in every package touched (#2479).
+- **Probe.** `git diff -U0 | grep -E '^[-+][[:space:]]*//'` lists the comment lines the rename
+  changed, and `git grep -n -w '<old>' -- '*.go'` the comments still naming the old word.
+
+## Hold each one-letter name a change declares
 `one-letter-names-by-kind`
 
-- **Rule.** Hold each one-letter name the probe lists (function, method or function-literal
-  parameter, struct field, `:=` or `var` local) to `references/design-rules.md#name-what-it-holds`.
-  The probe passes a receiver, a `for` statement's first variable, counter or not, `t *testing.T`
-  and a parameter list's leading pair sharing a type (`(k, v string)`). Reading lines, it misses a
-  wrapped signature's parameter not opening its line. An `internal/lintrules` analyzer waits on
-  #2410.
-- **Why.** The probe read only an unwrapped function with no receiver, listing 1 of #2393's 6
-  one-letter names.
-- **Probe.** `git diff origin/main...HEAD -- '*.go' | grep -nE -e '^\+.*func( \([^()]*\))?( [[:alnum:]_]+)?(\[.*\])?\(([^()][^()]+, )?[a-z] [][*.]*[[:alpha:]]' -e '^\+[[:space:]]+[a-z](, [a-z])* +[][*.]*[[:alpha:]]' -e '^\+[[:space:]]+((if|switch|case) |for [[:alnum:]_]+, )?([[:alnum:]_]+, )*[a-z](, [[:alnum:]_]+)* := ' -e '^\+[[:space:]]*var ([[:alnum:]_]+, )*[a-z][ ,]' | grep -vE '\([tbfm] \*?testing\.[[:alpha:]]+(, ([[:alnum:]_]{2,}|_)( [^,()]+)?)*\)'`.
+- **Rule.** Hold each one-letter name the probe lists, a type, function, method, label or import,
+  a parameter or result of any function or function type, a struct field, constant or variable, to
+  `references/design-rules.md#name-what-it-holds`. The probe passes a receiver, a type parameter, a
+  `for` or `range` statement's first variable, a parameter list's leading pair of one-letter names
+  sharing a type (`(a, b T)`) and `t`, `b`, `f` or `m` typed as a `testing` type. An
+  `internal/lintrules` analyzer waits on #2410.
+- **Why.** A first probe read only an unwrapped function with no receiver, listing 1 of #2393's 6
+  one-letter names; its successor, reading lines, missed named results, interface and wrapped
+  parameters, constants and array types (#2503), and the parse-based one types, functions, labels
+  and imports (#2543).
+- **Probe.** `python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py names` lists
+  them on the lines a change adds.
 
 ## Take a compiler or SDK-generator engineer's term, as its normative document spells it
 `term-an-engineer-would-use`
@@ -205,7 +196,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   (`travelsAs`, #2395). `beside` (JSON Schema's "adjacent keywords") and `decisions` placed
   nothing (#2532).
 - **Probe.** Name each added name's source; this lists its senses, one in `docs/` keeping it:
-  `git grep -n -w -i -F '<word>' -- . ':!*testdata/*'`.
+  `git grep -n -w -i -F -e '<word>' -- . ':!*testdata/*'`.
 
 ## Place shared code by its second user
 `second-user`
@@ -386,20 +377,6 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   (#785, #1140), and five panic barriers rendered what they caught each its own way until
   `barrier.Catch` alone did (#1130).
 - **Probe.** List the domain types each new declaration names; one naming none is a candidate.
-
-## Order a new or grown production struct's fields for the size `fieldalignment` reports as optimal
-`fields-in-optimal-size-order`
-
-- **Rule.** A production struct a change adds or grows orders its fields to the size
-  `fieldalignment` reports as optimal, `ir` structs included, and keeps that order over the one a
-  document lists. JSON v2 encodes members in declaration order, which the shape pin ignores, so
-  goldens move and `IRVersion` does not. No lint holds it until #2300 lands.
-- **Why.** #1388 packed `ir.HTTPBinding` and `ir.PartEncoding`; a revert to the order `docs/ir`
-  lists was undone at the maintainer's request, and the packing moved 50 goldens in member order
-  alone (#1388).
-- **Probe.** Over each package the change touches,
-  `go run golang.org/x/tools/go/analysis/passes/fieldalignment/cmd/fieldalignment ./<package> 2>&1 | grep 'optimal size' | grep -v '_test.go'`
-  names no struct the change adds or grows.
 
 ## Keep build constraints out of production files
 `no-build-constrained-production-file`

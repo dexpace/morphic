@@ -2,15 +2,18 @@
 
 Run: python3.14 -m unittest discover -s .claude/skills/morphic-curating-skills/scripts
 """
+import ast
 import contextlib
 import io
 import os
+import re
 import shutil
 import string
 import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Iterator
 from pathlib import Path
 from unittest import mock
 
@@ -301,9 +304,10 @@ class LintTest(unittest.TestCase):
         want = [f"{skill}:{n}: {p} does not exist" for p in ("gone/a.go", "./gone/b", "./gone/...")]
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
-    def test_a_github_api_repos_path_in_a_span_is_not_a_tree_path(self):
+    def test_a_github_api_path_in_a_span_is_not_a_tree_path(self):
         skill = ".claude/skills/good-skill/SKILL.md"
-        line = ("Run `gh api 'repos/dexpace/morphic/issues?state=all&per_page=1'` and "
+        line = ("Run `gh api 'repos/dexpace/morphic/issues?state=all&per_page=1'`, "
+                "`gh api -X GET search/issues -f q=x` and "
                 "`repos/dexpace/morphic/pulls/1`, not `gone/a.go`.\n")
         write(self.root, skill, GOOD_SKILL + line)
         n = GOOD_SKILL.count("\n") + 1
@@ -408,9 +412,26 @@ class LintTest(unittest.TestCase):
 
     def test_a_pattern_or_a_ref_in_a_span_names_no_path(self):
         skill = ".claude/skills/good-skill/SKILL.md"
-        # Each holds a "/" in a form no repository path takes: a pattern, a ref, a refspec or a
-        # formula.
+        # Each holds a "/" in a form no repository path takes: a pattern, a sed substitution, its
+        # delimiter any punctuation a shell or quote would strip, the shell's ( ; or ) around it
+        # included, a ref, a refspec or a formula. A word short of a substitution's third
+        # delimiter, or holding one inside a path, is a path, as is a directory whose first segment
+        # ends in s, which no line address comes before, or spells a substitution if a letter could
+        # delimit one.
         spans = ("`grep -E 'testify|go-cmp|golang.org/x/tools'`, `sed 's/^a/b/'`, "
+                 "`sed -i s/foo/bar/ <file>`, `sed 's/old/new/g'`, `sed 's#a/b#c#'`, `s/gone/x`, "
+                 "`sed -e 's/old/new/;s/a/b/' <file>`, `sed '1,5s/old/new/' <file>`, "
+                 "`gones/a/b/c.go`, `gones/a/b/`, "
+                 "`sed 's/a/b/;s#c/x#d#' <file>`, `s/a/b/;gone/x.go`, "
+                 "`sed '2s/a/b/;s/c/d/;$s/e/f/g' <file>`, `sed -n 's/a/b/p' <file>`, "
+                 "`sed 's#a/b#c#2' <file>`, `sed 's,a/b,c,' <file>`, "
+                 "`sed -i s,ir/a,ir/b, <file>`, `sed 's;a/b;c;' <file>`, `sed 's(a/b(c(' <file>`, "
+                 "`s,a/b,c,`, `'s,a/b,c,'`, `sed s'a/b'c' <file>`, `sourcetreestats/doc.go`, "
+                 "`sed -i 's,ir/a.go,ir/b.go,'; go build ./...`, `sed 's,a/b,c,';`, `s,a/b,c,;`, "
+                 "`(s,a/b,c,)`, `sed \"s,a/b,c,\";`, `s;a/b;c;;`, `('s,a/b,c,')`, "
+                 "`GIT_CONFIG_GLOBAL=/dev/null git -c core.attributesFile=/dev/null diff`, "
+                 "`GOENV=/dev/null`, "
+                 "`X=gone/x.go`, "
                  "`2 + 2/(log2(n) + 2)`, "
                  "`grep 'a\\/b'`, `refs/remotes/origin/main`, "
                  "`git fetch <url> main:refs/remotes/origin/main`, "
@@ -419,20 +440,206 @@ class LintTest(unittest.TestCase):
                  "`gone/a.go:12`, `gone/b.go:12:5`, `gone/c.go:3-4`, `ir/a.go:1:2`, `ir/a.go:1-2`.\n")
         write(self.root, skill, GOOD_SKILL + spans)
         n = GOOD_SKILL.count("\n") + 1
-        self.assertEqual(self.lint()[1], [f"{skill}:{n}: gone/a.go:12 does not exist",
+        self.assertEqual(self.lint()[1], [f"{skill}:{n}: s/gone/x does not exist",
+                                          f"{skill}:{n}: gones/a/b/c.go does not exist",
+                                          f"{skill}:{n}: gones/a/b/ does not exist",
+                                          f"{skill}:{n}: s/a/b/;gone/x.go does not exist",
+                                          f"{skill}:{n}: sourcetreestats/doc.go does not exist",
+                                          f"{skill}:{n}: gone/x.go does not exist",
+                                          f"{skill}:{n}: gone/a.go:12 does not exist",
                                           f"{skill}:{n}: gone/b.go:12:5 does not exist",
                                           f"{skill}:{n}: gone/c.go:3-4 does not exist"])
+
+    # Words SED_SCRIPT reads as a sed script: a substitution under each mark of its delimiter class
+    # (bar the / other rows hold, the " path_word drops and the ` no span holds), quoted and set in
+    # the shell's punctuation, y, a /re/ range and a line range before each verb, s's flags, a
+    # ;-joined list and line 0 before a context address.
+    SED_SCRIPTS = (*(f"s{mark}a/b{mark}c{mark}" for mark in "!#$%&'()*+,-.:;<=>?@[]^{|}~"),
+                   "'s,a/b,c,';", "y/ab/cd/", "/^---/,/^---/d", "/x/q",
+                   *(f"1,/x/{verb}" for verb in "dDgGhHlnNpPqx="), "s/a/b/gI2", "s/a/b/iMme",
+                   "s/x/y/;/a/d", "s;a/b;c;;", "0,/x/d")
+    # Words it reads as none: a substitution short of its third delimiter, a delimiter that is a
+    # letter, an underscore, a backslash or no ASCII mark, a blank inside, a w flag, a part past
+    # the third delimiter, a second command with no ; before it, a verb taking a file, and a jump,
+    # a label, a block and a\ text, which the pattern leaves to main's reading.
+    NOT_SCRIPTS = ("s/a/b", "sxa/bxcx", "s_a/b_c_", "s\\a/b\\c\\", "s→a/b→c→",
+                   "/a b/d", "s/a/b/w", "s/x/y/z/", "s/a/b/s/c/d/", "/x/r", "/x/ba/b", ":a/b",
+                   "/a/{p}", "/a/a\\x/y")
+
+    def test_a_sed_script_is_read_by_its_pattern_and_any_other_word_is_not(self):
+        for script in self.SED_SCRIPTS:
+            with self.subTest(script=script):
+                self.assertIsNotNone(skills_lint.sed_script(script))
+        for text in self.NOT_SCRIPTS:
+            with self.subTest(text=text):
+                self.assertIsNone(skills_lint.sed_script(text))
+
+    def test_a_sed_script_names_no_path_and_a_path_beside_it_still_does(self):
+        # A command's words are split at blanks, so each sed script stands as one word and names
+        # no path, while the file beside it is read; a span of the script alone names none either.
+        skill = ".claude/skills/good-skill/SKILL.md"
+        spans, want = [], []
+        n = GOOD_SKILL.count("\n") + 1
+        for i, script in enumerate(self.SED_SCRIPTS):
+            quote = "'" if "'" not in script else '"'
+            spans += [f"`sed -n {quote}{script}{quote} gone/s{i}.go`", f"`{script}`"]
+            want.append(f"{skill}:{n}: gone/s{i}.go does not exist")
+        for i, word in enumerate(("s/a/b", "sxa/bxcx")):
+            spans.append(f"`sed -n '{word}' gone/n{i}.go`")
+            want += [f"{skill}:{n}: {word} does not exist", f"{skill}:{n}: gone/n{i}.go does not exist"]
+        write(self.root, skill, GOOD_SKILL + ", ".join(spans) + ".\n")
+        self.assertEqual(sorted(self.lint()[1]), sorted(want))
+
+    # Spans review rounds wrote against the lint's sed reading, each drawing a finding from main's
+    # lint: prose with apostrophes, sed's options, sed as an argument, r and w files, quoted and
+    # nested substitutions, a tab, an escape, sed in a block or after an assignment, a script
+    # holding a blank, keys, file names, skills and a rule cited beside the shell's punctuation, a
+    # script delimited by =, and forms SED_SCRIPT leaves to main's reading. Beside each, labelled by
+    # hand, are its words holding a "/" that SED_SCRIPT reads as a whole sed script once the
+    # shell's quoting is read.
+    ADVERSARIAL = (
+        ('git commit -m "it\'s in gone/p1.go, isn\'t it"', ()),
+        ('gh api x -f body="don\'t edit gone/p2.go; it\'s held"', ()),
+        ('sed --file=fix.sed "$(git ls-files gone/p3.go)"', ()),
+        ("sed -ffix.sed 's/a/b/' gone/p4.go", ("'s/a/b/'",)),
+        ('grep -rn sed "see gone/p5.go"', ()),
+        ('echo sed "x gone/p6.go"', ()),
+        ("sed '/x/r gone/p7.go' 's/a/b/'", ("'s/a/b/'",)),
+        ("sed 's/a/b/w gone/p8.txt' 's/c/d/'", ("'s/c/d/'",)),
+        ("x=\"$(sed 's/a/b/' gone/p9.go)\"", ("'s/a/b/'",)),
+        ("sed\t's/a/b/' gone/p10.go", ("'s/a/b/'",)),
+        ('sed "s/a\\"b/c/" gone/p11.go', ('"s/a\\"b/c/"',)),
+        ("x=\"$(echo \"$(sed 's/a/b/' gone/p12.go)\")\"", ("'s/a/b/'",)),
+        ("sed --line-length 40 's/a/b/' gone/p13.go", ("'s/a/b/'",)),
+        ("LC_ALL=C sed 's/a/b/' gone/p14.go", ("'s/a/b/'",)),
+        ("{ sed 's/a/b/' gone/p15.go; }", ("'s/a/b/'",)),
+        ('echo "# see gone/p16.go"', ()),
+        ('git commit -m "b gone/p17.go"', ()),
+        ("sed -n 's/a b/c/p' gone/p18.go", ()),
+        ("sed 's,a/b,c,'; cat gone/p19.go", ("'s,a/b,c,';",)),
+        ("if sed 's/a/b/' gone/p20.go; then :; fi", ("'s/a/b/'",)),
+        ("sed -e 's/a/b/' -e '/x y/d' gone/p21.go", ("'s/a/b/'",)),
+        ("echo '$(sed \"s/a b/c/\")' gone/p22.go", ()),
+        ("cat gone/p23.go\tgone/p24.go", ()),
+        ("sed 's/a/b/g' gone/p25.go", ("'s/a/b/g'",)),
+        ("sed -n 's/a/b/p' gone/p26.go", ("'s/a/b/p'",)),
+        ("sed 's/a/b/I' gone/p27.go", ("'s/a/b/I'",)),
+        ("sed 's/a/b/2' gone/p28.go", ("'s/a/b/2'",)),
+        ("sed 'y/a/b/' gone/p29.go", ("'y/a/b/'",)),
+        ("sed '1,/x/d' gone/p30.go", ("'1,/x/d'",)),
+        ("sed -n '1,/x/p' gone/p31.go", ("'1,/x/p'",)),
+        ("1r\tgone/p33.md", ()),
+        ("w\tgone/p34.md", ()),
+        ("s/a/b/w\tgone/p35.md", ()),
+        ("s/x\tgone/p36.md/", ()),
+        ("(#in-parentheses)", ()),
+        ("#before-a-quote'", ()),
+        (";#after-a-semicolon", ()),
+        ("see #in-a-command; then push", ()),
+        ("sed -n '#a-sed-comment;' gone/p37.go", ()),
+        ("gone.go;", ()),
+        ("(morphic-gone)", ()),
+        ("(references/r.md#do-the-thing)", ()),
+        ("sed 's=a/b=c=' gone/p38.go", ("'s=a/b=c='",)),
+        ("sed s=usr/lib=opt/lib=g gone/p39.go", ("s=usr/lib=opt/lib=g",)),
+        ("sed 'y=ab/=cd/=' gone/p40.go", ("'y=ab/=cd/='",)),
+        ("sed '0,/x/d' gone/p48.go", ("'0,/x/d'",)),
+        ("sed 's\u2192docs/a.md\u2192x\u2192' gone/p49.go", ()),
+    )
+
+    # main's constants at ecfbd9e2e, verbatim, ELSEWHERE's keys without the reasons beside them.
+    MAIN_LINE = r"[0-9]+(?::[0-9]+|-[0-9]+)?$"
+    MAIN_NOT_A_PATH = re.compile(r"^(?:/|-|\+|\$)|:(?!" + MAIN_LINE + r")|[\[<>{}|^\\()]")
+    MAIN_MODULE_HOST = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
+                                  r"(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$")
+    MAIN_ELSEWHERE = {".git", "origin", "go", "runtime", "refs", "repos"}
+    MAIN_GOROOT_VAR = re.compile(r"^\$GOROOT(?:/|$)")
+    MAIN_RULE_CITE = re.compile(
+        r"((?:\.claude/skills/[a-z0-9-]+/)?references/[A-Za-z0-9_.-]+\.md)#([^`\s]+)")
+    MAIN_BARE_CITE = re.compile(r"#([a-z0-9]*[a-z][a-z0-9]*(?:-[a-z0-9]+)*)")
+    MAIN_BARE_FILE = re.compile(r"[A-Za-z0-9][\w.-]*\.(go|md|py|yaml|yml|json|txt)")
+
+    @classmethod
+    def main_path_word(cls, word: str) -> str:
+        """main's path_word at ecfbd9e2e, verbatim: the oracle the sweep below reads."""
+        word = word.replace('"', "").strip("'();,")
+        if word.startswith("$") and not cls.MAIN_GOROOT_VAR.match(word):
+            return word
+        return word.strip("$")
+
+    @classmethod
+    def main_names_a_path(cls, tok: str) -> bool:
+        """main's names_a_path at ecfbd9e2e, verbatim."""
+        if "/" not in tok or cls.MAIN_NOT_A_PATH.search(tok):
+            return False
+        if cls.MAIN_MODULE_HOST.fullmatch(tok.split("/", 1)[0]):
+            return False
+        return tok.removeprefix("./").split("/", 1)[0] not in cls.MAIN_ELSEWHERE
+
+    def main_word_findings(self, token: str, whole: bool) -> list[str]:
+        """The findings main's lint at ecfbd9e2e drew from a span's word, by check_span's branches
+        for a one-word span (whole), which names the span as written where a path is missing, and
+        by check_names' for a command's word, each name held to the files the fixture writes."""
+        word = self.main_path_word(token)
+        if whole and self.MAIN_RULE_CITE.fullmatch(word):
+            return []
+        if self.MAIN_BARE_CITE.fullmatch(word):
+            return [f"cites {word} by its key alone: cite references/<file>.md{word}"]
+        if whole and word.startswith("morphic-") and "/" not in word:
+            skills = (self.root / ".claude" / "skills" / word, self.root / "cmd" / word)
+            return [] if any(p.exists() for p in skills) else [f"no skill or command named {word}"]
+        if whole and self.MAIN_BARE_FILE.fullmatch(word):
+            named = any(p.name == word for p in self.root.rglob("*") if p.is_file())
+            return [] if named else [f"no file named {word}"]
+        if not self.main_names_a_path(word) or (self.root / word).exists():
+            return []
+        return [f"{token if whole else word} does not exist"]
+
+    def test_each_span_draws_mains_findings_bar_a_blank_free_sed_script(self):
+        # Expected values come from main's lint, which read a span holding a blank as a command
+        # split at whitespace and any other span as one word, each word through its path_word and
+        # the checks it feeds: every finding it drew is drawn, bar those of a word labelled a sed
+        # script.
+        skill = ".claude/skills/good-skill/SKILL.md"
+        n = GOOD_SKILL.count("\n") + 1
+        want = []
+        for i, (span, scripts) in enumerate(self.ADVERSARIAL):
+            whole = " " not in span
+            words = [span] if whole else span.split()
+            self.assertLessEqual(set(scripts), set(words), span)
+            expected = [finding for token in words if token not in scripts
+                        for finding in self.main_word_findings(token, whole)]
+            ruled = whole and self.MAIN_RULE_CITE.fullmatch(self.main_path_word(span))
+            self.assertTrue(expected or ruled, span)
+            want += [f"{skill}:{n + i}: {finding}" for finding in expected]
+        spans = "\n".join(f"`{span}`" for span, _ in self.ADVERSARIAL)
+        write(self.root, skill, GOOD_SKILL + spans + "\n")
+        self.assertEqual(sorted(self.lint()[1]), sorted(want))
+
+    def test_no_tracked_path_reads_as_a_sed_script(self):
+        # SED_SCRIPT exempts a sed script from the path check, so a path it read as one would go
+        # unchecked: every path this repository tracks, and each suffix a span may cite, is none.
+        root = Path(__file__).resolve().parents[4]
+        listed = subprocess.run(skills_lint.git_command(root, "ls-files", "-z"), capture_output=True,
+                                env=skills_lint.git_environment(), check=True).stdout
+        paths = [os.fsdecode(p) for p in listed.split(b"\0") if p]
+        self.assertTrue(paths)
+        read = [suffix for p in paths for at in range(len(p.split("/")))
+                for suffix in ["/".join(p.split("/")[at:])] if skills_lint.SED_SCRIPT.fullmatch(suffix)]
+        self.assertEqual(read, [])
 
     def test_a_rule_cited_by_its_key_alone_is_reported(self):
         skill = ".claude/skills/good-skill/SKILL.md"
         write(self.root, skill,
               GOOD_SKILL + "Cite `#do-the-thing` or `#gate`, not `#N`, `#1234` or `#`; prose cites "
               "#in-prose and a command `see #in-a-command`, but not C#, issue #12, a/#path or "
-              "[a heading](../../../docs/plan.md#a-heading).\n")
+              "[a heading](../../../docs/plan.md#a-heading); the shell's punctuation is none of "
+              "`(#in-parentheses)`, `#before-a-comma,` or `see #before-a-semicolon; then`.\n")
         write(self.root, "docs/plan.md", "# A heading\n")
         n = GOOD_SKILL.count("\n") + 1
         want = [f"{skill}:{n}: cites #{key} by its key alone: cite references/<file>.md#{key}"
-                for key in ("do-the-thing", "gate", "in-prose", "in-a-command")]
+                for key in ("do-the-thing", "gate", "in-prose", "in-a-command", "in-parentheses",
+                            "before-a-comma", "before-a-semicolon")]
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
     def test_a_repository_script_is_found_beside_the_skills_own(self):
@@ -584,6 +791,40 @@ class LintTest(unittest.TestCase):
         want = [f"{skill}:{n}: a code span breaks onto the next line" for n in lines]
         self.assertEqual(self.lint()[1], want)
 
+    def test_a_heading_follows_a_blank_line_and_no_blank_line_doubles(self):
+        skill = ".claude/skills/good-skill/SKILL.md"
+        ref = ".claude/skills/good-skill/references/r.md"
+        # A bullet running into a heading, a doubled blank and a heading after a closing fence
+        # are reported; a fenced block's own lines, a #N opening a line and a blank line before
+        # the last newline are not.
+        text = (GOOD_SKILL + "- **Probe.** p.\n## Runs on\n\nText.\n\n\n"
+                "```\n# a comment\n\n\n```\n## After a fence\n\nText.\n#2587 opens no heading.\n"
+                "\n## Spaced\n\nEnd.\n\n")
+        write(self.root, skill, text)
+        write(self.root, ref,
+              GOOD_REFERENCE + "## Next\n`next`\n\n- **Rule.** x.\n- **Why.** y (#1).\n")
+        n, m = GOOD_SKILL.count("\n") + 1, GOOD_REFERENCE.count("\n") + 1
+        heading = "a heading follows a line that is not blank"
+        want = [f"{skill}:{n + 1}: {heading}", f"{skill}:{n + 5}: two blank lines in a row",
+                f"{skill}:{n + 11}: {heading}", f"{ref}:{m}: {heading}"]
+        self.assertEqual(sorted(self.lint()[1]), sorted(want))
+
+    def test_a_heading_is_read_as_commonmark_reads_one(self):
+        # A heading straight after the frontmatter, a line indented four spaces, seven # and one
+        # after a line of spaces alone are not reported; six #, a bare #, # before a tab and one
+        # indented three spaces open headings.
+        skill = ".claude/skills/good-skill/SKILL.md"
+        text = (GOOD_SKILL.replace("---\n\n", "---\n# Title\n\n", 1)
+                + "Text.\n    ## Four spaces\n\nText.\n###### Six\n\nText.\n#\n\n"
+                "Text.\n#\tTab\n\nText.\n   \n## After spaces\n\nText.\n####### Seven\n\n"
+                "Text.\n   ## Three\n\nEnd.\n")
+        write(self.root, skill, text)
+        lines = text.split("\n")
+        heading = "a heading follows a line that is not blank"
+        want = [f"{skill}:{lines.index(line) + 1}: {heading}"
+                for line in ("###### Six", "#", "#\tTab", "   ## Three")]
+        self.assertEqual(sorted(self.lint()[1]), sorted(want))
+
     def test_a_section_wrapped_onto_the_next_line_is_checked_once(self):
         skill = ".claude/skills/good-skill/SKILL.md"
         write(self.root, skill, GOOD_SKILL + "See architecture\n"
@@ -690,7 +931,7 @@ class LintTest(unittest.TestCase):
               "allowed-tools: 'Bash(a: b) #ok'\n"
               "# a comment\n"
               "not a key\n"
-              "---\n\n" + GOOD_SKILL.split("---\n", 2)[2])
+              "---\n" + GOOD_SKILL.split("---\n", 2)[2])
         _, got = self.lint()
         want = [
             f"{skill}:3: description holds an unquoted ':', which YAML refuses: quote it",
@@ -715,7 +956,7 @@ class LintTest(unittest.TestCase):
         ref = ".claude/skills/good-skill/references/r.md"
         bad = ("# R\n\n"
                "## No key\n\n- **Rule.** x.\n- **Why.** y (#1).\n\n"
-               + RULE +
+               + RULE + "\n"
                "## Twice\n`do-the-thing`\n\n- **Rule.** x.\n- **Why.** y (#1).\n\n"
                "## Extra bullet\n`extra`\n\n- **Rule.** x.\n- **Also.** z.\n- **Why.** y (#1).\n\n"
                "## Seen\n`seen`\n\n- **Rule.** x.\n- **Why.** y (#1).\n- **Seen in #2** (a): q\n\n"
@@ -726,13 +967,13 @@ class LintTest(unittest.TestCase):
         _, got = self.lint()
         want = [
             f"{ref}:3: a rule's heading must be followed by its `key`",
-            f"{ref}:16: key do-the-thing is also used at {ref}:9",
-            f"{ref}:21: rule extra has Rule, Also, Why bullets, "
+            f"{ref}:17: key do-the-thing is also used at {ref}:9",
+            f"{ref}:22: rule extra has Rule, Also, Why bullets, "
             "not Rule, Why and an optional Probe",
-            f"{ref}:33: rule seen has a line that is no bullet of it",
-            f"{ref}:35: rule no-why has Rule, Probe bullets, not Rule, Why and an optional Probe",
-            f"{ref}:41: rule uncited cites no PR or issue in its Why",
-            f"{ref}:47: rule long is 159 words, over 150",
+            f"{ref}:34: rule seen has a line that is no bullet of it",
+            f"{ref}:36: rule no-why has Rule, Probe bullets, not Rule, Why and an optional Probe",
+            f"{ref}:42: rule uncited cites no PR or issue in its Why",
+            f"{ref}:48: rule long is 159 words, over 150",
         ]
         self.assertEqual(sorted(got), sorted(want), "\n".join(got))
 
@@ -794,6 +1035,9 @@ class ArgumentsTest(unittest.TestCase):
                   "To add an exception for this directory, call:\n\n"
                   "\tgit config --global --add safe.directory /r\n",
                   "fatal: detected dubious ownership in repository at '/r'"),
+                 ("a path holding a line separator",
+                  "fatal: detected dubious ownership in repository at '/r\u2028s'\n",
+                  "fatal: detected dubious ownership in repository at '/r\u2028s'"),
                  ("git said nothing", "", "git rev-parse exited 128"))
         for name, stderr, said in cases:
             with self.subTest(name):
@@ -839,7 +1083,8 @@ class LoadTreeTest(unittest.TestCase):
     def test_top_level_entries_and_every_file_path_are_read(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+            env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+                   "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
                    "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
             git = ["git", "-C", d]
             subprocess.run(git + ["init", "-q"], check=True, env=env)
@@ -860,6 +1105,215 @@ class LoadTreeTest(unittest.TestCase):
         self.assertEqual(known, {".gitignore", "ir/a.go", "données/b.go", "scripts/new.py",
                                  "notes/café.md"},
                          "untracked files count, and ignored or deleted ones do not")
+
+
+# What a user's or the system's git configuration would hold to change what the tree lists: an
+# excludes file hiding every untracked file.
+CONFIGURATION = "[core]\n\texcludesFile = {excludes}\n"
+
+
+def documented_keys() -> list[str]:
+    """Each key git help --config documents, a <...> in it naming sweep; none where git lists
+    none."""
+    done = subprocess.run(["git", "help", "--config"], capture_output=True, text=True)
+    if done.returncode != 0:
+        return []
+    return sorted({re.sub(r"<[^>]*>", "sweep", key) for key in done.stdout.split()
+                   if "." in key and not key.startswith(".")})
+
+
+def every_key(excludes: str) -> dict[str, str]:
+    """GIT_CONFIG_COUNT and its pairs setting every documented key: core.excludesFile to excludes,
+    core.quotePath to true, every other to "1", as the lint sets the caller's configuration aside
+    and no value reaches git."""
+    values = {"core.excludesFile": excludes, "core.quotePath": "true"}
+    for key in documented_keys():
+        values.setdefault(key, "1")
+    environment = {"GIT_CONFIG_COUNT": str(len(values))}
+    for index, (key, value) in enumerate(sorted(values.items())):
+        environment[f"GIT_CONFIG_KEY_{index}"] = key
+        environment[f"GIT_CONFIG_VALUE_{index}"] = value
+    return environment
+
+
+class IsolationTest(unittest.TestCase):
+    """The tree and the Go toolchain's sources are read alike whatever configuration or
+    environment the caller's git and go would read: every key git documents, the user's, the
+    system's and the XDG configuration and excludes, git's own variables and go's settings."""
+
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        folder = Path(work.name)
+        self.root, other = folder / "repo", folder / "other"
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+               "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        for repository, name in ((self.root, "ir/a.go"), (other, "elsewhere/b.go")):
+            write(repository, name, "package x\n")
+            for args in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "x"]):
+                subprocess.run(["git", "-C", str(repository), *args], check=True,
+                               capture_output=True, env=env)
+        # Untracked, so an excludes file of the caller's would hide it.
+        write(self.root, "notes/new.md", "")
+        excludes = folder / "excludes"
+        excludes.write_text("*\n")
+        configuration = CONFIGURATION.format(excludes=excludes)
+        write(folder, "global", configuration)
+        write(folder, "home/.gitconfig", configuration)
+        write(folder, "xdg/git/config", configuration)
+        write(folder, "xdg/git/ignore", "*\n")
+        write(folder, "xdg/go/env", "GOTOOLCHAIN=bogus\n")
+        write(folder, "goenv", "GOTOOLCHAIN=bogus\n")
+        self.git_rows = {
+            "every documented key": every_key(str(excludes)),
+            "GIT_CONFIG_PARAMETERS": {"GIT_CONFIG_PARAMETERS": f"'core.excludesfile'='{excludes}'"},
+            "GIT_CONFIG_GLOBAL": {"GIT_CONFIG_GLOBAL": str(folder / "global")},
+            "GIT_CONFIG_SYSTEM": {"GIT_CONFIG_SYSTEM": str(folder / "global")},
+            "HOME": {"HOME": str(folder / "home")},
+            "XDG_CONFIG_HOME": {"XDG_CONFIG_HOME": str(folder / "xdg"),
+                                "HOME": str(folder / "nowhere")},
+            "GIT_DIR": {"GIT_DIR": str(other / ".git")}}
+        self.go_rows = {
+            "GOENV": {"GOENV": str(folder / "goenv")},
+            "GOTOOLCHAIN": {"GOTOOLCHAIN": "bogus"},
+            "XDG_CONFIG_HOME": {"XDG_CONFIG_HOME": str(folder / "xdg")}}
+
+    def test_the_tree_is_listed_alike_whatever_git_the_caller_configures(self):
+        alone = skills_lint.load_tree(self.root)
+        self.assertIn("notes/new.md", alone[1])
+        for row, environment in self.git_rows.items():
+            with self.subTest(row=row), mock.patch.dict(os.environ, environment):
+                self.assertEqual(skills_lint.load_tree(self.root), alone)
+
+    def test_the_toolchains_sources_are_found_alike_whatever_go_the_caller_configures(self):
+        alone = skills_lint.go_sources(self.root)
+        self.assertIsNotNone(alone)
+        for row, environment in self.go_rows.items():
+            with self.subTest(row=row), mock.patch.dict(os.environ, environment):
+                self.assertEqual(skills_lint.go_sources(self.root), alone)
+
+    def test_git_reads_no_attributes_file_of_the_systems(self):
+        environment = skills_lint.git_environment()
+        self.assertEqual(environment["GIT_ATTR_NOSYSTEM"], "1")
+        # git names the file it would read, and fails where it reads none.
+        named = subprocess.run(["git", "var", "GIT_ATTR_SYSTEM"], capture_output=True, text=True,
+                               env=environment)
+        self.assertNotEqual(named.returncode, 0, named.stdout)
+
+    def test_safe_directories_are_read_in_scope_order_byte_for_byte(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        settings = Path(work.name, "global")
+        settings.write_bytes(b"[safe]\n\tdirectory = /a\n\tdirectory =\n\tdirectory = /b\n")
+        unusual = os.fsdecode(b"/caf\xe9")
+        environment = {"GIT_CONFIG_GLOBAL": str(settings), "GIT_CONFIG_NOSYSTEM": "1",
+                       "GIT_CONFIG": os.devnull,
+                       "GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "safe.directory",
+                       "GIT_CONFIG_VALUE_0": "/c", "GIT_CONFIG_KEY_1": "safe.directory",
+                       "GIT_CONFIG_VALUE_1": unusual}
+        skills_lint.safe_directories.cache_clear()
+        self.addCleanup(skills_lint.safe_directories.cache_clear)
+        with mock.patch.dict(os.environ, environment):
+            self.assertEqual(skills_lint.safe_directories(), ("/b", "/c", unusual))
+
+    def test_the_callers_safe_directories_are_carried_in(self):
+        home = self.root.parent / "safe-home"
+        write(home, ".gitconfig", "[safe]\n\tdirectory = /somewhere\n")
+        skills_lint.safe_directories.cache_clear()
+        self.addCleanup(skills_lint.safe_directories.cache_clear)
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(home / ".gitconfig")}):
+            command = skills_lint.git_command(self.root, "ls-files")
+        self.assertIn("safe.directory=/somewhere", command)
+
+
+# The helpers each script copies to run git, and go where it runs go, with the caller's settings
+# set aside: a script holding any of them holds skills_lint's own text of each.
+GIT_HELPERS = ("SAFE_SCOPES", "safe_directories", "git_environment")
+GO_HELPERS = ("GO_KEPT", "go_environment")
+COPIES = {"morphic-designing-code/scripts/declarations.py": GIT_HELPERS + GO_HELPERS,
+          "morphic-verifying-changes/scripts/plant.py": GIT_HELPERS + GO_HELPERS,
+          "morphic-verifying-changes/scripts/sweep.py": GIT_HELPERS + GO_HELPERS,
+          "morphic-shipping-prs/scripts/subjects.py": GIT_HELPERS}
+# The helpers the scripts writing a revision's blobs share, and the scripts holding a copy.
+BLOB_HELPERS = ("batch_contents", "inside")
+BLOB_COPIES = ("morphic-designing-code/scripts/declarations.py",
+               "morphic-verifying-changes/scripts/sweep.py")
+# What a script reading or checking out a revision fetches a partial clone's missing blobs with,
+# and the scripts holding a copy.
+FETCH_HELPERS = ("GIT_PLACES", "fetch_missing_blobs")
+FETCH_COPIES = (*BLOB_COPIES, "morphic-verifying-changes/scripts/plant.py")
+
+
+def definitions(path: Path) -> dict[str, str]:
+    """Each name a script defines at its top level, with the text ast.unparse gives its
+    definition, decorators and docstrings included and comments not."""
+    named = {}
+    for node in ast.parse(path.read_text()).body:
+        if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+            named[node.name] = ast.unparse(node)
+        elif isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    named[target.id] = ast.unparse(node)
+    return named
+
+
+class HelperCopiesTest(unittest.TestCase):
+    def test_each_script_copies_the_isolation_helpers_as_skills_lint_writes_them(self):
+        own = definitions(HERE / "skills_lint.py")
+        helpers = GIT_HELPERS + GO_HELPERS
+        scripts = sorted(path for path in HERE.parent.parent.glob("*/scripts/*.py")
+                         if not path.name.startswith("test_") and path.name != "skills_lint.py")
+        holding = {}
+        for script in scripts:
+            names = [name for name in helpers if name in definitions(script)]
+            if names:
+                holding[script.relative_to(HERE.parent.parent).as_posix()] = names
+        self.assertEqual(holding, {path: list(names) for path, names in COPIES.items()})
+        for path in COPIES:
+            copy = definitions(HERE.parent.parent / path)
+            for name in COPIES[path]:
+                with self.subTest(script=path, helper=name):
+                    self.assertEqual(copy[name], own[name])
+
+    def test_the_scripts_writing_a_revisions_blobs_copy_their_helpers_alike(self):
+        scripts = sorted(path for path in HERE.parent.parent.glob("*/scripts/*.py")
+                         if not path.name.startswith("test_"))
+        holding = [path.relative_to(HERE.parent.parent).as_posix() for path in scripts
+                   if any(name in definitions(path) for name in BLOB_HELPERS)]
+        self.assertEqual(holding, sorted(BLOB_COPIES))
+        first, *rest = (definitions(HERE.parent.parent / path) for path in BLOB_COPIES)
+        for path, copy in zip(BLOB_COPIES[1:], rest, strict=True):
+            for name in BLOB_HELPERS:
+                with self.subTest(script=path, helper=name):
+                    self.assertEqual(copy.get(name), first[name])
+
+    def test_the_scripts_fetching_a_partial_clones_blobs_copy_their_helper_alike(self):
+        copies = {path.relative_to(HERE.parent.parent).as_posix(): definitions(path)
+                  for path in HERE.parent.parent.glob("*/scripts/*.py")
+                  if not path.name.startswith("test_")}
+        holding = {path: copy for path, copy in copies.items()
+                   if any(name in copy for name in FETCH_HELPERS)}
+        self.assertEqual(sorted(holding), sorted(FETCH_COPIES), "FETCH_COPIES names each copy")
+        first = holding[FETCH_COPIES[0]]
+        for path, copy in sorted(holding.items()):
+            for name in FETCH_HELPERS:
+                with self.subTest(script=path, helper=name):
+                    self.assertEqual(copy.get(name), first[name])
+
+
+class GoEnvironmentTest(unittest.TestCase):
+    def test_go_keeps_where_things_live_and_how_modules_are_fetched_and_drops_the_rest(self):
+        caller = {"PATH": "/bin", "GOPROXY": "https://proxy.example", "GOAUTH": "netrc",
+                  "GOVCS": "*:git", "GONOSUMDB": "example.com", "GOFLAGS": "-mod=mod",
+                  "GOOS": "plan9", "GOOGLE_CLOUD_PROJECT": "p", "CGO_ENABLED": "0"}
+        with mock.patch.dict(os.environ, caller, clear=True):
+            environment = skills_lint.go_environment()
+        self.assertEqual(environment, {"PATH": "/bin", "GOPROXY": "https://proxy.example",
+                                       "GOAUTH": "netrc", "GOVCS": "*:git",
+                                       "GONOSUMDB": "example.com", "GOENV": "off",
+                                       "GOWORK": "off"})
 
 
 class GoSourcesTest(unittest.TestCase):

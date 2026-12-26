@@ -18,11 +18,14 @@ no trailing period and 72 characters. A commit --pushed reaches is counted, but 
 printed as a "pushed commit" and refuses nothing, as a pushed commit is never rewritten; a branch's
 one commit is held all the same, as its subject lands until a second commit displaces it. A ref
 naming no commit yet, as before a branch's first push, reaches none. Prints a "what: problem:
-subject" line per finding, then a summary line. Exit 0 when the title and every subject held keep
-the rules, 1 on a finding in one, 2 when it cannot run.
+subject" line per finding, then a summary line. git runs with the caller's configuration and
+environment set aside. Exit 0 when the title and every subject held keep the rules, 1 on a finding
+in one, 2 when it cannot run.
 """
 
 import argparse
+import functools
+import os
 import re
 import subprocess
 import sys
@@ -64,17 +67,65 @@ def check(number: int, title: str, commits: list[str],
     return [f"{what}: {p}: {s}" for what, s, end in subjects for p in problems(s, end)]
 
 
+# The scopes git honours safe.directory in, read in this order, as git config names them.
+SAFE_SCOPES = (b"system", b"global", b"command")
+
+
+@functools.cache
+def safe_directories() -> tuple[str, ...]:
+    """The safe.directory values the caller's own git honours, which git_environment sets aside:
+    its system, global and command scopes in the order git reads them, an empty value emptying the
+    list, each value byte for byte; a repository's own value, which git ignores, is skipped.
+    GIT_CONFIG, the one file git config alone would read, is dropped."""
+    done = subprocess.run(["git", "config", "--show-scope", "-z", "--get-all", "safe.directory"],
+                          cwd=os.path.abspath(os.sep), capture_output=True,
+                          env={name: value for name, value in os.environ.items()
+                               if name != "GIT_CONFIG"})
+    fields = done.stdout.split(b"\0")
+    values: list[str] = []
+    for scope, value in zip(fields[0::2], fields[1::2]):
+        if scope not in SAFE_SCOPES:
+            continue
+        if value:
+            values.append(os.fsdecode(value))
+        else:
+            values.clear()
+    return tuple(values)
+
+
+def git_command(*args: str) -> list[str]:
+    """git with args and the caller's safe directories carried in."""
+    carried = [part for value in safe_directories() for part in ("-c", f"safe.directory={value}")]
+    return ["git", *carried, *args]
+
+
+def git_environment() -> dict[str, str]:
+    """The environment git runs in: the caller's with every GIT_ variable dropped, and the user's
+    and the system's configuration and the system's attributes file set aside, so only the
+    repository's own applies."""
+    environment = {name: value for name, value in os.environ.items()
+                   if not name.startswith("GIT_")}
+    environment.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
+                       GIT_ATTR_NOSYSTEM="1")
+    return environment
+
+
 def git(*args: str) -> str:
     """Return what git prints for args, raising on a failure."""
-    return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout
+    return subprocess.run(git_command(*args), capture_output=True, text=True, check=True,
+                          env=git_environment()).stdout
 
 
 def branch_commits(bases: list[str]) -> list[tuple[str, str]]:
     """Return the hash and subject of each commit on HEAD's first-parent line that no base reaches,
-    merges left out."""
+    merges left out. git ends each record with a NUL (-z), as a subject may hold U+2028 or U+0085,
+    at which splitlines would part one commit's subject into two."""
     assert bases, "a branch's commits are read against at least one base"
-    out = git("log", "--no-merges", "--first-parent", "--format=%H %s", "HEAD", "--not", *bases)
-    return [(h, s) for h, _, s in (line.partition(" ") for line in out.splitlines())]
+    out = git("log", "-z", "--no-merges", "--first-parent", "--format=%H %s", "HEAD", "--not",
+              *bases)
+    *records, rest = out.split("\0")
+    assert rest == "", "git ends every record with a NUL"
+    return [(h, s) for h, _, s in (record.partition(" ") for record in records)]
 
 
 def pushed_hashes(ref: str | None, bases: list[str]) -> set[str]:
@@ -82,8 +133,8 @@ def pushed_hashes(ref: str | None, bases: list[str]) -> set[str]:
     as a branch's own ref does before its first push, so every commit is then held."""
     if ref is None:
         return set()
-    found = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
-                           capture_output=True, text=True)
+    found = subprocess.run(git_command("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"),
+                           capture_output=True, text=True, env=git_environment())
     if found.returncode != 0:
         return set()
     return set(git("rev-list", ref, "--not", *bases).split())
@@ -114,8 +165,9 @@ def parse(argv: list[str]) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse(sys.argv[1:] if argv is None else argv)
     try:
-        base_ok = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{BASE}^{{commit}}"],
-                                 capture_output=True, text=True)
+        base_ok = subprocess.run(git_command("rev-parse", "--verify", "--quiet",
+                                             f"{BASE}^{{commit}}"),
+                                 capture_output=True, text=True, env=git_environment())
         if base_ok.returncode != 0:
             if base_ok.stderr.strip():
                 print(f"subjects: {base_ok.stderr.strip()}", file=sys.stderr)

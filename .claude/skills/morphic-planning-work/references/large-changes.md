@@ -12,13 +12,28 @@ ones.
 
 - **Rule.** Where the issues cluster in one package or mechanism, measure the family whole before
   designing a fix for any one of them: a generated differential over every spelling and position of
-  one meaning, or a count of the code reading the shared input. Where one structure produces them,
-  design the change to that structure.
+  one meaning, or a count of the code reading the shared input; a family building a package takes
+  `references/large-changes.md#measure-a-new-package-by-its-premises`. Where one structure produces
+  them, design the change to that structure.
 - **Why.** A design for 41 schema-composition issues, in six slices challenged before any was
   built, was overtaken two days later by a measurement of the whole family: of 3,825 keyword ×
   target × position × version groups, 2,047 lowered differently across spellings of one meaning,
   and the changes after it closed issues of the family by that model (#1918, #1991, #1996).
 - **Probe.** The design quotes the measurement's command and its count at a named revision.
+
+## Measure a family that builds a package by its premises and its consumers
+`measure-a-new-package-by-its-premises`
+
+- **Rule.** A family building a package no code reads yet has no spelling to compare and no reader
+  to count. Measure each premise its API rests on with a command and its result, and table each
+  consumer issue against each member of the API it will call, read from the issues' drafted
+  signatures, as `references/large-changes.md#sweep-consumers-before-recommending` asks.
+- **Why.** #2137's steps built package `emitters`, which held no Go file. Probing its premises, such
+  as `jsontext.Value.Canonicalize` passing `[1]` unchanged, and tabling its consumers changed two
+  decisions against the documents: the emit stage kept a registry query, and a target's findings
+  are checked on every run (#2510).
+- **Probe.** The design quotes each premise's command and result, and the table.
+  `git ls-tree --name-only 54c7ec4b4 emitters/ | grep -c '\.go$'` prints 0: nothing to count.
 
 ## Read every consumer against every mechanism before recommending a design
 `sweep-consumers-before-recommending`
@@ -155,6 +170,22 @@ ones.
   (#1918, #1940).
 - **Probe.** Each slice's commits, `git log --first-parent --format='%h %s' <base>..<head>`, have a
   review report naming them.
+
+## Plan each slice's `apiRoots` entries, and land a generic export with its first caller
+`slice-plan-roots-and-generic-exports`
+
+- **Rule.** A plan built in slices names, per slice, the `apiRoots` entries of `internal/archtest`
+  it adds for an export whose caller lands later and those it drops when that caller lands, as
+  `TestReachability_OnlyTestsReachNoFunction` refuses an entry a binary reaches. Each generic
+  export lands in the slice of its first caller that is not generic: rooting one panics the
+  analysis (#2624). Its commits follow
+  `.claude/skills/morphic-shipping-prs/references/commit-and-push-checks.md#split-into-tested-commits`.
+- **Why.** #2138's first draft put the generic `options.Decode` a slice ahead of
+  `plan.DecodePolicy`, its first caller that is not generic, and left every `apiRoots` removal to
+  the last slice; a review of the draft found both (#2618).
+- **Probe.** `go test ./internal/archtest -run TestReachability_OnlyTestsReachNoFunction` passes on
+  each slice's head; with `DecodeLayer` of `emitters/options` added to `apiRoots` it prints
+  `panic: ForEachElement called on type containing *types.TypeParam`.
 
 ## Settle in the design what parallel parts share, and diff it at the join
 `parts-settle-what-they-share`

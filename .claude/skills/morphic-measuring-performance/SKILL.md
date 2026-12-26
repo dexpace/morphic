@@ -1,13 +1,13 @@
 ---
 name: morphic-measuring-performance
-description: Use when changing code in this repository for speed or memory, writing or changing a cost, allocation or scaling test or a benchmark, sizing a timeout or projecting CI time, or stating that a change is faster, cheaper, linear, allocation-free or costs nothing on the common path.
+description: Use when changing code in this repository for speed or memory, writing or changing a cost, allocation or scaling test or a benchmark, sizing a timeout or projecting CI time, asking where a test suite's or a package's time or memory goes, or stating that a change is faster, cheaper, linear, allocation-free, lowers a peak or costs nothing on the common path.
 ---
 
 # Measuring performance in morphic
 
-The styleguide ranks performance second, after correctness, so a cost claim is held like any
-other: measured, against `main`, and in the build the gate runs. A number read off one run on a
-busy machine measures the machine.
+The styleguide ranks performance second, after correctness, so a cost claim is held like any other:
+measured, against `main`, and in the build the gate runs. One run's number on a busy machine
+measures the machine.
 
 ## Claim → measure
 
@@ -24,23 +24,25 @@ busy machine measures the machine.
 | a cost weighed, or claimed absent | an input where it can occur (`references/finding-cost.md#cost-measured-where-it-occurs`) |
 | a fuzz worker's cost | the worker profiled alone past warm-up with minimization off, and a share spent minimizing with its cut runs counted (`references/finding-cost.md#profile-a-fuzz-worker-alone`, `references/finding-cost.md#minimization-in-a-fuzz-cost`) |
 | a duration or a timeout budget | instructions retired and the quiet rate, the load at both ends (`references/reading-a-run.md#quote-a-duration-as-instructions-and-rate`) |
+| a peak lowered, or what it holds | its floor under falling `GOMEMLIMIT` values (`references/finding-cost.md#live-data-under-a-memory-limit`) |
 | a share of named functions | pprof's `cum`, over functions none of which calls another, beside the share no module frame holds (`references/finding-cost.md#share-of-named-functions`, `references/finding-cost.md#share-no-module-frame-holds`) |
 
 ## Habits
 
 - Run nothing of your own beside a measurement, and quote each side's spread with its median.
-- A test pins cost by counting work, never by wall time.
-- Measure against a base the branch holds: `main` may have gained a speedup minutes ago
-  (`references/reading-a-run.md#check-the-base-build`).
-- Build the head in the command that measures it: no revision tells a stale build of an uncommitted
-  tree from a fresh one (`references/reading-a-run.md#build-head-where-measured`).
+- Measure against a base the branch holds (`references/reading-a-run.md#check-the-base-build`),
+  and build the head in the command that measures it
+  (`references/reading-a-run.md#build-head-where-measured`).
 - Plant the defect a cost test names: a quadratic loop, an uncharged step, an eager render.
 
 ## References
 
-- `references/cost-tests.md`: cost tests and benchmarks: counting work, marginal growth,
-  allocations (instrumentation, profiles), seams, renders, process-wide counters, write boundaries.
+- `references/cost-tests.md`: cost tests and benchmarks: counting work, memo lengths, marginal
+  growth, part bounds, allocations (instrumentation, profiles), seams, renders, process-wide
+  counters, collection, write boundaries.
 - `references/finding-cost.md`: where cost hides: claims, later stages, fuzz workers, profile
-  shares, callers, switch arms, generated shapes, settling loops, fast-failing baselines, appends,
-  escapes, reflect iterators, reused maps.
-- `references/reading-a-run.md`: taking a reading: builds, counters, runs, controls, durations.
+  shares, callers, switch arms, generated shapes, settling loops, fast-failing baselines, peaks'
+  live data, appends, escapes, reflect iterators, reused maps.
+- `references/reading-a-run.md`: taking a reading: builds, counters, runs, controls, units,
+  durations.
+- `references/suite-time.md`: a suite's time and allocation by test, phase, goroutine and build.

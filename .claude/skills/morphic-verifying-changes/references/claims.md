@@ -244,7 +244,7 @@ to read — and to execute outside the case its author measured.
   beb3aa08).
 - **Probe.** Rebuild each cited plant from its words alone, and get the verdict cited.
 
-## Hold every behavioural claim in a comment with a test
+## Test a comment's claim of wiring, proof, a deliberate stop or a known-wrong answer
 `comment-claims-held-by-test`
 
 - **Rule.** When a comment says something propagates automatically, that a measurement proves a
@@ -252,7 +252,21 @@ to read — and to execute outside the case its author measured.
   in place, add a test that fails if that statement stops being true (pin the known-wrong answer in
   a row naming its issue).
 - **Why.** Unenforced claims rot silently: widening a check's scope or breaking the described wiring
-  leaves every test green, and a benchmark no CI job runs checks nothing (#111, #361).
+  leaves every test green, and a benchmark no CI job runs checks nothing (#111, #361). A heading
+  naming every claim left a concurrency claim's rank open (#2572).
 - **Probe.** For each such comment, make the claim false (drop the wiring, widen the scope, fix the
   known-wrong row) and confirm a test reddens; if the claim depends on a benchmark, confirm a CI
   step runs it.
+
+## Test a comment's claim of safe concurrent use both ways
+`concurrency-claim-held-both-ways`
+
+- **Rule.** When a comment a change adds or edits says values are safe for concurrent use, test it
+  two ways: goroutines under `-race` making the first calls on one set of values, checked against
+  a second set built alike, for a write into a handed value; and a check, through `internal/decls`,
+  that the package writes no package-level variable, until #1446's analyzer refuses one.
+- **Why.** The comment-claims rule's kinds left such a test unasked (#2572). A planted package cache
+  raced in ten of ten runs of the concurrency rows alone and none of the package's, whose serial
+  cost tests filled it first; only the declaration check failed it there (#2559's `8eaa79d1`).
+- **Probe.** A planted package-level cache the first call fills reddens the declaration check; a
+  planted write into a handed value, the concurrency rows under `-race`.

@@ -24,6 +24,7 @@ package's suite is CI's (`references/rounds.md#ci-is-the-gate`).
    (`.claude/skills/morphic-verifying-changes/references/mutation.md#mutant-run-owns-its-cache`),
    each kill read against its plant
    (`.claude/skills/morphic-verifying-changes/references/mutation.md#kill-reaches-the-plant`),
+   each survivor ranked (`references/testing.md#surviving-mutant-is-a-nit`)
    and a Python plant run without stale bytecode
    (`.claude/skills/morphic-verifying-changes/references/mutation.md#python-plant-without-bytecode`).
 3. Hold each test the change adds or edits, and each whose claim it widens
@@ -33,6 +34,8 @@ package's suite is CI's (`references/rounds.md#ci-is-the-gate`).
    (`.claude/skills/morphic-verifying-changes/references/assertions-and-reach.md#fixture-still-reaches-its-stage`)
    and to failing when the code is wrong
    (`.claude/skills/morphic-verifying-changes/references/tests-that-bite.md#assertion-must-be-able-to-fail`),
+   its expected values taken from a source the code under test reads on no row's path
+   (`.claude/skills/morphic-verifying-changes/references/tests-that-bite.md#expected-value-is-not-the-bug`),
    an absence read on its field
    (`.claude/skills/morphic-verifying-changes/references/assertions-and-reach.md#absence-on-the-field`),
    a time limit's outcome raised through a seam
@@ -144,17 +147,74 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
 `redundant-guard`
 
 - **Rule.** When a PR adds one predicate at many sites, revert each site to `main`'s spelling alone.
-  For any guard whose revert or mutant survives
-  (`references/testing.md#guard-only-a-cost-test-notices`), or that
+  For any guard (`references/testing.md#unreached-alternative-is-a-guard`) whose revert or mutant
+  survives (`references/testing.md#guard-only-a-cost-test-notices`), or that
   `references/testing.md#guard-only-unit-tests-reach` finds, ask whether removing it changes an
-  outcome, the reader it falls through to included. Where one changes, even in the function's
-  result before a later stage masks it, keep the guard, pinned directly. Where none can, a second
-  reader already makes the check: delete the guard, bar one
-  `references/testing.md#guard-no-input-observes` keeps, and let a test reaching the branch fail if
-  that reader changes.
+  outcome (`references/testing.md#guard-judged-by-input-class`), the reader it falls through to
+  included. Where one changes, even in the function's result before a later stage masks it, keep
+  it, pinned directly. Where none can, a second reader makes the check: delete it, bar one
+  `references/testing.md#guard-no-input-observes` or
+  `references/testing.md#guard-a-binding-rule-requires` keeps, and let a test reaching the branch
+  fail if that reader changes.
 - **Why.** A choke point covered five survivors in #1066, and the function's own grammar one in
   #1140. A nil check before a nil-safe library getter had nothing to pin, while the same check
   beside it kept a test from panicking (#742, #1189).
+
+## Count an alternative a loop tries, or a default, that no input reaches as a guard
+`unreached-alternative-is-a-guard`
+
+- **Rule.** An entry of a list of alternatives a loop tries in order, and a switch's or lookup's
+  default, are guards to `references/testing.md#redundant-guard`: plant each one's removal, as
+  coverage counts an entry run once its literal is built. One that an earlier entry or case always
+  answering first leaves unreached is deleted, or kept with a comment at its line where
+  `references/testing.md#guard-no-input-observes` would. A table whose entries each draw a test row
+  is reached.
+- **Why.** On #2559 at `2a3f7d53`, `statementOperatorWrites` passed `firstTypeChecking` the pairs
+  `state, 2` and `flag, true`, and an int takes every statement the derivation admits, so the second
+  pair was never tried: removing it left its package at `ok` (#2589).
+- **Probe.** The report lists each entry and default planted out, with its verdict.
+
+## Keep a check a binding rule requires, though no outcome needs it
+`guard-a-binding-rule-requires`
+
+- **Rule.** `references/testing.md#redundant-guard` deletes no check that a rule binding every
+  function requires whatever the outcome: an error's check, as CLAUDE.md requires every error
+  handled, and a limit on a loop, queue, retry, buffer or timeout, as it requires everything
+  bounded. A survivor removing one is equivalent, recorded with the rule that keeps it, never a
+  guard to delete.
+- **Why.** On #2559, a parse error `unaryOperatorWrites` checked decided nothing its `!isUnary` did
+  not, and a test's `mostReported` limit capped a report that read only its first entries. Each
+  removal passed every test, errcheck as configured passed `parsed, _ :=` (#2625), and a review
+  kept both on CLAUDE.md alone, as the rule read as asking for their deletion (#2585).
+- **Probe.** The report lists each such survivor beside the rule that keeps its check.
+
+## Judge a guard redundant by an input of each class its reader tells apart
+`guard-judged-by-input-class`
+
+- **Rule.** Before deleting a guard by `references/testing.md#redundant-guard`, name the input
+  classes the reader it falls through to tells apart (for a value reader, each type kind it judges,
+  an alias of each included), and run one input of each with the guard in place and removed. A
+  class whose outcome moves keeps the guard, as does one only a later toolchain or library sends,
+  commented by `references/testing.md#guard-no-input-observes`.
+- **Why.** On #2171, `4014f71` deleted a guard of `writtenOut` its mutant left green, but a one-item
+  list at a union, read through a list variant, then lost a `deepObject` example's finding until
+  `741fd8b` restored it; #2559's guards only a later toolchain could reach fit neither rule (#2570).
+- **Probe.** The report lists each class with its input and both outcomes, never a green suite.
+
+## Rank a mutant every test passes in right code a `nit:`, whatever answer it changes
+`surviving-mutant-is-a-nit`
+
+- **Rule.** A planted defect every test passes, in code whose answers are right today, is a `nit:`:
+  a test is missing and nothing is broken, though the mutant changes an answer on valid input. A
+  defect the code itself ships, an answer wrong today, is an `issue:`, so a survivor giving back
+  main's answer where the change moved it first asks whether main's was right. Both block the
+  merge, and
+  `references/later-rounds.md#missed-cell-widens-the-round` turns on the defect's kind, not its
+  rank.
+- **Why.** #2559's round four ranked `byAcronym = acronym` an `issue:` for dropping `IDToken`'s
+  acronym mark, where the definitions read a `nit:`, so two readers ranked one survivor apart
+  (#2516).
+- **Probe.** Each survivor the report ranks says whether the code's answer is wrong today.
 
 ## Count cost tests in a mutant's run, and keep a guard that only they notice
 `guard-only-a-cost-test-notices`
