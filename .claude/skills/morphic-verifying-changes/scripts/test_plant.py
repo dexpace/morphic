@@ -337,6 +337,10 @@ class PlantTest(Fixture):
                                      r".*--no-confirm.*--timeout above 30 seconds")
 
     def test_a_file_a_run_writes_is_cleaned_before_the_next_plant(self):
+        # git ignores one of the files TestFresh leaves behind, and lists the other.
+        (self.root / ".gitignore").write_text("fresh/out.txt\n")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "ignored")
         lines = self.plant([
             dict(name="a", path="fresh/fresh.go", old="return 1", new="return 2", run=["./fresh"]),
             dict(name="b", path="fresh/fresh.go", old="// One is one.", new="// One.", run=["./fresh"]),
@@ -381,16 +385,28 @@ class PlantTest(Fixture):
         self.assert_left_clean()
 
     def test_a_tree_its_own_checkout_hook_dirties_stops_before_any_plant(self):
-        # The repository's own configuration stays in force, its hooks among them.
+        # The repository's own configuration stays in force, its hooks among them. A file git
+        # ignores counts too: the clean run would read it, and its restore take it from every plant.
+        (self.root / ".gitignore").write_text("ignored.txt\n")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "ignored")
         hooks = Path(self.work.name) / "hooks"
         hooks.mkdir()
-        (hooks / "post-checkout").write_text("#!/bin/sh\ntouch hooked.txt\n")
-        (hooks / "post-checkout").chmod(0o755)
         git(self.root, "config", "core.hooksPath", str(hooks))
-        with self.assertRaisesRegex(plant.PlantError, "not clean before a"):
-            self.plant([dict(name="a", path="p/add.go", old="a + b", new="a - b")])
-        git(self.root, "config", "--unset", "core.hooksPath")
+        for name in ("hooked.txt", "ignored.txt"):
+            script(hooks / "post-checkout", f"touch {name}")
+            with self.subTest(name=name), \
+                    self.assertRaisesRegex(plant.PlantError, "not clean before a"):
+                self.plant([dict(name="a", path="p/add.go", old="a + b", new="a - b")])
         self.assert_left_clean()
+
+    def test_a_restore_removes_a_repository_a_test_made(self):
+        # git clean leaves a directory holding a repository of its own unless told twice.
+        made = self.root / "made"
+        made.mkdir()
+        git(made, "init", "-q")
+        plant.Run(self.root, self.cache, 60.0, 1 << 40, 0).restore()
+        self.assertFalse(made.exists())
 
     def test_the_run_goes_on_at_the_disk_floor_and_stops_below_it(self):
         floor = 5 * plant.GIB
@@ -505,24 +521,18 @@ class PlantTest(Fixture):
                 self.assertIn("needs string path, old and new", err)
                 self.assertNotIn("argument", err)
 
-    def test_main_stops_at_a_mutant_of_a_file_git_ignores(self):
-        # A clean run writes p/x.out, which git ignores, so a restore leaves a mutant of it in
-        # place: git lists no change it made, and the run stops before reading it.
-        (self.root / ".gitignore").write_text("x.out\n")
-        (self.root / "p/out_test.go").write_text(
-            "package p\n\nimport (\n\t\"os\"\n\t\"testing\"\n)\n\n"
-            "func TestWrite(t *testing.T) {\n"
-            "\tif err := os.WriteFile(\"x.out\", []byte(\"x\"), 0o644); err != nil {\n"
-            "\t\tt.Fatal(err)\n\t}\n}\n")
-        git(self.root, "add", "-A")
-        git(self.root, "commit", "-qm", "ignored")
+    def test_main_stops_at_a_mutant_the_files_attributes_undo(self):
+        # git reads the file through the repository's filter, which turns the mutant back, so it
+        # lists no change and a restore leaves the mutant: the run stops before reading it.
+        (self.root / ".git" / "info" / "attributes").write_text("p/add.go filter=plus\n")
+        git(self.root, "config", "filter.plus.clean", "tr - +")
         code, out, err = self.main("--gocache", str(self.cache), entries=[
-            dict(name="a", path="p/add.go", old="a + b", new="a - b", run=["./p"]),
-            dict(name="b", path="p/x.out", old="x", new="y", run=["./p"])])
+            dict(name="a", path="p/add.go", old="a + b", new="a * b", run=["./p"]),
+            dict(name="b", path="p/add.go", old="a + b", new="a - b", run=["./p"])])
         self.assertEqual(code, 2)
         self.assertEqual(out, "a\tkilled\texit=1\tpassed=0\tfailed=TestAdd\n")
-        self.assertEqual(err, "plant: git lists no change b made to p/x.out, as for a file it "
-                              "ignores, which a restore leaves changed\n")
+        self.assertEqual(err, "plant: git lists no change b made to p/add.go, as where the file's "
+                              "attributes undo it, which a restore leaves changed\n")
         self.assert_left_clean()
 
     def main(self, *args: str, environment=None, entries=None) -> tuple[int, str, str]:
@@ -580,8 +590,24 @@ SLOWTEST = ("package {name}\n\nimport (\n\t\"testing\"\n\t\"time\"\n)\n\n"
             "\t}}\n}}\n")
 
 
-class WorkDirectoryTest(Fixture):
-    """go's work directory a run sets lies outside the tree it plants in."""
+# A test failing where go bounds its binary, naming the bound.
+LIMITTEST = ("package limit\n\nimport (\n\t\"flag\"\n\t\"testing\"\n)\n\n"
+             "func TestLimit(t *testing.T) {\n"
+             "\tif limit := flag.Lookup(\"test.timeout\").Value.String(); limit != \"0s\" {\n"
+             "\t\tt.Fatal(\"bounded at \" + limit)\n\t}\n}\n")
+
+
+class GoTest(Fixture):
+    """What go_test hands go: a work directory outside the tree a run plants in, and no bound of
+    go's own on a test binary, bar one args give."""
+
+    def test_go_bounds_a_test_binary_only_where_args_do(self):
+        # go's own limit, 10 minutes, would end a run whose --timeout is longer, naming no test.
+        tree = repository(Path(self.work.name) / "limit", {"limit/limit_test.go": LIMITTEST})
+        outcome = plant.go_test(tree, self.cache, [], ["./..."], 60.0)
+        self.assertEqual(outcome.status, 0, outcome.output.decode(errors="replace"))
+        outcome = plant.go_test(tree, self.cache, ["-timeout", "30s"], ["./..."], 60.0)
+        self.assertIn(b"bounded at 30s", outcome.output)
 
     def test_go_test_puts_its_work_directory_outside_the_tree(self):
         tree = repository(Path(self.work.name) / "w", {"w/w_test.go": WORKTEST})
@@ -1106,6 +1132,9 @@ class ReadRunTest(unittest.TestCase):
                                    "runs, no key of a mutant"),
                                   *(('[{"path": "%s", "old": "b", "new": "c"}]' % gitpath, "in .git")
                                     for gitpath in (".git", "./.git", "sub/.git/config")),
+                                  *(('[{"path": "a%sb", "old": "b", "new": "c"}]' % character,
+                                      "path holds a character that is not printable")
+                                    for character in ("\\t", "\\n", "\\u2028", "\\ud800")),
                                   *(('[{"path": "a", "old": "b", "new": "c", "name": %s}]' % name,
                                       "no non-empty string of printable")
                                     for name in ('"a\\tb"', '"a\\nb"', '"a\\rb"', '"a\\u2028b"',
@@ -1118,6 +1147,15 @@ class ReadRunTest(unittest.TestCase):
             listing.write_text('[{"path": "a", "old": "b", "new": "c"}]')
             [mutant] = plant.read_mutants(listing)
             self.assertEqual((mutant.name, mutant.run, mutant.args), ("1", ["./..."], []))
+
+    def test_a_failed_git_command_is_named_with_its_error_or_its_status(self):
+        with tempfile.TemporaryDirectory() as work:
+            git(Path(work), "init", "-q")
+            for args, error in ((("--verify",), "fatal: Needed a single revision"),
+                                (("--verify", "--quiet"), "exit 1")):
+                with self.subTest(args=args), self.assertRaises(plant.PlantError) as failed:
+                    plant.Git()(Path(work), "rev-parse", *args, "nosuchrev")
+                self.assertEqual(str(failed.exception), f"git rev-parse: {error}")
 
     def test_only_gos_own_cache_is_refused(self):
         with tempfile.TemporaryDirectory() as work:

@@ -8,22 +8,23 @@ Usage: python3.14 .claude/skills/morphic-verifying-changes/scripts/plant.py [-r 
            [--gocache DIR] [--cache-limit GIB] [--disk-floor GIB] [--no-confirm] MUTANTS
 
 MUTANTS is a JSON file holding a list of mutants, each an object with "path" (a file git tracks,
-from the repository root), "old" (text occurring exactly once in it), "new" (its replacement), and
-optionally "name" (a non-empty string of printable characters, so no tab or line break), "run" (the
-packages to test, default ["./..."]) and "args" (go test flags before the packages, such as ["-run",
-"^TestX$"]), and no other key. REV (default HEAD) is the revision the worktree holds; pass
-"$(git stash create)" for uncommitted work, with new files added first.
+from the repository root, in printable characters, so no tab or line break), "old" (text occurring
+exactly once in it), "new" (its replacement), and optionally "name" (a non-empty string of printable
+characters), "run" (the packages to test, default ["./..."]) and "args" (go test flags before the
+packages, such as ["-run", "^TestX$"]), and no other key. REV (default HEAD) is the revision the
+worktree holds; pass "$(git stash create)" for uncommitted work, with new files added first.
 
 The run is held to references/plant-worktrees.md and references/mutation.md: one worktree for the
 whole list, removed at the end; each package list's clean run first, which must pass and run a test;
-before each plant the tree is checked clean, after it the tree holds that one file changed, and the
-tree is restored whatever the run does. A TERM, HUP or INT ends the run, its go test's process group
-killed and the worktree removed; one arriving while git or a check is at work on the worktree waits
-for the next go test, or the end, and one ignored from the start, as nohup leaves a HUP, ends
-nothing. Each go test runs with -count=1 -vet=off, a GOCACHE of its own (cleaned past
---cache-limit), its work directory beside the worktree and removed after it, under --timeout, and
-stops below --disk-floor of free disk, --timeout from a millisecond to two weeks and each GiB bound
-from a byte to 8 EiB. git and go run with the caller's configuration and environment set aside, as
+before each plant the tree is checked clean, ignored files included, after it the tree holds that
+one file changed, and the tree is restored whatever the run does. A TERM, HUP or INT ends the run,
+its go test's process group killed and the worktree removed; one arriving while git or a check is at
+work on the worktree waits for the next go test, or the end, and one ignored from the start, as
+nohup leaves a HUP, ends nothing. Each go test runs with -count=1 -vet=off -timeout=0, so --timeout
+is its one bound unless args hold a -timeout, a GOCACHE of its own (cleaned past --cache-limit), its
+work directory beside the worktree and removed after it, and stops below --disk-floor of free disk,
+--timeout from a millisecond to two weeks and each GiB bound from a byte to 8 EiB. git and go run
+with the caller's configuration and environment set aside, as
 .claude/skills/morphic-curating-skills/references/scripts.md asks, bar the safe.directory values of
 the caller's system, global and command scopes, carried through so a repository its git reads is
 read. A survivor of a run narrower than ./..., by its packages or by args, is run again over ./...
@@ -200,7 +201,8 @@ def go_test(tree: Path, cache: Path, args: list[str], packages: list[str], timeo
     the signals that stop a run blocked, it lets them through only while it waits, so none falls
     between go's start and the kill. go's work directory (GOTMPDIR) is beside the tree and removed
     after each run, as a killed go test leaves its own behind."""
-    command = ["go", "test", "-count=1", "-vet=off", *args, *packages]
+    # -timeout=0 leaves timeout the one bound: go would end a test binary at 10 minutes of its own.
+    command = ["go", "test", "-count=1", "-vet=off", "-timeout=0", *args, *packages]
     scratch = tree.parent / "gotmp"
     scratch.mkdir(exist_ok=True)
     process = None
@@ -269,6 +271,9 @@ def read_mutants(path: Path) -> list[Mutant]:
                 and isinstance(args, list) and all(isinstance(a, str) for a in args)):
             raise PlantError(f"{path}: mutant {number} needs run as a non-empty list of strings "
                              "and args as a list of strings")
+        if not entry["path"].isprintable():
+            raise PlantError(f"{path}: mutant {number}'s path holds a character that is not "
+                             "printable, which its one line of output cannot take")
         name = entry.get("name", str(number))
         if not (isinstance(name, str) and name and name.isprintable()):
             raise PlantError(f"{path}: mutant {number}'s name is no non-empty string of printable "
@@ -288,8 +293,8 @@ def occurrences(text: bytes, part: bytes) -> int:
 
 
 def changed(git: Git, tree: Path) -> list[str]:
-    """Each entry git status gives for the tree, untracked files included."""
-    status = git(tree, "status", "--porcelain=v1", "-z", "--untracked-files=all")
+    """Each entry git status gives for the tree, untracked and ignored files included."""
+    status = git(tree, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored")
     return [entry for entry in status.split("\0") if entry]
 
 
@@ -356,7 +361,8 @@ class Run:
 
     def restore(self) -> None:
         self.git(self.tree, "reset", "-q", "--hard")
-        self.git(self.tree, "clean", "-qfd")
+        # -x takes what git ignores too, and -f twice a repository a test made.
+        self.git(self.tree, "clean", "-qffdx")
         if changed(self.git, self.tree):
             raise PlantError("the tree is not clean after its restore")
 
@@ -366,8 +372,8 @@ class Run:
             raise PlantError(f"the tree is not clean before {mutant.name}")
         target.write_bytes(source.replace(mutant.old.encode(), mutant.new.encode(), 1))
         if [e[3:] for e in changed(self.git, self.tree)] != [relative]:
-            raise PlantError(f"git lists no change {mutant.name} made to {relative}, as for a file "
-                             "it ignores, which a restore leaves changed")
+            raise PlantError(f"git lists no change {mutant.name} made to {relative}, as where the "
+                             "file's attributes undo it, which a restore leaves changed")
 
     def reading(self, mutant: Mutant, target: Path, source: bytes, relative: str,
                 args: list[str], packages: list[str]) -> tuple[str, list[str]]:
