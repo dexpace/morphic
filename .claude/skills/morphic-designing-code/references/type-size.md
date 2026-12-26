@@ -18,7 +18,7 @@ How a type stays under the method cap, a package splits by phase and a struct la
   other types' methods, listed 18 of 38 functions taking `nodePlacement` at #2354's `77dde745d`
   (#2473).
 - **Probe.** `python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py method-cap <dir> <Type>`
-  ends with the rule's count, a floor missing reads through a helper.
+  ends with the rule's count, a floor whose gaps the script's docstring lists.
 
 ## Shed a function from a type by giving it the narrower input it reads, and count that input
 `leave-a-type-by-a-counted-narrower-input`

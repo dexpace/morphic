@@ -27,12 +27,13 @@ plants a list, and how a run is stopped before the next restore. Reading what a 
 ## Restore a planted worktree however its runner ends
 `restore-however-the-run-ends`
 
-- **Rule.** Restore with `git -C <dir> reset -q --hard && git -C <dir> clean -qffdx`, which undoes a
-  `git mv` and takes ignored files: in Python from a `finally`, beside a `TERM` and `HUP` handler
-  that raises, as either signal unhandled skips it; in a shell by `trap '<restore>' EXIT` under
-  `bash`, as `dash` runs none on a signal. Read a command's output as bytes or with
-  `errors="replace"`. Before each plant or other probe there,
-  `git -C <dir> status --short --ignored` prints nothing, and a failed restore stops the loop.
+- **Rule.** Stop the run (`references/plant-worktrees.md#stop-a-plant-run`), then restore with
+  `git -C <dir> reset -q --hard && git -C <dir> clean -qffdx`, which undoes a `git mv` and takes
+  ignored files: in Python from a `finally`, beside a `TERM` and `HUP` handler that ignores both,
+  then raises, as either unhandled skips it; in `bash`, not `dash`, by
+  `trap 'trap "" TERM HUP; <restore>' EXIT`. Read output as bytes or with `errors="replace"`. Before
+  each plant or probe there, `git -C <dir> status --short --ignored` prints nothing, and a failed
+  restore stops the loop.
 - **Why.** A restore after the run left the plant for the next probe once `go test` timed out
   (#2519), and an ignored leftover failed the next mutant's run (#2543).
 - **Probe.** Send a runner `TERM`, and let another's command time out: after each, that `status`

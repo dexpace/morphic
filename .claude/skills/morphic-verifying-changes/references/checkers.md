@@ -32,8 +32,7 @@ own verifier and codecs are in
   `types.Universe`'s builtins, `go/token`'s operators of precedence 4 or 5.
 - **Why.** At #2559's `412615ae`, a walk for package-variable writes missed `append`, `close`, a
   sliced array and three channel operations (#2578).
-- **Probe.** Planted alone in a scratch package declaring an array and a channel, each draws one
-  write.
+- **Probe.** Planted alone in a scratch package declaring what it writes, each draws one write.
 
 ## Plant each form by each route a check follows to it
 `plant-each-form-by-each-route`

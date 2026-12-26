@@ -141,7 +141,7 @@ The matrix is each claim class with the members checked, and each closed issue w
   `: "${main:?}" && git diff --no-index --word-diff-regex='[^[:space:]]+' <(git show "${main:?}":<old file> | <range>) <(<range> <file>)`,
   the range `` awk -v k='`<key>`' 'f&&/^## /{exit} $0==k{f=1;print p} f;{p=$0}' `` for a rule,
   `sed -n '/^## <heading>$/,/^## /p'` for a keyless section and `sed -n '1,/^## /p'` for a preamble
-  or frontmatter. Below git 2.42, which compares their links, use two temporary files. An empty side
+  or frontmatter. Git before 2.42 compares their links: use two temporary files. An empty side
   misnames the section.
 - **Why.** At #2543's `1b12f68c8`, `shadowing-package-half-unheld`'s Probe words went to a rule
   added in its hunk, unmarked (#2597).

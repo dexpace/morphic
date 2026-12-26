@@ -53,7 +53,7 @@ a rate takes them from a native run, and reads a peak by
   `GODEBUG`, 7 of 9 loaded runs hit a callgrind assertion, and `barrier`'s tests failed under it
   beside a total (#2543).
 - **Probe.** `go test -c -o plan.test .` run in `emitters/plan` at `3146099`,
-  `-test.run '^TestBuild_RoutesAUnionsDiscriminator$'` collected 29.63 to 29.94 M over three
+  `-test.run '^TestBuild_RoutesAUnionsDiscriminator$'` collected 29.63 to 29.95 M over four
   sessions and `-test.run '^$'` 6.18 to 6.32 M.
 
 ## A `/usr/bin/time` instruction count stops at the timed process
