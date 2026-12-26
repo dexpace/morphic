@@ -234,7 +234,7 @@ says nothing. These rules decide whether the answer means anything.
 ## A change to the command line needs an argv differential
 `argv-differential`
 
-- **Rule.** `scripts/sweep.py` runs only `compile`, with one set of flags on both builds, so it
+- **Rule.** `scripts/sweep.py` runs only `compile`, with the same `--` flags on both builds, so it
   cannot see a change to argument parsing, help or another subcommand. For a change under
   `cmd/morphic`, run both builds over every spelling `docs/cli.md` documents and each misuse class (no operand, an
   unknown flag, conflicting flags, a stray `--`, a one-dash long flag), and read stdout, stderr and

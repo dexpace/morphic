@@ -23,9 +23,14 @@ COMMITTER = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM
              "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
              "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
 
+# What a stub answers compile --help with: that it takes the limit flag, as a build of today does.
+HELP = """if "--help" in sys.argv:
+    sys.exit(print("--diagnostics-per-code-limit count"))
+"""
 # A stub for cmd/morphic: prints IR naming its side, and differs or hangs where told to.
 FAKE = """#!{python}
 import sys, time
+""" + HELP + """\
 spec = open(sys.argv[-1]).read()
 if "{side}" == "head" and "slow" in spec:
     time.sleep(30)
@@ -360,6 +365,7 @@ class SweepTest(unittest.TestCase):
 # the head write nothing, and "failed" has neither side write a document.
 STAMPED = """#!{python}
 import sys
+""" + HELP + """\
 spec = open(sys.argv[-1]).read()
 head = "{version}" != "0.1.0"
 if "failed" in spec or ("gone" in spec and head):
@@ -373,17 +379,22 @@ else:
 """
 
 
-# A stub for cmd/morphic writing findings as its text does: at most three of one code unless
-# --diagnostics-per-code-limit says otherwise, and refusing a limit beside the JSON report. The two
-# sides differ only at their fourth finding.
+# A stub for cmd/morphic writing findings as its text does: at most three of one code unless the
+# limit flag its help lists says otherwise, or every one where it lists none, refusing a limit flag
+# it does not list and one beside the JSON report. The two sides differ only at their last finding.
 FINDINGS = """#!{python}
 import json, sys
 args = [part for arg in sys.argv[1:] for part in arg.split("=", 1)]
+if "--help" in args:
+    print("      {flag} count   write this many findings of a code; {flag}, 0 for every one")
+    sys.exit(0)
+if any(arg.startswith("--diag") and arg.endswith("-limit") and arg != "{flag}" for arg in args):
+    sys.exit(2)
 findings = ["A", "B", "C", "{last}"]
 def value(flag, default):
     return args[args.index(flag) + 1] if flag in args else default
-fmt, limit = value("--diagnostics-format", "text"), int(value("--diagnostics-per-code-limit", 3))
-if fmt == "json" and "--diagnostics-per-code-limit" in args:
+fmt, limit = value("--diagnostics-format", "text"), int(value("{flag}", 3 if "{flag}" else 0))
+if fmt == "json" and "{flag}" in args:
     sys.exit(2)
 print("{{}}")
 if fmt == "json":
@@ -402,15 +413,40 @@ class FindingsTest(unittest.TestCase):
         self.root = Path(self.dir.name)
         self.spec = self.root / "s.yaml"
         self.spec.write_text("openapi: 3.1.0\n")
-        self.bins = []
-        for side, last in (("base", "D"), ("head", "E")):
-            b = self.root / side
-            b.write_text(FINDINGS.format(python=sys.executable, last=last))
-            b.chmod(0o755)
-            self.bins.append(b)
+        self.bins = [self.build("base", "D"), self.build("head", "E")]
 
     def tearDown(self):
         self.dir.cleanup()
+
+    def build(self, side, last, flag="--diagnostics-per-code-limit"):
+        """A build whose fourth finding is last and whose help lists flag."""
+        b = self.root / side
+        b.write_text(FINDINGS.format(python=sys.executable, last=last, flag=flag))
+        b.chmod(0o755)
+        return b
+
+    def test_a_base_older_than_the_limit_flag_is_compared_whole(self):
+        # A build of 87fe1c6e to a22fdf93's parent takes the flag by an older name, and an earlier
+        # one takes none and writes every finding: each compares with head's four, and stderr says
+        # once which side runs without the flag.
+        for flag, why in (("--diag-limit", "with --diag-limit, its older name"),
+                          ("", "with no limit")):
+            for last, what in (("E", ""), ("D", "diagnostics")):
+                with self.subTest(flag=flag, last=last):
+                    base, error = self.build("base", last, flag), io.StringIO()
+                    with redirect_stderr(error):
+                        results = sweep.compare(base, self.bins[1], [self.spec] * 2,
+                                                self.root / "out", [], 20, 1)
+                    self.assertEqual([(r.codes, r.what) for r in results], [((0, 0), what)] * 2)
+                    [notice] = error.getvalue().splitlines()
+                    self.assertTrue(notice.startswith("sweep: base's compile lists no "
+                                                      "--diagnostics-per-code-limit, so it runs "
+                                                      + why), notice)
+        # The JSON report takes no limit, so a build with none to give it is as good as another.
+        json, error = ["--diagnostics-format=json"], io.StringIO()
+        with redirect_stderr(error):
+            self.assertEqual(sweep.every_finding("base", base, self.spec, json, 20), json)
+        self.assertEqual(error.getvalue(), "")
 
     def test_findings_differing_past_a_codes_third_are_a_difference(self):
         for flags in ([], ["--min-severity", "info"], ["--diagnostics-format", "text"],
@@ -427,6 +463,10 @@ class FindingsTest(unittest.TestCase):
                  (["--diagnostics-format=text"], ["--diagnostics-format=text", *limit]),
                  (["--diagnostics-format", "json", "--diagnostics-format", "text"],
                   ["--diagnostics-format", "json", "--diagnostics-format", "text", *limit]),
+                 (["--diagnostics-format=json", "--diagnostics-format=text"],
+                  ["--diagnostics-format=json", "--diagnostics-format=text", *limit]),
+                 (["--diagnostics-format=text", "--diagnostics-format=json"],
+                  ["--diagnostics-format=text", "--diagnostics-format=json"]),
                  (["--diagnostics-format", "json"], ["--diagnostics-format", "json"]),
                  (["--diagnostics-format=json"], ["--diagnostics-format=json"]),
                  (["--diagnostics-format"], ["--diagnostics-format", *limit]),
@@ -434,7 +474,8 @@ class FindingsTest(unittest.TestCase):
                  (["--diagnostics-per-code-limit=5"], ["--diagnostics-per-code-limit=5"])]
         for flags, want in cases:
             with self.subTest(flags=flags):
-                self.assertEqual(sweep.every_finding(flags), want)
+                self.assertEqual(
+                    sweep.every_finding("head", self.bins[1], self.spec, flags, 20), want)
 
 
 class StampTest(unittest.TestCase):
@@ -745,6 +786,16 @@ class MainTest(unittest.TestCase):
                 code, out = self.sweep(FAILING_GO, *argv)
                 self.assertEqual(code, 2, out)
                 self.assertNotIn("Traceback", out)
+
+    def test_gits_error_over_the_bases_tree_is_printed_as_text(self):
+        (self.root / "marker.txt").write_text("at-base\n")
+        self.git("add", "marker.txt")
+        self.commit("add marker")
+        tree = self.git("rev-parse", "HEAD^{tree}")
+        (self.root / ".git" / "objects" / tree[:2] / tree[2:]).unlink()
+        code, out = self.sweep(BUILDING_GO, "-b", "HEAD", str(self.specs))
+        self.assertEqual(code, 2, out)
+        self.assertEqual(out.splitlines()[-1], "sweep: fatal: not a tree object")
 
     def test_a_base_a_partial_clone_lacks_is_fetched_with_the_callers_settings(self):
         # The caller's own configuration alone leads to the clone's remote, as a credential helper
