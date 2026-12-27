@@ -32,5 +32,5 @@ func TestRenderPathSegment_CostIsLinearInTheWords(t *testing.T) {
 			require.NoError(t, err)
 		})
 	}
-	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+	costtest.AssertLinearScaling(t, sizes, counts, "bytes allocated")
 }

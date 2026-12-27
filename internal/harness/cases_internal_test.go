@@ -30,7 +30,7 @@ func (f fake) Write(at []int) (CaseDocument, bool) {
 	if f.write != nil {
 		return f.write(at)
 	}
-	return CaseDocument{Sources: []compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.Tiny)}}}, true
+	return CaseDocument{Sources: []compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.OpenAPI31Ping)}}}, true
 }
 
 // coreAxis returns an axis of core values named as given.
@@ -47,12 +47,12 @@ func product223() []Axis {
 	return []Axis{coreAxis("a", "a0", "a1"), coreAxis("b", "b0", "b1"), coreAxis("c", "c0", "c1", "c2")}
 }
 
-// withAsked makes CheckCase ask oracles for the rest of the test.
-func withAsked(t *testing.T, oracles ...func(context.Context, *shard, []int, CaseDocument) Verdict) {
+// withCaseChecks makes CheckCase run oracles for the rest of the test.
+func withCaseChecks(t *testing.T, oracles ...func(context.Context, *shard, []int, CaseDocument) OracleResult) {
 	t.Helper()
-	orig := asked
-	t.Cleanup(func() { asked = orig })
-	asked = oracles
+	orig := caseChecks
+	t.Cleanup(func() { caseChecks = orig })
+	caseChecks = oracles
 }
 
 // TestCoordinates_InvertIndexOf pins the index space over a 2x3x2 product:
@@ -77,8 +77,8 @@ func TestCoordinates_InvertIndexOf(t *testing.T) {
 
 func TestProject_ReplacesEachValueByItsLike(t *testing.T) {
 	axes := []Axis{
-		{Name: "v", Values: []Value{{Name: "3.0"}, {Name: "3.1"}, {Name: "3.2", Like: "3.1"}}},
-		{Name: "s", Values: []Value{{Name: "none"}, {Name: "type", Like: "none"}}},
+		{Name: "v", Values: []Value{{Name: "3.0"}, {Name: "3.1"}, {Name: "3.2", CoreEquivalent: "3.1"}}},
+		{Name: "s", Values: []Value{{Name: "none"}, {Name: "type", CoreEquivalent: "none"}}},
 	}
 	assert.Equal(t, []int{1, 0}, project(axes, []int{2, 1}))
 	assert.Equal(t, []int{0, 0}, project(axes, []int{0, 0}))
@@ -96,14 +96,14 @@ func TestCheckCases_AShardCompilesEachCaseOnce(t *testing.T) {
 		return soundDoc(), nil, nil
 	})
 	most := 0
-	withAsked(t, func(ctx context.Context, shardValue *shard, at []int, _ CaseDocument) Verdict {
+	withCaseChecks(t, func(ctx context.Context, cache *shard, at []int, _ CaseDocument) OracleResult {
 		for _, c := range [][]int{at, {at[0], at[1], 0}} {
-			got, ok := shardValue.compile(ctx, c)
+			got, ok := cache.compile(ctx, c)
 			require.True(t, ok)
 			require.NoError(t, got.err)
 			assert.NotNil(t, got.doc)
 		}
-		most = max(most, len(shardValue.kept))
+		most = max(most, len(cache.kept))
 		return passed(OracleSpelling)
 	})
 
@@ -116,27 +116,27 @@ func TestCheckCases_AShardCompilesEachCaseOnce(t *testing.T) {
 }
 
 func TestShardCompile_ACaseWritingNothingOrOutsideTheProduct(t *testing.T) {
-	fakeValue := fake{axes: product223(), write: func(at []int) (CaseDocument, bool) { return CaseDocument{}, at[2] != 1 }}
-	shard := newShard(fakeValue, fakeValue.axes, []int{0, 0, 0})
+	stub := fake{axes: product223(), write: func(at []int) (CaseDocument, bool) { return CaseDocument{}, at[2] != 1 }}
+	cache := newShard(stub, stub.axes, []int{0, 0, 0})
 
-	_, ok := shard.compile(t.Context(), []int{0, 0, 1})
+	_, ok := cache.compile(t.Context(), []int{0, 0, 1})
 	assert.False(t, ok, "the case writes nothing")
 
-	got, ok := shard.compile(t.Context(), []int{0, 0, 3})
+	got, ok := cache.compile(t.Context(), []int{0, 0, 3})
 	require.True(t, ok)
 	require.Error(t, got.err)
 	assert.Contains(t, got.err.Error(), "case [0 0 3] is outside the product")
-	assert.Empty(t, shard.kept)
+	assert.Empty(t, cache.kept)
 }
 
-// TestCheckCase_AnOraclesFindingIsTheOutcome pins how a case's verdicts make
-// its Result: an oracle's finding is the outcome, and an oracle with no entry
-// declines for want of a neighbour.
+// TestCheckCase_AnOraclesFindingIsTheOutcome pins how a case's oracle results
+// make its Result: an oracle's failure is the outcome, and an oracle with no
+// entry skips for want of a neighbour.
 func TestCheckCase_AnOraclesFindingIsTheOutcome(t *testing.T) {
-	withAsked(t,
-		func(context.Context, *shard, []int, CaseDocument) Verdict { return passed(OracleSpelling) },
-		func(context.Context, *shard, []int, CaseDocument) Verdict {
-			return found(OraclePresence, "changes nothing")
+	withCaseChecks(t,
+		func(context.Context, *shard, []int, CaseDocument) OracleResult { return passed(OracleSpelling) },
+		func(context.Context, *shard, []int, CaseDocument) OracleResult {
+			return failed(OraclePresence, "changes nothing")
 		},
 	)
 
@@ -144,27 +144,27 @@ func TestCheckCase_AnOraclesFindingIsTheOutcome(t *testing.T) {
 	require.True(t, ok)
 
 	assert.Equal(t, Result{
-		Spec: "a1/b0/c2", Like: "a1/b0/c2", Outcome: OutcomeNotCarried, Detail: "changes nothing",
-		Verdicts: []Verdict{
-			passed(OracleSpelling), found(OraclePresence, "changes nothing"), declined(OracleInstance, DeclineNoInstance),
+		Spec: "a1/b0/c2", CoreEquivalent: "a1/b0/c2", Outcome: OutcomeNotCarried, Detail: "changes nothing",
+		OracleResults: []OracleResult{
+			passed(OracleSpelling), failed(OraclePresence, "changes nothing"), skipped(OracleInstance, SkipNoInstance),
 		},
 	}, result)
 }
 
-// TestCheckCase_APanicIsAPanicOutcome pins the barrier around a case: a panic
-// in Write or in an oracle is the outcome, a verdict given before it is kept,
-// and the oracles not yet asked decline as not reached.
+// TestCheckCase_APanicIsAPanicOutcome pins panic recovery around a case: a
+// panic in Write or in an oracle is the outcome, an oracle result given before
+// it is kept, and the oracles not yet run skip as not reached.
 func TestCheckCase_APanicIsAPanicOutcome(t *testing.T) {
-	boom := func(context.Context, *shard, []int, CaseDocument) Verdict { panic("oracle exploded") }
-	withAsked(t, func(context.Context, *shard, []int, CaseDocument) Verdict { return passed(OracleSpelling) }, boom)
+	boom := func(context.Context, *shard, []int, CaseDocument) OracleResult { panic("oracle exploded") }
+	withCaseChecks(t, func(context.Context, *shard, []int, CaseDocument) OracleResult { return passed(OracleSpelling) }, boom)
 
 	result, ok := CheckCase(t.Context(), fake{axes: product223()}, []int{0, 0, 0})
 	require.True(t, ok)
 	assert.Equal(t, OutcomePanic, result.Outcome)
 	assert.Contains(t, result.Detail, "oracle exploded")
-	assert.Equal(t, []Verdict{
-		passed(OracleSpelling), declined(OraclePresence, DeclineNotReached), declined(OracleInstance, DeclineNotReached),
-	}, result.Verdicts)
+	assert.Equal(t, []OracleResult{
+		passed(OracleSpelling), skipped(OraclePresence, SkipNotReached), skipped(OracleInstance, SkipNotReached),
+	}, result.OracleResults)
 
 	panicky := fake{axes: product223(), write: func([]int) (CaseDocument, bool) { panic(errors.New("write exploded")) }}
 	result, ok = CheckCase(t.Context(), panicky, []int{0, 0, 0})

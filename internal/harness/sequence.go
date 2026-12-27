@@ -28,20 +28,20 @@ type permutation struct{ written, moved sequences }
 // what an alias or a reference names. An alias carried above its anchor is
 // moved back (hoistAnchors). It declines as reverseMappings does, bar a
 // repeated key, and where it reverses nothing.
-func reverseSequences(src []byte) ([]byte, permutation, Decline) {
+func reverseSequences(src []byte) ([]byte, permutation, SkipReason) {
 	docs, why := parseStream(src)
 	if why != "" {
 		return nil, permutation{}, why
 	}
-	sequenceWalkValue := sequenceWalk{pointed: map[string]bool{}, written: map[string]int{}}
+	walker := sequenceWalk{pointed: map[string]bool{}, written: map[string]int{}}
 	for _, doc := range docs {
-		if why := sequenceWalkValue.walk(doc, asKeywords, 0); why != "" {
+		if why := walker.walk(doc, asKeywords, 0); why != "" {
 			return nil, permutation{}, why
 		}
 	}
-	perm := sequenceWalkValue.reverse()
+	perm := walker.reverse()
 	if len(perm.written) == 0 {
-		return nil, permutation{}, DeclineNothingToPermute
+		return nil, permutation{}, SkipNothingToPermute
 	}
 	for _, doc := range docs {
 		if why := hoistAnchors(doc); why != "" {
@@ -50,10 +50,10 @@ func reverseSequences(src []byte) ([]byte, permutation, Decline) {
 	}
 	out, err := encodeYAML(docs)
 	if err != nil {
-		return nil, permutation{}, DeclineUnencodable
+		return nil, permutation{}, SkipUnencodable
 	}
 	if _, why := parseStream(out); why != "" {
-		return nil, permutation{}, DeclinePermutationUnparsable
+		return nil, permutation{}, SkipPermutationUnparsable
 	}
 	return out, perm, ""
 }
@@ -89,12 +89,12 @@ type sequenceWalk struct {
 // reversed sequences sit. Element i of a reversed sequence of length n is
 // element n-1-i of the permuted source, which moves a nested one. A pointer
 // the stream writes an allOf or required key at more than once, a key written
-// twice or a path two documents both write, is held whatever the other writes
-// there: what the IR says at it names one of them, not which.
+// twice or a path two documents both write, is left in place whatever the
+// other writes there: what the IR says at it names one of them, not which.
 func (w *sequenceWalk) reverse() permutation {
 	perm := permutation{written: sequences{}, moved: sequences{}}
 	for _, candidate := range w.candidates {
-		if w.written[candidate.pointer] == 1 && !w.held(candidate.pointer) {
+		if w.written[candidate.pointer] == 1 && !w.isReferenced(candidate.pointer) {
 			perm.written[candidate.pointer] = len(candidate.node.Content)
 		}
 	}
@@ -114,9 +114,9 @@ func (w *sequenceWalk) reverse() permutation {
 // (point) and each candidate. An anchored node is read as data, since an
 // alias names it in either order, and an alias is not entered: the node it
 // names is visited where it is written.
-func (w *sequenceWalk) walk(node *yaml.Node, mode reading, depth int) Decline {
+func (w *sequenceWalk) walk(node *yaml.Node, mode reading, depth int) SkipReason {
 	if depth > maxReverseDepth {
-		return DeclineTooDeep
+		return SkipTooDeep
 	}
 	if node.Anchor != "" {
 		mode = asData
@@ -139,7 +139,7 @@ func (w *sequenceWalk) walk(node *yaml.Node, mode reading, depth int) Decline {
 // requirement of a security list, since a scheme may be called required; an
 // allOf or required sequence of two or more is a candidate. A names mapping's
 // values are read as keywords, whatever their keys.
-func (w *sequenceWalk) mapping(node *yaml.Node, mode reading, depth int) Decline {
+func (w *sequenceWalk) mapping(node *yaml.Node, mode reading, depth int) SkipReason {
 	for i := 0; i+1 < len(node.Content); i += 2 {
 		key, value := node.Content[i], node.Content[i+1]
 		if key.Kind == yaml.ScalarNode {
@@ -183,7 +183,7 @@ func valueReading(mode reading, k string, node *yaml.Node) reading {
 
 // sequence visits each entry of a sequence, read as the sequence is, or a
 // document's root, which adds no token to the pointer.
-func (w *sequenceWalk) sequence(node *yaml.Node, mode reading, depth int) Decline {
+func (w *sequenceWalk) sequence(node *yaml.Node, mode reading, depth int) SkipReason {
 	for i, entry := range node.Content {
 		mark := len(w.pointer)
 		if node.Kind == yaml.SequenceNode {
@@ -223,10 +223,10 @@ func decimal(token string) bool {
 	return token != "" && strings.Trim(token, "0123456789") == ""
 }
 
-// held reports whether a scalar points into the sequence at pointer: a
+// isReferenced reports whether a scalar points into the sequence at pointer: a
 // recorded prefix equals it, or is a suffix of it at a token boundary, as a
 // pointer relative to an embedded resource is.
-func (w *sequenceWalk) held(pointer string) bool {
+func (w *sequenceWalk) isReferenced(pointer string) bool {
 	for i := range len(pointer) {
 		if pointer[i] == '/' && w.pointed[pointer[i:]] {
 			return true

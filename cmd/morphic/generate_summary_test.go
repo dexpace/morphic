@@ -26,7 +26,7 @@ import (
 func TestGenerate_SaysARootItLeftAsItWas(t *testing.T) {
 	generation := map[string]string{"index.ts": "export {};\n"}
 	registering(t, writingTarget("go", goFiles), changingTarget("ts", &generation))
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	project, directory := projectWith(t, "go", "ts")
 	code, _, stderr := generate(t.Context(), spec, "--project", project)
 	require.Equal(t, 0, code, stderr)
@@ -51,7 +51,7 @@ func TestGenerate_SaysARootItLeftAsItWas(t *testing.T) {
 // escape, which the project admits, is quoted as the findings quote it.
 func TestGenerate_QuotesTheRootItSummarizes(t *testing.T) {
 	registering(t, writingTarget("go", goFiles))
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	directory, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	root := filepath.Join(directory, "x\x1b[2Jy\nz")

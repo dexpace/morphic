@@ -69,7 +69,7 @@ func TestDiscriminatorValue_ClimbsAHierarchyLinearly(t *testing.T) {
 				openapitest.RequireNoErrorDiags(t, diags)
 				counts[i] = counted
 			}
-			costtest.AssertMarginalGrowth(t, sizes, counts, "discriminator ancestor climb steps")
+			costtest.AssertLinearScaling(t, sizes, counts, "discriminator ancestor climb steps")
 		})
 	}
 }

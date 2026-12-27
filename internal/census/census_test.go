@@ -39,11 +39,11 @@ func facts(t *testing.T, report string) map[string]string {
 	return out
 }
 
-// counted returns what a census of the fixture's universe reports after
+// counted returns what a census of the fixture's schema reports after
 // counting each root.
 func counted(t *testing.T, roots ...*fixture.Root) map[string]string {
 	t.Helper()
-	factCensus := census.New(fixtureUniverse(t))
+	factCensus := census.New(fixtureSchema(t))
 	for _, root := range roots {
 		require.NoError(t, factCensus.AddAny(root))
 	}
@@ -175,24 +175,24 @@ func TestCensus_CountsATypeOfAnotherPackageAsNoFact(t *testing.T) {
 
 func TestCensus_RefusesAValueItsDeclarationsDoNotDescribe(t *testing.T) {
 	t.Parallel()
-	universe := fixtureUniverse(t)
+	schema := fixtureSchema(t)
 	for _, tc := range []struct {
-		name     string
-		universe census.Universe
-		root     fixture.Root
-		want     string
+		name   string
+		schema census.IRCoverageSchema
+		root   fixture.Root
+		want   string
 	}{
-		{"a struct with no declaration", universe.WithoutStruct("Leaf"), fixture.Root{}, "struct fixture.Leaf"},
-		{"a struct with another number of fields", universe.WithFields("Leaf", "Label", "Extra"), fixture.Root{},
+		{"a struct with no declaration", schema.WithoutStruct("Leaf"), fixture.Root{}, "struct fixture.Leaf"},
+		{"a struct with another number of fields", schema.WithFields("Leaf", "Label", "Extra"), fixture.Root{},
 			"struct fixture.Leaf"},
-		{"a field under another name", universe.WithFields("Leaf", "Text"), fixture.Root{},
+		{"a field under another name", schema.WithFields("Leaf", "Text"), fixture.Root{},
 			"field 0 of fixture.Leaf is Label, declared as Text"},
-		{"a variant the sum does not declare", universe.WithoutVariant("Shape", "Circle", true),
+		{"a variant the sum does not declare", schema.WithoutVariant("Shape", "Circle", true),
 			fixture.Root{Sum: &fixture.Circle{}}, "fixture.Shape holds *fixture.Circle"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			factCensus := census.New(tc.universe)
+			factCensus := census.New(tc.schema)
 			err := factCensus.AddAny(&tc.root)
 			require.ErrorIs(t, err, census.ErrNoDeclaration)
 			assert.Contains(t, err.Error(), tc.want)
@@ -208,7 +208,7 @@ func TestCensus_StopsAtTheFirstValueItCannotCount(t *testing.T) {
 	t.Parallel()
 	// The variant check fails at Sum, before the walk reaches Shapes, whose
 	// Square would otherwise be counted.
-	factCensus := census.New(fixtureUniverse(t).WithoutVariant("Shape", "Circle", true))
+	factCensus := census.New(fixtureSchema(t).WithoutVariant("Shape", "Circle", true))
 	err := factCensus.AddAny(&fixture.Root{Sum: &fixture.Circle{}, Shapes: []fixture.Shape{&fixture.Circle{}}})
 	require.ErrorIs(t, err, census.ErrNoDeclaration)
 	assert.Equal(t, 1, strings.Count(err.Error(), "holds"), "one error, the first: %v", err)
@@ -228,9 +228,9 @@ func TestCensus_CountsDocumentsAndInstancesApart(t *testing.T) {
 
 func TestCensus_CountsRunsThatLoweredToNoDocument(t *testing.T) {
 	t.Parallel()
-	factCensus := census.New(fixtureUniverse(t))
-	factCensus.NoDocument()
-	factCensus.NoDocument()
+	factCensus := census.New(fixtureSchema(t))
+	factCensus.RecordNoDocument()
+	factCensus.RecordNoDocument()
 	require.NoError(t, factCensus.AddAny(&fixture.Root{}))
 
 	got := facts(t, factCensus.Report())
@@ -240,19 +240,19 @@ func TestCensus_CountsRunsThatLoweredToNoDocument(t *testing.T) {
 
 func TestCensus_RefusesANilDocument(t *testing.T) {
 	t.Parallel()
-	universeValue, err := universe()
+	schema, err := irSchema()
 	require.NoError(t, err)
-	factCensus := census.New(universeValue)
+	factCensus := census.New(schema)
 	require.ErrorIs(t, factCensus.Add(nil), census.ErrNilDocument)
 	assert.Equal(t, "0", facts(t, factCensus.Report())["documents"], "a refused document is not counted")
 }
 
-func TestCensus_OfTheZeroUniverseCountsNoFact(t *testing.T) {
+func TestCensus_OfTheZeroSchemaCountsNoFact(t *testing.T) {
 	t.Parallel()
-	factCensus := census.New(census.Universe{})
+	factCensus := census.New(census.IRCoverageSchema{})
 	require.NoError(t, factCensus.AddAny(&fixture.Root{Name: "n", Sum: &fixture.Circle{}}))
 	require.NoError(t, factCensus.AddAny(&struct{ V any }{V: struct{ W string }{W: "w"}}),
-		"a value of no package is no fact of the zero universe either")
+		"a value of no package is no fact of the zero schema either")
 
 	assert.Equal(t, "documents 2\nno-document 0\ntruncated 0\n", factCensus.Report())
 }
@@ -269,12 +269,12 @@ func docOf(nodes ...ir.TypeDef) *ir.Document {
 	return &ir.Document{Types: reg}
 }
 
-// irCensus returns an empty census of the IR's universe.
+// irCensus returns an empty census of the IR's coverage schema.
 func irCensus(t *testing.T) *census.Census {
 	t.Helper()
-	universeValue, err := universe()
+	schema, err := irSchema()
 	require.NoError(t, err)
-	return census.New(universeValue)
+	return census.New(schema)
 }
 
 func TestCensus_CountsTheKindOfEveryTypeDefTheIRDeclares(t *testing.T) {

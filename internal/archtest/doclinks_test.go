@@ -22,7 +22,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/internal/keydoc"
+	"github.com/dexpace/morphic/internal/repodoc"
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
@@ -73,7 +73,7 @@ func TestDocuments_LinksResolve(t *testing.T) {
 }
 
 // linkProblems reports each broken link and document citation in the
-// keydoc.DocumentTrees under root, and counts the links it read. Under
+// repodoc.TrackedTrees under root, and counts the links it read. Under
 // testdata it reads a YAML comment alone, since a conformance spec cites the
 // rule it witnesses.
 func linkProblems(root string) ([]string, int, error) {
@@ -81,7 +81,7 @@ func linkProblems(root string) ([]string, int, error) {
 	links := 0
 	headings := headingIndex{}
 	visit := func(path string) error {
-		rel := keydoc.Rel(root, path)
+		rel := repodoc.Rel(root, path)
 		var found []string
 		var err error
 		switch ext := filepath.Ext(path); {
@@ -98,7 +98,7 @@ func linkProblems(root string) ([]string, int, error) {
 		problems = append(problems, found...)
 		return err
 	}
-	if err := keydoc.WalkDocuments(root, visit); err != nil {
+	if err := repodoc.WalkRepoFiles(root, visit); err != nil {
 		return nil, 0, err
 	}
 	return problems, links, nil
@@ -218,7 +218,7 @@ func goCitationProblems(root, path, rel string, headings headingIndex) ([]string
 // commentCitationProblems reports each broken citation in a comment of the Go
 // or YAML file at path.
 func commentCitationProblems(root, path, rel string, headings headingIndex) ([]string, error) {
-	comments, err := keydoc.Comments(path)
+	comments, err := repodoc.Comments(path)
 	if err != nil {
 		return nil, err
 	}
@@ -412,7 +412,7 @@ func TestLinkProblems_ReportsALinkThatResolvesToNothing(t *testing.T) {
 	}, "\n"))
 	writeDocFile(t, filepath.Join(root, "x", "testdata", "fixture.md"), "[unread](absent.md)\n")
 	writeDocFile(t, filepath.Join(root, ".hidden", "h.md"), "[unread](absent.md)\n")
-	writeDocFile(t, filepath.Join(root, filepath.FromSlash(keydoc.SkillsTree), "s", "SKILL.md"),
+	writeDocFile(t, filepath.Join(root, filepath.FromSlash(repodoc.SkillsTree), "s", "SKILL.md"),
 		"[gone](absent.md) [file](../../../docs/target.md#the-rule), `docs/target.md#absent`.\n")
 	writeDocFile(t, filepath.Join(root, "a", "a.go"), "// Package a follows docs/target.md and docs/gone.md.\n"+
 		"package a\n\n/* A block cites docs/also/gone.md. */\nconst s = \"docs/string.md\"\n\n"+
@@ -446,8 +446,8 @@ func TestLinkProblems_ReportsALinkThatResolvesToNothing(t *testing.T) {
 		`docs/sketch.md:2 cites docs/gone.md, which names no file`,
 		`x/testdata/spec.yaml:1 cites docs/target.md#absent, whose file has no such heading`,
 		`x/testdata/spec.yml:1 cites docs/target.md#absent, whose file has no such heading`,
-		keydoc.SkillsTree + `/s/SKILL.md:1 cites docs/target.md#absent, whose file has no such heading`,
-		keydoc.SkillsTree + `/s/SKILL.md:1 links "absent.md", which names no file`,
+		repodoc.SkillsTree + `/s/SKILL.md:1 cites docs/target.md#absent, whose file has no such heading`,
+		repodoc.SkillsTree + `/s/SKILL.md:1 links "absent.md", which names no file`,
 	}, problems)
 
 	_, _, err = linkProblems(filepath.Join(root, "absent"))

@@ -381,10 +381,10 @@ func TestRun_GeneratesTheTargetsItNamesInKeyOrder(t *testing.T) {
 	experimental.Capabilities.Lifecycle = emitters.LifecycleExperimental
 	runner := generatingEngine(t, recorded.fake("b"), recorded.fake("a"), experimental)
 	report := []ir.Diagnostic{behind(project.CodeConfigOutdated), behind(plan.CodePolicyOutdated)}
-	compiled, err := runner.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{})
+	compiled, err := runner.Run(t.Context(), writeSpec(t, testspec.OpenAPI31Ping), engine.RunOptions{})
 	require.NoError(t, err)
 
-	result, err := runner.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{
+	result, err := runner.Run(t.Context(), writeSpec(t, testspec.OpenAPI31Ping), engine.RunOptions{
 		Project: projectOf(t, "a", "b", "c", "d"), ProjectDiagnostics: report, Targets: []emitters.TargetKey{"c", "b", "a"},
 	})
 	require.NoError(t, err)
@@ -528,7 +528,7 @@ func TestRun_NamingNoTargetIsTheCompileItWas(t *testing.T) {
 	t.Parallel()
 	var recorded generated
 	runner := generatingEngine(t, recorded.fake("a"))
-	spec := writeSpec(t, testspec.Tiny)
+	spec := writeSpec(t, testspec.OpenAPI31Ping)
 	plain, err := runner.Run(t.Context(), spec, engine.RunOptions{})
 	require.NoError(t, err)
 
@@ -543,14 +543,14 @@ func TestRun_NamingNoTargetIsTheCompileItWas(t *testing.T) {
 func TestRun_EveryEntryPointGenerates(t *testing.T) {
 	t.Parallel()
 	options := engine.RunOptions{Project: projectOf(t, "a"), Targets: []emitters.TargetKey{"a"}}
-	spec := writeSpec(t, testspec.Tiny)
+	spec := writeSpec(t, testspec.OpenAPI31Ping)
 	runs := map[string]func(runner *engine.Engine) (*engine.Result, error){
 		"Run": func(runner *engine.Engine) (*engine.Result, error) { return runner.Run(t.Context(), spec, options) },
 		"RunSpec": func(runner *engine.Engine) (*engine.Result, error) {
-			return runner.RunOverlay(t.Context(), compilers.Source{Path: spec, Data: []byte(testspec.Tiny)}, options)
+			return runner.RunOverlay(t.Context(), compilers.Source{Path: spec, Data: []byte(testspec.OpenAPI31Ping)}, options)
 		},
 		"RunSources": func(runner *engine.Engine) (*engine.Result, error) {
-			return runner.RunMemorySources(t.Context(), []compilers.Source{{Path: spec, Data: []byte(testspec.Tiny)}}, options)
+			return runner.RunMemorySources(t.Context(), []compilers.Source{{Path: spec, Data: []byte(testspec.OpenAPI31Ping)}}, options)
 		},
 		"RunDocument": func(runner *engine.Engine) (*engine.Result, error) {
 			return runner.RunDocument(t.Context(), &ir.Document{IRVersion: ir.IRVersion}, options)

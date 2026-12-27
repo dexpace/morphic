@@ -14,18 +14,19 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// parsePlant parses src as the file name, which a plant is written in.
-func parsePlant(t *testing.T, fset *token.FileSet, name, src string, mode parser.Mode) *ast.File {
+// parseSyntheticFile parses src as the file name for an in-memory test fixture.
+func parseSyntheticFile(t *testing.T, fset *token.FileSet, name, src string, mode parser.Mode) *ast.File {
 	t.Helper()
 	f, err := parser.ParseFile(fset, name, src, mode)
 	require.NoError(t, err)
 	return f
 }
 
-// typeCheckPlant type-checks files as the package path, reading what each
-// imports from imported and then from fallback, where there is one, and fails
-// the test where they cannot: a plant that does not type-check proves nothing.
-func typeCheckPlant(t *testing.T, fset *token.FileSet, path string, files []*ast.File, info *types.Info,
+// typeCheckSyntheticPackage type-checks files as the package path, reading what
+// each imports from imported and then from fallback, where there is one, and
+// fails the test where they cannot: a fixture that does not type-check proves
+// nothing.
+func typeCheckSyntheticPackage(t *testing.T, fset *token.FileSet, path string, files []*ast.File, info *types.Info,
 	imported map[string]*types.Package, fallback types.Importer,
 ) *types.Package {
 	t.Helper()
@@ -36,9 +37,9 @@ func typeCheckPlant(t *testing.T, fset *token.FileSet, path string, files []*ast
 		if fallback != nil {
 			return fallback.Import(imports)
 		}
-		return nil, fmt.Errorf("%s imports %s, which is not planted before it", path, imports)
+		return nil, fmt.Errorf("%s imports %s, which is not built before it", path, imports)
 	})}
 	pkg, err := conf.Check(path, fset, files, info)
-	require.NoError(t, err, "the plant must type-check, or it proves nothing")
+	require.NoError(t, err, "the synthetic package must type-check, or it proves nothing")
 	return pkg
 }

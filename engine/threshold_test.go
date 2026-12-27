@@ -160,7 +160,7 @@ func TestEngine_RunWithoutADocumentFails(t *testing.T) {
 			spec string
 		}{
 			{"no compiler claims it", unclaimed, "hello: world\n"},
-			{"the compiler lowers nothing", declined, testspec.Tiny},
+			{"the compiler lowers nothing", declined, testspec.OpenAPI31Ping},
 		} {
 			t.Run(fmt.Sprintf("fail-on=%q/%s", failOn, tc.name), func(t *testing.T) {
 				t.Parallel()
@@ -273,7 +273,7 @@ func TestEngine_RunRefusesAnUnknownSeverity(t *testing.T) {
 						eng, err := stage.build(diagnosticsAt(sevs...))
 						require.NoError(t, err)
 
-						res, err := eng.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{FailOn: failOn})
+						res, err := eng.Run(t.Context(), writeSpec(t, testspec.OpenAPI31Ping), engine.RunOptions{FailOn: failOn})
 
 						require.ErrorIs(t, err, engine.ErrUnknownSeverity)
 						assert.Nil(t, res)
@@ -292,7 +292,7 @@ func runStored(t *testing.T, failOn engine.FailThreshold, diags []ir.Diagnostic)
 	eng, err := engine.New(engine.WithCompilers(splitDiagCompiler{stored: diags}))
 	require.NoError(t, err)
 
-	res, err := eng.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{
+	res, err := eng.Run(t.Context(), writeSpec(t, testspec.OpenAPI31Ping), engine.RunOptions{
 		FailOn:        failOn,
 		DisablePasses: []string{engine.ValidatePass},
 	})
@@ -352,7 +352,7 @@ func runTriaged(t *testing.T, failOn engine.FailThreshold, rules []triage.Rule, 
 	t.Helper()
 	eng, err := engine.New(engine.WithCompilers(splitDiagCompiler{stored: diags}))
 	require.NoError(t, err)
-	res, err := eng.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{
+	res, err := eng.Run(t.Context(), writeSpec(t, testspec.OpenAPI31Ping), engine.RunOptions{
 		FailOn: failOn, Triage: rules, DisablePasses: []string{engine.ValidatePass},
 	})
 	require.NoError(t, err)
@@ -470,7 +470,7 @@ func TestEngine_RunRefusesAnUnknownSeverityWhateverItIsRated(t *testing.T) {
 			t.Parallel()
 			eng, err := engine.New(engine.WithCompilers(splitDiagCompiler{stored: []ir.Diagnostic{placedAt("fatal", "/a")}}))
 			require.NoError(t, err)
-			res, err := eng.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{
+			res, err := eng.Run(t.Context(), writeSpec(t, testspec.OpenAPI31Ping), engine.RunOptions{
 				Triage: []triage.Rule{rule}, DisablePasses: []string{engine.ValidatePass},
 			})
 			require.ErrorIs(t, err, engine.ErrUnknownSeverity)

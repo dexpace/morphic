@@ -17,18 +17,18 @@ merge says nothing about it. These rules are the ways a merge loses one side.
   test stayed green with the dedup deleted (#565, #562); a conflict-free merge failed the doc
   comment cap `main` had adopted meanwhile (#562).
 - **Probe.** `git merge --no-commit --no-ff origin/main`, then `go build ./...`,
-  `make vet lint lint-planted`, `go test ./...`, and the plants that rule leaves to rerun.
+  `make vet lint lint-selftest`, `go test ./...`, and the plants that rule leaves to rerun.
 
 ## Hold a merge to the lint before a stacked branch takes it
 `lint-the-merge`
 
 - **Rule.** A merge can break the lint alone, where a rule one side adopted meets code the other
-  added. Run `make vet lint lint-planted` on the merge, or read CI's `vet` and `lint` on the pushed
+  added. Run `make vet lint lint-selftest` on the merge, or read CI's `vet` and `lint` on the pushed
   merge, before any branch stacked on it merges it in.
 - **Why.** A merge left six failing sites. `go vet` saw one, and with it fixed, build, vet and test
   passed while the lint refused the rest, four under a rule `main` had adopted, and the four
   branches stacked on it failed CI (#1437).
-- **Probe.** `git merge --no-commit --no-ff origin/main`, then `make vet lint lint-planted`, reading
+- **Probe.** `git merge --no-commit --no-ff origin/main`, then `make vet lint lint-selftest`, reading
   each finding beside `go vet ./...`'s.
 
 ## Merge a stacked branch's base first, as a merge of its own

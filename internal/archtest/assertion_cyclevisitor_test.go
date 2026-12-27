@@ -76,7 +76,7 @@ import (
 		// Not in parallel: go/types can race when two checks share an
 		// import (golang/go#81122).
 		t.Run(tc.name, func(t *testing.T) {
-			loadedPackage := checkPlanted(t, base, filepath.Join(root, "passes", file), head+tc.src+tail)
+			loadedPackage := typeCheckSyntheticFile(t, base, filepath.Join(root, "passes", file), head+tc.src+tail)
 			got, _ := missingAssertions(loadedPackage, root)
 			var want []string
 			for _, what := range tc.want {

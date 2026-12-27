@@ -1,14 +1,14 @@
 // Copyright (c) 2026 dexpace.
 // Licensed under the MIT License. See LICENSE in the repository root for details.
 
-package keydoc_test
+package repodoc_test
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/dexpace/morphic/internal/keydoc"
+	"github.com/dexpace/morphic/internal/repodoc"
 )
 
 // TestYAMLComment_StartsAtAHashOutsideQuotes reads where a YAML line's comment
@@ -33,7 +33,7 @@ func TestYAMLComment_StartsAtAHashOutsideQuotes(t *testing.T) {
 		{"[a, 'b # c'] # after a flow sequence", " after a flow sequence", true},
 	}
 	for _, tc := range tests {
-		got, has := keydoc.YamlComment(tc.line)
+		got, has := repodoc.YamlComment(tc.line)
 		assert.Equal(t, tc.has, has, tc.line)
 		assert.Equal(t, tc.want, got, tc.line)
 	}

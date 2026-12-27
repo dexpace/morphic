@@ -66,7 +66,7 @@ func (o Oracle) finds() (Outcome, bool) {
 	case OracleNoErrorDiagnostic:
 		return OutcomeErrorDiag, true
 	case OracleRoundTrip:
-		return OutcomeRoundtrip, true
+		return OutcomeRoundTrip, true
 	case OracleDeterminism:
 		return OutcomeNondeterministic, true
 	case OracleIdempotence:
@@ -86,165 +86,166 @@ func (o Oracle) finds() (Outcome, bool) {
 	}
 }
 
-// idle returns why oracle, a case oracle, asks a case nothing when the case's
-// document gives it nothing to compare, and "" for an oracle that is none. A
-// case oracle CheckCase holds no entry for declines for it.
-func idle(oracle Oracle) Decline {
+// idle returns why oracle, a case oracle, skips a case when the case's document
+// gives it nothing to compare, and "" for an oracle that is none. A case oracle
+// CheckCase holds no entry for is skipped with this reason.
+func idle(oracle Oracle) SkipReason {
 	switch oracle {
 	case OracleSpelling:
-		return DeclineNoPartner
+		return SkipNoPartner
 	case OraclePresence:
-		return DeclineNoConstruct
+		return SkipNoConstruct
 	case OracleInstance:
-		return DeclineNoInstance
+		return SkipNoInstance
 	default:
 		return ""
 	}
 }
 
-// notReached is why an oracle a fault ended the run before declines.
-func notReached(Oracle) Decline { return DeclineNotReached }
+// notReached is why an oracle a fault ended the run before is skipped.
+func notReached(Oracle) SkipReason { return SkipNotReached }
 
-// Decline says why an oracle asked a spec nothing. A sweep counts each
-// (Summary), so an oracle that could not ask is never read as one that passed.
-type Decline string
+// SkipReason explains why an oracle did not evaluate a spec. A sweep counts
+// each reason (Summary), so an oracle that could not run is never read as one
+// that passed.
+type SkipReason string
 
-// Why an oracle declines. The reasons after DeclineNoDocument are the two
+// Why an oracle skips a spec. The reasons after SkipNoDocument are the two
 // order oracles' alone: what a permutation cannot rewrite faithfully, or
 // leaves nothing to compare.
 const (
-	// DeclineNotReached: the run ended before the oracle, as Result.Outcome
+	// SkipNotReached: the run ended before the oracle, as Result.Outcome
 	// says: a panic, a Go error, or a source no registered compiler takes.
-	DeclineNotReached Decline = "not reached"
-	// DeclineNoDocument: the compile refused the source, so there is no
+	SkipNotReached SkipReason = "not reached"
+	// SkipNoDocument: the compile refused the source, so there is no
 	// document to hold to the oracle.
-	DeclineNoDocument Decline = "no document"
-	// DeclineNotYAML: the source does not parse as YAML, so it cannot be
+	SkipNoDocument SkipReason = "no document"
+	// SkipNotYAML: the source does not parse as YAML, so it cannot be
 	// permuted.
-	DeclineNotYAML Decline = "not YAML"
-	// DeclineDuplicateKey: a mapping declares one key twice, so reversing it
+	SkipNotYAML SkipReason = "not YAML"
+	// SkipDuplicateKey: a mapping declares one key twice, so reversing it
 	// changes which declaration wins.
-	DeclineDuplicateKey Decline = "duplicate key"
-	// DeclineAnchorRedefined: two nodes carry one anchor name, so moving them
+	SkipDuplicateKey SkipReason = "duplicate key"
+	// SkipAnchorRedefined: two nodes carry one anchor name, so moving them
 	// can rebind an alias to the other.
-	DeclineAnchorRedefined Decline = "anchor redefined"
-	// DeclineTooDeep: the source nests deeper than any document the compiler
+	SkipAnchorRedefined SkipReason = "anchor redefined"
+	// SkipTooDeep: the source nests deeper than any document the compiler
 	// admits, or what the sequence-order oracle compares nests past its own
 	// bound.
-	DeclineTooDeep Decline = "too deep"
-	// DeclineTooManyDocuments: the source is a stream of more documents than
+	SkipTooDeep SkipReason = "too deep"
+	// SkipTooManyDocuments: the source is a stream of more documents than
 	// the rewrite reads.
-	DeclineTooManyDocuments Decline = "too many documents"
-	// DeclineUnencodable: the parsed source does not encode again.
-	DeclineUnencodable Decline = "does not re-encode"
-	// DeclinePermutationUnparsable: the permuted source does not parse again,
+	SkipTooManyDocuments SkipReason = "too many documents"
+	// SkipUnencodable: the parsed source does not encode again.
+	SkipUnencodable SkipReason = "does not re-encode"
+	// SkipPermutationUnparsable: the permuted source does not parse again,
 	// which is the rewrite's own fault.
-	DeclinePermutationUnparsable Decline = "permutation does not parse"
-	// DeclineNothingToPermute: the permutation changes nothing, so both orders
+	SkipPermutationUnparsable SkipReason = "permutation does not parse"
+	// SkipNothingToPermute: the permutation changes nothing, so both orders
 	// are one: no mapping holds two entries, or no allOf or required sequence
 	// of two or more is the sequence-order oracle's to reverse.
-	DeclineNothingToPermute Decline = "nothing to permute"
-	// DeclineReencodingNoSpec: the source re-encoded reads as no spec any
+	SkipNothingToPermute SkipReason = "nothing to permute"
+	// SkipReencodingNoSpec: the source re-encoded reads as no spec any
 	// registered compiler takes, so there is no baseline to compare with.
-	DeclineReencodingNoSpec Decline = "re-encoding is no spec"
-	// DeclineReencodingRefused: the source compiles to a document and its
+	SkipReencodingNoSpec SkipReason = "re-encoding is no spec"
+	// SkipReencodingRefused: the source compiles to a document and its
 	// re-encoding to none, so the two orders would compare a refusal the
 	// rewrite made rather than what the source compiles to.
-	DeclineReencodingRefused Decline = "re-encoding refused"
-	// DeclineReadsAnotherFile: the source's compile reads another file, which
+	SkipReencodingRefused SkipReason = "re-encoding refused"
+	// SkipReadsAnotherFile: the source's compile reads another file, which
 	// can name an element of a sequence by its index. The sequence-order
 	// oracle reverses the source alone and reads no other file's references,
 	// so reversing would change what such a reference names.
-	DeclineReadsAnotherFile Decline = "reads another file"
-	// DeclineReferenceCycle: nodes beneath the sequences the sequence-order
+	SkipReadsAnotherFile SkipReason = "reads another file"
+	// SkipReferenceCycle: nodes beneath the sequences the sequence-order
 	// oracle reverses name each other in a cycle of two or more. What tells
 	// such nodes apart would follow which of them the comparison met first,
 	// not what they say.
-	DeclineReferenceCycle Decline = "reference cycle"
+	SkipReferenceCycle SkipReason = "reference cycle"
 )
 
-// Why a case oracle declines.
+// Why a case oracle skips a case.
 const (
-	// DeclineNoPartner: the case names no spelling it must equal.
-	DeclineNoPartner Decline = "no partner"
-	// DeclineRelocationCollides: two names of one object read alike once
+	// SkipNoPartner: the case names no spelling it must equal.
+	SkipNoPartner SkipReason = "no partner"
+	// SkipRelocationCollides: two names of one object read alike once
 	// relocated to the partner's coordinates, so the comparison would lose one.
-	DeclineRelocationCollides Decline = "relocation collides"
-	// DeclineNoConstruct: the case names no case leaving its construct out,
+	SkipRelocationCollides SkipReason = "relocation collides"
+	// SkipNoConstruct: the case names no case leaving its construct out,
 	// as for the case writing no construct and for a construct's other value.
-	DeclineNoConstruct Decline = "no construct"
-	// DeclineNoInstance: the case writes no instance.
-	DeclineNoInstance Decline = "no instance"
-	// DeclineNotJudged: the compiled document does not hold an instance where
-	// the case wrote it, so nothing judged it.
-	DeclineNotJudged Decline = "not judged"
-	// DeclineErrorDiagnostic: a document the oracle compares draws an error
+	SkipNoConstruct SkipReason = "no construct"
+	// SkipNoInstance: the case writes no instance.
+	SkipNoInstance SkipReason = "no instance"
+	// SkipNotEvaluated: the compiled document does not hold an instance where
+	// the case wrote it, so nothing evaluated it.
+	SkipNotEvaluated SkipReason = "not evaluated"
+	// SkipErrorDiagnostic: a document the oracle compares draws an error
 	// diagnostic, so it compares a refusal rather than what the case says.
-	DeclineErrorDiagnostic Decline = "error diagnostic"
+	SkipErrorDiagnostic SkipReason = "error diagnostic"
 )
 
-// Verdict is one oracle's answer for one spec: it asked and found nothing
-// (Outcome is OutcomeOK), asked and found something (Outcome is what the
-// oracle finds, described by Detail), or declined (Declined says why, and
-// Outcome is empty).
-type Verdict struct {
+// OracleResult is one oracle's result for one spec: it evaluated and passed
+// (Outcome is OutcomeOK), evaluated and failed (Outcome is the oracle's
+// failure outcome, described by Detail), or was skipped (SkipReason explains
+// why, and Outcome is empty).
+type OracleResult struct {
 	// Oracle is the oracle answering.
 	Oracle Oracle
-	// Outcome is OutcomeOK or the oracle's finding; empty exactly when it
-	// declined.
+	// Outcome is OutcomeOK or the oracle's failure outcome; empty exactly when
+	// skipped.
 	Outcome Outcome
-	// Declined is why the oracle asked nothing; empty exactly when it asked.
-	Declined Decline
-	// Detail describes a finding; empty otherwise.
+	// SkipReason is why the oracle did not evaluate the spec; empty exactly
+	// when evaluated.
+	SkipReason SkipReason
+	// Detail describes a failure; empty otherwise.
 	Detail string
 }
 
-// Asked reports whether the oracle asked its question of the spec.
-func (v Verdict) Asked() bool { return v.Declined == "" }
+// Evaluated reports whether the oracle evaluated the spec.
+func (r OracleResult) Evaluated() bool { return r.SkipReason == "" }
 
-// Found reports whether the oracle asked and found something.
-func (v Verdict) Found() bool { return v.Asked() && v.Outcome != OutcomeOK }
+// Failed reports whether the oracle evaluated the spec and found a failure.
+func (r OracleResult) Failed() bool { return r.Evaluated() && r.Outcome != OutcomeOK }
 
-// passed is oracle's verdict on a spec it asked and found nothing in.
-func passed(oracle Oracle) Verdict { return Verdict{Oracle: oracle, Outcome: OutcomeOK} }
+// passed is oracle's result on a spec it evaluated with no failure.
+func passed(oracle Oracle) OracleResult { return OracleResult{Oracle: oracle, Outcome: OutcomeOK} }
 
-// found is oracle's verdict on a spec it found what detail describes in. A
-// detail is required: a finding nobody can read is no finding.
-func found(oracle Oracle, detail string) Verdict {
+// failed is oracle's result on a spec that failed with detail. A detail is
+// required: a failure nobody can read is no failure.
+func failed(oracle Oracle, detail string) OracleResult {
 	outcome, ok := oracle.finds()
 	if !ok || detail == "" {
 		panic(fmt.Sprintf("harness: finding %q by %q", detail, oracle))
 	}
-	return Verdict{Oracle: oracle, Outcome: outcome, Detail: detail}
+	return OracleResult{Oracle: oracle, Outcome: outcome, Detail: detail}
 }
 
-// declined is oracle's verdict on a spec it asked nothing of, for the reason
-// why.
-func declined(oracle Oracle, why Decline) Verdict {
+// skipped is oracle's result on a spec it did not evaluate, for reason why.
+func skipped(oracle Oracle, why SkipReason) OracleResult {
 	if why == "" {
-		panic(fmt.Sprintf("harness: %q declined for no reason", oracle))
+		panic(fmt.Sprintf("harness: %q skipped for no reason", oracle))
 	}
-	return Verdict{Oracle: oracle, Declined: why}
+	return OracleResult{Oracle: oracle, SkipReason: why}
 }
 
-// judge is o's verdict from an oracle function reporting ok, or what it found.
-func (o Oracle) judge(detail string, ok bool) Verdict {
+// evaluate turns an oracle check reporting ok or a failure detail into an
+// OracleResult for o.
+func (o Oracle) evaluate(detail string, ok bool) OracleResult {
 	if ok {
 		return passed(o)
 	}
-	return found(o, detail)
+	return failed(o, detail)
 }
 
 // tally is what Summary counts for one oracle.
 type tally struct {
-	asked, found int
-	declined     map[Decline]int
+	evaluated, failed int
+	skipped           map[SkipReason]int
 }
 
 // Summary renders, for each oracle in Check's order, how many of the results
-// it asked its question of, how many of those it found something in, and how
-// many it declined, by reason. A result missing an oracle's verdict, which no
-// Check returns, counts as not reached.
+// it evaluated, how many failed, and how many were skipped, by reason. A result
+// missing an oracle's entry, which no Check returns, counts as not reached.
 func Summary(results []Result) string { return summary(results, Oracles()) }
 
 // CaseSummary renders what Summary does of CheckCases' results, for each case
@@ -255,12 +256,12 @@ func CaseSummary(results []Result) string { return summary(results, CaseOracles(
 func summary(results []Result, oracles []Oracle) string {
 	tallies := make(map[Oracle]*tally, len(oracles))
 	for _, oracle := range oracles {
-		tallies[oracle] = &tally{declined: map[Decline]int{}}
+		tallies[oracle] = &tally{skipped: map[SkipReason]int{}}
 	}
 	for _, result := range results {
-		answered := map[Oracle]Verdict{}
-		for _, verdict := range result.Verdicts {
-			answered[verdict.Oracle] = verdict
+		answered := map[Oracle]OracleResult{}
+		for _, oracleResult := range result.OracleResults {
+			answered[oracleResult.Oracle] = oracleResult
 		}
 		for _, oracle := range oracles {
 			count(tallies[oracle], answered[oracle])
@@ -272,11 +273,11 @@ func summary(results []Result, oracles []Oracle) string {
 		width = max(width, utf8.RuneCountInString(string(oracle)))
 	}
 	var b strings.Builder
-	_, _ = fmt.Fprintf(&b, "%-*s %6s %6s %8s\n", width, "oracle", "asked", "found", "declined")
+	_, _ = fmt.Fprintf(&b, "%-*s %9s %6s %7s\n", width, "oracle", "evaluated", "failed", "skipped")
 	for _, oracle := range oracles {
-		tally := tallies[oracle]
-		line := fmt.Sprintf("%-*s %6d %6d %8d", width, oracle, tally.asked, tally.found, total(tally.declined))
-		if reasons := reasonsOf(tally.declined); reasons != "" {
+		counts := tallies[oracle]
+		line := fmt.Sprintf("%-*s %9d %6d %7d", width, oracle, counts.evaluated, counts.failed, total(counts.skipped))
+		if reasons := reasonsOf(counts.skipped); reasons != "" {
 			line += "  " + reasons
 		}
 		_, _ = fmt.Fprintln(&b, line)
@@ -284,24 +285,24 @@ func summary(results []Result, oracles []Oracle) string {
 	return b.String()
 }
 
-// count adds verdict to tallyValue; a zero Verdict is an oracle the result has
-// none from.
-func count(tallyValue *tally, verdict Verdict) {
+// count adds result to counts; a zero OracleResult is an oracle the Result has
+// no entry for.
+func count(counts *tally, result OracleResult) {
 	switch {
-	case verdict.Oracle == "":
-		tallyValue.declined[DeclineNotReached]++
-	case !verdict.Asked():
-		tallyValue.declined[verdict.Declined]++
+	case result.Oracle == "":
+		counts.skipped[SkipNotReached]++
+	case !result.Evaluated():
+		counts.skipped[result.SkipReason]++
 	default:
-		tallyValue.asked++
-		if verdict.Found() {
-			tallyValue.found++
+		counts.evaluated++
+		if result.Failed() {
+			counts.failed++
 		}
 	}
 }
 
-// total is how many declines byReason holds.
-func total(byReason map[Decline]int) int {
+// total is how many skips byReason holds.
+func total(byReason map[SkipReason]int) int {
 	n := 0
 	for _, c := range byReason {
 		n += c
@@ -311,13 +312,13 @@ func total(byReason map[Decline]int) int {
 
 // reasonsOf renders byReason as "reason count" pairs, most frequent first and
 // alphabetical among equals, so a summary reads the same on every run.
-func reasonsOf(byReason map[Decline]int) string {
-	reasons := slices.SortedFunc(maps.Keys(byReason), func(a, b Decline) int {
+func reasonsOf(byReason map[SkipReason]int) string {
+	reasons := slices.SortedFunc(maps.Keys(byReason), func(a, b SkipReason) int {
 		return cmp.Or(cmp.Compare(byReason[b], byReason[a]), cmp.Compare(a, b))
 	})
 	parts := make([]string, len(reasons))
-	for i, decline := range reasons {
-		parts[i] = fmt.Sprintf("%s %d", decline, byReason[decline])
+	for i, reason := range reasons {
+		parts[i] = fmt.Sprintf("%s %d", reason, byReason[reason])
 	}
 	return strings.Join(parts, ", ")
 }

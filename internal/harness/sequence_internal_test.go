@@ -88,12 +88,12 @@ func TestReverseSequences_Permutes(t *testing.T) {
 	t.Parallel()
 	const s = "/components/schemas"
 	tests := []struct {
-		name     string
-		src      string
-		want     string    // the permuted source, when the rewrite permutes it
-		written  sequences // the reversed sequences, in the source's coordinates
-		moved    sequences // the same in the permuted source's, when they differ
-		declines Decline   // why the rewrite declines it, when it does
+		name    string
+		src     string
+		want    string     // the permuted source, when the rewrite permutes it
+		written sequences  // the reversed sequences, in the source's coordinates
+		moved   sequences  // the same in the permuted source's, when they differ
+		skips   SkipReason // why the rewrite skips it, when it does
 	}{
 		{
 			name:    "allOf entries reverse",
@@ -124,14 +124,14 @@ func TestReverseSequences_Permutes(t *testing.T) {
 			name: "sequences the IR reads in order are not permuted",
 			src: schemas("U: {anyOf: [{title: a}, {title: b}], oneOf: [{title: a}, {title: b}], " +
 				"type: [string, 'null'], enum: [1, 2], prefixItems: [{title: a}, {title: b}]}"),
-			declines: DeclineNothingToPermute,
+			skips: SkipNothingToPermute,
 		},
 		{
 			name: "data is not entered",
 			src: schemas("D: {type: object, default: {allOf: [1, 2], required: [b, a]}, " +
 				"example: {required: [b, a]}, examples: [{allOf: [1, 2]}], const: {required: [b, a]}, " +
 				"enum: [{required: [b, a]}], x-ext: {allOf: [1, 2]}}"),
-			declines: DeclineNothingToPermute,
+			skips: SkipNothingToPermute,
 		},
 		{
 			// In a name map a key is a name, not a keyword, so a property called
@@ -196,7 +196,7 @@ paths:
 			name: "a pointer is percent-decoded before it is matched",
 			src: schemas("'My N': {allOf: [{title: a}, {title: b}]}",
 				"User: {type: object, properties: {branch: {$ref: '#/components/schemas/My%20N/allOf/0'}}}"),
-			declines: DeclineNothingToPermute,
+			skips: SkipNothingToPermute,
 		},
 		{
 			// The pointer is relative to an embedded resource, so it names the
@@ -204,7 +204,7 @@ paths:
 			name: "a pointer relative to an embedded resource holds the sequence",
 			src: schemas("R: {$id: 'https://example.test/r', allOf: [{title: a}, {title: b}]}",
 				"User: {type: object, properties: {branch: {$ref: 'https://example.test/r#/allOf/0'}}}"),
-			declines: DeclineNothingToPermute,
+			skips: SkipNothingToPermute,
 		},
 		{
 			// An alias is not entered, and what an anchor holds is left alone: an
@@ -249,23 +249,23 @@ paths:
 		{
 			// The parser keeps one copy of a key written twice, which the walk
 			// cannot tell.
-			name:     "a key written twice is held",
-			src:      schemas("AB: {allOf: [{title: a}, {title: b}], allOf: [{title: c}, {title: d}, {title: e}]}"),
-			declines: DeclineNothingToPermute,
+			name:  "a key written twice is held",
+			src:   schemas("AB: {allOf: [{title: a}, {title: b}], allOf: [{title: c}, {title: d}, {title: e}]}"),
+			skips: SkipNothingToPermute,
 		},
 		{
 			// A security requirement's keys are scheme names, so a scheme called
 			// required is a name and its scopes are no list of names.
-			name:     "a security requirement's keys are names",
-			src:      schemas("S: {type: string}") + "security: [{required: [a, b]}]\n",
-			declines: DeclineNothingToPermute,
+			name:  "a security requirement's keys are names",
+			src:   schemas("S: {type: string}") + "security: [{required: [a, b]}]\n",
+			skips: SkipNothingToPermute,
 		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			got, perm, why := reverseSequences([]byte(tc.src))
-			require.Equal(t, tc.declines, why)
+			require.Equal(t, tc.skips, why)
 			if why != "" {
 				return
 			}
@@ -329,12 +329,12 @@ func TestReverseSequences_DeclinesWhatItCannotPermute(t *testing.T) {
 	deep := "allOf: " + strings.Repeat("[", maxReverseDepth+2) + strings.Repeat("]", maxReverseDepth+2) + "\n"
 	for _, tc := range []struct {
 		name, src string
-		why       Decline
+		why       SkipReason
 	}{
-		{"a source that is no YAML", "\t- a: [\n", DeclineNotYAML},
+		{"a source that is no YAML", "\t- a: [\n", SkipNotYAML},
 		{"a stream longer than the rewrite reads",
-			strings.Repeat("allOf: [a, b]\n---\n", maxPermutedDocuments) + "allOf: [a, b]\n", DeclineTooManyDocuments},
-		{"a tree nested past the bound under an allOf", deep, DeclineTooDeep},
+			strings.Repeat("allOf: [a, b]\n---\n", maxPermutedDocuments) + "allOf: [a, b]\n", SkipTooManyDocuments},
+		{"a tree nested past the bound under an allOf", deep, SkipTooDeep},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -354,7 +354,7 @@ func TestReverseSequences_EncodeFailureIsRefused(t *testing.T) {
 
 	got, _, why := reverseSequences([]byte("allOf: [a, b]\n"))
 
-	assert.Equal(t, DeclineUnencodable, why)
+	assert.Equal(t, SkipUnencodable, why)
 	assert.Nil(t, got)
 }
 
@@ -367,21 +367,21 @@ func TestReverseSequences_APermutationThatDoesNotParseIsDeclined(t *testing.T) {
 
 	got, _, why := reverseSequences([]byte("allOf: [a, b]\n"))
 
-	assert.Equal(t, DeclinePermutationUnparsable, why)
+	assert.Equal(t, SkipPermutationUnparsable, why)
 	assert.Nil(t, got)
 }
 
 // TestReverseSequences_AnAnchorGivenTwiceIsDeclined pins that a source whose
 // anchors could be rebound by the move undoing an alias written above its
-// anchor is declined once something is reversed, as the mapping rewrite
-// declines it.
+// anchor is skipped once something is reversed, as the mapping rewrite skips
+// it.
 func TestReverseSequences_AnAnchorGivenTwiceIsDeclined(t *testing.T) {
 	t.Parallel()
 	src := schemas("A: &a {type: string}", "B: &a {type: integer}", "AB: {allOf: [{title: a}, {title: b}]}")
 
 	got, _, why := reverseSequences([]byte(src))
 
-	assert.Equal(t, DeclineAnchorRedefined, why)
+	assert.Equal(t, SkipAnchorRedefined, why)
 	assert.Nil(t, got)
 }
 

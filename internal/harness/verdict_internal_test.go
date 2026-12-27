@@ -52,18 +52,18 @@ func TestOracles_TheSequenceOrderOracleIsLast(t *testing.T) {
 }
 
 // TestVerdict_ConstructorsRefuseWhatNoVerdictHolds pins the constructors'
-// assertions: a finding needs an oracle that finds something and a detail to
-// read, and a decline needs a reason.
+// assertions: a failure needs an oracle that fails and a detail to read, and a
+// skip needs a reason.
 func TestVerdict_ConstructorsRefuseWhatNoVerdictHolds(t *testing.T) {
 	t.Parallel()
-	assert.Panics(t, func() { found("no-such-oracle", "detail") })
-	assert.Panics(t, func() { found(OracleOrder, "") })
-	assert.Panics(t, func() { declined(OracleOrder, "") })
+	assert.Panics(t, func() { failed("no-such-oracle", "detail") })
+	assert.Panics(t, func() { failed(OracleOrder, "") })
+	assert.Panics(t, func() { skipped(OracleOrder, "") })
 
-	assert.Equal(t, Verdict{Oracle: OracleOrder, Outcome: OutcomeOrderDependent, Detail: "d"}, found(OracleOrder, "d"))
-	assert.Equal(t, Verdict{Oracle: OracleOrder, Declined: DeclineTooDeep}, declined(OracleOrder, DeclineTooDeep))
-	assert.Equal(t, passed(OracleOrder), OracleOrder.judge("ignored", true))
-	assert.Equal(t, found(OracleOrder, "d"), OracleOrder.judge("d", false))
+	assert.Equal(t, OracleResult{Oracle: OracleOrder, Outcome: OutcomeOrderDependent, Detail: "d"}, failed(OracleOrder, "d"))
+	assert.Equal(t, OracleResult{Oracle: OracleOrder, SkipReason: SkipTooDeep}, skipped(OracleOrder, SkipTooDeep))
+	assert.Equal(t, passed(OracleOrder), OracleOrder.evaluate("ignored", true))
+	assert.Equal(t, failed(OracleOrder, "d"), OracleOrder.evaluate("d", false))
 }
 
 // TestCheck_AnErrorDiagnosticStopsNoOracle pins #685: a spec drawing an error
@@ -87,12 +87,12 @@ func TestCheck_AnErrorDiagnosticStopsNoOracle(t *testing.T) {
 
 	assert.Equal(t, OutcomeErrorDiag, result.Outcome, result.Detail)
 	assert.Equal(t, "stub/broken: the spec is wrong", result.Detail)
-	assert.Equal(t, []Outcome{OutcomeErrorDiag, OutcomeNondeterministic}, foundIn(result))
+	assert.Equal(t, []Outcome{OutcomeErrorDiag, OutcomeNondeterministic}, failedIn(result))
 	assert.Greater(t, compiles, 2, "the oracles after determinism compiled the spec too")
 }
 
 // TestCheck_ARefusalDeclinesWhatHoldsADocument pins what a refusal, an error
-// and no document, leaves each oracle: those holding a document decline, and
+// and no document, leaves each oracle: those holding a document skip, and
 // determinism and order-invariance compare the refusal's findings.
 func TestCheck_ARefusalDeclinesWhatHoldsADocument(t *testing.T) {
 	swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
@@ -102,16 +102,16 @@ func TestCheck_ARefusalDeclinesWhatHoldsADocument(t *testing.T) {
 
 	result := Check(context.Background(), "spec", []byte("a: 1\nb: 2\n"))
 
-	assert.Equal(t, []Verdict{
+	assert.Equal(t, []OracleResult{
 		passed(OracleNoPanic),
-		declined(OracleInvariants, DeclineNoDocument),
-		found(OracleNoErrorDiagnostic, "stub/refused: no"),
-		declined(OracleRoundTrip, DeclineNoDocument),
+		skipped(OracleInvariants, SkipNoDocument),
+		failed(OracleNoErrorDiagnostic, "stub/refused: no"),
+		skipped(OracleRoundTrip, SkipNoDocument),
 		passed(OracleDeterminism),
-		declined(OracleIdempotence, DeclineNoDocument),
+		skipped(OracleIdempotence, SkipNoDocument),
 		passed(OracleOrder),
-		declined(OracleSequenceOrder, DeclineNothingToPermute),
-	}, result.Verdicts)
+		skipped(OracleSequenceOrder, SkipNothingToPermute),
+	}, result.OracleResults)
 }
 
 // TestCheck_ARefusedReencodingIsDeclined pins what the order oracle is told of
@@ -130,21 +130,21 @@ func TestCheck_ARefusedReencodingIsDeclined(t *testing.T) {
 
 	result := Check(context.Background(), "spec", []byte(src))
 
-	require.Len(t, result.Verdicts, len(Oracles()))
-	assert.Equal(t, declined(OracleOrder, DeclineReencodingRefused), result.Verdicts[len(result.Verdicts)-2])
-	assert.Equal(t, declined(OracleSequenceOrder, DeclineNothingToPermute), result.Verdicts[len(result.Verdicts)-1],
+	require.Len(t, result.OracleResults, len(Oracles()))
+	assert.Equal(t, skipped(OracleOrder, SkipReencodingRefused), result.OracleResults[len(result.OracleResults)-2])
+	assert.Equal(t, skipped(OracleSequenceOrder, SkipNothingToPermute), result.OracleResults[len(result.OracleResults)-1],
 		"the source holds no sequence to swap, so the oracle never compiles a rewrite of it")
 }
 
-// TestCheck_AFaultEndingTheRunLeavesTheRestNotReached pins the verdicts of a
-// run that ends early: a panic midway keeps the verdicts given before it, a
-// fault before the oracles leaves every one but no-panic not reached, and
-// each result still holds one verdict per oracle.
+// TestCheck_AFaultEndingTheRunLeavesTheRestNotReached pins the oracle results
+// of a run that ends early: a panic midway keeps the results given before it,
+// a fault before the oracles leaves every one but no-panic not reached, and
+// each result still holds one OracleResult per oracle.
 func TestCheck_AFaultEndingTheRunLeavesTheRestNotReached(t *testing.T) {
-	unreached := func(os ...Oracle) []Verdict {
-		vs := make([]Verdict, 0, len(os))
+	unreached := func(os ...Oracle) []OracleResult {
+		vs := make([]OracleResult, 0, len(os))
 		for _, oracle := range os {
-			vs = append(vs, declined(oracle, DeclineNotReached))
+			vs = append(vs, skipped(oracle, SkipNotReached))
 		}
 		return vs
 	}
@@ -160,12 +160,12 @@ func TestCheck_AFaultEndingTheRunLeavesTheRestNotReached(t *testing.T) {
 
 		result := Check(context.Background(), "spec", []byte("x"))
 
-		require.Len(t, result.Verdicts, len(Oracles()))
-		assert.Equal(t, OutcomePanic, result.Verdicts[0].Outcome)
-		assert.Equal(t, result.Verdicts[0].Detail, result.Detail)
-		assert.Equal(t, []Verdict{passed(OracleInvariants), passed(OracleNoErrorDiagnostic), passed(OracleRoundTrip)},
-			result.Verdicts[1:4])
-		assert.Equal(t, unreached(OracleDeterminism, OracleIdempotence, OracleOrder, OracleSequenceOrder), result.Verdicts[4:])
+		require.Len(t, result.OracleResults, len(Oracles()))
+		assert.Equal(t, OutcomePanic, result.OracleResults[0].Outcome)
+		assert.Equal(t, result.OracleResults[0].Detail, result.Detail)
+		assert.Equal(t, []OracleResult{passed(OracleInvariants), passed(OracleNoErrorDiagnostic), passed(OracleRoundTrip)},
+			result.OracleResults[1:4])
+		assert.Equal(t, unreached(OracleDeterminism, OracleIdempotence, OracleOrder, OracleSequenceOrder), result.OracleResults[4:])
 	})
 	t.Run("a Go error from the first compile", func(t *testing.T) {
 		swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
@@ -175,7 +175,7 @@ func TestCheck_AFaultEndingTheRunLeavesTheRestNotReached(t *testing.T) {
 		result := Check(context.Background(), "spec", []byte("x"))
 
 		assert.Equal(t, OutcomeError, result.Outcome)
-		assert.Equal(t, append([]Verdict{passed(OracleNoPanic)}, unreached(Oracles()[1:]...)...), result.Verdicts)
+		assert.Equal(t, append([]OracleResult{passed(OracleNoPanic)}, unreached(Oracles()[1:]...)...), result.OracleResults)
 	})
 	t.Run("a stage the verified run refuses", func(t *testing.T) {
 		withPasses(t, faulting{first: func(own *ir.Document) *ir.Document {
@@ -183,18 +183,18 @@ func TestCheck_AFaultEndingTheRunLeavesTheRestNotReached(t *testing.T) {
 			return own
 		}})
 
-		result := Check(context.Background(), "spec.yaml", []byte(testspec.Tiny))
+		result := Check(context.Background(), "spec.yaml", []byte(testspec.OpenAPI31Ping))
 
-		require.Len(t, result.Verdicts, len(Oracles()))
-		assert.Equal(t, passed(OracleNoPanic), result.Verdicts[0])
-		assert.Equal(t, OutcomeViolations, result.Verdicts[1].Outcome, "the engine's refusal is the invariants oracle's")
-		assert.Equal(t, unreached(Oracles()[2:]...), result.Verdicts[2:], "the engine returns no document to ask of")
+		require.Len(t, result.OracleResults, len(Oracles()))
+		assert.Equal(t, passed(OracleNoPanic), result.OracleResults[0])
+		assert.Equal(t, OutcomeViolations, result.OracleResults[1].Outcome, "the engine's refusal is the invariants oracle's")
+		assert.Equal(t, unreached(Oracles()[2:]...), result.OracleResults[2:], "the engine returns no document to evaluate")
 	})
 	t.Run("a caller's mistake", func(t *testing.T) {
-		result := Check(context.Background(), "", []byte(testspec.Minimal))
+		result := Check(context.Background(), "", []byte(testspec.OpenAPI30Empty))
 
 		assert.Equal(t, OutcomeError, result.Outcome)
-		assert.Equal(t, unreached(Oracles()...), result.Verdicts, "nothing ran, so not even no-panic asked")
+		assert.Equal(t, unreached(Oracles()...), result.OracleResults, "nothing ran, so not even no-panic evaluated")
 	})
 }
 
@@ -225,13 +225,12 @@ func TestDeterministic_ComparesARefusalsFindings(t *testing.T) {
 	}
 }
 
-// foundIn is what each oracle that found something in result found, in Check's
-// order.
-func foundIn(result Result) []Outcome {
+// failedIn is what each oracle that failed in result found, in Check's order.
+func failedIn(result Result) []Outcome {
 	var out []Outcome
-	for _, verdict := range result.Verdicts {
-		if verdict.Found() {
-			out = append(out, verdict.Outcome)
+	for _, oracleResult := range result.OracleResults {
+		if oracleResult.Failed() {
+			out = append(out, oracleResult.Outcome)
 		}
 	}
 	return out

@@ -753,10 +753,12 @@ var rules = map[string][]string{
 	// The facts are the JSON shape jsonshape reads from ir's declarations, and
 	// ir's own walk reaches what each document holds.
 	"internal/census": {module + "/ir", module + "/internal/decls", module + "/internal/jsonshape"},
-	// Test infrastructure as well: the one reader of the repository's keyed
-	// documents and of the citations made of them, which the tests holding each
-	// document to the code share. Standard library only.
-	"internal/keydoc": {},
+	// Test infrastructure as well: walks the repository's tracked trees, reads
+	// Go and YAML comments, and finds document citations. Standard library only.
+	"internal/repodoc": {},
+	// Test infrastructure as well: parses the repository's keyed Markdown
+	// documents and extracts inline code spans. Standard library only.
+	"internal/specdoc": {},
 	// The repository's own lint rules: go/analysis analyzers, which read the
 	// packages they hold through types and nothing of the module's own.
 	"internal/lintrules": {"golang.org/x/tools/go/analysis", "golang.org/x/tools/go/types/typeutil"},

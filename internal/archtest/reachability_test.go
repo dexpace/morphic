@@ -23,7 +23,7 @@ import (
 	"golang.org/x/tools/go/ssa/ssautil"
 )
 
-// The callers apiRoots names, one reason per kind of caller.
+// The callers uncalledLibraryRoots names, one reason per kind of caller.
 const (
 	compilerAPI = "the OpenAPI compiler's Go API: a caller building Options starts from the default " +
 		"rather than transcribing it, and the CLI sets options as text"
@@ -42,12 +42,12 @@ const (
 		"types slice calls (GitHub #2141)"
 )
 
-// apiRoots names each function no binary of the module reaches that is there
-// for another caller, with that caller. The reachability check starts from
-// these as well as from every binary's main, so what they call needs no entry
-// of its own. A function only tests reach is deleted or moved into its tests;
-// an entry here says why one is not.
-var apiRoots = map[string]string{
+// uncalledLibraryRoots names each function no binary of the module reaches that
+// is there for another caller, with that caller. The reachability check starts
+// from these as well as from every binary's main, so what they call needs no
+// entry of its own. A function only tests reach is deleted or moved into its
+// tests; an entry here says why one is not.
+var uncalledLibraryRoots = map[string]string{
 	"compilers/openapi.DefaultStreamingMediaTypes": compilerAPI,
 	"compilers/openapi.DefaultBinaryMediaTypes":    compilerAPI,
 	"compilers/openapi.DefaultExtensionPromotions": compilerAPI,
@@ -100,10 +100,11 @@ var apiRoots = map[string]string{
 	"emitters/ident.CollisionDiagnostic":    namingAPI,
 }
 
-// testSupport names each package whose production files exist for tests, with
-// what they serve, so the reachability check spares what only tests reach in
-// it. An entry sparing nothing fails, so the list cannot outlive its reasons.
-var testSupport = map[string]string{
+// testHelperPackages names each package whose production files exist for tests,
+// with what they serve, so the reachability check exempts what only tests reach
+// in it. An entry exempting nothing fails, so the list cannot outlive its
+// reasons.
+var testHelperPackages = map[string]string{
 	"ir/irtest":                              "the golden and fixture helpers the IR's tests share",
 	"emitters/emittertest":                   "the fake target, its binding through the registry and the golden-tree comparison every target's tests share",
 	"compilers/openapi/internal/openapitest": "the scaffolding the compiler's test packages share",
@@ -117,24 +118,26 @@ var testSupport = map[string]string{
 	"internal/harness": "the annotation-retention vocabulary each format's retention test shares, " +
 		"which leaves the rest of the package unread until the vocabulary moves out (#1123)",
 	"internal/jsonshape": "the IR's JSON shape, which IRVersion's pin test describes and the census counts",
-	"internal/keydoc":    "the one reader of the keyed documents, for the tests holding each to the code",
 	"internal/leakcheck": "the goroutine leak check each test binary's TestMain runs",
+	"internal/repodoc":   "the repository document walker and citation reader, for the tests holding docs to the code",
+	"internal/specdoc":   "the keyed-document parser, for the tests holding specifications and matrices to the code",
 }
 
 // TestReachability_OnlyTestsReachNoFunction holds every function the module's
 // packages declare to a caller outside its tests: a binary's main, or an entry
-// of apiRoots. What the packages testSupport names declare is spared. Both lists
-// are held the other way too: an apiRoots entry a binary reaches fails, and so
-// does a testSupport entry sparing nothing. Reachability is rapid type analysis
-// over the whole program: it follows calls through interfaces to the types the
-// program converts to them, and counts every exported method of such a type as
-// reached, since reflection could call it.
+// of uncalledLibraryRoots. What the packages testHelperPackages names declare
+// is exempt. Both lists are held the other way too: an uncalledLibraryRoots
+// entry a binary reaches fails, and so does a testHelperPackages entry
+// exempting nothing. Reachability is rapid type analysis over the whole
+// program: it follows calls through interfaces to the types the program
+// converts to them, and counts every exported method of such a type as reached,
+// since reflection could call it.
 func TestReachability_OnlyTestsReachNoFunction(t *testing.T) {
 	t.Parallel()
 	program := moduleProgram(t)
 	require.NotEmpty(t, program.mains, "found no binary, so nothing is reached")
 	require.NotEmpty(t, program.funcs, "found no function, so this proves nothing")
-	for _, problem := range unreached(program, apiRoots, testSupport) {
+	for _, problem := range unreached(program, uncalledLibraryRoots, testHelperPackages) {
 		t.Error(problem)
 	}
 }
@@ -150,8 +153,8 @@ type program struct {
 }
 
 // sourceFunc is one declared function: the path of its package below the
-// module, its name as apiRoots keys it (that path, a dot and nodeName's key),
-// and its SSA form.
+// module, its name as uncalledLibraryRoots keys it (that path, a dot and
+// nodeName's key), and its SSA form.
 type sourceFunc struct {
 	pkg  string
 	name string
@@ -334,10 +337,10 @@ func marker(fd *ast.FuncDecl, fn *types.Func) bool {
 }
 
 // unreached returns what the check finds in programValue: each function neither
-// a binary nor an entry of roots reaches, outside the packages spared names;
-// each entry of roots a binary reaches, or naming no function of programValue;
-// and each entry of spared that spares no function.
-func unreached(programValue program, roots, spared map[string]string) []string {
+// a binary nor an entry of roots reaches, outside the packages exemptPackages
+// names; each entry of roots a binary reaches, or naming no function of
+// programValue; and each entry of exemptPackages that exempts no function.
+func unreached(programValue program, roots, exemptPackages map[string]string) []string {
 	byName := make(map[string]*ssa.Function, len(programValue.funcs))
 	for _, sourceFunc := range programValue.funcs {
 		byName[sourceFunc.name] = sourceFunc.fn
@@ -353,23 +356,23 @@ func unreached(programValue program, roots, spared map[string]string) []string {
 		starts = append(starts, fn)
 	}
 	fromMains, fromAll := reachedFrom(programValue.ssa.Fset, programValue.mains), reachedFrom(programValue.ssa.Fset, starts)
-	sparing := map[string]bool{}
+	exempted := map[string]bool{}
 	for _, sourceFunc := range programValue.funcs {
 		at := programValue.ssa.Fset.Position(sourceFunc.fn.Pos())
 		_, isRoot := roots[sourceFunc.name]
-		_, isSpared := spared[sourceFunc.pkg]
+		_, isExempt := exemptPackages[sourceFunc.pkg]
 		switch {
 		case isRoot && fromMains[at]:
 			problems = append(problems, reachedRoot(sourceFunc.name))
 		case fromAll[at]:
-		case isSpared:
-			sparing[sourceFunc.pkg] = true
+		case isExempt:
+			exempted[sourceFunc.pkg] = true
 		default:
 			problems = append(problems, onlyTests(sourceFunc.name))
 		}
 	}
-	for _, pkg := range slices.Sorted(maps.Keys(spared)) {
-		if !sparing[pkg] {
+	for _, pkg := range slices.Sorted(maps.Keys(exemptPackages)) {
+		if !exempted[pkg] {
 			problems = append(problems, sparesNothing(pkg))
 		}
 	}
@@ -391,61 +394,62 @@ func reachedFrom(fset *token.FileSet, roots []*ssa.Function) map[token.Position]
 // onlyTests, reachedRoot, unknownRoot and sparesNothing spell the problems
 // unreached reports.
 func onlyTests(name string) string {
-	return name + ": only tests reach it; delete it, move it into its tests, or name its caller in apiRoots"
+	return name + ": only tests reach it; delete it, move it into its tests, or name its caller in uncalledLibraryRoots"
 }
 
 func reachedRoot(name string) string {
-	return name + ": a binary reaches it, so its apiRoots entry goes"
+	return name + ": a binary reaches it, so its uncalledLibraryRoots entry goes"
 }
 
 func unknownRoot(name string) string {
-	return name + ": the module declares no such function, so its apiRoots entry goes"
+	return name + ": the module declares no such function, so its uncalledLibraryRoots entry goes"
 }
 
 func sparesNothing(pkg string) string {
-	return pkg + ": no function only tests reach is declared there, so its testSupport entry goes"
+	return pkg + ": no function only tests reach is declared there, so its testHelperPackages entry goes"
 }
 
-// plantedProgram builds src, a main package importing nothing, as the check
+// syntheticProgram builds src, a main package importing nothing, as the check
 // reads a program.
-func plantedProgram(t *testing.T, src string) program {
+func syntheticProgram(t *testing.T, src string) program {
 	t.Helper()
 	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "planted.go", src, 0)
+	f, err := parser.ParseFile(fset, "synthetic.go", src, 0)
 	require.NoError(t, err)
 	files := []*ast.File{f}
-	pkg, info, err := ssautil.BuildPackage(&types.Config{}, fset, types.NewPackage("planted", "main"), files,
+	pkg, info, err := ssautil.BuildPackage(&types.Config{}, fset, types.NewPackage("synthetic", "main"), files,
 		ssa.InstantiateGenerics)
 	require.NoError(t, err)
-	funcs, err := declaredFuncs(pkg.Prog, "planted", files, info)
+	funcs, err := declaredFuncs(pkg.Prog, "synthetic", files, info)
 	require.NoError(t, err)
-	return program{ssa: pkg.Prog, own: map[*ssa.Package]string{pkg: "planted"}, funcs: funcs,
+	return program{ssa: pkg.Prog, own: map[*ssa.Package]string{pkg: "synthetic"}, funcs: funcs,
 		mains: []*ssa.Function{pkg.Func("init"), pkg.Func("main")}}
 }
 
-// TestReachability_ReportsWhatNoRootReaches plants programs whose functions a
-// main reaches, or does not, in each way the check reads, roots that hold or go
-// stale, and testSupport entries that spare a function or go.
+// TestReachability_ReportsWhatNoRootReaches builds synthetic programs whose
+// functions a main reaches, or does not, in each way the check reads, roots
+// that hold or go stale, and testHelperPackages entries that exempt a function
+// or go.
 func TestReachability_ReportsWhatNoRootReaches(t *testing.T) {
 	t.Parallel()
-	spared := map[string]string{"planted": "planted"}
+	exemptPackages := map[string]string{"synthetic": "synthetic"}
 	tests := []struct {
-		name   string
-		src    string
-		roots  map[string]string
-		spared map[string]string
-		want   []string
+		name           string
+		src            string
+		roots          map[string]string
+		exemptPackages map[string]string
+		want           []string
 	}{
 		{"a function main calls is reached and one it does not is not", `package main
 func main() { used() }
 func used() {}
-func unused() {}`, nil, nil, []string{onlyTests("planted.unused")}},
+func unused() {}`, nil, nil, []string{onlyTests("synthetic.unused")}},
 		{"a call through an interface reaches the method a converted type declares", `package main
 type I interface{ m() int }
 type T struct{}
 func (T) m() int { return 0 }
 func (T) n() int { return 1 }
-func main() { var i I = T{}; _ = i.m() }`, nil, nil, []string{onlyTests("planted.T.n")}},
+func main() { var i I = T{}; _ = i.m() }`, nil, nil, []string{onlyTests("synthetic.T.n")}},
 		{"an exported method of a converted type is reached, as reflection could call it", `package main
 type T struct{}
 func (T) M() {}
@@ -453,12 +457,12 @@ func main() { var v any = T{}; _ = v }`, nil, nil, nil},
 		{"a root reaches what it calls", `package main
 func main() {}
 func root() { callee() }
-func callee() {}`, map[string]string{"planted.root": "planted"}, nil, nil},
+func callee() {}`, map[string]string{"synthetic.root": "synthetic"}, nil, nil},
 		{"a root main reaches is stale", `package main
 func main() { root() }
-func root() {}`, map[string]string{"planted.root": "planted"}, nil, []string{reachedRoot("planted.root")}},
+func root() {}`, map[string]string{"synthetic.root": "synthetic"}, nil, []string{reachedRoot("synthetic.root")}},
 		{"a root naming nothing is refused", `package main
-func main() {}`, map[string]string{"planted.gone": "planted"}, nil, []string{unknownRoot("planted.gone")}},
+func main() {}`, map[string]string{"synthetic.gone": "synthetic"}, nil, []string{unknownRoot("synthetic.gone")}},
 		{"a marker method is left out", `package main
 type S interface{ sealed() }
 type T struct{}
@@ -467,24 +471,24 @@ func main() {}`, nil, nil, nil},
 		{"an empty method no interface names is held as any other", `package main
 type T struct{}
 func (T) spare() {}
-func main() {}`, nil, nil, []string{onlyTests("planted.T.spare")}},
+func main() {}`, nil, nil, []string{onlyTests("synthetic.T.spare")}},
 		{"a generic function counts once any instance is reached", `package main
 func id[T any](v T) T { return v }
 func spare[T any](v T) T { return v }
-func main() { _ = id(1) }`, nil, nil, []string{onlyTests("planted.spare")}},
-		{"a package testSupport names is spared what only tests reach", `package main
+func main() { _ = id(1) }`, nil, nil, []string{onlyTests("synthetic.spare")}},
+		{"a package testHelperPackages names is exempt what only tests reach", `package main
 func main() {}
-func spare() {}`, nil, spared, nil},
-		{"a testSupport entry sparing nothing goes", `package main
+func spare() {}`, nil, exemptPackages, nil},
+		{"a testHelperPackages entry exempting nothing goes", `package main
 func main() { used() }
-func used() {}`, nil, spared, []string{sparesNothing("planted")}},
-		{"a testSupport entry naming no package goes", `package main
+func used() {}`, nil, exemptPackages, []string{sparesNothing("synthetic")}},
+		{"a testHelperPackages entry naming no package goes", `package main
 func main() {}`, nil, map[string]string{"gone": "gone"}, []string{sparesNothing("gone")}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, unreached(plantedProgram(t, tc.src), tc.roots, tc.spared))
+			assert.Equal(t, tc.want, unreached(syntheticProgram(t, tc.src), tc.roots, tc.exemptPackages))
 		})
 	}
 }

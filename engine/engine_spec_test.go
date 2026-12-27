@@ -81,7 +81,7 @@ func TestEngine_RunSpecCompilesTheHeldBytesBesideFilesOnDisk(t *testing.T) {
 	t.Parallel()
 	eng, err := engine.New()
 	require.NoError(t, err)
-	root := writeNamed(t, "root.yaml", testspec.Tiny)
+	root := writeNamed(t, "root.yaml", testspec.OpenAPI31Ping)
 	require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(root), "common.yaml"), []byte(splitCommon), 0o644))
 
 	res, err := eng.RunOverlay(t.Context(), compilers.Source{Path: root, Data: []byte(splitRoot)}, engine.RunOptions{})
@@ -180,7 +180,7 @@ func TestEngine_RunSpecAtAPathNoRequestCanName(t *testing.T) {
 		"actions:\n  - target: $.info\n    update: {title: Patched}\n"
 	patch := writeNamed(t, "patch.yaml", overlay)
 
-	res, err := eng.RunOverlay(t.Context(), compilers.Source{Path: "file:held.yaml", Data: []byte(testspec.Tiny)},
+	res, err := eng.RunOverlay(t.Context(), compilers.Source{Path: "file:held.yaml", Data: []byte(testspec.OpenAPI31Ping)},
 		engine.RunOptions{TextCompilerOptions: map[string]string{"overlay": patch}})
 
 	require.NoError(t, err)
@@ -299,7 +299,7 @@ func TestEngine_RunSpecRefusals(t *testing.T) {
 	t.Parallel()
 	built, err := engine.New()
 	require.NoError(t, err)
-	tiny := compilers.Source{Path: "s.yaml", Data: []byte(testspec.Tiny)}
+	tiny := compilers.Source{Path: "s.yaml", Data: []byte(testspec.OpenAPI31Ping)}
 	tests := []struct {
 		name string
 		eng  *engine.Engine

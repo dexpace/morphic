@@ -12,20 +12,20 @@ import (
 const secondSchema = "S"
 
 // second is a keyword a case writes beside its construct, in the same unit, or
-// apart under an apart spelling.
-// One named as a construct row writes that row's first value, said of the
-// row's targets and written at its versions and spellings, so the case
-// writing it beside no construct is the row's own case and writes nothing.
-// One named as no row writes what own writes.
+// split across entries under a split-constructs spelling. One named as a
+// construct row writes that row's first value, applying to the row's targets
+// and written at its versions and spellings, so the case writing it beside no
+// construct is the row's own case and writes nothing. One named as no row
+// writes what own writes.
 type second struct {
-	// own returns what a second of no row writes on t at v, and false where it
-	// says nothing of t.
-	own func(targetValue target, versionValue version) (written, bool)
+	// own returns what a second of no row writes on schemaTarget at
+	// specVersion, and false where it does not apply to schemaTarget.
+	own func(schemaTarget target, specVersion version) (keywordFragment, bool)
 	// excludes are the constructs the second is not written beside, and why.
 	excludes map[string]string
 	name     string
-	// restates is true of a second saying what t's rest says already, so
-	// inline, writing that rest, writes nothing more.
+	// restates is true of a second saying what schemaTarget's baseSchema says
+	// already, so inline, writing that baseSchema, writes nothing more.
 	restates bool
 }
 
@@ -54,62 +54,60 @@ func seconds() []second {
 	}
 }
 
-// typeOf returns the type targetValue's rest writes, and false for a target
-// writing none.
-func typeOf(targetValue target) (any, bool) {
-	i := slices.IndexFunc(targetValue.rest, func(memberValue member) bool { return memberValue.name == "type" })
+// typeOf returns the type schemaTarget's baseSchema writes, and false for a
+// target writing none.
+func typeOf(schemaTarget target) (any, bool) {
+	i := slices.IndexFunc(schemaTarget.baseSchema, func(entry member) bool { return entry.name == "type" })
 	if i < 0 {
 		return nil, false
 	}
-	return targetValue.rest[i].value, true
+	return schemaTarget.baseSchema[i].value, true
 }
 
-// targetType restates targetValue's type beside the construct.
-func targetType(targetValue target, _ version) (written, bool) {
-	typ, ok := typeOf(targetValue)
-	return written{members: object{{"type", typ}}}, ok
+// targetType restates schemaTarget's type beside the construct.
+func targetType(schemaTarget target, _ version) (keywordFragment, bool) {
+	typ, ok := typeOf(schemaTarget)
+	return keywordFragment{members: object{{"type", typ}}}, ok
 }
 
-// typeNull is from 3.1 the spelling of a nullable targetValue, its type and
+// typeNull is from 3.1 the spelling of a nullable schemaTarget, its type and
 // "null"; before it a type is one name, and the nullable second says it.
-func typeNull(targetValue target, versionValue version) (written, bool) {
-	typ, ok := typeOf(targetValue)
-	if !ok || !versionValue.dialect {
-		return written{}, false
+func typeNull(schemaTarget target, specVersion version) (keywordFragment, bool) {
+	typ, ok := typeOf(schemaTarget)
+	if !ok || !specVersion.dialect {
+		return keywordFragment{}, false
 	}
-	return written{members: object{{"type", []any{typ, "null"}}}}, true
+	return keywordFragment{members: object{{"type", []any{typ, "null"}}}}, true
 }
 
 // secondRef is an allOf entry naming, by a second $ref, a schema saying what
-// targetValue says, so the use holds every instance targetValue does. It
-// follows the target's reference in every spelling (written.entries).
-func secondRef(targetValue target, _ version) (written, bool) {
+// schemaTarget says, so the use holds every instance schemaTarget does. It
+// follows the target's reference in every spelling (keywordFragment.entries).
+func secondRef(schemaTarget target, _ version) (keywordFragment, bool) {
 	ref := object{{"$ref", "#/components/schemas/" + secondSchema}}
-	return written{entries: []any{ref}, components: object{{secondSchema, targetValue.rest}}}, true
+	return keywordFragment{entries: []any{ref}, components: object{{secondSchema, schemaTarget.baseSchema}}}, true
 }
 
-// written is what a second writes beside a construct, or a case in one unit:
-// its members, the components they name, the index of the construct row whose
-// first value it is, -1 for a second of no row, how many members a case's
-// construct writes before its second's, and where that row is written.
-// entries are allOf entries naming schemas by $ref, which every spelling
-// writes right after the target's reference: written first, they would reorder
-// the composition's mixins, which the order written decides
-// (docs/compilers/openapi.md#allof-classification), so two spellings would
-// differ by more than their spelling.
-type written struct {
+// keywordFragment is what a second writes beside a construct, or a case in one
+// unit: its members, the components they name, the index of the construct row
+// whose first value it is (-1 for a second of no row), how many members a
+// case's construct writes before its second's, and its placementScope.
+// entries are allOf entries naming schemas by $ref, written right after the
+// target's reference so mixins keep their source order
+// (docs/compilers/openapi.md#allof-classification).
+type keywordFragment struct {
 	members, components object
 	entries             []any
 	row                 int
 	firstCount          int
-	stays               stays
+	placement           placementScope
 }
 
 // names returns the members' names, and allOf where w writes entries.
-func (w written) names() []string {
+func (w keywordFragment) names() []string {
 	out := make([]string, 0, len(w.members)+1)
-	for _, member := range w.members {
-		out = append(out, member.name)
+	for _, entry := range w.members {
+		out = append(out, entry.name)
 	}
 	if len(w.entries) > 0 {
 		out = append(out, "allOf")
@@ -118,27 +116,28 @@ func (w written) names() []string {
 }
 
 // secondAt returns what the second at index j of the second axis writes on
-// targetValue at versionValue, and false where it writes nothing there: at a
-// version or a target like another, whose findings beside a second repeat that
-// one's, as they do with none; where its row is not said of targetValue or
-// versionValue lacks it; where own says nothing of targetValue.
-func (c cases) secondAt(j int, versionValue version, targetValue target) (written, bool) {
+// schemaTarget at specVersion, and false where it writes nothing there: at a
+// version or a target projecting to another, whose findings beside a second
+// repeat that one's, as they do with none; where its row does not apply to
+// schemaTarget or specVersion lacks it; where own writes nothing for
+// schemaTarget.
+func (c cases) secondAt(j int, specVersion version, schemaTarget target) (keywordFragment, bool) {
 	sec := c.seconds[j]
-	if sec.name != none && (versionValue.like != "" || narrowed(targetValue.name) != "") {
-		return written{}, false
+	if sec.name != none && (specVersion.coreEquivalent != "" || narrowed(schemaTarget.name) != "") {
+		return keywordFragment{}, false
 	}
-	out := written{row: c.rowOf(j)}
+	out := keywordFragment{row: c.rowOf(j)}
 	switch {
 	case out.row >= 0:
-		construct := c.constructs[out.row]
-		if !construct.span.holds(versionValue) || !construct.saidOf(targetValue) {
-			return written{}, false
+		row := c.constructs[out.row]
+		if !row.span.holds(specVersion) || !row.appliesToTarget(schemaTarget) {
+			return keywordFragment{}, false
 		}
-		out.members, out.components, out.stays = construct.values(targetValue, versionValue)[0], construct.components, construct.stays
+		out.members, out.components, out.placement = row.values(schemaTarget, specVersion)[0], row.components, row.placement
 	case sec.own != nil:
 		var ok bool
-		if out, ok = sec.own(targetValue, versionValue); !ok {
-			return written{}, false
+		if out, ok = sec.own(schemaTarget, specVersion); !ok {
+			return keywordFragment{}, false
 		}
 		out.row = -1
 	default:
@@ -147,13 +146,13 @@ func (c cases) secondAt(j int, versionValue version, targetValue target) (writte
 }
 
 // fits reports whether the case at can write sec, its second, beside first, its
-// construct's members, on targetValue: not beside a construct the second
+// construct's members, on schemaTarget: not beside a construct the second
 // excludes, nor writing a keyword first writes, nor writing the document the
 // case swapping the two writes (duplicatesSwapped); and at a spelling writing
-// the rest neither restating targetValue's rest nor, as a row's value,
+// baseSchema neither restating schemaTarget's baseSchema nor, as a row's value,
 // replacing a member of it, so the merged document still says which keyword is
 // the second.
-func (c cases) fits(at []int, sec written, first object, targetValue target) bool {
+func (c cases) fits(at []int, sec keywordFragment, first object, schemaTarget target) bool {
 	if at[2] > 0 {
 		if _, excluded := c.seconds[at[3]].excludes[c.constructs[(at[2]-1)/2].keyword]; excluded {
 			return false
@@ -163,13 +162,13 @@ func (c cases) fits(at []int, sec written, first object, targetValue target) boo
 		return false
 	}
 	spelling := c.spellings[at[5]]
-	if c.duplicatesSwapped(at, spelling, sec, first, targetValue) {
+	if c.duplicatesSwapped(at, spelling, sec, first, schemaTarget) {
 		return false
 	}
-	if !isRestSpelling(spelling) {
+	if !isInlineBaseSpelling(spelling) {
 		return true
 	}
-	replaces := slices.ContainsFunc(sec.members, func(memberValue member) bool { return slices.ContainsFunc(targetValue.rest, sameName(memberValue)) })
+	replaces := slices.ContainsFunc(sec.members, func(entry member) bool { return slices.ContainsFunc(schemaTarget.baseSchema, sameName(entry)) })
 	return !c.seconds[at[3]].restates && (sec.row < 0 || !replaces)
 }
 
@@ -178,8 +177,8 @@ func (c cases) fits(at []int, sec written, first object, targetValue target) boo
 // inlineConstructOnEntry where both are row seconds at first value (unless
 // inline's replacement filter excludes the swapped case), and in 3.0
 // kindOnEntry where nullable moves into the entry beside type.
-func (c cases) duplicatesSwapped(at []int, spelling string, secondWritten written, firstMembers object, targetValue target) bool {
-	if at[2] == 0 || (at[2]-1)%2 != 0 || secondWritten.row < 0 {
+func (c cases) duplicatesSwapped(at []int, spelling string, secondFragment keywordFragment, firstMembers object, schemaTarget target) bool {
+	if at[2] == 0 || (at[2]-1)%2 != 0 || secondFragment.row < 0 {
 		return false
 	}
 	keyword := c.constructs[(at[2]-1)/2].keyword
@@ -193,8 +192,8 @@ func (c cases) duplicatesSwapped(at []int, spelling string, secondWritten writte
 	if !isRowSecond {
 		return false
 	}
-	if spelling == inlineConstructOnEntry && slices.ContainsFunc(firstMembers, func(memberValue member) bool {
-		return slices.ContainsFunc(targetValue.rest, sameName(memberValue))
+	if spelling == inlineConstructOnEntry && slices.ContainsFunc(firstMembers, func(entry member) bool {
+		return slices.ContainsFunc(schemaTarget.baseSchema, sameName(entry))
 	}) {
 		return false
 	}
@@ -210,17 +209,17 @@ func (c cases) rowOf(j int) int {
 	if sec.name == none || sec.own != nil {
 		return -1
 	}
-	i := slices.IndexFunc(c.constructs, func(constructValue construct) bool { return constructValue.keyword == sec.name })
+	i := slices.IndexFunc(c.constructs, func(row construct) bool { return row.keyword == sec.name })
 	if i < 0 {
 		panic(fmt.Sprintf("openapicases: second construct %q names no construct row and writes nothing", sec.name))
 	}
 	return i
 }
 
-// sameName returns the predicate of a member named as memberValue is.
-func sameName(memberValue member) func(member) bool { return named(memberValue.name) }
+// sameName returns the predicate of a member named as entry is.
+func sameName(entry member) func(member) bool { return named(entry.name) }
 
 // named returns the predicate of a member named name.
 func named(name string) func(member) bool {
-	return func(memberValue member) bool { return memberValue.name == name }
+	return func(entry member) bool { return entry.name == name }
 }

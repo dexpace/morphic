@@ -268,7 +268,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   implementation.
 - **Why.** `merge.Merger` relayed function fields its tests stubbed, one of them `Resolve`, a map
   read in production and in its stub alike, where a map served both (#1477, #1486).
-- **Probe.** `callShapeBaseline` in `internal/archtest` counts calls into packages a package does
+- **Probe.** `unimportedCallBaseline` in `internal/archtest` counts calls into packages a package does
   not import; each new one is argued here.
 
 ## Count on `panicguard.Catch` only for what it reaches

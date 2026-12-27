@@ -527,7 +527,7 @@ func TestValueAdmissionReader_ReadsEachChainOnceForManyValues(t *testing.T) {
 		}
 		costs[i] = reads
 	}
-	costtest.AssertMarginalGrowth(t, sizes, costs, "chain lookups")
+	costtest.AssertLinearScaling(t, sizes, costs, "chain lookups")
 }
 
 // unionOfModels is the oneOf type/U of n models, M_i requiring k_i, which
@@ -726,7 +726,7 @@ func TestValueAdmissionReader_JudgesNestedUnionsInLinearSteps(t *testing.T) {
 		assert.Equal(t, ir.MatchValid, admitsOf(reader, refTo("type/L0"), value), "B_j refuses the member A at each level")
 		costs[i] = reads
 	}
-	costtest.AssertMarginalGrowth(t, sizes, costs, "nested union lookups")
+	costtest.AssertLinearScaling(t, sizes, costs, "nested union lookups")
 }
 
 // TestValueAdmissionReader_HoldsAModelAsItReadItUntilFresh pins what one reader
@@ -1065,7 +1065,7 @@ func TestValueAdmissionReader_LargeObjectRequiredMembersScaleLinearly(t *testing
 		require.True(t, ok, "admits at %d members completed within budget", count)
 		require.Equal(t, ir.MatchValid, admission, "object holding all %d required members is admitted", count)
 	}
-	costtest.AssertMarginalGrowth(t, sizes, bytes, "large-object member index bytes")
+	costtest.AssertLinearScaling(t, sizes, bytes, "large-object member index bytes")
 }
 
 // deepModelChain builds a chain type/M0 <- type/M1 <- ... <- type/M{n-1} where
@@ -1232,8 +1232,8 @@ func TestValueAdmissionReader_DeepModelChainObjectExamplesScaleLinearly(t *testi
 			lookupCosts[i] = run()
 			allocatedBytes[i] = minAllocBytes(func() { _ = run() })
 		}
-		costtest.AssertMarginalGrowth(t, sizes, lookupCosts, "deep model chain lookups")
-		costtest.AssertMarginalGrowth(t, sizes, allocatedBytes, "deep model chain allocated bytes")
+		costtest.AssertLinearScaling(t, sizes, lookupCosts, "deep model chain lookups")
+		costtest.AssertLinearScaling(t, sizes, allocatedBytes, "deep model chain allocated bytes")
 	})
 
 	t.Run("diamond full example", func(t *testing.T) {
@@ -1248,7 +1248,7 @@ func TestValueAdmissionReader_DeepModelChainObjectExamplesScaleLinearly(t *testi
 			}
 			allocatedBytes[i] = minAllocBytes(run)
 		}
-		costtest.AssertMarginalGrowth(t, sizes, allocatedBytes, "diamond full example allocated bytes")
+		costtest.AssertLinearScaling(t, sizes, allocatedBytes, "diamond full example allocated bytes")
 	})
 
 	t.Run("forked tree full example", func(t *testing.T) {
@@ -1271,7 +1271,7 @@ func TestValueAdmissionReader_DeepModelChainObjectExamplesScaleLinearly(t *testi
 			}
 			allocatedBytes[i] = minAllocBytes(run)
 		}
-		costtest.AssertMarginalGrowth(t, sizes, allocatedBytes, "forked tree full example allocated bytes")
+		costtest.AssertLinearScaling(t, sizes, allocatedBytes, "forked tree full example allocated bytes")
 	})
 
 	t.Run("two chains shared properties", func(t *testing.T) {
@@ -1297,7 +1297,7 @@ func TestValueAdmissionReader_DeepModelChainObjectExamplesScaleLinearly(t *testi
 			}
 			allocatedBytes[i] = minAllocBytes(run)
 		}
-		costtest.AssertMarginalGrowth(t, sizes, allocatedBytes, "two chains shared properties allocated bytes")
+		costtest.AssertLinearScaling(t, sizes, allocatedBytes, "two chains shared properties allocated bytes")
 	})
 }
 

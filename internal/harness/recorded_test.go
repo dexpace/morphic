@@ -24,20 +24,21 @@ func reasons() map[string]string {
 	return map[string]string{"kept-key": "#1989", "decorated-object": "#1874"}
 }
 
-func readRecord(t *testing.T) harness.Recorded {
+func readRecord(t *testing.T) harness.FindingsBaseline {
 	t.Helper()
-	recorded, err := harness.ReadRecorded([]byte(record))
+	baseline, err := harness.ReadFindingsBaseline([]byte(record))
 	require.NoError(t, err)
-	return recorded
+	return baseline
 }
 
-// TestRecorded_EachDisagreementLandsInItsOwnReturn holds Judge's four
-// returns apart: a finding the record does not list, one it lists with
-// another What, a line no finding names, and a line whose reason is no key.
+// TestRecorded_EachDisagreementLandsInItsOwnReturn holds Evaluate's four
+// returns apart: a finding the baseline does not list, one it lists with
+// another Signature, a line no finding names, and a line whose reason is no
+// key.
 func TestRecorded_EachDisagreementLandsInItsOwnReturn(t *testing.T) {
 	found := []harness.Finding{{"d/x", "new"}, {"b/x", "kind,base"}, {"c/x", "base"}}
 
-	unlisted, changed, stale, unreasoned := readRecord(t).Judge(found, reasons())
+	unlisted, changed, stale, unreasoned := readRecord(t).Evaluate(found, reasons())
 
 	assert.Equal(t, []string{"d/x\tnew"}, unlisted)
 	assert.Equal(t, []string{`b/x: listed "kind", found "kind,base"`}, changed)
@@ -50,16 +51,16 @@ func TestRecorded_EachDisagreementLandsInItsOwnReturn(t *testing.T) {
 func TestRecorded_AStaleLineFails(t *testing.T) {
 	found := []harness.Finding{{"b/x", "kind"}, {"c/x", "base"}}
 
-	unlisted, changed, stale, _ := readRecord(t).Judge(found, reasons())
+	unlisted, changed, stale, _ := readRecord(t).Evaluate(found, reasons())
 
 	assert.Empty(t, unlisted)
 	assert.Empty(t, changed)
 	assert.Equal(t, []string{"a/x\tkept record"}, stale)
 }
 
-// TestRecorded_WriteKeepsEachReason pins Write against ReadRecorded: what it
-// writes reads back, each line found again keeps its own reason, a new line
-// is unclassified, and a line not found is gone.
+// TestRecorded_WriteKeepsEachReason pins Write against ReadFindingsBaseline:
+// what it writes reads back, each line found again keeps its own reason, a new
+// line is unclassified, and a line not found is gone.
 func TestRecorded_WriteKeepsEachReason(t *testing.T) {
 	found := []harness.Finding{{"c/x", "base"}, {"b/x", "kind"}, {"a/x", "kept record"}, {"e/x", "new"}}
 
@@ -70,34 +71,34 @@ func TestRecorded_WriteKeepsEachReason(t *testing.T) {
 		"b/x\tkind\tdecorated-object\n"+
 		"c/x\tbase\tunclassified\n"+
 		"e/x\tnew\tunclassified\n", string(out))
-	back, err := harness.ReadRecorded(out)
+	back, err := harness.ReadFindingsBaseline(out)
 	require.NoError(t, err)
-	unlisted, changed, stale, unreasoned := back.Judge(found, reasons())
+	unlisted, changed, stale, unreasoned := back.Evaluate(found, reasons())
 	assert.Empty(t, unlisted)
 	assert.Empty(t, changed)
 	assert.Empty(t, stale)
 	assert.Equal(t, []string{"c/x\tunclassified", "e/x\tunclassified"}, unreasoned)
 }
 
-// TestRecorded_WriteOfAWhatNoLineHolds pins Write's limit: a What that is
-// empty or holds a tab writes a line ReadRecorded refuses.
+// TestRecorded_WriteOfAWhatNoLineHolds pins Write's limit: a Signature that is
+// empty or holds a tab writes a line ReadFindingsBaseline refuses.
 func TestRecorded_WriteOfAWhatNoLineHolds(t *testing.T) {
-	for _, what := range []string{"", "kind\tbase"} {
-		_, err := harness.ReadRecorded(harness.Recorded{}.Write("", []harness.Finding{{Name: "a/x", What: what}}))
-		require.Error(t, err, "%q", what)
-		assert.Contains(t, err.Error(), "want name, what and reason", "%q", what)
+	for _, sig := range []string{"", "kind\tbase"} {
+		_, err := harness.ReadFindingsBaseline(harness.FindingsBaseline{}.Write("", []harness.Finding{{Name: "a/x", Signature: sig}}))
+		require.Error(t, err, "%q", sig)
+		assert.Contains(t, err.Error(), "want name, signature and reason", "%q", sig)
 	}
 }
 
 func TestReadRecorded_RefusesWhatNoRecordHolds(t *testing.T) {
 	for _, tc := range []struct{ name, data, want string }{
-		{"two fields", "a/x\tkind\n", "record line 1: want name, what and reason"},
-		{"four fields", "# c\na/x\tkind\tr\tmore\n", "record line 2: want name, what and reason"},
-		{"an empty field", "a/x\t\tr\n", "record line 1: want name, what and reason"},
-		{"a name listed twice", "a/x\tkind\tr\nb/x\tk\tr\na/x\tbase\tr\n", `record line 3: "a/x" is listed twice`},
+		{"two fields", "a/x\tkind\n", "baseline line 1: want name, signature and reason"},
+		{"four fields", "# c\na/x\tkind\tr\tmore\n", "baseline line 2: want name, signature and reason"},
+		{"an empty field", "a/x\t\tr\n", "baseline line 1: want name, signature and reason"},
+		{"a name listed twice", "a/x\tkind\tr\nb/x\tk\tr\na/x\tbase\tr\n", `baseline line 3: "a/x" is listed twice`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := harness.ReadRecorded([]byte(tc.data))
+			_, err := harness.ReadFindingsBaseline([]byte(tc.data))
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tc.want)
 		})
@@ -105,140 +106,140 @@ func TestReadRecorded_RefusesWhatNoRecordHolds(t *testing.T) {
 }
 
 func TestRecorded_ExplainsAFindingAtItsCoreName(t *testing.T) {
-	recorded := readRecord(t)
-	assert.True(t, recorded.Explains(harness.Finding{Name: "b/y", What: "kind"}, "b/x"))
-	assert.False(t, recorded.Explains(harness.Finding{Name: "b/y", What: "base"}, "b/x"), "another What")
-	assert.False(t, recorded.Explains(harness.Finding{Name: "b/y", What: "kind"}, "b/y"), "no line at that name")
+	baseline := readRecord(t)
+	assert.True(t, baseline.Matches(harness.Finding{Name: "b/y", Signature: "kind"}, "b/x"))
+	assert.False(t, baseline.Matches(harness.Finding{Name: "b/y", Signature: "base"}, "b/x"), "another Signature")
+	assert.False(t, baseline.Matches(harness.Finding{Name: "b/y", Signature: "kind"}, "b/y"), "no line at that name")
 }
 
 // caseResults are a run's results: one case each oracle passes, one the
 // spelling and presence oracles find something in, one a panic ended, and one
-// a panic ended after the spelling oracle found what the record lists.
+// a panic ended after the spelling oracle found what the baseline lists.
 func caseResults() []harness.Result {
 	return []harness.Result{
-		{Spec: "a/x", Like: "a/x", Outcome: harness.OutcomeOK, Verdicts: []harness.Verdict{
+		{Spec: "a/x", CoreEquivalent: "a/x", Outcome: harness.OutcomeOK, OracleResults: []harness.OracleResult{
 			{Oracle: harness.OracleSpelling, Outcome: harness.OutcomeOK},
 		}},
-		{Spec: "b/y", Like: "b/x", Outcome: harness.OutcomeSpellingDependent, Detail: "kind\nthe diff", Verdicts: []harness.Verdict{
+		{Spec: "b/y", CoreEquivalent: "b/x", Outcome: harness.OutcomeSpellingDependent, Detail: "kind\nthe diff", OracleResults: []harness.OracleResult{
 			{Oracle: harness.OracleSpelling, Outcome: harness.OutcomeSpellingDependent, Detail: "kind\nthe diff"},
 			{Oracle: harness.OraclePresence, Outcome: harness.OutcomeNotCarried, Detail: "changes nothing"},
-			{Oracle: harness.OracleInstance, Declined: harness.DeclineNoInstance},
+			{Oracle: harness.OracleInstance, SkipReason: harness.SkipNoInstance},
 		}},
-		{Spec: "c/x", Like: "c/x", Outcome: harness.OutcomePanic, Detail: "boom", Verdicts: []harness.Verdict{
-			{Oracle: harness.OracleSpelling, Declined: harness.DeclineNotReached},
+		{Spec: "c/x", CoreEquivalent: "c/x", Outcome: harness.OutcomePanic, Detail: "boom", OracleResults: []harness.OracleResult{
+			{Oracle: harness.OracleSpelling, SkipReason: harness.SkipNotReached},
 		}},
-		{Spec: "a/y", Like: "a/x", Outcome: harness.OutcomePanic, Detail: "presence exploded", Verdicts: []harness.Verdict{
+		{Spec: "a/y", CoreEquivalent: "a/x", Outcome: harness.OutcomePanic, Detail: "presence exploded", OracleResults: []harness.OracleResult{
 			{Oracle: harness.OracleSpelling, Outcome: harness.OutcomeSpellingDependent, Detail: "kept record"},
-			{Oracle: harness.OraclePresence, Declined: harness.DeclineNotReached},
+			{Oracle: harness.OraclePresence, SkipReason: harness.SkipNotReached},
 		}},
 	}
 }
 
 func TestFindings_AreTheFirstLineOfWhatAnOracleFound(t *testing.T) {
 	results := caseResults()
-	assert.Equal(t, []harness.Finding{{Name: "b/y", What: "kind"}, {Name: "a/y", What: "kept record"}},
+	assert.Equal(t, []harness.Finding{{Name: "b/y", Signature: "kind"}, {Name: "a/y", Signature: "kept record"}},
 		harness.Findings(results, harness.OracleSpelling))
-	assert.Equal(t, []harness.Finding{{Name: "b/y", What: "changes nothing"}},
+	assert.Equal(t, []harness.Finding{{Name: "b/y", Signature: "changes nothing"}},
 		harness.Findings(results, harness.OraclePresence))
 	assert.Empty(t, harness.Findings(results, harness.OracleInstance))
 }
 
 // TestUnexplained_KeepsWhatNoRecordExplains pins what a run reports: a fault,
-// whole even where the record explains what an oracle found before it, and a
-// finding no record lists at its case's core name, with the verdicts the
-// record explains taken out.
+// whole even where the baseline explains what an oracle found before it, and a
+// finding no baseline lists at its case's core name, with the oracle results
+// the baseline explains taken out.
 func TestUnexplained_KeepsWhatNoRecordExplains(t *testing.T) {
 	results := caseResults()
-	records := map[harness.Oracle]harness.Recorded{harness.OracleSpelling: readRecord(t)}
+	baselines := map[harness.Oracle]harness.FindingsBaseline{harness.OracleSpelling: readRecord(t)}
 
-	got := harness.Unexplained(results, records)
+	got := harness.Unexplained(results, baselines)
 
 	require.Len(t, got, 3)
 	assert.Equal(t, harness.Result{
-		Spec: "b/y", Like: "b/x", Outcome: harness.OutcomeNotCarried, Detail: "changes nothing",
-		Verdicts: []harness.Verdict{{Oracle: harness.OraclePresence, Outcome: harness.OutcomeNotCarried, Detail: "changes nothing"}},
+		Spec: "b/y", CoreEquivalent: "b/x", Outcome: harness.OutcomeNotCarried, Detail: "changes nothing",
+		OracleResults: []harness.OracleResult{{Oracle: harness.OraclePresence, Outcome: harness.OutcomeNotCarried, Detail: "changes nothing"}},
 	}, got[0])
 	assert.Equal(t, results[2], got[1])
 	assert.Equal(t, results[3], got[2])
 	assert.Contains(t, harness.Report(got), "presence exploded", "the report names the fault beside the finding")
 
 	bare := harness.Unexplained(results, nil)
-	require.Len(t, bare, 3, "with no record, every finding remains")
+	require.Len(t, bare, 3, "with no baseline, every finding remains")
 	assert.Equal(t, harness.OutcomeSpellingDependent, bare[0].Outcome)
-	assert.Equal(t, results[1].Verdicts[:2], bare[0].Verdicts)
+	assert.Equal(t, results[1].OracleResults[:2], bare[0].OracleResults)
 }
 
 // TestResult_FaultedTellsAFaultFromAFinding holds Faulted to each outcome a
-// result takes: a fault is an outcome no verdict of the result found.
+// result takes: a fault is an outcome no oracle result of the result failed on.
 func TestResult_FaultedTellsAFaultFromAFinding(t *testing.T) {
 	results := caseResults()
 	for i, want := range []bool{false, false, true, true} {
 		assert.Equal(t, want, results[i].Faulted(), results[i].Spec)
 	}
-	panicked := harness.Result{Outcome: harness.OutcomePanic, Verdicts: []harness.Verdict{
+	panicked := harness.Result{Outcome: harness.OutcomePanic, OracleResults: []harness.OracleResult{
 		{Oracle: harness.OracleNoPanic, Outcome: harness.OutcomePanic, Detail: "boom"},
 	}}
 	assert.False(t, panicked.Faulted(), "a spec's panic is the no-panic oracle's finding")
 	assert.True(t, harness.Result{Outcome: harness.OutcomeError}.Faulted())
 }
 
-// TestFindings_ListTheDeclinesARecordHolds pins the declines a record lists as
+// TestFindings_ListTheDeclinesARecordHolds pins the skips a baseline lists as
 // it lists a finding: any case oracle's error diagnostic and the instance
-// oracle's unjudged instance, as "declined: <reason>", and no other decline.
-// Unexplained keeps one its record does not list as a finding of
-// OutcomeDeclined.
+// oracle's unevaluated instance, as "skipped: <reason>", and no other skip.
+// Unexplained keeps one its baseline does not list as a finding of
+// OutcomeSkipped.
 func TestFindings_ListTheDeclinesARecordHolds(t *testing.T) {
 	results := []harness.Result{
-		{Spec: "g/p", Like: "g/p", Outcome: harness.OutcomeOK, Verdicts: []harness.Verdict{
-			{Oracle: harness.OracleSpelling, Declined: harness.DeclineNoPartner},
-			{Oracle: harness.OraclePresence, Declined: harness.DeclineErrorDiagnostic},
-			{Oracle: harness.OracleInstance, Declined: harness.DeclineErrorDiagnostic},
+		{Spec: "g/p", CoreEquivalent: "g/p", Outcome: harness.OutcomeOK, OracleResults: []harness.OracleResult{
+			{Oracle: harness.OracleSpelling, SkipReason: harness.SkipNoPartner},
+			{Oracle: harness.OraclePresence, SkipReason: harness.SkipErrorDiagnostic},
+			{Oracle: harness.OracleInstance, SkipReason: harness.SkipErrorDiagnostic},
 		}},
-		{Spec: "g/q", Like: "g/q", Outcome: harness.OutcomeOK, Verdicts: []harness.Verdict{
-			{Oracle: harness.OracleInstance, Declined: harness.DeclineNotJudged},
+		{Spec: "g/q", CoreEquivalent: "g/q", Outcome: harness.OutcomeOK, OracleResults: []harness.OracleResult{
+			{Oracle: harness.OracleInstance, SkipReason: harness.SkipNotEvaluated},
 		}},
-		{Spec: "g/r", Like: "g/r", Outcome: harness.OutcomeOK, Verdicts: []harness.Verdict{
-			{Oracle: harness.OracleSpelling, Declined: harness.DeclineRelocationCollides},
-			{Oracle: harness.OraclePresence, Declined: harness.DeclineNoConstruct},
-			{Oracle: harness.OracleInstance, Declined: harness.DeclineNoInstance},
+		{Spec: "g/r", CoreEquivalent: "g/r", Outcome: harness.OutcomeOK, OracleResults: []harness.OracleResult{
+			{Oracle: harness.OracleSpelling, SkipReason: harness.SkipRelocationCollides},
+			{Oracle: harness.OraclePresence, SkipReason: harness.SkipNoConstruct},
+			{Oracle: harness.OracleInstance, SkipReason: harness.SkipNoInstance},
 		}},
-		{Spec: "g/s", Like: "g/s", Outcome: harness.OutcomeOK, Verdicts: []harness.Verdict{
-			{Oracle: harness.OracleSpelling, Declined: harness.DeclineErrorDiagnostic},
+		{Spec: "g/s", CoreEquivalent: "g/s", Outcome: harness.OutcomeOK, OracleResults: []harness.OracleResult{
+			{Oracle: harness.OracleSpelling, SkipReason: harness.SkipErrorDiagnostic},
 		}},
 	}
-	refused := harness.Finding{Name: "g/p", What: "declined: error diagnostic"}
-	assert.Equal(t, []harness.Finding{refused, {Name: "g/q", What: "declined: not judged"}},
+	refused := harness.Finding{Name: "g/p", Signature: "skipped: error diagnostic"}
+	assert.Equal(t, []harness.Finding{refused, {Name: "g/q", Signature: "skipped: not evaluated"}},
 		harness.Findings(results, harness.OracleInstance))
 	assert.Equal(t, []harness.Finding{refused}, harness.Findings(results, harness.OraclePresence))
-	assert.Equal(t, []harness.Finding{{Name: "g/s", What: "declined: error diagnostic"}},
+	assert.Equal(t, []harness.Finding{{Name: "g/s", Signature: "skipped: error diagnostic"}},
 		harness.Findings(results, harness.OracleSpelling))
 
-	record, err := harness.ReadRecorded([]byte("g/p\tdeclined: error diagnostic\tremote\n"))
+	baseline, err := harness.ReadFindingsBaseline([]byte("g/p\tskipped: error diagnostic\tremote\n"))
 	require.NoError(t, err)
-	got := harness.Unexplained(results, map[harness.Oracle]harness.Recorded{
-		harness.OraclePresence: record, harness.OracleInstance: record,
+	got := harness.Unexplained(results, map[harness.Oracle]harness.FindingsBaseline{
+		harness.OraclePresence: baseline, harness.OracleInstance: baseline,
 	})
-	unjudged := harness.Verdict{Oracle: harness.OracleInstance, Outcome: harness.OutcomeDeclined, Detail: "declined: not judged"}
-	uncompiled := harness.Verdict{Oracle: harness.OracleSpelling, Outcome: harness.OutcomeDeclined, Detail: "declined: error diagnostic"}
+	unevaluated := harness.OracleResult{Oracle: harness.OracleInstance, Outcome: harness.OutcomeSkipped, Detail: "skipped: not evaluated"}
+	uncompiled := harness.OracleResult{Oracle: harness.OracleSpelling, Outcome: harness.OutcomeSkipped, Detail: "skipped: error diagnostic"}
 	assert.Equal(t, []harness.Result{
-		{Spec: "g/q", Like: "g/q", Outcome: harness.OutcomeDeclined, Detail: "declined: not judged", Verdicts: []harness.Verdict{unjudged}},
-		{Spec: "g/s", Like: "g/s", Outcome: harness.OutcomeDeclined, Detail: "declined: error diagnostic", Verdicts: []harness.Verdict{uncompiled}},
+		{Spec: "g/q", CoreEquivalent: "g/q", Outcome: harness.OutcomeSkipped, Detail: "skipped: not evaluated", OracleResults: []harness.OracleResult{unevaluated}},
+		{Spec: "g/s", CoreEquivalent: "g/s", Outcome: harness.OutcomeSkipped, Detail: "skipped: error diagnostic", OracleResults: []harness.OracleResult{uncompiled}},
 	}, got)
 	assert.False(t, got[0].Faulted())
-	assert.Equal(t, "g/q declined declined: not judged\ng/s declined declined: error diagnostic\n", harness.Report(got))
+	assert.Equal(t, "g/q skipped skipped: not evaluated\ng/s skipped skipped: error diagnostic\n", harness.Report(got))
 
-	got = harness.Unexplained(results, map[harness.Oracle]harness.Recorded{harness.OracleInstance: record})
-	require.Len(t, got, 3, "the presence oracle's decline remains where its record does not list it")
+	got = harness.Unexplained(results, map[harness.Oracle]harness.FindingsBaseline{harness.OracleInstance: baseline})
+	require.Len(t, got, 3, "the presence oracle's skip remains where its baseline does not list it")
 	assert.Equal(t, "g/p", got[0].Spec)
-	assert.Equal(t, harness.OraclePresence, got[0].Verdicts[0].Oracle)
+	assert.Equal(t, harness.OraclePresence, got[0].OracleResults[0].Oracle)
 }
 
-// spelt is the result of a case whose spelling found what, projecting to like
-// and naming parts.
-func spelt(spec, like, what string, parts ...string) harness.Result {
-	return harness.Result{Spec: spec, Like: like, Parts: parts, Outcome: harness.OutcomeSpellingDependent,
-		Detail: what + "\nthe diff", Verdicts: []harness.Verdict{
-			{Oracle: harness.OracleSpelling, Outcome: harness.OutcomeSpellingDependent, Detail: what + "\nthe diff"},
+// spelt is the result of a case whose spelling found sig, projecting to
+// coreEquivalent and naming parts.
+func spelt(spec, coreEquivalent, sig string, parts ...string) harness.Result {
+	return harness.Result{Spec: spec, CoreEquivalent: coreEquivalent, Parts: parts, Outcome: harness.OutcomeSpellingDependent,
+		Detail: sig + "\nthe diff", OracleResults: []harness.OracleResult{
+			{Oracle: harness.OracleSpelling, Outcome: harness.OutcomeSpellingDependent, Detail: sig + "\nthe diff"},
 		}}
 }
 
@@ -246,15 +247,15 @@ func spelt(spec, like, what string, parts ...string) harness.Result {
 // spelling found at a case writing two keywords is read: explained where every
 // place it differs at is one a spelling of either part differs at in the same
 // run, and left to report at a place neither does, a part outside the run
-// adding none. A presence finding is read against the record alone, and a
+// adding none. A presence finding is read against the baseline alone, and a
 // line at a case's own name explains what it lists.
 func TestUnexplained_ATwoKeywordFindingIsNewWhereNeitherPartDiffers(t *testing.T) {
-	carriesNothing := harness.Verdict{Oracle: harness.OraclePresence, Outcome: harness.OutcomeNotCarried,
+	carriesNothing := harness.OracleResult{Oracle: harness.OraclePresence, Outcome: harness.OutcomeNotCarried,
 		Detail: "changes nothing"}
 	alone := spelt("none/s", "none/none", "types.unmodeled")
-	alone.Verdicts = append(alone.Verdicts, carriesNothing)
+	alone.OracleResults = append(alone.OracleResults, carriesNothing)
 	both := spelt("k/s", "k/none", "types.kind", "k/none", "none/s")
-	both.Verdicts = append(both.Verdicts, carriesNothing)
+	both.OracleResults = append(both.OracleResults, carriesNothing)
 	results := []harness.Result{
 		spelt("k/none", "k/none", "types.kind"),
 		alone,
@@ -266,18 +267,18 @@ func TestUnexplained_ATwoKeywordFindingIsNewWhereNeitherPartDiffers(t *testing.T
 		spelt("own/s", "own/none", "listed"),
 	}
 	lines := "k/none\ttypes.kind\tr\nnone/s\ttypes.unmodeled\tr\nown/s\tlisted\tr\n"
-	spelling, err := harness.ReadRecorded([]byte(lines))
+	spelling, err := harness.ReadFindingsBaseline([]byte(lines))
 	require.NoError(t, err)
-	presence, err := harness.ReadRecorded([]byte("none/s\tchanges nothing\tr\n"))
+	presence, err := harness.ReadFindingsBaseline([]byte("none/s\tchanges nothing\tr\n"))
 	require.NoError(t, err)
 
-	got := harness.Unexplained(results, map[harness.Oracle]harness.Recorded{
+	got := harness.Unexplained(results, map[harness.Oracle]harness.FindingsBaseline{
 		harness.OracleSpelling: spelling, harness.OraclePresence: presence})
 
 	left := map[string]harness.Oracle{}
 	for _, result := range got {
-		require.Len(t, result.Verdicts, 1, result.Spec)
-		left[result.Spec] = result.Verdicts[0].Oracle
+		require.Len(t, result.OracleResults, 1, result.Spec)
+		left[result.Spec] = result.OracleResults[0].Oracle
 	}
 	assert.Equal(t, map[string]harness.Oracle{
 		"k/u": harness.OracleSpelling, "k/s": harness.OraclePresence, "q/v": harness.OracleSpelling,

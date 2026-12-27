@@ -42,7 +42,7 @@ follows; each rule here is a cost a later change paid.
 
 Leave function caps, `modernize`, layering, method caps' receivers (functions:
 `references/type-size.md#function-or-method-over-a-type-counts`), reachability and
-`callShapeBaseline` to `.golangci.yml` and `internal/archtest`, and cost claims to
+`unimportedCallBaseline` to `.golangci.yml` and `internal/archtest`, and cost claims to
 `morphic-measuring-performance`.
 
 ## References

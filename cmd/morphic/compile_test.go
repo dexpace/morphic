@@ -35,7 +35,7 @@ func writeFile(t *testing.T, name, contents string) string {
 
 func TestRun_ParseWritesIRToFile(t *testing.T) {
 	t.Parallel()
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	out := filepath.Join(t.TempDir(), "ir.json")
 	var stdout, stderr bytes.Buffer
 
@@ -104,7 +104,7 @@ func TestRun_DiagnosticsGateExitCode(t *testing.T) {
 func TestRun_UsageErrors(t *testing.T) {
 	t.Parallel()
 
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	tests := []struct {
 		name   string
 		args   []string
@@ -154,7 +154,7 @@ func TestRun_UsageErrors(t *testing.T) {
 func TestRun_ExplainWithOutputWritesNothing(t *testing.T) {
 	t.Parallel()
 
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	out := filepath.Join(t.TempDir(), "ir.json")
 	var stdout, stderr bytes.Buffer
 
@@ -219,7 +219,7 @@ func TestRun_OverlayOptionReachesTheCompiler(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	spec := filepath.Join(dir, "spec.yaml")
-	require.NoError(t, os.WriteFile(spec, []byte(testspec.Tiny), 0o644))
+	require.NoError(t, os.WriteFile(spec, []byte(testspec.OpenAPI31Ping), 0o644))
 	overlay := filepath.Join(dir, "patch.yaml")
 	require.NoError(t, os.WriteFile(overlay, []byte(`overlay: 1.0.0
 info: {title: Patch, version: "1"}
@@ -243,7 +243,7 @@ actions:
 // and a negative one compiles it as no budget at all does.
 func TestRun_BudgetOptionReachesTheCompiler(t *testing.T) {
 	t.Parallel()
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 
 	var stdout, stderr bytes.Buffer
 	code := run(t.Context(), []string{"validate", spec, "--compiler-option", "max-source-bytes=8"}, &stdout, &stderr)
@@ -259,7 +259,7 @@ func TestRun_BudgetOptionReachesTheCompiler(t *testing.T) {
 
 func TestRun_BadCompilerOptionIsRefused(t *testing.T) {
 	t.Parallel()
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	tests := []struct {
 		name, arg, wantErr string
 	}{
@@ -323,7 +323,7 @@ func compileToFile(t *testing.T, spec string, flags ...string) []byte {
 // inside a JSON string.
 func TestRun_FileOutputIsCompact(t *testing.T) {
 	t.Parallel()
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 
 	raw := compileToFile(t, spec)
 
@@ -340,7 +340,7 @@ func TestRun_FileOutputIsCompact(t *testing.T) {
 // used to write.
 func TestRun_PrettyRestoresIndentedFile(t *testing.T) {
 	t.Parallel()
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 
 	raw := compileToFile(t, spec, "--pretty")
 
@@ -464,7 +464,7 @@ func (c cancellingCompile) Compile(ctx context.Context, sources []compilers.Sour
 func TestRunPipeline_ARunCancelledInItsLastStageWritesNothing(t *testing.T) {
 	orig := newEngine
 	t.Cleanup(func() { newEngine = orig })
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	stages := []struct {
 		name    string
 		options func(cancel func()) []engine.Option

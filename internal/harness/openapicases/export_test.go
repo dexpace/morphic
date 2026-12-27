@@ -7,12 +7,12 @@ import "github.com/dexpace/morphic/internal/harness"
 
 // Record returns what case oracle oracle is known to find at the core cases,
 // the lines the core tests hold their run to.
-func Record(oracle harness.Oracle) (harness.Recorded, error) {
+func Record(oracle harness.Oracle) (harness.FindingsBaseline, error) {
 	core, _, err := records(oracle)
 	if err != nil {
 		return nil, err
 	}
-	return harness.ReadRecorded([]byte(core))
+	return harness.ReadFindingsBaseline([]byte(core))
 }
 
 // Reasons maps each reason a record's line may give to the issue saying why its

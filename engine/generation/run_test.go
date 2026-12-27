@@ -234,7 +234,7 @@ func TestRun_StopsAtACancelAtEveryCheck(t *testing.T) {
 		result, err := generation.Run(ctx, configuredOf(t, log.fake("a"), log.fake("b")), recursiveDocument())
 		if left == checks {
 			require.NoError(t, err)
-			assert.False(t, ctx.Refused(), "the run asks the context %d times", checks)
+			assert.False(t, ctx.Canceled(), "the run asks the context %d times", checks)
 			assert.Len(t, result.Generations, 2)
 			continue
 		}

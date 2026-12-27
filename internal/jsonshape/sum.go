@@ -13,12 +13,12 @@ import (
 	"strings"
 )
 
-// variants reads the sealed sum typeValue declares: the type of the tag its
-// Kind method returns, and each variant with that tag. The encoder writes
-// whichever variant a value holds, so the variants are the interface's shape.
-// Any package can implement an interface that is not sealed, so only a sealed
-// one has variants to list.
-func (w *walker) variants(typeValue *Type, iface *types.Interface) error {
+// variants reads the sealed sum typ declares: the type of the tag its Kind
+// method returns, and each variant with that tag. The encoder writes whichever
+// variant a value holds, so the variants are the interface's shape. Any package
+// can implement an interface that is not sealed, so only a sealed one has
+// variants to list.
+func (w *walker) variants(typ *Type, iface *types.Interface) error {
 	if !sealed(iface) {
 		return errors.New("an interface with no unexported method is open to any implementation, so it has no one shape")
 	}
@@ -33,28 +33,28 @@ func (w *walker) variants(typeValue *Type, iface *types.Interface) error {
 	}
 
 	var out []Variant
-	pkg := typeValue.Named.Obj().Pkg()
+	pkg := typ.Named.Obj().Pkg()
 	for _, name := range pkg.Scope().Names() {
 		variant, byPointer, implements := implementer(pkg.Scope().Lookup(name), iface)
 		if !implements {
 			continue
 		}
-		variantValue := Variant{Named: variant, ByPointer: byPointer, spelled: w.name(variant)}
+		entry := Variant{Named: variant, ByPointer: byPointer, spelled: w.name(variant)}
 		held := types.Type(variant)
 		if byPointer {
-			held, variantValue.spelled = types.NewPointer(variant), "*"+variantValue.spelled
+			held, entry.spelled = types.NewPointer(variant), "*"+entry.spelled
 		}
-		if variantValue.Tag, err = w.tagOf(held, pkg); err != nil {
+		if entry.DiscriminatorValue, err = w.tagOf(held, pkg); err != nil {
 			return fmt.Errorf("variant %s: %w", name, err)
 		}
 		w.reach(variant)
-		out = append(out, variantValue)
+		out = append(out, entry)
 	}
 	if len(out) == 0 {
 		return errors.New("no type implements the sealed interface")
 	}
 	slices.SortFunc(out, func(a, b Variant) int { return strings.Compare(a.line(), b.line()) })
-	typeValue.Tag, typeValue.tag, typeValue.Variants = tagType, tag, out
+	typ.DiscriminatorType, typ.tag, typ.Variants = tagType, tag, out
 	return nil
 }
 

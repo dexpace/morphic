@@ -25,7 +25,7 @@ import (
 type cases struct{ calm bool }
 
 func (cases) Axes() []harness.Axis {
-	return []harness.Axis{{Name: "n", Values: []harness.Value{{Name: "zero"}, {Name: "one"}, {Name: "two", Like: "zero"}}}}
+	return []harness.Axis{{Name: "n", Values: []harness.Value{{Name: "zero"}, {Name: "one"}, {Name: "two", CoreEquivalent: "zero"}}}}
 }
 
 func (c cases) Write(at []int) (harness.CaseDocument, bool) {
@@ -35,12 +35,14 @@ func (c cases) Write(at []int) (harness.CaseDocument, bool) {
 	case at[0] == 2 && !c.calm:
 		panic("the writer exploded")
 	default:
-		return harness.CaseDocument{Sources: []compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.Tiny)}}}, true
+		return harness.CaseDocument{Sources: []compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.OpenAPI31Ping)}}}, true
 	}
 }
 
-// emptyRecord is a format's record of no finding.
-func emptyRecord(harness.Oracle) (harness.Recorded, error) { return harness.Recorded{}, nil }
+// emptyBaseline is a format's baseline of no finding.
+func emptyBaseline(harness.Oracle) (harness.FindingsBaseline, error) {
+	return harness.FindingsBaseline{}, nil
+}
 
 // runArgs runs the command over fmts with args.
 func runArgs(t *testing.T, fmts []format, args ...string) (code int, stdout, stderr string) {
@@ -81,7 +83,7 @@ func TestRun_ArgumentsTheCasesRefuse(t *testing.T) {
 // panics.
 func TestRun_TheCasesOfEachFormat(t *testing.T) {
 	t.Parallel()
-	fmts := []format{{cases{}, emptyRecord}}
+	fmts := []format{{cases{}, emptyBaseline}}
 	code, stdout, stderr := runArgs(t, fmts, "-cases", "core")
 	require.Equal(t, 0, code, stderr)
 	results, err := harness.CheckCases(context.Background(), cases{}, harness.Core(cases{}))
@@ -94,9 +96,9 @@ func TestRun_TheCasesOfEachFormat(t *testing.T) {
 	assert.Contains(t, stdout, "the writer exploded")
 }
 
-// TestRun_AtWritesOneCase pins -case-index: a case's name, its sources and each
-// verdict; the last index names the last product's last case; and an index
-// past the last case, or before the first, names none.
+// TestRun_AtWritesOneCase pins -case-index: a case's name, its sources and
+// each oracle result; the last index names the last product's last case; and
+// an index past the last case, or before the first, names none.
 func TestRun_AtWritesOneCase(t *testing.T) {
 	t.Parallel()
 	cases := openapicases.New()
@@ -114,7 +116,7 @@ func TestRun_AtWritesOneCase(t *testing.T) {
 	doc, ok := cases.Write([]int{0, 0, 0, 0, 0, 0})
 	require.True(t, ok)
 	assert.Equal(t, "--- openapi.json\n"+string(doc.Sources[0].Data)+"\n"+
-		"spelling declined: no partner\npresence declined: no construct\ninstance declined: no instance\n", rest)
+		"spelling skipped: no partner\npresence skipped: no construct\ninstance skipped: no instance\n", rest)
 
 	groups := openapicases.Groups().Axes()
 	last := groups[0].Values[len(groups[0].Values)-1].Name + "/" + groups[1].Values[len(groups[1].Values)-1].Name +
@@ -132,30 +134,30 @@ func TestRun_AtWritesOneCase(t *testing.T) {
 }
 
 // TestCheckCases_WhatTheRecordsLeave drives the report over a fake format: a
-// panic is reported and exits 1; a format whose cases or record cannot be read
-// exits 2.
+// panic is reported and exits 1; a format whose cases or baseline cannot be
+// read exits 2.
 func TestCheckCases_WhatTheRecordsLeave(t *testing.T) {
 	t.Parallel()
 	var stdout, stderr bytes.Buffer
-	code := checkCases(context.Background(), []format{{cases{}, emptyRecord}}, true, &stdout, &stderr)
+	code := checkCases(context.Background(), []format{{cases{}, emptyBaseline}}, true, &stdout, &stderr)
 	assert.Equal(t, 0, code, "the core case writes calmly: %s", stdout.String())
 
 	stdout.Reset()
-	code = checkCases(context.Background(), []format{{cases{}, emptyRecord}}, false, &stdout, &stderr)
+	code = checkCases(context.Background(), []format{{cases{}, emptyBaseline}}, false, &stdout, &stderr)
 	assert.Equal(t, 1, code)
 	assert.Contains(t, stdout.String(), "two panic")
 	assert.Contains(t, stdout.String(), "the writer exploded")
 
-	unreadable := func(harness.Oracle) (harness.Recorded, error) { return nil, errors.New("no record") }
-	for name, formatValue := range map[string]format{
-		"a record that cannot be read": {cases{}, unreadable},
-		"cases that cannot be counted": {cases: openapicases.New(), record: emptyRecord},
+	unreadable := func(harness.Oracle) (harness.FindingsBaseline, error) { return nil, errors.New("no baseline") }
+	for name, entry := range map[string]format{
+		"a baseline that cannot be read": {cases{}, unreadable},
+		"cases that cannot be counted":   {cases: openapicases.New(), baseline: emptyBaseline},
 	} {
 		stderr.Reset()
 		if name == "cases that cannot be counted" {
-			formatValue.cases = harness.Cases(nil)
+			entry.cases = harness.Cases(nil)
 		}
-		assert.Equal(t, 2, checkCases(context.Background(), []format{formatValue}, true, &stdout, &stderr), name)
+		assert.Equal(t, 2, checkCases(context.Background(), []format{entry}, true, &stdout, &stderr), name)
 		assert.Contains(t, stderr.String(), "morphic-harness: ", name)
 	}
 }
@@ -165,7 +167,7 @@ func TestCheckCases_WhatTheRecordsLeave(t *testing.T) {
 // format whose cases cannot be counted is a usage error.
 func TestCheckOne_CountsOneFormatAfterAnother(t *testing.T) {
 	t.Parallel()
-	fmts := []format{{cases{calm: true}, emptyRecord}, {cases{}, emptyRecord}}
+	fmts := []format{{cases{calm: true}, emptyBaseline}, {cases{}, emptyBaseline}}
 	var stdout, stderr bytes.Buffer
 
 	assert.Equal(t, 0, checkOne(context.Background(), fmts, 3, &stdout, &stderr))
@@ -180,22 +182,22 @@ func TestCheckOne_CountsOneFormatAfterAnother(t *testing.T) {
 	assert.True(t, strings.HasPrefix(stdout.String(), "two\npanic panic: the writer exploded"), stdout.String())
 	assert.NotContains(t, stdout.String(), "---", "a case a panic ended is not written again")
 
-	assert.Equal(t, 2, checkOne(context.Background(), []format{{cases: nil, record: emptyRecord}}, 0, &stdout, &stderr))
+	assert.Equal(t, 2, checkOne(context.Background(), []format{{cases: nil, baseline: emptyBaseline}}, 0, &stdout, &stderr))
 	assert.Contains(t, stderr.String(), "no cases")
 }
 
 // spelt is a fake product of three cases, each a spelling the oracle holds to
-// the second, which retitles testspec.Tiny: the first writes Tiny, and the
+// the second, which retitles testspec.OpenAPI31Ping: the first writes Tiny, and the
 // last, like the first, writes Tiny again, or, when other, Tiny under another
 // path, which the oracle finds as another difference.
 type spelt struct{ other bool }
 
 func (spelt) Axes() []harness.Axis {
-	return []harness.Axis{{Name: "n", Values: []harness.Value{{Name: "zero"}, {Name: "one"}, {Name: "two", Like: "zero"}}}}
+	return []harness.Axis{{Name: "n", Values: []harness.Value{{Name: "zero"}, {Name: "one"}, {Name: "two", CoreEquivalent: "zero"}}}}
 }
 
 func (c spelt) Write(at []int) (harness.CaseDocument, bool) {
-	spec := testspec.Tiny
+	spec := testspec.OpenAPI31Ping
 	switch {
 	case at[0] == 1:
 		return harness.CaseDocument{Sources: []compilers.Source{{Path: "spec.yaml",
@@ -205,41 +207,41 @@ func (c spelt) Write(at []int) (harness.CaseDocument, bool) {
 	}
 	return harness.CaseDocument{
 		Sources: []compilers.Source{{Path: "spec.yaml", Data: []byte(spec)}},
-		Equal: &harness.Equal{To: []int{1}, Rule: "docs/compilers/openapi.md#ref-use-site",
+		Equivalence: &harness.EquivalenceSpec{To: []int{1}, Rule: "docs/compilers/openapi.md#ref-use-site",
 			Relocate: func(s string) string { return s }},
 	}, true
 }
 
 // TestCheckCases_AFindingOutsideTheCoreIsExplainedByItsProjection pins -cases
 // full over a case like a core one: its finding is explained by the line the
-// record holds at the core case, so the run exits 0, unless the finding differs
-// from the line's, when it is left to report and the run exits 1. With -case-index,
-// a finding is written and exits 1 though the record lists it.
+// baseline holds at the core case, so the run exits 0, unless the finding
+// differs from the line's, when it is left to report and the run exits 1. With
+// -case-index, a finding is written and exits 1 though the baseline lists it.
 func TestCheckCases_AFindingOutsideTheCoreIsExplainedByItsProjection(t *testing.T) {
 	t.Parallel()
 	results, err := harness.CheckCases(context.Background(), spelt{}, harness.Core(spelt{}))
 	require.NoError(t, err)
 	found := harness.Findings(results, harness.OracleSpelling)
 	require.Len(t, found, 1, "the core case differs from its partner")
-	record := func(oracle harness.Oracle) (harness.Recorded, error) {
+	baseline := func(oracle harness.Oracle) (harness.FindingsBaseline, error) {
 		if oracle != harness.OracleSpelling {
-			return harness.Recorded{}, nil
+			return harness.FindingsBaseline{}, nil
 		}
-		return harness.ReadRecorded([]byte(found[0].Name + "\t" + found[0].What + "\treason\n"))
+		return harness.ReadFindingsBaseline([]byte(found[0].Name + "\t" + found[0].Signature + "\treason\n"))
 	}
 
-	code, stdout, stderr := runArgs(t, []format{{spelt{}, record}}, "-cases", "full")
+	code, stdout, stderr := runArgs(t, []format{{spelt{}, baseline}}, "-cases", "full")
 	assert.Equal(t, 0, code, "the case like zero finds what zero's line lists: %s%s", stdout, stderr)
 
-	code, stdout, _ = runArgs(t, []format{{spelt{other: true}, record}}, "-cases", "full")
+	code, stdout, _ = runArgs(t, []format{{spelt{other: true}, baseline}}, "-cases", "full")
 	assert.Equal(t, 1, code, "the case like zero finds another difference")
 	assert.True(t, strings.HasPrefix(stdout, "two "), stdout)
 	assert.NotContains(t, stdout, "\nzero ", "the core case's finding is listed")
 
-	code, stdout, _ = runArgs(t, []format{{spelt{}, record}}, "-cases", "full", "-case-index", "0")
-	assert.Equal(t, 1, code, "-case-index exits 1 on a finding the record lists")
+	code, stdout, _ = runArgs(t, []format{{spelt{}, baseline}}, "-cases", "full", "-case-index", "0")
+	assert.Equal(t, 1, code, "-case-index exits 1 on a finding the baseline lists")
 	assert.True(t, strings.HasPrefix(stdout, "zero\n--- spec.yaml\n"), stdout)
-	assert.Contains(t, stdout, "\nspelling spelling-dependent "+found[0].What+"\n")
+	assert.Contains(t, stdout, "\nspelling spelling-dependent "+found[0].Signature+"\n")
 }
 
 // uncompiled is a fake product of two spellings of one document the compiler
@@ -251,37 +253,37 @@ func (uncompiled) Axes() []harness.Axis {
 }
 
 func (uncompiled) Write(at []int) (harness.CaseDocument, bool) {
-	doc := harness.CaseDocument{Sources: []compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.BadHeader)}}}
+	doc := harness.CaseDocument{Sources: []compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.OpenAPI31InvalidHeaderRequired)}}}
 	if at[0] == 0 {
-		doc.Equal = &harness.Equal{To: []int{1}, Rule: "docs/compilers/openapi.md#ref-use-site",
+		doc.Equivalence = &harness.EquivalenceSpec{To: []int{1}, Rule: "docs/compilers/openapi.md#ref-use-site",
 			Relocate: func(s string) string { return s }}
 	}
 	return doc, true
 }
 
 // TestCheckCases_ACaseThatDoesNotCompileIsReportedUnlessListed holds a run to a
-// case its oracle declines for an error diagnostic: reported as a finding is,
+// case its oracle skips for an error diagnostic: reported as a finding is,
 // exiting 1, by a run of the cases and by -case-index, and explained by a
-// record listing the decline, though -case-index exits 1 on it listed or not.
+// baseline listing the skip, though -case-index exits 1 on it listed or not.
 func TestCheckCases_ACaseThatDoesNotCompileIsReportedUnlessListed(t *testing.T) {
 	t.Parallel()
-	code, stdout, stderr := runArgs(t, []format{{uncompiled{}, emptyRecord}}, "-cases", "full")
+	code, stdout, stderr := runArgs(t, []format{{uncompiled{}, emptyBaseline}}, "-cases", "full")
 	assert.Equal(t, 1, code, stderr)
-	assert.True(t, strings.HasPrefix(stdout, "zero declined declined: error diagnostic\n\n"), stdout)
+	assert.True(t, strings.HasPrefix(stdout, "zero skipped skipped: error diagnostic\n\n"), stdout)
 
-	listing := func(oracle harness.Oracle) (harness.Recorded, error) {
+	listing := func(oracle harness.Oracle) (harness.FindingsBaseline, error) {
 		if oracle != harness.OracleSpelling {
-			return harness.Recorded{}, nil
+			return harness.FindingsBaseline{}, nil
 		}
-		return harness.ReadRecorded([]byte("zero\tdeclined: error diagnostic\twhy\n"))
+		return harness.ReadFindingsBaseline([]byte("zero\tskipped: error diagnostic\twhy\n"))
 	}
 	code, stdout, _ = runArgs(t, []format{{uncompiled{}, listing}}, "-cases", "full")
 	assert.Equal(t, 0, code, stdout)
 
 	code, stdout, _ = runArgs(t, []format{{uncompiled{}, listing}}, "-cases", "full", "-case-index", "0")
-	assert.Equal(t, 1, code, "-case-index exits 1 on a decline a record lists as a finding")
-	assert.Contains(t, stdout, "\nspelling declined: error diagnostic\n")
+	assert.Equal(t, 1, code, "-case-index exits 1 on a skip a baseline lists as a finding")
+	assert.Contains(t, stdout, "\nspelling skipped: error diagnostic\n")
 
 	code, stdout, _ = runArgs(t, []format{{uncompiled{}, listing}}, "-cases", "full", "-case-index", "1")
-	assert.Equal(t, 0, code, "a case with no partner is asked nothing: %s", stdout)
+	assert.Equal(t, 0, code, "a case with no partner is skipped without finding: %s", stdout)
 }

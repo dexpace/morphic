@@ -279,7 +279,7 @@ func TestPropertyCountBounds_ReadsEveryModelInLinearWork(t *testing.T) {
 				require.Equal(t, &ir.Constraints{MinProperties: new(int64(n - 1))}, end,
 					"%s at %d: the chain's end is held to the largest minimum, every model read", name, n)
 			}
-			costtest.AssertMarginalGrowth(t, sizes, lookups, fmt.Sprintf("%s, from the end %t: lookups", name, fromTheEnd))
+			costtest.AssertLinearScaling(t, sizes, lookups, fmt.Sprintf("%s, from the end %t: lookups", name, fromTheEnd))
 		}
 	}
 }

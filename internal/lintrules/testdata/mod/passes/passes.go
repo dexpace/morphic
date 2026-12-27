@@ -12,7 +12,7 @@ import (
 // spelled out.
 func Rewrite(doc *ir.Document, def ir.TypeDef) error {
 	doc.Types["type/pass/x"] = def   // want "registrywrites: writes a type registry outside ir and compilers/compilerkit; edit a document's registry through an ir.Editor"
-	_, err := url.QueryUnescape("x") // want "fragmentreadings: url.QueryUnescape reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
+	_, err := url.QueryUnescape("x") // want "reffragmentdecode: url.QueryUnescape reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
 	_ = doc.Types[ir.TypeID("type/pass/y")]
 	return err
 }

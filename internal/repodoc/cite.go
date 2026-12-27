@@ -1,7 +1,7 @@
 // Copyright (c) 2026 dexpace.
 // Licensed under the MIT License. See LICENSE in the repository root for details.
 
-package keydoc
+package repodoc
 
 import (
 	"go/parser"
@@ -32,11 +32,11 @@ var selfLink = regexp.MustCompile(`\]\(#([A-Za-z0-9_-]+)\)`)
 // on any line of a Markdown one, and in each link doc makes to its own
 // entries. citedAs is how a citation spells the document, such as
 // "parser-library.md"; a citation is citedAs, a "#" and the key. It reads the
-// DocumentTrees, as WalkDocuments does.
+// TrackedTrees, as WalkRepoFiles does.
 func Citations(root, doc, citedAs string) ([]Citation, error) {
 	cite := regexp.MustCompile(regexp.QuoteMeta(citedAs) + `#([A-Za-z0-9_-]+)`)
 	var out []Citation
-	err := WalkDocuments(root, func(path string) error {
+	err := WalkRepoFiles(root, func(path string) error {
 		rel := Rel(root, path)
 		texts, err := Comments(path)
 		if filepath.Ext(path) == ".md" {
@@ -63,18 +63,18 @@ func Citations(root, doc, citedAs string) ([]Citation, error) {
 // beneath a directory whose name starts with a dot.
 const SkillsTree = ".claude/skills"
 
-// DocumentTrees returns the trees a reader of every document walks: the root,
+// TrackedTrees returns the trees a reader of repository files walks: the root,
 // whose walk passes over each directory whose name starts with a dot, and
 // SkillsTree, which sits beneath one.
-func DocumentTrees() []string {
+func TrackedTrees() []string {
 	return []string{".", SkillsTree}
 }
 
-// WalkDocuments calls visit with each file of the DocumentTrees under root, as
+// WalkRepoFiles calls visit with each file of the TrackedTrees under root, as
 // Walk does for one tree, and returns the first error, a tree that does not
 // exist included.
-func WalkDocuments(root string, visit func(path string) error) error {
-	for _, tree := range DocumentTrees() {
+func WalkRepoFiles(root string, visit func(path string) error) error {
+	for _, tree := range TrackedTrees() {
 		if err := Walk(root, tree, visit); err != nil {
 			return err
 		}

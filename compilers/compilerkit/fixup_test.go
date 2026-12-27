@@ -249,17 +249,17 @@ func TestTypes_SettleStopsBeforeInitialDigestOnCancellation(t *testing.T) {
 // TestTypes_SettleAllocatesNothingAfterCancellation cancels Settle at every
 // ctx ask — before initial alias digesting, before each settlement, and before
 // the final rewrite check — and pins that none allocates after refusal. It
-// does not run in parallel, since MostAllocatedAfterRefusal pauses GC.
+// does not run in parallel, since MaxHeapAllocsAfterCancel pauses GC.
 func TestTypes_SettleAllocatesNothingAfterCancellation(t *testing.T) {
 	previous := runtime.GOMAXPROCS(1)
 	t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
 	var wholeCalls int
-	most, err := ctxtest.MostAllocatedAfterRefusal(t.Context(), func(ctx *ctxtest.Countdown) {
+	most, err := ctxtest.MaxHeapAllocsAfterCancel(t.Context(), func(ctx *ctxtest.Countdown) {
 		types := aliasesOverEachEnd()
 		types.Defer(settleFunc(func(ir.TypeRegistry) []ir.Diagnostic { return nil }))
 		types.Defer(settleFunc(func(ir.TypeRegistry) []ir.Diagnostic { return nil }))
 		types.RunFixups(ctx)
-		if !ctx.Refused() {
+		if !ctx.Canceled() {
 			wholeCalls = ctx.Calls
 		}
 	})

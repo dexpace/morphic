@@ -27,8 +27,8 @@ func writeSpec(t *testing.T, dir, name, content string) {
 func TestRun_AllOKExitsZero(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	writeSpec(t, dir, "a.yaml", testspec.Minimal)
-	writeSpec(t, dir, "b.yaml", testspec.Minimal)
+	writeSpec(t, dir, "a.yaml", testspec.OpenAPI30Empty)
+	writeSpec(t, dir, "b.yaml", testspec.OpenAPI30Empty)
 
 	var stdout, stderr bytes.Buffer
 	code := run(context.Background(), nil, []string{dir}, &stdout, &stderr)
@@ -45,8 +45,8 @@ func TestRun_AllOKExitsZero(t *testing.T) {
 func TestRun_PrintsWhatEachOracleReached(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	writeSpec(t, dir, "a.yaml", testspec.Minimal)
-	writeSpec(t, dir, "dup.yaml", testspec.Minimal+"info: {title: again, version: \"2\"}\n")
+	writeSpec(t, dir, "a.yaml", testspec.OpenAPI30Empty)
+	writeSpec(t, dir, "dup.yaml", testspec.OpenAPI30Empty+"info: {title: again, version: \"2\"}\n")
 
 	var stdout, stderr bytes.Buffer
 	code := run(context.Background(), nil, []string{dir}, &stdout, &stderr)
@@ -56,8 +56,8 @@ func TestRun_PrintsWhatEachOracleReached(t *testing.T) {
 	require.True(t, found, "a blank line parts the report from the summary: %s", stdout.String())
 	assert.Contains(t, report, "a.yaml")
 	assert.Equal(t, harness.Summary(mustCheck(t, dir)), summary)
-	assert.Contains(t, summary, fmt.Sprintf("%-25s %6d %6d %8d  duplicate key 1\n", "order-invariance", 1, 0, 1))
-	assert.Contains(t, summary, fmt.Sprintf("%-25s %6d %6d %8d  nothing to permute 2\n", "sequence-order-invariance", 0, 0, 2))
+	assert.Contains(t, summary, fmt.Sprintf("%-25s %9d %6d %7d  duplicate key 1\n", "order-invariance", 1, 0, 1))
+	assert.Contains(t, summary, fmt.Sprintf("%-25s %9d %6d %7d  nothing to permute 2\n", "sequence-order-invariance", 0, 0, 2))
 }
 
 // mustCheck sweeps dir as run does.
@@ -71,8 +71,8 @@ func mustCheck(t *testing.T, dir string) []harness.Result {
 func TestRun_AnyFailureExitsOne(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	writeSpec(t, dir, "good.yaml", testspec.Minimal)
-	writeSpec(t, dir, "bad.yaml", testspec.BadHeader)
+	writeSpec(t, dir, "good.yaml", testspec.OpenAPI30Empty)
+	writeSpec(t, dir, "bad.yaml", testspec.OpenAPI31InvalidHeaderRequired)
 
 	var stdout, stderr bytes.Buffer
 	code := run(context.Background(), nil, []string{dir}, &stdout, &stderr)

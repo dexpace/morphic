@@ -12,25 +12,26 @@ import (
 	"golang.org/x/tools/go/types/typeutil"
 )
 
-// nameChannels refuses filling ir.Naming's Canonical or Hint outside ir and
+// namingFields refuses filling ir.Naming's Canonical or Hint outside ir and
 // compilers/compilerkit with anything but a call of a function one of them
 // declares. Those fields are ABI, so a compiler's own segmentation would make
 // one mean two things (GitHub #163, #54).
 //
-// A struct with ir.Naming's field names, in order, carries the channels too,
-// whatever its type or theirs. The call must be the value itself: a framework
-// call wrapped in a local one, a name carried in a variable, a field extended
-// in place, filled by a range clause or through its address, is refused.
-func (l layout) nameChannels() *analysis.Analyzer {
+// A struct with ir.Naming's field names, in order, carries the protected fields
+// too, whatever its type or theirs. The call must be the value itself: a
+// framework call wrapped in a local one, a name carried in a variable, a field
+// extended in place, filled by a range clause or through its address, is
+// refused.
+func (l layout) namingFields() *analysis.Analyzer {
 	return &analysis.Analyzer{
-		Name: "namechannels",
+		Name: "namingfields",
 		Doc:  "refuse filling ir.Naming's Canonical or Hint outside the naming grammar",
-		Run:  l.runNameChannels,
+		Run:  l.runNamingFields,
 	}
 }
 
-// The ways a name channel can be filled, each a reason for a finding. Each
-// takes the field's name.
+// The ways a protected naming field can be filled, each a reason for a finding.
+// Each takes the field's name.
 const (
 	notFramework = "ir.Naming.%s is filled by something other than a call into ir or compilers/compilerkit; use ir.NamingFor, compilerkit.NamingHint or ir.CanonicalWords"
 	severalValue = "ir.Naming.%s is filled from a call returning several values; fill it alone, from ir.NamingFor, compilerkit.NamingHint or ir.CanonicalWords"
@@ -39,7 +40,7 @@ const (
 	addressed    = "the address of ir.Naming.%s is taken, so what fills it is out of sight; fill it from ir.NamingFor, compilerkit.NamingHint or ir.CanonicalWords"
 )
 
-func (l layout) runNameChannels(pass *analysis.Pass) (any, error) {
+func (l layout) runNamingFields(pass *analysis.Pass) (any, error) {
 	if l.framework(pass.Pkg.Path()) || !l.inModule(pass.Pkg.Path()) {
 		return nil, nil
 	}
@@ -48,26 +49,27 @@ func (l layout) runNameChannels(pass *analysis.Pass) (any, error) {
 		return nil, nil
 	}
 	shape, _ := naming.Type().Underlying().(*types.Struct) // ir declares it a struct
-	nameCheckValue := nameCheck{pass: pass, shape: shape}
+	check := nameCheck{pass: pass, shape: shape}
 	for _, f := range productionFiles(pass) {
 		for n := range ast.Preorder(f) {
-			nameCheckValue.node(n)
+			check.node(n)
 		}
 	}
 	return nil, nil
 }
 
-// nameCheck finds the name channels one package fills. One filled through
-// reflect, by a decoder writing an ir.Naming say, is out of its sight.
+// nameCheck finds the protected naming fields one package fills. One filled
+// through reflect, by a decoder writing an ir.Naming say, is out of its sight.
 type nameCheck struct {
 	pass *analysis.Pass
 	// shape is ir.Naming's underlying struct.
 	shape *types.Struct
 }
 
-// isChannel reports whether the field called name of the struct s is a name
-// channel: Canonical or Hint of a struct with ir.Naming's fields.
-func (c nameCheck) isChannel(s *types.Struct, name string) bool {
+// isProtectedNamingField reports whether the field called name of the struct s
+// is a protected naming field: Canonical or Hint of a struct with ir.Naming's
+// fields.
+func (c nameCheck) isProtectedNamingField(s *types.Struct, name string) bool {
 	return (name == "Canonical" || name == "Hint") && c.namedLikeNaming(s)
 }
 
@@ -97,17 +99,17 @@ func (c nameCheck) node(n ast.Node) {
 	case *ast.RangeStmt:
 		c.rangeClause(n)
 	case *ast.UnaryExpr: // & is the one unary operator a string takes
-		if name, ok := c.channel(n.X); ok {
+		if name, ok := c.namingField(n.X); ok {
 			c.pass.Reportf(n.Pos(), addressed, name)
 		}
 	default:
 	}
 }
 
-// literal reports each name channel a struct literal fills, keyed or by
-// position, with anything but a framework call, an element of a slice or map
-// of them, its type elided, among them. A key may name a promoted field, so
-// it is judged in the struct declaring it, not the literal's.
+// literal reports each protected naming field a struct literal fills, keyed or
+// by position, with anything but a framework call, an element of a slice or map
+// of them, its type elided, among them. A key may name a promoted field, so it
+// is judged in the struct declaring it, not the literal's.
 func (c nameCheck) literal(lit *ast.CompositeLit) {
 	t := c.pass.TypesInfo.TypeOf(lit)
 	if ptr, ok := t.(*types.Pointer); ok {
@@ -126,18 +128,18 @@ func (c nameCheck) literal(lit *ast.CompositeLit) {
 		} else {
 			name = fields.Field(i).Name()
 		}
-		if c.isChannel(owner, name) && !frameworkCall(c.pass.TypesInfo, value) {
+		if c.isProtectedNamingField(owner, name) && !frameworkCall(c.pass.TypesInfo, value) {
 			c.pass.Reportf(value.Pos(), notFramework, name)
 		}
 	}
 }
 
-// assign reports each name channel an assignment fills otherwise than whole,
-// from a framework call paired with it: a multiple assignment is paired value
-// by value, and one from a call returning several values is refused.
+// assign reports each protected naming field an assignment fills otherwise than
+// whole, from a framework call paired with it: a multiple assignment is paired
+// value by value, and one from a call returning several values is refused.
 func (c nameCheck) assign(stmt *ast.AssignStmt) {
 	for i, lhs := range stmt.Lhs {
-		name, ok := c.channel(lhs)
+		name, ok := c.namingField(lhs)
 		if !ok {
 			continue
 		}
@@ -153,10 +155,10 @@ func (c nameCheck) assign(stmt *ast.AssignStmt) {
 	}
 }
 
-// rangeClause reports a name channel a range clause assigns.
+// rangeClause reports a protected naming field a range clause assigns.
 func (c nameCheck) rangeClause(stmt *ast.RangeStmt) {
 	for _, e := range []ast.Expr{stmt.Key, stmt.Value} {
-		if name, ok := c.channel(e); ok {
+		if name, ok := c.namingField(e); ok {
 			c.pass.Reportf(e.Pos(), byRange, name)
 		}
 	}
@@ -176,8 +178,9 @@ func frameworkCall(info *types.Info, e ast.Expr) bool {
 	return fn.Pkg().Path() == irPath || fn.Pkg().Path() == compilerkitPath
 }
 
-// channel names the name channel e selects, through any embedding or pointer.
-func (c nameCheck) channel(e ast.Expr) (string, bool) {
+// namingField names the protected naming field e selects, through any embedding
+// or pointer.
+func (c nameCheck) namingField(e ast.Expr) (string, bool) {
 	sel, ok := ast.Unparen(e).(*ast.SelectorExpr)
 	if !ok {
 		return "", false
@@ -186,7 +189,7 @@ func (c nameCheck) channel(e ast.Expr) (string, bool) {
 	if !isSelection {
 		return "", false // a qualified identifier, not a field
 	}
-	return sel.Sel.Name, c.isChannel(declaring(selection), sel.Sel.Name)
+	return sel.Sel.Name, c.isProtectedNamingField(declaring(selection), sel.Sel.Name)
 }
 
 // declaring returns the struct that declares the field selection selects.

@@ -47,24 +47,24 @@ func folded(doc *ir.Document) (*ir.Document, *json.Marshalers) {
 			return json.MarshalEncode(enc, foldedRef{Ref: plainRef(typeRef), Use: use.notes.written()})
 		}),
 		json.MarshalToFunc(func(enc *jsontext.Encoder, property ir.Property) error {
-			carriedValue := carried[plainProperty]{Carrier: plainProperty(property)}
-			return carriedValue.write(enc, uses, slots{ref: &carriedValue.Carrier.Type, docs: &carriedValue.Carrier.Docs, deprecation: &carriedValue.Carrier.Deprecation,
-				examples: &carriedValue.Carrier.Examples, takesFallbackAnnotations: true})
+			wrapper := carried[plainProperty]{Carrier: plainProperty(property)}
+			return wrapper.write(enc, uses, slots{ref: &wrapper.Carrier.Type, docs: &wrapper.Carrier.Docs, deprecation: &wrapper.Carrier.Deprecation,
+				examples: &wrapper.Carrier.Examples, takesFallbackAnnotations: true})
 		}),
 		json.MarshalToFunc(func(enc *jsontext.Encoder, header ir.Header) error {
-			carriedValue := carried[plainHeader]{Carrier: plainHeader(header)}
-			return carriedValue.write(enc, uses, slots{ref: &carriedValue.Carrier.Type, docs: &carriedValue.Carrier.Docs, deprecation: &carriedValue.Carrier.Deprecation,
-				examples: &carriedValue.Carrier.Examples, takesFallbackAnnotations: true})
+			wrapper := carried[plainHeader]{Carrier: plainHeader(header)}
+			return wrapper.write(enc, uses, slots{ref: &wrapper.Carrier.Type, docs: &wrapper.Carrier.Docs, deprecation: &wrapper.Carrier.Deprecation,
+				examples: &wrapper.Carrier.Examples, takesFallbackAnnotations: true})
 		}),
 		json.MarshalToFunc(func(enc *jsontext.Encoder, parameter ir.Parameter) error {
-			carriedValue := carried[plainParameter]{Carrier: plainParameter(parameter)}
-			return carriedValue.write(enc, uses, slots{ref: &carriedValue.Carrier.Type, docs: &carriedValue.Carrier.Docs, deprecation: &carriedValue.Carrier.Deprecation,
-				examples: &carriedValue.Carrier.Examples, takesFallbackAnnotations: true})
+			wrapper := carried[plainParameter]{Carrier: plainParameter(parameter)}
+			return wrapper.write(enc, uses, slots{ref: &wrapper.Carrier.Type, docs: &wrapper.Carrier.Docs, deprecation: &wrapper.Carrier.Deprecation,
+				examples: &wrapper.Carrier.Examples, takesFallbackAnnotations: true})
 		}),
 		json.MarshalToFunc(func(enc *jsontext.Encoder, variant ir.Variant) error {
-			carriedValue := carried[plainVariant]{Carrier: plainVariant(variant)}
-			return carriedValue.write(enc, uses, slots{ref: &carriedValue.Carrier.Type, docs: &carriedValue.Carrier.Docs, deprecation: &carriedValue.Carrier.Deprecation,
-				examples: &carriedValue.Carrier.Examples, takesFallbackAnnotations: false})
+			wrapper := carried[plainVariant]{Carrier: plainVariant(variant)}
+			return wrapper.write(enc, uses, slots{ref: &wrapper.Carrier.Type, docs: &wrapper.Carrier.Docs, deprecation: &wrapper.Carrier.Deprecation,
+				examples: &wrapper.Carrier.Examples, takesFallbackAnnotations: false})
 		}),
 	)
 }
@@ -105,8 +105,8 @@ func decoratorUses(types ir.TypeRegistry) map[ir.TypeID]use {
 		if _, ok := ir.UnwrapDecorator(td); !ok {
 			continue
 		}
-		if use, ok := chainOf(types, id); ok {
-			uses[id] = use
+		if resolved, ok := chainOf(types, id); ok {
+			uses[id] = resolved
 		}
 	}
 	return uses
@@ -122,7 +122,7 @@ func chainOf(types ir.TypeRegistry, id ir.TypeID) (use, bool) {
 	for range len(types) + 1 {
 		base, ok := ir.UnwrapDecorator(types[at])
 		if !ok {
-			return use{target: at, notes: notes, fallbackAnnotations: annotationsAUseFallsBackTo(types[at])}, true
+			return use{target: at, notes: notes, fallbackAnnotations: targetFallbackAnnotations(types[at])}, true
 		}
 		notes = notes.then(notesOf(types[at].Common()))
 		at = base.Target
@@ -130,11 +130,11 @@ func chainOf(types ir.TypeRegistry, id ir.TypeID) (use, bool) {
 	return use{}, false
 }
 
-// annotationsAUseFallsBackTo returns the annotations td lends a carrier naming
+// targetFallbackAnnotations returns the annotations td lends a carrier naming
 // it: its Docs and Deprecation, and none of a type the registry does not hold.
 // Its Examples describe the type and stay on it
 // (docs/compilers/openapi.md#schema-examples).
-func annotationsAUseFallsBackTo(td ir.TypeDef) annotations {
+func targetFallbackAnnotations(td ir.TypeDef) annotations {
 	if td == nil {
 		return annotations{}
 	}
@@ -233,12 +233,12 @@ func mergeDeprecation(a, b *ir.Deprecation) *ir.Deprecation {
 // written is a as a reference's use member writes it, nil where a holds
 // nothing: a decorator setting no annotation is a bare reference.
 func (a annotations) written() *useMember {
-	useMemberValue := useMember{Docs: a.docs, Deprecation: a.deprecation, Examples: a.examples, Availability: a.availability,
+	member := useMember{Docs: a.docs, Deprecation: a.deprecation, Examples: a.examples, Availability: a.availability,
 		Unmodeled: a.unmodeledMember()}
-	if reflect.ValueOf(useMemberValue).IsZero() {
+	if reflect.ValueOf(member).IsZero() {
 		return nil
 	}
-	return &useMemberValue
+	return &member
 }
 
 // unmodeledMember is a's Unmodeled as written: an entry by name, as ir.Unmodeled
@@ -318,21 +318,21 @@ type slots struct {
 // (docs/emitters/refine/decorators.md#decorators-collapse-into-their-references):
 // the three its list and steps.md's CollapseAliases row name, Docs,
 // Deprecation and Examples, the carrier's own first and what the chain's type
-// lends last. It declines a carrier naming no decorator.
-func (c *carried[T]) write(enc *jsontext.Encoder, uses map[ir.TypeID]use, slotsValue slots) error {
-	useValue, ok := uses[slotsValue.ref.Target]
+// lends last. It skips a carrier naming no decorator.
+func (c *carried[T]) write(enc *jsontext.Encoder, uses map[ir.TypeID]use, targetSlots slots) error {
+	resolved, ok := uses[targetSlots.ref.Target]
 	if !ok {
 		return errors.ErrUnsupported
 	}
-	own := annotations{docs: *slotsValue.docs, deprecation: *slotsValue.deprecation, examples: *slotsValue.examples}
-	merged := own.then(useValue.notes)
-	if slotsValue.takesFallbackAnnotations {
-		merged = merged.then(useValue.fallbackAnnotations)
+	own := annotations{docs: *targetSlots.docs, deprecation: *targetSlots.deprecation, examples: *targetSlots.examples}
+	merged := own.then(resolved.notes)
+	if targetSlots.takesFallbackAnnotations {
+		merged = merged.then(resolved.fallbackAnnotations)
 	}
-	slotsValue.ref.Target = useValue.target
-	*slotsValue.docs, *slotsValue.deprecation, *slotsValue.examples = merged.docs, merged.deprecation, merged.examples
-	if useValue.notes.availability != nil || len(useValue.notes.unmodeled) > 0 {
-		c.Decorator = &keptBeside{Availability: useValue.notes.availability, Unmodeled: useValue.notes.unmodeledMember()}
+	targetSlots.ref.Target = resolved.target
+	*targetSlots.docs, *targetSlots.deprecation, *targetSlots.examples = merged.docs, merged.deprecation, merged.examples
+	if resolved.notes.availability != nil || len(resolved.notes.unmodeled) > 0 {
+		c.Decorator = &keptBeside{Availability: resolved.notes.availability, Unmodeled: resolved.notes.unmodeledMember()}
 	}
 	return json.MarshalEncode(enc, c)
 }

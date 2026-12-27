@@ -82,8 +82,8 @@ func TestValidate_DiscriminatorRoutesCostLinearWork(t *testing.T) {
 			require.Equal(t, size, rejected, "every base's route must reach the subtype question, or the count compares nothing")
 		})
 	}
-	costtest.AssertMarginalGrowth(t, sizes, allocs, "allocations")
-	costtest.AssertMarginalGrowth(t, sizes, bytes, "bytes")
+	costtest.AssertLinearScaling(t, sizes, allocs, "allocations")
+	costtest.AssertLinearScaling(t, sizes, bytes, "bytes")
 }
 
 // chainedHolders is n+1 models chained by Base, each holding a discriminator
@@ -117,8 +117,8 @@ func TestValidate_UnroutedSubtypesCostLinearWork(t *testing.T) {
 			require.Len(t, withCode(diags, "pass/discriminator-unmapped-variant"), size, "one finding a subtype")
 		})
 	}
-	costtest.AssertMarginalGrowth(t, sizes, allocs, "allocations")
-	costtest.AssertMarginalGrowth(t, sizes, bytes, "bytes")
+	costtest.AssertLinearScaling(t, sizes, allocs, "allocations")
+	costtest.AssertLinearScaling(t, sizes, bytes, "bytes")
 }
 
 // chainedProperties is n+1 models chained by Base, the top declaring property
@@ -215,7 +215,7 @@ func TestValidate_ExposedPropertiesCostLinearBytes(t *testing.T) {
 					}
 				})
 			}
-			costtest.AssertMarginalGrowth(t, sizes, bytes, "bytes")
+			costtest.AssertLinearScaling(t, sizes, bytes, "bytes")
 		})
 	}
 }

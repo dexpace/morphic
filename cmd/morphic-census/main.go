@@ -50,7 +50,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 // sweep counts every spec the paths name, in the order they are listed.
 func sweep(ctx context.Context, paths []string) (*census.Census, error) {
-	universe, err := census.NewUniverse()
+	schema, err := census.NewIRCoverageSchema()
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +59,7 @@ func sweep(ctx context.Context, paths []string) (*census.Census, error) {
 		return nil, fmt.Errorf("engine: %w", err)
 	}
 
-	factCensus := census.New(universe)
+	factCensus := census.New(schema)
 	for _, path := range paths {
 		specs, err := harness.SpecFiles(ctx, path)
 		if err != nil {
@@ -84,7 +84,7 @@ func count(ctx context.Context, compileEngine *engine.Engine, factCensus *census
 		return err
 	}
 	if res.Document == nil {
-		factCensus.NoDocument()
+		factCensus.RecordNoDocument()
 		return nil
 	}
 	return factCensus.Add(res.Document)

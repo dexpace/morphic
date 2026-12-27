@@ -69,7 +69,7 @@ func TestCheckValues_ReadsEachChainOnceAcrossManyDefaults(t *testing.T) {
 		}
 		counts[i] = reads
 	}
-	costtest.AssertMarginalGrowth(t, sizes, counts, "alias lookups")
+	costtest.AssertLinearScaling(t, sizes, counts, "alias lookups")
 }
 
 // TestAliasChains_JudgeTheKeywordsTheirSetsAgreeOn pins what a position over a

@@ -48,9 +48,9 @@ func Groups() harness.Cases {
 		return !slices.ContainsFunc(group.Tests, func(test Test) bool { return test.Valid })
 	})
 	return groupCases{
-		versions:  slices.DeleteFunc(versions(), func(versionValue version) bool { return !versionValue.dialect }),
+		versions:  slices.DeleteFunc(versions(), func(specVersion version) bool { return !specVersion.dialect }),
 		groups:    groups,
-		positions: slices.DeleteFunc(positions(), func(positionValue position) bool { return positionValue.carry == nil }),
+		positions: slices.DeleteFunc(positions(), func(casePosition position) bool { return casePosition.carry == nil }),
 		spellings: useSpellings(),
 		suite:     err,
 	}
@@ -59,19 +59,19 @@ func Groups() harness.Cases {
 // Axes names the axes: version, group, position and spelling. A group is
 // named by its Name with "%" and the "/" no value holds percent-encoded. The
 // gate runs the first position alone, the others like it: one validate pass
-// judges a default at every carrier, so each repeats its findings.
+// evaluates a default at every carrier, so each repeats its findings.
 func (c groupCases) Axes() []harness.Axis {
 	axes := []harness.Axis{{Name: versionAxis}, {Name: groupAxis}, {Name: positionAxis}, {Name: spellingAxis}}
-	for _, version := range c.versions {
-		axes[0].Values = append(axes[0].Values, harness.Value{Name: version.name, Like: version.like})
+	for _, specVersion := range c.versions {
+		axes[0].Values = append(axes[0].Values, harness.Value{Name: specVersion.name, CoreEquivalent: specVersion.coreEquivalent})
 	}
 	for _, group := range c.groups {
 		axes[1].Values = append(axes[1].Values, harness.Value{Name: groupNameEscapes.Replace(group.Name)})
 	}
-	for _, position := range c.positions {
-		value := harness.Value{Name: position.name}
-		if position.name != c.positions[0].name {
-			value.Like = c.positions[0].name
+	for _, casePosition := range c.positions {
+		value := harness.Value{Name: casePosition.name}
+		if casePosition.name != c.positions[0].name {
+			value.CoreEquivalent = c.positions[0].name
 		}
 		axes[2].Values = append(axes[2].Values, value)
 	}
@@ -93,7 +93,7 @@ func (c groupCases) Write(at []int) (harness.CaseDocument, bool) {
 		!within(at[3], c.spellings) {
 		return harness.CaseDocument{}, false
 	}
-	version, group, position := c.versions[at[0]], &c.groups[at[1]], c.positions[at[2]]
+	specVersion, group, casePosition := c.versions[at[0]], &c.groups[at[1]], c.positions[at[2]]
 	var uses []object
 	var tests []Test
 	for _, test := range group.Tests {
@@ -106,9 +106,9 @@ func (c groupCases) Write(at []int) (harness.CaseDocument, bool) {
 		}
 		uses, tests = append(uses, use), append(tests, test)
 	}
-	paths, schemas, nodes := position.carry(uses)
+	paths, schemas, nodes := casePosition.carry(uses)
 	root, err := encode(object{
-		{"openapi", version.name},
+		{"openapi", specVersion.name},
 		{"info", object{{"title", "cases"}, {"version", "1"}}},
 		{"paths", paths},
 		{"components", object{{"schemas", schemas}}},
@@ -117,7 +117,7 @@ func (c groupCases) Write(at []int) (harness.CaseDocument, bool) {
 		var schema []byte
 		if schema, err = withDialect(group.Schema); err == nil {
 			doc := groupDocument(root, schema, group, tests, nodes)
-			doc.Equal = c.equal(at)
+			doc.Equivalence = c.equivalence(at)
 			return doc, true
 		}
 	}
@@ -183,9 +183,9 @@ func withDialect(schema jsontext.Value) ([]byte, error) {
 func carryProperties(uses []object) (object, object, []string) {
 	properties := make(object, len(uses))
 	nodes := make([]string, len(uses))
-	for i, object := range uses {
+	for i, use := range uses {
 		name := "t" + strconv.Itoa(i)
-		properties[i] = member{name, object}
+		properties[i] = member{name, use}
 		nodes[i] = "property/openapi/components/schemas/" + caseSchema + "/properties/" + name
 	}
 	return nil, object{{caseSchema, object{{"type", "object"}, {"properties", properties}}}}, nodes
@@ -196,9 +196,9 @@ func carryProperties(uses []object) (object, object, []string) {
 func carryParameters(uses []object) (object, object, []string) {
 	params := make([]any, len(uses))
 	nodes := make([]string, len(uses))
-	for i, objectValue := range uses {
+	for i, use := range uses {
 		name := "q" + strconv.Itoa(i)
-		params[i] = object{{"name", name}, {"in", "query"}, {"schema", objectValue}}
+		params[i] = object{{"name", name}, {"in", "query"}, {"schema", use}}
 		nodes[i] = "parameter/openapi/paths/" + casePathToken + "/get/parameters/" + name + "/query"
 	}
 	paths, schemas := atCasePath(object{{"get", object{{"parameters", params}, {"responses", okResponses}}}})
@@ -210,9 +210,9 @@ func carryParameters(uses []object) (object, object, []string) {
 func carryHeaders(uses []object) (object, object, []string) {
 	headers := make(object, len(uses))
 	nodes := make([]string, len(uses))
-	for i, objectValue := range uses {
+	for i, use := range uses {
 		name := "H" + strconv.Itoa(i)
-		headers[i] = member{name, object{{"schema", objectValue}}}
+		headers[i] = member{name, object{{"schema", use}}}
 		nodes[i] = "property/openapi/paths/" + casePathToken + "/get/responses/200/headers/" + name
 	}
 	paths, schemas := atCasePath(response(member{"headers", headers}))
@@ -227,23 +227,23 @@ var casePathToken = strings.NewReplacer("~", "~0", "/", "~1").Replace(casePath)
 // use.
 var groupNameEscapes = strings.NewReplacer("%", "%25", "/", "%2F")
 
-// equal is what the case at, a group's uses in one spelling, must equal: the
-// same uses in its partner spelling, each relocated beneath the carriers its
-// position writes, and nil for wrap, the spelling the others equal.
-func (c groupCases) equal(at []int) *harness.Equal {
+// equivalence is what the case at, a group's uses in one spelling, must equal:
+// the same uses in its partner spelling, each relocated beneath the carriers
+// its position writes, and nil for wrap, the spelling the others equal.
+func (c groupCases) equivalence(at []int) *harness.EquivalenceSpec {
 	partner, rule, ok := partnerOf(c.spellings[at[3]])
 	if !ok {
 		return nil
 	}
 	to := slices.Clone(at)
 	to[3] = slices.Index(c.spellings, partner)
-	return &harness.Equal{To: to, Rule: rulePrefix + rule, Relocate: relocation(carriersOf(c.positions[at[2]]))}
+	return &harness.EquivalenceSpec{To: to, Rule: rulePrefix + rule, Relocate: relocation(carriersOf(c.positions[at[2]]))}
 }
 
-// carriersOf is the pointer every carrier positionValue writes for a group lies
+// carriersOf is the pointer every carrier casePosition writes for a group lies
 // beneath: its own schema's pointer less that schema and the carrier's name or
 // index.
-func carriersOf(positionValue position) string {
-	at := strings.TrimSuffix(positionValue.pointer, "/schema")
+func carriersOf(casePosition position) string {
+	at := strings.TrimSuffix(casePosition.pointer, "/schema")
 	return at[:strings.LastIndex(at, "/")+1]
 }

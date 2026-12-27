@@ -209,8 +209,8 @@ func TestValidate_MemberCountsCostLinearWork(t *testing.T) {
 					counts[0].Message, "%s of %d: the last model's counts reach the chain's start", name, size)
 			})
 		}
-		costtest.AssertMarginalGrowth(t, sizes, allocs, name+": allocations")
-		costtest.AssertMarginalGrowth(t, sizes, bytes, name+": bytes")
+		costtest.AssertLinearScaling(t, sizes, allocs, name+": allocations")
+		costtest.AssertLinearScaling(t, sizes, bytes, name+": bytes")
 	}
 }
 

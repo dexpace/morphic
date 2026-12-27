@@ -25,9 +25,9 @@ func TestGroups_TheAxesInTheirOrder(t *testing.T) {
 		names[i] = a.Name
 	}
 	assert.Equal(t, []string{"version", "group", "position", "spelling"}, names)
-	assert.Equal(t, []harness.Value{{Name: "3.1.0"}, {Name: "3.2.0", Like: "3.1.0"}}, axes[0].Values)
-	assert.Equal(t, []harness.Value{{Name: "property"}, {Name: "parameter", Like: "property"},
-		{Name: "header", Like: "property"}}, axes[2].Values)
+	assert.Equal(t, []harness.Value{{Name: "3.1.0"}, {Name: "3.2.0", CoreEquivalent: "3.1.0"}}, axes[0].Values)
+	assert.Equal(t, []harness.Value{{Name: "property"}, {Name: "parameter", CoreEquivalent: "property"},
+		{Name: "header", CoreEquivalent: "property"}}, axes[2].Values)
 	assert.Equal(t, openapicases.New().Axes()[5].Values[1:7], axes[3].Values,
 		"the single-unit $ref spellings: a group's target is named by $ref alone")
 
@@ -112,8 +112,8 @@ func TestGroups_NamesEachCarriersNode(t *testing.T) {
 		res, ok := harness.CheckCase(t.Context(), cases, at)
 		require.True(t, ok)
 		require.False(t, res.Faulted(), "%s: %s: %s", position, res.Outcome, res.Detail)
-		i := slices.IndexFunc(res.Verdicts, func(verdict harness.Verdict) bool { return verdict.Oracle == harness.OracleInstance })
+		i := slices.IndexFunc(res.OracleResults, func(oracleResult harness.OracleResult) bool { return oracleResult.Oracle == harness.OracleInstance })
 		require.GreaterOrEqual(t, i, 0, position)
-		assert.True(t, res.Verdicts[i].Asked(), "%s: %s", position, res.Verdicts[i].Declined)
+		assert.True(t, res.OracleResults[i].Evaluated(), "%s: %s", position, res.OracleResults[i].SkipReason)
 	}
 }

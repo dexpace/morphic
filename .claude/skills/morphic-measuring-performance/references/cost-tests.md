@@ -35,7 +35,7 @@ gives. A clock does none of that reliably; a counter does.
 `marginal-growth-on-one-path`
 
 - **Rule.** Measure at n, 2n and 4n and assert `A(4n)-A(2n) <= 2.5*(A(2n)-A(n))` through
-  `costtest.AssertMarginalGrowth` (`internal/costtest`): fixed cost cancels, linear growth gives 2
+  `costtest.AssertLinearScaling` (`internal/costtest`): fixed cost cancels, linear growth gives 2
   and quadratic 4. Require the same diagnostics at each size,
   since a refused size runs other code, and pick sizes at which every planted defect still
   finishes and the cost expected leaves a margin under the bar
@@ -134,11 +134,11 @@ gives. A clock does none of that reliably; a counter does.
 - **Probe.** A file under `ir/` importing `compilers/openapi/internal/budget` fails `go build ./ir`
   with `use of internal package ... not allowed`.
 
-## Budget `callShapeBaseline` when a counting seam crosses an import boundary
+## Budget `unimportedCallBaseline` when a counting seam crosses an import boundary
 `counting-seam-crosses-imports`
 
 - **Rule.** Each function value a package hands to one that does not import it, as a counter held
-  through `lowering.ReadOncePerRun` is, adds one to that pair's `callShapeBaseline` count in
+  through `lowering.ReadOncePerRun` is, adds one to that pair's `unimportedCallBaseline` count in
   `internal/archtest`, so such a seam lands with the table's edit, argued under
   `.claude/skills/morphic-designing-code/references/design-rules.md#function-crosses-for-a-reason`.
   Prefer an alternative needing no baseline edit where one serves: a counter the package owning the
@@ -182,7 +182,7 @@ gives. A clock does none of that reliably; a counter does.
   confound off for the window rather than paying one instance of it first: turn the collector off,
   lift the memory limit, then call `runtime.GC()`
   (`references/cost-tests.md#collect-after-switching-off`), as `goroutinesStarted` in
-  `compilers/openapi/internal/canary/decoding_test.go` and `allocatedAfterRefusal` in
+  `compilers/openapi/internal/canary/decoding_test.go` and `allocatedAfterCancel` in
   `internal/ctxtest/allocations.go` do.
 - **Why.** A garbage collection started its mark workers inside one window and not the other, and a
   goroutine count with zero margin failed CI on unrelated PRs (#1007); a Probe opened after a first

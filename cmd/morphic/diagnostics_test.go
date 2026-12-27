@@ -174,7 +174,7 @@ func TestRun_DiagFormatJSONWritesOneReport(t *testing.T) {
 // always has one to read.
 func TestRun_DiagFormatJSONWritesAReportForEveryRun(t *testing.T) {
 	t.Parallel()
-	code, _, stderr := runCommand(t, "validate", writeFile(t, "spec.yaml", testspec.Tiny), "--diagnostics-format", "json")
+	code, _, stderr := runCommand(t, "validate", writeFile(t, "spec.yaml", testspec.OpenAPI31Ping), "--diagnostics-format", "json")
 	require.Equal(t, 0, code, stderr)
 	_, clean := decodeReport(t, stderr)
 	assert.False(t, clean.Failed)
@@ -332,7 +332,7 @@ func TestRun_DiagFormatJSONWriteFailureEndsTheRun(t *testing.T) {
 		want       int
 	}{
 		{"a finding at the threshold", errSpec, exitFindings},
-		{"no findings", testspec.Tiny, exitFailure},
+		{"no findings", testspec.OpenAPI31Ping, exitFailure},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -357,7 +357,7 @@ func TestRun_DiagFormatJSONWritesAFailureAfterItsReport(t *testing.T) {
 		want       int
 	}{
 		{"a finding at the threshold", errSpec, exitFindings},
-		{"no findings", testspec.Tiny, exitFailure},
+		{"no findings", testspec.OpenAPI31Ping, exitFailure},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -428,7 +428,7 @@ func (unknownSeverityCompiler) Compile(_ context.Context, sources []compilers.So
 // accepts it.
 func TestRun_NoRuleHidesAnUnknownSeverity(t *testing.T) {
 	useEngine(t, engine.WithCompilers(unknownSeverityCompiler{}))
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	const reason = `morphic: engine: diagnostic "x/fatal" has severity "fatal": unknown diagnostic severity` + "\n"
 	for name, rules := range map[string]string{
 		"no rule":  "",

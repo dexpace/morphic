@@ -188,7 +188,7 @@ func mostAfterRefusal(t *testing.T, doc string, opts specrules.Options) uint64 {
 	require.NoError(t, yaml.Unmarshal([]byte(doc), &root))
 	opts.Locate = func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} }
 
-	most, err := ctxtest.MostAllocatedAfterRefusal(t.Context(), func(ctx *ctxtest.Countdown) {
+	most, err := ctxtest.MaxHeapAllocsAfterCancel(t.Context(), func(ctx *ctxtest.Countdown) {
 		specrules.NewChecker().Check(ctx, &root, "3.1.0", opts)
 	})
 
@@ -392,14 +392,14 @@ func TestCheck_InvokesNoCallbackOnceRefused(t *testing.T) {
 				totalCalls, callsAfterRefusal := 0, 0
 				tc.run(ctx, func() {
 					totalCalls++
-					if ctx.Refused() {
+					if ctx.Canceled() {
 						callsAfterRefusal++
 					}
 				})
 				assert.Zero(t, callsAfterRefusal, "ask %d of %d: callback fired after refusal", left+1, whole.Calls)
 				assert.Equal(t, left+1, ctx.Calls, "ask %d of %d: context asked again after refusal", left+1, whole.Calls)
 				if left == 0 {
-					assert.True(t, ctx.Refused(), "pre-cancelled context must be asked")
+					assert.True(t, ctx.Canceled(), "pre-cancelled context must be asked")
 					assert.Zero(t, totalCalls, "pre-cancelled context must invoke no callback")
 				}
 			}
@@ -484,7 +484,7 @@ func TestCheck_BudgetWithSkipAsksContextOnceAndKeepsOpenFrames(t *testing.T) {
 		Skip:   func(specrules.Kind, *yaml.Node) bool { skipCalls++; return false },
 	})
 	assert.Equal(t, budgetNoSkip.Calls, budgetWithSkip.Calls, "no context ask after BudgetExceeded")
-	assert.False(t, budgetWithSkip.Refused(), "context must not be refused after BudgetExceeded")
+	assert.False(t, budgetWithSkip.Canceled(), "context must not be refused after BudgetExceeded")
 	assert.LessOrEqual(t, skipCalls, 5, "Skip must not be called on siblings after BudgetExceeded")
 	assert.Len(t, diagsWithSkip, len(diagsNoSkip), "open-frame diagnostics must survive BudgetExceeded with Skip")
 }
@@ -520,7 +520,7 @@ components:
 		OnDeferredSchema: func(specrules.Pending) { laterCalls++ },
 	})
 	assert.Equal(t, 8, ctx.Calls, "no context ask after BudgetExceeded")
-	assert.False(t, ctx.Refused(), "context must not be refused after BudgetExceeded")
+	assert.False(t, ctx.Canceled(), "context must not be refused after BudgetExceeded")
 	assert.Zero(t, laterCalls, "Options.Later must not run once the walk stopped at its budget")
 	assert.Len(t, diagnostics, 2, "open MediaType frame still reports later-version itemSchema beside BudgetExceeded")
 }
@@ -586,7 +586,7 @@ func TestCheck_BudgetInRawValueStopsBeforeContextCheckAndKeepsOpenFrames(t *test
 		Locate: func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} },
 	})
 	assert.Equal(t, 9, ctx.Calls, "no context ask on remaining raw siblings after BudgetExceeded")
-	assert.False(t, ctx.Refused(), "context must not be refused after BudgetExceeded in raw value")
+	assert.False(t, ctx.Canceled(), "context must not be refused after BudgetExceeded in raw value")
 	require.Len(t, diagnostics, 2, "open Paths frame still reports missing path parameter beside BudgetExceeded")
 	assert.Equal(t, diag.BudgetExceeded, diagnostics[0].Code)
 }

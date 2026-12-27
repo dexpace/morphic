@@ -32,10 +32,10 @@ func (s settlement) inClosure(pos token.Pos) bool {
 // settlements returns what the Settle methods the package declares, on types
 // that are compilerkit.Settlements, may write.
 func settlements(pass *analysis.Pass) settlement {
-	settlementValue := settlement{params: map[types.Object]bool{}}
+	out := settlement{params: map[types.Object]bool{}}
 	tn := typeNamed(pass.Pkg, compilerkitPath, "Fixup")
 	if tn == nil {
-		return settlementValue
+		return out
 	}
 	iface, _ := tn.Type().Underlying().(*types.Interface)
 	for _, f := range productionFiles(pass) {
@@ -49,15 +49,15 @@ func settlements(pass *analysis.Pass) settlement {
 				continue
 			}
 			param := fn.Signature().Params().At(1)
-			settlementValue.params[param] = !rebinds(pass.TypesInfo, fd.Body, param)
+			out.params[param] = !rebinds(pass.TypesInfo, fd.Body, param)
 			for n := range ast.Preorder(fd.Body) {
 				if lit, isLit := n.(*ast.FuncLit); isLit {
-					settlementValue.closures = append(settlementValue.closures, lit)
+					out.closures = append(out.closures, lit)
 				}
 			}
 		}
 	}
-	return settlementValue
+	return out
 }
 
 // rebinds reports whether body assigns param, ranges into it or takes its

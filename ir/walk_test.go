@@ -252,7 +252,7 @@ func TestWalkValuesContext_StopsOnceItsContextIsDone(t *testing.T) {
 	for left := range whole.Calls {
 		var shown shownCounter
 		var atRefusal int
-		ctx := &ctxtest.Countdown{Context: t.Context(), Left: left, OnRefuse: func() { atRefusal = shown.n }}
+		ctx := &ctxtest.Countdown{Context: t.Context(), Left: left, OnCancel: func() { atRefusal = shown.n }}
 
 		truncated, err := ir.WalkDocumentContext(ctx, root, "document", &shown)
 

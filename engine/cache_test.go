@@ -238,7 +238,7 @@ func TestWithCache_SecondRunSkipsEveryStage(t *testing.T) {
 	store := newMemoryCache()
 	var passRuns atomic.Int32
 	eng, counter := cachedEngine(t, store, "b1", engine.WithPasses(countingPass{runs: &passRuns}))
-	spec := writeSpec(t, testspec.Tiny)
+	spec := writeSpec(t, testspec.OpenAPI31Ping)
 
 	first, err := eng.Run(t.Context(), spec, engine.RunOptions{})
 	require.NoError(t, err)
@@ -258,8 +258,8 @@ func TestWithCache_SecondRunSkipsEveryStage(t *testing.T) {
 // twice, since each composes its own docloader.
 func TestWithCache_EachEntryPointReadsTheCache(t *testing.T) {
 	t.Parallel()
-	src := compilers.Source{Path: "spec.yaml", Data: []byte(testspec.Tiny)}
-	onDisk := writeSpec(t, testspec.Tiny)
+	src := compilers.Source{Path: "spec.yaml", Data: []byte(testspec.OpenAPI31Ping)}
+	onDisk := writeSpec(t, testspec.OpenAPI31Ping)
 	for name, run := range map[string]func(*engine.Engine, context.Context) (*engine.Result, error){
 		"Run": func(compileEngine *engine.Engine, ctx context.Context) (*engine.Result, error) {
 			return compileEngine.Run(ctx, onDisk, engine.RunOptions{})
@@ -291,7 +291,7 @@ func TestWithCache_RunDocumentTakesNoPart(t *testing.T) {
 	t.Parallel()
 	store := newMemoryCache()
 	eng, _ := cachedEngine(t, store, "b1")
-	res, err := eng.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{})
+	res, err := eng.Run(t.Context(), writeSpec(t, testspec.OpenAPI31Ping), engine.RunOptions{})
 	require.NoError(t, err)
 	stored := store.stores
 
@@ -306,7 +306,7 @@ func TestWithCache_RunDocumentTakesNoPart(t *testing.T) {
 func TestWithCache_AChangedInputMisses(t *testing.T) {
 	t.Parallel()
 	base := engine.RunOptions{TextCompilerOptions: map[string]string{"grouping": "tags"}}
-	tiny := writeSpec(t, testspec.Tiny)
+	tiny := writeSpec(t, testspec.OpenAPI31Ping)
 	for _, tc := range []struct {
 		name  string
 		spec  string
@@ -318,7 +318,7 @@ func TestWithCache_AChangedInputMisses(t *testing.T) {
 		{name: "another threshold, which only the verdict reads", spec: tiny, opts: engine.RunOptions{
 			TextCompilerOptions: base.TextCompilerOptions, FailOn: engine.FailOnNone,
 		}, built: "b1", hits: true},
-		{name: "the spec's path", spec: writeNamed(t, "elsewhere.yaml", testspec.Tiny), opts: base, built: "b1"},
+		{name: "the spec's path", spec: writeNamed(t, "elsewhere.yaml", testspec.OpenAPI31Ping), opts: base, built: "b1"},
 		{name: "a setting's value", spec: tiny, opts: engine.RunOptions{
 			TextCompilerOptions: map[string]string{"grouping": "path-prefix"},
 		}, built: "b1"},
@@ -355,11 +355,11 @@ func TestWithCache_TheSpecsBytesAreAnInput(t *testing.T) {
 	t.Parallel()
 	store := newMemoryCache()
 	eng, counter := cachedEngine(t, store, "b1")
-	spec := writeSpec(t, testspec.Tiny)
+	spec := writeSpec(t, testspec.OpenAPI31Ping)
 	_, err := eng.Run(t.Context(), spec, engine.RunOptions{})
 	require.NoError(t, err)
 
-	edited := strings.ReplaceAll(testspec.Tiny, "title: Tiny", "title: Edited")
+	edited := strings.ReplaceAll(testspec.OpenAPI31Ping, "title: Tiny", "title: Edited")
 	require.NoError(t, os.WriteFile(spec, []byte(edited), 0o644))
 	res, err := eng.Run(t.Context(), spec, engine.RunOptions{})
 	require.NoError(t, err)
@@ -374,7 +374,7 @@ func TestWithCache_APassTurnedOffDoesNotSeeItsDiagnostics(t *testing.T) {
 	t.Parallel()
 	store := newMemoryCache()
 	eng, _ := cachedEngine(t, store, "b1", engine.WithCompilers(danglingCompiler{}))
-	spec := writeSpec(t, testspec.Tiny)
+	spec := writeSpec(t, testspec.OpenAPI31Ping)
 
 	on, err := eng.Run(t.Context(), spec, engine.RunOptions{})
 	require.NoError(t, err)
@@ -602,7 +602,7 @@ func TestWithCache_AnOverlayIsADocumentARunReads(t *testing.T) {
 		return "overlay: 1.0.0\ninfo: {title: o, version: \"1\"}\nactions:\n" +
 			"  - target: $.info\n    update: {title: " + title + "}\n"
 	}
-	spec := writeSpec(t, testspec.Tiny)
+	spec := writeSpec(t, testspec.OpenAPI31Ping)
 	file := writeNamed(t, "overlay.yaml", overlay("first"))
 	opts := engine.RunOptions{TextCompilerOptions: map[string]string{"overlay": file}}
 
@@ -646,7 +646,7 @@ func TestWithCache_AVerifiedRunRunsItsStages(t *testing.T) {
 	t.Parallel()
 	store := newMemoryCache()
 	eng, counter := cachedEngine(t, store, "b1")
-	spec := writeSpec(t, testspec.Tiny)
+	spec := writeSpec(t, testspec.OpenAPI31Ping)
 	_, err := eng.Run(t.Context(), spec, engine.RunOptions{})
 	require.NoError(t, err)
 	loads, stores := store.loads, store.stores
@@ -662,7 +662,7 @@ func TestWithCache_FormatOptionsTakeNoPart(t *testing.T) {
 	t.Parallel()
 	store := newMemoryCache()
 	eng, counter := cachedEngine(t, store, "b1")
-	spec := writeSpec(t, testspec.Tiny)
+	spec := writeSpec(t, testspec.OpenAPI31Ping)
 	opts := engine.RunOptions{TypedCompilerOptions: openapi.Options{Grouping: openapi.GroupByPathPrefix}}
 	for range 2 {
 		_, err := eng.Run(t.Context(), spec, opts)
@@ -691,7 +691,7 @@ func TestWithCache_AHitIsJudgedAtTheRunsOwnThreshold(t *testing.T) {
 	counter := &countingCompiler{Compiler: warningCompiler{}}
 	eng, err := engine.New(engine.WithCompilers(counter), engine.WithCache(store, "b1"), engine.WithPasses())
 	require.NoError(t, err)
-	spec := writeSpec(t, testspec.Tiny)
+	spec := writeSpec(t, testspec.OpenAPI31Ping)
 
 	lenient, err := eng.Run(t.Context(), spec, engine.RunOptions{})
 	require.NoError(t, err)
@@ -713,7 +713,7 @@ func TestWithCache_AHitIsRatedByTheRunsOwnRules(t *testing.T) {
 	counter := &countingCompiler{Compiler: warningCompiler{}}
 	eng, err := engine.New(engine.WithCompilers(counter), engine.WithCache(store, "b1"), engine.WithPasses())
 	require.NoError(t, err)
-	spec := writeSpec(t, testspec.Tiny)
+	spec := writeSpec(t, testspec.OpenAPI31Ping)
 
 	raised, err := eng.Run(t.Context(), spec, engine.RunOptions{
 		Triage: []triage.Rule{{Code: "test/warning", Severity: ir.SeverityError, Reason: "r"}},
@@ -790,7 +790,7 @@ func TestWithCache_ADamagedEntryCostsACompile(t *testing.T) {
 			t.Parallel()
 			store := newMemoryCache()
 			eng, counter := cachedEngine(t, store, "b1")
-			spec := writeSpec(t, testspec.Tiny)
+			spec := writeSpec(t, testspec.OpenAPI31Ping)
 			want, err := eng.Run(t.Context(), spec, engine.RunOptions{})
 			require.NoError(t, err)
 
@@ -821,8 +821,8 @@ func TestWithCache_AnEntryForAnotherKeyIsRefused(t *testing.T) {
 	t.Parallel()
 	store := newMemoryCache()
 	eng, counter := cachedEngine(t, store, "b1")
-	alpha := writeNamed(t, "alpha.yaml", strings.ReplaceAll(testspec.Tiny, "title: Tiny", "title: Alpha"))
-	beta := writeNamed(t, "beta.yaml", strings.ReplaceAll(testspec.Tiny, "title: Tiny", "title: Beta"))
+	alpha := writeNamed(t, "alpha.yaml", strings.ReplaceAll(testspec.OpenAPI31Ping, "title: Tiny", "title: Alpha"))
+	beta := writeNamed(t, "beta.yaml", strings.ReplaceAll(testspec.OpenAPI31Ping, "title: Tiny", "title: Beta"))
 	_, err := eng.Run(t.Context(), alpha, engine.RunOptions{})
 	require.NoError(t, err)
 	alphaKey, alphaEntry := store.only(t)
@@ -894,7 +894,7 @@ func TestWithCache_AFailingStoreCostsOnlyTheWork(t *testing.T) {
 			store := newMemoryCache()
 			store.loadErr, store.storeErr = tc.load, tc.store
 			eng, counter := cachedEngine(t, store, "b1")
-			spec := writeSpec(t, testspec.Tiny)
+			spec := writeSpec(t, testspec.OpenAPI31Ping)
 
 			res, err := eng.Run(t.Context(), spec, engine.RunOptions{})
 			require.NoError(t, err, "a cache never fails a run")
@@ -946,7 +946,7 @@ func TestWithCache_APanicIsACacheFailure(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			eng, _ := cachedEngine(t, store, "b1")
-			res, err := eng.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{})
+			res, err := eng.Run(t.Context(), writeSpec(t, testspec.OpenAPI31Ping), engine.RunOptions{})
 			require.NoError(t, err)
 			require.NotNil(t, res.Document)
 			var perr *panicguard.PanicError
@@ -1014,7 +1014,7 @@ func TestWithCache_ACancelledRunReturnsNoDocument(t *testing.T) {
 	t.Parallel()
 	store := newMemoryCache()
 	eng, _ := cachedEngine(t, store, "b1")
-	spec := writeSpec(t, testspec.Tiny)
+	spec := writeSpec(t, testspec.OpenAPI31Ping)
 	_, err := eng.Run(t.Context(), spec, engine.RunOptions{})
 	require.NoError(t, err)
 
@@ -1140,7 +1140,7 @@ func TestRun_AnswersFromTheCacheAndStillGenerates(t *testing.T) {
 	t.Parallel()
 	var recorded generated
 	runner, counter := cachedEngine(t, newMemoryCache(), "b1", engine.WithEmitters(recorded.fake("a").Emitter()))
-	spec := writeSpec(t, testspec.Tiny)
+	spec := writeSpec(t, testspec.OpenAPI31Ping)
 	options := engine.RunOptions{
 		Project: projectOf(t, "a"), ProjectDiagnostics: []ir.Diagnostic{behind(project.CodeConfigOutdated)},
 		Targets: []emitters.TargetKey{"a"},

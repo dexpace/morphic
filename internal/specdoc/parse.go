@@ -1,7 +1,7 @@
 // Copyright (c) 2026 dexpace.
 // Licensed under the MIT License. See LICENSE in the repository root for details.
 
-package keydoc
+package specdoc
 
 import (
 	"fmt"
@@ -63,12 +63,12 @@ var (
 	heading = regexp.MustCompile(`^#{1,6} `)
 	// fieldBullet is a field's bullet: a capitalized name and a colon.
 	fieldBullet = regexp.MustCompile(`^- ([A-Z][A-Za-z ]*):(?: (.*))?$`)
-	// codeSpan is one span of code.
+	// codeSpan is one span of inline code.
 	codeSpan = regexp.MustCompile("`([^`]+)`")
 )
 
-// Spans returns the text of each span of code s writes, in order.
-func Spans(s string) []string {
+// InlineCodeSpans returns the text of each inline code span s writes, in order.
+func InlineCodeSpans(s string) []string {
 	matches := codeSpan.FindAllStringSubmatch(s, -1)
 	out := make([]string, 0, len(matches))
 	for _, m := range matches {
@@ -83,12 +83,12 @@ func Spans(s string) []string {
 // names no field, a field fields does not list, and a field written twice. An
 // entry ends at the next heading of any level, and fenced code is not read.
 func Parse(text string, fields ...string) ([]Entry, []string) {
-	readerValue := reader{known: fields}
+	state := reader{known: fields}
 	for i, line := range strings.Split(text, "\n") {
-		readerValue.read(i+1, line)
+		state.read(i+1, line)
 	}
-	readerValue.close()
-	return readerValue.entries, readerValue.problems
+	state.close()
+	return state.entries, state.problems
 }
 
 // reader is Parse's state between lines.

@@ -44,47 +44,47 @@ func instanceCase(data []byte, instances ...Instance) fake {
 	}}
 }
 
-// instanceVerdict is the instance oracle's verdict on fakeValue's one case.
-func instanceVerdict(t *testing.T, fakeValue fake) Verdict {
+// instanceResult returns the instance oracle's result on stub's one case.
+func instanceResult(t *testing.T, stub fake) OracleResult {
 	t.Helper()
-	res, ok := CheckCase(t.Context(), fakeValue, []int{0})
+	res, ok := CheckCase(t.Context(), stub, []int{0})
 	require.True(t, ok)
 	require.False(t, res.Faulted(), "%s: %s", res.Outcome, res.Detail)
-	return res.Verdicts[2]
+	return res.OracleResults[2]
 }
 
-// TestAdmitted_FindsTheInstancesTheirTypeExcludes asks a string property and
+// TestAdmitted_FindsTheInstancesTheirTypeExcludes checks a string property and
 // parameter: instances inside the type pass; an instance marked valid outside
-// it is found, named alone, the others' carriers drawing no finding; an
-// invalid instance is not asked.
+// it fails, named alone, the others' carriers drawing no finding; an invalid
+// instance is not evaluated.
 func TestAdmitted_FindsTheInstancesTheirTypeExcludes(t *testing.T) {
 	inside := []Instance{{Node: carriedA, Valid: true, Name: "a string"}, {Node: carriedParam, Valid: true, Name: "q"}}
-	verdict := instanceVerdict(t, instanceCase(instanceSpec(`"y"`), inside...))
-	assert.Equal(t, passed(OracleInstance), verdict)
+	result := instanceResult(t, instanceCase(instanceSpec(`"y"`), inside...))
+	assert.Equal(t, passed(OracleInstance), result)
 
 	outside := slices.Concat(inside, []Instance{{Node: carriedB, Valid: true, Name: "one\tnumber"}})
-	verdict = instanceVerdict(t, instanceCase(instanceSpec(`1`), outside...))
-	assert.Equal(t, found(OracleInstance, `"one\tnumber"`+"\n"+
-		`"one\tnumber": default is a number, and type/primitive/string holds a string`), verdict)
+	result = instanceResult(t, instanceCase(instanceSpec(`1`), outside...))
+	assert.Equal(t, failed(OracleInstance, `"one\tnumber"`+"\n"+
+		`"one\tnumber": default is a number, and type/primitive/string holds a string`), result)
 
-	notAsked := slices.Concat(inside, []Instance{{Node: carriedB, Valid: false, Name: "one"}})
-	verdict = instanceVerdict(t, instanceCase(instanceSpec(`1`), notAsked...))
-	assert.Equal(t, passed(OracleInstance), verdict, "an invalid instance is not asked")
+	notEvaluated := slices.Concat(inside, []Instance{{Node: carriedB, Valid: false, Name: "one"}})
+	result = instanceResult(t, instanceCase(instanceSpec(`1`), notEvaluated...))
+	assert.Equal(t, passed(OracleInstance), result, "an invalid instance is not evaluated")
 }
 
-// TestAdmitted_DeclinesWhatItCannotAsk pins each decline: no valid instance,
+// TestAdmitted_DeclinesWhatItCannotAsk pins each skip: no valid instance,
 // an error diagnostic, and an instance its carrier does not hold as a value,
 // here the compile dropping b's default as a compiler keeping it verbatim
 // would.
 func TestAdmitted_DeclinesWhatItCannotAsk(t *testing.T) {
 	data := instanceSpec(`1`)
 	none := instanceCase(data, Instance{Node: carriedB, Valid: false, Name: "one"})
-	assert.Equal(t, declined(OracleInstance, DeclineNoInstance), instanceVerdict(t, none))
+	assert.Equal(t, skipped(OracleInstance, SkipNoInstance), instanceResult(t, none))
 
 	refused := instanceCase([]byte(`{"openapi": "3.1.0", "info": {"title": "t", "version": "1"}, "paths": {},
 		"components": {"schemas": {"C": {"type": "object", "properties": {"a": {"$ref": "#/components/schemas/X",
 		"default": 1}}}}}}`), Instance{Node: carriedA, Valid: true, Name: "one"})
-	assert.Equal(t, declined(OracleInstance, DeclineErrorDiagnostic), instanceVerdict(t, refused))
+	assert.Equal(t, skipped(OracleInstance, SkipErrorDiagnostic), instanceResult(t, refused))
 
 	orig := compileSources
 	t.Cleanup(func() { compileSources = orig })
@@ -101,11 +101,11 @@ func TestAdmitted_DeclinesWhatItCannotAsk(t *testing.T) {
 		return doc, diags, nil
 	}
 	kept := instanceCase(data, Instance{Node: carriedB, Valid: true, Name: "one"})
-	assert.Equal(t, declined(OracleInstance, DeclineNotJudged), instanceVerdict(t, kept))
+	assert.Equal(t, skipped(OracleInstance, SkipNotEvaluated), instanceResult(t, kept))
 }
 
 // TestAdmitted_ACompileErrorEndsTheCase pins a Go error compiling a case as
-// the case's fault, not a verdict on the source.
+// the case's fault, not an oracle result on the source.
 func TestAdmitted_ACompileErrorEndsTheCase(t *testing.T) {
 	swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		return nil, nil, errors.New("the engine is misconfigured")
@@ -131,12 +131,12 @@ const (
 )
 
 // TestAdmitted_AnInferredKindRefusesNothingAndEveryOtherFindingRemains holds
-// the verdict on a property of C defaulting to def under its schema: a value of
+// the result on a property of C defaulting to def under its schema: a value of
 // another kind than a node marked kind-inference, the default or one at any
 // depth below it, draws nothing from the validate pass, and every other finding
 // remains, among them one of a member, an element or a bound of a marked node,
 // one beside a member of another kind, and any of an unmarked node. A row
-// asking what the pass may not judge has the finding drawn.
+// asking what the pass may not evaluate has the finding drawn.
 func TestAdmitted_AnInferredKindRefusesNothingAndEveryOtherFindingRemains(t *testing.T) {
 	const (
 		model  = `"M": {"properties": {"a": {"type": "string"}}, "required": ["a"], "maxProperties": 1}`
@@ -197,13 +197,13 @@ func TestAdmitted_AnInferredKindRefusesNothingAndEveryOtherFindingRemains(t *tes
 				}
 				return doc, diags, err
 			}
-			verdict := instanceVerdict(t, instanceCase(kindSpec(tc.schemas, properties), instances...))
+			result := instanceResult(t, instanceCase(kindSpec(tc.schemas, properties), instances...))
 			if tc.want == "" {
-				assert.Equal(t, passed(OracleInstance), verdict)
+				assert.Equal(t, passed(OracleInstance), result)
 				return
 			}
-			assert.True(t, verdict.Found(), "%+v", verdict)
-			assert.Equal(t, tc.want, strings.SplitN(verdict.Detail, "\n", 2)[0])
+			assert.True(t, result.Failed(), "%+v", result)
+			assert.Equal(t, tc.want, strings.SplitN(result.Detail, "\n", 2)[0])
 		})
 	}
 }

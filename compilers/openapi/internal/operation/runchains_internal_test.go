@@ -72,7 +72,7 @@ func TestRunChains_ReadEachChainOncePerRun(t *testing.T) {
 		}
 		counts[i] = reads
 	}
-	costtest.AssertMarginalGrowth(t, sizes, counts, "lookups")
+	costtest.AssertLinearScaling(t, sizes, counts, "lookups")
 }
 
 // TestRunChains_ReadAChainToItsEnd pins the answers of the run's readings at

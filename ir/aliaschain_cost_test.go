@@ -65,7 +65,7 @@ func TestAliasChainIndex_ReadsGrowLinearlyInTheAliasesAsked(t *testing.T) {
 			require.Equal(t, aliasAbove(0), far, "use%d reaches the far alias", i)
 		}
 	}
-	costtest.AssertMarginalGrowth(t, chainSizes, reads, "the lookups")
+	costtest.AssertLinearScaling(t, chainSizes, reads, "the lookups")
 }
 
 // TestAliasChainValues_ReadsGrowLinearlyInTheAliasesAsked pins the memo's
@@ -84,5 +84,5 @@ func TestAliasChainValues_ReadsGrowLinearlyInTheAliasesAsked(t *testing.T) {
 		}
 		assert.Equal(t, 2*n, steps[k], "each of the %d aliases steps once", 2*n)
 	}
-	costtest.AssertMarginalGrowth(t, chainSizes, reads, "the lookups")
+	costtest.AssertLinearScaling(t, chainSizes, reads, "the lookups")
 }

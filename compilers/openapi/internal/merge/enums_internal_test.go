@@ -48,7 +48,7 @@ func TestFold_TwoEnumsCostTheirWidth(t *testing.T) {
 
 	const n = 200
 	one, two, four := cost(n), cost(2*n), cost(4*n)
-	costtest.AssertMarginalGrowth(t, [3]int{n, 2 * n, 4 * n}, [3]float64{one, two, four}, "allocations")
+	costtest.AssertLinearScaling(t, [3]int{n, 2 * n, 4 * n}, [3]float64{one, two, four}, "allocations")
 }
 
 // TestMemberIndex_FindsTheFirstMemberHoldingAValue pins the index enums are

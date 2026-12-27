@@ -23,88 +23,88 @@ import (
 // its stop reads part of a document as whole.
 var walkLimits = []string{"MaxWalkValues", "MaxWalkSteps"}
 
-// walkCaller is how one production function answers for a walk that stopped.
+// walkCaller is how one production function handles a walk that stopped.
 type walkCaller struct {
-	// answer says who reports the stop, or why none need.
-	answer string
+	// truncationHandling says who reports the stop, or why none need.
+	truncationHandling string
 	// readers are the functions, keyed as the table is, that ask a collector
-	// of ir's what the caller's walk collected, each answering for the stop as
-	// answer says.
+	// of ir's what the caller's walk collected, each handling the stop as
+	// truncationHandling says.
 	readers []string
 	// optional marks a function that may no longer name a walk because its
-	// answer is read from another, so the table need not find it.
+	// truncation handling is read from another, so the table need not find it.
 	optional bool
 }
 
-// validateReports is the answer of every function whose walk Validate's own
-// run reports for.
+// validateReports is the truncation handling of every function whose walk
+// Validate's own run reports for.
 const validateReports = "the Validate run reports a stopped walk once: ir/walk-truncated"
 
-// walkCallers is every production function outside ir that names one of
-// walkNames, keyed "<package from the module root>.<function>", with the
-// answer it gives. ir owns the walks and answers for itself.
-var walkCallers = map[string]walkCaller{
+// boundedWalkCallers is every production function outside ir that names one of
+// walkNames, keyed "<package from the module root>.<function>", with how it
+// handles truncation. ir owns the walks and answers for itself.
+var boundedWalkCallers = map[string]walkCaller{
 	"ir/irverify.Verify": {
-		answer: "one ir/walk-truncated at the root; a reader claims no absence after it",
+		truncationHandling: "one ir/walk-truncated at the root; a reader claims no absence after it",
 		readers: []string{"ir/irverify.checkReferentialIntegrity", "ir/irverify.checkEmptyRefs",
 			"ir/irverify.list", "ir/irverify.pathsAt"},
 	},
-	"ir/irverify.VerifyDiagnostics": {answer: "one ir/walk-truncated at the root, through the walk Verify takes"},
+	"ir/irverify.VerifyDiagnostics": {truncationHandling: "one ir/walk-truncated at the root, through the walk Verify takes"},
 
 	"passes.Validate": {
-		answer: "checkDanglingRefs reports one ir/walk-truncated; a reader claims no absence after it",
+		truncationHandling: "checkDanglingRefs reports one ir/walk-truncated; a reader claims no absence after it",
 		readers: []string{"passes.checkDanglingRefs", "passes.checkEmptyRefs", "passes.reportedHere",
 			"passes.Visit", "passes.dangling"},
 	},
-	"passes.Run":                     {answer: "reads the stop, as before"},
-	"passes.checkGroupWalkTruncated": {answer: "reads the stop through the facts' OperationsTruncated, reporting nothing where the reference walk reported", optional: true},
-	"passes.forEachPayload":          {answer: validateReports},
-	"passes.checkIdempotency":        {answer: validateReports},
-	"passes.checkResponseIndices":    {answer: validateReports},
-	"passes.checkLinkTargets":        {answer: validateReports},
-	"passes.checkMessageBindings":    {answer: validateReports},
-	"passes.checkOneWay":             {answer: validateReports},
-	"passes.checkDefaultResponses":   {answer: validateReports},
-	"passes.checkParamBindings":      {answer: validateReports},
-	"passes.checkParamReferences":    {answer: validateReports},
-	"passes.groups":                  {answer: "validate, last in every run, reports for the name reader"},
-	"passes.headers":                 {answer: "validate, last in every run, reports for the name reader"},
-	"passes.sortedOperations":        {answer: validateReports},
-	"passes.graphqlReachableTypes":   {answer: "reads the stop; its type walks are cut only where the run's document walk is"},
-	"passes.appendTypeIDs":           {answer: "cut only where the run's document walk is"},
+	"passes.Run":                     {truncationHandling: "reads the stop, as before"},
+	"passes.checkGroupWalkTruncated": {truncationHandling: "reads the stop through the facts' OperationsTruncated, reporting nothing where the reference walk reported", optional: true},
+	"passes.forEachPayload":          {truncationHandling: validateReports},
+	"passes.checkIdempotency":        {truncationHandling: validateReports},
+	"passes.checkResponseIndices":    {truncationHandling: validateReports},
+	"passes.checkLinkTargets":        {truncationHandling: validateReports},
+	"passes.checkMessageBindings":    {truncationHandling: validateReports},
+	"passes.checkOneWay":             {truncationHandling: validateReports},
+	"passes.checkDefaultResponses":   {truncationHandling: validateReports},
+	"passes.checkParamBindings":      {truncationHandling: validateReports},
+	"passes.checkParamReferences":    {truncationHandling: validateReports},
+	"passes.groups":                  {truncationHandling: "validate, last in every run, reports for the name reader"},
+	"passes.headers":                 {truncationHandling: "validate, last in every run, reports for the name reader"},
+	"passes.sortedOperations":        {truncationHandling: validateReports},
+	"passes.graphqlReachableTypes":   {truncationHandling: "reads the stop; its type walks are cut only where the run's document walk is"},
+	"passes.appendTypeIDs":           {truncationHandling: "cut only where the run's document walk is"},
 
-	"ir/irfacts.document":            {answer: "Index.OperationsTruncated says the facts read from operations answer for part"},
-	"ir/irfacts.callbackOperations":  {answer: "Index.OperationsTruncated says the facts read from operations answer for part"},
-	"ir/irfacts.seedGroups":          {answer: "Index.OperationsTruncated says the facts read from operations answer for part"},
-	"ir/irfacts.OperationsTruncated": {answer: "returns the stop, for the callers above and for Validate's group check"},
+	"ir/irfacts.document":            {truncationHandling: "Index.OperationsTruncated says the facts read from operations answer for part"},
+	"ir/irfacts.callbackOperations":  {truncationHandling: "Index.OperationsTruncated says the facts read from operations answer for part"},
+	"ir/irfacts.seedGroups":          {truncationHandling: "Index.OperationsTruncated says the facts read from operations answer for part"},
+	"ir/irfacts.OperationsTruncated": {truncationHandling: "returns the stop, for the callers above and for Validate's group check"},
 
-	"ir/irtest.UsedIDSpaces":     {answer: "returns the stop beside the spaces", readers: []string{"ir/irtest.UsedIDSpaces"}},
-	"ir/irtest.AllocatingVisits": {answer: "lists a stopped walk as a path"},
-	"internal/census.add":        {answer: "reads the stop"},
+	"ir/irtest.UsedIDSpaces":     {truncationHandling: "returns the stop beside the spaces", readers: []string{"ir/irtest.UsedIDSpaces"}},
+	"ir/irtest.AllocatingVisits": {truncationHandling: "lists a stopped walk as a path"},
+	"internal/census.add":        {truncationHandling: "reads the stop"},
 	"internal/harness.appendPruned": {
-		answer: "a stopped walk only leaves fewer nodes exempted from comparison, never hiding a sequence-order difference",
+		truncationHandling: "a stopped walk only leaves fewer nodes exempted from comparison, never hiding a sequence-order difference",
 	},
 	"internal/harness.carriers": {
-		answer: "a carrier a stopped walk did not reach declines its case as not judged, so no instance is admitted unread",
+		truncationHandling: "a carrier a stopped walk did not reach declines its case as not judged, so no instance is admitted unread",
 	},
-	"engine/report.unmodeledAtOrBelow": {answer: "reads the stop"},
+	"engine/report.unmodeledAtOrBelow": {truncationHandling: "reads the stop"},
 
-	"emitters/plan.operationPlans": {answer: validateReports},
+	"emitters/plan.operationPlans": {truncationHandling: validateReports},
 
 	"compilers/openapi/internal/promotion.UnreadExtensions": {
-		answer: "its visitor prunes at every Unmodeled, so it stops only where a visitor shown everything does, and validate reports",
+		truncationHandling: "its visitor prunes at every Unmodeled, so it stops only where a visitor shown everything does, and validate reports",
 	},
 	"compilers/openapi.attachUnmodeledTargets": {
-		answer: "returns false on a stopped or cancelled walk so pruning is skipped and no live type is dropped; the caller checks ctx.Err() before returning the document",
+		truncationHandling: "returns false on a stopped or cancelled walk so pruning is skipped and no live type is dropped; the caller checks ctx.Err() before returning the document",
 	},
 	"compilers/openapi.pruneUnreferencedTypes": {
-		answer: "a stopped walk removes no type, so no live anonymous type is dropped",
+		truncationHandling: "a stopped walk removes no type, so no live anonymous type is dropped",
 	},
 	"compilers/openapi/internal/schema.nodePairs": {
-		answer: "a stopped walk leaves the IDs past it in the encodings compared, so two nodes naming others there read apart and none shows alike falsely",
+		truncationHandling: "a stopped walk leaves the IDs past it in the encodings compared, so two nodes naming others there read apart and none shows alike falsely",
 	},
 	"compilers/openapi/internal/schema.annotationsOf": {
-		answer: "one node lies far within the walk's bounds, its values nesting no deeper than the compiler's own limit, so no walk of one stops",
+		truncationHandling: "one node lies far within the walk's bounds, its values nesting no deeper than the compiler's own limit, so no walk of one stops",
 	},
 }
 
@@ -222,7 +222,7 @@ func walkCallerFindings(pkgs []*decls.Package, walks, queries []string, table ma
 			for _, key := range fns {
 				found[key] = true
 				if _, listed := table[key]; !listed {
-					findings = append(findings, fmt.Sprintf("%s names ir.%s and has no answer in walkCallers for a walk that stopped", key, name))
+					findings = append(findings, fmt.Sprintf("%s names ir.%s and has no entry in boundedWalkCallers for a walk that stopped", key, name))
 				}
 			}
 		}
@@ -230,18 +230,18 @@ func walkCallerFindings(pkgs []*decls.Package, walks, queries []string, table ma
 			for _, key := range fns {
 				read[key] = true
 				if !listsReader(table, key) {
-					findings = append(findings, fmt.Sprintf("%s asks ir.%s of what a walk collected and is no caller's reader in walkCallers", key, name))
+					findings = append(findings, fmt.Sprintf("%s asks ir.%s of what a walk collected and is no caller's reader in boundedWalkCallers", key, name))
 				}
 			}
 		}
 	}
 	for _, key := range slices.Sorted(maps.Keys(table)) {
 		if !found[key] && !table[key].optional {
-			findings = append(findings, fmt.Sprintf("walkCallers lists %s, which names no walk", key))
+			findings = append(findings, fmt.Sprintf("boundedWalkCallers lists %s, which names no walk", key))
 		}
 		for _, reader := range table[key].readers {
 			if !read[reader] {
-				findings = append(findings, fmt.Sprintf("walkCallers lists %s as a reader for %s, which asks no collector", reader, key))
+				findings = append(findings, fmt.Sprintf("boundedWalkCallers lists %s as a reader for %s, which asks no collector", reader, key))
 			}
 		}
 	}
@@ -268,11 +268,11 @@ func irDecls(t *testing.T, pkgs []*decls.Package) *decls.Package {
 }
 
 // TestWalks_EveryCallerAnswersForAStop holds every production function that
-// reads a document through one of ir's bounded walks to an answer for a walk
-// that stopped, and every function asking an ir collector what a walk
-// collected to a caller whose answer covers it, read off the code and not off
-// a list kept beside it: one added without an entry, or one gone and left in
-// the table, fails here. It cannot see a reader of a collector a package keeps
+// reads a document through one of ir's bounded walks to truncation handling for
+// a walk that stopped, and every function asking an ir collector what a walk
+// collected to a caller whose entry covers it, read off the code and not off a
+// list kept beside it: one added without an entry, or one gone and left in the
+// table, fails here. It cannot see a reader of a collector a package keeps
 // itself, such as a check's own maps, nor one handed a stop as a bool.
 func TestWalks_EveryCallerAnswersForAStop(t *testing.T) {
 	t.Parallel()
@@ -284,11 +284,11 @@ func TestWalks_EveryCallerAnswersForAStop(t *testing.T) {
 		"the walks ir offers; a new one is held here once its callers are")
 	require.NotEmpty(t, queries, "ir's collectors answer questions")
 
-	for _, finding := range walkCallerFindings(pkgs, walks, queries, walkCallers) {
+	for _, finding := range walkCallerFindings(pkgs, walks, queries, boundedWalkCallers) {
 		t.Error(finding)
 	}
-	for key, walkCaller := range walkCallers {
-		assert.NotEmpty(t, walkCaller.answer, "%s gives no answer", key)
+	for key, walkCaller := range boundedWalkCallers {
+		assert.NotEmpty(t, walkCaller.truncationHandling, "%s gives no truncation handling", key)
 	}
 }
 
@@ -303,7 +303,7 @@ func TestWalkCallerFindings_ReportsWhatTheTableDoesNotHold(t *testing.T) {
 	require.NoError(t, err)
 	irPkg, err := decls.Load(module + "/ir")
 	require.NoError(t, err)
-	planted := checkPlanted(t, base, "zz_planted_walk.go", `package passes
+	synthetic := typeCheckSyntheticFile(t, base, "zz_planted_walk.go", `package passes
 
 import "github.com/dexpace/morphic/ir"
 
@@ -314,20 +314,20 @@ var plantedValue = ir.WalkDocument
 func plantedReader(refs *ir.IDReferences) bool { return refs.Declares(nil, "") }
 `)
 
-	table := map[string]walkCaller{"passes.ghost": {answer: "none", readers: []string{"passes.ghostReader"}}}
-	for key, walkCaller := range walkCallers {
+	table := map[string]walkCaller{"passes.ghost": {truncationHandling: "none", readers: []string{"passes.ghostReader"}}}
+	for key, walkCaller := range boundedWalkCallers {
 		if strings.HasPrefix(key, "passes.") {
 			table[key] = walkCaller
 		}
 	}
 
-	got := walkCallerFindings([]*decls.Package{planted}, walkNames(irPkg), collectorQueries(irPkg), table)
+	got := walkCallerFindings([]*decls.Package{synthetic}, walkNames(irPkg), collectorQueries(irPkg), table)
 
 	assert.Equal(t, []string{
-		"passes.plantedReader asks ir.IDReferences.Declares of what a walk collected and is no caller's reader in walkCallers",
-		"passes.plantedValue names ir.WalkDocument and has no answer in walkCallers for a walk that stopped",
-		"passes.plantedWalk names ir.WalkDocument and has no answer in walkCallers for a walk that stopped",
-		"walkCallers lists passes.ghost, which names no walk",
-		"walkCallers lists passes.ghostReader as a reader for passes.ghost, which asks no collector",
+		"boundedWalkCallers lists passes.ghost, which names no walk",
+		"boundedWalkCallers lists passes.ghostReader as a reader for passes.ghost, which asks no collector",
+		"passes.plantedReader asks ir.IDReferences.Declares of what a walk collected and is no caller's reader in boundedWalkCallers",
+		"passes.plantedValue names ir.WalkDocument and has no entry in boundedWalkCallers for a walk that stopped",
+		"passes.plantedWalk names ir.WalkDocument and has no entry in boundedWalkCallers for a walk that stopped",
 	}, got)
 }

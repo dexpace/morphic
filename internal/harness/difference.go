@@ -37,14 +37,14 @@ func lineDifference(a, b []string) string {
 		return ""
 	}
 
-	differenceWriterValue := &differenceWriter{offset: start}
+	writer := &differenceWriter{offset: start}
 	if (len(a)+1)*(len(b)+1) <= differenceCells {
-		matchLines(differenceWriterValue, a, b)
+		matchLines(writer, a, b)
 	} else {
-		unmatchedLines(differenceWriterValue, '-', a, b)
-		unmatchedLines(differenceWriterValue, '+', b, a)
+		unmatchedLines(writer, '-', a, b)
+		unmatchedLines(writer, '+', b, a)
 	}
-	return differenceWriterValue.finish()
+	return writer.finish()
 }
 
 // commonPrefix is how many leading lines a and b share.
@@ -68,7 +68,7 @@ func commonSuffix(a, b []string) int {
 // matchLines walks a and b from their starts along a longest common
 // subsequence, printing each line it leaves out of the match: a deletion
 // before an insertion where both lengthen the match alike.
-func matchLines(differenceWriterValue *differenceWriter, a, b []string) {
+func matchLines(writer *differenceWriter, a, b []string) {
 	width := len(b) + 1
 	common := commonLengths(a, b)
 	i, j := 0, 0
@@ -78,10 +78,10 @@ func matchLines(differenceWriterValue *differenceWriter, a, b []string) {
 			i++
 			j++
 		case i < len(a) && (j == len(b) || common[(i+1)*width+j] >= common[i*width+j+1]):
-			differenceWriterValue.print('-', i, a[i])
+			writer.print('-', i, a[i])
 			i++
 		default:
-			differenceWriterValue.print('+', j, b[j])
+			writer.print('+', j, b[j])
 			j++
 		}
 	}
@@ -90,17 +90,17 @@ func matchLines(differenceWriterValue *differenceWriter, a, b []string) {
 // unmatchedLines prints, as sign's side, each line of side that other holds
 // fewer of, as multisets: a line the two share is printed on neither side,
 // though moved, where no table matches the two.
-func unmatchedLines(differenceWriterValue *differenceWriter, sign byte, side, other []string) {
-	held := make(map[string]int, len(other))
+func unmatchedLines(writer *differenceWriter, sign byte, side, other []string) {
+	remaining := make(map[string]int, len(other))
 	for _, line := range other {
-		held[line]++
+		remaining[line]++
 	}
 	for i, line := range side {
-		if held[line] > 0 {
-			held[line]--
+		if remaining[line] > 0 {
+			remaining[line]--
 			continue
 		}
-		differenceWriterValue.print(sign, i, line)
+		writer.print(sign, i, line)
 	}
 }
 

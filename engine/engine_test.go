@@ -78,7 +78,7 @@ func TestEngine_RunEndToEnd(t *testing.T) {
 	t.Parallel()
 	eng, err := engine.New()
 	require.NoError(t, err)
-	res, err := eng.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{})
+	res, err := eng.Run(t.Context(), writeSpec(t, testspec.OpenAPI31Ping), engine.RunOptions{})
 	require.NoError(t, err)
 	require.NotNil(t, res.Document)
 	assert.Equal(t, "Tiny", res.Document.Name)
@@ -242,7 +242,7 @@ func TestEngine_RunResultSourcesOnARefusedOverlay(t *testing.T) {
 
 	eng, err := engine.New()
 	require.NoError(t, err)
-	spec := writeSpec(t, testspec.Tiny)
+	spec := writeSpec(t, testspec.OpenAPI31Ping)
 	overlay := writeNamed(t, "overlay.yaml", anchorCycle)
 
 	res, err := eng.Run(t.Context(), spec, engine.RunOptions{
@@ -376,9 +376,9 @@ func TestEngine_RunCompileError(t *testing.T) {
 	eng, err := engine.New(engine.WithCompilers(errCompiler{}))
 	require.NoError(t, err)
 
-	_, fromFile := eng.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{})
+	_, fromFile := eng.Run(t.Context(), writeSpec(t, testspec.OpenAPI31Ping), engine.RunOptions{})
 	res, fromMemory := eng.RunMemorySources(t.Context(),
-		[]compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.Tiny)}}, engine.RunOptions{})
+		[]compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.OpenAPI31Ping)}}, engine.RunOptions{})
 
 	require.ErrorIs(t, fromFile, assert.AnError)
 	assert.Contains(t, fromFile.Error(), "engine: compile")
@@ -411,7 +411,7 @@ func TestEngine_RunNilDocument(t *testing.T) {
 	}))
 	require.NoError(t, err)
 	// No pass is disabled, but a nil Document must still short-circuit the passes.
-	res, err := eng.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{})
+	res, err := eng.Run(t.Context(), writeSpec(t, testspec.OpenAPI31Ping), engine.RunOptions{})
 	require.NoError(t, err)
 	assert.Nil(t, res.Document)
 	assert.True(t, hasDiagCode(res.Diagnostics, "x/none"))
@@ -473,7 +473,7 @@ func TestEngine_RunKeepsDiagnosticsFromEitherChannel(t *testing.T) {
 				eng, err := engine.New(engine.WithCompilers(tt.comp))
 				require.NoError(t, err)
 
-				res, err := eng.Run(t.Context(), writeSpec(t, testspec.Tiny),
+				res, err := eng.Run(t.Context(), writeSpec(t, testspec.OpenAPI31Ping),
 					engine.RunOptions{DisablePasses: disable})
 
 				require.NoError(t, err)
@@ -526,7 +526,7 @@ func TestEngine_ValidateRuns(t *testing.T) {
 	// removing the pass.Validate call from Run would break this test.
 	eng, err := engine.New(engine.WithCompilers(danglingCompiler{}))
 	require.NoError(t, err)
-	path := writeSpec(t, testspec.Tiny)
+	path := writeSpec(t, testspec.OpenAPI31Ping)
 
 	withPass, err := eng.Run(t.Context(), path, engine.RunOptions{})
 	require.NoError(t, err)
@@ -661,7 +661,7 @@ func TestEngine_EveryEntryPointRefusesANilContext(t *testing.T) {
 	var noContext context.Context
 	eng, err := engine.New()
 	require.NoError(t, err)
-	spec := compilers.Source{Path: writeSpec(t, testspec.Tiny), Data: []byte(testspec.Tiny)}
+	spec := compilers.Source{Path: writeSpec(t, testspec.OpenAPI31Ping), Data: []byte(testspec.OpenAPI31Ping)}
 	for name, call := range map[string]func() (any, error){
 		"Run":     func() (any, error) { return eng.Run(noContext, spec.Path, engine.RunOptions{}) },
 		"RunSpec": func() (any, error) { return eng.RunOverlay(noContext, spec, engine.RunOptions{}) },
@@ -812,7 +812,7 @@ func TestEngine_RunNamesWhatItCanCompile(t *testing.T) {
 // it from a bug in the compiler it was calling.
 func TestEngine_RunOnAnUnbuiltEngine(t *testing.T) {
 	t.Parallel()
-	spec := writeSpec(t, testspec.Tiny)
+	spec := writeSpec(t, testspec.OpenAPI31Ping)
 	tests := []struct {
 		name string
 		eng  *engine.Engine
@@ -957,7 +957,7 @@ func TestEngine_RunHoldsAThrowawayCompilerToItsContract(t *testing.T) {
 			eng, err := engine.New(engine.WithCompilers(throwawayCompiler{shape: tc.shape}))
 			require.NoError(t, err)
 
-			res, err := eng.Run(t.Context(), writeSpec(t, testspec.Tiny),
+			res, err := eng.Run(t.Context(), writeSpec(t, testspec.OpenAPI31Ping),
 				engine.RunOptions{DisablePasses: []string{engine.ValidatePass}})
 
 			if tc.violation == "" {
@@ -985,7 +985,7 @@ func TestEngine_RunASpecNoOneCanLocateIsAGoError(t *testing.T) {
 	boom := errors.New("no working directory")
 	eng, counter := cachedEngine(t, newMemoryCache(), "b1")
 	engine.FailLocate(eng, boom)
-	spec := writeSpec(t, testspec.Tiny)
+	spec := writeSpec(t, testspec.OpenAPI31Ping)
 
 	_, err := eng.Run(t.Context(), spec, engine.RunOptions{})
 

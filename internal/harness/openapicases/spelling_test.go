@@ -46,8 +46,8 @@ func TestCore_SpellingsHoldTheRecord(t *testing.T) {
 		require.NoError(t, os.WriteFile(spellingRecord, record.Write(spellingHeader, found), 0o644))
 		return
 	}
-	unlisted, changed, stale, unreasoned := record.Judge(found, openapicases.Reasons())
-	assert.Empty(t, unlisted, "a finding the record does not list: fix the compiler, or list it with its reason (-update)")
+	unlisted, changed, stale, unreasoned := record.Evaluate(found, openapicases.Reasons())
+	assert.Empty(t, unlisted, "a finding the baseline does not list: fix the compiler, or list it with its reason (-update)")
 	assert.Empty(t, changed, changedAdvice)
 	assert.Empty(t, stale, "a line whose finding is gone: delete it (-update)")
 	assert.Empty(t, unreasoned, unreasonedAdvice)
@@ -64,14 +64,14 @@ var colliding = []string{
 }
 
 // TestCore_ARelocationCollidesAtTheListedGroupsAlone holds the core cases the
-// spelling oracle declines for a relocation that collides to colliding. No
-// record lists that decline, so a case starting to draw it would otherwise go
+// spelling oracle skips for a relocation that collides to colliding. No
+// baseline lists that skip, so a case starting to draw it would otherwise go
 // uncompared unseen. A case outside the core drawing it where the core case it
-// is like does not is held by nothing.
+// projects to does not is held by nothing.
 func TestCore_ARelocationCollidesAtTheListedGroupsAlone(t *testing.T) {
 	collides := func(result harness.Result) bool {
-		return slices.ContainsFunc(result.Verdicts, func(verdict harness.Verdict) bool {
-			return verdict.Declined == harness.DeclineRelocationCollides
+		return slices.ContainsFunc(result.OracleResults, func(oracleResult harness.OracleResult) bool {
+			return oracleResult.SkipReason == harness.SkipRelocationCollides
 		})
 	}
 	for _, result := range coreResults(t) {

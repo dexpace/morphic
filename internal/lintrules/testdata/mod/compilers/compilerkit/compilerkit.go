@@ -22,6 +22,6 @@ func Framework(doc *ir.Document, name string) (ir.Naming, error) {
 	reg[ir.TypeID(name)] = nil
 	reg["type/compile/any"] = nil
 	doc.Types = reg
-	_, err := url.QueryUnescape(name) // want "fragmentreadings: url.QueryUnescape reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
+	_, err := url.QueryUnescape(name) // want "reffragmentdecode: url.QueryUnescape reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
 	return ir.Naming{Source: name, Canonical: name, Hint: name}, err
 }

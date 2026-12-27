@@ -24,7 +24,7 @@ import (
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
-// callShapeBaseline counts the calls each production package, by its path
+// unimportedCallBaseline counts the calls each production package, by its path
 // below the module, makes into each other one it does not import, directly or
 // through others: calls only a function, an interface or a type argument handed
 // to the caller can make, which no import rule sees.
@@ -32,7 +32,7 @@ import (
 // until it is lowered here (GitHub #1478). A call of a kind an entry keeps, such
 // as a pass's walk callback, raises its count the way an allowlist entry is
 // added. Each entry says what its calls are.
-var callShapeBaseline = map[string]map[string]int{
+var unimportedCallBaseline = map[string]map[string]int{
 	"compilers": {
 		// The registry calls the methods of each compiler it holds, DecodeOptions
 		// among them as it resolves a compiler's options: a designed seam.
@@ -184,10 +184,10 @@ var callShapeBaseline = map[string]map[string]int{
 	},
 }
 
-// callShapeRatchet is how a difference from callShapeBaseline reads.
-var callShapeRatchet = ratchet{
-	name:   "callShapeBaseline",
-	counts: callShapeBaseline,
+// unimportedCallRatchet is how a difference from unimportedCallBaseline reads.
+var unimportedCallRatchet = ratchet{
+	name:   "unimportedCallBaseline",
+	counts: unimportedCallBaseline,
 	what:   "calls into",
 	rise: "each reaches a package the caller's does not import, which no import rule sees; hand the " +
 		"caller a value instead, or, for a call of a kind the table keeps, raise the count, giving a new " +
@@ -195,17 +195,17 @@ var callShapeRatchet = ratchet{
 }
 
 // TestCallShape_HeldToTheBaseline holds the calls each production package makes
-// into packages it does not import to callShapeBaseline. A run that analyzed
-// nothing finds no call, and fails each count the table holds. A count does not
-// say which calls make it up, so a call removed and another added in one pair
-// leave it as it was. Nor does it see a call back that runs through a library,
-// as through a function sync.OnceFunc wraps: only the edges between the
+// into packages it does not import to unimportedCallBaseline. A run that
+// analyzed nothing finds no call, and fails each count the table holds. A count
+// does not say which calls make it up, so a call removed and another added in
+// one pair leave it as it was. Nor does it see a call back that runs through a
+// library, as through a function sync.OnceFunc wraps: only the edges between the
 // module's own functions are read, as a library's own interface calls reach
 // every type implementing them.
 func TestCallShape_HeldToTheBaseline(t *testing.T) {
 	t.Parallel()
 	program := moduleProgram(t)
-	calls, err := reversedCalls(program)
+	calls, err := unimportedCalls(program)
 	require.NoError(t, err)
 
 	root := irtest.RepoRoot(t)
@@ -213,30 +213,30 @@ func TestCallShape_HeldToTheBaseline(t *testing.T) {
 	for caller, byCallee := range calls {
 		sites[caller] = make(map[string][]string, len(byCallee))
 		for callee, at := range byCallee {
-			for _, reversedCall := range at {
-				sites[caller][callee] = append(sites[caller][callee], relPosition(reversedCall.at, root)+" calls "+reversedCall.callee)
+			for _, call := range at {
+				sites[caller][callee] = append(sites[caller][callee], relPosition(call.at, root)+" calls "+call.callee)
 			}
 		}
 	}
-	for _, finding := range baselineFindings(callShapeRatchet, sites) {
+	for _, finding := range baselineFindings(unimportedCallRatchet, sites) {
 		t.Error(finding)
 	}
 }
 
-// reversedCall is one call from a package into one it does not import: where
+// unimportedCall is one call from a package into one it does not import: where
 // the call is, and the function it reaches, named within its package.
-type reversedCall struct {
+type unimportedCall struct {
 	at     token.Position
 	callee string
 }
 
-// reversedCalls returns each call programValue's call graph holds from one of
+// unimportedCalls returns each call programValue's call graph holds from one of
 // its packages into another that the caller's does not import, directly or
 // through others, keyed by the two packages' names in programValue.own. A call
 // is a call site and a function it reaches, counted once however many instances
-// of a generic function hold either. Calls made by callRunner, protocol calls
-// and the bodies of range-over-func loops are left out.
-func reversedCalls(programValue program) (map[string]map[string][]reversedCall, error) {
+// of a generic function hold either. Calls made by excludedCallerPackage,
+// protocol calls and the bodies of range-over-func loops are left out.
+func unimportedCalls(programValue program) (map[string]map[string][]unimportedCall, error) {
 	graph := callGraph(programValue)
 	imports := importsOf(programValue.own)
 
@@ -245,7 +245,7 @@ func reversedCalls(programValue program) (map[string]map[string][]reversedCall, 
 		callee *ssa.Function
 	}
 	seen := map[key]bool{}
-	out := map[string]map[string][]reversedCall{}
+	out := map[string]map[string][]unimportedCall{}
 	err := callgraph.GraphVisitEdges(graph, func(e *callgraph.Edge) error {
 		caller, callee := declaredFunc(e.Caller.Func), declaredFunc(e.Callee.Func)
 		if e.Site == nil || caller.Pkg == nil || callee.Pkg == nil {
@@ -253,8 +253,8 @@ func reversedCalls(programValue program) (map[string]map[string][]reversedCall, 
 		}
 		from, ownCaller := programValue.own[caller.Pkg]
 		to, ownCallee := programValue.own[callee.Pkg]
-		reversed := ownCaller && ownCallee && caller.Pkg != callee.Pkg && !imports[caller.Pkg][callee.Pkg.Pkg]
-		if !reversed || from == callRunner || protocolCall(e.Site) || rangeBody(callee) {
+		unimported := ownCaller && ownCallee && caller.Pkg != callee.Pkg && !imports[caller.Pkg][callee.Pkg.Pkg]
+		if !unimported || from == excludedCallerPackage || protocolCall(e.Site) || rangeBody(callee) {
 			return nil
 		}
 		keyValue := key{callPos(e.Site), callee}
@@ -267,9 +267,9 @@ func reversedCalls(programValue program) (map[string]map[string][]reversedCall, 
 		}
 		seen[keyValue] = true
 		if out[from] == nil {
-			out[from] = map[string][]reversedCall{}
+			out[from] = map[string][]unimportedCall{}
 		}
-		out[from][to] = append(out[from][to], reversedCall{programValue.ssa.Fset.Position(keyValue.site), callee.RelString(callee.Pkg.Pkg)})
+		out[from][to] = append(out[from][to], unimportedCall{programValue.ssa.Fset.Position(keyValue.site), callee.RelString(callee.Pkg.Pkg)})
 		return nil
 	})
 	sortCalls(out)
@@ -295,10 +295,10 @@ func callPos(site ssa.CallInstruction) token.Pos {
 
 // sortCalls sorts each pair's calls by where they are, then by what they reach,
 // as the call graph's map yields its edges in no order.
-func sortCalls(calls map[string]map[string][]reversedCall) {
+func sortCalls(calls map[string]map[string][]unimportedCall) {
 	for _, byCallee := range calls {
 		for _, at := range byCallee {
-			slices.SortFunc(at, func(a, b reversedCall) int {
+			slices.SortFunc(at, func(a, b unimportedCall) int {
 				return cmp.Or(cmp.Compare(a.at.Filename, b.at.Filename), cmp.Compare(a.at.Offset, b.at.Offset),
 					cmp.Compare(a.callee, b.callee))
 			})
@@ -312,13 +312,13 @@ func sortCalls(calls map[string]map[string][]reversedCall) {
 // graph rapid type analysis builds. ssautil.AllFunctions is no basis: it
 // answers differently from call to call on one program, and a wrapper it leaves
 // out takes its calls with it. Neither a generic function, which rapid type
-// analysis cannot start from, nor one of a package testSupport names, which may
-// serve tests alone, is a root: each is reached from its callers, if it has
-// any.
+// analysis cannot start from, nor one of a package testHelperPackages names,
+// which may serve tests alone, is a root: each is reached from its callers, if
+// it has any.
 func callGraph(programValue program) *callgraph.Graph {
 	roots := make([]*ssa.Function, 0, len(programValue.funcs)+len(programValue.own))
 	for _, sourceFunc := range programValue.funcs {
-		if _, forTests := testSupport[sourceFunc.pkg]; !forTests && sourceFunc.fn.TypeParams().Len() == 0 {
+		if _, forTests := testHelperPackages[sourceFunc.pkg]; !forTests && sourceFunc.fn.TypeParams().Len() == 0 {
 			roots = append(roots, sourceFunc.fn)
 		}
 	}
@@ -341,12 +341,12 @@ func callGraph(programValue program) *callgraph.Graph {
 	return graph
 }
 
-// callRunner is the package whose calls are not counted: panicguard runs the
-// code its caller hands it, so each call it makes into another package runs
-// back up. So a function the caller was handed and passes on to panicguard as
-// it is goes unseen, as a call back through a library does
+// excludedCallerPackage is the package whose calls are not counted: panicguard
+// runs the code its caller hands it, so each call it makes into another package
+// runs back up. So a function the caller was handed and passes on to panicguard
+// as it is goes unseen, as a call back through a library does
 // (TestCallShape_MissesAFunctionHandedOnToTheRunner).
-const callRunner = "panicguard"
+const excludedCallerPackage = "panicguard"
 
 // importsOf returns, for each package of own, the packages it imports, directly
 // or through others.
@@ -402,25 +402,25 @@ func rangeBody(fn *ssa.Function) bool {
 	return isRange
 }
 
-// plantedPackage is one package plantedPackages builds: its import path, which
-// is also its name in the result, and its one file's source.
-type plantedPackage struct {
+// syntheticPackage is one package syntheticPackages builds: its import path,
+// which is also its name in the result, and its one file's source.
+type syntheticPackage struct {
 	path, src string
 }
 
-// plantedPackages builds each of srcs as a package of its own, in order, so
+// syntheticPackages builds each of srcs as a package of its own, in order, so
 // that one may import any before it by its path, and returns them as the
 // call-shape check reads a program.
-func plantedPackages(t *testing.T, srcs ...plantedPackage) program {
+func syntheticPackages(t *testing.T, srcs ...syntheticPackage) program {
 	t.Helper()
 	fset := token.NewFileSet()
 	prog := ssa.NewProgram(fset, ssa.InstantiateGenerics)
 	programValue := program{ssa: prog, own: map[*ssa.Package]string{}}
 	built := map[string]*types.Package{}
 	for _, src := range srcs {
-		f := parsePlant(t, fset, src.path+".go", src.src, parser.SkipObjectResolution)
+		f := parseSyntheticFile(t, fset, src.path+".go", src.src, parser.SkipObjectResolution)
 		files, info := []*ast.File{f}, newInfo()
-		checked := typeCheckPlant(t, fset, src.path, files, info, built, nil)
+		checked := typeCheckSyntheticPackage(t, fset, src.path, files, info, built, nil)
 		built[src.path] = checked
 		programValue.own[prog.CreatePackage(checked, files, info, true /* importable */)] = src.path
 		funcs, err := declaredFuncs(prog, src.path, files, info)
@@ -431,21 +431,21 @@ func plantedPackages(t *testing.T, srcs ...plantedPackage) program {
 	return programValue
 }
 
-// lowerAndUpper returns the two packages most plants are written as, lower and
-// upper, which imports it, each source given without its package clause or
+// lowerAndUpper returns the two packages most fixtures are written as, lower
+// and upper, which imports it, each source given without its package clause or
 // upper's import.
-func lowerAndUpper(lower, upper string) []plantedPackage {
-	return []plantedPackage{
+func lowerAndUpper(lower, upper string) []syntheticPackage {
+	return []syntheticPackage{
 		{"lower", "package lower\n" + lower},
 		{"upper", "package upper\nimport \"lower\"\n" + upper},
 	}
 }
 
-// plantedCounts returns how many calls reversedCalls finds for each pair of
-// pkgs, planted.
-func plantedCounts(t *testing.T, pkgs []plantedPackage) map[string]map[string]int {
+// syntheticUnimportedCounts returns how many calls unimportedCalls finds for
+// each pair of pkgs.
+func syntheticUnimportedCounts(t *testing.T, pkgs []syntheticPackage) map[string]map[string]int {
 	t.Helper()
-	calls, err := reversedCalls(plantedPackages(t, pkgs...))
+	calls, err := unimportedCalls(syntheticPackages(t, pkgs...))
 	require.NoError(t, err)
 	out := make(map[string]map[string]int, len(calls))
 	for caller, byCallee := range calls {
@@ -463,7 +463,7 @@ func plantedCounts(t *testing.T, pkgs []plantedPackage) map[string]map[string]in
 // and upper's own call into lower does not.
 func TestCallShape_CountsAPlantedRelay(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, map[string]map[string]int{"lower": {"upper": 1}}, plantedCounts(t, lowerAndUpper(
+	assert.Equal(t, map[string]map[string]int{"lower": {"upper": 1}}, syntheticUnimportedCounts(t, lowerAndUpper(
 		`type Index struct{ later func() }
 func New(later func()) *Index { return &Index{later: later} }
 func (x *Index) Settle() { x.later() }`,
@@ -523,7 +523,7 @@ func Plant() int { return lower.Sum(each) }`},
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := plantedCounts(t, lowerAndUpper(tc.lower, tc.upper))
+			got := syntheticUnimportedCounts(t, lowerAndUpper(tc.lower, tc.upper))
 			assert.Equal(t, map[string]map[string]int{"lower": {"upper": 1}}, got)
 		})
 	}
@@ -554,7 +554,7 @@ func Plant() { lower.Apply[int](done) }`, 1},
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := plantedCounts(t, lowerAndUpper(tc.lower, tc.upper))
+			got := syntheticUnimportedCounts(t, lowerAndUpper(tc.lower, tc.upper))
 			assert.Equal(t, map[string]map[string]int{"lower": {"upper": tc.want}}, got)
 		})
 	}
@@ -566,17 +566,17 @@ func Plant() { lower.Apply[int](done) }`, 1},
 // into upper is made by the library.
 func TestCallShape_MissesACallBackThroughALibrary(t *testing.T) {
 	t.Parallel()
-	program := plantedPackages(t,
-		plantedPackage{"lib", `package lib
+	program := syntheticPackages(t,
+		syntheticPackage{"lib", `package lib
 func Once(f func()) func() { done := false; return func() { if !done { done = true; f() } } }
 func Each(xs []int, f func(int)) { for _, x := range xs { f(x) } }`},
-		plantedPackage{"lower", `package lower
+		syntheticPackage{"lower", `package lower
 import "lib"
 var held func()
 func Hold(f func()) { held = lib.Once(f) }
 func Run() { held() }
 func Sweep(f func(int)) { lib.Each([]int{1}, f) }`},
-		plantedPackage{"upper", `package upper
+		syntheticPackage{"upper", `package upper
 import "lower"
 func Plant() { lower.Hold(func() {}); lower.Run(); lower.Sweep(func(int) {}) }`})
 	for pkg, name := range program.own {
@@ -584,15 +584,15 @@ func Plant() { lower.Hold(func() {}); lower.Run(); lower.Sweep(func(int) {}) }`}
 			delete(program.own, pkg) // a library, as the standard library is to the module
 		}
 	}
-	calls, err := reversedCalls(program)
+	calls, err := unimportedCalls(program)
 	require.NoError(t, err)
 	assert.Empty(t, calls)
 }
 
 // TestCallShape_MissesAFunctionHandedOnToTheRunner pins what leaving the
-// runner's calls out costs: lower hands panicguard the function upper handed
-// it, so the call into upper is panicguard's, and goes unseen. Called inside a
-// closure of lower's own, it is lower's call, and counts.
+// excluded caller's calls out costs: lower hands panicguard the function upper
+// handed it, so the call into upper is panicguard's, and goes unseen. Called
+// inside a closure of lower's own, it is lower's call, and counts.
 func TestCallShape_MissesAFunctionHandedOnToTheRunner(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -606,8 +606,8 @@ func TestCallShape_MissesAFunctionHandedOnToTheRunner(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, plantedCounts(t, []plantedPackage{
-				{callRunner, "package panicguard\nfunc Catch(f func()) { f() }"},
+			assert.Equal(t, tc.want, syntheticUnimportedCounts(t, []syntheticPackage{
+				{excludedCallerPackage, "package panicguard\nfunc Catch(f func()) { f() }"},
 				{"lower", "package lower\nimport \"panicguard\"\nfunc Run(f func()) { " + tc.run + " }"},
 				{"upper", "package upper\nimport \"lower\"\nfunc Plant() { lower.Run(func() {}) }"},
 			}))
@@ -637,7 +637,7 @@ func TestCallShape_CreditsEachCallWithAllItsTypeHolds(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			lower := fmt.Sprintf("package lower\nfunc RunA(%[1]s) { %[2]s }\nfunc RunB(%[1]s) { %[2]s }", tc.held, tc.call)
-			got := plantedCounts(t, []plantedPackage{
+			got := syntheticUnimportedCounts(t, []syntheticPackage{
 				{"lower", lower},
 				{"a", "package a\nimport \"lower\"\nfunc Plant() { lower.RunA(" + tc.hand + ") }"},
 				{"b", "package b\nimport \"lower\"\nfunc Plant() { lower.RunB(" + tc.hand + ") }"},
@@ -647,20 +647,20 @@ func TestCallShape_CreditsEachCallWithAllItsTypeHolds(t *testing.T) {
 	}
 }
 
-// TestCallShape_LeavesOutWhatOnlyTestsReach plants the shape that a test-support
+// TestCallShape_LeavesOutWhatOnlyTestsReach plants the shape that a test-helper
 // package's variadic walk takes: no binary calls it, but the analysis reads one
 // []Visitor as any other, so it seems to call each visitor upper hands lower's
-// walk. Named as a package testSupport lists, it is no root and counts nothing;
-// named otherwise, it counts, so the plant reaches the analysis.
+// walk. Named as a package testHelperPackages lists, it is no root and counts
+// nothing; named otherwise, it counts, so the fixture reaches the analysis.
 func TestCallShape_LeavesOutWhatOnlyTestsReach(t *testing.T) {
 	t.Parallel()
-	require.NotEmpty(t, testSupport, "the plant must be named as a test-support package")
-	support := slices.Sorted(maps.Keys(testSupport))[0]
+	require.NotEmpty(t, testHelperPackages, "the fixture must be named as a test-helper package")
+	support := slices.Sorted(maps.Keys(testHelperPackages))[0]
 	tests := []struct {
 		name, path string
 		want       map[string]map[string]int
 	}{
-		{"a test-support package", support, map[string]map[string]int{"lower": {"upper": 1}}},
+		{"a test-helper package", support, map[string]map[string]int{"lower": {"upper": 1}}},
 		{"any other package", "measure", map[string]map[string]int{"lower": {"upper": 1}, "measure": {"upper": 1}}},
 	}
 	for _, tc := range tests {
@@ -669,10 +669,10 @@ func TestCallShape_LeavesOutWhatOnlyTestsReach(t *testing.T) {
 			pkgs := append(lowerAndUpper(`type Visitor interface{ Visit() }
 func Walk(vs ...Visitor) { for _, v := range vs { v.Visit() } }`, `type v struct{}
 func (v) Visit() {}
-func Plant() { lower.Walk(v{}) }`), plantedPackage{tc.path, `package measure
+func Plant() { lower.Walk(v{}) }`), syntheticPackage{tc.path, `package measure
 import "lower"
 func Visits(vs ...lower.Visitor) { for _, v := range vs { v.Visit() } }`})
-			assert.Equal(t, tc.want, plantedCounts(t, pkgs))
+			assert.Equal(t, tc.want, syntheticUnimportedCounts(t, pkgs))
 		})
 	}
 }
@@ -680,12 +680,12 @@ func Visits(vs ...lower.Visitor) { for _, v := range vs { v.Visit() } }`})
 // TestCallShape_LeavesOutWhatDoesNotRunBack plants each call the count leaves
 // out, where the call graph holds it: a protocol call, a range-over-func body,
 // calls within a package and down the import direction, a call into a package
-// the caller imports through another, and a call the runner makes.
+// the caller imports through another, and a call the excluded caller makes.
 func TestCallShape_LeavesOutWhatDoesNotRunBack(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
-		pkgs []plantedPackage
+		pkgs []syntheticPackage
 	}{
 		{"a protocol method called through an interface", lowerAndUpper(
 			`func Describe(err error) string { return err.Error() }`, `type failure struct{}
@@ -697,20 +697,20 @@ func Plant() { for n := range lower.Each { sum += n } }`)},
 		{"a call within a package or down the import direction", lowerAndUpper(`func Leaf() {}`,
 			`func local() {}
 func Plant() { g := local; g(); f := lower.Leaf; f() }`)},
-		{"a call into a package imported through another", []plantedPackage{
+		{"a call into a package imported through another", []syntheticPackage{
 			{"base", "package base\nfunc Leaf() {}"},
 			{"mid", "package mid\nimport \"base\"\nvar Handle = base.Leaf"},
 			{"top", "package top\nimport \"mid\"\nfunc Plant() { mid.Handle() }"},
 		}},
-		{"a call the runner makes", []plantedPackage{
-			{callRunner, "package panicguard\nfunc Catch(f func()) { f() }"},
+		{"a call the excluded caller makes", []syntheticPackage{
+			{excludedCallerPackage, "package panicguard\nfunc Catch(f func()) { f() }"},
 			{"top", "package top\nimport \"panicguard\"\nfunc Plant() { panicguard.Catch(func() {}) }"},
 		}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Empty(t, plantedCounts(t, tc.pkgs))
+			assert.Empty(t, syntheticUnimportedCounts(t, tc.pkgs))
 		})
 	}
 }

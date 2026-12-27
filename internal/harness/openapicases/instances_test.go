@@ -35,8 +35,8 @@ func TestCore_ValidInstancesAreAdmitted(t *testing.T) {
 	require.NotEmpty(t, results)
 	for _, result := range results {
 		require.False(t, result.Faulted(), "%s: %s: %s", result.Spec, result.Outcome, result.Detail)
-		assert.Equal(t, harness.Verdict{Oracle: harness.OraclePresence, Declined: harness.DeclineNoConstruct},
-			result.Verdicts[1], result.Spec)
+		assert.Equal(t, harness.OracleResult{Oracle: harness.OraclePresence, SkipReason: harness.SkipNoConstruct},
+			result.OracleResults[1], result.Spec)
 	}
 
 	found := harness.Findings(results, harness.OracleInstance)
@@ -46,8 +46,8 @@ func TestCore_ValidInstancesAreAdmitted(t *testing.T) {
 		require.NoError(t, os.WriteFile(instanceRecord, record.Write(instanceHeader, found), 0o644))
 		return
 	}
-	unlisted, changed, stale, unreasoned := record.Judge(found, openapicases.Reasons())
-	assert.Empty(t, unlisted, "a finding the record does not list: fix the compiler, or list it with its reason (-update)")
+	unlisted, changed, stale, unreasoned := record.Evaluate(found, openapicases.Reasons())
+	assert.Empty(t, unlisted, "a finding the baseline does not list: fix the compiler, or list it with its reason (-update)")
 	assert.Empty(t, changed, changedAdvice)
 	assert.Empty(t, stale, "a line whose finding is gone: delete it (-update)")
 	assert.Empty(t, unreasoned, unreasonedAdvice)

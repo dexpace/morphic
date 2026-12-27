@@ -35,7 +35,7 @@ func TestDecodeLayer_CostOfARefusalIsLinearInUnsortedLevels(t *testing.T) {
 			require.ErrorIs(t, err, options.ErrNullMember)
 		})
 	}
-	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+	costtest.AssertLinearScaling(t, sizes, counts, "bytes allocated")
 }
 
 // TestDecodeLayer_CostOfALargeRawDefaultIsAFewCopies holds the bytes allocated
@@ -55,7 +55,7 @@ func TestDecodeLayer_CostOfALargeRawDefaultIsAFewCopies(t *testing.T) {
 		})
 		assert.Less(t, counts[i], uint64(16*size), "bytes allocated to copy %d", size)
 	}
-	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+	costtest.AssertLinearScaling(t, sizes, counts, "bytes allocated")
 }
 
 // hiding holds a member json never writes, beside one it does.

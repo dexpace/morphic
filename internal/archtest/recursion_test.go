@@ -466,19 +466,20 @@ func nodeName(fn *types.Func) string {
 	return fn.Name()
 }
 
-// plantedGraph type-checks src, which imports nothing, and returns its graph.
-func plantedGraph(t *testing.T, src string) map[string]map[string]bool {
+// syntheticCallGraph type-checks src, which imports nothing, and returns its
+// call graph.
+func syntheticCallGraph(t *testing.T, src string) map[string]map[string]bool {
 	t.Helper()
-	return callGraphOf(t, []typedPkg{plantedPkg(t, src)})
+	return callGraphOf(t, []typedPkg{syntheticTypedPackage(t, src)})
 }
 
-// plantedPkg type-checks src, which imports nothing.
-func plantedPkg(t *testing.T, src string) typedPkg {
+// syntheticTypedPackage type-checks src, which imports nothing.
+func syntheticTypedPackage(t *testing.T, src string) typedPkg {
 	t.Helper()
 	fset := token.NewFileSet()
-	f := parsePlant(t, fset, "planted.go", src, 0)
+	f := parseSyntheticFile(t, fset, "synthetic.go", src, 0)
 	info := &types.Info{Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}}
-	typeCheckPlant(t, fset, "p", []*ast.File{f}, info, nil, nil)
+	typeCheckSyntheticPackage(t, fset, "p", []*ast.File{f}, info, nil, nil)
 	return typedPkg{files: []*ast.File{f}, info: info}
 }
 
@@ -513,7 +514,7 @@ func a() { var s struct{ f func() }; s.f = func() { s.f() }; s.f() }`, nil},
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			typedPkg := plantedPkg(t, tc.src)
+			typedPkg := syntheticTypedPackage(t, tc.src)
 			decls := funcDecls(typedPkg.files)
 			require.Len(t, decls, 1)
 			assert.Equal(t, tc.want, literalRecursion(decls[0].Body, typedPkg.info))
@@ -607,7 +608,7 @@ func a(x any) { switch v := x.(type) { case U: v.m() } }`,
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, plantedGraph(t, tc.src))
+			assert.Equal(t, tc.want, syntheticCallGraph(t, tc.src))
 		})
 	}
 }

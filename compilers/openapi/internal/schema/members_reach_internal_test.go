@@ -60,7 +60,7 @@ func TestMembers_ReadsGrowLinearlyWhereEachLevelBringsAFreshPart(t *testing.T) {
 		assert.Equal(t, ir.DecimalLiteral(fmt.Sprint(100000-(n-1))), *held.Max, "at %d levels: every level's maximum met", n)
 		reads[k] = spent
 	}
-	costtest.AssertMarginalGrowth(t, sizes, reads, "member reach reads")
+	costtest.AssertLinearScaling(t, sizes, reads, "member reach reads")
 }
 
 // TestMembers_AModelMintedThisRoundIsComposedOfItsParts pins the reach a fold

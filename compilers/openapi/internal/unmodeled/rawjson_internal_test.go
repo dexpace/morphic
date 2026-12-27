@@ -385,7 +385,7 @@ func TestRawFromNode_RendersInBytesLinearInTheNode(t *testing.T) {
 	for k, d := range sizes {
 		bytes[k] = renderBytes(t, d)
 	}
-	costtest.AssertMarginalGrowth(t, sizes, bytes, "rendering bytes")
+	costtest.AssertLinearScaling(t, sizes, bytes, "rendering bytes")
 }
 
 // TestRawFromNode_RejectsMalformedNodes covers the node shapes no parser

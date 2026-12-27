@@ -308,7 +308,7 @@ func TestRun_WritesTheOtherRootsWhereAPlansErrorIsRatedBelowTheThreshold(t *test
 	}
 }
 
-// tinyAsJSON is testspec.Tiny written as JSON, one key order changed.
+// tinyAsJSON is testspec.OpenAPI31Ping written as JSON, one key order changed.
 const tinyAsJSON = `{"paths": {"/ping": {"get": {"responses": {"200": {"description": "ok"}}, "operationId": "ping"}}},
  "info": {"version": "1", "title": "Tiny"}, "openapi": "3.1.0"}`
 
@@ -320,7 +320,7 @@ func TestRun_DigestsASpecAlikeHoweverAndWhereverItIsWritten(t *testing.T) {
 	t.Parallel()
 	runner, err := engine.New()
 	require.NoError(t, err)
-	asYAML, err := runner.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{})
+	asYAML, err := runner.Run(t.Context(), writeSpec(t, testspec.OpenAPI31Ping), engine.RunOptions{})
 	require.NoError(t, err)
 	asJSON, err := runner.Run(t.Context(), writeNamed(t, "moved.json", tinyAsJSON), engine.RunOptions{})
 	require.NoError(t, err)

@@ -36,7 +36,7 @@ const (
 	OutcomeUnrecognized           Outcome = "unrecognized"
 	OutcomeViolations             Outcome = "violations"
 	OutcomeErrorDiag              Outcome = "error-diagnostic"
-	OutcomeRoundtrip              Outcome = "roundtrip-mismatch"
+	OutcomeRoundTrip              Outcome = "roundtrip-mismatch"
 	OutcomeNondeterministic       Outcome = "nondeterministic"
 	OutcomeNonIdempotent          Outcome = "non-idempotent"
 	OutcomeOrderDependent         Outcome = "order-dependent"
@@ -49,52 +49,53 @@ const (
 	OutcomeSpellingDependent Outcome = "spelling-dependent"
 	OutcomeNotCarried        Outcome = "not-carried"
 	OutcomeInstanceExcluded  Outcome = "instance-excluded"
-	// OutcomeDeclined is a case oracle's decline its record must list and
+	// OutcomeSkipped is a case oracle's skip that its baseline must list and
 	// does not (Unexplained).
-	OutcomeDeclined Outcome = "declined"
+	OutcomeSkipped Outcome = "skipped"
 )
 
 // Result is one spec's outcome plus human-readable detail, and every oracle's
-// verdict on it.
+// result on it.
 type Result struct {
 	// Spec identifies the input (its corpus path or logical name).
 	Spec string
-	// Outcome is the first oracle's finding, in Check's order, the fault that
+	// Outcome is the first oracle's failure, in Check's order, the fault that
 	// ended the run (OutcomeError, OutcomeUnrecognized, and for a case
-	// OutcomePanic), or OutcomeOK. Faulted tells a fault from a finding.
+	// OutcomePanic), or OutcomeOK. Faulted tells a fault from a failure.
 	Outcome Outcome
 	// Detail is human-readable context for a non-OK outcome.
 	Detail string
-	// Like is the name of the core case a case's values project to (Value),
-	// under which a record lists a finding at it (Recorded.Explains); empty
-	// for a spec.
-	Like string
+	// CoreEquivalent is the name of the core case a case's values project to
+	// (Value), under which a baseline lists a finding at it
+	// (FindingsBaseline.Matches); empty for a spec.
+	CoreEquivalent string
 	// Parts names, for a case writing two keywords in one unit, the cases
 	// writing each alone, whose spelling findings in the same run explain one
-	// here (Equal.Parts, Unexplained); empty for a spec.
+	// here (EquivalenceSpec.Parts, Unexplained); empty for a spec.
 	Parts []string
-	// Verdicts holds one Verdict per oracle, in the order Oracles lists them,
-	// or for a case CaseOracles: what each found, or why it asked nothing.
-	Verdicts []Verdict
+	// OracleResults holds one OracleResult per oracle, in the order Oracles
+	// lists them, or for a case CaseOracles: what each failed on, or why it
+	// was skipped.
+	OracleResults []OracleResult
 }
 
 // Faulted reports whether a fault ended r's run: its outcome is neither OK nor
-// what one of its verdicts found. A case's oracle panicking after another
-// found something is one, so a reader judging r by its findings alone would
+// what one of its oracle results failed on. A case's oracle panicking after
+// another failed is one, so a reader checking r by its findings alone would
 // lose the panic.
 func (r Result) Faulted() bool {
-	return r.Outcome != OutcomeOK && !slices.ContainsFunc(r.Verdicts, func(verdict Verdict) bool {
-		return verdict.Found() && verdict.Outcome == r.Outcome
+	return r.Outcome != OutcomeOK && !slices.ContainsFunc(r.OracleResults, func(oracleResult OracleResult) bool {
+		return oracleResult.Failed() && oracleResult.Outcome == r.Outcome
 	})
 }
 
 // Check runs data through the engine as `morphic compile --verify` runs a
 // spec, its passes included, behind panicguard.Catch, and applies every oracle in
 // order. An error diagnostic stops none of them: each oracle with something to
-// compare compares it, and one with nothing declines, saying why. A panic
-// anywhere is OutcomePanic, and the oracles not yet run decline as not reached.
-// A caller mistake (nil ctx, empty spec identifier) is OutcomeError with a
-// harness-prefixed Detail, so it is never misattributed to the spec.
+// compare compares it, and one with nothing is skipped with a reason. A panic
+// anywhere is OutcomePanic, and the oracles not yet run are skipped as not
+// reached. A caller mistake (nil ctx, empty spec identifier) is OutcomeError
+// with a harness-prefixed Detail, so it is never misattributed to the spec.
 func Check(ctx context.Context, spec string, data []byte) Result {
 	if ctx == nil {
 		return ended(spec, OutcomeError, "harness: nil context", nil)
@@ -103,63 +104,63 @@ func Check(ctx context.Context, spec string, data []byte) Result {
 		return ended(spec, OutcomeError, "harness: empty spec identifier", nil)
 	}
 
-	var verdicts []Verdict
+	var oracleResults []OracleResult
 	var fault error
 	if err := panicguard.Catch(func() {
-		fault = check(ctx, spec, data, func(verdict Verdict) { verdicts = append(verdicts, verdict) })
+		fault = check(ctx, spec, data, func(oracleResult OracleResult) { oracleResults = append(oracleResults, oracleResult) })
 	}); err != nil {
-		return judge(spec, append([]Verdict{found(OracleNoPanic, panicDetail(err))}, verdicts...))
+		return evaluate(spec, append([]OracleResult{failed(OracleNoPanic, panicDetail(err))}, oracleResults...))
 	}
-	verdicts = append([]Verdict{passed(OracleNoPanic)}, verdicts...)
+	oracleResults = append([]OracleResult{passed(OracleNoPanic)}, oracleResults...)
 	if errors.Is(fault, errUnrecognized) {
-		return ended(spec, OutcomeUnrecognized, fault.Error(), verdicts)
+		return ended(spec, OutcomeUnrecognized, fault.Error(), oracleResults)
 	}
 	if fault != nil {
-		return ended(spec, OutcomeError, fault.Error(), verdicts)
+		return ended(spec, OutcomeError, fault.Error(), oracleResults)
 	}
-	return judge(spec, verdicts)
+	return evaluate(spec, oracleResults)
 }
 
-// ended is the Result of a run a fault ended before any oracle found anything,
-// outcome and detail saying which fault: every oracle that gave no verdict
-// declines as not reached.
-func ended(spec string, outcome Outcome, detail string, verdicts []Verdict) Result {
-	res := judge(spec, verdicts)
+// ended is the Result of a run a fault ended before any oracle failed, outcome
+// and detail saying which fault: every oracle that gave no result is skipped
+// as not reached.
+func ended(spec string, outcome Outcome, detail string, oracleResults []OracleResult) Result {
+	res := evaluate(spec, oracleResults)
 	res.Outcome, res.Detail = outcome, detail
 	return res
 }
 
-// judge is the Result verdicts make: completed with a not-reached verdict from
-// each oracle that gave none, and the first finding as its outcome.
-func judge(spec string, verdicts []Verdict) Result {
-	return judgeAmong(spec, Oracles(), verdicts, notReached)
+// evaluate builds the Result for oracleResults: completed with a not-reached
+// result from each oracle that gave none, and the first failure as its outcome.
+func evaluate(spec string, oracleResults []OracleResult) Result {
+	return evaluateOracles(spec, Oracles(), oracleResults, notReached)
 }
 
-// judgeAmong is the Result verdicts make of oracles: completed with a verdict
-// declining for missing's reason from each oracle that gave none, and the first
-// finding, in the order of oracles, as its outcome.
-func judgeAmong(spec string, oracles []Oracle, verdicts []Verdict, missing func(Oracle) Decline) Result {
-	answered := make(map[Oracle]Verdict, len(verdicts))
-	for _, verdict := range verdicts {
-		answered[verdict.Oracle] = verdict
+// evaluateOracles builds the Result for oracleResults over oracles: completed
+// with a skipped result using missing's reason from each oracle that gave none,
+// and the first failure, in the order of oracles, as its outcome.
+func evaluateOracles(spec string, oracles []Oracle, oracleResults []OracleResult, missing func(Oracle) SkipReason) Result {
+	answered := make(map[Oracle]OracleResult, len(oracleResults))
+	for _, oracleResult := range oracleResults {
+		answered[oracleResult.Oracle] = oracleResult
 	}
 	res := Result{Spec: spec, Outcome: OutcomeOK}
 	for _, oracle := range oracles {
-		verdict, ok := answered[oracle]
+		oracleResult, ok := answered[oracle]
 		if !ok {
-			verdict = declined(oracle, missing(oracle))
+			oracleResult = skipped(oracle, missing(oracle))
 		}
-		if verdict.Found() && res.Outcome == OutcomeOK {
-			res.Outcome, res.Detail = verdict.Outcome, verdict.Detail
+		if oracleResult.Failed() && res.Outcome == OutcomeOK {
+			res.Outcome, res.Detail = oracleResult.Outcome, oracleResult.Detail
 		}
-		res.Verdicts = append(res.Verdicts, verdict)
+		res.OracleResults = append(res.OracleResults, oracleResult)
 	}
 	return res
 }
 
-// panicDetail is what err, a panic Check's barrier caught, says. A compiler's
-// or a pass's panic that reraise raised again says what it said where it was
-// first raised, rather than naming reraise as its site.
+// panicDetail is what err, a panic Check's panicguard caught, says. A
+// compiler's or a pass's panic that reraise raised again says what it said
+// where it was first raised, rather than naming reraise as its site.
 func panicDetail(err error) string {
 	if raised, ok := errors.AsType[*panicguard.PanicError](errors.Unwrap(err)); ok {
 		return raised.Error()
@@ -167,15 +168,15 @@ func panicDetail(err error) string {
 	return err.Error()
 }
 
-// check runs data through the oracles in order, handing each verdict to give,
-// and returns the fault that ends the run before any oracle can ask: a source
-// no compiler takes (errUnrecognized), or a Go error from the compile. A
-// verified run the engine refused is the invariants oracle's finding, and
+// check runs data through the oracles in order, handing each result to give,
+// and returns the fault that ends the run before any oracle can evaluate: a
+// source no compiler takes (errUnrecognized), or a Go error from the compile.
+// A verified run the engine refused is the invariants oracle's failure, and
 // nothing follows it, since the engine returns no document.
-func check(ctx context.Context, spec string, data []byte, give func(Verdict)) error {
+func check(ctx context.Context, spec string, data []byte, give func(OracleResult)) error {
 	doc, diags, err := compile(ctx, spec, data, defaultPasses())
 	if verr, ok := errors.AsType[*engine.VerifyError](err); ok {
-		give(found(OracleInvariants, fmt.Sprintf("%s: %+v", verr.Stage, verr.Violations)))
+		give(failed(OracleInvariants, fmt.Sprintf("%s: %+v", verr.Stage, verr.Violations)))
 		return nil
 	}
 	if err != nil {
@@ -185,19 +186,19 @@ func check(ctx context.Context, spec string, data []byte, give func(Verdict)) er
 	give(invariants(doc, diags))
 	give(errorFree(diags))
 	if doc == nil {
-		give(declined(OracleRoundTrip, DeclineNoDocument))
+		give(skipped(OracleRoundTrip, SkipNoDocument))
 	} else {
-		give(OracleRoundTrip.judge(roundTrip(doc)))
+		give(OracleRoundTrip.evaluate(roundTrip(doc)))
 	}
 	// Determinism comes before the oracles that run the source again another
 	// way, so a compiler that is not even same-input-same-output is reported
 	// as that first, rather than as a pass changing its own output or as
 	// order-dependence.
-	give(OracleDeterminism.judge(deterministic(ctx, spec, data, doc, diags)))
+	give(OracleDeterminism.evaluate(deterministic(ctx, spec, data, doc, diags)))
 	if doc == nil {
-		give(declined(OracleIdempotence, DeclineNoDocument))
+		give(skipped(OracleIdempotence, SkipNoDocument))
 	} else {
-		give(OracleIdempotence.judge(idempotent(ctx, spec, data, doc)))
+		give(OracleIdempotence.evaluate(idempotent(ctx, spec, data, doc)))
 	}
 	give(orderInvariant(ctx, spec, data, doc != nil))
 	give(sequenceOrderInvariant(ctx, spec, data, doc != nil))
@@ -210,21 +211,21 @@ func check(ctx context.Context, spec string, data []byte, give func(Verdict)) er
 // verification holds each stage's document and findings (#1121); this hold is
 // Check's own, of whatever compile returns, no document beside no error
 // included.
-func invariants(doc *ir.Document, diags []ir.Diagnostic) Verdict {
-	if _, failed := ir.FirstError(diags); doc == nil && failed {
-		return declined(OracleInvariants, DeclineNoDocument)
+func invariants(doc *ir.Document, diags []ir.Diagnostic) OracleResult {
+	if _, hasErr := ir.FirstError(diags); doc == nil && hasErr {
+		return skipped(OracleInvariants, SkipNoDocument)
 	}
 	if vs := irverify.Verify(doc); len(vs) > 0 {
-		return found(OracleInvariants, fmt.Sprintf("%+v", vs))
+		return failed(OracleInvariants, fmt.Sprintf("%+v", vs))
 	}
 	return passed(OracleInvariants)
 }
 
 // errorFree finds the first error diagnostic the run reported, the spec's own
 // account of what is wrong with it.
-func errorFree(diags []ir.Diagnostic) Verdict {
-	if first, failed := ir.FirstError(diags); failed {
-		return found(OracleNoErrorDiagnostic, first.Code+": "+first.Message)
+func errorFree(diags []ir.Diagnostic) OracleResult {
+	if first, hasErr := ir.FirstError(diags); hasErr {
+		return failed(OracleNoErrorDiagnostic, first.Code+": "+first.Message)
 	}
 	return passed(OracleNoErrorDiagnostic)
 }
@@ -339,7 +340,7 @@ var reserializeJSON = json.Marshal
 
 // roundTrip is the round-trip oracle Check applies: a package-level seam over
 // roundTrips for the same reason compileSources is one. A test swaps it to drive
-// Check's OutcomeRoundtrip classification directly, so that test does not
+// Check's OutcomeRoundTrip classification directly, so that test does not
 // depend on which documents Verify lets through to this oracle.
 var roundTrip = roundTrips
 
@@ -399,8 +400,8 @@ func outputOf(doc *ir.Document, diags []ir.Diagnostic) any {
 }
 
 // Report renders results sorted by spec name into a stable multi-line summary:
-// one line per finding a result's verdicts hold, or one for its outcome when
-// they hold none, plus one more for every newline a Detail carries, as the
+// one line per failure a result's oracle results hold, or one for its outcome
+// when they hold none, plus one more for every newline a Detail carries, as the
 // round-trip oracle's does. Columns are sized from the lines rendered, so a
 // spec path never runs into its outcome, and line up where each line begins.
 //
@@ -436,14 +437,14 @@ type reportLine struct {
 	outcome      Outcome
 }
 
-// linesOf is what Report renders for result: a line per finding among its
-// verdicts, in Check's order, then the fault that ended its run (Faulted); or
-// its outcome alone.
+// linesOf is what Report renders for result: a line per failure among its
+// oracle results, in Check's order, then the fault that ended its run
+// (Faulted); or its outcome alone.
 func linesOf(result Result) []reportLine {
 	var lines []reportLine
-	for _, verdict := range result.Verdicts {
-		if verdict.Found() {
-			lines = append(lines, reportLine{spec: result.Spec, outcome: verdict.Outcome, detail: verdict.Detail})
+	for _, oracleResult := range result.OracleResults {
+		if oracleResult.Failed() {
+			lines = append(lines, reportLine{spec: result.Spec, outcome: oracleResult.Outcome, detail: oracleResult.Detail})
 		}
 	}
 	if len(lines) == 0 || result.Faulted() {

@@ -70,14 +70,14 @@ jobs:
       # its prebuilt binary: v2.15.0's release binary is built with go1.27.0,
       # whose stdlib go/importer cannot decode go1.27.4 export data (v5), so
       # revive's TypeCheck fails silently and drops type-checked rules such as
-      # unexported-return (which lint-planted catches).
+      # unexported-return (which lint-selftest catches).
       - name: lint
         uses: golangci/golangci-lint-action@v9
         with:
           version: ${{ steps.lint-version.outputs.version }}
           install-mode: goinstall
       - name: lint rules draw their planted findings
-        run: make lint-planted
+        run: make lint-selftest
       - name: fuzz
         id: fuzz
         run: make fuzz
@@ -190,7 +190,7 @@ jobs:
         if: ${{ !cancelled() && steps.moved.outputs.run == 'true' && steps.build.outcome == 'success' }}
         timeout-minutes: 45
         shell: bash
-        run: make cases 2>&1 | tee cases.log
+        run: make test-openapi-cases 2>&1 | tee cases.log
       # Every interrupted write, which the gate sweeps one run deep on the
       # modelled volumes alone, run whatever the steps before it found.
       - name: interrupted
@@ -198,7 +198,7 @@ jobs:
         if: ${{ !cancelled() && steps.moved.outputs.run == 'true' && steps.build.outcome == 'success' }}
         timeout-minutes: 20
         shell: bash
-        run: make interrupted 2>&1 | tee interrupted.log
+        run: make test-crash-recovery 2>&1 | tee interrupted.log
       # A failed cases or interrupted step is reported under its own title, and
       # every other failure, the race run's or a step's before it, under the race
       # run's.

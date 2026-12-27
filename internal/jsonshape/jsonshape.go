@@ -18,10 +18,10 @@ import (
 	"github.com/dexpace/morphic/internal/decls"
 )
 
-// Format numbers the way Describe spells a shape. It moves whenever the
+// FormatVersion numbers the way Describe spells a shape. It moves whenever the
 // description of an unchanged shape changes, so a pin that records it beside
 // each description can tell a shape that moved from one described anew.
-const Format = 1
+const FormatVersion = 1
 
 // maxTypes bounds the named types one description holds. A package declares
 // finitely many, so reaching it means the walk went wrong, not that the
@@ -34,20 +34,20 @@ const maxDepth = 32
 
 // Describe returns the JSON shape of the named type root, which loadedPackage
 // declares, and of every type it reaches, spelled one entry per named type,
-// sorted by name. It refuses what Read refuses.
+// sorted by name. It refuses what Extract refuses.
 func Describe(loadedPackage *decls.Package, root string) (string, error) {
-	shape, err := Read(loadedPackage, root)
+	shape, err := Extract(loadedPackage, root)
 	if err != nil {
 		return "", err
 	}
 	return shape.String(), nil
 }
 
-// Read returns the JSON shape of the named type root, which loadedPackage
+// Extract returns the JSON shape of the named type root, which loadedPackage
 // declares, and of every type it reaches. It refuses a type whose shape it
 // cannot read from the declarations, such as one held in a non-sealed
 // interface, rather than return less than the encoder reads.
-func Read(loadedPackage *decls.Package, root string) (*Shape, error) {
+func Extract(loadedPackage *decls.Package, root string) (*Shape, error) {
 	if loadedPackage == nil {
 		return nil, errors.New("jsonshape: no package")
 	}
@@ -56,25 +56,25 @@ func Read(loadedPackage *decls.Package, root string) (*Shape, error) {
 		return nil, fmt.Errorf("jsonshape: %w", err)
 	}
 
-	walkerValue := &walker{
+	state := &walker{
 		pkg:     loadedPackage,
 		methods: methodDecls(loadedPackage),
 		consts:  map[*types.Package]map[*types.Named][]*types.Const{},
 		seen:    map[*types.Named]bool{},
 	}
-	walkerValue.reach(start)
+	state.reach(start)
 	shape := &Shape{pkg: loadedPackage.Types, root: root}
-	for len(walkerValue.queue) > 0 {
+	for len(state.queue) > 0 {
 		if len(shape.Types) == maxTypes {
 			return nil, fmt.Errorf("jsonshape: %s reaches more than %d types", root, maxTypes)
 		}
-		n := walkerValue.queue[0]
-		walkerValue.queue = walkerValue.queue[1:]
-		typeValue, err := walkerValue.describe(n)
+		n := state.queue[0]
+		state.queue = state.queue[1:]
+		described, err := state.describe(n)
 		if err != nil {
-			return nil, fmt.Errorf("jsonshape: %s: %w", walkerValue.name(n), err)
+			return nil, fmt.Errorf("jsonshape: %s: %w", state.name(n), err)
 		}
-		shape.Types = append(shape.Types, typeValue)
+		shape.Types = append(shape.Types, described)
 	}
 	slices.SortFunc(shape.Types, func(a, b Type) int { return strings.Compare(a.name, b.name) })
 	return shape, nil
@@ -145,24 +145,24 @@ func (w *walker) describe(n *types.Named) (Type, error) {
 	if n.Obj().Pkg() == nil {
 		return Type{}, errors.New("a predeclared type has no declarations to read")
 	}
-	typeValue := Type{Named: n, name: w.name(n)}
+	out := Type{Named: n, name: w.name(n)}
 	var err error
 	switch u := n.Underlying().(type) {
 	case *types.Struct:
-		typeValue.head = "struct"
-		typeValue.Members, err = w.members(u)
+		out.head = "struct"
+		out.Members, err = w.members(u)
 	case *types.Interface:
-		typeValue.head = "interface"
-		err = w.variants(&typeValue, u)
+		out.head = "interface"
+		err = w.variants(&out, u)
 	default:
-		typeValue.head, err = w.spell(u, 0)
+		out.head, err = w.spell(u, 0)
 	}
 	if err != nil {
 		return Type{}, err
 	}
-	typeValue.codecs = w.codec(n)
-	typeValue.Constants = w.constants(n)
-	return typeValue, nil
+	out.codecs = w.codec(n)
+	out.Constants = w.constants(n)
+	return out, nil
 }
 
 // spell writes t as a description does, queueing each named type in it. It

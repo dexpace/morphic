@@ -38,47 +38,47 @@ const maxReverseDepth = 1025
 // (reencodeMappings). It declines a source it cannot permute faithfully, or
 // whose re-encoding alone is refused (compiled), and proves order-independence
 // only for what its input contains, at the default options.
-func orderInvariant(ctx context.Context, spec string, data []byte, compiled bool) Verdict {
+func orderInvariant(ctx context.Context, spec string, data []byte, compiled bool) OracleResult {
 	baseline, why := reencodeMappings(data)
 	if why != "" {
-		return declined(OracleOrder, why)
+		return skipped(OracleOrder, why)
 	}
 	reversed, why := reverseMappings(data)
 	if why != "" {
-		return declined(OracleOrder, why)
+		return skipped(OracleOrder, why)
 	}
 	if bytes.Equal(reversed, baseline) {
-		return declined(OracleOrder, DeclineNothingToPermute)
+		return skipped(OracleOrder, SkipNothingToPermute)
 	}
 	return comparePermuted(ctx, OracleOrder, spec, baseline, reversed, compiled,
-		func(first *ir.Document, firstDiags []ir.Diagnostic, second *ir.Document, secondDiags []ir.Diagnostic) Verdict {
-			return OracleOrder.judge(diffOrderInvariants(first, firstDiags, second, secondDiags))
+		func(first *ir.Document, firstDiags []ir.Diagnostic, second *ir.Document, secondDiags []ir.Diagnostic) OracleResult {
+			return OracleOrder.evaluate(diffOrderInvariants(first, firstDiags, second, secondDiags))
 		})
 }
 
-// comparePermuted is oracle's verdict on a source whose re-encoding is baseline
-// and whose permutation is permuted: it compiles both and judge gives the
-// verdict on the two. It declines a baseline no compiler takes, or one refused
-// where the source compiled.
+// comparePermuted returns oracle's OracleResult on a source whose re-encoding
+// is baseline and whose permutation is permuted: it compiles both and eval
+// produces the result on the two. It skips a baseline no compiler takes, or
+// one refused where the source compiled.
 func comparePermuted(ctx context.Context, oracle Oracle, spec string, baseline, permuted []byte, compiled bool,
-	judge func(first *ir.Document, firstDiags []ir.Diagnostic, second *ir.Document, secondDiags []ir.Diagnostic) Verdict,
-) Verdict {
+	eval func(first *ir.Document, firstDiags []ir.Diagnostic, second *ir.Document, secondDiags []ir.Diagnostic) OracleResult,
+) OracleResult {
 	doc, diags, err := compile(ctx, spec, baseline, defaultPasses())
 	if errors.Is(err, errUnrecognized) {
-		return declined(oracle, DeclineReencodingNoSpec)
+		return skipped(oracle, SkipReencodingNoSpec)
 	}
 	if err != nil {
 		// A Go error is never the spec's, so it is reported, as on the other arm.
-		return found(oracle, "compile re-encoded: "+err.Error())
+		return failed(oracle, "compile re-encoded: "+err.Error())
 	}
 	if doc == nil && compiled {
-		return declined(oracle, DeclineReencodingRefused)
+		return skipped(oracle, SkipReencodingRefused)
 	}
 	other, otherDiags, err := compile(ctx, spec, permuted, defaultPasses())
 	if err != nil {
-		return found(oracle, "recompile permuted: "+err.Error())
+		return failed(oracle, "recompile permuted: "+err.Error())
 	}
-	return judge(doc, diags, other, otherDiags)
+	return eval(doc, diags, other, otherDiags)
 }
 
 // diffOrderInvariants compares what a declaration-order permutation must leave
@@ -326,16 +326,16 @@ const maxPermutedDocuments = 1024
 // intact, every document of its stream: the same normalization reverseMappings
 // applies, minus the permutation. It is what the permuted source is compared
 // against, so a spelling the encoder rewrites (a flow-style implicit null comes
-// back as an empty string) changes both sides alike. A Decline says why there is
-// no re-encoding; it is empty when there is one.
-func reencodeMappings(src []byte) ([]byte, Decline) {
+// back as an empty string) changes both sides alike. A SkipReason says why
+// there is no re-encoding; it is empty when there is one.
+func reencodeMappings(src []byte) ([]byte, SkipReason) {
 	docs, why := parseStream(src)
 	if why != "" {
 		return nil, why
 	}
 	out, err := encodeYAML(docs)
 	if err != nil {
-		return nil, DeclineUnencodable
+		return nil, SkipUnencodable
 	}
 	return out, ""
 }
@@ -348,8 +348,8 @@ func reencodeMappings(src []byte) ([]byte, Decline) {
 //
 // Reversing can carry an alias above its anchor, which YAML forbids, so each
 // anchor moves to the first place naming it (hoistAnchors). A permutation that
-// does not parse again is declined, as the rewrite's fault, not the compiler's.
-func reverseMappings(src []byte) ([]byte, Decline) {
+// does not parse again is skipped, as the rewrite's fault, not the compiler's.
+func reverseMappings(src []byte) ([]byte, SkipReason) {
 	docs, why := parseStream(src)
 	if why != "" {
 		return nil, why
@@ -364,10 +364,10 @@ func reverseMappings(src []byte) ([]byte, Decline) {
 	}
 	out, err := encodeYAML(docs)
 	if err != nil {
-		return nil, DeclineUnencodable
+		return nil, SkipUnencodable
 	}
 	if _, why := parseStream(out); why != "" {
-		return nil, DeclinePermutationUnparsable
+		return nil, SkipPermutationUnparsable
 	}
 	return out, ""
 }
@@ -375,11 +375,11 @@ func reverseMappings(src []byte) ([]byte, Decline) {
 // parseStream parses src as a YAML stream, a node per document, or says why
 // it cannot: it does not parse, or holds more documents than the rewrite reads.
 // It parses with the YAML library alone, which lexes YAML 1.1, so a source only
-// the compiler's reader reads is declined as not YAML (#1768): a JSON one
+// the compiler's reader reads is skipped as not YAML (#1768): a JSON one
 // writing a surrogate pair, and a YAML one writing an escaped slash, a pair of
 // surrogate escapes or a raw U+0085, U+2028 or U+2029 in a comment, or opening
 // with a %YAML 1.2 directive.
-func parseStream(src []byte) ([]*yaml.Node, Decline) {
+func parseStream(src []byte) ([]*yaml.Node, SkipReason) {
 	dec := yaml.NewDecoder(bytes.NewReader(src))
 	var docs []*yaml.Node
 	for range maxPermutedDocuments + 1 {
@@ -389,11 +389,11 @@ func parseStream(src []byte) ([]*yaml.Node, Decline) {
 			return docs, ""
 		}
 		if err != nil {
-			return nil, DeclineNotYAML
+			return nil, SkipNotYAML
 		}
 		docs = append(docs, doc)
 	}
-	return nil, DeclineTooManyDocuments
+	return nil, SkipTooManyDocuments
 }
 
 // encodeYAML encodes a parsed or permuted stream. It is a package-level seam:
@@ -425,23 +425,23 @@ func encodeStream(w io.Writer, docs []*yaml.Node) error {
 }
 
 // reverseNode reverses node's entry pairs when node is a mapping, then
-// descends. It declines a mapping with a duplicate key, and a tree deeper than
+// descends. It skips a mapping with a duplicate key, and a tree deeper than
 // the bound.
 //
 // An alias needs no case of its own. It holds its target in Alias rather than in
 // Content, so the descent below reaches nothing through it and the anchored
 // mapping is reversed exactly once, at the anchor's own position.
 // TestReverseMappings_AliasIsNotFollowed pins the resulting shape.
-func reverseNode(node *yaml.Node, depth int) Decline {
+func reverseNode(node *yaml.Node, depth int) SkipReason {
 	if node == nil {
 		return ""
 	}
 	if depth > maxReverseDepth {
-		return DeclineTooDeep
+		return SkipTooDeep
 	}
 	if node.Kind == yaml.MappingNode {
 		if duplicateKeys(node) {
-			return DeclineDuplicateKey
+			return SkipDuplicateKey
 		}
 		node.Content = reversedPairs(node.Content)
 	}
@@ -463,10 +463,10 @@ type slot struct {
 // it, in the order an encoder writes the tree, and leaves an alias where it
 // was. Which occurrence carries the anchor means nothing in YAML, but an alias
 // written before its anchor does not parse, and reversing mappings writes them
-// so. It declines a document giving one anchor name to two nodes, since the
+// so. It skips a document giving one anchor name to two nodes, since the
 // encoder writes an alias by name and a move could rebind it, and one nested
 // past the bound.
-func hoistAnchors(doc *yaml.Node) Decline {
+func hoistAnchors(doc *yaml.Node) SkipReason {
 	anchored := map[*yaml.Node]slot{}
 	named := map[string]*yaml.Node{}
 	if why := findAnchors(doc, 0, anchored, named); why != "" {
@@ -478,16 +478,16 @@ func hoistAnchors(doc *yaml.Node) Decline {
 	return hoistFirstUses(doc, 0, anchored, map[*yaml.Node]bool{})
 }
 
-// findAnchors records, below node, where each anchored node sits, and declines
+// findAnchors records, below node, where each anchored node sits, and skips
 // a tree giving one name to two nodes or nested past the bound.
-func findAnchors(node *yaml.Node, depth int, anchored map[*yaml.Node]slot, named map[string]*yaml.Node) Decline {
+func findAnchors(node *yaml.Node, depth int, anchored map[*yaml.Node]slot, named map[string]*yaml.Node) SkipReason {
 	if depth > maxReverseDepth {
-		return DeclineTooDeep
+		return SkipTooDeep
 	}
 	for i, child := range node.Content {
 		if child.Anchor != "" {
 			if other, ok := named[child.Anchor]; ok && other != child {
-				return DeclineAnchorRedefined
+				return SkipAnchorRedefined
 			}
 			named[child.Anchor], anchored[child] = child, slot{parent: node, index: i}
 		}
@@ -502,9 +502,9 @@ func findAnchors(node *yaml.Node, depth int, anchored map[*yaml.Node]slot, named
 // met before the node it names trades places with that node, which then sits
 // where it is first named, and the walk goes on into it there. anchored tracks
 // where each anchored node sits, and written holds those already passed.
-func hoistFirstUses(node *yaml.Node, depth int, anchored map[*yaml.Node]slot, written map[*yaml.Node]bool) Decline {
+func hoistFirstUses(node *yaml.Node, depth int, anchored map[*yaml.Node]slot, written map[*yaml.Node]bool) SkipReason {
 	if depth > maxReverseDepth {
-		return DeclineTooDeep
+		return SkipTooDeep
 	}
 	for i := range node.Content {
 		child := node.Content[i]

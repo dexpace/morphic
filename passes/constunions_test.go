@@ -836,7 +836,7 @@ func TestConstUnions_ReadsAChainInWorkLinearInItsLength(t *testing.T) {
 		for _, valueFirst := range []bool{true, false} {
 			w1, w2, w4 := passes.ReadingWork(shape(n, valueFirst)), passes.ReadingWork(shape(2*n, valueFirst)),
 				passes.ReadingWork(shape(4*n, valueFirst))
-			costtest.AssertMarginalGrowth(t, sizes, [3]int{w1, w2, w4}, fmt.Sprintf("%s, value first: %v", name, valueFirst))
+			costtest.AssertLinearScaling(t, sizes, [3]int{w1, w2, w4}, fmt.Sprintf("%s, value first: %v", name, valueFirst))
 		}
 	}
 }
@@ -850,7 +850,7 @@ func TestConstUnions_ReadsASetManyUnionsNameOnce(t *testing.T) {
 	t.Parallel()
 	const n = 100
 	w1, w2, w4 := passes.ReadingWork(fanIn(n)), passes.ReadingWork(fanIn(2*n)), passes.ReadingWork(fanIn(4*n))
-	costtest.AssertMarginalGrowth(t, [3]int{n, 2 * n, 4 * n}, [3]int{w1, w2, w4}, "fan-in reading work")
+	costtest.AssertLinearScaling(t, [3]int{n, 2 * n, 4 * n}, [3]int{w1, w2, w4}, "fan-in reading work")
 }
 
 // fanIn is a document of n unions, each naming one Enum of n values they all

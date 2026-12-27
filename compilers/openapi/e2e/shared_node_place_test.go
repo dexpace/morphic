@@ -265,14 +265,14 @@ func TestCompile_TheSharedNodeFixturesAreOrderInvariantUnderTheOracle(t *testing
 
 			res := harness.Check(t.Context(), name+".yaml", readReproducer(t, name))
 
-			var order *harness.Verdict
-			for i := range res.Verdicts {
-				if res.Verdicts[i].Oracle == harness.OracleOrder {
-					order = &res.Verdicts[i]
+			var order *harness.OracleResult
+			for i := range res.OracleResults {
+				if res.OracleResults[i].Oracle == harness.OracleOrder {
+					order = &res.OracleResults[i]
 				}
 			}
 			require.NotNil(t, order)
-			assert.True(t, order.Asked(), "the oracle asked: %s", order.Declined)
+			assert.True(t, order.Evaluated(), "the oracle evaluated: %s", order.SkipReason)
 			assert.Equal(t, harness.OutcomeOK, order.Outcome, order.Detail)
 		})
 	}

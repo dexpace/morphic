@@ -110,7 +110,7 @@ func TestLoad_ReportsTheGoCommandFailing(t *testing.T) {
 		{goodDir + "/fixture"},
 		{goodDir + "/fixture", goodDir + "/uses"},
 	} {
-		pkgs, err := decls.LoadEach(patterns...)
+		pkgs, err := decls.LoadIsolated(patterns...)
 
 		require.Error(t, err, patterns)
 		assert.Nil(t, pkgs)
@@ -129,40 +129,40 @@ func TestLoad_IgnoresAnExternalDriver(t *testing.T) {
 		{goodDir + "/fixture"},
 		{goodDir + "/fixture", goodDir + "/uses"},
 	} {
-		pkgs, err := decls.LoadEach(patterns...)
+		pkgs, err := decls.LoadIsolated(patterns...)
 
 		require.NoError(t, err, patterns)
 		assert.Len(t, pkgs, len(patterns))
 	}
 }
 
-func TestLoadEach_RefusesNoPattern(t *testing.T) {
+func TestLoadIsolated_RefusesNoPattern(t *testing.T) {
 	t.Parallel()
-	pkgs, err := decls.LoadEach()
+	pkgs, err := decls.LoadIsolated()
 
 	require.Error(t, err)
 	assert.Nil(t, pkgs)
 	assert.Contains(t, err.Error(), "no pattern")
 }
 
-// TestLoadEach_RefusesAPatternMatchingNothing holds each of several patterns to
+// TestLoadIsolated_RefusesAPatternMatchingNothing holds each of several patterns to
 // naming a package. The go command only warns about one that names none, so
 // the load would otherwise come back with less than was asked for.
-func TestLoadEach_RefusesAPatternMatchingNothing(t *testing.T) {
+func TestLoadIsolated_RefusesAPatternMatchingNothing(t *testing.T) {
 	t.Parallel()
-	pkgs, err := decls.LoadEach(goodDir+"/fixture", noPackages)
+	pkgs, err := decls.LoadIsolated(goodDir+"/fixture", noPackages)
 
 	require.Error(t, err)
 	assert.Nil(t, pkgs)
 	assert.Contains(t, err.Error(), noPackages+" matched no packages")
 }
 
-// TestLoadEach_ReturnsEachPackageOnceSortedByPath holds the order to the import
+// TestLoadIsolated_ReturnsEachPackageOnceSortedByPath holds the order to the import
 // paths rather than to the order the patterns were given, and a package two
 // patterns name to one copy.
-func TestLoadEach_ReturnsEachPackageOnceSortedByPath(t *testing.T) {
+func TestLoadIsolated_ReturnsEachPackageOnceSortedByPath(t *testing.T) {
 	t.Parallel()
-	pkgs, err := decls.LoadEach(goodDir+"/uses", goodDir+"/...", goodDir+"/fixture")
+	pkgs, err := decls.LoadIsolated(goodDir+"/uses", goodDir+"/...", goodDir+"/fixture")
 	require.NoError(t, err)
 
 	paths := make([]string, len(pkgs))
@@ -172,12 +172,12 @@ func TestLoadEach_ReturnsEachPackageOnceSortedByPath(t *testing.T) {
 	assert.Equal(t, []string{goodPath + "fixture", goodPath + "further", goodPath + "split", goodPath + "uses"}, paths)
 }
 
-// TestLoadEach_LoadsEachPackageAlone holds every package to a load of its own,
+// TestLoadIsolated_LoadsEachPackageAlone holds every package to a load of its own,
 // which is what keeps go/types from checking two at once: the type fixture
 // declares is not the copy uses imports, and only Imported reaches that copy.
-func TestLoadEach_LoadsEachPackageAlone(t *testing.T) {
+func TestLoadIsolated_LoadsEachPackageAlone(t *testing.T) {
 	t.Parallel()
-	pkgs, err := decls.LoadEach(goodDir+"/uses", goodDir+"/fixture")
+	pkgs, err := decls.LoadIsolated(goodDir+"/uses", goodDir+"/fixture")
 	require.NoError(t, err)
 	require.Len(t, pkgs, 2)
 	declaring, importing := pkgs[0], pkgs[1]
@@ -328,7 +328,7 @@ func TestTypesDeclaring_CountsOnlyOwnMethods(t *testing.T) {
 	assert.Empty(t, loadedPackage.TypesDeclaring("Missing"))
 }
 
-// TestLoadAlone_Refusals covers what listing a pattern first keeps LoadEach
+// TestLoadAlone_Refusals covers what listing a pattern first keeps LoadIsolated
 // from reaching: the go command refusing to run for the load itself, and a
 // path naming other than one package. It sets the environment, so it cannot
 // run in parallel.

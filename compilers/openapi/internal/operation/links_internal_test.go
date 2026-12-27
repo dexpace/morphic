@@ -206,6 +206,6 @@ func TestLinksResolve_AllocatesLinearInWhatItReads(t *testing.T) {
 				bytes[k] += resolveBytes(t, spec(int(math.Round(float64(n)*math.Exp2(float64(j)/4))))) / 4
 			}
 		}
-		costtest.AssertMarginalGrowth(t, sizes, bytes, name+": bytes")
+		costtest.AssertLinearScaling(t, sizes, bytes, name+": bytes")
 	}
 }

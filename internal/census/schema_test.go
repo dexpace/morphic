@@ -18,16 +18,15 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// universe is the IR's, derived once: it is read-only, and deriving it asks
-// the go command.
-var universe = sync.OnceValues(census.NewUniverse)
+// irSchema is the IR's coverage schema, derived once: it is read-only, and
+// deriving it asks the go command.
+var irSchema = sync.OnceValues(census.NewIRCoverageSchema)
 
-// fixtureUniverseReport is what an empty census of the fixture's universe
-// prints: each fact Root reaches, in order, with a count of zero. Crimson
-// repeats Red's value, so it adds none; the constants of time.Duration and
-// reflect.Kind belong to another package; an embedding adds no member of its
-// own.
-const fixtureUniverseReport = `documents 0
+// fixtureSchemaReport is what an empty census of the fixture's schema prints:
+// each fact Root reaches, in order, with a count of zero. Crimson repeats Red's
+// value, so it adds none; the constants of time.Duration and reflect.Kind
+// belong to another package; an embedding adds no member of its own.
+const fixtureSchemaReport = `documents 0
 no-document 0
 truncated 0
 member 0 0 Circle.radius
@@ -71,23 +70,23 @@ func fixturePackage(t *testing.T, name string) *decls.Package {
 	return loadedPackage
 }
 
-// fixtureUniverse is the universe of the fixture's Root.
-func fixtureUniverse(t *testing.T) census.Universe {
+// fixtureSchema is the coverage schema of the fixture's Root.
+func fixtureSchema(t *testing.T) census.IRCoverageSchema {
 	t.Helper()
-	universe, err := census.UniverseOf(fixturePackage(t, "fixture"), "Root")
+	schema, err := census.SchemaOf(fixturePackage(t, "fixture"), "Root")
 	require.NoError(t, err)
-	return universe
+	return schema
 }
 
-func TestUniverseOf_ListsEveryFactTheRootReaches(t *testing.T) {
+func TestSchemaOf_ListsEveryFactTheRootReaches(t *testing.T) {
 	t.Parallel()
-	got := census.New(fixtureUniverse(t)).Report()
-	if diff := cmp.Diff(fixtureUniverseReport, got); diff != "" {
+	got := census.New(fixtureSchema(t)).Report()
+	if diff := cmp.Diff(fixtureSchemaReport, got); diff != "" {
 		t.Errorf("report (-want +got):\n%s", diff)
 	}
 }
 
-func TestUniverseOf_Refusals(t *testing.T) {
+func TestSchemaOf_Refusals(t *testing.T) {
 	t.Parallel()
 	loadedPackage := fixturePackage(t, "fixture")
 	for _, tc := range []struct {
@@ -103,9 +102,9 @@ func TestUniverseOf_Refusals(t *testing.T) {
 	} {
 		t.Run(tc.root, func(t *testing.T) {
 			t.Parallel()
-			universe, err := census.UniverseOf(loadedPackage, tc.root)
+			schema, err := census.SchemaOf(loadedPackage, tc.root)
 			require.Error(t, err)
-			assert.Zero(t, universe)
+			assert.Zero(t, schema)
 			assert.Contains(t, err.Error(), tc.want)
 		})
 	}
@@ -131,11 +130,11 @@ func TestCheckVersion_AcceptsOnlyTheBuildsOwnVersion(t *testing.T) {
 	}
 }
 
-func TestNewUniverse_ContainsTheIRsFacts(t *testing.T) {
+func TestNewIRCoverageSchema_ContainsTheIRsFacts(t *testing.T) {
 	t.Parallel()
-	universeValue, err := universe()
+	schema, err := irSchema()
 	require.NoError(t, err)
-	got := facts(t, census.New(universeValue).Report())
+	got := facts(t, census.New(schema).Report())
 
 	for _, want := range []string{
 		"member Model.base",
@@ -151,11 +150,11 @@ func TestNewUniverse_ContainsTheIRsFacts(t *testing.T) {
 	assert.NotContains(t, got, "empty Operation.params", "an omitempty slice's emptiness is its absence")
 }
 
-func TestNewUniverse_ListsEveryEmbeddedStructOnceUnderItsOwnName(t *testing.T) {
+func TestNewIRCoverageSchema_ListsEveryEmbeddedStructOnceUnderItsOwnName(t *testing.T) {
 	t.Parallel()
-	universeValue, err := universe()
+	schema, err := irSchema()
 	require.NoError(t, err)
-	got := facts(t, census.New(universeValue).Report())
+	got := facts(t, census.New(schema).Report())
 
 	assert.Contains(t, got, "member TypeCommon.id")
 	assert.Contains(t, got, "member Primitive.primitiveKind")
@@ -164,15 +163,15 @@ func TestNewUniverse_ListsEveryEmbeddedStructOnceUnderItsOwnName(t *testing.T) {
 	}
 }
 
-func TestNewUniverse_NamesOnlyTypesOfPackageIR(t *testing.T) {
+func TestNewIRCoverageSchema_NamesOnlyTypesOfPackageIR(t *testing.T) {
 	t.Parallel()
-	universeValue, err := universe()
+	schema, err := irSchema()
 	require.NoError(t, err)
 	loadedPackage, err := decls.Load(reflect.TypeFor[ir.Document]().PkgPath())
 	require.NoError(t, err)
 
 	var named int
-	for fact := range facts(t, census.New(universeValue).Report()) {
+	for fact := range facts(t, census.New(schema).Report()) {
 		kind, rest, _ := strings.Cut(fact, " ")
 		owner, _, _ := strings.Cut(rest, ".")
 		if kind == "value" {
@@ -188,21 +187,21 @@ func TestNewUniverse_NamesOnlyTypesOfPackageIR(t *testing.T) {
 	assert.Positive(t, named)
 }
 
-func TestNewUniverse_RefusesDeclarationsOfAnotherVersion(t *testing.T) {
+func TestNewIRCoverageSchema_RefusesDeclarationsOfAnotherVersion(t *testing.T) {
 	t.Parallel()
-	universe, err := census.NewUniverseOfVersion("0.0.1")
+	schema, err := census.NewIRCoverageSchemaOfVersion("0.0.1")
 	require.Error(t, err)
-	assert.Zero(t, universe)
+	assert.Zero(t, schema)
 	assert.Contains(t, err.Error(), "this build reads IRVersion 0.0.1, but the declarations it read are of "+ir.IRVersion)
 }
 
-func TestNewUniverse_FailsOutsideTheModule(t *testing.T) {
-	// Not parallel: t.Chdir moves the whole process, and the universe is read
+func TestNewIRCoverageSchema_FailsOutsideTheModule(t *testing.T) {
+	// Not parallel: t.Chdir moves the whole process, and the schema is read
 	// from the working directory's module.
 	t.Chdir(t.TempDir())
 
-	universe, err := census.NewUniverse()
+	schema, err := census.NewIRCoverageSchema()
 	require.Error(t, err)
-	assert.Zero(t, universe)
+	assert.Zero(t, schema)
 	assert.Contains(t, err.Error(), "census:")
 }

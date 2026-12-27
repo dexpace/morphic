@@ -232,7 +232,7 @@ components:
 }
 
 // fullGrid widens the cases the tests of what a build did not read lower from
-// the core cases to every case, as make cases does.
+// the core cases to every case, as make test-openapi-cases does.
 var fullGrid = flag.Bool("full", false, "lower every case, not the core cases alone")
 
 // testdataSources returns each OpenAPI document under the repository's

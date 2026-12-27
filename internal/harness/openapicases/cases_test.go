@@ -88,7 +88,7 @@ func eachValueCompilesAtALaterVersion(t *testing.T, cases harness.Cases) {
 	each, err := harness.Each(cases)
 	require.NoError(t, err)
 	for _, at := range each {
-		if axes[0].Values[at[0]].Like == "" {
+		if axes[0].Values[at[0]].CoreEquivalent == "" {
 			continue
 		}
 		fresh := false
@@ -228,22 +228,22 @@ func TestNew_TheAxesInTheirOrder(t *testing.T) {
 		names[i] = a.Name
 	}
 	assert.Equal(t, []string{"version", "target", "construct", "second", "position", "spelling"}, names)
-	assert.Equal(t, []harness.Value{{Name: "3.0.3"}, {Name: "3.1.0"}, {Name: "3.2.0", Like: "3.1.0"}}, axes[0].Values)
+	assert.Equal(t, []harness.Value{{Name: "3.0.3"}, {Name: "3.1.0"}, {Name: "3.2.0", CoreEquivalent: "3.1.0"}}, axes[0].Values)
 	assert.Equal(t, harness.Value{Name: "none"}, axes[2].Values[0])
 	assert.Equal(t, []harness.Value{{Name: "$ref"}, {Name: "$ref~"}}, axes[2].Values[1:3])
 	assert.Equal(t, []harness.Value{{Name: "object"}, {Name: "string"}, {Name: "integer"}, {Name: "array"},
-		{Name: "enum", Like: "string"}, {Name: "union"}, {Name: "formatted", Like: "string"},
-		{Name: "map", Like: "object"}}, axes[1].Values)
+		{Name: "enum", CoreEquivalent: "string"}, {Name: "union"}, {Name: "formatted", CoreEquivalent: "string"},
+		{Name: "map", CoreEquivalent: "object"}}, axes[1].Values)
 	assert.Equal(t, harness.Value{Name: "none"}, axes[3].Values[0])
 	for _, value := range axes[3].Values[1:] {
-		assert.Equal(t, "none", value.Like, "a second construct, %s, is recorded under none", value.Name)
+		assert.Equal(t, "none", value.CoreEquivalent, "a second construct, %s, is baselined under none", value.Name)
 	}
 	assert.Equal(t, []harness.Value{
 		{Name: "inline"}, {Name: "beside"}, {Name: "wrap"}, {Name: "entry"},
-		{Name: "entryFirst", Like: "entry"}, {Name: "nested"}, {Name: "besideEntry"},
+		{Name: "entryFirst", CoreEquivalent: "entry"}, {Name: "nested"}, {Name: "besideEntry"},
 		{Name: "keywordOnEntry"}, {Name: "bothOnEntries"}, {Name: "kindOnEntry"},
-		{Name: "secondOnEntry", Like: "wrap"}, {Name: "constructOnEntry", Like: "entry"},
-		{Name: "inlineSecondOnEntry", Like: "keywordOnEntry"}, {Name: "inlineConstructOnEntry", Like: "keywordOnEntry"},
+		{Name: "secondOnEntry", CoreEquivalent: "wrap"}, {Name: "constructOnEntry", CoreEquivalent: "entry"},
+		{Name: "inlineSecondOnEntry", CoreEquivalent: "keywordOnEntry"}, {Name: "inlineConstructOnEntry", CoreEquivalent: "keywordOnEntry"},
 	}, axes[5].Values)
 	assert.Equal(t, []harness.Value{{Name: "component"}, {Name: "property"}, {Name: "items"}, {Name: "additionalProperties"},
 		{Name: "branch"}, {Name: "anyOfBranch"}, {Name: "prefixItem"}, {Name: "patternProperty"}, {Name: "contentSchema"}, {Name: "parameter"}, {Name: "requestBody"}, {Name: "responseBody"},
@@ -267,7 +267,7 @@ func TestRecord_ReadsEachCaseOraclesRecord(t *testing.T) {
 	for _, oracle := range harness.CaseOracles() {
 		recorded, err := openapicases.Record(oracle)
 		require.NoError(t, err, oracle)
-		_, _, _, unreasoned := recorded.Judge(nil, openapicases.Reasons())
+		_, _, _, unreasoned := recorded.Evaluate(nil, openapicases.Reasons())
 		assert.Empty(t, unreasoned, "%s: %s", oracle, unreasonedAdvice)
 		every, err := openapicases.FullRecord(oracle)
 		require.NoError(t, err, oracle)
@@ -275,7 +275,7 @@ func TestRecord_ReadsEachCaseOraclesRecord(t *testing.T) {
 			assert.Contains(t, every, name, oracle)
 		}
 	}
-	for _, read := range []func(harness.Oracle) (harness.Recorded, error){openapicases.Record, openapicases.FullRecord} {
+	for _, read := range []func(harness.Oracle) (harness.FindingsBaseline, error){openapicases.Record, openapicases.FullRecord} {
 		_, err := read(harness.OracleOrder)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), `oracle "order-invariance" keeps no record`)

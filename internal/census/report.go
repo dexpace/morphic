@@ -17,36 +17,36 @@ import (
 func (c *Census) Report() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "documents %d\nno-document %d\ntruncated %d\n", c.documents, c.noDocument, c.truncated)
-	for _, memberFact := range c.universe.facts {
+	for _, memberFact := range c.schema.fields {
 		tally := c.members[memberFact.name]
 		fmt.Fprintf(&b, "member %d %d %s\n", tally.docs, tally.instances, memberFact.name)
 		if memberFact.emptiable {
-			tallyValue := c.empties[memberFact.name]
-			fmt.Fprintf(&b, "empty %d %d %s\n", tallyValue.docs, tallyValue.instances, memberFact.name)
+			emptyTally := c.empties[memberFact.name]
+			fmt.Fprintf(&b, "empty %d %d %s\n", emptyTally.docs, emptyTally.instances, memberFact.name)
 		}
 	}
-	for _, enumeration := range c.universe.all {
-		c.writeValues(&b, enumeration)
+	for _, enum := range c.schema.sortedEnums {
+		c.writeValues(&b, enum)
 	}
 	return b.String()
 }
 
-// writeValues writes the value lines of the enumeration enumerationValue: every
-// value it declares and every other value a document held.
-func (c *Census) writeValues(b *strings.Builder, enumerationValue *enumeration) {
-	values := maps.Clone(enumerationValue.declared)
+// writeValues writes the value lines of enum: every value it declares and every
+// other value a document held.
+func (c *Census) writeValues(b *strings.Builder, enum *enumeration) {
+	values := maps.Clone(enum.declared)
 	for valueKey, v := range c.undeclared {
-		if valueKey.enum == enumerationValue.name {
+		if valueKey.enum == enum.name {
 			values[valueKey.spelling] = v
 		}
 	}
 	byValue := func(x, y string) int { return compareValues(values[x], values[y]) }
 	for _, s := range slices.SortedFunc(maps.Keys(values), byValue) {
-		tally := c.values[valueKey{enum: enumerationValue.name, spelling: s}]
+		tally := c.values[valueKey{enum: enum.name, spelling: s}]
 		note := ""
-		if _, isDeclared := enumerationValue.declared[s]; !isDeclared {
+		if _, isDeclared := enum.declared[s]; !isDeclared {
 			note = " undeclared"
 		}
-		fmt.Fprintf(b, "value %d %d %s %s%s\n", tally.docs, tally.instances, enumerationValue.name, s, note)
+		fmt.Fprintf(b, "value %d %d %s %s%s\n", tally.docs, tally.instances, enum.name, s, note)
 	}
 }

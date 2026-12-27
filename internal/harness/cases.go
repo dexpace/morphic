@@ -40,9 +40,10 @@ type Axis struct {
 	Values []Value
 }
 
-// Value is one value of an axis. Like is empty for a value the gate runs, and otherwise names
-// the core value of the same axis a finding at it is recorded under.
-type Value struct{ Name, Like string }
+// Value is one value of an axis. CoreEquivalent is empty for a value the gate
+// runs, and otherwise names the core value of the same axis a finding at it is
+// baselined under.
+type Value struct{ Name, CoreEquivalent string }
 
 // CaseDocument is what one case writes, and what the case oracles hold it to:
 // the neighbours two compare it with, each named by its value index per axis,
@@ -50,8 +51,9 @@ type Value struct{ Name, Like string }
 type CaseDocument struct {
 	// Options are the compiler options the case needs.
 	Options map[string]string
-	// Equal is the case this one must equal up to decorators (spelling).
-	Equal *Equal
+	// Equivalence is the partner case this one must equal up to decorators
+	// (spelling).
+	Equivalence *EquivalenceSpec
 	// Reason says why not, required when Carried is false and Absent is set
 	// (presence).
 	Reason string
@@ -67,7 +69,7 @@ type CaseDocument struct {
 	// Carried is false for a construct the format never carries (presence).
 	Carried bool
 	// RelocateAbsent is true where the case at Absent is written in another
-	// spelling than this one, whose coordinates Equal.Relocate maps this
+	// spelling than this one, whose coordinates Equivalence.Relocate maps this
 	// case's into: the presence oracle then compares the documents relocated,
 	// as the spelling oracle compares a spelling with its partner (presence).
 	RelocateAbsent bool
@@ -77,8 +79,9 @@ type CaseDocument struct {
 	Replaces bool
 }
 
-// Equal is the partner a spelling must equal, and what makes the two one.
-type Equal struct {
+// EquivalenceSpec describes the partner case a spelling must equal, and what
+// reconciles the two.
+type EquivalenceSpec struct {
 	// To is the partner case.
 	To []int
 	// Rule is "docs/compilers/openapi.md#<key>", the rule making the spellings
@@ -87,19 +90,20 @@ type Equal struct {
 	// Relocate maps a string naming a place in this spelling to its name in
 	// the partner's coordinates.
 	Relocate func(string) string
-	// Stated are the reports this spelling draws and its partner does not.
-	Stated []Stated
-	// Replaced are the reports the partner draws where this spelling draws one
-	// of Stated in their place.
-	Replaced []Stated
+	// ExpectedDiagnostics are the reports this spelling draws and its partner
+	// does not.
+	ExpectedDiagnostics []ExpectedDiagnostic
+	// ReplacedDiagnostics are the reports the partner draws where this
+	// spelling draws one of ExpectedDiagnostics in their place.
+	ReplacedDiagnostics []ExpectedDiagnostic
 	// Parts are, for a case writing two keywords in one unit, the cases writing
 	// each alone, the rest alike: what this spelling finds is new only where it
 	// differs at a place neither part differs at in the same run (Unexplained).
 	Parts [][]int
 }
 
-// Stated is one report a spelling states it causes.
-type Stated struct {
+// ExpectedDiagnostic is one diagnostic a spelling expects to draw or replace.
+type ExpectedDiagnostic struct {
 	Severity ir.Severity
 	Code     string
 	Pointer  jsontext.Pointer
@@ -116,8 +120,8 @@ type Instance struct {
 // CaseCount returns how many cases cases' product holds, the product of its
 // axes' lengths. It refuses a product of no axis or of more than maxCases
 // cases, an axis with no value, two axes or two values of one axis of one name,
-// a name the record or a case name cannot hold, and a Like naming no core value
-// of its axis.
+// a name the baseline or a case name cannot hold, and a CoreEquivalent naming
+// no core value of its axis.
 func CaseCount(cases Cases) (int, error) {
 	_, n, err := product(cases)
 	return n, err
@@ -172,18 +176,18 @@ func checkAxis(a Axis) error {
 		if _, dup := core[value.Name]; dup {
 			return fmt.Errorf("harness: axis %q has two values named %q", a.Name, value.Name)
 		}
-		core[value.Name] = value.Like == ""
+		core[value.Name] = value.CoreEquivalent == ""
 	}
 	for _, value := range a.Values {
-		if value.Like != "" && !core[value.Like] {
-			return fmt.Errorf("harness: value %q of axis %q is like %q, no core value of it", value.Name, a.Name, value.Like)
+		if value.CoreEquivalent != "" && !core[value.CoreEquivalent] {
+			return fmt.Errorf("harness: value %q of axis %q has core equivalent %q, no core value of it", value.Name, a.Name, value.CoreEquivalent)
 		}
 	}
 	return nil
 }
 
 // checkName refuses a name a case name cannot hold: empty, or holding the "/"
-// that joins a case's value names, or a tab or a line break, which a record's
+// that joins a case's value names, or a tab or a line break, which a baseline
 // line cannot hold. what says whose name it is.
 func checkName(what, name string) error {
 	if name == "" {
@@ -238,22 +242,23 @@ func caseName(axes []Axis, at []int) string {
 	return strings.Join(names, "/")
 }
 
-// project returns at with each value replaced by the core value its Like
-// names, the case a finding at at is recorded under.
+// project returns at with each value replaced by the core value its
+// CoreEquivalent names, the case a finding at at is baselined under.
 func project(axes []Axis, at []int) []int {
 	core := slices.Clone(at)
 	for k, a := range axes {
-		like := a.Values[at[k]].Like
-		if like == "" {
+		equiv := a.Values[at[k]].CoreEquivalent
+		if equiv == "" {
 			continue
 		}
-		core[k] = slices.IndexFunc(a.Values, func(value Value) bool { return value.Name == like })
+		core[k] = slices.IndexFunc(a.Values, func(value Value) bool { return value.Name == equiv })
 	}
 	return core
 }
 
 // Core returns the pick admitting the cases the gate runs: those each of whose
-// values has an empty Like. Of cases CaseCount refuses it admits nothing.
+// values has an empty CoreEquivalent. Of cases CaseCount refuses it admits
+// nothing.
 func Core(cases Cases) func(at []int) bool {
 	axes, _, err := product(cases)
 	if err != nil {
@@ -264,7 +269,7 @@ func Core(cases Cases) func(at []int) bool {
 			return false
 		}
 		for k, a := range axes {
-			if a.Values[at[k]].Like != "" {
+			if a.Values[at[k]].CoreEquivalent != "" {
 				return false
 			}
 		}
@@ -321,9 +326,9 @@ func CheckCase(ctx context.Context, cases Cases, at []int) (Result, bool) {
 }
 
 // faulted is the Result of a case a fault ended, which detail says: every case
-// oracle declines as not reached.
+// oracle is skipped as not reached.
 func faulted(name, detail string) Result {
-	res := judgeAmong(name, CaseOracles(), nil, notReached)
+	res := evaluateOracles(name, CaseOracles(), nil, notReached)
 	res.Outcome, res.Detail = OutcomeError, detail
 	return res
 }
@@ -345,7 +350,7 @@ func CheckCases(ctx context.Context, cases Cases, pick func(at []int) bool) ([]R
 		return nil, err
 	}
 	var results []Result
-	var shardValue *shard
+	var cache *shard
 	for i := range n {
 		if err := ctx.Err(); err != nil {
 			return nil, fmt.Errorf("harness: case %d: %w", i, err)
@@ -354,20 +359,20 @@ func CheckCases(ctx context.Context, cases Cases, pick func(at []int) bool) ([]R
 		if !pick(slices.Clone(at)) {
 			continue
 		}
-		if shardValue == nil || !shardValue.holds(at) {
-			shardValue = newShard(cases, axes, at)
+		if cache == nil || !cache.holds(at) {
+			cache = newShard(cases, axes, at)
 		}
-		if result, ok := shardValue.check(ctx, at); ok {
+		if result, ok := cache.check(ctx, at); ok {
 			results = append(results, result)
 		}
 	}
 	return results, nil
 }
 
-// asked holds the case oracles CheckCase applies, in CaseOracles' order, each
-// answering for the case at, which writes doc, and compiling through s what it
-// compares. A case oracle with no entry declines as having nothing to ask.
-var asked = []func(ctx context.Context, shardValue *shard, at []int, doc CaseDocument) Verdict{
+// caseChecks holds the case oracles CheckCase applies, in CaseOracles' order,
+// each answering for the case at, which writes doc, and compiling through cache
+// what it compares. A case oracle with no entry is skipped as idle.
+var caseChecks = []func(ctx context.Context, cache *shard, at []int, doc CaseDocument) OracleResult{
 	spelled,
 	present,
 	admitted,
@@ -392,8 +397,8 @@ type compilation struct {
 // uncompiled reports whether c is a refusal and not what its case says: the
 // compile drew an error diagnostic, or returned no document.
 func (c compilation) uncompiled() bool {
-	_, failed := ir.FirstError(c.diags)
-	return failed || c.doc == nil
+	_, hasErr := ir.FirstError(c.diags)
+	return hasErr || c.doc == nil
 }
 
 // newShard returns the empty shard holding the case at.
@@ -425,23 +430,23 @@ func (s *shard) compile(ctx context.Context, at []int) (compilation, bool) {
 	return got, true
 }
 
-// check writes the case at and asks it every case oracle, behind panicguard.Catch
-// as Check is, and returns false, with the case's name alone, where the case
-// writes nothing. A panic is OutcomePanic, and the oracles not yet asked
-// decline as not reached.
+// check writes the case at and runs every case oracle on it, behind
+// panicguard.Catch as Check is, and returns false, with the case's name alone,
+// where the case writes nothing. A panic is OutcomePanic, and the oracles not
+// yet run are skipped as not reached.
 func (s *shard) check(ctx context.Context, at []int) (Result, bool) {
 	name := caseName(s.axes, at)
 	written := true
-	var verdicts []Verdict
+	var oracleResults []OracleResult
 	var parts []string
 	err := panicguard.Catch(func() {
 		var doc CaseDocument
 		if doc, written = s.cases.Write(slices.Clone(at)); !written {
 			return
 		}
-		parts = s.partNames(at, doc.Equal)
-		for _, ask := range asked {
-			verdicts = append(verdicts, ask(ctx, s, at, doc))
+		parts = s.partNames(at, doc.Equivalence)
+		for _, runCheck := range caseChecks {
+			oracleResults = append(oracleResults, runCheck(ctx, s, at, doc))
 		}
 	})
 	if !written {
@@ -452,19 +457,19 @@ func (s *shard) check(ctx context.Context, at []int) (Result, bool) {
 	if err != nil {
 		missing = notReached
 	}
-	res := judgeAmong(name, CaseOracles(), verdicts, missing)
+	res := evaluateOracles(name, CaseOracles(), oracleResults, missing)
 	if err != nil {
 		res.Outcome, res.Detail = OutcomePanic, panicDetail(err)
 	}
-	res.Like = caseName(s.axes, project(s.axes, at))
+	res.CoreEquivalent = caseName(s.axes, project(s.axes, at))
 	res.Parts = parts
 	return res, true
 }
 
-// partNames returns the names of the parts eq names (Equal.Parts), none for no
-// partner. A part outside the product, or the case at itself, is the product's
-// mistake, and a panic.
-func (s *shard) partNames(at []int, eq *Equal) []string {
+// partNames returns the names of the parts eq names (EquivalenceSpec.Parts),
+// none for no partner. A part outside the product, or the case at itself, is
+// the product's mistake, and a panic.
+func (s *shard) partNames(at []int, eq *EquivalenceSpec) []string {
 	if eq == nil {
 		return nil
 	}

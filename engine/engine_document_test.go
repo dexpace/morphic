@@ -138,7 +138,7 @@ func TestEngine_RunDocumentAgreesWithRun(t *testing.T) {
 		{"the compiler's findings", func() (*engine.Engine, error) { return engine.New() }, findingsSpec, ""},
 		{"the validate pass's findings", func() (*engine.Engine, error) {
 			return engine.New(engine.WithCompilers(notedDanglingCompiler{}))
-		}, testspec.Tiny, "ir/dangling-type-ref"},
+		}, testspec.OpenAPI31Ping, "ir/dangling-type-ref"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

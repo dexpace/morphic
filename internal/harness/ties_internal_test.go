@@ -35,17 +35,17 @@ func conflictAt(seqs sequences, passedOver string, chosen []string, members ...s
 	return reportsOf([]ir.Diagnostic{irDiagnostic}, nil, seqs)[0]
 }
 
-// atSeverity is reportValue said at sev, as reportsOf reads a report.
-func atSeverity(reportValue report, sev ir.Severity) report {
-	reportValue.rebased.Severity = sev
-	return reportValue
+// atSeverity is entry said at sev, as reportsOf reads a report.
+func atSeverity(entry report, sev ir.Severity) report {
+	entry.rebased.Severity = sev
+	return entry
 }
 
 // decisionsOf is the decisions facts state, in order.
 func decisionsOf(facts []fact) []decision {
 	out := make([]decision, len(facts))
-	for i, fact := range facts {
-		out[i] = fact.decision
+	for i, entry := range facts {
+		out[i] = entry.decision
 	}
 	return out
 }
@@ -190,7 +190,7 @@ func TestTiedBy_TiesAMemberBothOrdersDecideTheOtherWayRound(t *testing.T) {
 			reversed: facts(atSeverity(conflictAt(seqs, "/M/allOf/1/properties/p", []string{"/M/allOf/0/properties/p"}, "property/M/p"), ir.SeverityInfo)),
 		},
 	} {
-		assert.Equal(t, tc.want, tiedBy(tc.written, tc.reversed), name)
+		assert.Equal(t, tc.want, detectSwappedConflicts(tc.written, tc.reversed), name)
 	}
 }
 
@@ -236,10 +236,10 @@ func TestUnpairedFacts_ComparesWhatAFactWasChosenBy(t *testing.T) {
 	t.Parallel()
 	seqs := sequences{}
 	chosenBy := func(chosen, by string) ([]fact, report) {
-		reportValue := conflictAt(seqs, "/B/p", []string{chosen}, "property/W/p")
-		facts, _ := factsOf([]report{reportValue}, seqs)
+		entry := conflictAt(seqs, "/B/p", []string{chosen}, "property/W/p")
+		facts, _ := factsOf([]report{entry}, seqs)
 		facts[0].chosenBy = by
-		return facts, reportValue
+		return facts, entry
 	}
 	atA, _ := chosenBy("/A/p", "/A/p")
 	againAtA, _ := chosenBy("/A/p", "/A/p")
@@ -272,12 +272,12 @@ func TestChosenPlaces_ReadsThePlaceChosenOrTheNodeAFoldMinted(t *testing.T) {
 		conflictAt(seqs, "/B/p", []string{"/A/p"}, "property/M/p"),
 		conflictAt(seqs, "/B/p", []string{"/X/p"}, "property/M/p"),
 	}, seqs)
-	held := map[string]held{
-		"property/W/p": {takes: "type/primitive/string false", said: map[string]string{"/A/p": "type/primitive/string true"}},
-		"property/M/p": {takes: "type/composed/M/p false", said: map[string]string{"/A/p": "type/anonymous/A/p false"}},
+	members := map[string]foldedMember{
+		"property/W/p": {resolvedType: "type/primitive/string false", overriddenTypes: map[string]string{"/A/p": "type/primitive/string true"}},
+		"property/M/p": {resolvedType: "type/composed/M/p false", overriddenTypes: map[string]string{"/A/p": "type/anonymous/A/p false"}},
 	}
 
-	got := chosenPlaces(facts, held)
+	got := chosenPlaces(facts, members)
 
 	assert.Equal(t, []string{placeOf(ir.Provenance{Pointer: "/A/p"}), placeOf(ir.Provenance{Pointer: "/W/allOf/-/properties/p"}),
 		placeOf(ir.Provenance{Pointer: "/A/p"}), "type/composed/M/p", "type/composed/M/p"},
@@ -295,23 +295,23 @@ func TestHeldBy_ReadsWhatAMemberTakesAndWhatItsDeclarationsSay(t *testing.T) {
 	t.Parallel()
 	first, _, perm := bothWays(t, fixtureSwap)
 
-	got := heldBy(first, perm.written, nil)
+	got := foldedMembers(first, perm.written, nil)
 
 	alphaP, betaP := "/components/schemas/alpha/properties/p", "/components/schemas/beta/properties/p"
 	alphaQ, betaQ := "/components/schemas/alpha/properties/q", "/components/schemas/beta/properties/q"
-	heldValue := held{takes: "type/primitive/integer false", target: "type/primitive/integer",
-		said: map[string]string{alphaP: "type/primitive/string false", betaP: "type/primitive/integer false"},
+	propP := foldedMember{resolvedType: "type/primitive/integer false", target: "type/primitive/integer",
+		overriddenTypes: map[string]string{alphaP: "type/primitive/string false", betaP: "type/primitive/integer false"},
 	}
-	otherHeld := held{takes: "type/primitive/string false", target: "type/primitive/string",
-		said: map[string]string{alphaQ: "type/primitive/string false", betaQ: "type/primitive/string false"},
+	propQ := foldedMember{resolvedType: "type/primitive/string false", target: "type/primitive/string",
+		overriddenTypes: map[string]string{alphaQ: "type/primitive/string false", betaQ: "type/primitive/string false"},
 	}
-	assert.Equal(t, map[string]held{
-		"property/composed/components/schemas/AB/allOf/properties/p":  heldValue,
-		"property/composed/components/schemas/AB2/allOf/properties/p": heldValue,
-		"property/composed/components/schemas/AB/allOf/properties/q":  otherHeld,
-		"property/composed/components/schemas/AB2/allOf/properties/q": otherHeld,
+	assert.Equal(t, map[string]foldedMember{
+		"property/composed/components/schemas/AB/allOf/properties/p":  propP,
+		"property/composed/components/schemas/AB2/allOf/properties/p": propP,
+		"property/composed/components/schemas/AB/allOf/properties/q":  propQ,
+		"property/composed/components/schemas/AB2/allOf/properties/q": propQ,
 	}, got)
-	assert.Empty(t, heldBy(nil, perm.written, nil))
+	assert.Empty(t, foldedMembers(nil, perm.written, nil))
 }
 
 // TestHeldBy_RebasesAReversedCompilesDeclarations pins that a declaration a
@@ -330,11 +330,11 @@ func TestHeldBy_RebasesAReversedCompilesDeclarations(t *testing.T) {
 	}}
 	moved := sequences{"/M/allOf": 3}
 
-	got := heldBy(doc, moved, moved)
+	got := foldedMembers(doc, moved, moved)
 
-	assert.Equal(t, map[string]held{"property/M/p": {
-		takes: "type/primitive/string true", target: "type/primitive/string",
-		said: map[string]string{"/M/allOf/0/properties/p": "type/primitive/integer true"},
+	assert.Equal(t, map[string]foldedMember{"property/M/p": {
+		resolvedType: "type/primitive/string true", target: "type/primitive/string",
+		overriddenTypes: map[string]string{"/M/allOf/0/properties/p": "type/primitive/integer true"},
 	}}, got)
 }
 
@@ -392,7 +392,7 @@ func TestContradicted_FindsATiedMemberTakingWhatItsReportsSayWasPassedOver(t *te
 		},
 		"a document that did not compile": {second: wrongReversed, stated: stated(alpha, beta, member), tied: tied},
 	} {
-		got := contradicted(heldBy(tc.first, perm.written, nil), heldBy(tc.second, perm.moved, perm.moved), tc.stated, tc.tied)
+		got := contradicted(foldedMembers(tc.first, perm.written, nil), foldedMembers(tc.second, perm.moved, perm.moved), tc.stated, tc.tied)
 		if !tc.found {
 			assert.Empty(t, got, name)
 			continue
@@ -433,9 +433,10 @@ const (
 // dependence: the oracle passes each, the ties their conflicts report
 // forgiven, among them a member naming, by the order of its entries, one of
 // two nodes written alike only where a tie upstream changed what its
-// declarations name (alikeByOrder), since a member names the least of them
-// (GitHub #2099). It also holds that most documents draw a conflict and that
-// some write a member alike at two nodes, so they reach both readings.
+// declarations name (orderDependentEquivalentTypes), since a member names the
+// least of them (GitHub #2099). It also holds that most documents draw a
+// conflict and that some write a member alike at two nodes, so they reach both
+// readings.
 func TestSequenceOrderInvariant_FindsNoDependenceInGeneratedRedeclarations(t *testing.T) {
 	rng := rand.New(rand.NewPCG(generatedSeed, generatedSeed))
 	conflicting, alike := 0, 0
@@ -455,7 +456,7 @@ func TestSequenceOrderInvariant_FindsNoDependenceInGeneratedRedeclarations(t *te
 		got := sequenceOrderInvariant(context.Background(), "spec.json", data, true)
 
 		// A document reading the same reversed has nothing to permute.
-		if got == declined(OracleSequenceOrder, DeclineNothingToPermute) {
+		if got == skipped(OracleSequenceOrder, SkipNothingToPermute) {
 			continue
 		}
 		assert.Equal(t, passed(OracleSequenceOrder), got, "document %d: %s\n%s", i, got.Detail, data)
@@ -519,9 +520,9 @@ func TestAlikeByOrder_ForgivesOnlyACascade(t *testing.T) {
 			require.NoError(t, err)
 			tc.plant(second)
 
-			detail, _, decline := diffSequenceInvariants(first, firstDiags, second, secondDiags, perm)
+			detail, _, skipReason := diffSequenceInvariants(first, firstDiags, second, secondDiags, perm)
 
-			require.Empty(t, decline)
+			require.Empty(t, skipReason)
 			tc.detail(t, detail)
 		})
 	}
@@ -537,15 +538,15 @@ func TestCascaded_NeedsADeclarationATieDecidedToDiffer(t *testing.T) {
 	seqs := sequences{"/M0/allOf": 2}
 	members := []string{"/M0/allOf/-/properties/p"}
 	tied, untied := "/M0/allOf/1/properties/p", "/C1/properties/p"
-	says := func(declarations ...string) held {
-		heldValue := held{said: map[string]string{}}
+	says := func(declarations ...string) foldedMember {
+		member := foldedMember{overriddenTypes: map[string]string{}}
 		for i := 0; i < len(declarations); i += 2 {
-			heldValue.said[declarations[i]] = declarations[i+1]
+			member.overriddenTypes[declarations[i]] = declarations[i+1]
 		}
-		return heldValue
+		return member
 	}
 	for name, tc := range map[string]struct {
-		written, reversed held
+		written, reversed foldedMember
 		want              bool
 	}{
 		"nothing differs":                   {says(tied, "obj", untied, "copy"), says(tied, "obj", untied, "copy"), false},
@@ -554,7 +555,7 @@ func TestCascaded_NeedsADeclarationATieDecidedToDiffer(t *testing.T) {
 		"a tied one written in one order":   {says(tied, "obj", untied, "copy"), says(untied, "copy"), true},
 		"an untied one written in one only": {says(tied, "obj"), says(tied, "list", untied, "copy"), false},
 	} {
-		assert.Equal(t, tc.want, cascaded(tc.written, tc.reversed, members, seqs), name)
+		assert.Equal(t, tc.want, explainedByConflictCascade(tc.written, tc.reversed, members, seqs), name)
 	}
 }
 
@@ -696,25 +697,25 @@ func kindOf(kind string) map[string]any {
 func refTo(name string) map[string]any { return map[string]any{"$ref": "#/components/schemas/" + name} }
 
 // TestStatedAlone_LeavesOutWhatAnotherTieReaches pins which tied members keep
-// their docs compared: one a stated tie decided and nothing else reaches. A
-// member overriding a declaration a tie decided follows that tie too, and a
+// their docs compared: one a direct conflict decided and nothing else reaches.
+// A member overriding a declaration a tie decided follows that tie too, and a
 // document that did not compile removes none.
 func TestStatedAlone_LeavesOutWhatAnotherTieReaches(t *testing.T) {
 	t.Parallel()
-	stated := []string{"property/M/p", "property/Q/q"}
+	candidates := []string{"property/M/p", "property/Q/q"}
 	for name, tc := range map[string]struct {
 		tied []string
 		doc  *ir.Document
 		want []string
 	}{
-		"nothing else":                    {tied: stated, doc: settledDoc(), want: stated},
+		"nothing else":                    {tied: candidates, doc: settledDoc(), want: candidates},
 		"one overrides a tied member":     {tied: []string{"property/AB/p", "property/M/p", "property/Q/q"}, doc: settledDoc(), want: []string{"property/Q/q"}},
-		"a document that did not compile": {tied: []string{"property/AB/p", "property/M/p", "property/Q/q"}, want: stated},
+		"a document that did not compile": {tied: []string{"property/AB/p", "property/M/p", "property/Q/q"}, want: candidates},
 	} {
-		assert.Equal(t, tc.want, statedAlone(stated, tc.tied, tc.doc, nil), name)
+		assert.Equal(t, tc.want, uninheritedConflictMembers(candidates, tc.tied, tc.doc, nil), name)
 	}
-	assert.Empty(t, statedAlone(nil, nil, settledDoc(), nil))
-	assert.Equal(t, []string{"property/M/p", "property/Q/q"}, stated, "the members handed in are left as they were")
+	assert.Empty(t, uninheritedConflictMembers(nil, nil, settledDoc(), nil))
+	assert.Equal(t, []string{"property/M/p", "property/Q/q"}, candidates, "the members handed in are left as they were")
 }
 
 // TestDiagnosticKey_ReadsWhatElseADiagnosticConcerns pins that both order

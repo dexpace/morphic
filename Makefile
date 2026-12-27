@@ -5,13 +5,14 @@
 # rather than by two lists that agree until somebody edits one. Add a check here,
 # then a step that calls it to one of the jobs.
 #
-#   make            the whole gate, one check at a time
-#   make coverage   the suite once, at exactly 100% coverage
-#   make race       the suite under the race detector, as the nightly job runs it
-#   make cases      every schema case through the case oracles, as the nightly job runs it
-#   make interrupted  every interrupted write, as the nightly job runs it
-#   make bench      benchmark timings (the gate only smoke-runs them)
-#   make fuzz FUZZTIME=5m    a longer search than the gate's
+#   make                      the whole gate, one check at a time
+#   make test                 the Go test suite without the coverage gate
+#   make coverage             the suite once, at exactly 100% coverage (the gate)
+#   make race                 the suite under the race detector, as the nightly job runs it
+#   make test-openapi-cases   every schema case through the case oracles, as the nightly job runs it
+#   make test-crash-recovery  every interrupted write, as the nightly job runs it
+#   make bench                benchmark timings (the gate only smoke-runs them)
+#   make fuzz FUZZTIME=5m     a longer search than the gate's
 
 GO ?= go
 
@@ -31,9 +32,9 @@ GO ?= go
 # rawDivergences that pin an encoding/json escape (#431); rewriting pathfold's
 # records on macOS where the release moves Unicode, which no CI runner can
 # sweep and which takes about two minutes; and setting any count of
-# internal/archtest's callShapeBaseline that the new SSA build moves, saying why
-# (#1478). Bump them together or the gate fails on something other than the
-# change under test.
+# internal/archtest's unimportedCallBaseline that the new SSA build moves,
+# saying why (#1478). Bump them together or the gate fails on something other
+# than the change under test.
 GO_VERSION := $(shell sed -n 's/^go //p' go.mod)
 ifeq ($(GO_VERSION),)
 $(error no go directive found in go.mod; the toolchain pin has nothing to read)
@@ -88,10 +89,10 @@ FUZZTIME ?= 5s
 # `go test ./...` over the same tree. CI runs them on two machines instead.
 .NOTPARALLEL:
 
-.PHONY: gate fmt vet lint lint-planted check-lint-version build coverage race \
-	cases interrupted fuzz bench bench-smoke print-lint-version print-go-version
+.PHONY: gate fmt vet lint lint-selftest check-lint-version build test coverage race \
+	test-openapi-cases test-crash-recovery fuzz bench bench-smoke print-lint-version print-go-version
 
-gate: fmt vet lint lint-planted build coverage fuzz bench-smoke
+gate: fmt vet lint lint-selftest build coverage fuzz bench-smoke
 
 fmt:
 	@unformatted="$$(gofmt -l $$(git ls-files '*.go'))"; \
@@ -115,7 +116,7 @@ lint: check-lint-version
 # The rules in .golangci.yml that a clean tree cannot prove, held to the findings
 # planted for them; scripts/lint-planted.sh says how. In CI it runs after the
 # lint action, which leaves its golangci-lint on PATH for the steps after it.
-lint-planted: check-lint-version
+lint-selftest: check-lint-version
 	./scripts/lint-planted.sh
 
 # CI builds the pinned release with go.mod's toolchain, through
@@ -136,6 +137,11 @@ check-lint-version:
 
 build:
 	$(GO) build ./...
+
+# Convenience target for local iteration without the coverage gate. `make coverage`
+# (invoked by `make gate`) is the gate enforcing 100.0% statement coverage.
+test:
+	$(GO) test ./...
 
 # The suite runs once, and cmd/morphic-covergate judges its profile statement by
 # statement; its doc says why go test's percentage is not enough. The race
@@ -207,7 +213,7 @@ race: build
 # ./internal/harness/openapicases). It fails on a finding no record explains, or
 # a line of testdata/full naming none, one test log line each; -full -update
 # rewrites testdata/full.
-cases:
+test-openapi-cases:
 	$(GO) test ./internal/harness/openapicases -run 'TestFull_' -full -count=1 -timeout 40m
 
 # Every sequence of interrupted writes over the model's scenarios: each run cut
@@ -218,7 +224,7 @@ cases:
 # disk sweep that skips, as it does without -full, fails it too. tee writes the
 # output to stderr as it comes, so a run stopped short has said how far it got,
 # and hands it on to be judged.
-interrupted:
+test-crash-recovery:
 	@out="$$({ $(GO) test ./engine/filesync -run 'TestInterrupted_' -full -count=1 -timeout 15m -v 2>&1 || \
 		echo "interrupted: go test failed"; } | tee -a /dev/stderr)"; \
 	if printf '%s\n' "$$out" | grep -q '^interrupted: '; then exit 1; fi; \

@@ -41,7 +41,7 @@ func TestConformance_EveryRegisteredFormatIsHeldToItsColumn(t *testing.T) {
 			require.Len(t, at, 1, "engine.New registers a compiler for %q, so ir-spec-matrix.md needs exactly "+
 				"one format column whose header ends in `%s` as its one code span, and has %d", format, format, len(at))
 			text, specs := readCorpus(t, format)
-			for _, p := range witnessProblems(matrix, at[0], format, text, specs) {
+			for _, p := range validateCoverageManifest(matrix, at[0], format, text, specs) {
 				t.Error(p)
 			}
 		})

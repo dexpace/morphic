@@ -59,7 +59,7 @@ func TestUpgradeReport_CostIsLinearInTheDepth(t *testing.T) {
 	for i, depth := range sizes {
 		counts[i] = reportBytes(t, strings.Repeat(`{"a":`, depth)+"1"+strings.Repeat("}", depth))
 	}
-	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+	costtest.AssertLinearScaling(t, sizes, counts, "bytes allocated")
 }
 
 // TestUpgradeReport_CostIsLinearInTheDepthWithAMovedDefault holds the bytes
@@ -75,7 +75,7 @@ func TestUpgradeReport_CostIsLinearInTheDepthWithAMovedDefault(t *testing.T) {
 		open, closeBraces := strings.Repeat(`{"a":`, depth), strings.Repeat("}", depth)
 		counts[i] = reportBytesBetween(t, open+"1"+closeBraces, open+"2"+closeBraces, 1)
 	}
-	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+	costtest.AssertLinearScaling(t, sizes, counts, "bytes allocated")
 }
 
 // TestUpgradeReport_CostIsLinearInWidthAndDepthTogether holds the bytes the
@@ -95,7 +95,7 @@ func TestUpgradeReport_CostIsLinearInWidthAndDepthTogether(t *testing.T) {
 		}
 		counts[i] = reportBytes(t, strings.Repeat(`{"leaf":1,"a":`, size)+"{"+strings.Join(leaves, ",")+"}"+strings.Repeat("}", size))
 	}
-	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+	costtest.AssertLinearScaling(t, sizes, counts, "bytes allocated")
 }
 
 // TestUpgradeReport_CostIsLinearInWidthAndDepthWithMovedDefaults holds the
@@ -121,7 +121,7 @@ func TestUpgradeReport_CostIsLinearInWidthAndDepthWithMovedDefaults(t *testing.T
 		afterRaw := strings.Repeat(`{"leaf":2,"a":`, size) + "{" + strings.Join(afterLeaves, ",") + "}" + closing
 		counts[i] = reportBytesBetween(t, beforeRaw, afterRaw, 2*size)
 	}
-	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+	costtest.AssertLinearScaling(t, sizes, counts, "bytes allocated")
 }
 
 // TestUpgradeReport_CostIsLinearUnderALongAncestorKey holds the bytes the
@@ -147,7 +147,7 @@ func TestUpgradeReport_CostIsLinearUnderALongAncestorKey(t *testing.T) {
 		afterRaw := `{"` + ancestor + `":{` + strings.Join(afterLeaves, ",") + `}}`
 		counts[i] = reportBytesBetween(t, beforeRaw, afterRaw, size)
 	}
-	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+	costtest.AssertLinearScaling(t, sizes, counts, "bytes allocated")
 }
 
 // TestPointerTail_IsBoundedHoweverLongThePointer holds the end of a pointer a

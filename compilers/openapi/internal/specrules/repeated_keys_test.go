@@ -103,5 +103,5 @@ func TestCheckRepeatedKeys_ReportsNothingOnceTheContextIsDone(t *testing.T) {
 
 	partway := &ctxtest.Countdown{Context: t.Context(), Left: 1}
 	assert.Empty(t, specrules.CheckRepeatedKeys(partway, &root, "3.1.0", specrules.Options{}))
-	assert.True(t, partway.Refused(), "the walk was cut by the context")
+	assert.True(t, partway.Canceled(), "the walk was cut by the context")
 }

@@ -27,25 +27,25 @@ const maxSpellingDepth = 2 * maxReverseDepth
 // spelled holds the case at, which writes doc, to the partner spelling it must
 // equal: both compiled, each folded and encoded, every string of each relocated
 // to the partner's coordinates, and the diagnostics compared as a multiset once
-// the reports the spelling states are taken out. A difference is
+// the expected diagnostics are taken out. A difference is
 // OutcomeSpellingDependent, its Detail's first line naming where they differ.
-// Neither side compiling is a decline its record lists (listed): two refusals
+// Neither side compiling is a skip its baseline lists (listed): two refusals
 // compare alike whatever the case says. A compile's error, a document that
 // does not encode and a partner the product writes nothing for are faults, and
 // a panic.
-func spelled(ctx context.Context, shardValue *shard, at []int, doc CaseDocument) Verdict {
-	eq := doc.Equal
+func spelled(ctx context.Context, cache *shard, at []int, doc CaseDocument) OracleResult {
+	eq := doc.Equivalence
 	if eq == nil {
-		return declined(OracleSpelling, DeclineNoPartner)
+		return skipped(OracleSpelling, SkipNoPartner)
 	}
 	if eq.Relocate == nil || eq.Rule == "" {
 		panic(fmt.Sprintf("harness: case %v names a partner with no relocation or no rule", at))
 	}
-	mine, ok := shardValue.compile(ctx, at)
+	mine, ok := cache.compile(ctx, at)
 	if !ok {
 		panic(fmt.Sprintf("harness: case %v writes nothing to compile", at))
 	}
-	theirs, ok := shardValue.compile(ctx, eq.To)
+	theirs, ok := cache.compile(ctx, eq.To)
 	if !ok {
 		panic(fmt.Sprintf("harness: case %v names the partner %v, which writes nothing", at, eq.To))
 	}
@@ -53,10 +53,10 @@ func spelled(ctx context.Context, shardValue *shard, at []int, doc CaseDocument)
 		panic(fmt.Sprintf("harness: compile case %v or its partner: %v", at, err))
 	}
 	if mine.uncompiled() && theirs.uncompiled() {
-		return declined(OracleSpelling, DeclineErrorDiagnostic)
+		return skipped(OracleSpelling, SkipErrorDiagnostic)
 	}
 	if refused := oneSideRefused(mine.doc, theirs.doc); refused != "" {
-		return found(OracleSpelling, refused+"\n"+eq.Rule)
+		return failed(OracleSpelling, refused+"\n"+eq.Rule)
 	}
 
 	a, b, why, err := comparableSides(mine.doc, theirs.doc, eq.Relocate)
@@ -64,12 +64,12 @@ func spelled(ctx context.Context, shardValue *shard, at []int, doc CaseDocument)
 		panic(fmt.Sprintf("harness: encode case %v or its partner: %v", at, err))
 	}
 	if why != "" {
-		return declined(OracleSpelling, why)
+		return skipped(OracleSpelling, why)
 	}
 	diags, lost := comparableDiagnostics(mine.diags, theirs.diags, eq)
-	if what := differsIn(a, b, diags, lost); what != "" {
-		partner, _ := shardValue.cases.Write(slices.Clone(eq.To))
-		return found(OracleSpelling, spellingDetail(what, eq.Rule, a, b, diags, doc, partner))
+	if sig := differsIn(a, b, diags, lost); sig != "" {
+		partner, _ := cache.cases.Write(slices.Clone(eq.To))
+		return failed(OracleSpelling, spellingDetail(sig, eq.Rule, a, b, diags, doc, partner))
 	}
 	return passed(OracleSpelling)
 }
@@ -88,16 +88,16 @@ func oneSideRefused(mine, theirs *ir.Document) string {
 }
 
 // errTreeTooDeep says an encoded document nests past maxSpellingDepth, which
-// the oracle declines as DeclineTooDeep.
+// the oracle skips as SkipTooDeep.
 var errTreeTooDeep = errors.New("encoded document nests too deep")
 
 // errCollides says two names of one object read alike once relocated, which
-// the oracle declines as DeclineRelocationCollides.
+// the oracle skips as SkipRelocationCollides.
 var errCollides = errors.New("two names of one object relocate to one")
 
 // comparableSides returns each document folded, encoded and relocated as a
 // decoded tree, why the two cannot be compared, or the error that stopped one.
-func comparableSides(mine, theirs *ir.Document, relocate func(string) string) (any, any, Decline, error) {
+func comparableSides(mine, theirs *ir.Document, relocate func(string) string) (any, any, SkipReason, error) {
 	a, why, err := comparableSide(mine, relocate)
 	if why != "" || err != nil {
 		return nil, nil, why, err
@@ -107,7 +107,7 @@ func comparableSides(mine, theirs *ir.Document, relocate func(string) string) (a
 }
 
 // comparableSide is one side of comparableSides.
-func comparableSide(doc *ir.Document, relocate func(string) string) (any, Decline, error) {
+func comparableSide(doc *ir.Document, relocate func(string) string) (any, SkipReason, error) {
 	own, more := folded(doc)
 	encoded, err := encodeComparable(own, sortedArray, more)
 	if err != nil {
@@ -119,13 +119,13 @@ func comparableSide(doc *ir.Document, relocate func(string) string) (any, Declin
 // relocatedSide is encoded read as relocatedTree reads it, and why it cannot
 // be compared: two names of one object relocating to one, or a tree nesting
 // too deep.
-func relocatedSide(encoded []byte, relocate func(string) string) (any, Decline, error) {
+func relocatedSide(encoded []byte, relocate func(string) string) (any, SkipReason, error) {
 	tree, err := relocatedTree(encoded, relocate)
 	switch {
 	case errors.Is(err, errCollides):
-		return nil, DeclineRelocationCollides, nil
+		return nil, SkipRelocationCollides, nil
 	case errors.Is(err, errTreeTooDeep):
-		return nil, DeclineTooDeep, nil
+		return nil, SkipTooDeep, nil
 	default:
 		return tree, "", err
 	}
@@ -199,25 +199,25 @@ func readObject(dec *jsontext.Decoder, relocate func(string) string, depth int) 
 type diagnosed struct{ mine, theirs []string }
 
 // comparableDiagnostics returns the two sides' diagnostics to compare, and
-// each report eq states that its side does not hold.
-func comparableDiagnostics(mine, theirs []ir.Diagnostic, eq *Equal) (diagnosed, []string) {
-	mine, lostMine := takeOut(mine, eq.Stated)
-	theirs, lostTheirs := takeOut(theirs, eq.Replaced)
+// each expected diagnostic that its side does not hold.
+func comparableDiagnostics(mine, theirs []ir.Diagnostic, eq *EquivalenceSpec) (diagnosed, []string) {
+	mine, lostMine := takeOut(mine, eq.ExpectedDiagnostics)
+	theirs, lostTheirs := takeOut(theirs, eq.ReplacedDiagnostics)
 	return diagnosed{mine: relocatedSet(mine, eq.Relocate), theirs: relocatedSet(theirs, eq.Relocate)},
 		append(lostMine, lostTheirs...)
 }
 
-// takeOut returns diags less one report per stated, and each stated report
-// diags does not hold, as "stated:<code>".
-func takeOut(diags []ir.Diagnostic, stated []Stated) ([]ir.Diagnostic, []string) {
+// takeOut returns diags less one report per expected diagnostic, and each
+// expected diagnostic diags does not hold, as "stated:<code>".
+func takeOut(diags []ir.Diagnostic, expected []ExpectedDiagnostic) ([]ir.Diagnostic, []string) {
 	left := slices.Clone(diags)
 	var lost []string
-	for _, st := range stated {
+	for _, exp := range expected {
 		i := slices.IndexFunc(left, func(diagnostic ir.Diagnostic) bool {
-			return diagnostic.Severity == st.Severity && diagnostic.Code == st.Code && diagnostic.Provenance.Pointer == st.Pointer
+			return diagnostic.Severity == exp.Severity && diagnostic.Code == exp.Code && diagnostic.Provenance.Pointer == exp.Pointer
 		})
 		if i < 0 {
-			lost = append(lost, "stated:"+st.Code)
+			lost = append(lost, "stated:"+exp.Code)
 			continue
 		}
 		left = slices.Delete(left, i, i+1)
@@ -238,8 +238,8 @@ func relocatedSet(diags []ir.Diagnostic, relocate func(string) string) []string 
 
 // differsIn is the signature of how two spellings differ, empty when they do
 // not: the places their documents differ (signature), each code whose reports
-// differ as "diagnostics:<code>", and each stated report a side lacks, sorted
-// and joined by ",".
+// differ as "diagnostics:<code>", and each expected diagnostic a side lacks,
+// sorted and joined by ",".
 func differsIn(a, b any, diags diagnosed, lost []string) string {
 	places := map[string]bool{}
 	signature(a, b, "", places, 0)
@@ -255,8 +255,8 @@ func differsIn(a, b any, diags diagnosed, lost []string) string {
 // signature records in places each place a and b differ, by the member names
 // leading to it from at: an array index is left out, and so is a member whose
 // value names itself as its id. A member or element one side lacks is walked
-// on the side holding it, so its places name what it holds: a record line or a
-// part then explains only those, not whatever else comes to differ there.
+// on the side holding it, so its places name what it holds: a baseline line or
+// a part then explains only those, not whatever else comes to differ there.
 func signature(a, b any, at string, places map[string]bool, depth int) {
 	if depth > maxSpellingDepth {
 		places[at+"…"] = true
@@ -315,7 +315,7 @@ func memberPlace(at, name string, a, b any) string {
 
 // differingCodes returns, sorted, each code whose reports differ between the
 // two sides.
-func differingCodes(diagnosedValue diagnosed) []string {
+func differingCodes(comparison diagnosed) []string {
 	// A key is diagnosticKey's: the severity, then the code, each ended by a NUL.
 	byCode := func(set []string) map[string][]string {
 		out := map[string][]string{}
@@ -326,7 +326,7 @@ func differingCodes(diagnosedValue diagnosed) []string {
 		}
 		return out
 	}
-	mine, theirs := byCode(diagnosedValue.mine), byCode(diagnosedValue.theirs)
+	mine, theirs := byCode(comparison.mine), byCode(comparison.theirs)
 	var codes []string
 	for _, code := range slices.Sorted(maps.Keys(union(mine, theirs))) {
 		if !slices.Equal(mine[code], theirs[code]) {
@@ -338,9 +338,9 @@ func differingCodes(diagnosedValue diagnosed) []string {
 
 // spellingDetail is a finding's Detail: what differs, the rule, the two
 // documents' and diagnostics' difference, and both sources.
-func spellingDetail(what, rule string, a, b any, diags diagnosed, mine, partner CaseDocument) string {
+func spellingDetail(sig, rule string, a, b any, diags diagnosed, mine, partner CaseDocument) string {
 	var out strings.Builder
-	out.WriteString(what + "\n" + rule + "\n")
+	out.WriteString(sig + "\n" + rule + "\n")
 	out.WriteString(lineDifference(indented(b), indented(a)))
 	out.WriteString(lineDifference(diags.theirs, diags.mine))
 	for _, caseDocument := range []CaseDocument{mine, partner} {
@@ -355,8 +355,8 @@ func spellingDetail(what, rule string, a, b any, diags diagnosed, mine, partner 
 // saying why it does not encode, as one a relocation made invalid UTF-8.
 func indented(tree any) []string {
 	b, err := json.Marshal(tree, json.Deterministic(true), jsontext.WithIndent("  "),
-		json.WithMarshalers(json.MarshalToFunc(func(enc *jsontext.Encoder, numberValue number) error {
-			return enc.WriteValue(jsontext.Value(numberValue))
+		json.WithMarshalers(json.MarshalToFunc(func(enc *jsontext.Encoder, token number) error {
+			return enc.WriteValue(jsontext.Value(token))
 		})))
 	if err != nil {
 		return []string{"does not encode: " + err.Error()}

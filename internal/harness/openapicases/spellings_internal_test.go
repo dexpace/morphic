@@ -87,9 +87,9 @@ func TestRelocation_ReadsAnEntryDistributedKeyAsItsEntry(t *testing.T) {
 }
 
 // caseAt returns the coordinates of the case naming each axis's value by name.
-func caseAt(t *testing.T, casesValue cases, names ...string) []int {
+func caseAt(t *testing.T, suite cases, names ...string) []int {
 	t.Helper()
-	axes := casesValue.Axes()
+	axes := suite.Axes()
 	out := make([]int, len(axes))
 	for k, a := range axes {
 		out[k] = slices.IndexFunc(a.Values, func(value harness.Value) bool { return value.Name == names[k] })
@@ -101,10 +101,10 @@ func caseAt(t *testing.T, casesValue cases, names ...string) []int {
 // TestWrite_EachSpellingNamesItsPartner pins the spellings a case writes and
 // the partner each names: what stays beside the use, what no spelling but
 // inline writes, an entry saying nothing, a 3.0 nullable: true the policy reads
-// apart in two spellings, and the reports a 3.0 use states, a nullable:
+// apart in two spellings, and the reports a 3.0 use expects, a nullable:
 // true's beside the allOf only where no type is written with it.
 func TestWrite_EachSpellingNamesItsPartner(t *testing.T) {
-	casesValue := New().(cases)
+	suite := New().(cases)
 	for _, tc := range []struct {
 		at      []string
 		written bool
@@ -138,47 +138,47 @@ func TestWrite_EachSpellingNamesItsPartner(t *testing.T) {
 		{[]string{"3.0.3", "string", "nullable", "targetType", "items", "entry"}, true, wrap},
 		{[]string{"3.0.3", "string", "nullable~", "targetType", "items", "besideEntry"}, true, entry},
 	} {
-		doc, ok := casesValue.Write(caseAt(t, casesValue, tc.at...))
+		doc, ok := suite.Write(caseAt(t, suite, tc.at...))
 		require.Equal(t, tc.written, ok, "%v", tc.at)
 		if tc.partner == "" {
-			assert.Nil(t, doc.Equal, "%v", tc.at)
+			assert.Nil(t, doc.Equivalence, "%v", tc.at)
 			continue
 		}
-		require.NotNil(t, doc.Equal, "%v", tc.at)
-		assert.Equal(t, tc.partner, casesValue.spellings[doc.Equal.To[5]], "%v", tc.at)
+		require.NotNil(t, doc.Equivalence, "%v", tc.at)
+		assert.Equal(t, tc.partner, suite.spellings[doc.Equivalence.To[5]], "%v", tc.at)
 	}
 
-	eq := func(names ...string) *harness.Equal {
-		doc, ok := casesValue.Write(caseAt(t, casesValue, names...))
+	eq := func(names ...string) *harness.EquivalenceSpec {
+		doc, ok := suite.Write(caseAt(t, suite, names...))
 		require.True(t, ok)
-		require.NotNil(t, doc.Equal)
-		return doc.Equal
+		require.NotNil(t, doc.Equivalence)
+		return doc.Equivalence
 	}
-	warning := func(code, pointer string) harness.Stated {
-		return harness.Stated{Severity: ir.SeverityWarning, Code: code, Pointer: jsontext.Pointer(pointer)}
+	warning := func(code, pointer string) harness.ExpectedDiagnostic {
+		return harness.ExpectedDiagnostic{Severity: ir.SeverityWarning, Code: code, Pointer: jsontext.Pointer(pointer)}
 	}
 	item := "/components/schemas/C/items"
-	assert.Equal(t, []harness.Stated{warning("openapi/later-version-construct", item+"/maximum"),
+	assert.Equal(t, []harness.ExpectedDiagnostic{warning("openapi/later-version-construct", item+"/maximum"),
 		warning("openapi/later-version-construct", item+"/exclusiveMaximum")},
-		eq("3.0.3", "integer", "exclusiveMaximum", "none", "items", "beside").Stated)
+		eq("3.0.3", "integer", "exclusiveMaximum", "none", "items", "beside").ExpectedDiagnostics)
 	nullable := eq("3.0.3", "string", "nullable", "none", "items", "beside")
-	assert.Equal(t, []harness.Stated{warning("openapi/validation/no-effect", item+"/nullable")}, nullable.Replaced)
-	assert.Empty(t, eq("3.0.3", "string", "nullable~", "none", "items", "beside").Replaced, "nullable: false draws none")
+	assert.Equal(t, []harness.ExpectedDiagnostic{warning("openapi/validation/no-effect", item+"/nullable")}, nullable.ReplacedDiagnostics)
+	assert.Empty(t, eq("3.0.3", "string", "nullable~", "none", "items", "beside").ReplacedDiagnostics, "nullable: false draws none")
 	typed := eq("3.0.3", "string", "nullable", "targetType", "items", "beside")
-	assert.Equal(t, []harness.Stated{warning("openapi/later-version-construct", item+"/nullable"),
-		warning("openapi/later-version-construct", item+"/type")}, typed.Stated)
-	assert.Empty(t, typed.Replaced, "a type beside nullable: true gives it its effect")
-	assert.Empty(t, eq("3.0.3", "union", "type", "nullable", "items", "beside").Replaced, "nor is the type the second")
-	assert.Equal(t, []harness.Stated{warning("openapi/later-version-construct", item+"/title"),
+	assert.Equal(t, []harness.ExpectedDiagnostic{warning("openapi/later-version-construct", item+"/nullable"),
+		warning("openapi/later-version-construct", item+"/type")}, typed.ExpectedDiagnostics)
+	assert.Empty(t, typed.ReplacedDiagnostics, "a type beside nullable: true gives it its effect")
+	assert.Empty(t, eq("3.0.3", "union", "type", "nullable", "items", "beside").ReplacedDiagnostics, "nor is the type the second")
+	assert.Equal(t, []harness.ExpectedDiagnostic{warning("openapi/later-version-construct", item+"/title"),
 		warning("openapi/later-version-construct", item+"/allOf")},
-		eq("3.0.3", "string", "title", "secondRef", "items", "beside").Stated, "a second $ref is an allOf beside it")
+		eq("3.0.3", "string", "title", "secondRef", "items", "beside").ExpectedDiagnostics, "a second $ref is an allOf beside it")
 	onEntry := eq("3.0.3", "string", "nullable", "secondRef", "items", "besideEntry")
-	assert.Equal(t, []harness.Stated{warning("openapi/later-version-construct", item+"/allOf/0/nullable")}, onEntry.Stated,
+	assert.Equal(t, []harness.ExpectedDiagnostic{warning("openapi/later-version-construct", item+"/allOf/0/nullable")}, onEntry.ExpectedDiagnostics,
 		"beside the $ref on its entry, and the second $ref an entry after it")
-	assert.Equal(t, []harness.Stated{warning("openapi/validation/no-effect", item+"/allOf/2/nullable")},
-		onEntry.Replaced, "where the entry spelling writes it, after both references")
-	assert.Empty(t, eq("3.1.0", "string", "minLength", "none", "items", "besideEntry").Stated, "3.1 admits it")
-	assert.Empty(t, eq("3.1.0", "string", "minLength", "none", "items", "beside").Stated)
+	assert.Equal(t, []harness.ExpectedDiagnostic{warning("openapi/validation/no-effect", item+"/allOf/2/nullable")},
+		onEntry.ReplacedDiagnostics, "where the entry spelling writes it, after both references")
+	assert.Empty(t, eq("3.1.0", "string", "minLength", "none", "items", "besideEntry").ExpectedDiagnostics, "3.1 admits it")
+	assert.Empty(t, eq("3.1.0", "string", "minLength", "none", "items", "beside").ExpectedDiagnostics)
 	assert.Equal(t, "docs/compilers/openapi.md#ref-use-site", nullable.Rule)
 }
 
@@ -189,7 +189,7 @@ func TestSpell_RefusesAUseWritingAKeyTwice(t *testing.T) {
 	_, ok = spell(besideEntry, ref, object{{"$ref", "#/components/schemas/RefString"}}, nil)
 	assert.False(t, ok, "the entry would write $ref twice")
 	_, ok = spell(inline, ref, nil, nil)
-	assert.False(t, ok, "inline writes the rest, no use")
+	assert.False(t, ok, "inline writes baseSchema, no use")
 	use, ok := spell(nested, ref, object{{"title", "T"}}, nil)
 	require.True(t, ok)
 	got, err := encode(use)
@@ -201,37 +201,38 @@ func TestSpell_RefusesAUseWritingAKeyTwice(t *testing.T) {
 // since a group's target is named by $ref alone, and each other one naming its
 // partner, its uses relocated beneath the carriers the position writes.
 func TestGroups_EachSpellingNamesItsPartner(t *testing.T) {
-	groupCasesValue := Groups().(groupCases)
-	require.NotContains(t, groupCasesValue.spellings, inline)
+	groupSuite := Groups().(groupCases)
+	require.NotContains(t, groupSuite.spellings, inline)
 	want := map[string]string{"property": "/components/schemas/C/properties/",
 		"parameter": "/paths/~1c/get/parameters/", "header": "/paths/~1c/get/responses/200/headers/"}
-	for i, position := range groupCasesValue.positions {
-		assert.Equal(t, want[position.name], carriersOf(position), position.name)
-		for k, s := range groupCasesValue.spellings {
-			doc, ok := groupCasesValue.Write([]int{0, 0, i, k})
-			require.True(t, ok, "%s %s", position.name, s)
+	for i, casePosition := range groupSuite.positions {
+		assert.Equal(t, want[casePosition.name], carriersOf(casePosition), casePosition.name)
+		for k, s := range groupSuite.spellings {
+			doc, ok := groupSuite.Write([]int{0, 0, i, k})
+			require.True(t, ok, "%s %s", casePosition.name, s)
 			partner, _, named := partnerOf(s)
 			if !named {
-				assert.Nil(t, doc.Equal, s)
+				assert.Nil(t, doc.Equivalence, s)
 				continue
 			}
-			require.NotNil(t, doc.Equal, s)
-			assert.Equal(t, partner, groupCasesValue.spellings[doc.Equal.To[3]])
-			assert.Equal(t, want[position.name]+"t0", doc.Equal.Relocate(want[position.name]+"t0/allOf/1"), "%s %s", position.name, s)
+			require.NotNil(t, doc.Equivalence, s)
+			assert.Equal(t, partner, groupSuite.spellings[doc.Equivalence.To[3]])
+			assert.Equal(t, want[casePosition.name]+"t0", doc.Equivalence.Relocate(want[casePosition.name]+"t0/allOf/1"), "%s %s", casePosition.name, s)
 		}
 	}
-	_, ok := groupCasesValue.Write([]int{0, 0, 0, len(groupCasesValue.spellings)})
+	_, ok := groupSuite.Write([]int{0, 0, 0, len(groupSuite.spellings)})
 	assert.False(t, ok)
-	groupCasesValue.spellings = append(groupCasesValue.spellings, inline)
-	_, ok = groupCasesValue.Write([]int{0, 0, 0, len(groupCasesValue.spellings) - 1})
+	groupSuite.spellings = append(groupSuite.spellings, inline)
+	_, ok = groupSuite.Write([]int{0, 0, 0, len(groupSuite.spellings) - 1})
 	assert.False(t, ok, "a spelling writing no use of a group's target writes nothing")
 }
 
-// TestSpellings_ARestSplitAcrossEntriesIsWrittenThreeWays pins the three rest-split
-// spellings of a typed target: keyword on an entry, both on entries, and kind
-// on an entry, and that none is written for the union target or for none.
+// TestSpellings_ARestSplitAcrossEntriesIsWrittenThreeWays pins the three
+// inline allOf-split spellings of a typed target: keyword on an entry, both on
+// entries, and kind on an entry, and that none is written for the union target
+// or for none.
 func TestSpellings_ARestSplitAcrossEntriesIsWrittenThreeWays(t *testing.T) {
-	casesValue, ok := New().(cases)
+	suite, ok := New().(cases)
 	require.True(t, ok)
 	for _, tc := range []struct {
 		name string
@@ -268,7 +269,7 @@ func TestSpellings_ARestSplitAcrossEntriesIsWrittenThreeWays(t *testing.T) {
 		{"3.1.0/string/none/none/component/kindOnEntry", ""},
 		{"3.1.0/string/title/typeNull/component/keywordOnEntry", ""},
 	} {
-		doc, writes := casesValue.Write(caseAt(t, casesValue, strings.Split(tc.name, "/")...))
+		doc, writes := suite.Write(caseAt(t, suite, strings.Split(tc.name, "/")...))
 		if tc.want == "" {
 			assert.False(t, writes, tc.name)
 			continue
@@ -287,8 +288,8 @@ func TestSpellings_ARestSplitAcrossEntriesIsWrittenThreeWays(t *testing.T) {
 	}
 }
 
-// TestPartnerOf_EachSplitSpellingNamesItsPartner holds the partner and
-// rule of every rest-split and apart spelling.
+// TestPartnerOf_EachSplitSpellingNamesItsPartner holds the partner and rule of
+// every inline allOf-split and split-constructs spelling.
 func TestPartnerOf_EachSplitSpellingNamesItsPartner(t *testing.T) {
 	for _, tc := range []struct {
 		spelling, partner, rule string
@@ -340,22 +341,22 @@ func TestGroupAnchorKeywords_MatchesVersionAndRejectsUnknown(t *testing.T) {
 // (docs/compilers/openapi.md#allof-classification).
 func TestWrite_TwoSpellingsDifferInTheUseAlone(t *testing.T) {
 	t.Parallel()
-	casesValue, ok := New().(cases)
+	suite, ok := New().(cases)
 	require.True(t, ok)
-	each, err := harness.Each(casesValue)
+	each, err := harness.Each(suite)
 	require.NoError(t, err)
-	axes := casesValue.Axes()
+	axes := suite.Axes()
 	var pairs int
 	var differ []string
 	for _, at := range each {
-		if casesValue.positions[at[4]].name != "component" {
+		if suite.positions[at[4]].name != "component" {
 			continue
 		}
-		doc, ok := casesValue.Write(at)
-		if !ok || doc.Equal == nil {
+		doc, ok := suite.Write(at)
+		if !ok || doc.Equivalence == nil {
 			continue
 		}
-		partner, ok := casesValue.Write(doc.Equal.To)
+		partner, ok := suite.Write(doc.Equivalence.To)
 		require.True(t, ok, "%v", at)
 		pairs++
 		if diff := gocmp.Diff(useOf(t, partner), useOf(t, doc)); diff != "" {

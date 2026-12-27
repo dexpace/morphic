@@ -23,10 +23,10 @@ const irPath = "github.com/dexpace/morphic/ir"
 const maxTypeChain = 16
 
 // loadedPackages are the ir package and this package's own production sources,
-// each type-checked on its own, once. Index 0 is ir: LoadEach sorts by import
+// each type-checked on its own, once. Index 0 is ir: LoadIsolated sorts by import
 // path.
 var loadedPackages = sync.OnceValues(func() ([]*decls.Package, error) {
-	pkgs, err := decls.LoadEach(irPath, irPath+"/irverify")
+	pkgs, err := decls.LoadIsolated(irPath, irPath+"/irverify")
 	if err != nil {
 		return nil, err
 	}

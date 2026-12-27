@@ -18,7 +18,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/internal/keydoc"
+	"github.com/dexpace/morphic/internal/repodoc"
+	"github.com/dexpace/morphic/internal/specdoc"
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
@@ -106,7 +107,7 @@ func TestDocuments_NameOnlyTestsThatExist(t *testing.T) {
 }
 
 // testNameProblems reports each test a Markdown document in the
-// keydoc.DocumentTrees under root names that declared lacks, and counts the
+// repodoc.TrackedTrees under root names that declared lacks, and counts the
 // names it read. A span naming a family by its prefix, `TestLoweringSpec` for
 // the TestLoweringSpec_ tests, names a test when declaredIn finds one in that
 // family. It reads a name only in one line's span, as the span whole or in a go
@@ -116,7 +117,7 @@ func testNameProblems(root string, declared map[string]map[string]bool) ([]strin
 	var problems []string
 	named := 0
 	visit := func(path string) error {
-		relativePath := keydoc.Rel(root, path)
+		relativePath := repodoc.Rel(root, path)
 		if filepath.Ext(path) != ".md" || slices.Contains(strings.Split(relativePath, "/"), "testdata") {
 			return nil
 		}
@@ -128,7 +129,7 @@ func testNameProblems(root string, declared map[string]map[string]bool) ([]strin
 		problems, named = append(problems, found...), named+read
 		return nil
 	}
-	if err := keydoc.WalkDocuments(root, visit); err != nil {
+	if err := repodoc.WalkRepoFiles(root, visit); err != nil {
 		return nil, 0, err
 	}
 	return problems, named, nil
@@ -140,7 +141,7 @@ func documentTestProblems(relativePath, text string, declared map[string]map[str
 	var problems []string
 	named := 0
 	for i, line := range strings.Split(text, "\n") {
-		for _, span := range keydoc.Spans(line) {
+		for _, span := range specdoc.InlineCodeSpans(line) {
 			for _, test := range spanTests(renderedSpan(line, span)) {
 				if testNamePlaceholders[test.qualifiedName()] != "" {
 					continue
@@ -281,7 +282,7 @@ func TestImpostor(t *testing.T) {}
 		"`cargo test -run TestGone`, `go tests -run TestGone` and `go test ./dry-run TestGone` take no -run.\n"+
 		"`go test ./a -run TestReal && go test ./b -run TestGone` runs two commands.\n"+
 		"\n    | `go test ./a -run 'TestGone\\|TestReal'` | indents a code block, not a table.\n")
-	writeDocFile(t, filepath.Join(root, filepath.FromSlash(keydoc.SkillsTree), "s", "SKILL.md"),
+	writeDocFile(t, filepath.Join(root, filepath.FromSlash(repodoc.SkillsTree), "s", "SKILL.md"),
 		"`TestReal`, `TestGone` and `go test ./a -run 'TestOther|TestGone'`, `TestGone/sub`.\n")
 	writeDocFile(t, filepath.Join(root, "x", "testdata", "fixture.md"), "`TestUnread`\n")
 	writeDocFile(t, filepath.Join(root, ".hidden", "h.md"), "`TestUnreadHidden`\n")
@@ -313,9 +314,9 @@ func TestImpostor(t *testing.T) {}
 		`GUIDE.md:9 names "TestHelper", which no test file declares`,
 		`GUIDE.md:11 names "TestGone", which no test file declares`,
 		`GUIDE.md:14 names "TestGone", which no test file declares`,
-		keydoc.SkillsTree + `/s/SKILL.md:1 names "TestGone", which no test file declares`,
-		keydoc.SkillsTree + `/s/SKILL.md:1 names "TestGone", which no test file declares`,
-		keydoc.SkillsTree + `/s/SKILL.md:1 names "TestGone/sub", which no test file declares`,
+		repodoc.SkillsTree + `/s/SKILL.md:1 names "TestGone", which no test file declares`,
+		repodoc.SkillsTree + `/s/SKILL.md:1 names "TestGone", which no test file declares`,
+		repodoc.SkillsTree + `/s/SKILL.md:1 names "TestGone/sub", which no test file declares`,
 	}, problems)
 
 	_, _, err = testNameProblems(filepath.Join(root, "absent"), declared)

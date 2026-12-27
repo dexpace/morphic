@@ -189,38 +189,38 @@ func knownFindings() map[string][]harness.Outcome {
 	return map[string][]harness.Outcome{}
 }
 
-// knownDeclines lists the fixtures some oracle asks nothing of, each beside the
-// one reason every oracle that declines it gives. TestHarness_InRepoCorpus
-// fails a decline not listed here and an entry that declines nothing, so an
-// oracle never stops reaching a fixture unseen.
-func knownDeclines() map[string]harness.Decline {
-	return map[string]harness.Decline{
+// knownSkips lists the fixtures some oracle skips, each beside the one reason
+// every oracle that skips it gives. TestHarness_InRepoCorpus fails a skip not
+// listed here and an entry that skips nothing, so an oracle never stops
+// reaching a fixture unseen.
+func knownSkips() map[string]harness.SkipReason {
+	return map[string]harness.SkipReason{
 		// Refusals: a fixture the compile lowers to no document leaves the
 		// oracles that hold a document, invariants, round trip and idempotence,
 		// nothing to hold. Determinism and order-invariance compare the
 		// refusals' findings.
-		filepath.FromSlash("../../testdata/openapi/amplification_alias_bomb.yaml"):    harness.DeclineNoDocument,
-		filepath.FromSlash("../../testdata/openapi/cycle_yaml_anchor.yaml"):           harness.DeclineNoDocument,
-		filepath.FromSlash("../../testdata/openapi/tagged_mapping_request_body.yaml"): harness.DeclineNoDocument,
+		filepath.FromSlash("../../testdata/openapi/amplification_alias_bomb.yaml"):    harness.SkipNoDocument,
+		filepath.FromSlash("../../testdata/openapi/cycle_yaml_anchor.yaml"):           harness.SkipNoDocument,
+		filepath.FromSlash("../../testdata/openapi/tagged_mapping_request_body.yaml"): harness.SkipNoDocument,
 		// Its point is a key written twice, whose reversal changes which
 		// declaration wins.
-		filepath.FromSlash("../../testdata/openapi/cycle_duplicate_key.yaml"): harness.DeclineDuplicateKey,
+		filepath.FromSlash("../../testdata/openapi/cycle_duplicate_key.yaml"): harness.SkipDuplicateKey,
 	}
 }
 
-// knownSequenceDeclines lists the fixtures the sequence-order oracle declines
-// though they hold a sequence it would swap, each beside its reason.
-// TestHarness_InRepoCorpus holds every other decline of that oracle to
-// harness.DeclineNothingToPermute on a fixture holdsOrderFreeSequence finds no
-// sequence in, and fails an entry the oracle asks.
-func knownSequenceDeclines() map[string]harness.Decline {
-	return map[string]harness.Decline{
+// knownSequenceSkips lists the fixtures the sequence-order oracle skips though
+// they hold a sequence it would swap, each beside its reason.
+// TestHarness_InRepoCorpus holds every other skip of that oracle to
+// harness.SkipNothingToPermute on a fixture holdsOrderFreeSequence finds no
+// sequence in, and fails an entry the oracle evaluates.
+func knownSequenceSkips() map[string]harness.SkipReason {
+	return map[string]harness.SkipReason{
 		// Each allOf lists one alias ten times, beneath an anchor, and what an
 		// anchor holds is left as written.
-		filepath.FromSlash("../../testdata/openapi/amplification_alias_bomb.yaml"): harness.DeclineNothingToPermute,
+		filepath.FromSlash("../../testdata/openapi/amplification_alias_bomb.yaml"): harness.SkipNothingToPermute,
 		// The root names the other files of the split spec, which can name an
 		// element of its allOf by index.
-		filepath.FromSlash("../../testdata/golden/openapi/split/root.yaml"): harness.DeclineReadsAnotherFile,
+		filepath.FromSlash("../../testdata/golden/openapi/split/root.yaml"): harness.SkipReadsAnotherFile,
 	}
 }
 
@@ -228,8 +228,8 @@ func knownSequenceDeclines() map[string]harness.Decline {
 // any depth of any of its documents, an allOf or required key whose value is a
 // sequence of two or more entries. It is deliberately cruder than the oracle's
 // own walk, which reads where a mapping holds names rather than keywords, so a
-// decline of the oracle is held to a reading it does not share. An alias is
-// not followed.
+// skip of the oracle is held to a reading it does not share. An alias is not
+// followed.
 func holdsOrderFreeSequence(t *testing.T, path string) bool {
 	t.Helper()
 	data, err := os.ReadFile(path)
@@ -265,18 +265,18 @@ func holdsSequenceBelow(node *yaml.Node) bool {
 	return slices.ContainsFunc(node.Content, holdsSequenceBelow)
 }
 
-// assertSequenceDecline holds a decline of the sequence-order oracle to its
-// reason: a listed fixture to the listed one, any other to there being nothing
-// to permute, which only a fixture holding no such sequence may say.
-func assertSequenceDecline(t *testing.T, spec string, got harness.Decline) {
+// assertSequenceSkip holds a skip of the sequence-order oracle to its reason:
+// a listed fixture to the listed one, any other to there being nothing to
+// permute, which only a fixture holding no such sequence may say.
+func assertSequenceSkip(t *testing.T, spec string, got harness.SkipReason) {
 	t.Helper()
-	if want, listed := knownSequenceDeclines()[spec]; listed {
-		assert.Equal(t, want, got, "%s: the sequence-order oracle declines it for another reason", spec)
+	if want, listed := knownSequenceSkips()[spec]; listed {
+		assert.Equal(t, want, got, "%s: the sequence-order oracle skips it for another reason", spec)
 		return
 	}
-	assert.Equal(t, harness.DeclineNothingToPermute, got, "%s: the sequence-order oracle declines it unlisted", spec)
+	assert.Equal(t, harness.SkipNothingToPermute, got, "%s: the sequence-order oracle skips it unlisted", spec)
 	assert.False(t, holdsOrderFreeSequence(t, spec),
-		"%s writes an allOf or required sequence the sequence-order oracle should have asked of", spec)
+		"%s writes an allOf or required sequence the sequence-order oracle should have evaluated", spec)
 }
 
 // fixtureFiles returns every regular file under root that is a fixture rather
@@ -307,8 +307,8 @@ func fixtureFiles(t *testing.T, root string) []string {
 
 // TestHarness_InRepoCorpus sweeps every committed spec through all oracles and
 // holds each to the findings knownInvalid and knownFindings list for it and to
-// the declines knownDeclines lists, failing with the full report so the
-// offending specs are named at once. Its log holds the sweep's Summary.
+// the skips knownSkips lists, failing with the full report so the offending
+// specs are named at once. Its log holds the sweep's Summary.
 //
 // The sweep lists a file only when a registered compiler claims it, so a fixture
 // that stops being recognized would drop out of it with every oracle green. It
@@ -333,7 +333,7 @@ func TestHarness_InRepoCorpus(t *testing.T) {
 	assert.Empty(t, unlisted, "fixtures no registered compiler claims are not swept; "+
 		"fix the fixture, or if it is deliberately not a spec, move it out of testdata")
 
-	invalid, findings, declines := knownInvalid(), knownFindings(), knownDeclines()
+	invalid, findings, skips := knownInvalid(), knownFindings(), knownSkips()
 	var unexpected []harness.Result
 	for _, result := range swept {
 		var want []harness.Outcome
@@ -342,40 +342,40 @@ func TestHarness_InRepoCorpus(t *testing.T) {
 		}
 		want = append(want, findings[result.Spec]...)
 		slices.Sort(want)
-		if !slices.Equal(want, foundOutcomes(result)) {
+		if !slices.Equal(want, failedOutcomes(result)) {
 			unexpected = append(unexpected, result)
 		}
-		for _, verdict := range result.Verdicts {
+		for _, oracleResult := range result.OracleResults {
 			switch {
-			case verdict.Asked():
-			case verdict.Oracle == harness.OracleSequenceOrder:
-				assertSequenceDecline(t, result.Spec, verdict.Declined)
+			case oracleResult.Evaluated():
+			case oracleResult.Oracle == harness.OracleSequenceOrder:
+				assertSequenceSkip(t, result.Spec, oracleResult.SkipReason)
 			default:
-				assert.Equal(t, declines[result.Spec], verdict.Declined, "%s: %s declines it unlisted", result.Spec, verdict.Oracle)
+				assert.Equal(t, skips[result.Spec], oracleResult.SkipReason, "%s: %s skips it unlisted", result.Spec, oracleResult.Oracle)
 			}
 		}
 	}
 	assertEveryEntryNamesASweptSpec(t, listed, slices.Collect(maps.Keys(invalid)), "knownInvalid")
 	assertEveryEntryNamesASweptSpec(t, listed, slices.Collect(maps.Keys(findings)), "knownFindings")
-	assertEveryEntryNamesASweptSpec(t, listed, slices.Collect(maps.Keys(declines)), "knownDeclines")
-	sequenceDeclines := knownSequenceDeclines()
-	assertEveryEntryNamesASweptSpec(t, listed, slices.Collect(maps.Keys(sequenceDeclines)), "knownSequenceDeclines")
-	// The sequence-order oracle declines nearly every fixture, so a decline of
-	// its own says nothing of whether another oracle reaches a listed one.
-	declinedBy := func(spec string, wanted func(harness.Oracle) bool) bool {
+	assertEveryEntryNamesASweptSpec(t, listed, slices.Collect(maps.Keys(skips)), "knownSkips")
+	sequenceSkips := knownSequenceSkips()
+	assertEveryEntryNamesASweptSpec(t, listed, slices.Collect(maps.Keys(sequenceSkips)), "knownSequenceSkips")
+	// The sequence-order oracle skips nearly every fixture, so a skip of its
+	// own says nothing of whether another oracle reaches a listed one.
+	skippedBy := func(spec string, wanted func(harness.Oracle) bool) bool {
 		return slices.ContainsFunc(swept, func(result harness.Result) bool {
-			return result.Spec == spec && slices.ContainsFunc(result.Verdicts, func(verdict harness.Verdict) bool {
-				return !verdict.Asked() && wanted(verdict.Oracle)
+			return result.Spec == spec && slices.ContainsFunc(result.OracleResults, func(oracleResult harness.OracleResult) bool {
+				return !oracleResult.Evaluated() && wanted(oracleResult.Oracle)
 			})
 		})
 	}
-	for spec := range declines {
-		assert.True(t, declinedBy(spec, func(oracle harness.Oracle) bool { return oracle != harness.OracleSequenceOrder }),
-			"%s is listed in knownDeclines but every oracle asks it its question", spec)
+	for spec := range skips {
+		assert.True(t, skippedBy(spec, func(oracle harness.Oracle) bool { return oracle != harness.OracleSequenceOrder }),
+			"%s is listed in knownSkips but every oracle evaluates it", spec)
 	}
-	for spec := range sequenceDeclines {
-		assert.True(t, declinedBy(spec, func(oracle harness.Oracle) bool { return oracle == harness.OracleSequenceOrder }),
-			"%s is listed in knownSequenceDeclines but the sequence-order oracle asks it its question", spec)
+	for spec := range sequenceSkips {
+		assert.True(t, skippedBy(spec, func(oracle harness.Oracle) bool { return oracle == harness.OracleSequenceOrder }),
+			"%s is listed in knownSequenceSkips but the sequence-order oracle evaluates it", spec)
 	}
 
 	t.Logf("swept %d specs:\n%s", len(swept), harness.Summary(swept))
@@ -384,13 +384,13 @@ func TestHarness_InRepoCorpus(t *testing.T) {
 	}
 }
 
-// foundOutcomes is what each oracle that found something in result found,
-// sorted, so a list need not follow Check's order to match it.
-func foundOutcomes(result harness.Result) []harness.Outcome {
+// failedOutcomes is what each oracle that failed in result found, sorted, so a
+// list need not follow Check's order to match it.
+func failedOutcomes(result harness.Result) []harness.Outcome {
 	var out []harness.Outcome
-	for _, verdict := range result.Verdicts {
-		if verdict.Found() {
-			out = append(out, verdict.Outcome)
+	for _, oracleResult := range result.OracleResults {
+		if oracleResult.Failed() {
+			out = append(out, oracleResult.Outcome)
 		}
 	}
 	slices.Sort(out)

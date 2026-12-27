@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/internal/keydoc"
+	"github.com/dexpace/morphic/internal/repodoc"
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
@@ -33,10 +33,10 @@ var plusMarker = regexp.MustCompile(`^ {0,3}\+ `)
 func TestDocuments_OpenNoLineWithAPlus(t *testing.T) {
 	t.Parallel()
 	root := irtest.RepoRoot(t)
-	for _, tree := range keydoc.DocumentTrees() {
+	for _, tree := range repodoc.TrackedTrees() {
 		var documents int
-		err := keydoc.Walk(root, tree, func(path string) error {
-			rel := keydoc.Rel(root, path)
+		err := repodoc.Walk(root, tree, func(path string) error {
+			rel := repodoc.Rel(root, path)
 			if filepath.Ext(path) != ".md" || slices.Contains(strings.Split(rel, "/"), "testdata") {
 				return nil
 			}

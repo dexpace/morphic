@@ -23,7 +23,7 @@ import (
 // Not run in parallel: each row moves into an empty directory of its own, which
 // a misread must not write to.
 func TestRun_SingleDashLongFlagsAreRefused(t *testing.T) {
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 
 	tests := []struct {
 		name   string
@@ -105,7 +105,7 @@ func TestRun_SingleDashLongFlagsAreRefused(t *testing.T) {
 // write the document to stdout and exit 0. Each row runs in an empty directory
 // of its own, which a refused run leaves empty.
 func TestRun_GoTestPrefixedArgumentsAreRefused(t *testing.T) {
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 
 	tests := []struct {
 		name string
@@ -140,7 +140,7 @@ func TestRun_GoTestPrefixedArgumentsAreRefused(t *testing.T) {
 // alone: a value of a flag, a shorthand's attached value, a long flag, and an
 // operand after "--", which pflag reads as it reads any other.
 func TestRun_GoTestPrefixedArgumentsThatAreNotDropped(t *testing.T) {
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 
 	tests := []struct {
 		name   string
@@ -198,7 +198,7 @@ func TestDropsAsGoTestFlag_NoCommandDefinesT(t *testing.T) {
 func TestRun_SingleDashArgumentsThatAreNotFlags(t *testing.T) {
 	t.Parallel()
 
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	tests := []struct {
 		name   string
 		args   []string
@@ -236,7 +236,7 @@ func TestRun_SingleDashArgumentsThatAreNotFlags(t *testing.T) {
 func TestRun_AJoinedValueIsReadOnce(t *testing.T) {
 	t.Parallel()
 
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	var stdout, stderr bytes.Buffer
 
 	require.Equal(t, 0, run(t.Context(), []string{"compile", spec, "--compiler-option=grouping=path-prefix"}, &stdout, &stderr),

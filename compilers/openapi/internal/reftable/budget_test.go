@@ -567,7 +567,7 @@ func TestBind_TablesNothingOnceTheContextIsDone(t *testing.T) {
 
 		table := reftable.Build(ctx, openapitest.YAMLDocument(t, budgetSpec), budgetConfig(budget.Unbounded()))
 
-		require.True(t, ctx.Refused(), "ask %d of %d refused", left+1, whole.Calls)
+		require.True(t, ctx.Canceled(), "ask %d of %d refused", left+1, whole.Calls)
 		assert.Empty(t, table.SchemaRefs(), "ask %d", left+1)
 		assert.Empty(t, table.ExternalSchemaTargets(), "ask %d", left+1)
 		assert.Zero(t, table.DocumentCount(), "ask %d", left+1)
@@ -620,7 +620,7 @@ func mostAfterRefusal(t *testing.T, spec string) uint64 {
 	t.Helper()
 	src := openapitest.YAMLDocument(t, spec)
 
-	most, err := ctxtest.MostAllocatedAfterRefusal(t.Context(), func(ctx *ctxtest.Countdown) {
+	most, err := ctxtest.MaxHeapAllocsAfterCancel(t.Context(), func(ctx *ctxtest.Countdown) {
 		reftable.Build(ctx, src, budgetConfig(budget.Unbounded()))
 	})
 

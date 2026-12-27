@@ -9,8 +9,8 @@ import (
 	"github.com/dexpace/morphic/internal/leakcheck"
 )
 
-// TestMain runs this package's tests through leakcheck.Main. runMarginalGrowth,
-// in linear_test.go, drives assertMarginalGrowth on its own goroutine so a
+// TestMain runs this package's tests through leakcheck.Main. runLinearScaling,
+// in linear_test.go, drives assertLinearScaling on its own goroutine so a
 // stubbed testingT's FailNow can call runtime.Goexit without unwinding the
 // real test goroutine.
 func TestMain(m *testing.M) {

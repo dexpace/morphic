@@ -41,9 +41,9 @@ func TestCompile_AThreeModelCycleIntersectsItsEnumsInEveryOrder(t *testing.T) {
 
 		result := harness.Check(t.Context(), "spec.yaml", []byte(spec))
 		require.Equal(t, harness.OutcomeOK, result.Outcome, "%v: %s", order, result.Detail)
-		at := slices.IndexFunc(result.Verdicts, func(verdict harness.Verdict) bool { return verdict.Oracle == harness.OracleOrder })
+		at := slices.IndexFunc(result.OracleResults, func(oracleResult harness.OracleResult) bool { return oracleResult.Oracle == harness.OracleOrder })
 		require.GreaterOrEqual(t, at, 0, "%v", order)
-		assert.True(t, result.Verdicts[at].Asked(), "%v: the order oracle asks: %s", order, result.Verdicts[at].Declined)
+		assert.True(t, result.OracleResults[at].Evaluated(), "%v: the order oracle evaluates: %s", order, result.OracleResults[at].SkipReason)
 
 		doc, diags := parseFull(t, spec)
 		openapitest.RequireNoErrorDiags(t, diags)
@@ -157,9 +157,9 @@ func compiledRing(t *testing.T, spec string, order []int, composes map[string][]
 	t.Helper()
 	result := harness.Check(t.Context(), "spec.yaml", []byte(spec))
 	require.Equal(t, harness.OutcomeOK, result.Outcome, "%v: %s", order, result.Detail)
-	at := slices.IndexFunc(result.Verdicts, func(verdict harness.Verdict) bool { return verdict.Oracle == harness.OracleOrder })
+	at := slices.IndexFunc(result.OracleResults, func(oracleResult harness.OracleResult) bool { return oracleResult.Oracle == harness.OracleOrder })
 	require.GreaterOrEqual(t, at, 0, "%v", order)
-	assert.True(t, result.Verdicts[at].Asked(), "%v: the order oracle asks: %s", order, result.Verdicts[at].Declined)
+	assert.True(t, result.OracleResults[at].Evaluated(), "%v: the order oracle evaluates: %s", order, result.OracleResults[at].SkipReason)
 
 	doc, diags := parseFull(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)

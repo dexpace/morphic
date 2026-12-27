@@ -18,13 +18,13 @@ import (
 const codeOutsideType = "pass/invalid-default-value"
 
 // admitted is the instance oracle: each valid instance the case at writes as a
-// default must draw no codeOutsideType at its carrier. The validate pass is the
-// judge; nothing here reads a value but its kind. It declines a case writing no
-// valid instance, one whose compile draws an error, and one whose document
-// holds an instance at no carrier, which the judge never met. A Go error
-// compiling the case is the writer's or the harness's fault, not the source's,
-// so it ends the case as a panic does.
-func admitted(ctx context.Context, shardValue *shard, at []int, doc CaseDocument) Verdict {
+// default must draw no codeOutsideType at its carrier. The validate pass
+// evaluates each instance; nothing here reads a value but its kind. It skips a
+// case writing no valid instance, one whose compile draws an error, and one
+// whose document holds an instance at no carrier, which the validate pass never
+// met. A Go error compiling the case is the writer's or the harness's fault,
+// not the source's, so it ends the case as a panic does.
+func admitted(ctx context.Context, cache *shard, at []int, doc CaseDocument) OracleResult {
 	var valid []Instance
 	for _, in := range doc.Instances {
 		if in.Valid {
@@ -32,20 +32,20 @@ func admitted(ctx context.Context, shardValue *shard, at []int, doc CaseDocument
 		}
 	}
 	if len(valid) == 0 {
-		return declined(OracleInstance, DeclineNoInstance)
+		return skipped(OracleInstance, SkipNoInstance)
 	}
 
-	got, _ := shardValue.compile(ctx, at) // the case wrote doc, so it writes it again
+	got, _ := cache.compile(ctx, at) // the case wrote doc, so it writes it again
 	if got.err != nil {
 		panic(fmt.Errorf("harness: compiling case %v: %w", at, got.err))
 	}
 	if got.uncompiled() {
-		return declined(OracleInstance, DeclineErrorDiagnostic)
+		return skipped(OracleInstance, SkipErrorDiagnostic)
 	}
-	held := carriers(got.doc)
+	defaultCarriers := carriers(got.doc)
 	for _, in := range valid {
-		if _, ok := held[in.Node]; !ok {
-			return declined(OracleInstance, DeclineNotJudged)
+		if _, ok := defaultCarriers[in.Node]; !ok {
+			return skipped(OracleInstance, SkipNotEvaluated)
 		}
 	}
 	return excluded(valid, got.diags)
@@ -59,29 +59,29 @@ type carrier struct {
 }
 
 // carriers returns, by ID, each property, header included, and each parameter
-// of doc that holds a default as a value: the places the validate pass judges
-// one at.
+// of doc that holds a default as a value: the places the validate pass
+// evaluates one at.
 func carriers(doc *ir.Document) map[string]carrier {
-	held := map[string]carrier{}
+	defaultCarriers := map[string]carrier{}
 	ir.WalkDocument(doc, ir.DocumentPath, ir.VisitFunc(func(v reflect.Value, _ ir.WalkPath) bool {
 		if property, ok := reflect.TypeAssert[ir.Property](v); ok && property.Default != nil {
-			held[string(property.ID)] = carrier{typ: property.Type, def: property.Default}
+			defaultCarriers[string(property.ID)] = carrier{typ: property.Type, def: property.Default}
 		}
 		if parameter, ok := reflect.TypeAssert[ir.Parameter](v); ok && parameter.Default != nil {
-			held[string(parameter.ID)] = carrier{typ: parameter.Type, def: parameter.Default}
+			defaultCarriers[string(parameter.ID)] = carrier{typ: parameter.Type, def: parameter.Default}
 		}
 		return true
 	}))
-	return held
+	return defaultCarriers
 }
 
-// excluded is the verdict on instances, each held at its carrier, given what
-// the run reported: found, naming each instance a codeOutsideType at its
-// carrier excludes, and the message, or passed where none is. The validate
-// pass leaves alone a value of another kind than a node a heuristic shaped,
-// the kind-inference policy's among them, so the suite's groups, which compile
-// under it, need no excuse.
-func excluded(instances []Instance, diags []ir.Diagnostic) Verdict {
+// excluded returns the OracleResult on instances, each held at its carrier,
+// given what the run reported: failed, naming each instance a codeOutsideType
+// at its carrier excludes, and the message, or passed where none is. The
+// validate pass leaves alone a value of another kind than a node a heuristic
+// shaped, the kind-inference policy's among them, so the suite's groups, which
+// compile under it, need no excuse.
+func excluded(instances []Instance, diags []ir.Diagnostic) OracleResult {
 	var names, lines []string
 	for _, in := range instances {
 		for _, diagnostic := range diags {
@@ -95,5 +95,5 @@ func excluded(instances []Instance, diags []ir.Diagnostic) Verdict {
 	if len(names) == 0 {
 		return passed(OracleInstance)
 	}
-	return found(OracleInstance, strings.Join(names, ", ")+"\n"+strings.Join(lines, "\n"))
+	return failed(OracleInstance, strings.Join(names, ", ")+"\n"+strings.Join(lines, "\n"))
 }

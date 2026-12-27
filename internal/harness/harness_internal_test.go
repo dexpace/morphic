@@ -376,7 +376,7 @@ func TestCheck_AStageBreakingAnInvariantIsAViolation(t *testing.T) {
 			stubCompiler{lower: func(sources []compilers.Source) (*ir.Document, []ir.Diagnostic, error) {
 				return misKeyed(stubDocument(sources, false)), nil, nil
 			}}, nil},
-		{"a pass", "spec.yaml", testspec.Tiny, `pass "faulting": `, nil, []passes.Pass{faulting{first: misKeyed}}},
+		{"a pass", "spec.yaml", testspec.OpenAPI31Ping, `pass "faulting": `, nil, []passes.Pass{faulting{first: misKeyed}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.compiler != nil {
@@ -394,7 +394,7 @@ func TestCheck_AStageBreakingAnInvariantIsAViolation(t *testing.T) {
 }
 
 // TestCheck_RoundtripOutcome pins that Check maps a failed round trip to
-// OutcomeRoundtrip. It goes through the roundTrip seam rather than a document,
+// OutcomeRoundTrip. It goes through the roundTrip seam rather than a document,
 // so what it pins does not depend on which documents Verify lets through to
 // that oracle.
 func TestCheck_RoundtripOutcome(t *testing.T) {
@@ -406,7 +406,7 @@ func TestCheck_RoundtripOutcome(t *testing.T) {
 	roundTrip = func(*ir.Document) (string, bool) { return "forced round-trip failure", false }
 
 	result := Check(context.Background(), "spec", []byte("x"))
-	assert.Equal(t, OutcomeRoundtrip, result.Outcome)
+	assert.Equal(t, OutcomeRoundTrip, result.Outcome)
 	assert.Equal(t, "forced round-trip failure", result.Detail)
 }
 
@@ -610,7 +610,7 @@ func (reporting) Run(_ context.Context, doc *ir.Document) (*ir.Document, []ir.Di
 func TestCheck_RunsTheSweepsPasses(t *testing.T) {
 	withPasses(t, reporting{})
 
-	result := Check(context.Background(), "spec.yaml", []byte(testspec.Tiny))
+	result := Check(context.Background(), "spec.yaml", []byte(testspec.OpenAPI31Ping))
 
 	assert.Equal(t, OutcomeErrorDiag, result.Outcome, result.Detail)
 	assert.Equal(t, "stub/reported: every document", result.Detail)

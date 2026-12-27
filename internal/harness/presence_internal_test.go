@@ -65,20 +65,20 @@ func named(name string) *ir.Document {
 	return doc
 }
 
-// presenceOf returns the presence verdict of the keyword's case of product
-// fakeValue.
-func presenceOf(t *testing.T, fakeValue fake) Verdict {
+// presenceOf returns the presence OracleResult of the keyword's case of
+// product stub.
+func presenceOf(t *testing.T, stub fake) OracleResult {
 	t.Helper()
-	res, ok := CheckCase(t.Context(), fakeValue, []int{caseWrite})
+	res, ok := CheckCase(t.Context(), stub, []int{caseWrite})
 	require.True(t, ok)
 	require.Equal(t, "kw", res.Spec)
-	for _, verdict := range res.Verdicts {
-		if verdict.Oracle == OraclePresence {
-			return verdict
+	for _, oracleResult := range res.OracleResults {
+		if oracleResult.Oracle == OraclePresence {
+			return oracleResult
 		}
 	}
-	t.Fatal("no presence verdict")
-	return Verdict{}
+	t.Fatal("no presence result")
+	return OracleResult{}
 }
 
 // TestPresent_JudgesAKeywordAgainstItsNeighbours holds each outcome of the
@@ -126,11 +126,11 @@ func TestPresent_JudgesAKeywordAgainstItsNeighbours(t *testing.T) {
 			}
 			swapDocuments(t, docs, nil, "")
 
-			verdict := presenceOf(t, presenceProduct(tc.write))
+			result := presenceOf(t, presenceProduct(tc.write))
 
-			assert.True(t, verdict.Asked())
-			assert.Equal(t, tc.outcome, verdict.Outcome)
-			assert.Equal(t, tc.detail, verdict.Detail)
+			assert.True(t, result.Evaluated())
+			assert.Equal(t, tc.outcome, result.Outcome)
+			assert.Equal(t, tc.detail, result.Detail)
 		})
 	}
 }
@@ -172,10 +172,10 @@ func TestPresent_ComparesTheDocumentAlone(t *testing.T) {
 	docs["kw"].Diagnostics = announced
 	swapDocuments(t, docs, map[string][]ir.Diagnostic{"kw": announced}, "")
 
-	verdict := presenceOf(t, presenceProduct(carriedDocs))
+	result := presenceOf(t, presenceProduct(carriedDocs))
 
-	assert.Equal(t, OutcomeNotCarried, verdict.Outcome, "a diagnostic and a source hash are no difference")
-	assert.Equal(t, "changes nothing\nequal to none", verdict.Detail)
+	assert.Equal(t, OutcomeNotCarried, result.Outcome, "a diagnostic and a source hash are no difference")
+	assert.Equal(t, "changes nothing\nequal to none", result.Detail)
 }
 
 // TestPresent_LeavesTheKeptDocumentAsItWas holds the comparison to a copy: a
@@ -185,13 +185,13 @@ func TestPresent_LeavesTheKeptDocumentAsItWas(t *testing.T) {
 	diags := map[string][]ir.Diagnostic{"kw": {{Severity: ir.SeverityInfo, Code: "x/y", Message: "m"}}}
 	docs["kw"].Diagnostics = diags["kw"]
 	swapDocuments(t, docs, diags, "")
-	fake := presenceProduct(carriedDocs)
-	shard := newShard(fake, fake.axes, []int{caseWrite})
+	stub := presenceProduct(carriedDocs)
+	cache := newShard(stub, stub.axes, []int{caseWrite})
 
-	_, ok := shard.check(t.Context(), []int{caseWrite})
+	_, ok := cache.check(t.Context(), []int{caseWrite})
 	require.True(t, ok)
 
-	kept, ok := shard.compile(t.Context(), []int{caseWrite})
+	kept, ok := cache.compile(t.Context(), []int{caseWrite})
 	require.True(t, ok)
 	assert.NotEmpty(t, kept.doc.Sources)
 	assert.Equal(t, diags["kw"], kept.diags)
@@ -205,33 +205,33 @@ func TestPresent_DeclinesWhatItCannotCompare(t *testing.T) {
 		name  string
 		write func(i int) CaseDocument
 		diags map[string][]ir.Diagnostic
-		want  Decline
+		want  SkipReason
 	}{
-		{"an error diagnostic on the keyword's case", carriedDocs, map[string][]ir.Diagnostic{"kw": boom}, DeclineErrorDiagnostic},
-		{"an error diagnostic on the absent case", carriedDocs, map[string][]ir.Diagnostic{"none": boom}, DeclineErrorDiagnostic},
-		{"an error diagnostic on the other case", carriedDocs, map[string][]ir.Diagnostic{"kw~": boom}, DeclineErrorDiagnostic},
-		{"an error diagnostic beside a keyword nothing carries", notCarriedDocs, map[string][]ir.Diagnostic{"none": boom}, DeclineErrorDiagnostic},
-		{"a case that names no neighbour", func(int) CaseDocument { return CaseDocument{} }, nil, DeclineNoConstruct},
+		{"an error diagnostic on the keyword's case", carriedDocs, map[string][]ir.Diagnostic{"kw": boom}, SkipErrorDiagnostic},
+		{"an error diagnostic on the absent case", carriedDocs, map[string][]ir.Diagnostic{"none": boom}, SkipErrorDiagnostic},
+		{"an error diagnostic on the other case", carriedDocs, map[string][]ir.Diagnostic{"kw~": boom}, SkipErrorDiagnostic},
+		{"an error diagnostic beside a keyword nothing carries", notCarriedDocs, map[string][]ir.Diagnostic{"none": boom}, SkipErrorDiagnostic},
+		{"a case that names no neighbour", func(int) CaseDocument { return CaseDocument{} }, nil, SkipNoConstruct},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			swapDocuments(t, same, tc.diags, "")
 
-			verdict := presenceOf(t, presenceProduct(tc.write))
+			result := presenceOf(t, presenceProduct(tc.write))
 
-			assert.Equal(t, declined(OraclePresence, tc.want), verdict)
+			assert.Equal(t, skipped(OraclePresence, tc.want), result)
 		})
 	}
 }
 
 // TestPresent_AnErrorDiagnosticBesideAnUnreadNeighbourIsNotAsked holds the
-// decline to the documents the case compares: a control's other case, which
-// no verdict reads, draws its error unread, though the control names it.
+// skip to the documents the case compares: a control's other case, which no
+// result reads, draws its error unread, though the control names it.
 func TestPresent_AnErrorDiagnosticBesideAnUnreadNeighbourIsNotAsked(t *testing.T) {
 	boom := []ir.Diagnostic{{Severity: ir.SeverityError, Code: "x/refused", Message: "refused"}}
 	docs := map[string]*ir.Document{"none": named("a"), "kw": named("a"), "kw~": named("c")}
 	swapDocuments(t, docs, map[string][]ir.Diagnostic{"kw~": boom}, "")
 
-	verdict := presenceOf(t, presenceProduct(func(i int) CaseDocument {
+	result := presenceOf(t, presenceProduct(func(i int) CaseDocument {
 		doc := notCarriedDocs(i)
 		if i == caseWrite {
 			doc.Other = []int{caseOther}
@@ -239,7 +239,7 @@ func TestPresent_AnErrorDiagnosticBesideAnUnreadNeighbourIsNotAsked(t *testing.T
 		return doc
 	}))
 
-	assert.Equal(t, passed(OraclePresence), verdict)
+	assert.Equal(t, passed(OraclePresence), result)
 }
 
 // TestPresent_AssertsWhatACaseMustSay holds the oracle to what a case's
@@ -271,7 +271,7 @@ func TestPresent_AssertsWhatACaseMustSay(t *testing.T) {
 			map[string]*ir.Document{"none": named("a"), "kw": badExtDoc(), "kw~": named("c")}, "does not encode"},
 		{"a relocation naming no partner", func(i int) CaseDocument {
 			doc := relocatedDocs(notCarriedDocs)(i)
-			doc.Equal = nil
+			doc.Equivalence = nil
 			return doc
 		}, map[string]*ir.Document{"none": named("a"), "kw": named("a")}, "names no relocation"},
 		{"a relocation of a neighbour a replacement does not compare", relocatedDocs(replacingDocs), map[string]*ir.Document{"none": named("a"), "kw": named("b"), "kw~": named("c")}, "does not compare"},
@@ -288,7 +288,7 @@ func TestPresent_AssertsWhatACaseMustSay(t *testing.T) {
 
 // TestPresent_ACompileErrorIsAPanic holds a Go error compiling a case the
 // oracle compares, as one outside the product draws, to a fault, as the
-// other case oracles hold it, never a decline nothing records.
+// other case oracles hold it, never a skip nothing records.
 func TestPresent_ACompileErrorIsAPanic(t *testing.T) {
 	docs := map[string]*ir.Document{"none": named("a"), "kw": named("b"), "kw~": named("c")}
 	for _, tc := range []struct {
@@ -324,14 +324,14 @@ func TestPresent_ANeighbourTheCasesWriteNothingForIsAPanic(t *testing.T) {
 	docs := map[string]*ir.Document{"none": named("a"), "kw": named("b"), "kw~": named("c")}
 	swapDocuments(t, docs, nil, "")
 	written := presenceProduct(carriedDocs)
-	fakeValue := fake{axes: written.axes, write: func(at []int) (CaseDocument, bool) {
+	stub := fake{axes: written.axes, write: func(at []int) (CaseDocument, bool) {
 		if at[0] == caseNone {
 			return CaseDocument{}, false
 		}
 		return written.write(at)
 	}}
 
-	res, ok := CheckCase(t.Context(), fakeValue, []int{caseWrite})
+	res, ok := CheckCase(t.Context(), stub, []int{caseWrite})
 
 	require.True(t, ok)
 	assert.Equal(t, OutcomePanic, res.Outcome)
@@ -348,7 +348,7 @@ func relocatedDocs(write func(i int) CaseDocument) func(i int) CaseDocument {
 	return func(i int) CaseDocument {
 		doc := write(i)
 		if i == caseWrite {
-			doc.Equal = &Equal{To: []int{caseNone}, Rule: "rule", Relocate: entryErased}
+			doc.Equivalence = &EquivalenceSpec{To: []int{caseNone}, Rule: "rule", Relocate: entryErased}
 			doc.RelocateAbsent = true
 		}
 		return doc
@@ -388,26 +388,26 @@ func TestPresent_ComparesAnotherSpellingRelocated(t *testing.T) {
 			}
 			swapDocuments(t, docs, nil, "")
 
-			verdict := presenceOf(t, presenceProduct(tc.write))
+			result := presenceOf(t, presenceProduct(tc.write))
 
-			assert.True(t, verdict.Asked())
-			assert.Equal(t, tc.outcome, verdict.Outcome)
-			assert.Equal(t, tc.detail, verdict.Detail)
+			assert.True(t, result.Evaluated())
+			assert.Equal(t, tc.outcome, result.Outcome)
+			assert.Equal(t, tc.detail, result.Detail)
 		})
 	}
 }
 
 // TestRelocatedTrees_DeclinesWhatItCannotCompare holds a relocated read to
-// the spelling oracle's declines: two names of one object relocating to one,
-// and a tree nesting past the bound. A text that is no JSON is a panic.
+// the spelling oracle's skips: two names of one object relocating to one, and
+// a tree nesting past the bound. A text that is no JSON is a panic.
 func TestRelocatedTrees_DeclinesWhatItCannotCompare(t *testing.T) {
 	deep := strings.Repeat("[", maxSpellingDepth+2) + strings.Repeat("]", maxSpellingDepth+2)
 	for _, tc := range []struct {
 		name, text string
-		want       Decline
+		want       SkipReason
 	}{
-		{"two names relocating to one", `{"c": 1, "c/allOf/0": 2}`, DeclineRelocationCollides},
-		{"a tree nesting past the bound", deep, DeclineTooDeep},
+		{"two names relocating to one", `{"c": 1, "c/allOf/0": 2}`, SkipRelocationCollides},
+		{"a tree nesting past the bound", deep, SkipTooDeep},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			trees, why := relocatedTrees([]string{`{"c": 1}`, tc.text}, entryErased)
@@ -419,8 +419,8 @@ func TestRelocatedTrees_DeclinesWhatItCannotCompare(t *testing.T) {
 }
 
 // TestPresent_DeclinesWhereRelocationCollides holds a case whose document
-// names two places one once relocated to the spelling oracle's decline: the
-// two cannot be compared by what they say.
+// names two places one once relocated to the spelling oracle's skip: the two
+// cannot be compared by what they say.
 func TestPresent_DeclinesWhereRelocationCollides(t *testing.T) {
 	colliding := named("c")
 	colliding.Unmodeled = ir.Unmodeled{
@@ -429,7 +429,7 @@ func TestPresent_DeclinesWhereRelocationCollides(t *testing.T) {
 	}
 	swapDocuments(t, map[string]*ir.Document{"none": named("c"), "kw": colliding}, nil, "")
 
-	verdict := presenceOf(t, presenceProduct(relocatedDocs(notCarriedDocs)))
+	result := presenceOf(t, presenceProduct(relocatedDocs(notCarriedDocs)))
 
-	assert.Equal(t, declined(OraclePresence, DeclineRelocationCollides), verdict)
+	assert.Equal(t, skipped(OraclePresence, SkipRelocationCollides), result)
 }

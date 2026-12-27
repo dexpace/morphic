@@ -18,7 +18,7 @@ import (
 
 func TestReport_ListsEveryFactOfTheUniverseWhateverIsCounted(t *testing.T) {
 	t.Parallel()
-	empty := facts(t, census.New(fixtureUniverse(t)).Report())
+	empty := facts(t, census.New(fixtureSchema(t)).Report())
 	got := counted(t, &fixture.Root{Name: "n", Color: "green"})
 
 	for fact, n := range empty {
@@ -35,7 +35,7 @@ func TestReport_ListsEveryFactOfTheUniverseWhateverIsCounted(t *testing.T) {
 func TestReport_IsDeterministicAndOrdersValuesByValue(t *testing.T) {
 	t.Parallel()
 	build := func() string {
-		factCensus := census.New(fixtureUniverse(t))
+		factCensus := census.New(fixtureSchema(t))
 		require.NoError(t, factCensus.AddAny(&fixture.Root{
 			Color:  "green",
 			Labels: map[string]fixture.Level{"a": 5, "b": -5, "c": 1000},

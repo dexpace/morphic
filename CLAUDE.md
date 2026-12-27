@@ -244,7 +244,7 @@ cmd/morphic-covergate/
 cmd/morphic-vet/
              Layer 4 — runs internal/lintrules under go vet; imports it + x/tools unitchecker.
 internal/    Test/tooling infrastructure, outside the pipeline (harness, archtest, census,
-             conformance, costtest, ctxtest, decls, exectest, jsonshape, keydoc, leakcheck, lintrules, testspec).
+             conformance, costtest, ctxtest, decls, exectest, jsonshape, leakcheck, lintrules, repodoc, specdoc, testspec).
 ```
 
 The layering is enforced by `internal/archtest`, and **its `rules` map is the source of truth** —
@@ -325,9 +325,9 @@ These all exist already — extend them rather than building a parallel mechanis
   names its evidence, and the `TestLoweringSpec` tests in `compilers/openapi/e2e` hold the names to
   the code both ways, each listed code to the rule's text, and every
   `docs/compilers/openapi.md#<key>` citation to a rule. It, `docs/parser-library.md` and each
-  format's conformance `matrix.md` are read through `internal/keydoc`, the one reader of the
-  repository's keyed documents, and a test a Markdown document names must exist, as must a link's
-  file and heading (`internal/archtest`).
+  format's conformance `matrix.md` are read through `internal/specdoc` and `internal/repodoc`, the
+  repository's keyed-document parser and document walker, and a test a Markdown document names must
+  exist, as must a link's file and heading (`internal/archtest`).
   `TestDocuments_LinksResolve` holds a document's links, a path from the root on any of its lines,
   the citations in a Go or YAML comment, and a Go string naming a design document or a compiler's
   specification to a file and a heading, so a section moved or renamed fails until what cites it
@@ -363,7 +363,7 @@ These all exist already — extend them rather than building a parallel mechanis
   are admitted; the validate pass leaves alone a value of another kind than a node a heuristic
   shaped, at any depth, as the `kind-inference` policy, on by default, narrows a schema naming no
   kind to one, and the suite's groups compile under it). The gate checks the core cases, each axis value whose
-  `Like` is empty, in `go test ./internal/harness/openapicases`; `make cases` checks every case, as
+  `Like` is empty, in `go test ./internal/harness/openapicases`; `make test-openapi-cases` checks every case, as
   the nightly job does, and `go run ./cmd/morphic-harness -cases full -case-index N` reproduces one by
   index. A case is written to compile: an oracle declining one for an error diagnostic, the spelling oracle where
   neither side compiled, has made a finding its record must list. The same tests also compile each
@@ -377,16 +377,17 @@ These all exist already — extend them rather than building a parallel mechanis
   fail as stale until it does. A case outside the core is explained by the line of the core case
   it projects to, with the same finding, or by a line of `testdata/full` at its own name; a
   spelling at a case writing two keywords is new only where it differs at a place neither case
-  writing one of them alone differs at. `make cases` holds every case to those files, and
+  writing one of them alone differs at. `make test-openapi-cases` holds every case to those files, and
   `go test ./internal/harness/openapicases -full -update` rewrites `testdata/full`.
 - **Architecture test**: `internal/archtest`, per the layering section above. It also holds each
   production package's uses of the parser library's reference-resolution API, which it derives
   from the library's sources, to `resolutionBaseline`. The baseline only shrinks: removing a use
-  means lowering it (#558). And it holds every function a package declares, bar the test-support
-  packages `testSupport` names, to a caller outside its tests: a binary's `main`, by a whole-program
-  reachability analysis, or an `apiRoots` entry naming the caller the module does not have yet.
+  means lowering it (#558). And it holds every function a package declares, bar the test-helper
+  packages `testHelperPackages` names, to a caller outside its tests: a binary's `main`, by a
+  whole-program reachability analysis, or an `uncalledLibraryRoots` entry naming the caller the
+  module does not have yet.
   The calls each production package makes into one it does not import, which only a function, an
-  interface or a type argument handed to it can make, are held to `callShapeBaseline`, pair by
+  interface or a type argument handed to it can make, are held to `unimportedCallBaseline`, pair by
   pair. A count rises only for a call of a kind the table keeps, a traversal callback or a designed
   seam among them, and only with the table's edit (#1478). It holds the OpenAPI compiler's packages
   to five layers too (`layers_test.go`), each package importing its own layer and those below.
@@ -394,7 +395,7 @@ These all exist already — extend them rather than building a parallel mechanis
   `.golangci.yml`; one about which package may build or spell a part of the IR is a go/analysis
   analyzer in `internal/lintrules`, which `make vet` runs through `cmd/morphic-vet`. Neither lives
   in archtest. Each is held to findings planted for it, since a rule that recognizes nothing
-  leaves a clean tree clean: `make lint-planted` holds the linters to
+  leaves a clean tree clean: `make lint-selftest` holds the linters to
   `internal/lintrules/testdata/planted`, and `internal/lintrules`' own test holds the analyzers to
   `testdata/mod`, a tree laid out like the module. Lines there carry the findings they must draw.
   A new rule gets its plants beside the others, and a new linter a place in the script's list.
@@ -416,7 +417,7 @@ These all exist already — extend them rather than building a parallel mechanis
   run to recovering the root. `TestInterrupted_EveryRandomHistoryRecovers` draws histories those
   scenarios do not hold, paths changing from run to run, the owner saving between and within them
   and the power lost, and holds each to losing nothing of the owner's. The gate cuts one run on the
-  modelled volumes and draws some histories; `make interrupted`, which the nightly job runs, cuts
+  modelled volumes and draws some histories; `make test-crash-recovery`, which the nightly job runs, cuts
   two, sweeps a disk and draws more. A change to what planning decides or applying does runs it, and
   `CONTRIBUTING.md` says how to read and rerun a failure.
 - **Goroutine leak check**: `internal/leakcheck` wraps `TestMain` around Go 1.27's `goroutineleak`
@@ -596,10 +597,10 @@ That is not a summary of CI — it is what CI runs. Every check in `.github/work
 `Makefile` target bar `lint`, which the golangci-lint action runs at the version the `Makefile`
 pins, so the local command and CI are the same commands; CI splits them across two jobs that run
 side by side. The race detector, every schema case and every interrupted write are outside it: a
-nightly job runs `make race`, then `make cases`, then `make interrupted`, on `main`, and opens an
-issue when any fails. Read the `Makefile` for the step list rather than restating it here;
-`make coverage`, `make race`, `make cases`, `make fuzz`, `make bench` and the rest are individually
-runnable while iterating.
+nightly job runs `make race`, then `make test-openapi-cases`, then `make test-crash-recovery`, on
+`main`, and opens an issue when any fails. Read the `Makefile` for the step list rather than
+restating it here; `make test`, `make coverage`, `make race`, `make test-openapi-cases`,
+`make fuzz`, `make bench` and the rest are individually runnable while iterating.
 
 **Coverage is a gate at exactly 100%, not a target.** `cmd/morphic-covergate` counts
 statements from the profile rather than reading `go test`'s rounded percentage, so one uncovered
@@ -617,8 +618,9 @@ context-switch between repos.
   or invent content for files that aren't there.
 - CI is one `gate` workflow (`.github/workflows/gate.yml`) of two jobs that run side by side, on PR
   and on push to `main`, and a third, the race detector, that runs nightly or by hand and never
-  beside them. After the race run, whether or not it passed, that job runs `make cases` and then
-  `make interrupted`, and each run's failure is reported under an issue title of its own. Keep it
+  beside them. After the race run, whether or not it passed, that job runs `make test-openapi-cases`
+  and then `make test-crash-recovery`, and each run's failure is reported under an issue title of its
+  own. Keep it
   that way — add a check as a step of one of the two jobs rather than a new job
   or workflow; both reference repos converge on one bundled gate over granular per-check pipelines,
   and two jobs is as far as a pull request's run splits. The gate builds, vets and lints for the

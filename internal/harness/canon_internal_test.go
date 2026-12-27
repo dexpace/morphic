@@ -146,11 +146,11 @@ func TestRewriterText_OnlyACycleOfTwoOrMoreFails(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			rewriterValue := rewriter{seqs: abOrder.written, owners: tc.owners, digests: map[string]string{}, visiting: map[string]bool{}}
+			state := rewriter{seqs: abOrder.written, owners: tc.owners, digests: map[string]string{}, visiting: map[string]bool{}}
 
-			rewriterValue.text(tc.start, 0)
+			state.text(tc.start, 0)
 
-			assert.ErrorIs(t, rewriterValue.err, tc.want)
+			assert.ErrorIs(t, state.err, tc.want)
 		})
 	}
 }
@@ -159,7 +159,7 @@ func TestRewriterText_OnlyACycleOfTwoOrMoreFails(t *testing.T) {
 // rewritten in one order on every run. Eight objects hold one ID, the first
 // in name order naming a chain at its head and the others at its middle: met
 // head first, the chain's digests nest past the bound, and middle first they
-// do not, so owners recorded in a map's order would decline the form on some
+// do not, so owners recorded in a map's order would skip the form on some
 // runs alone.
 func TestRewriterIndex_RecordsOwnersInNameOrder(t *testing.T) {
 	t.Parallel()
@@ -178,17 +178,17 @@ func TestRewriterIndex_RecordsOwnersInNameOrder(t *testing.T) {
 	tree := map[string]any{"chain": chain, "owners": owners}
 
 	for range 20 {
-		rewriterValue := rewriter{seqs: abOrder.written, owners: map[string][]map[string]any{}, digests: map[string]string{}, visiting: map[string]bool{}}
-		rewriterValue.index(tree, 0)
-		rewriterValue.text(shared, 0)
-		assert.ErrorIs(t, rewriterValue.err, errTooDeep, "the head comes first in name order")
+		state := rewriter{seqs: abOrder.written, owners: map[string][]map[string]any{}, digests: map[string]string{}, visiting: map[string]bool{}}
+		state.index(tree, 0)
+		state.text(shared, 0)
+		assert.ErrorIs(t, state.err, errTooDeep, "the head comes first in name order")
 	}
 }
 
 // TestDiffSequenceInvariants_ADocumentItCannotWriteIsReported pins that a
 // document the comparison cannot encode is a finding naming the order it came
 // from, rather than two empty forms that compare equal, and that one nesting
-// past the canonical form's bound is declined: the bound is the harness's, not
+// past the canonical form's bound is skipped: the bound is the harness's, not
 // the compiler's. Each holds where a report sits at one of p's declarations in
 // each order, which carries no pair and so pairs with nothing.
 func TestDiffSequenceInvariants_ADocumentItCannotWriteIsReported(t *testing.T) {
@@ -209,12 +209,12 @@ func TestDiffSequenceInvariants_ADocumentItCannotWriteIsReported(t *testing.T) {
 		name          string
 		first, second *ir.Document
 		prefix        string
-		why           Decline
+		why           SkipReason
 	}{
 		{name: "as written, a string that is no UTF-8", first: unencodable(), second: plain(), prefix: "encode as written: "},
 		{name: "reversed, a string that is no UTF-8", first: plain(), second: unencodable(), prefix: "encode permuted: "},
-		{name: "as written, a value nested past the bound", first: deep(), second: plain(), why: DeclineTooDeep},
-		{name: "reversed, a value nested past the bound", first: plain(), second: deep(), why: DeclineTooDeep},
+		{name: "as written, a value nested past the bound", first: deep(), second: plain(), why: SkipTooDeep},
+		{name: "reversed, a value nested past the bound", first: plain(), second: deep(), why: SkipTooDeep},
 	} {
 		for _, reported := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s, reported %t", tc.name, reported), func(t *testing.T) {

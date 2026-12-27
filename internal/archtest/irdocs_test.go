@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/internal/keydoc"
+	"github.com/dexpace/morphic/internal/repodoc"
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
@@ -64,12 +64,12 @@ func TestDocuments_CiteNoRetiredPage(t *testing.T) {
 }
 
 // retiredCitations reports each use under root of a design tree's former name,
-// in a Go, Markdown or YAML file of the keydoc.DocumentTrees. This test's own
+// in a Go, Markdown or YAML file of the repodoc.TrackedTrees. This test's own
 // file is left unread.
 func retiredCitations(root string) ([]string, error) {
 	var problems []string
 	visit := func(path string) error {
-		rel := keydoc.Rel(root, path)
+		rel := repodoc.Rel(root, path)
 		if rel == retiredTest || !slices.Contains([]string{".go", ".md", ".yaml", ".yml"}, filepath.Ext(path)) {
 			return nil
 		}
@@ -86,7 +86,7 @@ func retiredCitations(root string) ([]string, error) {
 		}
 		return nil
 	}
-	if err := keydoc.WalkDocuments(root, visit); err != nil {
+	if err := repodoc.WalkRepoFiles(root, visit); err != nil {
 		return nil, err
 	}
 	return problems, nil
@@ -98,7 +98,7 @@ func retiredCitations(root string) ([]string, error) {
 func TestRetiredCitations_ReportsEachForm(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	writeDocFile(t, filepath.Join(root, filepath.FromSlash(keydoc.SkillsTree), "s", "SKILL.md"),
+	writeDocFile(t, filepath.Join(root, filepath.FromSlash(repodoc.SkillsTree), "s", "SKILL.md"),
 		"Their-design work cites no page.\nSee ir-design §4.3.\n")
 	writeDocFile(t, filepath.Join(root, "a", "a.go"), "package a\n\n"+
 		"// Cites ir-design §4.3, and ir-design\n// §4.4, and `ir-design.md` §5.\n"+
@@ -122,6 +122,6 @@ func TestRetiredCitations_ReportsEachForm(t *testing.T) {
 		"doc.md:2 names a design tree as one page",
 		"spec.yaml:1 names a design tree as one page",
 		"spec.yml:1 names a design tree as one page",
-		keydoc.SkillsTree + "/s/SKILL.md:2 names a design tree as one page",
+		repodoc.SkillsTree + "/s/SKILL.md:2 names a design tree as one page",
 	}, problems)
 }

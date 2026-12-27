@@ -44,14 +44,14 @@ type Runner interface {
 // executes only after runner.Run() returns is invisible to that profile, and
 // the gate this repo runs treats one uncovered statement as a failure.
 func Main(runner Runner) {
-	os.Exit(verdict(runner.Run(), pprofLookup, os.Stderr))
+	os.Exit(evaluateExitCode(runner.Run(), pprofLookup, os.Stderr))
 }
 
-// profile is the subset of *pprof.Profile that verdict reads. A small
+// profile is the subset of *pprof.Profile that evaluateExitCode reads. A small
 // consumer-defined interface takes the place of *pprof.Profile itself because
 // nothing outside runtime/pprof can construct one carrying a chosen sample
-// count, which is what verdict's own tests need in order to drive every branch
-// without an actual leaked goroutine.
+// count, which is what evaluateExitCode's own tests need in order to drive
+// every branch without an actual leaked goroutine.
 type profile interface {
 	// Count reports how many stacks the profile currently holds.
 	Count() int
@@ -66,8 +66,8 @@ type profile interface {
 //
 // Returning pprof.Lookup's result directly would instead hand back a non-nil
 // profile interface wrapping a nil *pprof.Profile — a classic Go trap — and
-// verdict's own "p == nil" check cannot see through that: it would go on to
-// call WriteTo on a nil receiver instead of failing loudly.
+// evaluateExitCode's own "p == nil" check cannot see through that: it would go
+// on to call WriteTo on a nil receiver instead of failing loudly.
 func pprofLookup(name string) profile {
 	p := pprof.Lookup(name)
 	if p == nil {
@@ -76,15 +76,15 @@ func pprofLookup(name string) profile {
 	return p
 }
 
-// verdict turns code, m.Run()'s own exit code, into the leak-checked one:
-// unchanged when the run left no goroutine behind, non-zero otherwise, with a
-// leak's stacks and a one-line summary written to w. lookup and w are
+// evaluateExitCode turns code, m.Run()'s own exit code, into the leak-checked
+// one: unchanged when the run left no goroutine behind, non-zero otherwise,
+// with a leak's stacks and a one-line summary written to w. lookup and w are
 // parameters, rather than pprof.Lookup and os.Stderr read directly, so the unit
 // tests can drive every branch — profile absent, a write failure, zero leaks,
 // and one or more leaks — without an actual leaked goroutine.
-func verdict(code int, lookup func(string) profile, w io.Writer) int {
-	profileValue := lookup(goroutineLeakProfile)
-	if profileValue == nil {
+func evaluateExitCode(code int, lookup func(string) profile, w io.Writer) int {
+	prof := lookup(goroutineLeakProfile)
+	if prof == nil {
 		_, _ = fmt.Fprintf(w, "leakcheck: %q profile not registered (needs Go 1.27+); "+
 			"failing because the leak check itself could not run\n", goroutineLeakProfile)
 		return forcedCode(code)
@@ -94,13 +94,13 @@ func verdict(code int, lookup func(string) profile, w io.Writer) int {
 	// makes the Count below accurate. It is buffered rather than written
 	// straight to w so that a clean run — the common case — prints nothing.
 	var stacks bytes.Buffer
-	if err := profileValue.WriteTo(&stacks, debugLevel); err != nil {
+	if err := prof.WriteTo(&stacks, debugLevel); err != nil {
 		_, _ = fmt.Fprintf(w, "leakcheck: writing %q profile: %v; "+
 			"failing because the leak check itself could not run\n", goroutineLeakProfile, err)
 		return forcedCode(code)
 	}
 
-	if n := profileValue.Count(); n > 0 {
+	if n := prof.Count(); n > 0 {
 		_, _ = fmt.Fprintf(w, "leakcheck: %d leaked goroutine(s)\n", n)
 		_, _ = w.Write(stacks.Bytes())
 		return forcedCode(code)

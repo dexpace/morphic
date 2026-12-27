@@ -2,8 +2,8 @@
 // Licensed under the MIT License. See LICENSE in the repository root for details.
 
 // This file is a package-level suite, not a per-source-file test: it plants,
-// in a small matrix and a witness document written as text, each defect the
-// checks of matrix_test.go and witnessdoc_test.go exist to report, and
+// in a small matrix and a coverage manifest written as text, each defect the
+// checks of matrix_test.go and coveragemanifest_test.go exist to report, and
 // requires each to be reported once and nothing else to be.
 package conformance_test // external test package — exercises only the public API
 
@@ -41,11 +41,12 @@ const (
 	betaUncovered  = "### `beta`\n\n- Uncovered: nothing reads it yet; this retires when a pass lands\n\n"
 )
 
-// TestWitnessProblems_ReportsEachPlantedDefect gives witnessProblems a document
-// with one defect at a time and requires exactly the messages listed, in order.
-// The first case is the control: a document that is right says nothing, so a
-// message in the others is the defect's and not the fixture's.
-func TestWitnessProblems_ReportsEachPlantedDefect(t *testing.T) {
+// TestValidateCoverageManifest_ReportsEachPlantedDefect gives
+// validateCoverageManifest a document with one defect at a time and requires
+// exactly the messages listed, in order. The first case is the control: a
+// document that is right says nothing, so a message in the others is the
+// defect's and not the fixture's.
+func TestValidateCoverageManifest_ReportsEachPlantedDefect(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name string
@@ -85,7 +86,7 @@ func TestWitnessProblems_ReportsEachPlantedDefect(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := witnessProblems(plantedMatrix(), 1, "planted", tc.text, plantedSpecs)
+			got := validateCoverageManifest(plantedMatrix(), 1, "planted", tc.text, plantedSpecs)
 			require.Len(t, got, len(tc.want), "problems: %q", got)
 			for i, want := range tc.want {
 				assert.Contains(t, got[i], want)
@@ -95,21 +96,21 @@ func TestWitnessProblems_ReportsEachPlantedDefect(t *testing.T) {
 	}
 }
 
-// TestWitnessProblems_JudgesTheColumnItIsGiven plants the one mistake a pair of
-// columns allows: reading the neighbour's. Gamma is expressible in the first and
-// absent in the second, so the same document is right for one and wrong for the
-// other.
-func TestWitnessProblems_JudgesTheColumnItIsGiven(t *testing.T) {
+// TestValidateCoverageManifest_JudgesTheColumnItIsGiven plants the one mistake
+// a pair of columns allows: reading the neighbour's. Gamma is expressible in
+// the first and absent in the second, so the same document is right for one
+// and wrong for the other.
+func TestValidateCoverageManifest_JudgesTheColumnItIsGiven(t *testing.T) {
 	t.Parallel()
 	text := alphaWitnessed + betaUncovered + "### `gamma`\n\n- Uncovered: x\n\n### `delta`\n\n- Uncovered: x\n"
-	assert.Empty(t, witnessProblems(plantedMatrix(), 0, "other", text, plantedSpecs))
+	assert.Empty(t, validateCoverageManifest(plantedMatrix(), 0, "other", text, plantedSpecs))
 
-	got := witnessProblems(plantedMatrix(), 1, "planted", text, plantedSpecs)
+	got := validateCoverageManifest(plantedMatrix(), 1, "planted", text, plantedSpecs)
 	require.Len(t, got, 1, "problems: %q", got)
 	assert.Contains(t, got[0], `entry "gamma" is for a row`)
 }
 
-// TestSpecNames_SkipsWhatIsNoSpec requires the witness document and the golden
+// TestSpecNames_SkipsWhatIsNoSpec requires the coverage manifest and the golden
 // beside a spec to stay out of the spec list, and every other extension in.
 func TestSpecNames_SkipsWhatIsNoSpec(t *testing.T) {
 	t.Parallel()

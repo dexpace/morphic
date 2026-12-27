@@ -45,7 +45,7 @@ func TestRun_NamesARuleUnusedOnlyWhereAllThatReportsItsCodeRan(t *testing.T) {
 		"emitters/a", "emitters/hidden"}
 	targets := []string{"emitters/a/unmet", "emitters/b/unmet", "emitters/hidden/unmet", "emitters/elsewhere/unmet", "emitters/stops/unmet"}
 	rules := rulesOf(slices.Concat(compile, genCodes, targets)...)
-	spec, compiled := writeSpec(t, testspec.Tiny), &ir.Document{IRVersion: ir.IRVersion}
+	spec, compiled := writeSpec(t, testspec.OpenAPI31Ping), &ir.Document{IRVersion: ir.IRVersion}
 	for _, tc := range []struct {
 		name string
 		// spec is the file the run compiles, or document the one it is handed.
@@ -203,7 +203,7 @@ func withProductionFiles(t *testing.T, pattern string) []string {
 // exported string constant named Code… the packages patterns name declare.
 func declaredCodes(t *testing.T, patterns ...string) []string {
 	t.Helper()
-	pkgs, err := decls.LoadEach(patterns...)
+	pkgs, err := decls.LoadIsolated(patterns...)
 	require.NoError(t, err)
 	var codes []string
 	for _, pkg := range pkgs {

@@ -46,6 +46,6 @@ func TestResolve_CostIsLinearInMembersSharingAName(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, 2*size-1, counts[i], "%s: a key per name and one per suffix", tc.name)
 		}
-		costtest.AssertMarginalGrowth(t, sizes, counts, "keys computed")
+		costtest.AssertLinearScaling(t, sizes, counts, "keys computed")
 	}
 }

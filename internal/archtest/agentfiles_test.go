@@ -17,14 +17,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/internal/keydoc"
+	"github.com/dexpace/morphic/internal/repodoc"
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
 const (
 	// skillFileName is the file that makes a directory a skill.
 	skillFileName = "SKILL.md"
-	// skillsManifestPath is the file naming keydoc.SkillsTree for Antigravity,
+	// skillsManifestPath is the file naming repodoc.SkillsTree for Antigravity,
 	// which does not look for skills under .claude.
 	skillsManifestPath = ".agents/skills.json"
 	// environmentConfigPath is the cloud environment setup configuration for
@@ -104,7 +104,7 @@ func agentFileProblems(root string) ([]string, error) {
 }
 
 // manifestProblems reports a manifest that is not the one entry naming
-// keydoc.SkillsTree. The loader accepts more, each a way to lose a skill: a
+// repodoc.SkillsTree. The loader accepts more, each a way to lose a skill: a
 // member filtering one out, an entry with no directory, for which it reads
 // nothing, and a second directory, which hides the first's skills where it
 // holds a skill file of its own. A path spelt another way loads alike and is
@@ -118,8 +118,8 @@ func manifestProblems(root string) ([]string, error) {
 	switch {
 	case !decoded:
 		return []string{skillsManifestPath + " does not decode as entries holding a path and nothing else"}, nil
-	case len(manifest.Entries) != 1 || manifest.Entries[0].Path != keydoc.SkillsTree:
-		return []string{fmt.Sprintf("%s must name %s and no other directory", skillsManifestPath, keydoc.SkillsTree)}, nil
+	case len(manifest.Entries) != 1 || manifest.Entries[0].Path != repodoc.SkillsTree:
+		return []string{fmt.Sprintf("%s must name %s and no other directory", skillsManifestPath, repodoc.SkillsTree)}, nil
 	}
 	return nil, nil
 }
@@ -185,9 +185,9 @@ func environmentScriptProblems(root, install string) ([]string, error) {
 	return nil, nil
 }
 
-// skillProblems reports each skill file under keydoc.SkillsTree the manifest's
+// skillProblems reports each skill file under repodoc.SkillsTree the manifest's
 // entry does not load as a skill of its own, and a tree holding none. The
-// loader takes each directory keydoc.SkillsTree holds as a skill, one whose
+// loader takes each directory repodoc.SkillsTree holds as a skill, one whose
 // name opens with a dot included, and the tree itself as the one skill where
 // it holds a skill file. The file's name is held to its spelling, which a file
 // system that folds case does not ask for. A link to a directory is not
@@ -195,7 +195,7 @@ func environmentScriptProblems(root, install string) ([]string, error) {
 func skillProblems(root string) ([]string, error) {
 	var problems []string
 	skills := 0
-	start := filepath.Join(root, filepath.FromSlash(keydoc.SkillsTree))
+	start := filepath.Join(root, filepath.FromSlash(repodoc.SkillsTree))
 	err := filepath.WalkDir(start, func(file string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -203,12 +203,12 @@ func skillProblems(root string) ([]string, error) {
 		if entry.IsDir() || !strings.EqualFold(entry.Name(), skillFileName) {
 			return nil
 		}
-		skill := keydoc.Rel(root, file)
+		skill := repodoc.Rel(root, file)
 		switch {
 		case entry.Name() != skillFileName:
 			problems = append(problems, fmt.Sprintf("%s is not spelt %s", skill, skillFileName))
-		case path.Dir(path.Dir(skill)) != keydoc.SkillsTree:
-			problems = append(problems, fmt.Sprintf("%s is in no directory directly under %s", skill, keydoc.SkillsTree))
+		case path.Dir(path.Dir(skill)) != repodoc.SkillsTree:
+			problems = append(problems, fmt.Sprintf("%s is in no directory directly under %s", skill, repodoc.SkillsTree))
 		default:
 			skills++
 		}
@@ -218,7 +218,7 @@ func skillProblems(root string) ([]string, error) {
 		return nil, err
 	}
 	if skills == 0 {
-		problems = append(problems, keydoc.SkillsTree+" holds no skill")
+		problems = append(problems, repodoc.SkillsTree+" holds no skill")
 	}
 	return problems, nil
 }
@@ -227,7 +227,7 @@ func skillProblems(root string) ([]string, error) {
 // configuration in .agents, and each other directory the loader reads as it
 // does that one. It loaded a skill from there through a skills directory, a
 // link to one and a plugin, whatever the manifest names, and skills_lint and
-// an agent reading keydoc.SkillsTree alone never meet such a skill. Not looked
+// an agent reading repodoc.SkillsTree alone never meet such a skill. Not looked
 // for: a directory of the manifest's below the root, which the loader reads
 // when started inside it.
 func agentDirectoryProblems(root string) ([]string, error) {
@@ -241,7 +241,7 @@ func agentDirectoryProblems(root string) ([]string, error) {
 		name := entry.Name()
 		if name != path.Base(skillsManifestPath) && name != path.Base(environmentConfigPath) && name != finderMetadataName {
 			problems = append(problems, fmt.Sprintf("%s/%s is beside %s and %s, which %s holds alone: a skill belongs under %s",
-				manifestDirectory, name, path.Base(skillsManifestPath), path.Base(environmentConfigPath), manifestDirectory, keydoc.SkillsTree))
+				manifestDirectory, name, path.Base(skillsManifestPath), path.Base(environmentConfigPath), manifestDirectory, repodoc.SkillsTree))
 		}
 	}
 	for _, other := range []string{".agent", "_agents", "_agent"} {

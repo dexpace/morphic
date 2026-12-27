@@ -23,17 +23,17 @@ import (
 	"github.com/dexpace/morphic/passes"
 )
 
-// sequenceVerdict is the sequence-order oracle's verdict in a result, failing
-// the test where the result holds none.
-func sequenceVerdict(t *testing.T, result Result) Verdict {
+// sequenceResult returns the sequence-order oracle's result in a Result,
+// failing the test where the result holds none.
+func sequenceResult(t *testing.T, result Result) OracleResult {
 	t.Helper()
-	for _, verdict := range result.Verdicts {
-		if verdict.Oracle == OracleSequenceOrder {
-			return verdict
+	for _, oracleResult := range result.OracleResults {
+		if oracleResult.Oracle == OracleSequenceOrder {
+			return oracleResult
 		}
 	}
-	require.FailNow(t, "the result holds no verdict of the sequence-order oracle")
-	return Verdict{}
+	require.FailNow(t, "the result holds no result of the sequence-order oracle")
+	return OracleResult{}
 }
 
 // TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler asks the oracle of
@@ -67,7 +67,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 		src   string
 		kept  []string // substrings of the compiled document's JSON
 		codes map[string]string
-		want  Verdict
+		want  OracleResult
 	}{
 		{
 			// A refined enum: the two declarations overlap and the merge keeps
@@ -421,7 +421,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			name: "a sequence a reference points into is not permuted",
 			src: schemas("N: {allOf: [{type: object, properties: {p: {type: number}}}, {type: object, properties: {p: {type: integer}}}]}",
 				"User: {type: object, properties: {branch: {$ref: '#/components/schemas/N/allOf/0'}}}"),
-			want: declined(OracleSequenceOrder, DeclineNothingToPermute),
+			want: skipped(OracleSequenceOrder, SkipNothingToPermute),
 		},
 		{
 			// The second document writes AB's allOf too, which the compiler
@@ -432,7 +432,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 				"---\n" + schemas("AB: {allOf: [{type: object, properties: {a: {type: string}}}, "+
 				"{type: object, properties: {b: {type: string}}}, {type: object, properties: {c: {type: string}}}]}"),
 			codes: map[string]string{"openapi/stream-documents-dropped": ""},
-			want:  declined(OracleSequenceOrder, DeclineNothingToPermute),
+			want:  skipped(OracleSequenceOrder, SkipNothingToPermute),
 		},
 		{
 			// The lists win the tie as written, so the fold mints a list of a
@@ -520,7 +520,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 				"{$id: 'https://example.test/b', type: object, properties: {toA: {$ref: 'https://example.test/a'}, y: {type: integer}}}]}"),
 			kept: []string{`"target":"type/anonymous/components/schemas/X/allOf/1"`,
 				`"target":"type/anonymous/components/schemas/X/allOf/0"`},
-			want: declined(OracleSequenceOrder, DeclineReferenceCycle),
+			want: skipped(OracleSequenceOrder, SkipReferenceCycle),
 		},
 	}
 	for _, tc := range tests {
@@ -537,7 +537,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 				assert.Contains(t, diagnosticsAt(diags, code), pointer, "the compile must report %s there", code)
 			}
 
-			got := sequenceVerdict(t, Check(context.Background(), "spec.yaml", []byte(tc.src)))
+			got := sequenceResult(t, Check(context.Background(), "spec.yaml", []byte(tc.src)))
 
 			assert.Equal(t, tc.want, got)
 		})
@@ -577,7 +577,7 @@ func budgetCutSchemas() []string {
 }
 
 // TestCheck_SequenceOrderOracleDeclinesASpecOfTwoFiles pins that a source
-// whose compile reads another file is declined: that file names the first
+// whose compile reads another file is skipped: that file names the first
 // entry of N's allOf by its index, which the walk does not read, so reversing
 // the entries would change what the reference names, not only their order.
 func TestCheck_SequenceOrderOracleDeclinesASpecOfTwoFiles(t *testing.T) {
@@ -590,9 +590,9 @@ func TestCheck_SequenceOrderOracleDeclinesASpecOfTwoFiles(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "other.yaml"),
 		[]byte("Thing: {type: object, properties: {branch: {$ref: 'main.yaml#/components/schemas/N/allOf/0'}}}\n"), 0o600))
 
-	got := sequenceVerdict(t, Check(t.Context(), spec, []byte(src)))
+	got := sequenceResult(t, Check(t.Context(), spec, []byte(src)))
 
-	assert.Equal(t, declined(OracleSequenceOrder, DeclineReadsAnotherFile), got)
+	assert.Equal(t, skipped(OracleSequenceOrder, SkipReadsAnotherFile), got)
 }
 
 // propertyChain is a document whose one schema nests n levels, each an allOf
@@ -611,7 +611,7 @@ func propertyChain(n int) string {
 // the canonical form reaches is a function of the document. The chain's links
 // sit side by side, so the permutation's bound does not cap their number, and
 // each link's digest nests through the next: a rewrite meeting them in a map's
-// order passed the spec on some runs and declined it as too deep on others.
+// order passed the spec on some runs and skipped it as too deep on others.
 func TestSequenceOrderInvariant_GivesOneVerdictOnEveryRun(t *testing.T) {
 	t.Parallel()
 	src := []byte(anchorChain(500))
@@ -648,17 +648,17 @@ func diagnosticsAt(diags []ir.Diagnostic, code string) []string {
 }
 
 // TestCheck_SequenceOrderOracleAsksOfAStreamWithADroppedDocument pins that a
-// stream whose second document the compiler drops is asked of, rather than
-// declined whole: only the first document is compiled, but a sequence of it is
+// stream whose second document the compiler drops is evaluated, rather than
+// skipped whole: only the first document is compiled, but a sequence of it is
 // still the oracle's to swap.
 func TestCheck_SequenceOrderOracleAsksOfAStreamWithADroppedDocument(t *testing.T) {
 	src := schemas("N: {allOf: [{type: object, properties: {p: {type: array}}}, "+
 		"{type: object, properties: {p: {type: array, items: {type: string}}}}]}") +
 		"---\nother: {allOf: [{a: 1}, {b: 2}]}\n"
 
-	got := sequenceVerdict(t, Check(context.Background(), "spec.yaml", []byte(src)))
+	got := sequenceResult(t, Check(context.Background(), "spec.yaml", []byte(src)))
 
-	assert.True(t, got.Asked(), "declined: %s", got.Declined)
+	assert.True(t, got.Evaluated(), "skipped: %s", got.SkipReason)
 }
 
 // planted is a change the compile seam makes to the document a compile returns,
@@ -1623,7 +1623,7 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 				assert.Equal(t, passed(OracleSequenceOrder), got)
 				return
 			}
-			require.True(t, got.Found(), "the oracle must find it: %+v", got)
+			require.True(t, got.Failed(), "the oracle must find it: %+v", got)
 			assert.Equal(t, OracleSequenceOrder, got.Oracle)
 			assert.Equal(t, OutcomeSequenceOrderDependent, got.Outcome)
 			for _, c := range tc.contains {
@@ -1671,38 +1671,37 @@ func TestSequenceOrderInvariant_CompileFailureIsReported(t *testing.T) {
 
 	got := sequenceOrderInvariant(context.Background(), "spec.yaml", []byte(fixtureX), true)
 
-	assert.Equal(t, found(OracleSequenceOrder, "recompile permuted: boom"), got)
+	assert.Equal(t, failed(OracleSequenceOrder, "recompile permuted: boom"), got)
 	assert.Equal(t, 2, compiles, "the oracle compiles its baseline and the permutation, and no more")
 }
 
 // TestSequenceOrderInvariant_DeclinesWhatItCannotPermute pins the oracle's
-// declines before it compiles anything: a source that is no YAML, one the
-// rewrite cannot permute faithfully, and one whose reversal writes the same
-// bytes.
+// skips before it compiles anything: a source that is no YAML, one the rewrite
+// cannot permute faithfully, and one whose reversal writes the same bytes.
 func TestSequenceOrderInvariant_DeclinesWhatItCannotPermute(t *testing.T) {
 	swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
-		require.FailNow(t, "a declined source is never compiled")
+		require.FailNow(t, "a skipped source is never compiled")
 		return nil, nil, nil
 	})
 	for _, tc := range []struct {
 		name, src string
-		why       Decline
+		why       SkipReason
 	}{
-		{"a source that is no YAML", "\t- a: [\n", DeclineNotYAML},
+		{"a source that is no YAML", "\t- a: [\n", SkipNotYAML},
 		{"an anchor given twice", schemas("A: &a {type: string}", "B: &a {type: integer}",
-			"AB: {allOf: [{title: a}, {title: b}]}"), DeclineAnchorRedefined},
-		{"two entries alike", schemas("AB: {allOf: [{title: a}, {title: a}]}"), DeclineNothingToPermute},
+			"AB: {allOf: [{title: a}, {title: b}]}"), SkipAnchorRedefined},
+		{"two entries alike", schemas("AB: {allOf: [{title: a}, {title: a}]}"), SkipNothingToPermute},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := sequenceOrderInvariant(context.Background(), "spec.yaml", []byte(tc.src), true)
 
-			assert.Equal(t, declined(OracleSequenceOrder, tc.why), got)
+			assert.Equal(t, skipped(OracleSequenceOrder, tc.why), got)
 		})
 	}
 }
 
 // TestSequenceOrderInvariant_AFormPastTheBoundIsDeclined pins that a document
-// whose canonical form nests past the harness's bound is declined, not reported
+// whose canonical form nests past the harness's bound is skipped, not reported
 // as the compiler's finding.
 func TestSequenceOrderInvariant_AFormPastTheBoundIsDeclined(t *testing.T) {
 	deep := ir.RawValue(strings.Repeat("[", maxCanonicalDepth+1) + strings.Repeat("]", maxCanonicalDepth+1))
@@ -1715,7 +1714,7 @@ func TestSequenceOrderInvariant_AFormPastTheBoundIsDeclined(t *testing.T) {
 
 	got := sequenceOrderInvariant(context.Background(), "spec.yaml", []byte(fixtureX), true)
 
-	assert.Equal(t, declined(OracleSequenceOrder, DeclineTooDeep), got)
+	assert.Equal(t, skipped(OracleSequenceOrder, SkipTooDeep), got)
 }
 
 // TestSequenceOrderInvariant_UnmodeledTargetsKeyNormalization pins how narrow

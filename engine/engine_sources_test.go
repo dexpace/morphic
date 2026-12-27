@@ -145,7 +145,7 @@ func TestEngine_RunSourcesServesAFileASettingNames(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "absent")
 
 	res, err := eng.RunMemorySources(t.Context(), []compilers.Source{
-		{Path: filepath.Join(dir, "spec.yaml"), Data: []byte(testspec.Tiny)},
+		{Path: filepath.Join(dir, "spec.yaml"), Data: []byte(testspec.OpenAPI31Ping)},
 		{Path: filepath.Join(dir, "patch.yaml"), Data: []byte(overlay)},
 	}, engine.RunOptions{TextCompilerOptions: map[string]string{"overlay": filepath.Join(dir, "patch.yaml")}})
 
@@ -163,7 +163,7 @@ func TestEngine_RunSourcesIgnoresParsed(t *testing.T) {
 	require.NoError(t, err)
 
 	res, err := eng.RunMemorySources(t.Context(), []compilers.Source{
-		{Path: "spec.yaml", Data: []byte(testspec.Tiny), Parsed: struct{}{}},
+		{Path: "spec.yaml", Data: []byte(testspec.OpenAPI31Ping), Parsed: struct{}{}},
 	}, engine.RunOptions{})
 
 	require.NoError(t, err)
@@ -178,7 +178,7 @@ func TestEngine_RunSourcesRefusals(t *testing.T) {
 	t.Parallel()
 	built, err := engine.New()
 	require.NoError(t, err)
-	tiny := []compilers.Source{{Path: "s.yaml", Data: []byte(testspec.Tiny)}}
+	tiny := []compilers.Source{{Path: "s.yaml", Data: []byte(testspec.OpenAPI31Ping)}}
 	tests := []struct {
 		name    string
 		eng     *engine.Engine

@@ -23,25 +23,25 @@ import (
 // orderInvariant does, and a source whose compile reads another file. Of a
 // sequence of three it tries one other order, and it compiles at the default
 // options alone.
-func sequenceOrderInvariant(ctx context.Context, spec string, data []byte, compiled bool) Verdict {
+func sequenceOrderInvariant(ctx context.Context, spec string, data []byte, compiled bool) OracleResult {
 	baseline, why := reencodeMappings(data)
 	if why != "" {
-		return declined(OracleSequenceOrder, why)
+		return skipped(OracleSequenceOrder, why)
 	}
 	reversed, perm, why := reverseSequences(data)
 	if why != "" {
-		return declined(OracleSequenceOrder, why)
+		return skipped(OracleSequenceOrder, why)
 	}
 	if bytes.Equal(reversed, baseline) {
-		return declined(OracleSequenceOrder, DeclineNothingToPermute)
+		return skipped(OracleSequenceOrder, SkipNothingToPermute)
 	}
 	return comparePermuted(ctx, OracleSequenceOrder, spec, baseline, reversed, compiled,
-		func(first *ir.Document, firstDiags []ir.Diagnostic, second *ir.Document, secondDiags []ir.Diagnostic) Verdict {
+		func(first *ir.Document, firstDiags []ir.Diagnostic, second *ir.Document, secondDiags []ir.Diagnostic) OracleResult {
 			detail, ok, why := diffSequenceInvariants(first, firstDiags, second, secondDiags, perm)
 			if why != "" {
-				return declined(OracleSequenceOrder, why)
+				return skipped(OracleSequenceOrder, why)
 			}
-			return OracleSequenceOrder.judge(detail, ok)
+			return OracleSequenceOrder.evaluate(detail, ok)
 		})
 }
 
@@ -49,81 +49,81 @@ func sequenceOrderInvariant(ctx context.Context, spec string, data []byte, compi
 // leave untouched: the diagnostics, the document and the flattened shapes,
 // in their sources' coordinates. A tie is a member two reports alike but
 // for their places decide between two declarations, the other way round in
-// each order (tiedBy); a report the reversal moves ties nothing (untied). Of
-// a node a tie names, or one a tied member's fold mints (rewriter.minted),
-// only what a property's fold settles from every declaration alike is
-// compared (rewriter.foldedOf, rewriter.statedOf). It declines as
-// compareForms does, and several files.
-func diffSequenceInvariants(first *ir.Document, firstDiags []ir.Diagnostic, second *ir.Document, secondDiags []ir.Diagnostic, perm permutation) (string, bool, Decline) {
+// each order (detectSwappedConflicts); a report the reversal moves ties
+// nothing (excludeConflictDiagnostics). Of a node a tie names, or one a tied
+// member's fold mints (rewriter.minted), only what a property's fold settles
+// from every declaration alike is compared (rewriter.foldedOf,
+// rewriter.metadataOf). It skips as compareForms does, and several files.
+func diffSequenceInvariants(first *ir.Document, firstDiags []ir.Diagnostic, second *ir.Document, secondDiags []ir.Diagnostic, perm permutation) (string, bool, SkipReason) {
 	if first != nil && len(first.Sources) > 1 {
-		return "", false, DeclineReadsAnotherFile
+		return "", false, SkipReadsAnotherFile
 	}
 	stated, a := factsOf(reportsOf(firstDiags, nil, perm.written), perm.written)
 	restated, b := factsOf(reportsOf(secondDiags, perm.moved, perm.written), perm.written)
-	tied := tiedBy(stated, restated)
+	tied := detectSwappedConflicts(stated, restated)
 	left, right := difference(a, b)
-	ties := settledFrom(settledFrom(tieSites{nodes: tied}, first, perm.written), second, perm.moved)
-	ties = prunedByTie(ties, first, second, perm)
-	conflicted := tiedByConflictsAlone(tied, stated, restated)
-	ties.stated = statedAlone(statedAlone(conflicted, ties.nodes, first, perm.written), ties.nodes, second, perm.moved)
-	left, right = untied(left, ties, perm.written), untied(right, ties, perm.written)
+	exemptions := expandConflictClosure(expandConflictClosure(conflictExemptions{nodes: tied}, first, perm.written), second, perm.moved)
+	exemptions = prunedByTie(exemptions, first, second, perm)
+	conflicted := conflictOnlyMembers(tied, stated, restated)
+	exemptions.directConflicts = uninheritedConflictMembers(uninheritedConflictMembers(conflicted, exemptions.nodes, first, perm.written), exemptions.nodes, second, perm.moved)
+	left, right = excludeConflictDiagnostics(left, exemptions, perm.written), excludeConflictDiagnostics(right, exemptions, perm.written)
 	refused := oneRefusal(first, second)
 	var forms []string
 	if refused == "" && first != nil {
-		var why Decline
-		left, right, forms, why = compareForms(first, second, perm, ties, left, right)
+		var why SkipReason
+		left, right, forms, why = compareForms(first, second, perm, exemptions, left, right)
 		if why != "" {
 			return "", false, why
 		}
 	}
-	written, reversed := heldBy(first, perm.written, nil), heldBy(second, perm.moved, perm.moved)
-	onlyStated, onlyRestated := unpairedFacts(chosenPlaces(stated, written), chosenPlaces(restated, reversed), ties.nodes)
-	var found []string
+	written, reversed := foldedMembers(first, perm.written, nil), foldedMembers(second, perm.moved, perm.moved)
+	onlyStated, onlyRestated := unpairedFacts(chosenPlaces(stated, written), chosenPlaces(restated, reversed), exemptions.nodes)
+	var findings []string
 	if unpaired := renderUnpaired(append(left, onlyStated...), append(right, onlyRestated...)); unpaired != "" {
-		found = append(found, "diagnostics depend on sequence order (-as-written +reversed):\n"+unpaired)
+		findings = append(findings, "diagnostics depend on sequence order (-as-written +reversed):\n"+unpaired)
 	}
 	if refused != "" {
-		found = append(found, refused)
+		findings = append(findings, refused)
 	}
-	found = append(found, forms...)
+	findings = append(findings, forms...)
 	if wrong := contradicted(written, reversed, stated, tied); len(wrong) > 0 {
-		found = append(found, "a tie's reports name the declaration the member takes as the one that lost:\n"+strings.Join(wrong, "\n"))
+		findings = append(findings, "a tie's reports name the declaration the member takes as the one that lost:\n"+strings.Join(wrong, "\n"))
 	}
-	if alike := alikeByOrder(first, second, written, reversed, tied, ties.members, perm.written); len(alike) > 0 {
-		found = append(found, "a member names one of two nodes alike by sequence order:\n"+strings.Join(alike, "\n"))
+	if alike := orderDependentEquivalentTypes(first, second, written, reversed, tied, exemptions.members, perm.written); len(alike) > 0 {
+		findings = append(findings, "a member names one of two nodes alike by sequence order:\n"+strings.Join(alike, "\n"))
 	}
-	return strings.Join(found, "\n"), len(found) == 0, ""
+	return strings.Join(findings, "\n"), len(findings) == 0, ""
 }
 
-// compareForms compares two documents' canonical forms under ties
+// compareForms compares two documents' canonical forms under exemptions
 // (canonicalForm), each in its own source's coordinates, line by line, and
 // their flattened shapes, and pairs what left and right, the reports only one
-// order makes, say of one node by what the forms read (sameNodes). It
-// declines where either form nests past its bound or meets a cycle of digests.
-func compareForms(first, second *ir.Document, perm permutation, ties tieSites, left, right []report) ([]report, []report, []string, Decline) {
-	a, err := canonicalForm(first, perm.written, ties)
-	if why := formDecline(err); why != "" {
+// order makes, say of one node by what the forms read (sameNodes). It skips
+// where either form nests past its bound or meets a cycle of digests.
+func compareForms(first, second *ir.Document, perm permutation, exemptions conflictExemptions, left, right []report) ([]report, []report, []string, SkipReason) {
+	a, err := canonicalForm(first, perm.written, exemptions)
+	if why := formSkipReason(err); why != "" {
 		return nil, nil, nil, why
 	}
 	if err != nil {
 		return left, right, []string{"encode as written: " + err.Error()}, ""
 	}
-	b, err := canonicalForm(second, perm.moved, ties)
-	if why := formDecline(err); why != "" {
+	b, err := canonicalForm(second, perm.moved, exemptions)
+	if why := formSkipReason(err); why != "" {
 		return nil, nil, nil, why
 	}
 	if err != nil {
 		return left, right, []string{"encode permuted: " + err.Error()}, ""
 	}
 	left, right = sameNodes(left, right, a.identify, b.identify)
-	var found []string
+	var findings []string
 	if !slices.Equal(a.document, b.document) {
-		found = append(found, "document depends on sequence order (-as-written +reversed):\n"+lineDifference(a.document, b.document))
+		findings = append(findings, "document depends on sequence order (-as-written +reversed):\n"+lineDifference(a.document, b.document))
 	}
 	if !slices.Equal(a.shape, b.shape) {
-		found = append(found, "flattened shape depends on sequence order (-as-written +reversed):\n"+lineDifference(a.shape, b.shape))
+		findings = append(findings, "flattened shape depends on sequence order (-as-written +reversed):\n"+lineDifference(a.shape, b.shape))
 	}
-	return left, right, found, ""
+	return left, right, findings, ""
 }
 
 // sameNodes returns left and right without each pair saying one thing of one
@@ -135,8 +135,8 @@ func compareForms(first, second *ir.Document, perm permutation, ties tieSites, l
 func sameNodes(left, right []report, first, second func(string) (string, bool)) ([]report, []report) {
 	rightKeys := make([]string, len(right))
 	unmatched := map[string]int{}
-	for i, report := range right {
-		key := nodeKey(report, second)
+	for i, entry := range right {
+		key := nodeKey(entry, second)
 		rightKeys[i] = key
 		if key != "" {
 			unmatched[key]++
@@ -144,33 +144,33 @@ func sameNodes(left, right []report, first, second func(string) (string, bool)) 
 	}
 	paired := map[string]int{}
 	var keptLeft []report
-	for _, report := range left {
-		key := nodeKey(report, first)
+	for _, entry := range left {
+		key := nodeKey(entry, first)
 		if key != "" && unmatched[key] > 0 {
 			unmatched[key]--
 			paired[key]++
 			continue
 		}
-		keptLeft = append(keptLeft, report)
+		keptLeft = append(keptLeft, entry)
 	}
 	keptRight := make([]report, 0, len(right))
-	for i, report := range right {
+	for i, entry := range right {
 		if key := rightKeys[i]; key != "" && paired[key] > 0 {
 			paired[key]--
 			continue
 		}
-		keptRight = append(keptRight, report)
+		keptRight = append(keptRight, entry)
 	}
 	return keptLeft, keptRight
 }
 
-// nodeKey is reportValue's key with the node it is about (memberOf) as
-// identify writes it, where it names it or lists it as decided, and no
-// pointer, its own or that of the model declaring a member it decided, or
-// empty, pairing with nothing, where reportValue is about no node or identify
-// cannot tell the node by what it holds.
-func nodeKey(reportValue report, identify func(string) (string, bool)) string {
-	member := memberOf(reportValue.raw)
+// nodeKey is entry's key with the node it is about (memberOf) as identify
+// writes it, where it names it or lists it as decided, and no pointer, its own
+// or that of the model declaring a member it decided, or empty, pairing with
+// nothing, where entry is about no node or identify cannot tell the node by
+// what it holds.
+func nodeKey(entry report, identify func(string) (string, bool)) string {
+	member := memberOf(entry.raw)
 	if member == "" {
 		return ""
 	}
@@ -178,7 +178,7 @@ func nodeKey(reportValue report, identify func(string) (string, bool)) string {
 	if !ok {
 		return ""
 	}
-	diagnostic := reportValue.raw
+	diagnostic := entry.raw
 	diagnostic.Provenance.Pointer = ""
 	if diagnostic.Provenance.Node != "" {
 		diagnostic.Provenance.Node = node
@@ -193,13 +193,13 @@ func nodeKey(reportValue report, identify func(string) (string, bool)) string {
 	return diagnosticKey(diagnostic)
 }
 
-// formDecline is the decline a canonical form's error names, if any.
-func formDecline(err error) Decline {
+// formSkipReason is the skip reason a canonical form's error names, if any.
+func formSkipReason(err error) SkipReason {
 	switch {
 	case errors.Is(err, errTooDeep):
-		return DeclineTooDeep
+		return SkipTooDeep
 	case errors.Is(err, errCycle):
-		return DeclineReferenceCycle
+		return SkipReferenceCycle
 	default:
 		return ""
 	}
@@ -215,13 +215,15 @@ type report struct {
 	rebased, raw       ir.Diagnostic
 }
 
-// tieSites is what the ties decided: the erased node of each member a report
-// states a tie decided (tiedBy), which is not compared wherever it sits, the
-// erased pointer of each tied member (settledFrom), at or beneath which only
-// what its fold mints is left out (rewriter.minted), the models holding a
-// member a tie decided, whose reports follow it, and the tied members conflicts
-// alone decided (tiedByConflictsAlone, statedAlone), whose docs are compared.
-type tieSites struct{ nodes, members, holders, stated []string }
+// conflictExemptions is what swapped conflicts decided: the erased node of
+// each member a report states a tie decided (detectSwappedConflicts), which is
+// not compared wherever it sits, the erased pointer of each tied member
+// (expandConflictClosure), at or beneath which only what its fold mints is
+// left out (rewriter.minted), the models holding a member a tie decided, whose
+// reports follow it, and the tied members conflicts alone decided
+// (conflictOnlyMembers, uninheritedConflictMembers), whose metadata stays
+// compared.
+type conflictExemptions struct{ nodes, members, holders, directConflicts []string }
 
 // reportsOf reads diags, each as every member it is about draws it
 // (byMember), rebasing each pointer and node from the coordinates of from,
@@ -230,8 +232,8 @@ type tieSites struct{ nodes, members, holders, stated []string }
 func reportsOf(diags []ir.Diagnostic, from, written sequences) []report {
 	out := make([]report, 0, len(diags))
 	for _, diagnostic := range diags {
-		for _, said := range byMember(diagnostic) {
-			out = append(out, reportOf(said, from, written))
+		for _, split := range byMember(diagnostic) {
+			out = append(out, reportOf(split, from, written))
 		}
 	}
 	return out
@@ -250,9 +252,9 @@ func byMember(diagnostic ir.Diagnostic) []ir.Diagnostic {
 	var out []ir.Diagnostic
 	for _, member := range diagnostic.Related {
 		if isDecided(member) {
-			said := diagnostic
-			said.Related = append(slices.Clone(others), member)
-			out = append(out, said)
+			entry := diagnostic
+			entry.Related = append(slices.Clone(others), member)
+			out = append(out, entry)
 		}
 	}
 	return out
@@ -309,17 +311,17 @@ func decidedErased(diagnostic ir.Diagnostic, written sequences) ir.Diagnostic {
 	return diagnostic
 }
 
-// untied returns the reports of rs no tie decided: one about a tied node
-// (memberOf) or a model holding one, or sitting at or beneath a tied member's
-// pointer, says what a tie decided, in the one order it decided it, a report
-// the reversal moves among them.
-func untied(rs []report, ties tieSites, written sequences) []report {
-	return slices.DeleteFunc(rs, func(reportValue report) bool {
-		node := erase(reportValue.node, written)
-		_, tied := slices.BinarySearch(ties.nodes, node)
-		_, holds := slices.BinarySearch(ties.holders, node)
-		at := erase(reportValue.pointer, written)
-		return reportValue.node != "" && (tied || holds) || atSite(ties.members, at)
+// excludeConflictDiagnostics returns the reports of rs no conflict decided:
+// one about a tied node (memberOf) or a model holding one, or sitting at or
+// beneath a tied member's pointer, says what a conflict decided, in the one
+// order it decided it, a report the reversal moves among them.
+func excludeConflictDiagnostics(rs []report, exemptions conflictExemptions, written sequences) []report {
+	return slices.DeleteFunc(rs, func(entry report) bool {
+		node := erase(entry.node, written)
+		_, tied := slices.BinarySearch(exemptions.nodes, node)
+		_, holds := slices.BinarySearch(exemptions.holders, node)
+		at := erase(entry.pointer, written)
+		return entry.node != "" && (tied || holds) || atSite(exemptions.members, at)
 	})
 }
 
@@ -336,62 +338,61 @@ func atSite(sites []string, erased string) bool {
 // empty when there are none.
 func renderUnpaired(left, right []report) string {
 	lines := make([]string, 0, len(left)+len(right))
-	for _, report := range left {
-		lines = append(lines, "-"+strconv.Quote(report.key))
+	for _, entry := range left {
+		lines = append(lines, "-"+strconv.Quote(entry.key))
 	}
 	reversed := make([]string, 0, len(right))
-	for _, report := range right {
-		reversed = append(reversed, "+"+strconv.Quote(report.key))
+	for _, entry := range right {
+		reversed = append(reversed, "+"+strconv.Quote(entry.key))
 	}
 	slices.Sort(reversed)
 	return strings.Join(append(lines, reversed...), "\n")
 }
 
-// settledFrom returns ties with every member doc settles from a tied one: one
-// declared at a tied member's pointer or minted beneath it, and a model's own
-// member whose flattening overrides a tied declaration
+// expandConflictClosure returns exemptions with every member doc settles from
+// a tied one: one declared at a tied member's pointer or minted beneath it,
+// and a model's own member whose flattening overrides a tied declaration
 // (ir.FlatProperty.Overridden), which reads what that tie decided, to a
-// fixpoint (tieSettled). Each tied member's pointer joins ties.members. IDs are
-// erased in seqs, doc's coordinates; a nil doc, as a refused compile leaves,
-// adds none.
-func settledFrom(ties tieSites, doc *ir.Document, seqs sequences) tieSites {
-	if len(ties.nodes)+len(ties.members) == 0 || doc == nil {
-		return ties
+// fixpoint (expandConflictClosureStep). Each tied member's pointer joins
+// exemptions.members. IDs are erased in seqs, doc's coordinates; a nil doc, as
+// a refused compile leaves, adds none.
+func expandConflictClosure(exemptions conflictExemptions, doc *ir.Document, seqs sequences) conflictExemptions {
+	if len(exemptions.nodes)+len(exemptions.members) == 0 || doc == nil {
+		return exemptions
 	}
 	tied := map[string]bool{}
-	for _, n := range ties.nodes {
+	for _, n := range exemptions.nodes {
 		tied[n] = true
 	}
 	models := slices.Sorted(maps.Keys(doc.Types))
 	sites, holders := map[string]bool{}, map[string]bool{}
 	for range len(models) + 1 {
-		if !tieSettled(doc, models, seqs, ties, tied, sites, holders) {
+		if !expandConflictClosureStep(doc, models, seqs, exemptions, tied, sites, holders) {
 			break
 		}
 	}
 	if len(tied) == 0 {
-		return ties
+		return exemptions
 	}
-	ties.nodes = slices.Sorted(maps.Keys(tied))
-	ties.members = slices.Compact(slices.Sorted(slices.Values(slices.Concat(ties.members, slices.Collect(maps.Keys(sites))))))
-	ties.holders = slices.Compact(slices.Sorted(slices.Values(slices.Concat(ties.holders, slices.Collect(maps.Keys(holders))))))
-	return ties
+	exemptions.nodes = slices.Sorted(maps.Keys(tied))
+	exemptions.members = slices.Compact(slices.Sorted(slices.Values(slices.Concat(exemptions.members, slices.Collect(maps.Keys(sites))))))
+	exemptions.holders = slices.Compact(slices.Sorted(slices.Values(slices.Concat(exemptions.holders, slices.Collect(maps.Keys(holders))))))
+	return exemptions
 }
 
-// tieSettled ties each own member of models declared at a tied member's pointer
-// (ties.members) or overriding a tied declaration, and each union whose
-// inferred discriminator reads a tied member (inferenceTied), adds each tied
-// member's pointer to sites and its model to holders, and reports whether it
-// tied any or found a tied member's pointer. A member declared beneath a tied
-// member's pointer is written there in either order, so it is not tied for
-// that, unless the tied member's fold minted it (minted), as a model it
-// composes declares one.
-func tieSettled(doc *ir.Document, models []ir.TypeID, seqs sequences, ties tieSites, tied, sites, holders map[string]bool) bool {
+// expandConflictClosureStep adds each own member of models declared at a tied
+// member's pointer (exemptions.members) or overriding a tied declaration, and
+// each union whose inferred discriminator reads a tied member (inferenceTied),
+// records each tied member's pointer in sites and its model in holders, and
+// reports whether the closure grew. A member declared beneath a tied member's
+// pointer is written there in either order, so it is not tied unless the tied
+// member's fold minted it (minted).
+func expandConflictClosureStep(doc *ir.Document, models []ir.TypeID, seqs sequences, exemptions conflictExemptions, tied, sites, holders map[string]bool) bool {
 	grew := false
-	members := slices.Concat(ties.members, slices.Collect(maps.Keys(sites)))
+	members := slices.Concat(exemptions.members, slices.Collect(maps.Keys(sites)))
 	isTied := func(propertyDecl ir.PropertyDecl) bool {
 		at := erase(string(propertyDecl.Property.Provenance.Pointer), seqs)
-		_, atMember := slices.BinarySearch(ties.members, at)
+		_, atMember := slices.BinarySearch(exemptions.members, at)
 		return tied[erase(string(propertyDecl.Property.ID), seqs)] || atMember ||
 			minted(members, string(propertyDecl.Property.ID), at)
 	}
@@ -435,26 +436,27 @@ func inferenceTied(doc *ir.Document, union *ir.Union, isTied func(ir.PropertyDec
 	return false
 }
 
-// prunedByTie returns ties with each anonymous type node present in only one of
-// first and second that is reachable from a tied property in the document
-// holding it: when a tie trades which declaration is chosen, seeded pruning
-// removes the passed-over declaration's unreferenced anonymous node and its
-// unreachable descendants, so those nodes exist only in the order where that
-// declaration was chosen. Nodes present at the same rebased ID in both
-// documents, and any node not reachable from a tied property, stay compared.
-func prunedByTie(ties tieSites, first, second *ir.Document, perm permutation) tieSites {
-	if first == nil || second == nil || len(ties.nodes) == 0 {
-		return ties
+// prunedByTie returns exemptions with each anonymous type node present in only
+// one of first and second that is reachable from a tied property in the
+// document holding it: when a tie trades which declaration is chosen, seeded
+// pruning removes the passed-over declaration's unreferenced anonymous node
+// and its unreachable descendants, so those nodes exist only in the order
+// where that declaration was chosen. Nodes present at the same rebased ID in
+// both documents, and any node not reachable from a tied property, stay
+// compared.
+func prunedByTie(exemptions conflictExemptions, first, second *ir.Document, perm permutation) conflictExemptions {
+	if first == nil || second == nil || len(exemptions.nodes) == 0 {
+		return exemptions
 	}
 	firstIDs := rebasedTypeIDs(first, nil)
 	secondIDs := rebasedTypeIDs(second, perm.moved)
-	extra := appendPruned(nil, first, nil, perm.written, secondIDs, ties.nodes)
-	extra = appendPruned(extra, second, perm.moved, perm.moved, firstIDs, ties.nodes)
+	extra := appendPruned(nil, first, nil, perm.written, secondIDs, exemptions.nodes)
+	extra = appendPruned(extra, second, perm.moved, perm.moved, firstIDs, exemptions.nodes)
 	if len(extra) == 0 {
-		return ties
+		return exemptions
 	}
-	ties.nodes = slices.Compact(slices.Sorted(slices.Values(slices.Concat(ties.nodes, extra))))
-	return ties
+	exemptions.nodes = slices.Compact(slices.Sorted(slices.Values(slices.Concat(exemptions.nodes, extra))))
+	return exemptions
 }
 
 // rebasedTypeIDs returns the set of doc's type IDs rebased from from into the
@@ -521,17 +523,17 @@ func difference(a, b []report) (onlyA, onlyB []report) {
 // of the same key, sorted by key.
 func without(a, b []report) []report {
 	taken := make(map[string]int, len(b))
-	for _, report := range b {
-		taken[report.key]++
+	for _, entry := range b {
+		taken[entry.key]++
 	}
 	var out []report
-	for _, report := range a {
-		if taken[report.key] > 0 {
-			taken[report.key]--
+	for _, entry := range a {
+		if taken[entry.key] > 0 {
+			taken[entry.key]--
 			continue
 		}
-		out = append(out, report)
+		out = append(out, entry)
 	}
-	slices.SortFunc(out, func(reportValue, otherReport report) int { return strings.Compare(reportValue.key, otherReport.key) })
+	slices.SortFunc(out, func(leftReport, rightReport report) int { return strings.Compare(leftReport.key, rightReport.key) })
 	return out
 }

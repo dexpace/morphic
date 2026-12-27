@@ -31,49 +31,49 @@ const okResponses = raw(`{"200": {"description": "ok"}}`)
 // The component position also writes a property of a second component naming
 // the case's by $ref, as a fact lowered onto a use is seen at the use alone.
 func positions() []position {
-	in := func(objectValue object) (object, object) { return nil, object{{caseSchema, objectValue}} }
+	in := func(schema object) (object, object) { return nil, object{{caseSchema, schema}} }
 	return []position{
-		{"component", func(objectValue object) (object, object) {
+		{"component", func(schema object) (object, object) {
 			user := object{{"type", "object"}, {"properties", object{{"p", object{{"$ref", "#/components/schemas/" + caseSchema}}}}}}
-			return nil, object{{caseSchema, objectValue}, {userSchema, user}}
+			return nil, object{{caseSchema, schema}, {userSchema, user}}
 		}, nil, "/components/schemas/C", every},
-		{"property", func(objectValue object) (object, object) {
-			return in(object{{"type", "object"}, {"properties", object{{"p", objectValue}}}})
+		{"property", func(schema object) (object, object) {
+			return in(object{{"type", "object"}, {"properties", object{{"p", schema}}}})
 		}, carryProperties, "/components/schemas/C/properties/p", every},
-		{"items", func(objectValue object) (object, object) {
-			return in(object{{"type", "array"}, {"items", objectValue}})
+		{"items", func(schema object) (object, object) {
+			return in(object{{"type", "array"}, {"items", schema}})
 		}, nil, "/components/schemas/C/items", every},
-		{"additionalProperties", func(objectValue object) (object, object) {
-			return in(object{{"type", "object"}, {"additionalProperties", objectValue}})
+		{"additionalProperties", func(schema object) (object, object) {
+			return in(object{{"type", "object"}, {"additionalProperties", schema}})
 		}, nil, "/components/schemas/C/additionalProperties", every},
-		{"branch", func(objectValue object) (object, object) {
-			return in(object{{"oneOf", []any{objectValue, object{{"type", "boolean"}}}}})
+		{"branch", func(schema object) (object, object) {
+			return in(object{{"oneOf", []any{schema, object{{"type", "boolean"}}}}})
 		}, nil, "/components/schemas/C/oneOf/0", every},
-		{name: "anyOfBranch", place: func(objectValue object) (object, object) {
-			return in(object{{"anyOf", []any{objectValue, object{{"type", "boolean"}}}}})
+		{name: "anyOfBranch", place: func(schema object) (object, object) {
+			return in(object{{"anyOf", []any{schema, object{{"type", "boolean"}}}}})
 		}, pointer: "/components/schemas/C/anyOf/0"},
-		{name: "prefixItem", place: func(objectValue object) (object, object) {
-			return in(object{{"type", "array"}, {"prefixItems", []any{objectValue}}})
+		{name: "prefixItem", place: func(schema object) (object, object) {
+			return in(object{{"type", "array"}, {"prefixItems", []any{schema}}})
 		}, pointer: "/components/schemas/C/prefixItems/0", span: from31},
-		{name: "patternProperty", place: func(objectValue object) (object, object) {
-			return in(object{{"type", "object"}, {"patternProperties", object{{"^x", objectValue}}}})
+		{name: "patternProperty", place: func(schema object) (object, object) {
+			return in(object{{"type", "object"}, {"patternProperties", object{{"^x", schema}}}})
 		}, pointer: "/components/schemas/C/patternProperties/^x", span: from31},
-		{name: "contentSchema", place: func(objectValue object) (object, object) {
-			return in(object{{"type", "string"}, {"contentMediaType", "application/json"}, {"contentSchema", objectValue}})
+		{name: "contentSchema", place: func(schema object) (object, object) {
+			return in(object{{"type", "string"}, {"contentMediaType", "application/json"}, {"contentSchema", schema}})
 		}, pointer: "/components/schemas/C/contentSchema", span: from31},
-		{"parameter", func(objectValue object) (object, object) {
-			param := object{{"name", "q"}, {"in", "query"}, {"schema", objectValue}}
+		{"parameter", func(schema object) (object, object) {
+			param := object{{"name", "q"}, {"in", "query"}, {"schema", schema}}
 			return atCasePath(object{{"get", object{{"parameters", []any{param}}, {"responses", okResponses}}}})
 		}, carryParameters, "/paths/~1c/get/parameters/0/schema", every},
-		{"requestBody", func(objectValue object) (object, object) {
-			body := object{{"content", object{{"application/json", object{{"schema", objectValue}}}}}}
+		{"requestBody", func(schema object) (object, object) {
+			body := object{{"content", object{{"application/json", object{{"schema", schema}}}}}}
 			return atCasePath(object{{"post", object{{"requestBody", body}, {"responses", okResponses}}}})
 		}, nil, "/paths/~1c/post/requestBody/content/application~1json/schema", every},
-		{"responseBody", func(objectValue object) (object, object) {
-			return atCasePath(response(member{"content", object{{"application/json", object{{"schema", objectValue}}}}}))
+		{"responseBody", func(schema object) (object, object) {
+			return atCasePath(response(member{"content", object{{"application/json", object{{"schema", schema}}}}}))
 		}, nil, "/paths/~1c/get/responses/200/content/application~1json/schema", every},
-		{"header", func(objectValue object) (object, object) {
-			return atCasePath(response(member{"headers", object{{"H", object{{"schema", objectValue}}}}}))
+		{"header", func(schema object) (object, object) {
+			return atCasePath(response(member{"headers", object{{"H", object{{"schema", schema}}}}}))
 		}, carryHeaders, "/paths/~1c/get/responses/200/headers/H/schema", every},
 	}
 }

@@ -242,5 +242,5 @@ func TestMemberReader_SharesAliasCacheAcrossModels(t *testing.T) {
 		}
 		steps[index] = memberReader.Steps()
 	}
-	costtest.AssertMarginalGrowth(t, sizes, steps, "steps")
+	costtest.AssertLinearScaling(t, sizes, steps, "steps")
 }

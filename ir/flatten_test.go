@@ -799,7 +799,7 @@ func TestFlatteningReader_WorkGrowsLinearlyAcrossModels(t *testing.T) {
 				}
 				steps[index] = reader.Steps()
 			}
-			costtest.AssertMarginalGrowth(t, sizes, steps, "steps")
+			costtest.AssertLinearScaling(t, sizes, steps, "steps")
 		})
 	}
 }

@@ -12,61 +12,61 @@ import (
 	"runtime/debug"
 )
 
-// ErrNeverAsked reports work that never asked its context, so no refusal can
-// be placed in it.
-var ErrNeverAsked = errors.New("the work never asked its context")
+// ErrContextNeverChecked reports work that never checked its context, so no
+// cancellation can be placed in it.
+var ErrContextNeverChecked = errors.New("the work never checked its context")
 
-// ErrNotRefused reports a run that returned without asking its context at the
-// ask it was to be refused at, so it measured no refusal.
-var ErrNotRefused = errors.New("the work returned before its refusal")
+// ErrCancelNotObserved reports a run that returned without checking its context
+// at the check where it was to be canceled, so it measured no cancellation.
+var ErrCancelNotObserved = errors.New("the work returned before observing cancellation")
 
-// MostAllocatedAfterRefusal runs work once through a Countdown refusing
-// nothing, counting its asks, then once refused at each of them, and returns
-// the most heap objects one refused run allocated from its refusal until work
-// returned. Collection is off for each refused run, by percentage and by memory
-// limit, since one running inside it allocates for its own work and moves every
-// sync.Pool's cache aside, so that the pool's next Get allocates a new one, and
-// the more asks work makes the likelier that is. The settings are the
-// process's, so it must not run beside other tests.
-func MostAllocatedAfterRefusal(parent context.Context, work func(*Countdown)) (uint64, error) {
+// MaxHeapAllocsAfterCancel runs work once through a Countdown canceling
+// nothing, counting its checks, then once canceled at each of them, and returns
+// the most heap objects one canceled run allocated from cancellation until work
+// returned. Collection is off for each canceled run, by percentage and by
+// memory limit, since one running inside it allocates for its own work and
+// moves every sync.Pool's cache aside, so that the pool's next Get allocates a
+// new one, and the more checks work makes the likelier that is. The settings
+// are the process's, so it must not run beside other tests.
+func MaxHeapAllocsAfterCancel(parent context.Context, work func(*Countdown)) (uint64, error) {
 	if work == nil {
-		return 0, errors.New("no work to refuse")
+		return 0, errors.New("no work to cancel")
 	}
 	whole := &Countdown{Context: parent, Left: math.MaxInt}
 	work(whole)
 	if whole.Calls == 0 {
-		return 0, ErrNeverAsked
+		return 0, ErrContextNeverChecked
 	}
 
 	var most uint64
 	for left := range whole.Calls {
-		allocated, err := allocatedAfterRefusal(parent, left, work)
+		allocated, err := allocatedAfterCancel(parent, left, work)
 		if err != nil {
-			return 0, fmt.Errorf("refused from ask %d of %d: %w", left+1, whole.Calls, err)
+			return 0, fmt.Errorf("canceled from check %d of %d: %w", left+1, whole.Calls, err)
 		}
 		most = max(most, allocated)
 	}
 	return most, nil
 }
 
-// allocatedAfterRefusal runs work once, refused from ask left+1 on with no
-// collection running, and returns the heap objects it allocated from its
-// refusal on. Turning collection off waits for a mark already running, but not
-// for a collection a goroutine has begun to start, nor one the memory limit
-// starts before it is lifted: a collection of its own waits both out, and
-// none can start after it.
-func allocatedAfterRefusal(parent context.Context, left int, work func(*Countdown)) (uint64, error) {
+// allocatedAfterCancel runs work once, canceled from check left+1 on with no
+// collection running, and returns the heap objects it allocated from
+// cancellation on. Turning collection off waits for a mark already running, but
+// not for a collection a goroutine has begun to start, nor one the memory limit
+// starts before it is lifted: a collection of its own waits both out, and none
+// can start after it.
+func allocatedAfterCancel(parent context.Context, left int, work func(*Countdown)) (uint64, error) {
 	defer debug.SetGCPercent(debug.SetGCPercent(-1))
 	defer debug.SetMemoryLimit(debug.SetMemoryLimit(math.MaxInt64))
 	runtime.GC()
 
-	var refusedAt uint64
-	countdown := &Countdown{Context: parent, Left: left, OnRefuse: func() { refusedAt = heapObjectsAllocated() }}
+	var canceledAt uint64
+	countdown := &Countdown{Context: parent, Left: left, OnCancel: func() { canceledAt = heapObjectsAllocated() }}
 	work(countdown)
-	if !countdown.Refused() {
-		return 0, ErrNotRefused
+	if !countdown.Canceled() {
+		return 0, ErrCancelNotObserved
 	}
-	return heapObjectsAllocated() - refusedAt, nil
+	return heapObjectsAllocated() - canceledAt, nil
 }
 
 // heapObjectsAllocated returns how many heap objects the process has

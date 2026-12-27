@@ -29,10 +29,10 @@ import (
 func TestReverseMappings_Permutes(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name     string
-		src      string
-		want     string  // the permuted source, when the rewrite permutes it
-		declines Decline // why the rewrite declines it, when it does
+		name  string
+		src   string
+		want  string     // the permuted source, when the rewrite permutes it
+		skips SkipReason // why the rewrite skips it, when it does
 	}{
 		{
 			name: "a mapping's entries reverse",
@@ -64,33 +64,33 @@ func TestReverseMappings_Permutes(t *testing.T) {
 		{
 			// Reversing decides which declaration wins, so the permutation is not
 			// meaning-preserving and the source is excluded rather than reported (#95).
-			name:     "a duplicate key is declined",
-			src:      "a: 1\na: 2\n",
-			declines: DeclineDuplicateKey,
+			name:  "a duplicate key is skipped",
+			src:   "a: 1\na: 2\n",
+			skips: SkipDuplicateKey,
 		},
 		{
-			name:     "a duplicate key nested inside is declined",
-			src:      "outer:\n  dup: 1\n  dup: 2\n",
-			declines: DeclineDuplicateKey,
+			name:  "a duplicate key nested inside is skipped",
+			src:   "outer:\n  dup: 1\n  dup: 2\n",
+			skips: SkipDuplicateKey,
 		},
 		{
-			name:     "a duplicate key in a later document is declined",
-			src:      "a: 1\nb: 2\n---\ndup: 1\ndup: 2\n",
-			declines: DeclineDuplicateKey,
+			name:  "a duplicate key in a later document is skipped",
+			src:   "a: 1\nb: 2\n---\ndup: 1\ndup: 2\n",
+			skips: SkipDuplicateKey,
 		},
 		{
 			// The parser reads an alias key as the scalar it names, so this mapping
 			// writes rate twice however it spells it (#1105).
-			name:     "a key repeated through an alias is declined",
-			src:      "- {x: &k rate}\n- {rate: 1, *k : 2}\n",
-			declines: DeclineDuplicateKey,
+			name:  "a key repeated through an alias is skipped",
+			src:   "- {x: &k rate}\n- {rate: 1, *k : 2}\n",
+			skips: SkipDuplicateKey,
 		},
 		{
 			// A key that is no scalar reads as the empty string, whichever anchor
 			// names it (docs/parser-library.md#non-scalar-key).
-			name:     "two aliases of mappings are one key",
-			src:      "- &a {x: 1}\n- &b {y: 2}\n- {? *a : 1, ? *b : 2}\n",
-			declines: DeclineDuplicateKey,
+			name:  "two aliases of mappings are one key",
+			src:   "- &a {x: 1}\n- &b {y: 2}\n- {? *a : 1, ? *b : 2}\n",
+			skips: SkipDuplicateKey,
 		},
 		{
 			// An anchor's name is no key: the alias reads as other, so nothing repeats.
@@ -100,9 +100,9 @@ func TestReverseMappings_Permutes(t *testing.T) {
 		},
 		{
 			// Their order decides which merge source wins.
-			name:     "two merge keys are declined",
-			src:      "- &a {x: 1}\n- &b {y: 2}\n- {<<: *a, <<: *b}\n",
-			declines: DeclineDuplicateKey,
+			name:  "two merge keys are skipped",
+			src:   "- &a {x: 1}\n- &b {y: 2}\n- {<<: *a, <<: *b}\n",
+			skips: SkipDuplicateKey,
 		},
 		{
 			// Reversed, the alias would come first, so the anchor moves to it and
@@ -120,26 +120,26 @@ func TestReverseMappings_Permutes(t *testing.T) {
 		{
 			// The encoder writes an alias by name, and with a name given twice a
 			// moved anchor can rebind an alias to the other node.
-			name:     "an anchor name given twice is declined",
-			src:      "p: {u: &a 1, v: *a}\nq: &a 2\n",
-			declines: DeclineAnchorRedefined,
+			name:  "an anchor name given twice is skipped",
+			src:   "p: {u: &a 1, v: *a}\nq: &a 2\n",
+			skips: SkipAnchorRedefined,
 		},
 		{
-			name:     "an unparseable source is declined",
-			src:      "a: [unclosed\n",
-			declines: DeclineNotYAML,
+			name:  "an unparseable source is skipped",
+			src:   "a: [unclosed\n",
+			skips: SkipNotYAML,
 		},
 		{
-			name:     "a stream longer than the rewrite reads is declined",
-			src:      strings.Repeat("a: 1\n---\n", maxPermutedDocuments) + "a: 1\n",
-			declines: DeclineTooManyDocuments,
+			name:  "a stream longer than the rewrite reads is skipped",
+			src:   strings.Repeat("a: 1\n---\n", maxPermutedDocuments) + "a: 1\n",
+			skips: SkipTooManyDocuments,
 		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			got, why := reverseMappings([]byte(tc.src))
-			assert.Equal(t, tc.declines, why)
+			assert.Equal(t, tc.skips, why)
 			assert.Equal(t, tc.want, string(got))
 			if why == "" {
 				assertSameYAML(t, tc.src, string(got))
@@ -215,11 +215,11 @@ func TestReverseMappings_AnAnchorMovesAheadOfEveryAlias(t *testing.T) {
 func TestReverseNode_DepthBound(t *testing.T) {
 	t.Parallel()
 	deep := yamlMapping()
-	assert.Equal(t, DeclineTooDeep, reverseNode(&deep, maxReverseDepth+1),
-		"past the bound the rewrite declines rather than descending further")
+	assert.Equal(t, SkipTooDeep, reverseNode(&deep, maxReverseDepth+1),
+		"past the bound the rewrite skips rather than descending further")
 	assert.Empty(t, reverseNode(nil, 0), "a nil node is nothing to reverse, not a refusal")
-	assert.Equal(t, DeclineTooDeep, findAnchors(&deep, maxReverseDepth+1, map[*yaml.Node]slot{}, map[string]*yaml.Node{}))
-	assert.Equal(t, DeclineTooDeep, hoistFirstUses(&deep, maxReverseDepth+1, map[*yaml.Node]slot{}, map[*yaml.Node]bool{}))
+	assert.Equal(t, SkipTooDeep, findAnchors(&deep, maxReverseDepth+1, map[*yaml.Node]slot{}, map[string]*yaml.Node{}))
+	assert.Equal(t, SkipTooDeep, hoistFirstUses(&deep, maxReverseDepth+1, map[*yaml.Node]slot{}, map[*yaml.Node]bool{}))
 
 	anchored := &yaml.Node{Kind: yaml.MappingNode, Anchor: "a", Content: []*yaml.Node{scalarNode("k"), scalarNode("v")}}
 	doc := &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{anchored}}
@@ -227,11 +227,11 @@ func TestReverseNode_DepthBound(t *testing.T) {
 	for range maxReverseDepth {
 		nested = &yaml.Node{Kind: yaml.SequenceNode, Content: []*yaml.Node{nested}}
 	}
-	assert.Equal(t, DeclineTooDeep, hoistAnchors(nested), "an anchor below the bound is not sought")
+	assert.Equal(t, SkipTooDeep, hoistAnchors(nested), "an anchor below the bound is not sought")
 
 	// Moving an anchored subtree to a deeper alias can deepen the tree past
 	// what was sought, so the move holds the bound below the top too.
-	assert.Equal(t, DeclineTooDeep, hoistFirstUses(nested, 0, map[*yaml.Node]slot{}, map[*yaml.Node]bool{}))
+	assert.Equal(t, SkipTooDeep, hoistFirstUses(nested, 0, map[*yaml.Node]slot{}, map[*yaml.Node]bool{}))
 }
 
 // TestReversedPairs_OddTrailingElementIsKept pins that a malformed mapping is
@@ -246,14 +246,14 @@ func TestReversedPairs_OddTrailingElementIsKept(t *testing.T) {
 }
 
 // TestOrderInvariant_DeclinesWhatItCannotPermute pins each way the oracle
-// declines to ask its question: none reads as a finding, and none as a pass.
+// skips: none reads as a failure, and none as a pass.
 func TestOrderInvariant_DeclinesWhatItCannotPermute(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name, src string
-		why       Decline
+		why       SkipReason
 	}{
-		{"a duplicate key excludes the source", "a: 1\na: 2\n", DeclineDuplicateKey},
+		{"a duplicate key excludes the source", "a: 1\na: 2\n", SkipDuplicateKey},
 		{"a key repeated through an alias excludes the source", `openapi: 3.1.0
 info: {title: T, version: "1"}
 paths: {}
@@ -263,19 +263,19 @@ components:
       allOf:
         - {x-k: &k rate}
         - {type: object, properties: {rate: {type: string}, *k : {type: integer}}}
-`, DeclineDuplicateKey},
+`, SkipDuplicateKey},
 		{"an anchor name given twice", "openapi: 3.1.0\ninfo: {title: &t T, version: &t \"1\"}\npaths: {}\n",
-			DeclineAnchorRedefined},
-		{"a source with nothing to permute", "a: 1\n", DeclineNothingToPermute},
-		{"an unparseable source excludes the baseline too", "a: [unclosed\n", DeclineNotYAML},
+			SkipAnchorRedefined},
+		{"a source with nothing to permute", "a: 1\n", SkipNothingToPermute},
+		{"an unparseable source excludes the baseline too", "a: [unclosed\n", SkipNotYAML},
 		{"a stream longer than the rewrite reads", strings.Repeat("a: 1\n---\n", maxPermutedDocuments+1),
-			DeclineTooManyDocuments},
-		{"a re-encoding that reads as no spec", "a: 1\nb: 2\n", DeclineReencodingNoSpec},
+			SkipTooManyDocuments},
+		{"a re-encoding that reads as no spec", "a: 1\nb: 2\n", SkipReencodingNoSpec},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			got := orderInvariant(context.Background(), "spec", []byte(tc.src), true)
-			assert.Equal(t, declined(OracleOrder, tc.why), got)
+			assert.Equal(t, skipped(OracleOrder, tc.why), got)
 		})
 	}
 }
@@ -286,7 +286,7 @@ components:
 //
 // The seam answers for the baseline and fails only for the permutation, and
 // then fails the baseline alone with a Go error, which is never the spec's
-// and so is reported too, where a baseline that reads as no spec is declined
+// and so is reported too, where a baseline that reads as no spec is skipped
 // (the test below).
 func TestOrderInvariant_CompileFailureIsReported(t *testing.T) {
 	const src = "a: 1\nb: 2\n"
@@ -307,7 +307,7 @@ func TestOrderInvariant_CompileFailureIsReported(t *testing.T) {
 		return nil, nil, errors.New("boom")
 	})
 	got := orderInvariant(context.Background(), "spec", []byte(src), true)
-	assert.Equal(t, found(OracleOrder, "recompile permuted: boom"), got)
+	assert.Equal(t, failed(OracleOrder, "recompile permuted: boom"), got)
 
 	swapCompile(t, func(_ context.Context, _ string, data []byte, _ []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		if bytes.Equal(data, baseline) {
@@ -316,13 +316,13 @@ func TestOrderInvariant_CompileFailureIsReported(t *testing.T) {
 		return &ir.Document{}, nil, nil
 	})
 	got = orderInvariant(context.Background(), "spec", []byte(src), true)
-	assert.Equal(t, found(OracleOrder, "compile re-encoded: baseline boom"), got)
+	assert.Equal(t, failed(OracleOrder, "compile re-encoded: baseline boom"), got)
 }
 
 // TestOrderInvariant_AReencodingNoCompilerTakesIsDeclined pins the skip the
 // test above depends on: when the re-encoded source reads as no spec, the
-// oracle has no baseline to ask its question of, so it declines rather than
-// reporting the permutation.
+// oracle has no baseline to evaluate, so it skips rather than reporting the
+// permutation.
 func TestOrderInvariant_AReencodingNoCompilerTakesIsDeclined(t *testing.T) {
 	swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		return nil, nil, fmt.Errorf("no compiler takes it: %w", errUnrecognized)
@@ -330,14 +330,14 @@ func TestOrderInvariant_AReencodingNoCompilerTakesIsDeclined(t *testing.T) {
 
 	got := orderInvariant(context.Background(), "spec", []byte("a: 1\nb: 2\n"), true)
 
-	assert.Equal(t, declined(OracleOrder, DeclineReencodingNoSpec), got)
+	assert.Equal(t, skipped(OracleOrder, SkipReencodingNoSpec), got)
 }
 
 // TestOrderInvariant_RefusalsCompareTheirFindings pins what the oracle asks of
 // a source the compiler refuses in an order: two refusals compare what they
 // report, and a refusal in one order alone is a finding, whichever order it is.
 // A refusal of the re-encoding alone, where the source compiles, is the
-// rewrite's, so the oracle declines rather than compare two refusals.
+// rewrite's, so the oracle skips rather than compare two refusals.
 func TestOrderInvariant_RefusalsCompareTheirFindings(t *testing.T) {
 	const src = "a: 1\nb: 2\n"
 	baseline, why := reencodeMappings([]byte(src))
@@ -350,17 +350,17 @@ func TestOrderInvariant_RefusalsCompareTheirFindings(t *testing.T) {
 		compiled              bool
 		asWritten, permuted   *ir.Document
 		writtenDiags, permDia []ir.Diagnostic
-		want                  Verdict
+		want                  OracleResult
 	}{
 		{"two refusals alike", false, nil, nil, refusal("x/refused"), refusal("x/refused"), passed(OracleOrder)},
-		{"two refusals apart", false, nil, nil, refusal("x/refused"), refusal("x/other"), found(OracleOrder,
+		{"two refusals apart", false, nil, nil, refusal("x/refused"), refusal("x/other"), failed(OracleOrder,
 			"diagnostics depend on declaration order (-as-written +reversed):\n")},
-		{"a refusal permuted only", true, &ir.Document{}, nil, nil, refusal("x/refused"), found(OracleOrder,
+		{"a refusal permuted only", true, &ir.Document{}, nil, nil, refusal("x/refused"), failed(OracleOrder,
 			"the permuted source compiles to no document, and as written to one")},
-		{"a refusal as written only", false, nil, &ir.Document{}, refusal("x/refused"), nil, found(OracleOrder,
+		{"a refusal as written only", false, nil, &ir.Document{}, refusal("x/refused"), nil, failed(OracleOrder,
 			"the permuted source compiles to a document, and as written to none")},
 		{"a refusal of the re-encoding alone", true, nil, nil, refusal("x/refused"), refusal("x/refused"),
-			declined(OracleOrder, DeclineReencodingRefused)},
+			skipped(OracleOrder, SkipReencodingRefused)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			swapCompile(t, func(_ context.Context, _ string, data []byte, _ []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
@@ -373,7 +373,7 @@ func TestOrderInvariant_RefusalsCompareTheirFindings(t *testing.T) {
 			got := orderInvariant(context.Background(), "spec", []byte(src), tc.compiled)
 
 			assert.Equal(t, tc.want.Outcome, got.Outcome)
-			assert.Equal(t, tc.want.Declined, got.Declined)
+			assert.Equal(t, tc.want.SkipReason, got.SkipReason)
 			assert.True(t, strings.HasPrefix(got.Detail, tc.want.Detail), got.Detail)
 		})
 	}
@@ -984,7 +984,7 @@ func TestReverseMappings_EncodeFailureIsRefused(t *testing.T) {
 	encodeYAML = func([]*yaml.Node) ([]byte, error) { return nil, errors.New("boom") }
 
 	got, why := reverseMappings([]byte("a: 1\nb: 2\n"))
-	assert.Equal(t, DeclineUnencodable, why, "a source that will not re-encode is excluded, not reported")
+	assert.Equal(t, SkipUnencodable, why, "a source that will not re-encode is excluded, not reported")
 	assert.Nil(t, got)
 }
 
@@ -996,7 +996,7 @@ func TestReencodeMappings_EncodeFailureIsRefused(t *testing.T) {
 	encodeYAML = func([]*yaml.Node) ([]byte, error) { return nil, errors.New("boom") }
 
 	got, why := reencodeMappings([]byte("a: 1\nb: 2\n"))
-	assert.Equal(t, DeclineUnencodable, why, "a source that will not re-encode is excluded, not reported")
+	assert.Equal(t, SkipUnencodable, why, "a source that will not re-encode is excluded, not reported")
 	assert.Nil(t, got)
 }
 
@@ -1010,7 +1010,7 @@ func TestReverseMappings_APermutationThatDoesNotParseIsDeclined(t *testing.T) {
 	encodeYAML = func([]*yaml.Node) ([]byte, error) { return []byte("a: [unclosed\n"), nil }
 
 	got, why := reverseMappings([]byte("a: 1\nb: 2\n"))
-	assert.Equal(t, DeclinePermutationUnparsable, why, "the rewrite's own fault is no finding about the compiler")
+	assert.Equal(t, SkipPermutationUnparsable, why, "the rewrite's own fault is no finding about the compiler")
 	assert.Nil(t, got)
 }
 
@@ -1030,7 +1030,7 @@ func TestReencodeMappings_AStreamOfNoDocuments(t *testing.T) {
 	got, why := reencodeMappings([]byte("# nothing but a comment\n"))
 	assert.Empty(t, why)
 	assert.Empty(t, got)
-	assert.Equal(t, declined(OracleOrder, DeclineNothingToPermute),
+	assert.Equal(t, skipped(OracleOrder, SkipNothingToPermute),
 		orderInvariant(context.Background(), "spec", []byte("# nothing but a comment\n"), true))
 }
 
@@ -1085,7 +1085,7 @@ func TestMaxReverseDepth_ReachesEveryAdmittedDocument(t *testing.T) {
 	_, why := reverseMappings(nested(deepest))
 	assert.Empty(t, why, "a document at the compiler's bound is permuted")
 	_, why = reverseMappings(nested(deepest + 1))
-	assert.Equal(t, DeclineTooDeep, why, "one past it is the compiler's to refuse, and the rewrite's")
+	assert.Equal(t, SkipTooDeep, why, "one past it is the compiler's to refuse, and the rewrite's")
 }
 
 // TestEncodeComparable_MoreJoinsOrderFree pins the join more goes through: a

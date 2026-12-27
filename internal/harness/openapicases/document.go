@@ -31,13 +31,13 @@ type raw string
 // value in its place, and the rest follow in their order.
 func (o object) with(more object) object {
 	out := slices.Clone(o)
-	for _, memberValue := range more {
-		i := slices.IndexFunc(out, func(otherMember member) bool { return otherMember.name == memberValue.name })
+	for _, entry := range more {
+		i := slices.IndexFunc(out, func(other member) bool { return other.name == entry.name })
 		if i < 0 {
-			out = append(out, memberValue)
+			out = append(out, entry)
 			continue
 		}
-		out[i] = memberValue
+		out[i] = entry
 	}
 	return out
 }
@@ -47,10 +47,10 @@ func (o object) with(more object) object {
 // a document deeper than maxDepth are errors.
 func encode(v any) ([]byte, error) {
 	var buf bytes.Buffer
-	writerValue := writer{enc: jsontext.NewEncoder(&buf, jsontext.WithIndent("  "))}
-	writerValue.write(v, 0)
-	if writerValue.err != nil {
-		return nil, writerValue.err
+	encoder := writer{enc: jsontext.NewEncoder(&buf, jsontext.WithIndent("  "))}
+	encoder.write(v, 0)
+	if encoder.err != nil {
+		return nil, encoder.err
 	}
 	return buf.Bytes(), nil
 }

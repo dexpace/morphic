@@ -55,7 +55,7 @@ What a commit holds, and the local checks a commit or push runs behind before CI
   states rather than hunk subsets, check that the last tree equals the working tree, and run vet
   and the touched packages' tests at each commit in one detached worktree
   (`references/commit-and-push-checks.md#one-worktree-for-a-split`). An exported helper
-  committed before its first caller needs an `apiRoots` entry in `internal/archtest`, which the
+  committed before its first caller needs an `uncalledLibraryRoots` entry in `internal/archtest`, which the
   caller's commit removes. A test-first commit fails only as
   `.claude/skills/morphic-verifying-changes/references/tests-that-bite.md#test-first-against-a-stand-in`
   allows.
@@ -89,7 +89,7 @@ What a commit holds, and the local checks a commit or push runs behind before CI
   gated by exit status before Upkeep's checks, `--whole-files` by
   `references/commit-and-push-checks.md#lint-whole-files`. `--allow-serial-runners` waits on the lock
   instead of refusing with `parallel golangci-lint is running` beside another worktree (`make lint`
-  and `make lint-planted` pass it too). On macOS, resolving symlinks matters: under `/tmp` or
+  and `make lint-selftest` pass it too). On macOS, resolving symlinks matters: under `/tmp` or
   `/var`, `--new-from-merge-base` drops findings silently. `make check-lint-version` warns; CI
   stays the gate.
 - **Why.** #1977 (`162ef1822`, rounds 4, 12) failed CI lint on new tests (#2013); concurrent

@@ -638,9 +638,10 @@ morphic/
 ├── internal/exectest/      #           The one way a test builds a child command (tooling, tests only).
 ├── internal/harness/       #           Bug-catching oracle sweep over a spec corpus (tooling).
 ├── internal/jsonshape/     #           The IR's JSON shape: IRVersion's pin and the census read it (tooling).
-├── internal/keydoc/        #           Reader of the keyed documents and their citations (tooling).
 ├── internal/leakcheck/     #           Goroutine leak check for test binaries (tooling).
 ├── internal/lintrules/     #           The repository's go/analysis lint rules (tooling).
+├── internal/repodoc/       #           Repository document walker and citation reader (tooling).
+├── internal/specdoc/       #           Keyed Markdown specification parser (tooling).
 ├── internal/testspec/      #           Spec fixtures shared by the tooling (tooling).
 ├── cmd/morphic/            # Layer 4 — CLI.
 ├── cmd/morphic-harness/    #           CLI over internal/harness (tooling, not the pipeline).
@@ -711,7 +712,7 @@ Dependency rules, enforced by an architecture test as in oagen:
 The import rules bound what a package names, not where control goes: a package can still call into
 one it does not import, through a function, an interface or a type argument handed to it.
 `internal/archtest` counts those calls for each pair of packages and holds them to
-`callShapeBaseline`, where each pair says what its calls are: a designed seam such as the registry
+`unimportedCallBaseline`, where each pair says what its calls are: a designed seam such as the registry
 calling a compiler, a traversal or immediate callback, or a function #1488 keeps, such as I/O, a
 policy or a lazily built index. A new such call is a change to that table, made on purpose, rather
 than one no check sees.

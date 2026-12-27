@@ -108,7 +108,7 @@ func TestSpecFiles_AFileThatCannotBeReadIsAnError(t *testing.T) {
 	t.Cleanup(func() { readSpecFile = orig })
 	readSpecFile = func(string) ([]byte, error) { return nil, errors.New("read boom") }
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "api.yaml"), []byte(testspec.Minimal), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "api.yaml"), []byte(testspec.OpenAPI30Empty), 0o600))
 
 	files, err := SpecFiles(context.Background(), dir)
 	require.Error(t, err)

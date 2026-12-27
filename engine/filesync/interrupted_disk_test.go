@@ -25,12 +25,12 @@ import (
 // deep on the disk, which joins no names, over every scenario and root of
 // TestInterrupted_EveryCutPointRecovers: each run cut after any operation of
 // the disk's volume, or between a write's temporary file and its rename,
-// then finished and run once more. It runs with -full, as make interrupted
+// then finished and run once more. It runs with -full, as make test-crash-recovery
 // does, and skips on a disk joining names that fold alike, as macOS's default
-// does, which make interrupted reports as a sweep that did not run.
+// does, which make test-crash-recovery reports as a sweep that did not run.
 func TestInterrupted_EveryCutPointRecoversOnTheDisk(t *testing.T) {
 	if !*full {
-		t.Skip("the disk is swept with -full, as make interrupted does")
+		t.Skip("the disk is swept with -full, as make test-crash-recovery does")
 	}
 	t.Parallel()
 	probe := t.TempDir()

@@ -90,11 +90,11 @@ func sweep(ctx context.Context, paths []string, stdout, stderr io.Writer) int {
 	return exitCode(all)
 }
 
-// format is one format's schema cases and the record of what each case oracle
-// is known to find at them.
+// format is one format's schema cases and the baseline of what each case
+// oracle is known to find at them.
 type format struct {
-	cases  harness.Cases
-	record func(harness.Oracle) (harness.Recorded, error)
+	cases    harness.Cases
+	baseline func(harness.Oracle) (harness.FindingsBaseline, error)
 }
 
 // formats returns every product of schema cases -cases checks, in the order -case-index
@@ -102,15 +102,15 @@ type format struct {
 // written as OpenAPI defaults.
 func formats() []format {
 	return []format{
-		{cases: openapicases.New(), record: openapicases.FullRecord},
-		{cases: openapicases.Groups(), record: openapicases.FullRecord},
+		{cases: openapicases.New(), baseline: openapicases.FullRecord},
+		{cases: openapicases.Groups(), baseline: openapicases.FullRecord},
 	}
 }
 
 // checkCases applies the case oracles to each format's cases, the core ones
-// alone when core is set, writes a report of what each format's records do not
-// explain, then what each case oracle asked and declined, and returns the exit
-// code: 1 when anything is left to report.
+// alone when core is set, writes a report of what each format's baselines do
+// not explain, then what each case oracle evaluated and skipped, and returns
+// the exit code: 1 when anything is left to report.
 func checkCases(ctx context.Context, fmts []format, core bool, stdout, stderr io.Writer) int {
 	var all, left []harness.Result
 	for _, format := range fmts {
@@ -123,14 +123,14 @@ func checkCases(ctx context.Context, fmts []format, core bool, stdout, stderr io
 			emitf(stderr, "morphic-harness: %v\n", err)
 			return 2
 		}
-		records := map[harness.Oracle]harness.Recorded{}
+		baselines := map[harness.Oracle]harness.FindingsBaseline{}
 		for _, oracle := range harness.CaseOracles() {
-			if records[oracle], err = format.record(oracle); err != nil {
+			if baselines[oracle], err = format.baseline(oracle); err != nil {
 				emitf(stderr, "morphic-harness: %v\n", err)
 				return 2
 			}
 		}
-		all, left = append(all, results...), append(left, harness.Unexplained(results, records)...)
+		all, left = append(all, results...), append(left, harness.Unexplained(results, baselines)...)
 	}
 
 	emitf(stdout, "%s", harness.Report(left))
@@ -145,8 +145,8 @@ func checkCases(ctx context.Context, fmts []format, core bool, stdout, stderr io
 
 // checkOne applies the case oracles to the case at index n of the formats'
 // cases, counted one format after another, and writes its name, its sources
-// and each verdict. It returns 2 for an index naming no case, and otherwise
-// what writeCase returns for the case.
+// and each oracle result. It returns 2 for an index naming no case, and
+// otherwise what writeCase returns for the case.
 func checkOne(ctx context.Context, fmts []format, n int, stdout, stderr io.Writer) int {
 	first := 0
 	for _, format := range fmts {
@@ -165,9 +165,9 @@ func checkOne(ctx context.Context, fmts []format, n int, stdout, stderr io.Write
 }
 
 // writeCase applies the case oracles to cases' case at and writes its name, its
-// sources and each verdict, and returns 1 when the case holds what a run of
-// the cases reports with no record to explain it: a finding, a decline a
-// record lists as one, or a fault. A case a fault such as a panic ended is
+// sources and each oracle result, and returns 1 when the case holds what a run
+// of the cases reports with no baseline to explain it: a failure, a skip a
+// baseline lists as one, or a fault. A case a fault such as a panic ended is
 // written with the fault in place of its sources: the fault may lie in Write,
 // which writing the case again would raise again.
 func writeCase(ctx context.Context, cases harness.Cases, at []int, stdout io.Writer) int {
@@ -185,12 +185,12 @@ func writeCase(ctx context.Context, cases harness.Cases, at []int, stdout io.Wri
 			emitf(stdout, "--- %s\n%s\n", source.Path, source.Data)
 		}
 	}
-	for _, verdict := range res.Verdicts {
-		answer := string(verdict.Outcome)
-		if !verdict.Asked() {
-			answer = "declined: " + string(verdict.Declined)
+	for _, oracleResult := range res.OracleResults {
+		answer := string(oracleResult.Outcome)
+		if !oracleResult.Evaluated() {
+			answer = "skipped: " + string(oracleResult.SkipReason)
 		}
-		emitf(stdout, "%s\n", strings.TrimSuffix(fmt.Sprintf("%s %s %s", verdict.Oracle, answer, verdict.Detail), " "))
+		emitf(stdout, "%s\n", strings.TrimSuffix(fmt.Sprintf("%s %s %s", oracleResult.Oracle, answer, oracleResult.Detail), " "))
 	}
 	if len(harness.Unexplained([]harness.Result{res}, nil)) > 0 {
 		return 1
@@ -223,23 +223,23 @@ Every spec is swept through the Morphic oracles (no panic, IR invariants, no
 error diagnostic, JSON round-trip, determinism, pass idempotence,
 order-invariance, sequence-order-invariance), an error stopping none of them.
 Each finding is a line, and a summary after them counts, per oracle, the specs
-it asked its question of and those it declined, by reason. Exit status is 0
-when every spec passes, 1 when any spec fails an oracle, 2 on a usage or
-filesystem error.
+it evaluated and those it skipped, by reason. Exit status is 0 when every spec
+passes, 1 when any spec fails an oracle, 2 on a usage or filesystem error.
 
 With -cases, each format's schema cases are checked instead: core, the cases
-the gate runs, or full, every case, as make cases checks them each night. Each
-case is a document the case oracles (spelling, presence, instance) judge, the
-first two against its neighbours. A finding a format's records list at its case
-or, alike, at the core case it projects to is explained, and so is a spelling
-at a case writing two keywords that differs only where a spelling of the case
-writing either alone does; the rest are a line each, and a summary
-counts, per case oracle, the cases it asked and declined. With -case-index N, the case
-at index N alone is checked, whichever of core or full is named, and its name,
-its sources and each verdict are written. N counts the cases of one product
-after another: the OpenAPI schema cases, then the JSON Schema Test Suite's
-groups, each written as defaults. A case is written to compile, so an oracle
-declining one for an error diagnostic is reported as a finding is. Exit status
-is 0 when nothing is left to report, 1 when anything is, 2 on a usage error or
-an index naming no case. -case-index reads no record: it exits 1 on any finding the
-case holds, and its output does not say whether a record lists one.`
+the gate runs, or full, every case, as make test-openapi-cases checks them each night. Each
+case is a document the case oracles (spelling, presence, instance) evaluate, the
+first two against its neighbours. A finding a format's baselines list at its
+case or, alike, at the core case it projects to is explained, and so is a
+spelling at a case writing two keywords that differs only where a spelling of
+the case writing either alone does; the rest are a line each, and a summary
+counts, per case oracle, the cases it evaluated and skipped. With -case-index N,
+the case at index N alone is checked, whichever of core or full is named, and
+its name, its sources and each oracle result are written. N counts the cases of
+one product after another: the OpenAPI schema cases, then the JSON Schema Test
+Suite's groups, each written as defaults. A case is written to compile, so an
+oracle skipping one for an error diagnostic is reported as a finding is. Exit
+status is 0 when nothing is left to report, 1 when anything is, 2 on a usage
+error or an index naming no case. -case-index reads no baseline: it exits 1 on
+any finding the case holds, and its output does not say whether a baseline
+lists one.`

@@ -15,8 +15,8 @@ import (
 )
 
 // fakeProfile is a profile whose Count and WriteTo behavior are both fixed by
-// the test, which is what lets verdict's branches be driven without an actual
-// leaked goroutine.
+// the test, which is what lets evaluateExitCode's branches be driven without
+// an actual leaked goroutine.
 type fakeProfile struct {
 	count    int
 	written  string
@@ -39,44 +39,44 @@ func lookupFake(profile leakcheck.Profile) func(string) leakcheck.Profile {
 	return func(string) leakcheck.Profile { return profile }
 }
 
-func TestVerdict_NilProfileFailsLoudlyRegardlessOfCode(t *testing.T) {
+func TestEvaluateExitCode_NilProfileFailsLoudlyRegardlessOfCode(t *testing.T) {
 	t.Parallel()
 	tests := map[string]int{"a passing run": 0, "an already-failing run": 3}
 	for name, code := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			var out bytes.Buffer
-			got := leakcheck.Verdict(code, lookupFake(nil), &out)
+			got := leakcheck.EvaluateExitCode(code, lookupFake(nil), &out)
 			assert.NotZero(t, got, "an absent profile must fail loudly, never report green")
 			assert.Contains(t, out.String(), "not registered")
 		})
 	}
 }
 
-func TestVerdict_WriteToErrorFailsLoudly(t *testing.T) {
+func TestEvaluateExitCode_WriteToErrorFailsLoudly(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
 	wantErr := errors.New("boom")
-	got := leakcheck.Verdict(0, lookupFake(&fakeProfile{writeErr: wantErr}), &out)
+	got := leakcheck.EvaluateExitCode(0, lookupFake(&fakeProfile{writeErr: wantErr}), &out)
 	assert.NotZero(t, got, "a profile that cannot be written must fail loudly")
 	assert.Contains(t, out.String(), "boom")
 }
 
-func TestVerdict_ZeroLeaksReturnsCodeUnchangedAndPrintsNothing(t *testing.T) {
+func TestEvaluateExitCode_ZeroLeaksReturnsCodeUnchangedAndPrintsNothing(t *testing.T) {
 	t.Parallel()
 	tests := map[string]int{"a passing run": 0, "an already-failing run": 5}
 	for name, code := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			var out bytes.Buffer
-			got := leakcheck.Verdict(code, lookupFake(&fakeProfile{count: 0}), &out)
+			got := leakcheck.EvaluateExitCode(code, lookupFake(&fakeProfile{count: 0}), &out)
 			assert.Equal(t, code, got)
 			assert.Empty(t, out.String(), "a clean run must print nothing")
 		})
 	}
 }
 
-func TestVerdict_LeaksArePrintedAndForceNonZero(t *testing.T) {
+func TestEvaluateExitCode_LeaksArePrintedAndForceNonZero(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
@@ -90,8 +90,8 @@ func TestVerdict_LeaksArePrintedAndForceNonZero(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			var out bytes.Buffer
-			fakeProfileValue := &fakeProfile{count: 3, written: "STACKMARKER\n"}
-			got := leakcheck.Verdict(tc.code, lookupFake(fakeProfileValue), &out)
+			prof := &fakeProfile{count: 3, written: "STACKMARKER\n"}
+			got := leakcheck.EvaluateExitCode(tc.code, lookupFake(prof), &out)
 			assert.Equal(t, tc.want, got)
 			assert.Contains(t, out.String(), "3", "the summary must name the count")
 			assert.Contains(t, out.String(), "STACKMARKER", "the stacks WriteTo wrote must be printed")

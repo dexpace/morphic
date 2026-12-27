@@ -11,11 +11,11 @@ import (
 	gocmp "github.com/google/go-cmp/cmp"
 )
 
-// The What of each finding the presence oracle makes, which a record lists.
+// The Signature of each finding the presence oracle makes, which a baseline lists.
 const (
-	whatChangesNothing = "changes nothing"
-	whatDiscarded      = "value discarded"
-	whatCarried        = "carried"
+	sigChangesNothing = "changes nothing"
+	sigDiscarded      = "value discarded"
+	sigCarried        = "carried"
 )
 
 // present is the presence oracle: it holds a case writing a construct to the
@@ -26,9 +26,9 @@ const (
 // still draw, and their source table, which any text changes, relocated where
 // RelocateAbsent says. A construct replacing a member its target writes is
 // held to its other value alone, which it differs from only where carried.
-func present(ctx context.Context, shardValue *shard, at []int, doc CaseDocument) Verdict {
+func present(ctx context.Context, cache *shard, at []int, doc CaseDocument) OracleResult {
 	if doc.Absent == nil {
-		return declined(OraclePresence, DeclineNoConstruct)
+		return skipped(OraclePresence, SkipNoConstruct)
 	}
 	if !doc.Carried && doc.Reason == "" {
 		panic(fmt.Sprintf("harness: case %v is carried by nothing and says not why", at))
@@ -36,7 +36,7 @@ func present(ctx context.Context, shardValue *shard, at []int, doc CaseDocument)
 	if doc.Replaces && doc.Other == nil {
 		panic(fmt.Sprintf("harness: case %v replaces a member of its target and names no other value", at))
 	}
-	if doc.RelocateAbsent && (doc.Replaces || doc.Equal == nil) {
+	if doc.RelocateAbsent && (doc.Replaces || doc.Equivalence == nil) {
 		panic(fmt.Sprintf("harness: case %v relocates a neighbour it does not compare, or names no relocation", at))
 	}
 
@@ -49,21 +49,21 @@ func present(ctx context.Context, shardValue *shard, at []int, doc CaseDocument)
 	}
 	texts := make([]string, len(neighbours))
 	for i, n := range neighbours {
-		text, why := shardValue.encoded(ctx, n)
+		text, why := cache.encoded(ctx, n)
 		if why != "" {
-			return declined(OraclePresence, why)
+			return skipped(OraclePresence, why)
 		}
 		texts[i] = text
 	}
 	alike := func(i, j int) bool { return texts[i] == texts[j] }
 	if doc.RelocateAbsent {
-		trees, why := relocatedTrees(texts, doc.Equal.Relocate)
+		trees, why := relocatedTrees(texts, doc.Equivalence.Relocate)
 		if why != "" {
-			return declined(OraclePresence, why)
+			return skipped(OraclePresence, why)
 		}
 		alike = func(i, j int) bool { return gocmp.Equal(trees[i], trees[j]) }
 	}
-	return judgePresence(shardValue.axes, doc, len(texts), alike)
+	return evaluatePresence(cache.axes, doc, len(texts), alike)
 }
 
 // relocatedTrees returns each of texts, an encoded document, read with every
@@ -71,7 +71,7 @@ func present(ctx context.Context, shardValue *shard, at []int, doc CaseDocument)
 // (relocatedSide), so documents compiled in two spellings compare by what they
 // say, not where; and why one cannot be read so. A text that is no JSON is the
 // harness's mistake, and a panic.
-func relocatedTrees(texts []string, relocate func(string) string) ([]any, Decline) {
+func relocatedTrees(texts []string, relocate func(string) string) ([]any, SkipReason) {
 	out := make([]any, len(texts))
 	for i, text := range texts {
 		tree, why, err := relocatedSide([]byte(text), relocate)
@@ -86,31 +86,32 @@ func relocatedTrees(texts []string, relocate func(string) string) ([]any, Declin
 	return out, ""
 }
 
-// judgePresence is the verdict of a case whose count documents compiled alike
-// where alike says, by index: the case's, then the case leaving its construct
-// out unless doc replaces a member, then the case writing its other value,
-// when it names one and the construct is carried or replaces a member.
-func judgePresence(axes []Axis, doc CaseDocument, count int, alike func(i, j int) bool) Verdict {
+// evaluatePresence returns the OracleResult of a case whose count documents
+// compiled alike where alike says, by index: the case's, then the case leaving
+// its construct out unless doc replaces a member, then the case writing its
+// other value, when it names one and the construct is carried or replaces a
+// member.
+func evaluatePresence(axes []Axis, doc CaseDocument, count int, alike func(i, j int) bool) OracleResult {
 	if doc.Replaces {
 		other := caseName(axes, doc.Other)
 		switch {
 		case !doc.Carried && !alike(0, 1):
-			return found(OraclePresence, whatCarried+"\n"+doc.Reason+"\ndiffers from "+other)
+			return failed(OraclePresence, sigCarried+"\n"+doc.Reason+"\ndiffers from "+other)
 		case doc.Carried && alike(0, 1):
-			return found(OraclePresence, whatDiscarded+"\nequal to "+other)
+			return failed(OraclePresence, sigDiscarded+"\nequal to "+other)
 		}
 		return passed(OraclePresence)
 	}
 	absent := caseName(axes, doc.Absent)
 	switch {
 	case !doc.Carried && !alike(0, 1):
-		return found(OraclePresence, whatCarried+"\n"+doc.Reason+"\ndiffers from "+absent)
+		return failed(OraclePresence, sigCarried+"\n"+doc.Reason+"\ndiffers from "+absent)
 	case !doc.Carried:
 		return passed(OraclePresence)
 	case alike(0, 1):
-		return found(OraclePresence, whatChangesNothing+"\nequal to "+absent)
+		return failed(OraclePresence, sigChangesNothing+"\nequal to "+absent)
 	case count == 3 && alike(0, 2):
-		return found(OraclePresence, whatDiscarded+"\nequal to "+caseName(axes, doc.Other))
+		return failed(OraclePresence, sigDiscarded+"\nequal to "+caseName(axes, doc.Other))
 	}
 	return passed(OraclePresence)
 }
@@ -120,7 +121,7 @@ func judgePresence(axes []Axis, doc CaseDocument, count int, alike func(i, j int
 // it would compare a refusal. A case the cases write nothing for, as the
 // neighbour of a document that names it, and a compile's Go error are the
 // harness's or the product's mistake, and a panic, as in the other oracles.
-func (s *shard) encoded(ctx context.Context, at []int) (string, Decline) {
+func (s *shard) encoded(ctx context.Context, at []int) (string, SkipReason) {
 	got, ok := s.compile(ctx, at)
 	if !ok {
 		panic(fmt.Sprintf("harness: case %v is named as a neighbour and writes nothing", at))
@@ -129,7 +130,7 @@ func (s *shard) encoded(ctx context.Context, at []int) (string, Decline) {
 		panic(fmt.Sprintf("harness: compile case %v: %v", at, got.err))
 	}
 	if got.uncompiled() {
-		return "", DeclineErrorDiagnostic
+		return "", SkipErrorDiagnostic
 	}
 	own := *got.doc // a copy: the shard keeps the document for the other oracles
 	own.Diagnostics = nil

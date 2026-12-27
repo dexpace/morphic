@@ -62,7 +62,7 @@ func (l layer) String() string {
 // path beneath it, one row each. It holds no import: the import graph says
 // what a package reaches, and TestLayers_NoPackageImportsAboveItsLayer reads
 // that against this table. Packages that exist for tests, and canary, have no
-// row (testSupport, unlayered).
+// row (testHelperPackages, unlayered).
 var layers = map[string]layer{
 	"diag":            layerIR,
 	"jsonpointer":     layerIR,
@@ -351,7 +351,7 @@ func compilerPackages(dirs []string) []string {
 		if !ok {
 			continue
 		}
-		_, forTests := testSupport[dir]
+		_, forTests := testHelperPackages[dir]
 		_, apart := unlayered[pkg]
 		if !forTests && !apart {
 			pkgs = append(pkgs, pkg)

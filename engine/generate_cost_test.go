@@ -28,7 +28,7 @@ func TestResolveSymlinks_CostIsLinearInTheRootsSegments(t *testing.T) {
 		root := filepath.Join("/morphic-engine-test-absent", strings.Repeat("a/", segments)+"b")
 		counts[i] = costtest.FewestBytesAllocated(func() { _ = engine.ResolveSymlinks(root) })
 	}
-	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+	costtest.AssertLinearScaling(t, sizes, counts, "bytes allocated")
 }
 
 // TestResolveSymlinks_CostThroughNamesThatExistIsTheSquareOfThePathsLength

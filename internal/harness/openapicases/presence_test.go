@@ -29,21 +29,21 @@ const (
 // control: each changes nothing.
 var notCarried = []string{"$anchor", "$comment", "$defs", "$dynamicAnchor"}
 
-// presence returns result's verdict of the presence oracle.
-func presence(t *testing.T, result harness.Result) harness.Verdict {
+// presence returns result's OracleResult of the presence oracle.
+func presence(t *testing.T, result harness.Result) harness.OracleResult {
 	t.Helper()
-	i := slices.IndexFunc(result.Verdicts, func(verdict harness.Verdict) bool { return verdict.Oracle == harness.OraclePresence })
+	i := slices.IndexFunc(result.OracleResults, func(oracleResult harness.OracleResult) bool { return oracleResult.Oracle == harness.OraclePresence })
 	require.GreaterOrEqual(t, i, 0, result.Spec)
-	return result.Verdicts[i]
+	return result.OracleResults[i]
 }
 
 // TestCore_EveryKeywordIsCarriedEverywhere holds each keyword of the rule
 // table, at every core position, to the document: written it changes what
 // compiles, and again when its value changes, and a keyword nothing carries
-// changes nothing. What the oracle finds is the record's, each line with the
-// reason it is recorded; the four keywords nothing carries are asked at every
-// position and found equal to the case leaving them out. No case faults: a
-// fault gives no verdict, so -update would delete the line of a case it ended.
+// changes nothing. What the oracle finds is the baseline's, each line with the
+// reason it is recorded; the four keywords nothing carries are evaluated at
+// every position and found equal to the case leaving them out. No case faults:
+// a fault gives no result, so -update would delete the line of a case it ended.
 func TestCore_EveryKeywordIsCarriedEverywhere(t *testing.T) {
 	results := coreResults(t)
 	for _, result := range results {
@@ -57,24 +57,24 @@ func TestCore_EveryKeywordIsCarriedEverywhere(t *testing.T) {
 		require.NoError(t, os.WriteFile(presenceRecord, record.Write(presenceHeader, found), 0o644))
 		return
 	}
-	unlisted, changed, stale, unreasoned := record.Judge(found, openapicases.Reasons())
-	assert.Empty(t, unlisted, "a finding the record does not list: fix the compiler, or list it with its reason (-update)")
+	unlisted, changed, stale, unreasoned := record.Evaluate(found, openapicases.Reasons())
+	assert.Empty(t, unlisted, "a finding the baseline does not list: fix the compiler, or list it with its reason (-update)")
 	assert.Empty(t, changed, changedAdvice)
 	assert.Empty(t, stale, "a line whose finding is gone: delete it (-update)")
 	assert.Empty(t, unreasoned, unreasonedAdvice)
 
-	askedAt := map[string]map[string]int{}
+	evaluatedAt := map[string]map[string]int{}
 	for _, result := range results {
 		parts := strings.Split(result.Spec, "/")
-		verdict := presence(t, result)
-		if !verdict.Asked() {
-			assert.Contains(t, []harness.Decline{harness.DeclineNoConstruct, harness.DeclineErrorDiagnostic}, verdict.Declined, result.Spec)
+		oracleResult := presence(t, result)
+		if !oracleResult.Evaluated() {
+			assert.Contains(t, []harness.SkipReason{harness.SkipNoConstruct, harness.SkipErrorDiagnostic}, oracleResult.SkipReason, result.Spec)
 			continue
 		}
-		if askedAt[parts[2]] == nil {
-			askedAt[parts[2]] = map[string]int{}
+		if evaluatedAt[parts[2]] == nil {
+			evaluatedAt[parts[2]] = map[string]int{}
 		}
-		askedAt[parts[2]][parts[4]]++
+		evaluatedAt[parts[2]][parts[4]]++
 	}
 	positions := openapicases.New().Axes()[4].Values
 	for _, keyword := range keywords(t) {
@@ -82,27 +82,27 @@ func TestCore_EveryKeywordIsCarriedEverywhere(t *testing.T) {
 		if keyword == only30Keyword {
 			want -= len(from31Positions)
 		}
-		assert.Len(t, askedAt[keyword], want, "%s is asked at every position it is written at", keyword)
+		assert.Len(t, evaluatedAt[keyword], want, "%s is evaluated at every position it is written at", keyword)
 	}
 }
 
 // TestCore_TheControlsAreAskedAndChangeNothing holds each keyword nothing
-// carries to the verdict that it was asked of the document and passed: it
+// carries to the result that it was evaluated on the document and passed: it
 // compiles to what the case leaving it out does, at every position.
 func TestCore_TheControlsAreAskedAndChangeNothing(t *testing.T) {
-	asked := map[string]int{}
+	evaluated := map[string]int{}
 	for _, result := range coreResults(t) {
 		keyword := strings.Split(result.Spec, "/")[2]
 		if !slices.Contains(notCarried, keyword) {
 			continue
 		}
-		verdict := presence(t, result)
-		assert.True(t, verdict.Asked(), "%s: %s", result.Spec, verdict.Declined)
-		assert.False(t, verdict.Found(), "%s: %s", result.Spec, verdict.Detail)
-		asked[keyword]++
+		oracleResult := presence(t, result)
+		assert.True(t, oracleResult.Evaluated(), "%s: %s", result.Spec, oracleResult.SkipReason)
+		assert.False(t, oracleResult.Failed(), "%s: %s", result.Spec, oracleResult.Detail)
+		evaluated[keyword]++
 	}
 	for _, keyword := range notCarried {
-		assert.Positive(t, asked[keyword], keyword)
+		assert.Positive(t, evaluated[keyword], keyword)
 	}
 }
 
@@ -183,7 +183,7 @@ func TestWrite_NamesTheNeighboursOfEachKeyword(t *testing.T) {
 			absent[5] = spellingIndex("wrap")
 		}
 		assert.Equal(t, absent, doc.Absent, "%v", at)
-		assert.Equal(t, absent[5] != at[5] && doc.Equal != nil && !doc.Replaces, doc.RelocateAbsent,
+		assert.Equal(t, absent[5] != at[5] && doc.Equivalence != nil && !doc.Replaces, doc.RelocateAbsent,
 			"%v: a neighbour in another spelling is compared relocated", at)
 		assert.Equal(t, doc.Carried, doc.Reason == "", "%v: a keyword nothing carries says why", at)
 		if doc.Replaces {
