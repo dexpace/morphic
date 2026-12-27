@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/scratchstate"
+	"github.com/dexpace/morphic/scratchmap"
 )
 
 // paramIDType is the reflect.Type of ir.ParameterID, the class of identity a
@@ -46,7 +46,7 @@ func checkParamBindings(doc *ir.Document, refs *ir.IDReferences) []ir.Diagnostic
 	var diags []ir.Diagnostic
 	var read bindingMaps
 	ir.ForEachOperation(doc, func(operation ir.Operation) {
-		names := read.names.Emptied()
+		names := read.names.Acquire()
 		for _, parameter := range operation.Params {
 			names[parameter.ID] = parameter.Name.Source
 		}
@@ -60,9 +60,9 @@ func checkParamBindings(doc *ir.Document, refs *ir.IDReferences) []ir.Diagnostic
 // bindingMaps are what checkParamBindings reads an operation and each of its
 // HTTP bindings through.
 type bindingMaps struct {
-	names       scratchstate.Map[ir.ParameterID, string]
-	bound       scratchstate.Map[ir.ParameterID, int]
-	perLocation scratchstate.Map[paramLocation, int]
+	names       scratchmap.Map[ir.ParameterID, string]
+	bound       scratchmap.Map[ir.ParameterID, int]
+	perLocation scratchmap.Map[paramLocation, int]
 }
 
 // paramLocation keys the per-location bound-once count: a parameter is
@@ -84,7 +84,7 @@ func checkHTTPParamBinding(operation ir.Operation, idx int, names map[ir.Paramet
 ) []ir.Diagnostic {
 	binding := operation.Bindings.HTTP[idx]
 	var diags []ir.Diagnostic
-	bound, perLocation := read.bound.Emptied(), read.perLocation.Emptied()
+	bound, perLocation := read.bound.Acquire(), read.perLocation.Acquire()
 	for _, pb := range binding.ParamBindings {
 		name, own := names[pb.Param]
 		if !own {
@@ -212,10 +212,10 @@ func appendInputRef(dst []paramRef, in *ir.InputPath, field string) []paramRef {
 // so none costs one of its own.
 func checkParamReferences(doc *ir.Document, refs *ir.IDReferences) []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	var declared scratchstate.Map[ir.ParameterID, bool]
+	var declared scratchmap.Map[ir.ParameterID, bool]
 	var carried []paramRef
 	ir.ForEachOperation(doc, func(operation ir.Operation) {
-		own := declared.Emptied()
+		own := declared.Acquire()
 		for _, parameter := range operation.Params {
 			own[parameter.ID] = true
 		}

@@ -66,7 +66,7 @@ answer to each:
 - **What it does to callers** is the surface's change records and the level they give
   ([surface verification](surface-verification.md#the-level-a-regeneration-reports)).
 - **Why** is which of the manifest's `Inputs` moved: `Doc`, the API itself; `Plan`, where `Doc`
-  held, the plan's policy; `Config`, the owner's configuration; `Handed`, what other runs handed
+  held, the plan's policy; `Config`, the owner's configuration; `ContextDigest`, what other runs handed
   this one; `Emitter`, Morphic, whose release notes cover the two versions the manifests name; and
   beside them `Options`, the defaults the owner moved to ([target options](contract/options.md)).
 
@@ -93,10 +93,10 @@ caller asks for it. It cannot sit inside `Run` behind a run option: `Run` writes
 returns `Result.WritePlans`, which the caller carries out through `artifacts.Apply` ([the
 library](../library.md#generating)). So it is either a call the caller makes after `Apply` or a
 stage `Apply` ends with, and which is open until the check is built (#2260). Each target declares
-how its output is checked, in `Capabilities.Build`:
+how its output is checked, in `Capabilities.BuildChecks`:
 
 ```go
-type Build struct {
+type BuildChecks struct {
     Toolchains []Toolchain   // what the checks need installed
     Checks     []Check       // run in order, in the output root
 }
@@ -150,7 +150,7 @@ type Check struct {
   `Setup` check that fails, as resolving dependencies does with no network, is reported under the
   same code, and the checks after it are skipped: what it could not fetch says nothing of the
   output.
-- **A failure maps to its entity.** A target declaring checks implements `Checker` ([the
+- **A failure maps to its entity.** A target declaring checks implements `CheckOutputParser` ([the
   contract](contract/emitter.md)), a pure function from what a failed check printed to its messages,
   since one build prints its compiler's lines and its build tool's and only the target knows either
   form. A tool names a file its own way, by an absolute path or one from a package's directory, so

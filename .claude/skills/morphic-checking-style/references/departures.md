@@ -30,14 +30,14 @@ the rule here rather than reading it across.
 - **Probe.** `git grep -ln '"encoding/json"' -- '*.go'` lists only the plants under
   `internal/lintrules/testdata`.
 
-## Recover a panic outside tests through `barrier.Catch` alone
+## Recover a panic outside tests through `panicguard.Catch` alone
 `recover-through-barrier`
 
 - **Rule.** Rule 3.16 allows `recover()` at a boundary. Outside tests a boundary here calls
-  `barrier.Catch` and writes no `recover` of its own.
+  `panicguard.Catch` and writes no `recover` of its own.
 - **Why.** A hand-written recover quoted what it caught with no bound on its length or its lines,
   and took a `panic(nil)` for a return under `GODEBUG=panicnil=1` (#1130).
-- **Probe.** `git grep -ln 'recover()' -- '*.go' ':!*_test.go'` lists `barrier` and the plants
+- **Probe.** `git grep -ln 'recover()' -- '*.go' ':!*_test.go'` lists `panicguard` and the plants
   alone.
 
 ## Check for a leak with `internal/leakcheck`, not `goleak`

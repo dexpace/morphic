@@ -52,9 +52,9 @@ type sweepRecord struct {
 // TestFold_JoinsWhatAPFSJoins holds pathfold.Fold to the partition of names
 // that a case-insensitive APFS volume collapses into one file across the T-52
 // sweeps, verifies every weaker fold parts at least one file, checks
-// idempotence across all generated names, and holds pathfold.Portable to the
-// code points APFS refused and the runs of class zero it wrote. The record at
-// testdata/apfs.golden.txt is rewritten only on macOS with -update.
+// idempotence across all generated names, and holds pathfold.ValidateSegment to
+// the code points APFS refused and the runs of class zero it wrote. The record
+// at testdata/apfs.golden.txt is rewritten only on macOS with -update.
 func TestFold_JoinsWhatAPFSJoins(t *testing.T) {
 	t.Parallel()
 	sweeps := []sweepInput{
@@ -110,7 +110,7 @@ func TestFold_JoinsWhatAPFSJoins(t *testing.T) {
 	t.Run("runs of class zero", func(t *testing.T) {
 		require.Empty(t, cmp.Diff(classZeroRuns(), record.wrote), "names APFS wrote (-want +got)")
 		for _, name := range record.wrote {
-			assert.NoError(t, pathfold.Portable(name), "APFS wrote %+q", name)
+			assert.NoError(t, pathfold.ValidateSegment(name), "APFS wrote %+q", name)
 		}
 	})
 
@@ -462,8 +462,8 @@ func codePointRanges(holds func(rune) bool) []string {
 }
 
 // checkRefusedCodePoints holds the code points APFS refused to those the
-// tables leave unassigned, and pathfold.Portable to refusing exactly those
-// behind an a.
+// tables leave unassigned, and pathfold.ValidateSegment to refusing exactly
+// those behind an a.
 func checkRefusedCodePoints(t *testing.T, recorded []string) {
 	t.Helper()
 	unassigned := func(r rune) bool { return unicode.Is(unicode.Cn, r) }
@@ -476,14 +476,14 @@ func checkRefusedCodePoints(t *testing.T, recorded []string) {
 		if !utf8.ValidRune(r) {
 			continue
 		}
-		if refused := pathfold.Portable("a"+string(r)) != nil; refused != unassigned(r) {
+		if refused := pathfold.ValidateSegment("a"+string(r)) != nil; refused != unassigned(r) {
 			disagreements++
 			if disagreements <= maxReported {
-				t.Errorf("Portable(%+q) refused=%v, APFS refused=%v", "a"+string(r), refused, unassigned(r))
+				t.Errorf("ValidateSegment(%+q) refused=%v, APFS refused=%v", "a"+string(r), refused, unassigned(r))
 			}
 		}
 	}
-	assert.Zero(t, disagreements, "code points Portable and APFS disagree on")
+	assert.Zero(t, disagreements, "code points ValidateSegment and APFS disagree on")
 }
 
 func assertCaseAndNormInsensitiveVolume(t *testing.T) {

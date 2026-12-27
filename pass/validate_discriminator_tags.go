@@ -9,7 +9,7 @@ import (
 	"slices"
 
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/scratchstate"
+	"github.com/dexpace/morphic/scratchmap"
 )
 
 // variantTagReads is what checkVariantTags reads every union through, kept for
@@ -19,7 +19,7 @@ import (
 type variantTagReads struct {
 	memo    map[taggedVariant]*tagReading
 	members *ir.MemberReader
-	listed  scratchstate.Map[ir.TypeID, bool]
+	listed  scratchmap.Map[ir.TypeID, bool]
 	visited visits
 	parts   []ir.TypeID
 }
@@ -56,7 +56,7 @@ func checkVariantTags(ctx context.Context, chains *aliasChains, admission *value
 	}
 	var diags []ir.Diagnostic
 	var byTarget map[ir.TypeID][]string
-	listed := read.listed.Emptied()
+	listed := read.listed.Acquire()
 	for _, variant := range union.Variants {
 		if err := ctx.Err(); err != nil {
 			return nil, err

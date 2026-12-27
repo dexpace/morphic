@@ -15,7 +15,7 @@ import (
 
 	"github.com/dexpace/morphic/emitters/options"
 	"github.com/dexpace/morphic/internal/costtest"
-	"github.com/dexpace/morphic/pathquote"
+	"github.com/dexpace/morphic/pathfmt"
 )
 
 // reportBytes returns the fewest bytes the report allocates reading raw's
@@ -160,7 +160,7 @@ func TestPointerTail_IsBoundedHoweverLongThePointer(t *testing.T) {
 	for _, name := range []string{strings.Repeat("k", 4096), "", strings.Repeat("~é", 4096), "a/b", strings.Repeat("d", 60)} {
 		for range 100 {
 			pointer = options.PointerTail(pointer, name)
-			assert.LessOrEqual(t, utf8.RuneCountInString(pointer), pathquote.MaxRunes+1)
+			assert.LessOrEqual(t, utf8.RuneCountInString(pointer), pathfmt.MaxRunes+1)
 		}
 	}
 }

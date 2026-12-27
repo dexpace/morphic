@@ -35,12 +35,12 @@ type TypePlan struct {
     Strict     bool                 // a one_of union refuses a value two variants admit unless its
                                     // constraints single one out (policy.md, ../refine/unions.md)
     Scalar     *ScalarChain         // a scalar's Base chain, walked once; nil = not a scalar
-    Shapes     []ModelShape         // the shapes the document exercises it in, sorted (below)
+    Shapes     []ProjectedShape     // the shapes the document exercises it in, sorted (below)
     Alias      ir.TypeID            // the type every reference to this one is emitted as, this
                                     // one emitting nothing: a decorator's end (../refine/decorators.md), or a dedup
                                     // alias's target once that pass (architecture.md §2.2) and its
                                     // record (docs/ir/open-questions.md, question 2) exist; "" = itself
-    Reach      []ir.GroupID         // the top-level operation groups whose operations reach this
+    ReferencingGroups []ir.GroupID  // the top-level operation groups whose operations reach this
                                     // type, sorted; empty = none does (../refine/output-units.md)
     Inferred   map[string]ir.Provenance
 }
@@ -48,15 +48,15 @@ type TypePlan struct {
 // ComposedVariant is one shape an instance of a model narrowing a union takes: the composition
 // with a variant in the union's place, and in that of each union it narrows in turn (below).
 type ComposedVariant struct {
-    Over        []ir.TypeID         // the variant taken in each union's place, outermost first
-    Flattened   []ir.PropertyID     // these six as TypePlan's own, read over the composition
-    Required    []ir.PropertyID     // with Over's variants in their unions' places
-    Undeclared  []string
-    Redacted    []ir.PropertyID
-    Deprecated  map[ir.PropertyID]*ir.Deprecation
-    Unflattened []ir.TypeID
-    Shapes      []ModelShape        // one for each of the model's, holding what Flattened shows
-                                    // there
+    SelectedVariants []ir.TypeID     // the variant taken in each union's place, outermost first
+    Flattened        []ir.PropertyID // these six as TypePlan's own, read over the composition
+    Required         []ir.PropertyID // with SelectedVariants in their unions' places
+    Undeclared       []string
+    Redacted         []ir.PropertyID
+    Deprecated       map[ir.PropertyID]*ir.Deprecation
+    Unflattened      []ir.TypeID
+    Shapes           []ProjectedShape // one for each of the model's, holding what Flattened shows
+                                      // there
 }
 
 // UnionShape is the wire shape a union's serializer reads, from Exclusive, WireTagged and
@@ -214,7 +214,7 @@ union](../../ir/models.md#the-shapes-of-a-model-narrowing-a-union)). The union i
 scalars, so where `Unflattened` names an alias, as a 3.1 `$ref` beside a `description` hoists one
 ([composition entries](../../ir/models.md#composition-entries)), the model narrows the union the
 alias names, as the bare `$ref` does. `Composed` holds an entry for each shape
-`ir.NarrowedShapes` lists, in its order: its `Over`, and the `Flattened`, `Required`, `Undeclared`,
+`ir.NarrowedShapes` lists, in its order: its `SelectedVariants`, and the `Flattened`, `Required`, `Undeclared`,
 `Redacted`, `Deprecated` and `Unflattened` read off its flattening as `TypePlan`'s own are read off
 the model's, never off a walk of the plan's own. So the variant's members are laid out, overridden,
 required, redacted and deprecated as any conjunct's are, entries over a union the composition
@@ -239,8 +239,8 @@ union](../../ir/models.md#the-shapes-of-a-model-narrowing-a-union)). Nested unio
 entries and each walk reads the whole composition again, so counting only the members the entries
 hold would leave that cost free: a 124 KB spec composing a chain of 1,000 models, each redeclaring
 one member, beside unions nested 14 deep holds 81,918 entries and members where its walks take 83
-million steps. Counting each variant read keeps the entries' `Over` lists within the limit too: a
-193 KB spec nesting unions 1,000 deep, each beside one leaf, gives 1,000 entries whose `Over` lists
+million steps. Counting each variant read keeps the entries' `SelectedVariants` lists within the limit too: a
+193 KB spec nesting unions 1,000 deep, each beside one leaf, gives 1,000 entries whose `SelectedVariants` lists
 hold 500,500 variants, while the entries and the rest of what their walks read count 10,000. On the
 golden spec the most any model counts is `rulesets_ResponseRule`'s 1,220 (spec @86556f6f, compiled
 at morphic @0cd087ff6). The SDK targets alias a model adding nothing, and degrade the others
@@ -250,7 +250,7 @@ at morphic @0cd087ff6). The SDK targets alias a model adding nothing, and degrad
 `Required` lists has two declarations that each admit finitely many values, as the Values rule
 [below](#variants-that-can-share-a-value) counts them, a nullable reference's `null` among them,
 with no value in both: the one the model's own flattening takes, its union set aside, and the one
-the flattening of a model its `Over` lists takes. `Item: {allOf: [Leaf, Node]}`, where `Node` is a
+the flattening of a model its `SelectedVariants` lists takes. `Item: {allOf: [Leaf, Node]}`, where `Node` is a
 union of `Group` and `Leaf` and each requires `kind` and pins it to its own name, has no instance
 over `Group`, whose `kind` no `Leaf` holds, so `Item` narrows `Node` to its one entry over `Leaf`. A
 member the entry leaves optional proves nothing, since a value may omit it, nor does one a filter
@@ -314,7 +314,7 @@ as a class-based one need not read `Flattened`. On the golden spec (spec @bc6fad
 
 An `any_of` union is inclusive in a shape when two of its variants can admit one value there, and a
 union of any other wire shape is inclusive nowhere. The plan decides it for each shape the union is
-projected in ([below](#a-shape-reaches-what-it-holds)), as that shape's `ModelShape.Inclusive`, and
+projected in ([below](#a-shape-reaches-what-it-holds)), as that shape's `ProjectedShape.Inclusive`, and
 for the declaration no shape projects, as `TypePlan.Inclusive`. What admitting a value means is in
 [unions](../refine/unions.md#a-value-several-variants-admit). The plan proves two variants disjoint,
 admitting no value in common, by these rules, and a pair none of them separates can share one:
@@ -348,7 +348,7 @@ admitting no value in common, by these rules, and a pair none of them separates 
   does not declare while it is closed and no model in its flattening has a catch-all
   (`AdditionalProperties`), or one it declares at a position disjoint from the first's by these
   rules. Both are read in the shape the union is decided in
-  ([ModelShape](#modelshape--visibility-projection)): a member that shape leaves out is undeclared
+  ([ProjectedShape](#projectedshape--visibility-projection)): a member that shape leaves out is undeclared
   there, and one separates only where the shape holds and requires it, as `Required` and
   `Undeclared` say, an overridden declaration counting, so a base requiring `id` separates subtypes
   that redeclare `id` as different one-value enums. A `readOnly` member separates in a read shape
@@ -401,14 +401,14 @@ enum lists all 17, and each `config` is open with no required member, so nothing
 provider's value is admitted by every other whose `config` declares none of its members at another
 type.
 
-## ModelShape — visibility projection
+## ProjectedShape — visibility projection
 
 One logical model produces N wire shapes across the lifecycle. A shape is a visibility filter, the
 lifecycles a member must be visible in one of, and whether it is a patch shape, a `PATCH` body's
-that relaxes the members it holds ([below](#what-a-patch-relaxes)). `ModelShape(type, shape)` is a
+that relaxes the members it holds ([below](#what-a-patch-relaxes)). `ProjectedShape(type, shape)` is a
 **computed traversal in the plan layer**; the IR stores only the single logical model plus
 visibility facts and never the projected variants (INV2;
-[properties](../../ir/properties.md#visibility)). The plan keeps one `ModelShape` for each shape the
+[properties](../../ir/properties.md#visibility)). The plan keeps one `ProjectedShape` for each shape the
 document exercises a type in, in the type's `TypePlan.Shapes`, sorted by filter, lifecycle by
 lifecycle, and then by patch, so a refiner knows exactly which shapes to build: those entries are
 the projections the type needs, and nothing else lists them. They are a list, since a filter is a
@@ -416,16 +416,16 @@ set of lifecycles, which no string key holds without an escaping of its own ([th
 plan](overview.md)).
 
 ```go
-type ModelShape struct {
-    Filter    []ir.Lifecycle  // the lifecycles a member must be visible in one of, sorted
-    Patch     bool            // a PATCH body's that relaxes its members: each optional (below)
-    Name      []string        // the words its declaration adds to the type's name; empty = the
-                              // type's own name, the read shape's (below)
-    Alias     bool            // its projection coincides with the read one: declared as an alias
-                              // of the type's own declaration (below)
-    Props     []ir.PropertyID // a model's properties visible in this shape
-    Inclusive bool            // a union's: two variants can admit one value in this shape (above)
-    Inferred  map[string]ir.Provenance
+type ProjectedShape struct {
+    Filter      []ir.Lifecycle  // the lifecycles a member must be visible in one of, sorted
+    Patch       bool            // a PATCH body's that relaxes its members: each optional (below)
+    NameSuffix  []string        // the words its declaration adds to the type's name; empty = the
+                                // type's own name, the read shape's (below)
+    IsReadAlias bool            // its projection coincides with the read one: declared as an alias
+                                // of the type's own declaration (below)
+    Props       []ir.PropertyID // a model's properties visible in this shape
+    Inclusive   bool            // a union's: two variants can admit one value in this shape (above)
+    Inferred    map[string]ir.Provenance
 }
 ```
 
@@ -542,7 +542,7 @@ too, every value of the model being a value of one of that union's variants
 ## The declaration a shape takes
 
 A type's declarations are named by the plan, so an SDK, the docs and a mock call each the same. A
-shape's `Name` is the words its declaration adds to its type's own:
+shape's `NameSuffix` is the words its declaration adds to its type's own:
 
 1. **None for the read shape**, the filter `read` alone and no patch. Its declaration is the type's
    own, under the type's own name, `User`, and it is declared wherever a shape takes it or an alias
@@ -558,7 +558,7 @@ declaration, under their own name, whatever shape reaches them, since a shape ch
 a model holds and nothing about a value of theirs; a list and a map declare nothing; and a decorator
 takes none, each reference to it being one to its base ([decorators](../refine/decorators.md)).
 
-Where such a shape's projection of the type coincides with the read projection, `ModelShape.Alias`
+Where such a shape's projection of the type coincides with the read projection, `ProjectedShape.IsReadAlias`
 is set and its declaration is an alias of the type's own, `type UserCreate = User` in Go and a
 `typealias` in Kotlin, which declares no second type
 ([Go](../targets/go/models.md#a-shape-that-is-an-alias),
@@ -647,7 +647,7 @@ when a `POST` joins. T-60 holds the rule.
 IR: `Model{ Properties:[id (readOnly), name (required), email, password (writeOnly, Secret)],
 Additional:"closed" }`.
 
-`ModelShape(User, {read})` = {id,name,email}; `ModelShape(User, {create})` = {name,email,password}.
+`ProjectedShape(User, {read})` = {id,name,email}; `ProjectedShape(User, {create})` = {name,email,password}.
 `Flattened` walks `Base`, `Implements` and `Mixins` (none here). That `User` is both written and
 read is the derived-fact index's, `Facts.Usage(User)` = Input|Output, which no plan field copies
 ([plan or refine](plan-or-refine.md)).

@@ -20,7 +20,7 @@ the plan only when all three of these hold:
 A fact the IR states outright fails the third test and gets no field: every consumer reads it from
 the IR, and a copy would be a second home for it. A record the plan derives as a whole is not such a
 copy, though it holds declared facts: a `PagePlan` the policy may infer has no IR field to read
-instead, `Others` and `Errors` collapse several cases into one entry, and the stream and
+instead, `OtherResponses` and `Errors` collapse several cases into one entry, and the stream and
 long-running plans gather facts spread over more than one node — a stream's content and framing, the
 poll operation's monitor type — so each reads the same however its facet was written. What the test
 removes is a field or record that derives nothing. Any other fact that fails it shapes only the code
@@ -34,16 +34,16 @@ The procedure decided every existing field:
    `ResponsePlan` chooses, the unwrap behind `Return.Type`, `Open` on a union, on a model narrowing
    one and on an enum, `Strict`, `Effects`, which a binding sets where the IR states nothing,
    `Examples`, synthesized where none is declared, and `PagePlan`, an inferred one included.
-2. **Derivations several artifacts expose** stay: `Return`, `Others`, `Errors`, `Auth`, `Bindings`,
+2. **Derivations several artifacts expose** stay: `Return`, `OtherResponses`, `Errors`, `Auth`, `Bindings`,
    `Stream`, `LRO` and `Stability`, which walks an operation's groups; and `Flattened`, `Required`,
    `Undeclared`, `Redacted`, `Deprecated`, `Sensitive`, `Unflattened`, `Composed`, `Union`,
-   `Discrim`, `Inclusive`, `Scalar`, `Shapes`, `Alias` and `Reach`. `Required`, `Undeclared`,
+   `Discrim`, `Inclusive`, `Scalar`, `Shapes`, `Alias` and `ReferencingGroups`. `Required`, `Undeclared`,
    `Redacted`, `Deprecated` and `Unflattened` are read along the flattening walk
    ([TypePlan](types.md)), `Composed` along it once for each entry, with a variant in each union's
    place, as `ir.NarrowedShapes` lists them ([TypePlan](types.md#a-model-narrowing-a-union)),
    `Sensitive` along a `Base` chain, `Inclusive` closes over every pair of unions' positions
    ([TypePlan](types.md#variants-that-can-share-a-value)), `Alias` classifies a decorator over
-   several of its fields and resolves its chain ([decorators](../refine/decorators.md)), and `Reach`
+   several of its fields and resolves its chain ([decorators](../refine/decorators.md)), and `ReferencingGroups`
    walks every operation ([output units](../refine/output-units.md)); SDKs and docs that disagreed
    on any of them would mark a member optional, leave a deprecated one unmarked, print a secret,
    name a field's type, hold one variant where another holds several, document a shape no SDK
@@ -54,7 +54,7 @@ The procedure decided every existing field:
    operation-group tree ([BindingView](bindings.md)). `Union` replaces a classification that copied
    the variant list and a second discriminator beside the tag mode it derived, and `Scalar` replaces
    a bare root that left the constraints it merged nowhere. `NeedShapes` is gone too: it listed
-   again the shapes `Shapes` holds ([ModelShape](types.md#modelshape--visibility-projection)). A
+   again the shapes `Shapes` holds ([ProjectedShape](types.md#projectedshape--visibility-projection)). A
    client's servers are stated by the IR as well, so they get no field ([the
    client](../operations/client.md)).
 4. **The parameter-passing shape** fails the first test and moved to refine ([request

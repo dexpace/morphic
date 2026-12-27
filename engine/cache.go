@@ -9,11 +9,11 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/dexpace/morphic/barrier"
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/engine/cache"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/jsonerror"
+	"github.com/dexpace/morphic/panicguard"
 )
 
 var _ Cache = (*cache.Dir)(nil)
@@ -115,7 +115,7 @@ func (b *cacheBinding) fetch(ctx context.Context, key cache.Key, docs compilers.
 	}
 	var doc ir.Document
 	if err := json.Unmarshal(body, &doc); err != nil {
-		return nil, false, fmt.Errorf("engine: cache: entry %s: %w", key, jsonerror.Describe(err))
+		return nil, false, fmt.Errorf("engine: cache: entry %s: %w", key, jsonerror.Format(err))
 	}
 	return &Result{Document: &doc, Diagnostics: doc.Diagnostics, Sources: doc.Sources, Format: head.Format}, true, nil
 }
@@ -128,7 +128,7 @@ func (b *cacheBinding) load(ctx context.Context, key cache.Key) ([]byte, bool, e
 		ok    bool
 		err   error
 	)
-	if perr := barrier.Catch(func() { entry, ok, err = b.store.Load(ctx, key) }); perr != nil {
+	if perr := panicguard.Catch(func() { entry, ok, err = b.store.Load(ctx, key) }); perr != nil {
 		err = perr
 	}
 	if err != nil {
@@ -148,7 +148,7 @@ func (b *cacheBinding) keep(ctx context.Context, key cache.Key, res *Result, rea
 	if err != nil {
 		return fmt.Errorf("engine: cache: %w", err)
 	}
-	if perr := barrier.Catch(func() { err = b.store.Store(ctx, key, entry) }); perr != nil {
+	if perr := panicguard.Catch(func() { err = b.store.Store(ctx, key, entry) }); perr != nil {
 		err = perr
 	}
 	if err != nil {

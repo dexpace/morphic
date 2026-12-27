@@ -814,7 +814,7 @@ func decodePromotionTargets(out *map[ExtensionTarget][]ExtensionSource, value st
 	var targets map[ExtensionTarget][]ExtensionSource
 	if err := json.Unmarshal([]byte(value), &targets, json.RejectUnknownMembers(true)); err != nil {
 		return fmt.Errorf("openapi: option %q: want a JSON object from each target to its sources: %w",
-			optPromotionTargets, jsonerror.Describe(err))
+			optPromotionTargets, jsonerror.Format(err))
 	}
 	if len(targets) == 0 {
 		return fmt.Errorf("openapi: option %q: want a target, got none; %q turns promotion off",

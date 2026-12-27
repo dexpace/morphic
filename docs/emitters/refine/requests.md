@@ -2,7 +2,7 @@
 
 `ExtractInterfaces` derives per-language interfaces from `Implements`, plus client interfaces for
 testability from the `OperationGroup` structure; a union's and a polymorphic base's interface is
-`LowerUnions`' ([unions](unions.md)). `BuildRequestShaping` turns the plan's `BindingView` into
+`LowerUnions`' ([unions](unions.md)). `BuildRequests` turns the plan's `BindingView` into
 request builders, which write each input in a path, a host label, a query, a header, a cookie, a
 form field or a `text/plain` body as its value's text ([values as text](text.md)), and passes an
 operation's inputs positionally or inside an options object — RequestBuilder-style constructs are
@@ -49,7 +49,7 @@ than by the SDK.
 
 The body is what its content's `Type` lowers to, save for a form or multipart one's fields, below,
 or a string where `OpPlan.RequestText` marks that content itself ([values as
-text](text.md#a-value-no-style-arranges)), as an input `ParamBind.Text` marks is its caller's text,
+text](text.md#a-value-no-style-arranges)), as an input `ParamBind.AsText` marks is its caller's text,
 a string in a path, a host label or a header and a list of pairs of strings in a query or a cookie,
 unless that content is a file (`Content.File`): then it is a byte source among the request's inputs,
 as a `bytes` side a client writes is ([streaming](../operations/streaming.md)), whatever its `Type`.

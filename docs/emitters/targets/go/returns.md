@@ -4,8 +4,8 @@ How each [return shape](../../operations/returns.md) lowers in Go.
 
 - **A scalar, a list, a map or a union.** `func (c *Client) Count(ctx) (int64, error)`, `Labels`
   returning `map[string]string`, `GetPet` returning the struct `Pet` ([unions](unions.md)).
-- **A file.** `func (c *Client) Download(ctx) (*runtime.RawBody, error)`, where the runtime's
-  `RawBody` holds the response's `io.ReadCloser` and the media type it arrived as, and the caller
+- **A file.** `func (c *Client) Download(ctx) (*runtime.FileBody, error)`, where the runtime's
+  `FileBody` holds the response's `io.ReadCloser` and the media type it arrived as, and the caller
   closes it.
 - **No body.** The method returns `error` alone.
 - **Declared headers.** `GetZone` returns `*Zone` whatever the response declares, and a response
@@ -59,7 +59,7 @@ function's cost is that two responses holding equal bytes are unequal to `reflec
 never finds two functions equal, a value and itself among them, so a test compares what `RawHeader`
 and `RawBody` return; that `==` on a `Response` does not compile, a function being incomparable; and
 that a test double a caller builds by literal holds no raw response, so the runtime exports
-`NewRaw(h http.Header, body []byte) Raw`, which holds the caller's own values. A `RawBody` and a
+`NewRaw(h http.Header, body []byte) Raw`, which holds the caller's own values. A `FileBody` and a
 `Stream`, which hold a response still open, are declared over state structs as a sub-client is, and
 read it through their methods. T-65 holds this section.
 

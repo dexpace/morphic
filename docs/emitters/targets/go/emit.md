@@ -16,26 +16,26 @@ type StructType struct {
 }
 type Field struct {
     Common
-    Name Ident               // cased identifier
-    Type Expr                // a typed expression node — cannot be a raw string
-    Tag  StructTag           // built from WIRE name/ID/format, NEVER the identifier
-    Opt  Optionality
+    Name        Ident        // cased identifier
+    Type        Expr         // a typed expression node — cannot be a raw string
+    Tag         StructTag    // built from WIRE name/ID/format, NEVER the identifier
+    Optionality Optionality
 }
 type InterfaceType struct { Common; Methods []MethodSig; Marker string } // union base / abstract model
 type Method struct { Common; Name Ident; Params []*Param; Returns Expr; Kind MethodKind }
 
 type Common struct {
-    origin emitters.EntityID  // ← the IR ID this node came from (manifest / surface / prune; INV3)
-    prov   ir.Provenance      // passthrough for diagnostics + Inferred marking
-    ident  Ident              // NEUTRAL until RenderCasing runs: naming.NameOf(Naming), never cased
+    origin     emitters.EntityID // ← the IR ID this node came from (manifest / surface / prune; INV3)
+    provenance ir.Provenance     // passthrough for diagnostics + Inferred marking
+    ident      Ident             // NEUTRAL until RenderCasing runs: naming.NameOf(Naming), never cased
 }
 
 type Expr interface{ isExpr() }
-type Named   struct { Pkg, Name string }   // time.Time, uuid.UUID — both standard library (overview.md)
+type Named   struct { Package, Name string } // time.Time, uuid.UUID — both standard library (overview.md)
 type Pointer struct { Elem Expr }
 type Slice   struct { Elem Expr }
-type MapExpr struct { Key, Value Expr }
-type Iface   struct{}                       // any
+type MapType struct { Key, Value Expr }
+type AnyType struct{}                        // any
 ```
 
 ## Why a domain AST → text → `go/format`, not `go/ast` directly

@@ -21,7 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/jsonerror"
-	"github.com/dexpace/morphic/pathquote"
+	"github.com/dexpace/morphic/pathfmt"
 )
 
 // document holds a member of each kind of type json decodes by rules of its
@@ -147,10 +147,10 @@ func decode(raw string) error {
 	return json.Unmarshal([]byte(raw), &read, json.RejectUnknownMembers(true))
 }
 
-// TestDescribe_SaysWhatIsWrongAndWhatIsWanted holds each fault of a document to
+// TestFormat_SaysWhatIsWrongAndWhatIsWanted holds each fault of a document to
 // one message, naming its place, no Go type and neither of the verbs json/v2
 // picks between.
-func TestDescribe_SaysWhatIsWrongAndWhatIsWanted(t *testing.T) {
+func TestFormat_SaysWhatIsWrongAndWhatIsWanted(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ raw, want string }{
 		{`[1]`, `top-level value: want an object, got an array`},
@@ -217,14 +217,14 @@ func TestDescribe_SaysWhatIsWrongAndWhatIsWanted(t *testing.T) {
 			t.Parallel()
 			err := decode(tc.raw)
 			require.Error(t, err)
-			assert.EqualError(t, jsonerror.Describe(err), tc.want)
+			assert.EqualError(t, jsonerror.Format(err), tc.want)
 		})
 	}
 }
 
-// TestDescribe_NamesAValueThatDoesNotEncode holds an error of an encode to the
+// TestFormat_NamesAValueThatDoesNotEncode holds an error of an encode to the
 // same words.
-func TestDescribe_NamesAValueThatDoesNotEncode(t *testing.T) {
+func TestFormat_NamesAValueThatDoesNotEncode(t *testing.T) {
 	t.Parallel()
 	for want, value := range map[string]any{
 		`"/a": a type with no JSON form`:                  map[string]any{"a": func() {}},
@@ -234,7 +234,7 @@ func TestDescribe_NamesAValueThatDoesNotEncode(t *testing.T) {
 	} {
 		_, err := json.Marshal(value)
 		require.Error(t, err, want)
-		assert.EqualError(t, jsonerror.Describe(err), want)
+		assert.EqualError(t, jsonerror.Format(err), want)
 	}
 }
 
@@ -243,49 +243,49 @@ type illFormed struct {
 	Extra int `json:",embed"`
 }
 
-// TestDescribe_KeepsWhatJSONSaysOfAnIllFormedType holds json's refusal of a type
+// TestFormat_KeepsWhatJSONSaysOfAnIllFormedType holds json's refusal of a type
 // to the words naming what is wrong with it, for whoever wrote the type.
-func TestDescribe_KeepsWhatJSONSaysOfAnIllFormedType(t *testing.T) {
+func TestFormat_KeepsWhatJSONSaysOfAnIllFormedType(t *testing.T) {
 	t.Parallel()
 	var read illFormed
 	err := json.Unmarshal([]byte(`{}`), &read)
 	require.Error(t, err)
-	assert.EqualError(t, jsonerror.Describe(err),
+	assert.EqualError(t, jsonerror.Format(err),
 		"top-level value: embedded Go struct field Extra of type int must be a Go struct, Go map of string key, or jsontext.Value")
 }
 
-// TestDescribe_KeepsTheErrorReachable holds what callers match on to errors.Is
+// TestFormat_KeepsTheErrorReachable holds what callers match on to errors.Is
 // and errors.As through the message.
-func TestDescribe_KeepsTheErrorReachable(t *testing.T) {
+func TestFormat_KeepsTheErrorReachable(t *testing.T) {
 	t.Parallel()
 	for raw, target := range map[string]error{
 		`{"bogus":1}`: json.ErrUnknownName, `{"text":"a","text":"b"}`: jsontext.ErrDuplicateName,
 		`{"refusing":1}`: errRefusing, `{`: io.ErrUnexpectedEOF,
 	} {
-		assert.ErrorIs(t, jsonerror.Describe(decode(raw)), target, raw)
+		assert.ErrorIs(t, jsonerror.Format(decode(raw)), target, raw)
 	}
 	var semantic *json.SemanticError
-	require.ErrorAs(t, jsonerror.Describe(decode(`{"list":[1]}`)), &semantic)
+	require.ErrorAs(t, jsonerror.Format(decode(`{"list":[1]}`)), &semantic)
 	assert.Equal(t, jsontext.Pointer("/list/0"), semantic.JSONPointer)
 	var syntactic *jsontext.SyntacticError
-	require.ErrorAs(t, jsonerror.Describe(decode(`{`)), &syntactic)
+	require.ErrorAs(t, jsonerror.Format(decode(`{`)), &syntactic)
 	assert.Equal(t, int64(1), syntactic.ByteOffset)
 }
 
-// TestDescribe_ReturnsAnyOtherErrorAsItIs holds nil, an error of another
-// library and one wrapping json's, whose words a new message would drop, to
-// coming back unchanged.
-func TestDescribe_ReturnsAnyOtherErrorAsItIs(t *testing.T) {
+// TestFormat_ReturnsAnyOtherErrorAsItIs holds nil, an error of another library
+// and one wrapping json's, whose words a new message would drop, to coming back
+// unchanged.
+func TestFormat_ReturnsAnyOtherErrorAsItIs(t *testing.T) {
 	t.Parallel()
-	require.NoError(t, jsonerror.Describe(nil))
+	require.NoError(t, jsonerror.Format(nil))
 	for _, err := range []error{errRefusing, fmt.Errorf("a file: %w", decode(`[]`))} {
-		assert.Same(t, err, jsonerror.Describe(err))
+		assert.Same(t, err, jsonerror.Format(err))
 	}
 }
 
-// TestDescribe_BoundsWhatItQuotes holds a message to a bound whatever the length
+// TestFormat_BoundsWhatItQuotes holds a message to a bound whatever the length
 // of a member's name, a number, or a type's own words, and says a cut one is.
-func TestDescribe_BoundsWhatItQuotes(t *testing.T) {
+func TestFormat_BoundsWhatItQuotes(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("k", 1<<20)
 	digits := strings.Repeat("9", 1<<20)
@@ -297,10 +297,10 @@ func TestDescribe_BoundsWhatItQuotes(t *testing.T) {
 		err  error
 		want string
 	}{
-		{"an unknown member", decode(`{"` + long + `":1}`), pathquote.Quote("/"+long) + ": unknown member"},
-		{"a repeated member", decode(`{"table":{"` + long + `":"","` + long + `":""}}`), pathquote.Quote("/table/"+long) + ": repeated member"},
+		{"an unknown member", decode(`{"` + long + `":1}`), pathfmt.Quote("/"+long) + ": unknown member"},
+		{"a repeated member", decode(`{"table":{"` + long + `":"","` + long + `":""}}`), pathfmt.Quote("/table/"+long) + ": repeated member"},
 		{"a deep place", decode(`{"any":` + strings.Repeat(`{"a":`, 500) + `1e999` + strings.Repeat("}", 501)),
-			pathquote.Quote("/any"+strings.Repeat("/a", 500)) + ": 1e999 is out of range"},
+			pathfmt.Quote("/any"+strings.Repeat("/a", 500)) + ": 1e999 is out of range"},
 		{"a number of 64 digits", decode(`{"count":` + digits[:64] + `}`), `"/count": ` + digits[:64] + ` is out of range`},
 		{"a number of a million", decode(`{"count":` + digits + `}`), `"/count": ` + digits[:64] + `… is out of range`},
 		{"a number misspelt over a million", decode(`{"count":1.` + strings.Repeat("0", 1<<20) + `}`),
@@ -312,24 +312,24 @@ func TestDescribe_BoundsWhatItQuotes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			require.Error(t, tc.err)
-			assert.EqualError(t, jsonerror.Describe(tc.err), tc.want)
+			assert.EqualError(t, jsonerror.Format(tc.err), tc.want)
 		})
 	}
 }
 
-// TestDescribe_WritesOneLine holds a type's own words to one line of characters
+// TestFormat_WritesOneLine holds a type's own words to one line of characters
 // that print, whatever they hold, a line separator and a mark reversing the text
 // after it among them, neither of which is a control character.
-func TestDescribe_WritesOneLine(t *testing.T) {
+func TestFormat_WritesOneLine(t *testing.T) {
 	t.Parallel()
-	err := jsonerror.Describe(&json.SemanticError{JSONPointer: "/a\nb", Err: errors.New("two\nlines, \x1b[31m, \u2028, \u202E and \xff")})
+	err := jsonerror.Format(&json.SemanticError{JSONPointer: "/a\nb", Err: errors.New("two\nlines, \x1b[31m, \u2028, \u202E and \xff")})
 	assert.EqualError(t, err, "\"/a\\nb\": two\uFFFDlines, \uFFFD[31m, \uFFFD, \uFFFD and \uFFFD")
 	assert.True(t, utf8.ValidString(err.Error()))
 }
 
-// TestDescribe_ReadsErrorsInsideOneAnotherToABound holds errors nested past the
+// TestFormat_ReadsErrorsInsideOneAnotherToABound holds errors nested past the
 // bound to a message all the same, the innermost keeping its own text.
-func TestDescribe_ReadsErrorsInsideOneAnotherToABound(t *testing.T) {
+func TestFormat_ReadsErrorsInsideOneAnotherToABound(t *testing.T) {
 	t.Parallel()
 	nest := func(count int) error {
 		var err error = &json.SemanticError{JSONPointer: "/end", Err: errRefusing}
@@ -338,14 +338,14 @@ func TestDescribe_ReadsErrorsInsideOneAnotherToABound(t *testing.T) {
 		}
 		return err
 	}
-	assert.EqualError(t, jsonerror.Describe(nest(8)), `"/a": `+strings.Repeat("in: ", 8)+`"/end": `+errRefusing.Error())
-	assert.ErrorContains(t, jsonerror.Describe(nest(9)), "json: ")
+	assert.EqualError(t, jsonerror.Format(nest(8)), `"/a": `+strings.Repeat("in: ", 8)+`"/end": `+errRefusing.Error())
+	assert.ErrorContains(t, jsonerror.Format(nest(9)), "json: ")
 }
 
-// TestDescribe_SaysNoMoreThanAnErrorHolds holds errors a type's own codec can
+// TestFormat_SaysNoMoreThanAnErrorHolds holds errors a type's own codec can
 // build, with less than json fills in or with what json never pairs, to a message
 // true of them.
-func TestDescribe_SaysNoMoreThanAnErrorHolds(t *testing.T) {
+func TestFormat_SaysNoMoreThanAnErrorHolds(t *testing.T) {
 	t.Parallel()
 	for want, err := range map[string]error{
 		"top-level value: a type with no JSON form": &json.SemanticError{},
@@ -356,6 +356,6 @@ func TestDescribe_SaysNoMoreThanAnErrorHolds(t *testing.T) {
 		"top-level value: null is not admitted":      &json.SemanticError{JSONKind: 'n'},
 		"top-level value: invalid JSON after byte 7": &jsontext.SyntacticError{ByteOffset: 7},
 	} {
-		assert.EqualError(t, jsonerror.Describe(err), want)
+		assert.EqualError(t, jsonerror.Format(err), want)
 	}
 }

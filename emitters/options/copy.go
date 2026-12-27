@@ -22,11 +22,11 @@ func copyThroughJSON[T any](value T) (T, error) {
 	var copied T
 	encoded, err := json.Marshal(value, json.Deterministic(true))
 	if err != nil {
-		return copied, fmt.Errorf("copy defaults: %w", jsonerror.Describe(err))
+		return copied, fmt.Errorf("copy defaults: %w", jsonerror.Format(err))
 	}
 	if err = json.Unmarshal(encoded, &copied); err != nil {
 		var zero T
-		return zero, fmt.Errorf("copy defaults: %w", jsonerror.Describe(err))
+		return zero, fmt.Errorf("copy defaults: %w", jsonerror.Format(err))
 	}
 	restoreNils(reflect.ValueOf(&value).Elem(), reflect.ValueOf(&copied).Elem())
 	return copied, nil

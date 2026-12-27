@@ -37,7 +37,7 @@ type ExamplePolicy struct {
     Synthesize bool                    // off leaves an entity with none declared without one
     Assemble   bool                    // off leaves an operation declaring no success scenario
                                        // without one built from its inputs' sets, a message's
-                                       // payload unpaired and an example Shown unfilled
+                                       // payload unpaired and an example ProjectExample unfilled
     MaxDepth   int                     // how many models deep a value fills optional members,
                                        // its own the first; required ones go as deep as needed
     MaxItems   int                     // how many entries a list or map holds, raised to its
@@ -264,7 +264,7 @@ type Envelope struct {
 }
 ```
 
-An envelope reads the bodies of `Return` and `Others`, the responses that succeed. A body matches
+An envelope reads the bodies of `Return` and `OtherResponses`, the responses that succeed. A body matches
 an `Envelope` when its type, read through `TypePlan.Alias`, is a model that is one of `Bases` or
 composes one through `Base`, `Implements` or `Mixins` at any distance, as the models `Flattened`
 reads do, or declares every name in `Members`, read through `Flattened`. Either way it must also

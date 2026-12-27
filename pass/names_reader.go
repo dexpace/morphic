@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/scratchstate"
+	"github.com/dexpace/morphic/scratchmap"
 )
 
 // nameReader reads one scope after another through the same buffers, which
@@ -25,7 +25,7 @@ type nameReader struct {
 	// the last set read whose name has that hash. A hash is its key rather
 	// than the name, since a name compared joined is not a string the scope
 	// holds.
-	seen scratchstate.Map[uint64, int]
+	seen scratchmap.Map[uint64, int]
 	// hash makes the keys of seen, under one seed for the whole run, and
 	// hashedWords holds the words it hashes with their separators left out.
 	hash        maphash.Hash
@@ -155,7 +155,7 @@ func (r *nameReader) readScope(by comparison, count int, name func(i int) ir.Nam
 // nothing, which irverify reports as ir/naming-absent, so it is passed over
 // here.
 func (r *nameReader) read(by comparison) bool {
-	seen, partyCount := r.seen.Emptied(), len(r.parties)
+	seen, partyCount := r.seen.Acquire(), len(r.parties)
 	r.later, r.last, r.other = sized(r.later, partyCount), sized(r.last, partyCount), sized(r.other, partyCount)
 	r.shared, r.bare = r.shared[:0], r.bare[:0]
 	for i, party := range r.parties {

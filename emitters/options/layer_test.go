@@ -20,7 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/emitters/options"
-	"github.com/dexpace/morphic/pathquote"
+	"github.com/dexpace/morphic/pathfmt"
 )
 
 // nestedLayer is a member a layer holds by value and through a pointer.
@@ -317,7 +317,7 @@ func TestDecodeLayer_QuotesANullsPointerBounded(t *testing.T) {
 	key := strings.Repeat("k", 4096)
 	_, err := options.DecodeLayer(freshDefaults(), []byte(`{"rows":{"`+key+`":null}}`))
 	require.ErrorIs(t, err, options.ErrNullMember)
-	assert.EqualError(t, err, pathquote.Quote("/rows/"+key)+": "+options.ErrNullMember.Error(),
+	assert.EqualError(t, err, pathfmt.Quote("/rows/"+key)+": "+options.ErrNullMember.Error(),
 		"a pointer is quoted by its tail, at most 64 characters long")
 }
 

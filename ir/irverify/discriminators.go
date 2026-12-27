@@ -7,7 +7,7 @@ import (
 	"strconv"
 
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/scratchstate"
+	"github.com/dexpace/morphic/scratchmap"
 )
 
 // checkDiscriminatorRoutes asserts no decode-only route spells a tag the
@@ -17,7 +17,7 @@ import (
 // wrote it.
 func checkDiscriminatorRoutes(doc *ir.Document) []Violation {
 	var vs []Violation
-	var names scratchstate.Map[string, bool]
+	var names scratchmap.Map[string, bool]
 	for id, typeDef := range doc.Types {
 		discriminator, union := discriminatorOf(typeDef)
 		if discriminator == nil || len(discriminator.DecodeOnlyRoutes) == 0 {
@@ -25,7 +25,7 @@ func checkDiscriminatorRoutes(doc *ir.Document) []Violation {
 		}
 		var typeNames map[string]bool
 		if union != nil {
-			typeNames = variantTypeNames(doc, union, names.Emptied())
+			typeNames = variantTypeNames(doc, union, names.Acquire())
 		}
 		for key := range discriminator.DecodeOnlyRoutes {
 			first, repeated := firstSpelling(discriminator, typeNames, key)

@@ -10,8 +10,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/dexpace/morphic/barrier"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/panicguard"
 )
 
 // ErrContract reports a compiler that broke its contract: a duty Compiler's doc
@@ -94,7 +94,7 @@ func (d Detection) Compile(ctx context.Context) (Compiled, error) {
 // call runs f, a call of d's compiler's method, behind a barrier, and reports a
 // panic in it as that method's breach.
 func (d Detection) call(method string, f func()) error {
-	if perr := barrier.Catch(f); perr != nil {
+	if perr := panicguard.Catch(f); perr != nil {
 		return fmt.Errorf("compilers: compile as %s: %w", d.Recognition.Format, breach(method, perr))
 	}
 	return nil

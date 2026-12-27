@@ -6,32 +6,32 @@ sub-client an operation belongs to, an operation exposed under a second name, a 
 sends. The compiler keeps each verbatim, an `Unmodeled` entry of reason `vendor_extension`, or
 `out_of_scope` where the IR declines to model it, as it does a key its format does not define
 ([unmodeled](../../ir/unmodeled.md#reasons)), and left there every emitter would parse them its own
-way. So one reader, `emitters/embed`, turns them into the two inputs they configure, [runtime
+way. So one reader, `emitters/extconfig`, turns them into the two inputs they configure, [runtime
 policy](runtime-policy.md) and [shaping hints](shaping-hints.md), each a layer below the project's.
 
 ```go
-package embed
+package extconfig
 
-type Mapping map[string]Target // an extension's key as Unmodeled holds it, such as
-                               // "openapi:x-sdk-retries", → what it configures
+type Mapping map[string]ConfigBinding // an extension's key as Unmodeled holds it, such as
+                                      // "openapi:x-sdk-retries", → what it configures
 
-type Target struct {
-    Tree  Tree                 // the input the key configures
-    Path  []string             // the member path inside that tree's JSON form
+type ConfigBinding struct {
+    Kind            ConfigKind // the input the key configures
+    Path            []string   // the member path inside that config's JSON form
                                // (runtime-policy.md#delivery, shaping-hints.md),
                                // such as ["retry", "maxAttempts"] or ["rename"]
-    Outer bool                 // the key is another object's, held on the node for it, enclosing
+    FromOtherObject bool       // the key is another object's, held on the node for it, enclosing
                                // or enclosed: "openapi:pathItem/x-sdk-retries", a path item's on
                                // an operation, or "openapi:schema/x-a", a schema's on a parameter
 }
 
 type Layer struct {
-    Policy policy.Layer                 // the lowest layer of runtime policy
+    Policy runtimepolicy.Layer          // the lowest layer of runtime policy
     Hints  map[string]hints.ShapeHint   // the lowest layer of hints, by entity ID, as
                                         // EmitterInput.Hints is keyed
 }
 
-type Tree string               // "policy" | "hint"
+type ConfigKind string         // "policy" | "hint"
 
 func Read(doc *ir.Document, m Mapping) (Layer, []ir.Diagnostic)
 ```
@@ -45,7 +45,7 @@ A key configures the node holding it. An object that lowers to no node has its k
 nearest node that does, under a spelling of their own ([keys](../../ir/unmodeled.md#keys)): an
 OpenAPI path item's `x-sdk-retries` reaches each of its operations as
 `openapi:pathItem/x-sdk-retries`, beside an operation's own `openapi:x-sdk-retries`, and so
-configures each of them. A mapping names each spelling it reads, another object's with `Outer` set,
+configures each of them. A mapping names each spelling it reads, another object's with `FromOtherObject` set,
 whether that object encloses the node's (a path item's) or is enclosed by it (a parameter's schema,
 under `openapi:schema/x-a`, or its content entry's). The reader derives no spelling from another: where a scope ends in a key is each compiler's
 ([`vendor-extensions`](../../compilers/openapi.md#vendor-extensions)), an operation's own `x-a/b`
@@ -58,19 +58,19 @@ key mapped to `rename` on a parameter renames that parameter, on an operation th
 service that client. A `hint` key on the document configures its service where it has only one, as
 every OpenAPI document does, since the document holds what its root writes; where it has several,
 the key is misplaced. A key a mapping names on any other node, such as a `policy` key on a property,
-configures nothing and is reported as a warning `emitters/embed/misplaced`.
+configures nothing and is reported as a warning `emitters/extconfig/misplaced`.
 
 Two keys of one node conflict only over a leaf both write: runtime policy's leaf ([what a layer
 writes](runtime-policy.md#what-a-layer-writes)), or a `ShapeHint` field, an `Extra` entry each. A
 key whose `Path` names a member above leaves writes those its value holds, so one mapped to
 `["retry"]` beside one mapped to `["retry", "maxAttempts"]` meet at `maxAttempts` alone. Of two
-writing one leaf, a key with `Outer` unset takes precedence over one with it set, two whose values
+writing one leaf, a key with `FromOtherObject` unset takes precedence over one with it set, two whose values
 for the leaf are equal set it together, to the value of the key whose spelling sorts first, and any
-other pair is a warning `emitters/embed/conflict` that sets the leaf from neither, since which to
+other pair is a warning `emitters/extconfig/conflict` that sets the leaf from neither, since which to
 take is no fact the document states. Values are equal as the leaf reads them: a scalar by its
 decoded value, a `Backoff` member by member, and a list as a set, so `[429, 503]` agrees with
-`[503, 429]`: nothing reads the order of a list of either tree, the status lists, `Events`, `Keys`,
-`AgentEnv`, whose products go out in their names' order ([runtime
+`[503, 429]`: nothing reads the order of a list of either tree, the status lists, `Events`, `ForbiddenOptionKeys`,
+`AgentEnvVars`, whose products go out in their names' order ([runtime
 policy](runtime-policy.md#what-a-layer-writes)), `ClientParams` and `AlsoMount`, or an entry's
 second writing. Two generators' keys for one fact often sit on one operation, and need not agree: of
 the golden spec's 291 operations carrying both `x-stability` and `x-fern-availability` (spec
@@ -81,7 +81,7 @@ document holds, each generator reading its own: the 52 are why a conflict is a w
 the SDK's author to name one key or set the leaf in the project's layer, where an error would fail
 every run over a document nothing is wrong with. Mapped to one field of the IR's tiers none of the
 291 would conflict: `generally-available` and `deprecated` lie outside that vocabulary, draw
-`emitters/embed/invalid-value` and leave `x-stability` to set the field.
+`emitters/extconfig/invalid-value` and leave `x-stability` to set the field.
 
 A key that sets nothing takes precedence over no other key: each of a conflicting pair, one whose
 value draws the warning below, and one the reader refuses ([the
@@ -92,7 +92,7 @@ layers below. A contradiction in a configuration's layer resolves alike: one nam
 retry lists for one scope gives way to the scope below
 ([layers](runtime-policy.md#layers-and-operations)). Skipping the path item's key as well, since
 each conflicting key overrides it, was rejected: the document-wide value is overridden just as much,
-and a `policy.Layer` cannot say that an operation takes none of its own layer's document-wide value,
+and a `runtimepolicy.Layer` cannot say that an operation takes none of its own layer's document-wide value,
 so the embedded layer would treat a contradiction as no other layer does. No reading gives the value
 a generator reading only its own key would, which is why the conflict is reported. `Read` returns
 the layer these rules give whatever severity a report carries, a refused key's error among them:
@@ -106,7 +106,7 @@ the operation's list instead, as it would in a list set higher
 The value is decoded into the field `Path` names, as the tree's own JSON form reads it, refusing an
 unknown member. A value of the wrong shape, or one outside the field's vocabulary or range
 ([layers](runtime-policy.md#layers-and-operations)), is reported as a warning
-`emitters/embed/invalid-value` at the extension and never coerced, since the document means
+`emitters/extconfig/invalid-value` at the extension and never coerced, since the document means
 something by the key that the field does not hold: a group is named by its ID, as `Remount` takes
 it, never by the words a document places it under, an attempt count of 0 may be another generator's
 count of retries, and a timeout of `30` states no unit, which is why a duration is written with one
@@ -134,7 +134,7 @@ which is the stability the IR states for them ([what a key
 promises](../../ir/unmodeled.md#what-a-key-promises)). A key under any other reason, such as
 `no_ir_home`, names a gap the IR may close or a construct that configures nothing, so where a
 document holds a key the mapping names under one, the key reads nothing and is reported as an error
-`emitters/embed/key-refused`, as is a `Target` naming no tree or a path no field has.
+`emitters/extconfig/key-refused`, as is a `ConfigBinding` naming no kind or a path no field has.
 
 ## Precedence
 

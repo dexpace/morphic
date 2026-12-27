@@ -95,7 +95,7 @@ type fingerprint [sha256.Size]byte
 func fingerprintOf(doc *ir.Document) (fingerprint, error) {
 	h := sha256.New()
 	if err := json.MarshalWrite(h, doc); err != nil {
-		return fingerprint{}, jsonerror.Describe(err)
+		return fingerprint{}, jsonerror.Format(err)
 	}
 	return fingerprint(h.Sum(nil)), nil
 }

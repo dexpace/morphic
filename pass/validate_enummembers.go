@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/scratchstate"
+	"github.com/dexpace/morphic/scratchmap"
 )
 
 // maxNamedEnumMembers bounds how many refused enum members one
@@ -27,13 +27,13 @@ const maxNamedEnumMembers = 5
 // through the same map, so none costs one of its own.
 func checkDuplicateMemberIDs(doc *ir.Document, live []ir.TypeID) []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	var members scratchstate.Map[ir.EnumMemberID, bool]
+	var members scratchmap.Map[ir.EnumMemberID, bool]
 	for _, id := range live {
 		enum, ok := doc.Types[id].(*ir.Enum)
 		if !ok {
 			continue
 		}
-		seen := members.Emptied()
+		seen := members.Acquire()
 		for i, enumMember := range enum.Members {
 			if enumMember.ID == "" {
 				continue

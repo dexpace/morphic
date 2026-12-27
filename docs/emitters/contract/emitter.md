@@ -2,8 +2,8 @@
 
 Package `emitters` is the Layer-2 contract, as package `compilers` is the compilers'. It imports
 `ir`, `ir/irfacts`, `ir/irverify`, which holds the findings a target returns
-([below](#the-checked-calls)), `barrier`, `pathfold`, `pathquote`, the shared packages whose types
-its own declarations name (`plan`, `policy`, `hints`, `manifest`, `verify`) and `symbol`, which
+([below](#the-checked-calls)), `panicguard`, `pathfold`, `pathfmt`, the shared packages whose types
+its own declarations name (`plan`, `runtimepolicy`, `hints`, `manifest`, `surface`) and `symbolkey`, which
 reads the key a span holds, never a compiler, never `engine`, never a target package, and no kernel
 package imports it (INV1; architecture.md §3). Enforced by the import-graph test ([package
 layout](../packages.md)).
@@ -45,27 +45,27 @@ type Configuration struct {
                      // them (options.md)
 }
 
-// Router is implemented by the generator of a cross-version target. The engine calls it on every
+// RoutePlanner is implemented by the generator of a cross-version target. The engine calls it on every
 // version snapshot before any Generate, with the input that snapshot's Generate takes but for
 // Samples and Routes, and hands each run all the tables in EmitterInput.Routes
 // (../docs-and-mock.md#routes-and-links). It is pure, as Generate is, and reports nothing: each
 // run plans its own routes by the same function and reports what it finds. The engine asks the
 // context after it returns, as after Generate, and a done one fails the run.
-type Router interface {
+type RoutePlanner interface {
     Routes(context.Context, EmitterInput) RouteTable
 }
 
-// SampleReader is implemented by the generator of a target that shows other targets' samples:
+// SampleConsumer is implemented by the generator of a target that shows other targets' samples:
 // the targets its options name, which the engine runs before it
 // (../docs-and-mock.md#samples-come-from-the-sdk-emitters).
-type SampleReader interface {
+type SampleConsumer interface {
     SampleTargets() []TargetKey
 }
 
-// Checker is implemented by an Emitter whose Capabilities.Build declares a check: it reads what a
+// CheckOutputParser is implemented by an Emitter whose Capabilities.BuildChecks declares a check: it reads what a
 // failed check printed into its messages. It is pure, as Generate is: the engine runs the check
 // and maps each message to an entity (../verification.md#the-output-builds).
-type Checker interface {
+type CheckOutputParser interface {
     Messages(CheckOutput) []CheckMessage
 }
 
@@ -90,7 +90,7 @@ type EmitterInput struct {
     Doc     *ir.Document           // the ABI — the ONLY structural input (INV1)
     Facts   *irfacts.DocumentFacts // what Doc implies: subtypes, usage, recursion, correlation keys (docs/ir/derived-facts.md), indexed ONCE by the engine, shared with the plan (below)
     Plan    *plan.Plan             // language-neutral decisions, computed ONCE by the engine (../plan/overview.md)
-    Policy  policy.Resolved        // runtime/SDK behavior per operation, its layers resolved —
+    Policy  runtimepolicy.Resolved // runtime/SDK behavior per operation, its layers resolved —
                                    // a SEPARATE tree, never in the IR (INV10; runtime-policy.md,
                                    // embedded-policy.md)
     Hints   map[EntityID]hints.ShapeHint // SDK-shaping hints keyed by IR stable ID, their
@@ -114,7 +114,7 @@ type EmitterOutput struct {
     Artifacts   []Artifact          // files (+ integration directives) — no I/O performed here
     Diagnostics []ir.Diagnostic     // typed, coded, provenance-bearing; engine decides fatality
     Manifest    *manifest.Manifest  // entity→symbol map keyed by IR stable IDs (../write-integrate.md)
-    Surface     *verify.Surface     // neutral API-surface projection of the generated output (../surface-verification.md)
+    Surface     *surface.Surface    // neutral API-surface projection of the generated output (../surface-verification.md)
     Samples     map[ir.OperationID][]Sample // an SDK target's usage samples per operation, one for each
                                      // language its callers write, for the docs
 }
@@ -135,19 +135,19 @@ type EntityID = string
 
 // Artifact is oagen's GeneratedFile shape, minus every SDK-policy-shaped field.
 type Artifact struct {
-    Path         string          // deterministic, forward-slash, relative to the output root and
-                                 // held inside it (../emit/rules.md)
+    Path         string              // deterministic, forward-slash, relative to the output root and
+                                     // held inside it (../emit/rules.md)
     Content      []byte
-    Kind         ArtifactKind    // source | test | doc | manifest | dependency-manifest | scaffold
-    Header       HeaderPlacement // where its generated-by line is written (below): "first-line",
-                                 // "second-line" or "none" for a file that can hold no comment
-    SkipIfExists bool            // scaffolding written once (config, .gitignore) — never overwritten
-    Overwrite    bool            // regenerate but preserve ignore-regions (default is additive)
-    Integrate    *IntegrateHint  // path-prefix stripping / tree-shake root for live-repo merge, and
-                                 // whether the file is merged as blocks (../write-integrate.md)
-    Origins      []EntityID      // IR IDs whose emission produced this file (drives ID-keyed prune)
-    Spans        []Span          // the lines each declaration written under an Origin holds, so
-                                 // a check's message maps to an entity (../verification.md)
+    Kind         ArtifactKind        // source | test | doc | manifest | dependency-manifest | scaffold
+    Header       HeaderPlacement     // where its generated-by line is written (below): "first-line",
+                                     // "second-line" or "none" for a file that can hold no comment
+    SkipIfExists bool                // scaffolding written once (config, .gitignore) — never overwritten
+    Overwrite    bool                // regenerate but preserve ignore-regions (default is additive)
+    Integration  *IntegrationOptions // path-prefix stripping / tree-shake root for live-repo merge, and
+                                     // whether the file is merged as blocks (../write-integrate.md)
+    Origins      []EntityID          // IR IDs whose emission produced this file (drives ID-keyed prune)
+    Spans        []Span              // the lines each declaration written under an Origin holds, so
+                                     // a check's message maps to an entity (../verification.md)
 }
 
 // Span is the lines of Content one declaration holds, its documentation comment among them,
@@ -193,8 +193,8 @@ another type, and nothing asserts one back to its type.
   shape, defaults filled, so two configurations that state one version and decode alike are one
   generation.
 - **A capability an optional interface shows is not stated a second time.** A cross-version target
-  is one whose generator implements `Router`, and a target shows other targets' samples where its
-  generator implements `SampleReader`. Each is the configured target's, so the engine reads it off
+  is one whose generator implements `RoutePlanner`, and a target shows other targets' samples where its
+  generator implements `SampleConsumer`. Each is the configured target's, so the engine reads it off
   a target once that target is configured, and every target a run needs is configured before any
   generates. A flag beside the interface could disagree with it
   ([capabilities](registry.md#a-capability-an-interface-shows)).
@@ -254,7 +254,7 @@ wraps `ErrUnknownTarget`; a configuration that is not one valid JSON object, whi
 decoding refuses first ([the project](project.md)); a zero `Bound`; a nil context; and an input
 whose document, facts or plan is nil, the three the engine computes before any target runs.
 `Register` refuses mistakes of its own, a nil emitter among them ([the
-registry](registry.md#the-registry)). Every checked call runs the target behind `barrier.Catch`, so
+registry](registry.md#the-registry)). Every checked call runs the target behind `panicguard.Catch`, so
 a panic in one is a breach too. That breach wraps what the target panicked with, which `errors.Is`
 reaches where it is an error, so a breach can match another error as well: a target panicking with
 its context's error gives one that matches `context.Canceled`. So a caller tests `ErrContract`
@@ -324,7 +324,7 @@ with a zero `Generation`, one it finds broken:
    - `manifest.CheckPath` admits it: forward-slashed, clean, local by a rule that reads the string
      alone and so answers alike on every host, naming a file, neither the manifest's own nor under
      it, by the fold, and with no segment that folds to `manifest.TemporaryName`;
-   - each of its segments is one `pathfold.Portable` admits, checked before the tree folds any of
+   - each of its segments is one `pathfold.ValidateSegment` admits, checked before the tree folds any of
      them, though `manifest.CheckPath` has by then folded a first segment, and one that begins with
      a dot, each short enough to spell a reserved name, whatever it holds, to compare it with those
      names;
@@ -352,7 +352,7 @@ A breach of a path or a header names the artifact by its index and quotes its pa
 also quotes that segment on its own, since a deep path is quoted by its tail alone, which drops
 leading segments: `emitters: generate go: artifact 1 path "a/b": segment 0 "a": a file "A" is
 there, where a directory must pass: emitter broke its contract`. The checks run in the order above,
-so each reads only what it relies on: the tree folds only segments `pathfold.Portable` admitted,
+so each reads only what it relies on: the tree folds only segments `pathfold.ValidateSegment` admitted,
 since the fold reads a byte that is not UTF-8 as U+FFFD and so joins names no file system joins, and
 what is said is judged only of findings whose severities `irverify.VerifyFindings` admitted, so no
 breach quotes one unbounded. Of several breaches, one is reported however many the output holds,
@@ -432,11 +432,11 @@ oracle reads, since a member with neither is held by no test:
 | `EmitterInput` | `Doc`, `Facts`, `Plan` | `Policy` and `Hints`: the first runtime templates. `Snapshot`, `Samples`, `Routes`: the docs target. `Scope`: the first scoped run. `Prior`: the manifest's entities (M4) |
 | `EmitterOutput` | `Artifacts`, `Diagnostics` | `Samples`: the docs target. `Manifest`, `Surface`: M4 |
 | `Generation` | `Target`, `Configuration`, `Artifacts`, `Diagnostics` | `Samples`: the docs target. `Manifest`, `Surface`: M4 |
-| `Artifact` | `Path`, `Content`, `Header` | `Kind`: the first reader of a kind. `Spans`: the build check. `SkipIfExists`: the first scaffolding file. `Overwrite`, `Integrate`, `Origins`: M4 |
-| `Capabilities` | `Lifecycle`, `Successor` | `Protocols`, `RPCSystems`: the first client. `WritesSamples`: the docs target. `Build`: the build check |
+| `Artifact` | `Path`, `Content`, `Header` | `Kind`: the first reader of a kind. `Spans`: the build check. `SkipIfExists`: the first scaffolding file. `Overwrite`, `Integration`, `Origins`: M4 |
+| `Capabilities` | `Lifecycle`, `Successor` | `Protocols`, `RPCSystems`: the first client. `WritesSamples`: the docs target. `BuildChecks`: the build check |
 
-The optional interfaces land the same way, `Router` and `SampleReader` with the docs target and
-`Checker` with the build check, each with its checked call over `Bound` behind `barrier.Catch`
+The optional interfaces land the same way, `RoutePlanner` and `SampleConsumer` with the docs target and
+`CheckOutputParser` with the build check, each with its checked call over `Bound` behind `panicguard.Catch`
 (`Bound.IsCrossVersion` and `Routes`, `Bound.ReadsSamples` and `SampleTargets`, and `CheckMessages`,
 holding each message's path and line to its `CheckOutput`), and so does each refusal of the
 registry over a member that is not there yet. The engine composes the file-level manifest itself,
@@ -485,7 +485,7 @@ the document, which determines it.
 - **Snapshots only.** The engine runs `version-slice` before any emitter; the emitter receives a
   single version snapshot and never interprets `Availability`. `Snapshot` names which one, and
   `Routes` holds every snapshot's route table, its own among them, never another's document. A
-  cross-version target, one whose generator implements `Router`, is run once on each snapshot. Each
+  cross-version target, one whose generator implements `RoutePlanner`, is run once on each snapshot. Each
   run writes its
   artifacts under the directory its label names, the label itself as one path segment, and the `""`
   snapshot's at the output root, the one exception being the pages its last label writes for what

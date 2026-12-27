@@ -16,8 +16,8 @@ import (
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/emitters/manifest"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/pathfmt"
 	"github.com/dexpace/morphic/pathfold"
-	"github.com/dexpace/morphic/pathquote"
 )
 
 // WritePlan is every write and prune of one generation under one output root,
@@ -80,14 +80,14 @@ func Plan(ctx context.Context, root string, generation emitters.Generation, inpu
 func planOn(ctx context.Context, open opener, root string, generation emitters.Generation, inputs manifest.Inputs) (WritePlan, []ir.Diagnostic, error) {
 	if err := checkPlanArguments(ctx, root, generation, inputs); err != nil {
 		// The key may be the fault, so it is cut as no registered one is.
-		return WritePlan{}, nil, fmt.Errorf("plan %.64q under %s: %w", generation.Target, pathquote.Quote(root), err)
+		return WritePlan{}, nil, fmt.Errorf("plan %.64q under %s: %w", generation.Target, pathfmt.Quote(root), err)
 	}
 	if stoppedShort(generation) {
 		return WritePlan{root: root, target: generation.Target, noOp: true, refused: true}, nil, nil
 	}
 	planned, findings, err := planUnder(ctx, open, root, generation, inputs)
 	if err != nil {
-		return WritePlan{}, nil, fmt.Errorf("plan %q under %s: %w", generation.Target, pathquote.Quote(root), err)
+		return WritePlan{}, nil, fmt.Errorf("plan %q under %s: %w", generation.Target, pathfmt.Quote(root), err)
 	}
 	return planned, findings, nil
 }
@@ -226,7 +226,7 @@ func (t treePaths) checkDepth() error {
 	slices.Sort(paths)
 	for _, requestedPath := range paths {
 		if depth := strings.Count(requestedPath, "/") + 1; depth > maxWalkDepth {
-			return fmt.Errorf("%s is %d segments deep, past the %d a walk reads: %w", pathquote.Quote(requestedPath), depth, maxWalkDepth, errLimitExceeded)
+			return fmt.Errorf("%s is %d segments deep, past the %d a walk reads: %w", pathfmt.Quote(requestedPath), depth, maxWalkDepth, errLimitExceeded)
 		}
 	}
 	return nil
@@ -457,11 +457,11 @@ func planFindings(root string, target emitters.TargetKey, first bool, reconciled
 	var found []placedFinding
 	if first {
 		found = append(found, newFinding("", ir.SeverityInfo, CodeFirstGeneration, fmt.Sprintf(
-			"the output root %s holds no manifest, so target %q generates there for the first time", pathquote.Quote(root), target)))
+			"the output root %s holds no manifest, so target %q generates there for the first time", pathfmt.Quote(root), target)))
 	}
 	for _, editedPath := range reconciled.edited {
 		found = append(found, newFinding(editedPath, ir.SeverityWarning, CodeFileEdited, fmt.Sprintf(
-			"%s under the output root %s was edited by its owner, so it is kept as it is, neither written nor pruned", pathquote.Quote(editedPath), pathquote.Quote(root))))
+			"%s under the output root %s was edited by its owner, so it is kept as it is, neither written nor pruned", pathfmt.Quote(editedPath), pathfmt.Quote(root))))
 	}
 	for _, refusedPath := range slices.Sorted(maps.Keys(reconciled.refused)) {
 		found = append(found, newFinding(refusedPath, ir.SeverityError, CodeArtifactWouldOverwrite, wouldOverwrite(root, refusedPath, reconciled.refused[refusedPath])))
@@ -469,7 +469,7 @@ func planFindings(root string, target emitters.TargetKey, first bool, reconciled
 	for _, storedPath := range sortedCopy(reconciled.temporaryNamesInUse) {
 		found = append(found, newFinding(storedPath, ir.SeverityError, CodeArtifactWouldOverwrite, fmt.Sprintf(
 			"a run needs the name %s under the output root %s for a temporary file, and its owner holds it, "+
-				"so nothing is written to the root; move or remove it to let the target write there", pathquote.Quote(storedPath), pathquote.Quote(root))))
+				"so nothing is written to the root; move or remove it to let the target write there", pathfmt.Quote(storedPath), pathfmt.Quote(root))))
 	}
 	return sortFindings(found)
 }
@@ -482,12 +482,12 @@ func planFindings(root string, target emitters.TargetKey, first bool, reconciled
 func wouldOverwrite(root, generatedPath, blockingPath string) string {
 	if blockingPath == generatedPath {
 		return fmt.Sprintf("writing %s under the output root %s would overwrite or pass through what its owner holds there, "+
-			"so nothing is written to the root; move or remove it to let the target write there", pathquote.Quote(generatedPath), pathquote.Quote(root))
+			"so nothing is written to the root; move or remove it to let the target write there", pathfmt.Quote(generatedPath), pathfmt.Quote(root))
 	}
-	through := pathquote.Quote(blockingPath)
+	through := pathfmt.Quote(blockingPath)
 	if !strings.HasPrefix(generatedPath+"/", blockingPath+"/") && strings.HasPrefix(pathfold.Decompose(generatedPath)+"/", pathfold.Decompose(blockingPath)+"/") {
 		through += ", the same name in another Unicode normalization"
 	}
 	return fmt.Sprintf("writing %s under the output root %s would overwrite or pass through %s, which its owner holds there, "+
-		"so nothing is written to the root; move or remove it to let the target write there", pathquote.Quote(generatedPath), pathquote.Quote(root), through)
+		"so nothing is written to the root; move or remove it to let the target write there", pathfmt.Quote(generatedPath), pathfmt.Quote(root), through)
 }

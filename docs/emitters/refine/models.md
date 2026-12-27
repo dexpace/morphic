@@ -2,7 +2,7 @@
 
 ## Visibility projections → N wire shapes
 
-`ProjectVisibilityShapes` consumes the precomputed `ModelShape` list and emits the concrete
+`ProjectVisibilityShapes` consumes the precomputed `ProjectedShape` list and emits the concrete
 create/read/update/patch declarations the target needs — Speakeasy's "public type vs wire
 (de)serialize shape" split made explicit — for every type a shape reaches, so a union or a container
 holding a projected model is projected with it, as a model holding one is
@@ -11,9 +11,9 @@ are excluded from every projection; a patch shape makes properties optional, and
 one only where its binding or its media type says so
 ([TypePlan](../plan/types.md#what-a-patch-relaxes)). A model used as both input and output
 (`Facts.Usage` = Input|Output, `InputOnly` distinct identity for GraphQL inputs) may emit two
-shapes. Each shape's declaration takes the name the plan gives it, `ModelShape.Name` after the
+shapes. Each shape's declaration takes the name the plan gives it, `ProjectedShape.NameSuffix` after the
 type's own: `User` for the read shape, and `UserCreate`, `UserCreateUpdate`, `UserUpdate` or
-`UserUpdatePatch` for any other, an alias of `User` where `ModelShape.Alias` says the shape projects
+`UserUpdatePatch` for any other, an alias of `User` where `ProjectedShape.IsReadAlias` says the shape projects
 what a read does ([TypePlan](../plan/types.md#the-declaration-a-shape-takes)). Shapes sharing a name
 share the declaration, and no target names or merges them otherwise, since the docs and a mock name
 the same declarations from the same plan.
@@ -76,7 +76,7 @@ three targets lowers the model as the union it narrows, distributing the composi
 union's variants as [models](../../ir/models.md#composition-beside-a-union) distributes a union
 written beside one: a variant for each entry of `TypePlan.Composed`, the model with that variant's
 type in the union's place, flattened as the entry says and lowered as any model is, and entries
-whose `Over` starts with the same variants nested as a union of them, as the composition over those
+whose `SelectedVariants` starts with the same variants nested as a union of them, as the composition over those
 variants narrows a union in turn ([TypePlan](../plan/types.md#a-model-narrowing-a-union)). A model
 the union lists as a variant, as `Shape: {oneOf: [Circle, Square]}` lists
 `Circle: {allOf: [Shape, …]}`, narrows nothing: each of its instances is that variant, so the union
@@ -92,8 +92,8 @@ leaves out, since no value takes it ([TypePlan](../plan/types.md#a-model-narrowi
 to no variant, and a default naming one is no default, so a value carrying such a tag takes the
 order [unions](unions.md#a-value-no-variant-recognizes) gives one no variant recognizes. A model
 left one entry is still that union, of one variant. Each variant composed here takes its entry's
-`Shapes`, the model's, each holding what its flattening shows there, as a model's `ModelShape` does
-([ModelShape](../plan/types.md#modelshape--visibility-projection)); a shape reaching the model
+`Shapes`, the model's, each holding what its flattening shows there, as a model's `ProjectedShape` does
+([ProjectedShape](../plan/types.md#projectedshape--visibility-projection)); a shape reaching the model
 reaches the union ([a shape reaches what it holds](../plan/types.md#a-shape-reaches-what-it-holds)),
 so what the variants hold is projected with them, and a variant's `readOnly` member is in no create
 or patch shape of the model's. In each shape the model is inclusive and strict where the union is,
@@ -102,8 +102,8 @@ says of the model ([policy](../plan/policy.md#a-union-keeps-a-variant-it-does-no
 to a variant composed here passes through the model, which a target declares as a union, so it
 breaks a cycle through the variant as a union does ([recursive references](#recursive-references)).
 Such a variant has no `TypeID`, unlike one the compiler composes, nor has a union nesting the
-entries whose `Over` starts alike, so its target keys a variant by the model's and those its entry's
-`Over` lists, and such a union by the model's and those the shared start of its entries' `Over`
+entries whose `SelectedVariants` starts alike, so its target keys a variant by the model's and those its entry's
+`SelectedVariants` lists, and such a union by the model's and those the shared start of its entries' `SelectedVariants`
 lists, which name each from one generation to the next
 ([naming](naming.md#collisions-and-the-names-a-generation-shipped)), and each goes to the model's
 output unit ([output units](output-units.md)).

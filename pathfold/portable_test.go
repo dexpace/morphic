@@ -16,7 +16,7 @@ import (
 
 const markRunPhrase = "holds more than 30 combining marks in a row"
 
-func TestPortable_RefusesWhatSomeFileSystemRefuses(t *testing.T) {
+func TestValidateSegment_RefusesWhatSomeFileSystemRefuses(t *testing.T) {
 	t.Parallel()
 	rows := []struct {
 		name       string
@@ -97,18 +97,18 @@ func TestPortable_RefusesWhatSomeFileSystemRefuses(t *testing.T) {
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
-			err := pathfold.Portable(row.segment)
+			err := pathfold.ValidateSegment(row.segment)
 			assert.ErrorIs(t, err, pathfold.ErrNotPortable)
 			assert.ErrorContains(t, err, row.wantPhrase)
 		})
 	}
 }
 
-// TestPortable_MessageIsTheSameWhateverTheSegmentsLength holds each rule's
-// error to one text for a short segment breaking it and for one far longer,
-// of runes quoting escapes widest: Portable quotes no segment, which its
-// caller names, so what a target writes cannot size the message.
-func TestPortable_MessageIsTheSameWhateverTheSegmentsLength(t *testing.T) {
+// TestValidateSegment_MessageIsTheSameWhateverTheSegmentsLength holds each
+// rule's error to one text for a short segment breaking it and for one far
+// longer, of runes quoting escapes widest: ValidateSegment quotes no segment,
+// which its caller names, so what a target writes cannot size the message.
+func TestValidateSegment_MessageIsTheSameWhateverTheSegmentsLength(t *testing.T) {
 	t.Parallel()
 	const wide = "\U0010FFFD"
 	marks := "a" + strings.Repeat("\u0301", 31)
@@ -128,7 +128,7 @@ func TestPortable_MessageIsTheSameWhateverTheSegmentsLength(t *testing.T) {
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
-			short, long := pathfold.Portable(row.short), pathfold.Portable(row.long)
+			short, long := pathfold.ValidateSegment(row.short), pathfold.ValidateSegment(row.long)
 
 			require.ErrorIs(t, short, pathfold.ErrNotPortable)
 			require.ErrorIs(t, long, pathfold.ErrNotPortable)
@@ -137,7 +137,7 @@ func TestPortable_MessageIsTheSameWhateverTheSegmentsLength(t *testing.T) {
 	}
 }
 
-func TestPortable_Admits(t *testing.T) {
+func TestValidateSegment_Admits(t *testing.T) {
 	t.Parallel()
 	rows := []struct {
 		name    string
@@ -182,18 +182,18 @@ func TestPortable_Admits(t *testing.T) {
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
-			assert.NoError(t, pathfold.Portable(row.segment))
+			assert.NoError(t, pathfold.ValidateSegment(row.segment))
 		})
 	}
 }
 
-// TestPortable_AllocatesNothingForAnASCIIName pins Portable's path for a name
-// holding no mark and naming no device: counting its marks reads norm.NFD's
-// decomposition, which allocates nothing where it changes nothing, and a stem
-// short enough to be a device name is compared as bytes. It is not run in
-// parallel: AllocsPerRun measures the process.
-func TestPortable_AllocatesNothingForAnASCIIName(t *testing.T) {
+// TestValidateSegment_AllocatesNothingForAnASCIIName pins ValidateSegment's
+// path for a name holding no mark and naming no device: counting its marks
+// reads norm.NFD's decomposition, which allocates nothing where it changes
+// nothing, and a stem short enough to be a device name is compared as bytes. It
+// is not run in parallel: AllocsPerRun measures the process.
+func TestValidateSegment_AllocatesNothingForAnASCIIName(t *testing.T) {
 	for _, name := range []string{"CreateUserRequestBody.kt", "client.go", "main.go", "README.md", "Pet.kt", "abc.go"} {
-		assert.Zero(t, testing.AllocsPerRun(10, func() { _ = pathfold.Portable(name) }), "Portable(%q)", name)
+		assert.Zero(t, testing.AllocsPerRun(10, func() { _ = pathfold.ValidateSegment(name) }), "ValidateSegment(%q)", name)
 	}
 }

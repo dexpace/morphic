@@ -12,7 +12,7 @@ linters:
     - errorlint # %w discipline: errors.Is/As over == and type assertions
     - exhaustive # a switch over an IR enum or ir.TypeDef names every member or kind
     - fatcontext # no context wrapped again on each turn of a loop
-    - forbidigo # no stage output or logs, no recover outside barrier or tests, no hand-built child
+    - forbidigo # no stage output or logs, no recover outside panicguard or tests, no hand-built child
     - forcetypeassert # comma-ok on every type assertion outside tests
     - funlen # the styleguide's 70-line cap, enforced rather than declared
     - gocheckcompilerdirectives # a //go: directive the compiler knows, not one it silently ignores
@@ -127,12 +127,12 @@ linters:
         - pattern: ^syscall\.(ForkExec|StartProcess|Exec)$
           pkg: ^syscall$
           msg: start a child through exectest.Command
-        # Outside tests, a panic is recovered through barrier.Catch alone, in
+        # Outside tests, a panic is recovered through panicguard.Catch alone, in
         # every package. A hand-written recover quotes what it caught with no
         # bound on its length or its lines, and under GODEBUG=panicnil=1 takes
         # a panic(nil) for a return.
         - pattern: ^recover$
-          msg: recover a panic through barrier.Catch
+          msg: recover a panic through panicguard.Catch
         # How a schema or an object reads at a minor is a row of the OpenAPI
         # compiler's rule table, which a lowering asks through its context
         # (docs/compilers/openapi.md#later-version-construct): a lowering that
@@ -292,9 +292,9 @@ linters:
         text: 'SA1019: \(net/http\.Transport\)\.Dial(TLS)? has been deprecated'
       # Each of these switches asks one error for its own type, where errors.As
       # would ask what it wraps too: read words a json error alone, what wraps one
-      # having words of its own; WithoutPath drops the path of the error it is
+      # having words of its own; StripErrorPath drops the path of the error it is
       # handed; and wrapsAtMost counts the errors one wraps, visiting each itself.
-      - path: ^(jsonerror/jsonerror|pathquote/pathquote|emitters/configure)\.go$
+      - path: ^(jsonerror/jsonerror|pathfmt/pathfmt|emitters/configure)\.go$
         linters:
           - errorlint
         source: ^\s*switch (jsonErr|matched|wrapping) := (err|next)\.\(type\) \{$
@@ -308,8 +308,8 @@ linters:
         linters:
           - forbidigo
         text: forbidden by pattern
-      # barrier is the one package that recovers a panic.
-      - path: ^barrier/
+      # panicguard is the one package that recovers a panic.
+      - path: ^panicguard/
         linters:
           - forbidigo
         text: use of `recover`

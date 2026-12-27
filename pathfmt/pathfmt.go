@@ -1,7 +1,7 @@
 // Copyright (c) 2026 dexpace.
 // Licensed under the MIT License. See LICENSE in the repository root for details.
 
-package pathquote
+package pathfmt
 
 import (
 	"fmt"
@@ -29,12 +29,13 @@ func Quote(path string) string {
 	return strconv.Quote("…" + path[start:])
 }
 
-// WithoutPath returns err with the path an *fs.PathError spells, or both paths
-// an *os.LinkError spells, left out, its operation and cause kept: a message
-// quoting a path through Quote would otherwise spell it again, whole. Any other
-// error, nil among them, is returned as it is, and so is one wrapping such an
-// error, so WithoutPath is called on what a file system call returned.
-func WithoutPath(err error) error {
+// StripErrorPath returns err with the path an *fs.PathError spells, or both
+// paths an *os.LinkError spells, left out, its operation and cause kept: a
+// message quoting a path through Quote would otherwise spell it again, whole.
+// Any other error, nil among them, is returned as it is, and so is one wrapping
+// such an error, so StripErrorPath is called on what a file system call
+// returned.
+func StripErrorPath(err error) error {
 	// Asked of err itself, not of what it wraps.
 	switch matched := err.(type) {
 	case *fs.PathError:

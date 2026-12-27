@@ -10,8 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/dexpace/morphic/barrier"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/panicguard"
 )
 
 // nilReceiverError implements error on a pointer receiver that reads through
@@ -20,11 +20,11 @@ type nilReceiverError struct{ message string }
 
 func (e *nilReceiverError) Error() string { return e.message }
 
-// TestOneLine_QuotesAsBarrierLineDoes holds OneLine to barrier.Line, whose
-// tests pin the joins, the bound, the cut on a rune boundary and the work: a
-// diagnostic quotes a library's error as any message quotes what code the
-// caller does not own says.
-func TestOneLine_QuotesAsBarrierLineDoes(t *testing.T) {
+// TestOneLine_QuotesAsFormatOneLineDoes holds OneLine to
+// panicguard.FormatOneLine, whose tests pin the joins, the bound, the cut on a
+// rune boundary and the work: a diagnostic quotes a library's error as any
+// message quotes what code the caller does not own says.
+func TestOneLine_QuotesAsFormatOneLineDoes(t *testing.T) {
 	t.Parallel()
 	var nilPtr *nilReceiverError
 	for name, err := range map[string]error{
@@ -37,7 +37,7 @@ func TestOneLine_QuotesAsBarrierLineDoes(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			got := diag.OneLine(err)
-			assert.Equal(t, barrier.Line(err), got)
+			assert.Equal(t, panicguard.FormatOneLine(err), got)
 			assert.NotContains(t, got, "\n")
 		})
 	}
@@ -54,7 +54,7 @@ func TestCatch_ReportsNothingWhenTheCallReturns(t *testing.T) {
 	assert.Equal(t, 1, calls, "Catch calls the function exactly once")
 }
 
-// TestCatch_QuotesAPanicAsOneBoundedLine pins what every barrier of the
+// TestCatch_QuotesAPanicAsOneBoundedLine pins what every guard of the
 // compiler's puts in its message: the value as OneLine quotes an error carrying
 // the same text, one line and a small part of the whole, with nothing of where
 // the panic was raised, which a diagnostic about the source does not carry.
@@ -93,10 +93,10 @@ func TestCatch_QuotesWhatAPanicOfAnyValueSays(t *testing.T) {
 	}
 }
 
-func TestCatch_ReportsNoFunctionAsBarrierRefusesIt(t *testing.T) {
+func TestCatch_ReportsNoFunctionAsPanicGuardRefusesIt(t *testing.T) {
 	t.Parallel()
 	text, panicked := diag.Catch(nil)
 
 	assert.True(t, panicked, "a call that cannot run did not return either")
-	assert.Equal(t, diag.OneLine(barrier.Catch(nil)), text)
+	assert.Equal(t, diag.OneLine(panicguard.Catch(nil)), text)
 }

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 dexpace.
 // Licensed under the MIT License. See LICENSE in the repository root for details.
 
-package barrier
+package panicguard
 
 import (
 	"bytes"
@@ -22,7 +22,7 @@ const maxStack = 64 << 10
 const maxFrames = 32
 
 // errNoFunction reports a Catch handed nothing to call.
-var errNoFunction = errors.New("barrier: no function to call")
+var errNoFunction = errors.New("panicguard: no function to call")
 
 // PanicError is the error a recovered panic becomes. Its message is one line of
 // bounded length whatever the panic value was; the value whole, its text, and
@@ -63,12 +63,12 @@ func Catch(f func()) (err error) {
 // newPanicError describes the panic value r, reading its text once. It runs in
 // the deferred call that recovered r, so the stack it reads is the panic's own.
 func newPanicError(r any) *PanicError {
-	text := describe(r)
-	message := "panic: " + render(text, visible)
-	if site := siteOf(); site != "" {
+	text := safeStringify(r)
+	message := "panic: " + render(text, replaceControlRune)
+	if site := panicCallSite(); site != "" {
 		message += " (at " + site + ")"
 	}
-	return &PanicError{value: r, text: render(text, asIs), message: message, stack: stackOf()}
+	return &PanicError{value: r, text: render(text, keepRune), message: message, stack: captureStack()}
 }
 
 // Error returns the panic as one line: its value, then where it was raised.
@@ -76,10 +76,10 @@ func newPanicError(r any) *PanicError {
 // printed as it is.
 func (e *PanicError) Error() string { return e.message }
 
-// Text returns the panic value's text as Line renders it, for a caller that
-// words a message of its own around it: the text Error carries, with control
-// characters kept for the message's renderer to escape.
-func (e *PanicError) Text() string { return e.text }
+// PayloadText returns the panic value's text as FormatOneLine renders it, for a
+// caller that words a message of its own around it: the text Error carries,
+// with control characters kept for the message's renderer to escape.
+func (e *PanicError) PayloadText() string { return e.text }
 
 // Unwrap returns the panic value when it is an error, so errors.Is and
 // errors.As see through the panic to what was raised.
@@ -95,10 +95,10 @@ func (e *PanicError) Value() any { return e.value }
 // caller owns the copy.
 func (e *PanicError) Stack() []byte { return bytes.Clone(e.stack) }
 
-// siteOf names where the panic was raised: the first frame of the stack that
-// is neither the runtime's nor this package's, as function, file and line. It
-// is empty when the top frames hold none.
-func siteOf() string {
+// panicCallSite names where the panic was raised: the first frame of the stack
+// that is neither the runtime's nor this package's, as function, file and line.
+// It is empty when the top frames hold none.
+func panicCallSite() string {
 	var pcs [maxFrames]uintptr
 	n := runtime.Callers(1, pcs[:])
 	frames := runtime.CallersFrames(pcs[:n])
@@ -116,9 +116,9 @@ func siteOf() string {
 	}
 }
 
-// stackOf returns the calling goroutine's stack, cut at maxStack, in a slice
-// that holds no more than it uses.
-func stackOf() []byte {
+// captureStack returns the calling goroutine's stack, cut at maxStack, in a
+// slice that holds no more than it uses.
+func captureStack() []byte {
 	buf := make([]byte, maxStack)
 	return bytes.Clone(buf[:runtime.Stack(buf, false)])
 }

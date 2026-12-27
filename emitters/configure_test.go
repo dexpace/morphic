@@ -14,11 +14,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/barrier"
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/emitters/options"
 	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/panicguard"
 )
 
 // emptyObject is the configuration of a target a project sets no option of.
@@ -694,7 +694,7 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 			}
 			assertHoldsOneOf(t, err, tc.oneOf)
 			if tc.panicked != nil {
-				var panicErr *barrier.PanicError
+				var panicErr *panicguard.PanicError
 				require.ErrorAs(t, err, &panicErr, "the breach does not wrap the panic")
 				assert.Equal(t, tc.panicked, panicErr.Value())
 			}
@@ -736,7 +736,7 @@ func TestConfigure_RefusesOptionsJSONPanicsOn(t *testing.T) {
 	}})
 	bound, _, err := registry.Configure("go", []byte(`{"version":1}`))
 	require.ErrorIs(t, err, emitters.ErrContract)
-	var panicErr *barrier.PanicError
+	var panicErr *panicguard.PanicError
 	require.ErrorAs(t, err, &panicErr)
 	assert.Zero(t, bound)
 }

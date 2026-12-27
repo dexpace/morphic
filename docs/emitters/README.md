@@ -106,6 +106,28 @@ its own, and answers every construct of the [lowering table](refine/lowering-tab
   server](testing/behavior-server.md), the [milestone plan](milestones.md) and the [open
   questions](open-questions.md).
 
+## Words
+
+These documents use each term below in one fixed sense across every emitter stage and target.
+
+| Word | Meaning |
+|---|---|
+| target | A registered emitter implementation (`go`, `kotlin-jvm`, `kotlin-multiplatform`, `docs`, `mock/go`), identified by its `TargetKey` ([the registry](contract/registry.md)). |
+| plan | Language-neutral per-operation and per-type decisions derived once from `ir.Document` and `plan.Policy` (`emitters/plan`), shared across every target ([the plan](plan/overview.md)). |
+| refine | Per-language lowering from `Doc + Plan` into a target's typed AST (`emitters/refine` and each target's refine steps) ([the refine layer](refine/pipeline.md)). |
+| emit | Printing a target's typed AST and runtime boilerplate templates into `Artifact`s, with no filesystem I/O ([the emit layer](emit/printing.md)). |
+| target AST | A target's own data-only intermediate representation of generated code, carrying `Origin` entity IDs ([the target AST](refine/target-ast.md)). |
+| artifact | One generated file (`emitters.Artifact`) returned by `Generate`, with its root-relative path, bytes, header placement, and optional integration directives ([the contract](contract/emitter.md)). |
+| output unit | A compilation or packaging boundary a target emits declarations into (a Go package, a Kotlin/Gradle module), assigned by `emitters/layout` ([output units](refine/output-units.md)). |
+| projected shape | A `plan.ProjectedShape`: a type's wire projection for a visibility filter and optional patch relaxation (`UserCreate`, `UserUpdatePatch`) ([TypePlan](plan/types.md#projectedshape--visibility-projection)). |
+| runtime policy | Per-operation behavioral settings for generated SDK runtimes (`emitters/runtimepolicy`: retries, timeouts, error taxonomy, telemetry, pacing), kept separate from the IR ([runtime policy](contract/runtime-policy.md)). |
+| shaping hints | Per-entity SDK ergonomics overrides (`emitters/hints`: renames, remounts, client parameters, destructive flags), kept separate from the IR ([shaping hints](contract/shaping-hints.md)). |
+| extension config | Document-embedded vendor extensions mapped into runtime policy and shaping hints layers (`emitters/extconfig`) ([embedded policy](contract/embedded-policy.md)). |
+| manifest | The JSON record (`emitters/manifest`, `morphic.manifest.json`) at a target's output root tracking inputs, file digests, shipped symbols, and kept regions ([write / integrate](write-integrate.md)). |
+| surface | The language-neutral public API projection (`emitters/surface`) extracted from generated or existing SDKs for compatibility diffing ([surface verification](surface-verification.md)). |
+| symbol key | The durable identifier (`emitters/symbolkey`) pairing an entity's IR ID with any derivation suffix (`<TypeID>#create`) across manifest entries, spans, and surface records ([write / integrate](write-integrate.md)). |
+| write plan | The reconciled set of file writes, prunes, and directory removals (`engine/artifacts`) computed before the run's verdict and applied atomically ([write / integrate](write-integrate.md#every-write-is-planned-before-the-verdict)). |
+
 ## Where the emitter sits
 
 ```
@@ -258,7 +280,7 @@ Three rules keep it open, each met from a target's first node:
 - **Logic in templates.** Templates are confined to spec-invariant runtime boilerplate, guarded by a
   lint and a format pass. All structure is typed AST. A template that inspects the IR is a bug.
 - **Runtime SDK policy in the IR.** Retry/timeout/telemetry/error-taxonomy/user-agent/idempotency-
-  injection/pagination-pacing/request-guards are a separate `policy.Policy` tree; declared IR facts
+  injection/pagination-pacing/request-guards are a separate `runtimepolicy.Policy` tree; declared IR facts
   win over its defaults ([runtime policy](contract/runtime-policy.md)).
 - **Generator plan artifacts in the IR.** Request builders, executor/generator method pairs,
   per-visibility model variants, primary-response/primary-content selection — all computed views in
@@ -278,8 +300,8 @@ Three rules keep it open, each met from a target's first node:
 | 3 Stable IDs, names presentation | plan, AST `Origin`, manifest, surface, hints, and the collision table are all keyed by IR stable ID; a rename that keeps an entity's pointer is a lookup, and one that moves it the correlation key's where the key's own source holds, as an operation's route does when a path variable is renamed; collisions never touch identity; a name with no words is named from its own characters alone, and placement reads no count, so neither moves when something else changes ([the plan](plan/overview.md), [naming](refine/naming.md), [output units](refine/output-units.md), [write / integrate](write-integrate.md)) |
 | 4 Names neutral, emitter cases | `Ident` starts as the `Naming.Canonical` word sequence, the source spelling beside each word for its letter case only; `RenderCasing`/`EscapeReservedWords` are the only casing steps; struct tags come from `WireName`/`WireID`, a separate channel ([naming](refine/naming.md), [emit](emit/printing.md)) |
 | 5 Pure, typed diagnostics | `Generate` is pure/reentrant/no-stderr/no-I/O; every un-lowerable construct → coded `ir.Diagnostic`; the engine decides fatality ([the contract](contract/emitter.md), [contract rules](contract/emitter.md#contract-rules-the-type-system-and-tests-enforce)) |
-| 6 Heuristics are policy | `plan.Policy`, each target's versioned options (its type table and naming tables among them), `verify.Severity`, method-name derivation, shaping hints, and carrying a shipped name by correlation key are injectable and disable-able; the type table's width-picking rows, the acronyms, the character names and the leading words are defaults a configuration replaces; inferred outputs marked `Inferred` ([target options](contract/options.md), [type table](contract/type-table.md), [plan policy](plan/policy.md), [naming](refine/naming.md), [shaping hints](contract/shaping-hints.md), [surface verification](surface-verification.md)) |
+| 6 Heuristics are policy | `plan.Policy`, each target's versioned options (its type table and naming tables among them), `surface.Severity`, method-name derivation, shaping hints, and carrying a shipped name by correlation key are injectable and disable-able; the type table's width-picking rows, the acronyms, the character names and the leading words are defaults a configuration replaces; inferred outputs marked `Inferred` ([target options](contract/options.md), [type table](contract/type-table.md), [plan policy](plan/policy.md), [naming](refine/naming.md), [shaping hints](contract/shaping-hints.md), [surface verification](surface-verification.md)) |
 | 7 Serializable/deterministic | `Plan` + manifest are JSON-serializable, and `Facts` is rebuilt from the document; maps walked sorted, slices source order; identical input ⇒ identical bytes ([who computes the plan](contract/emitter.md#who-computes-the-plan), [the plan](plan/overview.md), [determinism](emit/printing.md#determinism-and-the-velocity-answer), [mandatory tests](testing/mandatory-tests.md)) |
 | 8 Optionality ≠ nullability | `LowerOptionality` renders all four states plus protobuf `Presence` as a third axis; collapses are diagnosed ([optionality](refine/models.md#optionality--nullability--presence-inv8)) |
 | 9 Capability surface designed against every format | every `ir.TypeKind` and every operation facet (pagination/streaming/LRO/one-way/messaging) has a lowering path or diagnosed degrade ([step list](refine/steps.md), [lowering table](refine/lowering-table.md)); docs/mock/validation are registry entries over the same `Doc + Plan`; a new language forces no IR or plan change ([docs and mocks](docs-and-mock.md), [M5](milestones.md)) |
-| 10 Runtime policy separate | `policy.Policy` trees, resolved per operation, in `EmitterInput.Policy`, never on `ir.Document`; it parameterises only boilerplate; declared IR facts win over its defaults ([runtime policy](contract/runtime-policy.md)) |
+| 10 Runtime policy separate | `runtimepolicy.Policy` trees, resolved per operation, in `EmitterInput.Policy`, never on `ir.Document`; it parameterises only boilerplate; declared IR facts win over its defaults ([runtime policy](contract/runtime-policy.md)) |

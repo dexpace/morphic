@@ -38,8 +38,8 @@ declaration out of the root unit. Both are off by default, and the first that ap
    overlay, and a type it declares, inline in a parameter or response it holds included, names that
    entry ([identity](../../ir/identity.md)), so a key names a file the references read.
 2. **Split by group.** With `SplitByGroup`, each top-level operation group is a unit, holding the
-   group's operations, its sub-client and every type only its operations reach, as `TypePlan.Reach`
-   says; `Reach` spreads from each operation's roots along the type graph as usage does
+   group's operations, its sub-client and every type only its operations reach, as `TypePlan.ReferencingGroups`
+   says; `ReferencingGroups` spreads from each operation's roots along the type graph as usage does
    ([derived-facts](../../ir/derived-facts.md)), a service's `CommonErrors` counting as every one of
    its groups' roots, since each of its operations can return them. A type several groups reach goes
    to a shared unit, and a type none reaches stays in the root with the client. With no partition,

@@ -91,7 +91,7 @@ func unmarshalStrictly[T any](raw []byte, value *T, nulls nullRule) error {
 			return refuseNull(decoder, destination, nulls)
 		})),
 	)
-	return jsonerror.Describe(err)
+	return jsonerror.Format(err)
 }
 
 // refuseNull refuses a null wherever json decodes a value, which it does not

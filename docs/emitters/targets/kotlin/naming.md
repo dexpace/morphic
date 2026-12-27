@@ -23,7 +23,7 @@ What each [scope](../../refine/reserved-names.md) reserves in Kotlin:
     though the runtime's own unit holds no spec name ([the runtime's
     unit](../../refine/output-units.md#the-runtimes-unit)): `ApiFailure`, `SdkException`,
     `RefusedException`, `ApiException` and the exceptions under it ([failures](errors.md)), `Fault`,
-    `OtherResponse`, `OtherResponseException`, `Response`, `EnvelopedResponse`, `RawBody`,
+    `OtherResponse`, `OtherResponseException`, `Response`, `EnvelopedResponse`, `FileBody`,
     `Optional`, `Duration`, `Authenticator`, `Transport`, `TransportRequest`, `TransportResponse`,
     `TransportException`, `DecodeException`, `LibraryCause`, `InboundRequest`, `InboundCheck`,
     `OutboundResponse`, and the opt-in annotations `AlphaApi`, `BetaApi` and `InternalSdkApi`

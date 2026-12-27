@@ -9,7 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/scratchstate"
+	"github.com/dexpace/morphic/scratchmap"
 )
 
 // stringListType is the field type stringLists classifies. ir.Lifecycle is an
@@ -137,7 +137,7 @@ func checkStringLists(doc *ir.Document) walkCheck {
 	positions := versionPositions(doc)
 	// Every held list is read through this one, so a list costs no map of its
 	// own however long it is.
-	var entries scratchstate.Map[string, int]
+	var entries scratchmap.Map[string, int]
 	return walkCheck{
 		filter: &stringListFilter,
 		visit: func(value reflect.Value, at ir.WalkPath) bool {
@@ -179,9 +179,9 @@ func heldListsOf(t reflect.Type) []heldList {
 // breaks its rule, at the entry itself; owner is where the struct holding it
 // sits, and entries is what the list is read through.
 func appendListViolations(vs []Violation, list reflect.Value, owner ir.WalkPath, heldList heldList,
-	entries *scratchstate.Map[string, int],
+	entries *scratchmap.Map[string, int],
 ) []Violation {
-	first := entries.Emptied()
+	first := entries.Acquire()
 	for i := range list.Len() {
 		entry := list.Index(i).String()
 		switch earlier, repeated := first[entry]; {

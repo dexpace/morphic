@@ -42,12 +42,12 @@ var rules = map[string][]string{
 	// error, and quotes what that code says. It is below every package that
 	// runs such code, a compiler, a pass or a compiler's own dependency, so it
 	// reaches the standard library alone.
-	"barrier": {},
-	// Scratch state a check reads one collection after another through, which
+	"panicguard": {},
+	// A scratch map a check reads one collection after another through, which
 	// knows no morphic concept, so both checkers share it from below ir.
-	"scratchstate": {},
+	"scratchmap": {},
 	// The path fold and a portable segment, which name no morphic concept, so
-	// it sits beside barrier and below the engine, naming and the manifest,
+	// it sits beside panicguard and below the engine, naming and the manifest,
 	// which compare by it.
 	"pathfold": {"golang.org/x/text/cases", "golang.org/x/text/unicode/norm"},
 	// Tarjan's search for the strongly connected components of a directed
@@ -61,18 +61,18 @@ var rules = map[string][]string{
 	// A path, a file's or a JSON pointer's, quoted for a message within a bound
 	// that keeps its tail, which names no morphic concept, so any package that
 	// reports a path can share the one quote from below it.
-	"pathquote": {},
+	"pathfmt": {},
 	// An error of the JSON library, worded for whoever wrote the JSON, which
 	// names no morphic concept, so any package whose error a user reads for JSON
 	// they wrote can share the one wording from below it. It quotes a place
-	// through pathquote.
-	"jsonerror": {module + "/pathquote"},
+	// through pathfmt.
+	"jsonerror": {module + "/pathfmt"},
 	// The IR reaches the standard library and the two packages below it alone.
 	"ir":          {module + "/rfc3339", module + "/stronglyconnected"},
 	"ir/irfacts":  {module + "/ir", module + "/stronglyconnected"},
 	"ir/irtest":   {module + "/ir", "github.com/google/go-cmp" + subtreeSuffix},
-	"ir/irverify": {module + "/ir", module + "/scratchstate"},
-	"compilers":   {module + "/barrier", module + "/ir"},
+	"ir/irverify": {module + "/ir", module + "/scratchmap"},
+	"compilers":   {module + "/panicguard", module + "/ir"},
 	// What every compiler shares: the type registry, diagnostics and the naming
 	// and ID grammars. It reaches ir alone, so no compiler's vocabulary rides in.
 	"compilers/compile": {module + "/ir"},
@@ -80,11 +80,11 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal" + subtreeSuffix},
 	// The diagnostic vocabulary sits at the bottom of the compiler's own import
 	// graph: every package that reports anything reaches it, so it must reach
-	// nothing of the compiler's. It reaches ir, and barrier, through which the
-	// compiler runs a dependency and quotes what it says. Its own entry says
-	// that, rather than letting it inherit the compiler's much wider allowlist
-	// by being an unkeyed subdirectory.
-	"compilers/openapi/internal/diag": {module + "/barrier", module + "/ir"},
+	// nothing of the compiler's. It reaches ir, and panicguard, through which
+	// the compiler runs a dependency and quotes what it says. Its own entry
+	// says that, rather than letting it inherit the compiler's much wider
+	// allowlist by being an unkeyed subdirectory.
+	"compilers/openapi/internal/diag": {module + "/panicguard", module + "/ir"},
 	// The one counting of a compile's work and size against its limits. It
 	// reaches the standard library alone, so any package that holds a count to
 	// a limit, the lowest of them included, can count through it rather than
@@ -614,28 +614,28 @@ var rules = map[string][]string{
 		"github.com/speakeasy-api/openapi/sequencedmap",
 		"github.com/stretchr/testify/assert",
 		"github.com/stretchr/testify/require", "go.yaml.in/yaml/v3"},
-	"pass": {module + "/ir", module + "/ir/irfacts", module + "/scratchstate"},
+	"pass": {module + "/ir", module + "/ir/irfacts", module + "/scratchmap"},
 	// The emitter contract, Layer 2: the types a target implements and is
 	// handed (docs/emitters/contract/emitter.md), and the rule its key meets
 	// and the registry that reads a target once
 	// (docs/emitters/contract/registry.md). It reaches ir, the facts derived
 	// from it and the plan, which a generation's input carries; irverify,
 	// pathfold and the manifest, whose rules hold the findings and the paths a
-	// target returns; pathquote, which quotes a path; and barrier, behind
+	// target returns; pathfmt, which quotes a path; and panicguard, behind
 	// which it reads a target. It never
 	// reaches a compiler, the engine or another emitter
 	// (docs/emitters/packages.md). Each package beneath it carries its own
 	// entry (ownEntryRequired), and none goes in exempt (mayBeExempt).
 	"emitters": {
-		module + "/ir", module + "/ir/irfacts", module + "/ir/irverify", module + "/barrier",
-		module + "/pathfold", module + "/pathquote", module + "/emitters/plan", module + "/emitters/manifest",
+		module + "/ir", module + "/ir/irfacts", module + "/ir/irverify", module + "/panicguard",
+		module + "/pathfold", module + "/pathfmt", module + "/emitters/plan", module + "/emitters/manifest",
 	},
 	// The manifest as data, its codec and its digest rule; no I/O, which the
 	// engine owns. It tells its reserved names by the path fold, quotes a path
-	// through pathquote and words a JSON error through jsonerror, and takes
+	// through pathfmt and words a JSON error through jsonerror, and takes
 	// nothing else until it holds entities, whose symbols it takes from
 	// emitters/symbol (docs/emitters/packages.md).
-	"emitters/manifest": {module + "/jsonerror", module + "/pathfold", module + "/pathquote"},
+	"emitters/manifest": {module + "/jsonerror", module + "/pathfold", module + "/pathfmt"},
 	// The plan every emitter reads, derived once for all of them. It reaches ir,
 	// the facts derived from it, the strict reading its policy's configuration
 	// is decoded by, and jsonerror, which words a document that does not encode,
@@ -645,9 +645,9 @@ var rules = map[string][]string{
 	"emitters/plan": {module + "/ir", module + "/ir/irfacts", module + "/jsonerror", module + "/emitters/options"},
 	// The strict reading every configuration shares
 	// (docs/emitters/contract/options.md). It reaches ir, whose findings carry
-	// a configuration's upgrade report, pathquote, which quotes a pointer, and
+	// a configuration's upgrade report, pathfmt, which quotes a pointer, and
 	// jsonerror, which words a refusal.
-	"emitters/options": {module + "/ir", module + "/jsonerror", module + "/pathquote"},
+	"emitters/options": {module + "/ir", module + "/jsonerror", module + "/pathfmt"},
 	// The type table's shape and the rules every target holds a table to, and
 	// no target's rows. It knows no plan, since a refine helper resolves a
 	// reference to its key (docs/emitters/packages.md).
@@ -671,7 +671,7 @@ var rules = map[string][]string{
 	// named here. It reads a run's documents through its own reader package, and
 	// words a document or a cache entry that does not encode or decode through
 	// jsonerror.
-	"engine": {module + "/barrier", module + "/ir", module + "/ir/irverify", module + "/jsonerror", module + "/compilers",
+	"engine": {module + "/panicguard", module + "/ir", module + "/ir/irverify", module + "/jsonerror", module + "/compilers",
 		module + "/compilers/openapi", module + "/emitters", module + "/emitters/manifest", module + "/engine/artifacts",
 		module + "/engine/cache", module + "/engine/emit", module + "/engine/project", module + "/engine/reader",
 		module + "/engine/triage", module + "/pass"},
@@ -680,7 +680,7 @@ var rules = map[string][]string{
 	// its keys held to the registry's rule and its roots compared under the
 	// path fold. It holds each target's options undecoded, so it reaches no
 	// target.
-	"engine/project": {module + "/ir", module + "/pathfold", module + "/pathquote", module + "/emitters",
+	"engine/project": {module + "/ir", module + "/pathfold", module + "/pathfmt", module + "/emitters",
 		module + "/emitters/options", module + "/emitters/plan"},
 	// The emit stage, with no I/O: it binds each target a run names to its
 	// options through the registry's checked call, and builds the facts, the
@@ -716,15 +716,15 @@ var rules = map[string][]string{
 	// cannot read on one bounded line; it knows nothing of how a generation
 	// was made, nor of the emit stage.
 	"engine/artifacts": {
-		module + "/ir", module + "/barrier", module + "/pathfold", module + "/pathquote", module + "/emitters",
+		module + "/ir", module + "/panicguard", module + "/pathfold", module + "/pathfmt", module + "/emitters",
 		module + "/emitters/manifest", module + "/engine/internal/atomicfile",
 	},
 	// The atomic replace every file the engine writes goes through. Replace
 	// reaches renameio, which creates, syncs and renames the file; ReplaceInRoot
 	// does so itself, under a root, through a temporary name its caller picks.
-	// It reaches nothing of the module but pathquote, which leaves a path out
+	// It reaches nothing of the module but pathfmt, which leaves a path out
 	// of the system's error, so each writer the engine grows can build on it.
-	"engine/internal/atomicfile": {module + "/pathquote", "github.com/google/renameio/v2"},
+	"engine/internal/atomicfile": {module + "/pathfmt", "github.com/google/renameio/v2"},
 	// The CLI. Beyond the pipeline it reaches its command framework: cobra
 	// dispatches the commands and renders help, on pflag's parse. What it prints
 	// it asks the engine's renderer and writer for, it hands the run the
@@ -732,7 +732,7 @@ var rules = map[string][]string{
 	// out the writes a run planned, naming each root as the findings quote it.
 	"cmd/morphic": {module + "/ir", module + "/emitters", module + "/engine", module + "/engine/artifacts",
 		module + "/engine/cache", module + "/engine/output", module + "/engine/report", module + "/engine/triage",
-		module + "/pathquote", "github.com/spf13/cobra", "github.com/spf13/pflag"},
+		module + "/pathfmt", "github.com/spf13/cobra", "github.com/spf13/pflag"},
 	"cmd/morphic-harness": {module + "/internal/harness", module + "/internal/harness/openapicases"},
 	// The census command: tooling outside the pipeline, like the harness command
 	// above. It compiles specs through the engine, lists them as the harness does,

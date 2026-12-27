@@ -8,13 +8,13 @@ import (
 	"time"
 )
 
-// Form names a text [Parses] reads. Its zero value names none.
-type Form uint8
+// Format names a text [Valid] reads. Its zero value names none.
+type Format uint8
 
 const (
 	// PartialTime is a time of day with no offset, the partial-time
 	// production.
-	PartialTime Form = iota + 1
+	PartialTime Format = iota + 1
 	// FullTime is a time of day with its offset, the full-time production.
 	FullTime
 	// LocalDateTime is a full-date, T and a partial-time: a date-time with no
@@ -24,7 +24,7 @@ const (
 	DateTime
 )
 
-// Parses reports whether text is the text form names: the grammar's shape
+// Valid reports whether text is the text format names: the grammar's shape
 // first, since time.Parse accepts a comma fraction and an offset hour above
 // 23, then time.Parse for the calendar and range. The T separator and the Z
 // offset may be lower case, which time.Parse refuses, so both are upper-cased
@@ -32,9 +32,9 @@ const (
 // refuses, so it is parsed as 59. With an offset it is admitted where the time
 // in UTC is 23:59 (§5.7). Without one, an offset could put 23:59 at any
 // minute, so it is admitted at each.
-func Parses(text string, form Form) bool {
+func Valid(text string, format Format) bool {
 	var withDate, offset bool
-	switch form {
+	switch format {
 	case PartialTime:
 	case FullTime:
 		offset = true

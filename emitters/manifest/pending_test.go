@@ -300,7 +300,7 @@ func TestDecodePending_ReportsTheFirstBadKnownPathInByteOrder(t *testing.T) {
 }
 
 // TestEncodePending_QuotesWhatItRefusesByItsTail holds each message quoting a
-// known path to its bounded tail through pathquote.Quote (while digests are
+// known path to its bounded tail through pathfmt.Quote (while digests are
 // quoted by their bounded prefix via %.64q), so an oversized value cannot size
 // the message.
 func TestEncodePending_QuotesWhatItRefusesByItsTail(t *testing.T) {

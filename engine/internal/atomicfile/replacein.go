@@ -12,7 +12,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/dexpace/morphic/pathquote"
+	"github.com/dexpace/morphic/pathfmt"
 )
 
 // file is what replaceInRoot writes a temporary file through: an *os.File, or
@@ -76,10 +76,10 @@ func replaceInRoot(ctx context.Context, root *os.Root, name, temporary string, f
 	}
 	directory, err := root.OpenRoot(filepath.Dir(name))
 	if err != nil {
-		return fmt.Errorf("open its directory: %w", pathquote.WithoutPath(err))
+		return fmt.Errorf("open its directory: %w", pathfmt.StripErrorPath(err))
 	}
 	err = replaceInDirectory(ctx, directory, filepath.Base(name), temporary, fill, operations)
-	return errors.Join(err, pathquote.WithoutPath(directory.Close()))
+	return errors.Join(err, pathfmt.StripErrorPath(directory.Close()))
 }
 
 // checkReplaceArguments refuses the rest of a call ReplaceInRoot cannot carry
@@ -88,9 +88,9 @@ func replaceInRoot(ctx context.Context, root *os.Root, name, temporary string, f
 func checkReplaceArguments(ctx context.Context, base, temporary string, fill FillFunc) error {
 	switch {
 	case temporary == "." || !filepath.IsLocal(temporary) || filepath.Base(temporary) != temporary:
-		return fmt.Errorf("temporary name %s is not one segment", pathquote.Quote(temporary))
+		return fmt.Errorf("temporary name %s is not one segment", pathfmt.Quote(temporary))
 	case temporary == base:
-		return fmt.Errorf("temporary name %s is the output's own", pathquote.Quote(temporary))
+		return fmt.Errorf("temporary name %s is the output's own", pathfmt.Quote(temporary))
 	case fill == nil:
 		return errors.New("nothing to fill it with")
 	case ctx == nil:
@@ -109,17 +109,17 @@ func replaceInDirectory(ctx context.Context, directory *os.Root, base, temporary
 	}
 	created, err := operations.create(directory, temporary, permissions)
 	if err != nil {
-		return fmt.Errorf("create %s: %w", pathquote.Quote(temporary), pathquote.WithoutPath(err))
+		return fmt.Errorf("create %s: %w", pathfmt.Quote(temporary), pathfmt.StripErrorPath(err))
 	}
 	if err = fillAndClose(created, exists, permissions, fill); err != nil {
-		return errors.Join(err, pathquote.WithoutPath(directory.Remove(temporary)))
+		return errors.Join(err, pathfmt.StripErrorPath(directory.Remove(temporary)))
 	}
 	// The last point a cancellation can stop the replace: the rename publishes.
 	if err = ctx.Err(); err != nil {
-		return errors.Join(err, pathquote.WithoutPath(directory.Remove(temporary)))
+		return errors.Join(err, pathfmt.StripErrorPath(directory.Remove(temporary)))
 	}
 	if err = operations.rename(directory, temporary, base); err != nil {
-		return errors.Join(fmt.Errorf("rename %s over it: %w", pathquote.Quote(temporary), pathquote.WithoutPath(err)), pathquote.WithoutPath(directory.Remove(temporary)))
+		return errors.Join(fmt.Errorf("rename %s over it: %w", pathfmt.Quote(temporary), pathfmt.StripErrorPath(err)), pathfmt.StripErrorPath(directory.Remove(temporary)))
 	}
 	return nil
 }
@@ -133,7 +133,7 @@ func modeOf(directory *os.Root, base string) (fs.FileMode, bool, error) {
 	case errors.Is(err, fs.ErrNotExist):
 		return newFilePerm, false, nil
 	case err != nil:
-		return 0, false, fmt.Errorf("stat it: %w", pathquote.WithoutPath(err))
+		return 0, false, fmt.Errorf("stat it: %w", pathfmt.StripErrorPath(err))
 	}
 	return info.Mode().Perm(), true, nil
 }
@@ -143,10 +143,10 @@ func modeOf(directory *os.Root, base string) (fs.FileMode, bool, error) {
 // close closes it too, the errors joined.
 func fillAndClose(created file, exists bool, permissions fs.FileMode, fill FillFunc) error {
 	if err := fillAndSync(created, exists, permissions, fill); err != nil {
-		return errors.Join(err, pathquote.WithoutPath(created.Close()))
+		return errors.Join(err, pathfmt.StripErrorPath(created.Close()))
 	}
 	if err := created.Close(); err != nil {
-		return fmt.Errorf("close: %w", pathquote.WithoutPath(err))
+		return fmt.Errorf("close: %w", pathfmt.StripErrorPath(err))
 	}
 	return nil
 }
@@ -156,14 +156,14 @@ func fillAndClose(created file, exists bool, permissions fs.FileMode, fill FillF
 func fillAndSync(created file, exists bool, permissions fs.FileMode, fill FillFunc) error {
 	if exists {
 		if err := created.Chmod(permissions); err != nil {
-			return fmt.Errorf("chmod: %w", pathquote.WithoutPath(err))
+			return fmt.Errorf("chmod: %w", pathfmt.StripErrorPath(err))
 		}
 	}
 	if err := fill(pathlessWriter{writer: created}); err != nil {
 		return err
 	}
 	if err := created.Sync(); err != nil {
-		return fmt.Errorf("sync: %w", pathquote.WithoutPath(err))
+		return fmt.Errorf("sync: %w", pathfmt.StripErrorPath(err))
 	}
 	return nil
 }
@@ -176,5 +176,5 @@ type pathlessWriter struct {
 
 func (w pathlessWriter) Write(p []byte) (int, error) {
 	written, err := w.writer.Write(p)
-	return written, pathquote.WithoutPath(err)
+	return written, pathfmt.StripErrorPath(err)
 }

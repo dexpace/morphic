@@ -17,7 +17,7 @@ import (
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/engine"
 	"github.com/dexpace/morphic/engine/artifacts"
-	"github.com/dexpace/morphic/pathquote"
+	"github.com/dexpace/morphic/pathfmt"
 )
 
 // generateLong is generate's description, wrapped by hand — see compileLong.
@@ -192,7 +192,7 @@ func (e *unfinishedWritesError) Error() string {
 	line := e.err.Error()
 	if e.isStop && e.begun != nil {
 		line += fmt.Sprintf("; %q may be part-written under %s, and the next run that writes it recovers it",
-			e.begun.Target(), pathquote.Quote(e.begun.Root()))
+			e.begun.Target(), pathfmt.Quote(e.begun.Root()))
 	}
 	return line + e.targetsNotReached()
 }
@@ -228,7 +228,7 @@ func (e *unfinishedWritesError) targetsNotReached() string {
 // plan's or the generation's, since counts of nothing would read as a root
 // already up to date.
 func summaryLine(planned artifacts.WritePlan) string {
-	root := pathquote.Quote(planned.Root())
+	root := pathfmt.Quote(planned.Root())
 	if planned.Refused() {
 		return fmt.Sprintf("%s: left as it was, an error was reported for it, under %s", planned.Target(), root)
 	}

@@ -28,7 +28,7 @@ it to. A target generates instead, for each service holding an inbound operation
   named, and which fields two form contents of one model share, is #1787's. It lands in the
   operation's group's unit ([output units](../refine/output-units.md)), which the receiver imports
   as the client imports its sub-clients.
-- **A response type for each response it declares**, `Return`, each of `Others` and each of `Errors`
+- **A response type for each response it declares**, `Return`, each of `OtherResponses` and each of `Errors`
   alike, since the receiver chooses which to answer: its status, its declared headers and its body,
   with a method writing them, landing beside the request type. A range's type holds a status the
   range admits, and a `Default`'s one no other response of the operation declares, and each refuses
@@ -108,7 +108,7 @@ the document sets. T-71 holds this section.
 
 ## What the plan holds for one
 
-`OpPlan` keeps its fields' meanings. `Return`, `Others` and `Errors` each plan a response the
+`OpPlan` keeps its fields' meanings. `Return`, `OtherResponses` and `Errors` each plan a response the
 receiver may write, its content chosen as for one a client reads, which is the content the response
 is written in, and `Errors` holds no `CommonErrors`, which are what the API answers its client.
 `RequestContent` is the content the mock server sends. `Auth` is the operation's own. `Effects` and

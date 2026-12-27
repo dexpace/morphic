@@ -11,18 +11,18 @@ import (
 	"github.com/dexpace/morphic/rfc3339"
 )
 
-// TestParses_ReadsEachForm pins the four texts of RFC 3339 §5.6 Parses
-// reads: a partial-time and a local date-time carry no offset, a full-time and
-// a date-time carry one, and each refuses what the other spelling of its clock
+// TestValid_ReadsEachFormat pins the four texts of RFC 3339 §5.6 Valid reads:
+// a partial-time and a local date-time carry no offset, a full-time and a
+// date-time carry one, and each refuses what the other spelling of its clock
 // writes. A second of 60 is a leap second, admitted with an offset only where
 // the time in UTC is 23:59 (§5.7).
-func TestParses_ReadsEachForm(t *testing.T) {
+func TestValid_ReadsEachFormat(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name string
-		text string
-		form rfc3339.Form
-		want bool
+		name   string
+		text   string
+		format rfc3339.Format
+		want   bool
 	}{
 		{"a partial-time", "23:59:59", rfc3339.PartialTime, true},
 		{"a partial-time with a fraction", "23:59:59.5", rfc3339.PartialTime, true},
@@ -54,11 +54,11 @@ func TestParses_ReadsEachForm(t *testing.T) {
 		{"a date-time with a comma fraction", "2024-01-01T00:00:00,5Z", rfc3339.DateTime, false},
 		{"a date alone", "2024-01-01", rfc3339.DateTime, false},
 		{"an empty text", "", rfc3339.FullTime, false},
-		{"the zero form with a partial-time", "23:59:59", rfc3339.Form(0), false},
-		{"the zero form with a date-time", "2024-01-01T00:00:00Z", rfc3339.Form(0), false},
-		{"an unknown form with a partial-time", "23:59:59", rfc3339.Form(99), false},
-		{"an unknown form with a date-time", "2024-01-01T00:00:00Z", rfc3339.Form(99), false},
+		{"the zero format with a partial-time", "23:59:59", rfc3339.Format(0), false},
+		{"the zero format with a date-time", "2024-01-01T00:00:00Z", rfc3339.Format(0), false},
+		{"an unknown format with a partial-time", "23:59:59", rfc3339.Format(99), false},
+		{"an unknown format with a date-time", "2024-01-01T00:00:00Z", rfc3339.Format(99), false},
 	} {
-		assert.Equal(t, tc.want, rfc3339.Parses(tc.text, tc.form), "%s: %q", tc.name, tc.text)
+		assert.Equal(t, tc.want, rfc3339.Valid(tc.text, tc.format), "%s: %q", tc.name, tc.text)
 	}
 }

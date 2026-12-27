@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/dexpace/morphic/barrier"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/panicguard"
 	"github.com/dexpace/morphic/pass"
 )
 
@@ -95,7 +95,7 @@ func (p namedPass) run(ctx context.Context, doc *ir.Document) (*ir.Document, []i
 // it is a breach of that method: the method, what the barrier recovered, then
 // pass.ErrContract.
 func caught(method string, f func()) error {
-	if perr := barrier.Catch(f); perr != nil {
+	if perr := panicguard.Catch(f); perr != nil {
 		return fmt.Errorf("%s: %w: %w", method, perr, pass.ErrContract)
 	}
 	return nil

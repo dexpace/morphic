@@ -40,7 +40,7 @@ throughout these documents.
    each end of its range, the one at each end being taken, a value outside its grammar, a duration
    with no unit and one in a unit the record lacks, a ratio with a fourth fraction digit, a sign or
    an exponent, `-0` among them, a `Template` holding a `{` or a `}` outside its two placeholders, a
-   `Guards.Keys` entry that is empty or holds a space, a header's or a variable's name of 65 bytes,
+   `RequestGuard.ForbiddenOptionKeys` entry that is empty or holds a space, a header's or a variable's name of 65 bytes,
    one of 64 being taken, a variable's name holding `É` or the digit `٣`, a header member naming,
    each in another letter case than written here, each field RFC 9110 §18.4 registers,
    `Authorization`, `Trailer` and `Content-Length` among them, `Transfer-Encoding`, `Cookie`,
@@ -50,11 +50,11 @@ throughout these documents.
    `Kinds` row keyed `0404` among them, a member named twice, an operation's entry writing a member
    that is the client's or `Polling` for an operation that starts none, a kind named for a fault,
    and two spellings of one kind that one layer alone writes, while a kind a lower layer spells in
-   another letter case takes that spelling and draws the info `emitters/policy/kind-respelled`
-   naming both, whatever order the rows are read in. A `Telemetry.Client`, and under `unsafe` an
+   another letter case takes that spelling and draws the info `emitters/runtimepolicy/kind-respelled`
+   naming both, whatever order the rows are read in. A `Telemetry.ClientHeader`, and under `unsafe` an
    `Idempotency.Header`, naming in another letter case a header an operation declares as a parameter
-   or an `apiKey` scheme of its `Auth` writes, resolves that operation with `Client` empty or
-   `Generate` `declared` and draws the warning `emitters/policy/header-taken` naming the member, the
+   or an `apiKey` scheme of its `Auth` writes, resolves that operation with `ClientHeader` empty or
+   `Generate` `declared` and draws the warning `emitters/runtimepolicy/header-taken` naming the member, the
    operation and the parameter or scheme, every other operation resolving as written, a `PUT`
    declaring that header under `unsafe` among them, which as an idempotent operation is given no
    key. A leaf written at its zero, an empty list among them, replaces the layer below where one
@@ -239,7 +239,7 @@ throughout these documents.
     reads its first frame as an element, sends the initial request's members as the binding places
     them and gives the initial response's members as declared headers; a stream method gives a
     caller in another unit the declared headers of the response it reads, typed, before its first
-    frame, against a server holding that frame back until they are read, those of the `Others` entry
+    frame, against a server holding that frame back until they are read, those of the `OtherResponses` entry
     whose content streams where `Return` declares others, each collection of one Kotlin `Flow` given
     its own response's, a Kotlin caller leaving `onHeaders` out building, and a Swift caller, whom
     `tailMetricsStream(onHeaders:)` has pass a block, given them, and a response's first declared
@@ -277,9 +277,9 @@ throughout these documents.
     a segment is admitted; a file's name of 256 bytes, where one of 255 is admitted, as a
     directory's is; each path `manifest.CheckPath` refuses by its spelling, an empty one, `.`, an
     absolute one, one holding `\`, and one holding an empty, `.` or `..` segment (`a//b`, `a/`,
-    `a/./b`, `..`, `../a`), each of which also holds a segment `pathfold.Portable` refuses, so its
+    `a/./b`, `..`, `../a`), each of which also holds a segment `pathfold.ValidateSegment` refuses, so its
     breach names either rule; and a file and a directory not UTF-8 beside one spelled with U+FFFD,
-    which the fold joins them with, as not UTF-8, so the tree folds only what `pathfold.Portable`
+    which the fold joins them with, as not UTF-8, so the tree folds only what `pathfold.ValidateSegment`
     admitted.
     `TestGenerate_AdmitsWhatThePathRulesAllow` admits each row above said to be admitted.
     `TestCheckPath_Refuses` and `TestCheckPath_Admits` hold `manifest.CheckPath` itself, `nul` and
@@ -352,7 +352,7 @@ throughout these documents.
     `Return`, beside a `default` catch-all too; a `200` whose body does not decode, an unlisted
     `204` under a `value` and a frame that does not decode reach the caller as `OtherResponse` with
     `BodyErr`, and nothing retries them; a `HEAD` reads no body; a poller's start reads each
-    response by its `LROPlan`; an RPC operation's one response is its primary, leaving `Others`
+    response by its `LongRunningPlan`; an RPC operation's one response is its primary, leaving `OtherResponses`
     empty; and no golden operation's declared status is left to no entry ([which entry
     answers](../plan/responses.md#which-entry-answers), [return shapes](../operations/returns.md)).
 28. **T-28 · Unresolved schemes** — on every target, an operation whose only option names a scheme of
@@ -444,13 +444,13 @@ throughout these documents.
     on an operation and on a parameter configures the document, each of that path item's operations,
     that operation and that parameter's hint, a `hint` key at an OpenAPI document's root configures
     its one service, and one reading an `out_of_scope` entry reads it as a `vendor_extension` one; a
-    path item's key read under its own spelling with `Outer` set, a mapping naming the operation's
+    path item's key read under its own spelling with `FromOtherObject` set, a mapping naming the operation's
     spelling alone reading none of it and none of a responses object's key; an operation's own key
     takes precedence over its path item's for one leaf, and for a status their retry lists both
     name, a key mapped to `["retry"]` and one to `["retry", "maxAttempts"]` meeting at that leaf
     alone, two keys of one node whose values for a leaf are equal setting it with no report, to the
     value of the key whose spelling sorts first, a list in two orders among them, a status list,
-    `Events`, `Keys`, `AgentEnv`, `ClientParams` and `AlsoMount` each, and two other keys setting
+    `Events`, `ForbiddenOptionKeys`, `AgentEnvVars`, `ClientParams` and `AlsoMount` each, and two other keys setting
     one leaf set it from neither, an operation's conflicting keys leaving its path item's key to set
     it and a path item's conflicting keys its operation's own key or the layer's document-wide
     value, under every order of the keys and of the mapping's entries; a key on a node it cannot
@@ -477,7 +477,7 @@ throughout these documents.
     a `mutation` neither, each derived one marked `Inferred`; turning `ProtocolEffects` off leaves
     every undeclared operation neither; and on every target a request that got no response is sent
     again for an idempotent operation and never for a `POST`, under the default
-    `Retry.WhenUncertain`
+    `Retry.RetryOnUncertain`
     ([effects](../plan/policy.md#an-operations-effects-come-from-its-binding)).
 36. **T-36 · Open enums and overlapping oneOfs** — on every target, a closed enum a response carries
     decodes a value it does not list and re-encodes it as it came, its constants naming only the
@@ -525,11 +525,11 @@ throughout these documents.
     a 307 whose body was a stream, a redirect from `https` to `http` and the redirect past
     `Redirects.Max` are returned as the response; a redirect to another origin carries none of the
     client's credentials ([runtime policy](../contract/runtime-policy.md#the-canonical-vocabulary)).
-    A call failing every attempt is sent `MaxAttempts` times and no more; under `WhenUncertain`
+    A call failing every attempt is sent `MaxAttempts` times and no more; under `RetryOnUncertain`
     `always` a `POST`'s 500 is sent again and under `never` a `PUT`'s is not; a `Retry-After`
     written as an HTTP date is waited for as the seconds it names would be, and with `RetryAfter`
     false the backoff's wait alone is; a response whose headers arrive past `Timeout.Request`, after
-    a redirect or not, fails with a timeout at that bound; a client whose `Timeout.Env` variable
+    a redirect or not, fails with a timeout at that bound; a client whose `Timeout.RequestEnvVar` variable
     holds a duration in range gives it to each operation whose own entry sets no `Request`, and one
     holding none is refused, naming the variable and not its value; a pager waits `AutoPageDelay`
     before each page after the first, and a poller each wait of `Polling.Backoff` before each poll,
@@ -538,12 +538,12 @@ throughout these documents.
     declaring no token gets one in `Header`, while one declaring a header parameter of that name
     sends what its caller gave it, once, and no key where the caller gave none, and under `never`
     none goes; the `User-Agent` is the template's expansion with the caller's application as one
-    more product and then the product of each `AgentEnv` variable set, in their names' byte order
+    more product and then the product of each `AgentEnvVars` variable set, in their names' byte order
     whichever the list names first, an application name that is no token refusing the client, a
     client under `AppInfo` false having no setting for an application and sending none, and
-    `Telemetry.Client`, set, carries the same; a hook is handed only the kinds `Logging.Events`
+    `Telemetry.ClientHeader`, set, carries the same; a hook is handed only the kinds `Logging.Events`
     lists, and an empty list leaves the client no hook to take; an event carries the value of the
-    `Telemetry.RequestID` header; a `Guards.Keys` naming a key is reported on each first target as a
+    `Telemetry.RequestIDHeader` header; a `RequestGuard.ForbiddenOptionKeys` naming a key is reported on each first target as a
     setting it cannot apply; and each member a caller sets when it runs ([runtime
     policy](../contract/runtime-policy.md#what-a-layer-writes)), set on a client, changes what every
     operation does, one an operation's own layer sets included, set on a client `WithOptions`
@@ -710,7 +710,7 @@ throughout these documents.
     lists the user's headings; and a manifest of an older `Schema` is migrated, one of a newer, or a
     pending manifest of a newer, refused as `engine/manifest-newer` with nothing written ([write /
     integrate](../write-integrate.md)).
-41. **T-41 · Docs** — the docs emitter renders every answer the plan lists, `Return`, `Others` and
+41. **T-41 · Docs** — the docs emitter renders every answer the plan lists, `Return`, `OtherResponses` and
     `Errors` with the service's `CommonErrors` among them, the `Default` once wherever the plan
     places it, and every content, the primary response and the chosen content first; a table for
     each projection a type's `TypePlan.Shapes` gives it, marking the members it requires, a
@@ -729,10 +729,10 @@ throughout these documents.
     table of its own; a model narrowing a union a table for each entry of its `TypePlan.Composed` in
     each shape, each holding its variant's members beside the model's as the entry's flattening
     takes them, so `rulesets_ResponseRule`'s tables mark required the five members it requires and
-    its union's variants do not, each naming the variants its `Over` lists and the tags routing to
-    it and anchored from the model, that `Over` and its shape, a value of it redacted at each member
+    its union's variants do not, each naming the variants its `SelectedVariants` lists and the tags routing to
+    it and anchored from the model, that `SelectedVariants` and its shape, a value of it redacted at each member
     the `Redacted` of an entry admitting it lists, an inclusive one at those of every entry
-    admitting it, and whole where a variant its `Over` lists is sensitive, a union of unions a table
+    admitting it, and whole where a variant its `SelectedVariants` lists is sensitive, a union of unions a table
     for each entry it expands to, each member anchored once, one the model declares in the first
     table holding it and one a variant declares where that variant is rendered, an anonymous union
     only the model's composition reaches giving its anonymous variants no table of their own and
@@ -783,7 +783,7 @@ throughout these documents.
     and one naming a type no route reaches, rendering as its text with no `route-missing`; a version
     switcher, listing only the labels `Routes` keys in `Document.Versions` order, links one entity
     across snapshots, a model's page and never one of its tables, the page holding an anonymous
-    model's table where a version gives it no page, from the tables `Router` returns, marks the
+    model's table where a version gives it no page, from the tables `RoutePlanner` returns, marks the
     run's `Snapshot` current, and an entity a version lacks to that version's page saying so; two
     snapshots' pages of one entity lie under their labels' directories, neither run overwriting or
     pruning the other's, all of them one generation whose manifest holds each run's under its label,
@@ -805,8 +805,8 @@ throughout these documents.
     label becomes last, the generation's manifest a `Generations`, and the `""` snapshot's run
     writes one index for its site and version; a target that becomes cross-version reads its prior
     `Manifest` as the `""` entry and one that stops being so reads the entry holding the spanning
-    files; a run whose context is done after `Router` returns fails; and a target is cross-version
-    exactly where its generator implements `Router`, no flag saying so. A CLI's help keeps a
+    files; a run whose context is done after `RoutePlanner` returns fails; and a target is cross-version
+    exactly where its generator implements `RoutePlanner`, no flag saying so. A CLI's help keeps a
     placeholder, a comment and a
     link's URL as text, keeps line feeds and tabs and drops every other control character. A body
     narrowing a union gives the flags of each of its entries, those of two entries excluding each
@@ -833,7 +833,7 @@ throughout these documents.
     says, one with no configuration refused; an operation with no success scenario has no sample,
     drawing no diagnostic where `Assemble` off chose that and `sample-unrendered` where a required
     input held no example; a named target the registry lacks, without `WritesSamples` or that reads
-    samples itself, its generator implementing `SampleReader`, is `engine/sample-target-invalid`;
+    samples itself, its generator implementing `SampleConsumer`, is `engine/sample-target-invalid`;
     and a docs generation whose samples, routes or snapshot label
     changed, its own inputs unchanged, is a new generation ([docs and mocks](../docs-and-mock.md)).
 42. **T-42 · One set of examples** — a declared example is used everywhere and labelled authored,
@@ -843,12 +843,12 @@ throughout these documents.
     `a,b` of a list under `style: form, explode: false` the list of `a` and `b` where it lists
     strings and refused where it lists integers, and its number example `8` the list of `8` where it
     lists integers and refused under a `minItems` of two; shown through a shape, through
-    `plan.Shown` alone, an example drops the members the shape does not hold and fills each it
+    `plan.ProjectExample` alone, an example drops the members the shape does not hold and fills each it
     requires and lacks from that member's set, marked `Inferred`, and fills nothing with `Assemble`
     off, so a response-form example serves a create shape and a patch body's may leave out a
     required member, one it cannot complete, or a `Strict` union's value two variants admit once
     shown in the shape, giving way to the set's next, a union value several variants admit refused
-    by `Build` where the union is `Strict` and elsewhere shown by `Shown` through all of them, a key
+    by `Build` where the union is `Strict` and elsewhere shown by `ProjectExample` through all of them, a key
     the catch-all admits kept, an `Undeclared` name filled from its catch-all's set and a filled
     example labelled generated; a property or a parameter declaring none and adding no constraint
     takes its type's set, an enum member its own value, an operation declaring no success scenario,
@@ -966,13 +966,13 @@ throughout these documents.
     variants requires the five members the model requires beside those its union's variant does, and
     a member only one of the union's variants redacts is redacted in the variant composed over it
     alone. Adding a variant to the union renames no variant composed there and no union nesting
-    entries, each keyed by the model and its `Over`, or the start of `Over` its entries share. Read
+    entries, each keyed by the model and its `SelectedVariants`, or the start of `SelectedVariants` its entries share. Read
     by a client under `OpenUnions`, such a model keeps a variant its union does not list, and one
     whose variant holds the model compiles, the union breaking the cycle. Each target declares one
     variant for each entry of the model's `TypePlan.Composed`, each a shape `ir.NarrowedShapes`
     lists ([the shapes of a model narrowing a
     union](../../ir/models.md#the-shapes-of-a-model-narrowing-a-union)), and no other, entries
-    sharing the start of their `Over` nested as a union of them, and a model composing its union
+    sharing the start of their `SelectedVariants` nested as a union of them, and a model composing its union
     through an alias scalar, as a 3.1 `$ref` beside a `description` hoists, narrows it as one naming
     the union does. An entry requiring a member that the model and a variant it is over pin to
     finite sets sharing no value is left out: `Item: {allOf: [Leaf, Node]}` over a `Node` of `Group`
@@ -1038,7 +1038,7 @@ throughout these documents.
     encoding are each a list of pairs of strings in the SDK; a header list of objects, a path
     parameter of a list of objects, a `host` label of an object and a `text/plain` request body of
     an object are each a string; and each is reported as `emitters/plan/unarranged-value` and marked
-    in `ParamBind.Text`, `ResponsePlan.Text` or `OpPlan.RequestText`, where no other position is.
+    in `ParamBind.AsText`, `ResponsePlan.Text` or `OpPlan.RequestText`, where no other position is.
     The pairs `deep[a][b]` and `x` of an input `deep`, `ids[]` and `1` and `ids[]` and `2` of `ids`,
     `a` and `1` and `b[c]` and `2` of an exploded object declaring members `a` and `b`, and `search`
     and `[{"field":"value","op":"in","value":["evil.com","bad.org"]}]` of `search` are sent as
@@ -1181,7 +1181,7 @@ throughout these documents.
     fold](../emit/rules.md)). The gate's runners have no APFS volume, so the sweeps run on macOS
     whenever a golden here is rewritten, recording which of their names APFS made one file and which
     code points behind an `a` it refused, and on every host the fold of those names is held to that
-    record and to the golden list, and `pathfold.Portable` to refusing those code points and no
+    record and to the golden list, and `pathfold.ValidateSegment` to refusing those code points and no
     other.
 53. **T-53 · Names past the length cap** — a fixture naming a type, a union and its variant, a
     group, an operation and a property at the cap, a byte past it and far past it, in ASCII and in
@@ -1274,7 +1274,7 @@ throughout these documents.
     decodes as the variant it routes to, after `Mapping` and before recognition, and no encoder
     writes that tag, nor, through a base whose `Mapping` keys a subtype under another tag, the
     subtype's `DiscriminatorValue`. Every example the plan synthesizes for a variant, and every
-    member `plan.Shown` fills, carries one of that variant's own tags and decodes as the variant it
+    member `plan.ProjectExample` fills, carries one of that variant's own tags and decodes as the variant it
     was made from, one whose member's set lists another variant's tag first among them, and a
     declared example that the variant its tag routes to does not admit is
     `emitters/plan/example-refused`
@@ -1491,7 +1491,7 @@ throughout these documents.
     handed, and the events of two overlapping calls are told apart by `Call`, one made through a
     sub-client and one through a client `WithOptions` derives among them, which a count each derived
     client keeps fails; an `Authenticator` is handed the method, the query, the headers the builder
-    wrote and the body's bytes, and signs them; a `UserAgent.AgentEnv` variable holding the value
+    wrote and the body's bytes, and signs them; a `UserAgent.AgentEnvVars` variable holding the value
     adds `agent/<name>` and sends the value in no request; a `RequestID` longer than 128 bytes or
     holding a line break is empty; a parameter in the slot of a scheme its operation's options name
     is no input of the request type, and the slot goes out once; one in the slot of a scheme they do
@@ -1762,5 +1762,5 @@ throughout these documents.
 79. **T-79 · The printer reads the AST alone** — each target's printer entry point takes the AST
     and returns what it prints, and the printer's package, apart from the runtime templates', is
     ruled in `internal/archtest` with none of `emitters/plan`, `ir/irfacts`, `emitters/options`,
-    `emitters/policy` and `emitters/hints` allowed; a planted import of any of them into it fails
+    `emitters/runtimepolicy` and `emitters/hints` allowed; a planted import of any of them into it fails
     ([printing](../emit/printing.md#the-printer-reads-the-ast-alone)).

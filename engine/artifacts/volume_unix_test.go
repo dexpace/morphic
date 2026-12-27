@@ -18,7 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/engine/artifacts"
-	"github.com/dexpace/morphic/pathquote"
+	"github.com/dexpace/morphic/pathfmt"
 )
 
 // makeFIFO makes a FIFO nobody writes to at path, and holds the test to never
@@ -68,7 +68,7 @@ func TestOpenRoot_OpensADirectoryAlone(t *testing.T) {
 		at("file"): refused, at("link-file"): refused, at("fifo/sub"): system, at("file/sub"): system,
 	} {
 		_, findings, planErr := artifacts.Plan(t.Context(), root, held, inputs)
-		assert.EqualError(t, planErr, `plan "go" under `+pathquote.Quote(root)+": "+want)
+		assert.EqualError(t, planErr, `plan "go" under `+pathfmt.Quote(root)+": "+want)
 		assert.Nil(t, findings)
 	}
 
@@ -76,7 +76,7 @@ func TestOpenRoot_OpensADirectoryAlone(t *testing.T) {
 	planned, _, err := artifacts.Plan(t.Context(), absent, held, inputs)
 	require.NoError(t, err)
 	makeFIFO(t, absent)
-	assert.EqualError(t, artifacts.Apply(t.Context(), planned), `apply "go" under `+pathquote.Quote(absent)+": "+refused,
+	assert.EqualError(t, artifacts.Apply(t.Context(), planned), `apply "go" under `+pathfmt.Quote(absent)+": "+refused,
 		"one put there since the plan")
 }
 

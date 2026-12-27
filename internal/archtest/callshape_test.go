@@ -336,12 +336,12 @@ func callGraph(programValue program) *callgraph.Graph {
 	return graph
 }
 
-// callRunner is the package whose calls are not counted: barrier runs the code
-// its caller hands it, so each call it makes into another package runs back up.
-// So a function the caller was handed and passes on to barrier as it is goes
-// unseen, as a call back through a library does
+// callRunner is the package whose calls are not counted: panicguard runs the
+// code its caller hands it, so each call it makes into another package runs
+// back up. So a function the caller was handed and passes on to panicguard as
+// it is goes unseen, as a call back through a library does
 // (TestCallShape_MissesAFunctionHandedOnToTheRunner).
-const callRunner = "barrier"
+const callRunner = "panicguard"
 
 // importsOf returns, for each package of own, the packages it imports, directly
 // or through others.
@@ -585,25 +585,25 @@ func Plant() { lower.Hold(func() {}); lower.Run(); lower.Sweep(func(int) {}) }`}
 }
 
 // TestCallShape_MissesAFunctionHandedOnToTheRunner pins what leaving the
-// runner's calls out costs: lower hands barrier the function upper handed it,
-// so the call into upper is barrier's, and goes unseen. Called inside a closure
-// of lower's own, it is lower's call, and counts.
+// runner's calls out costs: lower hands panicguard the function upper handed
+// it, so the call into upper is panicguard's, and goes unseen. Called inside a
+// closure of lower's own, it is lower's call, and counts.
 func TestCallShape_MissesAFunctionHandedOnToTheRunner(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name, run string
 		want      map[string]map[string]int
 	}{
-		{"handed on as it is", "barrier.Catch(f)", map[string]map[string]int{}},
-		{"called in a closure of lower's", "barrier.Catch(func() { f() })",
+		{"handed on as it is", "panicguard.Catch(f)", map[string]map[string]int{}},
+		{"called in a closure of lower's", "panicguard.Catch(func() { f() })",
 			map[string]map[string]int{"lower": {"upper": 1}}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			assert.Equal(t, tc.want, plantedCounts(t, []plantedPackage{
-				{callRunner, "package barrier\nfunc Catch(f func()) { f() }"},
-				{"lower", "package lower\nimport \"barrier\"\nfunc Run(f func()) { " + tc.run + " }"},
+				{callRunner, "package panicguard\nfunc Catch(f func()) { f() }"},
+				{"lower", "package lower\nimport \"panicguard\"\nfunc Run(f func()) { " + tc.run + " }"},
 				{"upper", "package upper\nimport \"lower\"\nfunc Plant() { lower.Run(func() {}) }"},
 			}))
 		})
@@ -698,8 +698,8 @@ func Plant() { g := local; g(); f := lower.Leaf; f() }`)},
 			{"top", "package top\nimport \"mid\"\nfunc Plant() { mid.Handle() }"},
 		}},
 		{"a call the runner makes", []plantedPackage{
-			{callRunner, "package barrier\nfunc Catch(f func()) { f() }"},
-			{"top", "package top\nimport \"barrier\"\nfunc Plant() { barrier.Catch(func() {}) }"},
+			{callRunner, "package panicguard\nfunc Catch(f func()) { f() }"},
+			{"top", "package top\nimport \"panicguard\"\nfunc Plant() { panicguard.Catch(func() {}) }"},
 		}},
 	}
 	for _, tc := range tests {

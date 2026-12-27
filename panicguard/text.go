@@ -1,7 +1,7 @@
 // Copyright (c) 2026 dexpace.
 // Licensed under the MIT License. See LICENSE in the repository root for details.
 
-package barrier
+package panicguard
 
 import (
 	"fmt"
@@ -29,25 +29,25 @@ const noText = "(no text)"
 // make the text depend on the whole value again.
 const elidedMarker = "… (elided)"
 
-// Line renders v, what code the caller does not own returned or panicked with,
-// as text a one-line message can quote: each line's white space collapsed to
-// single spaces, and the lines joined with "; ", or with a space after one
-// that ends in ":", ";", ",", ".", "!" or "?". It is well-formed UTF-8, never
-// empty, cut on a rune boundary and marked past 4 KiB, and keeps other control
-// characters for the renderer to escape.
+// FormatOneLine renders v, what code the caller does not own returned or
+// panicked with, as text a one-line message can quote: each line's white space
+// collapsed to single spaces, and the lines joined with "; ", or with a space
+// after one that ends in ":", ";", ",", ".", "!" or "?". It is well-formed
+// UTF-8, never empty, cut on a rune boundary and marked past 4 KiB, and keeps
+// other control characters for the renderer to escape.
 //
 // An error, a Stringer, a string, a number and a bool render as they say; any
 // other value, and one whose text panics, is named by its type.
-func Line(v any) string {
-	return render(describe(v), asIs)
+func FormatOneLine(v any) string {
+	return render(safeStringify(v), keepRune)
 }
 
-// describe renders the value r without trusting it to render itself.
+// safeStringify renders the value r without trusting it to render itself.
 // An error and a Stringer say what they say, a string is itself, and a number
 // or a bool prints as it is. Anything else is named by its type alone: fmt
 // follows a map or a slice into itself without end, and a stack overflow is
-// not one a barrier can recover.
-func describe(r any) (text string) {
+// not one panicguard can recover.
+func safeStringify(r any) (text string) {
 	defer func() {
 		if recover() != nil {
 			text = fmt.Sprintf("%T whose text panicked", r)
@@ -144,12 +144,13 @@ func isLineBreak(r rune) bool {
 	}
 }
 
-// asIs keeps r, for a text whose renderer escapes what it must.
-func asIs(r rune) rune { return r }
+// keepRune keeps r, for a text whose renderer escapes what it must.
+func keepRune(r rune) rune { return r }
 
-// visible maps a control character, which joinLines has left only where it is
-// neither white space nor a line break, to U+FFFD, and keeps every other rune.
-func visible(r rune) rune {
+// replaceControlRune maps a control character, which joinLines has left only
+// where it is neither white space nor a line break, to U+FFFD, and keeps every
+// other rune.
+func replaceControlRune(r rune) rune {
 	if unicode.IsControl(r) {
 		return utf8.RuneError
 	}

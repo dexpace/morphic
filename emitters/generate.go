@@ -10,8 +10,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/dexpace/morphic/barrier"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/panicguard"
 	"github.com/dexpace/morphic/pathfold"
 )
 
@@ -61,7 +61,7 @@ func (b Bound) Generate(ctx context.Context, input EmitterInput) (Generation, er
 	// strings alone, so the copy shares nothing a target can write.
 	sources := slices.Clone(input.Doc.Sources)
 	var output EmitterOutput
-	if caught := barrier.Catch(func() { output = b.generator.Generate(ctx, input) }); caught != nil {
+	if caught := panicguard.Catch(func() { output = b.generator.Generate(ctx, input) }); caught != nil {
 		return Generation{}, contractf("emitters: generate %s: Generate: %w", b.key, caught)
 	}
 	if err := ctx.Err(); err != nil {

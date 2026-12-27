@@ -271,10 +271,11 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Probe.** `callShapeBaseline` in `internal/archtest` counts calls into packages a package does
   not import; each new one is argued here.
 
-## Count on `barrier.Catch` only for what it reaches
+## Count on `panicguard.Catch` only for what it reaches
 `catch-reaches-one-goroutine`
 
-- **Rule.** Before relying on `barrier.Catch` to contain code it runs, read what `barrier/doc.go`
+- **Rule.** Before relying on `panicguard.Catch` to contain code it runs, read what
+  `panicguard/doc.go`
   says it cannot catch and, for the parser library, `docs/parser-library.md#goroutine-per-node`.
   What it cannot reach is refused before the call, or run in a child process.
 - **Why.** A `$ref` cycle overflowed the stack, a fatal error no recovery traps, so it had to be
@@ -375,7 +376,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   means free of a domain it does not need, not parameterized for users it lacks.
 - **Why.** The compiler's bounds were a dozen hand-written counters until one type counted them all
   (#785, #1140), and five panic barriers rendered what they caught each its own way until
-  `barrier.Catch` alone did (#1130).
+  `panicguard.Catch` alone did (#1130).
 - **Probe.** List the domain types each new declaration names; one naming none is a candidate.
 
 ## Keep build constraints out of production files

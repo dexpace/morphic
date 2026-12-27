@@ -25,7 +25,7 @@ type file struct {
 func Decode(data []byte) ([]Rule, error) {
 	var fileValue *file
 	if err := json.Unmarshal(data, &fileValue, json.RejectUnknownMembers(true)); err != nil {
-		return nil, fmt.Errorf("triage: %w", jsonerror.Describe(err))
+		return nil, fmt.Errorf("triage: %w", jsonerror.Format(err))
 	}
 	if fileValue == nil {
 		return nil, errors.New("triage: the file holds null, not an object listing rules")
