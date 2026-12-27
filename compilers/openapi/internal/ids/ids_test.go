@@ -161,7 +161,7 @@ func TestForPointer_ChoosesTheNamespace(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, ids.DocumentIDNamespace{}.ForPointer(tc.pointer))
+			assert.Equal(t, tc.want, ids.DocNamespace{}.ForPointer(tc.pointer))
 		})
 	}
 }
@@ -174,15 +174,15 @@ func TestDerivations_AreDistinctAndPointerShaped(t *testing.T) {
 	t.Parallel()
 	const pointer = "/components/schemas/User"
 	got := map[string]string{
-		"named":      string(ids.DocumentIDNamespace{}.NamedType(pointer)),
-		"anon":       string(ids.DocumentIDNamespace{}.AnonymousType(pointer)),
-		"composed":   string(ids.DocumentIDNamespace{}.ComposedType(pointer)),
+		"named":      string(ids.DocNamespace{}.NamedType(pointer)),
+		"anon":       string(ids.DocNamespace{}.AnonymousType(pointer)),
+		"composed":   string(ids.DocNamespace{}.ComposedType(pointer)),
 		"op":         string(ids.Operation(pointer)),
-		"prop":       string(ids.DocumentIDNamespace{}.Property(pointer)),
-		"minted":     string(ids.DocumentIDNamespace{}.ComposedProperty(pointer)),
-		"member":     string(ids.DocumentIDNamespace{}.ComposedMember(pointer, "/string:a")),
-		"auth":       string(ids.Auth("apiKey")),
-		"unresolved": string(ids.UnresolvedAuth("apiKey")),
+		"prop":       string(ids.DocNamespace{}.Property(pointer)),
+		"minted":     string(ids.DocNamespace{}.ComposedProperty(pointer)),
+		"member":     string(ids.DocNamespace{}.ComposedMember(pointer, "/string:a")),
+		"auth":       string(ids.DeclaredAuth("apiKey")),
+		"unresolved": string(ids.UnresolvedAuthByName("apiKey")),
 		"service":    string(ids.Service(0)),
 	}
 	want := map[string]string{
@@ -216,7 +216,7 @@ func TestDerivations_AreDistinctAndPointerShaped(t *testing.T) {
 func TestDocumentIDNamespace_QualifiesEachSpaceByItsLabel(t *testing.T) {
 	t.Parallel()
 	const pointer = "/components/schemas/User"
-	other := ids.In("dir/a~b.yaml")
+	other := ids.ForDocument("dir/a~b.yaml")
 	assert.Equal(t, map[string]string{
 		"named":      "type/openapi@dir~1a~0b.yaml/components/schemas/User",
 		"anon":       "type/anonymous@dir~1a~0b.yaml/components/schemas/User",
@@ -237,9 +237,9 @@ func TestDocumentIDNamespace_QualifiesEachSpaceByItsLabel(t *testing.T) {
 		"coordinate": other.Coordinate(pointer),
 	})
 
-	assert.Equal(t, ids.DocumentIDNamespace{}, ids.In(""), "the empty label is the source's")
-	assert.Equal(t, pointer, ids.DocumentIDNamespace{}.Coordinate(pointer))
-	assert.NotEqual(t, other.Coordinate(pointer), ids.In("dir").Coordinate(pointer))
+	assert.Equal(t, ids.DocNamespace{}, ids.ForDocument(""), "the empty label is the source's")
+	assert.Equal(t, pointer, ids.DocNamespace{}.Coordinate(pointer))
+	assert.NotEqual(t, other.Coordinate(pointer), ids.ForDocument("dir").Coordinate(pointer))
 }
 
 // TestDocumentIDNamespace_MintsOnePositionInPlace holds a namespace minting
@@ -249,25 +249,25 @@ func TestDocumentIDNamespace_QualifiesEachSpaceByItsLabel(t *testing.T) {
 func TestDocumentIDNamespace_MintsOnePositionInPlace(t *testing.T) {
 	t.Parallel()
 	const at, key = "/components/schemas/P", "/components/schemas/P/oneOf/0"
-	for _, namespace := range []ids.DocumentIDNamespace{{}, ids.In("dir/a.yaml")} {
-		minting := namespace.Minting(at, key)
+	for _, namespace := range []ids.DocNamespace{{}, ids.ForDocument("dir/a.yaml")} {
+		minting := namespace.WithSyntheticID(at, key)
 		assert.Equal(t, namespace.ComposedType(key), minting.ForPointer(at))
 		assert.Equal(t, string(namespace.ComposedType(key)), minting.Coordinate(at), "a coordinate no pointer spells")
-		minted, ok := minting.Minted(at)
+		minted, ok := minting.SyntheticID(at)
 		assert.True(t, ok)
 		assert.Equal(t, jsontext.Pointer(key), minted)
-		_, ok = minting.Minted(key)
+		_, ok = minting.SyntheticID(key)
 		assert.False(t, ok, "the key is no position minted in place")
-		_, ok = namespace.Minted(at)
+		_, ok = namespace.SyntheticID(at)
 		assert.False(t, ok, "a namespace minting nothing mints nothing")
 		for _, pointer := range []jsontext.Pointer{key, "/components/schemas/Q", at + "/properties/a"} {
 			assert.Equal(t, namespace.ForPointer(pointer), minting.ForPointer(pointer), pointer)
 			assert.Equal(t, namespace.Coordinate(pointer), minting.Coordinate(pointer), pointer)
 		}
-		assert.Equal(t, namespace.Source(), minting.Source())
+		assert.Equal(t, namespace.IsRootDocument(), minting.IsRootDocument())
 	}
-	assert.True(t, ids.DocumentIDNamespace{}.Source())
-	assert.False(t, ids.In("dir/a.yaml").Source())
+	assert.True(t, ids.DocNamespace{}.IsRootDocument())
+	assert.False(t, ids.ForDocument("dir/a.yaml").IsRootDocument())
 }
 
 // TestDeclarationHint_PrefersTheComponentName pins why a hint is not taken from
@@ -437,7 +437,7 @@ func TestNamespaces_DeclareEachOtherDocumentsSpaces(t *testing.T) {
 		ir.IDKindEnumMember: {"anonymous", "anonymous@a.yaml", "anonymous@b~1c.yaml", "composed", "composed@a.yaml", "composed@b~1c.yaml",
 			"openapi", "openapi@a.yaml", "openapi@b~1c.yaml"},
 		ir.IDKindServer: {"default", "openapi", "openapi@a.yaml", "openapi@b~1c.yaml"},
-	}, ids.Namespaces(ids.In("a.yaml"), ids.In("b/c.yaml")).Declaration())
+	}, ids.Namespaces(ids.ForDocument("a.yaml"), ids.ForDocument("b/c.yaml")).Declaration())
 }
 
 // TestServer_NamedWhereDeclared pins a server's ID: the pointer of its Server
@@ -450,12 +450,12 @@ func TestServer_NamedWhereDeclared(t *testing.T) {
 		got  ir.ServerID
 		want ir.ServerID
 	}{
-		{name: "the document's own", got: ids.In("").Server(jsonpointer.Append("", "servers", "0")), want: "server/openapi/servers/0"},
-		{name: "a path item's", got: ids.In("").Server(jsonpointer.Append("", "paths", "/a", "servers", "1")),
+		{name: "the document's own", got: ids.ForDocument("").Server(jsonpointer.Append("", "servers", "0")), want: "server/openapi/servers/0"},
+		{name: "a path item's", got: ids.ForDocument("").Server(jsonpointer.Append("", "paths", "/a", "servers", "1")),
 			want: "server/openapi/paths/~1a/servers/1"},
-		{name: "an operation's", got: ids.In("").Server(jsonpointer.Append("", "paths", "/a", "get", "servers", "0")),
+		{name: "an operation's", got: ids.ForDocument("").Server(jsonpointer.Append("", "paths", "/a", "get", "servers", "0")),
 			want: "server/openapi/paths/~1a/get/servers/0"},
-		{name: "another document's", got: ids.In("b/c.yaml").Server(jsonpointer.Append("", "paths", "/a", "servers", "0")),
+		{name: "another document's", got: ids.ForDocument("b/c.yaml").Server(jsonpointer.Append("", "paths", "/a", "servers", "0")),
 			want: "server/openapi@b~1c.yaml/paths/~1a/servers/0"},
 		{name: "the default", got: ids.DefaultServer(), want: "server/default"},
 	}
@@ -505,11 +505,11 @@ func TestParam_ScopesByOperationNameAndLocation(t *testing.T) {
 // compares it, and every other location's as written.
 func TestSlotOf_ComparesAHeadersNameInAnyCase(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, ids.SlotOf("X-Trace", "header"), ids.SlotOf("x-trace", "header"))
-	assert.Equal(t, ids.ParamSlot{Name: "x-trace", In: "header"}, ids.SlotOf("X-TRACE", "header"))
+	assert.Equal(t, ids.ParamKeyOf("X-Trace", "header"), ids.ParamKeyOf("x-trace", "header"))
+	assert.Equal(t, ids.ParamKey{Name: "x-trace", In: "header"}, ids.ParamKeyOf("X-TRACE", "header"))
 	for _, in := range []string{"query", "path", "cookie", "querystring"} {
-		assert.NotEqual(t, ids.SlotOf("Limit", in), ids.SlotOf("limit", in), in)
-		assert.Equal(t, ids.ParamSlot{Name: "Limit", In: in}, ids.SlotOf("Limit", in), in)
+		assert.NotEqual(t, ids.ParamKeyOf("Limit", in), ids.ParamKeyOf("limit", in), in)
+		assert.Equal(t, ids.ParamKey{Name: "Limit", In: in}, ids.ParamKeyOf("Limit", in), in)
 	}
-	assert.NotEqual(t, ids.SlotOf("a", "header"), ids.SlotOf("a", "query"), "the location still tells two apart")
+	assert.NotEqual(t, ids.ParamKeyOf("a", "header"), ids.ParamKeyOf("a", "query"), "the location still tells two apart")
 }

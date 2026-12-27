@@ -5,8 +5,8 @@ package schema
 
 import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 )
 
@@ -17,7 +17,7 @@ import (
 // conjunct edges or a $ref landing on no schema leaves schema's own type to
 // decide, which takes every bound where it writes none. Where schema writes no
 // bound, nothing asks which kinds take one, and its own type is returned.
-func boundKinds(loweringContext lowering.Ctx, schema *statement.Schema) kindSet {
+func boundKinds(loweringContext schemactx.Context, schema *schemaast.Schema) kindSet {
 	own := declaredInstanceTypes(schema)
 	if !stated(schema) || !writesBound(loweringContext, schema) {
 		return own
@@ -28,13 +28,13 @@ func boundKinds(loweringContext lowering.Ctx, schema *statement.Schema) kindSet 
 // writesBound reports whether schema, or an inline entry of its flattened allOf,
 // writes a value or collection bound: where none does, no reader asks its types.
 // A bound beside an entry's own $ref is that entry's.
-func writesBound(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+func writesBound(loweringContext schemactx.Context, schema *schemaast.Schema) bool {
 	return anyInlineConjunct(loweringContext, schema, declaresBound)
 }
 
 // declaresBound reports whether schema writes a value bound or a collection
 // bound.
-func declaresBound(schema *statement.Schema) bool {
+func declaresBound(schema *schemaast.Schema) bool {
 	return hasAnyKey(schema, valueConstraintKeywords) || hasAnyKey(schema, collectionBoundKeywords)
 }
 
@@ -44,7 +44,7 @@ func declaresBound(schema *statement.Schema) bool {
 // value of another kind. A reader's kinds are those its position admits
 // (boundKinds), within what the position's own schema declares, so that schema
 // leaves them as they are.
-func conjunctTakes(takes kindSet, schema *statement.Schema) kindSet {
+func conjunctTakes(takes kindSet, schema *schemaast.Schema) kindSet {
 	return takes & declaredInstanceTypes(schema)
 }
 

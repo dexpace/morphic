@@ -10,13 +10,13 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
+	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/ir"
 )
 
-// PromoteChoices fills each operation's ParamChoices from the key the policy's
+// Promote fills each operation's ParamChoices from the key the policy's
 // sources of promotion.TargetParamChoices name: an object from a choice's name
 // to its optional flag and its variants, each a list of parameter names. A
 // choice is filled whole or not at all, one written badly leaving the others,
@@ -24,7 +24,7 @@ import (
 // coordinate. Choices and variants are sorted by name, as an object's members
 // keep no order. An operation holding a filled choice is marked; the key stays.
 // promoter is the run's promoter.
-func PromoteChoices(promoter promotion.Promoter, compiledDocumentView *compileddoc.CompiledDocumentView) []ir.Diagnostic {
+func Promote(promoter promotion.Promoter, compiledDocumentView *irindex.Index) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, operation := range compiledDocumentView.Operations {
 		st, written, readDiags := promoter.StatementOf(promotion.TargetParamChoices, operation.Unmodeled)
@@ -39,9 +39,9 @@ func PromoteChoices(promoter promotion.Promoter, compiledDocumentView *compiledd
 				`from each variant's name to a list of parameter names`, "no choice is filled"))
 			continue
 		}
-		readerValue := reader{w: compiledDocumentView, operation: operation, key: st.Source.String()}
+		choiceReader := reader{w: compiledDocumentView, operation: operation, key: st.Source.String()}
 		for _, name := range slices.Sorted(maps.Keys(groups)) {
-			choice, report, ok := readerValue.choice(name, groups[name], at(st.At, name))
+			choice, report, ok := choiceReader.choice(name, groups[name], at(st.At, name))
 			if !ok {
 				diags = append(diags, report)
 				continue
@@ -57,7 +57,7 @@ func PromoteChoices(promoter promotion.Promoter, compiledDocumentView *compiledd
 
 // reader reads the choices one operation's key states.
 type reader struct {
-	w         *compileddoc.CompiledDocumentView
+	w         *irindex.Index
 	operation *ir.Operation
 	key       string
 }
@@ -82,7 +82,7 @@ func (r reader) choice(name string, raw jsontext.Value, where ir.Provenance) (ir
 // readChoice reads the choice name: an object stating a boolean optional and
 // two variants or more, each naming parameters, of which none every request
 // carries sits in some variants only. A variant names only parameters the
-// operation declares one by one (compileddoc.ParamIndex.Named), as
+// operation declares one by one (irindex.ParamIndex.Named), as
 // ir.ParamChoice requires: a sum the document declares is a schema's union,
 // never a choice.
 func (r reader) readChoice(name string, raw jsontext.Value, where ir.Provenance) (ir.ParamChoice, *refusal) {

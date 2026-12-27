@@ -167,7 +167,7 @@ func TestOverlaySuite_ReadsEachDocumentAsItsVersionDoes(t *testing.T) {
 
 					doc, diags := compileText(t, "spec.yaml", srMin,
 						openapi.Options{Overlay: &openapi.Overlay{Path: filepath.Base(file), Data: data, Lax: true}})
-					invalid := byCode(diags, diag.OverlayInvalid)
+					invalid := byCode(diags, diag.InvalidOverlay)
 
 					if skip, skipped := suiteSkips[key]; skipped {
 						assertSkippedDocument(t, key, skip, kind == "fail", invalid)

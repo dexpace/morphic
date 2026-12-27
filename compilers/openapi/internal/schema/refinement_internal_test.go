@@ -19,7 +19,8 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 )
@@ -33,13 +34,13 @@ func TestRecordFlattenedEntryKeeps_KeepsWhatItsFlattenedEntriesWrite(t *testing.
 	lowerer, schema, at := lowererDeclaringS(t)
 	flattenedEntries := []annotation.FlattenedAllOfEntry{{Node: schema, At: at}}
 	beside := StandaloneSchema(&oas3.Schema{})
-	var none annotation.PendingKeeps
+	var none unmodeled.Collector
 	assert.Empty(t, recordFlattenedEntryKeeps(lowerer.Ctx, &none, beside, at, nil), "no flattened entry keeps nothing")
 	assert.True(t, none.Empty())
-	var pendingKeeps annotation.PendingKeeps
+	var pendingKeeps unmodeled.Collector
 	assert.Empty(t, recordFlattenedEntryKeeps(lowerer.Ctx, &pendingKeeps, beside, at, flattenedEntries), "its reports are its pending keeps'")
 	var node ir.Unmodeled
-	assert.NotEmpty(t, SettleOn(lowerer.Ctx, &node, &pendingKeeps, at))
+	assert.NotEmpty(t, ResolveUnmodeled(lowerer.Ctx, &node, &pendingKeeps, at))
 	assert.Contains(t, node, "openapi:readOnly", "the node in hand keeps what its flattened entry writes")
 }
 
@@ -70,7 +71,7 @@ func TestRefinementOf_ReadsASchemaOnce(t *testing.T) {
 	require.NotNil(t, refinement.principal)
 	require.Equal(t, jsontext.Pointer(at+"/allOf/0"), refinement.principal.pointer)
 
-	StatedIn(lowerer, schemaObject).Kinds = &statement.Kinds{Types: []statement.JSONSchemaTypeName{statement.KindObject}}
+	StatedIn(lowerer, schemaObject).Kinds = &schemaast.Kinds{Types: []schemaast.JSONSchemaTypeName{schemaast.KindObject}}
 	_, refined = refinementOf(lowerer.Ctx, StatedIn(lowerer, schemaObject), at)
 	assert.True(t, refined, "the second ask reads what the first read")
 
@@ -137,7 +138,7 @@ func TestLendingEntries_LendsEachEntryOnce(t *testing.T) {
 	got := lendingEntries(lowerer.Ctx, StatedIn(lowerer, componentSchema(t, lowerer, "T")))
 	require.Len(t, got, 1, "only the entry first writing readOnly lends what T does not")
 	assert.Equal(t, jsontext.Pointer("/allOf/2"), got[0].pointer)
-	schemaObject := statement.ParsedAt(got[0].schema).GetSchema()
+	schemaObject := schemaast.ParsedAt(got[0].schema).GetSchema()
 	require.NotNil(t, schemaObject.ReadOnly)
 	assert.True(t, *schemaObject.ReadOnly)
 	assert.Equal(t, "d", schemaObject.GetDescription())
@@ -148,8 +149,8 @@ func TestLendingEntries_LendsEachEntryOnce(t *testing.T) {
 	got = lendingEntries(split.Ctx, StatedIn(split, componentSchema(t, split, "T")))
 	require.Len(t, got, 1, "an entry kept for disagreeing lends only what its conjuncts agree on, marked as lent")
 	assert.Equal(t, jsontext.Pointer("/allOf/1"), got[0].pointer)
-	assert.Empty(t, statement.Parsed(got[0].schema.Schema).GetTitle(), "the title its conjuncts disagree on is not lent")
-	assert.Equal(t, "d", statement.Parsed(got[0].schema.Schema).GetDescription())
+	assert.Empty(t, schemaast.Parsed(got[0].schema.Schema).GetTitle(), "the title its conjuncts disagree on is not lent")
+	assert.Equal(t, "d", schemaast.Parsed(got[0].schema.Schema).GetDescription())
 }
 
 // TestAnnotationsAUseFallsBackTo_ReadsATargetOnce pins that what a schema lends
@@ -231,7 +232,7 @@ func TestRead_AFlattenedEntryCostsItsOwnEntries(t *testing.T) {
 		}
 		lowerer, _ := LoweredFor(t, openapitest.ComponentSpec(src.String()))
 		schemaObject := componentSchema(t, lowerer, "T")
-		site := Use{FlattenedAllOfEntries: positionFlattenedEntries(lowerer.Ctx, StatedIn(lowerer, schemaObject), at, ir.TypeRef{})}.Site(StatedIn(lowerer, schemaObject))
+		site := UseSite{FlattenedAllOfEntries: positionFlattenedEntries(lowerer.Ctx, StatedIn(lowerer, schemaObject), at, ir.TypeRef{})}.Site(StatedIn(lowerer, schemaObject))
 		require.Len(t, site.FlattenedAllOfEntries, flattenedEntryCount)
 		var stats runtime.MemStats
 		least := uint64(math.MaxUint64)
@@ -374,7 +375,7 @@ func TestChooseConjunctToLowerFrom_WalksOnlyTheSetItNarrows(t *testing.T) {
 		conjuncts, _ := chooser.conjuncts(StatedIn(lowerer, schemaObject), allOfEntries(lowerer.Ctx, StatedIn(lowerer, schemaObject), "").entries, false)
 		principal := chooser.chooseConjunctToLowerFrom(conjuncts, []*conjunct{&conjuncts[1]})
 		require.NotNil(t, principal.entry)
-		require.Nil(t, statement.ParsedAt(principal.entry.schema).GetSchema().Ref, "the narrowing is chosen")
+		require.Nil(t, schemaast.ParsedAt(principal.entry.schema).GetSchema().Ref, "the narrowing is chosen")
 		return total
 	}
 	assert.Equal(t, 1, walked(1000, 1))

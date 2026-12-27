@@ -195,7 +195,7 @@ func TestPlacementKept_ADraftsDependenciesBesideAKeyNoDialectDefines(t *testing.
 			"    Alike: {allOf: [{"+draft07+", type: string, dependencies: {a: [z]}}], dependencies: {a: [z]}}\n"+
 			"    Alone: {allOf: [{"+draft07+", type: string, dependencies: {a: [z]}}]}\n"+
 			"    Model: {type: object, allOf: [{"+draft07+", dependencies: {a: [z]}}], dependencies: {b: [z]}}\n"))
-	assert.False(t, openapitest.HasDiag(diags, diag.UnknownKeyEntryAlreadyClaimed), "no value is refused its key")
+	assert.False(t, openapitest.HasDiag(diags, diag.UnmodeledKeyCollision), "no value is refused its key")
 
 	principal := keptOn(t, doc, "Principal")
 	assert.Equal(t, `{"b":["z"]} [out_of_scope]`, principal["openapi:dependencies"])

@@ -10,8 +10,8 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irfacts"
 )
@@ -29,7 +29,7 @@ type members struct {
 	shared map[string]bool
 	// reads is what remains of the declarations settleMembers reads
 	// (maxMemberReads), and cut the first model it read none for.
-	reads budget.Budget
+	reads budget.Counter
 	cut   ir.TypeID
 	// queued says settleMembers is queued, once a run.
 	queued bool
@@ -50,8 +50,8 @@ type members struct {
 }
 
 // membersOf returns the run's record of models with members to settle.
-func membersOf(loweringContext lowering.Ctx) *members {
-	return lowering.Settled(loweringContext, func() *members {
+func membersOf(loweringContext schemactx.Context) *members {
+	return schemactx.FixupStore(loweringContext, func() *members {
 		return &members{byID: map[ir.TypeID]modelFields{}, settled: map[ir.TypeID]bool{},
 			tables: map[ir.TypeID]merge.RedeclaredWireNameTable{}, reads: budget.New(budget.AtMost(maxMemberReads))}
 	})
@@ -62,7 +62,7 @@ func membersOf(loweringContext lowering.Ctx) *members {
 // fields to note a model place what is minted and reported for it.
 func (rec *members) note(fields modelFields) {
 	if !rec.queued {
-		fields.types.QueueSettlementBeforeDeferredOnes(settleMembers{loweringContext: fields.loweringContext})
+		fields.types.QueueFixupFirst(settleMembers{loweringContext: fields.loweringContext})
 		rec.queued = true
 	}
 	if _, ok := rec.byID[fields.model.ID]; !ok {
@@ -83,10 +83,10 @@ func (rec *members) forget(model *ir.Model) {
 // member more than one declaration decides, its own or those its entries bring
 // (merge.ModelPropertyDeclarations.Settle;
 // docs/compilers/openapi.md#allof-redeclared-property). It is a completion
-// (compile.Types.QueueSettlementBeforeDeferredOnes), so it reads every node the
+// (compilerkit.TypeInterner.QueueFixupFirst), so it reads every node the
 // walks built and every other settlement reads what it writes.
 type settleMembers struct {
-	loweringContext lowering.Ctx
+	loweringContext schemactx.Context
 }
 
 // maxMemberRounds bounds the rounds Settle reads the record in. A round
@@ -113,7 +113,7 @@ const maxMemberReads = 1 << 24
 // fold may judge 64 declarations pair by pair, and returns once it is done:
 // the run then assembles no document. What every model composing a member's
 // declarations reports alike is said once after pruning (merge.ReportOnce).
-func (k settleMembers) Settle(ctx context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
+func (k settleMembers) Apply(ctx context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
 	rec := membersOf(k.loweringContext)
 	rec.shared, rec.registry, rec.aliases = sharedNames(registry), registry, aliases
 	sources := k.loweringContext.Sources()
@@ -232,14 +232,14 @@ func (rec *members) settleRound(ctx context.Context, registry ir.TypeRegistry, p
 func (rec *members) settle(registry ir.TypeRegistry, id ir.TypeID, sources []ir.SourceInfo) []ir.Diagnostic {
 	rec.settled[id] = true
 	modelFields := rec.byID[id]
-	diags, table := modelFields.idx.Settle(rec.mergerFor(registry, modelFields, sources), rec.partTables(registry, modelFields.model, nil), rec.shared)
+	diags, table := modelFields.idx.Reconcile(rec.mergerFor(registry, modelFields, sources), rec.partTables(registry, modelFields.model, nil), rec.shared)
 	rec.tables[id] = table
 	rec.cutAt(id)
 	return append(diags, rec.readBefore(modelFields)...)
 }
 
 // settleCycle settles the members of component, a cyclic component of the
-// composition, as one unit (merge.SettleCompositionCycle), through a Merger
+// composition, as one unit (merge.ReconcileCompositionCycle), through a Merger
 // built for its member of least ID, reading the table of each model they
 // compose outside it.
 func (rec *members) settleCycle(ctx context.Context, registry ir.TypeRegistry, component []ir.TypeID, sources []ir.SourceInfo) []ir.Diagnostic {
@@ -255,7 +255,7 @@ func (rec *members) settleCycle(ctx context.Context, registry ir.TypeRegistry, c
 		maps.Copy(tables, rec.partTables(registry, rec.byID[id].model, inComponent))
 	}
 	least := rec.byID[ids[0]]
-	diags, settled := merge.SettleCompositionCycle(ctx, declarations, rec.mergerFor(registry, least, sources), tables, rec.shared)
+	diags, settled := merge.ReconcileCompositionCycle(ctx, declarations, rec.mergerFor(registry, least, sources), tables, rec.shared)
 	maps.Copy(rec.tables, settled)
 	rec.cutAt(least.model.ID)
 	return append(diags, rec.readBefore(least)...)
@@ -273,7 +273,7 @@ func (rec *members) mergerFor(registry ir.TypeRegistry, fields modelFields, sour
 	}
 	trackers := runTrackersOf(fields.loweringContext)
 	return merge.Merger{
-		Reg:             registry,
+		Registry:        registry,
 		IDs:             fields.loweringContext.IDs(),
 		Doc:             fields.loweringContext.Place(),
 		Sources:         sources,
@@ -281,7 +281,7 @@ func (rec *members) mergerFor(registry ir.TypeRegistry, fields modelFields, sour
 		ValueChecker:    rec.valueAdmission,
 		Discarded:       trackers.discarded,
 		DiscardedSites:  &trackers.discardedSites,
-		Walk:            fields,
+		Context:         fields,
 	}
 }
 
@@ -405,7 +405,7 @@ func (rec *members) modelOf(registry ir.TypeRegistry, target ir.TypeID) (ir.Type
 
 // asRegistered returns the table of the model id as registry holds it: for each
 // name more than one model declares, the declaration its flattening takes but
-// from's (merge.TakenOutside), charging what the flattening walks and reads.
+// from's (merge.InheritedPropertyDecl), charging what the flattening walks and reads.
 // It returns none once the reads run out.
 func (rec *members) asRegistered(registry ir.TypeRegistry, id, from ir.TypeID) merge.RedeclaredWireNameTable {
 	if !rec.chargeComposition(registry, id) {
@@ -414,7 +414,7 @@ func (rec *members) asRegistered(registry ir.TypeRegistry, id, from ir.TypeID) m
 	table := merge.RedeclaredWireNameTable{}
 	for _, member := range ir.FlattenedProperties(registry, id).Properties {
 		rec.reads.Spend(1 + len(member.Overridden))
-		if propertyDecl, ok := merge.TakenOutside(member, from); ok && rec.shared[member.Property.WireName] {
+		if propertyDecl, ok := merge.InheritedPropertyDecl(member, from); ok && rec.shared[member.Property.WireName] {
 			table[member.Property.WireName] = rec.declared(propertyDecl)
 		}
 	}

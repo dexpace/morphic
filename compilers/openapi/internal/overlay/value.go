@@ -13,7 +13,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // errPastNodeBudget reports a copy the node budget has no room for, which the
@@ -37,7 +37,7 @@ type position struct {
 // aliases, and drops its anchors, since no alias names the copy.
 func (g *grafter) ownSlot(ctx context.Context, holder *yaml.Node, slot int) (*yaml.Node, error) {
 	raw := holder.Content[slot]
-	node := nodeview.Deref(raw)
+	node := yamltree.Deref(raw)
 	if node == nil {
 		return nil, fmt.Errorf("it reaches the YAML alias at %s, which names nothing", where(raw))
 	}
@@ -63,23 +63,23 @@ func (g *grafter) flatten(ctx context.Context, node *yaml.Node) error {
 	if node.Kind != yaml.MappingNode || !mergesAny(node) {
 		return nil
 	}
-	view := nodeview.New()
+	view := yamltree.New()
 	pairs := view.MappingPairs(node)
 	if view.Exhausted() {
 		return fmt.Errorf("it writes into the mapping at %s, whose `<<` merges run deeper than %d levels",
-			where(node), nodeview.MergeDepthLimit)
+			where(node), yamltree.MergeDepthLimit)
 	}
 	written, keys := map[string]bool{}, mergedKeys(node)
 	var own, brought []*yaml.Node
 	for i := 0; i+1 < len(node.Content); i += 2 {
-		if nodeview.IsMergeKey(node.Content[i]) && !refusedMerge(node.Content[i+1]) {
+		if yamltree.IsMergeKey(node.Content[i]) && !refusedMerge(node.Content[i+1]) {
 			continue
 		}
 		// A key that is no scalar names no member, and a merge reaching what
 		// the source refuses brings in what the copies leave out, so each
 		// stays for the reading that refuses it.
 		own = append(own, node.Content[i], node.Content[i+1])
-		if key, scalar := nodeview.KeyOf(node.Content[i]); scalar {
+		if key, scalar := yamltree.KeyOf(node.Content[i]); scalar {
 			written[key] = true
 		}
 	}
@@ -90,7 +90,7 @@ func (g *grafter) flatten(ctx context.Context, node *yaml.Node) error {
 	}
 	size := 0
 	for _, broughtNode := range brought {
-		size += nodeview.Walk{Nodes: math.MaxInt}.Run(ctx, broughtNode).Visited
+		size += yamltree.Walk{Nodes: math.MaxInt}.Run(ctx, broughtNode).Visited
 	}
 	if ctx.Err() != nil || !g.admit(ctx, size) {
 		return errPastNodeBudget
@@ -103,7 +103,7 @@ func (g *grafter) flatten(ctx context.Context, node *yaml.Node) error {
 }
 
 // refusedMerge reports whether the `<<` value val reaches what the source's
-// format check refuses in a merge (specrules.CheckFormat), which no copy of a
+// format check refuses in a merge (specrules.CheckMappingSyntax), which no copy of a
 // member it brings in carries: a merge naming no mapping, or a key that is no
 // scalar in a mapping a merge brings in, at any depth. Each mapping is read
 // once.
@@ -112,19 +112,19 @@ func refusedMerge(val *yaml.Node) bool {
 	for todo := []*yaml.Node{val}; len(todo) > 0; {
 		node := todo[len(todo)-1]
 		todo = todo[:len(todo)-1]
-		for _, src := range nodeview.MergeSources(node) {
-			if nodeview.NotMapping(src) {
+		for _, src := range yamltree.MergeSources(node) {
+			if yamltree.NotMapping(src) {
 				return true
 			}
-			dereferenced := nodeview.Deref(src)
+			dereferenced := yamltree.Deref(src)
 			if seen[dereferenced] {
 				continue
 			}
 			seen[dereferenced] = true
 			for i := 0; i+1 < len(dereferenced.Content); i += 2 {
-				if nodeview.IsMergeKey(dereferenced.Content[i]) {
+				if yamltree.IsMergeKey(dereferenced.Content[i]) {
 					todo = append(todo, dereferenced.Content[i+1])
-				} else if _, scalar := nodeview.KeyOf(dereferenced.Content[i]); !scalar {
+				} else if _, scalar := yamltree.KeyOf(dereferenced.Content[i]); !scalar {
 					return true
 				}
 			}
@@ -136,7 +136,7 @@ func refusedMerge(val *yaml.Node) bool {
 // mergesAny reports whether the mapping node writes a `<<` merge key.
 func mergesAny(node *yaml.Node) bool {
 	for i := 0; i+1 < len(node.Content); i += 2 {
-		if nodeview.IsMergeKey(node.Content[i]) {
+		if yamltree.IsMergeKey(node.Content[i]) {
 			return true
 		}
 	}
@@ -146,22 +146,22 @@ func mergesAny(node *yaml.Node) bool {
 // mergedKeys returns the key node each member a `<<` of node brings in is
 // written under, by its key and value, read through every mapping its merges
 // reach, each once.
-func mergedKeys(node *yaml.Node) map[nodeview.Pair]*yaml.Node {
-	keys := map[nodeview.Pair]*yaml.Node{}
+func mergedKeys(node *yaml.Node) map[yamltree.Pair]*yaml.Node {
+	keys := map[yamltree.Pair]*yaml.Node{}
 	seen := map[*yaml.Node]bool{node: true}
 	for todo := []*yaml.Node{node}; len(todo) > 0; {
 		current := todo[len(todo)-1]
 		todo = todo[:len(todo)-1]
 		for i := 0; i+1 < len(current.Content); i += 2 {
-			if !nodeview.IsMergeKey(current.Content[i]) {
-				key, _ := nodeview.KeyOf(current.Content[i])
-				if pair := (nodeview.Pair{Key: key, Val: nodeview.Deref(current.Content[i+1])}); keys[pair] == nil {
+			if !yamltree.IsMergeKey(current.Content[i]) {
+				key, _ := yamltree.KeyOf(current.Content[i])
+				if pair := (yamltree.Pair{Key: key, Val: yamltree.Deref(current.Content[i+1])}); keys[pair] == nil {
 					keys[pair] = current.Content[i]
 				}
 				continue
 			}
-			for _, src := range nodeview.MergeSources(current.Content[i+1]) {
-				if otherNode := nodeview.Deref(src); otherNode != nil && otherNode.Kind == yaml.MappingNode && !seen[otherNode] {
+			for _, src := range yamltree.MergeSources(current.Content[i+1]) {
+				if otherNode := yamltree.Deref(src); otherNode != nil && otherNode.Kind == yaml.MappingNode && !seen[otherNode] {
 					seen[otherNode] = true
 					todo = append(todo, otherNode)
 				}
@@ -179,7 +179,7 @@ func mergedKeys(node *yaml.Node) map[nodeview.Pair]*yaml.Node {
 // another position than node's, an alias's or a merge's, is recorded as one,
 // since the source does not write it where it is.
 func (g *grafter) copyContent(ctx context.Context, node *yaml.Node, moved bool) (*yaml.Node, error) {
-	size := nodeview.Walk{Nodes: math.MaxInt}.Run(ctx, node)
+	size := yamltree.Walk{Nodes: math.MaxInt}.Run(ctx, node)
 	if size.Cut || !g.admit(ctx, size.Visited) {
 		return nil, errPastNodeBudget
 	}
@@ -191,15 +191,15 @@ func (g *grafter) copyTree(node *yaml.Node, moved bool) *yaml.Node {
 	type pair struct{ from, to *yaml.Node }
 	root := g.copyNode(node, moved)
 	for stack := []pair{{node, root}}; len(stack) > 0; {
-		pairValue := stack[len(stack)-1]
+		current := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		if len(pairValue.from.Content) == 0 {
+		if len(current.from.Content) == 0 {
 			continue
 		}
-		pairValue.to.Content = make([]*yaml.Node, len(pairValue.from.Content))
-		for i, child := range pairValue.from.Content {
-			pairValue.to.Content[i] = g.copyNode(child, moved)
-			stack = append(stack, pair{child, pairValue.to.Content[i]})
+		current.to.Content = make([]*yaml.Node, len(current.from.Content))
+		for i, child := range current.from.Content {
+			current.to.Content[i] = g.copyNode(child, moved)
+			stack = append(stack, pair{child, current.to.Content[i]})
 		}
 	}
 	return root
@@ -243,11 +243,11 @@ func (g *grafter) measure(ctx context.Context) {
 // reports whether ctx let the walk finish.
 func aliasCounts(ctx context.Context, root *yaml.Node) (map[*yaml.Node]int, bool) {
 	named := map[*yaml.Node]int{}
-	out := nodeview.Walk{Nodes: math.MaxInt, Visit: func(node *yaml.Node, _ int) nodeview.Step {
+	out := yamltree.Walk{Nodes: math.MaxInt, Visit: func(node *yaml.Node, _ int) yamltree.Step {
 		if node.Kind == yaml.AliasNode && node.Alias != nil {
 			named[node.Alias]++
 		}
-		return nodeview.Descend
-	}}.Run(ctx, nodeview.DocumentRoot(root))
+		return yamltree.Descend
+	}}.Run(ctx, yamltree.DocumentRoot(root))
 	return named, !out.Cut
 }

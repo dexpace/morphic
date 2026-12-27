@@ -25,7 +25,7 @@ const valuesSource = head + `paths:
 // appliedRead is applied with the source read as the compiler reads one, so a
 // plain date is a string and 0x10 the number 16, where applied's source is
 // decoded by the YAML library, which tags a date as a timestamp.
-func appliedRead(t *testing.T, src, ov string, lax bool) (overlay.Origin, []string, []string) {
+func appliedRead(t *testing.T, src, ov string, lax bool) (overlay.ApplyResult, []string, []string) {
 	t.Helper()
 	root := overlayDoc(t, src)
 	origin, diags := overlay.Apply(t.Context(), overlayIndex, root, overlayDoc(t, ov),
@@ -125,7 +125,7 @@ func TestApply_RefusesATargetRFC9535DoesNotReadAndSaysWhere(t *testing.T) {
 				origin, root, diags := applied(t, head, ov, lax)
 
 				assert.False(t, origin.Applied())
-				sameCodes(t, []string{"error " + diag.OverlayInvalid}, diags)
+				sameCodes(t, []string{"error " + diag.InvalidOverlay}, diags)
 				assert.Equal(t, "/actions/0", string(diags[0].Provenance.Pointer), "lax=%v", lax)
 				assert.Contains(t, diags[0].Message, fmt.Sprintf("its target does not read as an RFC 9535 query at offset %d: ", tc.offset))
 				assert.Contains(t, diags[0].Message, tc.says)

@@ -542,7 +542,7 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/validation/validation-type-mismatch",
+      "code": "openapi/validation/type-mismatch",
       "message": "Security Scheme Object field \"description\" must be a string in OpenAPI 3.1 (Security Scheme Object); it is null, which is read as the field left out",
       "provenance": {
         "source": 0,

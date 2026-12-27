@@ -12,8 +12,8 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -26,13 +26,13 @@ const maxCatchAllSummaryNames = 32
 // composedMembers is what the conjuncts of a composition declare of members:
 // each member's declarations by name, and the names they require.
 type composedMembers struct {
-	declared map[string][]*statement.Statement
+	declared map[string][]*schemaast.NormalizedSchema
 	required map[string]bool
 }
 
 // newComposedMembers returns a set declaring and requiring no member.
 func newComposedMembers() composedMembers {
-	return composedMembers{declared: map[string][]*statement.Statement{}, required: map[string]bool{}}
+	return composedMembers{declared: map[string][]*schemaast.NormalizedSchema{}, required: map[string]bool{}}
 }
 
 // memberSummary is the bounded per-schema summary of declared and required
@@ -47,18 +47,18 @@ type memberSummary struct {
 
 // memberSummaryIndex holds settled memberSummaries for one compilation run.
 type memberSummaryIndex struct {
-	of    map[*statement.Schema]memberSummary
-	walks componentWalkPool[*statement.Schema]
+	of    map[*schemaast.Schema]memberSummary
+	walks componentWalkPool[*schemaast.Schema]
 }
 
 // memberSummaryIndexOf returns the run's memberSummaryIndex.
-func memberSummaryIndexOf(loweringContext lowering.Ctx) *memberSummaryIndex {
+func memberSummaryIndexOf(loweringContext schemactx.Context) *memberSummaryIndex {
 	return &schemaRunStoresOf(loweringContext).memberSummaries
 }
 
 // memberSummaryOf returns the bounded composition member summary for schema,
 // computing each reachable schema once per run in component order.
-func memberSummaryOf(loweringContext lowering.Ctx, schema *statement.Schema) memberSummary {
+func memberSummaryOf(loweringContext schemactx.Context, schema *schemaast.Schema) memberSummary {
 	if !stated(schema) {
 		return memberSummary{}
 	}
@@ -66,15 +66,15 @@ func memberSummaryOf(loweringContext lowering.Ctx, schema *statement.Schema) mem
 	if summary, settled := index.of[schema]; settled {
 		return summary
 	}
-	edges := map[*statement.Schema][]*statement.Schema{}
+	edges := map[*schemaast.Schema][]*schemaast.Schema{}
 	walkComponentsIn(&index.walks, schema,
-		func(from *statement.Schema) []*statement.Schema {
+		func(from *schemaast.Schema) []*schemaast.Schema {
 			next := compositionChildSchemas(loweringContext, from)
 			edges[from] = next
 			return next
 		},
-		func(next *statement.Schema) bool { _, settled := index.of[next]; return settled },
-		func(component closedComponent[*statement.Schema]) {
+		func(next *schemaast.Schema) bool { _, settled := index.of[next]; return settled },
+		func(component closedComponent[*schemaast.Schema]) {
 			summary := summarizeComponent(component.members, edges, index.of)
 			for _, member := range component.members {
 				index.of[member] = summary
@@ -87,15 +87,15 @@ func memberSummaryOf(loweringContext lowering.Ctx, schema *statement.Schema) mem
 // compositionChildSchemas returns the stated schemas that schema composes: its
 // direct $ref target, or each stated entry of its flattened allOf (resolved
 // through $ref when an entry writes one).
-func compositionChildSchemas(loweringContext lowering.Ctx, schema *statement.Schema) []*statement.Schema {
+func compositionChildSchemas(loweringContext schemactx.Context, schema *schemaast.Schema) []*schemaast.Schema {
 	schemaStatement := loweringContext.Statements().Read(schema)
 	if schemaStatement.Ref != nil {
 		if target, _ := declaredOf(loweringContext, schemaStatement); target != nil && stated(target.Schema) {
-			return []*statement.Schema{target.Schema}
+			return []*schemaast.Schema{target.Schema}
 		}
 		return nil
 	}
-	var out []*statement.Schema
+	var out []*schemaast.Schema
 	for _, entry := range schemaStatement.Entries {
 		if !stated(entry.Schema) {
 			continue
@@ -113,8 +113,8 @@ func compositionChildSchemas(loweringContext lowering.Ctx, schema *statement.Sch
 
 // summarizeComponent combines own and already-settled child declared/required
 // names for a strongly connected component, capped at maxCatchAllSummaryNames.
-func summarizeComponent(members []*statement.Schema, edges map[*statement.Schema][]*statement.Schema,
-	settled map[*statement.Schema]memberSummary,
+func summarizeComponent(members []*schemaast.Schema, edges map[*schemaast.Schema][]*schemaast.Schema,
+	settled map[*schemaast.Schema]memberSummary,
 ) memberSummary {
 	var declared, required []string
 	var moreDeclared, moreRequired bool
@@ -155,8 +155,8 @@ func boundSortedNames(names []string, overflow bool) ([]string, bool) {
 // add records what schemaStatement declares and requires, through its flattened
 // allOf and each $ref it or an entry writes, each schema read once (seen): the
 // set of schemas a document holds bounds the walk.
-func (m composedMembers) add(loweringContext lowering.Ctx, schemaStatement *statement.Statement, seen map[*statement.Schema]bool) {
-	stack := []*statement.Statement{schemaStatement}
+func (m composedMembers) add(loweringContext schemactx.Context, schemaStatement *schemaast.NormalizedSchema, seen map[*schemaast.Schema]bool) {
+	stack := []*schemaast.NormalizedSchema{schemaStatement}
 	for len(stack) > 0 {
 		next := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
@@ -179,7 +179,7 @@ func (m composedMembers) add(loweringContext lowering.Ctx, schemaStatement *stat
 }
 
 // addOwn records the members schema's own object declares and requires.
-func (m composedMembers) addOwn(loweringContext lowering.Ctx, schema *statement.Schema) {
+func (m composedMembers) addOwn(loweringContext schemactx.Context, schema *schemaast.Schema) {
 	for _, property := range schema.ObjectKeywords().Properties {
 		m.declared[property.Name] = append(m.declared[property.Name], loweringContext.Statements().Subschema(property))
 	}
@@ -191,9 +191,9 @@ func (m composedMembers) addOwn(loweringContext lowering.Ctx, schema *statement.
 // membersOfConjunction is what the composition of schema declares and
 // requires, every conjunct outside its unions: schema's own object, each entry
 // of its flattened allOf and what each $ref among them names.
-func membersOfConjunction(loweringContext lowering.Ctx, schema *statement.Schema) composedMembers {
+func membersOfConjunction(loweringContext schemactx.Context, schema *schemaast.Schema) composedMembers {
 	out := newComposedMembers()
-	seen := map[*statement.Schema]bool{}
+	seen := map[*schemaast.Schema]bool{}
 	out.addOwn(loweringContext, schema)
 	seen[schema] = true
 	for _, entry := range loweringContext.Statements().Read(schema).Entries {
@@ -217,7 +217,7 @@ type catchAllScope struct {
 // every member its properties and patternProperties leave (JSON Schema 2020-12
 // §10.3.2.3), refusing a required one where it is false, or where the member's
 // declarations share no kind with what it admits.
-func catchAllScopeOf(loweringContext lowering.Ctx, catchAll catchAllSource, members composedMembers) catchAllScope {
+func catchAllScopeOf(loweringContext schemactx.Context, catchAll catchAllSource, members composedMembers) catchAllScope {
 	object := catchAll.schema.ObjectKeywords()
 	own := ownPropertyNames(object.Properties)
 	cache := patternCacheOf(loweringContext)
@@ -233,7 +233,7 @@ func catchAllScopeOf(loweringContext lowering.Ctx, catchAll catchAllSource, memb
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(members.required)) {
-		if _, declared := members.declared[name]; !declared && !own[name] && additionalProperties.Truth.ReadsFalse() &&
+		if _, declared := members.declared[name]; !declared && !own[name] && additionalProperties.Form.IsFalseSchema() &&
 			!patternMayMatch(cache, object.PatternProperties, name) {
 			out.rejected = append(out.rejected, name)
 		}
@@ -245,9 +245,9 @@ func catchAllScopeOf(loweringContext lowering.Ctx, catchAll catchAllSource, memb
 // bounded memberSummary when additionalProperties is false and no
 // patternProperties are written, returning false when own hides too many
 // summary entries and a full walk is needed.
-func closedCatchAllScopeFromSummary(loweringContext lowering.Ctx, catchAll catchAllSource, schema *statement.Schema) (catchAllScope, bool) {
+func closedCatchAllScopeFromSummary(loweringContext schemactx.Context, catchAll catchAllSource, schema *schemaast.Schema) (catchAllScope, bool) {
 	object := catchAll.schema.ObjectKeywords()
-	if !loweringContext.Statements().Subschema(object.AdditionalProperties).Truth.ReadsFalse() || len(object.PatternProperties) > 0 {
+	if !loweringContext.Statements().Subschema(object.AdditionalProperties).Form.IsFalseSchema() || len(object.PatternProperties) > 0 {
 		return catchAllScope{}, false
 	}
 	own := ownPropertyNames(object.Properties)
@@ -266,7 +266,7 @@ func closedCatchAllScopeFromSummary(loweringContext lowering.Ctx, catchAll catch
 }
 
 // ownPropertyNames returns the wire names properties declares.
-func ownPropertyNames(properties []statement.Subschema) map[string]bool {
+func ownPropertyNames(properties []schemaast.Subschema) map[string]bool {
 	out := make(map[string]bool, len(properties))
 	for _, property := range properties {
 		out[property.Name] = true
@@ -287,15 +287,15 @@ func filterNotOwn(list []string, own map[string]bool) []string {
 
 // rejects reports whether additionalProperties refuses a member whose
 // declarations are decls.
-func rejects(loweringContext lowering.Ctx, additionalProperties *statement.Statement, decls []*statement.Statement) bool {
-	if additionalProperties.Truth.ReadsFalse() {
+func rejects(loweringContext schemactx.Context, additionalProperties *schemaast.NormalizedSchema, decls []*schemaast.NormalizedSchema) bool {
+	if additionalProperties.Form.IsFalseSchema() {
 		return true
 	}
-	if additionalProperties.Truth != statement.Stated {
+	if additionalProperties.Form != schemaast.FormObject {
 		return false
 	}
 	admits, _ := lowersTo(loweringContext, additionalProperties)
-	return slices.ContainsFunc(decls, func(decl *statement.Statement) bool {
+	return slices.ContainsFunc(decls, func(decl *schemaast.NormalizedSchema) bool {
 		kinds, inferred := lowersTo(loweringContext, decl)
 		return !inferred && kinds&admits == 0
 	})
@@ -304,16 +304,16 @@ func rejects(loweringContext lowering.Ctx, additionalProperties *statement.State
 // patternMayMatch reports whether any pattern of patternProperties admits name
 // or cannot be proved to reject it (MatchValid or MatchUnknown, e.g. ECMA
 // lookaheads or over-budget patterns), evaluated through cache.
-func patternMayMatch(cache *ir.PatternCache, patternProperties []statement.Subschema, name string) bool {
-	return slices.ContainsFunc(patternProperties, func(sub statement.Subschema) bool {
+func patternMayMatch(cache *ir.PatternCache, patternProperties []schemaast.Subschema, name string) bool {
+	return slices.ContainsFunc(patternProperties, func(sub schemaast.Subschema) bool {
 		return cache.Match(sub.Name, name) != ir.MatchInvalid
 	})
 }
 
 // patternMatches reports whether any pattern of patternProperties definitely
 // matches name (MatchValid), evaluated through cache.
-func patternMatches(cache *ir.PatternCache, patternProperties []statement.Subschema, name string) bool {
-	return slices.ContainsFunc(patternProperties, func(sub statement.Subschema) bool {
+func patternMatches(cache *ir.PatternCache, patternProperties []schemaast.Subschema, name string) bool {
+	return slices.ContainsFunc(patternProperties, func(sub schemaast.Subschema) bool {
 		return cache.Match(sub.Name, name) == ir.MatchValid
 	})
 }
@@ -337,7 +337,7 @@ func namedCatchAllMembers(names []string, overflow bool) string {
 // (docs/compilers/openapi.md#additional-properties): the model is the closed
 // subtype its author means. readMembers is asked only where catchAll reads
 // members, as it reads the whole composition below the model.
-func diagCatchAllScope(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, catchAll catchAllSource, readMembers composedMembersReader) []ir.Diagnostic {
+func diagCatchAllScope(loweringContext schemactx.Context, unmodeled *ir.Unmodeled, catchAll catchAllSource, readMembers composedMembersReader) []ir.Diagnostic {
 	return diagCatchAllScopeFor(loweringContext, unmodeled, catchAll, nil, readMembers)
 }
 
@@ -356,7 +356,7 @@ func memoizedMembersReader(readMembers composedMembersReader) composedMembersRea
 
 // diagCatchAllScopeFor is diagCatchAllScope using schema's bounded
 // memberSummary when available so closed hierarchies avoid O(n^2) walks.
-func diagCatchAllScopeFor(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, catchAll catchAllSource, schema *statement.Schema,
+func diagCatchAllScopeFor(loweringContext schemactx.Context, unmodeled *ir.Unmodeled, catchAll catchAllSource, schema *schemaast.Schema,
 	readMembers composedMembersReader,
 ) []ir.Diagnostic {
 	if !readsMembers(loweringContext, catchAll) {
@@ -388,7 +388,7 @@ func diagCatchAllScopeFor(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled,
 
 // readsMembers reports whether catchAll writes a catch-all keyword reading the
 // members its model holds.
-func readsMembers(loweringContext lowering.Ctx, catchAll catchAllSource) bool {
+func readsMembers(loweringContext schemactx.Context, catchAll catchAllSource) bool {
 	if catchAll.schema == nil {
 		return false
 	}
@@ -398,13 +398,13 @@ func readsMembers(loweringContext lowering.Ctx, catchAll catchAllSource) bool {
 
 // additionalPropertiesRejects reports whether additionalProperties may refuse a
 // member: true and a schema saying nothing of an instance refuse none.
-func additionalPropertiesRejects(additionalProperties *statement.Statement) bool {
-	return additionalProperties.Truth.ReadsFalse() || additionalProperties.Truth == statement.Stated && !additionalProperties.WritesOnlyIdentifierAndMetaKeywords()
+func additionalPropertiesRejects(additionalProperties *schemaast.NormalizedSchema) bool {
+	return additionalProperties.Form.IsFalseSchema() || additionalProperties.Form == schemaast.FormObject && !additionalProperties.WritesOnlyIdentifierAndMetaKeywords()
 }
 
 // patternMatched returns, sorted, the members of members and schema's own
 // properties that a pattern of schema's patternProperties definitely matches.
-func patternMatched(loweringContext lowering.Ctx, schema *statement.Schema, members composedMembers) []string {
+func patternMatched(loweringContext schemactx.Context, schema *schemaast.Schema, members composedMembers) []string {
 	patterns := schema.ObjectKeywords().PatternProperties
 	cache := patternCacheOf(loweringContext)
 	names := slices.Collect(maps.Keys(members.declared))
@@ -423,7 +423,7 @@ func patternMatched(loweringContext lowering.Ctx, schema *statement.Schema, memb
 // keepCatchAllKeyword keeps keyword, written by catchAll, verbatim on unmodeled
 // where scope names a member it reads beside its own object's, and reports it
 // once at the keyword.
-func keepCatchAllKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, catchAll catchAllSource, keyword string, scope catchAllScope,
+func keepCatchAllKeyword(loweringContext schemactx.Context, unmodeled *ir.Unmodeled, catchAll catchAllSource, keyword string, scope catchAllScope,
 ) []ir.Diagnostic {
 	if len(scope.appliesTo) == 0 && len(scope.rejected) == 0 {
 		return nil
@@ -445,7 +445,7 @@ func keepCatchAllKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, 
 // pointer, draws where a model a $ref entry brings is closed by its own
 // additionalProperties and declares no member another conjunct requires: no
 // instance satisfies the two (docs/compilers/openapi.md#additional-properties).
-func diagClosedTargets(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, entries []allOfEntry) []ir.Diagnostic {
+func diagClosedTargets(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer, entries []allOfEntry) []ir.Diagnostic {
 	required := map[string]bool{}
 	for _, name := range schema.ObjectKeywords().Required {
 		required[name] = true
@@ -463,7 +463,7 @@ func diagClosedTargets(loweringContext lowering.Ctx, schema *statement.Schema, p
 	sortedRequired := slices.Sorted(maps.Keys(required))
 	for _, entry := range entries {
 		target, _ := declaredOf(loweringContext, entry.schema)
-		if target == nil || !stated(target.Schema) || !loweringContext.Statements().Subschema(target.ObjectKeywords().AdditionalProperties).Truth.ReadsFalse() {
+		if target == nil || !stated(target.Schema) || !loweringContext.Statements().Subschema(target.ObjectKeywords().AdditionalProperties).Form.IsFalseSchema() {
 			continue
 		}
 		if refused := refusedByClosedTarget(loweringContext, target, sortedRequired); len(refused) > 0 {
@@ -480,7 +480,7 @@ func diagClosedTargets(loweringContext lowering.Ctx, schema *statement.Schema, p
 // refusedByClosedTarget returns the sorted names of sortedRequired that target,
 // a schema declaring additionalProperties: false, does not declare, consulting
 // target's bounded memberSummary first.
-func refusedByClosedTarget(loweringContext lowering.Ctx, target *statement.Statement, sortedRequired []string) []string {
+func refusedByClosedTarget(loweringContext schemactx.Context, target *schemaast.NormalizedSchema, sortedRequired []string) []string {
 	summary := memberSummaryOf(loweringContext, target.Schema)
 	var full composedMembers
 	loaded := false
@@ -493,7 +493,7 @@ func refusedByClosedTarget(loweringContext lowering.Ctx, target *statement.State
 		}
 		if !loaded {
 			full = newComposedMembers()
-			full.add(loweringContext, target, map[*statement.Schema]bool{})
+			full.add(loweringContext, target, map[*schemaast.Schema]bool{})
 			loaded = true
 		}
 		_, declared := full.declared[name]

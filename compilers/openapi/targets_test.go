@@ -35,7 +35,7 @@ func TestAttachUnmodeledTargets_MatchesEveryEntryForm(t *testing.T) {
 	// Fast paths: nil landings and landings naming no live type return true.
 	doc := &ir.Document{Types: ir.TypeRegistry{rootModelID: rootModel()}}
 	assert.True(t, openapi.AttachUnmodeledTargets(t.Context(), doc, nil))
-	assert.True(t, openapi.AttachUnmodeledTargets(t.Context(), doc, map[schema.LandingSite][]schema.Landing{
+	assert.True(t, openapi.AttachUnmodeledTargets(t.Context(), doc, map[schema.UnmodeledTargetSite][]schema.UnmodeledTarget{
 		{Source: 0, Pointer: "/components/schemas/Root/not"}: {{ID: deadID, Path: "/$ref", Ref: "#/dead"}},
 	}))
 
@@ -99,7 +99,7 @@ func TestAttachUnmodeledTargets_MatchesEveryEntryForm(t *testing.T) {
 		},
 	}
 
-	landings := map[schema.LandingSite][]schema.Landing{
+	landings := map[schema.UnmodeledTargetSite][]schema.UnmodeledTarget{
 		{Source: 0, Pointer: "/components/schemas/Root/allOf/0"}:                    {{ID: subID, Path: "/$ref", Ref: "#/sub"}},
 		{Source: 0, Pointer: "/components/schemas/Root/allOf/0/not"}:                {{ID: subID, Path: "/$ref", Ref: "#/sub"}},
 		{Source: 0, Pointer: "/components/schemas/Root/allOf/0/allOf/1/if"}:         {{ID: subID, Path: "/$ref", Ref: "#/sub"}},
@@ -165,7 +165,7 @@ func TestSeedDiscardedLandings_SeedsDroppedProvenances(t *testing.T) {
 		liveOther    ir.TypeID = "type/anonymous/live-other"
 		liveSrc      ir.TypeID = "type/anonymous/live-src"
 	)
-	landings := map[schema.LandingSite][]schema.Landing{
+	landings := map[schema.UnmodeledTargetSite][]schema.UnmodeledTarget{
 		{Source: 0, Pointer: "/components/schemas/A/not"}:        {{ID: droppedExact, Path: "/$ref", Ref: "#/a"}},
 		{Source: 0, Pointer: "/components/headers/H/schema/not"}: {{ID: droppedChild, Path: "/$ref", Ref: "#/b"}},
 		{Source: 0, Pointer: "/components/schemas/Live/not"}:     {{ID: liveOther, Path: "/$ref", Ref: "#/c"}},

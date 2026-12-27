@@ -51,7 +51,7 @@ func TestCompile_AParserPanicIsADiagnostic(t *testing.T) {
 	require.NoError(t, err, "a malformed spec is a spec problem, not a Go error")
 	assert.NotNil(t, doc)
 	assert.Zero(t, countCode(diags, diag.Validation, "/components/responses/000"), "no build failed: %+v", diags)
-	assert.Equal(t, 1, countCode(diags, diag.Validation+"/validation-type-mismatch", "/B/$ref"), "%+v", diags)
+	assert.Equal(t, 1, countCode(diags, diag.Validation+"/type-mismatch", "/B/$ref"), "%+v", diags)
 }
 
 // TestCompile_AResolutionFailureIsReportedOnceAtItsRef pins the once-per-site
@@ -287,7 +287,7 @@ func TestCompile_AReferenceObjectToANonObjectIsReportedOnce(t *testing.T) {
 			"x-lib: {P: {name: q, in: nowhere, schema: {type: string}}}\n")
 
 		require.Len(t, diags, 1, "%+v", diags)
-		assert.Equal(t, diag.Validation+"/validation-allowed-values", diags[0].Code)
+		assert.Equal(t, diag.Validation+"/allowed-values", diags[0].Code)
 		assert.Equal(t, ir.SeverityError, diags[0].Severity)
 		assert.Equal(t, jsontext.Pointer("/x-lib/P/in"), diags[0].Provenance.Pointer, "at the node it is about")
 		assert.False(t, openapitest.HasDiag(diags, diag.UnresolvedRef), "the $ref resolved to an object")
@@ -300,7 +300,7 @@ func TestCompile_AReferenceObjectToANonObjectIsReportedOnce(t *testing.T) {
 		diags := compileBesideExpectingErrors(t, "x-lib: {P: {name: q, in: nowhere, schema: {type: string}}}\n", root)
 
 		require.Len(t, diags, 1, "%+v", diags)
-		assert.Equal(t, diag.Validation+"/validation-allowed-values", diags[0].Code)
+		assert.Equal(t, diag.Validation+"/allowed-values", diags[0].Code)
 		assert.Equal(t, 1, diags[0].Provenance.Source, "in the entry for the document that writes it")
 		assert.Equal(t, jsontext.Pointer("/x-lib/P/in"), diags[0].Provenance.Pointer, "at the node it is about")
 	})
@@ -358,7 +358,7 @@ func TestCompile_AFindingInAnExternalDocumentKeepsItsRule(t *testing.T) {
 
 	var found []ir.Diagnostic
 	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.Validation+"/validation-required-field" {
+		if diagnostic.Code == diag.Validation+"/required-field" {
 			found = append(found, diagnostic)
 		}
 	}
@@ -413,7 +413,7 @@ func TestCompile_OneFileUnderTwoNamesIsOneDocument(t *testing.T) {
 	absolute, _ := compileAt(filepath.Join(dir, "root.yaml"))
 
 	assert.Len(t, relative.Sources, 2, "the spec and the one file it reads")
-	typeID := ids.In("inner/real.yaml").NamedType("/components/schemas/S")
+	typeID := ids.ForDocument("inner/real.yaml").NamedType("/components/schemas/S")
 	for _, name := range []string{"A", "B"} {
 		assert.Equal(t, typeID, useTarget(t, relative, name), "%s names the one S", name)
 	}
@@ -466,7 +466,7 @@ func TestCompile_ByDefaultOnlyARelativeReferenceIsFollowed(t *testing.T) {
 		"/components/schemas/Abs: the $ref names it by an absolute path, which a read follows only when external references are allowed",
 		"/components/schemas/URI: it is named by a file URI, which a read follows only when external references are allowed",
 	}, reasons)
-	assert.Contains(t, types, ids.In("inner/real.yaml").AnonymousType("/X"), "the relative $ref is followed")
+	assert.Contains(t, types, ids.ForDocument("inner/real.yaml").AnonymousType("/X"), "the relative $ref is followed")
 	for _, run := range []struct{ cwd, path string }{
 		{link, "root.yaml"}, {dir, filepath.Join(dir, "root.yaml")}, {link, filepath.Join(link, "root.yaml")},
 	} {
@@ -528,7 +528,7 @@ func TestCompile_AnUnusableDocumentIsReportedAlikeOnEitherRoute(t *testing.T) {
 // as a path against it. A file whose name holds a colon, written
 // "./foo:b.yaml", is read, the spec named relatively too, where the parser
 // library's path join would make it that same "foo:b.yaml"
-// (componentlookup.Locate keeps the "./"). Both routes word the refusal alike.
+// (docpath.Locate keeps the "./"). Both routes word the refusal alike.
 func TestCompile_AURLNoReaderReadsIsRefusedUnread(t *testing.T) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
@@ -565,7 +565,7 @@ func TestCompile_AURLNoReaderReadsIsRefusedUnread(t *testing.T) {
 				"%s from %s, external references allowed: %v", run.spec, run.cwd, allow)
 			require.Len(t, doc.Sources, 2, "%s from %s, external references allowed: %v", run.spec, run.cwd, allow)
 			assert.Equal(t, "foo:b.yaml", filepath.Base(doc.Sources[1].Path), "the file the dot segment names")
-			assert.Contains(t, doc.Types, ids.In("foo:b.yaml").AnonymousType("/B"), "the dot-segment $ref is followed")
+			assert.Contains(t, doc.Types, ids.ForDocument("foo:b.yaml").AnonymousType("/B"), "the dot-segment $ref is followed")
 		}
 	}
 }
@@ -581,7 +581,7 @@ func TestCompile_ARefAnIDAnswersIsNeverRefusedUnread(t *testing.T) {
 		"        other: {$ref: 'urn:example:none'}\n    Kind: {$id: 'urn:example:kind', type: string}\n")
 	path := filepath.Join(t.TempDir(), "root.yaml")
 	component := func(name string) ir.TypeID {
-		return ids.DocumentIDNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", name))
+		return ids.DocNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", name))
 	}
 	for _, allow := range []bool{false, true} {
 		doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: root}},
@@ -630,12 +630,12 @@ func TestCompile_ARelativeRefUnderAnIDReadsWhereTheIDPlacesIt(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, doc)
 
-		pet, ok := doc.Types[ids.DocumentIDNamespace{}.ForPointer("/components/schemas/Pet")].(*ir.Model)
+		pet, ok := doc.Types[ids.DocNamespace{}.ForPointer("/components/schemas/Pet")].(*ir.Model)
 		require.True(t, ok, "Pet is a Model")
 		tag, ok := propertyByWire(pet, "tag")
 		require.True(t, ok, "Pet declares tag")
-		assert.Equal(t, ids.In("schemas/tag.json").AnonymousType("/T"), tag.Type.Target, "external references allowed: %v", allow)
-		for _, beside := range []ir.TypeID{ids.In("tag.json").AnonymousType("/T"), ids.In("b.yaml").AnonymousType("/B")} {
+		assert.Equal(t, ids.ForDocument("schemas/tag.json").AnonymousType("/T"), tag.Type.Target, "external references allowed: %v", allow)
+		for _, beside := range []ir.TypeID{ids.ForDocument("tag.json").AnonymousType("/T"), ids.ForDocument("b.yaml").AnonymousType("/B")} {
 			assert.NotContains(t, doc.Types, beside, "the file beside the source is never read")
 		}
 		unresolved := openapitest.HasDiagCodeAt(diags, diag.UnresolvedRef, "/components/schemas/S/properties/b")
@@ -694,10 +694,10 @@ func TestCompile_ByDefaultEachReferenceIsJudgedByItsOwnSpelling(t *testing.T) {
 			slices.Sort(got)
 			assert.Equal(t, []string{"abs.yaml#/Y: " + refused, "root.yaml#/paths/~1x/get/parameters/0: " + refused}, got,
 				"%v as %s", order, path)
-			scalar, ok := doc.Types[ids.In("rel.yaml").AnonymousType("/W")].(*ir.Scalar)
+			scalar, ok := doc.Types[ids.ForDocument("rel.yaml").AnonymousType("/W")].(*ir.Scalar)
 			require.True(t, ok, "%v as %s", order, path)
 			require.NotNil(t, scalar.Base)
-			assert.Equal(t, ids.In("b.yaml").AnonymousType("/B"), scalar.Base.Target, "the relative $ref is followed")
+			assert.Equal(t, ids.ForDocument("b.yaml").AnonymousType("/B"), scalar.Base.Target, "the relative $ref is followed")
 			types = append(types, doc.Types)
 		}
 		assert.Empty(t, cmp.Diff(types[0], types[1]), "%v: the IDs do not depend on how the spec was named", order)
@@ -741,7 +741,7 @@ func TestCompile_AnAbsolutePathInANetworkDocumentNamesItsHost(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 	assert.Empty(t, diags)
-	pet := ids.In(srv.URL + "/schemas/pet.yaml").AnonymousType("/Pet")
+	pet := ids.ForDocument(srv.URL + "/schemas/pet.yaml").AnonymousType("/Pet")
 	assert.Contains(t, doc.Types, pet, "the schema the absolute path names, read from the host")
 	operations := doc.Services[0].Groups[0].Operations
 	require.Len(t, operations, 1)
@@ -1101,8 +1101,8 @@ func TestCompile_AFileNamedLikeAURLIsReadAsAFile(t *testing.T) {
 			require.NotNil(t, doc)
 
 			assert.Empty(t, diags, "located at %q, external references allowed: %v", location, allow)
-			assert.Contains(t, doc.Types, ids.In("file:x.yaml").AnonymousType("/F"))
-			assert.Contains(t, doc.Types, ids.In("http:h.yaml").AnonymousType("/H"))
+			assert.Contains(t, doc.Types, ids.ForDocument("file:x.yaml").AnonymousType("/F"))
+			assert.Contains(t, doc.Types, ids.ForDocument("http:h.yaml").AnonymousType("/H"))
 			require.Len(t, doc.Services[0].Groups[0].Operations, 1)
 			assert.Len(t, doc.Services[0].Groups[0].Operations[0].Params, 2, "each parameter is read")
 		}

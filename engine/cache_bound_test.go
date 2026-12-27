@@ -39,10 +39,10 @@ func (r *boundReader) ReadDocument(_ context.Context, req compilers.DocumentRequ
 	switch {
 	case !ok:
 		return compilers.DocumentRead{}, fmt.Errorf("no document %s", req.Location)
-	case !r.lax && req.Reach != compilers.SpaceUnstated && boundDoc.bound > req.Reach:
-		return compilers.DocumentRead{}, &compilers.AddressSpaceError{Address: req.Location, Space: boundDoc.bound}
+	case !r.lax && req.MaxAddressSpace != compilers.AddressSpaceUnspecified && boundDoc.bound > req.MaxAddressSpace:
+		return compilers.DocumentRead{}, &compilers.DisallowedAddressError{Address: req.Location, Space: boundDoc.bound}
 	}
-	return compilers.DocumentRead{Data: []byte(boundDoc.data), Space: boundDoc.space, Bound: boundDoc.bound}, nil
+	return compilers.DocumentRead{Data: []byte(boundDoc.data), AddressSpace: boundDoc.space, MaxDialedSpace: boundDoc.bound}, nil
 }
 
 // set replaces the document at location and whether reaches are ignored.
@@ -62,8 +62,8 @@ func TestWithCache_AReadIsReplayedWithItsSpaceAndBound(t *testing.T) {
 	const proxied = "http://name.example/d.yaml"
 	docs := &boundReader{docs: map[string]boundDoc{
 		"https://pub.example/a.yaml": {data: "X: {$ref: '" + proxied + "#/D'}\n",
-			space: compilers.SpacePublic, bound: compilers.SpacePublic},
-		proxied: {data: "D: {type: string}\n", bound: compilers.SpacePublic},
+			space: compilers.AddressSpacePublic, bound: compilers.AddressSpacePublic},
+		proxied: {data: "D: {type: string}\n", bound: compilers.AddressSpacePublic},
 	}}
 	spec := writeSpec(t, "openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n"+
 		"    A: {$ref: 'https://pub.example/a.yaml#/X'}\n")
@@ -87,7 +87,7 @@ func TestWithCache_AReadIsReplayedWithItsSpaceAndBound(t *testing.T) {
 
 	// The name now resolves to a private address, and a reader ignoring the
 	// reach still serves it: the bound it states is no longer the recorded one.
-	docs.set(proxied, boundDoc{data: "D: {type: string}\n", bound: compilers.SpacePrivate}, true)
+	docs.set(proxied, boundDoc{data: "D: {type: string}\n", bound: compilers.AddressSpacePrivate}, true)
 	moved := run()
 	assert.EqualValues(t, 2, counter.compiles.Load(), "a moved bound is no hit")
 	require.True(t, moved.Failed)
@@ -96,7 +96,7 @@ func TestWithCache_AReadIsReplayedWithItsSpaceAndBound(t *testing.T) {
 	assert.EqualValues(t, 2, counter.compiles.Load(), "the refusal is answered from the entry")
 
 	// A reader refusing the read leaves a record no replay vouches for.
-	docs.set(proxied, boundDoc{data: "D: {type: string}\n", bound: compilers.SpacePrivate}, false)
+	docs.set(proxied, boundDoc{data: "D: {type: string}\n", bound: compilers.AddressSpacePrivate}, false)
 	refused := run()
 	again := run()
 	assert.EqualValues(t, 4, counter.compiles.Load(), "a refused read is compiled each time")

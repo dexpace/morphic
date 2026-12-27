@@ -14,9 +14,9 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irtest"
 )
@@ -127,7 +127,7 @@ func TestBoundRoot_ANumericBoundBesideAnInstantsSecondsIsKept(t *testing.T) {
 			viaRef := propertyOf(t, doc, "Holder", "viaRef")
 			assert.Nil(t, viaRef.Constraints)
 			assert.Equal(t, []string{"openapi:maximum"}, keptWithNoHome(viaRef.Unmodeled))
-			assert.Equal(t, 10, openapitest.CountDiagsAt(diags, diag.UnhomedConstruct, ir.SeverityInfo), "one info at each bound kept")
+			assert.Equal(t, 10, openapitest.CountDiagsAt(diags, diag.UnmodeledConstruct, ir.SeverityInfo), "one info at each bound kept")
 			width := asKind[*ir.Scalar](t, typeByName(doc, "Width"))
 			require.NotNil(t, width.Constraints, "a width carried as a JSON number holds it")
 			assert.Equal(t, new(ir.DecimalLiteral("6")), width.Constraints.Min)
@@ -179,7 +179,7 @@ func TestBoundRoot_AnEnumsRootIsItsValueType(t *testing.T) {
 			assert.Equal(t, ir.PrimitiveDatetimeOffset, asKind[*ir.Enum](t, typeByName(doc, "Typed")).ValueType)
 			viaRef := propertyOf(t, doc, "Holder", "viaRef")
 			assert.Equal(t, []string{"maxLength"}, heldFields(viaRef.Constraints))
-			assert.Equal(t, 3, openapitest.CountDiagsAt(diags, diag.UnhomedConstruct, ir.SeverityInfo), "one info at each length kept")
+			assert.Equal(t, 3, openapitest.CountDiagsAt(diags, diag.UnmodeledConstruct, ir.SeverityInfo), "one info at each length kept")
 		})
 	}
 }
@@ -198,7 +198,7 @@ func TestBoundRoot_AReferencedValueSetIsReadByItsNodesType(t *testing.T) {
 		"    ByC: {$ref: '#/components/schemas/C', maxLength: 3}\n"+
 		"    ByE: {$ref: '#/components/schemas/E', maxLength: 3}\n"+
 		"    ByI: {$ref: '#/components/schemas/I', maxLength: 3}\n"))
-	lowerer.Ctx.Limits = lowering.Limits{MaxEnumMembers: budget.AtMost(1)}
+	lowerer.Ctx.Limits = schemactx.Limits{MaxEnumMembers: budget.AtMost(1)}
 	diags := schema.LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas())
 	doc := lowerer.Document(t)
 	for _, name := range []string{"ByC", "ByE"} {
@@ -206,7 +206,7 @@ func TestBoundRoot_AReferencedValueSetIsReadByItsNodesType(t *testing.T) {
 	}
 	assert.Equal(t, []string{"openapi:maxLength"}, keptWithNoHome(typeByName(doc, "ByI").Common().Unmodeled),
 		"a member no value reads is no set: the format's instant decides")
-	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnhomedConstruct, ir.SeverityInfo))
+	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnmodeledConstruct, ir.SeverityInfo))
 }
 
 // heldFields returns the value bounds constraints holds, by their JSON names,
@@ -385,7 +385,7 @@ func placementOf(t *testing.T, schemas []string, at string) placement {
 		}
 	}
 	for _, d := range diags {
-		if keyword := d.Provenance.Pointer.LastToken(); d.Code == diag.UnhomedConstruct && isValueBound(keyword) {
+		if keyword := d.Provenance.Pointer.LastToken(); d.Code == diag.UnmodeledConstruct && isValueBound(keyword) {
 			out.infos = append(out.infos, keyword)
 		}
 	}

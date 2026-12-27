@@ -39,13 +39,13 @@ var resolving = reftable.Config{Self: "/spec.yaml", Locate: func(uri, base strin
 // bound binds src under cfg.
 func bound(t *testing.T, src string, cfg reftable.Config) *reftable.ReferenceTargetTable {
 	t.Helper()
-	return reftable.Bind(t.Context(), openapitest.YAMLDocument(t, src), cfg)
+	return reftable.Build(t.Context(), openapitest.YAMLDocument(t, src), cfg)
 }
 
 // entryAt returns the entry the table holds at the source pointer site.
-func entryAt(t *testing.T, table *reftable.ReferenceTargetTable, site jsontext.Pointer) reftable.ReferenceSite {
+func entryAt(t *testing.T, table *reftable.ReferenceTargetTable, site jsontext.Pointer) reftable.SchemaRef {
 	t.Helper()
-	referenceSite, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Pointer: site})
+	referenceSite, ok := table.SchemaRefAt(reftable.DocumentPointer{Pointer: site})
 	require.True(t, ok, "an entry at %s", site)
 	return referenceSite
 }
@@ -138,7 +138,7 @@ func TestBind_ReadsEachHop(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			referenceSite := entryAt(t, bound(t, head+"components:\n  schemas:\n"+tc.body, self), "/components/schemas/A")
-			assert.Equal(t, tc.reason, referenceSite.Hop.Reason, referenceSite.Hop.Why())
+			assert.Equal(t, tc.reason, referenceSite.Hop.Reason, referenceSite.Hop.FailureReason())
 			if tc.reason == reftable.NoReason {
 				assert.Equal(t, reftable.Resolved, referenceSite.Hop.Status)
 				assert.Equal(t, documentPointerAt(tc.target), referenceSite.Hop.Target)
@@ -262,10 +262,10 @@ func TestBind_ReadsADefinitionByTheDefsRule(t *testing.T) {
 			t.Parallel()
 			referenceSite := entryAt(t, bound(t, head+tc.body, resolving), tc.site)
 			if tc.want == "" {
-				assert.Equal(t, tc.why, referenceSite.Hop.Reason, referenceSite.Hop.Why())
+				assert.Equal(t, tc.why, referenceSite.Hop.Reason, referenceSite.Hop.FailureReason())
 				return
 			}
-			require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
+			require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.FailureReason())
 			assert.Equal(t, documentPointerAt(tc.want), referenceSite.Hop.Target, "a definition is placed where it is written")
 		})
 	}
@@ -476,17 +476,17 @@ func TestBind_RefuseJudgesEachReferenceByItsSpelling(t *testing.T) {
 `, cfg)
 
 	rel := entryAt(t, table, "/components/schemas/Rel")
-	assert.Equal(t, reftable.Resolved, rel.Hop.Status, rel.Hop.Why())
+	assert.Equal(t, reftable.Resolved, rel.Hop.Status, rel.Hop.FailureReason())
 	abs := entryAt(t, table, "/components/schemas/Abs")
 	assert.Equal(t, reftable.Unreadable, abs.Hop.Reason)
-	assert.Equal(t, "the document it names could not be read: named by its spelling", abs.Hop.Why())
+	assert.Equal(t, "the document it names could not be read: named by its spelling", abs.Hop.FailureReason())
 	assert.Equal(t, 1, opened["/other.yaml"], "read for the relative $ref alone")
 	slices.Sort(refused)
 	assert.Equal(t, []string{"/other.yaml", "other.yaml"}, slices.Compact(refused),
 		"each spelling is judged, once for each time its hop is read")
 	assert.Contains(t, located, "/elsewhere/b", "the $id is placed")
 	id := entryAt(t, table, "/components/schemas/Id")
-	assert.Equal(t, reftable.DocumentPointer{Pointer: "/components/schemas/Res"}, id.Hop.Target, id.Hop.Why())
+	assert.Equal(t, reftable.DocumentPointer{Pointer: "/components/schemas/Res"}, id.Hop.Target, id.Hop.FailureReason())
 }
 
 // TestIsEmpty_HoldsNoNode pins what an empty document is: one parsed to no
@@ -502,19 +502,19 @@ func TestIsEmpty_HoldsNoNode(t *testing.T) {
 
 // TestBind_ReportsADocumentThatDoesNotParse pins Unparsable: a document Open
 // read and could not parse fails its $ref with the parser's reason, which the
-// error carries whole and Hop.Why repeats after its own phrasing.
+// error carries whole and Hop.Reason repeats after its own phrasing.
 func TestBind_ReportsADocumentThatDoesNotParse(t *testing.T) {
 	t.Parallel()
 	parser := errors.New("yaml: line 1: did not find expected node content")
 	cfg := self
-	cfg.Open = func(string, string) (*yaml.Node, error) { return nil, &reftable.UnparsableError{Err: parser} }
+	cfg.Open = func(string, string) (*yaml.Node, error) { return nil, &reftable.ParseError{Err: parser} }
 
 	table := bound(t, "components:\n  schemas:\n    A: {$ref: 'bad.yaml#/x'}\n", cfg)
 
 	entry := entryAt(t, table, "/components/schemas/A")
 	assert.Equal(t, reftable.Unparsable, entry.Hop.Reason)
-	assert.Equal(t, "the document it names does not parse: yaml: line 1: did not find expected node content", entry.Hop.Why())
-	err := &reftable.UnparsableError{Err: parser}
+	assert.Equal(t, "the document it names does not parse: yaml: line 1: did not find expected node content", entry.Hop.FailureReason())
+	err := &reftable.ParseError{Err: parser}
 	require.EqualError(t, err, "it does not parse: yaml: line 1: did not find expected node content")
 	assert.ErrorIs(t, err, parser)
 }
@@ -554,13 +554,13 @@ func TestBind_ReadsOtherDocuments(t *testing.T) {
 `, cfg)
 
 	whole := entryAt(t, table, "/components/schemas/Whole")
-	require.Equal(t, reftable.Resolved, whole.Hop.Status, whole.Hop.Why())
+	require.Equal(t, reftable.Resolved, whole.Hop.Status, whole.Hop.FailureReason())
 	assert.Equal(t, "pet.yaml", table.Document(whole.Hop.Target.Doc).Name)
 	assert.Equal(t, reftable.Raw, whole.Hop.Role)
 	back := entryAt(t, table, "/components/schemas/Back")
 	assert.Equal(t, reftable.Chain{Status: reftable.Resolved, End: documentPointerAt("/components/schemas/Leaf"), Hops: 2},
 		back.Chain, "a chain back into the source ends there, past a $ref naming another document")
-	there, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: back.Hop.Target.Doc, Pointer: "/S"})
+	there, ok := table.SchemaRefAt(reftable.DocumentPointer{Doc: back.Hop.Target.Doc, Pointer: "/S"})
 	require.True(t, ok)
 	assert.Equal(t, reftable.Chain{Status: reftable.Resolved, End: documentPointerAt("/components/schemas/Leaf"), Hops: 1}, there.Chain, "another document's $ref naming the source")
 	for _, value := range []string{"other.yaml#/S", "other.yaml#/T", "#/components/schemas/Leaf"} {
@@ -572,14 +572,14 @@ func TestBind_ReadsOtherDocuments(t *testing.T) {
 	assert.Equal(t, 1, opened["gone.yaml"], "a document that could not be read is not asked for again")
 	assert.Equal(t, reftable.Unreadable, entryAt(t, table, "/components/schemas/Missing").Hop.Reason)
 	assert.Equal(t, "the document it names could not be read: no such document",
-		entryAt(t, table, "/components/schemas/Missing").Hop.Why())
+		entryAt(t, table, "/components/schemas/Missing").Hop.FailureReason())
 	assert.Equal(t, reftable.Empty, entryAt(t, table, "/components/schemas/Empty").Hop.Reason)
-	assert.Equal(t, "the document it names is empty", entryAt(t, table, "/components/schemas/Empty").Hop.Why())
+	assert.Equal(t, "the document it names is empty", entryAt(t, table, "/components/schemas/Empty").Hop.FailureReason())
 	assert.Equal(t, reftable.Unreadable, entryAt(t, table, "/components/schemas/Nowhere").Hop.Reason)
 	id, ok := table.Find("other.yaml")
 	require.True(t, ok)
 	assert.Equal(t, "other.yaml", table.Document(id).Name)
-	defs, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: id, Pointer: "/T/properties/d"})
+	defs, ok := table.SchemaRefAt(reftable.DocumentPointer{Doc: id, Pointer: "/T/properties/d"})
 	require.True(t, ok, "a site in raw YAML another document holds")
 	assert.Equal(t, reftable.NoDefinition, defs.Hop.Reason, "raw YAML holds no ancestor's definitions")
 	_, ok = table.Find("gone.yaml")

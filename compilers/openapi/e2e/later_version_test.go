@@ -109,7 +109,7 @@ func TestLaterVersionConstructs_LowerAsInTheVersionThatAddedThem(t *testing.T) {
 	// A rule a minor adds binds a document declaring it, and no older one, whose
 	// construct the later-version warning already names.
 	until31 := slices.DeleteFunc(slices.Clone(others32), func(line string) bool {
-		return strings.Contains(line, "validation-mutually-exclusive-fields")
+		return strings.Contains(line, "mutually-exclusive-fields")
 	})
 	assert.Equal(t, until31, others31)
 	assert.Equal(t, until31, others30)

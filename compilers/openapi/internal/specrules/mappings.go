@@ -13,11 +13,11 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
-// CheckFormat holds every mapping of the tree root to the Format section's
+// CheckMappingSyntax holds every mapping of the tree root to the Format section's
 // rule that a key is a string, at the minor declared names, as Check holds
 // objects. It reports each key that is no scalar, whose entry every reader
 // leaves out (docs/parser-library.md#non-scalar-key), at the key's line and
@@ -26,13 +26,13 @@ import (
 // It reads the tree as written, values and extensions included, so a node an
 // alias mounts twice draws one finding, placed at its pointer as the parser
 // reads the tree. It reads Locate, Budget, ReadAt and Root of opts.
-func CheckFormat(ctx context.Context, root *yaml.Node, declared string, opts Options) []ir.Diagnostic {
+func CheckMappingSyntax(ctx context.Context, root *yaml.Node, declared string, opts Options) []ir.Diagnostic {
 	minor, ok := ParseMinor(declared)
 	if !ok {
 		return nil
 	}
 	check := formatCheck{minor: minor, at: map[*yaml.Node]jsontext.Pointer{}, merged: map[*yaml.Node]bool{},
-		locate: opts.Locate, declared: declared, readAt: opts.ReadAt, rootAt: opts.Root, said: map[ir.DiagnosticKey]saying{}}
+		locate: opts.Locate, declared: declared, readAt: opts.AnnotateReadPointer, rootAt: opts.Root, said: map[ir.DiagnosticKey]saying{}}
 	if check.locate == nil {
 		check.locate = func(jsontext.Pointer) ir.Provenance { return ir.Provenance{} }
 	}
@@ -41,7 +41,7 @@ func CheckFormat(ctx context.Context, root *yaml.Node, declared string, opts Opt
 	if !BreaksFormat(ctx, root, opts.Budget.Cap()) {
 		return nil
 	}
-	out := nodeview.Walk{Nodes: opts.Budget.Cap(), Visit: check.visit}.Run(ctx, nodeview.DocumentRoot(root))
+	out := yamltree.Walk{Nodes: opts.Budget.Cap(), Visit: check.visit}.Run(ctx, yamltree.DocumentRoot(root))
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -53,18 +53,18 @@ func CheckFormat(ctx context.Context, root *yaml.Node, declared string, opts Opt
 }
 
 // BreaksFormat reports whether some mapping of the tree root breaks a rule
-// CheckFormat holds it to, a key that is no scalar or a `<<` naming no
+// CheckMappingSyntax holds it to, a key that is no scalar or a `<<` naming no
 // mapping, in a walk of at most nodes nodes, which it stops at the first: one
-// its bound or ctx cuts short says it may. CheckFormat then spells a pointer
+// its bound or ctx cuts short says it may. CheckMappingSyntax then spells a pointer
 // for every node of the tree, so the load phase asks it of a document whose
 // pointers it would total by what a compile names
 // (docs/compilers/openapi.md#source-budgets).
 func BreaksFormat(ctx context.Context, root *yaml.Node, nodes int) bool {
-	look := nodeview.Walk{Nodes: nodes, Visit: lookForBreak}.Run(ctx, nodeview.DocumentRoot(root))
+	look := yamltree.Walk{Nodes: nodes, Visit: lookForBreak}.Run(ctx, yamltree.DocumentRoot(root))
 	return look.Stopped || look.Cut
 }
 
-// formatCheck is one CheckFormat in progress: the pointer each node to visit is
+// formatCheck is one CheckMappingSyntax in progress: the pointer each node to visit is
 // at, and the lists a `<<` names, whose mappings merge where it is written.
 type formatCheck struct {
 	minor  Minor
@@ -75,7 +75,7 @@ type formatCheck struct {
 
 // visit checks node, a mapping's pairs or a merged list's elements, and notes
 // where each of its children is.
-func (f *formatCheck) visit(node *yaml.Node, _ int) nodeview.Step {
+func (f *formatCheck) visit(node *yaml.Node, _ int) yamltree.Step {
 	ptr := f.at[node]
 	delete(f.at, node)
 	switch node.Kind {
@@ -94,29 +94,29 @@ func (f *formatCheck) visit(node *yaml.Node, _ int) nodeview.Step {
 		}
 	default:
 	}
-	return nodeview.Descend
+	return yamltree.Descend
 }
 
 // lookForBreak stops a walk at the first mapping that breaks either rule
-// CheckFormat holds it to.
-func lookForBreak(node *yaml.Node, _ int) nodeview.Step {
+// CheckMappingSyntax holds it to.
+func lookForBreak(node *yaml.Node, _ int) yamltree.Step {
 	for i := 0; node.Kind == yaml.MappingNode && i+1 < len(node.Content); i += 2 {
 		key, raw := node.Content[i], node.Content[i+1]
-		if nodeview.IsMergeKey(key) {
-			if slices.ContainsFunc(nodeview.MergeSources(raw), nodeview.NotMapping) {
-				return nodeview.Stop
+		if yamltree.IsMergeKey(key) {
+			if slices.ContainsFunc(yamltree.MergeSources(raw), yamltree.NotMapping) {
+				return yamltree.Stop
 			}
 		} else if !scalarKey(key) {
-			return nodeview.Stop
+			return yamltree.Stop
 		}
 	}
-	return nodeview.Descend
+	return yamltree.Descend
 }
 
 // scalarKey reports whether key, followed through its alias, is a scalar, as
 // the Format section requires a key to be.
 func scalarKey(key *yaml.Node) bool {
-	node := nodeview.Deref(key)
+	node := yamltree.Deref(key)
 	return node == nil || node.Kind == yaml.ScalarNode
 }
 
@@ -124,11 +124,11 @@ func scalarKey(key *yaml.Node) bool {
 func (f *formatCheck) mapping(node *yaml.Node, ptr jsontext.Pointer) {
 	for i := 0; i+1 < len(node.Content); i += 2 {
 		key, raw := node.Content[i], node.Content[i+1]
-		if nodeview.IsMergeKey(key) {
+		if yamltree.IsMergeKey(key) {
 			f.merge(raw, ptr)
 			continue
 		}
-		name, own := nodeview.KeyOf(key)
+		name, own := yamltree.KeyOf(key)
 		if own {
 			child := jsonpointer.Append(ptr, name)
 			f.at[key], f.at[raw] = child, child
@@ -139,7 +139,7 @@ func (f *formatCheck) mapping(node *yaml.Node, ptr jsontext.Pointer) {
 		f.at[key], f.at[raw] = ptr, ptr
 		diagnostic := diag.Newf(ir.SeverityError, diag.Validation+"/"+classType, f.locate(ptr),
 			"a mapping key must be a string in OpenAPI %s (Format), and this one is %s; the entry is read as left out",
-			f.minor, kindName(nodeview.Deref(key)))
+			f.minor, kindName(yamltree.Deref(key)))
 		diagnostic.Provenance.Position = ir.Position{Line: key.Line, Column: key.Column}
 		f.add(diagnostic, ptr)
 	}
@@ -150,14 +150,14 @@ func (f *formatCheck) mapping(node *yaml.Node, ptr jsontext.Pointer) {
 // them. A list written in place is noted, so visit places its elements at ptr.
 func (f *formatCheck) merge(raw *yaml.Node, ptr jsontext.Pointer) {
 	f.at[raw] = ptr
-	for _, src := range nodeview.MergeSources(raw) {
-		if nodeview.NotMapping(src) {
+	for _, src := range yamltree.MergeSources(raw) {
+		if yamltree.NotMapping(src) {
 			f.report(ir.SeverityError, classType, ptr,
 				"a `<<` merge key must name a mapping or a list of mappings, and this one names %s; it merges nothing",
-				kindName(nodeview.Deref(src)))
+				kindName(yamltree.Deref(src)))
 		}
 	}
-	if node := nodeview.Deref(raw); node != nil && node == raw && node.Kind == yaml.SequenceNode {
+	if node := yamltree.Deref(raw); node != nil && node == raw && node.Kind == yaml.SequenceNode {
 		f.merged[raw] = true
 	}
 }
@@ -193,7 +193,7 @@ func CheckRepeatedKeys(ctx context.Context, root *yaml.Node, declared string, op
 	}
 	at := map[*yaml.Node]jsontext.Pointer{}
 	var diags []ir.Diagnostic
-	nodeview.Walk{Nodes: opts.Budget.Cap(), Visit: func(node *yaml.Node, _ int) nodeview.Step {
+	yamltree.Walk{Nodes: opts.Budget.Cap(), Visit: func(node *yaml.Node, _ int) yamltree.Step {
 		ptr := at[node]
 		delete(at, node)
 		switch node.Kind {
@@ -205,8 +205,8 @@ func CheckRepeatedKeys(ctx context.Context, root *yaml.Node, declared string, op
 			}
 		default:
 		}
-		return nodeview.Descend
-	}}.Run(ctx, nodeview.DocumentRoot(root))
+		return yamltree.Descend
+	}}.Run(ctx, yamltree.DocumentRoot(root))
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -220,7 +220,7 @@ func repeatedIn(node *yaml.Node, ptr jsontext.Pointer, at map[*yaml.Node]jsontex
 	copies := map[string]int{}
 	var diags []ir.Diagnostic
 	for i := 0; i+1 < len(node.Content); i += 2 {
-		key, own := nodeview.KeyOf(node.Content[i])
+		key, own := yamltree.KeyOf(node.Content[i])
 		if !own {
 			continue
 		}

@@ -17,8 +17,8 @@ import (
 func TestReferenceSite_LandsWhereItsHopResolvesOffALoop(t *testing.T) {
 	t.Parallel()
 	resolved := reftable.Hop{Status: reftable.Resolved}
-	assert.True(t, reftable.ReferenceSite{Hop: resolved, Chain: reftable.Chain{Status: reftable.Resolved}}.Lands())
-	assert.True(t, reftable.ReferenceSite{Hop: resolved, Chain: reftable.Chain{Status: reftable.Cyclic}}.Lands(), "leading into a loop")
-	assert.False(t, reftable.ReferenceSite{Hop: resolved, Chain: reftable.Chain{Status: reftable.Cyclic, PositionLiesOnReferenceCycle: true}}.Lands())
-	assert.False(t, reftable.ReferenceSite{Hop: reftable.Hop{Status: reftable.Unresolved}}.Lands())
+	assert.True(t, reftable.SchemaRef{Hop: resolved, Chain: reftable.Chain{Status: reftable.Resolved}}.Resolves())
+	assert.True(t, reftable.SchemaRef{Hop: resolved, Chain: reftable.Chain{Status: reftable.Cyclic}}.Resolves(), "leading into a loop")
+	assert.False(t, reftable.SchemaRef{Hop: resolved, Chain: reftable.Chain{Status: reftable.Cyclic, PositionLiesOnReferenceCycle: true}}.Resolves())
+	assert.False(t, reftable.SchemaRef{Hop: reftable.Hop{Status: reftable.Unresolved}}.Resolves())
 }

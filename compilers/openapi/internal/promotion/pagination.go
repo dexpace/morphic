@@ -51,8 +51,8 @@ func isPaginationTarget(target ExtensionTarget) bool {
 	return strings.HasPrefix(string(target), paginationTargetPrefix)
 }
 
-// PageStatement is what one source of a pagination target says on one node.
-type PageStatement struct {
+// PaginationExtension is what one source of a pagination target says on one node.
+type PaginationExtension struct {
 	// Expression is the runtime expression the source's value spells, empty
 	// for a source that marks.
 	Expression string
@@ -73,7 +73,7 @@ func (p Promoter) Sources(target ExtensionTarget) []ExtensionSource {
 	return p.targets[target]
 }
 
-// PageStatementOf reads what src, a source promoter reads the pagination target
+// PaginationExtensionOf reads what src, a source promoter reads the pagination target
 // target from, says on the node keeping unmodeled
 // (docs/compilers/openapi.md#extension-pagination): the expression its value
 // spells where it lists no Values, and whether its value is one of them where
@@ -82,10 +82,10 @@ func (p Promoter) Sources(target ExtensionTarget) []ExtensionSource {
 // worded alike for each, so one report appears per node. root is the document
 // root's Unmodeled where the node is an operation, and nil otherwise, as an
 // operation's true reads the root's (rootStatement).
-func PageStatementOf(promoter Promoter, target ExtensionTarget, src ExtensionSource, unmodeled, root ir.Unmodeled) (PageStatement, []ir.Diagnostic) {
+func PaginationExtensionOf(promoter Promoter, target ExtensionTarget, src ExtensionSource, unmodeled, root ir.Unmodeled) (PaginationExtension, []ir.Diagnostic) {
 	entry, written := unmodeled[extensionKeyPrefix+src.Key]
 	if !written {
-		return PageStatement{}, nil
+		return PaginationExtension{}, nil
 	}
 	if root != nil && src.Member != "" && len(src.Values) == 0 && entry.Value.Kind() == 't' {
 		return rootStatement(promoter, target, src, entry, unmodeled, root)
@@ -104,8 +104,8 @@ const pathItemKeyPrefix = extensionKeyPrefix + "pathItem/"
 // way. A root writing none, or a statement that is no object, states nothing
 // and is reported, the latter at its own key, so every operation writing true
 // shares one finding.
-func rootStatement(promoter Promoter, target ExtensionTarget, src ExtensionSource, entry ir.UnmodeledEntry, own, root ir.Unmodeled) (PageStatement, []ir.Diagnostic) {
-	st := PageStatement{At: entry.Provenance, Written: true}
+func rootStatement(promoter Promoter, target ExtensionTarget, src ExtensionSource, entry ir.UnmodeledEntry, own, root ir.Unmodeled) (PaginationExtension, []ir.Diagnostic) {
+	st := PaginationExtension{At: entry.Provenance, Written: true}
 	stated, ok := own[pathItemKeyPrefix+src.Key]
 	if !ok {
 		stated, ok = root[extensionKeyPrefix+src.Key]
@@ -124,19 +124,19 @@ func rootStatement(promoter Promoter, target ExtensionTarget, src ExtensionSourc
 }
 
 // pageStatement reads what src says in entry, a node's value of its key.
-func pageStatement(promoter Promoter, target ExtensionTarget, src ExtensionSource, entry ir.UnmodeledEntry) (PageStatement, []ir.Diagnostic) {
-	st := PageStatement{At: entry.Provenance, Written: true}
+func pageStatement(promoter Promoter, target ExtensionTarget, src ExtensionSource, entry ir.UnmodeledEntry) (PaginationExtension, []ir.Diagnostic) {
+	st := PaginationExtension{At: entry.Provenance, Written: true}
 	raw, at, held, located := src.value(entry)
 	switch {
-	case located == states && listsWord(src, raw):
+	case located == extValuePresent && listsWord(src, raw):
 		st.At, st.Stated = at, true
 		return st, nil
 	case entry.Value.Kind() == 'f':
 		return st, nil
-	case located == misfit:
+	case located == extValueInvalid:
 		return st, []ir.Diagnostic{unreadPage(src, src.Key, at,
 			"is "+ShapeOf(entry.Value)+", not an object", "value of a walk")}
-	case located == statesNothing:
+	case located == extValueAbsent:
 		return st, promoter.unreadMembers(src, held, at)
 	case len(src.Values) > 0:
 		return st, promoter.unlistedWord(src, raw, at)

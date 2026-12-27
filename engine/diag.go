@@ -19,7 +19,7 @@ import (
 //
 // Detection reports under no engine code: the engine parses nothing, so why a
 // source could not be read belongs to the compiler that recognized it
-// (openapi/undecodable-source).
+// (openapi/parse-error).
 const (
 	// CodeUnrecognizedFormat reports a source no compiler claimed, none of them
 	// having anything to say about why.

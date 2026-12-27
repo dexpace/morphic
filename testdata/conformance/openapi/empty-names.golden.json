@@ -1881,7 +1881,7 @@
   "diagnostics": [
     {
       "severity": "warning",
-      "code": "openapi/validation/validation-invalid-syntax",
+      "code": "openapi/validation/invalid-syntax",
       "message": "Components Object field \"schemas\" has the key \"\", which must be a name of letters, digits, '.', '-' and '_' in OpenAPI 3.2 (Components Object)",
       "provenance": {
         "source": 0,
@@ -1894,7 +1894,7 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/validation/validation-invalid-syntax",
+      "code": "openapi/validation/invalid-syntax",
       "message": "Components Object field \"securitySchemes\" has the key \"\", which must be a name of letters, digits, '.', '-' and '_' in OpenAPI 3.2 (Components Object)",
       "provenance": {
         "source": 0,
@@ -1907,7 +1907,7 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/validation/validation-invalid-syntax",
+      "code": "openapi/validation/invalid-syntax",
       "message": "Components Object field \"mediaTypes\" has the key \"\", which must be a name of letters, digits, '.', '-' and '_' in OpenAPI 3.2 (Components Object)",
       "provenance": {
         "source": 0,

@@ -12,10 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx/servicectxtest"
 )
 
 // TestUnevaluated_OneOfExclusiveAndRequiredTagsMemoize pins ReadOncePerRun
@@ -39,50 +39,50 @@ func TestUnevaluated_OneOfExclusiveAndRequiredTagsMemoize(t *testing.T) {
 		"    OneOfB: {oneOf: [{$ref: '#/components/schemas/SharedBranch'}, {type: object, required: [k], properties: {k: {const: c}}}]}\n"+
 		"    Wide: {oneOf: "+branches.String()+"}\n")
 
-	serviceContext := servicetest.Context(t, spec, service.Policy{})
-	wideSchema := heldAt(serviceContext.Ctx, "/components/schemas/Wide").Schema
-	oneOfASchema := heldAt(serviceContext.Ctx, "/components/schemas/OneOfA").Schema
-	oneOfBSchema := heldAt(serviceContext.Ctx, "/components/schemas/OneOfB").Schema
-	sharedBranch := heldAt(serviceContext.Ctx, "/components/schemas/SharedBranch").Schema
+	serviceContext := servicectxtest.Context(t, spec, servicectx.Policy{})
+	wideSchema := heldAt(serviceContext.Context, "/components/schemas/Wide").Schema
+	oneOfASchema := heldAt(serviceContext.Context, "/components/schemas/OneOfA").Schema
+	oneOfBSchema := heldAt(serviceContext.Context, "/components/schemas/OneOfB").Schema
+	sharedBranch := heldAt(serviceContext.Context, "/components/schemas/SharedBranch").Schema
 
-	assert.True(t, oneOfExclusive(serviceContext.Ctx, wideSchema))
+	assert.True(t, oneOfExclusive(serviceContext.Context, wideSchema))
 	wideMissed := false
-	cachedWide := lowering.ReadOncePerRun(serviceContext.Ctx, oneOfExclusiveKey{wideSchema}, func() bool {
+	cachedWide := schemactx.Memoize(serviceContext.Context, oneOfExclusiveKey{wideSchema}, func() bool {
 		wideMissed = true
 		return false
 	})
 	assert.False(t, wideMissed, "oneOfExclusive must store its result in ReadOncePerRun")
 	assert.True(t, cachedWide)
 
-	assert.True(t, oneOfExclusive(serviceContext.Ctx, oneOfASchema))
-	assert.True(t, oneOfExclusive(serviceContext.Ctx, oneOfBSchema))
+	assert.True(t, oneOfExclusive(serviceContext.Context, oneOfASchema))
+	assert.True(t, oneOfExclusive(serviceContext.Context, oneOfBSchema))
 	branchMissed := false
-	cachedBranch := lowering.ReadOncePerRun(serviceContext.Ctx, requiredTagsKey{sharedBranch}, func() branchRequiredTags {
+	cachedBranch := schemactx.Memoize(serviceContext.Context, requiredTagsKey{sharedBranch}, func() branchRequiredTags {
 		branchMissed = true
 		return branchRequiredTags{}
 	})
 	assert.False(t, branchMissed, "requiredTags must store its result in ReadOncePerRun")
 	require.Len(t, cachedBranch.ordered, 1)
 
-	firstTags := requiredTags(serviceContext.Ctx, sharedBranch)
-	secondTags := requiredTags(serviceContext.Ctx, sharedBranch)
+	firstTags := requiredTags(serviceContext.Context, sharedBranch)
+	secondTags := requiredTags(serviceContext.Context, sharedBranch)
 	require.Len(t, firstTags.ordered, 1)
 	require.Len(t, secondTags.ordered, 1)
 	assert.Same(t, &firstTags.ordered[0], &secondTags.ordered[0], "requiredTags must return the memoized slice")
-	assert.Empty(t, requiredTags(serviceContext.Ctx, nil).ordered)
+	assert.Empty(t, requiredTags(serviceContext.Context, nil).ordered)
 
 	// Pre-seeded cache values prove both helpers read from ReadOncePerRun rather
 	// than recomputing on every call.
-	seededExclusive := servicetest.Context(t, spec, service.Policy{})
-	seededWide := heldAt(seededExclusive.Ctx, "/components/schemas/Wide").Schema
-	lowering.ReadOncePerRun(seededExclusive.Ctx, oneOfExclusiveKey{seededWide}, func() bool { return false })
-	assert.False(t, oneOfExclusive(seededExclusive.Ctx, seededWide), "oneOfExclusive must return memoized verdict")
+	seededExclusive := servicectxtest.Context(t, spec, servicectx.Policy{})
+	seededWide := heldAt(seededExclusive.Context, "/components/schemas/Wide").Schema
+	schemactx.Memoize(seededExclusive.Context, oneOfExclusiveKey{seededWide}, func() bool { return false })
+	assert.False(t, oneOfExclusive(seededExclusive.Context, seededWide), "oneOfExclusive must return memoized verdict")
 
-	seededTags := servicetest.Context(t, spec, service.Policy{})
-	seededOneOfA := heldAt(seededTags.Ctx, "/components/schemas/OneOfA").Schema
-	seededBranch := heldAt(seededTags.Ctx, "/components/schemas/SharedBranch").Schema
-	lowering.ReadOncePerRun(seededTags.Ctx, requiredTagsKey{seededBranch}, func() branchRequiredTags { return branchRequiredTags{} })
-	assert.False(t, oneOfExclusive(seededTags.Ctx, seededOneOfA), "requiredTags must return memoized tag set")
+	seededTags := servicectxtest.Context(t, spec, servicectx.Policy{})
+	seededOneOfA := heldAt(seededTags.Context, "/components/schemas/OneOfA").Schema
+	seededBranch := heldAt(seededTags.Context, "/components/schemas/SharedBranch").Schema
+	schemactx.Memoize(seededTags.Context, requiredTagsKey{seededBranch}, func() branchRequiredTags { return branchRequiredTags{} })
+	assert.False(t, oneOfExclusive(seededTags.Context, seededOneOfA), "requiredTags must return memoized tag set")
 }
 
 // TestUnevaluated_TagsApartIsSymmetric pins that tagsApart spends identical
@@ -93,9 +93,9 @@ func TestUnevaluated_TagsApartIsSymmetric(t *testing.T) {
 	spec := openapitest.ComponentSpecVer("3.1.0", ""+
 		"    Left: {type: object, required: [a, shared], properties: {a: {const: x}, shared: {enum: [m1, m2, m3]}}}\n"+
 		"    Right: {type: object, required: [b, shared], properties: {b: {const: y}, shared: {enum: [m4, m5, m6]}}}\n")
-	serviceContext := servicetest.Context(t, spec, service.Policy{})
-	left := requiredTags(serviceContext.Ctx, heldAt(serviceContext.Ctx, "/components/schemas/Left").Schema)
-	right := requiredTags(serviceContext.Ctx, heldAt(serviceContext.Ctx, "/components/schemas/Right").Schema)
+	serviceContext := servicectxtest.Context(t, spec, servicectx.Policy{})
+	left := requiredTags(serviceContext.Context, heldAt(serviceContext.Context, "/components/schemas/Left").Schema)
+	right := requiredTags(serviceContext.Context, heldAt(serviceContext.Context, "/components/schemas/Right").Schema)
 
 	forwardSteps := budget.New(budget.AtMost(maxOneOfExclusiveSteps))
 	reverseSteps := budget.New(budget.AtMost(maxOneOfExclusiveSteps))

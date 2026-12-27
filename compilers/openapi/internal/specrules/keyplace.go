@@ -7,7 +7,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -22,7 +22,7 @@ type keyPlacer struct {
 	w       *walker
 	mapping *yaml.Node
 	// shared holds each key the mapping writes itself whose last copy another
-	// place may read, read on the first key placed: n keys placed cost one scan.
+	// place may read, read on the first key placed: n keys placed cost one treescan.
 	shared  map[string]*yaml.Node
 	scanned bool
 }
@@ -30,7 +30,7 @@ type keyPlacer struct {
 // newKeyPlacer returns the placer of the keys mapping, at the walk's path,
 // writes.
 func newKeyPlacer(check *walker, mapping *yaml.Node) *keyPlacer {
-	return &keyPlacer{w: check, mapping: nodeview.Deref(mapping)}
+	return &keyPlacer{w: check, mapping: yamltree.Deref(mapping)}
 }
 
 // place returns where a finding about key is placed. A key whose value no
@@ -59,8 +59,8 @@ func (k *keyPlacer) place(key string) ir.Provenance {
 func ownShared(mapping *yaml.Node) map[string]*yaml.Node {
 	var shared map[string]*yaml.Node
 	for i := 0; i+1 < len(mapping.Content); i += 2 {
-		key, own := nodeview.KeyOf(mapping.Content[i])
-		if !own || nodeview.IsMergeKey(mapping.Content[i]) {
+		key, own := yamltree.KeyOf(mapping.Content[i])
+		if !own || yamltree.IsMergeKey(mapping.Content[i]) {
 			continue
 		}
 		if value := mapping.Content[i+1]; sharedNode(value) {

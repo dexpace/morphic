@@ -10,10 +10,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -29,8 +29,8 @@ const maxReportedTags = 3
 // variant's type says of its tag, which only a registry every node is interned
 // in answers in any declaration order, so it is a settlement. A discriminator
 // union cannot hold (tagLocated) leaves union untagged, so nothing is read.
-func deferUnionTags(loweringContext lowering.Ctx, types *compile.Types, unionSite loweredUnionSite, union *ir.Union, pointer jsontext.Pointer) {
-	if !loweringContext.DiscriminatorInference.Honours() {
+func deferUnionTags(loweringContext schemactx.Context, types *compilerkit.TypeInterner, unionSite loweredUnionSite, union *ir.Union, pointer jsontext.Pointer) {
+	if !loweringContext.DiscriminatorInference.Enabled() {
 		return
 	}
 	if unionSite.discriminator != nil && union.Discriminator == nil {
@@ -54,7 +54,7 @@ func deferUnionTags(loweringContext lowering.Ctx, types *compile.Types, unionSit
 // settlement after it changes (tagSetMemo), so the settling order changes no
 // answer.
 type unionTags struct {
-	loweringContext lowering.Ctx
+	loweringContext schemactx.Context
 	id              ir.TypeID
 	pointer         jsontext.Pointer // where the union is written
 	at              jsontext.Pointer // the discriminator's, "" for none
@@ -63,7 +63,7 @@ type unionTags struct {
 }
 
 // Settle reads the union's tags, and writes them where the policy reads one.
-func (t unionTags) Settle(_ context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
+func (t unionTags) Apply(_ context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
 	union, ok := registry[t.id].(*ir.Union)
 	if !ok || union == nil {
 		return t.invariant("is not registered as one")
@@ -108,7 +108,7 @@ func (t unionTags) mapDeclared(types aliasedTypes, union *ir.Union) []ir.Diagnos
 	discriminator.Mapping = tagMapping(tags, union.Variants)
 	discriminator.DecodeOnlyRoutes = nil
 	t.replacedNames(discriminator, union.Variants, allVariants(len(union.Variants)))
-	union.Provenance.Inferred = ir.JoinInferred(union.Provenance.Inferred, lowering.DiscriminatorInferenceHeuristic)
+	union.Provenance.Inferred = ir.JoinInferred(union.Provenance.Inferred, schemactx.DiscriminatorInferenceHeuristic)
 	return []ir.Diagnostic{t.loweringContext.DiagAt(ir.SeverityInfo, diag.InferredDiscriminator, t.at,
 		"the discriminator declares no mapping, and OpenAPI's implicit mapping routes each variant only by the "+
 			"name of the component it names, not by what it admits for %q (%s); "+
@@ -144,7 +144,7 @@ func (t unionTags) mapLeftOut(types aliasedTypes, union *ir.Union) []ir.Diagnost
 		}
 	}
 	t.replacedNames(discriminator, union.Variants, leftOut)
-	union.Provenance.Inferred = ir.JoinInferred(union.Provenance.Inferred, lowering.DiscriminatorInferenceHeuristic)
+	union.Provenance.Inferred = ir.JoinInferred(union.Provenance.Inferred, schemactx.DiscriminatorInferenceHeuristic)
 	implicit := make([]implicitRoute, len(leftOut))
 	for i, variant := range leftOut {
 		implicit[i] = t.implicit[variant]
@@ -290,7 +290,7 @@ func (t unionTags) inferUndeclared(types aliasedTypes, union *ir.Union) []ir.Dia
 		}
 		union.Discriminator = &ir.Discriminator{PropertyName: name, Mapping: tagMapping(tags, union.Variants), IsInferred: true}
 		union.WireTagged = true
-		union.Provenance.Inferred = ir.JoinInferred(union.Provenance.Inferred, lowering.DiscriminatorInferenceHeuristic)
+		union.Provenance.Inferred = ir.JoinInferred(union.Provenance.Inferred, schemactx.DiscriminatorInferenceHeuristic)
 		return nil
 	}
 	return nil

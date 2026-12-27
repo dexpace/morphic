@@ -12,7 +12,7 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
 )
 
 // TestSwitchOptions_EveryNameIsAMarker holds each option that switches a
@@ -29,14 +29,18 @@ func TestSwitchOptions_EveryNameIsAMarker(t *testing.T) {
 		string(openapi.IdempotencyInferenceHeuristic), string(openapi.SecretInferenceHeuristic),
 		string(openapi.HTTPDateInferenceHeuristic), string(openapi.ReplacementInferenceHeuristic),
 		string(openapi.PaginationInferenceHeuristic), string(promotion.ExtensionPromotionHeuristic),
-		string(service.StreamingInferenceHeuristic), string(service.BinaryInferenceHeuristic),
+		string(servicectx.StreamingInferenceHeuristic), string(servicectx.BinaryInferenceHeuristic),
 	} {
 		markers[h] = true
 	}
 
 	var options openapi.Options
 	for name := range openapi.SwitchOptions(&options) {
-		if name == "title-names" {
+		switch name {
+		case "title-names":
+			continue
+		case "promotions":
+			delete(markers, string(promotion.ExtensionPromotionHeuristic))
 			continue
 		}
 		assert.True(t, markers[name], "option %q is no marker a policy leaves", name)

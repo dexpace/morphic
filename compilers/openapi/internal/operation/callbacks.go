@@ -8,14 +8,15 @@ import (
 
 	soa "github.com/speakeasy-api/openapi/openapi"
 
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -31,7 +32,7 @@ const maxCallbackNesting = 4
 // maxCallbackNesting callbacks. Past that the map is kept verbatim, beside the
 // callbacks' own extensions, and reported
 // (docs/compilers/openapi.md#callbacks).
-func operationCallbacks(serviceContext service.Ctx, loweringState operationLoweringState, src *soa.Operation, operationCtx operationContext) ([]ir.Callback, []ir.Operation, ir.Unmodeled, []ir.Diagnostic) {
+func operationCallbacks(serviceContext servicectx.Context, loweringState operationLoweringState, src *soa.Operation, operationCtx operationContext) ([]ir.Callback, []ir.Operation, ir.Unmodeled, []ir.Diagnostic) {
 	if src.GetCallbacks().Len() == 0 {
 		return nil, nil, nil, nil
 	}
@@ -40,10 +41,10 @@ func operationCallbacks(serviceContext service.Ctx, loweringState operationLower
 	}
 	at := jsonpointer.Append(operationCtx.ptrs.decl, "callbacks")
 	var kept ir.Unmodeled
-	written, diags := annotation.KeepNodeInto(&kept, annotation.EntryKey("", "callbacks"),
-		nodeview.Child(src.GetRootNode(), "callbacks"), ir.ReasonDegradedLowering, serviceContext.Place().At(at))
+	written, diags := unmodeled.KeepNodeInto(&kept, unmodeled.EntryKey("", "callbacks"),
+		yamltree.Child(src.GetRootNode(), "callbacks"), ir.ReasonDegradedLowering, serviceContext.Place().At(at))
 	if written {
-		diags = append(diags, schema.KeptVerbatimAt(serviceContext.Ctx, at)...)
+		diags = append(diags, schema.KeptVerbatimAt(serviceContext.Context, at)...)
 		diags = append(diags, serviceContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, at,
 			"callbacks nested deeper than %d levels are not lowered; they are kept verbatim on the HTTP binding "+
 				"of the operation declaring them", maxCallbackNesting))
@@ -59,7 +60,7 @@ func operationCallbacks(serviceContext service.Ctx, loweringState operationLower
 // identity, so two parents sharing one $ref'd callback keep distinct callback
 // operations; parent.ptrs.decl is the base a $ref'd callback or path item
 // resolves against (issue #107).
-func lowerCallbacks(serviceContext service.Ctx, loweringState operationLoweringState, src *soa.Operation, parent operationContext) ([]ir.Callback, []ir.Operation, ir.Unmodeled, []ir.Diagnostic) {
+func lowerCallbacks(serviceContext servicectx.Context, loweringState operationLoweringState, src *soa.Operation, parent operationContext) ([]ir.Callback, []ir.Operation, ir.Unmodeled, []ir.Diagnostic) {
 	var callbacks []ir.Callback
 	var operations []ir.Operation
 	var ext ir.Unmodeled
@@ -68,10 +69,10 @@ func lowerCallbacks(serviceContext service.Ctx, loweringState operationLoweringS
 		use := jsonpointer.Append(parent.ptrs.decl, "callbacks", cbName)
 		// A callback has no docs, so a summary or description beside its $ref is
 		// kept as what the chain writes, on the binding beside its extensions.
-		beside, besideDiags := service.Beside[soa.Callback](serviceContext, rcb, use, false)
-		ext = annotation.MergeUnmodeled(ext, annotation.Under(ids.Scope("callbacks", cbName), beside))
+		beside, besideDiags := servicectx.UnmodeledRefSiblings[soa.Callback](serviceContext, rcb, use, false)
+		ext = unmodeled.MergeUnmodeled(ext, unmodeled.Under(ids.Scope("callbacks", cbName), beside))
 		diags = append(diags, besideDiags...)
-		cb, declaredContext, cbDecl := service.Declared[soa.Callback](serviceContext, rcb, use)
+		cb, declaredContext, cbDecl := servicectx.ResolveObjectRef[soa.Callback](serviceContext, rcb, use)
 		if cb == nil {
 			continue
 		}
@@ -80,7 +81,7 @@ func lowerCallbacks(serviceContext service.Ctx, loweringState operationLoweringS
 		// binding does, and is where the callbacks themselves live, so they are kept
 		// there under the name the callback is mapped by.
 		cbExt, cbExtDiags := annotation.ExtensionsUnder(cb.GetExtensions(), declaredContext.Place(), cbDecl, ids.Scope("callbacks", cbName))
-		ext = annotation.MergeUnmodeled(ext, cbExt)
+		ext = unmodeled.MergeUnmodeled(ext, cbExt)
 		diags = append(diags, cbExtDiags...)
 		for expr, rp := range cb.All() {
 			exprString := string(expr)
@@ -95,7 +96,7 @@ func lowerCallbacks(serviceContext service.Ctx, loweringState operationLoweringS
 			}
 			at := mountSite{ptr: mount, use: declaredContext, usePtr: jsonpointer.Append(cbDecl, exprString)}
 			operationIDs, cbOperations, orphan, cbDiags := lowerCallbackOperations(loweringState, layers, at, callbackCtx)
-			ext = annotation.MergeUnmodeled(ext, orphan)
+			ext = unmodeled.MergeUnmodeled(ext, orphan)
 			diags = append(diags, cbDiags...)
 			callbacks = append(callbacks, ir.Callback{Name: cbName, Expression: exprString, Operations: operationIDs})
 			operations = append(operations, cbOperations...)
@@ -133,7 +134,7 @@ func lowerCallbackOperations(loweringState operationLoweringState, layers []laye
 // webhooks-map key, an event's name rather than a path, as WebhookName. It
 // stops between webhooks when ctx is done, as lowerPaths does, and svc holds
 // what a webhook item mounting no operation writes.
-func lowerWebhooks(ctx context.Context, serviceContext service.Ctx, loweringState operationLoweringState, groups *serviceGroups, svc *ir.Service) []ir.Diagnostic {
+func lowerWebhooks(ctx context.Context, serviceContext servicectx.Context, loweringState operationLoweringState, groups *serviceGroups, svc *ir.Service) []ir.Diagnostic {
 	hooks := serviceContext.Doc.GetWebhooks()
 	if hooks == nil || hooks.Len() == 0 {
 		return nil
@@ -156,9 +157,9 @@ func lowerWebhooks(ctx context.Context, serviceContext service.Ctx, loweringStat
 			grp := groups.group(ids.WebhookGroup(), func() ir.OperationGroup {
 				// A hint, not a source name: no document declares this group. The
 				// compiler synthesizes it to hold webhook operations, exactly as
-				// serviceGroups.filingBy synthesizes the "default" group, and
+				// serviceGroups.assignGroupBy synthesizes the "default" group, and
 				// Naming.Source is the spelling the source used (GitHub #184).
-				return ir.OperationGroup{Name: compile.NamingHint("webhooks")}
+				return ir.OperationGroup{Name: compilerkit.NamingHint("webhooks")}
 			})
 			grp.Operations = append(grp.Operations, entry.operation)
 			grp.Operations = append(grp.Operations, entry.extra...)

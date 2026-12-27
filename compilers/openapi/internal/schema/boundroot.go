@@ -11,8 +11,8 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -106,17 +106,17 @@ func boundKeysOf(kinds kindSet) keySet {
 // shapeBoundRoot returns the boundRoot of a Scalar of type typeName over shape,
 // content writing the contentEncoding beside it. Bytes no encoding writes are
 // their own value: a length counts their octets.
-func shapeBoundRoot(content *statement.Schema, typeName statement.JSONSchemaTypeName, shape scalarShape) boundRoot {
+func shapeBoundRoot(content *schemaast.Schema, typeName schemaast.JSONSchemaTypeName, shape scalarShape) boundRoot {
 	switch {
-	case typeName == statement.KindInteger || typeName == statement.KindNumber:
+	case typeName == schemaast.KindInteger || typeName == schemaast.KindNumber:
 		if shape.wire != nil {
 			return rootNumberOfValue | rootKindBit(shape.base)
 		}
 		return rootIsValue
-	case typeName != statement.KindString:
+	case typeName != schemaast.KindString:
 		return rootIsValue
 	case shape.wire == nil && shape.base == ir.PrimitiveString,
-		shape.wire == nil && shape.base == ir.PrimitiveBytes && shape.format == "" && content.TextKeywords().ContentEncoding == "":
+		shape.wire == nil && shape.base == ir.PrimitiveBytes && shape.format == "" && content.StringKeywords().ContentEncoding == "":
 		return rootIsValue
 	case shape.format == numberTextEncoding && shape.wire != nil:
 		return rootTextOfNumber
@@ -129,7 +129,7 @@ func shapeBoundRoot(content *statement.Schema, typeName statement.JSONSchemaType
 // statement whose own schema is own, lowers to. It reads the format and the
 // contentEncoding whichever conjunct writes each, as the build does
 // (contentConjuncts).
-func (a admitted) settledRoot(own *statement.Schema) boundRoot {
+func (a admitted) settledRoot(own *schemaast.Schema) boundRoot {
 	if a.fixed || !a.typed {
 		return a.marks
 	}
@@ -139,7 +139,7 @@ func (a admitted) settledRoot(own *statement.Schema) boundRoot {
 // settledFormat returns the format the Scalar a's conjunction lowers to takes,
 // chosen as formatConjunct chooses one among conjuncts.
 func (a admitted) settledFormat() string {
-	var chosenConjunct *statement.Schema
+	var chosenConjunct *schemaast.Schema
 	for _, form := range a.forms {
 		if chosenConjunct == nil || narrowerFormat(form.conjunctSchema, chosenConjunct) {
 			chosenConjunct = form.conjunctSchema
@@ -154,7 +154,7 @@ func (a admitted) settledFormat() string {
 // formRoot returns the boundRoot of the Scalars a schema of the types kinds
 // names lowers to with format, content writing the contentEncoding, each type
 // taking the format its variant would (variantFormat).
-func formRoot(content *statement.Schema, format string, kinds kindSet) boundRoot {
+func formRoot(content *schemaast.Schema, format string, kinds kindSet) boundRoot {
 	types := scalarTypesOf(kinds)
 	var out boundRoot
 	for _, typeName := range types {
@@ -165,23 +165,23 @@ func formRoot(content *statement.Schema, format string, kinds kindSet) boundRoot
 
 // scalarTypesOf returns the types of the string and number instances kinds
 // names: a string, and a number, or an integer where no fraction is named.
-func scalarTypesOf(kinds kindSet) []statement.JSONSchemaTypeName {
-	var out []statement.JSONSchemaTypeName
+func scalarTypesOf(kinds kindSet) []schemaast.JSONSchemaTypeName {
+	var out []schemaast.JSONSchemaTypeName
 	if kinds&kindString != 0 {
-		out = append(out, statement.KindString)
+		out = append(out, schemaast.KindString)
 	}
 	switch {
 	case kinds&kindFraction != 0:
-		out = append(out, statement.KindNumber)
+		out = append(out, schemaast.KindNumber)
 	case kinds&kindInteger != 0:
-		out = append(out, statement.KindInteger)
+		out = append(out, schemaast.KindInteger)
 	}
 	return out
 }
 
 // writtenTypes reports whether schema writes a `type`, and the kinds it
 // names, null aside (effectiveTypes): a word no dialect defines names none.
-func writtenTypes(schema *statement.Schema) (bool, kindSet) {
+func writtenTypes(schema *schemaast.Schema) (bool, kindSet) {
 	if !writesType(schema) {
 		return false, 0
 	}
@@ -205,10 +205,10 @@ func primitiveRoot(primitive ir.PrimitiveKind) boundRoot {
 // lowers to, as schema's own keywords type it, and false where it writes none
 // or a member converts to no value (valueSet). A conjunct's format narrowing the
 // ValueType is read by a reader of a reference to the set (referentRoot).
-func writtenSetRoot(loweringContext lowering.Ctx, schema *statement.Schema) (boundRoot, bool) {
+func writtenSetRoot(loweringContext schemactx.Context, schema *schemaast.Schema) (boundRoot, bool) {
 	members, enum := schema.Enum(), enumWritten(schema)
 	switch {
-	case enum && !loweringContext.Limits.MaxEnumMembers.Admits(len(members)):
+	case enum && !loweringContext.Limits.MaxEnumMembers.Allows(len(members)):
 		return rootIsValue, true
 	case !enum && schema.Const() == nil:
 		return rootIsValue, false
@@ -232,7 +232,7 @@ func writtenSetRoot(loweringContext lowering.Ctx, schema *statement.Schema) (bou
 
 // valueSetNodeRoot returns the boundRoot of typeDef, the node a value set
 // listing entries on schema lowered to.
-func valueSetNodeRoot(schema *statement.Schema, typeDef ir.TypeDef, entries []enumEntry) boundRoot {
+func valueSetNodeRoot(schema *schemaast.Schema, typeDef ir.TypeDef, entries []enumEntry) boundRoot {
 	switch node := typeDef.(type) {
 	case *ir.Enum:
 		return primitiveRoot(node.ValueType)
@@ -253,7 +253,7 @@ func valueSetNodeRoot(schema *statement.Schema, typeDef ir.TypeDef, entries []en
 // valueSetRootAt returns the boundRoot of the node the value set of
 // refined's position schema, written at pointer, lowers to, read from
 // the source alone as its build types it.
-func valueSetRootAt(loweringContext lowering.Ctx, refined refinement, schema *statement.Schema, pointer jsontext.Pointer) boundRoot {
+func valueSetRootAt(loweringContext schemactx.Context, refined refinement, schema *schemaast.Schema, pointer jsontext.Pointer) boundRoot {
 	if primitive, typed := refinedValueType(loweringContext, refined, schema, pointer).valueType(); typed {
 		return primitiveRoot(primitive)
 	}
@@ -318,7 +318,7 @@ func (r boundRoot) heldTakes(admits kindSet) kindSet {
 // admits, read from the schemas its reading takes in (admission), so it holds
 // before a referent's node is built. Where schema writes no bound
 // (writesBound), nothing asks, and it reads as the value.
-func boundRootOf(loweringContext lowering.Ctx, schema *statement.Schema) boundRoot {
+func boundRootOf(loweringContext schemactx.Context, schema *schemaast.Schema) boundRoot {
 	if !stated(schema) || !writesBound(loweringContext, schema) {
 		return rootIsValue
 	}
@@ -335,7 +335,7 @@ var valuePrimitives = []ir.PrimitiveKind{
 // targetRootOf returns the boundRoot of a position schema lowered to target. A
 // shared primitive is read off target, as the lowering selected it whichever
 // conjunct wrote the format.
-func targetRootOf(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef) boundRoot {
+func targetRootOf(loweringContext schemactx.Context, schema *schemaast.Schema, target ir.TypeRef) boundRoot {
 	for _, primitiveKind := range valuePrimitives {
 		if target.Target == ir.PrimitiveTypeID(primitiveKind) {
 			return rootTextOfValue | rootKindBit(primitiveKind)
@@ -346,7 +346,7 @@ func targetRootOf(loweringContext lowering.Ctx, schema *statement.Schema, target
 
 // writtenKept returns the value bounds of keys schema writes, in
 // valueConstraintKeywords order.
-func writtenKept(schema *statement.Schema, keys keySet) []string {
+func writtenKept(schema *schemaast.Schema, keys keySet) []string {
 	return slices.DeleteFunc(declaredConstraints(schema), func(keyword string) bool { return !keys.has(keyword) })
 }
 

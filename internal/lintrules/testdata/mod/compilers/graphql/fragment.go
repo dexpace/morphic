@@ -10,7 +10,7 @@ import (
 // lookalikeReader has a GetJSONPointer of its own.
 type lookalikeReader struct{}
 
-// GetJSONPointer is no reading of a fragment.
+// GetJSONPointer is no reading of a refuri.
 func (lookalikeReader) GetJSONPointer() string { return "" }
 
 // Reference is named like the library's type, with its method.
@@ -37,16 +37,16 @@ type deeper struct{ wrapped }
 type aliased = references.Reference
 
 func plantFragment(r references.Reference, p *references.Reference, w wrapped, wp wrappedPtr, d deep, a aliased, e expression.Expression, err error) {
-	_ = r.GetJSONPointer()                  // want "fragmentreadings: references.Reference.GetJSONPointer reads a $ref fragment otherwise than fragment.Pointer; use fragment.Pointer"
-	read := r.GetJSONPointer                // want "fragmentreadings: references.Reference.GetJSONPointer reads a $ref fragment otherwise than fragment.Pointer; use fragment.Pointer"
-	_ = references.Reference.GetJSONPointer // want "fragmentreadings: references.Reference.GetJSONPointer reads a $ref fragment otherwise than fragment.Pointer; use fragment.Pointer"
-	_ = p.GetJSONPointer()                  // want "fragmentreadings: references.Reference.GetJSONPointer reads a $ref fragment otherwise than fragment.Pointer; use fragment.Pointer"
-	_ = w.GetJSONPointer()                  // want "fragmentreadings: references.Reference.GetJSONPointer reads a $ref fragment otherwise than fragment.Pointer; use fragment.Pointer"
-	_ = wp.GetJSONPointer()                 // want "fragmentreadings: references.Reference.GetJSONPointer reads a $ref fragment otherwise than fragment.Pointer; use fragment.Pointer"
-	_ = d.GetJSONPointer()                  // want "fragmentreadings: references.Reference.GetJSONPointer reads a $ref fragment otherwise than fragment.Pointer; use fragment.Pointer"
-	_ = a.GetJSONPointer()                  // want "fragmentreadings: references.Reference.GetJSONPointer reads a $ref fragment otherwise than fragment.Pointer; use fragment.Pointer"
-	_, _ = url.QueryUnescape("a+b")         // want "fragmentreadings: url.QueryUnescape reads a $ref fragment otherwise than fragment.Pointer; use fragment.Pointer"
-	unescape := url.QueryUnescape           // want "fragmentreadings: url.QueryUnescape reads a $ref fragment otherwise than fragment.Pointer; use fragment.Pointer"
+	_ = r.GetJSONPointer()                  // want "fragmentreadings: references.Reference.GetJSONPointer reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
+	read := r.GetJSONPointer                // want "fragmentreadings: references.Reference.GetJSONPointer reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
+	_ = references.Reference.GetJSONPointer // want "fragmentreadings: references.Reference.GetJSONPointer reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
+	_ = p.GetJSONPointer()                  // want "fragmentreadings: references.Reference.GetJSONPointer reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
+	_ = w.GetJSONPointer()                  // want "fragmentreadings: references.Reference.GetJSONPointer reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
+	_ = wp.GetJSONPointer()                 // want "fragmentreadings: references.Reference.GetJSONPointer reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
+	_ = d.GetJSONPointer()                  // want "fragmentreadings: references.Reference.GetJSONPointer reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
+	_ = a.GetJSONPointer()                  // want "fragmentreadings: references.Reference.GetJSONPointer reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
+	_, _ = url.QueryUnescape("a+b")         // want "fragmentreadings: url.QueryUnescape reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
+	unescape := url.QueryUnescape           // want "fragmentreadings: url.QueryUnescape reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
 	_ = lookalikeReader{}.GetJSONPointer()
 	_ = e.GetJSONPointer()
 	_, _ = url.PathUnescape("a+b")

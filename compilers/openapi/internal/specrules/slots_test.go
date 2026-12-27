@@ -14,10 +14,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/dialect"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx/servicectxtest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 )
 
 // sample returns a value of field's shape, one its format admits.
@@ -56,12 +56,12 @@ func sample(field specrules.Field) string {
 
 // slots returns which slot of st holds something: its reference, its allOf
 // entries, or the struct of a slot.
-func slots(st *statement.Statement) map[specrules.Slot]bool {
+func slots(st *schemaast.NormalizedSchema) map[specrules.Slot]bool {
 	return map[specrules.Slot]bool{
 		specrules.SlotReference: st.Ref != nil, specrules.SlotConjunction: st.AllOf != nil, specrules.SlotKinds: st.Kinds != nil,
 		specrules.SlotValues: st.Values != nil, specrules.SlotFormat: st.Format != nil, specrules.SlotNumber: st.Number != nil,
-		specrules.SlotText: st.Text != nil, specrules.SlotArray: st.Array != nil, specrules.SlotObject: st.Object != nil,
-		specrules.SlotChoice: st.Choice != nil, specrules.SlotLogic: st.Logic != nil, specrules.SlotNotes: st.Notes != nil,
+		specrules.SlotText: st.String != nil, specrules.SlotArray: st.Array != nil, specrules.SlotObject: st.Object != nil,
+		specrules.SlotChoice: st.Choice != nil, specrules.SlotLogic: st.Logic != nil, specrules.SlotNotes: st.Annotations != nil,
 	}
 }
 
@@ -88,12 +88,12 @@ func TestSlots_EveryKeywordReadsIntoItsSlotAndNoOther(t *testing.T) {
 			if uri != "" && version != "3.0.3" {
 				head += "jsonSchemaDialect: '" + uri + "'\n"
 			}
-			serviceContext := servicetest.Context(t, head+"components:\n  schemas:\n"+strings.Join(lines, "\n")+"\n", service.Policy{})
-			table := statement.NewTable(statement.Source{Bindings: serviceContext.Bindings(), Rules: dialect.NewBuilder(rules).Table()})
+			serviceContext := servicectxtest.Context(t, head+"components:\n  schemas:\n"+strings.Join(lines, "\n")+"\n", servicectx.Policy{})
+			table := schemaast.NewSchemaCache(schemaast.Source{Bindings: serviceContext.Bindings(), Rules: dialect.NewBuilder(rules).Build()})
 			for i, field := range fields {
 				row := version + " " + uri + " " + field.Name
-				st := table.At(serviceContext.Position(jsontext.Pointer(fmt.Sprintf("/components/schemas/K%d", i))))
-				require.Equal(t, statement.Stated, st.Truth, row)
+				st := table.At(serviceContext.DocPointer(jsontext.Pointer(fmt.Sprintf("/components/schemas/K%d", i))))
+				require.Equal(t, schemaast.FormObject, st.Form, row)
 				require.Len(t, st.Keys, 1, row)
 				key := st.Keys[0]
 				slot, isLater := rules.Slot(field.Name)

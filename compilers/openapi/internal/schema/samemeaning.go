@@ -12,11 +12,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -29,7 +29,7 @@ const maxMeaningPairs = 1024
 // each read in its own document and dialect (docs/compilers/openapi.md#allof-refinement).
 // Where that cannot be shown, they are not alike.
 type sameMeaning struct {
-	loweringContext lowering.Ctx
+	loweringContext schemactx.Context
 	// nodes finds the ID of the node lowered at a coordinate, and the node
 	// an ID names: before the nodes are lowered it finds none, so a judgment
 	// then reads two targets alike only where they are one.
@@ -38,7 +38,7 @@ type sameMeaning struct {
 	// compared, so a cycle of references ends; comparisons bounds pairs and
 	// bare-alias hops spent.
 	judged      map[[2]ir.TypeID]bool
-	comparisons *budget.Budget
+	comparisons *budget.Counter
 	// annotated says the judgment also reads whether the first node of each pair
 	// carries every annotation the second gives (carries), and firstDropsAnnotation
 	// that one pair's first does not.
@@ -53,14 +53,14 @@ type loweredNodes struct {
 
 // newSameMeaning returns a judgment of meaning with its own maxMeaningPairs
 // budget.
-func newSameMeaning(loweringContext lowering.Ctx, found loweredNodes) *sameMeaning {
+func newSameMeaning(loweringContext schemactx.Context, found loweredNodes) *sameMeaning {
 	shared := budget.New(budget.AtMost(maxMeaningPairs))
 	return newSameMeaningWithBudget(loweringContext, found, &shared)
 }
 
 // newSameMeaningWithBudget returns a judgment of meaning sharing comparisons
 // across a fold while keeping its cycle-detection judged map per call.
-func newSameMeaningWithBudget(loweringContext lowering.Ctx, found loweredNodes, comparisons *budget.Budget) *sameMeaning {
+func newSameMeaningWithBudget(loweringContext schemactx.Context, found loweredNodes, comparisons *budget.Counter) *sameMeaning {
 	return &sameMeaning{loweringContext: loweringContext, nodes: found, judged: map[[2]ir.TypeID]bool{}, comparisons: comparisons}
 }
 
@@ -73,8 +73,8 @@ func noneLowered() loweredNodes {
 // their lowered nodes where a node sits at each, else the text each
 // writes. A site no document the compile read places is no match.
 func (m *sameMeaning) declarations(a, b ir.Provenance) bool {
-	inA, placedA := lowering.InDocumentOf(m.loweringContext, a)
-	inB, placedB := lowering.InDocumentOf(m.loweringContext, b)
+	inA, placedA := schemactx.InDocumentOf(m.loweringContext, a)
+	inB, placedB := schemactx.InDocumentOf(m.loweringContext, b)
 	if !placedA || !placedB {
 		return false
 	}
@@ -83,7 +83,7 @@ func (m *sameMeaning) declarations(a, b ir.Provenance) bool {
 	if heldA || heldB {
 		return heldA && heldB && m.admitAlike([][2]ir.TypeID{{nodeA, nodeB}})
 	}
-	atA, atB := inA.Position(a.Pointer), inB.Position(b.Pointer)
+	atA, atB := inA.DocPointer(a.Pointer), inB.DocPointer(b.Pointer)
 	text := writtenText(inA, inA.Statements().At(atA))
 	return text != nil && bytes.Equal(text, writtenText(inB, inB.Statements().At(atB))) && m.text(atA, atB, text)
 }
@@ -101,10 +101,10 @@ func (m *sameMeaning) text(a, b reftable.DocumentPointer, text ir.RawValue) bool
 // dialect. Text whose references cannot all be read, or one landing on no
 // node, is not alike.
 func (m *sameMeaning) textPairs(a, b reftable.DocumentPointer, text ir.RawValue) ([][2]ir.TypeID, bool) {
-	if !m.loweringContext.Rules().At(a).ReadsAlike(m.loweringContext.Rules().At(b)) && !annotation.ReferenceAlone(text) {
+	if !m.loweringContext.Rules().RulesAt(a).ReadsAlike(m.loweringContext.Rules().RulesAt(b)) && !unmodeled.ReferenceAlone(text) {
 		return nil, false
 	}
-	if !annotation.WritesReference(text) {
+	if !unmodeled.WritesReference(text) {
 		return nil, true
 	}
 	// The same text read against one base names what it names alike.
@@ -114,11 +114,11 @@ func (m *sameMeaning) textPairs(a, b reftable.DocumentPointer, text ir.RawValue)
 	if knownA && knownB && baseA == baseB {
 		return nil, true
 	}
-	sites, read := annotation.ReferenceSites(text)
+	sites, read := unmodeled.ReferenceSites(text)
 	var pairs [][2]ir.TypeID
 	for _, site := range sites {
-		atA, heldA := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: a.Doc, Pointer: a.Pointer + site})
-		atB, heldB := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: b.Doc, Pointer: b.Pointer + site})
+		atA, heldA := table.SchemaRefAt(reftable.DocumentPointer{Doc: a.Doc, Pointer: a.Pointer + site})
+		atB, heldB := table.SchemaRefAt(reftable.DocumentPointer{Doc: b.Doc, Pointer: b.Pointer + site})
 		pair, lands := m.targets(atA.Hop.Target, atB.Hop.Target)
 		if !heldA || !heldB || atA.Hop.Status != reftable.Resolved || atB.Hop.Status != reftable.Resolved ||
 			atA.Keyword != atB.Keyword || !lands {
@@ -132,8 +132,8 @@ func (m *sameMeaning) textPairs(a, b reftable.DocumentPointer, text ir.RawValue)
 // targets returns the nodes the schemas two references land on lowered to,
 // one node twice for one target, and false where either lowered to none.
 func (m *sameMeaning) targets(a, b reftable.DocumentPointer) ([2]ir.TypeID, bool) {
-	inA, placedA := lowering.InDocument(m.loweringContext, a.Doc)
-	inB, placedB := lowering.InDocument(m.loweringContext, b.Doc)
+	inA, placedA := schemactx.InDocument(m.loweringContext, a.Doc)
+	inB, placedB := schemactx.InDocument(m.loweringContext, b.Doc)
 	nodeA, heldA := m.nodes.at(inA.IDs().Coordinate(a.Pointer))
 	nodeB, heldB := m.nodes.at(inB.IDs().Coordinate(b.Pointer))
 	if a == b {
@@ -184,11 +184,11 @@ func (m *sameMeaning) annotationsCarried(kept, other ir.TypeID) merge.Annotation
 	m.annotated = true
 	switch {
 	case !m.admitAlike([][2]ir.TypeID{{kept, other}}):
-		return merge.TypesAdmitApart
+		return merge.TypesNotEquivalent
 	case m.firstDropsAnnotation:
-		return merge.AlikeAnnotatedApart
+		return merge.AnnotationsDiffer
 	default:
-		return merge.AlikeAnnotationsCarried
+		return merge.AnnotationsSubsumed
 	}
 }
 
@@ -222,9 +222,9 @@ func (m *sameMeaning) nodePairs(a, b ir.TypeID) ([][2]ir.TypeID, bool) {
 	}
 	keptA, keptB := keptTexts(nodeA), keptTexts(nodeB)
 	for i := range keptA {
-		inA, placedA := lowering.InDocumentOf(m.loweringContext, keptA[i].Provenance)
-		inB, placedB := lowering.InDocumentOf(m.loweringContext, keptB[i].Provenance)
-		more, alike := m.textPairs(inA.Position(keptA[i].Provenance.Pointer), inB.Position(keptB[i].Provenance.Pointer), keptA[i].Value)
+		inA, placedA := schemactx.InDocumentOf(m.loweringContext, keptA[i].Provenance)
+		inB, placedB := schemactx.InDocumentOf(m.loweringContext, keptB[i].Provenance)
+		more, alike := m.textPairs(inA.DocPointer(keptA[i].Provenance.Pointer), inB.DocPointer(keptB[i].Provenance.Pointer), keptA[i].Value)
 		if !placedA || !placedB || !alike {
 			return nil, false
 		}
@@ -275,7 +275,7 @@ func bareAlias(node ir.TypeDef, held bool) (ir.TypeID, bool) {
 }
 
 // keptTexts returns the entries typeDef keeps verbatim that write a reference
-// (annotation.WritesReference), its own and then each property's, each set by
+// (unmodeled.WritesReference), its own and then each property's, each set by
 // key.
 func keptTexts(typeDef ir.TypeDef) []ir.UnmodeledEntry {
 	sets := []ir.Unmodeled{typeDef.Common().Unmodeled}
@@ -287,7 +287,7 @@ func keptTexts(typeDef ir.TypeDef) []ir.UnmodeledEntry {
 	var out []ir.UnmodeledEntry
 	for _, set := range sets {
 		for _, key := range slices.Sorted(maps.Keys(set)) {
-			if annotation.WritesReference(set[key].Value) {
+			if unmodeled.WritesReference(set[key].Value) {
 				out = append(out, set[key])
 			}
 		}

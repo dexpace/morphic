@@ -13,12 +13,12 @@ import (
 	"github.com/speakeasy-api/openapi/extensions"
 	soa "github.com/speakeasy-api/openapi/openapi"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
 	"github.com/dexpace/morphic/compilers/openapi/internal/servers"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -33,7 +33,7 @@ type layer struct {
 	// which no pointer here addresses.
 	decl jsontext.Pointer
 	name string
-	in   service.Ctx
+	in   servicectx.Context
 }
 
 // pathItemLayers returns the layers of the path item rp, written at usePtr and
@@ -41,24 +41,24 @@ type layer struct {
 // of its chain, nearest first, each declared at the position the bindings'
 // table reads that $ref at, in whichever document, then the item the chain
 // ends at. The load phase models the fields beside every $ref the bindings'
-// table lands a path item on (load.Siblings), so none is left unread.
-func pathItemLayers(use service.Ctx, rp *soa.ReferencedPathItem, usePtr jsontext.Pointer) []layer {
-	pi, dc, declPtr := service.Declared[soa.PathItem](use, rp, usePtr)
+// table lands a path item on (load.PathItemSiblings), so none is left unread.
+func pathItemLayers(use servicectx.Context, rp *soa.ReferencedPathItem, usePtr jsontext.Pointer) []layer {
+	pi, dc, declPtr := servicectx.ResolveObjectRef[soa.PathItem](use, rp, usePtr)
 	if pi == nil {
 		return nil
 	}
 	sibs := use.Siblings()
 	var layers []layer
 	// visit reads one $ref of the chain, written at decl in in's document.
-	visit := func(hop *soa.ReferencedPathItem, in service.Ctx, decl jsontext.Pointer) {
+	visit := func(hop *soa.ReferencedPathItem, in servicectx.Context, decl jsontext.Pointer) {
 		if sib, ok := sibs.Of(hop); ok {
 			layers = append(layers, layer{item: sib.Item, decl: decl, name: string(decl), in: in})
 		}
 	}
 	visit(rp, use, usePtr) // an alias's own position, as for an inline item
 	last := rp
-	for _, hop := range componentlookup.Hops[soa.PathItem](use.Bindings(), rp) {
-		in, _ := service.InDocument(use, hop.At.Doc)
+	for _, hop := range refmodel.Hops[soa.PathItem](use.Bindings(), rp) {
+		in, _ := servicectx.InDocument(use, hop.At.Doc)
 		visit(hop.Ref, in, hop.At.Pointer)
 		last = hop.Ref
 	}
@@ -67,16 +67,16 @@ func pathItemLayers(use service.Ctx, rp *soa.ReferencedPathItem, usePtr jsontext
 
 // writtenRef is the $ref the reference object hop writes, as the bindings'
 // table read it.
-func writtenRef(serviceContext service.Ctx, hop *soa.ReferencedPathItem) string {
+func writtenRef(serviceContext servicectx.Context, hop *soa.ReferencedPathItem) string {
 	reference, _ := serviceContext.Bindings().Reference(hop)
 	return reference.Hop.Ref
 }
 
 // referent returns the layer of pi, the item a chain ends at through last,
-// declared at declPtr in dc's document (service.Declared). A finding made in
+// declared at declPtr in dc's document (servicectx.ResolveObjectRef). A finding made in
 // use's document names a position in another by the reference
 // (referenceName).
-func referent(use, dc service.Ctx, last *soa.ReferencedPathItem, pi *soa.PathItem, declPtr jsontext.Pointer,
+func referent(use, dc servicectx.Context, last *soa.ReferencedPathItem, pi *soa.PathItem, declPtr jsontext.Pointer,
 ) layer {
 	ref := layer{item: pi, decl: declPtr, name: string(declPtr), in: dc}
 	if dc.IDs() != use.IDs() {
@@ -110,7 +110,7 @@ func constructOf(kind, name string) string { return kind + "\x00" + name }
 
 // paramConstruct returns the key of the construct a parameter of slot is, so
 // two layers declaring one slot, a header's in any case, declare one construct.
-func paramConstruct(slot ids.ParamSlot) string {
+func paramConstruct(slot ids.ParamKey) string {
 	return constructOf(constructParameter, slot.In+"\x00"+slot.Name)
 }
 
@@ -147,7 +147,7 @@ func itemConstructs(layer layer) []itemConstruct {
 	}
 	for i, rp := range layer.item.GetParameters() {
 		if slot, ok := paramKey(layer.in.Bindings(), rp); ok {
-			parameter := componentlookup.Object[soa.Parameter](layer.in.Bindings(), rp)
+			parameter := refmodel.ResolveObject[soa.Parameter](layer.in.Bindings(), rp)
 			out = append(out, itemConstruct{key: paramConstruct(slot),
 				label: fmt.Sprintf("the parameter %q in %s", parameter.GetName(), parameter.GetIn()),
 				rel:   jsonpointer.Append("", "parameters", strconv.Itoa(i))})
@@ -181,9 +181,9 @@ func extensionNames(pi *soa.PathItem) []string {
 // nearest one declaring it.
 type owners map[string]int
 
-// cedes returns whether layer i gives up the construct key, which a nearer
+// isOverridden returns whether layer i gives up the construct key, which a nearer
 // layer keeps.
-func (o owners) cedes(i int) func(key string) bool {
+func (o owners) isOverridden(i int) func(key string) bool {
 	return func(key string) bool {
 		at, ok := o[key]
 		return ok && at != i
@@ -250,7 +250,7 @@ func itemParams(layers []layer) []sourcedParam {
 		return appendSourced(layers[0].in.Bindings(), nil, layers[0].item.GetParameters(), layers[0].decl, nil, nil)
 	}
 	var params []sourcedParam
-	shadowed := map[ids.ParamSlot]bool{}
+	shadowed := map[ids.ParamKey]bool{}
 	for _, layer := range layers {
 		params = appendSourced(layer.in.Bindings(), params, layer.item.GetParameters(), layer.decl, shadowed, &layer.in)
 		for key := range shadowedKeys(layer.in.Bindings(), layer.item.GetParameters()) {
@@ -325,10 +325,10 @@ func itemServers(reg *servers.Registry, layers []layer, owner owners) ([]ir.Serv
 	var named []ir.ServerID
 	var diags []ir.Diagnostic
 	for i, layer := range layers {
-		if owner.cedes(i)(constructOf(constructServers, "")) {
+		if owner.isOverridden(i)(constructOf(constructServers, "")) {
 			continue
 		}
-		declared, listDiags := reg.Declared(layer.in, layer.item.GetServers(), layer.decl)
+		declared, listDiags := reg.LowerServers(layer.in, layer.item.GetServers(), layer.decl)
 		named = append(named, declared...)
 		diags = append(diags, listDiags...)
 	}
@@ -337,34 +337,34 @@ func itemServers(reg *servers.Registry, layers []layer, owner owners) ([]ir.Serv
 
 // applyLayers keeps on into what every layer declares and keeps at the mount,
 // farthest first, as applyPathItem does for one item.
-func applyLayers(layers []layer, owner owners, into carrier) []ir.Diagnostic {
+func applyLayers(layers []layer, owner owners, into pathItemTarget) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for k, layer := range slices.Backward(layers) {
-		diags = append(diags, applyPathItem(layer.in, into, layer.item, layer.decl, owner.cedes(k))...)
+		diags = append(diags, applyPathItem(layer.in, into, layer.item, layer.decl, owner.isOverridden(k))...)
 	}
 	return diags
 }
 
-// keptExtensions returns the x-* entries of ext that cedes does not give up:
+// keptExtensions returns the x-* entries of ext that isOverridden does not give up:
 // ext itself when it gives up none.
-func keptExtensions(ext *extensions.Extensions, cedes func(string) bool) *extensions.Extensions {
-	cedesAny := false
+func keptExtensions(ext *extensions.Extensions, isOverridden func(string) bool) *extensions.Extensions {
+	anyOverridden := false
 	for name := range ext.All() {
-		cedesAny = cedesAny || cedes(constructOf(constructExtension, name))
+		anyOverridden = anyOverridden || isOverridden(constructOf(constructExtension, name))
 	}
-	if !cedesAny {
+	if !anyOverridden {
 		return ext
 	}
 	var kept []*extensions.Element
 	for name, node := range ext.All() {
-		if !cedes(constructOf(constructExtension, name)) {
+		if !isOverridden(constructOf(constructExtension, name)) {
 			kept = append(kept, extensions.NewElem(name, node))
 		}
 	}
 	return extensions.New(kept...)
 }
 
-// keptKeys returns the undeclared keys that cedes does not give up.
-func keptKeys(keys []string, cedes func(string) bool) []string {
-	return slices.DeleteFunc(keys, func(key string) bool { return cedes(constructOf(constructKey, key)) })
+// keptKeys returns the undeclared keys that isOverridden does not give up.
+func keptKeys(keys []string, isOverridden func(string) bool) []string {
+	return slices.DeleteFunc(keys, func(key string) bool { return isOverridden(constructOf(constructKey, key)) })
 }

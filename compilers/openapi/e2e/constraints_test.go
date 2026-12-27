@@ -71,7 +71,7 @@ func TestCompile_ANumericFieldIsReadPastARationalsRange(t *testing.T) {
 	t.Parallel()
 	const (
 		head     = "openapi: 3.1.0\ninfo: {title: t, version: \"1\"}\npaths: {}\ncomponents: {schemas: {N: "
-		mismatch = "openapi/validation/validation-type-mismatch"
+		mismatch = "openapi/validation/type-mismatch"
 		invalid  = "openapi/invalid-numeric-literal"
 	)
 	cases := []struct {
@@ -182,14 +182,14 @@ func TestDialectShapes_AreReportedWhereverTheCheckReadsASchema(t *testing.T) {
 		"/components/schemas/I/if/exclusiveMaximum",
 		"/components/schemas/N/not/exclusiveMinimum",
 		"/components/schemas/P/propertyNames/exclusiveMinimum",
-	}, openapitest.PointersOf(diags, diag.ExclusiveBoundForm))
+	}, openapitest.PointersOf(diags, diag.InvalidExclusiveBound))
 	assert.Equal(t, []jsontext.Pointer{"/components/schemas/M/not/minimum", "/components/schemas/U/minimum"},
-		openapitest.PointersOf(diags, diag.NumericPrecision))
+		openapitest.PointersOf(diags, diag.InvalidNumericLiteral))
 	assert.Equal(t, []jsontext.Pointer{"/components/schemas/L/not/items"}, openapitest.PointersOf(diags, diag.InvalidItemsList))
 
 	_, diags = compileMinors(t, minorRoot("3.1.0"), minorExt("openapi: 3.1.0\ninfo: {title: E, version: '1'}\n",
 		"    S: {$schema: "+draft04+", type: integer, not: {exclusiveMinimum: 5}}\n", "{description: ok}"),
 		openapi.NullableInference{})
-	assert.Equal(t, []jsontext.Pointer{"/components/schemas/S/not/exclusiveMinimum"}, extFindings(diags, diag.ExclusiveBoundForm),
+	assert.Equal(t, []jsontext.Pointer{"/components/schemas/S/not/exclusiveMinimum"}, extFindings(diags, diag.InvalidExclusiveBound),
 		"a document a reference reaches is judged in its own schemas' dialect")
 }

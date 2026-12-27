@@ -13,13 +13,13 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers"
-	refscope "github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/dialect"
-	"github.com/dexpace/morphic/compilers/openapi/internal/doctree"
+	"github.com/dexpace/morphic/compilers/openapi/internal/docpath"
 	"github.com/dexpace/morphic/compilers/openapi/internal/overlay"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
+	"github.com/dexpace/morphic/compilers/openapi/internal/sourceparse"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -42,10 +42,10 @@ const (
 )
 
 // enter is the check a load makes before each phase: the test seam is told of
-// phaseValue, then ctx is asked.
-func (o Options) enter(ctx context.Context, phaseValue phase) error {
+// step, then ctx is asked.
+func (o Options) enter(ctx context.Context, step phase) error {
 	if o.entered != nil {
-		o.entered(phaseValue)
+		o.entered(step)
 	}
 	return ctx.Err()
 }
@@ -54,7 +54,7 @@ func (o Options) enter(ctx context.Context, phaseValue phase) error {
 // refusal to lower, carried in early.
 type step struct {
 	phase phase
-	run   func(loadingValue *loading, ctx context.Context) (refused bool, err error)
+	run   func(state *loading, ctx context.Context) (refused bool, err error)
 }
 
 // steps returns the phases build runs after the parse, in order.
@@ -63,7 +63,7 @@ func steps() []step {
 		{phaseRefuse, (*loading).preParse},
 		{phasePatch, (*loading).patchOverlay},
 		{phaseJudge, (*loading).judge},
-		{phaseSettle, (*loading).settle},
+		{phaseSettle, (*loading).maskInvalidNodes},
 		{phaseModel, (*loading).buildModel},
 		{phaseSiblings, (*loading).findSiblings},
 		{phaseBind, (*loading).bindRefs},
@@ -79,20 +79,20 @@ type loading struct {
 	src      compilers.Source
 	opts     Options
 	// read is the source as doctree read it, and root its tree.
-	read doctree.ParsedYAMLDocument
+	read sourceparse.ParsedDocument
 	root *yaml.Node
 	// places is where the files the compile names lie, one answer for each
 	// directory however often a read asks.
-	places *refscope.Places
+	places *docpath.FileResolver
 	// early is what the phases up to the model report: a refusal among them
 	// ends the load with these alone.
 	early  []ir.Diagnostic
-	origin overlay.Origin
+	origin overlay.ApplyResult
 	// place places a pointer of the source, and tree a node of its patched
 	// tree, as the lowering places them: in the source, the overlay named as
 	// the writer of a position it wrote.
-	place  provenance.Doc
-	tree   provenance.Tree
+	place  provenance.DocLocator
+	tree   provenance.NodeLocator
 	judged judgment
 	// aside holds what the load set aside for the model build (settle), and
 	// anchors each anchor the model build cleared (readyForModel).
@@ -103,7 +103,7 @@ type loading struct {
 	// dialects reads the source and each document a reference reaches at its
 	// minor, off the table judged gives, so a compile builds that table once.
 	dialects *dialects
-	sibs     Siblings
+	sibs     PathItemSiblings
 	media    MediaTypes
 	// sibFaults is what modelling the fields beside a path item $ref, or a
 	// components/mediaTypes entry, faulted on.
@@ -112,7 +112,7 @@ type loading struct {
 	reader    *external
 	bound     bound
 	// named is the rows each schema of the documents is read with.
-	named dialect.SchemaDialectRows
+	named dialect.Table
 	// sites places a finding at a reference site, or a position of the
 	// bindings, in whichever document writes it.
 	sites places
@@ -126,7 +126,7 @@ type loading struct {
 // it faults on. A non-fatal finding, the scan's report that it could not
 // finish, is carried forward.
 func (l *loading) preParse(ctx context.Context) (bool, error) {
-	tree := treeOf(ctx, provenance.Doc{Source: l.srcIndex}, l.root)
+	tree := treeOf(ctx, provenance.DocLocator{Source: l.srcIndex}, l.root)
 	l.early = append(versionDiagnostics(tree, l.read), refusals(ctx, tree, tree.Node(nil), l.root, l.opts, true)...)
 	return diag.HasError(l.early), nil
 }
@@ -139,7 +139,7 @@ func (l *loading) patchOverlay(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	l.origin, l.early = origin, append(l.early, diags...)
-	l.place = provenance.Doc{Source: l.srcIndex, Overlay: origin.Attribution()}
+	l.place = provenance.DocLocator{Source: l.srcIndex, Overlay: origin.Attribution()}
 	l.tree = treeOf(ctx, l.place, l.root)
 	return diag.HasError(l.early), nil
 }
@@ -150,9 +150,9 @@ func (l *loading) judge(ctx context.Context) (bool, error) {
 	return false, nil
 }
 
-// settle makes the tree read as the table judged it (settle).
-func (l *loading) settle(context.Context) (bool, error) {
-	settle(l.judged, &l.aside)
+// maskInvalidNodes makes the tree read as the table judged it (settle).
+func (l *loading) maskInvalidNodes(context.Context) (bool, error) {
+	maskInvalidNodes(l.judged, &l.aside)
 	return false, nil
 }
 
@@ -247,12 +247,12 @@ func (l *loading) bindRefs(ctx context.Context) (bool, error) {
 	if err := l.judgeLandings(ctx, table); err != nil {
 		return false, err
 	}
-	boundValue, err := bindAll(ctx, table, l.doc, &l.sibs, l.media)
+	bound, err := bindAll(ctx, table, l.doc, &l.sibs, l.media)
 	if err != nil {
 		return false, err
 	}
-	boundValue.others = l.bound.others
-	l.bound = boundValue
+	bound.others = l.bound.others
+	l.bound = bound
 	l.resolved = slices.Concat(l.bound.others.found, unread, l.bound.faults.diags(l.sites, table), bindingDiags(l.sites, table),
 		buildFailures(l.sites, l.bound.built, l.bound.objects))
 	if l.reader != nil {
@@ -284,7 +284,7 @@ func (l *loading) judgeLate(ctx context.Context) bool {
 // cancel ended the list of documents (newOthers).
 func (l *loading) readTable(ctx context.Context) (*reftable.ReferenceTargetTable, []ir.Diagnostic, error) {
 	table := bindTable(ctx, l.doc, l.self, l.reader, refusedByName(l.opts, l.self.path, l.places), l.dialects)
-	l.bound.others = Others{}
+	l.bound.others = ExternalDocs{}
 	if l.reader != nil {
 		first := l.srcIndex + 1
 		if l.origin.Applied() {
@@ -326,14 +326,14 @@ func (l *loading) reread(ctx context.Context) error {
 // returns the context's error where that cut the judging short.
 func (l *loading) judgeLandings(ctx context.Context, table *reftable.ReferenceTargetTable) error {
 	var (
-		judgmentValue judgment
-		cut           error
+		rulesState judgment
+		cut        error
 	)
 	l.aside.whileWritten(func() {
-		l.reached, judgmentValue, cut = judgeReached(ctx, l.sites, table, l.doc, l.opts, l.self, l.bound.others, l.named)
-		turnRefused(judgmentValue)
+		l.reached, rulesState, cut = judgeReached(ctx, l.sites, table, l.doc, l.opts, l.self, l.bound.others, l.named)
+		turnRefused(rulesState)
 	})
-	setAside(judgmentValue, &l.aside)
+	setAside(rulesState, &l.aside)
 	return cut
 }
 
@@ -376,24 +376,24 @@ func (l *loading) checkSource(ctx context.Context) (bool, error) {
 
 // document assembles the loaded Document from the phases, and what they
 // reported in the order the load lists it.
-func (l *loading) document(hash string) (*LoadedOpenAPIDocument, []ir.Diagnostic) {
+func (l *loading) document(hash string) (*Document, []ir.Diagnostic) {
 	diags := slices.Concat(l.early, l.sibFaults, l.judged.diags, l.resolved, l.checked)
-	return &LoadedOpenAPIDocument{
-		Doc:      l.doc,
-		Location: l.self.path,
-		Places:   l.places,
-		Bindings: l.bound.bindings,
+	return &Document{
+		Doc:          l.doc,
+		Location:     l.self.path,
+		PathResolver: l.places,
+		Bindings:     l.bound.bindings,
 		Source: ir.SourceInfo{
 			Format:  "openapi@" + l.minor,
 			Path:    l.src.Path,
 			Hash:    hash,
 			SelfURI: l.doc.GetSelf(),
 		},
-		Overlay:    l.origin,
-		Siblings:   l.sibs,
-		MediaTypes: l.media,
-		Others:     l.bound.others,
-		Dialects:   l.named,
-		Rows:       l.dialects.own(),
+		Overlay:          l.origin,
+		PathItemSiblings: l.sibs,
+		MediaTypes:       l.media,
+		ExternalDocs:     l.bound.others,
+		Dialects:         l.named,
+		RuleSet:          l.dialects.own(),
 	}, diags
 }

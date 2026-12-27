@@ -19,11 +19,11 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
 	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
@@ -49,10 +49,10 @@ func TestChainOf_EndsWhereTheValueNames(t *testing.T) {
 `))
 	discriminator := petDiscriminator(t, lowerer)
 	for value, want := range map[string]ir.TypeID{
-		"#/components/schemas/Cat": ids.DocumentIDNamespace{}.NamedType("/components/schemas/Cat"),
-		"Dog":                      ids.DocumentIDNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", "Dog")),
-		"A/B":                      ids.DocumentIDNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", "A/B")),
-		"":                         ids.DocumentIDNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", "")),
+		"#/components/schemas/Cat": ids.DocNamespace{}.NamedType("/components/schemas/Cat"),
+		"Dog":                      ids.DocNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", "Dog")),
+		"A/B":                      ids.DocNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", "A/B")),
+		"":                         ids.DocNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", "")),
 	} {
 		chain, ok := chainOf(lowerer.Ctx, discriminator, value)
 		require.True(t, ok, value)
@@ -63,7 +63,7 @@ func TestChainOf_EndsWhereTheValueNames(t *testing.T) {
 		_, ok := chainOf(lowerer.Ctx, discriminator, value)
 		assert.False(t, ok, "%s resolves to no schema", value)
 	}
-	_, ok := chainOf(lowerer.Ctx, &statement.Discriminator{}, "#/components/schemas/Cat")
+	_, ok := chainOf(lowerer.Ctx, &schemaast.Discriminator{}, "#/components/schemas/Cat")
 	assert.False(t, ok, "a discriminator the document does not hold maps nothing")
 }
 
@@ -83,8 +83,8 @@ func TestDeclaredAt_NamesNoUndeclaredComponentOrUnreadDocument(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, loaded)
 	unlisted := *loaded
-	unlisted.Others = load.Others{}
-	serviceContext := service.New(0, &unlisted, service.Policy{})
+	unlisted.ExternalDocs = load.ExternalDocs{}
+	serviceContext := servicectx.New(0, &unlisted, servicectx.Policy{})
 	jsonSchema, ok := serviceContext.Doc.Components.GetSchemas().Get("Pet")
 	require.True(t, ok)
 	discriminator := (serviceContext.Statements().Of(jsonSchema).Schema).Discriminator()
@@ -92,23 +92,23 @@ func TestDeclaredAt_NamesNoUndeclaredComponentOrUnreadDocument(t *testing.T) {
 	at, ok := serviceContext.RefScope().MappingTarget(discriminator.At, "./ext.yaml#/X")
 	require.True(t, ok, "the bindings read ext.yaml")
 
-	_, ok = declaredAt(serviceContext.Ctx, at, serviceContext.Statements().At(at))
+	_, ok = declaredAt(serviceContext.Context, at, serviceContext.Statements().At(at))
 	assert.False(t, ok, "a document the compile does not list")
-	_, ok = chainOf(serviceContext.Ctx, discriminator, "./ext.yaml#/X")
+	_, ok = chainOf(serviceContext.Context, discriminator, "./ext.yaml#/X")
 	assert.False(t, ok)
-	_, ok = declaredAt(serviceContext.Ctx, reftable.DocumentPointer{Pointer: "/components/schemas/Ghost"}, nil)
+	_, ok = declaredAt(serviceContext.Context, reftable.DocumentPointer{Pointer: "/components/schemas/Ghost"}, nil)
 	assert.False(t, ok, "an undeclared component")
-	_, ok = declaredAt(serviceContext.Ctx, reftable.DocumentPointer{Pointer: "/x-none"}, nil)
+	_, ok = declaredAt(serviceContext.Context, reftable.DocumentPointer{Pointer: "/x-none"}, nil)
 	assert.False(t, ok, "no schema")
 }
 
 func TestDiscriminatorDefault_ResolvesDeclaredComponent(t *testing.T) {
 	t.Parallel()
 	lowerer := NewRawLowerer(openapitest.DocDeclaring("Cat"))
-	discriminator := &statement.Discriminator{PropertyName: "kind", DefaultMapping: "Cat"}
+	discriminator := &schemaast.Discriminator{PropertyName: "kind", DefaultMapping: "Cat"}
 
 	id, diags := discriminatorDefault(lowerer.Ctx, lowerer.Types, discriminator, nil, "/components/schemas/Pet")
-	assert.Equal(t, ids.DocumentIDNamespace{}.NamedType("/components/schemas/Cat"), id)
+	assert.Equal(t, ids.DocNamespace{}.NamedType("/components/schemas/Cat"), id)
 	assert.Empty(t, diags, "a resolvable defaultMapping produces no diagnostic")
 }
 
@@ -117,7 +117,7 @@ func TestDiscriminatorDefault_DroppedWhenUnresolved(t *testing.T) {
 	lowerer := NewRawLowerer(&soa.OpenAPI{})
 	// "Missing" is neither a declared component nor a reference the bindings
 	// read, so the defaultMapping does not resolve and is dropped with one error.
-	discriminator := &statement.Discriminator{PropertyName: "kind", DefaultMapping: "Missing"}
+	discriminator := &schemaast.Discriminator{PropertyName: "kind", DefaultMapping: "Missing"}
 
 	id, diags := discriminatorDefault(lowerer.Ctx, lowerer.Types, discriminator, nil, "/components/schemas/Pet")
 	assert.Empty(t, id, "an unresolved defaultMapping yields no target")
@@ -128,7 +128,7 @@ func TestDiscriminatorDefault_DroppedWhenUnresolved(t *testing.T) {
 func TestDiscriminatorDefault_EmptyIsNoOp(t *testing.T) {
 	t.Parallel()
 	lowerer := NewRawLowerer(&soa.OpenAPI{})
-	id, diags := discriminatorDefault(lowerer.Ctx, lowerer.Types, &statement.Discriminator{PropertyName: "kind"}, nil, "/components/schemas/Pet")
+	id, diags := discriminatorDefault(lowerer.Ctx, lowerer.Types, &schemaast.Discriminator{PropertyName: "kind"}, nil, "/components/schemas/Pet")
 	assert.Empty(t, id)
 	assert.Empty(t, diags)
 }
@@ -164,7 +164,7 @@ func TestRouteEntry_PromisesWhatAModelRoutesTo(t *testing.T) {
 		return id, ok
 	}
 
-	cat := ids.DocumentIDNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", "Cat"))
+	cat := ids.DocNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", "Cat"))
 	for _, value := range []string{"Cat", "#/components/schemas/Cat"} {
 		id, ok := route(value)
 		assert.True(t, ok, "%s names a declared component", value)
@@ -172,7 +172,7 @@ func TestRouteEntry_PromisesWhatAModelRoutesTo(t *testing.T) {
 	}
 
 	const scalar = "#/components/schemas/Pet/properties/kind"
-	kind := ids.DocumentIDNamespace{}.ForPointer("/components/schemas/Pet/properties/kind")
+	kind := ids.DocNamespace{}.ForPointer("/components/schemas/Pet/properties/kind")
 	chain, ok := chainOf(lowerer.Ctx, discriminator, scalar)
 	require.True(t, ok)
 	assert.Equal(t, kind, chain.end().id, "an un-interned scalar position is named by its pointer")
@@ -229,7 +229,7 @@ func TestDeclaredAt_NamesAPositionByItsPointerBeforeItIsInterned(t *testing.T) {
 		"      discriminator: {propertyName: k, mapping: {s: '"+sub+"', m: '"+missing+"'}}\n"))
 	_, ok := chainOf(lowerer.Ctx, petDiscriminator(t, lowerer), missing)
 	assert.False(t, ok, "the bindings land the value nowhere, so it does not resolve")
-	want := ids.DocumentIDNamespace{}.ForPointer("/components/schemas/Pet/properties/kind")
+	want := ids.DocNamespace{}.ForPointer("/components/schemas/Pet/properties/kind")
 	chain, ok := chainOf(lowerer.Ctx, petDiscriminator(t, lowerer), sub)
 	require.True(t, ok)
 	assert.Equal(t, want, chain.end().id, "nothing is interned yet, and the position is named all the same")
@@ -245,7 +245,7 @@ func TestDeclaredAt_NamesAPositionByItsPointerBeforeItIsInterned(t *testing.T) {
 }
 
 // TestChainOf_ReadsEachPositionOnce pins that the chain from the position a
-// mapping value names is read once a compile (lowering.ReadOncePerRun), not
+// mapping value names is read once a compile (schemactx.Memoize), not
 // once for each value or each union naming it.
 func TestChainOf_ReadsEachPositionOnce(t *testing.T) {
 	t.Parallel()
@@ -255,9 +255,9 @@ func TestChainOf_ReadsEachPositionOnce(t *testing.T) {
 
 	chain, ok := chainOf(lowerer.Ctx, petDiscriminator(t, lowerer), "#/components/schemas/Hold/properties/p")
 	require.True(t, ok)
-	assert.Equal(t, ids.DocumentIDNamespace{}.NamedType("/components/schemas/Cat"), chain.end().id, "the position reads through to Cat")
+	assert.Equal(t, ids.DocNamespace{}.NamedType("/components/schemas/Cat"), chain.end().id, "the position reads through to Cat")
 	held := reftable.DocumentPointer{Pointer: "/components/schemas/Hold/properties/p"}
-	again := lowering.ReadOncePerRun(lowerer.Ctx, chainFrom{held, lowerer.Ctx.Statements().Of(lowerer.Ctx.Bindings().At(held))}, func() valueChain {
+	again := schemactx.Memoize(lowerer.Ctx, chainFrom{held, lowerer.Ctx.Statements().Of(lowerer.Ctx.Bindings().SchemaAt(held))}, func() valueChain {
 		t.Error("the position was read again")
 		return valueChain{}
 	})
@@ -287,7 +287,7 @@ func TestMappingWhy_SaysBothReadingsOfAValueWithNoHash(t *testing.T) {
 	assert.Equal(t, ": the entry document declares no schema component of that name, and as a URI reference "+
 		"it names another document, and external references are not read", mappingWhy(lowerer.Ctx, discriminator, "Undeclared"))
 	assert.Equal(t, ": the entry document declares no schema component of that name, and as a URI reference "+
-		"it names no schema", mappingWhy(NewRawLowerer(&soa.OpenAPI{}).Ctx, &statement.Discriminator{}, "Undeclared"))
+		"it names no schema", mappingWhy(NewRawLowerer(&soa.OpenAPI{}).Ctx, &schemaast.Discriminator{}, "Undeclared"))
 }
 
 // TestMappingWhy_GivesAnUnreadReferenceTheTablesReason pins that a mapping
@@ -334,8 +334,8 @@ func TestMappingTagsFor_ReadsTheMappingOnce(t *testing.T) {
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpec(spec.String()))
 	discriminator := petDiscriminator(t, lowerer)
 
-	assert.Equal(t, []string{"t3"}, mappingTagsFor(lowerer.Ctx, discriminator, ids.DocumentIDNamespace{}.NamedType("/components/schemas/S3")))
-	inverted := lowering.ReadOncePerRun(lowerer.Ctx, tagsOf{discriminator}, func() map[ir.TypeID][]string {
+	assert.Equal(t, []string{"t3"}, mappingTagsFor(lowerer.Ctx, discriminator, ids.DocNamespace{}.NamedType("/components/schemas/S3")))
+	inverted := schemactx.Memoize(lowerer.Ctx, tagsOf{discriminator}, func() map[ir.TypeID][]string {
 		t.Error("the mapping was read again")
 		return nil
 	})

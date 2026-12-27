@@ -75,8 +75,8 @@ var rules = map[string][]string{
 	"compilers":   {module + "/panicguard", module + "/ir"},
 	// What every compiler shares: the type registry, diagnostics and the naming
 	// and ID grammars. It reaches ir alone, so no compiler's vocabulary rides in.
-	"compilers/compile": {module + "/ir"},
-	"compilers/openapi": {module + "/ir", module + "/jsonerror", module + "/compilers", module + "/compilers/compile",
+	"compilers/compilerkit": {module + "/ir"},
+	"compilers/openapi": {module + "/ir", module + "/jsonerror", module + "/compilers", module + "/compilers/compilerkit",
 		module + "/compilers/openapi/internal" + subtreeSuffix},
 	// The diagnostic vocabulary sits at the bottom of the compiler's own import
 	// graph: every package that reports anything reaches it, so it must reach
@@ -101,7 +101,7 @@ var rules = map[string][]string{
 	// reach the compiler would be able to derive one from something other than a
 	// source coordinate.
 	"compilers/openapi/internal/ids": {
-		module + "/ir", module + "/compilers/compile", module + "/compilers/openapi/internal/jsonpointer",
+		module + "/ir", module + "/compilers/compilerkit", module + "/compilers/openapi/internal/jsonpointer",
 	},
 	// Where a finding or a lowered position is placed: which input document
 	// supplied a pointer, or a node of a decoded tree. It reaches ir, the YAML
@@ -117,7 +117,7 @@ var rules = map[string][]string{
 	// the compiler would be able to let a surrounding schema type change what a
 	// literal means.
 	"compilers/openapi/internal/value": {module + "/ir",
-		module + "/compilers/openapi/internal/nodeview", "go.yaml.in/yaml/v3"},
+		module + "/compilers/openapi/internal/yamltree", "go.yaml.in/yaml/v3"},
 	// The compiler's RFC 9535 query evaluator, over the value a tree names. It
 	// reaches nodeview for a mapping's members as the parser reads them, value
 	// for a scalar's reading, ir for the decimal a number compares by, budget
@@ -125,7 +125,7 @@ var rules = map[string][]string{
 	// reports or lowers: a query selects, and its caller says what that means.
 	"compilers/openapi/internal/jsonpath": {module + "/ir",
 		module + "/compilers/openapi/internal/budget",
-		module + "/compilers/openapi/internal/nodeview",
+		module + "/compilers/openapi/internal/yamltree",
 		module + "/compilers/openapi/internal/value", "go.yaml.in/yaml/v3"},
 	// The yaml.v3 nodes tests build trees from: the constructors for the node
 	// kinds a parse produces, the `<<` merge key among them. It reaches yaml and
@@ -142,15 +142,14 @@ var rules = map[string][]string{
 	// authority on the specification, so it depends on no parser library.
 	"compilers/openapi/internal/specrules": {module + "/ir", module + "/compilers/openapi/internal/budget",
 		module + "/compilers/openapi/internal/diag",
-		module + "/compilers/openapi/internal/nodeview",
-		module + "/compilers/openapi/internal/provenance",
+		module + "/compilers/openapi/internal/yamltree",
 		module + "/compilers/openapi/internal/value", "go.yaml.in/yaml/v3",
 		module + "/compilers/openapi/internal/jsonpointer"},
 	// The one reading of a $ref fragment, and the spelling the resolver is handed
 	// for it (GitHub #911). It reaches the library's reference type for the
 	// resolver's own reading and nothing of the compiler, so the scans, the loader
 	// and the lowering can all reach it.
-	"compilers/openapi/internal/fragment": {"github.com/speakeasy-api/openapi/references"},
+	"compilers/openapi/internal/refuri": {"github.com/speakeasy-api/openapi/references"},
 	// The one reading of the raw source: mappings read the way the parser reads
 	// them, through aliases and `<<` merge keys, and the one bounded walk of a
 	// tree. The merge-key predicate is its own, written out and held to the
@@ -158,118 +157,136 @@ var rules = map[string][]string{
 	// budget for what its memo may hold and the YAML library alone, and is
 	// below every package that reads raw YAML, which reads through it rather
 	// than by a reading of its own.
-	"compilers/openapi/internal/nodeview": {module + "/compilers/openapi/internal/budget",
+	"compilers/openapi/internal/yamltree": {module + "/compilers/openapi/internal/budget",
 		"go.yaml.in/yaml/v3"},
 	// Every $ref of the source, a schema's and a reference object's, resolved
 	// into a table over the decoded trees, never through the library's resolver
-	// (GitHub #558). It reads a tree through nodeview, a fragment through
-	// fragment and each object's fields off specrules' rule table, counts its
+	// (GitHub #558). It reads a tree through yamltree, a fragment through
+	// refuri and each object's fields off specrules' rule table, counts its
 	// work through budget, condenses a loop of links through stronglyconnected,
 	// and reaches nothing of the library's model or of what loads or lowers.
 	"compilers/openapi/internal/reftable": {module + "/compilers/openapi/internal/budget",
-		module + "/compilers/openapi/internal/fragment", module + "/compilers/openapi/internal/provenance",
-		module + "/compilers/openapi/internal/nodeview", module + "/compilers/openapi/internal/specrules",
+		module + "/compilers/openapi/internal/refuri",
+		module + "/compilers/openapi/internal/yamltree", module + "/compilers/openapi/internal/specrules",
 		module + "/stronglyconnected", "go.yaml.in/yaml/v3",
 		module + "/compilers/openapi/internal/jsonpointer"},
-	// The typed side of a reftable.ReferenceTargetTable: each schema of the
-	// parsed model known by the position it was read at, located through the
-	// library's walk, and one the library's decoder builds from raw YAML where
-	// the model holds none, behind the compiler's barrier in diag.
-	"compilers/openapi/internal/reftable/typed": {module + "/compilers/openapi/internal/reftable",
+	// URI and file-path resolution for referenced documents: joining against a
+	// base, percent-decoding file paths, URL classification, and canonicalizing
+	// directories through the compiler's reader locator.
+	"compilers/openapi/internal/docpath": {module + "/compilers",
+		module + "/compilers/openapi/internal/reftable",
+		"github.com/speakeasy-api/openapi/references"},
+	// The typed model bindings and reference-object lookup over a reftable:
+	// mapping each schema and wrapper to its position, building external schema
+	// targets behind diag's panic barrier, and resolving non-schema Reference
+	// Objects and their sibling docs.
+	"compilers/openapi/internal/refmodel": {module + "/ir",
 		module + "/compilers/openapi/internal/diag",
-		module + "/compilers/openapi/internal/nodeview",
-		"github.com/speakeasy-api/openapi/jsonschema/oas3", "github.com/speakeasy-api/openapi/marshaller",
-		"github.com/speakeasy-api/openapi/walk", "go.yaml.in/yaml/v3",
-		module + "/compilers/openapi/internal/jsonpointer"},
+		module + "/compilers/openapi/internal/docpath",
+		module + "/compilers/openapi/internal/ids",
+		module + "/compilers/openapi/internal/jsonpointer",
+		module + "/compilers/openapi/internal/reftable",
+		module + "/compilers/openapi/internal/refuri",
+		module + "/compilers/openapi/internal/yamltree",
+		"github.com/speakeasy-api/openapi/jsonschema/oas3",
+		"github.com/speakeasy-api/openapi/marshaller",
+		"github.com/speakeasy-api/openapi/openapi",
+		"github.com/speakeasy-api/openapi/openapi/core",
+		"github.com/speakeasy-api/openapi/references",
+		"github.com/speakeasy-api/openapi/walk",
+		"go.yaml.in/yaml/v3"},
 	// The name of every node the lowering builds, as a function of the
 	// documents and the node's coordinate (GitHub #981). It reads the grammar
-	// through a reftable.ReferenceTargetTable, the raw tree through nodeview
-	// and a $ref's fragment through fragment, composes names in compile's
+	// through a reftable.ReferenceTargetTable, the raw tree through yamltree
+	// and a $ref's fragment through refuri, composes names in compilerkit's
 	// grammar, and reads the words a title or a key spells through ir's. It
 	// reaches nothing that lowers, so no lowering can make a name depend on the
 	// order it runs in.
-	"compilers/openapi/internal/naming": {module + "/ir", module + "/compilers/compile",
+	"compilers/openapi/internal/schemaname": {module + "/ir", module + "/compilers/compilerkit",
 		module + "/compilers/openapi/internal/reftable",
-		module + "/compilers/openapi/internal/fragment",
+		module + "/compilers/openapi/internal/refuri",
 		module + "/compilers/openapi/internal/ids",
-		module + "/compilers/openapi/internal/nodeview",
-		module + "/compilers/openapi/internal/statement", "go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/yamltree",
+		module + "/compilers/openapi/internal/schemaast", "go.yaml.in/yaml/v3",
 		module + "/compilers/openapi/internal/jsonpointer"},
 	// One walk over the decoded source tree, answering what the pre-lowering
-	// refusals would otherwise each walk it to ask. It reaches nodeview for the
+	// refusals would otherwise each walk it to ask. It reaches yamltree for the
 	// document root and budget for the steps its measure takes, and nothing
 	// else: an index of what the source says is not allowed to depend on what
 	// any consumer of it wants to say about that.
-	"compilers/openapi/internal/sourcetreestats": {module + "/compilers/openapi/internal/budget",
-		module + "/compilers/openapi/internal/nodeview", "go.yaml.in/yaml/v3"},
-	// The pre-lowering refusals. They read the source through nodeview and the
+	// The pre-lowering refusals. They read the source through yamltree and the
 	// index built over it, weigh it against its budgets through budget, report
 	// through diag at the place provenance gives a node, and reach no part of
 	// the lowering — nothing here has a document to lower yet.
-	"compilers/openapi/internal/scan": {module + "/ir",
+	"compilers/openapi/internal/treescan": {module + "/ir",
 		module + "/compilers/openapi/internal/budget",
 		module + "/compilers/openapi/internal/diag",
-		module + "/compilers/openapi/internal/nodeview",
+		module + "/compilers/openapi/internal/yamltree",
 		module + "/compilers/openapi/internal/provenance",
-		module + "/compilers/openapi/internal/sourcetreestats", "go.yaml.in/yaml/v3",
+		"go.yaml.in/yaml/v3",
 		module + "/compilers/openapi/internal/jsonpointer"},
-	// What a schema or a carrier says about itself rather than about its shape,
-	// plus how a construct is kept verbatim under Unmodeled, the validation-only
-	// keywords among them. It reads each schema from its statement and the raw
-	// nodes behind what a statement leaves out, those through nodeview and their
-	// scalars through value, and holds no opinion about lowering — so it sits
-	// below the schema lowering that asks it questions and above nothing that
-	// asks it any. It reaches the library's yml package for the tags its decoder
-	// accepts as a string, so a field read off a raw node decodes as the parser
-	// decodes the fields it models, its extensions package for the extension
-	// map of an object that is no schema, budget for the nodes a kept construct
-	// may render, and provenance for where what it keeps and reports is placed.
-	"compilers/openapi/internal/annotation": {module + "/ir",
+	// Verbatim Unmodeled preservation: canonical YAML-to-JSON rendering,
+	// validation-only and unknown keyword preservation, reference-key detection,
+	// and multi-conjunct Collector resolution. It sits beneath
+	// annotation, merge, schema, and the service walks.
+	"compilers/openapi/internal/unmodeled": {module + "/ir",
 		module + "/compilers/openapi/internal/budget",
 		module + "/compilers/openapi/internal/diag",
-		module + "/compilers/openapi/internal/fragment",
 		module + "/compilers/openapi/internal/ids",
-		module + "/compilers/openapi/internal/nodeview",
+		module + "/compilers/openapi/internal/jsonpointer",
 		module + "/compilers/openapi/internal/provenance",
-		module + "/compilers/openapi/internal/statement",
+		module + "/compilers/openapi/internal/refuri",
+		module + "/compilers/openapi/internal/schemaast",
+		module + "/compilers/openapi/internal/value",
+		module + "/compilers/openapi/internal/yamltree",
+		"github.com/speakeasy-api/openapi/yml",
+		"go.yaml.in/yaml/v3"},
+	// What a schema or use site says about itself rather than about its shape:
+	// docs, deprecation, redaction, visibility, XML hints, extensions, examples,
+	// and value constraints, delegating verbatim preservation to unmodeled.
+	"compilers/openapi/internal/annotation": {module + "/ir",
+		module + "/compilers/openapi/internal/diag",
+		module + "/compilers/openapi/internal/jsonpointer",
+		module + "/compilers/openapi/internal/provenance",
+		module + "/compilers/openapi/internal/schemaast",
+		module + "/compilers/openapi/internal/unmodeled",
 		module + "/compilers/openapi/internal/value",
 		"github.com/speakeasy-api/openapi/extensions",
-		"github.com/speakeasy-api/openapi/yml", "go.yaml.in/yaml/v3",
-		module + "/compilers/openapi/internal/jsonpointer"},
+		"go.yaml.in/yaml/v3"},
 	// What a schema position writes, read once into one value: each key in the
 	// slot specrules gives it, each slot's values typed, and the inline allOf
-	// entries flattened. It reaches the bindings for where each schema was read
-	// and what its $ref names, nodeview for the keys as the parser reads them,
+	// entries flattened. It reaches refmodel for where each schema was read
+	// and what its $ref names, yamltree for the keys as the parser reads them,
 	// dialect and specrules for the rows in force, and the library's schema
 	// model, in one file, so that the schema lowering and annotation, which sit
 	// above it, read what a schema says without reading the parser.
-	"compilers/openapi/internal/statement": {module + "/compilers/openapi/internal/reftable",
-		module + "/compilers/openapi/internal/reftable/typed",
+	"compilers/openapi/internal/schemaast": {module + "/compilers/openapi/internal/reftable",
+		module + "/compilers/openapi/internal/refmodel",
 		module + "/compilers/openapi/internal/dialect",
-		module + "/compilers/openapi/internal/nodeview",
+		module + "/compilers/openapi/internal/yamltree",
 		module + "/compilers/openapi/internal/specrules",
 		"github.com/speakeasy-api/openapi/jsonschema/oas3", "go.yaml.in/yaml/v3"},
 	// The rows each schema of a compile is read with, by where it is, by its
 	// node and by its document: one table the load phase fills and every reader
 	// asks. It reaches reftable for where a schema is and the roots naming a
-	// dialect, nodeview for the node an alias names, specrules for the rows,
+	// dialect, yamltree for the node an alias names, specrules for the rows,
 	// and yaml for the trees a root governs, and nothing that judges or lowers.
 	"compilers/openapi/internal/dialect": {module + "/compilers/openapi/internal/reftable",
-		module + "/compilers/openapi/internal/nodeview",
+		module + "/compilers/openapi/internal/yamltree",
 		module + "/compilers/openapi/internal/specrules", "go.yaml.in/yaml/v3"},
 	// One reader of bytes: the source, an overlay and each document a reference
 	// names become the parser's tree of their first document, read as JSON when
 	// they are one JSON text (docs/parser-library.md#json-as-yaml) and else as a
 	// YAML stream lexed as YAML 1.2 (docs/parser-library.md#yaml11-lexing). It
 	// reaches yaml for the tree, budget for the node budget a read is held to
-	// and nodeview for its one bounded walk, and nothing else: it words no
+	// and yamltree for its one bounded walk, and nothing else: it words no
 	// finding, so it stays below the loader that reports what it read.
-	"compilers/openapi/internal/doctree": {module + "/compilers/openapi/internal/budget",
-		module + "/compilers/openapi/internal/nodeview", "go.yaml.in/yaml/v3"},
+	"compilers/openapi/internal/sourceparse": {module + "/compilers/openapi/internal/budget",
+		module + "/compilers/openapi/internal/yamltree", "go.yaml.in/yaml/v3"},
 	// Source-document patching: an OpenAPI Overlay applied to the decoded node
 	// tree, and the attribution of what it changed. It reads the overlay's tree
 	// by its own table of fields, reading a scalar through value, selects
-	// through jsonpath and reports through diag, reaching nodeview for the
+	// through jsonpath and reports through diag, reaching yamltree for the
 	// document root and the keys the parser reads, budget for the node budget it
 	// builds within and provenance for the attribution it hands out — and
 	// nothing that lowers, because it runs before there is anything to lower.
@@ -277,36 +294,32 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/budget",
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/jsonpath",
-		module + "/compilers/openapi/internal/nodeview",
+		module + "/compilers/openapi/internal/yamltree",
 		module + "/compilers/openapi/internal/provenance",
 		module + "/compilers/openapi/internal/value", "go.yaml.in/yaml/v3",
 		module + "/compilers/openapi/internal/jsonpointer"},
 	// The entry side: parse, check, resolve. It indexes the tree its one decode
-	// produced through sourcetreestats, runs the pre-lowering refusals over
-	// that index through scan, applies the caller's overlay through overlay,
+	// produced through treescan, applies the caller's overlay through overlay,
 	// places what it finds through provenance, and holds the tree, and what its
 	// references reach, to the specification's rules through specrules, each
-	// within its budget through budget. It reaches componentlookup to read
-	// which mapping values name a position in the source as the lowering will,
-	// the library's marshaller to build the object a reference lands on in raw
-	// YAML, and the library's core models to tell its marshaller of the media
-	// type reference it builds (load.MediaTypes). It reaches nothing that
-	// lowers — at this point there is no document to lower.
+	// within its budget through budget. It reaches docpath and refmodel to
+	// locate documents and build typed bindings, the library's marshaller to
+	// build the object a reference lands on in raw YAML, and the library's core
+	// models for media type references (load.MediaTypes).
 	"compilers/openapi/internal/load": {module + "/ir", module + "/compilers",
 		module + "/compilers/openapi/internal/reftable",
-		module + "/compilers/openapi/internal/reftable/typed",
+		module + "/compilers/openapi/internal/docpath",
+		module + "/compilers/openapi/internal/refmodel",
 		module + "/compilers/openapi/internal/budget",
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/dialect",
 		module + "/compilers/openapi/internal/ids",
-		module + "/compilers/openapi/internal/doctree",
-		module + "/compilers/openapi/internal/nodeview",
+		module + "/compilers/openapi/internal/sourceparse",
+		module + "/compilers/openapi/internal/yamltree",
 		module + "/compilers/openapi/internal/specrules",
 		module + "/compilers/openapi/internal/overlay",
 		module + "/compilers/openapi/internal/provenance",
-		module + "/compilers/openapi/internal/componentlookup",
-		module + "/compilers/openapi/internal/scan",
-		module + "/compilers/openapi/internal/sourcetreestats",
+		module + "/compilers/openapi/internal/treescan",
 		"github.com/speakeasy-api/openapi/jsonschema/oas3",
 		"github.com/speakeasy-api/openapi/marshaller",
 		"github.com/speakeasy-api/openapi/openapi",
@@ -315,46 +328,21 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/jsonpointer"},
 	// Recognition of a source from its bytes, before the compile. It reaches load
 	// for the parse the compile goes on to lower, budget for the byte budget that
-	// parse is held to, and nodeview to read the root mapping as the parser does,
+	// parse is held to, and yamltree to read the root mapping as the parser does,
 	// and nothing that lowers: it runs before anything has decided the bytes are
 	// this compiler's.
 	"compilers/openapi/internal/detect": {module + "/ir", module + "/compilers",
 		module + "/compilers/openapi/internal/budget",
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/load",
-		module + "/compilers/openapi/internal/nodeview", "go.yaml.in/yaml/v3"},
-	// What a $ref names: the pointer it addresses and the type already interned
-	// there. It reaches reftable for where a $ref lands, nodeview to read what a
-	// reference object writes beside its $ref as the model reads a mapping,
-	// compile for the registry it looks IDs up in, the library's openapi package
-	// and core models to name each kind of reference once (ReferenceEnd), the
-	// one it names no alias for included (ReferencedMediaType), yaml to stop a
-	// walk at raw YAML, which holds none, and compilers for the file a file URI
-	// names as a reader reads it. It reaches nothing that lowers — following a
-	// reference far enough to lower its target recurses back into the schema
-	// walk, so that stays with the walk. It reads where a reference lands from
-	// the bindings and holds no schema of the library's model.
-	"compilers/openapi/internal/componentlookup": {module + "/ir", module + "/compilers",
-		module + "/compilers/openapi/internal/reftable",
-		module + "/compilers/openapi/internal/reftable/typed",
-		module + "/compilers/openapi/internal/fragment",
-		module + "/compilers/openapi/internal/ids",
-		module + "/compilers/openapi/internal/nodeview",
-		"github.com/speakeasy-api/openapi/openapi",
-		"github.com/speakeasy-api/openapi/openapi/core",
-		"github.com/speakeasy-api/openapi/references",
-		"go.yaml.in/yaml/v3",
-		module + "/compilers/openapi/internal/jsonpointer"},
-	// allOf property reconciliation. It reaches annotation for the one field a
-	// redeclaration unions rather than intersects, budget for the model pairs a
-	// judgment compares, diag for what a fold reports, ids for the identity a
-	// field takes of its own, provenance to place what it reports, typeformat
-	// for how two primitive kinds relate, and rfc3339 for the time format's
-	// text, which no primitive kind holds. The registry and the walk
-	// that declared the field reach it as values, which is what keeps the
-	// conflict lattice drivable without a walk.
+		module + "/compilers/openapi/internal/yamltree", "go.yaml.in/yaml/v3"},
+	// allOf property reconciliation. It reaches unmodeled for verbatim keeping
+	// and reference-key checks, budget for the model pairs a judgment compares,
+	// diag for what a fold reports, ids for the identity a field takes of its
+	// own, provenance to place what it reports, typeformat for how two primitive
+	// kinds relate, and rfc3339 for the time format's text.
 	"compilers/openapi/internal/merge": {module + "/ir",
-		module + "/compilers/openapi/internal/annotation",
+		module + "/compilers/openapi/internal/unmodeled",
 		module + "/compilers/openapi/internal/budget",
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/ids",
@@ -378,149 +366,136 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/jsonpointer"},
 	// What the schema lowering reads: the document whose content it reads, the
 	// caller's policies and the indexes derived at entry. It is the substrate
-	// the schema walk and the service walks share and so must reach neither. It
-	// takes what the load phase read as values of the packages below, never
-	// load itself: reftable and componentlookup for where each $ref lands,
-	// which its scope reads, and dialect for the rows each schema is read with,
-	// which specrules states, the dialect question asked of the table, never of
-	// the version. It reaches naming for what each position is called, budget
-	// for the limits it holds, provenance and diag for where a position of its
-	// document is placed, ids for how the IDs of what that document declares
-	// are qualified, promotion for the policy it carries, and statement for
-	// what each schema says, read once for the run.
-	"compilers/openapi/internal/lowering": {module + "/ir",
+	// the schema walk and the service walks share and so must reach neither.
+	"compilers/openapi/internal/schemactx": {module + "/ir",
 		module + "/compilers/openapi/internal/reftable",
-		module + "/compilers/openapi/internal/reftable/typed",
+		module + "/compilers/openapi/internal/docpath",
+		module + "/compilers/openapi/internal/refmodel",
 		module + "/compilers/openapi/internal/budget",
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/dialect",
 		module + "/compilers/openapi/internal/ids",
-		module + "/compilers/openapi/internal/naming",
+		module + "/compilers/openapi/internal/schemaname",
 		module + "/compilers/openapi/internal/specrules",
 		module + "/compilers/openapi/internal/promotion",
 		module + "/compilers/openapi/internal/provenance",
-		module + "/compilers/openapi/internal/componentlookup",
-		module + "/compilers/openapi/internal/statement"},
+		module + "/compilers/openapi/internal/schemaast"},
 	// What the service lowerings read beside the schema lowering's context,
 	// which it embeds: the parsed document, the source's index, how
 	// operations group, which media types stream or are binary, and the budget
-	// a $ref's copies are charged against. It reaches load for what the load
-	// phase modelled beside path items' $refs and the media types it resolved,
-	// provenance and ids for where each document it read places its positions
-	// and how it qualifies their IDs, nodeview and yaml to weigh the
-	// declaration a $ref names, annotation to keep what a reference writes
-	// beside its $ref, and promotion for the list of texts a group path is
-	// read as. The schema walk reaches none of it.
-	"compilers/openapi/internal/service": {module + "/ir",
-		module + "/compilers/openapi/internal/annotation",
+	// a $ref's copies are charged against.
+	"compilers/openapi/internal/servicectx": {module + "/ir",
+		module + "/compilers/openapi/internal/unmodeled",
 		module + "/compilers/openapi/internal/reftable",
 		module + "/compilers/openapi/internal/budget",
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/ids",
 		module + "/compilers/openapi/internal/load",
-		module + "/compilers/openapi/internal/lowering",
-		module + "/compilers/openapi/internal/nodeview",
+		module + "/compilers/openapi/internal/schemactx",
+		module + "/compilers/openapi/internal/yamltree",
 		module + "/compilers/openapi/internal/specrules",
 		module + "/compilers/openapi/internal/promotion",
 		module + "/compilers/openapi/internal/provenance",
-		module + "/compilers/openapi/internal/componentlookup",
+		module + "/compilers/openapi/internal/refmodel",
 		"github.com/speakeasy-api/openapi/openapi", "go.yaml.in/yaml/v3",
 		module + "/compilers/openapi/internal/jsonpointer"},
 	// The context the compiler's tests lower under, over a document the load
 	// phase read. It is apart from openapitest, which internal tests of load
 	// and of packages beneath it import, and so could not import a package that
 	// reaches load.
-	"compilers/openapi/internal/service/servicetest": {module + "/compilers",
+	"compilers/openapi/internal/servicectx/servicectxtest": {module + "/compilers",
 		module + "/compilers/openapi/internal/load",
-		module + "/compilers/openapi/internal/service",
+		module + "/compilers/openapi/internal/servicectx",
 		"github.com/stretchr/testify/require"},
 	// The security schemes a document declares and the requirements that name
 	// them. It is its own package because both sides of the compiler reach it:
 	// the compiler's run lowers the schemes, and the service and operation walks
 	// lower the requirements against them. It reads a field the model names no
-	// member for off the raw node, through nodeview.
+	// member for off the raw node, through yamltree.
 	"compilers/openapi/internal/auth": {module + "/ir",
 		module + "/compilers/openapi/internal/annotation",
+		module + "/compilers/openapi/internal/unmodeled",
 		module + "/compilers/openapi/internal/reftable",
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/ids",
-		module + "/compilers/openapi/internal/lowering",
-		module + "/compilers/openapi/internal/nodeview",
+		module + "/compilers/openapi/internal/schemactx",
+		module + "/compilers/openapi/internal/yamltree",
 		module + "/compilers/openapi/internal/promotion",
-		module + "/compilers/openapi/internal/componentlookup",
-		module + "/compilers/openapi/internal/service",
+		module + "/compilers/openapi/internal/refmodel",
+		module + "/compilers/openapi/internal/servicectx",
 		"github.com/speakeasy-api/openapi/openapi",
 		module + "/compilers/openapi/internal/jsonpointer"},
 	// What a deprecation names as its replacement, by a key or in its message,
 	// read once the document is whole. It reaches promotion for the promotion
-	// that reads the names, compileddoc for the document they name, ids for the
+	// that reads the names, irindex for the document they name, ids for the
 	// ID a schema's name gives it, and diag for what it reports, and nothing of
 	// the walks (docs/compilers/openapi.md#policies).
-	"compilers/openapi/internal/replacement": {module + "/ir",
+	"compilers/openapi/internal/deprecation": {module + "/ir",
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/ids",
 		module + "/compilers/openapi/internal/promotion",
-		module + "/compilers/openapi/internal/compileddoc",
+		module + "/compilers/openapi/internal/irindex",
 		module + "/compilers/openapi/internal/jsonpointer"},
 	// What a document's names imply, read once the document is whole: an
 	// operation's idempotency token, a credential's redaction and a header's
 	// HTTP-date text. It reaches promotion for the promotion whose keys it
-	// defers to, compileddoc for the document it reads, and diag for what it
+	// defers to, irindex for the document it reads, and diag for what it
 	// reports, and nothing of the walks.
-	"compilers/openapi/internal/convention": {module + "/ir",
+	"compilers/openapi/internal/httpconventions": {module + "/ir",
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/promotion",
-		module + "/compilers/openapi/internal/compileddoc"},
+		module + "/compilers/openapi/internal/irindex"},
 	// A compiled document as the steps after the walks read it: its operations
 	// listed, and its members, parameters and headers indexed. It reaches ir
 	// alone, so it holds only what the document states, behind an IR ID: never
 	// a step's answer, a policy, a source's context or the document itself.
-	"compilers/openapi/internal/compileddoc": {module + "/ir"},
+	"compilers/openapi/internal/irindex": {module + "/ir"},
 	// What a runtime expression names in a compiled service: its grammar, and
 	// the body members it resolves to. It is its own package because the link
 	// resolution in operation and the pagination promotion read an expression
 	// alike, and the promotion may reach nothing of the walks operation holds.
-	// It reaches compileddoc for the one reading of the finished document every
+	// It reaches irindex for the one reading of the finished document every
 	// such step shares, and nothing of the walks.
 	"compilers/openapi/internal/runtimeexpr": {module + "/ir",
-		module + "/compilers/openapi/internal/compileddoc"},
+		module + "/compilers/openapi/internal/irindex"},
 	// The pagination an operation's extensions declare, and the pagination the
 	// names it uses say, read once the document is whole. It reaches promotion
-	// for the keys an operation writes, compileddoc for the document it reads,
+	// for the keys an operation writes, irindex for the document it reads,
 	// and runtimeexpr for the expressions an extension writes, and nothing of
 	// the walks.
 	"compilers/openapi/internal/pagination": {module + "/ir",
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/promotion",
 		module + "/compilers/openapi/internal/runtimeexpr",
-		module + "/compilers/openapi/internal/compileddoc"},
+		module + "/compilers/openapi/internal/irindex"},
 	// What an operation's and its streaming contents' keys state of the stream
 	// it returns, read once the document is whole. It reaches promotion for the
-	// policy and the reports it shares, compileddoc for the document it reads,
+	// policy and the reports it shares, irindex for the document it reads,
 	// and runtimeexpr for the expression naming the input that asks for a
 	// stream, and nothing of the walks.
-	"compilers/openapi/internal/stream": {module + "/ir",
+	"compilers/openapi/internal/streamext": {module + "/ir",
 		module + "/compilers/openapi/internal/promotion",
 		module + "/compilers/openapi/internal/runtimeexpr",
-		module + "/compilers/openapi/internal/compileddoc"},
+		module + "/compilers/openapi/internal/irindex"},
 	// The choices among an operation's parameters its key states, read once the
 	// document is whole. It reaches promotion for the policy and the reports it
-	// shares, and compileddoc for the parameters a name resolves to, and
+	// shares, and irindex for the parameters a name resolves to, and
 	// nothing of the walks.
 	"compilers/openapi/internal/paramchoice": {module + "/ir",
 		module + "/compilers/openapi/internal/promotion",
-		module + "/compilers/openapi/internal/compileddoc",
+		module + "/compilers/openapi/internal/irindex",
 		module + "/compilers/openapi/internal/jsonpointer"},
 	// The servers a document declares, whichever object declares them, and the
 	// registry they are lowered into. It is its own package for the reason auth
 	// is: the service walk lowers the document's own list and the operation walk
 	// a path item's and an operation's, into one registry the compiler's run
 	// assigns.
-	"compilers/openapi/internal/servers": {module + "/ir", module + "/compilers/compile",
+	"compilers/openapi/internal/servers": {module + "/ir", module + "/compilers/compilerkit",
 		module + "/compilers/openapi/internal/annotation",
+		module + "/compilers/openapi/internal/unmodeled",
 		module + "/compilers/openapi/internal/ids",
 		module + "/compilers/openapi/internal/promotion",
-		module + "/compilers/openapi/internal/service",
+		module + "/compilers/openapi/internal/servicectx",
 		"github.com/speakeasy-api/openapi/openapi",
 		module + "/compilers/openapi/internal/jsonpointer"},
 	// The schema walk, and everything that recurses with it: composition,
@@ -529,65 +504,66 @@ var rules = map[string][]string{
 	// condenses the graphs it settles through stronglyconnected. It
 	// reaches every part of the compiler below it — but nothing above: an import
 	// of the compiler package from here is the cycle the extraction removed. It
-	// reads each schema from its statement and imports none of the library's
+	// reads each schema from its schemaast and imports none of the library's
 	// schema model, which modelHolders holds it to by type.
-	"compilers/openapi/internal/schema": {module + "/ir", module + "/ir/irfacts", module + "/compilers/compile",
+	"compilers/openapi/internal/schema": {module + "/ir", module + "/ir/irfacts", module + "/compilers/compilerkit",
 		module + "/compilers/openapi/internal/annotation",
+		module + "/compilers/openapi/internal/unmodeled",
 		module + "/compilers/openapi/internal/reftable",
-		module + "/compilers/openapi/internal/reftable/typed",
+		module + "/compilers/openapi/internal/refmodel",
 		module + "/compilers/openapi/internal/budget",
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/ids",
-		module + "/compilers/openapi/internal/lowering",
+		module + "/compilers/openapi/internal/schemactx",
 		module + "/compilers/openapi/internal/merge",
-		module + "/compilers/openapi/internal/nodeview",
+		module + "/compilers/openapi/internal/yamltree",
 		module + "/compilers/openapi/internal/specrules",
 		module + "/compilers/openapi/internal/promotion",
 		module + "/compilers/openapi/internal/provenance",
-		module + "/compilers/openapi/internal/componentlookup",
 		module + "/compilers/openapi/internal/typeformat",
-		module + "/compilers/openapi/internal/statement",
+		module + "/compilers/openapi/internal/schemaast",
 		module + "/compilers/openapi/internal/value", module + "/stronglyconnected", "go.yaml.in/yaml/v3",
 		module + "/compilers/openapi/internal/jsonpointer"},
 	// The operation walk: path items, webhooks and callbacks, the parameters
 	// merged onto them, and the content of every body, response and header. It
 	// reaches the schema walk for the positions it hoists, auth for the
-	// requirements it reads, nodeview for the raw nodes behind the model,
+	// requirements it reads, yamltree for the raw nodes behind the model,
 	// specrules for the cases the Encoding Object's defaults are keyed by,
 	// value for the constants a link passes, runtimeexpr for the expressions a
-	// link reads and compileddoc for the document it reads them in, and nothing
+	// link reads and irindex for the document it reads them in, and nothing
 	// above itself — the compiler assembles the document from what this returns
 	// rather than the other way round.
-	"compilers/openapi/internal/operation": {module + "/ir", module + "/compilers/compile",
+	"compilers/openapi/internal/operation": {module + "/ir", module + "/compilers/compilerkit",
 		module + "/compilers/openapi/internal/annotation",
+		module + "/compilers/openapi/internal/unmodeled",
 		module + "/compilers/openapi/internal/auth",
-		module + "/compilers/openapi/internal/reftable/typed",
+		module + "/compilers/openapi/internal/refmodel",
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/ids",
-		module + "/compilers/openapi/internal/lowering",
-		module + "/compilers/openapi/internal/nodeview",
+		module + "/compilers/openapi/internal/schemactx",
+		module + "/compilers/openapi/internal/yamltree",
 		module + "/compilers/openapi/internal/specrules",
 		module + "/compilers/openapi/internal/promotion",
-		module + "/compilers/openapi/internal/componentlookup",
 		module + "/compilers/openapi/internal/runtimeexpr",
 		module + "/compilers/openapi/internal/schema",
 		module + "/compilers/openapi/internal/servers",
-		module + "/compilers/openapi/internal/service",
-		module + "/compilers/openapi/internal/statement",
+		module + "/compilers/openapi/internal/servicectx",
+		module + "/compilers/openapi/internal/schemaast",
 		module + "/compilers/openapi/internal/value",
-		module + "/compilers/openapi/internal/compileddoc",
+		module + "/compilers/openapi/internal/irindex",
 		"github.com/speakeasy-api/openapi" + subtreeSuffix, "go.yaml.in/yaml/v3",
 		module + "/compilers/openapi/internal/jsonpointer"},
 	// What a document says about itself: its info, and what the objects around
 	// it write that lowers to no node of its own. It runs after both walks and
 	// reaches neither: the compiler hands it the context and assigns what it
 	// returns onto the Document.
-	"compilers/openapi/internal/document": {module + "/ir",
+	"compilers/openapi/internal/docmeta": {module + "/ir",
 		module + "/compilers/openapi/internal/annotation",
+		module + "/compilers/openapi/internal/unmodeled",
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/ids",
-		module + "/compilers/openapi/internal/nodeview",
-		module + "/compilers/openapi/internal/service",
+		module + "/compilers/openapi/internal/yamltree",
+		module + "/compilers/openapi/internal/servicectx",
 		"github.com/speakeasy-api/openapi/extensions",
 		"github.com/speakeasy-api/openapi/openapi",
 		module + "/compilers/openapi/internal/jsonpointer"},
@@ -604,7 +580,7 @@ var rules = map[string][]string{
 	// it reached. Widening this entry is how that becomes true silently.
 	"compilers/openapi/internal/openapitest": {module + "/ir", module + "/compilers",
 		module + "/compilers/openapi/internal/diag",
-		module + "/compilers/openapi/internal/fragment",
+		module + "/compilers/openapi/internal/refuri",
 		"github.com/speakeasy-api/openapi/jsonpointer",
 		"github.com/speakeasy-api/openapi/jsonschema/oas3",
 		"github.com/speakeasy-api/openapi/marshaller",
@@ -788,7 +764,7 @@ var rules = map[string][]string{
 	// reaches what the rules are about: ir's types, the framework, the parser
 	// library's reference readings, and its own packages, look-alikes of ir and
 	// compile among them.
-	"internal/lintrules/testdata/mod": {module + "/ir", module + "/compilers/compile",
+	"internal/lintrules/testdata/mod": {module + "/ir", module + "/compilers/compilerkit",
 		module + "/internal/lintrules/testdata/mod" + subtreeSuffix,
 		"github.com/speakeasy-api/openapi/expression", "github.com/speakeasy-api/openapi/references"},
 	// Beside that tree, so no rule holds it.
@@ -913,7 +889,7 @@ func TestImportGraph_ContractEntryAdmitsNoSiblingCompiler(t *testing.T) {
 	require.NotEmpty(t, allowed, "rules must still carry the compilers/openapi entry")
 	allows := func(ip string) bool { return admit(ip, allowed, make([]bool, len(allowed))) }
 	assert.True(t, allows(module+"/compilers"), "the contract package")
-	assert.True(t, allows(module+"/compilers/compile"), "the shared framework package")
+	assert.True(t, allows(module+"/compilers/compilerkit"), "the shared framework package")
 	assert.True(t, allows(module+"/compilers/openapi/internal/schema"),
 		"a subtree entry still admits the packages under it")
 	assert.False(t, allows(module+"/compilers/graphql"),
@@ -949,7 +925,7 @@ func TestWalkImports_NestedLookAlikeIsAudited(t *testing.T) {
 func TestWalkImports_AnInheritingPackageIsNamed(t *testing.T) {
 	t.Parallel()
 	base := t.TempDir()
-	writeImporter(t, filepath.Join(base, "newformat", "newformat.go"), module+"/compilers/compile")
+	writeImporter(t, filepath.Join(base, "newformat", "newformat.go"), module+"/compilers/compilerkit")
 
 	violations, _, err := walkImports("compilers", base, rules["compilers"])
 	require.NoError(t, err)

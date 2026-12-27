@@ -71,8 +71,8 @@ dial (`compilers.DocumentRequest.Reach`), and the reader states two things: wher
 answered lies, where it dialled it itself (`compilers.DocumentRead.Space`), which bounds what the
 document's own references may dial, and the most private address the read can have dialled
 (`compilers.DocumentRead.Bound`), by which a bounded reference to the document read before is
-judged. It refuses a dial past the reach with `compilers.ErrAddressSpace`, and a bounded read it
-cannot judge with `compilers.ErrUnboundedRead`, so a document read from the network makes the
+judged. It refuses a dial past the reach with `compilers.ErrDisallowedAddressSpace`, and a bounded read it
+cannot judge with `compilers.ErrUnverifiableAddressSpace`, so a document read from the network makes the
 compile dial no address more private than its own. A read keeps the route its
 transport chose; through a proxy a bounded read is judged by the host the URL writes and every
 address the reader's own resolver gives a name, and the proxy resolves the name again and may get
@@ -129,7 +129,7 @@ Internal phases every compiler follows (each format implements them its own way)
    detection, envelope unwrapping) run only if the corresponding policy is enabled and mark
    their output as inferred.
 
-What a compiler does *not* own is in `compilers/compile`: the state and the grammars every compiler
+What a compiler does *not* own is in `compilers/compilerkit`: the state and the grammars every compiler
 must agree on. That is the type registry with the source-coordinate map behind stable IDs (and the
 rule that a minted node takes a namespace no source coordinate addresses), diagnostic accumulation,
 the canonical naming grammar, and the identifier grammar — the kind prefix and the namespace after
@@ -225,7 +225,7 @@ caught: the one duty no walk of a single document can check.
 **What stays in the OpenAPI compiler.** Some of its pieces read as if any format could use them: the
 YAML view (`internal/nodeview`), the JSON reader (`internal/doctree`), version sniffing
 (`internal/detect`) and document identity (`componentlookup.Locate`, `componentlookup.Places`,
-`componentlookup.IsURL`). None moves into `compilers/compile`, because what each owes is agreement
+`componentlookup.IsURL`). None moves into `compilers/compilerkit`, because what each owes is agreement
 with the OpenAPI parser library, not with YAML, JSON or RFC 3986 alone. The view reads a mapping as
 the library's unmarshaller does, its `<<` merges and repeated keys included, which yaml.v3's own
 decoder reads differently. The reader reads a JSON text into the node tree that parser builds, which
@@ -299,7 +299,7 @@ its own (invariant 3's corollary).
 
 Two rules in `internal/lintrules` hold the containers to the editor: `registrywrites` refuses
 building a registry, or writing one of its entries, anywhere but `ir` and the compilers (the type
-registry `compilers/compile` alone builds), and `servicetreewrites` refuses building or writing a
+registry `compilers/compilerkit` alone builds), and `servicetreewrites` refuses building or writing a
 slice of services, groups or operations anywhere but `ir` and the compilers. No rule sees a node
 changed in place through what it holds by reference, which the deep copy makes needless; a pass that
 writes its input that way, as a write into a part of `Finish`'s document the edit left shared does,
@@ -692,10 +692,10 @@ Dependency rules, enforced by an architecture test as in oagen:
   engine, `engine/irwrite` and `engine/report`, so that one fault reads alike on every run (INV7).
   The library's own message names the Go type decoded into, quotes a member's name however long and
   words one fault in two ways, one picked as a process starts.
-- `compilers/compile` imports only `ir`: it is below every compiler, not beside them.
+- `compilers/compilerkit` imports only `ir`: it is below every compiler, not beside them.
 - `compilers/*` and `pass` import `ir` (and their own format libraries), and `pass` also
   `ir/irfacts` and `scratchmap` — never each other, never `emitters` or `engine`. A compiler also
-  names the contract package, `compilers/compile` and `jsonerror`; each is allowed in its own right,
+  names the contract package, `compilers/compilerkit` and `jsonerror`; each is allowed in its own right,
   so no sibling compiler rides in beside them.
 - A compiler's own `internal/` packages each carry their own allowlist rather than inheriting the
   compiler's. That is what keeps the ordering among them real: `diag` reaches only `ir` and
@@ -738,7 +738,7 @@ library alone. **Grammar** holds a format's objects as data, where references si
 read a position, and reaches the YAML library and the parser library's reference grammar. **Schema**
 reads JSON Schema, and may use the parser library whole. **Service** reads OpenAPI's own objects and
 the load that models them, and reaches any library. Only the service layer is OpenAPI's own, so the
-others are what a second format's compiler would reuse, and a layer moves to `compilers/compile`
+others are what a second format's compiler would reuse, and a layer moves to `compilers/compilerkit`
 when one compiles against it, not before (`micro-compiler-design.md` §3). The order is by knowledge
 of the source, not by when a package runs: `diag` and `ids` are in the lowest layer because they are
 what the built document is written in. A package's allowlist says what it imports; `layers` in
@@ -817,7 +817,7 @@ edited, as a line does not. The decisions it rests on:
   fails the run with a Go error whatever a rule makes of it.
 - *No profile ships.* A profile of the codes whose findings change no lowering cannot be written
   while one `openapi/validation` code spans rules that do and rules that do not, as
-  `validation-allowed-values` does for a path parameter's `required: false`, lowered as required
+  `allowed-values` does for a path parameter's `required: false`, lowered as required
   anyway, and an unknown `style`, which reaches the IR (#1802).
 
 A finding in a document a `$ref` reads has no place a rule names yet, so a rule rates it by its

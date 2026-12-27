@@ -107,7 +107,7 @@ func TestMemory_ReadDocumentFindsASourceByTheDocumentItNames(t *testing.T) {
 
 // TestMemory_ReadDocumentConfined pins a confined request, judged lexically
 // since memory holds no link to follow: inside is read, anything the lexical
-// test puts outside is ErrOutsideWithin though a source holds it, a URL is
+// test puts outside is ErrOutsideRootDir though a source holds it, a URL is
 // outside every directory, and a document inside that no source holds is
 // missing, not outside.
 func TestMemory_ReadDocumentConfined(t *testing.T) {
@@ -123,17 +123,17 @@ func TestMemory_ReadDocumentConfined(t *testing.T) {
 		{name: "a source spelled with dot segments", within: "x", location: "x/y.yaml", want: "yankee"},
 		{name: "an absolute path inside", within: "/abs", location: "/abs/b.yaml", want: "bravo"},
 		{name: "a file URI inside", within: "/abs", location: "file:///abs/b.yaml", want: "bravo"},
-		{name: "a path climbing out", within: "specs", location: "specs/../x/y.yaml", wantIs: compilers.ErrOutsideWithin},
+		{name: "a path climbing out", within: "specs", location: "specs/../x/y.yaml", wantIs: compilers.ErrOutsideRootDir},
 		{name: "a sibling sharing the name prefix", within: "spec", location: "specs/a.yaml",
-			wantIs: compilers.ErrOutsideWithin},
+			wantIs: compilers.ErrOutsideRootDir},
 		{name: "an absolute path for a relative directory", within: "specs", location: "/abs/b.yaml",
-			wantIs: compilers.ErrOutsideWithin},
+			wantIs: compilers.ErrOutsideRootDir},
 		{name: "a relative path for an absolute directory", within: "/abs", location: "specs/a.yaml",
-			wantIs: compilers.ErrOutsideWithin},
-		{name: "an absolute path elsewhere", within: "/abs", location: "/specs/a.yaml", wantIs: compilers.ErrOutsideWithin},
-		{name: "a file URI elsewhere", within: "/abs", location: "file:///other/b.yaml", wantIs: compilers.ErrOutsideWithin},
+			wantIs: compilers.ErrOutsideRootDir},
+		{name: "an absolute path elsewhere", within: "/abs", location: "/specs/a.yaml", wantIs: compilers.ErrOutsideRootDir},
+		{name: "a file URI elsewhere", within: "/abs", location: "file:///other/b.yaml", wantIs: compilers.ErrOutsideRootDir},
 		{name: "a URL a source holds", within: "specs", location: "https://example.com/c.yaml",
-			wantIs: compilers.ErrOutsideWithin},
+			wantIs: compilers.ErrOutsideRootDir},
 		{name: "a missing path inside", within: "specs", location: "specs/missing.yaml", wantIs: fs.ErrNotExist},
 	}
 	for _, tc := range tests {
@@ -141,7 +141,7 @@ func TestMemory_ReadDocumentConfined(t *testing.T) {
 			t.Parallel()
 
 			got, err := memory.ReadDocument(t.Context(),
-				compilers.DocumentRequest{Location: tc.location, Within: tc.within})
+				compilers.DocumentRequest{Location: tc.location, RootDir: tc.within})
 
 			if tc.wantIs == nil {
 				require.NoError(t, err)
@@ -366,17 +366,17 @@ func TestMemory_AHeldURLStatesTheSpaceItsHostNames(t *testing.T) {
 		{Path: "http://10.0.0.5:8080/g.yaml", Data: []byte("g")},
 	})
 	for location, want := range map[string]compilers.AddressSpace{
-		"https://pub.example/a.yaml":     compilers.SpacePublic,
-		"http://10.0.0.5/b.yaml":         compilers.SpacePrivate,
-		"specs/c.yaml":                   compilers.SpaceUnstated,
-		"http://1.1/d.yaml":              compilers.SpaceLocal,
-		"http://a_b.example/e.yaml":      compilers.SpaceLocal,
-		"http://intranet.invalid/f.yaml": compilers.SpacePublic,
-		"http://10.0.0.5:8080/g.yaml":    compilers.SpacePrivate,
+		"https://pub.example/a.yaml":     compilers.AddressSpacePublic,
+		"http://10.0.0.5/b.yaml":         compilers.AddressSpacePrivate,
+		"specs/c.yaml":                   compilers.AddressSpaceUnspecified,
+		"http://1.1/d.yaml":              compilers.AddressSpaceLoopback,
+		"http://a_b.example/e.yaml":      compilers.AddressSpaceLoopback,
+		"http://intranet.invalid/f.yaml": compilers.AddressSpacePublic,
+		"http://10.0.0.5:8080/g.yaml":    compilers.AddressSpacePrivate,
 	} {
-		got, err := memory.ReadDocument(t.Context(), compilers.DocumentRequest{Location: location, Reach: compilers.SpacePublic})
+		got, err := memory.ReadDocument(t.Context(), compilers.DocumentRequest{Location: location, MaxAddressSpace: compilers.AddressSpacePublic})
 		require.NoError(t, err, location)
-		assert.Equal(t, want, got.Space, location)
-		assert.Equal(t, want, got.Bound, location)
+		assert.Equal(t, want, got.AddressSpace, location)
+		assert.Equal(t, want, got.MaxDialedSpace, location)
 	}
 }

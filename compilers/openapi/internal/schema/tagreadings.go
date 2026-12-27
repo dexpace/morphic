@@ -6,7 +6,7 @@ package schema
 import (
 	"slices"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -19,7 +19,7 @@ type readKey struct {
 }
 
 // tagSetMemo remembers what the policy reads of a settled registry
-// (lowering.Settled), so a type many settlements ask about is read once a run.
+// (schemactx.FixupStore), so a type many settlements ask about is read once a run.
 // It reads a type's values, an alias's base, a union's variants and closure,
 // and a model's members and composition. Of the settlements, only a fold
 // changes any of that, a member's type, and a fold is a completion: it runs
@@ -35,14 +35,14 @@ type tagSetMemo struct {
 
 // tagSetMemoOf returns the run's tagSetMemo, which every copy of
 // loweringContext shares.
-func tagSetMemoOf(loweringContext lowering.Ctx) *tagSetMemo {
-	return lowering.Settled(loweringContext, func() *tagSetMemo {
+func tagSetMemoOf(loweringContext schemactx.Context) *tagSetMemo {
+	return schemactx.FixupStore(loweringContext, func() *tagSetMemo {
 		return &tagSetMemo{read: map[readKey]tagSet{}}
 	})
 }
 
 // aliasedTypes is the registry a reading reads, and the index of its alias
-// chains the settlements are handed (compile.Settlement), through which it
+// chains the settlements are handed (compilerkit.Fixup), through which it
 // reads each chain once a run.
 type aliasedTypes struct {
 	registry ir.TypeRegistry

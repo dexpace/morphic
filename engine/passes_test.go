@@ -311,7 +311,7 @@ func TestEngine_RunKeepsTheCompilersDiagnosticsThroughATransform(t *testing.T) {
 
 // TestEngine_RunKeepsOneCopyOfAFindingAPassRepeats pins that a pass reporting
 // what the compiler already reported, on either channel, leaves one copy of it:
-// identity is the whole value, as it is where compilers/compile dedupes.
+// identity is the whole value, as it is where compilers/compilerkit dedupes.
 func TestEngine_RunKeepsOneCopyOfAFindingAPassRepeats(t *testing.T) {
 	t.Parallel()
 	echo := ir.Diagnostic{Severity: ir.SeverityInfo, Code: "test/echo"}

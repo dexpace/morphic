@@ -209,7 +209,7 @@ func TestScalar_AnEncodedFormatKeepsTheBoundsWrittenBesideIt(t *testing.T) {
 			}
 			assert.Equal(t, ir.ReasonUnimplemented, sc.Unmodeled["openapi:"+testCase.kept].Reason, "a bound of its written form kept with no home")
 			require.Len(t, diags, 1)
-			assert.Equal(t, diag.UnhomedConstruct, diags[0].Code)
+			assert.Equal(t, diag.UnmodeledConstruct, diags[0].Code)
 			assert.Equal(t, jsontext.Pointer("/components/schemas/A/"+testCase.kept), diags[0].Provenance.Pointer)
 		})
 	}
@@ -409,7 +409,7 @@ components:
 				assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 				assert.Equal(t, at+jsontext.Pointer("/"+keyword), entry.Provenance.Pointer)
 			}
-			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnhomedConstruct, string(at)+"/"+keyword),
+			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnmodeledConstruct, string(at)+"/"+keyword),
 				"%s: keeping %s is reported at it", at, keyword)
 		}
 		assert.Len(t, sc.Unmodeled, len(keywords), "%s keeps nothing else", at)
@@ -581,7 +581,7 @@ func TestHoistedScalar_ReportsABoundItCannotConvert(t *testing.T) {
 			sc, ok := doc.Types[componentID("A")].(*ir.Scalar)
 			require.True(t, ok, "the position hoists a Scalar of its own")
 			require.NotNil(t, sc.Encoding, "carrying what it wrote")
-			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.NumericPrecision, "/components/schemas/A/minimum"))
+			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.InvalidNumericLiteral, "/components/schemas/A/minimum"))
 			assert.Nil(t, sc.Constraints, "and no bound it could not read")
 		})
 	}

@@ -9,26 +9,26 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dexpace/morphic/compilers/compile"
-	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
 // KeepDiscriminatorsWithin keeps whole each discriminator written at at or
 // beneath it, which a keeping storing the value at at verbatim on unmodeled
 // keeps with it. One no model holds is read as the binding reads it
-// (statement.WrittenDiscriminator).
-func KeepDiscriminatorsWithin(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, at jsontext.Pointer) []ir.Diagnostic {
+// (schemaast.WrittenDiscriminator).
+func KeepDiscriminatorsWithin(loweringContext schemactx.Context, keptMap *ir.Unmodeled, at jsontext.Pointer) []ir.Diagnostic {
 	found := discriminatorsWithin(loweringContext, at)
 	diags := make([]ir.Diagnostic, 0, len(found))
 	for _, written := range found {
-		diags = append(diags, keepWritten(loweringContext, unmodeled, written)...)
+		diags = append(diags, keepWritten(loweringContext, keptMap, written)...)
 	}
 	return diags
 }
@@ -36,29 +36,29 @@ func KeepDiscriminatorsWithin(loweringContext lowering.Ctx, unmodeled *ir.Unmode
 // discriminatorsWithin returns each discriminator object the walks met written
 // at at, or beneath it, in loweringContext's document
 // (reftable.Discriminators.Within).
-func discriminatorsWithin(loweringContext lowering.Ctx, at jsontext.Pointer) reftable.Discriminators {
-	position := loweringContext.Position(at)
+func discriminatorsWithin(loweringContext schemactx.Context, at jsontext.Pointer) reftable.Discriminators {
+	position := loweringContext.DocPointer(at)
 	return loweringContext.Bindings().Table().Document(position.Doc).Discriminators.Within(position.Pointer)
 }
 
 // keepWritten keeps written whole, read as the schema holding it reads it, or,
 // where no model holds that schema, as the binding reads it.
-func keepWritten(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, written reftable.Discriminator) []ir.Diagnostic {
+func keepWritten(loweringContext schemactx.Context, keptMap *ir.Unmodeled, written reftable.Discriminator) []ir.Diagnostic {
 	schemaAt := reftable.DocumentPointer{Doc: written.At.Doc, Pointer: written.At.Pointer.Parent()}
 	discriminator := loweringContext.Statements().At(schemaAt).Discriminator()
 	if discriminator == nil {
-		discriminator = statement.WrittenDiscriminator(written.Node, written.At)
+		discriminator = schemaast.WrittenDiscriminator(written.Node, written.At)
 	}
-	return keepDiscriminator(loweringContext, unmodeled, discriminator, schemaAt.Pointer)
+	return keepDiscriminator(loweringContext, keptMap, discriminator, schemaAt.Pointer)
 }
 
 // keepNodeDiscriminators keeps whole each discriminator unmodeled, the entries
 // a node settled on, keeps under an entry of its own: an entry holding it whole
 // holds its extensions, so none takes an entry of its own beside it.
-func keepNodeDiscriminators(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled) []ir.Diagnostic {
+func keepNodeDiscriminators(loweringContext schemactx.Context, keptMap *ir.Unmodeled) []ir.Diagnostic {
 	source := loweringContext.Place().At("").Source
 	var positions []jsontext.Pointer
-	for _, entry := range *unmodeled {
+	for _, entry := range *keptMap {
 		if entry.Provenance.Source == source && strings.HasSuffix(string(entry.Provenance.Pointer), "/discriminator") {
 			positions = append(positions, entry.Provenance.Pointer)
 		}
@@ -68,7 +68,7 @@ func keepNodeDiscriminators(loweringContext lowering.Ctx, unmodeled *ir.Unmodele
 	for _, pointer := range slices.Compact(positions) {
 		for _, written := range discriminatorsWithin(loweringContext, pointer) {
 			if written.At.Pointer == pointer {
-				diags = append(diags, keepWritten(loweringContext, unmodeled, written)...)
+				diags = append(diags, keepWritten(loweringContext, keptMap, written)...)
 			}
 		}
 	}
@@ -80,13 +80,13 @@ func keepNodeDiscriminators(loweringContext lowering.Ctx, unmodeled *ir.Unmodele
 // the entries written within it, and each mapping value and the defaultMapping
 // is read as the reference it is (docs/compilers/openapi.md#discriminator). It
 // promises nothing itself (promiseKeptTargets), so a settlement may call it.
-func keepDiscriminator(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, discriminator *statement.Discriminator, pointer jsontext.Pointer) []ir.Diagnostic {
+func keepDiscriminator(loweringContext schemactx.Context, keptMap *ir.Unmodeled, discriminator *schemaast.Discriminator, pointer jsontext.Pointer) []ir.Diagnostic {
 	if discriminator == nil {
 		return nil
 	}
 	at := jsonpointer.Append(pointer, "discriminator")
-	if unmodeled != nil {
-		promotion.DropContainedWithin(loweringContext.Promoter(), unmodeled, loweringContext.Place().At(at))
+	if keptMap != nil {
+		promotion.DropContainedWithin(loweringContext.Promoter(), keptMap, loweringContext.Place().At(at))
 	}
 	var diags []ir.Diagnostic
 	mapping := make(map[string]ir.TypeID, len(discriminator.Mapping))
@@ -115,7 +115,7 @@ func keepDiscriminator(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, di
 // model's routes (hierarchyRoute), and queues its chain's end to be promised a
 // node (promiseKeptTargets). A broken chain routes nowhere, its end promised
 // all the same.
-func keptRoute(loweringContext lowering.Ctx, discriminator *statement.Discriminator, value, subject string, at jsontext.Pointer,
+func keptRoute(loweringContext schemactx.Context, discriminator *schemaast.Discriminator, value, subject string, at jsontext.Pointer,
 ) (ir.TypeID, bool, []ir.Diagnostic) {
 	chain, ok := chainOf(loweringContext, discriminator, value)
 	if !ok {
@@ -134,7 +134,7 @@ func keptRoute(loweringContext lowering.Ctx, discriminator *statement.Discrimina
 // valueNamingNothing is the report of value, of discriminator, naming no
 // schema, worded alike by a node's reader and a kept one's: an entry both read
 // is one reference, which the compile reports once.
-func valueNamingNothing(loweringContext lowering.Ctx, discriminator *statement.Discriminator, value, subject string, at jsontext.Pointer) []ir.Diagnostic {
+func valueNamingNothing(loweringContext schemactx.Context, discriminator *schemaast.Discriminator, value, subject string, at jsontext.Pointer) []ir.Diagnostic {
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityError, diag.UnresolvedRef, at,
 		"%s references unresolved schema %q%s", subject, value, mappingWhy(loweringContext, discriminator, value))}
 }
@@ -143,7 +143,7 @@ func valueNamingNothing(loweringContext lowering.Ctx, discriminator *statement.D
 // value led to since it last ran, as a $ref's target is promised (resolveAt).
 // One a settlement queues once the registry is fulfilled is promised by no
 // one: the node holding the discriminator promised it as it lowered.
-func promiseKeptTargets(loweringContext lowering.Ctx, types *compile.Types, trackers *runTrackers) {
+func promiseKeptTargets(loweringContext schemactx.Context, types *compilerkit.TypeInterner, trackers *runTrackers) {
 	targets := trackers.keptTargets
 	trackers.keptTargets = nil
 	for _, target := range targets {
@@ -155,7 +155,7 @@ func promiseKeptTargets(loweringContext lowering.Ctx, types *compile.Types, trac
 // keywords the validation-only entries of kept hold, an entry combining several
 // being kept at the schema writing them. Its reports are of the discriminator,
 // not of the entry's keeping, so they pair with no key.
-func keepValidationOnlyDiscriminators(loweringContext lowering.Ctx, kept ir.Unmodeled) annotation.KeptReports {
+func keepValidationOnlyDiscriminators(loweringContext schemactx.Context, kept ir.Unmodeled) unmodeled.KeptReports {
 	var keys []string
 	for key, entry := range kept {
 		if entry.Reason == ir.ReasonValidationOnly {
@@ -163,16 +163,16 @@ func keepValidationOnlyDiscriminators(loweringContext lowering.Ctx, kept ir.Unmo
 		}
 	}
 	slices.Sort(keys)
-	var reports annotation.KeptReports
+	var reports unmodeled.KeptReports
 	for _, key := range keys {
 		entry := kept[key]
-		keywords := annotation.ValidationOnlyKeywordsOf(key)
+		keywords := unmodeled.ValidationOnlyKeywordsOf(key)
 		if len(keywords) <= 1 {
-			reports = append(reports, annotation.ReportsOf("", KeepDiscriminatorsWithin(loweringContext, nil, entry.Provenance.Pointer)...)...)
+			reports = append(reports, unmodeled.ReportsOf("", KeepDiscriminatorsWithin(loweringContext, nil, entry.Provenance.Pointer)...)...)
 			continue
 		}
 		for _, keyword := range keywords {
-			reports = append(reports, annotation.ReportsOf("", KeepDiscriminatorsWithin(loweringContext, nil, jsonpointer.Append(entry.Provenance.Pointer, keyword))...)...)
+			reports = append(reports, unmodeled.ReportsOf("", KeepDiscriminatorsWithin(loweringContext, nil, jsonpointer.Append(entry.Provenance.Pointer, keyword))...)...)
 		}
 	}
 	return reports

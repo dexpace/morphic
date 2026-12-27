@@ -419,7 +419,7 @@
   "diagnostics": [
     {
       "severity": "warning",
-      "code": "openapi/validation/validation-no-effect",
+      "code": "openapi/validation/no-effect",
       "message": "Schema Object field \"nullable\" has no effect without a \"type\" written in the same Schema Object, to which the specification applies it in OpenAPI 3.0 (Schema Object)",
       "provenance": {
         "source": 0,
@@ -432,7 +432,7 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/validation/validation-no-effect",
+      "code": "openapi/validation/no-effect",
       "message": "Schema Object field \"nullable\" has no effect without a \"type\" written in the same Schema Object, to which the specification applies it in OpenAPI 3.0 (Schema Object)",
       "provenance": {
         "source": 0,

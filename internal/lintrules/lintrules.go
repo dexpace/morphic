@@ -18,9 +18,9 @@ const Module = "github.com/dexpace/morphic"
 // The packages whose declarations the rules are about, by their real paths
 // wherever the code under check sits.
 const (
-	irPath         = Module + "/ir"
-	compilePath    = Module + "/compilers/compile"
-	referencesPath = "github.com/speakeasy-api/openapi/references"
+	irPath          = Module + "/ir"
+	compilerkitPath = Module + "/compilers/compilerkit"
+	referencesPath  = "github.com/speakeasy-api/openapi/references"
 )
 
 // Analyzers returns the rules, built afresh, with their scopes read against
@@ -52,11 +52,11 @@ func (l layout) within(path, dir string) bool {
 	return ok && (rel == dir || strings.HasPrefix(rel, dir+"/"))
 }
 
-// framework reports whether the package at path is ir or compilers/compile, or
+// framework reports whether the package at path is ir or compilers/compilerkit, or
 // below either: the packages that own the type registry and the grammars of
 // names and IDs.
 func (l layout) framework(path string) bool {
-	return l.within(path, "ir") || l.within(path, "compilers/compile")
+	return l.within(path, "ir") || l.within(path, "compilers/compilerkit")
 }
 
 // productionFiles returns the files of the package under check that are not

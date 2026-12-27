@@ -18,7 +18,7 @@ import (
 // dialects reads the minor a document is read at: the source's, and for one a
 // reference reaches the one its declared version names, or the source's where
 // the table covers none, as for a bare schema file, which declares no version,
-// or a Swagger 2.0 one. It reads each dialect's rows (Rows) at each minor from
+// or a Swagger 2.0 one. It reads each dialect's rows (RuleSet) at each minor from
 // spec once, so the documents and the schemas naming one share them; a map
 // keyed by both holds no more entries than the table has minors times the
 // dialects named.
@@ -38,7 +38,7 @@ type dialectKey struct {
 // dialectRows is a dialect's rows at a minor, and whether it is one the table
 // has no Schema Object rows for (specrules.Spec.SchemaRules).
 type dialectRows struct {
-	rows   Rows
+	rows   RuleSet
 	unread bool
 }
 
@@ -46,7 +46,7 @@ type dialectRows struct {
 // and what the table says at that minor in the dialect uri, its
 // jsonSchemaDialect, names, which its schemas are read with where none names a
 // dialect of its own.
-func (d *dialects) of(declared, uri string) (version, minor string, rows Rows) {
+func (d *dialects) of(declared, uri string) (version, minor string, rows RuleSet) {
 	version, minor = d.version, d.minor
 	if m, ok := supportedMinor(declared); ok {
 		version, minor = declared, m
@@ -56,66 +56,66 @@ func (d *dialects) of(declared, uri string) (version, minor string, rows Rows) {
 
 // own returns what the table says at the source's minor, in the dialect its
 // jsonSchemaDialect names.
-func (d *dialects) own() Rows {
+func (d *dialects) own() RuleSet {
 	return d.at(d.version, d.dialect).rows
 }
 
 // at returns the rows of the dialect uri names at the minor version names.
 func (d *dialects) at(version, uri string) dialectRows {
 	minor, _ := supportedMinor(version)
-	dialectKeyValue := dialectKey{minor: minor, dialect: uri}
-	if dialectRows, built := d.rows[dialectKeyValue]; built {
+	key := dialectKey{minor: minor, dialect: uri}
+	if dialectRows, built := d.rows[key]; built {
 		return dialectRows
 	}
 	if d.rows == nil {
 		d.rows = map[dialectKey]dialectRows{}
 	}
 	rows, unread := rowsAt(d.spec, version, uri)
-	d.rows[dialectKeyValue] = dialectRows{rows: rows, unread: unread}
-	return d.rows[dialectKeyValue]
+	d.rows[key] = dialectRows{rows: rows, unread: unread}
+	return d.rows[key]
 }
 
 // readDialects returns the rows of each dialect a schema of the documents table
-// read names, and an openapi/unread-dialect warning for each absolute URI
+// read names, and an openapi/unsupported-schema-dialect warning for each absolute URI
 // naming one the table has no rows for, whose schemas read their minor's own:
 // at each such `$schema`, placed by sites, and at each document's
 // jsonSchemaDialect, the source's among them. A value no absolute URI names
 // chooses nothing and draws none: validation reports it where it judges it,
 // which in a document a reference reaches is only what the reference reaches.
-// Each document is read under one name (componentlookup.Locate), so warned of
+// Each document is read under one name (docpath.Locate), so warned of
 // once.
-func readDialects(table *reftable.ReferenceTargetTable, others Others, dialectsValue *dialects, sites places) (dialect.SchemaDialectRows, []ir.Diagnostic) {
+func readDialects(table *reftable.ReferenceTargetTable, others ExternalDocs, dialectCache *dialects, sites places) (dialect.Table, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	unread := func(at ir.Provenance, keyword, uri string) {
-		diags = append(diags, diag.Newf(ir.SeverityWarning, diag.UnreadDialect, at,
+		diags = append(diags, diag.Newf(ir.SeverityWarning, diag.UnsupportedSchemaDialect, at,
 			"%s names %q, a JSON Schema dialect the compiler has no rows for, so the schemas it governs are "+
 				"read in the dialect their OpenAPI version names", keyword, uri))
 	}
 	at := jsonpointer.Append("", "jsonSchemaDialect")
-	if dialectsValue.at(dialectsValue.version, dialectsValue.dialect).unread {
-		unread(sites.position(reftable.DocumentPointer{Doc: reftable.Source, Pointer: at}), "jsonSchemaDialect", dialectsValue.dialect)
+	if dialectCache.at(dialectCache.version, dialectCache.dialect).unread {
+		unread(sites.position(reftable.DocumentPointer{Doc: reftable.Source, Pointer: at}), "jsonSchemaDialect", dialectCache.dialect)
 	}
 	for _, other := range others.List() {
-		if dialectsValue.at(other.version, other.dialect).unread {
-			unread(provenance.Doc{Source: other.Index}.At(at), "jsonSchemaDialect", other.dialect)
+		if dialectCache.at(other.version, other.dialect).unread {
+			unread(provenance.DocLocator{Source: other.Index}.At(at), "jsonSchemaDialect", other.dialect)
 		}
 	}
-	source := dialectsValue.at(dialectsValue.version, dialectsValue.dialect).rows.Schema
+	source := dialectCache.at(dialectCache.version, dialectCache.dialect).rows.Schema
 	b := dialect.NewBuilder(source)
-	for id := range reftable.DocID(table.Documents()) {
-		version, ok := versionOf(table, others, dialectsValue, id)
+	for id := range reftable.DocID(table.DocumentCount()) {
+		version, ok := versionOf(table, others, dialectCache, id)
 		if !ok {
 			continue
 		}
 		own := source
 		if other, listed := others.Named(table.Document(id).Name); listed && id != reftable.Source {
-			own = dialectsValue.at(other.version, other.dialect).rows.Schema
+			own = dialectCache.at(other.version, other.dialect).rows.Schema
 			b.Document(id, own)
 		}
 		// Innermost first: a root's pointer extends that of a root holding it,
 		// so it sorts after, and the list is in pointer order.
 		for _, root := range slices.Backward(table.Document(id).Dialects) {
-			dialectRows := dialectsValue.at(version, root.URI)
+			dialectRows := dialectCache.at(version, root.URI)
 			if dialectRows.unread {
 				unread(sites.position(reftable.DocumentPointer{Doc: id, Pointer: jsonpointer.Append(root.At.Pointer, "$schema")}), "$schema",
 					root.URI)
@@ -126,17 +126,17 @@ func readDialects(table *reftable.ReferenceTargetTable, others Others, dialectsV
 		// noted only where they are not the source's, which Table.Of gives a
 		// node it notes nothing of.
 		if own != source {
-			b.Govern(table.Document(id).Root, own)
+			b.AssignSubtree(table.Document(id).Root, own)
 		}
 	}
-	return b.Table(), diags
+	return b.Build(), diags
 }
 
 // versionOf returns the version the schemas of document id of table are read
 // at, and false for a document the compile did not read beside the source.
-func versionOf(table *reftable.ReferenceTargetTable, others Others, dialectsValue *dialects, id reftable.DocID) (string, bool) {
+func versionOf(table *reftable.ReferenceTargetTable, others ExternalDocs, dialectCache *dialects, id reftable.DocID) (string, bool) {
 	if id == reftable.Source {
-		return dialectsValue.version, true
+		return dialectCache.version, true
 	}
 	other, ok := others.Named(table.Document(id).Name)
 	return other.version, ok

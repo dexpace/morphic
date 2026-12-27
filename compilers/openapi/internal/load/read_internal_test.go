@@ -32,7 +32,7 @@ func TestLoad_ADocumentDeclaringAnotherYAMLVersionIsWarnedInItsEntry(t *testing.
 	require.NoError(t, err)
 	var got []string
 	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.YAMLVersionReading {
+		if diagnostic.Code == diag.YAMLVersionMismatch {
 			got = append(got, string(diagnostic.Provenance.Pointer)+" "+diagnostic.Message)
 		}
 	}

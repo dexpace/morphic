@@ -13,10 +13,10 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/dialect"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -53,8 +53,8 @@ type judgment struct {
 // "openapi", or "" when it writes none as a scalar. It reads the tree as the
 // document writes it rather than the model.
 func declaredVersion(root *yaml.Node) string {
-	for _, pair := range nodeview.Pairs(nodeview.DocumentRoot(root)) {
-		if node := nodeview.Deref(pair.Val); pair.Key == "openapi" && node != nil && node.Kind == yaml.ScalarNode && node.Tag != "!!null" {
+	for _, pair := range yamltree.Pairs(yamltree.DocumentRoot(root)) {
+		if node := yamltree.Deref(pair.Val); pair.Key == "openapi" && node != nil && node.Kind == yaml.ScalarNode && node.Tag != "!!null" {
 			return node.Value
 		}
 	}
@@ -68,8 +68,8 @@ func declaredDialect(root *yaml.Node) string {
 	if declaredVersion(root) == "" {
 		return ""
 	}
-	for _, pair := range nodeview.Pairs(nodeview.DocumentRoot(root)) {
-		if node := nodeview.Deref(pair.Val); pair.Key == "jsonSchemaDialect" && node != nil && node.Kind == yaml.ScalarNode && node.Tag != "!!null" {
+	for _, pair := range yamltree.Pairs(yamltree.DocumentRoot(root)) {
+		if node := yamltree.Deref(pair.Val); pair.Key == "jsonSchemaDialect" && node != nil && node.Kind == yaml.ScalarNode && node.Tag != "!!null" {
 			return node.Value
 		}
 	}
@@ -84,28 +84,28 @@ func declaredDialect(root *yaml.Node) string {
 // its Schema Objects handed back unread, since the dialect each is read in is
 // known only once the bindings are read (judgeSchemas). It runs before
 // readyForModel clears the anchors specrules.Options.Judged reads.
-func judgeSource(ctx context.Context, root *yaml.Node, tree provenance.Tree, within budget.Limit) judgment {
-	judgmentValue := judgment{checker: specrules.NewChecker(), seen: map[objectKey]bool{}, version: declaredVersion(root),
+func judgeSource(ctx context.Context, root *yaml.Node, tree provenance.NodeLocator, within budget.Limit) judgment {
+	rulesState := judgment{checker: specrules.NewChecker(), seen: map[objectKey]bool{}, version: declaredVersion(root),
 		refused: map[*yaml.Node]bool{}, accepted: map[*yaml.Node]bool{}}
-	judgmentValue.opts = specrules.Options{
+	rulesState.opts = specrules.Options{
 		Budget: within,
 		Locate: walkedFrom(root, tree.Node),
-		Seen: func(kind specrules.Kind, node *yaml.Node) {
-			judgmentValue.seen[objectKey{node: nodeview.Deref(node), kind: kind}] = true
+		OnObjectVisited: func(kind specrules.Kind, node *yaml.Node) {
+			rulesState.seen[objectKey{node: yamltree.Deref(node), kind: kind}] = true
 		},
-		ReadAt: true,
+		AnnotateReadPointer: true,
 	}
-	opts := judgmentValue.opts
-	opts.Judged = judgmentValue.note
+	opts := rulesState.opts
+	opts.OnValueValidated = rulesState.note
 	opts.Referenced = func(_ specrules.Kind, node *yaml.Node) {
-		judgmentValue.referenced = append(judgmentValue.referenced, node)
+		rulesState.referenced = append(rulesState.referenced, node)
 	}
-	if namesDialect(ctx, root, judgmentValue.version) {
-		opts.Later = func(pending specrules.Pending) { judgmentValue.pending = append(judgmentValue.pending, pending) }
+	if namesDialect(ctx, root, rulesState.version) {
+		opts.OnDeferredSchema = func(pending specrules.Pending) { rulesState.pending = append(rulesState.pending, pending) }
 	}
-	judgmentValue.diags = append(judgmentValue.checker.Check(ctx, root, judgmentValue.version, opts),
-		specrules.CheckFormat(ctx, root, judgmentValue.version, formatOptions(opts))...)
-	return judgmentValue
+	rulesState.diags = append(rulesState.checker.Check(ctx, root, rulesState.version, opts),
+		specrules.CheckMappingSyntax(ctx, root, rulesState.version, formatOptions(opts))...)
+	return rulesState
 }
 
 // note is specrules.Options.Judged for the source's checks: it records node as
@@ -131,41 +131,41 @@ func namesDialect(ctx context.Context, root *yaml.Node, version string) bool {
 	if declaredDialect(root) != "" {
 		return true
 	}
-	walk := nodeview.Walk{Nodes: maxTreeNodes, Visit: func(node *yaml.Node, _ int) nodeview.Step {
-		if node.Kind == yaml.MappingNode && slices.ContainsFunc(nodeview.Pairs(node), func(pair nodeview.Pair) bool {
+	walk := yamltree.Walk{Nodes: maxTreeNodes, Visit: func(node *yaml.Node, _ int) yamltree.Step {
+		if node.Kind == yaml.MappingNode && slices.ContainsFunc(yamltree.Pairs(node), func(pair yamltree.Pair) bool {
 			return pair.Key == "$schema"
 		}) {
-			return nodeview.Stop
+			return yamltree.Stop
 		}
-		return nodeview.Descend
+		return yamltree.Descend
 	}}.Run(ctx, root)
 	return walk.Stopped || walk.Cut
 }
 
-// judgeSchemas returns judgmentValue with the findings about the Schema Objects
+// judgeSchemas returns rulesState with the findings about the Schema Objects
 // the source's check handed back unread (judgeSource), each read with the rows
 // of the dialect it is read in, which the bindings, once read, give (Dialects):
 // those of a dialect root it is or is held by, else the source's. What it
 // refuses and accepts is recorded for settle as the first check's is. Its one
 // caller asks it only where some Schema Object waits (loading.bindRefs).
-func judgeSchemas(ctx context.Context, judgmentValue judgment, schemaDialectRows dialect.SchemaDialectRows) judgment {
-	opts := judgmentValue.opts
-	opts.Judged = judgmentValue.note
-	opts.Rows = schemaDialectRows.At(reftable.DocumentPointer{Doc: reftable.Source})
-	opts.RootRows = func(at jsontext.Pointer) (specrules.SchemaRules, bool) {
+func judgeSchemas(ctx context.Context, rulesState judgment, schemaDialectRows dialect.Table) judgment {
+	opts := rulesState.opts
+	opts.OnValueValidated = rulesState.note
+	opts.DefaultSchemaRules = schemaDialectRows.RulesAt(reftable.DocumentPointer{Doc: reftable.Source})
+	opts.SchemaRulesAtRoot = func(at jsontext.Pointer) (specrules.SchemaRules, bool) {
 		return schemaDialectRows.RootAt(reftable.DocumentPointer{Doc: reftable.Source, Pointer: at})
 	}
-	judgmentValue.diags = append(judgmentValue.diags, judgmentValue.checker.CheckPending(ctx, judgmentValue.pending, judgmentValue.version, opts)...)
-	judgmentValue.pending = nil
-	return judgmentValue
+	rulesState.diags = append(rulesState.diags, rulesState.checker.CheckPending(ctx, rulesState.pending, rulesState.version, opts)...)
+	rulesState.pending = nil
+	return rulesState
 }
 
-// formatOptions returns opts for specrules.CheckFormat, which reads each node
+// formatOptions returns opts for specrules.CheckMappingSyntax, which reads each node
 // of a tree once: bounded by the size of a tree the load phase holds rather
 // than by the work budget a check of its objects spends, so a tree the node
 // budget admitted is read whole.
 func formatOptions(opts specrules.Options) specrules.Options {
-	opts.Budget, opts.Seen = budget.AtMost(maxTreeNodes), nil
+	opts.Budget, opts.OnObjectVisited = budget.AtMost(maxTreeNodes), nil
 	return opts
 }
 
@@ -174,15 +174,15 @@ func formatOptions(opts specrules.Options) specrules.Options {
 // either is. A check of the table reads no more objects than that, so a
 // budget of it stops no check of an admitted document.
 func nodesAdmitted(opts Options) budget.Limit {
-	return opts.MaxSourceNodes.Plus(opts.MaxAliasSurplus)
+	return opts.MaxSourceNodes.Add(opts.MaxAliasSurplus)
 }
 
 // walkedFrom returns the Locator for the pointers of the object written at
 // node: each is walked from node to the node it names, which place places. A
 // pointer that leads nowhere is placed at the last node it reached.
 func walkedFrom(node *yaml.Node, place func(*yaml.Node) ir.Provenance) specrules.Locator {
-	view := nodeview.New()
-	root := nodeview.DocumentRoot(node)
+	view := yamltree.New()
+	root := yamltree.DocumentRoot(node)
 	return func(pointer jsontext.Pointer) ir.Provenance {
 		path, _ := view.DocumentPath(root, pointer)
 		if len(path) == 0 {
@@ -201,8 +201,8 @@ const foreign = -1
 // reference reaches. A finding about a node the source's tree holds is placed
 // there, as the source's own are; any other is marked foreign, its position
 // that of the node in the document it is in, which no entry lists.
-func reachedLocator(tree provenance.Tree, node *yaml.Node) specrules.Locator {
-	elsewhere := provenance.Tree{Doc: provenance.Doc{Source: foreign}}
+func reachedLocator(tree provenance.NodeLocator, node *yaml.Node) specrules.Locator {
+	elsewhere := provenance.NodeLocator{Doc: provenance.DocLocator{Source: foreign}}
 	return walkedFrom(node, func(node *yaml.Node) ir.Provenance {
 		if treeHolds(tree, node) {
 			return tree.Node(node)
@@ -231,10 +231,10 @@ func placeAt(diagnostic ir.Diagnostic, site ir.Provenance, place string) ir.Diag
 
 // identity is what tells a finding from another about the same node however
 // many references reach it: the finding as placed in its document, whichever
-// position read it (specrules.AsPlaced), or, for one marked foreign, the
+// position read it (specrules.StripReadAtSuffix), or, for one marked foreign, the
 // finding with the place it names, whichever reference it is placed at.
 func identity(diagnostic ir.Diagnostic, place string) ir.Diagnostic {
-	diagnostic = specrules.AsPlaced(diagnostic)
+	diagnostic = specrules.StripReadAtSuffix(diagnostic)
 	if !holds(diagnostic) {
 		diagnostic.Message += " of " + place
 	}

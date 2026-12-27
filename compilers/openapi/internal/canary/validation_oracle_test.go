@@ -34,10 +34,10 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -178,7 +178,7 @@ var validationReasons = map[string]string{
 		"expression'), which the table reports where the key is written",
 	"media-type-keys": "the library does not check a content map's keys, which the specification makes media " +
 		"types or media type ranges (3.1.2 §Request Body Object: 'The key is a media type or media type range'); " +
-		"the table warns of one that is neither as validation-invalid-syntax where it is written " +
+		"the table warns of one that is neither as invalid-syntax where it is written " +
 		"(docs/compilers/openapi.md#media-types)",
 	"content-serialization": "the library does not check a style, explode or allowReserved written beside a " +
 		"parameter's or header's content, which the specification applies to a value serialized through its " +
@@ -189,7 +189,7 @@ var validationReasons = map[string]string{
 		"nothing, where the load phase models each entry and resolves the $ref",
 	"nullable-type": "the library has no check for a 3.0 nullable: true with no type beside it, which the " +
 		"specification gives no effect (3.0.4 §Schema Object: 'This keyword only takes effect if type is explicitly " +
-		"defined within the same Schema Object'); the table warns of it as validation-no-effect " +
+		"defined within the same Schema Object'); the table warns of it as no-effect " +
 		"(docs/compilers/openapi.md#nullable)",
 	"path-templating": "the library does not match a path's template expressions to its path parameters, which the " +
 		"specification requires (3.1.2 §Path Templating: 'Each template expression in the path MUST correspond to a " +
@@ -197,7 +197,7 @@ var validationReasons = map[string]string{
 	"no-effect": "the library refuses an encoding under a media type that is neither multipart nor form as a value " +
 		"it does not allow; the specification gives the field no effect there and refuses it nowhere (3.1.2 §Media " +
 		"Type Object: 'The encoding field SHALL only apply to Request Body Objects, and only when the media type is " +
-		"multipart or application/x-www-form-urlencoded'), so the table warns of it as validation-no-effect and the " +
+		"multipart or application/x-www-form-urlencoded'), so the table warns of it as no-effect and the " +
 		"lowering keeps each entry whole (docs/compilers/openapi.md#multipart-encoding)",
 }
 
@@ -306,7 +306,7 @@ func declaredVersion(t testing.TB, data []byte) (string, *yaml.Node, bool) {
 	if err != nil {
 		return "", nil, false
 	}
-	root := nodeview.DocumentRoot(parsed.Root())
+	root := yamltree.DocumentRoot(parsed.Root())
 	if root == nil || root.Kind != yaml.MappingNode {
 		return "", nil, false
 	}
@@ -344,7 +344,7 @@ func compareDocument(t *testing.T, validationDocValue validationDoc) (library, c
 // it before it validates it, empty when it does not: a document it never
 // validates has no findings to compare, and some, such as an alias bomb, must
 // not reach the library at all.
-func loaded(t *testing.T, validationDocValue validationDoc) (*load.LoadedOpenAPIDocument, string) {
+func loaded(t *testing.T, validationDocValue validationDoc) (*load.Document, string) {
 	t.Helper()
 	doc, diags, err := load.Load(t.Context(), 0, compilers.Source{Path: validationDocValue.name, Data: validationDocValue.data}, load.Options{})
 	if err != nil {
@@ -365,19 +365,19 @@ func loaded(t *testing.T, validationDocValue validationDoc) (*load.LoadedOpenAPI
 // Schema Object read with the rows of the dialect doc, the load of the same
 // document, reads it in: its own or a dialect root's at or above it, which
 // gives every schema the rows the compiler's check reads it with.
-func tableFindings(t testing.TB, root *yaml.Node, version string, doc *load.LoadedOpenAPIDocument) []finding {
+func tableFindings(t testing.TB, root *yaml.Node, version string, doc *load.Document) []finding {
 	t.Helper()
-	view := nodeview.New()
+	view := yamltree.New()
 	locate := func(ptr jsontext.Pointer) ir.Provenance {
-		path, _ := view.DocumentPath(nodeview.DocumentRoot(root), ptr)
+		path, _ := view.DocumentPath(yamltree.DocumentRoot(root), ptr)
 		prov := ir.Provenance{Pointer: ptr}
 		if len(path) > 0 {
 			prov.Position = ir.Position{Line: path[len(path)-1].Line, Column: path[len(path)-1].Column}
 		}
 		return prov
 	}
-	diags := specrules.NewChecker().Check(t.Context(), root, version, specrules.Options{Locate: locate, Rows: doc.Rows.Schema,
-		RootRows: func(at jsontext.Pointer) (specrules.SchemaRules, bool) {
+	diags := specrules.NewChecker().Check(t.Context(), root, version, specrules.Options{Locate: locate, DefaultSchemaRules: doc.RuleSet.Schema,
+		SchemaRulesAtRoot: func(at jsontext.Pointer) (specrules.SchemaRules, bool) {
 			return doc.Dialects.RootAt(reftable.DocumentPointer{Doc: reftable.Source, Pointer: at})
 		}})
 	out := make([]finding, 0, len(diags))
@@ -439,6 +439,7 @@ func libraryFinding(err error) finding {
 
 // findingAt is a finding of the rule at the node, or at no position.
 func findingAt(rule string, node *yaml.Node) finding {
+	rule = strings.TrimPrefix(rule, "validation-")
 	if node == nil {
 		return finding{class: rule}
 	}

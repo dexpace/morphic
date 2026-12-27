@@ -8,10 +8,10 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
-// EquatesToAbsence reports whether value, written under the keyword name in a
+// IsNoOpKeywordValue reports whether value, written under the keyword name in a
 // schema r reads, holds the value JSON Schema or OpenAPI equates with the
 // keyword's absence, in a dialect defining that keyword
 // (docs/compilers/openapi.md#null-keywords): a flag false (Validation 2020-12
@@ -19,11 +19,11 @@ import (
 // one, at 3.0 a false `nullable` or boolean exclusive bound, and an empty
 // `pattern`, which matches every string. An applicator never is, nor `format`,
 // an annotation whose value is collected.
-func (r SchemaRules) EquatesToAbsence(name string, value *yaml.Node) bool {
+func (r SchemaRules) IsNoOpKeywordValue(name string, value *yaml.Node) bool {
 	if slot, _ := r.Slot(name); slot == SlotUnknown || WritesNull(value) {
 		return false
 	}
-	node := nodeview.Deref(value)
+	node := yamltree.Deref(value)
 	switch name {
 	case "readOnly", "writeOnly", "deprecated", "uniqueItems", "nullable":
 		return writesFalse(node)
@@ -52,7 +52,7 @@ const (
 	// ValueNull is a null, which no keyword equates with its absence.
 	ValueNull
 	// ValueEquatesToAbsence is the value its keyword equates with its
-	// absence (SchemaRules.EquatesToAbsence).
+	// absence (SchemaRules.IsNoOpKeywordValue).
 	ValueEquatesToAbsence
 )
 
@@ -67,7 +67,7 @@ func (r SchemaRules) ReadsValue(name string, value *yaml.Node) bool {
 // schema r reads.
 func (r SchemaRules) FormOf(name string, value *yaml.Node) ValueForm {
 	switch {
-	case r.EquatesToAbsence(name, value):
+	case r.IsNoOpKeywordValue(name, value):
 		return ValueEquatesToAbsence
 	case WritesNull(value):
 		return ValueNull
@@ -94,7 +94,7 @@ func ValueIsRead(name string, defined bool, form ValueForm) bool {
 
 // WritesNull reports whether value, its alias followed, is a null.
 func WritesNull(value *yaml.Node) bool {
-	value = nodeview.Deref(value)
+	value = yamltree.Deref(value)
 	return value != nil && value.Kind == yaml.ScalarNode && value.ShortTag() == "!!null"
 }
 

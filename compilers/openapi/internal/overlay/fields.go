@@ -15,8 +15,8 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -58,12 +58,12 @@ const (
 	objFields
 )
 
-// fieldsOf returns the fixed fields of objectValue, as the Overlay
+// fieldsOf returns the fixed fields of targetObject, as the Overlay
 // Specification gives them, each with the version that first defines it. An
 // overlay's version and its actions are read apart, since what they refuse is
 // said otherwise.
-func fieldsOf(objectValue object) []field {
-	switch objectValue {
+func fieldsOf(targetObject object) []field {
+	switch targetObject {
 	case objOverlay:
 		return []field{{"overlay", formString, v10, false}, {"info", formObject, v10, true},
 			{"extends", formString, v10, false}, {"actions", formList, v10, false},
@@ -84,10 +84,10 @@ func fieldsOf(objectValue object) []field {
 	}
 }
 
-// fieldOf returns the field of objectValue named name, and whether objectValue
+// fieldOf returns the field of targetObject named name, and whether targetObject
 // has one.
-func fieldOf(objectValue object, name string) (field, bool) {
-	for _, field := range fieldsOf(objectValue) {
+func fieldOf(targetObject object, name string) (field, bool) {
+	for _, field := range fieldsOf(targetObject) {
 		if field.name == name {
 			return field, true
 		}
@@ -96,10 +96,10 @@ func fieldOf(objectValue object, name string) (field, bool) {
 }
 
 // fits reports whether node, a field's value with its alias followed, takes
-// form formValue, reading a scalar as the compiler reads one: a timestamp is
+// form expectedForm, reading a scalar as the compiler reads one: a timestamp is
 // the string it spells.
-func fits(node *yaml.Node, formValue form) bool {
-	switch formValue {
+func fits(node *yaml.Node, expectedForm form) bool {
+	switch expectedForm {
 	case formAny:
 		return node != nil
 	case formObject:
@@ -112,7 +112,7 @@ func fits(node *yaml.Node, formValue form) bool {
 	if err != nil {
 		return false
 	}
-	if formValue == formBool {
+	if expectedForm == formBool {
 		return scalar.Kind == value.ScalarBool
 	}
 	return scalar.Kind == value.ScalarString || scalar.Kind == value.ScalarTimestamp
@@ -127,7 +127,7 @@ func isTrue(node *yaml.Node) bool {
 // reader reads one overlay document by the fields its version defines,
 // collecting what it finds.
 type reader struct {
-	view     *nodeview.View
+	view     *yamltree.View
 	declared string
 	diags    []ir.Diagnostic
 	at       ir.Provenance
@@ -137,32 +137,32 @@ type reader struct {
 // invalid records an openapi/invalid-overlay error at the pointer at of the
 // overlay document.
 func (r *reader) invalid(at jsontext.Pointer, format string, args ...any) {
-	r.diags = append(r.diags, diag.Newf(ir.SeverityError, diag.OverlayInvalid,
+	r.diags = append(r.diags, diag.Newf(ir.SeverityError, diag.InvalidOverlay,
 		ir.Provenance{Source: r.at.Source, Pointer: at}, "invalid overlay: "+format, args...))
 }
 
-// object reads node, at the pointer at, as the object objectValue, named what
+// object reads node, at the pointer at, as the object targetObject, named what
 // in a finding: each fixed field the version defines in its form, each x- field
 // taken as an extension, and any other refused, as is a required field missing.
 // It returns the fields written, a field of the wrong form held as nil, and nil
 // where node is no object.
-func (r *reader) object(node *yaml.Node, at jsontext.Pointer, objectValue object, what string) map[string]*yaml.Node {
+func (r *reader) object(node *yaml.Node, at jsontext.Pointer, targetObject object, what string) map[string]*yaml.Node {
 	if node == nil || node.Kind != yaml.MappingNode {
 		r.invalid(at, "%s is no object", what)
 		return nil
 	}
 	pairs := r.view.MappingPairs(node)
 	if !r.view.Expanded(node) {
-		r.invalid(at, "%s merges through `<<` deeper than %d levels", what, nodeview.MergeDepthLimit)
+		r.invalid(at, "%s merges through `<<` deeper than %d levels", what, yamltree.MergeDepthLimit)
 		return nil
 	}
 	got := map[string]*yaml.Node{}
 	for _, pair := range pairs {
 		if !strings.HasPrefix(pair.Key, "x-") {
-			got[pair.Key] = r.field(objectValue, what, jsonpointer.Append(at, pair.Key), pair)
+			got[pair.Key] = r.field(targetObject, what, jsonpointer.Append(at, pair.Key), pair)
 		}
 	}
-	for _, field := range fieldsOf(objectValue) {
+	for _, field := range fieldsOf(targetObject) {
 		if _, written := got[field.name]; field.required && field.since <= r.version && !written {
 			r.invalid(at, "%s names no %s", what, field.name)
 		}
@@ -170,11 +170,11 @@ func (r *reader) object(node *yaml.Node, at jsontext.Pointer, objectValue object
 	return got
 }
 
-// field returns the value pair writes for a field of objectValue, or nil,
-// refusing it, where objectValue defines no such field at the version read or
+// field returns the value pair writes for a field of targetObject, or nil,
+// refusing it, where targetObject defines no such field at the version read or
 // pair's value is of the wrong form.
-func (r *reader) field(objectValue object, what string, at jsontext.Pointer, pair nodeview.Pair) *yaml.Node {
-	field, defined := fieldOf(objectValue, pair.Key)
+func (r *reader) field(targetObject object, what string, at jsontext.Pointer, pair yamltree.Pair) *yaml.Node {
+	field, defined := fieldOf(targetObject, pair.Key)
 	switch {
 	case !defined:
 		r.invalid(at, "%s sets %q, a field Overlay 1.%d does not define for it", what, pair.Key, r.version)
@@ -214,15 +214,15 @@ func (r *reader) overlay(root *yaml.Node) plan {
 	if info := fields["info"]; info != nil {
 		r.object(info, "/info", objInfo, "the info object")
 	}
-	planValue := plan{at: r.at, declared: declared.Value, version: version, selfURI: r.uri(fields, "$self", v12)}
+	overlayPlan := plan{at: r.at, declared: declared.Value, version: version, selfURI: r.uri(fields, "$self", v12)}
 	r.uri(fields, "extends", v12)
 	reusable := r.components(fields["components"])
 	// An actions field of the wrong form is refused where it is read (field),
 	// which says all that its list holding no action would say again.
 	if actions, written := fields["actions"]; actions != nil || !written {
-		planValue.actions = r.actions(actions, reusable)
+		overlayPlan.actions = r.actions(actions, reusable)
 	}
-	return planValue
+	return overlayPlan
 }
 
 // uri reads the field name as a URI reference, which from version noFragment
@@ -276,7 +276,7 @@ func (r *reader) actions(node *yaml.Node, reusable map[string]map[string]*yaml.N
 	}
 	out := make([]action, len(node.Content))
 	for i, entry := range node.Content {
-		out[i] = r.action(i, len(node.Content), nodeview.Deref(entry), reusable)
+		out[i] = r.action(i, len(node.Content), yamltree.Deref(entry), reusable)
 	}
 	return out
 }

@@ -772,7 +772,7 @@ func TestAllOfCompose_AFormBodyOfAStringBesideMembersIsAString(t *testing.T) {
 			t.Parallel()
 			doc, diags := compileAnnotationSpec(t, "form", admissionSpec(version, paths, "Unused: {type: string}"))
 			requireErrorsAndWarnings(t, diags, []wantFinding{{
-				code: diag.PartlessFormBody, pointer: "/paths/~1b/post/requestBody/content/multipart~1form-data/schema",
+				code: diag.NonObjectFormBody, pointer: "/paths/~1b/post/requestBody/content/multipart~1form-data/schema",
 			}})
 			requireModelsNameModels(t, doc)
 

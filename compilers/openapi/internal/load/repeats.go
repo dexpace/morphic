@@ -11,12 +11,11 @@ import (
 
 	soa "github.com/speakeasy-api/openapi/openapi"
 
-	refscope "github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -30,7 +29,7 @@ import (
 // walkSource's, or a landing's (landingRepeats). The lists beside a path item's
 // $ref are sibs's model's (writtenItem). A panic in the walk is reported at the
 // model it reached.
-func listRepeats(at func(jsontext.Pointer) ir.Provenance, sibs Siblings, b *typed.Bindings,
+func listRepeats(at func(jsontext.Pointer) ir.Provenance, sibs PathItemSiblings, b *refmodel.Bindings,
 	items iter.Seq[soa.WalkItem],
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
@@ -57,7 +56,7 @@ func listRepeats(at func(jsontext.Pointer) ir.Provenance, sibs Siblings, b *type
 		return nil
 	})
 	if err != nil {
-		diags = append(diags, diag.Newf(ir.SeverityError, diag.Validation, at(site), "%s", err.Error()))
+		diags = append(diags, diag.Newf(ir.SeverityError, diag.Validation+"/walk-failed", at(site), "%s", err.Error()))
 	}
 	return diags
 }
@@ -69,10 +68,10 @@ func listRepeats(at func(jsontext.Pointer) ir.Provenance, sibs Siblings, b *type
 // the fields beside each $ref in it (sibs), so each list is checked where it is
 // written, in whichever document, once, however many references mount it: a
 // landing inside another draws its findings twice, identical, which the
-// compile records once (compile.Diags).
-func landingRepeats(ctx context.Context, sites places, sibs Siblings, b *typed.Bindings) []ir.Diagnostic {
+// compile records once (compilerkit.Diags).
+func landingRepeats(ctx context.Context, sites places, sibs PathItemSiblings, b *refmodel.Bindings) []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	for _, objectLanding := range b.Table().ObjectLandings() {
+	for _, objectLanding := range b.Table().ExternalObjectTargets() {
 		// A cancelled load reports nothing it found, so it reads no further.
 		if ctx.Err() != nil {
 			return nil
@@ -97,43 +96,43 @@ func landingRepeats(ctx context.Context, sites places, sibs Siblings, b *typed.B
 // are walked from there alone, so its own lists are checked there alone too,
 // wherever else an alias mounts it. A $ref with nothing beside it writes no
 // list.
-func writtenItem(rp *soa.ReferencedPathItem, b *typed.Bindings, sibs Siblings, site jsontext.Pointer,
+func writtenItem(rp *soa.ReferencedPathItem, b *refmodel.Bindings, sibs PathItemSiblings, site jsontext.Pointer,
 ) (*soa.PathItem, bool) {
 	if _, isRef := b.Reference(rp); !isRef {
-		return refscope.Object[soa.PathItem](b, rp), true
+		return refmodel.ResolveObject[soa.PathItem](b, rp), true
 	}
 	sib, ok := sibs.Of(rp)
 	return sib.Item, ok && sib.Pointer == site
 }
 
 // paramRepeats reports each entry of the parameter list held by the object at
-// owner that repeats an earlier entry's slot (ids.SlotOf), which OpenAPI
+// owner that repeats an earlier entry's slot (ids.ParamKeyOf), which OpenAPI
 // forbids, at the repeat, naming the first holder, and its spelling where a
 // header's differs. The rule table states the rule and leaves it here, where
 // every entry is read through its $ref.
 //
-// An entry is read as the lowering reads it (refscope.Object), so a repeat
+// An entry is read as the lowering reads it (refmodel.ResolveObject), so a repeat
 // reported here is one the lowering finds; one whose $ref resolved to nothing
 // has no slot.
-func paramRepeats(at func(jsontext.Pointer) ir.Provenance, b *typed.Bindings, params []*soa.ReferencedParameter,
+func paramRepeats(at func(jsontext.Pointer) ir.Provenance, b *refmodel.Bindings, params []*soa.ReferencedParameter,
 	owner jsontext.Pointer,
 ) []ir.Diagnostic {
 	type holder struct {
 		at   jsontext.Pointer
 		name string
 	}
-	firstAt := make(map[ids.ParamSlot]holder, len(params))
+	firstAt := make(map[ids.ParamKey]holder, len(params))
 	var diags []ir.Diagnostic
 	for i, rp := range params {
-		p := refscope.Object[soa.Parameter](b, rp)
+		p := refmodel.ResolveObject[soa.Parameter](b, rp)
 		if p == nil {
 			continue
 		}
 		entry := jsonpointer.Append(owner, "parameters", strconv.Itoa(i))
 		name, in := p.GetName(), string(p.GetIn())
-		first, repeated := firstAt[ids.SlotOf(name, in)]
+		first, repeated := firstAt[ids.ParamKeyOf(name, in)]
 		if !repeated {
-			firstAt[ids.SlotOf(name, in)] = holder{at: entry, name: name}
+			firstAt[ids.ParamKeyOf(name, in)] = holder{at: entry, name: name}
 			continue
 		}
 		diags = append(diags, diag.Newf(ir.SeverityError, diag.DuplicateParameter, at(entry),

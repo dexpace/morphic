@@ -75,7 +75,7 @@ func (step kindWalkEndStep) FromNext(scalar *ir.Scalar, next kindWalkEnd) kindWa
 // instanceAdmissionStep implements ir.AliasChainStep for instanceAdmission.
 type instanceAdmissionStep struct {
 	walk FieldDeclarationContext
-	kind JSONInstanceKind
+	kind JSONTypeKeyword
 }
 
 // AtEnd returns admitting and saying nothing for the end, whose own answer is
@@ -137,7 +137,7 @@ type instanceAdmission struct {
 // end answers as admitting and saying nothing here: its own answer is read when
 // asked (admissionThrough), since a settlement may rewrite what a model end
 // holds.
-func (memos *AliasChainMemos) admissionOf(kind JSONInstanceKind) *ir.AliasChainValues[instanceAdmission] {
+func (memos *AliasChainMemos) admissionOf(kind JSONTypeKeyword) *ir.AliasChainValues[instanceAdmission] {
 	if values := memos.admissionsByKind[kind]; values != nil {
 		return values
 	}
@@ -150,7 +150,7 @@ func (memos *AliasChainMemos) admissionOf(kind JSONInstanceKind) *ir.AliasChainV
 // kind: what its aliases say, read once a run, and what the node it ends on
 // says, read as it is now. It is false where the chain repeats a type or names
 // one the registry lacks.
-func (memos *AliasChainMemos) admissionThrough(id ir.TypeID, kind JSONInstanceKind) (instanceAdmission, bool) {
+func (memos *AliasChainMemos) admissionThrough(id ir.TypeID, kind JSONTypeKeyword) (instanceAdmission, bool) {
 	aliases, read := memos.admissionOf(kind).ValueFor(id)
 	if !read || !aliases.admits {
 		return instanceAdmission{none: aliases.none}, read

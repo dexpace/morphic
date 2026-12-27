@@ -45,8 +45,8 @@ func locate(req compilers.DocumentRequest, windows bool) (location, error) {
 		}
 		return location{path: filepath.Clean(path)}, nil
 	}
-	if req.Within != "" {
-		return location{}, outside(req.Location, req.Within)
+	if req.RootDir != "" {
+		return location{}, outside(req.Location, req.RootDir)
 	}
 	return location{url: u.String()}, nil
 }
@@ -99,7 +99,7 @@ func relate(dir, path string) (string, string, string, bool) {
 
 // outside returns the error a request confined to within fails with for name.
 func outside(name, within string) error {
-	return fmt.Errorf("%s: %w %q", name, compilers.ErrOutsideWithin, within)
+	return fmt.Errorf("%s: %w %q", name, compilers.ErrOutsideRootDir, within)
 }
 
 // checkContext returns why a read under ctx must not begin, or nil where it

@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -32,9 +32,9 @@ func subsumptionOf(rel relation) (subsumption, bool) {
 	switch rel {
 	case relSame:
 		return bothSubsume, true
-	case firstTypeIsNarrower:
+	case relFirstNarrower:
 		return subsumption{first: true}, true
-	case secondTypeIsNarrower:
+	case relSecondNarrower:
 		return subsumption{second: true}, true
 	case relIntersect:
 		return subsumption{}, true
@@ -58,9 +58,9 @@ func relationOfValues(values subsumption, detail nodeDetail) relation {
 	combined := values.and(detail.subsumption)
 	switch {
 	case combined.first:
-		return firstTypeIsNarrower
+		return relFirstNarrower
 	case combined.second:
-		return secondTypeIsNarrower
+		return relSecondNarrower
 	case detail.adoptable:
 		return relIntersect
 	case values.first || values.second:
@@ -85,12 +85,12 @@ type nodeDetail struct {
 // gives, since nothing shows the node built of the two admits them.
 func detailOf(walk FieldDeclarationContext, first, second extras) nodeDetail {
 	combined, adoptable := fieldSubsumption(reflect.ValueOf(first.Encoding), reflect.ValueOf(second.Encoding))
-	unmodeled, unmodeledOK := unmodeledSubsumption(first.Common.Unmodeled, second.Common.Unmodeled, walk)
+	keptMap, unmodeledOK := unmodeledSubsumption(first.Common.Unmodeled, second.Common.Unmodeled, walk)
 	judgedUnmodeled, _ := unmodeledSubsumption(judgedAgainst(first.Common.Unmodeled, second.Kinds),
 		judgedAgainst(second.Common.Unmodeled, first.Kinds), walk)
 	examples, examplesOK := examplesSubsumption(first.Common.Examples, second.Common.Examples)
 	besideNotes := combined.and(judgedUnmodeled)
-	combined, adoptable = combined.and(unmodeled).and(examples), adoptable && unmodeledOK && examplesOK && examples == bothSubsume
+	combined, adoptable = combined.and(keptMap).and(examples), adoptable && unmodeledOK && examplesOK && examples == bothSubsume
 	firstCommon, secondCommon := siteless(first.Common), siteless(second.Common)
 	firstCommon.Unmodeled, secondCommon.Unmodeled, firstCommon.Examples, secondCommon.Examples = nil, nil, nil, nil
 	firstValue, secondValue := reflect.ValueOf(firstCommon), reflect.ValueOf(secondCommon)
@@ -122,14 +122,14 @@ func examplesSubsumption(first, second []ir.Example) (subsumption, bool) {
 // judgedEntries returns the entries of unmodeled an answer on values reads:
 // every one but a kept readOnly or writeOnly, which binds a use of the type and
 // says nothing of what it admits. It writes to no map it was given.
-func judgedEntries(unmodeled ir.Unmodeled) ir.Unmodeled {
-	readOnly, writeOnly := annotation.EntryKey("", "readOnly"), annotation.EntryKey("", "writeOnly")
-	_, hasReadOnly := unmodeled[readOnly]
-	_, hasWriteOnly := unmodeled[writeOnly]
+func judgedEntries(entries ir.Unmodeled) ir.Unmodeled {
+	readOnly, writeOnly := unmodeled.EntryKey("", "readOnly"), unmodeled.EntryKey("", "writeOnly")
+	_, hasReadOnly := entries[readOnly]
+	_, hasWriteOnly := entries[writeOnly]
 	if !hasReadOnly && !hasWriteOnly {
-		return unmodeled
+		return entries
 	}
-	out := maps.Clone(unmodeled)
+	out := maps.Clone(entries)
 	delete(out, readOnly)
 	delete(out, writeOnly)
 	return out

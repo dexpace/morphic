@@ -334,9 +334,9 @@ func (r registryReader) relateAliasChainTo(typeDef ir.TypeDef, id ir.TypeID, use
 func relationOf(adds aliasAdds) relation {
 	switch {
 	case !adds.null:
-		return firstTypeIsNarrower
+		return relFirstNarrower
 	case !adds.saysMore:
-		return secondTypeIsNarrower
+		return relSecondNarrower
 	default:
 		return relUnrelated
 	}

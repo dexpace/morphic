@@ -98,7 +98,7 @@ func TestDiscriminatorRoutes_AnEntryRoutingToNoSubtypeIsKeptOnItsModel(t *testin
 					got[name] = routesOf(t, doc, name)
 				}
 				assert.Empty(t, cmp.Diff(c.want, got), "the routes to the model and its subtypes stay typed (-want +got)")
-				reports := diagsAtPointer(doc.Diagnostics, diag.UnhomedConstruct, at)
+				reports := diagsAtPointer(doc.Diagnostics, diag.UnmodeledConstruct, at)
 				if assert.Len(t, reports, 1, "one info at the entry") {
 					assert.Equal(t, ir.SeverityInfo, reports[0].Severity)
 				}

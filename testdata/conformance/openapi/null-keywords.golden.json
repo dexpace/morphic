@@ -319,7 +319,7 @@
   "diagnostics": [
     {
       "severity": "warning",
-      "code": "openapi/validation/validation-type-mismatch",
+      "code": "openapi/validation/type-mismatch",
       "message": "Schema Object field \"description\" must be a string in OpenAPI 3.1 (Schema Object); it is null, which is read as the field left out",
       "provenance": {
         "source": 0,
@@ -332,7 +332,7 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/validation/validation-type-mismatch",
+      "code": "openapi/validation/type-mismatch",
       "message": "Schema Object field \"maximum\" must be a number in OpenAPI 3.1 (Schema Object); it is null, which is read as the field left out",
       "provenance": {
         "source": 0,
@@ -345,7 +345,7 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/validation/validation-type-mismatch",
+      "code": "openapi/validation/type-mismatch",
       "message": "Schema Object field \"maxLength\" must be a non-negative integer in OpenAPI 3.1 (Schema Object); it is null, which is read as the field left out",
       "provenance": {
         "source": 0,
@@ -358,7 +358,7 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/validation/validation-type-mismatch",
+      "code": "openapi/validation/type-mismatch",
       "message": "Schema Object field \"enum\" must be a list in OpenAPI 3.1 (Schema Object); it is null, which is read as the field left out",
       "provenance": {
         "source": 0,
@@ -371,7 +371,7 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/validation/validation-type-mismatch",
+      "code": "openapi/validation/type-mismatch",
       "message": "Schema Object field \"type\" must be a string or a list of strings in OpenAPI 3.1 (Schema Object); it is null, which is read as the field left out",
       "provenance": {
         "source": 0,
@@ -384,7 +384,7 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/validation/validation-type-mismatch",
+      "code": "openapi/validation/type-mismatch",
       "message": "Schema Object field \"discriminator\" must be an object in OpenAPI 3.1 (Schema Object); it is null, which is read as the field left out",
       "provenance": {
         "source": 0,
@@ -397,7 +397,7 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/validation/validation-type-mismatch",
+      "code": "openapi/validation/type-mismatch",
       "message": "Schema Object field \"$id\" must be a string in OpenAPI 3.1 (Schema Object); it is null, which is read as the field left out",
       "provenance": {
         "source": 0,
@@ -410,7 +410,7 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/validation/validation-type-mismatch",
+      "code": "openapi/validation/type-mismatch",
       "message": "Schema Object field \"readOnly\" must be a boolean in OpenAPI 3.1 (Schema Object); it is null, which is read as the field left out",
       "provenance": {
         "source": 0,

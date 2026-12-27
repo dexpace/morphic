@@ -11,15 +11,15 @@ import (
 	soa "github.com/speakeasy-api/openapi/openapi"
 	"github.com/speakeasy-api/openapi/sequencedmap"
 
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -29,7 +29,7 @@ import (
 // (the response or requestBody); each Content's schema hoists under
 // <pointer>/content/<mt>/schema, or under the components/mediaTypes entry an
 // entry written as a $ref names (declaredMedia).
-func lowerPayload(serviceContext service.Ctx, loweringState operationLoweringState, content *sequencedmap.Map[string, *soa.MediaType], pointer jsontext.Pointer) (*ir.Payload, []ir.Diagnostic) {
+func lowerPayload(serviceContext servicectx.Context, loweringState operationLoweringState, content *sequencedmap.Map[string, *soa.MediaType], pointer jsontext.Pointer) (*ir.Payload, []ir.Diagnostic) {
 	if content == nil || content.Len() == 0 {
 		return nil, nil
 	}
@@ -58,11 +58,11 @@ func lowerPayload(serviceContext service.Ctx, loweringState operationLoweringSta
 // $ref the entry is written as, use, ends on. entryCtx and entryPtr are where
 // the entry itself is written.
 type mediaDecl struct {
-	ctx      service.Ctx
+	ctx      servicectx.Context
 	media    *soa.MediaType
 	pointer  jsontext.Pointer
-	use      *componentlookup.ReferencedMediaType
-	entryCtx service.Ctx
+	use      *refmodel.ReferencedMediaType
+	entryCtx servicectx.Context
 	entryPtr jsontext.Pointer
 }
 
@@ -75,7 +75,7 @@ type mediaDecl struct {
 //
 // One declaration lowers at its own pointer however many entries name it, so
 // it interns one type (GitHub #856).
-func declaredMedia(serviceContext service.Ctx, media *soa.MediaType, mediaPtr jsontext.Pointer) (mediaDecl, bool) {
+func declaredMedia(serviceContext servicectx.Context, media *soa.MediaType, mediaPtr jsontext.Pointer) (mediaDecl, bool) {
 	use, isUse := serviceContext.MediaTypeUse(media)
 	if !isUse {
 		return mediaDecl{ctx: serviceContext, media: media, pointer: mediaPtr, entryCtx: serviceContext, entryPtr: mediaPtr}, true
@@ -83,7 +83,7 @@ func declaredMedia(serviceContext service.Ctx, media *soa.MediaType, mediaPtr js
 	if use == nil {
 		return mediaDecl{}, false
 	}
-	obj, dc, decl := service.Declared[soa.MediaType](serviceContext, use, mediaPtr)
+	obj, dc, decl := servicectx.ResolveObjectRef[soa.MediaType](serviceContext, use, mediaPtr)
 	if obj == nil {
 		return mediaDecl{}, false
 	}
@@ -97,12 +97,12 @@ func declaredMedia(serviceContext service.Ctx, media *soa.MediaType, mediaPtr js
 // the keys it read for the census to leave alone. It reads the description at
 // every version, as load reports the key below 3.2
 // (diag.LaterVersionConstruct).
-func mediaTypeDocs(mediaDecl mediaDecl, unmodeled *ir.Unmodeled) (ir.Docs, []string, []ir.Diagnostic) {
-	description, read, diags := annotation.TakeString(unmodeled, mediaDecl.media.GetRootNode(), "description", nil,
+func mediaTypeDocs(mediaDecl mediaDecl, keptMap *ir.Unmodeled) (ir.Docs, []string, []ir.Diagnostic) {
+	description, read, diags := unmodeled.TakeString(keptMap, mediaDecl.media.GetRootNode(), "description", nil,
 		mediaDecl.ctx.Place(), mediaDecl.pointer, "")
 	docs := ir.Docs{Description: description}
 	if mediaDecl.use != nil {
-		docs = componentlookup.UseDocs[soa.MediaType](mediaDecl.entryCtx.Bindings(), mediaDecl.use, docs)
+		docs = refmodel.FoldRefDocs[soa.MediaType](mediaDecl.entryCtx.Bindings(), mediaDecl.use, docs)
 	}
 	if !read {
 		return docs, nil, diags
@@ -116,7 +116,7 @@ func mediaTypeDocs(mediaDecl mediaDecl, unmodeled *ir.Unmodeled) (ir.Docs, []str
 // under.
 func lowerContent(mediaDecl mediaDecl, loweringState operationLoweringState, mediaType string) (ir.Content, []ir.Diagnostic) {
 	serviceContext, media, mediaPtr := mediaDecl.ctx, mediaDecl.media, mediaDecl.pointer
-	schemaType, diags := schema.Ref(serviceContext.Ctx, loweringState.types, schema.TopLevelDepth, mediaDecl.ctx.Statements().Of(media.GetSchema()), jsonpointer.Append(mediaPtr, "schema"))
+	schemaType, diags := schema.LowerTypeRef(serviceContext.Context, loweringState.types, schema.TopLevelDepth, mediaDecl.ctx.Statements().Of(media.GetSchema()), jsonpointer.Append(mediaPtr, "schema"))
 	content := ir.Content{
 		MediaType: mediaType,
 		Type:      schemaType,
@@ -140,14 +140,14 @@ func lowerContent(mediaDecl mediaDecl, loweringState operationLoweringState, med
 	} else {
 		kept, keptDiags := keepBodyEncodings(serviceContext, media, mediaPtr, mediaType)
 		diags = append(diags, keptDiags...)
-		content.Unmodeled = annotation.MergeUnmodeled(content.Unmodeled, kept)
+		content.Unmodeled = unmodeled.MergeUnmodeled(content.Unmodeled, kept)
 	}
 	diags = append(diags, fillSequential(serviceContext, loweringState, &content, media, mediaPtr)...)
 	content.Stream = contentStream(serviceContext, mediaType, content.Item)
 	ext, extDiags := annotation.ExtensionsFrom(media.GetExtensions(), serviceContext.Place(), mediaPtr)
 	diags = append(diags, extDiags...)
 	if len(ext) > 0 {
-		content.Unmodeled = annotation.MergeUnmodeled(content.Unmodeled, ext)
+		content.Unmodeled = unmodeled.MergeUnmodeled(content.Unmodeled, ext)
 	}
 	docs, taken, docDiags := mediaTypeDocs(mediaDecl, &content.Unmodeled)
 	content.Docs = docs
@@ -155,19 +155,19 @@ func lowerContent(mediaDecl mediaDecl, loweringState operationLoweringState, med
 	if mediaDecl.use != nil {
 		// What the entry's chain writes beside each $ref rides on the Content the
 		// use lowers to, its summary and description folded into Docs above.
-		beside, besideDiags := service.Beside[soa.MediaType](mediaDecl.entryCtx, mediaDecl.use, mediaDecl.entryPtr, true)
-		content.Unmodeled = annotation.MergeUnmodeled(content.Unmodeled, beside)
+		beside, besideDiags := servicectx.UnmodeledRefSiblings[soa.MediaType](mediaDecl.entryCtx, mediaDecl.use, mediaDecl.entryPtr, true)
+		content.Unmodeled = unmodeled.MergeUnmodeled(content.Unmodeled, beside)
 		diags = append(diags, besideDiags...)
 	}
 	return content, append(diags,
-		annotation.UnknownKeysIn(&content.Unmodeled, media, serviceContext.Place(), mediaPtr, taken...)...)
+		unmodeled.UnknownKeysIn(&content.Unmodeled, media, serviceContext.Place(), mediaPtr, taken...)...)
 }
 
 // keepBodyEncodings keeps whole the encoding entries of a body with no parts
 // for any of them to name (docs/compilers/openapi.md#multipart-encoding): a
 // file body under a form media type, and any body under a media type that is
 // neither multipart nor form, where OpenAPI gives the field no effect.
-func keepBodyEncodings(serviceContext service.Ctx, media *soa.MediaType, mediaPtr jsontext.Pointer, mt string) (ir.Unmodeled, []ir.Diagnostic) {
+func keepBodyEncodings(serviceContext servicectx.Context, media *soa.MediaType, mediaPtr jsontext.Pointer, mt string) (ir.Unmodeled, []ir.Diagnostic) {
 	why := unkeyedFileEntry
 	if !isFormContent(mt) {
 		why = unkeyedOtherEntry
@@ -181,7 +181,7 @@ func keepBodyEncodings(serviceContext service.Ctx, media *soa.MediaType, mediaPt
 // media type alone says the body is bytes. A file the binary policy read keeps
 // the top type, so a consumer dropping the guess finds what the schema said.
 // The bytes keep what the reference says of null.
-func fileBodyType(types *compile.Types, file *ir.FileInfo, declared ir.TypeRef) ir.TypeRef {
+func fileBodyType(types *compilerkit.TypeInterner, file *ir.FileInfo, declared ir.TypeRef) ir.TypeRef {
 	if declared.Target != ir.PrimitiveTypeID(ir.PrimitiveAny) || file.Inferred != "" {
 		return declared
 	}
@@ -192,13 +192,13 @@ func fileBodyType(types *compile.Types, file *ir.FileInfo, declared ir.TypeRef) 
 // isFormContent reports whether a media type is multipart or url-encoded form
 // content, whose parts carry per-property encoding.
 func isFormContent(mt string) bool {
-	return isMultipart(mt) || service.NormalizeMediaType(mt) == "application/x-www-form-urlencoded"
+	return isMultipart(mt) || servicectx.NormalizeMediaType(mt) == "application/x-www-form-urlencoded"
 }
 
 // isMultipart reports whether a media type is a multipart one, whose parts can
 // carry raw bytes, as a url-encoded body's cannot.
 func isMultipart(mt string) bool {
-	return strings.HasPrefix(service.NormalizeMediaType(mt), "multipart/")
+	return strings.HasPrefix(servicectx.NormalizeMediaType(mt), "multipart/")
 }
 
 // schemaOf returns the concrete Schema of a schema-or-ref-or-bool position,
@@ -206,13 +206,13 @@ func isMultipart(mt string) bool {
 // binary/file detection and part enumeration see the referent's type and
 // properties rather than the bare ref (which carries none). It returns nil for
 // a boolean schema or an absent one.
-func schemaOf(refs *typed.Bindings, js *oas3.JSONSchema[oas3.Referenceable]) *oas3.Schema {
+func schemaOf(refs *refmodel.Bindings, js *oas3.JSONSchema[oas3.Referenceable]) *oas3.Schema {
 	if js == nil || !js.IsSchema() {
 		return nil
 	}
 	oasSchema := js.GetSchema()
 	if refs.RefSite(js) {
-		if end := refs.End(js); end != nil {
+		if end := refs.ResolvedTarget(js); end != nil {
 			return end.GetSchema()
 		}
 	}
@@ -220,13 +220,13 @@ func schemaOf(refs *typed.Bindings, js *oas3.JSONSchema[oas3.Referenceable]) *oa
 }
 
 // statementOf is schemaOf read as a statement: the schema whose object
-// schemaOf returns (statement.Parsed), and nil where it returns nil.
-func statementOf(loweringContext lowering.Ctx, js *oas3.JSONSchema[oas3.Referenceable]) *statement.Schema {
+// schemaOf returns (schemaast.Parsed), and nil where it returns nil.
+func statementOf(loweringContext schemactx.Context, js *oas3.JSONSchema[oas3.Referenceable]) *schemaast.Schema {
 	if schemaOf(loweringContext.Bindings(), js) == nil {
 		return nil
 	}
 	if loweringContext.Bindings().RefSite(js) {
-		if end := loweringContext.Bindings().End(js); end != nil {
+		if end := loweringContext.Bindings().ResolvedTarget(js); end != nil {
 			return loweringContext.Statements().Of(end).Schema
 		}
 	}

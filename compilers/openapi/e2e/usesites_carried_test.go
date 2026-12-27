@@ -232,7 +232,7 @@ func TestTags_KeysOnTheTagAndTierOnItsGroupEndToEnd(t *testing.T) {
 func TestTags_ARepeatedNameKeepsEachDeclaration(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileNamedVerified(t, "x.yaml", testdataSpec(t, "tag_repeated_name"))
-	assert.Equal(t, []string{"openapi/validation/validation-duplicate-key error /tags/1/name"}, findings(diags))
+	assert.Equal(t, []string{"openapi/validation/duplicate-key error /tags/1/name"}, findings(diags))
 	d := tree(t, doc)
 	assert.Empty(t, cmp.Diff(map[string]any{"openapi:x-first": float64(1), "openapi:x-stability": "beta"},
 		keptValues(valueAtPath(d, "tagDefs", "0", "unmodeled"))))

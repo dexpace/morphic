@@ -41,7 +41,7 @@ func TestCompile_ALaterYAMLMinorIsReadAsYAML12WithAWarning(t *testing.T) {
 	doc, diags := compileText(t, "spec.yaml", "%YAML 2.0\n---\n"+srMin, openapi.Options{})
 	assert.Nil(t, doc)
 	require.Len(t, diags, 1, "%+v", diags)
-	assert.Equal(t, diag.UndecodableSource, diags[0].Code)
+	assert.Equal(t, diag.ParseError, diags[0].Code)
 	assert.Contains(t, diags[0].Message, "found incompatible YAML document")
 }
 

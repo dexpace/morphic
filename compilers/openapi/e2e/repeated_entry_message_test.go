@@ -78,7 +78,7 @@ func TestCompile_ARepeatedEntryNamesItsFirstCopyWhereItsDocumentHoldsIt(t *testi
 				require.NotNil(t, doc, "%+v", diags)
 				var repeats []ir.Diagnostic
 				for _, diagnostic := range diags {
-					if diagnostic.Code == diag.Validation+"/validation-duplicate-key" {
+					if diagnostic.Code == diag.Validation+"/duplicate-key" {
 						repeats = append(repeats, diagnostic)
 					}
 				}

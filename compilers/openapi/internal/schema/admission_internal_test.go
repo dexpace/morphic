@@ -21,13 +21,13 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irtest"
 )
@@ -37,9 +37,9 @@ import (
 // schema, and is cut short where the budget runs out, at a $dynamicRef the
 // bindings read as no $ref and at a $ref landing on no schema. What it reads of
 // a stated schema settles its root (admitted.settledRoot).
-func (reader *admissionReader) formerWhole(schemaStatement *statement.Statement) admitted {
+func (reader *admissionReader) formerWhole(schemaStatement *schemaast.NormalizedSchema) admitted {
 	out := reader.formerRead(schemaStatement)
-	if schemaStatement.Truth == statement.Stated {
+	if schemaStatement.Form == schemaast.FormObject {
 		out.root = out.settledRoot(schemaStatement.Schema)
 	}
 	return out
@@ -47,12 +47,12 @@ func (reader *admissionReader) formerWhole(schemaStatement *statement.Statement)
 
 // formerRead is formerWhole's reading of schemaStatement before its root
 // settles.
-func (reader *admissionReader) formerRead(schemaStatement *statement.Statement) admitted {
-	if !reader.reads.Spend(1) || schemaStatement.Truth == statement.Unwritten {
+func (reader *admissionReader) formerRead(schemaStatement *schemaast.NormalizedSchema) admitted {
+	if !reader.reads.Spend(1) || schemaStatement.Form == schemaast.FormAbsent {
 		return admitted{kinds: kindAny}
 	}
-	if schemaStatement.Truth != statement.Stated {
-		if schemaStatement.Truth.ReadsFalse() {
+	if schemaStatement.Form != schemaast.FormObject {
+		if schemaStatement.Form.IsFalseSchema() {
 			return admitted{}
 		}
 		return admitted{kinds: kindAny}
@@ -65,7 +65,7 @@ func (reader *admissionReader) formerRead(schemaStatement *statement.Statement) 
 		out = out.and(reader.formerWhole(branch))
 	}
 	choice := schemaStatement.ChoiceKeywords()
-	for _, branches := range [][]statement.Subschema{choice.OneOf, choice.AnyOf} {
+	for _, branches := range [][]schemaast.Subschema{choice.OneOf, choice.AnyOf} {
 		if len(branches) == 0 {
 			continue
 		}
@@ -113,18 +113,18 @@ func loweredOrNot(t *testing.T, src []byte) *Lowerer {
 	if err != nil || loaded == nil {
 		return nil
 	}
-	return LowererOver(service.New(0, loaded, service.Policy{}))
+	return LowererOver(servicectx.New(0, loaded, servicectx.Policy{}))
 }
 
 // statementsOfDocument calls visit with the statement of each schema the
 // root document of lowerer writes, wherever it is written.
-func statementsOfDocument(lowerer *Lowerer, visit func(at jsontext.Pointer, schemaStatement *statement.Statement)) {
+func statementsOfDocument(lowerer *Lowerer, visit func(at jsontext.Pointer, schemaStatement *schemaast.NormalizedSchema)) {
 	var walk func(node *yaml.Node, at jsontext.Pointer, depth int)
 	walk = func(node *yaml.Node, at jsontext.Pointer, depth int) {
 		if node == nil || depth > 512 {
 			return
 		}
-		if schemaStatement := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: at}); schemaStatement.Held() {
+		if schemaStatement := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: at}); schemaStatement.HasParsedNode() {
 			visit(at, schemaStatement)
 		}
 		switch node.Kind {
@@ -139,7 +139,7 @@ func statementsOfDocument(lowerer *Lowerer, visit func(at jsontext.Pointer, sche
 		default:
 		}
 	}
-	walk(nodeview.DocumentRoot(lowerer.Doc.GetCore().GetRootNode()), "", 0)
+	walk(yamltree.DocumentRoot(lowerer.Doc.GetCore().GetRootNode()), "", 0)
 }
 
 // TestAdmissionOf_AgreesWithAReadOfItsOwn holds what admissionOf remembers of
@@ -154,7 +154,7 @@ func TestAdmissionOf_AgreesWithAReadOfItsOwn(t *testing.T) {
 		if lowerer == nil {
 			continue
 		}
-		statementsOfDocument(lowerer, func(at jsontext.Pointer, schemaStatement *statement.Statement) {
+		statementsOfDocument(lowerer, func(at jsontext.Pointer, schemaStatement *schemaast.NormalizedSchema) {
 			admission := admissionOf(lowerer.Ctx, schemaStatement)
 			former := newAdmissionReader(lowerer.Ctx)
 			want := former.formerWhole(schemaStatement)
@@ -186,7 +186,7 @@ func TestAdmissionOf_ACycleReadsAlikeWhicheverStatementIsAskedFirst(t *testing.T
 	}
 	readAll := func(first string) map[string]string {
 		lowerer, _ := LoweredFor(t, spec)
-		statementOf := func(name string) *statement.Statement {
+		statementOf := func(name string) *schemaast.NormalizedSchema {
 			return lowerer.Ctx.Statements().Of(lowerer.Doc.Components.Schemas.GetOrZero(name))
 		}
 		admissionOf(lowerer.Ctx, statementOf(first))
@@ -300,7 +300,7 @@ func TestAdmissionOf_MergesWhatGrowsWithTheDocument(t *testing.T) {
 // the null answer reads.
 func TestInstanceKinds_ReadsEachKindOfInstance(t *testing.T) {
 	t.Parallel()
-	for kind, want := range map[merge.JSONInstanceKind]kindSet{
+	for kind, want := range map[merge.JSONTypeKeyword]kindSet{
 		merge.InstanceString: kindString, merge.InstanceInteger: kindInteger, merge.InstanceNumber: kindNumber,
 		merge.InstanceBoolean: kindBoolean, merge.InstanceArray: kindArray, merge.InstanceObject: kindObject,
 		merge.InstanceNull: 0,
@@ -330,7 +330,7 @@ func TestAdmission_TakesItsNullFromTheNullsWalk(t *testing.T) {
 		if lowerer == nil {
 			continue
 		}
-		statementsOfDocument(lowerer, func(at jsontext.Pointer, schemaStatement *statement.Statement) {
+		statementsOfDocument(lowerer, func(at jsontext.Pointer, schemaStatement *schemaast.NormalizedSchema) {
 			want := nullAnswerReadingsOf(lowerer.Ctx, schemaStatement).mayAdmit(lowerer.Ctx)
 			compared++
 			assert.Equal(t, want, !admitsNoValue(lowerer.Ctx, conjunctAtom{schemaStatement: schemaStatement}), "%s#%s", path, at)
@@ -371,7 +371,7 @@ func TestVariantHolders_ClimbsEverySchemaHoldingAUnionBranch(t *testing.T) {
 		{"/components/schemas/U/oneOf/0", nil},
 		{"/components/schemas/U", nil},
 	} {
-		want := []*statement.Statement{lowerer.Ctx.Statements().At(at(testCase.from))}
+		want := []*schemaast.NormalizedSchema{lowerer.Ctx.Statements().At(at(testCase.from))}
 		for _, h := range testCase.holders {
 			want = append(want, lowerer.Ctx.Statements().At(at(h)))
 		}
@@ -444,7 +444,7 @@ func TestAdmissionOf_KindsAreWhatEachConjunctionLowersTo(t *testing.T) {
 			}
 			schemas += "    " + name + ": {allOf: [" + a + ", " + b + "]}\n"
 		}
-		lowerer, _ := LoweredWith(t, openapitest.ComponentSpecVer("3.1.0", schemas), lowering.Policy{})
+		lowerer, _ := LoweredWith(t, openapitest.ComponentSpecVer("3.1.0", schemas), schemactx.Policy{})
 		lowerer.Diags.AppendAll(LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
 		doc := lowerer.Document(t)
 		for name, schemaStatement := range lowerer.Schemas() {

@@ -18,7 +18,7 @@ const (
 	// Validation reports a document breaking a rule of the OpenAPI Specification
 	// at its declared minor, which the load phase's rule table finds; it is
 	// suffixed with the finding's class (e.g.
-	// "openapi/validation/validation-required-field").
+	// "openapi/validation/required-field").
 	Validation = "openapi/validation"
 	// UnsupportedVersion reports an OpenAPI version the compiler cannot lower.
 	UnsupportedVersion = "openapi/unsupported-version"
@@ -49,11 +49,11 @@ const (
 	// the validator finds is: nothing is lost, and the rest of the document
 	// remains.
 	InvalidLink = "openapi/invalid-link"
-	// UntypedLink reports a link, at the link, that reads a value no
+	// UnmodeledLinkExpression reports a link, at the link, that reads a value no
 	// ir.LinkValue spells, such as an operation of another document or a member
 	// reached through an array index, and is kept verbatim. An info: the
 	// document is sound, and the IR has no field for what it says.
-	UntypedLink = "openapi/untyped-link"
+	UnmodeledLinkExpression = "openapi/unmodeled-link-expression"
 	// CyclicRef reports a degenerate cycle. A recursive YAML anchor is refused
 	// before the parser library overflows its stack on it
 	// (docs/parser-library.md#alias-cycle). A loop of schema $refs that never
@@ -65,18 +65,18 @@ const (
 	// answer by declaration order (docs/parser-library.md#reference-object-cycle).
 	CyclicRef = "openapi/cyclic-ref"
 	// CycleScanFailed reports that the pre-parse alias scan aborted on a fault
-	// of its own (scan.Aliases), leaving its protection against a recursive
+	// of its own (treescan.CheckAliases), leaving its protection against a recursive
 	// anchor incomplete for the source. It is a warning: the compile still
 	// proceeds.
 	CycleScanFailed = "openapi/cycle-scan-failed"
 	// SourceTooLarge reports a document with more YAML nodes than the pre-parse
-	// scan indexes (sourcetreestats.MaxIndexedNodes). Every answer the index gives
+	// scan indexes (treescan.MaxIndexedNodes). Every answer the index gives
 	// about such a document is a partial one, including the node count the
 	// alias-expansion allowance is derived from, so the document is refused rather
 	// than scanned against a bound computed from a count that stopped early.
 	SourceTooLarge = "openapi/source-too-large"
 	// SourceTooDeep reports a document nested deeper than the pre-parse scan
-	// admits (scan.MaxNesting), its aliases expanded. What the parser builds
+	// admits (treescan.MaxNesting), its aliases expanded. What the parser builds
 	// costs more per node the deeper the node, so the document is refused before
 	// the parser builds it, at the least pointer where its nesting passes the
 	// bound (GitHub #905). An overlay document is refused alike before it is
@@ -103,14 +103,14 @@ const (
 	// nothing — a bare separator, an explicit null — drops nothing and is not
 	// reported.
 	StreamDocumentsDropped = "openapi/stream-documents-dropped"
-	// YAMLVersionReading reports a document read as YAML 1.2, as YAML 1.2
+	// YAMLVersionMismatch reports a document read as YAML 1.2, as YAML 1.2
 	// asks of a processor, that declares another version: a later minor, at
 	// its directive, and in a document declaring 1.1 each plain scalar, each
 	// one tagged !!int and each line-break character YAML 1.1 reads as another
 	// JSON value
 	// (docs/compilers/openapi.md#yaml-decoding).
-	YAMLVersionReading = "openapi/yaml-version-reading"
-	// UndecodableSource reports a source that declares one of this compiler's
+	YAMLVersionMismatch = "openapi/yaml-version-mismatch"
+	// ParseError reports a source that declares one of this compiler's
 	// discriminating keys and does not parse as YAML or JSON, or is JSON that
 	// writes half of a UTF-16 surrogate pair, whose message then names the
 	// escape and its position. It is reported from detection rather than from
@@ -118,14 +118,14 @@ const (
 	// without it the engine could only say no compiler recognized the source,
 	// which is wrong twice over — this compiler did recognize it, and the reason
 	// it declined is the parse error it holds.
-	UndecodableSource = "openapi/undecodable-source"
-	// OverlayInvalid reports an overlay document that could not be parsed, or that
+	ParseError = "openapi/parse-error"
+	// InvalidOverlay reports an overlay document that could not be parsed, or that
 	// parsed but is not a valid Overlay — a missing version or one no Overlay
 	// Specification names, no actions, a field of the wrong form or one its
 	// version does not define, a reference naming no reusable action, a selector
 	// that is no RFC 9535 query — as overlay.read and overlay.readSelector find. Nothing is applied, so the compile refuses rather
 	// than lowering a source the caller believes was patched.
-	OverlayInvalid = "openapi/invalid-overlay"
+	InvalidOverlay = "openapi/invalid-overlay"
 	// OverlayFailed reports an overlay that does not fit the document it is
 	// applied to, or no rule applies as written: an action setting both update
 	// and copy (overlay.read), one whose selector selects nothing under strict
@@ -193,16 +193,16 @@ const (
 	// Warning, as DuplicateEnumValue is: no rule of the specification is broken,
 	// and the repeat adds nothing.
 	RepeatedEntry = "openapi/repeated-entry"
-	// NumericPrecision reports a numeric bound literal that is not a finite
+	// InvalidNumericLiteral reports a numeric bound literal that is not a finite
 	// number, at every schema the rule table's check reads, in its dialect
 	// (error severity: Morphic owns these keywords, so this is the sole
 	// diagnostic for the defect — see specrules' decimalBound).
-	NumericPrecision = "openapi/invalid-numeric-literal"
-	// ExclusiveBoundForm reports an exclusiveMinimum/exclusiveMaximum whose value
+	InvalidNumericLiteral = "openapi/invalid-numeric-literal"
+	// InvalidExclusiveBound reports an exclusiveMinimum/exclusiveMaximum whose value
 	// form is wrong for the schema's dialect (a boolean under 2020-12, or a
 	// number under 3.0's or draft 4's), at every schema the rule table's check
 	// reads — see specrules' decimalBound.
-	ExclusiveBoundForm = "openapi/invalid-exclusive-bound"
+	InvalidExclusiveBound = "openapi/invalid-exclusive-bound"
 	// InvalidStatusKey reports a responses-map key that names no status: not a
 	// 100–599 code, not one of the 1XX–5XX wildcard ranges, not "default". The
 	// response still lowers, with no status condition rather than the catch-all
@@ -217,7 +217,7 @@ const (
 	// choose one on nothing but declaration order.
 	DuplicateStatusKey = "openapi/duplicate-status-key"
 	// DuplicateParameter reports a parameter list entry repeating the name and
-	// location of an earlier entry in the same list (ids.SlotOf), its $refs
+	// location of an earlier entry in the same list (ids.ParamKeyOf), its $refs
 	// resolved, which OpenAPI forbids (RepeatedParameter). The rule table
 	// leaves it here, where every entry is read through its $ref: every list
 	// the source writes is checked whether or not it lowers (load), and a list
@@ -281,7 +281,7 @@ const (
 	// source needs telling that the indirection was collapsed at compile time
 	// rather than left to evaluation.
 	DynamicRefExpanded = "openapi/dynamic-ref-expanded"
-	// ConflictingRedecl reports that inline allOf entries redeclare one field
+	// ConflictingRedeclaration reports that inline allOf entries redeclare one field
 	// with disagreeing values. The judgment finds the types narrower (no
 	// diagnostic), overlapping (a DegradedConstruct: shared values the merge
 	// does not narrow) or disjoint; only disjoint types, a scalar against a
@@ -292,12 +292,12 @@ const (
 	//
 	// Either way the passed-over declaration is kept whole under the merged
 	// property's Unmodeled (merge.keepPassedOverDeclaration).
-	ConflictingRedecl = "openapi/conflicting-redeclaration"
+	ConflictingRedeclaration = "openapi/conflicting-redeclaration"
 	// DisjointVisibility reports one field restricted to lifecycle sets that
 	// share nothing — readOnly against writeOnly — so no lifecycle admits it at
 	// all. Both spellings raise it under this one code: one schema writing both
 	// flags, and inline allOf entries whose intersection is empty. It is
-	// neither of its neighbours: ConflictingRedecl keeps an arbitrary
+	// neither of its neighbours: ConflictingRedeclaration keeps an arbitrary
 	// source-order choice, and DegradedConstruct lowers to a weaker shape,
 	// whereas Visibility{None: true} is the exact answer and a shape the
 	// IR already has. It is reported nonetheless, because a field no request or
@@ -341,7 +341,7 @@ const (
 	// such as a pointer naming a type ID the registry does not hold. It is a
 	// compiler bug, not a problem with the source, but it is reported rather
 	// than dropped in silence, since the alternative is losing constructs with
-	// no trace at all. An entry the registry refused is compile.RegistryRefused
+	// no trace at all. An entry the registry refused is compilerkit.RegistryRefused
 	// instead.
 	InternalInvariant = "openapi/internal-invariant"
 	// DuplicateOperationID reports an operationId that one declaration claims
@@ -455,12 +455,12 @@ const (
 	// beside it. Not an error, for the reason ReservedHeaderName is not: the
 	// document still lowers.
 	UnknownObjectKey = "openapi/unknown-object-key"
-	// UnreadExtension reports a vendor extension under a prefix the promotion
+	// UnknownExtension reports a vendor extension under a prefix the promotion
 	// policy owns that the compiler reads no key of, by its mapping or by
 	// grouping, naming the nearest key it reads (promotion.UnreadExtensions).
 	// Warning for UnknownObjectKey's reason: a key under a prefix a policy owns
 	// is most likely one it reads, misspelt.
-	UnreadExtension = "openapi/unread-extension"
+	UnknownExtension = "openapi/unknown-extension"
 	// UnpromotedExtension reports a promotion key whose value states nothing
 	// usable, saying why, at the key: a key a target reads that states nothing
 	// the target can fill on its node, or states it where the node has nothing
@@ -471,7 +471,7 @@ const (
 	// a walk (docs/compilers/openapi.md#extension-pagination). Info: the key is
 	// kept verbatim, so nothing it says is lost.
 	UnpromotedExtension = "openapi/unpromoted-extension"
-	// UnhomedConstruct reports constructs with no IR home: docs beside a $ref
+	// UnmodeledConstruct reports constructs with no IR home: docs beside a $ref
 	// whose position holds none, on a callback or a parameter or header
 	// content entry, kept verbatim
 	// (docs/compilers/openapi.md#reference-object-siblings); a format kept
@@ -481,12 +481,12 @@ const (
 	// mapping route or defaultMapping kept verbatim, or a union branch beside
 	// it naming neither the model nor a subtype. Info: nothing is lost, and
 	// each entry leaves when its field arrives.
-	UnhomedConstruct = "openapi/unhomed-construct"
-	// PartlessFormBody reports a multipart/form-data or url-encoded body whose
+	UnmodeledConstruct = "openapi/unmodeled-construct"
+	// NonObjectFormBody reports a multipart/form-data or url-encoded body whose
 	// schema names no object, so it names no part to send
 	// (docs/compilers/openapi.md#multipart-encoding). A warning: the body
 	// lowers as declared, and the document likely says other than it means.
-	PartlessFormBody = "openapi/partless-form-body"
+	NonObjectFormBody = "openapi/non-object-form-body"
 	// BodyWithoutSemantics reports a request body on a GET, HEAD or DELETE, for
 	// which HTTP defines no semantics (docs/compilers/openapi.md#request-body).
 	// An info: the body lowers as declared, and APIs do take one.
@@ -495,7 +495,7 @@ const (
 	// HTTP has a client send none with (docs/compilers/openapi.md#request-body).
 	// A warning: the body lowers as declared, and none can be sent.
 	BodyForbiddenByMethod = "openapi/body-forbidden-by-method"
-	// UnknownKeyBudget reports an object declaring more keys the model does not
+	// UnknownKeyLimitExceeded reports an object declaring more keys the model does not
 	// name than the compiler keeps, so the ones past the bound reached the IR in no
 	// form at all.
 	//
@@ -504,7 +504,7 @@ const (
 	// writes by accident, so tripping it is either a generated file or a
 	// hostile one; the diagnostic is what keeps the discarded remainder from
 	// being an unreported loss.
-	UnknownKeyBudget = "openapi/unknown-key-budget"
+	UnknownKeyLimitExceeded = "openapi/unknown-key-limit-exceeded"
 	// UnknownKeyUnreachable reports a key the parsed model reported as undeclared
 	// whose value the raw mapping does not present, so nothing of it reached the
 	// IR.
@@ -516,7 +516,7 @@ const (
 	// rather than that one's error because such a document is legal and still
 	// lowers.
 	UnknownKeyUnreachable = "openapi/unknown-key-unreachable"
-	// UnknownKeyEntryAlreadyClaimed reports a key whose Unmodeled entry is
+	// UnmodeledKeyCollision reports a key whose Unmodeled entry is
 	// already held by a construct declared somewhere else, so the key reached
 	// the IR in no form.
 	//
@@ -527,7 +527,7 @@ const (
 	// refusing a key on that operation alone. Warning rather than error because
 	// the document is otherwise lowered whole, and the entry that did survive is
 	// in it.
-	UnknownKeyEntryAlreadyClaimed = "openapi/unknown-key-entry-already-claimed"
+	UnmodeledKeyCollision = "openapi/unmodeled-key-collision"
 	// InvalidLocationKeyword reports a style, explode or allowReserved at in:
 	// querystring, at the keyword. OpenAPI 3.2 binds the whole query string from
 	// the parameter's content there and states its serialization through the
@@ -565,18 +565,18 @@ const (
 	// A warning: the construct lowers, though the version or dialect it is
 	// written in reads it otherwise.
 	LaterVersionConstruct = "openapi/later-version-construct"
-	// ItemSchemaOnDocument reports an itemSchema on a media type whose body is one
+	// ItemSchemaOnNonStream reports an itemSchema on a media type whose body is one
 	// document, so it has no sequence of items to describe
 	// (docs/compilers/openapi.md#item-schema). It still lowers to Content.Item.
 	//
 	// Warning, not a validation finding: the specification says what itemSchema
 	// describes and forbids no media type, so the document stays valid.
-	ItemSchemaOnDocument = "openapi/item-schema-on-document"
+	ItemSchemaOnNonStream = "openapi/item-schema-on-non-stream"
 	// InvalidPathKey reports a Paths Object key that breaks OpenAPI's path
 	// templating rules, those of 3.2.0 §4.8.2 read at every version: no leading
 	// "/", a character a path admits only percent-encoded, a brace outside a
 	// template expression, an expression used twice, an empty segment, a query
-	// or a fragment. One warning per key names each, at the key's path item.
+	// or a refuri. One warning per key names each, at the key's path item.
 	//
 	// Warning, as InvalidStatusKey is: the key is used as written, but for a
 	// fragment, which the URI template leaves out and each operation's binding
@@ -592,18 +592,18 @@ const (
 	// marked Inferred (docs/compilers/openapi.md#nullable). Info: evident
 	// intent; the mark keeps the declared one.
 	InferredNullable = "openapi/inferred-nullable"
-	// UnwidenedNullable reports, at the keyword, a `nullable: true` beside a
+	// NullableNotApplied reports, at the keyword, a `nullable: true` beside a
 	// $ref that the nullable-inference policy leaves unwidened, as a conjunct
 	// beside it excludes null, naming each such conjunct
 	// (docs/compilers/openapi.md#nullable). Warning: the null its author wrote
 	// is on no reference, which changes what the wire admits.
-	UnwidenedNullable = "openapi/unwidened-nullable"
-	// UnreadDialect reports a `$schema` on a schema resource root, or a
+	NullableNotApplied = "openapi/nullable-not-applied"
+	// UnsupportedSchemaDialect reports a `$schema` on a schema resource root, or a
 	// jsonSchemaDialect, naming a JSON Schema dialect the rule table has no
 	// rows for, at it: the schemas it governs are read in the dialect their
 	// OpenAPI version names (docs/compilers/openapi.md#dialect-keywords).
 	// Warning: a keyword written in that dialect may read otherwise there.
-	UnreadDialect = "openapi/unread-dialect"
+	UnsupportedSchemaDialect = "openapi/unsupported-schema-dialect"
 	// InvalidItemsList reports `items` written as a list, a tuple as JSON
 	// Schema's drafts before 2020-12 spell one, in a schema whose dialect takes
 	// no list there, at it. The rule table's check reports it, reading the
@@ -629,25 +629,25 @@ const (
 	// Info, as InferredDiscriminator is: the reading departs from what the
 	// format says, and the mark keeps what the document declared.
 	InferredHTTPDate = "openapi/inferred-http-date"
-	// UndecidedIdempotency reports an operation binding an Idempotency-Key
+	// AmbiguousIdempotency reports an operation binding an Idempotency-Key
 	// header parameter that the idempotency policy cannot settle as its token,
 	// saying why, at the operation: it is sent by a method whose safety the
 	// compiler does not know, or binds the header more than once
 	// (docs/compilers/openapi.md#idempotency-inference). Info: the document
 	// declares no idempotency, so nothing it says is lost.
-	UndecidedIdempotency = "openapi/undecided-idempotency"
-	// UndecidedReplacement reports a deprecation whose message names an entity
+	AmbiguousIdempotency = "openapi/ambiguous-idempotency"
+	// AmbiguousReplacement reports a deprecation whose message names an entity
 	// the replacement policy would read as its replacement, beside a name naming
 	// none or several, so the names fill nothing, saying which, at the
 	// deprecated node (docs/compilers/openapi.md#replacement-inference). Info:
 	// the message keeps its prose, so nothing it says is lost.
-	UndecidedReplacement = "openapi/undecided-replacement"
-	// UndecidedPagination reports an operation whose request or response names a
+	AmbiguousReplacement = "openapi/ambiguous-replacement"
+	// AmbiguousPagination reports an operation whose request or response names a
 	// pagination the pagination-inference policy cannot settle into an
 	// ir.Pagination, saying why, at the operation: it is left with none
 	// (docs/compilers/openapi.md#pagination-policy). Info: the document
 	// declares no pagination, so nothing it says is lost.
-	UndecidedPagination = "openapi/undecided-pagination"
+	AmbiguousPagination = "openapi/ambiguous-pagination"
 )
 
 // Newf builds an ir.Diagnostic with a formatted message. It is the single

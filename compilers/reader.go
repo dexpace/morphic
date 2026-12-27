@@ -22,11 +22,12 @@ import (
 // reads.
 type DocumentReader interface {
 	// ReadDocument returns the document req names and where it was read from.
-	// A document outside req.Within fails with ErrOutsideWithin, one larger
+	// A document outside req.RootDir fails with ErrOutsideRootDir, one larger
 	// than req.Limit with ErrDocumentTooLarge, one whose read would dial an
-	// address more private than req.Reach with ErrAddressSpace, and a bounded
-	// read the reader cannot judge with ErrUnboundedRead; any other failure is
-	// the reader's to describe. ctx bounds the read.
+	// address more private than req.MaxAddressSpace with
+	// ErrDisallowedAddressSpace, and a bounded read the reader cannot judge
+	// with ErrUnverifiableAddressSpace; any other failure is the reader's to
+	// describe. ctx bounds the read.
 	ReadDocument(ctx context.Context, req DocumentRequest) (DocumentRead, error)
 }
 
@@ -37,42 +38,45 @@ type DocumentReader interface {
 type AddressSpace uint8
 
 const (
-	// SpaceUnstated is no space: a read that dialled no address, as a file's,
-	// or one whose reader did not say. As a request's Reach it bounds nothing.
-	SpaceUnstated AddressSpace = iota
-	// SpacePublic is an address on the public internet.
-	SpacePublic
-	// SpacePrivate is a private, link-local, shared, reserved or multicast
-	// address.
-	SpacePrivate
-	// SpaceLocal is a loopback or unspecified address.
-	SpaceLocal
+	// AddressSpaceUnspecified is no space: a read that dialled no address, as a
+	// file's, or one whose reader did not say. As a request's MaxAddressSpace
+	// it bounds nothing.
+	AddressSpaceUnspecified AddressSpace = iota
+	// AddressSpacePublic is an address on the public internet.
+	AddressSpacePublic
+	// AddressSpacePrivate is a private, link-local, shared, reserved or
+	// multicast address.
+	AddressSpacePrivate
+	// AddressSpaceLoopback is a loopback or unspecified address.
+	AddressSpaceLoopback
 )
 
 // DocumentRead is one document as a reader read it.
 type DocumentRead struct {
 	// Data is the document's bytes.
 	Data []byte
-	// Space is where the address that answered lies, where the reader dialled
-	// it itself or a proxy dialled a URL whose host is an address, which the
-	// proxy dials as written, or SpaceUnstated: a file, a proxied read of a
-	// name, a read a hop of which a proxy dialled unjudged, a reader that
-	// cannot say. It ranks the document as a referrer, bounding what its own
-	// references may dial, so it is never more private than that address.
-	Space AddressSpace
-	// Bound is the most private space the read can have dialled, by the
-	// reader's own judgement, over every hop of a redirect: the most private
-	// address it dialled or proxied host it judged, else SpaceUnstated. It
-	// ranks the document as a target, so it is never less private than an
-	// address the read dialled.
-	Bound AddressSpace
+	// AddressSpace is where the address that answered lies, where the reader
+	// dialled it itself or a proxy dialled a URL whose host is an address,
+	// which the proxy dials as written, or AddressSpaceUnspecified: a file, a
+	// proxied read of a name, a read a hop of which a proxy dialled unjudged,
+	// or a reader that cannot say. It ranks the document as a referrer,
+	// bounding what its own references may dial, so it is never more private
+	// than that address.
+	AddressSpace AddressSpace
+	// MaxDialedSpace is the most private space the read can have dialled, by
+	// the reader's own judgement, over every hop of a redirect: the most
+	// private address it dialled or proxied host it judged, else
+	// AddressSpaceUnspecified. It ranks the document as a target, so it is
+	// never less private than an address the read dialled.
+	MaxDialedSpace AddressSpace
 }
 
 // MostPrivate is the most private space r can have dialled, which ranks it as
-// a target: Bound, or Space where a reader states that more private, since the
-// address that answered bounds the read however its reader states the bound.
+// a target: MaxDialedSpace, or AddressSpace where a reader states that more
+// private, since the address that answered bounds the read however its reader
+// states the bound.
 func (r DocumentRead) MostPrivate() AddressSpace {
-	return max(r.Space, r.Bound)
+	return max(r.AddressSpace, r.MaxDialedSpace)
 }
 
 // DirectoryLocator is what a DocumentReader that reads files may also offer:
@@ -91,32 +95,32 @@ type DocumentRequest struct {
 	// Location names the document as the compiler resolved it from a
 	// reference: a file path, or an absolute URL.
 	Location string
-	// Within is the directory the document must lie inside, its symbolic links
+	// RootDir is the directory the document must lie inside, its symbolic links
 	// followed, or "" to confine the read nowhere. A URL lies inside no
-	// directory, so a request with Within set never reaches the network.
-	Within string
+	// directory, so a request with RootDir set never reaches the network.
+	RootDir string
 	// Limit is the most bytes the document may hold. Zero or less allows any
 	// size.
 	Limit int
-	// Reach is the most private address the read may dial, each redirect's
-	// included. SpaceUnstated bounds none.
-	Reach AddressSpace
+	// MaxAddressSpace is the most private address the read may dial, each
+	// redirect's included. AddressSpaceUnspecified bounds none.
+	MaxAddressSpace AddressSpace
 }
 
-// ErrOutsideWithin reports a document a request confined to a directory that
+// ErrOutsideRootDir reports a document a request confined to a directory that
 // lies outside it.
-var ErrOutsideWithin = errors.New("outside the directory the read is confined to")
+var ErrOutsideRootDir = errors.New("outside the directory the read is confined to")
 
 // ErrDocumentTooLarge reports a document larger than a request allows.
 var ErrDocumentTooLarge = errors.New("larger than the read allows")
 
-// ErrAddressSpace reports a read that would dial an address more private than
-// its request's Reach.
-var ErrAddressSpace = errors.New("at an address more private than the read may reach")
+// ErrDisallowedAddressSpace reports a read that would dial an address more
+// private than its request's MaxAddressSpace.
+var ErrDisallowedAddressSpace = errors.New("at an address more private than the read may reach")
 
-// AddressSpaceError is ErrAddressSpace naming the address refused and the
-// space it lies in.
-type AddressSpaceError struct {
+// DisallowedAddressError is ErrDisallowedAddressSpace naming the address
+// refused and the space it lies in.
+type DisallowedAddressError struct {
 	// Address is the address the read would have dialled.
 	Address string
 	// Space is where Address lies.
@@ -124,16 +128,16 @@ type AddressSpaceError struct {
 }
 
 // Error implements error.
-func (e *AddressSpaceError) Error() string {
-	return fmt.Sprintf("%s: %v", e.Address, ErrAddressSpace)
+func (e *DisallowedAddressError) Error() string {
+	return fmt.Sprintf("%s: %v", e.Address, ErrDisallowedAddressSpace)
 }
 
-// Unwrap returns ErrAddressSpace.
-func (e *AddressSpaceError) Unwrap() error { return ErrAddressSpace }
+// Unwrap returns ErrDisallowedAddressSpace.
+func (e *DisallowedAddressError) Unwrap() error { return ErrDisallowedAddressSpace }
 
-// ErrUnboundedRead reports a request stating a Reach to a reader that cannot
-// judge the addresses the read would dial.
-var ErrUnboundedRead = errors.New("the reader cannot bound the addresses this read dials")
+// ErrUnverifiableAddressSpace reports a request stating a MaxAddressSpace to a
+// reader that cannot judge the addresses the read would dial.
+var ErrUnverifiableAddressSpace = errors.New("the reader cannot bound the addresses this read dials")
 
 // FilePath returns the path of the local file the file URI u names (RFC
 // 8089), as readers and compiles read it: percent-decoded,

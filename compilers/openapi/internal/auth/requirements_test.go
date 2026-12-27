@@ -25,10 +25,10 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx/servicectxtest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
@@ -60,11 +60,11 @@ components:
     key: {type: apiKey, in: header, name: X-Key}
 `)
 	require.Len(t, svc.Auth, 1, "the option stays")
-	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth("ghost"), ids.Auth("key")}, schemeUses(svc.Auth[0]),
+	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuthByName("ghost"), ids.DeclaredAuth("key")}, schemeUses(svc.Auth[0]),
 		"both members, in source order")
 	assert.Equal(t, []string{"read", "write"}, svc.Auth[0].Schemes[0].Scopes, "the scopes it lists stay on it")
 
-	scheme, ok := doc.Auth[ids.UnresolvedAuth("ghost")]
+	scheme, ok := doc.Auth[ids.UnresolvedAuthByName("ghost")]
 	require.True(t, ok, "the name lowers to a scheme: %+v", doc.Auth)
 	assert.Equal(t, ir.AuthKindUnresolved, scheme.Kind)
 	assert.Equal(t, "ghost", scheme.Name.Source)
@@ -98,12 +98,12 @@ components:
     other: {type: oauth2, flows: {implicit: {authorizationUrl: 'https://a', scopes: {read: r}}}}
 `)
 			require.Len(t, svc.Auth, 2, "%+v", diags)
-			assert.Equal(t, []ir.SchemeUse{{Scheme: ids.Auth("key")}}, svc.Auth[0].Schemes, "no option reads as no auth")
+			assert.Equal(t, []ir.SchemeUse{{Scheme: ids.DeclaredAuth("key")}}, svc.Auth[0].Schemes, "no option reads as no auth")
 			assert.Equal(t, []ir.SchemeUse{
-				{Scheme: ids.UnresolvedAuth("ghost")},
-				{Scheme: ids.Auth("other"), Scopes: []string{"read"}},
+				{Scheme: ids.UnresolvedAuthByName("ghost")},
+				{Scheme: ids.DeclaredAuth("other"), Scopes: []string{"read"}},
 			}, svc.Auth[1].Schemes, "both members of the AND, in source order")
-			assert.Contains(t, doc.Auth, ids.UnresolvedAuth("ghost"))
+			assert.Contains(t, doc.Auth, ids.UnresolvedAuthByName("ghost"))
 			assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnresolvedSecurityScheme, ir.SeverityError), "%+v", diags)
 		})
 	}
@@ -139,11 +139,11 @@ components:
 `)
 			if want == nil {
 				require.Len(t, diags, 1, "%+v", diags)
-				assert.Equal(t, "openapi/validation/validation-type-mismatch", diags[0].Code)
+				assert.Equal(t, "openapi/validation/type-mismatch", diags[0].Code)
 			} else {
 				assert.Empty(t, diags)
 			}
-			assert.Equal(t, []ir.AuthRequirement{{Schemes: []ir.SchemeUse{{Scheme: ids.Auth("key"), Scopes: want}}}}, svc.Auth)
+			assert.Equal(t, []ir.AuthRequirement{{Schemes: []ir.SchemeUse{{Scheme: ids.DeclaredAuth("key"), Scopes: want}}}}, svc.Auth)
 		})
 	}
 }
@@ -161,7 +161,7 @@ security:
 paths: {}
 `)
 	require.Len(t, svc.Auth, 1)
-	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth("ghostA"), ids.UnresolvedAuth("ghostB")}, schemeUses(svc.Auth[0]))
+	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuthByName("ghostA"), ids.UnresolvedAuthByName("ghostB")}, schemeUses(svc.Auth[0]))
 
 	reported := messagesAt(diags, diag.UnresolvedSecurityScheme)
 	require.Len(t, reported, 2, "both names are reported, not just the first: %+v", diags)
@@ -189,7 +189,7 @@ components:
     ghost: {$ref: '#/components/securitySchemes/Missing'}
 `)
 	require.Len(t, svc.Auth, 1, "the requirement remains, though the scheme it names resolves to nothing")
-	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth("ghost")}, schemeUses(svc.Auth[0]))
+	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuthByName("ghost")}, schemeUses(svc.Auth[0]))
 
 	entry := messagesAtPointer(diags, "/components/securitySchemes/ghost")
 	require.Len(t, entry, 1, "the entry whose $ref failed is reported: %+v", diags)
@@ -216,7 +216,7 @@ security:
 paths: {}
 `)
 	require.Len(t, svc.Auth, 1, "the list remains")
-	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth("missing")}, schemeUses(svc.Auth[0]))
+	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuthByName("missing")}, schemeUses(svc.Auth[0]))
 	assert.Len(t, doc.Auth, 1, "the name is the one scheme the document holds")
 
 	diagnostic, ok := openapitest.FirstDiag(diags, diag.UnresolvedSecurityScheme)
@@ -243,8 +243,8 @@ components:
     key: {type: apiKey, in: header, name: X-Key}
 `)
 	require.Len(t, svc.Auth, 3, "no option drops")
-	assert.Equal(t, []ir.AuthID{ids.Auth("key")}, schemeUses(svc.Auth[0]))
-	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth("missing")}, schemeUses(svc.Auth[1]), "in its own place")
+	assert.Equal(t, []ir.AuthID{ids.DeclaredAuth("key")}, schemeUses(svc.Auth[0]))
+	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuthByName("missing")}, schemeUses(svc.Auth[1]), "in its own place")
 	assert.Empty(t, svc.Auth[2].Schemes, "the trailing empty option still means no-auth-is-fine")
 	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnresolvedSecurityScheme, ir.SeverityError))
 	diagnostic, ok := openapitest.FirstDiag(diags, diag.UnresolvedSecurityScheme)
@@ -267,7 +267,7 @@ security:
 paths: {}
 `)
 	require.Len(t, svc.Auth, 1, "the entry that is no object lowers to no option")
-	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth("missing")}, schemeUses(svc.Auth[0]))
+	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuthByName("missing")}, schemeUses(svc.Auth[0]))
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnresolvedSecurityScheme, "/security/1"),
 		"reported where the source writes it: %+v", diags)
 }
@@ -292,7 +292,7 @@ components:
 `)
 	operation := onlyOperation(t, svc)
 	require.Len(t, operation.Auth, 1, "the operation keeps its own requirement")
-	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth("missing")}, schemeUses(operation.Auth[0]))
+	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuthByName("missing")}, schemeUses(operation.Auth[0]))
 	diagnostic, ok := openapitest.FirstDiag(diags, diag.UnresolvedSecurityScheme)
 	require.True(t, ok, "reported: %+v", diags)
 	assert.Equal(t, jsontext.Pointer("/paths/~1x/get/security/0"), diagnostic.Provenance.Pointer,
@@ -316,8 +316,8 @@ paths:
       responses: {"200": {description: ok}}
 `)
 	assert.Equal(t, svc.Auth[0].Schemes[0].Scheme, onlyOperation(t, svc).Auth[0].Schemes[0].Scheme)
-	assert.Empty(t, cmp.Diff(map[ir.AuthID]ir.AuthScheme{ids.UnresolvedAuth("missing"): {
-		ID: ids.UnresolvedAuth("missing"), Name: ir.NamingFor("missing"), Kind: ir.AuthKindUnresolved,
+	assert.Empty(t, cmp.Diff(map[ir.AuthID]ir.AuthScheme{ids.UnresolvedAuthByName("missing"): {
+		ID: ids.UnresolvedAuthByName("missing"), Name: ir.NamingFor("missing"), Kind: ir.AuthKindUnresolved,
 	}}, doc.Auth))
 }
 
@@ -382,17 +382,17 @@ func TestSecurityRequirement_A32KeyMayNameItsSchemeByURI(t *testing.T) {
 		key  string
 		want ir.AuthID
 	}{
-		{"#/components/securitySchemes/key", ids.Auth("key")},
-		{"spec.yaml#/components/securitySchemes/key", ids.Auth("key")},
-		{"#/components/securitySchemes/k%65y", ids.Auth("key")},
-		{"#/components/securitySchemes/named", ids.Auth("#/components/securitySchemes/named")},
-		{"#/components/securitySchemes/unnamed", ids.UnresolvedAuth("#/components/securitySchemes/unnamed")},
-		{"#/components/securitySchemes/nomech", ids.UnresolvedAuth("nomech")},
-		{"#/components/securitySchemes/ghost", ids.UnresolvedAuth("ghost")},
-		{"#/components/schemas/key", ids.UnresolvedAuth("#/components/schemas/key")},
-		{"#/components/securitySchemes/key/x", ids.UnresolvedAuth("#/components/securitySchemes/key/x")},
-		{"other.yaml#/components/securitySchemes/key", ids.UnresolvedAuth("other.yaml#/components/securitySchemes/key")},
-		{"key#", ids.UnresolvedAuth("key#")},
+		{"#/components/securitySchemes/key", ids.DeclaredAuth("key")},
+		{"spec.yaml#/components/securitySchemes/key", ids.DeclaredAuth("key")},
+		{"#/components/securitySchemes/k%65y", ids.DeclaredAuth("key")},
+		{"#/components/securitySchemes/named", ids.DeclaredAuth("#/components/securitySchemes/named")},
+		{"#/components/securitySchemes/unnamed", ids.UnresolvedAuthByName("#/components/securitySchemes/unnamed")},
+		{"#/components/securitySchemes/nomech", ids.UnresolvedAuthByName("nomech")},
+		{"#/components/securitySchemes/ghost", ids.UnresolvedAuthByName("ghost")},
+		{"#/components/schemas/key", ids.UnresolvedAuthByName("#/components/schemas/key")},
+		{"#/components/securitySchemes/key/x", ids.UnresolvedAuthByName("#/components/securitySchemes/key/x")},
+		{"other.yaml#/components/securitySchemes/key", ids.UnresolvedAuthByName("other.yaml#/components/securitySchemes/key")},
+		{"key#", ids.UnresolvedAuthByName("key#")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.key, func(t *testing.T) {
@@ -407,9 +407,9 @@ paths: {}
 			assert.Equal(t, []jsontext.Pointer{jsonpointer.Append("/security/0", tc.key, "1")},
 				openapitest.PointersOf(diags, diag.RepeatedEntry), "a repeat is where the key writes it")
 			assert.Contains(t, doc.Auth, tc.want)
-			entries := []ir.AuthID{ids.Auth("key"), ids.UnresolvedAuth("nomech"),
-				ids.Auth("#/components/securitySchemes/named"), ids.Auth("named"),
-				ids.UnresolvedAuth("#/components/securitySchemes/unnamed"), ids.Auth("unnamed")}
+			entries := []ir.AuthID{ids.DeclaredAuth("key"), ids.UnresolvedAuthByName("nomech"),
+				ids.DeclaredAuth("#/components/securitySchemes/named"), ids.DeclaredAuth("named"),
+				ids.UnresolvedAuthByName("#/components/securitySchemes/unnamed"), ids.DeclaredAuth("unnamed")}
 			for id := range doc.Auth {
 				if !slices.Contains(entries, id) {
 					assert.Equal(t, tc.want, id, "the entries, and no scheme but the one the key names")
@@ -440,7 +440,7 @@ security: [{"`+uri+`": []}]
 paths: {}
 `+uriSchemes)
 		require.Len(t, svc.Auth, 1, version)
-		assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth(uri)}, schemeUses(svc.Auth[0]), version)
+		assert.Equal(t, []ir.AuthID{ids.UnresolvedAuthByName(uri)}, schemeUses(svc.Auth[0]), version)
 		assert.Equal(t, []string{`security requirement references unresolved scheme "` + uri +
 			`": the requirement is kept, and the scheme has no mechanism`},
 			messagesAt(diags, diag.UnresolvedSecurityScheme), version)
@@ -461,8 +461,8 @@ x-schemes:
   extra: {type: http, scheme: bearer}
 `)
 	require.Len(t, svc.Auth, 2)
-	assert.Equal(t, []ir.AuthID{ids.In("").Auth("/x-schemes/extra")}, schemeUses(svc.Auth[0]))
-	assert.Equal(t, []ir.AuthID{ids.In("").UnresolvedAuth("#/x-schemes/missing")}, schemeUses(svc.Auth[1]))
+	assert.Equal(t, []ir.AuthID{ids.ForDocument("").AuthAt("/x-schemes/extra")}, schemeUses(svc.Auth[0]))
+	assert.Equal(t, []ir.AuthID{ids.ForDocument("").UnresolvedAuthAt("#/x-schemes/missing")}, schemeUses(svc.Auth[1]))
 	assert.Equal(t, []string{`security requirement references unresolved scheme "#/x-schemes/missing": ` +
 		`the requirement is kept, and the scheme has no mechanism; it names nothing in the document it points into`},
 		messagesAt(diags, diag.UnresolvedSecurityScheme))
@@ -490,13 +490,13 @@ components:
     key: {type: http, scheme: basic}
 `
 	}
-	ghostFragment := ids.UnresolvedAuth("#/components/securitySchemes/key")
+	ghostFragment := ids.UnresolvedAuthByName("#/components/securitySchemes/key")
 	for _, tc := range []struct {
 		source, other string
 		want          []ir.AuthID
 	}{
-		{"3.1.1", "3.2.0", []ir.AuthID{ids.Auth("key"), ids.In("other.yaml").Auth("/components/securitySchemes/key")}},
-		{"3.2.0", "3.1.1", []ir.AuthID{ids.UnresolvedAuth("root.yaml#/components/securitySchemes/key"), ghostFragment}},
+		{"3.1.1", "3.2.0", []ir.AuthID{ids.DeclaredAuth("key"), ids.ForDocument("other.yaml").AuthAt("/components/securitySchemes/key")}},
+		{"3.2.0", "3.1.1", []ir.AuthID{ids.UnresolvedAuthByName("root.yaml#/components/securitySchemes/key"), ghostFragment}},
 	} {
 		doc, diags := compileBeside(t, `openapi: `+tc.source+`
 info: {title: T, version: "1"}
@@ -559,7 +559,7 @@ paths:
   securitySchemes:
     key: {type: apiKey, in: header, name: X-Key}
 `, other)
-		for name, want := range map[string]ir.AuthID{"here": ids.Auth("key"), "there": ids.UnresolvedAuth(key)} {
+		for name, want := range map[string]ir.AuthID{"here": ids.DeclaredAuth("key"), "there": ids.UnresolvedAuthByName(key)} {
 			operation := openapitest.FindOperation(t, doc, name)
 			require.Len(t, operation.Auth, 1, "%s, %s: %+v", order, name, diags)
 			assert.Equal(t, []ir.AuthID{want}, schemeUses(operation.Auth[0]), "%s, %s", order, name)
@@ -594,11 +594,11 @@ func TestSecurityRequirement_ANameAndItsURIAreOneSchemeInEitherOrder(t *testing.
 	uriFirst, _, uriFirstDiags := serviceSpec(t, head+byURI+byName)
 
 	for order, doc := range map[string]*ir.Document{"name first": nameFirst, "URI first": uriFirst} {
-		assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth("ghost")}, slices.Collect(maps.Keys(doc.Auth)), order)
+		assert.Equal(t, []ir.AuthID{ids.UnresolvedAuthByName("ghost")}, slices.Collect(maps.Keys(doc.Auth)), order)
 		for _, name := range []string{"byName", "byURI"} {
 			operation := openapitest.FindOperation(t, doc, name)
 			require.Len(t, operation.Auth, 1, name)
-			assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth("ghost")}, schemeUses(operation.Auth[0]), "%s: %s", order, name)
+			assert.Equal(t, []ir.AuthID{ids.UnresolvedAuthByName("ghost")}, schemeUses(operation.Auth[0]), "%s: %s", order, name)
 		}
 	}
 	assert.Empty(t, cmp.Diff(nameFirst, uriFirst, cmpopts.IgnoreFields(ir.SourceInfo{}, "Hash"),
@@ -672,16 +672,16 @@ components:
 	hook, ok := operations["/webhooks/hook/post"]
 	require.True(t, ok, "the webhook operation was lowered")
 	require.Len(t, hook.Auth, 1, "the webhook keeps its own requirement")
-	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth("missing")}, schemeUses(hook.Auth[0]))
+	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuthByName("missing")}, schemeUses(hook.Auth[0]))
 	callback, ok := operations["/paths/~1cb/post/callbacks/onEvent/{$request.body#~1url}/post"]
 	require.True(t, ok, "the callback operation was lowered")
 	require.Len(t, callback.Auth, 1, "the callback operation keeps its own requirement")
-	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth("missing")}, schemeUses(callback.Auth[0]))
+	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuthByName("missing")}, schemeUses(callback.Auth[0]))
 	shared, ok := operations["/components/pathItems/shared/get"]
 	require.True(t, ok, "the $ref'd path item's operation was lowered")
 	require.Len(t, shared.Auth, 2, "it keeps both options, in order")
-	assert.Equal(t, []ir.AuthID{ids.Auth("key")}, schemeUses(shared.Auth[0]))
-	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth("missing")}, schemeUses(shared.Auth[1]))
+	assert.Equal(t, []ir.AuthID{ids.DeclaredAuth("key")}, schemeUses(shared.Auth[0]))
+	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuthByName("missing")}, schemeUses(shared.Auth[1]))
 }
 
 // operationsByDeclaration indexes every operation in svc by its provenance
@@ -707,8 +707,8 @@ func operationsByDeclaration(svc ir.Service) map[string]ir.Operation {
 // opposite claim.
 func TestSecurityRequirements_AnEmptyListIsNotAnAbsentOne(t *testing.T) {
 	t.Parallel()
-	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	reg := auth.RegistryOf(serviceContext, nil)
+	serviceContext := servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{})
+	reg := auth.NewRegistry(serviceContext, nil)
 
 	absent, absentDiags := reg.Requirements(serviceContext, nil, "")
 	assert.Nil(t, absent, "no security key at all inherits the enclosing default")
@@ -767,7 +767,7 @@ components:
 `)
 			require.Len(t, svc.Auth, tc.wantOptions, "surviving options: %+v", svc.Auth)
 			require.Len(t, svc.Auth[0].Schemes, 1, "the real requirement is untouched")
-			assert.Equal(t, ids.Auth("key"), svc.Auth[0].Schemes[0].Scheme)
+			assert.Equal(t, ids.DeclaredAuth("key"), svc.Auth[0].Schemes[0].Scheme)
 
 			if tc.wantOptions == 2 {
 				assert.Empty(t, svc.Auth[1].Schemes, "the empty option the document wrote is kept")
@@ -816,7 +816,7 @@ components:
 			operation := onlyOperation(t, svc)
 			require.Len(t, operation.Auth, tc.wantOptions, "surviving options: %+v", operation.Auth)
 			require.Len(t, operation.Auth[0].Schemes, 1, "the real requirement is untouched")
-			assert.Equal(t, ids.Auth("key"), operation.Auth[0].Schemes[0].Scheme)
+			assert.Equal(t, ids.DeclaredAuth("key"), operation.Auth[0].Schemes[0].Scheme)
 
 			if tc.wantOptions == 2 {
 				assert.Empty(t, operation.Auth[1].Schemes, "the empty option the operation wrote is kept")
@@ -912,8 +912,8 @@ func loaderErrors(diags []ir.Diagnostic) []string {
 // and a nil one is in no document at all.
 func TestRegistryRequirements_DropsANilEntrySilently(t *testing.T) {
 	t.Parallel()
-	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	reg := auth.RegistryOf(serviceContext, nil)
+	serviceContext := servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{})
+	reg := auth.NewRegistry(serviceContext, nil)
 	got, diags := reg.Requirements(serviceContext, []*soa.SecurityRequirement{nil}, "/security")
 
 	assert.Empty(t, got, "a nil entry is no requirement, so it is dropped")
@@ -983,7 +983,7 @@ func carrierAuth(t *testing.T, doc *ir.Document) map[string][]ir.AuthRequirement
 // an alias it merges is written.
 func TestSecurityRequirement_AMergeNamingNoMappingIsNoOption(t *testing.T) {
 	t.Parallel()
-	key := ir.AuthRequirement{Schemes: []ir.SchemeUse{{Scheme: ids.Auth("key")}}}
+	key := ir.AuthRequirement{Schemes: []ir.SchemeUse{{Scheme: ids.DeclaredAuth("key")}}}
 	none := []ir.AuthRequirement{key}
 	empty := []ir.AuthRequirement{key, {}}
 	cases := []struct {
@@ -1001,7 +1001,7 @@ func TestSecurityRequirement_AMergeNamingNoMappingIsNoOption(t *testing.T) {
 		{`{<<: 5, key: []}`, []ir.AuthRequirement{key, key}, ""},
 		// JSON has no merge key: the quoted key is a name, which reaches no
 		// scheme, and the option remains.
-		{`{"<<": 5}`, []ir.AuthRequirement{key, {Schemes: []ir.SchemeUse{{Scheme: ids.UnresolvedAuth("<<")}}}}, ""},
+		{`{"<<": 5}`, []ir.AuthRequirement{key, {Schemes: []ir.SchemeUse{{Scheme: ids.UnresolvedAuthByName("<<")}}}}, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.entry, func(t *testing.T) {
@@ -1030,12 +1030,12 @@ func TestSecurityRequirement_AJSONDocumentWritesNoMerge(t *testing.T) {
   "paths": {"/x": {"get": {"operationId": "x", "security": `+list+`,
     "responses": {"200": {"description": "ok"}}}}}}`)
 	want := []ir.AuthRequirement{
-		{Schemes: []ir.SchemeUse{{Scheme: ids.UnresolvedAuth("<<")}}},
-		{Schemes: []ir.SchemeUse{{Scheme: ids.UnresolvedAuth("<<")}}},
+		{Schemes: []ir.SchemeUse{{Scheme: ids.UnresolvedAuthByName("<<")}}},
+		{Schemes: []ir.SchemeUse{{Scheme: ids.UnresolvedAuthByName("<<")}}},
 	}
 	assert.Empty(t, cmp.Diff(want, svc.Auth), "the document")
 	assert.Empty(t, cmp.Diff(want, onlyOperation(t, svc).Auth), "the operation")
-	assert.Contains(t, doc.Auth, ids.UnresolvedAuth("<<"))
+	assert.Contains(t, doc.Auth, ids.UnresolvedAuthByName("<<"))
 	assert.Equal(t, []string{"/paths/~1x/get/security/0", "/paths/~1x/get/security/1", "/security/0", "/security/1"},
 		sortedPointersAt(diags, diag.UnresolvedSecurityScheme))
 }
@@ -1060,18 +1060,18 @@ func TestSecurityRequirement_ASoleMergeNamingNoMappingCollapsesTheListToNil(t *t
 }
 
 // TestSecurityRequirement_AMergeChainIsReadToItsEnd pins that an entry merging
-// through a chain longer than nodeview.MergeDepthLimit is read as the parser
+// through a chain longer than yamltree.MergeDepthLimit is read as the parser
 // reads it: empty mappings all the way down write {}, and a `<<` naming no
 // mapping at the end names no option.
 func TestSecurityRequirement_AMergeChainIsReadToItsEnd(t *testing.T) {
 	t.Parallel()
 	chain := func(leaf string) string {
-		for range nodeview.MergeDepthLimit + 6 {
+		for range yamltree.MergeDepthLimit + 6 {
 			leaf = "{<<: " + leaf + "}"
 		}
 		return leaf
 	}
-	key := ir.AuthRequirement{Schemes: []ir.SchemeUse{{Scheme: ids.Auth("key")}}}
+	key := ir.AuthRequirement{Schemes: []ir.SchemeUse{{Scheme: ids.DeclaredAuth("key")}}}
 	for leaf, want := range map[string][]ir.AuthRequirement{
 		"{}": {key, {}}, "{<<: 5}": {key},
 	} {
@@ -1086,8 +1086,8 @@ func TestSecurityRequirement_AMergeChainIsReadToItsEnd(t *testing.T) {
 // hand-built requirement holds one, and it is no option rather than {}.
 func TestRegistryRequirements_AnEntryWhoseRootIsNoMappingIsNoOption(t *testing.T) {
 	t.Parallel()
-	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	reg := auth.RegistryOf(serviceContext, nil)
+	serviceContext := servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{})
+	reg := auth.NewRegistry(serviceContext, nil)
 	req := soa.NewSecurityRequirement()
 	core := soacore.NewSecurityRequirement()
 	core.SetRootNode(&yaml.Node{Kind: yaml.ScalarNode, Value: "5"})
@@ -1122,8 +1122,8 @@ components:
     a/b: {type: oauth2, flows: {clientCredentials: {tokenUrl: 'https://x/t', scopes: {read: r}}}}
 `)
 	want := []ir.AuthRequirement{
-		{Schemes: []ir.SchemeUse{{Scheme: ids.Auth("o"), Scopes: []string{"read", "write", "Read"}}}},
-		{Schemes: []ir.SchemeUse{{Scheme: ids.Auth("o"), Scopes: []string{"read"}}, {Scheme: ids.Auth("a/b"), Scopes: []string{"read"}}}},
+		{Schemes: []ir.SchemeUse{{Scheme: ids.DeclaredAuth("o"), Scopes: []string{"read", "write", "Read"}}}},
+		{Schemes: []ir.SchemeUse{{Scheme: ids.DeclaredAuth("o"), Scopes: []string{"read"}}, {Scheme: ids.DeclaredAuth("a/b"), Scopes: []string{"read"}}}},
 	}
 	assert.Empty(t, cmp.Diff(want, svc.Auth), "the document")
 	assert.Empty(t, cmp.Diff(want, onlyOperation(t, svc).Auth), "the operation")

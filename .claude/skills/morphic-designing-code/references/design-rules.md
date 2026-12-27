@@ -55,7 +55,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 `read-the-source-not-the-registry`
 
 - **Rule.** A lowering deciding one node's fields from another reads that node's source schema
-  through the bindings, not its registry node (`Node`, `NodeAt` in `compilers/compile/types.go`),
+  through the bindings, not its registry node (`Node`, `NodeAt` in `compilers/compilerkit/types.go`),
   except a node the position's build registered beforehand, its own or one at an ID only it mints,
   such as an inline variant `buildsVariants` in `compilers/openapi/internal/schema/variant.go` says
   the schema builds itself. A `$ref`'d variant is another declaration's node.
@@ -202,7 +202,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 `second-user`
 
 - **Rule.** Before code enters a layer every format or emitter shares (`engine`, `compilers`,
-  `compilers/compile`, `ir`, `pass`), name how a second format that is not YAML, or a second
+  `compilers/compilerkit`, `ir`, `pass`), name how a second format that is not YAML, or a second
   emitter, would call it. What fits only the first stays in its compiler. A duty every compiler
   owes is stated on `compilers.Compiler` and checked where its data is, and an identity every
   compiler must reach is derived in `ir`.

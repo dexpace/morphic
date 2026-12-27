@@ -14,7 +14,8 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
 	"github.com/dexpace/morphic/ir"
 )
@@ -24,8 +25,8 @@ import (
 // location deprecated where any occurrence of the keyword applying to it is
 // true, and an occurrence false as one omitted, so no schema of a chain
 // withdraws another's.
-func EffectiveDeprecated(chain []*statement.Schema) bool {
-	return anyFlag(chain, func(notes *statement.Notes) *bool { return notes.Deprecated })
+func EffectiveDeprecated(chain []*schemaast.Schema) bool {
+	return anyFlag(chain, func(notes *schemaast.Annotations) *bool { return notes.Deprecated })
 }
 
 // EffectiveVisibility maps readOnly/writeOnly to a lifecycle visibility set
@@ -41,9 +42,9 @@ func EffectiveDeprecated(chain []*statement.Schema) bool {
 // as sets they leave nothing, which Visibility{None: true}
 // states, as merge.mergeVisibility answers for the pair spread over two allOf
 // entries (GitHub #276).
-func EffectiveVisibility(chain []*statement.Schema) (ir.Visibility, bool) {
-	readOnly := anyFlag(chain, func(notes *statement.Notes) *bool { return notes.ReadOnly })
-	writeOnly := anyFlag(chain, func(notes *statement.Notes) *bool { return notes.WriteOnly })
+func EffectiveVisibility(chain []*schemaast.Schema) (ir.Visibility, bool) {
+	readOnly := anyFlag(chain, func(notes *schemaast.Annotations) *bool { return notes.ReadOnly })
+	writeOnly := anyFlag(chain, func(notes *schemaast.Annotations) *bool { return notes.WriteOnly })
 
 	switch {
 	case readOnly && writeOnly:
@@ -61,8 +62,8 @@ func EffectiveVisibility(chain []*statement.Schema) (ir.Visibility, bool) {
 // extracts. It is the one reading of the boolean annotations JSON Schema
 // defines (deprecated, readOnly, writeOnly): each in force where any
 // occurrence is true, and false the same as absent.
-func anyFlag(chain []*statement.Schema, accessor func(*statement.Notes) *bool) bool {
-	return slices.ContainsFunc(chain, func(schema *statement.Schema) bool {
+func anyFlag(chain []*schemaast.Schema, accessor func(*schemaast.Annotations) *bool) bool {
+	return slices.ContainsFunc(chain, func(schema *schemaast.Schema) bool {
 		flag := (*bool)(nil)
 		if notes := notesIn(schema); notes != nil {
 			flag = accessor(notes)
@@ -75,7 +76,7 @@ func anyFlag(chain []*statement.Schema, accessor func(*statement.Notes) *bool) b
 // Every field is assigned, never accumulated: a schema declares at most one
 // externalDocs, and a pointer read twice (a sub-schema lowered both in place
 // and through a $ref that hoists it) must not end up with two copies of it.
-func FillTypeDocs(docs *ir.Docs, schema *statement.Schema) {
+func FillTypeDocs(docs *ir.Docs, schema *schemaast.Schema) {
 	notes := notesIn(schema)
 	if notes == nil {
 		return
@@ -103,7 +104,7 @@ func FillTypeDocs(docs *ir.Docs, schema *statement.Schema) {
 // annotations merge onto the referencing Property/Parameter with use-site
 // precedence, uniformly, constraints excepted, while the referent keeps its own
 // copy on its node.
-func FillCarrierDocs(docs *ir.Docs, chain []*statement.Schema) {
+func FillCarrierDocs(docs *ir.Docs, chain []*schemaast.Schema) {
 	for _, schema := range slices.Backward(chain) {
 		FillTypeDocs(docs, schema)
 	}
@@ -112,7 +113,7 @@ func FillCarrierDocs(docs *ir.Docs, chain []*statement.Schema) {
 // XMLHints maps an OpenAPI XML object onto ir.XMLHints; an attribute flag
 // becomes the "attribute" node type. A field xml leaves unset stays unset, so a
 // declared false can override a type's true field by field.
-func XMLHints(xml *statement.XML) *ir.XMLHints {
+func XMLHints(xml *schemaast.XML) *ir.XMLHints {
 	if xml == nil {
 		return nil
 	}
@@ -144,35 +145,23 @@ const (
 )
 
 const (
-	// HomeOwnNode (the zero value) marks a position with no home but a type
+	// OwnerTypeNode (the zero value) marks a position with no home but a type
 	// node: items, additionalProperties, prefixItems, patternProperties, a
 	// union branch, a media-type schema, a component, a $ref-hoisted
 	// sub-schema. A declaration there hoists an alias rather than lose what it
 	// wrote.
-	HomeOwnNode Home = iota
-	// HomeCarrier marks a position whose caller carries an ir.Property or
+	OwnerTypeNode Owner = iota
+	// OwnerUseSite marks a position whose caller carries an ir.Property or
 	// ir.Parameter that holds the declaration's annotations itself
 	// (FillPropertyDetail, fillParamSchema): a model property, a response or
 	// part header, an operation parameter. Hoisting there would give one
 	// declaration two homes.
-	HomeCarrier
+	OwnerUseSite
 )
 
 // Kind distinguishes a position that declares a type from one that
 // references another type and may carry annotations of its own.
 type Kind int
-
-// SchemaRole is the part a schema plays in a position's conjunction: the
-// schema written at the position, or one of its allOf entries. A reader takes
-// some keywords from one part and not the other.
-type SchemaRole int
-
-const (
-	// PositionSchema is the schema written at the position, beside its allOf.
-	PositionSchema SchemaRole = iota + 1
-	// AllOfEntrySchema is an allOf entry of the schema written at the position.
-	AllOfEntrySchema
-)
 
 // SchemaPositionAnnotationSources is what a schema position declares: Node is
 // the schema written there, FlattenedAllOfEntries the inline allOf entries read
@@ -186,67 +175,40 @@ const (
 // FillPropertyDetail (schema/property.go) or fillParamSchema, builds its own
 // SchemaPositionAnnotationSources (schema.UseOf).
 type SchemaPositionAnnotationSources struct {
-	Node *statement.Schema
+	Node *schemaast.Schema
 	// FlattenedAllOfEntries are the entries read as written at Node
 	// (docs/compilers/openapi.md#allof-inline-residue).
 	FlattenedAllOfEntries []FlattenedAllOfEntry
 	// Referents is empty when Kind is Reference but the $ref's chain ends on no
 	// schema; refTypeRef is what diagnoses that, not this.
-	Referents []*statement.Schema
+	Referents []*schemaast.Schema
 	// Dialect is what the dialect Node is read in spells otherwise than 2020-12.
-	Dialect Dialect
+	Dialect unmodeled.Dialect
 	Kind    Kind
-	// Typed says which unevaluated keywords of Node the node it lowered to
-	// holds, so no entry keeps them. The zero value keeps each.
-	Typed Typed
-}
-
-// Typed says which unevaluated keywords of a schema the node it lowered to
-// holds (docs/compilers/openapi.md#validation-only).
-type Typed struct {
-	// Closure says the node holds `unevaluatedProperties: false` as its
-	// openness.
-	Closure bool
-	// CatchAll says it holds an unevaluatedProperties schema as its catch-all.
-	CatchAll bool
-	// Items says it holds unevaluatedItems as its elements or its rest.
-	Items bool
-}
-
-// Dialect is what a schema's dialect spells otherwise than JSON Schema
-// 2020-12, as the readers here need it: the Identifier keyword
-// (specrules.SchemaRules.Identifier), "" for `$id`, whether the identifier is
-// IdentifierIgnored, as the drafts before 2019-09 ignore every keyword beside
-// a `$ref` (specrules.SchemaRules.IgnoresRefFields), whether it defines
-// Dependencies, the drafts' validation-only keyword 2019-09 split in two, and
-// whether it reads a ListedTuple, an `items` list whose rest is the
-// `additionalItems` beside it, as the drafts before 2020-12 spell a tuple.
-type Dialect struct {
-	Identifier        string
-	IdentifierIgnored bool
-	Dependencies      bool
-	ListedTuple       bool
+	// LoweredUnevaluated says which unevaluated keywords of Node the node it
+	// lowered to holds, so no entry keeps them. The zero value keeps each.
+	LoweredUnevaluated unmodeled.LoweredUnevaluated
 }
 
 // FlattenedAllOfEntry is an inline allOf entry and where it is written, so what
 // it declares is read, and reported, at its own pointer, in its own dialect.
 type FlattenedAllOfEntry struct {
-	Node *statement.Schema
+	Node *schemaast.Schema
 	At   jsontext.Pointer
 	// Dependencies says the dialect Node is written in defines `dependencies`
 	// (Dialect.Dependencies), which an entry naming its own may, whatever the
 	// position's.
 	Dependencies bool
-	// Beside says Node is the position's own schema, read beside the inline
+	// IsOuterPosition says Node is the position's own schema, read beside the inline
 	// allOf entry its node is built from: what it writes comes before that
 	// entry's, as the keywords beside an allOf do before an entry's.
-	Beside bool
+	IsOuterPosition bool
 }
 
 // Chain returns what speaks for the site, nearest first: its own schema, its
 // folded entries, then the referents a reference site falls back to.
-func (st SchemaPositionAnnotationSources) Chain() []*statement.Schema {
-	chain := make([]*statement.Schema, 0, 1+len(st.FlattenedAllOfEntries)+len(st.Referents))
+func (st SchemaPositionAnnotationSources) Chain() []*schemaast.Schema {
+	chain := make([]*schemaast.Schema, 0, 1+len(st.FlattenedAllOfEntries)+len(st.Referents))
 	chain = append(chain, st.Node)
 	for _, foldedAllOfEntry := range st.FlattenedAllOfEntries {
 		chain = append(chain, foldedAllOfEntry.Node)
@@ -264,9 +226,9 @@ func (st SchemaPositionAnnotationSources) Chain() []*statement.Schema {
 // reference site: an empty ref resolves nowhere, so its Text is empty.
 //
 // At trusts its caller that js is the schema at the position being modeled.
-func At(js *statement.Statement) SchemaPositionAnnotationSources {
+func At(js *schemaast.NormalizedSchema) SchemaPositionAnnotationSources {
 	schemaPositionAnnotationSources := SchemaPositionAnnotationSources{Kind: Declaration}
-	if js == nil || js.Truth != statement.Stated {
+	if js == nil || js.Form != schemaast.FormObject {
 		return schemaPositionAnnotationSources
 	}
 	schemaPositionAnnotationSources.Node = js.Schema
@@ -276,11 +238,11 @@ func At(js *statement.Statement) SchemaPositionAnnotationSources {
 	return schemaPositionAnnotationSources
 }
 
-// Home names where the annotations a schema position declares are
+// Owner names where the annotations a schema position declares are
 // kept. It is what decides whether a position that lowered to a shared node
 // hoists one of its own, so the two homes can never both hold the same
 // declaration (GitHub #116).
-type Home int
+type Owner int
 
 // The readers below consume a SchemaPositionAnnotationSources the caller
 // supplies rather than resolving one themselves, since obtaining a referent is
@@ -318,23 +280,23 @@ const redactionFormat = "password"
 // the table lists it for strings, but hiding a value no one needed hidden is
 // the safe reading. It is an annotation rather than a (type, format) pairing,
 // so the shape a position lowers to is read without it.
-func DeclaresRedaction(schema *statement.Schema) bool {
+func DeclaresRedaction(schema *schemaast.Schema) bool {
 	return schema != nil && schema.Format != nil && schema.Format.Name == redactionFormat
 }
 
 // Read reads every site-local annotation at sources: what its schema writes at
 // pointer, and what each flattened entry writes at its own
 // (Set.FlattenedEntries), each keeping what its schema writes as written flat
-// for the node's pending keeps to settle (PendingKeeps). A flattened entry's
+// for the node's pending keeps to settle (unmodeled.Collector). A flattened entry's
 // unevaluated keywords fold nowhere
 // (schema.foldKey): the entry, kept whole, is their one record.
 //
 // This is the one place the site-versus-referent choice is made, so no
 // position attaching annotations makes it apart.
-func Read(sources SchemaPositionAnnotationSources, pointer jsontext.Pointer, doc provenance.Doc) (Set, KeptReports) {
-	out, reports := readLocal(sources.Node, pointer, doc, PositionSchema, sources.Dialect, sources.Typed)
+func Read(sources SchemaPositionAnnotationSources, pointer jsontext.Pointer, doc provenance.DocLocator) (Set, unmodeled.KeptReports) {
+	out, reports := readLocal(sources.Node, pointer, doc, unmodeled.PositionSchema, sources.Dialect, sources.LoweredUnevaluated)
 	for _, foldedAllOfEntry := range sources.FlattenedAllOfEntries {
-		foldedEntry, foldedEntryReports := readLocal(foldedAllOfEntry.Node, foldedAllOfEntry.At, doc, AllOfEntrySchema, Dialect{Dependencies: foldedAllOfEntry.Dependencies}, Typed{})
+		foldedEntry, foldedEntryReports := readLocal(foldedAllOfEntry.Node, foldedAllOfEntry.At, doc, unmodeled.AllOfEntrySchema, unmodeled.Dialect{Dependencies: foldedAllOfEntry.Dependencies}, unmodeled.LoweredUnevaluated{})
 		out.Unkept = append(out.Unkept, foldedEntry.Unkept...)
 		if out.XML == nil {
 			out.XML = foldedEntry.XML
@@ -351,13 +313,13 @@ func Read(sources SchemaPositionAnnotationSources, pointer jsontext.Pointer, doc
 	return out, reports
 }
 
-// ReadKeeps reports whether Read, reading schema as a declaration's own schema
+// HasUnmodeledKeywords reports whether Read, reading schema as a declaration's own schema
 // in dialect, with no folded entry, referent or closure, keeps anything of it
 // that only a node holds. A false answer where the node would hold something
 // drops it, while a true one where it holds nothing costs only a build, so XML
 // hints count however empty.
-func ReadKeeps(schema *statement.Schema, dialect Dialect) bool {
-	set, _ := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: schema, Dialect: dialect}, "", provenance.Doc{})
+func HasUnmodeledKeywords(schema *schemaast.Schema, dialect unmodeled.Dialect) bool {
+	set, _ := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: schema, Dialect: dialect}, "", provenance.DocLocator{})
 	if set.Deprecated || set.Sensitive || set.XML != nil {
 		return true
 	}
@@ -373,7 +335,7 @@ func ReadKeeps(schema *statement.Schema, dialect Dialect) bool {
 type FlattenedEntryKept struct {
 	At        jsontext.Pointer
 	Unmodeled ir.Unmodeled
-	Reports   KeptReports
+	Reports   unmodeled.KeptReports
 }
 
 // readLocal reads what schema, written at pointer, says of the position alone:
@@ -383,7 +345,7 @@ type FlattenedEntryKept struct {
 // dialect is what its dialect spells otherwise
 // (SchemaPositionAnnotationSources.Dialect), and typed is
 // SchemaPositionAnnotationSources.Typed.
-func readLocal(schema *statement.Schema, pointer jsontext.Pointer, doc provenance.Doc, role SchemaRole, dialect Dialect, typed Typed) (Set, KeptReports) {
+func readLocal(schema *schemaast.Schema, pointer jsontext.Pointer, doc provenance.DocLocator, role unmodeled.SchemaRole, dialect unmodeled.Dialect, lowered unmodeled.LoweredUnevaluated) (Set, unmodeled.KeptReports) {
 	var out Set
 	out.XML = XMLHints(schema.XML())
 
@@ -391,11 +353,11 @@ func readLocal(schema *statement.Schema, pointer jsontext.Pointer, doc provenanc
 	out.Examples = examples
 
 	ext, extDiags := SchemaExtensions(extensionsIn(schema), doc, pointer, "")
-	sub, subReports := subObjectKeys(schema, out.XML, pointer, doc, role == PositionSchema)
-	kept, unpreserved, keptReports := unmodeledAt(schema, pointer, doc, role, dialect, typed)
+	sub, subReports := subObjectKeys(schema, out.XML, pointer, doc, role == unmodeled.PositionSchema)
+	kept, unpreserved, keptReports := unmodeledAt(schema, pointer, doc, role, dialect, lowered)
 
-	reports := slices.Concat(ReportsOf("", exDiags...), ReportsOf("", extDiags...), subReports, keptReports)
-	out.Unmodeled = MergeUnmodeled(MergeUnmodeled(ext, sub), kept)
+	reports := slices.Concat(unmodeled.ReportsOf("", exDiags...), unmodeled.ReportsOf("", extDiags...), subReports, keptReports)
+	out.Unmodeled = unmodeled.MergeUnmodeled(unmodeled.MergeUnmodeled(ext, sub), kept)
 	out.Unkept = unpreserved
 	return out, reports
 }
@@ -409,15 +371,15 @@ func readLocal(schema *statement.Schema, pointer jsontext.Pointer, doc provenanc
 // (applyNodeType). discriminator says whether schema's discriminator is read.
 // An object schema does not write is not asked, so a schema writing none costs
 // nothing.
-func subObjectKeys(schema *statement.Schema, hints *ir.XMLHints, pointer jsontext.Pointer, doc provenance.Doc, discriminator bool) (ir.Unmodeled, KeptReports) {
+func subObjectKeys(schema *schemaast.Schema, hints *ir.XMLHints, pointer jsontext.Pointer, doc provenance.DocLocator, discriminator bool) (ir.Unmodeled, unmodeled.KeptReports) {
 	var out ir.Unmodeled
-	var reports KeptReports
-	keepObject := func(keyword string, unknown []string, node *yaml.Node, extensionList []statement.Extension, taken []string) {
+	var reports unmodeled.KeptReports
+	keepObject := func(keyword string, unknown []string, node *yaml.Node, extensionList []schemaast.Extension, taken []string) {
 		owner := jsonpointer.Append(pointer, keyword)
 		kept, extDiags := SchemaExtensions(extensionList, doc, owner, keyword)
-		out = MergeUnmodeled(out, kept)
-		reports = append(reports, ReportsOf("", extDiags...)...)
-		reports = append(reports, UnknownKeysNamed(&out, unknown, node, doc, owner, keyword, taken...)...)
+		out = unmodeled.MergeUnmodeled(out, kept)
+		reports = append(reports, unmodeled.ReportsOf("", extDiags...)...)
+		reports = append(reports, unmodeled.UnknownKeysNamed(&out, unknown, node, doc, owner, keyword, taken...)...)
 	}
 	if xml := schema.XML(); xml != nil {
 		taken, xmlReports := applyNodeType(&out, hints, xml, doc, jsonpointer.Append(pointer, "xml"))
@@ -426,7 +388,7 @@ func subObjectKeys(schema *statement.Schema, hints *ir.XMLHints, pointer jsontex
 	}
 	if discriminator {
 		kept, keptReports := DiscriminatorKeys(schema, pointer, doc)
-		out = MergeUnmodeled(out, kept)
+		out = unmodeled.MergeUnmodeled(out, kept)
 		reports = append(reports, keptReports...)
 	}
 	if externalDocs := schema.ExternalDocs(); externalDocs != nil {
@@ -440,14 +402,14 @@ func subObjectKeys(schema *statement.Schema, hints *ir.XMLHints, pointer jsontex
 // x-* it carries and the keys the specification does not define for it. A node
 // holding the discriminator of a schema written elsewhere, an allOf entry whose
 // union sits at the entry's position, keeps them so.
-func DiscriminatorKeys(schema *statement.Schema, pointer jsontext.Pointer, doc provenance.Doc) (ir.Unmodeled, KeptReports) {
+func DiscriminatorKeys(schema *schemaast.Schema, pointer jsontext.Pointer, doc provenance.DocLocator) (ir.Unmodeled, unmodeled.KeptReports) {
 	discriminator := schema.Discriminator()
 	if discriminator == nil {
 		return nil, nil
 	}
 	owner := jsonpointer.Append(pointer, "discriminator")
 	out, diags := SchemaExtensions(discriminator.Extensions, doc, owner, "discriminator")
-	return out, append(ReportsOf("", diags...), UnknownKeysNamed(&out, discriminator.Unknown, discriminator.Node, doc, owner, "discriminator")...)
+	return out, append(unmodeled.ReportsOf("", diags...), unmodeled.UnknownKeysNamed(&out, discriminator.Unknown, discriminator.Node, doc, owner, "discriminator")...)
 }
 
 // applyNodeType places the nodeType the XML object xml writes on hints, which
@@ -458,9 +420,9 @@ func DiscriminatorKeys(schema *statement.Schema, pointer jsontext.Pointer, doc p
 // instead, as nothing else may fill XMLHints.NodeType. An attribute flag the
 // nodeType contradicts, which 3.2 forbids writing beside it, is kept verbatim
 // on unmodeled rather than placed, so the hints never name two kinds of node.
-func applyNodeType(unmodeled *ir.Unmodeled, hints *ir.XMLHints, xml *statement.XML, doc provenance.Doc, owner jsontext.Pointer) ([]string, KeptReports) {
-	nodeType, read, diags := TakeString(unmodeled, xml.Node, "nodeType", definedNodeType, doc, owner, "xml")
-	reports := ReportsOf(EntryKey("xml", "nodeType"), diags...)
+func applyNodeType(target *ir.Unmodeled, hints *ir.XMLHints, xml *schemaast.XML, doc provenance.DocLocator, owner jsontext.Pointer) ([]string, unmodeled.KeptReports) {
+	nodeType, read, diags := unmodeled.TakeString(target, xml.Node, "nodeType", definedNodeType, doc, owner, "xml")
+	reports := unmodeled.ReportsOf(unmodeled.EntryKey("xml", "nodeType"), diags...)
 	if !read {
 		return nil, reports
 	}
@@ -470,9 +432,9 @@ func applyNodeType(unmodeled *ir.Unmodeled, hints *ir.XMLHints, xml *statement.X
 	if xml.Attribute != nil && *xml.Attribute != (nodeType == "attribute") {
 		hints.Attribute = nil
 		at := doc.At(jsonpointer.Append(owner, "attribute"))
-		key := EntryKey("xml", "attribute")
-		KeepInto(unmodeled, key, ir.RawValue(strconv.FormatBool(*xml.Attribute)), ir.ReasonDegradedLowering, at)
-		reports = append(reports, ReportsOf(key, diag.Newf(ir.SeverityWarning, diag.DegradedConstruct, at,
+		key := unmodeled.EntryKey("xml", "attribute")
+		unmodeled.KeepInto(target, key, ir.RawValue(strconv.FormatBool(*xml.Attribute)), ir.ReasonDegradedLowering, at)
+		reports = append(reports, unmodeled.ReportsOf(key, diag.Newf(ir.SeverityWarning, diag.DegradedConstruct, at,
 			"attribute contradicts nodeType %q, which replaces it; nodeType is placed and attribute "+
 				"kept verbatim under Unmodeled", nodeType))...)
 	}
@@ -502,15 +464,15 @@ func definedNodeType(typeName string) bool {
 // ir.Encoding depends on what the position lowered to, which only the schema
 // package can answer — schema.recordUnplacedContent asks the node that was
 // built rather than the keyword that was written.
-func unmodeledAt(schema *statement.Schema, pointer jsontext.Pointer, doc provenance.Doc, role SchemaRole, dialect Dialect,
-	typed Typed,
-) (ir.Unmodeled, []ir.Provenance, KeptReports) {
-	vOnly, unpreserved, reports := validationOnlyAt(schema, pointer, doc, dialect, role, typed)
-	if role != PositionSchema {
+func unmodeledAt(schema *schemaast.Schema, pointer jsontext.Pointer, doc provenance.DocLocator, role unmodeled.SchemaRole, dialect unmodeled.Dialect,
+	lowered unmodeled.LoweredUnevaluated,
+) (ir.Unmodeled, []ir.Provenance, unmodeled.KeptReports) {
+	vOnly, unpreserved, reports := unmodeled.ValidationOnlyAt(schema, pointer, doc, dialect, role, lowered)
+	if role != unmodeled.PositionSchema {
 		return vOnly, unpreserved, reports
 	}
 	kept, dialectReports := dialectAt(schema, pointer, doc, dialect)
-	return MergeUnmodeled(vOnly, kept), unpreserved, append(reports, dialectReports...)
+	return unmodeled.MergeUnmodeled(vOnly, kept), unpreserved, append(reports, dialectReports...)
 }
 
 // dialectKeywords are the JSON Schema resource and dialect keywords the IR
@@ -537,7 +499,7 @@ func DialectKeyword(keyword string) bool { return slices.Contains(dialectKeyword
 // (docs/compilers/openapi.md#dialect-keywords); and $vocabulary for nothing.
 // The words hold at every site, as the reader cannot tell a root: a $schema
 // rooting no resource, or in a 3.0 document, chooses nothing.
-func dialectRead(keyword string, dialect Dialect) string {
+func dialectRead(keyword string, dialect unmodeled.Dialect) string {
 	switch {
 	case keyword == "$id" && dialect.Identifier == "id":
 		return "is read for nothing, as this schema's dialect spells an identifier id"
@@ -557,26 +519,26 @@ func dialectRead(keyword string, dialect Dialect) string {
 // it, so the exclusion is visible in the output rather than only in this
 // comment: those dialectKeywords names, and draft 4's `id` where dialect says
 // schema is read in a dialect spelling its identifier so.
-func dialectAt(schema *statement.Schema, pointer jsontext.Pointer, doc provenance.Doc, dialect Dialect) (ir.Unmodeled, KeptReports) {
-	var unmodeled ir.Unmodeled
-	var reports KeptReports
+func dialectAt(schema *schemaast.Schema, pointer jsontext.Pointer, doc provenance.DocLocator, dialect unmodeled.Dialect) (ir.Unmodeled, unmodeled.KeptReports) {
+	var kept ir.Unmodeled
+	var reports unmodeled.KeptReports
 	if dialect.Identifier == "id" {
-		reports = append(reports, ReportsOf(EntryKey("", "id"), KeepDialectKeyword(&unmodeled, schema, "id", pointer, doc, dialect)...)...)
+		reports = append(reports, unmodeled.ReportsOf(unmodeled.EntryKey("", "id"), KeepDialectKeyword(&kept, schema, "id", pointer, doc, dialect)...)...)
 	}
 	for _, keyword := range dialectKeywords {
-		reports = append(reports, ReportsOf(EntryKey("", keyword), KeepDialectKeyword(&unmodeled, schema, keyword, pointer, doc, dialect)...)...)
+		reports = append(reports, unmodeled.ReportsOf(unmodeled.EntryKey("", keyword), KeepDialectKeyword(&kept, schema, keyword, pointer, doc, dialect)...)...)
 	}
-	return unmodeled, reports
+	return kept, reports
 }
 
 // KeepDialectKeyword keeps keyword, one of dialectKeywords or draft 4's `id`,
 // verbatim on unmodeled where schema, the schema at pointer, writes it, out of
 // scope, and announces it at the keyword, as dialectAt does for each one a site
 // writes.
-func KeepDialectKeyword(unmodeled *ir.Unmodeled, schema *statement.Schema, keyword string, pointer jsontext.Pointer,
-	doc provenance.Doc, dialect Dialect,
+func KeepDialectKeyword(target *ir.Unmodeled, schema *schemaast.Schema, keyword string, pointer jsontext.Pointer,
+	doc provenance.DocLocator, dialect unmodeled.Dialect,
 ) []ir.Diagnostic {
-	kept, diags := KeepSchemaKeyword(unmodeled, schema, keyword, ir.ReasonOutOfScope, pointer, doc)
+	kept, diags := unmodeled.KeepSchemaKeyword(target, schema, keyword, ir.ReasonOutOfScope, pointer, doc)
 	if !kept {
 		return diags
 	}
@@ -590,7 +552,7 @@ func KeepDialectKeyword(unmodeled *ir.Unmodeled, schema *statement.Schema, keywo
 //
 // Site-only: an example written beside a $ref describes the position, never the
 // referent, which is the class of annotation the $ref-sibling defect broke.
-func schemaExamplesAt(schema *statement.Schema, pointer jsontext.Pointer, doc provenance.Doc) ([]ir.Example, []ir.Diagnostic) {
+func schemaExamplesAt(schema *schemaast.Schema, pointer jsontext.Pointer, doc provenance.DocLocator) ([]ir.Example, []ir.Diagnostic) {
 	var out []ir.Example
 	var diags []ir.Diagnostic
 	add := func(node *yaml.Node, seg ...string) {
@@ -618,7 +580,7 @@ func schemaExamplesAt(schema *statement.Schema, pointer jsontext.Pointer, doc pr
 // around the value (name, summary, description); base and seg locate the node,
 // joined into a pointer only on the failure path.
 func AppendExample(out []ir.Example, proto ir.Example, node *yaml.Node,
-	doc provenance.Doc, base jsontext.Pointer, seg ...string,
+	doc provenance.DocLocator, base jsontext.Pointer, seg ...string,
 ) ([]ir.Example, []ir.Diagnostic) {
 	result, err := value.FromNode(node)
 	if err != nil {
@@ -643,17 +605,17 @@ func (k Kind) String() string {
 }
 
 // notesIn returns what schema says of itself, nil for none or a nil schema. It
-// is no method of statement.Schema, to keep that type under the method cap.
-func notesIn(schema *statement.Schema) *statement.Notes {
+// is no method of schemaast.Schema, to keep that type under the method cap.
+func notesIn(schema *schemaast.Schema) *schemaast.Annotations {
 	if schema == nil {
 		return nil
 	}
-	return schema.Notes
+	return schema.Annotations
 }
 
 // extensionsIn returns the extensions schema writes, nil for none or a nil
 // schema; a function for notesIn's reason.
-func extensionsIn(schema *statement.Schema) []statement.Extension {
+func extensionsIn(schema *schemaast.Schema) []schemaast.Extension {
 	if schema == nil {
 		return nil
 	}

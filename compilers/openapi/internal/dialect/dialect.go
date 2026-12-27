@@ -6,16 +6,16 @@ package dialect
 import (
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
-// SchemaDialectRows is the rows each schema of a compile is read with: by where
+// Table is the rows each schema of a compile is read with: by where
 // it is (At), by its node (Of), and by its document (In). Nothing writes it
 // once a Builder returns it, so every copy may read it at once. The zero Table
 // reads every schema with the zero rows, which define nothing.
-type SchemaDialectRows struct {
+type Table struct {
 	// byRoot is the rows of each schema resource root naming its dialect
 	// (reftable.ReferencedDocument.Dialects), and byNode those of each mapping
 	// and list such a root's tree holds, a root it holds governing its own.
@@ -26,41 +26,41 @@ type SchemaDialectRows struct {
 	byDoc map[reftable.DocID]specrules.SchemaRules
 }
 
-// At returns the rows the schema at documentPointer is read with: those of the
+// RulesAt returns the rows the schema at documentPointer is read with: those of the
 // innermost root at or above it naming its dialect, else those of
 // documentPointer's document, else the source's, as for a document the compile
 // did not read beside it.
-func (t SchemaDialectRows) At(documentPointer reftable.DocumentPointer) specrules.SchemaRules {
+func (t Table) RulesAt(documentPointer reftable.DocumentPointer) specrules.SchemaRules {
 	if schemaRules, ok := reftable.DialectAt(t.byRoot, documentPointer); ok {
 		return schemaRules
 	}
-	return t.In(documentPointer.Doc)
+	return t.DocumentDefaultRules(documentPointer.Doc)
 }
 
 // RootAt returns the rows of the root naming its dialect at documentPointer,
 // and false where none is there, a root above documentPointer not counted: what
 // a check entering the schema at documentPointer switches to.
-func (t SchemaDialectRows) RootAt(documentPointer reftable.DocumentPointer) (specrules.SchemaRules, bool) {
+func (t Table) RootAt(documentPointer reftable.DocumentPointer) (specrules.SchemaRules, bool) {
 	schemaRules, ok := t.byRoot[documentPointer]
 	return schemaRules, ok
 }
 
-// Of is At for a reading that has the schema's node and not where it is: the
+// RulesForNode is At for a reading that has the schema's node and not where it is: the
 // rows of the root whose tree holds it, else the source's. A node an alias
 // places at several positions reads at all of them the rows of the first root
 // to govern it (Builder.Root), so a reading asks Of of a schema the bindings
 // place nowhere, and asks At of one they place.
-func (t SchemaDialectRows) Of(node *yaml.Node) specrules.SchemaRules {
-	if schemaRules, ok := t.byNode[nodeview.Deref(node)]; ok {
+func (t Table) RulesForNode(node *yaml.Node) specrules.SchemaRules {
+	if schemaRules, ok := t.byNode[yamltree.Deref(node)]; ok {
 		return schemaRules
 	}
 	return t.byDoc[reftable.Source]
 }
 
-// In returns the rows the schemas document id declares are read with where
+// DocumentDefaultRules returns the rows the schemas document id declares are read with where
 // no root names a dialect: the document's own, else the source's, as for the
 // source and for a document the compile did not read beside it.
-func (t SchemaDialectRows) In(id reftable.DocID) specrules.SchemaRules {
+func (t Table) DocumentDefaultRules(id reftable.DocID) specrules.SchemaRules {
 	if schemaRules, ok := t.byDoc[id]; ok {
 		return schemaRules
 	}
@@ -71,13 +71,13 @@ func (t SchemaDialectRows) In(id reftable.DocID) specrules.SchemaRules {
 // each document's rows (Document), and each root naming one, innermost first
 // (Root). It is used once, by one goroutine, and Table hands its maps over.
 type Builder struct {
-	t SchemaDialectRows
+	t Table
 }
 
 // NewBuilder returns a Builder of a Table reading the source's schemas no
 // root governs with source.
 func NewBuilder(source specrules.SchemaRules) *Builder {
-	return &Builder{t: SchemaDialectRows{byRoot: map[reftable.DocumentPointer]specrules.SchemaRules{}, byNode: map[*yaml.Node]specrules.SchemaRules{},
+	return &Builder{t: Table{byRoot: map[reftable.DocumentPointer]specrules.SchemaRules{}, byNode: map[*yaml.Node]specrules.SchemaRules{},
 		byDoc: map[reftable.DocID]specrules.SchemaRules{reftable.Source: source}}}
 }
 
@@ -92,18 +92,18 @@ func (b *Builder) Document(id reftable.DocID, rules specrules.SchemaRules) {
 // are noted innermost first, so a nested root keeps its own.
 func (b *Builder) Root(at reftable.DocumentPointer, node *yaml.Node, rules specrules.SchemaRules) {
 	b.t.byRoot[at] = rules
-	b.Govern(node, rules)
+	b.AssignSubtree(node, rules)
 }
 
-// Govern notes that every mapping and list of the tree under root, which
+// AssignSubtree notes that every mapping and list of the tree under root, which
 // aliases place there included, reads rules, but those a root governed before
 // it holds. No scalar is noted, since the only schema one can be is a boolean,
 // which writes no keyword. Each mapping and list is walked once, so the walk
 // reads each entry the document writes once.
-func (b *Builder) Govern(root *yaml.Node, rules specrules.SchemaRules) {
+func (b *Builder) AssignSubtree(root *yaml.Node, rules specrules.SchemaRules) {
 	stack := []*yaml.Node{root}
 	for len(stack) > 0 {
-		node := nodeview.Deref(stack[len(stack)-1])
+		node := yamltree.Deref(stack[len(stack)-1])
 		stack = stack[:len(stack)-1]
 		if node == nil || node.Kind == yaml.ScalarNode {
 			continue
@@ -116,7 +116,7 @@ func (b *Builder) Govern(root *yaml.Node, rules specrules.SchemaRules) {
 	}
 }
 
-// Table returns the table b filled. b is not used after.
-func (b *Builder) Table() SchemaDialectRows {
+// Build returns the table b filled. b is not used after.
+func (b *Builder) Build() Table {
 	return b.t
 }

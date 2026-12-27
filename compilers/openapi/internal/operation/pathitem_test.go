@@ -13,9 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -149,7 +149,7 @@ func TestPathItem_DocsAddNoMarker(t *testing.T) {
     get:
       operationId: getX
       responses: {"200": {description: ok}}
-`), service.GroupByPathPrefix)
+`), servicectx.GroupByPathPrefix)
 	openapitest.RequireNoErrorDiags(t, diags)
 	require.Len(t, svc.Groups, 1)
 	require.Len(t, svc.Groups[0].Operations, 1)
@@ -501,7 +501,7 @@ info: {title: T, version: "1"}
 paths:
   /a: {servers: [{url: 'https://a.example'}]}
   /b: {servers: [{url: 'https://b.example'}]}
-`, service.GroupByTags)
+`, servicectx.GroupByTags)
 
 	var at []string
 	for _, diagnostic := range diags {
@@ -517,7 +517,7 @@ paths:
 // what landed rather than to what the source model reports.
 //
 // An undeclared key merged in through `<<` is read as a written one is, kept and
-// announced (GitHub #384). Merged in from past nodeview.MergeDepthLimit, the
+// announced (GitHub #384). Merged in from past yamltree.MergeDepthLimit, the
 // model reads it and the compiler's raw read does not, so a predicate over the
 // model would say it was "kept beside it" while nothing was kept: a diagnostic
 // asserting a preservation that did not happen. Servers are lowered from the
@@ -531,14 +531,14 @@ func TestPathItem_UnmountedAnnouncementFollowsWhatWasKept(t *testing.T) {
 		kept       bool
 	}{
 		{"undeclared key merged in", "{<<: " + undeclared + "}", true},
-		{"undeclared key merged in past the bound", openapitest.NestedMerges(nodeview.MergeDepthLimit+1, undeclared), false},
+		{"undeclared key merged in past the bound", openapitest.NestedMerges(yamltree.MergeDepthLimit+1, undeclared), false},
 		{"servers merged in", "{<<: " + servers + "}", true},
-		{"servers merged in past the bound", openapitest.NestedMerges(nodeview.MergeDepthLimit+1, servers), true},
+		{"servers merged in past the bound", openapitest.NestedMerges(yamltree.MergeDepthLimit+1, servers), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			_, diags := serviceWithGrouping(t, "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\n"+
-				"paths:\n  /unmounted: "+tc.item+"\n", service.GroupByTags)
+				"paths:\n  /unmounted: "+tc.item+"\n", servicectx.GroupByTags)
 			announced := slices.ContainsFunc(diags, func(diagnostic ir.Diagnostic) bool {
 				return strings.Contains(diagnostic.Message, "declares no operation this compiler lowers")
 			})
@@ -568,7 +568,7 @@ func TestPathItem_UnmountedAnnouncementSaysWhatLanded(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			_, diags := serviceWithGrouping(t, "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\n"+
-				"paths:\n  /unmounted: "+tc.item+"\n", service.GroupByTags)
+				"paths:\n  /unmounted: "+tc.item+"\n", servicectx.GroupByTags)
 			var found []string
 			for _, diagnostic := range diags {
 				if diagnostic.Code == diag.DegradedConstruct && strings.Contains(diagnostic.Message, "declares no operation") {
@@ -640,7 +640,7 @@ info: {title: T, version: "1"}
 paths:
   /empty: {}
   /blank: {summary: "", description: ""}
-`, service.GroupByTags)
+`, servicectx.GroupByTags)
 
 	assert.Empty(t, svc.Unmodeled)
 	for _, diagnostic := range diags {
@@ -684,7 +684,7 @@ components:
 
 // TestPathItem_KeepsWhatItDeclaresOncePerMount pins that what a path item keeps
 // is computed once a mount and copied onto each operation, rather than
-// recomputed for each with compile.Diags left to drop the repeated findings
+// recomputed for each with compilerkit.Diags left to drop the repeated findings
 // (GitHub #414). /b holds each layer of a $ref'd mount to it. Its
 // documentation reaches each operation's PathDocs whichever keywords the layers
 // write, /a a summary, /c a description, and /b and /d one at each layer, each
@@ -773,5 +773,5 @@ func TestPathItem_DocsKeepApartFromAnOperationsOwnKeys(t *testing.T) {
 	}
 	assert.Equal(t, "the path's summary", operation.Bindings.HTTP[0].PathDocs.Summary)
 	assert.NotContains(t, operation.Unmodeled, "openapi:pathItem/summary", "the pair is typed, so no key holds it")
-	assert.False(t, openapitest.HasDiag(diags, diag.UnknownKeyEntryAlreadyClaimed), "no key is reported as reaching the IR in no form")
+	assert.False(t, openapitest.HasDiag(diags, diag.UnmodeledKeyCollision), "no key is reported as reaching the IR in no form")
 }

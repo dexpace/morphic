@@ -45,12 +45,12 @@ func (r *spacedReader) ReadDocument(_ context.Context, req compilers.DocumentReq
 	switch {
 	case !ok:
 		return compilers.DocumentRead{}, fmt.Errorf("no document %s", req.Location)
-	case req.Reach != compilers.SpaceUnstated && doc.fails != nil:
+	case req.MaxAddressSpace != compilers.AddressSpaceUnspecified && doc.fails != nil:
 		return compilers.DocumentRead{}, doc.fails
-	case req.Reach != compilers.SpaceUnstated && doc.space > req.Reach:
-		return compilers.DocumentRead{}, &compilers.AddressSpaceError{Address: req.Location, Space: doc.space}
+	case req.MaxAddressSpace != compilers.AddressSpaceUnspecified && doc.space > req.MaxAddressSpace:
+		return compilers.DocumentRead{}, &compilers.DisallowedAddressError{Address: req.Location, Space: doc.space}
 	}
-	return compilers.DocumentRead{Data: []byte(doc.data), Space: doc.space}, nil
+	return compilers.DocumentRead{Data: []byte(doc.data), AddressSpace: doc.space}, nil
 }
 
 // asked returns the reach each request for location was made at.
@@ -60,7 +60,7 @@ func (r *spacedReader) asked(location string) []compilers.AddressSpace {
 	var out []compilers.AddressSpace
 	for _, req := range r.reqs {
 		if req.Location == location {
-			out = append(out, req.Reach)
+			out = append(out, req.MaxAddressSpace)
 		}
 	}
 	return out
@@ -77,24 +77,24 @@ const (
 // spacedReads is the reader every reach test reads through.
 func spacedReads() *spacedReader {
 	return &spacedReader{docs: map[string]spacedDoc{
-		reachPub:    {data: "X: {type: string}\n", space: compilers.SpacePublic},
-		reachPriv:   {data: "S: {type: string}\n", space: compilers.SpacePrivate},
-		reachLocal:  {data: "L: {type: string}\n", space: compilers.SpaceLocal, fails: compilers.ErrAddressSpace},
+		reachPub:    {data: "X: {type: string}\n", space: compilers.AddressSpacePublic},
+		reachPriv:   {data: "S: {type: string}\n", space: compilers.AddressSpacePrivate},
+		reachLocal:  {data: "L: {type: string}\n", space: compilers.AddressSpaceLoopback, fails: compilers.ErrDisallowedAddressSpace},
 		reachMute:   {data: "M: {type: string}\n"},
-		reachUnhook: {data: "U: {type: string}\n", space: compilers.SpacePublic, fails: compilers.ErrUnboundedRead},
+		reachUnhook: {data: "U: {type: string}\n", space: compilers.AddressSpacePublic, fails: compilers.ErrUnverifiableAddressSpace},
 	}}
 }
 
-// spacedExternal reads through spacedReaderValue beside a source at self.
-func spacedExternal(spacedReaderValue *spacedReader, self string) *external {
+// spacedExternal reads through docReader beside a source at self.
+func spacedExternal(docReader *spacedReader, self string) *external {
 	src := sourceDocument{path: self, judged: judgment{checker: specrules.NewChecker()}}
-	return newExternal(Options{Reader: spacedReaderValue}, newExternalReads(src, budget.Unbounded()), &aside{})
+	return newExternal(Options{Reader: docReader}, newExternalReads(src, budget.Unbounded()), &aside{})
 }
 
 // barredWith asserts err refuses to its asker alone, for why.
 func barredWith(t *testing.T, err error, why string) {
 	t.Helper()
-	var barred *reftable.BarredError
+	var barred *reftable.AccessDeniedError
 	require.ErrorAs(t, err, &barred)
 	assert.Contains(t, barred.Error(), why)
 }
@@ -115,7 +115,7 @@ func TestExternal_AFetchedDocumentReadsNoMorePrivateAddressThanItsOwn(t *testing
 	barredWith(t, err, "it is at a private address, which a reference in a document read from a public one does not reach")
 	_, err = external.document(t.Context(), reachPriv, reachPub)
 	barredWith(t, err, "private address")
-	assert.Equal(t, []compilers.AddressSpace{compilers.SpacePublic}, spacedReader.asked(reachPriv), "refused once, unread")
+	assert.Equal(t, []compilers.AddressSpace{compilers.AddressSpacePublic}, spacedReader.asked(reachPriv), "refused once, unread")
 
 	_, err = external.document(t.Context(), reachPriv, "spec.yaml")
 	require.NoError(t, err, "a wider asker reads it")
@@ -154,7 +154,7 @@ func TestExternal_ASourceLocatedAtAURLIsReadAsAPublicDocument(t *testing.T) {
 	barredWith(t, err, "private address, which a reference in a document read from a public one")
 	_, err = external.document(t.Context(), reachPub, self)
 	require.NoError(t, err)
-	assert.Equal(t, []compilers.AddressSpace{compilers.SpacePublic}, spacedReader.asked(reachPub))
+	assert.Equal(t, []compilers.AddressSpace{compilers.AddressSpacePublic}, spacedReader.asked(reachPub))
 }
 
 // TestLoad_AFetchedDocumentsReferenceIsJudgedWhereItsTargetWasRead pins the
@@ -187,7 +187,7 @@ func TestLoad_AFetchedDocumentsReferenceIsJudgedWhereItsTargetWasRead(t *testing
 		require.Len(t, refused, 1, "%v", diags)
 		assert.Contains(t, refused[0], "private address")
 		for _, reach := range spacedReader.asked(reachPriv) {
-			assert.NotEqual(t, compilers.SpacePublic, reach, "a refusal by where it was read asks nothing")
+			assert.NotEqual(t, compilers.AddressSpacePublic, reach, "a refusal by where it was read asks nothing")
 		}
 	}
 }

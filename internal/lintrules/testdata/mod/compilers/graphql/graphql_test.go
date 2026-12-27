@@ -4,7 +4,7 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -16,7 +16,7 @@ func TestFixtures(t *testing.T) {
 	n := ir.Naming{Canonical: "fixture"}
 	n.Hint = "fixture"
 	_, err := url.QueryUnescape("a+b")
-	_ = compile.OperationID(compile.Space("graphql"+"x"), "")
+	_ = compilerkit.OperationID(compilerkit.Space("graphql"+"x"), "")
 	if err != nil || n.Hint == "" {
 		t.Fatal(err)
 	}

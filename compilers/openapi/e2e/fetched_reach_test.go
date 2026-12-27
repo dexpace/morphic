@@ -40,7 +40,7 @@ func reachSource(schemas ...string) string {
 func reachEvilReader(evilSpace compilers.AddressSpace) *fetchedReader {
 	return &fetchedReader{docs: map[string]fetchedDoc{
 		reachEvil:   {data: "X: {$ref: '" + reachSecret + "#/S'}\n", space: evilSpace},
-		reachSecret: {data: "S: {type: string, description: secret}\n", space: compilers.SpacePrivate},
+		reachSecret: {data: "S: {type: string, description: secret}\n", space: compilers.AddressSpacePrivate},
 	}}
 }
 
@@ -58,10 +58,10 @@ func assertTheSecretIsRefused(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 	assert.Contains(t, doc.Sources[diagnostic.Provenance.Source].Path, "evil.yaml", "%s: the finding lies in the fetched document's entry", name)
 	assert.Contains(t, diagnostic.Message, reachRefusalPrivate, name)
 
-	assert.Equal(t, []compilers.AddressSpace{compilers.SpaceUnstated}, reads.servedAt(reachEvil),
+	assert.Equal(t, []compilers.AddressSpace{compilers.AddressSpaceUnspecified}, reads.servedAt(reachEvil),
 		"%s: the source's own reference reaches nothing", name)
 	assert.Empty(t, reads.servedAt(reachSecret), "%s: nothing was served from the private address", name)
-	assert.Equal(t, []compilers.AddressSpace{compilers.SpacePublic}, reads.refusedAt(reachSecret),
+	assert.Equal(t, []compilers.AddressSpace{compilers.AddressSpacePublic}, reads.refusedAt(reachSecret),
 		"%s: the read was asked for at the reach of its referrer, and refused", name)
 	for _, sourceInfo := range doc.Sources {
 		assert.NotContains(t, sourceInfo.Path, "secret.yaml", "%s: the secret is no source", name)
@@ -78,8 +78,8 @@ func TestCompile_AFetchedDocumentMayNotReachAMorePrivateAddress(t *testing.T) {
 	t.Parallel()
 	const spec = "    A: {$ref: '" + reachEvil + "#/X'}\n"
 	for name, evilSpace := range map[string]compilers.AddressSpace{
-		"evil states public":                  compilers.SpacePublic,
-		"evil states nothing, read as public": compilers.SpaceUnstated,
+		"evil states public":                  compilers.AddressSpacePublic,
+		"evil states nothing, read as public": compilers.AddressSpaceUnspecified,
 	} {
 		reads := reachEvilReader(evilSpace)
 		doc, diags := compileFetched(t, reads, reachSource(spec), "")
@@ -109,7 +109,7 @@ func TestCompile_AnAddressOneDocumentCannotReachIsStillReadForAnother(t *testing
 		"evil last, B then A":   {b + a, map[string]time.Duration{reachEvil: 40 * time.Millisecond}},
 		"secret last, A then B": {a + b, map[string]time.Duration{reachSecret: 40 * time.Millisecond}},
 	} {
-		reads := reachEvilReader(compilers.SpacePublic)
+		reads := reachEvilReader(compilers.AddressSpacePublic)
 		reads.slow = tc.slow
 		doc, diags := compileFetched(t, reads, reachSource(tc.schemas), "")
 
@@ -124,7 +124,7 @@ func TestCompile_AnAddressOneDocumentCannotReachIsStillReadForAnother(t *testing
 		require.NotNil(t, sc.Base, name)
 		assert.Equal(t, target, sc.Base.Target, name)
 
-		assert.Equal(t, []compilers.AddressSpace{compilers.SpaceUnstated}, reads.servedAt(reachSecret),
+		assert.Equal(t, []compilers.AddressSpace{compilers.AddressSpaceUnspecified}, reads.servedAt(reachSecret),
 			"%s: served once, at the source's reach, to no later asker", name)
 	}
 }
@@ -135,10 +135,10 @@ func TestCompile_AnAddressOneDocumentCannotReachIsStillReadForAnother(t *testing
 func TestCompile_APrivateDocumentMayReachAPrivateAddressButNotALocalOne(t *testing.T) {
 	t.Parallel()
 	reads := &fetchedReader{docs: map[string]fetchedDoc{
-		"http://10.0.0.5/a.yaml": {space: compilers.SpacePrivate,
+		"http://10.0.0.5/a.yaml": {space: compilers.AddressSpacePrivate,
 			data: "X: {$ref: 'b.yaml#/Y'}\nZ: {$ref: 'http://127.0.0.1/c.yaml#/Y'}\n"},
-		"http://10.0.0.5/b.yaml":  {space: compilers.SpacePrivate, data: "Y: {type: string}\n"},
-		"http://127.0.0.1/c.yaml": {space: compilers.SpaceLocal, data: "Y: {type: integer, description: local}\n"},
+		"http://10.0.0.5/b.yaml":  {space: compilers.AddressSpacePrivate, data: "Y: {type: string}\n"},
+		"http://127.0.0.1/c.yaml": {space: compilers.AddressSpaceLoopback, data: "Y: {type: integer, description: local}\n"},
 	}}
 	doc, diags := compileFetched(t, reads, reachSource(
 		"    A: {$ref: 'http://10.0.0.5/a.yaml#/X'}\n    B: {$ref: 'http://10.0.0.5/a.yaml#/Z'}\n"), "")
@@ -150,7 +150,7 @@ func TestCompile_APrivateDocumentMayReachAPrivateAddressButNotALocalOne(t *testi
 	assert.Contains(t, diags[0].Message, "external document http://127.0.0.1/c.yaml refused: it is at a loopback address, "+
 		"which a reference in a document read from a private one does not reach")
 
-	assert.Equal(t, []compilers.AddressSpace{compilers.SpacePrivate}, reads.servedAt("http://10.0.0.5/b.yaml"),
+	assert.Equal(t, []compilers.AddressSpace{compilers.AddressSpacePrivate}, reads.servedAt("http://10.0.0.5/b.yaml"),
 		"a private document's reference is read at private reach")
 	assert.Empty(t, reads.servedAt("http://127.0.0.1/c.yaml"))
 	assert.NotEmpty(t, fetchedTypeNamed(doc, "b.yaml/Y"), "X resolves")
@@ -164,16 +164,16 @@ func TestCompile_APrivateDocumentMayReachAPrivateAddressButNotALocalOne(t *testi
 func TestCompile_APublicChainOfFetchedDocumentsReachesAsFarAsItGoes(t *testing.T) {
 	t.Parallel()
 	reads := &fetchedReader{docs: map[string]fetchedDoc{
-		"https://pub.example/a.yaml": {space: compilers.SpacePublic, data: "X: {$ref: 'b.yaml#/Y'}\n"},
-		"https://pub.example/b.yaml": {space: compilers.SpacePublic, data: "Y: {$ref: 'c.yaml#/Z'}\n"},
-		"https://pub.example/c.yaml": {space: compilers.SpacePublic, data: "Z: {type: string}\n"},
+		"https://pub.example/a.yaml": {space: compilers.AddressSpacePublic, data: "X: {$ref: 'b.yaml#/Y'}\n"},
+		"https://pub.example/b.yaml": {space: compilers.AddressSpacePublic, data: "Y: {$ref: 'c.yaml#/Z'}\n"},
+		"https://pub.example/c.yaml": {space: compilers.AddressSpacePublic, data: "Z: {type: string}\n"},
 	}}
 	doc, diags := compileFetched(t, reads, reachSource("    A: {$ref: 'https://pub.example/a.yaml#/X'}\n"), "")
 	assert.Empty(t, diags)
 	assert.NotEmpty(t, fetchedTypeNamed(doc, "c.yaml/Z"), "every hop resolves")
-	assert.Equal(t, []compilers.AddressSpace{compilers.SpaceUnstated}, reads.servedAt("https://pub.example/a.yaml"))
-	assert.Equal(t, []compilers.AddressSpace{compilers.SpacePublic}, reads.servedAt("https://pub.example/b.yaml"))
-	assert.Equal(t, []compilers.AddressSpace{compilers.SpacePublic}, reads.servedAt("https://pub.example/c.yaml"))
+	assert.Equal(t, []compilers.AddressSpace{compilers.AddressSpaceUnspecified}, reads.servedAt("https://pub.example/a.yaml"))
+	assert.Equal(t, []compilers.AddressSpace{compilers.AddressSpacePublic}, reads.servedAt("https://pub.example/b.yaml"))
+	assert.Equal(t, []compilers.AddressSpace{compilers.AddressSpacePublic}, reads.servedAt("https://pub.example/c.yaml"))
 	assert.Empty(t, reads.refusedAt("https://pub.example/b.yaml"))
 }
 
@@ -193,10 +193,10 @@ func TestCompile_ADeclarationOfAFileAnswersNoFetchedDocument(t *testing.T) {
 	)
 	for name, schemas := range map[string]string{"L M A": l + m + a, "A M L": a + m + l, "M A L": m + a + l} {
 		reads := &fetchedReader{docs: map[string]fetchedDoc{
-			lib: {space: compilers.SpacePrivate,
+			lib: {space: compilers.AddressSpacePrivate,
 				data: "Z: {$id: '" + idURL + "', type: string, description: secret}\nT: {type: string}\n"},
-			idURL:     {space: compilers.SpacePrivate, data: "{type: boolean}\n"},
-			reachEvil: {space: compilers.SpacePublic, data: "X: {$ref: '" + idURL + "'}\n"},
+			idURL:     {space: compilers.AddressSpacePrivate, data: "{type: boolean}\n"},
+			reachEvil: {space: compilers.AddressSpacePublic, data: "X: {$ref: '" + idURL + "'}\n"},
 		}}
 		doc, diags := compileFetched(t, reads, reachSource(schemas), "")
 
@@ -214,10 +214,10 @@ func TestCompile_ADeclarationOfAFileAnswersNoFetchedDocument(t *testing.T) {
 		require.True(t, ok, name)
 		require.NotNil(t, mm.Base, name)
 		assert.Equal(t, fetchedTypeNamed(doc, "lib.yaml/Z"), mm.Base.Target, "%s: the source is answered by the declaration", name)
-		assert.Equal(t, []compilers.AddressSpace{compilers.SpaceUnstated}, reads.servedAt(idURL),
+		assert.Equal(t, []compilers.AddressSpace{compilers.AddressSpaceUnspecified}, reads.servedAt(idURL),
 			"%s: served once, to the source's unbounded ask, and never at public reach", name)
 		for _, at := range reads.refusedAt(idURL) {
-			assert.Equal(t, compilers.SpacePublic, at, "%s: the only asks of that address are the fetched document's", name)
+			assert.Equal(t, compilers.AddressSpacePublic, at, "%s: the only asks of that address are the fetched document's", name)
 		}
 	}
 }
@@ -267,8 +267,8 @@ func TestCompile_AReaderThatCannotBoundAReadFailsOnlyTheAsker(t *testing.T) {
 func TestCompile_ASourceLocatedAtAURLIsBoundedAsAPublicDocument(t *testing.T) {
 	t.Parallel()
 	reads := &fetchedReader{docs: map[string]fetchedDoc{
-		reachSecret:                  {space: compilers.SpacePrivate, data: "S: {type: string, description: secret}\n"},
-		"https://pub.example/b.yaml": {space: compilers.SpacePublic, data: "Y: {type: integer}\n"},
+		reachSecret:                  {space: compilers.AddressSpacePrivate, data: "S: {type: string, description: secret}\n"},
+		"https://pub.example/b.yaml": {space: compilers.AddressSpacePublic, data: "Y: {type: integer}\n"},
 	}}
 	doc, diags := compileFetched(t, reads, reachSource(
 		"    A: {$ref: '"+reachSecret+"#/S'}\n    B: {$ref: 'https://pub.example/b.yaml#/Y'}\n"), "https://pub.example/spec.yaml")
@@ -277,7 +277,7 @@ func TestCompile_ASourceLocatedAtAURLIsBoundedAsAPublicDocument(t *testing.T) {
 	assert.Equal(t, ir.SeverityError, diags[0].Severity)
 	assert.EqualValues(t, "/components/schemas/A", diags[0].Provenance.Pointer)
 	assert.Contains(t, diags[0].Message, reachRefusalPrivate)
-	assert.Equal(t, []compilers.AddressSpace{compilers.SpacePublic}, reads.servedAt("https://pub.example/b.yaml"))
+	assert.Equal(t, []compilers.AddressSpace{compilers.AddressSpacePublic}, reads.servedAt("https://pub.example/b.yaml"))
 	assert.Empty(t, reads.servedAt(reachSecret))
 	assert.NotEmpty(t, fetchedTypeNamed(doc, "b.yaml/Y"))
 }
@@ -296,14 +296,14 @@ func TestCompile_AFetchedDocumentWhoseReaderSaidNothingIsRefusedToABoundedAsker(
 	}
 	const spec = "    A: {$ref: 'https://pub.example/a.yaml#/X'}\n"
 
-	doc, diags := compileFetched(t, docs(compilers.SpaceUnstated), reachSource(spec), "")
+	doc, diags := compileFetched(t, docs(compilers.AddressSpaceUnspecified), reachSource(spec), "")
 	require.Len(t, diags, 1, "%v", fetchedFindings(doc, diags))
 	assert.Equal(t, ir.SeverityError, diags[0].Severity)
 	assert.Equal(t, "openapi/unresolved-ref", diags[0].Code)
 	assert.EqualValues(t, "/X", diags[0].Provenance.Pointer)
 	assert.Contains(t, diags[0].Message, "the reader did not say what address it was read from")
 
-	doc, diags = compileFetched(t, docs(compilers.SpacePublic), reachSource(spec), "")
+	doc, diags = compileFetched(t, docs(compilers.AddressSpacePublic), reachSource(spec), "")
 	assert.Empty(t, diags, "the same documents stating public resolve")
 	assert.NotEmpty(t, fetchedTypeNamed(doc, "b.yaml/Y"))
 }
@@ -332,8 +332,8 @@ func TestCompile_AFailedReadIsNoAnswerToADocumentThatCouldNotReadIt(t *testing.T
 			"evil answers last":   {a + b, map[string]time.Duration{reachEvil: 40 * time.Millisecond}},
 			"secret answers last": {b + a, map[string]time.Duration{reachSecret: 40 * time.Millisecond}},
 		} {
-			reads := reachEvilReader(compilers.SpacePublic)
-			reads.docs[reachSecret] = fetchedDoc{data: secret, space: compilers.SpacePrivate}
+			reads := reachEvilReader(compilers.AddressSpacePublic)
+			reads.docs[reachSecret] = fetchedDoc{data: secret, space: compilers.AddressSpacePrivate}
 			reads.slow = tc.slow
 			doc, diags := compileFetched(t, reads, reachSource(tc.schemas), "")
 
@@ -372,25 +372,25 @@ func TestCompile_ADocumentReadThroughAProxyAnswersEachReferenceAsItsOwnRead(t *t
 		"public first": "    A: {$ref: 'f.yaml#/F'}\n    B: {$ref: '" + pub + "#/X'}\n",
 	}
 	for resolved, refusal := range map[compilers.AddressSpace]string{
-		compilers.SpacePublic:   "",
-		compilers.SpacePrivate:  "it is at a private address, which a reference in a document read from a public one",
-		compilers.SpaceUnstated: "the reader cannot bound the addresses its read dials",
+		compilers.AddressSpacePublic:      "",
+		compilers.AddressSpacePrivate:     "it is at a private address, which a reference in a document read from a public one",
+		compilers.AddressSpaceUnspecified: "the reader cannot bound the addresses its read dials",
 	} {
 		var diagsSeen []string
 		var typesSeen map[ir.TypeID]string
 		for name, schemas := range orders {
 			reads := &fetchedReader{docs: map[string]fetchedDoc{
 				proxied:     {data: "D: {$ref: '" + reachSecret + "#/S'}\n", space: resolved, proxied: true},
-				pub:         {data: "X: {$ref: '" + proxied + "#/D'}\n", space: compilers.SpacePublic},
-				reachSecret: {data: "S: {type: string, description: secret}\n", space: compilers.SpacePrivate},
+				pub:         {data: "X: {$ref: '" + proxied + "#/D'}\n", space: compilers.AddressSpacePublic},
+				reachSecret: {data: "S: {type: string, description: secret}\n", space: compilers.AddressSpacePrivate},
 				"f.yaml":    {data: "F: {$ref: 'g.yaml#/G'}\n"},
 				"g.yaml":    {data: "G: {$ref: '" + proxied + "#/D'}\n"},
 			}}
 			doc, diags := compileFetched(t, reads, reachSource(schemas), "")
-			if resolved == compilers.SpacePublic {
+			if resolved == compilers.AddressSpacePublic {
 				read := map[string][]compilers.AddressSpace{
-					"source first": {compilers.SpaceUnstated, compilers.SpacePublic},
-					"public first": {compilers.SpacePublic},
+					"source first": {compilers.AddressSpaceUnspecified, compilers.AddressSpacePublic},
+					"public first": {compilers.AddressSpacePublic},
 				}[name]
 				assert.Equal(t, read, reads.servedAt(proxied), "%s: the reach each read of it was asked at", name)
 			}

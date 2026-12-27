@@ -11,15 +11,15 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers"
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/auth"
-	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
+	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
 	"github.com/dexpace/morphic/compilers/openapi/internal/servers"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -32,16 +32,16 @@ import (
 // function of the context and the registry, or the walk holding it (#177), and
 // this holds what a single-lowering test wants in one place.
 type lowerer struct {
-	ctx   service.Ctx
-	types *compile.Types
-	diags compile.Diags
+	ctx   servicectx.Context
+	types *compilerkit.TypeInterner
+	diags compilerkit.Diags
 }
 
 // lowererOver is the only place the fixture's fields are initialised. Both
 // entry points below build on it, so a field added to lowerer cannot reach one
 // of them and miss the other.
-func lowererOver(ctx service.Ctx) *lowerer {
-	types := compile.NewTypes()
+func lowererOver(ctx servicectx.Context) *lowerer {
+	types := compilerkit.NewTypeInterner()
 	return &lowerer{
 		ctx:   ctx,
 		types: types,
@@ -53,7 +53,7 @@ func lowererOver(ctx service.Ctx) *lowerer {
 // operationId claims, servers or schemes: no lowering a test here hands it to
 // reads them.
 func (l *lowerer) serviceWalk() operationLoweringState {
-	return operationLoweringState{types: l.types, kept: newKeptOnce(), links: &Links{}}
+	return operationLoweringState{types: l.types, kept: newKeptOnce(), links: &PendingLinks{}}
 }
 
 // loweredFor loads src and returns the fixture over it with nothing lowered
@@ -70,13 +70,13 @@ func loweredAt(t *testing.T, src compilers.Source, opts load.Options) (*lowerer,
 	loadedDoc, diags, err := load.Load(t.Context(), 0, src, opts)
 	require.NoError(t, err)
 	require.NotNil(t, loadedDoc, "load returned no document: %+v", diags)
-	return lowererOver(service.New(0, loadedDoc, service.Policy{Grouping: service.GroupByTags})), diags
+	return lowererOver(servicectx.New(0, loadedDoc, servicectx.Policy{Grouping: servicectx.GroupByTags})), diags
 }
 
 // newRawLowerer builds a fixture over a hand-constructed document, bypassing
 // the parser so nil slice/map entries can be exercised.
 func newRawLowerer(doc *soa.OpenAPI) *lowerer {
-	return lowererOver(service.New(0, &load.LoadedOpenAPIDocument{Doc: doc}, service.Policy{}))
+	return lowererOver(servicectx.New(0, &load.Document{Doc: doc}, servicectx.Policy{}))
 }
 
 // lowerServiceSpec loads src and runs the phases the service walk needs beneath
@@ -90,18 +90,18 @@ func newRawLowerer(doc *soa.OpenAPI) *lowerer {
 func lowerServiceSpec(t *testing.T, src string) (ir.Service, []ir.Diagnostic) {
 	t.Helper()
 	lowerer, lowered, reg, loadDiags := lowerBeforeLinks(t, src)
-	compiledDocumentView := compileddoc.New(&ir.Document{Types: reg, Services: []ir.Service{lowered.Service}})
-	lowerer.diags.AppendAll(lowered.Links.Resolve(lowerer.ctx, compiledDocumentView, servers.Reopen(lowered.Servers)))
+	compiledDocumentView := irindex.New(&ir.Document{Types: reg, Services: []ir.Service{lowered.Service}})
+	lowerer.diags.AppendAll(lowered.Links.Resolve(lowerer.ctx, compiledDocumentView, servers.CloneRegistry(lowered.Servers)))
 	return lowered.Service, append(loadDiags, lowerer.diags.List()...)
 }
 
 // lowerBeforeLinks runs what lowerServiceSpec does short of resolving the
-// links, which it returns pending in Lowered beside the finished registry. The
+// links, which it returns pending in ServiceResult beside the finished registry. The
 // diagnostics it returns are load's, and lowerer holds the rest.
-func lowerBeforeLinks(t *testing.T, src string) (*lowerer, Lowered, ir.TypeRegistry, []ir.Diagnostic) {
+func lowerBeforeLinks(t *testing.T, src string) (*lowerer, ServiceResult, ir.TypeRegistry, []ir.Diagnostic) {
 	t.Helper()
 	lowerer, loadDiags := loweredFor(t, src)
-	lowerer.diags.AppendAll(schema.LowerComponentSchemas(t.Context(), lowerer.ctx.Ctx, lowerer.types, componentStatements(lowerer.ctx)))
+	lowerer.diags.AppendAll(schema.LowerComponentSchemas(t.Context(), lowerer.ctx.Context, lowerer.types, componentStatements(lowerer.ctx)))
 	declared, authDiags := auth.LowerSecuritySchemes(lowerer.ctx)
 	lowerer.diags.AppendAll(authDiags)
 
@@ -114,8 +114,8 @@ func lowerBeforeLinks(t *testing.T, src string) (*lowerer, Lowered, ir.TypeRegis
 
 // componentStatements yields each component schema of serviceContext's document
 // under its name, as run hands them to schema.LowerComponentSchemas.
-func componentStatements(serviceContext service.Ctx) iter.Seq2[string, *statement.Statement] {
-	return func(yield func(string, *statement.Statement) bool) {
+func componentStatements(serviceContext servicectx.Context) iter.Seq2[string, *schemaast.NormalizedSchema] {
+	return func(yield func(string, *schemaast.NormalizedSchema) bool) {
 		for name, js := range serviceContext.Doc.Components.GetSchemas().All() {
 			if !yield(name, serviceContext.Statements().Of(js)) {
 				return

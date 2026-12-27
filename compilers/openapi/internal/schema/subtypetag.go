@@ -8,9 +8,9 @@ import (
 	"encoding/json/jsontext"
 	"strconv"
 
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -23,8 +23,8 @@ import (
 // every node is interned in answers in any declaration order, so it is a
 // settlement. A union written beside or on its allOf is one of those it
 // composes (lowerSubtypeUnion).
-func deferSubtypeTag(loweringContext lowering.Ctx, types *compile.Types, tag subtypeTag, id ir.TypeID, pointer jsontext.Pointer) {
-	if tag.byName == nil || !loweringContext.DiscriminatorInference.Honours() {
+func deferSubtypeTag(loweringContext schemactx.Context, types *compilerkit.TypeInterner, tag subtypeTag, id ir.TypeID, pointer jsontext.Pointer) {
+	if tag.byName == nil || !loweringContext.DiscriminatorInference.Enabled() {
 		return
 	}
 	types.Defer(subtypeTagReading{loweringContext: loweringContext, id: id, pointer: pointer, property: tag.byName.PropertyName, name: tag.value})
@@ -35,7 +35,7 @@ func deferSubtypeTag(loweringContext lowering.Ctx, types *compile.Types, tag sub
 // changes (tagSetMemo), so the settling order changes no answer. One is
 // deferred per subtype, and the types they share are read once a run.
 type subtypeTagReading struct {
-	loweringContext lowering.Ctx
+	loweringContext schemactx.Context
 	id              ir.TypeID
 	pointer         jsontext.Pointer // where the subtype is written
 	property        string           // the tag property's wire name
@@ -46,7 +46,7 @@ type subtypeTagReading struct {
 // its name out, tags it by the one it admits, or by none where it admits
 // several or none, as no one tag then routes to it. Either is marked and
 // reported.
-func (t subtypeTagReading) Settle(_ context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
+func (t subtypeTagReading) Apply(_ context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
 	model, ok := registry[t.id].(*ir.Model)
 	if !ok || model == nil || model.DiscriminatorValue != t.name {
 		return []ir.Diagnostic{t.loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, t.pointer,
@@ -58,14 +58,14 @@ func (t subtypeTagReading) Settle(_ context.Context, registry ir.TypeRegistry, a
 		if !modelDiscriminatorsOf(t.loweringContext).refusesTag(t.loweringContext, registry, aliases, t.id, t.property, t.name) {
 			return nil
 		}
-		model.Provenance.Inferred = ir.JoinInferred(model.Provenance.Inferred, lowering.DiscriminatorInferenceHeuristic)
+		model.Provenance.Inferred = ir.JoinInferred(model.Provenance.Inferred, schemactx.DiscriminatorInferenceHeuristic)
 		model.DiscriminatorValue = ""
 		return []ir.Diagnostic{t.loweringContext.DiagAt(ir.SeverityInfo, diag.InferredDiscriminator, t.pointer,
 			"the discriminator routes this schema by its name, %q, a tag constraints on its %q reject; "+
 				"no tag its instances carry routes to it, so it carries none, marked inferred", t.name, t.property)}
 	}
 	tags := got.strings
-	model.Provenance.Inferred = ir.JoinInferred(model.Provenance.Inferred, lowering.DiscriminatorInferenceHeuristic)
+	model.Provenance.Inferred = ir.JoinInferred(model.Provenance.Inferred, schemactx.DiscriminatorInferenceHeuristic)
 	outcome := "no tag its instances carry routes to it, so it carries none"
 	if len(tags) == 1 {
 		model.DiscriminatorValue = tags[0]

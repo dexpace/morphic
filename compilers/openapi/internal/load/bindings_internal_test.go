@@ -22,12 +22,11 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	refscope "github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
 	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/internal/ctxtest"
 	"github.com/dexpace/morphic/ir"
@@ -50,7 +49,7 @@ func TestBindSchemas_HoldsTheTableToMaxSteps(t *testing.T) {
 func TestBindingDiags_ReportsTheBudgetOnce(t *testing.T) {
 	t.Parallel()
 	root := buildTree(t, schemaRoot("#/components/schemas/B")+"    B: {type: string}\n")
-	table := reftable.Bind(t.Context(), root, reftable.Config{Self: "spec.yaml", Limit: budget.AtMost(2)})
+	table := reftable.Build(t.Context(), root, reftable.Config{Self: "spec.yaml", Limit: budget.AtMost(2)})
 	require.True(t, table.Exhausted(), "sanity: two steps are not enough to bind the document")
 
 	diags := bindingDiags(places{}, table)
@@ -82,7 +81,7 @@ x-params:
 	for _, path := range []string{"/a", "/b"} {
 		operation := doc.Doc.Paths.GetOrZero(path).GetObject().Get()
 		require.NotNil(t, operation, path)
-		p := refscope.Object[soa.Parameter](doc.Bindings, operation.GetParameters()[0])
+		p := refmodel.ResolveObject[soa.Parameter](doc.Bindings, operation.GetParameters()[0])
 		require.NotNil(t, p, path)
 		assert.Equal(t, "r", p.GetName(), "%s ends at the last copy", path)
 		site, ok := doc.Bindings.Site(p.GetSchema())
@@ -110,7 +109,7 @@ func TestBindingDiags_ReportsAFailedRefOnceWhereItIsWrittenAtEveryBudget(t *test
 	for limit, exhausted := 1, true; exhausted; limit++ {
 		require.Less(t, limit, 1<<12, "the reading fits some limit")
 		cfg.Limit = budget.AtMost(limit)
-		table := reftable.Bind(t.Context(), root, cfg)
+		table := reftable.Build(t.Context(), root, cfg)
 		exhausted = table.Exhausted()
 		var failed []ir.Diagnostic
 		crossed := false
@@ -148,11 +147,11 @@ func TestBindingDiags_NamesALoopsMembersByTheirDocument(t *testing.T) {
 			"Q: {$ref: 'third.yaml#/R'}\n",
 		"third.yaml": "R: {$ref: 'other.yaml#/Q'}\n",
 	}
-	table := reftable.Bind(t.Context(), root, reftable.Config{Self: "spec.yaml", Open: func(name, _ string) (*yaml.Node, error) {
+	table := reftable.Build(t.Context(), root, reftable.Config{Self: "spec.yaml", Open: func(name, _ string) (*yaml.Node, error) {
 		var node yaml.Node
 		return &node, yaml.Unmarshal([]byte(docs[name]), &node)
 	}})
-	require.Equal(t, 3, table.Documents(), "sanity: the source and the two documents it leads into")
+	require.Equal(t, 3, table.DocumentCount(), "sanity: the source and the two documents it leads into")
 
 	diags := bindingDiags(byDocument(table), table)
 	got := make([]string, 0, len(diags))
@@ -233,9 +232,9 @@ func TestBindSchemas_AChainEndsInTheDocumentItEndsIn(t *testing.T) {
 		require.Equal(t, reftable.Resolved, referenceSite.Chain.Status, name)
 		assert.Equal(t, want.doc, table.Document(referenceSite.Chain.End.Doc).Name, name)
 		assert.Equal(t, want.pointer, referenceSite.Chain.End.Pointer, name)
-		held := bindings.At(referenceSite.Chain.End)
+		held := bindings.SchemaAt(referenceSite.Chain.End)
 		assert.NotNil(t, held, "%s ends on a schema held for it", name)
-		assert.Same(t, held, bindings.End(js), name)
+		assert.Same(t, held, bindings.ResolvedTarget(js), name)
 	}
 }
 
@@ -308,7 +307,7 @@ func TestBindingDiags_ReportsAChainBackIntoTheSourceWhereItFails(t *testing.T) {
 	root := buildTree(t, schemaRoot("other.yaml#/S")+"    B: {$ref: '#/components/schemas/Gone'}\n")
 	var other yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte("S: {$ref: 'spec.yaml#/components/schemas/B'}\n"), &other))
-	table := reftable.Bind(t.Context(), root, reftable.Config{Self: "spec.yaml",
+	table := reftable.Build(t.Context(), root, reftable.Config{Self: "spec.yaml",
 		Open: func(string, string) (*yaml.Node, error) { return &other, nil }})
 
 	diags := bindingDiags(places{}, table)
@@ -323,7 +322,7 @@ func TestBindingDiags_ReportsAChainBackIntoTheSourceWhereItFails(t *testing.T) {
 func TestExternal_DocumentReportsAReadWithNoTreeAsAFault(t *testing.T) {
 	t.Parallel()
 	ext := newExternal(Options{Reader: &fakeReader{}}, newExternalReads(sourceDocument{}, budget.Unbounded()), &aside{})
-	ext.read.once("doc.yaml", compilers.SpaceUnstated, func() answer { return answer{body: []byte("a: 1\n")} })
+	ext.read.once("doc.yaml", compilers.AddressSpaceUnspecified, func() answer { return answer{body: []byte("a: 1\n")} })
 
 	tree, err := ext.document(t.Context(), "doc.yaml", "spec.yaml")
 
@@ -404,7 +403,7 @@ func TestBindingDiags_ReportsTheMergeBound(t *testing.T) {
 		"a mapping merges through `<<` deeper than 64 levels, which resolving the $refs does not "+
 			"expand; a $ref past that, or one that reads a key past it, is left unresolved, and where that "+
 			"mapping is a schema, no $dynamicRef in its document is expanded")}
-	assert.Empty(t, cmp.Diff(want, bindingDiags(places{}, reftable.Bind(t.Context(), &root, reftable.Config{Self: "spec.yaml"}))))
+	assert.Empty(t, cmp.Diff(want, bindingDiags(places{}, reftable.Build(t.Context(), &root, reftable.Config{Self: "spec.yaml"}))))
 }
 
 // TestBuildFailures_ReportsALandingNoSchemaWasBuiltFor pins where a landing
@@ -414,36 +413,36 @@ func TestBindingDiags_ReportsTheMergeBound(t *testing.T) {
 // least position another document writes is reported in that document.
 func TestBuildFailures_ReportsALandingNoSchemaWasBuiltFor(t *testing.T) {
 	t.Parallel()
-	failed := typed.Built{Landing: reftable.Landing{At: reftable.DocumentPointer{Pointer: "/x-lib/S"},
+	failed := refmodel.DecodeResult{Landing: reftable.ExternalSchemaTarget{At: reftable.DocumentPointer{Pointer: "/x-lib/S"},
 		Site: reftable.DocumentPointer{Pointer: "/components/schemas/A"}, Reached: true}, Err: errors.New("it failed")}
-	elsewhere := typed.Built{Landing: reftable.Landing{At: reftable.DocumentPointer{Doc: 1, Pointer: "/S"}, Name: "other.yaml",
+	elsewhere := refmodel.DecodeResult{Landing: reftable.ExternalSchemaTarget{At: reftable.DocumentPointer{Doc: 1, Pointer: "/S"}, Name: "other.yaml",
 		Site: reftable.DocumentPointer{Pointer: "/components/schemas/B"}, Reached: true}, Err: errors.New("it failed")}
 	foreign := failed
 	foreign.Landing.Reached = false
-	built := typed.Built{Landing: failed.Landing}
+	built := refmodel.DecodeResult{Landing: failed.Landing}
 
 	want := []ir.Diagnostic{
-		diag.Newf(ir.SeverityError, diag.Validation, ir.Provenance{Pointer: "/components/schemas/A"},
+		diag.Newf(ir.SeverityError, diag.Validation+"/unreadable-object", ir.Provenance{Pointer: "/components/schemas/A"},
 			"the $ref here reaches #/x-lib/S, where no schema could be built: it failed"),
-		diag.Newf(ir.SeverityError, diag.Validation, ir.Provenance{Pointer: "/components/schemas/B"},
+		diag.Newf(ir.SeverityError, diag.Validation+"/unreadable-object", ir.Provenance{Pointer: "/components/schemas/B"},
 			"the $ref here reaches #/S in other.yaml, where no schema could be built: it failed"),
 	}
-	assert.Empty(t, cmp.Diff(want, buildFailures(places{}, []typed.Built{built, failed, foreign, elsewhere}, nil)))
+	assert.Empty(t, cmp.Diff(want, buildFailures(places{}, []refmodel.DecodeResult{built, failed, foreign, elsewhere}, nil)))
 
-	object := builtObject{landing: reftable.ObjectLanding{At: reftable.DocumentPointer{Pointer: "/x-params/q"}, Kind: reftable.RefParameter,
+	object := builtObject{landing: reftable.ExternalObjectTarget{At: reftable.DocumentPointer{Pointer: "/x-params/q"}, Kind: reftable.RefParameter,
 		Site: reftable.DocumentPointer{Pointer: "/paths/~1a/get/parameters/0"}, Reached: true}, err: errors.New("it failed")}
 	unreached := object
 	unreached.landing.Reached = false
-	assert.Empty(t, cmp.Diff([]ir.Diagnostic{diag.Newf(ir.SeverityError, diag.Validation,
+	assert.Empty(t, cmp.Diff([]ir.Diagnostic{diag.Newf(ir.SeverityError, diag.Validation+"/unreadable-object",
 		ir.Provenance{Pointer: "/paths/~1a/get/parameters/0"},
 		"the $ref here reaches #/x-params/q, where no parameter could be built: it failed")},
 		buildFailures(places{}, nil, []builtObject{object, unreached})), "an object landing, as its kind")
 
 	doc, codes := loadReferencing(t, "./ext.yaml#/X")
 	require.Empty(t, codes)
-	away := typed.Built{Landing: reftable.Landing{At: reftable.DocumentPointer{Doc: 1, Pointer: "/S"},
+	away := refmodel.DecodeResult{Landing: reftable.ExternalSchemaTarget{At: reftable.DocumentPointer{Doc: 1, Pointer: "/S"},
 		Site: reftable.DocumentPointer{Doc: 1, Pointer: "/X/y"}, Reached: true}, Err: errors.New("it failed")}
-	got := buildFailures(places{others: doc.Others, table: doc.Bindings.Table()}, []typed.Built{away}, nil)
+	got := buildFailures(places{others: doc.ExternalDocs, table: doc.Bindings.Table()}, []refmodel.DecodeResult{away}, nil)
 	require.Len(t, got, 1)
 	assert.Equal(t, ir.Provenance{Source: 1, Pointer: "/X/y"}, got[0].Provenance)
 }
@@ -472,14 +471,14 @@ func TestLoad_AMergeFanOutPastTheMergeBoundIsRefusedForItsAliases(t *testing.T) 
 
 // byDocument places a finding at a position of table, which read other
 // documents: Source is the number the table reads the position's document
-// under, which indexes LoadedOpenAPIDocument.Sources in the order these tests
+// under, which indexes ir.Document.Sources in the order these tests
 // read them.
 func byDocument(table *reftable.ReferenceTargetTable) places {
-	others := Others{byName: map[string]int{}}
-	for id := range reftable.DocID(table.Documents()) {
+	others := ExternalDocs{byName: map[string]int{}}
+	for id := range reftable.DocID(table.DocumentCount()) {
 		if id != reftable.Source {
 			others.byName[table.Document(id).Name] = len(others.list)
-			others.list = append(others.list, Other{Index: int(id)})
+			others.list = append(others.list, ExternalDoc{Index: int(id)})
 		}
 	}
 	return places{others: others, table: table}
@@ -488,17 +487,17 @@ func byDocument(table *reftable.ReferenceTargetTable) places {
 // TestPlaces_PositionPlacesAFindingInTheDocumentThatHoldsIt pins where a
 // finding at a position of the bindings' table is placed: the source's where
 // the source places its pointer, another document's in that document's
-// LoadedOpenAPIDocument.Sources entry, and one in a document no entry lists,
+// ir.Document.Sources entry, and one in a document no entry lists,
 // which a load never produces, at the source's root rather than nowhere.
 func TestPlaces_PositionPlacesAFindingInTheDocumentThatHoldsIt(t *testing.T) {
 	t.Parallel()
 	doc, codes := loadReferencing(t, "./ext.yaml#/X")
 	require.Empty(t, codes)
-	source := provenance.Doc{Source: 5}
+	source := provenance.DocLocator{Source: 5}
 	table := doc.Bindings.Table()
 	ext := reftable.DocumentPointer{Doc: 1, Pointer: "/X"}
 
-	listed := places{source: source, others: doc.Others, table: table}
+	listed := places{source: source, others: doc.ExternalDocs, table: table}
 	assert.Equal(t, ir.Provenance{Source: 5, Pointer: "/components"}, listed.position(reftable.DocumentPointer{Pointer: "/components"}))
 	assert.Equal(t, ir.Provenance{Source: 1, Pointer: "/X"}, listed.position(ext))
 
@@ -542,13 +541,13 @@ func TestBindAll_ReportsACancelThatCutsItShort(t *testing.T) {
 	t.Parallel()
 	doc, table := boundExtensionLandings(t)
 	whole := &ctxtest.Countdown{Context: t.Context(), Left: math.MaxInt}
-	boundValue, err := bindAll(whole, table, doc, &Siblings{}, MediaTypes{})
+	boundValue, err := bindAll(whole, table, doc, &PathItemSiblings{}, MediaTypes{})
 	require.NoError(t, err)
-	landing := table.ObjectLandings()[0]
+	landing := table.ExternalObjectTargets()[0]
 	require.NotNil(t, boundValue.bindings.ObjectAt(landing.At, landing.Kind), "the landings are built")
 
 	for left := range whole.Calls {
-		_, err := bindAll(&ctxtest.Countdown{Context: t.Context(), Left: left}, table, doc, &Siblings{}, MediaTypes{})
+		_, err := bindAll(&ctxtest.Countdown{Context: t.Context(), Left: left}, table, doc, &PathItemSiblings{}, MediaTypes{})
 
 		require.ErrorIs(t, err, context.Canceled, "ask %d of %d", left+1, whole.Calls)
 	}
@@ -563,10 +562,10 @@ func TestIndexWalk_CostsNothingForAnItemItDoesNotIndex(t *testing.T) {
 	overheads := make([]float64, 0, 2)
 	for _, tags := range []int{1, 200} {
 		doc := modelOf(t, "openapi: 3.1.0\ninfo: {title: T, version: '1'}\npaths: {}\ntags: ["+strings.Repeat("{name: t}, ", tags)+"]\n")
-		bd := typed.NewBuilder(reftable.Bind(t.Context(), doc.GetRootNode(), reftable.Config{Self: "spec.yaml"}))
-		walked := testing.AllocsPerRun(10, func() { drain(walkSource(t.Context(), doc, Siblings{}, MediaTypes{})) })
+		bd := refmodel.NewBuilder(reftable.Build(t.Context(), doc.GetRootNode(), reftable.Config{Self: "spec.yaml"}))
+		walked := testing.AllocsPerRun(10, func() { drain(walkSource(t.Context(), doc, PathItemSiblings{}, MediaTypes{})) })
 		indexed := testing.AllocsPerRun(10, func() {
-			indexWalk(bd, walkSource(t.Context(), doc, Siblings{}, MediaTypes{}), reftable.DocumentPointer{}, mediaFaults{})
+			indexWalk(bd, walkSource(t.Context(), doc, PathItemSiblings{}, MediaTypes{}), reftable.DocumentPointer{}, mediaFaults{})
 		})
 		overheads = append(overheads, indexed-walked)
 	}

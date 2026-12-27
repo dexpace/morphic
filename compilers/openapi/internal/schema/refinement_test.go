@@ -21,7 +21,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -537,7 +537,7 @@ func TestRefinement_AnInlinePrincipalReportsInOrder(t *testing.T) {
 	const entry = "/components/schemas/P/allOf/0"
 	nullableFindings := func(nullable string) []string {
 		return []string{
-			"warning openapi/validation/validation-no-effect " + nullable,
+			"warning openapi/validation/no-effect " + nullable,
 			"info " + diag.DegradedConstruct + " " + entry,
 			"info " + diag.InferredNullable + " " + nullable,
 		}
@@ -568,7 +568,7 @@ func TestRefinement_AnInlinePrincipalReportsInOrder(t *testing.T) {
 		"a number written as text at items": {
 			version: "3.1.0", schema: "{type: array, items: {allOf: [{type: string, format: int64, maxLength: 3, required: [a]}], unknownWord: 4}}",
 			want: []string{
-				"info " + diag.UnhomedConstruct + " /components/schemas/P/items/allOf/0/maxLength",
+				"info " + diag.UnmodeledConstruct + " /components/schemas/P/items/allOf/0/maxLength",
 				"info " + diag.DegradedConstruct + " /components/schemas/P/items/allOf/0",
 				"info " + diag.UnknownSchemaKeyword + " /components/schemas/P/items/unknownWord",
 			},
@@ -576,7 +576,7 @@ func TestRefinement_AnInlinePrincipalReportsInOrder(t *testing.T) {
 		"a number written as text with content and items": {
 			version: "3.1.0", schema: `{allOf: [{type: string, format: int64, maximum: 5, items: {type: string}, contentMediaType: text/plain, not: {const: "3"}}]}`,
 			want: []string{
-				"info " + diag.UnhomedConstruct + " " + entry + "/maximum",
+				"info " + diag.UnmodeledConstruct + " " + entry + "/maximum",
 				"info " + diag.DegradedConstruct + " " + entry,
 				"info " + diag.ValidationOnlyKeyword + " " + entry,
 			},
@@ -2135,7 +2135,7 @@ func TestRefinement_PastItsConjunctBoundTheConjunctsDecide(t *testing.T) {
 func TestRefinement_ACappedEntryIsTheTopType(t *testing.T) {
 	t.Parallel()
 	body := "{type: string}"
-	for range statement.MaxFlattenDepth + 2 {
+	for range schemaast.MaxFlattenDepth + 2 {
 		body = "{allOf: [" + body + "]}"
 	}
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+body+"\n"))
@@ -2326,7 +2326,7 @@ func TestRefinement_DecidingSchemaIsAskedOfAWholeChain(t *testing.T) {
 	for name, format := range map[string]string{"Outer": "binary", "Inline": "binary", "Narrowed": "binary", "Bare": ""} {
 		jsonSchema, ok := schemas.Get(name)
 		require.True(t, ok, name)
-		assert.Equal(t, format, statement.Parsed(schema.DecidingSchema(lowerer.Ctx, lowerer.Ctx.Statements().Of(jsonSchema).Schema)).GetFormat(), name)
+		assert.Equal(t, format, schemaast.Parsed(schema.DecidingSchema(lowerer.Ctx, lowerer.Ctx.Statements().Of(jsonSchema).Schema)).GetFormat(), name)
 	}
 }
 

@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
+	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -23,7 +23,7 @@ const shorthandRequest = "$" + SourceRequest + "."
 // value, the type of the parameter or member it names, "" for the body whole,
 // which no one declaration types, and why it resolves nothing. Every step
 // reading an expression of the request reads it here, so they read it alike.
-func RequestValue(compiledDocumentView *compileddoc.CompiledDocumentView, operation *ir.Operation, text string) (*ir.InputPath, ir.TypeID, string) {
+func RequestValue(compiledDocumentView *irindex.Index, operation *ir.Operation, text string) (*ir.InputPath, ir.TypeID, string) {
 	if expression, isExpression, err := Parse(text); isExpression && err == nil {
 		if expression.Source != SourceRequest {
 			return nil, "", "names no value of the request"
@@ -56,7 +56,7 @@ func RequestValue(compiledDocumentView *compileddoc.CompiledDocumentView, operat
 
 // bodyInput is the member of operation's request body tokens walk to, the body
 // whole for none, and its type.
-func bodyInput(compiledDocumentView *compileddoc.CompiledDocumentView, operation *ir.Operation, tokens []string) (*ir.InputPath, ir.TypeID, string) {
+func bodyInput(compiledDocumentView *irindex.Index, operation *ir.Operation, tokens []string) (*ir.InputPath, ir.TypeID, string) {
 	segments, why, ok := BodyPath(compiledDocumentView, operation.Request, tokens, "request")
 	if !ok {
 		return nil, "", why
@@ -69,7 +69,7 @@ func bodyInput(compiledDocumentView *compileddoc.CompiledDocumentView, operation
 
 // paramInput is the member of operation's parameter id that names walk to, the
 // parameter whole for none, and its type.
-func paramInput(compiledDocumentView *compileddoc.CompiledDocumentView, operation *ir.Operation, id ir.ParameterID, names []string) (*ir.InputPath, ir.TypeID, string) {
+func paramInput(compiledDocumentView *irindex.Index, operation *ir.Operation, id ir.ParameterID, names []string) (*ir.InputPath, ir.TypeID, string) {
 	i := slices.IndexFunc(operation.Params, func(parameter ir.Parameter) bool { return parameter.ID == id })
 	if i < 0 {
 		// A binding names only a parameter its operation holds.
@@ -90,10 +90,10 @@ func paramInput(compiledDocumentView *compileddoc.CompiledDocumentView, operatio
 }
 
 // walkedType is the type of the member tokens walk to from root, a walk
-// compileddoc.CompiledDocumentView.Walk has already taken, so each step reads a
+// irindex.Index.Walk has already taken, so each step reads a
 // kept answer. It is "" where a step finds no member, which no such walk
 // leaves.
-func walkedType(compiledDocumentView *compileddoc.CompiledDocumentView, root ir.TypeID, tokens []string) ir.TypeID {
+func walkedType(compiledDocumentView *irindex.Index, root ir.TypeID, tokens []string) ir.TypeID {
 	at := root
 	for _, token := range tokens {
 		member, ok := compiledDocumentView.Member(at, token)

@@ -11,8 +11,8 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
-	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -20,23 +20,23 @@ import (
 // The first group names the rules the parser library reports under the same
 // words.
 const (
-	classRequired  = "validation-required-field"
-	classType      = "validation-type-mismatch"
-	classValues    = "validation-allowed-values"
-	classFormat    = "validation-invalid-format"
-	classSyntax    = "validation-invalid-syntax"
-	classExclusive = "validation-mutually-exclusive-fields"
-	classEmpty     = "validation-empty-value"
-	classDuplicate = "validation-duplicate-key"
-	classReference = "validation-invalid-reference"
-	classCircular  = "validation-circular-reference"
+	classRequired  = "required-field"
+	classType      = "type-mismatch"
+	classValues    = "allowed-values"
+	classFormat    = "invalid-format"
+	classSyntax    = "invalid-syntax"
+	classExclusive = "mutually-exclusive-fields"
+	classEmpty     = "empty-value"
+	classDuplicate = "duplicate-key"
+	classReference = "invalid-reference"
+	classCircular  = "circular-reference"
 	// classCount: a map or list holds too few or too many entries.
-	classCount = "validation-entry-count"
+	classCount = "entry-count"
 	// classForbidden: a field is written where the specification bars it.
-	classForbidden = "validation-forbidden-field"
+	classForbidden = "forbidden-field"
 	// classNoEffect: a field is written where the specification gives it no
 	// effect.
-	classNoEffect = "validation-no-effect"
+	classNoEffect = "no-effect"
 )
 
 // reporter collects the findings of one check.
@@ -68,7 +68,7 @@ func (r *reporter) report(sev ir.Severity, class string, ptr jsontext.Pointer, f
 // already: a node an alias mounts at two positions is read at each, and a
 // defect in it is one defect, at one node. Where readAt holds and that node is
 // written elsewhere, the message names the least position that read it, in
-// the order the document writes them (provenance.ComparePointers), so the name
+// the order the document writes them (jsonpointer.ComparePointers), so the name
 // is the document's and not the order a walk met its mounts in.
 func (r *reporter) add(diagnostic ir.Diagnostic, ptr jsontext.Pointer) {
 	read, key := r.rootAt+ptr, diagnostic.Key()
@@ -77,7 +77,7 @@ func (r *reporter) add(diagnostic ir.Diagnostic, ptr jsontext.Pointer) {
 	case !made:
 		r.said[key] = saying{at: len(r.diags), read: read}
 		r.diags = append(r.diags, r.readAs(diagnostic, read))
-	case provenance.ComparePointers(read, said.read) < 0:
+	case jsonpointer.ComparePointers(read, said.read) < 0:
 		r.said[key] = saying{at: said.at, read: read}
 		r.diags[said.at] = r.readAs(diagnostic, read)
 	default:
@@ -107,10 +107,10 @@ func (r *reporter) placed(ptr jsontext.Pointer) jsontext.Pointer {
 // readAtClause begins what Options.ReadAt adds to a message.
 const readAtClause = "; read at "
 
-// AsPlaced returns diagnostic without the position Options.ReadAt names: the
+// StripReadAtSuffix returns diagnostic without the position Options.ReadAt names: the
 // finding as it is placed, which is the same whichever position read the node
 // it is about.
-func AsPlaced(diagnostic ir.Diagnostic) ir.Diagnostic {
+func StripReadAtSuffix(diagnostic ir.Diagnostic) ir.Diagnostic {
 	if i := strings.LastIndex(diagnostic.Message, readAtClause); i >= 0 {
 		diagnostic.Message = diagnostic.Message[:i]
 	}
@@ -198,7 +198,7 @@ func (r *reporter) laterSibling(obj Object, key string, minor, since Minor, ptr 
 // once: the model reads the last copy and drops the rest without a word. what
 // names the mapping in the message.
 func (w *walker) repeated(node *yaml.Node, what string) {
-	keys := nodeview.RepeatedKeys(node)
+	keys := yamltree.RepeatedKeys(node)
 	if len(keys) == 0 {
 		return
 	}

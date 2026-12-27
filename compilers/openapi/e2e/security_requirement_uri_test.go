@@ -314,7 +314,7 @@ func TestCompile_ARequirementKeyIsReportedOnceWhateverItsValue(t *testing.T) {
 	for value, want := range map[string][]string{
 		"[]": {"error openapi/unresolved-security-scheme /paths/~1a/get/security/0"},
 		"{}": {"error openapi/unresolved-security-scheme /paths/~1a/get/security/0",
-			"error openapi/validation/validation-type-mismatch /paths/~1a/get/security/0/#~1x-missing"},
+			"error openapi/validation/type-mismatch /paths/~1a/get/security/0/#~1x-missing"},
 	} {
 		_, diags := parseVerified(t, `openapi: 3.2.0
 info: {title: T, version: "1"}

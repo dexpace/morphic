@@ -725,7 +725,7 @@ func TestLower_ATypeArrayIsExclusiveOnlyOverDisjointTypes(t *testing.T) {
 func TestLower_ATypeListedTwiceIsNotExclusive(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    U: {type: [string, integer, string]}\n"))
-	openapitest.AssertHasCode(t, diags, "openapi/validation/validation-duplicate-key", ir.SeverityError)
+	openapitest.AssertHasCode(t, diags, "openapi/validation/duplicate-key", ir.SeverityError)
 	union, ok := typeByName(doc, "U").(*ir.Union)
 	require.True(t, ok)
 	require.Len(t, union.Variants, 3)

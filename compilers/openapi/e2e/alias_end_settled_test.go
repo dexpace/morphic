@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
@@ -39,7 +39,7 @@ func TestAliasBaseRewritten_AModelAnAliasNamesSettlesItsMembersUnreported(t *tes
         - {type: object, properties: {children: {type: string}}}
 `))
 
-		assert.NotContains(t, codesOf(diags), compile.AliasBaseRewritten, composer)
+		assert.NotContains(t, codesOf(diags), compilerkit.AliasBaseRewritten, composer)
 		openapitest.RequireNoErrorDiags(t, diags)
 		alias, isAlias := typeByName(doc, "Wrap").(*ir.Scalar)
 		require.True(t, isAlias, "%s: the lone allOf lowers to an alias: %T", composer, typeByName(doc, "Wrap"))

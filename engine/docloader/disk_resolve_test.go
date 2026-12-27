@@ -58,5 +58,5 @@ func TestResolveWithin_RefusesAMixedPairWithNoWorkingDirectory(t *testing.T) {
 
 	_, _, err := docloader.ResolveWithin("d", abs)
 
-	require.ErrorIs(t, err, compilers.ErrOutsideWithin)
+	require.ErrorIs(t, err, compilers.ErrOutsideRootDir)
 }

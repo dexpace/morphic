@@ -10,5 +10,5 @@
 //
 // Mutating the tree rather than re-serialised bytes keeps each untouched node's
 // line and column as parsed, so diagnostics name positions in a file that
-// exists. Origin names the positions the overlay introduced.
+// exists. ApplyResult names the positions the overlay introduced.
 package overlay

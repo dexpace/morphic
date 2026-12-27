@@ -13,8 +13,8 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
-	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // maxPointerTokens bounds the tokens a pointer is read through, as
@@ -32,7 +32,7 @@ var errNotRead = errors.New("other documents are not read")
 // its root is an OpenAPI Object, which places its schemas (identityState).
 type loadedDocument struct {
 	root *yaml.Node
-	view *nodeview.View
+	view *yamltree.View
 	name string
 	// self is the URI the document's $self names, resolved against its name,
 	// its base and a second name of it, or empty for none (selfOf).
@@ -74,10 +74,10 @@ func (doc *loadedDocument) stateAt(pointer jsontext.Pointer) grammarState {
 // the mapping, a `<<` merging one in included, and whether it carries a string
 // one: a null $ref is none, as the parser reads it.
 func (doc *loadedDocument) refOf(node *yaml.Node) (string, bool) {
-	if node = nodeview.Deref(node); node == nil || node.Kind != yaml.MappingNode {
+	if node = yamltree.Deref(node); node == nil || node.Kind != yaml.MappingNode {
 		return "", false
 	}
-	refNode := nodeview.Deref(doc.view.ChildByToken(node, "$ref"))
+	refNode := yamltree.Deref(doc.view.ChildByToken(node, "$ref"))
 	if refNode == nil || refNode.Kind != yaml.ScalarNode || refNode.Tag == "!!null" {
 		return "", false
 	}
@@ -96,10 +96,10 @@ func (doc *loadedDocument) writesRef(node *yaml.Node) bool {
 // a decimal with no leading zero. nodeview reads any integer strconv.Atoi does,
 // "00" and "+0" too, which would place one node at two positions (GitHub #843).
 func (doc *loadedDocument) child(node *yaml.Node, token string) *yaml.Node {
-	if node = nodeview.Deref(node); node != nil && node.Kind == yaml.SequenceNode && !provenance.IsArrayIndex(token) {
+	if node = yamltree.Deref(node); node != nil && node.Kind == yaml.SequenceNode && !jsonpointer.IsArrayIndex(token) {
 		return nil
 	}
-	return nodeview.Deref(doc.view.ChildByToken(node, token))
+	return yamltree.Deref(doc.view.ChildByToken(node, token))
 }
 
 // absent is why no child of node in doc answers a token: node merges deeper
@@ -147,7 +147,7 @@ type documentSet struct {
 
 // newDocs returns the documents of a table over the source tree treeRoot.
 func newDocs(treeRoot *yaml.Node, cfg Config, work *workBudget) *documentSet {
-	src := &loadedDocument{name: cfg.Self, root: nodeview.DocumentRoot(treeRoot), view: nodeview.New(), grammar: true,
+	src := &loadedDocument{name: cfg.Self, root: yamltree.DocumentRoot(treeRoot), view: yamltree.New(), grammar: true,
 		openapi: true}
 	components := make(map[string]bool, len(cfg.Components))
 	for _, name := range cfg.Components {
@@ -248,7 +248,7 @@ func (d *documentSet) refusal(uri string) string {
 
 // open returns the document named name, reading it through Config.Open the
 // first time it is asked for, by from, and the same answer every later time.
-// A read refused to from alone (BarredError) is no answer of the document's.
+// A read refused to from alone (AccessDeniedError) is no answer of the document's.
 // Opening reaches nothing: a hop that resolves into the document does
 // (resolver.read), so a document read for a reference that a declaration then
 // answers declares nothing.
@@ -266,7 +266,7 @@ func (d *documentSet) open(name, from string) (DocID, error) {
 	if err == nil && IsEmpty(tree) {
 		err = ErrEmptyDocument
 	}
-	if barred := (*BarredError)(nil); errors.As(err, &barred) {
+	if barred := (*AccessDeniedError)(nil); errors.As(err, &barred) {
 		return 0, err
 	}
 	if err != nil {
@@ -274,8 +274,8 @@ func (d *documentSet) open(name, from string) (DocID, error) {
 		return 0, err
 	}
 	id := DocID(len(d.list))
-	docRoot := nodeview.DocumentRoot(tree)
-	view := nodeview.New()
+	docRoot := yamltree.DocumentRoot(tree)
+	view := yamltree.New()
 	opened := &loadedDocument{name: name, root: docRoot, view: view, openapi: writesOpenAPI(view, docRoot)}
 	opened.self, opened.absolute = d.selfOf(opened)
 	d.list = append(d.list, opened)
@@ -320,8 +320,8 @@ func (d *documentSet) takeFresh() []DocID {
 
 // writesOpenAPI reports whether docRoot, a document's, is an OpenAPI Object:
 // one naming its version, which OAS 3.1 §4.3.1 lets a read detect a document by.
-func writesOpenAPI(view *nodeview.View, docRoot *yaml.Node) bool {
-	_, ok := scalarOf(view.ChildByToken(nodeview.Deref(docRoot), "openapi"))
+func writesOpenAPI(view *yamltree.View, docRoot *yaml.Node) bool {
+	_, ok := scalarOf(view.ChildByToken(yamltree.Deref(docRoot), "openapi"))
 	return ok
 }
 
@@ -379,6 +379,6 @@ func (r pointerReading) spelledAs(spelling []byte) pointerReading {
 // schemaShaped reports whether node can be read as a schema: a mapping, or a
 // boolean.
 func schemaShaped(node *yaml.Node) bool {
-	node = nodeview.Deref(node)
+	node = yamltree.Deref(node)
 	return node != nil && (node.Kind == yaml.MappingNode || node.Kind == yaml.ScalarNode && node.Tag == "!!bool")
 }

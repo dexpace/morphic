@@ -124,7 +124,7 @@ func TestAllOf_NonBareNarrowingIsOrderInvariant(t *testing.T) {
 				assert.Equal(t, testCase.kind, doc.Types[property.Type.Target].Kind(), "the narrower declaration's type wins")
 				assert.Empty(t, property.Unmodeled, "nothing is kept")
 				for _, diagnostic := range diags {
-					assert.NotContains(t, []string{diag.ConflictingRedecl, diag.DegradedConstruct}, diagnostic.Code, diagnostic.Message)
+					assert.NotContains(t, []string{diag.ConflictingRedeclaration, diag.DegradedConstruct}, diagnostic.Code, diagnostic.Message)
 				}
 			}
 			assert.Empty(t, cmp.Diff(types[0], types[1],
@@ -496,10 +496,10 @@ func TestAllOf_ATimeIsJudgedByItsGrammar(t *testing.T) {
 		{"a full-time default", `{type: string, default: "12:00:00Z"}`, timed, ir.KindScalar, "12:00:00Z", ""},
 		{"a default with no offset", `{type: string, default: "12:00:00"}`, timed, ir.KindScalar, "", diag.DegradedConstruct},
 		{"a full-time const", timed, `{const: "12:00:00Z"}`, ir.KindLiteral, "", ""},
-		{"a const with no offset", timed, `{const: "12:00:00"}`, "", "", diag.ConflictingRedecl},
-		{"a date-time", timed, "{type: string, format: date-time}", "", "", diag.ConflictingRedecl},
-		{"a local time", timed, "{type: string, format: time-local}", "", "", diag.ConflictingRedecl},
-		{"an enum of no time", timed, "{type: string, enum: [a]}", "", "", diag.ConflictingRedecl},
+		{"a const with no offset", timed, `{const: "12:00:00"}`, "", "", diag.ConflictingRedeclaration},
+		{"a date-time", timed, "{type: string, format: date-time}", "", "", diag.ConflictingRedeclaration},
+		{"a local time", timed, "{type: string, format: time-local}", "", "", diag.ConflictingRedeclaration},
+		{"an enum of no time", timed, "{type: string, enum: [a]}", "", "", diag.ConflictingRedeclaration},
 		{"a full-time const beside detail", "{type: string, format: time, description: d}", `{const: "12:00:00Z"}`,
 			ir.KindLiteral, "", ""},
 	} {
@@ -550,7 +550,7 @@ func TestAllOf_ARedeclarationIsJudgedOnceTheComponentsHaveLowered(t *testing.T) 
 	}{
 		{"enums declared alike", "{type: string, enum: [a, b]}", "{type: string, enum: [a, b]}", false, ir.KindEnum, diag.DegradedConstruct},
 		{"an integer beside a number", "{type: number}", "{type: integer}", false, ir.KindScalar, diag.DegradedConstruct},
-		{"a string against an integer", "{type: string}", "{type: integer}", false, ir.KindScalar, diag.ConflictingRedecl},
+		{"a string against an integer", "{type: string}", "{type: integer}", false, ir.KindScalar, diag.ConflictingRedeclaration},
 		{"enums declared alike as list items", "{type: string, enum: [a, b]}", "{type: string, enum: [a, b]}", true, ir.KindList, diag.DegradedConstruct},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -634,7 +634,7 @@ func TestAllOf_ContainerMembersAreJudgedAsFieldsAre(t *testing.T) {
 		code      string
 		sev       ir.Severity
 	}{
-		{"one list never empty", ", minItems: 1", diag.ConflictingRedecl, ir.SeverityWarning},
+		{"one list never empty", ", minItems: 1", diag.ConflictingRedeclaration, ir.SeverityWarning},
 		{"both lists admitting the empty one", "", diag.DegradedConstruct, ir.SeverityInfo},
 	} {
 		for _, order := range [][2]string{{fmt.Sprintf(stringSchema, testCase.min), number}, {number, fmt.Sprintf(stringSchema, testCase.min)}} {

@@ -6,7 +6,7 @@ package operation
 import (
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
+	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
 	"github.com/dexpace/morphic/compilers/openapi/internal/runtimeexpr"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
 	"github.com/dexpace/morphic/ir"
@@ -15,7 +15,7 @@ import (
 // exchange is the request and response a link reads values from: a response
 // of from, at, in the document w.
 type exchange struct {
-	w    *compileddoc.CompiledDocumentView
+	w    *irindex.Index
 	from *ir.Operation
 	at   responseView
 }
@@ -138,8 +138,8 @@ func (ex exchange) response(expression runtimeexpr.Expression) (ir.LinkValue, *l
 }
 
 // targetParam returns the parameter of operation that a link's parameters key
-// names (compileddoc.ParamIndex.Named), which must name one parameter only.
-func targetParam(compiledDocumentView *compileddoc.CompiledDocumentView, operation *ir.Operation, key string) (ir.ParameterID, *linkFailure) {
+// names (irindex.ParamIndex.Named), which must name one parameter only.
+func targetParam(compiledDocumentView *irindex.Index, operation *ir.Operation, key string) (ir.ParameterID, *linkFailure) {
 	id, matched := compiledDocumentView.Params(operation).Named(key)
 	switch matched {
 	case 1:

@@ -24,16 +24,16 @@ func kept(value string) ir.UnmodeledEntry {
 // kinds and the applies-to reading's, and what a primitive's values are.
 func TestInstanceKinds_ReadEachKindOnce(t *testing.T) {
 	t.Parallel()
-	for kind, want := range map[JSONInstanceKind]typeformat.JSONInstanceKinds{
+	for kind, want := range map[JSONTypeKeyword]typeformat.JSONInstanceKinds{
 		InstanceString: typeformat.InstanceString, InstanceInteger: typeformat.InstanceInteger,
-		InstanceNumber: typeformat.InstanceInteger | typeformat.InstanceNumber, InstanceBoolean: typeformat.InstanceBoolean,
+		InstanceNumber: typeformat.InstanceInteger | typeformat.InstanceFraction, InstanceBoolean: typeformat.InstanceBoolean,
 		InstanceArray: typeformat.InstanceArray, InstanceObject: typeformat.InstanceObject, InstanceNull: typeformat.InstanceNull,
 	} {
 		assert.Equal(t, want, instanceKindsOf(kind), "%d", kind)
 	}
 	for primitiveKind, want := range map[ir.PrimitiveKind]typeformat.JSONInstanceKinds{
 		ir.PrimitiveAny: typeformat.EveryInstanceKind, ir.PrimitiveUUID: typeformat.InstanceString,
-		ir.PrimitiveInt32: typeformat.InstanceInteger, ir.PrimitiveFloat64: typeformat.InstanceInteger | typeformat.InstanceNumber,
+		ir.PrimitiveInt32: typeformat.InstanceInteger, ir.PrimitiveFloat64: typeformat.InstanceInteger | typeformat.InstanceFraction,
 	} {
 		assert.Equal(t, want, primitiveKinds(primitiveKind), "%s", primitiveKind)
 	}
@@ -55,11 +55,11 @@ func TestBoundKinds_ReadsEachBoundByItsKeyword(t *testing.T) {
 		{"no bound set", &ir.Constraints{}, 0},
 		{"a length", &ir.Constraints{MaxLength: new(int64(3))}, typeformat.InstanceString},
 		{"a minimum and an item count", &ir.Constraints{Min: &number, MinItems: new(int64(1))},
-			typeformat.InstanceInteger | typeformat.InstanceNumber | typeformat.InstanceArray},
+			typeformat.InstanceInteger | typeformat.InstanceFraction | typeformat.InstanceArray},
 		{"distinct items", &ir.Constraints{UniqueItems: true}, typeformat.InstanceArray},
 		{"a property count", &ir.Constraints{MaxProperties: new(int64(1))}, typeformat.InstanceObject},
 		{"a precision and a scale", &ir.Constraints{Precision: new(int64(2)), Scale: new(int64(1))},
-			typeformat.InstanceInteger | typeformat.InstanceNumber},
+			typeformat.InstanceInteger | typeformat.InstanceFraction},
 		{"a pattern's message", &ir.Constraints{PatternMessage: "digits"}, typeformat.InstanceString},
 	} {
 		assert.Equal(t, tc.want, boundKinds(tc.constraints), tc.name)
@@ -143,7 +143,7 @@ func TestTypeJudge_ACopyKeepingWhatAnotherDoesNotIsNoCopy(t *testing.T) {
 	judgeAt := stubbed.judgeAt(sitesAt(declaredAt(0)), sitesAt(declaredAt(1)))
 
 	assert.Equal(t, relSame, judgeAt.relate(ref("type/component"), ref("type/apart")))
-	assert.Equal(t, firstTypeIsNarrower, judgeAt.relate(ref("type/component"), ref("type/copy")))
+	assert.Equal(t, relFirstNarrower, judgeAt.relate(ref("type/component"), ref("type/copy")))
 }
 
 // TestFormatIntersectionKind_IntersectsAKindAFormatApplyingToItNarrows pins where an alias
@@ -262,5 +262,5 @@ func TestTypeJudge_TwoUnionsAlikeAreCopies(t *testing.T) {
 	judgeAt := stubbed.judgeAt(sitesAt(declaredAt(0)), sitesAt(declaredAt(1)))
 
 	assert.Equal(t, relSame, judgeAt.relate(ref("type/u0"), ref("type/u1")))
-	assert.Equal(t, firstTypeIsNarrower, judgeAt.relate(ref("type/component"), ref("type/u1")))
+	assert.Equal(t, relFirstNarrower, judgeAt.relate(ref("type/component"), ref("type/u1")))
 }

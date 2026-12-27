@@ -16,10 +16,10 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/dialect"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -40,17 +40,17 @@ type reached struct {
 	limit budget.Limit
 	// tree places a finding about a node of the source (see reachedLocator),
 	// and others one about another document's (see locatorFor).
-	tree   provenance.Tree
-	others Others
+	tree   provenance.NodeLocator
+	others ExternalDocs
 	// dialects gives the rows each schema checked is read with.
-	dialects dialect.SchemaDialectRows
+	dialects dialect.Table
 	// seen holds the objects read as their kind, by the source's own check
 	// and by each check of a target since.
 	seen map[objectKey]bool
 	// reported holds every finding already reported, the source's own included.
 	reported map[ir.DiagnosticKey]bool
 	// formatted holds the pointers of each other document whose keys a check
-	// has read (specrules.CheckFormat), by the document's name.
+	// has read (specrules.CheckMappingSyntax), by the document's name.
 	formatted map[string]map[jsontext.Pointer]bool
 	// judged is what the checks refused, accepted and read as Reference
 	// Objects, and judging the test seam told each object read (Options).
@@ -83,7 +83,7 @@ func (t reachedTarget) inSource() bool { return t.at.Doc == reftable.Source }
 // of the source's check counted, for settle to read the tree by. A cancel
 // before or during the checks returns the context's error, judging nothing.
 func judgeReached(ctx context.Context, sites places, table *reftable.ReferenceTargetTable, doc *soa.OpenAPI, opts Options,
-	self sourceDocument, others Others, dialects dialect.SchemaDialectRows,
+	self sourceDocument, others ExternalDocs, dialects dialect.Table,
 ) ([]ir.Diagnostic, judgment, error) {
 	// The checks copy the source's judgments, and a target costs a walk to its
 	// node, so a cancel builds none of them.
@@ -92,12 +92,12 @@ func judgeReached(ctx context.Context, sites places, table *reftable.ReferenceTa
 	}
 	checks := newReached(doc, opts, self.tree, self.judged)
 	checks.others, checks.dialects = others, dialects
-	view := nodeview.New()
+	view := yamltree.New()
 	written := func(documentPointer reftable.DocumentPointer) *yaml.Node {
 		return writtenIn(view, table, documentPointer)
 	}
-	targets := landingTargets(table.Landings(), written)
-	targets = append(targets, objectTargets(table.ObjectLandings(), written)...)
+	targets := landingTargets(table.ExternalSchemaTargets(), written)
+	targets = append(targets, objectTargets(table.ExternalObjectTargets(), written)...)
 	found := checkReached(ctx, sites, targets, reftable.PositionOrder(table), checks)
 	if checks.cut != nil {
 		// What a cut judging saw is no judgment of the tree, so settle is
@@ -113,7 +113,7 @@ func judgeReached(ctx context.Context, sites places, table *reftable.ReferenceTa
 // One no position reaches, which only a budget cutting the reading leaves, is
 // no target, and nor is one written as no mapping, which no reference resolves
 // to.
-func objectTargets(landings []reftable.ObjectLanding, written func(reftable.DocumentPointer) *yaml.Node) []reachedTarget {
+func objectTargets(landings []reftable.ExternalObjectTarget, written func(reftable.DocumentPointer) *yaml.Node) []reachedTarget {
 	var out []reachedTarget
 	for _, objectLanding := range landings {
 		kind, known := objectKinds[objectLanding.Kind]
@@ -143,7 +143,7 @@ var objectKinds = map[reftable.RefKind]specrules.Kind{
 // schema, such as a number, is one, which the check reports, but a tuple's
 // rest that is no mapping is judged by its own row where the schema writing
 // it is read.
-func landingTargets(landings []reftable.Landing, written func(reftable.DocumentPointer) *yaml.Node) []reachedTarget {
+func landingTargets(landings []reftable.ExternalSchemaTarget, written func(reftable.DocumentPointer) *yaml.Node) []reachedTarget {
 	var out []reachedTarget
 	for _, landing := range landings {
 		node := written(landing.At)
@@ -157,18 +157,18 @@ func landingTargets(landings []reftable.Landing, written func(reftable.DocumentP
 
 // writtenIn returns the node the documents of table write at documentPointer,
 // read through view, and nil where none is there.
-func writtenIn(view *nodeview.View, table *reftable.ReferenceTargetTable, documentPointer reftable.DocumentPointer) *yaml.Node {
+func writtenIn(view *yamltree.View, table *reftable.ReferenceTargetTable, documentPointer reftable.DocumentPointer) *yaml.Node {
 	path, complete := view.DocumentPath(table.Document(documentPointer.Doc).Root, documentPointer.Pointer)
 	if !complete || len(path) == 0 {
 		return nil
 	}
-	return nodeview.Deref(path[len(path)-1])
+	return yamltree.Deref(path[len(path)-1])
 }
 
 // isTupleRest reports whether landing is the `additionalItems` of the tuple its
-// site writes (reftable.Landing), the one landing a schema holds as its own
+// site writes (reftable.ExternalSchemaTarget), the one landing a schema holds as its own
 // field.
-func isTupleRest(landing reftable.Landing) bool {
+func isTupleRest(landing reftable.ExternalSchemaTarget) bool {
 	return landing.At.Doc == landing.Site.Doc && landing.At.Pointer == jsonpointer.Append(landing.Site.Pointer, "additionalItems")
 }
 
@@ -236,10 +236,10 @@ func heldBy(pointer jsontext.Pointer, pointers map[jsontext.Pointer]bool) bool {
 // unbounded. It holds one in the source to the version doc declares, and one in
 // another document to that document's (versionOf). tree is the source's,
 // and judged what the table found in it, none of which is reported again.
-func newReached(doc *soa.OpenAPI, opts Options, tree provenance.Tree, judged judgment) *reached {
+func newReached(doc *soa.OpenAPI, opts Options, tree provenance.NodeLocator, judged judgment) *reached {
 	reported := make(map[ir.DiagnosticKey]bool, len(judged.diags))
 	for _, diagnostic := range judged.diags {
-		reported[specrules.AsPlaced(diagnostic).Key()] = true
+		reported[specrules.StripReadAtSuffix(diagnostic).Key()] = true
 	}
 	seen := make(map[objectKey]bool, len(judged.seen))
 	maps.Copy(seen, judged.seen)
@@ -291,35 +291,35 @@ func (v *reached) checkAll(ctx context.Context, sites places, targets map[object
 	return diags
 }
 
-// check judges reachedTargetValue's object and reports each finding where
+// check judges target's object and reports each finding where
 // locatorFor places it, naming the pointer it was read at where that is
 // elsewhere, as the source's own check does (specrules.Options.ReadAt). One
 // already reported is not reported again, as the source reports a finding once
 // however many references share its node; one about a node of a document no
 // entry lists goes to site, the $ref that reached it.
-func (v *reached) check(ctx context.Context, site ir.Provenance, reachedTargetValue reachedTarget) []ir.Diagnostic {
-	opts := specrules.Options{Start: reachedTargetValue.kind, Budget: v.limit, Locate: v.locatorFor(reachedTargetValue), ReadAt: true, Root: reachedTargetValue.at.Pointer,
-		Rows: v.dialects.At(v.positionOf(reachedTargetValue, reachedTargetValue.at.Pointer)),
-		RootRows: func(at jsontext.Pointer) (specrules.SchemaRules, bool) {
-			return v.dialects.RootAt(v.positionOf(reachedTargetValue, at))
+func (v *reached) check(ctx context.Context, site ir.Provenance, target reachedTarget) []ir.Diagnostic {
+	opts := specrules.Options{Start: target.kind, Budget: v.limit, Locate: v.locatorFor(target), AnnotateReadPointer: true, Root: target.at.Pointer,
+		DefaultSchemaRules: v.dialects.RulesAt(v.positionOf(target, target.at.Pointer)),
+		SchemaRulesAtRoot: func(at jsontext.Pointer) (specrules.SchemaRules, bool) {
+			return v.dialects.RootAt(v.positionOf(target, at))
 		},
-		Seen: v.see,
+		OnObjectVisited: v.see,
 		Skip: func(kind specrules.Kind, node *yaml.Node) bool {
-			return v.seen[objectKey{node: nodeview.Deref(node), kind: kind}]
+			return v.seen[objectKey{node: yamltree.Deref(node), kind: kind}]
 		},
-		Judged: v.judged.note, Shared: true,
+		OnValueValidated: v.judged.note, Shared: true,
 		Referenced: func(_ specrules.Kind, node *yaml.Node) { v.judged.referenced = append(v.judged.referenced, node) },
 	}
-	version := v.versionOf(reachedTargetValue)
-	found := v.checker.Check(ctx, reachedTargetValue.node, version, opts)
-	if !reachedTargetValue.inSource() && v.formatted[reachedTargetValue.doc][reachedTargetValue.at.Pointer] {
-		found = append(found, specrules.CheckFormat(ctx, reachedTargetValue.node, version, formatOptions(opts))...)
+	version := v.versionOf(target)
+	found := v.checker.Check(ctx, target.node, version, opts)
+	if !target.inSource() && v.formatted[target.doc][target.at.Pointer] {
+		found = append(found, specrules.CheckMappingSyntax(ctx, target.node, version, formatOptions(opts))...)
 	}
 	var diags []ir.Diagnostic
 	for _, diagnostic := range found {
-		if key := identity(diagnostic, reachedTargetValue.doc).Key(); !v.reported[key] {
+		if key := identity(diagnostic, target.doc).Key(); !v.reported[key] {
 			v.reported[key] = true
-			diags = append(diags, placeAt(diagnostic, site, reachedTargetValue.doc))
+			diags = append(diags, placeAt(diagnostic, site, target.doc))
 		}
 	}
 	return diags
@@ -327,38 +327,38 @@ func (v *reached) check(ctx context.Context, site ir.Provenance, reachedTargetVa
 
 // see records that a check read node as kind, and tells the test seam.
 func (v *reached) see(kind specrules.Kind, node *yaml.Node) {
-	v.seen[objectKey{node: nodeview.Deref(node), kind: kind}] = true
+	v.seen[objectKey{node: yamltree.Deref(node), kind: kind}] = true
 	if v.judging != nil {
 		v.judging(kind, node)
 	}
 }
 
-// positionOf returns where pointer of the document holding reachedTargetValue's
+// positionOf returns where pointer of the document holding target's
 // object is in the bindings' table.
-func (v *reached) positionOf(reachedTargetValue reachedTarget, pointer jsontext.Pointer) reftable.DocumentPointer {
-	return reftable.DocumentPointer{Doc: reachedTargetValue.at.Doc, Pointer: pointer}
+func (v *reached) positionOf(target reachedTarget, pointer jsontext.Pointer) reftable.DocumentPointer {
+	return reftable.DocumentPointer{Doc: target.at.Doc, Pointer: pointer}
 }
 
-// versionOf returns the version reachedTargetValue's object is held to: that of
-// the document holding it, read at the minor it declares (Other), as locatorFor
+// versionOf returns the version target's object is held to: that of
+// the document holding it, read at the minor it declares (ExternalDoc), as locatorFor
 // places a finding there, and the source's for an object in the source or in a
 // document no entry lists.
-func (v *reached) versionOf(reachedTargetValue reachedTarget) string {
-	if other, listed := v.others.Named(reachedTargetValue.doc); listed && !reachedTargetValue.inSource() {
+func (v *reached) versionOf(target reachedTarget) string {
+	if other, listed := v.others.Named(target.doc); listed && !target.inSource() {
 		return other.version
 	}
 	return v.version
 }
 
-// locatorFor returns where a finding about reachedTargetValue's object is
+// locatorFor returns where a finding about target's object is
 // placed: where the source's tree holds the node it is about; else in the
-// LoadedOpenAPIDocument.Sources entry of the document holding the object, at
+// ir.Document.Sources entry of the document holding the object, at
 // the node's pointer there (GitHub
 // #1030); and, for a document no entry lists, nowhere yet, marked foreign for
 // placeAt to put at the $ref.
-func (v *reached) locatorFor(reachedTargetValue reachedTarget) specrules.Locator {
-	if tree, listed := v.others.tree(reachedTargetValue.doc); listed && !reachedTargetValue.inSource() {
-		return walkedFrom(reachedTargetValue.node, tree.Node)
+func (v *reached) locatorFor(target reachedTarget) specrules.Locator {
+	if tree, listed := v.others.tree(target.doc); listed && !target.inSource() {
+		return walkedFrom(target.node, tree.Node)
 	}
-	return reachedLocator(v.tree, reachedTargetValue.node)
+	return reachedLocator(v.tree, target.node)
 }

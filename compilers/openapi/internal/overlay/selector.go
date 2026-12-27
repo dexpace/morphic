@@ -35,7 +35,7 @@ func readSelector(a action, field, selector string) (jsonpath.Query, []ir.Diagno
 	if hint := hintFor(selector, syntax); hint != "" {
 		reason += "; it " + hint
 	}
-	return jsonpath.Query{}, []ir.Diagnostic{diag.Newf(ir.SeverityError, diag.OverlayInvalid, a.overlay,
+	return jsonpath.Query{}, []ir.Diagnostic{diag.Newf(ir.SeverityError, diag.InvalidOverlay, a.overlay,
 		"%s: %s does not read as an RFC 9535 query at offset %d: %s", a.label(), subject, syntax.Offset, reason)}
 }
 

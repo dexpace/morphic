@@ -391,5 +391,5 @@ merge says nothing about it. These rules are the ways a merge loses one side.
   length. Of two that each pass alone, the one leaving headroom is preferred.
 - **Why.** Two PRs each brought `lowering.Ctx` to 20 methods against a cap of 20, merged clean
   pairwise, and held 21 together (#1191, #1227).
-- **Probe.** `git grep -hE '^func \(c \*?Ctx\) ' <ref> -- 'compilers/openapi/internal/lowering/*.go' | wc -l`
+- **Probe.** `git grep -hE '^func \(c \*?Context\) ' <ref> -- 'compilers/openapi/internal/schemactx/*.go' | wc -l`
   at each head and on the trial merge.

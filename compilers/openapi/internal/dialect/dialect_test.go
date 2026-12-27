@@ -39,7 +39,7 @@ func TestTable_FallsBackFromTheRootToTheDocumentToTheSource(t *testing.T) {
 	b := dialect.NewBuilder(source)
 	b.Document(1, other)
 	b.Root(reftable.DocumentPointer{Doc: 1, Pointer: "/R"}, held, root)
-	table := b.Table()
+	table := b.Build()
 
 	for _, tc := range []struct {
 		at   reftable.DocumentPointer
@@ -52,14 +52,14 @@ func TestTable_FallsBackFromTheRootToTheDocumentToTheSource(t *testing.T) {
 		{reftable.DocumentPointer{Doc: 0, Pointer: "/R"}, source, "the source's own"},
 		{reftable.DocumentPointer{Doc: 2, Pointer: "/R"}, source, "a document the compile did not read"},
 	} {
-		if table.At(tc.at) != tc.want {
+		if table.RulesAt(tc.at) != tc.want {
 			t.Errorf("At(%v), %s: read another document's rows", tc.at, tc.name)
 		}
 	}
-	if table.In(1) != other || table.In(reftable.Source) != source || table.In(2) != source {
+	if table.DocumentDefaultRules(1) != other || table.DocumentDefaultRules(reftable.Source) != source || table.DocumentDefaultRules(2) != source {
 		t.Error("In reads another document's rows than its own, or than the source's")
 	}
-	if table.Of(held.Content[3]) != root || table.Of(&yaml.Node{Kind: yaml.MappingNode}) != source {
+	if table.RulesForNode(held.Content[3]) != root || table.RulesForNode(&yaml.Node{Kind: yaml.MappingNode}) != source {
 		t.Error("Of reads a node another root's rows than the one holding it, or than the source's")
 	}
 	schemaRules, ok := table.RootAt(reftable.DocumentPointer{Doc: 1, Pointer: "/R"})
@@ -67,7 +67,7 @@ func TestTable_FallsBackFromTheRootToTheDocumentToTheSource(t *testing.T) {
 	assert.Equal(t, root, schemaRules)
 	_, ok = table.RootAt(reftable.DocumentPointer{Doc: 1, Pointer: "/R/properties/a"})
 	assert.False(t, ok, "a root above a position is not at it")
-	assert.Equal(t, specrules.SchemaRules{}, dialect.SchemaDialectRows{}.At(reftable.DocumentPointer{}), "the zero Table reads the zero rows")
+	assert.Equal(t, specrules.SchemaRules{}, dialect.Table{}.RulesAt(reftable.DocumentPointer{}), "the zero Table reads the zero rows")
 }
 
 // TestTable_AsksTheSourcesRowsAtNoCost pins the cost of the question the
@@ -75,10 +75,10 @@ func TestTable_FallsBackFromTheRootToTheDocumentToTheSource(t *testing.T) {
 // one by a document's name would parse it as a URL on each miss. It runs
 // alone, since the allocation counts are the process's.
 func TestTable_AsksTheSourcesRowsAtNoCost(t *testing.T) {
-	table := dialect.NewBuilder(rows(t, "3.0.3", "")).Table()
+	table := dialect.NewBuilder(rows(t, "3.0.3", "")).Build()
 	var defines bool
 	allocs := testing.AllocsPerRun(100, func() {
-		defines = table.At(reftable.DocumentPointer{Pointer: "/components/schemas/A"}).Defines("nullable")
+		defines = table.RulesAt(reftable.DocumentPointer{Pointer: "/components/schemas/A"}).Defines("nullable")
 	})
 	assert.True(t, defines)
 	assert.Zero(t, allocs)

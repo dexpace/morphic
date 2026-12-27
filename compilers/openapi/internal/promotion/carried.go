@@ -12,12 +12,12 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// Carried returns own with, for each key promoter reads that own does not hold
+// ScopedExtensions returns own with, for each key promoter reads that own does not hold
 // unscoped, the entry of the first of scopes holding it beneath, keyed
 // unscoped. It returns own itself where no scope adds a key. It reads a valued
 // fact, which the nearest statement settles, the carrier's own first
 // (docs/compilers/openapi.md#extension-promotion).
-func Carried(promoter Promoter, own ir.Unmodeled, scopes ...string) ir.Unmodeled {
+func ScopedExtensions(promoter Promoter, own ir.Unmodeled, scopes ...string) ir.Unmodeled {
 	var picked map[string]carried
 	for key, entry := range own {
 		name, at, ok := carriedName(promoter.keys, key, scopes)
@@ -47,7 +47,7 @@ func Carried(promoter Promoter, own ir.Unmodeled, scopes ...string) ir.Unmodeled
 // Shadowed returns, for each of scopes holding one, the entries own holds
 // beneath it for a key promoter reads that the carrier's own key or a nearer
 // scope states too, keyed unscoped: the statements Carried passes over. A
-// carrier reads each for its findings alone, so a misfit behind a nearer
+// carrier reads each for its findings alone, so a extValueInvalid behind a nearer
 // statement of its key is reported once, at its own key. It returns nil where
 // Carried passes over nothing.
 func Shadowed(promoter Promoter, own ir.Unmodeled, scopes ...string) []ir.Unmodeled {
@@ -85,11 +85,11 @@ func statedNearer(own ir.Unmodeled, key string, nearer []string) bool {
 	return false
 }
 
-// CarrierScopes returns the scopes a parameter or a header keeps the keys of
+// UseSiteScopes returns the scopes a parameter or a header keeps the keys of
 // the objects it carries under, the nearest first: the content entry
 // mediaType names and then that entry's schema, or the schema alone where
 // mediaType is empty, the schema spelling (docs/ir/unmodeled.md#keys).
-func CarrierScopes(mediaType string) []string {
+func UseSiteScopes(mediaType string) []string {
 	if mediaType == "" {
 		return []string{ids.Scope("schema")}
 	}
@@ -160,7 +160,7 @@ func carriedName(keys []string, key string, scopes []string) (string, int, bool)
 func nearer(a, b Referent) Referent {
 	a.Deprecated = a.Deprecated || b.Deprecated
 	a.Redacted = a.Redacted || b.Redacted
-	a.Homes = a.Homes || b.Homes
+	a.HasBaseDeprecation = a.HasBaseDeprecation || b.HasBaseDeprecation
 	farther := deprecationMembers(&b.Members)
 	for i, member := range deprecationMembers(&a.Members) {
 		if *member.field == "" {

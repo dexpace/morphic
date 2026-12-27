@@ -92,14 +92,14 @@ func TestPathItemRefSiblings_CollisionIsLoudAndUseSiteWins(t *testing.T) {
 	require.True(t, ok)
 	assert.JSONEq(t, `"use"`, string(ext.Value))
 	only, ok := getA.Unmodeled["openapi:pathItem/x-refOnly"]
-	require.True(t, ok, "an extension only the referent declares is kept beside the one it cedes")
+	require.True(t, ok, "an extension only the referent declares is kept beside the one it isOverridden")
 	assert.Equal(t, jsontext.Pointer("/paths/~1b/x-refOnly"), only.Provenance.Pointer)
 	bogus, ok := getA.Unmodeled["openapi:pathItem/bogusBoth"]
 	require.True(t, ok)
 	assert.JSONEq(t, `{"responses":{"200":{"description":"USE"}}}`, string(bogus.Value),
 		"an undeclared key is the use site's too, as every other construct is")
 	assert.Equal(t, jsontext.Pointer("/paths/~1a/bogusBoth"), bogus.Provenance.Pointer)
-	assert.False(t, openapitest.HasDiag(diags, diag.UnknownKeyEntryAlreadyClaimed),
+	assert.False(t, openapitest.HasDiag(diags, diag.UnmodeledKeyCollision),
 		"the referent's key is not written, so nothing is left to say it was dropped")
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.PathItemRefCollision, ir.SeverityWarning,
 		"/paths/~1a/parameters/0"), `the parameter "dup" in query is declared here`, "a parameter is named as written")

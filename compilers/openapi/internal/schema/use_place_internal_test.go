@@ -17,7 +17,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
 )
 
 // TestUseDefault_PlacesEachSchemaOfTheChain pins where defaultAt places the
@@ -33,7 +33,7 @@ func TestUseDefault_PlacesEachSchemaOfTheChain(t *testing.T) {
 	assert.False(t, unknown.known, "a schema the bindings do not know is placed nowhere")
 	assert.False(t, unknown.beneath("/allOf/0").known, "nor is an entry beneath it")
 
-	use := Use{FlattenedAllOfEntries: []annotation.FlattenedAllOfEntry{{At: "/v"}}}
+	use := UseSite{FlattenedAllOfEntries: []annotation.FlattenedAllOfEntry{{At: "/v"}}}
 	use.appendFallbackReferent(StandaloneSchema(&oas3.Schema{}), referentPlace{doc: loweringContext.Place(), pointer: "/r", known: true})
 	use.appendFallbackReferent(StandaloneSchema(&oas3.Schema{}), unknown)
 	const carrier = jsontext.Pointer("/p")
@@ -58,12 +58,12 @@ func TestUseOf_ARunTheBindingsDoNotKnowFallsBackToWhatItWrites(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpec("    T: {type: string}\n"))
 	ref := oas3.NewJSONSchemaFromSchema[oas3.Referenceable](&oas3.Schema{Ref: new(references.Reference("#/x"))})
-	var use Use
+	var use UseSite
 	schema, ok := use.appendFallbackChainRun(lowerer.Ctx, lowerer.Ctx.Statements().Of(ref))
 	assert.False(t, ok)
 	assert.Nil(t, schema)
 	require.Len(t, use.Referents, 1)
-	assert.Same(t, ref.GetSchema(), statement.Parsed(use.Referents[0]))
+	assert.Same(t, ref.GetSchema(), schemaast.Parsed(use.Referents[0]))
 }
 
 // TestUseOf_ARunEndingUnresolvedFallsBackToNothing pins appendFallbackChainRun
@@ -75,7 +75,7 @@ func TestUseOf_ARunEndingUnresolvedFallsBackToNothing(t *testing.T) {
 		"    U: {$ref: '#/components/schemas/Missing'}\n"))
 	schemaStatement := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: "/components/schemas/T"})
 	require.NotNil(t, schemaStatement.Ref)
-	var use Use
+	var use UseSite
 	schema, ok := use.appendFallbackChainRun(lowerer.Ctx, schemaStatement)
 	assert.False(t, ok)
 	assert.Nil(t, schema)

@@ -167,7 +167,7 @@ func assertTypeArrayBounds(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 	require.True(t, ok)
 	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveDate), dated.Base.Target, "the string variant takes the date")
 	assert.Equal(t, ir.ReasonUnimplemented, unmodeledEntry(t, dated.Unmodeled, "openapi:minLength").Reason, "and keeps the length verbatim")
-	assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAt(diags, "openapi/unhomed-construct", "/components/schemas/Dated/minLength"))
+	assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAt(diags, "openapi/unmodeled-construct", "/components/schemas/Dated/minLength"))
 
 	untaken := doc.Types[componentID("Untaken")]
 	assert.Equal(t, ir.RawValue("1"), unmodeledEntry(t, untaken.Common().Unmodeled, "openapi:minProperties").Value)

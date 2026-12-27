@@ -18,8 +18,8 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/doctree"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
+	"github.com/dexpace/morphic/compilers/openapi/internal/sourceparse"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/internal/ctxtest"
 )
@@ -35,7 +35,7 @@ func (servedReader) ReadDocument(context.Context, compilers.DocumentRequest) (co
 // loadReferencing loads a source at /r/root.yaml whose component A is a $ref
 // to ref, reading every other document through servedReader, and returns it
 // with the code of each diagnostic the load reported.
-func loadReferencing(t *testing.T, ref string) (*LoadedOpenAPIDocument, []string) {
+func loadReferencing(t *testing.T, ref string) (*Document, []string) {
 	t.Helper()
 	doc, diags, err := Load(t.Context(), 0, compilers.Source{Path: "/r/root.yaml", Data: []byte(
 		"openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\npaths: {}\ncomponents:\n  schemas:\n    A: {$ref: '" + ref + "'}\n",
@@ -51,7 +51,7 @@ func loadReferencing(t *testing.T, ref string) (*LoadedOpenAPIDocument, []string
 
 // TestOthers_NamesADocumentByEverySpellingItIsReadUnder pins how a document a
 // reference reads is found again by the name the binder spells it with, which
-// for a URL is the one spelling it is located by (componentlookup.Locate),
+// for a URL is the one spelling it is located by (docpath.Locate),
 // escaping what the URL's syntax requires. A name no read answered, or one no
 // request could be built from, finds nothing; nor does an index past the list.
 // A space is no URI reference, which validation reports, and the document is
@@ -59,8 +59,8 @@ func loadReferencing(t *testing.T, ref string) (*LoadedOpenAPIDocument, []string
 func TestOthers_NamesADocumentByEverySpellingItIsReadUnder(t *testing.T) {
 	t.Parallel()
 	doc, codes := loadReferencing(t, "http://h/a b.yaml#/X")
-	require.Equal(t, []string{diag.Validation + "/validation-invalid-format"}, codes)
-	others := doc.Others.List()
+	require.Equal(t, []string{diag.Validation + "/invalid-format"}, codes)
+	others := doc.ExternalDocs.List()
 	require.Len(t, others, 1)
 	ext := others[0]
 	assert.Equal(t, 1, ext.Index, "the first entry after the source")
@@ -74,17 +74,17 @@ func TestOthers_NamesADocumentByEverySpellingItIsReadUnder(t *testing.T) {
 		"http://h/c.yaml":     false,
 		"http://h/%zz":        false,
 	} {
-		got, ok := doc.Others.Named(name)
+		got, ok := doc.ExternalDocs.Named(name)
 		assert.Equal(t, want, ok, name)
 		if want {
 			assert.Equal(t, ext, got, name)
 		}
 	}
 	for index, want := range map[int]bool{0: false, 1: true, 2: false} {
-		_, ok := doc.Others.At(index)
+		_, ok := doc.ExternalDocs.At(index)
 		assert.Equal(t, want, ok, "index %d", index)
 	}
-	_, ok := Others{}.At(1)
+	_, ok := ExternalDocs{}.At(1)
 	assert.False(t, ok, "an empty list holds no index")
 }
 
@@ -115,7 +115,7 @@ func TestPointersIn_PlacesANodeInWhicheverTreeHoldsIt(t *testing.T) {
 }
 
 // TestPointersIn_IndexesUnderTheLoadsContext pins that each tree's pointer
-// index is built under the context the load runs under (scan.Pointers).
+// index is built under the context the load runs under (treescan.NewPointerIndex).
 func TestPointersIn_IndexesUnderTheLoadsContext(t *testing.T) {
 	t.Parallel()
 	var tree yaml.Node
@@ -139,7 +139,7 @@ func TestNewOthers_ListsNothingOnceTheContextIsDone(t *testing.T) {
 		data := []byte("A: {type: string, type: integer}\n")
 		root, err := parseTree(t.Context(), data)
 		require.NoError(t, err)
-		read.recordTree(key, doctree.ParsedYAMLDocument{Root: root}, data)
+		read.recordTree(key, sourceparse.ParsedDocument{Root: root}, data)
 	}
 	source := &dialects{spec: specrules.Table(), version: "3.1.0", minor: "3.1"}
 	whole := &ctxtest.Countdown{Context: t.Context(), Left: math.MaxInt}
@@ -186,7 +186,7 @@ func TestLabelOf_IsTheLocationTheSourcesDirectoryReachesADocumentBy(t *testing.T
 }
 
 // TestShownPathOf_NamesADocumentAsTheHandedPathNamesTheSource pins the path
-// LoadedOpenAPIDocument.Sources records for another document: beside the path
+// ir.Document.Sources records for another document: beside the path
 // the caller handed, as relative as it is, where its label is relative, though
 // the references were read against the source's absolute Location, a label
 // climbing out of the handed directory keeping its dot segments, which a link
@@ -217,7 +217,7 @@ func TestShownPathOf_NamesADocumentAsTheHandedPathNamesTheSource(t *testing.T) {
 }
 
 // TestUnreachedKeys_NamesWhatOnlyAPassThatDidNotRemainRead pins what leaves
-// LoadedOpenAPIDocument.Sources: a document the table holds nothing of.
+// ir.Document.Sources: a document the table holds nothing of.
 func TestUnreachedKeys_NamesWhatOnlyAPassThatDidNotRemainRead(t *testing.T) {
 	t.Parallel()
 	docs := map[string]string{
@@ -227,7 +227,7 @@ func TestUnreachedKeys_NamesWhatOnlyAPassThatDidNotRemainRead(t *testing.T) {
 	var root yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte("components:\n  schemas:\n"+
 		"    A: {$ref: 'a.yaml#/$defs/T'}\n    Z: {$ref: 'z.yaml#/S'}\n"), &root))
-	table := reftable.Bind(t.Context(), &root, reftable.Config{Self: "/spec.yaml",
+	table := reftable.Build(t.Context(), &root, reftable.Config{Self: "/spec.yaml",
 		Locate: func(uri, _ string) (string, bool) { return "/" + strings.TrimPrefix(uri, "/"), true },
 		Open: func(name, _ string) (*yaml.Node, error) {
 			var node yaml.Node

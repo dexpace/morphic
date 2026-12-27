@@ -18,8 +18,8 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/detect"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -85,8 +85,8 @@ func TestRecognize_ADeclineNamesTheSourceItWasHanded(t *testing.T) {
 	}{
 		"past the byte budget": {[]byte("openapi: 3.1.0\n"), budget.AtMost(1), diag.BudgetExceeded},
 		"merged past the depth the read expands": {
-			openapitest.RootMergeChain(nodeview.MergeDepthLimit+1, "openapi: 3.1.0", ""), budget.Unbounded(), diag.BudgetExceeded},
-		"declaring a version and unreadable": {[]byte("openapi: 3.1.0\ninfo: [unterminated\n"), budget.Unbounded(), diag.UndecodableSource},
+			openapitest.RootMergeChain(yamltree.MergeDepthLimit+1, "openapi: 3.1.0", ""), budget.Unbounded(), diag.BudgetExceeded},
+		"declaring a version and unreadable": {[]byte("openapi: 3.1.0\ninfo: [unterminated\n"), budget.Unbounded(), diag.ParseError},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -146,7 +146,7 @@ func TestRecognize_Formats(t *testing.T) {
 		// Declares a version and will not parse: this compiler's own source,
 		// broken, which nothing else is in a position to say.
 		{"unparseable yaml", "openapi: 3.1.0\ninfo: [unterminated\n",
-			compilers.SourceFormat{}, false, []string{diag.UndecodableSource}},
+			compilers.SourceFormat{}, false, []string{diag.ParseError}},
 		// Broken on its own version line, so it declares no version to read, and
 		// is declined like any file that does not say what it is. That is the
 		// price of not claiming prose (GitHub #497).
@@ -161,13 +161,13 @@ func TestRecognize_Formats(t *testing.T) {
 		{"a config section that does not parse", "openapi:\n  enabled: true\nserver: [\n",
 			compilers.SourceFormat{}, false, nil},
 		{"unparseable json", `{"openapi": "3.1.0", "info": {`,
-			compilers.SourceFormat{}, false, []string{diag.UndecodableSource}},
+			compilers.SourceFormat{}, false, []string{diag.ParseError}},
 		// A key that is not UTF-8 refuses the whole document, which is what lets
 		// jsonpointer.Append assume every token it escapes is UTF-8.
 		{"undecodable yaml key", "openapi: 3.1.0\ninfo: {}\n\xff: x\n",
-			compilers.SourceFormat{}, false, []string{diag.UndecodableSource}},
+			compilers.SourceFormat{}, false, []string{diag.ParseError}},
 		{"undecodable json key", "{\"openapi\": \"3.1.0\", \"\xff\": 1}",
-			compilers.SourceFormat{}, false, []string{diag.UndecodableSource}},
+			compilers.SourceFormat{}, false, []string{diag.ParseError}},
 		// Broken, and never this compiler's: the key it names is a value, not a
 		// key, so the parse error describes a parser that was wrong to be asked.
 		{"unparseable, key only mentioned", "syntax = \"openapi\";\n{[",
@@ -179,30 +179,30 @@ func TestRecognize_Formats(t *testing.T) {
 		// or silence depending on its length (GitHub #486).
 		{"unparseable, large",
 			padTo("openapi: 3.1.0\ninfo: [unterminated\n", "filler: x\n"),
-			compilers.SourceFormat{}, false, []string{diag.UndecodableSource}},
+			compilers.SourceFormat{}, false, []string{diag.ParseError}},
 		// The key written behind a prefix that does not parse. The scan read past
 		// the prefix to the version and named the format, leaving the compile to
 		// find the document broken; the parse finds it broken here, and the
 		// version declared at column 0 makes it this compiler's to say so.
 		{"key behind an unparseable prefix, large",
 			padTo("bad: [unterminated\n", "filler: x\n") + "openapi: 3.1.0\n",
-			compilers.SourceFormat{}, false, []string{diag.UndecodableSource}},
+			compilers.SourceFormat{}, false, []string{diag.ParseError}},
 		// yaml.v3 refuses a document that follows an explicit end marker without
 		// a `---` of its own, whatever the document's size.
 		{"key after an end-marked empty document",
 			"---\n...\nopenapi: 3.1.0\n",
-			compilers.SourceFormat{}, false, []string{diag.UndecodableSource}},
+			compilers.SourceFormat{}, false, []string{diag.ParseError}},
 		{"key after an end-marked empty document, large",
 			"---\n...\n" + padTo("openapi: 3.1.0\n", "filler: x\n"),
-			compilers.SourceFormat{}, false, []string{diag.UndecodableSource}},
+			compilers.SourceFormat{}, false, []string{diag.ParseError}},
 		{"key behind an unterminated quoted scalar, large",
 			padTo("bad: \"unterminated\n", "filler: x\n") + "openapi: 3.1.0\n",
-			compilers.SourceFormat{}, false, []string{diag.UndecodableSource}},
+			compilers.SourceFormat{}, false, []string{diag.ParseError}},
 		// The same in flow style: the key is one of the root mapping's own
 		// entries, which is what makes a broken document this compiler's.
 		{"key behind an unparseable flow prefix, large",
 			`{"pad":"` + flowPad() + `","bad" 1,"openapi":"3.1.0"}`,
-			compilers.SourceFormat{}, false, []string{diag.UndecodableSource}},
+			compilers.SourceFormat{}, false, []string{diag.ParseError}},
 		// Another format's document, large, naming the word as a key and broken
 		// besides. It opens no mapping of its own, so the key is not its
 		// declaration of itself and this compiler has nothing to say: reporting a
@@ -374,14 +374,14 @@ func TestRecognize_AReadCutShortIsReported(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			src := openapitest.RootMergeChain(nodeview.MergeDepthLimit+1, leaf, "")
+			src := openapitest.RootMergeChain(yamltree.MergeDepthLimit+1, leaf, "")
 			_, diags, ok := recognize(t, string(src))
 
 			assert.False(t, ok)
 			require.Len(t, diags, 1)
 			assert.Equal(t, diag.BudgetExceeded, diags[0].Code)
 			assert.Equal(t, ir.SeverityError, diags[0].Severity, "it is the whole reason the source went unclaimed")
-			assert.Contains(t, diags[0].Message, fmt.Sprint(nodeview.MergeDepthLimit))
+			assert.Contains(t, diags[0].Message, fmt.Sprint(yamltree.MergeDepthLimit))
 		})
 	}
 }

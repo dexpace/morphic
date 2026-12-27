@@ -7,12 +7,12 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
 	"github.com/dexpace/morphic/ir"
 )
 
-// InferWalks fills the Pagination of each GET or QUERY of doc the client sends
+// Infer fills the Pagination of each GET or QUERY of doc the client sends
 // that holds none, where a query parameter names where its walk continues and
 // its success responses say where a page holds its items, and a cursor walk's
 // next cursor (docs/compilers/openapi.md#pagination-policy), marking it
@@ -21,8 +21,8 @@ import (
 // diagnostic. It reads no operation in stated, whose extensions speak of a
 // pagination, nor any while policy is off. compiledDocumentView is the whole
 // document.
-func InferWalks(policy Inference, compiledDocumentView *compileddoc.CompiledDocumentView, stated map[ir.OperationID]bool) []ir.Diagnostic {
-	if !policy.Honours() {
+func Infer(policy Inference, compiledDocumentView *irindex.Index, stated map[ir.OperationID]bool) []ir.Diagnostic {
+	if !policy.Enabled() {
 		return nil
 	}
 	pageReader := newReader(compiledDocumentView)
@@ -124,7 +124,7 @@ func pathTo(segments []ir.PropertyID) *ir.PropertyPath {
 func undecidedAt(operation *ir.Operation, why string) ir.Diagnostic {
 	at := operation.Provenance
 	at.Inferred = ""
-	return diag.Newf(ir.SeverityInfo, diag.UndecidedPagination, at, "no pagination is inferred: %s", why)
+	return diag.Newf(ir.SeverityInfo, diag.AmbiguousPagination, at, "no pagination is inferred: %s", why)
 }
 
 // maxListed bounds how many names a finding lists, so one naming hundreds of

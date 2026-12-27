@@ -124,19 +124,19 @@ func TestLinks_AFindingKeepsTheLinkWhole(t *testing.T) {
 		{"a malformed expression", "src", "{operationId: target, parameters: {path.id: '$request.cookie.c'}}", diag.InvalidLink, "breaks the runtime expression grammar"},
 		{"a response's query", "src", "{operationId: target, parameters: {path.id: '$response.query.q'}}", diag.InvalidLink, "which no response carries"},
 		{"a malformed body", "src", "{operationId: target, requestBody: '$response.body#id'}", diag.InvalidLink, "breaks the runtime expression grammar"},
-		{"another document's operation", "src", "{operationRef: 'other.yaml#/paths/~1x/get'}", diag.UntypedLink, "not one this document declares"},
-		{"an operation mounted twice", "src", "{operationRef: '#/components/pathItems/Twice/get'}", diag.UntypedLink, "mounted 2 times"},
-		{"a request parameter not bound", "src", "{operationId: target, parameters: {path.id: '$request.query.q'}}", diag.UntypedLink, `query parameter "q"`},
-		{"a header the response lacks", "src", "{operationId: target, parameters: {path.id: '$response.header.X-Gone'}}", diag.UntypedLink, `header "X-Gone"`},
-		{"a request body never described", "bare", "{operationId: target, parameters: {path.id: '$request.body'}}", diag.UntypedLink, "request body the document does not describe"},
-		{"a response body never described", "bare", "{operationId: target, parameters: {path.id: '$response.body#/id'}}", diag.UntypedLink, "response body the document does not describe"},
-		{"an array index", "src", "{operationId: target, parameters: {path.id: '$response.body#/list/0/id'}}", diag.UntypedLink, "no chain of members"},
-		{"a map key", "src", "{operationId: target, parameters: {path.id: '$response.body#/map/k'}}", diag.UntypedLink, "no chain of members"},
-		{"a union's member", "src", "{operationId: target, parameters: {path.id: '$response.body#/u/id'}}", diag.UntypedLink, "no chain of members"},
-		{"a member no model declares", "src", "{operationId: target, parameters: {path.id: '$response.body#/gone'}}", diag.UntypedLink, "no chain of members"},
-		{"a template", "src", "{operationId: target, parameters: {path.id: 'item-{$response.body#/id}'}}", diag.UntypedLink, "an expression is substituted into"},
-		{"a template within an object", "src", "{operationId: target, requestBody: {a: 1, b: {c: [x, 'item-{$url}']}, d: '{$method}'}}", diag.UntypedLink, `holding "item-{$url}"`},
-		{"a value under a custom tag", "src", "{operationId: target, parameters: {path.id: !acme thing}}", diag.UntypedLink, "no constant for"},
+		{"another document's operation", "src", "{operationRef: 'other.yaml#/paths/~1x/get'}", diag.UnmodeledLinkExpression, "not one this document declares"},
+		{"an operation mounted twice", "src", "{operationRef: '#/components/pathItems/Twice/get'}", diag.UnmodeledLinkExpression, "mounted 2 times"},
+		{"a request parameter not bound", "src", "{operationId: target, parameters: {path.id: '$request.query.q'}}", diag.UnmodeledLinkExpression, `query parameter "q"`},
+		{"a header the response lacks", "src", "{operationId: target, parameters: {path.id: '$response.header.X-Gone'}}", diag.UnmodeledLinkExpression, `header "X-Gone"`},
+		{"a request body never described", "bare", "{operationId: target, parameters: {path.id: '$request.body'}}", diag.UnmodeledLinkExpression, "request body the document does not describe"},
+		{"a response body never described", "bare", "{operationId: target, parameters: {path.id: '$response.body#/id'}}", diag.UnmodeledLinkExpression, "response body the document does not describe"},
+		{"an array index", "src", "{operationId: target, parameters: {path.id: '$response.body#/list/0/id'}}", diag.UnmodeledLinkExpression, "no chain of members"},
+		{"a map key", "src", "{operationId: target, parameters: {path.id: '$response.body#/map/k'}}", diag.UnmodeledLinkExpression, "no chain of members"},
+		{"a union's member", "src", "{operationId: target, parameters: {path.id: '$response.body#/u/id'}}", diag.UnmodeledLinkExpression, "no chain of members"},
+		{"a member no model declares", "src", "{operationId: target, parameters: {path.id: '$response.body#/gone'}}", diag.UnmodeledLinkExpression, "no chain of members"},
+		{"a template", "src", "{operationId: target, parameters: {path.id: 'item-{$response.body#/id}'}}", diag.UnmodeledLinkExpression, "an expression is substituted into"},
+		{"a template within an object", "src", "{operationId: target, requestBody: {a: 1, b: {c: [x, 'item-{$url}']}, d: '{$method}'}}", diag.UnmodeledLinkExpression, `holding "item-{$url}"`},
+		{"a value under a custom tag", "src", "{operationId: target, parameters: {path.id: !acme thing}}", diag.UnmodeledLinkExpression, "no constant for"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -147,7 +147,7 @@ func TestLinks_AFindingKeepsTheLinkWhole(t *testing.T) {
 			for _, diagnostic := range at {
 				if diagnostic.Code == tc.code {
 					found = append(found, diagnostic.Message)
-					assert.Equal(t, map[string]ir.Severity{diag.InvalidLink: ir.SeverityWarning, diag.UntypedLink: ir.SeverityInfo}[tc.code],
+					assert.Equal(t, map[string]ir.Severity{diag.InvalidLink: ir.SeverityWarning, diag.UnmodeledLinkExpression: ir.SeverityInfo}[tc.code],
 						diagnostic.Severity, "a link kept verbatim fails no compile")
 				}
 			}
@@ -167,7 +167,7 @@ func TestLinks_ResolvedFormsLower(t *testing.T) {
 	doc, diags := parseFull(t, linkSpec("{operationRef: '#/components/pathItems/Once/get'}",
 		"{operationId: target, parameters: {header.X-Up: 'x', query.id: 2}}"))
 	assert.Empty(t, severitiesOf(diags, diag.InvalidLink), "the document's duplicate operationId is its own finding")
-	assert.Empty(t, severitiesOf(diags, diag.UntypedLink))
+	assert.Empty(t, severitiesOf(diags, diag.UnmodeledLinkExpression))
 	src := openapitest.FindOperation(t, doc, "src").Responses[0]
 	require.Len(t, src.Links, 1)
 	assert.Equal(t, openapitest.FindOperation(t, doc, "once").ID, src.Links[0].Operation,
@@ -192,7 +192,7 @@ func TestLinks_EveryValueKindLowers(t *testing.T) {
 			" parameters: {path.id: '$response.body#/id', X-Up: '$response.header.x-H', query.id: '$url'}}",
 		"{operationId: target, parameters: {path.id: '$method', query.id: '$statusCode'}}"))
 	assert.Empty(t, severitiesOf(diags, diag.InvalidLink))
-	assert.Empty(t, severitiesOf(diags, diag.UntypedLink))
+	assert.Empty(t, severitiesOf(diags, diag.UnmodeledLinkExpression))
 	target := openapitest.FindOperation(t, doc, "target")
 	src := openapitest.FindOperation(t, doc, "src")
 
@@ -298,7 +298,7 @@ func TestLinks_AHeaderTwoCasesDeclareIsNeither(t *testing.T) {
 		resp := openapitest.FindOperation(t, doc, "a").Responses[0]
 		assert.Empty(t, resp.Links, "%v: neither header is the one the link reads", order)
 		assert.Contains(t, resp.Unmodeled, "openapi:links/Again", "%v", order)
-		assert.Equal(t, []ir.Severity{ir.SeverityInfo}, severitiesOf(diags, diag.UntypedLink), "%v", order)
+		assert.Equal(t, []ir.Severity{ir.SeverityInfo}, severitiesOf(diags, diag.UnmodeledLinkExpression), "%v", order)
 	}
 }
 
@@ -419,7 +419,7 @@ components:
 			assert.Contains(t, resp.Unmodeled, "openapi:links/Again")
 			var found []string
 			for _, diagnostic := range diags {
-				if diagnostic.Code == diag.UntypedLink {
+				if diagnostic.Code == diag.UnmodeledLinkExpression {
 					found = append(found, diagnostic.Message)
 				}
 			}
@@ -466,7 +466,7 @@ func TestLinks_LowerAlikeInEitherDeclarationOrder(t *testing.T) {
 		})
 		var findings []string
 		for _, diagnostic := range diags {
-			if diagnostic.Code == diag.InvalidLink || diagnostic.Code == diag.UntypedLink {
+			if diagnostic.Code == diag.InvalidLink || diagnostic.Code == diag.UnmodeledLinkExpression {
 				findings = append(findings, diagnostic.Code+" "+string(diagnostic.Provenance.Pointer))
 			}
 		}

@@ -10,7 +10,7 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
 	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
 	"github.com/dexpace/morphic/ir"
@@ -20,7 +20,7 @@ import (
 // type and format beside each other select where the table has a row for them,
 // and conjunctSchema, the conjunct schema writing that format (formatConjunct).
 type scalarForm struct {
-	conjunctSchema *statement.Schema
+	conjunctSchema *schemaast.Schema
 	spelled        string
 	primitive      ir.PrimitiveKind
 	listed         bool
@@ -47,11 +47,11 @@ type admitted struct {
 	values      map[string]kindSet
 	unionedSets []map[string]kindSet
 	forms       []scalarForm
-	items       *statement.Statement
+	items       *schemaast.NormalizedSchema
 	// content is the first schema writing contentEncoding: with forms and
 	// typed/types, what Scalar the conjunction lowers to (settledRoot), which
 	// no union's reading names (branchesRead).
-	content *statement.Schema
+	content *schemaast.Schema
 	kinds   kindSet
 	// types is the kinds written `type` keywords name together, null aside,
 	// when typed is true.

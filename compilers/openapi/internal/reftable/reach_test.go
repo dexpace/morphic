@@ -157,10 +157,10 @@ func TestRecursiveAnchor_TheWalkAsksNoMoreOnceRefused(t *testing.T) {
 		"names two documents declare": {spec: names, cfg: withDocuments(map[string]string{"other.yaml": other})},
 	} {
 		whole := &ctxtest.Countdown{Context: t.Context(), Left: 1 << 30}
-		reftable.Bind(whole, openapitest.YAMLDocument(t, c.spec), c.cfg)
+		reftable.Build(whole, openapitest.YAMLDocument(t, c.spec), c.cfg)
 		for left := range whole.Calls {
 			ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
-			reftable.Bind(ctx, openapitest.YAMLDocument(t, c.spec), c.cfg)
+			reftable.Build(ctx, openapitest.YAMLDocument(t, c.spec), c.cfg)
 			require.Equal(t, left+1, ctx.Calls, "%s, ask %d: asked on after the refusal", name, left+1)
 		}
 	}
@@ -233,7 +233,7 @@ func TestTable_TheWalksOfManyNamesAllocateWhatOneWalkDoes(t *testing.T) {
 			src := openapitest.YAMLDocument(t, spec)
 			runtime.ReadMemStats(&stats)
 			before := stats.TotalAlloc
-			table := reftable.Bind(t.Context(), src, cfg)
+			table := reftable.Build(t.Context(), src, cfg)
 			runtime.ReadMemStats(&stats)
 			require.False(t, table.Exhausted(), "n=%d", count)
 			least = min(least, stats.TotalAlloc-before)
@@ -259,7 +259,7 @@ func TestTable_ANameTheBudgetCutsTheWalkOfIsNotKnown(t *testing.T) {
 		cut.Limit = budget.AtMost(limit)
 		table := bound(t, spec, cut)
 		require.True(t, table.Exhausted(), "limit %d", limit)
-		for id := range reftable.DocID(table.Documents()) {
+		for id := range reftable.DocID(table.DocumentCount()) {
 			for _, name := range []string{"n0", "n1", "n2"} {
 				assert.False(t, table.DynamicAnchor(id, name).Complete, "limit %d: %d %s", limit, id, name)
 			}
@@ -316,6 +316,6 @@ func TestBind_AReferenceToADynamicRefThatReadsAsARefEndsWhereItEnds(t *testing.T
 
 	// A truly dynamic reference is no entry.
 	dyn := bound(t, head+"components:\n  schemas:\n    Pet: {$dynamicAnchor: pet}\n    D: {$dynamicRef: '#pet'}\n", self)
-	_, ok := dyn.ReferenceSiteAt(documentPointerAt("/components/schemas/D"))
+	_, ok := dyn.SchemaRefAt(documentPointerAt("/components/schemas/D"))
 	assert.False(t, ok, "a reference naming a dynamic anchor is dynamic")
 }

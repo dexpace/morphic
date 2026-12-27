@@ -86,7 +86,7 @@ func (r documentsReader) ReadDocument(_ context.Context, req compilers.DocumentR
 // what the load phase hands the lowering of the dialects the documents name:
 // the rows of each schema resource root that names one, for every node it
 // holds, a document of schemas named at its root included, and an
-// openapi/unread-dialect warning at each `$schema` and jsonSchemaDialect
+// openapi/unsupported-schema-dialect warning at each `$schema` and jsonSchemaDialect
 // naming one the table has no rows for, in whichever document writes it. A
 // schema below none, or below one whose `$schema` names no dialect, reads no
 // rows of its own.
@@ -111,12 +111,12 @@ func TestReadDialects_GovernsWhatEachRootHoldsAndWarnsOfWhatItCannotRead(t *test
 
 	var unread []ir.Provenance
 	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.UnreadDialect {
+		if diagnostic.Code == diag.UnsupportedSchemaDialect {
 			assert.Equal(t, ir.SeverityWarning, diagnostic.Severity)
 			unread = append(unread, ir.Provenance{Source: diagnostic.Provenance.Source, Pointer: diagnostic.Provenance.Pointer})
 		}
 	}
-	other, ok := doc.Others.Named("/r/o.yaml")
+	other, ok := doc.ExternalDocs.Named("/r/o.yaml")
 	require.True(t, ok)
 	assert.ElementsMatch(t, []ir.Provenance{
 		{Source: 0, Pointer: "/jsonSchemaDialect"},
@@ -133,29 +133,29 @@ func TestReadDialects_GovernsWhatEachRootHoldsAndWarnsOfWhatItCannotRead(t *test
 		return s.GetRootNode()
 	}
 	governed := func(node *yaml.Node) bool {
-		return doc.Dialects.Of(node).Takes("exclusiveMinimum", specrules.Boolean)
+		return doc.Dialects.RulesForNode(node).Takes("exclusiveMinimum", specrules.Boolean)
 	}
 	assert.True(t, governed(node("T")))
 	assert.True(t, governed(node("T", "a")), "a subschema reads its root's")
-	assert.Equal(t, doc.Rows.Schema, doc.Dialects.Of(node("V")), "a schema below no root naming one reads its document's")
-	assert.Equal(t, doc.Rows.Schema, doc.Dialects.Of(node("R")), "a $schema naming no dialect chooses none")
+	assert.Equal(t, doc.RuleSet.Schema, doc.Dialects.RulesForNode(node("V")), "a schema below no root naming one reads its document's")
+	assert.Equal(t, doc.RuleSet.Schema, doc.Dialects.RulesForNode(node("R")), "a $schema naming no dialect chooses none")
 	_, root := doc.Dialects.RootAt(reftable.DocumentPointer{Doc: reftable.Source, Pointer: "/components/schemas/U"})
 	assert.True(t, root, "U names a dialect, if one it cannot read")
-	assert.True(t, doc.Dialects.Of(node("U")).Takes("exclusiveMinimum", specrules.Number),
+	assert.True(t, doc.Dialects.RulesForNode(node("U")).Takes("exclusiveMinimum", specrules.Number),
 		"a dialect it cannot read reads as the minor's own")
 
 	table := doc.Bindings.Table()
 	var defs reftable.DocID
-	for id := range reftable.DocID(table.Documents()) {
+	for id := range reftable.DocID(table.DocumentCount()) {
 		if strings.HasSuffix(table.Document(id).Name, "defs.json") {
 			defs = id
 		}
 	}
 	require.NotZero(t, defs)
-	e := doc.Bindings.At(reftable.DocumentPointer{Doc: defs, Pointer: jsontext.Pointer("/definitions/E")})
+	e := doc.Bindings.SchemaAt(reftable.DocumentPointer{Doc: defs, Pointer: jsontext.Pointer("/definitions/E")})
 	require.NotNil(t, e)
 	assert.True(t, governed(e.GetSchema().GetRootNode()), "a document of schemas names its dialect at its root")
-	assert.True(t, other.Rows.Schema.Takes("exclusiveMinimum", specrules.Number), "o.yaml's own dialect is unread")
+	assert.True(t, other.RuleSet.Schema.Takes("exclusiveMinimum", specrules.Number), "o.yaml's own dialect is unread")
 }
 
 // TestReadDialects_GivesAnotherDocumentsOwnRowsToWhatNoRootHolds pins that a
@@ -184,10 +184,10 @@ func TestReadDialects_GivesAnotherDocumentsOwnRowsToWhatNoRootHolds(t *testing.T
 
 	table := doc.Bindings.Table()
 	node := func(name, file string) *yaml.Node {
-		for id := range reftable.DocID(table.Documents()) {
+		for id := range reftable.DocID(table.DocumentCount()) {
 			if strings.HasSuffix(table.Document(id).Name, file) {
 				at := jsonpointer.Append(jsontext.Pointer("/components/schemas"), name)
-				s := doc.Bindings.At(reftable.DocumentPointer{Doc: id, Pointer: at})
+				s := doc.Bindings.SchemaAt(reftable.DocumentPointer{Doc: id, Pointer: at})
 				require.NotNil(t, s, name)
 				return s.GetSchema().GetRootNode()
 			}
@@ -195,10 +195,10 @@ func TestReadDialects_GivesAnotherDocumentsOwnRowsToWhatNoRootHolds(t *testing.T
 		require.FailNow(t, "no document", file)
 		return nil
 	}
-	assert.True(t, doc.Dialects.Of(node("A", "a.yaml")).Takes("exclusiveMinimum", specrules.Boolean),
+	assert.True(t, doc.Dialects.RulesForNode(node("A", "a.yaml")).Takes("exclusiveMinimum", specrules.Boolean),
 		"a.yaml's rows are not the source's")
-	assert.True(t, doc.Dialects.Of(node("N", "a.yaml")).Takes("exclusiveMinimum", specrules.Number), "a root keeps its own")
-	assert.Equal(t, doc.Rows.Schema, doc.Dialects.Of(node("B", "b.yaml")), "b.yaml's rows are the source's")
+	assert.True(t, doc.Dialects.RulesForNode(node("N", "a.yaml")).Takes("exclusiveMinimum", specrules.Number), "a root keeps its own")
+	assert.Equal(t, doc.RuleSet.Schema, doc.Dialects.RulesForNode(node("B", "b.yaml")), "b.yaml's rows are the source's")
 }
 
 // customServed answers every request with a document of schemas naming a
@@ -211,8 +211,8 @@ func (customServed) ReadDocument(context.Context, compilers.DocumentRequest) (co
 }
 
 // TestReadDialects_WarnsOfADocumentReadUnderTwoNamesOnce pins that a document
-// two references spell two ways, one LoadedOpenAPIDocument.Sources entry and
-// one name to the binder (componentlookup.Locate), is warned of once: its
+// two references spell two ways, one ir.Document.Sources entry and
+// one name to the binder (docpath.Locate), is warned of once: its
 // `$schema` is one finding, whichever spelling reached it.
 func TestReadDialects_WarnsOfADocumentReadUnderTwoNamesOnce(t *testing.T) {
 	t.Parallel()
@@ -221,11 +221,11 @@ func TestReadDialects_WarnsOfADocumentReadUnderTwoNamesOnce(t *testing.T) {
 			"    A: {$ref: 'http://h/a b.yaml#/X'}\n    B: {$ref: 'http://h/a%20b.yaml#/X'}\n",
 	)}, Options{Reader: customServed{}})
 	require.NoError(t, err)
-	require.Equal(t, 2, doc.Bindings.Table().Documents(), "the binder reads one name")
-	require.Len(t, doc.Others.List(), 1, "sanity: of one document")
+	require.Equal(t, 2, doc.Bindings.Table().DocumentCount(), "the binder reads one name")
+	require.Len(t, doc.ExternalDocs.List(), 1, "sanity: of one document")
 	var unread []ir.Diagnostic
 	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.UnreadDialect {
+		if diagnostic.Code == diag.UnsupportedSchemaDialect {
 			unread = append(unread, diagnostic)
 		}
 	}
@@ -235,7 +235,7 @@ func TestReadDialects_WarnsOfADocumentReadUnderTwoNamesOnce(t *testing.T) {
 
 // TestReadDialects_ReadsNothingOfADocumentNoSourceEntryHolds pins that a
 // document only a pass that did not remain read, which
-// LoadedOpenAPIDocument.Sources leaves out, draws no warning: its `$schema`
+// ir.Document.Sources leaves out, draws no warning: its `$schema`
 // governs nothing the result holds, and no entry would place the finding.
 func TestReadDialects_ReadsNothingOfADocumentNoSourceEntryHolds(t *testing.T) {
 	t.Parallel()
@@ -250,12 +250,12 @@ func TestReadDialects_ReadsNothingOfADocumentNoSourceEntryHolds(t *testing.T) {
 	require.NoError(t, err)
 	table := doc.Bindings.Table()
 	unreached := false
-	for id := range reftable.DocID(table.Documents()) {
+	for id := range reftable.DocID(table.DocumentCount()) {
 		referencedDocument := table.Document(id)
 		unreached = unreached || referencedDocument.Unreached && len(referencedDocument.Dialects) == 1
 	}
 	require.True(t, unreached, "sanity: a.yaml is read, named, and left out")
-	assert.False(t, openapitest.HasDiag(diags, diag.UnreadDialect))
+	assert.False(t, openapitest.HasDiag(diags, diag.UnsupportedSchemaDialect))
 }
 
 // TestReadDialects_ANestedRootGovernsItsOwnTree pins that a resource an $id
@@ -274,7 +274,7 @@ func TestReadDialects_ANestedRootGovernsItsOwnTree(t *testing.T) {
 	tSchema := doc.Doc.Components.GetSchemas().GetOrZero("T").GetSchema()
 	a := tSchema.GetProperties().GetOrZero("a").GetSchema()
 	boolean := func(s interface{ GetRootNode() *yaml.Node }) bool {
-		return doc.Dialects.Of(s.GetRootNode()).Takes("exclusiveMinimum", specrules.Boolean)
+		return doc.Dialects.RulesForNode(s.GetRootNode()).Takes("exclusiveMinimum", specrules.Boolean)
 	}
 	assert.True(t, boolean(a), "the embedded root reads its own")
 	assert.True(t, boolean(a.GetProperties().GetOrZero("x").GetSchema()), "and what it holds")
@@ -297,16 +297,16 @@ func TestLoad_TheSourceSharesItsRowsWithADocumentOfItsMinor(t *testing.T) {
 	doc, _ := loadExternal(t, dir, "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\npaths: {}\ncomponents:\n"+
 		"  schemas:\n    A: {$ref: 'same.yaml#/components/schemas/S'}\n    B: {$ref: 'other.yaml#/components/schemas/S'}\n",
 		Options{})
-	rows := map[string]Rows{}
-	for _, other := range doc.Others.List() {
-		rows[other.Label] = other.Rows
+	rows := map[string]RuleSet{}
+	for _, other := range doc.ExternalDocs.List() {
+		rows[other.Label] = other.RuleSet
 	}
 	require.Len(t, rows, 2, "both documents are read")
-	if rows["same.yaml"] != doc.Rows {
+	if rows["same.yaml"] != doc.RuleSet {
 		t.Error("the source's rows were built apart from those of a document of its minor")
 	}
 	assert.True(t, rows["other.yaml"].Schema.Defines("nullable"))
-	assert.False(t, doc.Rows.Schema.Defines("nullable"))
+	assert.False(t, doc.RuleSet.Schema.Defines("nullable"))
 }
 
 // TestLoad_TheSourcesRowsAreThoseOfItsJSONSchemaDialect pins that the rows the
@@ -324,16 +324,16 @@ func TestLoad_TheSourcesRowsAreThoseOfItsJSONSchemaDialect(t *testing.T) {
 	doc, _ := loadExternal(t, dir, "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\n"+named+"paths: {}\n"+
 		"components:\n  schemas:\n    A: {$ref: 'named.yaml#/components/schemas/S'}\n"+
 		"    B: {$ref: 'none.yaml#/components/schemas/S'}\n", Options{})
-	rows := map[string]Rows{}
-	for _, other := range doc.Others.List() {
-		rows[other.Label] = other.Rows
+	rows := map[string]RuleSet{}
+	for _, other := range doc.ExternalDocs.List() {
+		rows[other.Label] = other.RuleSet
 	}
 	require.Len(t, rows, 2, "both documents are read")
-	assert.True(t, doc.Rows.Schema.Takes("exclusiveMinimum", specrules.Boolean), "the source's rows are draft 4's")
-	if rows["named.yaml"] != doc.Rows {
+	assert.True(t, doc.RuleSet.Schema.Takes("exclusiveMinimum", specrules.Boolean), "the source's rows are draft 4's")
+	if rows["named.yaml"] != doc.RuleSet {
 		t.Error("the source's rows were built apart from those of a document naming its dialect")
 	}
-	if rows["none.yaml"] == doc.Rows {
+	if rows["none.yaml"] == doc.RuleSet {
 		t.Error("a document naming no dialect shares the rows of the source's")
 	}
 }

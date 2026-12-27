@@ -38,7 +38,7 @@ var callShapeBaseline = map[string]map[string]int{
 		// among them as it resolves a compiler's options: a designed seam.
 		"compilers/openapi": 6,
 	},
-	"compilers/compile": {
+	"compilers/compilerkit": {
 		// The settlement queue runs what a lowering deferred, once the registry
 		// is whole and in order (#898), as operation's form parts and item
 		// defaults and its stream elements are, and
@@ -64,8 +64,8 @@ var callShapeBaseline = map[string]map[string]int{
 		"engine":           2,
 		"engine/docloader": 6,
 	},
-	"compilers/openapi/internal/lowering": {
-		// ReadOncePerRun and Settled each call the function they are handed
+	"compilers/openapi/internal/schemactx": {
+		// Memoize and FixupStore each call the function they are handed
 		// before they return: immediate callbacks. operation's are a union's
 		// file reading, the store of what parts read of unions, and the store
 		// of the run's memo of its alias chains.
@@ -74,8 +74,8 @@ var callShapeBaseline = map[string]map[string]int{
 	},
 	"compilers/openapi/internal/merge": {
 		// What a fold asks the walk that declared the field, through
-		// merge.FieldDeclarationContext: IsComposedOf three times, DeclarationsAdmitAlike three
-		// times, and Mint, Admits, NodesAdmitAlike, AnnotationsCarried, Interned,
+		// merge.FieldDeclarationContext: IsComposedOf three times, DeclarationsEquivalent three
+		// times, and SynthesizeType, InstanceTypeAcceptance, TypesEquivalent, CompareTypeAnnotations, Interned,
 		// InDiscriminatorHierarchy and Primitive, which interns the primitive a
 		// format meets a kind at, once each.
 		// merge.DeclarationConstructRenderer, a lazy render of a declaration
@@ -83,14 +83,14 @@ var callShapeBaseline = map[string]map[string]int{
 		// immediate callback. Each is a designed seam (GitHub #1478).
 		"compilers/openapi/internal/schema": 15,
 	},
-	"compilers/openapi/internal/nodeview": {
+	"compilers/openapi/internal/yamltree": {
 		// What nodeview.Walk calls as it visits and leaves a node: traversal
 		// callbacks.
-		"compilers/openapi/internal/doctree":         1,
-		"compilers/openapi/internal/load":            3,
-		"compilers/openapi/internal/specrules":       3,
-		"compilers/openapi/internal/overlay":         3,
-		"compilers/openapi/internal/sourcetreestats": 2,
+		"compilers/openapi/internal/sourceparse": 1,
+		"compilers/openapi/internal/load":        3,
+		"compilers/openapi/internal/specrules":   3,
+		"compilers/openapi/internal/overlay":     3,
+		"compilers/openapi/internal/treescan":    2,
 	},
 	"compilers/openapi/internal/specrules": {
 		// specrules.Options' Locate, Seen, Skip, Judged, Referenced, RootRows
@@ -110,14 +110,19 @@ var callShapeBaseline = map[string]map[string]int{
 		// provenance.Tree's Pointers, a node's pointer in the tree it places, read
 		// off an index built on the first node asked about, under the context of
 		// the load reading the tree: a lazily built index.
-		"compilers/openapi/internal/load": 1,
-		"compilers/openapi/internal/scan": 1,
+		"compilers/openapi/internal/load":     1,
+		"compilers/openapi/internal/treescan": 1,
 	},
-	"compilers/openapi/internal/componentlookup": {
-		// DirectoryLocator, through which Places asks the reader where a
+	"compilers/openapi/internal/docpath": {
+		// DirectoryLocator, through which FileResolver asks the reader where a
 		// directory lies: I/O at a designed seam, as DocumentReader is load's.
 		"engine":           1,
 		"engine/docloader": 2,
+	},
+	"compilers/openapi/internal/unmodeled": {
+		// TakeString calls the valid predicate annotation hands it before it
+		// returns: an immediate callback.
+		"compilers/openapi/internal/annotation": 1,
 	},
 	"compilers/openapi/internal/schema": {
 		// LowerComponentSchemas ranges over the statements of the component
@@ -163,19 +168,19 @@ var callShapeBaseline = map[string]map[string]int{
 		// designed seams (GitHub #1478). And the fold's
 		// ir.FormatChecker, which the reader asks what ir cannot read:
 		// an immediate callback (GitHub #2208).
-		"compilers/openapi":                     2,
-		"compilers/openapi/internal/convention": 2,
-		"compilers/openapi/internal/merge":      10,
-		"compilers/openapi/internal/operation":  2,
-		"compilers/openapi/internal/promotion":  1,
-		"compilers/openapi/internal/schema":     3,
-		"emitters/plan":                         1,
-		"engine/report":                         1,
-		"internal/census":                       1,
-		"internal/harness":                      1,
-		"ir/irfacts":                            4,
-		"ir/irverify":                           3,
-		"passes":                                20,
+		"compilers/openapi":                          2,
+		"compilers/openapi/internal/httpconventions": 2,
+		"compilers/openapi/internal/merge":           10,
+		"compilers/openapi/internal/operation":       2,
+		"compilers/openapi/internal/promotion":       1,
+		"compilers/openapi/internal/schema":          3,
+		"emitters/plan":                              1,
+		"engine/report":                              1,
+		"internal/census":                            1,
+		"internal/harness":                           1,
+		"ir/irfacts":                                 4,
+		"ir/irverify":                                3,
+		"passes":                                     20,
 	},
 }
 

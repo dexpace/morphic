@@ -41,14 +41,14 @@ func DeclaredAt(propertyDecl ir.PropertyDecl) Declared {
 	return Declared{PropertyDecl: propertyDecl, TypeAt: []ir.Provenance{propertyDecl.Property.Provenance}}
 }
 
-// Settle folds each member of the model more than one declaration decides,
+// Reconcile folds each member of the model more than one declaration decides,
 // its own and those its entries bring
 // (docs/compilers/openapi.md#allof-redeclared-property), in the order the walk
 // met them, so a $ref and the schema it names written inline fold alike, but
 // for a tie the entry settled. tables holds the RedeclaredWireNameTable of each
 // type the model composes, settled first, and shared the names more than one
 // model declares. It returns the model's RedeclaredWireNameTable.
-func (declarations *ModelPropertyDeclarations) Settle(merger Merger, tables map[ir.TypeID]RedeclaredWireNameTable, shared map[string]bool) ([]ir.Diagnostic, RedeclaredWireNameTable) {
+func (declarations *ModelPropertyDeclarations) Reconcile(merger Merger, tables map[ir.TypeID]RedeclaredWireNameTable, shared map[string]bool) ([]ir.Diagnostic, RedeclaredWireNameTable) {
 	entryDeclarations, inherited := declarations.entryDeclarations(merger, tables)
 	diags := make([]ir.Diagnostic, 0, len(declarations.byWire))
 	for _, memberField := range slices.SortedFunc(maps.Values(declarations.byWire), func(first, second *field) int { return cmp.Compare(first.pos, second.pos) }) {
@@ -260,7 +260,7 @@ func heldTypes(typeDef ir.TypeDef) []ir.TypeID {
 // composed, a field's composition or a distributed variant, since the schema
 // written at its pointer may settle a member of that name too. No schema is
 // written at an allOf, so neither path is a declaration's.
-func composedMember(documentIDNamespace ids.DocumentIDNamespace, model *ir.Model, wire string) jsontext.Pointer {
+func composedMember(documentIDNamespace ids.DocNamespace, model *ir.Model, wire string) jsontext.Pointer {
 	return settledAt(model, wire, documentIDNamespace.ComposedType(model.Provenance.Pointer) == model.ID)
 }
 
@@ -295,7 +295,7 @@ func isFromEntry(decl declaration) bool { return decl.via != nil }
 // node of its own (carriedApart).
 func (declarations *ModelPropertyDeclarations) heldAlone(merger Merger, declared ir.Property) bool {
 	model, at := declarations.model.Provenance.Pointer, declared.Provenance
-	return model.Contains(at.Pointer) && !carriedApart(merger.Walk, at, model)
+	return model.Contains(at.Pointer) && !carriedApart(merger.Context, at, model)
 }
 
 // propertySlot locates where a settled property lands on a model: at index
@@ -360,7 +360,7 @@ func (declarations *ModelPropertyDeclarations) entryDeclarations(merger Merger, 
 			}
 		}
 	}
-	return resolveWireCandidates(merger.Walk, parts, byWire)
+	return resolveWireCandidates(merger.Context, parts, byWire)
 }
 
 // resolveWireCandidates resolves byWire across parts in sorted wire-name order,
@@ -432,11 +432,11 @@ func (declarations *ModelPropertyDeclarations) parts() []composedEntry {
 	return out
 }
 
-// TakenOutside returns the declaration of member a flattening takes but those of
+// InheritedPropertyDecl returns the declaration of member a flattening takes but those of
 // from: a composition on a cycle reaches from in turn, whose declarations from
 // holds already, so the one taken before them is used instead. It is false where
 // every declaration is from's.
-func TakenOutside(member ir.FlatProperty, from ir.TypeID) (ir.PropertyDecl, bool) {
+func InheritedPropertyDecl(member ir.FlatProperty, from ir.TypeID) (ir.PropertyDecl, bool) {
 	if member.Owner != from {
 		return member.PropertyDecl, true
 	}

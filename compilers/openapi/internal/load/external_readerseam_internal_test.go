@@ -18,7 +18,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // fakeReader answers every request with the bytes and error it holds, and
@@ -109,7 +109,7 @@ func TestExternal_ReadFailureMapsTheReadersSentinels(t *testing.T) {
 		outside  = `external document %s refused: it lies outside the source's directory "/srv/specs", ` +
 			"which a read leaves only when external references are allowed"
 		network = "external document %s refused: it is on the network, " +
-			"which a read reaches only when external references are allowed; a locate option maps its URL to a location"
+			"which a read reaches only when external references are allowed; a ref-map option maps its URL to a location"
 	)
 	const url = "http://host/a.yaml"
 	tests := []struct {
@@ -121,10 +121,10 @@ func TestExternal_ReadFailureMapsTheReadersSentinels(t *testing.T) {
 		{"too large", "k", compilers.ErrDocumentTooLarge, fmt.Sprintf(tooLarge, "k")},
 		{"too large, wrapped", "k", fmt.Errorf("read k: %w of 16 bytes", compilers.ErrDocumentTooLarge), fmt.Sprintf(tooLarge, "k")},
 		{"too large, a URL", url, compilers.ErrDocumentTooLarge, fmt.Sprintf(tooLarge, url)},
-		{"a path outside", "k", compilers.ErrOutsideWithin, fmt.Sprintf(outside, "k")},
-		{"a path outside, wrapped", "k", fmt.Errorf("read k: %w %q", compilers.ErrOutsideWithin, "/srv/specs"), fmt.Sprintf(outside, "k")},
-		{"a URL outside", url, compilers.ErrOutsideWithin, fmt.Sprintf(network, url)},
-		{"a URL outside, wrapped", url, fmt.Errorf("read %s: %w", url, compilers.ErrOutsideWithin), fmt.Sprintf(network, url)},
+		{"a path outside", "k", compilers.ErrOutsideRootDir, fmt.Sprintf(outside, "k")},
+		{"a path outside, wrapped", "k", fmt.Errorf("read k: %w %q", compilers.ErrOutsideRootDir, "/srv/specs"), fmt.Sprintf(outside, "k")},
+		{"a URL outside", url, compilers.ErrOutsideRootDir, fmt.Sprintf(network, url)},
+		{"a URL outside, wrapped", url, fmt.Errorf("read %s: %w", url, compilers.ErrOutsideRootDir), fmt.Sprintf(network, url)},
 		{"another failure", "k", errors.New("the disk is on fire"), ""},
 		{"a missing file", "k", fmt.Errorf("read k: %w", fs.ErrNotExist), ""},
 		{"another failure at a URL", url, errors.New("the network is on fire"), ""},
@@ -132,10 +132,10 @@ func TestExternal_ReadFailureMapsTheReadersSentinels(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			opts := Options{Within: "/srv/specs", MaxSourceBytes: budget.AtMost(16)}
+			opts := Options{RootDir: "/srv/specs", MaxSourceBytes: budget.AtMost(16)}
 			ext := externalOver(opts, &fakeReader{err: tc.err})
 
-			got := ext.fetch(t.Context(), tc.key, tc.key, tc.key, compilers.SpaceUnstated).err
+			got := ext.fetch(t.Context(), tc.key, tc.key, tc.key, compilers.AddressSpaceUnspecified).err
 
 			require.Error(t, got)
 			if tc.want == "" {
@@ -175,7 +175,7 @@ func TestExternal_FetchRefusesBytesPastTheBudgetAReaderReturned(t *testing.T) {
 			require.Len(t, body, tc.size)
 			ext := externalOver(Options{MaxSourceBytes: tc.limit}, &fakeReader{data: body})
 
-			got := ext.fetch(t.Context(), "k", "k", "k", compilers.SpaceUnstated)
+			got := ext.fetch(t.Context(), "k", "k", "k", compilers.AddressSpaceUnspecified)
 
 			_, cached := ext.read.preparedFor("k")
 			if tc.refuse {
@@ -206,7 +206,7 @@ func TestExternal_ReadsAskTheReaderForTheCompilesBounds(t *testing.T) {
 	}
 	doors := []door{
 		{"fetch", func(ctx context.Context, ext *external) {
-			ext.fetch(ctx, "k", "k", "dir/./a.yaml", compilers.SpaceUnstated)
+			ext.fetch(ctx, "k", "k", "dir/./a.yaml", compilers.AddressSpaceUnspecified)
 		}, "dir/./a.yaml"},
 		{"a file", func(ctx context.Context, ext *external) { _, _ = ext.document(ctx, "dir/../b/./a.yaml", "spec.yaml") }, "b/a.yaml"},
 		{"a URL", func(ctx context.Context, ext *external) {
@@ -219,11 +219,11 @@ func TestExternal_ReadsAskTheReaderForTheCompilesBounds(t *testing.T) {
 				t.Parallel()
 				ctx := context.WithValue(t.Context(), ctxKey{}, "the read's context")
 				fake := &fakeReader{err: errors.New("stop")}
-				ext := externalOver(Options{Within: within, MaxSourceBytes: budget.AtMost(123)}, fake)
+				ext := externalOver(Options{RootDir: within, MaxSourceBytes: budget.AtMost(123)}, fake)
 
 				door.ask(ctx, ext)
 
-				want := []compilers.DocumentRequest{{Location: door.want, Within: within, Limit: 123}}
+				want := []compilers.DocumentRequest{{Location: door.want, RootDir: within, Limit: 123}}
 				assert.Empty(t, cmp.Diff(want, fake.seen()))
 				assert.Equal(t, []any{"the read's context"}, fake.contexts(), "the read runs under the caller's context")
 			})
@@ -256,7 +256,7 @@ func TestExternal_DocumentServesWhatTheReaderReturned(t *testing.T) {
 	tree, err := ext.document(t.Context(), "virtual/a.yaml", "spec.yaml")
 	require.NoError(t, err)
 
-	assert.Equal(t, "a", nodeview.DocumentRoot(tree).Content[0].Value)
+	assert.Equal(t, "a", yamltree.DocumentRoot(tree).Content[0].Value)
 	recorded, ok := ext.read.preparedFor("virtual/a.yaml")
 	require.True(t, ok)
 	assert.Same(t, tree, recorded)
@@ -280,7 +280,7 @@ func TestExternal_AReadRefusesByHowItIsNamed(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			fake := &fakeReader{data: []byte("X: {}\n")}
-			ext := externalOver(Options{Within: tc.within}, fake)
+			ext := externalOver(Options{RootDir: tc.within}, fake)
 
 			a := ext.readAs(t.Context(), tc.key, tc.key, tc.key, "spec.yaml")
 
@@ -326,7 +326,7 @@ func TestRefusedByName_JudgesADocumentPartByItsSpelling(t *testing.T) {
 		for _, run := range []struct {
 			within, want string
 		}{{"/r", tc.confined}, {"", tc.anywhere}} {
-			err := refusedByName(Options{Within: run.within, Reader: &fakeReader{}}, "/r/root.yaml", nil)(tc.uri)
+			err := refusedByName(Options{RootDir: run.within, Reader: &fakeReader{}}, "/r/root.yaml", nil)(tc.uri)
 			if run.want == "" {
 				assert.NoError(t, err, "%s within %q", tc.uri, run.within)
 				continue
@@ -335,7 +335,7 @@ func TestRefusedByName_JudgesADocumentPartByItsSpelling(t *testing.T) {
 			assert.Contains(t, err.Error(), run.want, "%s within %q", tc.uri, run.within)
 		}
 	}
-	confined := Options{Within: "/r", Reader: &fakeReader{}}
+	confined := Options{RootDir: "/r", Reader: &fakeReader{}}
 	assert.Error(t, refusedByName(confined, "", nil)("/r/root.yaml"), "a source with no path is named by none")
-	assert.Nil(t, refusedByName(Options{Within: "/r"}, "/r/root.yaml", nil), "no reader reads nothing")
+	assert.Nil(t, refusedByName(Options{RootDir: "/r"}, "/r/root.yaml", nil), "no reader reads nothing")
 }

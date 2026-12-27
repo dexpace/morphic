@@ -580,7 +580,7 @@
     },
     {
       "severity": "info",
-      "code": "openapi/undecided-idempotency",
+      "code": "openapi/ambiguous-idempotency",
       "message": "no idempotency token is inferred: 2 header parameters are named Idempotency-Key, compared without case",
       "provenance": {
         "source": 0,

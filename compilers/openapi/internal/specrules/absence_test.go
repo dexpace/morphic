@@ -59,7 +59,7 @@ func TestSchemaRules_ReadEachKeyAsTheLoweringDoes(t *testing.T) {
 		{"3.0.3", "", "uniqueItems", "!!str false", false, true},
 	} {
 		rules, value := rulesOf(tc.version, tc.dialect), valueOf(t, tc.value)
-		assert.Equal(t, tc.equatesToAbsence, rules.EquatesToAbsence(tc.name, value), "%s %s: %s: %s", tc.version, tc.dialect, tc.name, tc.value)
+		assert.Equal(t, tc.equatesToAbsence, rules.IsNoOpKeywordValue(tc.name, value), "%s %s: %s: %s", tc.version, tc.dialect, tc.name, tc.value)
 		assert.Equal(t, tc.read, rules.ReadsValue(tc.name, value), "%s %s: %s: %s", tc.version, tc.dialect, tc.name, tc.value)
 	}
 }

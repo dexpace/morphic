@@ -17,17 +17,16 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	refscope "github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/dialect"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/docpath"
 	"github.com/dexpace/morphic/compilers/openapi/internal/overlay"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
-	"github.com/dexpace/morphic/compilers/openapi/internal/scan"
-	"github.com/dexpace/morphic/compilers/openapi/internal/sourcetreestats"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
+	"github.com/dexpace/morphic/compilers/openapi/internal/treescan"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -41,15 +40,15 @@ type Options struct {
 	// is reported unresolved. Every read goes through it; the load phase makes
 	// none of its own.
 	Reader compilers.DocumentReader
-	// Within confines Reader's reads to one directory, or "" to confine them
+	// RootDir confines Reader's reads to one directory, or "" to confine them
 	// nowhere. It is read only when Reader is set.
-	Within string
+	RootDir string
 	// Overlay is the OpenAPI Overlay document to apply to the source before the
 	// model is built, or nil for none. With empty Data, the document its Path
 	// names is read through Reader (readOverlay).
 	Overlay *overlay.Options
 	// OverlaySrcIndex is the index the overlay document takes in
-	// LoadedOpenAPIDocument.Sources. It is read only when Overlay is set.
+	// ir.Document.Sources. It is read only when Overlay is set.
 	OverlaySrcIndex int
 	// MaxSourceBytes bounds the size in bytes of the source, of the overlay and
 	// of each document a reference reads, each checked before anything reads
@@ -60,7 +59,7 @@ type Options struct {
 	// MaxSourceNodes bounds the nodes a document holds as it is read: the
 	// source, the overlay and each document a reference reads, and the source
 	// again as the overlay leaves it. A JSON text is held to it as it is read,
-	// and a YAML text once it is parsed (doctree.Read).
+	// and a YAML text once it is parsed (sourceparse.Read).
 	MaxSourceNodes budget.Limit
 	// MaxAliasSurplus bounds the nodes YAML aliases may add to the source, and to
 	// the overlay, beyond their own. The ratio refusal scan makes beside it holds
@@ -76,11 +75,11 @@ type Options struct {
 	// buildIndex builds the pre-parse index over a decoded tree, or nil for the
 	// compiler's own node bound. It is unexported because it is this package's
 	// test seam: it drives the truncated-index refusal without materializing a
-	// document of sourcetreestats.MaxIndexedNodes nodes, and counts the indexes
+	// document of treescan.MaxIndexedNodes nodes, and counts the indexes
 	// one load builds. Carrying it here rather than in a package-level variable
 	// keeps the bound an input to the stage, so nothing a test does to it is
 	// visible to a concurrent load.
-	buildIndex func(ctx context.Context, root *yaml.Node) sourcetreestats.Measurements
+	buildIndex func(ctx context.Context, root *yaml.Node) treescan.TreeSummary
 	// entered is told each phase a load enters, before the context is asked, or
 	// is nil. It is unexported because it is this package's test seam: a test
 	// cancels at the start of a phase through it, and lists the phases a load
@@ -105,7 +104,7 @@ type Options struct {
 func readyForModel(ctx context.Context, root *yaml.Node, a *aside) []anchor {
 	var cleared []anchor
 	// An alias is a leaf of the walk: a recursive anchor cannot loop it.
-	nodeview.Walk{Nodes: maxTreeNodes, Visit: func(node *yaml.Node, _ int) nodeview.Step {
+	yamltree.Walk{Nodes: maxTreeNodes, Visit: func(node *yaml.Node, _ int) yamltree.Step {
 		if node.Anchor != "" {
 			cleared = append(cleared, anchor{node: node, name: node.Anchor})
 			node.Anchor = ""
@@ -113,7 +112,7 @@ func readyForModel(ctx context.Context, root *yaml.Node, a *aside) []anchor {
 		if node.Kind == yaml.MappingNode {
 			a.hide(node, noKey)
 		}
-		return nodeview.Descend
+		return yamltree.Descend
 	}}.Run(ctx, root)
 	return cleared
 }
@@ -125,10 +124,10 @@ type anchor struct {
 }
 
 // noKey reports whether the pair key names no key of its mapping and is no
-// `<<` merge key: its key is no scalar (nodeview.KeyOf).
+// `<<` merge key: its key is no scalar (yamltree.KeyOf).
 func noKey(key, _ *yaml.Node) bool {
-	_, own := nodeview.KeyOf(key)
-	return !own && !nodeview.IsMergeKey(key)
+	_, own := yamltree.KeyOf(key)
+	return !own && !yamltree.IsMergeKey(key)
 }
 
 // ErrParse marks a hard failure to read a source document: bytes that are not
@@ -136,52 +135,57 @@ func noKey(key, _ *yaml.Node) bool {
 // converts it into a diagnostic — a document that will not parse is a problem
 // with the document, and engine.Run turns a Go error from a compiler into one of
 // its own, which the CLI reports on the channel it uses for being invoked wrong.
-var ErrParse = errors.New("parse source")
+var (
+	// ErrDecode marks a source document whose bytes could not be decoded as YAML or JSON.
+	ErrDecode = errors.New("decode source")
+	// ErrParserPanic marks a panic recovered from the parser library while building a document.
+	ErrParserPanic = errors.New("parser panicked")
+)
 
-// LoadedOpenAPIDocument is the successful output of the load phase: a parsed
+// Document is the successful output of the load phase: a parsed
 // speakeasy document, where each of its references lands, and the identity
 // metadata the rest of the compiler needs. A nil *Document with error-severity
 // diagnostics means the source is a spec problem the compiler refuses to lower
 // (e.g. an unsupported version). The normalized "openapi" + major.minor format
 // reaches the IR through Source.Format alone; Document does not separately
 // carry a compilers.SourceFormat, since nothing downstream ever read one.
-type LoadedOpenAPIDocument struct {
+type Document struct {
 	Doc    *soa.OpenAPI  // parsed document, whose references Bindings resolve
-	Source ir.SourceInfo // the entry LoadedOpenAPIDocument.Sources records for this source
+	Source ir.SourceInfo // the entry ir.Document.Sources records for this source
 	// Location is where the source lies, as its references are read against
-	// (see Location), and Places where every file the compile names lies.
-	Location string
-	Places   *refscope.Places
+	// (see Location), and PathResolver where every file the compile names lies.
+	Location     string
+	PathResolver *docpath.FileResolver
 	// Bindings answers where each $ref lands and where its chain ends, a
 	// schema's or a Reference Object's, as the compiler resolved it (bindAll),
 	// and the models there.
-	Bindings *typed.Bindings
+	Bindings *refmodel.Bindings
 	// Overlay attributes the positions an applied overlay is answerable for. Its
 	// zero value — nothing applied — is the answer for a compile with no overlay.
-	Overlay overlay.Origin
-	// Siblings holds the fields the source writes beside its path items' $refs,
+	Overlay overlay.ApplyResult
+	// PathItemSiblings holds the fields the source writes beside its path items' $refs,
 	// modelled and resolved with the document, and MediaTypes the media types
 	// it reuses, which the parser does not model.
-	Siblings   Siblings
-	MediaTypes MediaTypes
-	// Others is every document a reference read beside the source, in the order
-	// LoadedOpenAPIDocument.Sources lists them after the source and its
+	PathItemSiblings PathItemSiblings
+	MediaTypes       MediaTypes
+	// ExternalDocs is every document a reference read beside the source, in the order
+	// ir.Document.Sources lists them after the source and its
 	// overlay, and Dialects the rows each schema of them is read with.
-	Others   Others
-	Dialects dialect.SchemaDialectRows
-	// Rows is what the table says at the minor the source declares, in the
+	ExternalDocs ExternalDocs
+	Dialects     dialect.Table
+	// RuleSet is what the table says at the minor the source declares, in the
 	// dialect its jsonSchemaDialect names, which its Encoding Objects and its
 	// schemas where none names its own (Dialects) are read with, from the table
-	// the load judged it against: a document of Others read at that minor in
+	// the load judged it against: a document of ExternalDocs read at that minor in
 	// that dialect shares them.
-	Rows Rows
+	RuleSet RuleSet
 }
 
-// Rows is what the rule table says at the minor a document is read at, in a
+// RuleSet is what the rule table says at the minor a document is read at, in a
 // dialect: how its schemas read (specrules.SchemaRules), what its Encoding
 // Objects leave unwritten (specrules.EncodingRules), and how its Security
 // Requirement Objects name a scheme (specrules.SecurityRules).
-type Rows struct {
+type RuleSet struct {
 	Schema   specrules.SchemaRules
 	Encoding specrules.EncodingRules
 	Security specrules.SecurityRules
@@ -191,10 +195,10 @@ type Rows struct {
 // become ir.Diagnostic values; the Go error return is reserved for I/O and
 // programmer errors (a hard unmarshal failure). A nil document with diagnostics
 // signals a refusal to lower (unsupported version) without aborting the batch.
-func Load(ctx context.Context, srcIndex int, src compilers.Source, opts Options) (*LoadedOpenAPIDocument, []ir.Diagnostic, error) {
+func Load(ctx context.Context, srcIndex int, src compilers.Source, opts Options) (*Document, []ir.Diagnostic, error) {
 	// An overlay sharing the source's index is the one way to get the
 	// attribution silently wrong. Every position the overlay introduced would
-	// name the source, and LoadedOpenAPIDocument.Sources would carry an entry
+	// name the source, and ir.Document.Sources would carry an entry
 	// nothing references — no diagnostic, and nothing structural to catch it,
 	// because both indexes address a declared entry. An index past the end is
 	// caught downstream by irverify as the dangling reference it is; this
@@ -225,13 +229,13 @@ func Load(ctx context.Context, srcIndex int, src compilers.Source, opts Options)
 	}
 	if err != nil {
 		// A parse its context stopped is no source that will not parse.
-		return nil, nil, stopped(ctx, fmt.Errorf("openapi: decode source %d: %w: %w", srcIndex, err, ErrParse))
+		return nil, nil, stopped(ctx, fmt.Errorf("openapi: decode source %d: %w: %w", srcIndex, err, ErrDecode))
 	}
 	doc, diags, err := build(ctx, srcIndex, src, parsed, opts)
 	if err != nil {
 		return nil, nil, err
 	}
-	return doc, append(streamDiagnostics(srcIndex, sourceStream, parsed.doc.Rest), diags...), nil
+	return doc, append(streamDiagnostics(srcIndex, sourceStream, parsed.doc.Trailing), diags...), nil
 }
 
 // build turns the decoded tree of a source's first document into a Document,
@@ -242,23 +246,23 @@ func Load(ctx context.Context, srcIndex int, src compilers.Source, opts Options)
 // It is what Load does after the decode, split from it so that what the decode
 // found past the first document is reported on every return path — a refusal
 // included — without being read as a refusal itself.
-func build(ctx context.Context, srcIndex int, src compilers.Source, parsed *Parsed, opts Options) (*LoadedOpenAPIDocument, []ir.Diagnostic, error) {
-	places := refscope.NewPlaces(opts.Reader)
+func build(ctx context.Context, srcIndex int, src compilers.Source, parsed *Parsed, opts Options) (*Document, []ir.Diagnostic, error) {
+	places := docpath.NewFileResolver(opts.Reader)
 	// Where the source lies, and the directory a read is confined to, are
 	// placed as every file the compile names is, so a link to the source's
 	// directory names the source as its target does.
 	if location := Location(src); filepath.IsAbs(location) {
 		src.Location = places.File(location)
 	}
-	opts.Within = places.Directory(opts.Within)
-	loadingValue := &loading{srcIndex: srcIndex, src: src, opts: opts, read: parsed.doc, root: parsed.doc.Root, places: places}
+	opts.RootDir = places.Directory(opts.RootDir)
+	state := &loading{srcIndex: srcIndex, src: src, opts: opts, read: parsed.doc, root: parsed.doc.Root, places: places}
 	// A load that ends before reach leaves the tree as the source wrote it.
-	defer loadingValue.aside.restore()
+	defer state.aside.restore()
 	for _, step := range steps() {
 		if err := opts.enter(ctx, step.phase); err != nil {
 			return nil, nil, err
 		}
-		refused, err := step.run(loadingValue, ctx)
+		refused, err := step.run(state, ctx)
 		if err != nil {
 			return nil, nil, stopped(ctx, err)
 		}
@@ -268,10 +272,10 @@ func build(ctx context.Context, srcIndex int, src compilers.Source, parsed *Pars
 			return nil, nil, err
 		}
 		if refused {
-			return nil, loadingValue.early, nil
+			return nil, state.early, nil
 		}
 	}
-	doc, diags := loadingValue.document(parsed.Hash())
+	doc, diags := state.document(parsed.Hash())
 	return doc, diags, nil
 }
 
@@ -280,8 +284,8 @@ func build(ctx context.Context, srcIndex int, src compilers.Source, parsed *Pars
 // bindings, as the lowering reads it, in the lists the source's walk meets and
 // in those of each path item a reference lands on, in whichever document
 // (landingRepeats).
-func sourceChecks(ctx context.Context, sites places, doc *soa.OpenAPI, sibs Siblings,
-	media MediaTypes, bindings *typed.Bindings,
+func sourceChecks(ctx context.Context, sites places, doc *soa.OpenAPI, sibs PathItemSiblings,
+	media MediaTypes, bindings *refmodel.Bindings,
 ) []ir.Diagnostic {
 	at := func(pointer jsontext.Pointer) ir.Provenance { return sites.source.At(pointer) }
 	return append(listRepeats(at, sibs, bindings, walkSource(ctx, doc, sibs, media)),
@@ -291,8 +295,8 @@ func sourceChecks(ctx context.Context, sites places, doc *soa.OpenAPI, sibs Sibl
 // defaultIndex indexes a decoded tree under the compiler's node bound. It is
 // what Options.buildIndex takes the place of when a caller leaves it nil, which
 // everything outside this package's tests does.
-func defaultIndex(ctx context.Context, root *yaml.Node) sourcetreestats.Measurements {
-	return sourcetreestats.Build(ctx, root, sourcetreestats.MaxIndexedNodes)
+func defaultIndex(ctx context.Context, root *yaml.Node) treescan.TreeSummary {
+	return treescan.Build(ctx, root, treescan.MaxIndexedNodes)
 }
 
 // refusals indexes a decoded tree once and reports its pre-parse refusals, each
@@ -305,7 +309,7 @@ func defaultIndex(ctx context.Context, root *yaml.Node) sourcetreestats.Measurem
 // The size refusal is here, not in scan: a truncated index answers only in
 // part, and an alias allowance derived from a partial node count would refuse
 // documents on a bound they never crossed.
-func refusals(ctx context.Context, tree provenance.Tree, whole ir.Provenance, root *yaml.Node, opts Options,
+func refusals(ctx context.Context, tree provenance.NodeLocator, whole ir.Provenance, root *yaml.Node, opts Options,
 	closed bool,
 ) []ir.Diagnostic {
 	build := opts.buildIndex
@@ -317,36 +321,36 @@ func refusals(ctx context.Context, tree provenance.Tree, whole ir.Provenance, ro
 	if idx.Truncated() {
 		return []ir.Diagnostic{diag.Newf(ir.SeverityError, diag.SourceTooLarge, whole,
 			"source document exceeds the %d-node bound the pre-parse scan indexes",
-			sourcetreestats.MaxIndexedNodes)}
+			treescan.MaxIndexedNodes)}
 	}
 
 	diags := shapeRefusals(ctx, tree, whole, idx, opts, closed)
 	if tagged := idx.TaggedMappings(); len(tagged) > 0 {
-		diags = append(diags, taggedMappingRefusal(tree, scan.Least(ctx, root, tagged)))
+		diags = append(diags, taggedMappingRefusal(tree, treescan.MinPointerNode(ctx, root, tagged)))
 	}
 	return diags
 }
 
 // shapeRefusals reports what of the shape of the tree idx indexes the parser
-// cannot afford to build: its nesting (scan.Nesting), its aliases
-// (scan.Aliases) and, where neither is refused, the bytes of its nodes'
-// pointers (scan.PointerAmplification), which deep nesting and aliasing both
+// cannot afford to build: its nesting (treescan.CheckNestingDepth), its aliases
+// (treescan.CheckAliases) and, where neither is refused, the bytes of its nodes'
+// pointers (treescan.CheckPointerAmplification), which deep nesting and aliasing both
 // multiply, so one defect is not reported twice. tree places a finding at a
 // node, and whole one about the tree as a whole. A closed document, the source
 // as written or patched, past the pointer bound is weighed again by what a
 // compile names (namedWithin).
-func shapeRefusals(ctx context.Context, tree provenance.Tree, whole ir.Provenance, idx sourcetreestats.Measurements, opts Options,
+func shapeRefusals(ctx context.Context, tree provenance.NodeLocator, whole ir.Provenance, idx treescan.TreeSummary, opts Options,
 	closed bool,
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	if diagnostic, deep := scan.Nesting(ctx, tree, idx); deep {
+	if diagnostic, deep := treescan.CheckNestingDepth(ctx, tree, idx); deep {
 		diags = append(diags, diagnostic)
 	}
-	diags = append(diags, scan.Aliases(ctx, tree, whole, idx, opts.MaxAliasSurplus, opts.MaxSourceBytes)...)
+	diags = append(diags, treescan.CheckAliases(ctx, tree, whole, idx, opts.MaxAliasSurplus, opts.MaxSourceBytes)...)
 	if diag.HasError(diags) {
 		return diags
 	}
-	if diagnostic, long := scan.PointerAmplification(whole, idx); long && (!closed || !namedWithin(ctx, idx)) {
+	if diagnostic, long := treescan.CheckPointerAmplification(whole, idx); long && (!closed || !namedWithin(ctx, idx)) {
 		diags = append(diags, diagnostic)
 	}
 	return diags
@@ -360,22 +364,22 @@ func shapeRefusals(ctx context.Context, tree provenance.Tree, whole ir.Provenanc
 // key the Format section refuses, where the check of its keys spells a pointer
 // for every node to place its findings (specrules.BreaksFormat), are not within
 // it.
-func namedWithin(ctx context.Context, idx sourcetreestats.Measurements) bool {
+func namedWithin(ctx context.Context, idx treescan.TreeSummary) bool {
 	if namesDialect(ctx, idx.Root(), declaredVersion(idx.Root())) || specrules.BreaksFormat(ctx, idx.Root(), maxTreeNodes) {
 		return false
 	}
-	total, complete := reftable.NamedPointerBytes(ctx, idx.Root(), sourcetreestats.MaxIndexedNodes)
-	return complete && total <= scan.PointerAllowance(idx.Written())
+	total, complete := reftable.NamedPointerBytes(ctx, idx.Root(), treescan.MaxIndexedNodes)
+	return complete && total <= treescan.PointerAllowance(idx.Written())
 }
 
 // taggedMappingRefusal builds the diag.TaggedMapping refusal, anchored where
 // tree places the mapping — the way the alias refusals are anchored. The parser
 // panics on such a mapping at a reference object, where no recover reaches
 // (docs/parser-library.md#tagged-mapping-panic).
-func taggedMappingRefusal(tree provenance.Tree, node *yaml.Node) ir.Diagnostic {
+func taggedMappingRefusal(tree provenance.NodeLocator, node *yaml.Node) ir.Diagnostic {
 	return diag.Newf(ir.SeverityError, diag.TaggedMapping, tree.Node(node),
 		"mapping is tagged %q; an OpenAPI document limits YAML tags to YAML 1.2's JSON schema ruleset, which tags a mapping %s",
-		node.Tag, sourcetreestats.MapTag)
+		node.Tag, treescan.MapTag)
 }
 
 // unmarshal builds a speakeasy document from an already-decoded node tree,
@@ -415,7 +419,7 @@ func buildRecovered(build func() (*soa.OpenAPI, error)) (*soa.OpenAPI, error) {
 		err error
 	)
 	if text, panicked := diag.Catch(func() { doc, err = build() }); panicked {
-		return nil, fmt.Errorf("parser panicked (%s): %w", text, ErrParse)
+		return nil, fmt.Errorf("parser panicked (%s): %w", text, ErrParserPanic)
 	}
 	return doc, err
 }
@@ -423,9 +427,9 @@ func buildRecovered(build func() (*soa.OpenAPI, error)) (*soa.OpenAPI, error) {
 // rowsAt returns what spec says at the minor version names, in the dialect uri
 // names, and whether that is one spec has no Schema Object rows for
 // (specrules.Spec.SchemaRules).
-func rowsAt(spec specrules.Spec, version, uri string) (rows Rows, unread bool) {
+func rowsAt(spec specrules.Spec, version, uri string) (rows RuleSet, unread bool) {
 	schema, unread := spec.SchemaRules(version, uri)
-	return Rows{Schema: schema, Encoding: spec.EncodingRules(version), Security: spec.SecurityRules(version)}, unread
+	return RuleSet{Schema: schema, Encoding: spec.EncodingRules(version), Security: spec.SecurityRules(version)}, unread
 }
 
 // supportedMinor returns the normalized major.minor prefix of an OpenAPI

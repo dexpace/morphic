@@ -15,7 +15,7 @@ import (
 )
 
 // TestFold_ACopyAnnotatedApartIsKeptVerbatim pins the fold of declarations
-// whose types the walk shows admit alike (FieldDeclarationContext.AnnotationsCarried),
+// whose types the walk shows admit alike (FieldDeclarationContext.CompareTypeAnnotations),
 // in either order: a copy the field's type does not carry, its description
 // apart, is reported once and kept verbatim, and so is one a part of a
 // composition holds; one whose description the field's type gives, or one

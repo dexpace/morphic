@@ -18,8 +18,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -211,7 +211,7 @@ func TestUnknownKeys_ACarrierAndItsSchemaKeepOneKeyApart(t *testing.T) {
 		{"header", "/paths/~1widgets/get/responses/200/headers/X-Trace/schema/divisibleBy",
 			"/paths/~1widgets/get/responses/200/headers/X-Trace/divisibleBy"},
 	} {
-		assert.Empty(t, diagsAt(diags, "openapi/unknown-key-entry-already-claimed", tc.object), tc.carrier)
+		assert.Empty(t, diagsAt(diags, "openapi/unmodeled-key-collision", tc.object), tc.carrier)
 		object, found := findUnmodeled(sites, "openapi:divisibleBy", `"FROM_`+strings.ToUpper(tc.carrier)+`_OBJECT"`)
 		if assert.True(t, found, "the %s's own key is kept unscoped", tc.carrier) {
 			assert.Equal(t, tc.object, string(object.entry.Provenance.Pointer))
@@ -301,11 +301,11 @@ components:
 // alone at the position, to every key their models name no field for, as
 // annotation.TestUnknownKeywordsIn_AKeywordMergedPastTheBoundIsUnreachable
 // holds the schema's own: one merged in through `<<` from past
-// nodeview.MergeDepthLimit, which the compiler reads no pair for, is reported
+// yamltree.MergeDepthLimit, which the compiler reads no pair for, is reported
 // unreachable rather than dropped in silence.
 func TestUnknownKeys_SubObjectKeyMergedPastTheBoundIsReported(t *testing.T) {
 	t.Parallel()
-	deep := func(body string) string { return openapitest.NestedMerges(nodeview.MergeDepthLimit, body) }
+	deep := func(body string) string { return openapitest.NestedMerges(yamltree.MergeDepthLimit, body) }
 	_, diags := compileAnnotationSpec(t, "merged-past-the-bound", `openapi: 3.1.0
 info: {title: T, version: "1"}
 paths: {}
@@ -343,12 +343,12 @@ components:
 // schema, its xml, discriminator and externalDocs objects, and the
 // discriminator an allOf entry writes for its union, distributed over a body or
 // alone at the position, merge in through `<<` from past
-// nodeview.MergeDepthLimit to what the parser's model holds: each is kept on
+// yamltree.MergeDepthLimit to what the parser's model holds: each is kept on
 // the node holding the object, as one written in place is, though the compiler
 // reads no pair for it.
 func TestUnknownKeys_ExtensionMergedPastTheBoundIsKept(t *testing.T) {
 	t.Parallel()
-	deep := func(body string) string { return openapitest.NestedMerges(nodeview.MergeDepthLimit, body) }
+	deep := func(body string) string { return openapitest.NestedMerges(yamltree.MergeDepthLimit, body) }
 	doc, _ := compileAnnotationSpec(t, "extension-past-the-bound", `openapi: 3.1.0
 info: {title: T, version: "1"}
 paths: {}

@@ -9,17 +9,17 @@ import (
 	"slices"
 )
 
-// BarredError is the failure of Config.Open for a read refused to the
+// AccessDeniedError is the failure of Config.Open for a read refused to the
 // document that asked alone, such as one at an address more private than a
 // document read from the network may reach: another asker may still read
 // it, so it is never the document's answer.
-type BarredError struct {
-	// Why is the refusal, as a reference naming the document reports it.
-	Why string
+type AccessDeniedError struct {
+	// Reason is the refusal, as a reference naming the document reports it.
+	Reason string
 }
 
 // Error implements error.
-func (e *BarredError) Error() string { return e.Why }
+func (e *AccessDeniedError) Error() string { return e.Reason }
 
 // readAsk is one document's read of another: the name read, and the name of
 // the document whose reference asked.
@@ -80,7 +80,7 @@ func (r *reads) open(docs *documentSet, name, from string) (DocID, error) {
 	}
 	r.judged[ask] = true
 	id, err := docs.open(name, from)
-	if barred := (*BarredError)(nil); errors.As(err, &barred) {
+	if barred := (*AccessDeniedError)(nil); errors.As(err, &barred) {
 		r.barred[ask] = err
 	}
 	return id, err

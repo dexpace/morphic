@@ -90,7 +90,7 @@ func TestFold_TheSetDecidesWhateverTheOrder(t *testing.T) {
 		}, foldOutcome{
 			typ:   primitiveRef(ir.PrimitiveInt32),
 			kept:  []string{passedOverDeclarationKey + "/k/string"},
-			diags: []string{diag.ConflictingRedecl + " /k/string"},
+			diags: []string{diag.ConflictingRedeclaration + " /k/string"},
 		}},
 		{"a value the field takes, from any declaration", []declaration{
 			kindDecl(ir.PrimitiveNumber, &half), kindDecl(ir.PrimitiveNumber, &two), kindDecl(ir.PrimitiveInteger, nil),
@@ -139,7 +139,7 @@ func TestFold_ADroppedFirstDeclarationIsKept(t *testing.T) {
 	assert.Equal(t, primitiveRef(ir.PrimitiveInt32), got.Type)
 	assert.Equal(t, chosenIdentity.property.Provenance, got.Provenance, "the field keeps the chosen declaration's identity")
 	require.Len(t, *recorded, 1)
-	assert.Equal(t, diag.ConflictingRedecl, (*recorded)[0].Code)
+	assert.Equal(t, diag.ConflictingRedeclaration, (*recorded)[0].Code)
 	assert.Equal(t, jsontext.Pointer("/k/s"), (*recorded)[0].Provenance.Pointer)
 	assert.Equal(t, ir.RawValue(`{"k":"string"}`), got.Unmodeled[passedOverDeclarationKey+"/k/s"].Value)
 }
@@ -196,7 +196,7 @@ func TestFold_ADroppedDeclarationStillSaysWhatIsNotShape(t *testing.T) {
 	assert.True(t, got.Secret)
 	assert.Equal(t, "a count", got.Docs.Description)
 	require.Len(t, *recorded, 1)
-	assert.Equal(t, diag.ConflictingRedecl, (*recorded)[0].Code)
+	assert.Equal(t, diag.ConflictingRedeclaration, (*recorded)[0].Code)
 	assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+"/k/integer")
 }
 
@@ -442,7 +442,7 @@ func TestFold_ANarrowerTypeThatLosesIsAnOverlap(t *testing.T) {
 	decls := []declaration{stringAt("/allOf/0/properties/p", `{}`), stringAt("/allOf/1/properties/p", `{}`)}
 	_, field := fieldSpan(decls)
 	folding := newFieldFold(&stubbed.Merger, decls, field)
-	folding.rel[folding.chosen][1] = secondTypeIsNarrower
+	folding.rel[folding.chosen][1] = relSecondNarrower
 
 	folding.drop(1)
 
@@ -516,7 +516,7 @@ func TestMerger_ReconcileReportsDisagreementAndKeepsTheChosenDeclaration(t *test
 
 	require.Len(t, *recorded, 1, "one disagreement, one diagnostic")
 	diagnostic := (*recorded)[0]
-	assert.Equal(t, diag.ConflictingRedecl, diagnostic.Code)
+	assert.Equal(t, diag.ConflictingRedeclaration, diagnostic.Code)
 	assert.Contains(t, diagnostic.Message, `"id"`, "the diagnostic names the field that disagrees")
 	assert.Equal(t, ir.TypeID("type/int"), dst.Type.Target, "the later declaration keeps its type")
 }
@@ -538,7 +538,7 @@ func TestKindOf_ReportsUnresolvableTargets(t *testing.T) {
 
 // TestFold_UnmodeledAlikeUnderAnotherBaseIsKept pins that an entry two
 // declarations write alike, writing a reference, is one only where
-// FieldDeclarationContext.DeclarationsAdmitAlike says they read it against one base: elsewhere
+// FieldDeclarationContext.DeclarationsEquivalent says they read it against one base: elsewhere
 // the same text may name another schema, so the earlier one is reported and
 // kept as one given differently is. An entry writing no reference is one under
 // any base.

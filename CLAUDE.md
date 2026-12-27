@@ -196,11 +196,11 @@ ir/          Layer 0 — IR nodes, IDs, traversal, editing, JSON round-trip. Imp
   irverify/  Layer 0 — structural-invariant checks over a compiled Document. Imports ir and scratchmap.
   irtest/    Layer 0 — golden-file helper (`-update` rewrites) and fixture helpers. Imports ir + go-cmp.
 compilers/   Layer 1 — the Compiler contract and the format-keyed registry. Imports ir and panicguard.
-  compile/   Layer 1 — what every compiler shares: the type registry with its coordinate map,
+  compilerkit/ Layer 1 — what every compiler shares: the type registry with its coordinate map,
              diagnostics, and the naming and identifier grammars. Imports ir only.
   <format>/  Layer 1 — one compiler per format: its public face and nothing else — the
              Compiler, its Options, and the run that calls its lowerings in order. Imports ir,
-             jsonerror, compilers, compilers/compile, its own internal/* (+ own format libs);
+             jsonerror, compilers, compilers/compilerkit, its own internal/* (+ own format libs);
              never each other, never emitters/engine.
     internal/  Layer 1 — that compiler's own packages, each with its own allowlist rather than
              the compiler's. The ordering among them is real and enforced, from diag (reaches

@@ -12,9 +12,9 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/doctree"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/scan"
+	"github.com/dexpace/morphic/compilers/openapi/internal/sourceparse"
+	"github.com/dexpace/morphic/compilers/openapi/internal/treescan"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -59,7 +59,7 @@ func TestLoad_RefusesLongKeysNestedDeepBeforeBuildingTheModel(t *testing.T) {
 // defect is reported once.
 func TestLoad_ReportsAShapeOnceItsNestingRefuses(t *testing.T) {
 	t.Parallel()
-	src := minimal31 + "components:\n  schemas:\n    A: " + longKeysDeep(scan.MaxNesting/2, 2000) + "\n"
+	src := minimal31 + "components:\n  schemas:\n    A: " + longKeysDeep(treescan.MaxNesting/2, 2000) + "\n"
 	got, diags, err := Load(t.Context(), 0, openapitest.SourceOf(src), Options{})
 	require.NoError(t, err)
 	assert.Nil(t, got)
@@ -90,7 +90,7 @@ func TestExternal_AdmitRefusesPointersPastTheAllowance(t *testing.T) {
 	root, err := parseTree(t.Context(), []byte("a: "+longKeysDeep(60, 10000)+"\n"))
 	require.NoError(t, err)
 
-	err = newExternal(Options{}, newExternalReads(sourceDocument{}, budget.Unbounded()), &aside{}).admit(t.Context(), "k", doctree.ParsedYAMLDocument{Root: root})
+	err = newExternal(Options{}, newExternalReads(sourceDocument{}, budget.Unbounded()), &aside{}).admit(t.Context(), "k", sourceparse.ParsedDocument{Root: root})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "refused")

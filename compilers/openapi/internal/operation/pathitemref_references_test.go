@@ -361,12 +361,12 @@ func TestPathItemRefSiblings_AForeignReferentKeepsItsOwnPositions(t *testing.T) 
 		"declared once": {
 			target:  "openapi: 3.1.0\ninfo: {title: Target, version: \"1\"}\npaths:\n  /b:" + item,
 			ref:     "./target.yaml#/paths/~1b",
-			refType: ids.In("target.yaml").AnonymousType("/paths/~1b/parameters/0/schema"),
+			refType: ids.ForDocument("target.yaml").AnonymousType("/paths/~1b/parameters/0/schema"),
 		},
 		"a key written twice": {
 			target:  "B: {}\nB:" + strings.ReplaceAll(item, "\n    ", "\n  "),
 			ref:     "./target.yaml#/B",
-			refType: ids.In("target.yaml").AnonymousType("/B/parameters/0/schema"),
+			refType: ids.ForDocument("target.yaml").AnonymousType("/B/parameters/0/schema"),
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -390,7 +390,7 @@ paths:
 			assert.Empty(t, irverify.Verify(doc))
 
 			for _, operation := range []ir.Operation{operationByPath(t, doc, "GET", "/a"), operationByPath(t, doc, "POST", "/a")} {
-				assert.Equal(t, ids.DocumentIDNamespace{}.AnonymousType("/paths/~1a/parameters/0/schema"), paramNamed(t, operation, "useP").Type.Target)
+				assert.Equal(t, ids.DocNamespace{}.AnonymousType("/paths/~1a/parameters/0/schema"), paramNamed(t, operation, "useP").Type.Target)
 				assert.Equal(t, tc.refType, paramNamed(t, operation, "refP").Type.Target,
 					"the referent's parameter keeps its own schema, not the use site's at the same index")
 			}

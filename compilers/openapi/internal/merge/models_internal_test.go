@@ -106,8 +106,8 @@ func TestTypeJudge_ModelsAlikeAreCopies(t *testing.T) {
 		a, b ir.TypeID
 		want relation
 	}{
-		{"a component, then an inline copy", "type/Owner", "type/copy1", firstTypeIsNarrower},
-		{"an inline copy, then a component", "type/copy0", "type/Owner", secondTypeIsNarrower},
+		{"a component, then an inline copy", "type/Owner", "type/copy1", relFirstNarrower},
+		{"an inline copy, then a component", "type/copy0", "type/Owner", relSecondNarrower},
 		{"two inline copies", "type/copy0", "type/copy1", relSame},
 		{"two components alike, naming one nested type", "type/Home", "type/House", relSame},
 		{"two components alike, each nesting its own object", "type/Owner", "type/Twin", relSame},
@@ -287,7 +287,7 @@ func TestTypeJudge_NestedModelsCostTheirBudgetNotTheirWidthToTheDepth(t *testing
 // TestTypeJudge_NodesTheWalkShowsAlikeAreCopies pins the judgment's last
 // resort: two nodes no rule relates, a copy and one with one more property,
 // are copies, by the rule sameNodes states, where the walk shows the two
-// admit alike (FieldDeclarationContext.NodesAdmitAlike), here two inline copies,
+// admit alike (FieldDeclarationContext.TypesEquivalent), here two inline copies,
 // one type; where it does not, they stay unrelated.
 func TestTypeJudge_NodesTheWalkShowsAlikeAreCopies(t *testing.T) {
 	t.Parallel()

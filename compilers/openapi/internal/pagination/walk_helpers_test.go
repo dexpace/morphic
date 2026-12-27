@@ -76,12 +76,12 @@ func inEitherOrder(t *testing.T, src string) []string {
 	return []string{src, string(out)}
 }
 
-// undecidedAt returns the messages of the openapi/undecided-pagination
+// undecidedAt returns the messages of the openapi/ambiguous-pagination
 // findings reported at pointer.
 func undecidedAt(diags []ir.Diagnostic, pointer string) []string {
 	var out []string
 	for _, diagnostic := range diags {
-		if diagnostic.Code == "openapi/undecided-pagination" && string(diagnostic.Provenance.Pointer) == pointer {
+		if diagnostic.Code == "openapi/ambiguous-pagination" && string(diagnostic.Provenance.Pointer) == pointer {
 			out = append(out, diagnostic.Message)
 		}
 	}

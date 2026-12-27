@@ -24,7 +24,7 @@ const paramRepeatComponents = `components:
   parameters:
     Limit: {name: limit, in: query, schema: {type: integer}}
     Limit2: {name: limit, in: query, schema: {type: string}}
-    Other: {name: other, in: query, schema: {type: string}}
+    ExternalDoc: {name: other, in: query, schema: {type: string}}
 `
 
 // repeatsAt loads src and returns each openapi/duplicate-parameter it draws,
@@ -95,7 +95,7 @@ func TestParameterRepeats_ReportsEveryListTheSourceWrites(t *testing.T) {
         - {name: a, in: header, schema: {type: string}}
       get:
         parameters:
-          - $ref: "#/components/parameters/Other"
+          - $ref: "#/components/parameters/ExternalDoc"
           - $ref: "#/components/parameters/Limit"
           - $ref: "#/components/parameters/Limit2"
           - $ref: "#/components/parameters/Limit"
@@ -198,10 +198,10 @@ func TestListRepeats_AWalkThatPanicsIsReported(t *testing.T) {
 	t.Parallel()
 	panics := func(func(soa.WalkItem) bool) { panic("walk fault") }
 	at := func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} }
-	diags := listRepeats(at, Siblings{}, nil, panics)
+	diags := listRepeats(at, PathItemSiblings{}, nil, panics)
 	require.Len(t, diags, 1)
 	assert.Equal(t, ir.SeverityError, diags[0].Severity)
-	assert.Equal(t, diag.Validation, diags[0].Code)
+	assert.Equal(t, diag.Validation+"/walk-failed", diags[0].Code)
 	assert.Contains(t, diags[0].Message, "repeat check panicked: walk fault")
 }
 

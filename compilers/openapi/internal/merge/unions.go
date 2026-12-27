@@ -22,7 +22,7 @@ const maxVariantReads = 64
 // is unrelated here. A variant is judged against the site its union was
 // declared at, so swapping first and second flips the answer and changes
 // nothing else.
-func unionArms(judge typeJudge, firstRef ir.TypeRef, firstType ir.TypeDef, secondRef ir.TypeRef, secondType ir.TypeDef, depth int) relation {
+func unionArms(judge typeComparator, firstRef ir.TypeRef, firstType ir.TypeDef, secondRef ir.TypeRef, secondType ir.TypeDef, depth int) relation {
 	firstUnion, firstIsUnion := judge.unaliased(firstType).(*ir.Union)
 	secondUnion, secondIsUnion := judge.unaliased(secondType).(*ir.Union)
 	if firstIsUnion && secondIsUnion {
@@ -45,7 +45,7 @@ func unionArms(judge typeJudge, firstRef ir.TypeRef, firstType ir.TypeDef, secon
 // whose variants pair off as the same type (sameSet), so the two admit the
 // same values but for the bounds each holds beside them, which decide with
 // what else each says (GitHub #2041). Any other pair is unrelated here.
-func unionsAlike(judge typeJudge, firstRef ir.TypeRef, firstUnion *ir.Union, secondRef ir.TypeRef, secondUnion *ir.Union, depth int) relation {
+func unionsAlike(judge typeComparator, firstRef ir.TypeRef, firstUnion *ir.Union, secondRef ir.TypeRef, secondUnion *ir.Union, depth int) relation {
 	if tagged(firstUnion) || tagged(secondUnion) || firstUnion.Exclusive != secondUnion.Exclusive || firstUnion.Closed != secondUnion.Closed ||
 		judge.variants == nil || !judge.variants.Spend(len(firstUnion.Variants)) {
 		return relUnrelated
@@ -93,12 +93,12 @@ func boundsBeside(registry registryReader, typeDef ir.TypeDef, kinds typeformat.
 // type judged against one of union's variants: narrower where it is within
 // union, which holds says it may be, broader where union is within it, and
 // unrelated otherwise.
-func byVariants(judge typeJudge, against func(typeRef ir.TypeRef) relation, union *ir.Union, holds, otherAdmitsNull bool, depth int) relation {
+func byVariants(judge typeComparator, against func(typeRef ir.TypeRef) relation, union *ir.Union, holds, otherAdmitsNull bool, depth int) relation {
 	switch {
 	case holds && withinUnion(judge, against, union):
-		return firstTypeIsNarrower
+		return relFirstNarrower
 	case unionWithin(judge, against, union, otherAdmitsNull, depth):
-		return secondTypeIsNarrower
+		return relSecondNarrower
 	default:
 		return relUnrelated
 	}
@@ -115,7 +115,7 @@ func tagged(union *ir.Union) bool { return union.WireTagged || union.Discriminat
 // other type also admits null (because choosing union cannot clear a variant's
 // nullability). An open union admits a variant it does not list, which nothing
 // holds within the type. A read past the judgment's budget is no proof.
-func unionWithin(judge typeJudge, against func(typeRef ir.TypeRef) relation, union *ir.Union, otherAdmitsNull bool, depth int) bool {
+func unionWithin(judge typeComparator, against func(typeRef ir.TypeRef) relation, union *ir.Union, otherAdmitsNull bool, depth int) bool {
 	if tagged(union) || !union.Closed || len(union.Variants) == 0 {
 		return false
 	}
@@ -128,7 +128,7 @@ func unionWithin(judge typeJudge, against func(typeRef ir.TypeRef) relation, uni
 		if judge.variants == nil || !judge.variants.Spend(1) {
 			return false
 		}
-		if rel := against(variant.Type); rel != relSame && rel != secondTypeIsNarrower {
+		if rel := against(variant.Type); rel != relSame && rel != relSecondNarrower {
 			return false
 		}
 	}
@@ -140,7 +140,7 @@ func unionWithin(judge typeJudge, against func(typeRef ir.TypeRef) relation, uni
 // one, which admits what any variant does, or within exactly one variant of an
 // exclusive one and disjoint from every other, as one admits no value two
 // variants share. A read past the judgment's budget is no proof.
-func withinUnion(judge typeJudge, against func(typeRef ir.TypeRef) relation, union *ir.Union) bool {
+func withinUnion(judge typeComparator, against func(typeRef ir.TypeRef) relation, union *ir.Union) bool {
 	if tagged(union) {
 		return false
 	}
@@ -150,7 +150,7 @@ func withinUnion(judge typeJudge, against func(typeRef ir.TypeRef) relation, uni
 			return false
 		}
 		switch rel := against(variant.Type); {
-		case rel == relSame || rel == firstTypeIsNarrower:
+		case rel == relSame || rel == relFirstNarrower:
 			if !union.Exclusive {
 				return true
 			}

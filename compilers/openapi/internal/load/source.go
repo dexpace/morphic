@@ -10,14 +10,14 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers"
-	refscope "github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
+	"github.com/dexpace/morphic/compilers/openapi/internal/docpath"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/compilers/openapi/internal/scan"
+	"github.com/dexpace/morphic/compilers/openapi/internal/treescan"
 )
 
 // sourceDocument is the source as its references' binding reads it: the path
-// they are relative to (Location), the one LoadedOpenAPIDocument.Sources
+// they are relative to (Location), the one ir.Document.Sources
 // records, the bytes and the tree its model was built from, what the table
 // found in it, and where a finding about a node of that tree is placed, at the
 // $ref that reached it where the tree holds no node.
@@ -27,28 +27,28 @@ import (
 // nodes a finding is reported for once (GitHub #759).
 type sourceDocument struct {
 	path   string
-	places *refscope.Places
+	places *docpath.FileResolver
 	handed string
 	data   []byte
 	root   *yaml.Node
 	judged judgment
-	tree   provenance.Tree
+	tree   provenance.NodeLocator
 	// mappings is where the caller put the documents under a URI prefix
 	// (Options.Mappings).
 	mappings []Mapping
 }
 
 // treeOf places the nodes of root in the document doc places, their pointers
-// indexed under ctx once a node is first asked about (scan.Pointers), so the
+// indexed under ctx once a node is first asked about (treescan.NewPointerIndex), so the
 // index stops where the load does.
-func treeOf(ctx context.Context, doc provenance.Doc, root *yaml.Node) provenance.Tree {
-	return provenance.Tree{Doc: doc, Pointers: scan.Pointers(ctx, root)}
+func treeOf(ctx context.Context, doc provenance.DocLocator, root *yaml.Node) provenance.NodeLocator {
+	return provenance.NodeLocator{Doc: doc, Pointers: treescan.NewPointerIndex(ctx, root)}
 }
 
 // treeHolds reports whether tree holds node, so a finding about node is placed
 // in tree's document. A tree with no pointers, such as the zero Tree, holds
 // none.
-func treeHolds(tree provenance.Tree, node *yaml.Node) bool {
+func treeHolds(tree provenance.NodeLocator, node *yaml.Node) bool {
 	if tree.Pointers == nil {
 		return false
 	}
@@ -59,8 +59,8 @@ func treeHolds(tree provenance.Tree, node *yaml.Node) bool {
 // newSourceDocument returns src, built from its data into root, which the
 // table judged as judged, and whose findings tree places, the files the
 // compile names lying in places.
-func newSourceDocument(src compilers.Source, places *refscope.Places, root *yaml.Node, judged judgment,
-	tree provenance.Tree,
+func newSourceDocument(src compilers.Source, places *docpath.FileResolver, root *yaml.Node, judged judgment,
+	tree provenance.NodeLocator,
 ) sourceDocument {
 	return sourceDocument{path: Location(src), places: places, handed: src.Path, data: src.Data, root: root,
 		judged: judged, tree: tree}

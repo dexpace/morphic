@@ -407,7 +407,7 @@ func TestKeptDiscriminator_ReadsNoValueOfOneTheModelCannotHold(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec("    N: {type: string, discriminator: 5}\n"))
 	assert.Equal(t, []string{
-		"error openapi/validation/validation-type-mismatch /components/schemas/N/discriminator: Schema Object field " +
+		"error openapi/validation/type-mismatch /components/schemas/N/discriminator: Schema Object field " +
 			`"discriminator" must be an object in OpenAPI 3.1 (Schema Object)`,
 	}, reported(diags))
 	assert.NotContains(t, typeByName(doc, "N").Common().Unmodeled, "openapi:discriminator")

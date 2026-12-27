@@ -23,8 +23,6 @@ import (
 func assertRefBesideKeys(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	t.Helper()
 	assert.Equal(t, []string{
-		"openapi/unhomed-construct info /paths/~1a/post/callbacks/cb/description",
-		"openapi/unhomed-construct info /paths/~1a/post/callbacks/cb/summary",
 		"openapi/unknown-object-key warning /components/parameters/Alias/x-alias",
 		"openapi/unknown-object-key warning /paths/~1a/post/callbacks/cb/x-cb",
 		"openapi/unknown-object-key warning /paths/~1a/post/parameters/0/required",
@@ -33,7 +31,9 @@ func assertRefBesideKeys(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) 
 		"openapi/unknown-object-key warning /paths/~1a/post/responses/200/headers",
 		"openapi/unknown-object-key warning /paths/~1a/post/responses/200/x-note",
 		"openapi/unknown-object-key warning /paths/~1b/get/parameters/0/x-alias",
-	}, findings(diags), "the table reports each key; the two unfolded docs of the callback are unhomed")
+		"openapi/unmodeled-construct info /paths/~1a/post/callbacks/cb/description",
+		"openapi/unmodeled-construct info /paths/~1a/post/callbacks/cb/summary",
+	}, findings(diags), "the table reports each key; the two unfolded docs of the callback are unmodeled")
 
 	a := operationTree(t, doc, "a")
 	p := namedItem(t, valueAtPath(a, "params"), "p")

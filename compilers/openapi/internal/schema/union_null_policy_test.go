@@ -14,9 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -83,7 +83,7 @@ func TestUnion_ThePolicysNullableLeavesNullAloneWhereNoBranchLives(t *testing.T)
     Entry: {allOf: [{type: object, properties: {a: {type: string}}}, {nullable: true, type: object}], oneOf: [{type: string}]}
 `)
 		for _, off := range []bool{false, true} {
-			doc, diags := schema.LowerSpecWith(t, spec, lowering.Policy{NullableInference: lowering.NullableInference{Disabled: off}})
+			doc, diags := schema.LowerSpecWith(t, spec, schemactx.Policy{NullableInference: schemactx.NullableInference{Disabled: off}})
 			for _, name := range []string{"Flat", "Entry"} {
 				warned := warningsUnder(diags, name)
 				require.Len(t, warned, 1, "%s %s %t", version, name, off)
@@ -141,7 +141,7 @@ func TestUnion_ANullOnlyOutcomeLowersAsItsNullTwin(t *testing.T) {
 		}
 		for _, off := range []bool{false, true} {
 			doc, diags := schema.LowerSpecWith(t, openapitest.ComponentSpecVer(version, schemas.String()),
-				lowering.Policy{NullableInference: lowering.NullableInference{Disabled: off}})
+				schemactx.Policy{NullableInference: schemactx.NullableInference{Disabled: off}})
 			openapitest.RequireNoErrorDiags(t, diags)
 			for name := range spellings {
 				label := fmt.Sprintf("%s %s off=%t", version, name, off)
@@ -179,7 +179,7 @@ func TestUnion_AOneOfRefusesANullItsBranchesShare(t *testing.T) {
 		}
 		for _, off := range []bool{false, true} {
 			doc, diags := schema.LowerSpecWith(t, openapitest.ComponentSpecVer(version, schemas.String()+holder),
-				lowering.Policy{NullableInference: lowering.NullableInference{Disabled: off}})
+				schemactx.Policy{NullableInference: schemactx.NullableInference{Disabled: off}})
 			openapitest.RequireNoErrorDiags(t, diags)
 			holderModel, ok := typeByName(doc, "Holder").(*ir.Model)
 			require.True(t, ok)
@@ -194,7 +194,7 @@ func TestUnion_AOneOfRefusesANullItsBranchesShare(t *testing.T) {
 				warned := warningsUnder(diags, name)
 				if widened {
 					assert.Empty(t, warned, label)
-					assert.Equal(t, lowering.NullableInferenceHeuristic, properties["p"+name].Type.Inferred, label)
+					assert.Equal(t, schemactx.NullableInferenceHeuristic, properties["p"+name].Type.Inferred, label)
 					continue
 				}
 				require.Len(t, warned, 1, label)
@@ -272,7 +272,7 @@ func TestUnion_ANullBranchBesideALiveOneIsDeadWithThePolicyOff(t *testing.T) {
     Flat: {type: object, properties: {a: {type: string}}, `+union+`}
     Beside: {allOf: [{type: object, properties: {a: {type: string}}}], `+union+`}
 `)
-	doc, diags := schema.LowerSpecWith(t, spec, lowering.Policy{NullableInference: lowering.NullableInference{Disabled: true}})
+	doc, diags := schema.LowerSpecWith(t, spec, schemactx.Policy{NullableInference: schemactx.NullableInference{Disabled: true}})
 	openapitest.RequireNoErrorDiags(t, diags)
 	for _, name := range []string{"Flat", "Beside"} {
 		union, ok := typeByName(doc, name).(*ir.Union)

@@ -16,8 +16,8 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/doctree"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/sourceparse"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -204,7 +204,7 @@ func TestDecode_TakesTheFirstDocumentHoldingContent(t *testing.T) {
 			require.True(t, holdsContent(root), "the document taken is the one with content")
 			assert.Equal(t, yaml.MappingNode, root.Content[0].Kind)
 			assert.Equal(t, strings.Count(lead, "\n")+1, root.Content[0].Line, "taken from where it was written")
-			assert.Equal(t, doctree.Tail{}, rest, "and nothing after it was dropped")
+			assert.Equal(t, sourceparse.Tail{}, rest, "and nothing after it was dropped")
 		})
 	}
 }
@@ -221,7 +221,7 @@ func TestDecode_AStreamOfEmptyDocumentsIsItsFirst(t *testing.T) {
 	require.Equal(t, yaml.DocumentNode, root.Kind)
 	assert.False(t, holdsContent(root))
 	assert.Equal(t, 2, root.Content[0].Line, "the first of them, where the old decode stopped")
-	assert.Equal(t, doctree.Tail{}, rest, "the empties after it drop nothing")
+	assert.Equal(t, sourceparse.Tail{}, rest, "the empties after it drop nothing")
 
 	empty, _, err := decodeStream(t.Context(), []byte(" "))
 	require.NoError(t, err)
@@ -233,7 +233,7 @@ func TestDecode_AStreamOfEmptyDocumentsIsItsFirst(t *testing.T) {
 // document that follows an explicit end marker without its own `---`, and when
 // nothing readable came before it, the source is unreadable.
 //
-// It is asserted through Load rather than the reader, because ErrParse is
+// It is asserted through Load rather than the reader, because ErrDecode is
 // Load's to attach: the reader hands back the parser's own error, which is what
 // detection quotes, and only the compile turns it into the sentinel the
 // compiler above converts into a diagnostic.
@@ -241,12 +241,12 @@ func TestLoad_AnErrorBeforeContentIsAParseError(t *testing.T) {
 	t.Parallel()
 	_, rest, err := decodeStream(t.Context(), []byte("---\n...\n"+minimal31))
 	require.Error(t, err, "the reader reports the parser's own error")
-	assert.NotErrorIs(t, err, ErrParse, "unwrapped, for detection to quote")
-	assert.Equal(t, doctree.Tail{}, rest)
+	assert.NotErrorIs(t, err, ErrDecode, "unwrapped, for detection to quote")
+	assert.Equal(t, sourceparse.Tail{}, rest)
 
 	doc, diags, err := Load(t.Context(), 0, openapitest.SourceOf("---\n...\n"+minimal31), Options{})
 	require.Error(t, err, "and the compile makes it the sentinel it converts into a diagnostic")
-	assert.ErrorIs(t, err, ErrParse)
+	assert.ErrorIs(t, err, ErrDecode)
 	assert.Nil(t, doc)
 	assert.Nil(t, diags)
 }
@@ -266,7 +266,7 @@ func TestDecode_IsWhatTheCompileTakes(t *testing.T) {
 
 	_, err = Decode(t.Context(), []byte("\tnot: yaml\n"), budget.Unbounded())
 	require.Error(t, err)
-	assert.NotErrorIs(t, err, ErrParse, "the parser's own error, unwrapped, for detection to quote")
+	assert.NotErrorIs(t, err, ErrDecode, "the parser's own error, unwrapped, for detection to quote")
 }
 
 // TestLoad_LeadingEmptyDocumentsAreSkipped is the end-to-end pin: the stream
@@ -352,7 +352,7 @@ func titleOf(t *testing.T, parsed *Parsed) *yaml.Node {
 func TestLoad_IgnoresAParseItCannotUse(t *testing.T) {
 	t.Parallel()
 	data := []byte(minimal31)
-	other, err := Decode(t.Context(), []byte("openapi: 3.1.0\ninfo: {title: Other, version: \"1\"}\npaths: {}\n"), budget.Unbounded())
+	other, err := Decode(t.Context(), []byte("openapi: 3.1.0\ninfo: {title: ExternalDoc, version: \"1\"}\npaths: {}\n"), budget.Unbounded())
 	require.NoError(t, err)
 
 	for name, parsed := range map[string]any{

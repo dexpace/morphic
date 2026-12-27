@@ -170,7 +170,7 @@ func TestLocatedWalk_StopsWhenTheReaderDoes(t *testing.T) {
 func TestWalkSource_WalksTheFieldsWhereTheSourceWritesThem(t *testing.T) {
 	t.Parallel()
 	doc := modelOf(t, siblingSpec)
-	sibs, _ := modelSiblings(t.Context(), doc, provenance.Tree{})
+	sibs, _ := modelSiblings(t.Context(), doc, provenance.NodeLocator{})
 	sites := walkSites(walkSource(t.Context(), doc, sibs, MediaTypes{}))
 
 	index := func(site string) int {
@@ -197,7 +197,7 @@ func TestWalkSource_WalksTheFieldsWhereTheSourceWritesThem(t *testing.T) {
 		}})
 	}
 	assert.Equal(t, 1, count, "a model is walked once, where it was found, though an alias reaches it twice")
-	assert.Equal(t, walkSites(soa.Walk(t.Context(), doc)), walkSites(walkSource(t.Context(), doc, Siblings{}, MediaTypes{})),
+	assert.Equal(t, walkSites(soa.Walk(t.Context(), doc)), walkSites(walkSource(t.Context(), doc, PathItemSiblings{}, MediaTypes{})),
 		"with no model the walk is the document's own")
 }
 
@@ -206,7 +206,7 @@ func TestWalkSource_WalksTheFieldsWhereTheSourceWritesThem(t *testing.T) {
 func TestWalkSource_StopsWhenTheReaderDoes(t *testing.T) {
 	t.Parallel()
 	doc := modelOf(t, siblingSpec)
-	sibs, _ := modelSiblings(t.Context(), doc, provenance.Tree{})
+	sibs, _ := modelSiblings(t.Context(), doc, provenance.NodeLocator{})
 	for _, stopAt := range []string{"/paths/~1b", "/paths/~1a/put"} {
 		var last string
 		for item := range walkSource(t.Context(), doc, sibs, MediaTypes{}) {
@@ -226,7 +226,7 @@ func TestWalkSource_StopsWhenTheReaderDoes(t *testing.T) {
 // the process's goroutines.
 func TestWalkSource_ReleasesEveryWalkItOpens(t *testing.T) {
 	doc := modelOf(t, siblingSpec)
-	sibs, _ := modelSiblings(t.Context(), doc, provenance.Tree{})
+	sibs, _ := modelSiblings(t.Context(), doc, provenance.NodeLocator{})
 	nested := "/paths/~1a/put/callbacks/cb/{$request.body#~1url}/"
 	const reads = 100
 	before := runtime.NumGoroutine()
@@ -253,14 +253,14 @@ func TestWalkSource_WalksADocumentWithoutModelsAsTheLibraryDoes(t *testing.T) {
 	for _, spec := range []string{siblingSpec, siblingSpec + "x-pad: [" + strings.Repeat("{a: b}, ", 200) + "]\n"} {
 		doc := modelOf(t, spec)
 		library := testing.AllocsPerRun(10, func() { drain(soa.Walk(t.Context(), doc)) })
-		source := testing.AllocsPerRun(10, func() { drain(walkSource(t.Context(), doc, Siblings{}, MediaTypes{})) })
+		source := testing.AllocsPerRun(10, func() { drain(walkSource(t.Context(), doc, PathItemSiblings{}, MediaTypes{})) })
 		overheads = append(overheads, source-library)
 	}
 	assert.LessOrEqual(t, overheads[0], 4.0, "a few allocations for the walk, none per item")
 	assert.Equal(t, overheads[0], overheads[1], "asking the context costs the same whatever the walk's length")
 }
 
-// TestInterleaved_CostsNothingForAnItemItDoesNotEnter pins Siblings.interleaved's
+// TestInterleaved_CostsNothingForAnItemItDoesNotEnter pins PathItemSiblings.interleaved's
 // cost over items that are not referenced path items, tags here, beside the
 // underlying walk's own: one matcher reads every item, so unmatched items
 // allocate nothing. Not parallel, as the count is the process's.
@@ -268,7 +268,7 @@ func TestInterleaved_CostsNothingForAnItemItDoesNotEnter(t *testing.T) {
 	overheads := make([]float64, 0, 2)
 	for _, tags := range []int{1, 200} {
 		doc := modelOf(t, siblingSpec+"tags: ["+strings.Repeat("{name: t}, ", tags)+"]\n")
-		siblings, _ := modelSiblings(t.Context(), doc, provenance.Tree{})
+		siblings, _ := modelSiblings(t.Context(), doc, provenance.NodeLocator{})
 		require.NotEmpty(t, siblings.list)
 		walked := testing.AllocsPerRun(10, func() { drain(walk(t.Context(), doc)) })
 		interleaved := testing.AllocsPerRun(10, func() { drain(siblings.interleaved(t.Context(), walk(t.Context(), doc))) })

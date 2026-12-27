@@ -4,15 +4,15 @@
 package plain
 
 import (
-	"github.com/dexpace/morphic/internal/lintrules/testdata/mod/lookalike/compile"
+	"github.com/dexpace/morphic/internal/lintrules/testdata/mod/lookalike/compilerkit"
 	"github.com/dexpace/morphic/internal/lintrules/testdata/mod/lookalike/ir"
 )
 
 // Lookalikes builds each from name.
-func Lookalikes(name string) (ir.TypeRegistry, ir.OperationID, compile.Space, ir.Naming) {
+func Lookalikes(name string) (ir.TypeRegistry, ir.OperationID, compilerkit.Space, ir.Naming) {
 	reg := ir.TypeRegistry{}
 	reg[name] = 1
 	n := ir.Naming{Canonical: name}
 	n.Hint = name
-	return reg, ir.OperationID(name), compile.Space(name + "x"), n
+	return reg, ir.OperationID(name), compilerkit.Space(name + "x"), n
 }

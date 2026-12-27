@@ -11,10 +11,10 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -23,10 +23,10 @@ import (
 // document. ModelPropertyDeclarations.Settle runs it once every node exists.
 type Merger struct {
 	// Walk is the walk that declared the field.
-	Walk FieldDeclarationContext
+	Context FieldDeclarationContext
 	// Reg is the registry every lowering left. The judgment compares what two
 	// references point at there, not the references themselves.
-	Reg ir.TypeRegistry
+	Registry ir.TypeRegistry
 	// AliasChainMemos holds merge's answers about the run's alias
 	// chains, through the index the run's settlements are handed: built once a
 	// run, so a chain many models' folds read is read once.
@@ -45,9 +45,9 @@ type Merger struct {
 	DiscardedSites *[]ir.Provenance
 	// IDs derives, for the model's document, the identity a field named for a
 	// pointer takes (identify).
-	IDs ids.DocumentIDNamespace
+	IDs ids.DocNamespace
 	// Doc places what a fold reports.
-	Doc provenance.Doc
+	Doc provenance.DocLocator
 	// Sources names the documents a declaration's Provenance.Source indexes,
 	// so a report names the one an entry carried a declaration from
 	// (placeName).
@@ -64,7 +64,7 @@ type FieldDeclarationContext interface {
 	// registers at once. brought holds where each part of a model composing
 	// the declarations' types, Base first, was carried, and assembled what a
 	// node no schema is written at is assembled from; each is nil otherwise.
-	Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, assembled []jsontext.Pointer) ir.TypeID
+	SynthesizeType(pointer jsontext.Pointer, node ir.TypeDef, brought, assembled []jsontext.Pointer) ir.TypeID
 	// Primitive returns the ID of the primitive of kind, registering it where
 	// no lowering has: a node the fold builds may name a primitive no
 	// declaration's type names, as the intersection of a format and a bare
@@ -82,23 +82,23 @@ type FieldDeclarationContext interface {
 	// edge or more along ir.ComposedOf leads from one to the other, at any
 	// depth.
 	IsComposedOf(id, target ir.TypeID) bool
-	// DeclarationsAdmitAlike reports whether the declarations at a and at b
+	// DeclarationsEquivalent reports whether the declarations at a and at b
 	// admit exactly the same values, each read in its own document and
 	// dialect: under an $id naming another URI, or in another document, a
 	// $ref spelled alike may name another schema. Where that cannot be shown
 	// they are not alike. The fold asks it only of declarations keeping a
-	// reference (annotation.WritesReference).
-	DeclarationsAdmitAlike(a, b ir.Provenance) bool
-	// NodesAdmitAlike reports whether the nodes a and b admit exactly the same
+	// reference (unmodeled.WritesReference).
+	DeclarationsEquivalent(a, b ir.Provenance) bool
+	// TypesEquivalent reports whether the nodes a and b admit exactly the same
 	// values, each read where it was written, an alias adding nothing read as
 	// the end of its chain; where that cannot be shown, they do not.
-	NodesAdmitAlike(a, b ir.TypeID) bool
-	// AnnotationsCarried reports whether the nodes kept and other admit
-	// alike, as NodesAdmitAlike reads them, and, where they do, whether kept's
+	TypesEquivalent(a, b ir.TypeID) bool
+	// CompareTypeAnnotations reports whether the nodes kept and other admit
+	// alike, as TypesEquivalent reads them, and, where they do, whether kept's
 	// nodes give every annotation other's give: each title, description,
 	// external link and deprecation, at the same place, or for one an alias
 	// says, anywhere on the chain.
-	AnnotationsCarried(kept, other ir.TypeID) AnnotationCarriage
+	CompareTypeAnnotations(kept, other ir.TypeID) AnnotationCarriage
 	// Admits reports what the schema written at a node's provenance, read in
 	// its own document and dialect, admits of the instances of kind: every
 	// one, as `properties` alone admits a string
@@ -107,52 +107,52 @@ type FieldDeclarationContext interface {
 	// integers. It is exact where the read follows all the source writes; one
 	// it cannot place, or one writing what the read does not follow but which
 	// could refuse a value of some kind, is not, and decides nothing.
-	Admits(at ir.Provenance, kind JSONInstanceKind) (admits KindAdmission, exact bool)
+	InstanceTypeAcceptance(at ir.Provenance, kind JSONTypeKeyword) (admits TypeAcceptance, exact bool)
 }
 
 // AnnotationCarriage is what a type chosen for another carries of it
-// (FieldDeclarationContext.AnnotationsCarried).
+// (FieldDeclarationContext.CompareTypeAnnotations).
 type AnnotationCarriage uint8
 
 // What a type chosen for another carries of it.
 const (
-	// TypesAdmitApart is two types not shown to admit alike, whose
+	// TypesNotEquivalent is two types not shown to admit alike, whose
 	// annotations are read for nothing.
-	TypesAdmitApart AnnotationCarriage = iota + 1
-	// AlikeAnnotatedApart is two types admitting alike, the chosen one's nodes
+	TypesNotEquivalent AnnotationCarriage = iota + 1
+	// AnnotationsDiffer is two types admitting alike, the chosen one's nodes
 	// dropping an annotation the other's give.
-	AlikeAnnotatedApart
-	// AlikeAnnotationsCarried is two types admitting alike, the chosen one's
+	AnnotationsDiffer
+	// AnnotationsSubsumed is two types admitting alike, the chosen one's
 	// nodes giving every annotation the other's give.
-	AlikeAnnotationsCarried
+	AnnotationsSubsumed
 )
 
-// KindAdmission is what a schema's source admits of the instances of one
-// kind (FieldDeclarationContext.Admits).
-type KindAdmission uint8
+// TypeAcceptance is what a schema's source admits of the instances of one
+// kind (FieldDeclarationContext.InstanceTypeAcceptance).
+type TypeAcceptance uint8
 
 // What a schema's source admits of one kind's instances.
 const (
 	// AdmitsSomeOfKind is a source admitting some instances of the kind and
 	// refusing others, or one whose read cannot tell.
-	AdmitsSomeOfKind KindAdmission = iota + 1
+	AdmitsSomeOfKind TypeAcceptance = iota + 1
 	// AdmitsEveryOfKind is a source admitting every instance of the kind.
 	AdmitsEveryOfKind
 	// AdmitsNoneOfKind is a source refusing every instance of the kind.
 	AdmitsNoneOfKind
 )
 
-// JSONInstanceKind is a kind of JSON instance, which every value of a type a
-// structure is judged against is (FieldDeclarationContext.Admits).
-type JSONInstanceKind uint8
+// JSONTypeKeyword is a kind of JSON instance, which every value of a type a
+// structure is judged against is (FieldDeclarationContext.InstanceTypeAcceptance).
+type JSONTypeKeyword uint8
 
 // The kinds of JSON instance, one for each `type` word. An integer is a number
 // with no fraction, which a schema may admit apart from the others, and
 // InstanceNumber is any number, as `type: number` admits, where the applies-to
-// reading's typeformat.InstanceNumber is a number with a fraction alone
+// reading's typeformat.InstanceFraction is a number with a fraction alone
 // (instanceKindsOf).
 const (
-	InstanceString JSONInstanceKind = iota + 1
+	InstanceString JSONTypeKeyword = iota + 1
 	InstanceInteger
 	InstanceNumber
 	InstanceBoolean
@@ -163,21 +163,21 @@ const (
 
 // resolve looks the type id names up in the registry.
 func (g *Merger) resolve(id ir.TypeID) (ir.TypeDef, bool) {
-	typeDef, ok := g.Reg[id]
+	typeDef, ok := g.Registry[id]
 	return typeDef, ok
 }
 
 // places returns the placement and ordering context read from g.
 func (g *Merger) places() placeContext {
-	return placeContext{registry: g.Reg, sources: g.Sources, doc: g.Doc}
+	return placeContext{registry: g.Registry, sources: g.Sources, doc: g.Doc}
 }
 
 // judgeAt is the judgment over g's registry of two declarations whose types
 // are written at firstSites and secondSites (declaration.sites).
-func (g *Merger) judgeAt(firstSites, secondSites []ir.Provenance) typeJudge {
-	return typeJudge{
+func (g *Merger) judgeAt(firstSites, secondSites []ir.Provenance) typeComparator {
+	return typeComparator{
 		registryReader: g.registryReader(),
-		sites:          declarationSites{walk: g.Walk, written: [2][]ir.Provenance{firstSites, secondSites}},
+		sites:          declarationSites{walk: g.Context, written: [2][]ir.Provenance{firstSites, secondSites}},
 	}
 }
 
@@ -482,7 +482,7 @@ func (f *fieldFold) drop(index declarationIndex) {
 		chosenName, otherName := typePairNames(f.reports.merger.registryReader(), chosenType, passedOverType)
 		disagreesOver := fmt.Sprintf("incompatible types %s and %s", chosenName, otherName)
 		f.reports.disagree(index, f.chosen, fieldGivenTogether, disagreesOver, typedAs(f.reports.declarations, f.chosen))
-	case relOverlap, secondTypeIsNarrower, relIntersect:
+	case relOverlap, relSecondNarrower, relIntersect:
 		f.reports.reportPassedOver(index, f.chosen, chosenType, passedOverType, "whose values overlap but that the merge does not narrow to one")
 	case relUndecided:
 		f.reports.reportPassedOver(index, f.chosen, chosenType, passedOverType, "that the merge cannot show to share a value or to share none")
@@ -519,7 +519,7 @@ func (f *fieldFold) keepAnnotatedCopies() {
 }
 
 // annotationFields are the names a document spells the fields of a type's
-// TypeCommon with that give its annotations, as AnnotationsCarried reads them:
+// TypeCommon with that give its annotations, as CompareTypeAnnotations reads them:
 // its docs, its deprecation, and its examples.
 var annotationFields = []string{"deprecation", "docs", "examples"}
 
@@ -544,7 +544,7 @@ func (reports *foldReports) annotationsHeldApart(index declarationIndex) []strin
 // annotatedApart returns the declaration whose type, one the field takes,
 // admits what declarations[index]'s does, and true where none such carries
 // every annotation declarations[index]'s gives
-// (FieldDeclarationContext.AnnotationsCarried).
+// (FieldDeclarationContext.CompareTypeAnnotations).
 func (f *fieldFold) annotatedApart(index declarationIndex) (declarationIndex, bool) {
 	chosenIndexes := []declarationIndex{f.chosen}
 	if len(f.conjuncts) > 0 {
@@ -560,14 +560,14 @@ func (f *fieldFold) annotatedApart(index declarationIndex) (declarationIndex, bo
 		if target == other {
 			return chosenIndex, false
 		}
-		switch f.reports.merger.Walk.AnnotationsCarried(target, other) {
-		case AlikeAnnotationsCarried:
+		switch f.reports.merger.Context.CompareTypeAnnotations(target, other) {
+		case AnnotationsSubsumed:
 			return chosenIndex, false
-		case AlikeAnnotatedApart:
+		case AnnotationsDiffer:
 			if !apart {
 				found, apart = chosenIndex, true
 			}
-		default: // TypesAdmitApart: no copy of other.
+		default: // TypesNotEquivalent: no copy of other.
 		}
 	}
 	return found, apart
@@ -605,7 +605,7 @@ func (reports *foldReports) disagree(index, chosenIndex declarationIndex, report
 	passedOverAt := fieldPlace(places, reports.declarations[index], reportedField)
 	chosenPlace := fieldPlace(places, reports.declarations[chosenFirst], reportedField)
 	chosenPlaceName := placeName(reports.merger.Sources, chosenPlace, passedOverAt.Source)
-	reports.notes[index] = append(reports.notes[index], note{severity: ir.SeverityWarning, code: diag.ConflictingRedecl,
+	reports.notes[index] = append(reports.notes[index], note{severity: ir.SeverityWarning, code: diag.ConflictingRedeclaration,
 		disagreesOver: disagreesOver, at: passedOverAt, chosenAt: &chosenPlace,
 		message: reports.aboutPair(index, passedOverAt, chosenPlace, "disagree: "+disagreesOver, "what "+chosenPlaceName+" says")})
 }
@@ -883,8 +883,8 @@ func othersEntriesAdmit(declarations []declaration, cone []bool, index declarati
 // carriedEntriesAdmit reports whether no keyword a field keeps verbatim with no
 // IR home, a text bound its type does not take among them, refuses value as
 // OpenAPI, the source format, reads it (sourceFormatAdmissions).
-func carriedEntriesAdmit(unmodeled ir.Unmodeled, value ir.Value) bool {
-	for key, entry := range unmodeled {
+func carriedEntriesAdmit(keptMap ir.Unmodeled, value ir.Value) bool {
+	for key, entry := range keptMap {
 		if entry.Reason == ir.ReasonUnimplemented && (sourceFormatAdmissions{}).CheckUnmodeled(key, entry, value) == ir.MatchInvalid {
 			return false
 		}
@@ -1127,13 +1127,13 @@ func (f *fieldFold) foldUnmodeled() {
 					merged = make(ir.Unmodeled, len(given))
 				}
 				merged[key], from[key] = entry, i
-			case sameEntry(f.reports.merger.Walk, merged[key], entry):
+			case sameEntry(f.reports.merger.Context, merged[key], entry):
 				if writtenBefore(entry.Provenance, merged[key].Provenance) {
 					merged[key] = entry
 				}
 			default:
 				f.reports.passedOver[i] = true
-				chosenFirst := f.reports.chosenDeclaration(at, keepsEntry(f.reports.declarations, f.reports.merger.Walk, merged, key), key)
+				chosenFirst := f.reports.chosenDeclaration(at, keepsEntry(f.reports.declarations, f.reports.merger.Context, merged, key), key)
 				passedOverAt := fieldPlace(places, f.reports.declarations[i], key)
 				chosenPlace := fieldPlace(places, f.reports.declarations[chosenFirst], key)
 				chosenPlaceName := placeName(f.reports.merger.Sources, chosenPlace, passedOverAt.Source)
@@ -1145,7 +1145,7 @@ func (f *fieldFold) foldUnmodeled() {
 		}
 	}
 	for _, key := range slices.Sorted(maps.Keys(from)) {
-		f.reports.singleSource(key, from[key], keepsEntry(f.reports.declarations, f.reports.merger.Walk, merged, key))
+		f.reports.singleSource(key, from[key], keepsEntry(f.reports.declarations, f.reports.merger.Context, merged, key))
 	}
 	f.merged.Unmodeled = merged
 }
@@ -1179,10 +1179,10 @@ func keepsEntry(declarations []declaration, walk FieldDeclarationContext, merged
 
 // sameEntry reports whether first and second, the entry two declarations give
 // one key, are one: written alike, and, where they write a reference, admitting
-// alike where each is written (FieldDeclarationContext.DeclarationsAdmitAlike),
+// alike where each is written (FieldDeclarationContext.DeclarationsEquivalent),
 // as the same text may name another schema under another base.
 func sameEntry(walk FieldDeclarationContext, first, second ir.UnmodeledEntry) bool {
-	return bytes.Equal(first.Value, second.Value) && (!annotation.WritesReference(first.Value) || walk.DeclarationsAdmitAlike(first.Provenance, second.Provenance))
+	return bytes.Equal(first.Value, second.Value) && (!unmodeled.WritesReference(first.Value) || walk.DeclarationsEquivalent(first.Provenance, second.Provenance))
 }
 
 // finish returns the field and, declaration by declaration, what the fold noted

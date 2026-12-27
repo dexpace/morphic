@@ -25,9 +25,9 @@ func findingsIn(t *testing.T, dialect, doc string) []finding {
 	var node yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(doc), &node))
 	diags := specrules.NewChecker().Check(t.Context(), &node, "3.1.0", specrules.Options{
-		Start:  specrules.Schema,
-		Rows:   rulesOf("3.1.0", dialect),
-		Locate: func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} },
+		Start:              specrules.Schema,
+		DefaultSchemaRules: rulesOf("3.1.0", dialect),
+		Locate:             func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} },
 	})
 	out := make([]finding, 0, len(diags))
 	for _, diagnostic := range diags {
@@ -116,9 +116,9 @@ func TestCheck_ABooleanSchemaStandsWhereItsDialectAdmitsOne(t *testing.T) {
 			var node yaml.Node
 			require.NoError(t, yaml.Unmarshal([]byte(tc.doc), &node))
 			diags := specrules.NewChecker().Check(t.Context(), &node, "3.1.0", specrules.Options{
-				Start:  tc.kind,
-				Rows:   rulesOf("3.1.0", tc.dialect),
-				Locate: func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} },
+				Start:              tc.kind,
+				DefaultSchemaRules: rulesOf("3.1.0", tc.dialect),
+				Locate:             func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} },
 			})
 			got := make([]finding, 0, len(diags))
 			for _, diagnostic := range diags {
@@ -140,7 +140,7 @@ func TestCheck_AFindingInADraftNamesItsDialect(t *testing.T) {
 	read := func(dialect string) string {
 		var node yaml.Node
 		require.NoError(t, yaml.Unmarshal([]byte(`{required: []}`), &node))
-		diags := specrules.NewChecker().Check(t.Context(), &node, "3.1.0", specrules.Options{Start: specrules.Schema, Rows: rulesOf("3.1.0", dialect)})
+		diags := specrules.NewChecker().Check(t.Context(), &node, "3.1.0", specrules.Options{Start: specrules.Schema, DefaultSchemaRules: rulesOf("3.1.0", dialect)})
 		require.Len(t, diags, 1)
 		return diags[0].Message
 	}
@@ -164,7 +164,7 @@ func laterMessage(t *testing.T, dialect, doc string) string {
 	t.Helper()
 	var node yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(doc), &node))
-	diags := specrules.NewChecker().Check(t.Context(), &node, "3.1.0", specrules.Options{Start: specrules.Schema, Rows: rulesOf("3.1.0", dialect)})
+	diags := specrules.NewChecker().Check(t.Context(), &node, "3.1.0", specrules.Options{Start: specrules.Schema, DefaultSchemaRules: rulesOf("3.1.0", dialect)})
 	require.Len(t, diags, 1)
 	assert.Equal(t, later, diags[0].Code)
 	return diags[0].Message
@@ -185,7 +185,7 @@ func TestCheck_ARefsSiblingsInADraftAreWarnedOf(t *testing.T) {
 	for _, diagnostic := range func() []ir.Diagnostic {
 		var node yaml.Node
 		require.NoError(t, yaml.Unmarshal([]byte(`{$ref: '#/a', description: d}`), &node))
-		return specrules.NewChecker().Check(t.Context(), &node, "3.1.0", specrules.Options{Start: specrules.Schema, Rows: rulesOf("3.1.0", draft04)})
+		return specrules.NewChecker().Check(t.Context(), &node, "3.1.0", specrules.Options{Start: specrules.Schema, DefaultSchemaRules: rulesOf("3.1.0", draft04)})
 	}() {
 		assert.Equal(t, `keyword "description" beside a $ref is ignored by this schema's dialect, as by the JSON Schema `+
 			`drafts before 2019-09; it is applied as in 2020-12`, diagnostic.Message)
@@ -204,7 +204,7 @@ func TestCheck_ARootReadsItsOwnRows(t *testing.T) {
 	diags := specrules.NewChecker().Check(t.Context(), &node, "3.1.0", specrules.Options{
 		Root:   "/x",
 		Locate: func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} },
-		RootRows: func(at jsontext.Pointer) (specrules.SchemaRules, bool) {
+		SchemaRulesAtRoot: func(at jsontext.Pointer) (specrules.SchemaRules, bool) {
 			asked = append(asked, at)
 			return rulesOf("3.1.0", draft04), at == root
 		},
@@ -234,14 +234,14 @@ func TestCheckPending_ReadsWhatACheckHandedBack(t *testing.T) {
 		Locate: func(pointer jsontext.Pointer) ir.Provenance {
 			return ir.Provenance{Pointer: jsontext.Pointer(alias.Replace(string(pointer)))}
 		},
-		Seen:  func(kind specrules.Kind, _ *yaml.Node) { seen[kind]++ },
-		Later: func(later specrules.Pending) { pending = append(pending, later) },
+		OnObjectVisited:  func(kind specrules.Kind, _ *yaml.Node) { seen[kind]++ },
+		OnDeferredSchema: func(later specrules.Pending) { pending = append(pending, later) },
 	}
 	checker := specrules.NewChecker()
 	assert.Empty(t, checker.Check(t.Context(), &node, "3.1.0", opts))
 	require.Len(t, pending, 3)
 	assert.Zero(t, seen[specrules.Schema], "a schema handed back is not read")
-	opts.Rows = rulesOf("3.1.0", draft04)
+	opts.DefaultSchemaRules = rulesOf("3.1.0", draft04)
 	diags := checker.CheckPending(t.Context(), pending, "3.1.0", opts)
 	at := make([]jsontext.Pointer, 0, len(diags))
 	for _, diagnostic := range diags {
@@ -281,7 +281,7 @@ func TestCheck_BoundsFollowTheSchemasRows(t *testing.T) {
 	var node yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte("{properties: {a: &bad {exclusiveMinimum: true}, b: *bad, c: *bad}}"), &node))
 	written := strings.NewReplacer("/properties/b/", "/properties/a/", "/properties/c/", "/properties/a/")
-	diags := specrules.NewChecker().Check(t.Context(), &node, "3.1.0", specrules.Options{Start: specrules.Schema, ReadAt: true,
+	diags := specrules.NewChecker().Check(t.Context(), &node, "3.1.0", specrules.Options{Start: specrules.Schema, AnnotateReadPointer: true,
 		Locate: func(pointer jsontext.Pointer) ir.Provenance {
 			return ir.Provenance{Pointer: jsontext.Pointer(written.Replace(string(pointer)))}
 		}})

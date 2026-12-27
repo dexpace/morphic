@@ -65,7 +65,7 @@ func TestBind_ReadsAPointerThroughAReferenceObject(t *testing.T) {
 	table := bound(t, throughSpec, throughConfig())
 
 	body := entryAt(t, table, "/components/schemas/Body")
-	require.Equal(t, reftable.Resolved, body.Hop.Status, body.Hop.Why())
+	require.Equal(t, reftable.Resolved, body.Hop.Status, body.Hop.FailureReason())
 	assert.Equal(t, "other.yaml", table.Document(body.Hop.Target.Doc).Name)
 	assert.Equal(t, jsontext.Pointer("/R/content/application~1json/schema"), body.Hop.Target.Pointer)
 	assert.Equal(t, reftable.Schema, body.Hop.Role)
@@ -112,9 +112,9 @@ components:
 	other, ok := table.Find("other.yaml")
 	require.True(t, ok)
 	referenceSite := entryAt(t, table, "/components/schemas/S")
-	require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
+	require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.FailureReason())
 	assert.Equal(t, reftable.DocumentPointer{Doc: other, Pointer: "/components/headers/HO/schema"}, referenceSite.Hop.Target)
-	reference, ok := table.Reference(reftable.DocumentPointer{Doc: other, Pointer: "/components/responses/R/headers/H"}, reftable.RefHeader)
+	reference, ok := table.ObjectRef(reftable.DocumentPointer{Doc: other, Pointer: "/components/responses/R/headers/H"}, reftable.RefHeader)
 	require.True(t, ok, "other.yaml's header is read")
 	assert.Equal(t, reftable.DocumentPointer{Doc: other, Pointer: "/components/headers/HO"}, reference.Chain.End)
 }
@@ -177,7 +177,7 @@ func TestBind_PassesAReferenceObjectWhereAPointerIntoAnotherDocumentStarts(t *te
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			far := entryAt(t, table, jsontext.Pointer(fmt.Sprintf("/components/schemas/Far%d", i))).Hop
-			assert.Equal(t, reftable.Resolved, far.Status, far.Why())
+			assert.Equal(t, reftable.Resolved, far.Status, far.FailureReason())
 			assert.Equal(t, reftable.DocumentPointer{Doc: other, Pointer: tc.target}, far.Target)
 			near := entryAt(t, table, jsontext.Pointer(fmt.Sprintf("/components/schemas/Near%d", i))).Hop
 			assert.Equal(t, documentPointerAt(tc.target), near.Target, "the same pointer into the source")
@@ -195,7 +195,7 @@ func TestBind_ReadsWhatAReferenceObjectResolvedTo(t *testing.T) {
 	table := bound(t, throughSpec, throughConfig())
 	id, ok := table.Find("other.yaml")
 	require.True(t, ok)
-	referenceSite, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: id, Pointer: "/R/content/application~1json/schema/properties/n"})
+	referenceSite, ok := table.SchemaRefAt(reftable.DocumentPointer{Doc: id, Pointer: "/R/content/application~1json/schema/properties/n"})
 	require.True(t, ok, "the site in what R resolved to is read")
 	assert.Equal(t, reftable.DocumentPointer{Doc: id, Pointer: "/Elsewhere"}, referenceSite.Hop.Target, "read against the document holding it")
 }
@@ -219,8 +219,8 @@ func TestBind_ReadsEverySchemaSiteOnce(t *testing.T) {
 		"  parameters:\n    P: {$ref: '#/components/parameters/Q'}\n" +
 		"  responses:\n    R:\n      description: r\n      headers: {x-h: {schema: {$ref: '#/components/schemas/A'}}}\n"
 	table := bound(t, src, self)
-	sites := make([]jsontext.Pointer, 0, len(table.ReferenceSites()))
-	for _, referenceSite := range table.ReferenceSites() {
+	sites := make([]jsontext.Pointer, 0, len(table.SchemaRefs()))
+	for _, referenceSite := range table.SchemaRefs() {
 		sites = append(sites, referenceSite.Site.Pointer)
 	}
 	assert.Equal(t, []jsontext.Pointer{"/components/responses/R/headers/x-h/schema", "/components/schemas/A",
@@ -229,7 +229,7 @@ func TestBind_ReadsEverySchemaSiteOnce(t *testing.T) {
 		"/x-raw/T/properties/u"}, sites)
 	assert.Positive(t, table.Steps())
 	assert.False(t, table.Exhausted())
-	assert.Equal(t, 1, table.Documents())
+	assert.Equal(t, 1, table.DocumentCount())
 }
 
 // TestBind_ResolvesEachMappingValue pins a discriminator's mapping values: each
@@ -302,21 +302,21 @@ x-lib:
 `, cfg)
 	other, ok := table.Find("other.yaml")
 	require.True(t, ok)
-	got := map[reftable.DocumentPointer]reftable.Landing{}
-	for _, landing := range table.Landings() {
+	got := map[reftable.DocumentPointer]reftable.ExternalSchemaTarget{}
+	for _, landing := range table.ExternalSchemaTargets() {
 		got[landing.At] = landing
 	}
 	in := func(pointer jsontext.Pointer) reftable.DocumentPointer {
 		return reftable.DocumentPointer{Doc: other, Pointer: pointer}
 	}
-	assert.Equal(t, reftable.Landing{At: documentPointerAt("/x-lib/S"), Name: "spec.yaml", Site: documentPointerAt("/components/schemas/P/discriminator"),
+	assert.Equal(t, reftable.ExternalSchemaTarget{At: documentPointerAt("/x-lib/S"), Name: "spec.yaml", Site: documentPointerAt("/components/schemas/P/discriminator"),
 		Reached: true}, got[documentPointerAt("/x-lib/S")], "the least of a mapping value and a $ref reaching it")
-	assert.Equal(t, reftable.Landing{At: in("/B"), Name: "other.yaml", Site: documentPointerAt("/components/schemas/M"), Reached: true},
+	assert.Equal(t, reftable.ExternalSchemaTarget{At: in("/B"), Name: "other.yaml", Site: documentPointerAt("/components/schemas/M"), Reached: true},
 		got[in("/B")], "reached through a chain")
-	assert.Equal(t, reftable.Landing{At: in("/D"), Name: "other.yaml", Site: in("/C"), Reached: true},
+	assert.Equal(t, reftable.ExternalSchemaTarget{At: in("/D"), Name: "other.yaml", Site: in("/C"), Reached: true},
 		got[in("/D")], "a $ref another document writes places it, though it also leads there through R")
-	assert.Equal(t, reftable.Landing{At: in("/C"), Name: "other.yaml", Site: in("/R/content/a~1b/schema"), Reached: true},
+	assert.Equal(t, reftable.ExternalSchemaTarget{At: in("/C"), Name: "other.yaml", Site: in("/R/content/a~1b/schema"), Reached: true},
 		got[in("/C")], "the content R resolved to is read")
-	assert.Equal(t, reftable.Landing{At: in("/E"), Name: "other.yaml", Site: documentPointerAt("/components/schemas/Y"), Reached: true},
+	assert.Equal(t, reftable.ExternalSchemaTarget{At: in("/E"), Name: "other.yaml", Site: documentPointerAt("/components/schemas/Y"), Reached: true},
 		got[in("/E")], "a source position orders before the other document's own $ref to it")
 }

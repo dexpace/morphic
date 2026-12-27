@@ -84,12 +84,12 @@ func TestPartless_FormBodyWithNoObject(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, specFrom(t, specsDir, "media_key_and_form_bodies"))
 	assert.Equal(t, []string{
-		"openapi/partless-form-body warning /paths/~1mp/post/requestBody/content/multipart~1form-data/schema",
-	}, byCode(diags, "openapi/partless-form-body"))
+		"openapi/non-object-form-body warning /paths/~1mp/post/requestBody/content/multipart~1form-data/schema",
+	}, byCode(diags, "openapi/non-object-form-body"))
 	assert.NotNil(t, valueAtPath(operationTree(t, doc, "mp"), "request"), "the body still lowers as declared")
 
 	_, diags = parseFull(t, specFrom(t, conformanceSpecsDir, "catch-all-encoding"))
-	assert.Empty(t, byCode(diags, "openapi/partless-form-body"), "a map and a model with a catch-all are objects")
+	assert.Empty(t, byCode(diags, "openapi/non-object-form-body"), "a map and a model with a catch-all are objects")
 }
 
 // TestRequestBody_OnAMethodWithoutSemantics holds a request body on GET, HEAD
@@ -216,7 +216,7 @@ func TestPartless_JudgesWhatTheBodyNames(t *testing.T) {
 			body("e", "application/x-www-form-urlencoded", "{const: 5}")+
 			body("f", "multipart/form-data", "{$ref: '#/components/schemas/U0'}")+unions))
 	assert.Equal(t, []string{
-		"openapi/partless-form-body warning /paths/~1c/post/requestBody/content/multipart~1form-data/schema",
-		"openapi/partless-form-body warning /paths/~1e/post/requestBody/content/application~1x-www-form-urlencoded/schema",
-	}, byCode(diags, "openapi/partless-form-body"))
+		"openapi/non-object-form-body warning /paths/~1c/post/requestBody/content/multipart~1form-data/schema",
+		"openapi/non-object-form-body warning /paths/~1e/post/requestBody/content/application~1x-www-form-urlencoded/schema",
+	}, byCode(diags, "openapi/non-object-form-body"))
 }

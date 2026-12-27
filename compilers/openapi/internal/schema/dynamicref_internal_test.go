@@ -17,10 +17,10 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
 	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
@@ -150,14 +150,14 @@ func TestResolvesAt_AnswersAsResolvePointerDoes(t *testing.T) {
 		lowerer, _ := LoweredFor(t, string(data))
 		table := lowerer.Ctx.Bindings().Table()
 		positions := []reftable.DocumentPointer{}
-		for _, landing := range table.Landings() {
+		for _, landing := range table.ExternalSchemaTargets() {
 			positions = append(positions, landing.At)
 		}
-		for _, referenceSite := range table.ReferenceSites() {
+		for _, referenceSite := range table.SchemaRefs() {
 			positions = append(positions, referenceSite.Site, referenceSite.Hop.Target)
 		}
 		for _, at := range positions {
-			there, read := lowering.InDocument(lowerer.Ctx, at.Doc)
+			there, read := schemactx.InDocument(lowerer.Ctx, at.Doc)
 			want := false
 			if read {
 				_, want = resolvePointer(there, lowerer.Types, at.Pointer, lowerer.Ctx.Statements().At(at))
@@ -191,7 +191,7 @@ func TestBases_AnUnknownBaseIsNoMatch(t *testing.T) {
 	assert.ElementsMatch(t, []jsontext.Pointer{"/components/schemas/Deep/properties/p/items",
 		"/components/schemas/Deep/allOf/0/not"}, unresolved, "%+v", diags)
 	at := func(name string) *oas3.JSONSchema[oas3.Referenceable] {
-		schemaRef := lowerer.Ctx.Bindings().At(reftable.DocumentPointer{Pointer: jsontext.Pointer("/components/schemas/" + name + "/properties/p")})
+		schemaRef := lowerer.Ctx.Bindings().SchemaAt(reftable.DocumentPointer{Pointer: jsontext.Pointer("/components/schemas/" + name + "/properties/p")})
 		require.NotNil(t, schemaRef, name)
 		return schemaRef
 	}
@@ -209,8 +209,8 @@ func TestBases_AnUnknownBaseIsNoMatch(t *testing.T) {
 	plain, deep := entry("Plain"), entry("Deep")
 	assert.True(t, readsAtPosition(lowerer.Ctx, plain.schema.Schema, plain.pointer))
 	assert.False(t, readsAtPosition(lowerer.Ctx, deep.schema.Schema, deep.pointer))
-	assert.True(t, fields.DeclarationsAdmitAlike(prov("Plain"), prov("Twin")))
-	assert.False(t, fields.DeclarationsAdmitAlike(prov("Plain"), prov("Deep")))
+	assert.True(t, fields.DeclarationsEquivalent(prov("Plain"), prov("Twin")))
+	assert.False(t, fields.DeclarationsEquivalent(prov("Plain"), prov("Deep")))
 }
 
 // TestUnresolvedRoot_SaysWhatHoldsNoSchema pins why a $recursiveRef whose
@@ -233,11 +233,11 @@ func TestResolvesAt_ResolvesNothingInADocumentTheCompileDidNotRead(t *testing.T)
 		Data: []byte(openapitest.ComponentSpec("    A: {$ref: './ext.yaml#/X'}\n"))}, load.Options{Reader: docloader.Default{}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
-	read := LowererOver(service.New(0, doc, service.Policy{}))
-	referenceSite, ok := read.Ctx.Bindings().Table().ReferenceSiteAt(reftable.DocumentPointer{Pointer: "/components/schemas/A"})
+	read := LowererOver(servicectx.New(0, doc, servicectx.Policy{}))
+	referenceSite, ok := read.Ctx.Bindings().Table().SchemaRefAt(reftable.DocumentPointer{Pointer: "/components/schemas/A"})
 	require.True(t, ok)
 	require.True(t, resolvesAt(read.Ctx, referenceSite.Hop.Target), "sanity: the document the compile read resolves")
 	none := *doc
-	none.Others = load.Others{}
-	assert.False(t, resolvesAt(LowererOver(service.New(0, &none, service.Policy{})).Ctx, referenceSite.Hop.Target))
+	none.ExternalDocs = load.ExternalDocs{}
+	assert.False(t, resolvesAt(LowererOver(servicectx.New(0, &none, servicectx.Policy{})).Ctx, referenceSite.Hop.Target))
 }

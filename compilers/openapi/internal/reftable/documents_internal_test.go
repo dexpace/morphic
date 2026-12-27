@@ -40,7 +40,7 @@ func TestReads_ARefusalToOneAskerIsNoAnswerOfTheDocument(t *testing.T) {
 	cfg := Config{Self: "spec.yaml", Open: func(_, from string) (*yaml.Node, error) {
 		opens++
 		if from == "https://pub.example/evil.yaml" {
-			return nil, &BarredError{Why: "refused to it"}
+			return nil, &AccessDeniedError{Reason: "refused to it"}
 		}
 		return &other, nil
 	}}

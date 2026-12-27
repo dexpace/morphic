@@ -31,10 +31,10 @@ const compilerInternal = "compilers/openapi/internal"
 type layer uint8
 
 const (
-	// layerInference reads the built document and no tree.
-	layerInference layer = iota + 1
-	// layerDocument reads bytes, trees, pointers and overlays.
-	layerDocument
+	// layerIR reads the built document and no tree.
+	layerIR layer = iota + 1
+	// layerSource reads bytes, trees, pointers and overlays.
+	layerSource
 	// layerGrammar holds a format's objects as data and which rows read a position.
 	layerGrammar
 	// layerSchema reads JSON Schema.
@@ -44,11 +44,11 @@ const (
 )
 
 var layerNames = map[layer]string{
-	layerInference: "inference",
-	layerDocument:  "document",
-	layerGrammar:   "grammar",
-	layerSchema:    "schema",
-	layerService:   "service",
+	layerIR:      "ir",
+	layerSource:  "source",
+	layerGrammar: "grammar",
+	layerSchema:  "schema",
+	layerService: "service",
 }
 
 func (l layer) String() string {
@@ -64,60 +64,60 @@ func (l layer) String() string {
 // that against this table. Packages that exist for tests, and canary, have no
 // row (testSupport, unlayered).
 var layers = map[string]layer{
-	"diag":        layerInference,
-	"jsonpointer": layerInference,
-	"ids":         layerInference,
-	"compileddoc": layerInference,
-	"runtimeexpr": layerInference,
-	"promotion":   layerInference,
-	"pagination":  layerInference,
-	"replacement": layerInference,
-	"convention":  layerInference,
-	"stream":      layerInference,
-	"paramchoice": layerInference,
+	"diag":            layerIR,
+	"jsonpointer":     layerIR,
+	"ids":             layerIR,
+	"irindex":         layerIR,
+	"runtimeexpr":     layerIR,
+	"promotion":       layerIR,
+	"pagination":      layerIR,
+	"deprecation":     layerIR,
+	"httpconventions": layerIR,
+	"streamext":       layerIR,
+	"paramchoice":     layerIR,
 
-	"budget":          layerDocument,
-	"nodeview":        layerDocument,
-	"doctree":         layerDocument,
-	"sourcetreestats": layerDocument,
-	"scan":            layerDocument,
-	"provenance":      layerDocument,
-	"value":           layerDocument,
-	"jsonpath":        layerDocument,
-	"overlay":         layerDocument,
+	"budget":      layerSource,
+	"yamltree":    layerSource,
+	"sourceparse": layerSource,
+	"treescan":    layerSource,
+	"provenance":  layerSource,
+	"value":       layerSource,
+	"jsonpath":    layerSource,
+	"overlay":     layerSource,
 
-	"fragment":  layerGrammar,
+	"refuri":    layerGrammar,
+	"docpath":   layerGrammar,
 	"specrules": layerGrammar,
 	"reftable":  layerGrammar,
 	"dialect":   layerGrammar,
 
-	"reftable/typed":  layerSchema,
-	"annotation":      layerSchema,
-	"componentlookup": layerSchema,
-	"naming":          layerSchema,
-	"typeformat":      layerSchema,
-	"merge":           layerSchema,
-	"lowering":        layerSchema,
-	"statement":       layerSchema,
-	"schema":          layerSchema,
+	"refmodel":   layerSchema,
+	"unmodeled":  layerSchema,
+	"annotation": layerSchema,
+	"schemaname": layerSchema,
+	"typeformat": layerSchema,
+	"merge":      layerSchema,
+	"schemactx":  layerSchema,
+	"schemaast":  layerSchema,
+	"schema":     layerSchema,
 
-	"load":      layerService,
-	"detect":    layerService,
-	"service":   layerService,
-	"auth":      layerService,
-	"servers":   layerService,
-	"operation": layerService,
-	"document":  layerService,
+	"load":       layerService,
+	"detect":     layerService,
+	"servicectx": layerService,
+	"auth":       layerService,
+	"servers":    layerService,
+	"operation":  layerService,
+	"docmeta":    layerService,
 }
 
 // layerLibraries is what each layer may import from outside the module, as
 // allowlist entries. A layer with no entry, service, may import any library;
 // one with a nil entry, inference, none.
 var layerLibraries = map[layer][]string{
-	layerInference: nil,
-	layerDocument:  {"go.yaml.in/yaml/v3"},
-	layerGrammar:   {"go.yaml.in/yaml/v3", "github.com/speakeasy-api/openapi/references"},
-	layerSchema:    {"go.yaml.in/yaml/v3", "github.com/speakeasy-api/openapi" + subtreeSuffix},
+	layerIR:      nil,
+	layerSource:  {"go.yaml.in/yaml/v3"},
+	layerGrammar: {"go.yaml.in/yaml/v3", "github.com/speakeasy-api/openapi/references"},
+	layerSchema:  {"go.yaml.in/yaml/v3", "github.com/speakeasy-api/openapi" + subtreeSuffix},
 }
 
 // unlayered names the production packages under compilerInternal that have no
@@ -179,29 +179,29 @@ func TestLayerViolations_NamesEachCrossing(t *testing.T) {
 	tests := []struct {
 		name, pkg, imp, want string
 	}{
-		{"inference reaching document", "pagination", internal("nodeview"),
-			fmt.Sprintf(f+": pagination (inference) imports nodeview (document), a layer above its own", "pagination")},
-		{"document reaching grammar", "nodeview", internal("reftable"),
-			fmt.Sprintf(f+": nodeview (document) imports reftable (grammar), a layer above its own", "nodeview")},
-		{"grammar reaching schema", "specrules", internal("reftable/typed"),
-			fmt.Sprintf(f+": specrules (grammar) imports reftable/typed (schema), a layer above its own", "specrules")},
-		{"schema reaching service", "lowering", internal("load"),
-			fmt.Sprintf(f+": lowering (schema) imports load (service), a layer above its own", "lowering")},
+		{"ir reaching source", "pagination", internal("yamltree"),
+			fmt.Sprintf(f+": pagination (ir) imports yamltree (source), a layer above its own", "pagination")},
+		{"source reaching grammar", "yamltree", internal("reftable"),
+			fmt.Sprintf(f+": yamltree (source) imports reftable (grammar), a layer above its own", "yamltree")},
+		{"grammar reaching schema", "specrules", internal("refmodel"),
+			fmt.Sprintf(f+": specrules (grammar) imports refmodel (schema), a layer above its own", "specrules")},
+		{"schema reaching service", "schemactx", internal("load"),
+			fmt.Sprintf(f+": schemactx (schema) imports load (service), a layer above its own", "schemactx")},
 		{"schema reaching a package of no layer", "schema", internal("openapitest"),
 			fmt.Sprintf(f+": schema (schema) imports openapitest, which is in no layer", "schema")},
-		{"inference reaching a library", "convention", "go.yaml.in/yaml/v3",
-			fmt.Sprintf(f+": convention (inference) imports \"go.yaml.in/yaml/v3\", a library its layer may not reach", "convention")},
-		{"document reaching the parser library", "nodeview", "github.com/speakeasy-api/openapi/yml",
-			fmt.Sprintf(f+": nodeview (document) imports \"github.com/speakeasy-api/openapi/yml\", "+
-				"a library its layer may not reach", "nodeview")},
+		{"ir reaching a library", "httpconventions", "go.yaml.in/yaml/v3",
+			fmt.Sprintf(f+": httpconventions (ir) imports \"go.yaml.in/yaml/v3\", a library its layer may not reach", "httpconventions")},
+		{"source reaching the parser library", "yamltree", "github.com/speakeasy-api/openapi/yml",
+			fmt.Sprintf(f+": yamltree (source) imports \"github.com/speakeasy-api/openapi/yml\", "+
+				"a library its layer may not reach", "yamltree")},
 		{"grammar reaching the parser's schema model", "reftable", "github.com/speakeasy-api/openapi/jsonschema/oas3",
 			fmt.Sprintf(f+": reftable (grammar) imports \"github.com/speakeasy-api/openapi/jsonschema/oas3\", "+
 				"a library its layer may not reach", "reftable")},
 
-		{"a package of its own layer", "reftable", internal("fragment"), ""},
-		{"a layer below", "operation", internal("nodeview"), ""},
-		{"the YAML library from the document layer", "nodeview", "go.yaml.in/yaml/v3", ""},
-		{"the parser library from the schema layer", "componentlookup", "github.com/speakeasy-api/openapi/openapi", ""},
+		{"a package of its own layer", "reftable", internal("refuri"), ""},
+		{"a layer below", "operation", internal("yamltree"), ""},
+		{"the YAML library from the source layer", "yamltree", "go.yaml.in/yaml/v3", ""},
+		{"the parser library from the schema layer", "refmodel", "github.com/speakeasy-api/openapi/openapi", ""},
 		{"any library from the service layer", "load", "example.com/any/library", ""},
 		{"the module's ir from the lowest layer", "diag", module + "/ir", ""},
 		{"the standard library", "diag", "net/http", ""},
@@ -235,12 +235,12 @@ func TestLayerImports_ReadsProductionFilesOfOnePackage(t *testing.T) {
 	base := filepath.Join(root, compilerInternal)
 	writeImporter(t, filepath.Join(base, "pagination", "plant_test.go"), module+"/"+compilerInternal+"/load")
 	writeImporter(t, filepath.Join(base, "reftable", "typed", "plant.go"), module+"/"+compilerInternal+"/load")
-	writeImporter(t, filepath.Join(base, "reftable", "plant.go"), module+"/"+compilerInternal+"/fragment")
+	writeImporter(t, filepath.Join(base, "reftable", "plant.go"), module+"/"+compilerInternal+"/refuri")
 
 	sites, err := layerImports(root, []string{"reftable", "pagination", "nowhere"})
 
 	require.NoError(t, err)
-	assert.Equal(t, []importSite{{"reftable", compilerInternal + "/reftable/plant.go", module + "/" + compilerInternal + "/fragment"}}, sites)
+	assert.Equal(t, []importSite{{"reftable", compilerInternal + "/reftable/plant.go", module + "/" + compilerInternal + "/refuri"}}, sites)
 }
 
 // TestLayerCoverage_NamesAMissingAndAStaleRow plants a tree of two packages
@@ -249,7 +249,7 @@ func TestLayerImports_ReadsProductionFilesOfOnePackage(t *testing.T) {
 func TestLayerCoverage_NamesAMissingAndAStaleRow(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	for _, pkg := range []string{"kept", "added", "canary", "service/servicetest"} {
+	for _, pkg := range []string{"kept", "added", "canary", "servicectx/servicectxtest"} {
 		writeImporter(t, filepath.Join(root, compilerInternal, pkg, "plant.go"), "example.com/x")
 	}
 	writeImporter(t, filepath.Join(root, "compilers", "openapi", "face.go"), "example.com/x")

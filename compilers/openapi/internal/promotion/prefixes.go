@@ -64,7 +64,7 @@ func unreadIn(promoter Promoter, read []string, entries ir.Unmodeled) []ir.Diagn
 		if near, ok := nearest(name, read); ok {
 			hint = "; the nearest it reads is " + strconv.Quote(near)
 		}
-		diags = append(diags, diag.Newf(ir.SeverityWarning, diag.UnreadExtension, entry.Provenance,
+		diags = append(diags, diag.Newf(ir.SeverityWarning, diag.UnknownExtension, entry.Provenance,
 			"extension %q is under prefix %q, which the promotion policy owns, and the compiler reads no such key%s",
 			name, owner, hint))
 	}

@@ -8,8 +8,8 @@ import (
 	"encoding/json/jsontext"
 	"strconv"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
-	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // DocID names a document a table reads: Source, or one opened for a
@@ -27,7 +27,7 @@ type DocumentPointer struct {
 }
 
 // comparePositions orders positions by document, then pointer as it is
-// written (provenance.ComparePointers): the order a table reads them in where
+// written (jsonpointer.ComparePointers): the order a table reads them in where
 // they share a document or one is the source's.
 // Two other documents are ordered by name (docs.compare): a DocID numbers them
 // in the order the table first needed them, which a declaration order changes.
@@ -35,7 +35,7 @@ func comparePositions(documentPointer, otherDocumentPointer DocumentPointer) int
 	if order := cmp.Compare(documentPointer.Doc, otherDocumentPointer.Doc); order != 0 {
 		return order
 	}
-	return provenance.ComparePointers(documentPointer.Pointer, otherDocumentPointer.Pointer)
+	return jsonpointer.ComparePointers(documentPointer.Pointer, otherDocumentPointer.Pointer)
 }
 
 // PositionOrder returns the order referenceTargetTable reads positions in: the
@@ -157,7 +157,7 @@ const (
 	DuplicateID
 	// BadPointer is a fragment that is no JSON pointer and no $anchor name: an
 	// invalid escape, bytes that are not UTF-8, or a second '#', which RFC
-	// 3986 admits in no fragment.
+	// 3986 admits in no refuri.
 	BadPointer
 	// NoDefinition is a "#/$defs/..." pointer the $defs rule finds nothing
 	// for.
@@ -192,7 +192,7 @@ const (
 	// reads it and answers it, unless the budget cuts it first.
 	PendingExternalDocumentRead
 	// MergeBound is a read that stopped at a mapping merging through `<<`
-	// deeper than nodeview.MergeDepthLimit, so a key it needs may lie past the
+	// deeper than yamltree.MergeDepthLimit, so a key it needs may lie past the
 	// bound: one the pointer names, an $id that may give the base it is read
 	// against, an identifier it names, or a definition the $defs rule reads
 	// before the one that would answer.
@@ -231,21 +231,21 @@ type Chain struct {
 	PositionLiesOnReferenceCycle bool
 }
 
-// ReferenceSite is one position writing a schema $ref: its hop and its chain.
+// SchemaRef is one position writing a schema $ref: its hop and its chain.
 // Keyword is the keyword the reference is written under: `$ref`, or a
 // `$dynamicRef` naming no `$dynamicAnchor`, which is the $ref it spells (JSON
 // Schema 2020-12 §8.2.3.2).
-type ReferenceSite struct {
+type SchemaRef struct {
 	Site    DocumentPointer
 	Hop     Hop
 	Chain   Chain
 	Keyword string
 }
 
-// Lands reports whether e's $ref lands where a type can be read: its hop
+// Resolves reports whether e's $ref lands where a type can be read: its hop
 // resolves, and its position is no member of a loop of $refs, which resolves
 // nowhere.
-func (e ReferenceSite) Lands() bool {
+func (e SchemaRef) Resolves() bool {
 	return e.Hop.Status == Resolved && !e.Chain.PositionLiesOnReferenceCycle
 }
 
@@ -296,12 +296,12 @@ func (k RefKind) String() string {
 	}
 }
 
-// Reference is one position writing a Reference Object's $ref, read as Kind:
+// ObjectRef is one position writing a Reference Object's $ref, read as Kind:
 // its hop, which lands on an object of Kind or fails NotObject, and its chain.
 // IsSecurityRequirementKey is set where the site is no Reference Object but a
 // requirement key the table reads as one (Config.KeysByURI), whose value is
 // the key's scopes.
-type Reference struct {
+type ObjectRef struct {
 	Hop                      Hop
 	Chain                    Chain
 	Site                     DocumentPointer
@@ -309,13 +309,13 @@ type Reference struct {
 	IsSecurityRequirementKey bool
 }
 
-// ObjectLanding is a position a Reference Object's chain lands on that the
+// ExternalObjectTarget is a position a Reference Object's chain lands on that the
 // source's grammar reads as no object of Kind, which an object of Kind is
 // built for: raw YAML of the source, such as an extension's value, or a node of
 // another document, whose Name it is in. Site is the least position whose
 // chain reaches it, in whichever document; Reached is false when none does, as
 // where the budget cut the reading.
-type ObjectLanding struct {
+type ExternalObjectTarget struct {
 	At      DocumentPointer
 	Site    DocumentPointer
 	Name    string
@@ -323,14 +323,14 @@ type ObjectLanding struct {
 	Reached bool
 }
 
-// Landing is a position the table reads as a schema though the parser's model
+// ExternalSchemaTarget is a position the table reads as a schema though the parser's model
 // holds none there, which a schema has to be built for: raw YAML in the
 // source, or a node of another document, whose Name it is in, that some hop
 // reads, or a tuple's entry or rest, which the model has no member for. Site
 // is the least position whose chain reaches it, a $ref's, a mapping value's or
 // an expanding $dynamicRef's, in whichever document, or the schema writing the
 // tuple; Reached is false when none does, as where the budget cut the reading.
-type Landing struct {
+type ExternalSchemaTarget struct {
 	At      DocumentPointer
 	Name    string
 	Site    DocumentPointer
@@ -345,9 +345,9 @@ type Mapping struct {
 	Chain Chain
 }
 
-// Why says why h, a hop that did not resolve, lands on no schema, in one
+// FailureReason says why h, a hop that did not resolve, lands on no schema, in one
 // phrasing for every report of it.
-func (h Hop) Why() string {
+func (h Hop) FailureReason() string {
 	if h.Status == OverBudget || h.Reason == PendingExternalDocumentRead {
 		return "it was not read within the budget"
 	}
@@ -394,7 +394,7 @@ func (h Hop) Why() string {
 		return "its pointer passes through a reference that does not resolve"
 	case MergeBound:
 		return "it reads a key that may lie past a `<<` merge chain deeper than the " +
-			strconv.Itoa(nodeview.MergeDepthLimit) + " levels the compiler expands"
+			strconv.Itoa(yamltree.MergeDepthLimit) + " levels the compiler expands"
 	default:
 		return "it does not resolve"
 	}

@@ -276,7 +276,7 @@ func TestCheck_SeenReportsTheObjectsReadAsTheirKind(t *testing.T) {
 	require.NoError(t, yaml.Unmarshal([]byte(
 		"parameters: {a: {name: n, in: query, schema: {}}, b: {$ref: '#/parameters/a'}}\nschemas: {S: {type: string}}\n"), &parsed))
 	seen := map[specrules.Kind]int{}
-	specrules.NewChecker().Check(t.Context(), &parsed, "3.0.3", specrules.Options{Start: specrules.Components, Seen: func(kind specrules.Kind, node *yaml.Node) {
+	specrules.NewChecker().Check(t.Context(), &parsed, "3.0.3", specrules.Options{Start: specrules.Components, OnObjectVisited: func(kind specrules.Kind, node *yaml.Node) {
 		require.NotNil(t, node)
 		seen[kind]++
 	}})

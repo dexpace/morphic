@@ -49,14 +49,14 @@ type guard struct {
 	proxied atomic.Bool
 	// refused is the first address a dial was refused, which a read failing
 	// at another address of the same name failed beside.
-	refused atomic.Pointer[compilers.AddressSpaceError]
+	refused atomic.Pointer[compilers.DisallowedAddressError]
 }
 
 // admits reports the refusal of a request bounded by g's reach to an address
 // in space, or nil.
 func (g *guard) admits(address string, space compilers.AddressSpace) error {
-	if g.reach != compilers.SpaceUnstated && space > g.reach {
-		return &compilers.AddressSpaceError{Address: address, Space: space}
+	if g.reach != compilers.AddressSpaceUnspecified && space > g.reach {
+		return &compilers.DisallowedAddressError{Address: address, Space: space}
 	}
 	return nil
 }
@@ -68,12 +68,12 @@ func (g *guard) control(_ context.Context, _, address string, _ syscall.RawConn)
 	if g.proxied.Load() {
 		return nil
 	}
-	space := compilers.SpaceLocal
+	space := compilers.AddressSpaceLoopback
 	if ap, err := netip.ParseAddrPort(address); err == nil {
 		space = g.classify(ap)
 	}
 	err := g.admits(address, space)
-	if past, ok := errors.AsType[*compilers.AddressSpaceError](err); ok {
+	if past, ok := errors.AsType[*compilers.DisallowedAddressError](err); ok {
 		g.refused.CompareAndSwap(nil, past)
 		return &refusedDialError{refusal: past}
 	}
@@ -81,14 +81,14 @@ func (g *guard) control(_ context.Context, _, address string, _ syscall.RawConn)
 }
 
 // refusedDialError is the refusal control returns, inside the dial's own
-// error, which names the address already: it reads as ErrAddressSpace alone,
+// error, which names the address already: it reads as ErrDisallowedAddressSpace alone,
 // so the address is printed once, and unwraps to the refusal naming it.
 type refusedDialError struct {
-	refusal *compilers.AddressSpaceError
+	refusal *compilers.DisallowedAddressError
 }
 
 // Error implements error.
-func (e *refusedDialError) Error() string { return compilers.ErrAddressSpace.Error() }
+func (e *refusedDialError) Error() string { return compilers.ErrDisallowedAddressSpace.Error() }
 
 // Unwrap returns the refusal, which names the address and its space.
 func (e *refusedDialError) Unwrap() error { return e.refusal }
@@ -99,7 +99,7 @@ func (e *refusedDialError) Unwrap() error { return e.refusal }
 // address's, and a read that was refused an address is the asker's failure
 // alone, never one a wider read would meet.
 func (g *guard) failed(err error) error {
-	if g == nil || errors.Is(err, compilers.ErrAddressSpace) {
+	if g == nil || errors.Is(err, compilers.ErrDisallowedAddressSpace) {
 		return err
 	}
 	if past := g.refused.Load(); past != nil {
@@ -136,7 +136,7 @@ func (g *guard) dial(ctx context.Context, network, address string) (net.Conn, er
 // a proxy's unjudged dial, leaves the read stating neither (stated).
 func (g *guard) note(space, bound compilers.AddressSpace) {
 	g.space.Store(uint32(space))
-	if bound == compilers.SpaceUnstated {
+	if bound == compilers.AddressSpaceUnspecified {
 		g.blind.Store(true)
 	}
 	for {
@@ -153,7 +153,7 @@ func (g *guard) note(space, bound compilers.AddressSpace) {
 // own.
 func (g *guard) stated() (space, bound compilers.AddressSpace) {
 	if g.blind.Load() {
-		return compilers.SpaceUnstated, compilers.SpaceUnstated
+		return compilers.AddressSpaceUnspecified, compilers.AddressSpaceUnspecified
 	}
 	return compilers.AddressSpace(g.space.Load()), compilers.AddressSpace(g.bound.Load())
 }
@@ -192,13 +192,13 @@ func (g *guard) proxiedRanks(ctx context.Context, host string) (space, bound com
 		space := spaceOf(addr)
 		return space, space, g.admits(host, space)
 	}
-	if g.reach == compilers.SpaceUnstated {
-		return compilers.SpaceUnstated, compilers.SpaceUnstated, nil
+	if g.reach == compilers.AddressSpaceUnspecified {
+		return compilers.AddressSpaceUnspecified, compilers.AddressSpaceUnspecified, nil
 	}
 	if bound, err = g.proxiedSpace(ctx, host); err != nil {
-		return compilers.SpaceUnstated, compilers.SpaceUnstated, err
+		return compilers.AddressSpaceUnspecified, compilers.AddressSpaceUnspecified, err
 	}
-	return compilers.SpaceUnstated, bound, g.admits(host, bound)
+	return compilers.AddressSpaceUnspecified, bound, g.admits(host, bound)
 }
 
 // proxiedSpace is the space a bounded read sent through a proxy is judged
@@ -223,9 +223,9 @@ func textSpace(host string) (compilers.AddressSpace, bool) {
 		return spaceOf(addr), true
 	}
 	if !isDNSName(host) || host == "localhost" || strings.HasSuffix(host, ".localhost") {
-		return compilers.SpaceLocal, true
+		return compilers.AddressSpaceLoopback, true
 	}
-	return compilers.SpaceUnstated, false
+	return compilers.AddressSpaceUnspecified, false
 }
 
 // isDNSName reports whether host, lower-cased, is a DNS name every reader
@@ -256,15 +256,15 @@ func isLDH(label string) bool {
 // resolvedSpace is the most private space among the addresses the guard's
 // resolver gives the name host, which a read through a proxy is judged by. A
 // name that resolves to none cannot be judged, so a bounded read of it fails
-// with ErrUnboundedRead. The proxy resolves the name again, and what it then
+// with ErrUnverifiableAddressSpace. The proxy resolves the name again, and what it then
 // dials is the proxy's to restrict: an address this machine's resolver did
 // not give is out of the guard's sight (GitHub #1947).
 func (g *guard) resolvedSpace(ctx context.Context, host string) (compilers.AddressSpace, error) {
 	addrs, err := g.resolver.LookupNetIP(ctx, "ip", host)
 	if err != nil || len(addrs) == 0 {
-		return compilers.SpaceUnstated, fmt.Errorf("%s resolves to no address to judge: %w", host, compilers.ErrUnboundedRead)
+		return compilers.AddressSpaceUnspecified, fmt.Errorf("%s resolves to no address to judge: %w", host, compilers.ErrUnverifiableAddressSpace)
 	}
-	space := compilers.SpacePublic
+	space := compilers.AddressSpacePublic
 	for _, a := range addrs {
 		space = max(space, g.classify(netip.AddrPortFrom(a, 0)))
 	}
@@ -273,15 +273,15 @@ func (g *guard) resolvedSpace(ctx context.Context, host string) (compilers.Addre
 
 // guardedClient returns the client a read bounded by reach goes through, and
 // the guard judging it, or nil where client's transport is one the guard
-// cannot hook: then a bounded read fails with ErrUnboundedRead, and an
+// cannot hook: then a bounded read fails with ErrUnverifiableAddressSpace, and an
 // unbounded one goes through client as it is, stating no space.
 func guardedClient(client *http.Client, reach compilers.AddressSpace,
 	classify func(netip.AddrPort) compilers.AddressSpace, resolver *net.Resolver,
 ) (*http.Client, *guard, error) {
 	tr, ok := hookable(client.Transport)
 	switch {
-	case !ok && reach != compilers.SpaceUnstated:
-		return nil, nil, compilers.ErrUnboundedRead
+	case !ok && reach != compilers.AddressSpaceUnspecified:
+		return nil, nil, compilers.ErrUnverifiableAddressSpace
 	case !ok:
 		return client, nil, nil
 	}
@@ -342,17 +342,17 @@ func spaceOf(addr netip.Addr) compilers.AddressSpace {
 	}
 	switch {
 	case addr.IsLoopback(), addr.IsUnspecified(), thisNetwork.Contains(addr):
-		return compilers.SpaceLocal
+		return compilers.AddressSpaceLoopback
 	case addr.IsPrivate(), addr.IsLinkLocalUnicast(), addr.IsLinkLocalMulticast(),
 		addr.IsInterfaceLocalMulticast(), addr.IsMulticast():
-		return compilers.SpacePrivate
+		return compilers.AddressSpacePrivate
 	}
 	for _, p := range privatePrefixes {
 		if p.Contains(addr) {
-			return compilers.SpacePrivate
+			return compilers.AddressSpacePrivate
 		}
 	}
-	return compilers.SpacePublic
+	return compilers.AddressSpacePublic
 }
 
 // thisNetwork is 0.0.0.0/8, which a host reads as itself (RFC 1122 §3.2.1.3).

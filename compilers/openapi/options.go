@@ -14,15 +14,15 @@ import (
 	"strings"
 
 	"github.com/dexpace/morphic/compilers"
-	refscope "github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
-	"github.com/dexpace/morphic/compilers/openapi/internal/convention"
+	"github.com/dexpace/morphic/compilers/openapi/internal/deprecation"
+	"github.com/dexpace/morphic/compilers/openapi/internal/docpath"
+	"github.com/dexpace/morphic/compilers/openapi/internal/httpconventions"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/pagination"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/compilers/openapi/internal/replacement"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
 	"github.com/dexpace/morphic/jsonerror"
 )
 
@@ -33,62 +33,62 @@ import (
 // The vocabulary is declared once, beneath both walks, and named here rather
 // than restated: two declarations of one strategy set can drift, and a strategy
 // only the public half knew would fall through to the default unreported.
-type GroupingStrategy = service.GroupingStrategy
+type GroupingStrategy = servicectx.GroupingStrategy
 
 // Grouping strategies.
 const (
 	// GroupByTags groups operations by their first OpenAPI tag (default).
-	GroupByTags = service.GroupByTags
+	GroupByTags = servicectx.GroupByTags
 	// GroupByPathPrefix groups operations by the first path segment.
-	GroupByPathPrefix = service.GroupByPathPrefix
+	GroupByPathPrefix = servicectx.GroupByPathPrefix
 	// GroupByExtension groups operations by the group path a vendor extension
 	// states, nesting a group for each segment, and an operation stating none by
 	// GroupingExtension.Fallback.
-	GroupByExtension = service.GroupByExtension
+	GroupByExtension = servicectx.GroupByExtension
 )
 
 // GroupingExtension is what GroupByExtension reads: which extension states an
 // operation's group path, what a list there means, and how an operation stating
 // none is grouped. It is named here for the reason GroupingStrategy is.
-type GroupingExtension = service.GroupingExtension
+type GroupingExtension = servicectx.GroupingExtension
 
 // ExtensionLists is what a list value of a grouping extension means.
-type ExtensionLists = service.ExtensionLists
+type ExtensionLists = servicectx.ExtensionLists
 
 // The readings of a list value.
 const (
 	// ListsAreSegments reads a list as one path, each entry adding its segments.
-	ListsAreSegments = service.ListsAreSegments
+	ListsAreSegments = servicectx.ListsAreSegments
 	// ListsAreGroups reads a list as several paths, filing the operation under
 	// the first and making a group for each of the rest.
-	ListsAreGroups = service.ListsAreGroups
+	ListsAreGroups = servicectx.ListsAreGroups
 )
 
 // DefaultGroupingExtension returns the extension GroupByExtension reads where
 // the caller names none. It is exported so a caller can start from it.
-func DefaultGroupingExtension() GroupingExtension { return service.DefaultGroupingExtension() }
+func DefaultGroupingExtension() GroupingExtension { return servicectx.DefaultGroupingExtension() }
 
 // StreamingInference is the media-type streaming policy: which media types imply
 // that a body is a sequence of frames when the document declares nothing that
 // says so. It is another injectable-policy seam (architecture principle 6), and it is
 // named here rather than restated for the reason GroupingStrategy is.
-type StreamingInference = service.StreamingInference
+type StreamingInference = servicectx.StreamingInference
 
 // DefaultStreamingMediaTypes returns the media types and suffixes StreamingInference
 // classifies as streams when the caller names none. It is exported so a caller
 // extending the list can start from it rather than transcribe it.
-func DefaultStreamingMediaTypes() []string { return service.DefaultStreamingMediaTypes() }
+func DefaultStreamingMediaTypes() []string { return servicectx.DefaultStreamingMediaTypes() }
 
 // BinaryInference is the binary media-type policy: which media types mean a body or
 // part is a file when its schema says nothing more than that it is a string. It
 // is another injectable-policy seam (architecture principle 6), named here for
 // the reason GroupingStrategy is.
-type BinaryInference = service.BinaryInference
+type BinaryInference = servicectx.BinaryInference
 
 // DefaultBinaryMediaTypes returns the media types BinaryInference classifies as
 // binary when the caller names none, for the reason DefaultStreamingMediaTypes
 // is exported.
-func DefaultBinaryMediaTypes() []string { return service.DefaultBinaryMediaTypes() }
+func DefaultBinaryMediaTypes() []string { return servicectx.DefaultBinaryMediaTypes() }
 
 // ExtensionPromotions is the vendor-extension promotion policy: which x-* keys
 // are read into which typed IR field. It is another injectable-policy seam
@@ -171,11 +171,11 @@ const (
 // spells, by `nullable: true` or beside a $ref, widens what it is written on. It
 // is another injectable-policy seam (architecture principle 6), and is named
 // here rather than restated for the reason GroupingStrategy is.
-type NullableInference = lowering.NullableInference
+type NullableInference = schemactx.NullableInference
 
 // NullableInferenceHeuristic is the name ir.TypeRef.Inferred carries on a
 // reference whose null the nullable-inference policy read in.
-const NullableInferenceHeuristic = lowering.NullableInferenceHeuristic
+const NullableInferenceHeuristic = schemactx.NullableInferenceHeuristic
 
 // DiscriminatorInference is the discriminator-inference policy: whether a
 // union's tags are read off the strings each variant pins its tag property
@@ -183,72 +183,72 @@ const NullableInferenceHeuristic = lowering.NullableInferenceHeuristic
 // subtype's off the strings it admits, where it is routed by name. It is another
 // injectable-policy seam (architecture principle 6), and is named here rather
 // than restated for the reason GroupingStrategy is.
-type DiscriminatorInference = lowering.DiscriminatorInference
+type DiscriminatorInference = schemactx.DiscriminatorInference
 
 // DiscriminatorInferenceHeuristic is the name a union's Provenance.Inferred
 // carries where the discriminator-inference policy filled its discriminator,
 // and a subtype's where it read its tag.
-const DiscriminatorInferenceHeuristic = lowering.DiscriminatorInferenceHeuristic
+const DiscriminatorInferenceHeuristic = schemactx.DiscriminatorInferenceHeuristic
 
 // KindInference is the kind-inference policy: whether a schema naming no kind
 // lowers as one writing the type its shape keywords speak of. It is another
 // injectable-policy seam (architecture principle 6), named here for the reason
 // GroupingStrategy is.
-type KindInference = lowering.KindInference
+type KindInference = schemactx.KindInference
 
 // KindInferenceHeuristic is the name a type node's Provenance.Inferred carries
 // where the kind-inference policy read its kind off its shape keywords.
-const KindInferenceHeuristic = lowering.KindInferenceHeuristic
+const KindInferenceHeuristic = schemactx.KindInferenceHeuristic
 
 // IdempotencyInference is the idempotency policy: whether an operation
 // declaring an `Idempotency-Key` header parameter, and no idempotency, takes it
 // as its idempotency token. It is another injectable-policy seam (architecture
 // principle 6), named here for the reason GroupingStrategy is.
-type IdempotencyInference = convention.IdempotencyInference
+type IdempotencyInference = httpconventions.IdempotencyInference
 
 // IdempotencyInferenceHeuristic is the name an operation's Provenance.Inferred
 // carries where the idempotency policy read its token.
-const IdempotencyInferenceHeuristic = convention.IdempotencyInferenceHeuristic
+const IdempotencyInferenceHeuristic = httpconventions.IdempotencyInferenceHeuristic
 
 // SecretInference is the secret policy: whether a parameter, a header or a
 // property whose name says it holds a credential, and whose value is text, is
 // redacted where the document asks for no redaction. It is another
 // injectable-policy seam (architecture principle 6), named here for the reason
 // GroupingStrategy is.
-type SecretInference = convention.SecretInference
+type SecretInference = httpconventions.SecretInference
 
 // SecretInferenceHeuristic is the name a parameter's, a header's or a
 // property's Provenance.Inferred carries where the secret policy set its
 // Secret.
-const SecretInferenceHeuristic = convention.SecretInferenceHeuristic
+const SecretInferenceHeuristic = httpconventions.SecretInferenceHeuristic
 
 // HTTPDateInference is the HTTP-date policy: whether a response header whose
 // field an RFC defines as an HTTP-date, and whose schema declares a date-time
 // with no encoding, is written and read as an HTTP-date. It is another
 // injectable-policy seam (architecture principle 6), named here for the reason
 // GroupingStrategy is.
-type HTTPDateInference = convention.HTTPDateInference
+type HTTPDateInference = httpconventions.HTTPDateInference
 
 // HTTPDateInferenceHeuristic is the name a header's Provenance.Inferred
 // carries where the HTTP-date policy set its Encoding.
-const HTTPDateInferenceHeuristic = convention.HTTPDateInferenceHeuristic
+const HTTPDateInferenceHeuristic = httpconventions.HTTPDateInferenceHeuristic
 
 // ReplacementInference is the replacement policy: whether a deprecation whose
 // message names what to use instead, in a form the document's entities
 // resolve, names it in ReplacedBy too. It is another injectable-policy seam
 // (architecture principle 6), named here for the reason GroupingStrategy is.
-type ReplacementInference = replacement.Inference
+type ReplacementInference = deprecation.Inference
 
 // ReplacementInferenceHeuristic is the name a deprecated node's
 // Provenance.Inferred carries where the replacement policy read its
 // replacements out of the message.
-const ReplacementInferenceHeuristic = replacement.InferenceHeuristic
+const ReplacementInferenceHeuristic = deprecation.InferenceHeuristic
 
 // TitleNames is the title-names policy: whether a schema's title names the
 // anonymous node built from it, in place of the hint its position composes.
 // It is another injectable-policy seam (architecture principle 6), and is
 // named here rather than restated for the reason GroupingStrategy is.
-type TitleNames = lowering.TitleNames
+type TitleNames = schemactx.TitleNames
 
 // PaginationInference is the pagination-inference policy: whether an
 // operation's pagination is read off the names of its query parameters and of
@@ -356,12 +356,12 @@ type Options struct {
 	// lowered there. One past the source's budgets or pre-parse refusals fails
 	// each reference naming it.
 	AllowExternalRefs bool `json:"allowExternalRefs"`
-	// Locations maps where the documents named under a URI prefix are read
+	// URIMappings maps where the documents named under a URI prefix are read
 	// from, as the caller writes it: nothing is mapped unless it is written
 	// here. Each is applied where a document is opened, before any read judges
 	// it, and never to an $id or a $self, which keeps the URI it writes
 	// (docs/compilers/openapi.md#references).
-	Locations []Location `json:"locations,omitempty"`
+	URIMappings []URIMapping `json:"uriMappings,omitempty"`
 	// Overlay is an OpenAPI Overlay document to apply to the source before
 	// lowering, or nil for none. It is the source-document patching hook
 	// architecture §2.2 names, and is deliberately not the IR overlay pass beside
@@ -495,11 +495,11 @@ type Limits struct {
 	MaxReferenceExpansion int `json:"maxReferenceExpansion,omitzero"`
 }
 
-// Location maps the documents a URI prefix names to where their bytes are:
+// URIMapping maps the documents a URI prefix names to where their bytes are:
 // the URI Prefix + rest is read at Location + rest. Prefix is an absolute
-// URI ending in "/", with no query or fragment. Location is a directory, a
+// URI ending in "/", with no query or refuri. Location is a directory, a
 // relative one read against the source's, or an http(s) URL ending in "/".
-type Location struct {
+type URIMapping struct {
 	Prefix   string `json:"prefix"`
 	Location string `json:"location"`
 }
@@ -598,41 +598,42 @@ func (o Options) checkGrouping() error {
 // vocabulary: a caller writes them without knowing which compiler reads them,
 // and nothing above this package holds the list.
 const (
-	optGrouping          = "grouping"
-	optGroupingKey       = "grouping-key"
-	optGroupingLists     = "grouping-lists"
-	optGroupingAliases   = "grouping-aliases"
-	optGroupingFallback  = "grouping-fallback"
-	optAllowExternalRefs = "allow-external-refs"
-	optLocate            = "locate"
-	optOverlay           = "overlay"
-	optOverlayLax        = "overlay-lax"
-	optStreamingMedia    = "streaming-media"
-	optBinaryMedia       = "binary-media"
-	optPromotionTargets  = "promotion-targets"
-	optPromotionPrefixes = "promotion-prefixes"
+	optGrouping              = "grouping"
+	optGroupingKey           = "grouping-key"
+	optGroupingLists         = "grouping-lists"
+	optGroupingAliases       = "grouping-aliases"
+	optGroupingFallback      = "grouping-fallback"
+	optAllowExternalRefs     = "allow-external-refs"
+	optRefMap                = "ref-map"
+	optOverlay               = "overlay"
+	optOverlayAllowUnmatched = "overlay-allow-unmatched"
+	optStreamingMedia        = "streaming-media"
+	optBinaryMedia           = "binary-media"
+	optPromotions            = "promotions"
+	optPromotionTargets      = "promotion-targets"
+	optPromotionPrefixes     = "promotion-prefixes"
 )
 
 // switchOptions maps the name of each policy in options that text turns on or
 // off to the field saying it is off: the text names a policy as on or off, and
 // the Go field its being off, as each policy's Disabled does. A name is the
 // marker the policy leaves on what it fills
-// (docs/compilers/openapi.md#policies), but for the title-names policy's, which
-// leaves none.
+// (docs/compilers/openapi.md#policies), except for promotions (matching
+// promotion-targets and promotion-prefixes) and title-names, which leaves none.
 func switchOptions(options *Options) map[string]*bool {
 	return map[string]*bool{
-		string(NullableInferenceHeuristic):            &options.NullableInference.Disabled,
-		string(DiscriminatorInferenceHeuristic):       &options.DiscriminatorInference.Disabled,
-		string(KindInferenceHeuristic):                &options.KindInference.Disabled,
-		string(IdempotencyInferenceHeuristic):         &options.IdempotencyInference.Disabled,
-		string(SecretInferenceHeuristic):              &options.SecretInference.Disabled,
-		string(HTTPDateInferenceHeuristic):            &options.HTTPDateInference.Disabled,
-		string(ReplacementInferenceHeuristic):         &options.ReplacementInference.Disabled,
-		string(PaginationInferenceHeuristic):          &options.PaginationInference.Disabled,
-		string(promotion.ExtensionPromotionHeuristic): &options.Promotions.Disabled,
-		string(service.StreamingInferenceHeuristic):   &options.StreamingInference.Disabled,
-		string(service.BinaryInferenceHeuristic):      &options.BinaryInference.Disabled,
-		"title-names":                                 &options.TitleNames.Disabled,
+		string(NullableInferenceHeuristic):             &options.NullableInference.Disabled,
+		string(DiscriminatorInferenceHeuristic):        &options.DiscriminatorInference.Disabled,
+		string(KindInferenceHeuristic):                 &options.KindInference.Disabled,
+		string(IdempotencyInferenceHeuristic):          &options.IdempotencyInference.Disabled,
+		string(SecretInferenceHeuristic):               &options.SecretInference.Disabled,
+		string(HTTPDateInferenceHeuristic):             &options.HTTPDateInference.Disabled,
+		string(ReplacementInferenceHeuristic):          &options.ReplacementInference.Disabled,
+		string(PaginationInferenceHeuristic):           &options.PaginationInference.Disabled,
+		optPromotions:                                  &options.Promotions.Disabled,
+		string(servicectx.StreamingInferenceHeuristic): &options.StreamingInference.Disabled,
+		string(servicectx.BinaryInferenceHeuristic):    &options.BinaryInference.Disabled,
+		"title-names":                                  &options.TitleNames.Disabled,
 	}
 }
 
@@ -655,7 +656,7 @@ func limitOptions(limits *Limits) map[string]*int {
 func optionNames() []string {
 	names := []string{
 		optGrouping, optGroupingKey, optGroupingLists, optGroupingAliases, optGroupingFallback, optAllowExternalRefs,
-		optLocate, optOverlay, optOverlayLax, optStreamingMedia, optBinaryMedia, optPromotionTargets, optPromotionPrefixes,
+		optRefMap, optOverlay, optOverlayAllowUnmatched, optStreamingMedia, optBinaryMedia, optPromotionTargets, optPromotionPrefixes,
 	}
 	names = slices.AppendSeq(names, maps.Keys(switchOptions(&Options{})))
 	names = slices.AppendSeq(names, maps.Keys(limitOptions(&Limits{})))
@@ -700,19 +701,19 @@ func (d *optionDecode) set(key, value string) error {
 		return d.groupingExtension(key, value)
 	case optAllowExternalRefs:
 		return decodeBool(&d.opts.AllowExternalRefs, key, value)
-	case optLocate:
-		return decodeLocations(&d.opts.Locations, value)
+	case optRefMap:
+		return decodeURIMappings(&d.opts.URIMappings, value)
 	case optOverlay:
 		// An empty path is refused rather than read as "no overlay". Taking it
 		// would apply none while the caller believes one was applied, and would
-		// then blame optOverlayLax for applying without an overlay the caller
-		// did in fact name.
+		// then blame optOverlayAllowUnmatched for applying without an overlay
+		// the caller did in fact name.
 		if value == "" {
 			return fmt.Errorf("openapi: option %q: want a file path, got an empty value", optOverlay)
 		}
 		d.overlayPath = value
 		return nil
-	case optOverlayLax:
+	case optOverlayAllowUnmatched:
 		d.laxSet = true
 		return decodeBool(&d.lax, key, value)
 	case optStreamingMedia:
@@ -768,12 +769,12 @@ func (d *optionDecode) finish() (Options, error) {
 	}
 	if err := d.opts.Promotions.Check(); err != nil {
 		return Options{}, fmt.Errorf("openapi: options %q, %q and %q: %w",
-			promotion.ExtensionPromotionHeuristic, optPromotionTargets, optPromotionPrefixes, err)
+			optPromotions, optPromotionTargets, optPromotionPrefixes, err)
 	}
 	if d.overlayPath == "" {
 		if d.laxSet {
 			return Options{}, fmt.Errorf("openapi: option %q applies only with %q",
-				optOverlayLax, optOverlay)
+				optOverlayAllowUnmatched, optOverlay)
 		}
 		return d.opts, nil
 	}
@@ -818,25 +819,25 @@ func decodePromotionTargets(out *map[ExtensionTarget][]ExtensionSource, value st
 	}
 	if len(targets) == 0 {
 		return fmt.Errorf("openapi: option %q: want a target, got none; %q turns promotion off",
-			optPromotionTargets, promotion.ExtensionPromotionHeuristic)
+			optPromotionTargets, optPromotions)
 	}
 	*out = targets
 	return nil
 }
 
-// decodeLocations reads value as mappings separated by commas, each split at
+// decodeURIMappings reads value as mappings separated by commas, each split at
 // the first "=" that follows a "/", so a prefix with no "=" in its path and a
 // location naming a URL both read; each is held to mappingsOf.
-func decodeLocations(out *[]Location, value string) error {
-	var ls []Location
+func decodeURIMappings(out *[]URIMapping, value string) error {
+	var ls []URIMapping
 	for pair := range strings.SplitSeq(value, ",") {
 		slash := strings.Index(pair, "/")
 		eq := strings.Index(pair[max(slash, 0):], "=")
 		if slash < 0 || eq < 0 {
 			return fmt.Errorf("openapi: option %q: want prefix=location pairs separated by commas, got %q",
-				optLocate, pair)
+				optRefMap, pair)
 		}
-		ls = append(ls, Location{Prefix: pair[:slash+eq], Location: pair[slash+eq+1:]})
+		ls = append(ls, URIMapping{Prefix: pair[:slash+eq], Location: pair[slash+eq+1:]})
 	}
 	if _, err := mappingsOf(ls); err != nil {
 		return err
@@ -852,27 +853,27 @@ func decodeLocations(out *[]Location, value string) error {
 // prefix written twice however it is spelled, an empty location, and a URL
 // location ending in no "/", which the rest of a URL would be appended to as
 // the end of its last segment.
-func mappingsOf(ls []Location) ([]load.Mapping, error) {
+func mappingsOf(ls []URIMapping) ([]load.Mapping, error) {
 	out := make([]load.Mapping, 0, len(ls))
 	seen := map[string]bool{}
-	for _, location := range ls {
-		u, err := url.Parse(location.Prefix)
+	for _, mapping := range ls {
+		u, err := url.Parse(mapping.Prefix)
 		switch {
 		case err != nil || !u.IsAbs() || u.Opaque != "":
-			return nil, fmt.Errorf("openapi: option %q: the prefix %q is no absolute URI", optLocate, location.Prefix)
-		case u.RawQuery != "" || u.ForceQuery || strings.Contains(location.Prefix, "#"):
-			return nil, fmt.Errorf("openapi: option %q: the prefix %q holds a query or a fragment", optLocate, location.Prefix)
-		case !strings.HasSuffix(location.Prefix, "/"):
-			return nil, fmt.Errorf("openapi: option %q: the prefix %q ends in no \"/\"", optLocate, location.Prefix)
-		case location.Location == "":
-			return nil, fmt.Errorf("openapi: option %q: the prefix %q maps to no location", optLocate, location.Prefix)
-		case refscope.IsURL(location.Location) && !strings.HasSuffix(location.Location, "/"):
-			return nil, fmt.Errorf("openapi: option %q: the location %q is a URL ending in no \"/\"", optLocate, location.Location)
+			return nil, fmt.Errorf("openapi: option %q: the prefix %q is no absolute URI", optRefMap, mapping.Prefix)
+		case u.RawQuery != "" || u.ForceQuery || strings.Contains(mapping.Prefix, "#"):
+			return nil, fmt.Errorf("openapi: option %q: the prefix %q holds a query or a fragment", optRefMap, mapping.Prefix)
+		case !strings.HasSuffix(mapping.Prefix, "/"):
+			return nil, fmt.Errorf("openapi: option %q: the prefix %q ends in no \"/\"", optRefMap, mapping.Prefix)
+		case mapping.Location == "":
+			return nil, fmt.Errorf("openapi: option %q: the prefix %q maps to no location", optRefMap, mapping.Prefix)
+		case docpath.IsURL(mapping.Location) && !strings.HasSuffix(mapping.Location, "/"):
+			return nil, fmt.Errorf("openapi: option %q: the location %q is a URL ending in no \"/\"", optRefMap, mapping.Location)
 		case seen[reftable.NormalURI(u)]:
-			return nil, fmt.Errorf("openapi: option %q: the prefix %q is mapped twice", optLocate, location.Prefix)
+			return nil, fmt.Errorf("openapi: option %q: the prefix %q is mapped twice", optRefMap, mapping.Prefix)
 		}
 		seen[reftable.NormalURI(u)] = true
-		out = append(out, load.Mapping{Prefix: reftable.NormalURI(u), Location: location.Location})
+		out = append(out, load.Mapping{Prefix: reftable.NormalURI(u), Location: mapping.Location})
 	}
 	return out, nil
 }

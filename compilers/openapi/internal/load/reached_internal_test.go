@@ -20,11 +20,12 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/dialect"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/internal/ctxtest"
 	"github.com/dexpace/morphic/ir"
@@ -45,7 +46,7 @@ func externalDir(t *testing.T, files map[string]string) string {
 
 // loadExternal loads root as root.yaml in dir, with external references
 // allowed, and requires it to load.
-func loadExternal(t *testing.T, dir, root string, opts Options) (*LoadedOpenAPIDocument, []ir.Diagnostic) {
+func loadExternal(t *testing.T, dir, root string, opts Options) (*Document, []ir.Diagnostic) {
 	t.Helper()
 	opts.Reader = docloader.Default{}
 	got, diags, err := Load(t.Context(), 0, compilers.Source{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)}, opts)
@@ -76,7 +77,7 @@ func TestLandingTargets(t *testing.T) {
 		{Pointer: "/x-lib/U/additionalItems"}:         mapping,
 		{Doc: 1, Pointer: "/x-lib/T/additionalItems"}: five,
 	}
-	got := landingTargets([]reftable.Landing{
+	got := landingTargets([]reftable.ExternalSchemaTarget{
 		{At: reftable.DocumentPointer{Pointer: "/x-lib/A"}, Name: "spec.yaml", Site: reftable.DocumentPointer{Pointer: "/s"}, Reached: true},
 		{At: reftable.DocumentPointer{Doc: 1, Pointer: "/B"}, Name: "other.yaml", Site: reftable.DocumentPointer{Pointer: "/t"}, Reached: true},
 		{At: reftable.DocumentPointer{Doc: 1, Pointer: "/F"}, Name: "other.yaml", Site: reftable.DocumentPointer{Doc: 1, Pointer: "/u"},
@@ -115,7 +116,7 @@ func TestObjectTargets(t *testing.T) {
 	t.Parallel()
 	param := &yaml.Node{Kind: yaml.MappingNode}
 	written := map[reftable.DocumentPointer]*yaml.Node{{Pointer: "/x-params/q"}: param, {Doc: 1, Pointer: "/q"}: param}
-	got := objectTargets([]reftable.ObjectLanding{
+	got := objectTargets([]reftable.ExternalObjectTarget{
 		{At: reftable.DocumentPointer{Pointer: "/x-params/q"}, Kind: reftable.RefParameter, Name: "spec.yaml",
 			Site: reftable.DocumentPointer{Pointer: "/p"}, Reached: true},
 		{At: reftable.DocumentPointer{Doc: 1, Pointer: "/q"}, Kind: reftable.RefHeader, Name: "other.yaml",
@@ -151,8 +152,8 @@ func TestObjectKinds_NamesTheRuleTablesKindOfEach(t *testing.T) {
 func TestWrittenIn_ReadsTheNodeAtAPosition(t *testing.T) {
 	t.Parallel()
 	root := openapitest.YAMLDocument(t, "openapi: 3.1.0\nx-a: &a 5\nx-b: *a\n")
-	table := reftable.Bind(t.Context(), root, reftable.Config{Self: "spec.yaml"})
-	view := nodeview.New()
+	table := reftable.Build(t.Context(), root, reftable.Config{Self: "spec.yaml"})
+	view := yamltree.New()
 	five := writtenIn(view, table, reftable.DocumentPointer{Pointer: "/x-b"})
 	require.NotNil(t, five)
 	assert.Equal(t, "5", five.Value, "the alias's anchor")
@@ -161,7 +162,7 @@ func TestWrittenIn_ReadsTheNodeAtAPosition(t *testing.T) {
 
 // TestLoad_ExternalRefResolutionErrors pins how a finding inside a document an
 // external reference names is reported: under its own rule and severity, in
-// that document's LoadedOpenAPIDocument.Sources entry, at the node it is about
+// that document's ir.Document.Sources entry, at the node it is about
 // (GitHub #537,
 // #1030). Findings come in the table's order: an object's missing fields, then
 // the fields it holds.
@@ -181,10 +182,10 @@ func TestLoad_ExternalRefResolutionErrors(t *testing.T) {
 		at       ir.Provenance
 		message  string
 	}{
-		{ir.SeverityError, "openapi/validation/validation-required-field",
+		{ir.SeverityError, "openapi/validation/required-field",
 			ir.Provenance{Source: 1, Pointer: "/components/responses/Bad", Position: ir.Position{Line: 7, Column: 7}},
 			"Response Object field \"description\" is REQUIRED in OpenAPI 3.1 (Response Object)"},
-		{ir.SeverityError, "openapi/validation/validation-type-mismatch",
+		{ir.SeverityError, "openapi/validation/type-mismatch",
 			ir.Provenance{Source: 1, Pointer: "/components/responses/Bad/headers/X/required",
 				Position: ir.Position{Line: 10, Column: 21}},
 			"Header Object field \"required\" must be a boolean in OpenAPI 3.1 (Header Object)"},
@@ -196,7 +197,7 @@ func TestLoad_ExternalRefResolutionErrors(t *testing.T) {
 		assert.Equal(t, w.at, diags[i].Provenance, "entry %d", i)
 		assert.Equal(t, w.message, diags[i].Message, "entry %d", i)
 	}
-	other, ok := ld.Others.At(1)
+	other, ok := ld.ExternalDocs.At(1)
 	require.True(t, ok)
 	assert.Equal(t, "resolve_target_invalid.yaml", other.Label, "the document the $ref names")
 }
@@ -211,11 +212,11 @@ func TestReached_CheckAllStopsOnceTheContextIsDone(t *testing.T) {
 	cancelled, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	stopped := newReached(doc, Options{}, provenance.Tree{}, judgment{checker: specrules.NewChecker()})
+	stopped := newReached(doc, Options{}, provenance.NodeLocator{}, judgment{checker: specrules.NewChecker()})
 	assert.Empty(t, stopped.checkAll(cancelled, places{}, targets, comparePositionsForTest))
 	assert.Empty(t, stopped.seen, "no target was read")
 
-	live := newReached(doc, Options{}, provenance.Tree{}, judgment{checker: specrules.NewChecker()})
+	live := newReached(doc, Options{}, provenance.NodeLocator{}, judgment{checker: specrules.NewChecker()})
 	assert.NotEmpty(t, live.checkAll(t.Context(), places{}, targets, comparePositionsForTest), "a parameter with no `in` is found wanting")
 	assert.NotEmpty(t, live.seen)
 	assert.NoError(t, live.cut)
@@ -230,7 +231,7 @@ func TestReached_CheckAllReportsACancelThatCutTheLastCheckShort(t *testing.T) {
 	doc := parseSpec(t, minimal31)
 	ctx := &ctxtest.Countdown{Context: t.Context(), Left: 1}
 
-	checks := newReached(doc, Options{}, provenance.Tree{}, judgment{checker: specrules.NewChecker()})
+	checks := newReached(doc, Options{}, provenance.NodeLocator{}, judgment{checker: specrules.NewChecker()})
 	diags := checks.checkAll(ctx, places{}, oneParameterTarget(t), comparePositionsForTest)
 
 	require.Empty(t, diags, "the check was refused before it found the missing `in`")
@@ -252,7 +253,7 @@ func TestJudgeReached_BuildsNothingOnceTheContextIsDone(t *testing.T) {
 
 	var err error
 	allocs := testing.AllocsPerRun(10, func() {
-		_, _, err = judgeReached(cancelled, places{}, table, doc, Options{}, self, Others{}, dialect.SchemaDialectRows{})
+		_, _, err = judgeReached(cancelled, places{}, table, doc, Options{}, self, ExternalDocs{}, dialect.Table{})
 	})
 
 	require.ErrorIs(t, err, context.Canceled)
@@ -268,7 +269,7 @@ func TestJudgeReached_JudgesNothingWhereACancelCutsItShort(t *testing.T) {
 	doc, table := boundExtensionLandings(t)
 	self := sourceDocument{judged: judgment{checker: specrules.NewChecker()}}
 	judge := func(ctx context.Context) (judgment, error) {
-		_, judged, err := judgeReached(ctx, places{}, table, doc, Options{}, self, Others{}, dialect.SchemaDialectRows{})
+		_, judged, err := judgeReached(ctx, places{}, table, doc, Options{}, self, ExternalDocs{}, dialect.Table{})
 		return judged, err
 	}
 	whole := &ctxtest.Countdown{Context: t.Context(), Left: math.MaxInt}
@@ -298,10 +299,10 @@ const extensionLandings = "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\npat
 // bound.
 func boundExtensionLandings(t *testing.T) (*soa.OpenAPI, *reftable.ReferenceTargetTable) {
 	t.Helper()
-	table := reftable.Bind(t.Context(), &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{readAside(t, extensionLandings)}},
+	table := reftable.Build(t.Context(), &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{readAside(t, extensionLandings)}},
 		reftable.Config{Self: "spec.yaml"})
-	require.NotEmpty(t, table.ObjectLandings(), "a path item is reached in an extension")
-	require.NotEmpty(t, table.Landings(), "a schema is reached in an extension")
+	require.NotEmpty(t, table.ExternalObjectTargets(), "a path item is reached in an extension")
+	require.NotEmpty(t, table.ExternalSchemaTargets(), "a schema is reached in an extension")
 	return parseSpec(t, extensionLandings), table
 }
 
@@ -318,13 +319,13 @@ func oneParameterTarget(t *testing.T) map[objectKey]reachedTarget {
 }
 
 // comparePositionsForTest orders positions by document, then pointer as it is
-// written (provenance.ComparePointers), as a table orders positions of one
+// written (jsonpointer.ComparePointers), as a table orders positions of one
 // document.
 func comparePositionsForTest(documentPointer, reftableDocumentPointer reftable.DocumentPointer) int {
 	if c := cmp.Compare(documentPointer.Doc, reftableDocumentPointer.Doc); c != 0 {
 		return c
 	}
-	return provenance.ComparePointers(documentPointer.Pointer, reftableDocumentPointer.Pointer)
+	return jsonpointer.ComparePointers(documentPointer.Pointer, reftableDocumentPointer.Pointer)
 }
 
 // TestReached_ASchemaTheSourceWritesUnmodelledIsJudgedInItsRows pins a value
@@ -340,7 +341,7 @@ func TestReached_ASchemaTheSourceWritesUnmodelledIsJudgedInItsRows(t *testing.T)
 	require.NoError(t, err)
 	var at []jsontext.Pointer
 	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.ExclusiveBoundForm {
+		if diagnostic.Code == diag.InvalidExclusiveBound {
 			at = append(at, diagnostic.Provenance.Pointer)
 		}
 	}
@@ -363,7 +364,7 @@ func TestLoad_WhatAReferenceReachesIsJudgedOnceBeforeItIsBuilt(t *testing.T) {
 	opts := Options{
 		entered: func(phaseValue phase) { current = phaseValue },
 		judging: func(kind specrules.Kind, node *yaml.Node) {
-			reads[objectKey{node: nodeview.Deref(node), kind: kind}]++
+			reads[objectKey{node: yamltree.Deref(node), kind: kind}]++
 			if current == phaseReach {
 				inReach++
 			}
@@ -382,7 +383,7 @@ func TestLoad_WhatAReferenceReachesIsJudgedOnceBeforeItIsBuilt(t *testing.T) {
 	}
 	assert.True(t, kinds[specrules.Parameter], "the parameter is among what is read: %v", kinds)
 	assert.Zero(t, inReach, "nothing is judged once the findings are reported")
-	assert.Equal(t, 3, countErrorsAt(diags, "openapi/validation/validation-type-mismatch"), "%+v", diags)
+	assert.Equal(t, 3, countErrorsAt(diags, "openapi/validation/type-mismatch"), "%+v", diags)
 }
 
 // TestLoad_AnObjectInsideAnotherTargetIsReadOnceInEitherOrder counts the reads
@@ -408,7 +409,7 @@ func TestLoad_AnObjectInsideAnotherTargetIsReadOnceInEitherOrder(t *testing.T) {
 			spec := "openapi: 3.1.0\ninfo: {title: t, version: \"1\"}\npaths:\n" + paths + item
 			reads := map[objectKey]int{}
 			opts := Options{judging: func(kind specrules.Kind, node *yaml.Node) {
-				reads[objectKey{node: nodeview.Deref(node), kind: kind}]++
+				reads[objectKey{node: yamltree.Deref(node), kind: kind}]++
 			}}
 
 			doc, diags, err := Load(t.Context(), 0, openapitest.SourceOf(spec), opts)
@@ -419,7 +420,7 @@ func TestLoad_AnObjectInsideAnotherTargetIsReadOnceInEitherOrder(t *testing.T) {
 			for key, n := range reads {
 				assert.Equal(t, 1, n, "%v at line %d is read once", key.kind, key.node.Line)
 			}
-			assert.Equal(t, 1, countErrorsAt(diags, "openapi/validation/validation-type-mismatch"), "%+v", diags)
+			assert.Equal(t, 1, countErrorsAt(diags, "openapi/validation/type-mismatch"), "%+v", diags)
 		})
 	}
 }

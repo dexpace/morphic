@@ -13,7 +13,8 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -27,7 +28,7 @@ import (
 // object whose every extension failed to serialize returns warnings and no
 // entries, so gating them on the entries drops each one exactly when it matters
 // (TestAuth_UnserializableExtensionStillWarns and its twins).
-func ExtensionsFrom(ext *extensions.Extensions, doc provenance.Doc, owner jsontext.Pointer) (ir.Unmodeled, []ir.Diagnostic) {
+func ExtensionsFrom(ext *extensions.Extensions, doc provenance.DocLocator, owner jsontext.Pointer) (ir.Unmodeled, []ir.Diagnostic) {
 	return ExtensionsUnder(ext, doc, owner, "")
 }
 
@@ -42,7 +43,7 @@ func ExtensionsFrom(ext *extensions.Extensions, doc provenance.Doc, owner jsonte
 // Keys cannot collide: an extension name begins with "x-", and a scope extending
 // another on its carrier first adds a keyword the compiler writes, which never
 // does. The same gap separates them from non-extension keys.
-func ExtensionsUnder(ext *extensions.Extensions, doc provenance.Doc, owner jsontext.Pointer, scope string) (ir.Unmodeled, []ir.Diagnostic) {
+func ExtensionsUnder(ext *extensions.Extensions, doc provenance.DocLocator, owner jsontext.Pointer, scope string) (ir.Unmodeled, []ir.Diagnostic) {
 	if ext == nil || ext.Len() == 0 {
 		return nil, nil
 	}
@@ -51,7 +52,7 @@ func ExtensionsUnder(ext *extensions.Extensions, doc provenance.Doc, owner jsont
 
 // SchemaExtensions is ExtensionsUnder for the extensions a schema's statement
 // lists, or one of the objects the schema holds.
-func SchemaExtensions(list []statement.Extension, doc provenance.Doc, owner jsontext.Pointer, scope string) (ir.Unmodeled, []ir.Diagnostic) {
+func SchemaExtensions(list []schemaast.Extension, doc provenance.DocLocator, owner jsontext.Pointer, scope string) (ir.Unmodeled, []ir.Diagnostic) {
 	if len(list) == 0 {
 		return nil, nil
 	}
@@ -60,7 +61,7 @@ func SchemaExtensions(list []statement.Extension, doc provenance.Doc, owner json
 
 // extensionPairs yields each extension of list, its name and its value, in
 // order.
-func extensionPairs(list []statement.Extension) iter.Seq2[string, *yaml.Node] {
+func extensionPairs(list []schemaast.Extension) iter.Seq2[string, *yaml.Node] {
 	return func(yield func(string, *yaml.Node) bool) {
 		for _, extension := range list {
 			if !yield(extension.Name, extension.Node) {
@@ -73,7 +74,7 @@ func extensionPairs(list []statement.Extension) iter.Seq2[string, *yaml.Node] {
 // lowerExtensions lowers the extensions all yields, as ExtensionsUnder gives
 // them, a diagnostic for each that does not serialize in the order all yields
 // it.
-func lowerExtensions(all iter.Seq2[string, *yaml.Node], doc provenance.Doc, owner jsontext.Pointer, scope string) (ir.Unmodeled, []ir.Diagnostic) {
+func lowerExtensions(all iter.Seq2[string, *yaml.Node], doc provenance.DocLocator, owner jsontext.Pointer, scope string) (ir.Unmodeled, []ir.Diagnostic) {
 	prefix := "openapi:"
 	if scope != "" {
 		prefix += scope + "/"
@@ -81,13 +82,13 @@ func lowerExtensions(all iter.Seq2[string, *yaml.Node], doc provenance.Doc, owne
 	out := ir.Unmodeled{}
 	var diags []ir.Diagnostic
 	for name, node := range all {
-		raw, err := rawFromNode(node)
+		raw, err := unmodeled.RenderRawValue(node)
 		if err != nil || raw == nil {
 			cause := ""
 			if err != nil {
 				cause = err.Error()
 			}
-			diags = append(diags, extensionDroppedDiagAt(doc.At(owner), name, cause))
+			diags = append(diags, unmodeled.ExtensionDroppedDiagAt(doc.At(owner), name, cause))
 			continue
 		}
 		out[prefix+name] = ir.UnmodeledEntry{
@@ -118,12 +119,12 @@ func ExtensionsNamed(ext *extensions.Extensions, names iter.Seq[string]) ir.Unmo
 // SchemaExtensionsNamed is ExtensionsNamed for the extensions a schema's
 // statement lists, which it scans once for each name: a policy reads a handful
 // of keys, once for each schema (promotion.Promoter.Referent).
-func SchemaExtensionsNamed(list []statement.Extension, names iter.Seq[string]) ir.Unmodeled {
+func SchemaExtensionsNamed(list []schemaast.Extension, names iter.Seq[string]) ir.Unmodeled {
 	if len(list) == 0 {
 		return nil
 	}
 	return extensionsNamed(func(name string) (*yaml.Node, bool) {
-		i := slices.IndexFunc(list, func(extension statement.Extension) bool { return extension.Name == name })
+		i := slices.IndexFunc(list, func(extension schemaast.Extension) bool { return extension.Name == name })
 		if i < 0 {
 			return nil, false
 		}
@@ -140,7 +141,7 @@ func extensionsNamed(get func(name string) (*yaml.Node, bool), names iter.Seq[st
 		if !written {
 			continue
 		}
-		raw, err := RawFromNode(node)
+		raw, err := unmodeled.RawFromNode(node)
 		if err != nil {
 			continue
 		}
@@ -165,12 +166,12 @@ type ExtensionSite struct {
 // hold more than one object's extensions. Sites are applied in the order given,
 // which orders their diagnostics; distinct scopes cannot collide, so no entry
 // depends on it.
-func ExtensionsAt(doc provenance.Doc, sites ...ExtensionSite) (ir.Unmodeled, []ir.Diagnostic) {
+func ExtensionsAt(doc provenance.DocLocator, sites ...ExtensionSite) (ir.Unmodeled, []ir.Diagnostic) {
 	var out ir.Unmodeled
 	var diags []ir.Diagnostic
 	for _, site := range sites {
 		ext, extDiags := ExtensionsUnder(site.Ext, doc, site.Owner, site.Scope)
-		out = MergeUnmodeled(out, ext)
+		out = unmodeled.MergeUnmodeled(out, ext)
 		diags = append(diags, extDiags...)
 	}
 	return out, diags

@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
 	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 	"github.com/dexpace/morphic/ir"
 )
@@ -21,7 +21,7 @@ type kindSet = typeformat.JSONInstanceKinds
 const (
 	kindString   = typeformat.InstanceString
 	kindInteger  = typeformat.InstanceInteger
-	kindFraction = typeformat.InstanceNumber
+	kindFraction = typeformat.InstanceFraction
 	kindBoolean  = typeformat.InstanceBoolean
 	kindArray    = typeformat.InstanceArray
 	kindObject   = typeformat.InstanceObject
@@ -46,22 +46,22 @@ func kindCount(kinds kindSet) int {
 // typeNameKinds pairs each `type` word with the instance kind merge names it
 // by and the kinds it admits.
 var typeNameKinds = []struct {
-	typeName statement.JSONSchemaTypeName
-	instance merge.JSONInstanceKind
+	typeName schemaast.JSONSchemaTypeName
+	instance merge.JSONTypeKeyword
 	kinds    kindSet
 }{
-	{statement.KindString, merge.InstanceString, kindString},
-	{statement.KindInteger, merge.InstanceInteger, kindInteger},
-	{statement.KindNumber, merge.InstanceNumber, kindNumber},
-	{statement.KindBoolean, merge.InstanceBoolean, kindBoolean},
-	{statement.KindArray, merge.InstanceArray, kindArray},
-	{statement.KindObject, merge.InstanceObject, kindObject},
-	{statement.KindNull, merge.InstanceNull, kindNull},
+	{schemaast.KindString, merge.InstanceString, kindString},
+	{schemaast.KindInteger, merge.InstanceInteger, kindInteger},
+	{schemaast.KindNumber, merge.InstanceNumber, kindNumber},
+	{schemaast.KindBoolean, merge.InstanceBoolean, kindBoolean},
+	{schemaast.KindArray, merge.InstanceArray, kindArray},
+	{schemaast.KindObject, merge.InstanceObject, kindObject},
+	{schemaast.KindNull, merge.InstanceNull, kindNull},
 }
 
 // kindsOfTypeName returns the kinds a `type` member admits, and none for a
 // spelling no schema defines.
-func kindsOfTypeName(jsonSchemaTypeName statement.JSONSchemaTypeName) kindSet {
+func kindsOfTypeName(jsonSchemaTypeName schemaast.JSONSchemaTypeName) kindSet {
 	for _, row := range typeNameKinds {
 		if row.typeName == jsonSchemaTypeName {
 			return row.kinds
@@ -72,7 +72,7 @@ func kindsOfTypeName(jsonSchemaTypeName statement.JSONSchemaTypeName) kindSet {
 
 // instanceKinds returns the kinds an instance of kind may be, none for the
 // null, which a reader of what a schema admits leaves to nulls.
-func instanceKinds(kind merge.JSONInstanceKind) kindSet {
+func instanceKinds(kind merge.JSONTypeKeyword) kindSet {
 	for _, row := range typeNameKinds {
 		if row.instance == kind && kind != merge.InstanceNull {
 			return row.kinds
@@ -85,7 +85,7 @@ func instanceKinds(kind merge.JSONInstanceKind) kindSet {
 // typeName alone lowers to: those typeName names, and for a word no dialect
 // defines the string its scalar lowers over (baseForType), so a conjunct
 // writing it admits what the same schema written alone does.
-func kindsOfTypeNameOrString(typeName statement.JSONSchemaTypeName) kindSet {
+func kindsOfTypeNameOrString(typeName schemaast.JSONSchemaTypeName) kindSet {
 	if kinds := kindsOfTypeName(typeName); kinds != 0 {
 		return kinds
 	}
@@ -122,19 +122,19 @@ var kindWords = []struct {
 	kinds kindSet
 	word  string
 }{
-	{kindObject, string(statement.KindObject)},
-	{kindArray, string(statement.KindArray)},
-	{kindString, string(statement.KindString)},
-	{kindNumber, string(statement.KindNumber)},
-	{kindInteger, string(statement.KindInteger)},
+	{kindObject, string(schemaast.KindObject)},
+	{kindArray, string(schemaast.KindArray)},
+	{kindString, string(schemaast.KindString)},
+	{kindNumber, string(schemaast.KindNumber)},
+	{kindInteger, string(schemaast.KindInteger)},
 	{kindFraction, "number that is no integer"},
-	{kindBoolean, string(statement.KindBoolean)},
+	{kindBoolean, string(schemaast.KindBoolean)},
 }
 
 // instanceWords spells kindMask, a set of instance types, for a diagnostic.
 func instanceWords(kindMask kindSet) string {
 	if kindMask == 0 {
-		return string(statement.KindNull)
+		return string(schemaast.KindNull)
 	}
 	out := make([]string, 0, len(kindWords))
 	for _, w := range kindWords {
@@ -151,7 +151,7 @@ func instanceWords(kindMask kindSet) string {
 // constrains objects and admits a string. A word no dialect defines, which load
 // reports, excludes nothing in this reading; the kinds a conjunction admits
 // read it as its scalar lowers (kindsOfTypeNameOrString).
-func declaredInstanceTypes(schema *statement.Schema) kindSet {
+func declaredInstanceTypes(schema *schemaast.Schema) kindSet {
 	declared := schema.Types()
 	if len(declared) == 0 {
 		return everyKindButNull
@@ -170,7 +170,7 @@ func declaredInstanceTypes(schema *statement.Schema) kindSet {
 // kindsOfTypeNameOrAny returns the kinds typeName, one type a type array lists,
 // admits, and every kind but null for a spelling no dialect defines, as
 // declaredInstanceTypes reads one.
-func kindsOfTypeNameOrAny(typeName statement.JSONSchemaTypeName) kindSet {
+func kindsOfTypeNameOrAny(typeName schemaast.JSONSchemaTypeName) kindSet {
 	if kinds := kindsOfTypeName(typeName) &^ kindNull; kinds != 0 {
 		return kinds
 	}

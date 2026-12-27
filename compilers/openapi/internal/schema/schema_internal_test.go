@@ -13,9 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 func TestLower_DepthCapExceeded(t *testing.T) {
@@ -41,7 +41,7 @@ func TestLower_DepthCapExceeded(t *testing.T) {
 }
 
 // TestLower_ASchemaPastTheMendsIsTheTopType pins what the load phase leaves
-// read as false past typed.MaxMends schemas one below another, each an items
+// read as false past refmodel.MaxRepairDepth schemas one below another, each an items
 // above a draft's list of items: the innermost left is the top type, reported
 // as a degraded-construct error at it, and every one above it is the array it
 // writes. One schema fewer lowers whole.
@@ -51,8 +51,8 @@ func TestLower_ASchemaPastTheMendsIsTheTopType(t *testing.T) {
 		return "jsonSchemaDialect: 'http://json-schema.org/draft-07/schema#'\n" + openapitest.ComponentSpec("    C: "+
 			strings.Repeat("{type: array, items: ", depth)+"[{}]"+strings.Repeat("}", depth)+"\n")
 	}
-	past := "/components/schemas/C" + strings.Repeat("/items", typed.MaxMends+1)
-	doc, diags := LowerSpec(t, chain(typed.MaxMends+2))
+	past := "/components/schemas/C" + strings.Repeat("/items", refmodel.MaxRepairDepth+1)
+	doc, diags := LowerSpec(t, chain(refmodel.MaxRepairDepth+2))
 	require.NotNil(t, doc)
 	assert.Equal(t, []jsontext.Pointer{jsontext.Pointer(past)}, openapitest.PointersOf(diags, diag.DegradedConstruct),
 		"the innermost schema left false")
@@ -63,7 +63,7 @@ func TestLower_ASchemaPastTheMendsIsTheTopType(t *testing.T) {
 				"it says what the writer can do: %s", diagnostic.Message)
 		}
 	}
-	_, diags = LowerSpec(t, chain(typed.MaxMends+1))
+	_, diags = LowerSpec(t, chain(refmodel.MaxRepairDepth+1))
 	assert.Empty(t, openapitest.PointersOf(diags, diag.DegradedConstruct), "one fewer is mended whole")
 }
 
@@ -90,14 +90,14 @@ func TestDeclaresFamily_AnUnknownNameDeclaresNothing(t *testing.T) {
 }
 
 // TestNullableTrue_PastTheMergeBoundOnlyAListedKeyStates pins what states a
-// null in a schema merging past nodeview.MergeDepthLimit, read from its keys
+// null in a schema merging past yamltree.MergeDepthLimit, read from its keys
 // alone: a `nullable` merged in past the bound states none, a truth word's or
 // a boolean, nor does one a later source writes within the bound, which the
 // deeper one outranks, while one the schema merges within the bound does.
 func TestNullableTrue_PastTheMergeBoundOnlyAListedKeyStates(t *testing.T) {
 	t.Parallel()
-	past := openapitest.NestedMerges(nodeview.MergeDepthLimit+1, "{nullable: true}")
-	word := openapitest.NestedMerges(nodeview.MergeDepthLimit+1, "{nullable: 'yes'}")
+	past := openapitest.NestedMerges(yamltree.MergeDepthLimit+1, "{nullable: true}")
+	word := openapitest.NestedMerges(yamltree.MergeDepthLimit+1, "{nullable: 'yes'}")
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpec("    Past: {<<: "+past+", type: string}\n"+
 		"    PastWord: {<<: "+word+", type: string}\n"+
 		"    Outranks: {<<: ["+past+", {nullable: false}], type: string}\n"+
@@ -120,19 +120,19 @@ func TestNullableTrue_PastTheMergeBoundOnlyAListedKeyStates(t *testing.T) {
 }
 
 // TestRef_ASchemaMergingPastTheBoundIsReportedOnce lowers, twice each, a
-// schema whose `<<` merges run past nodeview.MergeDepthLimit and one whose
+// schema whose `<<` merges run past yamltree.MergeDepthLimit and one whose
 // inline allOf entry's do: each schema object draws one warning a run, at its
 // own pointer, however many times a position lowers it.
 func TestRef_ASchemaMergingPastTheBoundIsReportedOnce(t *testing.T) {
 	t.Parallel()
-	past := openapitest.NestedMerges(nodeview.MergeDepthLimit+1, "{minLength: 1}")
+	past := openapitest.NestedMerges(yamltree.MergeDepthLimit+1, "{minLength: 1}")
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpec("    P: {<<: "+past+", type: string}\n"+
 		"    A: {allOf: [{<<: "+past+", type: string}]}\n"))
 	var reports []string
 	for range 2 {
 		for _, name := range []string{"P", "A"} {
-			schemaStatement := lowerer.Ctx.Statements().At(lowerer.Ctx.Position(jsontext.Pointer("/components/schemas/" + name)))
-			_, diags := Ref(lowerer.Ctx, lowerer.Types, 0, schemaStatement, jsontext.Pointer("/components/schemas/"+name))
+			schemaStatement := lowerer.Ctx.Statements().At(lowerer.Ctx.DocPointer(jsontext.Pointer("/components/schemas/" + name)))
+			_, diags := LowerTypeRef(lowerer.Ctx, lowerer.Types, 0, schemaStatement, jsontext.Pointer("/components/schemas/"+name))
 			for _, diagnostic := range diags {
 				if diagnostic.Code == diag.DegradedConstruct && strings.Contains(diagnostic.Message, "deeper than") {
 					reports = append(reports, string(diagnostic.Provenance.Pointer))

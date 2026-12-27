@@ -13,15 +13,15 @@ import (
 // node. Its depth is the parse's, which maxDepth bounds, so evaluating it by
 // recursion is bounded too.
 type logical interface {
-	holds(ctx context.Context, evaluatorValue *evaluator, at Located) (bool, error)
+	holds(ctx context.Context, runner *evaluator, at Match) (bool, error)
 }
 
 // anyOf holds where one of its terms does, read in order.
 type anyOf []logical
 
-func (l anyOf) holds(ctx context.Context, evaluatorValue *evaluator, at Located) (bool, error) {
+func (l anyOf) holds(ctx context.Context, runner *evaluator, at Match) (bool, error) {
 	for _, term := range l {
-		if held, err := term.holds(ctx, evaluatorValue, at); err != nil || held {
+		if held, err := term.holds(ctx, runner, at); err != nil || held {
 			return held, err
 		}
 	}
@@ -31,9 +31,9 @@ func (l anyOf) holds(ctx context.Context, evaluatorValue *evaluator, at Located)
 // allOf holds where every one of its terms does, read in order.
 type allOf []logical
 
-func (l allOf) holds(ctx context.Context, evaluatorValue *evaluator, at Located) (bool, error) {
+func (l allOf) holds(ctx context.Context, runner *evaluator, at Match) (bool, error) {
 	for _, term := range l {
-		if held, err := term.holds(ctx, evaluatorValue, at); err != nil || !held {
+		if held, err := term.holds(ctx, runner, at); err != nil || !held {
 			return false, err
 		}
 	}
@@ -43,25 +43,25 @@ func (l allOf) holds(ctx context.Context, evaluatorValue *evaluator, at Located)
 // negation holds where inner does not.
 type negation struct{ inner logical }
 
-func (n negation) holds(ctx context.Context, evaluatorValue *evaluator, at Located) (bool, error) {
-	held, err := n.inner.holds(ctx, evaluatorValue, at)
+func (n negation) holds(ctx context.Context, runner *evaluator, at Match) (bool, error) {
+	held, err := n.inner.holds(ctx, runner, at)
 	return !held && err == nil, err
 }
 
 // exists is a test of a query: it holds where the query selects a node.
 type exists struct{ query subquery }
 
-func (x exists) holds(ctx context.Context, evaluatorValue *evaluator, at Located) (bool, error) {
-	nodes, err := evaluatorValue.nodesOf(ctx, x.query, at)
-	evaluatorValue.release(len(nodes))
+func (x exists) holds(ctx context.Context, runner *evaluator, at Match) (bool, error) {
+	nodes, err := runner.nodesOf(ctx, x.query, at)
+	runner.release(len(nodes))
 	return len(nodes) > 0, err
 }
 
 // truth is a test of a function whose result is LogicalType.
 type truth struct{ call *call }
 
-func (t truth) holds(ctx context.Context, evaluatorValue *evaluator, at Located) (bool, error) {
-	return evaluatorValue.callTruth(ctx, t.call, at)
+func (t truth) holds(ctx context.Context, runner *evaluator, at Match) (bool, error) {
+	return runner.callTruth(ctx, t.call, at)
 }
 
 // compareOperator is a comparison's operator.
@@ -82,29 +82,29 @@ type comparison struct {
 	operator    compareOperator
 }
 
-func (c comparison) holds(ctx context.Context, evaluatorValue *evaluator, at Located) (bool, error) {
-	a, err := evaluatorValue.valueOf(ctx, c.left, at)
+func (c comparison) holds(ctx context.Context, runner *evaluator, at Match) (bool, error) {
+	a, err := runner.valueOf(ctx, c.left, at)
 	if err != nil {
 		return false, err
 	}
-	b, err := evaluatorValue.valueOf(ctx, c.right, at)
+	b, err := runner.valueOf(ctx, c.right, at)
 	if err != nil {
 		return false, err
 	}
 	switch c.operator {
 	case operatorEqual:
-		return evaluatorValue.equal(ctx, a, b)
+		return runner.equal(ctx, a, b)
 	case operatorNotEqual:
-		same, err := evaluatorValue.equal(ctx, a, b)
+		same, err := runner.equal(ctx, a, b)
 		return !same && err == nil, err
 	case operatorLess:
-		return evaluatorValue.less(ctx, a, b)
+		return runner.less(ctx, a, b)
 	case operatorGreater:
-		return evaluatorValue.less(ctx, b, a)
+		return runner.less(ctx, b, a)
 	case operatorLessEqual:
-		return evaluatorValue.lessOrEqual(ctx, a, b)
+		return runner.lessOrEqual(ctx, a, b)
 	default:
-		return evaluatorValue.lessOrEqual(ctx, b, a)
+		return runner.lessOrEqual(ctx, b, a)
 	}
 }
 
@@ -152,31 +152,31 @@ func (q subquery) singular() bool {
 	return true
 }
 
-// nodesOf evaluates subqueryValue with at as the current node, returning a
+// nodesOf evaluates subquery with at as the current node, returning a
 // nodelist the caller releases once it has read it.
-func (e *evaluator) nodesOf(ctx context.Context, subqueryValue subquery, at Located) ([]Located, error) {
+func (e *evaluator) nodesOf(ctx context.Context, subquery subquery, at Match) ([]Match, error) {
 	from := at
-	if !subqueryValue.relative {
-		from = Located{Node: e.root}
+	if !subquery.relative {
+		from = Match{Node: e.root}
 	}
-	return e.run(ctx, subqueryValue.segments, from)
+	return e.run(ctx, subquery.segments, from)
 }
 
-// valueOf evaluates operandValue, a comparable or a ValueType argument, to its
+// valueOf evaluates expr, a comparable or a ValueType argument, to its
 // value.
-func (e *evaluator) valueOf(ctx context.Context, operandValue operand, at Located) (jsonValue, error) {
-	switch operandValue.kind {
+func (e *evaluator) valueOf(ctx context.Context, expr operand, at Match) (jsonValue, error) {
+	switch expr.kind {
 	case operatorLiteral:
-		return jsonValue{kind: valueScalar, lit: operandValue.lit}, nil
+		return jsonValue{kind: valueScalar, lit: expr.lit}, nil
 	case operatorQuery:
-		nodes, err := e.nodesOf(ctx, operandValue.query, at)
+		nodes, err := e.nodesOf(ctx, expr.query, at)
 		e.release(len(nodes))
 		if err != nil || len(nodes) == 0 {
 			return jsonValue{}, err
 		}
 		return jsonValue{kind: valueNode, node: nodes[0].Node}, nil
 	default:
-		return e.callValue(ctx, operandValue.call, at)
+		return e.callValue(ctx, expr.call, at)
 	}
 }
 

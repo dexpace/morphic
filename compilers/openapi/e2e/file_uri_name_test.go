@@ -56,7 +56,7 @@ func TestCompile_AFileIsOneDocumentWhateverItsReferenceSpellsIt(t *testing.T) {
 		doc, diags := compileOnDisk(t, filepath.Join(dir, "root.yaml"), sibSchemas(entries...), true)
 
 		assertNoErrorDiags(t, diags)
-		want := ids.In("sib.yaml").ForPointer("/X")
+		want := ids.ForDocument("sib.yaml").ForPointer("/X")
 		for _, k := range order {
 			assert.Equal(t, want, useTarget(t, doc, k), "%s: %s", name, k)
 		}
@@ -106,7 +106,7 @@ func TestCompile_AFileURIIsRefusedByItsSpellingWhereReadsAreConfined(t *testing.
 
 				doc, diags := compileOnDisk(t, filepath.Join(dir, "root.yaml"), sibSchemas(entries...), false)
 
-				want := ids.In("sib.yaml").ForPointer("/X")
+				want := ids.ForDocument("sib.yaml").ForPointer("/X")
 				assert.Equal(t, want, useTarget(t, doc, "A"), "A resolves")
 				assert.Equal(t, want, useTarget(t, doc, "C"), "C resolves")
 				bad := unresolvedRefs(diags)

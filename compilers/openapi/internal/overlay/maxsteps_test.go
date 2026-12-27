@@ -14,8 +14,8 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpath"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/overlay"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // TestApply_HoldsAnApplicationsSelectorsToMaxSteps pins overlay.MaxSteps
@@ -32,7 +32,7 @@ func TestApply_HoldsAnApplicationsSelectorsToMaxSteps(t *testing.T) {
 		jsonpathQuery, err := jsonpath.Parse(query)
 		require.NoError(t, err)
 		b := budget.New(budget.Unbounded())
-		_, err = jsonpathQuery.Select(t.Context(), nodeview.New(), decoded(t, src(n)), &b)
+		_, err = jsonpathQuery.Select(t.Context(), yamltree.New(), decoded(t, src(n)), &b)
 		require.NoError(t, err)
 		return b.Spent()
 	}

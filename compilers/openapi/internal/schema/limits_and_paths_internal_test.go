@@ -18,11 +18,11 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx/servicectxtest"
 	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/internal/ctxtest"
 	"github.com/dexpace/morphic/ir"
@@ -44,14 +44,14 @@ func TestLimits_ExactBoundariesPinFourInternalCaps(t *testing.T) {
 			}
 			fmt.Fprintf(&builder, "    H%d: {$ref: '#/components/schemas/%s'}\n", i, next)
 		}
-		serviceContext := servicetest.Context(t, openapitest.ComponentSpecVer("3.1.0", builder.String()), service.Policy{})
-		at := slices.Collect(refChain(serviceContext.Ctx, heldAt(serviceContext.Ctx, "/components/schemas/H1")))
-		past := slices.Collect(refChain(serviceContext.Ctx, heldAt(serviceContext.Ctx, "/components/schemas/H0")))
+		serviceContext := servicectxtest.Context(t, openapitest.ComponentSpecVer("3.1.0", builder.String()), servicectx.Policy{})
+		at := slices.Collect(refChain(serviceContext.Context, heldAt(serviceContext.Context, "/components/schemas/H1")))
+		past := slices.Collect(refChain(serviceContext.Context, heldAt(serviceContext.Context, "/components/schemas/H0")))
 		assert.Nil(t, at[len(at)-1].statement, "at maxRefHops unresolved chain reaches missing target")
 		assert.NotNil(t, past[len(past)-1].statement, "past maxRefHops unresolved chain stops before missing target")
 		assert.Len(t, past, maxRefHops+1)
-		assert.False(t, leadsBackTo(serviceContext.Ctx, heldAt(serviceContext.Ctx, jsontext.Pointer(fmt.Sprintf("/components/schemas/H%d", maxRefHops))),
-			heldAt(serviceContext.Ctx, "/components/schemas/H0").Schema))
+		assert.False(t, leadsBackTo(serviceContext.Context, heldAt(serviceContext.Context, jsontext.Pointer(fmt.Sprintf("/components/schemas/H%d", maxRefHops))),
+			heldAt(serviceContext.Context, "/components/schemas/H0").Schema))
 	})
 	t.Run("maxValueSetSchemas", func(t *testing.T) {
 		t.Parallel()
@@ -65,9 +65,9 @@ func TestLimits_ExactBoundariesPinFourInternalCaps(t *testing.T) {
 		}
 		spec := openapitest.ComponentSpecVer("3.1.0",
 			"    At: {oneOf: "+branches(maxValueSetSchemas)+"}\n    Past: {oneOf: "+branches(maxValueSetSchemas+1)+"}\n")
-		serviceContext := servicetest.Context(t, spec, service.Policy{})
-		assert.True(t, pureValueSets(serviceContext.Ctx, heldAt(serviceContext.Ctx, "/components/schemas/At").ChoiceKeywords().OneOf))
-		assert.False(t, pureValueSets(serviceContext.Ctx, heldAt(serviceContext.Ctx, "/components/schemas/Past").ChoiceKeywords().OneOf))
+		serviceContext := servicectxtest.Context(t, spec, servicectx.Policy{})
+		assert.True(t, pureValueSets(serviceContext.Context, heldAt(serviceContext.Context, "/components/schemas/At").ChoiceKeywords().OneOf))
+		assert.False(t, pureValueSets(serviceContext.Context, heldAt(serviceContext.Context, "/components/schemas/Past").ChoiceKeywords().OneOf))
 	})
 	t.Run("maxUnevaluatedScope", func(t *testing.T) {
 		t.Parallel()
@@ -81,9 +81,9 @@ func TestLimits_ExactBoundariesPinFourInternalCaps(t *testing.T) {
 		}
 		spec := openapitest.ComponentSpecVer("3.1.0",
 			"    At: {oneOf: "+branches(maxUnevaluatedScope)+"}\n    Past: {oneOf: "+branches(maxUnevaluatedScope+1)+"}\n")
-		serviceContext := servicetest.Context(t, spec, service.Policy{})
-		assert.True(t, oneOfExclusive(serviceContext.Ctx, heldAt(serviceContext.Ctx, "/components/schemas/At").Schema))
-		assert.False(t, oneOfExclusive(serviceContext.Ctx, heldAt(serviceContext.Ctx, "/components/schemas/Past").Schema))
+		serviceContext := servicectxtest.Context(t, spec, servicectx.Policy{})
+		assert.True(t, oneOfExclusive(serviceContext.Context, heldAt(serviceContext.Context, "/components/schemas/At").Schema))
+		assert.False(t, oneOfExclusive(serviceContext.Context, heldAt(serviceContext.Context, "/components/schemas/Past").Schema))
 	})
 	t.Run("maxUnionedSets", func(t *testing.T) {
 		t.Parallel()
@@ -103,10 +103,10 @@ func TestLimits_ExactBoundariesPinFourInternalCaps(t *testing.T) {
 	})
 	t.Run("maxMemberJudgments", func(t *testing.T) {
 		t.Parallel()
-		serviceContext := servicetest.Context(t, openapitest.ComponentSpecVer("3.1.0", "    S: {type: string}\n"), service.Policy{})
-		schemaNode := heldAt(serviceContext.Ctx, "/components/schemas/S").Schema
-		_, at := restMemberFilterOf(serviceContext.Ctx, schemaNode, conjunctionRest{kinds: kindString}, maxMemberJudgments)
-		_, past := restMemberFilterOf(serviceContext.Ctx, schemaNode, conjunctionRest{kinds: kindString}, maxMemberJudgments+1)
+		serviceContext := servicectxtest.Context(t, openapitest.ComponentSpecVer("3.1.0", "    S: {type: string}\n"), servicectx.Policy{})
+		schemaNode := heldAt(serviceContext.Context, "/components/schemas/S").Schema
+		_, at := restMemberFilterOf(serviceContext.Context, schemaNode, conjunctionRest{kinds: kindString}, maxMemberJudgments)
+		_, past := restMemberFilterOf(serviceContext.Context, schemaNode, conjunctionRest{kinds: kindString}, maxMemberJudgments+1)
 		assert.True(t, at, "at maxMemberJudgments builds filter")
 		assert.False(t, past, "past maxMemberJudgments refuses filter")
 	})
@@ -117,16 +117,16 @@ func TestLimits_ExactBoundariesPinFourInternalCaps(t *testing.T) {
 // internal tree nodes feeding into a sink or cycle.
 func TestFuncReachGraph_CoversCyclesSinksAndInternalTreeNodes(t *testing.T) {
 	t.Parallel()
-	nodes := make([]*statement.Statement, 9)
+	nodes := make([]*schemaast.NormalizedSchema, 9)
 	for i := range nodes {
-		nodes[i] = &statement.Statement{}
+		nodes[i] = &schemaast.NormalizedSchema{}
 	}
-	edges := map[*statement.Statement]*statement.Statement{
+	edges := map[*schemaast.NormalizedSchema]*schemaast.NormalizedSchema{
 		nodes[0]: nodes[1], nodes[1]: nodes[2],
 		nodes[3]: nodes[4], nodes[4]: nodes[5], nodes[5]: nodes[4],
 		nodes[6]: nodes[4], nodes[7]: nodes[8], nodes[8]: nodes[2],
 	}
-	graph := newFuncReachGraph(func(s *statement.Statement) *statement.Statement { return edges[s] })
+	graph := newFuncReachGraph(func(s *schemaast.NormalizedSchema) *schemaast.NormalizedSchema { return edges[s] })
 	assert.True(t, graph.reaches(nodes[0], nodes[0]), "self")
 	assert.True(t, graph.reaches(nodes[0], nodes[1]), "ancestor to internal tree node")
 	assert.True(t, graph.reaches(nodes[0], nodes[2]), "tree to sink")
@@ -158,9 +158,9 @@ func TestSameMeaning_MaxMeaningPairsExactBoundaryAndSharedFoldBudget(t *testing.
 	aAt, bAt := makeChain("a", maxMeaningPairs), makeChain("b", maxMeaningPairs)
 	aPast, bPast := makeChain("c", maxMeaningPairs+1), makeChain("d", maxMeaningPairs+1)
 	found := loweredNodes{at: func(string) (ir.TypeID, bool) { return "", false }, lookup: reg.Lookup}
-	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	assert.True(t, newSameMeaning(serviceContext.Ctx, found).admitAlike([][2]ir.TypeID{{aAt, bAt}}), "at maxMeaningPairs")
-	assert.False(t, newSameMeaning(serviceContext.Ctx, found).admitAlike([][2]ir.TypeID{{aPast, bPast}}), "past maxMeaningPairs")
+	serviceContext := servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{})
+	assert.True(t, newSameMeaning(serviceContext.Context, found).admitAlike([][2]ir.TypeID{{aAt, bAt}}), "at maxMeaningPairs")
+	assert.False(t, newSameMeaning(serviceContext.Context, found).admitAlike([][2]ir.TypeID{{aPast, bPast}}), "past maxMeaningPairs")
 
 	// Shared budget across calls exhausts on the second call, and bare-alias
 	// hops charge the same budget inside admitAlike.
@@ -176,14 +176,14 @@ func TestSameMeaning_MaxMeaningPairsExactBoundaryAndSharedFoldBudget(t *testing.
 		Constraints: &ir.Constraints{MaxLength: new(int64(3))},
 		XML:         &ir.XMLHints{Name: "other"},
 	}
-	assert.True(t, newSameMeaningWithBudget(serviceContext.Ctx, found, &small).admitAlike([][2]ir.TypeID{{"type/s1", "type/s2"}}),
+	assert.True(t, newSameMeaningWithBudget(serviceContext.Context, found, &small).admitAlike([][2]ir.TypeID{{"type/s1", "type/s2"}}),
 		"examples and xml are placing members ignored by admitAlike")
-	assert.False(t, newSameMeaningWithBudget(serviceContext.Ctx, found, &small).admitAlike([][2]ir.TypeID{{"type/s1", "type/s2"}}))
+	assert.False(t, newSameMeaningWithBudget(serviceContext.Context, found, &small).admitAlike([][2]ir.TypeID{{"type/s1", "type/s2"}}))
 
 	reg["type/bare1"] = &ir.Scalar{ID: "type/bare1", Base: &ir.TypeRef{Target: "type/s1"}}
 	reg["type/bare2"] = &ir.Scalar{ID: "type/bare2", Base: &ir.TypeRef{Target: "type/s2"}}
 	zero := budget.New(budget.AtMost(0))
-	assert.False(t, newSameMeaningWithBudget(serviceContext.Ctx, found, &zero).admitAlike([][2]ir.TypeID{{"type/bare1", "type/bare2"}}),
+	assert.False(t, newSameMeaningWithBudget(serviceContext.Context, found, &zero).admitAlike([][2]ir.TypeID{{"type/bare1", "type/bare2"}}),
 		"bare-alias hop exhausts budget inside admitAlike")
 }
 
@@ -191,10 +191,10 @@ func TestSameMeaning_MaxMeaningPairsExactBoundaryAndSharedFoldBudget(t *testing.
 // shares patternCacheOf so repeated enum members compile a pattern once.
 func TestEnumBoundsReader_CompilesPatternOncePerRun(t *testing.T) {
 	t.Parallel()
-	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	cache := patternCacheOf(serviceContext.Ctx)
+	serviceContext := servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{})
+	cache := patternCacheOf(serviceContext.Context)
 	before := cache.BudgetLeft()
-	reader := enumBoundsReader(serviceContext.Ctx)
+	reader := enumBoundsReader(serviceContext.Context)
 	cons := &ir.Constraints{Pattern: "^[a-z]{3}$"}
 	assert.Equal(t, ir.MatchValid, reader.CheckConstraints(cons, ir.Value{Kind: ir.ValueString, String: "abc"}))
 	afterFirst := cache.BudgetLeft()
@@ -261,14 +261,14 @@ func TestValueSetBranches_ScalarTypesAdmitValueAndKindFiltering(t *testing.T) {
 	str := ir.Value{Kind: ir.ValueString, String: "hi"}
 	num := ir.Value{Kind: ir.ValueNumber, Number: ir.DecimalLiteral("3")}
 	assert.True(t, scalarTypesAdmitValue(nil, str))
-	assert.True(t, scalarTypesAdmitValue([]statement.JSONSchemaTypeName{statement.KindObject, statement.KindString}, str))
-	assert.False(t, scalarTypesAdmitValue([]statement.JSONSchemaTypeName{statement.KindObject, statement.KindArray}, str))
-	assert.True(t, scalarTypesAdmitValue([]statement.JSONSchemaTypeName{statement.KindInteger}, num))
-	assert.False(t, scalarTypesAdmitValue([]statement.JSONSchemaTypeName{statement.KindBoolean}, num))
+	assert.True(t, scalarTypesAdmitValue([]schemaast.JSONSchemaTypeName{schemaast.KindObject, schemaast.KindString}, str))
+	assert.False(t, scalarTypesAdmitValue([]schemaast.JSONSchemaTypeName{schemaast.KindObject, schemaast.KindArray}, str))
+	assert.True(t, scalarTypesAdmitValue([]schemaast.JSONSchemaTypeName{schemaast.KindInteger}, num))
+	assert.False(t, scalarTypesAdmitValue([]schemaast.JSONSchemaTypeName{schemaast.KindBoolean}, num))
 
-	serviceContext := servicetest.Context(t, openapitest.ComponentSpecVer("3.1.0", "    Bad: {enum: [.nan]}\n"), service.Policy{})
+	serviceContext := servicectxtest.Context(t, openapitest.ComponentSpecVer("3.1.0", "    Bad: {enum: [.nan]}\n"), servicectx.Policy{})
 	seen, collides := map[string]ir.RawValue{}, map[string]bool{}
-	recordUnreadValues(heldAt(serviceContext.Ctx, "/components/schemas/Bad").Schema, []string{"enum"}, seen, collides)
+	recordUnreadValues(heldAt(serviceContext.Context, "/components/schemas/Bad").Schema, []string{"enum"}, seen, collides)
 	assert.Empty(t, seen)
 	assert.Empty(t, collides)
 }
@@ -299,9 +299,9 @@ func TestModelRoutes_NamesAnotherImplementsAndCancellation(t *testing.T) {
 	reg := ir.TypeRegistry{"type/base": base, "type/sub": sub, "type/iface": iface}
 	aliases := ir.NewAliasChainIndex(reg.Lookup)
 
-	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	stored := &storedDiscriminator{loweringContext: serviceContext.Ctx, model: base, pointer: "/components/schemas/Base",
-		discriminator: &statement.Discriminator{PropertyName: "kind"}}
+	serviceContext := servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{})
+	stored := &storedDiscriminator{loweringContext: serviceContext.Context, model: base, pointer: "/components/schemas/Base",
+		discriminator: &schemaast.Discriminator{PropertyName: "kind"}}
 	table := newRouteTable(stored, irfacts.New(&ir.Document{Types: reg}), reg, aliases)
 	assert.True(t, table.refusesName("type/sub", "Sub"), "Implements property pattern refuses component name")
 
@@ -332,9 +332,9 @@ func TestModelRoutes_NamesAnotherImplementsAndCancellation(t *testing.T) {
 	reg["type/ifaceTwo"], reg["type/unconstrained"], reg["type/diamond"] = ifaceTwo, unconstrained, diamond
 	reg["type/aliasTag"], reg["type/boundedParent"], reg["type/boundedChild"], reg["type/boundedLeaf"] = aliasScalar, boundedParent, boundedChild, boundedLeaf
 	reg["type/maxBounded"] = maxBounded
-	diamondContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	diamondStored := &storedDiscriminator{loweringContext: diamondContext.Ctx, model: base, pointer: "/components/schemas/Base",
-		discriminator: &statement.Discriminator{PropertyName: "kind"}}
+	diamondContext := servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{})
+	diamondStored := &storedDiscriminator{loweringContext: diamondContext.Context, model: base, pointer: "/components/schemas/Base",
+		discriminator: &schemaast.Discriminator{PropertyName: "kind"}}
 	diamondTable := newRouteTable(diamondStored, irfacts.New(&ir.Document{Types: reg}), reg, ir.NewAliasChainIndex(reg.Lookup))
 	assert.True(t, diamondTable.refusesName("type/diamond", "Diamond"))
 	assert.True(t, diamondTable.refusesName("type/boundedLeaf", "Az"), "collapsed MinLength refuses short tag")
@@ -356,11 +356,11 @@ func TestModelRoutes_NamesAnotherImplementsAndCancellation(t *testing.T) {
 	assert.False(t, tableByName.route(cancelled))
 	assert.Empty(t, base.Discriminator.Mapping)
 
-	offContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{
-		Schema: lowering.Policy{DiscriminatorInference: lowering.DiscriminatorInference{Disabled: true}},
+	offContext := servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{
+		Schema: schemactx.Policy{DiscriminatorInference: schemactx.DiscriminatorInference{Disabled: true}},
 	})
-	storedOff := &storedDiscriminator{loweringContext: offContext.Ctx, model: base, schema: &statement.Schema{}, pointer: "/components/schemas/Base",
-		discriminator: &statement.Discriminator{PropertyName: "kind"}}
+	storedOff := &storedDiscriminator{loweringContext: offContext.Context, model: base, schema: &schemaast.Schema{}, pointer: "/components/schemas/Base",
+		discriminator: &schemaast.Discriminator{PropertyName: "kind"}}
 	tableOff := newRouteTable(storedOff, irfacts.New(&ir.Document{Types: reg}), reg, aliases)
 	tableOff.byName["type/sub"] = "Sub"
 	assert.False(t, tableOff.route(&ctxtest.Countdown{Context: t.Context(), Left: 0}))
@@ -387,7 +387,7 @@ func TestModelRoutes_NamesAnotherImplementsAndCancellation(t *testing.T) {
 	}
 
 	// Verify modelTag on non-model target and pure-model cycle in settleModelComponent.
-	memo := tagSetMemoOf(serviceContext.Ctx)
+	memo := tagSetMemoOf(serviceContext.Context)
 	types := aliasedTypes{registry: reg, aliases: aliases}
 	assert.Equal(t, anything(), memo.modelTag(types, ir.PrimitiveTypeID(ir.PrimitiveString), "kind"))
 
@@ -417,9 +417,9 @@ func TestScaling_LinearGrowthOnCyclesDiscriminatorsAndFallbackChains(t *testing.
 				}
 				fmt.Fprintf(&builder, "    R%d: {allOf: [{$ref: '#/components/schemas/R%d'}%s]}\n", step, (step+1)%count, extra)
 			}
-			serviceContext := servicetest.Context(t, openapitest.ComponentSpecVer("3.1.0", builder.String()), service.Policy{})
-			admissionOf(serviceContext.Ctx, heldAt(serviceContext.Ctx, "/components/schemas/R0"))
-			counts[i] = admissionStore(serviceContext.Ctx).cycleReads
+			serviceContext := servicectxtest.Context(t, openapitest.ComponentSpecVer("3.1.0", builder.String()), servicectx.Policy{})
+			admissionOf(serviceContext.Context, heldAt(serviceContext.Context, "/components/schemas/R0"))
+			counts[i] = admissionStore(serviceContext.Context).cycleReads
 		}
 		costtest.AssertMarginalGrowth(t, sizes, counts, "cycle member reads")
 	})
@@ -456,13 +456,13 @@ func TestScaling_LinearGrowthOnCyclesDiscriminatorsAndFallbackChains(t *testing.
 				}
 				fmt.Fprintf(&builder, "    H%d: {$ref: '#/components/schemas/%s'}\n", step, target)
 			}
-			serviceContext := servicetest.Context(t, openapitest.ComponentSpecVer("3.1.0", builder.String()), service.Policy{})
-			assert.Empty(t, fallbackAnnotationsOf(serviceContext.Ctx, heldAt(serviceContext.Ctx, "/components/schemas/Broken")).Referents)
+			serviceContext := servicectxtest.Context(t, openapitest.ComponentSpecVer("3.1.0", builder.String()), servicectx.Policy{})
+			assert.Empty(t, fallbackAnnotationsOf(serviceContext.Context, heldAt(serviceContext.Context, "/components/schemas/Broken")).Referents)
 			for step := range count {
-				use := fallbackAnnotationsOf(serviceContext.Ctx, heldAt(serviceContext.Ctx, jsontext.Pointer(fmt.Sprintf("/components/schemas/H%d", step))))
+				use := fallbackAnnotationsOf(serviceContext.Context, heldAt(serviceContext.Context, jsontext.Pointer(fmt.Sprintf("/components/schemas/H%d", step))))
 				assert.Len(t, use.Referents, 1)
 			}
-			store := &schemaRunStoresOf(serviceContext.Ctx).fallback
+			store := &schemaRunStoresOf(serviceContext.Context).fallback
 			counts[i] = store.hops
 			assert.Equal(t, 1, store.reads, "count=%d: readLent runs once for Leaf across entire bare-ref chain", count)
 		}
@@ -497,7 +497,7 @@ func TestScaling_LinearGrowthOnCyclesDiscriminatorsAndFallbackChains(t *testing.
 // variant.
 func TestUnionBoundsReading_EdgeCases(t *testing.T) {
 	t.Parallel()
-	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
+	serviceContext := servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{})
 	openEnum := &ir.Enum{
 		ID:        "type/open",
 		ValueType: ir.PrimitiveString,
@@ -529,9 +529,9 @@ func TestUnionBoundsReading_EdgeCases(t *testing.T) {
 	}
 	aliases := ir.NewAliasChainIndex(registry.Lookup)
 
-	assert.Empty(t, unionBoundsReading{loweringContext: serviceContext.Ctx, id: "type/lit", pointer: "/components/schemas/Lit"}.Settle(t.Context(), registry, aliases))
-	assert.Empty(t, unionBoundsReading{loweringContext: serviceContext.Ctx, id: "type/union-open", pointer: "/components/schemas/Open"}.Settle(t.Context(), registry, aliases))
-	assert.Empty(t, unionBoundsReading{loweringContext: serviceContext.Ctx, id: "type/union-null", pointer: "/components/schemas/Null"}.Settle(t.Context(), registry, aliases))
+	assert.Empty(t, unionBoundsReading{loweringContext: serviceContext.Context, id: "type/lit", pointer: "/components/schemas/Lit"}.Apply(t.Context(), registry, aliases))
+	assert.Empty(t, unionBoundsReading{loweringContext: serviceContext.Context, id: "type/union-open", pointer: "/components/schemas/Open"}.Apply(t.Context(), registry, aliases))
+	assert.Empty(t, unionBoundsReading{loweringContext: serviceContext.Context, id: "type/union-null", pointer: "/components/schemas/Null"}.Apply(t.Context(), registry, aliases))
 }
 
 // TestAdmissionBudgets_ExhaustionFallsBackCleanly pins judgment-budget
@@ -589,12 +589,12 @@ func TestAdmissionBudgets_ExhaustionFallsBackCleanly(t *testing.T) {
 			Implements: extraImplements,
 		}
 		aliases := ir.NewAliasChainIndex(registry.Lookup)
-		serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
+		serviceContext := servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{})
 		stored := &storedDiscriminator{
-			loweringContext: serviceContext.Ctx,
+			loweringContext: serviceContext.Context,
 			model:           base,
 			pointer:         "/components/schemas/Base",
-			discriminator:   &statement.Discriminator{PropertyName: "kind"},
+			discriminator:   &schemaast.Discriminator{PropertyName: "kind"},
 		}
 		table := newRouteTable(stored, irfacts.New(&ir.Document{Types: registry}), registry, aliases)
 		assert.False(t, table.refusesName("type/sub", prefix+"x"))
@@ -768,12 +768,12 @@ func TestModelRoutes_SubtypeTagUnionAndOrderInvariance(t *testing.T) {
 						slices.Reverse(implements)
 					}
 					registry["type/sub"] = &ir.Model{ID: "type/sub", Base: &ir.TypeRef{Target: "type/base"}, Implements: implements}
-					serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
+					serviceContext := servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{})
 					stored := &storedDiscriminator{
-						loweringContext: serviceContext.Ctx,
+						loweringContext: serviceContext.Context,
 						model:           base,
 						pointer:         "/components/schemas/Base",
-						discriminator:   &statement.Discriminator{PropertyName: "kind"},
+						discriminator:   &schemaast.Discriminator{PropertyName: "kind"},
 					}
 					table := newRouteTable(stored, irfacts.New(&ir.Document{Types: registry}), registry, ir.NewAliasChainIndex(registry.Lookup))
 					refused := table.refusesName("type/sub", "Sub")
@@ -871,13 +871,13 @@ func TestModelRoutes_SubtypeTagUnionAndOrderInvariance(t *testing.T) {
 		}
 
 		reg1, reg2 := buildCycleRegistry(), buildCycleRegistry()
-		ctx1 := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-		ctx2 := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-		store1, store2 := modelDiscriminatorsOf(ctx1.Ctx), modelDiscriminatorsOf(ctx2.Ctx)
+		ctx1 := servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{})
+		ctx2 := servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{})
+		store1, store2 := modelDiscriminatorsOf(ctx1.Context), modelDiscriminatorsOf(ctx2.Context)
 		aliases1, aliases2 := ir.NewAliasChainIndex(reg1.Lookup), ir.NewAliasChainIndex(reg2.Lookup)
 
-		refusedFromC0 := store1.refusesTag(ctx1.Ctx, reg1, aliases1, "type/c0", "kind", "Sub")
-		refusedFromC2 := store2.refusesTag(ctx2.Ctx, reg2, aliases2, "type/c2", "kind", "Sub")
+		refusedFromC0 := store1.refusesTag(ctx1.Context, reg1, aliases1, "type/c0", "kind", "Sub")
+		refusedFromC2 := store2.refusesTag(ctx2.Context, reg2, aliases2, "type/c2", "kind", "Sub")
 		assert.True(t, refusedFromC0)
 		assert.Equal(t, refusedFromC0, refusedFromC2)
 		node1 := store1.constrainedTagProperties(reg1, aliases1, "type/c0", "kind")
@@ -886,11 +886,11 @@ func TestModelRoutes_SubtypeTagUnionAndOrderInvariance(t *testing.T) {
 		assert.Equal(t, node1.id, node2.id)
 		assert.Equal(t, node1.ownPatterns, node2.ownPatterns)
 
-		assert.False(t, store1.refusesTag(ctx1.Ctx, reg1, aliases1, "type/diamondTop", "kind", "Sub"))
+		assert.False(t, store1.refusesTag(ctx1.Context, reg1, aliases1, "type/diamondTop", "kind", "Sub"))
 		repeatedNode := store1.constrainedTagProperties(reg1, aliases1, "type/repeatedChild", "kind")
 		assert.Empty(t, repeatedNode.ownPatterns, "repeated single-parent pattern collapses to parent")
 		assert.Empty(t, repeatedNode.ownExtras, "repeated single-parent extra collapses to parent")
-		assert.False(t, store1.refusesTag(ctx1.Ctx, reg1, aliases1, "type/repeatedChild", "kind", "Sub"))
+		assert.False(t, store1.refusesTag(ctx1.Context, reg1, aliases1, "type/repeatedChild", "kind", "Sub"))
 	})
 }
 

@@ -12,7 +12,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // walkRoot is a position a walk for reference sites starts from, and the state
@@ -70,7 +70,7 @@ type finder struct {
 	expansions     []dynamicExpansion
 	landings       map[DocumentPointer]bool
 	// objLandings is each position a reference object's chain lands on that
-	// the grammar reads as no object of its kind (ObjectLanding).
+	// the grammar reads as no object of its kind (ExternalObjectTarget).
 	objLandings map[objectKey]bool
 	// tupled is each schema the parser's model cannot hold, by the schema
 	// writing it (tupleOf).
@@ -116,7 +116,7 @@ func (w *finder) walk(from walkRoot, mark bool) {
 	for len(stack) > 0 && w.work.spend(1) {
 		frame := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		node := nodeview.Deref(frame.node)
+		node := yamltree.Deref(frame.node)
 		if node == nil || !modelled(frame.state) {
 			continue
 		}
@@ -158,7 +158,7 @@ func (w *finder) identify(id DocID) {
 	for len(stack) > 0 && w.work.spend(1) {
 		frame := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		node := nodeview.Deref(frame.node)
+		node := yamltree.Deref(frame.node)
 		if node == nil || !modelled(frame.state) {
 			continue
 		}
@@ -210,10 +210,10 @@ func (w *finder) visit(node *yaml.Node, frame walkFrame) {
 // canonical order.
 func (w *finder) patternsOf(node *yaml.Node, doc DocID) {
 	view := w.docs.at(doc).view
-	if patternNode := nodeview.Deref(view.ChildByToken(node, "pattern")); patternNode != nil && patternNode.Kind == yaml.ScalarNode && patternNode.Tag == "!!str" {
+	if patternNode := yamltree.Deref(view.ChildByToken(node, "pattern")); patternNode != nil && patternNode.Kind == yaml.ScalarNode && patternNode.Tag == "!!str" {
 		w.notePattern(doc, patternNode.Value)
 	}
-	if patternProps := nodeview.Deref(view.ChildByToken(node, "patternProperties")); patternProps != nil && patternProps.Kind == yaml.MappingNode {
+	if patternProps := yamltree.Deref(view.ChildByToken(node, "patternProperties")); patternProps != nil && patternProps.Kind == yaml.MappingNode {
 		for _, pair := range view.MappingPairs(patternProps) {
 			w.notePattern(doc, pair.Key)
 		}
@@ -258,7 +258,7 @@ func (w *finder) requirementKeys(node *yaml.Node, frame walkFrame) {
 	if node.Kind != yaml.MappingNode || !w.docs.keysByURI(frame.at.Doc) {
 		return
 	}
-	for _, pair := range nodeview.Pairs(node) {
+	for _, pair := range yamltree.Pairs(node) {
 		if w.docs.schemes[pair.Key] {
 			continue
 		}
@@ -283,10 +283,10 @@ func (w *finder) tupleOf(node *yaml.Node, frame walkFrame) {
 		return
 	}
 	items := frame.at.below("items")
-	for i := range nodeview.Deref(view.ChildByToken(node, "items")).Content {
+	for i := range yamltree.Deref(view.ChildByToken(node, "items")).Content {
 		w.tupled[items.below(strconv.Itoa(i))] = frame.at
 	}
-	if nodeview.Deref(view.ChildByToken(node, "additionalItems")) != nil {
+	if yamltree.Deref(view.ChildByToken(node, "additionalItems")) != nil {
 		w.tupled[frame.at.below("additionalItems")] = frame.at
 	}
 }
@@ -362,16 +362,16 @@ func (w *finder) mappingsOf(node *yaml.Node, schemaPointer DocumentPointer) {
 // schemas by, as view reads them, aliases followed: each value of its mapping,
 // then its defaultMapping. The finder binds them and NamedPointerBytes weighs
 // where they land, each by its text whatever its tag, so both ask here.
-func mappingValues(view *nodeview.View, node *yaml.Node) []*yaml.Node {
-	discriminatorNode := nodeview.Deref(view.ChildByToken(node, "discriminator"))
+func mappingValues(view *yamltree.View, node *yaml.Node) []*yaml.Node {
+	discriminatorNode := yamltree.Deref(view.ChildByToken(node, "discriminator"))
 	if discriminatorNode == nil || discriminatorNode.Kind != yaml.MappingNode {
 		return nil
 	}
 	var values []*yaml.Node
-	for _, pair := range view.MappingPairs(nodeview.Deref(view.ChildByToken(discriminatorNode, "mapping"))) {
+	for _, pair := range view.MappingPairs(yamltree.Deref(view.ChildByToken(discriminatorNode, "mapping"))) {
 		values = append(values, pair.Val)
 	}
-	values = append(values, nodeview.Deref(view.ChildByToken(discriminatorNode, "defaultMapping")))
+	values = append(values, yamltree.Deref(view.ChildByToken(discriminatorNode, "defaultMapping")))
 	return slices.DeleteFunc(values, func(otherNode *yaml.Node) bool { return otherNode == nil || otherNode.Kind != yaml.ScalarNode })
 }
 

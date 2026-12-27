@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
+	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -16,14 +16,14 @@ import (
 // a model's members are, and where a body holds a page, each read once however
 // many operations or members name it.
 type reader struct {
-	w      *compileddoc.CompiledDocumentView
+	w      *irindex.Index
 	models *models
 	pages  map[pageKey]page
 }
 
 // newReader returns a reader over compiledDocumentView that has read nothing
 // yet.
-func newReader(compiledDocumentView *compileddoc.CompiledDocumentView) *reader {
+func newReader(compiledDocumentView *irindex.Index) *reader {
 	return &reader{w: compiledDocumentView, models: &models{w: compiledDocumentView, read: map[ir.TypeID]*model{}}, pages: map[pageKey]page{}}
 }
 
@@ -31,7 +31,7 @@ func newReader(compiledDocumentView *compileddoc.CompiledDocumentView) *reader {
 // which the readers of a page's items, next cursor, flag, totals and links
 // take.
 type models struct {
-	w    *compileddoc.CompiledDocumentView
+	w    *irindex.Index
 	read map[ir.TypeID]*model
 }
 

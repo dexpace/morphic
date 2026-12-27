@@ -23,7 +23,7 @@ type settledAdopter struct {
 	pos    int
 }
 
-// SettleCompositionCycle settles a cyclic composition component as one unit:
+// ReconcileCompositionCycle settles a cyclic composition component as one unit:
 // one fold per wire name over every member's own and carried declarations,
 // adopted only onto members that declare, require, discriminate on, or compose
 // an outside part bringing that wire name, keeping past-bound declarations on
@@ -32,7 +32,7 @@ type settledAdopter struct {
 //
 // merger belongs to the least-ID member, where folds mint
 // <member>/allOf/properties/<name> (composedMember).
-func SettleCompositionCycle(ctx context.Context, cycleModels []*ModelPropertyDeclarations, merger Merger,
+func ReconcileCompositionCycle(ctx context.Context, cycleModels []*ModelPropertyDeclarations, merger Merger,
 	tables map[ir.TypeID]RedeclaredWireNameTable, shared map[string]bool,
 ) ([]ir.Diagnostic, map[ir.TypeID]RedeclaredWireNameTable) {
 	cycleModels = slices.SortedFunc(slices.Values(cycleModels), func(first, second *ModelPropertyDeclarations) int {
@@ -92,14 +92,14 @@ func cycleEntryDeclarations(cycleModels []*ModelPropertyDeclarations, merger Mer
 			diags = collectOutsidePartDeclarations(member.model.ID, part, partIndex, merger.Doc, tables[part.target], inCycle, byWire, broughtBy, diags)
 		}
 	}
-	out, inherited := resolveWireCandidates(merger.Walk, parts, byWire)
+	out, inherited := resolveWireCandidates(merger.Context, parts, byWire)
 	return out, inherited, broughtBy, diags
 }
 
 // collectOutsidePartDeclarations records the declarations brought by one
 // outside part composed by memberID, reporting an internal invariant error if
 // that part names a declaration owned inside the cycle.
-func collectOutsidePartDeclarations(memberID ir.TypeID, part composedEntry, partIndex int, doc provenance.Doc,
+func collectOutsidePartDeclarations(memberID ir.TypeID, part composedEntry, partIndex int, doc provenance.DocLocator,
 	partTable RedeclaredWireNameTable, inCycle map[ir.TypeID]bool,
 	byWire map[string][]candidate, broughtBy map[string]map[ir.TypeID]bool, diags []ir.Diagnostic,
 ) []ir.Diagnostic {

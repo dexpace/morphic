@@ -12,13 +12,13 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irfacts"
 )
@@ -104,9 +104,9 @@ func (s *modelDiscriminators) ownProperties(id ir.TypeID, model *ir.Model, name 
 // storedDiscriminator is one model's discriminator as the store holds it.
 type storedDiscriminator struct {
 	model           *ir.Model
-	schema          *statement.Schema // writes discriminator: the model's schema or an inline entry of its allOf
-	discriminator   *statement.Discriminator
-	loweringContext lowering.Ctx
+	schema          *schemaast.Schema // writes discriminator: the model's schema or an inline entry of its allOf
+	discriminator   *schemaast.Discriminator
+	loweringContext schemactx.Context
 	pointer         jsontext.Pointer // where schema is written
 	branches        []namedBranch    // the components that union's $ref branches name
 	besideUnion     bool             // it sits beside a union kept verbatim
@@ -122,8 +122,8 @@ type namedBranch struct {
 
 // modelDiscriminatorsOf returns the run's store, which every copy of
 // loweringContext shares.
-func modelDiscriminatorsOf(loweringContext lowering.Ctx) *modelDiscriminators {
-	return lowering.Settled(loweringContext, func() *modelDiscriminators {
+func modelDiscriminatorsOf(loweringContext schemactx.Context) *modelDiscriminators {
+	return schemactx.FixupStore(loweringContext, func() *modelDiscriminators {
 		return &modelDiscriminators{
 			stored:                map[ir.TypeID]*storedDiscriminator{},
 			refusals:              map[refusalKey]bool{},
@@ -136,7 +136,7 @@ func modelDiscriminatorsOf(loweringContext lowering.Ctx) *modelDiscriminators {
 // holdModelDiscriminator stores the discriminator model, written at pointer,
 // holds, as written says, and queues the run's one settlement of them on the
 // first.
-func holdModelDiscriminator(loweringContext lowering.Ctx, types *compile.Types, written writtenDiscriminator, pointer jsontext.Pointer, model *ir.Model) {
+func holdModelDiscriminator(loweringContext schemactx.Context, types *compilerkit.TypeInterner, written writtenDiscriminator, pointer jsontext.Pointer, model *ir.Model) {
 	if model.Discriminator == nil {
 		return
 	}
@@ -160,7 +160,7 @@ func (s *modelDiscriminators) forget(model *ir.Model) {
 // besideKeptUnion marks the discriminator the model id holds as written
 // beside the union holder writes, kept verbatim, whose $ref branches it routes
 // by name (routesByName).
-func (s *modelDiscriminators) besideKeptUnion(loweringContext lowering.Ctx, id ir.TypeID, schema, holder *statement.Schema) {
+func (s *modelDiscriminators) besideKeptUnion(loweringContext schemactx.Context, id ir.TypeID, schema, holder *schemaast.Schema) {
 	stored, ok := s.stored[id]
 	if !ok {
 		return
@@ -171,13 +171,13 @@ func (s *modelDiscriminators) besideKeptUnion(loweringContext lowering.Ctx, id i
 
 // modelRouteSettlement judges every model discriminator of the run.
 type modelRouteSettlement struct {
-	loweringContext lowering.Ctx
+	loweringContext schemactx.Context
 	store           *modelDiscriminators
 }
 
 // Settle settles each held discriminator in model ID order against one index
 // of the document's facts, swapping a model it leaves a map for its Map.
-func (s modelRouteSettlement) Settle(ctx context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
+func (s modelRouteSettlement) Apply(ctx context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
 	*discriminatorFactsCount(s.loweringContext)++
 	facts := irfacts.New(&ir.Document{Types: registry})
 	var diags []ir.Diagnostic
@@ -350,7 +350,7 @@ func (t *routeTable) route(ctx context.Context) bool {
 	}
 	if t.inferred {
 		model := t.stored.model
-		model.Provenance.Inferred = ir.JoinInferred(model.Provenance.Inferred, lowering.DiscriminatorInferenceHeuristic)
+		model.Provenance.Inferred = ir.JoinInferred(model.Provenance.Inferred, schemactx.DiscriminatorInferenceHeuristic)
 	}
 	return true
 }
@@ -435,7 +435,7 @@ func (t *routeTable) decodeOnly(tag string, id ir.TypeID) {
 // is off, or false if ctx was cancelled before completion.
 func (t *routeTable) fixedTagsOfRouted(ctx context.Context) (map[ir.TypeID][]string, bool) {
 	fixedTags := map[ir.TypeID][]string{}
-	if !t.stored.loweringContext.DiscriminatorInference.Honours() {
+	if !t.stored.loweringContext.DiscriminatorInference.Enabled() {
 		return fixedTags, true
 	}
 	for id := range t.byEntry {
@@ -480,7 +480,7 @@ const maxRouteTagVisits = 256
 // discriminator-inference policy reads it, sharing constraint-refusal
 // memoization with subtypeTagReading.
 func (t *routeTable) refusesName(id ir.TypeID, name string) bool {
-	if !t.stored.loweringContext.DiscriminatorInference.Honours() {
+	if !t.stored.loweringContext.DiscriminatorInference.Enabled() {
 		return false
 	}
 	if !t.tagOf(id).admits(name) {
@@ -494,7 +494,7 @@ func (t *routeTable) refusesName(id ir.TypeID, name string) bool {
 // along id's composition refuses name, memoized per (id, property, name) across
 // routeTable and subtypeTagReading settlements. It skips allocating a value
 // admission reader when no constrained declaration exists.
-func (s *modelDiscriminators) refusesTag(loweringContext lowering.Ctx, registry ir.TypeRegistry, aliases *ir.AliasChainIndex,
+func (s *modelDiscriminators) refusesTag(loweringContext schemactx.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex,
 	id ir.TypeID, property, name string,
 ) bool {
 	key := refusalKey{id: id, property: property, name: name}
@@ -863,7 +863,7 @@ func unconstrainedStringOrAny(property *ir.Property) bool {
 
 // valueAdmission returns the run's shared value admission reader, building it
 // lazily against registry and aliases on first constrained tag check.
-func (s *modelDiscriminators) valueAdmission(loweringContext lowering.Ctx, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) *ir.ValueChecker {
+func (s *modelDiscriminators) valueAdmission(loweringContext schemactx.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) *ir.ValueChecker {
 	if s.admission == nil {
 		s.admission = merge.NewFoldValueAdmissionReader(registry.Lookup, aliases, patternCacheOf(loweringContext))
 	}
@@ -888,7 +888,7 @@ func (t *routeTable) keep() []ir.Diagnostic {
 			keepRoute(&model.Unmodeled, KeptMappingKey, raw, t.stored.loweringContext.Place().At(jsonpointer.Append(at, "mapping")))
 		}
 		for _, key := range slices.Sorted(maps.Keys(t.kept)) {
-			diags = append(diags, t.stored.loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, jsonpointer.Append(at, "mapping", key),
+			diags = append(diags, t.stored.loweringContext.DiagAt(ir.SeverityInfo, diag.UnmodeledConstruct, jsonpointer.Append(at, "mapping", key),
 				"the mapping routes %q to %s, which is neither the model holding the discriminator nor a subtype of it; "+
 					"the entry is kept verbatim under Unmodeled, the other routes typed", key, strconv.Quote(t.kept[key])))
 		}
@@ -898,13 +898,13 @@ func (t *routeTable) keep() []ir.Diagnostic {
 		if err == nil {
 			keepRoute(&model.Unmodeled, "openapi:discriminator/defaultMapping", raw, t.stored.loweringContext.Place().At(jsonpointer.Append(at, "defaultMapping")))
 		}
-		diags = append(diags, t.stored.loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, jsonpointer.Append(at, "defaultMapping"),
+		diags = append(diags, t.stored.loweringContext.DiagAt(ir.SeverityInfo, diag.UnmodeledConstruct, jsonpointer.Append(at, "defaultMapping"),
 			"the defaultMapping names %s, which is neither the model holding the discriminator nor a subtype of it; "+
 				"it is kept verbatim under Unmodeled, the other routes typed", strconv.Quote(t.keptDef)))
 	}
 	t.recordKeptRoutes(at)
 	for _, branch := range t.branchOut {
-		diags = append(diags, t.stored.loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, branch.at,
+		diags = append(diags, t.stored.loweringContext.DiagAt(ir.SeverityInfo, diag.UnmodeledConstruct, branch.at,
 			"the discriminator beside this union routes this branch by its component name, %q, which names a type "+
 				"that is neither the model holding the discriminator nor a subtype of it; no route is written for it",
 			branch.name))
@@ -918,15 +918,15 @@ func (t *routeTable) recordKeptRoutes(at jsontext.Pointer) {
 	trackers := runTrackersOf(t.stored.loweringContext)
 	source := t.stored.loweringContext.Place().Source
 	if len(t.kept) > 0 {
-		landings := make([]Landing, 0, len(t.kept))
+		landings := make([]UnmodeledTarget, 0, len(t.kept))
 		for _, key := range slices.Sorted(maps.Keys(t.kept)) {
-			landings = append(landings, Landing{ID: t.keptIDs[key], Path: jsonpointer.Append("", key), Ref: t.kept[key]})
+			landings = append(landings, UnmodeledTarget{ID: t.keptIDs[key], Path: jsonpointer.Append("", key), Ref: t.kept[key]})
 		}
-		trackers.keptDiscriminatorRoutes[LandingSite{Source: source, Pointer: jsonpointer.Append(at, "mapping")}] = landings
+		trackers.keptDiscriminatorRoutes[UnmodeledTargetSite{Source: source, Pointer: jsonpointer.Append(at, "mapping")}] = landings
 	}
 	if t.keptDef != "" {
-		trackers.keptDiscriminatorRoutes[LandingSite{Source: source, Pointer: jsonpointer.Append(at, "defaultMapping")}] =
-			[]Landing{{ID: t.keptDefID, Ref: t.keptDef}}
+		trackers.keptDiscriminatorRoutes[UnmodeledTargetSite{Source: source, Pointer: jsonpointer.Append(at, "defaultMapping")}] =
+			[]UnmodeledTarget{{ID: t.keptDefID, Ref: t.keptDef}}
 	}
 }
 
@@ -942,10 +942,10 @@ func keepRoute(unmodeled *ir.Unmodeled, key string, raw jsontext.Value, prov ir.
 // entryComponentName returns the name of the entry document's component the
 // type id, which registry holds, is, false for any other type: the name
 // OpenAPI's implicit mapping routes it by (componentNamed).
-func entryComponentName(loweringContext lowering.Ctx, registry ir.TypeRegistry, id ir.TypeID) (string, bool) {
+func entryComponentName(loweringContext schemactx.Context, registry ir.TypeRegistry, id ir.TypeID) (string, bool) {
 	pointer := registry[id].Common().Provenance.Pointer
 	name, state := ids.ComponentSchema(pointer)
-	source := ids.DocumentIDNamespace{}
+	source := ids.DocNamespace{}
 	if state != ids.NamedComponent || !loweringContext.DeclaresSchema(name) || source.NamedType(jsonpointer.Append("", "components", "schemas", name)) != id {
 		return "", false
 	}

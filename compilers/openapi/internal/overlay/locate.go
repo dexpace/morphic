@@ -13,7 +13,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpath"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // locator finds the positions one action's targets name in the tree. Each
@@ -25,7 +25,7 @@ import (
 // the selection spent, whatever the paths' depth or a mapping's width.
 type locator struct {
 	g     *grafter
-	steps *budget.Budget
+	steps *budget.Counter
 	// ids numbers each path met by the link it ends in, and named each
 	// position by the one holding it and the step from there.
 	ids   map[jsonpath.Path]int
@@ -59,19 +59,19 @@ type memberIndex struct {
 	merges bool
 }
 
-// newLocator returns a locator over the tree grafterValue writes, charging what
+// newLocator returns a locator over the tree treeGrafter writes, charging what
 // it does to steps. The tree holds a value (sequence.selected).
-func newLocator(grafterValue *grafter, steps *budget.Budget) *locator {
-	root := prefix{node: nodeview.Deref(nodeview.DocumentRoot(grafterValue.root))}
-	return &locator{g: grafterValue, steps: steps, ids: map[jsonpath.Path]int{{}: 0}, named: map[prefixKey]int{},
+func newLocator(treeGrafter *grafter, steps *budget.Counter) *locator {
+	root := prefix{node: yamltree.Deref(yamltree.DocumentRoot(treeGrafter.root))}
+	return &locator{g: treeGrafter, steps: steps, ids: map[jsonpath.Path]int{{}: 0}, named: map[prefixKey]int{},
 		prefixes: []prefix{root}, indexes: map[*yaml.Node]memberIndex{}}
 }
 
-// spend charges n steps, refusing with jsonpath.ErrSteps once they are spent
+// spend charges n steps, refusing with jsonpath.ErrStepBudgetExceeded once they are spent
 // and with the context's error once it is done.
 func (l *locator) spend(ctx context.Context, n int) error {
 	if !l.steps.Spend(n) {
-		return jsonpath.ErrSteps
+		return jsonpath.ErrStepBudgetExceeded
 	}
 	return ctx.Err()
 }
@@ -162,7 +162,7 @@ func (l *locator) positions(ctx context.Context, ids []int) ([]position, error) 
 		if err != nil {
 			return nil, err
 		}
-		out[i] = position{holder: holder, slot: slot, raw: holder.Content[slot], node: nodeview.Deref(holder.Content[slot])}
+		out[i] = position{holder: holder, slot: slot, raw: holder.Content[slot], node: yamltree.Deref(holder.Content[slot])}
 	}
 	return out, nil
 }
@@ -213,10 +213,10 @@ func (l *locator) index(ctx context.Context, holder *yaml.Node) (memberIndex, er
 	}
 	index := memberIndex{slots: make(map[string]int, len(holder.Content)/2)}
 	for i := 0; i+1 < len(holder.Content); i += 2 {
-		switch key, own := nodeview.KeyOf(holder.Content[i]); {
+		switch key, own := yamltree.KeyOf(holder.Content[i]); {
 		case own:
 			index.slots[key] = i + 1
-		case nodeview.IsMergeKey(holder.Content[i]):
+		case yamltree.IsMergeKey(holder.Content[i]):
 			index.merges = true
 		}
 	}

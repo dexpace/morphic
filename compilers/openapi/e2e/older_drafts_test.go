@@ -194,7 +194,7 @@ func TestOlderDrafts_AMalformedTupleIsReportedAsItsTwinIs(t *testing.T) {
 				doc, diags := parseFull(t, openapitest.ComponentSpec("    T: {"+src+"}\n"))
 				said := map[string]ir.Severity{}
 				for _, diagnostic := range diags {
-					if diagnostic.Code == diag.Validation+"/validation-type-mismatch" {
+					if diagnostic.Code == diag.Validation+"/type-mismatch" {
 						p := strings.NewReplacer(at+list+"/", "entry ", at+restKey, "rest").Replace(string(diagnostic.Provenance.Pointer))
 						said[p] = diagnostic.Severity
 					}
@@ -346,7 +346,7 @@ func TestOlderDrafts_AnIDNamesAResource(t *testing.T) {
 	}
 	openapitest.RequireNoErrorDiags(t, fragment(draft07, "definitions"))
 	assert.Equal(t, []jsontext.Pointer{"/components/schemas/T/$defs/Leaf/$id"},
-		openapitest.PointersOf(fragment(draft2020, "$defs"), diag.Validation+"/validation-invalid-format"),
+		openapitest.PointersOf(fragment(draft2020, "$defs"), diag.Validation+"/invalid-format"),
 		"draft 7's $id names a fragment alone, which 2020-12's may not")
 }
 
@@ -421,10 +421,10 @@ func TestOlderDrafts_AnAliasedNodeIsReadInTheDialectOfEachPlaceByEveryReader(t *
 				"        lo: &lo {type: number, minimum: 1, exclusiveMinimum: true}\n"+
 				"    Now:\n      type: object\n      properties:\n"+
 				"        dep: {allOf: [{$ref: '#/components/schemas/B'}, *br]}\n        f: *f\n        lo: *lo\n")
-			assertOnlyErrorDiags(t, diags, []string{diag.ExclusiveBoundForm})
+			assertOnlyErrorDiags(t, diags, []string{diag.InvalidExclusiveBound})
 			var bounds []string
 			for _, diagnostic := range diags {
-				if diagnostic.Code == diag.ExclusiveBoundForm {
+				if diagnostic.Code == diag.InvalidExclusiveBound {
 					bounds = append(bounds, string(diagnostic.Provenance.Pointer)+": "+diagnostic.Message)
 				}
 			}
@@ -491,7 +491,7 @@ func TestOlderDrafts_AnAnchorTakesItsDraftsGrammar(t *testing.T) {
 		schema("W", draft2019, "$defs", "$dynamicAnchor", "_z")+
 		schema("X", draft07, "$defs", "$anchor", "g:h")))
 	assert.Equal(t, []jsontext.Pointer{"/components/schemas/N/$defs/L/$anchor", "/components/schemas/U/$defs/L/$anchor",
-		"/components/schemas/X/$defs/L/$anchor"}, openapitest.PointersOf(diags, diag.Validation+"/validation-invalid-format"))
+		"/components/schemas/X/$defs/L/$anchor"}, openapitest.PointersOf(diags, diag.Validation+"/invalid-format"))
 	refs := unresolvedRefs(diags)
 	unresolved := make([]jsontext.Pointer, 0, len(refs))
 	for _, diagnostic := range refs {
@@ -524,12 +524,12 @@ func TestOlderDrafts_ASchemaIsHeldToItsDialectsRows(t *testing.T) {
 	t.Parallel()
 	const issue = "      type: object\n      required: []\n      definitions:\n        Unused: {type: string, minLength: abc}\n"
 	want := map[jsontext.Pointer]string{
-		"/components/schemas/T/required":                     "error validation-entry-count",
-		"/components/schemas/T/definitions/Unused/minLength": "error validation-type-mismatch",
-		"/components/schemas/Only/id":                        "warning validation-type-mismatch",
-		"/components/schemas/Only/definitions":               "error validation-type-mismatch",
-		"/components/schemas/Only/dependencies":              "error validation-type-mismatch",
-		"/components/schemas/Bools/properties/a":             "error validation-type-mismatch",
+		"/components/schemas/T/required":                     "error entry-count",
+		"/components/schemas/T/definitions/Unused/minLength": "error type-mismatch",
+		"/components/schemas/Only/id":                        "warning type-mismatch",
+		"/components/schemas/Only/definitions":               "error type-mismatch",
+		"/components/schemas/Only/dependencies":              "error type-mismatch",
+		"/components/schemas/Bools/properties/a":             "error type-mismatch",
 	}
 	only := "    Only: {$schema: " + draft04 + ", id: 5, definitions: 5, dependencies: 5}\n"
 	bools := "    Bools: {$schema: " + draft04 + ", properties: {a: true}}\n"
@@ -552,7 +552,7 @@ func TestOlderDrafts_ASchemaIsHeldToItsDialectsRows(t *testing.T) {
 				assert.Equal(t, finding, got[at], at)
 				delete(got, at)
 			}
-			assert.Equal(t, "error validation-type-mismatch", got["/components/schemas/Sevens/dependencies/a/minLength"])
+			assert.Equal(t, "error type-mismatch", got["/components/schemas/Sevens/dependencies/a/minLength"])
 			delete(got, "/components/schemas/Sevens/dependencies/a/minLength")
 			assert.Empty(t, got, "and nothing else: 2020-12 admits an empty required")
 		})

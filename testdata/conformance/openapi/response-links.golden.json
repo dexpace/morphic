@@ -1094,7 +1094,7 @@
   "diagnostics": [
     {
       "severity": "info",
-      "code": "openapi/untyped-link",
+      "code": "openapi/unmodeled-link-expression",
       "message": "link \"ByTag\" reads /tags/0, which the response body's application/json content holds as no chain of members; it is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,

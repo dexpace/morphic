@@ -317,7 +317,7 @@
   "diagnostics": [
     {
       "severity": "warning",
-      "code": "openapi/unread-dialect",
+      "code": "openapi/unsupported-schema-dialect",
       "message": "$schema names \"https://example.com/dialects/custom\", a JSON Schema dialect the compiler has no rows for, so the schemas it governs are read in the dialect their OpenAPI version names",
       "provenance": {
         "source": 0,

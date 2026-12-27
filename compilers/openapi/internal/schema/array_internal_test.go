@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
 )
 
 // TestWrittenAt_ReadsWhereTheBindingsPlaceTheSchema pins where a tuple's
@@ -60,10 +60,10 @@ components:
 		require.True(t, ok, "sanity: %s is declared", name)
 		return jsonSchema
 	}
-	descriptions := func(entries []*statement.Statement) []string {
+	descriptions := func(entries []*schemaast.NormalizedSchema) []string {
 		out := make([]string, 0, len(entries))
 		for _, schemaStatement := range entries {
-			out = append(out, statement.ParsedAt(schemaStatement).GetSchema().GetDescription())
+			out = append(out, schemaast.ParsedAt(schemaStatement).GetSchema().GetDescription())
 		}
 		return out
 	}
@@ -71,16 +71,16 @@ components:
 		entries, rest, ok := ListedTuple(lowerer.Ctx, lowerer.Ctx.Statements().Of(component(name)))
 		require.True(t, ok, "%s is a tuple", name)
 		assert.Equal(t, []string{"a", "b"}, descriptions(entries), "%s's entries", name)
-		assert.Equal(t, "rest", statement.ParsedAt(rest).GetSchema().GetDescription(), "%s's rest", name)
+		assert.Equal(t, "rest", schemaast.ParsedAt(rest).GetSchema().GetDescription(), "%s's rest", name)
 	}
 	entries, rest, ok := ListedTuple(lowerer.Ctx, lowerer.Ctx.Statements().Of(component("Closed")))
 	require.True(t, ok, "a closed tuple is one")
 	assert.Equal(t, []string{"a"}, descriptions(entries), "a closed tuple's entries")
-	assert.True(t, rest.Truth.ReadsFalse(), "a closed tuple's rest admits nothing")
+	assert.True(t, rest.Form.IsFalseSchema(), "a closed tuple's rest admits nothing")
 	entries, rest, ok = ListedTuple(lowerer.Ctx, lowerer.Ctx.Statements().Of(component("Open")))
 	require.True(t, ok, "a tuple writing no rest is one")
 	assert.Equal(t, []string{"a"}, descriptions(entries), "an open tuple's entries")
-	assert.Nil(t, statement.ParsedAt(rest), "a tuple writing no rest has none")
+	assert.Nil(t, schemaast.ParsedAt(rest), "a tuple writing no rest has none")
 	_, _, ok = ListedTuple(lowerer.Ctx, lowerer.Ctx.Statements().Of(component("Prefixed")))
 	assert.False(t, ok, "a tuple of prefixItems is no list of items")
 	other, _ := LoweredFor(t, `openapi: 3.1.0

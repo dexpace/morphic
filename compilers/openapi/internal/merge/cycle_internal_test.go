@@ -56,7 +56,7 @@ func cycleRegistry() ir.TypeRegistry {
 // reg, every name shared, and returns what it reports and its tables.
 func settleCycle(reg ir.TypeRegistry, members []*ModelPropertyDeclarations) ([]ir.Diagnostic, map[ir.TypeID]RedeclaredWireNameTable) {
 	stubbed, _ := stubMerger(reg)
-	return SettleCompositionCycle(context.Background(), members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"id": true})
+	return ReconcileCompositionCycle(context.Background(), members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"id": true})
 }
 
 // idOf returns the member id the model id declares.
@@ -112,7 +112,7 @@ func TestSettleCompositionCycle_EveryMemberTakesTheLastDeclarationsType(t *testi
 			assert.Equal(t, tc.second, b.Type.Target, "%s: B keeps its own", at)
 			var conflicts []ir.Diagnostic
 			for _, diagnostic := range diags {
-				if diagnostic.Code == diag.ConflictingRedecl {
+				if diagnostic.Code == diag.ConflictingRedeclaration {
 					conflicts = append(conflicts, diagnostic)
 				}
 			}
@@ -229,7 +229,7 @@ func TestSettleCompositionCycle_MintsAtItsLeastMembersBroughtForm(t *testing.T) 
 		cycleMember{name: "C", next: "D", target: enum("type/enum/C", "x", "y", "z")})
 	stubbed, _ := stubMerger(reg)
 	for _, members := range [][]*ModelPropertyDeclarations{first, second} {
-		SettleCompositionCycle(context.Background(), members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"id": true})
+		ReconcileCompositionCycle(context.Background(), members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"id": true})
 	}
 
 	for _, tc := range []struct {
@@ -279,7 +279,7 @@ func TestSettleCompositionCycle_ARingOfModelsComposesEveryDeclaration(t *testing
 		members := modelRing(reg, names...)
 		stubbed, _ := stubMerger(reg)
 
-		diags, _ := SettleCompositionCycle(context.Background(), members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"id": true})
+		diags, _ := ReconcileCompositionCycle(context.Background(), members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"id": true})
 
 		assert.Empty(t, diags, name)
 		assert.Equal(t, 1, stubbed.walk.minted, "%s: one model is registered", name)
@@ -304,9 +304,9 @@ type countingWalk struct {
 	asked int
 }
 
-func (w *countingWalk) Mint(pointer jsontext.Pointer, node ir.TypeDef, partPointers, assembled []jsontext.Pointer) ir.TypeID {
+func (w *countingWalk) SynthesizeType(pointer jsontext.Pointer, node ir.TypeDef, partPointers, assembled []jsontext.Pointer) ir.TypeID {
 	w.asked++
-	return w.stubWalk.Mint(pointer, node, partPointers, assembled)
+	return w.stubWalk.SynthesizeType(pointer, node, partPointers, assembled)
 }
 
 func (w *countingWalk) Interned(at ir.Provenance) bool {
@@ -319,24 +319,24 @@ func (w *countingWalk) IsComposedOf(id, target ir.TypeID) bool {
 	return w.stubWalk.IsComposedOf(id, target)
 }
 
-func (w *countingWalk) DeclarationsAdmitAlike(a, b ir.Provenance) bool {
+func (w *countingWalk) DeclarationsEquivalent(a, b ir.Provenance) bool {
 	w.asked++
-	return w.stubWalk.DeclarationsAdmitAlike(a, b)
+	return w.stubWalk.DeclarationsEquivalent(a, b)
 }
 
-func (w *countingWalk) NodesAdmitAlike(a, b ir.TypeID) bool {
+func (w *countingWalk) TypesEquivalent(a, b ir.TypeID) bool {
 	w.asked++
-	return w.stubWalk.NodesAdmitAlike(a, b)
+	return w.stubWalk.TypesEquivalent(a, b)
 }
 
-func (w *countingWalk) AnnotationsCarried(kept, other ir.TypeID) AnnotationCarriage {
+func (w *countingWalk) CompareTypeAnnotations(kept, other ir.TypeID) AnnotationCarriage {
 	w.asked++
-	return w.stubWalk.AnnotationsCarried(kept, other)
+	return w.stubWalk.CompareTypeAnnotations(kept, other)
 }
 
-func (w *countingWalk) Admits(at ir.Provenance, kind JSONInstanceKind) (admits KindAdmission, exact bool) {
+func (w *countingWalk) InstanceTypeAcceptance(at ir.Provenance, kind JSONTypeKeyword) (admits TypeAcceptance, exact bool) {
 	w.asked++
-	return w.stubWalk.Admits(at, kind)
+	return w.stubWalk.InstanceTypeAcceptance(at, kind)
 }
 
 // closingRangeCycle builds a ring of n models in reg, each declaring id as an
@@ -375,9 +375,9 @@ func TestSettleCompositionCycle_ALongCycleCostsOneFoldPastTheBound(t *testing.T)
 			return typeDef, ok
 		})
 		walk := &countingWalk{stubWalk: stubbed.walk}
-		stubbed.Walk = walk
+		stubbed.Context = walk
 
-		diags, _ := SettleCompositionCycle(context.Background(), members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"id": true})
+		diags, _ := ReconcileCompositionCycle(context.Background(), members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"id": true})
 
 		require.Len(t, diags, 1, "%d models: %+v", n, diags)
 		require.Equal(t, diag.BudgetExceeded, diags[0].Code, "%d models", n)
@@ -420,7 +420,7 @@ func TestSettleCompositionCycle_APartBringingAMembersDeclarationIsAnError(t *tes
 	}
 	stubbed, _ := stubMerger(reg)
 
-	diags, _ := SettleCompositionCycle(context.Background(), members, stubbed.Merger, tables, map[string]bool{"id": true})
+	diags, _ := ReconcileCompositionCycle(context.Background(), members, stubbed.Merger, tables, map[string]bool{"id": true})
 
 	require.Len(t, diags, 1, "%+v", diags)
 	assert.Equal(t, diag.InternalInvariant, diags[0].Code)
@@ -442,7 +442,7 @@ func TestSettleCompositionCycle_ATableNamesOnlySharedNames(t *testing.T) {
 		members[0].MergeProperty(declared("solo", "type/primitive/string", "/A/properties/solo"), written(`{"own":true}`), "")
 		stubbed, _ := stubMerger(reg)
 
-		_, tables := SettleCompositionCycle(context.Background(), members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{},
+		_, tables := ReconcileCompositionCycle(context.Background(), members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{},
 			map[string]bool{"id": true, "solo": shared})
 
 		_, named := tables["type/B"]["solo"]

@@ -955,7 +955,7 @@
   "diagnostics": [
     {
       "severity": "info",
-      "code": "openapi/undecided-replacement",
+      "code": "openapi/ambiguous-replacement",
       "message": "no replacement is inferred: \"createdAt\" names no property",
       "provenance": {
         "source": 0,

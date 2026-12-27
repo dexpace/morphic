@@ -14,12 +14,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers"
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -43,20 +43,20 @@ const MaxScalarChainLinks = maxScalarChainNodes
 // the caller owns the document being built (#177). It is declared here, once,
 // so the package's in-package and external tests drive one fixture.
 type Lowerer struct {
-	Ctx   lowering.Ctx
+	Ctx   schemactx.Context
 	Doc   *soa.OpenAPI
 	Out   *ir.Document
-	Types *compile.Types
-	Diags compile.Diags
+	Types *compilerkit.TypeInterner
+	Diags compilerkit.Diags
 }
 
 // LowererOver is the only place the fixture's fields are initialised. Both
 // entry points below build on it, so a field added to Lowerer cannot reach one
 // of them and miss the other.
-func LowererOver(serviceContext service.Ctx) *Lowerer {
-	types := compile.NewTypes()
+func LowererOver(serviceContext servicectx.Context) *Lowerer {
+	types := compilerkit.NewTypeInterner()
 	return &Lowerer{
-		Ctx:   serviceContext.Ctx,
+		Ctx:   serviceContext.Context,
 		Doc:   serviceContext.Doc,
 		Out:   &ir.Document{},
 		Types: types,
@@ -67,27 +67,27 @@ func LowererOver(serviceContext service.Ctx) *Lowerer {
 // plus the load diagnostics, so a test can drive one entry point at a time.
 func LoweredFor(t *testing.T, src string) (*Lowerer, []ir.Diagnostic) {
 	t.Helper()
-	return LoweredWith(t, src, lowering.Policy{})
+	return LoweredWith(t, src, schemactx.Policy{})
 }
 
 // LoweredWith is LoweredFor under policy.
-func LoweredWith(t *testing.T, src string, policy lowering.Policy) (*Lowerer, []ir.Diagnostic) {
+func LoweredWith(t *testing.T, src string, policy schemactx.Policy) (*Lowerer, []ir.Diagnostic) {
 	t.Helper()
 	loadedDoc, diags, err := load.Load(t.Context(), 0, openapitest.SourceOf(src), load.Options{})
 	require.NoError(t, err)
 	require.NotNil(t, loadedDoc, "load returned no document: %+v", diags)
-	return LowererOver(service.New(0, loadedDoc, service.Policy{Schema: policy})), diags
+	return LowererOver(servicectx.New(0, loadedDoc, servicectx.Policy{Schema: policy})), diags
 }
 
 // LowerSpec loads src and lowers its component schemas, returning the document
 // under construction and all diagnostics.
 func LowerSpec(t *testing.T, src string) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
-	return LowerSpecWith(t, src, lowering.Policy{})
+	return LowerSpecWith(t, src, schemactx.Policy{})
 }
 
 // LowerSpecWith is LowerSpec under policy.
-func LowerSpecWith(t *testing.T, src string, policy lowering.Policy) (*ir.Document, []ir.Diagnostic) {
+func LowerSpecWith(t *testing.T, src string, policy schemactx.Policy) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
 	lowerer, diags := LoweredWith(t, src, policy)
 	lowerer.Diags.AppendAll(LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
@@ -120,7 +120,7 @@ func LowerSpecCountingNullReads(t *testing.T, src string) (*ir.Document, []ir.Di
 
 // nullAnswerReads is the count of readings the null answer of
 // loweringContext's run has made, kept in the run's read-once store.
-func nullAnswerReads(loweringContext lowering.Ctx) int {
+func nullAnswerReads(loweringContext schemactx.Context) int {
 	return nullAnswerMemoOf(loweringContext).reads
 }
 
@@ -160,13 +160,13 @@ func LowerSpecCountingReferentReads(t *testing.T, src string) (doc *ir.Document,
 // NewRawLowerer builds a fixture over a hand-constructed document, bypassing the
 // parser so nil slice/map entries (which the parser panics on) can be exercised.
 func NewRawLowerer(doc *soa.OpenAPI) *Lowerer {
-	return LowererOver(service.New(0, &load.LoadedOpenAPIDocument{Doc: doc}, service.Policy{}))
+	return LowererOver(servicectx.New(0, &load.Document{Doc: doc}, servicectx.Policy{}))
 }
 
 // Schemas returns the statements of the component schemas of the fixture's
 // document, as run hands them to LowerComponentSchemas.
-func (l *Lowerer) Schemas() iter.Seq2[string, *statement.Statement] {
-	return func(yield func(string, *statement.Statement) bool) {
+func (l *Lowerer) Schemas() iter.Seq2[string, *schemaast.NormalizedSchema] {
+	return func(yield func(string, *schemaast.NormalizedSchema) bool) {
 		for name, jsonSchema := range l.Doc.Components.GetSchemas().All() {
 			if !yield(name, l.Ctx.Statements().Of(jsonSchema)) {
 				return
@@ -183,7 +183,7 @@ func (l *Lowerer) Document(t *testing.T) *ir.Document {
 	t.Helper()
 	reg, settled := l.Types.Finish(t.Context())
 	for _, diagnostic := range settled {
-		require.NotEqual(t, compile.RegistryRefused, diagnostic.Code, "the registry refused an entry: %s", diagnostic.Message)
+		require.NotEqual(t, compilerkit.RegistryRefused, diagnostic.Code, "the registry refused an entry: %s", diagnostic.Message)
 	}
 	l.Diags.AppendAll(settled)
 	l.Out.Types = reg
@@ -192,14 +192,14 @@ func (l *Lowerer) Document(t *testing.T) *ir.Document {
 
 // Standalone returns the statement of jsonSchema read alone, by a table of its
 // own that knows no bindings and reads no rows: for a test handing a schema it
-// decoded to a reader that takes a statement.
-func Standalone(jsonSchema *oas3.JSONSchema[oas3.Referenceable]) *statement.Statement {
-	return statement.NewTable(statement.Source{}).Of(jsonSchema)
+// decoded to a reader that takes a schemaast.
+func Standalone(jsonSchema *oas3.JSONSchema[oas3.Referenceable]) *schemaast.NormalizedSchema {
+	return schemaast.NewSchemaCache(schemaast.Source{}).Of(jsonSchema)
 }
 
 // StandaloneSchema is Standalone for a schema object decoded alone, nil for a
 // nil s.
-func StandaloneSchema(s *oas3.Schema) *statement.Schema {
+func StandaloneSchema(s *oas3.Schema) *schemaast.Schema {
 	if s == nil {
 		return nil
 	}
@@ -212,7 +212,7 @@ func StandaloneSchema(s *oas3.Schema) *statement.Schema {
 // panics on any other s, since a statement read alone has no position and no
 // reference binding, so the reader would answer for another schema than the
 // run's without the test saying so.
-func StatedIn(lowerer *Lowerer, s *oas3.Schema) *statement.Schema {
+func StatedIn(lowerer *Lowerer, s *oas3.Schema) *schemaast.Schema {
 	for _, jsonSchema := range lowerer.Doc.Components.Schemas.All() {
 		if jsonSchema.GetSchema() == s {
 			return lowerer.Ctx.Statements().Of(jsonSchema).Schema
@@ -224,15 +224,15 @@ func StatedIn(lowerer *Lowerer, s *oas3.Schema) *statement.Schema {
 // LowerSource loads src and lowers its component schemas, as LowerSpec does,
 // returning the document lowered and the component statements, false where
 // src does not load.
-func LowerSource(t *testing.T, src compilers.Source) (*ir.Document, []*statement.Statement, bool) {
+func LowerSource(t *testing.T, src compilers.Source) (*ir.Document, []*schemaast.NormalizedSchema, bool) {
 	t.Helper()
 	loaded, _, err := load.Load(t.Context(), 0, src, load.Options{})
 	if err != nil || loaded == nil || loaded.Doc == nil {
 		return nil, nil, false
 	}
-	lowerer := LowererOver(service.New(0, loaded, service.Policy{}))
+	lowerer := LowererOver(servicectx.New(0, loaded, servicectx.Policy{}))
 	lowerer.Diags.AppendAll(LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
-	var statements []*statement.Statement
+	var statements []*schemaast.NormalizedSchema
 	for _, schemaStatement := range lowerer.Schemas() {
 		statements = append(statements, schemaStatement)
 	}
@@ -240,7 +240,7 @@ func LowerSource(t *testing.T, src compilers.Source) (*ir.Document, []*statement
 }
 
 // UnreadKeys is unreadKeys, the keys read named.
-func UnreadKeys(schema *statement.Schema, read []string) []string {
+func UnreadKeys(schema *schemaast.Schema, read []string) []string {
 	return unreadKeys(schema, keySetOf(read...))
 }
 
@@ -248,13 +248,13 @@ func UnreadKeys(schema *statement.Schema, read []string) []string {
 func ReadDomain() []string { return slices.Clone(readDomain) }
 
 // UnknownTaken is unknownTaken, for the tests enumerating the keys it returns.
-func UnknownTaken(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []string {
+func UnknownTaken(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer) []string {
 	return unknownTaken(loweringContext, schema, pointer)
 }
 
 // KeepsUnknownKeywords is keepsUnknownKeywords, the alias gate's reading of
 // what KeepUnknownKeywords keeps.
-func KeepsUnknownKeywords(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
+func KeepsUnknownKeywords(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer) bool {
 	return keepsUnknownKeywords(loweringContext, schema, pointer)
 }
 
@@ -262,6 +262,6 @@ func KeepsUnknownKeywords(loweringContext lowering.Ctx, schema *statement.Schema
 func NodeHolds(typeDef ir.TypeDef) bool { return nodeHolds(typeDef) }
 
 // KeepDiscriminator is keepDiscriminator, for the test pinning its guard.
-func KeepDiscriminator(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, discriminator *statement.Discriminator, pointer jsontext.Pointer) []ir.Diagnostic {
+func KeepDiscriminator(loweringContext schemactx.Context, unmodeled *ir.Unmodeled, discriminator *schemaast.Discriminator, pointer jsontext.Pointer) []ir.Diagnostic {
 	return keepDiscriminator(loweringContext, unmodeled, discriminator, pointer)
 }

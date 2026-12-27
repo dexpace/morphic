@@ -18,7 +18,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // basesSpec is a source whose schemas start resources an $id names at several
@@ -62,7 +62,7 @@ func basesTable(t *testing.T) *ReferenceTargetTable {
 	}}
 	var root yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(basesSpec), &root))
-	table := Bind(t.Context(), &root, cfg)
+	table := Build(t.Context(), &root, cfg)
 	require.Len(t, table.docs, 2, "o.yaml is read")
 	return table
 }
@@ -71,11 +71,11 @@ func basesTable(t *testing.T) *ReferenceTargetTable {
 // merged keys among them, then, for each of the first ones, a position past it
 // and its pointer spelled with no leading '/', which is not valid.
 func positionsOf(table *ReferenceTargetTable, id DocID) []DocumentPointer {
-	view := nodeview.New()
+	view := yamltree.New()
 	var out []DocumentPointer
 	var walk func(node *yaml.Node, at jsontext.Pointer, depth int)
 	walk = func(node *yaml.Node, at jsontext.Pointer, depth int) {
-		node = nodeview.Deref(node)
+		node = yamltree.Deref(node)
 		if node == nil || depth > 12 {
 			return
 		}
@@ -127,7 +127,7 @@ func dialectsTable(t *testing.T) *ReferenceTargetTable {
 		"        t: {$schema: 'https://json-schema.org/draft/2020-12/schema', $id: 't.json', properties: {u: {$id: 'u.json'}}}}}\n"+
 		"    N: {$schema: 'https://json-schema.org/draft/2020-12/schema', $id: 'https://x.test/n/',\n"+
 		"      properties: {d: {$schema: '"+draft4ID+"', id: 'g.json', properties: {h: {id: 'h.json', $ref: '#'}}}}}\n"), &root))
-	return Bind(t.Context(), &root, Config{Self: "spec.yaml", Dialect: draftDialect})
+	return Build(t.Context(), &root, Config{Self: "spec.yaml", Dialect: draftDialect})
 }
 
 // reversed is a copy of ps, last first.
@@ -162,7 +162,7 @@ func TestBases_AnswerAsAWalkFromTheRoot(t *testing.T) {
 			return table, positionsOf(table, Source)
 		},
 		"past the segment bound": func(t *testing.T) (*ReferenceTargetTable, []DocumentPointer) {
-			const levels = nodeview.MaxPointerSegments/2 + 10
+			const levels = yamltree.MaxPointerSegments/2 + 10
 			table := sourceTable(t, "components: {schemas: {A: "+strings.Repeat("{properties: {p: ", levels)+
 				"{$id: 'deep.json'}"+strings.Repeat("}}", levels)+"}}\n")
 			var out []DocumentPointer
@@ -184,11 +184,11 @@ func TestBases_AnswerAsAWalkFromTheRoot(t *testing.T) {
 				"jsonSchemaDialect: '"+draft4ID+"'\npaths: {}\ncomponents:\n  schemas:\n"+
 				"    A: {id: 'https://x.test/a/', definitions: {B: {id: 'b.json'}}, properties: {r: {id: 'x/', $ref: 'b.json'}}}\n"),
 				&root))
-			table := Bind(t.Context(), &root, Config{Self: "spec.yaml", Dialect: draftDialect})
+			table := Build(t.Context(), &root, Config{Self: "spec.yaml", Dialect: draftDialect})
 			return table, positionsOf(table, Source)
 		},
 		"no root": func(t *testing.T) (*ReferenceTargetTable, []DocumentPointer) {
-			return Bind(t.Context(), &yaml.Node{Kind: yaml.AliasNode}, Config{Self: "spec.yaml"}),
+			return Build(t.Context(), &yaml.Node{Kind: yaml.AliasNode}, Config{Self: "spec.yaml"}),
 				[]DocumentPointer{{}, {Pointer: "/a"}}
 		},
 	} {
@@ -224,7 +224,7 @@ func sourceTable(t *testing.T, src string) *ReferenceTargetTable {
 	t.Helper()
 	var root yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte("openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\n"+src), &root))
-	return Bind(t.Context(), &root, Config{Self: "spec.yaml"})
+	return Build(t.Context(), &root, Config{Self: "spec.yaml"})
 }
 
 // TestBases_TheFixturesReachWhatTheyName pins that the agreement above compares
@@ -250,7 +250,7 @@ func TestBases_TheFixturesReachWhatTheyName(t *testing.T) {
 	_, known := sourceTable(t, b.String()).bases.holding(DocumentPointer{Pointer: "/components/schemas/A/properties/q"})
 	assert.False(t, known, "below a schema past the merge bound")
 
-	const levels = nodeview.MaxPointerSegments/2 + 10
+	const levels = yamltree.MaxPointerSegments/2 + 10
 	deep := sourceTable(t, "components: {schemas: {A: "+strings.Repeat("{properties: {p: ", levels)+
 		"{$id: 'deep.json'}"+strings.Repeat("}}", levels)+"}}\n")
 	res, _ := deep.bases.holding(DocumentPointer{Pointer: jsontext.Pointer("/components/schemas/A" + strings.Repeat("/properties/p", levels))})
@@ -275,7 +275,7 @@ func TestBases_WalkEachPositionOnce(t *testing.T) {
 	for name, order := range map[string][]DocumentPointer{"down": spine, "up": reversed(spine)} {
 		var root yaml.Node
 		require.NoError(t, yaml.Unmarshal([]byte(src), &root))
-		table := Bind(t.Context(), &root, Config{Self: "spec.yaml"})
+		table := Build(t.Context(), &root, Config{Self: "spec.yaml"})
 		before := table.bases.res.docs.work.steps.Spent()
 		for _, documentPointer := range order {
 			_, known := table.bases.holding(documentPointer)
@@ -286,13 +286,13 @@ func TestBases_WalkEachPositionOnce(t *testing.T) {
 }
 
 // TestBases_StopsAtExactMaxPointerSegments pins the exact
-// nodeview.MaxPointerSegments boundary: an $id placed at MaxPointerSegments
+// yamltree.MaxPointerSegments boundary: an $id placed at MaxPointerSegments
 // tokens from the root is read, and one at MaxPointerSegments+1 tokens is not.
 func TestBases_StopsAtExactMaxPointerSegments(t *testing.T) {
 	t.Parallel()
 	// /components/schemas/A takes 3 tokens; add MaxPointerSegments-3 "/not"
 	// steps to land at exact MaxPointerSegments, then one more for +1.
-	const extra = nodeview.MaxPointerSegments - 3
+	const extra = yamltree.MaxPointerSegments - 3
 	src := "components: {schemas: {A: " + strings.Repeat("{not: ", extra) +
 		"{$id: 'at-limit.json', not: {$id: 'past-limit.json'}}" + strings.Repeat("}", extra) + "}}\n"
 	table := sourceTable(t, src)

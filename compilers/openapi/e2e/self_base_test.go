@@ -79,7 +79,7 @@ func TestCompile_ARelativeReferenceUnderAnHTTPSelfNamesAURL(t *testing.T) {
 	require.Len(t, bad, 1, "%+v", diags)
 	assert.Equal(t, "/components/schemas/S", string(bad[0].Provenance.Pointer))
 	assert.Contains(t, bad[0].Message, "external document https://example.com/api/other.yaml refused: "+onNetwork+
-		"; a locate option maps its URL to a location")
+		"; a ref-map option maps its URL to a location")
 
 	srv := serveDocs(t, map[string]string{"/api/other.yaml": "OS: {type: object}\n"})
 	rd := hostMapReader{inner: loopbackDisk{}, routes: map[string]string{"https://example.com/": srv.URL + "/"}}
@@ -138,7 +138,7 @@ func TestCompile_ARelativeSelfIsResolvedAgainstWhereTheDocumentWasRead(t *testin
 
 		require.NoError(t, err, name)
 		assertNoErrorDiags(t, diags)
-		assert.Equal(t, ids.In("other.yaml").ForPointer("/OS"), useTarget(t, doc, "S"), name)
+		assert.Equal(t, ids.ForDocument("other.yaml").ForPointer("/OS"), useTarget(t, doc, "S"), name)
 		operation, ok := operationByName(doc, "a")
 		require.True(t, ok, name)
 		require.Len(t, operation.Responses, 1, name)
@@ -167,7 +167,7 @@ func TestCompile_ASelfNamingTheIdentifierOfASchemaRootsNothing(t *testing.T) {
 	doc, diags := compileText(t, "api.yaml", src, openapi.Options{})
 
 	assert.Equal(t, []jsontext.Pointer{"/components/schemas/T/properties/a/exclusiveMinimum"},
-		openapitest.PointersOf(diags, diag.ExclusiveBoundForm))
+		openapitest.PointersOf(diags, diag.InvalidExclusiveBound))
 	bounds := lowerBounds(doc)
 	assert.Equal(t, [2]ir.DecimalLiteral{"5", ""}, bounds["/components/schemas/T/properties/a"], "a has no exclusive bound")
 	assert.Equal(t, [2]ir.DecimalLiteral{"", "5"}, bounds["/components/schemas/T/properties/b"], "b reads in draft 4")

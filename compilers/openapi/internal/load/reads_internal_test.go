@@ -17,8 +17,8 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/doctree"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
+	"github.com/dexpace/morphic/compilers/openapi/internal/sourceparse"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -38,9 +38,9 @@ func TestExternalReads_OnceReadsEachDocumentOnce(t *testing.T) {
 	gone := answer{err: errors.New("GET k: 404 Not Found")}
 	found := answer{body: []byte("document")}
 
-	first := externalReads.once("k", compilers.SpaceUnstated, readAs("k", gone))
-	again := externalReads.once("k", compilers.SpaceUnstated, readAs("k", found))
-	other := externalReads.once("other", compilers.SpaceUnstated, readAs("other", found))
+	first := externalReads.once("k", compilers.AddressSpaceUnspecified, readAs("k", gone))
+	again := externalReads.once("k", compilers.AddressSpaceUnspecified, readAs("k", found))
+	other := externalReads.once("other", compilers.AddressSpaceUnspecified, readAs("other", found))
 
 	assert.Equal(t, gone, first)
 	assert.Equal(t, gone, again, "a later ask gets the first answer, not a read of its own")
@@ -60,7 +60,7 @@ func TestExternalReads_OnceReadsOnceUnderConcurrentAsks(t *testing.T) {
 	got := make([]answer, 16)
 	for i := range got {
 		wg.Go(func() {
-			got[i] = externalReads.once("k", compilers.SpaceUnstated, func() answer {
+			got[i] = externalReads.once("k", compilers.AddressSpaceUnspecified, func() answer {
 				return answer{body: fmt.Appendf(nil, "read %d", reads.Add(1))}
 			})
 		})
@@ -86,11 +86,11 @@ func TestExternalReads_OnceRefusesADocumentPastTheBudget(t *testing.T) {
 		return answer{}
 	}
 	for i := range 2 {
-		assert.NoError(t, externalReads.once(fmt.Sprintf("k%d", i), compilers.SpaceUnstated, fetch).err)
+		assert.NoError(t, externalReads.once(fmt.Sprintf("k%d", i), compilers.AddressSpaceUnspecified, fetch).err)
 	}
 
-	past := externalReads.once("k2", compilers.SpaceUnstated, fetch)
-	again := externalReads.once("k2", compilers.SpaceUnstated, fetch)
+	past := externalReads.once("k2", compilers.AddressSpaceUnspecified, fetch)
+	again := externalReads.once("k2", compilers.AddressSpaceUnspecified, fetch)
 
 	require.Error(t, past.err)
 	assert.Equal(t, "external document k2 refused: it is past the 2-document budget", past.err.Error())
@@ -106,10 +106,10 @@ func TestExternalReads_OnceLeavesAFailureWhereAReadPanics(t *testing.T) {
 	t.Parallel()
 	externalReads := newExternalReads(sourceDocument{}, budget.Unbounded())
 	assert.Panics(t, func() {
-		externalReads.once("k", compilers.SpaceUnstated, func() answer { panic("read") })
+		externalReads.once("k", compilers.AddressSpaceUnspecified, func() answer { panic("read") })
 	})
 
-	got := externalReads.once("k", compilers.SpaceUnstated, func() answer { return answer{} })
+	got := externalReads.once("k", compilers.AddressSpaceUnspecified, func() answer { return answer{} })
 
 	require.Error(t, got.err)
 	assert.Equal(t, "external document k refused: its read did not finish", got.err.Error())
@@ -120,14 +120,14 @@ func TestExternalReads_OnceLeavesAFailureWhereAReadPanics(t *testing.T) {
 // document fell past it.
 func TestExternalReads_ExhaustedReportsOnceAtTheSource(t *testing.T) {
 	t.Parallel()
-	at := provenance.Doc{}
+	at := provenance.DocLocator{}
 	externalReads := newExternalReads(sourceDocument{}, budget.AtMost(1))
 	ok := func() answer { return answer{} }
-	externalReads.once("a", compilers.SpaceUnstated, ok)
+	externalReads.once("a", compilers.AddressSpaceUnspecified, ok)
 	assert.Empty(t, externalReads.exhausted(at), "a budget spent exactly is not crossed")
 
-	externalReads.once("b", compilers.SpaceUnstated, ok)
-	externalReads.once("c", compilers.SpaceUnstated, ok)
+	externalReads.once("b", compilers.AddressSpaceUnspecified, ok)
+	externalReads.once("c", compilers.AddressSpaceUnspecified, ok)
 
 	got := externalReads.exhausted(at)
 	require.Len(t, got, 1)
@@ -138,7 +138,7 @@ func TestExternalReads_ExhaustedReportsOnceAtTheSource(t *testing.T) {
 		"the $refs into the rest are reported unresolved", got[0].Message)
 	free := newExternalReads(sourceDocument{}, budget.Unbounded())
 	for _, key := range []string{"a", "b", "c"} {
-		free.once(key, compilers.SpaceUnstated, ok)
+		free.once(key, compilers.AddressSpaceUnspecified, ok)
 	}
 	assert.Empty(t, free.exhausted(at), "an unbounded budget is never crossed")
 }
@@ -156,11 +156,11 @@ func TestExternalReads_IsSafeForConcurrentUse(t *testing.T) {
 			t.Parallel()
 			tree := &yaml.Node{Kind: yaml.ScalarNode, Value: key}
 			for range 100 {
-				externalReads.recordTree(key, doctree.ParsedYAMLDocument{Root: tree}, nil)
+				externalReads.recordTree(key, sourceparse.ParsedDocument{Root: tree}, nil)
 				got, ok := externalReads.preparedFor(key)
 				assert.True(t, ok)
 				assert.Same(t, tree, got)
-				a := externalReads.once(key, compilers.SpaceUnstated, func() answer { return answer{body: []byte(key)} })
+				a := externalReads.once(key, compilers.AddressSpaceUnspecified, func() answer { return answer{body: []byte(key)} })
 				assert.Equal(t, key, string(a.body))
 				externalReads.adopt(key+"#again", key)
 			}
@@ -169,7 +169,7 @@ func TestExternalReads_IsSafeForConcurrentUse(t *testing.T) {
 }
 
 // TestPreparedFor covers externalReads.preparedFor's outcomes: a file key found
-// as written, a URL key found under the one spelling componentlookup.Locate
+// as written, a URL key found under the one spelling docpath.Locate
 // gives it, which is what external.document records a fetched tree under, and a
 // key nothing was ever recorded under.
 func TestPreparedFor(t *testing.T) {
@@ -179,7 +179,7 @@ func TestPreparedFor(t *testing.T) {
 		t.Parallel()
 		externalReads := newExternalReads(sourceDocument{}, budget.Unbounded())
 		tree := &yaml.Node{Kind: yaml.ScalarNode, Value: "x"}
-		externalReads.recordTree("/tmp/doc.yaml", doctree.ParsedYAMLDocument{Root: tree}, nil)
+		externalReads.recordTree("/tmp/doc.yaml", sourceparse.ParsedDocument{Root: tree}, nil)
 
 		got, ok := externalReads.preparedFor("/tmp/doc.yaml")
 
@@ -191,7 +191,7 @@ func TestPreparedFor(t *testing.T) {
 		t.Parallel()
 		externalReads := newExternalReads(sourceDocument{}, budget.Unbounded())
 		tree := &yaml.Node{Kind: yaml.ScalarNode, Value: "x"}
-		externalReads.recordTree("dir/with space/doc.yaml", doctree.ParsedYAMLDocument{Root: tree}, nil)
+		externalReads.recordTree("dir/with space/doc.yaml", sourceparse.ParsedDocument{Root: tree}, nil)
 
 		got, ok := externalReads.preparedFor("dir/with space/doc.yaml")
 
@@ -203,14 +203,14 @@ func TestPreparedFor(t *testing.T) {
 		t.Parallel()
 		externalReads := newExternalReads(sourceDocument{}, budget.Unbounded())
 		tree := &yaml.Node{Kind: yaml.ScalarNode, Value: "x"}
-		externalReads.recordTree("http://host/doc.yaml", doctree.ParsedYAMLDocument{Root: tree}, nil)
+		externalReads.recordTree("http://host/doc.yaml", sourceparse.ParsedDocument{Root: tree}, nil)
 
 		got, ok := externalReads.preparedFor("http://host/doc.yaml")
 		_, other := externalReads.preparedFor("HTTP://host:/doc.yaml")
 
 		require.True(t, ok)
 		assert.Same(t, tree, got)
-		assert.False(t, other, "a spelling componentlookup.Locate never gives names nothing")
+		assert.False(t, other, "a spelling docpath.Locate never gives names nothing")
 	})
 
 	t.Run("a key no read recorded", func(t *testing.T) {

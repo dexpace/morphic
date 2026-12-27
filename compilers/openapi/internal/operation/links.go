@@ -10,19 +10,20 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
-	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
-// Links holds the links a service's responses declare until Resolve can read
+// PendingLinks holds the links a service's responses declare until Resolve can read
 // them: a link names an operation that may lower after the response carrying
 // it, and a member of a type the registry may build only once every lowering
 // has returned (docs/compilers/openapi.md#links). Its zero value holds none.
-type Links struct {
+type PendingLinks struct {
 	pending []pendingLink
 }
 
@@ -38,12 +39,12 @@ type pendingLink struct {
 // never reordered, so an index taken as a response is appended still names it
 // once the service is whole.
 type responseSlot struct {
-	list  compileddoc.ResponseList
+	list  irindex.ResponseList
 	index int
 }
 
 // add holds drafts, the links of the response slot names on from.
-func (l *Links) add(from ir.OperationID, slot responseSlot, drafts []linkDraft) {
+func (l *PendingLinks) add(from ir.OperationID, slot responseSlot, drafts []linkDraft) {
 	for i := range drafts {
 		l.pending = append(l.pending, pendingLink{from: from, slot: slot, draft: drafts[i]})
 	}
@@ -55,11 +56,11 @@ type linkDraft struct {
 	// at is the context of the response whose links map writes the entry, and
 	// use the entry's pointer there, where a finding about it is reported: one
 	// declaration shared by several responses can fail in one alone.
-	at  service.Ctx
+	at  servicectx.Context
 	use jsontext.Pointer
 	// c is the context of the document declaring the link, and ptr its pointer
 	// there, which its provenance and its server's ID name.
-	c   service.Ctx
+	c   servicectx.Context
 	ptr jsontext.Pointer
 
 	name         string
@@ -85,7 +86,7 @@ type draftParam struct {
 // finding, and drafts nothing. The summary and description written beside a link's $ref
 // describe that use of it, so they fold over the declaration's docs
 // (docs/compilers/openapi.md#reference-object-siblings).
-func draftLinks(serviceContext service.Ctx, response *soa.Response, rptr jsontext.Pointer) ([]linkDraft, []ir.Diagnostic) {
+func draftLinks(serviceContext servicectx.Context, response *soa.Response, rptr jsontext.Pointer) ([]linkDraft, []ir.Diagnostic) {
 	links := response.GetLinks()
 	if links == nil {
 		return nil, nil
@@ -94,14 +95,14 @@ func draftLinks(serviceContext service.Ctx, response *soa.Response, rptr jsontex
 	var diags []ir.Diagnostic
 	for name, rl := range links.All() {
 		use := jsonpointer.Append(rptr, "links", name)
-		link, lc, lptr := service.Declared[soa.Link](serviceContext, rl, use)
+		link, lc, lptr := servicectx.ResolveObjectRef[soa.Link](serviceContext, rl, use)
 		if link == nil {
 			continue
 		}
 		draft, draftDiags := draftLink(lc, link, lptr, name)
-		draft.docs = componentlookup.UseDocs[soa.Link](serviceContext.Bindings(), rl, draft.docs)
-		beside, besideDiags := service.Beside[soa.Link](serviceContext, rl, use, true)
-		draft.extra = annotation.MergeUnmodeled(draft.extra, beside)
+		draft.docs = refmodel.FoldRefDocs[soa.Link](serviceContext.Bindings(), rl, draft.docs)
+		beside, besideDiags := servicectx.UnmodeledRefSiblings[soa.Link](serviceContext, rl, use, true)
+		draft.extra = unmodeled.MergeUnmodeled(draft.extra, beside)
 		diags = append(diags, besideDiags...)
 		draft.at, draft.use = serviceContext, use
 		drafts = append(drafts, draft)
@@ -112,7 +113,7 @@ func draftLinks(serviceContext service.Ctx, response *soa.Response, rptr jsontex
 
 // draftLink drafts link, named name, declared at ptr in serviceContext's
 // document. It holds link whole, as it resolved, for keep.
-func draftLink(serviceContext service.Ctx, link *soa.Link, ptr jsontext.Pointer, name string) (linkDraft, []ir.Diagnostic) {
+func draftLink(serviceContext servicectx.Context, link *soa.Link, ptr jsontext.Pointer, name string) (linkDraft, []ir.Diagnostic) {
 	draft := linkDraft{
 		c: serviceContext, ptr: ptr, name: name,
 		operationID: link.OperationID, operationRef: link.OperationRef,
@@ -126,7 +127,7 @@ func draftLink(serviceContext service.Ctx, link *soa.Link, ptr jsontext.Pointer,
 	}
 	extra, diags := annotation.ExtensionsFrom(link.GetExtensions(), serviceContext.Place(), ptr)
 	draft.extra = extra
-	return draft, append(diags, annotation.UnknownKeysIn(&draft.extra, link, serviceContext.Place(), ptr)...)
+	return draft, append(diags, unmodeled.UnknownKeysIn(&draft.extra, link, serviceContext.Place(), ptr)...)
 }
 
 // keep records d verbatim in unmodeled, under openapi:links/<name>, reporting
@@ -134,7 +135,7 @@ func draftLink(serviceContext service.Ctx, link *soa.Link, ptr jsontext.Pointer,
 // not lower is kept whole, as it resolved, so nothing of it is lost, a $ref'd
 // one included; one that lowers is not converted at all, so nothing about its
 // verbatim form is reported.
-func (d *linkDraft) keep(unmodeled *ir.Unmodeled) (bool, []ir.Diagnostic) {
-	return annotation.KeepNodeInto(unmodeled, "openapi:"+ids.Scope("links", d.name),
+func (d *linkDraft) keep(keptMap *ir.Unmodeled) (bool, []ir.Diagnostic) {
+	return unmodeled.KeepNodeInto(keptMap, "openapi:"+ids.Scope("links", d.name),
 		d.node, ir.ReasonUnimplemented, d.c.Place().At(d.ptr))
 }

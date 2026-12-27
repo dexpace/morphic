@@ -85,7 +85,7 @@ func (a *aside) restore() {
 
 // whileWritten puts back every node the aside changed, runs read over the tree
 // as written, and then makes each change again, oldest first: what read
-// leaves refused reads as left out (nodeview.Unread) whether or not a change
+// leaves refused reads as left out (yamltree.MaskAsNull) whether or not a change
 // covers it, and a change to a node read turned is made to that node as it
 // now is.
 func (a *aside) whileWritten(read func()) {

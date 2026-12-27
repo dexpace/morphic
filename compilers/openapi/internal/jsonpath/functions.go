@@ -84,26 +84,26 @@ func (p *parser) call(name string, start int) (operand, error) {
 	defer p.leave(nestCall)
 	p.pos++ // the parenthesis
 	p.blank()
-	callValue := &call{fn: fn}
+	fnCall := &call{fn: fn}
 	for !p.eat(')') {
-		if len(callValue.args) > 0 && !p.eat(',') {
+		if len(fnCall.args) > 0 && !p.eat(',') {
 			return operand{}, p.fail("an argument is followed by a comma or )")
 		}
 		p.blank()
-		arg, err := p.argument(fn, len(callValue.args))
+		arg, err := p.argument(fn, len(fnCall.args))
 		if err != nil {
 			return operand{}, err
 		}
-		callValue.args = append(callValue.args, arg)
+		fnCall.args = append(fnCall.args, arg)
 		p.blank()
 	}
-	if len(callValue.args) != len(fn.params) {
+	if len(fnCall.args) != len(fn.params) {
 		return operand{}, &SyntaxError{Offset: start, Reason: fmt.Sprintf("%s() takes %d arguments", name, len(fn.params))}
 	}
-	if note, found := callValue.compileLiteral(); found {
+	if note, found := fnCall.compileLiteral(); found {
 		p.notes = append(p.notes, note)
 	}
-	return operand{kind: operatorCall, call: callValue}, nil
+	return operand{kind: operatorCall, call: fnCall}, nil
 }
 
 // argument reads the argument at index i of a call of fn: a literal, a query,
@@ -220,20 +220,20 @@ func compileSource(tr translation) pattern {
 }
 
 // callValue evaluates a call whose result is a value.
-func (e *evaluator) callValue(ctx context.Context, callValue *call, at Located) (jsonValue, error) {
-	if callValue.fn.name == "length" {
-		jsonValueValue, err := e.valueOf(ctx, callValue.args[0], at)
+func (e *evaluator) callValue(ctx context.Context, fnCall *call, at Match) (jsonValue, error) {
+	if fnCall.fn.name == "length" {
+		arg, err := e.valueOf(ctx, fnCall.args[0], at)
 		if err != nil {
 			return jsonValue{}, err
 		}
-		return e.length(ctx, jsonValueValue)
+		return e.length(ctx, arg)
 	}
-	nodes, err := e.nodesOf(ctx, callValue.args[0].query, at)
+	nodes, err := e.nodesOf(ctx, fnCall.args[0].query, at)
 	e.release(len(nodes))
 	switch {
 	case err != nil:
 		return jsonValue{}, err
-	case callValue.fn.name == "count":
+	case fnCall.fn.name == "count":
 		return jsonValue{kind: valueScalar, lit: countOf(len(nodes))}, nil
 	case len(nodes) == 1:
 		return jsonValue{kind: valueNode, node: nodes[0].Node}, nil
@@ -242,17 +242,17 @@ func (e *evaluator) callValue(ctx context.Context, callValue *call, at Located) 
 	}
 }
 
-// length is the length of jsonValueValue: a string's characters, an array's
+// length is the length of arg: a string's characters, an array's
 // elements or an object's members, and Nothing for anything else.
-func (r *reader) length(ctx context.Context, jsonValueValue jsonValue) (jsonValue, error) {
+func (r *reader) length(ctx context.Context, arg jsonValue) (jsonValue, error) {
 	switch {
-	case jsonValueValue.kind == valueNode && jsonValueValue.node.Kind == yaml.MappingNode:
-		pairs, err := r.members(ctx, jsonValueValue.node)
+	case arg.kind == valueNode && arg.node.Kind == yaml.MappingNode:
+		pairs, err := r.members(ctx, arg.node)
 		return jsonValue{kind: valueScalar, lit: countOf(len(pairs))}, err
-	case jsonValueValue.kind == valueNode && jsonValueValue.node.Kind == yaml.SequenceNode:
-		return jsonValue{kind: valueScalar, lit: countOf(len(jsonValueValue.node.Content))}, nil
+	case arg.kind == valueNode && arg.node.Kind == yaml.SequenceNode:
+		return jsonValue{kind: valueScalar, lit: countOf(len(arg.node.Content))}, nil
 	}
-	scalar, ok, err := r.asScalar(ctx, jsonValueValue)
+	scalar, ok, err := r.asScalar(ctx, arg)
 	if err != nil || !ok || scalar.kind != kindString {
 		return jsonValue{}, err
 	}
@@ -268,18 +268,18 @@ func (r *reader) length(ctx context.Context, jsonValueValue jsonValue) (jsonValu
 // pattern's size, in steps, since the engine runs its program at the input's
 // end too, an empty input's included; a pattern read from the document is
 // charged its compiling too.
-func (e *evaluator) callTruth(ctx context.Context, callValue *call, at Located) (bool, error) {
-	input, err := e.stringOf(ctx, callValue.args[0], at)
+func (e *evaluator) callTruth(ctx context.Context, fnCall *call, at Match) (bool, error) {
+	input, err := e.stringOf(ctx, fnCall.args[0], at)
 	if err != nil || input == nil {
 		return false, err
 	}
-	pattern := callValue.pattern
-	if !callValue.literal {
-		text, err := e.stringOf(ctx, callValue.args[1], at)
+	pattern := fnCall.pattern
+	if !fnCall.literal {
+		text, err := e.stringOf(ctx, fnCall.args[1], at)
 		if err != nil || text == nil {
 			return false, err
 		}
-		if pattern, err = e.compiled(ctx, *text, callValue.fn.name == "match"); err != nil {
+		if pattern, err = e.compiled(ctx, *text, fnCall.fn.name == "match"); err != nil {
 			return false, err
 		}
 	}
@@ -292,9 +292,9 @@ func (e *evaluator) callTruth(ctx context.Context, callValue *call, at Located) 
 	return pattern.re.MatchString(*input), nil
 }
 
-// stringOf evaluates operandValue to the string it is, or nil where it is none.
-func (e *evaluator) stringOf(ctx context.Context, operandValue operand, at Located) (*string, error) {
-	jsonValue, err := e.valueOf(ctx, operandValue, at)
+// stringOf evaluates expr to the string it is, or nil where it is none.
+func (e *evaluator) stringOf(ctx context.Context, expr operand, at Match) (*string, error) {
+	jsonValue, err := e.valueOf(ctx, expr, at)
 	if err != nil {
 		return nil, err
 	}
@@ -323,18 +323,18 @@ func (e *evaluator) compiled(ctx context.Context, text string, anchored bool) (p
 	if err := e.spend(ctx, len(text)); err != nil {
 		return pattern{}, err
 	}
-	var patternValue pattern
+	var compiled pattern
 	if tr, ok := patternSource(text, anchored); ok {
 		if err := e.spend(ctx, tr.size); err != nil {
 			return pattern{}, err
 		}
-		patternValue = compileSource(tr)
+		compiled = compileSource(tr)
 	}
 	if len(e.patterns) < maxPatterns {
 		if e.patterns == nil {
 			e.patterns = map[patternKey]pattern{}
 		}
-		e.patterns[key] = patternValue
+		e.patterns[key] = compiled
 	}
-	return patternValue, nil
+	return compiled, nil
 }

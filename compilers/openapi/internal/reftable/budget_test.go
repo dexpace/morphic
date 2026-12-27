@@ -17,9 +17,9 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/internal/ctxtest"
 )
 
@@ -67,8 +67,8 @@ func TestBind_StopsAtItsBudget(t *testing.T) {
 	require.Len(t, full.Loops(), 1)
 	assert.Equal(t, budget.Unbounded(), full.Limit(), "an unset limit is unbounded")
 	assert.False(t, bound(t, budgetSpec, budgetConfig(budget.AtMost(full.Steps()))).Exhausted(), "the cost itself suffices")
-	want := map[reftable.DocumentPointer]reftable.ReferenceSite{}
-	for _, referenceSite := range full.ReferenceSites() {
+	want := map[reftable.DocumentPointer]reftable.SchemaRef{}
+	for _, referenceSite := range full.SchemaRefs() {
 		want[referenceSite.Site] = referenceSite
 	}
 	disc := documentPointerAt("/components/schemas/P/discriminator")
@@ -79,9 +79,9 @@ func TestBind_StopsAtItsBudget(t *testing.T) {
 		cut := bound(t, budgetSpec, budgetConfig(budget.AtMost(limit)))
 		require.True(t, cut.Exhausted(), "limit %d", limit)
 		assert.Equal(t, budget.AtMost(limit), cut.Limit())
-		assert.Equal(t, cut.ReferenceSites(), bound(t, budgetSpec, budgetConfig(budget.AtMost(limit))).ReferenceSites(), "limit %d", limit)
-		missing += len(want) - len(cut.ReferenceSites())
-		for _, referenceSite := range cut.ReferenceSites() {
+		assert.Equal(t, cut.SchemaRefs(), bound(t, budgetSpec, budgetConfig(budget.AtMost(limit))).SchemaRefs(), "limit %d", limit)
+		missing += len(want) - len(cut.SchemaRefs())
+		for _, referenceSite := range cut.SchemaRefs() {
 			if referenceSite.Hop.Status == reftable.OverBudget || referenceSite.Chain.Status == reftable.OverBudget {
 				stopped++
 				continue
@@ -142,7 +142,7 @@ func TestBind_ThePassTheBudgetRunsOutInStands(t *testing.T) {
 	require.Equal(t, 1, first.Passes())
 	a := docNamed(t, first, "/a.yaml")
 	assert.False(t, first.Document(a).Unreached, "the first pass remains, a.yaml reached in it")
-	referenceSite, ok := first.ReferenceSiteAt(reftable.DocumentPointer{Pointer: "/components/schemas/Y"})
+	referenceSite, ok := first.SchemaRefAt(reftable.DocumentPointer{Pointer: "/components/schemas/Y"})
 	require.True(t, ok)
 	assert.NotEqual(t, reftable.DocumentPointer{Doc: docNamed(t, first, "/z.yaml"), Pointer: "/S"}, referenceSite.Hop.Target,
 		"no answer of a second pass")
@@ -198,7 +198,7 @@ func TestBind_CountsWorkLinearAcrossHeldDocuments(t *testing.T) {
 				i, i-1, tail(i, count, fmt.Sprintf(", n: {$ref: '%s#/S'}", name(i+1))))
 		}, func(t *testing.T, table *reftable.ReferenceTargetTable, count int) {
 			t.Helper()
-			referenceSite, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: docNamed(t, table, name(count)), Pointer: "/S/properties/p"})
+			referenceSite, ok := table.SchemaRefAt(reftable.DocumentPointer{Doc: docNamed(t, table, name(count)), Pointer: "/S/properties/p"})
 			require.True(t, ok)
 			assert.Equal(t, reftable.DocumentPointer{Doc: docNamed(t, table, name(count-1)), Pointer: "/S"}, referenceSite.Hop.Target)
 		}},
@@ -324,25 +324,25 @@ func TestTable_SaysWhyARefWentUnread(t *testing.T) {
 	t.Parallel()
 	full := bound(t, budgetSpec, budgetConfig(budget.Unbounded()))
 	assert.False(t, full.Truncated())
-	assert.Empty(t, full.Unread())
-	assert.Empty(t, (*reftable.ReferenceTargetTable)(nil).Unread(), "a nil table read nothing, so it says nothing")
-	assert.Equal(t, "it was not read within the budget", bound(t, budgetSpec, budgetConfig(budget.AtMost(1))).Unread())
+	assert.Empty(t, full.IncompleteReason())
+	assert.Empty(t, (*reftable.ReferenceTargetTable)(nil).IncompleteReason(), "a nil table read nothing, so it says nothing")
+	assert.Equal(t, "it was not read within the budget", bound(t, budgetSpec, budgetConfig(budget.AtMost(1))).IncompleteReason())
 
 	deep := bound(t, deepMerge(), self)
 	require.False(t, deep.Exhausted())
 	assert.True(t, deep.Truncated())
 	other := bound(t, deepMerge()+"    O: {$ref: 'other.yaml#/S'}\n",
 		withDocuments(map[string]string{"other.yaml": "S: {type: string}\n"}))
-	require.Equal(t, 2, other.Documents())
+	require.Equal(t, 2, other.DocumentCount())
 	assert.True(t, other.Truncated(), "a document read cleanly after the source keeps its answer")
-	assert.Equal(t, "it is past a `<<` merge chain deeper than the 64 levels the compiler expands", deep.Unread())
-	_, ok := deep.ReferenceSiteAt(documentPointerAt("/components/schemas/A"))
+	assert.Equal(t, "it is past a `<<` merge chain deeper than the 64 levels the compiler expands", deep.IncompleteReason())
+	_, ok := deep.SchemaRefAt(documentPointerAt("/components/schemas/A"))
 	assert.False(t, ok, "A's $ref is past the bound")
 	assert.Equal(t, documentPointerAt("/components/schemas/T"), entryAt(t, deep, "/components/schemas/B").Hop.Target)
 }
 
 // TestBind_MergeBoundAppliesAtExactMergeDepthLimit pins the exact
-// nodeview.MergeDepthLimit boundary: a `<<` merge chain of MergeDepthLimit
+// yamltree.MergeDepthLimit boundary: a `<<` merge chain of MergeDepthLimit
 // levels expands cleanly without truncating the table, while a chain one level
 // deeper truncates it and hides keys past the bound.
 func TestBind_MergeBoundAppliesAtExactMergeDepthLimit(t *testing.T) {
@@ -357,15 +357,15 @@ func TestBind_MergeBoundAppliesAtExactMergeDepthLimit(t *testing.T) {
 		return b.String()
 	}
 
-	atLimit := bound(t, mergeChain(nodeview.MergeDepthLimit), self)
+	atLimit := bound(t, mergeChain(yamltree.MergeDepthLimit), self)
 	assert.False(t, atLimit.Truncated(), "MergeDepthLimit levels expand cleanly")
 	assert.Equal(t, documentPointerAt("/components/schemas/T"), entryAt(t, atLimit, "/components/schemas/A").Hop.Target)
-	assert.Equal(t, documentPointerAt(jsontext.Pointer(fmt.Sprintf("/x-c%d/k", nodeview.MergeDepthLimit))),
+	assert.Equal(t, documentPointerAt(jsontext.Pointer(fmt.Sprintf("/x-c%d/k", yamltree.MergeDepthLimit))),
 		entryAt(t, atLimit, "/components/schemas/Key").Hop.Target)
 
-	pastLimit := bound(t, mergeChain(nodeview.MergeDepthLimit+1), self)
+	pastLimit := bound(t, mergeChain(yamltree.MergeDepthLimit+1), self)
 	assert.True(t, pastLimit.Truncated(), "MergeDepthLimit+1 levels truncate the table")
-	_, found := pastLimit.ReferenceSiteAt(documentPointerAt("/components/schemas/A"))
+	_, found := pastLimit.SchemaRefAt(documentPointerAt("/components/schemas/A"))
 	assert.False(t, found, "A's $ref at MergeDepthLimit+1 hops is hidden")
 	assert.Equal(t, reftable.MergeBound, entryAt(t, pastLimit, "/components/schemas/Key").Hop.Reason)
 }
@@ -493,9 +493,9 @@ func TestBind_AnswersAlikeInEitherOrder(t *testing.T) {
 	reversed := slices.Clone(lines)
 	slices.Reverse(reversed)
 	forward, backward := build(lines), build(reversed)
-	assert.Equal(t, forward.ReferenceSites(), backward.ReferenceSites())
+	assert.Equal(t, forward.SchemaRefs(), backward.SchemaRefs())
 	assert.Equal(t, forward.Loops(), backward.Loops())
-	assert.Equal(t, forward.Landings(), backward.Landings())
+	assert.Equal(t, forward.ExternalSchemaTargets(), backward.ExternalSchemaTargets())
 	disc := documentPointerAt("/components/schemas/P/discriminator")
 	for _, v := range []string{"#/x-lib/C", "#/components/schemas/M"} {
 		mapping, _ := forward.Mapping(disc, v)
@@ -516,7 +516,7 @@ func TestSpellings(t *testing.T) {
 		reftable.Object: "object", 9: "none"} {
 		assert.Equal(t, want, role.String())
 	}
-	assert.Equal(t, "it was not read within the budget", reftable.Hop{Reason: reftable.PendingExternalDocumentRead}.Why(),
+	assert.Equal(t, "it was not read within the budget", reftable.Hop{Reason: reftable.PendingExternalDocumentRead}.FailureReason(),
 		"a read the pass was to make once its walks were done, which the budget cut")
 	for text, hop := range map[string]reftable.Hop{
 		"it names nothing in the document it points into": {Reason: reftable.NoTarget},
@@ -546,7 +546,7 @@ func TestSpellings(t *testing.T) {
 		"it was not read within the budget": {Status: reftable.OverBudget},
 		"it does not resolve":               {Reason: 200},
 	} {
-		assert.Equal(t, text, hop.Why(), fmt.Sprint(hop.Reason))
+		assert.Equal(t, text, hop.FailureReason(), fmt.Sprint(hop.Reason))
 	}
 }
 
@@ -558,19 +558,19 @@ func TestSpellings(t *testing.T) {
 func TestBind_TablesNothingOnceTheContextIsDone(t *testing.T) {
 	t.Parallel()
 	whole := &ctxtest.Countdown{Context: t.Context(), Left: math.MaxInt}
-	full := reftable.Bind(whole, openapitest.YAMLDocument(t, budgetSpec), budgetConfig(budget.Unbounded()))
-	require.NotEmpty(t, full.ReferenceSites())
-	require.NotEmpty(t, full.Landings())
+	full := reftable.Build(whole, openapitest.YAMLDocument(t, budgetSpec), budgetConfig(budget.Unbounded()))
+	require.NotEmpty(t, full.SchemaRefs())
+	require.NotEmpty(t, full.ExternalSchemaTargets())
 
 	for left := range whole.Calls {
 		ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
 
-		table := reftable.Bind(ctx, openapitest.YAMLDocument(t, budgetSpec), budgetConfig(budget.Unbounded()))
+		table := reftable.Build(ctx, openapitest.YAMLDocument(t, budgetSpec), budgetConfig(budget.Unbounded()))
 
 		require.True(t, ctx.Refused(), "ask %d of %d refused", left+1, whole.Calls)
-		assert.Empty(t, table.ReferenceSites(), "ask %d", left+1)
-		assert.Empty(t, table.Landings(), "ask %d", left+1)
-		assert.Zero(t, table.Documents(), "ask %d", left+1)
+		assert.Empty(t, table.SchemaRefs(), "ask %d", left+1)
+		assert.Empty(t, table.ExternalSchemaTargets(), "ask %d", left+1)
+		assert.Zero(t, table.DocumentCount(), "ask %d", left+1)
 		assert.False(t, table.Exhausted(), "ask %d: a stop is no budget crossed", left+1)
 	}
 }
@@ -621,7 +621,7 @@ func mostAfterRefusal(t *testing.T, spec string) uint64 {
 	src := openapitest.YAMLDocument(t, spec)
 
 	most, err := ctxtest.MostAllocatedAfterRefusal(t.Context(), func(ctx *ctxtest.Countdown) {
-		reftable.Bind(ctx, src, budgetConfig(budget.Unbounded()))
+		reftable.Build(ctx, src, budgetConfig(budget.Unbounded()))
 	})
 
 	require.NoError(t, err)
@@ -638,12 +638,12 @@ func TestBind_AsksNoMoreOnceRefused(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			whole := &ctxtest.Countdown{Context: t.Context(), Left: 1 << 30}
-			reftable.Bind(whole, openapitest.YAMLDocument(t, spec), budgetConfig(budget.Unbounded()))
+			reftable.Build(whole, openapitest.YAMLDocument(t, spec), budgetConfig(budget.Unbounded()))
 
 			for left := range whole.Calls {
 				ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
 
-				reftable.Bind(ctx, openapitest.YAMLDocument(t, spec), budgetConfig(budget.Unbounded()))
+				reftable.Build(ctx, openapitest.YAMLDocument(t, spec), budgetConfig(budget.Unbounded()))
 
 				require.Equal(t, left+1, ctx.Calls, "ask %d: asked on after the refusal", left+1)
 			}

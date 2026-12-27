@@ -41,7 +41,7 @@ func (r SchemaRules) KeywordScopeOf(name string) KeywordScope {
 	case len(r.GroupAnchorKeywords(name)) > 0:
 		return KeywordScopeWithGroup
 	}
-	switch SlotOf(name) {
+	switch ParamKeyOf(name) {
 	case SlotReference, SlotConjunction, SlotChoice:
 		return KeywordScopeConjunct
 	case SlotResource:

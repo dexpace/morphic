@@ -40,11 +40,11 @@ components:
     target: {type: oauth2, flows: {}}
 `)
 	for _, name := range []string{"alias", "other", "target"} {
-		require.Contains(t, doc.Auth, ids.Auth(name), "%s interns a named scheme of its own (issue #107)", name)
+		require.Contains(t, doc.Auth, ids.DeclaredAuth(name), "%s interns a named scheme of its own (issue #107)", name)
 	}
 	require.Len(t, svc.Auth, 1)
 	require.Len(t, svc.Auth[0].Schemes, 1)
-	assert.Equal(t, ids.Auth("alias"), svc.Auth[0].Schemes[0].Scheme)
+	assert.Equal(t, ids.DeclaredAuth("alias"), svc.Auth[0].Schemes[0].Scheme)
 
 	assert.Equal(t, []string{"/components/securitySchemes/target"},
 		sortedPointersAt(diags, diag.OAuth2NoFlow),
@@ -127,12 +127,12 @@ components:
   securitySchemes:
     s: `+tc.entry+`
 `)
-			authScheme, interned := doc.Auth[ids.Auth("s")]
+			authScheme, interned := doc.Auth[ids.DeclaredAuth("s")]
 			require.True(t, interned, "the entry is interned, not refused: %+v", diags)
 			assert.Equal(t, tc.kind, authScheme.Kind)
 			require.Len(t, svc.Auth, 1, "the requirement naming it survives")
 			require.Len(t, svc.Auth[0].Schemes, 1)
-			assert.Equal(t, ids.Auth("s"), svc.Auth[0].Schemes[0].Scheme, "and keeps a live AuthID")
+			assert.Equal(t, ids.DeclaredAuth("s"), svc.Auth[0].Schemes[0].Scheme, "and keeps a live AuthID")
 
 			wantLoader := 0
 			if tc.reporter == byLoader {
@@ -188,14 +188,14 @@ components:
       flows:
         implicit: {authorizationUrl: "https://a.example/a", tokenUrl: .nan, scopes: {}}
 `)
-	authScheme, ok := doc.Auth[ids.Auth("s")]
+	authScheme, ok := doc.Auth[ids.DeclaredAuth("s")]
 	require.True(t, ok)
 	require.Len(t, authScheme.Flows, 1)
 	assert.Empty(t, authScheme.Flows[0].TokenURL, "an implicit flow has no token endpoint to put it in")
 	assert.Empty(t, authScheme.Flows[0].Unmodeled, "nothing was kept, so nothing claims to have been")
 
 	const at = "/components/securitySchemes/s/flows/implicit/tokenUrl"
-	assert.Equal(t, []string{diag.UnpreservableConstruct, "openapi/validation/validation-type-mismatch"},
+	assert.Equal(t, []string{diag.UnpreservableConstruct, "openapi/validation/type-mismatch"},
 		codesAtPointer(diags, at),
 		"the loss reported at the field once, beside the loader's typing warning, and not also announced as "+
 			"kept: %+v", diags)
@@ -218,13 +218,13 @@ components:
     target: {type: oauth2}
 `)
 	for _, name := range []string{"alias", "other", "target"} {
-		require.Contains(t, doc.Auth, ids.Auth(name), "%s interns", name)
+		require.Contains(t, doc.Auth, ids.DeclaredAuth(name), "%s interns", name)
 	}
 
 	const declared = "/components/securitySchemes/target"
 	var required []ir.Diagnostic
 	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.Validation+"/validation-required-field" {
+		if diagnostic.Code == diag.Validation+"/required-field" {
 			required = append(required, diagnostic)
 		}
 	}
@@ -255,7 +255,7 @@ components:
 // compiled to.
 func onlyFlow(t *testing.T, doc *ir.Document) ir.OAuthFlow {
 	t.Helper()
-	authScheme, ok := doc.Auth[ids.Auth("s")]
+	authScheme, ok := doc.Auth[ids.DeclaredAuth("s")]
 	require.True(t, ok, "the scheme interns")
 	require.Len(t, authScheme.Flows, 1)
 	return authScheme.Flows[0]
@@ -426,7 +426,7 @@ components:
 	openapitest.RequireNoErrorDiags(t, diags)
 	const declared = "/components/securitySchemes/target/flows/clientCredentials/authorizationUrl"
 	for _, name := range []string{"alias", "other", "target"} {
-		authScheme, ok := doc.Auth[ids.Auth(name)]
+		authScheme, ok := doc.Auth[ids.DeclaredAuth(name)]
 		require.True(t, ok, "%s interns a scheme of its own", name)
 		require.Len(t, authScheme.Flows, 1)
 		assert.Equal(t, "https://a.example/token", authScheme.Flows[0].TokenURL)

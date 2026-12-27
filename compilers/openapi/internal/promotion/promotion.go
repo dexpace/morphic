@@ -266,12 +266,12 @@ type Referent struct {
 	Members ir.Deprecation
 	// Redacted reports that a key on the referent asks for redaction.
 	Redacted bool
-	// Homes reports that a schema the node falls back to is deprecated, by its
+	// HasBaseDeprecation reports that a schema the node falls back to is deprecated, by its
 	// keyword or a key, so the node is deprecated through it though the node's
 	// own Deprecation is unset, as a decorator's is, and a member the node
 	// writes annotates that deprecation. Its caller sets it, as the keyword is
 	// no key and the schema is not the node.
-	Homes bool
+	HasBaseDeprecation bool
 }
 
 // New normalizes a policy into the promoter that reads it. The caller's map and
@@ -323,16 +323,16 @@ func readElsewhere(targets map[ExtensionTarget][]ExtensionSource, src ExtensionS
 }
 
 // listed reads raw as src's Values state target's fact: one of them states it,
-// and any other value is a misfit where no other source of targets reads it
+// and any other value is a extValueInvalid where no other source of targets reads it
 // off the same member of the key, and states nothing where one does.
 func listed(targets map[ExtensionTarget][]ExtensionSource, src ExtensionSource, raw ir.RawValue) (bool, sourceValueMeaning) {
 	if listsWord(src, raw) {
-		return true, states
+		return true, extValuePresent
 	}
 	if readElsewhere(targets, src, raw) {
-		return false, statesNothing
+		return false, extValueAbsent
 	}
-	return false, misfit
+	return false, extValueInvalid
 }
 
 // listsWord reports whether raw is one of the values src lists.
@@ -398,7 +398,7 @@ func (p Promoter) readReferent(declared bool, entries ir.Unmodeled) Referent {
 // Deprecation reads the extensions in own, and what from lends, into a
 // deprecation: a key stating one creates *dep where no keyword did, then the
 // members fill what is there, or what they write where from is deprecated and
-// the node writes none (Referent.Homes). It marks prov with the heuristic when
+// the node writes none (Referent.HasBaseDeprecation). It marks prov with the heuristic when
 // it writes anything.
 //
 // A *dep still nil is the whole answer for a node that is not deprecated: a
@@ -414,7 +414,7 @@ func (p Promoter) Deprecation(own ir.Unmodeled, from Referent, dep **ir.Deprecat
 		*dep = &ir.Deprecation{}
 	}
 	home := *dep
-	if home == nil && !from.Homes {
+	if home == nil && !from.HasBaseDeprecation {
 		return diags
 	}
 	if home == nil {
@@ -489,10 +489,10 @@ func GroupStability(promoter Promoter, unmodeled ir.Unmodeled, tier *ir.Stabilit
 	return diags
 }
 
-// UnformedTier reports each key promoter reads a tier from that the tag named
+// ReportUnattachedStability reports each key promoter reads a tier from that the tag named
 // tag keeps in unmodeled, where the tag forms no operation group: the tier is
 // read through the group alone, so it fills no stability.
-func UnformedTier(promoter Promoter, tag string, unmodeled ir.Unmodeled) []ir.Diagnostic {
+func ReportUnattachedStability(promoter Promoter, tag string, unmodeled ir.Unmodeled) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, src := range promoter.Sources(TargetStability) {
 		if entry, kept := unmodeled[extensionKeyPrefix+src.Key]; kept {
@@ -504,13 +504,13 @@ func UnformedTier(promoter Promoter, tag string, unmodeled ir.Unmodeled) []ir.Di
 	return diags
 }
 
-// UnheldDeprecation reports each key promoter reads a deprecation or its
+// ReportUnattachedDeprecation reports each key promoter reads a deprecation or its
 // members from that the tag named tag keeps in unmodeled, where those keys
 // state one: a tag and the group it forms hold no deprecation, so it fills
 // nothing. A source listing values is reported where its value is one of them,
-// as a tier the same key states is the group's, and a key UnformedTier reports,
+// as a tier the same key states is the group's, and a key ReportUnattachedStability reports,
 // where the tag forms no group, is not reported again.
-func UnheldDeprecation(promoter Promoter, tag string, formed bool, unmodeled ir.Unmodeled) []ir.Diagnostic {
+func ReportUnattachedDeprecation(promoter Promoter, tag string, formed bool, unmodeled ir.Unmodeled) []ir.Diagnostic {
 	var dep *ir.Deprecation
 	var marked ir.Provenance
 	if promoter.Deprecation(unmodeled, Referent{}, &dep, &marked); dep == nil {
@@ -591,7 +591,7 @@ func openness(promoter Promoter, unmodeled ir.Unmodeled, target ExtensionTarget,
 			if len(src.Values) > 0 {
 				return listed(promoter.targets, src, raw)
 			}
-			return extensionOpenness(raw), states
+			return extensionOpenness(raw), extValuePresent
 		},
 	})
 	if open {
@@ -605,13 +605,13 @@ func openness(promoter Promoter, unmodeled ir.Unmodeled, target ExtensionTarget,
 type sourceValueMeaning int
 
 const (
-	// statesNothing is a value the target reads as no statement of its fact,
+	// extValueAbsent is a value the target reads as no statement of its fact,
 	// which is not a defect of the value.
-	statesNothing sourceValueMeaning = iota
-	// states is a value that fills the target.
-	states
-	// misfit is a value of a form the target cannot hold, which is reported.
-	misfit
+	extValueAbsent sourceValueMeaning = iota
+	// extValuePresent is a value that fills the target.
+	extValuePresent
+	// extValueInvalid is a value of a form the target cannot hold, which is reported.
+	extValueInvalid
 )
 
 // reading is how one target reads its sources: what a value says, and what a
@@ -634,11 +634,11 @@ func textReading(target ExtensionTarget) reading[string] {
 			text, ok := extensionText(raw)
 			switch {
 			case !ok:
-				return "", misfit
+				return "", extValueInvalid
 			case text == "":
-				return "", statesNothing
+				return "", extValueAbsent
 			default:
-				return text, states
+				return text, extValuePresent
 			}
 		},
 	}
@@ -679,14 +679,14 @@ func (p Promoter) redactionReading() reading[bool] {
 // A later source stating another value is passed over, and reported at its own
 // key, as is a value the target cannot hold: the entry stays either way, so the
 // report is what tells a reader the field did not take it.
-func firstStated[T comparable](unmodeled ir.Unmodeled, sources []ExtensionSource, readingValue reading[T]) (T, bool, []ir.Diagnostic) {
-	chosen, _, found, diags := firstStatedAt(unmodeled, sources, readingValue)
+func firstStated[T comparable](unmodeled ir.Unmodeled, sources []ExtensionSource, reader reading[T]) (T, bool, []ir.Diagnostic) {
+	chosen, _, found, diags := firstStatedAt(unmodeled, sources, reader)
 	return chosen, found, diags
 }
 
 // firstStatedAt is firstStated, also returning the provenance of the source
 // whose value it returns.
-func firstStatedAt[T comparable](unmodeled ir.Unmodeled, sources []ExtensionSource, readingValue reading[T]) (T, ir.Provenance, bool, []ir.Diagnostic) {
+func firstStatedAt[T comparable](unmodeled ir.Unmodeled, sources []ExtensionSource, reader reading[T]) (T, ir.Provenance, bool, []ir.Diagnostic) {
 	var chosen T
 	var first ExtensionSource
 	var chosenAt ir.Provenance
@@ -698,31 +698,31 @@ func firstStatedAt[T comparable](unmodeled ir.Unmodeled, sources []ExtensionSour
 			continue
 		}
 		raw, at, _, located := src.value(entry)
-		if located == misfit {
+		if located == extValueInvalid {
 			// Worded without the member, so one key several sources read reports
-			// once: compile.Diags drops a repeat of the whole diagnostic.
+			// once: compilerkit.Diags drops a repeat of the whole diagnostic.
 			diags = append(diags, diag.Newf(ir.SeverityInfo, diag.DegradedConstruct, at,
 				"extension %q is not an object, so no member of it is read", src.Key))
 		}
-		if located != states {
+		if located != extValuePresent {
 			continue
 		}
-		v, said := readingValue.read(src, raw)
+		v, said := reader.read(src, raw)
 		switch {
-		case said == misfit:
-			want := readingValue.want
+		case said == extValueInvalid:
+			want := reader.want
 			if len(src.Values) > 0 {
 				want = "holds none of the values the policy lists"
 			}
 			diags = append(diags, diag.Newf(ir.SeverityInfo, diag.DegradedConstruct, at,
-				"extension %q %s, so it does not fill %s", src, want, readingValue.target))
-		case said != states:
+				"extension %q %s, so it does not fill %s", src, want, reader.target))
+		case said != extValuePresent:
 		case !found:
 			chosen, first, chosenAt, found = v, src, at, true
 		case v != chosen:
 			diags = append(diags, diag.Newf(ir.SeverityInfo, diag.DegradedConstruct, at,
 				"extension %q states another %s than %q, which the policy reads first, and does not fill it",
-				src, readingValue.target, first))
+				src, reader.target, first))
 		}
 	}
 	return chosen, chosenAt, found, diags
@@ -734,11 +734,11 @@ func firstStatedAt[T comparable](unmodeled ir.Unmodeled, sources []ExtensionSour
 // names no tier: what it states, such as the word `deprecated`, is that target's
 // statement, and what it reports is its report. Answering those here too would
 // report one defect twice, or call a word misread that was read. Any other
-// value, and any value on a key only this target reads, is a misfit.
+// value, and any value on a key only this target reads, is a extValueInvalid.
 func readStability(promoter Promoter, src ExtensionSource, raw ir.RawValue) (ir.Stability, sourceValueMeaning) {
 	if text, ok := extensionText(raw); ok {
 		if tier := stabilityTier(text); tier != ir.StabilityUnstated {
-			return tier, states
+			return tier, extValuePresent
 		}
 	}
 	deprecation := promoter.deprecationReading()
@@ -746,11 +746,11 @@ func readStability(promoter Promoter, src ExtensionSource, raw ir.RawValue) (ir.
 		if other.Key != src.Key || other.Member != src.Member {
 			continue
 		}
-		if _, said := deprecation.read(other, raw); said != statesNothing {
-			return ir.StabilityUnstated, statesNothing
+		if _, said := deprecation.read(other, raw); said != extValueAbsent {
+			return ir.StabilityUnstated, extValueAbsent
 		}
 	}
-	return ir.StabilityUnstated, misfit
+	return ir.StabilityUnstated, extValueInvalid
 }
 
 // stabilityTier returns the tier a source's word names, or StabilityUnstated for
@@ -777,9 +777,9 @@ func stabilityTier(word string) ir.Stability {
 func statesDeprecated(raw ir.RawValue) (bool, sourceValueMeaning) {
 	if text, ok := extensionText(raw); ok {
 		if text == "deprecated" {
-			return true, states
+			return true, extValuePresent
 		}
-		return false, statesNothing
+		return false, extValueAbsent
 	}
 	return statesBoolean(raw)
 }
@@ -791,33 +791,33 @@ func statesDeprecated(raw ir.RawValue) (bool, sourceValueMeaning) {
 func statesBoolean(raw ir.RawValue) (bool, sourceValueMeaning) {
 	var flag *bool
 	if err := json.Unmarshal(raw, &flag); err != nil || flag == nil {
-		return false, misfit
+		return false, extValueInvalid
 	}
 	if *flag {
-		return true, states
+		return true, extValuePresent
 	}
-	return false, statesNothing
+	return false, extValueAbsent
 }
 
 // value returns what s reads of entry, and where that sits: the entry's value
 // whole, or the member s names, beside the members the entry holds where s
 // reads one. An absent member states nothing, as an absent key does; a value
-// with no members cannot hold one (misfit).
+// with no members cannot hold one (extValueInvalid).
 func (s ExtensionSource) value(entry ir.UnmodeledEntry) (ir.RawValue, ir.Provenance, map[string]ir.RawValue, sourceValueMeaning) {
 	if s.Member == "" {
-		return entry.Value, entry.Provenance, nil, states
+		return entry.Value, entry.Provenance, nil, extValuePresent
 	}
 	var members map[string]ir.RawValue
 	if err := json.Unmarshal(entry.Value, &members); err != nil || members == nil {
-		return nil, entry.Provenance, nil, misfit
+		return nil, entry.Provenance, nil, extValueInvalid
 	}
 	raw, present := members[s.Member]
 	if !present {
-		return nil, entry.Provenance, members, statesNothing
+		return nil, entry.Provenance, members, extValueAbsent
 	}
 	at := entry.Provenance
 	at.Pointer = jsonpointer.Append(at.Pointer, s.Member)
-	return raw, at, members, states
+	return raw, at, members, extValuePresent
 }
 
 // extensionText reads a preserved extension value as a string. Every

@@ -17,10 +17,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irtest"
 )
@@ -412,7 +412,7 @@ func TestAllOfEntryFolding_ARefusedBoundPartsNoConjunct(t *testing.T) {
 		assert.Equal(t, &ir.Constraints{ExclusiveMin: new(ir.DecimalLiteral("5"))}, sc.Constraints, order)
 		assert.Empty(t, sc.Unmodeled, order)
 		require.Len(t, diags, 1, order)
-		assert.Equal(t, diag.ExclusiveBoundForm, diags[0].Code, order)
+		assert.Equal(t, diag.InvalidExclusiveBound, diags[0].Code, order)
 		assert.Equal(t, jsontext.Pointer(fmt.Sprintf("/components/schemas/S/allOf/%d/exclusiveMinimum", 2-i)),
 			diags[0].Provenance.Pointer, order)
 	}
@@ -489,11 +489,11 @@ func TestAllOfEntryFolding_ADisagreementIsReportedAsOne(t *testing.T) {
 
 	_, diags = parseFull(t, openapitest.ComponentSpec("    Obj: {type: object}\n"+
 		"    T: {allOf: [{$ref: '#/components/schemas/Obj'}, {nullable: true, properties: {a: {type: string}}}]}\n"))
-	got = openapitest.DiagMessageAt(t, diags, diag.UnwidenedNullable, ir.SeverityWarning, "/components/schemas/T/allOf/1/nullable")
+	got = openapitest.DiagMessageAt(t, diags, diag.NullableNotApplied, ir.SeverityWarning, "/components/schemas/T/allOf/1/nullable")
 	assert.NotContains(t, got, disagreed, "an entry's nullable the policy reads, disagreed on by nothing, folds and says what it admits")
 
 	deep := "{description: deep, allOf: [{type: object}]}"
-	for range statement.MaxFlattenDepth {
+	for range schemaast.MaxFlattenDepth {
 		deep = "{allOf: [" + deep + "]}"
 	}
 	_, diags = parseFull(t, openapitest.ComponentSpec("    T: {description: top, allOf: ["+deep+"]}\n"))
@@ -730,14 +730,14 @@ func TestAllOfEntryFolding_ATypedNullableIsReadUnderEitherPolicy(t *testing.T) {
         shaped: {$ref: '#/components/schemas/Shaped'}
 `)
 	for _, off := range []bool{false, true} {
-		doc, diags := schema.LowerSpecWith(t, spec, lowering.Policy{NullableInference: lowering.NullableInference{Disabled: off}})
+		doc, diags := schema.LowerSpecWith(t, spec, schemactx.Policy{NullableInference: schemactx.NullableInference{Disabled: off}})
 		openapitest.RequireNoErrorDiags(t, diags)
 		holder, ok := typeByName(doc, "Holder").(*ir.Model)
 		require.True(t, ok)
 		properties := openapitest.PropertiesByWire(holder.Properties)
 		for name, want := range map[string]ir.TypeRef{
 			"desc":   {Nullable: true},
-			"two":    {Nullable: !off, Inferred: map[bool]ir.Inferred{false: lowering.NullableInferenceHeuristic}[off]},
+			"two":    {Nullable: !off, Inferred: map[bool]ir.Inferred{false: schemactx.NullableInferenceHeuristic}[off]},
 			"shaped": {},
 		} {
 			label := fmt.Sprintf("%s off=%t", name, off)

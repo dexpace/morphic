@@ -14,9 +14,9 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	"github.com/dexpace/morphic/compilers/openapi/internal/fragment"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refuri"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // NamedPointerBytes totals the JSON pointers, keys as written, of the nodes a
@@ -25,14 +25,14 @@ import (
 // dialects and for keys the Format section refuses. complete is false where
 // the total cannot be taken: a reference leaves the document, names nothing,
 // passes a Reference Object or is read under an `$id`; a fragment is no JSON
-// pointer; merges nest past nodeview.MergeDepthLimit; or past maxSteps.
+// pointer; merges nest past yamltree.MergeDepthLimit; or past maxSteps.
 //
 // Two generated tests hold it to the walks it predicts, over their grammars
 // alone: TestNamedPointerBytes_TotalsWhatATablesWalksSpell the binder's,
 // e2e's TestCompile_SpellsNoPointerTheNamedTotalLeavesOut a compile's.
 func NamedPointerBytes(ctx context.Context, treeRoot *yaml.Node, maxSteps int) (bytes int, complete bool) {
 	counter := namedCounter{memo: map[namedKey]namedShape{}, steps: budget.New(budget.AtMost(maxSteps)),
-		view: nodeview.New(), root: nodeview.DocumentRoot(treeRoot), complete: true}
+		view: yamltree.New(), root: yamltree.DocumentRoot(treeRoot), complete: true}
 	if counter.root == nil {
 		return 0, true
 	}
@@ -97,12 +97,12 @@ type namedLanding struct {
 // any other such key as a URI (Config.KeysByURI).
 type namedCounter struct {
 	memo       map[namedKey]namedShape
-	view       *nodeview.View
+	view       *yamltree.View
 	root       *yaml.Node
 	components map[string]bool
 	schemes    map[string]bool
 	refs       []namedRef
-	steps      budget.Budget
+	steps      budget.Counter
 	keysByURI  bool
 	complete   bool
 }
@@ -110,7 +110,7 @@ type namedCounter struct {
 // declared is the keys the document writes under kind in its components.
 func (w *namedCounter) declared(kind string) map[string]bool {
 	keys := map[string]bool{}
-	for _, pair := range w.view.MappingPairs(w.view.ChildByToken(nodeview.Deref(w.view.ChildByToken(w.root, "components")), kind)) {
+	for _, pair := range w.view.MappingPairs(w.view.ChildByToken(yamltree.Deref(w.view.ChildByToken(w.root, "components")), kind)) {
 		keys[pair.Key] = true
 	}
 	return keys
@@ -133,7 +133,7 @@ func (w *namedCounter) shapeOf(ctx context.Context, top namedKey) namedShape {
 			stack = stack[:len(stack)-1]
 			continue
 		}
-		if !w.steps.Spend(1) || w.steps.Spent()%nodeview.AskEvery == 0 && ctx.Err() != nil {
+		if !w.steps.Spend(1) || w.steps.Spent()%yamltree.AskEvery == 0 && ctx.Err() != nil {
 			w.complete = false
 			break
 		}
@@ -200,14 +200,14 @@ func (w *namedCounter) measured(at namedKey) namedShape {
 
 // rawNamed is what a compile names at node itself, a node inside a value the
 // grammar keeps raw: each key a mapping writes more than once, where the rule
-// table places a finding at that key's pointer (nodeview.RepeatedKeys, as
+// table places a finding at that key's pointer (yamltree.RepeatedKeys, as
 // specrules' check of a raw value asks), and nothing else.
 func rawNamed(node *yaml.Node) namedShape {
 	var out namedShape
 	if node.Kind != yaml.MappingNode {
 		return out
 	}
-	for _, key := range nodeview.RepeatedKeys(node) {
+	for _, key := range yamltree.RepeatedKeys(node) {
 		out.nodes = sat(out.nodes, 1)
 		out.pointers = sat(out.pointers, len(key)+1)
 	}
@@ -217,7 +217,7 @@ func rawNamed(node *yaml.Node) namedShape {
 // eachNamedChild hands visit each child of node read at curState, what an
 // alias names in its place, with the state it is read at and the bytes its step
 // adds to a pointer: a key or an index, and a '/'. A mapping's are its members'
-// values as the binder reads them (nodeview.View.MappingPairs): those a `<<`
+// values as the binder reads them (yamltree.View.MappingPairs): those a `<<`
 // merge key brings in among its own, which a compile names at the mapping, and
 // a key written twice at its last copy.
 func (w *namedCounter) eachNamedChild(node *yaml.Node, curState grammarState, visit func(child *yaml.Node, childState grammarState, edge int)) {
@@ -229,7 +229,7 @@ func (w *namedCounter) eachNamedChild(node *yaml.Node, curState grammarState, vi
 	case yaml.SequenceNode:
 		for i, item := range node.Content {
 			token := strconv.Itoa(i)
-			visit(nodeview.Deref(item), step(curState, token), len(token)+1)
+			visit(yamltree.Deref(item), step(curState, token), len(token)+1)
 		}
 	default:
 	}
@@ -286,12 +286,12 @@ func (w *namedCounter) noteKeys(node *yaml.Node) {
 }
 
 // landing returns the node ref names in the document and its pointer, its
-// fragment read as the binder reads one (fragment.Pointer). It is false, and
+// fragment read as the binder reads one (refuri.Pointer). It is false, and
 // the total incomplete, for a reference leaving the document, whose fragment
 // is no JSON pointer, or whose pointer names nothing or passes a Reference
 // Object, either of which the binder answers by a rule of its own.
 func (w *namedCounter) landing(ref string) (*yaml.Node, jsontext.Pointer, bool) {
-	pointer := fragment.Pointer(ref)
+	pointer := refuri.Pointer(ref)
 	if !strings.HasPrefix(ref, "#") || pointer != "" && !strings.HasPrefix(string(pointer), "/") || !pointer.IsValid() {
 		w.complete = false
 		return nil, "", false
@@ -324,7 +324,7 @@ func (w *namedCounter) passesReference(path []*yaml.Node, pointer jsontext.Point
 // scalarText is the text of node, its alias followed, when it is a scalar that
 // is no null.
 func scalarText(node *yaml.Node) (string, bool) {
-	node = nodeview.Deref(node)
+	node = yamltree.Deref(node)
 	if node == nil || node.Kind != yaml.ScalarNode || node.ShortTag() == "!!null" {
 		return "", false
 	}

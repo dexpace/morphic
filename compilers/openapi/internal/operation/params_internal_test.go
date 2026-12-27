@@ -13,11 +13,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers"
-	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -69,7 +69,7 @@ func TestParameters_PathItemMergeOverride(t *testing.T) {
 	require.NotNil(t, loadedDoc)
 	var pi *soa.PathItem
 	for _, rp := range loadedDoc.Doc.GetPaths().All() {
-		pi = componentlookup.Object[soa.PathItem](loadedDoc.Bindings, rp)
+		pi = refmodel.ResolveObject[soa.PathItem](loadedDoc.Bindings, rp)
 	}
 	require.NotNil(t, pi)
 	operation := pi.Get()
@@ -85,7 +85,7 @@ func TestParameters_PathItemMergeOverride(t *testing.T) {
 
 	byName := map[string]sourcedParam{}
 	for _, sp := range merged {
-		byName[componentlookup.Object[soa.Parameter](b, sp.ref).GetName()] = sp
+		byName[refmodel.ResolveObject[soa.Parameter](b, sp.ref).GetName()] = sp
 	}
 	_, hasID := byName["id"]
 	_, hasTrace := byName["trace"]
@@ -107,14 +107,14 @@ func TestParamKey_NilParameterIsNotAKey(t *testing.T) {
 
 // standalone returns the statement of js read alone, by a table of its own
 // that knows no bindings and reads no rows: for a test handing a schema it
-// decoded to a reader that takes a statement.
-func standalone(js *oas3.JSONSchema[oas3.Referenceable]) *statement.Statement {
-	return statement.NewTable(statement.Source{}).Of(js)
+// decoded to a reader that takes a schemaast.
+func standalone(js *oas3.JSONSchema[oas3.Referenceable]) *schemaast.NormalizedSchema {
+	return schemaast.NewSchemaCache(schemaast.Source{}).Of(js)
 }
 
 // standaloneSchema is standalone for a schema object decoded alone, nil for a
 // nil s.
-func standaloneSchema(schema *oas3.Schema) *statement.Schema {
+func standaloneSchema(schema *oas3.Schema) *schemaast.Schema {
 	if schema == nil {
 		return nil
 	}

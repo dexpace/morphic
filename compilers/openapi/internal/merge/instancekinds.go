@@ -7,22 +7,22 @@ import (
 	"encoding/json/v2"
 	"maps"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
 // instanceKindsOf is the set of JSON instance kinds a value of kind may be,
 // the one conversion between the two readings: a number is an integer or one
 // with a fraction, and every other kind, the null among them, is its own.
-func instanceKindsOf(kind JSONInstanceKind) typeformat.JSONInstanceKinds {
+func instanceKindsOf(kind JSONTypeKeyword) typeformat.JSONInstanceKinds {
 	switch kind {
 	case InstanceString:
 		return typeformat.InstanceString
 	case InstanceInteger:
 		return typeformat.InstanceInteger
 	case InstanceNumber:
-		return typeformat.InstanceInteger | typeformat.InstanceNumber
+		return typeformat.InstanceInteger | typeformat.InstanceFraction
 	case InstanceBoolean:
 		return typeformat.InstanceBoolean
 	case InstanceArray:
@@ -62,14 +62,14 @@ func (r registryReader) scalarKinds(scalar *ir.Scalar) typeformat.JSONInstanceKi
 // against a node of those kinds
 // (docs/compilers/openapi.md#allof-redeclared-property).
 func saysNothingBeside(key string, entry ir.UnmodeledEntry, kinds typeformat.JSONInstanceKinds) bool {
-	keyword, _ := annotation.EntryKeyword(key)
+	keyword, _ := unmodeled.EntryKeyword(key)
 	return typeformat.InstanceKindsKeywordAppliesTo(keyword, entry.Value)&kinds == 0
 }
 
 // judgedAgainst returns the entries of unmodeled judgedEntries reads, less
 // each saying nothing beside kinds. It writes to no map it was given.
-func judgedAgainst(unmodeled ir.Unmodeled, kinds typeformat.JSONInstanceKinds) ir.Unmodeled {
-	judged := judgedEntries(unmodeled)
+func judgedAgainst(keptMap ir.Unmodeled, kinds typeformat.JSONInstanceKinds) ir.Unmodeled {
+	judged := judgedEntries(keptMap)
 	var out ir.Unmodeled
 	for key, entry := range judged {
 		if saysNothingBeside(key, entry, kinds) {
@@ -94,7 +94,7 @@ func formatIntersectionKind(lookup ir.TypeLookup, typeDef ir.TypeDef, bareKind i
 	if !ok || scalar.Base == nil || scalar.Encoding != nil || scalar.Constraints != nil {
 		return "", false
 	}
-	formatKey := annotation.EntryKey("", "format")
+	formatKey := unmodeled.EntryKey("", "format")
 	base, held := lookup(scalar.Base.Target)
 	entry, kept := scalar.Unmodeled[formatKey]
 	jsonType, typed := bareJSONType(bareKind)
@@ -141,12 +141,12 @@ func (b *builder) formatIntersection(alias *ir.Scalar, bare *ir.Primitive) (ir.T
 	}
 	target := ir.PrimitiveTypeID(intersected)
 	if !b.dry {
-		target = b.reports.merger.Walk.Primitive(intersected)
+		target = b.reports.merger.Context.Primitive(intersected)
 	}
 	out := *alias
 	out.Base = &ir.TypeRef{Target: target}
 	out.Unmodeled = maps.Clone(alias.Unmodeled)
-	delete(out.Unmodeled, annotation.EntryKey("", "format"))
+	delete(out.Unmodeled, unmodeled.EntryKey("", "format"))
 	if len(out.Unmodeled) == 0 {
 		out.Unmodeled = nil
 	}

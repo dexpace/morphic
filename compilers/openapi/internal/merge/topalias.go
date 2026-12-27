@@ -13,7 +13,7 @@ import (
 // (instanceRelation), otherWhole saying the other type holds every instance of
 // kind. It reads nothing for another typeDef.
 func topAliasAgainstKind(judge siteJudge, typeDef ir.TypeDef, kindInfo valueKind, sites []ir.Provenance, depth int,
-	kind JSONInstanceKind, otherWhole bool,
+	kind JSONTypeKeyword, otherWhole bool,
 ) (relation, bool) {
 	scalar, alias := typeDef.(*ir.Scalar)
 	if !alias || scalar.Base == nil || kindInfo.primitive != ir.PrimitiveAny {

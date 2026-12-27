@@ -107,7 +107,7 @@ func TestRuleset_RateMatchesTheCodeExactly(t *testing.T) {
 	require.NoError(t, err)
 
 	got, unused := rated(t, ruleset, []ir.Diagnostic{
-		finding(ir.SeverityError, "openapi/validation/validation-required-field", ir.Provenance{}),
+		finding(ir.SeverityError, "openapi/validation/required-field", ir.Provenance{}),
 		finding(ir.SeverityError, "openapi/validatio", ir.Provenance{}),
 		finding(ir.SeverityError, "OPENAPI/VALIDATION", ir.Provenance{}),
 	})

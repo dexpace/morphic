@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // kindNode pairs a mapping with the kind it was read as.
@@ -29,15 +29,15 @@ func TestCheck_SkipLeavesUnreadAMappingItAnswersTrueFor(t *testing.T) {
 	const doc = "{parameters: {a: {name: n, in: bogus, schema: {}}, b: {name: m, in: query, schema: {}}}}"
 	var parsed yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(doc), &parsed))
-	a := nodeview.Child(nodeview.Child(nodeview.DocumentRoot(&parsed), "parameters"), "a")
+	a := yamltree.Child(yamltree.Child(yamltree.DocumentRoot(&parsed), "parameters"), "a")
 	require.NotNil(t, a)
 	skipped := map[*yaml.Node]bool{a: true}
 
 	var seen []kindNode
 	diags := specrules.NewChecker().Check(t.Context(), &parsed, "3.1.0", specrules.Options{
-		Start: specrules.Components,
-		Skip:  func(_ specrules.Kind, node *yaml.Node) bool { return skipped[node] },
-		Seen:  func(kind specrules.Kind, node *yaml.Node) { seen = append(seen, kindNode{kind, node}) },
+		Start:           specrules.Components,
+		Skip:            func(_ specrules.Kind, node *yaml.Node) bool { return skipped[node] },
+		OnObjectVisited: func(kind specrules.Kind, node *yaml.Node) { seen = append(seen, kindNode{kind, node}) },
 	})
 
 	assert.Empty(t, diags, "the parameter written in: bogus is not read")
@@ -55,9 +55,9 @@ func TestCheck_ANodeSeenIsSkippedWhenItIsReadAgain(t *testing.T) {
 	require.NoError(t, yaml.Unmarshal([]byte("{parameters: {a: {name: n, in: bogus, schema: {}}}}"), &parsed))
 	read := map[kindNode]bool{}
 	opts := specrules.Options{
-		Start: specrules.Components,
-		Seen:  func(kind specrules.Kind, node *yaml.Node) { read[kindNode{kind, node}] = true },
-		Skip:  func(kind specrules.Kind, node *yaml.Node) bool { return read[kindNode{kind, node}] },
+		Start:           specrules.Components,
+		OnObjectVisited: func(kind specrules.Kind, node *yaml.Node) { read[kindNode{kind, node}] = true },
+		Skip:            func(kind specrules.Kind, node *yaml.Node) bool { return read[kindNode{kind, node}] },
 	}
 
 	first := specrules.NewChecker().Check(t.Context(), &parsed, "3.1.0", opts)

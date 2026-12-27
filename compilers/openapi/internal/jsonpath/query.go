@@ -12,7 +12,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // MaxResults bounds the nodes the nodelists of one evaluation hold at once:
@@ -25,13 +25,13 @@ import (
 const MaxResults = 1 << 22
 
 var (
-	// ErrSteps reports an evaluation that spent its budget of steps.
-	ErrSteps = errors.New("jsonpath: the query spends more steps than its budget holds")
-	// ErrResults reports nodelists holding more than MaxResults nodes at once.
-	ErrResults = fmt.Errorf("jsonpath: the query holds more than %d nodes in its nodelists at once", MaxResults)
-	// ErrMergeBound reports a mapping whose `<<` merges run deeper than the view
-	// expands (nodeview.MergeDepthLimit), so its members are not all known.
-	ErrMergeBound = fmt.Errorf("jsonpath: a mapping merges through `<<` deeper than %d levels", nodeview.MergeDepthLimit)
+	// ErrStepBudgetExceeded reports an evaluation that spent its budget of steps.
+	ErrStepBudgetExceeded = errors.New("jsonpath: the query spends more steps than its budget holds")
+	// ErrResultLimitExceeded reports nodelists holding more than MaxResults nodes at once.
+	ErrResultLimitExceeded = fmt.Errorf("jsonpath: the query holds more than %d nodes in its nodelists at once", MaxResults)
+	// ErrMergeDepthExceeded reports a mapping whose `<<` merges run deeper than the view
+	// expands (yamltree.MergeDepthLimit), so its members are not all known.
+	ErrMergeDepthExceeded = fmt.Errorf("jsonpath: a mapping merges through `<<` deeper than %d levels", yamltree.MergeDepthLimit)
 )
 
 // Query is one RFC 9535 query, parsed. It holds no state of an evaluation, so
@@ -90,9 +90,9 @@ type slice struct {
 	hasStart, hasEnd bool
 }
 
-// Located is one node of a result: its normalized path and the node there,
+// Match is one node of a result: its normalized path and the node there,
 // an alias followed.
-type Located struct {
+type Match struct {
 	Path Path
 	Node *yaml.Node
 }
@@ -100,17 +100,17 @@ type Located struct {
 // Select evaluates q over the JSON value root names: an alias reads as
 // what it names and a merged member as a member of the mapping merging it
 // (view). Every node visited, compared or returned spends a step of steps;
-// ErrSteps reports them spent, ErrMergeBound a mapping whose merges pass the
+// ErrStepBudgetExceeded reports them spent, ErrMergeDepthExceeded a mapping whose merges pass the
 // levels view expands. A tree whose aliases close a cycle has no end, which
 // only a bounded budget stops.
-func (q Query) Select(ctx context.Context, view *nodeview.View, root *yaml.Node, steps *budget.Budget) ([]Located, error) {
+func (q Query) Select(ctx context.Context, view *yamltree.View, root *yaml.Node, steps *budget.Counter) ([]Match, error) {
 	if view == nil || steps == nil {
 		return nil, errors.New("jsonpath: an evaluation needs a view and a budget")
 	}
-	root = nodeview.Deref(nodeview.DocumentRoot(root))
+	root = yamltree.Deref(yamltree.DocumentRoot(root))
 	if root == nil {
 		return nil, errors.New("jsonpath: the tree holds no value to query")
 	}
-	evaluatorValue := &evaluator{view: view, steps: steps, results: MaxResults, root: root}
-	return evaluatorValue.run(ctx, q.segments, Located{Node: root})
+	runner := &evaluator{view: view, steps: steps, results: MaxResults, root: root}
+	return runner.run(ctx, q.segments, Match{Node: root})
 }

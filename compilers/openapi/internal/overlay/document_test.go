@@ -22,9 +22,9 @@ func TestRead_AppliesTheVersionsTheCompilerKnowsAtAnyPatch(t *testing.T) {
 	for version, refused := range map[string]string{
 		"1.0.0": "", "1.0.1": "", "1.0.10": "", "1.1.0": "", "1.1.7": "",
 		"1.2.0": "", "1.2.3": "",
-		"1.3.0": diag.OverlayInvalid, "2.0.0": diag.OverlayInvalid, "1.0": diag.OverlayInvalid, "1.2": diag.OverlayInvalid,
-		"1.1.x": diag.OverlayInvalid, "1.1.0-rc1": diag.OverlayInvalid, "0.1.0": diag.OverlayInvalid,
-		"1..0": diag.OverlayInvalid, "1.1.": diag.OverlayInvalid,
+		"1.3.0": diag.InvalidOverlay, "2.0.0": diag.InvalidOverlay, "1.0": diag.InvalidOverlay, "1.2": diag.InvalidOverlay,
+		"1.1.x": diag.InvalidOverlay, "1.1.0-rc1": diag.InvalidOverlay, "0.1.0": diag.InvalidOverlay,
+		"1..0": diag.InvalidOverlay, "1.1.": diag.InvalidOverlay,
 	} {
 		origin, _, diags := applied(t, "info: {title: T}\n", "overlay: "+version+"\n"+head, false)
 
@@ -61,7 +61,7 @@ func TestRead_RefusesWhatTheSpecificationRequiresAndTheOverlayLacks(t *testing.T
 			assert.False(t, origin.Applied())
 			require.Len(t, diags, len(tc.says), "%+v", diags)
 			for i, says := range tc.says {
-				assert.Equal(t, diag.OverlayInvalid, diags[i].Code)
+				assert.Equal(t, diag.InvalidOverlay, diags[i].Code)
 				assert.Contains(t, diags[i].Message, says)
 			}
 		})
@@ -76,7 +76,7 @@ func TestRead_RefusesACopyInAnOverlay10Document(t *testing.T) {
 	origin, root, diags := applied(t, "a: {}\nb: {x: 1}\n", v10+"  - target: $.a\n    copy: $.b\n", false)
 
 	assert.False(t, origin.Applied())
-	sameCodes(t, []string{"error " + diag.OverlayInvalid}, diags)
+	sameCodes(t, []string{"error " + diag.InvalidOverlay}, diags)
 	assert.Contains(t, diags[0].Message, "Overlay 1.1")
 	sameValue(t, "a: {}\nb: {x: 1}\n", root)
 }

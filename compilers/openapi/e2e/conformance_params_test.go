@@ -575,7 +575,7 @@ func assertHeaderNameCase(t *testing.T, doc *ir.Document, diags []ir.Diagnostic)
 
 	const rate = "/paths/~1traces/get/responses/200/headers/x-rate"
 	const part = "/paths/~1traces/post/requestBody/content/multipart~1form-data/encoding/part/headers/x-part"
-	duplicate := diag.Validation + "/validation-duplicate-key"
+	duplicate := diag.Validation + "/duplicate-key"
 	assert.Equal(t, []ir.Severity{ir.SeverityWarning}, diagsAt(diags, duplicate, rate))
 	assert.Equal(t, []ir.Severity{ir.SeverityWarning}, diagsAt(diags, duplicate, part))
 	drawn := 0
@@ -611,7 +611,7 @@ func assertHeaderNameSyntax(t *testing.T, doc *ir.Document, diags []ir.Diagnosti
 	header, ok := headerByWire(operation.Responses[0].Headers, "not a token")
 	require.True(t, ok, "a key that is no token lowers as declared")
 	assert.Equal(t, "not_a_token", header.Name.Canonical)
-	format := diag.Validation + "/validation-invalid-format"
+	format := diag.Validation + "/invalid-format"
 	for _, at := range []string{
 		"/paths/~1traces/get/responses/200/headers/not a token",
 		"/components/responses/Framed/headers/", "/components/responses/Listed/headers/",

@@ -15,8 +15,8 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/internal/ctxtest"
 	"github.com/dexpace/morphic/ir"
 )
@@ -34,7 +34,7 @@ func repeatsAt(t *testing.T, version, text string, opts specrules.Options) []str
 	}
 	for _, diagnostic := range found {
 		assert.Equal(t, ir.SeverityWarning, diagnostic.Severity)
-		assert.Equal(t, diag.Validation+"/validation-duplicate-key", diagnostic.Code)
+		assert.Equal(t, diag.Validation+"/duplicate-key", diagnostic.Code)
 		out = append(out, fmt.Sprintf("%s@%d:%d", diagnostic.Provenance.Pointer, diagnostic.Provenance.Position.Line, diagnostic.Provenance.Position.Column))
 	}
 	return out
@@ -95,7 +95,7 @@ func TestCheckRepeatedKeys_SaysNothingWhereItCannotJudge(t *testing.T) {
 // findings of the part read.
 func TestCheckRepeatedKeys_ReportsNothingOnceTheContextIsDone(t *testing.T) {
 	t.Parallel()
-	text := "a: 1\na: 2\nl: [" + strings.Repeat("1, ", 3*nodeview.AskEvery) + "1]\n"
+	text := "a: 1\na: 2\nl: [" + strings.Repeat("1, ", 3*yamltree.AskEvery) + "1]\n"
 	var root yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(text), &root))
 	live := &ctxtest.Countdown{Context: t.Context(), Left: 1 << 30}

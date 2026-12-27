@@ -12,12 +12,12 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 )
 
-// Positions records the positions of one tree an overlay wrote, and the nodes
+// OverlayTrie records the positions of one tree an overlay wrote, and the nodes
 // sitting at them. Each position is held as the position holding it and the
 // token leading there, so recording one costs what it adds, never the bytes of
 // every key above it, which a long key over a wide graft makes quadratic in
 // the graft (GitHub #875). A pointer is spelled only when asked for.
-type Positions struct {
+type OverlayTrie struct {
 	// root is the tree's root, the empty pointer.
 	root Position
 	// steps holds every position recorded beneath root, by the step leading
@@ -27,7 +27,7 @@ type Positions struct {
 	nodes map[*yaml.Node]*Position
 }
 
-// Position is one position of the tree Positions records.
+// Position is one position of the tree OverlayTrie records.
 type Position struct {
 	// holder is the position holding this one, nil at the root.
 	holder *Position
@@ -43,17 +43,17 @@ type step struct {
 	token  string
 }
 
-// NewPositions returns a record of no position.
-func NewPositions() *Positions {
-	return &Positions{steps: map[step]*Position{}, nodes: map[*yaml.Node]*Position{}}
+// NewOverlayTrie returns a record of no position.
+func NewOverlayTrie() *OverlayTrie {
+	return &OverlayTrie{steps: map[step]*Position{}, nodes: map[*yaml.Node]*Position{}}
 }
 
 // Root returns the position of the tree's root, the empty pointer.
-func (p *Positions) Root() *Position { return &p.root }
+func (p *OverlayTrie) Root() *Position { return &p.root }
 
 // Child returns the position token leads to from holder, recording it the
 // first time it is asked for. holder must be one of p's positions.
-func (p *Positions) Child(holder *Position, token string) *Position {
+func (p *OverlayTrie) Child(holder *Position, token string) *Position {
 	edge := step{holder: holder, token: token}
 	if at, ok := p.steps[edge]; ok {
 		return at
@@ -68,7 +68,7 @@ func (at *Position) Write() { at.written = true }
 
 // Place records node as a node sitting at at, which a finding raised on node is
 // placed at.
-func (p *Positions) Place(node *yaml.Node, at *Position) { p.nodes[node] = at }
+func (p *OverlayTrie) Place(node *yaml.Node, at *Position) { p.nodes[node] = at }
 
 // pointer spells at's JSON pointer, walking up to the root in as many steps
 // as at is deep.

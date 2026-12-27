@@ -65,7 +65,7 @@ func TestDisk_ReadDocumentRefusesAFIFOWithoutBlocking(t *testing.T) {
 	}{
 		{name: "by path", req: compilers.DocumentRequest{Location: fifo}},
 		{name: "by file URI", req: compilers.DocumentRequest{Location: fileURI(fifo)}},
-		{name: "confined", req: compilers.DocumentRequest{Location: fifo, Within: dir}},
+		{name: "confined", req: compilers.DocumentRequest{Location: fifo, RootDir: dir}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -91,7 +91,7 @@ func TestDisk_ReadDocumentRefusesADevice(t *testing.T) {
 		req  compilers.DocumentRequest
 	}{
 		{name: "unconfined", req: compilers.DocumentRequest{Location: "/dev/null"}},
-		{name: "confined", req: compilers.DocumentRequest{Location: "/dev/null", Within: "/dev"}},
+		{name: "confined", req: compilers.DocumentRequest{Location: "/dev/null", RootDir: "/dev"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

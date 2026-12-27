@@ -1010,11 +1010,11 @@ func assertSchemaDialects(t *testing.T, doc *ir.Document, diags []ir.Diagnostic)
 	assert.Equal(t, ir.DecimalLiteral("3"), *inner.ExclusiveMin, "2020-12's bound, inside a document defaulting to draft 4")
 
 	assert.Equal(t, []ir.Severity{ir.SeverityWarning},
-		diagsAt(diags, "openapi/unread-dialect", "/components/schemas/Custom/$schema"))
+		diagsAt(diags, "openapi/unsupported-schema-dialect", "/components/schemas/Custom/$schema"))
 	var unread int
 	for _, diagnostic := range diags {
 		assert.NotEqual(t, ir.SeverityError, diagnostic.Severity, diagnostic.Message)
-		if diagnostic.Code == "openapi/unread-dialect" {
+		if diagnostic.Code == "openapi/unsupported-schema-dialect" {
 			unread++
 		}
 	}
@@ -1086,7 +1086,7 @@ func assertSchemaIdentifiers(t *testing.T, doc *ir.Document, diags []ir.Diagnost
 	for model, properties := range map[string]map[string]ir.TypeID{
 		"Pet": {"owner": componentID("Person"), "tag": componentID("Tag"), "address": componentID("Address")},
 		"Address": {"country": componentID("Country"), "next": componentID("Address"),
-			"zip": ids.DocumentIDNamespace{}.ForPointer("/components/schemas/Address/$defs/zip")},
+			"zip": ids.DocNamespace{}.ForPointer("/components/schemas/Address/$defs/zip")},
 	} {
 		irModel, ok := doc.Types[componentID(model)].(*ir.Model)
 		require.True(t, ok, model)
@@ -1096,7 +1096,7 @@ func assertSchemaIdentifiers(t *testing.T, doc *ir.Document, diags []ir.Diagnost
 			assert.Equal(t, want, property.Type.Target, "%s.%s", model, wire)
 		}
 	}
-	zip, ok := doc.Types[ids.DocumentIDNamespace{}.ForPointer("/components/schemas/Address/$defs/zip")].(*ir.Scalar)
+	zip, ok := doc.Types[ids.DocNamespace{}.ForPointer("/components/schemas/Address/$defs/zip")].(*ir.Scalar)
 	require.True(t, ok, "the definition a pointer under the $id names lowers where it is written")
 	require.NotNil(t, zip.Constraints)
 	assert.Equal(t, "^[0-9]{5}$", zip.Constraints.Pattern)
@@ -1312,7 +1312,7 @@ func assertResponseLinks(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) 
 	assert.Equal(t, ir.ReasonUnimplemented, kept.Reason)
 	assert.JSONEq(t, `{"operationId":"getOrder","parameters":{"orderId":"$response.body#/tags/0"}}`, string(kept.Value))
 	assert.Equal(t, []ir.Severity{ir.SeverityInfo},
-		diagsAt(diags, "openapi/untyped-link", "/paths/~1orders/post/responses/201/links/ByTag"))
+		diagsAt(diags, "openapi/unmodeled-link-expression", "/paths/~1orders/post/responses/201/links/ByTag"))
 
 	require.Len(t, create.Errors, 1)
 	require.Len(t, create.Errors[0].Links, 1, "an error response's links lower by the same rule")
@@ -1881,7 +1881,7 @@ func assertNullKeywords(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	typed, ok := typeByName(doc, "Typed").(*ir.Scalar)
 	require.True(t, ok)
 	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveAny), typed.Base.Target, "type: null declares no type")
-	assert.Equal(t, []ir.Severity{ir.SeverityWarning}, diagsAt(diags, "openapi/validation/validation-type-mismatch",
+	assert.Equal(t, []ir.Severity{ir.SeverityWarning}, diagsAt(diags, "openapi/validation/type-mismatch",
 		"/components/schemas/Bounded/maximum"))
 
 	values, ok := typeByName(doc, "Values").(*ir.Model)

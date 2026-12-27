@@ -118,7 +118,7 @@ func TestReportOnce_AConflictListsWhatItChoseAndThenWhatItDecided(t *testing.T) 
 
 		var counts []int
 		for _, diagnostic := range got {
-			require.Equal(t, diag.ConflictingRedecl, diagnostic.Code, name)
+			require.Equal(t, diag.ConflictingRedeclaration, diagnostic.Code, name)
 			require.NotEmpty(t, diagnostic.Related, name)
 			assert.Equal(t, ir.RelatedPrecedent, diagnostic.Related[0].Role, "%s: the chosen place comes first", name)
 			assert.NotEmpty(t, diagnostic.Related[0].Provenance.Pointer, "%s: the chosen place is a declaration's", name)

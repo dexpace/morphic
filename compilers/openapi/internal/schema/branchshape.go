@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 )
 
 // shapelessKeywords are the keywords a union branch, or a property one
@@ -37,7 +37,7 @@ var shapelessKeywords = slices.Concat(
 // more of the rest. What each branch writes is still read within it, an enum's
 // members included.
 type restReading struct {
-	schema     *statement.Schema
+	schema     *schemaast.Schema
 	decls      *declarationSet
 	reader     admissionReader
 	restAdmits admitted
@@ -50,7 +50,7 @@ type restReading struct {
 // to be judged against: what its conjunction admits outside every union, so a
 // union is judged by the rest whichever conjunct writes it, and by no other
 // union.
-func readRest(loweringContext lowering.Ctx, schema *statement.Schema) *restReading {
+func readRest(loweringContext schemactx.Context, schema *schemaast.Schema) *restReading {
 	reading := &restReading{reader: newAdmissionReaderFor(loweringContext, schema), schema: schema}
 	reading.restAdmits = restWithoutUnions(&reading.reader, schema)
 	return reading
@@ -59,7 +59,7 @@ func readRest(loweringContext lowering.Ctx, schema *statement.Schema) *restReadi
 // restWithoutUnions is what schema's conjunction admits outside every union
 // it writes: each inline conjunct by its own keywords, and each $ref entry as
 // what it lowers to, its target's unions its own.
-func restWithoutUnions(reader *admissionReader, schema *statement.Schema) admitted {
+func restWithoutUnions(reader *admissionReader, schema *schemaast.Schema) admitted {
 	read := writtenLowered(reader, schema, reader.nullable)
 	for _, entry := range reader.loweringContext.Statements().Read(schema).Entries {
 		switch {
@@ -78,7 +78,7 @@ func restWithoutUnions(reader *admissionReader, schema *statement.Schema) admitt
 // own properties and items as the declarations of what a branch nests, each
 // read whole as readRest reads it. It spends a budget of its own, so what it
 // reads the whole reading does not pay for.
-func readOwnRest(loweringContext lowering.Ctx, schema *statement.Schema) *restReading {
+func readOwnRest(loweringContext schemactx.Context, schema *schemaast.Schema) *restReading {
 	reading := &restReading{reader: newAdmissionReaderFor(loweringContext, schema), schema: schema, own: true}
 	reading.restAdmits = writtenLowered(&reading.reader, schema, reading.reader.nullable)
 	return reading
@@ -107,7 +107,7 @@ func (r *restReading) declared() declarationSet {
 // (docs/ir/boundaries.md#validation-only-constructs). A $ref branch always
 // declares shape, so the rest is read only once an inline branch needs it, and
 // a reading its budget cut short says nothing, so it counts as one that does.
-func unionBranchesDeclareShape(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+func unionBranchesDeclareShape(loweringContext schemactx.Context, schema *schemaast.Schema) bool {
 	choice := schema.ChoiceKeywords()
 	return setsDeclareShape(loweringContext, schema, choice.OneOf, choice.AnyOf)
 }
@@ -116,9 +116,9 @@ func unionBranchesDeclareShape(loweringContext lowering.Ctx, schema *statement.S
 // written by schema or an allOf entry of it. A branch restating schema's own
 // keywords is settled before the whole rest is read: it would restate that
 // too, as more declarations admit less.
-func setsDeclareShape(loweringContext lowering.Ctx, schema *statement.Schema, sets ...[]statement.Subschema) bool {
+func setsDeclareShape(loweringContext schemactx.Context, schema *schemaast.Schema, sets ...[]schemaast.Subschema) bool {
 	branches := statementsOf(loweringContext, slices.Concat(sets...))
-	if slices.ContainsFunc(branches, func(branch *statement.Statement) bool { return referenceOf(loweringContext, branch) != nil }) {
+	if slices.ContainsFunc(branches, func(branch *schemaast.NormalizedSchema) bool { return referenceOf(loweringContext, branch) != nil }) {
 		return true
 	}
 	settled := ownRestatements(loweringContext, schema, branches)
@@ -143,7 +143,7 @@ func setsDeclareShape(loweringContext lowering.Ctx, schema *statement.Schema, se
 // schema read alone (readOwnRest), judged all, and none where that reading ran
 // out: which branches it settled before running out would follow their order,
 // and with it what the whole reading is left to read (GitHub #1423).
-func ownRestatements(loweringContext lowering.Ctx, schema *statement.Schema, branches []*statement.Statement) []bool {
+func ownRestatements(loweringContext schemactx.Context, schema *schemaast.Schema, branches []*schemaast.NormalizedSchema) []bool {
 	var reading *restReading
 	rest := func() *restReading {
 		if reading == nil {
@@ -169,11 +169,11 @@ func ownRestatements(loweringContext lowering.Ctx, schema *statement.Schema, bra
 // or beside a repeated `type`, a keyword is judged alike, so restating the rest
 // changes no answer. A branch writing no key judged against the rest,
 // `required` alone the commonest, leaves it unread.
-func branchDeclaresShape(loweringContext lowering.Ctx, rest func() *restReading, branch *statement.Statement) bool {
-	if branch.Truth != statement.Stated {
+func branchDeclaresShape(loweringContext schemactx.Context, rest func() *restReading, branch *schemaast.NormalizedSchema) bool {
+	if branch.Form != schemaast.FormObject {
 		return false
 	}
-	writesJudged := slices.ContainsFunc(branch.Keys, func(key statement.Key) bool {
+	writesJudged := slices.ContainsFunc(branch.Keys, func(key schemaast.Key) bool {
 		return judged(loweringContext, branch.Schema, key.Name)
 	})
 	if !writesJudged {
@@ -186,7 +186,7 @@ func branchDeclaresShape(loweringContext lowering.Ctx, rest func() *restReading,
 // judged reports whether schema's key is judged against what the rest says: it
 // is neither shapeless nor a `type` naming only null, which contributes the
 // null.
-func judged(loweringContext lowering.Ctx, schema *statement.Schema, key string) bool {
+func judged(loweringContext schemactx.Context, schema *schemaast.Schema, key string) bool {
 	return !shapeless(loweringContext, schema, key) && (key != "type" || len(effectiveTypes(schema)) > 0)
 }
 
@@ -195,7 +195,7 @@ func judged(loweringContext lowering.Ctx, schema *statement.Schema, key string) 
 // the place the rest declares it, nil for the branch itself, which restates the
 // rest whole.
 type restatedSchema struct {
-	written    *statement.Statement
+	written    *schemaast.NormalizedSchema
 	restPlace  *place
 	restAdmits admitted
 }
@@ -203,7 +203,7 @@ type restatedSchema struct {
 // nestedSchema is a property or an element a restated schema writes, and the
 // place the rest declares it, nil where the rest declares none.
 type nestedSchema struct {
-	written   *statement.Statement
+	written   *schemaast.NormalizedSchema
 	restPlace *place
 }
 
@@ -248,13 +248,13 @@ func (r *restReading) restates(top restatedSchema) bool {
 // every value restated.restAdmits admits holds to. A boolean conjunct says
 // nothing or only forbids. Keys are the statement's, which hold the keywords
 // the model has no field for (docs/parser-library.md#unmodeled-keywords).
-func (r *restReading) keysRestate(restated restatedSchema) ([]statement.Subschema, []nestedSchema, bool) {
+func (r *restReading) keysRestate(restated restatedSchema) ([]schemaast.Subschema, []nestedSchema, bool) {
 	if !stated(restated.written.Schema) {
 		return nil, nil, true
 	}
 	memoizingSchemaReader := r.reader.loweringContext.Statements()
 	var inner []nestedSchema
-	var conjuncts []statement.Subschema
+	var conjuncts []schemaast.Subschema
 	for _, key := range restated.written.Keys {
 		switch {
 		case !judged(r.reader.loweringContext, restated.written.Schema, key.Name):
@@ -313,10 +313,10 @@ func (r *restReading) checkNested(nested nestedSchema) (restatedSchema, nestedRe
 	if nested.restPlace == nil {
 		return restatedSchema{}, nestedNewShape
 	}
-	alike := func(schemaStatement *statement.Statement) bool {
+	alike := func(schemaStatement *schemaast.NormalizedSchema) bool {
 		return sameText(r.reader.loweringContext, schemaStatement, nested.written)
 	}
-	if nested.written.Truth != statement.Stated || slices.ContainsFunc(nested.restPlace.decls, alike) {
+	if nested.written.Form != schemaast.FormObject || slices.ContainsFunc(nested.restPlace.decls, alike) {
 		return restatedSchema{}, nestedSaysNothing
 	}
 	restAdmits := nested.restPlace.admits(&r.reader)
@@ -342,20 +342,20 @@ func (r *restReading) lands(restated restatedSchema) bool {
 // shapeless reports whether schema's keyword key declares no shape whatever it
 // holds. An unevaluatedProperties other than false is validation logic, where
 // false closes the object (docs/ir/boundaries.md#validation-only-constructs).
-func shapeless(loweringContext lowering.Ctx, schema *statement.Schema, key string) bool {
-	if annotation.WritesKeywordLeftOut(schema, key) || strings.HasPrefix(key, "x-") || slices.Contains(shapelessKeywords, key) {
+func shapeless(loweringContext schemactx.Context, schema *schemaast.Schema, key string) bool {
+	if unmodeled.WritesKeywordLeftOut(schema, key) || strings.HasPrefix(key, "x-") || slices.Contains(shapelessKeywords, key) {
 		return true
 	}
-	if TwinKeyword(loweringContext, schema, key) == "$id" {
+	if CanonicalKeyword(loweringContext, schema, key) == "$id" {
 		return namesNoBase(schema)
 	}
-	return key == "unevaluatedProperties" && !loweringContext.Statements().Subschema(schema.ObjectKeywords().UnevaluatedProperties).Truth.ReadsFalse()
+	return key == "unevaluatedProperties" && !loweringContext.Statements().Subschema(schema.ObjectKeywords().UnevaluatedProperties).Form.IsFalseSchema()
 }
 
 // namesNoBase reports whether schema, which writes an identifier, writes no
 // relative reference at any depth: then the base the identifier names is read
 // by nothing, and it declares no shape.
-func namesNoBase(schema *statement.Schema) bool {
-	raw, err := annotation.RawFromNode(schema.Node)
-	return err == nil && !annotation.WritesReference(raw)
+func namesNoBase(schema *schemaast.Schema) bool {
+	raw, err := unmodeled.RawFromNode(schema.Node)
+	return err == nil && !unmodeled.WritesReference(raw)
 }

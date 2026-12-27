@@ -22,11 +22,11 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
-	"github.com/dexpace/morphic/compilers/openapi/internal/scan"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
+	"github.com/dexpace/morphic/compilers/openapi/internal/treescan"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -71,7 +71,7 @@ components:
       <<: {minLength: -1}
 `
 	root := decodeRoot(t, src)
-	tree := treeOf(t.Context(), provenance.Doc{Source: 4}, root)
+	tree := treeOf(t.Context(), provenance.DocLocator{Source: 4}, root)
 
 	got := judgeSource(t.Context(), root, tree, budget.Unbounded())
 
@@ -85,9 +85,9 @@ components:
 		assert.Equal(t, 4, diagnostic.Provenance.Source)
 	}
 	assert.Empty(t, cmp.Diff([]placed{
-		{diag.Validation + "/validation-required-field", "/info", 2, 7},
-		{diag.Validation + "/validation-type-mismatch", "/info/description", 2, 35},
-		{diag.Validation + "/validation-type-mismatch", "", 7, 23},
+		{diag.Validation + "/required-field", "/info", 2, 7},
+		{diag.Validation + "/type-mismatch", "/info/description", 2, 35},
+		{diag.Validation + "/type-mismatch", "", 7, 23},
 	}, diags))
 }
 
@@ -108,7 +108,7 @@ components:
 	top := nodeAt(t, root, "components", "parameters")
 	node := nodeAt(t, top, "P")
 
-	got := judgeSource(t.Context(), root, treeOf(t.Context(), provenance.Doc{}, root), budget.Unbounded())
+	got := judgeSource(t.Context(), root, treeOf(t.Context(), provenance.DocLocator{}, root), budget.Unbounded())
 
 	assert.Empty(t, got.diags)
 	assert.True(t, got.seen[objectKey{node: node, kind: specrules.Parameter}], "the parameter, once however it is reached")
@@ -210,7 +210,7 @@ func TestLoad_WhatAnAliasMountsIsReportedOnce(t *testing.T) {
 // reported as an error.
 func TestJudgeSource_ReadsEveryObjectTheCompilerAdmits(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, scan.MaxNesting, specrules.MaxDepth)
+	assert.Equal(t, treescan.MaxNesting, specrules.MaxDepth)
 
 	const depth = 600
 	schema := strings.Repeat("{type: array, items: ", depth) + "{type: bogus}" + strings.Repeat("}", depth)
@@ -222,7 +222,7 @@ func TestJudgeSource_ReadsEveryObjectTheCompilerAdmits(t *testing.T) {
 	var at []jsontext.Pointer
 	for _, diagnostic := range diags {
 		assert.NotEqual(t, diag.BudgetExceeded, diagnostic.Code, "%+v", diagnostic)
-		if diagnostic.Code == diag.Validation+"/validation-allowed-values" {
+		if diagnostic.Code == diag.Validation+"/allowed-values" {
 			at = append(at, diagnostic.Provenance.Pointer)
 		}
 	}
@@ -239,7 +239,7 @@ func TestJudgeSource_ReadsEveryObjectTheCompilerAdmits(t *testing.T) {
 
 	var root yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte("openapi: 3.1.0\ninfo: {title: t, version: v}\npaths: {/a: {}, /b: {}}\n"), &root))
-	got := judgeSource(t.Context(), &root, treeOf(t.Context(), provenance.Doc{}, &root), budget.AtMost(2))
+	got := judgeSource(t.Context(), &root, treeOf(t.Context(), provenance.DocLocator{}, &root), budget.AtMost(2))
 	require.Len(t, got.diags, 1, "%+v", got.diags)
 	assert.Equal(t, diag.BudgetExceeded, got.diags[0].Code)
 	assert.Equal(t, ir.SeverityError, got.diags[0].Severity)
@@ -295,7 +295,7 @@ func TestLoad_ValidationErrorsBecomeDiagnostics(t *testing.T) {
 	_, diags, err := Load(t.Context(), 0, src, Options{})
 	require.NoError(t, err)
 	require.Len(t, diags, 1, "%+v", diags)
-	assert.Equal(t, diag.Validation+"/validation-type-mismatch", diags[0].Code)
+	assert.Equal(t, diag.Validation+"/type-mismatch", diags[0].Code)
 	assert.Equal(t, ir.Provenance{Pointer: "/paths/~1x/get/responses", Position: ir.Position{Line: 3, Column: 31}},
 		diags[0].Provenance)
 }
@@ -364,7 +364,7 @@ paths:
 	src := compilers.Source{Path: "spec.yaml", Data: []byte(optionalPathParameter)}
 	_, diags, err := Load(t.Context(), 0, src, Options{})
 	require.NoError(t, err)
-	assert.Equal(t, 1, countErrorsAt(diags, diag.Validation+"/validation-required-field"),
+	assert.Equal(t, 1, countErrorsAt(diags, diag.Validation+"/required-field"),
 		"a rule the table does not leave to others must still surface: %+v", diags)
 }
 
@@ -377,8 +377,8 @@ func TestLoad_AFindingOnASourceNodeCarriesItsPointer(t *testing.T) {
 	t.Parallel()
 	const header = "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\n"
 	const (
-		required = "openapi/validation/validation-required-field"
-		allowed  = "openapi/validation/validation-allowed-values"
+		required = "openapi/validation/required-field"
+		allowed  = "openapi/validation/allowed-values"
 		inline   = header + "paths:\n  /x:\n    get:\n      parameters:\n        - %s\n      responses: {\"200\": {description: ok}}\n"
 	)
 	for _, c := range []struct {
@@ -462,7 +462,7 @@ func TestJudgeSource_DeferringASchemaChangesNoFinding(t *testing.T) {
 		if yaml.Unmarshal(data, &root) != nil {
 			continue
 		}
-		if expanded := (nodeview.Walk{Nodes: 1 << 16, Aliases: nodeview.AliasTarget}).Run(t.Context(), &root); expanded.Cut {
+		if expanded := (yamltree.Walk{Nodes: 1 << 16, Aliases: yamltree.AliasTarget}).Run(t.Context(), &root); expanded.Cut {
 			continue
 		}
 		version := declaredVersion(&root)
@@ -489,9 +489,9 @@ func judgedSchemas(t *testing.T, root *yaml.Node, version string, deferred bool)
 		Locate: walkedFrom(root, func(node *yaml.Node) ir.Provenance {
 			return ir.Provenance{Position: ir.Position{Line: node.Line, Column: node.Column}}
 		}),
-		ReadAt: true,
-		Seen: func(kind specrules.Kind, node *yaml.Node) {
-			seen[objectKey{node: nodeview.Deref(node), kind: kind}] = true
+		AnnotateReadPointer: true,
+		OnObjectVisited: func(kind specrules.Kind, node *yaml.Node) {
+			seen[objectKey{node: yamltree.Deref(node), kind: kind}] = true
 		},
 	}
 	checker := specrules.NewChecker()
@@ -499,7 +499,7 @@ func judgedSchemas(t *testing.T, root *yaml.Node, version string, deferred bool)
 		return checker.Check(t.Context(), root, version, opts), seen
 	}
 	later := opts
-	later.Later = func(specrulesPending specrules.Pending) { pending = append(pending, specrulesPending) }
+	later.OnDeferredSchema = func(specrulesPending specrules.Pending) { pending = append(pending, specrulesPending) }
 	diags := checker.Check(t.Context(), root, version, later)
 	return append(diags, checker.CheckPending(t.Context(), pending, version, opts)...), seen
 }

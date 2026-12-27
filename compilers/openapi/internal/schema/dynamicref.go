@@ -13,9 +13,10 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -32,12 +33,12 @@ type dynamicRef struct {
 // dialect, as 2020-12 reads one in a schema whose dialect lacks it, else a
 // $recursiveRef where the rows of the dialect schema is read in define it, as
 // 2019-09's do (docs/compilers/openapi.md#dynamic-ref).
-func dynamicRefOf(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (dynamicRef, bool) {
+func dynamicRefOf(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer) (dynamicRef, bool) {
 	if node := keyNode(schema, "$dynamicRef"); node != nil {
 		return dynamicRef{keyword: "$dynamicRef", node: node}, true
 	}
 	recursiveRefNode := keyNode(schema, "$recursiveRef")
-	if recursiveRefNode == nil || !loweringContext.Rules().At(loweringContext.Position(pointer)).Defines("$recursiveRef") {
+	if recursiveRefNode == nil || !loweringContext.Rules().RulesAt(loweringContext.DocPointer(pointer)).Defines("$recursiveRef") {
 		return dynamicRef{}, false
 	}
 	return dynamicRef{keyword: "$recursiveRef", node: recursiveRefNode}, true
@@ -48,12 +49,12 @@ func dynamicRefOf(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 // close no cycle, which walks their whole chain. A reader following it as a
 // conjunct edge, as admissionOf does, cuts such a cycle as it cuts one of
 // $refs.
-func dynamicTarget(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (reftable.DocumentPointer, bool) {
+func dynamicTarget(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer) (reftable.DocumentPointer, bool) {
 	ref, _, ok := expandableRef(loweringContext, schema, pointer)
 	if !ok {
 		return reftable.DocumentPointer{}, false
 	}
-	at, _, ok := dynamicTargetOf(loweringContext, ref, loweringContext.Position(pointer))
+	at, _, ok := dynamicTargetOf(loweringContext, ref, loweringContext.DocPointer(pointer))
 	return at, ok
 }
 
@@ -68,13 +69,13 @@ func dynamicTarget(loweringContext lowering.Ctx, schema *statement.Schema, point
 // a $ref to that position resolves to (resolvesAt). One closing a cycle of
 // expansions is irreducible (dynamicChainAnswer). One naming no
 // $dynamicAnchor is a reference site (typed.Bindings.RefKeyword).
-func dynamicExpansion(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (at reftable.DocumentPointer, why string, ok bool) {
+func dynamicExpansion(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer) (at reftable.DocumentPointer, why string, ok bool) {
 	schema, pointer = dynamicRefConjunct(loweringContext, schema, pointer)
 	ref, why, ok := expandableRef(loweringContext, schema, pointer)
 	if !ok {
 		return reftable.DocumentPointer{}, why, false
 	}
-	from := loweringContext.Position(pointer)
+	from := loweringContext.DocPointer(pointer)
 	if at, why, ok = dynamicTargetOf(loweringContext, ref, from); !ok {
 		return reftable.DocumentPointer{}, why, false
 	}
@@ -91,7 +92,7 @@ func dynamicExpansion(loweringContext lowering.Ctx, schema *statement.Schema, po
 // dynamic reference, expanding to at, narrow it to null, which no expansion
 // carries: they say null alone, and the nullable-inference policy does not
 // read them as its reference-or-null idiom (nullIdiomConsumes).
-func narrowsExpansionToNull(loweringContext lowering.Ctx, schema *statement.Schema, at reftable.DocumentPointer) bool {
+func narrowsExpansionToNull(loweringContext schemactx.Context, schema *schemaast.Schema, at reftable.DocumentPointer) bool {
 	if !declaresNullAlone(loweringContext, schema) {
 		return false
 	}
@@ -104,10 +105,10 @@ func narrowsExpansionToNull(loweringContext lowering.Ctx, schema *statement.Sche
 // dynamicRefConjunct returns the schema writing the dynamic reference schema,
 // written at pointer, expands through, and where it is written: schema itself,
 // or down the one entry each allOf holds in place (entryInPlace,
-// docs/compilers/openapi.md#dynamic-ref), at most statement.MaxFlattenDepth
+// docs/compilers/openapi.md#dynamic-ref), at most schemaast.MaxFlattenDepth
 // deep, as flattening nests.
-func dynamicRefConjunct(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (*statement.Schema, jsontext.Pointer) {
-	for range statement.MaxFlattenDepth + 1 {
+func dynamicRefConjunct(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer) (*schemaast.Schema, jsontext.Pointer) {
+	for range schemaast.MaxFlattenDepth + 1 {
 		if declaresDynamicRef(schema) || !entryInPlace(schema) {
 			break
 		}
@@ -119,12 +120,12 @@ func dynamicRefConjunct(loweringContext lowering.Ctx, schema *statement.Schema, 
 // expandsInPlace reports whether schema expands the dynamic reference the one
 // entry its allOf holds in place writes (dynamicRefConjunct), read at its own
 // site, so its allOf neither composes nor refines: it is that expansion.
-func expandsInPlace(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+func expandsInPlace(loweringContext schemactx.Context, schema *schemaast.Schema) bool {
 	at, placed := siteOf(schema)
 	if !placed || declaresDynamicRef(schema) || !entryInPlace(schema) {
 		return false
 	}
-	in, _ := lowering.InDocument(loweringContext, at.Doc)
+	in, _ := schemactx.InDocument(loweringContext, at.Doc)
 	_, _, expanded := dynamicExpansion(in, schema, at.Pointer)
 	return expanded
 }
@@ -132,7 +133,7 @@ func expandsInPlace(loweringContext lowering.Ctx, schema *statement.Schema) bool
 // expandableRef returns the dynamic reference schema, read at pointer, writes,
 // or why none can expand: none is written, it is co-declared with what an
 // expansion cannot carry, or its value is no string.
-func expandableRef(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (dynamicRef, string, bool) {
+func expandableRef(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer) (dynamicRef, string, bool) {
 	ref, ok := dynamicRefOf(loweringContext, schema, pointer)
 	switch {
 	case !ok:
@@ -151,7 +152,7 @@ func expandableRef(loweringContext lowering.Ctx, schema *statement.Schema, point
 // $dynamicAnchor of its name its document declares, in its own resource, and
 // for a $recursiveRef the root of its resource (recursiveTarget); each where a
 // schema is to resolve to.
-func dynamicTargetOf(loweringContext lowering.Ctx, ref dynamicRef, from reftable.DocumentPointer) (reftable.DocumentPointer, string, bool) {
+func dynamicTargetOf(loweringContext schemactx.Context, ref dynamicRef, from reftable.DocumentPointer) (reftable.DocumentPointer, string, bool) {
 	if ref.keyword == "$recursiveRef" {
 		return recursiveTarget(loweringContext, ref.node.Value, from)
 	}
@@ -179,7 +180,7 @@ func dynamicTargetOf(loweringContext lowering.Ctx, ref dynamicRef, from reftable
 // that root declares $recursiveAnchor true, the target is the outermost schema
 // of the dynamic scope declaring it too, which is that root only where every
 // declaration of the document lies in its resource (recursiveScope).
-func recursiveTarget(loweringContext lowering.Ctx, value string, from reftable.DocumentPointer) (reftable.DocumentPointer, string, bool) {
+func recursiveTarget(loweringContext schemactx.Context, value string, from reftable.DocumentPointer) (reftable.DocumentPointer, string, bool) {
 	if strings.TrimSpace(value) != "#" {
 		return reftable.DocumentPointer{}, fmt.Sprintf(`its value is %q, and JSON Schema 2019-09 defines it only for "#"`, value), false
 	}
@@ -216,7 +217,7 @@ func unresolvedRoot(root reftable.DocumentPointer) string {
 // root, so none is in its dynamic scope and the outermost on any path is root.
 // A document whose identifiers were not read whole may hide another, which
 // must not read as none.
-func recursiveScope(loweringContext lowering.Ctx, root reftable.DocumentPointer) (string, bool) {
+func recursiveScope(loweringContext schemactx.Context, root reftable.DocumentPointer) (string, bool) {
 	declared, reached, known := loweringContext.Bindings().Table().RecursiveAnchor(root)
 	switch {
 	case !known:
@@ -236,7 +237,7 @@ func recursiveScope(loweringContext lowering.Ctx, root reftable.DocumentPointer)
 // reference is value keywords saying null alone (declaresNullAlone), which the
 // expansion reads as the nullable-inference policy's idiom or as narrowing it
 // to null (narrowsExpansionToNull).
-func nullKeywordsAlone(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+func nullKeywordsAlone(loweringContext schemactx.Context, schema *schemaast.Schema) bool {
 	return declaresNullAlone(loweringContext, schema) && !refWritten(schema) && !declaresUnion(schema) &&
 		!writesSiblingKeyword(schema, "type", "const", "enum")
 }
@@ -250,7 +251,7 @@ func nullKeywordsAlone(loweringContext lowering.Ctx, schema *statement.Schema) b
 // It counts narrowingKeywords as well as shapeKeywords, for the reason the
 // former record: an expansion takes the target whole, so a keyword it cannot
 // carry is lost whether or not it declares a shape by itself.
-func dynamicRefSiblings(schema *statement.Schema) bool {
+func dynamicRefSiblings(schema *schemaast.Schema) bool {
 	if refWritten(schema) || declaresUnion(schema) {
 		return true
 	}
@@ -264,7 +265,7 @@ func dynamicRefSiblings(schema *statement.Schema) bool {
 // another document declaring the name that reaches it, and an incomplete read
 // may hide a second, which an expansion would then rest on unverified
 // (docs/compilers/openapi.md#dynamic-ref).
-func soleAnchorSite(loweringContext lowering.Ctx, name string) (reftable.DocumentPointer, string, bool) {
+func soleAnchorSite(loweringContext schemactx.Context, name string) (reftable.DocumentPointer, string, bool) {
 	anchor := loweringContext.DynamicAnchor(name)
 	switch {
 	case anchor.Count > 1:
@@ -291,7 +292,7 @@ func soleAnchorSite(loweringContext lowering.Ctx, name string) (reftable.Documen
 // so the whole cycle is preserved.
 //
 // The loop is bounded: each turn returns or adds a position to seen.
-func dynamicChainAnswer(loweringContext lowering.Ctx, at, from reftable.DocumentPointer) (string, bool) {
+func dynamicChainAnswer(loweringContext schemactx.Context, at, from reftable.DocumentPointer) (string, bool) {
 	seen := map[reftable.DocumentPointer]bool{}
 	for cur := at; !seen[cur]; {
 		if cur == from {
@@ -313,7 +314,7 @@ func dynamicChainAnswer(loweringContext lowering.Ctx, at, from reftable.Document
 // hide an identifier, which must not read as none. A dynamic reference is
 // first resolved against its own resource's base (JSON Schema 2020-12
 // §8.2.3.2), so an anchor in another resource is not the one it names.
-func sameResource(loweringContext lowering.Ctx, from, at reftable.DocumentPointer) (string, bool) {
+func sameResource(loweringContext schemactx.Context, from, at reftable.DocumentPointer) (string, bool) {
 	table := loweringContext.Bindings().Table()
 	own, knownOwn := table.Resource(from)
 	theirs, knownTheirs := table.Resource(at)
@@ -335,8 +336,8 @@ func sameResource(loweringContext lowering.Ctx, from, at reftable.DocumentPointe
 // dynamic reference of its own expands, as dynamicTargetOf names it. Anything
 // else ends the chain: a position that lowers to a shape rather than to
 // another reference cannot extend a cycle of references.
-func dynamicHop(loweringContext lowering.Ctx, at reftable.DocumentPointer) (reftable.DocumentPointer, bool) {
-	if referenceSite, ok := loweringContext.Bindings().Table().ReferenceSiteAt(at); ok {
+func dynamicHop(loweringContext schemactx.Context, at reftable.DocumentPointer) (reftable.DocumentPointer, bool) {
+	if referenceSite, ok := loweringContext.Bindings().Table().SchemaRefAt(at); ok {
 		return referenceSite.Chain.End, referenceSite.Chain.Status == reftable.Resolved
 	}
 	schema := annotation.At(loweringContext.Statements().At(at)).Node
@@ -358,22 +359,22 @@ func dynamicHop(loweringContext lowering.Ctx, at reftable.DocumentPointer) (reft
 // position's type and must not also be preserved — that would tell a consumer
 // the compiler ignored it — and one schema is a reference site under
 // (typed.Bindings.RefKeyword) is the $ref it spells, resolved as one.
-func recordUnexpandedDynamicRef(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) annotation.KeptReports {
+func recordUnexpandedDynamicRef(loweringContext schemactx.Context, keptMap *ir.Unmodeled, schema *schemaast.Schema, pointer jsontext.Pointer) unmodeled.KeptReports {
 	ref, why, unexpanded := unexpandedDynamicRef(loweringContext, schema, pointer)
 	if !unexpanded {
 		return nil
 	}
-	kept, diags := keepSchemaKeyword(loweringContext, unmodeled, schema, ref.keyword, ir.ReasonDegradedLowering, pointer)
+	kept, diags := keepSchemaKeyword(loweringContext, keptMap, schema, ref.keyword, ir.ReasonDegradedLowering, pointer)
 	if kept {
 		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, jsonpointer.Append(pointer, ref.keyword),
 			"%s was not expanded because %s; it is kept verbatim under Unmodeled", ref.keyword, why))
 	}
-	return annotation.ReportsOf(annotation.EntryKey("", ref.keyword), diags...)
+	return unmodeled.ReportsOf(unmodeled.EntryKey("", ref.keyword), diags...)
 }
 
 // unexpandedDynamicRef returns the dynamic reference schema writes at pointer
 // that recordUnexpandedDynamicRef keeps, and why it was not expanded.
-func unexpandedDynamicRef(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (dynamicRef, string, bool) {
+func unexpandedDynamicRef(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer) (dynamicRef, string, bool) {
 	ref, written := dynamicRefOf(loweringContext, schema, pointer)
 	if !written || schema.Ref != nil && schema.Ref.Keyword == ref.keyword {
 		return dynamicRef{}, "", false
@@ -387,7 +388,7 @@ func unexpandedDynamicRef(loweringContext lowering.Ctx, schema *statement.Schema
 // dynamicExpanded reports the expansion of the dynamic reference schema writes
 // at pointer to target, at the keyword it is written as, naming the context
 // that reached it where an allOf entry is read alone (readAlone).
-func dynamicExpanded(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeID) ir.Diagnostic {
+func dynamicExpanded(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer, target ir.TypeID) ir.Diagnostic {
 	reached := readAlone(loweringContext, schema)
 	schema, pointer = dynamicRefConjunct(loweringContext, schema, pointer)
 	ref, _ := dynamicRefOf(loweringContext, schema, pointer)
@@ -403,7 +404,7 @@ func dynamicExpanded(loweringContext lowering.Ctx, schema *statement.Schema, poi
 // schema is an allOf entry also lowered as a position of its own: as the target
 // of the least $ref landing on it, or of a reference where none does; "" for
 // any other schema.
-func readAlone(loweringContext lowering.Ctx, schema *statement.Schema) string {
+func readAlone(loweringContext schemactx.Context, schema *schemaast.Schema) string {
 	at, placed := siteOf(schema)
 	if !placed || at.Pointer.Parent().LastToken() != "allOf" {
 		return ""
@@ -419,11 +420,11 @@ type referrersOfRun struct{}
 
 // firstReferrers returns, by the position each lands on, the least site of a
 // $ref the run's table holds landing there, read once a run.
-func firstReferrers(loweringContext lowering.Ctx) map[reftable.DocumentPointer]reftable.DocumentPointer {
-	return lowering.ReadOncePerRun(loweringContext, referrersOfRun{}, func() map[reftable.DocumentPointer]reftable.DocumentPointer {
+func firstReferrers(loweringContext schemactx.Context) map[reftable.DocumentPointer]reftable.DocumentPointer {
+	return schemactx.Memoize(loweringContext, referrersOfRun{}, func() map[reftable.DocumentPointer]reftable.DocumentPointer {
 		out := map[reftable.DocumentPointer]reftable.DocumentPointer{}
-		for _, entry := range loweringContext.Bindings().Table().ReferenceSites() {
-			if _, seen := out[entry.Hop.Target]; entry.Lands() && !seen {
+		for _, entry := range loweringContext.Bindings().Table().SchemaRefs() {
+			if _, seen := out[entry.Hop.Target]; entry.Resolves() && !seen {
 				out[entry.Hop.Target] = entry.Site
 			}
 		}
@@ -437,6 +438,6 @@ func firstReferrers(loweringContext lowering.Ctx) map[reftable.DocumentPointer]r
 // with no context to read the dialect by takes a $recursiveRef 2020-12 does not
 // define as dynamic too, which each errs safely on: it keeps a composition it
 // would refine, or a node it would leave the alias to.
-func declaresDynamicRef(schema *statement.Schema) bool {
+func declaresDynamicRef(schema *schemaast.Schema) bool {
 	return hasKey(schema, "$dynamicRef") || hasKey(schema, "$recursiveRef")
 }

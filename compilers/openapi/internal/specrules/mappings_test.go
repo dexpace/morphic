@@ -19,13 +19,13 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// formatFindings runs CheckFormat over doc, declaring version, within limit,
+// formatFindings runs CheckMappingSyntax over doc, declaring version, within limit,
 // each finding placed at the pointer it was read at.
 func formatFindings(t *testing.T, version, doc string, limit budget.Limit) []finding {
 	t.Helper()
 	var node yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(doc), &node))
-	diags := specrules.CheckFormat(t.Context(), &node, version, specrules.Options{
+	diags := specrules.CheckMappingSyntax(t.Context(), &node, version, specrules.Options{
 		Budget: limit,
 		Locate: func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} },
 	})
@@ -85,7 +85,7 @@ func TestCheckFormat_SaysWhatItRead(t *testing.T) {
 	t.Parallel()
 	var node yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte("a: {? [k] : 1, <<: 5}\n"), &node))
-	diags := specrules.CheckFormat(t.Context(), &node, "3.0.3", specrules.Options{})
+	diags := specrules.CheckMappingSyntax(t.Context(), &node, "3.0.3", specrules.Options{})
 	require.Len(t, diags, 2)
 	assert.Equal(t, ir.SeverityError, diags[0].Severity)
 	assert.Equal(t, "a mapping key must be a string in OpenAPI 3.0 (Format), and this one is a list; "+
@@ -117,7 +117,7 @@ func TestCheckFormat_NamesEachKind(t *testing.T) {
 	t.Parallel()
 	merge := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!merge", Value: "<<"}
 	root := &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{merge, {Kind: yaml.AliasNode}}}
-	diags := specrules.CheckFormat(t.Context(), root, "3.1.0", specrules.Options{})
+	diags := specrules.CheckMappingSyntax(t.Context(), root, "3.1.0", specrules.Options{})
 	require.Len(t, diags, 1)
 	assert.Contains(t, diags[0].Message, "names nothing")
 }
@@ -130,7 +130,7 @@ func TestCheckFormat_PlacesEachKeyAtItsOwnLine(t *testing.T) {
 	var node yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte("x-e:\n  ? [a]\n  : 1\n  ? {b: 1}\n  : 2\n"), &node))
 
-	diags := specrules.CheckFormat(t.Context(), &node, "3.1.0", specrules.Options{
+	diags := specrules.CheckMappingSyntax(t.Context(), &node, "3.1.0", specrules.Options{
 		Locate: func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} },
 	})
 
@@ -156,11 +156,11 @@ func TestCheckFormat_SpellsNoIndexPointerForMergedSequence(t *testing.T) {
 	plainDoc := parse("m: &m {k: v}\nx-e:\n  ? [bad]\n  : 1\n  list: " + list + "\n")
 
 	mergedAllocs := testing.AllocsPerRun(10, func() {
-		diags := specrules.CheckFormat(t.Context(), mergedDoc, "3.1.0", specrules.Options{})
+		diags := specrules.CheckMappingSyntax(t.Context(), mergedDoc, "3.1.0", specrules.Options{})
 		require.Len(t, diags, 1)
 	})
 	plainAllocs := testing.AllocsPerRun(10, func() {
-		diags := specrules.CheckFormat(t.Context(), plainDoc, "3.1.0", specrules.Options{})
+		diags := specrules.CheckMappingSyntax(t.Context(), plainDoc, "3.1.0", specrules.Options{})
 		require.Len(t, diags, 1)
 	})
 	assert.GreaterOrEqual(t, plainAllocs-mergedAllocs, float64(items),

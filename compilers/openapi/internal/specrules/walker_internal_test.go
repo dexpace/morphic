@@ -86,7 +86,7 @@ func TestCheck_ASharedRootTellsEveryAcceptance(t *testing.T) {
 	} {
 		var got []string
 		NewChecker().Check(t.Context(), &doc, "3.1.0", Options{Start: Parameter, Shared: shared,
-			Judged: func(node *yaml.Node, refused bool) {
+			OnValueValidated: func(node *yaml.Node, refused bool) {
 				answer, text := "accepted", node.Value
 				if refused {
 					answer = "refused"

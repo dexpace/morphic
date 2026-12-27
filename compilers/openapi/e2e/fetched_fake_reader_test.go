@@ -35,7 +35,7 @@ type fetchedRead struct {
 
 // fetchedReader is a DocumentReader that serves URLs from a map, as a
 // network would, with no network: it fails a request whose Reach is stated
-// and lies below a document's space with a compilers.AddressSpaceError
+// and lies below a document's space with a compilers.DisallowedAddressError
 // naming that space, as the engine's reader does, and
 // records every request it serves and every one it refuses. This file is the
 // one place the test reader meets the reader contract.
@@ -44,7 +44,7 @@ type fetchedReader struct {
 	// slow makes a location answer after the delay, to bias which of two
 	// reads a compile sees first.
 	slow map[string]time.Duration
-	// unhookable fails every bounded read with compilers.ErrUnboundedRead, as
+	// unhookable fails every bounded read with compilers.ErrUnverifiableAddressSpace, as
 	// a reader whose transport cannot be hooked does.
 	unhookable bool
 
@@ -65,25 +65,25 @@ func (f *fetchedReader) ReadDocument(ctx context.Context, req compilers.Document
 	doc, ok := f.docs[req.Location]
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	read := fetchedRead{location: req.Location, reach: req.Reach}
+	read := fetchedRead{location: req.Location, reach: req.MaxAddressSpace}
 	switch {
 	case !ok:
 		return compilers.DocumentRead{}, fmt.Errorf("no such document %s", req.Location)
-	case req.Reach != compilers.SpaceUnstated && (f.unhookable || doc.proxied && doc.space == compilers.SpaceUnstated):
+	case req.MaxAddressSpace != compilers.AddressSpaceUnspecified && (f.unhookable || doc.proxied && doc.space == compilers.AddressSpaceUnspecified):
 		f.refused = append(f.refused, read)
-		return compilers.DocumentRead{}, compilers.ErrUnboundedRead
-	case req.Reach != compilers.SpaceUnstated && doc.space > req.Reach:
+		return compilers.DocumentRead{}, compilers.ErrUnverifiableAddressSpace
+	case req.MaxAddressSpace != compilers.AddressSpaceUnspecified && doc.space > req.MaxAddressSpace:
 		f.refused = append(f.refused, read)
-		return compilers.DocumentRead{}, &compilers.AddressSpaceError{Address: req.Location, Space: doc.space}
+		return compilers.DocumentRead{}, &compilers.DisallowedAddressError{Address: req.Location, Space: doc.space}
 	}
 	f.served = append(f.served, read)
 	switch {
 	case !doc.proxied:
-		return compilers.DocumentRead{Data: []byte(doc.data), Space: doc.space}, nil
-	case req.Reach == compilers.SpaceUnstated:
+		return compilers.DocumentRead{Data: []byte(doc.data), AddressSpace: doc.space}, nil
+	case req.MaxAddressSpace == compilers.AddressSpaceUnspecified:
 		return compilers.DocumentRead{Data: []byte(doc.data)}, nil
 	}
-	return compilers.DocumentRead{Data: []byte(doc.data), Bound: doc.space}, nil
+	return compilers.DocumentRead{Data: []byte(doc.data), MaxDialedSpace: doc.space}, nil
 }
 
 // servedAt returns the reaches the reader served location at, in order.

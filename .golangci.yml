@@ -159,14 +159,14 @@ linters:
         # (docs/compilers/openapi.md#references), so the parser library's
         # reference wrapper holds no resolution: what its resolution accessors
         # return is nothing, or an inline entry's own object, which
-        # componentlookup.Object answers through the bindings' table, a $ref a `<<`
+        # refmodel.ResolveObject answers through the bindings' table, a $ref a `<<`
         # merges in among what it reads as one. They are refused outside tests,
-        # which an exclusion below excuses. componentlookup reads them through a
+        # which an exclusion below excuses. refmodel reads them through a
         # type parameter, which is not matched, as its receiver's static type is
         # the parameter; the plants show that miss.
         - pattern: ^openapi\.Reference\.(GetObject|GetResolvedObject|MustGetObject|GetObjectAny|GetReferenceResolutionInfo|IsResolved)$
           pkg: ^github\.com/speakeasy-api/openapi/openapi$
-          msg: read what a reference stands for through componentlookup.Object, which asks the bindings
+          msg: read what a reference stands for through refmodel.ResolveObject, which asks the bindings
         # The library's AppendToken makes one to three allocations per token
         # (two or three past 32 bytes), where jsonpointer.Append makes one for
         # any number of tokens, so the OpenAPI compiler appends every token
@@ -369,7 +369,7 @@ linters:
       # contextReader is the io.Reader a YAML parse reads its bytes through,
       # and Read takes no context, so the context the parse runs under is held
       # for the reads that one decode makes.
-      - path: compilers/openapi/internal/doctree/stream\.go
+      - path: compilers/openapi/internal/sourceparse/stream\.go
         linters:
           - containedctx
         source: ^\s*ctx\s+context\.Context$

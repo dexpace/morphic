@@ -120,11 +120,11 @@ func TestLoad_ASchemaChainIsReadToTheDocumentBudget(t *testing.T) {
 	got, _ := loadExternal(t, t.TempDir(), schemaRoot(srv.URL+"/0.yaml#/x"), Options{MaxExternalDocuments: budget.AtMost(5)})
 
 	assert.Equal(t, int32(5), requests.Load(), "exactly the budget is read")
-	entry, ok := got.Bindings.Table().ReferenceSiteAt(reftable.DocumentPointer{Pointer: "/components/schemas/A"})
+	entry, ok := got.Bindings.Table().SchemaRefAt(reftable.DocumentPointer{Pointer: "/components/schemas/A"})
 	require.True(t, ok)
 	assert.Equal(t, reftable.Resolved, entry.Hop.Status, "the first document is read")
 	assert.Equal(t, reftable.Unresolved, entry.Chain.Status, "the chain is not followed past the budget")
-	assert.Equal(t, 5, got.Bindings.Table().Documents()-1, "the five documents read, besides the source")
+	assert.Equal(t, 5, got.Bindings.Table().DocumentCount()-1, "the five documents read, besides the source")
 }
 
 // TestLoad_AChainWithinTheDocumentBudgetIsUnchanged pins both sides of the

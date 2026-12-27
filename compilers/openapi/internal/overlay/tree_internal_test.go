@@ -10,14 +10,14 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	"github.com/dexpace/morphic/compilers/openapi/internal/doctree"
+	"github.com/dexpace/morphic/compilers/openapi/internal/sourceparse"
 )
 
 // docOf reads ov as the compile reads an overlay document, into the tree Apply
 // is handed.
 func docOf(t testing.TB, ov string) *yaml.Node {
 	t.Helper()
-	doc, err := doctree.Read(t.Context(), []byte(ov), budget.Unbounded())
+	doc, err := sourceparse.Read(t.Context(), []byte(ov), budget.Unbounded())
 	require.NoError(t, err)
 	return doc.Root
 }

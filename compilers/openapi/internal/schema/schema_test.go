@@ -19,9 +19,9 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -96,7 +96,7 @@ func TestSchemaRef_BooleanAndUntypedShapes(t *testing.T) {
 func TestSchemaRef_EmptyEitherIsAny(t *testing.T) {
 	t.Parallel()
 	lowerer := schema.NewRawLowerer(&soa.OpenAPI{})
-	ref, diags := schema.Ref(lowerer.Ctx, lowerer.Types, schema.TopLevelDepth, schema.Standalone(openapitest.EmptyEitherSchema()), "/p")
+	ref, diags := schema.LowerTypeRef(lowerer.Ctx, lowerer.Types, schema.TopLevelDepth, schema.Standalone(openapitest.EmptyEitherSchema()), "/p")
 	assert.Equal(t, ir.TypeID("type/primitive/any"), ref.Target)
 	assert.Empty(t, diags, "an empty either lowers to any without complaint")
 }
@@ -777,7 +777,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 		lowerer, _ := schema.LoweredFor(t, openapitest.ComponentSpec("    A:\n      allOf:\n"+
 			"        - {type: object, properties: {p: null}}\n"+
 			"        - {type: object, properties: {p: {type: string, enum: [a, b]}}}\n"))
-		lowerer.Ctx.Limits = lowering.Limits{MaxEnumMembers: budget.AtMost(1)}
+		lowerer.Ctx.Limits = schemactx.Limits{MaxEnumMembers: budget.AtMost(1)}
 		diags := schema.LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas())
 
 		model := asKind[*ir.Model](t, typeByName(lowerer.Document(t), "A"))
@@ -931,7 +931,7 @@ func TestUntypedKinds_ACycleBesideADeclaredObjectIsThatObject(t *testing.T) {
 	spec := openapitest.ComponentSpecVer("3.1.0",
 		"    A: {oneOf: [{$ref: '#/components/schemas/A'}], anyOf: [{type: object}], properties: {a: {type: string}}}\n")
 	for _, off := range []bool{false, true} {
-		doc, diags := schema.LowerSpecWith(t, spec, lowering.Policy{KindInference: lowering.KindInference{Disabled: off}})
+		doc, diags := schema.LowerSpecWith(t, spec, schemactx.Policy{KindInference: schemactx.KindInference{Disabled: off}})
 		openapitest.RequireNoErrorDiags(t, diags)
 		typeDef := typeByName(doc, "A")
 		union, ok := typeDef.(*ir.Union)
@@ -941,6 +941,6 @@ func TestUntypedKinds_ACycleBesideADeclaredObjectIsThatObject(t *testing.T) {
 		assert.Equal(t, ir.KindModel, variant.Kind(), "off %v", off)
 		assert.Empty(t, variant.Common().Provenance.Inferred, "off %v: the object is declared, not inferred", off)
 		assert.Contains(t, union.Unmodeled, "openapi:anyOf", "off %v: the anyOf kept once, on the Union", off)
-		assert.NotEqual(t, lowering.KindInferenceHeuristic, typeDef.Common().Provenance.Inferred, "off %v", off)
+		assert.NotEqual(t, schemactx.KindInferenceHeuristic, typeDef.Common().Provenance.Inferred, "off %v", off)
 	}
 }

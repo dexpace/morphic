@@ -74,7 +74,7 @@ func TestCompile_AFindingOnANodeAliasesShareIsPlacedAtItsLeastPointer(t *testing
 
 			_, diags := compileText(t, "spec.yaml", spec, openapi.Options{})
 
-			found := codedPointers(diags, typeMismatch, diag.Validation+"/validation-allowed-values")
+			found := codedPointers(diags, typeMismatch, diag.Validation+"/allowed-values")
 			require.Len(t, found, 2, "%+v", diags)
 			for _, pointer := range found {
 				assert.Equal(t, want, pointer)
@@ -93,7 +93,7 @@ func TestCompile_AMountThatIsAPrefixOfAnotherIsPlacedFirst(t *testing.T) {
 
 	_, diags := compileText(t, "spec.yaml", spec, openapi.Options{})
 
-	found := codedPointers(diags, typeMismatch, diag.Validation+"/validation-allowed-values")
+	found := codedPointers(diags, typeMismatch, diag.Validation+"/allowed-values")
 	require.Len(t, found, 2, "%+v", diags)
 	for _, pointer := range found {
 		assert.Equal(t, "/components/schemas/S/properties/p/type", pointer)
@@ -112,7 +112,7 @@ func TestCompile_ANodeInsideTwoMountsIsPlacedByTheirTokens(t *testing.T) {
 
 	_, diags := compileText(t, "spec.yaml", spec, openapi.Options{})
 
-	found := codedPointers(diags, typeMismatch, diag.Validation+"/validation-allowed-values")
+	found := codedPointers(diags, typeMismatch, diag.Validation+"/allowed-values")
 	require.Len(t, found, 2, "%+v", diags)
 	for _, pointer := range found {
 		assert.Equal(t, "/components/schemas/A/properties/x/properties/p/type", pointer)
@@ -244,7 +244,7 @@ func TestCompile_AnInnerSharedNodeIsPlacedAtItsLeastPointerInEveryDeclarationOrd
 
 			_, diags := compileText(t, "spec.yaml", innerAnchors(order), openapi.Options{})
 
-			found := codedPointers(diags, typeMismatch, diag.Validation+"/validation-allowed-values")
+			found := codedPointers(diags, typeMismatch, diag.Validation+"/allowed-values")
 			require.NotEmpty(t, found, "%+v", diags)
 			for _, pointer := range found {
 				assert.Equal(t, "/components/schemas/A/type", pointer, "order %v", order)

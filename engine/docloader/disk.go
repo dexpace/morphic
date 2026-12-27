@@ -70,8 +70,8 @@ func (d Default) ReadDocument(ctx context.Context, req compilers.DocumentRequest
 	}
 	var data []byte
 	switch {
-	case req.Within != "":
-		data, err = readWithin(ctx, req.Within, loc.path, req.Limit)
+	case req.RootDir != "":
+		data, err = readWithin(ctx, req.RootDir, loc.path, req.Limit)
 	default:
 		data, err = readFile(ctx, osFiles{}, loc.path, req.Limit)
 	}
@@ -83,9 +83,9 @@ func (d Default) ReadDocument(ctx context.Context, req compilers.DocumentRequest
 
 // fetch reads the document at the http(s) URL u, failing on any status but a
 // success, through a client judging each address the read dials against
-// req.Reach (guardedClient), and states the space the answer came from.
+// req.MaxAddressSpace (guardedClient), and states the space the answer came from.
 func (d Default) fetch(ctx context.Context, u string, req compilers.DocumentRequest) (compilers.DocumentRead, error) {
-	client, guard, err := guardedClient(d.client(), req.Reach, d.classifier(), cmp.Or(d.resolver, net.DefaultResolver))
+	client, guard, err := guardedClient(d.client(), req.MaxAddressSpace, d.classifier(), cmp.Or(d.resolver, net.DefaultResolver))
 	if err != nil {
 		return compilers.DocumentRead{}, fmt.Errorf("%s: %w", u, err)
 	}
@@ -109,7 +109,7 @@ func (d Default) fetch(ctx context.Context, u string, req compilers.DocumentRequ
 	}
 	read := compilers.DocumentRead{Data: data}
 	if guard != nil {
-		read.Space, read.Bound = guard.stated()
+		read.AddressSpace, read.MaxDialedSpace = guard.stated()
 	}
 	return read, nil
 }
@@ -151,7 +151,7 @@ func readWithin(ctx context.Context, within, path string, limit int) ([]byte, er
 // resolveWithin returns the directory to open within at and path relative to
 // it, both with every symbolic link resolved, so the open names the file a
 // link leads to rather than following the link. A path outside within, as
-// written or once its links are followed, is refused with ErrOutsideWithin. A
+// written or once its links are followed, is refused with ErrOutsideRootDir. A
 // path whose links do not resolve, a missing file among them, is placed as
 // written and left for the open to report. The two are put alike first, since
 // a relative path's links resolve only below a working directory that may

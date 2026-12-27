@@ -7,10 +7,10 @@ import (
 	"encoding/json/jsontext"
 	"slices"
 
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -18,12 +18,12 @@ import (
 // pointer, refines (docs/compilers/openapi.md#allof-refinement): an inline
 // entry's node sits at pointer for the whole conjunction, its children and
 // reports where they are written.
-func lowerPrincipal(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, refined refinement,
+func lowerPrincipal(loweringContext schemactx.Context, types *compilerkit.TypeInterner, depth int, schema *schemaast.Schema, pointer jsontext.Pointer, refined refinement,
 ) (builtPosition, []ir.Diagnostic) {
 	entry := refined.principal
 	resolvePassedOverRefs(loweringContext, types, refined.comp.entries, entry)
 	if entry.schema.Ref != nil {
-		ref, diags := schemaRefHomed(loweringContext, types, depth, entry.schema, entry.pointer, annotation.HomeOwnNode)
+		ref, diags := schemaRefHomed(loweringContext, types, depth, entry.schema, entry.pointer, annotation.OwnerTypeNode)
 		return builtPosition{id: ref.Target}, diags
 	}
 	placement := nodePlacement{position: schema, positionPointer: pointer, homes: boundsHeldAt(loweringContext, schema, pointer), flatSpellingType: refined.besideRef.flatSpellingTypeOf(entry.schema.Schema)}
@@ -42,7 +42,7 @@ func lowerPrincipal(loweringContext lowering.Ctx, types *compile.Types, depth in
 
 // resolvePassedOverRefs resolves each $ref of entries but principal: nothing
 // else may lower what a $ref the principal was chosen over names.
-func resolvePassedOverRefs(loweringContext lowering.Ctx, types *compile.Types, entries []allOfEntry, principal *allOfEntry) {
+func resolvePassedOverRefs(loweringContext schemactx.Context, types *compilerkit.TypeInterner, entries []allOfEntry, principal *allOfEntry) {
 	for _, entry := range entries {
 		if entry.schema.Ref != nil && (principal == nil || principal.pointer != entry.pointer || principal.schema != entry.schema) {
 			resolveSchemaRef(loweringContext, types, entry.schema)
@@ -54,7 +54,7 @@ func resolvePassedOverRefs(loweringContext lowering.Ctx, types *compile.Types, e
 // lowered to, for the reports of what it keeps and of conjuncts sharing no
 // value: a use of a conjunct for a $ref principal, and for an inline one what
 // it lowers to written alone.
-func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, subject string, principal *allOfEntry, positionNode ir.TypeDef,
+func refinedShape(loweringContext schemactx.Context, schema *schemaast.Schema, subject string, principal *allOfEntry, positionNode ir.TypeDef,
 	named string,
 ) string {
 	_, isNullIntersection := decisionOf(loweringContext, schema).(refinedNullIntersectionDecision)
@@ -98,7 +98,7 @@ const primitiveKinds = kindString | kindNumber | kindBoolean
 // one order whatever the order written. It returns none, the top type, for
 // kinds holding an object or an array, or inferred, unless a bound cut named
 // them.
-func undecidedTypes(loweringContext lowering.Ctx, schema *statement.Schema) []statement.JSONSchemaTypeName {
+func undecidedTypes(loweringContext schemactx.Context, schema *schemaast.Schema) []schemaast.JSONSchemaTypeName {
 	decision := decisionOf(loweringContext, schema)
 	// A principal the keywords beside the allOf are chooses no entry, so the
 	// types are read here as where none is chosen.
@@ -113,25 +113,25 @@ func undecidedTypes(loweringContext lowering.Ctx, schema *statement.Schema) []st
 	if kinds == 0 || !named && (kinds&^primitiveKinds != 0 || inferred) {
 		return nil
 	}
-	var out []statement.JSONSchemaTypeName
+	var out []schemaast.JSONSchemaTypeName
 	if kinds&kindObject != 0 {
-		out = append(out, statement.KindObject)
+		out = append(out, schemaast.KindObject)
 	}
 	if kinds&kindArray != 0 {
-		out = append(out, statement.KindArray)
+		out = append(out, schemaast.KindArray)
 	}
 	if kinds&kindString != 0 {
-		out = append(out, statement.KindString)
+		out = append(out, schemaast.KindString)
 	}
 	switch kinds & kindNumber {
 	case 0:
 	case kindInteger:
-		out = append(out, statement.KindInteger)
+		out = append(out, schemaast.KindInteger)
 	default:
-		out = append(out, statement.KindNumber)
+		out = append(out, schemaast.KindNumber)
 	}
 	if kinds&kindBoolean != 0 {
-		out = append(out, statement.KindBoolean)
+		out = append(out, schemaast.KindBoolean)
 	}
 	return out
 }

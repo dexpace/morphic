@@ -20,7 +20,7 @@ func TestLimit_ZeroIsUnbounded(t *testing.T) {
 	most, bounded := budget.Limit{}.Max()
 	assert.False(t, bounded)
 	assert.Zero(t, most)
-	assert.True(t, budget.Limit{}.Admits(math.MaxInt))
+	assert.True(t, budget.Limit{}.Allows(math.MaxInt))
 }
 
 // TestFromOption_ReadsThePublicSpelling pins the convention openapi.Limits
@@ -51,8 +51,8 @@ func TestFromOption_ReadsThePublicSpelling(t *testing.T) {
 func TestAtMost_ANegativeBoundAdmitsNothing(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, budget.AtMost(0), budget.AtMost(-1))
-	assert.True(t, budget.AtMost(-1).Admits(0))
-	assert.False(t, budget.AtMost(-1).Admits(1))
+	assert.True(t, budget.AtMost(-1).Allows(0))
+	assert.False(t, budget.AtMost(-1).Allows(1))
 }
 
 // TestLimit_ReadsItsBound pins each reading of a bounded and an unbounded
@@ -79,12 +79,12 @@ func TestLimit_ReadsItsBound(t *testing.T) {
 			most, bounded := tc.limit.Max()
 			assert.Equal(t, tc.most, most)
 			assert.Equal(t, tc.bounded, bounded)
-			assert.True(t, tc.limit.Admits(tc.admitted))
+			assert.True(t, tc.limit.Allows(tc.admitted))
 			if tc.refused >= 0 {
-				assert.False(t, tc.limit.Admits(tc.refused))
+				assert.False(t, tc.limit.Allows(tc.refused))
 			}
 			assert.Equal(t, tc.cap, tc.limit.Cap())
-			assert.Equal(t, tc.past, tc.limit.Past(), "the count past the bound, held at math.MaxInt")
+			assert.Equal(t, tc.past, tc.limit.ExceedThreshold(), "the count past the bound, held at math.MaxInt")
 		})
 	}
 }
@@ -107,7 +107,7 @@ func TestLimit_PlusHoldsTheSum(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, tc.l.Plus(tc.o))
+			assert.Equal(t, tc.want, tc.l.Add(tc.o))
 		})
 	}
 }

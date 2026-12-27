@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 )
 
@@ -51,7 +51,7 @@ paths:
 	const usePtr = jsontext.Pointer("/paths/~1b")
 
 	within := testing.AllocsPerRun(20, func() {
-		componentlookup.ObjectAt[soa.PathItem](lowerer.ctx.RefScope(), rp, reftable.DocumentPointer{Pointer: usePtr})
+		refmodel.ResolveObjectAt[soa.PathItem](lowerer.ctx.RefScope(), rp, reftable.DocumentPointer{Pointer: usePtr})
 		_ = lowerer.ctx.Siblings()
 	})
 	layers := testing.AllocsPerRun(20, func() { pathItemLayers(lowerer.ctx, rp, usePtr) })

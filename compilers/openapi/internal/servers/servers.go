@@ -10,12 +10,13 @@ import (
 
 	soa "github.com/speakeasy-api/openapi/openapi"
 
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -43,25 +44,25 @@ func NewRegistry() *Registry {
 	return &Registry{byID: map[ir.ServerID]ir.Server{}}
 }
 
-// Reopen returns a Registry holding a copy of held, the servers an earlier
+// CloneRegistry returns a Registry holding a copy of held, the servers an earlier
 // Registry returned, so a lowering after it registers beside them and never
 // into the caller's map.
-func Reopen(held map[ir.ServerID]ir.Server) *Registry {
+func CloneRegistry(held map[ir.ServerID]ir.Server) *Registry {
 	byID := make(map[ir.ServerID]ir.Server, len(held))
 	maps.Copy(byID, held)
 	return &Registry{byID: byID}
 }
 
-// Root registers the document's own servers and returns their IDs in source
+// LowerRootServers registers the document's own servers and returns their IDs in source
 // order: the servers its service is sent to. A document whose servers field is
 // absent or empty is served at "/", which OpenAPI supplies in its place and
 // which is minted at ids.DefaultServer with no pointer, since nothing in the
 // source writes it (GitHub #672).
-func (r *Registry) Root(serviceContext service.Ctx) ([]ir.ServerID, []ir.Diagnostic) {
+func (r *Registry) LowerRootServers(serviceContext servicectx.Context) ([]ir.ServerID, []ir.Diagnostic) {
 	// The field, not GetServers, which puts in a "/" server in place of an
 	// empty list: the default below is minted as no declaration.
 	if declared := serviceContext.Doc.Servers; len(declared) > 0 {
-		return r.Declared(serviceContext, declared, "")
+		return r.LowerServers(serviceContext, declared, "")
 	}
 	id := ids.DefaultServer()
 	r.byID[id] = ir.Server{
@@ -73,7 +74,7 @@ func (r *Registry) Root(serviceContext service.Ctx) ([]ir.ServerID, []ir.Diagnos
 	return []ir.ServerID{id}, nil
 }
 
-// Declared registers the servers list the object at owner declares and returns
+// LowerServers registers the servers list the object at owner declares and returns
 // their IDs in source order, or nil when it lowers none. serviceContext is the
 // context of the document that declares the list, so each server's ID and
 // provenance name its own position there, whichever mount reached it.
@@ -82,7 +83,7 @@ func (r *Registry) Root(serviceContext service.Ctx) ([]ir.ServerID, []ir.Diagnos
 // index it occupies, so the next entry's ID is still its own position. An empty
 // list declares nothing, as an absent one does, and so overrides nothing above
 // it (docs/compilers/openapi.md#path-item-servers).
-func (r *Registry) Declared(serviceContext service.Ctx, list []*soa.Server, owner jsontext.Pointer) ([]ir.ServerID, []ir.Diagnostic) {
+func (r *Registry) LowerServers(serviceContext servicectx.Context, list []*soa.Server, owner jsontext.Pointer) ([]ir.ServerID, []ir.Diagnostic) {
 	if len(list) == 0 {
 		return nil, nil
 	}
@@ -92,7 +93,7 @@ func (r *Registry) Declared(serviceContext service.Ctx, list []*soa.Server, owne
 		if s == nil {
 			continue
 		}
-		id, serverDiags := r.At(serviceContext, s, jsonpointer.Append(owner, "servers", strconv.Itoa(i)))
+		id, serverDiags := r.LowerServer(serviceContext, s, jsonpointer.Append(owner, "servers", strconv.Itoa(i)))
 		out = append(out, id)
 		diags = append(diags, serverDiags...)
 	}
@@ -102,11 +103,11 @@ func (r *Registry) Declared(serviceContext service.Ctx, list []*soa.Server, owne
 	return out, diags
 }
 
-// At registers the server s declared at at and returns its ID, lowering it the
+// LowerServer registers the server s declared at at and returns its ID, lowering it the
 // first time any mount reaches it. serviceContext is the context of the
-// document declaring it, as for Declared. A Link Object's server is one no list
+// document declaring it, as for LowerServers. A Link Object's server is one no list
 // holds.
-func (r *Registry) At(serviceContext service.Ctx, s *soa.Server, at jsontext.Pointer) (ir.ServerID, []ir.Diagnostic) {
+func (r *Registry) LowerServer(serviceContext servicectx.Context, s *soa.Server, at jsontext.Pointer) (ir.ServerID, []ir.Diagnostic) {
 	id := serviceContext.IDs().Server(at)
 	if _, held := r.byID[id]; held {
 		return id, nil
@@ -127,7 +128,7 @@ func (r *Registry) Servers() map[ir.ServerID]ir.Server {
 
 // lowerServer lowers one server declared at sptr as id, keeping its x-* and
 // undeclared keys on the ir.Server itself.
-func lowerServer(serviceContext service.Ctx, s *soa.Server, id ir.ServerID, sptr jsontext.Pointer) (ir.Server, []ir.Diagnostic) {
+func lowerServer(serviceContext servicectx.Context, s *soa.Server, id ir.ServerID, sptr jsontext.Pointer) (ir.Server, []ir.Diagnostic) {
 	vars, diags := serverVariables(serviceContext, s, sptr)
 	ext, extDiags := annotation.ExtensionsFrom(s.GetExtensions(), serviceContext.Place(), sptr)
 	diags = append(diags, extDiags...)
@@ -140,7 +141,7 @@ func lowerServer(serviceContext service.Ctx, s *soa.Server, id ir.ServerID, sptr
 		Unmodeled:   ext,
 		Provenance:  serviceContext.Place().At(sptr),
 	}
-	diags = append(diags, annotation.UnknownKeysIn(&out.Unmodeled, s, serviceContext.Place(), sptr)...)
+	diags = append(diags, unmodeled.UnknownKeysIn(&out.Unmodeled, s, serviceContext.Place(), sptr)...)
 	if s.GetName() != "" {
 		return out, diags
 	}
@@ -167,14 +168,14 @@ func serverName(s *soa.Server) ir.Naming {
 		return ir.NamingFor(name)
 	}
 	if words := ir.CanonicalWords(s.GetURL()); words != "" {
-		return compile.NamingHint(words)
+		return compilerkit.NamingHint(words)
 	}
-	return compile.NamingHint(unnamedServerHint)
+	return compilerkit.NamingHint(unnamedServerHint)
 }
 
 // serverVariables lowers a server's URL template variables in source order, or
 // nil when it declares none.
-func serverVariables(serviceContext service.Ctx, s *soa.Server, sptr jsontext.Pointer) ([]ir.ServerVariable, []ir.Diagnostic) {
+func serverVariables(serviceContext servicectx.Context, s *soa.Server, sptr jsontext.Pointer) ([]ir.ServerVariable, []ir.Diagnostic) {
 	vars := s.GetVariables()
 	if vars == nil || vars.Len() == 0 {
 		return nil, nil
@@ -197,7 +198,7 @@ func serverVariables(serviceContext service.Ctx, s *soa.Server, sptr jsontext.Po
 			Docs:      ir.Docs{Description: v.GetDescription()},
 			Unmodeled: ext,
 		}
-		diags = append(diags, annotation.UnknownKeysIn(&one.Unmodeled, v, serviceContext.Place(), vptr)...)
+		diags = append(diags, unmodeled.UnknownKeysIn(&one.Unmodeled, v, serviceContext.Place(), vptr)...)
 		out = append(out, one)
 	}
 	return out, diags

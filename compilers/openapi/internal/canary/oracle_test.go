@@ -45,9 +45,9 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/internal/exectest"
 	"github.com/dexpace/morphic/internal/harness/openapicases"
 )
@@ -208,7 +208,7 @@ func binderAnswers(t *testing.T, spec string) (map[jsontext.Pointer]string, bool
 	if !ok {
 		return nil, false
 	}
-	view := nodeview.New()
+	view := yamltree.New()
 	nodeAt := func(at reftable.DocumentPointer) *yaml.Node {
 		path, found := view.DocumentPath(table.Document(at.Doc).Root, at.Pointer)
 		if !found {
@@ -229,12 +229,12 @@ func binderAnswers(t *testing.T, spec string) (map[jsontext.Pointer]string, bool
 // table reads as the $ref it spells is no $ref the library reads.
 func sourceChains(table *reftable.ReferenceTargetTable) map[jsontext.Pointer]reftable.Chain {
 	out := map[jsontext.Pointer]reftable.Chain{}
-	for _, referenceSite := range table.ReferenceSites() {
+	for _, referenceSite := range table.SchemaRefs() {
 		if referenceSite.Site.Doc == reftable.Source && referenceSite.Keyword == "$ref" {
 			out[referenceSite.Site.Pointer] = referenceSite.Chain
 		}
 	}
-	for _, reference := range table.References() {
+	for _, reference := range table.ObjectRefs() {
 		if _, seen := out[reference.Site.Pointer]; reference.Site.Doc == reftable.Source && !seen {
 			out[reference.Site.Pointer] = reference.Chain
 		}
@@ -289,7 +289,7 @@ func chainAnswer(chain reftable.Chain, nodeAt func(reftable.DocumentPointer) *ya
 // nodeAnswer is "resolved L:C", the line and column node is written at, an
 // alias read as its anchor's node.
 func nodeAnswer(node *yaml.Node) string {
-	if node = nodeview.Deref(node); node == nil {
+	if node = yamltree.Deref(node); node == nil {
 		return answerUnresolved
 	}
 	return fmt.Sprintf("resolved %d:%d", node.Line, node.Column)
@@ -352,7 +352,7 @@ func walkSites(ctx context.Context, doc *soa.OpenAPI) ([]jsontext.Pointer, map[j
 	for item := range soa.Walk(ctx, doc) {
 		// Match returns only what its matcher does, and this one never fails.
 		_ = item.Match(soa.Matcher{Any: func(model any) error {
-			pointer := typed.PositionOf(reftable.DocumentPointer{}, item.Location).Pointer
+			pointer := refmodel.PositionOf(reftable.DocumentPointer{}, item.Location).Pointer
 			w, ok := model.(interface{ IsReference() bool })
 			if _, seen := at[pointer]; ok && w.IsReference() && !seen {
 				sites, at[pointer] = append(sites, pointer), model

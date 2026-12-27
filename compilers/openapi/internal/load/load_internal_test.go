@@ -63,7 +63,7 @@ func parseSpec(t *testing.T, spec string) *soa.OpenAPI {
 
 // TestUnmarshal_RecoversParserPanic pins the no-panics-escape invariant: the
 // third-party parser faults on a whitespace-only document, and unmarshal must
-// convert that panic into an ErrParse error instead of letting it escape.
+// convert that panic into an ErrParserPanic error instead of letting it escape.
 //
 // The decode ahead of it succeeds — whitespace is well-formed YAML — so this
 // still lands in unmarshal rather than being caught a step earlier.
@@ -74,12 +74,12 @@ func TestUnmarshal_RecoversParserPanic(t *testing.T) {
 
 	doc, err := unmarshal(t.Context(), []byte(" "), root)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, ErrParse)
+	assert.ErrorIs(t, err, ErrParserPanic)
 	assert.Nil(t, doc)
 }
 
 // TestBuildRecovered_QuotesAPanicOnOneBoundedLine pins that a fault in the
-// parser's build reaches the ErrParse error as diag.Catch quotes it, whatever it
+// parser's build reaches the ErrParserPanic error as diag.Catch quotes it, whatever it
 // panicked with: the compiler reports the error as a diagnostic, rendered one
 // per line.
 func TestBuildRecovered_QuotesAPanicOnOneBoundedLine(t *testing.T) {
@@ -88,16 +88,16 @@ func TestBuildRecovered_QuotesAPanicOnOneBoundedLine(t *testing.T) {
 
 	doc, err := buildRecovered(func() (*soa.OpenAPI, error) { panic(huge) })
 
-	require.ErrorIs(t, err, ErrParse)
+	require.ErrorIs(t, err, ErrParserPanic)
 	assert.Nil(t, doc)
-	assert.Equal(t, "parser panicked ("+diag.OneLine(errors.New(huge))+"): "+ErrParse.Error(), err.Error())
+	assert.Equal(t, "parser panicked ("+diag.OneLine(errors.New(huge))+"): "+ErrParserPanic.Error(), err.Error())
 	assert.NotContains(t, err.Error(), "\n")
 	assert.Less(t, len(err.Error()), len(huge)/4, "the bound cut the value")
 }
 
 // TestBuildRecovered_ReturnsWhatTheBuildReturned pins the barrier as a
 // pass-through for a build that returns: its document, or its error, which is
-// not ErrParse.
+// not ErrParserPanic.
 func TestBuildRecovered_ReturnsWhatTheBuildReturned(t *testing.T) {
 	t.Parallel()
 	want := &soa.OpenAPI{}
@@ -109,7 +109,7 @@ func TestBuildRecovered_ReturnsWhatTheBuildReturned(t *testing.T) {
 
 	doc, err = buildRecovered(func() (*soa.OpenAPI, error) { return nil, refused })
 	require.ErrorIs(t, err, refused)
-	assert.NotErrorIs(t, err, ErrParse, "an error the parser returned is not a fault")
+	assert.NotErrorIs(t, err, ErrParserPanic, "an error the parser returned is not a fault")
 	assert.Nil(t, doc)
 }
 

@@ -79,13 +79,13 @@ func TestLayered_EachRequestIsJudgedByTheReaderServingIt(t *testing.T) {
 		wantIs    error
 		wantUnder bool
 	}{
-		{name: "a held document inside", req: compilers.DocumentRequest{Location: "specs/a.yaml", Within: "specs"},
+		{name: "a held document inside", req: compilers.DocumentRequest{Location: "specs/a.yaml", RootDir: "specs"},
 			want: "alpha"},
-		{name: "a held document outside", req: compilers.DocumentRequest{Location: "specs/a.yaml", Within: "other"},
-			wantIs: compilers.ErrOutsideWithin},
+		{name: "a held document outside", req: compilers.DocumentRequest{Location: "specs/a.yaml", RootDir: "other"},
+			wantIs: compilers.ErrOutsideRootDir},
 		{name: "a held document past the limit", req: compilers.DocumentRequest{Location: "specs/a.yaml", Limit: 2},
 			wantIs: compilers.ErrDocumentTooLarge},
-		{name: "another document outside", req: compilers.DocumentRequest{Location: "other/b.yaml", Within: "specs"},
+		{name: "another document outside", req: compilers.DocumentRequest{Location: "other/b.yaml", RootDir: "specs"},
 			want: "under", wantUnder: true},
 		{name: "another document past the limit", req: compilers.DocumentRequest{Location: "other/b.yaml", Limit: 2},
 			want: "under", wantUnder: true},

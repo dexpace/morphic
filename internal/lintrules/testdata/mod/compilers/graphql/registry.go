@@ -31,7 +31,7 @@ func putKV[K comparable, V any](m map[K]V, k K, v V) { m[k] = v }
 // putDef writes a map to ir.TypeDef keyed by its type parameter, a registry
 // once that is ir.TypeID, a type argument that alone draws nothing.
 func putDef[K ~string](m map[K]ir.TypeDef, k K) {
-	m[k] = nil // want "registrywrites: writes a type registry outside ir and compilers/compile; go through compile.Types, or rewrite a node in a compile.Settlement"
+	m[k] = nil // want "registrywrites: writes a type registry outside ir and compilers/compilerkit; go through compilerkit.TypeInterner, or rewrite a node in a compilerkit.Fixup"
 }
 
 // byNumber writes a map to ir.TypeDef keyed by a type parameter ir.TypeID
@@ -51,50 +51,50 @@ func (c cache[K, V]) put(k K, v V) { c[k] = v }
 
 // fresh returns a registry it built.
 func fresh() map[ir.TypeID]ir.TypeDef {
-	return map[ir.TypeID]ir.TypeDef{} // want "registrywrites: builds a type registry (a map from ir.TypeID to ir.TypeDef) outside ir and compilers/compile; go through compile.Types"
+	return map[ir.TypeID]ir.TypeDef{} // want "registrywrites: builds a type registry (a map from ir.TypeID to ir.TypeDef) outside ir and compilers/compilerkit; go through compilerkit.TypeInterner"
 }
 
 func plantRegistry(doc *ir.Document, reg ir.TypeRegistry, seq iter.Seq2[ir.TypeID, ir.TypeDef], vals iter.Seq[ir.TypeDef], defs []ir.TypeDef, id ir.TypeID, def ir.TypeDef) {
-	_ = ir.TypeRegistry{}                 // want "registrywrites: builds a type registry (a map from ir.TypeID to ir.TypeDef) outside ir and compilers/compile; go through compile.Types"
-	_ = irx.TypeRegistry{}                // want "registrywrites: builds a type registry (a map from ir.TypeID to ir.TypeDef) outside ir and compilers/compile; go through compile.Types"
-	_ = make(ir.TypeRegistry)             // want "registrywrites: builds a type registry (a map from ir.TypeID to ir.TypeDef) outside ir and compilers/compile; go through compile.Types"
-	_ = make(ir.TypeRegistry, 1)          // want "registrywrites: builds a type registry (a map from ir.TypeID to ir.TypeDef) outside ir and compilers/compile; go through compile.Types"
-	_ = lookalike{}                       // want "registrywrites: builds a type registry (a map from ir.TypeID to ir.TypeDef) outside ir and compilers/compile; go through compile.Types"
-	_ = unnamed{}                         // want "registrywrites: builds a type registry (a map from ir.TypeID to ir.TypeDef) outside ir and compilers/compile; go through compile.Types"
-	_ = maps.Clone(reg)                   // want "registrywrites: builds a type registry (a map from ir.TypeID to ir.TypeDef) outside ir and compilers/compile; go through compile.Types"
-	doc.Types = maps.Collect(seq)         // want "registrywrites: builds a type registry (a map from ir.TypeID to ir.TypeDef) outside ir and compilers/compile; go through compile.Types"
-	_ = holder{reg: unnamed{}}            // want "registrywrites: builds a type registry (a map from ir.TypeID to ir.TypeDef) outside ir and compilers/compile; go through compile.Types"
-	_ = ir.Document{Types: make(unnamed)} // want "registrywrites: builds a type registry (a map from ir.TypeID to ir.TypeDef) outside ir and compilers/compile; go through compile.Types"
+	_ = ir.TypeRegistry{}                 // want "registrywrites: builds a type registry (a map from ir.TypeID to ir.TypeDef) outside ir and compilers/compilerkit; go through compilerkit.TypeInterner"
+	_ = irx.TypeRegistry{}                // want "registrywrites: builds a type registry (a map from ir.TypeID to ir.TypeDef) outside ir and compilers/compilerkit; go through compilerkit.TypeInterner"
+	_ = make(ir.TypeRegistry)             // want "registrywrites: builds a type registry (a map from ir.TypeID to ir.TypeDef) outside ir and compilers/compilerkit; go through compilerkit.TypeInterner"
+	_ = make(ir.TypeRegistry, 1)          // want "registrywrites: builds a type registry (a map from ir.TypeID to ir.TypeDef) outside ir and compilers/compilerkit; go through compilerkit.TypeInterner"
+	_ = lookalike{}                       // want "registrywrites: builds a type registry (a map from ir.TypeID to ir.TypeDef) outside ir and compilers/compilerkit; go through compilerkit.TypeInterner"
+	_ = unnamed{}                         // want "registrywrites: builds a type registry (a map from ir.TypeID to ir.TypeDef) outside ir and compilers/compilerkit; go through compilerkit.TypeInterner"
+	_ = maps.Clone(reg)                   // want "registrywrites: builds a type registry (a map from ir.TypeID to ir.TypeDef) outside ir and compilers/compilerkit; go through compilerkit.TypeInterner"
+	doc.Types = maps.Collect(seq)         // want "registrywrites: builds a type registry (a map from ir.TypeID to ir.TypeDef) outside ir and compilers/compilerkit; go through compilerkit.TypeInterner"
+	_ = holder{reg: unnamed{}}            // want "registrywrites: builds a type registry (a map from ir.TypeID to ir.TypeDef) outside ir and compilers/compilerkit; go through compilerkit.TypeInterner"
+	_ = ir.Document{Types: make(unnamed)} // want "registrywrites: builds a type registry (a map from ir.TypeID to ir.TypeDef) outside ir and compilers/compilerkit; go through compilerkit.TypeInterner"
 	doc.Types = fresh()
 
-	doc.Types[id] = def // want "registrywrites: writes a type registry outside ir and compilers/compile; go through compile.Types, or rewrite a node in a compile.Settlement"
+	doc.Types[id] = def // want "registrywrites: writes a type registry outside ir and compilers/compilerkit; go through compilerkit.TypeInterner, or rewrite a node in a compilerkit.Fixup"
 	held := doc.Types
-	(held[id]) = def // want "registrywrites: writes a type registry outside ir and compilers/compile; go through compile.Types, or rewrite a node in a compile.Settlement"
-	held[id] = def   // want "registrywrites: writes a type registry outside ir and compilers/compile; go through compile.Types, or rewrite a node in a compile.Settlement"
+	(held[id]) = def // want "registrywrites: writes a type registry outside ir and compilers/compilerkit; go through compilerkit.TypeInterner, or rewrite a node in a compilerkit.Fixup"
+	held[id] = def   // want "registrywrites: writes a type registry outside ir and compilers/compilerkit; go through compilerkit.TypeInterner, or rewrite a node in a compilerkit.Fixup"
 	var a, b, c int
-	a, b, c, reg[id] = 1, 2, 3, def // want "registrywrites: writes a type registry outside ir and compilers/compile; go through compile.Types, or rewrite a node in a compile.Settlement"
+	a, b, c, reg[id] = 1, 2, 3, def // want "registrywrites: writes a type registry outside ir and compilers/compilerkit; go through compilerkit.TypeInterner, or rewrite a node in a compilerkit.Fixup"
 	var m unnamed = doc.Types
-	m[id] = def // want "registrywrites: writes a type registry outside ir and compilers/compile; go through compile.Types, or rewrite a node in a compile.Settlement"
+	m[id] = def // want "registrywrites: writes a type registry outside ir and compilers/compilerkit; go through compilerkit.TypeInterner, or rewrite a node in a compilerkit.Fixup"
 	p := &doc.Types
-	(*p)[id] = def                                                         // want "registrywrites: writes a type registry outside ir and compilers/compile; go through compile.Types, or rewrite a node in a compile.Settlement"
-	delete(doc.Types, id)                                                  // want "registrywrites: writes a type registry outside ir and compilers/compile; go through compile.Types, or rewrite a node in a compile.Settlement"
-	clear(reg)                                                             // want "registrywrites: writes a type registry outside ir and compilers/compile; go through compile.Types, or rewrite a node in a compile.Settlement"
-	maps.Copy(reg, doc.Types)                                              // want "registrywrites: writes a type registry outside ir and compilers/compile; go through compile.Types, or rewrite a node in a compile.Settlement"
-	maps.Insert(reg, maps.All(doc.Types))                                  // want "registrywrites: writes a type registry outside ir and compilers/compile; go through compile.Types, or rewrite a node in a compile.Settlement"
-	maps.DeleteFunc(reg, func(ir.TypeID, ir.TypeDef) bool { return true }) // want "registrywrites: writes a type registry outside ir and compilers/compile; go through compile.Types, or rewrite a node in a compile.Settlement"
-	for reg[id] = range vals {                                             // want "registrywrites: writes a type registry outside ir and compilers/compile; go through compile.Types, or rewrite a node in a compile.Settlement"
+	(*p)[id] = def                                                         // want "registrywrites: writes a type registry outside ir and compilers/compilerkit; go through compilerkit.TypeInterner, or rewrite a node in a compilerkit.Fixup"
+	delete(doc.Types, id)                                                  // want "registrywrites: writes a type registry outside ir and compilers/compilerkit; go through compilerkit.TypeInterner, or rewrite a node in a compilerkit.Fixup"
+	clear(reg)                                                             // want "registrywrites: writes a type registry outside ir and compilers/compilerkit; go through compilerkit.TypeInterner, or rewrite a node in a compilerkit.Fixup"
+	maps.Copy(reg, doc.Types)                                              // want "registrywrites: writes a type registry outside ir and compilers/compilerkit; go through compilerkit.TypeInterner, or rewrite a node in a compilerkit.Fixup"
+	maps.Insert(reg, maps.All(doc.Types))                                  // want "registrywrites: writes a type registry outside ir and compilers/compilerkit; go through compilerkit.TypeInterner, or rewrite a node in a compilerkit.Fixup"
+	maps.DeleteFunc(reg, func(ir.TypeID, ir.TypeDef) bool { return true }) // want "registrywrites: writes a type registry outside ir and compilers/compilerkit; go through compilerkit.TypeInterner, or rewrite a node in a compilerkit.Fixup"
+	for reg[id] = range vals {                                             // want "registrywrites: writes a type registry outside ir and compilers/compilerkit; go through compilerkit.TypeInterner, or rewrite a node in a compilerkit.Fixup"
 	}
-	for _, reg[id] = range defs { // want "registrywrites: writes a type registry outside ir and compilers/compile; go through compile.Types, or rewrite a node in a compile.Settlement"
+	for _, reg[id] = range defs { // want "registrywrites: writes a type registry outside ir and compilers/compilerkit; go through compilerkit.TypeInterner, or rewrite a node in a compilerkit.Fixup"
 	}
-	put(reg, id, def)                              // want "registrywrites: instantiates a generic with a type registry or ir.TypeDef, whose registry writes this rule cannot read; keep registry writes in ir and compilers/compile"
-	putKV(reg, id, def)                            // want "registrywrites: instantiates a generic with a type registry or ir.TypeDef, whose registry writes this rule cannot read; keep registry writes in ir and compilers/compile"
-	keep(reg)                                      // want "registrywrites: instantiates a generic with a type registry or ir.TypeDef, whose registry writes this rule cannot read; keep registry writes in ir and compilers/compile"
-	cache[ir.TypeID, ir.TypeDef](reg).put(id, def) // want "registrywrites: instantiates a generic with a type registry or ir.TypeDef, whose registry writes this rule cannot read; keep registry writes in ir and compilers/compile"
-	write := putKV[ir.TypeID, ir.TypeDef]          // want "registrywrites: instantiates a generic with a type registry or ir.TypeDef, whose registry writes this rule cannot read; keep registry writes in ir and compilers/compile"
+	put(reg, id, def)                              // want "registrywrites: instantiates a generic with a type registry or ir.TypeDef, whose registry writes this rule cannot read; keep registry writes in ir and compilers/compilerkit"
+	putKV(reg, id, def)                            // want "registrywrites: instantiates a generic with a type registry or ir.TypeDef, whose registry writes this rule cannot read; keep registry writes in ir and compilers/compilerkit"
+	keep(reg)                                      // want "registrywrites: instantiates a generic with a type registry or ir.TypeDef, whose registry writes this rule cannot read; keep registry writes in ir and compilers/compilerkit"
+	cache[ir.TypeID, ir.TypeDef](reg).put(id, def) // want "registrywrites: instantiates a generic with a type registry or ir.TypeDef, whose registry writes this rule cannot read; keep registry writes in ir and compilers/compilerkit"
+	write := putKV[ir.TypeID, ir.TypeDef]          // want "registrywrites: instantiates a generic with a type registry or ir.TypeDef, whose registry writes this rule cannot read; keep registry writes in ir and compilers/compilerkit"
 	write(reg, id, def)
-	cp := maps.Copy[ir.TypeRegistry, ir.TypeRegistry] // want "registrywrites: writes a type registry outside ir and compilers/compile; go through compile.Types, or rewrite a node in a compile.Settlement"
+	cp := maps.Copy[ir.TypeRegistry, ir.TypeRegistry] // want "registrywrites: writes a type registry outside ir and compilers/compilerkit; go through compilerkit.TypeInterner, or rewrite a node in a compilerkit.Fixup"
 	cp(reg, doc.Types)
-	_, _ = pair[ir.TypeID, ir.TypeDef]() // want "registrywrites: builds a type registry (a map from ir.TypeID to ir.TypeDef) outside ir and compilers/compile; go through compile.Types"
+	_, _ = pair[ir.TypeID, ir.TypeDef]() // want "registrywrites: builds a type registry (a map from ir.TypeID to ir.TypeDef) outside ir and compilers/compilerkit; go through compilerkit.TypeInterner"
 
 	_ = ir.TypeRegistry(m)
 	_ = doc.Types[id]

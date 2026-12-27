@@ -15,7 +15,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpath"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -27,7 +27,7 @@ const stepsHead = "openapi: 3.1.0\ninfo: {title: T, version: '1'}\npaths: {}\n"
 // the package's seam for it: applyWithLimits, applyWithin with the bound on
 // steps as a second limit after the attribution walk's, so that the tests that
 // call applyWithin keep its signature.
-func applyWithinSteps(t testing.TB, root *yaml.Node, ov string, steps int) (Origin, []ir.Diagnostic) {
+func applyWithinSteps(t testing.TB, root *yaml.Node, ov string, steps int) (ApplyResult, []ir.Diagnostic) {
 	t.Helper()
 	return applyWithLimits(t.Context(), 1, root, docOf(t, ov),
 		Options{Path: "o.yaml", Data: []byte(ov)}, budget.AtMost(maxNodes), budget.AtMost(steps))
@@ -48,7 +48,7 @@ func needOf(t testing.TB, src, query string) int {
 	jsonpathQuery, err := jsonpath.Parse(query)
 	require.NoError(t, err)
 	b := budget.New(budget.Unbounded())
-	_, err = jsonpathQuery.Select(t.Context(), nodeview.New(), nodeview.DocumentRoot(docOf(t, src)), &b)
+	_, err = jsonpathQuery.Select(t.Context(), yamltree.New(), yamltree.DocumentRoot(docOf(t, src)), &b)
 	require.NoError(t, err)
 	return b.Spent()
 }

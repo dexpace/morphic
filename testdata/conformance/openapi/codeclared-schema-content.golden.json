@@ -265,7 +265,7 @@
   "diagnostics": [
     {
       "severity": "error",
-      "code": "openapi/validation/validation-mutually-exclusive-fields",
+      "code": "openapi/validation/mutually-exclusive-fields",
       "message": "Parameter Object fields \"schema\", \"content\" are mutually exclusive in OpenAPI 3.1 (Parameter Object)",
       "provenance": {
         "source": 0,
@@ -278,7 +278,7 @@
     },
     {
       "severity": "error",
-      "code": "openapi/validation/validation-mutually-exclusive-fields",
+      "code": "openapi/validation/mutually-exclusive-fields",
       "message": "Parameter Object fields \"schema\", \"content\" are mutually exclusive in OpenAPI 3.1 (Parameter Object)",
       "provenance": {
         "source": 0,
@@ -291,7 +291,7 @@
     },
     {
       "severity": "error",
-      "code": "openapi/validation/validation-mutually-exclusive-fields",
+      "code": "openapi/validation/mutually-exclusive-fields",
       "message": "Header Object fields \"schema\", \"content\" are mutually exclusive in OpenAPI 3.1 (Header Object)",
       "provenance": {
         "source": 0,

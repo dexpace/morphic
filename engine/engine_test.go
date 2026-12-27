@@ -172,7 +172,7 @@ func TestEngine_RunDetectionProblemsAreDiagnostics(t *testing.T) {
 		{"recognized but unserved", "swagger: \"2.0\"\ninfo: {}\n",
 			"engine/no-compiler-for-format", compilers.SourceFormat{Name: "swagger", Version: "2.0"}},
 		{"unrecognized", "hello: world\n", "engine/unrecognized-format", compilers.SourceFormat{}},
-		{"undecodable", "openapi: 3.1.0\ninfo: [unterminated\n", "openapi/undecodable-source", compilers.SourceFormat{}},
+		{"undecodable", "openapi: 3.1.0\ninfo: [unterminated\n", "openapi/parse-error", compilers.SourceFormat{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

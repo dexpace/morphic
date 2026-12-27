@@ -19,15 +19,15 @@ import (
 // its kind, and of one position by kind.
 func TestSortByKeys_SortsReferenceObjectsByPositionAndThenKind(t *testing.T) {
 	t.Parallel()
-	at := func(pointer string, kind RefKind) Reference {
-		return Reference{Site: DocumentPointer{Doc: Source, Pointer: jsontext.Pointer(pointer)}, Kind: kind}
+	at := func(pointer string, kind RefKind) ObjectRef {
+		return ObjectRef{Site: DocumentPointer{Doc: Source, Pointer: jsontext.Pointer(pointer)}, Kind: kind}
 	}
-	for name, want := range map[string][]Reference{
+	for name, want := range map[string][]ObjectRef{
 		"an object before one beneath its position": {at("/P", RefResponse), at("/P/0", RefPathItem), at("/P/x", RefPathItem)},
 		"of one position, by kind":                  {at("/P", RefParameter), at("/P", RefResponse)},
 	} {
 		keys := newPositionSortKeyWriter(1, func(DocID) string { return "" })
-		got := make([]Reference, len(want))
+		got := make([]ObjectRef, len(want))
 		for i := range want {
 			got[i] = want[len(want)-1-i]
 		}
@@ -86,6 +86,6 @@ func TestSortByPositionKeys_MatchesCompareAndCachesRanks(t *testing.T) {
 	}, full)
 	assert.Len(t, docs.sortKeys.ranks, docs.count())
 
-	bound := Bind(t.Context(), docs.list[0].root, Config{Self: "root.yaml"})
+	bound := Build(t.Context(), docs.list[0].root, Config{Self: "root.yaml"})
 	assert.Equal(t, []string{"^a$", "^z$"}, bound.Document(Source).Patterns)
 }

@@ -11,10 +11,11 @@ import (
 	"github.com/speakeasy-api/openapi/sequencedmap"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -28,9 +29,9 @@ import (
 // the component's name rather than the operationId hint (issue #107). A body
 // $ref'd from another operation has no component name, so it is named for the
 // operation declaring it, never this mount's (lowering.NameAt, GitHub #433).
-func lowerRequestBody(serviceContext service.Ctx, loweringState operationLoweringState, operation *ir.Operation, hb *ir.HTTPBinding, src *soa.Operation, operationDeclPtr jsontext.Pointer) []ir.Diagnostic {
+func lowerRequestBody(serviceContext servicectx.Context, loweringState operationLoweringState, operation *ir.Operation, hb *ir.HTTPBinding, src *soa.Operation, operationDeclPtr jsontext.Pointer) []ir.Diagnostic {
 	usePtr := jsonpointer.Append(operationDeclPtr, "requestBody")
-	rb, dc, bodyPtr := service.Declared[soa.RequestBody](serviceContext, src.GetRequestBody(), usePtr)
+	rb, dc, bodyPtr := servicectx.ResolveObjectRef[soa.RequestBody](serviceContext, src.GetRequestBody(), usePtr)
 	if rb == nil {
 		return nil
 	}
@@ -45,16 +46,16 @@ func lowerRequestBody(serviceContext service.Ctx, loweringState operationLowerin
 	// A Request Body Object's description documents the body rather than any
 	// one media type in it (GitHub #609), and a summary or description beside a
 	// $ref of its chain documents this use of it (GitHub #610).
-	payload.Docs = componentlookup.UseDocs[soa.RequestBody](serviceContext.Bindings(), src.GetRequestBody(), ir.Docs{Description: rb.GetDescription()})
+	payload.Docs = refmodel.FoldRefDocs[soa.RequestBody](serviceContext.Bindings(), src.GetRequestBody(), ir.Docs{Description: rb.GetDescription()})
 	payload.Required = new(rb.GetRequired())
 	// soa.RequestBody exposes no GetExtensions at this library version, so the
 	// field is read directly — as annotation.XMLHints already reads its own.
 	bodyExt, bodyExtDiags := annotation.ExtensionsFrom(rb.Extensions, dc.Place(), bodyPtr)
-	payload.Unmodeled = annotation.MergeUnmodeled(payload.Unmodeled, bodyExt)
+	payload.Unmodeled = unmodeled.MergeUnmodeled(payload.Unmodeled, bodyExt)
 	diags = append(diags, bodyExtDiags...)
-	diags = append(diags, annotation.UnknownKeysIn(&payload.Unmodeled, rb, dc.Place(), bodyPtr)...)
-	beside, besideDiags := service.Beside[soa.RequestBody](serviceContext, src.GetRequestBody(), usePtr, true)
-	payload.Unmodeled = annotation.MergeUnmodeled(payload.Unmodeled, beside)
+	diags = append(diags, unmodeled.UnknownKeysIn(&payload.Unmodeled, rb, dc.Place(), bodyPtr)...)
+	beside, besideDiags := servicectx.UnmodeledRefSiblings[soa.RequestBody](serviceContext, src.GetRequestBody(), usePtr, true)
+	payload.Unmodeled = unmodeled.MergeUnmodeled(payload.Unmodeled, beside)
 	operation.Request = payload
 	diags = append(diags, besideDiags...)
 	hb.RequestContentTypes = contentTypeKeys(rb.GetContent())
@@ -65,7 +66,7 @@ func lowerRequestBody(serviceContext service.Ctx, loweringState operationLowerin
 // the wire, where HTTP defines a body no semantics, an info, or forbids one, a
 // warning (docs/compilers/openapi.md#request-body). A method is compared as
 // written, as HTTP compares one (RFC 9110 §9.1). The body lowers as declared.
-func bodyMethodDiags(serviceContext service.Ctx, method string, at jsontext.Pointer) []ir.Diagnostic {
+func bodyMethodDiags(serviceContext servicectx.Context, method string, at jsontext.Pointer) []ir.Diagnostic {
 	switch method {
 	case "GET", "HEAD", "DELETE":
 		return []ir.Diagnostic{serviceContext.DiagAt(ir.SeverityInfo, diag.BodyWithoutSemantics, at,
@@ -83,7 +84,7 @@ func bodyMethodDiags(serviceContext service.Ctx, method string, at jsontext.Poin
 // emptyContentDiags reports rb's content map written empty, at the map, or
 // nothing; the design record is on diag.EmptyRequestContent. The condition is
 // the parser's own for reading the map as missing, which the load phase drops.
-func emptyContentDiags(serviceContext service.Ctx, rb *soa.RequestBody, bodyPtr jsontext.Pointer) []ir.Diagnostic {
+func emptyContentDiags(serviceContext servicectx.Context, rb *soa.RequestBody, bodyPtr jsontext.Pointer) []ir.Diagnostic {
 	if !rb.GetCore().Content.Present || rb.GetContent().Len() != 0 {
 		return nil
 	}

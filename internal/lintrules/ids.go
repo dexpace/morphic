@@ -13,8 +13,8 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
-// idDerivations refuses a compiler other than compilers/compile building an ir
-// ID itself, or a compile.Space from anything but one string literal. The
+// idDerivations refuses a compiler other than compilers/compilerkit building an ir
+// ID itself, or a compilerkit.Space from anything but one string literal. The
 // derivation stays with the compiler, but the grammar around it does not: the
 // kind prefix, the namespace, and a minted node's own namespace (GitHub #162).
 // A namespace assembled from data can lose the separator before the path
@@ -26,39 +26,39 @@ import (
 func (l layout) idDerivations() *analysis.Analyzer {
 	return &analysis.Analyzer{
 		Name: "idderivations",
-		Doc:  "refuse a compiler deriving an ir ID or a compile.Space otherwise than through the framework",
+		Doc:  "refuse a compiler deriving an ir ID or a compilerkit.Space otherwise than through the framework",
 		Run:  l.runIDDerivations,
 	}
 }
 
 const (
-	convertedID  = "converts a value to ir.%s outside compilers/compile; %s"
-	spelledID    = "spells an ir.%s as a constant outside compilers/compile; %s"
-	gluedID      = "glues an ir.%s together outside compilers/compile; %s"
-	spaceMessage = "builds a compile.Space from something other than one string literal; a namespace is a literal, or the path glued onto it loses its separator"
-	paramMessage = "builds a value of the type parameter %s, which an ir ID or a compile.Space satisfies, outside compilers/compile; derive each ID with the compile function of its kind, such as compile.TypeID(space, path), and take it as an argument"
+	convertedID  = "converts a value to ir.%s outside compilers/compilerkit; %s"
+	spelledID    = "spells an ir.%s as a constant outside compilers/compilerkit; %s"
+	gluedID      = "glues an ir.%s together outside compilers/compilerkit; %s"
+	spaceMessage = "builds a compilerkit.Space from something other than one string literal; a namespace is a literal, or the path glued onto it loses its separator"
+	paramMessage = "builds a value of the type parameter %s, which an ir ID or a compilerkit.Space satisfies, outside compilers/compilerkit; derive each ID with the compile function of its kind, such as compilerkit.TypeID(space, path), and take it as an argument"
 )
 
 // derivation says what to do instead of building the ir ID type named kind:
-// the function of compilers/compile that derives it, or, for a kind none
-// derives yet, that one is to be added there. It is held to compilers/compile
+// the function of compilers/compilerkit that derives it, or, for a kind none
+// derives yet, that one is to be added there. It is held to compilers/compilerkit
 // by TestDerivation_NamesTheFunctionsCompileDeclares.
 func derivation(kind string) string {
 	switch kind {
 	case "ChannelID", "MessageID":
-		return "compilers/compile has no function for ir." + kind + " yet; add one there rather than building it here"
+		return "compilers/compilerkit has no function for ir." + kind + " yet; add one there rather than building it here"
 	default:
-		return "derive it with compile." + kind + "(space, path)"
+		return "derive it with compilerkit." + kind + "(space, path)"
 	}
 }
 
 func (l layout) runIDDerivations(pass *analysis.Pass) (any, error) {
 	path := pass.Pkg.Path()
-	if !l.within(path, "compilers") || l.within(path, "compilers/compile") {
+	if !l.within(path, "compilers") || l.within(path, "compilers/compilerkit") {
 		return nil, nil
 	}
 	idCheckValue := idCheck{pass: pass, ids: idTypes(imported(pass.Pkg, irPath))}
-	if space := typeNamed(pass.Pkg, compilePath, "Space"); space != nil {
+	if space := typeNamed(pass.Pkg, compilerkitPath, "Space"); space != nil {
 		idCheckValue.space = space.Type()
 	}
 	if len(idCheckValue.ids) == 0 && idCheckValue.space == nil {
@@ -91,7 +91,7 @@ type idCheck struct {
 	pass *analysis.Pass
 	// ids names each of ir's ID types.
 	ids map[types.Type]string
-	// space is compile.Space, or nil when the package reaches none.
+	// space is compilerkit.Space, or nil when the package reaches none.
 	space types.Type
 }
 
@@ -112,7 +112,7 @@ func (c idCheck) reported(n ast.Node) bool {
 	}
 }
 
-// conversion reports a conversion to an ID type, one to compile.Space of
+// conversion reports a conversion to an ID type, one to compilerkit.Space of
 // anything but a string literal, and one to a type parameter either satisfies
 // of a value not already of it.
 func (c idCheck) conversion(call *ast.CallExpr) bool {
@@ -155,8 +155,8 @@ func (c idCheck) glued(pos token.Pos, t types.Type) bool {
 
 // constant reports a string constant that becomes an ID, unless it is empty
 // or names an ID constant, whose declaration is where its literal is read; one
-// that becomes a compile.Space, unless it is a string literal or names a
-// compile.Space constant; and a non-empty one that becomes a value of a type
+// that becomes a compilerkit.Space, unless it is a string literal or names a
+// compilerkit.Space constant; and a non-empty one that becomes a value of a type
 // parameter either satisfies.
 func (c idCheck) constant(e ast.Expr) bool {
 	tv := c.pass.TypesInfo.Types[e]
@@ -200,7 +200,7 @@ func (c idCheck) idType(t types.Type) (string, bool) {
 	return name, ok
 }
 
-// param names the type parameter t is when an ID type or compile.Space
+// param names the type parameter t is when an ID type or compilerkit.Space
 // satisfies it, so an instantiation can make t either. No alias denotes a type
 // parameter. A generic declared outside the compilers is out of sight.
 func (c idCheck) param(t types.Type) (string, bool) {
@@ -219,7 +219,7 @@ func (c idCheck) param(t types.Type) (string, bool) {
 	return "", false
 }
 
-// isSpace reports whether t is compile.Space.
+// isSpace reports whether t is compilerkit.Space.
 func (c idCheck) isSpace(t types.Type) bool {
 	return c.space != nil && t != nil && types.Identical(t, c.space)
 }

@@ -86,7 +86,7 @@ var loweringRecursions = [][]string{
 // sub-schemas. The step keeping a discriminator whole hoists nothing itself,
 // queueing what its values name for promiseKeptTargets, so keeping is out.
 var schemaRecursion = []string{
-	"CarriedRef", "Ref", "buildComposedVariant", "buildListedTuple", "buildOwnNode", "buildPlacedUnion",
+	"LowerTypeRef", "LowerUseSiteRef", "buildComposedVariant", "buildListedTuple", "buildOwnNode", "buildPlacedUnion",
 	"buildTuple", "buildUnion", "composeExpansion", "composeMixin", "composeModel", "composeOneReference",
 	"composedVariant", "conjoinedVariant", "contentSchemaRef", "contentWriting.contentSchema",
 	"discriminatorDefault", "discriminatorMapping", "fillAllOf", "fillCatchAll",
@@ -112,7 +112,7 @@ var schemaRecursion = []string{
 var loweringPackages = []string{
 	"compilers/openapi",
 	"compilers/openapi/internal/auth",
-	"compilers/openapi/internal/document",
+	"compilers/openapi/internal/docmeta",
 	"compilers/openapi/internal/operation",
 	"compilers/openapi/internal/schema",
 	"compilers/openapi/internal/servers",
@@ -129,10 +129,13 @@ var loweringPackages = []string{
 // appear anywhere else unnoticed.
 func TestLoweringRecursion_IsOnlyTheKnownCycles(t *testing.T) {
 	t.Parallel()
-	calls := loweringCallGraph(t)
-	require.NotEmpty(t, calls, "no lowerings found; the load or the package path changed")
+	graphs := loweringCallGraphs(t)
+	require.NotEmpty(t, graphs, "no lowerings found; the load or the package path changed")
 
-	cycles := cyclesOf(calls)
+	cycles := make([][]string, 0, len(loweringRecursions))
+	for _, graph := range graphs {
+		cycles = append(cycles, cyclesOf(graph)...)
+	}
 	// Ties are broken by first member because there is more than one pair now,
 	// and the sort is not stable: length alone would leave the two pairs in
 	// whichever order the sort happened to land them.
@@ -244,17 +247,18 @@ type typedPkg struct {
 	info  *types.Info
 }
 
-// loweringCallGraph maps every lowering to the ones it depends on.
-//
-// A node is a function declared with a body, keyed "name" or "Recv.name". An
-// edge is any identifier the type checker resolves to another node: a call, a
-// function handed on as a value, or a method reached through a value. A call
-// through an interface method names no declaration, so it records nothing.
-// Calls between the packages are edges too, but none can close a cycle: Go
-// refuses the import that would let the callee's package call back.
-func loweringCallGraph(t *testing.T) map[string]map[string]bool {
+// loweringCallGraphs maps each lowering package to the call graph of its
+// functions. Each package is graphed alone so two packages declaring the same
+// name (such as auth.NewRegistry and servers.NewRegistry) stay apart; no cycle
+// can cross packages because Go forbids import cycles.
+func loweringCallGraphs(t *testing.T) map[string]map[string]map[string]bool {
 	t.Helper()
-	return callGraphOf(t, typedPackages(t, loweringPackages))
+	pkgs := typedPackages(t, loweringPackages)
+	out := make(map[string]map[string]map[string]bool, len(pkgs))
+	for _, pkg := range pkgs {
+		out[strings.TrimPrefix(pkg.path, module+"/")] = callGraphOf(t, []typedPkg{pkg})
+	}
+	return out
 }
 
 // typedPackages type-checks dirs, repo-relative, and fails unless every one
@@ -647,7 +651,7 @@ func stronglyConnected(graph map[string]map[string]bool) [][]string {
 // changes an answer, and that was the whole finding.
 func TestLoweringCallGraph_RecordsAHandoffAsAnEdge(t *testing.T) {
 	t.Parallel()
-	graph := loweringCallGraph(t)
+	graph := loweringCallGraphs(t)["compilers/openapi/internal/schema"]
 
 	handoffs := map[string]string{
 		"enumNullAnswer":   "isNullValue",
@@ -668,7 +672,7 @@ func TestLoweringCallGraph_RecordsAHandoffAsAnEdge(t *testing.T) {
 // changes an answer.
 func TestLoweringCallGraph_RecordsAMethodEdge(t *testing.T) {
 	t.Parallel()
-	graph := loweringCallGraph(t)
+	graph := loweringCallGraphs(t)["compilers/openapi/internal/schema"]
 
 	edges := [][2]string{
 		{"admissionWalk.settle", "admissionWalk.readOne"},
@@ -698,20 +702,21 @@ func TestLoweringCallGraph_RecordsAMethodEdge(t *testing.T) {
 // this pin reads holds a node for it. It adds no edge.
 func TestLoweringCallGraph_ResolvesAMethodOnAValue(t *testing.T) {
 	t.Parallel()
-	graph := loweringCallGraph(t)
+	graphs := loweringCallGraphs(t)
 
-	edges := [][2]string{
-		{"settleNullCycle", "nullCycle.fixpoint"},  // cycle := newNullCycle(c, members)
-		{"LowerService", "serviceGroups.finalize"}, // groups := newServiceGroups()
-		{"lowerPathItem", "serviceGroups.place"},   // a *serviceGroups parameter
-		{"lowerWebhooks", "serviceGroups.group"},   // the same, in the other caller
-		{"optionsFrom", "Options.withDefaults"},    // Options{}.withDefaults()
+	edges := [][3]string{
+		{"compilers/openapi/internal/schema", "settleNullCycle", "nullCycle.fixpoint"},     // cycle := newNullCycle(c, members)
+		{"compilers/openapi/internal/operation", "LowerService", "serviceGroups.finalize"}, // groups := newServiceGroups()
+		{"compilers/openapi/internal/operation", "lowerPathItem", "serviceGroups.place"},   // a *serviceGroups parameter
+		{"compilers/openapi/internal/operation", "lowerWebhooks", "serviceGroups.group"},   // the same, in the other caller
+		{"compilers/openapi", "optionsFrom", "Options.withDefaults"},                       // Options{}.withDefaults()
 	}
 	for _, e := range edges {
-		_, held := graph[e[0]]
-		require.True(t, held, "the graph no longer holds %q", e[0])
-		assert.True(t, graph[e[0]][e[1]],
-			"%q names %q, which decides which lowering runs; the selector is unresolved again", e[0], e[1])
+		graph := graphs[e[0]]
+		_, held := graph[e[1]]
+		require.True(t, held, "the graph of %s no longer holds %q", e[0], e[1])
+		assert.True(t, graph[e[1]][e[2]],
+			"%q names %q, which decides which lowering runs; the selector is unresolved again", e[1], e[2])
 	}
 }
 
@@ -726,7 +731,7 @@ func TestLoweringCallGraph_ResolvesAMethodOnAValue(t *testing.T) {
 // changed for — one level up, in the input rather than the graph.
 func TestLoweringCallGraph_ReadsEveryPackageThatLowers(t *testing.T) {
 	t.Parallel()
-	derived := packagesTaking(t, "lowering.Ctx", "service.Ctx")
+	derived := packagesTaking(t, "schemactx.Context", "servicectx.Context")
 	require.NotEmpty(t, derived, "no package declares a lowering; the walk or the context type moved")
 	listed := slices.Sorted(slices.Values(loweringPackages))
 
@@ -739,13 +744,13 @@ func TestLoweringCallGraph_ReadsEveryPackageThatLowers(t *testing.T) {
 // finished document, and take it rather than the context, to what the pin
 // above holds the lowerings: no recursion it does not name, and it names none
 // of theirs. Each package is graphed alone, so a name two of them declare, as
-// each policy's Honours is, stays apart; that loses no cycle, since Go refuses
+// each policy's Enabled is, stays apart; that loses no cycle, since Go refuses
 // the import that would let a callee's package call back. The packages are
 // derived, as the lowerings' are, by the type they take.
 func TestWholeDocumentReaders_DoNotRecurse(t *testing.T) {
 	t.Parallel()
 	var readers []string
-	for _, dir := range packagesTaking(t, "*compileddoc.CompiledDocumentView") {
+	for _, dir := range packagesTaking(t, "*irindex.Index") {
 		if !slices.Contains(loweringPackages, dir) {
 			readers = append(readers, dir)
 		}
@@ -753,9 +758,9 @@ func TestWholeDocumentReaders_DoNotRecurse(t *testing.T) {
 	require.Contains(t, readers, "compilers/openapi/internal/pagination",
 		"the derivation misses a known reader; the walk or the document type moved")
 
-	for _, typedPkgValue := range typedPackages(t, readers) {
-		assert.Empty(t, cyclesOf(callGraphOf(t, []typedPkg{typedPkgValue})),
-			"%s recurses; recursion needs an explicit depth bound, and a pin as the lowerings' have", typedPkgValue.path)
+	for _, pkg := range typedPackages(t, readers) {
+		assert.Empty(t, cyclesOf(callGraphOf(t, []typedPkg{pkg})),
+			"%s recurses; recursion needs an explicit depth bound, and a pin as the lowerings' have", pkg.path)
 	}
 }
 

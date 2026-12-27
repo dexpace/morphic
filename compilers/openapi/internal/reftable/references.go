@@ -11,8 +11,8 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/fragment"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refuri"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // objectKey is a position read as a Reference Object of a kind.
@@ -82,7 +82,7 @@ func (o *objects) hopAt(documentPointer DocumentPointer) (objectHop, objectKey) 
 func (o *objects) readRef(id DocID, ref string) (objectHop, objectKey) {
 	hop := Hop{Ref: ref, Status: Unresolved}
 	uri, frag, _ := strings.Cut(ref, "#")
-	pointer := fragment.Pointer(ref)
+	pointer := refuri.Pointer(ref)
 	if strings.Contains(frag, "#") || pointer != "" && !strings.HasPrefix(string(pointer), "/") ||
 		!pointer.IsValid() || !utf8.ValidString(string(pointer)) {
 		hop.Reason = BadPointer
@@ -104,7 +104,7 @@ func (o *objects) readRef(id DocID, ref string) (objectHop, objectKey) {
 	default:
 		hop.Status, hop.Target, hop.Role = Resolved, target.at, target.role()
 	}
-	node := nodeview.Deref(target.node)
+	node := yamltree.Deref(target.node)
 	_, refs := o.res.docs.at(target.at.Doc).refOf(node)
 	return objectHop{hop: hop, target: target.state, mapping: node != nil && node.Kind == yaml.MappingNode, refs: refs}, objectKey{}
 }
@@ -264,15 +264,15 @@ func (o *objects) closeLoop(members []DocumentPointer, kind RefKind) {
 // reference is the entry of the reference object key, its chain
 // settled first, and reports that it waits for documents the pass has yet to
 // read. One the budget, or a cancel, left unsettled is OverBudget.
-func (o *objects) reference(key objectKey) (Reference, bool) {
+func (o *objects) reference(key objectKey) (ObjectRef, bool) {
 	if _, done := o.chains[key]; !done && !o.res.wait.onObjects[key] {
 		o.settle(key)
 	}
 	if o.res.wait.onObjects[key] {
-		return Reference{}, true
+		return ObjectRef{}, true
 	}
 	_, isReqKey := o.res.docs.keyRefs[key.at]
-	reference := Reference{Site: key.at, Kind: key.kind, Hop: Hop{Status: OverBudget}, Chain: Chain{Status: OverBudget}, IsSecurityRequirementKey: isReqKey}
+	reference := ObjectRef{Site: key.at, Kind: key.kind, Hop: Hop{Status: OverBudget}, Chain: Chain{Status: OverBudget}, IsSecurityRequirementKey: isReqKey}
 	if chain, done := o.chains[key]; done {
 		reference.Chain = chain
 	}
@@ -311,14 +311,14 @@ func (o *objects) settleAll(referenceTargetTable *ReferenceTargetTable, keys []o
 // landings returns the table's object landings, each placed at the least
 // reference object whose chain reaches it (attribute), ordered by position and
 // then kind.
-func (o *objects) landings(referenceTargetTable *ReferenceTargetTable) []ObjectLanding {
+func (o *objects) landings(referenceTargetTable *ReferenceTargetTable) []ExternalObjectTarget {
 	attributed := o.attribute(referenceTargetTable)
-	out := make([]ObjectLanding, 0, len(o.res.find.objLandings))
+	out := make([]ExternalObjectTarget, 0, len(o.res.find.objLandings))
 	for entry := range o.res.find.objLandings {
 		site, reached := attributed[entry]
-		out = append(out, ObjectLanding{At: entry.at, Kind: entry.kind, Name: referenceTargetTable.docs[entry.at.Doc].Name, Site: site, Reached: reached})
+		out = append(out, ExternalObjectTarget{At: entry.at, Kind: entry.kind, Name: referenceTargetTable.docs[entry.at.Doc].Name, Site: site, Reached: reached})
 	}
-	slices.SortFunc(out, func(objectLanding, otherLanding ObjectLanding) int {
+	slices.SortFunc(out, func(objectLanding, otherLanding ExternalObjectTarget) int {
 		if order := o.res.docs.compare(objectLanding.At, otherLanding.At); order != 0 {
 			return order
 		}
@@ -332,7 +332,7 @@ func (o *objects) landings(referenceTargetTable *ReferenceTargetTable) []ObjectL
 // whose chain does, in whichever document, as binder.attribute does for
 // schemas.
 func (o *objects) attribute(referenceTargetTable *ReferenceTargetTable) map[objectKey]DocumentPointer {
-	starts := make([]Reference, 0, len(referenceTargetTable.references))
+	starts := make([]ObjectRef, 0, len(referenceTargetTable.references))
 	for _, reference := range referenceTargetTable.references {
 		if reference.Hop.Status == Resolved {
 			starts = append(starts, reference)

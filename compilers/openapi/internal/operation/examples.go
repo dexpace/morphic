@@ -11,10 +11,11 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -22,7 +23,7 @@ import (
 // examples, in source order. An unconvertible node is skipped with a warning
 // diagnostic rather than silently. The singular `example` keyword is a bare
 // value with nowhere to hang a name or summary, so it lowers to a value alone.
-func exampleList(serviceContext service.Ctx, single *yaml.Node, plural *sequencedmap.Map[string, *soa.ReferencedExample], pointer jsontext.Pointer) ([]ir.Example, []ir.Diagnostic) {
+func exampleList(serviceContext servicectx.Context, single *yaml.Node, plural *sequencedmap.Map[string, *soa.ReferencedExample], pointer jsontext.Pointer) ([]ir.Example, []ir.Diagnostic) {
 	var out []ir.Example
 	var diags []ir.Diagnostic
 	if single != nil {
@@ -50,27 +51,27 @@ func exampleList(serviceContext service.Ctx, single *yaml.Node, plural *sequence
 // `dataValue`. Only this hop
 // is de-referenced: an enclosing $ref'd response or parameter is already
 // flattened into pointer.
-func appendPluralExample(serviceContext service.Ctx, out []ir.Example, re *soa.ReferencedExample, pointer jsontext.Pointer, name string) ([]ir.Example, []ir.Diagnostic) {
+func appendPluralExample(serviceContext servicectx.Context, out []ir.Example, re *soa.ReferencedExample, pointer jsontext.Pointer, name string) ([]ir.Example, []ir.Diagnostic) {
 	// The declaration pointer, not the entry's, is where an Example Object's own
 	// keywords are written: a $ref entry holds none of them. ir.Example carries an
 	// Unmodeled map, so neither the object's x-* nor its undeclared keys need a
 	// scope.
 	use := jsonpointer.Append(pointer, "examples", name)
-	ex, dc, decl := service.Declared[soa.Example](serviceContext, re, use)
+	ex, dc, decl := servicectx.ResolveObjectRef[soa.Example](serviceContext, re, use)
 	if ex == nil {
 		return out, nil
 	}
 	ext, diags := annotation.ExtensionsFrom(ex.GetExtensions(), dc.Place(), decl)
-	diags = append(diags, annotation.UnknownKeysIn(&ext, ex, dc.Place(), decl)...)
-	beside, besideDiags := service.Beside[soa.Example](serviceContext, re, use, true)
-	ext = annotation.MergeUnmodeled(ext, beside)
+	diags = append(diags, unmodeled.UnknownKeysIn(&ext, ex, dc.Place(), decl)...)
+	beside, besideDiags := servicectx.UnmodeledRefSiblings[soa.Example](serviceContext, re, use, true)
+	ext = unmodeled.MergeUnmodeled(ext, beside)
 	diags = append(diags, besideDiags...)
 	if name == "" {
 		diags = append(diags, keepEmptyName(serviceContext, &ext, use)...)
 	}
 	// A summary or description beside a $ref of the entry's chain documents this
 	// use of the example (GitHub #610).
-	docs := componentlookup.UseDocs[soa.Example](serviceContext.Bindings(), re, ir.Docs{Summary: ex.GetSummary(), Description: ex.GetDescription()})
+	docs := refmodel.FoldRefDocs[soa.Example](serviceContext.Bindings(), re, ir.Docs{Summary: ex.GetSummary(), Description: ex.GetDescription()})
 	proto := ir.Example{
 		Name:        name,
 		Summary:     docs.Summary,
@@ -87,8 +88,8 @@ func appendPluralExample(serviceContext service.Ctx, out []ir.Example, re *soa.R
 // openapi:examples/key (docs/compilers/openapi.md#example-values), with an info
 // there. No key of the Example Object can spell it, as one holding a "/" is
 // escaped, so an undeclared name key the object writes stays its own entry.
-func keepEmptyName(serviceContext service.Ctx, ext *ir.Unmodeled, use jsontext.Pointer) []ir.Diagnostic {
-	annotation.KeepInto(ext, annotation.EntryKey("examples", "key"), ir.RawValue(`""`),
+func keepEmptyName(serviceContext servicectx.Context, ext *ir.Unmodeled, use jsontext.Pointer) []ir.Diagnostic {
+	unmodeled.KeepInto(ext, unmodeled.EntryKey("examples", "key"), ir.RawValue(`""`),
 		ir.ReasonDegradedLowering, serviceContext.Place().At(use))
 	return []ir.Diagnostic{serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, use,
 		"examples entry is keyed by the empty string, which ir.Example.Name reads as no name; the key is kept under Unmodeled")}
@@ -101,7 +102,7 @@ func keepEmptyName(serviceContext service.Ctx, ext *ir.Unmodeled, use jsontext.P
 // 3.2's `serializedValue` whatever it is written beside, and a `dataValue`
 // written beside `value`, which the rule table reports. An entry with no value in
 // any spelling is an empty stub, dropped with a warning.
-func appendExampleValue(serviceContext, dc service.Ctx, out []ir.Example, proto ir.Example, ex *soa.Example,
+func appendExampleValue(serviceContext, dc servicectx.Context, out []ir.Example, proto ir.Example, ex *soa.Example,
 	re *soa.ReferencedExample, pointer, decl jsontext.Pointer, name string,
 ) ([]ir.Example, []ir.Diagnostic) {
 	serialized, diags := keepExampleSpelling(dc, &proto.Unmodeled, ex.GetCore().SerializedValue.ValueNode,
@@ -130,7 +131,7 @@ func appendExampleValue(serviceContext, dc service.Ctx, out []ir.Example, proto 
 // written with — stamping the failure pointer where the value is written: at the
 // reference site for a $ref entry, which holds no node of its own, and at its own
 // keyword for an inline one.
-func appendExampleData(serviceContext service.Ctx, out []ir.Example, proto ir.Example,
+func appendExampleData(serviceContext servicectx.Context, out []ir.Example, proto ir.Example,
 	re *soa.ReferencedExample, node *yaml.Node, pointer jsontext.Pointer, name, keyword string,
 ) ([]ir.Example, []ir.Diagnostic) {
 	if re.IsReference() {
@@ -144,11 +145,11 @@ func appendExampleData(serviceContext service.Ctx, out []ir.Example, proto ir.Ex
 // announces it with why. node is the parser's own reading of the field, so a
 // value merged in through `<<` is kept like one written directly. It reports
 // whether anything was kept.
-func keepExampleSpelling(serviceContext service.Ctx, unmodeled *ir.Unmodeled, node *yaml.Node, keyword string,
+func keepExampleSpelling(serviceContext servicectx.Context, keptMap *ir.Unmodeled, node *yaml.Node, keyword string,
 	reason ir.UnmodeledReason, decl jsontext.Pointer, why string,
 ) (bool, []ir.Diagnostic) {
 	at := jsonpointer.Append(decl, keyword)
-	kept, diags := annotation.KeepNodeInto(unmodeled, annotation.EntryKey("", keyword), node, reason, serviceContext.Place().At(at))
+	kept, diags := unmodeled.KeepNodeInto(keptMap, unmodeled.EntryKey("", keyword), node, reason, serviceContext.Place().At(at))
 	if !kept {
 		return false, diags
 	}

@@ -18,11 +18,10 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers"
-	refscope "github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
 )
 
 // mediaTypeSpec declares components/mediaTypes entries of every shape the
@@ -65,7 +64,7 @@ func contentOf(t *testing.T, doc *soa.OpenAPI, path, mt string) *soa.MediaType {
 }
 
 // faulting is a mediaTypeBuild that faults on every node.
-func faulting(context.Context, *yaml.Node) (*refscope.ReferencedMediaType, error) {
+func faulting(context.Context, *yaml.Node) (*refmodel.ReferencedMediaType, error) {
 	return nil, errors.New("planted fault")
 }
 
@@ -77,7 +76,7 @@ func faulting(context.Context, *yaml.Node) (*refscope.ReferencedMediaType, error
 // ending on it is handed.
 func TestModelMediaTypes_ModelsEachDeclaredEntry(t *testing.T) {
 	t.Parallel()
-	mediaTypes, faults := modelMediaTypes(t.Context(), modelOf(t, mediaTypeSpec), provenance.Tree{})
+	mediaTypes, faults := modelMediaTypes(t.Context(), modelOf(t, mediaTypeSpec), provenance.NodeLocator{})
 	require.Empty(t, faults)
 	pointers := make([]jsontext.Pointer, 0, len(mediaTypes.declared))
 	for _, declaredMediaType := range mediaTypes.declared {
@@ -94,10 +93,10 @@ func TestModelMediaTypes_ModelsEachDeclaredEntry(t *testing.T) {
 // faults building: reported where it is written, and not modelled.
 func TestMediaTypesFrom_AParserFaultIsReported(t *testing.T) {
 	t.Parallel()
-	mediaTypes, faults := mediaTypesFrom(t.Context(), modelOf(t, mediaTypeSpec), provenance.Tree{}, faulting)
+	mediaTypes, faults := mediaTypesFrom(t.Context(), modelOf(t, mediaTypeSpec), provenance.NodeLocator{}, faulting)
 	assert.Empty(t, mediaTypes.declared)
 	require.Len(t, faults, 3, "Pet, Alias and Merged; the scalar and the null $ref are the table's")
-	assert.Equal(t, diag.Validation, faults[0].Code)
+	assert.Equal(t, diag.Validation+"/unreadable-object", faults[0].Code)
 	assert.Contains(t, faults[0].Message, "planted fault")
 }
 
@@ -107,8 +106,8 @@ func TestMediaTypesFrom_AParserFaultIsReported(t *testing.T) {
 func TestMediaTypes_UseAnswersByTheMappingWritten(t *testing.T) {
 	t.Parallel()
 	doc := modelOf(t, mediaTypeSpec)
-	mediaTypes, _ := modelMediaTypes(t.Context(), doc, provenance.Tree{})
-	for range walkSource(t.Context(), doc, Siblings{}, mediaTypes) {
+	mediaTypes, _ := modelMediaTypes(t.Context(), doc, provenance.NodeLocator{})
+	for range walkSource(t.Context(), doc, PathItemSiblings{}, mediaTypes) {
 		continue
 	}
 	_, isUse := mediaTypes.Use(contentOf(t, doc, "/a", "text/plain"))
@@ -133,11 +132,11 @@ func TestMediaTypes_UseAnswersByTheMappingWritten(t *testing.T) {
 func TestWalkSource_YieldsEachMediaTypesModel(t *testing.T) {
 	t.Parallel()
 	doc := modelOf(t, mediaTypeSpec)
-	mediaTypes, _ := modelMediaTypes(t.Context(), doc, provenance.Tree{})
+	mediaTypes, _ := modelMediaTypes(t.Context(), doc, provenance.NodeLocator{})
 	var models []string
-	for item := range walkSource(t.Context(), doc, Siblings{}, mediaTypes) {
+	for item := range walkSource(t.Context(), doc, PathItemSiblings{}, mediaTypes) {
 		_ = item.Match(soa.Matcher{Any: func(model any) error {
-			if r, ok := model.(*refscope.ReferencedMediaType); ok {
+			if r, ok := model.(*refmodel.ReferencedMediaType); ok {
 				kind := "inline"
 				if r.IsReference() {
 					kind = "ref"
@@ -155,7 +154,7 @@ func TestWalkSource_YieldsEachMediaTypesModel(t *testing.T) {
 		"/components/mediaTypes/Pet inline",
 		"/components/mediaTypes/Alias ref",
 	}, models, "each once")
-	assert.Equal(t, walkSites(walk(t.Context(), doc)), walkSites(walkSource(t.Context(), doc, Siblings{}, MediaTypes{})))
+	assert.Equal(t, walkSites(walk(t.Context(), doc)), walkSites(walkSource(t.Context(), doc, PathItemSiblings{}, MediaTypes{})))
 }
 
 // TestWalkSource_StopsWhereItsConsumerStops pins that each stage of the walk
@@ -164,14 +163,14 @@ func TestWalkSource_YieldsEachMediaTypesModel(t *testing.T) {
 func TestWalkSource_StopsWhereItsConsumerStops(t *testing.T) {
 	t.Parallel()
 	doc := modelOf(t, mediaTypeSpec)
-	mediaTypes, _ := modelMediaTypes(t.Context(), doc, provenance.Tree{})
+	mediaTypes, _ := modelMediaTypes(t.Context(), doc, provenance.NodeLocator{})
 	total := 0
-	for range walkSource(t.Context(), doc, Siblings{}, mediaTypes) {
+	for range walkSource(t.Context(), doc, PathItemSiblings{}, mediaTypes) {
 		total++
 	}
 	for n := 1; n < total; n++ {
 		seen := 0
-		for range walkSource(t.Context(), doc, Siblings{}, mediaTypes) {
+		for range walkSource(t.Context(), doc, PathItemSiblings{}, mediaTypes) {
 			if seen++; seen == n {
 				break
 			}
@@ -192,7 +191,7 @@ func TestWalkSource_StopsWhereItsConsumerStops(t *testing.T) {
 // model, and neither is held as canonical.
 func TestMediaTypes_MetSkipsWhatHoldsNoMapping(t *testing.T) {
 	t.Parallel()
-	mediaTypes, _ := modelMediaTypes(t.Context(), modelOf(t, mediaTypeSpec), provenance.Tree{})
+	mediaTypes, _ := modelMediaTypes(t.Context(), modelOf(t, mediaTypeSpec), provenance.NodeLocator{})
 	before := len(mediaTypes.canonical)
 	assert.Nil(t, mediaTypes.met(t.Context(), nil))
 	assert.Nil(t, mediaTypes.met(t.Context(), &soa.MediaType{}))
@@ -207,7 +206,7 @@ func TestModelMediaTypes_StopsOnceCancelled(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	mediaTypes, faults := modelMediaTypes(ctx, modelOf(t, mediaTypeSpec), provenance.Tree{})
+	mediaTypes, faults := modelMediaTypes(ctx, modelOf(t, mediaTypeSpec), provenance.NodeLocator{})
 	assert.Empty(t, mediaTypes.declared)
 	assert.Empty(t, faults)
 }
@@ -217,7 +216,7 @@ func TestModelMediaTypes_StopsOnceCancelled(t *testing.T) {
 // returned, and a matcher without Any matches nothing.
 func TestModelItem_HandsTheModelToAnyAlone(t *testing.T) {
 	t.Parallel()
-	model := &refscope.ReferencedMediaType{}
+	model := &refmodel.ReferencedMediaType{}
 	item := modelItem(model, nil)
 	assert.NoError(t, item.Match(soa.Matcher{}))
 	planted := errors.New("planted")
@@ -258,17 +257,17 @@ paths:
           content:
             application/json: {$ref: '#/components/mediaTypes/Y'}
 `)
-	media, _ := mediaTypesFrom(t.Context(), doc, provenance.Tree{}, faulting)
-	bd := typed.NewBuilder(reftable.Bind(t.Context(), doc.GetRootNode(), reftable.Config{Self: "spec.yaml"}))
+	media, _ := mediaTypesFrom(t.Context(), doc, provenance.NodeLocator{}, faulting)
+	bd := refmodel.NewBuilder(reftable.Build(t.Context(), doc.GetRootNode(), reftable.Config{Self: "spec.yaml"}))
 	faults := mediaFaults{}
 
-	indexWalk(bd, walkSource(t.Context(), doc, Siblings{}, media), reftable.DocumentPointer{}, faults)
+	indexWalk(bd, walkSource(t.Context(), doc, PathItemSiblings{}, media), reftable.DocumentPointer{}, faults)
 
 	diags := faults.diags(places{}, bd.Bindings().Table())
 	require.Len(t, diags, 2, "%+v", diags)
 	for i, at := range []jsontext.Pointer{"/paths/~1a/get/responses/200/content/application~1json",
 		"/paths/~1c/get/responses/200/content/application~1json"} {
-		assert.Equal(t, diag.Validation, diags[i].Code)
+		assert.Equal(t, diag.Validation+"/unreadable-object", diags[i].Code)
 		assert.Equal(t, at, diags[i].Provenance.Pointer, "in order of position")
 		assert.Contains(t, diags[i].Message, "this media type's $ref could not be read: ")
 	}
@@ -316,7 +315,7 @@ components:
 				use, isUse := doc.MediaTypes.Use(contentOf(t, doc.Doc, "/a", mt))
 				require.True(t, isUse)
 				require.NotNil(t, use)
-				assert.Same(t, want, refscope.Object[soa.MediaType](doc.Bindings, use), mt)
+				assert.Same(t, want, refmodel.ResolveObject[soa.MediaType](doc.Bindings, use), mt)
 			}
 		})
 	}

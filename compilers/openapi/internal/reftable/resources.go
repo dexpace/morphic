@@ -15,9 +15,9 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/fragment"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refuri"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // schemaResource is a schema resource (JSON Schema 2020-12 §8.2.1): the
@@ -177,12 +177,12 @@ func (ix *identifiers) declare(resReader resources, in int32, at DocumentPointer
 	}
 	view := resReader.docs.at(at.Doc).view
 	if entry.names {
-		ix.dialects[at] = DialectRoot{At: at, URI: entry.dialect, Node: nodeview.Deref(node)}
+		ix.dialects[at] = DialectRoot{At: at, URI: entry.dialect, Node: yamltree.Deref(node)}
 		ix.named[at.Doc] = true
 	}
 	rule := resReader.docs.dialectRule(at.Doc, entry.dialect)
 	for _, keyword := range []string{"$anchor", "$dynamicAnchor", rule.Keyword} {
-		name, ok := scalarOf(view.ChildByToken(nodeview.Deref(node), keyword))
+		name, ok := scalarOf(view.ChildByToken(yamltree.Deref(node), keyword))
 		switch {
 		case keyword == rule.Keyword:
 			name, ok = fragmentName(rule, name, ok && rule.Fragments && !resReader.ignoresIdentifier(at.Doc, node, rule))
@@ -237,8 +237,8 @@ func sameOrigin(a, b string) bool {
 // recursiveAnchored reports whether the schema node writes `$recursiveAnchor`
 // as the boolean true, which marks its resource for a `$recursiveRef`; false,
 // the default, and any other value mark none.
-func recursiveAnchored(view *nodeview.View, node *yaml.Node) bool {
-	recursiveAnchorNode := nodeview.Deref(view.ChildByToken(nodeview.Deref(node), "$recursiveAnchor"))
+func recursiveAnchored(view *yamltree.View, node *yaml.Node) bool {
+	recursiveAnchorNode := yamltree.Deref(view.ChildByToken(yamltree.Deref(node), "$recursiveAnchor"))
 	return recursiveAnchorNode != nil && recursiveAnchorNode.Kind == yaml.ScalarNode && recursiveAnchorNode.Tag == "!!bool" && strings.EqualFold(recursiveAnchorNode.Value, "true")
 }
 
@@ -410,7 +410,7 @@ func (r resources) enter(in schemaResource, node *yaml.Node, rule DialectRule) s
 	}
 	id, written := r.idOf(in.root.Doc, node, rule.Keyword)
 	if !written {
-		return schemaEntry{res: in, known: r.docs.at(in.root.Doc).view.Expanded(nodeview.Deref(node))}
+		return schemaEntry{res: in, known: r.docs.at(in.root.Doc).view.Expanded(yamltree.Deref(node))}
 	}
 	uri, part, ok := r.identify(id, in.uri)
 	switch {
@@ -419,7 +419,7 @@ func (r resources) enter(in schemaResource, node *yaml.Node, rule DialectRule) s
 	case r.names(in.root.Doc, uri):
 		return schemaEntry{res: r.document(in.root.Doc), known: true}
 	default:
-		detached := in.detached || fragment.Absolute(part) || strings.HasPrefix(part, "/")
+		detached := in.detached || refuri.HasURIScheme(part) || strings.HasPrefix(part, "/")
 		return schemaEntry{res: schemaResource{uri: uri, namedByDollarID: true, detached: detached}, rooted: true, known: true}
 	}
 }
@@ -599,7 +599,7 @@ func unreserved(character byte) bool {
 // it writes a non-empty string one: a null one is none, as refOf reads a null
 // $ref.
 func (r resources) idOf(id DocID, node *yaml.Node, keyword string) (string, bool) {
-	return scalarOf(r.docs.at(id).view.ChildByToken(nodeview.Deref(node), keyword))
+	return scalarOf(r.docs.at(id).view.ChildByToken(yamltree.Deref(node), keyword))
 }
 
 // ignoresIdentifier reports whether the schema node of document id, read as rule
@@ -618,7 +618,7 @@ func (r resources) ignoresIdentifier(id DocID, node *yaml.Node, rule DialectRule
 // read as rule says, where it names a fragment alone, "#name", as the drafts
 // before 2019-09 have one: of the plain-name grammar where rule gives it
 // (DialectRule.PlainFragments), as drafts 6 and 7 do, else any no JSON pointer
-// spells, as in draft 4, read as land reads a $ref's fragment. It is false for
+// spells, as in draft 4, read as land reads a $ref's refuri. It is false for
 // any other, a fragment holding a second '#' among them, as a $ref writing one
 // names nothing, or where written is false.
 func fragmentName(rule DialectRule, id string, written bool) (string, bool) {
@@ -629,14 +629,14 @@ func fragmentName(rule DialectRule, id string, written bool) (string, bool) {
 	case rule.PlainFragments:
 		return raw, specrules.ValidFormat(specrules.PlainName, raw)
 	}
-	name := string(fragment.Pointer(id))
+	name := string(refuri.Pointer(id))
 	return name, name != "" && !strings.HasPrefix(name, "/") && utf8.ValidString(name)
 }
 
 // scalarOf is the string node holds, and whether it holds a non-empty one that
 // is not null.
 func scalarOf(node *yaml.Node) (string, bool) {
-	dereferenced := nodeview.Deref(node)
+	dereferenced := yamltree.Deref(node)
 	if dereferenced == nil || dereferenced.Kind != yaml.ScalarNode || dereferenced.Tag == "!!null" || dereferenced.Value == "" {
 		return "", false
 	}

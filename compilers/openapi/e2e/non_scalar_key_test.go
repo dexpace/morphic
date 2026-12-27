@@ -78,7 +78,7 @@ func TestCompile_AKeyWrittenAsTheEmptyStringStillDrawsEachRule(t *testing.T) {
 
 	_, diags := compileText(t, "empty.yaml", spec, openapi.Options{})
 
-	for _, code := range []string{"openapi/invalid-path-key", "openapi/invalid-status-key", "openapi/validation/validation-invalid-syntax"} {
+	for _, code := range []string{"openapi/invalid-path-key", "openapi/invalid-status-key", "openapi/validation/invalid-syntax"} {
 		assert.Len(t, byCode(diags, code), 1, "%s: %+v", code, diags)
 	}
 	assert.Empty(t, byCode(diags, typeMismatch), "a key written \"\" is a string: %+v", diags)

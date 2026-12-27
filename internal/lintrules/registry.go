@@ -15,14 +15,14 @@ import (
 
 // registryWrites refuses building or writing a document's registries, the maps
 // ir.Document keys by ID, outside ir and the packages building documents: the
-// type registry in compilers/compile alone, as a compiler goes through
-// compile.Types, which makes one node per source coordinate (invariant 3)
+// type registry in compilers/compilerkit alone, as a compiler goes through
+// compilerkit.TypeInterner, which makes one node per source coordinate (invariant 3)
 // mechanical; any other in any compiler. Every other package edits one through
 // an ir.Editor.
 //
 // A registry is matched by its map type, whatever it is named, and a generic
-// by its type arguments. A compile.Settlement's Settle may rewrite the type
-// registry it is handed, in its own body, and compile.Types checks the count.
+// by its type arguments. A compilerkit.Fixup's Settle may rewrite the type
+// registry it is handed, in its own body, and compilerkit.TypeInterner checks the count.
 func (l layout) registryWrites() *analysis.Analyzer {
 	return &analysis.Analyzer{
 		Name: "registrywrites",
@@ -32,8 +32,8 @@ func (l layout) registryWrites() *analysis.Analyzer {
 }
 
 const (
-	closureMessage = "writes the registry Settle is handed from a function literal, which can run after Settle returns; write it in Settle itself"
-	reboundMessage = "writes through the registry parameter Settle rebinds, which may name a registry it was not handed; leave the parameter bound"
+	closureMessage = "writes the registry Apply is handed from a function literal, which can run after Apply returns; write it in Apply itself"
+	reboundMessage = "writes through the registry parameter Apply rebinds, which may name a registry it was not handed; leave the parameter bound"
 )
 
 func (l layout) runRegistryWrites(pass *analysis.Pass) (any, error) {
@@ -59,14 +59,14 @@ type registryType struct {
 	core    *types.Map
 	noun    string
 	writers string
-	// types records that it is the type registry, the one a compile.Settlement
+	// types records that it is the type registry, the one a compilerkit.Fixup
 	// rewrites.
 	types bool
 }
 
 // registriesHeld returns the registries pkg is held to: every field of
 // ir.Document that is a map keyed by a named string type, read as pkg sees ir.
-// ir holds none, nor does compilers/compile; another compiler holds the type
+// ir holds none, nor does compilers/compilerkit; another compiler holds the type
 // registry alone.
 func (l layout) registriesHeld(pkg *types.Package) []registryType {
 	doc := typeNamed(pkg, irPath, "Document")
@@ -101,7 +101,7 @@ func registryOf(t types.Type) (registryType, bool) {
 	registryTypeValue.types = registryTypeValue.noun == "type"
 	registryTypeValue.writers = "ir and the compilers"
 	if registryTypeValue.types {
-		registryTypeValue.writers = "ir and compilers/compile"
+		registryTypeValue.writers = "ir and compilers/compilerkit"
 	}
 	return registryTypeValue, true
 }
@@ -131,12 +131,12 @@ type registryCheck struct {
 type ways struct{ built, written string }
 
 // ways returns how the package at path reaches a registry: a compiler through
-// compile.Types, and every other package through an ir.Editor.
+// compilerkit.TypeInterner, and every other package through an ir.Editor.
 func (l layout) ways(path string) ways {
 	if l.within(path, "compilers") {
 		return ways{
-			built:   "go through compile.Types",
-			written: "go through compile.Types, or rewrite a node in a compile.Settlement",
+			built:   "go through compilerkit.TypeInterner",
+			written: "go through compilerkit.TypeInterner, or rewrite a node in a compilerkit.Fixup",
 		}
 	}
 	const edit = "edit a document's registry through an ir.Editor"

@@ -19,7 +19,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpath"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // fuzzSteps bounds each evaluation a fuzz input makes, so a query whose cost
@@ -47,13 +47,13 @@ func suiteSelectors(f *testing.F) []string {
 
 // within evaluates query over root within fuzzSteps, requiring that it spends
 // no more and that only a bound refuses it.
-func within(t *testing.T, query jsonpath.Query, root *yaml.Node) ([]jsonpath.Located, bool) {
+func within(t *testing.T, query jsonpath.Query, root *yaml.Node) ([]jsonpath.Match, bool) {
 	t.Helper()
 	b := budget.New(budget.AtMost(fuzzSteps))
-	got, err := query.Select(t.Context(), nodeview.New(), root, &b)
+	got, err := query.Select(t.Context(), yamltree.New(), root, &b)
 	require.LessOrEqual(t, b.Spent(), fuzzSteps)
 	if err != nil {
-		require.True(t, errors.Is(err, jsonpath.ErrSteps) || errors.Is(err, jsonpath.ErrMergeBound), "%v", err)
+		require.True(t, errors.Is(err, jsonpath.ErrStepBudgetExceeded) || errors.Is(err, jsonpath.ErrMergeDepthExceeded), "%v", err)
 		return nil, false
 	}
 	return got, true
@@ -135,7 +135,7 @@ func sharedSource(seed uint64) string {
 // selection renders a nodelist as its normalized paths, each with the value
 // there decoded, sorted, so two nodelists naming the same nodes in another
 // order render alike.
-func selection(t *testing.T, got []jsonpath.Located) []string {
+func selection(t *testing.T, got []jsonpath.Match) []string {
 	t.Helper()
 	out := make([]string, 0, len(got))
 	for _, located := range got {

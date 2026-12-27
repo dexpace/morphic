@@ -550,7 +550,7 @@ func TestDiscriminatorRoutes_KeptEntriesShareOneObject(t *testing.T) {
 		assert.Equal(t, map[jsontext.Pointer]ir.TypeID{"/a": componentID("A"), "/b": componentID("B")}, kept.Targets)
 		assert.Equal(t, ir.Provenance{Pointer: "/components/schemas/Pet/discriminator/mapping"}, kept.Provenance)
 		for _, key := range []string{"a", "b"} {
-			assert.Len(t, diagsAtPointer(doc.Diagnostics, diag.UnhomedConstruct, "/components/schemas/Pet/discriminator/mapping/"+key), 1)
+			assert.Len(t, diagsAtPointer(doc.Diagnostics, diag.UnmodeledConstruct, "/components/schemas/Pet/discriminator/mapping/"+key), 1)
 		}
 	}
 }

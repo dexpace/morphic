@@ -46,8 +46,8 @@ func TestCheck_StopsSilentlyOnceTheContextIsDone(t *testing.T) {
 	check := func(ctx context.Context) ([]ir.Diagnostic, int) {
 		read := 0
 		diags := specrules.NewChecker().Check(ctx, &root, "3.1.0", specrules.Options{
-			Locate: func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} },
-			Seen:   func(specrules.Kind, *yaml.Node) { read++ },
+			Locate:          func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} },
+			OnObjectVisited: func(specrules.Kind, *yaml.Node) { read++ },
 		})
 		return diags, read
 	}
@@ -73,7 +73,7 @@ func TestCheckFormat_StopsSilentlyOnceTheContextIsDone(t *testing.T) {
 	var root yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte("x-e:\n  ? [k]\n  : 1\n"), &root))
 	format := func(ctx context.Context) []ir.Diagnostic {
-		return specrules.CheckFormat(ctx, &root, "3.1.0", specrules.Options{})
+		return specrules.CheckMappingSyntax(ctx, &root, "3.1.0", specrules.Options{})
 	}
 	whole := &ctxtest.Countdown{Context: t.Context(), Left: 1 << 30}
 	require.NotEmpty(t, format(whole), "live, the key that is no string is found")
@@ -112,7 +112,7 @@ func TestCheck_DoesNextToNothingOnceItRefusesACancel(t *testing.T) {
 		}, schema},
 		{"a keyword a later dialect added, nested", func(n int) string {
 			return strings.Repeat("{$defs: {a: ", n) + "{}" + strings.Repeat("}, examples: 5}", n)
-		}, specrules.Options{Start: specrules.Schema, Rows: rulesOf("3.1.0", draft04)}},
+		}, specrules.Options{Start: specrules.Schema, DefaultSchemaRules: rulesOf("3.1.0", draft04)}},
 		{"many components", paramsMissingIn, document},
 		{"many servers", func(n int) string {
 			return documentHead + "paths: {}\nservers:\n" + writtenTimes(n, "  - {url: /s%d, description: d}\n")
@@ -130,10 +130,10 @@ func TestCheck_DoesNextToNothingOnceItRefusesACancel(t *testing.T) {
 				writtenTimes(count, "  /p%d/{missing}: {get: {responses: {'200': {description: ok}}}}\n")
 		}, document},
 		{"many dependencies", func(n int) string { return "{dependencies: {" + writtenTimes(n, "d%d: {type: string}, ") + "}}" },
-			specrules.Options{Start: specrules.Schema, Rows: rulesOf("3.1.0", draft07)}},
+			specrules.Options{Start: specrules.Schema, DefaultSchemaRules: rulesOf("3.1.0", draft07)}},
 		{"many dependencies judged where they are written, after a schema", func(n int) string {
 			return "{dependencies: {a: {type: string}, " + writtenTimes(n, "l%[1]d: [x, x], s%[1]d: 1, ") + "}}"
-		}, specrules.Options{Start: specrules.Schema, Rows: rulesOf("3.1.0", draft07)}},
+		}, specrules.Options{Start: specrules.Schema, DefaultSchemaRules: rulesOf("3.1.0", draft07)}},
 		{"a wide value read as none of the table's objects", func(n int) string {
 			return "{examples: [{" + writtenTimes(n, "k%d: {a: 1}, ") + "}]}"
 		}, schema},
@@ -213,14 +213,14 @@ func TestCheck_InvokesNoCallbackOnceRefused(t *testing.T) {
 		writtenTimes(8, "        p%d: {type: string}\n"))
 	var nestedPending []specrules.Pending
 	specrules.NewChecker().Check(t.Context(), nestedSchemaDoc, "3.1.0", specrules.Options{
-		Later: func(item specrules.Pending) { nestedPending = append(nestedPending, item) },
+		OnDeferredSchema: func(item specrules.Pending) { nestedPending = append(nestedPending, item) },
 	})
 	require.Len(t, nestedPending, 1)
 
 	flatSchemaDoc := parse(documentHead + "paths: {}\ncomponents:\n  schemas:\n" + writtenTimes(8, "    S%d: {type: string}\n"))
 	var flatPending []specrules.Pending
 	specrules.NewChecker().Check(t.Context(), flatSchemaDoc, "3.1.0", specrules.Options{
-		Later: func(item specrules.Pending) { flatPending = append(flatPending, item) },
+		OnDeferredSchema: func(item specrules.Pending) { flatPending = append(flatPending, item) },
 	})
 	require.Len(t, flatPending, 8)
 
@@ -250,22 +250,22 @@ func TestCheck_InvokesNoCallbackOnceRefused(t *testing.T) {
 		},
 		{
 			name:     "Seen on map entries",
-			callback: "Seen",
+			callback: "OnObjectVisited",
 			minAsks:  1,
 			run: func(ctx *ctxtest.Countdown, record func()) {
 				specrules.NewChecker().Check(ctx, paramMapDoc, "3.1.0", specrules.Options{
-					Seen: func(specrules.Kind, *yaml.Node) { record() },
+					OnObjectVisited: func(specrules.Kind, *yaml.Node) { record() },
 				})
 			},
 		},
 		{
 			name:     "Judged on shared map entries",
-			callback: "Judged",
+			callback: "OnValueValidated",
 			minAsks:  1,
 			run: func(ctx *ctxtest.Countdown, record func()) {
 				specrules.NewChecker().Check(ctx, paramMapDoc, "3.1.0", specrules.Options{
-					Shared: true,
-					Judged: func(*yaml.Node, bool) { record() },
+					Shared:           true,
+					OnValueValidated: func(*yaml.Node, bool) { record() },
 				})
 			},
 		},
@@ -281,12 +281,12 @@ func TestCheck_InvokesNoCallbackOnceRefused(t *testing.T) {
 		},
 		{
 			name:     "RootRows on nested schemas",
-			callback: "RootRows",
+			callback: "SchemaRulesAtRoot",
 			minAsks:  1,
 			run: func(ctx *ctxtest.Countdown, record func()) {
 				specrules.NewChecker().Check(ctx, schemaRootDoc, "3.1.0", specrules.Options{
-					Start:    specrules.Schema,
-					RootRows: func(jsontext.Pointer) (specrules.SchemaRules, bool) { record(); return specrules.SchemaRules{}, false },
+					Start:             specrules.Schema,
+					SchemaRulesAtRoot: func(jsontext.Pointer) (specrules.SchemaRules, bool) { record(); return specrules.SchemaRules{}, false },
 				})
 			},
 		},
@@ -342,22 +342,22 @@ func TestCheck_InvokesNoCallbackOnceRefused(t *testing.T) {
 		},
 		{
 			name:     "Later on Start Schema",
-			callback: "Later",
+			callback: "OnDeferredSchema",
 			minAsks:  1,
 			run: func(ctx *ctxtest.Countdown, record func()) {
 				specrules.NewChecker().Check(ctx, schemaRootDoc, "3.1.0", specrules.Options{
-					Start: specrules.Schema,
-					Later: func(specrules.Pending) { record() },
+					Start:            specrules.Schema,
+					OnDeferredSchema: func(specrules.Pending) { record() },
 				})
 			},
 		},
 		{
 			name:     "Later on components schemas map",
-			callback: "Later",
+			callback: "OnDeferredSchema",
 			minAsks:  10,
 			run: func(ctx *ctxtest.Countdown, record func()) {
 				specrules.NewChecker().Check(ctx, flatSchemaDoc, "3.1.0", specrules.Options{
-					Later: func(specrules.Pending) { record() },
+					OnDeferredSchema: func(specrules.Pending) { record() },
 				})
 			},
 		},
@@ -516,8 +516,8 @@ components:
 	ctx := &ctxtest.Countdown{Context: t.Context(), Left: 8}
 	var laterCalls int
 	diagnostics := specrules.NewChecker().Check(ctx, &root, "3.1.0", specrules.Options{
-		Budget: limit,
-		Later:  func(specrules.Pending) { laterCalls++ },
+		Budget:           limit,
+		OnDeferredSchema: func(specrules.Pending) { laterCalls++ },
 	})
 	assert.Equal(t, 8, ctx.Calls, "no context ask after BudgetExceeded")
 	assert.False(t, ctx.Refused(), "context must not be refused after BudgetExceeded")

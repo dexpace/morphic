@@ -15,14 +15,14 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
 // MaxDepth bounds how many objects deep the check descends. Each object it
 // descends into is a mapping nested below the one holding it, and the
 // pre-parse scan admits no document nested past 1,024 levels with its aliases
-// expanded (scan.MaxNesting, to which a test of the load phase holds this), so
+// expanded (treescan.MaxNesting, to which a test of the load phase holds this), so
 // the bound stops the check of no document the compiler admits.
 const MaxDepth = 1024
 
@@ -34,38 +34,38 @@ type Options struct {
 	// Locate places a finding in the source. Unset, findings carry no
 	// position.
 	Locate Locator
-	// Seen, when set, is told each mapping read as an object of a kind and
+	// OnObjectVisited, when set, is told each mapping read as an object of a kind and
 	// not as a Reference Object taking its place. The node is the
 	// mapping itself, its aliases followed.
-	Seen func(kind Kind, node *yaml.Node)
+	OnObjectVisited func(kind Kind, node *yaml.Node)
 	// Skip, when set, is asked of each mapping about to be read as an object
 	// of a kind, its aliases followed; one it answers true for is not read, so
 	// a caller handing it what Seen recorded reads each (node, kind) once.
 	Skip func(kind Kind, node *yaml.Node) bool
-	// Judged, when set, is told each value the check refuses as the wrong type
+	// OnValueValidated, when set, is told each value the check refuses as the wrong type
 	// where it is written (a value with none of the shapes its field admits, or
 	// no mapping where an object belongs; never a null), with refused true, and
 	// each value it accepts inside a frame an alias, an anchor or a `<<` merge
 	// shares, with refused false. The node is the value, its alias followed.
-	Judged func(node *yaml.Node, refused bool)
+	OnValueValidated func(node *yaml.Node, refused bool)
 	// Referenced, when set, is told each mapping read as a Reference Object
 	// taking the place of an object of kind, its aliases followed.
 	Referenced func(kind Kind, node *yaml.Node)
-	// RootRows, when set, returns the rows the schema at a pointer, Root
+	// SchemaRulesAtRoot, when set, returns the rows the schema at a pointer, Root
 	// included, is read with where it roots a dialect of its own, which
 	// sit over Rows and the rows of a schema holding it.
-	RootRows func(at jsontext.Pointer) (SchemaRules, bool)
-	// Later, when set, is handed each Schema Object no schema holds, which
+	SchemaRulesAtRoot func(at jsontext.Pointer) (SchemaRules, bool)
+	// OnDeferredSchema, when set, is handed each Schema Object no schema holds, which
 	// the check then does not read: the rows it is read with are not known
 	// yet. CheckPending reads them once they are.
-	Later func(Pending)
+	OnDeferredSchema func(Pending)
 	// Root is the pointer the root is read at in the document Locate answers
 	// in, empty for that document's own root.
 	Root jsontext.Pointer
-	// Rows is the rows a Schema Object no schema holds is read with, its
+	// DefaultSchemaRules is the rows a Schema Object no schema holds is read with, its
 	// document's; one a schema holds reads the rows of the schema holding
 	// it. The zero Rows are the declared minor's own.
-	Rows SchemaRules
+	DefaultSchemaRules SchemaRules
 	// Budget bounds the work: how many objects, entries and items a check
 	// reads. Unset, it is unbounded, as the zero budget.Limit is.
 	Budget budget.Limit
@@ -76,10 +76,10 @@ type Options struct {
 	// Start is the kind of the object the root node is. Unset, the root is
 	// the OpenAPI Object.
 	Start Kind
-	// ReadAt, when set, has a finding Locate places elsewhere than the
+	// AnnotateReadPointer, when set, has a finding Locate places elsewhere than the
 	// pointer it was read at, through an alias or a merge key, name that
 	// pointer, under Root.
-	ReadAt bool
+	AnnotateReadPointer bool
 }
 
 // Pending is a Schema Object a check handed back unread (Options.Later): where
@@ -115,7 +115,7 @@ func (c Checker) Check(ctx context.Context, root *yaml.Node, declared string, op
 	if start == 0 {
 		start = Document
 	}
-	check.root = nodeview.DocumentRoot(root)
+	check.root = yamltree.DocumentRoot(root)
 	check.object(objectToCheck{kind: start, node: check.root, shared: opts.Shared}, 0)
 	reportPathNotReturned(&check.reporter, &check.path, check.minor, 0)
 	return check.diags
@@ -126,7 +126,7 @@ func (c Checker) Check(ctx context.Context, root *yaml.Node, declared string, op
 // opts' rows. One walk reads them all, so a node two of them mount draws one
 // finding and one budget bounds them.
 func (c Checker) CheckPending(ctx context.Context, pending []Pending, declared string, opts Options) []ir.Diagnostic {
-	opts.Later = nil
+	opts.OnDeferredSchema = nil
 	check, ok := c.newWalker(ctx, declared, opts)
 	if !ok {
 		return nil
@@ -149,10 +149,10 @@ func (c Checker) newWalker(ctx context.Context, declared string, opts Options) (
 	if !ok {
 		return nil, false
 	}
-	check := &walker{ctx: ctx, spec: c.spec, minor: minor, view: nodeview.New(), work: budget.New(opts.Budget)}
-	check.locate, check.declared, check.seen, check.rows = opts.Locate, declared, opts.Seen, opts.Rows
-	check.readAt, check.rootAt, check.said = opts.ReadAt, opts.Root, map[ir.DiagnosticKey]saying{}
-	check.rootRows, check.later, check.judged, check.referenced = opts.RootRows, opts.Later, opts.Judged, opts.Referenced
+	check := &walker{ctx: ctx, spec: c.spec, minor: minor, view: yamltree.New(), work: budget.New(opts.Budget)}
+	check.locate, check.declared, check.seen, check.rows = opts.Locate, declared, opts.OnObjectVisited, opts.DefaultSchemaRules
+	check.readAt, check.rootAt, check.said = opts.AnnotateReadPointer, opts.Root, map[ir.DiagnosticKey]saying{}
+	check.rootRows, check.later, check.judged, check.referenced = opts.SchemaRulesAtRoot, opts.OnDeferredSchema, opts.OnValueValidated, opts.Referenced
 	check.skip = opts.Skip
 	if check.rows.rows == nil {
 		check.rows, _ = c.spec.SchemaRules(declared, "")
@@ -174,7 +174,7 @@ func (c Checker) newWalker(ctx context.Context, declared string, opts Options) (
 type walker struct {
 	ctx        context.Context
 	spec       Spec
-	view       *nodeview.View
+	view       *yamltree.View
 	root       *yaml.Node
 	seen       func(Kind, *yaml.Node)
 	judged     func(*yaml.Node, bool)
@@ -191,7 +191,7 @@ type walker struct {
 	// is made, so a position read and found sound spells no pointer.
 	path jsonpointer.Path
 	reporter
-	work      budget.Budget
+	work      budget.Counter
 	minor     Minor
 	stopped   bool
 	cancelled bool
@@ -220,7 +220,7 @@ type objectToCheck struct {
 type frame struct {
 	obj      Object
 	at       objectToCheck
-	pairs    []nodeview.Pair
+	pairs    []yamltree.Pair
 	byKey    map[string]*yaml.Node
 	rows     SchemaRules
 	where    string
@@ -237,14 +237,14 @@ func sharedNode(node *yaml.Node) bool {
 	if node == nil {
 		return false
 	}
-	return node.Kind == yaml.AliasNode || nodeview.Deref(node).Anchor != ""
+	return node.Kind == yaml.AliasNode || yamltree.Deref(node).Anchor != ""
 }
 
 // writesMerge reports whether the mapping node writes a `<<` key, whose sources
 // another mapping may merge too.
 func writesMerge(node *yaml.Node) bool {
 	for i := 0; i+1 < len(node.Content); i += 2 {
-		if nodeview.IsMergeKey(node.Content[i]) {
+		if yamltree.IsMergeKey(node.Content[i]) {
 			return true
 		}
 	}
@@ -321,7 +321,7 @@ func reportPathNotReturned(out *reporter, path *jsonpointer.Path, minor Minor, s
 // lies below it.
 func (w *walker) object(target objectToCheck, depth int) {
 	obj, ok := w.spec.object(target.kind)
-	node := nodeview.Deref(target.node)
+	node := yamltree.Deref(target.node)
 	if !ok || node == nil {
 		return
 	}
@@ -443,7 +443,7 @@ func (w *walker) rowsAt(target objectToCheck) SchemaRules {
 }
 
 // frameOf reads node, a mapping, as the object current is.
-func frameOf(current frame, node *yaml.Node, view *nodeview.View) frame {
+func frameOf(current frame, node *yaml.Node, view *yamltree.View) frame {
 	current.pairs = view.MappingPairs(node)
 	current.byKey = make(map[string]*yaml.Node, len(current.pairs))
 	for _, pair := range current.pairs {
@@ -504,7 +504,7 @@ func (w *walker) reference(current frame, depth int) bool {
 		return true
 	}
 	if w.referenced != nil {
-		w.referenced(current.at.kind, nodeview.Deref(current.at.node))
+		w.referenced(current.at.kind, yamltree.Deref(current.at.node))
 	}
 	return true
 }
@@ -513,7 +513,7 @@ func (w *walker) reference(current frame, depth int) bool {
 // aside, which is read as left out.
 func (f frame) refers() bool {
 	ref, ok := f.byKey["$ref"]
-	return ok && (f.obj.Kind != Schema || !isNull(nodeview.Deref(ref)))
+	return ok && (f.obj.Kind != Schema || !isNull(yamltree.Deref(ref)))
 }
 
 // fields checks each field the object defines, and each a later minor, or for
@@ -580,7 +580,7 @@ func (f frame) asLater(specField Field, minor Minor) frame {
 // tuple, an `items` list its rows read as one, beside which a `prefixItems`
 // is kept verbatim.
 func (f frame) writesTuple() bool {
-	items := nodeview.Deref(f.byKey["items"])
+	items := yamltree.Deref(f.byKey["items"])
 	return items != nil && items.Kind == yaml.SequenceNode && f.rows.Takes("items", List)
 }
 

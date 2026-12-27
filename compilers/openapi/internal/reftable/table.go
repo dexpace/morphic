@@ -14,8 +14,8 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // MaxSteps bounds the work the load phase lets one table cost: each node
@@ -43,8 +43,8 @@ type Config struct {
 	Map func(name string) string
 	// Open returns the tree of the document named name, as a reference
 	// written in the document named from reads it, under the compile's
-	// budgets, or an *UnparsableError for one that was read and does not
-	// parse, ErrEmptyDocument for one that holds nothing, or a *BarredError
+	// budgets, or an *ParseError for one that was read and does not
+	// parse, ErrEmptyDocument for one that holds nothing, or a *AccessDeniedError
 	// for one refused to from alone. It is asked again of a document read
 	// before, for each asker read over http(s), which it may refuse. Nil
 	// reads no other document.
@@ -70,7 +70,7 @@ type Config struct {
 	// A Security Requirement key spelling one names that component, in
 	// whichever document it is written; where KeysByURI holds for the document
 	// writing it, the table reads any other as a reference to a Security
-	// Scheme Object, written where the key is (ReferenceTargetTable.Reference).
+	// Scheme Object, written where the key is (ReferenceTargetTable.ObjectRef).
 	SecuritySchemes []string
 	// KeysByURI reports whether the document named name reads a requirement
 	// key as a URI, as OpenAPI 3.2 does. Nil reads none so.
@@ -120,21 +120,21 @@ var ErrEmptyDocument = errors.New("the document is empty")
 // though it may hold white space and comments. A document holding null is not
 // empty.
 func IsEmpty(tree *yaml.Node) bool {
-	docRoot := nodeview.DocumentRoot(tree)
+	docRoot := yamltree.DocumentRoot(tree)
 	return docRoot == nil || docRoot.Kind == 0
 }
 
-// UnparsableError is the failure of Config.Open for a document that was read
+// ParseError is the failure of Config.Open for a document that was read
 // and does not parse: Err is the parser's reason, which says where.
-type UnparsableError struct {
+type ParseError struct {
 	Err error
 }
 
 // Error says the document does not parse, and the parser's reason.
-func (e *UnparsableError) Error() string { return "it does not parse: " + e.Err.Error() }
+func (e *ParseError) Error() string { return "it does not parse: " + e.Err.Error() }
 
 // Unwrap returns the parser's reason.
-func (e *UnparsableError) Unwrap() error { return e.Err }
+func (e *ParseError) Unwrap() error { return e.Err }
 
 // workBudget is the steps a table has spent, against its limit, and the
 // context the binding runs under. Every loop of a binding asks it before it
@@ -142,7 +142,7 @@ func (e *UnparsableError) Unwrap() error { return e.Err }
 // the binding at its next step, as running out does.
 type workBudget struct {
 	ctx   context.Context
-	steps budget.Budget
+	steps budget.Counter
 	// contextDone is set once ctx is done, which it stays from then on.
 	contextDone bool
 }
@@ -183,8 +183,8 @@ type binder struct {
 	grew bool
 }
 
-// Bind reads every reference the source tree src holds, a schema's or a
-// Reference Object's, and every position one reaches, into a table, within the
+// Build reads every reference the source tree src holds, a schema's or a
+// ObjectRef Object's, and every position one reaches, into a table, within the
 // budget. Once ctx is done it returns an empty table.
 //
 // It reads in passes, as whether a URI is an identifier turns on which
@@ -192,7 +192,7 @@ type binder struct {
 // only when what it reached changes a URI it asked for, and only the last
 // remains, so no declaration order reaches an answer (reread); each reads what
 // none before it did (identifiers.commit).
-func Bind(ctx context.Context, src *yaml.Node, cfg Config) *ReferenceTargetTable {
+func Build(ctx context.Context, src *yaml.Node, cfg Config) *ReferenceTargetTable {
 	work := &workBudget{ctx: ctx, steps: budget.New(cfg.Limit)}
 	docs := newDocs(src, cfg, work)
 	ids := newIdentifiers(resources{docs}.document(Source))
@@ -241,7 +241,7 @@ func newBinder(docs *documentSet, work *workBudget, ids *identifiers, asked *rea
 func run(pass *binder) *ReferenceTargetTable {
 	pass.res.find.walk(rootOf(Source, sDocument), false)
 	pass.res.ids.begin()
-	referenceTargetTable := &ReferenceTargetTable{referenceSites: map[DocumentPointer]ReferenceSite{}, mappings: map[discriminatorMappingKey]Mapping{}, references: map[objectKey]Reference{}}
+	referenceTargetTable := &ReferenceTargetTable{referenceSites: map[DocumentPointer]SchemaRef{}, mappings: map[discriminatorMappingKey]Mapping{}, references: map[objectKey]ObjectRef{}}
 	for {
 		for more := true; more && !pass.res.work.over(); more = pass.res.find.walkPending() {
 			pass.settle(referenceTargetTable)
@@ -387,7 +387,7 @@ func (b *binder) settle(referenceTargetTable *ReferenceTargetTable) {
 		if chain, isWaiting := b.chain(site); isWaiting {
 			b.res.wait.sites[site] = true
 		} else {
-			referenceTargetTable.referenceSites[site] = ReferenceSite{Site: site, Hop: b.res.hops[site], Chain: chain, Keyword: b.res.dyn.keywordAt(site)}
+			referenceTargetTable.referenceSites[site] = SchemaRef{Site: site, Hop: b.res.hops[site], Chain: chain, Keyword: b.res.dyn.keywordAt(site)}
 		}
 	}
 	slices.SortFunc(keys, mappingOrder(b.res.docs))
@@ -422,19 +422,19 @@ func mappingOrder(docs *documentSet) func(first, second discriminatorMappingKey)
 func (b *binder) table(referenceTargetTable *ReferenceTargetTable) *ReferenceTargetTable {
 	for documentPointer, chain := range b.chains {
 		if _, found := referenceTargetTable.referenceSites[documentPointer]; !found {
-			referenceTargetTable.referenceSites[documentPointer] = ReferenceSite{Site: documentPointer, Hop: b.res.hops[documentPointer], Chain: chain, Keyword: b.res.dyn.keywordAt(documentPointer)}
+			referenceTargetTable.referenceSites[documentPointer] = SchemaRef{Site: documentPointer, Hop: b.res.hops[documentPointer], Chain: chain, Keyword: b.res.dyn.keywordAt(documentPointer)}
 		}
 	}
 	for entry, chain := range b.res.objs.chains {
 		if _, found := referenceTargetTable.references[entry]; !found {
 			_, isReqKey := b.res.docs.keyRefs[entry.at]
-			referenceTargetTable.references[entry] = Reference{Site: entry.at, Kind: entry.kind, Hop: ofKind(b.res.objs.hops[entry.at], entry.kind), Chain: chain,
+			referenceTargetTable.references[entry] = ObjectRef{Site: entry.at, Kind: entry.kind, Hop: ofKind(b.res.objs.hops[entry.at], entry.kind), Chain: chain,
 				IsSecurityRequirementKey: isReqKey}
 		}
 	}
 	keys := positionSortKeyWriterOf(b.res.docs)
 	referenceTargetTable.referenceSiteList = slices.Collect(maps.Values(referenceTargetTable.referenceSites))
-	sortByKeys(referenceTargetTable.referenceSiteList, func(key []byte, referenceSite ReferenceSite) []byte { return keys.append(key, referenceSite.Site) })
+	sortByKeys(referenceTargetTable.referenceSiteList, func(key []byte, referenceSite SchemaRef) []byte { return keys.append(key, referenceSite.Site) })
 	referenceTargetTable.roots, referenceTargetTable.bases, referenceTargetTable.ids = b.res.find.roots, newBases(b.res.resources, b.res.ids), b.res.ids
 	shared := sharedNames(b.res.ids.dynamic)
 	var graph reachGraph
@@ -469,15 +469,15 @@ func (b *binder) table(referenceTargetTable *ReferenceTargetTable) *ReferenceTar
 	attributed := b.attribute(referenceTargetTable)
 	for at := range b.res.find.landings {
 		site, isReached := attributed[at]
-		referenceTargetTable.landings = append(referenceTargetTable.landings, Landing{At: at, Name: referenceTargetTable.docs[at.Doc].Name, Site: site, Reached: isReached})
+		referenceTargetTable.landings = append(referenceTargetTable.landings, ExternalSchemaTarget{At: at, Name: referenceTargetTable.docs[at.Doc].Name, Site: site, Reached: isReached})
 	}
 	for at, holder := range b.res.find.tupled {
 		if !b.res.find.landings[at] {
-			referenceTargetTable.landings = append(referenceTargetTable.landings, Landing{At: at, Name: referenceTargetTable.docs[at.Doc].Name, Site: holder, Reached: true})
+			referenceTargetTable.landings = append(referenceTargetTable.landings, ExternalSchemaTarget{At: at, Name: referenceTargetTable.docs[at.Doc].Name, Site: holder, Reached: true})
 		}
 	}
 	keys = positionSortKeyWriterOf(b.res.docs)
-	sortByKeys(referenceTargetTable.landings, func(key []byte, landing Landing) []byte { return keys.append(key, landing.At) })
+	sortByKeys(referenceTargetTable.landings, func(key []byte, landing ExternalSchemaTarget) []byte { return keys.append(key, landing.At) })
 	referenceTargetTable.objLandings = b.res.objs.landings(referenceTargetTable)
 	referenceTargetTable.refList = slices.Collect(maps.Values(referenceTargetTable.references))
 	sortByKeys(referenceTargetTable.refList, keys.appendReference)
@@ -549,22 +549,22 @@ type ReferencedDocument struct {
 }
 
 // ReferenceTargetTable is every reference a source holds, a schema's $ref or a
-// Reference Object's, where each lands and where its chain ends, the loops
+// ObjectRef Object's, where each lands and where its chain ends, the loops
 // among them, and what the reading cost. It is built once, and no answer it
 // gives changes after: only its base lookups write, to remember the walks they
 // make (baseCache), so one is not safe for concurrent use. Each list it gives
 // is sorted once, as it is built, in the order documentSet.compare reads
 // positions in.
 type ReferenceTargetTable struct {
-	referenceSites    map[DocumentPointer]ReferenceSite
-	references        map[objectKey]Reference
+	referenceSites    map[DocumentPointer]SchemaRef
+	references        map[objectKey]ObjectRef
 	roots             map[DocumentPointer]grammarState
 	mappings          map[discriminatorMappingKey]Mapping
 	loops             []Loop
-	landings          []Landing
-	objLandings       []ObjectLanding
-	referenceSiteList []ReferenceSite
-	refList           []Reference
+	landings          []ExternalSchemaTarget
+	objLandings       []ExternalObjectTarget
+	referenceSiteList []SchemaRef
+	refList           []ObjectRef
 	docs              []ReferencedDocument
 	steps             int
 	passes            int
@@ -580,19 +580,19 @@ type ReferenceTargetTable struct {
 	dynamic   map[documentDynamicKey]DynamicAnchor
 }
 
-// ReferenceSiteAt returns the reference site of the $ref written at site, and
+// SchemaRefAt returns the reference site of the $ref written at site, and
 // false for a position the table read no $ref at: one writing none, or one the
 // budget left unread. A nil table read none.
-func (t *ReferenceTargetTable) ReferenceSiteAt(site DocumentPointer) (ReferenceSite, bool) {
+func (t *ReferenceTargetTable) SchemaRefAt(site DocumentPointer) (SchemaRef, bool) {
 	if t == nil {
-		return ReferenceSite{}, false
+		return SchemaRef{}, false
 	}
 	referenceSite, ok := t.referenceSites[site]
 	return referenceSite, ok
 }
 
-// ReferenceSites returns every reference site, ordered by site.
-func (t *ReferenceTargetTable) ReferenceSites() []ReferenceSite {
+// SchemaRefs returns every reference site, ordered by site.
+func (t *ReferenceTargetTable) SchemaRefs() []SchemaRef {
 	return slices.Clone(t.referenceSiteList)
 }
 
@@ -607,31 +607,35 @@ func (t *ReferenceTargetTable) Mapping(at DocumentPointer, value string) (Mappin
 // Loops returns every loop of $refs.
 func (t *ReferenceTargetTable) Loops() []Loop { return slices.Clone(t.loops) }
 
-// Landings returns every landing, ordered by position.
-func (t *ReferenceTargetTable) Landings() []Landing { return slices.Clone(t.landings) }
+// ExternalSchemaTargets returns every landing, ordered by position.
+func (t *ReferenceTargetTable) ExternalSchemaTargets() []ExternalSchemaTarget {
+	return slices.Clone(t.landings)
+}
 
 // Document returns the document id names.
 func (t *ReferenceTargetTable) Document(id DocID) ReferencedDocument { return t.docs[id] }
 
-// Documents reports how many documents the table read, the source included.
-func (t *ReferenceTargetTable) Documents() int { return len(t.docs) }
+// DocumentCount reports how many documents the table read, the source included.
+func (t *ReferenceTargetTable) DocumentCount() int { return len(t.docs) }
 
-// Reference returns the entry of the Reference Object written at site, read
+// ObjectRef returns the entry of the ObjectRef Object written at site, read
 // as kind, and false for a position the table read no such reference at: one
 // writing no $ref, one no walk read as that kind, or one the budget left
 // unread.
-func (t *ReferenceTargetTable) Reference(site DocumentPointer, kind RefKind) (Reference, bool) {
+func (t *ReferenceTargetTable) ObjectRef(site DocumentPointer, kind RefKind) (ObjectRef, bool) {
 	reference, ok := t.references[objectKey{at: site, kind: kind}]
 	return reference, ok
 }
 
-// References returns every Reference Object's entry, ordered by site, then
+// ObjectRefs returns every ObjectRef Object's entry, ordered by site, then
 // kind.
-func (t *ReferenceTargetTable) References() []Reference { return slices.Clone(t.refList) }
+func (t *ReferenceTargetTable) ObjectRefs() []ObjectRef { return slices.Clone(t.refList) }
 
-// ObjectLandings returns every object landing, ordered by position, then
+// ExternalObjectTargets returns every object landing, ordered by position, then
 // kind.
-func (t *ReferenceTargetTable) ObjectLandings() []ObjectLanding { return slices.Clone(t.objLandings) }
+func (t *ReferenceTargetTable) ExternalObjectTargets() []ExternalObjectTarget {
+	return slices.Clone(t.objLandings)
+}
 
 // DynamicAnchor is what the $dynamicAnchor declarations of one name in one
 // document say: the first in pointer order, how many there are, whether a
@@ -761,24 +765,24 @@ func (t *ReferenceTargetTable) Limit() budget.Limit { return t.limit }
 func (t *ReferenceTargetTable) Exhausted() bool { return t.exhausted }
 
 // Truncated reports whether a mapping of a document the table reached merges
-// through `<<` deeper than the view expands (nodeview.MergeDepthLimit), so that
+// through `<<` deeper than the view expands (yamltree.MergeDepthLimit), so that
 // a site past the bound may be missing, and a position past it read as holding
 // nothing.
 func (t *ReferenceTargetTable) Truncated() bool { return t.truncated }
 
-// Unread returns why a schema $ref the table holds no entry for went unread:
+// IncompleteReason returns why a schema $ref the table holds no entry for went unread:
 // the budget ran out, or a merge past the bound hid it. It is empty when
 // neither happened, and every $ref was read, or for a nil table, which read
 // none.
-func (t *ReferenceTargetTable) Unread() string {
+func (t *ReferenceTargetTable) IncompleteReason() string {
 	switch {
 	case t == nil:
 		return ""
 	case t.exhausted:
-		return Hop{Status: OverBudget}.Why()
+		return Hop{Status: OverBudget}.FailureReason()
 	case t.truncated:
 		return fmt.Sprintf("it is past a `<<` merge chain deeper than the %d levels the compiler expands",
-			nodeview.MergeDepthLimit)
+			yamltree.MergeDepthLimit)
 	default:
 		return ""
 	}

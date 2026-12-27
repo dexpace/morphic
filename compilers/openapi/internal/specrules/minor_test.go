@@ -39,7 +39,7 @@ func TestParseMinor_ReadsTheMajorMinorPrefix(t *testing.T) {
 }
 
 // TestParseMinor_AllocatesNothing pins what reading a minor costs: Check and
-// CheckFormat ask it of every object the load phase judges, each a reference
+// CheckMappingSyntax ask it of every object the load phase judges, each a reference
 // reaches included, so the prefix it compares is a slice of the version rather
 // than a string built from its parts.
 func TestParseMinor_AllocatesNothing(t *testing.T) {

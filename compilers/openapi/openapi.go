@@ -12,29 +12,29 @@ import (
 	"slices"
 
 	"github.com/dexpace/morphic/compilers"
-	"github.com/dexpace/morphic/compilers/compile"
-	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/auth"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
-	"github.com/dexpace/morphic/compilers/openapi/internal/convention"
+	"github.com/dexpace/morphic/compilers/openapi/internal/deprecation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/document"
+	"github.com/dexpace/morphic/compilers/openapi/internal/docmeta"
+	"github.com/dexpace/morphic/compilers/openapi/internal/httpconventions"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/operation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/overlay"
 	"github.com/dexpace/morphic/compilers/openapi/internal/pagination"
 	"github.com/dexpace/morphic/compilers/openapi/internal/paramchoice"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
-	"github.com/dexpace/morphic/compilers/openapi/internal/replacement"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/compilers/openapi/internal/servers"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
-	"github.com/dexpace/morphic/compilers/openapi/internal/stream"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/streamext"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -91,7 +91,7 @@ func (c *Compiler) Compile(ctx context.Context, sources []compilers.Source, opts
 	if err = formatOpts.checkGrouping(); err != nil {
 		return nil, nil, err
 	}
-	mapped, err := mappingsOf(formatOpts.Locations)
+	mapped, err := mappingsOf(formatOpts.URIMappings)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -104,12 +104,12 @@ func (c *Compiler) Compile(ctx context.Context, sources []compilers.Source, opts
 	// The load phase reads a document once under each name a reference spells
 	// it by, as a relative and an absolute path to one file where external
 	// references are allowed, so what it finds there it finds once per name,
-	// at one position: one finding, kept once, as compile.Diags keeps the
+	// at one position: one finding, kept once, as compilerkit.Diags keeps the
 	// lowering's.
-	var loaded compile.Diags
+	var loaded compilerkit.Diags
 	loaded.AppendAll(loadDiags)
 	diags := loaded.List()
-	if errors.Is(err, load.ErrParse) {
+	if errors.Is(err, load.ErrDecode) || errors.Is(err, load.ErrParserPanic) {
 		// ErrParse is a source Load could not read: bytes that will not parse,
 		// which reach here only from a caller compiling directly — detection
 		// declines them before any compile — or a fault the parser raised on a
@@ -124,9 +124,9 @@ func (c *Compiler) Compile(ctx context.Context, sources []compilers.Source, opts
 	}
 	// components schemas → auth → service/operations → document metadata;
 	// assembles Document
-	out, lowerDiags, err := run(ctx, service.New(rootSrcIndex, loadedDoc, loweringPolicy(formatOpts)),
-		inferencesOf(formatOpts), compile.NewTypes(),
-		compileddoc.New)
+	out, lowerDiags, err := run(ctx, servicectx.New(rootSrcIndex, loadedDoc, loweringPolicy(formatOpts)),
+		inferencesOf(formatOpts), compilerkit.NewTypeInterner(),
+		irindex.New)
 	// Load diagnostics precede lowering diagnostics.
 	all := slices.Concat(diags, withoutRereported(lowerDiags, diags))
 	if err != nil {
@@ -202,15 +202,15 @@ func (*Compiler) SourceTable(sources []compilers.Source, opts compilers.Options)
 // §2.1) and assembles the Document. Order matters: named component schemas
 // first, so operations' refs find interned IDs; then security schemes, which
 // requirements reference; then the service walk and deferred settlements; then
-// the steps reading compileddoc.CompiledDocumentView.
+// the steps reading irindex.Index.
 //
 // It reports cancellation as a Go error, not a diagnostic: nothing about the
 // document is wrong, the caller stopped asking. It drops the document, since
 // the phases honouring ctx stop mid-registry, leaving references to types never
 // interned or settled, but returns the diagnostics gathered before the stop.
 // It refuses a document past Limits.MaxReferenceExpansion without error.
-func run(ctx context.Context, serviceContext service.Ctx, policies inferences, types *compile.Types,
-	newWhole func(*ir.Document) *compileddoc.CompiledDocumentView,
+func run(ctx context.Context, serviceContext servicectx.Context, policies inferences, types *compilerkit.TypeInterner,
+	newIRIndex func(*ir.Document) *irindex.Index,
 ) (*ir.Document, []ir.Diagnostic, error) {
 	// out is this function's, not a struct's: a document being built
 	// (micro-compiler-design §4.1). Nothing below allocates it.
@@ -218,10 +218,10 @@ func run(ctx context.Context, serviceContext service.Ctx, policies inferences, t
 
 	// acc is what makes the identity dedup still hold. Every lowering returns its
 	// diagnostics now, so a shared declaration reported from N use sites returns N
-	// copies; compile.Diags.Append is what collapses them, and it has to see the
+	// copies; compilerkit.Diags.Append is what collapses them, and it has to see the
 	// whole stream to do it.
-	var acc compile.Diags
-	acc.AppendAll(schema.LowerComponentSchemas(ctx, serviceContext.Ctx, types, componentStatements(serviceContext)))
+	var acc compilerkit.Diags
+	acc.AppendAll(schema.LowerComponentSchemas(ctx, serviceContext.Context, types, componentStatements(serviceContext)))
 	// The checks in this function sit after the phases that honour ctx. Each
 	// stops between items and returns what it had, so a non-nil ctx.Err() here
 	// is the only way to tell a phase that finished from one that was cut short —
@@ -237,24 +237,24 @@ func run(ctx context.Context, serviceContext service.Ctx, policies inferences, t
 	out.Auth = lowered.Auth
 	out.Services = []ir.Service{lowered.Service}
 	out.TagDefs = lowered.TagDefs
-	out.Unmodeled = annotation.MergeUnmodeled(out.Unmodeled, lowered.Kept)
+	out.Unmodeled = unmodeled.MergeUnmodeled(out.Unmodeled, lowered.Unmodeled)
 	acc.AppendAll(svcDiags)
 
 	// No lowering follows a $ref after LowerService, so unreferenced components
 	// are known now. Lowering document metadata and keeping discriminators
 	// within retained components before target reservation, Finish and target
 	// attachment ensures their targets are reserved and recorded in Targets.
-	meta, metaDiags := document.Lower(serviceContext)
-	out.Unmodeled = annotation.MergeUnmodeled(out.Unmodeled, meta.Unmodeled)
-	for _, pointer := range meta.Retained {
-		metaDiags = append(metaDiags, schema.KeepDiscriminatorsWithin(serviceContext.Ctx, nil, pointer)...)
+	meta, metaDiags := docmeta.Lower(serviceContext)
+	out.Unmodeled = unmodeled.MergeUnmodeled(out.Unmodeled, meta.Unmodeled)
+	for _, pointer := range meta.RetainedComponentPointers {
+		metaDiags = append(metaDiags, schema.KeepDiscriminatorsWithin(serviceContext.Context, nil, pointer)...)
 	}
 
-	schema.ReserveNodesAtReferenceTargets(serviceContext.Ctx, types)
+	schema.ReserveNodesAtReferenceTargets(serviceContext.Context, types)
 	// Every lowering has returned, so the registry is finished: a coordinate a
 	// $ref named and none built is built now, in its own context
-	// (compile.Types.ReserveNodeAtCoordinate), and what was deferred until the
-	// registry is whole is decided (compile.Settlement), before the check that
+	// (compilerkit.TypeInterner.ReserveNodeAtCoordinate), and what was deferred until the
+	// registry is whole is decided (compilerkit.Fixup), before the check that
 	// refuses a registry either phase left cut short. What Finish reports
 	// carries each entry the registry refused, a compiler bug that would
 	// otherwise leave every reference to it dangling with nothing said.
@@ -267,13 +267,13 @@ func run(ctx context.Context, serviceContext service.Ctx, policies inferences, t
 	// Attach typed Targets to kept Unmodeled entries before pruning so every
 	// kept $ref and discriminator-mapping landing is explicit in the IR for
 	// pruning, irverify, and emitters. Pruning then removes unreachable
-	// anonymous types before compileddoc.New runs links, promotions and
+	// anonymous types before irindex.New runs links, promotions and
 	// inferences.
-	landings := schema.ReferenceLandings(serviceContext.Ctx)
+	landings := schema.ReferenceLandings(serviceContext.Context)
 	var pruneDiags []ir.Diagnostic
 	if attachUnmodeledTargets(ctx, out, landings) {
-		discarded := schema.DiscardedTypes(serviceContext.Ctx)
-		seedDiscardedLandings(discarded, landings, schema.DiscardedSites(serviceContext.Ctx))
+		discarded := schema.DiscardedTypes(serviceContext.Context)
+		seedDiscardedLandings(discarded, landings, schema.DiscardedSites(serviceContext.Context))
 		out, pruneDiags = pruneUnreferencedTypes(ctx, out, discarded)
 	}
 	if err := ctx.Err(); err != nil {
@@ -295,9 +295,9 @@ func run(ctx context.Context, serviceContext service.Ctx, policies inferences, t
 	// replacement may be declared after what it replaces, and what a name
 	// implies turns on the type a $ref names, built in any order. Each step
 	// reads the document through compiledDocumentView, which lists and indexes
-	// it once for all; newWhole is compileddoc.New, which a test counts.
-	compiledDocumentView := newWhole(out)
-	srv := servers.Reopen(lowered.Servers)
+	// it once for all; newIRIndex is irindex.New, which a test counts.
+	compiledDocumentView := newIRIndex(out)
+	srv := servers.CloneRegistry(lowered.Servers)
 	acc.AppendAll(lowered.Links.Resolve(serviceContext, compiledDocumentView, srv))
 	out.Servers = srv.Servers()
 	// The operations whose extensions speak of a pagination are what the
@@ -317,34 +317,34 @@ func run(ctx context.Context, serviceContext service.Ctx, policies inferences, t
 	// what the lowering found depends on which copy came first: the refusal is
 	// reported alone, the same in any order. It is asked once every lowering has
 	// returned, so none charges after it.
-	if refusal, past := serviceContext.ExpansionRefusal(); past {
+	if refusal, past := serviceContext.ExpansionBudgetError(); past {
 		return nil, []ir.Diagnostic{refusal}, nil
 	}
 	out.IRVersion = ir.IRVersion
-	out.IDSpaces = ids.Namespaces(service.OtherIDs(serviceContext)...).Declaration()
+	out.IDSpaces = ids.Namespaces(servicectx.ExternalDocNamespaces(serviceContext)...).Declaration()
 	return out, acc.List(), nil
 }
 
 // applyWholeDocumentPolicies runs every whole-document promotion and inference
 // step in docs/compilers/openapi.md#policies order over compiledDocumentView.
-func applyWholeDocumentPolicies(serviceContext service.Ctx, policies inferences,
-	compiledDocumentView *compileddoc.CompiledDocumentView, out *ir.Document,
+func applyWholeDocumentPolicies(serviceContext servicectx.Context, policies inferences,
+	compiledDocumentView *irindex.Index, out *ir.Document,
 ) []ir.Diagnostic {
 	promoter := serviceContext.Promoter()
 	stated, diags := pagination.Promote(promoter, compiledDocumentView, out.Unmodeled)
-	diags = append(diags, stream.PromoteDetail(promoter, compiledDocumentView)...)
-	diags = append(diags, paramchoice.PromoteChoices(promoter, compiledDocumentView)...)
-	diags = append(diags, replacement.Resolve(promoter, compiledDocumentView)...)
-	diags = append(diags, replacement.Infer(policies.replacement, promoter, compiledDocumentView)...)
-	diags = append(diags, convention.Apply(policies.convention, promoter, compiledDocumentView)...)
-	return append(diags, pagination.InferWalks(policies.pagination, compiledDocumentView, stated)...)
+	diags = append(diags, streamext.Promote(promoter, compiledDocumentView)...)
+	diags = append(diags, paramchoice.Promote(promoter, compiledDocumentView)...)
+	diags = append(diags, deprecation.Promote(promoter, compiledDocumentView)...)
+	diags = append(diags, deprecation.Infer(policies.replacement, promoter, compiledDocumentView)...)
+	diags = append(diags, httpconventions.Infer(policies.convention, promoter, compiledDocumentView)...)
+	return append(diags, pagination.Infer(policies.pagination, compiledDocumentView, stated)...)
 }
 
 // componentStatements yields each component schema of serviceContext's document
 // under its name, in source order, as the statement serviceContext's table
 // reads of it, read when the schema walk asks for it.
-func componentStatements(serviceContext service.Ctx) iter.Seq2[string, *statement.Statement] {
-	return func(yield func(string, *statement.Statement) bool) {
+func componentStatements(serviceContext servicectx.Context) iter.Seq2[string, *schemaast.NormalizedSchema] {
+	return func(yield func(string, *schemaast.NormalizedSchema) bool) {
 		for name, js := range serviceContext.Doc.Components.GetSchemas().All() {
 			if !yield(name, serviceContext.Statements().Of(js)) {
 				return
@@ -384,7 +384,7 @@ func loadOptions(options Options, reader compilers.DocumentReader, src compilers
 		MaxExternalDocuments: budget.FromOption(options.Limits.MaxExternalDocuments, DefaultMaxExternalDocuments),
 	}
 	if !options.AllowExternalRefs {
-		out.Within = filepath.Dir(load.Location(src))
+		out.RootDir = filepath.Dir(load.Location(src))
 	}
 	if options.Overlay != nil {
 		out.Overlay = &overlay.Options{Path: options.Overlay.Path, Data: options.Overlay.Data, Lax: options.Overlay.Lax}
@@ -394,14 +394,14 @@ func loadOptions(options Options, reader compilers.DocumentReader, src compilers
 }
 
 // loweringPolicy projects the caller's options onto the lowerings', and is the
-// loadOptions of the phase below: service.Policy is that package's own input,
+// loadOptions of the phase below: servicectx.Policy is that package's own input,
 // deliberately not this public type. It reads the budgets the lowering holds,
 // on enums and on what $refs and path items copy, as loadOptions reads the
 // others.
-func loweringPolicy(options Options) service.Policy {
-	return service.Policy{
-		Schema: lowering.Policy{
-			Limits:                 lowering.Limits{MaxEnumMembers: budget.FromOption(options.Limits.MaxEnumMembers, DefaultMaxEnumMembers)},
+func loweringPolicy(options Options) servicectx.Policy {
+	return servicectx.Policy{
+		Schema: schemactx.Policy{
+			Limits:                 schemactx.Limits{MaxEnumMembers: budget.FromOption(options.Limits.MaxEnumMembers, DefaultMaxEnumMembers)},
 			Promotions:             options.Promotions,
 			NullableInference:      options.NullableInference,
 			DiscriminatorInference: options.DiscriminatorInference,
@@ -420,8 +420,8 @@ func loweringPolicy(options Options) service.Policy {
 // each handed to the one step that honours it.
 type inferences struct {
 	pagination  pagination.Inference
-	replacement replacement.Inference
-	convention  convention.Policy
+	replacement deprecation.Inference
+	convention  httpconventions.Policy
 }
 
 // inferencesOf projects Options onto the inference policies, as loweringPolicy
@@ -430,7 +430,7 @@ func inferencesOf(options Options) inferences {
 	return inferences{
 		pagination:  options.PaginationInference,
 		replacement: options.ReplacementInference,
-		convention: convention.Policy{Idempotency: options.IdempotencyInference, Secret: options.SecretInference,
+		convention: httpconventions.Policy{Idempotency: options.IdempotencyInference, Secret: options.SecretInference,
 			HTTPDate: options.HTTPDateInference},
 	}
 }
@@ -441,6 +441,6 @@ func inferencesOf(options Options) inferences {
 // table a refusal's diagnostics index. The loader's own message carries the
 // position, which the parse that failed never turned into a node.
 func undecodable(err error) ir.Diagnostic {
-	return diag.Newf(ir.SeverityError, diag.UndecodableSource, ir.Provenance{Source: rootSrcIndex},
+	return diag.Newf(ir.SeverityError, diag.ParseError, ir.Provenance{Source: rootSrcIndex},
 		"source cannot be read: %s", diag.OneLine(err))
 }

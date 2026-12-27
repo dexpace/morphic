@@ -7,11 +7,12 @@ import (
 	"slices"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -20,36 +21,36 @@ import (
 // conjuncts render apart, and what the conjuncts of each bound say of it
 // together. It is a set over the conjuncts, so no order decides what agrees.
 type agreement struct {
-	loweringContext lowering.Ctx
+	loweringContext schemactx.Context
 	first           map[string]foldRendering
 	split           map[string]bool
 	bounds          map[string]*boundReading
 	// formats is each conjunct's format, which agree where they nest
 	// (formatsNest).
-	formats []*statement.Schema
+	formats []*schemaast.Schema
 	// unrendered is, for each conjunct, the entries it writes that render to
 	// no value, an extension no JSON holds among them, which report themselves
 	// and agree with nothing.
-	unrendered map[*statement.Schema]map[string]bool
+	unrendered map[*schemaast.Schema]map[string]bool
 }
 
 // newAgreement returns an agreement no conjunct has written to, reading each
 // conjunct's value bounds in its dialect (exclusiveIsBoolean).
-func newAgreement(loweringContext lowering.Ctx) *agreement {
+func newAgreement(loweringContext schemactx.Context) *agreement {
 	return &agreement{loweringContext: loweringContext, first: map[string]foldRendering{}, split: map[string]bool{},
-		bounds: map[string]*boundReading{}, unrendered: map[*statement.Schema]map[string]bool{}}
+		bounds: map[string]*boundReading{}, unrendered: map[*schemaast.Schema]map[string]bool{}}
 }
 
 // write records what conjunct writes for the position and returns its entries,
 // rendering each once: the first conjunct's is compared with every later one's.
-func (a *agreement) write(conjunct *statement.Schema) []string {
+func (a *agreement) write(conjunct *schemaast.Schema) []string {
 	var entries []string
 	var cons *ir.Constraints
 	read := false
 	for _, key := range conjunct.Keys {
 		keyword := key.Name
 		entry, fold := foldKey(a.loweringContext, conjunct, keyword)
-		if !fold || annotation.WritesKeywordLeftOut(conjunct, keyword) {
+		if !fold || unmodeled.WritesKeywordLeftOut(conjunct, keyword) {
 			continue
 		}
 		entries = append(entries, entry)
@@ -77,11 +78,11 @@ func (a *agreement) write(conjunct *statement.Schema) []string {
 }
 
 // render returns entry rendered for comparison, and false for an extension no
-// JSON holds: every keeping leaves it out (annotation.ExtensionDropCause), so
+// JSON holds: every keeping leaves it out (unmodeled.ExtensionDropCause), so
 // it cannot set two conjuncts apart. An entry rendering to no value is noted
 // unrendered.
-func (a *agreement) render(conjunct *statement.Schema, keyword, entry string) (foldRendering, bool) {
-	_, noJSON := annotation.ExtensionDropCause(conjunct, keyword)
+func (a *agreement) render(conjunct *schemaast.Schema, keyword, entry string) (foldRendering, bool) {
+	_, noJSON := unmodeled.ExtensionDropCause(conjunct, keyword)
 	var rendered foldRendering
 	if !noJSON {
 		rendered = foldValue(a.loweringContext, conjunct, entry)
@@ -102,8 +103,8 @@ func (a *agreement) render(conjunct *statement.Schema, keyword, entry string) (f
 // of and keeps, the lowering does where it reads an entry that folds; an entry
 // kept apart is kept whole instead. Nothing this reading places is kept, so it
 // places at the zero Doc.
-func writtenBounds(loweringContext lowering.Ctx, conjunct *statement.Schema) *ir.Constraints {
-	cons, _, _ := annotation.Constraints(conjunct, annotation.AllBounds, exclusiveIsBoolean(loweringContext, conjunct), "", provenance.Doc{})
+func writtenBounds(loweringContext schemactx.Context, conjunct *schemaast.Schema) *ir.Constraints {
+	cons, _, _ := annotation.Constraints(conjunct, annotation.AllBounds, exclusiveIsBoolean(loweringContext, conjunct), "", provenance.DocLocator{})
 	return merge.Constraints(cons, heldCollectionBounds(conjunct))
 }
 
@@ -141,7 +142,7 @@ func (a *agreement) apart(entry string) bool {
 // formatsNest reports whether the formats conjuncts write nest pairwise, so the
 // narrowest names them all (formatConjunct), as a narrower bound does for a
 // wider one.
-func formatsNest(conjunctList []*statement.Schema) bool {
+func formatsNest(conjunctList []*schemaast.Schema) bool {
 	for i, a := range conjunctList {
 		for _, b := range conjunctList[i+1:] {
 			if !formatsRelate(a, b) {
@@ -154,7 +155,7 @@ func formatsNest(conjunctList []*statement.Schema) bool {
 
 // formatsRelate reports whether the formats a and b write nest, one within the
 // other.
-func formatsRelate(a, b *statement.Schema) bool {
+func formatsRelate(a, b *schemaast.Schema) bool {
 	primitiveA, knownA := writtenFormatPrimitive(a)
 	primitiveB, knownB := writtenFormatPrimitive(b)
 	if !knownA || !knownB {
@@ -166,7 +167,7 @@ func formatsRelate(a, b *statement.Schema) bool {
 
 // writtenFormatPrimitive returns the primitive the format schema writes
 // selects, whether or not schema declares a type.
-func writtenFormatPrimitive(schema *statement.Schema) (ir.PrimitiveKind, bool) {
+func writtenFormatPrimitive(schema *schemaast.Schema) (ir.PrimitiveKind, bool) {
 	if primitive, ok := formatPrimitive(schema); ok {
 		return primitive, true
 	}

@@ -7,13 +7,14 @@ import (
 	"encoding/json/jsontext"
 	"slices"
 
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
 	"github.com/dexpace/morphic/ir"
 )
@@ -27,7 +28,7 @@ import (
 // (refSiteRef) and an allOf entry's $ref (fillRefEntry), keep a declaration
 // the same way; a position skipping it would drop what was written at it
 // without a word (GitHub #116, #143).
-func homeDeclaration(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
+func homeDeclaration(loweringContext schemactx.Context, types *compilerkit.TypeInterner, schema *schemaast.Schema, target ir.TypeRef, pointer jsontext.Pointer, home annotation.Owner,
 	unhomed bool,
 ) (builtPosition, ir.TypeRef, []ir.Diagnostic) {
 	if !homesDeclaration(loweringContext, schema, target, pointer, home, unhomed || declaresScoped(loweringContext, positionFlattenedEntries(loweringContext, schema, pointer, target))) {
@@ -49,8 +50,8 @@ func homeDeclaration(loweringContext lowering.Ctx, types *compile.Types, schema 
 // Encoding; what no field holds goes to pendingKeeps. A position that reached a
 // shared node with one written had its alias hoisted by the keeping of unread
 // keywords first, so this reads none it also keeps.
-func scratchAlias(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, encoding *ir.Encoding,
-	pendingKeeps *annotation.PendingKeeps,
+func scratchAlias(loweringContext schemactx.Context, schema *schemaast.Schema, target ir.TypeRef, pointer jsontext.Pointer, encoding *ir.Encoding,
+	pendingKeeps *unmodeled.Collector,
 ) (*ir.Scalar, []ir.Diagnostic) {
 	cons, kept, reports := referenceBoundsKept(loweringContext, nil, schema, positionFlattenedEntries(loweringContext, schema, pointer, target), target, pointer)
 	alias := aliasHolding(commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer), cons, target)
@@ -62,7 +63,7 @@ func scratchAlias(loweringContext lowering.Ctx, schema *statement.Schema, target
 // written at pointer and lowered to target, keeps on its node: its annotations,
 // and where that node is its home, what binds a use, which a carrier keeps
 // itself. The frame owning the node settles the pending keeps (settleNode).
-func declarationOn(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
+func declarationOn(loweringContext schemactx.Context, schema *schemaast.Schema, target ir.TypeRef, pointer jsontext.Pointer, home annotation.Owner,
 	built *builtPosition,
 ) []ir.Diagnostic {
 	if !stated(schema) {
@@ -70,7 +71,7 @@ func declarationOn(loweringContext lowering.Ctx, schema *statement.Schema, targe
 		return nil
 	}
 	diags := attachDeclaredAnnotations(loweringContext, schema, pointer, target, built)
-	if home != annotation.HomeOwnNode {
+	if home != annotation.OwnerTypeNode {
 		return diags
 	}
 	diags = append(diags, recordFlattenedEntryKeeps(loweringContext, &built.pendingKeeps, schema, pointer, positionFlattenedEntries(loweringContext, schema, pointer, target))...)
@@ -79,9 +80,9 @@ func declarationOn(loweringContext lowering.Ctx, schema *statement.Schema, targe
 
 // settleNode settles built's pending keeps onto its node, then reads the
 // promotions off what the node holds, as a promotion reads the kept entries.
-func settleNode(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, built *builtPosition) []ir.Diagnostic {
+func settleNode(loweringContext schemactx.Context, schema *schemaast.Schema, target ir.TypeRef, pointer jsontext.Pointer, built *builtPosition) []ir.Diagnostic {
 	common := built.node.Common()
-	diags := SettleOn(loweringContext, &common.Unmodeled, &built.pendingKeeps, pointer)
+	diags := ResolveUnmodeled(loweringContext, &common.Unmodeled, &built.pendingKeeps, pointer)
 	if !stated(schema) {
 		return diags
 	}
@@ -97,8 +98,8 @@ func settleNode(loweringContext lowering.Ctx, schema *statement.Schema, target i
 // the answer on what a position lowered to a reference keeps unread
 // (referenceOutcome, or a $ref site), which declaresPositionScoped
 // cannot judge.
-func homesDeclaration(loweringContext lowering.Ctx, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer, home annotation.Home, unhomed bool) bool {
-	if home != annotation.HomeOwnNode || !stated(schema) {
+func homesDeclaration(loweringContext schemactx.Context, schema *schemaast.Schema, ref ir.TypeRef, pointer jsontext.Pointer, home annotation.Owner, unhomed bool) bool {
+	if home != annotation.OwnerTypeNode || !stated(schema) {
 		return false
 	}
 	if !unhomed && !declaresPositionScoped(loweringContext, schema, pointer) {
@@ -111,9 +112,9 @@ func homesDeclaration(loweringContext lowering.Ctx, schema *statement.Schema, re
 // schema, written at pointer and lowered to target, reports where no node holds
 // them. A finding needs no node, so it is reported as the alias holding them
 // would report it (attachDeclaredAnnotations).
-func unhomedFindings(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
+func unhomedFindings(loweringContext schemactx.Context, schema *schemaast.Schema, target ir.TypeRef, pointer jsontext.Pointer, home annotation.Owner,
 ) []ir.Diagnostic {
-	if home != annotation.HomeOwnNode || !stated(schema) || LoweredToOwnNode(loweringContext, pointer, target) {
+	if home != annotation.OwnerTypeNode || !stated(schema) || LoweredToOwnNode(loweringContext, pointer, target) {
 		return nil
 	}
 	_, reports := ReadAnnotations(loweringContext, nodeUse(loweringContext, schema, pointer, target).SiteAt(loweringContext, schema, pointer), pointer)
@@ -124,7 +125,7 @@ func unhomedFindings(loweringContext lowering.Ctx, schema *statement.Schema, tar
 // whose schema lowered to ref, a use of what it names, where it holds anything,
 // and returns the reference the position resolves to. The home is built once,
 // on no registry, so no keeping runs on it twice.
-func hoistUseHome(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
+func hoistUseHome(loweringContext schemactx.Context, types *compilerkit.TypeInterner, schema *schemaast.Schema, ref ir.TypeRef, pointer jsontext.Pointer, home annotation.Owner,
 	encoding *ir.Encoding,
 ) (ir.TypeRef, []ir.Diagnostic) {
 	scratch, diags := useHome(loweringContext, types, schema, ref, pointer, encoding)
@@ -138,7 +139,7 @@ func hoistUseHome(loweringContext lowering.Ctx, types *compile.Types, schema *st
 // useHome builds, on no registry, the home of the declaration schema, written
 // at pointer, whose schema lowered to ref, a use of what it names. Over an object
 // alone it is the Model composing it, so no Scalar sits over a model.
-func useHome(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer,
+func useHome(loweringContext schemactx.Context, types *compilerkit.TypeInterner, schema *schemaast.Schema, ref ir.TypeRef, pointer jsontext.Pointer,
 	encoding *ir.Encoding,
 ) (builtPosition, []ir.Diagnostic) {
 	if usesAlias(loweringContext, schema, ref) {
@@ -156,7 +157,7 @@ func useHome(loweringContext lowering.Ctx, types *compile.Types, schema *stateme
 
 // usesAlias reports whether useHome homes the declaration schema, lowered to
 // ref, on an alias rather than on the Model buildOwnNode builds.
-func usesAlias(loweringContext lowering.Ctx, schema *statement.Schema, ref ir.TypeRef) bool {
+func usesAlias(loweringContext schemactx.Context, schema *schemaast.Schema, ref ir.TypeRef) bool {
 	kinds, _ := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
 	return kinds != kindObject || ref.Nullable
 }
@@ -166,9 +167,9 @@ func usesAlias(loweringContext lowering.Ctx, schema *statement.Schema, ref ir.Ty
 // necessary condition for building a home (hoistHolding). Each disjunct reads
 // through its keeping's own list or predicate: one too narrow drops what the
 // home would hold, one too wide costs only the dry run.
-func declaresPositionScoped(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
-	dialect := dialectIn(loweringContext.Rules().At(loweringContext.Position(pointer)), schema)
-	return annotation.ReadKeeps(schema, dialect) || // attachDeclaredAnnotations
+func declaresPositionScoped(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer) bool {
+	dialect := dialectIn(loweringContext.Rules().RulesAt(loweringContext.DocPointer(pointer)), schema)
+	return annotation.HasUnmodeledKeywords(schema, dialect) || // attachDeclaredAnnotations
 		declaresBound(schema) || // scratchAlias
 		hasAnyKey(schema, useBoundKeywords) || // recordUseBound
 		declaresContentVocabulary(schema) || // recordUnplacedContent
@@ -180,33 +181,33 @@ func declaresPositionScoped(loweringContext lowering.Ctx, schema *statement.Sche
 // keepsUnexpandedDynamicRef reports whether recordUnexpandedDynamicRef keeps
 // the dynamic reference schema writes at pointer. An expanded one is a
 // reference, as a $ref is, which no keeping holds.
-func keepsUnexpandedDynamicRef(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
+func keepsUnexpandedDynamicRef(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer) bool {
 	_, _, kept := unexpandedDynamicRef(loweringContext, schema, pointer)
 	return kept
 }
 
 // written reports whether sub is a schema written at its position, which a
-// value written as no schema is not (statement.Unwritten).
-func written(sub statement.Subschema) bool {
-	return sub.SchemaValueForm() != statement.Unwritten
+// value written as no schema is not (schemaast.FormAbsent).
+func written(sub schemaast.Subschema) bool {
+	return sub.SchemaValueForm() != schemaast.FormAbsent
 }
 
 // stated reports whether schema is a schema object, which alone has keys and
 // slots to read: a nil schema, a boolean schema, a value written as no schema
 // and a mapping the parser read as a boolean are none
-// (statement.SchemaValueForm).
-func stated(schema *statement.Schema) bool {
-	return schema != nil && schema.Truth == statement.Stated
+// (schemaast.SchemaValueForm).
+func stated(schema *schemaast.Schema) bool {
+	return schema != nil && schema.Form == schemaast.FormObject
 }
 
 // closureTyped reports whether built, the node schema lowered to, holds
 // schema's `unevaluatedProperties: false` as a model's openness, so no entry
-// keeps it: the keyword is live (annotation.ClosesAfterComposition), and
+// keeps it: the keyword is live (unmodeled.ClosesAfterComposition), and
 // built.node is a Model closed after composition, or a Union whose variants
 // schema builds itself (buildsVariants), one of them such a Model. A `false`
 // allOf entry that closed the model outright leaves it holding the keyword no
 // longer.
-func closureTyped(loweringContext lowering.Ctx, schema *statement.Schema, built builtPosition) bool {
+func closureTyped(loweringContext schemactx.Context, schema *schemaast.Schema, built builtPosition) bool {
 	if !closesAfterComposition(loweringContext, schema) {
 		return false
 	}
@@ -228,8 +229,8 @@ func closureTyped(loweringContext lowering.Ctx, schema *statement.Schema, built 
 // discriminator as one written at the position, so it keeps the object's keys
 // as the position's own (annotation.DiscriminatorKeys), which no flattened
 // entry's read keeps.
-func principalDiscriminatorKeys(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef,
-) (ir.Unmodeled, annotation.KeptReports) {
+func principalDiscriminatorKeys(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer, target ir.TypeRef,
+) (ir.Unmodeled, unmodeled.KeptReports) {
 	refinement, refines := refinementOf(loweringContext, schema, pointer)
 	if !refines || !inlinePrincipalBuiltPositionNode(loweringContext, refinement.principal, target, pointer) {
 		return nil, nil
@@ -244,7 +245,7 @@ func principalDiscriminatorKeys(loweringContext lowering.Ctx, schema *statement.
 // reasons that one keeps them (annotation.DiscriminatorKeys), which no
 // flattened entry's read keeps. A discriminator kept whole holds them instead
 // (keepDiscriminator), as one written beside the allOf does.
-func entryDiscriminatorKeys(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (ir.Unmodeled, annotation.KeptReports) {
+func entryDiscriminatorKeys(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer) (ir.Unmodeled, unmodeled.KeptReports) {
 	entryDiscriminator := modelDiscriminator(loweringContext, schema)
 	if entryDiscriminator.discriminator == nil || entryDiscriminator.conjunctSchema == schema {
 		return nil, nil
@@ -267,16 +268,16 @@ func closedAfterComposition(typeDef ir.TypeDef) bool {
 // builds or an alias, so no lowering destination forgets them (GitHub #114). A
 // schema reduced to a shared primitive owns no node; its annotations stay with
 // its carrier (FillPropertyDetail).
-func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef,
+func attachDeclaredAnnotations(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer, target ir.TypeRef,
 	built *builtPosition,
 ) []ir.Diagnostic {
 	typeDef := built.node
 	site := nodeUse(loweringContext, schema, pointer, target).SiteAt(loweringContext, schema, pointer)
-	site.Typed = unevaluatedTyped(loweringContext, schema, *built)
+	site.LoweredUnevaluated = unevaluatedTyped(loweringContext, schema, *built)
 	annotations, reports := ReadAnnotations(loweringContext, site, pointer)
 	held, heldReports := principalDiscriminatorKeys(loweringContext, schema, pointer, target)
 	entryKeys, entryReports := entryDiscriminatorKeys(loweringContext, schema, pointer)
-	kept := annotation.MergeUnmodeled(annotations.Unmodeled, annotation.MergeUnmodeled(held, entryKeys))
+	kept := unmodeled.MergeUnmodeled(annotations.Unmodeled, unmodeled.MergeUnmodeled(held, entryKeys))
 	reports = append(append(reports, heldReports...), entryReports...)
 
 	common := typeDef.Common()
@@ -296,7 +297,7 @@ func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.S
 	reports = append(reports, recordUnplacedContent(loweringContext, &kept, schema, typeDef, pointer)...)
 	reports = append(reports, recordUnexpandedDynamicRef(loweringContext, &kept, schema, pointer)...)
 	reports = append(reports, KeepUnknownKeywords(loweringContext, &kept, schema, pointer, typeDef)...)
-	diags := addPendingKeepsKeptAs(loweringContext, &built.pendingKeeps, positionSite(pointer), kept, reports, annotation.KeptByReader, nil, false)
+	diags := addPendingKeepsKeptAs(loweringContext, &built.pendingKeeps, positionSite(pointer), kept, reports, unmodeled.KeptByReader, nil, false)
 	return append(diags, addFlattenedEntryPendingKeeps(loweringContext, &built.pendingKeeps, schema, pointer, annotations.FlattenedEntries)...)
 }
 
@@ -304,7 +305,7 @@ func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.S
 // pointer lowered to, holds once settled. A discriminator the node keeps whole
 // holds the extensions read out of it, which the node keeps no second time
 // (keepNodeDiscriminators, GitHub #849).
-func promoteNode(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef, typeDef ir.TypeDef) []ir.Diagnostic {
+func promoteNode(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer, target ir.TypeRef, typeDef ir.TypeDef) []ir.Diagnostic {
 	common := typeDef.Common()
 	diags := keepNodeDiscriminators(loweringContext, &common.Unmodeled)
 	if isKind(typeDef, ir.KindModel) && bottomAt(loweringContext, schema) {
@@ -337,7 +338,7 @@ func promoteNode(loweringContext lowering.Ctx, schema *statement.Schema, pointer
 // addFlattenedEntryPendingKeeps adds as pending keeps what each of
 // flattenedEntries, the flattened entries of schema written at pointer, keeps,
 // each as the entry it is: one the position lowers from, or one beside it.
-func addFlattenedEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, schema *statement.Schema, pointer jsontext.Pointer,
+func addFlattenedEntryPendingKeeps(loweringContext schemactx.Context, pendingKeeps *unmodeled.Collector, schema *schemaast.Schema, pointer jsontext.Pointer,
 	flattenedEntries []annotation.FlattenedEntryKept,
 ) []ir.Diagnostic {
 	addUnwidenedEntryNullablePendingKeeps(loweringContext, pendingKeeps, schema, pointer)
@@ -351,11 +352,11 @@ func addFlattenedEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *a
 		if len(flattenedEntry.Unmodeled) > 0 {
 			recordFlattenedEntry(loweringContext, pendingKeeps, comp.entries, site)
 		}
-		var entrySchema *statement.Schema
+		var entrySchema *schemaast.Schema
 		if i, listed := site.Order.Entry(); listed {
 			entrySchema = comp.entries[i].schema.Schema
 		}
-		diags = append(diags, addPendingKeepsKeptAs(loweringContext, pendingKeeps, site, flattenedEntry.Unmodeled, flattenedEntry.Reports, annotation.KeptByFold, entrySchema, false)...)
+		diags = append(diags, addPendingKeepsKeptAs(loweringContext, pendingKeeps, site, flattenedEntry.Unmodeled, flattenedEntry.Reports, unmodeled.KeptByFold, entrySchema, false)...)
 	}
 	return diags
 }
@@ -363,8 +364,8 @@ func addFlattenedEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *a
 // addUnwidenedEntryNullablePendingKeeps records unwidened OAS 3.1/3.2
 // `nullable: true` written on inline allOf entries as pending keeps so they
 // settle into Unmodeled (out_of_scope) without duplicating whole-kept entries.
-func addUnwidenedEntryNullablePendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, schema *statement.Schema, pointer jsontext.Pointer) {
-	if !loweringContext.NullableInference.Honours() || len(schema.AllOf) == 0 {
+func addUnwidenedEntryNullablePendingKeeps(loweringContext schemactx.Context, pendingKeeps *unmodeled.Collector, schema *schemaast.Schema, pointer jsontext.Pointer) {
+	if !loweringContext.NullableInference.Enabled() || len(schema.AllOf) == 0 {
 		return
 	}
 	schemaStatement := loweringContext.Statements().Read(schema)
@@ -380,9 +381,9 @@ func addUnwidenedEntryNullablePendingKeeps(loweringContext lowering.Ctx, pending
 		at := pointer + conj.Rel
 		site := flattenedEntrySite(loweringContext, schema, comp, at)
 		recordFlattenedEntry(loweringContext, pendingKeeps, comp.entries, site)
-		pendingKeep := pendingKeepOf(loweringContext, site, annotation.EntryKey("", "nullable"), "nullable", ir.RawValue("true"), ir.ReasonOutOfScope, 0)
+		pendingKeep := pendingKeepOf(loweringContext, site, unmodeled.EntryKey("", "nullable"), "nullable", ir.RawValue("true"), ir.ReasonOutOfScope, 0)
 		pendingKeep.Provenance = loweringContext.Place().At(nullableAt(at))
-		pendingKeep.Source = annotation.KeptByFold
+		pendingKeep.Source = unmodeled.KeptByFold
 		pendingKeeps.Add(pendingKeep)
 	}
 }
@@ -390,12 +391,12 @@ func addUnwidenedEntryNullablePendingKeeps(loweringContext lowering.Ctx, pending
 // flattenedEntrySite is the conjunct site of the flattened entry of comp, the
 // allOf schema writes, written at at: an entry the position lowers from where
 // its refinement's inline principal is it or lies inside it.
-func flattenedEntrySite(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, at jsontext.Pointer) annotation.ConjunctSite {
-	role := annotation.WritesBeside
+func flattenedEntrySite(loweringContext schemactx.Context, schema *schemaast.Schema, comp allOfComposition, at jsontext.Pointer) unmodeled.ConjunctSite {
+	role := unmodeled.WritesBeside
 	if refinement, refined := refinementOf(loweringContext, schema, comp.pointer); refined {
 		principal, inline := inlinePrincipal(refinement.principal)
 		if i := slices.IndexFunc(comp.entries, func(entry allOfEntry) bool { return entry.pointer == at }); inline && i >= 0 && lowersFrom(principal, comp.entries[i]) {
-			role = annotation.WritesLoweredFrom
+			role = unmodeled.WritesLoweredFrom
 		}
 	}
 	return entrySiteAt(comp, at, role)
@@ -424,11 +425,11 @@ func UseBoundKeywords() []string { return slices.Clone(useBoundKeywords) }
 // addUseBoundPendingKeeps adds a pending keep of each use-bound keyword schema,
 // written at pointer by site, declares, kept verbatim and reported at the
 // keyword's own pointer (recordUseBound).
-func addUseBoundPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, site annotation.ConjunctSite, schema *statement.Schema,
+func addUseBoundPendingKeeps(loweringContext schemactx.Context, pendingKeeps *unmodeled.Collector, site unmodeled.ConjunctSite, schema *schemaast.Schema,
 	pointer jsontext.Pointer,
 ) []ir.Diagnostic {
 	var kept ir.Unmodeled
-	return addPendingKeepsKeptAs(loweringContext, pendingKeeps, site, kept, recordUseBound(loweringContext, &kept, schema, pointer), annotation.KeptByReader, nil, false)
+	return addPendingKeepsKeptAs(loweringContext, pendingKeeps, site, kept, recordUseBound(loweringContext, &kept, schema, pointer), unmodeled.KeptByReader, nil, false)
 }
 
 // recordUseBound keeps each declared use-bound keyword verbatim in unmodeled and
@@ -440,18 +441,18 @@ func addUseBoundPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotat
 // declaration's readOnly reaches a referencing parameter only here, on the
 // declaration's own node. A default no ir.Value holds reaches no carrier
 // (useBoundScope).
-func recordUseBound(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) annotation.KeptReports {
-	reports := make(annotation.KeptReports, 0, len(useBoundKeywords))
+func recordUseBound(loweringContext schemactx.Context, keptMap *ir.Unmodeled, schema *schemaast.Schema, pointer jsontext.Pointer) unmodeled.KeptReports {
+	reports := make(unmodeled.KeptReports, 0, len(useBoundKeywords))
 	for _, keyword := range useBoundKeywords {
-		reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", keyword), recordUseBoundKeyword(loweringContext, unmodeled, schema, keyword, pointer)...)...)
+		reports = append(reports, unmodeled.ReportsOf(unmodeled.EntryKey("", keyword), recordUseBoundKeyword(loweringContext, keptMap, schema, keyword, pointer)...)...)
 	}
 	return reports
 }
 
 // recordUseBoundKeyword keeps keyword, a use-bound keyword schema writes at
 // pointer, as recordUseBound keeps each.
-func recordUseBoundKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, keyword string, pointer jsontext.Pointer) []ir.Diagnostic {
-	kept, diags := keepSchemaKeyword(loweringContext, unmodeled, schema, keyword, ir.ReasonUnimplemented, pointer)
+func recordUseBoundKeyword(loweringContext schemactx.Context, keptMap *ir.Unmodeled, schema *schemaast.Schema, keyword string, pointer jsontext.Pointer) []ir.Diagnostic {
+	kept, diags := keepSchemaKeyword(loweringContext, keptMap, schema, keyword, ir.ReasonUnimplemented, pointer)
 	if !kept {
 		return diags
 	}
@@ -463,7 +464,7 @@ func recordUseBoundKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled
 // useBoundScope says where the use-bound keyword schema writes reaches: each
 // referencing carrier with a field for it, but for a default no ir.Value
 // holds, which no carrier takes (Use.Default, which reports it).
-func useBoundScope(schema *statement.Schema, keyword string) string {
+func useBoundScope(schema *schemaast.Schema, keyword string) string {
 	if keyword == "default" {
 		if _, err := value.FromNode(schema.Default()); err != nil {
 			return "applied to no carrier, as no IR value holds it"

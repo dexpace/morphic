@@ -15,8 +15,8 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/doctree"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
+	"github.com/dexpace/morphic/compilers/openapi/internal/sourceparse"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -31,7 +31,7 @@ import (
 // The tree is live: an overlay patches it in place, so a Parsed belongs to one
 // compile.
 type Parsed struct {
-	doc   doctree.ParsedYAMLDocument
+	doc   sourceparse.ParsedDocument
 	limit budget.Limit
 	hash  string
 }
@@ -41,12 +41,12 @@ type Parsed struct {
 func (p *Parsed) Root() *yaml.Node { return p.doc.Root }
 
 // Decode reads source bytes into the document the compile lowers and what
-// follows it (doctree.Read), held to maxNodes, for detection to read the same
+// follows it (sourceparse.Read), held to maxNodes, for detection to read the same
 // document the compile will (GitHub #481) and to leave the parse behind for it
 // (Parsed). The error is the reader's own, unwrapped, since detection quotes
 // it; the compile wraps it as ErrParse.
 func Decode(ctx context.Context, data []byte, maxNodes budget.Limit) (*Parsed, error) {
-	doc, err := doctree.Read(ctx, data, maxNodes)
+	doc, err := sourceparse.Read(ctx, data, maxNodes)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +88,7 @@ func OverNodeBudget(prov ir.Provenance, err error) (ir.Diagnostic, bool) {
 // node budget, and if so its refusal at prov: worded by what the read knows, a
 // YAML tree counted whole or a JSON text read up to the first node past.
 func pastNodes(prov ir.Provenance, what string, err error) (ir.Diagnostic, bool) {
-	var past *doctree.PastNodesError
+	var past *sourceparse.NodeLimitError
 	if !errors.As(err, &past) {
 		return ir.Diagnostic{}, false
 	}
@@ -100,7 +100,7 @@ func pastNodes(prov ir.Provenance, what string, err error) (ir.Diagnostic, bool)
 }
 
 // pastNodesReason words past as a refusal's reason, the document unnamed.
-func pastNodesReason(past *doctree.PastNodesError) string {
+func pastNodesReason(past *sourceparse.NodeLimitError) string {
 	if past.Whole {
 		return fmt.Sprintf("parses to %d nodes, past the %d-node budget", past.Nodes, past.Limit.Cap())
 	}
@@ -125,7 +125,7 @@ var (
 // what, held past the document taken, tail, as one error where the first
 // dropped document begins, or nothing for a stream of one document (GitHub #1079,
 // #1078).
-func streamDiagnostics(index int, what streamOf, tail doctree.Tail) []ir.Diagnostic {
+func streamDiagnostics(index int, what streamOf, tail sourceparse.Tail) []ir.Diagnostic {
 	if tail.Dropped == 0 && !tail.Unparsed && !tail.Capped {
 		return nil
 	}
@@ -138,7 +138,7 @@ func streamDiagnostics(index int, what streamOf, tail doctree.Tail) []ir.Diagnos
 }
 
 // describeTail spells what the stream held past its first document.
-func describeTail(what streamOf, tail doctree.Tail) string {
+func describeTail(what streamOf, tail sourceparse.Tail) string {
 	var parts []string
 	switch {
 	case tail.Capped && tail.Dropped > 0:
@@ -146,7 +146,7 @@ func describeTail(what streamOf, tail doctree.Tail) string {
 			tail.Dropped, what.dropped, tail.Dropped))
 	case tail.Capped:
 		parts = append(parts, fmt.Sprintf("the %d after it hold no content, and what follows them was not read",
-			doctree.MaxStreamDocuments))
+			sourceparse.MaxStreamDocuments))
 	case tail.Dropped == 1:
 		parts = append(parts, "the one after it holds content "+what.dropped)
 	case tail.Dropped > 1:
@@ -160,28 +160,28 @@ func describeTail(what streamOf, tail doctree.Tail) string {
 
 // versionDiagnostics reports where doc, an input placed by tree, is read as
 // YAML 1.2 while declaring another version: a warning at each thing a declared
-// YAML 1.1 reads otherwise (doctree.Legacy), and one at the directive declaring
+// YAML 1.1 reads otherwise (sourceparse.Legacy), and one at the directive declaring
 // a later minor, which has no pointer, so its position alone places it.
-func versionDiagnostics(tree provenance.Tree, doc doctree.ParsedYAMLDocument) []ir.Diagnostic {
+func versionDiagnostics(tree provenance.NodeLocator, doc sourceparse.ParsedDocument) []ir.Diagnostic {
 	if doc.Directive == nil {
 		return nil
 	}
 	if doc.Directive.Minor > 2 {
 		at := ir.Provenance{Source: tree.Doc.Source, Position: ir.Position{Line: doc.Directive.Line, Column: 1}}
-		return []ir.Diagnostic{diag.Newf(ir.SeverityWarning, diag.YAMLVersionReading, at,
+		return []ir.Diagnostic{diag.Newf(ir.SeverityWarning, diag.YAMLVersionMismatch, at,
 			"the document declares YAML 1.%d, a later version than the compiler reads; it is read as YAML 1.2",
 			doc.Directive.Minor)}
 	}
 	diags := make([]ir.Diagnostic, 0, len(doc.Legacy))
 	for _, legacy := range doc.Legacy {
-		diags = append(diags, diag.Newf(ir.SeverityWarning, diag.YAMLVersionReading, tree.Node(legacy.Node),
+		diags = append(diags, diag.Newf(ir.SeverityWarning, diag.YAMLVersionMismatch, tree.Node(legacy.Node),
 			"%s", legacyMessage(legacy)))
 	}
 	return diags
 }
 
 // legacyMessage words legacy, one thing YAML 1.1 reads otherwise.
-func legacyMessage(legacy doctree.Legacy) string {
+func legacyMessage(legacy sourceparse.Legacy) string {
 	const declared = ", which the compiler reads; YAML 1.1, which the document declares, "
 	scalar := "plain scalar"
 	if legacy.Node.Style&yaml.TaggedStyle != 0 {

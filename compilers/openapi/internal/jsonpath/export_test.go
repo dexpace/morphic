@@ -9,15 +9,15 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // SelectHolding is Select with a nodelist bounded by results rather than
 // MaxResults, which a test reaches with a small tree.
-func (q Query) SelectHolding(ctx context.Context, root *yaml.Node, results int) ([]Located, error) {
+func (q Query) SelectHolding(ctx context.Context, root *yaml.Node, results int) ([]Match, error) {
 	b := budget.New(budget.Unbounded())
-	evaluatorValue := &evaluator{view: nodeview.New(), steps: &b, results: results, root: root}
-	return evaluatorValue.run(ctx, q.segments, Located{Node: root})
+	evaluatorValue := &evaluator{view: yamltree.New(), steps: &b, results: results, root: root}
+	return evaluatorValue.run(ctx, q.segments, Match{Node: root})
 }
 
 // IsNumber reports whether text reads as a number.

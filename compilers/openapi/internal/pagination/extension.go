@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/ir"
 )
@@ -39,8 +39,8 @@ func responseTargets() []promotion.ExtensionTarget {
 // stated holds each operation it reads whose extensions speak of a pagination,
 // filled or not: those an inference leaves alone, by that rule's precedence.
 // root is the document root's Unmodeled, which an operation's key written
-// true reads (promotion.PageStatementOf).
-func Promote(promoter promotion.Promoter, compiledDocumentView *compileddoc.CompiledDocumentView, root ir.Unmodeled) (stated map[ir.OperationID]bool, diags []ir.Diagnostic) {
+// true reads (promotion.PaginationExtensionOf).
+func Promote(promoter promotion.Promoter, compiledDocumentView *irindex.Index, root ir.Unmodeled) (stated map[ir.OperationID]bool, diags []ir.Diagnostic) {
 	if root == nil {
 		root = ir.Unmodeled{} // the nodes read are operations, whose root states nothing
 	}
@@ -67,7 +67,7 @@ func Promote(promoter promotion.Promoter, compiledDocumentView *compileddoc.Comp
 // each marking key (pager.reaching).
 type pager struct {
 	p     promotion.Promoter
-	w     *compileddoc.CompiledDocumentView
+	w     *irindex.Index
 	root  ir.Unmodeled
 	reach map[string]map[ir.TypeID]bool
 }

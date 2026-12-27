@@ -10,12 +10,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/auth"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/operation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx/servicectxtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -34,13 +34,13 @@ webhooks:
   petCreated:
     post: {operationId: petCreated, responses: {"200": {description: ok}}}
 `
-	serviceContext := servicetest.Context(t, spec, service.Policy{Grouping: service.GroupByTags})
+	serviceContext := servicectxtest.Context(t, spec, servicectx.Policy{Grouping: servicectx.GroupByTags})
 
 	declared, _ := auth.LowerSecuritySchemes(serviceContext)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	lowered, diags := operation.LowerService(ctx, serviceContext, compile.NewTypes(), declared)
+	lowered, diags := operation.LowerService(ctx, serviceContext, compilerkit.NewTypeInterner(), declared)
 
 	assert.Empty(t, diags)
 	assert.Empty(t, lowered.Service.Groups, "neither the path loop nor the webhook loop lowered an operation")
@@ -51,14 +51,14 @@ webhooks:
 // refused.
 func lowerUnder(t *testing.T, spec string, limit budget.Limit) ([]ir.Operation, bool) {
 	t.Helper()
-	serviceContext := servicetest.Context(t, spec, service.Policy{Grouping: service.GroupByTags, MaxReferenceExpansion: limit})
+	serviceContext := servicectxtest.Context(t, spec, servicectx.Policy{Grouping: servicectx.GroupByTags, MaxReferenceExpansion: limit})
 	declared, _ := auth.LowerSecuritySchemes(serviceContext)
-	lowered, _ := operation.LowerService(t.Context(), serviceContext, compile.NewTypes(), declared)
+	lowered, _ := operation.LowerService(t.Context(), serviceContext, compilerkit.NewTypeInterner(), declared)
 	operations := make([]ir.Operation, 0, 3)
 	for _, operationGroup := range lowered.Service.Groups {
 		operations = append(operations, operationGroup.Operations...)
 	}
-	_, refused := serviceContext.ExpansionRefusal()
+	_, refused := serviceContext.ExpansionBudgetError()
 	return operations, refused
 }
 

@@ -15,11 +15,11 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	refscope "github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/docpath"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -28,11 +28,11 @@ import (
 // schemas built for its landings, and every document a reference read beside
 // the source.
 type bound struct {
-	bindings *typed.Bindings
+	bindings *refmodel.Bindings
 	objects  []builtObject
-	built    []typed.Built
+	built    []refmodel.DecodeResult
 	faults   mediaFaults
-	others   Others
+	others   ExternalDocs
 }
 
 // bindTable resolves every $ref of the source in the compiler
@@ -42,10 +42,10 @@ type bound struct {
 // declaration order (docs/parser-library.md#reference-object-cycle,
 // docs/parser-library.md#trailing-empty-token,
 // docs/parser-library.md#duplicate-key). doc is the source's model, reader
-// reads other documents, or is nil, and dialectsValue reads each dialect's rows
+// reads other documents, or is nil, and dialectCache reads each dialect's rows
 // (dialectRuleOf).
 func bindTable(ctx context.Context, doc *soa.OpenAPI, self sourceDocument, reader *external, refuse func(uri string) error,
-	dialectsValue *dialects,
+	dialectCache *dialects,
 ) *reftable.ReferenceTargetTable {
 	opened := map[string]*yaml.Node{}
 	cfg := reftable.Config{Self: self.path, Locate: self.locate, Map: self.mapTo, Refuse: refuse,
@@ -55,11 +55,11 @@ func bindTable(ctx context.Context, doc *soa.OpenAPI, self sourceDocument, reade
 		Components:      slices.Collect(doc.Components.GetSchemas().Keys()),
 		SecuritySchemes: slices.Collect(doc.Components.GetSecuritySchemes().Keys()),
 		Dialect: func(name, dialect string) reftable.DialectRule {
-			_, _, rows := dialectsValue.of(declaredIn(doc, opened, self, name), dialect)
+			_, _, rows := dialectCache.of(declaredIn(doc, opened, self, name), dialect)
 			return dialectRuleOf(rows.Schema, dialect)
 		},
 		KeysByURI: func(name string) bool {
-			_, _, rows := dialectsValue.of(declaredIn(doc, opened, self, name), "")
+			_, _, rows := dialectCache.of(declaredIn(doc, opened, self, name), "")
 			return rows.Security.NamesByURI()
 		}}
 	if reader != nil {
@@ -71,7 +71,7 @@ func bindTable(ctx context.Context, doc *soa.OpenAPI, self sourceDocument, reade
 			return tree, err
 		}
 	}
-	return reftable.Bind(ctx, self.root, cfg)
+	return reftable.Build(ctx, self.root, cfg)
 }
 
 // bindAll indexes the model's schemas and wrappers where table places them,
@@ -79,8 +79,8 @@ func bindTable(ctx context.Context, doc *soa.OpenAPI, self sourceDocument, reade
 // model, and media yields the media types the parser does not model. It
 // returns the context's error where a cancel cut any of that short, as what a
 // cancel left unbuilt is reported by no one.
-func bindAll(ctx context.Context, table *reftable.ReferenceTargetTable, doc *soa.OpenAPI, sibs *Siblings, media MediaTypes) (bound, error) {
-	bd := typed.NewBuilder(table)
+func bindAll(ctx context.Context, table *reftable.ReferenceTargetTable, doc *soa.OpenAPI, sibs *PathItemSiblings, media MediaTypes) (bound, error) {
+	bd := refmodel.NewBuilder(table)
 	faults := mediaFaults{}
 	indexWalk(bd, walkSource(ctx, doc, *sibs, media), reftable.DocumentPointer{}, faults)
 	objects := buildObjects(ctx, bd, table, media, faults, sibs)
@@ -104,24 +104,24 @@ func declaredIn(doc *soa.OpenAPI, opened map[string]*yaml.Node, self sourceDocum
 // items was read: at base, where the walk starts, followed by the item's
 // location. It notes in faults where it meets each content entry the
 // parser faulted building a reference from.
-func indexWalk(bd *typed.Builder, items iter.Seq[soa.WalkItem], base reftable.DocumentPointer, faults mediaFaults) {
+func indexWalk(bd *refmodel.Builder, items iter.Seq[soa.WalkItem], base reftable.DocumentPointer, faults mediaFaults) {
 	// One matcher reads every item, at the location set before each: built for
 	// each item, its closures were allocated for each.
 	var at soa.Locations
 	matcher := soa.Matcher{
-		Schema: func(js *schemaRef) error { bd.Schema(js, typed.PositionOf(base, at)); return nil },
+		Schema: func(js *schemaRef) error { bd.Schema(js, refmodel.PositionOf(base, at)); return nil },
 		Any: func(model any) error {
 			kind, isObject := refKindOf(model)
-			mediaFaultValue, isFault := model.(mediaFault)
+			fault, isFault := model.(mediaFault)
 			if !isObject && !isFault {
 				return nil // an optimization: no position is spelled that nothing reads
 			}
-			position := typed.PositionOf(base, at)
+			position := refmodel.PositionOf(base, at)
 			if isObject {
 				bd.Object(model, kind, position)
 			}
 			if isFault {
-				faults.note(position, mediaFaultValue)
+				faults.note(position, fault)
 			}
 			return nil
 		},
@@ -144,33 +144,33 @@ type placedFault struct {
 	err error
 }
 
-// note records mediaFaultValue at at, unless a walk met its mapping before.
-func (m mediaFaults) note(at reftable.DocumentPointer, mediaFaultValue mediaFault) {
-	if _, met := m[mediaFaultValue.node]; !met {
-		m[mediaFaultValue.node] = placedFault{at: at, err: mediaFaultValue.err}
+// note records fault at at, unless a walk met its mapping before.
+func (m mediaFaults) note(at reftable.DocumentPointer, fault mediaFault) {
+	if _, met := m[fault.node]; !met {
+		m[fault.node] = placedFault{at: at, err: fault.err}
 	}
 }
 
 // diags reports each fault once, where it was first met, in order of position.
 func (m mediaFaults) diags(sites places, table *reftable.ReferenceTargetTable) []ir.Diagnostic {
 	order := reftable.PositionOrder(table)
-	faults := slices.SortedFunc(maps.Values(m), func(placedFaultValue, otherPlacedFault placedFault) int {
-		return order(placedFaultValue.at, otherPlacedFault.at)
+	faults := slices.SortedFunc(maps.Values(m), func(first, otherPlacedFault placedFault) int {
+		return order(first.at, otherPlacedFault.at)
 	})
 	diags := make([]ir.Diagnostic, 0, len(faults))
 	for _, placedFault := range faults {
-		diags = append(diags, diag.Newf(ir.SeverityError, diag.Validation, sites.position(placedFault.at),
+		diags = append(diags, diag.Newf(ir.SeverityError, diag.Validation+"/unreadable-object", sites.position(placedFault.at),
 			"this media type's $ref could not be read: %s", placedFault.err.Error()))
 	}
 	return diags
 }
 
 // locate is reftable.Config.Locate for the source: the document uri names when
-// written in the one named base (componentlookup.Locate), named as bind names
+// written in the one named base (docpath.Locate), named as bind names
 // the source when it is the source. A URL keeps its URL here, as an identifier
 // does: a caller's mapping is applied where the document is opened (mapTo).
 func (s sourceDocument) locate(uri, base string) (string, bool) {
-	named, ok := refscope.Locate(uri, base)
+	named, ok := docpath.Locate(uri, base)
 	if !ok {
 		return "", false
 	}
@@ -189,9 +189,9 @@ func (s sourceDocument) mapTo(name string) string {
 }
 
 // nameOf is the name reftable reads the document name names under: the source's
-// path for the source, however it is spelled (refscope.Places.SameDocument),
+// path for the source, however it is spelled (docpath.FileResolver.SameDocument),
 // for a file the path where it lies, whether a path or a file URI names it
-// (refscope.Places.FileOf), so a file is one document however a reference
+// (docpath.FileResolver.FileOf), so a file is one document however a reference
 // spells it, through a link to its directory included, and any other name
 // itself.
 func (s sourceDocument) nameOf(name string) string {
@@ -206,24 +206,24 @@ func (s sourceDocument) nameOf(name string) string {
 
 // bindingDiags reports what the table found: each $ref whose own hop fails, a
 // Reference Object's and then a schema's, at the $ref, in whichever document,
-// worded with the keyword it is written under (reftable.ReferenceSite.Keyword),
+// worded with the keyword it is written under (reftable.SchemaRef.Keyword),
 // so a chain failing past its first hop is reported once, where it fails; each
 // loop of $refs once, where the table places it; and the budget or the merge
 // bound, if either stopped the reading.
 func bindingDiags(sites places, table *reftable.ReferenceTargetTable) []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	for _, reference := range table.References() {
+	for _, reference := range table.ObjectRefs() {
 		// A requirement key that resolves to nothing is the security
 		// lowering's to report (auth.Registry.Requirements).
 		if reference.Hop.Status == reftable.Unresolved && !reference.IsSecurityRequirementKey {
 			diags = append(diags, diag.Newf(ir.SeverityError, diag.UnresolvedRef, sites.position(reference.Site),
-				"unresolved $ref %q: %s", reference.Hop.Ref, reference.Hop.Why()))
+				"unresolved $ref %q: %s", reference.Hop.Ref, reference.Hop.FailureReason()))
 		}
 	}
-	for _, referenceSite := range table.ReferenceSites() {
+	for _, referenceSite := range table.SchemaRefs() {
 		if referenceSite.Hop.Status == reftable.Unresolved {
 			diags = append(diags, diag.Newf(ir.SeverityError, diag.UnresolvedRef, sites.position(referenceSite.Site),
-				"unresolved %s %q: %s", referenceSite.Keyword, referenceSite.Hop.Ref, referenceSite.Hop.Why()))
+				"unresolved %s %q: %s", referenceSite.Keyword, referenceSite.Hop.Ref, referenceSite.Hop.FailureReason()))
 		}
 	}
 	for _, loop := range table.Loops() {
@@ -240,7 +240,7 @@ func bindingDiags(sites places, table *reftable.ReferenceTargetTable) []ir.Diagn
 		diags = append(diags, diag.Newf(ir.SeverityWarning, diag.DegradedConstruct, at,
 			"a mapping merges through `<<` deeper than %d levels, which resolving the $refs does not "+
 				"expand; a $ref past that, or one that reads a key past it, is left unresolved, and where that "+
-				"mapping is a schema, no $dynamicRef in its document is expanded", nodeview.MergeDepthLimit))
+				"mapping is a schema, no $dynamicRef in its document is expanded", yamltree.MergeDepthLimit))
 	}
 	return diags
 }
@@ -269,7 +269,7 @@ func loopAdvice(loop reftable.Loop, members string) string {
 // buildFailures reports each landing no schema could be built for, and each
 // object landing no object could, at the least position whose chain reaches
 // it, in whichever document, with why.
-func buildFailures(sites places, built []typed.Built, objects []builtObject) []ir.Diagnostic {
+func buildFailures(sites places, built []refmodel.DecodeResult, objects []builtObject) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, b := range built {
 		if b.Err != nil && b.Landing.Reached {
@@ -292,7 +292,7 @@ func buildFailure(sites places, at, site reftable.DocumentPointer, name, kind st
 	if at.Doc != site.Doc {
 		where += " in " + name
 	}
-	return diag.Newf(ir.SeverityError, diag.Validation, sites.position(site),
+	return diag.Newf(ir.SeverityError, diag.Validation+"/unreadable-object", sites.position(site),
 		"the $ref here reaches %s, where no %s could be built: %s", where, kind, err.Error())
 }
 
@@ -313,12 +313,12 @@ func spellLoop(loop reftable.Loop, table *reftable.ReferenceTargetTable) string 
 // document is reftable.Config.Open: the tree of the document named name, as a
 // reference in the document named from reads it, read once in the compile,
 // under its budgets (see externalReads.once), and prepared as the source is. A
-// name that is a URL (refscope.IsURL), spelled as it is located
-// (componentlookup.Locate), is read at that name; any other is read as the file
+// name that is a URL (docpath.IsURL), spelled as it is located
+// (docpath.Locate), is read at that name; any other is read as the file
 // it names (see fileNamed).
 func (e external) document(ctx context.Context, name, from string) (*yaml.Node, error) {
 	var a answer
-	if refscope.IsURL(name) {
+	if docpath.IsURL(name) {
 		a = e.readAs(ctx, e.documentID(name), name, name, from)
 	} else {
 		a = e.readAs(ctx, e.documentID(name), name, fileNamed(name), from)

@@ -94,7 +94,7 @@ func runPromoterOperations(t *testing.T, promotions openapi.ExtensionPromotions)
 	require.NotEmpty(t, key.ID, "the spec's api_key parameter")
 	unread := 0
 	for _, diagnostic := range diags {
-		if diagnostic.Code == "openapi/unread-extension" {
+		if diagnostic.Code == "openapi/unknown-extension" {
 			unread++
 		}
 	}

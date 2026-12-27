@@ -13,21 +13,20 @@ import (
 	soa "github.com/speakeasy-api/openapi/openapi"
 	yaml "go.yaml.in/yaml/v3"
 
-	refscope "github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // builtObject is an object landing no object could be built for, and why.
 type builtObject struct {
-	landing reftable.ObjectLanding
+	landing reftable.ExternalObjectTarget
 	err     error
 }
 
-// errNothingThere is why no object is built at a landing whose document holds
+// errNotFound is why no object is built at a landing whose document holds
 // nothing at its position, which no table reports.
-var errNothingThere = errors.New("the document holds nothing there")
+var errNotFound = errors.New("the document holds nothing there")
 
 // refKindOf returns the kind of object model, one of the parser's
 // reference-or-inline wrappers or a ReferencedMediaType, names, and false
@@ -53,7 +52,7 @@ func refKindOf(model any) (reftable.RefKind, bool) {
 		return reftable.RefLink, true
 	case *soa.ReferencedSecurityScheme:
 		return reftable.RefSecurityScheme, true
-	case *refscope.ReferencedMediaType:
+	case *refmodel.ReferencedMediaType:
 		return reftable.RefMediaType, true
 	default:
 		return 0, false
@@ -64,21 +63,21 @@ func refKindOf(model any) (reftable.RefKind, bool) {
 // landings, then for each position a reference object is written at or its
 // chain ends on where bd holds no wrapper of that kind, as where a YAML alias
 // places the fields beside a path item's $ref twice, which the walk models
-// once (Siblings). It records each, and all a walk finds in it, where it is
+// once (PathItemSiblings). It records each, and all a walk finds in it, where it is
 // read (indexWalk), noting in faults each media type the parser faulted on. It
 // returns each position it could build nothing for, with why, and stops once
 // ctx is done.
-func buildObjects(ctx context.Context, bd *typed.Builder, table *reftable.ReferenceTargetTable, media MediaTypes, faults mediaFaults,
-	sibs *Siblings,
+func buildObjects(ctx context.Context, bd *refmodel.Builder, table *reftable.ReferenceTargetTable, media MediaTypes, faults mediaFaults,
+	sibs *PathItemSiblings,
 ) []builtObject {
-	objectBuildValue := objectBuild{bd: bd, table: table, media: media, faults: faults, view: nodeview.New(),
+	builder := objectBuild{bd: bd, table: table, media: media, faults: faults, view: yamltree.New(),
 		tried: map[objectSite]bool{}, sibs: sibs}
-	for _, objectLanding := range table.ObjectLandings() {
-		if !objectBuildValue.build(ctx, objectLanding) {
-			return objectBuildValue.failed
+	for _, objectLanding := range table.ExternalObjectTargets() {
+		if !builder.build(ctx, objectLanding) {
+			return builder.failed
 		}
 	}
-	for _, reference := range table.References() {
+	for _, reference := range table.ObjectRefs() {
 		var at []reftable.DocumentPointer
 		if !reference.IsSecurityRequirementKey {
 			at = append(at, reference.Site)
@@ -87,29 +86,29 @@ func buildObjects(ctx context.Context, bd *typed.Builder, table *reftable.Refere
 			at = append(at, reference.Chain.End)
 		}
 		for _, documentPointer := range at {
-			if !objectBuildValue.build(ctx, reftable.ObjectLanding{At: documentPointer, Kind: reference.Kind, Name: table.Document(documentPointer.Doc).Name, Site: reference.Site,
+			if !builder.build(ctx, reftable.ExternalObjectTarget{At: documentPointer, Kind: reference.Kind, Name: table.Document(documentPointer.Doc).Name, Site: reference.Site,
 				Reached: true}) {
-				return objectBuildValue.failed
+				return builder.failed
 			}
 		}
 	}
-	return objectBuildValue.failed
+	return builder.failed
 }
 
 // objectBuild is what buildObjects reads and records, and the positions it
 // could build nothing for.
 type objectBuild struct {
-	bd     *typed.Builder
+	bd     *refmodel.Builder
 	table  *reftable.ReferenceTargetTable
 	media  MediaTypes
 	faults mediaFaults
-	view   *nodeview.View
+	view   *yamltree.View
 	// tried holds each position and kind a build was tried at, so one that
 	// failed is reported once, at the first site it was tried for.
 	tried  map[objectSite]bool
 	failed []builtObject
 	// sibs gains the fields beside the $ref of each path item built.
-	sibs *Siblings
+	sibs *PathItemSiblings
 }
 
 // objectSite is a position read as a kind of object.
@@ -122,7 +121,7 @@ type objectSite struct {
 // a build was tried there before, and reports whether the building goes on:
 // false once ctx is done, which it asks first, so a cancel a build saw ends
 // the loop at its next landing rather than one it would build.
-func (o *objectBuild) build(ctx context.Context, objectLanding reftable.ObjectLanding) bool {
+func (o *objectBuild) build(ctx context.Context, objectLanding reftable.ExternalObjectTarget) bool {
 	if ctx.Err() != nil {
 		return false
 	}
@@ -144,10 +143,10 @@ func (o *objectBuild) build(ctx context.Context, objectLanding reftable.ObjectLa
 
 // besideRefs models the fields written beside each path item $ref of items, the
 // walk of the object built for objectLanding, as the source's own are
-// (Siblings), and indexes each model's walk where it is written, in
+// (PathItemSiblings), and indexes each model's walk where it is written, in
 // objectLanding's document. A model the parser faults on is reported as the
 // object landing's failure, once.
-func (o *objectBuild) besideRefs(ctx context.Context, objectLanding reftable.ObjectLanding, items iter.Seq[soa.WalkItem]) {
+func (o *objectBuild) besideRefs(ctx context.Context, objectLanding reftable.ExternalObjectTarget, items iter.Seq[soa.WalkItem]) {
 	first, err := o.sibs.addLanding(ctx, items, objectLanding.At.Pointer)
 	for i := first; i < len(o.sibs.list); i++ {
 		indexWalk(o.bd, o.media.within(ctx, o.sibs.modelWalk(ctx, i)), reftable.DocumentPointer{Doc: objectLanding.At.Doc}, o.faults)
@@ -167,7 +166,7 @@ func (o *objectBuild) besideRefs(ctx context.Context, objectLanding reftable.Obj
 func decodeObject(ctx context.Context, kind reftable.RefKind, node *yaml.Node,
 ) (any, iter.Seq[soa.WalkItem], error) {
 	if node == nil {
-		return nil, nil, errNothingThere
+		return nil, nil, errNotFound
 	}
 	switch kind {
 	case reftable.RefPathItem:

@@ -206,7 +206,7 @@ func TestParameter_RedactionIsSingleSided(t *testing.T) {
 func TestGroups_ARepeatedTagNameTakesItsFirstDeclaration(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, specFrom(t, specsDir, "tag_repeated_name"))
-	assert.Equal(t, []string{"openapi/validation/validation-duplicate-key error /tags/1/name"}, findings(diags))
+	assert.Equal(t, []string{"openapi/validation/duplicate-key error /tags/1/name"}, findings(diags))
 	d := tree(t, doc)
 	assert.Empty(t, cmp.Diff(map[string]string{
 		"openapi:x-first":     `vendor_extension 1 /tags/0/x-first`,

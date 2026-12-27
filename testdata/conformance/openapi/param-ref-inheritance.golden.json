@@ -357,7 +357,7 @@
     },
     {
       "severity": "info",
-      "code": "openapi/undecided-pagination",
+      "code": "openapi/ambiguous-pagination",
       "message": "no pagination is inferred: no success response has a body to read a page from",
       "provenance": {
         "source": 0,

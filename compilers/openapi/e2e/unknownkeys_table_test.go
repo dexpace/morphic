@@ -533,10 +533,10 @@ func TestUnknownKeys_EveryKeptKeyIsReported(t *testing.T) {
 	// construct holds, and the keys later minors define. A field load reports
 	// as having no effect answers for each entry it holds.
 	otherCodes := []string{
-		diag.UnknownSchemaKeyword, diag.UnknownEncodingKey, diag.UnknownKeyBudget,
+		diag.UnknownSchemaKeyword, diag.UnknownEncodingKey, diag.UnknownKeyLimitExceeded,
 		diag.ValidationOnlyKeyword, diag.LaterVersionConstruct, diag.InapplicableLocationKeyword,
-		diag.InvalidLocationKeyword, diag.Validation + "/validation-no-effect",
-		"openapi/unknown-key-entry-already-claimed", "openapi/unknown-key-entry-unreachable",
+		diag.InvalidLocationKeyword, diag.Validation + "/no-effect",
+		"openapi/unmodeled-key-collision", "openapi/unknown-key-entry-unreachable",
 	}
 	var swept int
 	for _, path := range corpusSpecs(t) {
@@ -556,7 +556,7 @@ func TestUnknownKeys_EveryKeptKeyIsReported(t *testing.T) {
 			if slices.ContainsFunc(diags, func(diagnostic ir.Diagnostic) bool {
 				at := string(diagnostic.Provenance.Pointer)
 				return at == p && slices.Contains(otherCodes, diagnostic.Code) ||
-					diagnostic.Code == diag.Validation+"/validation-no-effect" && strings.HasPrefix(p, at+"/")
+					diagnostic.Code == diag.Validation+"/no-effect" && strings.HasPrefix(p, at+"/")
 			}) {
 				continue
 			}

@@ -19,8 +19,8 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/overlay"
-	"github.com/dexpace/morphic/compilers/openapi/internal/sourcetreestats"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
+	"github.com/dexpace/morphic/compilers/openapi/internal/treescan"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -45,7 +45,7 @@ func TestLoad_ADegenerateCycleLoadsAndIsReportedOnce(t *testing.T) {
 // TestLoad_UnparseableSourceIsAGoError pins the other side of that split: bytes
 // that are not a document at all are an I/O-level failure, so they leave as a Go
 // error naming the source rather than as a diagnostic about the spec. (The
-// ErrParse sentinel is narrower — it marks only a recovered parser panic, which
+// ErrDecode sentinel is narrower — it marks only a recovered parser panic, which
 // TestUnmarshal_RecoversParserPanic covers.)
 func TestLoad_UnparseableSourceIsAGoError(t *testing.T) {
 	t.Parallel()
@@ -106,7 +106,7 @@ func TestLoad_AnObjectTheParserFaultsOnIsReportedOnce(t *testing.T) {
 	var at []jsontext.Pointer
 	for _, diagnostic := range diags {
 		assert.NotEqual(t, diag.Validation, diagnostic.Code, "no build failed: %+v", diagnostic)
-		if diagnostic.Code == diag.Validation+"/validation-type-mismatch" && diagnostic.Provenance.Pointer == "/B/$ref" {
+		if diagnostic.Code == diag.Validation+"/type-mismatch" && diagnostic.Provenance.Pointer == "/B/$ref" {
 			at = append(at, diagnostic.Provenance.Pointer)
 		}
 	}
@@ -164,18 +164,18 @@ func TestSupportedMinor_AcceptsOnlyTheThreeMinors(t *testing.T) {
 }
 
 // TestLoad_ReadsTheRowsOfTheVersionTheSourceDeclares pins the rows load hands
-// the lowering for the source (LoadedOpenAPIDocument.Rows): those of the minor
+// the lowering for the source (Document.RuleSet): those of the minor
 // it declares, the Schema Object's and the Encoding Object's alike, in the
 // dialect its jsonSchemaDialect names.
 func TestLoad_ReadsTheRowsOfTheVersionTheSourceDeclares(t *testing.T) {
 	t.Parallel()
-	rowsOf := func(version, rest string) Rows {
+	rowsOf := func(version, rest string) RuleSet {
 		t.Helper()
 		doc, _, err := Load(t.Context(), 0, openapitest.SourceOf("openapi: "+version+
 			"\ninfo: {title: T, version: \"1\"}\npaths: {}\n"+rest), Options{})
 		require.NoError(t, err)
 		require.NotNil(t, doc)
-		return doc.Rows
+		return doc.RuleSet
 	}
 	r30, r31 := rowsOf("3.0.3", ""), rowsOf("3.1.0", "")
 	assert.True(t, r30.Schema.Defines("nullable"))
@@ -278,7 +278,7 @@ func TestLoad_ADocumentThatFailsToBuildIsAGoError(t *testing.T) {
 	doc, diags, err := Load(t.Context(), 5, openapitest.SourceOf(" "), Options{})
 
 	require.Error(t, err)
-	assert.ErrorIs(t, err, ErrParse)
+	assert.ErrorIs(t, err, ErrParserPanic)
 	assert.Contains(t, err.Error(), "source 5", "the failing source is named")
 	assert.Nil(t, doc)
 	assert.Nil(t, diags)
@@ -316,7 +316,7 @@ func TestLoad_RejectsARelativeLocation(t *testing.T) {
 // TestLoad_RejectsAnOverlaySharingTheSourceIndex pins the one way the
 // attribution can go wrong without anything noticing.
 //
-// The overlay's index and its place in LoadedOpenAPIDocument.Sources are
+// The overlay's index and its place in ir.Document.Sources are
 // decided in two packages and have to agree. An index past the end disagrees
 // loudly — irverify reports it as the dangling reference it is — but an index
 // equal to the source's addresses a declared entry, so every position the
@@ -344,13 +344,13 @@ func TestLoad_RejectsAnOverlaySharingTheSourceIndex(t *testing.T) {
 // source index walks.
 //
 // The bound is reached by shrinking it rather than by building a document of
-// sourcetreestats.MaxIndexedNodes nodes — that would be several gigabytes of
+// treescan.MaxIndexedNodes nodes — that would be several gigabytes of
 // fixture, and the part worth testing is what the loader does with a truncated
 // index, not that the walk stops at a number.
 func TestLoad_ADocumentTooLargeToIndexIsRefused(t *testing.T) {
 	t.Parallel()
-	opts := Options{buildIndex: func(ctx context.Context, root *yaml.Node) sourcetreestats.Measurements {
-		return sourcetreestats.Build(ctx, root, 1)
+	opts := Options{buildIndex: func(ctx context.Context, root *yaml.Node) treescan.TreeSummary {
+		return treescan.Build(ctx, root, 1)
 	}}
 
 	doc, diags, err := Load(t.Context(), 4, openapitest.SourceOf(minimal31), opts)
@@ -380,7 +380,7 @@ func TestLoad_TheSameDocumentLoadsOnceItFitsTheIndex(t *testing.T) {
 // independent of each other and of anything running beside them.
 func countingIndexBuilder(base Options) (Options, *int) {
 	built := 0
-	base.buildIndex = func(ctx context.Context, root *yaml.Node) sourcetreestats.Measurements {
+	base.buildIndex = func(ctx context.Context, root *yaml.Node) treescan.TreeSummary {
 		built++
 		return defaultIndex(ctx, root)
 	}

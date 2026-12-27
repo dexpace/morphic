@@ -490,7 +490,7 @@ func redeclaredField(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, id, 
 	require.True(t, ok, "%s lowers to a model", id)
 	conflicts := 0
 	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.ConflictingRedecl && strings.HasPrefix(string(diagnostic.Provenance.Pointer), pointer+"/") {
+		if diagnostic.Code == diag.ConflictingRedeclaration && strings.HasPrefix(string(diagnostic.Provenance.Pointer), pointer+"/") {
 			conflicts++
 		}
 	}
@@ -634,7 +634,7 @@ func TestCompile_ANullNotOnAStructuresEntryIsTheKeywordLeftOut(t *testing.T) {
 						found = append(found, diagnostic.Code)
 					}
 				}
-				assert.Equal(t, []string{"openapi/validation/validation-type-mismatch"}, found,
+				assert.Equal(t, []string{"openapi/validation/type-mismatch"}, found,
 					"the null not is reported by the load phase alone")
 			})
 		})

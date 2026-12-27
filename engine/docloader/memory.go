@@ -95,9 +95,9 @@ func (m *Memory) ReadDocument(ctx context.Context, req compilers.DocumentRequest
 	if u, err := url.Parse(at); err == nil && u.Host != "" {
 		space, said := textSpace(u.Hostname())
 		if !said {
-			space = compilers.SpacePublic
+			space = compilers.AddressSpacePublic
 		}
-		read.Space, read.Bound = space, space
+		read.AddressSpace, read.MaxDialedSpace = space, space
 	}
 	return read, nil
 }
@@ -115,9 +115,9 @@ func (m *Memory) read(ctx context.Context, req compilers.DocumentRequest) ([]byt
 	key := loc.url
 	if key == "" {
 		key = loc.path
-		if req.Within != "" {
-			if _, ok := relativeTo(req.Within, loc.path); !ok {
-				return nil, "", outside(loc.path, req.Within)
+		if req.RootDir != "" {
+			if _, ok := relativeTo(req.RootDir, loc.path); !ok {
+				return nil, "", outside(loc.path, req.RootDir)
 			}
 		}
 	}

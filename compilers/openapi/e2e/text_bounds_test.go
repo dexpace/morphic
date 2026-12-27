@@ -106,7 +106,7 @@ func TestTextBounds_AKeywordOfTheTextBindsOnlyText(t *testing.T) {
 		assert.Equal(t, row.held, heldMembers(t, heldConstraints(node)), "%s holds", row.name)
 		for _, key := range row.kept {
 			pointer := "/components/schemas/" + row.name + "/" + key[len("openapi:"):]
-			assert.Equal(t, 1, infosAt(diags, diag.UnhomedConstruct, pointer, ""), "one info at %s", pointer)
+			assert.Equal(t, 1, infosAt(diags, diag.UnmodeledConstruct, pointer, ""), "one info at %s", pointer)
 			assert.Zero(t, infosAt(diags, diag.DegradedConstruct, pointer, ""), "under the unhomed code at %s", pointer)
 		}
 	}
@@ -127,7 +127,7 @@ func TestTextBounds_ACarrierOverASharedPrimitiveKeepsItsOwn(t *testing.T) {
 	assert.Nil(t, wm.Constraints)
 	assert.Equal(t, []string{"openapi:maxLength", "openapi:minLength"}, keptNoHome(wm.Unmodeled))
 	for _, keyword := range []string{"maxLength", "minLength"} {
-		assert.Equal(t, 1, infosAt(diags, diag.UnhomedConstruct, "/components/schemas/Holder/properties/wm/"+keyword, ""), keyword)
+		assert.Equal(t, 1, infosAt(diags, diag.UnmodeledConstruct, "/components/schemas/Holder/properties/wm/"+keyword, ""), keyword)
 	}
 	requireNoNodeAt(t, doc, "/components/schemas/Holder/properties/wm")
 }

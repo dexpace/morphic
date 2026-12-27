@@ -121,8 +121,8 @@ func TestBind_AChainOfDeclaringDocumentsCostsWorkLinearInItsLength(t *testing.T)
 	assertLinear(t, "paths", steps, 100, 200, 400)
 
 	table := laddered(t, 100, "", &askLog{})
-	assert.Equal(t, 101, table.Documents(), "the source and one document per rung")
-	for _, referenceSite := range table.ReferenceSites() {
+	assert.Equal(t, 101, table.DocumentCount(), "the source and one document per rung")
+	for _, referenceSite := range table.SchemaRefs() {
 		assert.Equal(t, reftable.Resolved, referenceSite.Chain.Status, "%v", referenceSite.Site)
 	}
 	assert.Zero(t, table.Passes()-1, "the chain is answered in one pass, not one per link")
@@ -140,7 +140,7 @@ func TestBind_AChainOfDeclaringURLsCostsWorkLinearAndEachIsRequestedOnce(t *test
 
 	var log askLog
 	table := laddered(t, 50, base, &log)
-	for _, referenceSite := range table.ReferenceSites() {
+	for _, referenceSite := range table.SchemaRefs() {
 		assert.Equal(t, reftable.Resolved, referenceSite.Chain.Status, "%v", referenceSite.Site)
 	}
 	count := map[string]int{}
@@ -201,7 +201,7 @@ func TestBind_APathADocumentDeclaresIsAnsweredByTheDeclarationNotTheFile(t *test
 		b := docNamed(t, table, "/b.yaml")
 		assert.Equal(t, reftable.DocumentPointer{Doc: b, Pointer: "/S"}, entryAt(t, table, "/components/schemas/A").Hop.Target,
 			"the declared path answers")
-		for id := range reftable.DocID(table.Documents()) {
+		for id := range reftable.DocID(table.DocumentCount()) {
 			if table.Document(id).Name == "/a.yaml" {
 				assert.True(t, table.Document(id).Unreached, "the file is read for nothing")
 			}

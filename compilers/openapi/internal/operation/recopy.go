@@ -8,9 +8,9 @@ import (
 
 	soa "github.com/speakeasy-api/openapi/openapi"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -23,8 +23,8 @@ import (
 // additionalOperations entries times what the item declares (GitHub #1428), as
 // no fixed method's do. Every entry is charged, the first too, so a mount's
 // charge is the same in any order.
-func chargeItemCopy(serviceContext service.Ctx, kept, servers int, taken []sourcedParam) {
-	service.ChargeExpansion(serviceContext, kept+servers)
+func chargeItemCopy(serviceContext servicectx.Context, kept, servers int, taken []sourcedParam) {
+	servicectx.ChargeExpansion(serviceContext, kept+servers)
 	for _, sp := range taken {
 		if _, isRef := serviceContext.Bindings().Reference(sp.ref); isRef {
 			continue
@@ -33,8 +33,8 @@ func chargeItemCopy(serviceContext service.Ctx, kept, servers int, taken []sourc
 		if sp.in != nil {
 			pc = *sp.in
 		}
-		if parameter := componentlookup.Object[soa.Parameter](serviceContext.Bindings(), sp.ref); parameter != nil {
-			service.ChargeExpansionAt(pc, sp.pointer, parameter.GetRootNode())
+		if parameter := refmodel.ResolveObject[soa.Parameter](serviceContext.Bindings(), sp.ref); parameter != nil {
+			servicectx.ChargeExpansionAt(pc, sp.pointer, parameter.GetRootNode())
 		}
 	}
 }
@@ -44,7 +44,7 @@ func chargeItemCopy(serviceContext service.Ctx, kept, servers int, taken []sourc
 // key and the raw value held, so a copy weighs about what its source does. It
 // sums the lengths of what memory holds, which no int overflows.
 func keptWeight(kept ir.Unmodeled) int {
-	prefix := annotation.EntryKey(pathItemScope, "")
+	prefix := unmodeled.EntryKey(pathItemScope, "")
 	weight := 0
 	for key, entry := range kept {
 		weight += len(strings.TrimPrefix(key, prefix)) + 1 + len(entry.Value)

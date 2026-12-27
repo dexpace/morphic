@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
+	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -89,7 +89,7 @@ func agreed(pages []page, of func(page) []ir.PropertyID) []ir.PropertyID {
 // name, a leading x_ aside, is next_<cursor>, else the cursor's own, and the
 // least of its spellings. It returns nil where none is, or where two headers,
 // as HTTP compares their names, are so named.
-func headerCursor(compiledDocumentView *compileddoc.CompiledDocumentView, operation *ir.Operation, cursor string) (*ir.PropertyPath, string) {
+func headerCursor(compiledDocumentView *irindex.Index, operation *ir.Operation, cursor string) (*ir.PropertyPath, string) {
 	for _, name := range [...]string{"next_" + cursor, cursor} {
 		spellings := map[string][]string{} // by the name as HTTP compares it
 		for i := range operation.Responses {
@@ -250,14 +250,14 @@ func (r *reader) linkPage(id ir.TypeID) page {
 // linkHeader reports whether every success response of operation declaring a
 // page body declares one Link header of a plain string type, the header RFC
 // 8288 names, and one does.
-func linkHeader(compiledDocumentView *compileddoc.CompiledDocumentView, operation *ir.Operation) bool {
+func linkHeader(compiledDocumentView *irindex.Index, operation *ir.Operation) bool {
 	declared := false
 	for i := range operation.Responses {
 		if pageBody(operation.Responses[i].Payload) == nil {
 			continue
 		}
 		headers := operation.Responses[i].Headers
-		found := compiledDocumentView.Header(compileddoc.ResponseKey{Operation: operation.ID, List: compileddoc.ListResponses, Index: i}, headers, "Link")
+		found := compiledDocumentView.Header(irindex.ResponseKey{Operation: operation.ID, List: irindex.ListResponses, Index: i}, headers, "Link")
 		if len(found) != 1 {
 			return false
 		}

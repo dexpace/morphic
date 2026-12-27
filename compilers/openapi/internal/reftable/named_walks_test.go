@@ -244,9 +244,9 @@ func broughtTotals(t *testing.T, text string) (weighed, entries, spelled int) {
 	doc := openapitest.YAMLDocument(t, text)
 	weighed, complete := reftable.NamedPointerBytes(t.Context(), doc, namedSteps)
 	require.True(t, complete, "the total is whole")
-	table := reftable.Bind(t.Context(), doc, self)
+	table := reftable.Build(t.Context(), doc, self)
 	require.False(t, table.Exhausted() || table.Truncated(), "the table is whole")
-	for _, referenceSite := range table.ReferenceSites() {
+	for _, referenceSite := range table.SchemaRefs() {
 		entries++
 		for token := range referenceSite.Site.Pointer.Tokens() {
 			spelled += len(token) + 1

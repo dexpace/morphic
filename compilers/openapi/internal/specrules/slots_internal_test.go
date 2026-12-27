@@ -42,11 +42,11 @@ func TestSlots_EveryKeywordOfEveryDialectHasOne(t *testing.T) {
 	for row, schemaRules := range rows {
 		for name := range schemaRules.rows.fields {
 			names[name] = true
-			assert.NotEqual(t, SlotUnknown, SlotOf(name), "%s defines %s", row, name)
+			assert.NotEqual(t, SlotUnknown, ParamKeyOf(name), "%s defines %s", row, name)
 		}
 		for name := range schemaRules.rows.later {
 			names[name] = true
-			assert.NotEqual(t, SlotUnknown, SlotOf(name), "%s defines %s later", row, name)
+			assert.NotEqual(t, SlotUnknown, ParamKeyOf(name), "%s defines %s later", row, name)
 		}
 	}
 	require.NotEmpty(t, rows, "read no row")
@@ -67,8 +67,8 @@ func TestSlots_ADraftSpellingSharesItsTwins(t *testing.T) {
 		{"additionalItems", "items"},
 		{"dependencies", "dependentSchemas"},
 	} {
-		assert.NotEqual(t, SlotUnknown, SlotOf(pair[1]), pair[1])
-		assert.Equal(t, SlotOf(pair[1]), SlotOf(pair[0]), "%s speaks of what %s does", pair[0], pair[1])
+		assert.NotEqual(t, SlotUnknown, ParamKeyOf(pair[1]), pair[1])
+		assert.Equal(t, ParamKeyOf(pair[1]), ParamKeyOf(pair[0]), "%s speaks of what %s does", pair[0], pair[1])
 	}
 }
 
@@ -85,7 +85,7 @@ func TestSlots_EverySlotHoldsAKeyword(t *testing.T) {
 	held := map[Slot]bool{}
 	for _, schemaRules := range everySchemaRow(t) {
 		for _, name := range slices.Concat(slices.Collect(maps.Keys(schemaRules.rows.fields)), slices.Collect(maps.Keys(schemaRules.rows.later))) {
-			held[SlotOf(name)] = true
+			held[ParamKeyOf(name)] = true
 		}
 	}
 	declared := 0
@@ -129,5 +129,5 @@ func TestSchemaRules_SlotIsTheRowsInForce(t *testing.T) {
 		assert.Equal(t, tc.slot, slot, tc.name)
 		assert.Equal(t, tc.later, later, tc.name)
 	}
-	assert.Equal(t, SlotUnknown, SlotOf("x-a"), "a name no dialect defines")
+	assert.Equal(t, SlotUnknown, ParamKeyOf("x-a"), "a name no dialect defines")
 }

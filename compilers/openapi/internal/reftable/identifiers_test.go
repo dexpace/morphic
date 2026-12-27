@@ -39,7 +39,7 @@ func recordingDocuments(t *testing.T, docs map[string]string) (reftable.Config, 
 // docNamed returns the ID the table gives the document named name.
 func docNamed(t *testing.T, table *reftable.ReferenceTargetTable, name string) reftable.DocID {
 	t.Helper()
-	for id := range reftable.DocID(table.Documents()) {
+	for id := range reftable.DocID(table.DocumentCount()) {
 		if table.Document(id).Name == name {
 			return id
 		}
@@ -95,10 +95,10 @@ func TestBind_ReadsWhatAnotherDocumentDeclares(t *testing.T) {
 				table := bound(t, head+"components:\n  schemas:\n"+schemas, cfg)
 				referenceSite := entryAt(t, table, "/components/schemas/A")
 				if tc.why != 0 {
-					assert.Equal(t, tc.why, referenceSite.Hop.Reason, referenceSite.Hop.Why())
+					assert.Equal(t, tc.why, referenceSite.Hop.Reason, referenceSite.Hop.FailureReason())
 					continue
 				}
-				require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
+				require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.FailureReason())
 				assert.Equal(t, reftable.DocumentPointer{Doc: docNamed(t, table, "o.yaml"), Pointer: tc.want}, referenceSite.Hop.Target)
 			}
 		})
@@ -116,9 +116,9 @@ func TestBind_ReadsBelowAnIDOfAnotherDocument(t *testing.T) {
 		withDocuments(map[string]string{"o.yaml": other}))
 	doc := docNamed(t, table, "o.yaml")
 	for _, site := range []jsontext.Pointer{"/Pet/properties/a", "/Pet/properties/b"} {
-		referenceSite, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: doc, Pointer: site})
+		referenceSite, ok := table.SchemaRefAt(reftable.DocumentPointer{Doc: doc, Pointer: site})
 		require.True(t, ok, site)
-		require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
+		require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.FailureReason())
 		assert.Equal(t, reftable.DocumentPointer{Doc: doc, Pointer: "/Pet/$defs/Tag"}, referenceSite.Hop.Target)
 	}
 }
@@ -135,7 +135,7 @@ func TestBind_AnIDNamingItsDocumentReturnsToIt(t *testing.T) {
 		"    B: {$ref: 'https://x.test/outer#a'}\n", withDocuments(map[string]string{"https://x.test/o.yaml": other}))
 
 	entry := entryAt(t, table, "/components/schemas/A")
-	require.Equal(t, reftable.Resolved, entry.Hop.Status, entry.Hop.Why())
+	require.Equal(t, reftable.Resolved, entry.Hop.Status, entry.Hop.FailureReason())
 	doc := docNamed(t, table, "https://x.test/o.yaml")
 	assert.Equal(t, reftable.DocumentPointer{Doc: doc, Pointer: "/Outer/properties/back/properties/leaf"}, entry.Hop.Target)
 	assert.Equal(t, reftable.NoAnchor, entryAt(t, table, "/components/schemas/B").Hop.Reason)
@@ -156,8 +156,8 @@ func TestBind_AnIdentifierIsNoLocationToFetch(t *testing.T) {
 		cfg, reads := recordingDocuments(t, map[string]string{"o.yaml": declaring})
 		table := bound(t, head+"components:\n  schemas:\n"+schemas, cfg)
 		assert.Equal(t, []string{"o.yaml"}, *reads, "an identifier is never read as a location")
-		for _, referenceSite := range table.ReferenceSites() {
-			assert.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
+		for _, referenceSite := range table.SchemaRefs() {
+			assert.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.FailureReason())
 		}
 	}
 
@@ -221,7 +221,7 @@ func TestBind_ALocationADocumentDeclaresIsThatIdentifier(t *testing.T) {
 	table := bound(t, src, cfg)
 
 	referenceSite := entryAt(t, table, "/components/schemas/A")
-	require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
+	require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.FailureReason())
 	assert.Equal(t, reftable.DocumentPointer{Doc: docNamed(t, table, "/z.yaml"), Pointer: "/S/$defs/T"}, referenceSite.Hop.Target)
 	assert.True(t, table.Document(docNamed(t, table, "/a.yaml")).Unreached)
 	assert.False(t, table.Document(docNamed(t, table, "/z.yaml")).Unreached)
@@ -244,7 +244,7 @@ func TestBind_TheSourceDeclaresOnceWhateverThePasses(t *testing.T) {
 		"/components/schemas/C": {Doc: docNamed(t, table, "o.yaml"), Pointer: "/T"},
 	} {
 		referenceSite := entryAt(t, table, site)
-		require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, "%s: %s", site, referenceSite.Hop.Why())
+		require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, "%s: %s", site, referenceSite.Hop.FailureReason())
 		assert.Equal(t, want, referenceSite.Hop.Target, "%s", site)
 	}
 }
@@ -276,7 +276,7 @@ func TestBind_ADocumentNoPassReachesDeclaresNothing(t *testing.T) {
 		table := bound(t, src, cfg)
 
 		referenceSite := entryAt(t, table, "/components/schemas/U")
-		require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
+		require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.FailureReason())
 		assert.Equal(t, reftable.DocumentPointer{Doc: docNamed(t, table, "/z.yaml"), Pointer: "/S/$defs/V"}, referenceSite.Hop.Target)
 		assert.True(t, table.Document(docNamed(t, table, "/a.yaml")).Unreached)
 		assert.False(t, table.Truncated(), "a merge past the bound where nothing is reached decides nothing")
@@ -353,7 +353,7 @@ func TestBind_ADocumentOnlyAnIdentifierReachesIsReached(t *testing.T) {
 
 	doc := docNamed(t, table, "/a.yaml")
 	referenceSite := entryAt(t, table, "/components/schemas/U")
-	require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
+	require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.FailureReason())
 	assert.Equal(t, reftable.DocumentPointer{Doc: doc, Pointer: "/S"}, referenceSite.Hop.Target)
 	assert.False(t, table.Document(doc).Unreached)
 }
@@ -378,7 +378,7 @@ func TestBind_DeclarationOrderReachesNoAnswer(t *testing.T) {
 		cfg := resolving
 		cfg.Open = func(name, _ string) (*yaml.Node, error) { return openapitest.YAMLDocument(t, docs[name]), nil }
 		table := bound(t, src, cfg)
-		entries := table.ReferenceSites()
+		entries := table.SchemaRefs()
 		got := make([]reftable.Status, 0, len(entries))
 		for _, referenceSite := range entries {
 			got = append(got, referenceSite.Hop.Status)
@@ -402,7 +402,7 @@ func TestBind_LandsOnTheAnchorAnotherDocumentsDynamicRefNames(t *testing.T) {
 		table := bound(t, head+"components:\n  schemas:\n"+entry, withDocuments(map[string]string{"o.yaml": other}))
 		doc := docNamed(t, table, "o.yaml")
 		var at []jsontext.Pointer
-		for _, landing := range table.Landings() {
+		for _, landing := range table.ExternalSchemaTargets() {
 			if landing.At.Doc == doc && landing.At.Pointer != "/E" {
 				at = append(at, landing.At.Pointer)
 			}
@@ -412,18 +412,18 @@ func TestBind_LandsOnTheAnchorAnotherDocumentsDynamicRefNames(t *testing.T) {
 
 	table, doc, at := landed(t, "E: {$dynamicRef: '#n'}\nT: {$dynamicAnchor: n, properties: {p: {$ref: '#/U'}}}\nU: {type: string}\n")
 	assert.Contains(t, at, jsontext.Pointer("/T"))
-	for _, landing := range table.Landings() {
+	for _, landing := range table.ExternalSchemaTargets() {
 		if landing.At.Pointer == "/T" {
 			assert.True(t, landing.Reached, "the expansion reaches it, so what reads a reached schema reads it")
 			assert.Equal(t, reftable.DocumentPointer{Doc: doc, Pointer: "/E"}, landing.Site)
 		}
 	}
-	referenceSite, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: doc, Pointer: "/T/properties/p"})
+	referenceSite, ok := table.SchemaRefAt(reftable.DocumentPointer{Doc: doc, Pointer: "/T/properties/p"})
 	require.True(t, ok, "what the anchor's schema holds is read")
-	assert.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
+	assert.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.FailureReason())
 
 	source := bound(t, head+"components:\n  schemas:\n    D: {$dynamicRef: '#n'}\n    T: {$dynamicAnchor: n}\n", self)
-	assert.Empty(t, source.Landings(), "the source's schemas are the model's own")
+	assert.Empty(t, source.ExternalSchemaTargets(), "the source's schemas are the model's own")
 
 	for name, other := range map[string]string{
 		"declared twice":   "E: {$dynamicRef: '#n'}\nT: {$dynamicAnchor: n}\nU: {$dynamicAnchor: n}\n",
@@ -690,7 +690,7 @@ func TestLandDynamic_LandsWhereTheRefItSpellsWould(t *testing.T) {
 		return reftable.DialectRule{Definitions: dialect == d7, Recursive: dialect == d2019}
 	}
 	landed := func(schemas string) []jsontext.Pointer {
-		landings := bound(t, head+"components:\n  schemas:\n"+schemas, cfg).Landings()
+		landings := bound(t, head+"components:\n  schemas:\n"+schemas, cfg).ExternalSchemaTargets()
 		out := make([]jsontext.Pointer, 0, len(landings))
 		for _, landing := range landings {
 			out = append(out, landing.At.Pointer)

@@ -72,7 +72,7 @@ func TestTypeJudge_NullAloneIsJudgedByWhatTheOtherAdmits(t *testing.T) {
 		other ir.TypeRef
 		want  relation
 	}{
-		{"a string admitting null", nullableText, firstTypeIsNarrower},
+		{"a string admitting null", nullableText, relFirstNarrower},
 		{"a string refusing it", primitiveRef(ir.PrimitiveString), relDisjoint},
 		{"a type the reader cannot read", ref("type/opaque"), relUnrelated},
 	} {
@@ -273,7 +273,7 @@ func TestTypeJudge_RelatesCopiesAndTheirKin(t *testing.T) {
 	assert.Equal(t, relSame, copies.relate(ref("type/u0"), ref("type/u1")), "unions alike")
 	assert.Equal(t, relUnrelated, judge(stubbed).scalars(reg["type/s-plain"].(*ir.Scalar), reg["type/s-deprecated"].(*ir.Scalar)))
 	assert.Equal(t, relOverlap, judge(stubbed).relate(ref("type/o0"), ref("type/o1")), "object literals")
-	assert.Equal(t, firstTypeIsNarrower, judge(stubbed).relate(ref("type/lit-noon"), ref("type/scalar-time-patterned")), "a pattern matched")
+	assert.Equal(t, relFirstNarrower, judge(stubbed).relate(ref("type/lit-noon"), ref("type/scalar-time-patterned")), "a pattern matched")
 	assert.Equal(t, relUndecided, judge(stubbed).relate(ref("type/lit-noon"), ref("type/scalar-time-unread")), "a pattern unread")
 }
 

@@ -6,9 +6,9 @@ import "github.com/dexpace/morphic/ir"
 
 // Root converts an ID.
 func Root(name string) ir.TypeID {
-	return ir.TypeID(name) // want "idderivations: converts a value to ir.TypeID outside compilers/compile; derive it with compile.TypeID(space, path)"
+	return ir.TypeID(name) // want "idderivations: converts a value to ir.TypeID outside compilers/compilerkit; derive it with compilerkit.TypeID(space, path)"
 }
 
-// Number converts to a type parameter no ID satisfies, where no compile.Space
+// Number converts to a type parameter no ID satisfies, where no compilerkit.Space
 // is in reach to satisfy it either.
 func Number[N ~int](i int) N { return N(i) }

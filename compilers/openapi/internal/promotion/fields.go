@@ -53,7 +53,7 @@ func AllowReserved(promoter Promoter, unmodeled ir.Unmodeled, prov *ir.Provenanc
 // client authenticates to its token endpoint, by promoter's sources of
 // TargetTokenEndpointAuthMethods, and marks inferred when it returns any. A
 // string is one method and a list of strings several; a list holding empty
-// text or a method twice is a misfit, as the field is a set of names, and so is
+// text or a method twice is a extValueInvalid, as the field is a set of names, and so is
 // any other value. Nothing checks a method against the registry, which is open.
 func TokenEndpointAuthMethods(promoter Promoter, unmodeled ir.Unmodeled, inferred *ir.Inferred) ([]string, []ir.Diagnostic) {
 	if inferred == nil {
@@ -66,11 +66,11 @@ func TokenEndpointAuthMethods(promoter Promoter, unmodeled ir.Unmodeled, inferre
 			methods, ok := ListedText(raw)
 			switch {
 			case !ok || len(slices.Compact(slices.Sorted(slices.Values(methods)))) != len(methods):
-				return "", misfit
+				return "", extValueInvalid
 			case len(methods) == 0:
-				return "", statesNothing
+				return "", extValueAbsent
 			default:
-				return string(asList(raw)), states
+				return string(asList(raw)), extValuePresent
 			}
 		},
 	})

@@ -56,13 +56,13 @@ func TestAttribution_WriterOfNamesTheOverlayWhenItWroteEveryPosition(t *testing.
 // several positions names it only where it supplied all of them.
 func TestDoc_AtPlacesAPointerInItsDocumentAndNamesTheWriter(t *testing.T) {
 	t.Parallel()
-	doc := provenance.Doc{Source: 4, Overlay: provenance.Attributed(5, written("/a", "/s/if", "/s/then"))}
+	doc := provenance.DocLocator{Source: 4, Overlay: provenance.Attributed(5, written("/a", "/s/if", "/s/then"))}
 
 	assert.Equal(t, ir.Provenance{Source: 4, Pointer: "/a", WrittenBy: 5}, doc.At("/a"))
 	assert.Equal(t, ir.Provenance{Source: 4, Pointer: "/b"}, doc.At("/b"))
 	assert.Equal(t, ir.Provenance{Source: 4, Pointer: "/s", WrittenBy: 5}, doc.At("/s", "/s/if", "/s/then"))
 	assert.Equal(t, ir.Provenance{Source: 4, Pointer: "/s"}, doc.At("/s", "/s/if", "/s/else"))
-	assert.Equal(t, ir.Provenance{Pointer: "/a"}, provenance.Doc{}.At("/a"), "the zero Doc places in source 0")
+	assert.Equal(t, ir.Provenance{Pointer: "/a"}, provenance.DocLocator{}.At("/a"), "the zero Doc places in source 0")
 }
 
 // TestTree_NodePlacesANodeAndTheDocumentForNone pins the tree with no pointers
@@ -71,7 +71,7 @@ func TestDoc_AtPlacesAPointerInItsDocumentAndNamesTheWriter(t *testing.T) {
 // document alone, never a position fabricated from a nil.
 func TestTree_NodePlacesANodeAndTheDocumentForNone(t *testing.T) {
 	t.Parallel()
-	tree := provenance.Tree{Doc: provenance.Doc{Source: 4}}
+	tree := provenance.NodeLocator{Doc: provenance.DocLocator{Source: 4}}
 
 	tests := map[string]struct {
 		node *yaml.Node
@@ -107,10 +107,10 @@ func TestTree_NodeTakesTheOverlaysPlaceOverTheTrees(t *testing.T) {
 	t.Parallel()
 	grafted := &yaml.Node{Kind: yaml.ScalarNode}
 	own := &yaml.Node{Kind: yaml.ScalarNode, Line: 3, Column: 9}
-	positions := provenance.NewPositions()
+	positions := provenance.NewOverlayTrie()
 	positions.Place(grafted, positionAtPointer(positions, "/info/title"))
-	tree := provenance.Tree{
-		Doc:      provenance.Doc{Source: 2, Overlay: provenance.Attributed(1, positions)},
+	tree := provenance.NodeLocator{
+		Doc:      provenance.DocLocator{Source: 2, Overlay: provenance.Attributed(1, positions)},
 		Pointers: func(*yaml.Node) (jsontext.Pointer, bool) { return "/from/the/tree", true },
 	}
 
@@ -122,7 +122,7 @@ func TestTree_NodeTakesTheOverlaysPlaceOverTheTrees(t *testing.T) {
 
 // positionAtPointer returns the position pointer names in positions, recording
 // it and every position above it.
-func positionAtPointer(positions *provenance.Positions, pointer jsontext.Pointer) *provenance.Position {
+func positionAtPointer(positions *provenance.OverlayTrie, pointer jsontext.Pointer) *provenance.Position {
 	position := positions.Root()
 	for token := range pointer.Tokens() {
 		position = positions.Child(position, token)
@@ -131,8 +131,8 @@ func positionAtPointer(positions *provenance.Positions, pointer jsontext.Pointer
 }
 
 // written returns a record of the positions pointers name, each written.
-func written(pointers ...jsontext.Pointer) *provenance.Positions {
-	positions := provenance.NewPositions()
+func written(pointers ...jsontext.Pointer) *provenance.OverlayTrie {
+	positions := provenance.NewOverlayTrie()
 	for _, pointer := range pointers {
 		positionAtPointer(positions, pointer).Write()
 	}
@@ -168,7 +168,7 @@ func TestAttribution_WriterAtReadsAPointerTokenByToken(t *testing.T) {
 // writes it, the root's included, and any other node answers none.
 func TestAttribution_AtSpellsThePointerOfAPlacedNode(t *testing.T) {
 	t.Parallel()
-	positions := provenance.NewPositions()
+	positions := provenance.NewOverlayTrie()
 	deep, root, other := &yaml.Node{}, &yaml.Node{}, &yaml.Node{}
 	positions.Place(deep, positionAtPointer(positions, "/paths/~1a~0b/get"))
 	positions.Place(root, positions.Root())
@@ -191,7 +191,7 @@ func TestAttribution_AtSpellsThePointerOfAPlacedNode(t *testing.T) {
 // write.
 func TestPositions_ChildRecordsAPositionOnce(t *testing.T) {
 	t.Parallel()
-	positions := provenance.NewPositions()
+	positions := provenance.NewOverlayTrie()
 	first := positions.Child(positions.Root(), "a")
 	assert.Same(t, first, positions.Child(positions.Root(), "a"))
 	assert.NotSame(t, first, positions.Child(positions.Root(), "b"))
@@ -204,7 +204,7 @@ func TestPositions_ChildRecordsAPositionOnce(t *testing.T) {
 // It runs alone, since TotalAlloc is the process's.
 func TestAttribution_AtSpellsDeepPointersLinearly(t *testing.T) {
 	bytesAt := func(depth int) uint64 {
-		positions := provenance.NewPositions()
+		positions := provenance.NewOverlayTrie()
 		at := positions.Root()
 		for range depth {
 			at = positions.Child(at, "properties")

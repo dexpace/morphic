@@ -1323,7 +1323,7 @@
   "diagnostics": [
     {
       "severity": "info",
-      "code": "openapi/unhomed-construct",
+      "code": "openapi/unmodeled-construct",
       "message": "minLength bounds the text a datetime_offset value is written as, not the value its Constraints speak of: a keyword of the text binds only text; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
@@ -1332,7 +1332,7 @@
     },
     {
       "severity": "info",
-      "code": "openapi/unhomed-construct",
+      "code": "openapi/unmodeled-construct",
       "message": "minimum bounds the number a datetime_offset value is written as, not the value its Constraints speak of: a bound binds only the kind its node's value is; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,

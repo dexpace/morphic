@@ -218,7 +218,7 @@ func TestView_ReadsAChainToItsEnd(t *testing.T) {
 		_, isList := registry.view(reg[next], "").(*ir.List)
 
 		assert.True(t, isList, "%d aliases", aliases)
-		assert.Equal(t, firstTypeIsNarrower, registry.relateAliasChainTo(reg[next], "type/L", false), "%d aliases: relateAliasChainTo reads as far", aliases)
+		assert.Equal(t, relFirstNarrower, registry.relateAliasChainTo(reg[next], "type/L", false), "%d aliases: relateAliasChainTo reads as far", aliases)
 	}
 }
 
@@ -238,22 +238,22 @@ func TestRepresents_ReadsOnlyAnAliasChain(t *testing.T) {
 		useNullable bool
 		want        relation
 	}{
-		{"type/L-max-docs", "type/L-max", true, firstTypeIsNarrower},
-		{"type/L-max-docs", "type/L", true, firstTypeIsNarrower},
+		{"type/L-max-docs", "type/L-max", true, relFirstNarrower},
+		{"type/L-max-docs", "type/L", true, relFirstNarrower},
 		{"type/L-max", "type/L-max-docs", true, relUnrelated},
 		{"type/L", "type/L", true, relUnrelated},
 		{"type/gone", "type/L", true, relUnrelated},
-		{"type/S", "type/primitive/string", true, firstTypeIsNarrower},
-		{"type/L-null", "type/L", true, secondTypeIsNarrower},
+		{"type/S", "type/primitive/string", true, relFirstNarrower},
+		{"type/L-null", "type/L", true, relSecondNarrower},
 		{"type/L-null-docs", "type/L", true, relUnrelated},
 		{"type/L-null-max", "type/L", true, relUnrelated},
 		{"type/L-over-null", "type/L", true, relUnrelated},
-		{"type/L-over-null", "type/L-null", true, firstTypeIsNarrower},
+		{"type/L-over-null", "type/L-null", true, relFirstNarrower},
 		{"type/L-over-null-docs", "type/L", true, relUnrelated},
-		{"type/L-over-null-bare", "type/L", true, secondTypeIsNarrower},
-		{"type/L-null", "type/L", false, firstTypeIsNarrower},
-		{"type/L-null-docs", "type/L", false, firstTypeIsNarrower},
-		{"type/L-over-null-bare", "type/L", false, firstTypeIsNarrower},
+		{"type/L-over-null-bare", "type/L", true, relSecondNarrower},
+		{"type/L-null", "type/L", false, relFirstNarrower},
+		{"type/L-null-docs", "type/L", false, relFirstNarrower},
+		{"type/L-over-null-bare", "type/L", false, relFirstNarrower},
 	} {
 		assert.Equal(t, tc.want, registry.relateAliasChainTo(reg[tc.typeDef], tc.id, tc.useNullable), "%s for %s, use nullable %t", tc.typeDef, tc.id, tc.useNullable)
 	}

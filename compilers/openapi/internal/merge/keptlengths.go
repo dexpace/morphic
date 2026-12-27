@@ -6,8 +6,8 @@ package merge
 import (
 	"encoding/json/v2"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -15,8 +15,8 @@ import (
 // names minLength or maxLength, as lengthAdmission reads one. It is false for
 // any other key and for a count that is no whole number at least zero.
 func keptLength(key string, entry ir.UnmodeledEntry) (keyword string, count int64, ok bool) {
-	keyword, ok = annotation.EntryKeyword(key)
-	if !ok || key != annotation.EntryKey("", keyword) || keyword != "minLength" && keyword != "maxLength" {
+	keyword, ok = unmodeled.EntryKeyword(key)
+	if !ok || key != unmodeled.EntryKey("", keyword) || keyword != "minLength" && keyword != "maxLength" {
 		return "", 0, false
 	}
 	if err := json.Unmarshal(entry.Value, &count); err != nil || count < 0 {
@@ -37,8 +37,8 @@ func narrower(keyword string, count, other int64) bool {
 // splitKeptLengths returns the lengths unmodeled keeps verbatim (keptLength)
 // and the rest of it, each nil where it holds none. It writes to no map it was
 // given.
-func splitKeptLengths(unmodeled ir.Unmodeled) (lengths, rest ir.Unmodeled) {
-	for key, entry := range unmodeled {
+func splitKeptLengths(keptMap ir.Unmodeled) (lengths, rest ir.Unmodeled) {
+	for key, entry := range keptMap {
 		if _, _, ok := keptLength(key, entry); ok {
 			lengths = withEntry(lengths, key, entry)
 			continue
@@ -50,12 +50,12 @@ func splitKeptLengths(unmodeled ir.Unmodeled) (lengths, rest ir.Unmodeled) {
 
 // withEntry returns unmodeled holding entry under key, a new map where it is
 // nil.
-func withEntry(unmodeled ir.Unmodeled, key string, entry ir.UnmodeledEntry) ir.Unmodeled {
-	if unmodeled == nil {
-		unmodeled = ir.Unmodeled{}
+func withEntry(keptMap ir.Unmodeled, key string, entry ir.UnmodeledEntry) ir.Unmodeled {
+	if keptMap == nil {
+		keptMap = ir.Unmodeled{}
 	}
-	unmodeled[key] = entry
-	return unmodeled
+	keptMap[key] = entry
+	return keptMap
 }
 
 // keptLengthsHolding is the holding of the lengths two nodes keep verbatim,

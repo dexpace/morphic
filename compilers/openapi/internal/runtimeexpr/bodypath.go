@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
+	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -17,9 +17,9 @@ import (
 // type arrives. A member is one declaration, so contents reaching the same one
 // first walk the same chain from there, and only the first step tells them
 // apart: each other content is asked for that member alone
-// (compileddoc.CompiledDocumentView.Member). It returns why, and false, where
+// (irindex.Index.Member). It returns why, and false, where
 // payload holds no body or the tokens name no such members.
-func BodyPath(compiledDocumentView *compileddoc.CompiledDocumentView, payload *ir.Payload, tokens []string, side string) (segments []ir.PropertyID, why string, ok bool) {
+func BodyPath(compiledDocumentView *irindex.Index, payload *ir.Payload, tokens []string, side string) (segments []ir.PropertyID, why string, ok bool) {
 	if payload == nil || len(payload.Contents) == 0 {
 		return nil, fmt.Sprintf("reads a %s body the document does not describe", side), false
 	}

@@ -12,16 +12,16 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
 // Every conjunct writing a node adds what it keeps to the node's pending keeps
-// (annotation.PendingKeeps), and the frame owning the node settles them once
+// (unmodeled.Collector), and the frame owning the node settles them once
 // (docs/compilers/openapi.md#allof-inline-residue). What a pending keep
 // carries that the settlement does not decide is decided here: where its
 // conjunct lies, the bound a boolean exclusive flag modifies, and whether the
@@ -29,24 +29,24 @@ import (
 
 // positionSite is the conjunct site of the schema written at pointer, the
 // outermost conjunct of the node lowered there.
-func positionSite(pointer jsontext.Pointer) annotation.ConjunctSite {
-	return annotation.ConjunctSite{Pointer: pointer, Role: annotation.WritesAtPosition, Order: annotation.BesideAllOf}
+func positionSite(pointer jsontext.Pointer) unmodeled.ConjunctSite {
+	return unmodeled.ConjunctSite{Pointer: pointer, Role: unmodeled.WritesAtPosition, Order: unmodeled.BesideAllOf}
 }
 
 // entrySiteAt is the conjunct site of the entry of comp written at pointer, as
 // role says it relates to the position, keyed by its path from comp's schema.
-func entrySiteAt(comp allOfComposition, pointer jsontext.Pointer, role annotation.ConjunctRole) annotation.ConjunctSite {
-	order := annotation.UnlistedEntry
+func entrySiteAt(comp allOfComposition, pointer jsontext.Pointer, role unmodeled.ConjunctRole) unmodeled.ConjunctSite {
+	order := unmodeled.UnlistedEntry
 	if i, found := comp.entryIndex(pointer); found {
-		order = annotation.EntryConjunct(i)
+		order = unmodeled.EntryConjunct(i)
 	}
-	return annotation.ConjunctSite{Pointer: pointer, EntryKey: comp.entryKey(pointer), Role: role, Order: order}
+	return unmodeled.ConjunctSite{Pointer: pointer, EntryKey: comp.entryKey(pointer), Role: role, Order: order}
 }
 
 // addPendingKeeping records on pendingKeeps, as site's, a pending keep of each
 // of keepSpec's keys schema writes, by the YAML node the node renders when
 // it settles; a key schema does not write is never kept.
-func addPendingKeeping(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, site annotation.ConjunctSite, schema *statement.Schema,
+func addPendingKeeping(loweringContext schemactx.Context, pendingKeeps *unmodeled.Collector, site unmodeled.ConjunctSite, schema *schemaast.Schema,
 	keepSpec keeping,
 ) {
 	if len(keepSpec.keys) == 0 {
@@ -58,25 +58,25 @@ func addPendingKeeping(loweringContext lowering.Ctx, pendingKeeps *annotation.Pe
 		if node == nil {
 			continue
 		}
-		pendingKeep := pendingKeepOf(loweringContext, site, annotation.EntryKey("", keyword), keyword, nil, keepSpec.reason, keepingID)
+		pendingKeep := pendingKeepOf(loweringContext, site, unmodeled.EntryKey("", keyword), keyword, nil, keepSpec.reason, keepingID)
 		pendingKeep.Written, pendingKeep.Modifies = node, boundModifiedBy(keyword, node)
 		pendingKeeps.Add(pendingKeep)
 	}
 }
 
 // pendingKeepOf is the pending keep of what site keeps of keyword under key,
-// kept by keepingID, a reader's keep (annotation.KeptByReader).
-func pendingKeepOf(loweringContext lowering.Ctx, site annotation.ConjunctSite, key, keyword string, value ir.RawValue, reason ir.UnmodeledReason,
-	keepingID annotation.KeepingID,
-) annotation.PendingKeep {
-	return annotation.PendingKeep{
+// kept by keepingID, a reader's keep (unmodeled.KeptByReader).
+func pendingKeepOf(loweringContext schemactx.Context, site unmodeled.ConjunctSite, key, keyword string, value ir.RawValue, reason ir.UnmodeledReason,
+	keepingID unmodeled.OwnerID,
+) unmodeled.PendingUnmodeled {
+	return unmodeled.PendingUnmodeled{
 		Key:                     key,
 		Keyword:                 keyword,
 		Modifies:                boundModified(key, keyword, value),
 		Value:                   value,
 		Reason:                  reason,
 		WrittenBy:               site,
-		Source:                  annotation.KeptByReader,
+		Source:                  unmodeled.KeptByReader,
 		Keeping:                 keepingID,
 		KeptAtEveryConjunctSite: loweringContext.Promoter().Reads(key),
 	}
@@ -87,8 +87,8 @@ func pendingKeepOf(loweringContext lowering.Ctx, site annotation.ConjunctSite, k
 // written, where not nil, is the schema an entry kept at its keyword's node
 // renders from. entryUnread marks what an allOf entry leaves unread, which the
 // entry kept whole holds, so none of it is kept at every conjunct site.
-func addPendingKeepsKeptAs(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, site annotation.ConjunctSite, kept ir.Unmodeled,
-	keptReports annotation.KeptReports, source annotation.KeptKeywordSource, written *statement.Schema, entryUnread bool,
+func addPendingKeepsKeptAs(loweringContext schemactx.Context, pendingKeeps *unmodeled.Collector, site unmodeled.ConjunctSite, kept ir.Unmodeled,
+	keptReports unmodeled.KeptReports, source unmodeled.KeptKeywordSource, written *schemaast.Schema, entryUnread bool,
 ) []ir.Diagnostic {
 	reports, rest := keyedReports(kept, keptReports)
 	diags := keptReports.Diagnostics()
@@ -111,7 +111,7 @@ func addPendingKeepsKeptAs(loweringContext lowering.Ctx, pendingKeeps *annotatio
 
 // keyedReports returns, by key, the indices of the reports paired with a key
 // kept holds, and the rest in order, which remain where they are drawn.
-func keyedReports(kept ir.Unmodeled, reports annotation.KeptReports) (map[string][]int, []ir.Diagnostic) {
+func keyedReports(kept ir.Unmodeled, reports unmodeled.KeptReports) (map[string][]int, []ir.Diagnostic) {
 	out := make(map[string][]int, len(kept))
 	var rest []ir.Diagnostic
 	for i, report := range reports {
@@ -126,10 +126,10 @@ func keyedReports(kept ir.Unmodeled, reports annotation.KeptReports) (map[string
 
 // addWritingPendingKeeps adds as pending keeps what each conjunct of comp's
 // node writes of a keyword an entry of kept or another conjunct keeps
-// (pendingKept) and the node reads in (annotation.ConsumedIntoNode), in the
+// (pendingKept) and the node reads in (unmodeled.ConsumedIntoNode), in the
 // role principal gives it. A bound the conjuncts' intersection replaces
 // (textBoundIntersection.consumedFrom) is no value of the node's, so adds none.
-func addWritingPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, schema *statement.Schema, comp allOfComposition, kept []keptEntry,
+func addWritingPendingKeeps(loweringContext schemactx.Context, pendingKeeps *unmodeled.Collector, schema *schemaast.Schema, comp allOfComposition, kept []keptEntry,
 	principal *allOfEntry, textIntersection textBoundIntersection, pendingKept ...string,
 ) {
 	keywords := map[string]bool{}
@@ -150,9 +150,9 @@ func addWritingPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotati
 		if !stated(entry.schema.Schema) || entry.schema.Ref != nil && !failedRef(loweringContext, entry.schema) {
 			continue
 		}
-		role := annotation.WritesBeside
+		role := unmodeled.WritesBeside
 		if inline && lowersFrom(principalAt, entry) {
-			role = annotation.WritesLoweredFrom
+			role = unmodeled.WritesLoweredFrom
 		}
 		site := entrySiteAt(comp, entry.pointer, role)
 		if addWrittenPendingKeeps(loweringContext, pendingKeeps, site, entry.schema.Schema, keywords, textIntersection.consumedFrom(entry.schema.Schema)) {
@@ -167,31 +167,31 @@ func addWritingPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotati
 // nothing (docs/compilers/openapi.md#allof-inline-residue). Its record carries
 // no report: a flattened entry keeps nothing another conjunct writes otherwise.
 // An entry comp does not hold is not recorded.
-func recordFlattenedEntry(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, entries []allOfEntry, site annotation.ConjunctSite) {
+func recordFlattenedEntry(loweringContext schemactx.Context, pendingKeeps *unmodeled.Collector, entries []allOfEntry, site unmodeled.ConjunctSite) {
 	if i, listed := site.Order.Entry(); listed {
 		entry := entries[i]
 		whole, _ := renderedWhole(entry.schema.Node)
-		pendingKeeps.AddEntry(annotation.KeptAllOfEntry{Site: site, Whole: whole, Provenance: loweringContext.Place().At(entry.pointer)})
+		pendingKeeps.AddEntry(unmodeled.KeptAllOfEntry{Site: site, Whole: whole, Provenance: loweringContext.Place().At(entry.pointer)})
 	}
 }
 
 // addWrittenPendingKeeps adds a pending keep of each of keywords schema,
 // written at site, writes, as read into the node, and reports whether it added
 // one. A value spelling the keyword left out, or one of replaced, adds none.
-func addWrittenPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, site annotation.ConjunctSite, schema *statement.Schema,
+func addWrittenPendingKeeps(loweringContext schemactx.Context, pendingKeeps *unmodeled.Collector, site unmodeled.ConjunctSite, schema *schemaast.Schema,
 	keywords map[string]bool, replaced keySet,
 ) bool {
 	pending := false
 	for _, key := range schema.Keys {
-		if !keywords[key.Name] || !hasKey(schema, key.Name) || annotation.WritesKeywordLeftOut(schema, key.Name) || replaced&keyBit(key.Name) != 0 {
+		if !keywords[key.Name] || !hasKey(schema, key.Name) || unmodeled.WritesKeywordLeftOut(schema, key.Name) || replaced&keyBit(key.Name) != 0 {
 			continue
 		}
-		raw, _, err := annotation.RenderKeywordDroppingExtensions(key.Name, key.Node)
+		raw, _, err := unmodeled.RenderKeywordDroppingExtensions(key.Name, key.Node)
 		if err != nil || len(raw) == 0 {
 			continue
 		}
-		pendingKeep := pendingKeepOf(loweringContext, site, annotation.EntryKey("", key.Name), key.Name, raw, ir.ReasonDegradedLowering, 0)
-		pendingKeep.Source = annotation.ConsumedIntoNode
+		pendingKeep := pendingKeepOf(loweringContext, site, unmodeled.EntryKey("", key.Name), key.Name, raw, ir.ReasonDegradedLowering, 0)
+		pendingKeep.Source = unmodeled.ConsumedIntoNode
 		pendingKeeps.Add(pendingKeep)
 		pending = true
 	}
@@ -215,26 +215,26 @@ func reportOrder(kept ir.Unmodeled, reports map[string][]int, reportCount int) [
 
 // writtenKeyword is the keyword of the schema the entry under key holds: the
 // first of those a validation-only entry combines, else the one it is kept
-// for (annotation.EntryKeyword), "" for an allOf entry kept whole.
+// for (unmodeled.EntryKeyword), "" for an allOf entry kept whole.
 func writtenKeyword(key string) string {
-	if combined := annotation.ValidationOnlyKeywordsOf(key); len(combined) > 1 {
+	if combined := unmodeled.ValidationOnlyKeywordsOf(key); len(combined) > 1 {
 		return combined[0]
 	}
-	keyword, _ := annotation.EntryKeyword(key)
+	keyword, _ := unmodeled.EntryKeyword(key)
 	return keyword
 }
 
 // boundModifiedBy is boundModified for a flag written as node: a scalar
 // rendering to a boolean.
 func boundModifiedBy(keyword string, node *yaml.Node) string {
-	if keyword != "exclusiveMinimum" && keyword != "exclusiveMaximum" || nodeview.Deref(node).Kind != yaml.ScalarNode {
+	if keyword != "exclusiveMinimum" && keyword != "exclusiveMaximum" || yamltree.Deref(node).Kind != yaml.ScalarNode {
 		return ""
 	}
-	raw, err := annotation.RawFromNode(node)
+	raw, err := unmodeled.RawFromNode(node)
 	if err != nil {
 		return ""
 	}
-	return boundModified(annotation.EntryKey("", keyword), keyword, raw)
+	return boundModified(unmodeled.EntryKey("", keyword), keyword, raw)
 }
 
 // boundModified returns the key of the bound a boolean exclusive flag, one
@@ -256,7 +256,7 @@ func boundModified(key, keyword string, value ir.RawValue) string {
 }
 
 // pendingSettlementHandlers holds run-scoped callback tables indexed by pure
-// opaque IDs carried in annotation.PendingKeeps and annotation.SettlementPlan.
+// opaque IDs carried in unmodeled.Collector and unmodeled.ResolutionPlan.
 type pendingSettlementHandlers struct {
 	keepings     []keeping
 	wholeReports []func(held []string, reason ir.UnmodeledReason, collidedWithNode bool) []ir.Diagnostic
@@ -264,44 +264,44 @@ type pendingSettlementHandlers struct {
 	muteFilters  []func(ir.Diagnostic) bool
 }
 
-func (handlers *pendingSettlementHandlers) addKeeping(keepSpec keeping) annotation.KeepingID {
+func (handlers *pendingSettlementHandlers) addKeeping(keepSpec keeping) unmodeled.OwnerID {
 	handlers.keepings = append(handlers.keepings, keepSpec)
-	return annotation.KeepingID(len(handlers.keepings))
+	return unmodeled.OwnerID(len(handlers.keepings))
 }
 
-func (handlers *pendingSettlementHandlers) addWholeReport(report func(held []string, reason ir.UnmodeledReason, collidedWithNode bool) []ir.Diagnostic) annotation.EntryID {
+func (handlers *pendingSettlementHandlers) addWholeReport(report func(held []string, reason ir.UnmodeledReason, collidedWithNode bool) []ir.Diagnostic) unmodeled.EntryID {
 	handlers.wholeReports = append(handlers.wholeReports, report)
-	return annotation.EntryID(len(handlers.wholeReports))
+	return unmodeled.EntryID(len(handlers.wholeReports))
 }
 
-func (handlers *pendingSettlementHandlers) addApartReport(report func(apart []string) []ir.Diagnostic) annotation.EntryID {
+func (handlers *pendingSettlementHandlers) addApartReport(report func(apart []string) []ir.Diagnostic) unmodeled.EntryID {
 	handlers.apartReports = append(handlers.apartReports, report)
-	return annotation.EntryID(len(handlers.apartReports))
+	return unmodeled.EntryID(len(handlers.apartReports))
 }
 
-func (handlers *pendingSettlementHandlers) addMute(filter func(ir.Diagnostic) bool) annotation.MuteGroup {
+func (handlers *pendingSettlementHandlers) addMute(filter func(ir.Diagnostic) bool) unmodeled.MuteGroup {
 	handlers.muteFilters = append(handlers.muteFilters, filter)
-	return annotation.MuteGroup(len(handlers.muteFilters))
+	return unmodeled.MuteGroup(len(handlers.muteFilters))
 }
 
-// SettleOn settles pendingKeeps onto unmodeled, a node's or a carrier's,
+// ResolveUnmodeled settles pendingKeeps onto unmodeled, a node's or a carrier's,
 // reading what unmodeled already holds as written at the position at, its
 // reports already drawn.
-func SettleOn(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, pendingKeeps *annotation.PendingKeeps, at jsontext.Pointer) []ir.Diagnostic {
+func ResolveUnmodeled(loweringContext schemactx.Context, keptMap *ir.Unmodeled, pendingKeeps *unmodeled.Collector, at jsontext.Pointer) []ir.Diagnostic {
 	if pendingKeeps.Empty() {
 		return nil
 	}
-	var settled annotation.PendingKeeps
+	var settled unmodeled.Collector
 	position := positionSite(at)
-	for _, key := range slices.Sorted(maps.Keys(*unmodeled)) {
-		entry := (*unmodeled)[key]
+	for _, key := range slices.Sorted(maps.Keys(*keptMap)) {
+		entry := (*keptMap)[key]
 		pendingKeep := pendingKeepOf(loweringContext, position, key, writtenKeyword(key), entry.Value, entry.Reason, 0)
 		pendingKeep.Provenance = entry.Provenance
 		settled.Add(pendingKeep)
 	}
 	settled.AddAll(*pendingKeeps)
-	*pendingKeeps = annotation.PendingKeeps{}
-	plan := settled.Settle(loweringContext.Place().At(at))
+	*pendingKeeps = unmodeled.Collector{}
+	plan := settled.Resolve(loweringContext.Place().At(at))
 	kept := plan.Unmodeled
 	if kept == nil {
 		kept = ir.Unmodeled{}
@@ -317,38 +317,38 @@ func SettleOn(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, pendingKeep
 			kept[key] = entry
 		}
 	}
-	*unmodeled = kept
+	*keptMap = kept
 	if len(kept) == 0 {
-		*unmodeled = nil
+		*keptMap = nil
 	}
 	return diags
 }
 
-// runSettlementStep executes one ordered step of an annotation.SettlementPlan
+// runSettlementStep executes one ordered step of an unmodeled.ResolutionPlan
 // against kept and returns its filtered diagnostics, applying Mute before
 // relocating provenance when AtPosition is set.
-func runSettlementStep(handlers *pendingSettlementHandlers, kept *ir.Unmodeled, position ir.Provenance, step annotation.SettlementStep) []ir.Diagnostic {
+func runSettlementStep(handlers *pendingSettlementHandlers, kept *ir.Unmodeled, position ir.Provenance, step unmodeled.ResolutionStep) []ir.Diagnostic {
 	var stepDiags []ir.Diagnostic
 	switch step.Kind {
-	case annotation.SettlementDiagnostics:
+	case unmodeled.ResolutionDiagnostics:
 		stepDiags = step.Diagnostics
-	case annotation.SettlementKeeping:
+	case unmodeled.ResolutionOwnerWrite:
 		chosen := handlers.keepings[step.Keeping-1]
 		keep := chosen.keep
 		if step.AtPosition && chosen.keepAtPosition != nil {
 			keep = chosen.keepAtPosition
 		}
 		stepDiags = keep(kept, step.Keywords)
-	case annotation.SettlementReportWhole:
+	case unmodeled.ResolutionReportWhole:
 		stepDiags = handlers.wholeReports[step.Entry-1](step.Keywords, step.Reason, step.CollidedWithNode)
-	case annotation.SettlementReportApart:
+	case unmodeled.ResolutionReportApart:
 		stepDiags = handlers.apartReports[step.Entry-1](step.Keywords)
 	}
 	if step.Mute != 0 {
 		stepDiags = slices.DeleteFunc(slices.Clone(stepDiags), handlers.muteFilters[step.Mute-1])
 	}
 	if step.AtPosition {
-		stepDiags = annotation.ReportedAt(stepDiags, position)
+		stepDiags = unmodeled.ReportedAt(stepDiags, position)
 	}
 	return stepDiags
 }

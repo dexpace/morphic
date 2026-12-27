@@ -28,8 +28,8 @@ func TestWithCache_AMovedSpaceIsNoHit(t *testing.T) {
 		inner   = "http://10.0.0.5/b.yaml"
 	)
 	docs := &boundReader{docs: map[string]boundDoc{
-		fetched: {data: "X: {$ref: '" + inner + "#/D'}\n", space: compilers.SpacePrivate, bound: compilers.SpacePrivate},
-		inner:   {data: "D: {type: string}\n", space: compilers.SpacePrivate, bound: compilers.SpacePrivate},
+		fetched: {data: "X: {$ref: '" + inner + "#/D'}\n", space: compilers.AddressSpacePrivate, bound: compilers.AddressSpacePrivate},
+		inner:   {data: "D: {type: string}\n", space: compilers.AddressSpacePrivate, bound: compilers.AddressSpacePrivate},
 	}}
 	spec := writeSpec(t, "openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n"+
 		"    A: {$ref: '"+fetched+"#/X'}\n")
@@ -48,7 +48,7 @@ func TestWithCache_AMovedSpaceIsNoHit(t *testing.T) {
 	assertSameRun(t, cold, run())
 	require.EqualValues(t, 1, counter.compiles.Load(), "answered from the entry")
 
-	docs.set(fetched, boundDoc{data: "X: {$ref: '" + inner + "#/D'}\n", space: compilers.SpacePublic, bound: compilers.SpacePrivate}, true)
+	docs.set(fetched, boundDoc{data: "X: {$ref: '" + inner + "#/D'}\n", space: compilers.AddressSpacePublic, bound: compilers.AddressSpacePrivate}, true)
 	moved := run()
 
 	assert.EqualValues(t, 2, counter.compiles.Load(), "a moved space is no hit")
@@ -72,19 +72,19 @@ func TestRecorder_ARepeatStatingAnotherSpaceOrBoundIsUnsound(t *testing.T) {
 	t.Parallel()
 	req := compilers.DocumentRequest{Location: "a.yaml"}
 	read := func(space, bound compilers.AddressSpace) compilers.DocumentRead {
-		return compilers.DocumentRead{Data: []byte("a"), Space: space, Bound: bound}
+		return compilers.DocumentRead{Data: []byte("a"), AddressSpace: space, MaxDialedSpace: bound}
 	}
 	tests := []struct {
 		name        string
 		first, next compilers.DocumentRead
 		sound       bool
 	}{
-		{"the same space and bound", read(compilers.SpacePublic, compilers.SpacePublic),
-			read(compilers.SpacePublic, compilers.SpacePublic), true},
-		{"another space", read(compilers.SpacePublic, compilers.SpacePublic),
-			read(compilers.SpacePrivate, compilers.SpacePublic), false},
-		{"another bound", read(compilers.SpacePublic, compilers.SpacePublic),
-			read(compilers.SpacePublic, compilers.SpacePrivate), false},
+		{"the same space and bound", read(compilers.AddressSpacePublic, compilers.AddressSpacePublic),
+			read(compilers.AddressSpacePublic, compilers.AddressSpacePublic), true},
+		{"another space", read(compilers.AddressSpacePublic, compilers.AddressSpacePublic),
+			read(compilers.AddressSpacePrivate, compilers.AddressSpacePublic), false},
+		{"another bound", read(compilers.AddressSpacePublic, compilers.AddressSpacePublic),
+			read(compilers.AddressSpacePublic, compilers.AddressSpacePrivate), false},
 	}
 	for _, tc := range tests {
 		rec := engine.NewRecorder(&inTurnReader{answers: []compilers.DocumentRead{tc.first, tc.next}})
@@ -105,10 +105,10 @@ func TestRecorder_ReadsDifferingOnlyInReachAreListedInOneOrder(t *testing.T) {
 	t.Parallel()
 	docs := &repeatingReader{read: compilers.DocumentRead{Data: []byte("a")}}
 	want := []compilers.DocumentRequest{
-		{Location: "a.yaml", Reach: compilers.SpaceUnstated},
-		{Location: "a.yaml", Reach: compilers.SpacePublic},
-		{Location: "a.yaml", Reach: compilers.SpacePrivate},
-		{Location: "a.yaml", Reach: compilers.SpaceLocal},
+		{Location: "a.yaml", MaxAddressSpace: compilers.AddressSpaceUnspecified},
+		{Location: "a.yaml", MaxAddressSpace: compilers.AddressSpacePublic},
+		{Location: "a.yaml", MaxAddressSpace: compilers.AddressSpacePrivate},
+		{Location: "a.yaml", MaxAddressSpace: compilers.AddressSpaceLoopback},
 	}
 	for run := range 20 {
 		rec := engine.NewRecorder(docs)

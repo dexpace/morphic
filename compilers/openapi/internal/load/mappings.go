@@ -10,13 +10,13 @@ import (
 	"path/filepath"
 	"strings"
 
-	refscope "github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
+	"github.com/dexpace/morphic/compilers/openapi/internal/docpath"
 )
 
 // Mapping puts the documents under a URI prefix at a location, as the caller
 // writes it (openapi.Location): the URL Prefix + rest is read at Location +
 // rest. Prefix is an absolute URI ending in "/", spelled as
-// componentlookup.Locate spells a located URL; Location is a directory, a
+// docpath.Locate spells a located URL; Location is a directory, a
 // relative one read against the source's, or an http(s) URL ending in "/".
 type Mapping struct {
 	Prefix   string
@@ -39,7 +39,7 @@ func (s sourceDocument) mapped(named string) (string, bool, error) {
 		return "", false, nil
 	}
 	rest := named[len(best.Prefix):]
-	if refscope.IsURL(best.Location) {
+	if docpath.IsURL(best.Location) {
 		return best.Location + rest, true, nil
 	}
 	dir := filepath.Clean(best.Location)

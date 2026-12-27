@@ -13,8 +13,8 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -24,7 +24,7 @@ import (
 // instead (dialectShape).
 func (w *walker) value(current frame, specField Field, raw *yaml.Node, depth int) {
 	defer w.path.Pop(w.path.Push(specField.Name))
-	node := nodeview.Deref(raw)
+	node := yamltree.Deref(raw)
 	shared := current.shared || sharedNode(raw)
 	if current.rows.rows != nil && dialectShape(w, current, specField, node) {
 		w.accept(shared, node)
@@ -37,7 +37,7 @@ func (w *walker) value(current frame, specField Field, raw *yaml.Node, depth int
 		return
 	}
 	// A field of any shape reads no type: its value is the values' to render as
-	// written (nodeview.Written), so it has no say in a node another place
+	// written (yamltree.UnmaskOriginal), so it has no say in a node another place
 	// refuses.
 	if specField.Shape != AnyShapeUnchecked {
 		w.accept(shared, node)
@@ -81,7 +81,7 @@ func decimalBound(check *walker, current frame, specField Field, node *yaml.Node
 		if isBoolean := matches(Boolean, node); isBoolean != boolean {
 			want := map[bool]string{true: "a boolean", false: "a number"}[boolean]
 			at := check.path.Pointer()
-			check.add(diag.Newf(ir.SeverityError, diag.ExclusiveBoundForm, check.locate(at),
+			check.add(diag.Newf(ir.SeverityError, diag.InvalidExclusiveBound, check.locate(at),
 				"%s must be %s in this schema's dialect", specField.Name, want), at)
 			return
 		}
@@ -91,7 +91,7 @@ func decimalBound(check *walker, current frame, specField Field, node *yaml.Node
 	}
 	if _, err := value.NumericLiteral(node); err != nil {
 		at := check.path.Pointer()
-		check.add(diag.Newf(ir.SeverityError, diag.NumericPrecision, check.locate(at),
+		check.add(diag.Newf(ir.SeverityError, diag.InvalidNumericLiteral, check.locate(at),
 			"%s literal %q: %s", specField.Name, node.Value, err.Error()), at)
 	}
 }
@@ -152,7 +152,7 @@ func taggedOutside(node *yaml.Node) *yaml.Node {
 		return nil
 	}
 	for _, item := range node.Content {
-		if item = nodeview.Deref(item); outsideRuleset(item) {
+		if item = yamltree.Deref(item); outsideRuleset(item) {
 			return item
 		}
 	}
@@ -231,7 +231,7 @@ func (f frame) nullRead(specField Field, minor Minor) nullReading {
 // one the field takes as its value, as only a field of any shape does, or as a
 // value of the wrong shape, is written.
 func (f frame) writes(name string, minor Minor) bool {
-	node := nodeview.Deref(f.byKey[name])
+	node := yamltree.Deref(f.byKey[name])
 	switch {
 	case node == nil:
 		return false
@@ -292,7 +292,7 @@ func shapeOf(current frame, specField Field, node *yaml.Node, minor Minor) (Shap
 // (frame.asLater). A schema decides for the schemas it holds, as they are read
 // in its dialect.
 func (f frame) holdsBoolean(specField Field, node *yaml.Node) bool {
-	return specField.Of == Schema && f.rows.rows != nil && f.booleans && matches(Boolean, nodeview.Deref(node))
+	return specField.Of == Schema && f.rows.rows != nil && f.booleans && matches(Boolean, yamltree.Deref(node))
 }
 
 // booleanHeld reports whether the kind admits a boolean in its place at minor
@@ -397,7 +397,7 @@ func (w *walker) entries(current frame, specField Field, shape Shape, node *yaml
 	case StringList:
 		for i, item := range node.Content {
 			mark := w.path.PushIndex(i)
-			dereferenced := nodeview.Deref(item)
+			dereferenced := yamltree.Deref(item)
 			w.text(current, fmt.Sprintf("field %q item %d", specField.Name, i), specField, dereferenced)
 			w.enumerated(current, specField, dereferenced.Value)
 			w.path.Pop(mark)
@@ -405,7 +405,7 @@ func (w *walker) entries(current frame, specField Field, shape Shape, node *yaml
 	case StringMap:
 		for _, pair := range w.view.MappingPairs(node) {
 			mark := w.path.Push(pair.Key)
-			w.text(current, fmt.Sprintf("field %q entry %q", specField.Name, pair.Key), specField, nodeview.Deref(pair.Val))
+			w.text(current, fmt.Sprintf("field %q entry %q", specField.Name, pair.Key), specField, yamltree.Deref(pair.Val))
 			w.path.Pop(mark)
 		}
 	default:
@@ -422,7 +422,7 @@ func (w *walker) entries(current frame, specField Field, shape Shape, node *yaml
 // spells no pointer but where it places a finding: the pointer bound counts
 // such a value by its root alone (docs/compilers/openapi.md#source-budgets).
 func rawRepeats(check *walker, raw *yaml.Node, depth int) {
-	node := nodeview.Deref(raw)
+	node := yamltree.Deref(raw)
 	if node == nil || node.Kind != yaml.MappingNode && node.Kind != yaml.SequenceNode {
 		return
 	}
@@ -440,7 +440,7 @@ func rawRepeats(check *walker, raw *yaml.Node, depth int) {
 		}
 		return
 	}
-	if len(nodeview.RepeatedKeys(node)) > 0 {
+	if len(yamltree.RepeatedKeys(node)) > 0 {
 		check.repeated(node, "a mapping")
 	}
 	for _, pair := range check.view.MappingPairs(node) {
@@ -467,7 +467,7 @@ type keyFinding struct {
 // type, which a content map's key is, are held to it by a warning, and an HTTP
 // field name by an error, as a header parameter's name is, beside what
 // fieldNames finds.
-func keyFindings(obj Object, specField Field, pairs []nodeview.Pair, minor Minor) []keyFinding {
+func keyFindings(obj Object, specField Field, pairs []yamltree.Pair, minor Minor) []keyFinding {
 	switch specField.Keys {
 	case ComponentName, MediaTypeKey, FieldName:
 	default:
@@ -495,7 +495,7 @@ func keyFindings(obj Object, specField Field, pairs []nodeview.Pair, minor Minor
 // that names the header a key spelled lower in byte order names in another
 // case, a warning: HTTP reads the two as one, and the model as two. Which key
 // draws it follows the spellings rather than the order the map writes them in.
-func fieldNames(obj Object, specField Field, pairs []nodeview.Pair, minor Minor) []keyFinding {
+func fieldNames(obj Object, specField Field, pairs []yamltree.Pair, minor Minor) []keyFinding {
 	lowest := make(map[string]string, len(pairs))
 	for _, pair := range pairs {
 		folded := strings.ToLower(pair.Key)
@@ -521,7 +521,7 @@ func fieldNames(obj Object, specField Field, pairs []nodeview.Pair, minor Minor)
 // tagged !!bool is a Boolean, where the model reads a string as one
 // (docs/parser-library.md#string-as-boolean).
 func (s Shape) Admits(node *yaml.Node) bool {
-	dereferenced := nodeview.Deref(node)
+	dereferenced := yamltree.Deref(node)
 	return dereferenced != nil && matches(s, dereferenced)
 }
 
@@ -550,7 +550,7 @@ func allScalar(node *yaml.Node) bool {
 		if node.Kind == yaml.MappingNode && i%2 == 0 {
 			continue
 		}
-		child = nodeview.Deref(child)
+		child = yamltree.Deref(child)
 		if child == nil || child.Kind != yaml.ScalarNode || child.Tag == "!!null" || outsideRuleset(child) {
 			return false
 		}
@@ -612,7 +612,7 @@ func parseNumber(text string) yamlNumber {
 	if past, isPast := errors.AsType[*ir.ExponentRangeError](err); isPast {
 		return yamlNumber{sign: past.Sign(), integral: past.IsInt(), ok: true}
 	}
-	if coreInteger, isCore := nodeview.ParseCoreInteger(text); isCore {
+	if coreInteger, isCore := yamltree.ParseCoreInteger(text); isCore {
 		return yamlNumber{sign: coreInteger.Sign(), integral: true, ok: true}
 	}
 	return yamlNumber{}

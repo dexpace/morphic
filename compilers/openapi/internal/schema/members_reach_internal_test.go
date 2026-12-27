@@ -137,7 +137,7 @@ func TestModelFields_ASourceNoDocumentRecordsIsNotPlaced(t *testing.T) {
 	at := ir.Provenance{Source: 7, Pointer: "/components/schemas/A"}
 
 	assert.False(t, fields.Interned(at))
-	admits, exact := fields.Admits(at, merge.InstanceString)
+	admits, exact := fields.InstanceTypeAcceptance(at, merge.InstanceString)
 	assert.Equal(t, merge.AdmitsSomeOfKind, admits)
 	assert.False(t, exact)
 	assert.False(t, fields.InDiscriminatorHierarchy(at))
@@ -164,8 +164,8 @@ func TestModelFields_AdmitsReadsEverySomeOrNoneOfAKind(t *testing.T) {
 	fields := modelFields{loweringContext: lowerer.Ctx, types: lowerer.Types}
 	for _, testCase := range []struct {
 		name  string
-		kind  merge.JSONInstanceKind
-		want  merge.KindAdmission
+		kind  merge.JSONTypeKeyword
+		want  merge.TypeAcceptance
 		exact bool
 	}{
 		{"NotStr", merge.InstanceString, merge.AdmitsNoneOfKind, true},
@@ -194,7 +194,7 @@ func TestModelFields_AdmitsReadsEverySomeOrNoneOfAKind(t *testing.T) {
 		{"IfTrue", merge.InstanceInteger, merge.AdmitsSomeOfKind, true},
 		{"IfTrue", merge.InstanceString, merge.AdmitsEveryOfKind, true},
 	} {
-		admits, exact := fields.Admits(ir.Provenance{Pointer: jsontext.Pointer("/components/schemas/" + testCase.name)}, testCase.kind)
+		admits, exact := fields.InstanceTypeAcceptance(ir.Provenance{Pointer: jsontext.Pointer("/components/schemas/" + testCase.name)}, testCase.kind)
 		assert.Equal(t, testCase.want, admits, "%s, kind %d", testCase.name, testCase.kind)
 		assert.Equal(t, testCase.exact, exact, "%s, kind %d", testCase.name, testCase.kind)
 	}

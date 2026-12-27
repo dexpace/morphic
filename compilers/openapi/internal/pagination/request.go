@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
+	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
 	"github.com/dexpace/morphic/compilers/openapi/internal/runtimeexpr"
 	"github.com/dexpace/morphic/ir"
 )
@@ -70,7 +70,7 @@ func (in inputs) readsNextCursor() bool {
 // for, two places naming a continuation or a page size, a POST failing a
 // condition that tells it from a create, one of a type a walk cannot send, or a
 // page sent as a string no number shows it counts.
-func requestInputs(compiledDocumentView *compileddoc.CompiledDocumentView, operation *ir.Operation) (inputs, string, bool) {
+func requestInputs(compiledDocumentView *irindex.Index, operation *ir.Operation) (inputs, string, bool) {
 	name, kind := methodOf(operation)
 	continuations, limits := places(compiledDocumentView, operation, kind)
 	switch {
@@ -100,7 +100,7 @@ func requestInputs(compiledDocumentView *compileddoc.CompiledDocumentView, opera
 		return inputs{}, why, true
 	}
 	if in.strict {
-		if why := postAnswers(operation); why != "" {
+		if why := checkPostResponseStatuses(operation); why != "" {
 			return inputs{}, why, true
 		}
 	}
@@ -110,7 +110,7 @@ func requestInputs(compiledDocumentView *compileddoc.CompiledDocumentView, opera
 // sendsItsInputs reads the primitive of in's cursor into in, and returns why
 // in's places are no values a walk sends: a type it cannot send, or a page
 // sent as a string no number shows it counts.
-func sendsItsInputs(compiledDocumentView *compileddoc.CompiledDocumentView, in *inputs) string {
+func sendsItsInputs(compiledDocumentView *irindex.Index, in *inputs) string {
 	primitive, ok := sendable(compiledDocumentView, in.cursor.typeID())
 	if !ok {
 		return notSendable(in.cursor, "where a walk continues")
@@ -131,7 +131,7 @@ func sendsItsInputs(compiledDocumentView *compileddoc.CompiledDocumentView, in *
 // queryPlaced returns where placements put a parameter in the query, as one
 // parameter or as the query string whole, the first that does, and false
 // where none does.
-func queryPlaced(placements []compileddoc.Placement) (ir.HTTPLocation, bool) {
+func queryPlaced(placements []irindex.Placement) (ir.HTTPLocation, bool) {
 	for _, at := range placements {
 		if at.Location == ir.HTTPLocationQuery || at.Location == ir.HTTPLocationQuerystring {
 			return at.Location, true
@@ -142,7 +142,7 @@ func queryPlaced(placements []compileddoc.Placement) (ir.HTTPLocation, bool) {
 
 // sendable returns the primitive the type id names, read through alias
 // scalars, when a walk can send it or count with it (sendableAs).
-func sendable(compiledDocumentView *compileddoc.CompiledDocumentView, id ir.TypeID) (ir.PrimitiveKind, bool) {
+func sendable(compiledDocumentView *irindex.Index, id ir.TypeID) (ir.PrimitiveKind, bool) {
 	return sendableAs(compiledDocumentView.ChainEndNode(id))
 }
 
@@ -300,7 +300,7 @@ func methodOf(operation *ir.Operation) (string, methodKind) {
 // for a method that is no GET, QUERY or POST, the request body's members. A
 // POST's body offset is no place: a body offset is often an identifier a create
 // takes.
-func places(compiledDocumentView *compileddoc.CompiledDocumentView, operation *ir.Operation, kind methodKind) (continuations, limits []place) {
+func places(compiledDocumentView *irindex.Index, operation *ir.Operation, kind methodKind) (continuations, limits []place) {
 	continuations, limits = paramPlaces(compiledDocumentView, operation)
 	if kind == methodOther || operation.Request == nil || len(operation.Request.Contents) == 0 {
 		return continuations, limits
@@ -329,7 +329,7 @@ func places(compiledDocumentView *compileddoc.CompiledDocumentView, operation *i
 // model, is read through its members, one level down, where one of them
 // names a role, a continuation or a page size, its own name then giving it
 // none; otherwise a parameter bound in the query is read by its own name.
-func paramPlaces(compiledDocumentView *compileddoc.CompiledDocumentView, operation *ir.Operation) (continuations, limits []place) {
+func paramPlaces(compiledDocumentView *irindex.Index, operation *ir.Operation) (continuations, limits []place) {
 	if len(operation.Params) == 0 {
 		return nil, nil
 	}
@@ -359,7 +359,7 @@ func paramPlaces(compiledDocumentView *compileddoc.CompiledDocumentView, operati
 
 // memberPlaces returns the places the members of parameter name, where
 // parameter's type names a model, and none otherwise.
-func memberPlaces(compiledDocumentView *compileddoc.CompiledDocumentView, parameter *ir.Parameter) (continuations, limits []place) {
+func memberPlaces(compiledDocumentView *irindex.Index, parameter *ir.Parameter) (continuations, limits []place) {
 	for _, property := range compiledDocumentView.Members(parameter.Type.Target) {
 		switch namedRole := roleOf(property.Name.Canonical); {
 		case namedRole == (role{}):
@@ -425,11 +425,11 @@ func postRequest(in inputs) string {
 	return ""
 }
 
-// postAnswers returns why operation, a POST, answers as no walk does: a success
+// checkPostResponseStatuses returns why operation, a POST, answers as no walk does: a success
 // response declaring a body under a status other than 200, as a 201 says a
 // resource was created (RFC 9110 §15.3.2). The least such status is named, so
 // the finding reads the same in any order.
-func postAnswers(operation *ir.Operation) string {
+func checkPostResponseStatuses(operation *ir.Operation) string {
 	var other []string
 	for i := range operation.Responses {
 		response := &operation.Responses[i]

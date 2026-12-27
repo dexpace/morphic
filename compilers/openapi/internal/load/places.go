@@ -13,13 +13,13 @@ import (
 
 // places is where the load places a finding at a pointer of the source, which
 // source places as the lowering does, or of another document a reference read
-// beside it, in that document's own LoadedOpenAPIDocument.Sources entry. A
+// beside it, in that document's own ir.Document.Sources entry. A
 // document no entry holds, which a document read for its content always has, is
 // placed at the source's root rather than nowhere. table names the documents a
 // position of the bindings is in; it is nil before binding.
 type places struct {
-	source provenance.Doc
-	others Others
+	source provenance.DocLocator
+	others ExternalDocs
 	table  *reftable.ReferenceTargetTable
 }
 
@@ -38,5 +38,5 @@ func (p places) in(name string, pointer jsontext.Pointer) ir.Provenance {
 	if !ok {
 		return p.source.At("")
 	}
-	return provenance.Doc{Source: other.Index}.At(pointer)
+	return provenance.DocLocator{Source: other.Index}.At(pointer)
 }

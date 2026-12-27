@@ -24,15 +24,15 @@ var unmodeledType = reflect.TypeFor[ir.Unmodeled]()
 // attachUnmodeledTargets records on every UnmodeledEntry in doc the TypeIDs
 // lowered for schema $refs and kept discriminator routes written inside that
 // entry's Value, keyed by their RFC 6901 JSON Pointer inside Value. It runs
-// after compile.Types.Finish and before pruneUnreferencedTypes so every kept
+// after compilerkit.TypeInterner.Finish and before pruneUnreferencedTypes so every kept
 // landing is visible in the IR to pruning, irverify, and emitters. It reports
 // whether the walk completed without truncation or cancellation.
-func attachUnmodeledTargets(ctx context.Context, doc *ir.Document, landings map[schema.LandingSite][]schema.Landing) bool {
+func attachUnmodeledTargets(ctx context.Context, doc *ir.Document, landings map[schema.UnmodeledTargetSite][]schema.UnmodeledTarget) bool {
 	return attachUnmodeledTargetsWith(ctx, doc, landings, ir.WalkDocumentContext)
 }
 
 // attachUnmodeledTargetsWith is attachUnmodeledTargets walking with walk.
-func attachUnmodeledTargetsWith(ctx context.Context, doc *ir.Document, landings map[schema.LandingSite][]schema.Landing, walk walkContextFunc) bool {
+func attachUnmodeledTargetsWith(ctx context.Context, doc *ir.Document, landings map[schema.UnmodeledTargetSite][]schema.UnmodeledTarget, walk walkContextFunc) bool {
 	if len(landings) == 0 {
 		return true
 	}
@@ -47,14 +47,14 @@ func attachUnmodeledTargetsWith(ctx context.Context, doc *ir.Document, landings 
 // sourceLandings holds the live landings of one input document, keyed by the
 // pointer where each reference or discriminator was written.
 type sourceLandings struct {
-	exact            map[jsontext.Pointer][]schema.Landing
+	exact            map[jsontext.Pointer][]schema.UnmodeledTarget
 	pointers         []jsontext.Pointer
 	hasDiscriminator bool
 }
 
 // indexLandings filters landings to type IDs present in types and groups them
 // by input document index.
-func indexLandings(landings map[schema.LandingSite][]schema.Landing, types ir.TypeRegistry) map[int]*sourceLandings {
+func indexLandings(landings map[schema.UnmodeledTargetSite][]schema.UnmodeledTarget, types ir.TypeRegistry) map[int]*sourceLandings {
 	bySource := map[int]*sourceLandings{}
 	for site, list := range landings {
 		for _, landing := range list {
@@ -63,7 +63,7 @@ func indexLandings(landings map[schema.LandingSite][]schema.Landing, types ir.Ty
 			}
 			src := bySource[site.Source]
 			if src == nil {
-				src = &sourceLandings{exact: map[jsontext.Pointer][]schema.Landing{}}
+				src = &sourceLandings{exact: map[jsontext.Pointer][]schema.UnmodeledTarget{}}
 				bySource[site.Source] = src
 			}
 			src.exact[site.Pointer] = append(src.exact[site.Pointer], landing)
@@ -136,7 +136,7 @@ func (s *sourceLandings) targetsFor(key string, entry ir.UnmodeledEntry) map[jso
 // root pointer "" to the resolved TypeID.
 func (s *sourceLandings) matchString(raw []byte, base jsontext.Pointer) map[jsontext.Pointer]ir.TypeID {
 	exact := s.exact[base]
-	var parent []schema.Landing
+	var parent []schema.UnmodeledTarget
 	if isRefKeyword(base.LastToken()) {
 		parent = s.exact[base.Parent()]
 	}
@@ -292,7 +292,7 @@ func hasAllOfPrefix(ptr, base jsontext.Pointer) bool {
 
 // landingMatchesObject reports whether obj contains the JSON string member
 // addressed by landing.Path with the exact reference text landing.Ref.
-func landingMatchesObject(obj map[string]any, landing schema.Landing) bool {
+func landingMatchesObject(obj map[string]any, landing schema.UnmodeledTarget) bool {
 	if !landing.Discriminator {
 		text, ok := obj[landing.Path.LastToken()].(string)
 		return ok && text == landing.Ref
@@ -337,7 +337,7 @@ func mightCarryLanding(raw []byte, hasDiscriminator bool) bool {
 
 // matchingRefID returns the first non-discriminator landing ID in list whose
 // Ref equals text.
-func matchingRefID(list []schema.Landing, text string) (ir.TypeID, bool) {
+func matchingRefID(list []schema.UnmodeledTarget, text string) (ir.TypeID, bool) {
 	for _, landing := range list {
 		if !landing.Discriminator && landing.Ref == text {
 			return landing.ID, true
@@ -412,7 +412,7 @@ func pointerBeneath(ptr, base jsontext.Pointer) bool {
 // beneath a dropped provenance (an unpreservable construct or a discarded
 // Unmodeled container). Landings still reached elsewhere remain live during
 // pruning.
-func seedDiscardedLandings(discarded map[ir.TypeID]bool, landings map[schema.LandingSite][]schema.Landing, dropped []ir.Provenance) {
+func seedDiscardedLandings(discarded map[ir.TypeID]bool, landings map[schema.UnmodeledTargetSite][]schema.UnmodeledTarget, dropped []ir.Provenance) {
 	if len(dropped) == 0 {
 		return
 	}
@@ -427,7 +427,7 @@ func seedDiscardedLandings(discarded map[ir.TypeID]bool, landings map[schema.Lan
 }
 
 // siteDropped reports whether site lies at or beneath any provenance in dropped.
-func siteDropped(site schema.LandingSite, dropped []ir.Provenance) bool {
+func siteDropped(site schema.UnmodeledTargetSite, dropped []ir.Provenance) bool {
 	for _, prov := range dropped {
 		if site.Source == prov.Source && (site.Pointer == prov.Pointer || pointerBeneath(site.Pointer, prov.Pointer)) {
 			return true

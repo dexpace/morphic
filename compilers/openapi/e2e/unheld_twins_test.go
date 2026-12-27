@@ -21,9 +21,9 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
@@ -175,7 +175,7 @@ var twinRows = []twinRow{
 		// (unmodeled-dialect-fields, validation), where an extension's value
 		// is judged by no row.
 		nestedOnly: func(twinPlaceValue twinPlace) []string {
-			return []string{"diag error openapi/validation/validation-type-mismatch 0" + encodingAt + twinPlaceValue.header() +
+			return []string{"diag error openapi/validation/type-mismatch 0" + encodingAt + twinPlaceValue.header() +
 				"/schema:"}
 		},
 		twinOnly: none,
@@ -452,10 +452,10 @@ func twinAnswers(t *testing.T, twinPlaceValue twinPlace, twinDocValue twinDoc, n
 		return &node, yaml.Unmarshal([]byte(text), &node)
 	}}
 	root := openapitest.YAMLDocument(t, src)
-	table := reftable.Bind(t.Context(), root, cfg)
+	table := reftable.Build(t.Context(), root, cfg)
 	lines := bindAnswers(table)
 	// An incomplete total is never read, so its count says nothing.
-	if named, complete := reftable.NamedPointerBytes(t.Context(), nodeview.DocumentRoot(root), 1<<20); complete {
+	if named, complete := reftable.NamedPointerBytes(t.Context(), yamltree.DocumentRoot(root), 1<<20); complete {
 		lines = append(lines, fmt.Sprintf("named pointer bytes %d", named))
 	}
 
@@ -553,18 +553,18 @@ func bindAnswers(table *reftable.ReferenceTargetTable) []string {
 	chain := func(chain reftable.Chain) string {
 		return fmt.Sprintf("chain %s %s %d", chain.Status, at(chain.End), chain.Hops)
 	}
-	lines := make([]string, 0, len(table.ReferenceSites())+len(table.Landings())+len(table.References())+
-		len(table.ObjectLandings()))
-	for _, referenceSite := range table.ReferenceSites() {
+	lines := make([]string, 0, len(table.SchemaRefs())+len(table.ExternalSchemaTargets())+len(table.ObjectRefs())+
+		len(table.ExternalObjectTargets()))
+	for _, referenceSite := range table.SchemaRefs() {
 		lines = append(lines, "entry "+at(referenceSite.Site)+": "+hop(referenceSite.Hop)+chain(referenceSite.Chain))
 	}
-	for _, landing := range table.Landings() {
+	for _, landing := range table.ExternalSchemaTargets() {
 		lines = append(lines, fmt.Sprintf("landing %s site %s reached %t", at(landing.At), at(landing.Site), landing.Reached))
 	}
-	for _, reference := range table.References() {
+	for _, reference := range table.ObjectRefs() {
 		lines = append(lines, "reference "+at(reference.Site)+" "+reference.Kind.String()+": "+hop(reference.Hop)+chain(reference.Chain))
 	}
-	for _, objectLanding := range table.ObjectLandings() {
+	for _, objectLanding := range table.ExternalObjectTargets() {
 		lines = append(lines, "object-landing "+at(objectLanding.At)+" "+objectLanding.Kind.String())
 	}
 	return lines

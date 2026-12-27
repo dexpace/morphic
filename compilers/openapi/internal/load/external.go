@@ -12,10 +12,10 @@ import (
 	"strings"
 
 	"github.com/dexpace/morphic/compilers"
-	refscope "github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
-	"github.com/dexpace/morphic/compilers/openapi/internal/doctree"
+	"github.com/dexpace/morphic/compilers/openapi/internal/docpath"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
+	"github.com/dexpace/morphic/compilers/openapi/internal/sourceparse"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -75,12 +75,12 @@ func (e external) readAs(ctx context.Context, id, key, location, from string) an
 // dial the compile was not told of (docs/compilers/openapi.md#references).
 func (e external) reachOf(from string) compilers.AddressSpace {
 	if !reftable.OverNetwork(from) {
-		return compilers.SpaceUnstated
+		return compilers.AddressSpaceUnspecified
 	}
-	if space := e.read.spaceOf(e.documentID(from)); space != compilers.SpaceUnstated {
+	if space := e.read.spaceOf(e.documentID(from)); space != compilers.AddressSpaceUnspecified {
 		return space
 	}
-	return compilers.SpacePublic
+	return compilers.AddressSpacePublic
 }
 
 // admits returns the refusal of the document id, answered a, to a reference
@@ -92,11 +92,11 @@ func (e external) reachOf(from string) compilers.AddressSpace {
 // the reader did not say.
 func (e external) admits(ctx context.Context, id, location string, a answer, reach compilers.AddressSpace) error {
 	switch {
-	case reach == compilers.SpaceUnstated, !reftable.OverNetwork(id):
+	case reach == compilers.AddressSpaceUnspecified, !reftable.OverNetwork(id):
 		return nil
 	case a.err != nil && (!a.read || !wider(a.reach, reach)):
 		return nil
-	case a.bound != compilers.SpaceUnstated:
+	case a.bound != compilers.AddressSpaceUnspecified:
 		return beyond(id, a.bound, reach)
 	case !wider(a.reach, reach):
 		return unsaid(id)
@@ -115,10 +115,10 @@ func (e external) admits(ctx context.Context, id, location string, a answer, rea
 func (e external) judgement(ctx context.Context, id, location string, reach compilers.AddressSpace) (compilers.AddressSpace, error) {
 	got, err := e.request(ctx, location, reach)
 	if err != nil {
-		return compilers.SpaceUnstated, readFailure(e.opts, id, err, reach)
+		return compilers.AddressSpaceUnspecified, readFailure(e.opts, id, err, reach)
 	}
 	bound := got.MostPrivate()
-	if bound == compilers.SpaceUnstated {
+	if bound == compilers.AddressSpaceUnspecified {
 		return bound, unsaid(id)
 	}
 	return bound, beyond(id, bound, reach)
@@ -150,9 +150,9 @@ func beyondReach(space, reach compilers.AddressSpace) string {
 // spaceNamed names an address space as a refusal does.
 func spaceNamed(space compilers.AddressSpace) string {
 	switch space {
-	case compilers.SpacePublic:
+	case compilers.AddressSpacePublic:
 		return "public"
-	case compilers.SpacePrivate:
+	case compilers.AddressSpacePrivate:
 		return "private"
 	default:
 		return "loopback"
@@ -160,9 +160,9 @@ func spaceNamed(space compilers.AddressSpace) string {
 }
 
 // documentRefusal is the refusal of the document under key to one asker alone,
-// for reason (reftable.BarredError).
+// for reason (reftable.AccessDeniedError).
 func documentRefusal(key, reason string) error {
-	return &reftable.BarredError{Why: refused(key, reason).Error()}
+	return &reftable.AccessDeniedError{Reason: refused(key, reason).Error()}
 }
 
 // fileNamed returns the file the path name names: its dot segments removed, as
@@ -177,14 +177,14 @@ func fileNamed(name string) string {
 		return name
 	}
 	clean := filepath.Clean(name)
-	if refscope.IsURL(clean) && !filepath.IsAbs(clean) {
+	if docpath.IsURL(clean) && !filepath.IsAbs(clean) {
 		return "./" + clean
 	}
 	return clean
 }
 
 // documentID names the document key, a path or a URL as a request spells it,
-// reads: the file it names where it lies (refscope.Places.FileOf), however a
+// reads: the file it names where it lies (docpath.FileResolver.FileOf), however a
 // reference spells it, or the URL itself.
 func (e external) documentID(key string) string {
 	if file, ok := e.read.self.places.FileOf(key); ok {
@@ -207,9 +207,9 @@ func (e external) fetch(ctx context.Context, id, key, location string, reach com
 	}
 	data, err := e.prepare(ctx, id, key, got.Data)
 	if err != nil {
-		return answer{err: err, space: got.Space, bound: got.MostPrivate(), reach: reach, read: true}
+		return answer{err: err, space: got.AddressSpace, bound: got.MostPrivate(), reach: reach, read: true}
 	}
-	return answer{body: data, prepared: key, space: got.Space, bound: got.MostPrivate(), reach: reach, read: true}
+	return answer{body: data, prepared: key, space: got.AddressSpace, bound: got.MostPrivate(), reach: reach, read: true}
 }
 
 // request reads the document at location through Options.Reader, confined to
@@ -217,7 +217,7 @@ func (e external) fetch(ctx context.Context, id, key, location string, reach com
 // private than reach: the one request a read and a judgement alike make.
 func (e external) request(ctx context.Context, location string, reach compilers.AddressSpace) (compilers.DocumentRead, error) {
 	return e.opts.Reader.ReadDocument(ctx, compilers.DocumentRequest{
-		Location: location, Within: e.opts.Within, Limit: ReadLimit(e.opts.MaxSourceBytes), Reach: reach,
+		Location: location, RootDir: e.opts.RootDir, Limit: ReadLimit(e.opts.MaxSourceBytes), MaxAddressSpace: reach,
 	})
 }
 
@@ -242,19 +242,19 @@ const followedWhenAllowed = ", which a read follows only when external reference
 
 // refusedByName returns why a read refuses a $ref by how its document part is
 // written, uri, or nil, judging each $ref alone so that no order of reading
-// changes the answer. Confined to opts.Within, it refuses an absolute path and
+// changes the answer. Confined to opts.RootDir, it refuses an absolute path and
 // a file URI naming any document but the source, named self, since a relative
 // $ref reaches the same file however the working directory is spelled (GitHub
 // #780, #1886). In either mode it refuses a URL whose scheme is none of http,
 // https and file, which a reader would take for a path against the working
 // directory. With no reader it is nil.
-func refusedByName(opts Options, self string, places *refscope.Places) func(uri string) error {
+func refusedByName(opts Options, self string, places *docpath.FileResolver) func(uri string) error {
 	if opts.Reader == nil {
 		return nil
 	}
-	confined := opts.Within != ""
+	confined := opts.RootDir != ""
 	return func(uri string) error {
-		if !refscope.IsURL(uri) {
+		if !docpath.IsURL(uri) {
 			if confined && filepath.IsAbs(uri) && !namesSource(places, self, uri) {
 				return refused(uri, "the $ref names it by an absolute path"+followedWhenAllowed)
 			}
@@ -278,10 +278,10 @@ func refusedByName(opts Options, self string, places *refscope.Places) func(uri 
 }
 
 // namesSource reports whether uri, a $ref's document part, names the source at
-// self, read as every reference is (componentlookup.Locate), where the files
+// self, read as every reference is (docpath.Locate), where the files
 // lie in places.
-func namesSource(places *refscope.Places, self, uri string) bool {
-	named, ok := refscope.Locate(uri, self)
+func namesSource(places *docpath.FileResolver, self, uri string) bool {
+	named, ok := docpath.Locate(uri, self)
 	return ok && places.SameDocument(self, named)
 }
 
@@ -298,12 +298,12 @@ func readFailure(opts Options, key string, err error, reach compilers.AddressSpa
 	switch {
 	case errors.Is(err, compilers.ErrDocumentTooLarge):
 		return refused(key, fmt.Sprintf("it is past the %d-byte budget", opts.MaxSourceBytes.Cap()))
-	case errors.Is(err, compilers.ErrOutsideWithin) && reftable.OverNetwork(key):
+	case errors.Is(err, compilers.ErrOutsideRootDir) && reftable.OverNetwork(key):
 		return refused(key, "it is on the network, which a read reaches only when external references are allowed; "+
-			"a locate option maps its URL to a location")
-	case errors.Is(err, compilers.ErrOutsideWithin):
+			"a ref-map option maps its URL to a location")
+	case errors.Is(err, compilers.ErrOutsideRootDir):
 		return refused(key, fmt.Sprintf("it lies outside the source's directory %s, "+
-			"which a read leaves only when external references are allowed", directoryNamed(opts.Within)))
+			"which a read leaves only when external references are allowed", directoryNamed(opts.RootDir)))
 	default:
 		return err
 	}
@@ -311,19 +311,19 @@ func readFailure(opts Options, key string, err error, reach compilers.AddressSpa
 
 // barredFor returns the refusal of the document under key to an asker bounded
 // by reach, worded for that asker, where err, the reader's failure, refuses the
-// read to it alone (reftable.BarredError): an address past reach, or a read the
+// read to it alone (reftable.AccessDeniedError): an address past reach, or a read the
 // reader cannot bound; else nil. One reader's failure may answer askers at
 // several reaches (externalReads.once).
 func barredFor(key string, err error, reach compilers.AddressSpace) error {
-	var past *compilers.AddressSpaceError
+	var past *compilers.DisallowedAddressError
 	switch {
 	case errors.As(err, &past):
 		return documentRefusal(key, beyondReach(past.Space, reach))
-	case errors.Is(err, compilers.ErrAddressSpace):
+	case errors.Is(err, compilers.ErrDisallowedAddressSpace):
 		// A reader naming no space refused one past reach, which says no more.
 		return documentRefusal(key, fmt.Sprintf("it is at an address more private than a reference in a document "+
 			"read from a %s one reaches", spaceNamed(reach)))
-	case errors.Is(err, compilers.ErrUnboundedRead):
+	case errors.Is(err, compilers.ErrUnverifiableAddressSpace):
 		return documentRefusal(key, "the reader cannot bound the addresses its read dials, "+
 			"which a reference in a document read over http or https needs")
 	default:
@@ -349,19 +349,19 @@ func directoryNamed(dir string) string {
 // admitting bytes past it would let a reader lift a budget the compile set. The
 // node budget holds the read as it holds the source's. Unparsable or empty
 // bytes are refused as such, the parser's reason kept
-// (reftable.UnparsableError, reftable.ErrEmptyDocument).
+// (reftable.ParseError, reftable.ErrEmptyDocument).
 func (e external) prepare(ctx context.Context, id, key string, data []byte) ([]byte, error) {
-	if !e.opts.MaxSourceBytes.Admits(len(data)) {
+	if !e.opts.MaxSourceBytes.Allows(len(data)) {
 		return nil, refused(id, fmt.Sprintf("it is past the %d-byte budget", e.opts.MaxSourceBytes.Cap()))
 	}
 
-	doc, err := doctree.Read(ctx, data, e.opts.MaxSourceNodes)
-	var past *doctree.PastNodesError
+	doc, err := sourceparse.Read(ctx, data, e.opts.MaxSourceNodes)
+	var past *sourceparse.NodeLimitError
 	switch {
 	case errors.As(err, &past):
 		return nil, refused(id, "it "+pastNodesReason(past))
 	case err != nil:
-		return nil, stopped(ctx, &reftable.UnparsableError{Err: err})
+		return nil, stopped(ctx, &reftable.ParseError{Err: err})
 	case reftable.IsEmpty(doc.Root):
 		return nil, reftable.ErrEmptyDocument
 	}
@@ -383,10 +383,10 @@ func (e external) prepare(ctx context.Context, id, key string, data []byte) ([]b
 //
 // Any finding refuses it, the scan's report that it could not finish included,
 // where the source carries that one forward as a warning. A refused document is
-// not read into the compile, so it has no LoadedOpenAPIDocument.Sources entry a
+// not read into the compile, so it has no ir.Document.Sources entry a
 // finding could name: the reference that named the document is what fails, with
 // the findings as its reason.
-func (e external) admit(ctx context.Context, key string, doc doctree.ParsedYAMLDocument) error {
+func (e external) admit(ctx context.Context, key string, doc sourceparse.ParsedDocument) error {
 	place := nowhere()
 	findings := refusals(ctx, place, place.Node(nil), doc.Root, e.opts, false)
 	if len(findings) > 0 {
@@ -396,16 +396,16 @@ func (e external) admit(ctx context.Context, key string, doc doctree.ParsedYAMLD
 		}
 		return refused(key, strings.Join(reasons, "; "))
 	}
-	if !e.opts.MaxSourceNodes.Admits(doc.Nodes) {
-		return refused(key, "it "+pastNodesReason(&doctree.PastNodesError{Nodes: doc.Nodes, Limit: e.opts.MaxSourceNodes, Whole: true}))
+	if !e.opts.MaxSourceNodes.Allows(doc.Nodes) {
+		return refused(key, "it "+pastNodesReason(&sourceparse.NodeLimitError{Nodes: doc.Nodes, Limit: e.opts.MaxSourceNodes, Whole: true}))
 	}
 	return nil
 }
 
 // nowhere places an external document's findings, which leave as the text of
 // an error and never as diagnostics, so where each is does not matter.
-func nowhere() provenance.Tree {
-	return provenance.Tree{Doc: provenance.Doc{Source: ir.NoSource}}
+func nowhere() provenance.NodeLocator {
+	return provenance.NodeLocator{Doc: provenance.DocLocator{Source: ir.NoSource}}
 }
 
 // refused returns the error the read of the document under key fails with,

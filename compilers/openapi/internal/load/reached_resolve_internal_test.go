@@ -97,17 +97,17 @@ func reachWantDiags() []ir.Diagnostic {
 		}
 	}
 	return []ir.Diagnostic{
-		at("validation-type-mismatch",
+		at("type-mismatch",
 			`Schema Object field "minProperties" must be a non-negative integer in OpenAPI 3.1 (Schema Object)`,
 			"/components/schemas/Bad/minProperties", 31, 22),
-		at("validation-type-mismatch", `Schema Object field "deprecated" must be a boolean in OpenAPI 3.1 (Schema Object)`,
+		at("type-mismatch", `Schema Object field "deprecated" must be a boolean in OpenAPI 3.1 (Schema Object)`,
 			"/components/schemas/Bad/deprecated", 32, 19),
-		at("validation-required-field", `Parameter Object field "in" is REQUIRED in OpenAPI 3.1 (Parameter Object)`,
+		at("required-field", `Parameter Object field "in" is REQUIRED in OpenAPI 3.1 (Parameter Object)`,
 			"/paths/~1x/get/parameters/0", 10, 11),
-		at("validation-allowed-values",
+		at("allowed-values",
 			`Parameter Object field "in" must be one of "query", "header", "path", "cookie" in OpenAPI 3.1 `+
 				`(Parameter Object)`, "/components/parameters/P/in", 21, 22),
-		at("validation-type-mismatch",
+		at("type-mismatch",
 			`Schema Object field "minLength" must be a non-negative integer in OpenAPI 3.1 (Schema Object)`,
 			"/components/responses/R/content/application~1json/schema/minLength", 27, 45),
 		{
@@ -164,7 +164,7 @@ components:
     A: {$ref: 'root.yaml#/x-defs/S'}
 x-defs:
   S: {type: string, minLength: -1}
-`, []string{"/x-defs/S/minLength openapi/validation/validation-type-mismatch"}},
+`, []string{"/x-defs/S/minLength openapi/validation/type-mismatch"}},
 		{
 			"a response under an extension, from another document",
 			map[string]string{"other.yaml": "components:\n  responses:\n    Back: {$ref: 'root.yaml#/x-responses/R'}\n"},
@@ -178,7 +178,7 @@ x-responses:
     description: ok
     links:
       L: {operationId: a, operationRef: '#/paths/~1a/get'}
-`, []string{"/x-responses/R/links/L openapi/validation/validation-mutually-exclusive-fields"},
+`, []string{"/x-responses/R/links/L openapi/validation/mutually-exclusive-fields"},
 		},
 		{"a response named as a schema", nil, header + `paths: {}
 components:
@@ -222,7 +222,7 @@ components:
     S: just a string
 `, Options{})
 
-	assert.Empty(t, cmp.Diff([]string{"/components/schemas/S openapi/validation/validation-type-mismatch"},
+	assert.Empty(t, cmp.Diff([]string{"/components/schemas/S openapi/validation/type-mismatch"},
 		diagLines(diags)), "the table's finding, and no unresolved $ref")
 }
 
@@ -248,7 +248,7 @@ components:
 	assert.Empty(t, cmp.Diff([]string{
 		"/components/headers/H/in openapi/unknown-object-key",
 		"/components/headers/H/name openapi/unknown-object-key",
-		"/components/headers/H/schema/minLength openapi/validation/validation-type-mismatch",
+		"/components/headers/H/schema/minLength openapi/validation/type-mismatch",
 		"/paths/~1a/get/parameters/0 openapi/unresolved-ref",
 	}, diagLines(diags)), "the source's own findings, once, as the header it declares, and the $ref, which names no parameter")
 }
@@ -303,14 +303,14 @@ components:
 		got = append(got, fmt.Sprintf("%d %s %s %s", diagnostic.Provenance.Source, diagnostic.Provenance.Pointer, diagnostic.Severity, diagnostic.Code))
 	}
 	want := []string{
-		"1 /components/securitySchemes/S/type error openapi/validation/validation-allowed-values",
-		"1 /components/callbacks/C/{$bogus error openapi/validation/validation-invalid-format",
+		"1 /components/securitySchemes/S/type error openapi/validation/allowed-values",
+		"1 /components/callbacks/C/{$bogus error openapi/validation/invalid-format",
 		"1 /components/requestBodies/B/content/application~1json/schema/minLength error " +
-			"openapi/validation/validation-type-mismatch",
-		"1 /components/examples/E error openapi/validation/validation-mutually-exclusive-fields",
-		"1 /components/mediaTypes/M error openapi/validation/validation-mutually-exclusive-fields",
-		"1 /components/headers/H/style error openapi/validation/validation-allowed-values",
-		"1 /components/links/L error openapi/validation/validation-mutually-exclusive-fields",
+			"openapi/validation/type-mismatch",
+		"1 /components/examples/E error openapi/validation/mutually-exclusive-fields",
+		"1 /components/mediaTypes/M error openapi/validation/mutually-exclusive-fields",
+		"1 /components/headers/H/style error openapi/validation/allowed-values",
+		"1 /components/links/L error openapi/validation/mutually-exclusive-fields",
 	}
 	if d := cmp.Diff(want, got); d != "" {
 		t.Errorf("findings (-want +got):\n%s", d)
@@ -394,7 +394,7 @@ paths:
 		require.Len(t, diags, 1, "the container fits this budget, and its parameter, read once, "+
 			"is no more than it: %+v", diags)
 		assert.Equal(t, jsontext.Pointer("/paths/~1x/get/parameters/0/in"), diags[0].Provenance.Pointer)
-		assert.Equal(t, diag.Validation+"/validation-allowed-values", diags[0].Code)
+		assert.Equal(t, diag.Validation+"/allowed-values", diags[0].Code)
 		for _, diagnostic := range diags {
 			assert.NotEqual(t, diag.BudgetExceeded, diagnostic.Code, "%+v", diagnostic)
 		}
@@ -417,7 +417,7 @@ paths:
 
 		require.Len(t, diags, 1, "the path item at /a holds the parameter but never reads it: %+v", diags)
 		assert.Equal(t, jsontext.Pointer("/paths/~1x/x-shared/in"), diags[0].Provenance.Pointer)
-		assert.Equal(t, diag.Validation+"/validation-allowed-values", diags[0].Code)
+		assert.Equal(t, diag.Validation+"/allowed-values", diags[0].Code)
 	})
 
 	t.Run("one node read as two kinds is validated as each", func(t *testing.T) {
@@ -525,11 +525,11 @@ components:
 		sites = append(sites, code+" "+site)
 	}
 	assert.Equal(t, []string{
-		"openapi/validation/validation-allowed-values /components/parameters/P/in",    // P: /a and /b reach it
-		"openapi/validation/validation-allowed-values /components/parameters/P2/in",   // P2: Q chains to R's target
-		"openapi/validation/validation-allowed-values /paths/~1x/get/parameters/0/in", // q: held by /d, reached at /c
-		"openapi/validation/validation-allowed-values /paths/~1y/get/parameters/0/in", // r: /e holds what /f reaches
-		"openapi/validation/validation-required-field /components/parameters/P2",      // P2 writes no name
+		"openapi/validation/allowed-values /components/parameters/P/in",    // P: /a and /b reach it
+		"openapi/validation/allowed-values /components/parameters/P2/in",   // P2: Q chains to R's target
+		"openapi/validation/allowed-values /paths/~1x/get/parameters/0/in", // q: held by /d, reached at /c
+		"openapi/validation/allowed-values /paths/~1y/get/parameters/0/in", // r: /e holds what /f reaches
+		"openapi/validation/required-field /components/parameters/P2",      // P2 writes no name
 	}, sites)
 }
 
@@ -648,7 +648,7 @@ func TestResolve_AReached30SchemaIsCheckedAsTheSourcesAre(t *testing.T) {
 
 			require.Len(t, diags, 3, "%+v", diags)
 			for _, diagnostic := range diags[:2] {
-				assert.Equal(t, diag.Validation+"/validation-type-mismatch", diagnostic.Code)
+				assert.Equal(t, diag.Validation+"/type-mismatch", diagnostic.Code)
 			}
 			assert.Contains(t, diags[0].Message, `Schema Object field "minLength" must be a non-negative integer in OpenAPI 3.0`)
 			assert.Contains(t, diags[1].Message, `Schema Object field "type" must be a string in OpenAPI 3.0`)
@@ -726,10 +726,10 @@ func TestResolve_AReachedObjectIsChargedToNoBudget(t *testing.T) {
 
 			require.Len(t, diags, 2, "%+v", diags)
 			assert.Equal(t, jsontext.Pointer("/paths/~1x/get/parameters/0/in"), diags[0].Provenance.Pointer)
-			assert.Equal(t, diag.Validation+"/validation-allowed-values", diags[0].Code)
+			assert.Equal(t, diag.Validation+"/allowed-values", diags[0].Code)
 			assert.Equal(t, jsontext.Pointer("/components/responses/Small/content/application~1json/schema/minLength"),
 				diags[1].Provenance.Pointer)
-			assert.Equal(t, diag.Validation+"/validation-type-mismatch", diags[1].Code)
+			assert.Equal(t, diag.Validation+"/type-mismatch", diags[1].Code)
 			if d := cmp.Diff(diags, again); d != "" {
 				t.Errorf("the findings depend on the order the paths are declared in (-as written +reversed):\n%s", d)
 			}
@@ -886,10 +886,10 @@ components:
 func TestResolve_WhatAReferenceReachesInTheSourceIsValidated(t *testing.T) {
 	t.Parallel()
 	const (
-		required = "openapi/validation/validation-required-field"
-		allowed  = "openapi/validation/validation-allowed-values"
-		invalid  = "openapi/validation/validation-type-mismatch"
-		mismatch = "openapi/validation/validation-type-mismatch"
+		required = "openapi/validation/required-field"
+		allowed  = "openapi/validation/allowed-values"
+		invalid  = "openapi/validation/type-mismatch"
+		mismatch = "openapi/validation/type-mismatch"
 		minimum  = `Schema Object field "minLength" must be a non-negative integer in OpenAPI 3.1 (Schema Object)`
 		inValues = `Parameter Object field "in" must be one of "query", "header", "path", "cookie" in OpenAPI 3.1 (Parameter Object)`
 		noIn     = `Parameter Object field "in" is REQUIRED in OpenAPI 3.1 (Parameter Object)`
@@ -1003,7 +1003,7 @@ func TestResolve_InSourceReachedSitesDoNotDependOnDeclarationOrder(t *testing.T)
 				_, diags := loadTargets(t, "spec.yaml", spec, false)
 				return diagLines(diags)
 			}
-			want := []string{"/x-lib/Bad/minLength openapi/validation/validation-type-mismatch"}
+			want := []string{"/x-lib/Bad/minLength openapi/validation/type-mismatch"}
 
 			backwards := slices.Clone(c.entries)
 			slices.Reverse(backwards)
@@ -1055,7 +1055,7 @@ func TestResolve_AReachedObjectIsHeldToTheLaterVersionTable(t *testing.T) {
 				"      PURGE: {parameters: [{name: q, in: sideways, schema: {type: string}}], " +
 				"responses: {\"200\": {description: ok}}}\n",
 			[]string{"/x-paths/A/additionalOperations" + later,
-				"/x-paths/A/additionalOperations/PURGE/parameters/0/in openapi/validation/validation-allowed-values"}},
+				"/x-paths/A/additionalOperations/PURGE/parameters/0/in openapi/validation/allowed-values"}},
 		{"an operation of a path item, under its method", "3.1.0",
 			"paths:\n  /a: {$ref: '#/x-paths/A'}\nx-paths:\n  A:\n" +
 				"    get: {responses: {\"200\": {description: ok, summary: S}}}\n",
@@ -1143,7 +1143,7 @@ paths:
 	var placed []string
 	for _, diagnostic := range diags {
 		if strings.HasPrefix(diagnostic.Code, diag.Validation+"/") {
-			other, ok := doc.Others.At(diagnostic.Provenance.Source)
+			other, ok := doc.ExternalDocs.At(diagnostic.Provenance.Source)
 			require.True(t, ok, "placed in a document read beside the source: %+v", diagnostic)
 			placed = append(placed, fmt.Sprintf("%s#%s %d:%d", other.Label, diagnostic.Provenance.Pointer,
 				diagnostic.Provenance.Position.Line, diagnostic.Provenance.Position.Column))
@@ -1167,7 +1167,7 @@ paths:
 	require.Len(t, failed, 1, "%+v", diags)
 	assert.Equal(t, `unresolved $ref "sub/ext2.yaml#/components/responses/Scalar": it names a position that holds `+
 		"no response", failed[0].Message)
-	broken, ok := doc.Others.At(failed[0].Provenance.Source)
+	broken, ok := doc.ExternalDocs.At(failed[0].Provenance.Source)
 	require.True(t, ok)
 	assert.Equal(t, "ext.yaml", broken.Label)
 	assert.Equal(t, jsontext.Pointer("/components/responses/Broken"), failed[0].Provenance.Pointer,
@@ -1217,8 +1217,8 @@ paths:
 				"1 /components/parameters/Bad 3:11",
 				"1 /components/parameters/Bad/in 3:31",
 			}, placed, "%+v", diags)
-			require.Len(t, doc.Others.List(), 1, "one file, one entry")
-			assert.Equal(t, "ext.yaml", doc.Others.List()[0].Label)
+			require.Len(t, doc.ExternalDocs.List(), 1, "one file, one entry")
+			assert.Equal(t, "ext.yaml", doc.ExternalDocs.List()[0].Label)
 		})
 	}
 }

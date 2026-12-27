@@ -13,7 +13,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpath"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // apiTree returns the tree of a JSON API description of paths paths, each with
@@ -59,7 +59,7 @@ func benchmarkSelect(b *testing.B, query string, root *yaml.Node) {
 	b.ReportAllocs()
 	for b.Loop() {
 		steps := budget.New(budget.Unbounded())
-		got, err := queryValue.Select(b.Context(), nodeview.New(), root, &steps)
+		got, err := queryValue.Select(b.Context(), yamltree.New(), root, &steps)
 		if err != nil {
 			b.Fatal(err)
 		}

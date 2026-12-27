@@ -366,7 +366,7 @@ func TestPromoter_MemberReadsOneFactOfAnObject(t *testing.T) {
 
 // TestPromoter_NotAnObjectReportsOnceAcrossItsMembers is why that report names
 // no member: both sources read one key, and the document has one defect, so the
-// two reports are one diagnostic for compile.Diags to collapse.
+// two reports are one diagnostic for compilerkit.Diags to collapse.
 func TestPromoter_NotAnObjectReportsOnceAcrossItsMembers(t *testing.T) {
 	t.Parallel()
 	policy := promotion.ExtensionPromotions{Targets: map[promotion.ExtensionTarget][]promotion.ExtensionSource{
@@ -467,7 +467,7 @@ func appliers() []func(promotion.Promoter, ir.Unmodeled) (bool, []ir.Diagnostic)
 			return stated, diags
 		},
 		// The choices among an operation's parameters are read once the
-		// document is whole (paramchoice.PromoteChoices), from the value read here.
+		// document is whole (paramchoice.Promote), from the value read here.
 		func(promoter promotion.Promoter, unmodeled ir.Unmodeled) (bool, []ir.Diagnostic) {
 			_, written, diags := promoter.StatementOf(promotion.TargetParamChoices, unmodeled)
 			return written, diags
@@ -535,7 +535,7 @@ func appliers() []func(promotion.Promoter, ir.Unmodeled) (bool, []ir.Diagnostic)
 					continue
 				}
 				for _, src := range promoter.Sources(target) {
-					st, readDiags := promotion.PageStatementOf(promoter, target, src, unmodeled, nil)
+					st, readDiags := promotion.PaginationExtensionOf(promoter, target, src, unmodeled, nil)
 					stated, diags = stated || st.Stated, append(diags, readDiags...)
 				}
 			}
@@ -1091,7 +1091,7 @@ func TestPromoter_AReferentsKeyDeprecatesTheUse(t *testing.T) {
 	assert.Equal(t, promotion.ExtensionPromotionHeuristic, prov.Inferred)
 }
 
-// TestPromoter_ADeprecatedBaseHomesTheNodesMembers pins Referent.Homes: a node
+// TestPromoter_ADeprecatedBaseHomesTheNodesMembers pins Referent.HasBaseDeprecation: a node
 // deprecated only through the schema it composes, as a decorator over a
 // deprecated target is, takes the members its own keys write, and stays
 // unset, and unmarked, where they write none, since the keyword lent it is no
@@ -1113,7 +1113,7 @@ func TestPromoter_ADeprecatedBaseHomesTheNodesMembers(t *testing.T) {
 			t.Parallel()
 			var dep *ir.Deprecation
 			var prov ir.Provenance
-			diags := promotion.New(promotion.ExtensionPromotions{}).Deprecation(tc.own, promotion.Referent{Homes: tc.homes}, &dep, &prov)
+			diags := promotion.New(promotion.ExtensionPromotions{}).Deprecation(tc.own, promotion.Referent{HasBaseDeprecation: tc.homes}, &dep, &prov)
 			assert.Empty(t, diags)
 			assert.Equal(t, tc.want, dep)
 			assert.Equal(t, tc.want != nil, prov.Inferred == promotion.ExtensionPromotionHeuristic)
@@ -1360,12 +1360,12 @@ func TestPromoter_ACallersValuesAreCopied(t *testing.T) {
 // TestUnheldDeprecation_ReportsEachKeyStatingOne holds a tag's deprecation keys
 // to one finding each where they state a deprecation: none where nothing
 // states one, none for a listed source whose value is another, and none for a
-// tier key of a tag forming no group, which UnformedTier reports.
+// tier key of a tag forming no group, which ReportUnattachedStability reports.
 func TestUnheldDeprecation_ReportsEachKeyStatingOne(t *testing.T) {
 	t.Parallel()
 	promoter := promotion.New(promotion.ExtensionPromotions{})
 	at := func(unmodeled ir.Unmodeled, formed bool) []string {
-		diags := promotion.UnheldDeprecation(promoter, "T", formed, unmodeled)
+		diags := promotion.ReportUnattachedDeprecation(promoter, "T", formed, unmodeled)
 		out := make([]string, 0, len(diags))
 		for _, diagnostic := range diags {
 			out = append(out, string(diagnostic.Provenance.Pointer))
@@ -1382,7 +1382,7 @@ func TestUnheldDeprecation_ReportsEachKeyStatingOne(t *testing.T) {
 		"openapi:x-deprecated-reason": entry("x-deprecated-reason", `"old"`),
 	}
 	assert.Equal(t, []string{"/tags/0/x-stability", "/tags/0/x-deprecated-reason"}, at(deprecated, true))
-	assert.Equal(t, []string{"/tags/0/x-deprecated-reason"}, at(deprecated, false), "the tier keys are UnformedTier's")
+	assert.Equal(t, []string{"/tags/0/x-deprecated-reason"}, at(deprecated, false), "the tier keys are ReportUnattachedStability's")
 	assert.Empty(t, at(ir.Unmodeled{"openapi:x-deprecated-reason": entry("x-deprecated-reason", `"old"`)}, true),
 		"a member beside no deprecation states none")
 }

@@ -33,7 +33,7 @@ func judge(t *testing.T, kind specrules.Kind, doc string) judgment {
 	result.diags = specrules.NewChecker().Check(t.Context(), &parsed, "3.1.0", specrules.Options{
 		Start:  kind,
 		Locate: func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} },
-		Judged: func(node *yaml.Node, refused bool) {
+		OnValueValidated: func(node *yaml.Node, refused bool) {
 			if refused {
 				result.refused = append(result.refused, node)
 				return
@@ -204,9 +204,9 @@ func TestCheck_AFindingNamesTheLeastPositionThatReadIt(t *testing.T) {
 		var node yaml.Node
 		require.NoError(t, yaml.Unmarshal([]byte(doc), &node))
 		diags := specrules.NewChecker().Check(t.Context(), &node, "3.1.0", specrules.Options{
-			Start:  specrules.Components,
-			Locate: func(jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: "/placed"} },
-			ReadAt: true,
+			Start:               specrules.Components,
+			Locate:              func(jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: "/placed"} },
+			AnnotateReadPointer: true,
 		})
 		for _, diagnostic := range diags {
 			messages = append(messages, diagnostic.Message)
@@ -220,7 +220,7 @@ func TestCheck_AFindingNamesTheLeastPositionThatReadIt(t *testing.T) {
 
 // TestCheck_AFindingNamesTheLeastIndexThatReadItByItsNumber pins the order a
 // finding names the least position that read it by: an array index by its
-// number, as the document writes it (provenance.ComparePointers), so of the
+// number, as the document writes it (jsonpointer.ComparePointers), so of the
 // entries at 9 and 10 mounting one node, 9 is named, where its bytes sort 10
 // first.
 func TestCheck_AFindingNamesTheLeastIndexThatReadItByItsNumber(t *testing.T) {
@@ -234,9 +234,9 @@ func TestCheck_AFindingNamesTheLeastIndexThatReadItByItsNumber(t *testing.T) {
 	require.NoError(t, yaml.Unmarshal([]byte("{schemas: {B: &m {type: 7}, A: {allOf: ["+strings.Join(items, ", ")+"]}}}"), &node))
 
 	diags := specrules.NewChecker().Check(t.Context(), &node, "3.1.0", specrules.Options{
-		Start:  specrules.Components,
-		Locate: func(jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: "/placed"} },
-		ReadAt: true,
+		Start:               specrules.Components,
+		Locate:              func(jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: "/placed"} },
+		AnnotateReadPointer: true,
 	})
 
 	require.NotEmpty(t, diags)

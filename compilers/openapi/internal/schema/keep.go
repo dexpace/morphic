@@ -11,9 +11,10 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -29,16 +30,16 @@ import (
 // ReadAnnotations, keepNode, keepSchemaKeyword, and
 // keepValidationOnlyKeyword are deliberate departures from calling
 // annotation directly: each feeds failed conversions into RecordDiscardedSite
-// on lowering.Ctx so post-settlement pruning removes landings beneath
+// on schemactx.Context so post-settlement pruning removes landings beneath
 // unpreservable constructs without inspecting diagnostics by code or pulling
-// lowering.Ctx down into annotation, and keeps whole each discriminator within
+// schemactx.Context down into annotation, and keeps whole each discriminator within
 // what it keeps (KeepDiscriminatorsWithin), whose values are references.
 
 // ReadAnnotations reads site's annotations at pointer, records any
 // unpreservable construct provenances as discarded sites for pruning, and keeps
 // whole each discriminator a validation-only entry of the site or a flattened
 // entry holds.
-func ReadAnnotations(loweringContext lowering.Ctx, site annotation.SchemaPositionAnnotationSources, pointer jsontext.Pointer) (annotation.Set, annotation.KeptReports) {
+func ReadAnnotations(loweringContext schemactx.Context, site annotation.SchemaPositionAnnotationSources, pointer jsontext.Pointer) (annotation.Set, unmodeled.KeptReports) {
 	set, reports := annotation.Read(site, pointer, loweringContext.Place())
 	recordDiscardedSites(loweringContext, set.Unkept)
 	reports = append(reports, keepValidationOnlyDiscriminators(loweringContext, set.Unmodeled)...)
@@ -50,49 +51,49 @@ func ReadAnnotations(loweringContext lowering.Ctx, site annotation.SchemaPositio
 
 // keepNode converts node into unmodeled at at and records at as a
 // discarded site when conversion fails.
-func keepNode(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, key string, node *yaml.Node,
+func keepNode(loweringContext schemactx.Context, keptMap *ir.Unmodeled, key string, node *yaml.Node,
 	reason ir.UnmodeledReason, at jsontext.Pointer,
 ) (bool, []ir.Diagnostic) {
 	prov := loweringContext.Place().At(at)
-	kept, diags := annotation.KeepNodeInto(unmodeled, key, node, reason, prov)
+	kept, diags := unmodeled.KeepNodeInto(keptMap, key, node, reason, prov)
 	if !kept {
 		if len(diags) > 0 {
 			RecordDiscardedSite(loweringContext, prov)
 		}
 		return false, diags
 	}
-	return true, append(diags, KeepDiscriminatorsWithin(loweringContext, unmodeled, at)...)
+	return true, append(diags, KeepDiscriminatorsWithin(loweringContext, keptMap, at)...)
 }
 
 // keepSchemaKeyword keeps keyword of schema at pointer in unmodeled and
 // records the keyword's provenance as a discarded site when conversion fails.
-func keepSchemaKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, keyword string,
+func keepSchemaKeyword(loweringContext schemactx.Context, keptMap *ir.Unmodeled, schema *schemaast.Schema, keyword string,
 	reason ir.UnmodeledReason, pointer jsontext.Pointer,
 ) (bool, []ir.Diagnostic) {
-	kept, diags := annotation.KeepSchemaKeyword(unmodeled, schema, keyword, reason, pointer, loweringContext.Place())
+	kept, diags := unmodeled.KeepSchemaKeyword(keptMap, schema, keyword, reason, pointer, loweringContext.Place())
 	if !kept {
 		if len(diags) > 0 {
 			RecordDiscardedSite(loweringContext, loweringContext.Place().At(jsonpointer.Append(pointer, keyword)))
 		}
 		return false, diags
 	}
-	return true, append(diags, KeepDiscriminatorsWithin(loweringContext, unmodeled, jsonpointer.Append(pointer, keyword))...)
+	return true, append(diags, KeepDiscriminatorsWithin(loweringContext, keptMap, jsonpointer.Append(pointer, keyword))...)
 }
 
 // keepValidationOnlyKeyword keeps a validation-only keyword of schema at
 // pointer in unmodeled and records the keyword's provenance as a discarded
 // site when conversion fails.
-func keepValidationOnlyKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, keyword string,
+func keepValidationOnlyKeyword(loweringContext schemactx.Context, keptMap *ir.Unmodeled, schema *schemaast.Schema, keyword string,
 	pointer jsontext.Pointer,
 ) []ir.Diagnostic {
-	kept, diags := annotation.KeepValidationOnlyKeyword(unmodeled, schema, keyword, pointer, loweringContext.Place())
+	kept, diags := unmodeled.KeepValidationOnlyKeyword(keptMap, schema, keyword, pointer, loweringContext.Place())
 	if !kept {
 		if len(diags) > 0 {
 			RecordDiscardedSite(loweringContext, loweringContext.Place().At(jsonpointer.Append(pointer, keyword)))
 		}
 		return diags
 	}
-	return append(diags, KeepDiscriminatorsWithin(loweringContext, unmodeled, jsonpointer.Append(pointer, keyword))...)
+	return append(diags, KeepDiscriminatorsWithin(loweringContext, keptMap, jsonpointer.Append(pointer, keyword))...)
 }
 
 // KeepUnknownKeywords records every keyword schema writes that no field of
@@ -100,20 +101,20 @@ func keepValidationOnlyKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmod
 // define (undefinedKeywords), and no reader above it already kept (GitHub
 // #297).
 //
-// It is the last thing an attachment does, as annotation.UnknownKeywordsIn
+// It is the last thing an attachment does, as unmodeled.UnknownKeywordsIn
 // requires, so it is called here rather than inside annotation.Read: a dynamic
 // reference, which the model names no field for, is decided by
 // recordUnexpandedDynamicRef, run after Read; a draft's `dependencies` is
-// Read's (annotation.Dialect), and `additionalItems` beside a list the tuple's,
+// Read's (unmodeled.Dialect), and `additionalItems` beside a list the tuple's,
 // its rest. typeDef is the node the position lowered to, nil for none.
-func KeepUnknownKeywords(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer, typeDef ir.TypeDef,
+func KeepUnknownKeywords(loweringContext schemactx.Context, keptMap *ir.Unmodeled, schema *schemaast.Schema, pointer jsontext.Pointer, typeDef ir.TypeDef,
 	left ...string,
-) annotation.KeptReports {
-	unpreserved, reports := annotation.UnknownKeywordsIn(unmodeled, schema, pointer, loweringContext.Place(), slices.Concat(unknownTaken(loweringContext, schema, pointer), left)...)
+) unmodeled.KeptReports {
+	unpreserved, reports := unmodeled.UnknownKeywordsIn(keptMap, schema, pointer, loweringContext.Place(), slices.Concat(unknownTaken(loweringContext, schema, pointer), left)...)
 	recordDiscardedSites(loweringContext, unpreserved)
-	reports = append(reports, annotation.UndefinedKeywordsIn(unmodeled, schema, undefinedKeywords(loweringContext, schema), pointer, loweringContext.Place())...)
+	reports = append(reports, unmodeled.UndefinedKeywordsIn(keptMap, schema, undefinedKeywords(loweringContext, schema), pointer, loweringContext.Place())...)
 	if unwidenedUndefinedNullable(loweringContext, schema) {
-		annotation.KeepInto(unmodeled, annotation.EntryKey("", "nullable"), ir.RawValue("true"),
+		unmodeled.KeepInto(keptMap, unmodeled.EntryKey("", "nullable"), ir.RawValue("true"),
 			ir.ReasonOutOfScope, loweringContext.Place().At(nullableAt(pointer)))
 	}
 	return reports
@@ -121,19 +122,19 @@ func KeepUnknownKeywords(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, 
 
 // keepsUnknownKeywords reports whether KeepUnknownKeywords keeps a keyword
 // schema writes at pointer.
-func keepsUnknownKeywords(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
+func keepsUnknownKeywords(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer) bool {
 	if len(undefinedKeywords(loweringContext, schema)) > 0 || unwidenedUndefinedNullable(loweringContext, schema) {
 		return true
 	}
-	return annotation.WritesUnknownKeyword(schema, unknownTaken(loweringContext, schema, pointer)...)
+	return unmodeled.WritesUnknownKeyword(schema, unknownTaken(loweringContext, schema, pointer)...)
 }
 
 // unwidenedUndefinedNullable reports whether schema writes `nullable: true` in
 // a dialect that does not define `nullable` (OAS 3.1/3.2) and the
 // nullable-inference policy is enabled yet declines to widen schema because a
 // conjoined reference is not alone and excludes null.
-func unwidenedUndefinedNullable(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	if !hasKey(schema, "nullable") || !nullableTrue(schema) || definesNullableFor(loweringContext, schema) || !loweringContext.NullableInference.Honours() {
+func unwidenedUndefinedNullable(loweringContext schemactx.Context, schema *schemaast.Schema) bool {
+	if !hasKey(schema, "nullable") || !nullableTrue(schema) || definesNullableFor(loweringContext, schema) || !loweringContext.NullableInference.Enabled() {
 		return false
 	}
 	read := settledNullRead(loweringContext, loweringContext.Statements().Read(schema), nullSkip{})
@@ -143,12 +144,12 @@ func unwidenedUndefinedNullable(loweringContext lowering.Ctx, schema *statement.
 // unknownTaken returns the keys schema, written at pointer, writes that the
 // schema model names no field for and a reader other than
 // KeepUnknownKeywords reads, by the dialect it is read in.
-func unknownTaken(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []string {
+func unknownTaken(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer) []string {
 	var taken []string
 	if _, listed := listedItems(schema); listed {
 		taken = append(taken, "additionalItems")
 	}
-	rules := loweringContext.Rules().At(loweringContext.Position(pointer))
+	rules := loweringContext.Rules().RulesAt(loweringContext.DocPointer(pointer))
 	if rules.Takes("definitions", specrules.Map) {
 		// The drafts' spelling of $defs, whose entries lower where a $ref names one.
 		taken = append(taken, "definitions")
@@ -167,11 +168,11 @@ func unknownTaken(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 
 // writesUnknown reports whether key, a key schema writes at pointer, is one
 // KeepUnknownKeywords keeps there.
-func writesUnknown(loweringContext lowering.Ctx, schema *statement.Schema, key string, pointer jsontext.Pointer) bool {
+func writesUnknown(loweringContext schemactx.Context, schema *schemaast.Schema, key string, pointer jsontext.Pointer) bool {
 	if slices.Contains(undefinedKeywords(loweringContext, schema), key) {
 		return true
 	}
-	return annotation.UnknownKeyword(schema, key) && !slices.Contains(unknownTaken(loweringContext, schema, pointer), key)
+	return unmodeled.UnknownKeyword(schema, key) && !slices.Contains(unknownTaken(loweringContext, schema, pointer), key)
 }
 
 // undefinedKeywords returns the keywords schema writes that the schema model
@@ -181,7 +182,7 @@ func writesUnknown(loweringContext lowering.Ctx, schema *statement.Schema, key s
 // one (nullableRead). Where the dialect defines it, as in a 3.0 schema, one
 // beside its $ref included, it is read by its declared effect
 // (docs/compilers/openapi.md#nullable).
-func undefinedKeywords(loweringContext lowering.Ctx, schema *statement.Schema) []string {
+func undefinedKeywords(loweringContext schemactx.Context, schema *schemaast.Schema) []string {
 	if !hasKey(schema, "nullable") || nullableRead(loweringContext, schema) {
 		return nil
 	}
@@ -193,6 +194,6 @@ func undefinedKeywords(loweringContext lowering.Ctx, schema *statement.Schema) [
 // nullable-inference policy, which reads a boolean true and no other value. A
 // keyword neither reads is one the dialect does not define, kept as such
 // (docs/compilers/openapi.md#nullable).
-func nullableRead(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return loweringContext.SchemaRules().Defines("nullable") || loweringContext.NullableInference.Honours() && nullableTrue(schema)
+func nullableRead(loweringContext schemactx.Context, schema *schemaast.Schema) bool {
+	return loweringContext.SchemaRules().Defines("nullable") || loweringContext.NullableInference.Enabled() && nullableTrue(schema)
 }

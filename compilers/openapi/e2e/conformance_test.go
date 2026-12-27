@@ -412,20 +412,20 @@ func assertJSONRoundTrip(t *testing.T, doc *ir.Document) {
 func invalidCases() map[string][]string {
 	return map[string][]string{
 		// A parameter and a header writing both schema and content: "but not both".
-		"codeclared-schema-content": {"openapi/validation/validation-mutually-exclusive-fields"},
+		"codeclared-schema-content": {"openapi/validation/mutually-exclusive-fields"},
 		// A parameter and a header whose content holds several entries, where the
 		// specification requires exactly one.
-		"content-several-entries": {"openapi/validation/validation-entry-count"},
+		"content-several-entries": {"openapi/validation/entry-count"},
 		// Header names no HTTP field can have: a headers map's key that is no
 		// token, and a header parameter spelled in two cases, a repeat OpenAPI
 		// forbids as it does any.
-		"header-name-syntax": {"openapi/validation/validation-invalid-format", "openapi/duplicate-parameter"},
+		"header-name-syntax": {"openapi/validation/invalid-format", "openapi/duplicate-parameter"},
 		// An operation binding Idempotency-Key in two cases, a repeat as header
 		// names compare in any case, whose token the policy then declines to infer.
 		"idempotency-inference": {"openapi/duplicate-parameter"},
 		// An allOf entry writing a length no JSON number spells, `.inf`: a
 		// Schema Object field "must be a non-negative integer".
-		"kept-ref-unrenderable": {"openapi/validation/validation-type-mismatch"},
+		"kept-ref-unrenderable": {"openapi/validation/type-mismatch"},
 		// Requirements naming a scheme the document does not hold: each name
 		// "MUST correspond to a security scheme". An entry naming no mechanism
 		// and one whose $ref reaches nothing are among what they name.

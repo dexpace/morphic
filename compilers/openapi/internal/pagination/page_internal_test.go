@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
+	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -29,7 +29,7 @@ func TestReader_ReadsEachBodyAndModelOnce(t *testing.T) {
 			{ID: ir.PropertyID(id + "/b"), Name: ir.Naming{Source: "b", Canonical: "b"}, Type: ir.TypeRef{Target: "type/info"}},
 		}}
 	}
-	reader := newReader(compileddoc.New(&ir.Document{Types: ir.TypeRegistry{
+	reader := newReader(irindex.New(&ir.Document{Types: ir.TypeRegistry{
 		"type/list": &ir.List{ID: "type/list"}, "type/info": info, "type/one": body("type/one"), "type/two": body("type/two"),
 		"type/primitive/integer": &ir.Primitive{ID: "type/primitive/integer", PrimitiveKind: ir.PrimitiveInteger},
 	}}))

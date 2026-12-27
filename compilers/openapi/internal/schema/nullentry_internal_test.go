@@ -11,10 +11,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx/servicectxtest"
 )
 
 // unionNullSettled is what a run reads of one schema whose union says of null
@@ -44,30 +44,30 @@ func TestNullAnswer_SettlesAlikeFromEveryEntryPoint(t *testing.T) {
     ToRefuse: {$ref: '#/components/schemas/Refuse'}
     ToShared: {$ref: '#/components/schemas/Shared'}
 `)
-	read := func(loweringContext lowering.Ctx, name string) unionNullSettled {
+	read := func(loweringContext schemactx.Context, name string) unionNullSettled {
 		schemaStatement := heldAt(loweringContext, jsontext.Pointer("/components/schemas/"+name))
 		reading := readLoweredUnion(loweringContext, schemaStatement.Schema)
 		lifted, lifts := reading.liftedBranch()
 		return unionNullSettled{answer: nullAnswerReadingsOf(loweringContext, schemaStatement), besideRest: reading.besideRest, lifted: lifted, lifts: lifts,
 			refusesNull: reading.refusesNull, askedDuringUnionReading: nullAnswerMemoOf(loweringContext).askedDuringUnionReading[schemaStatement]}
 	}
-	entries := map[string]func(loweringContext lowering.Ctx, name string){
-		"answer first": func(loweringContext lowering.Ctx, name string) {
+	entries := map[string]func(loweringContext schemactx.Context, name string){
+		"answer first": func(loweringContext schemactx.Context, name string) {
 			nullAnswerReadingsOf(loweringContext, heldAt(loweringContext, jsontext.Pointer("/components/schemas/"+name)))
 		},
-		"union reading first": func(loweringContext lowering.Ctx, name string) {
+		"union reading first": func(loweringContext schemactx.Context, name string) {
 			readLoweredUnion(loweringContext, heldAt(loweringContext, jsontext.Pointer("/components/schemas/"+name)).Schema)
 		},
-		"referrer first": func(loweringContext lowering.Ctx, name string) {
+		"referrer first": func(loweringContext schemactx.Context, name string) {
 			nullAnswerReadingsOf(loweringContext, heldAt(loweringContext, jsontext.Pointer("/components/schemas/To"+name)))
 		},
 	}
 	for _, name := range []string{"Lift", "Refuse", "Shared"} {
 		var want unionNullSettled
 		for entry, ask := range entries {
-			run := servicetest.Context(t, spec, service.Policy{})
-			ask(run.Ctx, name)
-			got := read(run.Ctx, name)
+			run := servicectxtest.Context(t, spec, servicectx.Policy{})
+			ask(run.Context, name)
+			got := read(run.Context, name)
 			assert.False(t, got.askedDuringUnionReading, "%s, %s", name, entry)
 			if want == (unionNullSettled{}) {
 				want = got
@@ -90,7 +90,7 @@ func TestNullAnswer_SettlesAlikeFromEveryEntryPoint(t *testing.T) {
 		}
 		switch name {
 		case "Lift":
-			require.True(t, want.lifts && want.answer.admits(servicetest.Context(t, spec, service.Policy{}).Ctx), "the branch's null is lifted")
+			require.True(t, want.lifts && want.answer.admits(servicectxtest.Context(t, spec, servicectx.Policy{}).Context), "the branch's null is lifted")
 		case "Refuse":
 			require.True(t, want.refusesNull, "the oneOf refuses the null")
 		default:

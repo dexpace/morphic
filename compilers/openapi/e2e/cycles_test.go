@@ -22,8 +22,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
-	"github.com/dexpace/morphic/compilers/openapi/internal/scan"
-	"github.com/dexpace/morphic/compilers/openapi/internal/sourcetreestats"
+	"github.com/dexpace/morphic/compilers/openapi/internal/treescan"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ynode"
 	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
@@ -633,7 +632,7 @@ func TestDetectCycles_ComponentOnlyCyclesAreLoopsNotAliasCycles(t *testing.T) {
 	for _, tc := range componentOnlyCycles {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Empty(t, scan.Aliases(t.Context(), provenance.Tree{}, ir.Provenance{}, scanIndex(t, tc.data), budget.AtMost(openapi.DefaultMaxAliasSurplus),
+			assert.Empty(t, treescan.CheckAliases(t.Context(), provenance.NodeLocator{}, ir.Provenance{}, scanIndex(t, tc.data), budget.AtMost(openapi.DefaultMaxAliasSurplus),
 				budget.Unbounded()),
 				"a components-only cycle is no alias cycle")
 
@@ -738,11 +737,11 @@ func TestCompile_RefShapedDataNotRefused(t *testing.T) {
 
 // scanIndex decodes a spec and indexes it, which is what load hands the scan
 // once the compile's one decode has run.
-func scanIndex(t *testing.T, src string) sourcetreestats.Measurements {
+func scanIndex(t *testing.T, src string) treescan.TreeSummary {
 	t.Helper()
 	var root yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(src), &root))
-	return sourcetreestats.Build(t.Context(), &root, sourcetreestats.MaxIndexedNodes)
+	return treescan.Build(t.Context(), &root, treescan.MaxIndexedNodes)
 }
 
 // TestCompile_SchemaEmptyPointerSegmentIsUnresolved pins where reading the
@@ -771,7 +770,7 @@ components:
 // `<<` merge chain runs past the mapping view's depth bound is compiled. The
 // alias scan weighs aliases rather than expanding merges through that view, so
 // the chain leaves its protection complete, and no diagnostic refuses the
-// source or reports an incomplete scan.
+// source or reports an incomplete treescan.
 func TestCompile_MergeChainPastBoundStillCompiles(t *testing.T) {
 	t.Parallel()
 	doc, diags, err := openapi.New().Compile(t.Context(),

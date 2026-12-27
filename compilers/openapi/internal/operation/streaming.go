@@ -8,10 +8,10 @@ import (
 	"encoding/json/jsontext"
 	"slices"
 
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -54,12 +54,12 @@ func listBehind(chains *runChains, id ir.TypeID) (*ir.List, bool) {
 // media type, the guess marked. Every content is read here, an error's and the
 // default's too, and applyStreaming reads the answer back rather than asking the
 // policy again, so the operation and its contents never disagree.
-func contentStream(serviceContext service.Ctx, mediaType string, item *ir.TypeRef) *ir.ContentStream {
+func contentStream(serviceContext servicectx.Context, mediaType string, item *ir.TypeRef) *ir.ContentStream {
 	switch {
 	case item != nil:
 		return &ir.ContentStream{}
 	case serviceContext.MediaTypeStreams(mediaType):
-		return &ir.ContentStream{Inferred: service.StreamingInferenceHeuristic}
+		return &ir.ContentStream{Inferred: servicectx.StreamingInferenceHeuristic}
 	default:
 		return nil
 	}
@@ -74,7 +74,7 @@ func contentStream(serviceContext service.Ctx, mediaType string, item *ir.TypeRe
 // answer per direction no matter how many places a payload was assembled from,
 // and it is the only writer of the three streaming fields. What each direction
 // streams is settled later (streamElement); that it streams needs no other node.
-func applyStreaming(serviceContext service.Ctx, types *compile.Types, operation *ir.Operation, declPtr jsontext.Pointer) ir.Inferred {
+func applyStreaming(serviceContext servicectx.Context, types *compilerkit.TypeInterner, operation *ir.Operation, declPtr jsontext.Pointer) ir.Inferred {
 	request := streamCandidates(types, operation.Request)
 	response := responseCandidates(types, operation.Responses)
 	if len(request) == 0 && len(response) == 0 {
@@ -93,7 +93,7 @@ func applyStreaming(serviceContext service.Ctx, types *compile.Types, operation 
 // chooseStreamElement returns the detail of a direction with candidates, nil for one
 // with none, and queues the choice of its element. pointer and direction name
 // the direction in the report a disagreement draws.
-func chooseStreamElement(serviceContext service.Ctx, types *compile.Types, candidates []streamCandidate, pointer jsontext.Pointer, direction string) *ir.StreamDetail {
+func chooseStreamElement(serviceContext servicectx.Context, types *compilerkit.TypeInterner, candidates []streamCandidate, pointer jsontext.Pointer, direction string) *ir.StreamDetail {
 	if len(candidates) == 0 {
 		return nil
 	}
@@ -103,7 +103,7 @@ func chooseStreamElement(serviceContext service.Ctx, types *compile.Types, candi
 }
 
 // streamElement chooses one direction's Events once the registry is whole
-// (compile.Settlement): a frame can be a node a $ref promised, not built mid-walk,
+// (compilerkit.Fixup): a frame can be a node a $ref promised, not built mid-walk,
 // so reading it there would follow declaration order.
 //
 // Candidates that disagree choose nothing, and unchosenElementDiag reports it:
@@ -116,11 +116,11 @@ type streamElement struct {
 	candidates     []streamCandidate
 	pointer        jsontext.Pointer
 	direction      string
-	serviceContext service.Ctx
+	serviceContext servicectx.Context
 }
 
-// Settle writes the element to the detail and no node of registry.
-func (e streamElement) Settle(_ context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
+// Apply writes the element to the detail and no node of registry.
+func (e streamElement) Apply(_ context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
 	chains := runChainsOf(e.serviceContext, registry, aliases)
 	events := e.candidates[0].frame(chains)
 	for _, candidate := range e.candidates[1:] {
@@ -138,7 +138,7 @@ func (e streamElement) Settle(_ context.Context, registry ir.TypeRegistry, alias
 // streaming. Nor is the default, whose class only the plan's policy decides
 // (docs/ir/responses.md): a stream it alone declares sets no ResponseStream,
 // and a plan taking it for the success response reads its Contents itself.
-func responseCandidates(types *compile.Types, responses []ir.Response) []streamCandidate {
+func responseCandidates(types *compilerkit.TypeInterner, responses []ir.Response) []streamCandidate {
 	out := make([]streamCandidate, 0, len(responses))
 	for i := range responses {
 		out = append(out, streamCandidates(types, responses[i].Payload)...)
@@ -149,7 +149,7 @@ func responseCandidates(types *compile.Types, responses []ir.Response) []streamC
 // streamCandidates collects the contents of one payload that stream
 // (contentStream). A declared itemSchema is the frame at its content, so the
 // content's own schema is not read as a second one there.
-func streamCandidates(types *compile.Types, payload *ir.Payload) []streamCandidate {
+func streamCandidates(types *compilerkit.TypeInterner, payload *ir.Payload) []streamCandidate {
 	if payload == nil {
 		return nil
 	}
@@ -171,7 +171,7 @@ func streamCandidates(types *compile.Types, payload *ir.Payload) []streamCandida
 // streamCandidate.frame reads for a list. A file body's schema describes the
 // file, which has no frames (docs/emitters/plan/streams.md): what travels is
 // bytes, whatever its docs or bounds say of the whole.
-func frameType(types *compile.Types, content ir.Content) ir.TypeRef {
+func frameType(types *compilerkit.TypeInterner, content ir.Content) ir.TypeRef {
 	if content.File != nil {
 		return types.PrimitiveRef(ir.PrimitiveBytes)
 	}
@@ -199,7 +199,7 @@ func streamingMode(request, response bool) ir.StreamingMode {
 // It names the disagreement rather than counting media types: contents that
 // agree keep their element, and one media type appearing on two responses is
 // not several media types.
-func unchosenElementDiag(serviceContext service.Ctx, pointer jsontext.Pointer, direction string) ir.Diagnostic {
+func unchosenElementDiag(serviceContext servicectx.Context, pointer jsontext.Pointer, direction string) ir.Diagnostic {
 	return serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,
 		"the %s streams more than one element type, so it is left unnamed rather than electing one", direction)
 }

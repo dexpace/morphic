@@ -18,7 +18,7 @@ import (
 func landingsAt(t *testing.T, table *reftable.ReferenceTargetTable) map[jsontext.Pointer]jsontext.Pointer {
 	t.Helper()
 	out := map[jsontext.Pointer]jsontext.Pointer{}
-	for _, landing := range table.Landings() {
+	for _, landing := range table.ExternalSchemaTargets() {
 		if landing.At.Doc == reftable.Source {
 			out[landing.At.Pointer] = landing.Site.Pointer
 			assert.True(t, landing.Reached, "%s is reached", landing.At.Pointer)
@@ -49,15 +49,15 @@ func TestTuples_AListOfItemsHoldsSchemas(t *testing.T) {
 	}, landingsAt(t, table))
 	for _, site := range []jsontext.Pointer{tuple + "/items/1", tuple + "/additionalItems"} {
 		referenceSite := entryAt(t, table, site)
-		assert.Equal(t, reftable.Resolved, referenceSite.Hop.Status, "%s: %s", site, referenceSite.Hop.Why())
+		assert.Equal(t, reftable.Resolved, referenceSite.Hop.Status, "%s: %s", site, referenceSite.Hop.FailureReason())
 	}
-	_, ok := table.ReferenceSiteAt(documentPointerAt("/components/schemas/U/additionalItems"))
+	_, ok := table.SchemaRefAt(documentPointerAt("/components/schemas/U/additionalItems"))
 	assert.False(t, ok, "beside one items schema additionalItems is no schema the table reads")
 
 	plain := bound(t, src, self)
 	assert.Empty(t, landingsAt(t, plain), "2020-12 reads no tuple in a list of items")
 	for _, site := range []jsontext.Pointer{tuple + "/items/1", tuple + "/additionalItems"} {
-		_, ok := plain.ReferenceSiteAt(documentPointerAt(site))
+		_, ok := plain.SchemaRefAt(documentPointerAt(site))
 		assert.False(t, ok, "%s is no schema 2020-12 reads", site)
 	}
 }
@@ -101,7 +101,7 @@ func TestDialectRule_AChainIntoAnotherDocumentReadsItsDialect(t *testing.T) {
 		ruleFor(withDocuments(map[string]string{"o.yaml": other}), d7))
 	doc := docNamed(t, table, "o.yaml")
 	referenceSite := entryAt(t, table, "/components/schemas/S")
-	require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
+	require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.FailureReason())
 	assert.Equal(t, reftable.DocumentPointer{Doc: doc, Pointer: "/definitions/A"}, referenceSite.Chain.End, "the chain ends where the draft reads it")
 
 	based := "{$schema: 'http://json-schema.org/draft-04/schema#', id: 'https://example.com/lib/',\n" +
@@ -109,7 +109,7 @@ func TestDialectRule_AChainIntoAnotherDocumentReadsItsDialect(t *testing.T) {
 	table = bound(t, head+"components:\n  schemas:\n    S: {$ref: 'o.yaml#/definitions/Sib'}\n",
 		draftRule(withDocuments(map[string]string{"o.yaml": based})))
 	referenceSite = entryAt(t, table, "/components/schemas/S")
-	require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
+	require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.FailureReason())
 	assert.Equal(t, reftable.DocumentPointer{Doc: docNamed(t, table, "o.yaml"), Pointer: "/definitions/A"}, referenceSite.Chain.End,
 		"draft 4's id at the root gives the $ref its base")
 }
@@ -130,16 +130,16 @@ func TestDialectRule_AFragmentIdentifierDeclaresByItsDialectsGrammar(t *testing.
 	table := bound(t, src("id", ""), draftRule(self))
 	for site, target := range map[jsontext.Pointer]jsontext.Pointer{"x": "/definitions/X", "y": "/definitions/Y"} {
 		referenceSite := entryAt(t, table, "/components/schemas/D/properties/"+site)
-		require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
+		require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.FailureReason())
 		assert.Equal(t, documentPointerAt("/components/schemas/D"+target), referenceSite.Hop.Target)
 	}
 	assert.Equal(t, reftable.BadPointer, entryAt(t, table, "/components/schemas/D/properties/n").Hop.Reason)
 	twice := entryAt(t, bound(t, src("id", ", Z: {id: '#1x'}"), draftRule(self)), "/components/schemas/D/properties/x")
-	assert.Equal(t, reftable.DuplicateAnchor, twice.Hop.Reason, twice.Hop.Why())
+	assert.Equal(t, reftable.DuplicateAnchor, twice.Hop.Reason, twice.Hop.FailureReason())
 
 	plain := reftable.DialectRule{Keyword: "$id", Fragments: true, PlainFragments: true, Definitions: true}
 	referenceSite := entryAt(t, bound(t, src("$id", ""), ruleFor(self, plain)), "/components/schemas/D/properties/x")
-	assert.Equal(t, reftable.BadPointer, referenceSite.Hop.Reason, "a plain name opens with a letter: %s", referenceSite.Hop.Why())
+	assert.Equal(t, reftable.BadPointer, referenceSite.Hop.Reason, "a plain name opens with a letter: %s", referenceSite.Hop.FailureReason())
 }
 
 // TestDialectRule_AnEmbedderIgnoringARefsSiblingsRootsNothingThere pins a
@@ -158,7 +158,7 @@ func TestDialectRule_AnEmbedderIgnoringARefsSiblingsRootsNothingThere(t *testing
 	held := entryAt(t, bound(t, src("$schema: 'http://json-schema.org/draft-04/schema#', "), draftRule(self)), "/components/schemas/R")
 	assert.NotEqual(t, reftable.Resolved, held.Hop.Status, "draft 4 ignores the $schema and the $id beside e's $ref")
 	referenceSite := entryAt(t, bound(t, src(""), draftRule(self)), "/components/schemas/R")
-	require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
+	require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.FailureReason())
 	assert.Equal(t, documentPointerAt("/components/schemas/T/properties/e"), referenceSite.Hop.Target)
 }
 
@@ -189,12 +189,12 @@ func TestDialectRule_AnIdentifierBesideARefNamesNothing(t *testing.T) {
 			rule.IgnoresRefFields = c.ignores
 			table := bound(t, src, ruleFor(self, rule))
 			referenceSite := entryAt(t, table, properties+"p")
-			require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
+			require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.FailureReason())
 			assert.Equal(t, documentPointerAt(c.p), referenceSite.Hop.Target, "the base p's $ref resolves against")
 			for site, target := range map[jsontext.Pointer]jsontext.Pointer{"g": properties + "f", "h": properties + "p"} {
 				referenceSite := entryAt(t, table, properties+site)
 				if !c.ignores {
-					require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, "%s: %s", site, referenceSite.Hop.Why())
+					require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, "%s: %s", site, referenceSite.Hop.FailureReason())
 					assert.Equal(t, documentPointerAt(target), referenceSite.Hop.Target, site)
 					continue
 				}
@@ -222,7 +222,7 @@ func TestDialectRule_ReadsWhatADialectSpellsOtherwise(t *testing.T) {
 		"/components/schemas/T/definitions/Foo/properties/c": "/components/schemas/T/definitions/Foo",
 	} {
 		referenceSite := entryAt(t, table, site)
-		require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, "%s: %s", site, referenceSite.Hop.Why())
+		require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, "%s: %s", site, referenceSite.Hop.FailureReason())
 		assert.Equal(t, documentPointerAt(want), referenceSite.Hop.Target, site)
 	}
 	base, known := table.Base(documentPointerAt("/components/schemas/T/definitions/Foo"))
@@ -233,7 +233,7 @@ func TestDialectRule_ReadsWhatADialectSpellsOtherwise(t *testing.T) {
 	for _, site := range []jsontext.Pointer{"/components/schemas/T/properties/a", "/components/schemas/T/properties/b"} {
 		assert.NotEqual(t, reftable.Resolved, entryAt(t, plain, site).Hop.Status, "%s reads as 2020-12 does", site)
 	}
-	_, ok := plain.ReferenceSiteAt(documentPointerAt("/components/schemas/T/definitions/Foo/properties/c"))
+	_, ok := plain.SchemaRefAt(documentPointerAt("/components/schemas/T/definitions/Foo/properties/c"))
 	assert.False(t, ok, "a definitions entry is no schema 2020-12 reads")
 }
 
@@ -261,7 +261,7 @@ func TestDialectRule_AValueNamingNoDialectChoosesNone(t *testing.T) {
 	table := bound(t, src, answer(true))
 	assert.Empty(t, table.Document(reftable.Source).Dialects, "the value roots no dialect")
 	referenceSite := entryAt(t, table, "/components/schemas/R")
-	require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
+	require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.FailureReason())
 	assert.Equal(t, documentPointerAt("/components/schemas/I"), referenceSite.Hop.Target)
 
 	named := bound(t, src, answer(false))
@@ -280,9 +280,9 @@ func TestDialectRule_AWalkStartsInTheDialectAboveIt(t *testing.T) {
 	table := bound(t, head+"components:\n  schemas:\n    S: {$ref: 'o.yaml#/definitions/A'}\n",
 		draftRule(withDocuments(map[string]string{"o.yaml": other})))
 	doc := docNamed(t, table, "o.yaml")
-	referenceSite, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: doc, Pointer: "/definitions/A/definitions/B"})
+	referenceSite, ok := table.SchemaRefAt(reftable.DocumentPointer{Doc: doc, Pointer: "/definitions/A/definitions/B"})
 	require.True(t, ok, "the nested entry is a schema of the draft 4 document")
-	assert.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
+	assert.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.FailureReason())
 }
 
 // TestDialectRule_ANestedSchemaNamesItsDialectAtAResourceRoot pins where a
@@ -308,12 +308,12 @@ func TestDialectRule_ANestedSchemaNamesItsDialectAtAResourceRoot(t *testing.T) {
 		"/components/schemas/A/properties/s": "/components/schemas/A/properties/f/definitions/Z",
 	} {
 		referenceSite := entryAt(t, table, site)
-		require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, "%s: %s", site, referenceSite.Hop.Why())
+		require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, "%s: %s", site, referenceSite.Hop.FailureReason())
 		assert.Equal(t, documentPointerAt(want), referenceSite.Hop.Target, "%s: an embedded resource reads draft 4 below its root", site)
 	}
 	assert.NotEqual(t, reftable.Resolved, entryAt(t, table, "/components/schemas/A/properties/u").Hop.Status,
 		"a fragment id roots no resource, so its $schema names nothing and 2020-12 reads no anchor in it")
-	_, ok := table.ReferenceSiteAt(documentPointerAt("/components/schemas/A/properties/p/definitions/X"))
+	_, ok := table.SchemaRefAt(documentPointerAt("/components/schemas/A/properties/p/definitions/X"))
 	assert.False(t, ok, "a schema rooting no resource holds no definitions")
 }
 
@@ -330,9 +330,9 @@ func TestDialectRule_AWalkEntersARootBelowWhereItStarts(t *testing.T) {
 		draftRule(withDocuments(map[string]string{"o.yaml": other})))
 	doc := docNamed(t, table, "o.yaml")
 	const x = "/$defs/A/properties/x"
-	referenceSite, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: doc, Pointer: x + "/definitions/Y"})
+	referenceSite, ok := table.SchemaRefAt(reftable.DocumentPointer{Doc: doc, Pointer: x + "/definitions/Y"})
 	require.True(t, ok, "the definitions entry is a schema of the draft 4 resource")
-	require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
+	require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.FailureReason())
 	assert.Equal(t, reftable.DocumentPointer{Doc: doc, Pointer: x + "/definitions/Z"}, referenceSite.Hop.Target)
 }
 
@@ -355,7 +355,7 @@ func TestDialectRule_ARootReadsItsOwnIdentifiersInItsDialect(t *testing.T) {
 		"/components/schemas/R/definitions/A/properties/p": "/components/schemas/B",
 	} {
 		referenceSite := entryAt(t, table, site)
-		require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, "%s: %s", site, referenceSite.Hop.Why())
+		require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, "%s: %s", site, referenceSite.Hop.FailureReason())
 		assert.Equal(t, documentPointerAt(want), referenceSite.Hop.Target, site)
 	}
 }
@@ -372,7 +372,7 @@ func TestDialectRule_AnAnchorTakesItsDialectsGrammar(t *testing.T) {
 		"    U: {properties: {a: {$ref: '#c:d'}}, $defs: {L: {$anchor: 'c:d'}}}\n"
 	table := bound(t, src, draftRule(self))
 	referenceSite := entryAt(t, table, "/components/schemas/T/properties/a")
-	require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
+	require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.FailureReason())
 	assert.Equal(t, documentPointerAt("/components/schemas/T/definitions/L"), referenceSite.Hop.Target)
 	assert.Equal(t, reftable.NoAnchor, entryAt(t, table, "/components/schemas/U/properties/a").Hop.Reason,
 		"2020-12 declares no anchor its grammar refuses, and a $ref naming one finds none")
@@ -390,9 +390,9 @@ func TestDialectRule_ADocumentOfSchemasReadsItsDraftAtItsRoot(t *testing.T) {
 		draftRule(withDocuments(map[string]string{"o.yaml": other})))
 	doc := docNamed(t, table, "o.yaml")
 	referenceSite := entryAt(t, table, "/components/schemas/S")
-	require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
+	require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.FailureReason())
 	assert.Equal(t, reftable.DocumentPointer{Doc: doc, Pointer: "/items/0"}, referenceSite.Hop.Target)
-	dep, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: doc, Pointer: "/dependencies/a"})
+	dep, ok := table.SchemaRefAt(reftable.DocumentPointer{Doc: doc, Pointer: "/dependencies/a"})
 	require.True(t, ok, "a schema in dependencies is one the table reads")
-	assert.Equal(t, reftable.Resolved, dep.Hop.Status, dep.Hop.Why())
+	assert.Equal(t, reftable.Resolved, dep.Hop.Status, dep.Hop.FailureReason())
 }

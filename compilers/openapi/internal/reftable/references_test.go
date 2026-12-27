@@ -73,9 +73,9 @@ x-m: {<<: [{o: {name: o, in: query}}, {q: {name: q, in: query}}]}
 
 // referenceAt returns the table's entry for the reference object of kind at
 // the source pointer site.
-func referenceAt(t *testing.T, table *reftable.ReferenceTargetTable, site jsontext.Pointer, kind reftable.RefKind) reftable.Reference {
+func referenceAt(t *testing.T, table *reftable.ReferenceTargetTable, site jsontext.Pointer, kind reftable.RefKind) reftable.ObjectRef {
 	t.Helper()
-	reference, ok := table.Reference(documentPointerAt(site), kind)
+	reference, ok := table.ObjectRef(documentPointerAt(site), kind)
 	require.True(t, ok, "a reference at %s", site)
 	return reference
 }
@@ -149,7 +149,7 @@ func TestBind_ReportsALoopOfReferenceObjectsAtItsLeastMember(t *testing.T) {
 	l1, l2 := documentPointerAt("/components/requestBodies/L1"), documentPointerAt("/components/requestBodies/L2")
 	assert.Equal(t, []reftable.Loop{{Members: []reftable.DocumentPointer{l1, l2}, Site: l1, Kind: reftable.RefRequestBody}}, loops)
 	for _, documentPointer := range []reftable.DocumentPointer{l1, l2} {
-		reference, ok := table.Reference(documentPointer, reftable.RefRequestBody)
+		reference, ok := table.ObjectRef(documentPointer, reftable.RefRequestBody)
 		require.True(t, ok)
 		assert.Equal(t, reftable.Chain{Status: reftable.Cyclic, PositionLiesOnReferenceCycle: true}, reference.Chain)
 	}
@@ -168,8 +168,8 @@ func TestBind_ReferenceObjectsAnswerAlikeInEitherOrder(t *testing.T) {
 	slices.Reverse(lines)
 	reversed := before + "  parameters:\n" + strings.Join(lines, "") + "  requestBodies:\n" + after
 	forward, backward := bound(t, objectsSpec, self), bound(t, reversed, self)
-	assert.Equal(t, forward.References(), backward.References())
-	assert.Equal(t, forward.ObjectLandings(), backward.ObjectLandings())
+	assert.Equal(t, forward.ObjectRefs(), backward.ObjectRefs())
+	assert.Equal(t, forward.ExternalObjectTargets(), backward.ExternalObjectTargets())
 	assert.Equal(t, forward.Loops(), backward.Loops())
 }
 
@@ -184,8 +184,8 @@ func TestBind_StopsReferenceObjectsAtItsBudget(t *testing.T) {
 	cfg := self
 	cfg.Limit = budget.AtMost(full.Steps())
 	require.False(t, bound(t, objectsSpec, cfg).Exhausted(), "the cost itself suffices")
-	want := map[reftable.DocumentPointer]reftable.Reference{}
-	for _, reference := range full.References() {
+	want := map[reftable.DocumentPointer]reftable.ObjectRef{}
+	for _, reference := range full.ObjectRefs() {
 		want[reference.Site] = reference
 	}
 	stopped := 0
@@ -193,8 +193,8 @@ func TestBind_StopsReferenceObjectsAtItsBudget(t *testing.T) {
 		cfg.Limit = budget.AtMost(limit)
 		cut := bound(t, objectsSpec, cfg)
 		require.True(t, cut.Exhausted(), "limit %d", limit)
-		assert.Equal(t, cut.References(), bound(t, objectsSpec, cfg).References(), "limit %d", limit)
-		for _, reference := range cut.References() {
+		assert.Equal(t, cut.ObjectRefs(), bound(t, objectsSpec, cfg).ObjectRefs(), "limit %d", limit)
+		for _, reference := range cut.ObjectRefs() {
 			if reference.Hop.Status == reftable.OverBudget || reference.Chain.Status == reftable.OverBudget {
 				stopped++
 				continue
@@ -250,13 +250,13 @@ func TestBind_PlacesEachObjectLandingAtTheLeastReferenceReachingIt(t *testing.T)
 	t.Parallel()
 	table := bound(t, head+"components:\n  parameters:\n    B: {$ref: '#/x-p/q'}\n    A: {$ref: '#/x-p/r'}\n"+
 		"x-p:\n  r: {$ref: '#/x-p/q'}\n  q: {name: q, in: query}\n", self)
-	reached := func(pointer, site jsontext.Pointer) reftable.ObjectLanding {
-		return reftable.ObjectLanding{At: documentPointerAt(pointer), Kind: reftable.RefParameter, Name: "spec.yaml", Site: documentPointerAt(site), Reached: true}
+	reached := func(pointer, site jsontext.Pointer) reftable.ExternalObjectTarget {
+		return reftable.ExternalObjectTarget{At: documentPointerAt(pointer), Kind: reftable.RefParameter, Name: "spec.yaml", Site: documentPointerAt(site), Reached: true}
 	}
-	assert.Equal(t, []reftable.ObjectLanding{
+	assert.Equal(t, []reftable.ExternalObjectTarget{
 		reached("/x-p/q", "/components/parameters/A"),
 		reached("/x-p/r", "/components/parameters/A"),
-	}, table.ObjectLandings())
+	}, table.ExternalObjectTargets())
 }
 
 // TestBind_AReferenceObjectWaitsForAHeldDocument pins reference objects whose
@@ -302,7 +302,7 @@ x-l:
   q: {name: q, in: query, schema: {type: string}}
 `, self)
 	var kinds []reftable.RefKind
-	for _, objectLanding := range table.ObjectLandings() {
+	for _, objectLanding := range table.ExternalObjectTargets() {
 		if objectLanding.At == documentPointerAt("/x-l/q") {
 			kinds = append(kinds, objectLanding.Kind)
 		}

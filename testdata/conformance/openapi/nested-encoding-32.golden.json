@@ -238,7 +238,7 @@
   "diagnostics": [
     {
       "severity": "warning",
-      "code": "openapi/validation/validation-mutually-exclusive-fields",
+      "code": "openapi/validation/mutually-exclusive-fields",
       "message": "Encoding Object fields \"encoding\", \"prefixEncoding\" are mutually exclusive in OpenAPI 3.2 (Encoding Object)",
       "provenance": {
         "source": 0,

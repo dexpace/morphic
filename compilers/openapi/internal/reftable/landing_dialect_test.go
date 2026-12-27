@@ -29,7 +29,7 @@ func TestDialectRule_ALandingNamingNoDialectRootsNone(t *testing.T) {
 		table := bound(t, src, cfg)
 		docID := docNamed(t, table, "o.yaml")
 		referenceSite := entryAt(t, table, "/components/schemas/S")
-		require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
+		require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.FailureReason())
 		return table.Document(docID).Dialects
 	}
 

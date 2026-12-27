@@ -12,7 +12,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // sniffProbe holds the two discriminating top-level keys. Which one is present
@@ -25,7 +25,7 @@ type sniffProbe struct {
 	OpenAPI string
 	Swagger string
 	// Cut reports a root mapping that merges through `<<` past
-	// nodeview.MergeDepthLimit without settling the answer, so a key the read
+	// yamltree.MergeDepthLimit without settling the answer, so a key the read
 	// did not reach may outrank what it found.
 	Cut bool
 }
@@ -113,7 +113,7 @@ func documentRoot(doc *yaml.Node) *yaml.Node {
 // the probe. Only the depth bound hides a key (View.Exhausted): a merge cycle,
 // which the compile refuses, closes having read every mapping on it.
 func probeFromMapping(root *yaml.Node) (sniffProbe, error) {
-	view := nodeview.New()
+	view := yamltree.New()
 	var probe sniffProbe
 	for _, pair := range view.MappingPairs(root) {
 		field := probe.fieldFor(pair.Key)
@@ -136,7 +136,7 @@ func probeFromMapping(root *yaml.Node) (sniffProbe, error) {
 // when that value is a version, and with `swagger` written too whatever it is.
 // A key root leaves to its merges may lie past the bound.
 func settledByOwnPairs(root *yaml.Node, probe sniffProbe) bool {
-	own := nodeview.WrittenChildren(root)
+	own := yamltree.WrittenChildren(root)
 	_, writesOpenAPI := own["openapi"]
 	_, writesSwagger := own["swagger"]
 	return writesOpenAPI && (isVersion(probe.OpenAPI) || writesSwagger)

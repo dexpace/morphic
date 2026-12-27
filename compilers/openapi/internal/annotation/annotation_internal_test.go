@@ -15,10 +15,11 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -31,7 +32,7 @@ func TestAnnotations_SiteOverridesReferent(t *testing.T) {
 	ref := &oas3.Schema{Description: new("SiteDesc")}
 	tgt := &oas3.Schema{Description: new("TargetDesc"), Deprecated: new(true)}
 
-	got, diagsReports := Read(SchemaPositionAnnotationSources{Kind: Reference, Node: standaloneSchema(ref), Referents: []*statement.Schema{standaloneSchema(tgt)}}, "/p", sourced(0))
+	got, diagsReports := Read(SchemaPositionAnnotationSources{Kind: Reference, Node: standaloneSchema(ref), Referents: []*schemaast.Schema{standaloneSchema(tgt)}}, "/p", sourced(0))
 	diags := diagsReports.Diagnostics()
 
 	assert.Empty(t, diags)
@@ -48,7 +49,7 @@ func TestAnnotations_DeclarationIgnoresAnyReferent(t *testing.T) {
 	node := &oas3.Schema{Description: new("OwnDesc")}
 	stray := &oas3.Schema{Title: new("StraySummary"), Deprecated: new(true)}
 
-	got, _ := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: standaloneSchema(node), Referents: []*statement.Schema{standaloneSchema(stray)}}, "/p", sourced(0))
+	got, _ := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: standaloneSchema(node), Referents: []*schemaast.Schema{standaloneSchema(stray)}}, "/p", sourced(0))
 
 	assert.Equal(t, "OwnDesc", got.Docs.Description)
 	assert.Empty(t, got.Docs.Summary, "a declaration inherits nothing, whatever it is handed")
@@ -61,14 +62,14 @@ func TestAnnotations_DeclarationIgnoresAnyReferent(t *testing.T) {
 func TestSchemaPositionAnnotationSources_ChainIsNearestFirst(t *testing.T) {
 	t.Parallel()
 	node, foldedEntry, referent := standaloneSchema(&oas3.Schema{}), standaloneSchema(&oas3.Schema{}), standaloneSchema(&oas3.Schema{})
-	st := SchemaPositionAnnotationSources{Kind: Reference, Node: node, FlattenedAllOfEntries: []FlattenedAllOfEntry{{Node: foldedEntry}}, Referents: []*statement.Schema{referent}}
-	assertSameSchemas(t, []*statement.Schema{node, foldedEntry, referent}, st.Chain())
+	st := SchemaPositionAnnotationSources{Kind: Reference, Node: node, FlattenedAllOfEntries: []FlattenedAllOfEntry{{Node: foldedEntry}}, Referents: []*schemaast.Schema{referent}}
+	assertSameSchemas(t, []*schemaast.Schema{node, foldedEntry, referent}, st.Chain())
 	st.Kind = Declaration
-	assertSameSchemas(t, []*statement.Schema{node, foldedEntry}, st.Chain())
+	assertSameSchemas(t, []*schemaast.Schema{node, foldedEntry}, st.Chain())
 }
 
 // assertSameSchemas asserts got holds the schemas of want, in order.
-func assertSameSchemas(t *testing.T, want, got []*statement.Schema) {
+func assertSameSchemas(t *testing.T, want, got []*schemaast.Schema) {
 	t.Helper()
 	require.Len(t, got, len(want))
 	for i := range want {
@@ -89,11 +90,11 @@ func TestAnnotations_RedactionFromTheSiteOrItsReferent(t *testing.T) {
 		want bool
 	}{
 		{"the site writes it", SchemaPositionAnnotationSources{Kind: Reference, Node: standaloneSchema(password)}, true},
-		{"the referent writes it", SchemaPositionAnnotationSources{Kind: Reference, Node: standaloneSchema(&oas3.Schema{}), Referents: []*statement.Schema{standaloneSchema(password)}}, true},
-		{"another format at the site", SchemaPositionAnnotationSources{Kind: Reference, Node: standaloneSchema(byteFormat), Referents: []*statement.Schema{standaloneSchema(password)}}, true},
-		{"a declaration's stray referent", SchemaPositionAnnotationSources{Kind: Declaration, Node: standaloneSchema(&oas3.Schema{}), Referents: []*statement.Schema{standaloneSchema(password)}}, false},
+		{"the referent writes it", SchemaPositionAnnotationSources{Kind: Reference, Node: standaloneSchema(&oas3.Schema{}), Referents: []*schemaast.Schema{standaloneSchema(password)}}, true},
+		{"another format at the site", SchemaPositionAnnotationSources{Kind: Reference, Node: standaloneSchema(byteFormat), Referents: []*schemaast.Schema{standaloneSchema(password)}}, true},
+		{"a declaration's stray referent", SchemaPositionAnnotationSources{Kind: Declaration, Node: standaloneSchema(&oas3.Schema{}), Referents: []*schemaast.Schema{standaloneSchema(password)}}, false},
 		{"another format alone", SchemaPositionAnnotationSources{Kind: Reference, Node: standaloneSchema(byteFormat)}, false},
-		{"neither", SchemaPositionAnnotationSources{Kind: Reference, Node: standaloneSchema(&oas3.Schema{}), Referents: []*statement.Schema{standaloneSchema(&oas3.Schema{})}}, false},
+		{"neither", SchemaPositionAnnotationSources{Kind: Reference, Node: standaloneSchema(&oas3.Schema{}), Referents: []*schemaast.Schema{standaloneSchema(&oas3.Schema{})}}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -146,7 +147,7 @@ func TestDialectAt_KeepsEachKeywordOutOfScope(t *testing.T) {
 	t.Parallel()
 	schema := schemaFromYAML(t, "$id: 'urn:example:a'\n$schema: 'https://example.com/dialect'\ntype: string\n")
 
-	got, diagsReports := dialectAt(standaloneSchema(schema), "/components/schemas/S", sourced(0), Dialect{})
+	got, diagsReports := dialectAt(standaloneSchema(schema), "/components/schemas/S", sourced(0), unmodeled.Dialect{})
 	diags := diagsReports.Diagnostics()
 
 	require.Len(t, got, 2, "one entry per keyword written")
@@ -168,7 +169,7 @@ func TestDialectAt_SaysWhatEachKeywordIsReadFor(t *testing.T) {
 	t.Parallel()
 	schema := schemaFromYAML(t, "$id: 'urn:example:a'\n$schema: 'https://example.com/dialect'\n"+
 		"$vocabulary: {'https://example.com/v': true}\ntype: string\n")
-	_, diagsReports := dialectAt(standaloneSchema(schema), "/components/schemas/S", sourced(0), Dialect{})
+	_, diagsReports := dialectAt(standaloneSchema(schema), "/components/schemas/S", sourced(0), unmodeled.Dialect{})
 	diags := diagsReports.Diagnostics()
 	require.Len(t, diags, 3)
 	said := map[jsontext.Pointer]string{}
@@ -189,7 +190,7 @@ func TestDialectAt_SaysWhatEachKeywordIsReadFor(t *testing.T) {
 func TestDialectAt_ReadsTheIdentifierTheDialectSpells(t *testing.T) {
 	t.Parallel()
 	schema := schemaFromYAML(t, "id: 'urn:example:a'\n$id: 'urn:example:b'\ntype: string\n")
-	saidOf := func(dialect Dialect) (ir.Unmodeled, map[jsontext.Pointer]string) {
+	saidOf := func(dialect unmodeled.Dialect) (ir.Unmodeled, map[jsontext.Pointer]string) {
 		got, diagsReports := dialectAt(standaloneSchema(schema), "/components/schemas/S", sourced(0), dialect)
 		diags := diagsReports.Diagnostics()
 		said := map[jsontext.Pointer]string{}
@@ -198,16 +199,16 @@ func TestDialectAt_ReadsTheIdentifierTheDialectSpells(t *testing.T) {
 		}
 		return got, said
 	}
-	got, said := saidOf(Dialect{Identifier: "id"})
+	got, said := saidOf(unmodeled.Dialect{Identifier: "id"})
 	for _, keyword := range []string{"id", "$id"} {
 		assert.Equal(t, ir.ReasonOutOfScope, got["openapi:"+keyword].Reason, keyword)
 	}
 	assert.Contains(t, said["/components/schemas/S/id"], "is read only for reference resolution")
 	assert.Contains(t, said["/components/schemas/S/$id"], "is read for nothing")
-	_, said = saidOf(Dialect{Identifier: "id", IdentifierIgnored: true})
+	_, said = saidOf(unmodeled.Dialect{Identifier: "id", IdentifierIgnored: true})
 	assert.Contains(t, said["/components/schemas/S/id"], "is read for nothing, as this schema's dialect ignores")
 	assert.Contains(t, said["/components/schemas/S/$id"], "spells an identifier id")
-	plain, _ := dialectAt(standaloneSchema(schema), "/components/schemas/S", sourced(0), Dialect{})
+	plain, _ := dialectAt(standaloneSchema(schema), "/components/schemas/S", sourced(0), unmodeled.Dialect{})
 	assert.NotContains(t, plain, "openapi:id", "where `$id` is the identifier, `id` is an unknown keyword's to keep")
 }
 
@@ -219,7 +220,7 @@ func TestDialectAt_AttributesTheKeywordRatherThanTheSchema(t *testing.T) {
 	t.Parallel()
 	schema := schemaFromYAML(t, "$id: 'urn:example:a'\ntype: string\n")
 
-	got, diagsReports := dialectAt(standaloneSchema(schema), "/components/schemas/S", overlaid("/components/schemas/S/$id"), Dialect{})
+	got, diagsReports := dialectAt(standaloneSchema(schema), "/components/schemas/S", overlaid("/components/schemas/S/$id"), unmodeled.Dialect{})
 	diags := diagsReports.Diagnostics()
 
 	entry, ok := got["openapi:$id"]
@@ -236,10 +237,10 @@ func TestDialectAt_AttributesTheKeywordRatherThanTheSchema(t *testing.T) {
 // readers read off are present. A schema built in Go carries none, which
 // TestValidationOnlyAt_NeedsTheRawNode covers separately.
 // pastMergeBound writes body as a flow mapping merged in through a chain of
-// `<<` one level deeper than nodeview.MergeDepthLimit, which the parser reads
+// `<<` one level deeper than yamltree.MergeDepthLimit, which the parser reads
 // and the compiler's view does not reach.
 func pastMergeBound(body string) string {
-	return openapitest.NestedMerges(nodeview.MergeDepthLimit+1, body)
+	return openapitest.NestedMerges(yamltree.MergeDepthLimit+1, body)
 }
 
 func schemaFromYAML(t *testing.T, body string) *oas3.Schema {
@@ -301,7 +302,7 @@ func TestRead_NodeTypeWithNoXMLObjectHasNothingToFill(t *testing.T) {
 // kept verbatim under the xml object's scope with a warning, an attribute flag
 // the nodeType contradicts is kept the same way rather than placed beside it, a
 // nodeType merged in through `<<` is read as one written there is, and one
-// merged in from past nodeview.MergeDepthLimit keeps the census's report.
+// merged in from past yamltree.MergeDepthLimit keeps the census's report.
 func TestRead_NodeTypeOnlyADefinedValueIsPlaced(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -401,7 +402,7 @@ func TestAt_ClassifiesEveryPositionShape(t *testing.T) {
 			t.Parallel()
 			got := At(standalone(openapitest.SchemaFromYAML(t.Context(), t, tc.body)))
 			assert.Equal(t, tc.wantKind, got.Kind)
-			assert.Equal(t, tc.wantNode, statement.Parsed(got.Node) != nil, "Node presence")
+			assert.Equal(t, tc.wantNode, schemaast.Parsed(got.Node) != nil, "Node presence")
 			assert.Nil(t, got.Referents, "At fills no referent")
 		})
 	}
@@ -410,7 +411,7 @@ func TestAt_ClassifiesEveryPositionShape(t *testing.T) {
 		t.Parallel()
 		got := At(nil)
 		assert.Equal(t, Declaration, got.Kind)
-		assert.Nil(t, statement.Parsed(got.Node))
+		assert.Nil(t, schemaast.Parsed(got.Node))
 		assert.Nil(t, got.Referents)
 		set, diagsReports := Read(got, "/p", sourced(0))
 		diags := diagsReports.Diagnostics()
@@ -429,8 +430,8 @@ func TestAt_ReferenceSiteKeepsTheBodyWrittenBesideTheRef(t *testing.T) {
 	got := At(standalone(openapitest.SchemaFromYAML(t.Context(), t, "{$ref: '#/$defs/Target', description: fromSite}\n")))
 
 	require.Equal(t, Declaration, got.Kind)
-	require.NotNil(t, statement.Parsed(got.Node), "the body written beside the $ref is the site's own")
-	assert.Equal(t, "fromSite", statement.Parsed(got.Node).GetDescription())
+	require.NotNil(t, schemaast.Parsed(got.Node), "the body written beside the $ref is the site's own")
+	assert.Equal(t, "fromSite", schemaast.Parsed(got.Node).GetDescription())
 	assert.Nil(t, got.Referents, "and the schema the $ref names is not read here")
 }
 
@@ -480,7 +481,7 @@ func TestEffectiveVisibility_MapsTheFlagsToLifecycles(t *testing.T) {
 			if tc.tgt != "" {
 				tgt = schemaFromYAML(t, tc.tgt)
 			}
-			got, disjoint := EffectiveVisibility([]*statement.Schema{standaloneSchema(ref), standaloneSchema(tgt)})
+			got, disjoint := EffectiveVisibility([]*schemaast.Schema{standaloneSchema(ref), standaloneSchema(tgt)})
 			assert.Equal(t, tc.want, got)
 			assert.Equal(t, tc.wantDisjoint, disjoint, "whether the flags left no lifecycle at all")
 		})
@@ -516,7 +517,7 @@ func TestEffectiveDeprecated_AnySchemaDeprecates(t *testing.T) {
 			if tc.tgt != "" {
 				tgt = schemaFromYAML(t, tc.tgt)
 			}
-			assert.Equal(t, tc.want, EffectiveDeprecated([]*statement.Schema{standaloneSchema(ref), standaloneSchema(tgt)}))
+			assert.Equal(t, tc.want, EffectiveDeprecated([]*schemaast.Schema{standaloneSchema(ref), standaloneSchema(tgt)}))
 		})
 	}
 }
@@ -558,7 +559,7 @@ func TestFillCarrierDocs_MergesFieldByField(t *testing.T) {
 	t.Parallel()
 	var docs ir.Docs
 
-	FillCarrierDocs(&docs, []*statement.Schema{
+	FillCarrierDocs(&docs, []*schemaast.Schema{
 		standaloneSchema(schemaFromYAML(t, "description: fromSite\n")),
 		standaloneSchema(schemaFromYAML(t, "title: fromTarget\ndescription: fromTarget\n")),
 	})
@@ -658,13 +659,13 @@ func TestAppendExample_UnconvertibleValueIsReported(t *testing.T) {
 
 // sourced places every position in the one source at index: a compile with no
 // overlay.
-func sourced(index int) provenance.Doc { return provenance.Doc{Source: index} }
+func sourced(index int) provenance.DocLocator { return provenance.DocLocator{Source: index} }
 
 // overlaid places a compile where an overlay at source 1 touched exactly
 // pointers, as an applied overlay's attribution does, and every other position
 // in source 0, the base document.
-func overlaid(pointers ...jsontext.Pointer) provenance.Doc {
-	touched := provenance.NewPositions()
+func overlaid(pointers ...jsontext.Pointer) provenance.DocLocator {
+	touched := provenance.NewOverlayTrie()
 	for _, pointer := range pointers {
 		at := touched.Root()
 		for token := range pointer.Tokens() {
@@ -672,26 +673,26 @@ func overlaid(pointers ...jsontext.Pointer) provenance.Doc {
 		}
 		at.Write()
 	}
-	return provenance.Doc{Overlay: provenance.Attributed(1, touched)}
+	return provenance.DocLocator{Overlay: provenance.Attributed(1, touched)}
 }
 
 // standalone returns the statement of js read alone, by a table of its own
 // that knows no bindings and reads no rows: for a test handing a schema it
-// decoded to a reader that takes a statement.
-func standalone(js *oas3.JSONSchema[oas3.Referenceable]) *statement.Statement {
-	return statement.NewTable(statement.Source{}).Of(js)
+// decoded to a reader that takes a schemaast.
+func standalone(js *oas3.JSONSchema[oas3.Referenceable]) *schemaast.NormalizedSchema {
+	return schemaast.NewSchemaCache(schemaast.Source{}).Of(js)
 }
 
 // standaloneSchema is standalone for a schema object decoded alone, nil for a
 // nil s.
-func standaloneSchema(schema *oas3.Schema) *statement.Schema {
+func standaloneSchema(schema *oas3.Schema) *schemaast.Schema {
 	if schema == nil {
 		return nil
 	}
 	return standalone(oas3.NewJSONSchemaFromSchema[oas3.Referenceable](schema)).Schema
 }
 
-// TestReadKeeps_AsksWhatReadKeepsOfTheSchemaAlone pins ReadKeeps to each kind
+// TestReadKeeps_AsksWhatReadKeepsOfTheSchemaAlone pins HasUnmodeledKeywords to each kind
 // of thing Read keeps of a schema written at a declaration, and to false for
 // one writing only what Read reads none of.
 func TestReadKeeps_AsksWhatReadKeepsOfTheSchemaAlone(t *testing.T) {
@@ -713,7 +714,33 @@ func TestReadKeeps_AsksWhatReadKeepsOfTheSchemaAlone(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, ReadKeeps(standaloneSchema(schemaFromYAML(t, tc.body)), Dialect{}))
+			assert.Equal(t, tc.want, HasUnmodeledKeywords(standaloneSchema(schemaFromYAML(t, tc.body)), unmodeled.Dialect{}))
 		})
 	}
+}
+
+// TestRead_AFlattenedEntryReadsAsAConjunctOfItsOwn holds what Read takes of an
+// inline entry flattened into the position: its validation-only keywords kept
+// apart as its own conjunct at its pointer, its xml and examples where the
+// position writes none, and what it could not keep among the position's.
+func TestRead_AFlattenedEntryReadsAsAConjunctOfItsOwn(t *testing.T) {
+	t.Parallel()
+	node := standaloneSchema(schemaFromYAML(t, "description: D\n"))
+	entry := standaloneSchema(schemaFromYAML(t, "xml: {name: Q}\nexample: 3\nnot: {type: string}\nif: {const: .nan}\nthen: {minLength: 1}\n"))
+	got, diagsReports := Read(SchemaPositionAnnotationSources{
+		Kind: Declaration, Node: node,
+		FlattenedAllOfEntries: []FlattenedAllOfEntry{{Node: entry, At: "/components/schemas/S/allOf/0"}},
+	}, "/components/schemas/S", sourced(0))
+	diags := diagsReports.Diagnostics()
+
+	assert.Equal(t, "D", got.Docs.Description)
+	require.NotNil(t, got.XML, "the entry's xml where the position writes none")
+	assert.Equal(t, "Q", got.XML.Name)
+	assert.Len(t, got.Examples, 1, "the entry's example where the position writes none")
+	require.Len(t, got.FlattenedEntries, 1)
+	assert.Equal(t, jsontext.Pointer("/components/schemas/S/allOf/0"), got.FlattenedEntries[0].At)
+	assert.Contains(t, got.FlattenedEntries[0].Unmodeled, "openapi:not", "the entry keeps its own")
+	assert.NotContains(t, got.Unmodeled, "openapi:not", "apart from what the position keeps")
+	assert.NotEmpty(t, got.Unkept, "what the entry could not keep is held with the position's")
+	assert.Empty(t, diags)
 }

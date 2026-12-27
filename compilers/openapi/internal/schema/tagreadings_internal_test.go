@@ -16,8 +16,8 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx/servicectxtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -25,7 +25,7 @@ import (
 // test shares what another read.
 func newTagSetMemo(t *testing.T) *tagSetMemo {
 	t.Helper()
-	return tagSetMemoOf(servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx)
+	return tagSetMemoOf(servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{}).Context)
 }
 
 // flatMember returns the member of flat whose wire name is property.
@@ -462,10 +462,10 @@ func valueAllocs(t *testing.T, width int, set func(ir.TypeID, []ir.EnumMember) i
 // while another run's starts empty.
 func TestTagSetMemoOf_SharesOneStorePerRun(t *testing.T) {
 	t.Parallel()
-	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	first, again := tagSetMemoOf(serviceContext.Ctx), tagSetMemoOf(serviceContext.Ctx)
+	serviceContext := servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{})
+	first, again := tagSetMemoOf(serviceContext.Context), tagSetMemoOf(serviceContext.Context)
 	assert.Same(t, first, again)
-	assert.NotSame(t, tagSetMemoOf(serviceContext.Ctx), tagSetMemoOf(servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx))
+	assert.NotSame(t, tagSetMemoOf(serviceContext.Context), tagSetMemoOf(servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{}).Context))
 }
 
 // TestModelFields_ReportsAFoldFollowingAStoredReading pins the order the tag

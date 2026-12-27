@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/compilers/openapi/internal/runtimeexpr"
 	"github.com/dexpace/morphic/ir"
@@ -26,7 +26,7 @@ const (
 // resolved is what one source of a pagination target names on an operation:
 // the value, the nodes whose keys named it, where that is written, and whether
 // the source's key is written where it is read, whatever it states
-// (promotion.PageStatement.Written).
+// (promotion.PaginationExtension.Written).
 type resolved[T any] struct {
 	value   T
 	read    []*ir.Provenance
@@ -75,7 +75,7 @@ func (pg *pager) input(operation *ir.Operation, target promotion.ExtensionTarget
 		if len(src.Values) > 0 {
 			return pg.markedInput(operation, target, src)
 		}
-		st, diags := promotion.PageStatementOf(pg.p, target, src, operation.Unmodeled, pg.root)
+		st, diags := promotion.PaginationExtensionOf(pg.p, target, src, operation.Unmodeled, pg.root)
 		result := resolved[*ir.InputPath]{at: st.At, stated: st.Stated, written: st.Written,
 			read: []*ir.Provenance{&operation.Provenance}}
 		if !st.Stated {
@@ -94,7 +94,7 @@ func (pg *pager) output(operation *ir.Operation, target promotion.ExtensionTarge
 		if len(src.Values) > 0 {
 			return pg.markedOutput(operation, target, src)
 		}
-		st, diags := promotion.PageStatementOf(pg.p, target, src, operation.Unmodeled, pg.root)
+		st, diags := promotion.PaginationExtensionOf(pg.p, target, src, operation.Unmodeled, pg.root)
 		result := resolved[*ir.PropertyPath]{at: st.At, stated: st.Stated, written: st.Written,
 			read: []*ir.Provenance{&operation.Provenance}}
 		if !st.Stated {
@@ -172,13 +172,13 @@ func (pg *pager) bodyOutput(operation *ir.Operation, tokens []string) (*ir.Prope
 // must declare once: what an extension's expression reads, and what the
 // inference reads a next cursor from (headerCursor). compiledDocumentView is
 // the document.
-func headerOutput(compiledDocumentView *compileddoc.CompiledDocumentView, operation *ir.Operation, name string) (*ir.PropertyPath, string) {
+func headerOutput(compiledDocumentView *irindex.Index, operation *ir.Operation, name string) (*ir.PropertyPath, string) {
 	if len(operation.Responses) == 0 {
 		return nil, "reads response header " + strconv.Quote(name) + ", and the operation declares no success response"
 	}
 	var out *ir.PropertyPath
 	for i := range operation.Responses {
-		found := compiledDocumentView.Header(compileddoc.ResponseKey{Operation: operation.ID, List: compileddoc.ListResponses, Index: i}, operation.Responses[i].Headers, name)
+		found := compiledDocumentView.Header(irindex.ResponseKey{Operation: operation.ID, List: irindex.ListResponses, Index: i}, operation.Responses[i].Headers, name)
 		switch {
 		case len(found) != 1:
 			return nil, "reads response header " + strconv.Quote(name) + ", which a success response does not declare once"

@@ -10,7 +10,7 @@ import (
 
 	soa "github.com/speakeasy-api/openapi/openapi"
 
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/auth"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
@@ -18,7 +18,8 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/compilers/openapi/internal/servers"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -33,9 +34,9 @@ import (
 // both loops between path items and returns the groups filled so far; the
 // compiler's run sees ctx.Err() at the phase boundary after this and refuses,
 // rather than assembling a Document from them.
-func LowerService(ctx context.Context, serviceContext service.Ctx, types *compile.Types, declared map[ir.AuthID]ir.AuthScheme) (Lowered, []ir.Diagnostic) {
+func LowerService(ctx context.Context, serviceContext servicectx.Context, types *compilerkit.TypeInterner, declared map[ir.AuthID]ir.AuthScheme) (ServiceResult, []ir.Diagnostic) {
 	reg := servers.NewRegistry()
-	schemes := auth.RegistryOf(serviceContext, declared)
+	schemes := auth.NewRegistry(serviceContext, declared)
 	svc := ir.Service{
 		ID:         ids.Service(serviceContext.SrcIndex),
 		Provenance: serviceContext.Place().At(""),
@@ -47,7 +48,7 @@ func LowerService(ctx context.Context, serviceContext service.Ctx, types *compil
 	}
 	svcAuth, diags := schemes.Requirements(serviceContext, serviceContext.Doc.GetSecurity(), "")
 	svc.Auth = svcAuth
-	svcServers, serverDiags := reg.Root(serviceContext)
+	svcServers, serverDiags := reg.LowerRootServers(serviceContext)
 	svc.Servers = svcServers
 	diags = append(diags, serverDiags...)
 	// The Paths Object admits x-* of its own, distinct from any path item's, and
@@ -55,12 +56,12 @@ func LowerService(ctx context.Context, serviceContext service.Ctx, types *compil
 	// nearest node holding an Unmodeled map, so they are kept there under the
 	// keyword they were written at.
 	pathsExt, pathsDiags := annotation.ExtensionsUnder(serviceContext.Doc.GetPaths().GetExtensions(), serviceContext.Place(), jsonpointer.Append("", "paths"), "paths")
-	svc.Unmodeled = annotation.MergeUnmodeled(svc.Unmodeled, pathsExt)
+	svc.Unmodeled = unmodeled.MergeUnmodeled(svc.Unmodeled, pathsExt)
 	diags = append(diags, pathsDiags...)
 	groups := newServiceGroups(serviceContext.Doc.GetTags())
 	loweringState := operationLoweringState{
 		types: types, uses: newOperationIDUses(), servers: reg, schemes: schemes,
-		kept: newKeptOnce(), links: &Links{},
+		kept: newKeptOnce(), links: &PendingLinks{},
 	}
 	diags = append(diags, lowerPaths(ctx, serviceContext, loweringState, groups, &svc)...)
 	diags = append(diags, lowerWebhooks(ctx, serviceContext, loweringState, groups, &svc)...)
@@ -72,27 +73,27 @@ func LowerService(ctx context.Context, serviceContext service.Ctx, types *compil
 	tagDefs, tagDiags := lowerTagDefs(serviceContext)
 	diags = append(diags, tagDiags...)
 	diags = append(diags, tagGroups(serviceContext.Promoter(), svc.Groups, tagDefs)...)
-	return Lowered{
-		Service: svc,
-		TagDefs: tagDefs,
-		Servers: reg.Servers(),
-		Auth:    schemes.Schemes(),
-		Kept:    loweringState.kept.entries,
-		Links:   *loweringState.links,
+	return ServiceResult{
+		Service:   svc,
+		TagDefs:   tagDefs,
+		Servers:   reg.Servers(),
+		Auth:      schemes.Schemes(),
+		Unmodeled: loweringState.kept.entries,
+		Links:     *loweringState.links,
 	}, diags
 }
 
-// Lowered is what LowerService builds from one document. Each field is the
+// ServiceResult is what LowerService builds from one document. Each field is the
 // Document field of its name, bar Service, the one entry of Services, Kept,
 // entries for the Document's Unmodeled, and Links, which Links.Resolve lowers
 // onto Service once the type registry is whole.
-type Lowered struct {
-	Service ir.Service
-	TagDefs []ir.TagDef
-	Servers map[ir.ServerID]ir.Server
-	Auth    map[ir.AuthID]ir.AuthScheme
-	Kept    ir.Unmodeled
-	Links   Links
+type ServiceResult struct {
+	Service   ir.Service
+	TagDefs   []ir.TagDef
+	Servers   map[ir.ServerID]ir.Server
+	Auth      map[ir.AuthID]ir.AuthScheme
+	Unmodeled ir.Unmodeled
+	Links     PendingLinks
 }
 
 // operationLoweringState is what lowering a service's operations accumulates
@@ -103,12 +104,12 @@ type Lowered struct {
 // and the links resolved once the service is whole. One is built per service
 // and handed down by value, since each field is the shared accumulator itself.
 type operationLoweringState struct {
-	types   *compile.Types
+	types   *compilerkit.TypeInterner
 	uses    *operationIDUses
 	servers *servers.Registry
 	schemes *auth.Registry
 	kept    *keptOnce
-	links   *Links
+	links   *PendingLinks
 }
 
 // operationPointers pairs the two pointers every operation lowering needs.
@@ -148,7 +149,7 @@ type operationContext struct {
 	// path's or a webhook's, one more for each callback below one.
 	nesting int
 	// groups is what a path's route files each operation it mounts in, which
-	// decides the operation's grouping marker, inferred; nil on a route filing
+	// decides the operation's grouping marker, inferred; nil on a route groupAssignment
 	// none, whose inferred is the route's own.
 	groups   *serviceGroups
 	inferred ir.Inferred
@@ -170,7 +171,7 @@ func (o operationContext) keyFields() (uriTemplate, webhookName string) {
 // binding. It returns the operation and any callback operations that must be
 // registered alongside it in the same group (docs/ir/operations.md,
 // docs/ir/http-binding.md).
-func lowerOperation(serviceContext service.Ctx, loweringState operationLoweringState, src *soa.Operation, operationCtx operationContext) (ir.Operation, []ir.Operation, []ir.Diagnostic) {
+func lowerOperation(serviceContext servicectx.Context, loweringState operationLoweringState, src *soa.Operation, operationCtx operationContext) (ir.Operation, []ir.Operation, []ir.Diagnostic) {
 	mount, decl := operationCtx.ptrs.mount, operationCtx.ptrs.decl
 	// Built through the context so the source index is spelled in one place. Its
 	// heuristic marker is filled in below, once every lowering that can add one
@@ -220,13 +221,13 @@ func lowerOperation(serviceContext service.Ctx, loweringState operationLoweringS
 	operation.Provenance.Inferred = ir.JoinInferred(operation.Provenance.Inferred, operationCtx.inferred, streaming)
 	callbacks, extra, cbExt, cbDiags := operationCallbacks(serviceContext, loweringState, src, operationCtx)
 	hb.Callbacks = callbacks
-	hb.Unmodeled = annotation.MergeUnmodeled(hb.Unmodeled, cbExt)
+	hb.Unmodeled = unmodeled.MergeUnmodeled(hb.Unmodeled, cbExt)
 	diags = append(diags, cbDiags...)
 	operation.Bindings = ir.OperationBindings{HTTP: []ir.HTTPBinding{hb}}
 	diags = append(diags, applyOperationAnnotations(serviceContext, &operation, src, decl)...)
 	// mountPathItem names the path item's servers only where these name none,
 	// since an operation's own override them.
-	own, serverDiags := loweringState.servers.Declared(serviceContext, src.GetServers(), decl)
+	own, serverDiags := loweringState.servers.LowerServers(serviceContext, src.GetServers(), decl)
 	operation.Servers = own
 	diags = append(diags, serverDiags...)
 	loweringState.uses.add(src, operationCtx.ptrs)
@@ -237,8 +238,8 @@ func lowerOperation(serviceContext service.Ctx, loweringState operationLoweringS
 // writes, each kept once, at its first occurrence, beside a warning at each
 // repeat: a tag names a group the operation is a member of, which it joins once
 // however often the list names it. Tags compare as the text written.
-func operationTags(serviceContext service.Ctx, written []string, decl jsontext.Pointer) ([]string, []ir.Diagnostic) {
-	tags, repeats := service.FirstOccurrences(written)
+func operationTags(serviceContext servicectx.Context, written []string, decl jsontext.Pointer) ([]string, []ir.Diagnostic) {
+	tags, repeats := servicectx.DeduplicateStrings(written)
 	diags := make([]ir.Diagnostic, 0, len(repeats))
 	for _, repeat := range repeats {
 		diags = append(diags, serviceContext.DiagAt(ir.SeverityWarning, diag.RepeatedEntry, jsonpointer.Append(decl, "tags", strconv.Itoa(repeat.At)),
@@ -255,7 +256,7 @@ func operationTags(serviceContext service.Ctx, written []string, decl jsontext.P
 // The Responses Object contributes extensions but no census: its keys are the
 // status codes the document chooses, so an undeclared key there reads as one
 // more response.
-func applyOperationAnnotations(serviceContext service.Ctx, operation *ir.Operation, src *soa.Operation, decl jsontext.Pointer) []ir.Diagnostic {
+func applyOperationAnnotations(serviceContext servicectx.Context, operation *ir.Operation, src *soa.Operation, decl jsontext.Pointer) []ir.Diagnostic {
 	docsPtr := jsonpointer.Append(decl, "externalDocs")
 	ext, diags := annotation.ExtensionsAt(serviceContext.Place(),
 		annotation.ExtensionSite{Owner: decl, Ext: src.GetExtensions()},
@@ -264,9 +265,9 @@ func applyOperationAnnotations(serviceContext service.Ctx, operation *ir.Operati
 		annotation.ExtensionSite{Scope: "responses", Owner: jsonpointer.Append(decl, "responses"),
 			Ext: src.GetResponses().GetExtensions()},
 	)
-	operation.Unmodeled = annotation.MergeUnmodeled(operation.Unmodeled, ext)
-	diags = append(diags, annotation.UnknownKeysIn(&operation.Unmodeled, src, serviceContext.Place(), decl)...)
-	return append(diags, annotation.UnknownKeysUnder(&operation.Unmodeled,
+	operation.Unmodeled = unmodeled.MergeUnmodeled(operation.Unmodeled, ext)
+	diags = append(diags, unmodeled.UnknownKeysIn(&operation.Unmodeled, src, serviceContext.Place(), decl)...)
+	return append(diags, unmodeled.UnknownKeysUnder(&operation.Unmodeled,
 		src.GetExternalDocs(), serviceContext.Place(), docsPtr, "externalDocs")...)
 }
 
@@ -277,7 +278,7 @@ func operationName(src *soa.Operation, method, key string) ir.Naming {
 	if id := src.GetOperationID(); id != "" {
 		return ir.NamingFor(id)
 	}
-	return compile.NamingHint(method + " " + key)
+	return compilerkit.NamingHint(method + " " + key)
 }
 
 // fillOperationDocs maps an operation's summary, description, and externalDocs
@@ -296,7 +297,7 @@ func fillOperationDocs(docs *ir.Docs, src *soa.Operation) {
 // tier operation states, else its path item's
 // (docs/compilers/openapi.md#extension-promotion).
 func promoteOperation(promoter promotion.Promoter, operation *ir.Operation) []ir.Diagnostic {
-	own := promotion.Carried(promoter, operation.Unmodeled, pathItemScope)
+	own := promotion.ScopedExtensions(promoter, operation.Unmodeled, pathItemScope)
 	diags := promoter.Deprecation(own, promoter.WithOwnCarriedState(promotion.Referent{}, operation.Unmodeled, pathItemScope), &operation.Deprecation,
 		&operation.Provenance)
 	diags = append(diags, promotion.Stability(promoter, own, &operation.Stability, &operation.Provenance)...)

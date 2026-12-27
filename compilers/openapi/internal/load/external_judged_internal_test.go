@@ -41,7 +41,7 @@ func (r *scriptedReader) asked(location string) []compilers.AddressSpace {
 	var out []compilers.AddressSpace
 	for _, req := range r.reqs {
 		if req.Location == location {
-			out = append(out, req.Reach)
+			out = append(out, req.MaxAddressSpace)
 		}
 	}
 	return out
@@ -66,16 +66,16 @@ const (
 // that reach, refuses the reference, though the read itself succeeded.
 func TestExternal_AStatedBoundPastTheReachRefusesTheReference(t *testing.T) {
 	t.Parallel()
-	scriptedReaderValue := &scriptedReader{answer: func(req compilers.DocumentRequest) (compilers.DocumentRead, error) {
+	docReader := &scriptedReader{answer: func(req compilers.DocumentRequest) (compilers.DocumentRead, error) {
 		switch {
-		case req.Location == judgedA && req.Reach != compilers.SpaceUnstated:
-			return compilers.DocumentRead{Data: []byte("X: {type: string}\n"), Space: compilers.SpacePublic, Bound: compilers.SpacePrivate}, nil
+		case req.Location == judgedA && req.MaxAddressSpace != compilers.AddressSpaceUnspecified:
+			return compilers.DocumentRead{Data: []byte("X: {type: string}\n"), AddressSpace: compilers.AddressSpacePublic, MaxDialedSpace: compilers.AddressSpacePrivate}, nil
 		case req.Location == judgedA:
 			return compilers.DocumentRead{Data: []byte("X: {type: string}\n")}, nil
 		}
-		return compilers.DocumentRead{Data: []byte("Y: {type: string}\n"), Space: compilers.SpacePublic, Bound: compilers.SpacePublic}, nil
+		return compilers.DocumentRead{Data: []byte("Y: {type: string}\n"), AddressSpace: compilers.AddressSpacePublic, MaxDialedSpace: compilers.AddressSpacePublic}, nil
 	}}
-	external := externalWithin(scriptedReaderValue, "spec.yaml", budget.Unbounded())
+	external := externalWithin(docReader, "spec.yaml", budget.Unbounded())
 	_, err := external.document(t.Context(), judgedA, "spec.yaml")
 	require.NoError(t, err, "the source reads it as far as it likes")
 	_, err = external.document(t.Context(), judgedB, "spec.yaml")
@@ -84,7 +84,7 @@ func TestExternal_AStatedBoundPastTheReachRefusesTheReference(t *testing.T) {
 	_, err = external.document(t.Context(), judgedA, judgedB)
 
 	barredWith(t, err, "it is at a private address, which a reference in a document read from a public one does not reach")
-	assert.Equal(t, []compilers.AddressSpace{compilers.SpaceUnstated, compilers.SpacePublic}, scriptedReaderValue.asked(judgedA),
+	assert.Equal(t, []compilers.AddressSpace{compilers.AddressSpaceUnspecified, compilers.AddressSpacePublic}, docReader.asked(judgedA),
 		"the judging read was made at the asker's reach")
 }
 
@@ -94,16 +94,16 @@ func TestExternal_AStatedBoundPastTheReachRefusesTheReference(t *testing.T) {
 // address refusal alone, judged by what the first read stated, unread.
 func TestExternal_AnUnparsableDocumentAtAPrivateAddressIsRefusedToAPublicAsker(t *testing.T) {
 	t.Parallel()
-	scriptedReaderValue := &scriptedReader{answer: func(req compilers.DocumentRequest) (compilers.DocumentRead, error) {
+	docReader := &scriptedReader{answer: func(req compilers.DocumentRequest) (compilers.DocumentRead, error) {
 		if req.Location == judgedC {
-			if req.Reach != compilers.SpaceUnstated && req.Reach < compilers.SpacePrivate {
-				return compilers.DocumentRead{}, &compilers.AddressSpaceError{Address: req.Location, Space: compilers.SpacePrivate}
+			if req.MaxAddressSpace != compilers.AddressSpaceUnspecified && req.MaxAddressSpace < compilers.AddressSpacePrivate {
+				return compilers.DocumentRead{}, &compilers.DisallowedAddressError{Address: req.Location, Space: compilers.AddressSpacePrivate}
 			}
-			return compilers.DocumentRead{Data: []byte("{unclosed: ["), Space: compilers.SpacePrivate, Bound: compilers.SpacePrivate}, nil
+			return compilers.DocumentRead{Data: []byte("{unclosed: ["), AddressSpace: compilers.AddressSpacePrivate, MaxDialedSpace: compilers.AddressSpacePrivate}, nil
 		}
-		return compilers.DocumentRead{Data: []byte("Y: {type: string}\n"), Space: compilers.SpacePublic, Bound: compilers.SpacePublic}, nil
+		return compilers.DocumentRead{Data: []byte("Y: {type: string}\n"), AddressSpace: compilers.AddressSpacePublic, MaxDialedSpace: compilers.AddressSpacePublic}, nil
 	}}
-	external := externalWithin(scriptedReaderValue, "spec.yaml", budget.Unbounded())
+	external := externalWithin(docReader, "spec.yaml", budget.Unbounded())
 	_, err := external.document(t.Context(), judgedC, "spec.yaml")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "does not parse", "the first asker is told why it failed")
@@ -114,7 +114,7 @@ func TestExternal_AnUnparsableDocumentAtAPrivateAddressIsRefusedToAPublicAsker(t
 
 	barredWith(t, err, "it is at a private address, which a reference in a document read from a public one does not reach")
 	assert.NotContains(t, err.Error(), "parse", "the public asker is not told how the document fails")
-	assert.Equal(t, []compilers.AddressSpace{compilers.SpaceUnstated}, scriptedReaderValue.asked(judgedC),
+	assert.Equal(t, []compilers.AddressSpace{compilers.AddressSpaceUnspecified}, docReader.asked(judgedC),
 		"the stated bound judged it, with no read made for the asker")
 }
 
@@ -141,11 +141,11 @@ func TestExternal_ADocumentRefusedToOneAskerAndReadByAnotherIsChargedOnce(t *tes
 	barredWith(t, got.asPublic, "private address")
 	require.NoError(t, got.asFileErr, "the second ask is the same document, already charged")
 	assert.Equal(t, 1, externalValue.read.documents.Spent())
-	assert.Empty(t, externalValue.read.exhausted(provenance.Doc{Source: ir.NoSource}), "a budget of one is not crossed by one document")
+	assert.Empty(t, externalValue.read.exhausted(provenance.DocLocator{Source: ir.NoSource}), "a budget of one is not crossed by one document")
 
 	got = read(budget.AtMost(0))
 	externalValue = got.e
 	require.Error(t, got.asPublic)
 	assert.Contains(t, got.asPublic.Error(), "past the 0-document budget")
-	assert.NotEmpty(t, externalValue.read.exhausted(provenance.Doc{Source: ir.NoSource}), "a budget of none is crossed by one")
+	assert.NotEmpty(t, externalValue.read.exhausted(provenance.DocLocator{Source: ir.NoSource}), "a budget of none is crossed by one")
 }

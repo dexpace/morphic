@@ -16,14 +16,14 @@ import (
 	"github.com/stretchr/testify/require"
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/auth"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/operation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx/servicectxtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -423,8 +423,8 @@ func TestDiag_SharedDeclarationReportsEachDefectOnce(t *testing.T) {
 // at one pointer are two findings, not one repeated.
 func TestDiag_DistinctDefectsAtOnePointerBothSurvive(t *testing.T) {
 	t.Parallel()
-	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	var acc compile.Diags
+	serviceContext := servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{})
+	var acc compilerkit.Diags
 	acc.Append(serviceContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, "/p", "first"))
 	acc.Append(serviceContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, "/p", "second"))
 	acc.Append(serviceContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, "/p", "first"))
@@ -873,13 +873,13 @@ components:
   securitySchemes:
     key: {type: apiKey, in: header, name: X-Key}
 `
-	serviceContext := servicetest.Context(t, spec, service.Policy{Grouping: service.GroupByTags})
+	serviceContext := servicectxtest.Context(t, spec, servicectx.Policy{Grouping: servicectx.GroupByTags})
 	declared, _ := auth.LowerSecuritySchemes(serviceContext)
 
-	lowered, _ := operation.LowerService(t.Context(), serviceContext, compile.NewTypes(), declared)
+	lowered, _ := operation.LowerService(t.Context(), serviceContext, compilerkit.NewTypeInterner(), declared)
 
-	assert.Equal(t, []ir.AuthID{ids.Auth("key")}, slices.Sorted(maps.Keys(declared)), "the declared schemes alone")
-	assert.Equal(t, []ir.AuthID{ids.Auth("key"), ids.UnresolvedAuth("ghost")}, slices.Sorted(maps.Keys(lowered.Auth)),
+	assert.Equal(t, []ir.AuthID{ids.DeclaredAuth("key")}, slices.Sorted(maps.Keys(declared)), "the declared schemes alone")
+	assert.Equal(t, []ir.AuthID{ids.DeclaredAuth("key"), ids.UnresolvedAuthByName("ghost")}, slices.Sorted(maps.Keys(lowered.Auth)),
 		"the walk returns them with the scheme the requirement named")
 }
 
@@ -961,7 +961,7 @@ components:
 }
 
 // TestOperation_ALongTagListFoldsAsAShortOne pins the fold of a list longer
-// than service.FirstOccurrences compares pair by pair, through an operation.
+// than servicectx.DeduplicateStrings compares pair by pair, through an operation.
 func TestOperation_ALongTagListFoldsAsAShortOne(t *testing.T) {
 	t.Parallel()
 	written := make([]string, 0, 17)

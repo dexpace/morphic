@@ -14,7 +14,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -77,7 +77,7 @@ paths:
 webhooks:
   onEvent: {post: {operationId: onEvent, responses: {"200": {description: ok}}}}
 `
-	svc, diags := serviceWithGrouping(t, spec, service.GroupByPathPrefix)
+	svc, diags := serviceWithGrouping(t, spec, servicectx.GroupByPathPrefix)
 	openapitest.RequireNoErrorDiags(t, diags)
 
 	want := map[ir.GroupID][]ir.OperationID{
@@ -187,7 +187,7 @@ func TestGrouping_ByPathPrefixInferred(t *testing.T) {
             post: {operationId: ordersDone, responses: {"200": {description: ok}}}
       responses: {"200": {description: ok}}
 `)
-	svc, diags := serviceWithGrouping(t, spec, service.GroupByPathPrefix)
+	svc, diags := serviceWithGrouping(t, spec, servicectx.GroupByPathPrefix)
 	openapitest.RequireNoErrorDiags(t, diags)
 	byName := openapitest.IndexBy(svc.Groups, func(operationGroup ir.OperationGroup) string { return operationGroup.Name.Source })
 	_, hasUsers := byName["users"]
@@ -207,7 +207,7 @@ func TestGrouping_PathPrefixRootPath(t *testing.T) {
 	spec := openapitest.PathsSpec(`  /:
     get: {operationId: root, responses: {"200": {description: ok}}}
 `)
-	svc, _ := serviceWithGrouping(t, spec, service.GroupByPathPrefix)
+	svc, _ := serviceWithGrouping(t, spec, servicectx.GroupByPathPrefix)
 	require.NotEmpty(t, svc.Groups)
 	assert.Empty(t, svc.Groups[0].Name.Source, "root path yields empty first segment")
 }
@@ -364,7 +364,7 @@ paths:
       responses: {"200": {description: ok}}
 `
 	_, svc, diags := compileService(t, spec)
-	assert.Equal(t, []string{"openapi/validation/validation-invalid-reference at /tags/0/parent"}, errorFindings(diags))
+	assert.Equal(t, []string{"openapi/validation/invalid-reference at /tags/0/parent"}, errorFindings(diags))
 	require.Len(t, svc.Groups, 1)
 	assert.Equal(t, "books", svc.Groups[0].Name.Source, "the group is top-level")
 }
@@ -423,8 +423,8 @@ paths:
 `
 	_, svc, diags := compileService(t, spec)
 	assert.Equal(t, []string{
-		"openapi/validation/validation-circular-reference at /tags/0/parent",
-		"openapi/validation/validation-circular-reference at /tags/1/parent",
+		"openapi/validation/circular-reference at /tags/0/parent",
+		"openapi/validation/circular-reference at /tags/1/parent",
 	}, errorFindings(diags), "the table reports the cycle; the lowering only has to terminate")
 	require.Len(t, svc.Groups, 2, "the cycle's members stay top-level")
 	byName := openapitest.IndexBy(svc.Groups, func(operationGroup ir.OperationGroup) string { return operationGroup.Name.Source })
@@ -473,7 +473,7 @@ paths:
       responses: {"200": {description: ok}}
 `
 	_, svc, diags := compileService(t, spec)
-	assert.Equal(t, []string{"openapi/validation/validation-duplicate-key at /tags/1/name"}, errorFindings(diags))
+	assert.Equal(t, []string{"openapi/validation/duplicate-key at /tags/1/name"}, errorFindings(diags))
 	require.Len(t, svc.Groups, 1, "the first declaration wins for both the kind and the parent")
 	assert.Equal(t, "books", svc.Groups[0].Name.Source)
 }
@@ -588,12 +588,12 @@ func placements(t *testing.T, groups []ir.OperationGroup) map[ir.GroupID]groupPl
 
 // groupedByExtension is the extension GroupByExtension reads in these tests,
 // its lists read as one path and an operation stating none grouped by tags.
-var groupedByExtension = service.GroupingExtension{
-	Key: "x-group", Lists: service.ListsAreSegments, Fallback: service.GroupByTags,
+var groupedByExtension = servicectx.GroupingExtension{
+	Key: "x-group", Lists: servicectx.ListsAreSegments, Fallback: servicectx.GroupByTags,
 }
 
 // extensionGroupingSpec states a group path each way a document can, and
-// leaves it out, so every filing GroupByExtension makes is beside the others.
+// leaves it out, so every groupAssignment GroupByExtension makes is beside the others.
 // The nested path is declared before the one it nests in, the order in which
 // the inner group is met first, and one path item writes the key itself, which
 // files none of its operations.
@@ -714,7 +714,7 @@ func TestGrouping_ByExtensionFallsBackToPathPrefix(t *testing.T) {
     get: {operationId: getLegacy, tags: [people], x-group: a..b, responses: {"200": {description: ok}}}
 `)
 	ext := groupedByExtension
-	ext.Fallback = service.GroupByPathPrefix
+	ext.Fallback = servicectx.GroupByPathPrefix
 	svc, diags := serviceByExtension(t, spec, ext)
 	openapitest.RequireNoErrorDiags(t, diags)
 
@@ -753,7 +753,7 @@ func TestGrouping_ByExtensionListOfGroupsMintsAGroupForEach(t *testing.T) {
     get: {operationId: listUsers, x-group: users, responses: {"200": {description: ok}}}
 `)
 	ext := groupedByExtension
-	ext.Lists = service.ListsAreGroups
+	ext.Lists = servicectx.ListsAreGroups
 	svc, diags := serviceByExtension(t, spec, ext)
 	openapitest.RequireNoErrorDiags(t, diags)
 
@@ -803,8 +803,8 @@ webhooks:
 `
 
 // aliasedExtension is groupedByExtension reading the aliases aliasedSpec lists.
-var aliasedExtension = service.GroupingExtension{
-	Key: "x-group", Lists: service.ListsAreSegments, Aliases: "x-aliases", Fallback: service.GroupByTags,
+var aliasedExtension = servicectx.GroupingExtension{
+	Key: "x-group", Lists: servicectx.ListsAreSegments, Aliases: "x-aliases", Fallback: servicectx.GroupByTags,
 }
 
 // TestGrouping_ByExtensionMintsAGroupForEachAlias pins Aliases: each path an
@@ -841,7 +841,7 @@ func TestGrouping_ByExtensionMintsAGroupForEachAlias(t *testing.T) {
 	assert.Equal(t, []string{"info at /paths/~1bad/get/x-aliases"}, found)
 	listQueries := svc.Groups[2].Operations[0]
 	require.Equal(t, ir.OperationID("operation/openapi/paths/~1queries/get"), listQueries.ID)
-	assert.Empty(t, listQueries.Provenance.Inferred, "an alias moves no filing, so the fallback's marker remains")
+	assert.Empty(t, listQueries.Provenance.Inferred, "an alias moves no groupAssignment, so the fallback's marker remains")
 	assert.JSONEq(t, `[{"x-group":"o11y.queries"}]`, string(listQueries.Unmodeled["openapi:x-aliases"].Value),
 		"the aliases stay kept whole")
 }
@@ -875,7 +875,7 @@ func TestGrouping_ByExtensionRemountsAreIndependentOfDeclarationOrder(t *testing
 }
 
 // TestGrouping_ByExtensionReadsAReferencedPathItemWhereItIsDeclared pins the
-// filing of an operation a path item $ref mounts: the extension is the
+// groupAssignment of an operation a path item $ref mounts: the extension is the
 // declaration's, so a path item mounted twice files both mounts in one group,
 // and a value stating no path is reported where it is written, which two
 // mounts make one finding rather than one at each.
@@ -963,9 +963,9 @@ paths:
               responses: {"200": {description: ok}}
 `
 	const parent, child = "operation/openapi/paths/~1a/post", "operation/openapi/paths/~1a/post/callbacks/onEvent/{$request.body#~1url}/post"
-	for strategy, group := range map[service.GroupingStrategy]ir.GroupID{
-		service.GroupByTags: "operation-group/tags/pets", service.GroupByPathPrefix: "operation-group/path-prefix/a",
-		service.GroupByExtension: "operation-group/tags/pets",
+	for strategy, group := range map[servicectx.GroupingStrategy]ir.GroupID{
+		servicectx.GroupByTags: "operation-group/tags/pets", servicectx.GroupByPathPrefix: "operation-group/path-prefix/a",
+		servicectx.GroupByExtension: "operation-group/tags/pets",
 	} {
 		svc, diags := serviceUnderStrategy(t, spec, strategy)
 		openapitest.RequireNoErrorDiags(t, diags)
@@ -976,9 +976,9 @@ paths:
 
 // serviceUnderStrategy is serviceWithGrouping under strategy, reading
 // groupedByExtension where strategy is GroupByExtension.
-func serviceUnderStrategy(t *testing.T, src string, strategy service.GroupingStrategy) (ir.Service, []ir.Diagnostic) {
+func serviceUnderStrategy(t *testing.T, src string, strategy servicectx.GroupingStrategy) (ir.Service, []ir.Diagnostic) {
 	t.Helper()
-	if strategy == service.GroupByExtension {
+	if strategy == servicectx.GroupByExtension {
 		return serviceByExtension(t, src, groupedByExtension)
 	}
 	return serviceWithGrouping(t, src, strategy)

@@ -12,7 +12,7 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/fragment"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refuri"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 )
 
@@ -128,7 +128,7 @@ func (r *resolver) named(in schemaResource, uri string) (schemaResource, Reason,
 // $id's or a $self's base where only those name it (readAt), else where it
 // is written (opened).
 func (r *resolver) locatedAt(in schemaResource, uri, key string) (schemaResource, Reason, string) {
-	if (in.namedByDollarID || in.based) && !fragment.Absolute(uri) {
+	if (in.namedByDollarID || in.based) && !refuri.HasURIScheme(uri) {
 		return r.readAt(in, uri, key)
 	}
 	return r.opened(in, uri, key)
@@ -231,7 +231,7 @@ func (r *resolver) read(name string, in schemaResource) (schemaResource, Reason,
 		return schemaResource{}, PendingExternalDocumentRead, ""
 	}
 	id, err := r.reads.open(r.docs, name, from)
-	var unparsable *UnparsableError
+	var unparsable *ParseError
 	switch {
 	case errors.Is(err, errNotRead):
 		return schemaResource{}, ExternalOff, ""
@@ -253,7 +253,7 @@ func (r *resolver) read(name string, in schemaResource) (schemaResource, Reason,
 // the URI of a resource it names nothing in.
 func (r *resolver) land(site DocumentPointer, path []*yaml.Node, to schemaResource, ref string, schema bool, hop *Hop,
 ) (pointerReading, Reason) {
-	pointer := fragment.Pointer(ref)
+	pointer := refuri.Pointer(ref)
 	switch {
 	case pointer != "" && !strings.HasPrefix(string(pointer), "/"):
 		return r.anchored(to, string(pointer))

@@ -25,8 +25,8 @@ func TestContentDocs_ChainAndDeclarationKeepApart(t *testing.T) {
 		"openapi:content/application~1json/summary": `out_of_scope "The declaration." /components/mediaTypes/M/summary`,
 	}, entries(t, valueAtPath(q, "unmodeled"))))
 	assert.Equal(t, []string{
-		"openapi/unhomed-construct info /paths/~1a/get/parameters/0/content/application~1json/summary",
 		"openapi/unknown-object-key warning /components/mediaTypes/M/summary",
+		"openapi/unmodeled-construct info /paths/~1a/get/parameters/0/content/application~1json/summary",
 	}, findings(diags), "no collision finding: the two keys no longer share an entry")
 }
 
@@ -75,9 +75,9 @@ func TestCallbacks_AUseKeepsItsDocs(t *testing.T) {
 		"openapi:callbacks/cb/reference/0/x-cb":        `out_of_scope 1 /paths/~1a/post/callbacks/cb/x-cb`,
 	}, filterPrefix(entries(t, binding), "openapi:callbacks/cb/reference/")))
 	assert.Equal(t, []string{
-		"openapi/unhomed-construct info /paths/~1a/post/callbacks/cb/description",
-		"openapi/unhomed-construct info /paths/~1a/post/callbacks/cb/summary",
-	}, byCode(diags, "openapi/unhomed-construct"))
+		"openapi/unmodeled-construct info /paths/~1a/post/callbacks/cb/description",
+		"openapi/unmodeled-construct info /paths/~1a/post/callbacks/cb/summary",
+	}, byCode(diags, "openapi/unmodeled-construct"))
 }
 
 // filterPrefix returns the entries of m whose key starts with prefix.

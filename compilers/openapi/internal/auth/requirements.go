@@ -9,14 +9,14 @@ import (
 
 	soa "github.com/speakeasy-api/openapi/openapi"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -29,16 +29,16 @@ import (
 //
 // A security written as no list arrives nil, beside the loader's report, and so
 // does one under a local tag, with none (#1368). A list of entries naming no
-// option (namesAnOption) yields none, beside the loader's report, and collapses
+// option (isValidRequirementObject) yields none, beside the loader's report, and collapses
 // to nil, since [] would read as public.
-func (r *Registry) Requirements(serviceContext service.Ctx, reqs []*soa.SecurityRequirement, base jsontext.Pointer) ([]ir.AuthRequirement, []ir.Diagnostic) {
+func (r *Registry) Requirements(serviceContext servicectx.Context, reqs []*soa.SecurityRequirement, base jsontext.Pointer) ([]ir.AuthRequirement, []ir.Diagnostic) {
 	if reqs == nil {
 		return nil, nil
 	}
 	out := make([]ir.AuthRequirement, 0, len(reqs))
 	var diags []ir.Diagnostic
 	for i, req := range reqs {
-		if !namesAnOption(req) {
+		if !isValidRequirementObject(req) {
 			continue
 		}
 		pointer := jsonpointer.Append(base, "security", strconv.Itoa(i))
@@ -64,14 +64,14 @@ func (r *Registry) Requirements(serviceContext service.Ctx, reqs []*soa.Security
 // A key names a securitySchemes entry of the source, matched exactly, so a typo
 // is reported and never guessed at, unless the table reads it as a reference
 // (scheme).
-func (r *Registry) requirement(serviceContext service.Ctx, req *soa.SecurityRequirement, pointer jsontext.Pointer,
+func (r *Registry) requirement(serviceContext servicectx.Context, req *soa.SecurityRequirement, pointer jsontext.Pointer,
 ) (ir.AuthRequirement, []ir.Diagnostic) {
 	var uses []ir.SchemeUse
 	var diags []ir.Diagnostic
 	for key, member := range req.GetCore().All() {
 		id, schemeDiags := r.scheme(serviceContext, key, pointer)
 		diags = append(diags, schemeDiags...)
-		written, _ := nodeview.Strings(member.ValueNode)
+		written, _ := yamltree.Strings(member.ValueNode)
 		scopes, scopeDiags := requiredScopes(serviceContext, written, key, pointer)
 		diags = append(diags, scopeDiags...)
 		uses = append(uses, ir.SchemeUse{Scheme: id, Scopes: scopes})
@@ -84,9 +84,9 @@ func (r *Registry) requirement(serviceContext service.Ctx, req *soa.SecurityRequ
 // reads a key as a URI and it names no entry of the source, the table reads it
 // as a reference, against the document writing it (reftable.Config.KeysByURI);
 // any other key is the name of an entry of the source.
-func (r *Registry) scheme(serviceContext service.Ctx, key string, pointer jsontext.Pointer) (ir.AuthID, []ir.Diagnostic) {
+func (r *Registry) scheme(serviceContext servicectx.Context, key string, pointer jsontext.Pointer) (ir.AuthID, []ir.Diagnostic) {
 	if referenceTargetTable := serviceContext.Bindings().Table(); referenceTargetTable != nil {
-		if ref, isRef := referenceTargetTable.Reference(serviceContext.Position(jsonpointer.Append(pointer, key)), reftable.RefSecurityScheme); isRef {
+		if ref, isRef := referenceTargetTable.ObjectRef(serviceContext.DocPointer(jsonpointer.Append(pointer, key)), reftable.RefSecurityScheme); isRef {
 			return r.referenced(serviceContext, key, ref, pointer)
 		}
 	}
@@ -98,41 +98,41 @@ func (r *Registry) scheme(serviceContext service.Ctx, key string, pointer jsonte
 // mechanism, saying why where the key is a reference that lands nowhere.
 // "Unresolved", not "undeclared": the name may be declared as a $ref resolving
 // to nothing, or as an entry naming no mechanism (#294).
-func (r *Registry) named(serviceContext service.Ctx, key, name string, pointer jsontext.Pointer, why string,
+func (r *Registry) named(serviceContext servicectx.Context, key, name string, pointer jsontext.Pointer, why string,
 ) (ir.AuthID, []ir.Diagnostic) {
-	id := ids.Auth(name)
+	id := ids.DeclaredAuth(name)
 	if _, declared := r.byID[id]; declared {
 		return id, nil
 	}
-	id, near := r.unresolved(ids.UnresolvedAuth(name), name)
+	id, near := r.unresolved(ids.UnresolvedAuthByName(name), name)
 	return id, []ir.Diagnostic{unresolvedDiag(serviceContext, pointer, key, unresolvedClauses(near, why))}
 }
 
 // referenced returns the ID of the scheme ref, the reference the key a
 // requirement writes at pointer is read as, lands on: an entry of the source as
 // that entry's, and any other Security Scheme Object lowered once where it is
-// declared (landed). One landing on none is minted from the key and the
+// declared (lowerExternalScheme). One landing on none is minted from the key and the
 // document writing it, so one key in two documents is two schemes.
-func (r *Registry) referenced(serviceContext service.Ctx, key string, ref reftable.Reference, pointer jsontext.Pointer,
+func (r *Registry) referenced(serviceContext servicectx.Context, key string, ref reftable.ObjectRef, pointer jsontext.Pointer,
 ) (ir.AuthID, []ir.Diagnostic) {
 	if ref.Chain.Status != reftable.Resolved {
 		if name, ok := sourceEntry(serviceContext, key); ok {
-			return r.named(serviceContext, key, name, pointer, whyNot(ref))
+			return r.named(serviceContext, key, name, pointer, refFailureReason(ref))
 		}
-		id, near := r.unresolved(serviceContext.IDs().UnresolvedAuth(key), key)
-		return id, []ir.Diagnostic{unresolvedDiag(serviceContext, pointer, key, unresolvedClauses(near, whyNot(ref)))}
+		id, near := r.unresolved(serviceContext.IDs().UnresolvedAuthAt(key), key)
+		return id, []ir.Diagnostic{unresolvedDiag(serviceContext, pointer, key, unresolvedClauses(near, refFailureReason(ref)))}
 	}
 	end := ref.Chain.End
 	if kind, name, ok := ids.ComponentEntry(end.Pointer); ok && end.Doc == reftable.Source && kind == "securitySchemes" {
 		return r.named(serviceContext, key, name, pointer, "")
 	}
-	return r.landed(serviceContext, end)
+	return r.lowerExternalScheme(serviceContext, end)
 }
 
 // sourceEntry returns the name of the entry of the source's securitySchemes key
 // names, read as a reference against the document serviceContext reads,
 // declared or not, so a URI and the name it spells are one scheme.
-func sourceEntry(serviceContext service.Ctx, key string) (string, bool) {
+func sourceEntry(serviceContext servicectx.Context, key string) (string, bool) {
 	pointer, ok := serviceContext.RefScope().InternalPointer(key)
 	if !ok {
 		return "", false
@@ -141,31 +141,31 @@ func sourceEntry(serviceContext service.Ctx, key string) (string, bool) {
 	return name, ok && kind == "securitySchemes"
 }
 
-// whyNot says why ref, a requirement key's reference whose chain does not
+// refFailureReason says why ref, a requirement key's reference whose chain does not
 // resolve, names no Security Scheme Object.
-func whyNot(ref reftable.Reference) string {
+func refFailureReason(ref reftable.ObjectRef) string {
 	if ref.Hop.Status != reftable.Resolved {
-		return ref.Hop.Why()
+		return ref.Hop.FailureReason()
 	}
 	return "the chain of references it starts ends on no Security Scheme Object"
 }
 
-// landed returns the ID of the Security Scheme Object at end, a position the
+// lowerExternalScheme returns the ID of the Security Scheme Object at end, a position the
 // bindings hold one at outside the source's securitySchemes, lowering it in its
 // own document the first time a requirement reaches it, so which reaches it
 // first decides nothing. One naming no mechanism, or that nothing could be
 // built for, is minted in the space ir reserves for that kind, at its position
 // in its document, as a key naming nothing is
-// (ids.DocumentIDNamespace.UnresolvedAuth).
-func (r *Registry) landed(serviceContext service.Ctx, end reftable.DocumentPointer) (ir.AuthID, []ir.Diagnostic) {
-	dc, read := service.InDocument(serviceContext, end.Doc)
-	id := dc.IDs().Auth(end.Pointer)
+// (ids.DocNamespace.UnresolvedAuth).
+func (r *Registry) lowerExternalScheme(serviceContext servicectx.Context, end reftable.DocumentPointer) (ir.AuthID, []ir.Diagnostic) {
+	dc, read := servicectx.InDocument(serviceContext, end.Doc)
+	id := dc.IDs().AuthAt(end.Pointer)
 	if _, lowered := r.byID[id]; lowered {
 		return id, nil
 	}
 	rs, _ := serviceContext.Bindings().ObjectAt(end, reftable.RefSecurityScheme).(*soa.ReferencedSecurityScheme)
-	ss := componentlookup.Object[soa.SecurityScheme](serviceContext.Bindings(), rs)
-	missing, name := dc.IDs().UnresolvedAuth(string(end.Pointer)), landingName(dc, end)
+	ss := refmodel.ResolveObject[soa.SecurityScheme](serviceContext.Bindings(), rs)
+	missing, name := dc.IDs().UnresolvedAuthAt(string(end.Pointer)), landingName(dc, end)
 	if !read || ss == nil {
 		// The load phase reports a landing it could build nothing at.
 		minted, _ := r.unresolved(missing, name)
@@ -184,17 +184,17 @@ func (r *Registry) landed(serviceContext service.Ctx, end reftable.DocumentPoint
 
 // landingName returns the name of the Security Scheme Object at end: the key it
 // is declared under, and at a document's root, which no key names, the
-// document's name, as a schema there is named (lowering.NameOfDocument).
-func landingName(serviceContext service.Ctx, end reftable.DocumentPointer) string {
+// document's name, as a schema there is named (schemactx.NameOfDocument).
+func landingName(serviceContext servicectx.Context, end reftable.DocumentPointer) string {
 	if end.Pointer == "" {
-		return lowering.NameOfDocument(serviceContext.Ctx, end.Doc)
+		return schemactx.NameOfDocument(serviceContext.Context, end.Doc)
 	}
 	return end.Pointer.LastToken()
 }
 
 // unresolvedDiag reports, at pointer, the requirement key key naming no scheme
 // with a mechanism, with clauses saying more.
-func unresolvedDiag(serviceContext service.Ctx, pointer jsontext.Pointer, key, clauses string) ir.Diagnostic {
+func unresolvedDiag(serviceContext servicectx.Context, pointer jsontext.Pointer, key, clauses string) ir.Diagnostic {
 	return serviceContext.DiagAt(ir.SeverityError, diag.UnresolvedSecurityScheme, pointer,
 		"security requirement references unresolved scheme %q: the requirement is kept, and the scheme has no mechanism%s",
 		key, clauses)
@@ -204,8 +204,8 @@ func unresolvedDiag(serviceContext service.Ctx, pointer jsontext.Pointer, key, c
 // writes under key, each kept once, at its first occurrence, beside a warning at
 // each repeat: the scopes a scheme is required to hold are a set. Scopes compare
 // as the text written, and one scheme's list folds apart from another's.
-func requiredScopes(serviceContext service.Ctx, written []string, key string, pointer jsontext.Pointer) ([]string, []ir.Diagnostic) {
-	scopes, repeats := service.FirstOccurrences(written)
+func requiredScopes(serviceContext servicectx.Context, written []string, key string, pointer jsontext.Pointer) ([]string, []ir.Diagnostic) {
+	scopes, repeats := servicectx.DeduplicateStrings(written)
 	diags := make([]ir.Diagnostic, 0, len(repeats))
 	for _, repeat := range repeats {
 		diags = append(diags, serviceContext.DiagAt(ir.SeverityWarning, diag.RepeatedEntry, jsonpointer.Append(pointer, key, strconv.Itoa(repeat.At)),
@@ -214,7 +214,7 @@ func requiredScopes(serviceContext service.Ctx, written []string, key string, po
 	return scopes, diags
 }
 
-// namesAnOption reports whether req lowers to an option: an object naming a
+// isValidRequirementObject reports whether req lowers to an option: an object naming a
 // scheme, or {} as the document wrote it, meaning "no auth is one acceptable
 // choice".
 //
@@ -225,13 +225,13 @@ func requiredScopes(serviceContext service.Ctx, written []string, key string, po
 // (docs/parser-library.md#merge-keys), and reading the entry as {} would grant
 // access the document never wrote. Only a hand-built requirement is nil or has a
 // root that is no mapping.
-func namesAnOption(req *soa.SecurityRequirement) bool {
+func isValidRequirementObject(req *soa.SecurityRequirement) bool {
 	if req == nil {
 		return false
 	}
 	root := req.GetRootNode()
-	if root == nil || nodeview.NotMapping(root) {
+	if root == nil || yamltree.NotMapping(root) {
 		return false
 	}
-	return req.GetCore().Len() > 0 || !nodeview.MergesNothing(root)
+	return req.GetCore().Len() > 0 || !yamltree.MergesNothing(root)
 }

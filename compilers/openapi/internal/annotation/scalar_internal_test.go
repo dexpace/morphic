@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
 	"github.com/dexpace/morphic/ir"
 )
@@ -38,7 +39,7 @@ func TestScalarRenderers_AgreeOnKind(t *testing.T) {
 			t.Parallel()
 			node := openapitest.YAMLNode(t, src)
 			result, valueErr := value.FromNode(node)
-			raw, rawErr := RawFromNode(node)
+			raw, rawErr := unmodeled.RawFromNode(node)
 			scalar, classErr := value.Classify(node)
 
 			if classErr != nil {

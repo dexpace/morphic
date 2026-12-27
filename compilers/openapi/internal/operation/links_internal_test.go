@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
 	"github.com/dexpace/morphic/compilers/openapi/internal/servers"
 	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
@@ -27,9 +27,9 @@ import (
 func TestLinksResolve_AnOperationTheServiceLacks(t *testing.T) {
 	t.Parallel()
 	lowerer := newRawLowerer(&soa.OpenAPI{})
-	var links Links
+	var links PendingLinks
 	links.add("operation/x/gone", responseSlot{}, []linkDraft{{at: lowerer.ctx, use: "/p/links/L", name: "L"}})
-	diags := links.Resolve(lowerer.ctx, compileddoc.New(&ir.Document{}), servers.NewRegistry())
+	diags := links.Resolve(lowerer.ctx, irindex.New(&ir.Document{}), servers.NewRegistry())
 	require.Len(t, diags, 1)
 	assert.Equal(t, diag.InternalInvariant, diags[0].Code)
 }
@@ -50,7 +50,7 @@ func TestIndexOperations_StopsAtTheGroupDepthBound(t *testing.T) {
 	svc := &ir.Service{Groups: []ir.OperationGroup{
 		nested("operation/x/top", 0), nested("operation/x/cap", ir.MaxGroupDepth), nested("operation/x/past", ir.MaxGroupDepth+1),
 	}}
-	ix := indexOperations(newRawLowerer(&soa.OpenAPI{}).ctx, compileddoc.New(&ir.Document{Services: []ir.Service{*svc}}).Operations)
+	ix := indexOperations(newRawLowerer(&soa.OpenAPI{}).ctx, irindex.New(&ir.Document{Services: []ir.Service{*svc}}).Operations)
 	assert.Contains(t, ix.byID, ir.OperationID("operation/x/top"))
 	assert.Contains(t, ix.byID, ir.OperationID("operation/x/cap"), "a group at the bound is read")
 	assert.NotContains(t, ix.byID, ir.OperationID("operation/x/past"), "a group past it is not")
@@ -177,10 +177,10 @@ func resolveBytes(t *testing.T, src string) float64 {
 	fewest := math.Inf(1)
 	for range 3 {
 		resp.Links = nil
-		srv := servers.Reopen(lowered.Servers)
+		srv := servers.CloneRegistry(lowered.Servers)
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
-		compiledDocumentView := compileddoc.New(&ir.Document{Types: reg, Services: []ir.Service{lowered.Service}})
+		compiledDocumentView := irindex.New(&ir.Document{Types: reg, Services: []ir.Service{lowered.Service}})
 		diags := lowered.Links.Resolve(lowerer.ctx, compiledDocumentView, srv)
 		runtime.ReadMemStats(&after)
 		require.Empty(t, diags, "every size lowers its links alike")

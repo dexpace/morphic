@@ -12,7 +12,8 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
 	"github.com/dexpace/morphic/ir"
 )
@@ -53,22 +54,22 @@ const (
 // table's check to report (docs/compilers/openapi.md#constraints) or the caller
 // to keep. It keeps, placed by pointer and doc and reported under its key, a
 // 3.0 exclusive modifier with no bound beside it (applyExclusiveFlag).
-func Constraints(schema *statement.Schema, take Bounds, exclusiveBoolean bool, pointer jsontext.Pointer, doc provenance.Doc) (*ir.Constraints, ir.Unmodeled, KeptReports) {
-	if schema == nil || schema.Truth != statement.Stated {
+func Constraints(schema *schemaast.Schema, take Bounds, exclusiveBoolean bool, pointer jsontext.Pointer, doc provenance.DocLocator) (*ir.Constraints, ir.Unmodeled, unmodeled.KeptReports) {
+	if schema == nil || schema.Form != schemaast.FormObject {
 		return nil, nil, nil
 	}
 	constraints := &ir.Constraints{}
 	keeping := keptBounds{pointer: pointer, doc: doc}
-	var diags KeptReports
+	var diags unmodeled.KeptReports
 	if take&NumberBounds != 0 {
 		numericBounds(constraints, schema)
 		diags = applyExclusive(constraints, schema, minBound, &keeping, exclusiveBoolean)
 		diags = append(diags, applyExclusive(constraints, schema, maxBound, &keeping, exclusiveBoolean)...)
 	}
-	if take&StringBounds != 0 && schema.Text != nil {
-		constraints.MinLength = ExactCount(schema, "minLength", schema.Text.MinLength)
-		constraints.MaxLength = ExactCount(schema, "maxLength", schema.Text.MaxLength)
-		constraints.Pattern = schema.Text.Pattern
+	if take&StringBounds != 0 && schema.String != nil {
+		constraints.MinLength = ExactCount(schema, "minLength", schema.String.MinLength)
+		constraints.MaxLength = ExactCount(schema, "maxLength", schema.String.MaxLength)
+		constraints.Pattern = schema.String.Pattern
 	}
 	if take&ObjectBounds != 0 && schema.Object != nil {
 		constraints.MinProperties = ExactCount(schema, "minProperties", schema.Object.MinProperties)
@@ -87,8 +88,8 @@ func Constraints(schema *statement.Schema, take Bounds, exclusiveBoolean bool, p
 // docs/parser-library.md#scalar-resolution), never the model's,
 // which reads 010 as 8, holds an integer past int64 as 0 and cuts a fraction to
 // an integer. A negative one is the load phase's to report.
-func ExactCount(schema *statement.Schema, keyword string, count *int64) *int64 {
-	node := keyNode(schema, keyword)
+func ExactCount(schema *schemaast.Schema, keyword string, count *int64) *int64 {
+	node := unmodeled.KeyNode(schema, keyword)
 	if count == nil || node == nil || (node.ShortTag() != "!!int" && node.ShortTag() != "!!float") {
 		return nil
 	}
@@ -115,7 +116,7 @@ func ExactCount(schema *statement.Schema, keyword string, count *int64) *int64 {
 
 // CountIsExact reports whether the integer keyword schema writes states a
 // count, the parser's model holding one, count (ExactCount).
-func CountIsExact(schema *statement.Schema, keyword string, count *int64) bool {
+func CountIsExact(schema *schemaast.Schema, keyword string, count *int64) bool {
 	return ExactCount(schema, keyword, count) != nil
 }
 
@@ -131,7 +132,7 @@ func CountIsExact(schema *statement.Schema, keyword string, count *int64) bool {
 // is how a message comes to assert one that never happened (GitHub #144).
 type keptBounds struct {
 	kept    ir.Unmodeled
-	doc     provenance.Doc
+	doc     provenance.DocLocator
 	pointer jsontext.Pointer
 }
 
@@ -142,7 +143,7 @@ type keptBounds struct {
 // what it said; there is no numeric bound here to write back, because the
 // absence of one is the reason it is being kept at all.
 func (b *keptBounds) keepUnmodifiable(inclProperty, exclProperty string) ir.Diagnostic {
-	KeepInto(&b.kept, EntryKey("", exclProperty), ir.RawValue("true"),
+	unmodeled.KeepInto(&b.kept, unmodeled.EntryKey("", exclProperty), ir.RawValue("true"),
 		ir.ReasonDegradedLowering, b.doc.At(jsonpointer.Append(b.pointer, exclProperty)))
 	return unmodifiableExclusiveDiag(inclProperty, exclProperty)
 }
@@ -150,7 +151,7 @@ func (b *keptBounds) keepUnmodifiable(inclProperty, exclProperty string) ir.Diag
 // numericBounds fills Min, Max, and MultipleOf from the raw minimum/maximum/
 // multipleOf nodes, preserving exact decimal text, and skips one no decimal
 // spells.
-func numericBounds(constraints *ir.Constraints, schema *statement.Schema) {
+func numericBounds(constraints *ir.Constraints, schema *schemaast.Schema) {
 	bounds := []struct {
 		dst      **ir.DecimalLiteral
 		property string
@@ -160,7 +161,7 @@ func numericBounds(constraints *ir.Constraints, schema *statement.Schema) {
 		{&constraints.MultipleOf, "multipleOf"},
 	}
 	for _, bound := range bounds {
-		node := keyNode(schema, bound.property)
+		node := unmodeled.KeyNode(schema, bound.property)
 		if node == nil {
 			continue
 		}
@@ -178,19 +179,19 @@ func numericBounds(constraints *ir.Constraints, schema *statement.Schema) {
 // exclusiveBoolean is true for 3.0's dialect and draft 4's. A value in the
 // wrong form for the dialect, or a literal no decimal spells, is dropped, and
 // the rule table's check reports it (Constraints).
-func applyExclusive(constraints *ir.Constraints, schema *statement.Schema, side boundSide, keeping *keptBounds, exclusiveBoolean bool) KeptReports {
+func applyExclusive(constraints *ir.Constraints, schema *schemaast.Schema, side boundSide, keeping *keptBounds, exclusiveBoolean bool) unmodeled.KeptReports {
 	form := exclusiveForm(schema, side)
 	_, property := boundProperties(side)
-	node := keyNode(schema, property)
-	if form == statement.NoExclusive || node == nil {
+	node := unmodeled.KeyNode(schema, property)
+	if form == schemaast.NoExclusive || node == nil {
 		return nil
 	}
-	flag := form != statement.ExclusiveBound
+	flag := form != schemaast.ExclusiveBound
 	if flag != exclusiveBoolean {
 		return nil
 	}
 	if flag {
-		return applyExclusiveFlag(constraints, schema, side, keeping, form == statement.ExclusiveTrue)
+		return applyExclusiveFlag(constraints, schema, side, keeping, form == schemaast.ExclusiveTrue)
 	}
 	if bigVal, err := value.NumericLiteral(node); err == nil {
 		setExclusiveBound(constraints, side, &bigVal)
@@ -200,9 +201,9 @@ func applyExclusive(constraints *ir.Constraints, schema *statement.Schema, side 
 
 // exclusiveForm returns the arm schema's exclusive bound on side was read as,
 // none for a nil schema.
-func exclusiveForm(schema *statement.Schema, side boundSide) statement.Exclusive {
+func exclusiveForm(schema *schemaast.Schema, side boundSide) schemaast.Exclusive {
 	if schema == nil || schema.Number == nil {
-		return statement.NoExclusive
+		return schemaast.NoExclusive
 	}
 	if side == minBound {
 		return schema.Number.ExclusiveMinimumForm
@@ -221,13 +222,13 @@ func exclusiveForm(schema *statement.Schema, side boundSide) statement.Exclusive
 // Absence is read off the raw node, because the parsed slot is also nil for a
 // bound numericBounds could not read. That bound has drawn its own error, and
 // its modifier is dropped without a report.
-func applyExclusiveFlag(constraints *ir.Constraints, schema *statement.Schema, side boundSide, keeping *keptBounds, flag bool) KeptReports {
+func applyExclusiveFlag(constraints *ir.Constraints, schema *schemaast.Schema, side boundSide, keeping *keptBounds, flag bool) unmodeled.KeptReports {
 	if !flag {
 		return nil
 	}
 	inclProperty, exclProperty := boundProperties(side)
-	if keyNode(schema, inclProperty) == nil {
-		return ReportsOf(EntryKey("", exclProperty), keeping.keepUnmodifiable(inclProperty, exclProperty))
+	if unmodeled.KeyNode(schema, inclProperty) == nil {
+		return unmodeled.ReportsOf(unmodeled.EntryKey("", exclProperty), keeping.keepUnmodifiable(inclProperty, exclProperty))
 	}
 	incl := inclusiveBound(constraints, side)
 	if *incl == nil {

@@ -34,7 +34,7 @@ type reachInputs struct {
 	mappings       map[discriminatorMappingKey]Mapping
 	reachedDocs    map[DocID]bool
 	resources      []schemaResource
-	referenceSites []ReferenceSite
+	referenceSites []SchemaRef
 }
 
 // reachOf builds the graph over inputs, placing each position through

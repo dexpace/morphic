@@ -11,7 +11,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpath"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -106,18 +106,18 @@ func (a action) label() string {
 // openapi/invalid-overlay error at the field it is about, and nothing of it
 // applies; what reads but has no effect is a warning.
 func read(at ir.Provenance, doc *yaml.Node) (plan, []ir.Diagnostic) {
-	readerValue := &reader{at: at, view: nodeview.New()}
-	planValue := readerValue.overlay(nodeview.Deref(nodeview.DocumentRoot(doc)))
-	if diag.HasError(readerValue.diags) {
+	docReader := &reader{at: at, view: yamltree.New()}
+	overlayPlan := docReader.overlay(yamltree.Deref(yamltree.DocumentRoot(doc)))
+	if diag.HasError(docReader.diags) {
 		var refused []ir.Diagnostic
-		for _, diagnostic := range readerValue.diags {
+		for _, diagnostic := range docReader.diags {
 			if diagnostic.Severity == ir.SeverityError {
 				refused = append(refused, diagnostic)
 			}
 		}
 		return plan{}, refused
 	}
-	return planValue, readerValue.diags
+	return overlayPlan, docReader.diags
 }
 
 // versionOf reads a declared version as the minor it names: 1.0, 1.1 or 1.2,

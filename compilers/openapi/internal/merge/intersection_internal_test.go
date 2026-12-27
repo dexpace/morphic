@@ -113,7 +113,7 @@ func TestFold_EnumsAreJudgedByTheValuesTheyShare(t *testing.T) {
 	got, _, recorded = foldOf("type/ab", "type/c")
 	assert.Equal(t, ir.TypeID("type/c"), got.Type.Target, "a tie goes to the later")
 	require.Len(t, recorded, 1)
-	assert.Equal(t, diag.ConflictingRedecl, recorded[0].Code)
+	assert.Equal(t, diag.ConflictingRedeclaration, recorded[0].Code)
 }
 
 // TestFold_ANarrowerListAdoptsTheBroadersDetail pins GitHub #1042's list in
@@ -579,7 +579,7 @@ func TestFold_AnAliasIntersectsAsTheNodeItRepresents(t *testing.T) {
 			got := stubbed.fold(declsOf(order...))
 
 			require.Equal(t, composedAt(foldKey), got.Type.Target, label)
-			tc.check(t, stubbed.Reg[got.Type.Target], label)
+			tc.check(t, stubbed.Registry[got.Type.Target], label)
 			assert.Empty(t, *recorded, label)
 			assert.Empty(t, got.Unmodeled, label)
 		}

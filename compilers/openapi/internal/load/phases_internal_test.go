@@ -298,19 +298,19 @@ func TestLoad_ACancelAtAnyCheckEndsTheLoadCleanly(t *testing.T) {
 	dir := t.TempDir()
 	split := splitSpec(t, dir, 12, 0)
 	late := []compilers.Source{
-		{Path: "/late/root.yaml", Data: []byte(strings.Replace(lateSpec, "    Owner:", "    Other: {$ref: 'other.yaml#/X'}\n    Owner:", 1))},
+		{Path: "/late/root.yaml", Data: []byte(strings.Replace(lateSpec, "    Owner:", "    ExternalDoc: {$ref: 'other.yaml#/X'}\n    Owner:", 1))},
 		{Path: "/late/other.yaml", Data: []byte("X: {type: string}\n")},
 	}
 	lateReader, err := docloader.NewMemory(late)
 	require.NoError(t, err)
-	for name, load := range map[string]func(ctx context.Context) (*LoadedOpenAPIDocument, []ir.Diagnostic, error){
-		"one document": func(ctx context.Context) (*LoadedOpenAPIDocument, []ir.Diagnostic, error) {
+	for name, load := range map[string]func(ctx context.Context) (*Document, []ir.Diagnostic, error){
+		"one document": func(ctx context.Context) (*Document, []ir.Diagnostic, error) {
 			return Load(ctx, 0, openapitest.SourceOf(phasedSpec), phasedOptions(nil))
 		},
-		"split across documents": func(ctx context.Context) (*LoadedOpenAPIDocument, []ir.Diagnostic, error) {
-			return Load(ctx, 0, split, Options{Reader: docloader.Default{}, Within: dir})
+		"split across documents": func(ctx context.Context) (*Document, []ir.Diagnostic, error) {
+			return Load(ctx, 0, split, Options{Reader: docloader.Default{}, RootDir: dir})
 		},
-		"one whose schemas are judged late": func(ctx context.Context) (*LoadedOpenAPIDocument, []ir.Diagnostic, error) {
+		"one whose schemas are judged late": func(ctx context.Context) (*Document, []ir.Diagnostic, error) {
 			return Load(ctx, 0, late[0], Options{Reader: lateReader})
 		},
 	} {
@@ -328,7 +328,7 @@ func TestLoad_ACancelAtAnyCheckEndsTheLoadCleanly(t *testing.T) {
 				doc, diags, err := load(ctx)
 
 				require.ErrorIs(t, err, context.Canceled, "cancelled at check %d of %d", left+1, whole.Calls)
-				require.NotErrorIs(t, err, ErrParse, "check %d: a cancel is no source that will not parse", left+1)
+				require.NotErrorIs(t, err, ErrDecode, "check %d: a cancel is no source that will not parse", left+1)
 				require.Nil(t, doc, "check %d", left+1)
 				require.Empty(t, diags, "check %d", left+1)
 				require.LessOrEqual(t, ctx.Calls, left+1+asksAfterRefusal, "check %d: asked on after the refusal",

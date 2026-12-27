@@ -22,12 +22,12 @@ func TestDecodeOptions_LocateMapsEachPrefixToItsLocation(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name, value string
-		want        []openapi.Location
+		want        []openapi.URIMapping
 	}{
-		{"a directory", "https://example.com/x/=.", []openapi.Location{{Prefix: "https://example.com/x/", Location: "."}}},
+		{"a directory", "https://example.com/x/=.", []openapi.URIMapping{{Prefix: "https://example.com/x/", Location: "."}}},
 		{"a URL", "https://example.com/x/=http://mirror.test/y/",
-			[]openapi.Location{{Prefix: "https://example.com/x/", Location: "http://mirror.test/y/"}}},
-		{"two pairs", "https://a.test/x/=one,https://b.test/y/=../two", []openapi.Location{
+			[]openapi.URIMapping{{Prefix: "https://example.com/x/", Location: "http://mirror.test/y/"}}},
+		{"two pairs", "https://a.test/x/=one,https://b.test/y/=../two", []openapi.URIMapping{
 			{Prefix: "https://a.test/x/", Location: "one"}, {Prefix: "https://b.test/y/", Location: "../two"},
 		}},
 	}
@@ -35,18 +35,18 @@ func TestDecodeOptions_LocateMapsEachPrefixToItsLocation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := openapi.New().DecodeOptions(compilers.OptionSet{Settings: map[string]string{"locate": tc.value}})
+			got, err := openapi.New().DecodeOptions(compilers.OptionSet{Settings: map[string]string{"ref-map": tc.value}})
 
 			require.NoError(t, err)
 			opts, ok := got.(openapi.Options)
 			require.True(t, ok)
-			assert.Equal(t, tc.want, opts.Locations)
+			assert.Equal(t, tc.want, opts.URIMappings)
 		})
 	}
 
 	none, err := openapi.New().DecodeOptions(compilers.OptionSet{})
 	require.NoError(t, err)
-	assert.Empty(t, none.(openapi.Options).Locations, "nothing is mapped unless the caller writes a mapping")
+	assert.Empty(t, none.(openapi.Options).URIMappings, "nothing is mapped unless the caller writes a mapping")
 }
 
 // TestDecodeOptions_LocateRefusesAPrefixThatIsNoURIPrefix holds each mapping a
@@ -70,10 +70,10 @@ func TestDecodeOptions_LocateRefusesAPrefixThatIsNoURIPrefix(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := openapi.New().DecodeOptions(compilers.OptionSet{Settings: map[string]string{"locate": value}})
+			_, err := openapi.New().DecodeOptions(compilers.OptionSet{Settings: map[string]string{"ref-map": value}})
 
 			require.Error(t, err)
-			assert.Contains(t, err.Error(), `"locate"`, "the error names the option")
+			assert.Contains(t, err.Error(), `"ref-map"`, "the error names the option")
 		})
 	}
 }
@@ -82,7 +82,7 @@ func TestDecodeOptions_LocateRefusesAPrefixThatIsNoURIPrefix(t *testing.T) {
 // refusals at the Go option: a Go error, no document and no diagnostic.
 func TestCompile_LocationsRefusesAMappingNoPrefixMatchCanRead(t *testing.T) {
 	t.Parallel()
-	for name, locations := range map[string][]openapi.Location{
+	for name, locations := range map[string][]openapi.URIMapping{
 		"not absolute":   {{Prefix: "example.com/x/", Location: "."}},
 		"no final slash": {{Prefix: "https://e.com/x", Location: "."}},
 		"a query":        {{Prefix: "https://e.com/x/?q", Location: "."}},
@@ -94,10 +94,10 @@ func TestCompile_LocationsRefusesAMappingNoPrefixMatchCanRead(t *testing.T) {
 
 			doc, diags, err := openapi.New().Compile(t.Context(),
 				[]compilers.Source{openapitest.SourceOf("openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\npaths: {}\n")},
-				compilers.Options{FormatOptions: openapi.Options{Locations: locations}})
+				compilers.Options{FormatOptions: openapi.Options{URIMappings: locations}})
 
 			require.Error(t, err)
-			assert.Contains(t, err.Error(), "locat", "the error names the option")
+			assert.Contains(t, err.Error(), "ref-map", "the error names the option")
 			assert.Nil(t, doc)
 			assert.Empty(t, diags)
 		})

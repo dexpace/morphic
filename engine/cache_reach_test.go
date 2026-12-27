@@ -55,7 +55,7 @@ func TestWithCache_ABoundedReadIsRecordedWithItsReachAndReplayed(t *testing.T) {
 
 	_, entry := store.only(t)
 	head, _, _ := bytes.Cut(bytes.SplitN(entry, []byte{'\n'}, 2)[1], []byte{'\n'})
-	assert.Contains(t, strings.ToLower(string(head)), `"reach"`, "the record keeps the bound each read was made under")
+	assert.Contains(t, strings.ToLower(string(head)), `"maxaddressspace"`, "the record keeps the bound each read was made under")
 
 	before := fetches.Load()
 	again, err := eng.Run(t.Context(), spec, opts)

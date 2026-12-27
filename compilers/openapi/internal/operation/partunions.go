@@ -6,14 +6,14 @@ package operation
 import (
 	"slices"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/ir"
 )
 
 // partUnions remembers what a run's parts and items read of the types they
-// name (lowering.Settled), so a union many name is read once a run (GitHub
+// name (schemactx.FixupStore), so a union many name is read once a run (GitHub
 // #1460): its members (unionMembers), the flags they give a part
 // (partTypeFlags), the values an encoding applies to (partValues) and the
 // default content type (defaultContentType). The deferred settlements of part
@@ -21,7 +21,7 @@ import (
 // It reads a type's alias chain and its kind, a union's variants and a list's
 // or tuple's elements, which no settlement rewrites: a fold, a completion,
 // rewrites a model's members before every deferred one
-// (compile.Types.QueueSettlementBeforeDeferredOnes).
+// (compilerkit.TypeInterner.QueueFixupFirst).
 type partUnions struct {
 	members  map[ir.TypeID]unionRead
 	flags    map[unionFlagsKey]structuralFlags
@@ -155,8 +155,8 @@ func (u *partUnions) itemDefault(chains *runChains, rules specrules.EncodingRule
 
 // partUnionsOf returns the run's partUnions, which every copy of serviceContext
 // shares.
-func partUnionsOf(serviceContext service.Ctx) *partUnions {
-	return lowering.Settled(serviceContext.Ctx, newPartUnions)
+func partUnionsOf(serviceContext servicectx.Context) *partUnions {
+	return schemactx.FixupStore(serviceContext.Context, newPartUnions)
 }
 
 // membersOf returns the members of union (unionMembers), read once.

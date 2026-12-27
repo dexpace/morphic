@@ -33,7 +33,7 @@ func TestGovern_NotesEachListOnce(t *testing.T) {
 	require.NoError(t, yaml.Unmarshal([]byte(b.String()), &tree))
 	rows, _ := specrules.Table().SchemaRules("3.1.0", "")
 	builder := NewBuilder(rows)
-	builder.Govern(tree.Content[0], rows)
+	builder.AssignSubtree(tree.Content[0], rows)
 	assert.Len(t, builder.t.byNode, depth+3, "the root mapping, each list and the one schema")
 }
 
@@ -51,16 +51,16 @@ func TestGovern_ANodeTwoRootsHoldReadsTheFirsts(t *testing.T) {
 	first, _ := specrules.Table().SchemaRules("3.1.0", draft04)
 	second, _ := specrules.Table().SchemaRules("3.1.0", "")
 	builder := NewBuilder(source)
-	builder.Govern(a, first)
-	builder.Govern(b, second)
-	builder.Govern(nil, first)
-	table := builder.Table()
+	builder.AssignSubtree(a, first)
+	builder.AssignSubtree(b, second)
+	builder.AssignSubtree(nil, first)
+	table := builder.Build()
 	// Identity, not equality: two rows of one dialect are equal, and the claim
 	// is whose rows the node holds.
-	if table.Of(a.Content[1]) != first {
+	if table.RulesForNode(a.Content[1]) != first {
 		t.Error("the shared node holds the second root's rows, not the first's")
 	}
-	if table.Of(b) != second {
+	if table.RulesForNode(b) != second {
 		t.Error("B holds another root's rows than its own")
 	}
 	assert.Len(t, table.byNode, 3, "A, the shared node and B, none of their scalars, and nothing for no tree")

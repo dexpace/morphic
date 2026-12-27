@@ -18,9 +18,9 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -956,7 +956,7 @@ func TestDiscriminatorMapping_ReportsAValueNamingNothingOnce(t *testing.T) {
 		at      = "/components/schemas/Pets/discriminator/"
 		refused = "the document it names could not be read: external document https://y.test/z refused: " +
 			"it is on the network, which a read reaches only when external references are allowed; " +
-			"a locate option maps its URL to a location"
+			"a ref-map option maps its URL to a location"
 	)
 	for _, reversed := range []bool{false, true} {
 		doc, diags, dir := compileFiles(t, nil, rawSpec("3.2.0", blocks, "", reversed), openapi.Options{})
@@ -1033,7 +1033,7 @@ func TestDiscriminatorMapping_ReadsThroughAComponentThatIsARef(t *testing.T) {
 
 // TestDiscriminatorMapping_AChainEndsWhereTheTableReadNoRef pins where a
 // value's chain ends on a component whose $ref is merged in through nested
-// `<<` keys. Within nodeview.MergeDepthLimit the table read the $ref, and
+// `<<` keys. Within yamltree.MergeDepthLimit the table read the $ref, and
 // the value routes to what it names. One level past it the parser's model
 // alone holds the $ref (GitHub #2020), so the chain ends on the component
 // writing it, which the value then routes to.
@@ -1044,8 +1044,8 @@ func TestDiscriminatorMapping_AChainEndsWhereTheTableReadNoRef(t *testing.T) {
 		levels int
 		want   ir.TypeID
 	}{
-		{"a $ref the table read", nodeview.MergeDepthLimit, componentID("Cat")},
-		{"a $ref merged in past the bound", nodeview.MergeDepthLimit + 1, componentID("CatAlias")},
+		{"a $ref the table read", yamltree.MergeDepthLimit, componentID("Cat")},
+		{"a $ref merged in past the bound", yamltree.MergeDepthLimit + 1, componentID("CatAlias")},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -1125,7 +1125,7 @@ func TestDiscriminatorMapping_LeavesAValueNamingNoVariantToValidate(t *testing.T
 	}
 	for _, reversed := range []bool{false, true} {
 		doc, diags := parseFull(t, rawSpec("3.1.0", blocks, "", reversed))
-		assert.Equal(t, []string{"info " + diag.UnhomedConstruct + " /components/schemas/Base/discriminator/mapping/b"},
+		assert.Equal(t, []string{"info " + diag.UnmodeledConstruct + " /components/schemas/Base/discriminator/mapping/b"},
 			reportedAt(diags), "the base's entry is set aside, and reported once")
 		assert.Equal(t, componentID("Bird"), discriminatorOf(t, doc, componentID("Pet")).Mapping["b"])
 		assert.Equal(t, map[string]ir.TypeID{"Base": componentID("Base")}, discriminatorOf(t, doc, componentID("Base")).Mapping)

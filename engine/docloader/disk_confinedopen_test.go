@@ -36,7 +36,7 @@ func TestDisk_ReadDocumentConfinedOpenFailureNamesTheRequestedPath(t *testing.T)
 			t.Parallel()
 
 			got, err := docloader.Default{}.ReadDocument(t.Context(),
-				compilers.DocumentRequest{Location: tc.location, Within: in})
+				compilers.DocumentRequest{Location: tc.location, RootDir: in})
 
 			require.Error(t, err)
 			assert.Nil(t, got.Data)

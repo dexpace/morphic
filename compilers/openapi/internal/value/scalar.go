@@ -14,7 +14,7 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -172,7 +172,7 @@ func NumericLiteral(node *yaml.Node) (ir.DecimalLiteral, error) {
 	}
 	switch node.ShortTag() {
 	case "!!int":
-		if coreInteger, ok := nodeview.ParseCoreInteger(node.Value); ok {
+		if coreInteger, ok := yamltree.ParseCoreInteger(node.Value); ok {
 			return coreLiteral(coreInteger)
 		}
 		return decodeIntLiteral(node)
@@ -193,7 +193,7 @@ const maxBasedDigits = 256
 // coreLiteral renders coreInteger, an integer the core schema spells, as its
 // decimal literal: a base-ten one as written, its leading zeros dropped, and an
 // 0o or 0x one converted, up to maxBasedDigits digits.
-func coreLiteral(coreInteger nodeview.CoreInteger) (ir.DecimalLiteral, error) {
+func coreLiteral(coreInteger yamltree.CoreInteger) (ir.DecimalLiteral, error) {
 	if coreInteger.Base == 10 {
 		digits := strings.TrimLeft(coreInteger.Digits, "0")
 		if digits != "" && coreInteger.Negative {

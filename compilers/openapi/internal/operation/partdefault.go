@@ -10,9 +10,9 @@ import (
 	"github.com/speakeasy-api/openapi/jsonschema/oas3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -34,15 +34,15 @@ const (
 // contentEncoding, each read through its $ref chain and a refinement to the
 // schema deciding it (schema.DecidingSchema), or beside a $ref it restricts
 // (schema.RestrictionContentEncoding), as the type lowering reads it.
-func readContentEncoding(serviceContext service.Ctx, schemas []*oas3.JSONSchema[oas3.Referenceable]) contentEncoding {
+func readContentEncoding(serviceContext servicectx.Context, schemas []*oas3.JSONSchema[oas3.Referenceable]) contentEncoding {
 	writes, omits := false, false
 	for _, js := range schemas {
-		statementSchema := statementOf(serviceContext.Ctx, js)
-		if statement.Parsed(statementSchema) == nil {
+		statementSchema := statementOf(serviceContext.Context, js)
+		if schemaast.Parsed(statementSchema) == nil {
 			continue
 		}
-		if schema.RestrictionContentEncoding(serviceContext.Ctx, serviceContext.Statements().Of(js).Schema) != "" ||
-			statement.Parsed(schema.DecidingSchema(serviceContext.Ctx, statementSchema)).GetContentEncoding() != "" {
+		if schema.RestrictionContentEncoding(serviceContext.Context, serviceContext.Statements().Of(js).Schema) != "" ||
+			schemaast.Parsed(schema.DecidingSchema(serviceContext.Context, statementSchema)).GetContentEncoding() != "" {
 			writes = true
 		} else {
 			omits = true
@@ -285,19 +285,19 @@ func encodedCase(encodedBy contentEncoding, plain, written specrules.DefaultCase
 
 // itemDefault fills the content type of the items of a multipart sequential
 // body whose item encoding names none, once the registry is whole
-// (compile.Settlement): each item is one value of type item, so a list item is
+// (compilerkit.Fixup): each item is one value of type item, so a list item is
 // an array inside the array the encoding applies to. encoded is what the item
 // schema says of contentEncoding, and c the context the content lowered in.
 type itemDefault struct {
-	c        service.Ctx
+	c        servicectx.Context
 	encoding *ir.PartEncoding
 	item     ir.TypeRef
 	encoded  contentEncoding
 }
 
-// Settle writes the default to the item encoding and no node of registry.
-func (d itemDefault) Settle(_ context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
-	types := partUnionsOf(d.c).itemDefault(runChainsOf(d.c, registry, aliases), service.EncodingRules(d.c), d.item, d.encoded)
+// Apply writes the default to the item encoding and no node of registry.
+func (d itemDefault) Apply(_ context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
+	types := partUnionsOf(d.c).itemDefault(runChainsOf(d.c, registry, aliases), servicectx.EncodingRules(d.c), d.item, d.encoded)
 	d.encoding.ContentTypes = slices.Clone(types)
 	return nil
 }

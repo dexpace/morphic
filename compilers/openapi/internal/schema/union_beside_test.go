@@ -17,7 +17,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -356,9 +356,9 @@ func TestAllOf_AUnionEntryDistributesAsBesideTheAllOf(t *testing.T) {
       allOf: [{oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]}]
     Capped:
       allOf:
-        - `+strings.Repeat("{allOf: [", statement.MaxFlattenDepth)+
+        - `+strings.Repeat("{allOf: [", schemaast.MaxFlattenDepth)+
 		`{allOf: [{type: object}], oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]}`+
-		strings.Repeat("]}", statement.MaxFlattenDepth)+`
+		strings.Repeat("]}", schemaast.MaxFlattenDepth)+`
         - {type: object, properties: {c: {type: string}}}
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
@@ -548,7 +548,7 @@ func TestAllOf_AHierarchyBaseEntryUnionHoldsItsDiscriminatorToItsRoutes(t *testi
 		assert.Equal(t, map[string]ir.TypeID{"Puppy": componentID("Puppy"), "Mixed": componentID("Mixed")}, mixed.Discriminator.Mapping)
 		assert.NotContains(t, mixed.Unmodeled, "openapi:discriminator", "the discriminator is not kept whole")
 		assert.Contains(t, mixed.Unmodeled, "openapi:oneOf", "Mixed: the union is kept under its keyword")
-		assert.Len(t, diagsAtPointer(doc.Diagnostics, diag.UnhomedConstruct, "/components/schemas/Mixed/discriminator/mapping/cat"), 1,
+		assert.Len(t, diagsAtPointer(doc.Diagnostics, diag.UnmodeledConstruct, "/components/schemas/Mixed/discriminator/mapping/cat"), 1,
 			"the entry routing to Cat, no subtype, is kept alone and reported")
 		byName, ok := typeByName(doc, "ByName").(*ir.Model)
 		require.True(t, ok, "ByName is a hierarchy's base; got %T", typeByName(doc, "ByName"))
@@ -556,7 +556,7 @@ func TestAllOf_AHierarchyBaseEntryUnionHoldsItsDiscriminatorToItsRoutes(t *testi
 		assert.Equal(t, map[string]ir.TypeID{"Kitten": componentID("Kitten"), "ByName": componentID("ByName")}, byName.Discriminator.Mapping)
 		assert.NotContains(t, byName.Unmodeled, "openapi:discriminator", "the discriminator is not kept whole")
 		assert.Contains(t, byName.Unmodeled, "openapi:oneOf", "ByName: the union is kept under its keyword")
-		assert.Len(t, diagsAtPointer(doc.Diagnostics, diag.UnhomedConstruct, "/components/schemas/ByName/allOf/1/oneOf/1"), 1,
+		assert.Len(t, diagsAtPointer(doc.Diagnostics, diag.UnmodeledConstruct, "/components/schemas/ByName/allOf/1/oneOf/1"), 1,
 			"the branch naming Cat, no subtype, routes nothing, and is reported")
 	}
 }
@@ -1144,7 +1144,7 @@ func TestUnionBeside_ABoundedFormatBranchIsAScalarOfItsPrimitive(t *testing.T) {
 	assert.Nil(t, bounded.Encoding)
 	assert.Nil(t, bounded.Constraints)
 	assert.Equal(t, ir.ReasonUnimplemented, bounded.Unmodeled["openapi:maxLength"].Reason)
-	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnhomedConstruct, ir.SeverityInfo))
+	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnmodeledConstruct, ir.SeverityInfo))
 }
 
 // TestUnionBeside_AConjoinedBranchKeepsWhatItDeclares holds a branch conjoined

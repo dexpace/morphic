@@ -13,7 +13,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpath"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -48,14 +48,14 @@ type sequence struct {
 	lax  bool
 
 	// steps is what the application's selectors may yet spend.
-	steps budget.Budget
+	steps budget.Counter
 
 	// size counts the tree's nodes against the node budget: a count that
 	// stops one node past the budget, then raised by each action's cost and
 	// each copy it makes. Within the budget it is an upper bound on the tree;
 	// past it, it says only that the tree may be past too, so it is recounted
 	// before a refusal (grafter.admit).
-	size budget.Budget
+	size budget.Counter
 
 	// grafts writes each action's update into the tree.
 	grafts *grafter
@@ -65,32 +65,32 @@ type sequence struct {
 	missed bool
 }
 
-// runSequence applies planValue to root and returns the grafter that wrote it,
+// runSequence applies overlayPlan to root and returns the grafter that wrote it,
 // which holds what the actions did, what it reported, and whether the tree is
 // the overlay applied: false once an action cannot apply, or one would build
 // past maxNodes or select past steps.
-func runSequence(ctx context.Context, planValue plan, root *yaml.Node, lax bool, maxNodes, steps budget.Limit,
+func runSequence(ctx context.Context, overlayPlan plan, root *yaml.Node, lax bool, maxNodes, steps budget.Limit,
 ) (*grafter, []ir.Diagnostic, bool) {
-	sequenceValue := &sequence{plan: planValue, root: root, lax: lax, steps: budget.New(steps), grafts: newGrafter(planValue.version, root)}
-	sequenceValue.size = budget.New(maxNodes)
+	runner := &sequence{plan: overlayPlan, root: root, lax: lax, steps: budget.New(steps), grafts: newGrafter(overlayPlan.version, root)}
+	runner.size = budget.New(maxNodes)
 	if _, bounded := maxNodes.Max(); bounded {
-		sequenceValue.grafts.size = &sequenceValue.size
-		sequenceValue.grafts.measure(ctx)
+		runner.grafts.size = &runner.size
+		runner.grafts.measure(ctx)
 	}
 	named, read := aliasCounts(ctx, root)
 	if !read {
 		return nil, nil, false
 	}
-	sequenceValue.grafts.named = named
-	for _, a := range planValue.actions {
-		if refused, ok := sequenceValue.apply(ctx, a); !ok {
+	runner.grafts.named = named
+	for _, a := range overlayPlan.actions {
+		if refused, ok := runner.apply(ctx, a); !ok {
 			return nil, refused, false
 		}
 	}
-	if sequenceValue.missed {
-		return nil, sequenceValue.diags, false
+	if runner.missed {
+		return nil, runner.diags, false
 	}
-	return sequenceValue.grafts, sequenceValue.diags, true
+	return runner.grafts, runner.diags, true
 }
 
 // apply applies one action, and returns what refuses the sequence where it
@@ -117,7 +117,7 @@ func (s *sequence) apply(ctx context.Context, a action) ([]ir.Diagnostic, bool) 
 	switch {
 	case ctx.Err() != nil:
 		return nil, false
-	case errors.Is(err, jsonpath.ErrSteps):
+	case errors.Is(err, jsonpath.ErrStepBudgetExceeded):
 		return append(s.diags, s.unselectable(a, err)), false
 	case errors.Is(err, errPastNodeBudget):
 		return append(s.diags, s.overBudget(a)), false
@@ -133,9 +133,9 @@ func (s *sequence) apply(ctx context.Context, a action) ([]ir.Diagnostic, bool) 
 // for a copy the nodes its copy selector selects.
 type selection struct {
 	at      *locator
-	targets []jsonpath.Located
+	targets []jsonpath.Match
 	ids     []int
-	sources []jsonpath.Located
+	sources []jsonpath.Match
 }
 
 // selected returns what a's selectors select in the value the tree now
@@ -145,10 +145,10 @@ func (s *sequence) selected(ctx context.Context, a action) (selection, error) {
 	if a.kind == kindNone {
 		return selection{}, nil
 	}
-	if nodeview.DocumentRoot(s.root) == nil {
+	if yamltree.DocumentRoot(s.root) == nil {
 		return selection{}, errors.New("it selects no value: the document holds none")
 	}
-	view := nodeview.New()
+	view := yamltree.New()
 	found, err := a.targets.Select(ctx, view, s.root, &s.steps)
 	if err != nil {
 		return selection{}, err
@@ -174,17 +174,17 @@ func (s *sequence) selected(ctx context.Context, a action) (selection, error) {
 // spend, or through a mapping whose merges pass the depth the compiler reads.
 func (s *sequence) unselectable(a action, err error) ir.Diagnostic {
 	switch {
-	case errors.Is(err, jsonpath.ErrSteps):
+	case errors.Is(err, jsonpath.ErrStepBudgetExceeded):
 		return diag.Newf(ir.SeverityError, diag.BudgetExceeded, a.overlay,
 			"%s: its selectors cost more than the %d steps an overlay's selectors may spend; nothing more applies",
 			a.label(), s.steps.Limit().Cap())
-	case errors.Is(err, jsonpath.ErrResults):
+	case errors.Is(err, jsonpath.ErrResultLimitExceeded):
 		return diag.Newf(ir.SeverityError, diag.BudgetExceeded, a.overlay,
 			"%s: its selectors hold more than the %d nodes an evaluation's nodelists may hold at once; nothing more applies",
 			a.label(), jsonpath.MaxResults)
-	case errors.Is(err, jsonpath.ErrMergeBound):
+	case errors.Is(err, jsonpath.ErrMergeDepthExceeded):
 		return fail(a, fmt.Errorf("it selects through a mapping whose `<<` merges run deeper than %d levels",
-			nodeview.MergeDepthLimit))
+			yamltree.MergeDepthLimit))
 	default:
 		return fail(a, err)
 	}
@@ -259,16 +259,16 @@ func (s *sequence) write(ctx context.Context, a action, positions []position, pa
 	return nil
 }
 
-// replaced reports replacementValue, a value the source declares that a
+// replaced reports replaced, a value the source declares that a
 // replaced, at the value that replaced it where the overlay writes it, and at
 // the action where it copies it from the source.
-func replaced(a action, replacementValue replacement) ir.Diagnostic {
+func replaced(a action, replaced replacement) ir.Diagnostic {
 	at := a.overlay
-	if replacementValue.with.Line > 0 {
-		at.Position = ir.Position{Line: replacementValue.with.Line, Column: replacementValue.with.Column}
+	if replaced.with.Line > 0 {
+		at.Position = ir.Position{Line: replaced.with.Line, Column: replaced.with.Column}
 	}
 	return diag.Newf(ir.SeverityInfo, diag.OverlayReplacedValue, at,
-		"%s replaces %q, which the source declares at line %d, column %d, with %q", a.label(), replacementValue.was, replacementValue.line, replacementValue.column, replacementValue.with.Value)
+		"%s replaces %q, which the source declares at line %d, column %d, with %q", a.label(), replaced.was, replaced.line, replaced.column, replaced.with.Value)
 }
 
 // miss reports an action that, for the reason given, changes nothing: the
@@ -313,8 +313,8 @@ func (s *sequence) cost(a action, targets, sources []*yaml.Node) int {
 	}
 	limit := s.size.Limit()
 	per := newWeigher(limit).weigh(payload, 0)
-	if per > limit.Past()/matches {
-		return limit.Past() // the product is past the budget; computing it could overflow
+	if per > limit.ExceedThreshold()/matches {
+		return limit.ExceedThreshold() // the product is past the budget; computing it could overflow
 	}
 	return per * matches
 }
@@ -328,7 +328,7 @@ func (s *sequence) overBudget(a action) ir.Diagnostic {
 }
 
 // nodesOf returns the nodes of a selection.
-func nodesOf(located []jsonpath.Located) []*yaml.Node {
+func nodesOf(located []jsonpath.Match) []*yaml.Node {
 	nodes := make([]*yaml.Node, len(located))
 	for i, jsonpathLocated := range located {
 		nodes[i] = jsonpathLocated.Node
@@ -340,7 +340,7 @@ func nodesOf(located []jsonpath.Located) []*yaml.Node {
 // one past limit: a tree past limit is refused at any size, and a refusal
 // already says "at least".
 func countNodes(ctx context.Context, root *yaml.Node, limit budget.Limit) int {
-	return nodeview.Walk{Nodes: limit.Past()}.Run(ctx, nodeview.DocumentRoot(root)).Visited
+	return yamltree.Walk{Nodes: limit.ExceedThreshold()}.Run(ctx, yamltree.DocumentRoot(root)).Visited
 }
 
 // weigher counts the nodes a copy of a node builds: every node beneath it,
@@ -374,7 +374,7 @@ func (w *weigher) weigh(node *yaml.Node, depth int) int {
 		return v
 	}
 	if depth > maxPayloadDepth || w.onPath[node] {
-		return w.limit.Past()
+		return w.limit.ExceedThreshold()
 	}
 	w.onPath[node] = true
 	defer delete(w.onPath, node)
@@ -390,7 +390,7 @@ func (w *weigher) weigh(node *yaml.Node, depth int) int {
 		}
 		total.Spend(w.weigh(child, depth+1))
 	}
-	weight := min(total.Spent(), w.limit.Past())
+	weight := min(total.Spent(), w.limit.ExceedThreshold())
 	w.memo[node] = weight
 	return weight
 }

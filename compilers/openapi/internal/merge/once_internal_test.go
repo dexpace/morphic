@@ -38,7 +38,7 @@ func TestReportOnce_SaysEachFoldReportOnce(t *testing.T) {
 	)
 	field := func(models, rest string) string { return `field "p"` + models + rest }
 	conflict := func(source int, message string) ir.Diagnostic {
-		return ir.Diagnostic{Severity: ir.SeverityWarning, Code: diag.ConflictingRedecl, Message: message,
+		return ir.Diagnostic{Severity: ir.SeverityWarning, Code: diag.ConflictingRedeclaration, Message: message,
 			Provenance: ir.Provenance{Source: source, Pointer: "/C/properties/p"}}
 	}
 	other := ir.Diagnostic{Severity: ir.SeverityInfo, Code: diag.DegradedConstruct, Message: "o",
@@ -124,7 +124,7 @@ func TestReportOnce_NamesEachModelOnceByItsPlace(t *testing.T) {
 	types := ir.TypeRegistry{"type/M": &ir.Model{ID: "type/M", Properties: []ir.Property{
 		{ID: "property/A", WireName: "p"}, {ID: "property/B", WireName: "p"}, {ID: "property/C", WireName: "p"}, {ID: "property/D", WireName: "p"},
 	}}}
-	report := ir.Diagnostic{Severity: ir.SeverityWarning, Code: diag.ConflictingRedecl, Message: `field "p": x`,
+	report := ir.Diagnostic{Severity: ir.SeverityWarning, Code: diag.ConflictingRedeclaration, Message: `field "p": x`,
 		Provenance: ir.Provenance{Source: 0, Pointer: "/C/properties/p"}}
 	decided := func(node string, source int, pointer jsontext.Pointer) ir.Diagnostic {
 		diagnostic := report

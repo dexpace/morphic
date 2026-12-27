@@ -63,7 +63,7 @@ type diskCase struct {
 // check reads tc's request through a Disk and holds the answer to tc.
 func (tc diskCase) check(t *testing.T, expand func(string) string) {
 	t.Helper()
-	req := compilers.DocumentRequest{Location: expand(tc.location), Within: expand(tc.within)}
+	req := compilers.DocumentRequest{Location: expand(tc.location), RootDir: expand(tc.within)}
 
 	got, err := docloader.Default{}.ReadDocument(t.Context(), req)
 
@@ -85,7 +85,7 @@ func (tc diskCase) check(t *testing.T, expand func(string) string) {
 
 // TestDisk_ReadDocumentConfined pins a read confined to a directory: a file
 // inside is read, a path outside as written or once its links are followed is
-// refused with ErrOutsideWithin, and a link that stays inside is read, an
+// refused with ErrOutsideRootDir, and a link that stays inside is read, an
 // absolute one included. A URL is outside every directory and never reaches
 // the network, whatever the case of its scheme.
 func TestDisk_ReadDocumentConfined(t *testing.T) {
@@ -100,10 +100,10 @@ func TestDisk_ReadDocumentConfined(t *testing.T) {
 		{name: "a file in a directory inside", within: in, location: in + "/sub/b.yaml", want: "nested"},
 		{name: "a directory spelled with dot segments", within: "{root}/in/../in/./", location: in + "/a.yaml",
 			want: "inside"},
-		{name: "a path climbing out", within: in, location: in + "/../outside.yaml", wantIs: compilers.ErrOutsideWithin},
+		{name: "a path climbing out", within: in, location: in + "/../outside.yaml", wantIs: compilers.ErrOutsideRootDir},
 		{name: "a sibling sharing the name prefix", within: in, location: "{root}/in-other/a.yaml",
-			wantIs: compilers.ErrOutsideWithin},
-		{name: "a file elsewhere", within: in, location: "{root}/outside.yaml", wantIs: compilers.ErrOutsideWithin},
+			wantIs: compilers.ErrOutsideRootDir},
+		{name: "a file elsewhere", within: in, location: "{root}/outside.yaml", wantIs: compilers.ErrOutsideRootDir},
 		{name: "the directory itself", within: in, location: in, wantIs: docloader.ErrNotRegular, names: in},
 		{name: "a missing file", within: in, location: in + "/missing.yaml", wantIs: fs.ErrNotExist},
 		{name: "a missing directory to be held to", within: "{root}/nope", location: "{root}/nope/a.yaml",
@@ -111,17 +111,17 @@ func TestDisk_ReadDocumentConfined(t *testing.T) {
 		{name: "a link inside to a file inside", within: in, location: in + "/link-in.yaml", want: "inside"},
 		{name: "a link inside to a directory inside", within: in, location: in + "/dirlink/b.yaml", want: "nested"},
 		{name: "a link out to a file", within: in, location: in + "/link-out.yaml",
-			wantIs: compilers.ErrOutsideWithin, names: in + "/link-out.yaml"},
+			wantIs: compilers.ErrOutsideRootDir, names: in + "/link-out.yaml"},
 		{name: "a link out to a directory", within: in, location: in + "/outlink/x.yaml",
-			wantIs: compilers.ErrOutsideWithin, names: in + "/outlink/x.yaml"},
+			wantIs: compilers.ErrOutsideRootDir, names: in + "/outlink/x.yaml"},
 		{name: "an absolute link to a file inside", within: in, location: in + "/abs-in.yaml", want: "inside"},
 		{name: "an absolute link to a file outside", within: in, location: in + "/abs-out.yaml",
-			wantIs: compilers.ErrOutsideWithin, names: in + "/abs-out.yaml"},
-		{name: "an http URL", within: in, location: "{srv}/doc.yaml", wantIs: compilers.ErrOutsideWithin},
-		{name: "an http URL in capitals", within: in, location: "{SRV}/doc.yaml", wantIs: compilers.ErrOutsideWithin},
+			wantIs: compilers.ErrOutsideRootDir, names: in + "/abs-out.yaml"},
+		{name: "an http URL", within: in, location: "{srv}/doc.yaml", wantIs: compilers.ErrOutsideRootDir},
+		{name: "an http URL in capitals", within: in, location: "{SRV}/doc.yaml", wantIs: compilers.ErrOutsideRootDir},
 		{name: "a file URI inside", within: in, location: "{rooturi}/in/a.yaml", want: "inside"},
 		{name: "a file URI in capitals inside", within: in, location: "{ROOTURI}/in/a.yaml", want: "inside"},
-		{name: "a file URI outside", within: in, location: "{rooturi}/outside.yaml", wantIs: compilers.ErrOutsideWithin},
+		{name: "a file URI outside", within: in, location: "{rooturi}/outside.yaml", wantIs: compilers.ErrOutsideRootDir},
 		{name: "a file URI naming another host", within: in, location: "file://server/share/a.yaml", fails: true},
 		{name: "a file URI with a query", within: in, location: "{rooturi}/in/a.yaml?v=1", fails: true},
 	}
@@ -147,12 +147,12 @@ func TestDisk_ReadDocumentConfinedToTheWorkingDirectory(t *testing.T) {
 		{name: "an absolute directory, a relative file", within: "{root}/in", location: "in/a.yaml", want: "inside"},
 		{name: "both relative", within: "in", location: "in/a.yaml", want: "inside"},
 		{name: "both relative, climbing out", within: "in", location: "in/../outside.yaml",
-			wantIs: compilers.ErrOutsideWithin},
-		{name: "both relative, a sibling", within: "in", location: "in-other/a.yaml", wantIs: compilers.ErrOutsideWithin},
+			wantIs: compilers.ErrOutsideRootDir},
+		{name: "both relative, a sibling", within: "in", location: "in-other/a.yaml", wantIs: compilers.ErrOutsideRootDir},
 		{name: "a relative directory, an absolute file outside", within: "in", location: "{root}/outside.yaml",
-			wantIs: compilers.ErrOutsideWithin},
+			wantIs: compilers.ErrOutsideRootDir},
 		{name: "an absolute directory, a relative file outside", within: "{root}/in", location: "outside.yaml",
-			wantIs: compilers.ErrOutsideWithin},
+			wantIs: compilers.ErrOutsideRootDir},
 		{name: "the working directory itself", within: ".", location: "outside.yaml", want: "outside"},
 		{name: "a relative link out", within: "in", location: "in/link-out.yaml", fails: true},
 	}
@@ -178,7 +178,7 @@ func TestDisk_ReadDocumentConfinedBelowALinkedWorkingDirectory(t *testing.T) {
 		{name: "a relative directory, an absolute file", within: "in", location: "{root}/in/a.yaml", want: "inside"},
 		{name: "an absolute directory, a relative file", within: "{root}/in", location: "in/a.yaml", want: "inside"},
 		{name: "a relative directory, an absolute file outside", within: "in", location: "{root}/outside.yaml",
-			wantIs: compilers.ErrOutsideWithin},
+			wantIs: compilers.ErrOutsideRootDir},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -355,7 +355,7 @@ func TestDisk_ReadDocumentHoldsTheLimitWithinADirectory(t *testing.T) {
 			t.Parallel()
 
 			got, err := docloader.Default{}.ReadDocument(t.Context(),
-				compilers.DocumentRequest{Location: file, Within: root, Limit: limit})
+				compilers.DocumentRequest{Location: file, RootDir: root, Limit: limit})
 
 			if wantOver {
 				require.ErrorIs(t, err, compilers.ErrDocumentTooLarge)
@@ -377,11 +377,11 @@ func TestDisk_ReadDocumentWithACancelledContext(t *testing.T) {
 	srv, hits := countingServer(t, serveBody(t, http.StatusOK, "network"))
 	for name, req := range map[string]compilers.DocumentRequest{
 		"a path":              {Location: filepath.Join(root, "outside.yaml")},
-		"a confined path":     {Location: filepath.Join(root, "in", "a.yaml"), Within: filepath.Join(root, "in")},
+		"a confined path":     {Location: filepath.Join(root, "in", "a.yaml"), RootDir: filepath.Join(root, "in")},
 		"a file URI":          {Location: fileURI(filepath.Join(root, "outside.yaml"))},
 		"a URL":               {Location: srv.URL + "/doc.yaml"},
 		"an empty location":   {},
-		"a location outside":  {Location: srv.URL + "/doc.yaml", Within: root},
+		"a location outside":  {Location: srv.URL + "/doc.yaml", RootDir: root},
 		"a missing file path": {Location: filepath.Join(root, "missing.yaml")},
 	} {
 		t.Run(name, func(t *testing.T) {

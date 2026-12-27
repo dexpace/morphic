@@ -308,7 +308,7 @@ actions:
 
 	var got []ir.Provenance
 	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.ConflictingRedecl {
+		if diagnostic.Code == diag.ConflictingRedeclaration {
 			got = append(got, diagnostic.Provenance)
 		}
 	}

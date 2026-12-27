@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/ir"
@@ -49,7 +49,7 @@ func TestCompile_NamesAHeaderSchemaBeneathEveryEncodingByTheHeader(t *testing.T)
 		id := ir.TypeID("type/anonymous/" + ref[len("#/"):])
 		def, ok := doc.Types[id]
 		require.True(t, ok, "a node at %s", ref)
-		assert.Equal(t, compile.SubHint(key, "item"), def.Common().Name.Hint, ref)
+		assert.Equal(t, compilerkit.SubHint(key, "item"), def.Common().Name.Hint, ref)
 	}
 }
 
@@ -163,14 +163,14 @@ components:
 		doc   *ir.Document
 		diags []ir.Diagnostic
 	}{
-		ids.In("responses.yaml").AnonymousType(below):                   {beside, besideDiags},
-		ids.DocumentIDNamespace{}.AnonymousType("/x-responses" + below): {extension, extensionDiags},
+		ids.ForDocument("responses.yaml").AnonymousType(below):   {beside, besideDiags},
+		ids.DocNamespace{}.AnonymousType("/x-responses" + below): {extension, extensionDiags},
 	} {
 		require.NotNil(t, got.doc, at)
 		assertNoErrorDiags(t, got.diags)
 		def, ok := got.doc.Types[at]
 		require.True(t, ok, "a node at %s", at)
-		assert.Equal(t, compile.SubHint("H", "item"), def.Common().Name.Hint, at)
+		assert.Equal(t, compilerkit.SubHint("H", "item"), def.Common().Name.Hint, at)
 	}
 }
 
@@ -209,7 +209,7 @@ x-defs:
 	}
 	assert.ElementsMatch(t, []string{"/components/schemas/Nested", "/components/schemas/Extension"}, got)
 	for _, schema := range []string{at, "/x-defs/X/schema"} {
-		assert.NotContains(t, doc.Types, ids.DocumentIDNamespace{}.AnonymousType(jsontext.Pointer(schema)))
+		assert.NotContains(t, doc.Types, ids.DocNamespace{}.AnonymousType(jsontext.Pointer(schema)))
 	}
 }
 

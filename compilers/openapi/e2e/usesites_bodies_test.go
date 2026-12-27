@@ -17,8 +17,8 @@ func TestBodies_ThreeFindingsOfOneDocument(t *testing.T) {
 	doc, diags := compileNamedVerified(t, "bodies.yaml", testdataSpec(t, "media_key_and_form_bodies"))
 	assert.Equal(t, []string{
 		"openapi/body-without-semantics info /paths/~1a/get/requestBody",
-		"openapi/partless-form-body warning /paths/~1mp/post/requestBody/content/multipart~1form-data/schema",
-		"openapi/validation/validation-invalid-syntax warning /paths/~1a/get/requestBody/content/application json",
+		"openapi/non-object-form-body warning /paths/~1mp/post/requestBody/content/multipart~1form-data/schema",
+		"openapi/validation/invalid-syntax warning /paths/~1a/get/requestBody/content/application json",
 	}, findings(diags))
 
 	content := valueAtPath(operationTree(t, doc, "a"), "request", "contents", "0")

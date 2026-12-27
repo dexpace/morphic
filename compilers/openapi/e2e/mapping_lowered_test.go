@@ -68,7 +68,7 @@ func readAndReported(t *testing.T, src string) (read, reported bool) {
 		switch {
 		case diagnostic.Code == "openapi/unresolved-ref" && strings.HasSuffix(string(diagnostic.Provenance.Pointer), "/mapping/x"):
 			read = true
-		case diagnostic.Code == "openapi/validation/validation-type-mismatch":
+		case diagnostic.Code == "openapi/validation/type-mismatch":
 			reported = true
 		}
 	}

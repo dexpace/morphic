@@ -21,7 +21,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/operation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -397,7 +397,7 @@ components:
 			assert.Equal(t, tc.multi, pe.RepeatsPerArrayItem, "the flags are read off the type the member keeps")
 			assert.True(t, pe.HasFilename, "a file and a list of files are both files")
 			passedOver := jsonpointer.Append("", "components", "schemas", tc.first, "properties", "file")
-			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.ConflictingRedecl, string(passedOver)),
+			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.ConflictingRedeclaration, string(passedOver)),
 				"no value is both, which is reported where the declaration passed over is written")
 		})
 	}
@@ -658,10 +658,10 @@ func TestPartEncodings_ReadsTheFlattenedComposition(t *testing.T) {
 		{"17 wrappers", 17, false, shapeInline, multipart, false},
 		{"20 wrappers", 20, false, shapeInline, multipart, false},
 		{"20 wrappers, urlencoded", 20, false, shapeInline, urlencoded, false},
-		{"past the flattening depth", statement.MaxFlattenDepth + 2, false, shapeInline, multipart, true},
-		{"past the flattening depth, urlencoded", statement.MaxFlattenDepth + 2, false, shapeInline, urlencoded, true},
-		{"past the flattening depth behind a $ref", statement.MaxFlattenDepth + 2, false, shapeViaRef, multipart, true},
-		{"a part beside the cut", statement.MaxFlattenDepth + 2, false, shapeBesideNote, multipart, true},
+		{"past the flattening depth", schemaast.MaxFlattenDepth + 2, false, shapeInline, multipart, true},
+		{"past the flattening depth, urlencoded", schemaast.MaxFlattenDepth + 2, false, shapeInline, urlencoded, true},
+		{"past the flattening depth behind a $ref", schemaast.MaxFlattenDepth + 2, false, shapeViaRef, multipart, true},
+		{"a part beside the cut", schemaast.MaxFlattenDepth + 2, false, shapeBesideNote, multipart, true},
 		{"keptKeywords wrapper", 1, true, shapeInline, multipart, false},
 	}
 	for _, tc := range cases {
@@ -686,7 +686,7 @@ func TestPartEncodings_ReadsTheFlattenedComposition(t *testing.T) {
 					}
 					message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityWarning, string(bodyPtr))
 					assert.Equal(t, fmt.Sprintf("form body composition is nested past the flattening depth of %d, "+
-						"so a part reached only below it has no Content.Encoding key", statement.MaxFlattenDepth), message,
+						"so a part reached only below it has no Content.Encoding key", schemaast.MaxFlattenDepth), message,
 						"a walk cut short by the bound says so")
 					if tc.shape == shapeBesideNote {
 						note := ir.PropertyID(jsonpointer.Append("property/openapi"+bodyPtr, "properties", "note"))
@@ -805,7 +805,7 @@ components:
 // the body names first, both parts are keyed, so no cap is reported.
 func TestPartEncodings_CappedEntryReachedByAnotherPath(t *testing.T) {
 	t.Parallel()
-	const n = statement.MaxFlattenDepth + 2
+	const n = schemaast.MaxFlattenDepth + 2
 	obj := "{type: object, properties: {file: {type: string, format: binary}, meta: {type: string}}}"
 	deep := obj
 	for range n {
@@ -816,7 +816,7 @@ func TestPartEncodings_CappedEntryReachedByAnotherPath(t *testing.T) {
 	viaDeep := "{$ref: '#/components/schemas/Deep'}"
 	viaForm := "{$ref: '#/components/schemas/Form'}"
 	formBelowCap := viaForm
-	for range statement.MaxFlattenDepth + 1 {
+	for range schemaast.MaxFlattenDepth + 1 {
 		formBelowCap = "{allOf: [" + formBelowCap + "]}"
 	}
 	cases := []struct{ name, allOf, keyedAt string }{
@@ -871,7 +871,7 @@ func TestPartEncodings_CutPastReachedPart(t *testing.T) {
 		chain.WriteString("    L" + strconv.Itoa(i) + ": {allOf: [{$ref: '#/components/schemas/L" + strconv.Itoa(i+1) + "'}]}\n")
 	}
 	chain.WriteString("    L" + strconv.Itoa(partRefHops+1) + ": " + obj + "\n")
-	const n = statement.MaxFlattenDepth + 3
+	const n = schemaast.MaxFlattenDepth + 3
 	deep := obj
 	for range n {
 		deep = "{allOf: [" + deep + "]}"
@@ -879,7 +879,7 @@ func TestPartEncodings_CutPastReachedPart(t *testing.T) {
 	leaf := "Deep" + strings.Repeat("/allOf/0", n)
 	target := "L" + strconv.Itoa(partRefHops+1)
 	pastHops := fmt.Sprintf("past %d hops, so a part reached only beyond them", partRefHops)
-	pastDepth := fmt.Sprintf("depth of %d, so a part reached only below it", statement.MaxFlattenDepth)
+	pastDepth := fmt.Sprintf("depth of %d, so a part reached only below it", schemaast.MaxFlattenDepth)
 	cases := []struct{ name, first, second, comps, keyedAt, bound string }{
 		{"hops, chain first", "L0", target, chain.String(), target, pastHops},
 		{"hops, target first", target, "L0", chain.String(), target, pastHops},
@@ -1372,7 +1372,7 @@ func TestPartEncodings_AnEntryNamingNoPartIsKeptWhole(t *testing.T) {
 			doc:   responseFormDoc("3.1.0", "multipart/mixed", "{type: object, properties: {a: {type: string}}}", "{ghost: "+pngSource+"}"),
 			media: mixedResponse, response: true, keyed: map[ir.PropertyID][]string{partProperty(mixedResponse, "a"): {"text/plain"}},
 			kept:  []unkeyedEntry{{name: "ghost", value: pngEntry}},
-			warns: []string{"openapi/validation/validation-no-effect"},
+			warns: []string{"openapi/validation/no-effect"},
 		},
 		{
 			name:  "a 3.2 response",
@@ -1805,7 +1805,7 @@ func TestPartEncodings_AnEncodingOutsideAFormIsKeptWhole(t *testing.T) {
 			}
 			assert.Equal(t, []jsontext.Pointer{jsontext.Pointer(media + "/encoding/file"), jsontext.Pointer(media + "/encoding/x")},
 				diagPointersUnder(diags, media+"/encoding/"), "an info per entry, and no warning that a key names nothing")
-			openapitest.AssertHasCode(t, diags, "openapi/validation/validation-no-effect", ir.SeverityWarning)
+			openapitest.AssertHasCode(t, diags, "openapi/validation/no-effect", ir.SeverityWarning)
 		})
 	}
 }
@@ -1827,7 +1827,7 @@ func diagPointersUnder(diags []ir.Diagnostic, prefix string) []jsontext.Pointer 
 // alike: the lowering adds no record and no second finding.
 func TestPartEncodings_AnUnkeyedEntryThatIsNoObjectAddsNothingToLoadsError(t *testing.T) {
 	t.Parallel()
-	const mismatch = "openapi/validation/validation-type-mismatch"
+	const mismatch = "openapi/validation/type-mismatch"
 	media := requestMedia(multipartForm)
 	cases := []struct {
 		name     string
@@ -1890,7 +1890,7 @@ func TestPartEncodings_AContentTypeWrittenTakesNoDefault(t *testing.T) {
 	t.Parallel()
 	_, svc, diags := compileService(t, formDoc("", multipartForm,
 		"{type: object, properties: {a: {type: string}}}", `{a: {contentType: "", headers: {X-A: {schema: {type: string}}}}}`, ""))
-	openapitest.AssertHasCode(t, diags, "openapi/validation/validation-empty-value", ir.SeverityError)
+	openapitest.AssertHasCode(t, diags, "openapi/validation/empty-value", ir.SeverityError)
 	pe, ok := formContent(t, svc, false).Encoding[partProperty(requestMedia(multipartForm), "a")]
 	require.True(t, ok, "the part keeps its header")
 	assert.Empty(t, pe.ContentTypes)

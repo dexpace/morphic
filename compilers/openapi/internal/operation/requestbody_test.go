@@ -242,7 +242,7 @@ components:
 	slices.Sort(at)
 	assert.Equal(t, []jsontext.Pointer{"/components/requestBodies/Empty/content", "/paths/~1inline/post/requestBody/content"}, at)
 	assert.True(t, slices.ContainsFunc(diags, func(diagnostic ir.Diagnostic) bool {
-		return diagnostic.Code == diag.Validation+"/validation-required-field" &&
+		return diagnostic.Code == diag.Validation+"/required-field" &&
 			diagnostic.Provenance.Pointer == "/paths/~1missing/post/requestBody"
 	}), "the rule table reports the content left out: %+v", diags)
 }

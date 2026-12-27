@@ -93,8 +93,8 @@ canary. A behaviour found that the page lacks is added there.
 
 - **Rule.** Where the library's reading contradicts the standard it implements, put the override in
   one function every reader calls and respell the library's input to that answer: `Locate` in
-  `compilers/openapi/internal/componentlookup/documents.go` and `ForResolver` in
-  `compilers/openapi/internal/fragment/fragment.go`.
+  `compilers/openapi/internal/docpath/docpath.go` and `EscapePlusForResolver` in
+  `compilers/openapi/internal/refuri/refuri.go`.
 - **Why.** `references.ResolveAbsoluteReference` on `"/schemas/pet.yaml"` and
   `"https://api.example.com/v1/openapi.yaml"` returns `/schemas/pet.yaml` as a file path against
   RFC 3986 §5.2 (#1849, #1850).

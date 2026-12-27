@@ -9,12 +9,12 @@ import (
 	"encoding/binary"
 	"slices"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 )
 
 // positionSortKeyWriter writes the bytes a position sorts by as compareNamed
 // orders it: its document's rank, the source first and others by name, then
-// provenance.AppendPointerSortKey and a 0x00, below any token's first byte, so
+// jsonpointer.AppendPointerSortKey and a 0x00, below any token's first byte, so
 // bytes written after a position count only where positions are alike.
 type positionSortKeyWriter struct {
 	// ranks is each document's rank, by DocID.
@@ -55,7 +55,7 @@ func SortPositions(referenceTargetTable *ReferenceTargetTable, positions []Docum
 	if len(positions) < 2 {
 		return
 	}
-	keys := newPositionSortKeyWriter(referenceTargetTable.Documents(), func(id DocID) string { return referenceTargetTable.Document(id).Name })
+	keys := newPositionSortKeyWriter(referenceTargetTable.DocumentCount(), func(id DocID) string { return referenceTargetTable.Document(id).Name })
 	sortByKeys(positions, keys.append)
 }
 
@@ -80,7 +80,7 @@ func newPositionSortKeyWriter(count int, name func(DocID) string) positionSortKe
 // append appends to key the key of documentPointer.
 func (keys positionSortKeyWriter) append(key []byte, documentPointer DocumentPointer) []byte {
 	key = binary.BigEndian.AppendUint64(key, keys.ranks[documentPointer.Doc])
-	return append(provenance.AppendPointerSortKey(key, documentPointer.Pointer), 0)
+	return append(jsonpointer.AppendPointerSortKey(key, documentPointer.Pointer), 0)
 }
 
 // appendObject appends to key the key of the reference object of kind at site:
@@ -90,7 +90,7 @@ func (keys positionSortKeyWriter) appendObject(key []byte, site DocumentPointer,
 }
 
 // appendReference appends to key the key of reference's object (appendObject).
-func (keys positionSortKeyWriter) appendReference(key []byte, reference Reference) []byte {
+func (keys positionSortKeyWriter) appendReference(key []byte, reference ObjectRef) []byte {
 	return keys.appendObject(key, reference.Site, reference.Kind)
 }
 

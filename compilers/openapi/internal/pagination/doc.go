@@ -3,7 +3,7 @@
 
 // Package pagination fills an operation's ir.Pagination: Promote from the
 // extensions a policy maps to the pagination targets
-// (docs/compilers/openapi.md#extension-pagination), and InferWalks, under the
+// (docs/compilers/openapi.md#extension-pagination), and Infer, under the
 // pagination-inference policy, from the names its query parameters and its
 // success responses' members give (docs/compilers/openapi.md#pagination-policy).
 // Both run once the document is whole, since a response's members are read

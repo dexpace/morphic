@@ -14,9 +14,10 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -38,7 +39,7 @@ type keptEntry struct {
 	validation []string
 	// carried keeps each keyword the carrier holding the position has no field
 	// for, as it keeps its own, nil at a node.
-	carried CarrierKeywordKeeper
+	carried UseSiteKeywordPreserver
 	// reason is what the entry kept whole is kept as, the reason its pending keeps
 	// share once the node settles, for its report.
 	reason ir.UnmodeledReason
@@ -70,17 +71,17 @@ type keptEntry struct {
 	setsApart bool
 }
 
-// CarrierKeywordKeeper keeps a keyword a carrier has no field for, written by
+// UseSiteKeywordPreserver keeps a keyword a carrier has no field for, written by
 // schema at pointer, onto unmodeled, reporting whether it handled the keyword.
-type CarrierKeywordKeeper interface {
-	KeepCarrierKeyword(keyword string, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) (diags []ir.Diagnostic, handled bool)
+type UseSiteKeywordPreserver interface {
+	KeepCarrierKeyword(keyword string, keptMap *ir.Unmodeled, schema *schemaast.Schema, pointer jsontext.Pointer) (diags []ir.Diagnostic, handled bool)
 }
 
 // keeps reports whether k keeps anything.
 func (k keptEntry) keeps() bool { return k.keptWhole() || len(k.own) > 0 }
 
 // keptWhole reports whether k is kept whole for a cause read before lowering,
-// holding what its entry writes (annotation.KeptAllOfEntry.KeptWhole).
+// holding what its entry writes (unmodeled.KeptAllOfEntry.KeptWhole).
 func (k keptEntry) keptWhole() bool { return k.whole != keptApart }
 
 // wholeCause is why an inline allOf entry is kept whole.
@@ -116,7 +117,7 @@ const (
 // a keyword the position types no closure from, and folding is
 // schema's folding, nil where its allOf does not decide. What another conjunct
 // of the node writes otherwise the node's pending keeps settle.
-func entryKeeps(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, unreadKeywordsOf func(int) []string,
+func entryKeeps(loweringContext schemactx.Context, schema *schemaast.Schema, comp allOfComposition, unreadKeywordsOf func(int) []string,
 	folding allOfEntryFolding, closure func(string) bool,
 ) []keptEntry {
 	out := make([]keptEntry, len(comp.entries))
@@ -143,7 +144,7 @@ func entryKeeps(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 // unread, with the `dependencies` it writes where foldsNoDependencies says
 // that does not fold: kept, it is held against the position's as any keyword
 // two conjuncts keep is.
-func withDraftDependencies(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, entrySchema *statement.Schema, unreadKeywords []string) []string {
+func withDraftDependencies(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer, entrySchema *schemaast.Schema, unreadKeywords []string) []string {
 	if !hasKey(entrySchema, "dependencies") || slices.Contains(unreadKeywords, "dependencies") || !foldsNoDependencies(loweringContext, schema, pointer) {
 		return unreadKeywords
 	}
@@ -156,13 +157,13 @@ func withDraftDependencies(loweringContext lowering.Ctx, schema *statement.Schem
 // defines the keyword keeps its own under that same key, so the entry's does
 // not fold beside it: one key of one node holds one value
 // (docs/compilers/openapi.md#allof-inline-residue).
-func foldsNoDependencies(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
+func foldsNoDependencies(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer) bool {
 	return hasKey(schema, "dependencies") && writesUnknown(loweringContext, schema, "dependencies", pointer)
 }
 
 // keptOf is what of kept's unreadKeywords a rule does not consume
 // (consumedByRule): what the entry keeps, whole or apart.
-func keptOf(loweringContext lowering.Ctx, kept keptEntry) []string {
+func keptOf(loweringContext schemactx.Context, kept keptEntry) []string {
 	if len(kept.unreadKeywords) == 0 {
 		return nil
 	}
@@ -177,9 +178,9 @@ func keptOf(loweringContext lowering.Ctx, kept keptEntry) []string {
 // alike: one scoped to its own object that says nothing of the instance, as a
 // comment or an anchor, where the dialect entrySchema is read in defines it
 // (docs/compilers/openapi.md#dialect-keywords).
-func consumedByRule(loweringContext lowering.Ctx, entrySchema *statement.Schema, key string, pointer jsontext.Pointer) bool {
+func consumedByRule(loweringContext schemactx.Context, entrySchema *schemaast.Schema, key string, pointer jsontext.Pointer) bool {
 	written, ok := entrySchema.Key(key)
-	if !ok || rulesOf(loweringContext, entrySchema).KeywordScopeOf(key) != specrules.KeywordScopeOwnObject || statement.ReadBeside(written, "") {
+	if !ok || rulesOf(loweringContext, entrySchema).KeywordScopeOf(key) != specrules.KeywordScopeOwnObject || schemaast.ReadBeside(written, "") {
 		return false
 	}
 	return !writesUnknown(loweringContext, entrySchema, key, pointer)
@@ -189,7 +190,7 @@ func consumedByRule(loweringContext lowering.Ctx, entrySchema *statement.Schema,
 // unreadKeywords unread, of which it keeps kept, is kept whole for a cause read
 // before lowering, and keptApart where none is: a keyword another conjunct
 // keeps otherwise the node's pending keeps settle.
-func wholeCauseOf(loweringContext lowering.Ctx, entries []allOfEntry, i int, unreadKeywords []string, folding allOfEntryFolding,
+func wholeCauseOf(loweringContext schemactx.Context, entries []allOfEntry, i int, unreadKeywords []string, folding allOfEntryFolding,
 	closure func(string) bool, kept []string,
 ) wholeCause {
 	entry := entries[i]
@@ -210,7 +211,7 @@ func wholeCauseOf(loweringContext lowering.Ctx, entries []allOfEntry, i int, unr
 // failedRef reports whether entryStatement is a $ref entry whose reference
 // lands on no schema, as resolveSchemaRef finds, a loop of $refs among them: no
 // node names it, so nothing reads what it writes.
-func failedRef(loweringContext lowering.Ctx, entryStatement *statement.Statement) bool {
+func failedRef(loweringContext schemactx.Context, entryStatement *schemaast.NormalizedSchema) bool {
 	return entryStatement.Ref != nil && !namesReferent(loweringContext, entryStatement)
 }
 
@@ -219,7 +220,7 @@ func failedRef(loweringContext lowering.Ctx, entryStatement *statement.Statement
 // nil: every keyword beside the reference but `required`, which the
 // composition's members read (compositionRequired). Where the reference
 // resolves, its target's alias homes the keywords beside it (fillRefEntry).
-func failedRefUnreadKeywords(loweringContext lowering.Ctx, entryStatement *statement.Statement) []string {
+func failedRefUnreadKeywords(loweringContext schemactx.Context, entryStatement *schemaast.NormalizedSchema) []string {
 	if !failedRef(loweringContext, entryStatement) {
 		return nil
 	}
@@ -234,7 +235,7 @@ func failedRefUnreadKeywords(loweringContext lowering.Ctx, entryStatement *state
 // nothing, and a key the rows do not define is kept where written.
 func scopedConstraint(rules specrules.SchemaRules) func(string) bool {
 	return func(keyword string) bool {
-		switch specrules.SlotOf(keyword) {
+		switch specrules.ParamKeyOf(keyword) {
 		case specrules.SlotResource, specrules.SlotNotes, specrules.SlotUnknown:
 			return false
 		default:
@@ -249,14 +250,14 @@ func scopedConstraint(rules specrules.SchemaRules) func(string) bool {
 // names another URI (underID, readsAtPosition), so the reference, kept apart
 // from that identifier, would name another schema. What the entry merges in
 // place is lowered where it is written, against its own base.
-func readsElsewhere(loweringContext lowering.Ctx, entries []allOfEntry, entry allOfEntry, unreadKeywords []string) bool {
+func readsElsewhere(loweringContext schemactx.Context, entries []allOfEntry, entry allOfEntry, unreadKeywords []string) bool {
 	entrySchema := entry.schema.Schema
 	if !underID(entry, entrySchema, idWrappers(entries)) {
 		return false
 	}
 	return slices.ContainsFunc(unreadKeywords, func(key string) bool {
-		raw, err := annotation.RawFromNode(keyNode(entrySchema, key))
-		return err != nil || annotation.WritesReference(raw)
+		raw, err := unmodeled.RawFromNode(keyNode(entrySchema, key))
+		return err != nil || unmodeled.WritesReference(raw)
 	}) && !readsAtPosition(loweringContext, entrySchema, entry.pointer)
 }
 
@@ -266,7 +267,7 @@ func readsElsewhere(loweringContext lowering.Ctx, entries []allOfEntry, entry al
 // the conjunction chooses is kept beside its rest, every union is kept as that
 // one is; otherwise degraded where its branches declare a shape against the
 // rest (docs/compilers/openapi.md#competing-keywords).
-func keptUnionReason(loweringContext lowering.Ctx, schema *statement.Schema, union conjunctionUnion) ir.UnmodeledReason {
+func keptUnionReason(loweringContext schemactx.Context, schema *schemaast.Schema, union conjunctionUnion) ir.UnmodeledReason {
 	if reason, kept := loweredUnionKeptReason(loweringContext, schema); kept {
 		return reason
 	}
@@ -279,7 +280,7 @@ func keptUnionReason(loweringContext lowering.Ctx, schema *statement.Schema, uni
 // loweredUnionKeptReason returns the reason the union schema's conjunction
 // chooses is kept under beside its rest, and false where it is not kept but
 // lowered.
-func loweredUnionKeptReason(loweringContext lowering.Ctx, schema *statement.Schema) (ir.UnmodeledReason, bool) {
+func loweredUnionKeptReason(loweringContext schemactx.Context, schema *schemaast.Schema) (ir.UnmodeledReason, bool) {
 	switch outcome := readLoweredUnion(loweringContext, schema).besideRest.(type) {
 	case unionLeavesNoBranch, unionLeavesNullAlone:
 		return ir.ReasonDegradedLowering, true
@@ -308,15 +309,15 @@ func loweredUnionKeptReason(loweringContext lowering.Ctx, schema *statement.Sche
 // the allOf lowered to: the entry, reported by report where kept whole, and
 // each keyword it keeps as written flat, warn turning the report of what has
 // no home into a warning.
-func addKeptEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, comp allOfComposition,
-	kept keptEntry, role annotation.ConjunctRole, shape string, warn bool, report func(keptEntry) ir.Diagnostic,
+func addKeptEntryPendingKeeps(loweringContext schemactx.Context, pendingKeeps *unmodeled.Collector, comp allOfComposition,
+	kept keptEntry, role unmodeled.ConjunctRole, shape string, warn bool, report func(keptEntry) ir.Diagnostic,
 ) []ir.Diagnostic {
 	if !kept.keeps() {
 		return nil
 	}
 	site := entrySiteAt(comp, kept.entry.pointer, role)
 	pendingKeeps.AddEntry(keptEntrySite(loweringContext, comp.pointer, comp.subject(), kept, site, report))
-	var own annotation.PendingKeeps
+	var own unmodeled.Collector
 	diags := addOwnKeywordPendingKeeps(loweringContext, &own, site, kept, shape, warn)
 	own.AsOneReading()
 	pendingKeeps.AddAll(own)
@@ -326,9 +327,9 @@ func addKeptEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annota
 // keptEntrySite is the entry kept of an allOf at compPointer with
 // subject, written at site, as the node's pending keeps hold it, with the
 // reports of what its key holds, whole (report) or apart (otherwiseReport).
-func keptEntrySite(loweringContext lowering.Ctx, compPointer jsontext.Pointer, subject string, kept keptEntry, site annotation.ConjunctSite,
+func keptEntrySite(loweringContext schemactx.Context, compPointer jsontext.Pointer, subject string, kept keptEntry, site unmodeled.ConjunctSite,
 	report func(keptEntry) ir.Diagnostic,
-) annotation.KeptAllOfEntry {
+) unmodeled.KeptAllOfEntry {
 	entry := kept.entry
 	whole, dropped := renderedWhole(entry.schema.Node)
 	handlers := &runTrackersOf(loweringContext).settlementHandlers
@@ -336,7 +337,7 @@ func keptEntrySite(loweringContext lowering.Ctx, compPointer jsontext.Pointer, s
 		told := kept
 		told.unreadKeywords = slices.DeleteFunc(heldOf(kept, held), func(keyword string) bool {
 			target := jsonpointer.Append("", keyword)
-			return slices.ContainsFunc(dropped, func(drop annotation.DroppedExtension) bool {
+			return slices.ContainsFunc(dropped, func(drop unmodeled.DroppedExtension) bool {
 				return drop.Pointer == target
 			})
 		})
@@ -358,7 +359,7 @@ func keptEntrySite(loweringContext lowering.Ctx, compPointer jsontext.Pointer, s
 		return append([]ir.Diagnostic{otherwiseReport(loweringContext, compPointer, subject, apart, entry.pointer)},
 			discriminatorsKept(loweringContext, apart, entry.pointer)...)
 	})
-	return annotation.KeptAllOfEntry{
+	return unmodeled.KeptAllOfEntry{
 		Site:        site,
 		Whole:       whole,
 		Dropped:     dropped,
@@ -373,8 +374,8 @@ func keptEntrySite(loweringContext lowering.Ctx, compPointer jsontext.Pointer, s
 // renderedWhole renders node, an entry kept whole, but each vendor extension
 // no JSON holds, which it leaves out, returning their drops from node: nil
 // where no JSON holds the rest, or nothing is left of it.
-func renderedWhole(node *yaml.Node) (ir.RawValue, []annotation.DroppedExtension) {
-	whole, dropped, err := annotation.RenderDroppingExtensions(node)
+func renderedWhole(node *yaml.Node) (ir.RawValue, []unmodeled.DroppedExtension) {
+	whole, dropped, err := unmodeled.RenderDroppingExtensions(node)
 	if err != nil || len(dropped) > 0 && bytes.Equal(whole, []byte("{}")) {
 		return nil, dropped
 	}
@@ -398,8 +399,8 @@ func heldOf(kept keptEntry, held []string) []string {
 
 // keyIndex is the index of keyword among the keys schema writes, past every
 // one where it writes none.
-func keyIndex(schema *statement.Schema, keyword string) int {
-	if i := slices.IndexFunc(schema.Keys, func(key statement.Key) bool { return key.Name == keyword }); i >= 0 {
+func keyIndex(schema *schemaast.Schema, keyword string) int {
+	if i := slices.IndexFunc(schema.Keys, func(key schemaast.Key) bool { return key.Name == keyword }); i >= 0 {
 		return i
 	}
 	return len(schema.Keys)
@@ -409,7 +410,7 @@ func keyIndex(schema *statement.Schema, keyword string) int {
 // the position lowers from, written at pointer, writes otherwise than another
 // conjunct keeps them, kept under its entry's key, which every carrier's key
 // ends in, so the report names the entry's path.
-func otherwiseReport(loweringContext lowering.Ctx, compPointer jsontext.Pointer, subject string, apart []string, pointer jsontext.Pointer) ir.Diagnostic {
+func otherwiseReport(loweringContext schemactx.Context, compPointer jsontext.Pointer, subject string, apart []string, pointer jsontext.Pointer) ir.Diagnostic {
 	position, entry := heldAt(loweringContext, compPointer).Schema, heldAt(loweringContext, pointer).Schema
 	written := func(key string) bool { return hasKey(position, boundFoldKey(entry, key)) }
 	beside := slices.ContainsFunc(apart, written)
@@ -430,10 +431,10 @@ func otherwiseReport(loweringContext lowering.Ctx, compPointer jsontext.Pointer,
 // boundFoldKey returns the keyword key, written on schema, settles with: the
 // bound a boolean exclusive flag modifies (boundModifiedBy), which writes it
 // as one unit, and key itself for any other.
-func boundFoldKey(schema *statement.Schema, key string) string {
+func boundFoldKey(schema *schemaast.Schema, key string) string {
 	if node := keyNode(schema, key); node != nil {
 		if bound := boundModifiedBy(key, node); bound != "" {
-			keyword, _ := annotation.EntryKeyword(bound)
+			keyword, _ := unmodeled.EntryKeyword(bound)
 			return keyword
 		}
 	}
@@ -443,40 +444,40 @@ func boundFoldKey(schema *statement.Schema, key string) string {
 // addOwnKeywordPendingKeeps adds a pending keep of each keyword of
 // entryKept.own, written at site, under its own key and the reason its
 // slot gives, reported as the same keyword written beside the allOf is.
-func addOwnKeywordPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, site annotation.ConjunctSite,
+func addOwnKeywordPendingKeeps(loweringContext schemactx.Context, pendingKeeps *unmodeled.Collector, site unmodeled.ConjunctSite,
 	entryKept keptEntry, shape string, warn bool,
 ) []ir.Diagnostic {
 	entrySchema, at := entryKept.entry.schema.Schema, entryKept.entry.pointer
 	var kept ir.Unmodeled
-	var reports annotation.KeptReports
+	var reports unmodeled.KeptReports
 	var unknown, unhomed, textBounds, logic []string
-	dialect := dialectIn(loweringContext.Rules().At(loweringContext.Position(at)), entrySchema)
+	dialect := dialectIn(loweringContext.Rules().RulesAt(loweringContext.DocPointer(at)), entrySchema)
 	logical := validationOnlyKeys(loweringContext, entrySchema, at, dialect)
 	for _, key := range entryKept.own {
-		ownKey := annotation.EntryKey("", key)
-		switch canonicalKeyword := TwinKeyword(loweringContext, entrySchema, key); {
+		ownKey := unmodeled.EntryKey("", key)
+		switch canonicalKeyword := CanonicalKeyword(loweringContext, entrySchema, key); {
 		case entryKept.text.has(key):
 			textBounds = append(textBounds, key)
 		case annotation.DialectKeyword(canonicalKeyword):
-			reports = append(reports, annotation.ReportsOf(ownKey, annotation.KeepDialectKeyword(&kept, entrySchema, key, at, loweringContext.Place(), dialect)...)...)
+			reports = append(reports, unmodeled.ReportsOf(ownKey, annotation.KeepDialectKeyword(&kept, entrySchema, key, at, loweringContext.Place(), dialect)...)...)
 		case strings.HasPrefix(key, "x-"):
 			_, keptDiags := keepSchemaKeyword(loweringContext, &kept, entrySchema, key, ir.ReasonVendorExtension, at)
-			reports = append(reports, annotation.ReportsOf(ownKey, keptDiags...)...)
+			reports = append(reports, unmodeled.ReportsOf(ownKey, keptDiags...)...)
 		case logical[key]:
 			logic = append(logic, key)
 		default:
 			if entryKept.carried != nil {
 				if carriedDiags, handled := entryKept.carried.KeepCarrierKeyword(key, &kept, entrySchema, at); handled {
-					reports = append(reports, annotation.ReportsOf(ownKey, carriedDiags...)...)
+					reports = append(reports, unmodeled.ReportsOf(ownKey, carriedDiags...)...)
 					continue
 				}
 			}
 			switch {
 			case slices.Contains(useBoundKeywords, key):
-				reports = append(reports, annotation.ReportsOf(ownKey, recordUseBoundKeyword(loweringContext, &kept, entrySchema, key, at)...)...)
+				reports = append(reports, unmodeled.ReportsOf(ownKey, recordUseBoundKeyword(loweringContext, &kept, entrySchema, key, at)...)...)
 			case entryKept.setsApart && (key == "enum" || key == "const"):
 				_, apartDiags := keepSchemaKeyword(loweringContext, &kept, entrySchema, key, ir.ReasonDegradedLowering, at)
-				reports = append(reports, annotation.ReportsOf(ownKey, apartDiags...)...)
+				reports = append(reports, unmodeled.ReportsOf(ownKey, apartDiags...)...)
 			case writesUnknown(loweringContext, entrySchema, key, at):
 				unknown = append(unknown, key)
 			default:
@@ -486,18 +487,18 @@ func addOwnKeywordPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annot
 	}
 	reports = append(reports, keepUnknownOf(loweringContext, &kept, entrySchema, unknown, at)...)
 	reports = append(reports, keepValidationOnly(loweringContext, &kept, entrySchema, logic, at, dialect)...)
-	diags := addPendingKeepsKeptAs(loweringContext, pendingKeeps, site, kept, reports, annotation.KeptByReader, entrySchema, true)
+	diags := addPendingKeepsKeptAs(loweringContext, pendingKeeps, site, kept, reports, unmodeled.KeptByReader, entrySchema, true)
 	addPendingKeeping(loweringContext, pendingKeeps, site, entrySchema, keeping{keys: textBounds, reason: ir.ReasonUnimplemented,
-		keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
-			return keepTextBounds(loweringContext, unmodeled, entrySchema, keys, at, entryKept.root)
+		keep: func(keptMap *ir.Unmodeled, keys []string) []ir.Diagnostic {
+			return keepTextBounds(loweringContext, keptMap, entrySchema, keys, at, entryKept.root)
 		}})
 	where := namesOf(entryKept.entry.schema).where
-	unhomedKeeping := keeping{keys: unhomed, reason: ir.ReasonDegradedLowering, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
-		return recordEntryUnhomed(loweringContext, unmodeled, entryKept.entry, keys, shape, where, warn)
+	unhomedKeeping := keeping{keys: unhomed, reason: ir.ReasonDegradedLowering, keep: func(keptMap *ir.Unmodeled, keys []string) []ir.Diagnostic {
+		return recordEntryUnhomed(loweringContext, keptMap, entryKept.entry, keys, shape, where, warn)
 	}}
 	if !warn {
-		unhomedKeeping.keepAtPosition = func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
-			return recordEntryUnhomed(loweringContext, unmodeled, entryKept.entry, keys, shape, "", false)
+		unhomedKeeping.keepAtPosition = func(keptMap *ir.Unmodeled, keys []string) []ir.Diagnostic {
+			return recordEntryUnhomed(loweringContext, keptMap, entryKept.entry, keys, shape, "", false)
 		}
 	}
 	addPendingKeeping(loweringContext, pendingKeeps, site, entrySchema, unhomedKeeping)
@@ -509,11 +510,11 @@ func addOwnKeywordPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annot
 // reports, and returns key where none does, for the report of what has no home.
 // An enum a const chosen elsewhere passes over is reported at that position,
 // paired with no key.
-func (k keptEntry) addPendingKeepElsewhere(loweringContext lowering.Ctx, kept *ir.Unmodeled, reports *annotation.KeptReports, key string) []string {
-	entrySchema, at, ownKey := k.entry.schema.Schema, k.entry.pointer, annotation.EntryKey("", key)
+func (k keptEntry) addPendingKeepElsewhere(loweringContext schemactx.Context, kept *ir.Unmodeled, reports *unmodeled.KeptReports, key string) []string {
+	entrySchema, at, ownKey := k.entry.schema.Schema, k.entry.pointer, unmodeled.EntryKey("", key)
 	switch {
 	case key == "enum" && passesOverEnum(entrySchema):
-		*reports = append(*reports, annotation.ReportsOf(ownKey,
+		*reports = append(*reports, unmodeled.ReportsOf(ownKey,
 			recordSkippedFamilies(loweringContext, nil, kept, entrySchema, dispatch{lowered: "const", skipped: []string{"enum"}}, at).Diagnostics()...)...)
 	case key == "enum" && k.passedOverAt != "":
 		passedOver := recordSkippedFamilies(loweringContext, nil, kept, entrySchema, dispatch{lowered: "const", skipped: []string{"enum"}}, at).Diagnostics()
@@ -522,15 +523,15 @@ func (k keptEntry) addPendingKeepElsewhere(loweringContext lowering.Ctx, kept *i
 				passedOver[i].Provenance = loweringContext.Place().At(k.passedOverAt)
 			}
 		}
-		*reports = append(*reports, annotation.ReportsOf("", passedOver...)...)
+		*reports = append(*reports, unmodeled.ReportsOf("", passedOver...)...)
 	case slices.Contains(contentKeywords, key) && !k.contentKeptBeside:
-		*reports = append(*reports, annotation.ReportsOf(ownKey, keepContentKeyword(loweringContext, kept, entrySchema, key, at, noEncodingField)...)...)
+		*reports = append(*reports, unmodeled.ReportsOf(ownKey, keepContentKeyword(loweringContext, kept, entrySchema, key, at, noEncodingField)...)...)
 	case slices.Contains(k.validation, key):
-		*reports = append(*reports, annotation.ReportsOf(ownKey, keepValidationOnlyKeyword(loweringContext, kept, entrySchema, key, at)...)...)
+		*reports = append(*reports, unmodeled.ReportsOf(ownKey, keepValidationOnlyKeyword(loweringContext, kept, entrySchema, key, at)...)...)
 	case isUnionKeyword(key) && k.unionWhy != "":
-		*reports = append(*reports, annotation.ReportsOf(ownKey, keepEntryUnion(loweringContext, kept, entrySchema, key, at, k.unionWhy)...)...)
+		*reports = append(*reports, unmodeled.ReportsOf(ownKey, keepEntryUnion(loweringContext, kept, entrySchema, key, at, k.unionWhy)...)...)
 	case key == "$dynamicRef" || key == "$recursiveRef":
-		*reports = append(*reports, annotation.ReportsOf(ownKey, keepEntryDynamicRef(loweringContext, kept, entrySchema, key, at)...)...)
+		*reports = append(*reports, unmodeled.ReportsOf(ownKey, keepEntryDynamicRef(loweringContext, kept, entrySchema, key, at)...)...)
 	default:
 		return []string{key}
 	}
@@ -539,15 +540,15 @@ func (k keptEntry) addPendingKeepElsewhere(loweringContext lowering.Ctx, kept *i
 
 // validationOnlyKeys returns the keywords the validation-only reader keeps of
 // entrySchema, written at pointer in dialect, as written beside an allOf.
-func validationOnlyKeys(loweringContext lowering.Ctx, entrySchema *statement.Schema, pointer jsontext.Pointer, dialect annotation.Dialect) map[string]bool {
+func validationOnlyKeys(loweringContext schemactx.Context, entrySchema *schemaast.Schema, pointer jsontext.Pointer, dialect unmodeled.Dialect) map[string]bool {
 	written := make([]string, 0, len(entrySchema.Keys))
 	for _, key := range entrySchema.Keys {
 		written = append(written, key.Name)
 	}
-	kept, _, _ := annotation.ValidationOnlyOf(entrySchema, written, pointer, loweringContext.Place(), dialect)
+	kept, _, _ := unmodeled.ValidationOnlyOf(entrySchema, written, pointer, loweringContext.Place(), dialect)
 	out := map[string]bool{}
 	for key := range kept {
-		for _, keyword := range annotation.ValidationOnlyKeywordsOf(key) {
+		for _, keyword := range unmodeled.ValidationOnlyKeywordsOf(key) {
 			out[keyword] = true
 		}
 	}
@@ -558,24 +559,24 @@ func validationOnlyKeys(loweringContext lowering.Ctx, entrySchema *statement.Sch
 // entrySchema writes at pointer in dialect, as the validation-only reader keeps
 // it beside an allOf, recording what no JSON holds as a discarded site, and
 // keeps whole each discriminator within what it keeps.
-func keepValidationOnly(loweringContext lowering.Ctx, kept *ir.Unmodeled, entrySchema *statement.Schema, logic []string, pointer jsontext.Pointer,
-	dialect annotation.Dialect,
-) annotation.KeptReports {
+func keepValidationOnly(loweringContext schemactx.Context, kept *ir.Unmodeled, entrySchema *schemaast.Schema, logic []string, pointer jsontext.Pointer,
+	dialect unmodeled.Dialect,
+) unmodeled.KeptReports {
 	if len(logic) == 0 {
 		return nil
 	}
-	logical, unpreserved, reports := annotation.ValidationOnlyOf(entrySchema, logic, pointer, loweringContext.Place(), dialect)
+	logical, unpreserved, reports := unmodeled.ValidationOnlyOf(entrySchema, logic, pointer, loweringContext.Place(), dialect)
 	recordDiscardedSites(loweringContext, unpreserved)
-	*kept = annotation.MergeUnmodeled(*kept, logical)
+	*kept = unmodeled.MergeUnmodeled(*kept, logical)
 	return append(reports, keepValidationOnlyDiscriminators(loweringContext, logical)...)
 }
 
 // besideRef reports whether entryStatement is what an allOf entry writing a
-// $ref beside other keys writes beside it (statement.Schema.WrittenBeside): a
+// $ref beside other keys writes beside it (schemaast.Schema.EntrySiblingRef): a
 // conjunct of its own, kept as an inline entry's is
 // (docs/compilers/openapi.md#allof-classification), though no inline entry.
-func besideRef(entryStatement *statement.Statement) bool {
-	return entryStatement.WrittenBeside != nil
+func besideRef(entryStatement *schemaast.NormalizedSchema) bool {
+	return entryStatement.EntrySiblingRef != nil
 }
 
 // entryNames is how a report names an allOf entry: at the head of a sentence
@@ -586,7 +587,7 @@ type entryNames struct{ lead, this, kept, where string }
 // namesOf returns how a report names entryStatement: as an inline entry, or as
 // the conjunct written beside its $ref where it is one (besideRef), which holds
 // every keyword an entry writes beside a $ref, one naming nothing included.
-func namesOf(entryStatement *statement.Statement) entryNames {
+func namesOf(entryStatement *schemaast.NormalizedSchema) entryNames {
 	if besideRef(entryStatement) {
 		return entryNames{lead: "conjunct beside this allOf entry's $ref", this: "the conjunct beside this $ref",
 			kept: "the conjunct", where: "beside this $ref"}
@@ -598,8 +599,8 @@ func namesOf(entryStatement *statement.Statement) entryNames {
 // writes verbatim on unmodeled, as degraded_lowering, and reports it as the
 // same union written beside the allOf is reported, why saying why it is no
 // variant's.
-func keepEntryUnion(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, entrySchema *statement.Schema, keyword string, pointer jsontext.Pointer, why string) []ir.Diagnostic {
-	kept, diags := keepSchemaKeyword(loweringContext, unmodeled, entrySchema, keyword, ir.ReasonDegradedLowering, pointer)
+func keepEntryUnion(loweringContext schemactx.Context, keptMap *ir.Unmodeled, entrySchema *schemaast.Schema, keyword string, pointer jsontext.Pointer, why string) []ir.Diagnostic {
+	kept, diags := keepSchemaKeyword(loweringContext, keptMap, entrySchema, keyword, ir.ReasonDegradedLowering, pointer)
 	if !kept || why == unionKeptInReport {
 		return diags
 	}
@@ -612,8 +613,8 @@ func keepEntryUnion(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, entry
 // and reports it at the keyword, as recordUnexpandedDynamicRef reports one
 // beside the allOf: no entry expands one, as it is a conjunct the IR cannot
 // intersect with the rest.
-func keepEntryDynamicRef(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, entrySchema *statement.Schema, keyword string, pointer jsontext.Pointer) []ir.Diagnostic {
-	kept, diags := keepSchemaKeyword(loweringContext, unmodeled, entrySchema, keyword, ir.ReasonDegradedLowering, pointer)
+func keepEntryDynamicRef(loweringContext schemactx.Context, keptMap *ir.Unmodeled, entrySchema *schemaast.Schema, keyword string, pointer jsontext.Pointer) []ir.Diagnostic {
+	kept, diags := keepSchemaKeyword(loweringContext, keptMap, entrySchema, keyword, ir.ReasonDegradedLowering, pointer)
 	if !kept {
 		return diags
 	}
@@ -625,7 +626,7 @@ func keepEntryDynamicRef(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, 
 // keepUnknownOf keeps the keywords of keys, each one entrySchema, the schema at
 // pointer, writes that KeepUnknownKeywords keeps (writesUnknown), as it
 // keeps them, and none of the others entrySchema writes.
-func keepUnknownOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, entrySchema *statement.Schema, keys []string, pointer jsontext.Pointer) annotation.KeptReports {
+func keepUnknownOf(loweringContext schemactx.Context, keptMap *ir.Unmodeled, entrySchema *schemaast.Schema, keys []string, pointer jsontext.Pointer) unmodeled.KeptReports {
 	if len(keys) == 0 {
 		return nil
 	}
@@ -636,9 +637,9 @@ func keepUnknownOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, entryS
 		}
 	}
 	undefined := slices.DeleteFunc(undefinedKeywords(loweringContext, entrySchema), func(key string) bool { return !slices.Contains(keys, key) })
-	unpreserved, reports := annotation.UnknownKeywordsIn(unmodeled, entrySchema, pointer, loweringContext.Place(), others...)
+	unpreserved, reports := unmodeled.UnknownKeywordsIn(keptMap, entrySchema, pointer, loweringContext.Place(), others...)
 	recordDiscardedSites(loweringContext, unpreserved)
-	return append(reports, annotation.UndefinedKeywordsIn(unmodeled, entrySchema, undefined, pointer, loweringContext.Place())...)
+	return append(reports, unmodeled.UndefinedKeywordsIn(keptMap, entrySchema, undefined, pointer, loweringContext.Place())...)
 }
 
 // recordEntryUnhomed keeps each of unhomed, keywords entry writes
@@ -647,10 +648,10 @@ func keepUnknownOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, entryS
 // a warning where warn says the entry declares a type no object is, which the
 // composed model asserts it is. A where of "" words them as written beside the
 // allOf, for keywords several entries keep alike.
-func recordEntryUnhomed(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, entry allOfEntry, unhomed []string,
+func recordEntryUnhomed(loweringContext schemactx.Context, keptMap *ir.Unmodeled, entry allOfEntry, unhomed []string,
 	shape, where string, warn bool,
 ) []ir.Diagnostic {
-	kept, diags := keepUnreadKeys(loweringContext, unmodeled, entry.schema.Schema, unhomed, entry.pointer)
+	kept, diags := keepUnreadKeys(loweringContext, keptMap, entry.schema.Schema, unhomed, entry.pointer)
 	if len(kept) == 0 {
 		return diags
 	}
@@ -698,7 +699,7 @@ func wholeWhy(entryKept keptEntry) string {
 
 // wholeCode is the code a report of kept, kept whole, takes: the one
 // a validation-only keyword's takes where its reason is that, as each of its
-// keywords would draw, else the one of a degraded lowering.
+// keywords would draw, else the one of a degraded schemactx.
 func wholeCode(kept keptEntry) string {
 	if kept.reason == ir.ReasonValidationOnly {
 		return diag.ValidationOnlyKeyword
@@ -713,7 +714,7 @@ func wholeCode(kept keptEntry) string {
 // apart, whose references keepUncomposedRefs keeps. The failure itself is
 // reported where the reference is written (fillRefEntry), so nothing here
 // reports it again.
-func keepFailedRefs(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, comp allOfComposition, failed []int,
+func keepFailedRefs(loweringContext schemactx.Context, pendingKeeps *unmodeled.Collector, comp allOfComposition, failed []int,
 ) ([]keptRefEntry, []ir.Diagnostic) {
 	diags := make([]ir.Diagnostic, 0, len(failed))
 	var apart []keptRefEntry
@@ -722,7 +723,7 @@ func keepFailedRefs(loweringContext lowering.Ctx, pendingKeeps *annotation.Pendi
 		if !entryKept.keptWhole() {
 			apart = append(apart, keptRefEntry{entry: entryKept.entry})
 		}
-		diags = append(diags, addKeptEntryPendingKeeps(loweringContext, pendingKeeps, comp, entryKept, annotation.WritesBeside, nodeShape(ir.KindModel), false,
+		diags = append(diags, addKeptEntryPendingKeeps(loweringContext, pendingKeeps, comp, entryKept, unmodeled.WritesBeside, nodeShape(ir.KindModel), false,
 			func(otherKeptEntry keptEntry) ir.Diagnostic {
 				return loweringContext.DiagAt(ir.SeverityInfo, wholeCode(otherKeptEntry), otherKeptEntry.entry.pointer, "%s", failedRefWholeWhy(otherKeptEntry))
 			})...)

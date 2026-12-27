@@ -12,10 +12,10 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // readAside parses text into its first document's mapping.
@@ -200,7 +200,7 @@ func TestAside_WhileWrittenReadsTheTreeAsWrittenThenSetsItAsideAgain(t *testing.
 	var read string
 	a.whileWritten(func() {
 		read = marshalled(t, root)
-		nodeview.Unread(root.Content[5])
+		yamltree.MaskAsNull(root.Content[5])
 	})
 
 	assert.Equal(t, before, read, "the reading sees the tree as written")
@@ -216,11 +216,11 @@ func TestAside_WhileWrittenReadsTheTreeAsWrittenThenSetsItAsideAgain(t *testing.
 func TestBuildObjects_AShapeTheModelFaultsOnIsAFailedBuild(t *testing.T) {
 	t.Parallel()
 	root := readAside(t, "openapi: 3.1.0\npaths:\n  /a:\n    get:\n      parameters: [{$ref: '#/x-p'}]\nx-p: {$ref: ~}\n")
-	table := reftable.Bind(t.Context(), &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{root}},
+	table := reftable.Build(t.Context(), &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{root}},
 		reftable.Config{Self: "spec.yaml"})
-	require.NotEmpty(t, table.ObjectLandings())
+	require.NotEmpty(t, table.ExternalObjectTargets())
 
-	failed := buildObjects(t.Context(), typed.NewBuilder(table), table, MediaTypes{}, mediaFaults{}, &Siblings{})
+	failed := buildObjects(t.Context(), refmodel.NewBuilder(table), table, MediaTypes{}, mediaFaults{}, &PathItemSiblings{})
 
 	require.Len(t, failed, 1)
 	assert.Equal(t, jsontext.Pointer("/x-p"), failed[0].landing.At.Pointer)
@@ -250,7 +250,7 @@ func TestLoad_AReachedPathItemsAdditionalOperationsAreSetAside(t *testing.T) {
 		got = append(got, diagnostic.Code+" "+string(diagnostic.Provenance.Pointer))
 	}
 	assert.ElementsMatch(t, []string{
-		"openapi/validation/validation-type-mismatch /paths/~1a",
+		"openapi/validation/type-mismatch /paths/~1a",
 		"openapi/unresolved-ref /x-lib/via",
 		"openapi/duplicate-parameter /x-lib/dup/get/parameters/1",
 	}, got, "%+v", diags)

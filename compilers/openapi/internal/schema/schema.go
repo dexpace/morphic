@@ -9,21 +9,22 @@ import (
 	"iter"
 	"slices"
 
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
-	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
 // LowerComponentSchemas interns every named component schema schemas yields,
 // the statements of the source's components/schemas in source order. It is the
-// entry Compile's run() calls before any operation lowering.
+// entry Compile's run() calls before any operation schemactx.
 //
 // ctx bounds the walk in time: a document declares as many components as it
 // likes, so this loop is one of the places a compile does work proportional to
@@ -31,12 +32,12 @@ import (
 // returns what was lowered so far; the caller — run — sees ctx.Err() at the
 // phase boundary immediately after and refuses the document there, so a partial
 // registry never becomes a Document.
-func LowerComponentSchemas(ctx context.Context, loweringContext lowering.Ctx, types *compile.Types,
-	schemas iter.Seq2[string, *statement.Statement],
+func LowerComponentSchemas(ctx context.Context, loweringContext schemactx.Context, types *compilerkit.TypeInterner,
+	schemas iter.Seq2[string, *schemaast.NormalizedSchema],
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	// The declared-name index the $ref and discriminator-mapping resolutions read
-	// arrives with the context (lowering.Loaded), so a component declared later
+	// arrives with the context (schemactx.Inputs), so a component declared later
 	// in the document is already a valid target here regardless of source order.
 	for name, schemaStatement := range schemas {
 		if ctx.Err() != nil {
@@ -52,9 +53,9 @@ func LowerComponentSchemas(ctx context.Context, loweringContext lowering.Ctx, ty
 // shared primitive/any or aliases another type. Without this, a component like
 // `MyId: {type: string, format: uuid}` would leave nothing at its component
 // pointer and every $ref to it would dangle (invariants 1 and 2).
-func lowerComponentSchema(loweringContext lowering.Ctx, types *compile.Types, schemaStatement *statement.Statement, pointer jsontext.Pointer) []ir.Diagnostic {
+func lowerComponentSchema(loweringContext schemactx.Context, types *compilerkit.TypeInterner, schemaStatement *schemaast.NormalizedSchema, pointer jsontext.Pointer) []ir.Diagnostic {
 	schemaPositionAnnotationSources := annotation.At(schemaStatement)
-	ref, diags := Ref(loweringContext, types, TopLevelDepth, schemaStatement, pointer)
+	ref, diags := LowerTypeRef(loweringContext, types, TopLevelDepth, schemaStatement, pointer)
 	// A schema that lowered to the component's own node needs no alias, and its
 	// annotations were attached where it was lowered.
 	if LoweredToOwnNode(loweringContext, pointer, ref) {
@@ -85,36 +86,36 @@ const TopLevelDepth = 0
 // reaches it first (GitHub #748).
 const maxSchemaDepth = 256
 
-// Ref is the schema entry point for a position no carrier holds — items, a
-// catch-all, a media type, a union branch — and CarriedRef the one for a
+// LowerTypeRef is the schema entry point for a position no carrier holds — items, a
+// catch-all, a media type, a union branch — and LowerUseSiteRef the one for a
 // property, header or parameter. Either yields a TypeRef into the type
 // registry, normalizes the two nullability dialects onto the single IR bit, and
 // never lowers a $ref target from the reference site.
 //
-// It defaults to annotation.HomeOwnNode deliberately: a position added later
+// It defaults to annotation.OwnerTypeNode deliberately: a position added later
 // inherits the lossless behaviour, and only a caller that can prove it already
-// carries the annotations opts out through CarriedRef.
-func Ref(loweringContext lowering.Ctx, types *compile.Types, depth int, schemaStatement *statement.Statement, pointer jsontext.Pointer) (ir.TypeRef, []ir.Diagnostic) {
-	return schemaRefHomed(loweringContext, types, depth, schemaStatement, pointer, annotation.HomeOwnNode)
+// carries the annotations opts out through LowerUseSiteRef.
+func LowerTypeRef(loweringContext schemactx.Context, types *compilerkit.TypeInterner, depth int, schemaStatement *schemaast.NormalizedSchema, pointer jsontext.Pointer) (ir.TypeRef, []ir.Diagnostic) {
+	return schemaRefHomed(loweringContext, types, depth, schemaStatement, pointer, annotation.OwnerTypeNode)
 }
 
-// CarriedRef lowers a schema whose annotations the calling position
+// LowerUseSiteRef lowers a schema whose annotations the calling position
 // already carries — a model property, a header, a parameter. Those callers
 // copy the declaration onto their own ir.Property/ir.Parameter, so the pointer
 // must not also hoist a node to hold it: one home per declaration.
-func CarriedRef(loweringContext lowering.Ctx, types *compile.Types, depth int, schemaStatement *statement.Statement, pointer jsontext.Pointer) (ir.TypeRef, []ir.Diagnostic) {
-	return schemaRefHomed(loweringContext, types, depth, schemaStatement, pointer, annotation.HomeCarrier)
+func LowerUseSiteRef(loweringContext schemactx.Context, types *compilerkit.TypeInterner, depth int, schemaStatement *schemaast.NormalizedSchema, pointer jsontext.Pointer) (ir.TypeRef, []ir.Diagnostic) {
+	return schemaRefHomed(loweringContext, types, depth, schemaStatement, pointer, annotation.OwnerUseSite)
 }
 
 // schemaRefHomed is the shared implementation of the two entry points above;
 // home only reaches the two places that can hoist an annotation-holding alias.
-func schemaRefHomed(loweringContext lowering.Ctx, types *compile.Types, depth int, schemaStatement *statement.Statement, pointer jsontext.Pointer, home annotation.Home,
+func schemaRefHomed(loweringContext schemactx.Context, types *compilerkit.TypeInterner, depth int, schemaStatement *schemaast.NormalizedSchema, pointer jsontext.Pointer, home annotation.Owner,
 ) (ir.TypeRef, []ir.Diagnostic) {
 	// depth counts the active frames of this function, which is where every
 	// recursive descent re-enters. Incrementing on entry and passing the result
 	// down is the parameter form of a counter that used to live on a shared
 	// struct, back when one held the whole compile.
-	if schemaStatement == nil || schemaStatement.Truth == statement.Unwritten {
+	if schemaStatement == nil || schemaStatement.Form == schemaast.FormAbsent {
 		// None, or a null, which states nothing: an entry written so — a
 		// property, a branch, a component, items — lowers as the empty schema.
 		// A keyword whose absence differs from the empty schema reads a null as
@@ -124,28 +125,28 @@ func schemaRefHomed(loweringContext lowering.Ctx, types *compile.Types, depth in
 		return types.PrimitiveRef(ir.PrimitiveAny), nil
 	}
 	if depth == TopLevelDepth {
-		recordReachedSchema(loweringContext, loweringContext.Position(pointer))
+		recordReachedSchema(loweringContext, loweringContext.DocPointer(pointer))
 	}
 	depth++
 	if depth > maxSchemaDepth {
 		return types.PrimitiveRef(ir.PrimitiveAny), []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityError, diag.DegradedConstruct, pointer,
 			"schema nesting exceeds %d; lowered as any", maxSchemaDepth)}
 	}
-	switch schemaStatement.Truth {
-	case statement.Unread:
+	switch schemaStatement.Form {
+	case schemaast.FormMalformed:
 		// A mapping the parser read as false: the load phase decodes it again
-		// unless it lies past typed.MaxMends
+		// unless it lies past refmodel.MaxRepairDepth
 		// (docs/parser-library.md#failure-beneath-itself), so it says nothing of
 		// the values there.
 		return types.PrimitiveRef(ir.PrimitiveAny), []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityError, diag.DegradedConstruct, pointer,
 			"schema read as false, as the parser fails to decode a keyword beneath it under its own name "+
 				"and the load phase decodes no more than %d such schemas one below another; lowered as any; "+
 				"moving the schemas below it into a component reads them",
-			typed.MaxMends)}
-	case statement.Nothing:
+			refmodel.MaxRepairDepth)}
+	case schemaast.FormFalse:
 		id, diags := falseSchema(loweringContext, types, pointer)
 		return ir.TypeRef{Target: id}, diags
-	case statement.Anything:
+	case schemaast.FormTrue:
 		return types.PrimitiveRef(ir.PrimitiveAny), nil
 	default:
 		// Stated: a schema object, which a reference site writes too.
@@ -161,13 +162,13 @@ func schemaRefHomed(loweringContext lowering.Ctx, types *compile.Types, depth in
 
 // mergedPastOf keys whether mergedPastBound has reported one schema.
 type mergedPastOf struct {
-	schema *statement.Schema
+	schema *schemaast.Schema
 }
 
 // mergedPastBound reports each schema object of schemaStatement, its own and
 // its inline allOf entries', whose `<<` merges run past
-// nodeview.MergeDepthLimit (pastBoundOnce).
-func mergedPastBound(loweringContext lowering.Ctx, schemaStatement *statement.Statement) []ir.Diagnostic {
+// yamltree.MergeDepthLimit (pastBoundOnce).
+func mergedPastBound(loweringContext schemactx.Context, schemaStatement *schemaast.NormalizedSchema) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	if diagnostic, first := pastBoundOnce(loweringContext, schemaStatement.Schema); first {
 		diags = append(diags, diagnostic)
@@ -184,26 +185,26 @@ func mergedPastBound(loweringContext lowering.Ctx, schemaStatement *statement.St
 // for a Truncated schema: a warning at its own pointer that it is read from the
 // keys within its merges alone, so a keyword merged in past them, or one a
 // source past them outranks, is not read (docs/compilers/openapi.md#references).
-func pastBoundOnce(loweringContext lowering.Ctx, schema *statement.Schema) (ir.Diagnostic, bool) {
+func pastBoundOnce(loweringContext schemactx.Context, schema *schemaast.Schema) (ir.Diagnostic, bool) {
 	if !schema.Truncated {
 		return ir.Diagnostic{}, false
 	}
-	reported := lowering.ReadOncePerRun(loweringContext, mergedPastOf{schema}, func() *bool { return new(bool) })
+	reported := schemactx.Memoize(loweringContext, mergedPastOf{schema}, func() *bool { return new(bool) })
 	if *reported {
 		return ir.Diagnostic{}, false
 	}
 	*reported = true
-	there, _ := lowering.InDocument(loweringContext, schema.At.Doc)
+	there, _ := schemactx.InDocument(loweringContext, schema.At.Doc)
 	return there.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, schema.At.Pointer,
 		"the schema merges through `<<` deeper than %d levels and is read from the keys within them; "+
 			"a keyword merged in past them, or one a source past them outranks, is not read",
-		nodeview.MergeDepthLimit), true
+		yamltree.MergeDepthLimit), true
 }
 
 // falseSchema hoists a boolean `false` schema as a closed empty model (it
 // matches nothing), returning the interned ID and the one info diagnostic that
 // announces it.
-func falseSchema(loweringContext lowering.Ctx, types *compile.Types, pointer jsontext.Pointer) (ir.TypeID, []ir.Diagnostic) {
+func falseSchema(loweringContext schemactx.Context, types *compilerkit.TypeInterner, pointer jsontext.Pointer) (ir.TypeID, []ir.Diagnostic) {
 	// Captured from inside the build rather than reported around it, which keeps
 	// the report tied to the node actually being constructed. Reporting eagerly
 	// would be indistinguishable today — a second visit produces the identical
@@ -223,7 +224,7 @@ func falseSchema(loweringContext lowering.Ctx, types *compile.Types, pointer jso
 		// The key names the position rather than a keyword, because a boolean
 		// schema writes none. Nothing can collide with it: a schema that is a
 		// boolean has no other keywords to preserve.
-		annotation.KeepInto(&common.Unmodeled, "openapi:schema",
+		unmodeled.KeepInto(&common.Unmodeled, "openapi:schema",
 			ir.RawValue("false"), ir.ReasonDegradedLowering, loweringContext.Place().At(pointer))
 
 		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.FalseSchema, pointer,
@@ -237,12 +238,12 @@ func falseSchema(loweringContext lowering.Ctx, types *compile.Types, pointer jso
 // schemaNode lowers a concrete (non-reference) schema to a TypeRef, the
 // schema's declaration finishing whatever node the lowering builds at pointer,
 // or the home hoisted here where it lowered to a node it does not own. Its one
-// caller is schemaRefHomed, the implementation of Ref and CarriedRef, for a
+// caller is schemaRefHomed, the implementation of Ref and LowerUseSiteRef, for a
 // position that is no $ref site (refSiteRef takes those). A rule about the
 // declaration itself is checked here, above the dispatch that picks what it
 // lowers to (missingArrayItems). The findings keep their order: the schema's,
 // the home's, what the position keeps beside it.
-func schemaNode(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, home annotation.Home,
+func schemaNode(loweringContext schemactx.Context, types *compilerkit.TypeInterner, depth int, schema *schemaast.Schema, pointer jsontext.Pointer, home annotation.Owner,
 ) (ir.TypeRef, []ir.Diagnostic) {
 	diags := slices.Concat(missingArrayItems(loweringContext, schema, pointer), scalarChainPastBound(loweringContext, schema, pointer))
 	built, target, nodeDiags, afterDiags := lowerSchemaNode(loweringContext, types, depth, schema, pointer, nodePlacement{})
@@ -269,7 +270,7 @@ func schemaNode(loweringContext lowering.Ctx, types *compile.Types, depth int, s
 	}
 	encoding, encDiags := restrictionEncoding(loweringContext, types, depth, schema, pointer)
 	diags = append(diags, encDiags...)
-	if home != annotation.HomeOwnNode && encoding != nil {
+	if home != annotation.OwnerTypeNode && encoding != nil {
 		// The carrier holds what else the position declares; the Encoding needs
 		// a node.
 		return restrictedUse(loweringContext, types, target, pointer, encoding), diags
@@ -288,11 +289,11 @@ func schemaNode(loweringContext lowering.Ctx, types *compile.Types, depth int, s
 // the reference alone lowers (hoistHolding). A carrier-held or nullable use
 // keeps typeDef as built: the carrier's keywords never fill its node, and a
 // Base carries no null.
-func hoistOneReference(loweringContext lowering.Ctx, types *compile.Types, pointer jsontext.Pointer, own ir.TypeRef, home annotation.Home, typeDef ir.TypeDef,
+func hoistOneReference(loweringContext schemactx.Context, types *compilerkit.TypeInterner, pointer jsontext.Pointer, own ir.TypeRef, home annotation.Owner, typeDef ir.TypeDef,
 	findings []ir.Diagnostic,
 ) (ir.TypeRef, []ir.Diagnostic) {
 	use := own
-	if model, isModel := typeDef.(*ir.Model); isModel && model.Base != nil && home == annotation.HomeOwnNode && !own.Nullable {
+	if model, isModel := typeDef.(*ir.Model); isModel && model.Base != nil && home == annotation.OwnerTypeNode && !own.Nullable {
 		use.Target = model.Base.Target
 	}
 	if use.Target == own.Target {
@@ -308,7 +309,7 @@ func hoistOneReference(loweringContext lowering.Ctx, types *compile.Types, point
 // a reference keeps unread, but what its node's build read, and the entries its
 // refinement left (keepsAtOutcome). A carrier keeps them where the position
 // owns no node (KeepRefSiteKeywords).
-func keptOn(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, built *builtPosition,
+func keptOn(loweringContext schemactx.Context, schema *schemaast.Schema, target ir.TypeRef, pointer jsontext.Pointer, built *builtPosition,
 	read keySet,
 ) []ir.Diagnostic {
 	keeps := keepsAtOutcome(loweringContext, schema, target, pointer)
@@ -329,11 +330,11 @@ func keptOn(loweringContext lowering.Ctx, schema *statement.Schema, target ir.Ty
 }
 
 // lowerSchemaNode lowers the schema itself, handling the $dynamicRef expansion
-// and the oneOf/anyOf dispatch that precede structural lowering. It returns
+// and the oneOf/anyOf dispatch that precede structural schemactx. It returns
 // apart the findings reported after the position's settlement (settleNode): a
 // refinement's disjoint conjuncts, an entry's dead union and the null the
 // position admits.
-func lowerSchemaNode(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
+func lowerSchemaNode(loweringContext schemactx.Context, types *compilerkit.TypeInterner, depth int, schema *schemaast.Schema, pointer jsontext.Pointer,
 	placement nodePlacement,
 ) (builtPosition, ir.TypeRef, []ir.Diagnostic, []ir.Diagnostic) {
 	if at, _, expanded := dynamicExpansion(loweringContext, schema, pointer); expanded {
@@ -390,7 +391,7 @@ func lowerSchemaNode(loweringContext lowering.Ctx, types *compile.Types, depth i
 // the findings apart as lowerSchemaNode does; lowered is false where schema
 // lowers by its rest (lower), as where an entry's union is kept or lowered as
 // the principal.
-func lowerConjunctionUnion(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
+func lowerConjunctionUnion(loweringContext schemactx.Context, types *compilerkit.TypeInterner, depth int, schema *schemaast.Schema, pointer jsontext.Pointer,
 	placement nodePlacement,
 ) (built builtPosition, ref ir.TypeRef, diags, afterDiags []ir.Diagnostic, lowered bool) {
 	if declaresUnion(schema) && unionLoweredAlone(loweringContext, placement.positionOrSchema(schema), schema) {
@@ -429,7 +430,7 @@ func lowerConjunctionUnion(loweringContext lowering.Ctx, types *compile.Types, d
 // keepsEntryUnion reports whether an inline entry of schema's allOf writes the
 // union its conjunction chooses, which the rest's node keeps
 // (loweredUnionKeptReason).
-func keepsEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+func keepsEntryUnion(loweringContext schemactx.Context, schema *schemaast.Schema) bool {
 	loweredUnion, ok := readConjunction(loweringContext, schema).loweredUnion()
 	if !ok || loweredUnion.holder == schema {
 		return false
@@ -442,7 +443,7 @@ func keepsEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema) boo
 // allOf writes the union its conjunction chooses and keeps it: the
 // discriminator written with the union stays on the node, held to its routes,
 // and the union's dead branches are reported as beside the allOf.
-func keptEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, built builtPosition) []ir.Diagnostic {
+func keptEntryUnion(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer, built builtPosition) []ir.Diagnostic {
 	unionSite, lowersUnion := loweredUnionAt(loweringContext, schema, pointer)
 	if !lowersUnion || !unionSite.holderIsAllOfEntry {
 		return nil
@@ -469,7 +470,7 @@ func keptEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema, poin
 
 // allOfComposes reports whether schema writes an allOf that composes rather
 // than refines, the one a union beside it distributes across or is kept beside.
-func allOfComposes(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+func allOfComposes(loweringContext schemactx.Context, schema *schemaast.Schema) bool {
 	if !writesConjuncts(schema) {
 		return false
 	}
@@ -486,7 +487,7 @@ func allOfComposes(loweringContext lowering.Ctx, schema *statement.Schema) bool 
 // allOf does, and either is typed by every conjunct (valueSetSite.valueType).
 // Any other schema lowers by its dispatch (lowerDispatched). Findings reported
 // after the settled ones (settleNode) are returned apart.
-func lower(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement,
+func lower(loweringContext schemactx.Context, types *compilerkit.TypeInterner, depth int, schema *schemaast.Schema, pointer jsontext.Pointer, placement nodePlacement,
 ) (builtPosition, []ir.Diagnostic, []ir.Diagnostic) {
 	if placement.position != nil {
 		// schema is the inline principal of the refinement at placement's position, a
@@ -539,7 +540,7 @@ func lower(loweringContext lowering.Ctx, types *compile.Types, depth int, schema
 // a composition reports conjuncts sharing no value, positionNode being the node
 // the position owns, nil where it owns none, and named how its builder names it
 // (refinedShape).
-func refinedDisjoint(loweringContext lowering.Ctx, schema *statement.Schema, refined refinement, positionNode ir.TypeDef, named string,
+func refinedDisjoint(loweringContext schemactx.Context, schema *schemaast.Schema, refined refinement, positionNode ir.TypeDef, named string,
 	target ir.TypeID,
 ) []ir.Diagnostic {
 	comp := refined.comp
@@ -564,7 +565,7 @@ func refinedDisjoint(loweringContext lowering.Ctx, schema *statement.Schema, ref
 // refined names: where its union beside the allOf leaves no branch, its
 // conjuncts contradict, or an entry's union with no branch dead is the position
 // (lowerOneOfAnyOf). Elsewhere it draws no report, and none are named.
-func refinedDisjointNames(loweringContext lowering.Ctx, schema *statement.Schema, refined refinement) []string {
+func refinedDisjointNames(loweringContext schemactx.Context, schema *schemaast.Schema, refined refinement) []string {
 	_, leavesNoBranch := readLoweredUnion(loweringContext, schema).besideRest.(unionLeavesNoBranch)
 	switch {
 	case leavesNoBranch, refined.contradicts:
@@ -586,7 +587,7 @@ func refinedDisjointNames(loweringContext lowering.Ctx, schema *statement.Schema
 // and false where an allOf refining it has a principal, which decides the
 // position instead: the keywords beside the allOf, as if none were written, for
 // one refining with none.
-func dispatchAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (dispatch, bool) {
+func dispatchAt(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer) (dispatch, bool) {
 	if refinement, refines := refinementOf(loweringContext, schema, pointer); refines && refinement.principal != nil {
 		return dispatch{}, false
 	}
@@ -599,7 +600,7 @@ func dispatchAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer 
 // lowers schema by where no allOf entry decides the position (dispatchAt), so a
 // reader asking ahead of the build asks it too. The caller reads bottom once
 // (bottomAt) and hands it to every reader of the dispatch.
-func ownDispatch(loweringContext lowering.Ctx, schema *statement.Schema, bottom bool) dispatch {
+func ownDispatch(loweringContext schemactx.Context, schema *schemaast.Schema, bottom bool) dispatch {
 	dispatched := dispatchOf(schema)
 	_, refines := decisionRefines(decisionOf(loweringContext, schema))
 	switch {
@@ -628,7 +629,7 @@ func (d dispatch) composing() dispatch {
 // takes such a schema: a type is a shape, so no $dynamicRef expands and no
 // union collapses beside it, and a union beside it or on an allOf entry
 // distributes only over the allOf, which the dispatch picks.
-func lowersTypeArray(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
+func lowersTypeArray(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer) bool {
 	if typing := typingOf(loweringContext, schema); typing.by != byType || len(typing.types) < 2 {
 		return false
 	}
@@ -644,7 +645,7 @@ func lowersTypeArray(loweringContext lowering.Ctx, schema *statement.Schema, poi
 // verbatim beside it (recordSkippedFamilies). A keyword the picked lowering
 // never reads, such as `type: string` beside an allOf, is kept unread
 // (finishUnread), which keeps what the build did not read.
-func lowerDispatched(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, dispatched dispatch,
+func lowerDispatched(loweringContext schemactx.Context, types *compilerkit.TypeInterner, depth int, schema *schemaast.Schema, pointer jsontext.Pointer, dispatched dispatch,
 	placement nodePlacement, when registration,
 ) (builtPosition, []ir.Diagnostic) {
 	var built builtPosition
@@ -694,7 +695,7 @@ const (
 // nodes are built for, one node for one type and a Union of a variant each for
 // more, what names them, and whether the kind-inference policy read them.
 type typing struct {
-	types    []statement.JSONSchemaTypeName
+	types    []schemaast.JSONSchemaTypeName
 	by       typedBy
 	inferred bool
 }
@@ -703,7 +704,7 @@ type typing struct {
 func (t typing) top() bool { return t.by == byConjuncts && len(t.types) == 0 }
 
 // object reports whether t lowers to one node built for an object, a Model.
-func (t typing) object() bool { return len(t.types) == 1 && t.types[0] == statement.KindObject }
+func (t typing) object() bool { return len(t.types) == 1 && t.types[0] == schemaast.KindObject }
 
 // typingOf returns how schema lowers where its dispatch picks no family: by the
 // types it writes, null aside; else, where it writes a type, as null alone
@@ -712,7 +713,7 @@ func (t typing) object() bool { return len(t.types) == 1 && t.types[0] == statem
 // them; else by what the conjuncts of its allOf admit (undecidedTypes). It is
 // the one reading of that: lowerTyping builds by it, and a reader asking ahead
 // of the build what will sit there reads it too (nodeHomes).
-func typingOf(loweringContext lowering.Ctx, schema *statement.Schema) typing {
+func typingOf(loweringContext schemactx.Context, schema *schemaast.Schema) typing {
 	if _, isNullIntersection := decisionOf(loweringContext, schema).(refinedNullIntersectionDecision); isNullIntersection {
 		return typing{by: byNullIntersection}
 	}
@@ -726,7 +727,7 @@ func typingOf(loweringContext lowering.Ctx, schema *statement.Schema) typing {
 	if kinds == 0 {
 		return typing{types: undecidedTypes(loweringContext, schema), by: byConjuncts}
 	}
-	types := slices.DeleteFunc(slices.Clone(inferredKinds), func(typeName statement.JSONSchemaTypeName) bool { return kindsOfTypeNameOrAny(typeName)&kinds == 0 })
+	types := slices.DeleteFunc(slices.Clone(inferredKinds), func(typeName schemaast.JSONSchemaTypeName) bool { return kindsOfTypeNameOrAny(typeName)&kinds == 0 })
 	return typing{types: types, by: byShape, inferred: inferred}
 }
 
@@ -737,7 +738,7 @@ func typingOf(loweringContext lowering.Ctx, schema *statement.Schema) typing {
 // policy read the kind; a type naming null alone to the value set of null; and
 // nothing naming a kind to the top type. The keywords the node cannot hold are
 // kept beside it (finishUnread, keepUnreadAcross).
-func lowerTyping(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, dispatched dispatch, schemaTyping typing,
+func lowerTyping(loweringContext schemactx.Context, types *compilerkit.TypeInterner, depth int, schema *schemaast.Schema, pointer jsontext.Pointer, dispatched dispatch, schemaTyping typing,
 	homes boundHomes, placement nodePlacement,
 ) (builtPosition, []ir.Diagnostic) {
 	if len(schemaTyping.types) > 1 {
@@ -774,15 +775,15 @@ func lowerTyping(loweringContext lowering.Ctx, types *compile.Types, depth int, 
 
 // lowerTyped dispatches a single-typed schema to its structural or scalar form
 // and returns what a lowering to a shared primitive read.
-func lowerTyped(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, kind statement.JSONSchemaTypeName,
+func lowerTyped(loweringContext schemactx.Context, types *compilerkit.TypeInterner, depth int, schema *schemaast.Schema, pointer jsontext.Pointer, kind schemaast.JSONSchemaTypeName,
 	homes boundHomes, placement nodePlacement,
 ) (builtPosition, keySet, []ir.Diagnostic) {
 	switch kind {
-	case statement.KindObject:
+	case schemaast.KindObject:
 		// An object composes, so no refinement's principal reaches here.
 		built, diags := lowerModelAt(loweringContext, types, depth, schema, pointer, pointer, lowersDiscriminator, kindObject, nil, nil)
 		return built, 0, diags
-	case statement.KindArray:
+	case schemaast.KindArray:
 		built, diags := lowerArray(loweringContext, types, depth, schema, pointer, placement.position, placement.positionPointer, placement.flattenedEntries(loweringContext, schema, pointer), homes.collection)
 		return built, 0, diags
 	default:
@@ -804,7 +805,7 @@ var familyOrder = []string{"const", "enum", "allOf"}
 // through to another family's guard: a familyOrder entry added without a case
 // here would otherwise report whichever guard the default happened to hold,
 // picking that name on schemas that never wrote it.
-func declaresFamily(schema *statement.Schema, family string) bool {
+func declaresFamily(schema *schemaast.Schema, family string) bool {
 	switch family {
 	case "const":
 		return schema.Const() != nil
@@ -826,7 +827,7 @@ func declaresFamily(schema *statement.Schema, family string) bool {
 // Nilness is what the parser keeps: an absent keyword leaves the field nil, an
 // empty list leaves it non-nil. A member list the model layer could not parse
 // reads as absent, which is a document the loader already refuses.
-func enumWritten(schema *statement.Schema) bool {
+func enumWritten(schema *schemaast.Schema) bool {
 	return schema.Enum() != nil
 }
 
@@ -873,7 +874,7 @@ func (d dispatch) besideAllOf() dispatch {
 // lower it, but a family picked that lowerDispatched has no arm for is neither
 // lowered nor skipped: the switch falls through to the type-set arms and drops
 // the keyword in silence (GitHub #35). Adding a family means adding all three.
-func dispatchOf(schema *statement.Schema) dispatch {
+func dispatchOf(schema *schemaast.Schema) dispatch {
 	var dispatched dispatch
 	for _, family := range familyOrder {
 		if !declaresFamily(schema, family) {
@@ -901,13 +902,13 @@ func dispatchOf(schema *statement.Schema) dispatch {
 // It reports what it stored (keepConjuncts), never what it was handed, each
 // report paired with its family's key, the first stored's for all. An allOf
 // whose conjuncts share no value draws its warning, stored or not.
-func recordSkippedFamilies(loweringContext lowering.Ctx, typeDef ir.TypeDef, unmodeled *ir.Unmodeled, schema *statement.Schema, dispatched dispatch,
+func recordSkippedFamilies(loweringContext schemactx.Context, typeDef ir.TypeDef, keptMap *ir.Unmodeled, schema *schemaast.Schema, dispatched dispatch,
 	pointer jsontext.Pointer,
-) annotation.KeptReports {
+) unmodeled.KeptReports {
 	if len(dispatched.skipped) == 0 {
 		return nil
 	}
-	var reports annotation.KeptReports
+	var reports unmodeled.KeptReports
 	written := make([]string, 0, len(dispatched.skipped))
 	named := make([]string, 0, len(dispatched.skipped))
 	apart := dispatched.lowered == "const" && emptySetNode(typeDef) && constEnumDisjointAt(loweringContext, schema)
@@ -917,18 +918,18 @@ func recordSkippedFamilies(loweringContext lowering.Ctx, typeDef ir.TypeDef, unm
 			continue
 		}
 		if apart && keyword == "enum" {
-			reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", keyword), keepSetApart(loweringContext, typeDef, unmodeled, schema, pointer)...)...)
+			reports = append(reports, unmodeled.ReportsOf(unmodeled.EntryKey("", keyword), keepSetApart(loweringContext, typeDef, keptMap, schema, pointer)...)...)
 			continue
 		}
 		if keyword == "allOf" {
-			conjuncts, as, keptDiags := keepConjuncts(loweringContext, unmodeled, schema, pointer)
-			reports = append(reports, annotation.ReportsOf("", keptDiags...)...)
+			conjuncts, as, keptDiags := keepConjuncts(loweringContext, keptMap, schema, pointer)
+			reports = append(reports, unmodeled.ReportsOf("", keptDiags...)...)
 			written, named = append(written, conjuncts...), append(named, as...)
 			continue
 		}
-		stored, storedDiags := keepSchemaKeyword(loweringContext, unmodeled, schema, keyword,
+		stored, storedDiags := keepSchemaKeyword(loweringContext, keptMap, schema, keyword,
 			ir.ReasonDegradedLowering, pointer)
-		reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", keyword), storedDiags...)...)
+		reports = append(reports, unmodeled.ReportsOf(unmodeled.EntryKey("", keyword), storedDiags...)...)
 		if stored {
 			written, named = append(written, keyword), append(named, keyword)
 		}
@@ -936,7 +937,7 @@ func recordSkippedFamilies(loweringContext lowering.Ctx, typeDef ir.TypeDef, unm
 	// The bottom, which keeps every keyword, reports them in its one warning
 	// (composeBottom).
 	if len(written) > 0 && (dispatched.lowered != "allOf" || !bottomAt(loweringContext, schema)) {
-		reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", written[0]), loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,
+		reports = append(reports, unmodeled.ReportsOf(unmodeled.EntryKey("", written[0]), loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,
 			"this position declares %s beside its %s, and JSON Schema conjoins them where only "+
 				"one can be the value; it lowered as the %s, with %s kept verbatim under Unmodeled",
 			diag.Series(written), dispatched.lowered, dispatched.lowered, diag.Series(named)))...)
@@ -948,13 +949,13 @@ func recordSkippedFamilies(loweringContext lowering.Ctx, typeDef ir.TypeDef, unm
 	// over composes, and its conjuncts may share no value, as they are read where
 	// it wins (lowerAllOf), whether or not the allOf could be kept.
 	comp := readAllOf(loweringContext, schema, pointer)
-	return append(reports, annotation.ReportsOf("", diagDisjointConjuncts(loweringContext, schema, comp.disjoint, comp.pointer, "its "+dispatched.lowered)...)...)
+	return append(reports, unmodeled.ReportsOf("", diagDisjointConjuncts(loweringContext, schema, comp.disjoint, comp.pointer, "its "+dispatched.lowered)...)...)
 }
 
 // constEnumDisjointAt reports whether the const and the enum schema writes
 // share no member, and the node they lower to admits no value
 // (constEnumOverlapOf).
-func constEnumDisjointAt(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+func constEnumDisjointAt(loweringContext schemactx.Context, schema *schemaast.Schema) bool {
 	apart := constEnumOverlapOf(loweringContext, schema)
 	return apart == constEnumEmpty || apart == constEnumBottom
 }
@@ -977,8 +978,8 @@ func emptySetNode(typeDef ir.TypeDef) bool {
 // member with it, which the dispatch passed over, and reports that no instance
 // satisfies schema: typeDef admits no value, so it holds the members of neither
 // set (docs/compilers/openapi.md#enum-const).
-func keepSetApart(loweringContext lowering.Ctx, typeDef ir.TypeDef, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	_, diags := keepSchemaKeyword(loweringContext, unmodeled, schema, "enum", ir.ReasonDegradedLowering, pointer)
+func keepSetApart(loweringContext schemactx.Context, typeDef ir.TypeDef, keptMap *ir.Unmodeled, schema *schemaast.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
+	_, diags := keepSchemaKeyword(loweringContext, keptMap, schema, "enum", ir.ReasonDegradedLowering, pointer)
 	shape := "a closed enum with no member"
 	if isKind(typeDef, ir.KindModel) {
 		shape = "the closed model with no member a false schema lowers to"
@@ -993,18 +994,18 @@ func keepSetApart(loweringContext lowering.Ctx, typeDef ir.TypeDef, unmodeled *i
 // (docs/parser-library.md#null-type-is-empty), declares none: `type: null` is
 // the keyword left out, unlike `type: "null"`
 // (docs/compilers/openapi.md#null-keywords).
-func writesType(schema *statement.Schema) bool {
-	return slices.ContainsFunc(schema.Types(), func(jsonSchemaTypeName statement.JSONSchemaTypeName) bool { return jsonSchemaTypeName != "" })
+func writesType(schema *schemaast.Schema) bool {
+	return slices.ContainsFunc(schema.Types(), func(jsonSchemaTypeName schemaast.JSONSchemaTypeName) bool { return jsonSchemaTypeName != "" })
 }
 
 // effectiveTypes returns a schema's declared types with the JSON Schema "null"
 // member removed, and any null that declares none (writesType); nullability is
 // normalized onto the TypeRef, not the type set.
-func effectiveTypes(schema *statement.Schema) []statement.JSONSchemaTypeName {
+func effectiveTypes(schema *schemaast.Schema) []schemaast.JSONSchemaTypeName {
 	types := schema.Types()
-	out := make([]statement.JSONSchemaTypeName, 0, len(types))
+	out := make([]schemaast.JSONSchemaTypeName, 0, len(types))
 	for _, jsonSchemaTypeName := range types {
-		if jsonSchemaTypeName == statement.KindNull || jsonSchemaTypeName == "" {
+		if jsonSchemaTypeName == schemaast.KindNull || jsonSchemaTypeName == "" {
 			continue
 		}
 		out = append(out, jsonSchemaTypeName)
@@ -1018,8 +1019,8 @@ func effectiveTypes(schema *statement.Schema) []statement.JSONSchemaTypeName {
 // the model decodes as true, such as "yes" (docs/compilers/openapi.md#nullable,
 // GitHub
 // #2007). The key is the node the model read, as the statement lists no
-// other (statement.Schema.Truncated).
-func nullableTrue(schema *statement.Schema) bool {
+// other (schemaast.Schema.Truncated).
+func nullableTrue(schema *schemaast.Schema) bool {
 	if schema == nil || schema.Kinds == nil || schema.Kinds.Nullable == nil || !*schema.Kinds.Nullable {
 		return false
 	}

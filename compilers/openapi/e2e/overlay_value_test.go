@@ -179,7 +179,7 @@ func TestCompile_AnOverlayFieldTheVersionDoesNotDefineRefusesTheCompile(t *testi
 
 		assert.Nil(t, doc, version)
 		require.NotEmpty(t, diags, version)
-		assert.Equal(t, diag.OverlayInvalid, diags[0].Code, "%s: %+v", version, diags)
+		assert.Equal(t, diag.InvalidOverlay, diags[0].Code, "%s: %+v", version, diags)
 		assert.Equal(t, ir.SeverityError, diags[0].Severity)
 		assert.Equal(t, 1, diags[0].Provenance.Source, "the finding is about the overlay")
 		assert.Equal(t, "/actions/0/udpate", string(diags[0].Provenance.Pointer), version)

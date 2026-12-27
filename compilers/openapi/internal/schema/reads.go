@@ -7,7 +7,8 @@ import (
 	"slices"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -57,9 +58,9 @@ var objectKeys = keySetOf("properties", "patternProperties", "additionalProperti
 
 // typeReadAs returns the type schema writes where a node of kind reads it:
 // every type schema names is kind, as its shape says.
-func typeReadAs(schema *statement.Schema, kind statement.JSONSchemaTypeName) keySet {
+func typeReadAs(schema *schemaast.Schema, kind schemaast.JSONSchemaTypeName) keySet {
 	types := effectiveTypes(schema)
-	if len(types) == 0 || slices.ContainsFunc(types, func(jsonSchemaTypeName statement.JSONSchemaTypeName) bool { return jsonSchemaTypeName != kind }) {
+	if len(types) == 0 || slices.ContainsFunc(types, func(jsonSchemaTypeName schemaast.JSONSchemaTypeName) bool { return jsonSchemaTypeName != kind }) {
 		return 0
 	}
 	return keyBit("type")
@@ -67,10 +68,10 @@ func typeReadAs(schema *statement.Schema, kind statement.JSONSchemaTypeName) key
 
 // scalarTypeRead returns the type schema writes where a scalar's build reads
 // it: every type schema names is one of a primitive's.
-func scalarTypeRead(schema *statement.Schema) keySet {
+func scalarTypeRead(schema *schemaast.Schema) keySet {
 	types := effectiveTypes(schema)
-	if len(types) == 0 || slices.ContainsFunc(types, func(jsonSchemaTypeName statement.JSONSchemaTypeName) bool {
-		return jsonSchemaTypeName == statement.KindObject || jsonSchemaTypeName == statement.KindArray
+	if len(types) == 0 || slices.ContainsFunc(types, func(jsonSchemaTypeName schemaast.JSONSchemaTypeName) bool {
+		return jsonSchemaTypeName == schemaast.KindObject || jsonSchemaTypeName == schemaast.KindArray
 	}) {
 		return 0
 	}
@@ -81,10 +82,10 @@ func scalarTypeRead(schema *statement.Schema) keySet {
 // held reads: those of its kinds, a count the load phase refuses, which no
 // reader holds, and one the reader kept on its node, unmodeled (keptCounts,
 // keepTextBounds).
-func boundsRead(schema *statement.Schema, held kindSet, unmodeled ir.Unmodeled) keySet {
+func boundsRead(schema *schemaast.Schema, held kindSet, keptMap ir.Unmodeled) keySet {
 	var out keySet
 	for _, key := range declaredConstraints(schema) {
-		_, kept := unmodeled[annotation.EntryKey("", key)]
+		_, kept := keptMap[unmodeled.EntryKey("", key)]
 		if taken(held, key) || refusedCount(schema, key) || kept {
 			out |= keyBit(key)
 		}
@@ -96,15 +97,15 @@ func boundsRead(schema *statement.Schema, held kindSet, unmodeled ir.Unmodeled) 
 // into its Constraints: every bound of those kinds was read (including one
 // malformed and already reported by load), along with any count past int64
 // (countsAttempted). Empty patterns and false boolean modifiers are excluded by
-// unreadKeys via annotation.WritesKeywordLeftOut.
-func nodeBoundsRead(schema *statement.Schema, held kindSet, unmodeled ir.Unmodeled) keySet {
-	return boundsRead(schema, held, unmodeled) | countsAttempted(schema, held)
+// unreadKeys via unmodeled.WritesKeywordLeftOut.
+func nodeBoundsRead(schema *schemaast.Schema, held kindSet, keptMap ir.Unmodeled) keySet {
+	return boundsRead(schema, held, keptMap) | countsAttempted(schema, held)
 }
 
 // countsAttempted returns the counts schema writes past what a field states
 // that a reader of the kinds held keeps verbatim or reports, so no other
 // keeping attempts one again and each is reported once (GitHub #1895).
-func countsAttempted(schema *statement.Schema, held kindSet) keySet {
+func countsAttempted(schema *schemaast.Schema, held kindSet) keySet {
 	var out keySet
 	for _, keyword := range valueCountKeywords {
 		if keptCount(schema, keyword, countOf(schema, keyword)) && taken(conjunctTakes(held, schema), keyword) {
@@ -117,7 +118,7 @@ func countsAttempted(schema *statement.Schema, held kindSet) keySet {
 // collectionReads returns the collection bounds schema writes that a List or a
 // Tuple reads into its Constraints (collectionConstraints): uniqueItems, and a
 // count a field states (keptCount).
-func collectionReads(schema *statement.Schema) keySet {
+func collectionReads(schema *schemaast.Schema) keySet {
 	out := keyBit("uniqueItems")
 	for _, key := range []string{"minItems", "maxItems"} {
 		if !keptCount(schema, key, countOf(schema, key)) {
@@ -133,7 +134,7 @@ func collectionReads(schema *statement.Schema) keySet {
 // rest of nothing, kept by KeepUnknownKeywords; and a
 // type naming null alone, which the nulls reader reads as TypeRef.Nullable
 // (docs/compilers/openapi.md#null-alone).
-func readElsewhere(schema *statement.Schema) keySet {
+func readElsewhere(schema *schemaast.Schema) keySet {
 	var out keySet
 	if annotation.DeclaresRedaction(schema) {
 		out |= keyBit("format")
@@ -150,7 +151,7 @@ func readElsewhere(schema *statement.Schema) keySet {
 // readBeside is readElsewhere for typeDef, the node a position lowered to: the
 // type of an Enum or a Literal is its own typing's to read (valueSetReadsBeside),
 // which the nulls reader leaves.
-func readBeside(schema *statement.Schema, typeDef ir.TypeDef) keySet {
+func readBeside(schema *schemaast.Schema, typeDef ir.TypeDef) keySet {
 	read := readElsewhere(schema)
 	if isKind(typeDef, ir.KindEnum) || isKind(typeDef, ir.KindLiteral) {
 		read &^= keyBit("type")
@@ -162,7 +163,7 @@ func readBeside(schema *statement.Schema, typeDef ir.TypeDef) keySet {
 // to a reference reads: the value bounds of valueKinds, the text bounds of
 // heldText it keeps itself, and the collection bounds schema writes itself
 // where a reference holds them.
-func referenceReads(schema *statement.Schema, valueKinds kindSet, heldText keySet) keySet {
+func referenceReads(schema *schemaast.Schema, valueKinds kindSet, heldText keySet) keySet {
 	out := boundsRead(schema, valueKinds, nil) | keySetOf(writtenKept(schema, heldText)...)
 	if referenceHoldsCollection(valueKinds) {
 		out |= heldCollectionReads(schema)

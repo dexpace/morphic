@@ -13,13 +13,14 @@ import (
 
 	soa "github.com/speakeasy-api/openapi/openapi"
 
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
-	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -42,7 +43,7 @@ const (
 // component pointer rather than once per mount site (issue #107). Each
 // response's links go to loweringState's, which resolves them once the service
 // is whole.
-func lowerResponses(serviceContext service.Ctx, loweringState operationLoweringState, operation *ir.Operation, src *soa.Operation, operationDeclPtr jsontext.Pointer) []ir.Diagnostic {
+func lowerResponses(serviceContext servicectx.Context, loweringState operationLoweringState, operation *ir.Operation, src *soa.Operation, operationDeclPtr jsontext.Pointer) []ir.Diagnostic {
 	// GetResponses never returns nil (it addresses an always-present map), so the
 	// loop simply yields nothing when no responses are declared.
 	resps := src.GetResponses()
@@ -59,11 +60,11 @@ func lowerResponses(serviceContext service.Ctx, loweringState operationLoweringS
 		// operation to make the same mistake lost its warning to the first,
 		// since the diagnostic stream dedups on full identity.
 		entry := jsonpointer.Append(operationDeclPtr, "responses", code)
-		response, rc, rptr := service.Declared[soa.Response](serviceContext, rr, entry)
+		response, rc, rptr := servicectx.ResolveObjectRef[soa.Response](serviceContext, rr, entry)
 		if response == nil {
 			continue
 		}
-		beside, besideDiags := service.Beside[soa.Response](serviceContext, rr, entry, true)
+		beside, besideDiags := servicectx.UnmodeledRefSiblings[soa.Response](serviceContext, rr, entry, true)
 		diags = append(diags, besideDiags...)
 		rng, named := statusRange(code)
 		if !named {
@@ -79,15 +80,15 @@ func lowerResponses(serviceContext service.Ctx, loweringState operationLoweringS
 		// TestStatusRange_NamesNoStatus is what pins the pairing.
 		if isErrorRange(rng) {
 			ec, drafts, ecDiags := lowerErrorCase(rc, loweringState, response, code, rng, rptr, rr)
-			ec.Unmodeled = annotation.MergeUnmodeled(ec.Unmodeled, beside)
+			ec.Unmodeled = unmodeled.MergeUnmodeled(ec.Unmodeled, beside)
 			diags = append(diags, ecDiags...)
-			loweringState.links.add(operation.ID, responseSlot{list: compileddoc.ListErrors, index: len(operation.Errors)}, drafts)
+			loweringState.links.add(operation.ID, responseSlot{list: irindex.ListErrors, index: len(operation.Errors)}, drafts)
 			operation.Errors = append(operation.Errors, ec)
 		} else {
 			resp, drafts, respDiags := lowerResponse(rc, loweringState, response, code, statusConditions(rng, named), rptr, rr)
-			resp.Unmodeled = annotation.MergeUnmodeled(resp.Unmodeled, beside)
+			resp.Unmodeled = unmodeled.MergeUnmodeled(resp.Unmodeled, beside)
 			diags = append(diags, respDiags...)
-			loweringState.links.add(operation.ID, responseSlot{list: compileddoc.ListResponses, index: len(operation.Responses)}, drafts)
+			loweringState.links.add(operation.ID, responseSlot{list: irindex.ListResponses, index: len(operation.Responses)}, drafts)
 			operation.Responses = append(operation.Responses, resp)
 		}
 	}
@@ -101,28 +102,28 @@ func lowerResponses(serviceContext service.Ctx, loweringState operationLoweringS
 // failures alike (docs/ir/responses.md), so the compiler classes it as neither:
 // whether it is the success response, an error, or both is a reading of the
 // API, which the plan makes under its policy.
-func lowerDefaultResponse(serviceContext service.Ctx, loweringState operationLoweringState, operation *ir.Operation,
+func lowerDefaultResponse(serviceContext servicectx.Context, loweringState operationLoweringState, operation *ir.Operation,
 	resps *soa.Responses, operationDeclPtr jsontext.Pointer,
 ) []ir.Diagnostic {
 	use := jsonpointer.Append(operationDeclPtr, "responses", defaultResponseKey)
-	def, dc, dptr := service.Declared[soa.Response](serviceContext, resps.GetDefault(), use)
+	def, dc, dptr := servicectx.ResolveObjectRef[soa.Response](serviceContext, resps.GetDefault(), use)
 	if def == nil {
 		return nil
 	}
 	resp, drafts, diags := lowerResponse(dc, loweringState, def, defaultResponseKey,
 		statusConditions(statusRange(defaultResponseKey)), dptr, resps.GetDefault())
-	beside, besideDiags := service.Beside[soa.Response](serviceContext, resps.GetDefault(), use, true)
-	resp.Unmodeled = annotation.MergeUnmodeled(resp.Unmodeled, beside)
+	beside, besideDiags := servicectx.UnmodeledRefSiblings[soa.Response](serviceContext, resps.GetDefault(), use, true)
+	resp.Unmodeled = unmodeled.MergeUnmodeled(resp.Unmodeled, beside)
 	diags = append(diags, besideDiags...)
 	operation.Default = &resp
-	loweringState.links.add(operation.ID, responseSlot{list: compileddoc.ListDefault}, drafts)
+	loweringState.links.add(operation.ID, responseSlot{list: irindex.ListDefault}, drafts)
 	return diags
 }
 
 // duplicateStatusKeyDiags reports each status range more than one responses-map
 // key resolved to, at the map itself. Ranges are visited in order and the keys
 // of each sorted, so the same map reads the same however it was written.
-func duplicateStatusKeyDiags(serviceContext service.Ctx, byRange map[ir.StatusRange][]string, mapPtr jsontext.Pointer) []ir.Diagnostic {
+func duplicateStatusKeyDiags(serviceContext servicectx.Context, byRange map[ir.StatusRange][]string, mapPtr jsontext.Pointer) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	ranges := slices.SortedFunc(maps.Keys(byRange), func(a, b ir.StatusRange) int {
 		return cmp.Or(cmp.Compare(a.From, b.From), cmp.Compare(a.To, b.To))
@@ -145,7 +146,7 @@ func duplicateStatusKeyDiags(serviceContext service.Ctx, byRange map[ir.StatusRa
 // status (see statusConditions). ref is the entry the document wrote there,
 // which carries the summary and description a Reference Object may put beside
 // its $ref.
-func lowerResponse(serviceContext service.Ctx, loweringState operationLoweringState, response *soa.Response, code string, conds ir.ResponseConditions, rptr jsontext.Pointer, ref *soa.ReferencedResponse) (ir.Response, []linkDraft, []ir.Diagnostic) {
+func lowerResponse(serviceContext servicectx.Context, loweringState operationLoweringState, response *soa.Response, code string, conds ir.ResponseConditions, rptr jsontext.Pointer, ref *soa.ReferencedResponse) (ir.Response, []linkDraft, []ir.Diagnostic) {
 	parts, diags := lowerResponseParts(serviceContext, loweringState, response, code, rptr, ref)
 	resp := ir.Response{
 		Name:       parts.name,
@@ -179,17 +180,17 @@ type responseParts struct {
 // error interns its body once, so two naming fallbacks would rename it when
 // paths are reordered. The use-site docs fold over ref, the entry written here,
 // must agree across classes for the same reason (GitHub #610).
-func lowerResponseParts(serviceContext service.Ctx, loweringState operationLoweringState, response *soa.Response, code string, rptr jsontext.Pointer, ref *soa.ReferencedResponse) (responseParts, []ir.Diagnostic) {
+func lowerResponseParts(serviceContext servicectx.Context, loweringState operationLoweringState, response *soa.Response, code string, rptr jsontext.Pointer, ref *soa.ReferencedResponse) (responseParts, []ir.Diagnostic) {
 	headers, diags := lowerHeaders(serviceContext, loweringState, response.GetHeaders(), rptr)
 	payload, payloadDiags := lowerPayload(serviceContext, loweringState, response.GetContent(), rptr)
 	diags = append(diags, payloadDiags...)
 	// OpenAPI names no response, so its neutral naming hints at the status key as
 	// declared, not the range it parses to (GitHub #259, #262); Source stays
 	// empty, as a components/responses key names a reusable definition.
-	parts := responseParts{name: compile.NamingHint(code), payload: payload, headers: headers}
+	parts := responseParts{name: compilerkit.NamingHint(code), payload: payload, headers: headers}
 	summary, taken, summaryDiags := responseSummary(serviceContext, &parts.unmodeled, response, rptr)
 	diags = append(diags, summaryDiags...)
-	parts.docs = componentlookup.UseDocs[soa.Response](serviceContext.Bindings(), ref, ir.Docs{Summary: summary, Description: response.GetDescription()})
+	parts.docs = refmodel.FoldRefDocs[soa.Response](serviceContext.Bindings(), ref, ir.Docs{Summary: summary, Description: response.GetDescription()})
 	links, linkDiags := draftLinks(serviceContext, response, rptr)
 	parts.links = links
 	diags = append(diags, linkDiags...)
@@ -200,8 +201,8 @@ func lowerResponseParts(serviceContext service.Ctx, loweringState operationLower
 // the parser's model names no member for (GitHub #615), and returns the keys it
 // read for the census to leave alone. It reads at every version, as load
 // reports the key below 3.2 (diag.LaterVersionConstruct).
-func responseSummary(serviceContext service.Ctx, unmodeled *ir.Unmodeled, response *soa.Response, rptr jsontext.Pointer) (string, []string, []ir.Diagnostic) {
-	summary, read, diags := annotation.TakeString(unmodeled, response.GetRootNode(), "summary", nil, serviceContext.Place(), rptr, "")
+func responseSummary(serviceContext servicectx.Context, keptMap *ir.Unmodeled, response *soa.Response, rptr jsontext.Pointer) (string, []string, []ir.Diagnostic) {
+	summary, read, diags := unmodeled.TakeString(keptMap, response.GetRootNode(), "summary", nil, serviceContext.Place(), rptr, "")
 	if !read {
 		return "", nil, diags
 	}
@@ -212,10 +213,10 @@ func responseSummary(serviceContext service.Ctx, unmodeled *ir.Unmodeled, respon
 // on its node: its x-* extensions, and the undefined keys other than taken
 // (responseSummary's). One helper serves ir.Response and ir.ErrorCase, so
 // neither keeps a construct the other drops (GitHub #275).
-func keepResponseExtras(serviceContext service.Ctx, unmodeled *ir.Unmodeled, response *soa.Response, rptr jsontext.Pointer, taken ...string) []ir.Diagnostic {
+func keepResponseExtras(serviceContext servicectx.Context, keptMap *ir.Unmodeled, response *soa.Response, rptr jsontext.Pointer, taken ...string) []ir.Diagnostic {
 	ext, diags := annotation.ExtensionsFrom(response.GetExtensions(), serviceContext.Place(), rptr)
-	*unmodeled = annotation.MergeUnmodeled(*unmodeled, ext)
-	return append(diags, annotation.UnknownKeysIn(unmodeled, response, serviceContext.Place(), rptr, taken...)...)
+	*keptMap = unmodeled.MergeUnmodeled(*keptMap, ext)
+	return append(diags, unmodeled.UnknownKeysIn(keptMap, response, serviceContext.Place(), rptr, taken...)...)
 }
 
 // lowerErrorCase lowers one error response into an ErrorCase: naming, status
@@ -227,7 +228,7 @@ func keepResponseExtras(serviceContext service.Ctx, unmodeled *ir.Unmodeled, res
 // #422). code is the responses-map key, the only record of how the source
 // spelled a status its range cannot state ("4XX"); ref is the entry written
 // here.
-func lowerErrorCase(serviceContext service.Ctx, loweringState operationLoweringState, response *soa.Response, code string, rng ir.StatusRange, rptr jsontext.Pointer, ref *soa.ReferencedResponse) (ir.ErrorCase, []linkDraft, []ir.Diagnostic) {
+func lowerErrorCase(serviceContext servicectx.Context, loweringState operationLoweringState, response *soa.Response, code string, rng ir.StatusRange, rptr jsontext.Pointer, ref *soa.ReferencedResponse) (ir.ErrorCase, []linkDraft, []ir.Diagnostic) {
 	parts, diags := lowerResponseParts(serviceContext, loweringState, response, code, rptr, ref)
 	ec := ir.ErrorCase{
 		Name:       parts.name,
@@ -308,7 +309,7 @@ func statusConditions(rng ir.StatusRange, ok bool) ir.ResponseConditions {
 // document still compiles to IR worth having. It also keeps an input carrying
 // one in reach of FuzzCompile, which skips an input that draws an error and so
 // would hold none of its oracles to the case that provokes it.
-func invalidStatusKeyDiag(serviceContext service.Ctx, code string, entry jsontext.Pointer) ir.Diagnostic {
+func invalidStatusKeyDiag(serviceContext servicectx.Context, code string, entry jsontext.Pointer) ir.Diagnostic {
 	return serviceContext.DiagAt(ir.SeverityWarning, diag.InvalidStatusKey, entry,
 		"response key %q is no status code, no 1XX-5XX range, and not %s; "+
 			"the response is kept with no status condition", code, defaultResponseKey)
@@ -322,7 +323,7 @@ func invalidStatusKeyDiag(serviceContext service.Ctx, code string, entry jsontex
 // the entries answer to one status and cannot be told apart by name or
 // condition. It is sited at the map and names all the keys, so the report reads
 // the same from either spelling of the map.
-func duplicateStatusKeyDiag(serviceContext service.Ctx, keys []string, mapPtr jsontext.Pointer) ir.Diagnostic {
+func duplicateStatusKeyDiag(serviceContext servicectx.Context, keys []string, mapPtr jsontext.Pointer) ir.Diagnostic {
 	quoted := make([]string, len(keys))
 	for i, k := range keys {
 		quoted[i] = strconv.Quote(k)

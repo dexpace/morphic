@@ -91,7 +91,7 @@ func assertMultipartDefaults30(t *testing.T, doc *ir.Document, diags []ir.Diagno
 	}, upload, "raw takes no default, so it has no entry")
 	assert.Contains(t, content.Unmodeled, "openapi:encoding/styled/style")
 	at := "/paths/~1upload/post/requestBody/content/multipart~1form-data/encoding/styled/style"
-	assert.Equal(t, []ir.Severity{ir.SeverityWarning}, diagsAt(diags, "openapi/validation/validation-no-effect", at))
+	assert.Equal(t, []ir.Severity{ir.SeverityWarning}, diagsAt(diags, "openapi/validation/no-effect", at))
 
 	form, _ := partsOf(t, doc, "form")
 	assert.Equal(t, map[string]ir.PartEncoding{
@@ -164,7 +164,7 @@ func assertEncodingOutsideForm(t *testing.T, doc *ir.Document, diags []ir.Diagno
 		require.Contains(t, content.Unmodeled, "openapi:encoding/f", operation)
 		assert.Equal(t, ir.ReasonOutOfScope, content.Unmodeled["openapi:encoding/f"].Reason, operation)
 		assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAt(diags, diag.DegradedConstruct, media+"/encoding/f"), operation)
-		assert.Equal(t, []ir.Severity{ir.SeverityWarning}, diagsAt(diags, "openapi/validation/validation-no-effect", media+"/encoding"), operation)
+		assert.Equal(t, []ir.Severity{ir.SeverityWarning}, diagsAt(diags, "openapi/validation/no-effect", media+"/encoding"), operation)
 	}
 	assert.Empty(t, diagsAt(diags, diag.UnknownEncodingKey, "/paths/~1json/post/requestBody/content/application~1json/encoding/f"),
 		"the field has no effect whatever its keys name")

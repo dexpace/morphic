@@ -19,8 +19,8 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/compilers/openapi/internal/servers"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx/servicectxtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -220,8 +220,8 @@ func TestServerName_CollidesOnPunctuationAlone(t *testing.T) {
 func TestRegistry_DeclaredNilEntryKeepsItsIndex(t *testing.T) {
 	t.Parallel()
 	reg := servers.NewRegistry()
-	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	got, diags := reg.Declared(serviceContext, []*soa.Server{nil, {URL: "https://x.example.com"}}, "/paths/~1a")
+	serviceContext := servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{})
+	got, diags := reg.LowerServers(serviceContext, []*soa.Server{nil, {URL: "https://x.example.com"}}, "/paths/~1a")
 
 	assert.Empty(t, diags)
 	assert.Equal(t, []ir.ServerID{"server/openapi/paths/~1a/servers/1"}, got)
@@ -236,8 +236,8 @@ func TestRegistry_DeclaredNilEntryKeepsItsIndex(t *testing.T) {
 func TestRegistry_DeclaredEveryEntryNilIsNil(t *testing.T) {
 	t.Parallel()
 	reg := servers.NewRegistry()
-	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	got, diags := reg.Declared(serviceContext, []*soa.Server{nil, nil}, "")
+	serviceContext := servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{})
+	got, diags := reg.LowerServers(serviceContext, []*soa.Server{nil, nil}, "")
 	assert.Nil(t, got)
 	assert.Empty(t, diags)
 	assert.Nil(t, reg.Servers())
@@ -250,8 +250,8 @@ func TestServerVariables_NilEntrySkipped(t *testing.T) {
 		sequencedmap.NewElem("keep", &soa.ServerVariable{}),
 	)
 	reg := servers.NewRegistry()
-	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	got, diags := reg.Declared(serviceContext, []*soa.Server{{URL: "https://x", Variables: vars}}, "")
+	serviceContext := servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{})
+	got, diags := reg.LowerServers(serviceContext, []*soa.Server{{URL: "https://x", Variables: vars}}, "")
 	assert.Empty(t, diags)
 	require.Len(t, got, 1)
 	srv := reg.Servers()[got[0]]
@@ -351,22 +351,22 @@ paths: {}
 // registered and reports nothing, without lowering the declaration again.
 func TestRegistry_DeclaredSecondReachLowersNothing(t *testing.T) {
 	t.Parallel()
-	serviceContext := servicetest.Context(t, `openapi: 3.1.0
+	serviceContext := servicectxtest.Context(t, `openapi: 3.1.0
 info: {title: T, version: "1"}
 paths:
   /a:
     servers: [{url: https://a.example, x-n: .nan}]
     get: {responses: {"200": {description: ok}}}
-`, service.Policy{Grouping: service.GroupByTags})
+`, servicectx.Policy{Grouping: servicectx.GroupByTags})
 	item, ok := serviceContext.Doc.GetPaths().Get("/a")
 	require.True(t, ok)
 	list := item.GetObject().GetServers()
 	require.Len(t, list, 1)
 
 	reg := servers.NewRegistry()
-	first, diags := reg.Declared(serviceContext, list, "/paths/~1a")
+	first, diags := reg.LowerServers(serviceContext, list, "/paths/~1a")
 	require.Len(t, diags, 1, "the first reach lowers the server and reports the extension it cannot keep")
-	again, diags := reg.Declared(serviceContext, list, "/paths/~1a")
+	again, diags := reg.LowerServers(serviceContext, list, "/paths/~1a")
 	assert.Equal(t, first, again, "the second reach names the same server")
 	assert.Empty(t, diags, "and reports nothing, having lowered nothing")
 	assert.Len(t, reg.Servers(), 1)
@@ -377,7 +377,7 @@ paths:
 func TestRegistry_ServersHandsOverACopy(t *testing.T) {
 	t.Parallel()
 	reg := servers.NewRegistry()
-	got, diags := reg.Root(servicetest.Context(t, openapitest.EmptySpec, service.Policy{}))
+	got, diags := reg.LowerRootServers(servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{}))
 	require.Empty(t, diags)
 	require.Equal(t, []ir.ServerID{"server/default"}, got)
 	first := reg.Servers()
@@ -390,14 +390,14 @@ func TestRegistry_ServersHandsOverACopy(t *testing.T) {
 // writing nothing into the caller's map.
 func TestRegistry_ReopenRegistersBesideWhatItHolds(t *testing.T) {
 	t.Parallel()
-	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
+	serviceContext := servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{})
 	first := servers.NewRegistry()
-	_, diags := first.Root(serviceContext)
+	_, diags := first.LowerRootServers(serviceContext)
 	require.Empty(t, diags)
 	held := first.Servers()
 
-	reg := servers.Reopen(held)
-	id, diags := reg.At(serviceContext, &soa.Server{URL: "https://next.example"}, "/x/server")
+	reg := servers.CloneRegistry(held)
+	id, diags := reg.LowerServer(serviceContext, &soa.Server{URL: "https://next.example"}, "/x/server")
 	require.Empty(t, diags)
 	assert.Equal(t, []ir.ServerID{"server/default", id}, slices.Sorted(maps.Keys(reg.Servers())))
 	assert.Equal(t, []ir.ServerID{"server/default"}, slices.Sorted(maps.Keys(held)), "the caller's map is untouched")

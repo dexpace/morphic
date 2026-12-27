@@ -100,7 +100,7 @@ func TestDeclarationsAdmitAlike_DeclarationsAreAlikeWhereTheyAdmitAlike(t *testi
 		"kept text apart under a member id":    {at("I1"), at("I2"), false},
 		"kept text apart under a member docs":  {at("D1"), at("D2"), false},
 	} {
-		assert.Equal(t, testCase.want, fields.DeclarationsAdmitAlike(testCase.a, testCase.b), name)
+		assert.Equal(t, testCase.want, fields.DeclarationsEquivalent(testCase.a, testCase.b), name)
 	}
 }
 

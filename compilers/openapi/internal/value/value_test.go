@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/require"
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ynode"
 	"github.com/dexpace/morphic/ir"
 )
@@ -187,7 +187,7 @@ func TestValueFromNode_DepthCapExceeded(t *testing.T) {
 }
 
 // TestValueFromNode_ReadsAMappingAsTheParserDoes pins the members of a mapping
-// value to the pairs the parser reads (nodeview.View.MappingPairs): every `<<`
+// value to the pairs the parser reads (yamltree.View.MappingPairs): every `<<`
 // merged in, first, a key written through an alias read as the key it names,
 // and a key that is no scalar as the empty string (GitHub #395, #1089).
 func TestValueFromNode_ReadsAMappingAsTheParserDoes(t *testing.T) {
@@ -204,7 +204,7 @@ func TestValueFromNode_ReadsAMappingAsTheParserDoes(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := value.FromNode(nodeview.Child(openapitest.YAMLNode(t, tc.src), "v"))
+			got, err := value.FromNode(yamltree.Child(openapitest.YAMLNode(t, tc.src), "v"))
 			require.NoError(t, err)
 			require.Equal(t, ir.ValueObject, got.Kind)
 			var names []string
@@ -217,7 +217,7 @@ func TestValueFromNode_ReadsAMappingAsTheParserDoes(t *testing.T) {
 }
 
 // TestValueFromNode_RefusesWhatNoObjectHolds pins the mapping an object cannot
-// hold faithfully, one merging past nodeview.MergeDepthLimit, whose deepest
+// hold faithfully, one merging past yamltree.MergeDepthLimit, whose deepest
 // members would be missing, and that a key written twice is no such mapping:
 // it is read at the copy the model reads, the mapping's own last, plainly or
 // through an alias (GitHub #1072), and a merge source's first (GitHub #1663).
@@ -234,8 +234,8 @@ func TestValueFromNode_RefusesWhatNoObjectHolds(t *testing.T) {
 			assert.Equal(t, ir.DecimalLiteral(tc.want), got.Object[0].Value.Number, tc.name)
 		}
 	}
-	_, err := value.FromNode(ynode.MergeChain(nodeview.MergeDepthLimit + 1))
+	_, err := value.FromNode(ynode.MergeChain(yamltree.MergeDepthLimit + 1))
 	assert.ErrorIs(t, err, value.ErrMergedPastBound)
-	_, err = value.FromNode(ynode.MergeChain(nodeview.MergeDepthLimit))
+	_, err = value.FromNode(ynode.MergeChain(yamltree.MergeDepthLimit))
 	assert.NoError(t, err, "a chain at the bound is read whole")
 }

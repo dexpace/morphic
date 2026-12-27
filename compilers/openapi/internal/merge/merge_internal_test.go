@@ -44,7 +44,7 @@ func written(source string) func() (ir.RawValue, error) {
 // declaring returns a model declaring one property, named for it, which a test
 // takes where any model will do: a model declaring nothing says nothing but
 // object (saysOnlyObject), and two declaring the same are alike
-// (typeJudge.models).
+// (typeComparator.models).
 func declaring(id ir.TypeID) *ir.Model {
 	return &ir.Model{ID: id, Properties: []ir.Property{{WireName: string(id)}}}
 }
@@ -65,14 +65,14 @@ func testRegistryReader(lookup ir.TypeLookup, walk FieldDeclarationContext) regi
 	return newRegistryReader(lookup, NewAliasChainMemos(lookup, index, walk), NewFoldValueAdmissionReader(lookup, index, nil))
 }
 
-// testJudge builds a typeJudge over lookup and sites using testRegistryReader.
-func testJudge(lookup ir.TypeLookup, sites declarationSites) typeJudge {
-	return typeJudge{registryReader: testRegistryReader(lookup, sites.walk), sites: sites}
+// testJudge builds a typeComparator over lookup and sites using testRegistryReader.
+func testJudge(lookup ir.TypeLookup, sites declarationSites) typeComparator {
+	return typeComparator{registryReader: testRegistryReader(lookup, sites.walk), sites: sites}
 }
 
 // judge is the type judgment over the registry stubbed reads, its declarations
 // read against one base.
-func judge(stubbed *stubbed) typeJudge {
+func judge(stubbed *stubbed) typeComparator {
 	return testJudge(stubbed.resolve, atRoot(stubbed.walk))
 }
 
@@ -111,15 +111,15 @@ func stubMergerOver(reg map[ir.TypeID]ir.TypeDef, lookup ir.TypeLookup) (*stubbe
 	walk := &stubWalk{reg: reg}
 	recorded := &[]ir.Diagnostic{}
 	index := ir.NewAliasChainIndex(lookup)
-	merger := Merger{Reg: reg, Walk: walk, AliasChainMemos: NewAliasChainMemos(lookup, index, walk),
+	merger := Merger{Registry: reg, Context: walk, AliasChainMemos: NewAliasChainMemos(lookup, index, walk),
 		ValueChecker: NewFoldValueAdmissionReader(lookup, index, nil)}
 	return &stubbed{Merger: merger, walk: walk, recorded: recorded}, recorded
 }
 
 // stubWalk is the walk a test folds under. Mint registers a node in reg under
 // composedAt's ID and counts it in minted, Interned answers for the schemas
-// interned lists, DeclarationsAdmitAlike reads every two sites against one base unless apart
-// says they are read apart, NodesAdmitAlike reads two nodes alike where they encode
+// interned lists, DeclarationsEquivalent reads every two sites against one base unless apart
+// says they are read apart, TypesEquivalent reads two nodes alike where they encode
 // alike but for their sites, Admits answers untypedAt, exactly, IsComposedOf
 // answers composedOf where set and reg's composition otherwise, and
 // InDiscriminatorHierarchy answers for the declarations hierarchy lists.
@@ -137,8 +137,8 @@ type stubWalk struct {
 	partPointers map[ir.TypeID][]jsontext.Pointer
 }
 
-// Mint is FieldDeclarationContext.Mint.
-func (w *stubWalk) Mint(pointer jsontext.Pointer, node ir.TypeDef, partPointers, _ []jsontext.Pointer) ir.TypeID {
+// Mint is FieldDeclarationContext.SynthesizeType.
+func (w *stubWalk) SynthesizeType(pointer jsontext.Pointer, node ir.TypeDef, partPointers, _ []jsontext.Pointer) ir.TypeID {
 	common := node.Common()
 	common.ID = composedAt(pointer)
 	w.reg[common.ID] = node
@@ -193,24 +193,24 @@ func (w *stubWalk) IsComposedOf(id, target ir.TypeID) bool {
 	return false
 }
 
-// DeclarationsAdmitAlike is FieldDeclarationContext.DeclarationsAdmitAlike: everywhere but where apart or apartAt
+// DeclarationsEquivalent is FieldDeclarationContext.DeclarationsEquivalent: everywhere but where apart or apartAt
 // says otherwise.
-func (w *stubWalk) DeclarationsAdmitAlike(a, b ir.Provenance) bool {
+func (w *stubWalk) DeclarationsEquivalent(a, b ir.Provenance) bool {
 	return !w.apart && !slices.Contains(w.apartAt, a.Pointer) && !slices.Contains(w.apartAt, b.Pointer)
 }
 
-// NodesAdmitAlike is FieldDeclarationContext.NodesAdmitAlike: two nodes reg holds
+// TypesEquivalent is FieldDeclarationContext.TypesEquivalent: two nodes reg holds
 // encoded alike but for their sites (siteless), or a pair alike lists.
-func (w *stubWalk) NodesAdmitAlike(a, b ir.TypeID) bool {
+func (w *stubWalk) TypesEquivalent(a, b ir.TypeID) bool {
 	nodeA, heldA := w.reg[a]
 	nodeB, heldB := w.reg[b]
 	return w.alike[[2]ir.TypeID{a, b}] || heldA && heldB && cmp.Equal(sitelessNode(nodeA), sitelessNode(nodeB))
 }
 
-// AnnotationsCarried is FieldDeclarationContext.AnnotationsCarried: kept and
-// other admit alike (NodesAdmitAlike), and other's own docs, deprecation, and
+// CompareTypeAnnotations is FieldDeclarationContext.CompareTypeAnnotations: kept and
+// other admit alike (TypesEquivalent), and other's own docs, deprecation, and
 // examples say nothing or what kept's say.
-func (w *stubWalk) AnnotationsCarried(kept, other ir.TypeID) AnnotationCarriage {
+func (w *stubWalk) CompareTypeAnnotations(kept, other ir.TypeID) AnnotationCarriage {
 	type annotations struct {
 		Docs        ir.Docs
 		Deprecation *ir.Deprecation
@@ -225,12 +225,12 @@ func (w *stubWalk) AnnotationsCarried(kept, other ir.TypeID) AnnotationCarriage 
 	}
 	others := of(other)
 	switch {
-	case !w.NodesAdmitAlike(kept, other):
-		return TypesAdmitApart
+	case !w.TypesEquivalent(kept, other):
+		return TypesNotEquivalent
 	case cmp.Equal(others, annotations{}) || cmp.Equal(of(kept), others):
-		return AlikeAnnotationsCarried
+		return AnnotationsSubsumed
 	default:
-		return AlikeAnnotatedApart
+		return AnnotationsDiffer
 	}
 }
 
@@ -243,10 +243,10 @@ func sitelessNode(node ir.TypeDef) any {
 	return typeDef
 }
 
-// Admits is FieldDeclarationContext.Admits: every instance under /untyped and
+// Admits is FieldDeclarationContext.InstanceTypeAcceptance: every instance under /untyped and
 // some under /some, exactly, every one inexactly under /loose, and none
 // elsewhere, as a structure stating its instance type admits none of another.
-func (w *stubWalk) Admits(at ir.Provenance, _ JSONInstanceKind) (admits KindAdmission, exact bool) {
+func (w *stubWalk) InstanceTypeAcceptance(at ir.Provenance, _ JSONTypeKeyword) (admits TypeAcceptance, exact bool) {
 	switch {
 	case untypedAt(at):
 		return AdmitsEveryOfKind, true
@@ -272,7 +272,7 @@ func composedAt(pointer jsontext.Pointer) ir.TypeID { return "type/composed" + i
 // mintedProperty is the ID a field the declaration at pointer names takes where
 // another model carries its first declaration (identify).
 func mintedProperty(pointer jsontext.Pointer) ir.PropertyID {
-	return ids.DocumentIDNamespace{}.ComposedProperty(pointer)
+	return ids.DocNamespace{}.ComposedProperty(pointer)
 }
 
 // foldTwo folds src, rendered by source, into dst, a first declaration
@@ -291,7 +291,7 @@ const firstSource = `{"declared":"first"}`
 func indexOver(model *ir.Model, stubbed *stubbed) (idx *ModelPropertyDeclarations, settle func()) {
 	idx = NewModelPropertyDeclarations(model)
 	return idx, func() {
-		*stubbed.recorded = append(*stubbed.recorded, settleFlat(stubbed, idx, stubbed.Reg)...)
+		*stubbed.recorded = append(*stubbed.recorded, settleFlat(stubbed, idx, stubbed.Registry)...)
 	}
 }
 
@@ -335,7 +335,7 @@ func TestPropertyIndex_ARedeclarationFoldsOnceTheRegistryIsWhole(t *testing.T) {
 	assert.Equal(t, ir.TypeID("type/uri"), model.Properties[0].Type.Target,
 		"the narrower type wins, judged against a node the walk had not built")
 	require.Len(t, settled, 1)
-	assert.Equal(t, diag.ConflictingRedecl, settled[0].Code)
+	assert.Equal(t, diag.ConflictingRedeclaration, settled[0].Code)
 	assert.Equal(t, ptrAt("/allOf/2/properties/v").Pointer, settled[0].Provenance.Pointer)
 	assert.Equal(t, []string{passedOverDeclarationKey + "/allOf/2/properties/v"}, slices.Sorted(maps.Keys(model.Properties[0].Unmodeled)),
 		"the passed-over declaration is kept, and only it")

@@ -11,13 +11,14 @@ import (
 
 	soa "github.com/speakeasy-api/openapi/openapi"
 
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -27,7 +28,7 @@ import (
 // Parent and Kind are recorded as declared (OpenAPI 3.2's tag hierarchy and tag
 // role, both dropped until GitHub #613). Reading a role out of Kind is grouping
 // policy rather than a property of the document, so it is not interpreted here.
-func lowerTagDefs(serviceContext service.Ctx) ([]ir.TagDef, []ir.Diagnostic) {
+func lowerTagDefs(serviceContext servicectx.Context) ([]ir.TagDef, []ir.Diagnostic) {
 	tags := serviceContext.Doc.GetTags()
 	if len(tags) == 0 {
 		return nil, nil
@@ -54,14 +55,14 @@ func lowerTagDefs(serviceContext service.Ctx) ([]ir.TagDef, []ir.Diagnostic) {
 // tagKeys returns what the tag t, written at ptr, writes that its TagDef has
 // no field for: its x-* and undeclared keys unscoped, and its externalDocs
 // object's under externalDocs (docs/ir/unmodeled.md#carriers).
-func tagKeys(serviceContext service.Ctx, t *soa.Tag, ptr jsontext.Pointer) (ir.Unmodeled, []ir.Diagnostic) {
+func tagKeys(serviceContext servicectx.Context, t *soa.Tag, ptr jsontext.Pointer) (ir.Unmodeled, []ir.Diagnostic) {
 	kept, diags := annotation.ExtensionsFrom(t.GetExtensions(), serviceContext.Place(), ptr)
-	diags = append(diags, annotation.UnknownKeysIn(&kept, t, serviceContext.Place(), ptr)...)
+	diags = append(diags, unmodeled.UnknownKeysIn(&kept, t, serviceContext.Place(), ptr)...)
 	ed, edPtr := t.GetExternalDocs(), jsonpointer.Append(ptr, "externalDocs")
 	edExt, edDiags := annotation.ExtensionsUnder(ed.GetExtensions(), serviceContext.Place(), edPtr, "externalDocs")
-	kept = annotation.MergeUnmodeled(kept, edExt)
+	kept = unmodeled.MergeUnmodeled(kept, edExt)
 	diags = append(diags, edDiags...)
-	return kept, append(diags, annotation.UnknownKeysUnder(&kept, ed, serviceContext.Place(), edPtr, "externalDocs")...)
+	return kept, append(diags, unmodeled.UnknownKeysUnder(&kept, ed, serviceContext.Place(), edPtr, "externalDocs")...)
 }
 
 // tagGroups gives each group a declared tag forms the vendor extensions of the
@@ -90,23 +91,23 @@ func tagGroups(promoter promotion.Promoter, groups []ir.OperationGroup, defs []i
 			continue
 		}
 		formed[defs[i].Name] = true
-		operationGroup.Unmodeled = annotation.MergeUnmodeled(operationGroup.Unmodeled, vendorExtensions(defs[i].Unmodeled))
+		operationGroup.Unmodeled = unmodeled.MergeUnmodeled(operationGroup.Unmodeled, vendorExtensions(defs[i].Unmodeled))
 		diags = append(diags, promotion.GroupStability(promoter, operationGroup.Unmodeled, &operationGroup.Stability, &operationGroup.Inferred)...)
 	}
 	for _, def := range defs {
 		if !formed[def.Name] {
-			diags = append(diags, promotion.UnformedTier(promoter, def.Name, def.Unmodeled)...)
+			diags = append(diags, promotion.ReportUnattachedStability(promoter, def.Name, def.Unmodeled)...)
 		}
-		diags = append(diags, promotion.UnheldDeprecation(promoter, def.Name, formed[def.Name], def.Unmodeled)...)
+		diags = append(diags, promotion.ReportUnattachedDeprecation(promoter, def.Name, formed[def.Name], def.Unmodeled)...)
 	}
 	return diags
 }
 
 // vendorExtensions returns the entries of unmodeled kept as the tag's own
 // vendor extensions, unscoped: its externalDocs object's stay on the tag alone.
-func vendorExtensions(unmodeled ir.Unmodeled) ir.Unmodeled {
+func vendorExtensions(keptMap ir.Unmodeled) ir.Unmodeled {
 	var out ir.Unmodeled
-	for key, entry := range unmodeled {
+	for key, entry := range keptMap {
 		if entry.Reason == ir.ReasonVendorExtension && !strings.Contains(strings.TrimPrefix(key, "openapi:"), "/") {
 			if out == nil {
 				out = ir.Unmodeled{}
@@ -126,62 +127,62 @@ func tagDocsFrom(t *soa.Tag) ir.Docs {
 	return docs
 }
 
-// filing is where an operation is filed: the groups it nests in, outermost
+// groupAssignment is where an operation is filed: the groups it nests in, outermost
 // first, the heuristic that chose them, empty where the document declares them,
 // the further groups the document exposes it under, each nested as levels is,
 // and what reading the document for them found.
-type filing struct {
-	levels   []groupLevel
-	remounts [][]groupLevel
-	inferred ir.Inferred
-	diags    []ir.Diagnostic
+type groupAssignment struct {
+	levels         []groupLevel
+	secondaryPaths [][]groupLevel
+	inferred       ir.Inferred
+	diags          []ir.Diagnostic
 }
 
-// filingFor resolves where the active strategy files src, declared at decl in
+// assignGroup resolves where the active strategy files src, declared at decl in
 // serviceContext's document and mounted at path. A group is resolved by
 // identity: its ID is its key here and in the IR, so two operations share a
 // group exactly when they share an ID. GroupByExtension files src by the first
 // path its extension states, or by GroupingExtension.Fallback where it states
 // none, and names a remount for each other path it or its aliases state,
 // whichever strategy files it (docs/compilers/openapi.md#extension-groups).
-func (g *serviceGroups) filingFor(serviceContext service.Ctx, src *soa.Operation, decl jsontext.Pointer, path string) filing {
-	if serviceContext.Grouping != service.GroupByExtension {
-		return g.filingBy(serviceContext.Grouping, src, path)
+func (g *serviceGroups) assignGroup(serviceContext servicectx.Context, src *soa.Operation, decl jsontext.Pointer, path string) groupAssignment {
+	if serviceContext.Grouping != servicectx.GroupByExtension {
+		return g.assignGroupBy(serviceContext.Grouping, src, path)
 	}
 	paths, aliases, diags := extensionPaths(serviceContext, src, decl)
-	var filed filing
+	var filed groupAssignment
 	if len(paths) == 0 {
-		filed = g.filingBy(serviceContext.GroupingExtension.Fallback, src, path)
+		filed = g.assignGroupBy(serviceContext.GroupingExtension.Fallback, src, path)
 	} else {
-		filed = filing{levels: extensionLevels(paths[0]), inferred: service.GroupExtensionHeuristic}
+		filed = groupAssignment{levels: extensionLevels(paths[0]), inferred: servicectx.GroupExtensionHeuristic}
 		paths = paths[1:]
 	}
 	for _, groupPath := range slices.Concat(paths, aliases) {
-		filed.remounts = append(filed.remounts, extensionLevels(groupPath))
+		filed.secondaryPaths = append(filed.secondaryPaths, extensionLevels(groupPath))
 	}
 	filed.diags = diags
 	return filed
 }
 
-// filingBy files src, mounted at path, by its path's first segment under
+// assignGroupBy files src, mounted at path, by its path's first segment under
 // GroupByPathPrefix and by its tags under any other strategy: in the first
 // navigational tag's group, nested under the tags its declared parents name
 // (GitHub #613), or in the untagged group. That group's hint stays "default"
 // beside a tag of that name: the IDs differ, the emitter names the tag before a
 // hint that meets it (docs/emitters/refine/naming.md), and the names pass
 // reports this one.
-func (g *serviceGroups) filingBy(strategy service.GroupingStrategy, src *soa.Operation, path string) filing {
-	if strategy == service.GroupByPathPrefix {
+func (g *serviceGroups) assignGroupBy(strategy servicectx.GroupingStrategy, src *soa.Operation, path string) groupAssignment {
+	if strategy == servicectx.GroupByPathPrefix {
 		seg := firstPathSegment(pathOnly(path))
 		levels := []groupLevel{{id: ids.PathPrefixGroup(seg), name: ir.NamingFor(seg)}}
-		return filing{levels: levels, inferred: service.GroupPathPrefixHeuristic}
+		return groupAssignment{levels: levels, inferred: servicectx.GroupPathPrefixHeuristic}
 	}
 	for _, tag := range src.GetTags() {
 		if g.tags.navigational(tag) {
-			return filing{levels: g.tags.levels(tag)}
+			return groupAssignment{levels: g.tags.levels(tag)}
 		}
 	}
-	return filing{levels: []groupLevel{{id: ids.DefaultGroup(), name: compile.NamingHint("default")}}}
+	return groupAssignment{levels: []groupLevel{{id: ids.DefaultGroup(), name: compilerkit.NamingHint("default")}}}
 }
 
 // extensionPaths returns the group paths src's grouping extension states and
@@ -189,7 +190,7 @@ func (g *serviceGroups) filingBy(strategy service.GroupingStrategy, src *soa.Ope
 // none. A value stating no path is reported at its key, as the document means
 // something else by it, and read as if the key were absent. A value that does
 // not serialize is absent here, as applyOperationAnnotations reports it.
-func extensionPaths(serviceContext service.Ctx, src *soa.Operation, decl jsontext.Pointer) (paths, aliases [][]string, diags []ir.Diagnostic) {
+func extensionPaths(serviceContext servicectx.Context, src *soa.Operation, decl jsontext.Pointer) (paths, aliases [][]string, diags []ir.Diagnostic) {
 	ext := serviceContext.GroupingExtension
 	written := annotation.ExtensionsNamed(src.GetExtensions(), slices.Values(ext.Keys(serviceContext.Grouping)))
 	if entry, ok := written["openapi:"+ext.Key]; ok {
@@ -198,7 +199,7 @@ func extensionPaths(serviceContext service.Ctx, src *soa.Operation, decl jsontex
 			diags = append(diags, serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, jsonpointer.Append(decl, ext.Key),
 				"extension %q names no group path of at most %d segments, none empty, written as text whose dots "+
 					"separate them or as a list of such text, so the operation is grouped as if it were absent",
-				ext.Key, service.MaxGroupPathDepth))
+				ext.Key, servicectx.MaxGroupPathDepth))
 		}
 	}
 	if entry, ok := written["openapi:"+ext.Aliases]; ok {

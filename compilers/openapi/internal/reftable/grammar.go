@@ -7,7 +7,7 @@ import (
 	"encoding/json/jsontext"
 	"strings"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 )
 
@@ -344,7 +344,7 @@ func dialectSchemaStep(token string, afterItems bool) (grammarState, bool) {
 		return sSchemaMap, true
 	case token == "additionalItems":
 		return sSchema, true
-	case afterItems && provenance.IsArrayIndex(token):
+	case afterItems && jsonpointer.IsArrayIndex(token):
 		return sSchema, true
 	default:
 		return 0, false

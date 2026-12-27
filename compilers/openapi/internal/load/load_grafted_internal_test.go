@@ -51,7 +51,7 @@ func TestLoad_ADiagnosticOnAGraftedNodeNamesTheOverlay(t *testing.T) {
 		},
 		"a validation finding": {
 			overlay: "  - target: $.paths['/b'].get.responses\n    update: {\"404\": {content: {}}}\n",
-			code:    diag.Validation + "/validation-required-field",
+			code:    diag.Validation + "/required-field",
 			pointer: "/paths/~1b/get/responses/404",
 		},
 	} {
@@ -95,7 +95,7 @@ func TestLoad_ADiagnosticOnASourceNodeStillNamesTheSource(t *testing.T) {
 
 	found := 0
 	for _, diagnostic := range diags {
-		if diagnostic.Code != diag.Validation+"/validation-required-field" {
+		if diagnostic.Code != diag.Validation+"/required-field" {
 			continue
 		}
 		found++

@@ -9,9 +9,9 @@ import (
 	"github.com/speakeasy-api/openapi/jsonschema/oas3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -37,7 +37,7 @@ func (f partFile) apply(pe ir.PartEncoding) ir.PartEncoding {
 // as a file (docs/compilers/openapi.md#multipart-encoding): every declaration
 // of it must read so (readDeclaration), as fileFor judges it. Only a multipart
 // part can carry raw bytes.
-func readPartFile(serviceContext service.Ctx, part bodyPart, contentTypes []string, multipart bool) partFile {
+func readPartFile(serviceContext servicectx.Context, part bodyPart, contentTypes []string, multipart bool) partFile {
 	if !multipart || len(part.schemas) == 0 {
 		return partFile{}
 	}
@@ -49,9 +49,9 @@ func readPartFile(serviceContext service.Ctx, part bodyPart, contentTypes []stri
 // it leaves its media type to say, one where the entry names only binary media
 // types (partContentFile), or, naming none, as the media type its encoding
 // defaults to (untypedPartFile).
-func fileFor(serviceContext service.Ctx, least fileReading, contentTypes []string) partFile {
+func fileFor(serviceContext servicectx.Context, least binaryKind, contentTypes []string) partFile {
 	switch {
-	case least == readsBinary:
+	case least == binaryExplicit:
 		return partFile{file: true}
 	case !least.open():
 		return partFile{}
@@ -64,11 +64,11 @@ func fileFor(serviceContext service.Ctx, least fileReading, contentTypes []strin
 
 // untypedPartFile judges a part read as least whose encoding names no media
 // type: one writing no type is judged as naming the contentType the Encoding
-// Object's rows default that case to (service.EncodingRules), which from
+// Object's rows default that case to (servicectx.EncodingRules), which from
 // OpenAPI 3.1 is application/octet-stream, and any other is no file.
-func untypedPartFile(serviceContext service.Ctx, least fileReading) partFile {
-	contentType, ok := service.EncodingRules(serviceContext).ContentType(specrules.DefaultUntyped)
-	if least != readsUntyped || !ok {
+func untypedPartFile(serviceContext servicectx.Context, least binaryKind) partFile {
+	contentType, ok := servicectx.EncodingRules(serviceContext).ContentType(specrules.DefaultUntyped)
+	if least != binaryUntyped || !ok {
 		return partFile{}
 	}
 	return partContentFile(serviceContext, []string{contentType})
@@ -78,7 +78,7 @@ func untypedPartFile(serviceContext service.Ctx, least fileReading) partFile {
 // through its elements (readElements), else as a body's schema is (readFile)
 // but for an array branch of a union it writes, read through its elements too
 // (readPartBranch).
-func readDeclaration(serviceContext service.Ctx, js *oas3.JSONSchema[oas3.Referenceable]) fileReading {
+func readDeclaration(serviceContext servicectx.Context, js *oas3.JSONSchema[oas3.Referenceable]) binaryKind {
 	if oasSchema := schemaOf(serviceContext.Bindings(), js); isArraySchema(oasSchema) {
 		return readElements(serviceContext, js, oasSchema)
 	}
@@ -88,7 +88,7 @@ func readDeclaration(serviceContext service.Ctx, js *oas3.JSONSchema[oas3.Refere
 // readPartBranch reads branch, one of a union a part's declaration writes, as a
 // body's union branch is read (readBranch), but an array through its elements
 // (readElements), as the part repeats where the branch holds.
-func readPartBranch(serviceContext service.Ctx, branch *oas3.JSONSchema[oas3.Referenceable]) fileReading {
+func readPartBranch(serviceContext servicectx.Context, branch *oas3.JSONSchema[oas3.Referenceable]) binaryKind {
 	if oasSchema := schemaOf(serviceContext.Bindings(), branch); isArraySchema(oasSchema) {
 		return readElements(serviceContext, branch, oasSchema)
 	}
@@ -106,25 +106,25 @@ func isArraySchema(oasSchema *oas3.Schema) bool {
 // rest of false admitting none. An array writing no rest reads as other, as
 // one admitting no element does: what its elements past its prefix are is
 // left unsaid, not said to be anything.
-func readElements(serviceContext service.Ctx, js *oas3.JSONSchema[oas3.Referenceable], oasSchema *oas3.Schema) fileReading {
-	elements, rest, tuple := schema.ListedTuple(serviceContext.Ctx, serviceContext.Statements().Of(js))
+func readElements(serviceContext servicectx.Context, js *oas3.JSONSchema[oas3.Referenceable], oasSchema *oas3.Schema) binaryKind {
+	elements, rest, tuple := schema.ListedTuple(serviceContext.Context, serviceContext.Statements().Of(js))
 	if !tuple {
 		rest = serviceContext.Statements().Of(oasSchema.GetItems())
 		for _, item := range oasSchema.GetPrefixItems() {
 			elements = append(elements, serviceContext.Statements().Of(item))
 		}
 	}
-	if rest.Truth == statement.Unwritten {
-		return readsOther
+	if rest.Form == schemaast.FormAbsent {
+		return binaryOther
 	}
-	if !rest.Truth.ReadsFalse() {
+	if !rest.Form.IsFalseSchema() {
 		elements = append(elements, rest)
 	}
 	if len(elements) == 0 {
-		return readsOther
+		return binaryOther
 	}
-	return leastOf(serviceContext, elements, func(elementContext service.Ctx, schemaStatement *statement.Statement) fileReading {
-		return readFile(elementContext, statement.ParsedAt(schemaStatement))
+	return leastOf(serviceContext, elements, func(elementContext servicectx.Context, schemaStatement *schemaast.NormalizedSchema) binaryKind {
+		return readFile(elementContext, schemaast.ParsedAt(schemaStatement))
 	})
 }
 
@@ -132,13 +132,13 @@ func readElements(serviceContext service.Ctx, js *oas3.JSONSchema[oas3.Reference
 // whose encoding entry names contentTypes, as a file where every type named is
 // binary: application/octet-stream as declared, any other the binary policy
 // names marked as its reading.
-func partContentFile(serviceContext service.Ctx, contentTypes []string) partFile {
+func partContentFile(serviceContext servicectx.Context, contentTypes []string) partFile {
 	out := partFile{file: true}
 	for _, ct := range contentTypes {
 		switch {
-		case service.NormalizeMediaType(ct) == octetStream:
+		case servicectx.NormalizeMediaType(ct) == octetStream:
 		case serviceContext.MediaTypeBinary(ct):
-			out.inferred = service.BinaryInferenceHeuristic
+			out.inferred = servicectx.BinaryInferenceHeuristic
 		default:
 			return partFile{}
 		}

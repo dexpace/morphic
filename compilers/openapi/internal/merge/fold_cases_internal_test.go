@@ -40,7 +40,7 @@ func TestFold_AKeywordNoOneValueStatesIsKeptAndReported(t *testing.T) {
 	require.Len(t, *recorded, 1)
 	assert.Equal(t, "^b$", dst.Constraints.Pattern, "the later pattern is kept")
 	assert.Equal(t, ir.SeverityWarning, (*recorded)[0].Severity)
-	assert.Equal(t, diag.ConflictingRedecl, (*recorded)[0].Code)
+	assert.Equal(t, diag.ConflictingRedeclaration, (*recorded)[0].Code)
 	assert.Contains(t, (*recorded)[0].Message, `conflicting pattern ("^b$" and "^a$")`)
 	assert.Contains(t, (*recorded)[0].Message, "/components/schemas/A/properties/age",
 		"the kept declaration is named")
@@ -178,7 +178,7 @@ func TestFold_AnUnrenderablePassedOverDeclarationIsAnError(t *testing.T) {
 	})
 
 	require.Len(t, *recorded, 2, "the conflict, and then the failure to keep it; got %v", *recorded)
-	assert.Equal(t, diag.ConflictingRedecl, (*recorded)[0].Code)
+	assert.Equal(t, diag.ConflictingRedeclaration, (*recorded)[0].Code)
 	assert.Equal(t, diag.UnpreservableConstruct, (*recorded)[1].Code)
 	assert.Equal(t, ir.SeverityError, (*recorded)[1].Severity)
 	assert.Empty(t, dst.Unmodeled, "nothing reports a preservation that did not happen")

@@ -17,7 +17,7 @@ import (
 )
 
 // allowedValues is the code of a value outside the values its field admits.
-const allowedValues = diag.Validation + "/validation-allowed-values"
+const allowedValues = diag.Validation + "/allowed-values"
 
 // nestedSource is #571's document: a path item and a parameter inside it, both
 // reached by a $ref, the item as a path item and the parameter as a parameter.

@@ -44,7 +44,7 @@ Read the documents for your layer, and skip the rest until you need them.
 
 - **A unit test sits beside the code it tests,** in its package, in the `_test.go` named after the
   file that declares what the test's name says it tests, as `TestTypes_RegisterTakesNoCoordinate`,
-  of `Types` in `compilers/compile/types.go`, sits in `types_test.go`. Once a file's tests split by
+  of `Types` in `compilers/compilerkit/types.go`, sits in `types_test.go`. Once a file's tests split by
   topic, each part keeps that prefix, as `load_entry_internal_test.go` does beside `load.go`. A
   scenario several files of a package decide together goes in a file named for the scenario, as
   `passes/validate_propids_test.go` is, a check over a whole package in one named for what it checks,
@@ -74,8 +74,8 @@ Read the documents for your layer, and skip the rest until you need them.
 - **A helper is written once.** One that several test files of a package share sits in one of
   them or, when it is new, in the package's `helpers_test.go`, or `helpers_internal_test.go` inside
   the package. One that several packages share is in `compilers/openapi/internal/openapitest`,
-  `compilers/openapi/internal/service/servicetest` or `ir/irtest`, as
-  `openapitest.SchemaFromYAML`, `servicetest.Context` and `irtest.RepoRoot` are, when it builds or
+  `compilers/openapi/internal/servicectx/servicectxtest` or `ir/irtest`, as
+  `openapitest.SchemaFromYAML`, `servicectxtest.Context` and `irtest.RepoRoot` are, when it builds or
   reads what those packages serve, a spec and its diagnostics, a lowering context or the IR. One
   that belongs there but cannot live there, as `parseFull`, which compiles through `openapi.New`,
   is written in each package that needs it, and each copy says why. A helper outside what any of
@@ -535,7 +535,7 @@ A compiler lowers one source format into an IR document ([`architecture.md`](doc
    build, once step 4 registers the compiler, for a missing method.
 2. **Rule its imports.** Add `compilers/<format>` to the `rules` map in
    `internal/archtest/arch_test.go`, allowing what it imports and nothing more: `ir`, `compilers`
-   and `compilers/compile` by exact path, its own internal tree once it has one, and its format
+   and `compilers/compilerkit` by exact path, its own internal tree once it has one, and its format
    libraries, with `panicguard` for a package that runs one of them behind `panicguard.Catch`, the one
    way to recover a panic outside a test. Give each package under its `internal/` an entry of its
    own. Run `gofmt -w` on the file afterwards: a longer key realigns its neighbours. A package of
@@ -549,7 +549,7 @@ A compiler lowers one source format into an IR document ([`architecture.md`](doc
    `TestLayers_EveryCompilerPackageHasOne` fails for one with no row in `layers`, and
    `TestLayers_NoPackageImportsAboveItsLayer` for an import of a layer above its own.
 3. **Mint IDs and names through the framework.** Intern types through `compile.Types`, derive IDs
-   and canonical names with `compilers/compile`, declare in `Document.IDSpaces` every namespace an
+   and canonical names with `compilers/compilerkit`, declare in `Document.IDSpaces` every namespace an
    ID lives in, source-addressed as well as minted (`docs/ir/identity.md`), and stamp
    `ir.IRVersion`. Once the last lowering returns, take the registry from `compile.Types.Finish` and
    report the diagnostics it returns beside it, as the OpenAPI compiler's `run` does. They carry a

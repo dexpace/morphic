@@ -13,8 +13,8 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/detect"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ynode"
 )
 
@@ -74,7 +74,7 @@ func TestSniff_ReadsALargeDocumentWhole(t *testing.T) {
 // outrank every merge, settle it.
 func TestSniff_ReadsAMergeChainAsFarAsTheViewExpandsIt(t *testing.T) {
 	t.Parallel()
-	const limit = nodeview.MergeDepthLimit
+	const limit = yamltree.MergeDepthLimit
 	// A version merged in beside the chain, listed after it, so the chain's
 	// keys outrank it: the read finds it, and what the bound hid may still win.
 	beside := strings.Replace(string(openapitest.RootMergeChain(limit+1, "openapi: 3.1.0", "")),

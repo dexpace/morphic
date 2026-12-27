@@ -15,11 +15,11 @@ import (
 	"github.com/speakeasy-api/openapi/openapi/core"
 	yaml "go.yaml.in/yaml/v3"
 
-	refscope "github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -27,7 +27,7 @@ import (
 // parser models neither as a section nor as a reference
 // (docs/parser-library.md#media-type-references): each components/mediaTypes
 // entry of the source, and each content entry written as a $ref, modelled as a
-// refscope.ReferencedMediaType. Every pass of this phase meets them as it meets
+// refmodel.ReferencedMediaType. Every pass of this phase meets them as it meets
 // the source's own reference objects (walkSource), so they are indexed where
 // the binder reads them, and their findings are reported alike (GitHub #856).
 // The zero value holds none.
@@ -39,24 +39,24 @@ type MediaTypes struct {
 	// mapping it is written as, in whichever document, as a walk meets one
 	// (within): nil for one the parser cannot build a reference from, and
 	// faults why it faulted building one it can.
-	uses   map[*yaml.Node]*refscope.ReferencedMediaType
+	uses   map[*yaml.Node]*refmodel.ReferencedMediaType
 	faults map[*yaml.Node]error
 	// canonical holds the model of each Media Type Object that is no
 	// reference, by the mapping it is written as, so one declaration is one
 	// model however many walks meet it.
-	canonical map[*yaml.Node]*refscope.ReferencedMediaType
+	canonical map[*yaml.Node]*refmodel.ReferencedMediaType
 	// build builds a model, buildMediaType outside a test.
 	build mediaTypeBuild
 }
 
 // mediaTypeBuild builds the model of a Media Type Object or a Reference Object
 // from the mapping it is written as, or says why it could not.
-type mediaTypeBuild func(ctx context.Context, node *yaml.Node) (*refscope.ReferencedMediaType, error)
+type mediaTypeBuild func(ctx context.Context, node *yaml.Node) (*refmodel.ReferencedMediaType, error)
 
 // declaredMediaType is a components/mediaTypes entry and the pointer naming it.
 type declaredMediaType struct {
 	pointer jsontext.Pointer
-	model   *refscope.ReferencedMediaType
+	model   *refmodel.ReferencedMediaType
 }
 
 // mediaFault is what a walk yields in place of the model of a content entry
@@ -73,8 +73,8 @@ type mediaFault struct {
 // whether it does. The model is nil for one whose $ref holds no value, which
 // the rule table reports, and one the parser faulted on, which the load phase
 // reports (mediaFaults).
-func (m MediaTypes) Use(media *soa.MediaType) (*refscope.ReferencedMediaType, bool) {
-	node := nodeview.Deref(media.GetRootNode())
+func (m MediaTypes) Use(media *soa.MediaType) (*refmodel.ReferencedMediaType, bool) {
+	node := yamltree.Deref(media.GetRootNode())
 	if _, writes := writtenRef(node); !writes {
 		return nil, false
 	}
@@ -87,21 +87,21 @@ func (m MediaTypes) Use(media *soa.MediaType) (*refscope.ReferencedMediaType, bo
 // or whose $ref holds no scalar, is not modelled, as the rule table reports it,
 // nor is one past the merge bound, which document.retainUnreferencedComponents
 // reports.
-func modelMediaTypes(ctx context.Context, doc *soa.OpenAPI, tree provenance.Tree) (MediaTypes, []ir.Diagnostic) {
+func modelMediaTypes(ctx context.Context, doc *soa.OpenAPI, tree provenance.NodeLocator) (MediaTypes, []ir.Diagnostic) {
 	return mediaTypesFrom(ctx, doc, tree, buildMediaType)
 }
 
 // mediaTypesFrom is modelMediaTypes with a build the caller supplies, so a test
 // can hand it one that faults.
-func mediaTypesFrom(ctx context.Context, doc *soa.OpenAPI, tree provenance.Tree, build mediaTypeBuild,
+func mediaTypesFrom(ctx context.Context, doc *soa.OpenAPI, tree provenance.NodeLocator, build mediaTypeBuild,
 ) (MediaTypes, []ir.Diagnostic) {
-	mediaTypes := MediaTypes{uses: map[*yaml.Node]*refscope.ReferencedMediaType{}, faults: map[*yaml.Node]error{},
-		canonical: map[*yaml.Node]*refscope.ReferencedMediaType{}, build: build}
-	view := nodeview.New()
-	components := nodeview.Deref(view.ChildByToken(nodeview.DocumentRoot(doc.GetRootNode()), "components"))
+	mediaTypes := MediaTypes{uses: map[*yaml.Node]*refmodel.ReferencedMediaType{}, faults: map[*yaml.Node]error{},
+		canonical: map[*yaml.Node]*refmodel.ReferencedMediaType{}, build: build}
+	view := yamltree.New()
+	components := yamltree.Deref(view.ChildByToken(yamltree.DocumentRoot(doc.GetRootNode()), "components"))
 	var faults []ir.Diagnostic
 	for _, entry := range view.MappingPairs(view.ChildByToken(components, "mediaTypes")) {
-		node := nodeview.Deref(entry.Val)
+		node := yamltree.Deref(entry.Val)
 		if ctx.Err() != nil {
 			break
 		}
@@ -110,7 +110,7 @@ func mediaTypesFrom(ctx context.Context, doc *soa.OpenAPI, tree provenance.Tree,
 		}
 		model, err := build(ctx, node)
 		if err != nil {
-			faults = append(faults, diag.Newf(ir.SeverityError, diag.Validation, tree.Node(node),
+			faults = append(faults, diag.Newf(ir.SeverityError, diag.Validation+"/unreadable-object", tree.Node(node),
 				"this media type could not be read: %s", err.Error()))
 			continue
 		}
@@ -127,9 +127,9 @@ func mediaTypesFrom(ctx context.Context, doc *soa.OpenAPI, tree provenance.Tree,
 // parser builds a reference object of its own kinds. Nothing is validated: the
 // rule table judges the source, and what a reference reaches is held to it
 // (judgeReached).
-func buildMediaType(ctx context.Context, node *yaml.Node) (*refscope.ReferencedMediaType, error) {
+func buildMediaType(ctx context.Context, node *yaml.Node) (*refmodel.ReferencedMediaType, error) {
 	registerMediaTypeReference()
-	model := &refscope.ReferencedMediaType{}
+	model := &refmodel.ReferencedMediaType{}
 	err := runRecovered("parser", func() error {
 		_, err := marshaller.UnmarshalNode(ctx, "", node, model)
 		return err
@@ -156,8 +156,8 @@ func writtenRef(node *yaml.Node) (*yaml.Node, bool) {
 	if node == nil || node.Kind != yaml.MappingNode {
 		return nil, false
 	}
-	ref := nodeview.Child(node, "$ref")
-	return nodeview.Deref(ref), ref != nil
+	ref := yamltree.Child(node, "$ref")
+	return yamltree.Deref(ref), ref != nil
 }
 
 // unreadableRef reports whether node writes a $ref the parser cannot build a
@@ -224,14 +224,14 @@ func (m MediaTypes) met(ctx context.Context, media *soa.MediaType) any {
 	if media == nil {
 		return nil
 	}
-	node := nodeview.Deref(media.GetRootNode())
+	node := yamltree.Deref(media.GetRootNode())
 	if node == nil {
 		return nil
 	}
 	if _, writes := writtenRef(node); !writes {
 		model, seen := m.canonical[node]
 		if !seen {
-			model = &refscope.ReferencedMediaType{Object: media}
+			model = &refmodel.ReferencedMediaType{Object: media}
 			m.canonical[node] = model
 		}
 		return model
@@ -279,7 +279,7 @@ func modelItem(model any, loc soa.Locations) soa.WalkItem {
 // mediaTypeWalk is the walk of model: a reference alone, as the library walks
 // one of its own kinds, or the library's walk of the object model holds, whose
 // model a walk through within yields after its first item, once.
-func mediaTypeWalk(ctx context.Context, model *refscope.ReferencedMediaType) iter.Seq[soa.WalkItem] {
+func mediaTypeWalk(ctx context.Context, model *refmodel.ReferencedMediaType) iter.Seq[soa.WalkItem] {
 	return func(yield func(soa.WalkItem) bool) {
 		if model.Object == nil {
 			yield(modelItem(model, nil))

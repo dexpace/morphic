@@ -13,8 +13,8 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/stronglyconnected"
 )
 
@@ -24,7 +24,7 @@ type pureReferenceScanner struct {
 	docs           *documentSet
 	ids            *identifiers
 	work           *workBudget
-	referenceSites map[DocumentPointer]ReferenceSite
+	referenceSites map[DocumentPointer]SchemaRef
 }
 
 // pureReferenceGraph is the graph a loop of pure references is read over: a
@@ -243,7 +243,7 @@ func (s pureReferenceScanner) schemaSaysNothingAt(schemaPointer DocumentPointer,
 // writing only keys saying nothing, and returns the entries of that allOf,
 // each of which must say nothing too.
 func (s pureReferenceScanner) saysNothingEntries(candidate saysNothingCandidate) ([]saysNothingCandidate, bool) {
-	schema := nodeview.Deref(candidate.node)
+	schema := yamltree.Deref(candidate.node)
 	switch {
 	case isTrueBoolScalar(schema):
 		return nil, true
@@ -258,7 +258,7 @@ func (s pureReferenceScanner) saysNothingEntries(candidate saysNothingCandidate)
 			}
 			continue
 		}
-		list := nodeview.Deref(pair.Val)
+		list := yamltree.Deref(pair.Val)
 		if list == nil || list.Kind != yaml.SequenceNode {
 			return nil, false
 		}
@@ -288,7 +288,7 @@ func allOfEntryAt(holder DocumentPointer, index int) DocumentPointer {
 // saysNothingAt reports whether pair, written in the schema at schemaPointer,
 // says nothing of the instance: a key saysNothingOfAPureReference admits, or
 // one whose value schemaPointer's dialect does not read.
-func (s pureReferenceScanner) saysNothingAt(schemaPointer DocumentPointer, pair nodeview.Pair) bool {
+func (s pureReferenceScanner) saysNothingAt(schemaPointer DocumentPointer, pair yamltree.Pair) bool {
 	if saysNothingOfAPureReference(pair.Key) {
 		return true
 	}
@@ -300,14 +300,14 @@ func (s pureReferenceScanner) saysNothingAt(schemaPointer DocumentPointer, pair 
 // keyword, or an extension. A loop writing them is still a loop
 // (docs/compilers/openapi.md#reference-cycles).
 func saysNothingOfAPureReference(key string) bool {
-	slot := specrules.SlotOf(key)
+	slot := specrules.ParamKeyOf(key)
 	return slot == specrules.SlotNotes || slot == specrules.SlotResource || strings.HasPrefix(key, "x-")
 }
 
 // sequenceItems returns the items of val, its alias followed, where it is a
 // sequence, and none otherwise.
 func sequenceItems(val *yaml.Node) []*yaml.Node {
-	if val = nodeview.Deref(val); val == nil || val.Kind != yaml.SequenceNode {
+	if val = yamltree.Deref(val); val == nil || val.Kind != yaml.SequenceNode {
 		return nil
 	}
 	return val.Content

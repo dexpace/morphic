@@ -767,7 +767,7 @@ func assertDiscriminatedUnionBesideModel(t *testing.T, doc *ir.Document, diags [
 	assert.Equal(t, map[string]ir.TypeID{"Kitten": componentID("Kitten"), "Mixed": componentID("Mixed")}, mixed.Discriminator.Mapping)
 	assert.NotContains(t, mixed.Unmodeled, "openapi:discriminator", "the discriminator is not kept whole")
 	assert.Contains(t, mixed.Unmodeled, "openapi:oneOf", "beside the union it routes through")
-	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnhomedConstruct, "/components/schemas/Mixed/discriminator/mapping/cat"),
+	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnmodeledConstruct, "/components/schemas/Mixed/discriminator/mapping/cat"),
 		"the entry routing to Cat, no subtype, is kept alone and reported")
 	assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Mixed/discriminator"))
 

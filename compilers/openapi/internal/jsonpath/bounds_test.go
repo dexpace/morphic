@@ -13,19 +13,19 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	"github.com/dexpace/morphic/compilers/openapi/internal/doctree"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpath"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/sourceparse"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // selectWithin evaluates query over root against a budget of limit, returning
 // what it selected, the steps it spent and its error.
-func selectWithin(t testing.TB, query string, root *yaml.Node, limit budget.Limit) ([]jsonpath.Located, int, error) {
+func selectWithin(t testing.TB, query string, root *yaml.Node, limit budget.Limit) ([]jsonpath.Match, int, error) {
 	t.Helper()
 	queryValue, err := jsonpath.Parse(query)
 	require.NoError(t, err, "the query %q", query)
 	b := budget.New(limit)
-	got, err := queryValue.Select(t.Context(), nodeview.New(), root, &b)
+	got, err := queryValue.Select(t.Context(), yamltree.New(), root, &b)
 	return got, b.Spent(), err
 }
 
@@ -45,13 +45,13 @@ func chain(n int) *yaml.Node {
 // kept, and returns the value node.
 func readTree(t testing.TB, text string) *yaml.Node {
 	t.Helper()
-	doc, err := doctree.Read(t.Context(), []byte(text), budget.Unbounded())
+	doc, err := sourceparse.Read(t.Context(), []byte(text), budget.Unbounded())
 	require.NoError(t, err)
-	return nodeview.DocumentRoot(doc.Root)
+	return yamltree.DocumentRoot(doc.Root)
 }
 
 // paths returns the normalized path of each located node.
-func paths(got []jsonpath.Located) []string {
+func paths(got []jsonpath.Match) []string {
 	if len(got) == 0 {
 		return nil
 	}
@@ -171,7 +171,7 @@ func TestSelect_ChargesEveryNodeAQueryReturns(t *testing.T) {
 	const query = "$..a..a..a"
 
 	_, _, err := selectWithin(t, query, chain(2000), budget.AtMost(1_000_000))
-	require.ErrorIs(t, err, jsonpath.ErrSteps, "the budget is what stops it")
+	require.ErrorIs(t, err, jsonpath.ErrStepBudgetExceeded, "the budget is what stops it")
 
 	const n = 60
 	got, spent, err := selectWithin(t, query, chain(n), budget.Unbounded())
@@ -180,7 +180,7 @@ func TestSelect_ChargesEveryNodeAQueryReturns(t *testing.T) {
 	assert.GreaterOrEqual(t, spent, len(got), "a step for every result, at least")
 
 	_, _, err = selectWithin(t, "$..*", chain(n), budget.AtMost(10))
-	assert.ErrorIs(t, err, jsonpath.ErrSteps, "a bound smaller than the result is spent")
+	assert.ErrorIs(t, err, jsonpath.ErrStepBudgetExceeded, "a bound smaller than the result is spent")
 }
 
 // TestSelect_DescendsWithoutRecursion pins that a descendant segment over a
@@ -216,7 +216,7 @@ func TestSelect_BuildsAResultsPathsInLinearMemory(t *testing.T) {
 		root := chain(n)
 		return testing.AllocsPerRun(3, func() {
 			b := budget.New(budget.Unbounded())
-			if _, err := query.Select(t.Context(), nodeview.New(), root, &b); err != nil {
+			if _, err := query.Select(t.Context(), yamltree.New(), root, &b); err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -244,7 +244,7 @@ func TestSelect_VisitsAnAliasedNodeOncePerPathToIt(t *testing.T) {
 	root := readTree(t, text.String())
 
 	_, _, err := selectWithin(t, "$..*", root, budget.AtMost(100_000))
-	require.ErrorIs(t, err, jsonpath.ErrSteps)
+	require.ErrorIs(t, err, jsonpath.ErrStepBudgetExceeded)
 
 	got, _, err := selectWithin(t, "$.big.*", root, budget.AtMost(100_000))
 	require.NoError(t, err, "one copy of the mapping is cheap")
@@ -252,7 +252,7 @@ func TestSelect_VisitsAnAliasedNodeOncePerPathToIt(t *testing.T) {
 }
 
 // TestSelect_RefusesAMergeChainPastTheViewsDepth pins the second bound a
-// mapping has: merges nested past nodeview.MergeDepthLimit are an error, never
+// mapping has: merges nested past yamltree.MergeDepthLimit are an error, never
 // a quietly shortened expansion, and a short chain of the same shape is read.
 func TestSelect_RefusesAMergeChainPastTheViewsDepth(t *testing.T) {
 	t.Parallel()
@@ -270,8 +270,8 @@ func TestSelect_RefusesAMergeChainPastTheViewsDepth(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, got, 4+4, "the four anchors and the four members merged into the root")
 
-	_, _, err = selectWithin(t, "$.*", readTree(t, merged(nodeview.MergeDepthLimit+2)), budget.Unbounded())
-	assert.ErrorIs(t, err, jsonpath.ErrMergeBound)
+	_, _, err = selectWithin(t, "$.*", readTree(t, merged(yamltree.MergeDepthLimit+2)), budget.Unbounded())
+	assert.ErrorIs(t, err, jsonpath.ErrMergeDepthExceeded)
 }
 
 // nested returns a query with n filters, each inside the one before.
@@ -375,7 +375,7 @@ func TestSelect_IsRepeatableAndLeavesTheTreeAlone(t *testing.T) {
 
 	run := func() ([]string, int) {
 		b := budget.New(budget.Unbounded())
-		got, err := query.Select(t.Context(), nodeview.New(), root, &b)
+		got, err := query.Select(t.Context(), yamltree.New(), root, &b)
 		require.NoError(t, err)
 		return paths(got), b.Spent()
 	}

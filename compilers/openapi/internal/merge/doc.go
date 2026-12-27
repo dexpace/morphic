@@ -4,7 +4,7 @@
 // Package merge reconciles properties declared by more than one allOf entry:
 // folding declarations into one property, intersecting compatible types and
 // bounds, composing named models, settling cyclic composition components via
-// SettleCompositionCycle, and reporting conflicts once via ReportOnce.
+// ReconcileCompositionCycle, and reporting conflicts once via ReportOnce.
 //
 // The walk hands each model's declarations and composed entries to a
 // ModelPropertyDeclarations, which settles them once the registry is whole

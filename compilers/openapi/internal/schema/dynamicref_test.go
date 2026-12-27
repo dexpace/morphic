@@ -49,7 +49,7 @@ components:
 `)
 
 	const body = jsontext.Pointer("/paths/~1x/get/responses/200/content/application~1json/schema")
-	other := ids.In("ext.yaml").ForPointer("/components/schemas/Other")
+	other := ids.ForDocument("ext.yaml").ForPointer("/components/schemas/Other")
 	require.Len(t, diags, 1)
 	assert.Equal(t, "openapi/dynamic-ref-expanded", diags[0].Code)
 	assert.Equal(t, ir.Provenance{Source: 1, Pointer: body + "/$dynamicRef"}, diags[0].Provenance)
@@ -84,14 +84,14 @@ components:
     Held: {$ref: '#/components/parameters/P/schema'}
 `)
 
-	ext := ids.In("ext.yaml")
+	ext := ids.ForDocument("ext.yaml")
 	inner := jsontext.Pointer("/Param/schema/properties/inner")
 	require.Len(t, diags, 1, "%+v", diags)
 	assert.Equal(t, diag.UnresolvedRef, diags[0].Code)
 	assert.Equal(t, ir.Provenance{Source: 1, Pointer: inner}, diags[0].Provenance, "placed in ext.yaml")
 	assert.True(t, strings.HasPrefix(diags[0].Message, `unresolved $dynamicRef "#node": `), diags[0].Message)
 
-	held := useTargetOf(t, doc.Types[ids.DocumentIDNamespace{}.NamedType("/components/schemas/Held")])
+	held := useTargetOf(t, doc.Types[ids.DocNamespace{}.NamedType("/components/schemas/Held")])
 	assert.Equal(t, ext.AnonymousType("/Param/schema"), held, "Held names the schema ext.yaml declares")
 	model, ok := doc.Types[held].(*ir.Model)
 	require.True(t, ok)
@@ -266,7 +266,7 @@ func TestDynamicRef_NamingNoDynamicAnchorIsTheRefItSpells(t *testing.T) {
 		{name: "no such anchor", schemas: "    A: {$dynamicRef: '#nope'}\n", ref: "#nope"},
 		{name: "another document", schemas: "    A: {$dynamicRef: 'other.json#m'}\n", ref: "other.json#m"},
 		{name: "an invalid percent escape", schemas: "    A: {$dynamicRef: '#my%zzanchor'}\n", ref: "#my%zzanchor",
-			invalid: "openapi/validation/validation-invalid-format at /components/schemas/A/$dynamicRef"},
+			invalid: "openapi/validation/invalid-format at /components/schemas/A/$dynamicRef"},
 		{name: "an escaped percent decodes to the character", schemas: "    A: {$dynamicRef: '#pct%25name'}\n",
 			ref: "#pct%25name"},
 		// The anchor here is what a second decode would land on: it would read
@@ -356,7 +356,7 @@ func TestDynamicRef_AnAnchorAnotherDocumentsResourceReachesIsKept(t *testing.T) 
 		openapitest.ComponentSpec("    StrList: {$id: 'https://example.com/strlist', $ref: 'list', "+
 			"$defs: {items: {$dynamicAnchor: items, type: string}}}\n    Plain: {$ref: './ext.yaml#/List'}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	items, ok := doc.Types[ids.In("ext.yaml").AnonymousType("/List/items")].(*ir.Scalar)
+	items, ok := doc.Types[ids.ForDocument("ext.yaml").AnonymousType("/List/items")].(*ir.Scalar)
 	require.True(t, ok)
 	assert.Equal(t, ir.ReasonDegradedLowering, items.Unmodeled["openapi:$dynamicRef"].Reason)
 	assert.Empty(t, openapitest.PointersOf(diags, diag.DynamicRefExpanded))
@@ -372,7 +372,7 @@ func TestDynamicRef_AnAnchorAnotherDocumentsResourceReachesIsKept(t *testing.T) 
 // TestDynamicRef_ResourceBoundaryAnswerIsOrderInvariant pins that which schema
 // lowered first cannot decide whether the other sees the $id above it, nor
 // whether the compiler reports stopping at its merge bound. Both come from a
-// nodeview.View, whose merge-expansion memo records the depth an entry is good
+// yamltree.View, whose merge-expansion memo records the depth an entry is good
 // for (GitHub #402, #404).
 //
 // The order-invariance oracle cannot ask this: the construct needs YAML
@@ -650,7 +650,7 @@ func TestDynamicRef_ExpandsToAnyPositionARefNames(t *testing.T) {
 				}
 				property, irProperty := propertyOf(t, doc, "Uses", "m"), propertyOf(t, doc, "Uses", "r")
 				assert.Equal(t, irProperty.Type.Target, property.Type.Target, "the expansion names what the $ref names")
-				assert.Equal(t, ids.In("").ForPointer(jsontext.Pointer(testCase.pointer)), property.Type.Target)
+				assert.Equal(t, ids.ForDocument("").ForPointer(jsontext.Pointer(testCase.pointer)), property.Type.Target)
 				assert.NotContains(t, property.Unmodeled, "openapi:$dynamicRef")
 				assert.Equal(t, []jsontext.Pointer{"/components/schemas/Uses/properties/m/$dynamicRef"},
 					openapitest.PointersOf(diags, diag.DynamicRefExpanded))
@@ -842,10 +842,10 @@ func TestRecursiveRef_LandsOnTheRootOfItsResource(t *testing.T) {
     "properties": {"c": {"type": "array", "items": {"$recursiveRef": "#"}}}}}}`},
 		openapitest.ComponentSpec("    S: {$ref: 'ext.json#/$defs/T/properties/c'}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	root := ids.In("ext.json").ForPointer("/$defs/T")
+	root := ids.ForDocument("ext.json").ForPointer("/$defs/T")
 	_, built := doc.Types[root].(*ir.Model)
 	require.True(t, built, "the root no $ref reaches is built")
-	list, ok := doc.Types[ids.In("ext.json").ForPointer("/$defs/T/properties/c")].(*ir.List)
+	list, ok := doc.Types[ids.ForDocument("ext.json").ForPointer("/$defs/T/properties/c")].(*ir.List)
 	require.True(t, ok)
 	assert.Equal(t, root, list.ElementType.Target)
 }

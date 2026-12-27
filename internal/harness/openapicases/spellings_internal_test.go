@@ -162,7 +162,7 @@ func TestWrite_EachSpellingNamesItsPartner(t *testing.T) {
 		warning("openapi/later-version-construct", item+"/exclusiveMaximum")},
 		eq("3.0.3", "integer", "exclusiveMaximum", "none", "items", "beside").Stated)
 	nullable := eq("3.0.3", "string", "nullable", "none", "items", "beside")
-	assert.Equal(t, []harness.Stated{warning("openapi/validation/validation-no-effect", item+"/nullable")}, nullable.Replaced)
+	assert.Equal(t, []harness.Stated{warning("openapi/validation/no-effect", item+"/nullable")}, nullable.Replaced)
 	assert.Empty(t, eq("3.0.3", "string", "nullable~", "none", "items", "beside").Replaced, "nullable: false draws none")
 	typed := eq("3.0.3", "string", "nullable", "targetType", "items", "beside")
 	assert.Equal(t, []harness.Stated{warning("openapi/later-version-construct", item+"/nullable"),
@@ -175,7 +175,7 @@ func TestWrite_EachSpellingNamesItsPartner(t *testing.T) {
 	onEntry := eq("3.0.3", "string", "nullable", "secondRef", "items", "besideEntry")
 	assert.Equal(t, []harness.Stated{warning("openapi/later-version-construct", item+"/allOf/0/nullable")}, onEntry.Stated,
 		"beside the $ref on its entry, and the second $ref an entry after it")
-	assert.Equal(t, []harness.Stated{warning("openapi/validation/validation-no-effect", item+"/allOf/2/nullable")},
+	assert.Equal(t, []harness.Stated{warning("openapi/validation/no-effect", item+"/allOf/2/nullable")},
 		onEntry.Replaced, "where the entry spelling writes it, after both references")
 	assert.Empty(t, eq("3.1.0", "string", "minLength", "none", "items", "besideEntry").Stated, "3.1 admits it")
 	assert.Empty(t, eq("3.1.0", "string", "minLength", "none", "items", "beside").Stated)

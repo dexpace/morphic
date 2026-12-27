@@ -446,7 +446,7 @@ type carrierDocKeyword struct {
 // beside a $ref binds the property, not the referent, because a $ref position
 // hoists no node, so fillPropertyAnnotations records it on the property.
 // Property property's $ref targets a named component (Target), so
-// componentlookup.Scope.ComponentRef resolves it directly without ever calling
+// refmodel.Scope.ComponentRef resolves it directly without ever calling
 // hoistSubSchema. TestSchemaSiblings_RefdSubSchemaKeepsThem covers the
 // analogous hoistSubSchema path, where the $ref target is an internal
 // sub-schema pointer rather than a named component.

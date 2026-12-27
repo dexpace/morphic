@@ -17,11 +17,10 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/doctree"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
-	"github.com/dexpace/morphic/compilers/openapi/internal/scan"
-	"github.com/dexpace/morphic/compilers/openapi/internal/sourcetreestats"
+	"github.com/dexpace/morphic/compilers/openapi/internal/sourceparse"
+	"github.com/dexpace/morphic/compilers/openapi/internal/treescan"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -37,14 +36,14 @@ func deepSpec(n int) string {
 }
 
 // TestLoad_RefusesANestingPastTheBoundBeforeBuildingTheModel pins GitHub #905:
-// a document nested past scan.MaxNesting is refused as one source-too-deep
+// a document nested past treescan.MaxNesting is refused as one source-too-deep
 // error, before the parser builds the model it would spend seconds and
 // gigabytes on, at the first level past the bound. The document just within
 // it loads.
 func TestLoad_RefusesANestingPastTheBoundBeforeBuildingTheModel(t *testing.T) {
 	t.Parallel()
 	// The root, components, schemas and A are four levels; each items one more.
-	within := scan.MaxNesting - 4
+	within := treescan.MaxNesting - 4
 	got, diags, err := Load(t.Context(), 4, openapitest.SourceOf(deepSpec(within)), Options{})
 	require.NoError(t, err)
 	require.NotNil(t, got, "a document at the bound loads: %+v", diags)
@@ -85,7 +84,7 @@ func sourceDeepDiag(t *testing.T, diags []ir.Diagnostic) ir.Diagnostic {
 func TestLoad_RefusesAnOverlayNestedPastTheBoundBeforeApplyingIt(t *testing.T) {
 	t.Parallel()
 	got, diags, err := Load(t.Context(), 0, openapitest.SourceOf(minimal31),
-		overlayOptions("  - target: $.info\n    update: {x-deep: "+nestedValue(scan.MaxNesting)+"}\n"))
+		overlayOptions("  - target: $.info\n    update: {x-deep: "+nestedValue(treescan.MaxNesting)+"}\n"))
 
 	require.NoError(t, err)
 	assert.Nil(t, got)
@@ -111,7 +110,7 @@ func TestLoad_RefusesANestingAnOverlayGrafted(t *testing.T) {
 	assert.Equal(t, 1, diagnostic.Provenance.WrittenBy, "the overlay grafted what passes the bound")
 	// q is the eighth level and x-deep's value the ninth, so the first past the
 	// bound is MaxNesting-8 levels below that value.
-	want := "/components/schemas/A/properties/p/properties/q/x-deep" + strings.Repeat("/k", scan.MaxNesting-8)
+	want := "/components/schemas/A/properties/p/properties/q/x-deep" + strings.Repeat("/k", treescan.MaxNesting-8)
 	assert.Equal(t, jsontext.Pointer(want), diagnostic.Provenance.Pointer)
 	assert.NotContains(t, diagnostic.Message, "once the overlay applies", "a refusal at a node the overlay grafted is placed at it")
 }
@@ -158,15 +157,15 @@ func TestLoad_APointerAmplificationAnOverlayGraftedNamesTheOverlay(t *testing.T)
 // reason the reference fails.
 func TestExternal_AdmitRefusesANestingPastTheBound(t *testing.T) {
 	t.Parallel()
-	root, err := parseTree(t.Context(), []byte("a: "+itemsDeep(scan.MaxNesting)+"\n"))
+	root, err := parseTree(t.Context(), []byte("a: "+itemsDeep(treescan.MaxNesting)+"\n"))
 	require.NoError(t, err)
 
-	err = newExternal(Options{}, newExternalReads(sourceDocument{}, budget.Unbounded()), &aside{}).admit(t.Context(), "k", doctree.ParsedYAMLDocument{Root: root})
+	err = newExternal(Options{}, newExternalReads(sourceDocument{}, budget.Unbounded()), &aside{}).admit(t.Context(), "k", sourceparse.ParsedDocument{Root: root})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "refused")
 	assert.Contains(t, err.Error(),
-		fmt.Sprintf("document nests %d levels deep with its aliases expanded, past the %d-level bound", scan.MaxNesting+2, scan.MaxNesting))
+		fmt.Sprintf("document nests %d levels deep with its aliases expanded, past the %d-level bound", treescan.MaxNesting+2, treescan.MaxNesting))
 }
 
 // placedRefusals runs the pre-parse refusals over src, each finding placed by
@@ -175,7 +174,7 @@ func placedRefusals(t *testing.T, src string) []ir.Diagnostic {
 	t.Helper()
 	var root yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(src), &root))
-	return refusals(t.Context(), treeOf(t.Context(), provenance.Doc{}, &root), ir.Provenance{}, &root, Options{}, false)
+	return refusals(t.Context(), treeOf(t.Context(), provenance.DocLocator{}, &root), ir.Provenance{}, &root, Options{}, false)
 }
 
 // TestRefusals_NamesTheLeastTaggedMapping pins the tagged-mapping refusal's
@@ -199,11 +198,11 @@ func TestRefusals_NamesTheLeastTaggedMapping(t *testing.T) {
 // refusal leaves it to the anchor-cycle one.
 func TestRefusals_ReportsEachRefusalAlongsideTheOthers(t *testing.T) {
 	t.Parallel()
-	src := "x-a: &a {k: 1}\nx-b: *a\nT: !t {k: 1}\nx-deep: " + itemsDeep(scan.MaxNesting) + "\n"
+	src := "x-a: &a {k: 1}\nx-b: *a\nT: !t {k: 1}\nx-deep: " + itemsDeep(treescan.MaxNesting) + "\n"
 	var root yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(src), &root))
 
-	diags := refusals(t.Context(), treeOf(t.Context(), provenance.Doc{}, &root), ir.Provenance{}, &root, Options{MaxAliasSurplus: budget.AtMost(1)}, false)
+	diags := refusals(t.Context(), treeOf(t.Context(), provenance.DocLocator{}, &root), ir.Provenance{}, &root, Options{MaxAliasSurplus: budget.AtMost(1)}, false)
 
 	codes := make([]string, 0, len(diags))
 	for _, diagnostic := range diags {
@@ -229,15 +228,15 @@ func TestRefusals_PlaceAWholeDocumentFindingAtWhole(t *testing.T) {
 		code     string
 	}{
 		"an index that stops early": {src: "a: 1\n", opts: Options{
-			buildIndex: func(ctx context.Context, root *yaml.Node) sourcetreestats.Measurements {
-				return sourcetreestats.Build(ctx, root, 1)
+			buildIndex: func(ctx context.Context, root *yaml.Node) treescan.TreeSummary {
+				return treescan.Build(ctx, root, 1)
 			},
 		}, code: diag.SourceTooLarge},
 		"an alias scan that faults": {src: "a: &x [*x]\n", pointers: faulting, code: diag.CycleScanFailed},
 	} {
 		var root yaml.Node
 		require.NoError(t, yaml.Unmarshal([]byte(tc.src), &root), name)
-		tree := provenance.Tree{Doc: provenance.Doc{Source: 2}, Pointers: tc.pointers}
+		tree := provenance.NodeLocator{Doc: provenance.DocLocator{Source: 2}, Pointers: tc.pointers}
 
 		diags := refusals(t.Context(), tree, whole, &root, tc.opts, false)
 
@@ -295,8 +294,8 @@ func TestUnreportedRepeats_KeepsARepeatNoReachedCheckReported(t *testing.T) {
 	at := func(code, pointer string) ir.Diagnostic {
 		return ir.Diagnostic{Code: code, Provenance: ir.Provenance{Source: 1, Pointer: jsontext.Pointer(pointer)}}
 	}
-	said := at("openapi/validation/validation-duplicate-key", "/a/b")
-	kept := at("openapi/validation/validation-duplicate-key", "/a/c")
+	said := at("openapi/validation/duplicate-key", "/a/b")
+	kept := at("openapi/validation/duplicate-key", "/a/c")
 
 	got := unreportedRepeats([]ir.Diagnostic{said, kept}, []ir.Diagnostic{said})
 

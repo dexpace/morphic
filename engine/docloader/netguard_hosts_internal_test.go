@@ -125,24 +125,24 @@ func TestDisk_ANameIsJudgedByTheAddressEachDialResolvesItTo(t *testing.T) {
 	served := netip.AddrPortFrom(loop, port)
 	disk := Default{resolver: dns.resolver(), classify: func(ap netip.AddrPort) compilers.AddressSpace {
 		if ap == served {
-			return compilers.SpacePublic
+			return compilers.AddressSpacePublic
 		}
 		return spaceOf(ap.Addr())
 	}}
 	read := func(host string) (compilers.DocumentRead, error) {
 		return disk.ReadDocument(t.Context(), compilers.DocumentRequest{
-			Location: "http://" + net.JoinHostPort(host, srv.portString(t)) + "/x", Reach: compilers.SpacePublic,
+			Location: "http://" + net.JoinHostPort(host, srv.portString(t)) + "/x", MaxAddressSpace: compilers.AddressSpacePublic,
 		})
 	}
 
 	got, err := read("rebind.example")
 	require.NoError(t, err)
-	assert.Equal(t, compilers.SpacePublic, got.Space)
+	assert.Equal(t, compilers.AddressSpacePublic, got.AddressSpace)
 	_, err = read("rebind.example")
-	require.ErrorIs(t, err, compilers.ErrAddressSpace, "the second dial resolves to a loopback address")
+	require.ErrorIs(t, err, compilers.ErrDisallowedAddressSpace, "the second dial resolves to a loopback address")
 	for _, host := range []string{"intranet.example", "0x7f.1", "localhost."} {
 		_, err := read(host)
-		require.ErrorIs(t, err, compilers.ErrAddressSpace, host)
+		require.ErrorIs(t, err, compilers.ErrDisallowedAddressSpace, host)
 	}
 	// Go's resolver reads a name of numeric labels alone as no domain name, and
 	// a system resolver may read it as an address: either way nothing it names
@@ -175,11 +175,11 @@ func TestDisk_EverySpellingOfALocalAddressIsRefusedToAPublicRead(t *testing.T) {
 		"[::ffff:127.0.0.1]:" + port, "[::1]:" + port,
 	} {
 		_, err := Default{}.ReadDocument(t.Context(),
-			compilers.DocumentRequest{Location: "http://" + host + "/x", Reach: compilers.SpacePublic})
-		require.ErrorIs(t, err, compilers.ErrAddressSpace, host)
-		var refused *compilers.AddressSpaceError
+			compilers.DocumentRequest{Location: "http://" + host + "/x", MaxAddressSpace: compilers.AddressSpacePublic})
+		require.ErrorIs(t, err, compilers.ErrDisallowedAddressSpace, host)
+		var refused *compilers.DisallowedAddressError
 		require.ErrorAs(t, err, &refused, host)
-		assert.Equal(t, compilers.SpaceLocal, refused.Space, host)
+		assert.Equal(t, compilers.AddressSpaceLoopback, refused.Space, host)
 	}
 	assert.Zero(t, srv.conns.Load(), "nothing was connected to")
 }
@@ -197,10 +197,10 @@ func TestDisk_ARedirectChainIsJudgedAtEachHopAndCapped(t *testing.T) {
 	first := newProbeServer(t, false, func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, middle.URL, http.StatusFound)
 	})
-	spaces := map[uint16]compilers.AddressSpace{last.port(t): compilers.SpacePrivate}
+	spaces := map[uint16]compilers.AddressSpace{last.port(t): compilers.AddressSpacePrivate}
 	_, err := guarded(nil, spaces).ReadDocument(t.Context(),
-		compilers.DocumentRequest{Location: first.URL, Reach: compilers.SpacePublic})
-	require.ErrorIs(t, err, compilers.ErrAddressSpace)
+		compilers.DocumentRequest{Location: first.URL, MaxAddressSpace: compilers.AddressSpacePublic})
+	require.ErrorIs(t, err, compilers.ErrDisallowedAddressSpace)
 	assert.EqualValues(t, 1, middle.requests.Load())
 	assert.Zero(t, last.requests.Load())
 
@@ -248,7 +248,7 @@ func TestDisk_AStalledReadEndsAtItsDeadline(t *testing.T) {
 
 	start := time.Now()
 	_, err := Default{Client: &http.Client{Timeout: 50 * time.Millisecond}}.ReadDocument(t.Context(),
-		compilers.DocumentRequest{Location: srv.URL, Reach: compilers.SpaceLocal})
+		compilers.DocumentRequest{Location: srv.URL, MaxAddressSpace: compilers.AddressSpaceLoopback})
 
 	require.ErrorContains(t, err, "Client.Timeout exceeded")
 	assert.Less(t, time.Since(start), 10*time.Second)
@@ -261,17 +261,17 @@ func TestDisk_AStalledReadEndsAtItsDeadline(t *testing.T) {
 func TestTextSpace_ReadsANumberNoAddressSpellsAsLocal(t *testing.T) {
 	t.Parallel()
 	for _, host := range []string{"0x", "1.2.3.4.5", "1.2.3.256", "1.09", "a.0x1g"} {
-		want := compilers.SpaceLocal
+		want := compilers.AddressSpaceLoopback
 		if host == "a.0x1g" {
-			want = compilers.SpaceUnstated
+			want = compilers.AddressSpaceUnspecified
 		}
 		got, _ := textSpace(host)
 		assert.Equal(t, want, got, host)
 	}
-	assert.Equal(t, compilers.SpaceLocal, spaceOf(netip.MustParseAddr("64:ff9b:1:7f00:0:100::")))
-	assert.Equal(t, compilers.SpacePrivate, spaceOf(netip.MustParseAddr("64:ff9b:1:a00:0:100::")), "10.0.0.1")
-	assert.Equal(t, compilers.SpacePublic, spaceOf(netip.MustParseAddr("64:ff9b:1:101:1:100::")), "1.1.1.1")
-	assert.Equal(t, compilers.SpacePrivate, spaceOf(netip.MustParseAddr("::7f00:1")), "IETF-reserved space")
+	assert.Equal(t, compilers.AddressSpaceLoopback, spaceOf(netip.MustParseAddr("64:ff9b:1:7f00:0:100::")))
+	assert.Equal(t, compilers.AddressSpacePrivate, spaceOf(netip.MustParseAddr("64:ff9b:1:a00:0:100::")), "10.0.0.1")
+	assert.Equal(t, compilers.AddressSpacePublic, spaceOf(netip.MustParseAddr("64:ff9b:1:101:1:100::")), "1.1.1.1")
+	assert.Equal(t, compilers.AddressSpacePrivate, spaceOf(netip.MustParseAddr("::7f00:1")), "IETF-reserved space")
 }
 
 // TestGuard_AnAddressItCannotReadIsRefusedToABoundedRead pins the control
@@ -279,9 +279,9 @@ func TestTextSpace_ReadsANumberNoAddressSpellsAsLocal(t *testing.T) {
 // resolved.
 func TestGuard_AnAddressItCannotReadIsRefusedToABoundedRead(t *testing.T) {
 	t.Parallel()
-	guardValue := &guard{reach: compilers.SpacePublic}
-	require.ErrorIs(t, guardValue.control(t.Context(), "tcp", "not-an-address", nil), compilers.ErrAddressSpace)
-	guardValue.reach = compilers.SpaceUnstated
+	guardValue := &guard{reach: compilers.AddressSpacePublic}
+	require.ErrorIs(t, guardValue.control(t.Context(), "tcp", "not-an-address", nil), compilers.ErrDisallowedAddressSpace)
+	guardValue.reach = compilers.AddressSpaceUnspecified
 	assert.NoError(t, guardValue.control(t.Context(), "tcp", "not-an-address", nil))
 }
 
@@ -309,14 +309,14 @@ func TestDisk_AReadThroughAProxyRanksWhatTheProxyWouldDial(t *testing.T) {
 		"public.example":  {{a("93.184.216.34"), a("8.8.8.8")}},
 	}}).resolver()
 	read := func(host string) (compilers.DocumentRead, error) {
-		return disk.ReadDocument(t.Context(), compilers.DocumentRequest{Location: "http://" + host + "/x", Reach: compilers.SpacePublic})
+		return disk.ReadDocument(t.Context(), compilers.DocumentRequest{Location: "http://" + host + "/x", MaxAddressSpace: compilers.AddressSpacePublic})
 	}
 	for _, host := range append([]string{"private.example", "mixed.example", "10.0.0.5"}, unicodeHosts...) {
 		_, err := read(host)
-		require.ErrorIs(t, err, compilers.ErrAddressSpace, host)
+		require.ErrorIs(t, err, compilers.ErrDisallowedAddressSpace, host)
 	}
 	_, err := read("gone.example")
-	require.ErrorIs(t, err, compilers.ErrUnboundedRead, "a name resolving to nothing cannot be judged")
+	require.ErrorIs(t, err, compilers.ErrUnverifiableAddressSpace, "a name resolving to nothing cannot be judged")
 	assert.Zero(t, proxy.requests.Load(), "the proxy saw nothing")
 
 	got, err := read("public.example")
@@ -339,7 +339,7 @@ func TestDisk_AHostNetHTTPMapsIsJudgedWhereItIsDialled(t *testing.T) {
 	disk := Default{resolver: dns.resolver()}
 	for _, host := range unicodeHosts {
 		_, err := disk.ReadDocument(t.Context(), compilers.DocumentRequest{
-			Location: "http://" + net.JoinHostPort(host, srv.portString(t)) + "/x", Reach: compilers.SpacePublic,
+			Location: "http://" + net.JoinHostPort(host, srv.portString(t)) + "/x", MaxAddressSpace: compilers.AddressSpacePublic,
 		})
 		require.Error(t, err, host)
 	}
@@ -358,17 +358,17 @@ func TestDisk_AReadKeepsTheRouteItsTransportChose(t *testing.T) {
 	got, err := disk.ReadDocument(t.Context(), compilers.DocumentRequest{Location: "http://10.0.0.5/x"})
 	require.NoError(t, err)
 	assert.Equal(t, "proxied", string(got.Data), "the proxy the transport chose was asked")
-	assert.Equal(t, compilers.SpacePrivate, got.Space)
+	assert.Equal(t, compilers.AddressSpacePrivate, got.AddressSpace)
 	assert.EqualValues(t, 1, proxy.requests.Load())
 
-	_, err = disk.ReadDocument(t.Context(), compilers.DocumentRequest{Location: "http://10.0.0.5/x", Reach: compilers.SpacePublic})
-	require.ErrorIs(t, err, compilers.ErrAddressSpace)
+	_, err = disk.ReadDocument(t.Context(), compilers.DocumentRequest{Location: "http://10.0.0.5/x", MaxAddressSpace: compilers.AddressSpacePublic})
+	require.ErrorIs(t, err, compilers.ErrDisallowedAddressSpace)
 	assert.EqualValues(t, 1, proxy.requests.Load(), "the bounded read asked nothing")
 
 	srv := newProbeServer(t, false, nil)
 	got, err = Default{}.ReadDocument(t.Context(), compilers.DocumentRequest{Location: srv.URL})
 	require.NoError(t, err)
-	assert.Equal(t, compilers.SpaceLocal, got.Space, "judged where it was dialled")
+	assert.Equal(t, compilers.AddressSpaceLoopback, got.AddressSpace, "judged where it was dialled")
 	assert.EqualValues(t, 1, srv.requests.Load())
 }
 
@@ -411,11 +411,11 @@ func TestDisk_ABoundedReadThroughAProxyAdmitsALiteralOrADNSNameAlone(t *testing.
 	t.Parallel()
 	disk, proxy := proxied(t)
 	bounded := func(diskValue Default, host string) (compilers.DocumentRead, error) {
-		return diskValue.ReadDocument(t.Context(), compilers.DocumentRequest{Location: "http://" + host + "/x", Reach: compilers.SpacePublic})
+		return diskValue.ReadDocument(t.Context(), compilers.DocumentRequest{Location: "http://" + host + "/x", MaxAddressSpace: compilers.AddressSpacePublic})
 	}
 	for _, host := range append(numericHosts, "10.0.0.5", "a_b.example", "-a.example", ".", strings.Repeat("a.", 127)+"aa") {
 		_, err := bounded(disk, host)
-		require.ErrorIs(t, err, compilers.ErrAddressSpace, host)
+		require.ErrorIs(t, err, compilers.ErrDisallowedAddressSpace, host)
 	}
 	assert.Zero(t, proxy.requests.Load(), "the proxy saw nothing")
 	got, err := bounded(disk, "93.184.216.34")
@@ -434,7 +434,7 @@ func TestDisk_ABoundedReadThroughAProxyAdmitsALiteralOrADNSNameAlone(t *testing.
 
 // TestDisk_AReadRefusedOneAddressOfANameFailsAsRefused pins that a bounded
 // read of a name whose addresses are one refused and one that fails otherwise
-// fails with ErrAddressSpace, whichever error the dialler met first, so the
+// fails with ErrDisallowedAddressSpace, whichever error the dialler met first, so the
 // failure stays the asker's alone: an unbounded read of the same name is
 // answered by the address the bounded one was refused.
 func TestDisk_AReadRefusedOneAddressOfANameFailsAsRefused(t *testing.T) {
@@ -449,19 +449,19 @@ func TestDisk_AReadRefusedOneAddressOfANameFailsAsRefused(t *testing.T) {
 	disk := Default{Client: &http.Client{Timeout: 300 * time.Millisecond}, resolver: dns.resolver(),
 		classify: func(ap netip.AddrPort) compilers.AddressSpace {
 			if ap == served {
-				return compilers.SpacePrivate
+				return compilers.AddressSpacePrivate
 			}
-			return compilers.SpacePublic
+			return compilers.AddressSpacePublic
 		}}
 	at := "http://mixed.example:" + srv.portString(t) + "/x"
 
-	_, err := disk.ReadDocument(t.Context(), compilers.DocumentRequest{Location: at, Reach: compilers.SpacePublic})
-	require.ErrorIs(t, err, compilers.ErrAddressSpace)
+	_, err := disk.ReadDocument(t.Context(), compilers.DocumentRequest{Location: at, MaxAddressSpace: compilers.AddressSpacePublic})
+	require.ErrorIs(t, err, compilers.ErrDisallowedAddressSpace)
 	assert.Zero(t, srv.requests.Load(), "the refused address was asked nothing")
 
 	got, err := disk.ReadDocument(t.Context(), compilers.DocumentRequest{Location: at})
 	require.NoError(t, err)
-	assert.Equal(t, compilers.SpacePrivate, got.Space)
+	assert.Equal(t, compilers.AddressSpacePrivate, got.AddressSpace)
 }
 
 // TestSpaceOf_RanksEveryPrivatePrefixPrivate pins the ranges spaceOf reads
@@ -479,10 +479,10 @@ func TestSpaceOf_RanksEveryPrivatePrefixPrivate(t *testing.T) {
 	assert.Equal(t, want, got)
 	for _, prefix := range want {
 		addr := netip.MustParsePrefix(prefix).Addr().Next().Next()
-		assert.Equal(t, compilers.SpacePrivate, spaceOf(addr), "%s in %s", addr, prefix)
+		assert.Equal(t, compilers.AddressSpacePrivate, spaceOf(addr), "%s in %s", addr, prefix)
 	}
-	assert.Equal(t, compilers.SpacePrivate, spaceOf(netip.MustParseAddr("239.1.1.1")), "multicast")
-	assert.Equal(t, compilers.SpacePublic, spaceOf(netip.MustParseAddr("192.0.3.1")), "past 192.0.2.0/24")
+	assert.Equal(t, compilers.AddressSpacePrivate, spaceOf(netip.MustParseAddr("239.1.1.1")), "multicast")
+	assert.Equal(t, compilers.AddressSpacePublic, spaceOf(netip.MustParseAddr("192.0.3.1")), "past 192.0.2.0/24")
 }
 
 // TestGuard_AFailureAfterARefusedAddressCarriesTheRefusal pins what a read
@@ -495,11 +495,11 @@ func TestGuard_AFailureAfterARefusedAddressCarriesTheRefusal(t *testing.T) {
 	refused := errors.New("connect: connection refused")
 	guardValue := &guard{}
 	assert.Same(t, refused, guardValue.failed(refused), "no address was refused")
-	past := &compilers.AddressSpaceError{Address: "10.0.0.5:80", Space: compilers.SpacePrivate}
+	past := &compilers.DisallowedAddressError{Address: "10.0.0.5:80", Space: compilers.AddressSpacePrivate}
 	guardValue.refused.Store(past)
 	got := guardValue.failed(refused)
 	require.ErrorIs(t, got, refused)
-	refusal, ok := errors.AsType[*compilers.AddressSpaceError](got)
+	refusal, ok := errors.AsType[*compilers.DisallowedAddressError](got)
 	require.True(t, ok)
 	assert.Same(t, past, refusal, "the refusal names the address refused")
 	assert.Same(t, past, guardValue.failed(past), "a refusal passes as it is")

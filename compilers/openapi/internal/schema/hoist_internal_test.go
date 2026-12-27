@@ -12,15 +12,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/naming"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaname"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx/servicectxtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -31,15 +31,15 @@ import (
 // one it did declare.
 func TestCommonFor_NamesOnlyAComponent(t *testing.T) {
 	t.Parallel()
-	serviceContext := service.New(2, &load.LoadedOpenAPIDocument{Doc: &soa.OpenAPI{}}, service.Policy{})
+	serviceContext := servicectx.New(2, &load.Document{Doc: &soa.OpenAPI{}}, servicectx.Policy{})
 
-	named := commonFor(serviceContext.Ctx, "type/x", "/components/schemas/User")
+	named := commonFor(serviceContext.Context, "type/x", "/components/schemas/User")
 	assert.False(t, named.Anonymous, "a component schema is a declaration")
 	assert.Equal(t, "User", named.Name.Source)
 	assert.Equal(t, "user", named.Name.Canonical, "the framework supplies the neutral words")
 	assert.Empty(t, named.Name.Hint, "a named node needs no hint")
 
-	anonymous := commonFor(serviceContext.Ctx, "type/y", "/components/schemas/User/properties/id")
+	anonymous := commonFor(serviceContext.Context, "type/y", "/components/schemas/User/properties/id")
 	assert.True(t, anonymous.Anonymous, "an inline position declares no name")
 	assert.Empty(t, anonymous.Name.Source)
 	assert.Equal(t, "id", anonymous.Name.Hint, "only the hint survives: the property's key")
@@ -50,8 +50,8 @@ func TestCommonFor_NamesOnlyAComponent(t *testing.T) {
 // traces a type back through.
 func TestCommonFor_StampsTheDeclaringPointer(t *testing.T) {
 	t.Parallel()
-	serviceContext := service.New(5, &load.LoadedOpenAPIDocument{Doc: &soa.OpenAPI{}}, service.Policy{})
-	got := commonFor(serviceContext.Ctx, "type/x", "/components/schemas/User")
+	serviceContext := servicectx.New(5, &load.Document{Doc: &soa.OpenAPI{}}, servicectx.Policy{})
+	got := commonFor(serviceContext.Context, "type/x", "/components/schemas/User")
 
 	assert.Equal(t, ir.TypeID("type/x"), got.ID)
 	assert.Equal(t, ir.Provenance{Source: 5, Pointer: "/components/schemas/User"}, got.Provenance)
@@ -63,8 +63,8 @@ func TestCommonFor_StampsTheDeclaringPointer(t *testing.T) {
 // schema would do forever.
 func TestInternNode_DerivesTheIDAndInternsOnce(t *testing.T) {
 	t.Parallel()
-	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	types := compile.NewTypes()
+	serviceContext := servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{})
+	types := compilerkit.NewTypeInterner()
 	const at = "/components/schemas/User"
 
 	var built int
@@ -73,10 +73,10 @@ func TestInternNode_DerivesTheIDAndInternsOnce(t *testing.T) {
 		return &ir.Model{TypeCommon: common}, 0
 	}
 
-	first := internNode(serviceContext.Ctx, types, at, build)
-	second := internNode(serviceContext.Ctx, types, at, build)
+	first := internNode(serviceContext.Context, types, at, build)
+	second := internNode(serviceContext.Context, types, at, build)
 
-	assert.Equal(t, ids.DocumentIDNamespace{}.ForPointer(at), first.id, "the ID is derived from the pointer")
+	assert.Equal(t, ids.DocNamespace{}.ForPointer(at), first.id, "the ID is derived from the pointer")
 	assert.Equal(t, first.id, second.id, "a second visit returns the interned ID")
 	assert.Equal(t, 1, built, "and does not build the node again")
 
@@ -94,15 +94,15 @@ func TestInternNode_DerivesTheIDAndInternsOnce(t *testing.T) {
 // package's one read of the registry returns an ID, never a node.
 func TestInternNode_FinishesTheNodeBeforeAnyOtherLoweringReadsIt(t *testing.T) {
 	t.Parallel()
-	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	types := compile.NewTypes()
+	serviceContext := servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{})
+	types := compilerkit.NewTypeInterner()
 	const at = "/components/schemas/User"
 
 	build := func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		return &ir.Model{TypeCommon: common, AdditionalPropertiesMode: ir.AdditionalClosedAfterComposition}, keyBit("properties")
 	}
-	first := internNode(serviceContext.Ctx, types, at, build)
-	second := internNode(serviceContext.Ctx, types, at, build)
+	first := internNode(serviceContext.Context, types, at, build)
+	second := internNode(serviceContext.Context, types, at, build)
 
 	require.NotNil(t, first.node, "the visit building the node gets it in hand to finish")
 	assert.Equal(t, keyBit("properties"), first.read)
@@ -114,7 +114,7 @@ func TestInternNode_FinishesTheNodeBeforeAnyOtherLoweringReadsIt(t *testing.T) {
 	assert.Same(t, typeDef, first.node, "the node in hand is the node stored")
 }
 
-// TestUnionVariant_StopsAtTheHopCap pins naming.MaxHops through a compile.
+// TestUnionVariant_StopsAtTheHopCap pins schemaname.MaxHops through a compile.
 // Each branch holds a $ref to the next and the last to T. A variant naming the
 // first branch is named after T while T is within the cap, and keeps its own
 // name once it is not. The node that variant holds is T's, so past the cap the
@@ -126,8 +126,8 @@ func TestUnionVariant_StopsAtTheHopCap(t *testing.T) {
 		branches int
 		variant  string
 	}{
-		{"T within reach", naming.MaxHops - 1, "t"},
-		{"T one hop past the cap", naming.MaxHops, "variant_0"},
+		{"T within reach", schemaname.MaxHops - 1, "t"},
+		{"T one hop past the cap", schemaname.MaxHops, "variant_0"},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
@@ -144,7 +144,7 @@ func TestUnionVariant_StopsAtTheHopCap(t *testing.T) {
 			doc, diags := LowerSpec(t, openapitest.ComponentSpec(spec.String()))
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			choice, ok := doc.Types[ids.DocumentIDNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "Choice"))].(*ir.Union)
+			choice, ok := doc.Types[ids.DocNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "Choice"))].(*ir.Union)
 			require.True(t, ok, "Choice should be a union")
 			variant := choice.Variants[0]
 			assert.Equal(t, testCase.variant, variant.Name.Hint)
@@ -160,9 +160,9 @@ func TestUnionVariant_StopsAtTheHopCap(t *testing.T) {
 // is written.
 func TestMarkKindInferred_CombinesWhatTheNodeNames(t *testing.T) {
 	t.Parallel()
-	node := &ir.Model{Provenance: ir.Provenance{Inferred: lowering.NullableInferenceHeuristic}}
+	node := &ir.Model{Provenance: ir.Provenance{Inferred: schemactx.NullableInferenceHeuristic}}
 	markKindInferred(node)
 	markKindInferred(node)
-	assert.Equal(t, ir.JoinInferred(lowering.NullableInferenceHeuristic, lowering.KindInferenceHeuristic),
+	assert.Equal(t, ir.JoinInferred(schemactx.NullableInferenceHeuristic, schemactx.KindInferenceHeuristic),
 		node.Provenance.Inferred)
 }

@@ -251,7 +251,7 @@ components:
 - Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/media-type-references`
 - Code:
-  - `componentlookup.ReferencedMediaType` names the reference the library names no alias for.
+  - `refmodel.ReferencedMediaType` names the reference the library names no alias for.
   - `load.MediaTypes` models each `components/mediaTypes` entry and each content entry written as a
     `$ref`, so every pass of the load phase walks them as the source's own reference objects.
   - `load.modelItem` hands a walk a model the library's walk does not know, without asking the
@@ -312,7 +312,7 @@ components:
 - Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/alias-cycle`
 - Code:
-  - `scan.anchorCycle` refuses a recursive anchor before the document is decoded.
+  - `treescan.anchorCycle` refuses a recursive anchor before the document is decoded.
   - `load.refusals` runs it on the source, on the tree an overlay patched and on every external
     document.
 
@@ -334,9 +334,9 @@ components:
 - Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/alias-expansion`
 - Code:
-  - `scan.aliasAmplification` refuses a document whose aliases expand past a multiple of its own
+  - `treescan.aliasAmplification` refuses a document whose aliases expand past a multiple of its own
     size, or past the alias budget.
-  - `scan.aliasWeigher` weighs a node as the decoder pays for it: once for every path to it.
+  - `treescan.aliasWeigher` weighs a node as the decoder pays for it: once for every path to it.
   - `openapi.Limits.MaxAliasSurplus` is that budget.
 
 ### `nesting-cost`
@@ -356,8 +356,8 @@ components:
 - Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/nesting-cost`
 - Code:
-  - `scan.MaxNesting` bounds how deeply a document may nest.
-  - `scan.Nesting` refuses a document nested past it before the parser builds it.
+  - `treescan.MaxNesting` bounds how deeply a document may nest.
+  - `treescan.CheckNestingDepth` refuses a document nested past it before the parser builds it.
 
 ### `goroutine-per-node`
 
@@ -379,7 +379,7 @@ components:
 - Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/goroutine-per-node`
 - Code:
-  - `annotation.census` sorts the unknown keys it records.
+  - `unmodeled.census` sorts the unknown keys it records.
 
 ### `tagged-mapping-panic`
 
@@ -401,7 +401,7 @@ components:
 - Code:
   - `load.taggedMappingRefusal` refuses every such mapping, wherever it is, before the document is
     decoded.
-  - `sourcetreestats.Measurements.TaggedMappings` finds them.
+  - `treescan.TreeSummary.TaggedMappings` finds them.
   - `load.buildRecovered` recovers a panic on its own goroutine only.
 
 ### `recoverable-panic`
@@ -425,7 +425,7 @@ B: {$ref}   # decoded as a response, which A names
   - `load.runRecovered` turns a panic in decoding an object a reference lands on, in a walk, or in
     building the fields beside a path item's `$ref` into an error naming what was running.
   - `load.buildRecovered` turns a panic in decoding into an `ErrParse` error.
-  - `reftable/typed.Builder.decodeRecovered` turns a panic in decoding raw YAML as a schema into a
+  - `refmodel.Builder.decodeRecovered` turns a panic in decoding raw YAML as a schema into a
     failure to build it.
 
 ### `nil-populate-panic`
@@ -469,8 +469,8 @@ n := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null", Value: "null", Alias: writ
 - Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/alias-field-on-scalar`
 - Code:
-  - `nodeview.Unread` keeps the node as written there.
-  - `nodeview.Written` returns it.
+  - `yamltree.MaskAsNull` keeps the node as written there.
+  - `yamltree.UnmaskOriginal` returns it.
 
 ### `anchored-entry-dropped`
 
@@ -506,7 +506,7 @@ paths:
 - Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/embedded-map-keys`
 - Code:
-  - `annotation.UnknownKeysNamed` grades keys the caller found itself, for a path item.
+  - `unmodeled.UnknownKeysNamed` grades keys the caller found itself, for a path item.
   - `operation.undeclaredPathItemKeys` finds them in the operations map and the raw mapping.
 
 ### `requirement-scopes`
@@ -534,7 +534,7 @@ security:
 ### `duplicate-key`
 
 A key written twice is read as its last occurrence through the model, which skips the earlier ones
-and warns (`validation-duplicate-key`). Through raw YAML it is read as its first: by
+and warns (`duplicate-key`). Through raw YAML it is read as its first: by
 `jsonpointer.GetTarget` on a `*yaml.Node`, and by the model's own fallback to raw YAML for what it
 does not hold, such as an extension's value. The compiler binds every `$ref` itself and reads every
 mapping as the model does, raw YAML included, so a `$ref` into raw YAML, a schema's or a reference
@@ -553,9 +553,9 @@ components:
 - Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/duplicate-key`
 - Code:
-  - `nodeview.flatten` reads a mapping's repeated key as the model does.
-  - `nodeview.Child` reads one at the copy the model does, a merge source's at its first.
-  - `annotation.RawFromNode` and `value.FromNode` render one at the copy `nodeview.View.MappingPairs`
+  - `yamltree.flatten` reads a mapping's repeated key as the model does.
+  - `yamltree.Child` reads one at the copy the model does, a merge source's at its first.
+  - `unmodeled.RawFromNode` and `value.FromNode` render one at the copy `yamltree.View.MappingPairs`
     reads.
   - `load.bindTable` binds every reference object in the compiler, never through the resolver.
 
@@ -582,16 +582,16 @@ components:
 - Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/merge-keys`
 - Code:
-  - `nodeview.IsMergeKey` writes that predicate out, so the tree readers need no parser library.
-  - `nodeview.flatten` orders and settles a mapping's pairs as the decoder does.
-  - `nodeview.View.mergeSource` reads each source's pairs as a merge reads them.
-  - `nodeview.Child` looks one key up through the merges by the same order and copies.
-  - `specrules.CheckFormat` reports a `<<` naming no mapping.
-  - `nodeview.MergesNothing` finds a `<<` naming no mapping wherever a mapping's merges reach.
-  - `auth.namesAnOption` reads a requirement merging nothing as no option, not the empty one.
-  - `statement.listedOnly` reads a schema whose merges run past `nodeview.MergeDepthLimit` from its
+  - `yamltree.IsMergeKey` writes that predicate out, so the tree readers need no parser library.
+  - `yamltree.flatten` orders and settles a mapping's pairs as the decoder does.
+  - `yamltree.View.mergeSource` reads each source's pairs as a merge reads them.
+  - `yamltree.Child` looks one key up through the merges by the same order and copies.
+  - `specrules.CheckMappingSyntax` reports a `<<` naming no mapping.
+  - `yamltree.MergesNothing` finds a `<<` naming no mapping wherever a mapping's merges reach.
+  - `auth.isValidRequirementObject` reads a requirement merging nothing as no option, not the empty one.
+  - `schemaast.listedOnly` reads a schema whose merges run past `yamltree.MergeDepthLimit` from its
     keys alone, where the decoder's model holds what the merges beyond it bring.
-  - `statement.dropOutranked` leaves out such a schema's key whose value the decoder read from an
+  - `schemaast.dropOutranked` leaves out such a schema's key whose value the decoder read from an
     earlier source past the bound.
 
 ### `non-scalar-key`
@@ -609,9 +609,9 @@ components:
 - Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/non-scalar-key`
 - Code:
-  - `nodeview.KeyOf` names no key for it, so every reader of the compiler leaves the entry out.
+  - `yamltree.KeyOf` names no key for it, so every reader of the compiler leaves the entry out.
   - `load.readyForModel` sets the entry aside for the model's build.
-  - `specrules.CheckFormat` reports it.
+  - `specrules.CheckMappingSyntax` reports it.
 
 ### `scalar-resolution`
 
@@ -640,7 +640,7 @@ components:
 - Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/scalar-resolution`
 - Code:
-  - `doctree.resolve` tags a plain scalar as the core schema reads it.
+  - `sourceparse.resolve` tags a plain scalar as the core schema reads it.
   - `value.NumericLiteral` reads an integer the core schema spells in the base its prefix names.
   - `annotation.ExactCount` takes a count from its literal, not from the parser's decode.
 
@@ -670,9 +670,9 @@ text to the parser.
 - Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/json-as-yaml`
 - Code:
-  - `doctree.readJSON` reads a JSON text into the parser's tree, and refuses half of a pair with the
+  - `sourceparse.readJSON` reads a JSON text into the parser's tree, and refuses half of a pair with the
     escape and its position.
-  - `doctree.Read` reads every input, the source, an overlay and a document a reference names, as
+  - `sourceparse.Read` reads every input, the source, an overlay and a document a reference names, as
     JSON first.
 
 ### `yaml11-lexing`
@@ -701,8 +701,8 @@ width, and reads back what it wrote by each scalar's style, so the tree is YAML 
 - Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/yaml11-lexing`
 - Code:
-  - `doctree.respell` writes what the parser lexes as YAML 1.1 as text it lexes alike.
-  - `doctree.directives` writes a later minor's `%YAML` directive as one the parser reads.
+  - `sourceparse.respell` writes what the parser lexes as YAML 1.1 as text it lexes alike.
+  - `sourceparse.directives` writes a later minor's `%YAML` directive as one the parser reads.
 
 ### `undecoded-scalar`
 
@@ -733,9 +733,9 @@ components:
 - Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/undecoded-scalar`
 - Code:
-  - `doctree.resolve` tags a plain date or `<<` value a string.
-  - `nodeview.Strings` reads a list's items by their text.
-  - `auth.docsBeside` reads what is written beside it from the core.
+  - `sourceparse.resolve` tags a plain date or `<<` value a string.
+  - `yamltree.Strings` reads a list's items by their text.
+  - `auth.refSiblingDocs` reads what is written beside it from the core.
 
 ### `string-as-boolean`
 
@@ -757,7 +757,7 @@ parameters:
 - Code:
   - `specrules.Shape.Admits` reads only a scalar tagged `!!bool` as a boolean, so the table reports
     such a string.
-  - `statement.Exclusive` holds the arm the model read, which the node's tag does not give for such
+  - `schemaast.Exclusive` holds the arm the model read, which the node's tag does not give for such
     a string.
 
 ### `unmodeled-keywords`
@@ -777,9 +777,9 @@ components:
 - Pinned by: `TestLibraryBehaviour/unmodeled-keywords`
 - Code:
   - `reftable.identifiers` holds every `$dynamicAnchor`, read from the raw tree.
-  - `annotation.decidedKeywords` names `$comment`, `$dynamicAnchor` and `$dynamicRef`, which the
+  - `unmodeled.handledMetaKeywords` names `$comment`, `$dynamicAnchor` and `$dynamicRef`, which the
     unknown-key census leaves to other readers.
-  - `annotation.UnknownKeywordsIn` reads every other unknown keyword's value from the raw node.
+  - `unmodeled.UnknownKeywordsIn` reads every other unknown keyword's value from the raw node.
   - `schema.restReading.keysRestate` judges every key a union branch writes, and every key of a
     schema the branch writes for a property or an element, reading the raw node, which holds these
     keywords, rather than the model.
@@ -803,9 +803,9 @@ components:
 - Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/null-schema-is-false`
 - Code:
-  - `statement.truthOf` reads such a value as `Unwritten` by its node.
-  - `statement.SchemaValueForm.ReadsFalse` excludes it, so no reader takes one for `false`.
-  - `statement.Schema.Held` tells a position holding one from a position holding nothing.
+  - `schemaast.truthOf` reads such a value as `FormAbsent` by its node.
+  - `schemaast.SchemaValueForm.IsFalseSchema` excludes it, so no reader takes one for `false`.
+  - `schemaast.Schema.HasParsedNode` tells a position holding one from a position holding nothing.
 
 ### `failure-beneath-itself`
 
@@ -826,9 +826,9 @@ components:
 - Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/failure-beneath-itself`
 - Code:
-  - `reftable/typed.Builder.mend` decodes each such schema again, in place, up to `typed.MaxMends`
+  - `refmodel.Builder.repairFalseBoolSchema` decodes each such schema again, in place, up to `refmodel.MaxRepairDepth`
     of them one below another, once `Build` has built the landings.
-  - `statement.SchemaValueForm` holds one left past that bound as `Unread`, which the lowering
+  - `schemaast.SchemaValueForm` holds one left past that bound as `FormMalformed`, which the lowering
     reports and lowers as the top type.
 
 ### `null-type-is-empty`
