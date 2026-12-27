@@ -1,0 +1,22 @@
+{
+  "types": {
+    "type/openapi/components/schemas/Address": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Address/properties/city"
+      ]
+    },
+    "type/openapi/components/schemas/User": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/User/properties/name",
+        "property/openapi/components/schemas/User/properties/address"
+      ]
+    },
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

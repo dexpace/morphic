@@ -1,0 +1,69 @@
+{
+  "operations": {
+    "operation/openapi/paths/~1parts/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1parts/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    }
+  },
+  "types": {
+    "type/anonymous/paths/~1parts/post/requestBody/content/multipart~1form-data/encoding/doc/encoding/inner/headers/X-Inner/schema": {},
+    "type/anonymous/paths/~1parts/post/requestBody/content/multipart~1form-data/encoding/doc/encoding/inner/headers/X-Inner/schema/items": {
+      "flattenedProperties": [
+        "property/openapi/paths/~1parts/post/requestBody/content/multipart~1form-data/encoding/doc/encoding/inner/headers/X-Inner/schema/items/properties/i"
+      ]
+    },
+    "type/anonymous/paths/~1parts/post/requestBody/content/multipart~1form-data/encoding/parts/prefixEncoding/0/headers/X-Only/schema/items": {
+      "flattenedProperties": [
+        "property/openapi/paths/~1parts/post/requestBody/content/multipart~1form-data/encoding/parts/prefixEncoding/0/headers/X-Only/schema/items/properties/o"
+      ]
+    },
+    "type/anonymous/paths/~1parts/post/requestBody/content/multipart~1form-data/schema": {
+      "flattenedProperties": [
+        "property/openapi/paths/~1parts/post/requestBody/content/multipart~1form-data/schema/properties/doc",
+        "property/openapi/paths/~1parts/post/requestBody/content/multipart~1form-data/schema/properties/parts"
+      ],
+      "requiredProperties": [
+        "property/openapi/paths/~1parts/post/requestBody/content/multipart~1form-data/schema/properties/doc",
+        "property/openapi/paths/~1parts/post/requestBody/content/multipart~1form-data/schema/properties/parts"
+      ]
+    },
+    "type/anonymous/paths/~1parts/post/requestBody/content/multipart~1form-data/schema/properties/doc": {
+      "flattenedProperties": [
+        "property/openapi/paths/~1parts/post/requestBody/content/multipart~1form-data/schema/properties/doc/properties/inner"
+      ]
+    },
+    "type/anonymous/paths/~1parts/post/requestBody/content/multipart~1form-data/schema/properties/parts": {},
+    "type/anonymous/x-defs/Kept": {
+      "flattenedProperties": [
+        "property/openapi/x-defs/Kept/properties/k"
+      ]
+    },
+    "type/openapi/components/schemas/Into": {
+      "flattenedProperties": [
+        "property/openapi/paths/~1parts/post/requestBody/content/multipart~1form-data/encoding/doc/encoding/inner/headers/X-Inner/schema/items/properties/i"
+      ]
+    },
+    "type/openapi/components/schemas/Only": {
+      "flattenedProperties": [
+        "property/openapi/paths/~1parts/post/requestBody/content/multipart~1form-data/encoding/parts/prefixEncoding/0/headers/X-Only/schema/items/properties/o"
+      ]
+    },
+    "type/openapi/components/schemas/Part": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

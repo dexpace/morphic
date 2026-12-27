@@ -50,7 +50,7 @@ func (c tamperer) Compile(ctx context.Context, sources []compilers.Source, opts 
 // not those, having no service.
 var runOverACleanDocument = entry{"RunDocument", func(t *testing.T, eng *engine.Engine, opts engine.RunOptions) (*engine.Result, error) {
 	t.Helper()
-	plain, err := engineOf(t, openapi.New()).RunSources(t.Context(),
+	plain, err := engineOf(t, openapi.New()).RunMemorySources(t.Context(),
 		[]compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.Tiny)}}, engine.RunOptions{})
 	require.NoError(t, err)
 	return eng.RunDocument(t.Context(), plain.Document, opts)
@@ -185,7 +185,7 @@ func TestEngine_RunAcceptsASoundRefusalWhenVerifying(t *testing.T) {
 	eng, err := engine.New()
 	require.NoError(t, err)
 
-	res, err := eng.RunSources(t.Context(), []compilers.Source{{Path: "spec.yaml", Data: []byte("openapi: 3.1.0\ninfo: [unterminated\n")}},
+	res, err := eng.RunMemorySources(t.Context(), []compilers.Source{{Path: "spec.yaml", Data: []byte("openapi: 3.1.0\ninfo: [unterminated\n")}},
 		engine.RunOptions{Verify: true})
 
 	require.NoError(t, err)
@@ -233,7 +233,7 @@ func requireFindingsBroken(t *testing.T, err, sentinel error, stage string, at i
 	requireVerifyError(t, err, sentinel, stage, "ir/provenance-pointer-malformed")
 	verr, ok := errors.AsType[*engine.VerifyError](err)
 	require.True(t, ok)
-	assert.True(t, verr.Findings, "the violation is in the findings, not the document")
+	assert.True(t, verr.FromDiagnostics, "the violation is in the findings, not the document")
 	require.Len(t, verr.Violations, 1)
 	assert.Equal(t, fmt.Sprintf("diagnostics[%d].Provenance", at), verr.Violations[0].Path)
 	assert.Contains(t, err.Error(), "its findings break 1 invariants")
@@ -455,10 +455,10 @@ func TestEngine_RunVerifiesADocumentThatWillNotEncode(t *testing.T) {
 
 	_, err := runFromMemory.run(t, eng, engine.RunOptions{Verify: true, DisablePasses: []string{engine.ValidatePass}})
 
-	requireVerifyError(t, err, compilers.ErrContract, "compile", "ir/invalid-utf8", "engine/unencodable")
+	requireVerifyError(t, err, compilers.ErrContract, "compile", "ir/invalid-utf8", "engine/json-marshal-failed")
 	verr, _ := errors.AsType[*engine.VerifyError](err)
 	last := verr.Violations[len(verr.Violations)-1]
-	assert.Equal(t, "engine/unencodable", last.Code, "the encoding failure follows what irverify found")
+	assert.Equal(t, "engine/json-marshal-failed", last.Code, "the encoding failure follows what irverify found")
 	assert.Regexp(t, `/name.*: invalid JSON after byte \d+: invalid UTF-8"$`, last.Message, "worded for a message, alike on every run")
 }
 
@@ -512,8 +512,8 @@ func TestRunOptions_VerifyIsOffAndAbsentFromTheEncodingByDefault(t *testing.T) {
 // target read back with nothing to configure it.
 func TestRunOptions_EncodesNothingOfAGeneration(t *testing.T) {
 	t.Parallel()
-	encoded, err := json.Marshal(engine.RunOptions{Targets: []emitters.TargetKey{"go"}, Project: &project.Project{},
-		ProjectDiagnostics: []ir.Diagnostic{{Code: project.CodeProjectBehind}}})
+	encoded, err := json.Marshal(engine.RunOptions{Targets: []emitters.TargetKey{"go"}, Project: &project.Config{},
+		ProjectDiagnostics: []ir.Diagnostic{{Code: project.CodeConfigOutdated}}})
 	require.NoError(t, err)
 	assert.JSONEq(t, `{}`, string(encoded))
 }
@@ -583,7 +583,7 @@ components:
 // runPets runs the pets spec from memory through eng.
 func runPets(t *testing.T, eng *engine.Engine, opts engine.RunOptions) (*engine.Result, error) {
 	t.Helper()
-	return eng.RunSources(t.Context(), []compilers.Source{{Path: "pets.yaml", Data: []byte(petSpec)}}, opts)
+	return eng.RunMemorySources(t.Context(), []compilers.Source{{Path: "pets.yaml", Data: []byte(petSpec)}}, opts)
 }
 
 // firstType returns the type of document with the lowest ID, so a test breaks
@@ -607,7 +607,7 @@ func TestEngine_RunVerifiesADocumentThatHoldsItself(t *testing.T) {
 
 	res, err := runPets(t, eng, engine.RunOptions{Verify: true})
 
-	requireVerifyError(t, err, compilers.ErrContract, "compile", "ir/cyclic-structure", "engine/unencodable")
+	requireVerifyError(t, err, compilers.ErrContract, "compile", "ir/cyclic-structure", "engine/json-marshal-failed")
 	assert.Nil(t, res)
 }
 

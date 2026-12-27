@@ -1,0 +1,117 @@
+{
+  "operations": {
+    "operation/openapi/paths/~1lookups/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1lookups/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    }
+  },
+  "types": {
+    "type/anonymous/components/schemas/Holder/$defs/Local": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Holder/$defs/Local/properties/c"
+      ]
+    },
+    "type/anonymous/components/schemas/Holder/properties/address": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Holder/properties/address/properties/lines"
+      ]
+    },
+    "type/anonymous/components/schemas/Holder/properties/address/properties/lines": {},
+    "type/anonymous/components/schemas/Holder/properties/address/properties/lines/items": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Holder/properties/address/properties/lines/items/properties/line"
+      ]
+    },
+    "type/anonymous/components/schemas/Holder/properties/points": {},
+    "type/anonymous/components/schemas/Holder/properties/points/items": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Holder/properties/points/items/properties/x"
+      ]
+    },
+    "type/anonymous/components/schemas/Lookup/oneOf/0": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Lookup/oneOf/0/properties/name",
+        "property/openapi/components/schemas/Lookup/oneOf/0/properties/tags"
+      ]
+    },
+    "type/anonymous/components/schemas/Lookup/oneOf/0/properties/tags": {},
+    "type/anonymous/components/schemas/Lookup/oneOf/0/properties/tags/items": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Lookup/oneOf/0/properties/tags/items/properties/tag"
+      ]
+    },
+    "type/anonymous/components/schemas/Lookup/oneOf/1": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Lookup/oneOf/1/properties/id"
+      ]
+    },
+    "type/anonymous/components/schemas/Lookup/oneOf/2": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Lookup/oneOf/2/properties/kind"
+      ]
+    },
+    "type/anonymous/components/schemas/Lookup/oneOf/3": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Lookup/oneOf/3/properties/a"
+      ]
+    },
+    "type/anonymous/components/schemas/Lookup/oneOf/4": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Lookup/oneOf/4/properties/b"
+      ]
+    },
+    "type/anonymous/components/schemas/Lookup/oneOf/5": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Pet/properties/name"
+      ],
+      "alias": "type/openapi/components/schemas/Pet"
+    },
+    "type/anonymous/components/schemas/Lookup/oneOf/6": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Pet/properties/name",
+        "property/openapi/components/schemas/Lookup/oneOf/6/allOf/1/properties/tier"
+      ]
+    },
+    "type/anonymous/paths/~1lookups/post/requestBody/content/application~1json/schema": {
+      "flattenedProperties": [
+        "property/openapi/paths/~1lookups/post/requestBody/content/application~1json/schema/properties/query"
+      ]
+    },
+    "type/openapi/components/schemas/Holder": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Holder/properties/address",
+        "property/openapi/components/schemas/Holder/properties/points",
+        "property/openapi/components/schemas/Holder/properties/local"
+      ]
+    },
+    "type/openapi/components/schemas/Lookup": {
+      "union": "one_of",
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Lookup",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/Pet": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Pet/properties/name"
+      ]
+    },
+    "type/primitive/integer": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

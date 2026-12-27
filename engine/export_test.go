@@ -79,7 +79,7 @@ func NewRecorder(docs compilers.DocumentReader) *Recorder {
 // SettledLocations returns where recorder read, in the order an entry lists
 // them, and whether recorder could vouch for them.
 func SettledLocations(recorder *Recorder) ([]string, bool) {
-	reads, sound := recorder.settled()
+	reads, sound := recorder.snapshot()
 	locations := make([]string, 0, len(reads))
 	for _, read := range reads {
 		locations = append(locations, read.Request.Location)
@@ -90,7 +90,7 @@ func SettledLocations(recorder *Recorder) ([]string, bool) {
 // SettledRequests returns what recorder was asked, in the order an entry lists
 // it.
 func SettledRequests(recorder *Recorder) []compilers.DocumentRequest {
-	reads, _ := recorder.settled()
+	reads, _ := recorder.snapshot()
 	requests := make([]compilers.DocumentRequest, 0, len(reads))
 	for _, read := range reads {
 		requests = append(requests, read.Request)
@@ -117,12 +117,12 @@ func SealedEntry(key cache.Key, head, body string) []byte {
 
 // Verdict exposes the verdict at failOn over findings rated by hand, for a test
 // that rates one at a severity no rule could set.
-func Verdict(failOn FailOn, doc *ir.Document, findings []triage.Finding) (bool, error) {
+func Verdict(failOn FailThreshold, doc *ir.Document, findings []triage.Finding) (bool, error) {
 	threshold, err := failOn.resolve()
 	if err != nil {
 		return false, err
 	}
-	return threshold.verdict(doc, findings)
+	return threshold.fails(doc, findings)
 }
 
 // ReadUnder makes compileEngine read every document but a run's spec through
@@ -132,7 +132,7 @@ func ReadUnder(compileEngine *Engine, documentReader compilers.DocumentReader) {
 }
 
 // ReadProjectLocatedBy is ReadProject locating path by locate.
-func ReadProjectLocatedBy(ctx context.Context, path string, locate func(string) (string, error)) (project.Project, []ir.Diagnostic, error) {
+func ReadProjectLocatedBy(ctx context.Context, path string, locate func(string) (string, error)) (project.Config, []ir.Diagnostic, error) {
 	return readProject(ctx, path, locate)
 }
 

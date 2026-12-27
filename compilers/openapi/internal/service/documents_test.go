@@ -18,7 +18,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/overlay"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 )
 
 // splitRoot is a source whose component A names ext.yaml's X, and whose /a
@@ -43,7 +43,7 @@ func loadSplit(t *testing.T, ext string) (service.Ctx, *load.LoadedOpenAPIDocume
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "ext.yaml"), []byte(ext), 0o600))
 	doc, _, err := load.Load(t.Context(), 0, compilers.Source{Path: filepath.Join(dir, "root.yaml"),
-		Data: []byte(splitRoot)}, load.Options{Reader: reader.Disk{}})
+		Data: []byte(splitRoot)}, load.Options{Reader: docloader.Default{}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 	return service.New(0, doc, service.Policy{}), doc
@@ -188,7 +188,7 @@ func TestInDocument_PlacesADocumentByItsNumberNotItsSourcesEntry(t *testing.T) {
 	const patch = "overlay: 1.0.0\ninfo: {title: O, version: '1'}\nactions:\n" +
 		"  - {target: '$.info', update: {description: patched}}\n"
 	doc, diags, err := load.Load(t.Context(), 0, compilers.Source{Path: filepath.Join(dir, "root.yaml"),
-		Data: []byte(splitRoot)}, load.Options{Reader: reader.Disk{},
+		Data: []byte(splitRoot)}, load.Options{Reader: docloader.Default{},
 		Overlay: &overlay.Options{Path: "patch.yaml", Data: []byte(patch)}, OverlaySrcIndex: 1})
 	require.NoError(t, err)
 	require.NotNil(t, doc, "%+v", diags)

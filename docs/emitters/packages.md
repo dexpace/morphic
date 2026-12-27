@@ -18,7 +18,7 @@ each package.
 ```
                      engine            Layer 3: orchestration, every read, write and process
         ┌──────────────┼───────────────┐
-  engine/project   engine/emit   engine/artifacts
+  engine/project   engine/generation   engine/filesync
         └──────────────┼───────────────┘
                      tier 4            the targets, and the harness they are held to; each
                        │               imports the contract and the kernel
@@ -40,8 +40,8 @@ each package.
 | `jsonerror` | 0 | an error of the JSON library, worded for whoever wrote the JSON ([target options](contract/options.md)) | `pathfmt` |
 | `emitters/symbolkey` | 0 | a symbol's key and its text form ([write / integrate](write-integrate.md)) | `ir` |
 | `emitters/options` | 0 | versioned, strict configuration decoding ([target options](contract/options.md)) | `ir`, `pathfmt`, `jsonerror` |
-| `emitters/plan` | 1 | the shared plan, its policy decoding, and under `plantest` its goldens ([the plan](plan/overview.md)) | `ir`, `ir/irfacts`, `emitters/options`, `jsonerror` |
-| `emitters/naming` | 2 | words, casing primitives, scopes, collisions ([naming](refine/naming.md)) | `ir`, `pathfold` |
+| `emitters/plan` | 1 | the shared plan, its policy decoding, and under `e2e` its goldens ([the plan](plan/overview.md)) | `ir`, `ir/irfacts`, `emitters/options`, `jsonerror` |
+| `emitters/ident` | 2 | words, casing primitives, scopes, collisions ([naming](refine/naming.md)) | `ir`, `pathfold` |
 | `emitters/typemap` | 2 | the type table: shape, merge, lookup ([type table](contract/type-table.md)) | `ir`, `emitters/options` |
 | `emitters/runtimepolicy` | 2 | runtime policy: vocabulary, layers, resolve ([runtime policy](contract/runtime-policy.md)) | `ir`, `emitters/options` |
 | `emitters/hints` | 2 | shaping hints: vocabulary, layers, resolve ([shaping hints](contract/shaping-hints.md)) | `ir`, `emitters/options` |
@@ -55,8 +55,8 @@ each package.
 | `emitters/emittertest` | 4 | the fake target, the golden tree, the oracles every target is held to | `ir`, `ir/irfacts`, `ir/irtest`, `emitters`, the kernel, go-cmp |
 | `emitters/<target>` | 4 | one target | `ir`, `ir/irfacts`, `emitters`, any kernel package, its own packages; `emitters/golang` also `github.com/dave/dst` and `golang.org/x/mod` |
 | `engine/project` | Layer 3 | the project configuration, decoded ([the project](contract/project.md)) | `ir`, `pathfold`, `pathfmt`, `emitters`, `emitters/options`, `emitters/plan`, `emitters/runtimepolicy`, `emitters/hints`, `emitters/extconfig` |
-| `engine/emit` | Layer 3 | the emit stage, with no I/O | `ir`, `ir/irfacts`, `pathfold`, `emitters`, `emitters/plan`, `emitters/runtimepolicy`, `emitters/hints`, `emitters/extconfig`, `engine/project` |
-| `engine/artifacts` | Layer 3 | planning and applying a generation's writes under its root ([write / integrate](write-integrate.md)) | `ir`, `panicguard`, `pathfold`, `pathfmt`, `emitters`, `emitters/manifest`, `engine/internal/atomicfile` |
+| `engine/generation` | Layer 3 | the emit stage, with no I/O | `ir`, `ir/irfacts`, `pathfold`, `emitters`, `emitters/plan`, `emitters/runtimepolicy`, `emitters/hints`, `emitters/extconfig`, `engine/project` |
+| `engine/filesync` | Layer 3 | planning and applying a generation's writes under its root ([write / integrate](write-integrate.md)) | `ir`, `panicguard`, `pathfold`, `pathfmt`, `emitters`, `emitters/manifest`, `engine/internal/atomicfile` |
 
 The kernel is tiers 0 to 2. What the table implies:
 
@@ -66,7 +66,7 @@ The kernel is tiers 0 to 2. What the table implies:
   manifest: a shipped name reaches it as a plain value its caller fills
   ([naming](refine/naming.md)). `typemap` does not know the plan: a refine helper resolves a
   reference to its key.
-- **`engine/emit` and `engine/artifacts` do not import each other.** The first has no I/O, the
+- **`engine/generation` and `engine/filesync` do not import each other.** The first has no I/O, the
   second no knowledge of how a generation was made.
 - **`ShapeHint` is `emitters/hints`'s**, not the contract's, so `extconfig` reads it without importing
   the contract, and runtime policy and hints are two packages of one shape.
@@ -87,7 +87,7 @@ holds it:
 
 ```bash
 git ls-files 'pathfold/*.go' 'pathfmt/*.go' 'jsonerror/*.go' 'emitters/*.go' \
-  'engine/project/*.go' 'engine/emit/*.go' 'engine/artifacts/*.go' | xargs -r -n1 dirname | sort -u
+  'engine/project/*.go' 'engine/generation/*.go' 'engine/filesync/*.go' | xargs -r -n1 dirname | sort -u
 ```
 
 Every other row is planned. The [milestone plan](milestones.md#the-foundation) says which land

@@ -18,7 +18,7 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/overlay"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/internal/ctxtest"
 	"github.com/dexpace/morphic/ir"
 )
@@ -235,7 +235,7 @@ func TestLoad_DoesNextToNothingOnceItRefusesACancel(t *testing.T) {
 		},
 		"large documents split across files": func(size int) func(ctx context.Context) error {
 			split := splitSources("/split", size, 8)
-			held, err := reader.NewMemory(split)
+			held, err := docloader.NewMemory(split)
 			require.NoError(t, err)
 			return func(ctx context.Context) error {
 				_, _, err := Load(ctx, 0, split[0], Options{Reader: held})
@@ -301,14 +301,14 @@ func TestLoad_ACancelAtAnyCheckEndsTheLoadCleanly(t *testing.T) {
 		{Path: "/late/root.yaml", Data: []byte(strings.Replace(lateSpec, "    Owner:", "    Other: {$ref: 'other.yaml#/X'}\n    Owner:", 1))},
 		{Path: "/late/other.yaml", Data: []byte("X: {type: string}\n")},
 	}
-	lateReader, err := reader.NewMemory(late)
+	lateReader, err := docloader.NewMemory(late)
 	require.NoError(t, err)
 	for name, load := range map[string]func(ctx context.Context) (*LoadedOpenAPIDocument, []ir.Diagnostic, error){
 		"one document": func(ctx context.Context) (*LoadedOpenAPIDocument, []ir.Diagnostic, error) {
 			return Load(ctx, 0, openapitest.SourceOf(phasedSpec), phasedOptions(nil))
 		},
 		"split across documents": func(ctx context.Context) (*LoadedOpenAPIDocument, []ir.Diagnostic, error) {
-			return Load(ctx, 0, split, Options{Reader: reader.Disk{}, Within: dir})
+			return Load(ctx, 0, split, Options{Reader: docloader.Default{}, Within: dir})
 		},
 		"one whose schemas are judged late": func(ctx context.Context) (*LoadedOpenAPIDocument, []ir.Diagnostic, error) {
 			return Load(ctx, 0, late[0], Options{Reader: lateReader})

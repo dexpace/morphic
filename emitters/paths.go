@@ -31,9 +31,9 @@ func newDirectory(spelling string) *node {
 // docs/emitters/emit/rules.md states over them, and otherwise an error naming
 // the first artifact to break one, its path and the rule. Each path, in the
 // order returned, sorts at or after the one before by bytes, is one
-// manifest.CheckPath admits, holds only segments pathfold.ValidateSegment admits,
-// and takes its place in one tree of segments keyed by fold, handing fold
-// each segment once.
+// manifest.ValidatePath admits, holds only segments pathfold.ValidateSegment
+// admits, and takes its place in one tree of segments keyed by fold, handing
+// fold each segment once.
 func checkPaths(artifacts []Artifact, fold func(string) string) error {
 	root := newDirectory("")
 	previous := ""
@@ -47,11 +47,11 @@ func checkPaths(artifacts []Artifact, fold func(string) string) error {
 }
 
 // checkPath returns nil where artifactPath sorts at or after previous, the
-// path before it, is one manifest.CheckPath admits, holds only segments
+// path before it, is one manifest.ValidatePath admits, holds only segments
 // pathfold.ValidateSegment admits, and takes its place in the tree under root;
-// otherwise an error naming the rule it breaks. The
-// error of manifest.CheckPath is wrapped as it is, since it quotes the path
-// through pathfmt, and so is that of pathfold.ValidateSegment, which quotes no
+// otherwise an error naming the rule it breaks. The error of
+// manifest.ValidatePath is wrapped as it is, since it quotes the path through
+// pathfmt, and so is that of pathfold.ValidateSegment, which quotes no
 // segment: segmentError names it. Portable reads every segment before the
 // tree folds any, since the fold reads a byte that is not UTF-8 as U+FFFD and
 // so joins names no file system joins.
@@ -59,7 +59,7 @@ func checkPath(root *node, previous, artifactPath string, fold func(string) stri
 	if artifactPath < previous {
 		return errors.New("sorts before the path of the artifact before it")
 	}
-	if err := manifest.CheckPath(artifactPath); err != nil {
+	if err := manifest.ValidatePath(artifactPath); err != nil {
 		return err
 	}
 	segments := strings.Split(artifactPath, "/")

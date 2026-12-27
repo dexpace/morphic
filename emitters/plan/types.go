@@ -10,27 +10,28 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TypePlan holds what the plan derives of one type
+// Type holds what the plan derives of one type
 // (docs/emitters/plan/types.md). It picks no target type and cases nothing,
 // and it copies no fact the type states outright: the IR keeps Base,
 // Implements and Mixins distinct beside the flattening held here. Each field
 // is exposed by an SDK and by the docs, which must agree on it.
-type TypePlan struct {
-	// Flattened are a model's members across its composition, each the
-	// declaration it takes, in layout order ([ir.FlattenedProperties]).
-	Flattened []ir.PropertyID `json:"flattened,omitempty"`
-	// Required are the flattened members an instance must carry: each one a
-	// declaration marks Required or a Requires along the composition names.
-	Required []ir.PropertyID `json:"required,omitempty"`
-	// Undeclared are the names a Requires lists that no flattened member
-	// declares, in order: members only a catch-all governs.
-	Undeclared []string `json:"undeclared,omitempty"`
+type Type struct {
+	// FlattenedProperties are a model's members across its composition, each
+	// the declaration it takes, in layout order ([ir.FlattenedProperties]).
+	FlattenedProperties []ir.PropertyID `json:"flattenedProperties,omitempty"`
+	// RequiredProperties are the flattened members an instance must carry: each
+	// one a declaration marks Required or a Requires along the composition
+	// names.
+	RequiredProperties []ir.PropertyID `json:"requiredProperties,omitempty"`
+	// UndeclaredRequired are the names a Requires lists that no flattened
+	// member declares, in order: members only a catch-all governs.
+	UndeclaredRequired []string `json:"undeclaredRequired,omitempty"`
 	// Redacted are the flattened members a value is redacted at: each with a
 	// declaration that is Secret or of a sensitive type.
 	Redacted []ir.PropertyID `json:"redacted,omitempty"`
-	// Unflattened are a model's composition entries that name no model, which
-	// Flattened cannot hold, in walk order.
-	Unflattened []ir.TypeID `json:"unflattened,omitempty"`
+	// NonModelBases are a model's composition entries that name no model, which
+	// FlattenedProperties cannot hold, in walk order.
+	NonModelBases []ir.TypeID `json:"nonModelBases,omitempty"`
 	// Union is a union's wire shape, read off its Exclusive, WireTagged and
 	// Discriminator together; "" = not a union.
 	Union UnionShape `json:"union,omitempty"`
@@ -38,11 +39,11 @@ type TypePlan struct {
 	// emitting nothing: the end of a decorator's Base chain
 	// (docs/emitters/refine/decorators.md); "" = itself.
 	Alias ir.TypeID `json:"alias,omitempty"`
-	// Discrim is the discriminator of a discriminated union or of the model
-	// holding one, routes resolved to type IDs; nil for any other type and
-	// where no one locator places the tag, which the plan reports as
-	// emitters/plan/discriminator-unlocated.
-	Discrim *DiscrimFacts `json:"discrim,omitzero"`
+	// Discriminator is the discriminator of a discriminated union or of the
+	// model holding one, routes resolved to type IDs; nil for any other type
+	// and where no one locator places the tag, which the plan reports as
+	// emitters/plan/missing-discriminator-locator.
+	Discriminator *DiscriminatorFacts `json:"discriminator,omitzero"`
 	// Scalar is a scalar's Base chain, walked to its root once with its
 	// constraints intersected and its encodings merged; nil = not a scalar.
 	Scalar *ScalarChain `json:"scalar,omitzero"`
@@ -51,29 +52,31 @@ type TypePlan struct {
 	// where the taken one states none.
 	Deprecated map[ir.PropertyID]*ir.Deprecation `json:"deprecated,omitempty"`
 	// Inferred maps each field a heuristic of the plan decided, by its path,
-	// "Open" and "Strict" so far, to the type's provenance marked with that
-	// heuristic; the SDK and the docs say the field was inferred.
+	// "AllowUnknown" and "StrictOneOf" so far, to the type's provenance marked
+	// with that heuristic; the SDK and the docs say the field was inferred.
 	Inferred map[string]ir.Provenance `json:"inferred,omitempty"`
 	// Sensitive reports that the type, or one its Base chain reaches, is
 	// Sensitive.
 	Sensitive bool `json:"sensitive,omitzero"`
-	// Open reports a union, polymorphic base or enum that keeps a value no
-	// variant or member recognizes rather than refusing it: each the IR
+	// AllowUnknown reports a union, polymorphic base or enum that keeps a value
+	// no variant or member recognizes rather than refusing it: each the IR
 	// declares open, and each [Policy.OpenUnions] or [Policy.OpenEnums] opens,
-	// marked at "Open" in [TypePlan.Inferred] (docs/emitters/plan/policy.md).
-	// A model narrowing a union is not read yet, landing with Composed.
-	Open bool `json:"open,omitzero"`
-	// Strict reports a one_of union that refuses a value two of its variants
-	// admit unless its constraints single one out, as [Policy.StrictExclusive]
-	// asks; when set, [TypePlan.Inferred] marks it at "Strict".
-	Strict bool `json:"strict,omitzero"`
+	// marked at "AllowUnknown" in [Type.Inferred]
+	// (docs/emitters/plan/policy.md). A model narrowing a union is not read
+	// yet, landing with Composed.
+	AllowUnknown bool `json:"allowUnknown,omitzero"`
+	// StrictOneOf reports a one_of union that refuses a value two of its
+	// variants admit unless its constraints single one out, as
+	// [Policy.StrictExclusive] asks; when set, [Type.Inferred] marks it at
+	// "StrictOneOf".
+	StrictOneOf bool `json:"strictOneOf,omitzero"`
 }
 
 const (
-	// openPath is the path [TypePlan.Inferred] marks Open at.
-	openPath = "Open"
-	// strictPath is the path [TypePlan.Inferred] marks Strict at.
-	strictPath = "Strict"
+	// allowUnknownPath is the path [Type.Inferred] marks AllowUnknown at.
+	allowUnknownPath = "AllowUnknown"
+	// strictOneOfPath is the path [Type.Inferred] marks StrictOneOf at.
+	strictOneOfPath = "StrictOneOf"
 	// inferredOpenUnions names [Policy.OpenUnions] in the mark it sets.
 	inferredOpenUnions ir.Inferred = "open-unions"
 	// inferredOpenEnums names [Policy.OpenEnums] in the mark it sets.
@@ -105,17 +108,17 @@ const (
 
 // typePlans returns the plan of every type in types under policy, and the
 // findings planning them reports, in type-ID order. An entry that holds no
-// type, a nil one, plans as the zero TypePlan. No flattening is bounded: each
+// type, a nil one, plans as the zero Type. No flattening is bounded: each
 // model holds its own, so the plan grows with the square of a composition's
 // depth (GitHub #2206). Its admission reader pre-admits no pattern, where
-// pass.Validate pre-admits every pattern of the document, so where those spend
-// the compile budget the plan can judge an enum's pattern pass leaves unjudged
-// (GitHub #2526).
-func typePlans(types ir.TypeRegistry, policy Policy) (map[ir.TypeID]TypePlan, []ir.Diagnostic) {
+// passes.Validate pre-admits every pattern of the document, so where those
+// spend the compile budget the plan can judge an enum's pattern passes leaves
+// unjudged (GitHub #2526).
+func typePlans(types ir.TypeRegistry, policy Policy) (map[ir.TypeID]Type, []ir.Diagnostic) {
 	if len(types) == 0 {
 		return nil, nil
 	}
-	plans := make(map[ir.TypeID]TypePlan, len(types))
+	plans := make(map[ir.TypeID]Type, len(types))
 	readers := typePlanReaders{
 		types:        types,
 		sensitivity:  ir.NewSensitivityLookup(types),
@@ -145,43 +148,43 @@ type typePlanReaders struct {
 }
 
 // planType returns the plan of the type r.types holds at id under policy, the
-// zero TypePlan for a nil one, and what planning it finds.
-func (r *typePlanReaders) planType(id ir.TypeID, policy Policy) (TypePlan, []ir.Diagnostic) {
+// zero Type for a nil one, and what planning it finds.
+func (r *typePlanReaders) planType(id ir.TypeID, policy Policy) (Type, []ir.Diagnostic) {
 	typeDef := r.types[id]
 	if ir.IsNilTypeDef(typeDef) {
-		return TypePlan{}, nil
+		return Type{}, nil
 	}
-	typePlan := TypePlan{Sensitive: r.sensitivity.Sensitive(id), Alias: r.aliases.alias(id)}
+	typePlan := Type{Sensitive: r.sensitivity.Sensitive(id), Alias: r.aliases.alias(id)}
 	var diags []ir.Diagnostic
 	switch typed := typeDef.(type) {
 	case *ir.Model:
 		flattening := r.flattenings.Flatten(id)
 		typePlan.flatten(flattening)
-		typePlan.Discrim, diags = hierarchyDiscrim(typed, flattening)
+		typePlan.Discriminator, diags = hierarchyDiscriminator(typed, flattening)
 		// A model narrowing a union is open where its union is: not read yet,
 		// landing with Composed (GitHub #2136).
 		if baseOpen(typed, policy) {
-			typePlan.Open = true
-			typePlan.markInferred(openPath, typed.Provenance, inferredOpenUnions)
+			typePlan.AllowUnknown = true
+			typePlan.markInferred(allowUnknownPath, typed.Provenance, inferredOpenUnions)
 		}
 	case *ir.Union:
 		typePlan.Union = unionShape(typed)
-		typePlan.Discrim, diags = unionDiscrim(r.types, typed)
+		typePlan.Discriminator, diags = unionDiscriminator(r.types, typed)
 		if open, inferred := unionOpen(typed, policy); open {
-			typePlan.Open = true
+			typePlan.AllowUnknown = true
 			if inferred {
-				typePlan.markInferred(openPath, typed.Provenance, inferredOpenUnions)
+				typePlan.markInferred(allowUnknownPath, typed.Provenance, inferredOpenUnions)
 			}
 		}
 		if typePlan.Union == UnionOneOf && policy.StrictExclusive {
-			typePlan.Strict = true
-			typePlan.markInferred(strictPath, typed.Provenance, inferredStrictExclusive)
+			typePlan.StrictOneOf = true
+			typePlan.markInferred(strictOneOfPath, typed.Provenance, inferredStrictExclusive)
 		}
 	case *ir.Enum:
 		if open, inferred := enumOpen(typed, policy, r.admission); open {
-			typePlan.Open = true
+			typePlan.AllowUnknown = true
 			if inferred {
-				typePlan.markInferred(openPath, typed.Provenance, inferredOpenEnums)
+				typePlan.markInferred(allowUnknownPath, typed.Provenance, inferredOpenEnums)
 			}
 		}
 	case *ir.Scalar:
@@ -196,7 +199,7 @@ func (r *typePlanReaders) planType(id ir.TypeID, policy Policy) (TypePlan, []ir.
 
 // markInferred records path in p.Inferred at provenance marked with heuristic,
 // replacing any heuristic provenance carried from the compiler.
-func (p *TypePlan) markInferred(path string, provenance ir.Provenance, heuristic ir.Inferred) {
+func (p *Type) markInferred(path string, provenance ir.Provenance, heuristic ir.Inferred) {
 	marked := provenance
 	marked.Inferred = heuristic
 	if p.Inferred == nil {
@@ -207,18 +210,18 @@ func (p *TypePlan) markInferred(path string, provenance ir.Provenance, heuristic
 
 // flatten fills the fields read off flattening, the flattening of p's model:
 // its members, and which of them are required, redacted and deprecated.
-func (p *TypePlan) flatten(flattening ir.FlattenedModel) {
-	p.Undeclared = flattening.Undeclared
-	p.Unflattened = flattening.Unflattened
+func (p *Type) flatten(flattening ir.FlattenedModel) {
+	p.UndeclaredRequired = flattening.Undeclared
+	p.NonModelBases = flattening.Unflattened
 	if len(flattening.Properties) > 0 {
-		p.Flattened = make([]ir.PropertyID, len(flattening.Properties))
+		p.FlattenedProperties = make([]ir.PropertyID, len(flattening.Properties))
 	}
 	for i := range flattening.Properties {
 		member := &flattening.Properties[i]
 		id := member.Property.ID
-		p.Flattened[i] = id
+		p.FlattenedProperties[i] = id
 		if member.Required {
-			p.Required = append(p.Required, id)
+			p.RequiredProperties = append(p.RequiredProperties, id)
 		}
 		if member.Secret {
 			p.Redacted = append(p.Redacted, id)

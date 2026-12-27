@@ -1,0 +1,30 @@
+{
+  "types": {
+    "type/openapi/components/schemas/Color": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Color",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/Pinned": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Pinned",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    }
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

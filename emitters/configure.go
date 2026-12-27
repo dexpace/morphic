@@ -14,11 +14,11 @@ import (
 	"github.com/dexpace/morphic/panicguard"
 )
 
-// Bound is a target configured: the key it is registered under, the generator
-// its Configure returned and the configuration that generator reported, each
-// held to the contract. Only Registry.Configure builds one, so no generator
-// runs under another target's key. Its zero value names no target.
-type Bound struct {
+// ConfiguredTarget is a target configured: the key it is registered under, the
+// generator its Configure returned and the configuration that generator
+// reported, each held to the contract. Only Registry.Configure builds one, so
+// no generator runs under another target's key. Its zero value names no target.
+type ConfiguredTarget struct {
 	key           TargetKey
 	generator     Generator
 	configuration Configuration
@@ -33,17 +33,17 @@ type Bound struct {
 // the target's own error comes back wrapped with the key, unless it carries
 // ErrUnknownTarget or ErrContract or wraps past maxErrorsWrapped errors. That,
 // and any other fault, a panic among them, is a breach wrapping ErrContract. On
-// failure the Bound is zero and no findings return.
-func (r *Registry) Configure(key TargetKey, raw []byte) (Bound, []ir.Diagnostic, error) {
+// failure the ConfiguredTarget is zero and no findings return.
+func (r *Registry) Configure(key TargetKey, raw []byte) (ConfiguredTarget, []ir.Diagnostic, error) {
 	if r == nil {
-		return Bound{}, nil, errors.New("emitters: configure: nil registry")
+		return ConfiguredTarget{}, nil, errors.New("emitters: configure: nil registry")
 	}
 	target, found := r.targets[key]
 	if !found {
-		return Bound{}, nil, fmt.Errorf("emitters: configure %s: %w", quoteBounded(string(key)), ErrUnknownTarget)
+		return ConfiguredTarget{}, nil, fmt.Errorf("emitters: configure %s: %w", quoteBounded(string(key)), ErrUnknownTarget)
 	}
 	if value := jsontext.Value(raw); !value.IsValid() || value.Kind() != '{' {
-		return Bound{}, nil, fmt.Errorf("emitters: configure %s: configuration is not one valid JSON object", key)
+		return ConfiguredTarget{}, nil, fmt.Errorf("emitters: configure %s: configuration is not one valid JSON object", key)
 	}
 
 	var (
@@ -52,33 +52,33 @@ func (r *Registry) Configure(key TargetKey, raw []byte) (Bound, []ir.Diagnostic,
 		err       error
 	)
 	if caught := panicguard.Catch(func() { generator, diags, err = target.emitter.Configure(bytes.Clone(raw)) }); caught != nil {
-		return Bound{}, nil, contractf("emitters: configure %s: Configure: %w", key, caught)
+		return ConfiguredTarget{}, nil, contractf("emitters: configure %s: Configure: %w", key, caught)
 	}
 	// The target may keep the findings it returned and change them later, so
 	// they are copied before anything reads them, and the copy is what is
 	// checked and returned.
 	diags = copyDiagnostics(diags)
 	if err != nil {
-		return Bound{}, nil, wrapTargetError(key, err)
+		return ConfiguredTarget{}, nil, wrapTargetError(key, err)
 	}
 	if isNilTarget(generator) {
-		return Bound{}, nil, contractf("emitters: configure %s: Configure returned a nil generator and no error", key)
+		return ConfiguredTarget{}, nil, contractf("emitters: configure %s: Configure returned a nil generator and no error", key)
 	}
-	if err = checkFindings(key, diags, nil); err != nil {
-		return Bound{}, nil, contractf("emitters: configure %s: %w", key, err)
+	if err = validateDiagnostics(key, diags, nil); err != nil {
+		return ConfiguredTarget{}, nil, contractf("emitters: configure %s: %w", key, err)
 	}
 	if err = refuseNoArtifacts(key, diags, "configuring writes nothing"); err != nil {
-		return Bound{}, nil, contractf("emitters: configure %s: %w", key, err)
+		return ConfiguredTarget{}, nil, contractf("emitters: configure %s: %w", key, err)
 	}
 	if err = checkUpgradeReport(key, diags); err != nil {
-		return Bound{}, nil, contractf("emitters: configure %s: %w", key, err)
+		return ConfiguredTarget{}, nil, contractf("emitters: configure %s: %w", key, err)
 	}
 
 	configuration, err := configurationOf(key, generator)
 	if err != nil {
-		return Bound{}, nil, err
+		return ConfiguredTarget{}, nil, err
 	}
-	return Bound{key: key, generator: generator, configuration: configuration}, diags, nil
+	return ConfiguredTarget{key: key, generator: generator, configuration: configuration}, diags, nil
 }
 
 // wrapTargetError returns what Configure reports for err, the target keyed

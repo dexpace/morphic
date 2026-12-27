@@ -1,0 +1,64 @@
+{
+  "types": {
+    "type/anonymous/components/schemas/Either/type/0": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Either/properties/id"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Either/properties/id"
+      ],
+      "undeclaredRequired": [
+        "extra"
+      ]
+    },
+    "type/openapi/components/schemas/CreatedUser": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/User/properties/id",
+        "property/openapi/components/schemas/User/properties/name"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/User/properties/id"
+      ]
+    },
+    "type/openapi/components/schemas/Either": {
+      "union": "one_of",
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Either",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/Plain": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Plain/properties/id"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Plain/properties/id"
+      ],
+      "undeclaredRequired": [
+        "ghost"
+      ]
+    },
+    "type/openapi/components/schemas/Tagged": {
+      "undeclaredRequired": [
+        "a"
+      ]
+    },
+    "type/openapi/components/schemas/User": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/User/properties/id",
+        "property/openapi/components/schemas/User/properties/name"
+      ]
+    },
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

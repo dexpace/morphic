@@ -1,19 +1,19 @@
 # Naming and casing
 
 Identifier rendering is owned **exclusively** by refine. What every target shares of it is package
-`emitters/naming`: functions over data a target states. The package holds the rules two targets
+`emitters/ident`: functions over data a target states. The package holds the rules two targets
 must agree on, where a word ends, how a break is marked, which of two names takes a suffix, and
 holds no target's choices. A target states its choices as data: for each role a convention and
 what the role cannot begin with or hold, for each scope a comparison and the names it reserves, and
 its tables. The tables — the acronyms, the character names and the leading words below — are
 heuristics whose every change renames identifiers, so each is a default of the target's options
 version, under the entries a configuration gives it, merged key by key ([target
-options](../contract/options.md#three-kinds-of-versioned-data)). They are not an `EmitterInput`
+options](../contract/options.md#three-kinds-of-versioned-data)). They are not an `Input`
 field, for the reason the type table is not: each is one target's
 ([type table](../contract/type-table.md)).
 
 ```go
-package naming
+package ident
 
 // CaseTables holds the simple upper-case mapping and the categories of one Unicode version.
 type CaseTables struct{ /* built by UnicodeCaseTables; the zero CaseTables is no tables */ }
@@ -29,7 +29,7 @@ type RuneSet struct{ /* built by NewRuneSet, its ranges sorted and merged */ }
 type RuneRange struct{ First, Last rune } // inclusive
 
 func NewRuneSet(categories []Category, ranges []RuneRange) (RuneSet, error)
-func (set RuneSet) Holds(tables CaseTables, character rune) bool
+func (set RuneSet) Contains(tables CaseTables, character rune) bool
 
 // CharacterNames maps a character sequence to its words, as one lower_snake string.
 type CharacterNames map[string]string
@@ -55,43 +55,43 @@ type Name struct {
     FromHint bool        // the words are the IR's hint, a name no source declared
 }
 
-// NameOf is the one reading of a Naming every target uses.
-func NameOf(name ir.Naming, tables Tables) (Name, error)
+// FromIR is the one reading of a Naming every target uses.
+func FromIR(name ir.Naming, tables Tables) (Name, error)
 
 // Extended adds the words a declaration adds to its type's name (ProjectedShape.NameSuffix).
 func (name Name) Extended(words []string) (Name, error)
 
 // Convention is how a role cases and joins a name's words.
 type Convention struct {
-    Join        string   // "" or "_"
-    First, Rest WordCase // Lower | Upper | Capital: the first word's case, and every other's
-    Spelled     bool     // read a word's source spelling for its letter case
+    Separator          string   // "" or "_"
+    First, Rest        WordCase // Lower | Upper | Capital: the first word's case, and every other's
+    PreserveSourceCase bool     // read a word's source spelling for its letter case
 }
 
 // Role is the data a target states for one identifier role: a type, a field, a method, a
-// constant, a parameter. A package's name is a path name (PathName, below).
+// constant, a parameter. A package's name is a path segment (RenderPathSegment, below).
 type Role struct {
     Convention    Convention
     LeadingWord   string    // the word before an identifier that would begin with what Start
                             // refuses (below)
     Unwritable    RuneSet   // what an identifier of the role cannot hold as it is (below)
-    PathCap       Cap       // the bytes of UTF-8 a name written into a path may take; the zero
-                            // Cap is a role written into no path
+    MaxPathBytes  ByteLimit // the bytes of UTF-8 a name written into a path may take; the zero
+                            // ByteLimit is a role written into no path
     Start         StartRule // NoDigitOrMark | UpperCaseLetterOnly
     WrittenByName bool      // write each such character by its name; else keep it, for the
                             // target to quote
 }
 
 func (role Role) Validate(tables Tables) error
-func CapAt(bytes int) (Cap, error) // 16 at least: one character written by its name, "_" and a hash
+func NewByteLimit(bytes int) (ByteLimit, error) // 16 at least: one character written by its name, "_" and a hash
 
 // Rendered is a name rendered for a role.
 type Rendered struct {
-    Identifier      string      // bare: never quoted
-    Unshortened     string      // the identifier as written before the cap; Resolve leaves it
-    Inferred        ir.Inferred // leading-word, acronyms, character-names, shortened, in order
-    HoldsUnwritable bool        // it keeps a character Role.Unwritable holds
-    Suffixed        bool        // Resolve gave Identifier a collision suffix
+    Identifier   string      // bare: never quoted
+    Unshortened  string      // the identifier as written before the byte limit; Resolve leaves it
+    Inferred     ir.Inferred // leading-word, acronyms, character-names, shortened, in order
+    NeedsQuoting bool        // it keeps a character Role.Unwritable holds
+    Suffixed     bool        // Resolve gave Identifier a collision suffix
 }
 
 // Render composes the name's words under the role's convention, after prefix where it is not
@@ -104,45 +104,47 @@ func Render(prefix string, name Name, role Role, tables Tables) (Rendered, error
 
 // PathRole is the data a target states for a name it writes as a path segment.
 type PathRole struct {
-    LeadingWord string // "" leads nothing, as Go's file names take none
-    Cap         Cap
+    LeadingWord string    // "" leads nothing, as Go's file names take none
+    MaxBytes    ByteLimit
 }
 
 func (role PathRole) Validate(tables Tables) error
 
-// PathName renders a name as a path segment names it (below). HoldsUnwritable is always false.
-func PathName(name Name, role PathRole, tables Tables) (Rendered, error)
+// RenderPathSegment renders a name as a path segment names it (below). NeedsQuoting is always false.
+func RenderPathSegment(name Name, role PathRole, tables Tables) (Rendered, error)
+
+// ReservedPolicy is how a scope handles a rendered name that it reserves.
+type ReservedPolicy uint8 // EscapeUnderscore | SuffixNumeric
 
 // Scope is one scope's rules as data: how its names compare, Exact or Folded, the names it
 // reserves, and what a reserved name takes.
-type Scope struct{ /* built by a constructor, so its reserved names are held as it compares them */ }
+type Scope struct{ /* built by NewScope, so its reserved names are held as it compares them */ }
 
-func NewScope(comparison Comparison, reserved []string) (Scope, error)                  // a reserved name takes "_"
-func NewScopeSuffixingReserved(comparison Comparison, reserved []string) (Scope, error) // it takes the collision suffix
-func (scope Scope) Reserves(name string) bool
+func NewScope(comparison Comparison, reserved []string, policy ReservedPolicy) (Scope, error)
+func (scope Scope) IsReserved(name string) bool
 
 // Member is one name to resolve in a scope.
 type Member struct {
     ID       string   // the entity's ID, or the key of a symbol derived from one
     Rendered Rendered // its identifier, bare; its Inferred and Suffixed order it (below)
-    Name     Name     // its Neutral tells a meeting; FromHint orders it (below)
+    Name     Name     // its Neutral tells a collision; FromHint orders it (below)
     Rank     int      // members are named by rank, then as rule 2 says (below)
 }
 
-// Meeting is a member that took a suffix because it met another of a different neutral name.
-type Meeting struct {
-    MemberSymbol, MetSymbol string
-    Member, Met             Member
+// Collision is a member that took a suffix because it met another of a different neutral name.
+type Collision struct {
+    AssignedSymbol, ExistingSymbol string
+    Renamed, Existing              Member
 }
 
 // Resolve names every member of one scope. symbols holds each member's Rendered with Identifier
-// its symbol, which a member of a second scope takes; meetings is sorted by the member's ID.
-func Resolve(scope Scope, tables Tables, members []Member) (symbols map[string]Rendered, meetings []Meeting, err error)
+// its symbol, which a member of a second scope takes; collisions is sorted by the renamed member's ID.
+func Resolve(scope Scope, tables Tables, members []Member) (symbols map[string]Rendered, collisions []Collision, err error)
 
-const CodeCollision = "emitters/naming/collision"
+const CodeCollision = "emitters/ident/collision"
 
-// Collision is the warning a target reports for a meeting.
-func Collision(meeting Meeting, at, met ir.Provenance) ir.Diagnostic
+// CollisionDiagnostic is the warning a target reports for a collision.
+func CollisionDiagnostic(collision Collision, at, existing ir.Provenance) ir.Diagnostic
 ```
 
 - **Everything a target states is data.** A role, a convention, a scope and a table are values, so
@@ -343,7 +345,7 @@ words, so it reports such a pair only where it compares them joined. `Resolve` r
 second pass because another holds its rendered identifier, or in a scope compared folded one that
 folds as it does, as `Strasse` does beside `Straße`, where the two names' neutral names differ, or,
 for two with no words, their spellings do. The target reports each as a warning
-`emitters/naming/collision` (`naming.Collision`, placed at the member and naming the other as
+`emitters/ident/collision` (`ident.CollisionDiagnostic`, placed at the member and naming the other as
 related), naming both entities, the identifier each rendered to and the one each was given, so a
 scope of `n` names draws fewer than `n` ([T-39](../testing/mandatory-tests.md)). The code is the
 shared package's, which a target relays

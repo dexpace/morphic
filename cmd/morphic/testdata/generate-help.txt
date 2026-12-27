@@ -11,29 +11,28 @@ target is configured before the spec is read, so a project file that cannot be
 read, a key no target has or the project does not configure, and options a
 target refuses are each refused (exit 2) with the spec unread.
 
-The findings are compile's, with what the targets and the planning of their
-writes report rated beside them under one verdict. A run that verdict does not
+The findings are compile's, with what the targets and reconciling their writes
+report evaluated beside them under one verdict. A run that verdict does not
 fail writes each target's root, in byte order of key, and in text follows the
-findings with one line per target saying what it wrote, pruned and kept, and
-where, or that an error reported for it left its root as it was. A run it
-fails writes nothing.
+findings with one line per target saying what it wrote, pruned and preserved,
+and where, or that an error reported for it left its output root unchanged. A
+run it fails writes nothing.
 
---fail-on, --triage, --diagnostics-format, --min-severity,
---diagnostics-per-code-limit, --disable-pass, --skip-validate, --verify,
---compiler-option and --cache-dir are compile's.
+--fail-on, --triage, --diagnostics-format, --min-severity, --diagnostics-limit,
+--disable-pass, --verify, --compiler-option and --cache-dir are compile's.
 
-Exit status is 0 when every root's plan was applied, that of a root left as it
-was for an error rated below --fail-on among them; 1 when a finding reaches
---fail-on or the spec lowered to no document; and 2 for a misuse, an I/O error,
-a root that could not be written, a compiler, pass or target that broke its
-contract, or a run a signal stopped.
+Exit status is 0 when every root's changeset was applied, including a root left
+unchanged for an error below --fail-on; 1 when a finding reaches --fail-on or
+the spec lowered to no document; and 2 for a misuse, an I/O error, a root that
+could not be written, a compiler, pass or target that broke its contract, or a
+run a signal stopped.
 
 SIGINT, SIGTERM or SIGHUP stops the run. Once the writes have begun it stops
 them at the next operation: a root it stopped in recovers on the next run
-that writes it, and the roots after it are left as they were. The error names
-that root and the targets not reached. One that comes once the findings of a
-run they fail are being written, after which it writes nothing, is too late to
-stop the run, which finishes as though it had not come.
+that writes it, and the roots after it are left unchanged. The error names that
+root and the targets not reached. One that comes once the findings of a run
+they fail are being written, after which it writes nothing, is too late to stop
+the run, which finishes as though it had not come.
 
 Usage:
   morphic generate <spec-file> --project <file> [flags]
@@ -46,16 +45,15 @@ Examples:
   morphic generate openapi.yaml --project morphic.json --target go
 
 Flags:
-      --cache-dir string                   keep compiled documents in this directory, and reuse one while nothing it depends on has changed
-      --compiler-option key=value          set one key=value option on the compiler the spec selects (repeatable)
-      --diagnostics-format format          write the findings to stderr as text, for a person, or as one JSON report, for a program (default text)
-      --diagnostics-per-code-limit count   in text, write this many findings of one code and severity, and count the rest; 0 writes every one (default 3)
-      --disable-pass name                  turn off the IR pass with this name (repeatable)
-      --fail-on threshold                  exit 1 on a finding rated at or above this severity that no --triage rule accepted: error, warning or info; none exits 1 only when the spec lowered to no document (default error)
-  -h, --help[=true|false]                  help for generate
-      --min-severity severity              in text, write each finding at or above this severity, error, warning or info, and count the rest (default info)
-      --project file                       generate from this project file: each target's output root and options, and the plan's policy
-      --skip-validate[=true|false]         alias for --disable-pass validate
-      --target key                         generate this target, which the project must configure (repeatable); every target it configures when none is given
-      --triage string                      rate or accept findings by code and place, as the rules this JSON file lists say
-      --verify[=true|false]                check the IR each stage returns against the IR's invariants, and that no pass changes its input; for developing a stage, and slow
+      --cache-dir string            keep compiled documents in this directory, and reuse one while nothing it depends on has changed
+      --compiler-option key=value   set one key=value option on the compiler the spec selects (repeatable)
+      --diagnostics-format format   write the findings to stderr as text, for a person, or as one JSON report, for a program (default text)
+      --diagnostics-limit count     in text, write this many findings of one code and severity, and count the rest; 0 writes every one (default 3)
+      --disable-pass name           turn off the IR pass with this name (repeatable)
+      --fail-on threshold           exit 1 on a finding at or above this severity that no --triage rule suppressed: error, warning or info; none exits 1 only when the spec lowered to no document (default error)
+  -h, --help[=true|false]           help for generate
+      --min-severity severity       in text, write each finding at or above this severity, error, warning or info, and count the rest (default info)
+      --project file                generate from this project file: each target's output root and options, and the plan's policy
+      --target key                  generate this target, which the project must configure (repeatable); every target it configures when none is given
+      --triage string               override severity or suppress diagnostics by code and place, as the rules this JSON file lists say
+      --verify[=true|false]         check the IR each stage returns against the IR's invariants, and that no pass changes its input; for developing a stage, and slow

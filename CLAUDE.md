@@ -292,10 +292,10 @@ These all exist already — extend them rather than building a parallel mechanis
 - **Golden IR snapshots**: `spec → IR → JSON`, compared via `ir/irtest` (`-update` rewrites).
   Corpus under `testdata/golden/`. A golden stores no `irVersion`: the helper asserts the stamp and
   leaves it out, so a version bump rewrites no golden.
-- **Plan goldens**: `emitters/plan/plantest` builds the plan of every IR golden under `testdata/`,
+- **Plan goldens**: `emitters/plan/e2e` builds the plan of every IR golden under `testdata/`,
   with no compiler in the loop, and holds each to a golden of its own; `-update` rewrites them and
-  removes one whose document is gone. A plan golden leaves the plan's `Version` out, as an IR
-  golden leaves out the `irVersion` it hashes; `TestBuild_VersionIsPinned` holds the version of one
+  removes one whose document is gone. A plan golden leaves the plan's `Digest` out, as an IR
+  golden leaves out the `irVersion` it hashes; `TestBuild_DigestIsPinned` holds the digest of one
   document. A change that moves or adds an IR golden runs the update.
 - **IR shape pin**: `TestIRVersion_PinsTheEncodedShape` describes every type `ir.Document` reaches,
   through `internal/jsonshape`, and holds `ir.IRVersion` to the description's hash in the
@@ -411,7 +411,7 @@ These all exist already — extend them rather than building a parallel mechanis
   whose configuration and generation a test hands it, `Bind`, which configures one through the
   registry's checked call, and `CompareTree`, which holds a generation's artifacts to a golden tree
   of files, `-update` rewriting it.
-- **Interrupted writes**: `TestInterrupted_EveryCutPointRecovers` in `engine/artifacts` runs the
+- **Interrupted writes**: `TestInterrupted_EveryCutPointRecovers` in `engine/filesync` runs the
   planning model's scenarios over its roots, each run cut after each operation, and holds the next
   run to recovering the root. `TestInterrupted_EveryRandomHistoryRecovers` draws histories those
   scenarios do not hold, paths changing from run to run, the owner saving between and within them

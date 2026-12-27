@@ -1,0 +1,466 @@
+{
+  "types": {
+    "type/anonymous/components/schemas/InlineFirst/allOf/0/properties/data": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/InlineFirst/allOf/0/properties/data/properties/ai"
+      ]
+    },
+    "type/anonymous/components/schemas/MapThenModel/allOf/0/properties/data": {},
+    "type/anonymous/components/schemas/ModelThenMap/allOf/1/properties/data": {},
+    "type/anonymous/components/schemas/ModelThenUnion/allOf/1/properties/data": {
+      "union": "one_of",
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/ModelThenUnion/allOf/1/properties/data",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/anonymous/components/schemas/Owner/properties/address": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Owner/properties/address/properties/street"
+      ]
+    },
+    "type/anonymous/components/schemas/RefFirst/allOf/1/properties/data": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/RefFirst/allOf/1/properties/data/properties/ai"
+      ]
+    },
+    "type/anonymous/components/schemas/RefIntoBranch/allOf/0": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/RefIntoBranch/allOf/0/properties/data"
+      ]
+    },
+    "type/anonymous/components/schemas/RefIntoBranch/allOf/1": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/RefIntoBranch/allOf/1/properties/data"
+      ]
+    },
+    "type/anonymous/components/schemas/SharedFirst/allOf/0": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/SharedFirst/allOf/0/allOf/0/properties/data"
+      ]
+    },
+    "type/anonymous/components/schemas/SharedLast/allOf/1": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/SharedLast/allOf/1/allOf/0/properties/data"
+      ]
+    },
+    "type/anonymous/components/schemas/TitledAndModel/allOf/0/properties/data": {},
+    "type/anonymous/components/schemas/TwoCopies/allOf/0/properties/owner": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/TwoCopies/allOf/0/properties/owner/properties/name"
+      ]
+    },
+    "type/anonymous/components/schemas/TwoInline/allOf/0/properties/data": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/TwoInline/allOf/0/properties/data/properties/first"
+      ]
+    },
+    "type/anonymous/components/schemas/TwoInline/allOf/2/properties/data": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/TwoInline/allOf/2/properties/data/properties/second"
+      ]
+    },
+    "type/anonymous/components/schemas/UnionThenModel/allOf/0/properties/data": {
+      "union": "one_of",
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/UnionThenModel/allOf/0/properties/data",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/composed/components/schemas/ConstrainedAliasAndModel/allOf/properties/data": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Meeting/properties/id"
+      ]
+    },
+    "type/composed/components/schemas/DiscriminatedBase/allOf/properties/pet": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Pet/properties/kind",
+        "property/openapi/components/schemas/Recording/properties/url"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Pet/properties/kind"
+      ]
+    },
+    "type/composed/components/schemas/DiscriminatedFirst/allOf/properties/pet": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Pet/properties/kind",
+        "property/openapi/components/schemas/Recording/properties/url"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Pet/properties/kind"
+      ]
+    },
+    "type/composed/components/schemas/InlineFirst/allOf/properties/data": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Meeting/properties/id",
+        "property/openapi/components/schemas/InlineFirst/allOf/0/properties/data/properties/ai"
+      ]
+    },
+    "type/composed/components/schemas/KeptDefault/allOf/properties/data": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Meeting/properties/id",
+        "property/openapi/components/schemas/Recording/properties/url"
+      ]
+    },
+    "type/composed/components/schemas/ListsOfModels/allOf/properties/data": {},
+    "type/composed/components/schemas/ListsOfModels/allOf/properties/data/items": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Meeting/properties/id",
+        "property/openapi/components/schemas/Recording/properties/url"
+      ]
+    },
+    "type/composed/components/schemas/MapThenModel/allOf/properties/data": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Meeting/properties/id"
+      ],
+      "nonModelBases": [
+        "type/anonymous/components/schemas/MapThenModel/allOf/0/properties/data"
+      ]
+    },
+    "type/composed/components/schemas/MapsOfModels/allOf/properties/data": {},
+    "type/composed/components/schemas/MapsOfModels/allOf/properties/data/additionalProperties": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Meeting/properties/id",
+        "property/openapi/components/schemas/Recording/properties/url"
+      ]
+    },
+    "type/composed/components/schemas/ModelThenMap/allOf/properties/data": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Meeting/properties/id"
+      ],
+      "nonModelBases": [
+        "type/anonymous/components/schemas/ModelThenMap/allOf/1/properties/data"
+      ]
+    },
+    "type/composed/components/schemas/ModelThenUnion/allOf/properties/data": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Meeting/properties/id"
+      ],
+      "nonModelBases": [
+        "type/anonymous/components/schemas/ModelThenUnion/allOf/1/properties/data"
+      ]
+    },
+    "type/composed/components/schemas/RefFirst/allOf/properties/data": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Meeting/properties/id",
+        "property/openapi/components/schemas/RefFirst/allOf/1/properties/data/properties/ai"
+      ]
+    },
+    "type/composed/components/schemas/RefIntoBranch/allOf/properties/data": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Meeting/properties/id",
+        "property/openapi/components/schemas/Recording/properties/url"
+      ]
+    },
+    "type/composed/components/schemas/SharedFirst/allOf/0/allOf/properties/data": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Meeting/properties/id",
+        "property/openapi/components/schemas/Recording/properties/url"
+      ]
+    },
+    "type/composed/components/schemas/SharedFirst/allOf/properties/data": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Pet/properties/kind",
+        "property/openapi/components/schemas/Meeting/properties/id",
+        "property/openapi/components/schemas/Recording/properties/url"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Pet/properties/kind"
+      ]
+    },
+    "type/composed/components/schemas/SharedLast/allOf/1/allOf/properties/data": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Meeting/properties/id",
+        "property/openapi/components/schemas/Recording/properties/url"
+      ]
+    },
+    "type/composed/components/schemas/SharedLast/allOf/properties/data": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Pet/properties/kind",
+        "property/openapi/components/schemas/Meeting/properties/id",
+        "property/openapi/components/schemas/Recording/properties/url"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Pet/properties/kind"
+      ]
+    },
+    "type/composed/components/schemas/TitledAndModel/allOf/properties/data": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Meeting/properties/id"
+      ]
+    },
+    "type/composed/components/schemas/TopAliasFirst/allOf/properties/data": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Meeting/properties/id",
+        "property/openapi/components/schemas/Recording/properties/url"
+      ]
+    },
+    "type/composed/components/schemas/TopAliasLast/allOf/properties/data": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Meeting/properties/id",
+        "property/openapi/components/schemas/Recording/properties/url"
+      ]
+    },
+    "type/composed/components/schemas/TuplesOfModels/allOf/properties/data": {},
+    "type/composed/components/schemas/TuplesOfModels/allOf/properties/data/prefixItems/0": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Meeting/properties/id",
+        "property/openapi/components/schemas/Recording/properties/url"
+      ]
+    },
+    "type/composed/components/schemas/TwoComponents/allOf/properties/data": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Meeting/properties/id",
+        "property/openapi/components/schemas/Recording/properties/url"
+      ]
+    },
+    "type/composed/components/schemas/TwoInline/allOf/properties/data": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/TwoInline/allOf/0/properties/data/properties/first",
+        "property/openapi/components/schemas/TwoInline/allOf/2/properties/data/properties/second"
+      ]
+    },
+    "type/composed/components/schemas/UnionThenModel/allOf/properties/data": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Meeting/properties/id"
+      ],
+      "nonModelBases": [
+        "type/anonymous/components/schemas/UnionThenModel/allOf/0/properties/data"
+      ]
+    },
+    "type/openapi/components/schemas/AliasAndModel": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/AliasAndModel/allOf/0/properties/data"
+      ]
+    },
+    "type/openapi/components/schemas/AnyObject": {},
+    "type/openapi/components/schemas/Anything": {
+      "scalar": {
+        "root": "type/primitive/any"
+      }
+    },
+    "type/openapi/components/schemas/AtLeastTwoMembers": {},
+    "type/openapi/components/schemas/BareAndModel": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/BareAndModel/allOf/0/properties/data"
+      ]
+    },
+    "type/openapi/components/schemas/BranchUser": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/BranchUser/properties/branch",
+        "property/openapi/components/schemas/BranchUser/properties/other"
+      ]
+    },
+    "type/openapi/components/schemas/ConstrainedAliasAndBare": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/ConstrainedAliasAndBare/allOf/0/properties/data"
+      ]
+    },
+    "type/openapi/components/schemas/ConstrainedAliasAndModel": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/ConstrainedAliasAndModel/allOf/0/properties/data"
+      ]
+    },
+    "type/openapi/components/schemas/CopyThenOwner": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/CopyThenOwner/allOf/0/properties/owner"
+      ]
+    },
+    "type/openapi/components/schemas/DiscriminatedBase": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/DiscriminatedBase/allOf/0/properties/pet"
+      ]
+    },
+    "type/openapi/components/schemas/DiscriminatedFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/DiscriminatedFirst/allOf/0/properties/pet"
+      ]
+    },
+    "type/openapi/components/schemas/Dog": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Pet/properties/kind",
+        "property/openapi/components/schemas/Dog/allOf/1/properties/barks"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Pet/properties/kind"
+      ]
+    },
+    "type/openapi/components/schemas/FirstWrapperUser": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/FirstWrapperUser/properties/wrapper"
+      ]
+    },
+    "type/openapi/components/schemas/InlineFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/InlineFirst/allOf/0/properties/data"
+      ]
+    },
+    "type/openapi/components/schemas/KeptDefault": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/KeptDefault/allOf/0/properties/data"
+      ]
+    },
+    "type/openapi/components/schemas/LastWrapperUser": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/LastWrapperUser/properties/wrapper"
+      ]
+    },
+    "type/openapi/components/schemas/ListsOfModels": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/ListsOfModels/allOf/0/properties/data"
+      ]
+    },
+    "type/openapi/components/schemas/MapThenModel": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/MapThenModel/allOf/0/properties/data"
+      ]
+    },
+    "type/openapi/components/schemas/MapsOfModels": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/MapsOfModels/allOf/0/properties/data"
+      ]
+    },
+    "type/openapi/components/schemas/Meeting": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Meeting/properties/id"
+      ]
+    },
+    "type/openapi/components/schemas/MeetingAlias": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Meeting/properties/id"
+      ]
+    },
+    "type/openapi/components/schemas/ModelThenMap": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/ModelThenMap/allOf/0/properties/data"
+      ]
+    },
+    "type/openapi/components/schemas/ModelThenUnion": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/ModelThenUnion/allOf/0/properties/data"
+      ]
+    },
+    "type/openapi/components/schemas/Owner": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Owner/properties/name",
+        "property/openapi/components/schemas/Owner/properties/address"
+      ]
+    },
+    "type/openapi/components/schemas/OwnerThenCopy": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/OwnerThenCopy/allOf/0/properties/owner"
+      ]
+    },
+    "type/openapi/components/schemas/Pet": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Pet/properties/kind"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Pet/properties/kind"
+      ],
+      "discriminator": {
+        "mapping": {
+          "Dog": "type/openapi/components/schemas/Dog",
+          "Pet": "type/openapi/components/schemas/Pet"
+        },
+        "locator": "property",
+        "wireKey": "kind"
+      },
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Pet",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/Recording": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Recording/properties/url"
+      ]
+    },
+    "type/openapi/components/schemas/RefFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/RefFirst/allOf/0/properties/data"
+      ]
+    },
+    "type/openapi/components/schemas/RefIntoBranch": {
+      "flattenedProperties": [
+        "property/composed/components/schemas/RefIntoBranch/allOf/properties/data"
+      ]
+    },
+    "type/openapi/components/schemas/SharedFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/SharedFirst/allOf/1/properties/data"
+      ]
+    },
+    "type/openapi/components/schemas/SharedLast": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/SharedLast/allOf/0/properties/data"
+      ]
+    },
+    "type/openapi/components/schemas/SubtypeAndBase": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/SubtypeAndBase/allOf/0/properties/pet"
+      ]
+    },
+    "type/openapi/components/schemas/TitledAndModel": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/TitledAndModel/allOf/0/properties/data"
+      ]
+    },
+    "type/openapi/components/schemas/TopAliasFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/TopAliasFirst/allOf/0/properties/data"
+      ]
+    },
+    "type/openapi/components/schemas/TopAliasLast": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/TopAliasLast/allOf/0/properties/data"
+      ]
+    },
+    "type/openapi/components/schemas/TuplesOfModels": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/TuplesOfModels/allOf/0/properties/data"
+      ]
+    },
+    "type/openapi/components/schemas/TwoComponents": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/TwoComponents/allOf/0/properties/data"
+      ]
+    },
+    "type/openapi/components/schemas/TwoCopies": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/TwoCopies/allOf/0/properties/owner"
+      ]
+    },
+    "type/openapi/components/schemas/TwoInline": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/TwoInline/allOf/0/properties/data"
+      ]
+    },
+    "type/openapi/components/schemas/UnionThenModel": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/UnionThenModel/allOf/0/properties/data"
+      ]
+    },
+    "type/primitive/any": {},
+    "type/primitive/bool": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

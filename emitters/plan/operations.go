@@ -9,12 +9,12 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// OpPlan holds what the plan derives of one operation
+// Operation holds what the plan derives of one operation
 // (docs/emitters/plan/operations.md). It holds the fields built so far: each
 // other field of that document lands with the change deriving it (GitHub
 // #2136), so a field missing here is one not built, never an operation's lack
 // of it.
-type OpPlan struct {
+type Operation struct {
 	// Inferred maps each field a heuristic of the plan decided, by its path,
 	// "Effects" so far, to the operation's provenance marked with that
 	// heuristic; the SDK and the docs say the field was inferred.
@@ -47,7 +47,7 @@ type AuthOption struct {
 // far, the effects of each method [methodRegistry] holds, the groups the tier
 // scans have read, and the policy the walk plans under.
 type operationWalk struct {
-	plans         map[ir.OperationID]OpPlan
+	plans         map[ir.OperationID]Operation
 	methodEffects map[string]Effects
 	steps         int
 	policy        Policy
@@ -55,9 +55,9 @@ type operationWalk struct {
 
 // operationPlans returns the plan of every operation [ir.ForEachOperationAt]
 // reaches in doc under policy, or nil where it reaches none. A walk the bounds
-// cut leaves out what it did not reach, which pass.Validate reports as
+// cut leaves out what it did not reach, which passes.Validate reports as
 // ir/walk-truncated, so the plan reports nothing of its own.
-func operationPlans(doc *ir.Document, policy Policy) map[ir.OperationID]OpPlan {
+func operationPlans(doc *ir.Document, policy Policy) map[ir.OperationID]Operation {
 	walk := operationWalk{methodEffects: methodRegistry(), policy: policy}
 	ir.ForEachOperationAt(doc, walk.plan)
 	return walk.plans
@@ -70,7 +70,7 @@ func (w *operationWalk) plan(operation ir.Operation, place ir.OperationContext) 
 	if _, seen := w.plans[operation.ID]; seen {
 		return
 	}
-	operationPlan := OpPlan{
+	operationPlan := Operation{
 		Stability: w.stability(operation, place.Groups),
 		Auth:      authOptions(operation, place.Service),
 	}
@@ -82,7 +82,7 @@ func (w *operationWalk) plan(operation ir.Operation, place ir.OperationContext) 
 		operationPlan.Inferred = map[string]ir.Provenance{effectsPath: marked}
 	}
 	if w.plans == nil {
-		w.plans = map[ir.OperationID]OpPlan{}
+		w.plans = map[ir.OperationID]Operation{}
 	}
 	w.plans[operation.ID] = operationPlan
 }

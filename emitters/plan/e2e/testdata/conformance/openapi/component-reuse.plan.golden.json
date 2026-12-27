@@ -1,0 +1,93 @@
+{
+  "operations": {
+    "operation/openapi/paths/~1gadgets/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/components/pathItems/Listing/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1orders/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1orders/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1orders/post/callbacks/onShipped/{$request.body#~1callbackUrl}/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/components/callbacks/Shipped/{$request.body#~1callbackUrl}/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1widgets/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/components/pathItems/Listing/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    }
+  },
+  "types": {
+    "type/anonymous/components/headers/RateUnit/schema": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/headers/RateUnit/schema",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/anonymous/components/parameters/Sort/schema": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/parameters/Sort/schema",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/anonymous/components/requestBodies/OrderBody/content/application~1json/schema": {
+      "flattenedProperties": [
+        "property/openapi/components/requestBodies/OrderBody/content/application~1json/schema/properties/sku"
+      ]
+    },
+    "type/anonymous/components/responses/Failure/content/application~1json/schema": {
+      "flattenedProperties": [
+        "property/openapi/components/responses/Failure/content/application~1json/schema/properties/message"
+      ]
+    },
+    "type/anonymous/components/responses/Listed/content/application~1json/schema": {
+      "flattenedProperties": [
+        "property/openapi/components/responses/Listed/content/application~1json/schema/properties/items"
+      ]
+    },
+    "type/anonymous/components/responses/Listed/content/application~1json/schema/properties/items": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

@@ -263,7 +263,7 @@ func TestRun_BadCompilerOptionIsRefused(t *testing.T) {
 	tests := []struct {
 		name, arg, wantErr string
 	}{
-		{"malformed pair", "grouping", "want key=value"},
+		{"malformed pair", "grouping", "expected key=value"},
 		{"unknown name", "gruoping=tags", `unknown option "gruoping"`},
 		{"unusable value", "grouping=alphabetical", `want "tags", "path-prefix" or "extension"`},
 		// A fourth class: the pair is well-formed and the name is known, and
@@ -350,7 +350,7 @@ func TestRun_PrettyRestoresIndentedFile(t *testing.T) {
 		"--pretty must write the bytes stdout gets")
 }
 
-// TestRun_StdoutIsTheGoldenEncoding pins output.Indented's claim against an
+// TestRun_StdoutIsTheGoldenEncoding pins irwrite.Indented's claim against an
 // encoder it does not share: what compile prints is byte for byte what
 // irtest.WriteGolden writes for the same document, indentation and trailing
 // newline included, once the irVersion line a golden leaves out is taken from
@@ -404,31 +404,6 @@ func TestRun_CompactOutputKeepsDocumentOrder(t *testing.T) {
 	// a reordering, so confirm the emitted key order is not the declared one.
 	assert.Less(t, bytes.Index(compact, []byte("Alpha")), bytes.Index(compact, []byte("Zeta")),
 		"schemas must be emitted in sorted-key order, not declaration order")
-}
-
-// TestSpecOptions_DisabledPasses pins that --skip-validate adds validate to
-// whatever --disable-pass named, and that names reach the engine as typed.
-func TestSpecOptions_DisabledPasses(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name string
-		opts specOptions
-		want []string
-	}{
-		{"neither flag", specOptions{}, nil},
-		{"--skip-validate", specOptions{skipValidate: true}, []string{"validate"}},
-		{"--disable-pass validate", specOptions{disable: passFlag{"validate"}}, []string{"validate"}},
-		{"both", specOptions{skipValidate: true, disable: passFlag{"validate"}},
-			[]string{"validate", "validate"}},
-		{"another name with --skip-validate", specOptions{skipValidate: true, disable: passFlag{"Nope"}},
-			[]string{"Nope", "validate"}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			assert.Empty(t, cmp.Diff(tt.want, tt.opts.disabledPasses()))
-		})
-	}
 }
 
 // findingCompiler lowers every spec to a bare document with a finding.

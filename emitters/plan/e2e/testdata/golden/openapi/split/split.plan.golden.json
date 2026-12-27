@@ -1,0 +1,101 @@
+{
+  "operations": {
+    "operation/openapi/paths/~1pets/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1pets/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1pets/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1pets/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1pets~1{petId}/get": {
+      "inferred": {
+        "Effects": {
+          "source": 2,
+          "pointer": "/paths/~1pets~1{petId}/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    }
+  },
+  "types": {
+    "type/anonymous/paths/~1pets/get/responses/200/content/application~1json/schema": {},
+    "type/anonymous@schemas~1pet.yaml/components/schemas/Pet/properties/status": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 3,
+          "pointer": "/components/schemas/Pet/properties/status",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/NewPet": {
+      "flattenedProperties": [
+        "property/openapi@schemas~1pet.yaml/components/schemas/Pet/properties/id",
+        "property/openapi@schemas~1pet.yaml/components/schemas/Pet/properties/name",
+        "property/openapi@schemas~1pet.yaml/components/schemas/Pet/properties/tag",
+        "property/openapi@schemas~1pet.yaml/components/schemas/Pet/properties/status"
+      ],
+      "requiredProperties": [
+        "property/openapi@schemas~1pet.yaml/components/schemas/Pet/properties/id",
+        "property/openapi@schemas~1pet.yaml/components/schemas/Pet/properties/name"
+      ]
+    },
+    "type/openapi@common.yaml/components/schemas/Error": {
+      "flattenedProperties": [
+        "property/openapi@common.yaml/components/schemas/Error/properties/code",
+        "property/openapi@common.yaml/components/schemas/Error/properties/message"
+      ],
+      "requiredProperties": [
+        "property/openapi@common.yaml/components/schemas/Error/properties/code",
+        "property/openapi@common.yaml/components/schemas/Error/properties/message"
+      ]
+    },
+    "type/openapi@schemas~1pet.yaml/components/schemas/Pet": {
+      "flattenedProperties": [
+        "property/openapi@schemas~1pet.yaml/components/schemas/Pet/properties/id",
+        "property/openapi@schemas~1pet.yaml/components/schemas/Pet/properties/name",
+        "property/openapi@schemas~1pet.yaml/components/schemas/Pet/properties/tag",
+        "property/openapi@schemas~1pet.yaml/components/schemas/Pet/properties/status"
+      ],
+      "requiredProperties": [
+        "property/openapi@schemas~1pet.yaml/components/schemas/Pet/properties/id",
+        "property/openapi@schemas~1pet.yaml/components/schemas/Pet/properties/name"
+      ]
+    },
+    "type/openapi@schemas~1pet.yaml/components/schemas/Tag": {
+      "flattenedProperties": [
+        "property/openapi@schemas~1pet.yaml/components/schemas/Tag/properties/label"
+      ]
+    },
+    "type/primitive/int32": {},
+    "type/primitive/int64": {},
+    "type/primitive/string": {},
+    "type/primitive/uuid": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

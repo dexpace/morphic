@@ -1,0 +1,114 @@
+{
+  "operations": {
+    "operation/openapi/paths/~1keys/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1keys/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    }
+  },
+  "types": {
+    "type/anonymous/components/schemas/Bag/additionalProperties": {
+      "scalar": {
+        "root": "type/primitive/string"
+      },
+      "sensitive": true
+    },
+    "type/anonymous/components/schemas/Either/oneOf/0": {
+      "scalar": {
+        "root": "type/primitive/string"
+      },
+      "sensitive": true
+    },
+    "type/anonymous/components/schemas/Login/properties/ownsNode": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Login/properties/ownsNode",
+          "inferred": "open-enums"
+        }
+      },
+      "sensitive": true,
+      "allowUnknown": true
+    },
+    "type/anonymous/components/schemas/Tokens/items": {
+      "scalar": {
+        "root": "type/primitive/string"
+      },
+      "sensitive": true
+    },
+    "type/anonymous/paths/~1keys/post/parameters/3/schema": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/paths/~1keys/post/parameters/3/schema",
+          "inferred": "open-enums"
+        }
+      },
+      "sensitive": true,
+      "allowUnknown": true
+    },
+    "type/anonymous/paths/~1keys/post/requestBody/content/application~1json/schema": {
+      "scalar": {
+        "root": "type/primitive/string"
+      },
+      "sensitive": true
+    },
+    "type/openapi/components/schemas/Bag": {},
+    "type/openapi/components/schemas/Credential": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Credential/properties/user"
+      ],
+      "sensitive": true
+    },
+    "type/openapi/components/schemas/Either": {
+      "union": "one_of",
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Either",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/Login": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Login/properties/inline",
+        "property/openapi/components/schemas/Login/properties/beside",
+        "property/openapi/components/schemas/Login/properties/ownsNode",
+        "property/openapi/components/schemas/Login/properties/stated",
+        "property/openapi/components/schemas/Login/properties/misread",
+        "property/openapi/components/schemas/Login/properties/plain"
+      ],
+      "redacted": [
+        "property/openapi/components/schemas/Login/properties/inline",
+        "property/openapi/components/schemas/Login/properties/beside",
+        "property/openapi/components/schemas/Login/properties/ownsNode"
+      ]
+    },
+    "type/openapi/components/schemas/Plain": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
+    "type/openapi/components/schemas/Tok": {
+      "scalar": {
+        "root": "type/primitive/string"
+      },
+      "sensitive": true
+    },
+    "type/openapi/components/schemas/Tokens": {},
+    "type/primitive/integer": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

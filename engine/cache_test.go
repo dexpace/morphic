@@ -31,8 +31,8 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/engine"
-	"github.com/dexpace/morphic/engine/artifacts"
 	"github.com/dexpace/morphic/engine/cache"
+	"github.com/dexpace/morphic/engine/filesync"
 	"github.com/dexpace/morphic/engine/project"
 	"github.com/dexpace/morphic/engine/triage"
 	"github.com/dexpace/morphic/internal/decls"
@@ -158,10 +158,10 @@ func cachedEngine(t *testing.T, store engine.Cache, build string, opts ...engine
 var sameRun = cmp.Options{
 	cmpopts.IgnoreFields(engine.Result{}, "CacheErr"),
 	cmpopts.EquateEmpty(),
-	// A write plan is opaque data (artifacts.WritePlan): compared as what it
-	// holds, every field of every engine/artifacts type it reaches.
+	// A write plan is opaque data (filesync.Changeset): compared as what it
+	// holds, every field of every engine/filesync type it reaches.
 	cmp.Exporter(func(held reflect.Type) bool {
-		return held.PkgPath() == "github.com/dexpace/morphic/engine/artifacts"
+		return held.PkgPath() == "github.com/dexpace/morphic/engine/filesync"
 	}),
 	cmp.Transformer("encoded", func(doc *ir.Document) string {
 		data, err := json.Marshal(doc)
@@ -201,11 +201,11 @@ func TestAssertSameRun_SeesEachField(t *testing.T) {
 		"UnusedRules": func(result *engine.Result) {
 			result.UnusedRules = []triage.Rule{{Code: "c", Severity: ir.SeverityInfo, Reason: "r"}}
 		},
-		"Generations": func(result *engine.Result) {
-			result.Generations = []emitters.Generation{{Target: "a"}}
+		"TargetOutputs": func(result *engine.Result) {
+			result.TargetOutputs = []emitters.TargetOutput{{Target: "a"}}
 		},
-		"WritePlans": func(result *engine.Result) {
-			result.WritePlans = []artifacts.WritePlan{{}}
+		"Changesets": func(result *engine.Result) {
+			result.Changesets = []filesync.Changeset{{}}
 		},
 	}
 	for field, change := range rows {
@@ -255,7 +255,7 @@ func TestWithCache_SecondRunSkipsEveryStage(t *testing.T) {
 }
 
 // TestWithCache_EachEntryPointReadsTheCache runs each way into the pipeline
-// twice, since each composes its own reader.
+// twice, since each composes its own docloader.
 func TestWithCache_EachEntryPointReadsTheCache(t *testing.T) {
 	t.Parallel()
 	src := compilers.Source{Path: "spec.yaml", Data: []byte(testspec.Tiny)}
@@ -265,10 +265,10 @@ func TestWithCache_EachEntryPointReadsTheCache(t *testing.T) {
 			return compileEngine.Run(ctx, onDisk, engine.RunOptions{})
 		},
 		"RunSpec": func(compileEngine *engine.Engine, ctx context.Context) (*engine.Result, error) {
-			return compileEngine.RunSpec(ctx, src, engine.RunOptions{})
+			return compileEngine.RunOverlay(ctx, src, engine.RunOptions{})
 		},
 		"RunSources": func(compileEngine *engine.Engine, ctx context.Context) (*engine.Result, error) {
-			return compileEngine.RunSources(ctx, []compilers.Source{src}, engine.RunOptions{})
+			return compileEngine.RunMemorySources(ctx, []compilers.Source{src}, engine.RunOptions{})
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -305,7 +305,7 @@ func TestWithCache_RunDocumentTakesNoPart(t *testing.T) {
 // cache that never hit would pass every row.
 func TestWithCache_AChangedInputMisses(t *testing.T) {
 	t.Parallel()
-	base := engine.RunOptions{CompilerOptions: map[string]string{"grouping": "tags"}}
+	base := engine.RunOptions{TextCompilerOptions: map[string]string{"grouping": "tags"}}
 	tiny := writeSpec(t, testspec.Tiny)
 	for _, tc := range []struct {
 		name  string
@@ -316,15 +316,15 @@ func TestWithCache_AChangedInputMisses(t *testing.T) {
 	}{
 		{name: "nothing changed", spec: tiny, opts: base, built: "b1", hits: true},
 		{name: "another threshold, which only the verdict reads", spec: tiny, opts: engine.RunOptions{
-			CompilerOptions: base.CompilerOptions, FailOn: engine.FailOnNone,
+			TextCompilerOptions: base.TextCompilerOptions, FailOn: engine.FailOnNone,
 		}, built: "b1", hits: true},
 		{name: "the spec's path", spec: writeNamed(t, "elsewhere.yaml", testspec.Tiny), opts: base, built: "b1"},
 		{name: "a setting's value", spec: tiny, opts: engine.RunOptions{
-			CompilerOptions: map[string]string{"grouping": "path-prefix"},
+			TextCompilerOptions: map[string]string{"grouping": "path-prefix"},
 		}, built: "b1"},
 		{name: "a setting removed", spec: tiny, opts: engine.RunOptions{}, built: "b1"},
 		{name: "a pass turned off", spec: tiny, opts: engine.RunOptions{
-			CompilerOptions: base.CompilerOptions, DisablePasses: []string{engine.ValidatePass},
+			TextCompilerOptions: base.TextCompilerOptions, DisablePasses: []string{engine.ValidatePass},
 		}, built: "b1"},
 		{name: "the build", spec: tiny, opts: base, built: "b2"},
 	} {
@@ -398,7 +398,7 @@ func TestWithCache_TheSpecsLocationIsAnInput(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Dir(shared), 0o755))
 	require.NoError(t, os.WriteFile(shared, []byte(otherDoc("name")), 0o644))
 	spec := strings.ReplaceAll(refSpec, "other.yaml#", shared+"#")
-	opts := engine.RunOptions{CompilerOptions: map[string]string{"allow-external-refs": "true"}}
+	opts := engine.RunOptions{TextCompilerOptions: map[string]string{"allow-external-refs": "true"}}
 
 	store := newMemoryCache()
 	eng, counter := cachedEngine(t, store, "b1")
@@ -493,7 +493,7 @@ func TestWithCache_ADirectoryARunLocatesIsAnInput(t *testing.T) {
 	spec := filepath.Join(dir, "api.yaml")
 	require.NoError(t, os.WriteFile(spec, []byte(strings.ReplaceAll(refSpec, "other.yaml",
 		filepath.Join(link, "other.yaml"))), 0o644))
-	opts := engine.RunOptions{CompilerOptions: map[string]string{"allow-external-refs": "true"}}
+	opts := engine.RunOptions{TextCompilerOptions: map[string]string{"allow-external-refs": "true"}}
 
 	_, err = eng.Run(t.Context(), spec, opts)
 	require.NoError(t, err)
@@ -554,7 +554,7 @@ func TestWithCache_ARemoteDocumentIsFetchedAgain(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	spec := writeSpec(t, strings.ReplaceAll(refSpec, "other.yaml#", server.URL+"/other.yaml#"))
-	opts := engine.RunOptions{CompilerOptions: map[string]string{"allow-external-refs": "true"}}
+	opts := engine.RunOptions{TextCompilerOptions: map[string]string{"allow-external-refs": "true"}}
 	store := newMemoryCache()
 	eng, counter := cachedEngine(t, store, "b1")
 
@@ -586,7 +586,7 @@ func TestWithCache_EachRunRereadsThroughItsOwnReader(t *testing.T) {
 	_, err := eng.Run(t.Context(), spec, engine.RunOptions{})
 	require.NoError(t, err)
 
-	res, err := eng.RunSources(t.Context(), []compilers.Source{{Path: spec, Data: []byte(refSpec)}}, engine.RunOptions{})
+	res, err := eng.RunMemorySources(t.Context(), []compilers.Source{{Path: spec, Data: []byte(refSpec)}}, engine.RunOptions{})
 	require.NoError(t, err)
 	assert.EqualValues(t, 2, counter.compiles.Load())
 	assert.True(t, res.Failed, "the document it does not hold is unresolved, whatever an earlier run read")
@@ -604,7 +604,7 @@ func TestWithCache_AnOverlayIsADocumentARunReads(t *testing.T) {
 	}
 	spec := writeSpec(t, testspec.Tiny)
 	file := writeNamed(t, "overlay.yaml", overlay("first"))
-	opts := engine.RunOptions{CompilerOptions: map[string]string{"overlay": file}}
+	opts := engine.RunOptions{TextCompilerOptions: map[string]string{"overlay": file}}
 
 	first, err := eng.Run(t.Context(), spec, opts)
 	require.NoError(t, err)
@@ -663,7 +663,7 @@ func TestWithCache_FormatOptionsTakeNoPart(t *testing.T) {
 	store := newMemoryCache()
 	eng, counter := cachedEngine(t, store, "b1")
 	spec := writeSpec(t, testspec.Tiny)
-	opts := engine.RunOptions{FormatOptions: openapi.Options{Grouping: openapi.GroupByPathPrefix}}
+	opts := engine.RunOptions{TypedCompilerOptions: openapi.Options{Grouping: openapi.GroupByPathPrefix}}
 	for range 2 {
 		_, err := eng.Run(t.Context(), spec, opts)
 		require.NoError(t, err)
@@ -867,15 +867,15 @@ func declaredFields(t *testing.T, name string) []string {
 func TestWithCache_EveryRunOptionIsAnswered(t *testing.T) {
 	t.Parallel()
 	answered := map[string]string{
-		"CompilerOptions":    "in the key: TestWithCache_AChangedInputMisses",
-		"DisablePasses":      "in the key, as the passes left on: TestWithCache_APassTurnedOffDoesNotSeeItsDiagnostics",
-		"FailOn":             "judged afresh on a hit: TestWithCache_AHitIsJudgedAtTheRunsOwnThreshold",
-		"FormatOptions":      "keeps its run out: TestWithCache_FormatOptionsTakeNoPart",
-		"Project":            "generation follows the cache: TestRun_AnswersFromTheCacheAndStillGenerates",
-		"ProjectDiagnostics": "generation follows the cache: TestRun_AnswersFromTheCacheAndStillGenerates",
-		"Targets":            "generation follows the cache: TestRun_AnswersFromTheCacheAndStillGenerates",
-		"Triage":             "rated afresh on a hit: TestWithCache_AHitIsRatedByTheRunsOwnRules",
-		"Verify":             "keeps its run out: TestWithCache_AVerifiedRunRunsItsStages",
+		"TextCompilerOptions":  "in the key: TestWithCache_AChangedInputMisses",
+		"DisablePasses":        "in the key, as the passes left on: TestWithCache_APassTurnedOffDoesNotSeeItsDiagnostics",
+		"FailOn":               "judged afresh on a hit: TestWithCache_AHitIsJudgedAtTheRunsOwnThreshold",
+		"TypedCompilerOptions": "keeps its run out: TestWithCache_FormatOptionsTakeNoPart",
+		"Project":              "generation follows the cache: TestRun_AnswersFromTheCacheAndStillGenerates",
+		"ProjectDiagnostics":   "generation follows the cache: TestRun_AnswersFromTheCacheAndStillGenerates",
+		"Targets":              "generation follows the cache: TestRun_AnswersFromTheCacheAndStillGenerates",
+		"Triage":               "rated afresh on a hit: TestWithCache_AHitIsRatedByTheRunsOwnRules",
+		"Verify":               "keeps its run out: TestWithCache_AVerifiedRunRunsItsStages",
 	}
 	assert.Empty(t, cmp.Diff(slices.Sorted(maps.Keys(answered)), declaredFields(t, "RunOptions")),
 		"say how a cached run treats each field (-answered +declared)")
@@ -999,7 +999,7 @@ func TestWithCache_AnEntryThatWillNotEncodeIsNotKept(t *testing.T) {
 			store := newMemoryCache()
 			eng, err := engine.New(engine.WithCompilers(tc.compiler), engine.WithCache(store, "b1"), engine.WithPasses())
 			require.NoError(t, err)
-			res, err := eng.RunSources(t.Context(), []compilers.Source{spec, beyondUTF8}, engine.RunOptions{})
+			res, err := eng.RunMemorySources(t.Context(), []compilers.Source{spec, beyondUTF8}, engine.RunOptions{})
 			require.NoError(t, err)
 			require.NotNil(t, res.Document)
 			require.ErrorContains(t, res.CacheErr, tc.want)
@@ -1142,7 +1142,7 @@ func TestRun_AnswersFromTheCacheAndStillGenerates(t *testing.T) {
 	runner, counter := cachedEngine(t, newMemoryCache(), "b1", engine.WithEmitters(recorded.fake("a").Emitter()))
 	spec := writeSpec(t, testspec.Tiny)
 	options := engine.RunOptions{
-		Project: projectOf(t, "a"), ProjectDiagnostics: []ir.Diagnostic{behind(project.CodeProjectBehind)},
+		Project: projectOf(t, "a"), ProjectDiagnostics: []ir.Diagnostic{behind(project.CodeConfigOutdated)},
 		Targets: []emitters.TargetKey{"a"},
 	}
 
@@ -1153,7 +1153,7 @@ func TestRun_AnswersFromTheCacheAndStillGenerates(t *testing.T) {
 	assert.EqualValues(t, 1, counter.compiles.Load(), "the second run is answered from the cache")
 	assert.Equal(t, []emitters.TargetKey{"a", "a"}, recorded.keys, "and still generates")
 	assertSameRun(t, compiled, cached)
-	require.Len(t, cached.Generations, 1)
-	assert.NotContains(t, cached.Document.Diagnostics, behind(project.CodeProjectBehind),
+	require.Len(t, cached.TargetOutputs, 1)
+	assert.NotContains(t, cached.Document.Diagnostics, behind(project.CodeConfigOutdated),
 		"the document the cache keeps holds no finding a run adds after the compile")
 }

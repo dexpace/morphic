@@ -16,27 +16,27 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-func TestCheckUpgradeReport_AdmitsOnlyTheUpgradeReports(t *testing.T) {
+func TestValidateUpgradeReport_AdmitsOnlyTheUpgradeReports(t *testing.T) {
 	t.Parallel()
 	behind := func(code string) ir.Diagnostic {
 		return ir.NewDiagnostic(ir.SeverityInfo, code, "moved", ir.Provenance{Source: ir.NoSource})
 	}
-	emptyRelated := behind(project.CodeProjectBehind)
+	emptyRelated := behind(project.CodeConfigOutdated)
 	emptyRelated.Related = make([]ir.Related, 0, 2)
-	require.NoError(t, project.CheckUpgradeReport(nil))
-	require.NoError(t, project.CheckUpgradeReport([]ir.Diagnostic{
-		behind(project.CodeProjectBehind), behind(plan.CodePolicyBehind), emptyRelated,
+	require.NoError(t, project.ValidateUpgradeReport(nil))
+	require.NoError(t, project.ValidateUpgradeReport([]ir.Diagnostic{
+		behind(project.CodeConfigOutdated), behind(plan.CodePolicyOutdated), emptyRelated,
 	}))
 
-	warning := behind(plan.CodePolicyBehind)
+	warning := behind(plan.CodePolicyOutdated)
 	warning.Severity = ir.SeverityWarning
-	sourced := behind(project.CodeProjectBehind)
+	sourced := behind(project.CodeConfigOutdated)
 	sourced.Provenance.Source = 0
-	namedNode := behind(project.CodeProjectBehind)
+	namedNode := behind(project.CodeConfigOutdated)
 	namedNode.Provenance.Node = "operation/listPets"
-	longNode := behind(plan.CodePolicyBehind)
+	longNode := behind(plan.CodePolicyOutdated)
 	longNode.Provenance.Node = strings.Repeat("x", 100) + "/tail"
-	withRelated := behind(plan.CodePolicyBehind)
+	withRelated := behind(plan.CodePolicyOutdated)
 	withRelated.Related = []ir.Related{
 		{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Source: ir.NoSource, Node: "operation/listPets"}},
 	}
@@ -55,7 +55,7 @@ func TestCheckUpgradeReport_AdmitsOnlyTheUpgradeReports(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			err := project.CheckUpgradeReport([]ir.Diagnostic{behind(project.CodeProjectBehind), tc.finding})
+			err := project.ValidateUpgradeReport([]ir.Diagnostic{behind(project.CodeConfigOutdated), tc.finding})
 			require.ErrorContains(t, err, "project: upgrade report: finding 1 ")
 			assert.ErrorContains(t, err, tc.contains)
 		})

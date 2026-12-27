@@ -13,7 +13,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/engine"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -106,7 +106,7 @@ func TestEngine_RunReadsASpecPastTheBudgetAsTheCompilerRefusesIt(t *testing.T) {
 		strings.Repeat("p", 4096)+"\n")
 
 	res, err := eng.Run(t.Context(), spec, engine.RunOptions{
-		CompilerOptions: map[string]string{"max-source-bytes": "1000"},
+		TextCompilerOptions: map[string]string{"max-source-bytes": "1000"},
 	})
 
 	require.NoError(t, err)
@@ -130,7 +130,7 @@ func TestEngine_RunRefusesASpecThatIsNoRegularFile(t *testing.T) {
 
 	res, err := eng.Run(t.Context(), dir, engine.RunOptions{})
 
-	require.ErrorIs(t, err, reader.ErrNotRegular)
+	require.ErrorIs(t, err, docloader.ErrNotRegular)
 	assert.Contains(t, err.Error(), "engine: read spec")
 	assert.Nil(t, res)
 }
@@ -150,7 +150,7 @@ func TestEngine_RunAsksTheLimitBeforeReading(t *testing.T) {
 }
 
 // TestEngine_RunReadsANamedOverlayInTheCompile pins the overlay's read through
-// the engine: named by a setting, read by the compile through reader.Disk,
+// the engine: named by a setting, read by the compile through docloader.Default,
 // held to the budget a source is, and refused past it with a diagnostic
 // naming the overlay, while one that is no regular file is a Go error, as an
 // unreadable spec is.
@@ -164,7 +164,7 @@ func TestEngine_RunReadsANamedOverlayInTheCompile(t *testing.T) {
 
 	t.Run("applied", func(t *testing.T) {
 		t.Parallel()
-		res, err := eng.Run(t.Context(), spec, engine.RunOptions{CompilerOptions: map[string]string{"overlay": overlay}})
+		res, err := eng.Run(t.Context(), spec, engine.RunOptions{TextCompilerOptions: map[string]string{"overlay": overlay}})
 
 		require.NoError(t, err)
 		require.NotNil(t, res.Document, "%+v", res.Diagnostics)
@@ -174,7 +174,7 @@ func TestEngine_RunReadsANamedOverlayInTheCompile(t *testing.T) {
 	})
 	t.Run("past the budget", func(t *testing.T) {
 		t.Parallel()
-		res, err := eng.Run(t.Context(), spec, engine.RunOptions{CompilerOptions: map[string]string{
+		res, err := eng.Run(t.Context(), spec, engine.RunOptions{TextCompilerOptions: map[string]string{
 			"overlay": overlay, "max-source-bytes": "80",
 		}})
 
@@ -187,11 +187,11 @@ func TestEngine_RunReadsANamedOverlayInTheCompile(t *testing.T) {
 	})
 	t.Run("no regular file", func(t *testing.T) {
 		t.Parallel()
-		res, err := eng.Run(t.Context(), spec, engine.RunOptions{CompilerOptions: map[string]string{
+		res, err := eng.Run(t.Context(), spec, engine.RunOptions{TextCompilerOptions: map[string]string{
 			"overlay": t.TempDir(),
 		}})
 
-		require.ErrorIs(t, err, reader.ErrNotRegular)
+		require.ErrorIs(t, err, docloader.ErrNotRegular)
 		assert.Contains(t, err.Error(), "openapi: read overlay")
 		assert.Nil(t, res)
 	})

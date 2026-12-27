@@ -219,7 +219,7 @@ cases:
 # output to stderr as it comes, so a run stopped short has said how far it got,
 # and hands it on to be judged.
 interrupted:
-	@out="$$({ $(GO) test ./engine/artifacts -run 'TestInterrupted_' -full -count=1 -timeout 15m -v 2>&1 || \
+	@out="$$({ $(GO) test ./engine/filesync -run 'TestInterrupted_' -full -count=1 -timeout 15m -v 2>&1 || \
 		echo "interrupted: go test failed"; } | tee -a /dev/stderr)"; \
 	if printf '%s\n' "$$out" | grep -q '^interrupted: '; then exit 1; fi; \
 	for held in TestInterrupted_EveryCutPointRecovers TestInterrupted_EveryCutPointRecoversOnTheDisk TestInterrupted_EveryRandomHistoryRecovers; do \

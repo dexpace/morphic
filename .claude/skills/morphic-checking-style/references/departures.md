@@ -270,7 +270,7 @@ the rule here rather than reading it across.
 ## Hold a new line to a rule the tree still breaks
 `rules-the-tree-still-breaks`
 
-- **Rule.** Rule 10.6 bars the `http.DefaultClient` `engine/reader/disk.go` falls back to (#1036),
+- **Rule.** Rule 10.6 bars the `http.DefaultClient` `engine/docloader/disk.go` falls back to (#1036),
   6.15 `cmp.Diff` failures printing no direction key (#1206), 6.24 test doubles with no behaviour
   prefix (#1279), and 5.28 enums with an unexplained ordinary zero (#2378,
   `references/departures.md#enum-zero-states-its-meaning`). New lines are held to each rule, since
@@ -279,7 +279,7 @@ the rule here rather than reading it across.
 - **Why.** The list is what someone met and filed, not every rule the tree breaks: rules 6.15 and
   6.24 went unlisted until reviews raised them (#1192, #1208). The fallback waits on a time bound
   for a network read (#1036, #1173).
-- **Probe.** `git grep -n 'http.DefaultClient' -- 'engine/reader/*.go' ':!*_test.go'`, and the
+- **Probe.** `git grep -n 'http.DefaultClient' -- 'engine/docloader/*.go' ':!*_test.go'`, and the
   commands in #1206, #1279 and #2378. `gh issue list --state open --limit 1000 --search styleguide`
   lists what else is filed.
 

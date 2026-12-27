@@ -17,7 +17,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -42,7 +42,7 @@ func compileFilesAt(t *testing.T, dir string, allow bool, maxDocs int) (*ir.Docu
 	path := filepath.Join(dir, "spec.yaml")
 	data := readFileText(t, path)
 	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: []byte(data)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: allow, Limits: openapi.Limits{MaxExternalDocuments: maxDocs}}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: allow, Limits: openapi.Limits{MaxExternalDocuments: maxDocs}}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 	return doc, diags

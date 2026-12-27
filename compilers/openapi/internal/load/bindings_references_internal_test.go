@@ -17,7 +17,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -129,7 +129,7 @@ components:
     Missing: {description: the source has one by this name}
 `)}
 
-		_, diags, err := Load(t.Context(), 0, src, Options{Reader: reader.Disk{}})
+		_, diags, err := Load(t.Context(), 0, src, Options{Reader: docloader.Default{}})
 		require.NoError(t, err)
 
 		require.Len(t, diags, 1, "%+v", diags)
@@ -199,7 +199,7 @@ func TestResolve_AMappingChainReadsADefinitionWhereItIsWritten(t *testing.T) {
 		src := openapitest.ComponentSpec(pet+"    Holder: "+tc.holder+"\n") +
 			"x-lib:\n  S: {$defs: {X: " + tc.x + "}, $ref: '#/components/schemas/Holder/properties/p'}\n"
 		doc, diags, err := Load(t.Context(), 0, compilers.Source{Path: filepath.Join(dir, "root.yaml"), Data: []byte(src)},
-			Options{Reader: reader.Disk{}})
+			Options{Reader: docloader.Default{}})
 		require.NoError(t, err, name)
 		require.NotNil(t, doc, name)
 

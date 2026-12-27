@@ -13,18 +13,18 @@ type Encoding struct {
 	WireType ir.PrimitiveKind
 }
 
-// Found says how Lookup found its row. The zero Found is none, which a miss
-// returns.
-type Found uint8
+// MatchKind says how Lookup found its row. The zero MatchKind is none, which a
+// miss returns.
+type MatchKind uint8
 
 const (
-	// Exact is the key's own row.
-	Exact Found = iota + 1
-	// TravelsAs is the default row of the primitive the value travels as, where
-	// that is not the key's primitive.
-	TravelsAs
-	// Primitive is the key primitive's own default row.
-	Primitive
+	// MatchExact is the key's own row.
+	MatchExact MatchKind = iota + 1
+	// MatchWireType is the default row of the primitive the value travels as,
+	// where that is not the key's primitive.
+	MatchWireType
+	// MatchPrimitiveDefault is the key primitive's own default row.
+	MatchPrimitiveDefault
 )
 
 // Key returns the key a value of primitive is typed by under encoding: a
@@ -46,12 +46,12 @@ func Key(primitive ir.PrimitiveKind, encoding Encoding) PrimitiveKey {
 // then the default row of the primitive the value travels as, which is the
 // encoding's WireType where set, else string for a string-spelled key
 // primitive under a named encoding, else the key's primitive. It reports false
-// only where neither probe finds a row, with the zero Row and Found. It
+// only where neither probe finds a row, with the zero Row and MatchKind. It
 // validates no kind: one ir does not declare finds what the table holds.
-func Lookup(table Table, primitive ir.PrimitiveKind, encoding Encoding) (Row, Found, bool) {
+func Lookup(table Table, primitive ir.PrimitiveKind, encoding Encoding) (Row, MatchKind, bool) {
 	key := Key(primitive, encoding)
 	if row, ok := table.Primitives[key.Primitive][key.Encoding]; ok {
-		return copyRow(row), Exact, true
+		return copyRow(row), MatchExact, true
 	}
 	travelsAs := travelsAsPrimitive(key.Primitive, encoding)
 	row, ok := table.Primitives[travelsAs][""]
@@ -59,9 +59,9 @@ func Lookup(table Table, primitive ir.PrimitiveKind, encoding Encoding) (Row, Fo
 		return Row{}, 0, false
 	}
 	if travelsAs != key.Primitive {
-		return copyRow(row), TravelsAs, true
+		return copyRow(row), MatchWireType, true
 	}
-	return copyRow(row), Primitive, true
+	return copyRow(row), MatchPrimitiveDefault, true
 }
 
 // travelsAsPrimitive returns the primitive whose default row types a value of

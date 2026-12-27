@@ -84,7 +84,7 @@ func TestEngine_RunSpecCompilesTheHeldBytesBesideFilesOnDisk(t *testing.T) {
 	root := writeNamed(t, "root.yaml", testspec.Tiny)
 	require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(root), "common.yaml"), []byte(splitCommon), 0o644))
 
-	res, err := eng.RunSpec(t.Context(), compilers.Source{Path: root, Data: []byte(splitRoot)}, engine.RunOptions{})
+	res, err := eng.RunOverlay(t.Context(), compilers.Source{Path: root, Data: []byte(splitRoot)}, engine.RunOptions{})
 
 	require.NoError(t, err)
 	require.NotNil(t, res.Document, "diagnostics: %+v", res.Diagnostics)
@@ -114,8 +114,8 @@ func TestEngine_RunSpecServesTheHeldSpecWhereverItsPathIsRead(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			res, err := eng.RunSpec(t.Context(), compilers.Source{Path: spec, Data: []byte("held")},
-				engine.RunOptions{CompilerOptions: map[string]string{"read": tc.setting}})
+			res, err := eng.RunOverlay(t.Context(), compilers.Source{Path: spec, Data: []byte("held")},
+				engine.RunOptions{TextCompilerOptions: map[string]string{"read": tc.setting}})
 
 			require.NoError(t, err)
 			require.NotNil(t, res.Document)
@@ -126,7 +126,7 @@ func TestEngine_RunSpecServesTheHeldSpecWhereverItsPathIsRead(t *testing.T) {
 }
 
 // TestEngine_RunSpecNamesTheHeldSpecLexically pins that the held bytes name
-// spec.Path as it is spelt, as reader.Memory names a document: another spelling
+// spec.Path as it is spelt, as docloader.Memory names a document: another spelling
 // of the same file, here the path a symbolic link leads to, names another
 // document, which is read from disk.
 func TestEngine_RunSpecNamesTheHeldSpecLexically(t *testing.T) {
@@ -141,7 +141,7 @@ func TestEngine_RunSpecNamesTheHeldSpecLexically(t *testing.T) {
 	eng, err := engine.New(engine.WithCompilers(rereadCompiler{at: resolved}))
 	require.NoError(t, err)
 
-	res, err := eng.RunSpec(t.Context(),
+	res, err := eng.RunOverlay(t.Context(),
 		compilers.Source{Path: filepath.Join(link, "spec.yaml"), Data: []byte("held")}, engine.RunOptions{})
 
 	require.NoError(t, err)
@@ -180,8 +180,8 @@ func TestEngine_RunSpecAtAPathNoRequestCanName(t *testing.T) {
 		"actions:\n  - target: $.info\n    update: {title: Patched}\n"
 	patch := writeNamed(t, "patch.yaml", overlay)
 
-	res, err := eng.RunSpec(t.Context(), compilers.Source{Path: "file:held.yaml", Data: []byte(testspec.Tiny)},
-		engine.RunOptions{CompilerOptions: map[string]string{"overlay": patch}})
+	res, err := eng.RunOverlay(t.Context(), compilers.Source{Path: "file:held.yaml", Data: []byte(testspec.Tiny)},
+		engine.RunOptions{TextCompilerOptions: map[string]string{"overlay": patch}})
 
 	require.NoError(t, err)
 	require.NotNil(t, res.Document, "diagnostics: %+v", res.Diagnostics)
@@ -214,14 +214,14 @@ func TestEngine_RunSpecReadsASettingAsAReferenceIsRead(t *testing.T) {
 	spec := writeNamed(t, "spec.yaml", "on disk")
 	uri := (&url.URL{Scheme: "file", Path: filepath.ToSlash(spec)}).String()
 
-	res, err := eng.RunSpec(t.Context(), compilers.Source{Path: spec, Data: []byte("held")},
-		engine.RunOptions{CompilerOptions: map[string]string{"read": uri}})
+	res, err := eng.RunOverlay(t.Context(), compilers.Source{Path: spec, Data: []byte("held")},
+		engine.RunOptions{TextCompilerOptions: map[string]string{"read": uri}})
 	require.NoError(t, err)
 	require.NotNil(t, res.Document)
 	assert.Equal(t, "held", res.Document.Name, "a file URI naming the spec names the held spec")
 
-	res, err = eng.RunSpec(t.Context(), compilers.Source{Path: "file:held.yaml", Data: []byte("held")},
-		engine.RunOptions{CompilerOptions: map[string]string{"read": "file:held.yaml"}})
+	res, err = eng.RunOverlay(t.Context(), compilers.Source{Path: "file:held.yaml", Data: []byte("held")},
+		engine.RunOptions{TextCompilerOptions: map[string]string{"read": "file:held.yaml"}})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "names no absolute path")
 	assert.Nil(t, res)
@@ -238,8 +238,8 @@ func TestEngine_RunSpecCancelledWhileDecodingFailsAsCancelled(t *testing.T) {
 	require.NoError(t, err)
 	unsaved := filepath.Join(t.TempDir(), "unsaved.yaml")
 
-	res, err := eng.RunSpec(ctx, compilers.Source{Path: unsaved, Data: []byte("held")},
-		engine.RunOptions{CompilerOptions: map[string]string{"read": unsaved}})
+	res, err := eng.RunOverlay(ctx, compilers.Source{Path: unsaved, Data: []byte("held")},
+		engine.RunOptions{TextCompilerOptions: map[string]string{"read": unsaved}})
 
 	require.ErrorIs(t, err, context.Canceled)
 	assert.NotErrorIs(t, err, fs.ErrNotExist)
@@ -258,7 +258,7 @@ func TestEngine_RunSpecAgreesWithRun(t *testing.T) {
 
 	fromDisk, err := eng.Run(t.Context(), root, engine.RunOptions{})
 	require.NoError(t, err)
-	held, err := eng.RunSpec(t.Context(), compilers.Source{Path: root, Data: []byte(splitRoot)}, engine.RunOptions{})
+	held, err := eng.RunOverlay(t.Context(), compilers.Source{Path: root, Data: []byte(splitRoot)}, engine.RunOptions{})
 	require.NoError(t, err)
 
 	require.Empty(t, unresolved(fromDisk.Diagnostics), "the disk run must resolve both, or this compares nothing")
@@ -284,7 +284,7 @@ func TestEngine_RunSpecIgnoresParsed(t *testing.T) {
 	eng, err := engine.New(engine.WithCompilers(parsedWary{}))
 	require.NoError(t, err)
 
-	res, err := eng.RunSpec(t.Context(),
+	res, err := eng.RunOverlay(t.Context(),
 		compilers.Source{Path: "spec.yaml", Data: []byte("held"), Parsed: struct{}{}}, engine.RunOptions{})
 
 	require.NoError(t, err)
@@ -310,15 +310,15 @@ func TestEngine_RunSpecRefusals(t *testing.T) {
 		{"a spec with no path", built, compilers.Source{Data: tiny.Data}, engine.RunOptions{}, "no Path"},
 		{"a pass naming none", built, tiny, engine.RunOptions{DisablePasses: []string{"nope"}}, "unknown pass"},
 		{"a threshold naming none", built, tiny, engine.RunOptions{FailOn: "fatal"}, "unknown fail-on threshold"},
-		{"both option channels", built, tiny, engine.RunOptions{FormatOptions: struct{}{},
-			CompilerOptions: map[string]string{"k": "v"}}, "not both"},
+		{"both option channels", built, tiny, engine.RunOptions{TypedCompilerOptions: struct{}{},
+			TextCompilerOptions: map[string]string{"k": "v"}}, "not both"},
 		{"an unbuilt engine", &engine.Engine{}, tiny, engine.RunOptions{}, "uninitialized"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			res, err := tt.eng.RunSpec(t.Context(), tt.spec, tt.opts)
+			res, err := tt.eng.RunOverlay(t.Context(), tt.spec, tt.opts)
 
 			require.Error(t, err)
 			assert.Nil(t, res)

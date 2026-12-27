@@ -87,7 +87,7 @@ it.
   until #2288's check lands.
 - **Why.** At #1937's `32bda46d9`, six helpers returned `Compile` output without verification,
   letting a lowering test pass on a document `irverify` rejects (#1966).
-- **Probe.** `git grep -n -E 'Compile\(|RunSpec\(' -- compilers/openapi/e2e`, checking each helper
+- **Probe.** `git grep -n -E 'Compile\(|RunOverlay\(' -- compilers/openapi/e2e`, checking each helper
   beside its verification until #2288 replaces the listing.
 
 ## Probe a new distinction where what it compares ignores its property

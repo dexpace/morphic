@@ -1,0 +1,38 @@
+{
+  "operations": {
+    "operation/openapi/paths/~1widgets/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1widgets/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    }
+  },
+  "types": {
+    "type/openapi/components/schemas/Err": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Err/properties/message"
+      ]
+    },
+    "type/openapi/components/schemas/Problem": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Problem/properties/title",
+        "property/openapi/components/schemas/Problem/properties/status"
+      ]
+    },
+    "type/primitive/integer": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

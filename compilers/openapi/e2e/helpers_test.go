@@ -23,7 +23,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/engine"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/internal/harness"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irverify"
@@ -71,7 +71,7 @@ func compileVerified(t *testing.T, src compilers.Source, opts openapi.Options) (
 	t.Helper()
 	compileEngine, err := engine.New()
 	require.NoError(t, err)
-	res, err := compileEngine.RunSpec(t.Context(), src, engine.RunOptions{FormatOptions: opts, Verify: true})
+	res, err := compileEngine.RunOverlay(t.Context(), src, engine.RunOptions{TypedCompilerOptions: opts, Verify: true})
 	require.NoError(t, err, "a compiled document breaks no invariant")
 	return res.Document, res.Diagnostics
 }
@@ -117,17 +117,17 @@ func compileBesideExpectingErrors(t *testing.T, ext, root string) []ir.Diagnosti
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "other.yaml"), []byte(ext), 0o600))
 	_, diags, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 	require.NoError(t, err, "a refused external document is a diagnostic, not a Go error")
 	return diags
 }
 
-// compileOnDisk compiles source, read from path, through reader.Disk with
+// compileOnDisk compiles source, read from path, through docloader.Default with
 // external references allowed or not.
 func compileOnDisk(t *testing.T, path, source string, allow bool) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
 	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: []byte(source)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: allow}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: allow}})
 	require.NoError(t, err)
 	requireVerifies(t, doc, diags)
 	return doc, diags

@@ -1,0 +1,55 @@
+{
+  "operations": {
+    "operation/openapi/paths/~1status/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1status/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    }
+  },
+  "types": {
+    "type/anonymous/paths/~1status/get/responses/200/content/application~1json/schema": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/paths/~1status/get/responses/200/content/application~1json/schema",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/E": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/E",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/N": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/N",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    }
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

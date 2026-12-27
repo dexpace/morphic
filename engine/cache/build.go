@@ -10,7 +10,7 @@ import (
 	"os"
 	"runtime"
 
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 )
 
 // selfExe is where Linux serves the image this process runs. It reads as a link
@@ -38,7 +38,7 @@ func buildID(ctx context.Context, goos string, executable func() (string, error)
 	if err != nil {
 		return "", err
 	}
-	data, err := reader.ReadSource(ctx, path, 0)
+	data, err := docloader.ReadRegularFile(ctx, path, 0)
 	if err != nil {
 		return "", fmt.Errorf("cache: read the executable: %w", err)
 	}

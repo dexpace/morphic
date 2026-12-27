@@ -13,12 +13,12 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/engine"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 )
 
 func TestRecorder_ListsEveryReadInOneOrder(t *testing.T) {
 	t.Parallel()
-	docs, err := reader.NewMemory([]compilers.Source{
+	docs, err := docloader.NewMemory([]compilers.Source{
 		{Path: "b.yaml", Data: []byte("b")}, {Path: "a.yaml", Data: []byte("a")},
 	})
 	require.NoError(t, err)

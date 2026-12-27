@@ -11,15 +11,15 @@ import (
 	"github.com/dexpace/morphic/pathfmt"
 )
 
-// CheckUpgradeReport holds findings a caller hands a run beside a project to
-// what Decode reports: info findings naming no source, no node and no related
-// entries, coded CodeProjectBehind or plan.CodePolicyBehind. Anything else is
-// the caller's mistake, refused with an error naming the first finding that
-// breaks it.
-func CheckUpgradeReport(findings []ir.Diagnostic) error {
+// ValidateUpgradeReport holds findings a caller hands a run beside a project
+// config to what Decode reports: info findings naming no source, no node and no
+// related entries, coded CodeConfigOutdated or plan.CodePolicyOutdated.
+// Anything else is the caller's mistake, refused with an error naming the first
+// finding that breaks it.
+func ValidateUpgradeReport(findings []ir.Diagnostic) error {
 	for index, finding := range findings {
 		switch {
-		case finding.Code != CodeProjectBehind && finding.Code != plan.CodePolicyBehind:
+		case finding.Code != CodeConfigOutdated && finding.Code != plan.CodePolicyOutdated:
 			return fmt.Errorf("project: upgrade report: finding %d is coded %.64q, no upgrade report's code", index, finding.Code)
 		case finding.Severity != ir.SeverityInfo:
 			return fmt.Errorf("project: upgrade report: finding %d is of severity %.64q, not info", index, finding.Severity)

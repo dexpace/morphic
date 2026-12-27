@@ -24,7 +24,7 @@ import (
 	"github.com/dexpace/morphic/emitters/manifest"
 	"github.com/dexpace/morphic/emitters/plan"
 	"github.com/dexpace/morphic/engine"
-	"github.com/dexpace/morphic/engine/artifacts"
+	"github.com/dexpace/morphic/engine/filesync"
 	"github.com/dexpace/morphic/engine/project"
 	"github.com/dexpace/morphic/engine/triage"
 	"github.com/dexpace/morphic/internal/ctxtest"
@@ -38,8 +38,8 @@ const generatedFile = "// " + emitters.GeneratedMarker + ". DO NOT EDIT.\npackag
 
 // writing returns a stable fake keyed key generating one file, sdk.go.
 func writing(key emitters.TargetKey) emittertest.Fake {
-	return emittertest.Fake{Key: key, Generate: func(context.Context, emitters.EmitterInput) emitters.EmitterOutput {
-		return emitters.EmitterOutput{Artifacts: []emitters.Artifact{
+	return emittertest.Fake{Key: key, Generate: func(context.Context, emitters.Input) emitters.Output {
+		return emitters.Output{Artifacts: []emitters.Artifact{
 			{Path: "sdk.go", Content: []byte(generatedFile), Header: emitters.HeaderFirstLine},
 		}}
 	}}
@@ -47,11 +47,11 @@ func writing(key emitters.TargetKey) emittertest.Fake {
 
 // projectUnder returns a project under version 1's policy configuring each of
 // keys with the options {} and a root of its own under directory, not yet made.
-func projectUnder(t *testing.T, directory string, keys ...emitters.TargetKey) *project.Project {
+func projectUnder(t *testing.T, directory string, keys ...emitters.TargetKey) *project.Config {
 	t.Helper()
 	policy, err := plan.DefaultPolicy(1)
 	require.NoError(t, err)
-	configured := &project.Project{Plan: policy, Targets: map[emitters.TargetKey]project.Target{}}
+	configured := &project.Config{PlanPolicy: policy, Targets: map[emitters.TargetKey]project.Target{}}
 	for _, key := range keys {
 		configured.Targets[key] = project.Target{Output: filepath.Join(directory, string(key)), Options: jsontext.Value(`{}`)}
 	}
@@ -60,7 +60,7 @@ func projectUnder(t *testing.T, directory string, keys ...emitters.TargetKey) *p
 
 // runWriting runs an empty document through an engine registering a writing
 // fake for each key, every one named, under options as given beside them.
-func runWriting(t *testing.T, configured *project.Project, options engine.RunOptions, keys ...emitters.TargetKey) *engine.Result {
+func runWriting(t *testing.T, configured *project.Config, options engine.RunOptions, keys ...emitters.TargetKey) *engine.Result {
 	t.Helper()
 	fakes := make([]emittertest.Fake, 0, len(keys))
 	for _, key := range keys {
@@ -77,7 +77,7 @@ func TestRun_PlansEveryTargetsWritesBeforeAnyIsMade(t *testing.T) {
 	directory := t.TempDir()
 	result := runWriting(t, projectUnder(t, directory, "a", "b"), engine.RunOptions{}, "b", "a")
 	assert.False(t, result.Failed)
-	require.Len(t, result.WritePlans, 2, "one plan for each generation")
+	require.Len(t, result.Changesets, 2, "one plan for each generation")
 
 	entries, err := os.ReadDir(directory)
 	require.NoError(t, err)
@@ -127,9 +127,9 @@ func TestRun_WritesEachRootAtTheRootItChecked(t *testing.T) {
 					return
 				}
 				require.NoError(t, err)
-				require.Len(t, result.WritePlans, 2)
-				assert.Equal(t, filepath.Clean(directory+tc.spelled), result.WritePlans[1].Root(), "the root checked is the root written")
-				require.NoError(t, artifacts.Apply(t.Context(), result.WritePlans[1]))
+				require.Len(t, result.Changesets, 2)
+				assert.Equal(t, filepath.Clean(directory+tc.spelled), result.Changesets[1].Root(), "the root checked is the root written")
+				require.NoError(t, filesync.Apply(t.Context(), result.Changesets[1]))
 				assert.FileExists(t, filepath.Join(directory, "sdk", "sdk.go"))
 				assert.NoFileExists(t, filepath.Join(directory, "b", "sdk", "sdk.go"), "nothing lands above a's root")
 			})
@@ -154,9 +154,9 @@ func TestRun_KeepsNoWritesForAFailedRun(t *testing.T) {
 
 	result := runWriting(t, projectUnder(t, directory, "a", "b"), engine.RunOptions{}, "a", "b")
 	assert.True(t, result.Failed, "an owner's file at a path the generation holds is an error")
-	assert.Nil(t, result.WritePlans, "a failed run hands its caller nothing to write")
-	require.Len(t, result.Generations, 2, "every target generated before the verdict")
-	assert.Equal(t, artifacts.CodeArtifactWouldOverwrite, result.Diagnostics[len(result.Diagnostics)-1].Code)
+	assert.Nil(t, result.Changesets, "a failed run hands its caller nothing to write")
+	require.Len(t, result.TargetOutputs, 2, "every target generated before the verdict")
+	assert.Equal(t, filesync.CodeArtifactWouldOverwrite, result.Diagnostics[len(result.Diagnostics)-1].Code)
 
 	_, err := os.Stat(filepath.Join(directory, "a"))
 	require.ErrorIs(t, err, os.ErrNotExist, "no root was written before another's plan failed")
@@ -254,8 +254,8 @@ func TestRun_RecordsWhatEachGenerationWasBuiltFrom(t *testing.T) {
 	result, err := runner.RunDocument(t.Context(), &ir.Document{IRVersion: ir.IRVersion},
 		engine.RunOptions{Project: projectUnder(t, directory, "a"), Targets: []emitters.TargetKey{"a"}})
 	require.NoError(t, err)
-	require.Len(t, result.WritePlans, 1)
-	require.NoError(t, artifacts.Apply(t.Context(), result.WritePlans[0]))
+	require.Len(t, result.Changesets, 1)
+	require.NoError(t, filesync.Apply(t.Context(), result.Changesets[0]))
 
 	digest, err := plan.DocumentDigest(result.Document)
 	require.NoError(t, err)
@@ -264,8 +264,8 @@ func TestRun_RecordsWhatEachGenerationWasBuiltFrom(t *testing.T) {
 	built, _ := plan.Build(result.Document, irfacts.New(result.Document), policy)
 	options := sha256.Sum256([]byte("{}"))
 	want, err := manifest.Encode(manifest.Manifest{
-		Schema: manifest.Schema, Target: "a", Options: 1,
-		Inputs: manifest.Inputs{Doc: digest, Plan: built.Version, Emitter: identity, Config: hex.EncodeToString(options[:])},
+		SchemaVersion: manifest.SchemaVersion, Target: "a", OptionsVersion: 1,
+		Inputs: manifest.Inputs{DocumentDigest: digest, PlanDigest: built.Digest, MorphicBuild: identity, ConfigDigest: hex.EncodeToString(options[:])},
 		Files:  []manifest.File{{Path: "sdk.go", Digest: manifest.Digest([]byte(generatedFile))}},
 	})
 	require.NoError(t, err)
@@ -285,7 +285,7 @@ func TestRun_WritesTheOtherRootsWhereAPlansErrorIsRatedBelowTheThreshold(t *test
 	for name, options := range map[string]engine.RunOptions{
 		"the none threshold": {FailOn: engine.FailOnNone},
 		"a rule rating the code below the threshold": {Triage: []triage.Rule{{
-			Code: artifacts.CodeArtifactWouldOverwrite, Severity: ir.SeverityWarning, Reason: "the owner's file stays",
+			Code: filesync.CodeArtifactWouldOverwrite, Severity: ir.SeverityWarning, Reason: "the owner's file stays",
 		}}},
 	} {
 		root := t.TempDir()
@@ -293,9 +293,9 @@ func TestRun_WritesTheOtherRootsWhereAPlansErrorIsRatedBelowTheThreshold(t *test
 		configured.Targets["b"] = project.Target{Output: filepath.Dir(owned), Options: jsontext.Value(`{}`)}
 		result := runWriting(t, configured, options, "a", "b")
 		require.False(t, result.Failed, name)
-		require.Len(t, result.WritePlans, 2, name)
-		for _, planned := range result.WritePlans {
-			require.NoError(t, artifacts.Apply(t.Context(), planned), name)
+		require.Len(t, result.Changesets, 2, name)
+		for _, planned := range result.Changesets {
+			require.NoError(t, filesync.Apply(t.Context(), planned), name)
 		}
 		written, err := os.ReadFile(filepath.Join(root, "a", "sdk.go"))
 		require.NoError(t, err, name)

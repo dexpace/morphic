@@ -82,7 +82,7 @@ func TestRun_VerifyEndsARunWhoseStageBreaksTheIR(t *testing.T) {
 		var stdout, stderr bytes.Buffer
 
 		// The validate pass is off, so nothing else looks at what the compiler built.
-		code := run(t.Context(), []string{"validate", spec, "--skip-validate"}, &stdout, &stderr)
+		code := run(t.Context(), []string{"validate", spec, "--disable-pass", "validate"}, &stdout, &stderr)
 
 		assert.Equal(t, 0, code, "stderr: %s", stderr.String())
 	})

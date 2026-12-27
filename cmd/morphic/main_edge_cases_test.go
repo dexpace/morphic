@@ -165,7 +165,7 @@ func TestRun_CompileSkipValidateToStdout(t *testing.T) {
 	spec := writeFile(t, "spec.yaml", testspec.Tiny)
 	var stdout, stderr bytes.Buffer
 
-	code := run(t.Context(), []string{"compile", spec, "--skip-validate"}, &stdout, &stderr)
+	code := run(t.Context(), []string{"compile", spec, "--disable-pass", "validate"}, &stdout, &stderr)
 
 	require.Equal(t, 0, code, "stderr: %s", stderr.String())
 	var doc ir.Document
@@ -289,7 +289,7 @@ func readOnlyDirDest(t *testing.T) string {
 // refuses the write does not decide the exit code. A spec that reached the
 // --fail-on threshold exits 1 wherever -o pointed; only a run with nothing to
 // report at the threshold exits 2 for the write. Both destinations here are
-// refused for the same reason: output.ReplaceDocument publishes a file by
+// refused for the same reason: irwrite.ReplaceDocument publishes a file by
 // rename, and their directories will not take a temp file.
 func TestRun_CompileWriteFailureDoesNotMaskDiagnostics(t *testing.T) {
 	t.Parallel()
@@ -357,10 +357,9 @@ func (danglingDocCompiler) Compile(_ context.Context, sources []compilers.Source
 	}, nil, nil
 }
 
-// TestRun_PassFlagsSilenceTheValidatePass pins that --skip-validate and
-// --disable-pass validate each turn the pass off end to end, on both commands:
-// the document's dangling ref fails the run by default and goes unreported
-// under either flag.
+// TestRun_PassFlagsSilenceTheValidatePass pins that --disable-pass validate
+// turns the pass off end to end, on both commands: the document's dangling ref
+// fails the run by default and goes unreported under the flag.
 func TestRun_PassFlagsSilenceTheValidatePass(t *testing.T) {
 	orig := newEngine
 	t.Cleanup(func() { newEngine = orig })
@@ -378,7 +377,6 @@ func TestRun_PassFlagsSilenceTheValidatePass(t *testing.T) {
 		want  int
 	}{
 		{nil, exitFindings},
-		{[]string{"--skip-validate"}, 0},
 		{[]string{"--disable-pass", "validate"}, 0},
 	}
 	for _, command := range commands {

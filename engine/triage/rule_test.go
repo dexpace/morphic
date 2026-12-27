@@ -40,18 +40,18 @@ func TestNewRuleset_RefusesWhatNoRunCanApply(t *testing.T) {
 			[]triage.Rule{{Code: "c", Pointer: "/a", Node: "service/x", Severity: ir.SeverityInfo, Reason: "r"}},
 			"names a pointer and a node"},
 		{"rates and accepts",
-			[]triage.Rule{{Code: "c", Pointer: "/a", Severity: ir.SeverityInfo, Accept: true, Reason: "r"}},
-			"both rates and accepts"},
-		{"accepts everywhere", []triage.Rule{{Code: "c", Accept: true, Reason: "r"}},
-			"accepts without naming a place"},
-		{"does nothing", []triage.Rule{{Code: "c", Pointer: "/a", Reason: "r"}}, "neither rates nor accepts"},
+			[]triage.Rule{{Code: "c", Pointer: "/a", Severity: ir.SeverityInfo, Suppress: true, Reason: "r"}},
+			"both overrides severity and suppresses"},
+		{"accepts everywhere", []triage.Rule{{Code: "c", Suppress: true, Reason: "r"}},
+			"suppresses without naming a place"},
+		{"does nothing", []triage.Rule{{Code: "c", Pointer: "/a", Reason: "r"}}, "neither overrides severity nor suppresses"},
 		{"an unknown severity", []triage.Rule{rate("c", "fatal")},
 			`severity "fatal" is not one of error, warning, info`},
 		{"no reason", []triage.Rule{{Code: "c", Severity: ir.SeverityInfo}}, "gives no reason"},
 		{"a blank reason", []triage.Rule{{Code: "c", Severity: ir.SeverityInfo, Reason: " \t"}}, "gives no reason"},
 		{"one place twice", []triage.Rule{
 			{Code: "c", Pointer: "/a", Severity: ir.SeverityInfo, Reason: "r"},
-			{Code: "c", Pointer: "/a", Accept: true, Reason: "r"},
+			{Code: "c", Pointer: "/a", Suppress: true, Reason: "r"},
 		}, "rule 1 (code \"c\"): rules the findings rule 0 rules"},
 		{"one code twice", []triage.Rule{rate("c", ir.SeverityInfo), rate("d", ir.SeverityInfo), rate("c", ir.SeverityError)},
 			"rule 2 (code \"c\"): rules the findings rule 0 rules"},
@@ -76,8 +76,8 @@ func TestNewRuleset_TakesEveryRuleItCanApply(t *testing.T) {
 	rules := []triage.Rule{
 		rate("c", ir.SeverityInfo),
 		{Code: "c", Pointer: "/a~1b~0", Severity: ir.SeverityWarning, Reason: "r"},
-		{Code: "c", Pointer: "/a", Accept: true, Reason: "r"},
-		{Code: "c", Node: "service/x", Accept: true, Reason: "r"},
+		{Code: "c", Pointer: "/a", Suppress: true, Reason: "r"},
+		{Code: "c", Node: "service/x", Suppress: true, Reason: "r"},
 		{Code: "c", Node: "service/y", Severity: ir.SeverityError, Reason: "r"},
 		rate("d", ir.SeverityError),
 	}
@@ -96,7 +96,7 @@ func TestNewRuleset_CopiesTheRules(t *testing.T) {
 	require.NoError(t, err)
 	rules[0].Severity = ir.SeverityError
 
-	findings, _ := ruleset.Rate([]ir.Diagnostic{{Severity: ir.SeverityError, Code: "c"}})
+	findings, _ := ruleset.Apply([]ir.Diagnostic{{Severity: ir.SeverityError, Code: "c"}})
 	require.Len(t, findings, 1)
 	assert.Equal(t, ir.SeverityInfo, findings[0].Severity)
 }

@@ -30,38 +30,38 @@ type Explanation struct {
 	Pointer jsontext.Pointer `json:"pointer"`
 	// Node is the type node the document holds at Pointer, or nil when it
 	// holds none: none was interned there, or a pass removed it.
-	Node *Interned `json:"node,omitzero"`
-	// Below holds the coordinates strictly beneath Pointer that hold a node,
-	// in pointer order and, at one pointer, in ID order.
-	Below []Interned `json:"below,omitempty"`
+	Node *TypeNode `json:"node,omitzero"`
+	// Descendants holds the coordinates strictly beneath Pointer that hold a
+	// node, in pointer order and, at one pointer, in ID order.
+	Descendants []TypeNode `json:"descendants,omitempty"`
 	// Diagnostics holds the diagnostics stamped at Pointer, in reported order.
 	Diagnostics []ir.Diagnostic `json:"diagnostics,omitempty"`
 	// Unmodeled holds the Unmodeled entries written at or beneath Pointer, in
 	// pointer and then key order, and an Unmodeled entry kept on several nodes
 	// in the order the document holds them.
-	Unmodeled []Kept `json:"unmodeled,omitempty"`
+	Unmodeled []UnmodeledEntry `json:"unmodeled,omitempty"`
 	// Truncated reports that the document nests past ir.MaxWalkDepth, so
 	// Unmodeled can lack an entry held deeper.
 	Truncated bool `json:"truncated,omitzero"`
 }
 
-// Kept is one Unmodeled entry: a construct the document keeps verbatim rather
-// than models, and the node keeping it.
-type Kept struct {
+// UnmodeledEntry is one Unmodeled entry: a construct the document keeps
+// verbatim rather than models, and the node owning it.
+type UnmodeledEntry struct {
 	// Pointer is the coordinate the construct is written at.
 	Pointer jsontext.Pointer `json:"pointer"`
 	// Key is the entry's key in its Unmodeled map.
 	Key    string             `json:"key"`
 	Reason ir.UnmodeledReason `json:"reason"`
-	// Holder is the path to the node whose Unmodeled map holds the entry, as
-	// ir.WalkDocument spells it, such as doc.Types[<id>]. A construct a compiler
-	// keeps on several nodes, as a path item's on each operation, is one Kept
-	// per node.
-	Holder string `json:"holder"`
+	// OwnerPath is the path to the node whose Unmodeled map holds the entry,
+	// as ir.WalkDocument spells it, such as doc.Types[<id>]. A construct a
+	// compiler keeps on several nodes, as a path item's on each operation, is
+	// one UnmodeledEntry per node.
+	OwnerPath string `json:"ownerPath"`
 }
 
-// Interned is one source coordinate and the type node it interned.
-type Interned struct {
+// TypeNode is one source coordinate and the type node it interned.
+type TypeNode struct {
 	Pointer jsontext.Pointer `json:"pointer"`
 	ID      ir.TypeID        `json:"id"`
 	Kind    ir.TypeKind      `json:"kind"`
@@ -88,53 +88,53 @@ func Explain(doc *ir.Document, diags []ir.Diagnostic, pointer jsontext.Pointer) 
 		// The first node at the pointer, in ID order, names it: several can
 		// share one, and the answer must not follow map order (invariant 7).
 		if explanation.Node == nil && stampedAt(prov, pointer) {
-			explanation.Node = &Interned{Pointer: pointer, ID: id, Kind: td.Kind()}
+			explanation.Node = &TypeNode{Pointer: pointer, ID: id, Kind: td.Kind()}
 		}
 		if prov.Pointer != pointer && pointer.Contains(prov.Pointer) {
-			explanation.Below = append(explanation.Below, Interned{Pointer: prov.Pointer, ID: id, Kind: td.Kind()})
+			explanation.Descendants = append(explanation.Descendants, TypeNode{Pointer: prov.Pointer, ID: id, Kind: td.Kind()})
 		}
 	}
-	slices.SortStableFunc(explanation.Below, func(a, b Interned) int { return cmp.Compare(a.Pointer, b.Pointer) })
+	slices.SortStableFunc(explanation.Descendants, func(a, b TypeNode) int { return cmp.Compare(a.Pointer, b.Pointer) })
 	for _, diagnostic := range diags {
 		if inSource(diagnostic.Provenance.Source) && stampedAt(diagnostic.Provenance, pointer) {
 			explanation.Diagnostics = append(explanation.Diagnostics, diagnostic)
 		}
 	}
-	explanation.Unmodeled, explanation.Truncated = keptAtOrBelow(doc, pointer)
+	explanation.Unmodeled, explanation.Truncated = unmodeledAtOrBelow(doc, pointer)
 	return explanation
 }
 
-// unmodeledType is the type of the maps keptAtOrBelow reads.
+// unmodeledType is the type of the maps unmodeledAtOrBelow reads.
 var unmodeledType = reflect.TypeFor[ir.Unmodeled]()
 
-// keptAtOrBelow returns doc's Unmodeled entries written in its source at or
-// beneath pointer, sorted, and whether the walk finding them was truncated. It
-// walks the whole document, since every kind of node can carry the map. The
-// walk is the IR's own, so a map a new field holds is read at once; it reads the
-// entries' fields, as one reached through an unexported field cannot be read
-// whole.
-func keptAtOrBelow(doc *ir.Document, pointer jsontext.Pointer) ([]Kept, bool) {
-	var kept []Kept
+// unmodeledAtOrBelow returns doc's Unmodeled entries written in its source at
+// or beneath pointer, sorted, and whether the walk finding them was truncated.
+// It walks the whole document, since every kind of node can carry the map. The
+// walk is the IR's own, so a map a new field holds is read at once; it reads
+// the entries' fields, as one reached through an unexported field cannot be
+// read whole.
+func unmodeledAtOrBelow(doc *ir.Document, pointer jsontext.Pointer) ([]UnmodeledEntry, bool) {
+	var entries []UnmodeledEntry
 	truncated := ir.WalkDocument(doc, ir.DocumentPath, ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
 		if v.Type() != unmodeledType {
 			return true // any other value may still hold a map below it
 		}
-		holder := strings.TrimSuffix(at.String(), ".Unmodeled")
+		ownerPath := strings.TrimSuffix(at.String(), ".Unmodeled")
 		for iter := v.MapRange(); iter.Next(); {
 			entry := iter.Value()
 			prov := entry.FieldByName("Provenance")
 			written := jsontext.Pointer(prov.FieldByName("Pointer").String())
 			if inSource(int(prov.FieldByName("Source").Int())) && pointer.Contains(written) {
-				kept = append(kept, Kept{Pointer: written, Key: iter.Key().String(),
-					Reason: ir.UnmodeledReason(entry.FieldByName("Reason").String()), Holder: holder})
+				entries = append(entries, UnmodeledEntry{Pointer: written, Key: iter.Key().String(),
+					Reason: ir.UnmodeledReason(entry.FieldByName("Reason").String()), OwnerPath: ownerPath})
 			}
 		}
 		return false // an entry holds no node, so no map is beneath one
 	}))
-	slices.SortStableFunc(kept, func(a, b Kept) int {
+	slices.SortStableFunc(entries, func(a, b UnmodeledEntry) int {
 		return cmp.Or(cmp.Compare(a.Pointer, b.Pointer), cmp.Compare(a.Key, b.Key))
 	})
-	return kept, truncated
+	return entries, truncated
 }
 
 // inSource reports whether a position the Document.Sources entry at source
@@ -168,14 +168,14 @@ func WriteExplanation(w io.Writer, explanation Explanation) error {
 		lw.printf("  the document holds no type node at this coordinate\n")
 	}
 
-	if len(explanation.Below) > 0 {
-		lw.printf("  interned below it (%d):\n", len(explanation.Below))
-		for _, interned := range explanation.Below {
-			lw.printf("    %s -> %s (%s)\n", printable(string(interned.Pointer)), printable(string(interned.ID)), printable(string(interned.Kind)))
+	if len(explanation.Descendants) > 0 {
+		lw.printf("  interned below it (%d):\n", len(explanation.Descendants))
+		for _, descendant := range explanation.Descendants {
+			lw.printf("    %s -> %s (%s)\n", printable(string(descendant.Pointer)), printable(string(descendant.ID)), printable(string(descendant.Kind)))
 		}
 	}
 
-	writeKept(lw, explanation)
+	writeUnmodeled(lw, explanation)
 
 	lw.printf("  diagnostics (%d):\n", len(explanation.Diagnostics))
 	for _, diagnostic := range explanation.Diagnostics {
@@ -184,14 +184,15 @@ func WriteExplanation(w io.Writer, explanation Explanation) error {
 	return lw.err
 }
 
-// writeKept writes explanation's Unmodeled entries, a line each, when it has
-// any, and a line saying the list can lack some when the walk was truncated.
-func writeKept(lw *lineWriter, explanation Explanation) {
+// writeUnmodeled writes explanation's Unmodeled entries, a line each, when it
+// has any, and a line saying the list can lack some when the walk was
+// truncated.
+func writeUnmodeled(lw *lineWriter, explanation Explanation) {
 	if len(explanation.Unmodeled) > 0 {
 		lw.printf("  kept unmodeled at or below it (%d):\n", len(explanation.Unmodeled))
-		for _, kept := range explanation.Unmodeled {
+		for _, entry := range explanation.Unmodeled {
 			lw.printf("    %s -> %s (%s) on %s\n",
-				printable(string(kept.Pointer)), printable(kept.Key), printable(string(kept.Reason)), printable(kept.Holder))
+				printable(string(entry.Pointer)), printable(entry.Key), printable(string(entry.Reason)), printable(entry.OwnerPath))
 		}
 	}
 	if explanation.Truncated {

@@ -69,8 +69,8 @@ func execute(ctx context.Context, root *cobra.Command, args []string, stdout, st
 // one output a stop can leave part-written.
 func stopped(ctx context.Context, err error) error {
 	stop := fmt.Errorf("stopped: %w", context.Cause(ctx))
-	if unfinished, ok := errors.AsType[*unfinishedWritesError](err); ok {
-		return unfinished.stoppedBy(stop)
+	if partial, ok := errors.AsType[*partialWriteError](err); ok {
+		return partial.stoppedBy(stop)
 	}
 	return stop
 }

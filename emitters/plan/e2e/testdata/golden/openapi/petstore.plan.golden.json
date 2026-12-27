@@ -1,0 +1,117 @@
+{
+  "operations": {
+    "operation/openapi/paths/~1pets/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1pets/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "auth": [
+        {
+          "schemes": [
+            {
+              "scheme": "auth/openapi/components/securitySchemes/petstore_auth",
+              "scopes": [
+                "read:pets"
+              ]
+            }
+          ]
+        }
+      ],
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1pets/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1pets/post",
+          "inferred": "protocol-effects"
+        }
+      },
+      "auth": [
+        {}
+      ]
+    },
+    "operation/openapi/paths/~1pets~1{petId}/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1pets~1{petId}/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "auth": [
+        {
+          "schemes": [
+            {
+              "scheme": "auth/openapi/components/securitySchemes/petstore_auth",
+              "scopes": [
+                "read:pets"
+              ]
+            }
+          ]
+        }
+      ],
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    }
+  },
+  "types": {
+    "type/anonymous/components/schemas/Pet/properties/meta": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Pet/properties/meta/properties/tag"
+      ]
+    },
+    "type/anonymous/components/schemas/Pet/properties/status": {
+      "union": "one_of",
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Pet/properties/status",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/anonymous/paths/~1pets/get/responses/200/content/application~1json/schema": {},
+    "type/openapi/components/schemas/Category": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Category/properties/name"
+      ]
+    },
+    "type/openapi/components/schemas/Error": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Error/properties/code",
+        "property/openapi/components/schemas/Error/properties/message"
+      ]
+    },
+    "type/openapi/components/schemas/Pet": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Pet/properties/id",
+        "property/openapi/components/schemas/Pet/properties/name",
+        "property/openapi/components/schemas/Pet/properties/category",
+        "property/openapi/components/schemas/Pet/properties/status",
+        "property/openapi/components/schemas/Pet/properties/meta"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Pet/properties/id",
+        "property/openapi/components/schemas/Pet/properties/name"
+      ]
+    },
+    "type/primitive/integer": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

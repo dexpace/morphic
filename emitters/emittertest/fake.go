@@ -31,7 +31,7 @@ type Fake struct {
 	Configure func(raw []byte) (emitters.Configuration, []ir.Diagnostic, error)
 	// Generate is the generation. Nil returns no artifact and the warning
 	// emitters/<key>/no-artifacts, which says why.
-	Generate func(ctx context.Context, input emitters.EmitterInput) emitters.EmitterOutput
+	Generate func(ctx context.Context, input emitters.Input) emitters.Output
 }
 
 // Emitter returns f as a target the registry registers. It reads f's fields
@@ -82,7 +82,7 @@ func configureVersionOne([]byte) (emitters.Configuration, []ir.Diagnostic, error
 // fakeGenerator is a fake configured: immutable, as the contract asks, since
 // it holds only values and the function the test handed.
 type fakeGenerator struct {
-	generate      func(context.Context, emitters.EmitterInput) emitters.EmitterOutput
+	generate      func(context.Context, emitters.Input) emitters.Output
 	key           emitters.TargetKey
 	configuration emitters.Configuration
 }
@@ -92,36 +92,36 @@ func (g fakeGenerator) Configuration() emitters.Configuration { return g.configu
 
 // Generate returns what the fake's Generate returns for input, or, where it
 // is nil, no artifact and the warning saying so.
-func (g fakeGenerator) Generate(ctx context.Context, input emitters.EmitterInput) emitters.EmitterOutput {
+func (g fakeGenerator) Generate(ctx context.Context, input emitters.Input) emitters.Output {
 	if g.generate != nil {
 		return g.generate(ctx, input)
 	}
-	return emitters.EmitterOutput{Diagnostics: []ir.Diagnostic{ir.NewDiagnostic(ir.SeverityWarning,
+	return emitters.Output{Diagnostics: []ir.Diagnostic{ir.NewDiagnostic(ir.SeverityWarning,
 		"emitters/"+string(g.key)+"/no-artifacts", "the fake target was handed no Generate, so it writes nothing",
 		ir.Provenance{Source: ir.NoSource})}}
 }
 
-// Bind registers fake in a registry of its own and configures it with raw
+// Configure registers fake in a registry of its own and configures it with raw
 // through Registry.Configure, the checked call, failing t where either refuses.
-// It returns the Bound and drops the findings configuring reports; a test
-// reading them calls Registry.Configure itself.
-func Bind(t testing.TB, fake Fake, raw []byte) emitters.Bound {
+// It returns the ConfiguredTarget and drops the findings configuring reports;
+// a test reading them calls Registry.Configure itself.
+func Configure(t testing.TB, fake Fake, raw []byte) emitters.ConfiguredTarget {
 	t.Helper()
-	return bind(t, fake, raw)
+	return configure(t, fake, raw)
 }
 
-// bind is Bind against the testingT surface.
-func bind(recorder testingT, fake Fake, raw []byte) emitters.Bound {
+// configure is Configure against the testingT surface.
+func configure(recorder testingT, fake Fake, raw []byte) emitters.ConfiguredTarget {
 	recorder.Helper()
 	target := fake.Emitter()
 	registry := emitters.NewRegistry()
 	if err := registry.Register(target); err != nil {
-		recorder.Fatalf("emittertest: bind: %v", err)
-		return emitters.Bound{}
+		recorder.Fatalf("emittertest: configure: %v", err)
+		return emitters.ConfiguredTarget{}
 	}
 	bound, _, err := registry.Configure(target.Target(), raw)
 	if err != nil {
-		recorder.Fatalf("emittertest: bind: %v", err)
+		recorder.Fatalf("emittertest: configure: %v", err)
 	}
 	return bound
 }

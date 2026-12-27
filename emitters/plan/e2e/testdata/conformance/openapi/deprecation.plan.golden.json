@@ -1,0 +1,34 @@
+{
+  "operations": {
+    "operation/openapi/paths/~1old/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1old/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    }
+  },
+  "types": {
+    "type/openapi/components/schemas/OldModel": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/OldModel/properties/oldField"
+      ],
+      "deprecated": {
+        "property/openapi/components/schemas/OldModel/properties/oldField": {}
+      }
+    },
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

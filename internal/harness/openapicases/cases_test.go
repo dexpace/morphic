@@ -137,8 +137,8 @@ func compilesWithNoError(t *testing.T, harnessCases harness.Cases, byShard map[[
 				if !ok {
 					continue
 				}
-				res, err := eng.RunSources(t.Context(), doc.Sources,
-					engine.RunOptions{Verify: true, CompilerOptions: doc.Options})
+				res, err := eng.RunMemorySources(t.Context(), doc.Sources,
+					engine.RunOptions{Verify: true, TextCompilerOptions: doc.Options})
 				if !assert.NoError(t, err, "%v", at) {
 					continue
 				}

@@ -302,11 +302,11 @@ var compileSources = func(ctx context.Context, sources []compilers.Source, optio
 // every document the run may read, held in memory, and nothing else is read.
 func runOn(ctx context.Context, compileEngine *engine.Engine, sources []compilers.Source, options map[string]string) (*engine.Result, error) {
 	opts := runOptions()
-	opts.CompilerOptions = options
+	opts.TextCompilerOptions = options
 	if len(sources) == 1 {
-		return compileEngine.RunSpec(ctx, sources[0], opts)
+		return compileEngine.RunOverlay(ctx, sources[0], opts)
 	}
-	return compileEngine.RunSources(ctx, sources, opts)
+	return compileEngine.RunMemorySources(ctx, sources, opts)
 }
 
 // undetected reports whether code is one the engine raises, with no document,

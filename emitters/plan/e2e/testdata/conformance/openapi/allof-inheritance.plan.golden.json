@@ -1,0 +1,60 @@
+{
+  "types": {
+    "type/openapi/components/schemas/Base": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Base/properties/id"
+      ]
+    },
+    "type/openapi/components/schemas/Derived": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Base/properties/id",
+        "property/openapi/components/schemas/Derived/properties/extra"
+      ]
+    },
+    "type/openapi/components/schemas/Leaf": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Root/properties/kind",
+        "property/openapi/components/schemas/Other/properties/x"
+      ]
+    },
+    "type/openapi/components/schemas/Mid": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Root/properties/kind"
+      ]
+    },
+    "type/openapi/components/schemas/Other": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Other/properties/x"
+      ]
+    },
+    "type/openapi/components/schemas/Root": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Root/properties/kind"
+      ],
+      "discriminator": {
+        "mapping": {
+          "Leaf": "type/openapi/components/schemas/Leaf",
+          "Mid": "type/openapi/components/schemas/Mid",
+          "Root": "type/openapi/components/schemas/Root"
+        },
+        "locator": "property",
+        "wireKey": "kind"
+      },
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Root",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

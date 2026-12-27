@@ -1,0 +1,46 @@
+{
+  "operations": {
+    "operation/openapi/paths/~1guarded/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1guarded/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "auth": [
+        {
+          "schemes": [
+            {
+              "scheme": "auth/openapi/components/securitySchemes/bearerAuth"
+            }
+          ]
+        }
+      ],
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1open/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1open/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "auth": [],
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    }
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

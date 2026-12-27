@@ -7,7 +7,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 )
 
 // maxConfigurationBytes bounds a file that configures a run, a triage file or a
@@ -20,7 +20,7 @@ const maxConfigurationBytes = 16 << 20
 // no further than maxConfigurationBytes. A file it cannot read and one past the
 // bound are each an error naming path and what the file is, as noun says it.
 func readConfigurationFile(ctx context.Context, noun, path string) ([]byte, error) {
-	data, err := reader.ReadSource(ctx, path, maxConfigurationBytes)
+	data, err := docloader.ReadRegularFile(ctx, path, maxConfigurationBytes)
 	if err != nil {
 		return nil, fmt.Errorf("engine: read %s %q: %w", noun, path, err)
 	}

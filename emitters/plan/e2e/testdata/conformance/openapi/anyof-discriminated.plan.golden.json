@@ -1,0 +1,55 @@
+{
+  "types": {
+    "type/anonymous/components/schemas/Labelled/properties/labels": {},
+    "type/openapi/components/schemas/Labelled": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Labelled/properties/kind",
+        "property/openapi/components/schemas/Labelled/properties/labels"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Labelled/properties/kind",
+        "property/openapi/components/schemas/Labelled/properties/labels"
+      ]
+    },
+    "type/openapi/components/schemas/Named": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Named/properties/kind",
+        "property/openapi/components/schemas/Named/properties/name"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Named/properties/kind",
+        "property/openapi/components/schemas/Named/properties/name"
+      ]
+    },
+    "type/openapi/components/schemas/Resource": {
+      "union": "discriminated",
+      "discriminator": {
+        "mapping": {
+          "labelled": "type/openapi/components/schemas/Labelled",
+          "named": "type/openapi/components/schemas/Named"
+        },
+        "decodeOnlyRoutes": {
+          "Labelled": "type/openapi/components/schemas/Labelled",
+          "Named": "type/openapi/components/schemas/Named"
+        },
+        "locator": "property_name",
+        "wireKey": "kind"
+      },
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Resource",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

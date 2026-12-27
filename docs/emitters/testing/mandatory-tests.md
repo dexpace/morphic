@@ -282,24 +282,24 @@ throughout these documents.
     which the fold joins them with, as not UTF-8, so the tree folds only what `pathfold.ValidateSegment`
     admitted.
     `TestGenerate_AdmitsWhatThePathRulesAllow` admits each row above said to be admitted.
-    `TestCheckPath_Refuses` and `TestCheckPath_Admits` hold `manifest.CheckPath` itself, `nul` and
-    `C:/a` admitted on every host, and `TestCheckPath_AgreesWithIsLocalOnThisHost` holds it to
+    `TestValidatePath_Refuses` and `TestValidatePath_Admits` hold `manifest.ValidatePath` itself, `nul` and
+    `C:/a` admitted on every host, and `TestValidatePath_AgreesWithIsLocalOnThisHost` holds it to
     `filepath.IsLocal` on the host the gate runs on, over their rows that are clean, are not `.`
     and hold neither `\` nor a reserved name.
-    `TestMarked_ReadsThePlacementsLine` holds `HeaderPlacement.Marked` to its line: `first-line`
-    with the marker on line 2, and `second-line` with it on line 1, on line 3 or on a file of one
+    `TestMarked_ReadsThePlacementsLine` holds `HeaderPlacement.HasMarker` to its line: `first_line`
+    with the marker on line 2, and `second_line` with it on line 1, on line 3 or on a file of one
     line, are not marked; a marker ending at byte 1024 is found and one running past it is not; a
     header near the file's start behind a byte-order mark or ending in `\r\n` is marked; and `none`,
     the empty placement and `top` are never marked. `TestGenerate_RefusesABreachOfTheHeader` refuses
     a line that lacks the marker within the first 1020 bytes, `MaxHeaderBytes` less the 4 bytes a
     byte-order mark and a `\r` a checkout may add take, where `Header` places it, a marker ending at
-    byte 1021 on either line among them, and a placement outside `first-line`, `second-line` and
+    byte 1021 on either line among them, and a placement outside `first_line`, `second_line` and
     `none`, the empty one and `top` among them; `TestGenerate_AdmitsAMarkedHeader` admits
-    `first-line` on a Go file
-    and on a file of one line with no newline, `second-line` after a shebang and after an XML
+    `first_line` on a Go file
+    and on a file of one line with no newline, `second_line` after a shebang and after an XML
     declaration, a marker ending at byte 1020 on either line, and `none` on a JSON file; and
     `TestGenerate_AdmitsOnlyAMarkerACheckoutKeepsMarked` holds the latest-ending marker
-    `Bound.Generate` admits on each line to `Marked` once a byte-order mark is put before it and
+    `ConfiguredTarget.Generate` admits on each line to `HasMarker` once a byte-order mark is put before it and
     each `\n` made `\r\n`. `TestGenerate_RefusesABreachOfTheFindings` refuses a code of another
     format, or naming two segments, an empty one, an upper-case letter or one beginning with `-`, a
     severity the IR does not declare, a provenance or a `Related` entry at a source past the table,
@@ -308,10 +308,10 @@ throughout these documents.
     a thousand bytes, which `irverify.VerifyDiagnostics` names, since what is said is judged only of
     severities it admitted; and no artifact with nothing said, or with only a warning another
     namespace codes
-    `no-artifacts`, `emitters/naming/no-artifacts`. `TestGenerate_AdmitsWhatTheFindingsAllow` admits
+    `no-artifacts`, `emitters/ident/no-artifacts`. `TestGenerate_AdmitsWhatTheFindingsAllow` admits
     no artifact beside an error alone or the `no-artifacts` warning alone, a finding naming no
-    source or source 0, a code relayed from `emitters/naming/`, and beside an artifact
-    `emitters/go/no-artifacts-x` and `emitters/naming/no-artifacts`, since the code saying nothing
+    source or source 0, a code relayed from `emitters/ident/`, and beside an artifact
+    `emitters/go/no-artifacts-x` and `emitters/ident/no-artifacts`, since the code saying nothing
     was written is matched whole. `TestGenerate_ReadsTheSourceTableBeforeTheTargetRuns` refuses a
     finding naming a source the target appended to the document, or naming as its writer one the
     target rewrote as an overlay, since the findings are read against the table as it stood before
@@ -594,7 +594,7 @@ throughout these documents.
     beside `user_i_d` under an acronym `ID`, `ıd` beside `id`, a property `1000` beside one spelled
     `field_1000`, on Go a decomposed `café` beside a property spelled `cafeu0301`, two names with no
     words, `=` beside `==`, and in a scope compared folded two that render apart, types `Straße` and
-    `Strasse` on Kotlin, each draw one `emitters/naming/collision` on a target that gives one a
+    `Strasse` on Kotlin, each draw one `emitters/ident/collision` on a target that gives one a
     suffix, naming both and what each was given, two of one neutral name drawing none; members are
     named rank by rank, each rank's own names before any suffix and the source's own before a
     heuristic's or a hint's, whatever order they arrive in, so a type `UserCreate` keeps its name
@@ -609,7 +609,7 @@ throughout these documents.
     ([collisions](../refine/naming.md#collisions-and-the-names-a-generation-shipped),
     [breaks](../refine/naming.md#a-break-letter-case-cannot-mark-takes-an-underscore)).
 40. **T-40 · Manifest and integration** — a first generation writes every file and its manifest and
-    reports `engine/first-generation`, into a root that does not exist yet too, and prunes nothing
+    reports `engine/manifest-absent`, into a root that does not exist yet too, and prunes nothing
     but what a pending manifest records and a file of the generation's at a path colliding with a
     generated one; a regeneration whose inputs all match writes nothing and leaves every
     modification time; a file the generation drops is pruned by its digest, a marked one and one
@@ -648,7 +648,7 @@ throughout these documents.
     written or pruned through it, though `os.Root` follows a symlink above the path to a file whose
     digest the manifest records; a manifest or a pending manifest that is no manifest, or a
     directory or a symlink at its path or at the manifests' temporary path, is
-    `engine/manifest-unreadable` with nothing written, and a file at that temporary path makes a
+    `engine/invalid-manifest` with nothing written, and a file at that temporary path makes a
     regeneration that otherwise changes nothing remove that temporary file first and write its
     pending manifest; a write interrupted between its temporary file and the rename leaves that file
     at `.morphic.tmp` beside its destination, and the next run removes it before its first write,
@@ -665,7 +665,7 @@ throughout these documents.
     interrupted run's pending manifest records, or lets a record land before what it records is
     durable, and none takes back what a finished run did;
     a root holding another target's manifest, or its pending
-    manifest alone, is `engine/manifest-foreign`, and nothing there is pruned; two targets whose
+    manifest alone, is `engine/manifest-target-mismatch`, and nothing there is pruned; two targets whose
     roots are one directory, or one inside the other, by the path fold or through a symlink, are
     refused before any target runs; of two targets one of which would overwrite a file, neither is
     written, in either order they are named, and at the `none` threshold, or under a triage rule
@@ -708,7 +708,7 @@ throughout these documents.
     order, the first of them included, a block whose ID holds `-->` keeps its markers whole, one
     frozen before its entity's path variable is renamed gains no twin, and its table of contents
     lists the user's headings; and a manifest of an older `Schema` is migrated, one of a newer, or a
-    pending manifest of a newer, refused as `engine/manifest-newer` with nothing written ([write /
+    pending manifest of a newer, refused as `engine/unsupported-manifest-version` with nothing written ([write /
     integrate](../write-integrate.md)).
 41. **T-41 · Docs** — the docs emitter renders every answer the plan lists, `Return`, `OtherResponses` and
     `Errors` with the service's `CommonErrors` among them, the `Default` once wherever the plan

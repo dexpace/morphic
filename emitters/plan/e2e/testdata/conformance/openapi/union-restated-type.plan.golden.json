@@ -1,0 +1,125 @@
+{
+  "types": {
+    "type/anonymous/components/schemas/Entry/oneOf/1": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Entry/oneOf/1/properties/id"
+      ]
+    },
+    "type/anonymous/components/schemas/Ttl/anyOf/0": {
+      "scalar": {
+        "root": "type/primitive/number",
+        "constraints": [
+          {
+            "min": "30",
+            "max": "86400",
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
+    "type/anonymous/components/schemas/Ttl/anyOf/1": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Ttl/anyOf/1",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/composed/components/schemas/Target/oneOf/0": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Item/properties/name"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Item/properties/name"
+      ]
+    },
+    "type/openapi/components/schemas/Address": {
+      "union": "any_of",
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Address",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/Entry": {
+      "union": "one_of",
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Entry",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/Item": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Item/properties/name"
+      ]
+    },
+    "type/openapi/components/schemas/MaybeAddress": {
+      "scalar": {
+        "encoding": {
+          "name": "ipv4"
+        },
+        "root": "type/primitive/string"
+      }
+    },
+    "type/openapi/components/schemas/Mixed": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
+    "type/openapi/components/schemas/Target": {
+      "union": "one_of",
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Target",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/Ttl": {
+      "union": "any_of",
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Ttl",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/V4": {
+      "scalar": {
+        "encoding": {
+          "name": "ipv4"
+        },
+        "root": "type/primitive/string"
+      }
+    },
+    "type/openapi/components/schemas/V6": {
+      "scalar": {
+        "encoding": {
+          "name": "ipv6"
+        },
+        "root": "type/primitive/string"
+      }
+    },
+    "type/primitive/number": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

@@ -1,0 +1,485 @@
+{
+  "types": {
+    "type/anonymous/components/schemas/Calculation/oneOf/0": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Calculation/oneOf/0/properties/operator"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Calculation/oneOf/0/properties/operator"
+      ]
+    },
+    "type/anonymous/components/schemas/Calculation/oneOf/0/properties/operator": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Calculation/oneOf/0/properties/operator",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/anonymous/components/schemas/Calculation/oneOf/1": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Calculation/oneOf/1/properties/operator",
+        "property/openapi/components/schemas/Calculation/oneOf/1/properties/key"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Calculation/oneOf/1/properties/operator"
+      ]
+    },
+    "type/anonymous/components/schemas/Calculation/oneOf/1/properties/operator": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Calculation/oneOf/1/properties/operator",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/anonymous/components/schemas/Circle/allOf/1/properties/kind": {},
+    "type/anonymous/components/schemas/Coded/oneOf/0": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Coded/oneOf/0/properties/code"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Coded/oneOf/0/properties/code"
+      ]
+    },
+    "type/anonymous/components/schemas/Coded/oneOf/0/properties/code": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Coded/oneOf/0/properties/code",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/anonymous/components/schemas/Coded/oneOf/1": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Coded/oneOf/1/properties/code"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Coded/oneOf/1/properties/code"
+      ]
+    },
+    "type/anonymous/components/schemas/Coded/oneOf/1/properties/code": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Coded/oneOf/1/properties/code",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/anonymous/components/schemas/JsonFormat/properties/type": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/JsonFormat/properties/type",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/anonymous/components/schemas/Operation/oneOf/0": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Operation/oneOf/0/properties/status"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Operation/oneOf/0/properties/status"
+      ]
+    },
+    "type/anonymous/components/schemas/Operation/oneOf/0/properties/status": {
+      "union": "one_of",
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Operation/oneOf/0/properties/status",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/anonymous/components/schemas/Operation/oneOf/0/properties/status/oneOf/0": {},
+    "type/anonymous/components/schemas/Operation/oneOf/0/properties/status/oneOf/1": {},
+    "type/anonymous/components/schemas/Operation/oneOf/1": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Operation/oneOf/1/properties/status"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Operation/oneOf/1/properties/status"
+      ]
+    },
+    "type/anonymous/components/schemas/Operation/oneOf/1/properties/status": {},
+    "type/anonymous/components/schemas/Optional/oneOf/0": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Optional/oneOf/0/properties/kind"
+      ]
+    },
+    "type/anonymous/components/schemas/Optional/oneOf/0/properties/kind": {},
+    "type/anonymous/components/schemas/Optional/oneOf/1": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Optional/oneOf/1/properties/kind"
+      ]
+    },
+    "type/anonymous/components/schemas/Optional/oneOf/1/properties/kind": {},
+    "type/anonymous/components/schemas/Overlapping/oneOf/0": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Overlapping/oneOf/0/properties/operator"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Overlapping/oneOf/0/properties/operator"
+      ]
+    },
+    "type/anonymous/components/schemas/Overlapping/oneOf/0/properties/operator": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Overlapping/oneOf/0/properties/operator",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/anonymous/components/schemas/Overlapping/oneOf/1": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Overlapping/oneOf/1/properties/operator"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Overlapping/oneOf/1/properties/operator"
+      ]
+    },
+    "type/anonymous/components/schemas/Overlapping/oneOf/1/properties/operator": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Overlapping/oneOf/1/properties/operator",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/anonymous/components/schemas/Sided/oneOf/0": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Sided/oneOf/0/properties/kind"
+      ]
+    },
+    "type/anonymous/components/schemas/Sided/oneOf/0/properties/kind": {},
+    "type/anonymous/components/schemas/Sided/oneOf/1": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Sided/oneOf/1/properties/kind"
+      ]
+    },
+    "type/anonymous/components/schemas/Sided/oneOf/1/properties/kind": {},
+    "type/anonymous/components/schemas/Square/allOf/1/properties/kind": {
+      "union": "one_of",
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Square/allOf/1/properties/kind",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/anonymous/components/schemas/Square/allOf/1/properties/kind/oneOf/0": {},
+    "type/anonymous/components/schemas/TextFormat/properties/type": {},
+    "type/anonymous/components/schemas/json/properties/type": {},
+    "type/anonymous/components/schemas/text/properties/type": {},
+    "type/composed/components/schemas/Styled/oneOf/0": {
+      "flattenedProperties": [
+        "property/composed/components/schemas/Styled/oneOf/0/allOf/allOf/properties/type",
+        "property/openapi/components/schemas/Styled/properties/indent"
+      ],
+      "requiredProperties": [
+        "property/composed/components/schemas/Styled/oneOf/0/allOf/allOf/properties/type"
+      ]
+    },
+    "type/composed/components/schemas/Styled/oneOf/1": {
+      "flattenedProperties": [
+        "property/composed/components/schemas/Styled/oneOf/1/allOf/allOf/properties/type",
+        "property/openapi/components/schemas/Styled/properties/indent"
+      ],
+      "requiredProperties": [
+        "property/composed/components/schemas/Styled/oneOf/1/allOf/allOf/properties/type"
+      ]
+    },
+    "type/openapi/components/schemas/Calculation": {
+      "union": "discriminated",
+      "discriminator": {
+        "mapping": {
+          "COUNT": "type/anonymous/components/schemas/Calculation/oneOf/0",
+          "count": "type/anonymous/components/schemas/Calculation/oneOf/0",
+          "max": "type/anonymous/components/schemas/Calculation/oneOf/1",
+          "min": "type/anonymous/components/schemas/Calculation/oneOf/1"
+        },
+        "locator": "property_name",
+        "wireKey": "operator"
+      },
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Calculation",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/Circle": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Circle/allOf/1/properties/kind",
+        "property/openapi/components/schemas/Circle/allOf/1/properties/radius"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Circle/allOf/1/properties/kind"
+      ]
+    },
+    "type/openapi/components/schemas/Coded": {
+      "union": "one_of",
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Coded",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/Format": {
+      "union": "discriminated",
+      "discriminator": {
+        "mapping": {
+          "json": "type/openapi/components/schemas/JsonFormat",
+          "text": "type/openapi/components/schemas/TextFormat"
+        },
+        "decodeOnlyRoutes": {
+          "JsonFormat": "type/openapi/components/schemas/JsonFormat",
+          "TextFormat": "type/openapi/components/schemas/TextFormat"
+        },
+        "locator": "property_name",
+        "wireKey": "type"
+      },
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Format",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/JsonFormat": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/JsonFormat/properties/type"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/JsonFormat/properties/type"
+      ]
+    },
+    "type/openapi/components/schemas/Named": {
+      "union": "discriminated",
+      "discriminator": {
+        "mapping": {
+          "json": "type/openapi/components/schemas/json",
+          "text": "type/openapi/components/schemas/text"
+        },
+        "locator": "property_name",
+        "wireKey": "type"
+      },
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Named",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/Operation": {
+      "union": "discriminated",
+      "discriminator": {
+        "mapping": {
+          "completed": "type/anonymous/components/schemas/Operation/oneOf/1",
+          "pending": "type/anonymous/components/schemas/Operation/oneOf/0",
+          "running": "type/anonymous/components/schemas/Operation/oneOf/0"
+        },
+        "locator": "property_name",
+        "wireKey": "status"
+      },
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Operation",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/Optional": {
+      "union": "one_of",
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Optional",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/Overlapping": {
+      "union": "discriminated",
+      "discriminator": {
+        "locator": "property_name",
+        "wireKey": "operator"
+      },
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Overlapping",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/Polygon": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Shape/properties/kind"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Shape/properties/kind"
+      ],
+      "nonModelBases": [
+        "type/openapi/components/schemas/Sided"
+      ]
+    },
+    "type/openapi/components/schemas/Shape": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Shape/properties/kind"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Shape/properties/kind"
+      ],
+      "discriminator": {
+        "mapping": {
+          "Shape": "type/openapi/components/schemas/Shape",
+          "circle": "type/openapi/components/schemas/Circle",
+          "hexagon": "type/openapi/components/schemas/Polygon",
+          "square": "type/openapi/components/schemas/Square",
+          "triangle": "type/openapi/components/schemas/Polygon"
+        },
+        "decodeOnlyRoutes": {
+          "Circle": "type/openapi/components/schemas/Circle",
+          "Polygon": "type/openapi/components/schemas/Polygon",
+          "Square": "type/openapi/components/schemas/Square"
+        },
+        "locator": "property",
+        "wireKey": "kind"
+      },
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Shape",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/Sided": {
+      "union": "one_of",
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Sided",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/Square": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Square/allOf/1/properties/kind"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Square/allOf/1/properties/kind"
+      ]
+    },
+    "type/openapi/components/schemas/Styled": {
+      "union": "discriminated",
+      "discriminator": {
+        "mapping": {
+          "json": "type/composed/components/schemas/Styled/oneOf/0",
+          "text": "type/composed/components/schemas/Styled/oneOf/1"
+        },
+        "decodeOnlyRoutes": {
+          "JsonFormat": "type/composed/components/schemas/Styled/oneOf/0",
+          "TextFormat": "type/composed/components/schemas/Styled/oneOf/1"
+        },
+        "locator": "property_name",
+        "wireKey": "type"
+      },
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Styled",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/TextFormat": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/TextFormat/properties/type"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/TextFormat/properties/type"
+      ]
+    },
+    "type/openapi/components/schemas/Untagged": {
+      "union": "discriminated",
+      "discriminator": {
+        "mapping": {
+          "json": "type/openapi/components/schemas/JsonFormat",
+          "text": "type/openapi/components/schemas/TextFormat"
+        },
+        "locator": "property_name",
+        "wireKey": "type"
+      },
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Untagged",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/json": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/json/properties/type"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/json/properties/type"
+      ]
+    },
+    "type/openapi/components/schemas/text": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/text/properties/type"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/text/properties/type"
+      ]
+    },
+    "type/primitive/integer": {},
+    "type/primitive/number": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

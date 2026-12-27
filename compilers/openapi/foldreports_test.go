@@ -19,7 +19,7 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -655,7 +655,7 @@ components:
 `
 	rootSource := compilers.Source{Path: "api/root.yaml", Data: []byte(rootSpec)}
 	extSource := compilers.Source{Path: "shared/models.yaml", Data: []byte(extSpec)}
-	docs, err := reader.NewMemory([]compilers.Source{rootSource, extSource})
+	docs, err := docloader.NewMemory([]compilers.Source{rootSource, extSource})
 	require.NoError(t, err)
 
 	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{rootSource}, compilers.Options{

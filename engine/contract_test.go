@@ -121,11 +121,11 @@ var (
 	runFromABuffer = entry{"RunSpec", func(t *testing.T, eng *engine.Engine, opts engine.RunOptions) (*engine.Result, error) {
 		t.Helper()
 		spec := compilers.Source{Path: filepath.Join(t.TempDir(), "spec.yaml"), Data: []byte(testspec.Tiny)}
-		return eng.RunSpec(t.Context(), spec, opts)
+		return eng.RunOverlay(t.Context(), spec, opts)
 	}}
 	runFromMemory = entry{"RunSources", func(t *testing.T, eng *engine.Engine, opts engine.RunOptions) (*engine.Result, error) {
 		t.Helper()
-		return eng.RunSources(t.Context(), []compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.Tiny)}}, opts)
+		return eng.RunMemorySources(t.Context(), []compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.Tiny)}}, opts)
 	}}
 	runOverADocument = entry{"RunDocument", func(t *testing.T, eng *engine.Engine, opts engine.RunOptions) (*engine.Result, error) {
 		t.Helper()
@@ -181,7 +181,7 @@ func TestEngine_RunReportsAPanicInACompilerAsAContractError(t *testing.T) {
 		{"SourceTable", faulty{table: func([]compilers.Source) []ir.SourceInfo { boom(); return nil }},
 			engine.RunOptions{}, "SourceTable: panic: boom"},
 		{"DecodeOptions", faulty{decode: func() (any, error) { boom(); return nil, nil }},
-			engine.RunOptions{CompilerOptions: map[string]string{"setting": "value"}}, "DecodeOptions: panic: boom"},
+			engine.RunOptions{TextCompilerOptions: map[string]string{"setting": "value"}}, "DecodeOptions: panic: boom"},
 		{"SourceLimit", faulty{limit: func() int { boom(); return 0 }},
 			engine.RunOptions{}, "SourceLimit: panic: boom"},
 	}
@@ -524,7 +524,7 @@ func TestEngine_RunWaitsForACompilerThatIgnoresItsContext(t *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				res, err = eng.RunSources(ctx, []compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.Tiny)}},
+				res, err = eng.RunMemorySources(ctx, []compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.Tiny)}},
 					engine.RunOptions{DisablePasses: tt.disabled})
 			}()
 			<-started

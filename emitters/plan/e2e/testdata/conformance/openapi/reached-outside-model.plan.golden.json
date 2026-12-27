@@ -1,0 +1,78 @@
+{
+  "operations": {
+    "operation/openapi/paths/~1pets/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/x-paths/Pets/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "auth": [
+        {
+          "schemes": [
+            {
+              "scheme": "auth/openapi/components/securitySchemes/key"
+            }
+          ]
+        }
+      ],
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    }
+  },
+  "types": {
+    "type/anonymous/x-lib/Cat": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Kennel/properties/kind"
+      ]
+    },
+    "type/anonymous/x-lib/Owner": {
+      "flattenedProperties": [
+        "property/openapi/x-lib/Owner/properties/name"
+      ]
+    },
+    "type/anonymous/x-lib/Pet": {
+      "flattenedProperties": [
+        "property/openapi/x-lib/Pet/properties/name",
+        "property/openapi/x-lib/Pet/properties/owner"
+      ]
+    },
+    "type/openapi/components/schemas/Kennel": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Kennel/properties/kind"
+      ],
+      "discriminator": {
+        "mapping": {
+          "Kennel": "type/openapi/components/schemas/Kennel",
+          "cat": "type/anonymous/x-lib/Cat"
+        },
+        "locator": "property",
+        "wireKey": "kind"
+      },
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Kennel",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/Pet": {
+      "flattenedProperties": [
+        "property/openapi/x-lib/Pet/properties/name",
+        "property/openapi/x-lib/Pet/properties/owner"
+      ]
+    },
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

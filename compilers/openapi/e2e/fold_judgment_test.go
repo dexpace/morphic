@@ -21,7 +21,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/passes"
 )
@@ -334,7 +334,7 @@ func TestFoldJudgment_AlikeComponentsUnderTwoBasesOverlap(t *testing.T) {
 		require.NoError(t, os.WriteFile(path, []byte(root), 0o600))
 
 		doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: []byte(root)}},
-			compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+			compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 
 		require.NoError(t, err)
 		openapitest.RequireNoErrorDiags(t, diags)

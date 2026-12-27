@@ -38,8 +38,8 @@ const generatedHeader = "// " + emitters.GeneratedMarker + ". DO NOT EDIT.\n"
 
 // artifactsOf returns each of files, a path to its body, as an artifact
 // marked on its first line.
-func artifactsOf(files map[string]string) emitters.EmitterOutput {
-	var output emitters.EmitterOutput
+func artifactsOf(files map[string]string) emitters.Output {
+	var output emitters.Output
 	for _, path := range slices.Sorted(maps.Keys(files)) {
 		output.Artifacts = append(output.Artifacts, emitters.Artifact{
 			Path: path, Content: []byte(generatedHeader + files[path]), Header: emitters.HeaderFirstLine,
@@ -56,7 +56,7 @@ func writingTarget(key emitters.TargetKey, files map[string]string) emitters.Emi
 // changingTarget returns a stable target keyed key generating what files
 // holds when it runs, so a test changes it between runs.
 func changingTarget(key emitters.TargetKey, files *map[string]string) emitters.Emitter {
-	return emittertest.Fake{Key: key, Generate: func(context.Context, emitters.EmitterInput) emitters.EmitterOutput {
+	return emittertest.Fake{Key: key, Generate: func(context.Context, emitters.Input) emitters.Output {
 		return artifactsOf(*files)
 	}}.Emitter()
 }
@@ -83,7 +83,7 @@ func projectWith(t *testing.T, keys ...emitters.TargetKey) (path, directory stri
 	for _, key := range keys {
 		targets[string(key)] = map[string]any{"output": "sdk/" + string(key), "options": map[string]any{}}
 	}
-	raw, err := json.Marshal(map[string]any{"version": 1, "plan": map[string]any{"version": 1}, "targets": targets})
+	raw, err := json.Marshal(map[string]any{"version": 1, "planPolicy": map[string]any{"version": 1}, "targets": targets})
 	require.NoError(t, err)
 	path = filepath.Join(directory, "morphic.json")
 	require.NoError(t, os.WriteFile(path, raw, 0o644))
@@ -166,7 +166,7 @@ func TestGenerate_ASecondRunWritesNothing(t *testing.T) {
 
 	code, _, stderr = generate(t.Context(), spec, "--project", project)
 	require.Equal(t, 0, code, stderr)
-	assert.Contains(t, stderr, "go: 0 written, 0 pruned, 0 kept, under ")
+	assert.Contains(t, stderr, "go: 0 written, 0 pruned, 0 preserved (modified), under ")
 	require.NoError(t, filepath.WalkDir(sdk, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -221,7 +221,7 @@ func TestGenerate_RefusesTheInvocation(t *testing.T) {
 	}{
 		{"no project", nil, "generate requires --project"},
 		{"a missing project file", []string{"--project", filepath.Join(t.TempDir(), "none.json")}, "read project file"},
-		{"a project file the rules refuse", []string{"--project", broken}, `no "plan" member`},
+		{"a project file the rules refuse", []string{"--project", broken}, `no "planPolicy" member`},
 		{"a project configuring no target", []string{"--project", empty}, "configures no target, and no --target names one"},
 		{"a key no target has", []string{"--project", configured, "--target", "rust"}, `the targets are "go", "picky", "ts"`},
 		{"a key named twice", []string{"--project", configured, "--target", "go", "--target", "go"}, `"go" is named twice`},
@@ -269,7 +269,7 @@ func TestGenerate_ReportsWhatItWrote(t *testing.T) {
 
 	code, _, stderr := generate(t.Context(), spec, "--project", project)
 	require.Equal(t, 0, code, stderr)
-	assert.True(t, strings.HasSuffix(stderr, fmt.Sprintf("go: 4 written, 0 pruned, 0 kept, under %s\nts: 1 written, 0 pruned, 0 kept, under %s\n",
+	assert.True(t, strings.HasSuffix(stderr, fmt.Sprintf("go: 4 written, 0 pruned, 0 preserved (modified), under %s\nts: 1 written, 0 pruned, 0 preserved (modified), under %s\n",
 		pathfmt.Quote(goRoot), pathfmt.Quote(tsRoot))), "one line per target, in key order, after the findings:\n%s", stderr)
 
 	require.NoError(t, os.WriteFile(filepath.Join(goRoot, "b.go"), []byte("b, edited by its owner\n"), 0o644))
@@ -279,7 +279,7 @@ func TestGenerate_ReportsWhatItWrote(t *testing.T) {
 	code, _, stderr = generate(t.Context(), spec, "--project", project)
 	require.Equal(t, 0, code, stderr)
 	assert.Contains(t, stderr, "engine/file-edited")
-	assert.Contains(t, stderr, fmt.Sprintf("go: 2 written, 2 pruned, 1 kept, under %s\n", pathfmt.Quote(goRoot)),
+	assert.Contains(t, stderr, fmt.Sprintf("go: 2 written, 2 pruned, 1 preserved (modified), under %s\n", pathfmt.Quote(goRoot)),
 		"c.go and e.go are pruned, b.go kept, and the temporary file counted nowhere")
 	assert.NoFileExists(t, filepath.Join(goRoot, manifest.TemporaryName), "the temporary file is pruned all the same")
 
@@ -297,8 +297,8 @@ func recordInterruptedWrite(t *testing.T, root, path string) {
 	t.Helper()
 	held, err := os.ReadFile(filepath.Join(root, path))
 	require.NoError(t, err)
-	pending, err := manifest.EncodePending(manifest.Pending{
-		Schema: manifest.Schema, Target: "go", Known: map[string][]string{path: {manifest.Digest(held)}},
+	pending, err := manifest.EncodeJournal(manifest.WriteJournal{
+		SchemaVersion: manifest.SchemaVersion, Target: "go", FileDigests: map[string][]string{path: {manifest.Digest(held)}},
 	})
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(root, manifest.PendingName), pending, 0o644))
@@ -315,7 +315,7 @@ func TestGenerate_ReportsAFailedApply(t *testing.T) {
 	directory, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	unwritable := "/proc/morphic-generate-test/b"
-	raw, err := json.Marshal(map[string]any{"version": 1, "plan": map[string]any{"version": 1}, "targets": map[string]any{
+	raw, err := json.Marshal(map[string]any{"version": 1, "planPolicy": map[string]any{"version": 1}, "targets": map[string]any{
 		"a": map[string]any{"output": "sdk/a", "options": map[string]any{}},
 		"b": map[string]any{"output": unwritable, "options": map[string]any{}},
 		"c": map[string]any{"output": "sdk/c", "options": map[string]any{}},
@@ -329,7 +329,7 @@ func TestGenerate_ReportsAFailedApply(t *testing.T) {
 	assert.Contains(t, stderr, fmt.Sprintf(`morphic: apply "b" under %q: `, unwritable))
 	assert.True(t, strings.HasSuffix(stderr, "; not reached: \"c\"\n"), stderr)
 	assert.NotContains(t, stderr, "may be part-written", "the reason names the root already")
-	assert.Contains(t, stderr, "a: 1 written, 0 pruned, 0 kept, under ")
+	assert.Contains(t, stderr, "a: 1 written, 0 pruned, 0 preserved (modified), under ")
 	generatedTree(t, filepath.Join(directory, "sdk", "a"), tsFiles)
 	assert.NoDirExists(t, filepath.Join(directory, "sdk", "c"), "the roots after the one that failed are left as they were")
 }
@@ -399,8 +399,8 @@ func TestGenerate_StopsAtASignalAndTheNextRunRecovers(t *testing.T) {
 				generatedTree(t, tsRoot, tsFiles)
 				code, _, stderr = generate(t.Context(), spec, "--project", project)
 				require.Equal(t, 0, code, stderr)
-				assert.Contains(t, stderr, "go: 0 written, 0 pruned, 0 kept, under ", "stopped at check %d", left)
-				assert.Contains(t, stderr, "ts: 0 written, 0 pruned, 0 kept, under ", "stopped at check %d", left)
+				assert.Contains(t, stderr, "go: 0 written, 0 pruned, 0 preserved (modified), under ", "stopped at check %d", left)
+				assert.Contains(t, stderr, "ts: 0 written, 0 pruned, 0 preserved (modified), under ", "stopped at check %d", left)
 			}
 			assert.Equal(t, []string{before, inGo, between, inTS}, slices.Compact(stops), "a stop falls in each, in turn")
 		})
@@ -423,7 +423,7 @@ func TestGenerate_AStopDuringItsFindingsWritesNothing(t *testing.T) {
 			assert.Equal(t, exitFailure, code)
 			findings, saysStopped := strings.CutSuffix(stderr.buf.String(), stoppedByInterrupt)
 			require.True(t, saysStopped, "stderr: %s", &stderr.buf)
-			assert.Equal(t, 2, strings.Count(findings, "engine/first-generation"), "the findings under way are finished")
+			assert.Equal(t, 2, strings.Count(findings, "engine/manifest-absent"), "the findings under way are finished")
 			assert.Nil(t, tree(t, filepath.Join(directory, "sdk")), "no root is written")
 		})
 	}

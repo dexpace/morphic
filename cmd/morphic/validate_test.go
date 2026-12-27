@@ -59,8 +59,8 @@ func TestRun_ValidateExitCodes(t *testing.T) {
 		{"info diagnostics below a lowered threshold", warnSpec,
 			[]string{"--fail-on", "warning"}, 0, "openapi/validation-only-keyword"},
 		{"error diagnostics", errSpec, nil, 1, "openapi/unresolved-ref"},
-		{"error diagnostics with --skip-validate", errSpec,
-			[]string{"--skip-validate"}, 1, "openapi/unresolved-ref"},
+		{"error diagnostics with --disable-pass validate", errSpec,
+			[]string{"--disable-pass", "validate"}, 1, "openapi/unresolved-ref"},
 		{"info diagnostics at --fail-on info", warnSpec,
 			[]string{"--fail-on", "info"}, 1, "openapi/validation-only-keyword"},
 		{"error diagnostics below --fail-on none", errSpec,
@@ -105,7 +105,6 @@ func TestRun_ValidateAgreesWithCompile(t *testing.T) {
 		{"--fail-on warning", warnSpec, []string{"--fail-on", "warning"}},
 		{"--fail-on info", warnSpec, []string{"--fail-on", "info"}},
 		{"--fail-on none", errSpec, []string{"--fail-on", "none"}},
-		{"--skip-validate", warnSpec, []string{"--skip-validate"}},
 		{"--disable-pass validate", warnSpec, []string{"--disable-pass", "validate"}},
 	}
 

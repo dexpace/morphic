@@ -17,7 +17,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	refscope "github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/doctree"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 )
 
 // jsonHalf is a source that writes a description holding the escape of half a
@@ -154,7 +154,7 @@ func TestParseTree_ReadsJSONAsJSON(t *testing.T) {
 // TestReadJSON_ADoneContextEndsTheReadWithoutAYAMLParse pins that a context
 // done as the JSON reader asks it is ctx's error from readJSON itself: the
 // reader's one ask and the check of its error are the only two asks, where a
-// read handed on to the YAML parser would ask a third time, through its reader.
+// read handed on to the YAML parser would ask a third time, through its docloader.
 func TestReadJSON_ADoneContextEndsTheReadWithoutAYAMLParse(t *testing.T) {
 	t.Parallel()
 	for name, read := range map[string]func(context.Context) error{
@@ -218,7 +218,7 @@ func TestLoad_AJSONDocumentBehindARespelledURLIsReadAsJSON(t *testing.T) {
 			srv, _ := countingServer(t, ext)
 			src := compilers.Source{Path: "root.yaml", Data: []byte(rootReferencing(spell(srv.URL + "/ext.json")))}
 
-			loaded, diags, err := Load(t.Context(), 0, src, Options{Reader: reader.Disk{}})
+			loaded, diags, err := Load(t.Context(), 0, src, Options{Reader: docloader.Default{}})
 
 			require.NoError(t, err)
 			assert.Empty(t, diags)

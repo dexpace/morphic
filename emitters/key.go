@@ -26,7 +26,7 @@ const (
 	kernelSymbolKey     kernelPackage = "symbolkey"
 	kernelOptions       kernelPackage = "options"
 	kernelPlan          kernelPackage = "plan"
-	kernelNaming        kernelPackage = "naming"
+	kernelIdent         kernelPackage = "ident"
 	kernelTypemap       kernelPackage = "typemap"
 	kernelRuntimePolicy kernelPackage = "runtimepolicy"
 	kernelHints         kernelPackage = "hints"
@@ -85,7 +85,7 @@ func checkSegment(segment string) error {
 // first segment may not.
 func reserved(segment string) bool {
 	switch kernelPackage(segment) {
-	case kernelPathfold, kernelPathfmt, kernelJSONError, kernelSymbolKey, kernelOptions, kernelPlan, kernelNaming,
+	case kernelPathfold, kernelPathfmt, kernelJSONError, kernelSymbolKey, kernelOptions, kernelPlan, kernelIdent,
 		kernelTypemap, kernelRuntimePolicy, kernelHints, kernelExtConfig, kernelRefine, kernelLayout, kernelDocRefs,
 		kernelManifest, kernelSurface:
 		return true

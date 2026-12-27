@@ -1,0 +1,425 @@
+{
+  "types": {
+    "type/anonymous/components/schemas/ArrayBesideUntypedFirst/allOf/1/properties/p": {},
+    "type/anonymous/components/schemas/ArrayBesideUntypedLast/allOf/0/properties/p": {},
+    "type/anonymous/components/schemas/EnumNarrowFirst/allOf/0/properties/p": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/EnumNarrowFirst/allOf/0/properties/p",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/anonymous/components/schemas/EnumValueTypeNarrowFirst/allOf/0/properties/p": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/EnumValueTypeNarrowFirst/allOf/0/properties/p",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/anonymous/components/schemas/EnumValueTypeWideFirst/allOf/1/properties/p": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/EnumValueTypeWideFirst/allOf/1/properties/p",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/anonymous/components/schemas/EnumWideFirst/allOf/1/properties/p": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/EnumWideFirst/allOf/1/properties/p",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/anonymous/components/schemas/HexBroadFirst/allOf/1/properties/p": {
+      "scalar": {
+        "encoding": {
+          "name": "hex"
+        },
+        "root": "type/primitive/string"
+      }
+    },
+    "type/anonymous/components/schemas/HexNarrowFirst/allOf/0/properties/p": {
+      "scalar": {
+        "encoding": {
+          "name": "hex"
+        },
+        "root": "type/primitive/string"
+      }
+    },
+    "type/anonymous/components/schemas/NarrowedPastARef/allOf/0": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/NarrowedPastARef/allOf/0/properties/p"
+      ]
+    },
+    "type/composed/components/schemas/AliasMeetsFirst/allOf/properties/p": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/AliasMeetsFirst/allOf/properties/p",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/composed/components/schemas/AliasMeetsLast/allOf/properties/p": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/AliasMeetsLast/allOf/properties/p",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/composed/components/schemas/AliasedListMeetsFirst/allOf/properties/p": {},
+    "type/composed/components/schemas/AliasedListMeetsFirst/allOf/properties/p/items": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/AliasedListMeetsFirst/allOf/properties/p/items",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/composed/components/schemas/AliasedListMeetsLast/allOf/properties/p": {},
+    "type/composed/components/schemas/AliasedListMeetsLast/allOf/properties/p/items": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/AliasedListMeetsLast/allOf/properties/p/items",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/composed/components/schemas/EnumValueTypesMeet/allOf/properties/p": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/EnumValueTypesMeet/allOf/properties/p",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/composed/components/schemas/EnumsMeet/allOf/properties/p": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/EnumsMeet/allOf/properties/p",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/composed/components/schemas/ListNarrowFirst/allOf/properties/p": {},
+    "type/composed/components/schemas/ListWideFirst/allOf/properties/p": {},
+    "type/openapi/components/schemas/AliasMeetsFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/AliasMeetsFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/AliasMeetsLast": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/AliasMeetsLast/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/AliasedListMeetsFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/AliasedListMeetsFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/AliasedListMeetsLast": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/AliasedListMeetsLast/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/ArrayBesideUntypedFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/ArrayBesideUntypedFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/ArrayBesideUntypedLast": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/ArrayBesideUntypedLast/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/ChainNarrowestFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/ChainNarrowestFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/ChainNarrowestLast": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/ChainNarrowestLast/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/ChainNarrowestMiddle": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/ChainNarrowestMiddle/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/DoubleNumberBroadFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/DoubleNumberBroadFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/DoubleNumberNarrowFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/DoubleNumberNarrowFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/EnumNarrowFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/EnumNarrowFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/EnumValueTypeNarrowFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/EnumValueTypeNarrowFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/EnumValueTypeWideFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/EnumValueTypeWideFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/EnumValueTypesMeet": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/EnumValueTypesMeet/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/EnumWideFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/EnumWideFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/EnumsMeet": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/EnumsMeet/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/HexBroadFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/HexBroadFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/HexNarrowFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/HexNarrowFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/InadmissibleDefaultBroadFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/InadmissibleDefaultBroadFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/InadmissibleDefaultNarrowFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/InadmissibleDefaultNarrowFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/Int32Int64BroadFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Int32Int64BroadFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/Int32Int64NarrowFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Int32Int64NarrowFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/IntegerInt32BroadFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/IntegerInt32BroadFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/IntegerInt32NarrowFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/IntegerInt32NarrowFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/LaterLetters": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/LaterLetters",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/LetterList": {},
+    "type/openapi/components/schemas/Letters": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Letters",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/ListNarrowFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/ListNarrowFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/ListWideFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/ListWideFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/NarrowedBranchUser": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/NarrowedBranchUser/properties/branch"
+      ]
+    },
+    "type/openapi/components/schemas/NarrowedPastARef": {
+      "flattenedProperties": [
+        "property/composed/components/schemas/NarrowedPastARef/allOf/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/NullableBroadFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/NullableBroadFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/NullableNarrowFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/NullableNarrowFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/NumberIntegerBroadFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/NumberIntegerBroadFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/NumberIntegerNarrowFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/NumberIntegerNarrowFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/RefusedLateDefaultFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/RefusedLateDefaultFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/RefusedLateDefaultLast": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/RefusedLateDefaultLast/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/RefusedLateDefaultMiddle": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/RefusedLateDefaultMiddle/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/StringBesideUntypedFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/StringBesideUntypedFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/StringBesideUntypedLast": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/StringBesideUntypedLast/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/StringDatetimeBroadFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/StringDatetimeBroadFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/StringDatetimeNarrowFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/StringDatetimeNarrowFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/TopBroadFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/TopBroadFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/TopNarrowFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/TopNarrowFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/Uint8Int16BroadFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Uint8Int16BroadFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/Uint8Int16NarrowFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Uint8Int16NarrowFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/UntypedObject": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/UntypedObject/properties/a"
+      ]
+    },
+    "type/openapi/components/schemas/UriStringBroadFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/UriStringBroadFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/UriStringNarrowFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/UriStringNarrowFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/UuidStringBroadFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/UuidStringBroadFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/UuidStringNarrowFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/UuidStringNarrowFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/WrappedLetterList": {
+      "scalar": {
+        "root": "type/openapi/components/schemas/LetterList"
+      }
+    },
+    "type/openapi/components/schemas/WrappedLetters": {
+      "scalar": {
+        "root": "type/openapi/components/schemas/Letters"
+      }
+    },
+    "type/primitive/any": {},
+    "type/primitive/datetime_offset": {},
+    "type/primitive/float64": {},
+    "type/primitive/int16": {},
+    "type/primitive/int32": {},
+    "type/primitive/int64": {},
+    "type/primitive/integer": {},
+    "type/primitive/number": {},
+    "type/primitive/string": {},
+    "type/primitive/uint8": {},
+    "type/primitive/url": {},
+    "type/primitive/uuid": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

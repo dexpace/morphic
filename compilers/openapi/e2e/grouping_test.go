@@ -12,7 +12,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -39,7 +39,7 @@ components:
       get: {operationId: listItems, x-fern-sdk-group-name: [items, 7], responses: {"200": {description: ok}}}
 `)},
 	}
-	docs, err := reader.NewMemory(sources)
+	docs, err := docloader.NewMemory(sources)
 	require.NoError(t, err)
 	doc, diags, err := openapi.New().Compile(t.Context(), sources[:1],
 		compilers.Options{Reader: docs, FormatOptions: openapi.Options{Grouping: openapi.GroupByExtension}})
@@ -75,7 +75,7 @@ components:
       get: {operationId: listItems, responses: {"200": {description: ok}}}
 `)},
 	}
-	docs, err := reader.NewMemory(sources)
+	docs, err := docloader.NewMemory(sources)
 	require.NoError(t, err)
 	compile := func(opts openapi.Options) ([]string, error) {
 		recorded := &recordingReader{inner: docs}

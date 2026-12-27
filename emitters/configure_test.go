@@ -66,7 +66,7 @@ func behind(setting string) ir.Diagnostic {
 func reporting(change func(*ir.Diagnostic)) stubEmitter {
 	diag := behind("package")
 	change(&diag)
-	return configuring(firstVersion, behind("naming"), diag)
+	return configuring(firstVersion, behind("ident"), diag)
 }
 
 // withRelated returns a change giving a finding one related entry, the one
@@ -88,8 +88,8 @@ type stubFuncGenerator func()
 func (stubFuncGenerator) Configuration() emitters.Configuration { return firstVersion }
 
 // Generate returns no artifact and no finding.
-func (stubFuncGenerator) Generate(context.Context, emitters.EmitterInput) emitters.EmitterOutput {
-	return emitters.EmitterOutput{}
+func (stubFuncGenerator) Generate(context.Context, emitters.Input) emitters.Output {
+	return emitters.Output{}
 }
 
 // stubChanGenerator is a generator of kind chan, whose nil value blocks a
@@ -102,8 +102,8 @@ type stubChanGenerator chan struct{}
 func (stubChanGenerator) Configuration() emitters.Configuration { return firstVersion }
 
 // Generate returns no artifact and no finding.
-func (stubChanGenerator) Generate(context.Context, emitters.EmitterInput) emitters.EmitterOutput {
-	return emitters.EmitterOutput{}
+func (stubChanGenerator) Generate(context.Context, emitters.Input) emitters.Output {
+	return emitters.Output{}
 }
 
 // stubPanicsWithAnError is a target whose Configure panics with panicked, an
@@ -174,7 +174,7 @@ func TestConfigure_BindsTheRegisteredTarget(t *testing.T) {
 			require.NoError(t, err)
 			assert.Empty(t, diags)
 			assert.Equal(t, tc.raw, string(*tc.received), "the target received another configuration")
-			key, configuration := emitters.BoundParts(bound)
+			key, configuration := emitters.ConfiguredTargetParts(bound)
 			assert.Equal(t, tc.key, key)
 			assert.Equal(t, tc.want, configuration)
 		})
@@ -464,7 +464,7 @@ func TestConfigure_RefusesAWideSelfReferencingErrorWithoutGrowingItsStack(t *tes
 	raw := []byte(emptyObject)
 
 	var (
-		bound       emitters.Bound
+		bound       emitters.ConfiguredTarget
 		diagnostics []ir.Diagnostic
 		err         error
 	)
@@ -602,7 +602,7 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 			words:   []string{"Configure returned a nil generator and no error"}},
 		{name: "a code of another format", emitter: reporting(func(diag *ir.Diagnostic) { diag.Code = "openapi/x" }),
 			oneOf: []string{
-				`diagnostic 1: code "openapi/x" is in neither emitters/go/ nor emitters/naming/`,
+				`diagnostic 1: code "openapi/x" is in neither emitters/go/ nor emitters/ident/`,
 				`diagnostic 1 is coded "openapi/x", outside emitters/go/, where the upgrade report is the target's own`,
 			}},
 		{name: "a code naming two segments",
@@ -611,7 +611,7 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 		{name: "a code of the plan's namespace",
 			emitter: reporting(func(diag *ir.Diagnostic) { diag.Code = "emitters/plan/x" }),
 			oneOf: []string{
-				`diagnostic 1: code "emitters/plan/x" is in neither emitters/go/ nor emitters/naming/`,
+				`diagnostic 1: code "emitters/plan/x" is in neither emitters/go/ nor emitters/ident/`,
 				`diagnostic 1 is coded "emitters/plan/x", outside emitters/go/, where the upgrade report is the target's own`,
 			}},
 		{name: "a severity of a thousand bytes the IR does not declare",
@@ -641,8 +641,8 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 			words: []string{"diagnostic 1 is warning, where the upgrade report is info"}},
 		{name: "an error", emitter: reporting(func(diag *ir.Diagnostic) { diag.Severity = ir.SeverityError }),
 			words: []string{"diagnostic 1 is error, where the upgrade report is info"}},
-		{name: "an info relayed from naming", emitter: reporting(func(diag *ir.Diagnostic) { diag.Code = "emitters/naming/y" }),
-			words: []string{`diagnostic 1 is coded "emitters/naming/y", outside emitters/go/, where the upgrade report is the target's own`}},
+		{name: "an info relayed from naming", emitter: reporting(func(diag *ir.Diagnostic) { diag.Code = "emitters/ident/y" }),
+			words: []string{`diagnostic 1 is coded "emitters/ident/y", outside emitters/go/, where the upgrade report is the target's own`}},
 		{name: "a finding naming a node", emitter: reporting(func(diag *ir.Diagnostic) { diag.Provenance.Node = "t" }),
 			words: []string{`diagnostic 1 names node "t", but configuring reads no document`}},
 		{name: "a related entry naming a node", emitter: reporting(withRelated(func(*ir.Related) {})),
@@ -752,7 +752,7 @@ func TestConfigure_RefusesOptionsJSONPanicsOn(t *testing.T) {
 // node (ir/empty-related), and configuring admits neither.
 func TestConfigure_AdmitsWhatTheContractAllows(t *testing.T) {
 	t.Parallel()
-	report := []ir.Diagnostic{behind("package"), behind("naming")}
+	report := []ir.Diagnostic{behind("package"), behind("ident")}
 	tests := []struct {
 		name          string
 		configuration emitters.Configuration
@@ -773,7 +773,7 @@ func TestConfigure_AdmitsWhatTheContractAllows(t *testing.T) {
 
 			require.NoError(t, err)
 			assert.Empty(t, cmp.Diff(tc.diagnostics, diags))
-			key, configuration := emitters.BoundParts(bound)
+			key, configuration := emitters.ConfiguredTargetParts(bound)
 			assert.Equal(t, emitters.TargetKey("go"), key)
 			assert.Equal(t, tc.configuration, configuration)
 		})
@@ -787,8 +787,8 @@ func TestConfigure_AdmitsWhatTheContractAllows(t *testing.T) {
 // Bound.Generate's tests hold the copy of one.
 func TestConfigure_ReturnsCopies(t *testing.T) {
 	t.Parallel()
-	said := []ir.Diagnostic{behind("package"), behind("naming")}
-	want := []ir.Diagnostic{behind("package"), behind("naming")}
+	said := []ir.Diagnostic{behind("package"), behind("ident")}
+	want := []ir.Diagnostic{behind("package"), behind("ident")}
 	registry := registryOf(t, configuring(firstVersion, said...))
 
 	_, diags, err := registry.Configure("go", []byte(emptyObject))

@@ -45,7 +45,7 @@ func runVerified(t *testing.T, src compilers.Source, opts any) (*ir.Document, []
 	t.Helper()
 	compileEngine, err := engine.New()
 	require.NoError(t, err)
-	res, err := compileEngine.RunSpec(t.Context(), src, engine.RunOptions{Verify: true, FormatOptions: opts})
+	res, err := compileEngine.RunOverlay(t.Context(), src, engine.RunOptions{Verify: true, TypedCompilerOptions: opts})
 	require.NoError(t, err, "the run must verify: every stage's document holds the IR's invariants")
 	require.NotNil(t, res.Document)
 	return res.Document, res.Diagnostics

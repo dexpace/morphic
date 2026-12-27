@@ -134,7 +134,7 @@ carries](../refine/unions.md#the-tag-a-variants-value-carries)); a base's `Mappi
 effective wire name of the flattened member one of whose declarations is `Property`, and `""` where
 no member declares it, which `passes.Validate` reports as `pass/discriminator-unknown-property`. A
 discriminator that does not set exactly one locator, or a union's set only by `Property`, routes
-nothing: `Discrim` is nil, and the plan reports an error `emitters/plan/discriminator-unlocated`.
+nothing: `Discriminator` is nil, and the plan reports an error `emitters/plan/missing-discriminator-locator`.
 `EnvelopeValueName` is `"value"` where an `object` envelope names no value property, as the IR's
 default is, and `""` without one.
 

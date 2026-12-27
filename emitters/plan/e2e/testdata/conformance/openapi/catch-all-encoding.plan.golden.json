@@ -1,0 +1,70 @@
+{
+  "operations": {
+    "operation/openapi/paths/~1assets/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1assets/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1mixed/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1mixed/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1snippet/put": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1snippet/put",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "idempotent": true
+      }
+    }
+  },
+  "types": {
+    "type/anonymous/paths/~1assets/post/requestBody/content/multipart~1form-data/schema": {},
+    "type/anonymous/paths/~1mixed/post/requestBody/content/multipart~1form-data/schema": {
+      "union": "one_of",
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/paths/~1mixed/post/requestBody/content/multipart~1form-data/schema",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/anonymous/paths/~1snippet/put/requestBody/content/multipart~1form-data/schema": {
+      "flattenedProperties": [
+        "property/openapi/paths/~1snippet/put/requestBody/content/multipart~1form-data/schema/properties/metadata"
+      ]
+    },
+    "type/anonymous/paths/~1snippet/put/requestBody/content/multipart~1form-data/schema/additionalProperties": {},
+    "type/anonymous/paths/~1snippet/put/requestBody/content/multipart~1form-data/schema/properties/metadata": {
+      "flattenedProperties": [
+        "property/openapi/paths/~1snippet/put/requestBody/content/multipart~1form-data/schema/properties/metadata/properties/main_module"
+      ]
+    },
+    "type/openapi/components/schemas/Files": {},
+    "type/openapi/components/schemas/Notes": {},
+    "type/primitive/any": {},
+    "type/primitive/bytes": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

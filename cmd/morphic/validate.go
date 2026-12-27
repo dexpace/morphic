@@ -18,9 +18,8 @@ The diagnostics and the exit code are compile's: 0 when nothing reaches
 for a misuse, an I/O error, a compiler or pass that broke its contract, or a
 run a signal stopped.
 
---skip-validate and --disable-pass validate are interchangeable. Both name the
-IR pass called validate, not this command: they drop that pass's diagnostics and
-keep the compiler's.
+--disable-pass validate names the IR pass called validate, not this command: it
+drops that pass's diagnostics and keeps the compiler's.
 
 --verify is compile's, and holds the same stages to the same invariants.
 
@@ -31,8 +30,8 @@ built.
 --cache-dir is compile's, and shares its entries: a run of either answers the
 other.
 
---triage, --diagnostics-format, --min-severity and --diagnostics-per-code-limit
-are compile's, and write the same findings the same way.
+--triage, --diagnostics-format, --min-severity and --diagnostics-limit are
+compile's, and write the same findings the same way.
 
 SIGINT, SIGTERM or SIGHUP stops the run, unless it comes once the compile is
 over: the diagnostics are then written whole, and the run exits as though it

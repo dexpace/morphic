@@ -1,0 +1,59 @@
+{
+  "types": {
+    "type/openapi/components/schemas/Cat": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Pet/properties/petType",
+        "property/openapi/components/schemas/Cat/properties/meow"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Pet/properties/petType"
+      ]
+    },
+    "type/openapi/components/schemas/Dog": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Pet/properties/petType",
+        "property/openapi/components/schemas/Dog/properties/bark"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Pet/properties/petType"
+      ]
+    },
+    "type/openapi/components/schemas/Pet": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Pet/properties/petType"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Pet/properties/petType"
+      ],
+      "discriminator": {
+        "mapping": {
+          "Dog": "type/openapi/components/schemas/Dog",
+          "Pet": "type/openapi/components/schemas/Pet",
+          "cat": "type/openapi/components/schemas/Cat"
+        },
+        "decodeOnlyRoutes": {
+          "Cat": "type/openapi/components/schemas/Cat"
+        },
+        "locator": "property",
+        "wireKey": "petType",
+        "default": "type/openapi/components/schemas/Dog"
+      },
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Pet",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/primitive/bool": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

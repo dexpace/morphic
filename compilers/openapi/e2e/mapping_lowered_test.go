@@ -21,7 +21,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -291,7 +291,7 @@ func TestMappingTargets_AReferenceInACopyResolvesInEitherOrder(t *testing.T) {
 			"components:\n  schemas:\n" + strings.Join(order, "") + rest
 		_, diags, err := openapi.New().Compile(t.Context(),
 			[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(src)}},
-			compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+			compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 		require.NoError(t, err)
 		for _, diagnostic := range diags {
 			assert.NotEqual(t, "/x-lib/Y/properties/q", string(diagnostic.Provenance.Pointer), "%s: %s", diagnostic.Code, diagnostic.Message)
@@ -333,7 +333,7 @@ func TestMappingTargets_ARawPositionACopyReachesResolvesInEitherOrder(t *testing
 					strings.Join(order, "") + lib
 				doc, diags, err := openapi.New().Compile(t.Context(),
 					[]compilers.Source{{Path: filepath.Join(dir, "spec.yaml"), Data: []byte(src)}},
-					compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+					compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 				require.NoError(t, err)
 				for _, diagnostic := range diags {
 					if strings.HasSuffix(string(diagnostic.Provenance.Pointer), "/properties/friend") {

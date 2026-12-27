@@ -29,7 +29,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -517,7 +517,7 @@ components:
 // from memory with external references allowed.
 func compileBeside(t *testing.T, root, other string) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
-	memory, err := reader.NewMemory([]compilers.Source{{Path: "other.yaml", Data: []byte(other)}})
+	memory, err := docloader.NewMemory([]compilers.Source{{Path: "other.yaml", Data: []byte(other)}})
 	require.NoError(t, err)
 	doc, diags, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: "root.yaml", Data: []byte(root)}},

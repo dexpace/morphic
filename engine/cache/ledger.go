@@ -13,7 +13,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 )
 
 // ledgerName names the file each Store appends its entry's size to. Listing the
@@ -40,7 +40,7 @@ func (d *Dir) pruneDue(ctx context.Context, size int) bool {
 	if err := appendRecord(d.ledger(), size); err != nil {
 		return true
 	}
-	data, err := reader.ReadSource(ctx, d.ledger(), maxRecords*recordWidth)
+	data, err := docloader.ReadRegularFile(ctx, d.ledger(), maxRecords*recordWidth)
 	return err != nil || tallyDue(data, d.limit)
 }
 

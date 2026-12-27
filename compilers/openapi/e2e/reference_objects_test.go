@@ -24,12 +24,12 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/scan"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
 // refSpec is a spec compiled as root.yaml in a directory of its own, beside
-// the documents others holds by name, through reader.Disk when disk is set and
+// the documents others holds by name, through docloader.Default when disk is set and
 // with no reader otherwise.
 type refSpec struct {
 	spec   string
@@ -46,7 +46,7 @@ func (s refSpec) compile(t *testing.T, source string) (*ir.Document, []ir.Diagno
 	}
 	opts := compilers.Options{FormatOptions: openapi.Options{AllowExternalRefs: s.disk}}
 	if s.disk {
-		opts.Reader = reader.Disk{}
+		opts.Reader = docloader.Default{}
 	}
 	doc, diags, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(source)}}, opts)
@@ -776,7 +776,7 @@ paths:
 	} {
 		doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: "root.yaml", Data: []byte(
 			"openapi: 3.1.0\ninfo: {title: t, version: \"1\"}\npaths:\n  /p: {$ref: '" + srv.URL + "/" + spelling +
-				"#/paths/~1x'}\n")}}, compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+				"#/paths/~1x'}\n")}}, compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 		require.NoError(t, err, spelling)
 		assert.Equal(t, findings, sitedFindings(diags), spelling)
 		params := allOperations(doc)[0].Params

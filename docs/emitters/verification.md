@@ -90,7 +90,7 @@ generation used, so that release notes could name the steps that moved, was weig
 `Generate` performs no I/O, so building what it returned is an engine stage of its own, the build
 check. It runs after the writes are applied, in the output root as they left it, and only where the
 caller asks for it. It cannot sit inside `Run` behind a run option: `Run` writes nothing, and
-returns `Result.WritePlans`, which the caller carries out through `artifacts.Apply` ([the
+returns `Result.Changesets`, which the caller carries out through `filesync.Apply` ([the
 library](../library.md#generating)). So it is either a call the caller makes after `Apply` or a
 stage `Apply` ends with, and which is open until the check is built (#2260). Each target declares
 how its output is checked, in `Capabilities.BuildChecks`:

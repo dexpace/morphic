@@ -21,21 +21,21 @@ func finding(sev ir.Severity, code string, prov ir.Provenance) ir.Diagnostic {
 // ruled is what Rate made of one finding: its rating and the reason of the rule
 // it met, "" for none.
 type ruled struct {
-	Severity ir.Severity
-	Accepted bool
-	Reason   string
+	Severity   ir.Severity
+	Suppressed bool
+	Reason     string
 }
 
 // rated returns what ruleset made of each of diags, failing the test unless
 // each finding carries its diagnostic as it was reported.
 func rated(t *testing.T, ruleset triage.Ruleset, diags []ir.Diagnostic) ([]ruled, []triage.Rule) {
 	t.Helper()
-	findings, unused := ruleset.Rate(diags)
+	findings, unused := ruleset.Apply(diags)
 	require.Len(t, findings, len(diags), "a finding per diagnostic")
 	got := make([]ruled, len(findings))
 	for i, finding := range findings {
 		require.Equal(t, diags[i], finding.Diagnostic, "finding %d carries its diagnostic as reported", i)
-		got[i] = ruled{Severity: finding.Severity, Accepted: finding.Accepted}
+		got[i] = ruled{Severity: finding.Severity, Suppressed: finding.Suppressed}
 		if finding.Rule != nil {
 			got[i].Reason = finding.Rule.Reason
 		}
@@ -51,7 +51,7 @@ func TestRuleset_RateMatchesTheMostPlacedRule(t *testing.T) {
 	ruleset, err := triage.NewRuleset([]triage.Rule{
 		{Code: "c", Severity: ir.SeverityInfo, Reason: "wide"},
 		{Code: "c", Pointer: "/a", Severity: ir.SeverityWarning, Reason: "at /a"},
-		{Code: "c", Node: "service/x", Accept: true, Reason: "on s/x"},
+		{Code: "c", Node: "service/x", Suppress: true, Reason: "on s/x"},
 	})
 	require.NoError(t, err)
 
@@ -80,7 +80,7 @@ func TestRuleset_RateMatchesTheMostPlacedRule(t *testing.T) {
 func TestRuleset_RatePlacesAPointerInTheSpecAlone(t *testing.T) {
 	t.Parallel()
 	ruleset, err := triage.NewRuleset([]triage.Rule{
-		{Code: "c", Pointer: "/a", Accept: true, Reason: "in the spec"},
+		{Code: "c", Pointer: "/a", Suppress: true, Reason: "in the spec"},
 	})
 	require.NoError(t, err)
 
@@ -124,7 +124,7 @@ func TestRuleset_RateListsTheRulesNoFindingMet(t *testing.T) {
 	rules := []triage.Rule{
 		rate("unmet-first", ir.SeverityInfo),
 		rate("met", ir.SeverityInfo),
-		{Code: "met", Pointer: "/x", Accept: true, Reason: "unmet second"},
+		{Code: "met", Pointer: "/x", Suppress: true, Reason: "unmet second"},
 		rate("unmet-third", ir.SeverityWarning),
 	}
 	ruleset, err := triage.NewRuleset(rules)
@@ -150,7 +150,7 @@ func TestRuleset_RateLeavesAnUnruledFindingAsReported(t *testing.T) {
 	assert.Equal(t, []ruled{{ir.SeverityWarning, false, ""}, {"fatal", false, ""}}, got)
 	assert.Empty(t, unused)
 
-	findings, unused := triage.Ruleset{}.Rate(nil)
+	findings, unused := triage.Ruleset{}.Apply(nil)
 	assert.Nil(t, findings)
 	assert.Nil(t, unused)
 }
@@ -163,9 +163,9 @@ func TestRuleset_RateSharesNoRuleBetweenCalls(t *testing.T) {
 	require.NoError(t, err)
 	diags := []ir.Diagnostic{finding(ir.SeverityError, "c", ir.Provenance{})}
 
-	first, _ := ruleset.Rate(diags)
+	first, _ := ruleset.Apply(diags)
 	first[0].Rule.Severity = ir.SeverityError
-	second, _ := ruleset.Rate(diags)
+	second, _ := ruleset.Apply(diags)
 	assert.Equal(t, ir.SeverityInfo, second[0].Severity)
 	assert.Equal(t, ir.SeverityInfo, second[0].Rule.Severity)
 }

@@ -42,9 +42,9 @@ func artifactsAt(paths ...string) []emitters.Artifact {
 
 // generateAt returns what the target keyed go generates where it returns an
 // artifact at each of paths and says nothing.
-func generateAt(t *testing.T, paths []string) (emitters.Generation, error) {
+func generateAt(t *testing.T, paths []string) (emitters.TargetOutput, error) {
 	t.Helper()
-	output := emitters.EmitterOutput{Artifacts: artifactsAt(paths...)}
+	output := emitters.Output{Artifacts: artifactsAt(paths...)}
 	bound := boundOf(t, stubGenerator{configuration: firstVersion, output: output})
 	return bound.Generate(t.Context(), inputOf(t, oneSourceDocument()))
 }

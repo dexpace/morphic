@@ -51,7 +51,7 @@ type Generator interface {
 	// Generate is the whole emitter: it lowers input into artifacts and
 	// findings. It asks ctx between artifacts and inside its walks, and stops
 	// soon once ctx is done.
-	Generate(ctx context.Context, input EmitterInput) EmitterOutput
+	Generate(ctx context.Context, input Input) Output
 }
 
 // Configuration is what a generator was configured with, as the manifest
@@ -66,9 +66,9 @@ type Configuration struct {
 	Canonical string
 }
 
-// EmitterInput is what a generator lowers. The engine computes each member
-// once and hands the same to every target of a run.
-type EmitterInput struct {
+// Input is what a generator lowers. The engine computes each member once and
+// hands the same to every target of a run.
+type Input struct {
 	// Doc is the document, the one structural input (invariant 1).
 	Doc *ir.Document
 	// Facts is what Doc implies, indexed once and shared with the plan
@@ -79,8 +79,8 @@ type EmitterInput struct {
 	Plan *plan.Plan
 }
 
-// EmitterOutput is what a generator returns. Making it performs no I/O.
-type EmitterOutput struct {
+// Output is what a generator returns. Making it performs no I/O.
+type Output struct {
 	// Artifacts are the files the generation holds.
 	Artifacts []Artifact
 	// Diagnostics are the findings the generation reports, each coded in a
@@ -111,10 +111,10 @@ type HeaderPlacement string
 // (docs/emitters/contract/emitter.md#the-generated-by-line).
 const (
 	// HeaderFirstLine places it on the file's first line.
-	HeaderFirstLine HeaderPlacement = "first-line"
+	HeaderFirstLine HeaderPlacement = "first_line"
 	// HeaderSecondLine places it on the file's second line, for a format that
 	// fixes the first, as a shebang or an XML declaration does.
-	HeaderSecondLine HeaderPlacement = "second-line"
+	HeaderSecondLine HeaderPlacement = "second_line"
 	// HeaderNone places it nowhere, for a file that can hold no comment, as a
 	// JSON file cannot.
 	HeaderNone HeaderPlacement = "none"

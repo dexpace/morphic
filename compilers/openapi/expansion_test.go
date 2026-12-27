@@ -19,7 +19,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -353,7 +353,7 @@ func TestCompile_AReferenceExpansionRefusalKeepsWhatItsTableCanPlace(t *testing.
 		"        - $ref: '#/components/parameters/Missing'\n"+okResponses), paramP)
 	sources := []compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(src)}}
 	compile := func(limit int) (*ir.Document, []ir.Diagnostic, int) {
-		opts := compilers.Options{Reader: reader.Disk{},
+		opts := compilers.Options{Reader: docloader.Default{},
 			FormatOptions: openapi.Options{Limits: openapi.Limits{MaxReferenceExpansion: limit}}}
 		doc, diags, err := openapi.New().Compile(t.Context(), sources, opts)
 		require.NoError(t, err)
@@ -504,7 +504,7 @@ func TestCompile_AnItemsParameterIsWeighedInItsOwnDocument(t *testing.T) {
 		"    parameters: [{name: q, in: query, schema: {type: object, properties: {a: {type: string}}}}]\n"
 	sources := []compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(src)}}
 	compile := func(limit int) (*ir.Document, []ir.Diagnostic) {
-		opts := compilers.Options{Reader: reader.Disk{},
+		opts := compilers.Options{Reader: docloader.Default{},
 			FormatOptions: openapi.Options{Limits: openapi.Limits{MaxReferenceExpansion: limit}}}
 		doc, diags, err := openapi.New().Compile(t.Context(), sources, opts)
 		require.NoError(t, err)

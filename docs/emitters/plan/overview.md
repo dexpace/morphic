@@ -113,6 +113,6 @@ plan's policy alone: a target's naming tables and the runtime policy shape no pl
   promises them only within one build. The golden holding a version is of one document stamped
   with an `irVersion` of its own, and the corpus's plan goldens leave the version out, as an IR
   golden leaves out the `irVersion` it hashes, so a bump of that rewrites none.
-- **A document that does not encode has no version.** One holding a string that is not UTF-8 has
-  no canonical JSON, so no digest. `Build` reports it as an error `emitters/plan/unencodable` and
-  leaves `Version` empty.
+- **A document that does not encode has no digest.** One holding a string that is not UTF-8 has
+  no canonical JSON, so no digest. `Build` reports it as an error `emitters/plan/json-marshal-failed` and
+  leaves `Digest` empty.

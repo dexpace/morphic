@@ -21,7 +21,7 @@ import (
 )
 
 // projectText is a project of one target whose output is relative.
-const projectText = `{"version":1,"plan":{"version":1},"targets":{"go":{"output":"sdk/go","options":{}}}}`
+const projectText = `{"version":1,"planPolicy":{"version":1},"targets":{"go":{"output":"sdk/go","options":{}}}}`
 
 // writeProject writes text to project.json in directory and returns its path.
 func writeProject(t *testing.T, directory, text string) string {
@@ -105,10 +105,10 @@ func TestReadProject_RefusesWhatItCannotRead(t *testing.T) {
 			return writeProject(t, t.TempDir(), text)
 		}, contains: "holds more than"},
 		{name: "a file Decode refuses", path: func(t *testing.T) string {
-			return writeProject(t, t.TempDir(), `{"plan":{"version":1}}`)
+			return writeProject(t, t.TempDir(), `{"planPolicy":{"version":1}}`)
 		}, want: options.ErrInvalidVersion},
 		{name: "a project sharing a root", path: func(t *testing.T) string {
-			return writeProject(t, t.TempDir(), `{"version":1,"plan":{"version":1},"targets":{`+
+			return writeProject(t, t.TempDir(), `{"version":1,"planPolicy":{"version":1},"targets":{`+
 				`"go":{"output":"out","options":{}},"ts":{"output":"OUT","options":{}}}}`)
 		}, want: project.ErrOverlappingRoots},
 	} {

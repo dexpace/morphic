@@ -18,39 +18,40 @@ import (
 // is not at fault.
 var ErrInvalidRule = errors.New("invalid triage rule")
 
-// Rule is what a caller rules about the findings of one diagnostic code: the
-// severity they are rated at, or that those at one place are accepted.
+// Rule is what a caller rules about the diagnostics of one code: the severity
+// they are overridden to, or that those at one place are suppressed.
 //
-// A rule naming no place rates every finding of its code; one naming a place
-// rules every finding there, one reported later included, and outranks a rule
-// of its code naming none. An acceptance names a place, so it accepts nothing
-// its code reports elsewhere. A place can hold a whole scope: a pass places a
-// collision between two of the document's types at its node, "document"
-// (#1825).
+// A rule naming no place applies to every diagnostic of its code; one naming a
+// place rules every diagnostic there, one reported later included, and
+// outranks a rule of its code naming none. A suppression names a place, so it
+// suppresses nothing its code reports elsewhere. A place can hold a whole
+// scope: a pass places a collision between two of the document's types at its
+// node, "document" (#1825).
 type Rule struct {
-	// Code is the code a finding carries, matched exactly: no part of it is a
-	// pattern.
+	// Code is the code a diagnostic carries, matched exactly: no part of it is
+	// a pattern.
 	Code string `json:"code"`
-	// Pointer places the rule at the findings this JSON Pointer locates in the
-	// spec, the run's first source. The empty pointer places nothing, and a
-	// finding in another source has no place a rule names (#1804).
+	// Pointer places the rule at the diagnostics this JSON Pointer locates in
+	// the spec, the run's first source. The empty pointer places nothing, and a
+	// diagnostic in another source has no place a rule names (#1804).
 	Pointer jsontext.Pointer `json:"pointer,omitempty"`
-	// Node places the rule at the findings located at this node
+	// Node places the rule at the diagnostics located at this node
 	// (ir.Provenance.Node): an IR pass's about the document, or a compiler's
 	// naming what it decided, as the member a fold settled.
 	Node string `json:"node,omitempty"`
-	// Severity is what the findings the rule matches are rated at, empty for a
-	// rule that accepts them.
+	// Severity is what the diagnostics the rule matches are overridden to,
+	// empty for a rule that suppresses them.
 	Severity ir.Severity `json:"severity,omitempty"`
-	// Accept accepts the findings the rule matches: they fail a run at no
-	// threshold, and a renderer counts them rather than showing each.
-	Accept bool `json:"accept,omitzero"`
+	// Suppress suppresses the diagnostics the rule matches: they fail a run at
+	// no threshold, and a renderer counts them rather than showing each.
+	Suppress bool `json:"suppress,omitzero"`
 	// Reason says why, for whoever reads the rule next. Every rule gives one.
 	Reason string `json:"reason"`
 }
 
-// Ruleset is a list of rules once checked, indexed by what a finding is
-// matched on. Its zero value holds no rule and rates each finding as reported.
+// Ruleset is a list of rules once checked, indexed by what a diagnostic is
+// matched on. Its zero value holds no rule and leaves each diagnostic as
+// reported.
 type Ruleset struct {
 	rules []Rule
 	// byKey indexes each rule by its code and the place it names, a rule naming
@@ -58,7 +59,7 @@ type Ruleset struct {
 	byKey map[key]int
 }
 
-// key is what a rule matches a finding on: its code, and the pointer or the
+// key is what a rule matches a diagnostic on: its code, and the pointer or the
 // node it names, each empty when it names no such place.
 type key struct {
 	code, pointer, node string
@@ -71,8 +72,8 @@ func keyOf(rule Rule) key {
 
 // NewRuleset checks each of rules and indexes them, in the order given. A
 // refusal is an error wrapping ErrInvalidRule that names the rule's position
-// and code: a rule failing check, or two ruling the same findings, since which
-// of them applies would be a precedence no reader of the rules can see.
+// and code: a rule failing check, or two ruling the same diagnostics, since
+// which of them applies would be a precedence no reader of the rules can see.
 func NewRuleset(rules []Rule) (Ruleset, error) {
 	if len(rules) == 0 {
 		return Ruleset{}, nil
@@ -102,13 +103,13 @@ func check(rule Rule) string {
 		return fmt.Sprintf("pointer %q is not an RFC 6901 JSON Pointer", string(rule.Pointer))
 	case rule.Pointer != "" && rule.Node != "":
 		return "names a pointer and a node, where a rule names one place"
-	case rule.Accept && rule.Severity != "":
-		return "both rates and accepts"
-	case rule.Accept && rule.Pointer == "" && rule.Node == "":
-		return "accepts without naming a place, which an acceptance names"
-	case !rule.Accept && rule.Severity == "":
-		return "neither rates nor accepts"
-	case !rule.Accept && !rule.Severity.Valid():
+	case rule.Suppress && rule.Severity != "":
+		return "both overrides severity and suppresses"
+	case rule.Suppress && rule.Pointer == "" && rule.Node == "":
+		return "suppresses without naming a place, which a suppression names"
+	case !rule.Suppress && rule.Severity == "":
+		return "neither overrides severity nor suppresses"
+	case !rule.Suppress && !rule.Severity.Valid():
 		return fmt.Sprintf("severity %q is not one of %s", string(rule.Severity), strings.Join(ir.SeverityNames(), ", "))
 	case strings.TrimSpace(rule.Reason) == "":
 		return "gives no reason"

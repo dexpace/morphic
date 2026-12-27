@@ -49,7 +49,7 @@ func (s settingFlag) Set(raw string) error {
 	}
 	key, value, ok := strings.Cut(raw, "=")
 	if !ok {
-		return fmt.Errorf("want key=value, got %q", raw)
+		return fmt.Errorf("invalid compiler option %q: expected key=value", raw)
 	}
 	if key == "" {
 		return fmt.Errorf("empty option name in %q", raw)
@@ -138,7 +138,7 @@ func (f *fileFlag) Set(raw string) error {
 // depend on which engine runs, so it is parsed as it is set: one the engine
 // does not know is a misuse reported while the flags are read, and the run is
 // handed a value already checked rather than the text it came from.
-type failOnFlag engine.FailOn
+type failOnFlag engine.FailThreshold
 
 // String renders the threshold as typed.
 func (f *failOnFlag) String() string { return string(*f) }
@@ -148,7 +148,7 @@ func (f *failOnFlag) Type() string { return "threshold" }
 
 // Set records the threshold raw names, refusing one the engine does not know.
 func (f *failOnFlag) Set(raw string) error {
-	failOn, err := engine.ParseFailOn(raw)
+	failOn, err := engine.ParseFailThreshold(raw)
 	if err != nil {
 		return err
 	}
@@ -198,15 +198,14 @@ func (f *minSeverityFlag) Type() string { return "severity" }
 // Set records the severity raw names, refusing one the IR does not declare.
 func (f *minSeverityFlag) Set(raw string) error {
 	if !ir.Severity(raw).Valid() {
-		return fmt.Errorf("%q is no severity (known: %s)", raw, strings.Join(ir.SeverityNames(), ", "))
+		return fmt.Errorf("invalid severity %q (known: %s)", raw, strings.Join(ir.SeverityNames(), ", "))
 	}
 	*f = minSeverityFlag(raw)
 	return nil
 }
 
-// perCodeLimitFlag is --diagnostics-per-code-limit's value: how many findings
-// of one code and severity the text format writes one per line, 0 for every
-// one.
+// perCodeLimitFlag is --diagnostics-limit's value: how many findings of one
+// code and severity the text format writes one per line, 0 for every one.
 type perCodeLimitFlag int
 
 // String renders the count.

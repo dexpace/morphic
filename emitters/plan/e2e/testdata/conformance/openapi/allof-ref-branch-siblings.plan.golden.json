@@ -1,0 +1,45 @@
+{
+  "types": {
+    "type/openapi/components/schemas/Annotated": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Base/properties/a",
+        "property/openapi/components/schemas/Annotated/properties/c"
+      ]
+    },
+    "type/openapi/components/schemas/Bare": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Base/properties/a"
+      ]
+    },
+    "type/openapi/components/schemas/Base": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Base/properties/a"
+      ]
+    },
+    "type/openapi/components/schemas/Extra": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Extra/properties/b"
+      ]
+    },
+    "type/openapi/components/schemas/Mixed": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Base/properties/a",
+        "property/openapi/components/schemas/Extra/properties/b"
+      ]
+    },
+    "type/openapi/components/schemas/NestedAllOfBranch": {},
+    "type/openapi/components/schemas/UnionBranch": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Base/properties/a",
+        "property/openapi/components/schemas/UnionBranch/properties/d"
+      ]
+    },
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

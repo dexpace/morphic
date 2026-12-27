@@ -44,7 +44,7 @@ func TestWithCache_ABoundedReadIsRecordedWithItsReachAndReplayed(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	spec := writeSpec(t, strings.ReplaceAll(refSpec, "other.yaml#/components/schemas/Pet", server.URL+"/a.yaml#/X"))
-	opts := engine.RunOptions{CompilerOptions: map[string]string{"allow-external-refs": "true"}}
+	opts := engine.RunOptions{TextCompilerOptions: map[string]string{"allow-external-refs": "true"}}
 	store := newMemoryCache()
 	eng, counter := cachedEngine(t, store, "b1")
 
@@ -89,7 +89,7 @@ func TestWithCache_ARunThatRequestsNothingLeavesASoundEntry(t *testing.T) {
 	spec := filepath.Join(dir, "spec.yaml")
 	require.NoError(t, os.WriteFile(spec, []byte("openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n"+
 		uses.String()+"    L: {$ref: 'lib/bundle.yaml#/s0'}\n"), 0o644))
-	opts := engine.RunOptions{CompilerOptions: map[string]string{
+	opts := engine.RunOptions{TextCompilerOptions: map[string]string{
 		"allow-external-refs": "true", "max-external-documents": "1",
 	}}
 	eng, counter := cachedEngine(t, newMemoryCache(), "b1")

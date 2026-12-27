@@ -27,7 +27,7 @@ const directory = "/projects/acme/config"
 // withTargets returns a project file stating the last version of the project's
 // configuration and of its plan's, whose targets member is targets, raw JSON.
 func withTargets(targets string) []byte {
-	return fmt.Appendf(nil, `{"version":%d,"plan":{"version":%d},"targets":%s}`,
+	return fmt.Appendf(nil, `{"version":%d,"planPolicy":{"version":%d},"targets":%s}`,
 		project.ProjectVersions(), lastPolicyVersion(), targets)
 }
 
@@ -58,7 +58,7 @@ func TestDecode_ReadsAProject(t *testing.T) {
 	policy.OpenEnums = !policy.OpenEnums
 	got, report, err := project.Decode(fmt.Appendf(nil, `{
 		"version": %d,
-		"plan": {"version": %d, "openEnums": %t},
+		"planPolicy": {"version": %d, "openEnums": %t},
 		"targets": {
 			"go": {"output": "sdk/go", "options": {"version": 1}},
 			"mock/go": {"output": "/abs/../mock", "options": {}}
@@ -66,7 +66,7 @@ func TestDecode_ReadsAProject(t *testing.T) {
 	}`, project.ProjectVersions(), lastPolicyVersion(), policy.OpenEnums), directory)
 	require.NoError(t, err)
 	assert.Empty(t, report, "every configuration states its last version")
-	want := project.Project{Plan: policy, Targets: map[emitters.TargetKey]project.Target{
+	want := project.Config{PlanPolicy: policy, Targets: map[emitters.TargetKey]project.Target{
 		"go":      {Output: "/projects/acme/config/sdk/go", Options: jsontext.Value(`{"version":1}`)},
 		"mock/go": {Output: "/mock", Options: jsontext.Value(`{}`)},
 	}}
@@ -83,7 +83,7 @@ func TestDecode_AdmitsAProjectOfNoTargets(t *testing.T) {
 		require.NoError(t, err, "%s", raw)
 		assert.Empty(t, report, "%s", raw)
 		assert.Empty(t, got.Targets, "%s", raw)
-		assert.Equal(t, defaultPolicy(t), got.Plan, "%s", raw)
+		assert.Equal(t, defaultPolicy(t), got.PlanPolicy, "%s", raw)
 	}
 }
 
@@ -140,16 +140,16 @@ func TestDecode_RefusesWhatIsNoProject(t *testing.T) {
 		want     error
 		contains string
 	}{
-		{name: "no version", raw: []byte(`{"plan":{"version":1}}`), want: options.ErrInvalidVersion},
-		{name: "a version past the last", raw: fmt.Appendf(nil, `{"version":%d,"plan":{"version":1}}`, project.ProjectVersions()+1),
+		{name: "no version", raw: []byte(`{"planPolicy":{"version":1}}`), want: options.ErrInvalidVersion},
+		{name: "a version past the last", raw: fmt.Appendf(nil, `{"version":%d,"planPolicy":{"version":1}}`, project.ProjectVersions()+1),
 			want: options.ErrNewerVersion},
-		{name: "an unknown member", raw: []byte(`{"version":1,"plan":{"version":1},"output":"x"}`)},
-		{name: "a member in another case", raw: []byte(`{"version":1,"Plan":{"version":1}}`)},
-		{name: "no plan", raw: []byte(`{"version":1}`), contains: `no "plan" member, so no policy anyone chose; write "plan": {"version": 1}`},
-		{name: "a null plan", raw: []byte(`{"version":1,"plan":null}`), want: options.ErrNullMember},
-		{name: "a plan stating no version", raw: []byte(`{"version":1,"plan":{}}`), want: options.ErrInvalidVersion},
-		{name: "a plan member it does not know", raw: []byte(`{"version":1,"plan":{"version":1,"x":1}}`),
-			contains: "plan:"},
+		{name: "an unknown member", raw: []byte(`{"version":1,"planPolicy":{"version":1},"output":"x"}`)},
+		{name: "a member in another case", raw: []byte(`{"version":1,"PlanPolicy":{"version":1}}`)},
+		{name: "no planPolicy", raw: []byte(`{"version":1}`), contains: `no "planPolicy" member, so no policy anyone chose; write "planPolicy": {"version": 1}`},
+		{name: "a null planPolicy", raw: []byte(`{"version":1,"planPolicy":null}`), want: options.ErrNullMember},
+		{name: "a planPolicy stating no version", raw: []byte(`{"version":1,"planPolicy":{}}`), want: options.ErrInvalidVersion},
+		{name: "a planPolicy member it does not know", raw: []byte(`{"version":1,"planPolicy":{"version":1,"x":1}}`),
+			contains: "planPolicy:"},
 		{name: "null targets", raw: withTargets(`null`), want: options.ErrNullMember},
 		{name: "an empty output", raw: withTargets(`{"go":{"output":"","options":{}}}`), contains: "empty"},
 		{name: "no output", raw: withTargets(`{"go":{"options":{}}}`), contains: "empty"},
@@ -189,7 +189,7 @@ func TestDecode_RefusesWhatIsNoProject(t *testing.T) {
 			}
 			assert.ErrorContains(t, err, tc.contains)
 			assert.Empty(t, report)
-			assert.Empty(t, cmp.Diff(project.Project{}, got), "(-want +got)")
+			assert.Empty(t, cmp.Diff(project.Config{}, got), "(-want +got)")
 		})
 	}
 }
@@ -221,5 +221,5 @@ func TestDecode_ReportsNothingAtTheLastVersions(t *testing.T) {
 	_, report, err := project.Decode(withTargets(`{}`), directory)
 	require.NoError(t, err)
 	assert.Empty(t, report)
-	require.NoError(t, project.CheckUpgradeReport(report))
+	require.NoError(t, project.ValidateUpgradeReport(report))
 }

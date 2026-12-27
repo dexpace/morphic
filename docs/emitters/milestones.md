@@ -86,9 +86,9 @@ It builds, of the layout's packages:
 - `pathfold` and `emitters/options`, the vocabulary under everything else;
 - `emitters`, the contract, the registry and the two checked calls, with the members each struct
   has at landing ([the contract](contract/emitter.md#the-structs-grow-with-their-readers));
-- `emitters/manifest` at file level, `emitters/naming` and `emitters/typemap`;
+- `emitters/manifest` at file level, `emitters/ident` and `emitters/typemap`;
 - `engine/project`, holding the plan's policy and each target's options and output root; the emit
-  stage over one snapshot, `engine/emit`; `engine/artifacts`, the planned writes ([write /
+  stage over one snapshot, `engine/generation`; `engine/filesync`, the planned writes ([write /
   integrate](write-integrate.md)); and the command that generates;
 - `emitters/emittertest`: a fake target, a golden tree and the oracles every target is held to.
 

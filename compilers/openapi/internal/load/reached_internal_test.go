@@ -25,7 +25,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/internal/ctxtest"
 	"github.com/dexpace/morphic/ir"
 )
@@ -47,7 +47,7 @@ func externalDir(t *testing.T, files map[string]string) string {
 // allowed, and requires it to load.
 func loadExternal(t *testing.T, dir, root string, opts Options) (*LoadedOpenAPIDocument, []ir.Diagnostic) {
 	t.Helper()
-	opts.Reader = reader.Disk{}
+	opts.Reader = docloader.Default{}
 	got, diags, err := Load(t.Context(), 0, compilers.Source{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)}, opts)
 	require.NoError(t, err)
 	require.NotNil(t, got, "%+v", diags)
@@ -171,7 +171,7 @@ func TestLoad_ExternalRefResolutionErrors(t *testing.T) {
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)
 	ld, diags, loadErr := Load(t.Context(), 0, compilers.Source{Path: path, Data: data},
-		Options{Reader: reader.Disk{}})
+		Options{Reader: docloader.Default{}})
 	require.NoError(t, loadErr)
 	require.NotNil(t, ld)
 

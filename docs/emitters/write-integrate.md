@@ -212,11 +212,11 @@ type Entry struct {
   its new name.
 - **Its own version.** Unlike the IR, a manifest holds choices that cannot be recomputed, so an
   older `Schema` is never refused: each version step has a migration, applied in order, and a
-  manifest from a newer Morphic is refused as an error `engine/manifest-newer` and nothing is
+  manifest from a newer Morphic is refused as an error `engine/unsupported-manifest-version` and nothing is
   written, since its fields cannot be read and a generation run without them would rename what was
-  shipped. A manifest whose `Target` is another target's is an error `engine/manifest-foreign`, and
+  shipped. A manifest whose `Target` is another target's is an error `engine/manifest-target-mismatch`, and
   nothing is written: the root belongs to another target. A manifest whose bytes are no manifest of
-  any `Schema`, or a directory or a symlink at its path, is an error `engine/manifest-unreadable`
+  any `Schema`, or a directory or a symlink at its path, is an error `engine/invalid-manifest`
   naming the path and quoting why on one bounded line (`panicguard.FormatOneLine`), and nothing is written,
   since what it held cannot be read and a generation run without it would treat the root as a first
   one. The finding says what to do: put back the manifest the last run wrote, or copy out each file
@@ -225,7 +225,7 @@ type Entry struct {
   a file carrying the marker is rewritten at a generated path and pruned at a colliding one, one
   that carries none refuses the root where the run generates other bytes, and one at a path no
   generated path collides with stays. A read the disk fails is a Go error, as any I/O is. Planning
-  reads at most 64 MiB of either manifest, and one holding more is `engine/manifest-unreadable`
+  reads at most 64 MiB of either manifest, and one holding more is `engine/invalid-manifest`
   saying so. A file's entry is its path and 121 bytes, so the bound holds about 500,000 files of
   11-byte paths and 435,000 of 33-byte ones. Decoding and reconciling a path costs its own bytes
   however deep it is, since a path is walked by its segments down the listings of the directories it
@@ -236,7 +236,7 @@ type Entry struct {
   ones (33-byte paths of 2 to 17 segments, 3293eb1e, go1.27.5, linux/amd64). So two at the bound,
   their files there, cost up to about 15 GB. A directory or a symlink at the manifests' temporary
   path, `.morphic.manifest.pending.json.tmp`, which either manifest is written through, is
-  `engine/manifest-unreadable` too, since those writes would meet it after the verdict; a file
+  `engine/invalid-manifest` too, since those writes would meet it after the verdict; a file
   there, which an interrupted run left after creating that file, is work in progress, so the next
   run removes it first before writing its pending manifest. A pending manifest states its `Schema`
   and `Target` as the manifest does ([below](#every-write-is-planned-before-the-verdict)) and is
@@ -312,7 +312,7 @@ the same way.
   or `\r\n` line endings is still recognized as marked. With the manifest gone, a file an earlier
   generation wrote and this one drops stays, since nothing tracks it.
 - **A first generation says so.** A root holding no manifest is a first generation, and the run
-  reports an info `engine/first-generation`. Nothing is pruned there except what a pending manifest
+  reports an info `engine/manifest-absent`. Nothing is pruned there except what a pending manifest
   tracks (left by an interrupted first generation) and a generated file at a colliding path (below).
 - **Colliding paths are reconciled together on every volume.** A fold group contains the generated
   or tracked paths that fold to the same key, plus any on-disk entries under a colliding path of a
@@ -394,13 +394,13 @@ the same way.
 `engine/file-edited` is a warning, since nothing is lost, and `engine/artifact-would-overwrite` is an
 error. Each is a diagnostic about the output root, which the engine reports and a threshold or triage
 rule evaluates like any other. Whatever either makes of an error, the root it was found in is not
-written: its `WritePlan` is a no-op ([below](#every-write-is-planned-before-the-verdict)).
+written: its `Changeset` is a no-op ([below](#every-write-is-planned-before-the-verdict)).
 
 ## Every write is planned before the verdict
 
 The engine splits writing in two. *Planning* reads a target's output root, reconciles every write
-and prune of its generation into a `WritePlan`, and writes nothing. *Applying* executes a
-`WritePlan` and decides nothing. Every target's `WritePlan` is built before the run's single verdict
+and prune of its generation into a `Changeset`, and writes nothing. *Applying* executes a
+`Changeset` and decides nothing. Every target's `Changeset` is built before the run's single verdict
 (architecture.md §4), and its diagnostics join the run's, so everything that can fail a run is found
 before anything is written, and a failed run writes nothing: of two targets where one would
 overwrite a file, neither is written regardless of flag order. Flag order decides nothing else
@@ -408,15 +408,15 @@ either: a run's targets have their diagnostics reported and their write plans bu
 byte order of their keys.
 
 Planning reads a generation's artifacts, what it was built from (`Inputs`) and its output root,
-never the target, its AST or its printer, since `engine/artifacts` knows nothing of how a
+never the target, its AST or its printer, since `engine/filesync` knows nothing of how a
 generation was made ([package layout](packages.md)). So files a renderer outside Morphic printed
 would be planned and applied by these same rules, under the same manifest ([the
 README](README.md#a-renderer-outside-morphic)).
 
-A `WritePlan` that draws an error holds no writes and no prunes, so applying it is a no-op whatever
+A `Changeset` that draws an error holds no writes and no prunes, so applying it is a no-op whatever
 the verdict. Where the `none` threshold or a triage rule lets such a run continue, the other
 targets' roots are written and that one is left untouched: no rating overwrites a user-owned file,
-or writes into a root holding another target's manifest or a newer Morphic's. The `WritePlan` of a
+or writes into a root holding another target's manifest or a newer Morphic's. The `Changeset` of a
 generation that reports an error and holds no artifact is a no-op too, its root unread: emission
 stopped ([emit rules](emit/rules.md)), which says nothing of what the SDK holds, so a run let
 continue would otherwise prune every file of it. A generation of no artifact that reports a warning
@@ -428,7 +428,7 @@ nothing ties a finding to the file it kept from being emitted, and leaving the r
 generation that reports an error would keep an SDK whose owner rated one down from ever being
 written.
 
-Applying a `WritePlan`, in order:
+Applying a `Changeset`, in order:
 
 1. **The root is verified again.** The plan records what it observed at every path reconciliation
    depended on, including the manifests and the temporary path in each directory it records a path

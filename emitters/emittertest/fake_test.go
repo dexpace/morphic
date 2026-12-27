@@ -21,18 +21,18 @@ import (
 
 // inputOf returns what the engine hands every target for an empty document:
 // the document, its facts and its plan.
-func inputOf(t *testing.T) emitters.EmitterInput {
+func inputOf(t *testing.T) emitters.Input {
 	t.Helper()
 	document := &ir.Document{IRVersion: ir.IRVersion}
 	facts := irfacts.New(document)
 	built, diagnostics := plan.Build(document, facts, plan.Policy{})
 	require.Empty(t, diagnostics)
-	return emitters.EmitterInput{Doc: document, Facts: facts, Plan: built}
+	return emitters.Input{Doc: document, Facts: facts, Plan: built}
 }
 
 // configured registers target and configures it with raw through the checked
 // call, failing the test where either refuses.
-func configured(t *testing.T, target emitters.Emitter, raw string) (emitters.Bound, []ir.Diagnostic) {
+func configured(t *testing.T, target emitters.Emitter, raw string) (emitters.ConfiguredTarget, []ir.Diagnostic) {
 	t.Helper()
 	registry := emitters.NewRegistry()
 	require.NoError(t, registry.Register(target))
@@ -53,7 +53,7 @@ func TestFake_ItsZeroValueConfiguresAndGeneratesNothing(t *testing.T) {
 
 		generation, err := bound.Generate(t.Context(), inputOf(t))
 		require.NoError(t, err, "the checked call admits what the zero fake returns")
-		want := emitters.Generation{
+		want := emitters.TargetOutput{
 			Target:        "fake",
 			Configuration: emitters.Configuration{Version: 1, Canonical: "{}"},
 			Diagnostics: []ir.Diagnostic{ir.NewDiagnostic(ir.SeverityWarning, "emitters/fake/no-artifacts",
@@ -77,7 +77,7 @@ func TestFake_ReturnsWhatItIsTold(t *testing.T) {
 	input := inputOf(t)
 	var (
 		received     []byte
-		receivedFrom emitters.EmitterInput
+		receivedFrom emitters.Input
 	)
 	fake := emittertest.Fake{
 		Key:          "mock/go",
@@ -86,9 +86,9 @@ func TestFake_ReturnsWhatItIsTold(t *testing.T) {
 			received = raw
 			return emitters.Configuration{Version: 2, Canonical: `{"a":1}`}, []ir.Diagnostic{behind}, nil
 		},
-		Generate: func(_ context.Context, given emitters.EmitterInput) emitters.EmitterOutput {
+		Generate: func(_ context.Context, given emitters.Input) emitters.Output {
 			receivedFrom = given
-			return emitters.EmitterOutput{Artifacts: artifacts, Diagnostics: []ir.Diagnostic{finding}}
+			return emitters.Output{Artifacts: artifacts, Diagnostics: []ir.Diagnostic{finding}}
 		},
 	}
 	target := fake.Emitter()
@@ -101,7 +101,7 @@ func TestFake_ReturnsWhatItIsTold(t *testing.T) {
 
 	generation, err := bound.Generate(t.Context(), input)
 	require.NoError(t, err)
-	want := emitters.Generation{
+	want := emitters.TargetOutput{
 		Target: "mock/go", Configuration: emitters.Configuration{Version: 2, Canonical: `{"a":1}`},
 		Artifacts: artifacts, Diagnostics: []ir.Diagnostic{finding},
 	}
@@ -139,8 +139,8 @@ func TestFake_ABreachIsReported(t *testing.T) {
 			},
 		}},
 		{name: "an artifact outside the root", fake: emittertest.Fake{
-			Generate: func(context.Context, emitters.EmitterInput) emitters.EmitterOutput {
-				return emitters.EmitterOutput{Artifacts: []emitters.Artifact{
+			Generate: func(context.Context, emitters.Input) emitters.Output {
+				return emitters.Output{Artifacts: []emitters.Artifact{
 					{Path: "../a.json", Content: []byte("{}"), Header: emitters.HeaderNone},
 				}}
 			},
@@ -181,7 +181,7 @@ func TestBind_ConfiguresThroughTheRegistry(t *testing.T) {
 		return emitters.Configuration{Version: 3, Canonical: `{"b":2}`}, nil, nil
 	}}
 
-	bound := emittertest.Bind(t, fake, []byte(`{"version":3}`))
+	bound := emittertest.Configure(t, fake, []byte(`{"version":3}`))
 	assert.JSONEq(t, `{"version":3}`, string(received))
 	generation, err := bound.Generate(t.Context(), inputOf(t))
 	require.NoError(t, err)
@@ -208,9 +208,9 @@ func TestBind_FailsTheTestWhereTheRegistryRefuses(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			recorder := &stubT{}
-			assert.Zero(t, emittertest.BindOn(recorder, tc.fake, []byte(tc.raw)))
+			assert.Zero(t, emittertest.ConfigureOn(recorder, tc.fake, []byte(tc.raw)))
 			require.Len(t, recorder.fatals, 1)
-			assert.Contains(t, recorder.fatals[0], "emittertest: bind: ")
+			assert.Contains(t, recorder.fatals[0], "emittertest: configure: ")
 			assert.Contains(t, recorder.fatals[0], tc.want)
 			assert.Equal(t, 1, recorder.helperCalls)
 		})

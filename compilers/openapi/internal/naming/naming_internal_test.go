@@ -18,7 +18,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 )
 
 // loaded returns the statement table over what a load of spec binds.
@@ -27,7 +27,7 @@ func loaded(t *testing.T, spec string) *statement.MemoizingSchemaReader {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "root.yaml"), []byte(spec), 0o600))
 	doc, _, err := load.Load(t.Context(), 0, compilers.Source{Path: filepath.Join(dir, "root.yaml"),
-		Data: []byte(spec)}, load.Options{Reader: reader.Disk{}})
+		Data: []byte(spec)}, load.Options{Reader: docloader.Default{}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 	return statement.NewTable(statement.Source{Bindings: doc.Bindings, Rules: doc.Dialects})

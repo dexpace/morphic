@@ -98,7 +98,7 @@ type lookupCase struct {
 	primitive ir.PrimitiveKind
 	encoding  typemap.Encoding
 	wantType  string
-	wantFound typemap.Found
+	wantFound typemap.MatchKind
 	wantOK    bool
 }
 
@@ -110,7 +110,7 @@ func TestLookup_FindsTheRowAndSaysHowItWasFound(t *testing.T) {
 			row, found, ok := typemap.Lookup(tc.table(t), tc.primitive, tc.encoding)
 			assert.Equal(t, tc.wantOK, ok)
 			assert.Equal(t, tc.wantFound, found)
-			assert.Equal(t, tc.wantOK, found != 0, "the zero Found is none, which only a miss returns")
+			assert.Equal(t, tc.wantOK, found != 0, "the zero MatchKind is none, which only a miss returns")
 			assert.Empty(t, cmp.Diff(typemap.Row{Type: tc.wantType}, row))
 		})
 	}
@@ -120,7 +120,7 @@ func TestLookup_FindsTheRowAndSaysHowItWasFound(t *testing.T) {
 // the IR gives no meaning, which pin that Lookup answers them, not that the
 // answer is right.
 func lookupCases() []lookupCase {
-	exact, travelsAs, primitive, none := typemap.Exact, typemap.TravelsAs, typemap.Primitive, typemap.Found(0)
+	exact, travelsAs, primitive, none := typemap.MatchExact, typemap.MatchWireType, typemap.MatchPrimitiveDefault, typemap.MatchKind(0)
 	uuidDefaultOnly := func(*testing.T) typemap.Table {
 		return typemap.Table{Primitives: map[ir.PrimitiveKind]map[string]typemap.Row{ir.PrimitiveUUID: {"": {Type: "U"}}}}
 	}
@@ -242,10 +242,10 @@ func TestLookup_StringSpelledKindsTravelAsText(t *testing.T) {
 		require.True(t, ok, "%s", kind)
 		if stringSpelled[kind] {
 			assert.Equal(t, typemap.Row{Type: "string"}, row, "%s travels as text", kind)
-			assert.Equal(t, typemap.TravelsAs, found, "%s", kind)
+			assert.Equal(t, typemap.MatchWireType, found, "%s", kind)
 		} else {
 			assert.Equal(t, typemap.Row{Type: string(kind)}, row, "%s travels as itself", kind)
-			assert.Equal(t, typemap.Primitive, found, "%s", kind)
+			assert.Equal(t, typemap.MatchPrimitiveDefault, found, "%s", kind)
 		}
 	}
 }
@@ -275,12 +275,12 @@ func TestLookup_ReturnsACopy(t *testing.T) {
 		name         string
 		primitive    ir.PrimitiveKind
 		encoding     typemap.Encoding
-		wantFound    typemap.Found
+		wantFound    typemap.MatchKind
 		defaultRowOf ir.PrimitiveKind
 	}{
-		{"the key's own row", ir.PrimitiveDecimal, typemap.Encoding{}, typemap.Exact, ir.PrimitiveDecimal},
-		{"the row the value travels as", ir.PrimitiveUUID, encoding("hex", ""), typemap.TravelsAs, ir.PrimitiveString},
-		{"the key primitive's own default row", ir.PrimitiveDecimal, encoding("x", ""), typemap.Primitive,
+		{"the key's own row", ir.PrimitiveDecimal, typemap.Encoding{}, typemap.MatchExact, ir.PrimitiveDecimal},
+		{"the row the value travels as", ir.PrimitiveUUID, encoding("hex", ""), typemap.MatchWireType, ir.PrimitiveString},
+		{"the key primitive's own default row", ir.PrimitiveDecimal, encoding("x", ""), typemap.MatchPrimitiveDefault,
 			ir.PrimitiveDecimal},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

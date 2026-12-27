@@ -67,7 +67,7 @@ func TestWithCache_AReadIsReplayedWithItsSpaceAndBound(t *testing.T) {
 	}}
 	spec := writeSpec(t, "openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n"+
 		"    A: {$ref: 'https://pub.example/a.yaml#/X'}\n")
-	opts := engine.RunOptions{CompilerOptions: map[string]string{"allow-external-refs": "true"}}
+	opts := engine.RunOptions{TextCompilerOptions: map[string]string{"allow-external-refs": "true"}}
 	store := newMemoryCache()
 	eng, counter := cachedEngine(t, store, "b1")
 	engine.ReadUnder(eng, docs)

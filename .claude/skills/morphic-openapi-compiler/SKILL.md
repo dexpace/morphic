@@ -30,7 +30,7 @@ drew it (`references/lossless-and-diagnostics.md`).
 ## Before calling a change done
 
 - Compile the input and read the IR and every diagnostic with
-  `go run ./cmd/morphic compile --verify --diagnostics-per-code-limit 0 <spec> 2>"$file"`
+  `go run ./cmd/morphic compile --verify --diagnostics-limit 0 <spec> 2>"$file"`
   (`references/lossless-and-diagnostics.md#compile-and-read-every-finding`).
 - A new conformance case follows step 4 of `CONTRIBUTING.md`'s lowering-rule recipe and
   `references/openapi-lessons.md#conformance-case`, and passes

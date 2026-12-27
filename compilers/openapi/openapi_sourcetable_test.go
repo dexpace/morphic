@@ -14,7 +14,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -68,7 +68,7 @@ func TestCompiler_SourceTableBeginsDocumentSourcesOnSuccess(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			sources := []compilers.Source{{Path: "spec.yaml", Data: []byte(tt.spec)}}
-			docs, err := reader.NewMemory(append(slices.Clone(sources), other))
+			docs, err := docloader.NewMemory(append(slices.Clone(sources), other))
 			require.NoError(t, err)
 			opts := compilers.Options{FormatOptions: tt.opts, Reader: docs}
 			doc, diags, err := openapi.New().Compile(t.Context(), sources, opts)

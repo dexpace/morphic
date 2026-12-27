@@ -247,9 +247,9 @@ func TestIdempotent_Faults(t *testing.T) {
 		{"no document over its own output", []passes.Pass{faulting{rerun: noDocument}},
 			`pass "faulting" over its own output: engine: run pass "faulting": returned no document`},
 		{"an output that does not encode", []passes.Pass{faulting{first: unencodable}},
-			`pass "faulting": engine: verify pass "faulting": the document breaks 2 invariants: ir/invalid-raw-value at "document.Unmodeled[openapi:x]"; engine/unencodable at "document"`},
+			`pass "faulting": engine: verify pass "faulting": the document breaks 2 invariants: ir/invalid-raw-value at "document.Unmodeled[openapi:x]"; engine/json-marshal-failed at "document"`},
 		{"a rerun output that does not encode", []passes.Pass{faulting{rerun: unencodable}},
-			`pass "faulting" over its own output: engine: verify pass "faulting": the document breaks 2 invariants: ir/invalid-raw-value at "document.Unmodeled[openapi:x]"; engine/unencodable at "document"`},
+			`pass "faulting" over its own output: engine: verify pass "faulting": the document breaks 2 invariants: ir/invalid-raw-value at "document.Unmodeled[openapi:x]"; engine/json-marshal-failed at "document"`},
 		{"a rerun writing into the document it is handed", []passes.Pass{faulting{rerun: stampsItsInput}},
 			`pass "faulting" over its own output: engine: run pass "faulting": changed the document it was handed`},
 	} {

@@ -34,8 +34,8 @@ func registry(nodes ...ir.TypeDef) ir.TypeRegistry {
 }
 
 // interned returns the Interned entry of a model at pointer.
-func interned(pointer jsontext.Pointer, id ir.TypeID) report.Interned {
-	return report.Interned{Pointer: pointer, ID: id, Kind: ir.KindModel}
+func interned(pointer jsontext.Pointer, id ir.TypeID) report.TypeNode {
+	return report.TypeNode{Pointer: pointer, ID: id, Kind: ir.KindModel}
 }
 
 // sameExplanation compares explanations, an absent list equal to an empty one:
@@ -71,7 +71,7 @@ func TestExplain_SelectsTheNodeAndWhatIsBelowIt(t *testing.T) {
 			pointer: "/components/schemas",
 			want: report.Explanation{
 				Pointer: "/components/schemas",
-				Below: []report.Interned{
+				Descendants: []report.TypeNode{
 					interned("/components/schemas/Alpha", "type/zzz"),
 					interned("/components/schemas/Zed", "type/aaa"),
 				},
@@ -88,9 +88,9 @@ func TestExplain_SelectsTheNodeAndWhatIsBelowIt(t *testing.T) {
 			doc:     &ir.Document{Types: registry(model("type/a", "/a"), model("type/b", "/a/b"), model("type/c", "/c"))},
 			pointer: "/a",
 			want: report.Explanation{
-				Pointer: "/a",
-				Node:    &report.Interned{Pointer: "/a", ID: "type/a", Kind: ir.KindModel},
-				Below:   []report.Interned{interned("/a/b", "type/b")},
+				Pointer:     "/a",
+				Node:        &report.TypeNode{Pointer: "/a", ID: "type/a", Kind: ir.KindModel},
+				Descendants: []report.TypeNode{interned("/a/b", "type/b")},
 			},
 		},
 		{
@@ -101,7 +101,7 @@ func TestExplain_SelectsTheNodeAndWhatIsBelowIt(t *testing.T) {
 			pointer: "/p",
 			want: report.Explanation{
 				Pointer: "/p",
-				Node:    &report.Interned{Pointer: "/p", ID: "type/real", Kind: ir.KindModel},
+				Node:    &report.TypeNode{Pointer: "/p", ID: "type/real", Kind: ir.KindModel},
 			},
 		},
 		{
@@ -112,7 +112,7 @@ func TestExplain_SelectsTheNodeAndWhatIsBelowIt(t *testing.T) {
 			pointer: "/p",
 			want: report.Explanation{
 				Pointer: "/p",
-				Node:    &report.Interned{Pointer: "/p", ID: "type/real", Kind: ir.KindModel},
+				Node:    &report.TypeNode{Pointer: "/p", ID: "type/real", Kind: ir.KindModel},
 			},
 		},
 		{
@@ -121,7 +121,7 @@ func TestExplain_SelectsTheNodeAndWhatIsBelowIt(t *testing.T) {
 				"type/nil": nil, "type/real": model("type/real", "/p"),
 			}},
 			pointer: "",
-			want:    report.Explanation{Below: []report.Interned{interned("/p", "type/real")}},
+			want:    report.Explanation{Descendants: []report.TypeNode{interned("/p", "type/real")}},
 		},
 		{
 			name: "a trailing slash is a token of its own",
@@ -132,9 +132,9 @@ func TestExplain_SelectsTheNodeAndWhatIsBelowIt(t *testing.T) {
 			)},
 			pointer: "/components/schemas/",
 			want: report.Explanation{
-				Pointer: "/components/schemas/",
-				Node:    &report.Interned{Pointer: "/components/schemas/", ID: "type/empty", Kind: ir.KindModel},
-				Below:   []report.Interned{interned("/components/schemas//properties/x", "type/emptyprop")},
+				Pointer:     "/components/schemas/",
+				Node:        &report.TypeNode{Pointer: "/components/schemas/", ID: "type/empty", Kind: ir.KindModel},
+				Descendants: []report.TypeNode{interned("/components/schemas//properties/x", "type/emptyprop")},
 			},
 		},
 		{
@@ -167,9 +167,9 @@ func TestExplain_ReportsEachNodesKind(t *testing.T) {
 	got := report.Explain(doc, nil, "/k")
 
 	want := report.Explanation{
-		Pointer: "/k",
-		Node:    &report.Interned{Pointer: "/k", ID: "type/s", Kind: ir.KindScalar},
-		Below:   []report.Interned{{Pointer: "/k/e", ID: "type/e", Kind: ir.KindEnum}},
+		Pointer:     "/k",
+		Node:        &report.TypeNode{Pointer: "/k", ID: "type/s", Kind: ir.KindScalar},
+		Descendants: []report.TypeNode{{Pointer: "/k/e", ID: "type/e", Kind: ir.KindEnum}},
 	}
 	assert.Empty(t, sameExplanation(want, got))
 }
@@ -199,7 +199,7 @@ func TestExplain_AnEmptyPointerIsNotAlwaysTheRoot(t *testing.T) {
 
 			got := report.Explain(doc, nil, "")
 
-			want := report.Explanation{Node: &report.Interned{ID: "type/root", Kind: ir.KindModel}}
+			want := report.Explanation{Node: &report.TypeNode{ID: "type/root", Kind: ir.KindModel}}
 			assert.Empty(t, sameExplanation(want, got), "the root names the node declared there, never the decoy")
 		})
 	}
@@ -229,7 +229,7 @@ func TestExplain_ASharedPointerNamesTheLeastID(t *testing.T) {
 
 		require.NotNil(t, got.Node, "round %d: the coordinate holds %d nodes", round, nodes)
 		require.Equal(t, ir.TypeID("type/n/00"), got.Node.ID, "round %d", round)
-		require.Empty(t, got.Below, "round %d: nodes sharing the coordinate are not beneath it", round)
+		require.Empty(t, got.Descendants, "round %d: nodes sharing the coordinate are not beneath it", round)
 	}
 }
 
@@ -250,7 +250,7 @@ func TestExplain_TiedPointersListInIDOrder(t *testing.T) {
 		}
 	}
 
-	got := report.Explain(&ir.Document{Types: types}, nil, "/components/schemas").Below
+	got := report.Explain(&ir.Document{Types: types}, nil, "/components/schemas").Descendants
 
 	require.Len(t, got, pointers*perPointer)
 	for i := 1; i < len(got); i++ {
@@ -304,8 +304,8 @@ func TestExplain_RootExcludesPositionAndNodeLocatedFindings(t *testing.T) {
 func fullExplanation() (report.Explanation, []string) {
 	explanation := report.Explanation{
 		Pointer: "/components/schemas/S",
-		Node:    &report.Interned{Pointer: "/components/schemas/S", ID: "type/s", Kind: ir.KindModel},
-		Below: []report.Interned{
+		Node:    &report.TypeNode{Pointer: "/components/schemas/S", ID: "type/s", Kind: ir.KindModel},
+		Descendants: []report.TypeNode{
 			{Pointer: "/components/schemas/S/properties/a", ID: "type/a", Kind: ir.KindScalar},
 			{Pointer: "/components/schemas/S/properties/b", ID: "type/b", Kind: ir.KindModel},
 		},
@@ -313,9 +313,9 @@ func fullExplanation() (report.Explanation, []string) {
 			{Severity: ir.SeverityWarning, Code: "openapi/w", Message: "careful"},
 			{Severity: ir.SeverityError, Code: "openapi/e", Message: "broken"},
 		},
-		Unmodeled: []report.Kept{
-			{Pointer: "/components/schemas/S/not", Key: "openapi:not", Reason: ir.ReasonValidationOnly, Holder: "document.Types[type/s]"},
-			{Pointer: "/components/schemas/S/x-a", Key: "openapi:x-a", Reason: ir.ReasonVendorExtension, Holder: "document.Types[type/s]"},
+		Unmodeled: []report.UnmodeledEntry{
+			{Pointer: "/components/schemas/S/not", Key: "openapi:not", Reason: ir.ReasonValidationOnly, OwnerPath: "document.Types[type/s]"},
+			{Pointer: "/components/schemas/S/x-a", Key: "openapi:x-a", Reason: ir.ReasonVendorExtension, OwnerPath: "document.Types[type/s]"},
 		},
 		Truncated: true,
 	}
@@ -359,7 +359,7 @@ func TestWriteExplanation_RendersEachShape(t *testing.T) {
 		},
 		{
 			"the root with a node",
-			report.Explanation{Node: &report.Interned{ID: "type/root", Kind: ir.KindModel}},
+			report.Explanation{Node: &report.TypeNode{ID: "type/root", Kind: ir.KindModel}},
 			"coordinate \"\" (the whole document)\n" +
 				"  node type/root (model)\n" +
 				"  diagnostics (0):\n",
@@ -367,8 +367,8 @@ func TestWriteExplanation_RendersEachShape(t *testing.T) {
 		{
 			"a miss with something below it",
 			report.Explanation{
-				Pointer: "/c",
-				Below:   []report.Interned{{Pointer: "/c/x", ID: "type/x", Kind: ir.KindEnum}},
+				Pointer:     "/c",
+				Descendants: []report.TypeNode{{Pointer: "/c/x", ID: "type/x", Kind: ir.KindEnum}},
 			},
 			"coordinate /c\n" +
 				"  the document holds no type node at this coordinate\n" +
@@ -380,7 +380,7 @@ func TestWriteExplanation_RendersEachShape(t *testing.T) {
 			"a miss with only something kept below it",
 			report.Explanation{
 				Pointer:   "/paths/~1p",
-				Unmodeled: []report.Kept{{Pointer: "/paths/~1p/x-a", Key: "openapi:pathItem/x-a", Reason: ir.ReasonVendorExtension, Holder: "document.Services[0].Groups[0].Operations[0]"}},
+				Unmodeled: []report.UnmodeledEntry{{Pointer: "/paths/~1p/x-a", Key: "openapi:pathItem/x-a", Reason: ir.ReasonVendorExtension, OwnerPath: "document.Services[0].Groups[0].Operations[0]"}},
 			},
 			"coordinate /paths/~1p\n" +
 				"  the document holds no type node at this coordinate\n" +
@@ -392,7 +392,7 @@ func TestWriteExplanation_RendersEachShape(t *testing.T) {
 			"a node with nothing below it and a diagnostic",
 			report.Explanation{
 				Pointer:     "/c",
-				Node:        &report.Interned{Pointer: "/c", ID: "type/c", Kind: ir.KindPrimitive},
+				Node:        &report.TypeNode{Pointer: "/c", ID: "type/c", Kind: ir.KindPrimitive},
 				Diagnostics: []ir.Diagnostic{{Severity: ir.SeverityInfo, Code: "x/i", Message: "fyi"}},
 			},
 			"coordinate /c\n" +
@@ -420,9 +420,9 @@ func TestWriteExplanation_RendersEachShape(t *testing.T) {
 func TestWriteExplanation_EscapesWhatASpecWrites(t *testing.T) {
 	t.Parallel()
 	explanation := report.Explanation{
-		Pointer: "/S\x1b[31m",
-		Node:    &report.Interned{Pointer: "/S\x1b[31m", ID: "type/openapi/S\x1b[31m", Kind: "model\n"},
-		Below:   []report.Interned{{Pointer: "/S\x1b[31m/x\a", ID: "type/x\r", Kind: ir.KindEnum}},
+		Pointer:     "/S\x1b[31m",
+		Node:        &report.TypeNode{Pointer: "/S\x1b[31m", ID: "type/openapi/S\x1b[31m", Kind: "model\n"},
+		Descendants: []report.TypeNode{{Pointer: "/S\x1b[31m/x\a", ID: "type/x\r", Kind: ir.KindEnum}},
 		Diagnostics: []ir.Diagnostic{{Severity: ir.SeverityInfo, Code: "x/\x00",
 			Message: "M\x1b[31mY\nerror openapi-forged spec.yaml: forged"}},
 	}
@@ -486,8 +486,8 @@ func TestExplain_ReadsOnlyTheSourcesCoordinates(t *testing.T) {
 
 	assert.Empty(t, sameExplanation(report.Explanation{
 		Pointer:     pet,
-		Node:        &report.Interned{Pointer: pet, ID: "type/1-source", Kind: ir.KindModel},
-		Below:       []report.Interned{interned(pet+"/properties/tag", "type/3-written")},
+		Node:        &report.TypeNode{Pointer: pet, ID: "type/1-source", Kind: ir.KindModel},
+		Descendants: []report.TypeNode{interned(pet+"/properties/tag", "type/3-written")},
 		Diagnostics: []ir.Diagnostic{diags[0], written},
 	}, got))
 }
@@ -506,12 +506,12 @@ func TestExplanation_EncodesAsData(t *testing.T) {
 	}{
 		{"every section", full, `{"pointer":"/components/schemas/S",` +
 			`"node":{"pointer":"/components/schemas/S","id":"type/s","kind":"model"},` +
-			`"below":[{"pointer":"/components/schemas/S/properties/a","id":"type/a","kind":"scalar"},` +
+			`"descendants":[{"pointer":"/components/schemas/S/properties/a","id":"type/a","kind":"scalar"},` +
 			`{"pointer":"/components/schemas/S/properties/b","id":"type/b","kind":"model"}],` +
 			`"diagnostics":[{"severity":"warning","code":"openapi/w","message":"careful","provenance":{"source":0}},` +
 			`{"severity":"error","code":"openapi/e","message":"broken","provenance":{"source":0}}],` +
-			`"unmodeled":[{"pointer":"/components/schemas/S/not","key":"openapi:not","reason":"validation_only","holder":"document.Types[type/s]"},` +
-			`{"pointer":"/components/schemas/S/x-a","key":"openapi:x-a","reason":"vendor_extension","holder":"document.Types[type/s]"}],` +
+			`"unmodeled":[{"pointer":"/components/schemas/S/not","key":"openapi:not","reason":"validation_only","ownerPath":"document.Types[type/s]"},` +
+			`{"pointer":"/components/schemas/S/x-a","key":"openapi:x-a","reason":"vendor_extension","ownerPath":"document.Types[type/s]"}],` +
 			`"truncated":true}`},
 		{"a miss at the root", report.Explanation{}, `{"pointer":""}`},
 	}
@@ -573,14 +573,14 @@ func TestExplain_ListsWhatIsKeptAtAndBelow(t *testing.T) {
 		Unmodeled: kept("openapi:x-d", 0, pet+"/x-d"),
 		Services:  []ir.Service{{Groups: []ir.OperationGroup{{Operations: operations}}}},
 	}
-	entry := func(pointer jsontext.Pointer, key, holder string) report.Kept {
-		return report.Kept{Pointer: pointer, Key: key, Reason: ir.ReasonVendorExtension, Holder: holder}
+	entry := func(pointer jsontext.Pointer, key, holder string) report.UnmodeledEntry {
+		return report.UnmodeledEntry{Pointer: pointer, Key: key, Reason: ir.ReasonVendorExtension, OwnerPath: holder}
 	}
 
 	got := report.Explain(doc, nil, pet)
 
-	assert.Empty(t, cmp.Diff([]report.Kept{
-		{Pointer: pet, Key: "openapi:not", Reason: ir.ReasonValidationOnly, Holder: "document.Types[type/pet]"},
+	assert.Empty(t, cmp.Diff([]report.UnmodeledEntry{
+		{Pointer: pet, Key: "openapi:not", Reason: ir.ReasonValidationOnly, OwnerPath: "document.Types[type/pet]"},
 		entry(pet+"/properties/p/x-p", "openapi:x-p", "document.Types[type/pet].Properties[0]"),
 		entry(pet+"/x-a", "openapi:x-a", "document.Types[type/pet]"),
 		entry(pet+"/x-b", "openapi:x-b", "document.Types[type/pet]"),
@@ -619,7 +619,7 @@ func TestExplain_ListsAnEntryOnManyNodesInTheirOrder(t *testing.T) {
 	var got []string
 	for _, kept := range report.Explain(doc, nil, at).Unmodeled {
 		if kept.Key == key {
-			got = append(got, kept.Holder)
+			got = append(got, kept.OwnerPath)
 		}
 	}
 
@@ -649,8 +649,8 @@ func TestExplain_SaysWhenTheWalkWasTruncated(t *testing.T) {
 // entry's line spells, all of them the document's, to one printable line.
 func TestWriteExplanation_EscapesWhatItListsAsKept(t *testing.T) {
 	t.Parallel()
-	explanation := report.Explanation{Pointer: "/p", Unmodeled: []report.Kept{{
-		Pointer: "/p/x-\x1b[31m", Key: "openapi:x-\nerror forged", Reason: "vendor\a", Holder: "document.Types[t/\xff\u202e]",
+	explanation := report.Explanation{Pointer: "/p", Unmodeled: []report.UnmodeledEntry{{
+		Pointer: "/p/x-\x1b[31m", Key: "openapi:x-\nerror forged", Reason: "vendor\a", OwnerPath: "document.Types[t/\xff\u202e]",
 	}}}
 	var w strings.Builder
 

@@ -45,7 +45,7 @@ and every diagnostic is true, located, and decided from what actually happened.
 ## Compile and read every finding without per-code limits or shell distortion
 `compile-and-read-every-finding`
 
-- **Rule.** Pass `--diagnostics-per-code-limit 0` to `compile` and `validate`, keeping diagnostics
+- **Rule.** Pass `--diagnostics-limit 0` to `compile` and `validate`, keeping diagnostics
   beside the IR with `2>"$file"`, reading them via `validate --verify`, or counting from `compile`'s
   JSON (`jq '.diagnostics | length'`). Never `2>&1 >/dev/null | grep` (zsh `MULTIOS` sends IR into
   the pipe too, doubling counts). A JSON report takes
@@ -54,7 +54,7 @@ and every diagnostic is true, located, and decided from what actually happened.
 - **Why.** Default limits hid 3 of 7 findings (#1964), 2 of 5 (#2045) and 10 of 18 added warnings
   on #1977's sweep.
 - **Probe.** `go run ./cmd/morphic validate testdata/conformance/openapi/extension-promotion.yaml 2>&1 | tail -1`
-  beside `--diagnostics-per-code-limit 0` piped to `grep -c -E '^(error|warning|info) '` (4 of 7
+  beside `--diagnostics-limit 0` piped to `grep -c -E '^(error|warning|info) '` (4 of 7
   against 7).
 
 ## Prove each keyword the reader accepts changes the output
@@ -385,7 +385,7 @@ and every diagnostic is true, located, and decided from what actually happened.
 - **Why.** #1498 kept whole an unmapped Encoding Object while its lowered twin drew two
   `unknown-object-key` warnings and a `reserved-header-name` (#1660); `main`'s other kept-whole
   objects drop them too (#1662).
-- **Probe.** `diff <(go run ./cmd/morphic validate --verify --diagnostics-per-code-limit 0 a.yaml 2>&1 | grep -E '^(error|warning|info) ' | cut -d' ' -f1,2) <(go run ./cmd/morphic validate --verify --diagnostics-per-code-limit 0 b.yaml 2>&1 | grep -E '^(error|warning|info) ' | cut -d' ' -f1,2)`.
+- **Probe.** `diff <(go run ./cmd/morphic validate --verify --diagnostics-limit 0 a.yaml 2>&1 | grep -E '^(error|warning|info) ' | cut -d' ' -f1,2) <(go run ./cmd/morphic validate --verify --diagnostics-limit 0 b.yaml 2>&1 | grep -E '^(error|warning|info) ' | cut -d' ' -f1,2)`.
 
 ## Decide and test the combination when keywords co-occur
 `test-co-declared-keywords-together`

@@ -1,0 +1,155 @@
+{
+  "types": {
+    "type/anonymous/components/schemas/RefCarrier/properties/p": {
+      "scalar": {
+        "encoding": {
+          "name": "email"
+        },
+        "root": "type/primitive/string"
+      }
+    },
+    "type/openapi/components/schemas/AllOfWithObjectType": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/RefTargetObj/properties/a"
+      ]
+    },
+    "type/openapi/components/schemas/AllOfWithScalarType": {},
+    "type/openapi/components/schemas/ConstWithBound": {},
+    "type/openapi/components/schemas/ConstWithFormat": {},
+    "type/openapi/components/schemas/EnumWithProperties": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/EnumWithProperties",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/ItemsBoundOnArray": {},
+    "type/openapi/components/schemas/ItemsBoundOnObject": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/ItemsBoundOnObject/properties/f"
+      ]
+    },
+    "type/openapi/components/schemas/ItemsBoundOnTuple": {},
+    "type/openapi/components/schemas/ObjectWithItems": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/ObjectWithItems/properties/h"
+      ]
+    },
+    "type/openapi/components/schemas/RefAdditionalProperties": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/RefTargetObj/properties/a"
+      ]
+    },
+    "type/openapi/components/schemas/RefCarrier": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/RefCarrier/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/RefConst": {},
+    "type/openapi/components/schemas/RefConstrained": {
+      "scalar": {
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "minLength": 3,
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
+    "type/openapi/components/schemas/RefDiscriminator": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/RefTargetObj/properties/a"
+      ],
+      "discriminator": {
+        "mapping": {
+          "RefDiscriminator": "type/openapi/components/schemas/RefDiscriminator"
+        },
+        "locator": "property_name",
+        "wireKey": "a"
+      },
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/RefDiscriminator",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/RefEnum": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/RefEnum",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/RefFormat": {
+      "scalar": {
+        "encoding": {
+          "name": "email"
+        },
+        "root": "type/primitive/string"
+      }
+    },
+    "type/openapi/components/schemas/RefRequired": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/RefTargetObj/properties/a"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/RefTargetObj/properties/a"
+      ]
+    },
+    "type/openapi/components/schemas/RefTargetObj": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/RefTargetObj/properties/a"
+      ]
+    },
+    "type/openapi/components/schemas/RefTargetStr": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
+    "type/openapi/components/schemas/ScalarWithProperties": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
+    "type/openapi/components/schemas/UnionWithItems": {
+      "scalar": {
+        "root": "type/primitive/any"
+      }
+    },
+    "type/openapi/components/schemas/UntypedDiscriminator": {
+      "scalar": {
+        "root": "type/primitive/any"
+      }
+    },
+    "type/openapi/components/schemas/UntypedFormat": {
+      "scalar": {
+        "root": "type/primitive/any"
+      }
+    },
+    "type/openapi/components/schemas/UntypedItems": {},
+    "type/openapi/components/schemas/UntypedPrefixItems": {},
+    "type/openapi/components/schemas/UntypedRequired": {
+      "scalar": {
+        "root": "type/primitive/any"
+      }
+    },
+    "type/primitive/any": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "types": {
+    "type/openapi/components/schemas/A": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/A/properties/a"
+      ]
+    },
+    "type/openapi/components/schemas/B": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/B/properties/b"
+      ]
+    },
+    "type/openapi/components/schemas/C": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/A/properties/a",
+        "property/openapi/components/schemas/B/properties/b"
+      ]
+    },
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

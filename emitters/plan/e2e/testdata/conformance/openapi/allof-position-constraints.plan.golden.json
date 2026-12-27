@@ -1,0 +1,26 @@
+{
+  "types": {
+    "type/openapi/components/schemas/Base": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Base/properties/id"
+      ]
+    },
+    "type/openapi/components/schemas/ViaAllOf": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Base/properties/id"
+      ]
+    },
+    "type/openapi/components/schemas/ViaModel": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/ViaModel/properties/a"
+      ]
+    },
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

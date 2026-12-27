@@ -15,8 +15,8 @@ import (
 	"syscall"
 
 	"github.com/dexpace/morphic/emitters"
-	"github.com/dexpace/morphic/engine/artifacts"
-	"github.com/dexpace/morphic/engine/emit"
+	"github.com/dexpace/morphic/engine/filesync"
+	"github.com/dexpace/morphic/engine/generation"
 	"github.com/dexpace/morphic/engine/project"
 	"github.com/dexpace/morphic/engine/triage"
 	"github.com/dexpace/morphic/ir"
@@ -58,27 +58,28 @@ func registerEmitters(targets []emitters.Emitter) (*emitters.Registry, error) {
 	return registry, nil
 }
 
-// targetRun holds what a run naming targets generates with: the targets bound
-// before its spec was read, the project with cleaned output roots, and the
-// project diagnostics it was handed. The zero targetRun generates nothing.
+// targetRun holds what a run naming targets generates with: the targets
+// configured before its spec was read, the project config with cleaned output
+// roots, and the project diagnostics it was handed. The zero targetRun
+// generates nothing.
 type targetRun struct {
 	// registry holds every target the engine registers, run or not.
 	registry *emitters.Registry
-	targets  emit.BoundTargets
-	// project is the run's project, each output root cleaned: the root each
-	// target's writes are planned under.
-	project            project.Project
+	targets  generation.ConfiguredTargets
+	// cfg is the run's project config, each output root cleaned: the root each
+	// target's writes are reconciled under.
+	cfg                project.Config
 	projectDiagnostics []ir.Diagnostic
 	generates          bool
 }
 
 // prepareGeneration checks what a run's generation needs before the spec is
 // read (docs/emitters/contract/registry.md): project diagnostics only beside a
-// project, held to project.CheckUpgradeReport and the IR's diagnostic rules;
-// the project validated, and for a run naming targets its roots cleaned, as
-// project.Validate compares them, and checked for overlaps after resolving
-// symlinks, before emit.Configure binds each target. ctx is asked before each
-// root is resolved and each target configured.
+// project, held to project.ValidateUpgradeReport and the IR's diagnostic
+// rules; the project validated, and for a run naming targets its roots
+// cleaned, as project.Validate compares them, and checked for overlaps after
+// resolving symlinks, before generation.Configure binds each target. ctx is
+// asked before each root is resolved and each target configured.
 func (e *Engine) prepareGeneration(ctx context.Context, options RunOptions) (targetRun, error) {
 	if options.Project == nil {
 		switch {
@@ -92,11 +93,11 @@ func (e *Engine) prepareGeneration(ctx context.Context, options RunOptions) (tar
 	// A copy, so what the run reports is what it checked here, whatever the
 	// caller writes to the slice while the targets configure and generate.
 	diagnostics := slices.Clone(options.ProjectDiagnostics)
-	if err := project.CheckUpgradeReport(diagnostics); err != nil {
+	if err := project.ValidateUpgradeReport(diagnostics); err != nil {
 		return targetRun{}, fmt.Errorf("engine: %w", err)
 	}
 	if violations := irverify.VerifyDiagnostics(diagnostics, nil); len(violations) > 0 {
-		return targetRun{}, &VerifyError{Stage: "project diagnostics", Violations: violations, Findings: true}
+		return targetRun{}, &VerifyError{Stage: "project diagnostics", Violations: violations, FromDiagnostics: true}
 	}
 	if err := project.Validate(*options.Project); err != nil {
 		return targetRun{}, fmt.Errorf("engine: %w", err)
@@ -108,55 +109,56 @@ func (e *Engine) prepareGeneration(ctx context.Context, options RunOptions) (tar
 	if err := checkResolvedRoots(ctx, cleaned); err != nil {
 		return targetRun{}, err
 	}
-	bound, err := emit.Configure(ctx, e.targets, cleaned, options.Targets)
+	configured, err := generation.Configure(ctx, e.targets, cleaned, options.Targets)
 	if err != nil {
 		return targetRun{}, fmt.Errorf("engine: %w", err)
 	}
 	return targetRun{
-		registry: e.targets, targets: bound, project: cleaned, projectDiagnostics: diagnostics,
+		registry: e.targets, targets: configured, cfg: cleaned, projectDiagnostics: diagnostics,
 		generates: true,
 	}, nil
 }
 
-// generate judges result, the run's compile, and for a run naming targets
-// generates them where that verdict, over the findings the compile and the
+// generate evaluates result, the run's compile, and for a run naming targets
+// generates them where that verdict, over the diagnostics the compile and the
 // passes left alone, did not fail it (docs/emitters/contract/registry.md): a
 // run it fails is the compile it was. A run it passes appends project
-// diagnostics, configure diagnostics, what emit.Run reports, and write-plan
-// diagnostics, in that order, and is judged once more over the whole list; only
-// a passing verdict keeps WritePlans. The document keeps its own findings.
-func (e *Engine) generate(ctx context.Context, result *Result, planValue plan) (*Result, error) {
-	gated, err := planValue.judge(result, nil)
-	if err != nil || gated.Failed || !planValue.targetRun.generates {
+// diagnostics, configure diagnostics, what generation.Run reports, and
+// reconciliation diagnostics, in that order, and is evaluated once more over
+// the whole list; only a passing verdict keeps Changesets. The document keeps
+// its own diagnostics.
+func (e *Engine) generate(ctx context.Context, result *Result, run preparedRun) (*Result, error) {
+	gated, err := run.evaluate(result, nil)
+	if err != nil || gated.Failed || !run.targetRun.generates {
 		return gated, err
 	}
-	generated, err := emit.Run(ctx, planValue.targetRun.targets, gated.Document)
+	generated, err := generation.Run(ctx, run.targetRun.targets, gated.Document)
 	if err != nil {
 		return nil, fmt.Errorf("engine: generate: %w", err)
 	}
-	writePlans, planningDiagnostics, err := planWrites(ctx, e.identity, planValue.targetRun.project, generated)
+	changesets, syncDiagnostics, err := reconcileWrites(ctx, e.identity, run.targetRun.cfg, generated)
 	if err != nil {
 		return nil, err
 	}
-	gated.Diagnostics = slices.Concat(gated.Diagnostics, planValue.targetRun.projectDiagnostics,
-		planValue.targetRun.targets.Diagnostics(), generated.Diagnostics, planningDiagnostics)
-	gated.Generations = generated.Generations
-	judged, err := planValue.judge(gated, writePlans)
-	// Every finding joined since the first verdict was held to the severities the
-	// IR declares by what reported it, so no input is known to reach an error
-	// here; one that did would hold no Result to read.
-	if err != nil || judged.Failed {
-		return judged, err
+	gated.Diagnostics = slices.Concat(gated.Diagnostics, run.targetRun.projectDiagnostics,
+		run.targetRun.targets.Diagnostics(), generated.Diagnostics, syncDiagnostics)
+	gated.TargetOutputs = generated.Generations
+	evaluated, err := run.evaluate(gated, changesets)
+	// Every diagnostic joined since the first verdict was held to the
+	// severities the IR declares by what reported it, so no input is known to
+	// reach an error here; one that did would hold no Result to read.
+	if err != nil || evaluated.Failed {
+		return evaluated, err
 	}
-	judged.WritePlans = writePlans
-	return judged, nil
+	evaluated.Changesets = changesets
+	return evaluated, nil
 }
 
-// checkResolvedRoots refuses cleaned, a project project.Validate admits, where
-// two of its roots overlap once each is resolved through symlinks. Resolving a
-// root reads the disk, and a project configures any number of them, so ctx is
-// asked before each, and once more after the last.
-func checkResolvedRoots(ctx context.Context, cleaned project.Project) error {
+// checkResolvedRoots refuses cleaned, a project config project.Validate admits,
+// where two of its roots overlap once each is resolved through symlinks.
+// Resolving a root reads the disk, and a project configures any number of
+// them, so ctx is asked before each, and once more after the last.
+func checkResolvedRoots(ctx context.Context, cleaned project.Config) error {
 	resolved := withRoots(cleaned, func(root string) string {
 		if ctx.Err() != nil {
 			return root
@@ -172,11 +174,11 @@ func checkResolvedRoots(ctx context.Context, cleaned project.Project) error {
 	return nil
 }
 
-// withRoots returns projectValue with each target's output passed through
-// rewrite, its targets copied.
-func withRoots(projectValue project.Project, rewrite func(root string) string) project.Project {
-	rewritten := projectValue
-	rewritten.Targets = maps.Clone(projectValue.Targets)
+// withRoots returns cfg with each target's output passed through rewrite, its
+// targets copied.
+func withRoots(cfg project.Config, rewrite func(root string) string) project.Config {
+	rewritten := cfg
+	rewritten.Targets = maps.Clone(cfg.Targets)
 	for key, target := range rewritten.Targets {
 		target.Output = rewrite(target.Output)
 		rewritten.Targets[key] = target
@@ -236,23 +238,23 @@ func asWritten(name string, pending []string) string {
 	return filepath.Join(append([]string{name}, rest...)...)
 }
 
-// unusedRules returns the rules of unmatched, those that matched no finding of
-// a run that planned writePlans, that the run shows unused
+// unusedRules returns the rules of unmatched, those that matched no diagnostic
+// of a run that reconciled changesets, that the run shows unused
 // (docs/cli.md#triage): every one of a compile's code; of a code of
 // generation, one a target that ran reports, and, once every target the
 // project configures has run, one no other registered target reports. A target
-// whose plan is refused counts as not run: an error can end its generation, or
-// its planning before the root is read. A rule left out may match on a run
-// that does more.
-func (t targetRun) unusedRules(unmatched []triage.Rule, writePlans []artifacts.WritePlan) []triage.Rule {
-	ran := make(map[emitters.TargetKey]bool, len(writePlans))
-	for _, planned := range writePlans {
-		if !planned.Refused() {
-			ran[planned.Target()] = true
+// whose changeset is blocked counts as not run: an error can end its
+// generation, or its reconciliation before the root is read. A rule left out
+// may match on a run that does more.
+func (t targetRun) unusedRules(unmatched []triage.Rule, changesets []filesync.Changeset) []triage.Rule {
+	ran := make(map[emitters.TargetKey]bool, len(changesets))
+	for _, changeset := range changesets {
+		if !changeset.Blocked() {
+			ran[changeset.Target()] = true
 		}
 	}
-	// A run plans none but targets its project configures, each once.
-	everyTargetRan := len(ran) > 0 && len(ran) == len(t.project.Targets)
+	// A run reconciles none but targets its project configures, each once.
+	everyTargetRan := len(ran) > 0 && len(ran) == len(t.cfg.Targets)
 
 	var unused []triage.Rule
 	for _, rule := range unmatched {

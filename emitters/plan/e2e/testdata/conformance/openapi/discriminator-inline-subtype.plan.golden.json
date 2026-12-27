@@ -1,0 +1,89 @@
+{
+  "types": {
+    "type/anonymous/components/schemas/Either/oneOf/0": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Pet/properties/petType",
+        "property/openapi/components/schemas/Either/oneOf/0/properties/chirp"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Pet/properties/petType"
+      ]
+    },
+    "type/anonymous/components/schemas/Kennel/properties/Dog": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Pet/properties/petType",
+        "property/openapi/components/schemas/Kennel/properties/Dog/properties/woof"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Pet/properties/petType"
+      ]
+    },
+    "type/anonymous/components/schemas/Kennel/properties/pet": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Pet/properties/petType",
+        "property/openapi/components/schemas/Kennel/properties/pet/properties/meow"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Pet/properties/petType"
+      ]
+    },
+    "type/openapi/components/schemas/Dog": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Pet/properties/petType",
+        "property/openapi/components/schemas/Dog/properties/bark"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Pet/properties/petType"
+      ]
+    },
+    "type/openapi/components/schemas/Either": {
+      "union": "one_of",
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Either",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/Kennel": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Kennel/properties/Dog",
+        "property/openapi/components/schemas/Kennel/properties/pet"
+      ]
+    },
+    "type/openapi/components/schemas/Pet": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Pet/properties/petType"
+      ],
+      "requiredProperties": [
+        "property/openapi/components/schemas/Pet/properties/petType"
+      ],
+      "discriminator": {
+        "mapping": {
+          "Dog": "type/openapi/components/schemas/Dog",
+          "Pet": "type/openapi/components/schemas/Pet"
+        },
+        "locator": "property",
+        "wireKey": "petType"
+      },
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Pet",
+          "inferred": "open-unions"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/primitive/bool": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

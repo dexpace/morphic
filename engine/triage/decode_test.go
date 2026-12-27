@@ -21,13 +21,13 @@ func TestDecode_ReadsEachMemberOfARule(t *testing.T) {
 	t.Parallel()
 	rules, err := triage.Decode([]byte(`{"rules": [
 		{"code": "openapi/unresolved-security-scheme", "severity": "warning", "reason": "named by the gateway"},
-		{"code": "openapi/degraded-construct", "pointer": "/components/schemas/A/readOnly", "accept": true, "reason": "known"},
+		{"code": "openapi/degraded-construct", "pointer": "/components/schemas/A/readOnly", "suppress": true, "reason": "known"},
 		{"code": "pass/name-collision", "node": "service/openapi/0", "severity": "info", "reason": "two tags"}
 	]}`))
 	require.NoError(t, err)
 	assert.Equal(t, []triage.Rule{
 		{Code: "openapi/unresolved-security-scheme", Severity: ir.SeverityWarning, Reason: "named by the gateway"},
-		{Code: "openapi/degraded-construct", Pointer: "/components/schemas/A/readOnly", Accept: true, Reason: "known"},
+		{Code: "openapi/degraded-construct", Pointer: "/components/schemas/A/readOnly", Suppress: true, Reason: "known"},
 		{Code: "pass/name-collision", Node: "service/openapi/0", Severity: ir.SeverityInfo, Reason: "two tags"},
 	}, rules)
 }
@@ -62,8 +62,8 @@ func TestDecode_RefusesWhatItCannotReadAsWritten(t *testing.T) {
 		{"a name of a mebibyte", `{"` + strings.Repeat("k", 1<<20) + `": 1}`, `triage: "…` + strings.Repeat("k", 63) + `": unknown member`},
 		{"bytes that are not UTF-8", "{\"rules\": [{\"code\": \"c\xff\", \"severity\": \"info\", \"reason\": \"r\"}]}",
 			"UTF-8"},
-		{"a rule no run can apply", `{"rules": [{"code": "c", "accept": true, "reason": "r"}]}`,
-			"accepts without naming a place"},
+		{"a rule no run can apply", `{"rules": [{"code": "c", "suppress": true, "reason": "r"}]}`,
+			"suppresses without naming a place"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

@@ -133,10 +133,10 @@ func (r *recorder) ReadDocument(ctx context.Context, req compilers.DocumentReque
 	return got, err
 }
 
-// settled returns every read in one order, and false when the record is
+// snapshot returns every read in one order, and false when the record is
 // unsound. A compile that read concurrently has finished by now, but the lock
 // is what says so to the race detector.
-func (r *recorder) settled() ([]documentRead, bool) {
+func (r *recorder) snapshot() ([]documentRead, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	reads := make([]documentRead, 0, len(r.reads))

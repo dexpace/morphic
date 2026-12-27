@@ -44,7 +44,7 @@ func TestSettingFlag_SetRefusals(t *testing.T) {
 	tests := []struct {
 		name, raw, wantErr string
 	}{
-		{"no separator", "grouping", `want key=value, got "grouping"`},
+		{"no separator", "grouping", `invalid compiler option "grouping": expected key=value`},
 		{"empty name", "=tags", `empty option name in "=tags"`},
 	}
 	for _, tc := range tests {
@@ -146,14 +146,14 @@ func TestMinSeverityFlag_SetReadsEachSeverity(t *testing.T) {
 	t.Parallel()
 	checkFlagValue(t, func() flagValue { return new(minSeverityFlag("info")) }, "severity", []flagCase{
 		{"error", ""}, {"warning", ""}, {"info", ""},
-		{"fatal", `"fatal" is no severity (known: error, warning, info)`},
-		{"none", `"none" is no severity`},
-		{"", `"" is no severity`},
+		{"fatal", `invalid severity "fatal" (known: error, warning, info)`},
+		{"none", `invalid severity "none"`},
+		{"", `invalid severity ""`},
 	})
 }
 
 // TestPerCodeLimitFlag_SetReadsACount pins the counts
-// --diagnostics-per-code-limit takes, zero among them, and the refusal of what
+// --diagnostics-limit takes, zero among them, and the refusal of what
 // is no count of 0 or more.
 func TestPerCodeLimitFlag_SetReadsACount(t *testing.T) {
 	t.Parallel()
@@ -169,7 +169,7 @@ func TestPerCodeLimitFlag_SetReadsACount(t *testing.T) {
 // misuse, exit 2, before anything is read.
 func TestRun_FindingsFlagsRefuseABadValue(t *testing.T) {
 	t.Parallel()
-	for _, args := range [][]string{{"--diagnostics-format", "xml"}, {"--min-severity", "fatal"}, {"--diagnostics-per-code-limit", "-1"}} {
+	for _, args := range [][]string{{"--diagnostics-format", "xml"}, {"--min-severity", "fatal"}, {"--diagnostics-limit", "-1"}} {
 		t.Run(args[0], func(t *testing.T) {
 			t.Parallel()
 			code, stdout, stderr := runCommand(t, append([]string{"validate", specFile(t)}, args...)...)

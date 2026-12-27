@@ -23,7 +23,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -126,7 +126,7 @@ func TestExternalContent_ARefInItNamesItsOwnDocument(t *testing.T) {
 			root := foreignRoot(c.paths)
 			doc, diags, err := openapi.New().Compile(t.Context(),
 				[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)}},
-				compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+				compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 			require.NoError(t, err)
 			require.NotNil(t, doc)
 			openapitest.RequireNoErrorDiags(t, diags)
@@ -178,7 +178,7 @@ paths:
 `+declaration, "integer")
 	doc, _, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 
@@ -233,7 +233,7 @@ components:
 		root := "openapi: 3.1.0\ninfo: {title: t, version: \"1\"}\npaths:\n" + paths
 		doc, diags, err := openapi.New().Compile(t.Context(),
 			[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)}},
-			compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+			compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 		require.NoError(t, err, name)
 		require.NotNil(t, doc, name)
 		openapitest.RequireNoErrorDiags(t, diags)
@@ -265,7 +265,7 @@ func TestExternalContent_AMappingNamesAsTheSpecificationSays(t *testing.T) {
 		"Thing: {allOf: [{$ref: './ext.yaml#/"+d+"'}], properties: {ours: {type: integer}}}", 1)
 	doc, diags, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 
@@ -339,7 +339,7 @@ func TestExternalContent_ASourcePositionItNamesIsTheSources(t *testing.T) {
 			"Thing: {allOf: [{$ref: './ext.yaml#"+mapped+"'}], properties: {ours: {type: integer}}}", 1)
 		doc, diags, err := openapi.New().Compile(t.Context(),
 			[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)}},
-			compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+			compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 		require.NoError(t, err)
 		openapitest.RequireNoErrorDiags(t, diags)
 
@@ -461,7 +461,7 @@ func TestExternalContent_APointerPastItsRefNamesItsContent(t *testing.T) {
 				root := passingRoot(paths)
 				doc, diags, err := openapi.New().Compile(t.Context(),
 					[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)}},
-					compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+					compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 				require.NoError(t, err)
 				require.NotNil(t, doc)
 				got := make([]string, 0, len(diags))
@@ -508,7 +508,7 @@ components:
 `
 	doc, diags, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 	require.NoError(t, err)
 
 	const named = "/components/responses/R/content/application~1json/schema"
@@ -557,7 +557,7 @@ func TestExternalContent_ASourcePathThroughASchemeLikeDirectoryIsAFile(t *testin
 
 	doc, diags, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: dir + "//root.yaml", Data: []byte(root)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 	require.NoError(t, err)
 	openapitest.RequireNoErrorDiags(t, diags)
 	require.NotNil(t, doc)
@@ -602,7 +602,7 @@ func TestExternalContent_ARefNamingTheSourceNamesIt(t *testing.T) {
 			root := foreignRoot("  /p: {$ref: './" + c.file + "#/paths/~1x'}\n")
 			doc, diags, err := openapi.New().Compile(t.Context(),
 				[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)}},
-				compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+				compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 			require.NoError(t, err)
 
 			if !c.names {
@@ -656,7 +656,7 @@ func TestExternalContent_ARefInTheSourceNamingItNamesIt(t *testing.T) {
 					"          content: {application/json: {schema: {$ref: '" + c.ref + "#/components/schemas/Thing'}}}\n")
 				doc, diags, err := openapi.New().Compile(t.Context(),
 					[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)}},
-					compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: allow}})
+					compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: allow}})
 				require.NoError(t, err)
 
 				if !c.names {
@@ -698,7 +698,7 @@ func TestExternalContent_AnAliasedRefNamingTheSourceKeepsWhatItNames(t *testing.
 				"  responses:\n    R: {description: ok}\n"
 			doc, diags, err := openapi.New().Compile(t.Context(),
 				[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)}},
-				compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+				compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 			require.NoError(t, err)
 
 			openapitest.RequireNoErrorDiags(t, diags)
@@ -778,7 +778,7 @@ paths:
 			path := filepath.Join(dir, "root.yaml")
 			require.NoError(t, os.WriteFile(path, []byte(root), 0o600))
 			doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: []byte(root)}},
-				compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+				compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 			require.NoError(t, err, tc.name)
 			require.NotNil(t, doc, tc.name)
 			for _, diagnostic := range diags {
@@ -869,7 +869,7 @@ components:
 `
 	doc, _, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 	operations := map[ir.OperationID]ir.Operation{}
@@ -946,7 +946,7 @@ Z: {type: object, properties: {bin: {type: string, format: binary}}}
 	require.NoError(t, os.WriteFile(path, []byte(root), 0o600))
 
 	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: []byte(root)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 
 	require.NoError(t, err)
 	openapitest.RequireNoErrorDiags(t, diags)
@@ -992,7 +992,7 @@ components:
 		require.NoError(t, os.WriteFile(path, []byte(root), 0o600))
 
 		doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: []byte(root)}},
-			compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+			compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 
 		require.NoError(t, err)
 		assert.Empty(t, diags, "first entry %s", entries[0])
@@ -1025,7 +1025,7 @@ func TestExternalContent_ARefinementReadsACopyInAnotherDocumentInItsOwn(t *testi
 		require.NoError(t, os.WriteFile(path, []byte(root), 0o600))
 
 		doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: []byte(root)}},
-			compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+			compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 
 		require.NoError(t, err)
 		openapitest.RequireNoErrorDiags(t, diags)
@@ -1057,7 +1057,7 @@ func TestExternalContent_ACopyOfAnotherDocumentsComponentStaysApart(t *testing.T
 	require.NoError(t, os.WriteFile(path, []byte(root), 0o600))
 
 	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: []byte(root)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 
 	require.NoError(t, err)
 	openapitest.RequireNoErrorDiags(t, diags)
@@ -1086,7 +1086,7 @@ func TestExternalContent_AMemberAnotherDocumentBringsIsNamedWithIt(t *testing.T)
 	require.NoError(t, os.WriteFile(path, []byte(root), 0o600))
 
 	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: []byte(root)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 
 	require.NoError(t, err)
 	found := diagsAtPointer(diags, "/components/schemas/Base/properties/p")
@@ -1131,7 +1131,7 @@ components:
 	require.NoError(t, os.WriteFile(path, []byte(root), 0o600))
 
 	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: []byte(root)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 
 	require.NoError(t, err)
 	assert.Empty(t, diags)
@@ -1175,7 +1175,7 @@ components:
 	require.NoError(t, os.WriteFile(path, []byte(root), 0o600))
 
 	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: []byte(root)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 
 	require.NoError(t, err)
 	assert.Empty(t, diags)
@@ -1232,7 +1232,7 @@ components:
 	require.NoError(t, os.WriteFile(path, []byte(root), 0o600))
 
 	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: []byte(root)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 
 	require.NoError(t, err)
 	assert.Empty(t, diags)

@@ -81,10 +81,10 @@ func TestBuild_PlansEveryOperation(t *testing.T) {
 
 	want := operationIDs(doc)
 	require.Len(t, want, 6, "the fixture's operations")
-	assert.Equal(t, want, slices.Sorted(maps.Keys(built.Ops)))
+	assert.Equal(t, want, slices.Sorted(maps.Keys(built.Operations)))
 
 	empty := build(t, documentOf(ir.Service{ID: "service/none", Groups: []ir.OperationGroup{group("group/empty", "", nil)}}), plan.Policy{})
-	assert.Nil(t, empty.Ops, "a document with no operation plans none")
+	assert.Nil(t, empty.Operations, "a document with no operation plans none")
 }
 
 // TestBuild_KeepsTheFirstOperationOfAnID holds Ops, of two operations sharing
@@ -100,9 +100,9 @@ func TestBuild_KeepsTheFirstOperationOfAnID(t *testing.T) {
 
 	built := build(t, doc, plan.Policy{})
 
-	require.Len(t, built.Ops, 1)
+	require.Len(t, built.Operations, 1)
 	want := []plan.AuthOption{{Schemes: key[0].Schemes}}
-	assert.Empty(t, cmp.Diff(want, built.Ops["operation/twice"].Auth), "auth (-want +got)")
+	assert.Empty(t, cmp.Diff(want, built.Operations["operation/twice"].Auth), "auth (-want +got)")
 }
 
 // TestBuild_ResolvesAnOperationsTier holds Stability to the operation's own
@@ -151,7 +151,7 @@ func TestBuild_ResolvesAnOperationsTier(t *testing.T) {
 		"operation/unknown-own-tier":   "preview",
 	}
 	got := map[ir.OperationID]ir.Stability{}
-	for id, operationPlan := range built.Ops {
+	for id, operationPlan := range built.Operations {
 		got[id] = operationPlan.Stability
 	}
 	assert.Equal(t, want, got)
@@ -223,7 +223,7 @@ func TestBuild_ResolvesAnOperationsAuth(t *testing.T) {
 		"operation/inherits-nothing": nil,
 	}
 	got := map[ir.OperationID][]plan.AuthOption{}
-	for id, operationPlan := range built.Ops {
+	for id, operationPlan := range built.Operations {
 		got[id] = operationPlan.Auth
 	}
 	// cmp tells a nil list from an empty one, which this test is about.
@@ -259,7 +259,7 @@ func TestBuild_ADeclaredIdempotencyDecidesTheEffects(t *testing.T) {
 		built := build(t, doc, policy)
 
 		got := map[ir.OperationID]plan.Effects{}
-		for id, operationPlan := range built.Ops {
+		for id, operationPlan := range built.Operations {
 			got[id] = operationPlan.Effects
 			assert.Nil(t, operationPlan.Inferred, "%s under %+v: a declared fact is not inferred", id, policy)
 		}
@@ -341,9 +341,9 @@ func TestBuild_ReadsEffectsOffTheBindings(t *testing.T) {
 
 	built := build(t, doc, plan.Policy{ProtocolEffects: true})
 
-	require.Len(t, built.Ops, len(cases))
+	require.Len(t, built.Operations, len(cases))
 	for _, tc := range cases {
-		operationPlan := built.Ops[tc.id]
+		operationPlan := built.Operations[tc.id]
 		assert.Equal(t, tc.effect, operationPlan.Effects, "%s", tc.id)
 
 		marked := operation(tc.id, nil).Provenance
@@ -361,8 +361,8 @@ func TestBuild_ProtocolEffectsOffLeavesEveryUndeclaredOperationNeither(t *testin
 
 	built := build(t, bindingDoc(cases), plan.Policy{})
 
-	require.Len(t, built.Ops, len(cases))
-	for id, operationPlan := range built.Ops {
+	require.Len(t, built.Operations, len(cases))
+	for id, operationPlan := range built.Operations {
 		assert.Equal(t, plan.Effects{}, operationPlan.Effects, "%s", id)
 		assert.Nil(t, operationPlan.Inferred, "%s", id)
 	}
@@ -418,9 +418,9 @@ func TestBuild_ReadsEveryRegisteredMethodAsTheRegistryRecordsIt(t *testing.T) {
 
 	built := build(t, bindingDoc(cases), plan.Policy{ProtocolEffects: true})
 
-	require.Len(t, built.Ops, len(cases))
+	require.Len(t, built.Operations, len(cases))
 	for _, tc := range cases {
-		assert.Equal(t, tc.effect, built.Ops[tc.id].Effects, "%s", tc.id)
+		assert.Equal(t, tc.effect, built.Operations[tc.id].Effects, "%s", tc.id)
 	}
 }
 
@@ -445,19 +445,19 @@ func TestBuild_ReadsAMethodTheRegistryDoesNotListAsNeither(t *testing.T) {
 
 	built := build(t, bindingDoc(cases), plan.Policy{ProtocolEffects: true})
 
-	require.Len(t, built.Ops, len(cases))
+	require.Len(t, built.Operations, len(cases))
 	for _, tc := range cases {
-		assert.Equal(t, plan.Effects{}, built.Ops[tc.id].Effects, "%s", tc.id)
+		assert.Equal(t, plan.Effects{}, built.Operations[tc.id].Effects, "%s", tc.id)
 	}
 }
 
-// TestPolicy_ProtocolEffectsMovesTheVersion holds the switch to being part of
-// the policy a plan's version hashes, and to round-tripping as data (T-31).
-func TestPolicy_ProtocolEffectsMovesTheVersion(t *testing.T) {
+// TestPolicy_ProtocolEffectsMovesTheDigest holds the switch to being part of
+// the policy a plan's digest hashes, and to round-tripping as data (T-31).
+func TestPolicy_ProtocolEffectsMovesTheDigest(t *testing.T) {
 	t.Parallel()
 	off, on := plan.Policy{}, plan.Policy{ProtocolEffects: true}
 
-	assert.NotEqual(t, build(t, widgetDoc(), off).Version, build(t, widgetDoc(), on).Version)
+	assert.NotEqual(t, build(t, widgetDoc(), off).Digest, build(t, widgetDoc(), on).Digest)
 	for _, policy := range []plan.Policy{off, on} {
 		raw, err := json.Marshal(policy, ir.CanonicalOptions())
 		require.NoError(t, err)
@@ -491,8 +491,8 @@ func TestBuild_LeavesADocumentsOperationsAsItFoundThem(t *testing.T) {
 func TestPlan_EncodesItsOperationsAsOneDocument(t *testing.T) {
 	t.Parallel()
 	built := build(t, operationsDoc(), plan.Policy{ProtocolEffects: true})
-	require.NotNil(t, built.Ops["operation/public"].Auth, "the fixture holds an empty Auth")
-	require.Nil(t, built.Ops["operation/webhook"].Auth, "the fixture holds a nil Auth")
+	require.NotNil(t, built.Operations["operation/public"].Auth, "the fixture holds an empty Auth")
+	require.Nil(t, built.Operations["operation/webhook"].Auth, "the fixture holds a nil Auth")
 
 	raw, err := json.Marshal(built)
 	require.NoError(t, err)

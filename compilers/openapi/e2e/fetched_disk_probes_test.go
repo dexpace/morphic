@@ -16,7 +16,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -45,12 +45,12 @@ func TestCompile_ASourceAtAURLReachesNoLocalAddressThroughTheDisk(t *testing.T) 
 	port := strings.TrimPrefix(srv.URL, "http://127.0.0.1")
 	proxyURL, err := url.Parse(proxy.URL)
 	require.NoError(t, err)
-	viaProxy := reader.Disk{Client: &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(proxyURL)}}}
+	viaProxy := docloader.Default{Client: &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(proxyURL)}}}
 	for name, tc := range map[string]struct {
 		docs  compilers.DocumentReader
 		hosts []string
 	}{
-		"dialled": {reader.Disk{}, []string{
+		"dialled": {docloader.Default{}, []string{
 			"127.0.0.1" + port, "0.0.0.0" + port, "[::]" + port, "[::ffff:127.0.0.1]" + port,
 			"[::1]" + port, "user:secret@127.0.0.1" + port, "127.0.0.1:1",
 		}},

@@ -61,39 +61,40 @@ func TestBuild_FlattensAModelAcrossItsComposition(t *testing.T) {
 
 	built := build(t, doc, plan.Policy{})
 
-	want := plan.TypePlan{
-		Flattened:   []ir.PropertyID{"type/widget/id", "type/widget/token", "type/mixin/note", "type/widget/name"},
-		Required:    []ir.PropertyID{"type/widget/id", "type/mixin/note", "type/widget/name"},
-		Undeclared:  []string{"extra"},
-		Redacted:    []ir.PropertyID{"type/widget/token"},
-		Deprecated:  map[ir.PropertyID]*ir.Deprecation{"type/widget/id": useUID, "type/mixin/note": useSummary},
-		Unflattened: []ir.TypeID{"type/tags"},
+	want := plan.Type{
+		FlattenedProperties: []ir.PropertyID{"type/widget/id", "type/widget/token", "type/mixin/note", "type/widget/name"},
+		RequiredProperties:  []ir.PropertyID{"type/widget/id", "type/mixin/note", "type/widget/name"},
+		UndeclaredRequired:  []string{"extra"},
+		Redacted:            []ir.PropertyID{"type/widget/token"},
+		Deprecated:          map[ir.PropertyID]*ir.Deprecation{"type/widget/id": useUID, "type/mixin/note": useSummary},
+		NonModelBases:       []ir.TypeID{"type/tags"},
 	}
 	assert.Empty(t, cmp.Diff(want, built.Types[widget.ID]), "(-want +got)")
 	assert.Same(t, useUID, built.Types[widget.ID].Deprecated["type/widget/id"],
 		"the plan points into the document and copies none of it")
 	assert.Same(t, useSummary, built.Types[widget.ID].Deprecated["type/mixin/note"],
 		"the plan points into the document and copies none of it")
-	assert.Empty(t, cmp.Diff(plan.TypePlan{
-		Flattened:  []ir.PropertyID{"type/mixin/note"},
-		Deprecated: map[ir.PropertyID]*ir.Deprecation{"type/mixin/note": useSummary},
+	assert.Empty(t, cmp.Diff(plan.Type{
+		FlattenedProperties: []ir.PropertyID{"type/mixin/note"},
+		Deprecated:          map[ir.PropertyID]*ir.Deprecation{"type/mixin/note": useSummary},
 	}, built.Types[mixin.ID]), "(-want +got)")
-	assert.Empty(t, cmp.Diff(plan.TypePlan{}, built.Types[empty.ID]),
-		"an empty model leaves Flattened nil (-want +got)")
-	assert.Empty(t, cmp.Diff(plan.TypePlan{}, built.Types[tags.ID]), "a list composes no member (-want +got)")
+	assert.Empty(t, cmp.Diff(plan.Type{}, built.Types[empty.ID]),
+		"an empty model leaves FlattenedProperties nil (-want +got)")
+	assert.Empty(t, cmp.Diff(plan.Type{}, built.Types[tags.ID]), "a list composes no member (-want +got)")
 }
 
 // TestBuild_ClassifiesAUnionsWireShape holds each union's wire shape,
-// DiscrimFacts and TypePlan.Strict under Policy.StrictExclusive: enabling it
-// sets Strict and marks it in TypePlan.Inferred at the union's provenance with
-// the plan's heuristic in place of any the union carried, and turning it off
-// removes both Strict and the mark (docs/emitters/plan/policy.md).
+// DiscriminatorFacts and Type.StrictOneOf under Policy.StrictExclusive:
+// enabling it sets StrictOneOf and marks it in Type.Inferred at the union's
+// provenance with the plan's heuristic in place of any the union carried, and
+// turning it off removes both StrictOneOf and the mark
+// (docs/emitters/plan/policy.md).
 func TestBuild_ClassifiesAUnionsWireShape(t *testing.T) {
 	t.Parallel()
 	require.True(t, ir.Inferred("strict-exclusive").IsCanonical())
 	discriminator := &ir.Discriminator{PropertyName: "kind"}
 	// routed is what the plan reads off discriminator over no variant.
-	routed := &plan.DiscrimFacts{Locator: plan.DiscrimPropertyName, WireKey: "kind"}
+	routed := &plan.DiscriminatorFacts{Locator: plan.DiscriminatorPropertyName, WireKey: "kind"}
 	provenance := ir.Provenance{
 		Source:    1,
 		Pointer:   "/components/schemas/Union",
@@ -108,7 +109,7 @@ func TestBuild_ClassifiesAUnionsWireShape(t *testing.T) {
 		name        string
 		union       ir.Union
 		want        plan.UnionShape
-		wantDiscrim *plan.DiscrimFacts
+		wantDiscrim *plan.DiscriminatorFacts
 		wantStrict  bool
 	}{
 		{"exactly one variant holds a value", ir.Union{Exclusive: true}, plan.UnionOneOf, nil, true},
@@ -135,12 +136,12 @@ func TestBuild_ClassifiesAUnionsWireShape(t *testing.T) {
 			doc := irtest.DocOf(&union)
 
 			lenient := build(t, doc, plan.Policy{}).Types[union.ID]
-			assert.Empty(t, cmp.Diff(plan.TypePlan{Union: tc.want, Discrim: tc.wantDiscrim}, lenient),
+			assert.Empty(t, cmp.Diff(plan.Type{Union: tc.want, Discriminator: tc.wantDiscrim}, lenient),
 				"with StrictExclusive off no union is strict or marked inferred (-want +got)")
 
-			wantStrictPlan := plan.TypePlan{Union: tc.want, Discrim: tc.wantDiscrim, Strict: tc.wantStrict}
+			wantStrictPlan := plan.Type{Union: tc.want, Discriminator: tc.wantDiscrim, StrictOneOf: tc.wantStrict}
 			if tc.wantStrict {
-				wantStrictPlan.Inferred = map[string]ir.Provenance{"Strict": marked}
+				wantStrictPlan.Inferred = map[string]ir.Provenance{"StrictOneOf": marked}
 			}
 			strict := build(t, doc, plan.Policy{StrictExclusive: true}).Types[union.ID]
 			assert.Empty(t, cmp.Diff(wantStrictPlan, strict), "(-want +got)")
@@ -155,12 +156,12 @@ func TestBuild_ClassifiesAUnionsWireShape(t *testing.T) {
 // false, and the zero scalar is opaque, its Base being nil.
 func TestBuild_EveryKindHasAPlan(t *testing.T) {
 	t.Parallel()
-	derives := map[ir.TypeKind]plan.TypePlan{
+	derives := map[ir.TypeKind]plan.Type{
 		ir.KindPrimitive: {},
 		ir.KindScalar:    {Scalar: &plan.ScalarChain{}},
-		ir.KindModel:     {Flattened: []ir.PropertyID{"type/model/id"}},
-		ir.KindUnion:     {Union: plan.UnionAnyOf, Open: true},
-		ir.KindEnum:      {Open: true},
+		ir.KindModel:     {FlattenedProperties: []ir.PropertyID{"type/model/id"}},
+		ir.KindUnion:     {Union: plan.UnionAnyOf, AllowUnknown: true},
+		ir.KindEnum:      {AllowUnknown: true},
 		ir.KindList:      {},
 		ir.KindMap:       {},
 		ir.KindTuple:     {},
@@ -196,12 +197,12 @@ func TestBuild_EveryKindHasAPlan(t *testing.T) {
 	}
 }
 
-// TestBuild_OpensWhatThePolicyOpens holds Open and TypePlan.Inferred on every
-// kind OpenUnions and OpenEnums read (T-22, T-36): what the IR declares open
-// is open unmarked under any policy, each switch opens and marks only its own
-// kinds, turning a switch off removes both Open and its mark, and neither
-// opens what a request alone carries, an enum declaring a fallback or one with
-// no member.
+// TestBuild_OpensWhatThePolicyOpens holds AllowUnknown and Type.Inferred on
+// every kind OpenUnions and OpenEnums read (T-22, T-36): what the IR declares
+// open is open unmarked under any policy, each switch opens and marks only its
+// own kinds, turning a switch off removes both AllowUnknown and its mark, and
+// neither opens what a request alone carries, an enum declaring a fallback or
+// one with no member.
 func TestBuild_OpensWhatThePolicyOpens(t *testing.T) {
 	t.Parallel()
 	require.True(t, ir.Inferred("open-unions").IsCanonical())
@@ -223,8 +224,8 @@ func TestBuild_OpensWhatThePolicyOpens(t *testing.T) {
 	tests := []struct {
 		name      string
 		typeDef   ir.TypeDef
-		heuristic ir.Inferred // heuristic that marks Open when opened by policy; "" when never inferred
-		// want is Open under each of policies, in order.
+		heuristic ir.Inferred // heuristic that marks AllowUnknown when opened by policy; "" when never inferred
+		// want is AllowUnknown under each of policies, in order.
 		want [len(policies)]bool
 	}{
 		{"a closed union", &ir.Union{Closed: true}, "open-unions", [...]bool{false, true, false, true}},
@@ -264,20 +265,20 @@ func TestBuild_OpensWhatThePolicyOpens(t *testing.T) {
 
 			for i, policy := range policies {
 				got := build(t, doc, policy).Types["type/subject"]
-				assert.Equal(t, tc.want[i], got.Open, "Open under %+v", policy)
+				assert.Equal(t, tc.want[i], got.AllowUnknown, "AllowUnknown under %+v", policy)
 				var wantInferred map[string]ir.Provenance
 				if tc.want[i] && tc.heuristic != "" {
 					marked := provenance
 					marked.Inferred = tc.heuristic
-					wantInferred = map[string]ir.Provenance{"Open": marked}
+					wantInferred = map[string]ir.Provenance{"AllowUnknown": marked}
 				}
 				assert.Empty(t, cmp.Diff(wantInferred, got.Inferred), "Inferred under %+v (-want +got)", policy)
 			}
 		})
 	}
 
-	// Both Open and Strict appear together in Inferred on a closed one_of union,
-	// while an open one_of union records Strict alone.
+	// Both AllowUnknown and StrictOneOf appear together in Inferred on a closed
+	// one_of union, while an open one_of union records StrictOneOf alone.
 	closedOneOf := &ir.Union{ID: "type/closed-oneof", Exclusive: true, Closed: true}
 	closedOneOf.Provenance = provenance
 	openOneOf := &ir.Union{ID: "type/open-oneof", Exclusive: true}
@@ -285,10 +286,10 @@ func TestBuild_OpensWhatThePolicyOpens(t *testing.T) {
 	both := build(t, irtest.DocOf(closedOneOf, openOneOf), plan.Policy{OpenUnions: true, StrictExclusive: true})
 	markedOpen, markedStrict := provenance, provenance
 	markedOpen.Inferred, markedStrict.Inferred = "open-unions", "strict-exclusive"
-	assert.Empty(t, cmp.Diff(map[string]ir.Provenance{"Open": markedOpen, "Strict": markedStrict},
+	assert.Empty(t, cmp.Diff(map[string]ir.Provenance{"AllowUnknown": markedOpen, "StrictOneOf": markedStrict},
 		both.Types[closedOneOf.ID].Inferred), "closed one_of records both marks (-want +got)")
-	assert.Empty(t, cmp.Diff(map[string]ir.Provenance{"Strict": markedStrict},
-		both.Types[openOneOf.ID].Inferred), "declared open one_of marks Strict alone (-want +got)")
+	assert.Empty(t, cmp.Diff(map[string]ir.Provenance{"StrictOneOf": markedStrict},
+		both.Types[openOneOf.ID].Inferred), "declared open one_of marks StrictOneOf alone (-want +got)")
 }
 
 // TestBuild_FiltersEnumConstraintsBeforeOpening holds OpenEnums to filtering a
@@ -511,10 +512,10 @@ func TestBuild_FiltersEnumConstraintsBeforeOpening(t *testing.T) {
 				doc := irtest.DocOf(&enum)
 
 				got := build(t, doc, plan.Policy{OpenEnums: true}).Types[enum.ID]
-				assert.Equal(t, tc.wantOpen, got.Open)
+				assert.Equal(t, tc.wantOpen, got.AllowUnknown)
 				var wantInferred map[string]ir.Provenance
 				if tc.inferred {
-					wantInferred = map[string]ir.Provenance{"Open": markedOpen}
+					wantInferred = map[string]ir.Provenance{"AllowUnknown": markedOpen}
 				}
 				assert.Empty(t, cmp.Diff(wantInferred, got.Inferred), "(-want +got)")
 			})
@@ -532,11 +533,11 @@ func TestBuild_FiltersEnumConstraintsBeforeOpening(t *testing.T) {
 		Members: []ir.EnumMember{strMember("four")}, Constraints: &ir.Constraints{MaxLength: &maxThree},
 	}
 	shared := build(t, irtest.DocOf(first, second), plan.Policy{OpenEnums: true})
-	assert.True(t, shared.Types[first.ID].Open)
-	assert.False(t, shared.Types[second.ID].Open)
+	assert.True(t, shared.Types[first.ID].AllowUnknown)
+	assert.False(t, shared.Types[second.ID].AllowUnknown)
 }
 
-func TestBuild_ANilEntryPlansAsTheZeroTypePlan(t *testing.T) {
+func TestBuild_ANilEntryPlansAsTheZeroType(t *testing.T) {
 	t.Parallel()
 	doc := &ir.Document{Types: ir.TypeRegistry{
 		"type/untyped": nil,
@@ -548,7 +549,7 @@ func TestBuild_ANilEntryPlansAsTheZeroTypePlan(t *testing.T) {
 
 	built := build(t, doc, plan.Policy{OpenUnions: true, OpenEnums: true, StrictExclusive: true})
 
-	want := map[ir.TypeID]plan.TypePlan{
+	want := map[ir.TypeID]plan.Type{
 		"type/untyped": {}, "type/model": {}, "type/union": {}, "type/enum": {}, "type/scalar": {},
 	}
 	assert.Empty(t, cmp.Diff(want, built.Types), "(-want +got)")
@@ -768,7 +769,7 @@ func TestBuild_SharedChainsCostLinearBytes(t *testing.T) {
 			check: func(t *testing.T, size int, built *plan.Plan) {
 				t.Helper()
 				require.Len(t, built.Types, 2*size+1)
-				require.Equal(t, []ir.PropertyID{"type/base/id"}, built.Types[chainID("m", 0)].Flattened)
+				require.Equal(t, []ir.PropertyID{"type/base/id"}, built.Types[chainID("m", 0)].FlattenedProperties)
 			},
 		},
 		{
@@ -892,7 +893,7 @@ func TestBuild_FindsTheFallbackByItsWireName(t *testing.T) {
 
 						got := build(t, irtest.DocOf(enum), plan.Policy{OpenEnums: true}).Types[enum.ID]
 
-						assert.Equal(t, spelling.names, got.Open, "fallback %q", spelling.fallback)
+						assert.Equal(t, spelling.names, got.AllowUnknown, "fallback %q", spelling.fallback)
 					})
 				}
 			}
@@ -924,7 +925,7 @@ func TestBuild_JudgesEveryEnumThroughOnePatternBudget(t *testing.T) {
 	built := build(t, doc, policy)
 	alone := build(t, irtest.DocOf(enumOf(enums-1)), policy)
 
-	assert.False(t, built.Types[enumOf(0).ID].Open, "the first enum's pattern is judged and refuses its member")
-	assert.True(t, built.Types[enumOf(enums-1).ID].Open, "the last enum's pattern goes unjudged")
-	assert.False(t, alone.Types[enumOf(enums-1).ID].Open, "judged alone, the last enum's pattern refuses its member")
+	assert.False(t, built.Types[enumOf(0).ID].AllowUnknown, "the first enum's pattern is judged and refuses its member")
+	assert.True(t, built.Types[enumOf(enums-1).ID].AllowUnknown, "the last enum's pattern goes unjudged")
+	assert.False(t, alone.Types[enumOf(enums-1).ID].AllowUnknown, "judged alone, the last enum's pattern refuses its member")
 }

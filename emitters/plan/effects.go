@@ -17,7 +17,7 @@ type Effects struct {
 }
 
 const (
-	// effectsPath is the path [OpPlan.Inferred] marks Effects at.
+	// effectsPath is the path [Operation.Inferred] marks Effects at.
 	effectsPath = "Effects"
 	// inferredProtocolEffects names [Policy.ProtocolEffects] in the mark it
 	// sets.

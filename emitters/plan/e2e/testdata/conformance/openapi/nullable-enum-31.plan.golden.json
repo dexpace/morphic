@@ -1,0 +1,64 @@
+{
+  "operations": {
+    "operation/openapi/paths/~1pick/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1pick/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    }
+  },
+  "types": {
+    "type/anonymous/components/schemas/Holder/properties/many": {},
+    "type/openapi/components/schemas/BareColor": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/BareColor",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/Color": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Color",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    },
+    "type/openapi/components/schemas/Holder": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Holder/properties/one",
+        "property/openapi/components/schemas/Holder/properties/many",
+        "property/openapi/components/schemas/Holder/properties/bare",
+        "property/openapi/components/schemas/Holder/properties/narrowed"
+      ]
+    },
+    "type/openapi/components/schemas/NarrowedColor": {
+      "inferred": {
+        "AllowUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/NarrowedColor",
+          "inferred": "open-enums"
+        }
+      },
+      "allowUnknown": true
+    }
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

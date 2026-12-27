@@ -15,12 +15,12 @@ import (
 )
 
 const (
-	// Schema is the manifest schema version this build reads and writes.
-	Schema = 1
+	// SchemaVersion is the manifest schema version this build reads and writes.
+	SchemaVersion = 1
 	// FileName is the manifest file kept at a target's output root.
 	FileName = "morphic.manifest.json"
-	// PendingName is the pending manifest kept beside [FileName] while a write
-	// is in flight.
+	// PendingName is the write journal kept beside [FileName] while a write is
+	// in flight.
 	PendingName = "morphic.manifest.pending.json"
 	// PendingTemporaryName is the fixed temporary file through which
 	// [PendingName] and then [FileName] are replaced atomically.
@@ -31,19 +31,19 @@ const (
 	TemporaryName = ".morphic.tmp"
 )
 
-// ErrNewerSchema is wrapped when decoding a manifest or pending manifest whose
-// schema version exceeds [Schema].
-var ErrNewerSchema = errors.New("manifest is of a newer schema")
+// ErrNewerVersion is wrapped when decoding a manifest or write journal whose
+// schema version exceeds [SchemaVersion].
+var ErrNewerVersion = errors.New("manifest is of a newer schema version")
 
 // Manifest records the inputs and files of one completed generation at a
 // target's output root (docs/emitters/write-integrate.md).
 type Manifest struct {
-	// Schema is this format's version.
-	Schema int `json:"schema"`
+	// SchemaVersion is this format's version.
+	SchemaVersion int `json:"schemaVersion"`
 	// Target is the emitter's TargetKey.
 	Target string `json:"target"`
-	// Options is Configuration.Version, the behavior pinned for this SDK.
-	Options int `json:"options"`
+	// OptionsVersion is Configuration.Version, the behavior pinned for this SDK.
+	OptionsVersion int `json:"optionsVersion"`
 	// Inputs is what the generation was built from.
 	Inputs Inputs `json:"inputs"`
 	// Files is every file of the SDK, sorted by path, written by this run or
@@ -53,16 +53,17 @@ type Manifest struct {
 
 // Inputs records the digests and build identity a generation was produced from.
 type Inputs struct {
-	// Doc is the document's digest, which Plan.Version takes.
-	Doc string `json:"doc"`
-	// Plan is Plan.Version.
-	Plan string `json:"plan"`
-	// Emitter is the Morphic version and the Go release that built it, from its
-	// build information.
-	Emitter string `json:"emitter"`
-	// Config is the SHA-256 of the decoded options (Configuration.Canonical),
-	// which takes in resolved policy and hints once they are resolved.
-	Config string `json:"config"`
+	// DocumentDigest is the document's digest, which Plan.Digest hashes.
+	DocumentDigest string `json:"documentDigest"`
+	// PlanDigest is Plan.Digest.
+	PlanDigest string `json:"planDigest"`
+	// MorphicBuild is the Morphic version and the Go release that built it,
+	// from its build information.
+	MorphicBuild string `json:"morphicBuild"`
+	// ConfigDigest is the SHA-256 of the decoded options
+	// (Configuration.Canonical), which takes in resolved policy and hints once
+	// they are resolved.
+	ConfigDigest string `json:"configDigest"`
 }
 
 // File records one generated file's root-relative path and normalized digest.
@@ -74,12 +75,12 @@ type File struct {
 	Digest string `json:"digest"`
 }
 
-// Decode reads a canonical or unordered JSON manifest, checking [Schema] before
-// strict decoding so a newer manifest returns [ErrNewerSchema] even when it
-// carries unknown members. Returned Files are sorted by Path. An error is
-// worded for a message, bounded and the same on every run.
+// Decode reads a canonical or unordered JSON manifest, checking [SchemaVersion]
+// before strict decoding so a newer manifest returns [ErrNewerVersion] even
+// when it carries unknown members. Returned Files are sorted by Path. An error
+// is worded for a message, bounded and the same on every run.
 func Decode(raw []byte) (Manifest, error) {
-	if err := checkSchema(raw, "manifest"); err != nil {
+	if err := checkSchemaVersion(raw, "manifest"); err != nil {
 		return Manifest{}, err
 	}
 	var decoded Manifest
@@ -97,8 +98,8 @@ func Decode(raw []byte) (Manifest, error) {
 // modifying the caller's slice, and encodes it as two-space indented
 // deterministic JSON with a trailing newline.
 func Encode(manifest Manifest) ([]byte, error) {
-	if manifest.Schema != Schema {
-		return nil, fmt.Errorf("encode manifest: schema %d must be %d", manifest.Schema, Schema)
+	if manifest.SchemaVersion != SchemaVersion {
+		return nil, fmt.Errorf("encode manifest: schemaVersion %d must be %d", manifest.SchemaVersion, SchemaVersion)
 	}
 	if err := checkManifest(manifest); err != nil {
 		return nil, fmt.Errorf("encode manifest: %w", err)

@@ -22,7 +22,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -205,7 +205,7 @@ paths:
 			t.Run(fmt.Sprintf("%s, external references %t", p.name, allow), func(t *testing.T) {
 				t.Parallel()
 				path := p.path
-				nothing, err := reader.NewMemory(nil)
+				nothing, err := docloader.NewMemory(nil)
 				require.NoError(t, err)
 				recorded := &recordingReader{inner: nothing}
 				wantWithin := filepath.Dir(path)

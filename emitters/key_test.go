@@ -42,7 +42,7 @@ func TestValidate_Refuses(t *testing.T) {
 	// The last elements of the kernel's package paths, written out so a row
 	// refuses each by name.
 	kernelPackages := []string{
-		"pathfold", "pathfmt", "jsonerror", "symbolkey", "options", "plan", "naming", "typemap", "runtimepolicy",
+		"pathfold", "pathfmt", "jsonerror", "symbolkey", "options", "plan", "ident", "typemap", "runtimepolicy",
 		"hints", "extconfig", "refine", "layout", "docrefs", "manifest", "surface",
 	}
 	kernelRows := make([]keyRefusal, 0, 2*len(kernelPackages))

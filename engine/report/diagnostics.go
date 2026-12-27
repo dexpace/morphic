@@ -18,16 +18,16 @@ import (
 // errNoWriter reports a renderer handed no writer to render to.
 var errNoWriter = errors.New("report: no writer to write to")
 
-// Report is what a run returned that the renderers read, taken from an
+// Summary is what a run returned that the renderers read, taken from an
 // engine.Result, beside what the driver adds: WriteText renders Findings,
 // UnusedRules and Sources, and WriteJSON every field.
-type Report struct {
+type Summary struct {
 	// Failed is the run's verdict, engine.Result.Failed.
 	Failed bool `json:"failed"`
 	// Sources is the table each finding's Provenance.Source indexes,
 	// engine.Result.Sources.
 	Sources []ir.SourceInfo `json:"sources"`
-	// Findings is every finding as rated, engine.Result.Findings.
+	// Findings is every finding as evaluated, engine.Result.Findings.
 	Findings []triage.Finding `json:"findings"`
 	// UnusedRules is engine.Result.UnusedRules: the rules no finding met.
 	UnusedRules []triage.Rule `json:"unusedRules"`
@@ -37,14 +37,14 @@ type Report struct {
 }
 
 // TextOptions says how many of a run's findings WriteText shows one per line.
-// Its zero value shows each finding no rule accepted.
+// Its zero value shows each finding no rule suppressed.
 type TextOptions struct {
-	// Least is the least severity shown one per line: a finding rated below it
-	// is counted. Empty shows every severity.
-	Least ir.Severity
-	// PerCode is how many findings of one code and rating are shown one per
-	// line, the first in reported order, the rest counted. Zero shows each.
-	PerCode int
+	// MinSeverity is the lowest severity shown one per line: a finding below
+	// it is counted. Empty shows every severity.
+	MinSeverity ir.Severity
+	// MaxPerCode is how many findings of one code and severity are shown one
+	// per line, the first in reported order, the rest counted. Zero shows each.
+	MaxPerCode int
 }
 
 // lineWriter writes formatted lines to w until one write fails, and keeps that
@@ -62,44 +62,44 @@ func (lw *lineWriter) printf(format string, args ...any) {
 	_, lw.err = fmt.Fprintf(lw.w, format, args...)
 }
 
-// groupKey is a code and the severity its findings are rated at.
+// groupKey is a code and the severity its findings carry.
 type groupKey struct {
 	severity ir.Severity
 	code     string
 }
 
-// group is the findings of one code at one rating: how many are shown one per
-// line and how many only counted.
+// group is the findings of one code at one severity: how many are shown one
+// per line and how many only counted.
 type group struct {
 	groupKey
 	shown    int
 	withheld int
 }
 
-// WriteText writes runReport's findings to w for a person, one per line as
-// "<severity> <code><location>: <message>" at the rated severity, in reported
-// order, as many as opts admits. Then, indented so no line parser reads it as
-// a finding: a line per code and rating it withheld findings of, the unused
-// rules as findings are, and, once a finding was withheld or accepted, a
-// tally. It escapes every string a spec can write (printable).
+// WriteText writes summary's findings to w for a person, one per line as
+// "<severity> <code><location>: <message>" at the effective severity, in
+// reported order, as many as opts admits. Then, indented so no line parser
+// reads it as a finding: a line per code and severity it withheld findings of,
+// the unused rules as findings are, and, once a finding was withheld or
+// suppressed, a tally. It escapes every string a spec can write (printable).
 //
 // It refuses a nil w and options naming no severity or a negative count, and
 // stops at the first write that fails, returning its error.
-func WriteText(w io.Writer, runReport Report, opts TextOptions) error {
+func WriteText(w io.Writer, summary Summary, opts TextOptions) error {
 	if w == nil {
 		return errNoWriter
 	}
-	least, err := opts.least()
+	minRank, err := opts.minRank()
 	if err != nil {
 		return err
 	}
 	lw := &lineWriter{w: w}
 	var groups []*group
 	byKey := map[groupKey]*group{}
-	accepted := 0
-	for _, finding := range runReport.Findings {
-		if finding.Accepted {
-			accepted++
+	suppressed := 0
+	for _, finding := range summary.Findings {
+		if finding.Suppressed {
+			suppressed++
 			continue
 		}
 		at := groupKey{severity: finding.Severity, code: finding.Diagnostic.Code}
@@ -109,37 +109,37 @@ func WriteText(w io.Writer, runReport Report, opts TextOptions) error {
 			byKey[at], groups = groupValue, append(groups, groupValue)
 		}
 		rank, ranked := finding.Severity.Rank()
-		if (ranked && rank < least) || (opts.PerCode > 0 && groupValue.shown == opts.PerCode) {
+		if (ranked && rank < minRank) || (opts.MaxPerCode > 0 && groupValue.shown == opts.MaxPerCode) {
 			groupValue.withheld++
 			continue
 		}
 		groupValue.shown++
-		lw.printf("%s\n", line(finding, runReport.Sources))
+		lw.printf("%s\n", line(finding, summary.Sources))
 	}
-	writeFooter(lw, runReport, groups, accepted, opts.PerCode)
+	writeFooter(lw, summary, groups, suppressed, opts.MaxPerCode)
 	return lw.err
 }
 
-// least returns the rank of the least severity o shows, or why o names none.
-func (o TextOptions) least() (int, error) {
-	if o.PerCode < 0 {
-		return 0, fmt.Errorf("report: %d findings of a code is no count to show", o.PerCode)
+// minRank returns the rank of the lowest severity o shows, or why o is invalid.
+func (o TextOptions) minRank() (int, error) {
+	if o.MaxPerCode < 0 {
+		return 0, fmt.Errorf("report: %d findings of a code is no count to show", o.MaxPerCode)
 	}
-	if o.Least == "" {
+	if o.MinSeverity == "" {
 		return 0, nil
 	}
-	rank, ranked := o.Least.Rank()
+	rank, ranked := o.MinSeverity.Rank()
 	if !ranked {
-		return 0, fmt.Errorf("report: %q is no severity to show from", string(o.Least))
+		return 0, fmt.Errorf("report: invalid severity %q", string(o.MinSeverity))
 	}
 	return rank, nil
 }
 
 // writeFooter writes what follows the findings WriteText shows: what it
 // withheld of each group, the unused rules, and the tally once anything was
-// withheld or accepted.
-func writeFooter(lw *lineWriter, runReport Report, groups []*group, accepted, perCode int) {
-	withheld := accepted
+// withheld or suppressed.
+func writeFooter(lw *lineWriter, summary Summary, groups []*group, suppressed, maxPerCode int) {
+	withheld := suppressed
 	for _, group := range groups {
 		withheld += group.withheld
 		switch {
@@ -150,13 +150,13 @@ func writeFooter(lw *lineWriter, runReport Report, groups []*group, accepted, pe
 			lw.printf("  %d %s %s not shown\n", group.withheld, printable(string(group.severity)), printable(group.code))
 		}
 	}
-	writeUnused(lw, runReport.UnusedRules, perCode)
+	writeUnused(lw, summary.UnusedRules, maxPerCode)
 	if withheld == 0 {
 		return
 	}
 	counts := map[ir.Severity]int{}
-	for _, finding := range runReport.Findings {
-		if !finding.Accepted {
+	for _, finding := range summary.Findings {
+		if !finding.Suppressed {
 			counts[finding.Severity]++
 		}
 	}
@@ -164,7 +164,7 @@ func writeFooter(lw *lineWriter, runReport Report, groups []*group, accepted, pe
 	for _, sev := range slices.Backward(ir.Severities()) {
 		fmt.Fprintf(&tally, "%d %s, ", counts[sev], sev)
 	}
-	lw.printf("  %d of %d findings shown: %s%d accepted\n", len(runReport.Findings)-withheld, len(runReport.Findings), tally.String(), accepted)
+	lw.printf("  %d of %d findings shown: %s%d suppressed\n", len(summary.Findings)-withheld, len(summary.Findings), tally.String(), suppressed)
 }
 
 // writeUnused writes a line naming each unused rule, the first perCode of each

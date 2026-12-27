@@ -664,7 +664,7 @@ var rules = map[string][]string{
 	// states (docs/emitters/refine/naming.md): the case tables of a named
 	// Unicode version, words, casing, scopes and collisions. It knows no
 	// target, no plan and no manifest (docs/emitters/packages.md).
-	"emitters/naming": {module + "/ir", module + "/pathfold"},
+	"emitters/ident": {module + "/ir", module + "/pathfold"},
 	// The orchestration. It reaches the compiler package to compose the default
 	// registry and nothing of any source format: what a spec looks like and what
 	// its options are called are answered through the contract, so no parser is
@@ -672,8 +672,8 @@ var rules = map[string][]string{
 	// words a document or a cache entry that does not encode or decode through
 	// jsonerror.
 	"engine": {module + "/panicguard", module + "/ir", module + "/ir/irverify", module + "/jsonerror", module + "/compilers",
-		module + "/compilers/openapi", module + "/emitters", module + "/emitters/manifest", module + "/engine/artifacts",
-		module + "/engine/cache", module + "/engine/emit", module + "/engine/project", module + "/engine/reader",
+		module + "/compilers/openapi", module + "/emitters", module + "/emitters/manifest", module + "/engine/cache",
+		module + "/engine/docloader", module + "/engine/filesync", module + "/engine/generation", module + "/engine/project",
 		module + "/engine/triage", module + "/passes"},
 	// The project configuration a run generates from
 	// (docs/emitters/contract/project.md): decoded as every configuration is,
@@ -682,40 +682,40 @@ var rules = map[string][]string{
 	// target.
 	"engine/project": {module + "/ir", module + "/pathfold", module + "/pathfmt", module + "/emitters",
 		module + "/emitters/options", module + "/emitters/plan"},
-	// The emit stage, with no I/O: it binds each target a run names to its
-	// options through the registry's checked call, and builds the facts, the
-	// digest and the plan once for every target it then runs.
-	"engine/emit": {module + "/ir", module + "/ir/irfacts", module + "/emitters", module + "/emitters/plan",
+	// The generation stage, with no I/O: it configures each target a run names
+	// through the registry's checked call, and builds the facts, the digest
+	// and the plan once for every target it then runs.
+	"engine/generation": {module + "/ir", module + "/ir/irfacts", module + "/emitters", module + "/emitters/plan",
 		module + "/engine/project"},
 	// Where a run's entries are kept between processes, and what names a build:
 	// files published through the atomic replace, and read as a source is. What
 	// an entry holds is the engine's, so it reaches nothing of the pipeline.
-	"engine/cache": {module + "/engine/internal/atomicfile", module + "/engine/reader"},
+	"engine/cache": {module + "/engine/internal/atomicfile", module + "/engine/docloader"},
 	// What a run's references and settings name, read from disk, the network or
 	// memory. It reaches the contract whose reader it implements and nothing
 	// else, so a caller compiling directly reads as the engine does without
 	// composing a pipeline.
-	"engine/reader": {module + "/compilers"},
-	// What a caller rules about a run's findings, and the findings as rated. It
-	// reaches ir, and jsonerror, which words a refusal of the rules' file: the
-	// engine applies it, and the renderer reads it.
+	"engine/docloader": {module + "/compilers"},
+	// What a caller rules about a run's findings, and the findings as evaluated.
+	// It reaches ir, and jsonerror, which words a refusal of the rules' file:
+	// the engine applies it, and the renderer reads it.
 	"engine/triage": {module + "/ir", module + "/jsonerror"},
 	// The one renderer of a run's findings, for a person and for a program. It
-	// reaches ir, the rated findings and jsonerror, which words a report that
-	// does not encode: it renders what a run returned and nothing of how the run
-	// was composed.
+	// reaches ir, the evaluated findings and jsonerror, which words a report
+	// that does not encode: it renders what a run returned and nothing of how
+	// the run was composed.
 	"engine/report": {module + "/ir", module + "/jsonerror", module + "/engine/triage"},
 	// The engine's writer: the IR document to a stream or a file, published
 	// through the atomic replace beneath it, one that does not encode refused
 	// through jsonerror.
-	"engine/output": {module + "/ir", module + "/jsonerror", module + "/engine/internal/atomicfile"},
-	// A generation's writes and prunes under its output root, planned before
+	"engine/irwrite": {module + "/ir", module + "/jsonerror", module + "/engine/internal/atomicfile"},
+	// A generation's writes and prunes under its output root, reconciled before
 	// the run's verdict and applied after it through the atomic replace
 	// (docs/emitters/write-integrate.md). It reads the contract's artifacts
 	// and the manifest, folds names as a volume does, and quotes a manifest it
 	// cannot read on one bounded line; it knows nothing of how a generation
-	// was made, nor of the emit stage.
-	"engine/artifacts": {
+	// was made, nor of the generation stage.
+	"engine/filesync": {
 		module + "/ir", module + "/panicguard", module + "/pathfold", module + "/pathfmt", module + "/emitters",
 		module + "/emitters/manifest", module + "/engine/internal/atomicfile",
 	},
@@ -728,10 +728,10 @@ var rules = map[string][]string{
 	// The CLI. Beyond the pipeline it reaches its command framework: cobra
 	// dispatches the commands and renders help, on pflag's parse. What it prints
 	// it asks the engine's renderer and writer for, it hands the run the
-	// triage rules a file holds and the targets a user names, and it carries
-	// out the writes a run planned, naming each root as the findings quote it.
-	"cmd/morphic": {module + "/ir", module + "/emitters", module + "/engine", module + "/engine/artifacts",
-		module + "/engine/cache", module + "/engine/output", module + "/engine/report", module + "/engine/triage",
+	// triage rules a file holds and the targets a user names, and it applies
+	// the changesets a run reconciled, naming each root as the findings quote it.
+	"cmd/morphic": {module + "/ir", module + "/emitters", module + "/engine", module + "/engine/cache",
+		module + "/engine/filesync", module + "/engine/irwrite", module + "/engine/report", module + "/engine/triage",
 		module + "/pathfmt", "github.com/spf13/cobra", "github.com/spf13/pflag"},
 	"cmd/morphic-harness": {module + "/internal/harness", module + "/internal/harness/openapicases"},
 	// The census command: tooling outside the pipeline, like the harness command

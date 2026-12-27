@@ -19,7 +19,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -794,7 +794,7 @@ x-headers:
 				doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{
 					Path: filepath.Join(dir, "root.yaml"),
 					Data: []byte("openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\n" + tc.extra + "paths:\n" + first + second),
-				}}, compilers.Options{Reader: reader.Disk{}})
+				}}, compilers.Options{Reader: docloader.Default{}})
 				require.NoError(t, err)
 				openapitest.RequireNoErrorDiags(t, diags)
 				return doc.Types

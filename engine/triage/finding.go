@@ -9,30 +9,30 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// Finding is one diagnostic as a Ruleset rated it.
+// Finding is one diagnostic after a Ruleset has been applied to it.
 type Finding struct {
-	// Diagnostic is the finding as its stage reported it, its own severity
+	// Diagnostic is the diagnostic as its stage reported it, its own severity
 	// included.
 	Diagnostic ir.Diagnostic `json:"diagnostic"`
-	// Severity is what the finding is rated at: its rule's, or the reported
-	// one when no rule rates it.
+	// Severity is the effective severity: the rule's, or the reported one when
+	// no rule overrides it.
 	Severity ir.Severity `json:"severity"`
-	// Accepted reports that a rule accepted the finding, which then fails a run
-	// at no threshold.
-	Accepted bool `json:"accepted,omitzero"`
-	// Rule is the rule that rated or accepted the finding, or nil for none.
+	// Suppressed reports that a rule suppressed the finding, which then fails a
+	// run at no threshold.
+	Suppressed bool `json:"suppressed,omitzero"`
+	// Rule is the rule that matched the finding, or nil for none.
 	Rule *Rule `json:"rule,omitzero"`
 }
 
-// Rate returns each of diags as s rates it, index for index, and the rules
-// that matched none of them, in the order s holds them. A finding meets one
+// Apply evaluates each of diags under s, index for index, and returns the rules
+// that matched none of them, in the order s holds them. A diagnostic meets one
 // rule: the one placed at its pointer in the spec, else the one placed at its
 // node, else the one naming its code alone. A severity no rule matches is left
 // as reported, unknown ones included, which the caller judges.
 //
 // Each Finding.Rule points into a copy of s's rules made for the call, so one
 // call's findings share nothing with another's.
-func (s Ruleset) Rate(diags []ir.Diagnostic) ([]Finding, []Rule) {
+func (s Ruleset) Apply(diags []ir.Diagnostic) ([]Finding, []Rule) {
 	rules := slices.Clone(s.rules)
 	matched := make([]bool, len(rules))
 	var findings []Finding
@@ -48,8 +48,8 @@ func (s Ruleset) Rate(diags []ir.Diagnostic) ([]Finding, []Rule) {
 		matched[at] = true
 		rule := &rules[at]
 		findings[i].Rule = rule
-		if rule.Accept {
-			findings[i].Accepted = true
+		if rule.Suppress {
+			findings[i].Suppressed = true
 			continue
 		}
 		findings[i].Severity = rule.Severity

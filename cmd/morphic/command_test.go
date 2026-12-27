@@ -18,10 +18,10 @@ import (
 // documented set and the parsed set cannot drift. help is cobra's and is added
 // when a command runs.
 var (
-	compileFlagNames = []string{"output", "fail-on", "skip-validate", "disable-pass", "verify", "explain", "pretty", "compiler-option",
-		"cache-dir", "triage", "diagnostics-format", "min-severity", "diagnostics-per-code-limit"}
-	validateFlagNames = []string{"fail-on", "skip-validate", "disable-pass", "verify", "compiler-option", "cache-dir", "triage",
-		"diagnostics-format", "min-severity", "diagnostics-per-code-limit"}
+	compileFlagNames = []string{"output", "fail-on", "disable-pass", "verify", "explain", "pretty", "compiler-option",
+		"cache-dir", "triage", "diagnostics-format", "min-severity", "diagnostics-limit"}
+	validateFlagNames = []string{"fail-on", "disable-pass", "verify", "compiler-option", "cache-dir", "triage",
+		"diagnostics-format", "min-severity", "diagnostics-limit"}
 	generateFlagNames = append(slices.Clone(validateFlagNames), "project", "target")
 )
 
@@ -67,7 +67,6 @@ func TestCompileCmd_DefinesEveryFlag(t *testing.T) {
 	assert.Equal(t, "error", cmd.Flags().Lookup("fail-on").DefValue, "default --fail-on")
 	assert.Equal(t, "o", cmd.Flags().Lookup("output").Shorthand, "-o is --output's short form")
 	assert.Empty(t, cmd.Flags().Lookup("output").DefValue)
-	assert.Equal(t, "false", cmd.Flags().Lookup("skip-validate").DefValue)
 	assert.Equal(t, "false", cmd.Flags().Lookup("verify").DefValue, "a run verifies only when asked")
 }
 
@@ -79,7 +78,7 @@ func TestValidateCmd_DefinesEveryFlag(t *testing.T) {
 		"validateFlagNames must be exactly the flags the constructor defines")
 
 	assert.Equal(t, "error", cmd.Flags().Lookup("fail-on").DefValue, "default --fail-on")
-	assert.Equal(t, "false", cmd.Flags().Lookup("skip-validate").DefValue)
+	assert.Equal(t, "false", cmd.Flags().Lookup("verify").DefValue)
 }
 
 func TestGenerateCmd_DefinesEveryFlag(t *testing.T) {

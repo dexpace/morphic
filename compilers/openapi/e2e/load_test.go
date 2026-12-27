@@ -28,7 +28,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -103,7 +103,7 @@ func TestCompile_AResolutionFailureIsReportedOnceAtItsRef(t *testing.T) {
 
 		doc, diags, err := openapi.New().Compile(t.Context(),
 			[]compilers.Source{{Path: rootPath, Data: []byte(root)}},
-			compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+			compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 		require.NoError(t, err)
 		require.NotNil(t, doc)
 
@@ -121,7 +121,7 @@ func TestCompile_AResolutionFailureIsReportedOnceAtItsRef(t *testing.T) {
 
 		_, diags, err := openapi.New().Compile(t.Context(),
 			[]compilers.Source{{Path: filepath.Join(t.TempDir(), "root.yaml"), Data: []byte(root)}},
-			compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+			compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 		require.NoError(t, err)
 
 		var at []string
@@ -272,7 +272,7 @@ func TestCompile_AReferenceObjectToANonObjectIsReportedOnce(t *testing.T) {
 
 		_, diags, err := openapi.New().Compile(t.Context(),
 			[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)}},
-			compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+			compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 		require.NoError(t, err)
 
 		want := []ir.Diagnostic{{Severity: ir.SeverityError, Code: diag.UnresolvedRef,
@@ -323,7 +323,7 @@ func TestCompile_AFindingInASchemaOnlyAnotherDocumentReachesIsPlacedThere(t *tes
 
 	_, diags, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)}},
-		compilers.Options{Reader: reader.Disk{}})
+		compilers.Options{Reader: docloader.Default{}})
 	require.NoError(t, err)
 
 	require.NotEmpty(t, diags)
@@ -352,7 +352,7 @@ func TestCompile_AFindingInAnExternalDocumentKeepsItsRule(t *testing.T) {
 
 	doc, diags, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: rootPath, Data: []byte(root)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 
@@ -403,7 +403,7 @@ func TestCompile_OneFileUnderTwoNamesIsOneDocument(t *testing.T) {
 		t.Helper()
 		doc, diags, err := openapi.New().Compile(t.Context(),
 			[]compilers.Source{{Path: path, Location: filepath.Join(dir, "root.yaml"), Data: root}},
-			compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+			compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 		require.NoError(t, err)
 		require.NotNil(t, doc)
 		return doc, diags
@@ -450,7 +450,7 @@ func TestCompile_ByDefaultOnlyARelativeReferenceIsFollowed(t *testing.T) {
 		t.Helper()
 		t.Chdir(cwd)
 		doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: root}},
-			compilers.Options{Reader: reader.Disk{}})
+			compilers.Options{Reader: docloader.Default{}})
 		require.NoError(t, err)
 		require.NotNil(t, doc)
 		reasons := make([]string, 0, len(diags))
@@ -500,7 +500,7 @@ func TestCompile_AnUnusableDocumentIsReportedAlikeOnEitherRoute(t *testing.T) {
 
 			for _, allow := range []bool{false, true} {
 				doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: root}},
-					compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: allow}})
+					compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: allow}})
 				require.NoError(t, err)
 				require.NotNil(t, doc)
 
@@ -550,7 +550,7 @@ func TestCompile_AURLNoReaderReadsIsRefusedUnread(t *testing.T) {
 		t.Chdir(run.cwd)
 		for _, allow := range []bool{false, true} {
 			doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: run.spec, Data: root}},
-				compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: allow}})
+				compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: allow}})
 			require.NoError(t, err)
 			require.NotNil(t, doc)
 
@@ -585,7 +585,7 @@ func TestCompile_ARefAnIDAnswersIsNeverRefusedUnread(t *testing.T) {
 	}
 	for _, allow := range []bool{false, true} {
 		doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: root}},
-			compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: allow}})
+			compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: allow}})
 		require.NoError(t, err)
 		require.NotNil(t, doc)
 
@@ -626,7 +626,7 @@ func TestCompile_ARelativeRefUnderAnIDReadsWhereTheIDPlacesIt(t *testing.T) {
 		"    S: {$id: '" + srv.URL + "/x/s.json', type: object, properties: {b: {$ref: 'b.yaml#/B'}}}\n")
 	for _, allow := range []bool{false, true} {
 		doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: root}},
-			compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: allow}})
+			compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: allow}})
 		require.NoError(t, err)
 		require.NotNil(t, doc)
 
@@ -683,7 +683,7 @@ func TestCompile_ByDefaultEachReferenceIsJudgedByItsOwnSpelling(t *testing.T) {
 		for _, path := range []string{"root.yaml", self} {
 			doc, diags, err := openapi.New().Compile(t.Context(),
 				[]compilers.Source{{Path: path, Location: self, Data: spec(order[0], order[1])}},
-				compilers.Options{Reader: reader.Disk{}})
+				compilers.Options{Reader: docloader.Default{}})
 			require.NoError(t, err)
 			require.NotNil(t, doc)
 			var got []string
@@ -736,7 +736,7 @@ func TestCompile_AnAbsolutePathInANetworkDocumentNamesItsHost(t *testing.T) {
 
 	doc, diags, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: filepath.Join(t.TempDir(), "root.yaml"), Data: root}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 
 	require.NoError(t, err)
 	require.NotNil(t, doc)
@@ -892,7 +892,7 @@ func TestCompile_ASourceReadOverTheNetworkReadsNoLocalFile(t *testing.T) {
 					assert.NoError(t, err)
 				}))
 				t.Cleanup(srv.Close)
-				rec := &recordingReader{inner: reader.Disk{}}
+				rec := &recordingReader{inner: docloader.Default{}}
 				got, diags, err := openapi.New().Compile(t.Context(),
 					[]compilers.Source{{Path: srv.URL + "/v1/root.yaml", Data: []byte(tc.spec)}},
 					compilers.Options{Reader: rec, FormatOptions: openapi.Options{AllowExternalRefs: allow}})
@@ -956,7 +956,7 @@ func TestCompile_ASourceReadOverTheNetworkIsNamedHoweverItsURLIsSpelled(t *testi
 			spec := "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\npaths:\n  /a: {get: {operationId: a, parameters: " +
 				"[{$ref: '" + c.ref + "#/components/parameters/P'}], responses: {'200': {description: ok}}}}\n" +
 				"components:\n  parameters:\n    P: {name: own, in: query}\n"
-			rec := &recordingReader{inner: reader.Disk{}}
+			rec := &recordingReader{inner: docloader.Default{}}
 			doc, _, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: c.source, Data: []byte(spec)}},
 				compilers.Options{Reader: rec, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 			require.NoError(t, err)
@@ -1014,7 +1014,7 @@ func compileOverTheNetwork(t *testing.T, version string, entries []networkEntry,
 	api := srv.URL + "/v1/d/a.yaml"
 	root := "openapi: " + version + "\ninfo: {title: T, version: \"1\"}\npaths: {}\n" +
 		componentsOf(entries, func(networkEntryValue networkEntry) string { return "{$ref: '" + api + networkEntryValue.at() + "'}" })
-	rec := &recordingReader{inner: reader.Disk{}}
+	rec := &recordingReader{inner: docloader.Default{}}
 	got, diags, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: filepath.Join(t.TempDir(), "root.yaml"), Data: []byte(root)}},
 		compilers.Options{Reader: rec, FormatOptions: openapi.Options{AllowExternalRefs: true}})
@@ -1096,7 +1096,7 @@ func TestCompile_AFileNamedLikeAURLIsReadAsAFile(t *testing.T) {
 		for _, allow := range []bool{false, true} {
 			doc, diags, err := openapi.New().Compile(t.Context(),
 				[]compilers.Source{{Path: "root.yaml", Location: location, Data: root}},
-				compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: allow}})
+				compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: allow}})
 			require.NoError(t, err)
 			require.NotNil(t, doc)
 

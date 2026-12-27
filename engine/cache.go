@@ -33,27 +33,27 @@ type Cache interface {
 
 // cacheBinding is the cache an engine reads and what names its build.
 type cacheBinding struct {
-	store Cache
+	cache Cache
 	build string
 }
 
 // WithCache answers a run from cacheValue when an earlier one had the same
 // inputs, and stores what a run compiled there. A run's result is the same
 // either way, bar the work and Result.CacheErr: architecture.md §2.6 says what
-// a key covers. A run setting Verify or FormatOptions takes no part, nor does
-// RunDocument.
+// a key covers. A run setting Verify or TypedCompilerOptions takes no part,
+// nor does RunDocument.
 //
 // build names everything that decides what this engine compiles, its compilers
 // and passes among them, as cache.BuildID does for a whole executable. Reusing
 // one across two builds serves one's documents to the other. New refuses a nil
 // cacheValue and an empty build.
 func WithCache(cacheValue Cache, build string) Option {
-	return func(cfg *config) { cfg.cache = &cacheBinding{store: cacheValue, build: build} }
+	return func(cfg *config) { cfg.cache = &cacheBinding{cache: cacheValue, build: build} }
 }
 
 // check refuses a binding no run could use.
 func (b *cacheBinding) check() error {
-	if b.store == nil {
+	if b.cache == nil {
 		return errors.New("engine: cache is nil")
 	}
 	if b.build == "" {
@@ -66,19 +66,19 @@ func (b *cacheBinding) check() error {
 // verified run exists to run its stages, and a value of a compiler's own options
 // type says nothing the engine can key on.
 func cacheable(opts RunOptions) bool {
-	return !opts.Verify && opts.FormatOptions == nil
+	return !opts.Verify && opts.TypedCompilerOptions == nil
 }
 
 // compileCached is compile, answered from the engine's cache where the run takes
 // part, which skips detection too: that parses the spec. A failed lookup or
 // store costs the work and goes on Result.CacheErr, and never fails the run.
 func (e *Engine) compileCached(ctx context.Context, spec compilers.Source, opts RunOptions,
-	docs compilers.DocumentReader, planValue plan,
+	docs compilers.DocumentReader, run preparedRun,
 ) (*Result, error) {
 	if e.cache == nil || !cacheable(opts) {
-		return e.compile(ctx, spec, configuration(opts, docs), planValue)
+		return e.compile(ctx, spec, configuration(opts, docs), run)
 	}
-	key := e.cache.runKey(spec, opts, planValue)
+	key := e.cache.runKey(spec, opts, run)
 	res, hit, lookupErr := e.cache.fetch(ctx, key, docs)
 	if hit {
 		// A run cancelled meanwhile returns no document, as one cancelled in a
@@ -89,11 +89,11 @@ func (e *Engine) compileCached(ctx context.Context, spec compilers.Source, opts 
 		return res, nil
 	}
 	reads := newRecorder(docs)
-	res, err := e.compile(ctx, spec, configuration(opts, reads), planValue)
+	res, err := e.compile(ctx, spec, configuration(opts, reads), run)
 	if err != nil {
 		return nil, err
 	}
-	res.CacheErr = errors.Join(lookupErr, e.cache.keep(ctx, key, res, reads))
+	res.CacheErr = errors.Join(lookupErr, e.cache.store(ctx, key, res, reads))
 	return res, nil
 }
 
@@ -128,7 +128,7 @@ func (b *cacheBinding) load(ctx context.Context, key cache.Key) ([]byte, bool, e
 		ok    bool
 		err   error
 	)
-	if perr := panicguard.Catch(func() { entry, ok, err = b.store.Load(ctx, key) }); perr != nil {
+	if perr := panicguard.Catch(func() { entry, ok, err = b.cache.Load(ctx, key) }); perr != nil {
 		err = perr
 	}
 	if err != nil {
@@ -137,10 +137,10 @@ func (b *cacheBinding) load(ctx context.Context, key cache.Key) ([]byte, bool, e
 	return entry, ok, nil
 }
 
-// keep stores what a run compiled. A run that compiled nothing, or that read
+// store stores what a run compiled. A run that compiled nothing, or that read
 // something the entry could not vouch for, leaves no entry.
-func (b *cacheBinding) keep(ctx context.Context, key cache.Key, res *Result, reads *recorder) error {
-	listed, sound := reads.settled()
+func (b *cacheBinding) store(ctx context.Context, key cache.Key, res *Result, reads *recorder) error {
+	listed, sound := reads.snapshot()
 	if res.Document == nil || !sound {
 		return nil
 	}
@@ -148,7 +148,7 @@ func (b *cacheBinding) keep(ctx context.Context, key cache.Key, res *Result, rea
 	if err != nil {
 		return fmt.Errorf("engine: cache: %w", err)
 	}
-	if perr := panicguard.Catch(func() { err = b.store.Store(ctx, key, entry) }); perr != nil {
+	if perr := panicguard.Catch(func() { err = b.cache.Store(ctx, key, entry) }); perr != nil {
 		err = perr
 	}
 	if err != nil {

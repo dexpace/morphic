@@ -10,7 +10,7 @@ document, the project configuration, which its caller names.
 ```json
 {
   "version": 1,
-  "plan": { "version": 1 },
+  "planPolicy": { "version": 1 },
   "targets": {
     "go": { "output": "sdk/go", "options": { "version": 1 } }
   }
@@ -20,9 +20,9 @@ document, the project configuration, which its caller names.
 ```go
 package project
 
-type Project struct {
-    Plan    plan.Policy                   // what the plan is built under (../plan/policy.md)
-    Targets map[emitters.TargetKey]Target // each target the project configures
+type Config struct {
+    PlanPolicy plan.Policy                   // what the plan is built under (../plan/policy.md)
+    Targets    map[emitters.TargetKey]Target // each target the project configures
 }
 
 type Target struct {
@@ -32,10 +32,10 @@ type Target struct {
 
 // Decode reads a project configuration. directory is the absolute path a relative output is
 // resolved against.
-func Decode(raw []byte, directory string) (Project, []ir.Diagnostic, error)
+func Decode(raw []byte, directory string) (Config, []ir.Diagnostic, error)
 
-// Validate holds a project to what every run needs of one, however it was built.
-func Validate(project Project) error
+// Validate holds a project config to what every run needs of one, however it was built.
+func Validate(cfg Config) error
 ```
 
 - **Named, never discovered.** The command that generates takes the file's path, and nothing
@@ -46,26 +46,26 @@ func Validate(project Project) error
   relative (not `filepath.IsAbs`). The engine reads the file, as it reads every file a run names, so
   a second driver needs nothing from the command: `engine.ReadProject(ctx, path)` reads at most 16
   MiB of a regular file, never a URL, and hands `Decode` the directory the file lies in, placed as a
-  spec is (`reader.SpecLocation`): absolute, that directory's symlinks resolved, and a project that
-  is a symlink read beside the symlink.
+  spec is (`docloader.ResolveFileLocation`): absolute, that directory's symlinks resolved, and a
+  project that is a symlink read beside the symlink.
 - **Strict and versioned.** The file is decoded as every configuration is ([target
   options](options.md)): it states its `version`, an unknown or repeated member and a misplaced
   `null` are refused, and what it leaves unset takes the defaults of the version it states. Its
   members are named in lower camel case. A fault is a Go error, the invocation's, reported before
   the spec is read.
-- **`plan` is the plan's policy**, a configuration of its own that states its own version
+- **`planPolicy` is the plan's policy**, a configuration of its own that states its own version
   ([plan policy](../plan/policy.md)), which `plan.DecodePolicy` reads. It is required, so no
   project plans under defaults nobody chose.
 - **What `Decode` reports** is the upgrade report alone ([target options](options.md)): an info
-  `engine/project-behind` for each setting the project leaves unset whose default a later version
-  of the project's configuration moved, and `emitters/plan/policy-behind` for each such setting of
-  the plan's policy. They are findings of the run that generates from the project: its caller hands
-  them to it, and the run reports and rates them with the rest, as it does the upgrade report a
-  target's `Configure` returns, so a threshold and a triage rule read all three alike. The plan's
-  report follows the project's own. The caller hands them to the run as
+  `engine/outdated-project-version` for each setting the project leaves unset whose default a later
+  version of the project's configuration moved, and `emitters/plan/outdated-policy-version` for each
+  such setting of the plan's policy. They are diagnostics of the run that generates from the
+  project: its caller hands them to it, and the run reports and evaluates them with the rest, as it
+  does the upgrade report a target's `Configure` returns, so a threshold and a triage rule read all
+  three alike. The plan's report follows the project's own. The caller hands them to the run as
   `RunOptions.ProjectDiagnostics`, beside `RunOptions.Project`, and the run refuses them beside no
-  project and unless `project.CheckUpgradeReport` admits them: an info naming no source, no node and no
-  related entries, under one of the two codes.
+  project and unless `project.ValidateUpgradeReport` admits them: an info naming no source, no node
+  and no related entries, under one of the two codes.
 - **A target is its output root and its options.** Both are required: an empty `output` is refused,
   and so is an `options` that is absent or no JSON object. It is kept undecoded here, since only the
   target knows its shape: a run decodes the options of the targets it runs, and reports their
@@ -91,12 +91,12 @@ func Validate(project Project) error
   Linux: a root a symlink leads into another is refused as one written inside it, before either root
   exists.
 - **One rule for a file and for Go.** A caller using the engine as a library builds the same
-  `Project` value in Go. `Validate` is what every project must hold, and both `Decode` and the
+  `Config` value in Go. `Validate` is what every project config must hold, and both `Decode` and the
   engine call it: `Targets` may be empty; every key of `Targets` passes `TargetKey.Validate`, its
   characters and its first segment ([the registry](registry.md#the-registry)), so no project names
   a key the registry could never hold; every target's `Output` is non-empty and absolute
   (`filepath.IsAbs`), and its `Options` a JSON object; and no two targets' cleaned `Output` roots
-  are one directory or one inside the other under the path fold. `Plan` is not
+  are one directory or one inside the other under the path fold. `PlanPolicy` is not
   refused here, since a `Policy` built in Go is checked by `plan.Build`, which reports its faults
   as diagnostics ([plan policy](../plan/policy.md#the-policy-is-data)). T-77 holds these rules.
 

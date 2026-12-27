@@ -20,14 +20,14 @@ import (
 // follows from the bytes, and finding it is what a hit skips. The spec's
 // Location is present beside its Path because what its references name is
 // read against it.
-func (b *cacheBinding) runKey(spec compilers.Source, opts RunOptions, planValue plan) cache.Key {
-	passes := make([]string, 0, len(planValue.passes))
-	for _, np := range planValue.passes {
+func (b *cacheBinding) runKey(spec compilers.Source, opts RunOptions, run preparedRun) cache.Key {
+	passes := make([]string, 0, len(run.passes))
+	for _, np := range run.passes {
 		passes = append(passes, np.name)
 	}
 	return deriveKey(keyInputs{
 		Build: b.build, IRVersion: ir.IRVersion, Location: spec.Location, Path: spec.Path,
-		SpecHash: ir.SourceHash(spec.Data), Passes: passes, Settings: opts.CompilerOptions,
+		SpecHash: ir.SourceHash(spec.Data), Passes: passes, Settings: opts.TextCompilerOptions,
 	})
 }
 

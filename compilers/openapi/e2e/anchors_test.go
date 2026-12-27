@@ -24,7 +24,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -243,7 +243,7 @@ func compileSource(t *testing.T, path, src string) *ir.Document {
 	t.Helper()
 	doc, diags, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: path, Data: []byte(src)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 	openapitest.RequireNoErrorDiags(t, diags)
@@ -315,7 +315,7 @@ func TestCompile_ARefusedExternalDocumentIsFetchedOnce(t *testing.T) {
 		"    R1: " + ref + "\n    R2: " + ref + "\n    R3: " + ref + "\n"
 
 	_, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: "root.yaml", Data: []byte(src)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true, Limits: openapi.Limits{MaxSourceBytes: budget}}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true, Limits: openapi.Limits{MaxSourceBytes: budget}}})
 
 	require.NoError(t, err)
 	var refusedAt []jsontext.Pointer
@@ -358,7 +358,7 @@ func TestCompile_AnExternalDocumentIsParsedAsItWasJudged(t *testing.T) {
 		"  /b: {$ref: \"" + respelled + "/doc.yaml#/paths/~1x\"}\n"
 
 	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: "root.yaml", Data: []byte(src)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true, Limits: openapi.Limits{MaxSourceNodes: budget}}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true, Limits: openapi.Limits{MaxSourceNodes: budget}}})
 
 	require.NoError(t, err)
 	require.NotNil(t, doc)

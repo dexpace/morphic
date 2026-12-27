@@ -575,7 +575,7 @@ costs those reads, a remote document's fetch among them, and a key holds one ent
 that alternate between two states compile each time.
 
 **What does not take part.** A `Verify` run exists to run its stages, so it neither reads nor
-stores. A `FormatOptions` value is opaque to the engine, which cannot tell what it would have to
+stores. A `TypedCompilerOptions` value is opaque to the engine, which cannot tell what it would have to
 key on, so such a run does the same; the textual channel is the one that caches. `RunDocument`
 compiles nothing.
 
@@ -671,7 +671,7 @@ Dependency rules, enforced by an architecture test as in oagen:
   a graph or reads such a text shares one copy of each.
 - `panicguard` imports only the standard library, and sits below the packages that run code they do
   not own behind it or quote its errors on one bounded line: `compilers`, which runs a compiler,
-  `emitters`, which runs a target, `engine`, which runs a pass or a cache store, `engine/artifacts`,
+  `emitters`, which runs a target, `engine`, which runs a pass or a cache store, `engine/filesync`,
   which quotes a manifest decode error with `panicguard.FormatOneLine`, and the OpenAPI compiler's
   `diag`, behind which that compiler runs its parser, the JSONPath evaluator it applies an overlay
   with and its own alias scan. No other package recovers a panic outside its tests, as
@@ -681,15 +681,15 @@ Dependency rules, enforced by an architecture test as in oagen:
   `ir`.
 - `pathfold` imports `golang.org/x/text` alone: the fold a file system compares paths by and the
   rules of a portable segment, no morphic concept, so it sits beside `panicguard`, below the engine,
-  the contract (`emitters`), `emitters/naming` and `emitters/manifest`, which compare by it.
+  the contract (`emitters`), `emitters/ident` and `emitters/manifest`, which compare by it.
   `pathfmt` imports only the standard library: a path quoted for a message by its tail and stripped
   from system errors, which `emitters`, `emitters/manifest`, `emitters/options`,
-  `engine/internal/atomicfile`, `engine/project`, `engine/artifacts`, `jsonerror` and the CLI
+  `engine/internal/atomicfile`, `engine/project`, `engine/filesync`, `jsonerror` and the CLI
   import. `jsonerror` imports `pathfmt` alone: an error of the JSON library under a message naming
   the place and the kind of value wanted in JSON's words, for `emitters/options`,
   `emitters/manifest`, `engine/triage` and a compiler's options, whose text a user reads about JSON
   they wrote, and for what fails to encode or decode JSON of Morphic's own, `emitters/plan`, the
-  engine, `engine/output` and `engine/report`, so that one fault reads alike on every run (INV7).
+  engine, `engine/irwrite` and `engine/report`, so that one fault reads alike on every run (INV7).
   The library's own message names the Go type decoded into, quotes a member's name however long and
   words one fault in two ways, one picked as a process starts.
 - `compilers/compile` imports only `ir`: it is below every compiler, not beside them.
@@ -719,14 +719,14 @@ than one no check sees.
 The engine owns every read, every write and every rendering for a person, so a second driver — an
 editor integration, an emitter driver, a test harness — reads, writes and reports exactly as the CLI
 does without importing it. It takes a spec file (`Run`), a spec held in memory beside documents on
-disk (`RunSpec`, for an edited buffer or a harness), sources already in memory (`RunSources`, which
+disk (`RunOverlay`, for an edited buffer or a harness), sources already in memory (`RunMemorySources`, which
 reads nothing else), or a document already compiled (`RunDocument`, which runs the passes over it
-and then judges and generates targets as `Run` does). `engine/reader` reads what a source's
-references name, `engine/output` writes the document to a stream or replaces a file atomically,
+and then judges and generates targets as `Run` does). `engine/docloader` reads what a source's
+references name, `engine/irwrite` writes the document to a stream or replaces a file atomically,
 `engine/report` renders the findings and `--explain`, `engine/triage` rates the findings by a
 caller's rules (§4), `engine/cache` keeps what a run compiled (§2.6), `engine/project` decodes and
-validates the project configuration, `engine/emit` configures and runs targets over the compiled
-document and shared plan, and `engine/artifacts` plans and applies each target's writes and prunes
+validates the project configuration, `engine/generation` configures and runs targets over the compiled
+document and shared plan, and `engine/filesync` plans and applies each target's writes and prunes
 under its output root. The CLI parses flags, picks the streams, cancels the run on SIGINT, SIGTERM
 or SIGHUP, and turns the run into an exit code.
 

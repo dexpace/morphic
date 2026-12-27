@@ -95,9 +95,9 @@ func TestKindOnEntry_ClosureWithPropertiesEqualsFlat(t *testing.T) {
 	require.NoError(t, err)
 	const flat = `{"openapi":"3.1.0","info":{"title":"t","version":"1"},"paths":{},"components":{"schemas":{"C":{"type":"object","properties":{"a":{"type":"string"}},"additionalProperties":false}}}}`
 	const split = `{"openapi":"3.1.0","info":{"title":"t","version":"1"},"paths":{},"components":{"schemas":{"C":{"properties":{"a":{"type":"string"}},"additionalProperties":false,"allOf":[{"type":"object"}]}}}}`
-	flatResult, err := eng.RunSources(t.Context(), []compilers.Source{{Path: "openapi.json", Data: []byte(flat)}}, engine.RunOptions{Verify: true})
+	flatResult, err := eng.RunMemorySources(t.Context(), []compilers.Source{{Path: "openapi.json", Data: []byte(flat)}}, engine.RunOptions{Verify: true})
 	require.NoError(t, err)
-	splitResult, err := eng.RunSources(t.Context(), []compilers.Source{{Path: "openapi.json", Data: []byte(split)}}, engine.RunOptions{Verify: true})
+	splitResult, err := eng.RunMemorySources(t.Context(), []compilers.Source{{Path: "openapi.json", Data: []byte(split)}}, engine.RunOptions{Verify: true})
 	require.NoError(t, err)
 	assert.Empty(t, flatResult.Diagnostics)
 	assert.Empty(t, splitResult.Diagnostics)

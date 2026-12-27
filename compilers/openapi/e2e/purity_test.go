@@ -18,7 +18,7 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -93,7 +93,7 @@ components:
 	// The control: the same spec with a reader and the opt-in does reach the
 	// server, so the assertions above are about the absence of a reader and not
 	// about an unreachable URL.
-	compileDiags(t, "spec.yaml", spec, withExternalRefs(reader.Disk{}))
+	compileDiags(t, "spec.yaml", spec, withExternalRefs(docloader.Default{}))
 	assert.Positive(t, hits.Load(), "a reader is what puts the request on the wire")
 }
 
@@ -122,12 +122,12 @@ components:
 	}
 	absentDefault := compileDiags(t, specPath, spec, noReader(false))
 	absentAllowed := compileDiags(t, specPath, spec, noReader(true))
-	absentRead := compileDiags(t, specPath, spec, withExternalRefs(reader.Disk{}))
+	absentRead := compileDiags(t, specPath, spec, withExternalRefs(docloader.Default{}))
 
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "external.yaml"), []byte(externalDoc), 0o600))
 	presentDefault := compileDiags(t, specPath, spec, noReader(false))
 	presentAllowed := compileDiags(t, specPath, spec, noReader(true))
-	presentRead := compileDiags(t, specPath, spec, withExternalRefs(reader.Disk{}))
+	presentRead := compileDiags(t, specPath, spec, withExternalRefs(docloader.Default{}))
 
 	assert.Equal(t, absentDefault, presentDefault,
 		"a file the compiler never opens cannot change what the compiler reports")
@@ -160,7 +160,7 @@ paths:
         "200": {$ref: "./common.yaml#/components/responses/R"}
 `
 	const common = "components:\n  responses:\n    R: {description: from the reader}\n"
-	memory, err := reader.NewMemory([]compilers.Source{{Path: filepath.Join(dir, "common.yaml"), Data: []byte(common)}})
+	memory, err := docloader.NewMemory([]compilers.Source{{Path: filepath.Join(dir, "common.yaml"), Data: []byte(common)}})
 	require.NoError(t, err)
 	recorded := &recordingReader{inner: memory}
 

@@ -12,15 +12,15 @@ import (
 	"runtime/debug"
 
 	"github.com/dexpace/morphic/emitters/manifest"
-	"github.com/dexpace/morphic/engine/artifacts"
-	"github.com/dexpace/morphic/engine/emit"
+	"github.com/dexpace/morphic/engine/filesync"
+	"github.com/dexpace/morphic/engine/generation"
 	"github.com/dexpace/morphic/engine/project"
 	"github.com/dexpace/morphic/ir"
 )
 
 // buildIdentity returns what a manifest records of the build that generated
-// it (manifest.Inputs.Emitter): Morphic's version, a space, and the Go release
-// that built it, the runtime's where info is nil or names none.
+// it (manifest.Inputs.MorphicBuild): Morphic's version, a space, and the Go
+// release that built it, the runtime's where info is nil or names none.
 func buildIdentity(info *debug.BuildInfo) string {
 	release := runtime.Version()
 	if info != nil && info.GoVersion != "" {
@@ -35,27 +35,27 @@ func readBuildIdentity() string {
 	return buildIdentity(info)
 }
 
-// planWrites plans each generation's writes and prunes under the output root
-// its target's project entry names, in key order, before the run's verdict
-// (docs/emitters/write-integrate.md): planning reads each root and writes
-// nothing. Each plan records the document, the plan, the build and the
-// target's configuration it was made from. It returns the plans and their
-// findings, each plan's in turn.
-func planWrites(ctx context.Context, identity string, projectValue project.Project, generated emit.Result) ([]artifacts.WritePlan, []ir.Diagnostic, error) {
-	writePlans := make([]artifacts.WritePlan, 0, len(generated.Generations))
-	var findings []ir.Diagnostic
+// reconcileWrites reconciles each generation's writes and prunes under the
+// output root its target's project entry names, in key order, before the run's
+// verdict (docs/emitters/write-integrate.md): reconciliation reads each root
+// and writes nothing. Each changeset records the document, the plan, the build
+// and the target's configuration it was made from. It returns the changesets
+// and their diagnostics, each changeset's in turn.
+func reconcileWrites(ctx context.Context, identity string, cfg project.Config, generated generation.Result) ([]filesync.Changeset, []ir.Diagnostic, error) {
+	changesets := make([]filesync.Changeset, 0, len(generated.Generations))
+	var diagnostics []ir.Diagnostic
 	for _, targetGeneration := range generated.Generations {
 		configurationDigest := sha256.Sum256([]byte(targetGeneration.Configuration.Canonical))
 		inputs := manifest.Inputs{
-			Doc: generated.DocumentDigest, Plan: generated.PlanVersion, Emitter: identity,
-			Config: hex.EncodeToString(configurationDigest[:]),
+			DocumentDigest: generated.DocumentDigest, PlanDigest: generated.PlanDigest, MorphicBuild: identity,
+			ConfigDigest: hex.EncodeToString(configurationDigest[:]),
 		}
-		planned, found, err := artifacts.Plan(ctx, projectValue.Targets[targetGeneration.Target].Output, targetGeneration, inputs)
+		changeset, found, err := filesync.Reconcile(ctx, cfg.Targets[targetGeneration.Target].Output, targetGeneration, inputs)
 		if err != nil {
 			return nil, nil, fmt.Errorf("engine: %w", err)
 		}
-		writePlans = append(writePlans, planned)
-		findings = append(findings, found...)
+		changesets = append(changesets, changeset)
+		diagnostics = append(diagnostics, found...)
 	}
-	return writePlans, findings, nil
+	return changesets, diagnostics, nil
 }

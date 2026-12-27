@@ -30,14 +30,14 @@ const (
 
 func validManifest() manifest.Manifest {
 	return manifest.Manifest{
-		Schema:  manifest.Schema,
-		Target:  "go",
-		Options: 1,
+		SchemaVersion:  manifest.SchemaVersion,
+		Target:         "go",
+		OptionsVersion: 1,
 		Inputs: manifest.Inputs{
-			Doc:     "sha256:doc",
-			Plan:    "sha256:plan",
-			Emitter: "morphic@dev go1.27.4",
-			Config:  "sha256:config",
+			DocumentDigest: "sha256:doc",
+			PlanDigest:     "sha256:plan",
+			MorphicBuild:   "morphic@dev go1.27.4",
+			ConfigDigest:   "sha256:config",
 		},
 		Files: []manifest.File{
 			{Path: "client.go", Digest: digestAlpha},
@@ -57,10 +57,10 @@ func TestManifest_RoundTrips(t *testing.T) {
 		{
 			name: "sorts files by path",
 			input: manifest.Manifest{
-				Schema:  manifest.Schema,
-				Target:  "go",
-				Options: 1,
-				Inputs:  validManifest().Inputs,
+				SchemaVersion:  manifest.SchemaVersion,
+				Target:         "go",
+				OptionsVersion: 1,
+				Inputs:         validManifest().Inputs,
 				Files: []manifest.File{
 					{Path: "models/user.go", Digest: digestBeta},
 					{Path: "client.go", Digest: digestAlpha},
@@ -71,10 +71,10 @@ func TestManifest_RoundTrips(t *testing.T) {
 		{
 			name: "admits hidden, leading double dot, spaces and non-ASCII paths",
 			input: manifest.Manifest{
-				Schema:  manifest.Schema,
-				Target:  "go",
-				Options: 1,
-				Inputs:  validManifest().Inputs,
+				SchemaVersion:  manifest.SchemaVersion,
+				Target:         "go",
+				OptionsVersion: 1,
+				Inputs:         validManifest().Inputs,
 				Files: []manifest.File{
 					{Path: "\u00e9/x", Digest: digestAlpha},
 					{Path: "a b/c", Digest: digestBeta},
@@ -83,10 +83,10 @@ func TestManifest_RoundTrips(t *testing.T) {
 				},
 			},
 			want: manifest.Manifest{
-				Schema:  manifest.Schema,
-				Target:  "go",
-				Options: 1,
-				Inputs:  validManifest().Inputs,
+				SchemaVersion:  manifest.SchemaVersion,
+				Target:         "go",
+				OptionsVersion: 1,
+				Inputs:         validManifest().Inputs,
 				Files: []manifest.File{
 					{Path: "..a", Digest: digestAlpha},
 					{Path: ".hidden", Digest: digestBeta},
@@ -98,10 +98,10 @@ func TestManifest_RoundTrips(t *testing.T) {
 		{
 			name: "admits a reserved name below the root",
 			input: manifest.Manifest{
-				Schema:  manifest.Schema,
-				Target:  "go",
-				Options: 1,
-				Inputs:  validManifest().Inputs,
+				SchemaVersion:  manifest.SchemaVersion,
+				Target:         "go",
+				OptionsVersion: 1,
+				Inputs:         validManifest().Inputs,
 				Files: []manifest.File{
 					{Path: "docs/" + manifest.PendingTemporaryName, Digest: digestAlpha},
 					{Path: "docs/" + manifest.FileName, Digest: digestAlpha},
@@ -109,10 +109,10 @@ func TestManifest_RoundTrips(t *testing.T) {
 				},
 			},
 			want: manifest.Manifest{
-				Schema:  manifest.Schema,
-				Target:  "go",
-				Options: 1,
-				Inputs:  validManifest().Inputs,
+				SchemaVersion:  manifest.SchemaVersion,
+				Target:         "go",
+				OptionsVersion: 1,
+				Inputs:         validManifest().Inputs,
 				Files: []manifest.File{
 					{Path: "docs/" + manifest.PendingTemporaryName, Digest: digestAlpha},
 					{Path: "docs/" + manifest.FileName, Digest: digestAlpha},
@@ -123,20 +123,20 @@ func TestManifest_RoundTrips(t *testing.T) {
 		{
 			name: "admits a name beginning with a reserved one and one below the root",
 			input: manifest.Manifest{
-				Schema:  manifest.Schema,
-				Target:  "go",
-				Options: 1,
-				Inputs:  validManifest().Inputs,
+				SchemaVersion:  manifest.SchemaVersion,
+				Target:         "go",
+				OptionsVersion: 1,
+				Inputs:         validManifest().Inputs,
 				Files: []manifest.File{
 					{Path: "sub/" + manifest.FileName, Digest: digestBeta},
 					{Path: manifest.FileName + ".bak", Digest: digestAlpha},
 				},
 			},
 			want: manifest.Manifest{
-				Schema:  manifest.Schema,
-				Target:  "go",
-				Options: 1,
-				Inputs:  validManifest().Inputs,
+				SchemaVersion:  manifest.SchemaVersion,
+				Target:         "go",
+				OptionsVersion: 1,
+				Inputs:         validManifest().Inputs,
 				Files: []manifest.File{
 					{Path: manifest.FileName + ".bak", Digest: digestAlpha},
 					{Path: "sub/" + manifest.FileName, Digest: digestBeta},
@@ -146,18 +146,18 @@ func TestManifest_RoundTrips(t *testing.T) {
 		{
 			name: "omits empty files and decodes to nil",
 			input: manifest.Manifest{
-				Schema:  manifest.Schema,
-				Target:  "go",
-				Options: 1,
-				Inputs:  validManifest().Inputs,
-				Files:   []manifest.File{},
+				SchemaVersion:  manifest.SchemaVersion,
+				Target:         "go",
+				OptionsVersion: 1,
+				Inputs:         validManifest().Inputs,
+				Files:          []manifest.File{},
 			},
 			want: manifest.Manifest{
-				Schema:  manifest.Schema,
-				Target:  "go",
-				Options: 1,
-				Inputs:  validManifest().Inputs,
-				Files:   nil,
+				SchemaVersion:  manifest.SchemaVersion,
+				Target:         "go",
+				OptionsVersion: 1,
+				Inputs:         validManifest().Inputs,
+				Files:          nil,
 			},
 			omitFiles: true,
 		},
@@ -180,14 +180,14 @@ func TestManifest_RoundTrips(t *testing.T) {
 func TestDecode_SortsUnorderedFiles(t *testing.T) {
 	t.Parallel()
 	raw := []byte(`{
-  "schema": 1,
+  "schemaVersion": 1,
   "target": "go",
-  "options": 1,
+  "optionsVersion": 1,
   "inputs": {
-    "doc": "sha256:doc",
-    "plan": "sha256:plan",
-    "emitter": "morphic@dev go1.27.4",
-    "config": "sha256:config"
+    "documentDigest": "sha256:doc",
+    "planDigest": "sha256:plan",
+    "morphicBuild": "morphic@dev go1.27.4",
+    "configDigest": "sha256:config"
   },
   "files": [
     {"path": "models/user.go", "digest": "` + digestBeta + `"},
@@ -210,14 +210,14 @@ func TestEncode_WritesTheCanonicalForm(t *testing.T) {
 	assert.Equal(t, first, second)
 
 	want := `{
-  "schema": 1,
+  "schemaVersion": 1,
   "target": "go",
-  "options": 1,
+  "optionsVersion": 1,
   "inputs": {
-    "doc": "sha256:doc",
-    "plan": "sha256:plan",
-    "emitter": "morphic@dev go1.27.4",
-    "config": "sha256:config"
+    "documentDigest": "sha256:doc",
+    "planDigest": "sha256:plan",
+    "morphicBuild": "morphic@dev go1.27.4",
+    "configDigest": "sha256:config"
   },
   "files": [
     {
@@ -277,28 +277,28 @@ func TestDecode_Refuses(t *testing.T) {
 
 	baseRows := []decodeRow{
 		{name: "not json", raw: []byte("not json")},
-		{name: "null", raw: []byte("null"), wantContains: "schema is missing"},
-		{name: "empty object", raw: []byte("{}"), wantContains: "schema is missing"},
-		{name: "null schema", raw: []byte(`{"schema":null,"target":"go","options":1,"inputs":{"doc":"d","plan":"p","emitter":"e","config":"c"}}`), wantContains: "schema is missing"},
-		{name: "schema 0", raw: withChange(t, func(value *manifest.Manifest) { value.Schema = 0 })},
-		{name: "schema -1", raw: withChange(t, func(value *manifest.Manifest) { value.Schema = -1 })},
-		{name: "schema string", raw: []byte(`{"schema":"1","target":"go","options":1,"inputs":{"doc":"d","plan":"p","emitter":"e","config":"c"}}`),
-			wantContains: `decode manifest: "/schema": want an integer, got a string`},
-		{name: "schema 2 with unknown member", raw: []byte(`{"schema":2,"target":"go","options":1,"inputs":{"doc":"d","plan":"p","emitter":"e","config":"c"},"entities":{}}`), wantNewer: true},
-		{name: "schema 1 with unknown member", raw: []byte(`{"schema":1,"target":"go","options":1,"inputs":{"doc":"d","plan":"p","emitter":"e","config":"c"},"entities":{}}`),
+		{name: "null", raw: []byte("null"), wantContains: "schemaVersion is missing"},
+		{name: "empty object", raw: []byte("{}"), wantContains: "schemaVersion is missing"},
+		{name: "null schemaVersion", raw: []byte(`{"schemaVersion":null,"target":"go","optionsVersion":1,"inputs":{"documentDigest":"d","planDigest":"p","morphicBuild":"e","configDigest":"c"}}`), wantContains: "schemaVersion is missing"},
+		{name: "schemaVersion 0", raw: withChange(t, func(value *manifest.Manifest) { value.SchemaVersion = 0 })},
+		{name: "schemaVersion -1", raw: withChange(t, func(value *manifest.Manifest) { value.SchemaVersion = -1 })},
+		{name: "schemaVersion string", raw: []byte(`{"schemaVersion":"1","target":"go","optionsVersion":1,"inputs":{"documentDigest":"d","planDigest":"p","morphicBuild":"e","configDigest":"c"}}`),
+			wantContains: `decode manifest: "/schemaVersion": want an integer, got a string`},
+		{name: "schemaVersion 2 with unknown member", raw: []byte(`{"schemaVersion":2,"target":"go","optionsVersion":1,"inputs":{"documentDigest":"d","planDigest":"p","morphicBuild":"e","configDigest":"c"},"entities":{}}`), wantNewer: true},
+		{name: "schemaVersion 1 with unknown member", raw: []byte(`{"schemaVersion":1,"target":"go","optionsVersion":1,"inputs":{"documentDigest":"d","planDigest":"p","morphicBuild":"e","configDigest":"c"},"entities":{}}`),
 			wantContains: `decode manifest: "/entities": unknown member`},
-		{name: "file with unknown member", raw: []byte(`{"schema":1,"target":"go","options":1,"inputs":{"doc":"d","plan":"p","emitter":"e","config":"c"},"files":[{"path":"a.go","digest":"` + digestAlpha + `","origins":["x"]}]}`)},
-		{name: "duplicate member name", raw: []byte(`{"schema":1,"target":"go","target":"go","options":1,"inputs":{"doc":"d","plan":"p","emitter":"e","config":"c"}}`)},
-		{name: "invalid UTF-8 in target", raw: []byte("{\"schema\":1,\"target\":\"go\xff\",\"options\":1,\"inputs\":{\"doc\":\"d\",\"plan\":\"p\",\"emitter\":\"e\",\"config\":\"c\"}}")},
-		{name: "invalid UTF-8 in file path", raw: []byte("{\"schema\":1,\"target\":\"go\",\"options\":1,\"inputs\":{\"doc\":\"d\",\"plan\":\"p\",\"emitter\":\"e\",\"config\":\"c\"},\"files\":[{\"path\":\"a/\xff\",\"digest\":\"" + digestAlpha + "\"}]}")},
+		{name: "file with unknown member", raw: []byte(`{"schemaVersion":1,"target":"go","optionsVersion":1,"inputs":{"documentDigest":"d","planDigest":"p","morphicBuild":"e","configDigest":"c"},"files":[{"path":"a.go","digest":"` + digestAlpha + `","origins":["x"]}]}`)},
+		{name: "duplicate member name", raw: []byte(`{"schemaVersion":1,"target":"go","target":"go","optionsVersion":1,"inputs":{"documentDigest":"d","planDigest":"p","morphicBuild":"e","configDigest":"c"}}`)},
+		{name: "invalid UTF-8 in target", raw: []byte("{\"schemaVersion\":1,\"target\":\"go\xff\",\"optionsVersion\":1,\"inputs\":{\"documentDigest\":\"d\",\"planDigest\":\"p\",\"morphicBuild\":\"e\",\"configDigest\":\"c\"}}")},
+		{name: "invalid UTF-8 in file path", raw: []byte("{\"schemaVersion\":1,\"target\":\"go\",\"optionsVersion\":1,\"inputs\":{\"documentDigest\":\"d\",\"planDigest\":\"p\",\"morphicBuild\":\"e\",\"configDigest\":\"c\"},\"files\":[{\"path\":\"a/\xff\",\"digest\":\"" + digestAlpha + "\"}]}")},
 		{name: "empty target", raw: withChange(t, func(value *manifest.Manifest) { value.Target = "" })},
-		{name: "options 0", raw: withChange(t, func(value *manifest.Manifest) { value.Options = 0 })},
-		{name: "options -1", raw: withChange(t, func(value *manifest.Manifest) { value.Options = -1 })},
-		{name: "empty inputs.doc", raw: withChange(t, func(value *manifest.Manifest) { value.Inputs.Doc = "" })},
-		{name: "empty inputs.plan", raw: withChange(t, func(value *manifest.Manifest) { value.Inputs.Plan = "" })},
-		{name: "empty inputs.emitter", raw: withChange(t, func(value *manifest.Manifest) { value.Inputs.Emitter = "" })},
-		{name: "empty inputs.config", raw: withChange(t, func(value *manifest.Manifest) { value.Inputs.Config = "" })},
-		{name: "missing inputs member", raw: []byte(`{"schema":1,"target":"go","options":1}`)},
+		{name: "optionsVersion 0", raw: withChange(t, func(value *manifest.Manifest) { value.OptionsVersion = 0 })},
+		{name: "optionsVersion -1", raw: withChange(t, func(value *manifest.Manifest) { value.OptionsVersion = -1 })},
+		{name: "empty inputs.documentDigest", raw: withChange(t, func(value *manifest.Manifest) { value.Inputs.DocumentDigest = "" })},
+		{name: "empty inputs.planDigest", raw: withChange(t, func(value *manifest.Manifest) { value.Inputs.PlanDigest = "" })},
+		{name: "empty inputs.morphicBuild", raw: withChange(t, func(value *manifest.Manifest) { value.Inputs.MorphicBuild = "" })},
+		{name: "empty inputs.configDigest", raw: withChange(t, func(value *manifest.Manifest) { value.Inputs.ConfigDigest = "" })},
+		{name: "missing inputs member", raw: []byte(`{"schemaVersion":1,"target":"go","optionsVersion":1}`)},
 		{name: "duplicate file path", raw: withChange(t, func(value *manifest.Manifest) {
 			value.Files = []manifest.File{
 				{Path: "client.go", Digest: digestAlpha},
@@ -343,9 +343,9 @@ func TestDecode_Refuses(t *testing.T) {
 			_, err := manifest.Decode(row.raw)
 			require.Error(t, err)
 			if row.wantNewer {
-				assert.ErrorIs(t, err, manifest.ErrNewerSchema)
+				assert.ErrorIs(t, err, manifest.ErrNewerVersion)
 			} else {
-				assert.NotErrorIs(t, err, manifest.ErrNewerSchema)
+				assert.NotErrorIs(t, err, manifest.ErrNewerVersion)
 			}
 			if row.wantContains != "" {
 				assert.ErrorContains(t, err, row.wantContains)
@@ -368,16 +368,16 @@ func TestEncode_RefusesWhatDecodeRefuses(t *testing.T) {
 	}
 
 	baseRows := []encodeRow{
-		{name: "schema 0", value: withChange(func(value *manifest.Manifest) { value.Schema = 0 })},
-		{name: "schema -1", value: withChange(func(value *manifest.Manifest) { value.Schema = -1 })},
-		{name: "schema 2", value: withChange(func(value *manifest.Manifest) { value.Schema = 2 })},
+		{name: "schemaVersion 0", value: withChange(func(value *manifest.Manifest) { value.SchemaVersion = 0 })},
+		{name: "schemaVersion -1", value: withChange(func(value *manifest.Manifest) { value.SchemaVersion = -1 })},
+		{name: "schemaVersion 2", value: withChange(func(value *manifest.Manifest) { value.SchemaVersion = 2 })},
 		{name: "empty target", value: withChange(func(value *manifest.Manifest) { value.Target = "" })},
-		{name: "options 0", value: withChange(func(value *manifest.Manifest) { value.Options = 0 })},
-		{name: "options -1", value: withChange(func(value *manifest.Manifest) { value.Options = -1 })},
-		{name: "empty inputs.doc", value: withChange(func(value *manifest.Manifest) { value.Inputs.Doc = "" })},
-		{name: "empty inputs.plan", value: withChange(func(value *manifest.Manifest) { value.Inputs.Plan = "" })},
-		{name: "empty inputs.emitter", value: withChange(func(value *manifest.Manifest) { value.Inputs.Emitter = "" })},
-		{name: "empty inputs.config", value: withChange(func(value *manifest.Manifest) { value.Inputs.Config = "" })},
+		{name: "optionsVersion 0", value: withChange(func(value *manifest.Manifest) { value.OptionsVersion = 0 })},
+		{name: "optionsVersion -1", value: withChange(func(value *manifest.Manifest) { value.OptionsVersion = -1 })},
+		{name: "empty inputs.documentDigest", value: withChange(func(value *manifest.Manifest) { value.Inputs.DocumentDigest = "" })},
+		{name: "empty inputs.planDigest", value: withChange(func(value *manifest.Manifest) { value.Inputs.PlanDigest = "" })},
+		{name: "empty inputs.morphicBuild", value: withChange(func(value *manifest.Manifest) { value.Inputs.MorphicBuild = "" })},
+		{name: "empty inputs.configDigest", value: withChange(func(value *manifest.Manifest) { value.Inputs.ConfigDigest = "" })},
 		{name: "duplicate file path", value: withChange(func(value *manifest.Manifest) {
 			value.Files = []manifest.File{
 				{Path: "client.go", Digest: digestAlpha},
@@ -553,7 +553,7 @@ func TestDecode_AllocatesAtMostTwiceALongSegment(t *testing.T) {
 	previous := runtime.GOMAXPROCS(1)
 	t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
 	for _, prefix := range []string{"", "a/."} {
-		raw := []byte(`{"schema":1,"target":"go","options":1,"inputs":{"doc":"d","plan":"p","emitter":"e","config":"c"},` +
+		raw := []byte(`{"schemaVersion":1,"target":"go","optionsVersion":1,"inputs":{"documentDigest":"d","planDigest":"p","morphicBuild":"e","configDigest":"c"},` +
 			`"files":[{"path":"` + prefix + strings.Repeat("\u0301", 1<<19) + `","digest":"` + digestAlpha + `"}]}`)
 		fewest := uint64(math.MaxUint64)
 		for range 3 {

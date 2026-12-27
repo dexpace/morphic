@@ -269,7 +269,7 @@ func TestRenderers_RefuseNoWriter(t *testing.T) {
 			return writeDiagnostics(nil, []ir.Diagnostic{diag("c", ir.Provenance{})}, nil)
 		}},
 		{"no diagnostics", func() error { return writeDiagnostics(nil, nil, nil) }},
-		{"a report", func() error { return report.WriteJSON(nil, report.Report{}) }},
+		{"a report", func() error { return report.WriteJSON(nil, report.Summary{}) }},
 		{"an explanation", func() error { return report.WriteExplanation(nil, full) }},
 	}
 	for _, tt := range tests {
@@ -286,13 +286,13 @@ func finding(sev ir.Severity, code, pointer string) triage.Finding {
 		Provenance: ir.Provenance{Pointer: jsontext.Pointer(pointer)}}}
 }
 
-// TestWriteText_WithholdsPastTheCountOfACode pins PerCode: the first findings
+// TestWriteText_WithholdsPastTheCountOfACode pins MaxPerCode: the first findings
 // of each code and rating, in reported order, one per line, the rest counted
 // by a line of their own once every finding is written, and a tally of all of
 // them. A code at two ratings is two groups, each held to the count alone.
 func TestWriteText_WithholdsPastTheCountOfACode(t *testing.T) {
 	t.Parallel()
-	runReport := report.Report{Sources: []ir.SourceInfo{{Path: "s.yaml"}}, Findings: []triage.Finding{
+	runReport := report.Summary{Sources: []ir.SourceInfo{{Path: "s.yaml"}}, Findings: []triage.Finding{
 		finding(ir.SeverityInfo, "a", "/1"),
 		finding(ir.SeverityWarning, "b", "/2"),
 		finding(ir.SeverityInfo, "a", "/3"),
@@ -302,24 +302,24 @@ func TestWriteText_WithholdsPastTheCountOfACode(t *testing.T) {
 		finding(ir.SeverityError, "c", "/7"),
 	}}
 	var w strings.Builder
-	require.NoError(t, report.WriteText(&w, runReport, report.TextOptions{PerCode: 2}))
+	require.NoError(t, report.WriteText(&w, runReport, report.TextOptions{MaxPerCode: 2}))
 	assert.Equal(t, "info a s.yaml#/1: m\n"+
 		"warning b s.yaml#/2: m\n"+
 		"info a s.yaml#/3: m\n"+
 		"warning a s.yaml#/5: m\n"+
 		"error c s.yaml#/7: m\n"+
 		"  2 more info a not shown\n"+
-		"  5 of 7 findings shown: 1 error, 2 warning, 4 info, 0 accepted\n", w.String())
+		"  5 of 7 findings shown: 1 error, 2 warning, 4 info, 0 suppressed\n", w.String())
 }
 
-// TestWriteText_WithholdsBelowTheLeastSeverity pins Least: a finding rated
+// TestWriteText_WithholdsBelowTheLeastSeverity pins MinSeverity: a finding rated
 // below it is counted, each code on a line of its own, and one at it or above
 // is shown, however it was reported.
 func TestWriteText_WithholdsBelowTheLeastSeverity(t *testing.T) {
 	t.Parallel()
 	lowered := finding(ir.SeverityInfo, "lowered", "/3")
 	lowered.Diagnostic.Severity = ir.SeverityError
-	runReport := report.Report{Findings: []triage.Finding{
+	runReport := report.Summary{Findings: []triage.Finding{
 		finding(ir.SeverityInfo, "a", "/1"),
 		finding(ir.SeverityWarning, "b", "/2"),
 		lowered,
@@ -327,20 +327,20 @@ func TestWriteText_WithholdsBelowTheLeastSeverity(t *testing.T) {
 		finding(ir.SeverityError, "c", "/5"),
 	}}
 	var w strings.Builder
-	require.NoError(t, report.WriteText(&w, runReport, report.TextOptions{Least: ir.SeverityWarning}))
+	require.NoError(t, report.WriteText(&w, runReport, report.TextOptions{MinSeverity: ir.SeverityWarning}))
 	assert.Equal(t, "warning b /2: m\n"+
 		"error c /5: m\n"+
 		"  2 info a not shown\n"+
 		"  1 info lowered not shown\n"+
-		"  2 of 5 findings shown: 1 error, 1 warning, 3 info, 0 accepted\n", w.String())
+		"  2 of 5 findings shown: 1 error, 1 warning, 3 info, 0 suppressed\n", w.String())
 
 	w.Reset()
-	require.NoError(t, report.WriteText(&w, runReport, report.TextOptions{Least: ir.SeverityError, PerCode: 1}))
+	require.NoError(t, report.WriteText(&w, runReport, report.TextOptions{MinSeverity: ir.SeverityError, MaxPerCode: 1}))
 	assert.Equal(t, "error c /5: m\n"+
 		"  2 info a not shown\n"+
 		"  1 warning b not shown\n"+
 		"  1 info lowered not shown\n"+
-		"  1 of 5 findings shown: 1 error, 1 warning, 3 info, 0 accepted\n", w.String())
+		"  1 of 5 findings shown: 1 error, 1 warning, 3 info, 0 suppressed\n", w.String())
 }
 
 // TestWriteText_CountsWhatARuleAccepted pins an accepted finding as counted
@@ -348,21 +348,21 @@ func TestWriteText_WithholdsBelowTheLeastSeverity(t *testing.T) {
 func TestWriteText_CountsWhatARuleAccepted(t *testing.T) {
 	t.Parallel()
 	accepted := finding(ir.SeverityError, "a", "/1")
-	accepted.Accepted = true
-	runReport := report.Report{Findings: []triage.Finding{accepted, finding(ir.SeverityInfo, "b", "/2")}}
+	accepted.Suppressed = true
+	runReport := report.Summary{Findings: []triage.Finding{accepted, finding(ir.SeverityInfo, "b", "/2")}}
 	var w strings.Builder
 	require.NoError(t, report.WriteText(&w, runReport, report.TextOptions{}))
 	assert.Equal(t, "info b /2: m\n"+
-		"  1 of 2 findings shown: 0 error, 0 warning, 1 info, 1 accepted\n", w.String())
+		"  1 of 2 findings shown: 0 error, 0 warning, 1 info, 1 suppressed\n", w.String())
 }
 
 // TestWriteText_ShowsWhatItCannotRank pins a finding rated at a severity no
 // threshold ranks as shown at every Least, never hidden below one.
 func TestWriteText_ShowsWhatItCannotRank(t *testing.T) {
 	t.Parallel()
-	runReport := report.Report{Findings: []triage.Finding{finding("fatal", "a", "/1")}}
+	runReport := report.Summary{Findings: []triage.Finding{finding("fatal", "a", "/1")}}
 	var w strings.Builder
-	require.NoError(t, report.WriteText(&w, runReport, report.TextOptions{Least: ir.SeverityError}))
+	require.NoError(t, report.WriteText(&w, runReport, report.TextOptions{MinSeverity: ir.SeverityError}))
 	assert.Equal(t, "fatal a /1: m\n", w.String())
 }
 
@@ -370,9 +370,9 @@ func TestWriteText_ShowsWhatItCannotRank(t *testing.T) {
 // naming its code and place, after the counts, and no tally for them alone.
 func TestWriteText_NamesEachUnusedRule(t *testing.T) {
 	t.Parallel()
-	runReport := report.Report{UnusedRules: []triage.Rule{
+	runReport := report.Summary{UnusedRules: []triage.Rule{
 		{Code: "a", Severity: ir.SeverityInfo, Reason: "r"},
-		{Code: "b", Pointer: "/p", Accept: true, Reason: "r"},
+		{Code: "b", Pointer: "/p", Suppress: true, Reason: "r"},
 		{Code: "c", Node: "service/x", Severity: ir.SeverityError, Reason: "r"},
 	}}
 	var w strings.Builder
@@ -388,13 +388,13 @@ func TestWriteText_NamesEachUnusedRule(t *testing.T) {
 func TestWriteText_CountsUnusedRulesPastTheCountOfACode(t *testing.T) {
 	t.Parallel()
 	at := func(code, pointer string) triage.Rule {
-		return triage.Rule{Code: code, Pointer: jsontext.Pointer(pointer), Accept: true, Reason: "r"}
+		return triage.Rule{Code: code, Pointer: jsontext.Pointer(pointer), Suppress: true, Reason: "r"}
 	}
-	runReport := report.Report{UnusedRules: []triage.Rule{
+	runReport := report.Summary{UnusedRules: []triage.Rule{
 		at("a", "/1"), at("b", "/2"), at("a", "/3"), at("a", "/4"), at("b", "/5"), at("c", "/6"),
 	}}
 	var w strings.Builder
-	require.NoError(t, report.WriteText(&w, runReport, report.TextOptions{PerCode: 1}))
+	require.NoError(t, report.WriteText(&w, runReport, report.TextOptions{MaxPerCode: 1}))
 	assert.Equal(t, "  triage rule for a at /1 matched no finding\n"+
 		"  triage rule for b at /2 matched no finding\n"+
 		"  triage rule for c at /6 matched no finding\n"+
@@ -406,14 +406,14 @@ func TestWriteText_CountsUnusedRulesPastTheCountOfACode(t *testing.T) {
 // a negative count as refused before anything is written.
 func TestWriteText_RefusesOptionsItCannotRead(t *testing.T) {
 	t.Parallel()
-	runReport := report.Report{Findings: []triage.Finding{finding(ir.SeverityInfo, "a", "/1")}}
+	runReport := report.Summary{Findings: []triage.Finding{finding(ir.SeverityInfo, "a", "/1")}}
 	for _, tc := range []struct {
 		name string
 		opts report.TextOptions
 		want string
 	}{
-		{"a severity the IR does not declare", report.TextOptions{Least: "fatal"}, `"fatal" is no severity`},
-		{"a negative count", report.TextOptions{PerCode: -1}, "-1 findings of a code"},
+		{"a severity the IR does not declare", report.TextOptions{MinSeverity: "fatal"}, `invalid severity "fatal"`},
+		{"a negative count", report.TextOptions{MaxPerCode: -1}, "-1 findings of a code"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -441,16 +441,16 @@ func TestWriteText_EscapesWhatASpecWrites(t *testing.T) {
 		{Severity: ir.SeverityWarning, Code: "n", Message: "m\u202e", Provenance: ir.Provenance{Source: ir.NoSource, Node: "s/\r"}},
 		{Severity: ir.SeverityWarning, Code: "w", Message: "m\x7f", Provenance: ir.Provenance{Source: 0, Pointer: "/p", WrittenBy: 1}},
 	}
-	runReport := report.Report{
+	runReport := report.Summary{
 		Sources:  []ir.SourceInfo{{Path: "dir\t/s.yaml"}, {Path: "o\nverlay.yaml", Format: "overlay@1.0.0"}},
 		Findings: append(rated(shown), forged, finding(ir.SeverityInfo, "a\x00", "/1"), finding(ir.SeverityInfo, "a\x00", "/2")),
 		UnusedRules: []triage.Rule{
-			{Code: "u\x1b", Pointer: "/\n", Accept: true, Reason: "r"},
+			{Code: "u\x1b", Pointer: "/\n", Suppress: true, Reason: "r"},
 			{Code: "v", Node: "s/\x1b", Severity: ir.SeverityInfo, Reason: "r"},
 		},
 	}
 	var w strings.Builder
-	require.NoError(t, report.WriteText(&w, runReport, report.TextOptions{PerCode: 1}))
+	require.NoError(t, report.WriteText(&w, runReport, report.TextOptions{MaxPerCode: 1}))
 	assert.Equal(t, `warning c\x1b[31m dir\t/s.yaml:1 (#/k\x1b]0;PWNED\a): \a\x7f\u009b\u202e\u00a0\xff é \x1b `+"\ufffd\n"+
 		`warning n s/\r: m\u202e`+"\n"+
 		`warning w dir\t/s.yaml#/p (written by o\nverlay.yaml): m\x7f`+"\n"+
@@ -459,14 +459,14 @@ func TestWriteText_EscapesWhatASpecWrites(t *testing.T) {
 		`  1 more info a\x00 not shown`+"\n"+
 		`  triage rule for u\x1b at /\n matched no finding`+"\n"+
 		`  triage rule for v at node s/\x1b matched no finding`+"\n"+
-		"  5 of 6 findings shown: 0 error, 3 warning, 3 info, 0 accepted\n", w.String())
+		"  5 of 6 findings shown: 0 error, 3 warning, 3 info, 0 suppressed\n", w.String())
 	for i, line := range strings.Split(strings.TrimSuffix(w.String(), "\n"), "\n") {
 		assert.Negative(t, strings.IndexFunc(line, func(r rune) bool { return r < 0x20 || r == 0x7f }), "line %d: %q", i, line)
 	}
 
 	w.Reset()
-	below := report.Report{Findings: []triage.Finding{finding(ir.SeverityInfo, "i\x1b", "/q")}}
-	require.NoError(t, report.WriteText(&w, below, report.TextOptions{Least: ir.SeverityWarning}))
+	below := report.Summary{Findings: []triage.Finding{finding(ir.SeverityInfo, "i\x1b", "/q")}}
+	require.NoError(t, report.WriteText(&w, below, report.TextOptions{MinSeverity: ir.SeverityWarning}))
 	assert.Equal(t, `  1 info i\x1b not shown`+"\n"+
-		"  0 of 1 findings shown: 0 error, 0 warning, 1 info, 0 accepted\n", w.String())
+		"  0 of 1 findings shown: 0 error, 0 warning, 1 info, 0 suppressed\n", w.String())
 }

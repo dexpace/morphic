@@ -18,7 +18,7 @@ import (
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irtest"
 )
@@ -133,7 +133,7 @@ func TestGolden_SplitSpec(t *testing.T) {
 		require.NoError(t, err)
 		sources = append(sources, compilers.Source{Path: "split/" + name, Data: data})
 	}
-	docs, err := reader.NewMemory(sources)
+	docs, err := docloader.NewMemory(sources)
 	require.NoError(t, err)
 	doc, diags, err := openapi.New().Compile(t.Context(), sources[:1], compilers.Options{Reader: docs})
 	require.NoError(t, err)

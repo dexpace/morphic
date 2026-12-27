@@ -20,15 +20,15 @@ import (
 )
 
 const (
-	// reservedNameRule is what CheckPath says of a path whose first segment
+	// reservedNameRule is what ValidatePath says of a path whose first segment
 	// folds to a reserved manifest name.
 	reservedNameRule = "uses a reserved manifest name"
-	// temporaryNameRule is what CheckPath says of a path any segment of which
-	// folds to the reserved temporary file name.
+	// temporaryNameRule is what ValidatePath says of a path any segment of
+	// which folds to the reserved temporary file name.
 	temporaryNameRule = "uses the reserved temporary file name .morphic.tmp"
 )
 
-// refusedPath is a path CheckPath refuses and the rule its error names.
+// refusedPath is a path ValidatePath refuses and the rule its error names.
 type refusedPath struct {
 	name string
 	path string
@@ -68,9 +68,9 @@ func admittedPaths() []namedString {
 	}
 }
 
-// windowsSyntaxPaths are paths CheckPath admits on every host, though Windows
-// path syntax reads them as a device or a drive, so filepath.IsLocal refuses
-// them there.
+// windowsSyntaxPaths are paths ValidatePath admits on every host, though
+// Windows path syntax reads them as a device or a drive, so filepath.IsLocal
+// refuses them there.
 func windowsSyntaxPaths() []namedString {
 	return []namedString{
 		{name: "Windows device name", value: "nul"},
@@ -78,36 +78,36 @@ func windowsSyntaxPaths() []namedString {
 	}
 }
 
-func TestCheckPath_Refuses(t *testing.T) {
+func TestValidatePath_Refuses(t *testing.T) {
 	t.Parallel()
 	for _, row := range refusedPaths() {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
-			err := manifest.CheckPath(row.path)
+			err := manifest.ValidatePath(row.path)
 			require.Error(t, err)
 			assert.ErrorContains(t, err, fmt.Sprintf("path %s %s", pathfmt.Quote(row.path), row.rule))
 		})
 	}
 }
 
-func TestCheckPath_Admits(t *testing.T) {
+func TestValidatePath_Admits(t *testing.T) {
 	t.Parallel()
 	for _, row := range slices.Concat(admittedPaths(), windowsSyntaxPaths()) {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
-			assert.NoError(t, manifest.CheckPath(row.value))
+			assert.NoError(t, manifest.ValidatePath(row.value))
 		})
 	}
 }
 
-// TestCheckPath_AgreesWithIsLocalOnThisHost holds CheckPath's lexical rule to
-// filepath.IsLocal over the rows of both tests above that are clean, hold no
-// backslash, are not "." and hold no reserved name, which leaves
+// TestValidatePath_AgreesWithIsLocalOnThisHost holds ValidatePath's lexical
+// rule to filepath.IsLocal over the rows of both tests above that are clean,
+// hold no backslash, are not "." and hold no reserved name, which leaves
 // IsLocal alone to decide. IsLocal reads the host's syntax, so the rows of
-// windowsSyntaxPaths, which CheckPath admits by design and IsLocal refuses on
-// Windows, are left out there; generation does not run on Windows
+// windowsSyntaxPaths, which ValidatePath admits by design and IsLocal refuses
+// on Windows, are left out there; generation does not run on Windows
 // (docs/emitters/write-integrate.md#where-generation-runs).
-func TestCheckPath_AgreesWithIsLocalOnThisHost(t *testing.T) {
+func TestValidatePath_AgreesWithIsLocalOnThisHost(t *testing.T) {
 	t.Parallel()
 	candidates := make([]string, 0, len(refusedPaths())+len(admittedPaths())+len(windowsSyntaxPaths()))
 	for _, row := range refusedPaths() {
@@ -131,7 +131,7 @@ func TestCheckPath_AgreesWithIsLocalOnThisHost(t *testing.T) {
 		}
 		isLocal := filepath.IsLocal(filepath.FromSlash(candidate))
 		comparedByVerdict[isLocal]++
-		assert.Equal(t, isLocal, manifest.CheckPath(candidate) == nil, "%q", candidate)
+		assert.Equal(t, isLocal, manifest.ValidatePath(candidate) == nil, "%q", candidate)
 	}
 	assert.Positive(t, comparedByVerdict[true], "paths IsLocal admits")
 	assert.Positive(t, comparedByVerdict[false], "paths IsLocal refuses")
@@ -144,8 +144,8 @@ func TestDecode_TellsApartTheLongPathsItRefuses(t *testing.T) {
 	t.Parallel()
 	refusal := func(file string) string {
 		listed := strings.Repeat("models/", 12) + file
-		_, err := manifest.Decode(fmt.Appendf(nil, `{"schema":1,"target":"go","options":1,`+
-			`"inputs":{"doc":"d","plan":"p","emitter":"e","config":"c"},"files":[{"path":%q,"digest":"none"}]}`, listed))
+		_, err := manifest.Decode(fmt.Appendf(nil, `{"schemaVersion":1,"target":"go","optionsVersion":1,`+
+			`"inputs":{"documentDigest":"d","planDigest":"p","morphicBuild":"e","configDigest":"c"},"files":[{"path":%q,"digest":"none"}]}`, listed))
 		require.Error(t, err)
 		return err.Error()
 	}
@@ -154,9 +154,9 @@ func TestDecode_TellsApartTheLongPathsItRefuses(t *testing.T) {
 	assert.NotEqual(t, user, order)
 }
 
-func TestCheckInputs_RefusesEmptyFields(t *testing.T) {
+func TestValidateInputs_RefusesEmptyFields(t *testing.T) {
 	t.Parallel()
-	assert.NoError(t, manifest.CheckInputs(manifest.Inputs{Doc: "d", Plan: "p", Emitter: "e", Config: "c"}))
+	assert.NoError(t, manifest.ValidateInputs(manifest.Inputs{DocumentDigest: "d", PlanDigest: "p", MorphicBuild: "e", ConfigDigest: "c"}))
 
 	noisy := strings.Repeat("A", 200) + "\x1b[2J\ninjected"
 	for _, tc := range []struct {
@@ -164,14 +164,14 @@ func TestCheckInputs_RefusesEmptyFields(t *testing.T) {
 		name   string
 		want   string
 	}{
-		{name: "empty doc", inputs: manifest.Inputs{Plan: noisy, Emitter: "e", Config: "c"}, want: "inputs.doc is empty"},
-		{name: "empty plan", inputs: manifest.Inputs{Doc: noisy, Emitter: "e", Config: "c"}, want: "inputs.plan is empty"},
-		{name: "empty emitter", inputs: manifest.Inputs{Doc: noisy, Plan: "p", Config: "c"}, want: "inputs.emitter is empty"},
-		{name: "empty config", inputs: manifest.Inputs{Doc: noisy, Plan: "p", Emitter: "e"}, want: "inputs.config is empty"},
+		{name: "empty documentDigest", inputs: manifest.Inputs{PlanDigest: noisy, MorphicBuild: "e", ConfigDigest: "c"}, want: "inputs.documentDigest is empty"},
+		{name: "empty planDigest", inputs: manifest.Inputs{DocumentDigest: noisy, MorphicBuild: "e", ConfigDigest: "c"}, want: "inputs.planDigest is empty"},
+		{name: "empty morphicBuild", inputs: manifest.Inputs{DocumentDigest: noisy, PlanDigest: "p", ConfigDigest: "c"}, want: "inputs.morphicBuild is empty"},
+		{name: "empty configDigest", inputs: manifest.Inputs{DocumentDigest: noisy, PlanDigest: "p", MorphicBuild: "e"}, want: "inputs.configDigest is empty"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			err := manifest.CheckInputs(tc.inputs)
+			err := manifest.ValidateInputs(tc.inputs)
 			require.EqualError(t, err, tc.want)
 			assert.NotContains(t, err.Error(), "AAAA")
 			assert.NotContains(t, err.Error(), "\x1b")

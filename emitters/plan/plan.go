@@ -14,9 +14,9 @@ import (
 	"github.com/dexpace/morphic/ir/irfacts"
 )
 
-// codeUnencodable reports a document that has no canonical JSON, so no digest
-// for the plan's version to hash.
-const codeUnencodable = "emitters/plan/unencodable"
+// codeJSONMarshalFailed reports a document that has no canonical JSON, so no
+// digest for the plan to hash.
+const codeJSONMarshalFailed = "emitters/plan/json-marshal-failed"
 
 // Plan is what [Build] derives from one document under one policy
 // (docs/emitters/plan/overview.md). Every entity map is keyed by one of the
@@ -26,19 +26,19 @@ const codeUnencodable = "emitters/plan/unencodable"
 // document as it was. It is safe for concurrent reads: nothing writes one once
 // Build returns.
 type Plan struct {
-	// Ops holds one entry for each operation [ir.ForEachOperation] reaches,
-	// keyed by its ID; of two sharing an ID, the first.
-	Ops map[ir.OperationID]OpPlan `json:"ops,omitempty"`
+	// Operations holds one entry for each operation [ir.ForEachOperation]
+	// reaches, keyed by its ID; of two sharing an ID, the first.
+	Operations map[ir.OperationID]Operation `json:"operations,omitempty"`
 	// Types holds one entry for each type of the document's registry.
-	Types map[ir.TypeID]TypePlan `json:"types,omitempty"`
+	Types map[ir.TypeID]Type `json:"types,omitempty"`
 	// Policy is the policy Build ran under.
 	Policy Policy `json:"policy"`
-	// Version hashes the document and the policy the plan was built from
+	// Digest hashes the document and the policy the plan was built from
 	// (docs/emitters/plan/overview.md#the-plans-version): two plans share one
 	// exactly when both were built from one document, its sources and
 	// diagnostics aside, under one policy. It is empty for a document that
 	// does not encode.
-	Version string `json:"version,omitempty"`
+	Digest string `json:"digest,omitempty"`
 }
 
 // MarshalJSONTo encodes the Plan under [ir.CanonicalOptions], whatever options
@@ -83,8 +83,8 @@ func namedPlan(err error, internal reflect.Type) error {
 // Build derives the plan of doc under policy. It is pure: it writes neither
 // input, and one document under one policy builds one plan. A nil doc plans as
 // an empty one. Findings are coded emitters/plan/…, leaving doc's diagnostics
-// untouched. An unencodable doc reports emitters/plan/unencodable with Version
-// empty and Ops and Types still planned.
+// untouched. An unencodable doc reports emitters/plan/json-marshal-failed with
+// Digest empty and Operations and Types still planned.
 //
 // The second parameter carries doc's derived facts. No field built so far reads
 // them; the shapes a document exercises a type in and the groups reaching it
@@ -94,14 +94,14 @@ func Build(doc *ir.Document, _ *irfacts.Index, policy Policy) (*Plan, []ir.Diagn
 		doc = &ir.Document{}
 	}
 	types, diags := typePlans(doc.Types, policy)
-	built := &Plan{Ops: operationPlans(doc, policy), Types: types, Policy: policy}
+	built := &Plan{Operations: operationPlans(doc, policy), Types: types, Policy: policy}
 
-	version, err := versionOf(doc, policy)
+	digest, err := digestOf(doc, policy)
 	if err != nil {
-		return built, append(diags, ir.NewDiagnostic(ir.SeverityError, codeUnencodable,
-			fmt.Sprintf("the document has no canonical JSON, so its plan has no version: %v", err),
+		return built, append(diags, ir.NewDiagnostic(ir.SeverityError, codeJSONMarshalFailed,
+			fmt.Sprintf("the document has no canonical JSON, so its plan has no digest: %v", err),
 			ir.Provenance{Source: ir.NoSource}))
 	}
-	built.Version = version
+	built.Digest = digest
 	return built, diags
 }

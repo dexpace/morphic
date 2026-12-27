@@ -69,8 +69,8 @@ neither again, and refuses a key no target is registered under as the caller's m
 `emitters.ErrUnknownTarget`. It inspects and runs a target only through the checked calls over the
 opaque `Bound` that returns, and no other way ([the contract](emitter.md#the-checked-calls)).
 Emitters are I/O-free. Reading, rendering and
-writing the IR document have homes already: `engine/reader` reads what a run's references name,
-`engine/report` renders, and `engine/output` writes, replacing a file through the atomic replace in
+writing the IR document have homes already: `engine/docloader` reads what a run's references name,
+`engine/report` renders, and `engine/irwrite` writes, replacing a file through the atomic replace in
 `engine/internal/atomicfile`. Writing artifacts and pruning are [write /
 integrate](../write-integrate.md)'s, under the [emit rules](../emit/rules.md). A run naming a target
 the registry lacks, or one the project does not configure ([the project](project.md)), is refused

@@ -145,7 +145,7 @@ func TestEngine_ConcurrentGeneratingRunsShareOneEngine(t *testing.T) {
 			Triage: []triage.Rule{{Code: "emitters/a/options-behind", Severity: ir.SeverityWarning, Reason: name}}}
 		alone, err := engineHolding(func() func() { return func() {} }).RunDocument(ctx, documents[worker], options[worker])
 		require.NoError(t, err)
-		require.Len(t, alone.WritePlans, 1)
+		require.Len(t, alone.Changesets, 1)
 		want[worker] = alone
 	}
 
@@ -190,9 +190,9 @@ func echoing(key emitters.TargetKey, configuring, generating func()) emittertest
 				ir.NewDiagnostic(ir.SeverityInfo, "emitters/"+string(key)+"/options-behind", string(raw), ir.Provenance{Source: ir.NoSource}),
 			}, nil
 		},
-		Generate: func(_ context.Context, input emitters.EmitterInput) emitters.EmitterOutput {
+		Generate: func(_ context.Context, input emitters.Input) emitters.Output {
 			generating()
-			return emitters.EmitterOutput{Artifacts: []emitters.Artifact{
+			return emitters.Output{Artifacts: []emitters.Artifact{
 				{Path: "sdk.go", Content: []byte(generatedFile + "// " + input.Doc.Name + "\n"), Header: emitters.HeaderFirstLine},
 			}}
 		},

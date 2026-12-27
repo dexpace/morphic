@@ -126,7 +126,7 @@ These documents use each term below in one fixed sense across every emitter stag
 | manifest | The JSON record (`emitters/manifest`, `morphic.manifest.json`) at a target's output root tracking inputs, file digests, shipped symbols, and kept regions ([write / integrate](write-integrate.md)). |
 | surface | The language-neutral public API projection (`emitters/surface`) extracted from generated or existing SDKs for compatibility diffing ([surface verification](surface-verification.md)). |
 | symbol key | The durable identifier (`emitters/symbolkey`) pairing an entity's IR ID with any derivation suffix (`<TypeID>#create`) across manifest entries, spans, and surface records ([write / integrate](write-integrate.md)). |
-| write plan | The reconciled set of file writes, prunes, and directory removals (`engine/artifacts`) computed before the run's verdict and applied atomically ([write / integrate](write-integrate.md#every-write-is-planned-before-the-verdict)). |
+| write plan | The reconciled set of file writes, prunes, and directory removals (`engine/filesync`) computed before the run's verdict and applied atomically ([write / integrate](write-integrate.md#every-write-is-planned-before-the-verdict)). |
 
 ## Where the emitter sits
 
