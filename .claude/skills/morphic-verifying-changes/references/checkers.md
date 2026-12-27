@@ -3,7 +3,7 @@
 Source scanners, lint and archtest rules, and loaders. A check is evidence only for the forms it can
 see, so each rule here is about widening what a check sees or proving how far it reaches. The IR's
 own verifier and codecs are in
-`.claude/skills/morphic-changing-the-ir/references/verifier-and-codecs.md`.
+`.claude/skills/morphic-evolving-ir/references/verifier-and-codecs.md`.
 
 ## Key static source checks on every syntactic form, ideally the resolved type
 `source-scanners-match-every-form`
@@ -13,9 +13,9 @@ own verifier and codecs are in
   `v.M[T]()`), functions passed as values, aliases, every selector base, go statements and .Go
   calls, every write form `references/checkers.md#every-write-form` lists, every constructor of an
   identity type, and every import of a path, blank, named or dotted, bar a spelling `gofmt`
-  rewrites, which `make fmt` refuses. Plant them by
-  `references/checkers.md#plant-each-form-by-each-route`.
-- **Why.** Pins missed value receivers and method values, a grep audit both planted writes (#332,
+  rewrites, which `make fmt` refuses. Inject them by
+  `references/checkers.md#inject-each-form-by-each-route`.
+- **Why.** Pins missed value receivers and method values, a grep audit both injected writes (#332,
   #837), a blank `os/exec` import hid a named one, a `range` clause passed a check of assignments
   (#1233, #1252), and an analyzer meeting every form then listed missed `(*T).Add(v)` and read
   `v.G[int]()` as a method value (#1447, #1549).
@@ -32,21 +32,21 @@ own verifier and codecs are in
   `types.Universe`'s builtins, `go/token`'s operators of precedence 4 or 5.
 - **Why.** At #2559's `412615ae`, a walk for package-variable writes missed `append`, `close`, a
   sliced array and three channel operations (#2578).
-- **Probe.** Planted alone in a scratch package declaring what it writes, each draws one write.
+- **Probe.** Injected alone in a scratch package declaring what it writes, each draws one write.
 
-## Plant each form by each route a check follows to it
-`plant-each-form-by-each-route`
+## Inject each form by each route a check follows to it
+`inject-each-form-by-each-route`
 
 - **Rule.** Cross each form `references/checkers.md#source-scanners-match-every-form` and
   `references/checkers.md#walk-meets-every-composite-and-route` list with each route the check
   follows to it: directly, through an alias, and inside another form, as a walk can stop early.
-  Plant every sibling a branch lists, not one taken for the rest. Key on go/types over selectors.
-  Where the plants may stop is `references/mutation.md#plants-stop-at-a-held-grid`.
-- **Why.** A fixture planted `delete`, `clear`, `copy` and `append` directly and only `delete`
+  Inject every sibling a branch lists, not one taken for the rest. Key on go/types over selectors.
+  Where the mutants may stop is `references/mutation.md#mutants-stop-at-a-covered-grid`.
+- **Why.** A fixture injected `delete`, `clear`, `copy` and `append` directly and only `delete`
   through an alias, so a mutant stopping the other three through an alias passed it, as did one
   dropping arrays from the ranged types (#1447, #1586).
-- **Probe.** In a scratch package each cell's plant draws a finding, and removing the check's
-  handling of one route reddens that route's plants.
+- **Probe.** In a scratch package each cell's inject draws a finding, and removing the check's
+  handling of one route fails that route's mutants.
 
 ## Walk every composite type and every route a value takes, keying a memo on every mode
 `walk-meets-every-composite-and-route`
@@ -56,8 +56,8 @@ own verifier and codecs are in
   (`~[]T | ~map[K]V`), and a generic instance's method through `.Origin()`. One following a value
   meets every route it takes: a type assertion, a dereference, an `append` element, a composite
   literal's map key, `recover()`, and a write to a field, map index or slice index. A memo breaking
-  cycles keys on every parameter changing the answer. Plant each by
-  `references/checkers.md#plant-each-form-by-each-route`.
+  cycles keys on every parameter changing the answer. Inject each by
+  `references/checkers.md#inject-each-form-by-each-route`.
 - **Why.** `internal/archtest/mutableglobals_test.go` took fix after fix (#2354's `341eb088` and
   `8ff17fa9`) as each class passed the plants then held (#2505).
 - **Probe.** Drop `stored` from the `interfaceRead` and `structRead` keys in
@@ -73,8 +73,8 @@ own verifier and codecs are in
 - **Why.** A guard on how a command is built passed each of these in turn (#1233). `os/exec` keeps
   a key's last occurrence, so `cmd.Env = append(cmd.Env, os.Environ()...)` hands the parent's
   values back.
-- **Probe.** Plant the forbidden value after the build and in every argument position, and confirm
-  each reddens.
+- **Probe.** Inject the forbidden value after the build and in every argument position, and confirm
+  each fails.
 
 ## Identify code with the type checker, never by name strings
 `resolve-symbols-semantically`
@@ -87,18 +87,18 @@ own verifier and codecs are in
 - **Probe.** Add an aliased import and an unrelated same-named package to the guard's fixtures;
   recompute any reported metric with go/ast or go/types and compare.
 
-## Match audit paths exactly, and plant a sibling to prove it
+## Match audit paths exactly, and inject a sibling fixture to prove it
 `archtest-rules-reach-exactly`
 
 - **Rule.** An allowlist or skip rule must match full paths exactly unless a wildcard is written,
   and every in-module import -- including testdata fixtures under an audited tree -- is part of the
   graph the rules must cover.
-- **Why.** A segment-prefix match let a planted sibling of compilers/openapi pass under its
+- **Why.** A segment-prefix match let an injected sibling of compilers/openapi pass under its
   allowlist entry, a basename skip left nested irtest/irverify directories audited by nothing, and a
   testdata fixture's sibling import was missing from the allowlist (#182).
-- **Probe.** Plant a forbidden import from a package sharing the allowed prefix, a same-named
+- **Probe.** Inject a forbidden import from a package sharing the allowed prefix, a same-named
   directory at another depth, and a testdata fixture importing a sibling; run go test
-  ./internal/archtest and confirm each reddens.
+  ./internal/archtest and confirm each fails.
 
 ## Fail when a loader or parser reads less than it was asked to
 `loaders-fail-when-they-read-less`
@@ -141,16 +141,16 @@ own verifier and codecs are in
   unbumped shape change (#985). A lint rule over every package met 398 first-parent commits, and
   its review sampled five with no rule saying how to choose (#1447, #1550).
 
-## A new gate target, CI step or check flag draws a finding planted for it
-`gate-target-draws-a-plant`
+## A new gate target, CI step or check flag catches a synthetic defect
+`gate-target-catches-synthetic-defect`
 
-- **Rule.** A new gate target, CI step or flag turning a check on carries a planted finding it
+- **Rule.** A new gate target, CI step or flag turning a check on carries a synthetic finding it
   must report (probing real external tools by `references/claims.md#probe-the-real-external-tool`),
-  and the gate fails when it does not, as `make vet` requires the finding planted in
+  and the gate fails when it does not, as `make vet` requires the finding injected in
   `internal/lintrules/testdata/reach`. A target that runs and passes looks the same whether or not
   its tool is on and meets the defect.
-- **Why.** `make race` ran `-race` over a listed set of packages with no plant, so dropping `-race`
-  or merging coverage back into it left the gate green until a planted race was added (#1346).
+- **Why.** `make race` ran `-race` over a listed set of packages with no mutant, so dropping `-race`
+  or merging coverage back into it left the gate green until an injected race was added (#1346).
 - **Probe.** Remove the flag, or empty the target's input: the gate goes red.
 
 ## A probe of a lint rule lists every finding
@@ -158,14 +158,14 @@ own verifier and codecs are in
 
 - **Rule.** Run a lint rule's probe with
   `--max-same-issues=0 --max-issues-per-linter=0 --uniq-by-line=false`: by default golangci-lint
-  reports at most three findings of one text, fifty of one linter and one of a line, silent on
-  the rest, so planted findings it catches read as missed. `make lint` keeps these
+  reports at most three findings of one text, fifty of one linter and one of a line, saying nothing
+  of the rest, so injected findings it catches read as missed. `make lint` keeps these
   defaults, so fixing what it shows can turn up more; whether it should list every finding is
   #1526.
-- **Why.** Five planted `exec.Command` lines drew three `forbidigo` findings by default and five
-  with the first flag (#1473); sixty planted `os.Remove` calls drew fifty `errcheck` findings with
+- **Why.** Five injected `exec.Command` lines drew three `forbidigo` findings by default and five
+  with the first flag (#1473); sixty injected `os.Remove` calls drew fifty `errcheck` findings with
   it alone and sixty with both (#1522 at 3b4d18424); two `fmt.Println` calls on one line drew one
   finding without the third (#2568).
-- **Probe.** Over sixty planted lines,
+- **Probe.** Over sixty injected lines,
   `golangci-lint run --allow-serial-runners --enable-only <linter> --max-same-issues=0 --max-issues-per-linter=0 --uniq-by-line=false <packages>`
   reports sixty, and two on one line both.

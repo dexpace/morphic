@@ -3,22 +3,22 @@
 The angle that reads the change from outside, as each consumer of what Morphic emits meets it: the
 IR document's shape and meaning, `IRVersion`, the names emitters render, diagnostic codes and
 severities, the CLI's flags, output and exit codes, and the exported Go API. Each changes on purpose
-or not at all. It loads `morphic-changing-the-ir` and `morphic-shipping-prs`.
+or not at all. It loads `morphic-evolving-ir` and `morphic-shipping-prs`.
 
 1. A change to the IR's shape or meaning bumps `IRVersion` by `docs/ir/ir-version.md`, with its
    entry in `docs/ir/version-history.md`, to the version after its base's, the PR merging second
    moving to the next
-   (`.claude/skills/morphic-changing-the-ir/references/ir-lessons.md#version-collisions`). So
+   (`.claude/skills/morphic-evolving-ir/references/ir-lessons.md#version-collisions`). So
    does a change to a name an emitter renders, which `TestIRVersion_PinsTheNames` holds. A minted
    ID's key is shown injective across its owners
-   (`.claude/skills/morphic-changing-the-ir/references/ir-lessons.md#minted-key-injective`).
+   (`.claude/skills/morphic-evolving-ir/references/ir-lessons.md#minted-key-injective`).
 2. A field holding a new value, a new field, or one a lowering stops filling at a position, is read
    by each of its consumers
-   (`.claude/skills/morphic-changing-the-ir/references/ir-lessons.md#widened-field-values`,
-   `.claude/skills/morphic-changing-the-ir/references/ir-lessons.md#widened-field-consumers`).
+   (`.claude/skills/morphic-evolving-ir/references/ir-lessons.md#widened-field-values`,
+   `.claude/skills/morphic-evolving-ir/references/ir-lessons.md#widened-field-consumers`).
 3. Each diagnostic code the change adds, removes or re-ranks is listed under its rule in
    `docs/compilers/openapi.md`, each new site of an existing code is in the code's doc
-   (`.claude/skills/morphic-openapi-compiler/references/openapi-lessons.md#diag-code-sites`), and
+   (`.claude/skills/morphic-lowering-openapi/references/openapi-lessons.md#diag-code-sites`), and
    each newly refused spelling runs on `main` (`references/contract.md#refusal-regression`).
 4. Each exit code, flag and output stream the change alters is diffed on both builds
    (`.claude/skills/morphic-verifying-changes/references/differentials.md#argv-differential`).
@@ -45,7 +45,7 @@ The matrix is each surface, with its diff on both builds and where the PR states
 `new-input-refuses-what-siblings-refuse`
 
 - **Rule.** For each exported type a change adds as the input of a shared layer (`engine`,
-  `compilers`, `compilers/compilerkit`, `ir`, `pass`), list its fields, and `git grep` each field's
+  `compilers`, `compilers/compilerkit`, `ir`, `passes`), list its fields, and `git grep` each field's
   counterpart in the other layers for the errors refusing a value or a combination of it. A state
   another layer refuses is refused at the new entry points too, or a comment at the type says why
   not.

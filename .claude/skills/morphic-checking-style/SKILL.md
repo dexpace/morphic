@@ -5,7 +5,7 @@ description: Use when checking Go in this repository against the org styleguide,
 
 # Checking morphic Go against the styleguide
 
-`CLAUDE.md` makes the guide binding and restates the rules most likely to bite, and `make gate`
+`CLAUDE.md` makes the guide binding and restates the rules most likely to catch, and `make gate`
 holds what a tool can state. Most of the guide's rules name review in their **Enforcement** line,
 many of them nothing else. This skill is that review.
 

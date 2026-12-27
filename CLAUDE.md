@@ -92,7 +92,7 @@ Simplicity, scale, performance and developer experience are weighed only among o
 correct: a design that scales and reads well but gives a consumer the wrong result has no value. So
 before weighing anything else, state the result a consumer should get on real input, and show that
 it does ("Verify by executing" below). A design's premises are measured, not assumed
-(`.claude/skills/morphic-changing-the-ir/references/ir-lessons.md#measure-the-premise`), and showing
+(`.claude/skills/morphic-evolving-ir/references/ir-lessons.md#measure-the-premise`), and showing
 a design is complete does not show it is right.
 
 Style concerns resolve in the styleguide's order: clarity, simplicity, concision, maintainability,
@@ -140,13 +140,13 @@ in the docs.
 8. **Optionality ≠ nullability.** `Property.Required` (wire presence) is orthogonal to
    `TypeRef.Nullable` (this usage admits null). Both are needed for the four distinct states.
 9. **The IR's capability surface is designed against every format; a gap closes as a versioned
-   change.** Every construct a supported format can express is meant to have a planned home in the
-   IR, or a reasoned `Unmodeled` entry where the IR declines to model it, so a later compiler fills
-   fields rather than inventing them. That is a goal, not a finished state: a compiler that meets a
-   construct with no home keeps it verbatim under `unimplemented`, and the field that homes it lands as
-   a change of the IR's shape, which bumps `IRVersion` (`docs/ir/ir-version.md`). Once an emitter
-   reads a field, a change to it lands together with every emitter update it forces (architecture.md
-   §2.5).
+   change.** Every construct a supported format can express is meant to have a planned typed field in
+   the IR, or a reasoned `Unmodeled` entry where the IR declines to model it, so a later compiler fills
+   fields rather than inventing them. That is a goal, not a finished state: a compiler that encounters a
+   construct with no typed field keeps it verbatim under `unimplemented`, and the field that models it
+   lands as a change of the IR's shape, which bumps `IRVersion` (`docs/ir/ir-version.md`). Once an
+   emitter reads a field, a change to it lands together with every emitter update it forces
+   (architecture.md §2.5).
 10. **SDK runtime policy is not IR.** Retry/timeout/telemetry/error-class taxonomy is a separate
     emitter input. The IR describes the API; policy describes the SDK.
 
@@ -160,7 +160,7 @@ in the docs.
   (`grep -rn go:generate --include='*.go' .` is empty). `TestTypeDef_KindDispatchIsComplete`
   iterates a hand-written `allKinds`, and `TestTypeDef_HandWrittenKindListsAreComplete` holds that
   list and every other hand-written kind list to the kinds the `ir` sources declare, so adding a
-  kind without updating a list reddens there instead of quietly narrowing what a test covers. JSON
+  kind without updating a list fails there instead of quietly narrowing what a test covers. JSON
   encodes sums with an adjacent `kind` tag.
 - **No `float64` anywhere in the IR.** Numeric values, defaults, and constraints use arbitrary-
   precision decimal strings (`DecimalLiteral`). This is a hard rule (the TypeSpec `Numeric` lesson).
@@ -204,7 +204,7 @@ compilers/   Layer 1 — the Compiler contract and the format-keyed registry. Im
              never each other, never emitters/engine.
     internal/  Layer 1 — that compiler's own packages, each with its own allowlist rather than
              the compiler's. The ordering among them is real and enforced, from diag (reaches
-             only ir and panicguard) up to operation, document and detect: each sits in one of
+             only ir and panicguard) up to operation, docmeta and detect: each sits in one of
              five layers, which `layers` in `internal/archtest` names. None may reach the
              compiler above it.
     e2e/     Test files only, so outside the layering: that compiler's end-to-end tests, the
@@ -216,24 +216,25 @@ emitters/*   Layer 2 — each package imports what docs/emitters/packages.md tab
 engine/      Layer 3 — orchestration; imports everything below. It owns every read, write and
              rendering, so a second driver needs nothing from the CLI:
   cache/     what a run compiled, kept on disk between processes, and what names a build.
-             Imports reader and internal/atomicfile.
-  reader/    what a run's references name, from disk, the network or memory. Imports compilers.
+             Imports docloader and internal/atomicfile.
+  docloader/ what a run's references name, from disk, the network or memory. Imports compilers.
   triage/    the rules a caller writes about a run's findings, and the findings as rated.
              Imports ir and jsonerror.
   report/    the findings, as text or a JSON report, and --explain. Imports ir, jsonerror and
              triage.
-  output/    the IR document to a stream or a file, through engine/internal/atomicfile.
+  irwrite/   the IR document to a stream or a file, through engine/internal/atomicfile.
   project/   the project configuration a run generates from: the plan's policy and each
              target's output root and options, decoded and validated. Imports ir, pathfold,
              pathfmt, emitters, emitters/options and emitters/plan.
-  emit/      the emit stage: each target configured before the spec is read, then the plan
+  generation/ the emit stage: each target configured before the spec is read, then the plan
              built once and each target run through the contract's checked calls. No I/O.
              Imports ir, ir/irfacts, emitters, emitters/plan and engine/project.
-  artifacts/ a generation's writes and prunes under its output root, planned before the run's
-             verdict and applied after, so an interrupted write recovers. Imports ir, panicguard,
-             pathfold, pathfmt, emitters, emitters/manifest and engine/internal/atomicfile.
-cmd/morphic/ Layer 4 — CLI; imports ir + emitters + engine (and its cache, report, output,
-             triage and artifacts) + pathfmt + its command framework (cobra, pflag).
+  filesync/  a generation's writes and prunes under its output root, planned as a Changeset
+             before the run's outcome decision and applied after, so an interrupted write recovers.
+             Imports ir, panicguard, pathfold, pathfmt, emitters, emitters/manifest and
+             engine/internal/atomicfile.
+cmd/morphic/ Layer 4 — CLI; imports ir + emitters + engine (and its cache, report, irwrite,
+             triage and filesync) + pathfmt + its command framework (cobra, pflag).
 cmd/morphic-harness/
              Layer 4 — sweeps a spec or directory through the oracles; imports internal/harness.
 cmd/morphic-census/
@@ -312,7 +313,7 @@ These all exist already — extend them rather than building a parallel mechanis
   `ir-spec-matrix.md` row per format that can express it, asserting lossless capture. This is what
   keeps "lossless by default" honest. The row↔spec mapping is machine-read, not prose: matrix rows
   and format columns carry stable keys, each format's `testdata/conformance/<format>/matrix.md`
-  names the specs that witness every row its column marks expressible, or why none does yet, and
+  lists the coverage specs for every row its column marks expressible, or why none exists yet, and
   `internal/conformance` holds each format `engine.New` registers to its column with no test code of
   its own. What it cannot check is whether a spec that *names* a row exercises that capability —
   that claim is read by a reviewer, so weigh it like any other.
@@ -335,11 +336,11 @@ These all exist already — extend them rather than building a parallel mechanis
 - **Oracles**: `internal/harness` runs a spec through the engine as `morphic compile --verify` does,
   its passes included and every stage's document verified, and drives it through no-panic →
   `irverify` invariants → no error diagnostic → JSON round-trip → determinism → pass idempotence →
-  order-invariance → sequence-order-invariance. An error diagnostic stops none of them: each gives
-  the `Result` a verdict, what it found or why it declined, and a fault ending the run, such as a
-  panic, leaves the ones after it not reached. `harness.Check` is the list — read it there rather
+  order-invariance → sequence-order-invariance. An error diagnostic stops none of them: each records
+  an `OracleResult` on `Result` (what failed or why it skipped), and a fault ending the run, such as
+  a panic, leaves the ones after it not reached. `harness.Oracles` is the list — read it there rather
   than trusting this sentence; `go run ./cmd/morphic-harness <file|dir>` runs them over one spec or
-  a whole tree and counts, per oracle, what it asked and declined. `irverify` is the
+  a whole tree and counts, per oracle, what it asked and skipped. `irverify` is the
   structural-invariant checker (stable IDs, no dangling refs, neutral naming, routable `Unmodeled`,
   in-range provenance); its findings are `Violation` values — *our* bugs — deliberately a channel
   separate from `ir.Diagnostic`, which reports problems in the source spec.
@@ -348,30 +349,31 @@ These all exist already — extend them rather than building a parallel mechanis
   keyword of the rule table at two values), a second construct (`none` at the core, outside it
   another keyword written with the first), position and spelling, and the JSON Schema Test Suite's
   groups written as defaults. Most spellings write a use of the target `T` with the case's keywords
-  moved as one unit, as `{$ref: T, K}` or `{allOf: [{$ref: T}, {K}]}`. The rest-split spellings
+  placed as one unit, as `{$ref: T, K}` or `{allOf: [{$ref: T}, {K}]}`. The rest-split spellings
   write the target's own keywords split across `allOf` entries, and must lower as those keywords
   written flat do.
-  The apart spellings, outside the core, put the construct and the second construct apart, one
-  beside the `allOf` and one on an entry, and must lower as the two written together do.
+  The split-conjunct spellings, outside the core, put the construct and the second construct in
+  separate conjuncts, one adjacent to the `allOf` and one on an entry, and must lower as the two
+  written together do.
   Its `spellings.go` lists them all. Leaving the construct out can leave a case of another
-  spelling, as it does for an apart spelling, and the presence oracle then compares the two
+  spelling, as it does for a split-conjunct spelling, and the presence oracle then compares the two
   relocated, as the spelling oracle compares a spelling with its partner
   (`CaseDocument.RelocateAbsent`). `internal/harness`'s case oracles judge each case,
-  the first two against a neighbour: spelling (a use spelt another way lowers alike, up to
+  the first two against a neighbour: spelling (a use spelt another way lowers equivalently, up to
   decorators), presence (a keyword changes what compiles, and again when its
   value changes, unless it says why nothing carries it) and instance (the suite's valid instances
-  are admitted; the validate pass leaves alone a value of another kind than a node a heuristic
+  are accepted; the validate pass leaves alone a value of another kind than a node a heuristic
   shaped, at any depth, as the `kind-inference` policy, on by default, narrows a schema naming no
   kind to one, and the suite's groups compile under it). The gate checks the core cases, each axis value whose
-  `Like` is empty, in `go test ./internal/harness/openapicases`; `make test-openapi-cases` checks every case, as
+  `CoreEquivalent` is empty, in `go test ./internal/harness/openapicases`; `make test-openapi-cases` checks every case, as
   the nightly job does, and `go run ./cmd/morphic-harness -cases full -case-index N` reproduces one by
-  index. A case is written to compile: an oracle declining one for an error diagnostic, the spelling oracle where
+  index. A case is written to compile: an oracle skipping one for an error diagnostic, the spelling oracle where
   neither side compiled, has made a finding its record must list. The same tests also compile each
   core case, and at each version outside the core the first case writing each other axis value,
-  and name the error; a document refused only where two such values meet is the nightly run's to
-  find. A finding that stands is a line of that package's
+  and name the error; a document refused only where two such values intersect is the nightly run's to
+  find. A known finding is a line of that package's
   `testdata/spelling.txt`, `presence.txt` or `instances.txt`: case name, what was found, and a
-  reason that `Reasons` maps to the open issue it stands under, which
+  reason that `Reasons` maps to the open issue tracking it, which
   `TestReasons_EachCitesAnIssue` holds. `-update` writes a new finding as `unclassified`, which
   fails until it is given a reason, and deletes the lines a fix leaves naming no finding, which
   fail as stale until it does. A case outside the core is explained by the line of the core case
@@ -387,19 +389,19 @@ These all exist already — extend them rather than building a parallel mechanis
   whole-program reachability analysis, or an `uncalledLibraryRoots` entry naming the caller the
   module does not have yet.
   The calls each production package makes into one it does not import, which only a function, an
-  interface or a type argument handed to it can make, are held to `unimportedCallBaseline`, pair by
+  interface or a type argument passed to it can make, are held to `unimportedCallBaseline`, pair by
   pair. A count rises only for a call of a kind the table keeps, a traversal callback or a designed
   seam among them, and only with the table's edit (#1478). It holds the OpenAPI compiler's packages
   to five layers too (`layers_test.go`), each package importing its own layer and those below.
-- **Lint rules and their plants**: a rule an off-the-shelf linter expresses lives in
+- **Lint rules and self-test fixtures**: a rule an off-the-shelf linter expresses lives in
   `.golangci.yml`; one about which package may build or spell a part of the IR is a go/analysis
   analyzer in `internal/lintrules`, which `make vet` runs through `cmd/morphic-vet`. Neither lives
-  in archtest. Each is held to findings planted for it, since a rule that recognizes nothing
+  in archtest. Each is held to synthetic defect fixtures, since a rule that recognizes nothing
   leaves a clean tree clean: `make lint-selftest` holds the linters to
   `internal/lintrules/testdata/planted`, and `internal/lintrules`' own test holds the analyzers to
   `testdata/mod`, a tree laid out like the module. Lines there carry the findings they must draw.
-  A new rule gets its plants beside the others, and a new linter a place in the script's list.
-  `make vet` also requires the one finding planted in `testdata/reach`, which shows `go vet` runs
+  A new rule gets its self-test fixtures alongside the others, and a new linter a place in the script's list.
+  `make vet` also requires the synthetic defect in `testdata/reach`, which shows `go vet` runs
   the analyzers at all.
 - **Declaration pins**: a test that holds a hand-written list (an enum's members, a sealed sum's
   kinds, the fields of a shape) to what a package declares reads the package through
@@ -409,7 +411,7 @@ These all exist already — extend them rather than building a parallel mechanis
   `go/types` can race when one load checks several at once (golang/go#81122), so a type another
   package declares is compared through `Package.Imported`, the copy the package itself sees.
 - **Target tests**: `emitters/emittertest` holds what every target's tests share: `Fake`, a target
-  whose configuration and generation a test hands it, `Bind`, which configures one through the
+  whose configuration and generation a test supplies, `Bind`, which configures one through the
   registry's checked call, and `CompareTree`, which holds a generation's artifacts to a golden tree
   of files, `-update` rewriting it.
 - **Interrupted writes**: `TestInterrupted_EveryCutPointRecovers` in `engine/filesync` runs the
@@ -439,50 +441,49 @@ assertion shapes:
   members, and the diagnostics without their message text or line and column. It permutes mappings
   alone. The sequence-order oracle beside it reverses each `allOf` and `required` sequence that
   `reverseSequences` in `internal/harness/sequence.go` may, and forgives what the order oracle does
-  and what `canonicalForm` in `canon.go` lists, and a tie the compiler states: a member that a
-  report carrying a pair (`ir.RelatedPrecedent`, `ir.RelatedAffectedNode`) decides in each order, the two
-  places the other way round and the two reports alike but for them (`tiedBy` in `ties.go`), each
-  member settled from one, a model's own member overriding a tied declaration among them, as one
-  composing a tied member's model does (the tie's cascade through composition, `settledFrom` in
-  `sequenceorder.go`), each node a tied member's fold mints by its composed key, at the
-  member's pointer or at the fold's key, or at a position beneath either the fold builds a member at
-  (`minted` in `canon.go`), each anonymous node present in
-  only one order that is reachable through anonymous types from a tied member (`prunedByTie` in
-  `sequenceorder.go`), and a report carrying no pair, the reversal moving it or not, only where
-  it is about a member a tie decided or a model holding one, or sits at or beneath such a member's
-  pointer (`untied`): it forgives itself alone, nothing at or beneath it. Of a
-  tied member it compares what its fold settles from every declaration alike: whether it is
-  required or secret and where it is visible, and its deprecation, docs, name and XML hints where
-  conflicts alone tied it (`tiedByConflictsAlone` in `ties.go`) and it overrides no declaration a
-  tie decided (`statedAlone`), since a tie any other report carrying a pair states, a
-  docs report among them, decides what the member folds over every declaration. So a
-  dependence of a member settled from a tied one that the tie does not explain passes, but for a
-  member naming in each order another of two nodes saying the same: that is found unless the
-  cascade explains it, a declaration the member overrides naming another type reversed only where
-  a tied or settled member is declared (`alikeByOrder` and `cascaded` in `ties.go`). Of a
-  member no tie decided, a report's chosen place is compared as written, erased, since of
-  agreeing declarations it names the first written, whichever the order; where the member takes a
-  node the fold minted, it is compared by that node, since of declarations that intersect the later
-  is chosen, so a report there naming as chosen a declaration the fold dropped passes. A tied member
-  taking in each order the type its report says was passed over is found; one taking the same type
-  in both orders passes.
+  and what `canonicalForm` in `canon.go` lists, and a conflict tie the compiler states: a member
+  that a report carrying a pair (`ir.RelatedPrecedent`, `ir.RelatedAffectedNode`) decides in each
+  order, the two places swapped and the two reports otherwise identical (`detectSwappedConflicts` in
+  `ties.go`), each member derived from one, a model's own member overriding a tied declaration among
+  them, as one composing a tied member's model does (the conflict cascade through composition,
+  `expandConflictClosure` in `sequenceorder.go`), each node a tied member's fold mints by its
+  composed key, at the member's pointer or at the fold's key, or at a position beneath either the
+  fold builds a member at (`minted` in `canon.go`), each anonymous node present in only one order
+  that is reachable through anonymous types from a tied member (`prunedByTie` in `sequenceorder.go`),
+  and a report carrying no pair, the reversal moving it or not, only where it is about a member a tie
+  decided or a model holding one, or sits at or beneath such a member's pointer (`untied`): it
+  forgives itself alone, nothing at or beneath it. Of a tied member it compares what its fold
+  reconciles from every declaration alike: whether it is required or secret and where it is visible,
+  and its deprecation, docs, name and XML hints where conflicts alone tied it
+  (`conflictOnlyMembers` in `ties.go`) and it overrides no declaration a tie decided
+  (`uninheritedConflictMembers`), since a tie any other report carrying a pair states, a docs report
+  among them, decides what the member folds over every declaration. So a dependence of a member
+  derived from a tied one that the tie does not explain passes, but for a member naming in each order
+  another of two equivalent nodes: that is found unless the cascade explains it, a declaration the
+  member overrides naming another type reversed only where a tied or derived member is declared
+  (`orderDependentEquivalentTypes` and `explainedByConflictCascade` in `ties.go`). Of a member no
+  tie decided, a report's chosen place is compared as written, erased, since of agreeing declarations
+  it names the first written, whichever the order; where the member takes a node the fold minted, it
+  is compared by that node, since of declarations that intersect the later is chosen, so a report
+  there naming as chosen a declaration the fold dropped passes. A tied member taking in each order
+  the type its report says was superseded is found; one taking the same type in both orders passes.
   No report's message is read, and it alone says what the declarations disagree over, so a tie
   over a bound and one over a type at the same places are one, and a tie over one detail decides
   every detail a member folds (#2340).
   Both compile at the default limits, so an order dependence among a listed collection's elements,
-  in any other sequence or another order of one, or in a verdict at another limit (#1519) needs its
+  in any other sequence or another order of one, or in an outcome at another limit (#1519) needs its
   own two-order diff. A targeted case still earns its place when it pins one lowering, because the
   oracles prove order-independence only for the constructs their inputs happen to contain.
   - A fixture's own declaration order is part of the test. A golden that happens to declare things
     in the order the *correct* lowering already produced cannot see the fix at all: reverting it
-    leaves the golden green, and only the two-order oracle reddens. If a single-order case is meant
+    leaves the golden green, and only the two-order oracle fails. If a single-order case is meant
     to guard an order-dependent fix, declare them in the order that was wrong, and confirm the
-    revert reddens it rather than assuming the case covers what its name says.
-- **A negative fixture must be reachable.** An oracle with nothing to compare declines, saying why:
+    revert fails it rather than assuming the case covers what its name says.
+- **A negative fixture must be reachable.** An oracle with nothing to compare skips, saying why:
   a refusal leaves no document to round-trip, the order oracle permutes no spec writing a key
-  twice, and a panic leaves every later oracle unasked. Read the oracle's verdict, in the summary
-  `morphic-harness` prints or `Result.Verdicts`, not the outcome alone, and verify the fixture lands
-  where you think it does, not merely that the check exists.
+  twice, and a panic leaves every later oracle unasked. Read each oracle result, in the summary
+  `morphic-harness` prints or `Result.OracleResults`, not the outcome alone, and verify the fixture
+  lands where you think it does, not merely that the check exists.
 
 ## Go code style — the dexpace styleguide is binding
 
@@ -528,19 +529,21 @@ departs from it, with what holds each difference.
   first parameter, never stored in a struct; every goroutine has a documented lifetime and stop
   mechanism; `errgroup` for groups; bounded fan-out.
 - **Naming:** MixedCaps; no `Get` prefix on getters; initialisms in one consistent case; package
-  names short lowercase nouns; never shadow builtins or imports. A name or term is strictly the
-  word a compiler or SDK-generator engineer would use for what it names: the source format's
-  specification's term first, else an established compiler, SDK-generation or Go term, never a
-  coined word, and a package, type or term names what it is, never what the code does with it
+  names short lowercase nouns; never shadow builtins or imports. Every identifier and normative term
+  must use standard compiler, type-system, OpenAPI, JSON Schema, SDK-generation, or Go systems
+  terminology: the source format's specification term first, else an established compiler,
+  SDK-generation, or Go term, never a coined or literary metaphor, and a package, type, or term
+  names what it is, never what the code does with it
   (`.claude/skills/morphic-designing-code/references/design-rules.md#term-an-engineer-would-use`).
-  The code takes a normative document's term even if figurative, and a document adds or changes a
-  term under the same rule first. Names are long, literal and plain: no other figurative or
-  abbreviated name (bar `ctx`, `err`, `tc` for a table-test case, `pkg`/`pkgs` for a Go package and
-  `typ` for a type, where `package` and `type` are keywords), and one letter only for a loop
-  counter, a receiver, a comparison pair or a standard-library convention such as `t *testing.T`
-  (`.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds`). A word
-  defined in `docs/ir/README.md#words`, or in the table of words the rules use that opens
-  `docs/compilers/openapi.md`, holds that one sense in code, comments and documents.
+  Never copy figurative or literary prose from a document into Go identifiers; if a normative
+  document still uses a figurative phrase, update the document to the domain-standard term rather
+  than propagating the metaphor into code. Names are long, literal, and plain: no figurative or
+  abbreviated names (bar `ctx`, `err`, `tc` for a table-test case, `pkg`/`pkgs` for a Go package,
+  and `typ` for a type, where `package` and `type` are keywords), and one letter only for a loop
+  counter, a receiver, a comparison pair, or a standard-library convention such as `t *testing.T`
+  (`.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds`). Terms
+  defined in `docs/ir/README.md#words`, the Words table opening `docs/compilers/openapi.md`, and
+  `docs/emitters/README.md#words` hold their one fixed sense across code, comments, and documents.
 - **Testing:** table-driven and flat; `TestFunc_Scenario` names; `testify/require` for
   preconditions, `assert` for values; compare with `cmp.Diff`, or `assert.Equal` on a value holding
   no unexported field or `Equal` method, never `reflect.DeepEqual`; golden files for complex
@@ -650,7 +653,7 @@ context-switch between repos.
 - **Verify by executing.** Every rule below was learned by shipping its opposite here, and they are
   all one mistake: *asking a question whose answer the thing under test already controls.* Reading
   the code, reading the test, regenerating the golden, compiling one declaration order — none of
-  these can disagree with you. Disagreement has to enter from outside: a planted mutation, a probe,
+  these can disagree with you. Disagreement has to enter from outside: an injected mutation, a probe,
   the opposite order.
   - **Probe, don't read.** Reviews that read the code pronounced it clean while it was silently
     dropping data. Compile the input; inspect the emitted IR *and* the full diagnostic list.
@@ -662,16 +665,16 @@ context-switch between repos.
     `git log -25 --first-parent --format=%b origin/main` shows what merges set.
   - **Break what a test claims to catch.** Assertions that look correct on the page find nothing.
     Tests here have been caught asserting nothing at all, and one "safety net" permitted the exact
-    addition it advertised catching. Plant the defect and watch it go red.
+    addition it advertised catching. Inject the defect and watch the test fail.
   - **A regeneration that changes nothing looks exactly like a broken `-update`.** A corpus shares
     the blind spots of the code it covers, so confirm a deliberate deletion from a source spec
-    reddens the suite.
+    fails the suite.
   - **A check that runs is not a check that reaches.** A verifier can be complete, well-tested and
     wired into CI while never meeting the output it exists to check — an early return upstream, or
     an input class no committed fixture produces, is enough. Establish where it reaches before
     claiming what it covers; the testing section names the live instance.
   - **Scope a result narrowly, a defect widely.** These pull opposite ways on purpose. A mutation
-    proves something about the site it was planted at, not every site of its kind — so name the site
+    proves something about the site it was injected at, not every site of its kind — so name the site
     in the sentence. But a defect is a property of its *mechanism*: the pointer collision was fixed
     in the union lowering and left standing in the inline-position hoist on the same branch, because
     the fix was scoped to where it was noticed. Sweep every site of the mechanism before closing it.
@@ -680,7 +683,7 @@ context-switch between repos.
     omit it. If a claim about code must be written down, name the revision it was true at.
 - **Conventional Commits**: `type(scope): subject`, imperative mood, subject line only (no period,
   ≤72 chars). Common types: `feat`, `fix`, `refactor`, `docs`, `test`, `build`, `chore`, `ci`,
-  `perf`. Scope is the touched package (`ir`, `compilers/openapi`, `pass`, `emitters/go`, `engine`)
+  `perf`. Scope is the touched package (`ir`, `compilers/openapi`, `passes`, `emitters/go`, `engine`)
   when it narrows things down — omit it when the change is repo-wide.
 - **Breaking changes** mark the type with `!` (`feat!:`, `refactor!:`) and explain the break in the
   commit body — don't bury it in the subject line alone.
@@ -765,7 +768,7 @@ the filer sets them.
 
 ### Title and body
 
-The title is `area: statement`. `area` is the package or document (`openapi`, `ir`, `pass`, `cli`,
+The title is `area: statement`. `area` is the package or document (`openapi`, `ir`, `passes`, `cli`,
 `engine`, `test`, `docs/emitters`); `gh issue list --state open --limit 1000 --json title`
 shows the prefixes in use, so reuse one. After the colon: lowercase, no trailing period. A defect
 states what happens (`a nested inline allOf lowers to an empty model`), a proposal is an imperative,

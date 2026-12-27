@@ -22,7 +22,7 @@ TYPE takes from a struct another definition writes out (type TYPE Other), anothe
 or more than 16 embeddings reach, so the sum is a floor. phases prints DIR's free functions, then
 each production file holding a function whose
 parameters' types name BUILD beside one naming READ without BUILD. BUILD and READ are type text as
-Go writes it, such as *compile.Types, matched within each parameter's type and never as a pattern:
+Go writes it, such as *compilerkit.TypeInterner, matched within each parameter's type and never as a pattern:
 one written in no parameter type of DIR's functions, an empty one, or READ equal to BUILD exits 2.
 Both read DIR as it is at REV
 when given, else in the working tree; a TYPE that is an alias is read as the type it names, through
@@ -1218,9 +1218,9 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     phases.add_argument("-r", "--revision", metavar="REV")
     phases.add_argument("directory")
     phases.add_argument("build",
-                        help="a build's parameter type as Go writes it, such as '*compile.Types'")
+                        help="a build's parameter type as Go writes it, such as '*compilerkit.TypeInterner'")
     phases.add_argument("read",
-                        help="a read's parameter type as Go writes it, such as '*statement.Schema'")
+                        help="a read's parameter type as Go writes it, such as '*schemaast.NormalizedSchema'")
     for name, text in (("names", "one-letter names"), ("shadows", "package-level names reused")):
         sub = commands.add_parser(name, help=text)
         sub.add_argument("-b", "--base", metavar="BASE",

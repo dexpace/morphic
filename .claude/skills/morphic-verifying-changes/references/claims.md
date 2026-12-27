@@ -54,27 +54,27 @@ to read — and to execute outside the case its author measured.
 - **Probe.** Read the dependency at the `go.mod` version, or write a one-off probe calling it with
   the cited input.
 
-## Test the reason a comment gives, not only its verdict
+## Test the reason a comment gives, not only its outcome
 `verify-the-stated-reason`
 
 - **Rule.** When a comment credits a guard, call, set or value with a reason (this check
   distinguishes X, the set terminates cycles, the value is incidental), remove the cited thing and
-  rerun the cited input. A right verdict with a wrong reason is still a defect.
+  rerun the cited input. A right result with a wrong reason is still a defect.
 - **Why.** Comments credited a redundant directory guard and justified a visited set by cycles the
   depth cap already handled (#368, #193).
 - **Probe.** If the input still passes without the guard, the citation is wrong. For a named
   blocker, `git grep` the symbol; for an incidental value, list every branch that reads it.
 
-## Run the real external tool on a planted input before relying on it
+## Run the real external tool on a synthetic input before relying on it
 `probe-the-real-external-tool`
 
 - **Rule.** When a script or check depends on a linter, jq, git output, the go command or a CI
-  action, plant the construct and run the real tool from an unrelated directory as CI runs it: clean
+  action, inject the construct and run the real tool from an unrelated directory as CI runs it: clean
   files, disabled linters, null arrays, colons in paths, CRLF, exported env vars.
 - **Why.** nolint directives naming disabled or unknown linters passed silently, jq exited 0 with a
   shrunk set, and a setup-go bump spammed GOTOOLCHAIN warnings in every step (#367).
-- **Probe.** Plant each directive or data shape in a scratch file, run the tool and the check
-  against it from a different cwd, and compare their verdicts form by form.
+- **Probe.** Inject each directive or data shape in a scratch file, run the tool and the check
+  against it from a different cwd, and compare their results form by form.
 
 ## Show a test reaches no network through a proxy that logs
 `no-network-through-a-logging-proxy`
@@ -85,7 +85,7 @@ to read — and to execute outside the case its author measured.
   no `Proxy`, skip it, so an empty log covers neither: test that transport itself.
 - **Why.** Passing offline shows nothing, as a refused request can be what a test expects: a test
   passing on `main` sent the proxy two `CONNECT`s (#1146).
-- **Probe.** A planted `http.Get` logs a `CONNECT`; a planted client with a `Transport` of its own
+- **Probe.** An injected `http.Get` logs a `CONNECT`; an injected client with a `Transport` of its own
   logs nothing and still dials out.
 
 ## Name every outcome in a function's or option's contract
@@ -210,12 +210,12 @@ to read — and to execute outside the case its author measured.
 `pr-claims-match-evidence`
 
 - **Rule.** A PR body or commit reports what the final tree showed: a fix it names is in the diff; a
-  mutation it cites was planted exactly, once, at the named site, with each subtest's outcome read
+  mutation it cites was injected exactly, once, at the named site, with each subtest's outcome read
   under `-v`; "all routes" comes from probing each route; a match count comes with the matches read.
   One site's result is not its mechanism's, and a measured figure takes
   `references/claims.md#figure-names-its-conditions`. Edit a body once `git ls-remote` shows its
   push landed.
-- **Why.** Bodies claimed unlanded fixes, "every package green" where none went red, a bite in
+- **Why.** Bodies claimed unlanded fixes, "every package green" where none went red, a catch in
   subtests that passed under the mutation (#349, #135, #382, #379), a body outran a refused commit,
   and a grep count held ordinary text (#1210).
 - **Probe.** Before pushing, rerun each quoted mutation and probe on the final tree and paste what
@@ -234,15 +234,15 @@ to read — and to execute outside the case its author measured.
 - **Probe.** Each figure in the body names those beside it; `uptime` and `nproc`, or
   `sysctl -n hw.ncpu`, give the last two.
 
-## Cite a plant by its literal edit
-`cite-a-plant-by-its-edit`
+## Cite a mutant by its literal edit
+`cite-a-mutant-by-its-edit`
 
-- **Rule.** A test plan or commit citing a plant gives its literal edit, the text before and after
-  at a named file and line, so that a reader rebuilds that plant and no other.
-- **Why.** "A leading separator planted at the `contentSchema` entry" fit `"_content"` and
-  `"content_"`, which stay green, beside the `"_"` that reddens the `Blob` row (#1538, #1518 at
+- **Rule.** A test plan or commit citing a mutant gives its literal edit, the text before and after
+  at a named file and line, so that a reader rebuilds that mutant and no other.
+- **Why.** "A leading separator injected at the `contentSchema` entry" fit `"_content"` and
+  `"content_"`, which stay green, beside the `"_"` that fails the `Blob` row (#1538, #1518 at
   beb3aa08).
-- **Probe.** Rebuild each cited plant from its words alone, and get the verdict cited.
+- **Probe.** Rebuild each cited inject from its words alone, and get the result cited.
 
 ## Test a comment's claim of wiring, proof, a deliberate stop or a known-wrong answer
 `comment-claims-held-by-test`
@@ -255,7 +255,7 @@ to read — and to execute outside the case its author measured.
   leaves every test green, and a benchmark no CI job runs checks nothing (#111, #361). A heading
   naming every claim left a concurrency claim's rank open (#2572).
 - **Probe.** For each such comment, make the claim false (drop the wiring, widen the scope, fix the
-  known-wrong row) and confirm a test reddens; if the claim depends on a benchmark, confirm a CI
+  known-wrong row) and confirm a test fails; if the claim depends on a benchmark, confirm a CI
   step runs it.
 
 ## Test a comment's claim of safe concurrent use both ways

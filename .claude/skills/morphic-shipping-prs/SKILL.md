@@ -68,7 +68,7 @@ Then read CI by `references/commits-and-prs.md#read-ci-after-a-push`.
 Merge a stacked branch's base, then `origin/main`, into a pushed branch; never rebase it. Read
 `references/merging-main.md` before resolving a conflict, and rerun what the merge can break
 (`references/merging-main.md#merge-main-first`,
-`references/merging-main.md#merged-code-meets-a-changed-type`). `morphic-changing-the-ir` picks an `IRVersion`
+`references/merging-main.md#merged-code-matches-a-changed-type`). `morphic-evolving-ir` picks an `IRVersion`
 bump's version.
 
 ## Before the first push

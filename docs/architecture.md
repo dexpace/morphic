@@ -134,9 +134,9 @@ must agree on. That is the type registry with the source-coordinate map behind s
 rule that a minted node takes a namespace no source coordinate addresses), diagnostic accumulation,
 the canonical naming grammar, and the identifier grammar — the kind prefix and the namespace after
 it, with the declaration of the namespaces a compiler mints in. The registry also holds the
-decisions that read nodes other lowerings intern (`compile.Settlement`), deferred until the walk
+decisions that read nodes other lowerings intern (`compilerkit.Fixup`), deferred until the walk
 ends, and the nodes a reference names, promised to the lowering that owns them
-(`compile.Types.ReserveNodeAtCoordinate`): a walk lowers one declaration at a time, so a decision
+(`compilerkit.TypeInterner.ReserveNodeAtCoordinate`): a walk lowers one declaration at a time, so a decision
 taken mid-walk, or a node a reference built, would follow declaration order (micro-compiler-design
 §6.2). They live on the registry, though only OpenAPI uses them yet, because the registry is the one
 handle a lowering holds (micro-compiler-design §4). What stays with the compiler is what only it can
@@ -171,7 +171,7 @@ overlay is read the same way. Time is bounded by the caller instead of by a cons
 compile does in proportion to the document honours the `context.Context` it is given, so a deadline
 or a cancellation stops it between items and the error reaches the caller unwrapped. In the load
 that is the parse of the source's bytes and every walk of its YAML tree and of the model built from
-it, and in the lowering the walks over what it lowers and the settling after them. The lowering's
+it, and in the lowering the walks over what it lowers and the fixups after them. The lowering's
 index of `$dynamicAnchor` declarations is the exception: built when a `$dynamicRef` is first
 lowered, it walks the tree reading no context. The load also asks before and after each phase, so no
 phase starts once the context is done and none cut short is built on. Within a phase it asks again
@@ -210,9 +210,9 @@ nothing tells a whole answer from a cut one. `Registry.Detect` treats a `Detect`
 the engine a pass (§2.2).
 
 What a document holds whatever produced it, the namespaces, a service and a well-formed source table
-among them, is `irverify`'s. `compile.Types.Finish` hands a compiler its registry with the
+among them, is `irverify`'s. `compilerkit.TypeInterner.Finish` returns a compiler its registry with the
 diagnostics it reports, among them a `compile/alias-base-rewritten` error for each alias a
-settlement changed, itself or the node its `Base` names, in what a reader of the alias chain takes
+fixup changed, itself or the node its `Base` names, in what a reader of the alias chain takes
 from it, and a `compile/registry-refused` error for each entry the registry refused. The engine
 does not run `irverify` by default: it slows a run, and the harness runs every compile of the whole
 corpus verified. `RunOptions.Verify` (`--verify`) runs it for a compiler under
@@ -223,9 +223,9 @@ document, the SHA-256 of its canonical JSON, so a pass that changes the document
 caught: the one duty no walk of a single document can check.
 
 **What stays in the OpenAPI compiler.** Some of its pieces read as if any format could use them: the
-YAML view (`internal/nodeview`), the JSON reader (`internal/doctree`), version sniffing
-(`internal/detect`) and document identity (`componentlookup.Locate`, `componentlookup.Places`,
-`componentlookup.IsURL`). None moves into `compilers/compilerkit`, because what each owes is agreement
+YAML view (`internal/yamltree`), the JSON/YAML reader (`internal/sourceparse`), version sniffing
+(`internal/detect`) and document identity (`docpath.Locate`, `docpath.FileResolver`,
+`docpath.IsURL`). None moves into `compilers/compilerkit`, because what each owes is agreement
 with the OpenAPI parser library, not with YAML, JSON or RFC 3986 alone. The view reads a mapping as
 the library's unmarshaller does, its `<<` merges and repeated keys included, which yaml.v3's own
 decoder reads differently. The reader reads a JSON text into the node tree that parser builds, which
@@ -269,7 +269,7 @@ a compile does (§2.1): a pass cut short may return what its contract forbids. V
 reads no context, and the engine asks after it too, so a run cancelled anywhere returns no document.
 
 A transform changes a document through an `ir.Editor` (`ir.NewEditor`), which is to a pass what
-`compile.Types` is to a compiler: its way into the document. It reaches every part: a type, service,
+`compilerkit.TypeInterner` is to a compiler: its way into the document. It reaches every part: a type, service,
 operation group, operation, server, channel, message and auth scheme is read, changed and removed by
 its ID, and the document's own fields, its tag definitions and versions among them, are changed
 through `UpdateDocument`. A part nested in one of those, a property, a parameter, an enum member, is
@@ -677,7 +677,7 @@ Dependency rules, enforced by an architecture test as in oagen:
   `diag`, behind which that compiler runs its parser, the JSONPath evaluator it applies an overlay
   with and its own alias scan. No other package recovers a panic outside its tests, as
   `.golangci.yml` enforces.
-- `scratchmap` imports only the standard library: the map `ir/irverify` and `pass` each empty
+- `scratchmap` imports only the standard library: the map `ir/irverify` and `passes` each empty
   between collections, one type rather than a copy in each, and no morphic concept, so it sits below
   `ir`.
 - `pathfold` imports `golang.org/x/text` alone: the fold a file system compares paths by and the
@@ -694,7 +694,7 @@ Dependency rules, enforced by an architecture test as in oagen:
   The library's own message names the Go type decoded into, quotes a member's name however long and
   words one fault in two ways, one picked as a process starts.
 - `compilers/compilerkit` imports only `ir`: it is below every compiler, not beside them.
-- `compilers/*` and `pass` import `ir` (and their own format libraries), and `pass` also
+- `compilers/*` and `passes` import `ir` (and their own format libraries), and `passes` also
   `ir/irfacts` and `scratchmap` — never each other, never `emitters` or `engine`. A compiler also
   names the contract package, `compilers/compilerkit` and `jsonerror`; each is allowed in its own right,
   so no sibling compiler rides in beside them.
@@ -710,7 +710,7 @@ Dependency rules, enforced by an architecture test as in oagen:
 - `engine` imports everything below it; `cmd` imports `engine`.
 
 The import rules bound what a package names, not where control goes: a package can still call into
-one it does not import, through a function, an interface or a type argument handed to it.
+one it does not import, through a function, an interface or a type argument passed to it.
 `internal/archtest` counts those calls for each pair of packages and holds them to
 `unimportedCallBaseline`, where each pair says what its calls are: a designed seam such as the registry
 calling a compiler, a traversal or immediate callback, or a function #1488 keeps, such as I/O, a
@@ -732,9 +732,9 @@ under its output root. The CLI parses flags, picks the streams, cancels the run 
 or SIGHUP, and turns the run into an exit code.
 
 The OpenAPI compiler's `internal/` packages sit in five layers, ordered by what a package knows of
-the source, least first, and a package may import its own layer and those below it. **Inference**
+the source, least first, and a package may import its own layer and those below it. **IR**
 reads the built document and no tree: its finding codes, its IDs, and what is read off it under a
-policy. **Document** reads bytes, trees, pointers, budgets and overlays, and reaches the YAML
+policy. **Source** reads bytes, trees, pointers, budgets and overlays, and reaches the YAML
 library alone. **Grammar** holds a format's objects as data, where references sit and which rows
 read a position, and reaches the YAML library and the parser library's reference grammar. **Schema**
 reads JSON Schema, and may use the parser library whole. **Service** reads OpenAPI's own objects and
@@ -748,11 +748,11 @@ what the built document is written in. A package's allowlist says what it import
 no row, or a row naming no package, fails `TestLayers_EveryCompilerPackageHasOne`.
 
 In `internal/schema` a position is lowered from run-wide memoized readings — among them what its
-schema writes (`statement.MemoizingSchemaReader`), whether it admits null (`nullAnswerReadingsOf`),
+schema writes (`schemaast.SchemaCache`), whether it admits null (`nullAnswerReadingsOf`),
 what that admits (`admissionOf`), which union its conjunction lowers (`readConjunction`), and which
 conjunct of its `allOf` decides it (`decisionOf`). The build of its node then says which keywords it
-read, of those whose home the node's kind decides (`keySet`), and the node keeps the rest verbatim
-under `Unmodeled` (`keepUnread`).
+read, of those whose typed field the node's kind decides (`keySet`), and the node keeps the rest
+verbatim under `Unmodeled` (`keepUnread`).
 
 Two caps guard the shape rather than the graph, both in `internal/archtest` and `.golangci.yml`:
 no type under `compilers/` may carry more than 20 methods, and no function may exceed 70 lines or

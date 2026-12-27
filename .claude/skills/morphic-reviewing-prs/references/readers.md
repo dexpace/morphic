@@ -138,7 +138,7 @@ Who runs a round's angles, and how a delegated reader is briefed, housed and aud
 ## Keep every harness under one directory, fingerprinted across each hand-off
 `one-harness-directory`
 
-- **Rule.** Keep every harness the reviewer will rerun, such as a probe or a script planting
+- **Rule.** Keep every harness the reviewer will rerun, such as a probe or a script mutating
   mutants, under one directory outside the tree and every reader's, so that one fingerprint covers
   them. Fingerprint it before each hand-off and after the hand-back, and rebuild what changed before
   rerunning any of it.
@@ -215,7 +215,7 @@ Who runs a round's angles, and how a delegated reader is briefed, housed and aud
 - **Probe.** The report's `skills` line names, for each reader, every skill the table lists for the
   angles it ran.
 
-## Read each cell a reader settled against what its rule asks
+## Read each cell a reader resolved against what its rule asks
 `audit-what-a-reader-cleared`
 
 - **Rule.** Before a delegated reader's round counts, read each cell its report settles against

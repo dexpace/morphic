@@ -1,5 +1,5 @@
 ---
-name: morphic-changing-the-ir
+name: morphic-evolving-ir
 description: Use when changing anything under ir/ or passes/ (types, codecs, walks, irfacts, irverify, the passes), docs/ir or docs/emitters, the IRVersion constant, or a lowering that starts or stops filling an IR field or writes it a new value.
 ---
 
@@ -55,7 +55,7 @@ Passes: architecture §2.2.
 - **Values.** A lowering writing a value a field never held, one a consumer switches on, or
   withdrawing one, changes no shape: bump for its meaning
   (`references/ir-lessons.md#widened-field-values`).
-  A field naming another node bumps nothing (`references/ir-lessons.md#verdict-on-another-node`); a
+  A field naming another node bumps nothing (`references/ir-lessons.md#decision-on-another-node`); a
   node changing kind at its ID bumps (`references/ir-lessons.md#kind-change-at-an-id-bumps`).
 - **Old wording.** Amending a rule sweeps the sentences that stated it, code blocks included
   (`.claude/skills/morphic-verifying-changes/references/sweep-every-site.md#sweep-prose-a-meaning-change-falsifies`).

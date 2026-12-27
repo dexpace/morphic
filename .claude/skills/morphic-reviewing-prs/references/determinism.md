@@ -10,11 +10,11 @@ and machine, with IDs from source pointers and never from names or order (`CLAUD
    and each sequence the change builds holding two elements
    (`references/determinism.md#ordered-result-needs-two-elements`), each combiner meant to ignore
    order over three operands
-   (`.claude/skills/morphic-verifying-changes/references/tests-that-bite.md#combiner-over-three-operands`),
+   (`.claude/skills/morphic-verifying-changes/references/effective-tests.md#combiner-over-three-operands`),
    and declare a fixture meant to guard an order fix in the order that was wrong.
 2. Diff by hand each order the order oracle forgives or never permutes that the change decides
    (`.claude/skills/morphic-verifying-changes/references/differentials.md#order-oracle-reads-what-it-compares`),
-   and each verdict a limit decides (`references/determinism.md#two-orders-at-every-limit`), a
+   and each result a limit decides (`references/determinism.md#two-orders-at-every-limit`), a
    compiled-in budget's among them
    (`references/determinism.md#two-orders-past-a-compiled-in-budget`).
 3. Give each node the change mints an ID namespace apart from every pointer the source can also
@@ -34,20 +34,20 @@ and machine, with IDs from source pointers and never from names or order (`CLAUD
 
 The matrix is each construct and fact by order and limit, with the diff each produced.
 
-## Diff both orders at every limit a verdict turns on
+## Diff both orders at every limit an outcome turns on
 `two-orders-at-every-limit`
 
-- **Rule.** Where a verdict turns on a limit, a count or an exemption for whichever comes first,
+- **Rule.** Where a result turns on a limit, a count or an exemption for whichever comes first,
   compile both declaration orders at each limit from below the document's cost to above it, and
-  diff the verdicts and diagnostics (`references/determinism.md#charged-walk-sorts-its-map`). A
+  diff the results and diagnostics (`references/determinism.md#charged-walk-sorts-its-map`). A
   memo reused across charged walks takes
   `.claude/skills/morphic-verifying-changes/references/differentials.md#memo-across-charged-walks`,
   and a budget no flag sets takes `references/determinism.md#two-orders-past-a-compiled-in-budget`.
-  The order oracle compiles at the default limits alone, so it passes such a verdict on any
+  The order oracle compiles at the default limits alone, so it passes such a result on any
   document whose cost is far from them.
 - **Why.** A 3.2 path item's first `additionalOperations` entry went uncharged, so the order of two
   entries decided the total, and the oracle passed it on every committed spec (#1470, #1519).
-- **Probe.** Plant a first-is-free exemption, and confirm the sweep reports the two orders apart.
+- **Probe.** Inject a first-is-free exemption, and confirm the sweep reports the two orders apart.
 
 ## Cross each compiled-in run-wide budget in both declaration orders
 `two-orders-past-a-compiled-in-budget`
@@ -103,5 +103,5 @@ The matrix is each construct and fact by order and limit, with the diff each pro
   members. Its two-order checks met `[a, b]` beside `[b, c]`, which give `[b]` either way, so
   `[a, b, c]` beside `[c, b, d]` giving `[b, c]` or `[c, b]` by branch order passed those checks
   and the order oracle, which then reversed mappings only (#1666, #1674).
-- **Probe.** Plant a result taking the first input's order: the fixture's two declaration orders
+- **Probe.** Inject a result taking the first input's order: the fixture's two declaration orders
   give two results.

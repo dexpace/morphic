@@ -43,20 +43,20 @@
   the gate runs no race detector, and the nightly `make race` meets a merged race only after the
   merge. Run it without coverage flags, which can hide a race.
 - **Why.** `-race` left the gate for its cost (#1917), and `-race` beside atomic coverage hid a
-  planted race in every run (#1271).
+  injected race in every run (#1271).
 - **Probe.** `go test -race -count=1 ./<pkg>` per touched package, or `make race` for the suite,
-  a plant's rate in the scope `references/toolchain.md#race-rate-in-the-claims-scope` names.
+  a mutant's rate in the scope `references/toolchain.md#race-rate-in-the-claims-scope` names.
 
-## Measure a race plant's rate in the scope its claim names
+## Measure a race mutant's rate in the scope its claim names
 `race-rate-in-the-claims-scope`
 
-- **Rule.** Measure a race plant's rate
+- **Rule.** Measure a race mutant's rate
   (`references/mutation.md#kill-rate-for-a-scheduled-detector`) in the scope its claim names: "the
   race run catches it" means the package, `go test -race -count=1 ./<pkg>`, as `make race` runs
   `./...`. Report a rate taken on rows narrowed by `-run` or `-skip` beside the package's. A gap
   between them is a finding: a test that is not parallel orders the two accesses in the package's
   run, so the claim needs another check, as a test of what the package declares and writes.
-- **Why.** On #2559, a cache planted in the naming package it adds raced in 10 of 10 runs of its
+- **Why.** On #2559, a cache injected in the naming package it adds raced in 10 of 10 runs of its
   concurrency rows alone and 0 of 10 of the package, whose cost tests, not parallel, filled it
   first (#2576).
 - **Probe.** The kill-rate loop with `-run '<rows>'` and over `./<pkg>`, both counts quoted.
@@ -65,7 +65,7 @@
 `cases-before-done`
 
 - **Rule.** A change to any package the schema cases compile through
-  (`go list -deps ./internal/harness/openapicases`), such as `pass`, `ir` or `engine` as well as
+  (`go list -deps ./internal/harness/openapicases`), such as `passes`, `ir` or `engine` as well as
   `compilers/openapi` and `internal/harness`, runs `make test-openapi-cases` at its final head before it is
   called done, and its review runs it again on the merged tree as its own cell: a pull request's
   run reaches the core cases alone, and the nightly `make test-openapi-cases` meets a moved finding only after
@@ -128,7 +128,7 @@
   a cache probe compares share one `PATH`, `GODEBUG`, `GOFLAGS` and `TMPDIR`. A logging wrapper put
   on `PATH` for one run alone reruns every test that starts a child. When the measurement needs
   `GODEBUG`, run it twice with `go clean -testcache` between and cite the second. For a cold cache,
-  point `GOCACHE` at a fresh `mktemp -d`; around a plant, take
+  point `GOCACHE` at a fresh `mktemp -d`; around a mutant, take
   `references/toolchain.md#test-cache-keys-on-stat-and-log-order`.
 - **Why.** A trace cited as a reproduction worked only because the command had run before (#381),
   and a dated re-clone reran three packages only because the priming run's `PATH` differed (#1387).
@@ -141,13 +141,13 @@
 - **Rule.** A test result is keyed on each input file's modification time and size, in the order
   the last run's log listed them, so a file `git checkout` restored reruns the next run, as
   does any run after one whose parallel tests reordered the log. Prime immediately before each
-  plant, read the run after a restore's rerun by
+  inject, read the run after a restore's rerun by
   `references/toolchain.md#test-cache-skips-fresh-inputs`, and explain a rerun with
   `GODEBUG=gocachetest=1`.
-- **Why.** A package reran on its first run after a planted comment was checked out, content as
+- **Why.** A package reran on its first run after an injected comment was checked out, content as
   primed, and was `(cached)` next; three runs of one binary logged one file set in three
   orders (#1373, #1560).
-- **Probe.** Prime, plant a comment in a file the package's `-test.testlogfile` lists,
+- **Probe.** Prime, inject a comment in a file the package's `-test.testlogfile` lists,
   `git checkout` it, then wait 2 s: the next run is not `(cached)`, the one after is.
 
 ## The test cache saves no result while an input is under 2 s old
@@ -170,7 +170,7 @@
 - **Rule.** A script a non-interactive shell starts with `&` inherits SIGINT ignored, and bash
   cannot trap a signal it started ignoring, so an interrupt probe built that way reads alike with
   the script's `trap ... INT` removed. Start the target through GNU `env --default-signal=INT`, or a
-  launcher resetting the signal, and show the probe bites by the same run with the trap removed.
+  launcher resetting the signal, and show the probe catches by the same run with the trap removed.
 - **Why.** Under `bash -c '... & wait'`, an `INT` trap never ran and a script without one survived
   the interrupt (#1382, #1604).
 - **Probe.** `bash -c 'env --default-signal=INT bash -c "trap \"echo trapped\" INT; kill -INT \$\$" & wait'`
@@ -205,7 +205,7 @@
   nothing, and only the failing package's hits appear. Attribute a hit to its test from the
   `runtime.Callers` frame in a `_test.go` file.
 - **Why.** A `println` run without `-v` listed only the failing package's offenders and missed the
-  `pass` fixtures (#544).
+  `passes` fixtures (#544).
 
 ## A full disk or a removed cache reads as a failing build
 `full-disk-reads-as-a-failure`
@@ -228,9 +228,9 @@
   exists, then the steps the failure skipped, and report each run; a failure that holds there
   is real. Where reruns keep failing, take `references/toolchain.md#queue-gates-one-at-a-time`.
   Reruns never make the gate green; a run with `-covermode=set -coverprofile=<file>` and
-  `go run ./cmd/morphic-covergate <file>` still give the coverage verdict.
+  `go run ./cmd/morphic-covergate <file>` still give the coverage result.
 - **Why.** Gates failed on load while #1271 to #1274 were built, and a race run's profile gave the
-  coverage verdict of a tree whose gate failed only on timeouts (#1248, #1347).
+  coverage result of a tree whose gate failed only on timeouts (#1248, #1347).
 - **Probe.** `uptime` beside the failed package rerun alone.
 
 ## Run gates one at a time from a queue, not after a check
@@ -252,12 +252,12 @@
   never by a pattern: `pkill -f` and `kill` over `pgrep -f` match every process whose command line
   holds the words, and `killall` every one of that name, other sessions' runs among them. A killed
   shell's children live on, so stop each by its own pid, listed first by
-  `references/toolchain.md#list-a-run-by-descent`, and a plant run by
+  `references/toolchain.md#list-a-run-by-descent`, and a mutation run by
   `references/plant-worktrees.md#stop-a-plant-run`.
-- **Why.** On #1938, a `pkill -f plant.py` matched every plant runner on the machine, perhaps
-  stopping others' plants (#1938).
+- **Why.** On #1938, a `pkill -f plant.py` matched every mutant runner on the machine, perhaps
+  stopping others' mutants (#1938).
 - **Probe.** `sh -c 'sleep 3; : plant.py' & pgrep -af plant.py` (on macOS, `pgrep -lf`) lists
-  `sh -c sleep 3; : plant.py`, running no plant; after `kill` of `sh -c 'sleep 30 & wait'`,
+  `sh -c sleep 3; : plant.py`, running no mutant; after `kill` of `sh -c 'sleep 30 & wait'`,
   `ps -o ppid= -p <the sleep>` prints 1.
 
 ## Freeze and list a run's processes before stopping it

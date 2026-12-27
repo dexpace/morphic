@@ -32,45 +32,52 @@ gives the reason a code has no rule. [`CONTRIBUTING.md`](../../CONTRIBUTING.md) 
 
 ## Words the rules use
 
-The rules use each word below in this one sense. The IR's own words, node, admits, answer, alias
-chain, chain end, Unmodeled entry, holds and home, chosen and decided, and intersection, mean what
-[the IR design's words](../ir/README.md#words) say. A rule that needs a new term adds it here in the
-same change.
+The rules use each term below in one fixed sense. The IR's own terms (*type node*, *matches*,
+*match result*, *alias chain*, *chain target*, *Unmodeled entry*, *typed field*, *precedent* and
+*affected node*, and *intersection*) mean what [the IR design's words](../ir/README.md#words) say.
+A rule that needs a new term adds it here in the same change using standard OpenAPI, JSON Schema,
+or compiler terminology.
 
 | Word | Meaning |
 |---|---|
-| position | The place a schema is used: a component, a property, an array's items, a union branch, a parameter's or a body's schema. A `$ref`'s own place is its *reference site*. `ir.Position`, a line and column in a source, holds its own sense. |
-| allOf entry | One element of an `allOf`. An *entry* alone is always one; the other sense is always an *Unmodeled entry*. |
-| conjunct | One part of what a position says at once: its own keywords, an inline `allOf` entry, a `$ref`, or a union beside them. |
-| conjunction | The conjuncts of one position, together. |
-| principal | The conjunct that decides a refinement, the others read as said of it ([`allof-refinement`](#allof-refinement)). |
-| rest | The conjunction outside the union a position lowers. A *body* is only an HTTP body. |
-| flattened entry | An inline `allOf` entry merged into the node its position lowers to. [`allof-inline-residue`](#allof-inline-residue) is the rule for flattened entries and what they keep. |
-| keep, kept | Write verbatim into an Unmodeled entry, and nothing else. [`verbatim-preservation`](#verbatim-preservation) is the rule for what is kept. |
-| pending keep | One conjunct's keep of one keyword, resolved once its node's lowering finishes. `annotation.PendingKeeps` holds a node's pending keeps. |
-| chosen, passed over | What a rule takes over the others, and each it does not take. |
-| unread | Read by no lowering. |
-| unhomed | Without a field in the IR, and kept under `unimplemented`. |
-| says nothing | Narrows nothing beyond what the rest of the conjunction already says. |
-| settle | Decide in a step run once the type registry is whole. |
-| reading | How a version or a policy reads a keyword, as the nullable-inference policy reads `nullable: true`. |
-| fold | Take one member's declarations into one ([`allof-redeclared-property`](#allof-redeclared-property)). |
-| alike | Admitting exactly the same values. |
-| reference chain, hop, end, reference cycle | The `$ref`s followed from a position, one hop each, to the schema they lead to, the chain's end. A chain that comes back to where it started is a reference cycle ([`reference-cycles`](#reference-cycles)). |
-| link | A hyperlink, or an OpenAPI Link Object ([`links`](#links)), and nothing else. |
-| reaches | Graph reachability: one node reaches another along the references between them. |
-| keyword scope | The conjuncts a keyword's meaning depends on, as `additionalProperties` depends on the `properties` beside it. |
-| branch, variant | A `oneOf` or `anyOf` element in the source, and the element of the `Union` it lowers to. |
-| carrier | A property, a parameter or a header: a place that holds a reference to a type and the facts of that use. |
-| declaration | One place a schema or a member is written. A member several `allOf` entries write has several declarations, which a fold takes into one. |
-| restates | Writes what another conjunct already says, as a `type` naming the kind its `$ref`'s target declares. |
-| writer | An overlay action that writes into the document ([`overlays`](#overlays)), and nothing else. |
+| position | The schema usage site: a component, a property, an array's items, a union branch, a parameter's or a body's schema. A `$ref`'s own location is its *reference site*. `ir.Position` (source line and column) keeps its own sense. |
+| allOf entry | One element of an `allOf`. An *entry* alone is always an `allOf` element; the other sense is always an *Unmodeled entry*. |
+| conjunct | One constituent of a schema position's conjunction: its adjacent keywords, an inline `allOf` entry, a `$ref`, or a union alongside them. |
+| conjunction | The conjuncts of one schema position together. |
+| primary conjunct | The conjunct that anchors a refinement, with the other conjuncts applied to it ([`allof-refinement`](#allof-refinement)). |
+| outer conjunction | The conjunction outside a union at a schema position. A *body* is always an HTTP body. |
+| flattened entry | An inline `allOf` entry merged into the node its position lowers to ([`allof-inline-residue`](#allof-inline-residue)). |
+| preserve, preserved | Record verbatim into an `Unmodeled` entry, and nothing else ([`verbatim-preservation`](#verbatim-preservation)). |
+| pending unmodeled entry | One conjunct's deferred preservation of a keyword, resolved once its node's lowering finishes (`unmodeled.PendingUnmodeled`). |
+| precedent, superseded | The declaration a conflict-resolution rule takes (`ir.RelatedPrecedent`) and each declaration overridden by it. |
+| unconsumed, unmatched | Read by no lowering or matched by no schema/extension rule (`unmodeled`, `diag.UnmatchedExtension`, `diag.UnknownDialect`). |
+| unimplemented | Without a typed field in the IR yet, preserved verbatim in `Unmodeled` under `ir.ReasonUnimplemented`. |
+| no-op | Adds no constraint beyond what the rest of the conjunction already expresses. |
+| fixup, reconcile, resolve | Deferred post-walk resolution (`compilerkit.Fixup`), property-declaration reconciliation (`merge`), and resolution of deferred unmodeled entries (`unmodeled.PendingUnmodeled.Resolve`). |
+| interpretation | How a spec minor version or compiler policy interprets a keyword (for example, `nullable-inference` interpreting `nullable: true`). |
+| fold | Reconcile multiple declarations of one property into a single property definition ([`allof-redeclared-property`](#allof-redeclared-property)); used strictly for property reconciliation. |
+| equivalent | Matching the exact same set of JSON values. |
+| reference chain, hop, end, reference cycle | The `$ref` edges followed from a position, one hop each, to the resolved target schema at the chain's end. A chain returning to an earlier node is a reference cycle ([`reference-cycles`](#reference-cycles)). |
+| link | A hyperlink or an OpenAPI Link Object ([`links`](#links)), and nothing else. |
+| reachable | Graph reachability: one node reaches another along references between them. |
+| keyword scope | The conjuncts a keyword's meaning depends on (for example, `additionalProperties` depends on adjacent `properties`). |
+| branch, variant | A `oneOf` or `anyOf` element in the source schema, and the corresponding `Union` variant in the IR. |
+| usage site | A property, parameter, or header that holds a `TypeRef` and per-use metadata. |
+| declaration | One place a schema or property is written. A property declared in several `allOf` entries has multiple declarations reconciled by a fold. |
+| redundant | Repeats a constraint another conjunct already declares (such as a `type` repeating its `$ref` target's kind). |
+| overlay action | An OpenAPI Overlay action that updates or removes nodes in the document ([`overlays`](#overlays)). |
 
-Retired from the rules, and renamed where met: *stand*, in every sense, for a literal word;
-*voice*; *claim* and *ledger*, for pending keep; *elect*, *beat*, *winner*, *loser* and *keeper*, for
-chosen and passed over; *meet* and *join*, for intersection; *silent* and *inert*, for says
-nothing; *verdict* outside the harness, for answer; and *reach* in the sense of scope, for keyword
-scope. Diagnostic codes, rule keys and code names retain the words they have.
+Retired from normative prose and Go identifiers, and replaced where encountered: *stand* (use a
+literal verb), *voice*, *claim* and *ledger* (for pending unmodeled entries), *elect* / *beat* /
+*winner* / *loser* / *keeper* (use *precedent* / *superseded*), *meet* / *met* / *join* (use
+*intersection* / *collision*), *silent* / *inert* (use *no-op* / *unreported*), *verdict* outside
+harness results (use *match result* or *oracle result*), *reach* for scope (use *keyword scope*),
+*travels as*, *behind*, *moved*, *handed*, *shown*, *admits* / *answer*, *beside* (use *adjacent*),
+*apart* / *alike* (use *equivalent*), *pending keep* (use *pending unmodeled entry*), *settle* (use
+*fixup* / *reconcile* / *resolve*), *carrier* (use *usage site*), *home* / *unhomed* (use *typed
+field* / *unimplemented*), *planted* (use *mutant* / *synthetic* / *fixture*), *witness* (use
+*coverage manifest* / *fixture*), *redden* / *bite* (use *failing*). Existing diagnostic codes and
+stable rule keys retain their published identifiers.
 
 ## 1. Reading a document
 
@@ -1227,7 +1234,7 @@ Binding is held to one work budget, which every pass spends, reported as an
 `openapi/budget-exceeded` error once it runs out. The pass it runs out in is the last: the `$ref`s
 past it are left unresolved, and one it answered keeps that answer, though a later pass might have
 changed it. A `<<` merge chain deeper than the levels a mapping's merges are expanded to
-(`nodeview.MergeDepthLimit`) is reported as an `openapi/degraded-construct` warning, and a `$ref`
+(`yamltree.MergeDepthLimit`) is reported as an `openapi/degraded-construct` warning, and a `$ref`
 past it is left unresolved, as is one that reads a key past it: a key its pointer names, an `$id`
 that may give the base it is read against, or, for a `#/$defs/...` pointer, a definition the rule
 reads before the one that would answer. So is a plain name no schema declares where a schema merging
@@ -1661,7 +1668,7 @@ list among them, which every reader takes for the entry left out ([`references`]
 kept as the source wrote it, beside the rule table's error at the `$ref`. A key an entry writes that
 its object does not define is reported all the same, by the rule table
 ([`unknown-keys`](#unknown-keys)), and rides inside the kept entry. Where the components merge
-through `<<` deeper than the levels a mapping's merges are expanded to (`nodeview.MergeDepthLimit`),
+through `<<` deeper than the levels a mapping's merges are expanded to (`yamltree.MergeDepthLimit`),
 an `openapi/degraded-construct` warning at `components` says so, and an entry past that depth is not
 kept.
 
@@ -3947,7 +3954,7 @@ schema's null answers fold under ([`nullable`](#nullable)).
 The fold waits for every type to lower because the judgment reads the nodes the declarations name, a
 component declared after the schema composing it or a node a `$ref` into another document promises
 among them; it finishes the model before any other decision reads it
-(`compile.Types.QueueSettlementBeforeDeferredOnes`), so a form part's flags read the merged field. A
+(`compilerkit.TypeInterner.QueueFixupFirst`), so a form part's flags read the merged field. A
 fold judges every pair of declarations, so it judges 64 of a field's declarations at most, the first
 64 written, in the document listed first and then at the pointer written first, as above, whatever
 the order of the entries; each written after them is kept verbatim, unjudged, under an
@@ -4493,7 +4500,7 @@ beside others: an inline entry, which nothing lowers apart from the `allOf`, and
 a schema that admits none and says nothing of it, such as a `type` other than `object` beside a
 union none of whose branches it admits, or beside a `$ref` to another kind. A read cut short decides
 nothing: a cycle of `allOf` entries, a value no reading converts, or an entry nested past
-`statement.MaxFlattenDepth`. An entry whose `$ref` lands on no schema, or on `$ref`s leading round a
+`schemaast.MaxFlattenDepth`. An entry whose `$ref` lands on no schema, or on `$ref`s leading round a
 loop, is read as admitting every kind, so the conjuncts beside it are still reported where they
 share no value. A `$dynamicRef` the bindings read as
 no `$ref` masks nothing, and a `not`, an `if` or a `dependentSchemas` is followed no further than
@@ -5209,7 +5216,7 @@ rest that leaves holding a map and nothing else lowers to that map's `Map`
 ([containers](../ir/containers.md)). A union whose branches declare no shape (`validation_only`) is
 held to the same rule. A multi-typed rest leaves no discriminator to settle:
 [`type-arrays`](#type-arrays) keeps it on the `Union` the rest lowers to, beside the kept union. The
-compiler decides once every node is interned (`compile.Settlement`), because neither the walk nor the
+compiler decides once every node is interned (`compilerkit.Fixup`), because neither the walk nor the
 source schemas can answer it: a subtype declared after the `Model` has no `Base` while the `Model`
 lowers, and a schema whose `allOf` names the `Model` may still lower to no subtype — an `enum` or a
 `const` beside it.
@@ -5587,7 +5594,7 @@ routes each variant by the name of its type, unless
 
 A model's `Mapping` and `DecodeOnlyRoutes` together hold its whole route table, read once every node is interned by one settlement
 of the run's model discriminators against one index of the document's facts (`irfacts.Index`,
-`compile.Settlement`): each entry that routes to the model itself, which the compiler never makes
+`compilerkit.Fixup`): each entry that routes to the model itself, which the compiler never makes
 `Abstract`, or to a subtype of it (`ir.Supertypes`, which counts no mixin), then the model's own
 component name, then each subtype it routes by name — every component of the entry document composing
 it at any depth, or, beside a union, each one a branch names ([`discriminator-value`](#discriminator-value)).
@@ -5830,7 +5837,7 @@ So the rest beside a union that redeclares the tag as a string, which its compos
 leaves each branch's pin in force ([`union-beside-structure`](#union-beside-structure)), and a tag
 written as a `oneOf` of `const`s reads as one written as an `enum`, the set
 [`string-const-union`](#string-const-union) later normalizes it to. A variant pins a property where
-it admits one or more strings and nothing else. The reading is a settlement (`compile.Settlement`):
+it admits one or more strings and nothing else. The reading is a fixup (`compilerkit.Fixup`):
 it waits for every node to be interned, since a variant lowered after its union has no node while
 the union lowers, and for every redeclared field to fold
 ([`allof-redeclared-property`](#allof-redeclared-property)). No settlement after it changes what it
@@ -5969,13 +5976,13 @@ over its `enum` instead ([`null-alone`](#null-alone)). A `type` beside an `Enum`
 no value, and draws nothing. A bound of the members' kind beside the `enum`, written flat, on an
 `allOf` entry or beside the `allOf`, or by a schema a `$ref` beside it reaches, the `$ref` kept
 verbatim, is held in the `Enum`'s `Constraints` ([`constraints`](#constraints)), which keep every
-member as written, one the bound refuses among them: `pass` names such a member
+member as written, one the bound refuses among them: `passes` names such a member
 ([enums](../ir/enums.md#bounds)), so `{$ref: T, enum: [a, abcd]}`, where `T` writes
 `{type: string, maxLength: 3}`, holds and draws what `{type: string, maxLength: 3, enum: [a, abcd]}`
 does. Where the bounds refuse every
 member the `Enum` lists, as `ir.CheckConstraints` reads them, no instance satisfies the schema, which
 is reported once, as for value sets sharing no member, by an `openapi/unsatisfiable-schema` warning
-at the position, and `pass` names none of them: `{type: string, enum: [abcd, abcde], maxLength: 3}`.
+at the position, and `passes` names none of them: `{type: string, enum: [abcd, abcde], maxLength: 3}`.
 Bounds admitting no value of the members' kind at all (`ir.CheckConstraintsNoValue`), as a
 `minLength` past the `maxLength`, are the cause, which `pass/unsatisfiable-bounds` reports alone,
 so the warning is not drawn ([constraints](../ir/constraints.md#constraints)). A `pattern` outside
@@ -9169,7 +9176,7 @@ rule reads, is satisfied where the document has not spoken, and which then decli
    fact, reports an info `openapi/undecided-<fact>` saying why.
 5. **Placement and order.** A fact read once the document is whole is read in a package named for
    the fact or for the convention, which imports only `ir`, the compiler's `diag`, `ids` and
-   `promotion`, and `compileddoc`, the one reading of the finished document every such step shares,
+   `promotion`, and `irindex`, the one reading of the finished document every such step shares,
    and `runtimeexpr` where it reads an expression the document writes, and so nothing of the walks
    that built the document. The compiler's run reads them in one block, in one order: links
    ([`links`](#links)), then the document's root, whose kept keys a promotion may read, then

@@ -1,14 +1,14 @@
-# Tests that bite
+# Effective tests
 
-A test proves nothing until the defect it names has been planted and it went red. Coverage reached
+A test proves nothing until the defect it names has been injected and it went red. Coverage reached
 is not behaviour held.
 
 ## Show every guard and branch is load-bearing by breaking it
-`every-guard-has-a-reddening-test`
+`every-guard-has-a-failing-test`
 
 - **Rule.** For each guard, skip, decoder check, refusal path or edge branch a change adds, moves or
   keeps, break it (`cond || true` for a guard with no else, a looser condition, an early return) and
-  require a test in the owning package to redden. Coverage proves reachability, not holding, and
+  require a test in the owning package to fail. Coverage proves reachability, not holding, and
   cannot see an untaken guard. A guard pinned in one check does not pin its siblings. If no fixture
   can reach a guard, as
   `.claude/skills/morphic-reviewing-prs/references/testing.md#guard-only-unit-tests-reach` finds,
@@ -16,21 +16,21 @@ is not behaviour held.
 - **Why.** The ir package read 100% while `omitempty` on `Required` passed and a decoder guard
   loosened to `len(data) == 4` passed; no test took a `CutLast` guard's false side; a pure filter
   survived "always true" (#92, #264, #524, #566).
-- **Probe.** Before a refactor moves code, plant a mutation per edge branch, and again after.
+- **Probe.** Before a refactor moves code, inject a mutation per edge branch, and again after.
 
-## Prove a test duplicates another with the narrowest plant it holds
-`narrow-plant-for-duplication`
+## Prove a test duplicates another with the narrowest mutant it catches
+`narrow-mutant-for-duplication`
 
 - **Rule.** Probe a claim a test duplicates another with the narrowest defect the test claims to
   hold (one comparison, one side of one guard, one dropped tie-break): the test duplicates another
-  only when another test reddens under that same narrow plant. A broad plant breaking a whole
-  mechanism reddens every test touching it and serves only the opposite claim, that a test reaches
+  only when another test fails under that same narrow inject. A broad inject breaking a whole
+  mechanism fails every test touching it and serves only the opposite claim, that a test reaches
   the mechanism at all.
 - **Why.** At #2354's `cf8eb74e0`, making `compareWrittenTargets` always return `-1` failed seven
   tests in `compilers/openapi/internal/merge`, making `TestFold_IdenticalNodesAreOneType` look a
   duplicate of five other `TestFold_*` tests; dropping only its ID tie-break failed two and left
   those five green (#2430).
-- **Probe.** Run the narrow plant and list its failing tests
+- **Probe.** Run the narrow inject and list its failing tests
   (`go test -count=1 -overlay=<narrow> ./<package> | grep -a -- '--- FAIL'`): another test appears
   beside the one called redundant.
 
@@ -46,7 +46,7 @@ is not behaviour held.
 - **Why.** Removing escaping, bounding `IsIndex` by `Atoi`, widening an acceptor or intersecting to
   one side all left suites green, because no row sat where the implementations diverge (#801, #834).
 - **Probe.** Swap in the naive version (substring match, `strconv.Atoi`, return one input) and add
-  edge rows until it reddens.
+  edge rows until it fails.
 
 ## Test a cut at every alignment
 `cut-every-alignment`
@@ -55,11 +55,11 @@ is not behaviour held.
   0–3 bytes before a 4-byte rune), and add a run of continuation bytes for the start-of-text guard.
 - **Why.** Four green tests put the bound one byte into a rune, so `for` → `if` and a dropped
   `n > 0` both survived (#1130).
-- **Probe.** As on the cut in `panicguard/text.go`: plant `for` → `if` in the rune-boundary loop, then
-  drop its `n > 0`; each must redden a case.
+- **Probe.** As on the cut in `panicguard/text.go`: inject `for` → `if` in the rune-boundary loop, then
+  drop its `n > 0`; each must fail a case.
 
-## Give every member of a family its own reddening case
-`one-reddening-case-per-member`
+## Give every member of a family its own failing case
+`one-failing-case-per-member`
 
 - **Rule.** When code handles a family (routes sharing a loop, kinds through one dispatch arm, rows
   of a table, call sites of a helper, conditions of a predicate, exemptions of a check), each member
@@ -78,32 +78,32 @@ is not behaviour held.
   untyped one; a callee that does not tolerate the input; a document truly over budget; an outcome
   that differs between the buggy and the fixed code. A case both readings answer alike guards
   nothing.
-- **Why.** A nil-guard test planted an untyped nil that failed a type assertion first, and a budget
+- **Why.** A nil-guard test injected an untyped nil that failed a type assertion first, and a budget
   test's fixture fit the remaining budget, so deleting either guard left the suite green (#360,
   #567).
 - **Probe.** Delete the guard; if the case stays green, find why the input never needed it (tolerant
   callee, earlier failure, fits the budget) and redesign it.
 
-## Revert the fix; a committed fixture must redden
+## Revert the fix; a committed fixture must fail
 `fix-must-move-a-golden`
 
 - **Rule.** A fix whose regeneration changes no golden, or whose revert leaves every oracle green,
   shows the corpus lacks the shape it changes. Add a committed fixture with that exact shape, one
-  where old and new behaviour disagree, and confirm the revert reddens it.
+  where old and new behaviour disagree, and confirm the revert fails it.
 - **Why.** Defects in encoded fragments, constraints beside verbatim unions and outside `$ref`s to
   inline positions survived because no committed spec held the shape (#363, #119).
 - **Probe.** Revert the fix's code and keep its tests and fixtures, in a detached worktree of the
   head removed after:
   `git diff <merge-base> HEAD -- ':(exclude)*_test.go' ':(exclude,glob)**/testdata/**' | git apply -R`.
-  Run `go test ./...`, which sweeps `testdata/` through the harness; once a fixture reddens, check
+  Run `go test ./...`, which sweeps `testdata/` through the harness; once a fixture fails, check
   the golden diff is exactly the fix's effect.
 
 ## A fix in test code leaves a golden's revert empty
 `test-only-fix-reverts-by-hand`
 
-- **Rule.** The revert in `references/tests-that-bite.md#fix-must-move-a-golden` leaves test files
+- **Rule.** The revert in `references/effective-tests.md#fix-must-move-a-golden` leaves test files
   alone, so for a fix in test code it is empty, which is no pass: undo the fix's hunks by hand, keep
-  the assertions, and confirm a test reddens.
+  the assertions, and confirm a test fails.
 - **Why.** Putting an oracle's reader back on `http.DefaultClient` left every test green until a
   test for it was added, with the revert printing nothing (#1235).
 
@@ -117,7 +117,7 @@ is not behaviour held.
   `references/differentials.md#ask-the-library`). With equal or co-set values every reading passes.
 - **Why.** Swapped exclusive bounds and a wrong reply channel passed, because fixtures set both
   bounds together and answered on the channel the operation binds (#274, #311).
-- **Probe.** Plant the swap (min for max, reply for operation channel, overlay order reversed) and
+- **Probe.** Inject the swap (min for max, reply for operation channel, overlay order reversed) and
   require red.
 
 ## Check an expected value outside the code before pinning it
@@ -164,12 +164,12 @@ is not behaviour held.
 
 - **Rule.** A cap, depth bound, budget or threshold needs cases at the limit, one below and one
   above, comparing the whole output and asserting the charged amount where a bound charges. Assert
-  that the production constructor wires the constant, and its value as a literal. Plant "lowered by
-  one" by `references/tests-that-bite.md#lower-a-bound-where-it-applies`, on the arithmetic rather
+  that the production constructor wires the constant, and its value as a literal. Inject "lowered by
+  one" by `references/effective-tests.md#lower-a-bound-where-it-applies`, on the arithmetic rather
   than through a type that clamps it. Name in the PR any constant past test scale.
 - **Why.** Off-by-one mutants passed tests placed a level past the bound; ten bound sites survived
   on `main` because their tests used budgets far from the edge; `AtMost(-1)` clamps to zero, so
-  planting through it changed nothing (#340, #1140).
+  mutating through it changed nothing (#340, #1140).
 
 ## Plant a bound lowered by one where it is applied, never where it is declared
 `lower-a-bound-where-it-applies`
@@ -220,9 +220,9 @@ is not behaviour held.
   6.6 and 6.15). A review meeting that fallout reports the test, beside counting kills by
   `references/mutation.md#a-kill-in-a-row-run-alone`.
 - **Why.** `TestRun_SingleDashLongFlagsAreRefused` shared one `t.TempDir()` across its 21 rows, and
-  a plant only its first row reaches failed all 21; with a directory per row, it failed one (#1622,
+  a mutant only its first row reaches failed all 21; with a directory per row, it failed one (#1622,
   #1516 at 698197b8).
-- **Probe.** In a sequential table, plant a defect only the first row reaches that changes what the
+- **Probe.** In a sequential table, inject a defect only the first row reaches that changes what the
   Rule names and lets every later row run, then count the failing rows by their indent:
   `go test -count=1 -run '^<Test>$' ./<package> | grep -cE '^ {4}--- FAIL: <Test>/'` prints 1.
 
@@ -232,23 +232,23 @@ is not behaviour held.
 - **Rule.** Test a copy by writing into it (append to a slice, set a map key) and asserting the
   original unchanged, and a read its owner hands out by keeping it across the owner's later writes,
   before and after the first. On a copier that fills a whole struct before refilling its reference
-  fields, plant skipping a refill as well as zeroing a field
-  (`references/tests-that-bite.md#require-the-copy-before-writing-it`).
+  fields, inject skipping a refill as well as zeroing a field
+  (`references/effective-tests.md#require-the-copy-before-writing-it`).
 - **Why.** `ir/clone.go` prefills with `dst.Set(v)`, so a mutant skipping an empty map left the
   copy sharing the original's past a test asserting the copy's values (#1097); a group read stayed
   stable until its slice was compacted in place, then skipped an element, past a random test
   comparing each read at once (#1145).
-- **Probe.** The planted skipped refill reddens the test writing into the copy.
+- **Probe.** The injected skipped refill fails the test writing into the copy.
 
 ## Require a copy's contents before writing into it
 `require-the-copy-before-writing-it`
 
 - **Rule.** A test that writes into a copy or a handed-out read first checks its contents with
-  `require`, so a plant zeroing a map or a pointer fails on that check: written into, the zeroed
+  `require`, so a mutant zeroing a map or a pointer fails on that check: written into, the zeroed
   field panics, which ends the test binary and leaves every test after it unreported.
-- **Why.** A zeroed `Imports` planted in the type table's row copy panicked two tests writing into
+- **Why.** A zeroed `Imports` injected in the type table's row copy panicked two tests writing into
   the copies they took, and the lookup tests reported nothing (#2241 at #2305's `22e2dc406`).
-- **Probe.** Plant the zeroing on the copier: the run lists a `--- FAIL` for each copy test and no
+- **Probe.** Inject the zeroing on the copier: the run lists a `--- FAIL` for each copy test and no
   `panic:`.
 
 ## Run several operations between checks in a random test of deferred work
@@ -256,15 +256,15 @@ is not behaviour held.
 
 - **Rule.** Where the code defers work (pending removals, caches, dirty flags), a random or model
   test runs several operations between its oracle's checks and observes some mid-operation: a check
-  reading through the path that settles the state settles it every step. Plant a defect that needs
-  the pending state, and see the random test alone redden.
+  reading through the path that settles the state settles it every step. Inject a defect that needs
+  the pending state, and see the random test alone fail.
 - **Why.** The editor's random test compared every read after each edit, so no removal was pending
-  when the next update ran, and three planted defects passed it; one to three edits between checks
+  when the next update ran, and three synthetic defects passed it; one to three edits between checks
   killed all three (#1145).
-- **Probe.** The plant, run against the random test alone.
+- **Probe.** The inject, run against the random test alone.
 
 ## Test an API not built yet against a stub that builds
-`test-first-against-a-stand-in`
+`test-first-against-a-stub`
 
 - **Rule.** Declare the planned signature first, as a stub that builds and returns zero values
   or an error saying it is not built, so the tests' red is `--- FAIL` naming each, not a build

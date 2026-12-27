@@ -27,11 +27,11 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   (`references/design-rules.md#functional-core`), unless every walk needs one, as a memo or a record
   read after walks return. Such a holder sits behind one pointer in the context, and its field says
   why copies share it and whether it can change what another lowering reads. One that cannot is
-  preferred; one that can, as a budget counted down across walks does, says which answer, and the
+  preferred; one that can, as a budget counted down across walks does, says which result, and the
   context's documentation stops calling it immutable.
-- **Why.** The rule named none of the holders `lowering.Ctx` already shared, and a context
-  documented as immutable gained one that changed an answer (#1436).
-- **Probe.** `awk '/^type (Ctx|shared|loaded|Promoter) struct/,/^}/' compilers/openapi/internal/{lowering,service,promotion}/*.go | grep -E '^[[:space:]]+[[:alnum:]_]+ '`
+- **Why.** The rule named none of the holders `schemactx.Context` already shared, and a context
+  documented as immutable gained one that changed a result (#1436).
+- **Probe.** `awk '/^type (Context|shared|loaded|Promoter) struct/,/^}/' compilers/openapi/internal/{schemactx,servicectx,promotion}/*.go | grep -E '^[[:space:]]+[[:alnum:]_]+ '`
   lists their fields, each holder among them read for both statements.
 
 ## Read a document once per run, through a shared walk or index
@@ -39,7 +39,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 
 - **Rule.** A new check, lowering or pass needing a whole-document fact reads a walk or index built
   once per run, adding a visitor to `ir.WalkDocument`
-  (`references/design-rules.md#prune-a-visitor-to-its-carriers`) or a field to the run's index,
+  (`references/design-rules.md#prune-a-visitor-to-its-target-types`) or a field to the run's index,
   never its own scan per query; a remembered reading takes
   `references/deciding-once.md#remembered-reading-keys-what-it-reads`. Compute a fact once, at its
   owning level: a path item's, not per operation it mounts.
@@ -66,19 +66,20 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Probe.** `go run ./cmd/morphic-harness <spec>` over a spec declaring the read node after the
   reader, and #1978's `$ref` cycle.
 
-## Prune or filter a visitor to its carriers
-`prune-a-visitor-to-its-carriers`
+## Prune or filter a visitor to its target types
+`prune-a-visitor-to-its-target-types`
 
-- **Rule.** A visitor reading a type with few carriers names them: one selecting by type declares
-  an `ir.WalkFilter` (`ir.FilteredVisitor`), as `checkInferred` in `ir/irverify/inferred.go` does;
-  one selecting by path returns false off that path, as `checkStreamingModes` in
-  `ir/irverify/kinds.go` does, taking no filter since a filter descends past every skipped value.
-  Each takes a test failing on a missed carrier and a counting seam showing fewer values visited.
+- **Rule.** A visitor reading a type that appears on few parent types names them: one selecting by
+  type declares an `ir.WalkFilter` (`ir.FilteredVisitor`), as `checkInferred` in
+  `ir/irverify/inferred.go` does; one selecting by path returns false off that path, as
+  `checkStreamingModes` in `ir/irverify/kinds.go` does, taking no filter since a filter descends
+  past every skipped value. Each takes a test failing on a missed parent type and a counting seam
+  showing fewer values visited.
 - **Why.** `checkStability`, written unfiltered for a type only operations and groups carry, made
   `irverify.Verify` over the golden spec about 4% slower than the pruned walk (#1229); two more
   checks shared that shape (#1267).
-- **Probe.** A document holding more beside the carriers shows a pruned visitor the same values and
-  a filtered visitor fewer than the walk reaches.
+- **Probe.** A document holding more outside the target types shows a pruned visitor the same values
+  and a filtered visitor fewer than the walk reaches.
 
 ## Give a value with a form a type of its own
 `type-the-form`
@@ -115,10 +116,10 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 ## Hold each word in a Words table to its one sense, and list new terms there
 `one-sense-per-word`
 
-- **Rule.** A word defined in `docs/ir/README.md#words` or the Words table opening
-  `docs/compilers/openapi.md` holds that sense in code, comments and documents. A change needing a
-  new term adds it there. A word that table retires is held by
-  `references/design-rules.md#retired-words-in-their-scope`.
+- **Rule.** Terms defined in `docs/ir/README.md#words`, the Words table opening
+  `docs/compilers/openapi.md`, and `docs/emitters/README.md#words` hold their fixed sense across
+  code, comments, and documents. Add new terms to the matching table using domain-standard
+  terminology. Retired words are held by `references/design-rules.md#retired-words-in-their-scope`.
 - **Why.** At 7ac4686c7 (#2354), `docs/compilers/openapi.md` wrote *entry* for an `allOf` element
   and for an Unmodeled entry and *stand* in several senses, and the schema code's comments coined
   *voice* and *ledger*, which no document defined.
@@ -183,26 +184,23 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Probe.** `python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py names` lists
   them on the lines a change adds.
 
-## Take a compiler or SDK-generator engineer's term, as its normative document spells it
+## Take a compiler, type-system, or specification engineer's term in both docs and code
 `term-an-engineer-would-use`
 
-- **Rule.** A name or term takes a compiler or SDK-generator engineer's word: the source format's
-  specification's term first, else an established compiler, SDK-generation or Go term, never a
-  coined word. A package, type or term names what it is, never what code does with it
-  (`decisions`). The code takes a normative document's term (the specification, `docs/ir`,
-  `docs/compilers/<format>.md`, `docs/emitters`), even a figurative one, so a name leads to its
-  document; a new or changed term lands there first, under this rule.
-- **Why.** The naming rule asked for and renamed the documents' figurative "travels as"
-  (`travelsAs`, #2395). `beside` (JSON Schema's "adjacent keywords") and `decisions` placed
-  nothing (#2532).
-- **Probe.** Name each added name's source; this lists its senses, one in `docs/` keeping it:
+- **Rule.** Every identifier and normative term takes a standard compiler, type-system, OpenAPI,
+  JSON Schema, SDK-generation, or Go term — never a coined or literary metaphor. A package, type,
+  or term names what it is, never what code does with it (`decisions`). Never copy figurative prose
+  from a doc into Go identifiers; update the doc to the domain-standard term instead.
+- **Why.** Copying figurative doc prose pulled "travels as" (`travelsAs`, #2395), `beside` (JSON
+  Schema's "adjacent keywords"), and `decisions` (#2532) into Go identifiers.
+- **Probe.** Name each added name's source; this lists its senses across the tree:
   `git grep -n -w -i -F -e '<word>' -- . ':!*testdata/*'`.
 
 ## Place shared code by its second user
 `second-user`
 
 - **Rule.** Before code enters a layer every format or emitter shares (`engine`, `compilers`,
-  `compilers/compilerkit`, `ir`, `pass`), name how a second format that is not YAML, or a second
+  `compilers/compilerkit`, `ir`, `passes`), name how a second format that is not YAML, or a second
   emitter, would call it. What fits only the first stays in its compiler. A duty every compiler
   owes is stated on `compilers.Compiler` and checked where its data is, and an identity every
   compiler must reach is derived in `ir`.
@@ -280,7 +278,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   What it cannot reach is refused before the call, or run in a child process.
 - **Why.** A `$ref` cycle overflowed the stack, a fatal error no recovery traps, so it had to be
   prevented before the parser ran (#19).
-- **Probe.** Plant the failure on a goroutine the called code starts, in a child process as
+- **Probe.** Inject the failure on a goroutine the called code starts, in a child process as
   `TestLibraryBehaviour` does, and read how the process ended.
 
 ## Bound the quantity the work grows with
@@ -296,7 +294,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   branch, as #931's table does, and take `references/design-rules.md#charge-each-part-to-its-cost`.
   A new recursion under `compilers/openapi` also joins `loweringRecursions` in
   `internal/archtest/recursion_test.go` with its bound
-  (`.claude/skills/morphic-checking-style/references/departures.md#bounded-recursion-stands`);
+  (`.claude/skills/morphic-checking-style/references/departures.md#bounded-recursion-allowed`);
   whether the pin covers other packages is #1525.
 
 ## Hold each part of a charge to the cost it represents

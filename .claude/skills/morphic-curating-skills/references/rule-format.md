@@ -5,7 +5,7 @@ citing the second. A cut made to fit the cap never drops a fact the rule's Probe
 a closing issue asked for, such as a platform's spelling, a step or an option.
 `.claude/skills/morphic-reviewing-prs/references/claims-and-process.md#cut-against-mains-words`
 checks a cut for what `main`'s words held, and
-`.claude/skills/morphic-shipping-prs/references/closing-issues.md#closing-issue-met-at-its-site`
+`.claude/skills/morphic-shipping-prs/references/closing-issues.md#closing-issue-verified-at-its-site`
 for each step a closing issue's Direction asks. No narrative, dates or first person, and no count a
 command beside it does not derive, bar a Why's evidence, measured as the Probe asks. That evidence
 is pinned by an issue, a merged PR or a revision

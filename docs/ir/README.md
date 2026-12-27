@@ -37,7 +37,7 @@ spec — field names and shapes in them are normative, receiver methods and help
 | [containers](./containers.md) | `List`, `Map`, `Tuple`, `Literal`, `External`, `Any` |
 | [properties](./properties.md) | `Property` and `Visibility` |
 | [constraints](./constraints.md) | `Constraints`, `Encoding`, `XMLHints` |
-| [values](./values.md) | `Value`, `DecimalLiteral`, the typed-data channel and the answers a value is admitted by |
+| [values](./values.md) | `Value`, `DecimalLiteral`, the typed-data channel and value matching (`ir.MatchResult`) |
 | [derived-facts](./derived-facts.md) | What `ir/irfacts` derives: subtypes, exposed properties, composition reach, usage, recursion, correlation keys |
 
 **The service layer**
@@ -77,21 +77,27 @@ compiler is planned to follow is [`planned-lowerings.md`](../compilers/planned-l
 
 ## Words
 
-These documents, and the compilers' rules that cite them, use each word below in this one sense. A
-change that needs a new term adds it here, or to a compiler's own list, such as the table of words
-the rules use that opens the [OpenAPI compiler's rules](../compilers/openapi.md).
+These documents, and the compilers' rules that cite them, use each term below in one fixed sense. A
+change that needs a new term adds it here, to the Words table opening the
+[OpenAPI compiler's rules](../compilers/openapi.md), or to the [emitter
+glossary](../emitters/README.md#words) using standard compiler, type-system, OpenAPI, JSON Schema,
+or Go terminology.
 
 | Word | Meaning |
 |---|---|
-| node | A type the document's `Types` registry holds, of any kind. A node of a parsed YAML source is always a *YAML node*. |
-| admits | A type admits a value that is valid against it. |
-| answer | The result of asking whether a type admits a value, an `ir.MatchResult`: valid, invalid, or unknown where a fact the checker could not read might decide. |
-| alias chain | The nodes met from a `Scalar` by following `Base` while each node is a `Scalar` with a `Base` ([scalars](./scalars.md#aliases)). |
-| chain end | The first node on an alias chain that is no such `Scalar`: the type the chain names. |
-| Unmodeled entry | One key of an `Unmodeled` map, with the value written verbatim under it, its reason and its provenance ([unmodeled](./unmodeled.md#what-an-entry-carries)). It is always written in full: in a compiler's rules, an *entry* alone is an `allOf` element. |
-| holds, home | A field holds a fact, and that field is the fact's home. A fact the IR has no field for is kept under `unimplemented` (`ir.ReasonUnimplemented`). |
-| precedent, affected node | Where declarations disagree, a finding names the one taken over the others under the role `precedent` (`ir.RelatedPrecedent`), and each node whose outcome it fixed under the role `affected_node` (`ir.RelatedAffectedNode`). |
-| intersection | Constraints holding together, as JSON Schema's `allOf` conjoins them. The IR has no intersection node ([boundaries](./boundaries.md#deliberate-exclusions)). |
+| type node | A `TypeDef` entry stored in `Document.Types`, of any `TypeKind`. A node in a parsed YAML/JSON AST is always a *YAML node*. |
+| matches | A type accepts a `Value` that satisfies its kind and constraints (`ir.ValueChecker`). |
+| match result | The tri-state `ir.MatchResult` returned by `ir.ValueChecker`: valid, invalid, or unknown when an unmodeled constraint or missing lookup could decide. |
+| alias chain | The sequence of `Scalar` nodes traversed from a `Scalar` by following `Base` while each node is a `Scalar` with a non-empty `Base` ([scalars](./scalars.md#aliases)). |
+| chain target | The first non-alias node reached at the end of an alias chain: the underlying type the chain resolves to. |
+| Unmodeled entry | One key-value entry in an `Unmodeled` map, carrying its raw JSON payload, `UnmodeledReason`, and `Provenance` ([unmodeled](./unmodeled.md#what-an-entry-carries)). Always written in full so it stays distinct from an `allOf` entry. |
+| typed field, unimplemented | A structured IR field representing a source-format capability. A capability without a typed field yet is preserved verbatim in `Unmodeled` under `ir.ReasonUnimplemented` (`"unimplemented"`). |
+| precedent, affected node | When declarations conflict, a diagnostic's `Related` entries tag the winning declaration with `ir.RelatedPrecedent` (`"precedent"`) and each affected entity with `ir.RelatedAffectedNode` (`"affected_node"`). |
+| intersection | Conjoined constraints, as in JSON Schema's `allOf`. The IR has no intersection type node ([boundaries](./boundaries.md#deliberate-exclusions)). |
+
+Retired from IR docs and Go identifiers: *admits* (use *matches*), *answer* (use *match result*),
+*home* / *homed* / *unhomed* (use *typed field* / *unimplemented*), *chosen* / *decided* (use
+*precedent* / *affected node*), and *met* / *meeting* (use *traversed* / *collision*).
 
 ## Design rules
 
@@ -100,7 +106,7 @@ the rules use that opens the [OpenAPI compiler's rules](../compilers/openapi.md)
    construct the IR has no place for yet is kept verbatim under `unimplemented`
    ([unmodeled](./unmodeled.md)). Only compilers are staged over time, and the surface they are
    designed against is a goal rather than a finished state: a later compiler is meant to fill fields
-   rather than add them, and where one meets a gap, closing it is a change of the schema, versioned
+   rather than add them, and where one encounters a gap, closing it is a change of the schema, versioned
    as [ir-version](./ir-version.md) says (architecture.md §2.5).
 2. **Un-lowered.** Composition, unions, visibility, discriminators, encodings, and streaming stay
    in source-semantic form. Flattening and language fitting happen in emitters.

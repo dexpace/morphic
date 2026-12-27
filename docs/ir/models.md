@@ -443,7 +443,7 @@ The designs this was weighed against:
 - **A `Model` for emitters to collapse**, the decorator rule alone, which is how a wrapper around a
   non-object lowered until now, on the reasoning that collapsing one is a target's ergonomics
   (#255). That holds for a wrapper around an object, and a `Model` over a string is more than an
-  inconvenience: every consumer reading `Kind`, the docs emitter and `pass` among them, is told an
+  inconvenience: every consumer reading `Kind`, the docs emitter and `passes` among them, is told an
   object the wire never carries. It also has nothing to collapse into where no `$ref` is written, as
   above, and a narrowed enum has no decorator form, since its value set is what the `$ref` does not
   say.

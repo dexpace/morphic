@@ -8,49 +8,49 @@ it.
 
 - **Rule.** A new earlier check, a moved validation or a classifier change can stop a fixture
   earlier, where it passes for the wrong reason. Confirm each affected fixture reaches its stage
-  past every earlier error return, assert that precondition before the outcome, and re-plant each
+  past every earlier error return, assert that precondition before the outcome, and re-inject each
   refusal arm the earlier check may now shadow.
 - **Why.** Fixtures for the round-trip and order oracles stopped at an unrelated error, and a
   grammar check moved ahead of `ParseFloat` shadowed its `IsInf` arm, all while green (#549, #269).
 - **Probe.** `go run ./cmd/morphic-harness <fixture>` runs `harness.Check` and prints `ok` or each
   oracle that fired, with its code, then what each oracle declined.
 
-## Show a corpus witness for every site a lowering handles
-`corpus-witnesses-every-site`
+## Show a corpus fixture for every site a lowering handles
+`corpus-covers-every-site`
 
 - **Rule.** List the domain a lowering branches over (literal kinds, keyword positions, sites
   writing a reference, compiler-assigned fields, both halves of a rule) and confirm the committed
   corpus has an input reaching each member. Presence per capability is not coverage per branch.
 - **Why.** Keywords were dropped at declaration level because the corpus wrote them only on
   properties, and compiler-assigned fields were never non-zero, so the code writing them had no
-  witness (#137, #119).
+  fixture (#137, #119).
 - **Probe.** Grep the compiler for every site writing the construct, then `testdata/` for an input
-  reaching each; give each site with no hit a fixture, confirmed by a mutant planted there.
+  reaching each; give each site with no hit a fixture, confirmed by a mutant injected there.
 
 ## Make a test's name and labels claim only what it reaches
 `test-claims-match-reach`
 
-- **Rule.** A test name, comment, witness label or coverage note describes what its assertions check
-  and which inputs run: count skipped against exercised inputs, confirm a named witness shows the
+- **Rule.** A test name, comment, fixture label or coverage note describes what its assertions check
+  and which inputs run: count skipped against exercised inputs, confirm a named fixture shows the
   outcome in its golden, and check that no other test of the same input negates a timeout or guard.
 - **Why.** Sweeps implied coverage of fixtures the compiler declined, conformance specs claimed rows
   their goldens did not show, and a time bound protected nothing because the fixture ran unbounded
   elsewhere (#342, #119).
-- **Probe.** Plant the defect the test claims to catch; for a sweep, print the skipped and checked
+- **Probe.** Inject the defect the test claims to catch; for a sweep, print the skipped and checked
   counts, and those `references/assertions-and-reach.md#count-rows-per-axis-value` takes; for a
-  witness, grep the golden for the construct.
+  fixture, grep the golden for the construct.
 
-## Count a sweep's rows by the verdicts each axis value decides
+## Count a sweep's rows by the results each axis value decides
 `count-rows-per-axis-value`
 
 - **Rule.** Count a sweep's rows per value of each axis, and per pair of axes a skip reads
-  together, taking only rows whose verdict the value can change, and `require` each count above
+  together, taking only rows whose result the value can change, and `require` each count above
   zero. A total of skipped and checked rows misses a value whose rows a skip removes or keeps only
   where it changes nothing, as does a tally of the rows it touches.
 - **Why.** At #2171's `e2e7942`, 976 rows ran, none skipped, but ambiguous rows at the position ran
   only where ambiguity changed nothing, and a build dropping the position's counts passed
-  `go test ./...` and `make cases`. Of 384 rows `3396c9f` counted for an exclusive union, 224
-  passed either way, so dropping the 160 it decides left the count positive (#2594).
+  `go test ./...` and `make test-openapi-cases`. Of 384 rows `3396c9f` counted for an exclusive
+  union, 224 passed either way, so dropping the 160 it decides left the count positive (#2594).
 - **Probe.** Drop the rows one value decides: its count fails.
 
 ## Assert the field, location or direction the name claims
@@ -63,7 +63,7 @@ it.
 - **Why.** Gap cells asserted `Extensions` and `Usage` instead of the named field, and querystring
   tests stayed green with the location remapped (#111, #364).
 - **Probe.** Write the one-line mutation the name describes and confirm that test, specifically,
-  reddens; an unrelated change leaves it green.
+  fails; an unrelated change leaves it green.
 
 ## Make guards, self-checks, globs, fixtures and oracles fail on missing or unclassified input
 `test-guards-fail-closed`
@@ -98,7 +98,7 @@ it.
   fixture with the dependent deleted, moved outside what it compares, and made irrelevant (an
   absolute `$ref`), on `origin/main` and the branch: documents and diagnostics match unless the
   change says why not. The probe matches `main` by design, so its control is a build whose check
-  fires without the dependency, which must differ (`references/differentials.md#planted-control`).
+  fires without the dependency, which must differ (`references/differentials.md#synthetic-defect-control`).
   Test rows pin each form.
 - **Why.** #1406's checks at a4dda68a fired on text under another `$id`, and every spec testing them
   wrote a `$ref`: types lost the `minLength` of an `allOf` branch writing none, and the
@@ -115,7 +115,7 @@ it.
 - **Why.** Reworded or duplicated announcements passed substring tests, a dropped
   constraint-reporting call left the suite green, and count-based tests silently changed meaning
   when a split changed the count (#382, #834).
-- **Probe.** Delete each diagnostic-emitting call and reword each message; the first must redden a
+- **Probe.** Delete each diagnostic-emitting call and reword each message; the first must fail a
   test and the second must not. Compile the fixture and diff the full diagnostic list against the
   test's expectation.
 
@@ -128,7 +128,7 @@ it.
   test-only wrappers do not show the real path works.
 - **Why.** The `Preserved` verifier ran only on hand-built fixtures, so an empty reason passed, and
   a reused parse dropped a stream's tail on every CLI run with the suite green (#119, #485).
-- **Probe.** Plant the defect in the producing stage and confirm the consumer's test reddens; grep
+- **Probe.** Inject the defect in the producing stage and confirm the consumer's test fails; grep
   tests for literals of internal state.
 
 ## Assert the value itself, not a count, length or non-panic
@@ -140,9 +140,9 @@ it.
   with _ =. A proxy that a wrong value also satisfies asserts nothing.
 - **Why.** Wrong example values, dangling derived keys, path-derived hashes and empty substitutes
   for skipped refs all passed tests that checked only count, existence, length or no-panic (#222).
-- **Probe.** For each assertion, plant a mutant that keeps the proxy true but changes the value
+- **Probe.** For each assertion, inject a mutant that keeps the proxy true but changes the value
   (wrong example, different key, fresh hash, duplicate at one key and none at another) and confirm
-  the test reddens; grep tests for `_ = ` on compiled results.
+  the test fails; grep tests for `_ = ` on compiled results.
 
 ## Assert absence on the field, not on an encoding
 `absence-on-the-field`
@@ -153,8 +153,8 @@ it.
   first, so the search is shown to match. An input asserted unchanged takes
   `references/assertions-and-reach.md#unchanged-by-value-not-encoding`.
 - **Why.** `NotContains` of a spaced `"minItems": 1` in compact JSON passed whatever the document
-  held, and a planted bound survived until the assertion read the node's field (#1302).
-- **Probe.** Plant the value where the assertion looks; it reddens.
+  held, and an injected bound survived until the assertion read the node's field (#1302).
+- **Probe.** Inject the value where the assertion looks; it fails.
 
 ## Assert an input unchanged by comparing its value, never its encoding
 `unchanged-by-value-not-encoding`
@@ -174,12 +174,12 @@ it.
 
 - **Rule.** When code fills several outputs, merges several fields, writes several structural keys,
   or promises to leave its input or a copy untouched, assert each of them, and give sibling cases
-  the same guard set. Deleting any element a fixture declares reddens some test.
+  the same guard set. Deleting any element a fixture declares fails some test.
 - **Why.** A $ref docs merge narrowed to description alone, an alias losing its co-declared keyword,
   a builder dropping paths, and an in-place sort of the caller's slice all passed because only one
   projection was asserted (#119, #363).
 - **Probe.** Delete each field the code writes (or each element of the fixture) one at a time and
-  run the suite; for no-mutation promises, plant an in-place sort or fresh construction and assert
+  run the suite; for no-mutation promises, inject an in-place sort or fresh construction and assert
   on the caller's own value after the call.
 
 ## Make a failing test fail fast and name its cause
@@ -202,7 +202,7 @@ it.
 - **Why.** A non-fatal assertion under -update rewrote the golden from regressed output (#149,
   #379). A parallel subtest runs after its parent returns, and an assertion after the write has not
   run, so neither stops a guard placed ahead of the write (#1242).
-- **Probe.** With -update, plant a regression that changes the golden at each kind of check, on both
+- **Probe.** With -update, inject a regression that changes the golden at each kind of check, on both
   sides of the write and inside a parallel subtest, and confirm no golden changes.
 
 ## A closure in a parallel subtest must not use the parent's t
@@ -215,18 +215,18 @@ it.
 - **Probe.** Make one subtest's `require` fail: the run must name that subtest's failure, not
   report `panic(nil)` or `runtime.Goexit`.
 
-## When two paths give one answer, assert which one ran
-`prove-which-path-answered`
+## When two paths give one result, assert which one ran
+`prove-which-path-executed`
 
 - **Rule.** A test of a fast path, cache, rebuild branch, reuse check or stop point must show which
   path produced the result, by asserting the path was taken (index populated, counter, hook,
-  distinct sentinel) or by planting a value only one path would return. Comparing results alone
+  distinct sentinel) or by mutating a value only one path would return. Comparing results alone
   passes when the path is bypassed.
 - **Why.** An index-versus-scan test compared the scan with itself when the index was disabled, a
   reuse test passed under content equality, and a cancellation row passed whichever boundary fired
   (#379).
 - **Probe.** Disable the fast path or weaken the identity check (byte identity to content equality,
-  skip the rebuild) and confirm the test reddens; if not, add the path-taken assertion or plant the
+  skip the rebuild) and confirm the test fails; if not, add the path-taken assertion or inject the
   divergence.
 
 ## A golden records; it does not assert a decision
@@ -254,10 +254,10 @@ it.
   a shared import in a fraction of runs, and a leak test failing 2 in 1000 runs passed every run
   once a print was added (#494, #560, #535).
 - **Probe.** `go test ./<pkg> -count=1000 -run '<Test>'`, plain and under `-race`: no failure for
-  the test, every run for its planted defect, a planted race as
+  the test, every run for its synthetic defect, an injected race as
   `references/mutation.md#kill-rate-for-a-scheduled-detector` measures it.
 
-## Keep a test's verdict independent of platform and privilege
+## Keep a test's result independent of platform and privilege
 `environment-independent-tests`
 
 - **Rule.** Test each platform branch on any host by injecting that platform's reading: a test
@@ -268,7 +268,7 @@ it.
 - **Why.** A rooted-path fix was indistinguishable from the check it replaced on every CI host, and
   a `chmod`-based test skipped under root, failing the coverage gate (#833, #344); scripts tested
   only the host's branch of a unit conversion and a command choice (#1143).
-- **Probe.** Revert the platform fix and confirm the injected-reading test reddens; run the coverage
+- **Probe.** Revert the platform fix and confirm the injected-reading test fails; run the coverage
   gate once as root.
 
 ## Pin the expected order literally; never compare a run with itself or rely on map order
@@ -280,8 +280,8 @@ it.
   passes a broken comparator by chance.
 - **Why.** A comparator returning 0 passed sort tests, a two-order test passed when every finding
   was dropped, and a missing version tiebreak passed about one run in five (#119, #565).
-- **Probe.** Plant a comparator returning 0 and a dropped tiebreak, run the test with -count=50, and
-  confirm every run fails; plant a uniformly wrong result and confirm the two-order test fails.
+- **Probe.** Inject a comparator returning 0 and a dropped tiebreak, run the test with -count=50, and
+  confirm every run fails; inject a uniformly wrong result and confirm the two-order test fails.
 
 ## A run-against-itself test over a small map needs at least 128 repeats
 `repeats-need-many-runs`
@@ -297,7 +297,7 @@ it.
 - **Probe.** Run #1948's trial program at the repository's Go release: at 128 repeats, two and
   eight entries agree in 0 trials, nine in some.
 
-## Name fixtures so the right answer sorts last
+## Name fixtures so the right result sorts last
 `sort-order-fixture`
 
 - **Rule.** When a change sorts for determinism, give each rule a fixture in which the semantically
@@ -305,7 +305,7 @@ it.
 - **Why.** Pointer order picked the right site by coincidence in every fixture while the rule was
   not implemented (#548). The two-order oracle cannot see this.
 - **Probe.** Make the code take the first site in sort order instead of applying the rule; the
-  fixture whose right site sorts last reddens.
+  fixture whose right site sorts last fails.
 
 ## When moving or rewriting tests, keep every case and the right file and package
 `test-moves-preserve-cases-and-scope`
@@ -330,7 +330,7 @@ it.
   order-invariance oracle excluded Naming.Hint, the very field the order-dependent hint bug lived in
   (#18, #375).
 - **Probe.** For each cmpopts option or ignored field in an oracle, remove it and rerun the corpus;
-  then plant the flip the oracle guards (null vs [], a differing Hint) and confirm the oracle goes
+  then inject the flip the oracle guards (null vs [], a differing Hint) and confirm the oracle goes
   red with the option in place.
 
 ## Assert on a cyclic fixture through scalars and pointer identity
@@ -339,8 +339,8 @@ it.
 - **Rule.** In a test whose fixture holds a cycle, never hand testify a value cyclic through slices
   or maps with no pointer on the cycle: on failure it formats the value and recurses until the
   stack overflows, killing the test binary. Compare strings, lengths and pointer
-  identity, or use `cmp.Diff` once a planted failure shows it reports on that fixture, and see the
+  identity, or use `cmp.Diff` once an injected failure shows it reports on that fixture, and see the
   test report rather than crash.
 - **Why.** A failing assertion on a group slice holding itself overflowed the stack and took the
   whole `ir` test binary down, its trace pointing at another test (#1145).
-- **Probe.** The planted failure prints the test's message and no `fatal error: stack overflow`.
+- **Probe.** The injected failure prints the test's message and no `fatal error: stack overflow`.

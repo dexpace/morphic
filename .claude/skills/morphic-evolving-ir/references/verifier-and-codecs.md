@@ -24,35 +24,35 @@ What `irverify`, text predicates and custom JSON decoders must reach and reject.
 - **Why.** Dangling rename targets, channel, message and PropertyID references, and malformed
   operation IDs verified clean because the walk saw only TypeIDs or only registry-reached nodes
   (#149, #119).
-- **Probe.** Plant a dangling or malformed value in each reference-bearing field and each ID class
-  in turn and assert a violation fires for each; a field whose plant stays green is uncovered.
+- **Probe.** Inject a dangling or malformed value in each reference-bearing field and each ID class
+  in turn and assert a violation fires for each; a field whose mutant stays green is uncovered.
 
-## Witness each character class a text predicate decides
-`character-predicate-witness-per-class`
+## Cover each character class a text predicate decides
+`character-predicate-fixture-per-class`
 
-- **Rule.** A predicate over text (cased, blank, invisible) is tested against the producer's exact
-  transformation, with a witness per general category each set it claims spans, never a sample:
-  white space's Zs, Zl, Zp and Cc, default-ignorable's Cf, Mn, Lo and Cn, and caseless letters.
-  Redefining one rechecks it at each call site, as two rules sharing it can ask different questions.
+- **Rule.** Test a text predicate (cased, blank, invisible) against the producer's exact
+  transformation with a fixture per general category it spans, never a sample: white space's Zs,
+  Zl, Zp and Cc, default-ignorable's Cf, Mn, Lo and Cn, and caseless letters. Redefining one
+  rechecks each call site, as two rules sharing it can ask different questions.
 - **Why.** unicode.IsUpper flagged neutral caseless runes as cased, and TrimSpace let zero-width and
-  filler-only aliases pass as non-blank (#361). A definition of "upper" settled for one
-  case-boundary rule was applied to both, and the second went unverified until a mutation sweep
+  filler-only aliases pass as non-blank (#361). A definition of "upper" decided for one
+  case-boundary rule was applied to both, leaving the second unverified until mutation testing
   (#189). `isInvisible`'s tests passed with its white space narrowed to Zs (#1584).
-- **Probe.** Assert its verdict on each witness and producer output at each call site, taking
-  `references/verifier-and-codecs.md#witness-past-the-bmp` and
+- **Probe.** Assert its result on each fixture and producer output at each call site, taking
+  `references/verifier-and-codecs.md#test-past-the-bmp` and
   `references/ir-lessons.md#sweep-a-published-property` where they apply.
 
-## Witness past the BMP each term whose set reaches there
-`witness-past-the-bmp`
+## Test past the BMP for each term whose set reaches there
+`test-past-the-bmp`
 
 - **Rule.** Each term of a text predicate whose set reaches past the Basic Multilingual Plane, such
-  as `unicode.Cf` or `unicode.Other_Default_Ignorable_Code_Point`, has a committed witness above
+  as `unicode.Cf` or `unicode.Other_Default_Ignorable_Code_Point`, has a committed fixture above
   U+FFFF that it alone decides. A row an earlier term answers first, such as an exclusion or
-  `unicode.Variation_Selector`, witnesses nothing of a later one.
+  `unicode.Variation_Selector`, fixtures nothing of a later one.
 - **Why.** `isInvisible`'s tests passed with its `Cf` term, and separately its
   `Other_Default_Ignorable_Code_Point` term, held below U+10000, and still did with a row per class
   and per range bound, as its rows past the BMP reached earlier terms (#1621).
-- **Probe.** Narrow each such term alone with `&& r < 0x10000`: a committed row reddens.
+- **Probe.** Narrow each such term alone with `&& r < 0x10000`: a committed row fails.
 
 ## Make every custom JSON decoder reach a fixed point on null, whitespace and empty forms
 `json-decoder-fixed-point`

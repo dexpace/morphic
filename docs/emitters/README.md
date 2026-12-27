@@ -120,13 +120,17 @@ These documents use each term below in one fixed sense across every emitter stag
 | artifact | One generated file (`emitters.Artifact`) returned by `Generate`, with its root-relative path, bytes, header placement, and optional integration directives ([the contract](contract/emitter.md)). |
 | output unit | A compilation or packaging boundary a target emits declarations into (a Go package, a Kotlin/Gradle module), assigned by `emitters/layout` ([output units](refine/output-units.md)). |
 | projected shape | A `plan.ProjectedShape`: a type's wire projection for a visibility filter and optional patch relaxation (`UserCreate`, `UserUpdatePatch`) ([TypePlan](plan/types.md#projectedshape--visibility-projection)). |
-| runtime policy | Per-operation behavioral settings for generated SDK runtimes (`emitters/runtimepolicy`: retries, timeouts, error taxonomy, telemetry, pacing), kept separate from the IR ([runtime policy](contract/runtime-policy.md)). |
+| runtime policy | Per-operation behavioral settings for generated SDK runtimes (`emitters/runtimepolicy`: retries, timeouts, error taxonomy, telemetry, pagination), kept separate from the IR ([runtime policy](contract/runtime-policy.md)). |
 | shaping hints | Per-entity SDK ergonomics overrides (`emitters/hints`: renames, remounts, client parameters, destructive flags), kept separate from the IR ([shaping hints](contract/shaping-hints.md)). |
 | extension config | Document-embedded vendor extensions mapped into runtime policy and shaping hints layers (`emitters/extconfig`) ([embedded policy](contract/embedded-policy.md)). |
-| manifest | The JSON record (`emitters/manifest`, `morphic.manifest.json`) at a target's output root tracking inputs, file digests, shipped symbols, and kept regions ([write / integrate](write-integrate.md)). |
+| manifest | The JSON record (`emitters/manifest`, `morphic.manifest.json`) at a target's output root tracking inputs, file digests, shipped symbols, and preserved user regions ([write / integrate](write-integrate.md)). |
 | surface | The language-neutral public API projection (`emitters/surface`) extracted from generated or existing SDKs for compatibility diffing ([surface verification](surface-verification.md)). |
 | symbol key | The durable identifier (`emitters/symbolkey`) pairing an entity's IR ID with any derivation suffix (`<TypeID>#create`) across manifest entries, spans, and surface records ([write / integrate](write-integrate.md)). |
-| write plan | The reconciled set of file writes, prunes, and directory removals (`engine/filesync`) computed before the run's verdict and applied atomically ([write / integrate](write-integrate.md#every-write-is-planned-before-the-verdict)). |
+| changeset | The reconciled set of file writes, prunes, and directory removals (`engine/filesync.Changeset`) computed before the run's outcome decision and applied atomically ([write / integrate](write-integrate.md#every-write-is-planned-before-the-verdict)). |
+
+Retired from emitter docs and code: *write plan* (use *changeset*; reserve *plan* for `emitters/plan`),
+*handed* (use *context digest* / *passed*), *shown* (use *project example*), and *verdict* (use
+*outcome decision* or *triage evaluation*).
 
 ## Where the emitter sits
 

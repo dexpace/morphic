@@ -29,7 +29,7 @@ design.
   holds it. An `ir.Diagnostic` change bumps both `IRVersion` and `SchemaVersion` where both shapes
   move.
 - **Why.** #2098 moved `SchemaVersion` from 1 to 2 beside the new `ir.Diagnostic.Related` field,
-  while `morphic-changing-the-ir` named `IRVersion` alone (#2129).
+  while `morphic-evolving-ir` named `IRVersion` alone (#2129).
 - **Probe.** `go test ./engine/report -run TestSchemaVersion_PinsTheEncodedShape`.
 
 ## A history entry lists the ID forms and diagnostic codes its change moves
@@ -70,11 +70,11 @@ design.
 - **Rule.** An entry's count names the base and head it was measured between, each pinned to
   `main` or to the PR holding it, as every revision the entry names is
   (`.claude/skills/morphic-curating-skills/references/rule-format.md#pin-a-revision-where-it-stays`).
-  Where a commit under `compilers`, `ir` or `pass` lands after either, measure again before the PR
+  Where a commit under `compilers`, `ir` or `passes` lands after either, measure again before the PR
   leaves draft and after each merge of `main`; the test plan names the head they hold at.
 - **Why.** Six of #2354's 0.74.0 corpus counts, measured at its `0c457e650`, had drifted by its
   final head (#2436); its entries named branch revisions with no PR (#2498).
-- **Probe.** `git rev-list --count --no-merges <measured head>..HEAD -- compilers ir pass` and the
+- **Probe.** `git rev-list --count --no-merges <measured head>..HEAD -- compilers ir passes` and the
   same from the measured base to `git merge-base origin/main HEAD` each print 0. Against #2354's
   head `dbb5aa18`, the first prints 242 from `0c457e650` and 0 from #2354's `8ff17fa9`.
 
@@ -91,7 +91,7 @@ design.
   memo mapping an ID to an ID was refused (#1141); a pair of reference-key fields failed the
   integer test (#737).
 - **Probe.** `go test ./ir ./ir/irverify -run 'AreAllClassified|EveryShapeIsOneTheReadingReads'`;
-  plant an entry for a field that does not exist in each table and watch its test fail.
+  inject an entry for a field that does not exist in each table and watch its test fail.
 
 ## A new named string type says whether it is a class of ID
 `classify-named-strings`
@@ -125,7 +125,7 @@ design.
 
 - **Rule.** Check a new `TypeID` position against each list of references a design document gives,
   as well as the readers in code: a reader the documents specify and no code implements has no line
-  for a grep to find and no test to redden.
+  for a grep to find and no test to fail.
 - **Why.** `docs/emitters/refine/decorators.md` listed what an aliased type's collapse rewrites
   without the new `DocRef.Type`, so a span naming a decorator pointed at a type with no
   declaration, past the PR's sweep of the code readers (#1219).
@@ -220,7 +220,7 @@ design.
   compares that field by address. Find every comparison of the struct, or one holding it by
   value, map keys and `comparable` type arguments included, and make each meaning value equality
   compare deeply. A merge of `main` reruns the sweep
-  (`.claude/skills/morphic-shipping-prs/references/merging-main.md#merged-code-meets-a-changed-type`).
+  (`.claude/skills/morphic-shipping-prs/references/merging-main.md#merged-code-matches-a-changed-type`).
 - **Why.** #1370 made `XMLHints.Wrapped` a `*bool`, and merging `main` brought in #1656's
   `*a == *b` over two declarations' hints. Build, vet, archtest and the goldens passed the
   merge, while identical hints drew a report (#1677).
@@ -284,7 +284,7 @@ design.
   `.claude/skills/morphic-verifying-changes/references/sweep-every-site.md#sweep-prose-a-meaning-change-falsifies`.
 
 ## Another node or a new ID namespace bumps nothing
-`verdict-on-another-node`
+`decision-on-another-node`
 
 - **Rule.** A lowering that mints a new node of a declared kind, moves a reference to another node,
   or adds an ID namespace changes no key's meaning, IDs being opaque to consumers
@@ -304,7 +304,7 @@ design.
 - **Rule.** A pass or lowering that replaces a node of one kind with a node of another at an
   existing ID changes a value consumers switch on and bumps `IRVersion` (`docs/ir/ir-version.md`).
 - **Why.** #1707 bumped `IRVersion` to `0.42.0` when `const-unions` rewrote a `Union` as an `Enum`
-  at the union's own ID, while `references/ir-lessons.md#verdict-on-another-node` and
+  at the union's own ID, while `references/ir-lessons.md#decision-on-another-node` and
   `references/ir-lessons.md#widened-field-values` left the case unnamed (#1808).
 - **Probe.** `git show 632099c95 --stat -- ir/document.go docs/ir/version-history.md` lists both
   files for `0.42.0`.
@@ -423,7 +423,7 @@ design.
 
 - **Rule.** A predicate claiming a property Unicode publishes, such as default-ignorable or white
   space, is swept by a throwaway test over every code point against the UCD files for
-  `unicode.Version`, beside its witnesses, and each range bound it holds has a witness on each side.
-- **Why.** A fix for #832 had a witness per class in `isInvisible`, yet moving a range's lower
-  bound from U+FFF9 to U+FFF8 reddened no test (#832).
+  `unicode.Version`, beside its fixtures, and each range bound it holds has a fixture on each side.
+- **Why.** A fix for #832 had a fixture per class in `isInvisible`, yet moving a range's lower
+  bound from U+FFF9 to U+FFF8 failed no test (#832).
 - **Probe.** The sweep prints no code point where the predicate and the UCD files differ.

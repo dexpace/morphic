@@ -149,8 +149,8 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 - **Probe.** `gh pr list --state merged --limit 40 --json number,labels --jq '.[] | select(.labels | length > 0) | "\(.number) \(.labels | map(.name) | join(","))"'`
   prints only Dependabot's.
 
-## Settle a PR's scope before its second review round
-`scope-settled-by-the-second-round`
+## Fix a PR's scope before its second review round
+`scope-fixed-by-the-second-round`
 
 - **Rule.** From a PR's second review round, an issue joins it only when its fix changes the PR's
   own mechanism, bar a stacked child's issues a landing PR carries
@@ -200,9 +200,9 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
   `main` package, or adds a method to an exported interface with no unexported method, breaks
   callers or implementations outside the repository, even with nothing inside it affected: the
   title carries `!`, the commit body explains the break, and the PR body has a Breaking section.
-- **Why.** `compile.NewTypes` lost its parameter in a PR titled as a plain `fix` until review added
-  `!` (#551); `compilers/compilerkit` is the framework other compilers build on, and earlier
-  removals there were marked breaking (#239, #496).
+- **Why.** `compilerkit.NewTypeInterner` lost its parameter in a `fix` PR until review added `!`
+  (#551); `compilers/compilerkit` is the framework other compilers build on, and earlier removals
+  there were marked breaking (#239, #496).
 - **Probe.** For each public package changed, write export data in worktrees of the merge base
   and head with
   `go run golang.org/x/exp/cmd/apidiff@v0.0.0-20260410095643-746e56fc9e2f -w <file> <import path>`,
@@ -258,13 +258,13 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 ## A sentence about an earlier tree names its commit
 `earlier-tree-names-its-commit`
 
-- **Rule.** A body sentence saying what a named commit's tree does under a named plant, as a Test
-  plan's before and after does to show a test bites, holds of the head as a fact about that commit
+- **Rule.** A body sentence saying what a named commit's tree does under a named inject, as a Test
+  plan's before and after does to show a test catches, holds of the head as a fact about that commit
   and remains true. One naming no commit, as "before X" does, names it or says what the head's tree
   shows.
 - **Why.** "Before the severity assertion both stayed green" left a review to rank it or pass it,
   and 6 of the last 60 merged bodies held the form (#1514, #1595).
-- **Probe.** For each such sentence, its plant rerun at the commit it names.
+- **Probe.** For each such sentence, its mutant rerun at the commit it names.
 
 ## Send only a body the fetch produced
 `send-only-what-the-fetch-produced`

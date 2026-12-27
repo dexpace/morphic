@@ -27,7 +27,7 @@ the rule here rather than reading it across.
   section, `omitzero` beside `omitempty` among it.
 - **Why.** Every v1 call runs v2 under its legacy options, with HTML escaping, invalid UTF-8
   rewritten and duplicate names accepted, so depguard refuses v1 in every file (#1001).
-- **Probe.** `git grep -ln '"encoding/json"' -- '*.go'` lists only the plants under
+- **Probe.** `git grep -ln '"encoding/json"' -- '*.go'` lists only the mutants under
   `internal/lintrules/testdata`.
 
 ## Recover a panic outside tests through `panicguard.Catch` alone
@@ -37,7 +37,7 @@ the rule here rather than reading it across.
   `panicguard.Catch` and writes no `recover` of its own.
 - **Why.** A hand-written recover quoted what it caught with no bound on its length or its lines,
   and took a `panic(nil)` for a return under `GODEBUG=panicnil=1` (#1130).
-- **Probe.** `git grep -ln 'recover()' -- '*.go' ':!*_test.go'` lists `panicguard` and the plants
+- **Probe.** `git grep -ln 'recover()' -- '*.go' ':!*_test.go'` lists `panicguard` and the mutants
   alone.
 
 ## Check for a leak with `internal/leakcheck`, not `goleak`
@@ -52,7 +52,7 @@ the rule here rather than reading it across.
 - **Probe.** `go test ./internal/archtest -run TestGoroutineLeak`.
 
 ## Recurse to a bound, whatever the org's skill says
-`bounded-recursion-stands`
+`bounded-recursion-allowed`
 
 - **Rule.** The go-styleguide skill's rule 9 says no recursion in library code. Rule 5.15 and the
   guide's deviations table allow recursion to an explicit, asserted limit, as `CLAUDE.md` does under
@@ -81,10 +81,10 @@ the rule here rather than reading it across.
   to an injected logger, which no package takes yet.
 - **Why.** What a run shows is the engine's or the CLI's to decide, so forbidigo refuses a stage
   every way to reach a stream (#974, #1001).
-- **Probe.** `git grep -ln '"log/slog"' -- '*.go' ':!*_test.go'` lists only a plant.
+- **Probe.** `git grep -ln '"log/slog"' -- '*.go' ':!*_test.go'` lists only a mutant.
 
 ## Take an IR struct's shape from `docs/ir`
-`ir-shapes-stand`
+`ir-shapes-follow-docs`
 
 - **Rule.** Rule 5.27 avoids embedding in a public struct. `docs/ir` is normative for
   `ir` and governs where the two differ: each type kind embeds `TypeCommon`, and `Header` embeds
@@ -98,14 +98,14 @@ the rule here rather than reading it across.
 
 - **Rule.** The go-styleguide skill ends on `gofmt`, `golangci-lint`, `go vet` and `go test`. Here a
   Go change is done at `make gate`, run locally or by CI on the final head, which adds the pinned
-  linter version, the planted findings, the repository's analyzers, fuzzing and exactly 100%
+  linter version, the synthetic findings, the repository's analyzers, fuzzing and exactly 100%
   coverage.
 - **Why.** One uncovered statement fails CI while `go test` passes, which forced follow-up commits
   and falsified a PR body (#22, #373).
 - **Probe.** `grep -n '^gate:' Makefile`.
 
 ## Testify assertion helpers are allowed with `t.Helper()`; a table-case body needs none
-`assertion-helpers-stand`
+`assertion-helpers-allowed`
 
 - **Rule.** Rule 6.4 bars a project helper that takes `*testing.T` and fails the test itself, test
   double setup excepted, and rule 6.3 asks `t.Helper()` of every helper. Here a helper asserting
@@ -134,7 +134,7 @@ the rule here rather than reading it across.
   `Equal` method; `git grep -n 'reflect\.DeepEqual(' -- '*_test.go'` names no call.
 
 ## Alias a type at a public face, for a `docs/ir` shape, or as a private shorthand
-`type-aliases-that-stand`
+`type-aliases-allowed`
 
 - **Rule.** Rule 5.9 holds type aliases for migration. Three kinds remain here: a public face
   naming a type an internal package declares, which no caller outside could name otherwise, as
@@ -182,7 +182,7 @@ the rule here rather than reading it across.
   does. One declared inside a function goes unseen. It stays optional, not a second parameter
   (#1523).
 - **Why.** Renaming `walkCheck.Cycle` built and vetted clean, caught only by tests reading cycles,
-  and a visitor whose tests read none passed a planted defect until its call converted it (#1266,
+  and a visitor whose tests read none passed a synthetic defect until its call converted it (#1266,
   #1313).
 - **Probe.** `go test ./internal/archtest -run TestInterfaceAssertions` names each production type
   satisfying one of `optionalInterfaces` in `internal/archtest/assertion_test.go` without its
@@ -199,8 +199,8 @@ the rule here rather than reading it across.
   (no type information) still holds. `.golangci.yml` leaves off `varnamelen`, which measures
   distance from declaration.
 - **Why.** Names needing comments left code unreadable (#2130); chapter 02 allowed
-  `ts *compile.Types` in short functions (#2394); `tc`, `pkg`/`pkgs` and `typ` stay as unambiguous
-  idioms (#2416, #2613).
+  `ts *compilerkit.TypeInterner` (formerly `ts *compile.Types`) in short functions (#2394); `tc`,
+  `pkg`/`pkgs` and `typ` stay as unambiguous idioms (#2416, #2613).
 - **Probe.** `grep -c varnamelen .golangci.yml` prints 0, and
   `.claude/skills/morphic-designing-code/references/design-rules.md#one-letter-names-by-kind`
   lists a change's one-letter names.

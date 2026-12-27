@@ -16,7 +16,7 @@ canary. A behaviour found that the page lacks is added there.
   no reader (#1403).
 - **Probe.** Compile the old and new spelling at every position
   (`references/lossless-and-diagnostics.md#same-construct-at-every-position`), on `main` and the
-  branch: each spelling takes one verdict across them. For `allOf`, one is a multipart body
+  branch: each spelling takes one result across them. For `allOf`, one is a multipart body
   encoding a part inside the changed shape.
 
 ## Find the readers of a node whose kind a lowering changes
@@ -31,7 +31,7 @@ canary. A behaviour found that the page lacks is added there.
   (`references/openapi-lessons.md#changed-kind-at-each-consumer`), and take
   `references/openapi-lessons.md#readers-of-a-moved-base` for a moved scalar base.
 - **Why.** A union distributed across a form body's `allOf` made it a `Union`, which the multipart
-  reader and `pass`'s `encoding` check read for properties, though no getter search named them
+  reader and `passes`'s `encoding` check read for properties, though no getter search named them
   (#1688, #1687). A mapped subtype made a `Union` failed `IsSubtype` (#1696).
 - **Probe.** List each hit and answer in the PR body.
 
@@ -67,18 +67,18 @@ canary. A behaviour found that the page lacks is added there.
 - **Rule.** For losslessness, list each source struct's fields from the library's source and grep
   for a reader of each. For a field with none, compile a minimal spec and read the IR and every
   diagnostic. A field can also be read from its YAML node rather than its accessor, so no accessor
-  reader is a candidate, not a verdict.
+  reader is a candidate, not a result.
 - **Why.** This found four drops a careful read of the diff missed (#272; #291, #292, #293).
 
 ## Call the library's non-resolver helpers where they match the standard
 `reuse-library-readings`
 
 - **Rule.** Call the library for non-resolver helpers it implements (reference parsing, URI
-  utilities) and `nodeview.View` for tree reads; production calls into the library's resolver are
+  utilities) and `yamltree.View` for tree reads; production calls into the library's resolver are
   refused (`resolutionBaseline` in `internal/archtest/resolution_test.go` is empty; `reftable` binds
   `$ref` and `$anchor`). Compare schemas by `references/openapi-lessons.md#compare-raw-nodes` and
   override misreadings by `references/openapi-lessons.md#override-a-library-misreading`. Call a
-  `yml` function `nodeview` lacks directly under its own allowlist entry
+  `yml` function `yamltree` lacks directly under its own allowlist entry
   (`.claude/skills/morphic-designing-code/references/design-rules.md#no-forwarding-layer`). Key a
   per-node map by a set when aliases reuse one node.
 - **Why.** Re-derived readings missed reach checks (#563); `View` and the resolver disagree on
@@ -92,19 +92,19 @@ canary. A behaviour found that the page lacks is added there.
 `override-a-library-misreading`
 
 - **Rule.** Where the library's reading contradicts the standard it implements, put the override in
-  one function every reader calls and respell the library's input to that answer: `Locate` in
+  one function every reader calls and respell the library's input to that result: `Locate` in
   `compilers/openapi/internal/docpath/docpath.go` and `EscapePlusForResolver` in
   `compilers/openapi/internal/refuri/refuri.go`.
 - **Why.** `references.ResolveAbsoluteReference` on `"/schemas/pet.yaml"` and
   `"https://api.example.com/v1/openapi.yaml"` returns `/schemas/pet.yaml` as a file path against
   RFC 3986 §5.2 (#1849, #1850).
-- **Probe.** Compare the library's answer with RFC 3986 §5.2 on the cases touched, then plant the
-  library's answer back: a test fails.
+- **Probe.** Compare the library's result with RFC 3986 §5.2 on the cases touched, then inject the
+  library's result back: a test fails.
 
 ## Compare two schemas by rendering their raw nodes
 `compare-raw-nodes`
 
-- **Rule.** Compare two schemas by their `annotation.RawFromNode` renderings, which read merges as
+- **Rule.** Compare two schemas by their `unmodeled.RawFromNode` renderings, which read merges as
   the parser does and sort keys, a failed one unequal to all, as far as text decides
   (`references/openapi-lessons.md#text-decides-under-one-base`), not by `Schema.IsEqual`, whose
   model misses keywords (`docs/parser-library.md#unmodeled-keywords`), or `yml.EqualNodes`. In
@@ -252,7 +252,7 @@ canary. A behaviour found that the page lacks is added there.
   that only takes a reading away, leaving what the compiler gave before the reading existed, reports
   nothing, as `docs/compilers/openapi.md#allof-disjoint-conjuncts`' undecided null does. Each is
   tested at its bound
-  (`.claude/skills/morphic-verifying-changes/references/tests-that-bite.md#boundary-cases-at-the-boundary`).
+  (`.claude/skills/morphic-verifying-changes/references/effective-tests.md#boundary-cases-at-the-boundary`).
 - **Why.** A lowering bound narrowing a guess had no rule, and "reported" did not fit a cut that
   leaves the output only less guessed (#1440).
 - **Probe.** Compile a document at the bound and one past it, read every diagnostic, and diff the IR
@@ -287,10 +287,10 @@ canary. A behaviour found that the page lacks is added there.
 - **Why.** One case failed the order oracle's reach guard, the validation oracle and
   `TestLoweringSpec_CasesAreTheCorpus` on its first run (#1106); a numeric case added rows (#1113).
 - **Probe.** `go test ./internal/harness ./compilers/openapi/...`
-  (`references/openapi-lessons.md#every-testdata-spec-meets-the-oracle`).
+  (`references/openapi-lessons.md#every-testdata-spec-passes-the-oracle`).
 
-## Every OpenAPI 3 spec under `testdata/` meets the validation oracle
-`every-testdata-spec-meets-the-oracle`
+## Every OpenAPI 3 spec under `testdata/` passes the validation oracle
+`every-testdata-spec-passes-the-oracle`
 
 - **Rule.** Any OpenAPI 3 spec under `testdata/`, not only `testdata/conformance/openapi/`, meets
   the validation oracle: its roots in `compilers/openapi/internal/canary/validation_oracle_test.go`
@@ -323,7 +323,7 @@ canary. A behaviour found that the page lacks is added there.
 - **Why.** Through load a mirror's cycle check is unreachable, so a test that feeds it a document
   never runs it (#563).
 - **Probe.** Compile `x-a: &a [*a]` and see load refuse it as `openapi/cyclic-ref`; delete the
-  mirror's check and its hand-built cycle test reddens.
+  mirror's check and its hand-built cycle test fails.
 
 ## Probe external-document reads for repeated fetches, MaxInt limits and byte changes
 `external-reader-probes`
@@ -356,7 +356,7 @@ canary. A behaviour found that the page lacks is added there.
   (`references/openapi-lessons.md#resolve-to-true-target`): a schema that writes only a `$ref` keeps
   it in its statement's `Schema.Ref`, outside its `Entries`, so a walk reading `Entries` alone stops
   at `R: {$ref: T}` and never reaches `T`. Until the schema cases write the chain (#2404), test it
-  beside its one-hop twin (`references/lossless-and-diagnostics.md#reference-chain-beside-its-twin`).
+  beside its one-hop twin (`references/lossless-and-diagnostics.md#reference-chain-with-its-twin`).
 - **Why.** The walk finding the keyword scope of an unevaluated keyword read `Entries` alone, so
   `allOf: [$ref: R]`, with `R` only a `$ref` to a schema writing `if`, lowered closed while its
   one-hop twin was kept (#2372).

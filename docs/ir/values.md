@@ -75,7 +75,7 @@ model's table. A variant whose model requires a member an object lacks, and comp
 the flattening leaves unflattened, is refused without that model opened, as opening it would refuse
 it. Every judgment of one type against one node of a value is counted, and so is each pattern the
 checker compiles for the first time, and `Check` stops at its `limit` argument, unknown. The checker
-lives in `ir` rather than `irfacts` so compilers and `pass` ask it without an `irfacts` dependency
+lives in `ir` rather than `irfacts` so compilers and `passes` ask it without an `irfacts` dependency
 (as [models](./models.md#the-flattening) notes for `FlattenedProperties`).
 
 The same three answers say whether a primitive kind admits a value (`ir.CheckPrimitiveValue`, the
@@ -94,7 +94,7 @@ Two facts are in the terms of the source format the IR was compiled from, which 
 of: an `Encoding` naming a format, and an `Unmodeled` entry kept under `unimplemented`, a keyword with
 no field. The checker asks the source format's checker (`ir.FormatChecker`), which the
 format's compiler supplies, to judge a value against each, and counts its valid and invalid answers as facts
-read. A checker given none, as `pass` builds its own, answers unknown wherever it would have asked:
+read. A checker given none, as `passes` builds its own, answers unknown wherever it would have asked:
 such a fact is then unread, so it never makes a valid answer, and a value only it would refuse is not
 refused.
 
@@ -151,7 +151,7 @@ grammar (a fixed-width integer's range, whole numbers for an integer, a date's, 
 `uuid`'s), the bounds of the type, of the alias scalars it reaches and of the position,
 `MultipleOf`, `UniqueItems` and a `Pattern` the reader reads ([patterns](#patterns)) among them, an
 enum's bounds over a member it lists, a union by its variants, a `Model` by its composition, a
-list's elements and an object's members. These readings stay `pass`'s own, the reader's being
+list's elements and an object's members. These readings stay `passes`'s own, the reader's being
 another and which is not yet settled: a value of another kind than bytes or a string is refused at a
 `bytes` type, a string there is not measured, a number no `Decimal` holds, which `irverify` reports,
 is not judged, and a symbol at a string type is judged as the text it holds. The reader asks no
@@ -234,7 +234,7 @@ unjudged at such a position wherever it could be that value written out, as woul
 form, a decision of its own (#2311).
 
 On a non-flags `Enum`, listed members are values its own bounds hold too (on a `Flags` enum,
-`Constraints` binds the combined bitmask rather than individual bit constants, so `pass` does not
+`Constraints` binds the combined bitmask rather than individual bit constants, so `passes` does not
 judge individual `Flags` members, [enums](./enums.md#bounds)). `passes.Validate` reports a non-flags
 `Enum` whose `Constraints` refuse listed members, `pass/enum-value-out-of-bounds`, a warning at
 the enum naming up to five refused members (summarizing any remainder) with each bound refusing
@@ -242,9 +242,9 @@ each, as the value admission reader judges the member against the enum: a member
 outside the subset the reader reads may refuse is not named, as it answers unknown
 ([patterns](#patterns)). A closed enum whose bounds refuse every member admits no value, one defect
 of the position, which the compiler that wrote it reports (the OpenAPI compiler's
-`openapi/unsatisfiable-schema`), so `pass` draws nothing of it ([enums](./enums.md#bounds)). An open
+`openapi/unsatisfiable-schema`), so `passes` draws nothing of it ([enums](./enums.md#bounds)). An open
 enum whose bounds refuse every listed member still admits unlisted values satisfying `Constraints`,
-so `pass` still warns with `pass/enum-value-out-of-bounds`. Neither draws
+so `passes` still warns with `pass/enum-value-out-of-bounds`. Neither draws
 `pass/enum-value-out-of-bounds` where the enum's bounds admit no value of its kind at all, which
 draws `pass/unsatisfiable-bounds` alone, the bounds being the cause
 ([constraints](./constraints.md#constraints)).

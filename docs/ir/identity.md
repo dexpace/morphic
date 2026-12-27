@@ -229,7 +229,7 @@ empty namespace and none carrying the separator (`ir/id-spaces-unknown-kind`,
 a namespace no ID uses is not an error here; a compiler's own test holds its vocabulary to what its
 corpus uses, in both directions. In this repository a lint rule also holds a compiler to building a
 namespace only from a literal, which is where a path gets glued on, or through the framework's
-qualifier for another document (`compile.Space.Qualified`). Every class of ID has a kind prefix, a
+qualifier for another document (`compilerkit.Space.Qualified`). Every class of ID has a kind prefix, a
 channel's `channel` and a message's `message` among them, so every ID is held to its shape and to
 the declaration.
 
@@ -246,7 +246,7 @@ token-keyed; and every field of an `EntityRef` but the one of its entity's class
 those are is one table in `ir`, read by both checkers through `ir.EmptyReferences`.
 
 An empty reference anywhere else is `ir/empty-<noun>-ref`, from `irverify` and, as an error, from
-`passes.Validate` alike, and a `pass` check that reads a required ID leaves an empty one to that
+`passes.Validate` alike, and a `passes` check that reads a required ID leaves an empty one to that
 report, so the defect draws one code (#575). Two empties are outside it, each reported by
 `irverify` alone: an entity's own empty `ID`, which is `ir/empty-<noun>-id`, and an empty
 `TypeRef.Target`, which is `ir/type-ref-no-target` ([type-graph](./type-graph.md#type-references)).

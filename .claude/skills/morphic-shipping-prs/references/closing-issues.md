@@ -76,7 +76,7 @@ Which issues a pull request closes, and how to show each is finished before a re
   (#1210, #1435).
 - **Probe.** The report gives each closing issue's `updatedAt` as last read, none newer, then
   `references/closing-issues.md#closing-issue-changes-after-its-commit` and
-  `references/closing-issues.md#closing-issue-met-at-its-site`.
+  `references/closing-issues.md#closing-issue-verified-at-its-site`.
 
 ## Meet each comment and body edit a closing issue drew after its settling commit
 `closing-issue-changes-after-its-commit`
@@ -85,8 +85,8 @@ Which issues a pull request closes, and how to show each is finished before a re
   whole, names it: each comment from `issues/<N>/comments?per_page=100&page=<n>` with a later
   `updated_at`, and the body wherever the issue's `updated_at` is later, diffed against a fetch made
   since the commit, else read whole, as `updated_at` holds the latest change alone. Meet each at a
-  named site, as `references/closing-issues.md#closing-issue-met-at-its-site` asks, or carry it to
-  an open issue the body names, and fetch again before reporting it closed.
+  named site, as `references/closing-issues.md#closing-issue-verified-at-its-site` asks, or carry it
+  to an open issue the body names, and fetch again before reporting it closed.
 - **Why.** On #2543, comments on #2438, #2513 and #2564 after their settling commits went unmet;
   a one-line `git log --grep` missed #2517, #2536 and #2537, named on wrapped lines; and #2570's
   comment was edited mid-round (#2584).
@@ -108,7 +108,7 @@ Which issues a pull request closes, and how to show each is finished before a re
   each item and hit is matched to an open issue or the body's answer.
 
 ## Hold a closing issue's title and Direction to the head
-`closing-issue-met-at-its-site`
+`closing-issue-verified-at-its-site`
 
 - **Rule.** Before a report says a PR closes an issue, read its title against the site it names on
   the head, where a defect it states must now be false, shown by its reproduction where it gives

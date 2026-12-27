@@ -41,7 +41,7 @@ ones.
 - **Rule.** Before recommending one design among several, list every consumer the design reaches
   against every mechanism it touches, read the document each cell names, search closed issues for a
   recorded decision on each mechanism, and read `docs/prior-art.md` and
-  `docs/reference-learnings.md` for a verdict on the idea. A cell left unread is named beside the
+  `docs/reference-learnings.md` for a result on the idea. A cell left unread is named beside the
   recommendation.
 - **Why.** A recommendation for the emitter foundation, made on a third of `docs/emitters`, changed
   once every consumer was read: one of its claims was false, one of its pieces broke a design rule,
@@ -83,8 +83,8 @@ ones.
   changed or overturned decisions inside their own builds (#1918, #2098).
 - **Probe.** Each departure from the design names its report and the decision recorded for it.
 
-## Word a decision that orders, selects or ranks so that it admits one result
-`order-or-choice-admits-one-result`
+## Word a decision that orders, selects or ranks so that it yields one result
+`order-or-choice-yields-one-result`
 
 - **Rule.** A decision that orders, selects or ranks is stated as a function a builder can compute:
   a total key with its tie-break. Its acceptance is an input with more than one candidate whose
@@ -103,7 +103,7 @@ ones.
   and states every count as a cap, never a floor. A returned "Breaking: none" or "not checked" is a
   claim the design's author probes before relying on it.
 - **Why.** A test author's task contradicted the design it restated, a verifier asked for "at least
-  sixty" plants made 343 and filled a 49 GB build cache, and two builds of #1940 returned Breaking
+  sixty" mutants made 343 and filled a 49 GB build cache, and two builds of #1940 returned Breaking
   sections a later pass had to correct (#1918, #1940).
 - **Probe.** Each number in the task reads as a maximum, and each section it builds from is cited,
   not copied.
@@ -171,24 +171,24 @@ ones.
 - **Probe.** Each slice's commits, `git log --first-parent --format='%h %s' <base>..<head>`, have a
   review report naming them.
 
-## Plan each slice's `apiRoots` entries, and land a generic export with its first caller
+## Plan each slice's `uncalledLibraryRoots` entries, and land a generic export with its first caller
 `slice-plan-roots-and-generic-exports`
 
-- **Rule.** A plan built in slices names, per slice, the `apiRoots` entries of `internal/archtest`
-  it adds for an export whose caller lands later and those it drops when that caller lands, as
-  `TestReachability_OnlyTestsReachNoFunction` refuses an entry a binary reaches. Each generic
-  export lands in the slice of its first caller that is not generic: rooting one panics the
-  analysis (#2624). Its commits follow
+- **Rule.** A plan built in slices names, per slice, the `uncalledLibraryRoots` entries of
+  `internal/archtest` it adds for an export whose caller lands later and those it drops when that
+  caller lands, as `TestReachability_OnlyTestsReachNoFunction` refuses an entry a binary reaches.
+  Each generic export lands in the slice of its first caller that is not generic: rooting one panics
+  the analysis (#2624). Its commits follow
   `.claude/skills/morphic-shipping-prs/references/commit-and-push-checks.md#split-into-tested-commits`.
 - **Why.** #2138's first draft put the generic `options.Decode` a slice ahead of
-  `plan.DecodePolicy`, its first caller that is not generic, and left every `apiRoots` removal to
-  the last slice; a review of the draft found both (#2618).
+  `plan.DecodePolicy`, its first caller that is not generic, and left every `uncalledLibraryRoots`
+  removal to the last slice; a review of the draft found both (#2618).
 - **Probe.** `go test ./internal/archtest -run TestReachability_OnlyTestsReachNoFunction` passes on
-  each slice's head; with `DecodeLayer` of `emitters/options` added to `apiRoots` it prints
-  `panic: ForEachElement called on type containing *types.TypeParam`.
+  each slice's head; with `DecodeLayer` of `emitters/options` added to `uncalledLibraryRoots` it
+  prints `panic: ForEachElement called on type containing *types.TypeParam`.
 
-## Settle in the design what parallel parts share, and diff it at the join
-`parts-settle-what-they-share`
+## Agree in the design on what parallel parts share, and diff it at integration
+`parts-agree-on-shared-interface`
 
 - **Rule.** Where parts are built in parallel, the design names one owner for each name, diagnostic
   code, option and file two parts touch, and each join diffs the parts at those meeting points
@@ -199,12 +199,12 @@ ones.
   with an owner, and a grep of each part's added lines for the other's new codes and names prints
   only the owner's.
 
-## Take one version row for parallel parts, at the join
-`one-version-row-at-the-join`
+## Take one version row for parallel parts, at integration
+`one-version-row-at-integration`
 
 - **Rule.** Parts built in parallel toward one pull request share the one `IRVersion` after their
   base's, and the join keeps one `generations` row and one history entry saying what every part
-  changed, by `.claude/skills/morphic-changing-the-ir/references/ir-lessons.md#version-collisions`.
+  changed, by `.claude/skills/morphic-evolving-ir/references/ir-lessons.md#version-collisions`.
 - **Why.** #1937's parts each held a row for 0.68.0, which the join had to make one (#1937).
 - **Probe.** After the join, `grep -o 'version: "[0-9.]*"' ir/irversion_test.go | sort | uniq -d`
   prints only the versions repeated by design.
@@ -259,7 +259,7 @@ ones.
 
 - **Rule.** A plan of several pull requests assigns none of them an `IRVersion`: each branch takes
   the version after its base's, and the one merging second moves, by
-  `.claude/skills/morphic-changing-the-ir/references/ir-lessons.md#version-collisions`, so a change
+  `.claude/skills/morphic-evolving-ir/references/ir-lessons.md#version-collisions`, so a change
   of merge order renumbers no pull request before its own merge.
 - **Why.** Versions assigned down a merge queue were renumbered at each change of order: #1809 held
   0.47.0 when first reviewed and merged at 0.60.0, and a script was written only to resolve the

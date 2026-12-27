@@ -163,7 +163,7 @@ bound a single field holds: a floor (`Min`, `ExclusiveMin`, `MinLength`, `MinIte
 floor both stay, as the IR keeps them ([constraints](../../ir/constraints.md#constraints));
 `UniqueItems` holds where any scalar sets it. A numeric bound is compared by `ir.Decimal` and kept
 as written, the nearer's on a tie ([constraints](../refine/constraints.md)); one that does not parse
-is passed over, as `pass`'s are, since `irverify` reports it, and the nearest is kept only where
+is passed over, as `passes`'s are, since `irverify` reports it, and the nearest is kept only where
 none on the chain parses. Entry 0's `Pattern`, with its `PatternMessage`, and its `MultipleOf`,
 `Precision` and `Scale` are the nearest the chain states. Each later entry holds one further
 `Pattern` with its `PatternMessage`, or one further `MultipleOf`, `Precision` or `Scale`, and

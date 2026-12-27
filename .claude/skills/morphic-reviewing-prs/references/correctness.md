@@ -2,13 +2,13 @@
 
 The first angle, as the rest weigh only correct options: whether every input gives the result a
 consumer should get, on the head as it will merge. It loads `morphic-verifying-changes` and the
-changed files' domain skill, such as `morphic-openapi-compiler`, `morphic-changing-the-ir`, or
+changed files' domain skill, such as `morphic-lowering-openapi`, `morphic-evolving-ir`, or
 `morphic-curating-skills` for `.claude/skills`.
 
 1. Read the diff before the PR body (`references/correctness.md#code-before-claims`).
 2. For each output the change alters, state the result a consumer should get on real input, then
    compile a minimal spec on `$main` and in the worktree and read the IR and every diagnostic
-   (`.claude/skills/morphic-openapi-compiler/references/lossless-and-diagnostics.md#compile-and-read-every-finding`,
+   (`.claude/skills/morphic-lowering-openapi/references/lossless-and-diagnostics.md#compile-and-read-every-finding`,
    `.claude/skills/morphic-verifying-changes/references/differentials.md#main-control`), and the
    golden spec where it holds the construct, fetched as `CLAUDE.md`'s "Priority" section shows.
    Where they differ, take `references/correctness.md#better-than-main`. Code no compiler runs, such
@@ -25,12 +25,12 @@ changed files' domain skill, such as `morphic-openapi-compiler`, `morphic-changi
    (`references/correctness.md#query-differential`), a generated sweep
    (`references/correctness.md#reroot-generated-sweep`), a merge of `main`
    (`references/correctness.md#ported-check-grammar`,
-   `.claude/skills/morphic-shipping-prs/references/merging-main.md#merged-code-meets-a-changed-type`),
+   `.claude/skills/morphic-shipping-prs/references/merging-main.md#merged-code-matches-a-changed-type`),
    a CI or cache change
    (`references/correctness.md#simulate-ci-runs`) or a dependency update
    (`references/correctness.md#dependency-update-differential`).
 6. Where a position lowers to a node of another kind, compile it as each consumer names it
-   (`.claude/skills/morphic-openapi-compiler/references/openapi-lessons.md#changed-kind-at-each-consumer`).
+   (`.claude/skills/morphic-lowering-openapi/references/openapi-lessons.md#changed-kind-at-each-consumer`).
 
 A normative document has no output to compare: run its rules as a program
 (`references/design.md#review-design-rules`). The matrix is each altered output with its spec and
@@ -91,21 +91,20 @@ both builds' results.
 - **Why.** On #2543, a sweep holding the lint's `path_word` to `main`'s through `names_a_path`
   alone stayed green while the bare-citation check, which `path_word` also feeds, lost 60
   citations over generated spans (#2609).
-- **Probe.** Plant a divergence only a second consumer sees: the sweep reddens.
+- **Probe.** Inject a divergence only a second consumer sees: the sweep fails.
 
-## Diff the finding order where a moved report meets another
+## Diff finding order where a relocated report collides with another
 `moved-report-order`
 
-- **Rule.** Where a change moves where a report is raised, collected or deduplicated (a return up a
-  frame, another phase, a new dedupe), name each code whose order beside it the move can change,
-  generate the shapes raising both into a directory, each kind crossed with the keywords beside it
-  at each position, and sweep them:
+- **Rule.** When a change moves where a report is raised, collected or deduplicated (a return up a
+  frame, another phase, a new dedupe), name each code whose relative order can change, generate the
+  shapes raising both into a directory across kinds, adjacent keywords and positions, and sweep:
   `python3.14 .claude/skills/morphic-verifying-changes/scripts/sweep.py -b "${main:?}" <directory>`.
-  Findings are output in the order reported (`docs/cli.md`), so a moved order, which the sweep
-  lists as `ir diagnostics`, is a behaviour change the PR body states or the change fixes; no
-  sorted-multiset comparison shows it, nor a corpus whose specs never raise both.
-- **Why.** Across a refactor, 1,044 of 6,370 generated shapes reported their findings in another
-  order while every committed spec stayed byte-equal (#2356).
+  Findings are emitted in reported order (`docs/cli.md`), so a moved order (`ir diagnostics` in the
+  sweep) is a behaviour change the PR body states or fixes; sorted-multiset diffs and corpora never
+  raising both miss it.
+- **Why.** Across a refactor, 1,044 of 6,370 generated shapes reported findings in another order
+  while every committed spec stayed byte-equal (#2356).
 - **Probe.** The sweep's count of specs that differ.
 
 ## Run a query command as a differential

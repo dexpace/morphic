@@ -324,7 +324,7 @@ class LintTest(unittest.TestCase):
         write(self.root, "pass/p.go", 'package pass\n\nvar code = "pass/invalid-example-value"\n')
         write(self.root, "engine/e.go",
               'package engine\n\nconst c = "engine/unrecognized-format"\n')
-        write(self.root, "compilers/compile/c.go",
+        write(self.root, "compilers/compilerkit/c.go",
               'package compile\n\nconst c = "compile/registry-refused"\n')
         write(self.root, "compilers/openapi/d.go",
               'package openapi\n\nconst c = "openapi/cyclic-ref"\n')
@@ -377,7 +377,7 @@ class LintTest(unittest.TestCase):
         # binding heads it too; a join adds words below a code a name is bound to, and a name never
         # joined, bound to nothing or bound to more than a literal builds nothing. A name is read
         # whole, never as the tail of a longer identifier. A family is read with or without spaces
-        # around its plus signs, as pass/validate_refs.go writes one without.
+        # around its plus signs, as passes/validate_refs.go writes one without.
         write(self.root, "ir/irverify/dup.go", 'package irverify\n\nfunc code(c Class) string {\n'
               '\treturn "ir/duplicate-" + ir.RefNoun(c) + "-id"\n}\n')
         write(self.root, "ir/irverify/head.go",
@@ -395,7 +395,7 @@ class LintTest(unittest.TestCase):
               'func split(noun string) (string, string) {\n\thead := "ir/split" + noun\n'
               '\ttail := noun + "-c"\n\treturn head, tail\n}\n')
         good = ("Codes `ir/duplicate-property-id`, `ir/duplicate-enummember-id`, `ir/a-bx-c`, "
-                "`ir/a-b`,\n`openapi/validation`, `openapi/validation/validation-type-mismatch`, "
+                "`ir/a-b`,\n`openapi/validation`, `openapi/validation/type-mismatch`, "
                 "`pass/t-x-u` and `pass/bound-code`.\n")
         bad = ("Not codes: `ir/duplicate-property`, `ir/duplicate-id`, `openapi/validation/`,\n"
                "`openapi/validation/Bad`, `pass/bound-code/extra` and `pass/key-x`,\n"

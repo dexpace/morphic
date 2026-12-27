@@ -1,7 +1,7 @@
 # Design
 
 The angle that attacks the change's mechanism and pushes for a better one where one exists. It loads
-`morphic-designing-code`, and `morphic-changing-the-ir` for the IR, a pass or a design document. Its
+`morphic-designing-code`, and `morphic-evolving-ir` for the IR, a pass or a design document. Its
 criteria are `morphic-designing-code`'s, weighed only among correct options:
 
 - **Scales** with the document: each walk reads once per run
@@ -29,7 +29,7 @@ criteria are `morphic-designing-code`'s, weighed only among correct options:
 4. For a design document, also take `references/design.md#design-rule-names-its-end`,
    `references/design.md#wire-rule-through-every-library`,
    `references/design.md#toolchain-derived-names`,
-   `references/design.md#refusal-has-a-witness` and
+   `references/design.md#refusal-has-a-test-fixture` and
    `references/design.md#filesystem-rule-against-each-volume`.
 
 A finding attaches the better design's prototype and what it measured. One replacing the mechanism
@@ -57,22 +57,22 @@ the run measuring it.
 - **Rule.** With no output to compare, read each rule against every other's cases and a format
   it was not written for; run the rules as a program
   (`references/design.md#program-from-the-document`); check each premise
-  (`.claude/skills/morphic-changing-the-ir/references/ir-lessons.md#measure-the-premise`); and run
+  (`.claude/skills/morphic-evolving-ir/references/ir-lessons.md#measure-the-premise`); and run
   each sample as printed under the document's own checks.
 - **Why.** Names and citations were clean while a fallback overrode a gRPC stream's framing and a
   union of event shapes was misread, and `go vet` refused a sample that compiled (#1167, #1168).
 - **Probe.** The report gives the matrix of `references/design.md#design-review-matrix`.
 
-## Give each documented refusal a witness and test defaults, tables and examples
-`refusal-has-a-witness`
+## Give each documented refusal a test fixture and test defaults, tables and examples
+`refusal-has-a-test-fixture`
 
 - **Rule.** For each refusal a normative document states, (a) write an input that triggers it alone
   past every earlier guard, which the 100% coverage gate needs; and (b) run every built-in default,
   table entry and example the document gives through the refusal's exact predicate.
 - **Why.** On #2267 (review head `a22080caa`), a refusal for a suffix that "folds empty" had no
-  witness among 1,112,064 scalars, and `LeadingWord` defaults (`type`, `field`, `call`, `value`)
+  fixture among 1,112,064 scalars, and `LeadingWord` defaults (`type`, `field`, `call`, `value`)
   failed `Start` (#2273).
-- **Probe.** List each refusal's witness input and every built-in default's predicate verdict in
+- **Probe.** List each refusal's fixture input and every built-in default's predicate result in
   the report.
 
 ## Cross filesystem rules against volume semantics and host APIs
@@ -94,7 +94,7 @@ the run measuring it.
   author's program, and read each fact `ir` or `ir/irfacts` derives (a flattening, exposed
   properties, an alias read) through its exported function, from a scratch module whose `go.mod`
   replaces this repository's module with the tree under review. Run both programs over compiled
-  specs, a plant showing each reacts, and read each item they disagree on against the document.
+  specs, a synthetic defect showing each reacts, and read each item they disagree on against the document.
 - **Why.** Rerunning the author's program reproduced its count, and one written from the document
   did not (#1356). A flattening written by hand took a member's first declaration and counted 2,039
   enveloped bodies leaving `result` optional or nullable, where `ir.FlattenedProperties` gives
@@ -105,7 +105,7 @@ the run measuring it.
 `design-review-matrix`
 
 - **Rule.** Cross each rule's inputs
-  (`.claude/skills/morphic-changing-the-ir/references/designing-emitters.md#design-rule-over-its-document`)
+  (`.claude/skills/morphic-evolving-ir/references/designing-emitters.md#design-rule-over-its-document`)
   with its consumers: each target's codec and type-table requirements, output units, every
   artifact the plan feeds (the SDK and those `docs/emitters/docs-and-mock.md` names), lifecycles
   and directions, later documents and other formats. Every cell gets a result and its run, or why it

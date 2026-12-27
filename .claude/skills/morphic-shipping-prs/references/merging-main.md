@@ -9,15 +9,15 @@ merge says nothing about it. These rules are the ways a merge loses one side.
 - **Rule.** Merge `origin/main` into the branch before a review round and before calling it ready, a
   stacked branch's base first (`references/merging-main.md#merge-the-base-first`). Then build, vet,
   lint (`references/merging-main.md#lint-the-merge`) and run the whole suite on the merge,
-  `internal/archtest`'s caps among it, and re-plant what the merge can have changed
-  (`.claude/skills/morphic-verifying-changes/references/mutation.md#verdict-outlives-unchanged-files`):
+  `internal/archtest`'s caps among it, and re-inject what the merge can have changed
+  (`.claude/skills/morphic-verifying-changes/references/mutation.md#mutation-result-outlives-unchanged-files`):
   a clean merge can fail to compile, a test or the lint, or leave a test green for a mechanism the
   merge removed.
 - **Why.** After a base PR's final round stopped handing over cached bytes, a stacked PR's dedup
   test stayed green with the dedup deleted (#565, #562); a conflict-free merge failed the doc
   comment cap `main` had adopted meanwhile (#562).
 - **Probe.** `git merge --no-commit --no-ff origin/main`, then `go build ./...`,
-  `make vet lint lint-selftest`, `go test ./...`, and the plants that rule leaves to rerun.
+  `make vet lint lint-selftest`, `go test ./...`, and the mutants that rule leaves to rerun.
 
 ## Hold a merge to the lint before a stacked branch takes it
 `lint-the-merge`
@@ -134,26 +134,26 @@ merge says nothing about it. These rules are the ways a merge loses one side.
 
 - **Rule.** When a conflict comes from a signature growing a parameter on `main`, find what the
   parameter carries and who else passes it before choosing a value; then mutate the resolution and
-  confirm a test reddens.
+  confirm a test fails.
 - **Why.** Passing `nil` for a new parameter compiled and passed the suite while it dropped a
   co-declared keyword the diagnostic still said was kept (#363).
 - **Probe.** `git grep -n '<callee>(' origin/main` for every caller and what each passes.
 
 ## Sweep what main added against a type the branch changed
-`merged-code-meets-a-changed-type`
+`merged-code-matches-a-changed-type`
 
 - **Rule.** A type change that keeps compiling draws no conflict, so code `main` added meets it only
   in the merge. After each merge, rerun on the merged tree the sweep each type change of the branch
   calls for: for a value field turned pointer, the comparison sweep of
-  `.claude/skills/morphic-changing-the-ir/references/ir-lessons.md#pointer-field-ends-value-equality`.
+  `.claude/skills/morphic-evolving-ir/references/ir-lessons.md#pointer-field-ends-value-equality`.
 - **Why.** Merging `main` into #1370 brought in #1656's `*a == *b` over hints whose `Wrapped` the
   branch had made a pointer; build, vet, archtest and the goldens passed the merge (#1677).
 - **Probe.** `git diff origin/main...HEAD -- '*.go' ':!*_test.go'` shows each type the branch changed.
 
-## Read the normative text before changing a test the merge reddens
+## Read the normative text before changing a test the merge breaks
 `norm-main-adopted`
 
-- **Rule.** When a merge reddens a test another PR added, read that PR's normative text before
+- **Rule.** When a merge fails a test another PR added, read that PR's normative text before
   touching the expectation: `main` may have adopted a rule the branch now breaks.
 - **Why.** A rule reported one defect under two codes after `main` made one code the rule for every
   string, and adding the second code to the test was the wrong fix (#549, #539).
@@ -389,7 +389,7 @@ merge says nothing about it. These rules are the ways a merge loses one side.
   net, added less removed, at each open PR's head and on their trial merge, rather than trusting a
   clean merge: methods per type under `internal/archtest`'s cap, a `SKILL.md` body, a function's
   length. Of two that each pass alone, the one leaving headroom is preferred.
-- **Why.** Two PRs each brought `lowering.Ctx` to 20 methods against a cap of 20, merged clean
-  pairwise, and held 21 together (#1191, #1227).
-- **Probe.** `git grep -hE '^func \(c \*?Context\) ' <ref> -- 'compilers/openapi/internal/schemactx/*.go' | wc -l`
+- **Why.** Two PRs each brought `schemactx.Context` (then `lowering.Ctx`) to 20 methods against a
+  cap of 20, merged clean pairwise, and held 21 together (#1191, #1227).
+- **Probe.** `git grep -hE '^func \([[:alnum:]_]+ \*?Context\) ' <ref> -- 'compilers/openapi/internal/schemactx/*.go' | wc -l`
   at each head and on the trial merge.

@@ -1,7 +1,7 @@
 # Differentials and controls
 
 A comparison is evidence only when it could have come out the other way. `scripts/sweep.py` compiles
-a corpus with two builds and prints facts, never a verdict: each side's exit codes, each spec whose
+a corpus with two builds and prints facts, never a result: each side's exit codes, each spec whose
 exit code, IR or diagnostics differ, every finding compared unless the flags after `--` set a
 per-code limit or a severity above info (#2437), and a row per spec in `results.tsv`; its `--help`
 gives its options. An `IRVersion` bump is set aside and printed once, a spec it alone changed is
@@ -21,8 +21,8 @@ says nothing. These rules decide whether the answer means anything.
 - **Why.** A batch of order probes passed on both builds because hint composition resets at property
   keys (#561). A commit's claim about `main` held for the cyclic case only (#763).
 
-## A differential also needs a planted-defect control
-`planted-control`
+## A differential also needs a synthetic-defect control
+`synthetic-defect-control`
 
 - **Rule.** Before trusting "identical to main", run a build with the fix deliberately broken. It
   must differ (for spelling or equivalence claims, take
@@ -53,10 +53,10 @@ says nothing. These rules decide whether the answer means anything.
   sets.
 - **Why.** 14 rounds of pair generators missed two defects in a fold of a fold on #1977; a nested
   generator found both on its first run (842 against 5 mismatches over 400 seeds) (#2014).
-- **Probe.** Plant a defect in the second level alone; the generator reports it.
+- **Probe.** Inject a defect in the second level alone; the generator reports it.
 
 ## Try a change to what an oracle forgives on a generator someone else wrote
-`oracle-change-meets-another-generator`
+`oracle-change-tested-on-external-generator`
 
 - **Rule.** A change to what an oracle forgives is tried on inputs from a generator its author did
   not write: a generator written beside the oracle shares the author's model of what should be
@@ -65,7 +65,7 @@ says nothing. These rules decide whether the answer means anything.
   generator found two false findings on valid documents (#2129).
 - **Probe.** Name the second generator and its findings in the report.
 
-## Hold each shape a generator leaves out to what admits the input
+## Hold each shape a generator leaves out to what accepts the input
 `generator-exclusions-are-claims`
 
 - **Rule.** Each shape a generator leaves out claims that no valid input takes it. Check that claim
@@ -85,7 +85,7 @@ says nothing. These rules decide whether the answer means anything.
 - **Why.** Sweeping 673,680 re-encodings with yaml.v3 missed a literal block scalar ending in
   raw U+2029, causing 192 false order findings at #2179's `4c3574d8` merged with `cfb36631`
   (#2279).
-- **Probe.** Plant a value the writer's library and consumer read differently (a literal block
+- **Probe.** Inject a value the writer's library and consumer read differently (a literal block
   scalar ending in raw U+2029); the check reports it.
 
 ## Run a real tool as an oracle with its writes switched off, outside every tree
@@ -102,7 +102,7 @@ says nothing. These rules decide whether the answer means anything.
 - **Probe.** In an empty directory, `echo a | sed $'s/a/b/w\tf'; ls -A` lists `f`, and
   `echo a | sed --sandbox $'s/a/b/w\tf'` exits 1: "e/r/w commands disabled in sandbox mode".
 
-## Probe the join, not only the output
+## Probe the merge point, not only the output
 `invariant-probe`
 
 - **Rule.** Where two computations of positions must agree, assert the agreement for every object
@@ -111,15 +111,15 @@ says nothing. These rules decide whether the answer means anything.
   end the binder could not place (#1016; `TestBindAll_BindsEveryRefInTheCorpus`
   is the kept probe).
 
-## Plant every field a replaced whole-value comparison read
-`structured-key-plants-every-field`
+## Mutate every field a replaced whole-value comparison read
+`structured-key-mutates-every-field`
 
 - **Rule.** A structured key built from chosen fields replacing a whole-value comparison drops
-  every field it does not name. Plant a difference in each field the replaced comparison read and
+  every field it does not name. Inject a difference in each field the replaced comparison read and
   confirm the comparison fails for each.
 - **Why.** In #2098, the sequence-order oracle keyed conflict reports on member and lost place
-  alone, passing a planted report whose severity differed between orders (#2129).
-- **Probe.** List each field the old comparison read, plant a mismatch in each alone, and watch
+  alone, passing an injected report whose severity differed between orders (#2129).
+- **Probe.** List each field the old comparison read, inject a mismatch in each alone, and watch
   the test fail.
 
 ## Use a transform differential for spelling and equivalence claims
@@ -137,7 +137,7 @@ says nothing. These rules decide whether the answer means anything.
 `three-build`
 
 - **Rule.** For a change to what is refused, run each generated document through `main`, the branch,
-  and the branch with the refusal planted off (classifying crashes by
+  and the branch with the refusal injected off (classifying crashes by
   `references/differentials.md#crash-oracle-text`). Require: a branch crash implies a `main` crash;
   a clean `main` compile implies a clean branch compile; a branch-only refusal fails in the
   no-refusal build.
@@ -158,7 +158,7 @@ says nothing. These rules decide whether the answer means anything.
   multiset keyed as `diagnosticSet` in `internal/harness/order.go` keys them: severity, code,
   pointer, whether a position is set, node, source, `WrittenBy`, `Inferred`, and each `Related`
   entry's role and provenance fields, but not the message, which may list keywords in source order
-  (`references/differentials.md#structured-key-plants-every-field`,
+  (`references/differentials.md#structured-key-mutates-every-field`,
   `references/differentials.md#cmp-diff-random`). Compare each operation's type targets too.
 - **Why.** Diagnostics append in walk order, which the permutation changes (#808). A types-only diff
   missed a reference that took a type already interned at its pointer (#591).
@@ -175,13 +175,13 @@ says nothing. These rules decide whether the answer means anything.
 - **Why.** With a slice held only on operations left unread, `morphic-harness` passed a spec whose
   two headers lower in opposite orders (#1166, #684); sorting every list of examples passed a
   schema whose `examples` array lowered reversed in one order (#1818).
-- **Probe.** Plant an order dependence in the fact and see whether the oracle reddens.
+- **Probe.** Inject an order dependence in the fact and see whether the oracle fails.
 
 ## An oracle that declines a spec asked it nothing
 `order-oracle-errors`
 
-- **Rule.** Before claiming an oracle covered a spec, read its verdict: the `declined` column of
-  the summary `morphic-harness` prints after its report, or `Result.Verdicts`. An oracle with
+- **Rule.** Before claiming an oracle covered a spec, read its result: the `declined` column of
+  the summary `morphic-harness` prints after its report, or `Result.OracleResults`. An oracle with
   nothing to compare declines, by reason, such as a refusal's round trip or a spec writing a key
   twice for the order oracle, and a panic leaves every later oracle not reached.
 - **Why.** Order-dependent specs hid behind their errors while the sweep stopped at the first one
@@ -189,12 +189,12 @@ says nothing. These rules decide whether the answer means anything.
   permute (#403).
 - **Probe.** `go run ./cmd/morphic-harness <spec>` and read the row of the oracle in question.
 
-## Charge a budget for a memoized result each walk reuses, or show the verdict order-free
+## Charge a budget for a memoized result each walk reuses, or show the result order-free
 `memo-across-charged-walks`
 
 - **Rule.** Where a walk charged to a budget reuses a result another walk memoized, the memo records
   what reading it spent and charges that to each reuse, since a reuse charging nothing lets whether
-  a walk runs out turn on which walk read first. Otherwise the change shows one verdict by
+  a walk runs out turn on which walk read first. Otherwise the change shows one result by
   `.claude/skills/morphic-reviewing-prs/references/determinism.md#two-orders-at-every-limit`, at
   the first reader's spend and one below it.
 - **Why.** The order oracle passes a charge turning on order at default budgets (#1519), and a memo
@@ -205,7 +205,7 @@ says nothing. These rules decide whether the answer means anything.
 ## Never compare cmp.Diff text across runs
 `cmp-diff-random`
 
-- **Rule.** Compare outcomes (exit codes, the verdict word of a harness line), never `cmp.Diff`
+- **Rule.** Compare outcomes (exit codes, the result word of a harness line), never `cmp.Diff`
   output, which go-cmp randomizes on purpose. go-cmp v0.7.0 (pinned in `go.mod`) seeds its choices
   from `time.Now().Unix()` at process start, so repeats within one second agree: repeat at least a
   second apart, and treat a clean repeat of difference text as no evidence.
@@ -214,7 +214,7 @@ says nothing. These rules decide whether the answer means anything.
 - **Probe.** Run #2079's `cmp.Diff` binary in a loop once a second and hash each output: hashes
   diverge across seconds while immediate repeats agree.
 
-## Re-run I/O against a server whose answers change
+## Re-run I/O against a server whose responses change
 `flaky-io`
 
 - **Rule.** When a design re-runs I/O (a retry, a second pass), probe it with a handler that fails
@@ -227,7 +227,7 @@ says nothing. These rules decide whether the answer means anything.
 `ask-the-library`
 
 - **Rule.** Test a helper documented "as the library reads it" against the library's own dispatch
-  point, row by row, and plant the nearest plausible wrong grammar.
+  point, row by row, and inject the nearest plausible wrong grammar.
 - **Why.** A hand-written index-grammar table agreed with an `Atoi`-bounded mutant (#834). Swapping
   a copy for the library call left wrong call sites alive (#835).
 
@@ -244,7 +244,7 @@ says nothing. These rules decide whether the answer means anything.
 - **Probe.** `<bin> <args> > out 2> err; echo $?` for each invocation on each build, then `diff` the
   two transcripts.
 
-## Answer an unchanged build's reruns from the IR cache
+## Serve an unchanged build's reruns from the IR cache
 `cached-control`
 
 - **Rule.** A build rerun over one spec, such as `main`'s side of repeated sweeps, takes
@@ -268,7 +268,7 @@ says nothing. These rules decide whether the answer means anything.
   setting `ZZMUT=1`, which selected a mutant, got the document an unset run had stored, and an unset
   run got the mutant's when the mutant ran first (morphic @c1d984a06). Off Linux, a run that starts
   as its binary is replaced stores under the new build (#1318).
-- **Probe.** Plant a mutant behind a variable and run it set and unset over one cache directory:
+- **Probe.** Inject a mutant behind a variable and run it set and unset over one cache directory:
   both runs print the first one's document.
 
 ## A sweep reaches only the stages its compile flags run
@@ -276,13 +276,13 @@ says nothing. These rules decide whether the answer means anything.
 
 - **Rule.** `scripts/sweep.py` runs `compile` with the flags after `--`, and a plain compile runs no
   `irverify`, so a change under `ir/irverify` sweeps with `-- --verify`, and a change to any stage a
-  flag turns on with that flag. Its planted control
-  (`references/differentials.md#planted-control`) shows the sweep reaches the change.
-- **Why.** A plant making `irverify.Verify` report one violation for every document drew no
+  flag turns on with that flag. Its injected control
+  (`references/differentials.md#synthetic-defect-control`) shows the sweep reaches the change.
+- **Why.** A inject making `irverify.Verify` report one violation for every document drew no
   difference from a sweep with no flag, and exit 2 on four specs with `-- --verify` (#1513, #1553).
-- **Probe.** The planted control's sweep, with the flag, lists a difference.
+- **Probe.** The injected control's sweep, with the flag, lists a difference.
 
-## Settle a change to no code `cmd/morphic` links with two identical builds
+## Verify a change to no code `cmd/morphic` links with two identical builds
 `identical-builds-for-no-production-change`
 
 - **Rule.** For a change altering no code `cmd/morphic` links (packages outside its graph, such as
@@ -294,7 +294,7 @@ says nothing. These rules decide whether the answer means anything.
 - **Why.** Two unpacked copies of one revision, one with a `git init`, built different binaries
   under a plain `go build` and under `-trimpath` alone, and one under both, and two reviews worked
   this out unaided (#1381, #1515, #1554).
-- **Probe.** `cmp` of the two builds exits 0, and exits 1 with a file `cmd/morphic` links planted on
+- **Probe.** `cmp` of the two builds exits 0, and exits 1 with a file `cmd/morphic` links injected on
   one side.
 
 ## A real-world corpus guards against regressions; it does not prove a fix

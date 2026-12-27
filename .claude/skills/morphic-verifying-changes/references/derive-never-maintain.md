@@ -22,13 +22,13 @@ two together both ways.
 
 - **Rule.** A hand-written list of fields, carriers, packages, kinds or keys mirroring a type
   graph, writer or the tree is derived from it (reflection, AST, the writer's own result; for pins,
-  `references/tests-that-bite.md#pin-hashes-what-is-derived`) or held to it by a test failing both
+  `references/effective-tests.md#pin-hashes-what-is-derived`) or held to it by a test failing both
   ways. A completeness test reads declarations, a test claiming "the only X" enumerates every X, and
   a parse discovering targets cross-checks an independent count.
 - **Why.** A hand-written reference-field list drifted behind the IR, and an announcement predicate
   restated a writer's construct list without parameters, so new members went unchecked with the
   suite green (#119, #382).
-- **Probe.** Add a member to the source without touching the list and confirm a test reddens; remove
+- **Probe.** Add a member to the source without touching the list and confirm a test fails; remove
   one from the list and confirm the same.
 
 ## Derive inventories in docs from the tree
@@ -56,7 +56,7 @@ two together both ways.
   deliverer's predicate stays
   (`.claude/skills/morphic-reviewing-prs/references/testing.md#guard-no-input-observes`).
 - **Why.** A lone `/` read as a token by one walk and as the root by another, and `irverify`
-  accepted strings the encoder refuses (#362, #508). `irverify` and `pass` each kept a copy of the
+  accepted strings the encoder refuses (#362, #508). `irverify` and `passes` each kept a copy of the
   reference visitor, in step by hand (#1133).
 - **Probe.** Run both over empty, lone-separator, missing-leading-separator and length-bound inputs
   and diff; feed the writer's refused inputs to the checker.

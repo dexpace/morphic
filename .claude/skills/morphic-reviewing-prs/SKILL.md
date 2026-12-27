@@ -21,10 +21,10 @@ cell holding a run or reason. Decide nothing on assumption
 | `references/fidelity.md` | each touched construct, at every position and spelling, for loss | the domain skill |
 | `references/determinism.md` | each result, in both orders, at every limit, on every run | `morphic-verifying-changes` |
 | `references/robustness.md` | each limit, foreign call and read, with hostile input | `morphic-designing-code`, `morphic-measuring-performance` |
-| `references/contract.md` | the IR, codes, CLI and Go API consumers read | `morphic-changing-the-ir`, `morphic-shipping-prs` |
-| `references/design.md` | the mechanism, against the simplest correct one that scales and extends | `morphic-designing-code`, `morphic-changing-the-ir` |
+| `references/contract.md` | the IR, codes, CLI and Go API consumers read | `morphic-evolving-ir`, `morphic-shipping-prs` |
+| `references/design.md` | the mechanism, against the simplest correct one that scales and extends | `morphic-designing-code`, `morphic-evolving-ir` |
 | `references/reuse.md` | each addition, against what the tree or a maintained library could own | `morphic-designing-code` |
-| `references/testing.md` | each changed function by input class, each test by planted defect | `morphic-verifying-changes` |
+| `references/testing.md` | each changed function by input class, each test by synthetic defect | `morphic-verifying-changes` |
 | `references/performance.md` | new work's growth and cost against `main` | `morphic-measuring-performance` |
 | `references/developer-experience.md` | names, placement, comments, messages | `morphic-checking-style` |
 | `references/consistency.md` | each construct and name, against the codebase's own | `morphic-checking-style`, `morphic-designing-code` |
@@ -43,7 +43,7 @@ saying why.
    (`references/rounds.md#first-round-finds-everything`), then what moved
    (`references/later-rounds.md#later-rounds-read-what-moved`,
    `references/later-rounds.md#nit-round-checks-its-fixes`).
-4. **Posted reviews**: after round one's angles (`references/rounds.md#read-standing-reviews`).
+4. **Posted reviews**: after round one's angles (`references/rounds.md#read-existing-reviews`).
 5. **Fixes** (its own PR, or asked): design each first (`references/rounds.md#design-the-fix-first`)
    and review it before it leaves (`references/rounds.md#review-own-fixes`).
 6. **Report**: appended and checked before hand-off

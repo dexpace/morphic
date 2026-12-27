@@ -49,13 +49,13 @@ finding breaks.
 - **Rule.** For each declaration crossing a package boundary, list what the old package's
   unexported fields and functions made impossible for code now sharing its package: each comment
   the move deletes or rewrites saying "only through", "private", "unexported" or "cannot" names
-  one. Plant a write bypassing each; one no test refuses gets a test, or a type keeping it by
+  one. Inject a write bypassing each; one no test refuses gets a test, or a type keeping it by
   construction.
 - **Why.** #1650 moved `KeptOnce` into the package of its one writer, deleting a comment saying a
   lowering writes it only through `Once`; a write skipping it, and a fresh read set per operation,
-  passed every test until a review planted past the defects the PR listed (#1651).
+  passed every test until a review injected past the defects the PR listed (#1651).
 - **Probe.** `: "${main:?}" && git diff "${main:?}"...HEAD | grep -nE '^-[[:space:]]*//.*(only through|private|unexported|cannot)'`
-  lists the deleted comments, each read beside its plant.
+  lists the deleted comments, each read beside its mutant.
 
 ## Moved prose leans on what stayed behind
 `moved-prose`

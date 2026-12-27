@@ -1,6 +1,6 @@
 # Tests that pin a cost
 
-A cost test reddens when the cost moves, in every build the gate runs, and for the reason its name
+A cost test fails when the cost moves, in every build the gate runs, and for the reason its name
 gives. A clock does none of that reliably; a counter does.
 
 ## Count the work; never time it in a test
@@ -18,18 +18,18 @@ gives. A clock does none of that reliably; a counter does.
   lookups, and uncharged loops took seconds while recording no work (#563); allocations grew
   linearly while time grew with the square (#1006).
 - **Probe.** `TestBind_CountsWorkLinearInTheDocument` counts steps this way: a quadratic walk
-  planted in `(*binder).settle` reddens it charged, and leaves it green uncharged.
+  injected in `(*binder).settle` fails it charged, and leaves it green uncharged.
 
 ## Pass a scaling test a count of the work, never a memo's length
 `count-reads-not-memo-entries`
 
-- **Rule.** Pass `costtest.AssertMarginalGrowth` a counter the work increments at each evaluation,
+- **Rule.** Pass `costtest.AssertLinearScaling` a counter the work increments at each evaluation,
   read or hop, never the `len` of a memo map: a memo holds one entry per key however often each
   key is read, so its length stays linear while the reads behind it grow with the square.
-- **Why.** On #2354, a planted quadratic loop in a tag reading, and a hop cache switched off, each
+- **Why.** On #2354, an injected quadratic loop in a tag reading, and a hop cache switched off, each
   left green both scaling tests passing a memo map's length (#2492).
-- **Probe.** Plant a loop reading every earlier key before each insert, and pass the test both
-  figures at n, 2n and 4n: the memo's length passes, and the read counter reddens.
+- **Probe.** Inject a loop reading every earlier key before each insert, and pass the test both
+  figures at n, 2n and 4n: the memo's length passes, and the read counter fails.
 
 ## Assert the marginal growth, on one path
 `marginal-growth-on-one-path`
@@ -37,14 +37,14 @@ gives. A clock does none of that reliably; a counter does.
 - **Rule.** Measure at n, 2n and 4n and assert `A(4n)-A(2n) <= 2.5*(A(2n)-A(n))` through
   `costtest.AssertLinearScaling` (`internal/costtest`): fixed cost cancels, linear growth gives 2
   and quadratic 4. Require the same diagnostics at each size,
-  since a refused size runs other code, and pick sizes at which every planted defect still
+  since a refused size runs other code, and pick sizes at which every synthetic defect still
   finishes and the cost expected leaves a margin under the bar
   (`references/cost-tests.md#n-log-n-reads-near-the-bar`). A bound on one part of a run takes
   `references/cost-tests.md#bound-a-part-by-itself`.
 - **Why.** A ratio of totals let a quadratic term hide behind fixed cost at small n, bounds pinned
   to one toolchain's measurement failed on the next, and an oversized row made a mutant run take
   minutes (#999).
-- **Probe.** Plant a quadratic term and time the mutant run; it reddens within seconds.
+- **Probe.** Inject a quadratic term and time the mutant run; it fails within seconds.
 
 ## Size an n log n cost's marginal growth away from the bar
 `n-log-n-reads-near-the-bar`
@@ -54,7 +54,7 @@ gives. A clock does none of that reliably; a counter does.
   (`references/cost-tests.md#smooth-step-growth`) keep a margin under 2.5. The bar admits n log n
   from n = 4, so it holds linearity against quadratic growth alone: against n log n, count the step
   itself or set a bar under its ratio at a larger n.
-- **Why.** At sizes picked so planted defects finish fast, an n log n cost reads 2.5 at n = 4 and
+- **Why.** At sizes picked so synthetic defects finish fast, an n log n cost reads 2.5 at n = 4 and
   fails at n = 2 (#2358).
 - **Probe.** `python3.14 -c 'import math; A=lambda n:n*math.log2(n); print([round((A(4*n)-A(2*n))/(A(2*n)-A(n)),3) for n in (2,8,64)])'`
   prints `[2.667, 2.4, 2.25]`.
@@ -65,10 +65,10 @@ gives. A clock does none of that reliably; a counter does.
 - **Rule.** Maps and slices grow in steps, so bytes measured at a few sizes can read as
   superlinear when one step falls between them. When a cost cut makes a scaling test fail, measure
   ratios at many sizes on `main` and on the branch first; if the branch is linear, average each
-  size over sizes spread across one doubling, as `costAround` in `pass` does, and keep the bar.
+  size over sizes spread across one doubling, as `costAround` in `passes` does, and keep the bar.
 - **Why.** Cutting the smooth mass of path strings exposed the step growth beneath it, and a linear
   cost failed its ratio test (#1125).
-- **Probe.** Plant a quadratic, such as a walk per question, and see the averaged test redden.
+- **Probe.** Inject a quadratic, such as a walk per question, and see the averaged test fail.
 
 ## Run allocation and byte-count tests in every build that runs them, taking the fewest
 `count-in-the-gates-build`
@@ -113,7 +113,7 @@ gives. A clock does none of that reliably; a counter does.
 - **Why.** Removing a "do not verify again" shortcut changed no result and would have doubled
   `--verify`'s cost (#1119); `leastOf`'s early stop is held through the reader it takes as a
   parameter, by `TestLeastOf_StopsAtOther` (#1435).
-- **Probe.** Remove the shortcut; the count assertion reddens.
+- **Probe.** Remove the shortcut; the count assertion fails.
 
 ## Pin a cost the code gives no budget or seam to count
 `cost-without-a-budget-or-seam`
@@ -128,7 +128,7 @@ gives. A clock does none of that reliably; a counter does.
   (`references/finding-cost.md#attribute-by-statement-counts`), the gap no test holds stated as
   `.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#limitation-stated-where-it-lives`
   places it.
-- **Why.** The budget package is internal to the OpenAPI compiler, so `ir`, `pass`, `irverify` and
+- **Why.** The budget package is internal to the OpenAPI compiler, so `ir`, `passes`, `irverify` and
   `engine` cannot count through it, and `passes/validate_scaling_test.go` measures allocations,
   which a read-only walk does not move (#2359).
 - **Probe.** A file under `ir/` importing `compilers/openapi/internal/budget` fails `go build ./ir`
@@ -138,13 +138,13 @@ gives. A clock does none of that reliably; a counter does.
 `counting-seam-crosses-imports`
 
 - **Rule.** Each function value a package hands to one that does not import it, as a counter held
-  through `lowering.ReadOncePerRun` is, adds one to that pair's `unimportedCallBaseline` count in
+  through `schemactx.Memoize` is, adds one to that pair's `unimportedCallBaseline` count in
   `internal/archtest`, so such a seam lands with the table's edit, argued under
   `.claude/skills/morphic-designing-code/references/design-rules.md#function-crosses-for-a-reason`.
   Prefer an alternative needing no baseline edit where one serves: a counter the package owning the
   work tracks itself, or a seam set by a package the caller imports.
-- **Why.** Planting a `lowering.ReadOncePerRun` counter beside `memberSetOf` added two closures
-  from `lowering` into `schema` (27 against a baseline of 26 at `f0eead952`, #2467).
+- **Why.** Injecting a `schemactx.Memoize` counter alongside `memberSetOf` added two closures
+  from `schemactx` into `schema` (27 against a baseline of 26 at `f0eead952`, #2467).
 - **Probe.** `go test ./internal/archtest -run '^TestCallShape_HeldToTheBaseline$'`.
 
 ## Bound a part's cost by a constant or by its own growth, never by a share of the whole
@@ -161,19 +161,19 @@ gives. A clock does none of that reliably; a counter does.
 - **Probe.** Cut the whole run's cost, such as by skipping a phase the bounded part never reaches:
   the test stays green.
 
-## Measure visitor allocations on real walks and on first meetings
+## Measure visitor allocations on real walks and on first visits
 `allocs-miss-a-free-render`
 
 - **Rule.** `testing.AllocsPerRun` sees neither a render the compiler turns into a no-copy map
   lookup nor one of the zero `ir.WalkPath`, which renders "" without allocating. Measure visitors
   through `irtest.AllocatingVisits`, which walks each as it would walk alone with the walk's own
   path, and assert the exact allocating paths. It measures only a visit's repeat, so hold a first
-  meeting with a test that doubles the document. Check `go build -gcflags=-m` before trusting a
+  visit with a test that doubles the document. Check `go build -gcflags=-m` before trusting a
   count.
 - **Why.** Eager-render mutants survived a test indexing a map with the rendered path (#1125) and
-  visit tests on the zero path (#1133); a path kept on each first meeting survived every visit test
+  visit tests on the zero path (#1133); a path kept on each first visit survived every visit test
   (#1147).
-- **Probe.** Plant an eager render, and a path kept on a first meeting; each test reddens.
+- **Probe.** Inject an eager render, and a path kept on a first visit; each test fails.
 
 ## Remove a process-wide confound from the measured window
 `process-counter-window`
@@ -235,7 +235,7 @@ gives. A clock does none of that reliably; a counter does.
 - **Rule.** A benchmark times, and a cost test counts, only the function under test, with inputs
   built outside the measured region; pin the code path when input size is near a path-selecting
   threshold, and measure the quantity the defect changes (walk steps, not allocations); confirm it
-  reddens on the reverted code.
+  fails on the reverted code.
 - **Why.** An allocation-ratio guard could not see a read-only quadratic walk, a timing test
   measured the parser instead of the walk, and a benchmark crossed the sniff size cap and timed the
   byte scanner (#488).

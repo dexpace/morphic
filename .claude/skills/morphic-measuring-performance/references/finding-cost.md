@@ -74,10 +74,10 @@ Reading the code shows neither a quadratic loop nor an escape. These rules say w
 
 - **Rule.** A cost a change weighs, or claims absent, is measured on an input where it can occur,
   named beside the figure: a "no cost" read on an input that cannot show one is unmeasured. For a
-  fuzz bound, plant a crash only a valid document reaches, behind a clock so that both bounds meet
+  fuzz bound, inject a crash only a valid document reaches, behind a clock so that both bounds meet
   it.
 - **Why.** A minimization bound cut to 1 s was weighed against a less minimal reproducer on a crash
-  a 3-byte input reaches. Planted past a clean compile, the crash's reproducer was 91 and 92 bytes
+  a 3-byte input reaches. Injected past a clean compile, the crash's reproducer was 91 and 92 bytes
   at a 10 s bound and 313 and 3176 at 1 s (#1290, #1385, #1608).
 - **Probe.** The figure on the named input differs between bounds or builds wherever the claimed
   cost exists.
@@ -293,7 +293,7 @@ Reading the code shows neither a quadratic loop nor an escape. These rules say w
 
 - **Rule.** Clearing a non-empty map costs more the more it ever held. Clear a map reused across
   collections until one fills it past a bound, then replace it, through `scratchmap.Map`, which
-  `ir/irverify` and `pass` share, and a source test in each refusing any other `clear` and every
+  `ir/irverify` and `passes` share, and a source test in each refusing any other `clear` and every
   `delete`: the map's length check reads what the last collection left, which a collection that
   deletes can hide (#1155, #1152).
 - **Why.** Reuse with no bound passed every cost test, while one model listing a million names

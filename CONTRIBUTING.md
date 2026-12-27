@@ -312,7 +312,7 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
    responsibility it serves, as a visibility rule's joins `merge`'s `visibility.go`. A construct or
    responsibility no file holds yet starts a file named for it, however small, and a helper goes
    with what it serves, not with its caller. A rule reads a schema from its statement
-   (`compilers/openapi/internal/statement`), not from the parser library's model, and a keyword the
+   (`compilers/openapi/internal/schemaast`), not from the parser library's model, and a keyword the
    statement lacks is added to `specrules`'s rows and filled in the statement's `model.go`, the one
    file that reads the model. Two places outside it still read the model's fields: the load phase,
    which builds the bindings from it before any statement is read, and the operation walk. Wherever
@@ -322,8 +322,8 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
    may call `recover` outside its tests. The root guidance's caps apply: no function over 70 lines
    or a cognitive complexity of 20, no type under `compilers/` over 20 methods, no doc comment over
    100 words, and no lint suppression in the source. A call into a package the caller does not
-   import, through a function, an interface or a type argument handed to it, counts in
-   `unimportedCallBaseline` (`internal/archtest/callshape_test.go`): hand the caller a value instead, or,
+   import, through a function, an interface or a type argument passed to it, counts in
+   `unimportedCallBaseline` (`internal/archtest/callshape_test.go`): pass the caller a value instead, or,
    for a call of a kind the table keeps, such as an immediate callback, raise its pair's
    count. *Fails if missed:* `make lint`, a hand-written `recover` among its findings,
    `TestModelHolders_NoOtherPackageHoldsAParserSchema` for a package outside its list that holds the
@@ -335,20 +335,20 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
    A schema rule shares three readings with every other rule, and goes through each rather than
    reading for itself:
 
-   - **What a node keeps.** Record each keyword the rule keeps as a pending keep on the node's
-     `annotation.PendingKeeps`, through `schema`'s `pendingkeeps.go`. Where each is kept is decided
+   - **What a node keeps.** Record each keyword the rule keeps as a pending unmodeled entry on the node's
+     `unmodeled.PendingUnmodeled`, through `schema`'s `pendingkeeps.go`. Where each is kept is decided
      once, as the node's lowering finishes. Never write a node's `Unmodeled` yourself: a keyword two
      conjuncts keep would then be kept twice, or under the wrong conjunct's key.
      *Fails if missed:* `schema.TestEntryKeptOnce_EveryKeywordOfAGridIsKeptOnce`, for a keyword its
      grid writes. Nothing fails for a keyword the grid does not write, so add it to the grid's
      shapes.
-   - **Whether a schema admits null.** Ask `nullAnswerReadingsOf` in `schema`'s `nullanswermemo.go`, which
+   - **Whether a schema admits null.** Ask `nullAnswerReadingsOf` in `schema`'s `null_memo.go`, which
      reads each schema once a run, across its references and its `allOf`, under the
      nullable-inference policy. Never read `nullable`, or a `null` in a `type` list, yourself.
      *Fails if missed:* `TestCore_SpellingsHoldTheRecord` and
      `TestCore_EveryKeywordIsCarriedEverywhere` in `internal/harness/openapicases`, for a reading
      that differs at a case the core writes.
-   - **Which union a position lowers.** `readConjunction` in `schema`'s `unionbesidestructure.go` lists the
+   - **Which union a position lowers.** `readConjunction` in `schema`'s `union_beside_structure.go` lists the
      `oneOf`s and `anyOf`s a position and its inline `allOf` entries write, and chooses the one the
      position lowers. Never list them, or choose among them, yourself.
      *Fails if missed:* `e2e.TestUnionBesideRest_EverySpellingLowersAlike` and
@@ -472,7 +472,7 @@ needless; a verified run catches one.
    `boundedWalkCallers` of `internal/archtest/walkcallers_test.go`, whose
    `TestWalks_EveryCallerAnswersForAStop` fails on a caller the table does not list. Each function
    the pass hands `ir`'s walks, and each method a walk calls on a visitor it is handed, `Visit` and,
-   for a `CycleVisitor`, `Cycle`, is a call from `ir` into `pass`, which `unimportedCallBaseline` in
+   for a `CycleVisitor`, `Cycle`, is a call from `ir` into `passes`, which `unimportedCallBaseline` in
    `internal/archtest/callshape_test.go` counts as a traversal callback: raise each count
    `TestCallShape_HeldToTheBaseline` reports over its baseline.
    A code names the defect, as `passes/doc.go` says: `pass/<defect>` for a finding the pass owns,
@@ -548,15 +548,15 @@ A compiler lowers one source format into an IR document ([`architecture.md`](doc
    production file the rule audits imports. For a package of the OpenAPI compiler,
    `TestLayers_EveryCompilerPackageHasOne` fails for one with no row in `layers`, and
    `TestLayers_NoPackageImportsAboveItsLayer` for an import of a layer above its own.
-3. **Mint IDs and names through the framework.** Intern types through `compile.Types`, derive IDs
+3. **Mint IDs and names through the framework.** Intern types through `compilerkit.TypeInterner`, derive IDs
    and canonical names with `compilers/compilerkit`, declare in `Document.IDSpaces` every namespace an
    ID lives in, source-addressed as well as minted (`docs/ir/identity.md`), and stamp
-   `ir.IRVersion`. Once the last lowering returns, take the registry from `compile.Types.Finish` and
+   `ir.IRVersion`. Once the last lowering returns, take the registry from `compilerkit.TypeInterner.Finish` and
    report the diagnostics it returns beside it, as the OpenAPI compiler's `run` does. They carry a
-   `compile/alias-base-rewritten` error for each alias a settlement changed, itself or the node its
+   `compile/alias-base-rewritten` error for each alias a fixup changed, itself or the node its
    `Base` names, in what a reader of the alias chain takes from it, and a
    `compile/registry-refused` error for each entry the registry refused. Take
-   the `*compile.Types` as a parameter, as `run` does, so a test can drive the refusal no source
+   the `*compilerkit.TypeInterner` as a parameter, as `run` does, so a test can drive the refusal no source
    provokes. Name each source in `Document.Sources` with the format it was recognized as and
    `ir.SourceHash` of its bytes, in `SourceTable`'s order, and after them each document a reference
    read through `compilers.Options.Reader`.
