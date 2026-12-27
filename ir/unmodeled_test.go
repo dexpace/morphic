@@ -47,7 +47,7 @@ var unmodeledReasonWire = map[ir.UnmodeledReason]string{
 	ir.ReasonVendorExtension:  "vendor_extension",
 	ir.ReasonValidationOnly:   "validation_only",
 	ir.ReasonDegradedLowering: "degraded_lowering",
-	ir.ReasonNoIRHome:         "no_ir_home",
+	ir.ReasonUnimplemented:    "unimplemented",
 	ir.ReasonOutOfScope:       "out_of_scope",
 }
 

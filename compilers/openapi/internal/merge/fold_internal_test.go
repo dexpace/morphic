@@ -173,7 +173,7 @@ func TestFold_AConstraintConflictNamesTheDeclarationKeptFrom(t *testing.T) {
 		assert.Equal(t, jsontext.Pointer("/a"), (*recorded)[0].Provenance.Pointer, name)
 		assert.Contains(t, (*recorded)[0].Message, `field "p": /b and /a disagree: conflicting pattern ("^x$" and "^y$"); chose what /b says; /a is kept verbatim under Unmodeled`, name)
 		require.Len(t, (*recorded)[0].Related, 1, name)
-		assert.Equal(t, ir.Related{Role: ir.RelatedChosen, Provenance: ptrAt("/b")}, (*recorded)[0].Related[0], name)
+		assert.Equal(t, ir.Related{Role: ir.RelatedPrecedent, Provenance: ptrAt("/b")}, (*recorded)[0].Related[0], name)
 	}
 }
 
@@ -252,8 +252,8 @@ func TestFold_UnmodeledKeepsTheLastOfAKeyAndReportsAnother(t *testing.T) {
 // with nothing reported or kept.
 func TestFold_AValueSpelledTwoWaysIsOneValue(t *testing.T) {
 	t.Parallel()
-	obj := func(fs ...ir.Field) *ir.Value { return &ir.Value{Kind: ir.ValueObject, Object: fs} }
-	field := func(name, n string) ir.Field { return ir.Field{Name: name, Value: number(n)} }
+	obj := func(fs ...ir.ObjectField) *ir.Value { return &ir.Value{Kind: ir.ValueObject, Object: fs} }
+	field := func(name, n string) ir.ObjectField { return ir.ObjectField{Name: name, Value: number(n)} }
 	cases := []struct {
 		name string
 		a, b func(property *ir.Property)

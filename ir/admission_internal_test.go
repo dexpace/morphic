@@ -42,8 +42,8 @@ func TestConstraintKeyword_BindsTheKindsOfItsTable(t *testing.T) {
 	}
 	for keyword, kinds := range want {
 		for _, kind := range []ValueKind{ValueNumber, ValueInfinity, ValueNegativeInfinity, ValueNaN, ValueString, ValueSymbol,
-			ValueBytes, ValueList, ValueObject, ValueNull, ValueBool, ValueRefKind, ValueConstructor, ValueKind("unheard-of")} {
-			assert.Equal(t, slices.Contains(kinds, kind), keyword.Binds(kind), "keyword %d on %s", keyword, kind)
+			ValueBytes, ValueList, ValueObject, ValueNull, ValueBool, ValueReference, ValueConstructor, ValueKind("unheard-of")} {
+			assert.Equal(t, slices.Contains(kinds, kind), keyword.AppliesTo(kind), "keyword %d on %s", keyword, kind)
 		}
 	}
 }
@@ -62,14 +62,14 @@ func TestIntersectionAnswer_CapsAValueEachConflictingKeywordBinds(t *testing.T) 
 		name   string
 		bounds ConstraintIntersection
 		value  Value
-		want   Admission
+		want   MatchResult
 	}{
-		{"a pattern, a string", patterns, Value{Kind: ValueString}, AdmitsUnknown},
-		{"a pattern, a symbol", patterns, Value{Kind: ValueSymbol}, AdmitsUnknown},
-		{"a pattern, bytes", patterns, Value{Kind: ValueBytes}, AdmitsUnknown},
-		{"a pattern, a number", patterns, Value{Kind: ValueNumber, Number: "1"}, AdmitsYes},
-		{"a scale, a number", scales, Value{Kind: ValueNumber, Number: "1"}, AdmitsUnknown},
-		{"a scale, a symbol", scales, Value{Kind: ValueSymbol}, AdmitsYes},
+		{"a pattern, a string", patterns, Value{Kind: ValueString}, MatchUnknown},
+		{"a pattern, a symbol", patterns, Value{Kind: ValueSymbol}, MatchUnknown},
+		{"a pattern, bytes", patterns, Value{Kind: ValueBytes}, MatchUnknown},
+		{"a pattern, a number", patterns, Value{Kind: ValueNumber, Number: "1"}, MatchValid},
+		{"a scale, a number", scales, Value{Kind: ValueNumber, Number: "1"}, MatchUnknown},
+		{"a scale, a symbol", scales, Value{Kind: ValueSymbol}, MatchValid},
 	} {
 		assert.Equal(t, tc.want, intersectionAnswer(tc.bounds, &tc.value, 0, nil, nil).admission, tc.name)
 	}
@@ -104,11 +104,11 @@ func membersByScan(members []EnumMember, value *Value, depth int) admissionAnswe
 	member := refused()
 	for i := range members {
 		switch sameValueAnswer(&members[i].Value, value, depth, nil).admission {
-		case AdmitsYes:
+		case MatchValid:
 			return admitted()
-		case AdmitsUnknown:
+		case MatchUnknown:
 			member = undecided()
-		case AdmitsNo:
+		case MatchInvalid:
 		}
 	}
 	return member
@@ -136,7 +136,7 @@ func TestEnumMembers_AnswerAsEachMemberComparedInTurn(t *testing.T) {
 		{Kind: ValueNumber, Number: "1"}, {Kind: ValueNumber, Number: "1.0"}, {Kind: ValueNumber, Number: "2"},
 		{Kind: ValueNumber, Number: "1p4"}, {Kind: ValueList}, nestedList(1), nestedList(2),
 		nestedList(maxAdmitsDepth - 1), nestedList(maxAdmitsDepth + 1),
-		{Kind: ValueObject, Object: []Field{{Name: "a", Value: Value{Kind: ValueNumber, Number: "1e0"}}}},
+		{Kind: ValueObject, Object: []ObjectField{{Name: "a", Value: Value{Kind: ValueNumber, Number: "1e0"}}}},
 		{Kind: ValueList, List: []Value{{Kind: ValueBytes, Bytes: []byte("b")}}},
 		{Kind: ValueBytes, Bytes: []byte("1")}, {Kind: ValueSymbol, String: "1"}, {Kind: ValueInfinity}, {Kind: ValueNaN},
 		{Kind: ValueKind("unheard-of")},
@@ -185,7 +185,7 @@ func TestLacksOwnRequired_AnswersAsTheFlatteningRequires(t *testing.T) {
 	holding := func(names ...string) Value {
 		object := Value{Kind: ValueObject}
 		for _, name := range names {
-			object.Object = append(object.Object, Field{Name: name, Value: Value{Kind: ValueNull}})
+			object.Object = append(object.Object, ObjectField{Name: name, Value: Value{Kind: ValueNull}})
 		}
 		return object
 	}
@@ -194,13 +194,13 @@ func TestLacksOwnRequired_AnswersAsTheFlatteningRequires(t *testing.T) {
 		{ID: "type/m"},
 		{ID: "type/m", Properties: []Property{property("a", true), property("b", false)}},
 		{ID: "type/m", Properties: []Property{property("a", false), property("a", true)}},
-		{ID: "type/m", Properties: []Property{property("a", false)}, Requires: []string{"a", "z"}},
+		{ID: "type/m", Properties: []Property{property("a", false)}, RequiredProperties: []string{"a", "z"}},
 	} {
 		types := TypeRegistry{model.ID: model}
-		reader := NewValueAdmissionReader(types.Lookup, NewAliasChainIndex(types.Lookup), nil, nil)
+		reader := NewValueChecker(types.Lookup, NewAliasChainIndex(types.Lookup), nil, nil)
 		required := reader.modelFlatteningFactsOf(model.ID).required
 		for i := range objects {
-			want := requiredAnswer(required, &objectMembers{value: &objects[i]}, nil).admission == AdmitsNo
+			want := requiredAnswer(required, &objectMembers{value: &objects[i]}, nil).admission == MatchInvalid
 			assert.Equal(t, want, lacksOwnRequired(model, &objectMembers{value: &objects[i]}), "%+v over %+v", model, objects[i])
 		}
 	}
@@ -213,22 +213,22 @@ func TestPatternCache_CachesOverBudgetPatternAsScanned(t *testing.T) {
 	t.Parallel()
 	cache := NewPatternCache(100)
 	pattern := "a{1000}"
-	assert.Equal(t, AdmitsUnknown, cache.Match(pattern, "b"))
+	assert.Equal(t, MatchUnknown, cache.Match(pattern, "b"))
 	assert.Equal(t, 100, cache.BudgetLeft())
 	recorded, cached := cache.matchers[pattern]
 	require.True(t, cached, "over-budget supported pattern is cached")
 	assert.Equal(t, patternScanned, recorded.state, "cached state is patternScanned")
 	assert.Equal(t, 1006, recorded.size, "cached expanded size matches scanPattern")
-	assert.Equal(t, AdmitsUnknown, cache.Match(pattern, "b"), "repeated lookup hits scanned cache")
+	assert.Equal(t, MatchUnknown, cache.Match(pattern, "b"), "repeated lookup hits scanned cache")
 	assert.Equal(t, 100, cache.BudgetLeft())
 }
 
 // TestPatternCache_BoundsCachedMatchersAndPreAdmit pins that PatternCache.store
 // caps map growth at maxCachedMatchers while still upgrading existing entries,
-// and that PreAdmit stops at zero budget, scan budget, and maxCachedMatchers.
+// and that ReserveBudget stops at zero budget, scan budget, and maxCachedMatchers.
 func TestPatternCache_BoundsCachedMatchersAndPreAdmit(t *testing.T) {
 	t.Parallel()
-	// Zero compile budget PreAdmit is an immediate no-op with nil matchers map.
+	// Zero compile budget ReserveBudget is an immediate no-op with nil matchers map.
 	zeroCache := NewPatternCache(0)
 	bigInputs := make([]string, 5000)
 	filler := make([]byte, 4090)
@@ -239,21 +239,21 @@ func TestPatternCache_BoundsCachedMatchersAndPreAdmit(t *testing.T) {
 	for i := range bigInputs {
 		bigInputs[i] = string(rune('a'+i%26)) + string(rune('a'+(i/26)%26)) + string(rune('a'+(i/676)%26)) + suffix
 	}
-	zeroCache.PreAdmit(bigInputs)
-	assert.Nil(t, zeroCache.matchers, "zero-budget PreAdmit allocates no matchers map")
+	zeroCache.ReserveBudget(bigInputs)
+	assert.Nil(t, zeroCache.matchers, "zero-budget ReserveBudget allocates no matchers map")
 
-	// Default budget PreAdmit over 5000 x ~4KB patterns stops once scan budget
+	// Default budget ReserveBudget over 5000 x ~4KB patterns stops once scan budget
 	// or compile budget runs out, keeping map size strictly bounded.
 	defaultCache := NewPatternCache(DefaultPatternCompileBudget)
-	defaultCache.PreAdmit(bigInputs)
-	assert.LessOrEqual(t, len(defaultCache.matchers), 65, "PreAdmit caps scanned 4KB entries by budget")
-	assert.Zero(t, defaultCache.BudgetLeft(), "PreAdmit closes remaining budget when stopping early")
+	defaultCache.ReserveBudget(bigInputs)
+	assert.LessOrEqual(t, len(defaultCache.matchers), 65, "ReserveBudget caps scanned 4KB entries by budget")
+	assert.Zero(t, defaultCache.BudgetLeft(), "ReserveBudget closes remaining budget when stopping early")
 
 	// Exact compile-budget exhaustion mid-loop stops cleanly.
 	exactCache := NewPatternCache(4)
-	exactCache.PreAdmit([]string{"^a", "^b", "^c"})
+	exactCache.ReserveBudget([]string{"^a", "^b", "^c"})
 	assert.Zero(t, exactCache.BudgetLeft())
-	assert.Len(t, exactCache.matchers, 2, "PreAdmit stops once compile budget reaches zero")
+	assert.Len(t, exactCache.matchers, 2, "ReserveBudget stops once compile budget reaches zero")
 
 	// Distinct short patterns past maxCachedMatchers stop at the cache cap,
 	// while an already-reserved entry can still upgrade to patternCompiled.
@@ -262,10 +262,10 @@ func TestPatternCache_BoundsCachedMatchersAndPreAdmit(t *testing.T) {
 		shortInputs[i] = string([]byte{'^', byte('a' + i%26), byte('a' + (i/26)%26), byte('a' + (i/676)%26)})
 	}
 	capCache := NewPatternCache(DefaultPatternCompileBudget)
-	capCache.PreAdmit(shortInputs)
-	assert.Len(t, capCache.matchers, maxCachedMatchers, "PreAdmit caps matchers at maxCachedMatchers")
-	assert.Zero(t, capCache.BudgetLeft(), "PreAdmit zeroes budget when hitting maxCachedMatchers")
-	assert.Equal(t, AdmitsYes, capCache.Match("^aaa", "aaa"), "reserved entry upgrades to compiled at full cache")
+	capCache.ReserveBudget(shortInputs)
+	assert.Len(t, capCache.matchers, maxCachedMatchers, "ReserveBudget caps matchers at maxCachedMatchers")
+	assert.Zero(t, capCache.BudgetLeft(), "ReserveBudget zeroes budget when hitting maxCachedMatchers")
+	assert.Equal(t, MatchValid, capCache.Match("^aaa", "aaa"), "reserved entry upgrades to compiled at full cache")
 	assert.Equal(t, patternCompiled, capCache.matchers["^aaa"].state, "existing entry updated in place at cap")
 
 	// store refuses new keys once len(matchers) >= maxCachedMatchers even with
@@ -273,13 +273,13 @@ func TestPatternCache_BoundsCachedMatchersAndPreAdmit(t *testing.T) {
 	scanCache := NewPatternCache(DefaultPatternCompileBudget)
 	for i := range maxCachedMatchers + 10 {
 		pattern := string([]byte{'^', byte('a' + i%26), byte('a' + (i/26)%26), byte('a' + (i/676)%26)})
-		assert.Equal(t, AdmitsUnknown, scanCache.Match(pattern, "\U0001f600"))
+		assert.Equal(t, MatchUnknown, scanCache.Match(pattern, "\U0001f600"))
 	}
 	assert.Len(t, scanCache.matchers, maxCachedMatchers, "store caps matchers map at maxCachedMatchers")
 }
 
 // TestValueAdmissionReader_CapsMemberDeclarationCache pins that
-// ValueAdmissionReader.memberDeclarations never grows past
+// ValueChecker.memberDeclarations never grows past
 // maxMemberDeclarationCache while continuing to judge properties accurately.
 func TestValueAdmissionReader_CapsMemberDeclarationCache(t *testing.T) {
 	t.Parallel()
@@ -297,19 +297,19 @@ func TestValueAdmissionReader_CapsMemberDeclarationCache(t *testing.T) {
 		PrimitiveTypeID(PrimitiveString): &Primitive{ID: PrimitiveTypeID(PrimitiveString), PrimitiveKind: PrimitiveString},
 		"type/m":                         &Model{ID: "type/m", Properties: properties},
 	}
-	reader := NewValueAdmissionReader(types.Lookup, NewAliasChainIndex(types.Lookup), nil, nil)
+	reader := NewValueChecker(types.Lookup, NewAliasChainIndex(types.Lookup), nil, nil)
 	for i := range propCount {
 		name := properties[i].WireName
-		admission, _, ok := reader.Admits(TypeRef{Target: "type/m"}, nil,
-			Value{Kind: ValueObject, Object: []Field{{Name: name, Value: Value{Kind: ValueString, String: "ok"}}}}, 100)
+		admission, _, ok := reader.Check(TypeRef{Target: "type/m"}, nil,
+			Value{Kind: ValueObject, Object: []ObjectField{{Name: name, Value: Value{Kind: ValueString, String: "ok"}}}}, 100)
 		require.True(t, ok)
-		require.Equal(t, AdmitsYes, admission)
+		require.Equal(t, MatchValid, admission)
 	}
 	assert.Len(t, reader.memberDeclarations, maxMemberDeclarationCache, "memberDeclarations capped at maxMemberDeclarationCache")
 	// Past cap, lookups still refuse mismatched property types accurately.
 	last := properties[propCount-1].WireName
-	admission, _, ok := reader.Admits(TypeRef{Target: "type/m"}, nil,
-		Value{Kind: ValueObject, Object: []Field{{Name: last, Value: Value{Kind: ValueNumber, Number: "1"}}}}, 100)
+	admission, _, ok := reader.Check(TypeRef{Target: "type/m"}, nil,
+		Value{Kind: ValueObject, Object: []ObjectField{{Name: last, Value: Value{Kind: ValueNumber, Number: "1"}}}}, 100)
 	require.True(t, ok)
-	assert.Equal(t, AdmitsNo, admission, "uncached property past cap still refuses invalid value")
+	assert.Equal(t, MatchInvalid, admission, "uncached property past cap still refuses invalid value")
 }

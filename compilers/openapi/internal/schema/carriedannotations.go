@@ -59,7 +59,7 @@ func annotationsOf(typeDef ir.TypeDef, held bool) []givenAnnotation {
 	var items []givenAnnotation
 	// Whether the walk stopped goes unread: one node lies far within its
 	// bounds, its values nesting no deeper than the compiler's own limit.
-	ir.WalkValues(typeDef, "", ir.VisitFunc(func(reflected reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(typeDef, "", ir.VisitFunc(func(reflected reflect.Value, at ir.WalkPath) bool {
 		owner, _, isField := at.Field()
 		if (!isField || owner != docsType) && reflected.Type() != deprecationType && reflected.Type() != examplesType {
 			return true

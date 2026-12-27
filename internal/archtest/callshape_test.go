@@ -157,11 +157,11 @@ var callShapeBaseline = map[string]map[string]int{
 		// ir.Visitor, ir.FilteredVisitor and the ForEach walks: traversal
 		// callbacks (WalkFilter is the optional-interface seam ir asks each
 		// filtered visitor for). The lookup an ir.AliasChainIndex and an
-		// ir.ValueAdmissionReader read their types through, and the
+		// ir.ValueChecker read their types through, and the
 		// ir.AliasChainStep implementations an ir.AliasChainValues is built of,
 		// operation's, merge's, convention's and pass's run memos among them:
 		// designed seams (GitHub #1478). And the fold's
-		// ir.SourceFormatAdmissions, which the reader asks what ir cannot read:
+		// ir.FormatChecker, which the reader asks what ir cannot read:
 		// an immediate callback (GitHub #2208).
 		"compilers/openapi":                     2,
 		"compilers/openapi/internal/convention": 2,
@@ -175,7 +175,7 @@ var callShapeBaseline = map[string]map[string]int{
 		"internal/harness":                      1,
 		"ir/irfacts":                            4,
 		"ir/irverify":                           3,
-		"pass":                                  20,
+		"passes":                                20,
 	},
 }
 

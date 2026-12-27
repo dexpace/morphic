@@ -849,7 +849,7 @@ func pickSummary(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, names []
 			for _, typeID := range parentsOf(n) {
 				parents = append(parents, string(typeID))
 			}
-		case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+		case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		default:
 		}
 		var kept []string
@@ -894,7 +894,7 @@ func heldConstraints(td ir.TypeDef) *ir.Constraints {
 		return n.Constraints
 	case *ir.Union:
 		return n.Constraints
-	case *ir.Primitive, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Enum, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return nil

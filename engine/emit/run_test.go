@@ -110,7 +110,7 @@ func TestRun_ReturnsEachGenerationAndThePlansFindingsFirst(t *testing.T) {
 	var log generateLog
 	configured := configuredOf(t, log.fake("b"), log.fake("a"))
 	planNote := ir.NewDiagnostic(ir.SeverityInfo, "emitters/plan/note", "planned", ir.Provenance{Source: ir.NoSource})
-	build := func(document *ir.Document, facts *irfacts.DocumentFacts, policy plan.Policy) (*plan.Plan, []ir.Diagnostic) {
+	build := func(document *ir.Document, facts *irfacts.Index, policy plan.Policy) (*plan.Plan, []ir.Diagnostic) {
 		built, diagnostics := plan.Build(document, facts, policy)
 		return built, append(diagnostics, planNote)
 	}
@@ -191,7 +191,7 @@ func TestRun_RefusesANilContext(t *testing.T) {
 func TestRun_RefusesNoPlanAndAPlanWithNoVersion(t *testing.T) {
 	t.Parallel()
 	var log generateLog
-	build := func(document *ir.Document, facts *irfacts.DocumentFacts, policy plan.Policy) (*plan.Plan, []ir.Diagnostic) {
+	build := func(document *ir.Document, facts *irfacts.Index, policy plan.Policy) (*plan.Plan, []ir.Diagnostic) {
 		built, diagnostics := plan.Build(document, facts, policy)
 		built.Version = ""
 		return built, diagnostics
@@ -201,7 +201,7 @@ func TestRun_RefusesNoPlanAndAPlanWithNoVersion(t *testing.T) {
 	assert.Empty(t, cmp.Diff(emit.Result{}, result), "(-want +got)")
 	assert.Empty(t, log.keys)
 
-	noPlan := func(*ir.Document, *irfacts.DocumentFacts, plan.Policy) (*plan.Plan, []ir.Diagnostic) { return nil, nil }
+	noPlan := func(*ir.Document, *irfacts.Index, plan.Policy) (*plan.Plan, []ir.Diagnostic) { return nil, nil }
 	result, err = emit.RunBuiltBy(t.Context(), configuredOf(t, log.fake("a")), recursiveDocument(), noPlan)
 	require.ErrorContains(t, err, "no plan was built", "no plan is refused, not a panic")
 	assert.Empty(t, cmp.Diff(emit.Result{}, result), "(-want +got)")

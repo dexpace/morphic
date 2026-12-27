@@ -133,13 +133,13 @@ func TestParameter_XMLKeptOnce(t *testing.T) {
 	doc, _ := parseFull(t, specFrom(t, specsDir, "param_xml_kept_once"))
 	q := namedItem(t, valueAtPath(operationTree(t, doc, ""), "params"), "q")
 	assert.Empty(t, cmp.Diff(map[string]string{
-		"openapi:schema/xml": `no_ir_home {"name":"s","x-tag":5} /paths/~1p/get/parameters/0/schema/xml`,
+		"openapi:schema/xml": `unimplemented {"name":"s","x-tag":5} /paths/~1p/get/parameters/0/schema/xml`,
 	}, entries(t, valueAtPath(q, "unmodeled"))))
 
 	doc, _ = parseFull(t, specFrom(t, specsDir, "param_branch_kept_once"))
 	q = namedItem(t, valueAtPath(operationTree(t, doc, "g"), "params"), "q")
 	assert.Empty(t, cmp.Diff(map[string]string{
-		"openapi:schema/xml": `no_ir_home {"name":"s","x-tag":5} /paths/~1s~1{schema_id}/get/parameters/1/schema/xml`,
+		"openapi:schema/xml": `unimplemented {"name":"s","x-tag":5} /paths/~1s~1{schema_id}/get/parameters/1/schema/xml`,
 	}, entries(t, valueAtPath(q, "unmodeled"))))
 }
 
@@ -154,7 +154,7 @@ func TestParameter_BranchKeptOnce(t *testing.T) {
 	id := namedItem(t, valueAtPath(operationTree(t, doc, "g"), "params"), "schema_id")
 	assert.Empty(t, cmp.Diff(map[string]string{
 		"openapi:schema/$ref":     `degraded_lowering "#/components/schemas/Id" /paths/~1s~1{schema_id}/get/parameters/0/schema/allOf/0`,
-		"openapi:schema/readOnly": `no_ir_home true /paths/~1s~1{schema_id}/get/parameters/0/schema/allOf/1/readOnly`,
+		"openapi:schema/readOnly": `unimplemented true /paths/~1s~1{schema_id}/get/parameters/0/schema/allOf/1/readOnly`,
 	}, entries(t, valueAtPath(id, "unmodeled"))), "(-want +got)")
 	assert.Equal(t, []string{
 		"openapi/degraded-construct info /paths/~1s~1{schema_id}/get/parameters/0/schema/allOf/0",

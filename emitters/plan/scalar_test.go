@@ -129,46 +129,46 @@ func TestBuild_IntersectsAScalarChainsConstraints(t *testing.T) {
 		near, far ir.Constraints
 		want      ir.Constraints
 	}{
-		{"a floor tighter at the scalar", ir.Constraints{Min: new(ir.BigVal("5"))},
-			ir.Constraints{Min: new(ir.BigVal("3"))}, ir.Constraints{Min: new(ir.BigVal("5"))}},
-		{"a floor tighter at the base", ir.Constraints{Min: new(ir.BigVal("3"))},
-			ir.Constraints{Min: new(ir.BigVal("5"))}, ir.Constraints{Min: new(ir.BigVal("5"))}},
-		{"an exclusive floor tighter at the scalar", ir.Constraints{ExclusiveMin: new(ir.BigVal("5"))},
-			ir.Constraints{ExclusiveMin: new(ir.BigVal("3"))}, ir.Constraints{ExclusiveMin: new(ir.BigVal("5"))}},
-		{"an exclusive floor tighter at the base", ir.Constraints{ExclusiveMin: new(ir.BigVal("3"))},
-			ir.Constraints{ExclusiveMin: new(ir.BigVal("5"))}, ir.Constraints{ExclusiveMin: new(ir.BigVal("5"))}},
-		{"a ceiling tighter at the scalar", ir.Constraints{Max: new(ir.BigVal("3"))},
-			ir.Constraints{Max: new(ir.BigVal("5"))}, ir.Constraints{Max: new(ir.BigVal("3"))}},
-		{"a ceiling tighter at the base", ir.Constraints{Max: new(ir.BigVal("5"))},
-			ir.Constraints{Max: new(ir.BigVal("3"))}, ir.Constraints{Max: new(ir.BigVal("3"))}},
-		{"an exclusive ceiling tighter at the scalar", ir.Constraints{ExclusiveMax: new(ir.BigVal("3"))},
-			ir.Constraints{ExclusiveMax: new(ir.BigVal("5"))}, ir.Constraints{ExclusiveMax: new(ir.BigVal("3"))}},
-		{"an exclusive ceiling tighter at the base", ir.Constraints{ExclusiveMax: new(ir.BigVal("5"))},
-			ir.Constraints{ExclusiveMax: new(ir.BigVal("3"))}, ir.Constraints{ExclusiveMax: new(ir.BigVal("3"))}},
-		{"an inclusive and an exclusive floor from two levels", ir.Constraints{Min: new(ir.BigVal("1"))},
-			ir.Constraints{ExclusiveMin: new(ir.BigVal("0"))},
-			ir.Constraints{Min: new(ir.BigVal("1")), ExclusiveMin: new(ir.BigVal("0"))}},
-		{"nine against ten", ir.Constraints{Min: new(ir.BigVal("9"))},
-			ir.Constraints{Min: new(ir.BigVal("10"))}, ir.Constraints{Min: new(ir.BigVal("10"))}},
-		{"two negative fractions", ir.Constraints{Min: new(ir.BigVal("-0.5"))},
-			ir.Constraints{Min: new(ir.BigVal("-0.25"))}, ir.Constraints{Min: new(ir.BigVal("-0.25"))}},
-		{"two values past a float's range", ir.Constraints{Min: new(ir.BigVal("1e1000001"))},
-			ir.Constraints{Min: new(ir.BigVal("2e1000001"))}, ir.Constraints{Min: new(ir.BigVal("2e1000001"))}},
-		{"two values a float holds as one", ir.Constraints{Max: new(ir.BigVal("0.10000000000000000000001"))},
-			ir.Constraints{Max: new(ir.BigVal("0.1"))}, ir.Constraints{Max: new(ir.BigVal("0.1"))}},
-		{"a tie written two ways", ir.Constraints{Min: new(ir.BigVal("1.0")), Max: new(ir.BigVal("2"))},
-			ir.Constraints{Min: new(ir.BigVal("1")), Max: new(ir.BigVal("2.0"))},
-			ir.Constraints{Min: new(ir.BigVal("1.0")), Max: new(ir.BigVal("2"))}},
-		{"a floor at the scalar that does not parse", ir.Constraints{Min: new(ir.BigVal("five"))},
-			ir.Constraints{Min: new(ir.BigVal("3"))}, ir.Constraints{Min: new(ir.BigVal("3"))}},
-		{"a ceiling at the scalar that does not parse", ir.Constraints{Max: new(ir.BigVal("five"))},
-			ir.Constraints{Max: new(ir.BigVal("3"))}, ir.Constraints{Max: new(ir.BigVal("3"))}},
-		{"a floor at the scalar that does not parse over a negative one", ir.Constraints{Min: new(ir.BigVal("five"))},
-			ir.Constraints{Min: new(ir.BigVal("-3"))}, ir.Constraints{Min: new(ir.BigVal("-3"))}},
-		{"a bound at the base that does not parse", ir.Constraints{Max: new(ir.BigVal("3"))},
-			ir.Constraints{Max: new(ir.BigVal("five"))}, ir.Constraints{Max: new(ir.BigVal("3"))}},
-		{"bounds at both that do not parse", ir.Constraints{Min: new(ir.BigVal("five"))},
-			ir.Constraints{Min: new(ir.BigVal("six"))}, ir.Constraints{Min: new(ir.BigVal("five"))}},
+		{"a floor tighter at the scalar", ir.Constraints{Min: new(ir.DecimalLiteral("5"))},
+			ir.Constraints{Min: new(ir.DecimalLiteral("3"))}, ir.Constraints{Min: new(ir.DecimalLiteral("5"))}},
+		{"a floor tighter at the base", ir.Constraints{Min: new(ir.DecimalLiteral("3"))},
+			ir.Constraints{Min: new(ir.DecimalLiteral("5"))}, ir.Constraints{Min: new(ir.DecimalLiteral("5"))}},
+		{"an exclusive floor tighter at the scalar", ir.Constraints{ExclusiveMin: new(ir.DecimalLiteral("5"))},
+			ir.Constraints{ExclusiveMin: new(ir.DecimalLiteral("3"))}, ir.Constraints{ExclusiveMin: new(ir.DecimalLiteral("5"))}},
+		{"an exclusive floor tighter at the base", ir.Constraints{ExclusiveMin: new(ir.DecimalLiteral("3"))},
+			ir.Constraints{ExclusiveMin: new(ir.DecimalLiteral("5"))}, ir.Constraints{ExclusiveMin: new(ir.DecimalLiteral("5"))}},
+		{"a ceiling tighter at the scalar", ir.Constraints{Max: new(ir.DecimalLiteral("3"))},
+			ir.Constraints{Max: new(ir.DecimalLiteral("5"))}, ir.Constraints{Max: new(ir.DecimalLiteral("3"))}},
+		{"a ceiling tighter at the base", ir.Constraints{Max: new(ir.DecimalLiteral("5"))},
+			ir.Constraints{Max: new(ir.DecimalLiteral("3"))}, ir.Constraints{Max: new(ir.DecimalLiteral("3"))}},
+		{"an exclusive ceiling tighter at the scalar", ir.Constraints{ExclusiveMax: new(ir.DecimalLiteral("3"))},
+			ir.Constraints{ExclusiveMax: new(ir.DecimalLiteral("5"))}, ir.Constraints{ExclusiveMax: new(ir.DecimalLiteral("3"))}},
+		{"an exclusive ceiling tighter at the base", ir.Constraints{ExclusiveMax: new(ir.DecimalLiteral("5"))},
+			ir.Constraints{ExclusiveMax: new(ir.DecimalLiteral("3"))}, ir.Constraints{ExclusiveMax: new(ir.DecimalLiteral("3"))}},
+		{"an inclusive and an exclusive floor from two levels", ir.Constraints{Min: new(ir.DecimalLiteral("1"))},
+			ir.Constraints{ExclusiveMin: new(ir.DecimalLiteral("0"))},
+			ir.Constraints{Min: new(ir.DecimalLiteral("1")), ExclusiveMin: new(ir.DecimalLiteral("0"))}},
+		{"nine against ten", ir.Constraints{Min: new(ir.DecimalLiteral("9"))},
+			ir.Constraints{Min: new(ir.DecimalLiteral("10"))}, ir.Constraints{Min: new(ir.DecimalLiteral("10"))}},
+		{"two negative fractions", ir.Constraints{Min: new(ir.DecimalLiteral("-0.5"))},
+			ir.Constraints{Min: new(ir.DecimalLiteral("-0.25"))}, ir.Constraints{Min: new(ir.DecimalLiteral("-0.25"))}},
+		{"two values past a float's range", ir.Constraints{Min: new(ir.DecimalLiteral("1e1000001"))},
+			ir.Constraints{Min: new(ir.DecimalLiteral("2e1000001"))}, ir.Constraints{Min: new(ir.DecimalLiteral("2e1000001"))}},
+		{"two values a float holds as one", ir.Constraints{Max: new(ir.DecimalLiteral("0.10000000000000000000001"))},
+			ir.Constraints{Max: new(ir.DecimalLiteral("0.1"))}, ir.Constraints{Max: new(ir.DecimalLiteral("0.1"))}},
+		{"a tie written two ways", ir.Constraints{Min: new(ir.DecimalLiteral("1.0")), Max: new(ir.DecimalLiteral("2"))},
+			ir.Constraints{Min: new(ir.DecimalLiteral("1")), Max: new(ir.DecimalLiteral("2.0"))},
+			ir.Constraints{Min: new(ir.DecimalLiteral("1.0")), Max: new(ir.DecimalLiteral("2"))}},
+		{"a floor at the scalar that does not parse", ir.Constraints{Min: new(ir.DecimalLiteral("five"))},
+			ir.Constraints{Min: new(ir.DecimalLiteral("3"))}, ir.Constraints{Min: new(ir.DecimalLiteral("3"))}},
+		{"a ceiling at the scalar that does not parse", ir.Constraints{Max: new(ir.DecimalLiteral("five"))},
+			ir.Constraints{Max: new(ir.DecimalLiteral("3"))}, ir.Constraints{Max: new(ir.DecimalLiteral("3"))}},
+		{"a floor at the scalar that does not parse over a negative one", ir.Constraints{Min: new(ir.DecimalLiteral("five"))},
+			ir.Constraints{Min: new(ir.DecimalLiteral("-3"))}, ir.Constraints{Min: new(ir.DecimalLiteral("-3"))}},
+		{"a bound at the base that does not parse", ir.Constraints{Max: new(ir.DecimalLiteral("3"))},
+			ir.Constraints{Max: new(ir.DecimalLiteral("five"))}, ir.Constraints{Max: new(ir.DecimalLiteral("3"))}},
+		{"bounds at both that do not parse", ir.Constraints{Min: new(ir.DecimalLiteral("five"))},
+			ir.Constraints{Min: new(ir.DecimalLiteral("six"))}, ir.Constraints{Min: new(ir.DecimalLiteral("five"))}},
 		{"counts tighter at the scalar", ir.Constraints{
 			MinLength: new(int64(4)), MaxLength: new(int64(8)), MinItems: new(int64(4)), MaxItems: new(int64(8)),
 			MinProperties: new(int64(4)), MaxProperties: new(int64(8)),
@@ -195,20 +195,20 @@ func TestBuild_IntersectsAScalarChainsConstraints(t *testing.T) {
 			ir.Constraints{MinItems: new(int64(1)), UniqueItems: true}},
 		{"unique items at the scalar only", ir.Constraints{UniqueItems: true}, ir.Constraints{MinItems: new(int64(1))},
 			ir.Constraints{MinItems: new(int64(1)), UniqueItems: true}},
-		{"one modulus written two ways", ir.Constraints{MultipleOf: new(ir.BigVal("2"))},
-			ir.Constraints{MultipleOf: new(ir.BigVal("2.0"))}, ir.Constraints{MultipleOf: new(ir.BigVal("2"))}},
-		{"a modulus at the scalar only", ir.Constraints{MultipleOf: new(ir.BigVal("3"))},
-			ir.Constraints{Min: new(ir.BigVal("0"))},
-			ir.Constraints{Min: new(ir.BigVal("0")), MultipleOf: new(ir.BigVal("3"))}},
-		{"a modulus at the base only", ir.Constraints{Min: new(ir.BigVal("0"))},
-			ir.Constraints{MultipleOf: new(ir.BigVal("3"))},
-			ir.Constraints{Min: new(ir.BigVal("0")), MultipleOf: new(ir.BigVal("3"))}},
-		{"a modulus at the scalar that does not parse", ir.Constraints{MultipleOf: new(ir.BigVal("two"))},
-			ir.Constraints{MultipleOf: new(ir.BigVal("3"))}, ir.Constraints{MultipleOf: new(ir.BigVal("3"))}},
-		{"a modulus at the base that does not parse", ir.Constraints{MultipleOf: new(ir.BigVal("3"))},
-			ir.Constraints{MultipleOf: new(ir.BigVal("two"))}, ir.Constraints{MultipleOf: new(ir.BigVal("3"))}},
-		{"moduli at both that do not parse", ir.Constraints{MultipleOf: new(ir.BigVal("two"))},
-			ir.Constraints{MultipleOf: new(ir.BigVal("three"))}, ir.Constraints{MultipleOf: new(ir.BigVal("two"))}},
+		{"one modulus written two ways", ir.Constraints{MultipleOf: new(ir.DecimalLiteral("2"))},
+			ir.Constraints{MultipleOf: new(ir.DecimalLiteral("2.0"))}, ir.Constraints{MultipleOf: new(ir.DecimalLiteral("2"))}},
+		{"a modulus at the scalar only", ir.Constraints{MultipleOf: new(ir.DecimalLiteral("3"))},
+			ir.Constraints{Min: new(ir.DecimalLiteral("0"))},
+			ir.Constraints{Min: new(ir.DecimalLiteral("0")), MultipleOf: new(ir.DecimalLiteral("3"))}},
+		{"a modulus at the base only", ir.Constraints{Min: new(ir.DecimalLiteral("0"))},
+			ir.Constraints{MultipleOf: new(ir.DecimalLiteral("3"))},
+			ir.Constraints{Min: new(ir.DecimalLiteral("0")), MultipleOf: new(ir.DecimalLiteral("3"))}},
+		{"a modulus at the scalar that does not parse", ir.Constraints{MultipleOf: new(ir.DecimalLiteral("two"))},
+			ir.Constraints{MultipleOf: new(ir.DecimalLiteral("3"))}, ir.Constraints{MultipleOf: new(ir.DecimalLiteral("3"))}},
+		{"a modulus at the base that does not parse", ir.Constraints{MultipleOf: new(ir.DecimalLiteral("3"))},
+			ir.Constraints{MultipleOf: new(ir.DecimalLiteral("two"))}, ir.Constraints{MultipleOf: new(ir.DecimalLiteral("3"))}},
+		{"moduli at both that do not parse", ir.Constraints{MultipleOf: new(ir.DecimalLiteral("two"))},
+			ir.Constraints{MultipleOf: new(ir.DecimalLiteral("three"))}, ir.Constraints{MultipleOf: new(ir.DecimalLiteral("two"))}},
 		{"one pattern at both", ir.Constraints{Pattern: "^a", PatternMessage: "starts with a"},
 			ir.Constraints{Pattern: "^a", PatternMessage: "begins with a"},
 			ir.Constraints{Pattern: "^a", PatternMessage: "starts with a"}},
@@ -269,7 +269,7 @@ func pointerFields(constraints *ir.Constraints) map[string]uintptr {
 // as it was, where two do.
 func TestBuild_OwnsOnlyTheConstraintsItIntersects(t *testing.T) {
 	t.Parallel()
-	stated := &ir.Constraints{MinLength: new(int64(1)), MultipleOf: new(ir.BigVal("2")), Pattern: "^a"}
+	stated := &ir.Constraints{MinLength: new(int64(1)), MultipleOf: new(ir.DecimalLiteral("2")), Pattern: "^a"}
 
 	atScalar := scalarChain(t, build(t, chainOver(stated, nil), plan.Policy{}), "type/near").Constraints
 	require.Len(t, atScalar, 1, "one scalar states one entry")
@@ -283,10 +283,10 @@ func TestBuild_OwnsOnlyTheConstraintsItIntersects(t *testing.T) {
 	var near, far ir.Constraints
 	irtest.Fill(t, &near)
 	irtest.Fill(t, &far)
-	near.Pattern, near.MultipleOf = "^near", new(ir.BigVal("2"))
-	far.Pattern, far.MultipleOf = "^far", new(ir.BigVal("3"))
+	near.Pattern, near.MultipleOf = "^near", new(ir.DecimalLiteral("2"))
+	far.Pattern, far.MultipleOf = "^far", new(ir.DecimalLiteral("3"))
 	doc := chainOver(&near, &far)
-	before := irtest.Encoded(t, doc)
+	before := irtest.MarshalJSON(t, doc)
 
 	intersected := scalarChain(t, build(t, doc, plan.Policy{}), "type/near").Constraints
 
@@ -306,10 +306,10 @@ func TestBuild_OwnsOnlyTheConstraintsItIntersects(t *testing.T) {
 			assert.NotContains(t, documents, address, "entry %d's %s points at a document field", i, name)
 		}
 	}
-	assert.Equal(t, before, irtest.Encoded(t, doc))
+	assert.Equal(t, before, irtest.MarshalJSON(t, doc))
 
-	unparsedNear := ir.Constraints{MultipleOf: new(ir.BigVal("two"))}
-	unparsedFar := ir.Constraints{MultipleOf: new(ir.BigVal("three"))}
+	unparsedNear := ir.Constraints{MultipleOf: new(ir.DecimalLiteral("two"))}
+	unparsedFar := ir.Constraints{MultipleOf: new(ir.DecimalLiteral("three"))}
 	unparsed := scalarChain(t, build(t, chainOver(&unparsedNear, &unparsedFar), plan.Policy{}), "type/near").Constraints
 	require.Len(t, unparsed, 1, "no modulus parses, so the nearest is kept alone")
 	assert.NotSame(t, unparsedNear.MultipleOf, unparsed[0].MultipleOf, "a modulus no scalar's parses is copied too")
@@ -351,14 +351,14 @@ func TestBuild_OwnsNothingACycleMeetsTwice(t *testing.T) {
 func TestBuild_HoldsEveryPatternAndModulusOfAChain(t *testing.T) {
 	t.Parallel()
 	stated := map[string]ir.Constraints{
-		"a": {Pattern: "^a", MultipleOf: new(ir.BigVal("2"))},
-		"b": {Pattern: "^b", PatternMessage: "starts with b", MultipleOf: new(ir.BigVal("2.0")), MinLength: new(int64(1))},
-		"c": {Pattern: "^a", PatternMessage: "starts with a", MultipleOf: new(ir.BigVal("4"))},
+		"a": {Pattern: "^a", MultipleOf: new(ir.DecimalLiteral("2"))},
+		"b": {Pattern: "^b", PatternMessage: "starts with b", MultipleOf: new(ir.DecimalLiteral("2.0")), MinLength: new(int64(1))},
+		"c": {Pattern: "^a", PatternMessage: "starts with a", MultipleOf: new(ir.DecimalLiteral("4"))},
 	}
 	head := func(modulus, pattern, message string) *ir.Constraints {
-		return &ir.Constraints{MinLength: new(int64(1)), MultipleOf: new(ir.BigVal(modulus)), Pattern: pattern, PatternMessage: message}
+		return &ir.Constraints{MinLength: new(int64(1)), MultipleOf: new(ir.DecimalLiteral(modulus)), Pattern: pattern, PatternMessage: message}
 	}
-	modulus := func(value string) *ir.Constraints { return &ir.Constraints{MultipleOf: new(ir.BigVal(value))} }
+	modulus := func(value string) *ir.Constraints { return &ir.Constraints{MultipleOf: new(ir.DecimalLiteral(value))} }
 	pattern := func(text, message string) *ir.Constraints {
 		return &ir.Constraints{Pattern: text, PatternMessage: message}
 	}
@@ -413,11 +413,11 @@ func TestBuild_HoldsEveryPatternAndModulusOfAChain(t *testing.T) {
 // value, by keyword, and nil for PatternMessage, which goes with its Pattern.
 func keywordValues() map[ir.ConstraintKeyword][]ir.Constraints {
 	return map[ir.ConstraintKeyword][]ir.Constraints{
-		ir.ConstraintKeywordMin:            {{Min: new(ir.BigVal("2"))}, {Min: new(ir.BigVal("3"))}},
-		ir.ConstraintKeywordExclusiveMin:   {{ExclusiveMin: new(ir.BigVal("2"))}, {ExclusiveMin: new(ir.BigVal("3"))}},
-		ir.ConstraintKeywordMax:            {{Max: new(ir.BigVal("2"))}, {Max: new(ir.BigVal("3"))}},
-		ir.ConstraintKeywordExclusiveMax:   {{ExclusiveMax: new(ir.BigVal("2"))}, {ExclusiveMax: new(ir.BigVal("3"))}},
-		ir.ConstraintKeywordMultipleOf:     {{MultipleOf: new(ir.BigVal("2"))}, {MultipleOf: new(ir.BigVal("4"))}},
+		ir.ConstraintKeywordMin:            {{Min: new(ir.DecimalLiteral("2"))}, {Min: new(ir.DecimalLiteral("3"))}},
+		ir.ConstraintKeywordExclusiveMin:   {{ExclusiveMin: new(ir.DecimalLiteral("2"))}, {ExclusiveMin: new(ir.DecimalLiteral("3"))}},
+		ir.ConstraintKeywordMax:            {{Max: new(ir.DecimalLiteral("2"))}, {Max: new(ir.DecimalLiteral("3"))}},
+		ir.ConstraintKeywordExclusiveMax:   {{ExclusiveMax: new(ir.DecimalLiteral("2"))}, {ExclusiveMax: new(ir.DecimalLiteral("3"))}},
+		ir.ConstraintKeywordMultipleOf:     {{MultipleOf: new(ir.DecimalLiteral("2"))}, {MultipleOf: new(ir.DecimalLiteral("4"))}},
 		ir.ConstraintKeywordPrecision:      {{Precision: new(int64(8))}, {Precision: new(int64(10))}},
 		ir.ConstraintKeywordScale:          {{Scale: new(int64(2))}, {Scale: new(int64(3))}},
 		ir.ConstraintKeywordMinLength:      {{MinLength: new(int64(2))}, {MinLength: new(int64(3))}},
@@ -454,8 +454,8 @@ func TestBuild_IntersectsEachKeywordAsTheIRDoes(t *testing.T) {
 			nearText, _ := near.KeywordText(keyword)
 			farText, _ := far.KeywordText(keyword)
 			want := []string{nearText, farText}
-			if !slices.Contains(intersection.DisagreeingKeywords(), keyword) && keyword != ir.ConstraintKeywordMultipleOf {
-				agreed, _ := intersection.AgreedConstraints().KeywordText(keyword)
+			if !slices.Contains(intersection.ConflictingKeywords(), keyword) && keyword != ir.ConstraintKeywordMultipleOf {
+				agreed, _ := intersection.ConsistentConstraints().KeywordText(keyword)
 				want = []string{agreed}
 			}
 
@@ -562,7 +562,7 @@ func TestBuild_OwnsOnlyTheEncodingsItMerges(t *testing.T) {
 	far.Name, far.MediaType = "far", "text/far"
 	far.WireType.Target, far.Schema.Target = "type/far-wire", "type/far-schema"
 	doc := encodedChain(&near, &far)
-	before := irtest.Encoded(t, doc)
+	before := irtest.MarshalJSON(t, doc)
 
 	merged := scalarChain(t, build(t, doc, plan.Policy{}), "type/near").Encoding
 
@@ -574,7 +574,7 @@ func TestBuild_OwnsOnlyTheEncodingsItMerges(t *testing.T) {
 		assert.NotSame(t, document.WireType, merged.WireType)
 		assert.NotSame(t, document.Schema, merged.Schema)
 	}
-	assert.Equal(t, before, irtest.Encoded(t, doc))
+	assert.Equal(t, before, irtest.MarshalJSON(t, doc))
 }
 
 // TestBuild_ReadsTwoScalarsSharingAStructAsOne plans x over y over z over a

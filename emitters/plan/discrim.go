@@ -115,7 +115,7 @@ func unionDiscrim(types ir.TypeRegistry, union *ir.Union) (*DiscrimFacts, []ir.D
 // is flattening, nil unless it holds a discriminator one locator places: its
 // routes are its Mapping and DecodeOnlyRoutes alone, as DiscriminatorValue
 // routes nothing (docs/ir/models.md#discriminator), and what it finds.
-func hierarchyDiscrim(model *ir.Model, flattening ir.Flattening) (*DiscrimFacts, []ir.Diagnostic) {
+func hierarchyDiscrim(model *ir.Model, flattening ir.FlattenedModel) (*DiscrimFacts, []ir.Diagnostic) {
 	discriminator := model.Discriminator
 	if discriminator == nil {
 		return nil, nil
@@ -187,7 +187,7 @@ func newDiscrim(discriminator *ir.Discriminator, locator DiscrimLocator) *Discri
 // wireKeyOf returns the wire name of the member of flattening one of whose
 // declarations is property, "" where none is: pass.Validate reports that
 // discriminator as pass/discriminator-unknown-property.
-func wireKeyOf(flattening ir.Flattening, property ir.PropertyID) string {
+func wireKeyOf(flattening ir.FlattenedModel, property ir.PropertyID) string {
 	for i := range flattening.Properties {
 		member := &flattening.Properties[i]
 		if member.Property.ID == property {

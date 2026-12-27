@@ -427,7 +427,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -532,7 +532,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -579,7 +579,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -606,7 +606,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -653,7 +653,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -680,7 +680,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -707,7 +707,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -734,7 +734,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -761,7 +761,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -837,7 +837,7 @@
         "hint": "https_env_example_com_v_1"
       },
       "urlTemplate": "https://{env}.example.com/v1",
-      "description": {
+      "docs": {
         "description": "Primary server"
       },
       "variables": [

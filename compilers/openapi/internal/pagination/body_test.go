@@ -59,18 +59,18 @@ func TestInferWalks_ReadsAPostThatSearches(t *testing.T) {
 	}{
 		"a page number and a page size": {
 			searchDoc("post", "", searchPage, okResult),
-			&ir.Pagination{Strategy: ir.PageStrategyPage, Inferred: true, InputCursor: inputPath("", q+"/page"),
+			&ir.Pagination{Strategy: ir.PageStrategyPage, IsInferred: true, InputCursor: inputPath("", q+"/page"),
 				InputLimit: inputPath("", q+"/per_page"), Items: propertyPath(r + "/result")}},
 		"a cursor answered by a next cursor": {
 			searchDoc("post", "", `query: {type: string}, cursor: {type: string}`,
 				`"200": {description: ok, content: {application/json: {schema: {type: object, properties: {result: `+
 					stringList+`, next_cursor: {type: string}}}}}}`),
-			&ir.Pagination{Strategy: ir.PageStrategyCursor, Inferred: true, InputCursor: inputPath("", q+"/cursor"),
+			&ir.Pagination{Strategy: ir.PageStrategyCursor, IsInferred: true, InputCursor: inputPath("", q+"/cursor"),
 				Items: propertyPath(r + "/result"), NextCursor: propertyPath(r + "/next_cursor"),
 				Stop: []ir.PageStop{ir.PageStopNoNext}}},
 		"a page number and a page size, the page a bare list": {
 			searchDoc("post", "", searchPage, `"200": {description: ok, content: {application/json: {schema: `+stringList+`}}}`),
-			&ir.Pagination{Strategy: ir.PageStrategyPage, Inferred: true, InputCursor: inputPath("", q+"/page"),
+			&ir.Pagination{Strategy: ir.PageStrategyPage, IsInferred: true, InputCursor: inputPath("", q+"/page"),
 				InputLimit: inputPath("", q+"/per_page"), Items: propertyPath()}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -233,7 +233,7 @@ paths:
 				assert.Empty(t, diags)
 				assert.Equal(t, &ir.Pagination{
 					Strategy:    ir.PageStrategyPage,
-					Inferred:    true,
+					IsInferred:  true,
 					InputCursor: inputPath(tc.param, tc.schema+"page"),
 					InputLimit:  inputPath(tc.param, tc.schema+"per_page"),
 					Items:       propertyPath(bodyProperties("things", "get") + "/items"),
@@ -283,7 +283,7 @@ paths:
 		schema := "property/openapi/paths/~1articles/get/parameters/0/schema/properties/"
 		assert.Equal(t, &ir.Pagination{
 			Strategy:    ir.PageStrategyOffset,
-			Inferred:    true,
+			IsInferred:  true,
 			InputCursor: inputPath(param, schema+"offset"),
 			InputLimit:  inputPath(param, schema+"limit"),
 			Items: propertyPath("property/openapi/paths/~1articles/get/responses/200/content/application~1vnd.api+json/" +
@@ -322,7 +322,7 @@ func TestInferWalks_ReadsAPageSizeAnObjectParameterHolds(t *testing.T) {
 					assert.Empty(t, diags)
 					assert.Equal(t, &ir.Pagination{
 						Strategy:    ir.PageStrategyCursor,
-						Inferred:    true,
+						IsInferred:  true,
 						InputCursor: inputPath("parameter/openapi/paths/~1things/get/parameters/cursor/query"),
 						InputLimit: inputPath("parameter/openapi/paths/~1things/get/parameters/"+object+"/query",
 							fmt.Sprintf("property/openapi/paths/~1things/get/parameters/%d/schema/properties/limit", tc.index)),

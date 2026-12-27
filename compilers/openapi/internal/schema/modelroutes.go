@@ -36,8 +36,8 @@ type modelDiscriminators struct {
 	stored map[ir.TypeID]*storedDiscriminator
 	// admission is the settlement's value admission reader, built lazily at
 	// the first constrained tag refusal check and reset if a model swaps to a
-	// MapT.
-	admission *ir.ValueAdmissionReader
+	// Map.
+	admission *ir.ValueChecker
 	// refusals caches whether constrained declarations of (id, property) refuse
 	// name across routeTable and subtypeTagReading settlements.
 	refusals map[refusalKey]bool
@@ -176,7 +176,7 @@ type modelRouteSettlement struct {
 }
 
 // Settle settles each held discriminator in model ID order against one index
-// of the document's facts, swapping a model it leaves a map for its MapT.
+// of the document's facts, swapping a model it leaves a map for its Map.
 func (s modelRouteSettlement) Settle(ctx context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
 	*discriminatorFactsCount(s.loweringContext)++
 	facts := irfacts.New(&ir.Document{Types: registry})
@@ -197,9 +197,9 @@ func (s modelRouteSettlement) Settle(ctx context.Context, registry ir.TypeRegist
 
 // settle keeps verbatim each route to a type neither the model nor a subtype
 // of it, or the whole discriminator where no route stays typed, and returns
-// the MapT the model becomes where that leaves it a map.
-func (stored *storedDiscriminator) settle(ctx context.Context, facts *irfacts.DocumentFacts, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) ([]ir.Diagnostic, *ir.MapT) {
-	if mapType, isMap := registry[stored.model.ID].(*ir.MapT); isMap && mapType != nil {
+// the Map the model becomes where that leaves it a map.
+func (stored *storedDiscriminator) settle(ctx context.Context, facts *irfacts.Index, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) ([]ir.Diagnostic, *ir.Map) {
+	if mapType, isMap := registry[stored.model.ID].(*ir.Map); isMap && mapType != nil {
 		return nil, nil
 	}
 	if registry[stored.model.ID] != ir.TypeDef(stored.model) || stored.model.Discriminator == nil {
@@ -218,9 +218,9 @@ func (stored *storedDiscriminator) settle(ctx context.Context, facts *irfacts.Do
 }
 
 // keepWhole moves the model's discriminator, none of whose routes stays
-// typed, to its Unmodeled, and returns the model's MapT where that leaves it a
+// typed, to its Unmodeled, and returns the model's Map where that leaves it a
 // map.
-func (stored *storedDiscriminator) keepWhole() ([]ir.Diagnostic, *ir.MapT) {
+func (stored *storedDiscriminator) keepWhole() ([]ir.Diagnostic, *ir.Map) {
 	model := stored.model
 	kept, diags := keepSchemaKeyword(stored.loweringContext, &model.Unmodeled, stored.schema, "discriminator", ir.ReasonDegradedLowering, stored.pointer)
 	if !kept {
@@ -240,7 +240,7 @@ func (stored *storedDiscriminator) keepWhole() ([]ir.Diagnostic, *ir.MapT) {
 // them.
 type routeTable struct {
 	stored       *storedDiscriminator
-	facts        *irfacts.DocumentFacts
+	facts        *irfacts.Index
 	registry     ir.TypeRegistry
 	aliases      *ir.AliasChainIndex // the index of registry's alias chains
 	disc         *ir.Discriminator
@@ -258,7 +258,7 @@ type routeTable struct {
 }
 
 // newRouteTable starts the table of stored's discriminator.
-func newRouteTable(stored *storedDiscriminator, facts *irfacts.DocumentFacts, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) *routeTable {
+func newRouteTable(stored *storedDiscriminator, facts *irfacts.Index, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) *routeTable {
 	table := &routeTable{stored: stored, facts: facts, registry: registry, aliases: aliases, disc: stored.model.Discriminator, property: stored.discriminator.PropertyName,
 		spelled: map[string]bool{}, kept: map[string]string{}, keptIDs: map[string]ir.TypeID{}, byEntry: map[ir.TypeID]bool{}, byName: map[ir.TypeID]string{}}
 	for _, entry := range stored.discriminator.Mapping {
@@ -514,13 +514,13 @@ func (s *modelDiscriminators) refusesTag(loweringContext lowering.Ctx, registry 
 // declarationRefuses reports whether constraints refuse name within
 // maxRouteTagDeclarations distinct dynamic declarations and
 // maxRouteTagJudgments value-admission judgments.
-func (s *modelDiscriminators) declarationRefuses(admission *ir.ValueAdmissionReader, constraints *tagConstraints, name string) bool {
+func (s *modelDiscriminators) declarationRefuses(admission *ir.ValueChecker, constraints *tagConstraints, name string) bool {
 	value := ir.Value{Kind: ir.ValueString, String: name}
 	left := maxRouteTagJudgments
 	if constraints.bounds != nil {
-		answer, used, ok := admission.ConstraintsAdmitWithin(constraints.bounds, value, left)
+		answer, used, ok := admission.CheckConstraintsWithin(constraints.bounds, value, left)
 		left -= used
-		if !ok || answer == ir.AdmitsNo {
+		if !ok || answer == ir.MatchInvalid {
 			return ok
 		}
 	}
@@ -534,7 +534,7 @@ func (s *modelDiscriminators) declarationRefuses(admission *ir.ValueAdmissionRea
 // walk so evaluating up to maxRouteTagDeclarations distinct declarations
 // allocates no per-call maps or slices.
 type tagCheckState struct {
-	admission    *ir.ValueAdmissionReader
+	admission    *ir.ValueChecker
 	value        ir.Value
 	left         int
 	checked      int
@@ -547,7 +547,7 @@ type tagCheckState struct {
 // dynamicRefuses walks root's canonically ordered DAG breadth-first using s's
 // reusable visit stamp and queue, checking at most maxRouteTagDeclarations
 // distinct patterns and extra declarations within left judgments.
-func (s *modelDiscriminators) dynamicRefuses(admission *ir.ValueAdmissionReader, root *tagConstraints, value ir.Value, left int) bool {
+func (s *modelDiscriminators) dynamicRefuses(admission *ir.ValueChecker, root *tagConstraints, value ir.Value, left int) bool {
 	s.tagVisitStamp++
 	stamp := s.tagVisitStamp
 	s.tagQueue = append(s.tagQueue[:0], root)
@@ -589,9 +589,9 @@ func (state *tagCheckState) checkPatterns(patterns []string) (decided, refused b
 		state.patterns[state.patternCount] = pattern
 		state.patternCount++
 		state.checked++
-		answer, used, ok := state.admission.ConstraintsAdmitWithin(&ir.Constraints{Pattern: pattern}, state.value, state.left)
+		answer, used, ok := state.admission.CheckConstraintsWithin(&ir.Constraints{Pattern: pattern}, state.value, state.left)
 		state.left -= used
-		if !ok || answer == ir.AdmitsNo {
+		if !ok || answer == ir.MatchInvalid {
 			return true, ok
 		}
 	}
@@ -614,9 +614,9 @@ func (state *tagCheckState) checkExtras(extras []*ir.Property) (decided, refused
 		state.extras[state.extraCount] = extraProperty
 		state.extraCount++
 		state.checked++
-		answer, used, ok := state.admission.Admits(extraProperty.Type, extraProperty.Constraints, state.value, state.left)
+		answer, used, ok := state.admission.Check(extraProperty.Type, extraProperty.Constraints, state.value, state.left)
 		state.left -= used
-		if !ok || answer == ir.AdmitsNo {
+		if !ok || answer == ir.MatchInvalid {
 			return true, ok
 		}
 	}
@@ -705,7 +705,7 @@ func (s *modelDiscriminators) mergeConstrainedTagProperties(registry ir.TypeRegi
 		ownPatterns, ownExtras = nil, nil
 	}
 	return &tagConstraints{
-		bounds:      bounds.AgreedConstraints(),
+		bounds:      bounds.ConsistentConstraints(),
 		ownPatterns: ownPatterns,
 		ownExtras:   ownExtras,
 		parents:     parents,
@@ -839,7 +839,7 @@ func constrainedStringTagProperty(registry ir.TypeRegistry, aliases *ir.AliasCha
 		return node.Value.Kind == ir.ValueString
 	case *ir.Union:
 		return true
-	case *ir.Scalar, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
+	case *ir.Scalar, *ir.Model, *ir.List, *ir.Map, *ir.Tuple, *ir.External, *ir.Any:
 	default:
 	}
 	return false
@@ -863,7 +863,7 @@ func unconstrainedStringOrAny(property *ir.Property) bool {
 
 // valueAdmission returns the run's shared value admission reader, building it
 // lazily against registry and aliases on first constrained tag check.
-func (s *modelDiscriminators) valueAdmission(loweringContext lowering.Ctx, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) *ir.ValueAdmissionReader {
+func (s *modelDiscriminators) valueAdmission(loweringContext lowering.Ctx, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) *ir.ValueChecker {
 	if s.admission == nil {
 		s.admission = merge.NewFoldValueAdmissionReader(registry.Lookup, aliases, patternCacheOf(loweringContext))
 	}
@@ -931,12 +931,12 @@ func (t *routeTable) recordKeptRoutes(at jsontext.Pointer) {
 }
 
 // keepRoute keeps raw, a route set aside, under key in unmodeled, as a
-// route that reaches no typed field (ir.ReasonNoIRHome).
+// route that reaches no typed field (ir.ReasonUnimplemented).
 func keepRoute(unmodeled *ir.Unmodeled, key string, raw jsontext.Value, prov ir.Provenance) {
 	if *unmodeled == nil {
 		*unmodeled = ir.Unmodeled{}
 	}
-	(*unmodeled)[key] = ir.UnmodeledEntry{Reason: ir.ReasonNoIRHome, Value: raw, Provenance: prov}
+	(*unmodeled)[key] = ir.UnmodeledEntry{Reason: ir.ReasonUnimplemented, Value: raw, Provenance: prov}
 }
 
 // entryComponentName returns the name of the entry document's component the

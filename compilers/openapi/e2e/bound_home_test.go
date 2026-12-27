@@ -339,7 +339,7 @@ func TestCompile_ABoundOfAnotherKindIsKeptOnItsHomeAndBreaksNoInvariant(t *testi
 				assert.Empty(t, boundHomes(t, doc, "maxLength"), "no node or carrier holds the other length")
 				assert.ElementsMatch(t, []string{"/components/schemas/O1/minLength"}, keptEntries(t, doc, "openapi:minLength"))
 				for _, violation := range irverify.Verify(doc) {
-					assert.NotEqual(t, "ir/bound-of-another-kind", violation.Code, "violation at %s", violation.Path)
+					assert.NotEqual(t, "ir/constraint-type-mismatch", violation.Code, "violation at %s", violation.Path)
 				}
 			})
 		})

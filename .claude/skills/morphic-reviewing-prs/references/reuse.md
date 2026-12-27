@@ -47,9 +47,9 @@ each addition with what each search returned.
 - **Why.** `references/reuse.md#mechanism-exists` named `dupl` with no way to set its threshold,
   which v2 moved from a flag into the configuration (#2495); a copy of two listing flags lacked
   the third, keeping one finding a line (#2543).
-- **Probe.** `golangci-lint run --dupl-threshold 50 ./pass/` prints `unknown flag: --dupl-threshold`.
+- **Probe.** `golangci-lint run --dupl-threshold 50 ./passes/` prints `unknown flag: --dupl-threshold`.
   At `3146099` the file at threshold 50 reports 75 `dupl` issues over
-  `./pass/... ./compilers/openapi/internal/merge/...`, 70 without `--uniq-by-line=false`, and 10
+  `./passes/... ./compilers/openapi/internal/merge/...`, 70 without `--uniq-by-line=false`, and 10
   with `--tests=false`.
 
 ## Search the harness for each addition, and a tool's own docs before judging its command

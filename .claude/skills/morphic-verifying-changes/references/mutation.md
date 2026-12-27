@@ -114,7 +114,7 @@ restored and removed, is `references/plant-worktrees.md`.
   green while the excluded set's reports the plant. A plant at a function's entry measures
   its busiest caller, and is the control, not the evidence; a helper's other callers take
   `references/mutation.md#plant-a-bypass-in-each-caller`.
-- **Why.** An increment at `pass.validate`'s entry drew 291 race reports through the engine's
+- **Why.** An increment at `passes.validate`'s entry drew 291 race reports through the engine's
   listed tests, while the same increment on branches only `pass`'s and `irverify`'s own tests take
   drew none from the listed packages and 14 from those two (#1380).
 - **Probe.** The included set's run exits 0, and the excluded set's reports the plant.
@@ -196,7 +196,7 @@ restored and removed, is `references/plant-worktrees.md`.
   passes. Re-plant in a worktree before calling such a survivor untested.
 - **Why.** Six at once took 48 to 121 s a plant on a loaded machine (#1216), and a `//nolint` line
   and a new `TypeKind` each passed through an overlay and failed on disk (#1216).
-- **Probe.** Plant `//nolint:errcheck` above `package pass` in `pass/doc.go` through an overlay:
+- **Probe.** Plant `//nolint:errcheck` above `package passeses` in `passes/doc.go` through an overlay:
   `TestSuppressions_NoDirectiveRemainsInTheSource` passes, and fails with the same line on disk.
 
 ## Read a plant's verdict and a change's coverage on disk, never through an overlay
@@ -266,7 +266,7 @@ restored and removed, is `references/plant-worktrees.md`.
 - **Why.** Two of three "untested" survivors were killed in another package, and the third was
   equivalent (#825). The rule asked for a module run per survivor where
   `go test ./internal/archtest` settled three (#1233), yet a `t.Helper()` deleted in
-  `pass/validate_payloads_test.go` passes `go test ./pass` and fails archtest. Two arms recorded
+  `passes/validate_payloads_test.go` passes `go test ./passes` and fails archtest. Two arms recorded
   equivalent by removal alone had results a row saw (#1233).
 
 ## Show a plant fires before reading its survival

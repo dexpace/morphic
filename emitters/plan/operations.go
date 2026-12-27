@@ -66,7 +66,7 @@ func operationPlans(doc *ir.Document, policy Policy) map[ir.OperationID]OpPlan {
 // plan records the plan of operation, found at place, unless one is recorded
 // at its ID already: of two operations sharing an ID the first is kept, as
 // irverify reads one (ir/duplicate-operation-id).
-func (w *operationWalk) plan(operation ir.Operation, place ir.OperationPlace) {
+func (w *operationWalk) plan(operation ir.Operation, place ir.OperationContext) {
 	if _, seen := w.plans[operation.ID]; seen {
 		return
 	}

@@ -125,7 +125,7 @@ func (r *referenceWalk) result() (lines, undeclared []string, unflattened []ir.T
 			}
 			reads[wire] = append(reads[wire], reading{id, &model.Properties[i]})
 		}
-		for _, name := range model.Requires {
+		for _, name := range model.RequiredProperties {
 			if !listed[name] {
 				listed[name] = true
 				requires = append(requires, name)
@@ -213,7 +213,7 @@ func dagRandom(seed uint64) (*ir.Document, []ir.TypeID) {
 				model.Mixins = append(model.Mixins, ir.TypeRef{Target: pick(i)})
 			}
 			if rng.IntN(3) == 0 {
-				model.Requires = []string{fmt.Sprintf("w%d", rng.IntN(4))}
+				model.RequiredProperties = []string{fmt.Sprintf("w%d", rng.IntN(4))}
 			}
 		})
 	}

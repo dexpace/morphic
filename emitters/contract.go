@@ -73,7 +73,7 @@ type EmitterInput struct {
 	Doc *ir.Document
 	// Facts is what Doc implies, indexed once and shared with the plan
 	// (docs/ir/derived-facts.md).
-	Facts *irfacts.DocumentFacts
+	Facts *irfacts.Index
 	// Plan is the language-neutral decisions every target reads
 	// (docs/emitters/plan/overview.md).
 	Plan *plan.Plan

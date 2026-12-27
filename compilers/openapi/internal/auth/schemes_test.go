@@ -269,7 +269,7 @@ components:
 			scheme, ok := doc.Auth[ids.UnresolvedAuth("ghost")]
 			require.True(t, ok, "%+v", doc.Auth)
 			assert.Equal(t, tc.want, unmodeledKeys(scheme.Unmodeled))
-			assert.Empty(t, scheme.BearerFormat+scheme.In+scheme.KeyName, "no mechanism field fills")
+			assert.Empty(t, scheme.BearerFormat+scheme.Location+scheme.KeyName, "no mechanism field fills")
 		})
 	}
 }
@@ -515,7 +515,7 @@ func TestLowerSecuritySchemes_FieldsTheTypeDoesNotDefineSurvive(t *testing.T) {
 			name: "apiKey", typ: "apiKey", defines: []string{"in", "name"},
 			check: func(t *testing.T, authScheme ir.AuthScheme) {
 				assert.Equal(t, ir.AuthKindAPIKey, authScheme.Kind)
-				assert.Equal(t, "header", authScheme.In)
+				assert.Equal(t, "header", authScheme.Location)
 				assert.Equal(t, "X-Key", authScheme.KeyName)
 			},
 		},
@@ -523,7 +523,7 @@ func TestLowerSecuritySchemes_FieldsTheTypeDoesNotDefineSurvive(t *testing.T) {
 			name: "http", typ: "http", defines: []string{"scheme", "bearerFormat"},
 			check: func(t *testing.T, authScheme ir.AuthScheme) {
 				assert.Equal(t, ir.AuthKindCustom, authScheme.Kind)
-				assert.Equal(t, "digest", authScheme.Scheme, "the RFC 7235 token its own type defines")
+				assert.Equal(t, "digest", authScheme.HTTPScheme, "the RFC 7235 token its own type defines")
 				assert.Equal(t, "JWT", authScheme.BearerFormat)
 			},
 		},
@@ -557,7 +557,7 @@ func TestLowerSecuritySchemes_FieldsTheTypeDoesNotDefineSurvive(t *testing.T) {
 			name: "an unrecognised type", typ: "bananas", defines: nil,
 			check: func(t *testing.T, authScheme ir.AuthScheme) {
 				assert.Equal(t, ir.AuthKindCustom, authScheme.Kind)
-				assert.Equal(t, "bananas", authScheme.Scheme, "the unrecognised token, not the declared scheme")
+				assert.Equal(t, "bananas", authScheme.HTTPScheme, "the unrecognised token, not the declared scheme")
 			},
 		},
 	}

@@ -149,7 +149,7 @@
                       "clientOptional": false,
                       "defaultAdded": false,
                       "visibility": {
-                        "invisibleInEveryLifecycle": false
+                        "none": false
                       },
                       "flatten": false,
                       "eventHeader": false,
@@ -605,7 +605,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -652,7 +652,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -709,7 +709,7 @@
       "wireTagged": true,
       "discriminator": {
         "propertyName": "k",
-        "inferred": false
+        "isInferred": false
       },
       "closed": true,
       "inputOnly": false
@@ -803,7 +803,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -840,9 +840,9 @@
         "source": "k",
         "canonical": "k"
       },
-      "kind": "apiKey",
+      "kind": "api_key",
       "docs": {},
-      "in": "header",
+      "location": "header",
       "keyName": "K",
       "unmodeled": {
         "openapi:x-mark": {
@@ -912,7 +912,7 @@
         "hint": "https_e_example_v"
       },
       "urlTemplate": "https://e.example/{v}",
-      "description": {},
+      "docs": {},
       "variables": [
         {
           "name": "v",

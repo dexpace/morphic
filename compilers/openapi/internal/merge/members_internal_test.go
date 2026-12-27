@@ -121,7 +121,7 @@ func TestPropertyIndex_SettlesAMemberItsEntriesDeclareApart(t *testing.T) {
 		assert.Equal(t, diag.ConflictingRedecl, diags[0].Code)
 		assert.Equal(t, tc.passedOver, diags[0].Provenance.Pointer)
 		assert.Empty(t, diags[0].Provenance.Node)
-		assert.Contains(t, diags[0].Related, ir.Related{Role: ir.RelatedDecided, Provenance: ir.Provenance{Pointer: "/M", Node: string(id)}})
+		assert.Contains(t, diags[0].Related, ir.Related{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Pointer: "/M", Node: string(id)}})
 	}
 }
 
@@ -164,9 +164,9 @@ func TestPropertyIndex_ReadsAnOwnDeclarationWhereTheWalkMetIt(t *testing.T) {
 	assert.Equal(t, ir.TypeID("type/primitive/string"), model.Properties[0].Type.Target, "the own declaration, written later")
 
 	reg := membersRegistry()
-	model, _ = settled(t, reg, func(idx *ModelPropertyDeclarations) { idx.model.Requires = []string{"p"} }, composes("type/A", "0"), composes("type/B", "1"))
+	model, _ = settled(t, reg, func(idx *ModelPropertyDeclarations) { idx.model.RequiredProperties = []string{"p"} }, composes("type/A", "0"), composes("type/B", "1"))
 	assert.True(t, model.Properties[0].Required)
-	assert.Empty(t, model.Requires)
+	assert.Empty(t, model.RequiredProperties)
 }
 
 // TestPropertyIndex_PlacesADeclarationAtTheEntryBringingIt pins where a carried
@@ -359,7 +359,7 @@ func TestPropertyIndex_KeepsTheIdentityOfTheDeclarationItHoldsAlone(t *testing.T
 		require.Len(t, diags, 1, name)
 		assert.Equal(t, jsontext.Pointer("/B/p"), diags[0].Provenance.Pointer, name)
 		assert.Empty(t, diags[0].Provenance.Node, name)
-		assert.Contains(t, diags[0].Related, ir.Related{Role: ir.RelatedDecided,
+		assert.Contains(t, diags[0].Related, ir.Related{Role: ir.RelatedAffectedNode,
 			Provenance: ir.Provenance{Pointer: "/M", Node: string(property.ID)}}, name)
 	}
 }
@@ -471,7 +471,7 @@ func TestTypeSites_NamesWhereAFieldTypesNodesAreWritten(t *testing.T) {
 	reg["type/built"] = &ir.Tuple{TypeCommon: hoisted("type/built", "/M/p"),
 		ElementTypes: []ir.TypeRef{held, {Target: "type/primitive/string"}, {Target: "type/reached"}, lacking, held}}
 	reg["type/built-list"] = &ir.List{TypeCommon: hoisted("type/built-list", "/M/p"), ElementType: held}
-	reg["type/built-map"] = &ir.MapT{TypeCommon: hoisted("type/built-map", "/M/p"), Value: held}
+	reg["type/built-map"] = &ir.Map{TypeCommon: hoisted("type/built-map", "/M/p"), Value: held}
 	reg["type/built-rest"] = &ir.Tuple{TypeCommon: hoisted("type/built-rest", "/M/p"), Rest: &held}
 	reg["type/built-model"] = &ir.Model{TypeCommon: hoisted("type/built-model", "/M/p"), Mixins: []ir.TypeRef{held}}
 	reg["type/built-items"] = &ir.List{TypeCommon: hoisted("type/built-items", "/M/p/items"), ElementType: held}

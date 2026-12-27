@@ -21,7 +21,7 @@ import (
 
 	"github.com/dexpace/morphic/internal/decls"
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 // TestReverseMappings_Permutes covers the rewrite's shapes: what it reverses,
@@ -295,7 +295,7 @@ func TestOrderInvariant_CompileFailureIsReported(t *testing.T) {
 	require.Empty(t, why)
 
 	onlyPermutedFails := func(fail func() (*ir.Document, []ir.Diagnostic, error)) {
-		swapCompile(t, func(_ context.Context, _ string, data []byte, _ []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+		swapCompile(t, func(_ context.Context, _ string, data []byte, _ []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 			if bytes.Equal(data, baseline) {
 				return &ir.Document{}, nil, nil
 			}
@@ -309,7 +309,7 @@ func TestOrderInvariant_CompileFailureIsReported(t *testing.T) {
 	got := orderInvariant(context.Background(), "spec", []byte(src), true)
 	assert.Equal(t, found(OracleOrder, "recompile permuted: boom"), got)
 
-	swapCompile(t, func(_ context.Context, _ string, data []byte, _ []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	swapCompile(t, func(_ context.Context, _ string, data []byte, _ []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		if bytes.Equal(data, baseline) {
 			return nil, nil, errors.New("baseline boom")
 		}
@@ -324,7 +324,7 @@ func TestOrderInvariant_CompileFailureIsReported(t *testing.T) {
 // oracle has no baseline to ask its question of, so it declines rather than
 // reporting the permutation.
 func TestOrderInvariant_AReencodingNoCompilerTakesIsDeclined(t *testing.T) {
-	swapCompile(t, func(context.Context, string, []byte, []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		return nil, nil, fmt.Errorf("no compiler takes it: %w", errUnrecognized)
 	})
 
@@ -363,7 +363,7 @@ func TestOrderInvariant_RefusalsCompareTheirFindings(t *testing.T) {
 			declined(OracleOrder, DeclineReencodingRefused)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			swapCompile(t, func(_ context.Context, _ string, data []byte, _ []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+			swapCompile(t, func(_ context.Context, _ string, data []byte, _ []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 				if bytes.Equal(data, baseline) {
 					return tc.asWritten, tc.writtenDiags, nil
 				}
@@ -661,7 +661,7 @@ func reorderedCollections(reversed bool, differ string) *ir.Document {
 			ID:                   "type/x/A",
 			Examples:             []ir.Example{{Name: ex0}, {Name: ex1}},
 			Properties:           []ir.Property{{ID: ir.PropertyID(p0)}, {ID: ir.PropertyID(p1)}},
-			AdditionalProperties: &ir.AdditionalProperties{Patterns: []ir.PatternProperties{{Pattern: pp0}, {Pattern: pp1}}},
+			AdditionalProperties: &ir.AdditionalProperties{Patterns: []ir.PatternProperty{{Pattern: pp0}, {Pattern: pp1}}},
 		}},
 		Servers: map[ir.ServerID]ir.Server{"server/x/a": {ID: "server/x/a",
 			Variables: []ir.ServerVariable{{Name: v0}, {Name: v1}}}},
@@ -796,7 +796,7 @@ func TestDiffOrderInvariants_ADocumentThatWillNotEncodeIsAFinding(t *testing.T) 
 func numbers(pairs ...string) ir.Value {
 	value := ir.Value{Kind: ir.ValueObject}
 	for i := 0; i+1 < len(pairs); i += 2 {
-		value.Object = append(value.Object, ir.Field{Name: pairs[i], Value: ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal(pairs[i+1])}})
+		value.Object = append(value.Object, ir.ObjectField{Name: pairs[i], Value: ir.Value{Kind: ir.ValueNumber, Number: ir.DecimalLiteral(pairs[i+1])}})
 	}
 	return value
 }
@@ -950,7 +950,7 @@ func TestOrderInvariant_LineAndColumnCaseMovesItsFinding(t *testing.T) {
 	t.Parallel()
 	positionIn := func(src []byte) ir.Position {
 		t.Helper()
-		_, diags, err := compile(t.Context(), "positioned.yaml", src, passes())
+		_, diags, err := compile(t.Context(), "positioned.yaml", src, defaultPasses())
 		require.NoError(t, err)
 		require.Len(t, diags, 1, "the fixture must draw exactly one finding")
 		return diags[0].Provenance.Position
@@ -1040,7 +1040,7 @@ func TestReencodeMappings_AStreamOfNoDocuments(t *testing.T) {
 // depends on declaration order does.
 func TestCheck_OrderDependentOutcome(t *testing.T) {
 	const src = "a: 1\nb: 2\n"
-	swapCompile(t, func(_ context.Context, _ string, data []byte, _ []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	swapCompile(t, func(_ context.Context, _ string, data []byte, _ []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		id := ir.TypeID("type/x/AsWritten")
 		if string(data) != src {
 			id = "type/x/Reversed"

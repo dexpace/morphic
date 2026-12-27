@@ -145,7 +145,7 @@ A reference is read through `TypePlan.Alias`, as every consumer reads one
 `DocRef` naming it among them, renders and links as one to its `Alias`, and its annotations fold
 onto the position holding it as `CollapseAliases` folds them, the docs reading from the IR those no
 position holds. So a 3.0 `allOf` over a sole `$ref` and the 3.1 `$ref` beside the same annotations
-render alike, as T-16 requires of every artifact. By `ir.Decorated`, 1,610 of the golden spec's
+render alike, as T-16 requires of every artifact. By `ir.UnwrapDecorator`, 1,610 of the golden spec's
 types (spec @57b5196b, morphic @ab953d45) are decorators, 645 of them models, and 758 carry the
 examples of the position they decorate.
 

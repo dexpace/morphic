@@ -436,7 +436,7 @@ func assertReadOnlyWriteOnly(t *testing.T, doc *ir.Document, diags []ir.Diagnost
 	require.True(t, ok)
 	entry, ok := decl.Unmodeled["openapi:readOnly"]
 	require.True(t, ok, "the declaration's own readOnly is kept")
-	assert.Equal(t, ir.ReasonNoIRHome, entry.Reason)
+	assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 	assert.JSONEq(t, `true`, string(entry.Value))
 
 	assertBothFlagsAreVisibleNowhere(t, model, diags)
@@ -452,7 +452,7 @@ func assertBothFlagsAreVisibleNowhere(t *testing.T, model *ir.Model, diags []ir.
 	for _, wire := range []string{"both", "bothViaRef"} {
 		property, ok := propertyByWire(model, wire)
 		require.True(t, ok)
-		assert.Equal(t, ir.Visibility{InvisibleInEveryLifecycle: true}, property.Visibility,
+		assert.Equal(t, ir.Visibility{None: true}, property.Visibility,
 			"readOnly and writeOnly both in force admit no lifecycle: %s", wire)
 		assert.Equal(t, []ir.Severity{ir.SeverityWarning},
 			diagsAt(diags, diag.DisjointVisibility, "/components/schemas/S/properties/"+wire),
@@ -469,7 +469,7 @@ func assertRecursive(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 }
 
 // assertMaps pins docs/ir/containers.md's line between the two map shapes: an
-// object whose one member fact is its catch-all is a MapT, carrying its value
+// object whose one member fact is its catch-all is a Map, carrying its value
 // type and entry bounds, and a catch-all beside anything else is a Model's
 // AdditionalProperties. An explicit `true` types the catch-all as the top type
 // in either. `unevaluatedProperties: false` closes the object once composition
@@ -477,12 +477,12 @@ func assertRecursive(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 // beside patterns alone nothing types a key they miss.
 func assertMaps(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	i64 := func(v int64) *int64 { return &v }
-	for name, want := range map[string]*ir.MapT{
+	for name, want := range map[string]*ir.Map{
 		"OpenMap":    {Value: ir.TypeRef{Target: "type/primitive/integer"}},
 		"AnyMap":     {Value: ir.TypeRef{Target: "type/primitive/any"}},
 		"BoundedMap": {Value: ir.TypeRef{Target: "type/primitive/string"}, Constraints: &ir.Constraints{MinProperties: i64(1), MaxProperties: i64(10)}},
 	} {
-		mt, ok := doc.Types[componentID(name)].(*ir.MapT)
+		mt, ok := doc.Types[componentID(name)].(*ir.Map)
 		require.True(t, ok, "%s is a map and nothing else; got %T", name, doc.Types[componentID(name)])
 		assert.Nil(t, mt.Key, "%s has string keys", name)
 		assert.Equal(t, want.Value, mt.Value, name)
@@ -500,21 +500,21 @@ func assertMaps(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	require.NotNil(t, cpm.AdditionalProperties)
 	assert.Nil(t, cpm.AdditionalProperties.Value, "a closure beside patterns admits no other key, so nothing types one")
 	assert.Len(t, cpm.AdditionalProperties.Patterns, 1)
-	assert.Equal(t, ir.AdditionalClosed, cpm.Additional)
+	assert.Equal(t, ir.AdditionalClosed, cpm.AdditionalPropertiesMode)
 	rec, ok := doc.Types[componentID("OpenRecord")].(*ir.Model)
 	require.True(t, ok)
 	require.NotNil(t, rec.AdditionalProperties, "an explicit true is a catch-all, not an unwritten keyword")
 	assert.Equal(t, &ir.TypeRef{Target: "type/primitive/any"}, rec.AdditionalProperties.Value)
 	cr, ok := doc.Types[componentID("ClosedRecord")].(*ir.Model)
 	require.True(t, ok)
-	assert.Equal(t, ir.AdditionalClosed, cr.Additional)
+	assert.Equal(t, ir.AdditionalClosed, cr.AdditionalPropertiesMode)
 	ca, ok := doc.Types[componentID("ClosedAfter")].(*ir.Model)
 	require.True(t, ok)
-	assert.Equal(t, ir.AdditionalClosedAfterComposition, ca.Additional)
+	assert.Equal(t, ir.AdditionalClosedAfterComposition, ca.AdditionalPropertiesMode)
 	assert.Empty(t, ca.Unmodeled, "the model holds the closure, so nothing keeps it")
 	cp, ok := doc.Types[componentID("ClosedAfterPatterns")].(*ir.Model)
 	require.True(t, ok)
-	assert.Equal(t, ir.AdditionalClosedAfterComposition, cp.Additional)
+	assert.Equal(t, ir.AdditionalClosedAfterComposition, cp.AdditionalPropertiesMode)
 	require.NotNil(t, cp.AdditionalProperties)
 	assert.Nil(t, cp.AdditionalProperties.Value, "the source types no key the patterns miss")
 	assert.Len(t, cp.AdditionalProperties.Patterns, 1)
@@ -537,17 +537,17 @@ func assertClosuresSayingNothing(t *testing.T, doc *ir.Document) {
 		assert.Equal(t, ir.ReasonValidationOnly, entry.Reason, name)
 		assert.Equal(t, want, string(entry.Value), name)
 	}
-	mt, ok := typeByName(doc, "InertBesideAMap").(*ir.MapT)
+	mt, ok := typeByName(doc, "InertBesideAMap").(*ir.Map)
 	require.True(t, ok, "a closure saying nothing leaves a map a map; got %T", typeByName(doc, "InertBesideAMap"))
 	assert.Equal(t, ir.TypeRef{Target: "type/primitive/integer"}, mt.Value)
 	rec, ok := typeByName(doc, "InertBesideARecord").(*ir.Model)
 	require.True(t, ok)
-	assert.Empty(t, rec.Additional, "open: its catch-all evaluates every other key")
+	assert.Empty(t, rec.AdditionalPropertiesMode, "open: its catch-all evaluates every other key")
 	require.NotNil(t, rec.AdditionalProperties)
 	assert.Equal(t, &ir.TypeRef{Target: "type/primitive/any"}, rec.AdditionalProperties.Value)
 	twice, ok := typeByName(doc, "ClosedTwice").(*ir.Model)
 	require.True(t, ok)
-	assert.Equal(t, ir.AdditionalClosed, twice.Additional, "the stronger closure is kept")
+	assert.Equal(t, ir.AdditionalClosed, twice.AdditionalPropertiesMode, "the stronger closure is kept")
 }
 
 // assertTuples pins what each prefixItems tuple admits past its elements and
@@ -646,7 +646,7 @@ func assertUnreferencedComponents(t *testing.T, doc *ir.Document, diags []ir.Dia
 		key := "openapi:components/" + section + "/Unused"
 		entry, ok := doc.Unmodeled[key]
 		require.True(t, ok, "%s is kept verbatim; got %v", section, slices.Sorted(maps.Keys(doc.Unmodeled)))
-		assert.Equal(t, ir.ReasonNoIRHome, entry.Reason)
+		assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 		assert.Equal(t, "/components/"+section+"/Unused", string(entry.Provenance.Pointer),
 			"the entry is located at its own declaration, not at the carrier holding it")
 	}

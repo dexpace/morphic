@@ -16,7 +16,7 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// folded returns doc with its decorators (ir.Decorated) left out of Types, and
+// folded returns doc with its decorators (ir.UnwrapDecorator) left out of Types, and
 // the marshalers that write each reference to one as a reference to the type it
 // names, what the chain holds beside it, and at a carrier what carried.write
 // merges. Two spellings of one use then encode alike. An ID naming a decorator
@@ -102,7 +102,7 @@ type use struct {
 func decoratorUses(types ir.TypeRegistry) map[ir.TypeID]use {
 	uses := map[ir.TypeID]use{}
 	for id, td := range types {
-		if _, ok := ir.Decorated(td); !ok {
+		if _, ok := ir.UnwrapDecorator(td); !ok {
 			continue
 		}
 		if use, ok := chainOf(types, id); ok {
@@ -120,7 +120,7 @@ func chainOf(types ir.TypeRegistry, id ir.TypeID) (use, bool) {
 	var notes annotations
 	at := id
 	for range len(types) + 1 {
-		base, ok := ir.Decorated(types[at])
+		base, ok := ir.UnwrapDecorator(types[at])
 		if !ok {
 			return use{target: at, notes: notes, fallbackAnnotations: annotationsAUseFallsBackTo(types[at])}, true
 		}

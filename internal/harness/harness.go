@@ -19,7 +19,7 @@ import (
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irverify"
 	"github.com/dexpace/morphic/panicguard"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 // Outcome classifies how a spec fared under the oracles.
@@ -173,7 +173,7 @@ func panicDetail(err error) string {
 // verified run the engine refused is the invariants oracle's finding, and
 // nothing follows it, since the engine returns no document.
 func check(ctx context.Context, spec string, data []byte, give func(Verdict)) error {
-	doc, diags, err := compile(ctx, spec, data, passes())
+	doc, diags, err := compile(ctx, spec, data, defaultPasses())
 	if verr, ok := errors.AsType[*engine.VerifyError](err); ok {
 		give(found(OracleInvariants, fmt.Sprintf("%s: %+v", verr.Stage, verr.Violations)))
 		return nil
@@ -242,7 +242,7 @@ var registered = engine.Compilers
 // joins it is swept, and held to the idempotence oracle, with no change here.
 // It is a seam, as registered is, for tests that need a pass the default list
 // does not hold.
-var passes = engine.Passes
+var defaultPasses = engine.Passes
 
 // runOptions is what every engine run a sweep makes runs under: verified, so
 // each document a compiler or a pass returns, and the findings each stage
@@ -255,7 +255,7 @@ func runOptions() engine.RunOptions { return engine.RunOptions{Verify: true} }
 
 // newEngine builds the engine a sweep runs: the registered compilers, and ps
 // as its passes, in order.
-func newEngine(ps []pass.Pass) (*engine.Engine, error) {
+func newEngine(ps []passes.Pass) (*engine.Engine, error) {
 	compileEngine, err := engine.New(engine.WithCompilers(registered()...), engine.WithPasses(ps...))
 	if err != nil {
 		return nil, fmt.Errorf("harness: %w", err)
@@ -266,7 +266,7 @@ func newEngine(ps []pass.Pass) (*engine.Engine, error) {
 // compile runs one in-memory source through compileSources at the default
 // compiler options: data is held as the file at spec, and what its references
 // name is read from disk beside it.
-func compile(ctx context.Context, spec string, data []byte, ps []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+func compile(ctx context.Context, spec string, data []byte, ps []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 	return compileSources(ctx, []compilers.Source{{Path: spec, Data: data}}, nil, ps)
 }
 
@@ -280,7 +280,7 @@ func compile(ctx context.Context, spec string, data []byte, ps []pass.Pass) (*ir
 // oracle-failure paths a correct compiler never produces, such as a panic, a
 // non-round-tripping document or a nondeterministic recompile.
 var compileSources = func(ctx context.Context, sources []compilers.Source, options map[string]string,
-	ps []pass.Pass,
+	ps []passes.Pass,
 ) (*ir.Document, []ir.Diagnostic, error) {
 	compileEngine, err := newEngine(ps)
 	if err != nil {
@@ -375,7 +375,7 @@ func deterministic(ctx context.Context, spec string, data []byte, doc *ir.Docume
 	if err != nil {
 		return "marshal first: " + err.Error(), false
 	}
-	recompiled, again, err := compile(ctx, spec, data, passes())
+	recompiled, again, err := compile(ctx, spec, data, defaultPasses())
 	if err != nil {
 		return "recompile: " + err.Error(), false
 	}

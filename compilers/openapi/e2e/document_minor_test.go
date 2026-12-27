@@ -86,8 +86,8 @@ func extFindings(diags []ir.Diagnostic, code string) []jsontext.Pointer {
 
 // extBounds returns the exclusive lower bound of each scalar ext.yaml declares,
 // by its position there.
-func extBounds(doc *ir.Document) map[jsontext.Pointer]ir.BigVal {
-	out := map[jsontext.Pointer]ir.BigVal{}
+func extBounds(doc *ir.Document) map[jsontext.Pointer]ir.DecimalLiteral {
+	out := map[jsontext.Pointer]ir.DecimalLiteral{}
 	for _, td := range doc.Types {
 		scalar, ok := td.(*ir.Scalar)
 		if ok && scalar.Provenance.Source == 1 && scalar.Constraints != nil && scalar.Constraints.ExclusiveMin != nil {
@@ -108,19 +108,19 @@ func TestDocumentMinor_EachDocumentIsReadAtTheMinorItDeclares(t *testing.T) {
 	t.Parallel()
 	const exclusive30 = "    S: {type: integer, minimum: 5, exclusiveMinimum: true}\n"
 	const exclusive31 = "    S: {type: integer, exclusiveMinimum: 5}\n"
-	onS := map[jsontext.Pointer]ir.BigVal{"/components/schemas/S": "5"}
-	none := map[jsontext.Pointer]ir.BigVal{}
+	onS := map[jsontext.Pointer]ir.DecimalLiteral{"/components/schemas/S": "5"}
+	none := map[jsontext.Pointer]ir.DecimalLiteral{}
 	for _, tc := range []struct {
 		name, root, ext, format string
 		// bounds is each exclusive lower bound ext.yaml's scalars carry, by
 		// position, and items where ext.yaml draws a missing-items warning.
-		bounds map[jsontext.Pointer]ir.BigVal
+		bounds map[jsontext.Pointer]ir.DecimalLiteral
 		items  []jsontext.Pointer
 	}{
 		{"a 3.0 root reaching a 3.1 response", minorRoot("3.0.3"),
 			minorExt(declaring("3.1.0"), exclusive31,
 				"{description: ok, content: {application/json: {schema: {type: integer, exclusiveMinimum: 5}}}}"),
-			"openapi@3.1", map[jsontext.Pointer]ir.BigVal{
+			"openapi@3.1", map[jsontext.Pointer]ir.DecimalLiteral{
 				"/components/schemas/S": "5", "/components/responses/R/content/application~1json/schema": "5",
 			}, nil},
 		{"a 3.1 root reaching a 3.0 schema", minorRoot("3.1.0"), minorExt(declaring("3.0.3"), exclusive30, minorResponse),
@@ -288,13 +288,13 @@ components:
 		formats = append(formats, src.Format)
 	}
 	assert.Equal(t, []string{"openapi@3.2", "openapi@3.0", "openapi@3.1"}, formats)
-	bounds := map[string]ir.BigVal{}
+	bounds := map[string]ir.DecimalLiteral{}
 	for _, td := range doc.Types {
 		if scalar, ok := td.(*ir.Scalar); ok && scalar.Constraints != nil && scalar.Constraints.ExclusiveMin != nil {
 			bounds[doc.Sources[scalar.Provenance.Source].Path] = *scalar.Constraints.ExclusiveMin
 		}
 	}
-	assert.Equal(t, map[string]ir.BigVal{filepath.Join(dir, "a.yaml"): "5", filepath.Join(dir, "b.yaml"): "6"}, bounds)
+	assert.Equal(t, map[string]ir.DecimalLiteral{filepath.Join(dir, "a.yaml"): "5", filepath.Join(dir, "b.yaml"): "6"}, bounds)
 }
 
 // TestDocumentMinor_AnEncodingDefaultsAtItsDocumentsMinor pins that a multipart

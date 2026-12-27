@@ -15,7 +15,9 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-func number(text string) ir.Value      { return ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal(text)} }
+func number(text string) ir.Value {
+	return ir.Value{Kind: ir.ValueNumber, Number: ir.DecimalLiteral(text)}
+}
 func stringValue(text string) ir.Value { return ir.Value{Kind: ir.ValueString, String: text} }
 
 // TestAdmitsFormat_JudgesTimeAsAFullTime pins the boundary of the one format
@@ -80,7 +82,7 @@ func TestAdmitsFormat_SharesNoStringWithAKind(t *testing.T) {
 	all := slices.Clone(times)
 	for primitiveKind, ss := range samples {
 		for _, s := range ss {
-			require.Equal(t, ir.AdmitsYes, ir.PrimitiveAdmits(primitiveKind, stringValue(s)), "%q is a value of %s", s, primitiveKind)
+			require.Equal(t, ir.MatchValid, ir.CheckPrimitiveValue(primitiveKind, stringValue(s)), "%q is a value of %s", s, primitiveKind)
 		}
 		all = append(all, ss...)
 	}
@@ -101,7 +103,7 @@ func TestAdmitsFormat_SharesNoStringWithAKind(t *testing.T) {
 		assert.NotEmpty(t, samples[primitiveKind], "%s refines string and has no sample", primitiveKind)
 		for _, s := range all {
 			inTime, _ := admitsFormat("time", stringValue(s))
-			assert.False(t, inTime && ir.PrimitiveAdmits(primitiveKind, stringValue(s)) == ir.AdmitsYes, "%q is both a time and a value of %s", s, primitiveKind)
+			assert.False(t, inTime && ir.CheckPrimitiveValue(primitiveKind, stringValue(s)) == ir.MatchValid, "%q is both a time and a value of %s", s, primitiveKind)
 		}
 	}
 }

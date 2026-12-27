@@ -35,7 +35,7 @@ func TestInferWalks_ReadsTheBodyMembersEveryContentHolds(t *testing.T) {
 	doc, diags := compile(t, searchDoc("post", "", `page: {type: string, default: "1"}, per_page: {type: integer}`,
 		okResult), openapi.Options{})
 	assert.Empty(t, diags)
-	assert.Equal(t, &ir.Pagination{Strategy: ir.PageStrategyPage, Inferred: true, InputCursor: inputPath("", q+"/page"),
+	assert.Equal(t, &ir.Pagination{Strategy: ir.PageStrategyPage, IsInferred: true, InputCursor: inputPath("", q+"/page"),
 		InputLimit: inputPath("", q+"/per_page"), Items: propertyPath(bodyProperties("search", "post") + "/result")},
 		openapitest.FindOperation(t, doc, "search").Pagination)
 }
@@ -91,7 +91,7 @@ func TestInferWalks_ReadsALinkWalkOnlyOffAPage(t *testing.T) {
 		{"a root holding no list of items", linkWalkDoc("get", "things", "", "",
 			`{type: object, properties: {next: `+uriString+`, count: {type: integer}}}`), nil, ""},
 		{"a Link header beside a bodyless response", bodyless, &ir.Pagination{Strategy: ir.PageStrategyLinkHeader,
-			Inferred: true, Items: propertyPath(), Stop: []ir.PageStop{ir.PageStopNoNext}}, ""},
+			IsInferred: true, Items: propertyPath(), Stop: []ir.PageStop{ir.PageStopNoNext}}, ""},
 		{"a Link header of no plain string", linkWalkDoc("get", "things", "", `Link: {schema: {type: integer}}`,
 			stringList), nil, ""},
 	} {

@@ -455,9 +455,9 @@ func TestOlderDrafts_AnAliasedNodeIsReadInTheDialectOfEachPlaceByEveryReader(t *
 				require.NotNil(t, property.Constraints, at)
 				return property.Constraints
 			}
-			assert.Equal(t, ir.BigVal("1"), *bound(root).ExclusiveMin)
+			assert.Equal(t, ir.DecimalLiteral("1"), *bound(root).ExclusiveMin)
 			assert.Nil(t, bound("Now").ExclusiveMin, "2020-12's exclusive bound is a number")
-			assert.Equal(t, ir.BigVal("1"), *bound("Now").Min)
+			assert.Equal(t, ir.DecimalLiteral("1"), *bound("Now").Min)
 		})
 	}
 }

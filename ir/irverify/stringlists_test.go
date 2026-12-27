@@ -169,7 +169,7 @@ func TestVerify_IllFormedListEntryIsReportedOnce(t *testing.T) {
 }
 
 // TestVerify_ListEntryIsSpelledAsTheWalkWould ties the hand-built entry path to
-// ir.WalkValues' own grammar, on each list and past the single digits, where a
+// ir.WalkDocument' own grammar, on each list and past the single digits, where a
 // hand-built index and a formatted one last agree.
 func TestVerify_ListEntryIsSpelledAsTheWalkWould(t *testing.T) {
 	t.Parallel()
@@ -184,7 +184,7 @@ func TestVerify_ListEntryIsSpelledAsTheWalkWould(t *testing.T) {
 			doc := heldListDoc()
 			list.set(doc, entries)
 			walked := map[string]string{} // entry → the path the walk renders for it
-			ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+			ir.WalkDocument(doc, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 				path := at.String()
 				if value.Kind() == reflect.String {
 					walked[value.String()] = path

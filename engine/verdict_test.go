@@ -20,7 +20,7 @@ import (
 	"github.com/dexpace/morphic/engine/triage"
 	"github.com/dexpace/morphic/internal/testspec"
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 // thresholds lists the FailOn constants and the empty default.
@@ -132,7 +132,7 @@ func TestEngine_RunVerdictReadsThePassesFindings(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			res, codes := runWith(t, splitDiagCompiler{}, []pass.Pass{danglePass{}, pass.Validator{}}, tc.disabled...)
+			res, codes := runWith(t, splitDiagCompiler{}, []passes.Pass{danglePass{}, passes.Validator{}}, tc.disabled...)
 
 			assert.Equal(t, tc.want, slices.Contains(codes, "ir/dangling-type-ref"),
 				"the row must turn on whether validate reported, or it proves nothing")

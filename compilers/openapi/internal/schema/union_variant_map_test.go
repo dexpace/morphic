@@ -16,7 +16,7 @@ import (
 )
 
 // TestOneOf_AVariantKeepingItsBranchBesideAMapIsAMap pins the node a variant
-// is where it keeps its branch beside a body that is a map alone: the MapT
+// is where it keeps its branch beside a body that is a map alone: the Map
 // such a model is (docs/ir/containers.md), as every other object lowering
 // gives, not a Model that irverify refuses as ir/map-as-model.
 func TestOneOf_AVariantKeepingItsBranchBesideAMapIsAMap(t *testing.T) {
@@ -36,7 +36,7 @@ func TestOneOf_AVariantKeepingItsBranchBesideAMapIsAMap(t *testing.T) {
 	require.True(t, ok)
 	require.Len(t, union.Variants, 2)
 	assert.IsType(t, &ir.Model{}, doc.Types[union.Variants[0].Type.Target], "the variant over B composes it")
-	mapT, ok := doc.Types[union.Variants[1].Type.Target].(*ir.MapT)
+	mapT, ok := doc.Types[union.Variants[1].Type.Target].(*ir.Map)
 	require.True(t, ok, "the variant keeping its branch is a map and nothing else")
 	assert.Contains(t, mapT.Unmodeled, "openapi:oneOf/1")
 }

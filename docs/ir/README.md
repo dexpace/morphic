@@ -34,10 +34,10 @@ spec — field names and shapes in them are normative, receiver methods and help
 | [models](./models.md) | `Model`, `Discriminator`, composition, the flattening and the shapes of a model narrowing a union |
 | [unions](./unions.md) | `Union`, `Variant` and tag modes |
 | [enums](./enums.md) | `Enum`, `EnumMember`, member identity, and the union of strings that becomes an `Enum` |
-| [containers](./containers.md) | `List`, `MapT`, `Tuple`, `Literal`, `External`, `Any` |
+| [containers](./containers.md) | `List`, `Map`, `Tuple`, `Literal`, `External`, `Any` |
 | [properties](./properties.md) | `Property` and `Visibility` |
 | [constraints](./constraints.md) | `Constraints`, `Encoding`, `XMLHints` |
-| [values](./values.md) | `Value`, `BigVal`, the typed-data channel and the answers a value is admitted by |
+| [values](./values.md) | `Value`, `DecimalLiteral`, the typed-data channel and the answers a value is admitted by |
 | [derived-facts](./derived-facts.md) | What `ir/irfacts` derives: subtypes, exposed properties, composition reach, usage, recursion, correlation keys |
 
 **The service layer**
@@ -85,19 +85,19 @@ the rules use that opens the [OpenAPI compiler's rules](../compilers/openapi.md)
 |---|---|
 | node | A type the document's `Types` registry holds, of any kind. A node of a parsed YAML source is always a *YAML node*. |
 | admits | A type admits a value that is valid against it. |
-| answer | The result of asking whether a type admits a value, an `ir.Admission`: yes, no, or unknown where a fact the reader could not read might decide. |
+| answer | The result of asking whether a type admits a value, an `ir.MatchResult`: valid, invalid, or unknown where a fact the checker could not read might decide. |
 | alias chain | The nodes met from a `Scalar` by following `Base` while each node is a `Scalar` with a `Base` ([scalars](./scalars.md#aliases)). |
 | chain end | The first node on an alias chain that is no such `Scalar`: the type the chain names. |
 | Unmodeled entry | One key of an `Unmodeled` map, with the value written verbatim under it, its reason and its provenance ([unmodeled](./unmodeled.md#what-an-entry-carries)). It is always written in full: in a compiler's rules, an *entry* alone is an `allOf` element. |
-| holds, home | A field holds a fact, and that field is the fact's home. A fact the IR has no field for is *unhomed*, and is kept under `no_ir_home`. |
-| chosen, decided | Where declarations disagree, a finding names the one taken over the others, the *chosen* one, under the role `chosen` (`ir.RelatedChosen`), and each node whose outcome it fixed under the role `decided` (`ir.RelatedDecided`). |
+| holds, home | A field holds a fact, and that field is the fact's home. A fact the IR has no field for is kept under `unimplemented` (`ir.ReasonUnimplemented`). |
+| precedent, affected node | Where declarations disagree, a finding names the one taken over the others under the role `precedent` (`ir.RelatedPrecedent`), and each node whose outcome it fixed under the role `affected_node` (`ir.RelatedAffectedNode`). |
 | intersection | Constraints holding together, as JSON Schema's `allOf` conjoins them. The IR has no intersection node ([boundaries](./boundaries.md#deliberate-exclusions)). |
 
 ## Design rules
 
 1. **Union of capabilities.** The IR is designed against everything any supported spec can express
    (`ir-spec-matrix.md`). An emitter may ignore a capability; a compiler must never drop one, so a
-   construct the IR has no place for yet is kept verbatim under `no_ir_home`
+   construct the IR has no place for yet is kept verbatim under `unimplemented`
    ([unmodeled](./unmodeled.md)). Only compilers are staged over time, and the surface they are
    designed against is a goal rather than a finished state: a later compiler is meant to fill fields
    rather than add them, and where one meets a gap, closing it is a change of the schema, versioned

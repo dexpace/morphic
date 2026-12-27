@@ -24,7 +24,7 @@ canary. A behaviour found that the page lacks is added there.
 
 - **Rule.** A lowering changing a position's node kind, as a `Model` becoming a `Union`, has
   readers outside the changed package that no getter search finds. List them, `<Kind>` the old one
-  as `ir.Kind<Kind>` names it, `T?` reaching `MapT`:
+  as `ir.Kind<Kind>` names it, `T?` reaching `Map`:
   `git grep -nE '\*(ir\.)?<Kind>T?([^A-Za-z0-9_]|$)|Kind<Kind>([^A-Za-z0-9_]|$)' -- '*.go' ':!*_test.go' ':(exclude,glob)compilers/openapi/internal/<package>/*'`;
   a hit in `ir` serves a fact, as `IsSubtype`, whose callers read it too. Ask each what the new
   kind gives it, compile as each consumer names it
@@ -57,7 +57,7 @@ canary. A behaviour found that the page lacks is added there.
   (`references/lossless-and-diagnostics.md#compile-and-read-every-finding`). A consumer the branch
   fails is a finding even where `main` fails a sibling spelling, filed or not.
 - **Why.** Distributing a union on an `allOf` branch made a mapped subtype a `Union`, which
-  `pass.Validate` refused as no variant of its base. `main` failed the same for `$ref` branches,
+  `passes.Validate` refused as no variant of its base. `main` failed the same for `$ref` branches,
   unfiled, so the tracker searches found nothing (#1688, #1696).
 - **Probe.** List in the PR body each position and consumer, with both builds' exit codes.
 

@@ -430,7 +430,7 @@ components:
 		require.True(t, ok, "%s's %s not kept", positions[i], key)
 		assert.JSONEq(t, strconv.Quote("From the "+positions[i]+"."), string(kept.Value))
 		assert.Equal(t, at+key, string(kept.Provenance.Pointer))
-		reason := ir.ReasonNoIRHome
+		reason := ir.ReasonUnimplemented
 		if positions[i] == "declaration" && key == "summary" {
 			reason = ir.ReasonOutOfScope // a key the Media Type Object does not define
 		}

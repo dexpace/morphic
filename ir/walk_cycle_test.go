@@ -26,7 +26,7 @@ const walkLimit = 200
 // walkLimit of them.
 func walkBounded(root any) []string {
 	var paths []string
-	ir.WalkValues(root, "document", ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(root, "document", ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
 		paths = append(paths, at.String())
 		return len(paths) < walkLimit
 	}))
@@ -44,7 +44,7 @@ type valueCycle struct {
 // cap truncated the walk.
 func valueCycles(root any) ([]valueCycle, bool) {
 	var recorder recorder
-	truncated := ir.WalkValues(root, "document", &recorder)
+	truncated := ir.WalkDocument(root, "document", &recorder)
 	return recorder.cycles, truncated
 }
 
@@ -248,10 +248,10 @@ func TestCycleVisitor_WalkReportsTruncation(t *testing.T) {
 	root := irtest.NestedListValue(ir.MaxWalkDepth)
 
 	deep := walkDeepList(func(listVisits *listVisits) bool {
-		return ir.WalkValues(root, "document", ir.CycleVisitor(deepListCycles{listVisits}))
+		return ir.WalkDocument(root, "document", ir.CycleVisitor(deepListCycles{listVisits}))
 	})
 
-	assert.True(t, deep.truncated, "WalkValues with a CycleVisitor must report truncation at ir.MaxWalkDepth")
+	assert.True(t, deep.truncated, "WalkDocument with a CycleVisitor must report truncation at ir.MaxWalkDepth")
 	deep.requireDeepestRendered(t)
 }
 
@@ -262,7 +262,7 @@ type nodeKind int
 const (
 	constructorNode nodeKind = iota // a *ir.ConstructorValue, holding its arguments
 	listNode                        // a []ir.Value, holding its elements
-	objectNode                      // a []ir.Field, holding its members' values
+	objectNode                      // a []ir.ObjectField, holding its members' values
 )
 
 // graphNode is one node of the random graphs the encoder comparison builds: a
@@ -279,7 +279,7 @@ type graphNode struct {
 func buildGraph(nodes []graphNode) []ir.Value {
 	constructors := make([]*ir.ConstructorValue, len(nodes))
 	lists := make([][]ir.Value, len(nodes))
-	objects := make([][]ir.Field, len(nodes))
+	objects := make([][]ir.ObjectField, len(nodes))
 	for i, graphNode := range nodes {
 		switch {
 		case graphNode.kind == constructorNode:
@@ -288,7 +288,7 @@ func buildGraph(nodes []graphNode) []ir.Value {
 		case graphNode.kind == listNode:
 			lists[i] = make([]ir.Value, len(graphNode.out))
 		case graphNode.kind == objectNode:
-			objects[i] = make([]ir.Field, len(graphNode.out))
+			objects[i] = make([]ir.ObjectField, len(graphNode.out))
 		}
 	}
 	ref := func(i int) ir.Value {
@@ -309,7 +309,7 @@ func buildGraph(nodes []graphNode) []ir.Value {
 			case listNode:
 				lists[i][k] = ref(j)
 			case objectNode:
-				objects[i][k] = ir.Field{Name: "f", Value: ref(j)}
+				objects[i][k] = ir.ObjectField{Name: "f", Value: ref(j)}
 			}
 		}
 	}
@@ -428,7 +428,7 @@ func TestCycleVisitor_AgreesWithTheEncoder(t *testing.T) {
 		cycles, truncated := valueCycles(doc)
 		require.False(t, truncated, "%+v", nodes)
 		require.Equal(t, want, len(cycles) > 0, "the walk disagrees with the graph drawn: %+v", nodes)
-		require.Equal(t, want, irtest.RefusedAsCyclic(doc), "the encoder disagrees with the graph drawn: %+v", nodes)
+		require.Equal(t, want, irtest.MarshalRejectsCycle(doc), "the encoder disagrees with the graph drawn: %+v", nodes)
 		constructors := unfoldedConstructors(nodes)
 		require.Equal(t, constructors, countEdges(model, constructors),
 			"TypeEdges does not end where the graph drawn does: %+v", nodes)

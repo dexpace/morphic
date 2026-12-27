@@ -619,9 +619,9 @@
         "source": "apiKeyAuth",
         "canonical": "api_key_auth"
       },
-      "kind": "apiKey",
+      "kind": "api_key",
       "docs": {},
-      "in": "header",
+      "location": "header",
       "keyName": "X-API-Key",
       "provenance": {
         "source": 0,
@@ -757,7 +757,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }

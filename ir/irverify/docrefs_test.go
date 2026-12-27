@@ -92,10 +92,10 @@ func TestVerify_DocRefsAreHeldWhereverDocsSit(t *testing.T) {
 		Docs:    bad,
 		Members: []ir.EnumMember{{ID: "type/x/E#m", Name: ir.Naming{Source: "m", Canonical: "m"}, Docs: bad}},
 	})
-	doc.Servers = map[ir.ServerID]ir.Server{"server/a": {ID: "server/a", URLTemplate: "https://a.example", Description: bad}}
+	doc.Servers = map[ir.ServerID]ir.Server{"server/a": {ID: "server/a", URLTemplate: "https://a.example", Docs: bad}}
 	assert.ElementsMatch(t, []string{
 		`document.Types[type/x/E].Docs.Refs[0]`,
 		`document.Types[type/x/E].Members[0].Docs.Refs[0]`,
-		`document.Servers[server/a].Description.Refs[0]`,
+		`document.Servers[server/a].Docs.Refs[0]`,
 	}, violationPaths(irverify.Verify(doc), "ir/doc-ref-span"))
 }

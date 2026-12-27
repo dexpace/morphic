@@ -312,7 +312,7 @@ paths:
 			seen[entry.Reason] = true
 		}
 	}
-	// The no_ir_home witness is a link reading a member of a body the 204 does
+	// The unimplemented witness is a link reading a member of a body the 204 does
 	// not describe, which no ir.LinkValue spells (docs/compilers/openapi.md#links).
 	// It replaced the response's links map when ir.Response gained a field for
 	// links, as that replaced a parameter's allowEmptyValue when the HTTP binding
@@ -325,7 +325,7 @@ paths:
 
 	for _, want := range []ir.UnmodeledReason{
 		ir.ReasonVendorExtension, ir.ReasonValidationOnly,
-		ir.ReasonDegradedLowering, ir.ReasonNoIRHome, ir.ReasonOutOfScope,
+		ir.ReasonDegradedLowering, ir.ReasonUnimplemented, ir.ReasonOutOfScope,
 	} {
 		assert.True(t, seen[want], "no entry carries reason %q", want)
 	}

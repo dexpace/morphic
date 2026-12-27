@@ -21,7 +21,7 @@ func TestDiscriminator_DecodeOnlyRoutesOmittedWhereNilOrEmpty(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			got := assertDeterministicMarshal(t, ir.Discriminator{DecodeOnlyRoutes: routes})
-			assert.Equal(t, `{"inferred":false}`, got)
+			assert.Equal(t, `{"isInferred":false}`, got)
 		})
 	}
 }

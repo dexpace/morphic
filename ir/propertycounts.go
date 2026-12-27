@@ -7,7 +7,7 @@ import "github.com/dexpace/morphic/stronglyconnected"
 
 // PropertyCountBounds reads the property counts an instance of a model is held
 // to (docs/ir/models.md#the-flattening): the intersection of the MinProperties
-// and MaxProperties of the model, of every model or [MapT] it composes
+// and MaxProperties of the model, of every model or [Map] it composes
 // ([ComposedOf]) at any distance, and of alias scalars reaching them. It reads
 // each strongly connected component of the composition once, so reading every
 // model of a registry costs time linear in its models and entries. A nil or
@@ -28,7 +28,7 @@ type countedComponents struct {
 	// place in intersections and in agreed.
 	of map[TypeID]int
 	// intersections holds each closed component's intersection, and agreed what
-	// it holds an instance to (ConstraintIntersection.AgreedConstraints): nil
+	// it holds an instance to (ConstraintIntersection.ConsistentConstraints): nil
 	// where no model or composed alias chain it brings writes a count.
 	intersections []ConstraintIntersection
 	agreed        []*Constraints
@@ -84,9 +84,9 @@ func NewPropertyCountBounds(lookup TypeLookup, aliases *AliasChainIndex) *Proper
 
 // Of returns the property counts an instance of the model root names is held
 // to, root read through alias scalars: nil where root names no model, or no
-// model, [MapT], or alias chain its composition brings writes a count. For a
+// model, [Map], or alias chain its composition brings writes a count. For a
 // shape [NarrowedShapes] lists, over is its Over, intersecting too each
-// variant reaching a model (with its composition) or [MapT] and its alias
+// variant reaching a model (with its composition) or [Map] and its alias
 // scalars. Any other type intersects none. A caller writes nothing to the
 // value returned, which later calls share.
 func (bounds *PropertyCountBounds) Of(root TypeID, over ...TypeID) *Constraints {
@@ -108,7 +108,7 @@ func (bounds *PropertyCountBounds) Of(root TypeID, over ...TypeID) *Constraints 
 		}
 		intersection = intersection.Intersect(bounds.components.mapCountsAt(variant))
 	}
-	return intersection.AgreedConstraints()
+	return intersection.ConsistentConstraints()
 }
 
 // componentOf returns the place of the component of the model id names, read
@@ -148,13 +148,13 @@ func (components *countedComponents) modelAt(target TypeID) (frame, bool) {
 	return frame{id: end, model: model}, true
 }
 
-// mapCountsAt returns the property counts of the MapT target names, read
+// mapCountsAt returns the property counts of the Map target names, read
 // through alias scalars, intersected with any counts declared on those alias
-// scalars, or the zero intersection where target names no MapT.
+// scalars, or the zero intersection where target names no Map.
 func (components *countedComponents) mapCountsAt(target TypeID) ConstraintIntersection {
 	end, _ := components.aliases.End(target)
 	typeDef, _ := components.lookup(end)
-	mapType, isMap := typeDef.(*MapT)
+	mapType, isMap := typeDef.(*Map)
 	if !isMap || mapType == nil {
 		return ConstraintIntersection{}
 	}
@@ -214,5 +214,5 @@ func (components *countedComponents) CloseComponent(members []frame) {
 		}
 	}
 	components.intersections = append(components.intersections, intersection)
-	components.agreed = append(components.agreed, intersection.AgreedConstraints())
+	components.agreed = append(components.agreed, intersection.ConsistentConstraints())
 }

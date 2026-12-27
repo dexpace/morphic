@@ -6,7 +6,7 @@
 create/read/update/patch declarations the target needs — Speakeasy's "public type vs wire
 (de)serialize shape" split made explicit — for every type a shape reaches, so a union or a container
 holding a projected model is projected with it, as a model holding one is
-([TypePlan](../plan/types.md#a-shape-reaches-what-it-holds)). `InvisibleInEveryLifecycle` properties
+([TypePlan](../plan/types.md#a-shape-reaches-what-it-holds)). `None` properties
 are excluded from every projection; a patch shape makes properties optional, and a `PATCH` body's is
 one only where its binding or its media type says so
 ([TypePlan](../plan/types.md#what-a-patch-relaxes)). A model used as both input and output
@@ -24,7 +24,7 @@ the same declarations from the same plan.
 `TypeRef.Nullable` (admits null) — plus protobuf `Property.Presence` (implicit/explicit/required) as
 a *third* axis that is not nullability (protobuf has no null). A model's member is present where
 `TypePlan.Required` lists it ([TypePlan](../plan/types.md)), which counts every declaration of it
-and every `Requires`, not only the `Property.Required` of the declaration the flattening takes. Each
+and every `RequiredProperties`, not only the `Property.Required` of the declaration the flattening takes. Each
 target's forms are its own ([Go](../targets/go/models.md#optionality),
 [Kotlin](../targets/kotlin/models.md#optionality)).
 
@@ -174,12 +174,12 @@ T-63 holds this section.
 ## Recursive references
 
 `Facts.Recursive` says whether a value of a type can hold, at any depth, a value of its own shape,
-and `Facts.Component` which types share that cycle ([derived-facts](../../ir/derived-facts.md)); the
+and `Facts.TypeSCC` which types share that cycle ([derived-facts](../../ir/derived-facts.md)); the
 engine derives both once per document ([who computes the
 plan](../contract/emitter.md#who-computes-the-plan)). What a target must do about a cycle is its
 own, since what breaks one is a property of its type system ([plan or
 refine](../plan/plan-or-refine.md)). Each says what it does
 ([Go](../targets/go/models.md#recursive-references),
 [Kotlin](../targets/kotlin/models.md#recursive-references)). A cycle a target must break lies within
-one of `Facts.Component`'s components, and a shared refine helper finds the cycles a target's
+one of `Facts.TypeSCC`'s components, and a shared refine helper finds the cycles a target's
 by-value references close within each. T-20 holds the rule.

@@ -151,19 +151,19 @@ type RelatedRole string
 
 // The roles of a related entry.
 const (
-	// RelatedChosen is the place whose say the finding chose over the one it
+	// RelatedPrecedent is the place whose say the finding chose over the one it
 	// sits at.
-	RelatedChosen RelatedRole = "chosen"
-	// RelatedDecided is a node the finding decided, named by its
+	RelatedPrecedent RelatedRole = "precedent"
+	// RelatedAffectedNode is a node the finding decided, named by its
 	// Provenance.Node: every one of them, where a finding said once speaks
 	// for several.
-	RelatedDecided RelatedRole = "decided"
+	RelatedAffectedNode RelatedRole = "affected_node"
 )
 
 // RelatedRoles returns every RelatedRole declared above, in the order a
 // finding lists its entries by.
 func RelatedRoles() []RelatedRole {
-	return []RelatedRole{RelatedChosen, RelatedDecided}
+	return []RelatedRole{RelatedPrecedent, RelatedAffectedNode}
 }
 
 // Valid reports whether r is one of the roles declared above.

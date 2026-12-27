@@ -249,7 +249,7 @@ func operationTags(serviceContext service.Ctx, written []string, decl jsontext.P
 
 // applyOperationAnnotations keeps the operation's own x-* and undeclared keys,
 // and those of the two objects beneath it that lower to no node of their own:
-// its externalDocs, since ir.Link holds no Unmodeled map, and its Responses
+// its externalDocs, since ir.ExternalDoc holds no Unmodeled map, and its Responses
 // Object, whose extensions are the map's own rather than any one response's.
 //
 // The Responses Object contributes extensions but no census: its keys are the
@@ -286,7 +286,7 @@ func fillOperationDocs(docs *ir.Docs, src *soa.Operation) {
 	docs.Summary = src.GetSummary()
 	docs.Description = src.GetDescription()
 	if ed := src.GetExternalDocs(); ed != nil {
-		docs.ExternalDocs = append(docs.ExternalDocs, ir.Link{URL: ed.GetURL(), Description: ed.GetDescription()})
+		docs.ExternalDocs = append(docs.ExternalDocs, ir.ExternalDoc{URL: ed.GetURL(), Description: ed.GetDescription()})
 	}
 }
 

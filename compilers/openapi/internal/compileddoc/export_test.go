@@ -11,7 +11,7 @@ import "github.com/dexpace/morphic/ir"
 func CountFlattenings(compiledDocumentView *CompiledDocumentView) *int {
 	n := new(int)
 	flatten := compiledDocumentView.flatten
-	compiledDocumentView.flatten = func(types ir.TypeRegistry, id ir.TypeID) ir.Flattening {
+	compiledDocumentView.flatten = func(types ir.TypeRegistry, id ir.TypeID) ir.FlattenedModel {
 		*n++
 		return flatten(types, id)
 	}

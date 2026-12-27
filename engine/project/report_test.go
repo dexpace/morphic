@@ -38,7 +38,7 @@ func TestCheckUpgradeReport_AdmitsOnlyTheUpgradeReports(t *testing.T) {
 	longNode.Provenance.Node = strings.Repeat("x", 100) + "/tail"
 	withRelated := behind(plan.CodePolicyBehind)
 	withRelated.Related = []ir.Related{
-		{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: "operation/listPets"}},
+		{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Source: ir.NoSource, Node: "operation/listPets"}},
 	}
 	for _, tc := range []struct {
 		name     string

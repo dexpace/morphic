@@ -46,7 +46,7 @@ func checkUnresolvedSchemes(doc *ir.Document) []Violation {
 // authenticates. TestVerify_AnUnresolvedSchemeStatesNoMechanism holds the list
 // to ir.AuthScheme, field by field.
 func statesMechanism(scheme ir.AuthScheme) bool {
-	return scheme.In != "" || scheme.KeyName != "" || scheme.Scheme != "" || scheme.BearerFormat != "" ||
+	return scheme.Location != "" || scheme.KeyName != "" || scheme.HTTPScheme != "" || scheme.BearerFormat != "" ||
 		len(scheme.Flows) > 0 || scheme.OAuth2MetadataURL != "" || scheme.OpenIDConnectURL != "" ||
 		scheme.Credentials != nil
 }

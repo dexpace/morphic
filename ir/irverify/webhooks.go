@@ -151,7 +151,7 @@ func callbackDisagreements(declarations declarations, marked, listed map[ir.Oper
 	}
 	held := map[ir.OperationID]bool{}
 	for _, decl := range declarations.list() {
-		if decl.Class == operationIDType {
+		if decl.IDType == operationIDType {
 			held[ir.OperationID(decl.ID)] = true
 		}
 	}

@@ -165,7 +165,7 @@ func describeNode(doc *ir.Document, node ir.TypeDef, depth int, view *restView) 
 	case *ir.Literal:
 		view.Members = []string{fmt.Sprint(typed.Value)}
 		view.ValueType = typed.ValueType
-	case *ir.Primitive, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Map, *ir.Tuple, *ir.External, *ir.Any:
 	default:
 	}
 }
@@ -184,8 +184,8 @@ func describeModel(model *ir.Model, nested func(ir.TypeRef) restView, view *rest
 		view.Properties = append(view.Properties, name)
 		view.PropertyTypes = append(view.PropertyTypes, nested(property.Type))
 	}
-	view.Requires = slices.Clone(model.Requires)
-	view.Additional = model.Additional
+	view.Requires = slices.Clone(model.RequiredProperties)
+	view.Additional = model.AdditionalPropertiesMode
 	if model.AdditionalProperties != nil {
 		view.CatchAll = refView(model.AdditionalProperties.Value, nested)
 	}

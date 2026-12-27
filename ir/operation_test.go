@@ -251,17 +251,17 @@ func TestParameter_JSONContract(t *testing.T) {
 			Name:         populatedNaming(),
 			Type:         populatedTypeRef(),
 			Required:     true,
-			Default:      &ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal("10")},
+			Default:      &ir.Value{Kind: ir.ValueNumber, Number: ir.DecimalLiteral("10")},
 			Constraints:  populatedConstraints(),
 			Encoding:     &ir.Encoding{Name: "http-date"},
-			ValueFrom:    &ir.PropertyPath{In: "header", Segments: []ir.PropertyID{"property/x"}},
+			ValueFrom:    &ir.PropertyPath{Location: "header", Segments: []ir.PropertyID{"property/x"}},
 			Docs:         populatedDocs(),
 			Deprecation:  populatedDeprecation(),
 			Availability: populatedAvailability(),
 			Secret:       true,
 			Examples: []ir.Example{
-				{Name: "ex1", Value: &ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal("1")}},
-				{Name: "ex2", Value: &ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal("2")}},
+				{Name: "ex1", Value: &ir.Value{Kind: ir.ValueNumber, Number: ir.DecimalLiteral("1")}},
+				{Name: "ex2", Value: &ir.Value{Kind: ir.ValueNumber, Number: ir.DecimalLiteral("2")}},
 			},
 			Unmodeled:  populatedUnmodeled(),
 			Provenance: populatedProvenance(),
@@ -575,9 +575,9 @@ func TestIdempotency_PopulatedRoundTrip(t *testing.T) {
 // populated Pagination — every navigation-link path — round-trips.
 func TestPagination_JSONContract(t *testing.T) {
 	t.Parallel()
-	assertJSONContract(t, ir.Pagination{}, `{"inferred":false}`, ir.Pagination{
+	assertJSONContract(t, ir.Pagination{}, `{"isInferred":false}`, ir.Pagination{
 		Strategy:    ir.PageStrategyCursor,
-		Inferred:    true,
+		IsInferred:  true,
 		InputCursor: &ir.InputPath{Param: new(ir.ParameterID("parameter/x/cursor")), Segments: []ir.PropertyID{"property/cursor"}},
 		InputLimit:  &ir.InputPath{Param: new(ir.ParameterID("parameter/x/limit"))},
 		Items:       &ir.PropertyPath{Segments: []ir.PropertyID{"property/items"}},
@@ -601,7 +601,7 @@ func TestPropertyPath_JSONContract(t *testing.T) {
 	t.Parallel()
 	assertJSONContract(t, ir.PropertyPath{}, `{}`, ir.PropertyPath{
 		Root:     &ir.TypeRef{Target: "type/response"},
-		In:       "header",
+		Location: "header",
 		Segments: []ir.PropertyID{"property/outer", "property/inner"},
 	})
 }

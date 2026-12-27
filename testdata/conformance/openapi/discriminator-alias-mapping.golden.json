@@ -99,7 +99,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -146,7 +146,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -246,7 +246,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -298,7 +298,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -328,7 +328,7 @@
           "Cat": "type/openapi/components/schemas/Cat",
           "Dog": "type/openapi/components/schemas/Dog"
         },
-        "inferred": false
+        "isInferred": false
       },
       "inputOnly": false
     },
@@ -381,7 +381,7 @@
           "Bird": "type/openapi/components/schemas/Bird",
           "Cat": "type/openapi/components/schemas/Cat"
         },
-        "inferred": false
+        "isInferred": false
       },
       "closed": true,
       "inputOnly": false
@@ -418,7 +418,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }

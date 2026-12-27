@@ -25,7 +25,7 @@ const (
 	uint64Max = "18446744073709551615"
 )
 
-// The IEEE 754 formats PrimitiveAdmits judges against: decimal128's digit
+// The IEEE 754 formats CheckPrimitiveValue judges against: decimal128's digit
 // budget and exponent range, and the width of each binary float.
 const (
 	decimal128Digits    = 34
@@ -35,69 +35,69 @@ const (
 	float64Bits         = 64
 )
 
-// PrimitiveAdmits judges whether value is a value of the primitive kind
+// CheckPrimitiveValue judges whether value is a value of the primitive kind
 // primitiveKind, exactly: a bounded read of a number rather than a conversion,
 // so an exponent no machine type holds is refused, not overflowed. An IEEE 754
 // kind admits the infinities and NaN too. It answers unknown for bytes, whose
 // values an encoding writes, and a kind ir does not declare. A null is not
 // judged here: the reference's nullability decides it.
-func PrimitiveAdmits(primitiveKind PrimitiveKind, value Value) Admission {
+func CheckPrimitiveValue(primitiveKind PrimitiveKind, value Value) MatchResult {
 	switch primitiveKind {
 	case PrimitiveAny:
-		return AdmitsYes
+		return MatchValid
 	case PrimitiveBool:
-		return AdmissionOf(value.Kind == ValueBool)
+		return MatchResultFromBool(value.Kind == ValueBool)
 	case PrimitiveString:
-		return AdmissionOf(value.Kind == ValueString)
+		return MatchResultFromBool(value.Kind == ValueString)
 	case PrimitiveInt8:
-		return AdmissionOf(inRange(value, int8Min, int8Max))
+		return MatchResultFromBool(inRange(value, int8Min, int8Max))
 	case PrimitiveInt16:
-		return AdmissionOf(inRange(value, int16Min, int16Max))
+		return MatchResultFromBool(inRange(value, int16Min, int16Max))
 	case PrimitiveInt32:
-		return AdmissionOf(inRange(value, int32Min, int32Max))
+		return MatchResultFromBool(inRange(value, int32Min, int32Max))
 	case PrimitiveInt64:
-		return AdmissionOf(inRange(value, int64Min, int64Max))
+		return MatchResultFromBool(inRange(value, int64Min, int64Max))
 	case PrimitiveUint8:
-		return AdmissionOf(inRange(value, "0", uint8Max))
+		return MatchResultFromBool(inRange(value, "0", uint8Max))
 	case PrimitiveUint16:
-		return AdmissionOf(inRange(value, "0", uint16Max))
+		return MatchResultFromBool(inRange(value, "0", uint16Max))
 	case PrimitiveUint32:
-		return AdmissionOf(inRange(value, "0", uint32Max))
+		return MatchResultFromBool(inRange(value, "0", uint32Max))
 	case PrimitiveUint64:
-		return AdmissionOf(inRange(value, "0", uint64Max))
+		return MatchResultFromBool(inRange(value, "0", uint64Max))
 	case PrimitiveInteger:
 		decimal, ok := decimalOf(value)
-		return AdmissionOf(ok && decimal.IsInt())
+		return MatchResultFromBool(ok && decimal.IsInt())
 	case PrimitiveNumber, PrimitiveDecimal:
 		_, ok := decimalOf(value)
-		return AdmissionOf(ok)
+		return MatchResultFromBool(ok)
 	case PrimitiveFloat:
 		_, ok := decimalOf(value)
-		return AdmissionOf(ok || isNonFinite(value.Kind))
+		return MatchResultFromBool(ok || isNonFinite(value.Kind))
 	case PrimitiveDecimal128:
-		return AdmissionOf(admitsDecimal128(value))
+		return MatchResultFromBool(admitsDecimal128(value))
 	case PrimitiveFloat32:
-		return AdmissionOf(admitsFloat(value, float32Bits))
+		return MatchResultFromBool(admitsFloat(value, float32Bits))
 	case PrimitiveFloat64:
-		return AdmissionOf(admitsFloat(value, float64Bits))
+		return MatchResultFromBool(admitsFloat(value, float64Bits))
 	case PrimitiveDate:
-		return AdmissionOf(value.Kind == ValueString && parses("2006-01-02", value.String))
+		return MatchResultFromBool(value.Kind == ValueString && parses("2006-01-02", value.String))
 	case PrimitiveTime:
-		return AdmissionOf(value.Kind == ValueString && rfc3339.Valid(value.String, rfc3339.PartialTime))
+		return MatchResultFromBool(value.Kind == ValueString && rfc3339.Valid(value.String, rfc3339.PartialTime))
 	case PrimitiveDatetime:
-		return AdmissionOf(value.Kind == ValueString && rfc3339.Valid(value.String, rfc3339.LocalDateTime))
+		return MatchResultFromBool(value.Kind == ValueString && rfc3339.Valid(value.String, rfc3339.LocalDateTime))
 	case PrimitiveDatetimeOffset:
-		return AdmissionOf(value.Kind == ValueString && rfc3339.Valid(value.String, rfc3339.DateTime))
+		return MatchResultFromBool(value.Kind == ValueString && rfc3339.Valid(value.String, rfc3339.DateTime))
 	case PrimitiveUUID:
-		return AdmissionOf(value.Kind == ValueString && isUUID(value.String))
+		return MatchResultFromBool(value.Kind == ValueString && isUUID(value.String))
 	case PrimitiveURL:
-		return AdmissionOf(value.Kind == ValueString && isAbsoluteURI(value.String))
+		return MatchResultFromBool(value.Kind == ValueString && isAbsoluteURI(value.String))
 	case PrimitiveDuration:
-		return AdmissionOf(value.Kind == ValueString && isDuration(value.String))
+		return MatchResultFromBool(value.Kind == ValueString && isDuration(value.String))
 	case PrimitiveBytes:
-		return AdmitsUnknown
+		return MatchUnknown
 	default:
-		return AdmitsUnknown
+		return MatchUnknown
 	}
 }
 
@@ -114,7 +114,7 @@ func decimalOf(value Value) (Decimal, bool) {
 
 // inRange reports whether value is an integral number from lo to hi inclusive.
 // An end that reads as no number admits nothing.
-func inRange(value Value, lo, hi BigVal) bool {
+func inRange(value Value, lo, hi DecimalLiteral) bool {
 	decimal, ok := decimalOf(value)
 	low, lowErr := lo.Decimal()
 	high, highErr := hi.Decimal()

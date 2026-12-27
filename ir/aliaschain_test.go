@@ -209,7 +209,7 @@ func TestAliasChainIndex_NilAndZeroValuesAreSafe(t *testing.T) {
 		assert.True(t, ok, name)
 		_, ok = index.Ancestor("type/a", 1)
 		assert.False(t, ok, name)
-		assert.False(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/a", Nullable: true}), name)
+		assert.False(t, index.IsNullOnly(ir.TypeRef{Target: "type/a", Nullable: true}), name)
 	}
 
 	var ends []ir.TypeID
@@ -228,7 +228,7 @@ func TestAliasChainIndex_NilAndZeroValuesAreSafe(t *testing.T) {
 }
 
 // TestIsEmptyEnum_AndAdmitsNullAlone pins IsEmptyEnum across all enum shapes
-// and AdmitsNullAlone across direct, aliased, cached, cyclic, and missing
+// and IsNullOnly across direct, aliased, cached, cyclic, and missing
 // targets.
 func TestIsEmptyEnum_AndAdmitsNullAlone(t *testing.T) {
 	t.Parallel()
@@ -258,27 +258,27 @@ func TestIsEmptyEnum_AndAdmitsNullAlone(t *testing.T) {
 	index := ir.NewAliasChainIndex(types.Lookup)
 
 	// Uncached direct non-aliases and missing targets.
-	assert.False(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/empty", Nullable: false}), "not nullable")
-	assert.True(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/empty", Nullable: true}), "direct empty closed enum")
-	assert.False(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/open", Nullable: true}), "open empty enum")
-	assert.False(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/nonempty", Nullable: true}), "non-empty enum")
-	assert.False(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/opaque", Nullable: true}), "opaque scalar")
-	assert.False(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/ghost", Nullable: true}), "missing target")
+	assert.False(t, index.IsNullOnly(ir.TypeRef{Target: "type/empty", Nullable: false}), "not nullable")
+	assert.True(t, index.IsNullOnly(ir.TypeRef{Target: "type/empty", Nullable: true}), "direct empty closed enum")
+	assert.False(t, index.IsNullOnly(ir.TypeRef{Target: "type/open", Nullable: true}), "open empty enum")
+	assert.False(t, index.IsNullOnly(ir.TypeRef{Target: "type/nonempty", Nullable: true}), "non-empty enum")
+	assert.False(t, index.IsNullOnly(ir.TypeRef{Target: "type/opaque", Nullable: true}), "opaque scalar")
+	assert.False(t, index.IsNullOnly(ir.TypeRef{Target: "type/ghost", Nullable: true}), "missing target")
 
 	// Uncached aliases -> settles and caches aliases + chain ends.
-	assert.True(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/aliasDeep", Nullable: true}), "uncached alias chain to empty closed enum")
-	assert.False(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/aliasOpen", Nullable: true}), "uncached alias to open enum")
-	assert.False(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/ringA", Nullable: true}), "uncached cyclic alias")
-	assert.False(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/dangling", Nullable: true}), "uncached dangling alias")
+	assert.True(t, index.IsNullOnly(ir.TypeRef{Target: "type/aliasDeep", Nullable: true}), "uncached alias chain to empty closed enum")
+	assert.False(t, index.IsNullOnly(ir.TypeRef{Target: "type/aliasOpen", Nullable: true}), "uncached alias to open enum")
+	assert.False(t, index.IsNullOnly(ir.TypeRef{Target: "type/ringA", Nullable: true}), "uncached cyclic alias")
+	assert.False(t, index.IsNullOnly(ir.TypeRef{Target: "type/dangling", Nullable: true}), "uncached dangling alias")
 
 	// Cached paths (already in index.at after settling above).
-	assert.True(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/aliasEmpty", Nullable: true}), "cached alias to empty closed enum")
-	assert.True(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/empty", Nullable: true}), "cached chain end empty closed enum")
-	assert.False(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/ringB", Nullable: true}), "cached cyclic alias")
+	assert.True(t, index.IsNullOnly(ir.TypeRef{Target: "type/aliasEmpty", Nullable: true}), "cached alias to empty closed enum")
+	assert.True(t, index.IsNullOnly(ir.TypeRef{Target: "type/empty", Nullable: true}), "cached chain end empty closed enum")
+	assert.False(t, index.IsNullOnly(ir.TypeRef{Target: "type/ringB", Nullable: true}), "cached cyclic alias")
 }
 
 // TestAliasChainIndex_NonAliasQueriesAllocateNothing pins that querying
-// uncached non-aliases via End, Depth, Ancestor, and AdmitsNullAlone allocates
+// uncached non-aliases via End, Depth, Ancestor, and IsNullOnly allocates
 // no aliasChainEntry or map entry. Not parallel: AllocsPerRun measures global
 // allocations.
 func TestAliasChainIndex_NonAliasQueriesAllocateNothing(t *testing.T) {
@@ -291,7 +291,7 @@ func TestAliasChainIndex_NonAliasQueriesAllocateNothing(t *testing.T) {
 		_, _ = index.End("type/m")
 		_, _ = index.Depth("type/m")
 		_, _ = index.Ancestor("type/m", 0)
-		_ = index.AdmitsNullAlone(ir.TypeRef{Target: "type/empty", Nullable: true})
+		_ = index.IsNullOnly(ir.TypeRef{Target: "type/empty", Nullable: true})
 		_, _ = index.End("type/missing")
 	})
 	assert.Zero(t, allocations, "non-alias queries must not allocate entries")

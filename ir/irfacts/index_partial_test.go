@@ -42,12 +42,12 @@ func TestIndex_PartialSaysTheFactsReadPartOfTheDocument(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, irfacts.New(nestedGroupsDoc(tc.depth)).Partial(), "asked first")
+			assert.Equal(t, tc.want, irfacts.New(nestedGroupsDoc(tc.depth)).OperationsTruncated(), "asked first")
 
 			facts := irfacts.New(nestedGroupsDoc(tc.depth))
 			facts.Usage("type/x/M")
-			facts.Correlation("operation/x/o")
-			assert.Equal(t, tc.want, facts.Partial(), "asked after the facts that read operations")
+			facts.CorrelationKey("operation/x/o")
+			assert.Equal(t, tc.want, facts.OperationsTruncated(), "asked after the facts that read operations")
 		})
 	}
 }

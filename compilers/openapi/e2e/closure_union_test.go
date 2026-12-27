@@ -40,7 +40,7 @@ func TestEntryClosure_AClosureRefusingEveryBranchsMemberLeavesTheRest(t *testing
 				doc, diags := compileAnnotationSpec(t, "union", conjunctionSpec(version, tc.schema, closureUser))
 				for _, at := range conjunctionPositions {
 					model := closureModelAt(t, doc, at)
-					assert.Equal(t, ir.AdditionalClosed, model.Additional, "closed at %s", at)
+					assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode, "closed at %s", at)
 					kept := map[string]ir.UnmodeledReason{}
 					for key, entry := range model.Unmodeled {
 						kept[relocatedKey(key)] = entry.Reason

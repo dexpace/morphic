@@ -156,7 +156,7 @@
                       "clientOptional": false,
                       "defaultAdded": false,
                       "visibility": {
-                        "invisibleInEveryLifecycle": false
+                        "none": false
                       },
                       "encoding": {
                         "mediaType": "application/json"
@@ -256,7 +256,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }

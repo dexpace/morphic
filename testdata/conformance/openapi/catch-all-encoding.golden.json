@@ -386,7 +386,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -456,7 +456,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -498,7 +498,7 @@
           }
         ]
       },
-      "additional": "closed",
+      "additionalPropertiesMode": "closed",
       "abstract": false,
       "positional": false,
       "inputOnly": false
@@ -566,7 +566,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }

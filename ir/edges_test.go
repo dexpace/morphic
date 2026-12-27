@@ -37,7 +37,7 @@ func newFilled(t *testing.T, kind ir.TypeKind) ir.TypeDef {
 // reaches from td except td's own ID and a DocRef's or an EntityRef's, in the
 // order it reaches them, with the path of each.
 func reflectedEdges(typeDef ir.TypeDef) (ids []ir.TypeID, paths []string) {
-	ir.WalkValues(typeDef, "<root>", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(typeDef, "<root>", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 		if nameReflects[value.Type()] {
 			return false
 		}
@@ -137,7 +137,7 @@ func TestTypeEdges_SelfReferenceStillCounts(t *testing.T) {
 // encodes, one edge per field.
 func TestTypeEdges_SharedPointerIsFollowedFromEachField(t *testing.T) {
 	t.Parallel()
-	value := &ir.Value{Kind: ir.ValueRefKind, Ref: &ir.ValueRef{Type: "type/shared"}}
+	value := &ir.Value{Kind: ir.ValueReference, Ref: &ir.ValueRef{Type: "type/shared"}}
 	model := &ir.Model{Properties: []ir.Property{{Default: value}, {Default: value}}}
 	assert.Equal(t, []ir.TypeID{"type/shared", "type/shared"}, slices.Collect(ir.TypeEdges(model)))
 	assert.Empty(t, edgeDiff(model), "the reflection walk reaches the shared value from each field too")
@@ -201,7 +201,7 @@ func TestTypeEdges_DiscriminatorMappingInSortedOrder(t *testing.T) {
 var nestingArms = map[string]func(ir.Value) ir.Value{
 	"list": func(value ir.Value) ir.Value { return ir.Value{Kind: ir.ValueList, List: []ir.Value{value}} },
 	"object": func(value ir.Value) ir.Value {
-		return ir.Value{Kind: ir.ValueObject, Object: []ir.Field{{Name: "k", Value: value}}}
+		return ir.Value{Kind: ir.ValueObject, Object: []ir.ObjectField{{Name: "k", Value: value}}}
 	},
 	"ctor": func(value ir.Value) ir.Value {
 		return ir.Value{Kind: ir.ValueConstructor, Constructor: &ir.ConstructorValue{Args: []ir.Value{value}}}
@@ -211,7 +211,7 @@ var nestingArms = map[string]func(ir.Value) ir.Value{
 // nestedLiteral returns a literal whose value reaches a ref to "type/deep"
 // through levels nested values.
 func nestedLiteral(wrap func(ir.Value) ir.Value, levels int) *ir.Literal {
-	value := ir.Value{Kind: ir.ValueRefKind, Ref: &ir.ValueRef{Type: "type/deep"}}
+	value := ir.Value{Kind: ir.ValueReference, Ref: &ir.ValueRef{Type: "type/deep"}}
 	for range levels {
 		value = wrap(value)
 	}
@@ -234,7 +234,7 @@ func TestTypeEdges_ValueNestingStopsPastTheBound(t *testing.T) {
 // TestTypeEdges_OnlyTruncatesWhereTheWalkAlreadyHas holds the reason TypeEdges
 // can stop silently: every level of a value costs the reflection walk at least
 // two steps against TypeEdges' one, so a value deep enough to cut TypeEdges has
-// already cut WalkValues, whose truncation pass.Validate reports.
+// already cut WalkDocument, whose truncation pass.Validate reports.
 func TestTypeEdges_OnlyTruncatesWhereTheWalkAlreadyHas(t *testing.T) {
 	t.Parallel()
 	for arm, wrap := range nestingArms {
@@ -242,8 +242,8 @@ func TestTypeEdges_OnlyTruncatesWhereTheWalkAlreadyHas(t *testing.T) {
 			t.Parallel()
 			lit := nestedLiteral(wrap, ir.MaxWalkDepth+1)
 			require.Empty(t, slices.Collect(ir.TypeEdges(lit)), "the value is past TypeEdges' bound")
-			assert.True(t, ir.WalkValues(lit, "<root>", ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool { return true })),
-				"WalkValues must have truncated on it too")
+			assert.True(t, ir.WalkDocument(lit, "<root>", ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool { return true })),
+				"WalkDocument must have truncated on it too")
 		})
 	}
 }
@@ -269,7 +269,7 @@ func edgeLiteral(value ir.Value) []ir.TypeID {
 // bound, yielding the edge beside the cycle once per level; with it, once.
 func TestTypeEdges_ASelfContainingValueIsFollowedOnce(t *testing.T) {
 	t.Parallel()
-	leaf := ir.Value{Kind: ir.ValueRefKind, Ref: &ir.ValueRef{Type: "type/leaf"}}
+	leaf := ir.Value{Kind: ir.ValueReference, Ref: &ir.ValueRef{Type: "type/leaf"}}
 
 	constructor := &ir.ConstructorValue{Scalar: "type/scalar"}
 	constructor.Args = []ir.Value{leaf, {Kind: ir.ValueConstructor, Constructor: constructor}}
@@ -277,7 +277,7 @@ func TestTypeEdges_ASelfContainingValueIsFollowedOnce(t *testing.T) {
 	list := []ir.Value{leaf, {}}
 	list[1] = ir.Value{Kind: ir.ValueList, List: list}
 
-	object := []ir.Field{{Name: "a", Value: leaf}, {}}
+	object := []ir.ObjectField{{Name: "a", Value: leaf}, {}}
 	object[1].Value = ir.Value{Kind: ir.ValueObject, Object: object}
 
 	for _, tt := range []struct {
@@ -301,18 +301,18 @@ func TestTypeEdges_ASelfContainingValueIsFollowedOnce(t *testing.T) {
 // followed both times, as is a prefix of a list or an object from inside it.
 func TestTypeEdges_SharingWithoutACycleIsFollowedFromEachPlace(t *testing.T) {
 	t.Parallel()
-	leaf := ir.Value{Kind: ir.ValueRefKind, Ref: &ir.ValueRef{Type: "type/leaf"}}
+	leaf := ir.Value{Kind: ir.ValueReference, Ref: &ir.ValueRef{Type: "type/leaf"}}
 	twice := func(value ir.Value) ir.Value {
 		return ir.Value{Kind: ir.ValueList, List: []ir.Value{value, value}}
 	}
 
 	constructor := ir.Value{Kind: ir.ValueConstructor, Constructor: &ir.ConstructorValue{Scalar: "type/scalar"}}
 	list := ir.Value{Kind: ir.ValueList, List: []ir.Value{leaf}}
-	object := ir.Value{Kind: ir.ValueObject, Object: []ir.Field{{Name: "a", Value: leaf}}}
+	object := ir.Value{Kind: ir.ValueObject, Object: []ir.ObjectField{{Name: "a", Value: leaf}}}
 
 	prefix := []ir.Value{leaf, {}}
 	prefix[1] = ir.Value{Kind: ir.ValueList, List: prefix[:1]}
-	members := []ir.Field{{Name: "a", Value: leaf}, {Name: "b"}}
+	members := []ir.ObjectField{{Name: "a", Value: leaf}, {Name: "b"}}
 	members[1].Value = ir.Value{Kind: ir.ValueObject, Object: members[:1]}
 
 	assert.Equal(t, []ir.TypeID{"type/scalar", "type/scalar"}, edgeLiteral(twice(constructor)))

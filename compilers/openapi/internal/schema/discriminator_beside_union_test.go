@@ -120,7 +120,7 @@ func TestDiscriminatorBesideUnion_AMapKeepingARouteStaysAModel(t *testing.T) {
 // TestDiscriminatorBesideUnion_SettlesAMapAReferenceNamesFirst is
 // TestDiscriminatorBesideUnion_SettlesAPositionAReferenceNamesFirst over a map
 // body: the reference builds nothing, so the one settlement the declaration
-// defers moves the discriminator and leaves the MapT, in either order.
+// defers moves the discriminator and leaves the Map, in either order.
 func TestDiscriminatorBesideUnion_SettlesAMapAReferenceNamesFirst(t *testing.T) {
 	t.Parallel()
 	const at = "/components/schemas/Holder/properties/pet"
@@ -164,7 +164,7 @@ func TestDiscriminatorBesideUnion_ARequiredNameKeepsTheBodyAModel(t *testing.T) 
 				require.True(t, ok, "a required name keeps the body a Model; got %T", node)
 				assert.Nil(t, model.Discriminator, "the discriminator is kept whole")
 				assert.Contains(t, model.Unmodeled, "openapi:discriminator")
-				assert.Equal(t, []string{"a"}, model.Requires)
+				assert.Equal(t, []string{"a"}, model.RequiredProperties)
 				assert.NotContains(t, model.Unmodeled, "openapi:required")
 				assert.Empty(t, unreadReports(doc.Diagnostics, pointer))
 			}
@@ -199,7 +199,7 @@ func TestDiscriminatorBesideUnion_StaysWhenEveryRouteIsASubtype(t *testing.T) {
 	unnamed := "    Pet:\n      type: object\n      discriminator: {propertyName: kind}\n" +
 		"      oneOf: [{allOf: [{$ref: '#/components/schemas/Pet'}], properties: {kind: {type: string}}}, " +
 		"{$ref: '#/components/schemas/Holder/properties/pet'}]\n"
-	const unrouted = "pass/discriminator-unrouted-variant"
+	const unrouted = "pass/discriminator-unmapped-variant"
 	cases := []struct {
 		name, version, pet, rest string
 		told                     []string
@@ -244,7 +244,7 @@ func TestDiscriminatorBesideUnion_StaysForASubtypeAtAnyDepth(t *testing.T) {
 	}
 	chain.WriteString("    C300: {allOf: [{$ref: '#/components/schemas/Pet'}], type: object}\n")
 	pet := petWith("{propertyName: kind, mapping: {c: '#/components/schemas/C0'}}")
-	told := slices.Repeat([]string{"pass/discriminator-unrouted-variant"}, 300)
+	told := slices.Repeat([]string{"pass/discriminator-unmapped-variant"}, 300)
 	for _, doc := range discriminatedOrdersTold(t, "3.1.0", pet, subtypes+chain.String(), told) {
 		assertStayed(t, doc)
 	}
@@ -279,7 +279,7 @@ func TestDiscriminatorBesideUnion_EveryDegradedShapeIsSettled(t *testing.T) {
 				assertEntryKept(t, doc, "cat", "#/components/schemas/Cat")
 				assert.Equal(t, map[string]string{"Pet": "Pet"}, routesOf(t, doc, "Pet").Mapping)
 			}
-			told := []string{"pass/discriminator-unrouted-variant"}
+			told := []string{"pass/discriminator-unmapped-variant"}
 			for _, doc := range discriminatedOrdersTold(t, "3.1.0", degradedPet(shape.branches), subtypes, told) {
 				assertStayed(t, doc)
 				assert.Equal(t, map[string]string{"cat": "Cat", "Pet": "Pet"}, routesOf(t, doc, "Pet").Mapping)
@@ -394,7 +394,7 @@ func TestDiscriminatorBesideUnion_CyclicRouteMoves(t *testing.T) {
 			}
 		}
 		assert.Equal(t, []string{diag.CyclicRef + " /components/schemas/Loop"}, errs, "the one error is the loop's")
-		assert.Empty(t, irtest.DiagCodes(validated(t, doc)), "the document must validate")
+		assert.Empty(t, irtest.DiagnosticCodes(validated(t, doc)), "the document must validate")
 		assertEntryKept(t, doc, "loop", "#/components/schemas/Loop")
 		assert.Equal(t, map[string]string{"Cat": "Cat", "Dog": "Dog", "Pet": "Pet"}, routesOf(t, doc, "Pet").Mapping)
 	}
@@ -500,7 +500,7 @@ func discriminatedOrdersTold(t *testing.T, version, pet, rest string, told []str
 	for _, src := range []string{pet + rest, rest + pet} {
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer(version, src))
 		openapitest.RequireNoErrorDiags(t, diags)
-		assert.ElementsMatch(t, told, irtest.DiagCodes(validated(t, doc)), "the document must validate")
+		assert.ElementsMatch(t, told, irtest.DiagnosticCodes(validated(t, doc)), "the document must validate")
 		docs = append(docs, doc)
 	}
 	assert.Empty(t, cmp.Diff(docs[0].Types, docs[1].Types, orderInvariantIR()...),
@@ -552,11 +552,11 @@ func unreadReports(diags []ir.Diagnostic, pointer jsontext.Pointer) []string {
 	return out
 }
 
-// assertMovedToMap requires typeDef to be the MapT a map body is once its
+// assertMovedToMap requires typeDef to be the Map a map body is once its
 // discriminator has moved, holding the union and the discriminator verbatim.
 func assertMovedToMap(t *testing.T, typeDef ir.TypeDef) {
 	t.Helper()
-	mt, ok := typeDef.(*ir.MapT)
+	mt, ok := typeDef.(*ir.Map)
 	require.True(t, ok, "got %T", typeDef)
 	assert.Equal(t, ir.TypeRef{Target: "type/primitive/string"}, mt.Value)
 	assert.Contains(t, mt.Unmodeled, "openapi:oneOf", "the union is kept beside it")

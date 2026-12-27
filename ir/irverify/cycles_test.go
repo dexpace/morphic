@@ -132,10 +132,10 @@ var cyclicDocs = []struct {
 	},
 	{
 		name:  "an object that is its own member",
-		types: []string{"[]ir.Field"},
+		types: []string{"[]ir.ObjectField"},
 		doc: func() *ir.Document {
-			fields := make([]ir.Field, 1)
-			fields[0] = ir.Field{Name: "a", Value: ir.Value{Kind: ir.ValueObject, Object: fields}}
+			fields := make([]ir.ObjectField, 1)
+			fields[0] = ir.ObjectField{Name: "a", Value: ir.Value{Kind: ir.ValueObject, Object: fields}}
 			return examplesDoc(ir.Value{Kind: ir.ValueObject, Object: fields})
 		},
 		want: []string{"document.Types[type/x/M].Examples[0].Value.Object[0].Value.Object"},
@@ -184,7 +184,7 @@ func TestVerify_CyclicStructureIsAViolation(t *testing.T) {
 			t.Parallel()
 			doc := c.doc()
 			assert.Equal(t, c.want, cyclePaths(t, doc))
-			assert.True(t, irtest.RefusedAsCyclic(doc), "the encoder must refuse what Verify calls a cycle")
+			assert.True(t, irtest.MarshalRejectsCycle(doc), "the encoder must refuse what Verify calls a cycle")
 		})
 	}
 }
@@ -240,7 +240,7 @@ var sharedDocs = []struct {
 	{
 		name: "an object two examples share",
 		doc: func() *ir.Document {
-			fields := []ir.Field{{Name: "a", Value: ir.Value{Kind: ir.ValueNull}}}
+			fields := []ir.ObjectField{{Name: "a", Value: ir.Value{Kind: ir.ValueNull}}}
 			return examplesDoc(ir.Value{Kind: ir.ValueObject, Object: fields}, ir.Value{Kind: ir.ValueObject, Object: fields})
 		},
 	},
@@ -256,7 +256,7 @@ func TestVerify_SharedReferenceIsNotACycle(t *testing.T) {
 			t.Parallel()
 			doc := c.doc()
 			assert.Empty(t, cyclePaths(t, doc))
-			assert.False(t, irtest.RefusedAsCyclic(doc), "the encoder must accept what Verify does not call a cycle")
+			assert.False(t, irtest.MarshalRejectsCycle(doc), "the encoder must accept what Verify does not call a cycle")
 		})
 	}
 }
@@ -275,7 +275,7 @@ func TestVerify_RegistryKeysCannotMakeASharedPointerACycle(t *testing.T) {
 	got := verifyDeclared(doc)
 	assert.Empty(t, violationPaths(got, "ir/cyclic-structure"))
 	assert.Contains(t, codesOf(got), "ir/type-id-mismatch", "the key that disagrees is still reported")
-	assert.False(t, irtest.RefusedAsCyclic(doc))
+	assert.False(t, irtest.MarshalRejectsCycle(doc))
 }
 
 // TestVerify_CyclicStructureIsReportedOnceAtEachWayIn pins what a list reachable
@@ -291,7 +291,7 @@ func TestVerify_CyclicStructureIsReportedOnceAtEachWayIn(t *testing.T) {
 		"document.Types[type/x/M].Examples[0].Value.List[0].List",
 		"document.Types[type/x/M].Examples[1].Value.List[0].List",
 	}, cyclePaths(t, doc))
-	assert.True(t, irtest.RefusedAsCyclic(doc))
+	assert.True(t, irtest.MarshalRejectsCycle(doc))
 }
 
 // TestVerify_CyclicStructureInADeepDocumentIsStillFound guards the wiring rather

@@ -119,7 +119,7 @@ func TestVerify_UndeclaredAuthKindIsAViolation(t *testing.T) {
 		kind ir.AuthKind
 	}{
 		{name: "no mechanism at all", kind: ""},
-		{name: "a misspelled mechanism", kind: "api_key"},
+		{name: "a misspelled mechanism", kind: "apiKey"},
 		{name: "an invented mechanism", kind: "mtls-but-not-really"},
 		{name: "a re-cased mechanism", kind: "OAuth2"},
 	}

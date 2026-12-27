@@ -51,7 +51,7 @@ func TestBuild_FlattensAModelAcrossItsComposition(t *testing.T) {
 			property(model.ID, "id", nil),
 			property(model.ID, "token", nil),
 		}
-		model.Requires = []string{"note", "extra"}
+		model.RequiredProperties = []string{"note", "extra"}
 	})
 	empty := irtest.ModelOf("type/empty", nil)
 	tags := &ir.List{ID: "type/tags", ElementType: ir.TypeRef{Target: "type/string"}}
@@ -293,9 +293,9 @@ func TestBuild_OpensWhatThePolicyOpens(t *testing.T) {
 
 // TestBuild_FiltersEnumConstraintsBeforeOpening holds OpenEnums to filtering a
 // non-flags enum's members and FallbackMember through
-// ir.ValueAdmissionReader.ConstraintsAdmit (docs/emitters/plan/policy.md,
-// docs/emitters/refine/enums.md): dropping only ir.AdmitsNo, keeping
-// ir.AdmitsUnknown, finding the member FallbackMember names by its wire name
+// ir.ValueChecker.CheckConstraints (docs/emitters/plan/policy.md,
+// docs/emitters/refine/enums.md): dropping only ir.MatchInvalid, keeping
+// ir.MatchUnknown, finding the member FallbackMember names by its wire name
 // whatever its value's kind, leaving Flags enums unfiltered, and leaving open
 // enums open unmarked even when Constraints refuse every listed member. A
 // FallbackMember naming no member keeps the enum closed, so each kind's row
@@ -305,15 +305,15 @@ func TestBuild_OpensWhatThePolicyOpens(t *testing.T) {
 func TestBuild_FiltersEnumConstraintsBeforeOpening(t *testing.T) {
 	t.Parallel()
 	maxThree := int64(3)
-	minThree := ir.BigVal("3")
-	maxTen := ir.BigVal("10")
+	minThree := ir.DecimalLiteral("3")
+	maxTen := ir.DecimalLiteral("10")
 	strMember := func(value string) ir.EnumMember {
 		return ir.EnumMember{ID: ir.EnumMemberID("enum-member/subject/" + value), Name: ir.NamingFor(value),
 			Value: ir.Value{Kind: ir.ValueString, String: value}}
 	}
 	numMember := func(value string) ir.EnumMember {
 		return ir.EnumMember{ID: ir.EnumMemberID("enum-member/subject/" + value), Name: ir.NamingFor(value),
-			Value: ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal(value)}}
+			Value: ir.Value{Kind: ir.ValueNumber, Number: ir.DecimalLiteral(value)}}
 	}
 	provenance := ir.Provenance{Source: 1, Pointer: "/components/schemas/Status"}
 	markedOpen := provenance
@@ -363,7 +363,7 @@ func TestBuild_FiltersEnumConstraintsBeforeOpening(t *testing.T) {
 			wantOpen: true, inferred: true,
 		},
 		{
-			name: "AdmitsUnknown member survives",
+			name: "MatchUnknown member survives",
 			enum: ir.Enum{
 				Closed: true, ValueType: ir.PrimitiveString,
 				Members:     []ir.EnumMember{strMember("ok")},
@@ -555,7 +555,7 @@ func TestBuild_ANilEntryPlansAsTheZeroTypePlan(t *testing.T) {
 }
 
 // TestBuild_ReadsSensitiveAlongTheBaseChain holds Build's TypePlan.Sensitive to
-// ir.SensitivityReader across direct, chained, non-Base and cyclic shapes, and
+// ir.SensitivityLookup across direct, chained, non-Base and cyclic shapes, and
 // confirms a member of a sensitive type is redacted without marking the model
 // holding it sensitive.
 func TestBuild_ReadsSensitiveAlongTheBaseChain(t *testing.T) {
@@ -828,7 +828,7 @@ type fallbackSpelling struct {
 // refuse. A bool or null member no bound refuses, so a fallback naming it
 // stays effective whatever it is spelled, and it has no row.
 func fallbackKinds() []fallbackKind {
-	maxLength, maxNumber := int64(3), ir.BigVal("10")
+	maxLength, maxNumber := int64(3), ir.DecimalLiteral("10")
 	byLength := &ir.Constraints{MaxLength: &maxLength}
 	return []fallbackKind{
 		{"string", ir.PrimitiveString, ir.Value{Kind: ir.ValueString, String: "toolong"},

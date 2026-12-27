@@ -43,19 +43,19 @@ func jsonMemberNames(structType reflect.Type) map[string]reflect.Type {
 
 // TestTypeDefMembers_AreAllClassified pins every JSON member of TypeCommon,
 // every concrete TypeDef kind, and the nested admission-bearing structs
-// reachable from a TypeDef as either placing (PlacingJSONMember) or meaning,
+// reachable from a TypeDef as either placing (IsMetadataJSONField) or meaning,
 // with zero overlap, zero stale names, and zero unintended collisions.
 func TestTypeDefMembers_AreAllClassified(t *testing.T) {
 	t.Parallel()
 	meaningMembers := map[string]bool{
-		"abstract": true, "additional": true, "additionalProperties": true, "args": true,
+		"abstract": true, "additionalPropertiesMode": true, "additionalProperties": true, "args": true,
 		"base": true, "bool": true, "bytes": true, "closed": true, "constraints": true,
 		"constructor": true, "contentType": true, "decodeOnlyRoutes": true, "default": true,
 		"discriminator": true, "elementType": true, "elementTypes": true, "encoding": true,
 		"envelope": true, "envelopeValueName": true, "event": true, "eventHeader": true,
 		"eventPayload": true, "exclusive": true, "exclusiveMax": true, "exclusiveMin": true,
 		"extensionOf": true, "extensionRanges": true, "fallbackMember": true, "flags": true,
-		"flatten": true, "from": true, "identity": true, "implements": true, "in": true,
+		"flatten": true, "from": true, "identity": true, "implements": true, "location": true,
 		"inputOnly": true, "key": true, "kind": true, "list": true, "mapping": true,
 		"max": true, "maxItems": true, "maxLength": true, "maxProperties": true,
 		"mediaType": true, "member": true, "members": true, "min": true, "minItems": true,
@@ -63,7 +63,7 @@ func TestTypeDefMembers_AreAllClassified(t *testing.T) {
 		"multipleOf": true, "nullable": true, "number": true, "object": true, "package": true,
 		"pattern": true, "patterns": true, "positional": true, "precision": true,
 		"presence": true, "primitiveKind": true, "properties": true, "property": true,
-		"propertyName": true, "reason": true, "ref": true, "required": true, "requires": true,
+		"propertyName": true, "reason": true, "ref": true, "required": true, "requiredProperties": true,
 		"rest": true, "root": true, "scalar": true, "scale": true, "schema": true,
 		"segments": true, "string": true, "target": true, "targets": true, "terminal": true,
 		"to": true, "tupleElementIndex": true, "type": true, "uniqueItems": true,
@@ -78,10 +78,10 @@ func TestTypeDefMembers_AreAllClassified(t *testing.T) {
 			if member == "name" && fieldType == reflect.TypeFor[string]() {
 				// Encoding.Name, Field.Name, ConstructorValue.Name are string meaning fields;
 				// token scanners skip "name" only when its value is a Naming object.
-				assert.True(t, ir.PlacingJSONMember(member), "%s.%s", structType.Name(), member)
+				assert.True(t, ir.IsMetadataJSONField(member), "%s.%s", structType.Name(), member)
 				continue
 			}
-			isPlacing := ir.PlacingJSONMember(member)
+			isPlacing := ir.IsMetadataJSONField(member)
 			isMeaning := meaningMembers[member]
 			assert.NotEqual(t, isPlacing, isMeaning,
 				"%s.%s must be classified as either placing or meaning, not both or neither (placing=%t, meaning=%t)",
@@ -104,13 +104,13 @@ func TestTypeDefMembers_AreAllClassified(t *testing.T) {
 		reflect.TypeFor[ir.Encoding](),
 		reflect.TypeFor[ir.Discriminator](),
 		reflect.TypeFor[ir.AdditionalProperties](),
-		reflect.TypeFor[ir.PatternProperties](),
+		reflect.TypeFor[ir.PatternProperty](),
 		reflect.TypeFor[ir.WireIDRange](),
 		reflect.TypeFor[ir.EventInfo](),
 		reflect.TypeFor[ir.Parameter](),
 		reflect.TypeFor[ir.PropertyPath](),
 		reflect.TypeFor[ir.Value](),
-		reflect.TypeFor[ir.Field](),
+		reflect.TypeFor[ir.ObjectField](),
 		reflect.TypeFor[ir.ConstructorValue](),
 		reflect.TypeFor[ir.ValueRef](),
 	} {
@@ -121,7 +121,7 @@ func TestTypeDefMembers_AreAllClassified(t *testing.T) {
 	for _, member := range slices.Sorted(maps.Keys(meaningMembers)) {
 		assert.True(t, seenMembers[member], "meaningMembers lists %q, which no inspected TypeDef struct declares", member)
 	}
-	assert.False(t, ir.PlacingJSONMember("nonexistentMember"))
+	assert.False(t, ir.IsMetadataJSONField("nonexistentMember"))
 }
 
 // populatedPlacingCommon returns a TypeCommon with every placing field set and
@@ -147,7 +147,7 @@ func populatedPlacingCommon() ir.TypeCommon {
 	}
 }
 
-// TestIsBareAlias_AgreesWithPlacingClassification pins IsBareAlias for Scalar,
+// TestIsBareAlias_AgreesWithPlacingClassification pins AsBareAlias for Scalar,
 // Model, all other TypeDef kinds, nil/typed-nil inputs, every placing field,
 // and every non-Base meaning field, verified against reflect field counts.
 func TestIsBareAlias_AgreesWithPlacingClassification(t *testing.T) {
@@ -156,23 +156,23 @@ func TestIsBareAlias_AgreesWithPlacingClassification(t *testing.T) {
 
 	// Bare scalar and bare model with all placing fields populated are still bare.
 	bareScalar := &ir.Scalar{TypeCommon: populatedPlacingCommon(), Base: &target}
-	got, ok := ir.IsBareAlias(bareScalar)
+	got, ok := ir.AsBareAlias(bareScalar)
 	assert.True(t, ok, "scalar with placing fields only")
 	assert.Equal(t, target, got)
 
 	bareScalarEmptySub := &ir.Scalar{Base: &target, Constraints: &ir.Constraints{}, Encoding: &ir.Encoding{}}
-	got, ok = ir.IsBareAlias(bareScalarEmptySub)
+	got, ok = ir.AsBareAlias(bareScalarEmptySub)
 	assert.True(t, ok, "scalar with zero Constraints and zero Encoding")
 	assert.Equal(t, target, got)
 
 	bareModel := &ir.Model{TypeCommon: populatedPlacingCommon(), Base: &target, DiscriminatorValue: "dog"}
-	got, ok = ir.IsBareAlias(bareModel)
+	got, ok = ir.AsBareAlias(bareModel)
 	assert.True(t, ok, "model with placing fields and DiscriminatorValue only")
 	assert.Equal(t, target, got)
 
 	// Nil, typed-nil, missing/nullable Base, and non-alias TypeDef kinds are not bare.
 	assertNotBare := func(name string, typeDef ir.TypeDef) {
-		gotRef, isBare := ir.IsBareAlias(typeDef)
+		gotRef, isBare := ir.AsBareAlias(typeDef)
 		assert.False(t, isBare, name)
 		assert.Zero(t, gotRef, name)
 	}
@@ -192,7 +192,7 @@ func TestIsBareAlias_AgreesWithPlacingClassification(t *testing.T) {
 		assertNotBare("kind "+string(kind), typeDef)
 	}
 
-	// Every non-Base meaning field on Scalar makes IsBareAlias false.
+	// Every non-Base meaning field on Scalar makes AsBareAlias false.
 	scalarMutations := map[string]func(*ir.Scalar){
 		"Unmodeled":          func(s *ir.Scalar) { s.Unmodeled = ir.Unmodeled{"k": {Reason: ir.ReasonValidationOnly}} },
 		"Constraints":        func(s *ir.Scalar) { s.Constraints = &ir.Constraints{MinLength: new(int64(1))} },
@@ -207,21 +207,21 @@ func TestIsBareAlias_AgreesWithPlacingClassification(t *testing.T) {
 		assertNotBare("scalar."+name, candidate)
 	}
 
-	// Every non-Base meaning field on Model makes IsBareAlias false.
+	// Every non-Base meaning field on Model makes AsBareAlias false.
 	modelMutations := map[string]func(*ir.Model){
-		"Unmodeled":            func(m *ir.Model) { m.Unmodeled = ir.Unmodeled{"k": {Reason: ir.ReasonValidationOnly}} },
-		"Properties":           func(m *ir.Model) { m.Properties = []ir.Property{{WireName: "a"}} },
-		"Requires":             func(m *ir.Model) { m.Requires = []string{"a"} },
-		"Implements":           func(m *ir.Model) { m.Implements = []ir.TypeRef{target} },
-		"Mixins":               func(m *ir.Model) { m.Mixins = []ir.TypeRef{target} },
-		"AdditionalProperties": func(m *ir.Model) { m.AdditionalProperties = &ir.AdditionalProperties{Value: &target} },
-		"Additional":           func(m *ir.Model) { m.Additional = ir.AdditionalClosed },
-		"Constraints":          func(m *ir.Model) { m.Constraints = &ir.Constraints{MinProperties: new(int64(1))} },
-		"Abstract":             func(m *ir.Model) { m.Abstract = true },
-		"Positional":           func(m *ir.Model) { m.Positional = true },
-		"ExtensionRanges":      func(m *ir.Model) { m.ExtensionRanges = []ir.WireIDRange{{From: 1, To: 2}} },
-		"Discriminator":        func(m *ir.Model) { m.Discriminator = &ir.Discriminator{PropertyName: "kind"} },
-		"InputOnly":            func(m *ir.Model) { m.InputOnly = true },
+		"Unmodeled":                func(m *ir.Model) { m.Unmodeled = ir.Unmodeled{"k": {Reason: ir.ReasonValidationOnly}} },
+		"Properties":               func(m *ir.Model) { m.Properties = []ir.Property{{WireName: "a"}} },
+		"RequiredProperties":       func(m *ir.Model) { m.RequiredProperties = []string{"a"} },
+		"Implements":               func(m *ir.Model) { m.Implements = []ir.TypeRef{target} },
+		"Mixins":                   func(m *ir.Model) { m.Mixins = []ir.TypeRef{target} },
+		"AdditionalProperties":     func(m *ir.Model) { m.AdditionalProperties = &ir.AdditionalProperties{Value: &target} },
+		"AdditionalPropertiesMode": func(m *ir.Model) { m.AdditionalPropertiesMode = ir.AdditionalClosed },
+		"Constraints":              func(m *ir.Model) { m.Constraints = &ir.Constraints{MinProperties: new(int64(1))} },
+		"Abstract":                 func(m *ir.Model) { m.Abstract = true },
+		"Positional":               func(m *ir.Model) { m.Positional = true },
+		"ExtensionRanges":          func(m *ir.Model) { m.ExtensionRanges = []ir.WireIDRange{{From: 1, To: 2}} },
+		"Discriminator":            func(m *ir.Model) { m.Discriminator = &ir.Discriminator{PropertyName: "kind"} },
+		"InputOnly":                func(m *ir.Model) { m.InputOnly = true },
 	}
 	for name, mutate := range modelMutations {
 		candidate := &ir.Model{Base: &target}
@@ -247,7 +247,7 @@ func TestIsBareAlias_AgreesWithPlacingClassification(t *testing.T) {
 	}
 }
 
-// TestIsBareAlias_AllocatesNothing pins zero allocations for IsBareAlias on
+// TestIsBareAlias_AllocatesNothing pins zero allocations for AsBareAlias on
 // both Scalar and Model. Not parallel: AllocsPerRun measures global
 // allocations.
 func TestIsBareAlias_AllocatesNothing(t *testing.T) {
@@ -255,6 +255,6 @@ func TestIsBareAlias_AllocatesNothing(t *testing.T) {
 	scalar := &ir.Scalar{TypeCommon: populatedPlacingCommon(), Base: &target}
 	model := &ir.Model{TypeCommon: populatedPlacingCommon(), Base: &target, DiscriminatorValue: "cat"}
 
-	assert.Zero(t, testing.AllocsPerRun(20, func() { _, _ = ir.IsBareAlias(scalar) }), "scalar")
-	assert.Zero(t, testing.AllocsPerRun(20, func() { _, _ = ir.IsBareAlias(model) }), "model")
+	assert.Zero(t, testing.AllocsPerRun(20, func() { _, _ = ir.AsBareAlias(scalar) }), "scalar")
+	assert.Zero(t, testing.AllocsPerRun(20, func() { _, _ = ir.AsBareAlias(model) }), "model")
 }

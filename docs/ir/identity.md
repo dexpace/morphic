@@ -246,7 +246,7 @@ token-keyed; and every field of an `EntityRef` but the one of its entity's class
 those are is one table in `ir`, read by both checkers through `ir.EmptyReferences`.
 
 An empty reference anywhere else is `ir/empty-<noun>-ref`, from `irverify` and, as an error, from
-`pass.Validate` alike, and a `pass` check that reads a required ID leaves an empty one to that
+`passes.Validate` alike, and a `pass` check that reads a required ID leaves an empty one to that
 report, so the defect draws one code (#575). Two empties are outside it, each reported by
 `irverify` alone: an entity's own empty `ID`, which is `ir/empty-<noun>-id`, and an empty
 `TypeRef.Target`, which is `ir/type-ref-no-target` ([type-graph](./type-graph.md#type-references)).
@@ -255,7 +255,7 @@ A registry node's own `ID` is its declaration and never a reference. Where a reg
 an ID other than its own, the defect is `ir/<noun>-id-mismatch` alone, from `irverify`; neither checker
 also calls the node's `ID` a dangling reference, though a reference held inside that node to an
 undeclared ID still dangles. An empty key is no ID: `irverify` reports it as `ir/empty-<noun>-id` in
-the mismatch's place, and `pass.Validate` reads the document without what a registry files there, so
+the mismatch's place, and `passes.Validate` reads the document without what a registry files there, so
 an empty reference, which names nothing, resolves to nothing, and the node filed there is held by
 `irverify` alone.
 

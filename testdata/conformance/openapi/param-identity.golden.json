@@ -404,7 +404,7 @@
       ],
       "unmodeled": {
         "openapi:pathItem/paths/~1archive~1a/parameters/since/query": {
-          "reason": "no_ir_home",
+          "reason": "unimplemented",
           "value": {
             "in": "query",
             "name": "since",
@@ -418,7 +418,7 @@
           }
         },
         "openapi:pathItem/paths/~1archive~1b/parameters/since/query": {
-          "reason": "no_ir_home",
+          "reason": "unimplemented",
           "value": {
             "in": "query",
             "name": "since",
@@ -470,7 +470,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }

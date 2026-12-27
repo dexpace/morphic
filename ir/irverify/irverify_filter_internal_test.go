@@ -61,13 +61,13 @@ func filterDifferentialDoc() *ir.Document {
 	cyclic := &ir.ConstructorValue{Scalar: "type/x/Missing"}
 	cyclic.Args = []ir.Value{{Kind: ir.ValueConstructor, Constructor: cyclic}}
 
-	badValue := ir.Value{Kind: ir.ValueKind("bogus"), Number: ir.BigVal("not-a-num")}
+	badValue := ir.Value{Kind: ir.ValueKind("bogus"), Number: ir.DecimalLiteral("not-a-num")}
 	duplicatePropertyA := ir.Property{
 		ID:          "property/a/Bad/dup",
 		Name:        ir.Naming{Source: "BadName", Canonical: "BadName"},
 		WireName:    "a",
 		Type:        ir.TypeRef{Target: "", Inferred: "x"},
-		Constraints: &ir.Constraints{Min: new(ir.BigVal("")), Max: new(ir.BigVal("bad"))},
+		Constraints: &ir.Constraints{Min: new(ir.DecimalLiteral("")), Max: new(ir.DecimalLiteral("bad"))},
 		Default:     &ir.Value{Kind: ir.ValueConstructor, Constructor: cyclic},
 		Deprecation: &ir.Deprecation{ReplacedBy: []ir.EntityRef{{Property: "property/a/Bad/dup"}, {}}},
 		Availability: &ir.Availability{
@@ -161,7 +161,7 @@ func filterDifferentialDoc() *ir.Document {
 		},
 		Diagnostics: []ir.Diagnostic{{
 			Severity: ir.SeverityWarning,
-			Related:  []ir.Related{{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource}}},
+			Related:  []ir.Related{{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Source: ir.NoSource}}},
 		}},
 	}
 }
@@ -184,16 +184,16 @@ func TestVerify_FilteredWalkMatchesUnfiltered(t *testing.T) {
 			}
 			filteredChecks++
 			name := checkName(newCheck)
-			filtered, filteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, []func(*ir.Document) walkCheck{newCheck})
-			unfiltered, unfilteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, []func(*ir.Document) walkCheck{withoutFilter(newCheck)})
+			filtered, filteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkDocument, []func(*ir.Document) walkCheck{newCheck})
+			unfiltered, unfilteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkDocument, []func(*ir.Document) walkCheck{withoutFilter(newCheck)})
 			require.NotEmpty(t, filtered, "%s must draw at least one violation on the differential fixture", name)
 			assert.Equal(t, unfilteredTruncated, filteredTruncated, "%s truncation", name)
 			assert.Empty(t, cmp.Diff(sorted(unfiltered), sorted(filtered)), "%s violations (-unfiltered +filtered)", name)
 		}
 		require.Positive(t, filteredChecks, "at least one walking check must use a WalkFilter")
 
-		allFiltered, filteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, walkChecks(true))
-		allUnfiltered, unfilteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, unfilteredWalkChecks())
+		allFiltered, filteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkDocument, walkChecks(true))
+		allUnfiltered, unfilteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkDocument, unfilteredWalkChecks())
 		assert.Equal(t, unfilteredTruncated, filteredTruncated, "all checks combined truncation")
 		assert.Empty(t, cmp.Diff(sorted(allUnfiltered), sorted(allFiltered)), "all checks combined (-unfiltered +filtered)")
 	})
@@ -228,7 +228,7 @@ func TestVerify_FilteredWalkMatchesUnfiltered(t *testing.T) {
 		for _, pair := range pairs {
 			probe := &filterProbe{filter: pair.filter}
 			skipped := 0
-			ir.WalkValues(doc, ir.DocumentPath, probe, ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+			ir.WalkDocument(doc, ir.DocumentPath, probe, ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 				if probe.matched {
 					probe.matched = false
 					return true
@@ -250,8 +250,8 @@ func TestVerify_FilteredWalkMatchesUnfiltered(t *testing.T) {
 			path := filepath.Join(root, filepath.FromSlash(relative))
 			doc, err := irtest.ReadGolden(path)
 			require.NoError(t, err)
-			filtered, filteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, walkChecks(true))
-			unfiltered, unfilteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, unfilteredChecks)
+			filtered, filteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkDocument, walkChecks(true))
+			unfiltered, unfilteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkDocument, unfilteredChecks)
 			assert.Equal(t, unfilteredTruncated, filteredTruncated, "%s truncation", relative)
 			assert.Empty(t, cmp.Diff(sorted(unfiltered), sorted(filtered)), "%s full walk (-unfiltered +filtered)", relative)
 		}
@@ -264,8 +264,8 @@ func TestVerify_FilteredWalkMatchesUnfiltered(t *testing.T) {
 			"deep":      deepDoc(),
 			"referring": referringDoc(),
 		} {
-			filtered, filteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, walkChecks(true))
-			unfiltered, unfilteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, unfilteredChecks)
+			filtered, filteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkDocument, walkChecks(true))
+			unfiltered, unfilteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkDocument, unfilteredChecks)
 			assert.Equal(t, unfilteredTruncated, filteredTruncated, "%s truncation", name)
 			assert.Empty(t, cmp.Diff(sorted(unfiltered), sorted(filtered)), "%s (-unfiltered +filtered)", name)
 		}
@@ -279,7 +279,7 @@ func TestWalkChecks_AFilteredCheckIsShownOnlyWhatItsFilterMatches(t *testing.T) 
 	t.Parallel()
 	doc := filterDifferentialDoc()
 	reached := 0
-	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool {
+	ir.WalkDocument(doc, ir.DocumentPath, ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool {
 		reached++
 		return true
 	}))
@@ -294,7 +294,7 @@ func TestWalkChecks_AFilteredCheckIsShownOnlyWhatItsFilterMatches(t *testing.T) 
 			shown++
 			return visit(value, at)
 		}
-		ir.WalkValues(doc, ir.DocumentPath, check.visitor())
+		ir.WalkDocument(doc, ir.DocumentPath, check.visitor())
 		assert.Less(t, shown, reached, "%s is shown every value the walk reaches", checkName(newCheck))
 		filtered++
 	}

@@ -131,7 +131,7 @@ it.
   for each sentence naming the pass or code (backticked or bold), and read each hit against the new
   reach.
 - **Why.** #1759 widened `names` (`name-collision`) while three summaries (`README.md`,
-  `docs/architecture.md`, `pass/names.go`) kept "any target may render alike" across four rounds
+  `docs/architecture.md`, `passes/names.go`) kept "any target may render alike" across four rounds
   (`1d5b2bd69`; the package comment sweep's 212 lines held none of them, #1764).
 - **Probe.** `git grep -nE 'any target may render alike' 1d5b2bd69 -- .` hits all three stale
   summaries.

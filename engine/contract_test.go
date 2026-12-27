@@ -21,7 +21,7 @@ import (
 	"github.com/dexpace/morphic/internal/testspec"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/panicguard"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 // faulty is a compiler each of whose answers a test can replace, so a test
@@ -136,10 +136,10 @@ var (
 	passEntries    = []entry{runFromAFile, runFromABuffer, runFromMemory, runOverADocument}
 )
 
-// engineOf builds an engine over comp and passes, failing the test if it cannot.
-func engineOf(t *testing.T, comp compilers.Compiler, passes ...pass.Pass) *engine.Engine {
+// engineOf builds an engine over comp and ps, failing the test if it cannot.
+func engineOf(t *testing.T, comp compilers.Compiler, ps ...passes.Pass) *engine.Engine {
 	t.Helper()
-	eng, err := engine.New(engine.WithCompilers(comp), engine.WithPasses(passes...))
+	eng, err := engine.New(engine.WithCompilers(comp), engine.WithPasses(ps...))
 	require.NoError(t, err)
 	return eng
 }
@@ -247,7 +247,7 @@ func TestEngine_RunReportsAPanicInAPassAsAContractError(t *testing.T) {
 
 			res, err := via.run(t, eng, engine.RunOptions{})
 
-			requireBreach(t, err, pass.ErrContract, "boom", `engine: run pass "boomer": Run: panic: boom`)
+			requireBreach(t, err, passes.ErrContract, "boom", `engine: run pass "boomer": Run: panic: boom`)
 			assert.Nil(t, res)
 		})
 	}
@@ -259,7 +259,7 @@ func TestNew_RefusesAPassWhoseNamePanics(t *testing.T) {
 
 	eng, err := engine.New(engine.WithCompilers(faulty{}), engine.WithPasses(notePass("fine"), namer))
 
-	requireBreach(t, err, pass.ErrContract, "name exploded", "engine: pass 1: Name: panic")
+	requireBreach(t, err, passes.ErrContract, "name exploded", "engine: pass 1: Name: panic")
 	assert.Nil(t, eng)
 }
 
@@ -316,7 +316,7 @@ func changed(edit func(*ir.Document)) funcPass {
 
 // TestEngine_RunHoldsAPassToWhatItsOutputMustKeep breaks, one at a time, each
 // duty the engine can read off a pass's output and its input together, and
-// requires the breach to name the pass and to wrap pass.ErrContract besides
+// requires the breach to name the pass and to wrap passes.ErrContract besides
 // the duty it broke. The accepted rows are the controls: a check that refused
 // them would be refusing a legal transform.
 func TestEngine_RunHoldsAPassToWhatItsOutputMustKeep(t *testing.T) {
@@ -324,7 +324,7 @@ func TestEngine_RunHoldsAPassToWhatItsOutputMustKeep(t *testing.T) {
 	own := ir.Diagnostic{Severity: ir.SeverityWarning, Code: "pass/own"}
 	tests := []struct {
 		name string
-		pass pass.Pass
+		pass passes.Pass
 		want error
 	}{
 		{"no document", funcPass{"p", func(*ir.Document) (*ir.Document, []ir.Diagnostic) { return nil, nil }}, engine.ErrNoDocument},
@@ -366,7 +366,7 @@ func TestEngine_RunHoldsAPassToWhatItsOutputMustKeep(t *testing.T) {
 			t.Run(tt.name+"/"+via.name, func(t *testing.T) {
 				t.Parallel()
 				// The pass after the one under test must not run after a breach.
-				var after pass.Pass = notePass("after")
+				var after passes.Pass = notePass("after")
 				if tt.want != nil {
 					after = unreachedPass{t: t, name: "after"}
 				}
@@ -380,7 +380,7 @@ func TestEngine_RunHoldsAPassToWhatItsOutputMustKeep(t *testing.T) {
 					return
 				}
 				require.ErrorIs(t, err, tt.want)
-				require.ErrorIs(t, err, pass.ErrContract)
+				require.ErrorIs(t, err, passes.ErrContract)
 				assert.Contains(t, err.Error(), `engine: run pass "p"`)
 				assert.NotContains(t, err.Error(), "\n")
 				assert.Nil(t, res)

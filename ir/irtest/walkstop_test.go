@@ -23,12 +23,12 @@ func cutDoc() *ir.Document {
 	}))
 }
 
-// TestSpacesUsed_SaysWhenTheWalkWasCut holds the result to telling a caller the
+// TestUsedIDSpaces_SaysWhenTheWalkWasCut holds the result to telling a caller the
 // spaces are those of part of the document: the map is what the walk found,
 // and the second result says it stopped.
-func TestSpacesUsed_SaysWhenTheWalkWasCut(t *testing.T) {
+func TestUsedIDSpaces_SaysWhenTheWalkWasCut(t *testing.T) {
 	t.Parallel()
-	got, cut := irtest.SpacesUsed(cutDoc())
+	got, cut := irtest.UsedIDSpaces(cutDoc())
 
 	assert.True(t, cut)
 	assert.Equal(t, map[string][]string{ir.IDKindType: {"x"}}, got, "what the walk found before it stopped")

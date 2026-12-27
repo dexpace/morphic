@@ -135,7 +135,7 @@ func lowerServer(serviceContext service.Ctx, s *soa.Server, id ir.ServerID, sptr
 		ID:          id,
 		Name:        serverName(s),
 		URLTemplate: s.GetURL(),
-		Description: ir.Docs{Description: s.GetDescription()},
+		Docs:        ir.Docs{Description: s.GetDescription()},
 		Variables:   vars,
 		Unmodeled:   ext,
 		Provenance:  serviceContext.Place().At(sptr),

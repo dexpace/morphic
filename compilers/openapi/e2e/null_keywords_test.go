@@ -193,7 +193,7 @@ func TestCompile_ANullBeneathItsOwnNameLowersAsTheKeywordLeftOut(t *testing.T) {
 	tags, ok := doc.Types[componentID("Tags")].(*ir.List)
 	require.True(t, ok)
 	assert.Equal(t, ir.TypeID("type/primitive/string"), tags.ElementType.Target)
-	labels, ok := doc.Types[componentID("Labels")].(*ir.MapT)
+	labels, ok := doc.Types[componentID("Labels")].(*ir.Map)
 	require.True(t, ok)
 	assert.Equal(t, ir.TypeID("type/primitive/string"), labels.Value.Target)
 }

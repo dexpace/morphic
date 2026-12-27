@@ -30,7 +30,7 @@ import (
 func TestUnionCombinators_CoDeclaredKeepsTheBoundsWrittenBesideIt(t *testing.T) {
 	t.Parallel()
 	three := int64(3)
-	ten, five, zero := ir.BigVal("10"), ir.BigVal("5"), ir.BigVal("0")
+	ten, five, zero := ir.DecimalLiteral("10"), ir.DecimalLiteral("5"), ir.DecimalLiteral("0")
 	cases := []struct {
 		name, schemas, unionKey string
 		reason                  ir.UnmodeledReason

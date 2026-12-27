@@ -47,15 +47,15 @@ func TestNarrowedShapes_MatchesACopyOfTheRegistry(t *testing.T) {
 // outcome names what a narrowing gives, for counting the cases compared.
 func outcome(narrowing ir.Narrowing) string {
 	switch {
-	case narrowing.Undistributed != "":
-		return string(narrowing.Undistributed)
+	case narrowing.Failure != "":
+		return string(narrowing.Failure)
 	case narrowing.Union == "":
 		return "none"
 	case len(narrowing.Shapes) == 0:
 		return "no variant"
 	}
 	for _, narrowedShape := range narrowing.Shapes {
-		if len(narrowedShape.Over) > 1 {
+		if len(narrowedShape.SelectedVariants) > 1 {
 			return "nested"
 		}
 	}
@@ -64,7 +64,7 @@ func outcome(narrowing ir.Narrowing) string {
 
 // renderNarrowing renders narrowing as narrowingReference does.
 func renderNarrowing(narrowing ir.Narrowing) []string {
-	return append([]string{fmt.Sprintf("union %q undistributed %q", narrowing.Union, narrowing.Undistributed)}, shapeLines(narrowing)...)
+	return append([]string{fmt.Sprintf("union %q undistributed %q", narrowing.Union, narrowing.Failure)}, shapeLines(narrowing)...)
 }
 
 // narrowRandom builds a registry of up to sixteen types: models in flatRandom's
@@ -136,7 +136,7 @@ func randomModel(rng *rand.Rand, id ir.TypeID, pick func() ir.TypeID) *ir.Model 
 		model.Implements = irtest.RefsTo(pickSome(rng, pick)...)
 		model.Mixins = irtest.RefsTo(pickSome(rng, pick)...)
 		if rng.IntN(4) == 0 {
-			model.Requires = []string{fmt.Sprintf("w%d", rng.IntN(4))}
+			model.RequiredProperties = []string{fmt.Sprintf("w%d", rng.IntN(4))}
 		}
 	})
 }
@@ -150,7 +150,7 @@ func narrowingReference(t *testing.T, types ir.TypeRegistry, root ir.TypeID) []s
 	t.Helper()
 	nr := narrowingRef{t: t, types: types, root: aliasChainEnd(types, root)}
 	unions, _ := nr.composition(types, nil)
-	head := func(union ir.TypeID, why ir.Undistributed) []string {
+	head := func(union ir.TypeID, why ir.DistributionFailure) []string {
 		return []string{fmt.Sprintf("union %q undistributed %q", union, why)}
 	}
 	switch len(unions) {
@@ -158,7 +158,7 @@ func narrowingReference(t *testing.T, types ir.TypeRegistry, root ir.TypeID) []s
 		return head("", "")
 	case 1:
 	default:
-		return head("", ir.UndistributedSeveral)
+		return head("", ir.DistributionMultipleUnions)
 	}
 	why := nr.distribute(nil, unions[0], 0)
 	if why != "" {
@@ -180,12 +180,12 @@ type narrowingRef struct {
 // substitutions over already reads, and returns why the distribution ends
 // without its shapes. Depth is bounded by the unions a registry of sixteen
 // types holds, since no union repeats along over.
-func (nr *narrowingRef) distribute(over []sub, union ir.TypeID, depth int) ir.Undistributed {
+func (nr *narrowingRef) distribute(over []sub, union ir.TypeID, depth int) ir.DistributionFailure {
 	nr.t.Helper()
 	require.Less(nr.t, depth, 32, "no union repeats along a distribution")
 	unionNode := nr.types[union].(*ir.Union)
 	if unionNode.WireTagged && (unionNode.Discriminator == nil || unionNode.Discriminator.Envelope != "" || unionNode.Discriminator.TupleElementIndex != nil) {
-		return ir.UndistributedNotValues
+		return ir.DistributionTaggedUnion
 	}
 	for _, variant := range unionNode.Variants {
 		if variant.Type.Target == "" {
@@ -196,9 +196,9 @@ func (nr *narrowingRef) distribute(over []sub, union ir.TypeID, depth int) ir.Un
 		unions, placed := nr.composition(copied, next)
 		switch {
 		case unending || placed:
-			return ir.UndistributedUnending
+			return ir.DistributionCyclic
 		case len(unions) > 1:
-			return ir.UndistributedSeveral
+			return ir.DistributionMultipleUnions
 		case len(unions) == 1:
 			if why := nr.distribute(next, unions[0], depth+1); why != "" {
 				return why

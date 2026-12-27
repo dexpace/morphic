@@ -86,7 +86,7 @@ paths:
 			"/paths/~1bytes/post/requestBody/content/multipart~1form-data/encoding/file"},
 		{"json", "openapi:encoding/a", ir.ReasonOutOfScope, false,
 			"/paths/~1json/post/requestBody/content/application~1json/encoding/a"},
-		{"open", "openapi:encoding/extra", ir.ReasonNoIRHome, false,
+		{"open", "openapi:encoding/extra", ir.ReasonUnimplemented, false,
 			"/paths/~1open/post/requestBody/content/multipart~1form-data/encoding/extra"},
 	} {
 		operation := openapitest.FindOperation(t, doc, tc.operation)

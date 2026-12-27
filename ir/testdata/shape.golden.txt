@@ -7,7 +7,7 @@ type AdditionalMode string
 
 type AdditionalProperties struct
 	"key" *TypeRef omitzero
-	"patterns" []PatternProperties omitempty
+	"patterns" []PatternProperty omitempty
 	"value" *TypeRef omitzero
 
 type Any struct
@@ -18,7 +18,7 @@ type Any struct
 type AuthID string
 
 type AuthKind string
-	const "apiKey"
+	const "api_key"
 	const "asymmetric_encryption"
 	const "custom"
 	const "http_basic"
@@ -44,15 +44,15 @@ type AuthScheme struct
 	"deprecation" *Deprecation omitzero
 	"docs" Docs
 	"flows" []OAuthFlow omitempty
+	"httpScheme" string omitempty
 	"id" AuthID omitempty
-	"in" string omitempty
 	"keyName" string omitempty
 	"kind" AuthKind omitempty
+	"location" string omitempty
 	"name" Naming
 	"oauth2MetadataURL" string omitempty
 	"openIDConnectURL" string omitempty
 	"provenance" Provenance
-	"scheme" string omitempty
 	"unmodeled" Unmodeled omitempty
 
 type Availability struct
@@ -60,10 +60,8 @@ type Availability struct
 	"deprecated" string omitempty
 	"removed" []string omitempty
 	"renamedFrom" []VersionedName omitempty
-	"requiredChanged" []VersionedBool omitempty
+	"requiredChanged" []VersionedRequired omitempty
 	"typeChangedFrom" []VersionedType omitempty
-
-type BigVal string
 
 type Callback struct
 	"expression" string omitempty
@@ -90,17 +88,17 @@ type Channel struct
 type ChannelID string
 
 type Constraints struct
-	"exclusiveMax" *BigVal omitzero
-	"exclusiveMin" *BigVal omitzero
-	"max" *BigVal omitzero
+	"exclusiveMax" *DecimalLiteral omitzero
+	"exclusiveMin" *DecimalLiteral omitzero
+	"max" *DecimalLiteral omitzero
 	"maxItems" *int64 omitzero
 	"maxLength" *int64 omitzero
 	"maxProperties" *int64 omitzero
-	"min" *BigVal omitzero
+	"min" *DecimalLiteral omitzero
 	"minItems" *int64 omitzero
 	"minLength" *int64 omitzero
 	"minProperties" *int64 omitzero
-	"multipleOf" *BigVal omitzero
+	"multipleOf" *DecimalLiteral omitzero
 	"pattern" string omitempty
 	"patternMessage" string omitempty
 	"precision" *int64 omitzero
@@ -135,6 +133,8 @@ type Content struct
 type ContentStream struct
 	"inferred" Inferred omitempty
 
+type DecimalLiteral string
+
 type Deprecation struct
 	"message" string omitempty
 	"removalDate" string omitempty
@@ -154,7 +154,7 @@ type Discriminator struct
 	"default" TypeID omitempty
 	"envelope" string omitempty
 	"envelopeValueName" string omitempty
-	"inferred" bool
+	"isInferred" bool
 	"mapping" map[string]TypeID omitempty
 	"property" PropertyID omitempty
 	"propertyName" string omitempty
@@ -167,7 +167,7 @@ type DocRef struct
 
 type Docs struct
 	"description" string omitempty
-	"externalDocs" []Link omitempty
+	"externalDocs" []ExternalDoc omitempty
 	"refs" []DocRef omitempty
 	"summary" string omitempty
 
@@ -278,9 +278,9 @@ type External struct
 	method (*External) MarshalJSONTo(*encoding/json/jsontext.Encoder) error
 	method (*External) UnmarshalJSONFrom(*encoding/json/jsontext.Decoder) error
 
-type Field struct
-	"name" string omitempty
-	"value" Value
+type ExternalDoc struct
+	"description" string omitempty
+	"url" string omitempty
 
 type FileInfo struct
 	"contentTypeDefault" string omitempty
@@ -371,10 +371,6 @@ type License struct
 	"name" string omitempty
 	"url" string omitempty
 
-type Link struct
-	"description" string omitempty
-	"url" string omitempty
-
 type LinkParam struct
 	"param" ParameterID
 	"value" LinkValue
@@ -416,13 +412,13 @@ type LongRunning struct
 	"pollingType" *TypeRef omitzero
 	"resultPath" *PropertyPath omitzero
 
-type MapT struct
+type Map struct
 	embed TypeCommon
 	"constraints" *Constraints omitzero
 	"key" *TypeRef omitzero
 	"value" TypeRef
-	method (*MapT) MarshalJSONTo(*encoding/json/jsontext.Encoder) error
-	method (*MapT) UnmarshalJSONFrom(*encoding/json/jsontext.Decoder) error
+	method (*Map) MarshalJSONTo(*encoding/json/jsontext.Encoder) error
+	method (*Map) UnmarshalJSONFrom(*encoding/json/jsontext.Decoder) error
 
 type Message struct
 	"bindings" map[string]RawConfig omitempty
@@ -456,8 +452,8 @@ type MessageID string
 type Model struct
 	embed TypeCommon
 	"abstract" bool
-	"additional" AdditionalMode omitempty
 	"additionalProperties" *AdditionalProperties omitzero
+	"additionalPropertiesMode" AdditionalMode omitempty
 	"base" *TypeRef omitzero
 	"constraints" *Constraints omitzero
 	"discriminator" *Discriminator omitzero
@@ -468,7 +464,7 @@ type Model struct
 	"mixins" []TypeRef omitempty
 	"positional" bool
 	"properties" []Property omitempty
-	"requires" []string omitempty
+	"requiredProperties" []string omitempty
 	method (*Model) MarshalJSONTo(*encoding/json/jsontext.Encoder) error
 	method (*Model) UnmarshalJSONFrom(*encoding/json/jsontext.Decoder) error
 
@@ -498,6 +494,10 @@ type OTPBinding struct
 	"process" ChannelID omitempty
 	"requestTag" *Value omitzero
 	"unmodeled" Unmodeled omitempty
+
+type ObjectField struct
+	"name" string omitempty
+	"value" Value
 
 type Operation struct
 	"auth" []AuthRequirement omitzero
@@ -579,9 +579,9 @@ type PageStrategy string
 type Pagination struct
 	"firstLink" *PropertyPath omitzero
 	"hasMore" *PropertyPath omitzero
-	"inferred" bool
 	"inputCursor" *InputPath omitzero
 	"inputLimit" *InputPath omitzero
+	"isInferred" bool
 	"items" *PropertyPath omitzero
 	"lastLink" *PropertyPath omitzero
 	"nextCursor" *PropertyPath omitzero
@@ -630,7 +630,7 @@ type PartEncoding struct
 	"repeatsPerArrayItem" bool
 	"style" string omitempty
 
-type PatternProperties struct
+type PatternProperty struct
 	"pattern" string
 	"value" TypeRef
 
@@ -716,7 +716,7 @@ type Property struct
 type PropertyID string
 
 type PropertyPath struct
-	"in" string omitempty
+	"location" string omitempty
 	"root" *TypeRef omitzero
 	"segments" []PropertyID omitempty
 
@@ -747,8 +747,8 @@ type Related struct
 	"role" RelatedRole
 
 type RelatedRole string
-	const "chosen"
-	const "decided"
+	const "affected_node"
+	const "precedent"
 
 type Reply struct
 	"address" *PropertyPath omitzero
@@ -799,7 +799,7 @@ type SchemeUse struct
 type Server struct
 	"auth" []AuthRequirement omitzero
 	"bindings" map[string]RawConfig omitempty
-	"description" Docs
+	"docs" Docs
 	"id" ServerID omitempty
 	"name" Naming
 	"protocol" string omitempty
@@ -924,7 +924,7 @@ type TypeDef interface
 	variant "external" *External
 	variant "list" *List
 	variant "literal" *Literal
-	variant "map" *MapT
+	variant "map" *Map
 	variant "model" *Model
 	variant "primitive" *Primitive
 	variant "scalar" *Scalar
@@ -976,8 +976,8 @@ type UnmodeledEntry struct
 
 type UnmodeledReason string
 	const "degraded_lowering"
-	const "no_ir_home"
 	const "out_of_scope"
+	const "unimplemented"
 	const "validation_only"
 	const "vendor_extension"
 
@@ -987,8 +987,8 @@ type Value struct
 	"constructor" *ConstructorValue omitzero
 	"kind" ValueKind
 	"list" []Value omitempty
-	"number" BigVal omitempty
-	"object" []Field omitempty
+	"number" DecimalLiteral omitempty
+	"object" []ObjectField omitempty
 	"ref" *ValueRef omitzero
 	"string" string omitempty
 
@@ -999,7 +999,7 @@ type ValueKind string
 	const "infinity"
 	const "list"
 	const "nan"
-	const "negative-infinity"
+	const "negative_infinity"
 	const "null"
 	const "number"
 	const "object"
@@ -1024,20 +1024,20 @@ type Variant struct
 	"wireName" string omitempty
 	"xml" *XMLHints omitzero
 
-type VersionedBool struct
-	"version" string omitempty
-	"wasRequired" bool
-
 type VersionedName struct
 	"name" string omitempty
 	"version" string omitempty
+
+type VersionedRequired struct
+	"version" string omitempty
+	"wasRequired" bool
 
 type VersionedType struct
 	"type" TypeRef
 	"version" string omitempty
 
 type Visibility struct
-	"invisibleInEveryLifecycle" bool
+	"none" bool
 	"only" []string omitempty
 
 type WireIDRange struct

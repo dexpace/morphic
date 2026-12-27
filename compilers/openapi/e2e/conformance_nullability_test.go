@@ -188,7 +188,7 @@ func assertNullBranches(t *testing.T, doc *ir.Document, holder *ir.Model, diags 
 	described, found := propertyByWire(holder, "described")
 	require.True(t, found)
 	entry := unmodeledEntry(t, described.Unmodeled, "openapi:oneOf/1")
-	assert.Equal(t, ir.ReasonNoIRHome, entry.Reason)
+	assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 	assert.JSONEq(t, `{"type":"null","description":"nothing"}`, string(entry.Value))
 	assert.Equal(t, []ir.Severity{ir.SeverityInfo},
 		diagsAt(diags, "openapi/degraded-construct", "/components/schemas/Holder/properties/described/oneOf/1"))

@@ -117,7 +117,7 @@ func TestVerify_TypedNilTypeDefIsAViolation(t *testing.T) {
 	t.Parallel()
 	for _, typeDef := range []ir.TypeDef{
 		(*ir.Primitive)(nil), (*ir.Scalar)(nil), (*ir.Model)(nil), (*ir.Union)(nil), (*ir.Enum)(nil), (*ir.List)(nil),
-		(*ir.MapT)(nil), (*ir.Tuple)(nil), (*ir.Literal)(nil), (*ir.External)(nil), (*ir.Any)(nil),
+		(*ir.Map)(nil), (*ir.Tuple)(nil), (*ir.Literal)(nil), (*ir.External)(nil), (*ir.Any)(nil),
 	} {
 		doc := &ir.Document{Types: ir.TypeRegistry{"type/x/typednil": typeDef}}
 		var got []irverify.Violation
@@ -189,21 +189,21 @@ func findingsTable() []ir.SourceInfo {
 	return []ir.SourceInfo{{Format: "openapi@3.1", Path: "spec.yaml"}, {Format: "openapi@3.1", Path: "other.yaml"}}
 }
 
-// TestVerifyFindings_ReportsWhatVerifyReportsOfADocumentsFindings holds the two
+// TestVerifyDiagnostics_ReportsWhatVerifyReportsOfADocumentsFindings holds the two
 // readings of a finding to one answer: each malformed finding, verified alone,
 // draws what Verify reports beneath document.Diagnostics of a document holding
-// it, the path rebased onto findings, and all of them at once draw it in
+// it, the path rebased onto diagnostics, and all of them at once draw it in
 // Verify's order. Each row must draw something, so a finding neither reports
 // cannot pass for agreement.
-func TestVerifyFindings_ReportsWhatVerifyReportsOfADocumentsFindings(t *testing.T) {
+func TestVerifyDiagnostics_ReportsWhatVerifyReportsOfADocumentsFindings(t *testing.T) {
 	t.Parallel()
 	all := malformedFindings()
 	for i, diagnostic := range all {
 		want := verifiedFindings([]ir.Diagnostic{diagnostic})
 		require.NotEmpty(t, want, "finding %d breaks no invariant Verify reports", i)
-		assert.Equal(t, want, irverify.VerifyFindings([]ir.Diagnostic{diagnostic}, findingsTable()), "finding %d", i)
+		assert.Equal(t, want, irverify.VerifyDiagnostics([]ir.Diagnostic{diagnostic}, findingsTable()), "finding %d", i)
 	}
-	assert.Equal(t, verifiedFindings(all), irverify.VerifyFindings(all, findingsTable()), "every finding at once")
+	assert.Equal(t, verifiedFindings(all), irverify.VerifyDiagnostics(all, findingsTable()), "every finding at once")
 }
 
 // verifiedFindings returns what Verify reports beneath document.Diagnostics of
@@ -216,53 +216,53 @@ func verifiedFindings(diags []ir.Diagnostic) []irverify.Violation {
 	var under []irverify.Violation
 	for _, violation := range irverify.Verify(doc) {
 		if rest, ok := strings.CutPrefix(violation.Path, "document.Diagnostics"); ok {
-			violation.Path = "findings" + rest
+			violation.Path = "diagnostics" + rest
 			under = append(under, violation)
 		}
 	}
 	return under
 }
 
-// TestVerifyFindings_PlacesEachViolationAtItsFinding pins the paths: findings[i]
+// TestVerifyDiagnostics_PlacesEachViolationAtItsFinding pins the paths: diagnostics[i]
 // is the i-th finding, and a sound one draws nothing.
-func TestVerifyFindings_PlacesEachViolationAtItsFinding(t *testing.T) {
+func TestVerifyDiagnostics_PlacesEachViolationAtItsFinding(t *testing.T) {
 	t.Parallel()
 	sound := ir.Diagnostic{Severity: ir.SeverityError, Code: "c/x", Message: "m",
 		Provenance: ir.Provenance{Source: 1, Pointer: "/a", Position: ir.Position{Line: 2, Column: 1}}}
 	broken := sound
 	broken.Provenance.Pointer = "a"
 
-	got := irverify.VerifyFindings([]ir.Diagnostic{sound, broken, sound}, findingsTable())
+	got := irverify.VerifyDiagnostics([]ir.Diagnostic{sound, broken, sound}, findingsTable())
 	require.Len(t, got, 1)
 	assert.Equal(t, "ir/provenance-pointer-malformed", got[0].Code)
-	assert.Equal(t, "findings[1].Provenance", got[0].Path)
+	assert.Equal(t, "diagnostics[1].Provenance", got[0].Path)
 
-	assert.Empty(t, irverify.VerifyFindings([]ir.Diagnostic{sound}, findingsTable()))
-	assert.Empty(t, irverify.VerifyFindings(nil, nil))
+	assert.Empty(t, irverify.VerifyDiagnostics([]ir.Diagnostic{sound}, findingsTable()))
+	assert.Empty(t, irverify.VerifyDiagnostics(nil, nil))
 }
 
-// TestVerifyFindings_ReadsTheSourcesItIsHanded holds the source range to the
+// TestVerifyDiagnostics_ReadsTheSourcesItIsHanded holds the source range to the
 // table handed in: a finding in range of one table is out of range of a
 // shorter one.
-func TestVerifyFindings_ReadsTheSourcesItIsHanded(t *testing.T) {
+func TestVerifyDiagnostics_ReadsTheSourcesItIsHanded(t *testing.T) {
 	t.Parallel()
 	diagnostics := []ir.Diagnostic{{Severity: ir.SeverityError, Code: "c/x", Message: "m", Provenance: ir.Provenance{Source: 1}}}
-	assert.Empty(t, irverify.VerifyFindings(diagnostics, findingsTable()))
-	assert.Equal(t, []string{"ir/provenance-source-out-of-range"}, codesOf(irverify.VerifyFindings(diagnostics, findingsTable()[:1])))
+	assert.Empty(t, irverify.VerifyDiagnostics(diagnostics, findingsTable()))
+	assert.Equal(t, []string{"ir/provenance-source-out-of-range"}, codesOf(irverify.VerifyDiagnostics(diagnostics, findingsTable()[:1])))
 }
 
-// TestVerifyFindings_AnEmptyTableAdmitsOnlyNoSource holds findings read against
+// TestVerifyDiagnostics_AnEmptyTableAdmitsOnlyNoSource holds findings read against
 // an empty source table to ir.NoSource. Verify admits source 0 there because
 // ir/sources-absent reports the table once; findings read alone have no document
 // to report it, so source 0, a finding's own or a related entry's, addresses
 // nothing and is reported where it stands.
-func TestVerifyFindings_AnEmptyTableAdmitsOnlyNoSource(t *testing.T) {
+func TestVerifyDiagnostics_AnEmptyTableAdmitsOnlyNoSource(t *testing.T) {
 	t.Parallel()
 	onSource := func(source int) ir.Diagnostic {
 		return ir.Diagnostic{
 			Severity: ir.SeverityError, Code: "c/x", Message: "m",
 			Provenance: ir.Provenance{Source: source},
-			Related:    []ir.Related{{Role: ir.RelatedChosen, Provenance: ir.Provenance{Source: source, Node: "t"}}},
+			Related:    []ir.Related{{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{Source: source, Node: "t"}}},
 		}
 	}
 	tests := []struct {
@@ -275,12 +275,12 @@ func TestVerifyFindings_AnEmptyTableAdmitsOnlyNoSource(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := irverify.VerifyFindings([]ir.Diagnostic{onSource(0)}, tc.sources)
+			got := irverify.VerifyDiagnostics([]ir.Diagnostic{onSource(0)}, tc.sources)
 			assert.Equal(t, []string{"ir/provenance-source-out-of-range", "ir/provenance-source-out-of-range"}, codesOf(got))
-			assert.Equal(t, []string{"findings[0].Provenance", "findings[0].Related[0].Provenance"},
+			assert.Equal(t, []string{"diagnostics[0].Provenance", "diagnostics[0].Related[0].Provenance"},
 				violationPaths(got, "ir/provenance-source-out-of-range"))
 
-			assert.Empty(t, irverify.VerifyFindings([]ir.Diagnostic{onSource(ir.NoSource)}, tc.sources))
+			assert.Empty(t, irverify.VerifyDiagnostics([]ir.Diagnostic{onSource(ir.NoSource)}, tc.sources))
 		})
 	}
 }

@@ -121,7 +121,7 @@ in the docs.
    Corollary — **a minted node needs a namespace of its own.** Any lowering that synthesizes a node
    at a pointer the source can *also* name must derive its ID in a separate namespace, never equal
    to the pointer's own ID. Two types on one pointer makes the IR depend on which declaration
-   lowered first, and it does so silently: no diagnostic in either order, `pass/validate` clean on
+   lowered first, and it does so silently: no diagnostic in either order, `passes.Validate` clean on
    both. `docs/ir/models.md#composition-beside-a-union` records this for distributed unions; the
    rule is the mechanism, not that one site.
 4. **Names are neutral, never cased.** `Naming` stores source name + neutral canonical word
@@ -143,7 +143,7 @@ in the docs.
    change.** Every construct a supported format can express is meant to have a planned home in the
    IR, or a reasoned `Unmodeled` entry where the IR declines to model it, so a later compiler fills
    fields rather than inventing them. That is a goal, not a finished state: a compiler that meets a
-   construct with no home keeps it verbatim under `no_ir_home`, and the field that homes it lands as
+   construct with no home keeps it verbatim under `unimplemented`, and the field that homes it lands as
    a change of the IR's shape, which bumps `IRVersion` (`docs/ir/ir-version.md`). Once an emitter
    reads a field, a change to it lands together with every emitter update it forces (architecture.md
    §2.5).
@@ -163,7 +163,7 @@ in the docs.
   kind without updating a list reddens there instead of quietly narrowing what a test covers. JSON
   encodes sums with an adjacent `kind` tag.
 - **No `float64` anywhere in the IR.** Numeric values, defaults, and constraints use arbitrary-
-  precision decimal strings (`BigVal`). This is a hard rule (the TypeSpec `Numeric` lesson).
+  precision decimal strings (`DecimalLiteral`). This is a hard rule (the TypeSpec `Numeric` lesson).
 - **Values are a separate channel from types** (`Value`/`ValueKind`), per the TypeSpec Type-vs-Value
   split. Defaults, consts, literals, enum values, examples are typed data, not type nodes.
 - **Containers (list/map/tuple) are real type nodes with IDs**, hoisted like any anonymous type —
@@ -209,7 +209,7 @@ compilers/   Layer 1 — the Compiler contract and the format-keyed registry. Im
              compiler above it.
     e2e/     Test files only, so outside the layering: that compiler's end-to-end tests, the
              conformance corpus and goldens among them, compiled through its public face.
-pass/        Layer 1 — IR → IR passes. Imports ir, ir/irfacts and scratchmap.
+passes/        Layer 1 — IR → IR passes. Imports ir, ir/irfacts and scratchmap.
 emitters/*   Layer 2 — each package imports what docs/emitters/packages.md tables for it; never a
              compiler, the engine or another target. Most are not built yet; packages.md lists
              those that are.
@@ -439,7 +439,7 @@ assertion shapes:
   alone. The sequence-order oracle beside it reverses each `allOf` and `required` sequence that
   `reverseSequences` in `internal/harness/sequence.go` may, and forgives what the order oracle does
   and what `canonicalForm` in `canon.go` lists, and a tie the compiler states: a member that a
-  report carrying a pair (`ir.RelatedChosen`, `ir.RelatedDecided`) decides in each order, the two
+  report carrying a pair (`ir.RelatedPrecedent`, `ir.RelatedAffectedNode`) decides in each order, the two
   places the other way round and the two reports alike but for them (`tiedBy` in `ties.go`), each
   member settled from one, a model's own member overriding a tied declaration among them, as one
   composing a tied member's model does (the tie's cascade through composition, `settledFrom` in
@@ -578,7 +578,7 @@ departs from it, with what holds each difference.
   `irVersion` first, then refuses unknown members, duplicate names and invalid UTF-8 whatever the
   caller's options. A sub-structure encoded on its own takes the caller's options: pass
   `json.Deterministic(true)`. Each `TypeDef` kind codes itself through one generic kind-tagged
-  wrapper, and `(*TypeRegistry).UnmarshalJSONFrom` dispatches on the tag; `BigVal` has no codec
+  wrapper, and `(*TypeRegistry).UnmarshalJSONFrom` dispatches on the tag; `DecimalLiteral` has no codec
   because it *is* a string type. `grep -rnE 'func .*(Unm|M)arshalJSON' ir/` is the current list;
   never `float64` for money — and in this repo, never in the IR at all, per the representation
   conventions above.

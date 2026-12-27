@@ -37,14 +37,14 @@ func TestBoundRoot_ANumericBoundBesideANumberAsTextIsKeptWhereNoNumberTakesIt(t 
 	require.True(t, ok)
 	assert.Nil(t, byRef.Constraints)
 	for _, key := range []string{"openapi:minimum", "openapi:maxLength"} {
-		assert.Equal(t, ir.ReasonNoIRHome, byRef.Unmodeled[key].Reason, key)
+		assert.Equal(t, ir.ReasonUnimplemented, byRef.Unmodeled[key].Reason, key)
 	}
 	either, ok := typeByName(doc, "Either").(*ir.Union)
 	require.True(t, ok)
 	require.NotNil(t, either.Constraints)
-	assert.Equal(t, new(ir.BigVal("5")), either.Constraints.Min, "the integer takes the minimum")
+	assert.Equal(t, new(ir.DecimalLiteral("5")), either.Constraints.Min, "the integer takes the minimum")
 	assert.Nil(t, either.Constraints.MaxLength)
-	assert.Equal(t, ir.ReasonNoIRHome, either.Unmodeled["openapi:maxLength"].Reason, "no branch's text is a string's")
+	assert.Equal(t, ir.ReasonUnimplemented, either.Unmodeled["openapi:maxLength"].Reason, "no branch's text is a string's")
 	assert.NotContains(t, either.Unmodeled, "openapi:minimum")
 }
 
@@ -68,9 +68,9 @@ func TestBoundRoot_APrincipalWritingABoundOtherwiseKeepsItUnderItsEntry(t *testi
 		}
 		return out
 	}
-	assert.Equal(t, map[string]string{"openapi:maxLength": "40 no_ir_home", "openapi:allOf/0/maxLength": "36 no_ir_home"}, kept("Apart"))
-	assert.Equal(t, map[string]string{"openapi:maxLength": "36 no_ir_home"}, kept("Alike"))
-	assert.Equal(t, map[string]string{"openapi:maxLength": "9 no_ir_home", "openapi:allOf/0/maxLength": "5 no_ir_home"}, kept("Union"))
+	assert.Equal(t, map[string]string{"openapi:maxLength": "40 unimplemented", "openapi:allOf/0/maxLength": "36 unimplemented"}, kept("Apart"))
+	assert.Equal(t, map[string]string{"openapi:maxLength": "36 unimplemented"}, kept("Alike"))
+	assert.Equal(t, map[string]string{"openapi:maxLength": "9 unimplemented", "openapi:allOf/0/maxLength": "5 unimplemented"}, kept("Union"))
 }
 
 // secondsSchemas write a numeric bound beside an instant written as its
@@ -130,7 +130,7 @@ func TestBoundRoot_ANumericBoundBesideAnInstantsSecondsIsKept(t *testing.T) {
 			assert.Equal(t, 10, openapitest.CountDiagsAt(diags, diag.UnhomedConstruct, ir.SeverityInfo), "one info at each bound kept")
 			width := asKind[*ir.Scalar](t, typeByName(doc, "Width"))
 			require.NotNil(t, width.Constraints, "a width carried as a JSON number holds it")
-			assert.Equal(t, new(ir.BigVal("6")), width.Constraints.Min)
+			assert.Equal(t, new(ir.DecimalLiteral("6")), width.Constraints.Min)
 		})
 	}
 }
@@ -233,7 +233,7 @@ func heldFields(constraints *ir.Constraints) []string {
 func keptWithNoHome(unmodeled ir.Unmodeled) []string {
 	var out []string
 	for key, entry := range unmodeled {
-		if entry.Reason == ir.ReasonNoIRHome {
+		if entry.Reason == ir.ReasonUnimplemented {
 			out = append(out, key)
 		}
 	}

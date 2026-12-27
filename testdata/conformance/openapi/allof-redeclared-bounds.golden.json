@@ -332,7 +332,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -379,7 +379,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -426,7 +426,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -473,7 +473,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -520,7 +520,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -567,7 +567,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -614,7 +614,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -661,7 +661,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -708,7 +708,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -755,7 +755,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -802,7 +802,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "constraints": {
             "maxLength": 3,
@@ -866,7 +866,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "constraints": {
             "maxLength": 3,
@@ -930,7 +930,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "constraints": {
             "maxLength": 3,
@@ -995,7 +995,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "constraints": {
             "maxLength": 3,
@@ -1060,7 +1060,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "constraints": {
             "min": "2",
@@ -1112,7 +1112,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "constraints": {
             "min": "2",
@@ -1164,7 +1164,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "constraints": {
             "pattern": "^b",
@@ -1228,7 +1228,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "constraints": {
             "pattern": "^a",
@@ -1292,7 +1292,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "constraints": {
             "multipleOf": "12",
@@ -1343,7 +1343,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "constraints": {
             "multipleOf": "12",
@@ -1394,7 +1394,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "constraints": {
             "minLength": 2,
@@ -1446,7 +1446,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "constraints": {
             "minLength": 2,
@@ -1512,7 +1512,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }
@@ -1529,7 +1529,7 @@
       },
       "related": [
         {
-          "role": "decided",
+          "role": "affected_node",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/DefaultPastAnotherBoundBoundFirst",
@@ -1548,7 +1548,7 @@
       },
       "related": [
         {
-          "role": "decided",
+          "role": "affected_node",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/DefaultPastAnotherBoundDefaultFirst",
@@ -1567,7 +1567,7 @@
       },
       "related": [
         {
-          "role": "decided",
+          "role": "affected_node",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/DefaultPastItsOwnBoundFirst",
@@ -1586,7 +1586,7 @@
       },
       "related": [
         {
-          "role": "decided",
+          "role": "affected_node",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/DefaultPastItsOwnBoundLast",
@@ -1605,14 +1605,14 @@
       },
       "related": [
         {
-          "role": "chosen",
+          "role": "precedent",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/PatternsAThenB/allOf/1/properties/p"
           }
         },
         {
-          "role": "decided",
+          "role": "affected_node",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/PatternsAThenB",
@@ -1631,14 +1631,14 @@
       },
       "related": [
         {
-          "role": "chosen",
+          "role": "precedent",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/PatternsBThenA/allOf/1/properties/p"
           }
         },
         {
-          "role": "decided",
+          "role": "affected_node",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/PatternsBThenA",

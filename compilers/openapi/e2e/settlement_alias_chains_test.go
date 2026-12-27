@@ -164,14 +164,14 @@ func defaultOverAFarBound(n int) string {
 
 // TestAliasChains_ADefaultOutsideAFarBoundIsFoundThroughAnyChain pins the
 // pass's chain: a default the far alias's bound refuses draws
-// pass/default-outside-type over 70 and 200 aliases, as over 60, where the
+// pass/invalid-default-value over 70 and 200 aliases, as over 60, where the
 // pass's walk cut at 64 hops drew nothing.
 func TestAliasChains_ADefaultOutsideAFarBoundIsFoundThroughAnyChain(t *testing.T) {
 	t.Parallel()
 	for _, n := range []int{60, 70, 200} {
 		_, diags := parseVerified(t, defaultOverAFarBound(n))
 
-		assert.Equal(t, 1, countCode(diags, "pass/default-outside-type", "/components/schemas/M/properties/f"), "%d aliases", n)
+		assert.Equal(t, 1, countCode(diags, "pass/invalid-default-value", "/components/schemas/M/properties/f"), "%d aliases", n)
 	}
 }
 

@@ -77,7 +77,7 @@ func jsonKindOf(scalar ir.Value) jsontext.Kind {
 		return '0'
 	case ir.ValueString:
 		return '"'
-	case ir.ValueBytes, ir.ValueList, ir.ValueObject, ir.ValueSymbol, ir.ValueRefKind, ir.ValueConstructor,
+	case ir.ValueBytes, ir.ValueList, ir.ValueObject, ir.ValueSymbol, ir.ValueReference, ir.ValueConstructor,
 		ir.ValueInfinity, ir.ValueNegativeInfinity, ir.ValueNaN:
 		return 0
 	}

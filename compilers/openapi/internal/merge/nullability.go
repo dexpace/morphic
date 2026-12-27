@@ -75,7 +75,7 @@ func (w nullWalk) target(target ir.TypeID, depth int) (bool, ir.Inferred) {
 		return w.union(node, depth)
 	case *ir.Literal:
 		return node.Value.Kind == ir.ValueNull, ""
-	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Enum, *ir.List, *ir.Map, *ir.Tuple, *ir.External, *ir.Any:
 	default:
 	}
 	return false, ""

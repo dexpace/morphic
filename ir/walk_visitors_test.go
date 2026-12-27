@@ -61,11 +61,11 @@ func sharedAndAlone(root any, rules []func(string) bool) (shared, alone []*recor
 		shared = append(shared, recorder)
 		visitors[i] = recorder
 	}
-	sharedCut = ir.WalkValues(root, "document", visitors...)
+	sharedCut = ir.WalkDocument(root, "document", visitors...)
 	for _, rule := range rules {
 		recorder := &recorder{prune: rule}
 		alone = append(alone, recorder)
-		aloneCut = ir.WalkValues(root, "document", recorder) || aloneCut
+		aloneCut = ir.WalkDocument(root, "document", recorder) || aloneCut
 	}
 	return shared, alone, sharedCut, aloneCut
 }
@@ -89,7 +89,7 @@ func TestWalkValues_VisitorsShareOneTraversal(t *testing.T) {
 	first, second := &recorder{name: "first", log: &log}, &recorder{name: "second", log: &log}
 	doc := &ir.Document{Name: "api", Types: ir.TypeRegistry{"type/x/M": &ir.Model{ID: "type/x/M"}}}
 
-	ir.WalkValues(doc, "document", first, second)
+	ir.WalkDocument(doc, "document", first, second)
 	require.Greater(t, len(log), 4, "the walk must reach more than the root")
 	for i := 0; i < len(log); i += 2 {
 		assert.Equal(t, "first "+first.paths[i/2], log[i])
@@ -154,8 +154,8 @@ func TestWalkValues_TruncationIsAnyVisitorsWalk(t *testing.T) {
 	stops := ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool { return false })
 	walks := ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool { return true })
 
-	assert.False(t, ir.WalkValues(deep, "document", stops), "a visitor that prunes at the root reaches no cap")
-	assert.True(t, ir.WalkValues(deep, "document", stops, walks), "one visitor reaching the cap truncates the walk")
+	assert.False(t, ir.WalkDocument(deep, "document", stops), "a visitor that prunes at the root reaches no cap")
+	assert.True(t, ir.WalkDocument(deep, "document", stops, walks), "one visitor reaching the cap truncates the walk")
 }
 
 // TestWalkValues_MoreVisitorsThanOneTraversalCarries holds the walk to its claim
@@ -198,9 +198,9 @@ func TestWalkValues_TruncationReachesPastOneTraversal(t *testing.T) {
 		}
 		return visitors
 	}
-	assert.False(t, ir.WalkValues(deep, "document", visitorsWith(-1)...))
-	assert.True(t, ir.WalkValues(deep, "document", visitorsWith(0)...), "the first visitor's traversal reaches the cap")
-	assert.True(t, ir.WalkValues(deep, "document", visitorsWith(129)...), "the last visitor's traversal reaches the cap")
+	assert.False(t, ir.WalkDocument(deep, "document", visitorsWith(-1)...))
+	assert.True(t, ir.WalkDocument(deep, "document", visitorsWith(0)...), "the first visitor's traversal reaches the cap")
+	assert.True(t, ir.WalkDocument(deep, "document", visitorsWith(129)...), "the last visitor's traversal reaches the cap")
 }
 
 // TestWalkValues_NilVisitorsAreSkipped pins the two ways to pass a visitor that
@@ -210,11 +210,11 @@ func TestWalkValues_NilVisitorsAreSkipped(t *testing.T) {
 	t.Parallel()
 	doc := &ir.Document{Name: "api"}
 	recorder := &recorder{}
-	assert.False(t, ir.WalkValues(doc, "document", nil, recorder, ir.VisitFunc(nil)))
+	assert.False(t, ir.WalkDocument(doc, "document", nil, recorder, ir.VisitFunc(nil)))
 	assert.Contains(t, recorder.paths, "document.Name", "a nil visitor beside it does not stop the others")
 
 	deep := irtest.NestedListValue(ir.MaxWalkDepth)
-	assert.False(t, ir.WalkValues(deep, "document"), "no visitor, no walk")
-	assert.False(t, ir.WalkValues(deep, "document", nil), "a nil visitor is none")
-	assert.False(t, ir.WalkValues(deep, "document", ir.VisitFunc(nil)), "a nil VisitFunc prunes at the root")
+	assert.False(t, ir.WalkDocument(deep, "document"), "no visitor, no walk")
+	assert.False(t, ir.WalkDocument(deep, "document", nil), "a nil visitor is none")
+	assert.False(t, ir.WalkDocument(deep, "document", ir.VisitFunc(nil)), "a nil VisitFunc prunes at the root")
 }

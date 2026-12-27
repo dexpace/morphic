@@ -152,7 +152,7 @@ func TestFold_ACopyTheModelHoldsAloneGivesItsNotes(t *testing.T) {
 			assert.Equal(t, targets[0], got.Type.Target, name)
 			require.Len(t, *recorded, 1, name)
 			assert.Equal(t, declaredAt(1), (*recorded)[0].Provenance.Pointer, name)
-			assert.Equal(t, []ir.Related{{Role: ir.RelatedChosen, Provenance: ptrAt(declaredAt(0))}}, (*recorded)[0].Related,
+			assert.Equal(t, []ir.Related{{Role: ir.RelatedPrecedent, Provenance: ptrAt(declaredAt(0))}}, (*recorded)[0].Related,
 				"%s: the first written agreeing with the node is named kept", name)
 			assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+string(declaredAt(1)), name)
 		}
@@ -174,7 +174,7 @@ func TestFold_ACopyKeepingAUseBoundKeywordApartKeepsItUnderItsDeclaration(t *tes
 		for n, value := range values {
 			targets[n] = ir.TypeID("type/s" + strconv.Itoa(n))
 			reg[targets[n]] = hoisted(n, &ir.Scalar{ID: targets[n], Base: &text,
-				Unmodeled: ir.Unmodeled{"openapi:readOnly": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(value)}}})
+				Unmodeled: ir.Unmodeled{"openapi:readOnly": {Reason: ir.ReasonUnimplemented, Value: ir.RawValue(value)}}})
 			want["openapi:allOf/"+strconv.Itoa(n)+"/properties/data"] = ir.UnmodeledEntry{Reason: ir.ReasonDegradedLowering,
 				Value: ir.RawValue(`{"readOnly":` + value + `}`), Provenance: ptrAt(declaredAt(n))}
 		}
@@ -202,7 +202,7 @@ func TestFold_AValueAnotherDeclarationsKeptEntryRefusesIsNotTaken(t *testing.T) 
 	}{{stringValue("abc"), true}, {stringValue("abcd"), false}} {
 		stubbed, _ := stubMerger(narrowingRegistry())
 		decls := declsOf(primitiveRef(ir.PrimitiveString).Target, primitiveRef(ir.PrimitiveString).Target)
-		decls[0].property.Unmodeled = ir.Unmodeled{"openapi:maxLength": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue("3")}}
+		decls[0].property.Unmodeled = ir.Unmodeled{"openapi:maxLength": {Reason: ir.ReasonUnimplemented, Value: ir.RawValue("3")}}
 		decls[1].property.Default = &tc.value
 
 		got := stubbed.fold(decls)
@@ -255,7 +255,7 @@ func TestTypeJudge_RelatesCopiesAndTheirKin(t *testing.T) {
 	reg["type/u1"] = hoisted(1, &ir.Union{ID: "type/u1", Closed: true, Variants: []ir.Variant{{Type: text}}})
 	reg["type/s-plain"] = &ir.Scalar{ID: "type/s-plain", Base: &text}
 	reg["type/s-deprecated"] = &ir.Scalar{ID: "type/s-deprecated", Base: &text, Deprecation: &ir.Deprecation{}}
-	object := ir.Value{Kind: ir.ValueObject, Object: []ir.Field{{Name: "a", Value: stringValue("x")}}}
+	object := ir.Value{Kind: ir.ValueObject, Object: []ir.ObjectField{{Name: "a", Value: stringValue("x")}}}
 	reg["type/o0"] = &ir.Literal{ID: "type/o0", Value: object}
 	reg["type/o1"] = &ir.Literal{ID: "type/o1", Value: object,
 		Unmodeled: ir.Unmodeled{"openapi:not": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`{}`)}}}

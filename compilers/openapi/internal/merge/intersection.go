@@ -193,10 +193,10 @@ func (b *builder) build(all []member, nodes []ir.TypeDef, pointer jsontext.Point
 		out := *node
 		out.ElementType = b.settle(membersOf(all, nodes, func(list *ir.List) ir.TypeRef { return list.ElementType }), pointer+"/items", depth)
 		return &out, sameKind[*ir.List](nodes)
-	case *ir.MapT:
+	case *ir.Map:
 		out := *node
-		out.Value = b.settle(membersOf(all, nodes, func(mapT *ir.MapT) ir.TypeRef { return mapT.Value }), pointer+"/additionalProperties", depth)
-		return &out, sameKind[*ir.MapT](nodes)
+		out.Value = b.settle(membersOf(all, nodes, func(mapT *ir.Map) ir.TypeRef { return mapT.Value }), pointer+"/additionalProperties", depth)
+		return &out, sameKind[*ir.Map](nodes)
 	case *ir.Tuple:
 		return b.tuple(node, all, nodes, pointer, depth)
 	case *ir.Primitive, *ir.Model, *ir.External, *ir.Any:

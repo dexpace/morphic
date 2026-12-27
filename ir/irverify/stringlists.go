@@ -75,11 +75,11 @@ var stringLists = map[string]listRule{
 	"ServerVariable.Enum":             listVerbatim,
 	"TypeCommon.Tags":                 listVerbatim,
 
-	"Model.Requires": listMembers,
+	"Model.RequiredProperties": listMembers,
 	// ir.FlattenedProperties' result and its walk's own state, which no
 	// Document holds: names Requires lists, each once.
-	"Flattening.Undeclared": listMembers,
-	"flattener.requires":    listMembers,
+	"FlattenedModel.Undeclared": listMembers,
+	"flattener.requires":        listMembers,
 
 	"Availability.Added":   listVersions,
 	"Availability.Removed": listVersions,

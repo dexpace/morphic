@@ -202,7 +202,7 @@ and every diagnostic is true, located, and decided from what actually happened.
   promises a lowering, compile each promised case. Classify a kept entry by whether the IR reflects
   it weaker, stronger or not at all, and test the class on the construct's commonest real form.
 - **Why.** `itemEncoding` was kept raw beside a typed field, `$dynamicRef` lowered silently to any,
-  and an open tuple was tagged `no_ir_home` (#119, #149).
+  and an open tuple was tagged `unimplemented` (#119, #149).
 - **Probe.** Grep `ir/` for a field holding each kept keyword, and assert the promised IR kind and
   `UnmodeledReason` for each case the design names
   (`references/lossless-and-diagnostics.md#kept-reason-keeps-its-promise`).
@@ -214,7 +214,7 @@ and every diagnostic is true, located, and decided from what actually happened.
   gives it, and to the reason the compiler gives the nearest construct of the same kind
   (`git grep -n 'ir.Reason' -- compilers/`; `keyClass` in
   `compilers/openapi/internal/annotation/unknown.go`). A tracker Direction is no precedent.
-- **Why.** #1498 kept unmapped encoding entries under `no_ir_home` beside `out_of_scope` for
+- **Why.** #1498 kept unmapped encoding entries under `unimplemented` beside `out_of_scope` for
   undefined keys, following a Direction while saying the entries stay (#1791, #1792).
 - **Probe.** Compile #1791's reproduction spec and run
   `jq -c '[.. | objects | select(has("mediaType")) | (.unmodeled // {}) | to_entries[] | {key, reason: .value.reason}]'`,

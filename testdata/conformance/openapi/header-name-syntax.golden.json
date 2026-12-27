@@ -132,7 +132,7 @@
                       "clientOptional": false,
                       "defaultAdded": false,
                       "visibility": {
-                        "invisibleInEveryLifecycle": false
+                        "none": false
                       },
                       "flatten": false,
                       "eventHeader": false,
@@ -226,7 +226,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -272,7 +272,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -318,7 +318,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -364,7 +364,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -489,7 +489,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }
@@ -497,7 +497,7 @@
   },
   "unmodeled": {
     "openapi:components/requestBodies/Parts": {
-      "reason": "no_ir_home",
+      "reason": "unimplemented",
       "value": {
         "content": {
           "multipart/form-data": {
@@ -547,7 +547,7 @@
       }
     },
     "openapi:components/responses/Carried": {
-      "reason": "no_ir_home",
+      "reason": "unimplemented",
       "value": {
         "description": "ok",
         "headers": {
@@ -576,7 +576,7 @@
       }
     },
     "openapi:components/responses/Framed": {
-      "reason": "no_ir_home",
+      "reason": "unimplemented",
       "value": {
         "description": "ok",
         "headers": {
@@ -602,7 +602,7 @@
       }
     },
     "openapi:components/responses/Listed": {
-      "reason": "no_ir_home",
+      "reason": "unimplemented",
       "value": {
         "description": "ok",
         "headers": {

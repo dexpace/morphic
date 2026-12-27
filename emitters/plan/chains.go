@@ -206,7 +206,7 @@ func (c *scalarChains) ownConstraints(own *ir.Constraints) constraintsFacts {
 
 // parse returns text as an intersection reads it, the zero parsedBound for
 // nil.
-func (c *scalarChains) parse(text *ir.BigVal) parsedBound {
+func (c *scalarChains) parse(text *ir.DecimalLiteral) parsedBound {
 	if text == nil {
 		return parsedBound{}
 	}

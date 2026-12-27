@@ -18,10 +18,10 @@ package ir
 type Constraints struct {
 	// Min is the inclusive lower numeric bound (JSON Schema minimum): an
 	// admissible value is >= it. nil = this position declared none.
-	Min *BigVal `json:"min,omitzero"`
+	Min *DecimalLiteral `json:"min,omitzero"`
 	// Max is the inclusive upper numeric bound (JSON Schema maximum): an
 	// admissible value is <= it. nil = this position declared none.
-	Max *BigVal `json:"max,omitzero"`
+	Max *DecimalLiteral `json:"max,omitzero"`
 	// ExclusiveMin is the exclusive lower numeric bound (JSON Schema
 	// exclusiveMinimum): an admissible value is > it. nil = this position
 	// declared none.
@@ -32,13 +32,13 @@ type Constraints struct {
 	// slot per side would have to keep that one and lower the other some other
 	// way, which is a change to the weaker keyword that a consumer diffing two
 	// revisions of a spec could not see at all (GitHub #425).
-	ExclusiveMin *BigVal `json:"exclusiveMin,omitzero"`
+	ExclusiveMin *DecimalLiteral `json:"exclusiveMin,omitzero"`
 	// ExclusiveMax is the exclusive upper numeric bound (JSON Schema
 	// exclusiveMaximum): an admissible value is < it. nil = this position
 	// declared none. It is independent of Max exactly as ExclusiveMin is of Min.
-	ExclusiveMax *BigVal `json:"exclusiveMax,omitzero"`
+	ExclusiveMax *DecimalLiteral `json:"exclusiveMax,omitzero"`
 	// MultipleOf constrains the value to a multiple of this number.
-	MultipleOf *BigVal `json:"multipleOf,omitzero"`
+	MultipleOf *DecimalLiteral `json:"multipleOf,omitzero"`
 	// Precision bounds the total decimal digits (Avro decimal, XSD totalDigits,
 	// OData Edm.Decimal).
 	Precision *int64 `json:"precision,omitzero"`

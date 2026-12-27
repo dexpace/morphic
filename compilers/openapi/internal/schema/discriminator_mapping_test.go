@@ -789,7 +789,7 @@ func discriminatorOf(t *testing.T, doc *ir.Document, id ir.TypeID) *ir.Discrimin
 	case *ir.Union:
 		require.NotNil(t, td.Discriminator, id)
 		return td.Discriminator
-	case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	require.Failf(t, "not a discriminated type", "%s is a %T", id, td)

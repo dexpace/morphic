@@ -167,7 +167,7 @@
                         },
                         "unmodeled": {
                           "openapi:itemEncoding": {
-                            "reason": "no_ir_home",
+                            "reason": "unimplemented",
                             "value": {
                               "contentType": "text/plain"
                             },
@@ -177,7 +177,7 @@
                             }
                           },
                           "openapi:prefixEncoding": {
-                            "reason": "no_ir_home",
+                            "reason": "unimplemented",
                             "value": [
                               {
                                 "contentType": "application/json"
@@ -263,7 +263,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -309,7 +309,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -358,7 +358,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }

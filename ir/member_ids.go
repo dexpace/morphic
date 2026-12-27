@@ -31,7 +31,7 @@ func EnumMemberKey(value Value) (key string, ok bool) {
 		tag, payload = "bytes", base64.RawURLEncoding.EncodeToString(value.Bytes)
 	case ValueNull:
 		tag = "null"
-	case ValueList, ValueObject, ValueRefKind, ValueConstructor, ValueInfinity, ValueNegativeInfinity, ValueNaN:
+	case ValueList, ValueObject, ValueReference, ValueConstructor, ValueInfinity, ValueNegativeInfinity, ValueNaN:
 		return "", false
 	default:
 		return "", false
@@ -42,7 +42,7 @@ func EnumMemberKey(value Value) (key string, ok bool) {
 // numberKey returns bigVal's canonical decimal, or bigVal as spelled when no
 // Decimal holds it. Every canonical decimal reads as one, so the two never meet
 // as one key.
-func numberKey(bigVal BigVal) string {
+func numberKey(bigVal DecimalLiteral) string {
 	if decimal, err := bigVal.Decimal(); err == nil {
 		return decimal.String()
 	}

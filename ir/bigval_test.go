@@ -13,7 +13,7 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// bigValDecimalForms lists spellings NewBigVal accepts and stores unchanged,
+// bigValDecimalForms lists spellings NewDecimalLiteral accepts and stores unchanged,
 // because each is already in canonical JSON form. bigval_property_test.go seeds
 // its fuzz target from this slice rather than restating it, so a form added
 // here cannot go missing there.
@@ -24,7 +24,7 @@ func TestNewBigVal_AcceptsDecimalForms(t *testing.T) {
 	for _, s := range bigValDecimalForms {
 		t.Run(s, func(t *testing.T) {
 			t.Parallel()
-			bigVal, err := ir.NewBigVal(s)
+			bigVal, err := ir.NewDecimalLiteral(s)
 			require.NoError(t, err)
 			assert.Equal(t, s, bigVal.String())
 		})
@@ -48,7 +48,7 @@ func TestNewBigVal_RejectsNonNumeric(t *testing.T) {
 	for _, s := range cases {
 		t.Run(s, func(t *testing.T) {
 			t.Parallel()
-			_, err := ir.NewBigVal(s)
+			_, err := ir.NewDecimalLiteral(s)
 			require.Error(t, err)
 			assert.ErrorIs(t, err, ir.ErrNotDecimal)
 		})
@@ -70,7 +70,7 @@ func TestNewBigVal_RefusesAnExponentPastTheRange(t *testing.T) {
 	} {
 		t.Run(in, func(t *testing.T) {
 			t.Parallel()
-			bigVal, err := ir.NewBigVal(in)
+			bigVal, err := ir.NewDecimalLiteral(in)
 
 			require.ErrorIs(t, err, ir.ErrExponentRange)
 			assert.Empty(t, bigVal, "a refused literal is never stored")
@@ -80,7 +80,7 @@ func TestNewBigVal_RefusesAnExponentPastTheRange(t *testing.T) {
 
 // TestNewBigVal_KeepsEveryExponentWithinTheRange pins that the range is the
 // bound's own and not a binary float's. Each literal was refused when an
-// arbitrary-precision float gated NewBigVal, and each is carried verbatim now,
+// arbitrary-precision float gated NewDecimalLiteral, and each is carried verbatim now,
 // down to a zero written at an exponent no integer holds.
 func TestNewBigVal_KeepsEveryExponentWithinTheRange(t *testing.T) {
 	t.Parallel()
@@ -90,7 +90,7 @@ func TestNewBigVal_KeepsEveryExponentWithinTheRange(t *testing.T) {
 	} {
 		t.Run(in, func(t *testing.T) {
 			t.Parallel()
-			bigVal, err := ir.NewBigVal(in)
+			bigVal, err := ir.NewDecimalLiteral(in)
 
 			require.NoError(t, err)
 			assert.Equal(t, in, bigVal.String())
@@ -124,18 +124,18 @@ func TestNewBigVal_CanonicalizesToJSONForm(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.in, func(t *testing.T) {
 			t.Parallel()
-			bigVal, err := ir.NewBigVal(tc.in)
+			bigVal, err := ir.NewDecimalLiteral(tc.in)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, bigVal.String())
 
 			// Canonical form is idempotent and JSON round-trips unchanged.
-			again, err := ir.NewBigVal(bigVal.String())
+			again, err := ir.NewDecimalLiteral(bigVal.String())
 			require.NoError(t, err)
 			assert.Equal(t, bigVal, again, "canonical form is a fixed point")
 
 			raw, err := json.Marshal(bigVal)
 			require.NoError(t, err)
-			var back ir.BigVal
+			var back ir.DecimalLiteral
 			require.NoError(t, json.Unmarshal(raw, &back))
 			assert.Equal(t, bigVal, back)
 		})
@@ -177,7 +177,7 @@ func TestNewBigVal_ReturnsAJSONSpelledLiteralAsItIs(t *testing.T) {
 			asIs++
 		}
 		require.Equal(t, spelling == s, spelled, "%q spells as %q", s, spelling)
-		bigVal, err := ir.NewBigVal(s)
+		bigVal, err := ir.NewDecimalLiteral(s)
 		require.NoError(t, err, s)
 		require.Equal(t, spelling, bigVal.String(), s)
 	}
@@ -185,7 +185,7 @@ func TestNewBigVal_ReturnsAJSONSpelledLiteralAsItIs(t *testing.T) {
 	assert.Less(t, asIs, read, "some literal is rewritten")
 }
 
-// TestNewBigVal_AllocatesOnlyToRewrite pins NewBigVal's cost: nothing for a
+// TestNewBigVal_AllocatesOnlyToRewrite pins NewDecimalLiteral's cost: nothing for a
 // literal in JSON form, whatever its parts, and the one string a rewrite
 // builds otherwise. Reading the range joins no digits, so a literal with digits
 // either side of its point costs no more, even past the length a join could be
@@ -201,7 +201,7 @@ func TestNewBigVal_AllocatesOnlyToRewrite(t *testing.T) {
 		{"+3.14", 1}, {".5", 1}, {"5.", 1}, {"007.5", 1}, {"-00.5e3", 1},
 	} {
 		var err error
-		allocs := testing.AllocsPerRun(10, func() { _, err = ir.NewBigVal(tc.in) })
+		allocs := testing.AllocsPerRun(10, func() { _, err = ir.NewDecimalLiteral(tc.in) })
 
 		require.NoError(t, err, tc.in)
 		assert.Equal(t, tc.allocs, allocs, tc.in)
@@ -210,14 +210,14 @@ func TestNewBigVal_AllocatesOnlyToRewrite(t *testing.T) {
 
 func TestBigVal_JSONRoundTrip(t *testing.T) {
 	t.Parallel()
-	bigVal, err := ir.NewBigVal("123456789012345678901234567890.5")
+	bigVal, err := ir.NewDecimalLiteral("123456789012345678901234567890.5")
 	require.NoError(t, err)
 
 	raw, err := json.Marshal(bigVal)
 	require.NoError(t, err)
 	assert.Equal(t, `"123456789012345678901234567890.5"`, string(raw))
 
-	var back ir.BigVal
+	var back ir.DecimalLiteral
 	require.NoError(t, json.Unmarshal(raw, &back))
 	assert.Equal(t, bigVal, back)
 }

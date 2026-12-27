@@ -720,7 +720,7 @@ func TestAllOf_CompatibleConstraintRedeclarationsReportNothing(t *testing.T) {
 			},
 		},
 		{name: "equivalent multipleOf", a: "{type: number, multipleOf: 2}", b: "{type: number, multipleOf: 2.0}"},
-		// Both BigVal keywords at a magnitude math/big will not build as a
+		// Both DecimalLiteral keywords at a magnitude math/big will not build as a
 		// rational. The value is the same on either entry, so there is nothing
 		// to report; a comparison that gave up on the magnitude instead would
 		// call one value two and fail a --fail-on warning build.
@@ -1569,7 +1569,7 @@ func TestAllOf_AnUntypedReadPassingOverAKeywordKeepsTheConflict(t *testing.T) {
 			code = diag.DegradedConstruct
 		}
 		reported := slices.DeleteFunc(slices.Clone(diags), func(diagnostic ir.Diagnostic) bool {
-			return !slices.ContainsFunc(diagnostic.Related, func(related ir.Related) bool { return related.Role == ir.RelatedChosen })
+			return !slices.ContainsFunc(diagnostic.Related, func(related ir.Related) bool { return related.Role == ir.RelatedPrecedent })
 		})
 		require.Len(t, reported, 1, entry)
 		assert.Equal(t, code, reported[0].Code, entry)
@@ -1817,7 +1817,7 @@ func TestAllOf_ContainersOfDifferentModelsComposeTheirMembers(t *testing.T) {
 		{"{type: array, items: {$ref: '#/components/schemas/%s'}}",
 			func(typeDef ir.TypeDef) ir.TypeRef { return typeDef.(*ir.List).ElementType }, "/items"},
 		{"{type: object, additionalProperties: {$ref: '#/components/schemas/%s'}}",
-			func(typeDef ir.TypeDef) ir.TypeRef { return typeDef.(*ir.MapT).Value }, "/additionalProperties"},
+			func(typeDef ir.TypeDef) ir.TypeRef { return typeDef.(*ir.Map).Value }, "/additionalProperties"},
 		{"{type: array, prefixItems: [{$ref: '#/components/schemas/%s'}]}",
 			func(typeDef ir.TypeDef) ir.TypeRef { return typeDef.(*ir.Tuple).ElementTypes[0] }, "/prefixItems/0"},
 	} {

@@ -23,20 +23,20 @@ func assertDefaults(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	require.True(t, ok)
 	require.NotNil(t, property.Default)
 	assert.Equal(t, ir.ValueNumber, property.Default.Kind)
-	assert.Equal(t, ir.BigVal("9007199254740993"), property.Default.Number)
+	assert.Equal(t, ir.DecimalLiteral("9007199254740993"), property.Default.Number)
 
 	// A declaration-site default reaches the referencing property, and the
 	// declaration keeps it verbatim because the type node has no field for it.
 	viaRef, ok := propertyByWire(model, "viaRef")
 	require.True(t, ok)
 	require.NotNil(t, viaRef.Default, "the referent's default binds the reference site")
-	assert.Equal(t, ir.BigVal("41"), viaRef.Default.Number)
+	assert.Equal(t, ir.DecimalLiteral("41"), viaRef.Default.Number)
 
 	decl, ok := doc.Types[componentID("DeclaredDefault")].(*ir.Scalar)
 	require.True(t, ok)
 	entry, ok := decl.Unmodeled["openapi:default"]
 	require.True(t, ok, "the declaration's own default is kept")
-	assert.Equal(t, ir.ReasonNoIRHome, entry.Reason)
+	assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 	assert.JSONEq(t, `41`, string(entry.Value))
 
 	assertNonScalarDefaults(t, model)
@@ -70,8 +70,8 @@ func assertNonScalarDefaults(t *testing.T, model *ir.Model) {
 	require.NotNil(t, list.Default)
 	assert.Equal(t, ir.ValueList, list.Default.Kind)
 	require.Len(t, list.Default.List, 2)
-	assert.Equal(t, ir.BigVal("1"), list.Default.List[0].Number)
-	assert.Equal(t, ir.BigVal("2"), list.Default.List[1].Number)
+	assert.Equal(t, ir.DecimalLiteral("1"), list.Default.List[0].Number)
+	assert.Equal(t, ir.DecimalLiteral("2"), list.Default.List[1].Number)
 }
 
 // assertYAMLTimestampScalars covers a YAML 1.1 quirk: an unquoted date like
@@ -211,8 +211,8 @@ func assertRefChainConjunction(t *testing.T, doc *ir.Document, diags []ir.Diagno
 	}{
 		"Slug":      {"type/primitive/string", &ir.Constraints{Pattern: "^[a-z0-9-]+$", MaxLength: new(int64(40))}, nil},
 		"ShortSlug": {componentID("Slug"), &ir.Constraints{Pattern: "^[a-z]", MaxLength: new(int64(10))}, nil},
-		"Even":      {"type/primitive/integer", &ir.Constraints{MultipleOf: new(ir.BigVal("2"))}, nil},
-		"Sixes":     {componentID("Even"), &ir.Constraints{MultipleOf: new(ir.BigVal("3"))}, nil},
+		"Even":      {"type/primitive/integer", &ir.Constraints{MultipleOf: new(ir.DecimalLiteral("2"))}, nil},
+		"Sixes":     {componentID("Even"), &ir.Constraints{MultipleOf: new(ir.DecimalLiteral("3"))}, nil},
 		"Json":      {"type/primitive/string", nil, &ir.Encoding{MediaType: "application/json"}},
 		"JsonObj":   {componentID("Json"), nil, &ir.Encoding{Schema: contentSchema}},
 	} {
@@ -236,9 +236,9 @@ func assertConstraints(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	require.NotNil(t, constraints.Min)
 	require.NotNil(t, constraints.Max)
 	require.NotNil(t, constraints.MultipleOf)
-	assert.Equal(t, ir.BigVal("0.30000000000000004"), *constraints.Min)
-	assert.Equal(t, ir.BigVal("9007199254740993"), *constraints.Max)
-	assert.Equal(t, ir.BigVal("0.1"), *constraints.MultipleOf)
+	assert.Equal(t, ir.DecimalLiteral("0.30000000000000004"), *constraints.Min)
+	assert.Equal(t, ir.DecimalLiteral("9007199254740993"), *constraints.Max)
+	assert.Equal(t, ir.DecimalLiteral("0.1"), *constraints.MultipleOf)
 
 	// The object's own cardinality bound lands on the Model, not on a property
 	// and not nowhere (GitHub #129).
@@ -323,8 +323,8 @@ func assertCoDeclaredBounds(t *testing.T, model *ir.Model, diags []ir.Diagnostic
 	require.NotNil(t, low.Constraints)
 	require.NotNil(t, low.Constraints.Min)
 	require.NotNil(t, low.Constraints.ExclusiveMin)
-	assert.Equal(t, ir.BigVal("10"), *low.Constraints.Min, "minimum as written")
-	assert.Equal(t, ir.BigVal("0"), *low.Constraints.ExclusiveMin,
+	assert.Equal(t, ir.DecimalLiteral("10"), *low.Constraints.Min, "minimum as written")
+	assert.Equal(t, ir.DecimalLiteral("0"), *low.Constraints.ExclusiveMin,
 		"and the looser exclusiveMinimum beside it, not dropped for being implied")
 
 	high, ok := propertyByWire(model, "underTen")
@@ -332,8 +332,8 @@ func assertCoDeclaredBounds(t *testing.T, model *ir.Model, diags []ir.Diagnostic
 	require.NotNil(t, high.Constraints)
 	require.NotNil(t, high.Constraints.Max)
 	require.NotNil(t, high.Constraints.ExclusiveMax)
-	assert.Equal(t, ir.BigVal("100"), *high.Constraints.Max, "maximum as written")
-	assert.Equal(t, ir.BigVal("10"), *high.Constraints.ExclusiveMax, "and exclusiveMaximum beside it")
+	assert.Equal(t, ir.DecimalLiteral("100"), *high.Constraints.Max, "maximum as written")
+	assert.Equal(t, ir.DecimalLiteral("10"), *high.Constraints.ExclusiveMax, "and exclusiveMaximum beside it")
 
 	for _, diagnostic := range diags {
 		assert.NotContains(t, diagnostic.Message, "exclusiveMinimum",
@@ -361,7 +361,7 @@ func assertCoDeclaredBoundKept(t *testing.T, doc *ir.Document, model *ir.Model) 
 	require.NotNil(t, alias.Constraints)
 	require.NotNil(t, alias.Constraints.Min)
 	require.NotNil(t, alias.Constraints.ExclusiveMin)
-	assert.Equal(t, ir.BigVal("0"), *alias.Constraints.ExclusiveMin,
+	assert.Equal(t, ir.DecimalLiteral("0"), *alias.Constraints.ExclusiveMin,
 		"a node carries both bounds, exactly as a property does")
 	assert.Empty(t, alias.Unmodeled)
 }
@@ -402,9 +402,9 @@ func assertNumericPrecision(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	require.NotNil(t, bounded.Constraints.Min)
 	require.NotNil(t, bounded.Constraints.Max)
 	require.NotNil(t, bounded.Constraints.MultipleOf)
-	assert.Equal(t, ir.BigVal("1.8e308"), *bounded.Constraints.Min)
-	assert.Equal(t, ir.BigVal("123456789012345678901234567890"), *bounded.Constraints.Max)
-	assert.Equal(t, ir.BigVal("1e-30"), *bounded.Constraints.MultipleOf)
+	assert.Equal(t, ir.DecimalLiteral("1.8e308"), *bounded.Constraints.Min)
+	assert.Equal(t, ir.DecimalLiteral("123456789012345678901234567890"), *bounded.Constraints.Max)
+	assert.Equal(t, ir.DecimalLiteral("1e-30"), *bounded.Constraints.MultipleOf)
 
 	// A leading-dot spelling is canonicalized to JSON form; a high-precision
 	// decimal is kept to the last digit.
@@ -413,15 +413,15 @@ func assertNumericPrecision(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	require.NotNil(t, exclusive.Constraints)
 	require.NotNil(t, exclusive.Constraints.ExclusiveMin)
 	require.NotNil(t, exclusive.Constraints.ExclusiveMax)
-	assert.Equal(t, ir.BigVal("0.5"), *exclusive.Constraints.ExclusiveMin)
-	assert.Equal(t, ir.BigVal("0.12345678901234567890123456789"), *exclusive.Constraints.ExclusiveMax)
+	assert.Equal(t, ir.DecimalLiteral("0.5"), *exclusive.Constraints.ExclusiveMin)
+	assert.Equal(t, ir.DecimalLiteral("0.12345678901234567890123456789"), *exclusive.Constraints.ExclusiveMax)
 
 	// A default beyond float64 range is captured as a number, not a string.
 	withDefault, ok := propertyByWire(model, "withDefault")
 	require.True(t, ok)
 	require.NotNil(t, withDefault.Default)
 	assert.Equal(t, ir.ValueNumber, withDefault.Default.Kind)
-	assert.Equal(t, ir.BigVal("1.8e308"), withDefault.Default.Number)
+	assert.Equal(t, ir.DecimalLiteral("1.8e308"), withDefault.Default.Number)
 
 	// A const beyond float64 range hoists a Literal over the exact number.
 	pinned, ok := propertyByWire(model, "pinned")
@@ -429,7 +429,7 @@ func assertNumericPrecision(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	lit, ok := doc.Types[pinned.Type.Target].(*ir.Literal)
 	require.True(t, ok)
 	assert.Equal(t, ir.ValueNumber, lit.Value.Kind)
-	assert.Equal(t, ir.BigVal("1.8e308"), lit.Value.Number)
+	assert.Equal(t, ir.DecimalLiteral("1.8e308"), lit.Value.Number)
 
 	// Numeric enum members keep their exact value past int64 range.
 	choice, ok := propertyByWire(model, "choice")
@@ -437,14 +437,14 @@ func assertNumericPrecision(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	enum, ok := doc.Types[choice.Type.Target].(*ir.Enum)
 	require.True(t, ok)
 	require.Len(t, enum.Members, 2)
-	assert.Equal(t, ir.BigVal("123456789012345678901234567890"), enum.Members[1].Value.Number)
+	assert.Equal(t, ir.DecimalLiteral("123456789012345678901234567890"), enum.Members[1].Value.Number)
 
 	// A leading-dot example is canonicalized losslessly.
 	sampled, ok := propertyByWire(model, "sampled")
 	require.True(t, ok)
 	require.Len(t, sampled.Examples, 1)
 	require.NotNil(t, sampled.Examples[0].Value)
-	assert.Equal(t, ir.BigVal("0.5"), sampled.Examples[0].Value.Number)
+	assert.Equal(t, ir.DecimalLiteral("0.5"), sampled.Examples[0].Value.Number)
 
 	assertYAMLIntegerBases(t, doc, model)
 	assertRawPreservedNumbers(t, model)
@@ -483,13 +483,13 @@ func assertYAMLIntegerBases(t *testing.T, doc *ir.Document, model *ir.Model) {
 	mode, ok := propertyByWire(model, "mode")
 	require.True(t, ok)
 	require.NotNil(t, mode.Default)
-	assert.Equal(t, ir.BigVal("420"), mode.Default.Number, "0o644 is octal in YAML 1.2")
+	assert.Equal(t, ir.DecimalLiteral("420"), mode.Default.Number, "0o644 is octal in YAML 1.2")
 
 	enum, ok := doc.Types[mode.Type.Target].(*ir.Enum)
 	require.True(t, ok)
 	require.Len(t, enum.Members, 2)
-	assert.Equal(t, ir.BigVal("420"), enum.Members[0].Value.Number)
-	assert.Equal(t, ir.BigVal("493"), enum.Members[1].Value.Number)
+	assert.Equal(t, ir.DecimalLiteral("420"), enum.Members[0].Value.Number)
+	assert.Equal(t, ir.DecimalLiteral("493"), enum.Members[1].Value.Number)
 
 	bounds, ok := propertyByWire(model, "bounds")
 	require.True(t, ok)
@@ -497,23 +497,23 @@ func assertYAMLIntegerBases(t *testing.T, doc *ir.Document, model *ir.Model) {
 	require.NotNil(t, bounds.Constraints.Min)
 	require.NotNil(t, bounds.Constraints.Max)
 	require.NotNil(t, bounds.Constraints.MultipleOf)
-	assert.Equal(t, ir.BigVal("15"), *bounds.Constraints.Min, "0o17 is octal")
-	assert.Equal(t, ir.BigVal("31"), *bounds.Constraints.Max, "0x1f is hex")
-	assert.Equal(t, ir.BigVal("10"), *bounds.Constraints.MultipleOf, "10 is a plain integer")
+	assert.Equal(t, ir.DecimalLiteral("15"), *bounds.Constraints.Min, "0o17 is octal")
+	assert.Equal(t, ir.DecimalLiteral("31"), *bounds.Constraints.Max, "0x1f is hex")
+	assert.Equal(t, ir.DecimalLiteral("10"), *bounds.Constraints.MultipleOf, "10 is a plain integer")
 	require.Len(t, bounds.Examples, 1)
 	require.NotNil(t, bounds.Examples[0].Value)
-	assert.Equal(t, ir.BigVal("30"), bounds.Examples[0].Value.Number, "30 is a plain integer")
+	assert.Equal(t, ir.DecimalLiteral("30"), bounds.Examples[0].Value.Number, "30 is a plain integer")
 
 	// A plain digit string is the integer it spells, and a leading zero is a
 	// base ten integer that still has to come out as a JSON-valid literal.
 	counted, ok := propertyByWire(model, "counted")
 	require.True(t, ok)
 	require.NotNil(t, counted.Default)
-	assert.Equal(t, ir.BigVal("1000000"), counted.Default.Number)
+	assert.Equal(t, ir.DecimalLiteral("1000000"), counted.Default.Number)
 	loose, ok := propertyByWire(model, "loose")
 	require.True(t, ok)
 	require.NotNil(t, loose.Default)
-	assert.Equal(t, ir.BigVal("9"), loose.Default.Number)
+	assert.Equal(t, ir.DecimalLiteral("9"), loose.Default.Number)
 }
 
 // assertReferenceBounds pins that a bound written beside a schema that names
@@ -573,7 +573,7 @@ func assertReferenceBounds(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 	assert.Empty(t, taken.Unmodeled)
 	open, found := propertyByWire(holder, "open")
 	require.True(t, found)
-	assert.Equal(t, &ir.Constraints{Min: new(ir.BigVal("2")), MinLength: new(int64(1))}, open.Constraints)
+	assert.Equal(t, &ir.Constraints{Min: new(ir.DecimalLiteral("2")), MinLength: new(int64(1))}, open.Constraints)
 	assert.Empty(t, open.Unmodeled)
 
 	aliased, ok := doc.Types[componentID("Aliased")].(*ir.Scalar)

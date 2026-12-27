@@ -276,11 +276,11 @@ type PartEncoding struct {
 // CatchAllParts is the part encoding of the parts one catch-all admits
 // (docs/ir/payloads.md#a-catch-alls-parts). At least one member is set.
 type CatchAllParts struct {
-	// Value is the encoding of a part no pattern matches: MapT.Value's, or
+	// Value is the encoding of a part no pattern matches: Map.Value's, or
 	// AdditionalProperties.Value's; nil = the source states none.
 	Value *PartEncoding `json:"value,omitzero"`
 	// Patterns is the encoding of a part a pattern matches, keyed by
-	// PatternProperties.Pattern as the holder lists it.
+	// PatternProperty.Pattern as the holder lists it.
 	Patterns map[string]PartEncoding `json:"patterns,omitempty"`
 }
 
@@ -574,9 +574,9 @@ func (s PageStrategy) Valid() bool {
 type Pagination struct {
 	// Strategy is the pagination mechanism.
 	Strategy PageStrategy `json:"strategy,omitempty"`
-	// Inferred reports heuristic detection (OpenAPI name-matching policy) vs
+	// IsInferred reports heuristic detection (OpenAPI name-matching policy) vs
 	// declared (Smithy/TypeSpec).
-	Inferred bool `json:"inferred"`
+	IsInferred bool `json:"isInferred"`
 	// InputCursor is the input that continues iteration, a parameter or a
 	// request-body field.
 	InputCursor *InputPath `json:"inputCursor,omitzero"`
@@ -647,9 +647,9 @@ type PropertyPath struct {
 	// Root is the type the path roots in; nil = determined by context (the
 	// enclosing response body, message payload, …).
 	Root *TypeRef `json:"root,omitzero"`
-	// In is "" = body/payload | "header"; continuation tokens and reply addresses
+	// Location is "" = body/payload | "header"; continuation tokens and reply addresses
 	// can live in response/message headers, not just bodies.
-	In string `json:"in,omitempty"`
+	Location string `json:"location,omitempty"`
 	// Segments are the ordered property IDs walked from the root; no entry is
 	// empty.
 	Segments []PropertyID `json:"segments,omitempty"`

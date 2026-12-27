@@ -29,7 +29,7 @@ func newTagSetMemo(t *testing.T) *tagSetMemo {
 }
 
 // flatMember returns the member of flat whose wire name is property.
-func flatMember(flat ir.Flattening, property string) (ir.FlatProperty, bool) {
+func flatMember(flat ir.FlattenedModel, property string) (ir.FlatProperty, bool) {
 	i := slices.IndexFunc(flat.Properties, func(flatProperty ir.FlatProperty) bool {
 		return flatProperty.Property.EffectiveWireName() == property
 	})

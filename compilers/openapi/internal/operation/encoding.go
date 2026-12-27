@@ -89,7 +89,7 @@ func keepIgnoredFields(serviceContext service.Ctx, enc *soa.Encoding, encPtr jso
 		}
 		at := jsonpointer.Append(encPtr, field)
 		written, keepDiags := annotation.KeepNodeInto(&kept, annotation.EntryKey(scope, field),
-			nodeview.Child(enc.GetRootNode(), field), ir.ReasonNoIRHome, serviceContext.Place().At(at))
+			nodeview.Child(enc.GetRootNode(), field), ir.ReasonUnimplemented, serviceContext.Place().At(at))
 		diags = append(diags, keepDiags...)
 		if written {
 			diags = append(diags, schema.KeptVerbatimAt(serviceContext.Ctx, at)...)
@@ -132,14 +132,14 @@ var nestedEncodingFields = []string{"encoding", "prefixEncoding", "itemEncoding"
 // keeps the census from calling them undefined, at every version, as load
 // reports them below 3.2 (diag.LaterVersionConstruct).
 //
-// ReasonNoIRHome, since PartEncoding could grow the fields. Nothing is lowered:
+// ReasonUnimplemented, since PartEncoding could grow the fields. Nothing is lowered:
 // a part inside a part has no shape here, and keeping the source is lossless.
 func nestedEncodings(serviceContext service.Ctx, out *ir.Unmodeled, enc *soa.Encoding, encPtr jsontext.Pointer, scope string) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, keyword := range nestedEncodingFields {
 		at := jsonpointer.Append(encPtr, keyword)
 		kept, keptDiags := annotation.KeepNodeInto(out, annotation.EntryKey(scope, keyword),
-			nodeview.Child(enc.GetRootNode(), keyword), ir.ReasonNoIRHome, serviceContext.Place().At(at))
+			nodeview.Child(enc.GetRootNode(), keyword), ir.ReasonUnimplemented, serviceContext.Place().At(at))
 		diags = append(diags, keptDiags...)
 		if !kept {
 			continue

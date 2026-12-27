@@ -1,6 +1,6 @@
 ---
 name: morphic-changing-the-ir
-description: Use when changing anything under ir/ or pass/ (types, codecs, walks, irfacts, irverify, the passes), docs/ir or docs/emitters, the IRVersion constant, or a lowering that starts or stops filling an IR field or writes it a new value.
+description: Use when changing anything under ir/ or passes/ (types, codecs, walks, irfacts, irverify, the passes), docs/ir or docs/emitters, the IRVersion constant, or a lowering that starts or stops filling an IR field or writes it a new value.
 ---
 
 # Changing the IR

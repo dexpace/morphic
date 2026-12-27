@@ -1,8 +1,8 @@
 # Containers, scalars, external types
 
-- **Containers**: `List`/`MapT`/`Tuple` are real IR nodes with IDs, so `List<Map<K,List<T>>>`
+- **Containers**: `List`/`Map`/`Tuple` are real IR nodes with IDs, so `List<Map<K,List<T>>>`
   composes cleanly; constrained lists and maps keep their bounds; `List.Encoding` (packed/expanded)
-  reaches the serializer; a nil `MapT.Key` is a string key, and any other is its value as text ([a
+  reaches the serializer; a nil `Map.Key` is a string key, and any other is its value as text ([a
   map's key](../contract/type-table.md#a-maps-key-is-text)); tuples take a positional form whose
   positions past `Constraints.MinItems` are optional and whose `Rest`, when present, trails them.
 - **Scalars**: the plan walks `Base` transitively once (`TypePlan.Scalar`), holding the chain's

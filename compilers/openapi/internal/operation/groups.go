@@ -121,7 +121,7 @@ func vendorExtensions(unmodeled ir.Unmodeled) ir.Unmodeled {
 func tagDocsFrom(t *soa.Tag) ir.Docs {
 	docs := ir.Docs{Summary: t.GetSummary(), Description: t.GetDescription()}
 	if ed := t.GetExternalDocs(); ed != nil {
-		docs.ExternalDocs = append(docs.ExternalDocs, ir.Link{URL: ed.GetURL(), Description: ed.GetDescription()})
+		docs.ExternalDocs = append(docs.ExternalDocs, ir.ExternalDoc{URL: ed.GetURL(), Description: ed.GetDescription()})
 	}
 	return docs
 }

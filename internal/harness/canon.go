@@ -315,7 +315,7 @@ func childPlace(name string, placeValue place, own string) place {
 		return place{how: child.how | verbatim, at: own}
 	case name == "targets" && own != "":
 		return place{how: child.how | targetNames, at: own}
-	case name == "mixins", name == "requires":
+	case name == "mixins", name == "requiredProperties":
 		child.how |= sortElements
 	case name == "unmodeled":
 		child.how |= relativeNames

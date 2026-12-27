@@ -106,7 +106,7 @@ func leaf(typeDef ir.TypeDef) tagSet {
 		}
 		slices.Sort(tags)
 		return tagSet{strings: slices.Compact(tags), closed: true}
-	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.Map, *ir.Tuple, *ir.External, *ir.Any:
 	default:
 	}
 	return anyString()

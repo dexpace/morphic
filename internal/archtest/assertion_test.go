@@ -52,7 +52,7 @@ func TestInterfaceAssertions_CoverEveryExportedPair(t *testing.T) {
 // is type-checked beside its files.
 func TestMissingAssertions_PlantedShapesAreCaught(t *testing.T) {
 	t.Parallel()
-	const head = `package pass
+	const head = `package passes
 
 import (
 	"reflect"
@@ -74,10 +74,10 @@ import (
 		{"through a pointer receiver, unasserted", "type P struct{}\n\nfunc (*P) " + visit, []string{"ir.Visitor"}},
 		{"its own package's interface, unasserted",
 			"type P struct{}\n\ntype Planter interface{ Plant() }\n\nfunc (P) Plant() {}\n",
-			[]string{"pass.Planter"}},
+			[]string{"passes.Planter"}},
 		{"two interfaces, unasserted, reported in order",
 			"type P struct{}\n\ntype Planter interface{ Plant() }\n\nfunc (P) Plant() {}\n\nfunc (P) " + visit,
-			[]string{"ir.Visitor", "pass.Planter"}},
+			[]string{"ir.Visitor", "passes.Planter"}},
 		{"a var of a type that is no interface",
 			"type P struct{}\n\nfunc (P) " + visit + "\nvar _ P = P{}\n", []string{"ir.Visitor"}},
 		{"a var with no type is no assertion",
@@ -128,17 +128,17 @@ func (P) String() string { return "" }
 		{"an alias of an interface", "type P struct{}\n\ntype V = ir.Visitor\n\nfunc (P) " + visit, []string{"ir.Visitor"}},
 	}
 	root := irtest.RepoRoot(t)
-	base, err := decls.Load(module + "/pass")
+	base, err := decls.Load(module + "/passes")
 	require.NoError(t, err)
 	for _, tc := range tests {
 		// Not in parallel: go/types can race when two checks share an
 		// import (golang/go#81122).
 		t.Run(tc.name, func(t *testing.T) {
-			loadedPackage := checkPlanted(t, base, filepath.Join(root, "pass", file), head+tc.src+tail)
+			loadedPackage := checkPlanted(t, base, filepath.Join(root, "passes", file), head+tc.src+tail)
 			got, _ := missingAssertions(loadedPackage, root)
 			var want []string
 			for _, iface := range tc.want {
-				want = append(want, fmt.Sprintf("pass/%s:%d: pass.P implements %s with no compile-time assertion in its package",
+				want = append(want, fmt.Sprintf("passes/%s:%d: passes.P implements %s with no compile-time assertion in its package",
 					file, line, iface))
 			}
 			assert.Empty(t, cmp.Diff(want, got), "mismatch (-want +got)")

@@ -40,7 +40,7 @@ func declaringDoc() *ir.Document {
 func declaredBy(decls []declaredAt) map[string][]declaredAt {
 	out := map[string][]declaredAt{}
 	for _, declaredAt := range decls {
-		out[declaredAt.Class.Name()] = append(out[declaredAt.Class.Name()], declaredAt)
+		out[declaredAt.IDType.Name()] = append(out[declaredAt.IDType.Name()], declaredAt)
 	}
 	return out
 }
@@ -102,7 +102,7 @@ func TestIDDeclarations_NilDocumentDeclaresNothing(t *testing.T) {
 	assert.False(t, truncated)
 }
 
-// The shapes IDReader.DeclaredIDOf has to tell apart. The IR holds only the
+// The shapes IDLookup.DeclaredIDOf has to tell apart. The IR holds only the
 // first two, an ID a struct declares and one it promotes, so a walk over a
 // Document cannot exercise the other clauses of the predicate.
 type (
@@ -190,9 +190,9 @@ func declaredShapes() []struct {
 // included.
 func TestIDReader_ClassifiesEachShape(t *testing.T) {
 	t.Parallel()
-	var shared ir.IDReader
+	var shared ir.IDLookup
 	for _, tc := range declaredShapes() {
-		for reader, idReader := range map[string]*ir.IDReader{"fresh": new(ir.IDReader), "shared": &shared} {
+		for reader, idReader := range map[string]*ir.IDLookup{"fresh": new(ir.IDLookup), "shared": &shared} {
 			class, id, declares := idReader.DeclaredIDOf(tc.v)
 
 			assert.Equal(t, tc.declares, declares, "%s, %s reader", tc.name, reader)
@@ -212,7 +212,7 @@ func TestIDReader_ReadsEachStructTypeOnce(t *testing.T) {
 	doc.Services[0].Groups[0].Operations = append(doc.Services[0].Groups[0].Operations,
 		ir.Operation{ID: "operation/y"}, ir.Operation{ID: "operation/z"})
 	structs, types := 0, map[reflect.Type]bool{}
-	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, _ ir.WalkPath) bool {
+	ir.WalkDocument(doc, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, _ ir.WalkPath) bool {
 		if value.Kind() == reflect.Struct {
 			structs++
 			types[value.Type()] = true
@@ -224,7 +224,7 @@ func TestIDReader_ReadsEachStructTypeOnce(t *testing.T) {
 	reads := 0
 	idReader := ir.CountingIDReader(&reads)
 	var operations []string
-	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, _ ir.WalkPath) bool {
+	ir.WalkDocument(doc, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, _ ir.WalkPath) bool {
 		if class, id, _ := idReader.DeclaredIDOf(value); class == reflect.TypeFor[ir.OperationID]() {
 			operations = append(operations, id)
 		}
@@ -234,7 +234,7 @@ func TestIDReader_ReadsEachStructTypeOnce(t *testing.T) {
 	assert.Equal(t, []string{"operation/x", "operation/y", "operation/z"}, operations, "a type read once still answers for each value")
 }
 
-// TestDeclaredIDField_CostsNoAllocation holds the rule an IDReader remembers to
+// TestDeclaredIDField_CostsNoAllocation holds the rule an IDLookup remembers to
 // reading a type at no allocation. A type node embeds TypeCommon and declares no
 // ID of its own, which is where asking reflect for the field by name searched
 // the embedded struct and allocated five times. It is not run in parallel:
@@ -286,12 +286,12 @@ func TestIDDeclarations_GrowsTheListGeometrically(t *testing.T) {
 	}
 	doc := &ir.Document{Types: ir.TypeRegistry{enum.ID: enum}}
 	declaring := testing.AllocsPerRun(3, func() {
-		ir.WalkValues(doc, ir.DocumentPath, &ir.IDDeclarations{})
+		ir.WalkDocument(doc, ir.DocumentPath, &ir.IDDeclarations{})
 	})
 	recording := testing.AllocsPerRun(3, func() {
-		var ids ir.IDReader
+		var ids ir.IDLookup
 		var log ir.PathLog
-		ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+		ir.WalkDocument(doc, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 			if _, id, declares := ids.DeclaredIDOf(value); declares && id != "" {
 				log.Record(at)
 			}

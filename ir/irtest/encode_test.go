@@ -14,26 +14,26 @@ import (
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
-// TestEncoded_IsTheDocumentsCanonicalJSON pins that Encoded is the document's
+// TestMarshalJSON_IsTheDocumentsCanonicalJSON pins that Encoded is the document's
 // own encoding, not a rendering of its own.
-func TestEncoded_IsTheDocumentsCanonicalJSON(t *testing.T) {
+func TestMarshalJSON_IsTheDocumentsCanonicalJSON(t *testing.T) {
 	t.Parallel()
 	doc := irtest.DocOf(irtest.ScalarOf("type/x/S", ""))
 	doc.IRVersion = ir.IRVersion
 	want, err := json.Marshal(doc)
 	require.NoError(t, err)
-	assert.Equal(t, string(want), irtest.Encoded(t, doc))
+	assert.Equal(t, string(want), irtest.MarshalJSON(t, doc))
 }
 
-// TestEncoded_FailsTheTestOnADocumentThatDoesNotEncode drives the failure on
+// TestMarshalJSON_FailsTheTestOnADocumentThatDoesNotEncode drives the failure on
 // its own goroutine, since the recorder's Fatalf unwinds the one it runs on.
-func TestEncoded_FailsTheTestOnADocumentThatDoesNotEncode(t *testing.T) {
+func TestMarshalJSON_FailsTheTestOnADocumentThatDoesNotEncode(t *testing.T) {
 	t.Parallel()
 	rec := &recordingT{}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		irtest.EncodedOn(rec, badExtDoc())
+		irtest.MarshalJSONOn(rec, badExtDoc())
 	}()
 	<-done
 	assert.True(t, rec.aborted)
@@ -41,10 +41,10 @@ func TestEncoded_FailsTheTestOnADocumentThatDoesNotEncode(t *testing.T) {
 	assert.GreaterOrEqual(t, rec.helperCalls, 1, "encoded marks itself a helper")
 }
 
-// TestRefusedAsCyclic_ReadsOnlyTheCycleRefusal pins both halves: a value that
+// TestMarshalRejectsCycle_ReadsOnlyTheCycleRefusal pins both halves: a value that
 // contains itself is refused as a cycle, and neither a document that encodes
 // nor one refused for another reason is.
-func TestRefusedAsCyclic_ReadsOnlyTheCycleRefusal(t *testing.T) {
+func TestMarshalRejectsCycle_ReadsOnlyTheCycleRefusal(t *testing.T) {
 	t.Parallel()
 	constructor := &ir.ConstructorValue{Scalar: "type/x/S", Name: "from"}
 	self := ir.Value{Kind: ir.ValueConstructor, Constructor: constructor}
@@ -54,7 +54,7 @@ func TestRefusedAsCyclic_ReadsOnlyTheCycleRefusal(t *testing.T) {
 	}))
 	cyclic.IRVersion = ir.IRVersion
 
-	assert.True(t, irtest.RefusedAsCyclic(cyclic))
-	assert.False(t, irtest.RefusedAsCyclic(&ir.Document{IRVersion: ir.IRVersion}))
-	assert.False(t, irtest.RefusedAsCyclic(badExtDoc()), "refused, but not as a cycle")
+	assert.True(t, irtest.MarshalRejectsCycle(cyclic))
+	assert.False(t, irtest.MarshalRejectsCycle(&ir.Document{IRVersion: ir.IRVersion}))
+	assert.False(t, irtest.MarshalRejectsCycle(badExtDoc()), "refused, but not as a cycle")
 }

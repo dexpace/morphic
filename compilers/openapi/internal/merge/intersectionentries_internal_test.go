@@ -81,7 +81,7 @@ func TestFold_NodesKeepingAKeywordApartKeepItUnderEachDeclaration(t *testing.T) 
 				unmodeled["openapi:maximum"] = entryKeptAt(n, "maximum", "9", ir.ReasonDegradedLowering)
 			}
 			if n > 0 {
-				unmodeled["openapi:readOnly"] = entryKeptAt(n, "readOnly", "true", ir.ReasonNoIRHome)
+				unmodeled["openapi:readOnly"] = entryKeptAt(n, "readOnly", "true", ir.ReasonUnimplemented)
 			}
 			targets[n] = ir.TypeID("type/s" + string(rune('0'+n)))
 			reg[targets[n]] = hoisted(n, &ir.Scalar{ID: targets[n], Base: &text, Unmodeled: unmodeled})
@@ -95,7 +95,7 @@ func TestFold_NodesKeepingAKeywordApartKeepItUnderEachDeclaration(t *testing.T) 
 		require.True(t, ok)
 		assert.Empty(t, cmp.Diff(map[string]entryRow{
 			"openapi:maximum":                 {"9", ir.ReasonDegradedLowering, declaredAt(0) + "/maximum"},
-			"openapi:readOnly":                {"true", ir.ReasonNoIRHome, declaredAt(1) + "/readOnly"},
+			"openapi:readOnly":                {"true", ir.ReasonUnimplemented, declaredAt(1) + "/readOnly"},
 			"openapi:allOf/0/properties/data": {`{"minimum":` + values[0] + `}`, ir.ReasonDegradedLowering, declaredAt(0)},
 			"openapi:allOf/1/properties/data": {`{"minimum":` + values[1] + `}`, ir.ReasonDegradedLowering, declaredAt(1)},
 			"openapi:allOf/2/properties/data": {`{"minimum":` + values[2] + `}`, ir.ReasonDegradedLowering, declaredAt(2)},
@@ -166,7 +166,7 @@ func TestFold_KeptTextBoundsIntersectByKeyword(t *testing.T) {
 			for n, value := range values {
 				targets[n] = ir.TypeID("type/s" + strconv.Itoa(n))
 				reg[targets[n]] = hoisted(n, &ir.Scalar{ID: targets[n], Base: &uuid,
-					Unmodeled: ir.Unmodeled{"openapi:" + tc.keyword: entryKeptAt(n, tc.keyword, value, ir.ReasonNoIRHome)}})
+					Unmodeled: ir.Unmodeled{"openapi:" + tc.keyword: entryKeptAt(n, tc.keyword, value, ir.ReasonUnimplemented)}})
 			}
 			stubbed, recorded := stubMerger(reg)
 
@@ -175,7 +175,7 @@ func TestFold_KeptTextBoundsIntersectByKeyword(t *testing.T) {
 			node, ok := reg[got.Type.Target].(*ir.Scalar)
 			require.True(t, ok, "%s, reversed %v", tc.name, reversed)
 			from := slices.Index(values[:], tc.plain)
-			want := map[string]entryRow{"openapi:" + tc.keyword: {tc.plain, ir.ReasonNoIRHome, declaredAt(from) + jsontext.Pointer("/"+tc.keyword)}}
+			want := map[string]entryRow{"openapi:" + tc.keyword: {tc.plain, ir.ReasonUnimplemented, declaredAt(from) + jsontext.Pointer("/"+tc.keyword)}}
 			var reports []string
 			for n, value := range values {
 				if value != tc.plain {
@@ -225,7 +225,7 @@ func TestTypeJudge_KeptLengthsAreReadAsBounds(t *testing.T) {
 		return hoisted(count, &ir.Scalar{ID: id, Base: &base, Unmodeled: unmodeled})
 	}
 	length := func(count int, value string) ir.Unmodeled {
-		return ir.Unmodeled{"openapi:maxLength": entryKeptAt(count, "maxLength", value, ir.ReasonNoIRHome)}
+		return ir.Unmodeled{"openapi:maxLength": entryKeptAt(count, "maxLength", value, ir.ReasonUnimplemented)}
 	}
 	reg := narrowingRegistry()
 	reg["type/u40"], reg["type/u36"] = scalar("type/u40", 0, uuid, length(0, "40")), scalar("type/u36", 1, uuid, length(1, "36"))
@@ -259,7 +259,7 @@ func TestIntersectionEntries_ALengthNotEveryHolderKeepsAsACountIsKeptApart(t *te
 	t.Parallel()
 	uuid := primitiveRef(ir.PrimitiveUUID)
 	node := func(count int, value string) ir.TypeDef {
-		return &ir.Scalar{Base: &uuid, Unmodeled: ir.Unmodeled{"openapi:maxLength": entryKeptAt(count, "maxLength", value, ir.ReasonNoIRHome)}}
+		return &ir.Scalar{Base: &uuid, Unmodeled: ir.Unmodeled{"openapi:maxLength": entryKeptAt(count, "maxLength", value, ir.ReasonUnimplemented)}}
 	}
 	stubbed, _ := stubMerger(narrowingRegistry())
 	b := builder{reports: &foldReports{merger: &stubbed.Merger, declarations: declsOf("type/a", "type/b"), notes: make([][]note, 2)}, fieldPointer: foldKey}

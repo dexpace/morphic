@@ -212,7 +212,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -259,7 +259,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -320,7 +320,7 @@
           "Cat": "type/anonymous/components/schemas/Implied/oneOf/0",
           "Dog": "type/openapi/components/schemas/Dog"
         },
-        "inferred": false
+        "isInferred": false
       },
       "closed": true,
       "inputOnly": false
@@ -373,7 +373,7 @@
           "Cat": "type/anonymous/components/schemas/Pet/oneOf/0",
           "Dog": "type/openapi/components/schemas/Dog"
         },
-        "inferred": false
+        "isInferred": false
       },
       "closed": true,
       "inputOnly": false
@@ -436,7 +436,7 @@
         "decodeOnlyRoutes": {
           "Dog": "type/openapi/components/schemas/Dog"
         },
-        "inferred": false
+        "isInferred": false
       },
       "closed": true,
       "inputOnly": false
@@ -488,7 +488,7 @@
         "decodeOnlyRoutes": {
           "Cat": "type/anonymous/components/schemas/Unknown/oneOf/0"
         },
-        "inferred": false
+        "isInferred": false
       },
       "closed": true,
       "inputOnly": false
@@ -513,7 +513,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }

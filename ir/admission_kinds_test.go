@@ -21,7 +21,7 @@ type admissionRow struct {
 	name  string
 	ref   ir.TypeRef
 	value ir.Value
-	want  ir.Admission
+	want  ir.MatchResult
 }
 
 // assertAdmissions judges each row with a reader over registry and no source
@@ -47,27 +47,27 @@ func TestValueAdmissionReader_JudgesEachKindOfContainer(t *testing.T) {
 			Constraints: &ir.Constraints{MaxItems: new(int64(2)), UniqueItems: true}},
 		&ir.Tuple{ID: "type/pair", ElementTypes: []ir.TypeRef{integer, text}},
 		&ir.Tuple{ID: "type/headed", ElementTypes: []ir.TypeRef{text}, Rest: &integer},
-		&ir.MapT{ID: "type/map", Value: integer, Constraints: &ir.Constraints{MinProperties: new(int64(1))}},
-		&ir.MapT{ID: "type/keyed", Key: new(refTo("type/shortKey")), Value: integer},
+		&ir.Map{ID: "type/map", Value: integer, Constraints: &ir.Constraints{MinProperties: new(int64(1))}},
+		&ir.Map{ID: "type/keyed", Key: new(refTo("type/shortKey")), Value: integer},
 		aliasOf("type/shortKey", text, &ir.Constraints{MaxLength: new(int64(2))}),
 	)
 	assertAdmissions(t, registry, []admissionRow{
-		{"a list of integers", refTo("type/list"), listValueOf(numberValue("1"), numberValue("2")), ir.AdmitsYes},
-		{"a list holding a string", refTo("type/list"), listValueOf(textValue("x")), ir.AdmitsNo},
-		{"a list past its maximum", refTo("type/list"), listValueOf(numberValue("1"), numberValue("2"), numberValue("3")), ir.AdmitsNo},
-		{"a list repeating a value", refTo("type/list"), listValueOf(numberValue("1"), numberValue("1.0")), ir.AdmitsNo},
-		{"no list at all", refTo("type/list"), numberValue("1"), ir.AdmitsNo},
-		{"a pair", refTo("type/pair"), listValueOf(numberValue("1"), textValue("x")), ir.AdmitsYes},
-		{"a pair with an element past its positions", refTo("type/pair"), listValueOf(numberValue("1"), textValue("x"), numberValue("2")), ir.AdmitsNo},
-		{"a pair out of order", refTo("type/pair"), listValueOf(textValue("x"), numberValue("1")), ir.AdmitsNo},
-		{"no tuple at all", refTo("type/pair"), textValue("x"), ir.AdmitsNo},
-		{"a head and its rest", refTo("type/headed"), listValueOf(textValue("x"), numberValue("1"), numberValue("2")), ir.AdmitsYes},
-		{"a map of integers", refTo("type/map"), objectOf("a", numberValue("1")), ir.AdmitsYes},
-		{"a map below its minimum", refTo("type/map"), objectOf(), ir.AdmitsNo},
-		{"a map holding a string", refTo("type/map"), objectOf("a", textValue("x")), ir.AdmitsNo},
-		{"no map at all", refTo("type/map"), listValueOf(), ir.AdmitsNo},
-		{"a key its key type admits", refTo("type/keyed"), objectOf("ab", numberValue("1")), ir.AdmitsYes},
-		{"a key its key type refuses", refTo("type/keyed"), objectOf("abc", numberValue("1")), ir.AdmitsNo},
+		{"a list of integers", refTo("type/list"), listValueOf(numberValue("1"), numberValue("2")), ir.MatchValid},
+		{"a list holding a string", refTo("type/list"), listValueOf(textValue("x")), ir.MatchInvalid},
+		{"a list past its maximum", refTo("type/list"), listValueOf(numberValue("1"), numberValue("2"), numberValue("3")), ir.MatchInvalid},
+		{"a list repeating a value", refTo("type/list"), listValueOf(numberValue("1"), numberValue("1.0")), ir.MatchInvalid},
+		{"no list at all", refTo("type/list"), numberValue("1"), ir.MatchInvalid},
+		{"a pair", refTo("type/pair"), listValueOf(numberValue("1"), textValue("x")), ir.MatchValid},
+		{"a pair with an element past its positions", refTo("type/pair"), listValueOf(numberValue("1"), textValue("x"), numberValue("2")), ir.MatchInvalid},
+		{"a pair out of order", refTo("type/pair"), listValueOf(textValue("x"), numberValue("1")), ir.MatchInvalid},
+		{"no tuple at all", refTo("type/pair"), textValue("x"), ir.MatchInvalid},
+		{"a head and its rest", refTo("type/headed"), listValueOf(textValue("x"), numberValue("1"), numberValue("2")), ir.MatchValid},
+		{"a map of integers", refTo("type/map"), objectOf("a", numberValue("1")), ir.MatchValid},
+		{"a map below its minimum", refTo("type/map"), objectOf(), ir.MatchInvalid},
+		{"a map holding a string", refTo("type/map"), objectOf("a", textValue("x")), ir.MatchInvalid},
+		{"no map at all", refTo("type/map"), listValueOf(), ir.MatchInvalid},
+		{"a key its key type admits", refTo("type/keyed"), objectOf("ab", numberValue("1")), ir.MatchValid},
+		{"a key its key type refuses", refTo("type/keyed"), objectOf("abc", numberValue("1")), ir.MatchInvalid},
 	})
 }
 
@@ -81,7 +81,7 @@ func TestValueAdmissionReader_JudgesEnumsAndLiterals(t *testing.T) {
 	members := []ir.EnumMember{{Value: numberValue("1")}, {Value: numberValue("20")}}
 	registry := admissionTypes(
 		&ir.Enum{ID: "type/closed", ValueType: ir.PrimitiveInteger, Closed: true, Members: members,
-			Constraints: &ir.Constraints{Max: new(ir.BigVal("10"))}},
+			Constraints: &ir.Constraints{Max: new(ir.DecimalLiteral("10"))}},
 		&ir.Enum{ID: "type/open", ValueType: ir.PrimitiveInteger, Members: members},
 		&ir.Enum{ID: "type/flags", ValueType: ir.PrimitiveInteger, Closed: true, Flags: true, Members: members},
 		&ir.Enum{ID: "type/symbols", ValueType: ir.PrimitiveString, Closed: true,
@@ -89,19 +89,19 @@ func TestValueAdmissionReader_JudgesEnumsAndLiterals(t *testing.T) {
 		&ir.Literal{ID: "type/literal", Value: objectOf("a", listValueOf(numberValue("1"), nullValue(), boolValue(true)))},
 	)
 	assertAdmissions(t, registry, []admissionRow{
-		{"a listed member", refTo("type/closed"), numberValue("1.0"), ir.AdmitsYes},
-		{"a listed member past the bound", refTo("type/closed"), numberValue("20"), ir.AdmitsNo},
-		{"a value the closed enum does not list", refTo("type/closed"), numberValue("2"), ir.AdmitsNo},
-		{"a value the open enum's kind admits", refTo("type/open"), numberValue("2"), ir.AdmitsYes},
-		{"a value the open enum's kind refuses", refTo("type/open"), textValue("2"), ir.AdmitsNo},
-		{"a value a flags enum might combine", refTo("type/flags"), numberValue("21"), ir.AdmitsUnknown},
-		{"a member no JSON value spells", refTo("type/symbols"), textValue("ok"), ir.AdmitsUnknown},
+		{"a listed member", refTo("type/closed"), numberValue("1.0"), ir.MatchValid},
+		{"a listed member past the bound", refTo("type/closed"), numberValue("20"), ir.MatchInvalid},
+		{"a value the closed enum does not list", refTo("type/closed"), numberValue("2"), ir.MatchInvalid},
+		{"a value the open enum's kind admits", refTo("type/open"), numberValue("2"), ir.MatchValid},
+		{"a value the open enum's kind refuses", refTo("type/open"), textValue("2"), ir.MatchInvalid},
+		{"a value a flags enum might combine", refTo("type/flags"), numberValue("21"), ir.MatchUnknown},
+		{"a member no JSON value spells", refTo("type/symbols"), textValue("ok"), ir.MatchUnknown},
 		{"the literal's value, its members in another spelling", refTo("type/literal"),
-			objectOf("a", listValueOf(numberValue("1e0"), nullValue(), boolValue(true))), ir.AdmitsYes},
+			objectOf("a", listValueOf(numberValue("1e0"), nullValue(), boolValue(true))), ir.MatchValid},
 		{"the literal's value but for a member", refTo("type/literal"),
-			objectOf("a", listValueOf(numberValue("1"), nullValue(), boolValue(false))), ir.AdmitsNo},
-		{"another value", refTo("type/literal"), objectOf("a", listValueOf()), ir.AdmitsNo},
-		{"a value JSON does not spell", refTo("type/literal"), ir.Value{Kind: ir.ValueBytes, Bytes: []byte("x")}, ir.AdmitsUnknown},
+			objectOf("a", listValueOf(numberValue("1"), nullValue(), boolValue(false))), ir.MatchInvalid},
+		{"another value", refTo("type/literal"), objectOf("a", listValueOf()), ir.MatchInvalid},
+		{"a value JSON does not spell", refTo("type/literal"), ir.Value{Kind: ir.ValueBytes, Bytes: []byte("x")}, ir.MatchUnknown},
 	})
 }
 
@@ -116,28 +116,28 @@ func TestValueAdmissionReader_JudgesEveryKeywordByItsKind(t *testing.T) {
 	registry := admissionTypes(
 		&ir.Primitive{ID: ir.PrimitiveTypeID(ir.PrimitiveNumber), PrimitiveKind: ir.PrimitiveNumber},
 		&ir.Primitive{ID: ir.PrimitiveTypeID(ir.PrimitiveBytes), PrimitiveKind: ir.PrimitiveBytes},
-		aliasOf("type/range", number, &ir.Constraints{ExclusiveMin: new(ir.BigVal("0")), ExclusiveMax: new(ir.BigVal("10")), MultipleOf: new(ir.BigVal("0.5"))}),
-		aliasOf("type/unreadBound", number, &ir.Constraints{Min: new(ir.BigVal("1p4"))}),
-		aliasOf("type/unreadStep", number, &ir.Constraints{MultipleOf: new(ir.BigVal("1p4"))}),
+		aliasOf("type/range", number, &ir.Constraints{ExclusiveMin: new(ir.DecimalLiteral("0")), ExclusiveMax: new(ir.DecimalLiteral("10")), MultipleOf: new(ir.DecimalLiteral("0.5"))}),
+		aliasOf("type/unreadBound", number, &ir.Constraints{Min: new(ir.DecimalLiteral("1p4"))}),
+		aliasOf("type/unreadStep", number, &ir.Constraints{MultipleOf: new(ir.DecimalLiteral("1p4"))}),
 		aliasOf("type/digits", number, &ir.Constraints{Precision: new(int64(3))}),
 		aliasOf("type/octets", primitiveRef(ir.PrimitiveBytes), &ir.Constraints{MaxLength: new(int64(1))}),
 		aliasOf("type/anyBounded", primitiveRef(ir.PrimitiveAny), &ir.Constraints{MaxLength: new(int64(1)), MaxProperties: new(int64(0))}),
 	)
 	assertAdmissions(t, registry, []admissionRow{
-		{"inside the range on a step", refTo("type/range"), numberValue("2.5"), ir.AdmitsYes},
-		{"at the exclusive minimum", refTo("type/range"), numberValue("0"), ir.AdmitsNo},
-		{"at the exclusive maximum", refTo("type/range"), numberValue("10"), ir.AdmitsNo},
-		{"off the step", refTo("type/range"), numberValue("2.25"), ir.AdmitsNo},
-		{"a number no Decimal holds", refTo("type/range"), numberValue("1p4"), ir.AdmitsNo},
-		{"a bound no Decimal holds", refTo("type/unreadBound"), numberValue("2"), ir.AdmitsUnknown},
-		{"a step no Decimal holds", refTo("type/unreadStep"), numberValue("2"), ir.AdmitsUnknown},
-		{"a precision ir does not read", refTo("type/digits"), numberValue("2"), ir.AdmitsUnknown},
-		{"bytes ir holds no judge of", refTo("type/octets"), ir.Value{Kind: ir.ValueBytes, Bytes: []byte("ab")}, ir.AdmitsNo},
-		{"bytes within their length, of a kind with no judge", refTo("type/octets"), ir.Value{Kind: ir.ValueBytes, Bytes: []byte("a")}, ir.AdmitsUnknown},
-		{"a member count on an object", refTo("type/anyBounded"), objectOf("a", nullValue()), ir.AdmitsNo},
-		{"a length on a number, which it does not bound", refTo("type/anyBounded"), numberValue("123"), ir.AdmitsYes},
-		{"a value of no kind ir declares", refTo("type/anyBounded"), ir.Value{Kind: "unknown"}, ir.AdmitsYes},
-		{"that value against a primitive", primitiveRef(ir.PrimitiveInteger), ir.Value{Kind: "unknown"}, ir.AdmitsNo},
+		{"inside the range on a step", refTo("type/range"), numberValue("2.5"), ir.MatchValid},
+		{"at the exclusive minimum", refTo("type/range"), numberValue("0"), ir.MatchInvalid},
+		{"at the exclusive maximum", refTo("type/range"), numberValue("10"), ir.MatchInvalid},
+		{"off the step", refTo("type/range"), numberValue("2.25"), ir.MatchInvalid},
+		{"a number no Decimal holds", refTo("type/range"), numberValue("1p4"), ir.MatchInvalid},
+		{"a bound no Decimal holds", refTo("type/unreadBound"), numberValue("2"), ir.MatchUnknown},
+		{"a step no Decimal holds", refTo("type/unreadStep"), numberValue("2"), ir.MatchUnknown},
+		{"a precision ir does not read", refTo("type/digits"), numberValue("2"), ir.MatchUnknown},
+		{"bytes ir holds no judge of", refTo("type/octets"), ir.Value{Kind: ir.ValueBytes, Bytes: []byte("ab")}, ir.MatchInvalid},
+		{"bytes within their length, of a kind with no judge", refTo("type/octets"), ir.Value{Kind: ir.ValueBytes, Bytes: []byte("a")}, ir.MatchUnknown},
+		{"a member count on an object", refTo("type/anyBounded"), objectOf("a", nullValue()), ir.MatchInvalid},
+		{"a length on a number, which it does not bound", refTo("type/anyBounded"), numberValue("123"), ir.MatchValid},
+		{"a value of no kind ir declares", refTo("type/anyBounded"), ir.Value{Kind: "unknown"}, ir.MatchValid},
+		{"that value against a primitive", primitiveRef(ir.PrimitiveInteger), ir.Value{Kind: "unknown"}, ir.MatchInvalid},
 	})
 }
 
@@ -145,7 +145,7 @@ func TestValueAdmissionReader_JudgesEveryKeywordByItsKind(t *testing.T) {
 // composition beside its models' own: an alias between two models holds the
 // object to its bounds, a member the composing model redeclares is admitted by
 // the composed declaration too, a declaration's encoding and a model's kept
-// no_ir_home entry answer unknown with no source format to ask, a catch-all
+// unimplemented entry answer unknown with no source format to ask, a catch-all
 // of patterns alone in a composition closed after it might evaluate a member,
 // and a closure of no mode ir declares decides nothing.
 func TestValueAdmissionReader_JudgesWhatACompositionKeeps(t *testing.T) {
@@ -163,24 +163,24 @@ func TestValueAdmissionReader_JudgesWhatACompositionKeeps(t *testing.T) {
 			Properties: []ir.Property{propertyOf("type/Redeclared", "a", primitiveRef(ir.PrimitiveAny), false)}},
 		&ir.Model{ID: "type/Encoded", Properties: []ir.Property{encoded}},
 		&ir.Model{ID: "type/Noted", Unmodeled: ir.Unmodeled{
-			"openapi:x": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`1`)},
+			"openapi:x": {Reason: ir.ReasonUnimplemented, Value: ir.RawValue(`1`)},
 			"x-note":    {Reason: ir.ReasonVendorExtension, Value: ir.RawValue(`1`)},
 		}},
-		&ir.Model{ID: "type/Patterns", Additional: ir.AdditionalClosed,
-			AdditionalProperties: &ir.AdditionalProperties{Patterns: []ir.PatternProperties{{Pattern: "^x", Value: integer}}}},
-		&ir.Model{ID: "type/AfterPatterns", Additional: ir.AdditionalClosedAfterComposition,
+		&ir.Model{ID: "type/Patterns", AdditionalPropertiesMode: ir.AdditionalClosed,
+			AdditionalProperties: &ir.AdditionalProperties{Patterns: []ir.PatternProperty{{Pattern: "^x", Value: integer}}}},
+		&ir.Model{ID: "type/AfterPatterns", AdditionalPropertiesMode: ir.AdditionalClosedAfterComposition,
 			Base: new(refTo("type/Patterns"))},
-		&ir.Model{ID: "type/Odd", Additional: "odd"},
+		&ir.Model{ID: "type/Odd", AdditionalPropertiesMode: "odd"},
 	)
 	assertAdmissions(t, registry, []admissionRow{
-		{"within the bound an alias between models writes", refTo("type/Via"), objectOf("a", numberValue("1")), ir.AdmitsYes},
-		{"past it", refTo("type/Via"), objectOf("a", numberValue("1"), "b", numberValue("2")), ir.AdmitsNo},
-		{"a member both declarations admit", refTo("type/Redeclared"), objectOf("a", numberValue("1")), ir.AdmitsYes},
-		{"one the composed declaration refuses", refTo("type/Redeclared"), objectOf("a", textValue("x")), ir.AdmitsNo},
-		{"a member under an encoding no source format reads", refTo("type/Encoded"), objectOf("at", textValue("x")), ir.AdmitsUnknown},
-		{"an object under a kept entry no source format reads", refTo("type/Noted"), objectOf(), ir.AdmitsUnknown},
-		{"a member patterns alone might evaluate", refTo("type/AfterPatterns"), objectOf("y", numberValue("1")), ir.AdmitsUnknown},
-		{"a member a closure of no declared mode governs", refTo("type/Odd"), objectOf("y", numberValue("1")), ir.AdmitsUnknown},
+		{"within the bound an alias between models writes", refTo("type/Via"), objectOf("a", numberValue("1")), ir.MatchValid},
+		{"past it", refTo("type/Via"), objectOf("a", numberValue("1"), "b", numberValue("2")), ir.MatchInvalid},
+		{"a member both declarations admit", refTo("type/Redeclared"), objectOf("a", numberValue("1")), ir.MatchValid},
+		{"one the composed declaration refuses", refTo("type/Redeclared"), objectOf("a", textValue("x")), ir.MatchInvalid},
+		{"a member under an encoding no source format reads", refTo("type/Encoded"), objectOf("at", textValue("x")), ir.MatchUnknown},
+		{"an object under a kept entry no source format reads", refTo("type/Noted"), objectOf(), ir.MatchUnknown},
+		{"a member patterns alone might evaluate", refTo("type/AfterPatterns"), objectOf("y", numberValue("1")), ir.MatchUnknown},
+		{"a member a closure of no declared mode governs", refTo("type/Odd"), objectOf("y", numberValue("1")), ir.MatchUnknown},
 	})
 }
 
@@ -209,47 +209,47 @@ func TestValueAdmissionReader_AnswersUnknownWhereNoTypeIsRead(t *testing.T) {
 		&ir.Literal{ID: "type/deep", Value: nestedList(70)},
 	)
 	assertAdmissions(t, registry, []admissionRow{
-		{"an opaque scalar", refTo("type/opaque"), textValue("x"), ir.AdmitsUnknown},
-		{"an external type", refTo("type/external"), textValue("x"), ir.AdmitsUnknown},
-		{"a primitive of no kind ir declares", refTo("type/primitive/nope"), textValue("x"), ir.AdmitsUnknown},
-		{"a reference naming no type", refTo("type/ghost"), textValue("x"), ir.AdmitsUnknown},
-		{"a cyclic alias chain", refTo("type/loopA"), textValue("x"), ir.AdmitsUnknown},
-		{"null against the top type's own node", refTo("type/any"), nullValue(), ir.AdmitsYes},
-		{"a value against it", refTo("type/any"), textValue("x"), ir.AdmitsYes},
-		{"a variant keeping a validation-only entry", refTo("type/keptVariant"), textValue("x"), ir.AdmitsUnknown},
-		{"a text two patterns bound", refTo("type/twoPatterns"), textValue("a"), ir.AdmitsUnknown},
-		{"a text past a length beside them", refTo("type/twoPatterns"), textValue("ab"), ir.AdmitsNo},
-		{"a number two patterns do not bound", refTo("type/twoPatterns"), numberValue("1"), ir.AdmitsYes},
-		{"a list under an encoding no source format reads", refTo("type/encodedList"), listValueOf(textValue("x")), ir.AdmitsUnknown},
+		{"an opaque scalar", refTo("type/opaque"), textValue("x"), ir.MatchUnknown},
+		{"an external type", refTo("type/external"), textValue("x"), ir.MatchUnknown},
+		{"a primitive of no kind ir declares", refTo("type/primitive/nope"), textValue("x"), ir.MatchUnknown},
+		{"a reference naming no type", refTo("type/ghost"), textValue("x"), ir.MatchUnknown},
+		{"a cyclic alias chain", refTo("type/loopA"), textValue("x"), ir.MatchUnknown},
+		{"null against the top type's own node", refTo("type/any"), nullValue(), ir.MatchValid},
+		{"a value against it", refTo("type/any"), textValue("x"), ir.MatchValid},
+		{"a variant keeping a validation-only entry", refTo("type/keptVariant"), textValue("x"), ir.MatchUnknown},
+		{"a text two patterns bound", refTo("type/twoPatterns"), textValue("a"), ir.MatchUnknown},
+		{"a text past a length beside them", refTo("type/twoPatterns"), textValue("ab"), ir.MatchInvalid},
+		{"a number two patterns do not bound", refTo("type/twoPatterns"), numberValue("1"), ir.MatchValid},
+		{"a list under an encoding no source format reads", refTo("type/encodedList"), listValueOf(textValue("x")), ir.MatchUnknown},
 		{"a list whose uniqueness cannot be read, holding a symbol its element type refuses", refTo("type/encodedList"),
-			listValueOf(textValue("x"), ir.Value{Kind: ir.ValueSymbol, String: "x"}), ir.AdmitsNo},
-		{"a text past a length beside a pattern", refTo("type/patternedShort"), textValue("ab"), ir.AdmitsNo},
-		{"a literal nested past the bound", refTo("type/deep"), nestedList(70), ir.AdmitsUnknown},
+			listValueOf(textValue("x"), ir.Value{Kind: ir.ValueSymbol, String: "x"}), ir.MatchInvalid},
+		{"a text past a length beside a pattern", refTo("type/patternedShort"), textValue("ab"), ir.MatchInvalid},
+		{"a literal nested past the bound", refTo("type/deep"), nestedList(70), ir.MatchUnknown},
 		{"a literal against a list holding a value JSON does not spell", refTo("type/deep"),
-			listValueOf(ir.Value{Kind: ir.ValueBytes}), ir.AdmitsUnknown},
+			listValueOf(ir.Value{Kind: ir.ValueBytes}), ir.MatchUnknown},
 		{"a literal against an object holding one", refTo("type/deep"),
-			objectOf("a", ir.Value{Kind: ir.ValueBytes}), ir.AdmitsUnknown},
-		{"a literal against a value of no kind ir declares", refTo("type/deep"), ir.Value{Kind: "unknown"}, ir.AdmitsUnknown},
+			objectOf("a", ir.Value{Kind: ir.ValueBytes}), ir.MatchUnknown},
+		{"a literal against a value of no kind ir declares", refTo("type/deep"), ir.Value{Kind: "unknown"}, ir.MatchUnknown},
 	})
 
 	lookup := admissionLookupOf(registry, nil)
-	unheld := ir.NewValueAdmissionReader(func(ir.TypeID) (ir.TypeDef, bool) { return nil, false }, ir.NewAliasChainIndex(lookup), nil, nil)
-	assert.Equal(t, ir.AdmitsUnknown, admitsOf(unheld, text, textValue("x")), "a node the reader's own lookup does not hold")
+	unheld := ir.NewValueChecker(func(ir.TypeID) (ir.TypeDef, bool) { return nil, false }, ir.NewAliasChainIndex(lookup), nil, nil)
+	assert.Equal(t, ir.MatchUnknown, admitsOf(unheld, text, textValue("x")), "a node the reader's own lookup does not hold")
 }
 
 // countingSourceFormat answers yes for every encoding, counting how often it is
 // asked.
 type countingSourceFormat struct{ asked *int }
 
-// AdmitsUnderEncoding is ir.SourceFormatAdmissions.AdmitsUnderEncoding.
-func (sourceFormat countingSourceFormat) AdmitsUnderEncoding(*ir.Encoding, ir.Value) ir.Admission {
+// CheckEncoding is ir.FormatChecker.CheckEncoding.
+func (sourceFormat countingSourceFormat) CheckEncoding(*ir.Encoding, ir.Value) ir.MatchResult {
 	*sourceFormat.asked++
-	return ir.AdmitsYes
+	return ir.MatchValid
 }
 
-// AdmitsUnderUnmodeledEntry is ir.SourceFormatAdmissions.AdmitsUnderUnmodeledEntry.
-func (sourceFormat countingSourceFormat) AdmitsUnderUnmodeledEntry(string, ir.UnmodeledEntry, ir.Value) ir.Admission {
-	return ir.AdmitsYes
+// CheckUnmodeled is ir.FormatChecker.CheckUnmodeled.
+func (sourceFormat countingSourceFormat) CheckUnmodeled(string, ir.UnmodeledEntry, ir.Value) ir.MatchResult {
+	return ir.MatchValid
 }
 
 // TestValueAdmissionReader_JudgesEachTypeOncePerValueNode pins the memo of a
@@ -270,7 +270,7 @@ func TestValueAdmissionReader_JudgesEachTypeOncePerValueNode(t *testing.T) {
 			value = objectOf("x", value, "A", textValue("a"))
 		}
 		reader := readerOver(registry, countingSourceFormat{asked: &asks[i]})
-		assert.Equal(t, ir.AdmitsYes, admitsOf(reader, refTo("type/L0"), value))
+		assert.Equal(t, ir.MatchValid, admitsOf(reader, refTo("type/L0"), value))
 	}
 	assert.Equal(t, [3]int{2, 2, 2}, asks, "the leaf is one value node, its type judged once beside each reference")
 }
@@ -303,7 +303,7 @@ func TestValueAdmissionReader_AsksTheSourceFormatOnlyOfAnEncodingThatEncodes(t *
 		} {
 			var asked int
 			reader := readerOver(registry, countingSourceFormat{asked: &asked})
-			assert.Equal(t, ir.AdmitsYes, admitsOf(reader, refTo(id), value), "%s: %s", tc.name, id)
+			assert.Equal(t, ir.MatchValid, admitsOf(reader, refTo(id), value), "%s: %s", tc.name, id)
 			assert.Equal(t, tc.asks, asked, "%s: %s", tc.name, id)
 		}
 	}
@@ -329,6 +329,6 @@ func TestValueAdmissionReader_AMemberOfACycleAnswersUnknownWhateverItsOwnAnswer(
 			Variants: []ir.Variant{{Type: refTo(other)}}}
 	}
 	for _, id := range []ir.TypeID{"type/Self", "type/Left"} {
-		assert.Equal(t, ir.AdmitsUnknown, admitsOf(readerOver(registry, nil), refTo(id), textValue("ab")), id)
+		assert.Equal(t, ir.MatchUnknown, admitsOf(readerOver(registry, nil), refTo(id), textValue("ab")), id)
 	}
 }

@@ -211,19 +211,19 @@ func TestIDPositions_AnUnlistedPositionIsARequiredReference(t *testing.T) {
 	assert.Equal(t, []string{"Stray"}, ir.RequiredIDFields(reflect.TypeFor[localIDCarrier]()))
 
 	var found ir.EmptyReferences
-	ir.WalkValues(&localIDCarrier{}, "document", &found)
+	ir.WalkDocument(&localIDCarrier{}, "document", &found)
 	got := found.List()
 	require.Len(t, got, 1)
 	assert.Equal(t, "document.Stray", got[0].Path)
 }
 
 // TestEmptyReference_CodeAndMessageNameTheClass pins the one wording both
-// checkers report an empty reference in: the code names the class as RefNoun
+// checkers report an empty reference in: the code names the class as EntityKindName
 // does, and the tag property of a discriminator locating nothing says what it
 // lacks is a way to find the tag.
 func TestEmptyReference_CodeAndMessageNameTheClass(t *testing.T) {
 	t.Parallel()
-	server := ir.EmptyReference{Class: reflect.TypeFor[ir.ServerID](), Path: "document.Services[0].Servers[0]"}
+	server := ir.EmptyReference{IDType: reflect.TypeFor[ir.ServerID](), Path: "document.Services[0].Servers[0]"}
 	assert.Equal(t, "ir/empty-server-ref", server.Code())
 	assert.Equal(t, "server reference is empty, and this position has no empty form", server.Message())
 

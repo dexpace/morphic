@@ -47,7 +47,7 @@ func foldReportsOf(t *testing.T, src string) []foldReport {
 		if diagnostic.Code != "openapi/degraded-construct" && diagnostic.Code != "openapi/conflicting-redeclaration" {
 			continue
 		}
-		if !slices.ContainsFunc(diagnostic.Related, func(related ir.Related) bool { return related.Role == ir.RelatedChosen }) {
+		if !slices.ContainsFunc(diagnostic.Related, func(related ir.Related) bool { return related.Role == ir.RelatedPrecedent }) {
 			continue
 		}
 		report := foldReport{Severity: diagnostic.Severity, Code: diagnostic.Code, At: string(diagnostic.Provenance.Pointer),
@@ -93,12 +93,12 @@ func TestFoldReports_AStepNamesOneDeclarationInEitherOrder(t *testing.T) {
 		entries  []string
 		at, kept string
 		says     string
-		step     ir.BigVal
+		step     ir.DecimalLiteral
 	}{
 		{name: "a step intersected after the conflict", entries: []string{"D0", "D1", "D2"}, at: "/components/schemas/D1/properties/f",
-			kept: "chosen /components/schemas/D0/properties/f", says: "conflicting multipleOf (10 and " + tooLong + ")", step: "10",
+			kept: "precedent /components/schemas/D0/properties/f", says: "conflicting multipleOf (10 and " + tooLong + ")", step: "10",
 			schemas: []string{stepSchema("D0", "5"), stepSchema("D1", tooLong), stepSchema("D2", "2")}},
-		{name: "one long step spelled two ways", entries: []string{"D1", "D2"}, step: ir.BigVal(long),
+		{name: "one long step spelled two ways", entries: []string{"D1", "D2"}, step: ir.DecimalLiteral(long),
 			schemas: []string{stepSchema("D1", long), stepSchema("D2", long+".0")}},
 	} {
 		said := map[bool][]string{}
@@ -286,7 +286,7 @@ func TestFoldReports_AMemberRestrictedBothWaysIsReportedByItsReader(t *testing.T
 	model, isModel := doc.Types["type/openapi/components/schemas/C"].(*ir.Model)
 	require.True(t, isModel, "C must lower to a model")
 	require.Len(t, model.Properties, 1)
-	assert.Equal(t, ir.Visibility{InvisibleInEveryLifecycle: true}, model.Properties[0].Visibility)
+	assert.Equal(t, ir.Visibility{None: true}, model.Properties[0].Visibility)
 }
 
 // TestFoldReports_ADeclarationRestrictedBothWaysLeavesTheFoldNothingToReport
@@ -318,7 +318,7 @@ func TestFoldReports_ADeclarationRestrictedBothWaysLeavesTheFoldNothingToReport(
 			model, isModel := doc.Types["type/openapi/components/schemas/M0"].(*ir.Model)
 			require.True(t, isModel, "M0 must lower to a model")
 			require.Len(t, model.Properties, 1, "M0 must fold its declarations to one member")
-			assert.Equal(t, ir.Visibility{InvisibleInEveryLifecycle: true}, model.Properties[0].Visibility)
+			assert.Equal(t, ir.Visibility{None: true}, model.Properties[0].Visibility)
 		})
 	}
 }
@@ -351,7 +351,7 @@ func TestFoldReports_ABudgetErrorOutlivesThePruningOfItsMember(t *testing.T) {
 	require.Len(t, reports, 1, "the budget error must outlive pruning: %+v", diags)
 	assert.Equal(t, ir.SeverityError, reports[0].Severity)
 	for _, related := range reports[0].Related {
-		if related.Role == ir.RelatedDecided {
+		if related.Role == ir.RelatedAffectedNode {
 			assert.True(t, held[ir.PropertyID(related.Provenance.Node)], "a decided entry names %s, which pruning removed", related.Provenance.Node)
 		}
 	}
@@ -408,7 +408,7 @@ func TestFoldReports_AReportSitsWhereThePassedOverValueIsDeclared(t *testing.T) 
 				assert.Contains(t, report.Message, " and "+report.At+" give", "the report names where it sits as the place passed over")
 				assert.True(t, writesDescription(report.At), "%s writes no description", report.At)
 				for _, related := range report.Related {
-					if chosen, isChosen := strings.CutPrefix(related, "chosen "); isChosen {
+					if chosen, isChosen := strings.CutPrefix(related, "precedent "); isChosen {
 						assert.True(t, writesDescription(chosen), "the chosen place %s writes no description", chosen)
 					}
 				}
@@ -563,7 +563,7 @@ func TestFoldReports_AMemberWrittenNowhereIsNamedWhereItsFieldIsWritten(t *testi
 			}
 			assert.False(t, namesPlace(report.Message, "/components/schemas/W"), "the report names W, which writes none: %s", report.Message)
 			for _, related := range report.Related {
-				if related.Role == ir.RelatedChosen {
+				if related.Role == ir.RelatedPrecedent {
 					assert.True(t, writes(string(related.Provenance.Pointer), tc.writes...), "the chosen place writes none of %v", tc.writes)
 				}
 			}

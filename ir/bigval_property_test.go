@@ -42,11 +42,11 @@ var bigValAdversarialSeeds = []string{
 	"-", "+", ".", "e5", "1e", "1e+", "--5", " 1", "1 ",
 }
 
-// FuzzNewBigVal_AcceptedFormsAreJSONValid pins BigVal's contract, "a BigVal is
+// FuzzNewBigVal_AcceptedFormsAreJSONValid pins DecimalLiteral's contract, "a DecimalLiteral is
 // always a JSON-valid numeric literal", for any accepted input rather than for
 // the rows TestNewBigVal_CanonicalizesToJSONForm's table lists (#45).
 //
-// A rejected input carries no claim: NewBigVal need only never accept what
+// A rejected input carries no claim: NewDecimalLiteral need only never accept what
 // json.Valid would refuse. The seeds carry most of the weight, since an
 // ordinary `go test` runs them without searching and the gate's search is
 // bounded to seconds (scripts/fuzz.sh). They are chosen adversarially, not
@@ -60,12 +60,12 @@ func FuzzNewBigVal_AcceptedFormsAreJSONValid(f *testing.F) {
 	}
 
 	f.Fuzz(func(t *testing.T, text string) {
-		bigVal, err := ir.NewBigVal(text)
+		bigVal, err := ir.NewDecimalLiteral(text)
 		if err != nil {
-			return // NewBigVal rejected s; it makes no promise about a rejection.
+			return // NewDecimalLiteral rejected s; it makes no promise about a rejection.
 		}
 		if !jsontext.Value(bigVal.String()).IsValid() {
-			t.Fatalf("NewBigVal(%q) = %q, which jsontext.Value.IsValid rejects", text, bigVal.String())
+			t.Fatalf("NewDecimalLiteral(%q) = %q, which jsontext.Value.IsValid rejects", text, bigVal.String())
 		}
 	})
 }

@@ -257,7 +257,7 @@ func TestRawFromNode_RefusesWhatJSONCannotName(t *testing.T) {
 		// so preserving the source spelling widened nothing (GitHub #242).
 		{"timestamp tag on a non-date", "!!timestamp notadate", "timestamp literal"},
 		{"binary tag on non-base64", `!!binary "###"`, "binary literal"},
-		// NewBigVal itself now refuses a binary exponent (GitHub #45), so this
+		// NewDecimalLiteral itself now refuses a binary exponent (GitHub #45), so this
 		// is refused one step earlier than it used to be: at NumericLiteral,
 		// not at the spliceNumber validity check (see spliceNumber and
 		// TestSpliceNumber_RefusesANonJSONNumber for that check's own case).
@@ -621,7 +621,7 @@ func TestRawConv_RefusesNodesNoCallerShouldPass(t *testing.T) {
 
 // TestSpliceNumber_RefusesANonJSONNumber covers the refusal scalar's number arm
 // cannot reach today: no number value.Classify reads can fail spliceNumber's
-// IsValid check, since NewBigVal enforces BigVal's "always JSON-valid"
+// IsValid check, since NewDecimalLiteral enforces DecimalLiteral's "always JSON-valid"
 // contract itself now. Until GitHub #45 was fixed a binary
 // exponent slipped through that contract, and this check was what caught it
 // here. It stays as insurance against a future regression in that contract, so

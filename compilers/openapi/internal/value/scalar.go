@@ -46,7 +46,7 @@ const (
 // the value its kind reads that text as.
 type Scalar struct {
 	Text   string
-	Number ir.BigVal
+	Number ir.DecimalLiteral
 	Bytes  []byte
 	Kind   ScalarKind
 	Bool   bool
@@ -111,7 +111,7 @@ func (s Scalar) JSONKind() ScalarKind {
 // text classifies a scalar YAML resolved to a string. A plain one that spells
 // a decimal is a number all the same: yaml.v3 resolves a number past float64's
 // range to a string, and the source wrote a number (GitHub #16). One whose
-// power of ten no BigVal holds (ir.MaxDecimalExp) is refused, as a !!float
+// power of ten no DecimalLiteral holds (ir.MaxDecimalExp) is refused, as a !!float
 // past it is, rather than read as the text it is not. A quoted one, or one
 // tagged !!str outright, is the string it says.
 //
@@ -122,7 +122,7 @@ func text(node *yaml.Node, scalar Scalar) (Scalar, error) {
 	if node.Style != 0 || node.ShortTag() != "!!str" {
 		return scalar, nil
 	}
-	number, err := ir.NewBigVal(node.Value)
+	number, err := ir.NewDecimalLiteral(node.Value)
 	switch {
 	case err == nil:
 		scalar.Kind, scalar.Number = ScalarNumber, number
@@ -156,7 +156,7 @@ func decodes(node *yaml.Node, target any, what string) error {
 	return nil
 }
 
-// NumericLiteral converts a numeric-tagged YAML scalar into the BigVal of the
+// NumericLiteral converts a numeric-tagged YAML scalar into the DecimalLiteral of the
 // value YAML 1.2's core schema reads it as (docs/parser-library.md#scalar-resolution):
 // an !!int spelling a core integer, [-+]?[0-9]+, 0o[0-7]+ or 0x[0-9a-fA-F]+, is
 // read exactly in the base its prefix names (coreLiteral), so 0644 is 644 and
@@ -164,9 +164,9 @@ func decodes(node *yaml.Node, target any, what string) error {
 // makes one, keeps the parser's decode.
 //
 // A !!float keeps its text, because decoding one would round it through
-// float64 and lose the arbitrary precision BigVal exists to preserve; only its
+// float64 and lose the arbitrary precision DecimalLiteral exists to preserve; only its
 // separators are dropped.
-func NumericLiteral(node *yaml.Node) (ir.BigVal, error) {
+func NumericLiteral(node *yaml.Node) (ir.DecimalLiteral, error) {
 	if node == nil {
 		return "", errors.New("openapi: nil numeric node")
 	}
@@ -177,11 +177,11 @@ func NumericLiteral(node *yaml.Node) (ir.BigVal, error) {
 		}
 		return decodeIntLiteral(node)
 	case "!!float":
-		return ir.NewBigVal(strings.ReplaceAll(node.Value, "_", ""))
+		return ir.NewDecimalLiteral(strings.ReplaceAll(node.Value, "_", ""))
 	default:
 		// A non-numeric tag — a quoted bound, say — carries no YAML-assigned
 		// base, so its text reads as the decimal literal it looks like.
-		return ir.NewBigVal(node.Value)
+		return ir.NewDecimalLiteral(node.Value)
 	}
 }
 
@@ -193,20 +193,20 @@ const maxBasedDigits = 256
 // coreLiteral renders coreInteger, an integer the core schema spells, as its
 // decimal literal: a base-ten one as written, its leading zeros dropped, and an
 // 0o or 0x one converted, up to maxBasedDigits digits.
-func coreLiteral(coreInteger nodeview.CoreInteger) (ir.BigVal, error) {
+func coreLiteral(coreInteger nodeview.CoreInteger) (ir.DecimalLiteral, error) {
 	if coreInteger.Base == 10 {
 		digits := strings.TrimLeft(coreInteger.Digits, "0")
 		if digits != "" && coreInteger.Negative {
 			digits = "-" + digits
 		}
-		return ir.NewBigVal(cmp.Or(digits, "0"))
+		return ir.NewDecimalLiteral(cmp.Or(digits, "0"))
 	}
 	if len(coreInteger.Digits) > maxBasedDigits {
 		return "", fmt.Errorf("openapi: a base-%d integer of %d digits is past the %d digits read",
 			coreInteger.Base, len(coreInteger.Digits), maxBasedDigits)
 	}
 	v, _ := new(big.Int).SetString(coreInteger.Digits, coreInteger.Base) // the grammar admits digits of the base alone
-	return ir.NewBigVal(v.String())
+	return ir.NewDecimalLiteral(v.String())
 }
 
 // decodeIntLiteral renders an !!int node as its exact decimal literal. The
@@ -217,20 +217,20 @@ func coreLiteral(coreInteger nodeview.CoreInteger) (ir.BigVal, error) {
 // explicitly (yaml.v3 resolves an untagged one as !!float), so nothing can
 // decode it and its text is taken at face value. That is safe only for a
 // spelling readsInBaseTen accepts: one with no base prefix.
-func decodeIntLiteral(node *yaml.Node) (ir.BigVal, error) {
+func decodeIntLiteral(node *yaml.Node) (ir.DecimalLiteral, error) {
 	var signed int64
 	if err := node.Decode(&signed); err == nil {
-		return ir.NewBigVal(strconv.FormatInt(signed, 10))
+		return ir.NewDecimalLiteral(strconv.FormatInt(signed, 10))
 	}
 	var unsigned uint64
 	if err := node.Decode(&unsigned); err == nil {
-		return ir.NewBigVal(strconv.FormatUint(unsigned, 10))
+		return ir.NewDecimalLiteral(strconv.FormatUint(unsigned, 10))
 	}
 	plain := strings.ReplaceAll(node.Value, "_", "")
 	if !readsInBaseTen(plain) {
 		return "", fmt.Errorf("openapi: integer literal %q resolves to no base-10 value", node.Value)
 	}
-	return ir.NewBigVal(plain)
+	return ir.NewDecimalLiteral(plain)
 }
 
 // readsInBaseTen reports whether YAML reads the !!int spelling s in base 10.

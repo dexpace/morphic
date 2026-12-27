@@ -83,7 +83,7 @@ func TestClassify_AnUnresolvableTargetIsUnrelated(t *testing.T) {
 func TestClassify_MapAndModelAreOneObjectKind(t *testing.T) {
 	t.Parallel()
 	stubbed, _ := stubMerger(map[ir.TypeID]ir.TypeDef{
-		"type/map":   &ir.MapT{ID: "type/map"},
+		"type/map":   &ir.Map{ID: "type/map"},
 		"type/model": declaring("type/model"),
 		"type/list":  &ir.List{ID: "type/list"},
 	})
@@ -93,12 +93,12 @@ func TestClassify_MapAndModelAreOneObjectKind(t *testing.T) {
 	assert.Equal(t, relDisjoint, judge(stubbed).relate(ref("type/list"), ref("type/model")), "list against model")
 }
 
-// Every BigVal bound rests on one magnitude comparison, driven here over two
+// Every DecimalLiteral bound rests on one magnitude comparison, driven here over two
 // values that differ, mostly at a magnitude math/big will not build as a rational
 // at all. The larger and the smaller are asserted in both orders, so a comparison
 // that only took the first would be caught.
 //
-// Every literal is built through ir.NewBigVal, the only way a bound reaches these
+// Every literal is built through ir.NewDecimalLiteral, the only way a bound reaches these
 // helpers, so no row holds a pair that could not arrive.
 func TestLargerAndSmallerNumber_OrderMagnitudesAtAnyScale(t *testing.T) {
 	t.Parallel()
@@ -116,18 +116,18 @@ func TestLargerAndSmallerNumber_OrderMagnitudesAtAnyScale(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			a, err := ir.NewBigVal(tc.a)
+			a, err := ir.NewDecimalLiteral(tc.a)
 			require.NoError(t, err, "%q is a literal a schema may write", tc.a)
-			b, err := ir.NewBigVal(tc.b)
+			b, err := ir.NewDecimalLiteral(tc.b)
 			require.NoError(t, err, "%q is a literal a schema may write", tc.b)
 
-			for _, pair := range [][2]ir.BigVal{{a, b}, {b, a}} {
+			for _, pair := range [][2]ir.DecimalLiteral{{a, b}, {b, a}} {
 				require.True(t, IntersectsWithoutDisagreement(&ir.Constraints{Min: &pair[0]}, &ir.Constraints{Min: &pair[1]}), "%s and %s have an order", pair[0], pair[1])
 				larger := Constraints(&ir.Constraints{Min: &pair[0]}, &ir.Constraints{Min: &pair[1]}).Min
-				assert.Equal(t, ir.BigVal(tc.larger), *larger, "larger of %s and %s", pair[0], pair[1])
+				assert.Equal(t, ir.DecimalLiteral(tc.larger), *larger, "larger of %s and %s", pair[0], pair[1])
 
 				smaller := Constraints(&ir.Constraints{Max: &pair[0]}, &ir.Constraints{Max: &pair[1]}).Max
-				assert.Equal(t, ir.BigVal(tc.smaller), *smaller, "smaller of %s and %s", pair[0], pair[1])
+				assert.Equal(t, ir.DecimalLiteral(tc.smaller), *smaller, "smaller of %s and %s", pair[0], pair[1])
 			}
 		})
 	}
@@ -138,7 +138,7 @@ func TestLargerAndSmallerNumber_OrderMagnitudesAtAnyScale(t *testing.T) {
 // magnitude is decided by which came first.
 func TestLargerAndSmallerNumber_KeepTheFirstSpellingOfOneNumber(t *testing.T) {
 	t.Parallel()
-	for _, pair := range [][2]ir.BigVal{{"10", "1e1"}, {"1e1", "10"}} {
+	for _, pair := range [][2]ir.DecimalLiteral{{"10", "1e1"}, {"1e1", "10"}} {
 		lower := Constraints(&ir.Constraints{Min: &pair[0]}, &ir.Constraints{Min: &pair[1]})
 		assert.Equal(t, pair[0], *lower.Min)
 		upper := Constraints(&ir.Constraints{Max: &pair[0]}, &ir.Constraints{Max: &pair[1]})
@@ -240,8 +240,8 @@ func TestConstraints_AdoptsEveryUnsetKeyword(t *testing.T) {
 	// merge must adopt all of them from src, not just the ones exercised by
 	// the spec-driven table tests in the compiler package, writing neither.
 	five, ten := int64(5), int64(10)
-	minVal, maxVal, multipleOf := ir.BigVal("1"), ir.BigVal("9"), ir.BigVal("2")
-	exclMin, exclMax := ir.BigVal("0"), ir.BigVal("10")
+	minVal, maxVal, multipleOf := ir.DecimalLiteral("1"), ir.DecimalLiteral("9"), ir.DecimalLiteral("2")
+	exclMin, exclMax := ir.DecimalLiteral("0"), ir.DecimalLiteral("10")
 	src := &ir.Constraints{
 		Min: &minVal, ExclusiveMin: &exclMin,
 		Max: &maxVal, ExclusiveMax: &exclMax,
@@ -270,14 +270,14 @@ func TestConstraints_ABoundTakesItsTighterValue(t *testing.T) {
 	// value admitting fewer, whichever side wrote it. Both orders are taken
 	// into one, so a merge keeping one side would fail one of them.
 	loose := &ir.Constraints{
-		Min: new(ir.BigVal("1")), ExclusiveMin: new(ir.BigVal("2")), Max: new(ir.BigVal("9")), ExclusiveMax: new(ir.BigVal("8")),
+		Min: new(ir.DecimalLiteral("1")), ExclusiveMin: new(ir.DecimalLiteral("2")), Max: new(ir.DecimalLiteral("9")), ExclusiveMax: new(ir.DecimalLiteral("8")),
 		MinLength: new(int64(3)), MaxLength: new(int64(7)), MinItems: new(int64(3)), MaxItems: new(int64(7)),
-		MinProperties: new(int64(3)), MaxProperties: new(int64(7)), MultipleOf: new(ir.BigVal("2")),
+		MinProperties: new(int64(3)), MaxProperties: new(int64(7)), MultipleOf: new(ir.DecimalLiteral("2")),
 	}
 	tight := &ir.Constraints{
-		Min: new(ir.BigVal("4")), ExclusiveMin: new(ir.BigVal("5")), Max: new(ir.BigVal("6")), ExclusiveMax: new(ir.BigVal("5.5")),
+		Min: new(ir.DecimalLiteral("4")), ExclusiveMin: new(ir.DecimalLiteral("5")), Max: new(ir.DecimalLiteral("6")), ExclusiveMax: new(ir.DecimalLiteral("5.5")),
 		MinLength: new(int64(4)), MaxLength: new(int64(6)), MinItems: new(int64(4)), MaxItems: new(int64(6)),
-		MinProperties: new(int64(4)), MaxProperties: new(int64(6)), MultipleOf: new(ir.BigVal("6")),
+		MinProperties: new(int64(4)), MaxProperties: new(int64(6)), MultipleOf: new(ir.DecimalLiteral("6")),
 	}
 	for name, pair := range map[string][2]*ir.Constraints{"looser first": {loose, tight}, "tighter first": {tight, loose}} {
 		first := *pair[0]
@@ -298,8 +298,8 @@ func TestConstraints_APairWithNoIntersectionKeepsTheFirst(t *testing.T) {
 	// A pair no one value states is reported by constraintsConflict, and the
 	// field keeps the first of it: a failed intersect writes nothing, since what it
 	// returns is no value.
-	a := &ir.Constraints{MultipleOf: new(ir.BigVal("3")), Min: new(ir.BigVal("1"))}
-	b := &ir.Constraints{MultipleOf: new(ir.BigVal("nan")), Min: new(ir.BigVal("nan"))}
+	a := &ir.Constraints{MultipleOf: new(ir.DecimalLiteral("3")), Min: new(ir.DecimalLiteral("1"))}
+	b := &ir.Constraints{MultipleOf: new(ir.DecimalLiteral("nan")), Min: new(ir.DecimalLiteral("nan"))}
 	merged := *a
 	assert.Equal(t, a, Constraints(&merged, b))
 }

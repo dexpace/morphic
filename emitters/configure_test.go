@@ -49,7 +49,7 @@ func finding(code string) ir.Diagnostic {
 // relatedEntry returns a related entry irverify admits against no sources:
 // the place chosen, naming a node and no source.
 func relatedEntry() ir.Related {
-	return ir.Related{Role: ir.RelatedChosen, Provenance: ir.Provenance{Source: ir.NoSource, Node: "t"}}
+	return ir.Related{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{Source: ir.NoSource, Node: "t"}}
 }
 
 // behind returns the finding of the upgrade report about setting: an info
@@ -616,22 +616,22 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 			}},
 		{name: "a severity of a thousand bytes the IR does not declare",
 			emitter: reporting(func(diag *ir.Diagnostic) { diag.Severity = ir.Severity(longName) }),
-			words:   []string{"finding breaks ir/unknown-severity at findings[1].Severity"}},
+			words:   []string{"finding breaks ir/unknown-severity at diagnostics[1].Severity"}},
 		{name: "the zero provenance, naming source 0",
 			emitter: reporting(func(diag *ir.Diagnostic) { diag.Provenance = ir.Provenance{} }),
-			words:   []string{"finding breaks ir/provenance-source-out-of-range at findings[1].Provenance"}},
+			words:   []string{"finding breaks ir/provenance-source-out-of-range at diagnostics[1].Provenance"}},
 		{name: "a related entry at source 0",
 			emitter: reporting(withRelated(func(related *ir.Related) { related.Provenance = ir.Provenance{Source: 0} })),
-			words:   []string{"finding breaks ir/provenance-source-out-of-range at findings[1].Related[0].Provenance"}},
+			words:   []string{"finding breaks ir/provenance-source-out-of-range at diagnostics[1].Related[0].Provenance"}},
 		{name: "a related entry with no role",
 			emitter: reporting(withRelated(func(related *ir.Related) { related.Role = "" })),
 			oneOf: []string{
-				"finding breaks ir/unknown-related-role at findings[1].Related[0].Role",
+				"finding breaks ir/unknown-related-role at diagnostics[1].Related[0].Role",
 				`diagnostic 1 names node "t", but configuring reads no document`,
 			}},
 		{name: "a message that is not UTF-8",
 			emitter: reporting(func(diag *ir.Diagnostic) { diag.Message = "\xff" }),
-			words:   []string{"finding breaks ir/invalid-utf8 at findings[1].Message"}},
+			words:   []string{"finding breaks ir/invalid-utf8 at diagnostics[1].Message"}},
 		{name: "a code of a hundred unprintable runes",
 			emitter: reporting(func(diag *ir.Diagnostic) { diag.Code = "emitters/go/" + unprintableName }),
 			words:   []string{`diagnostic 1: code "emitters/go/\U0010fffd`, `segment "\U0010fffd`, `holds "\U0010fffd"`}},

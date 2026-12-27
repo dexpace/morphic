@@ -104,7 +104,7 @@ func requireVerifies(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	t.Helper()
 	require.NotNil(t, doc)
 	require.Empty(t, irverify.Verify(doc), "the compiled document breaks no invariant")
-	require.Empty(t, irverify.VerifyFindings(diags, doc.Sources), "no finding breaks an invariant")
+	require.Empty(t, irverify.VerifyDiagnostics(diags, doc.Sources), "no finding breaks an invariant")
 }
 
 // compileBesideExpectingErrors compiles root, written beside ext, with
@@ -355,7 +355,7 @@ type unmodeledSite struct {
 func unmodeledSites(doc *ir.Document) []unmodeledSite {
 	unmodeledType := reflect.TypeFor[ir.Unmodeled]()
 	var out []unmodeledSite
-	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(doc, ir.DocumentPath, ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
 		path := at.String()
 		if v.Type() != unmodeledType || !v.CanInterface() {
 			return true

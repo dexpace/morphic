@@ -123,7 +123,7 @@ An alias can also collide with *another* entity's name, and that is not a rule o
   answers to — by its wire name or by an alias of its own — leaves a reader resolving that name two
   fields to choose from, which is why Avro holds an alias to the same uniqueness as a name. A source
   can write one, and no lowering can drop either claim without choosing between them, so
-  `pass/validate` reports it (`pass/ambiguous-alias`) beside the duplicate wire names of the same
+  `passes.Validate` reports it (`pass/ambiguous-alias`) beside the duplicate wire names of the same
   scope, and `irverify` does not.
 - **Across the type registry** nothing reports it, because nothing in the IR decides it. A relative
   alias is qualified by its type's namespace under the format's grammar, so one string on two types

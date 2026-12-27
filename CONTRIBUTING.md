@@ -47,7 +47,7 @@ Read the documents for your layer, and skip the rest until you need them.
   of `Types` in `compilers/compile/types.go`, sits in `types_test.go`. Once a file's tests split by
   topic, each part keeps that prefix, as `load_entry_internal_test.go` does beside `load.go`. A
   scenario several files of a package decide together goes in a file named for the scenario, as
-  `pass/validate_propids_test.go` is, a check over a whole package in one named for what it checks,
+  `passes/validate_propids_test.go` is, a check over a whole package in one named for what it checks,
   as `ir/nofloat_test.go` is, and in a package of one source file a test file needs no prefix.
   *Fails if missed:* `make coverage`, for a test in another package than its code, since coverage
   counts only a package's own tests. Nothing fails for a test in the wrong file of its package.
@@ -296,7 +296,7 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
 
    If the IR has no field for what the rule needs, stop here: that is a change to the IR, which
    [`architecture.md`](docs/architecture.md) §2.5 governs. Until it lands, the rule keeps the
-   construct verbatim under `no_ir_home`.
+   construct verbatim under `unimplemented`.
 2. **Add a diagnostic code, if the rule reports one.** Declare it in
    `compilers/openapi/internal/diag/diag.go`, add it to `codes()` in `diag_test.go`, and name it in
    the rule's Codes field and its text. Its doc comment names every site that reports it; a reviewer
@@ -456,8 +456,8 @@ fails the `registrywrites` or the `servicetreewrites` rule (`internal/lintrules`
 vet`). No rule sees a node of the input changed in place, which the editor's copy is there to make
 needless; a verified run catches one.
 
-1. **Implement `pass.Pass`** in a file of its own under `pass/`, shaped as `Validator` and
-   `ValidateName` are in `pass/validate.go`: an exported type, and a constant holding its stable
+1. **Implement `passes.Pass`** in a file of its own under `passes/`, shaped as `Validator` and
+   `ValidateName` are in `passes/validate.go`: an exported type, and a constant holding its stable
    `Name()`, unique among the engine's passes. A pass whose rules fall into families keeps each
    family in a `<name>_<family>.go` beside that file, as `validate` does, and a new rule joins the
    family it belongs to or starts one. `Run` never mutates its input, never panics, returns its input
@@ -466,7 +466,7 @@ needless; a verified run catches one.
    `Document.Diagnostics` aside. It asks its context as it goes, as `validate` does in its walk and
    between its rule families, and stops soon once it is done: the engine then fails the run, reading
    nothing it returned. `ir.ForEachOperation` walks the operations and `ir.ForEachGroup` the groups,
-   and the package's `diag` helper in `pass/diag.go` builds a diagnostic on a node. Each of `ir`'s
+   and the package's `diag` helper in `passes/diag.go` builds a diagnostic on a node. Each of `ir`'s
    walks stops at a bound, of depth, of values a visitor is shown or of steps, and returns whether it
    did: a function calling one reports the stop, or names the report that covers it, in
    `walkCallers` of `internal/archtest/walkcallers_test.go`, whose
@@ -475,25 +475,25 @@ needless; a verified run catches one.
    for a `CycleVisitor`, `Cycle`, is a call from `ir` into `pass`, which `callShapeBaseline` in
    `internal/archtest/callshape_test.go` counts as a traversal callback: raise each count
    `TestCallShape_HeldToTheBaseline` reports over its baseline.
-   A code names the defect, as `pass/doc.go` says: `pass/<defect>` for a finding the pass owns,
+   A code names the defect, as `passes/doc.go` says: `pass/<defect>` for a finding the pass owns,
    `ir/<defect>` for a structural one `irverify` reports too. A transform returns what `Finish`
    returns, its own findings appended.
-   *Fails if missed:* the build, once step 3 lists the pass, for a method `pass.Pass` requires, and
+   *Fails if missed:* the build, once step 3 lists the pass, for a method `passes.Pass` requires, and
    `make vet` for a registry or a slice of the service tree built, or written into, other than
    through an `ir.Editor`. It refuses an element's address, and a generic instantiated with a
    service, group or operation or a slice of one, even to read it, since it cannot see a write
    through either: read the tree by value or by index.
-   A run fails with an error wrapping `pass.ErrContract` for a pass that panics, returns no document
+   A run fails with an error wrapping `passes.ErrContract` for a pass that panics, returns no document
    or another IR version, moves a source or puts findings on the document, and under
    `morphic compile --verify` for one that changes its input or returns a document that breaks
    `irverify`'s invariants. `TestHarness_InRepoCorpus` runs each default pass that way; run yours
    that way before relying on it. Nothing fails for a rule in another family's file, or for a pass
    that never asks its context, which a cancel then waits for.
-2. **Test it** beside it in `pass/`, table-driven, against documents built in the test: a file's
+2. **Test it** beside it in `passes/`, table-driven, against documents built in the test: a file's
    cases in the `_test.go` named after it, and a scenario that several files decide in one named for
-   the scenario, as `validate_propids_test.go` is. `pass/validate_test.go` has builders (`validDoc`,
+   the scenario, as `validate_propids_test.go` is. `passes/validate_test.go` has builders (`validDoc`,
    `docWithOperation`) and readers (`codes`, `countCode`) to reuse. A rule family added to
-   `Validate` also takes a row of `twoFindings` in `pass/validate_determinism_test.go`: a document
+   `Validate` also takes a row of `twoFindings` in `passes/validate_determinism_test.go`: a document
    drawing two of its findings at two nodes, in the order they must come out, which the test reads
    through `validated` 128 times, so a map ranged unsorted shows as one document reported two ways.
    *Fails if missed:* `make coverage`, and `TestValidate_EveryFamilyDrawsTwoFindingsInOneOrder`
@@ -562,7 +562,7 @@ A compiler lowers one source format into an IR document ([`architecture.md`](doc
    read through `compilers.Options.Reader`.
    *Fails if missed:* the `namechannels`, `idderivations` and `registrywrites` rules in
    `internal/lintrules` (`make vet`) for the framework; `irverify`, in step 5's tests, for the
-   namespaces, the version, the services and a malformed source table, with `irtest.SpacesUsed`
+   namespaces, the version, the services and a malformed source table, with `irtest.UsedIDSpaces`
    holding `IDSpaces` to what the output uses; and `compilers.Detection.Compile`, which every engine
    run compiles through, for a source table that does not describe the inputs. The refusals cannot
    be dropped apart from what settling reports, since `Finish` returns the two as one list.

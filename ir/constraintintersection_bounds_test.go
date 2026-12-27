@@ -37,9 +37,9 @@ func TestConstraintKeyword_AnUndeclaredKeywordIsSetByNone(t *testing.T) {
 // set for one holding uniqueItems alone, which says something.
 func TestConstraintIntersection_HoldsUniqueItemsAlone(t *testing.T) {
 	t.Parallel()
-	assert.Nil(t, ir.ConstraintIntersectionOf(&ir.Constraints{}).ConstraintsKeepingReceiverOnDisagreement())
+	assert.Nil(t, ir.ConstraintIntersectionOf(&ir.Constraints{}).ConstraintsPreferringReceiver())
 	assert.Equal(t, &ir.Constraints{UniqueItems: true},
-		intersectionOf(&ir.Constraints{}, &ir.Constraints{UniqueItems: true}).ConstraintsKeepingReceiverOnDisagreement())
+		intersectionOf(&ir.Constraints{}, &ir.Constraints{UniqueItems: true}).ConstraintsPreferringReceiver())
 }
 
 // TestConstraintIntersection_RefusesLiteralsNoDecimalHolds pins a bound or a
@@ -48,23 +48,23 @@ func TestConstraintIntersection_HoldsUniqueItemsAlone(t *testing.T) {
 // would intersect two bounds into one the source never wrote.
 func TestConstraintIntersection_RefusesLiteralsNoDecimalHolds(t *testing.T) {
 	t.Parallel()
-	unread, other := ir.BigVal("1p4"), ir.BigVal("2")
+	unread, other := ir.DecimalLiteral("1p4"), ir.DecimalLiteral("2")
 	for name, tc := range map[string]struct {
 		keyword ir.ConstraintKeyword
-		set     func(value ir.BigVal) *ir.Constraints
+		set     func(value ir.DecimalLiteral) *ir.Constraints
 	}{
-		"a minimum": {ir.ConstraintKeywordMin, func(value ir.BigVal) *ir.Constraints { return &ir.Constraints{Min: &value} }},
-		"a maximum": {ir.ConstraintKeywordMax, func(value ir.BigVal) *ir.Constraints { return &ir.Constraints{Max: &value} }},
-		"a step":    {ir.ConstraintKeywordMultipleOf, func(value ir.BigVal) *ir.Constraints { return &ir.Constraints{MultipleOf: &value} }},
+		"a minimum": {ir.ConstraintKeywordMin, func(value ir.DecimalLiteral) *ir.Constraints { return &ir.Constraints{Min: &value} }},
+		"a maximum": {ir.ConstraintKeywordMax, func(value ir.DecimalLiteral) *ir.Constraints { return &ir.Constraints{Max: &value} }},
+		"a step":    {ir.ConstraintKeywordMultipleOf, func(value ir.DecimalLiteral) *ir.Constraints { return &ir.Constraints{MultipleOf: &value} }},
 	} {
 		keyword, set := tc.keyword, tc.set
-		assert.Empty(t, intersectionOf(set(unread), set(unread)).DisagreeingKeywords(), "%s written twice", name)
+		assert.Empty(t, intersectionOf(set(unread), set(unread)).ConflictingKeywords(), "%s written twice", name)
 		assert.True(t, ir.SameKeywordValue(set(unread), set(unread), keyword), "%s written twice", name)
 		assert.False(t, ir.SameKeywordValue(set(unread), set(other), keyword), name)
-		for _, pair := range [][2]ir.BigVal{{unread, other}, {other, unread}} {
+		for _, pair := range [][2]ir.DecimalLiteral{{unread, other}, {other, unread}} {
 			intersected := intersectionOf(set(pair[0]), set(pair[1]))
-			assert.Equal(t, []ir.ConstraintKeyword{keyword}, intersected.DisagreeingKeywords(), "%s: %s and %s", name, pair[0], pair[1])
-			assert.True(t, ir.SameKeywordValue(set(pair[0]), intersected.ConstraintsKeepingReceiverOnDisagreement(), keyword), "%s: the receiver's is chosen", name)
+			assert.Equal(t, []ir.ConstraintKeyword{keyword}, intersected.ConflictingKeywords(), "%s: %s and %s", name, pair[0], pair[1])
+			assert.True(t, ir.SameKeywordValue(set(pair[0]), intersected.ConstraintsPreferringReceiver(), keyword), "%s: the receiver's is chosen", name)
 		}
 	}
 }

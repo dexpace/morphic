@@ -1547,3 +1547,23 @@ it sees. Changes made together in one bump are listed together under it.
       (and the singular `refers only to itself` for a self-loop), across 23 corpus findings.
     - `openapi/degraded-construct` now writes `a node of kind "scalar"` where it wrote `"primitive"`
       for a scalar node.
+- **0.76.0** — batched domain-standard renames across the IR schema and wire vocabulary:
+  - **JSON member names**: `Server.description` → `docs` (`Server.Docs`),
+    `Visibility.invisibleInEveryLifecycle` → `none` (`Visibility.None`),
+    `AuthScheme.in` → `location` (`AuthScheme.Location`),
+    `AuthScheme.scheme` → `httpScheme` (`AuthScheme.HTTPScheme`),
+    `PropertyPath.in` → `location` (`PropertyPath.Location`),
+    `Model.additional` → `additionalPropertiesMode` (`Model.AdditionalPropertiesMode`),
+    `Model.requires` → `requiredProperties` (`Model.RequiredProperties`),
+    `Pagination.inferred` → `isInferred` (`Pagination.IsInferred`), and
+    `Discriminator.inferred` → `isInferred` (`Discriminator.IsInferred`).
+  - **Wire enum values**: `AuthKindAPIKey` `"apiKey"` → `"api_key"`,
+    `ValueNegativeInfinity` `"negative-infinity"` → `"negative_infinity"`,
+    `UnmodeledReason` `"no_ir_home"` → `"unimplemented"` (`ReasonUnimplemented`), and
+    `RelatedRole` `"chosen"` / `"decided"` → `"precedent"` / `"affected_node"`
+    (`RelatedPrecedent` / `RelatedAffectedNode`).
+  - **Go IR type names** (recorded in `shape.golden.txt`, unchanged JSON structure):
+    `MapT` → `Map`, `BigVal` → `DecimalLiteral`, `Field` → `ObjectField`, `Link` → `ExternalDoc`,
+    `VersionedBool` → `VersionedRequired`, and `PatternProperties` → `PatternProperty`.
+  - A consumer pinned to 0.75.0 refuses a 0.76.0 document on `irVersion`, and must update to the
+    renamed JSON keys and enum spellings above.

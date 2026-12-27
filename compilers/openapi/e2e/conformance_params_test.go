@@ -526,7 +526,7 @@ func assertParamContentFields(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 
 	const scope = "openapi:content/application~1json/"
 	assert.Equal(t, ir.ReasonVendorExtension, filter.Unmodeled[scope+"x-note"].Reason)
-	assert.Equal(t, ir.ReasonNoIRHome, filter.Unmodeled[scope+"itemSchema"].Reason,
+	assert.Equal(t, ir.ReasonUnimplemented, filter.Unmodeled[scope+"itemSchema"].Reason,
 		"a parser-modelled field with no ir.Parameter home is kept rather than dropped")
 
 	plain, ok := openapitest.ParamBySource(operation, "plain")

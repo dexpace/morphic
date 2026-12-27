@@ -14,7 +14,7 @@ package ir
 func CatchAllHolders(types TypeRegistry, root TypeID) []TypeID {
 	seen := map[TypeID]bool{}
 	id := throughAliases(types, root, seen)
-	if mapT, ok := types[id].(*MapT); ok && mapT != nil {
+	if mapT, ok := types[id].(*Map); ok && mapT != nil {
 		return []TypeID{id}
 	}
 	var holders []TypeID

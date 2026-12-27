@@ -16,7 +16,7 @@ says anything about a value that its `Base` does not. Lowered as written, each w
 its own — a struct repeating a wrapped model's fields, or a second name for a wrapped enum
 ([scalars](scalars.md)), named from a hint — where every user expects the type it wraps.
 
-**What a decorator is** is the IR's rule, stated by `ir.Decorated`
+**What a decorator is** is the IR's rule, stated by `ir.UnwrapDecorator`
 ([annotations](../../ir/annotations.md#decorators)): an anonymous `Model` or `Scalar` whose `Base`
 is set and which sets nothing beyond its identity, the annotations a use site can hold,
 `Availability`, which no emitter interprets ([contract

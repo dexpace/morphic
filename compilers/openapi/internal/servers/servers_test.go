@@ -338,7 +338,7 @@ paths: {}
 	assert.Equal(t, ir.Provenance{Source: 0, Pointer: "/servers/1"}, got[1].Provenance)
 	assert.Equal(t, ir.Naming{Source: "primary", Canonical: "primary"}, got[0].Name,
 		"a declared 3.2 name is the server's name; the URL hint is for a server with none")
-	assert.Equal(t, "Primary", got[0].Description.Description)
+	assert.Equal(t, "Primary", got[0].Docs.Description)
 	require.Len(t, got[0].Variables, 2)
 	assert.Equal(t, "zone", got[0].Variables[0].Name, "variables keep the order the document writes them in")
 	assert.Equal(t, []string{"us", "eu"}, got[0].Variables[1].Enum)

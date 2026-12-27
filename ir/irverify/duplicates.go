@@ -109,14 +109,14 @@ func duplicateIDs(decls declarations, differs map[occurrence]bool) []Violation {
 	seen := make(map[identity]declared, len(list))
 	var again []redeclaration
 	for i, idDeclaration := range list {
-		key := identity{class: idDeclaration.Class, id: idDeclaration.ID}
+		key := identity{class: idDeclaration.IDType, id: idDeclaration.ID}
 		before, taken := seen[key]
 		if !taken {
 			seen[key] = declared{first: i, met: 1}
 			continue
 		}
 		seen[key] = declared{first: before.first, met: before.met + 1}
-		if idDeclaration.Class == propertyIDType && !differs[occurrence{id: idDeclaration.ID, n: before.met}] {
+		if idDeclaration.IDType == propertyIDType && !differs[occurrence{id: idDeclaration.ID, n: before.met}] {
 			continue // one property materialized at several paths, not two properties
 		}
 		again = append(again, redeclaration{at: i, first: before.first})
@@ -139,7 +139,7 @@ func redeclarationViolations(list []ir.IDDeclaration, again []redeclaration, dec
 	for _, redeclaration := range again {
 		idDeclaration := list[redeclaration.at]
 		vs = append(vs, Violation{
-			Code:    "ir/duplicate-" + ir.RefNoun(idDeclaration.Class) + "-id",
+			Code:    "ir/duplicate-" + ir.EntityKindName(idDeclaration.IDType) + "-id",
 			Message: "id " + strconv.Quote(idDeclaration.ID) + " is declared here and at " + strconv.Quote(paths[redeclaration.first]),
 			Path:    paths[redeclaration.at],
 		})
@@ -150,7 +150,7 @@ func redeclarationViolations(list []ir.IDDeclaration, again []redeclaration, dec
 // fingerprintOf reads what separates one property from another (see
 // checkDuplicateIDs). It reads fields off the walked value rather than
 // converting it back to an ir.Property, because a value the walk reached
-// through an unexported field cannot be converted (see ir.WalkValues);
+// through an unexported field cannot be converted (see ir.WalkDocument);
 // checkNaming's namingChannels reads its channels the same way.
 func fingerprintOf(property reflect.Value) fingerprint {
 	return fingerprint{

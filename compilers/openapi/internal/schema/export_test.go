@@ -125,7 +125,7 @@ func nullAnswerReads(loweringContext lowering.Ctx) int {
 }
 
 // LowerSpecCountingDiscriminatorFacts lowers src as LowerSpec does, and
-// returns too how many irfacts.DocumentFacts the run's model-discriminator
+// returns too how many irfacts.Index the run's model-discriminator
 // store built for its settlement.
 func LowerSpecCountingDiscriminatorFacts(t *testing.T, src string) (*ir.Document, []ir.Diagnostic, int) {
 	t.Helper()

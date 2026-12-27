@@ -229,7 +229,7 @@ func falseSchema(loweringContext lowering.Ctx, types *compile.Types, pointer jso
 		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.FalseSchema, pointer,
 			"boolean false schema matches nothing; lowered as a closed empty model "+
 				"with the schema kept verbatim under Unmodeled"))
-		return &ir.Model{TypeCommon: common, Additional: ir.AdditionalClosed}, 0
+		return &ir.Model{TypeCommon: common, AdditionalPropertiesMode: ir.AdditionalClosed}, 0
 	})
 	return built.id, diags
 }
@@ -966,8 +966,8 @@ func emptySetNode(typeDef ir.TypeDef) bool {
 	case *ir.Enum:
 		return node.Closed && len(node.Members) == 0
 	case *ir.Model:
-		return node.Additional == ir.AdditionalClosed && len(node.Properties) == 0
-	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+		return node.AdditionalPropertiesMode == ir.AdditionalClosed && len(node.Properties) == 0
+	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return false

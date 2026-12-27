@@ -463,7 +463,7 @@ func TestAllOf_AnUnconvertedConstBesideKindsSharingNoneIsTheBottom(t *testing.T)
 		model, ok := typeByName(doc, "K").(*ir.Model)
 		require.True(t, ok, "%s: the bottom: got %T", keyword, typeByName(doc, "K"))
 		assert.Empty(t, model.Properties, keyword)
-		assert.Equal(t, ir.AdditionalClosed, model.Additional, keyword)
+		assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode, keyword)
 		assert.Equal(t, []string{"openapi:allOf/0", "openapi:allOf/1"}, unmodeledKeys(model.Unmodeled), keyword)
 		name, _, _ := strings.Cut(keyword, ":")
 		at := "/components/schemas/K/" + name

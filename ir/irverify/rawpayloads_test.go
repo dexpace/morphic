@@ -21,7 +21,7 @@ import (
 // purpose (compilers/openapi/internal/annotation, dialectAt).
 var allReasons = []ir.UnmodeledReason{
 	ir.ReasonVendorExtension, ir.ReasonValidationOnly, ir.ReasonDegradedLowering,
-	ir.ReasonNoIRHome, ir.ReasonOutOfScope,
+	ir.ReasonUnimplemented, ir.ReasonOutOfScope,
 }
 
 // docWithUnmodeled hangs unmodeled off validDoc's model, an Unmodeled site the

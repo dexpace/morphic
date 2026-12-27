@@ -127,7 +127,7 @@ func renderPage(doc *ir.Document, operation ir.Operation, pagination *ir.Paginat
 		switch {
 		case propertyPath == nil:
 			return ""
-		case propertyPath.In == "header":
+		case propertyPath.Location == "header":
 			return " " + name + "=header:" + path(propertyPath.Segments)
 		default:
 			return " " + name + "=" + path(propertyPath.Segments)
@@ -212,7 +212,7 @@ func TestPromote_FillsWhatTheExtensionsDeclare(t *testing.T) {
 			doc, operation, diags := compilePaged(t, tc.operation, pagePolicy())
 			assert.Equal(t, tc.want, renderPage(doc, operation, operation.Pagination))
 			if operation.Pagination != nil {
-				assert.True(t, operation.Pagination.Inferred, "a pagination an extension declares is still a guess")
+				assert.True(t, operation.Pagination.IsInferred, "a pagination an extension declares is still a guess")
 				openapitest.RequireNoErrorDiags(t, diags)
 			}
 		})
@@ -494,7 +494,7 @@ func TestPromote_ReadsAHeaderOffItsOwnOperation(t *testing.T) {
 		require.NotNil(t, operation.Pagination, name)
 		require.NotNil(t, operation.Pagination.NextLink, name)
 		own := operation.Responses[0].Headers[0].ID
-		assert.Equal(t, &ir.PropertyPath{In: "header", Segments: []ir.PropertyID{own}}, operation.Pagination.NextLink, name)
+		assert.Equal(t, &ir.PropertyPath{Location: "header", Segments: []ir.PropertyID{own}}, operation.Pagination.NextLink, name)
 		next[own] = name
 	}
 	assert.Len(t, next, 2, "the two operations declare two headers")

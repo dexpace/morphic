@@ -50,7 +50,7 @@ same change.
 | pending keep | One conjunct's keep of one keyword, resolved once its node's lowering finishes. `annotation.PendingKeeps` holds a node's pending keeps. |
 | chosen, passed over | What a rule takes over the others, and each it does not take. |
 | unread | Read by no lowering. |
-| unhomed | Without a field in the IR, and kept under `no_ir_home`. |
+| unhomed | Without a field in the IR, and kept under `unimplemented`. |
 | says nothing | Narrows nothing beyond what the rest of the conjunction already says. |
 | settle | Decide in a step run once the type registry is whole. |
 | reading | How a version or a policy reads a keyword, as the nullable-inference policy reads `nullable: true`. |
@@ -1620,7 +1620,7 @@ verbatim at the key and pointer the census itself uses, under `degraded_lowering
 nothing. A key the raw mapping does not present directly — merged in through `<<` — is not read at
 all, so the census still reports it, as an `openapi/unknown-key-unreachable` warning
 ([`unknown-keys`](#unknown-keys)). An empty or null value is read as unset. A reading with no IR
-home is kept under `no_ir_home`, with an info `openapi/degraded-construct` at the field: the nested
+home is kept under `unimplemented`, with an info `openapi/degraded-construct` at the field: the nested
 Encoding fields, and a Media Type Object's `description` at a parameter's or header's content
 entry, whose carrier has no docs for the one media type it names. The load phase models
 `components/mediaTypes` and each content entry written as a `$ref`, which the parser models as
@@ -1647,7 +1647,7 @@ A compiler lowers a component where a reference finds it, so an entry no referen
 nowhere — no node, no `Unmodeled` entry, no diagnostic — and a declaration the document makes
 disappears in silence. Every component section with no registry is therefore kept: each entry no
 lowering reached is preserved verbatim at
-`Document.Unmodeled["openapi:components/<section>/<name>"]` under `no_ir_home`, at the entry's own
+`Document.Unmodeled["openapi:components/<section>/<name>"]` under `unimplemented`, at the entry's own
 pointer, with no diagnostic of its own; a discriminator within a kept entry has its values read as
 references, one naming no schema reported as an `openapi/unresolved-ref` error at its entry
 ([`discriminator`](#discriminator)). The sections are `responses`, `parameters`, `examples`,
@@ -1677,7 +1677,7 @@ instead would answer both questions by a reading of its own, and wrongly: it dro
 target in silence and gives the second two homes. The record is written by lowerings that never read
 it, so it cannot change their answers or depend on their order.
 
-`no_ir_home` rather than a boundary, and no diagnostic: the gap is one the IR can close by finding a
+`unimplemented` rather than a boundary, and no diagnostic: the gap is one the IR can close by finding a
 use for the entry, so a promotion pass should read it, and a document that declares a component is
 not making a mistake a warning could name. `Reason` is where that decision lives
 ([unmodeled](../ir/unmodeled.md#reasons)), which is what keeps a promotion pass from mistaking one
@@ -1801,7 +1801,7 @@ or int64 keeps every digit, `.5`, `+5` and `09` take their JSON spellings (`0.5`
 separators drop, a YAML integer base resolves (`0644` is `420`, `0x1f` is `31`, `0b1010` is `10`),
 and digits, exponent and trailing zeros otherwise stay as written (`10.0`, `1.10e+3`). A plain
 scalar that YAML resolves to a string only because it is past float64's range is still the number
-it spells, never its text: a decimal literal a `BigVal` holds (its exponent within
+it spells, never its text: a decimal literal a `DecimalLiteral` holds (its exponent within
 `ir.MaxDecimalExp`) is that number, and one past that exponent is a number no `Value` holds, as the
 same literal tagged `!!float` is. A quoted one stays a string. A value no `Value` holds — `.inf` or
 `.nan`, a number past `ir.MaxDecimalExp`, a `!!binary` that is not base64, a scalar whose text its
@@ -2024,7 +2024,7 @@ nearest first, so a use and an alias writing one key are two Unmodeled entries. 
 it; the rule table reports it ([`unknown-keys`](#unknown-keys)), and keeping it reports nothing
 more. Where the position has no docs field, a callback's and a parameter's or header's content
 entry's, the use folds nothing, so the `summary` and `description` each Reference Object writes are
-kept the same way, `no_ir_home`, each reported as an info `openapi/unhomed-construct` at its key,
+kept the same way, `unimplemented`, each reported as an info `openapi/unhomed-construct` at its key,
 and the Unmodeled entry leaves when a docs field arrives. The Media Type Object's own keys keep
 `openapi:content/<mt>/<key>`, which a key of the chain's never shares: a key is read whole, never by
 its prefix.
@@ -2067,7 +2067,7 @@ not the type. One a declaration writes, on a component or any other position tha
 own, is therefore pushed down to each property, parameter or header referencing it that has a field
 for it, as [`ref-use-site`](#ref-use-site) merges them: a `default` with use-site precedence, and
 `readOnly` and `writeOnly` in force where either side sets them, and the declaration keeps its
-own copy verbatim under `no_ir_home`, reported with an info `openapi/degraded-construct` at the
+own copy verbatim under `unimplemented`, reported with an info `openapi/degraded-construct` at the
 keyword. That copy is what a component nothing references would otherwise lose in silence. A
 `default` no `ir.Value` holds is pushed down to no carrier, as [`values`](#values) reports where it
 is written, and its info says so. A
@@ -2182,7 +2182,7 @@ replacement its message tells a caller to use, and no message is reported.
 
 A field both `readOnly` and `writeOnly` — on one schema, across a `$ref` whose site sets one flag
 and referent the other, or on inline `allOf` entries that redeclare it — admits no lifecycle. It
-lowers as declared, to `Visibility{InvisibleInEveryLifecycle: true}`
+lowers as declared, to `Visibility{None: true}`
 ([properties](../ir/properties.md#visibility)), and is reported once, as an
 `openapi/disjoint-visibility` warning at the invisible property or at the schema of the invisible
 header, or for `allOf` where redeclarations empty the set and none of them is invisible on its own:
@@ -2193,7 +2193,7 @@ order of the entries. That report sits at the first written of the declarations 
 first ([`allof-redeclared-property`](#allof-redeclared-property)), and its message names each of
 them by its pointer in that order, so the order of the entries decides neither. It is not a
 conflicting redeclaration ([`allof-redeclared-property`](#allof-redeclared-property)), which chooses
-one declaration over another, nor a degraded construct: `InvisibleInEveryLifecycle` states the
+one declaration over another, nor a degraded construct: `None` states the
 intersection exactly, and the warning says only that no request or response can carry the field. A
 flag set `false` states nothing. A pair written where no `Visibility` can land — an `items` schema,
 a parameter's schema — is kept verbatim and not reported
@@ -2705,7 +2705,7 @@ or `byte` over `string` among them, is kept as at any use, since no `Encoding` i
 format the compiler gives a primitive ([type table](../emitters/contract/type-table.md)) and the
 enum's members are not rooted there. One beside an enum writing a format is kept, as at any use, and
 the content vocabulary beside an enum as its flat twin keeps it on the enum, which has no `Encoding`
-field: under its own key, `no_ir_home`.
+field: under its own key, `unimplemented`.
 
 No tie goes by the order the conjuncts are written in. Of conjuncts lying within as many others, or
 of inline value sets holding the same values, a union goes before the words, which then bound it,
@@ -3176,7 +3176,7 @@ collection bound no type the position admits takes, the types of the schemas it 
 one no type its own entry declares takes, since such an entry
 admits no value it bounds, or one on a node with no `Constraints` for one, the `Union` of a type
 list holding one where a variant whose type takes it does, a value bound but a property count on a
-`Model` or a `MapT`, and a collection bound on any node but a `List` or a `Tuple`, that `Union`
+`Model` or a `Map`, and a collection bound on any node but a `List` or a `Tuple`, that `Union`
 holding one where such a variant does; a collection bound
 `Constraints` cannot state, a count past 64 bits, never folds. A
 `$dynamicRef` beside the `allOf` is a conjunct masking no kind ([`allof-refinement`](#allof-refinement)),
@@ -3218,7 +3218,7 @@ holding one value, so the entry's is one it keeps, held against the other as bel
 
 What an entry writes that no reader consumes is kept as the same keyword beside the `allOf` is: each
 keyword under its own key, `Unmodeled["openapi:<keyword>"]`, its provenance the keyword where the
-entry writes it, with the reason its slot gives. Content vocabulary is kept `no_ir_home`
+entry writes it, with the reason its slot gives. Content vocabulary is kept `unimplemented`
 ([`content-vocabulary`](#content-vocabulary)), and a dialect keyword and a key no dialect defines
 `out_of_scope` ([`dialect-keywords`](#dialect-keywords), [`unknown-keys`](#unknown-keys)), each
 reported at the keyword, the last by an `openapi/unknown-schema-keyword`, as is a `$dynamicRef`
@@ -3237,7 +3237,7 @@ its `type` and its `enum`; beside one leaving null alone, a value set is read, a
 `Enum` reads one; and beside one the position writes itself, a value set no branch says is kept, as
 `{allOf: [{type: string, enum: [a, b]}], oneOf: [{format: uuid}, {format: date}]}` keeps its `enum`.
 A value bound where the
-position's own node carries a number as text is `no_ir_home`, reported at the keyword, as one
+position's own node carries a number as text is `unimplemented`, reported at the keyword, as one
 beside it is ([`string-formats`](#string-formats)). An `unevaluatedProperties` or
 `unevaluatedItems` keeps its entry whole (below), its slot `validation_only` as beside the `allOf`
 ([`validation-only`](#validation-only)). Every other keyword is `degraded_lowering`, and
@@ -3816,7 +3816,7 @@ field admits null only where every declaration folded into it does, and a null a
 judged against that: a `default: null` or a null example is refused where the merged field does not
 admit null, a declaration of the field's own type included. The top type admits null whatever its
 bit says, and one folded under another type says nothing of null. A declaration admitting null
-alone is within one the value admission reader (`ir.ValueAdmissionReader`) says admits null,
+alone is within one the value admission reader (`ir.ValueChecker`) says admits null,
 disjoint from one it says does not, and unrelated where it cannot tell; two value sets sharing no
 member but null intersect at null alone, the closed `Enum` of no member at the fold's key behind a
 nullable reference, which keeps each set a declaration the model holds alone gives verbatim under
@@ -4363,7 +4363,7 @@ by [`required-members`](#required-members), whichever entry declares the propert
 nothing but `required` attaches across the whole composition, not only its own `properties`. An
 entry is read from its local schema, never from its `$ref` target, whose `required` list belongs to
 the target's own model. A name only a `Base` or `Mixin` declares, or one nothing declares, is in
-`Model.Requires`, since a `Model` stores its own properties and no flattened view across `Base` and
+`Model.RequiredProperties`, since a `Model` stores its own properties and no flattened view across `Base` and
 `Mixins` ([models](../ir/models.md#required-members)): the composed model makes an inherited
 property required without declaring it a second time.
 
@@ -4649,7 +4649,7 @@ routes, as one beside a union kept verbatim is settled
 and would have to find every component composing the schema to know that. Two typed homes lose as
 well. A subtype's `Base` naming the variant would compose the schema's object half where its `allOf`
 names the schema, and `Base` names what the source wrote
-([composition entries](../ir/models.md#composition-entries)). And `pass/validate` holds each route
+([composition entries](../ir/models.md#composition-entries)). And `passes.Validate` holds each route
 of a model discriminator to another type to `ir.IsSubtype`, the subtype relation every consumer
 reads: a check stepping from a `Union` base into its object variant would part from that relation,
 and teaching the relation the step would change what it means for every document.
@@ -4704,7 +4704,7 @@ values living.
 
 A null branch writing a key beside `type`, `enum`, `const`, and a `nullable` its dialect or the
 nullable-inference policy reads, such as a `description`, is kept whole under
-`openapi:<combinator>/<index>`, the branch's path from the schema, with the reason `no_ir_home`,
+`openapi:<combinator>/<index>`, the branch's path from the schema, with the reason `unimplemented`,
 or `degraded_lowering` where its `enum` lists members its type excludes ([`null-alone`](#null-alone)),
 since the `null` is typed exactly and only what the branch says of it has no field: on the `Union`
 the branches leave, or, where they collapse, where the position keeps what else the collapse cannot
@@ -4800,7 +4800,7 @@ referent per conjunct, the shape `allOf` writes, and cannot state "conjoined wit
 languages are not the constraint here; TypeScript writes `{a: string} & (X | Y)` directly. Where the
 conjunction *distributes*, [models](../ir/models.md#composition-beside-a-union) gives the
 rule: the rest is composed into each variant, and the result is an ordinary `Union` of composed
-`Model`s (or a map's `MapT`, below), reported as an info `openapi/composition-lowering` at the schema, since nothing is lost
+`Model`s (or a map's `Map`, below), reported as an info `openapi/composition-lowering` at the schema, since nothing is lost
 but the IR's shape no longer mirrors the source's, bar one thing: a `false` in the `allOf` states
 that the composition admits nothing, which every composed variant then holds only as the closed
 model [`allof-false-branch`](#allof-false-branch) gives it, with the entry kept on each. A
@@ -4911,7 +4911,7 @@ takes, beside branches of several kinds and no object goes to them so too: `{pro
 minLength: 1, oneOf: [{$ref: Arr}, {$ref: Str}]}` is the `Union` of `Arr` and a `Scalar` over `Str`
 holding the `minLength`, and the `properties`, applying to no kind the union admits, is kept
 verbatim once with an info, wherever it is written. Such a variant composes nothing, so beside a
-rest that is a map and nothing else it is that map's `MapT` ([containers](../ir/containers.md)), the
+rest that is a map and nothing else it is that map's `Map` ([containers](../ir/containers.md)), the
 kept branch and the bounds it takes on it. A variant holds the bounds written beside the union that
 the kinds it admits take, its branch's within the rest's, and one no variant takes is kept on the
 `Union` ([`constraints`](#constraints)): beside `type: object`, a `minLength` bounds no variant.
@@ -4975,7 +4975,7 @@ other branch names it, keys nothing in the `Mapping` either. The warning naming 
 names each such route, the `defaultMapping`, then each `mapping` key and then each component name,
 each in byte order, so a document whose routes are all the union's own compiles with no error; an
 entry naming a schema the union does not list still routes to it, which
-`pass/validate` reports. Where no branch lives, the discriminator routes no branch, and is settled as
+`passes.Validate` reports. Where no branch lives, the discriminator routes no branch, and is settled as
 below.
 
 A `discriminator` written with the union, where no branch composes the schema (shape 3), routes
@@ -5155,7 +5155,7 @@ union chosen shares a value with the rest: each is named dead, and the position 
 A schema a `discriminator` on an `allOf` ancestor routes to, by a `mapping` key or by its name as a
 component ([`discriminator-value`](#discriminator-value)), is not distributed either: the route names
 what the schema lowers to, which as a `Union` would be no subtype of that ancestor (`ir.IsSubtype`,
-what `pass/validate` holds a route to another type to). It stays the `Model` its composition lowers
+what `passes.Validate` holds a route to another type to). It stays the `Model` its composition lowers
 to, under that ancestor and with the tag that rule gives it, and composes its union by reference, as
 an `allOf` naming a component holding the union does
 ([models](../ir/models.md#a-union-a-composition-names)):
@@ -5205,7 +5205,7 @@ stays typed, as at a position with no name of its own, the whole object (`proper
 `defaultMapping`) is kept verbatim in `Unmodeled["openapi:discriminator"]` on the node keeping the
 union, with one info `openapi/degraded-construct` at the discriminator; a subtype keeps the
 `DiscriminatorValue` its mapping key gives it, since that is still the tag its instances carry, and a
-rest that leaves holding a map and nothing else lowers to that map's `MapT`
+rest that leaves holding a map and nothing else lowers to that map's `Map`
 ([containers](../ir/containers.md)). A union whose branches declare no shape (`validation_only`) is
 held to the same rule. A multi-typed rest leaves no discriminator to settle:
 [`type-arrays`](#type-arrays) keeps it on the `Union` the rest lowers to, beside the kept union. The
@@ -5586,7 +5586,7 @@ routes each variant by the name of its type, unless
 [`discriminator-inference`](#discriminator-inference) reads it off the tags the variants pin.
 
 A model's `Mapping` and `DecodeOnlyRoutes` together hold its whole route table, read once every node is interned by one settlement
-of the run's model discriminators against one index of the document's facts (`irfacts.DocumentFacts`,
+of the run's model discriminators against one index of the document's facts (`irfacts.Index`,
 `compile.Settlement`): each entry that routes to the model itself, which the compiler never makes
 `Abstract`, or to a subtype of it (`ir.Supertypes`, which counts no mixin), then the model's own
 component name, then each subtype it routes by name — every component of the entry document composing
@@ -5598,7 +5598,7 @@ does, leaves it to the subtype pinning it. Its name is then decode-only, unless 
 strings; a subtype pinning none is routed by its name, decode-only where its tag refuses it; and a
 subtype an entry routes has its name decode-only. A name an entry keys is never another type's
 route, so a subtype whose name an entry keys elsewhere and whose pins another type takes has no
-route, which `pass/discriminator-unrouted-variant` notes once, at the nearest model above it holding
+route, which `pass/discriminator-unmapped-variant` notes once, at the nearest model above it holding
 a discriminator, naming the subtype, and as routing only through its subtypes where that
 discriminator routes one below it, as `pass/discriminator-missing-variant` reports at the node
 holding the discriminator. Its `DiscriminatorValue` holds the tag the rule
@@ -5609,7 +5609,7 @@ encoder writes only through that discriminator: a consumer reads a discriminator
 that is neither the model nor a subtype of it is set aside, the others staying typed: the entries
 kept verbatim in one object, `Unmodeled["openapi:discriminator/mapping"]`, spelled as the source's
 `mapping` writes them, the `defaultMapping` in `Unmodeled["openapi:discriminator/defaultMapping"]`,
-both `no_ir_home` and each naming in its `Targets` the type it lowered to, and a route by the name a
+both `unimplemented` and each naming in its `Targets` the type it lowered to, and a route by the name a
 union's branch names left unwritten; each draws one info `openapi/unhomed-construct`, at the entry's
 value, the `defaultMapping` or the branch. A discriminator left with no typed route is kept whole
 instead, as [`union-beside-structure`](#union-beside-structure) keeps one. A discriminator an inline
@@ -5844,7 +5844,7 @@ ask. Two unions and a subtype meet it:
    than its name alone, the `Mapping` maps each string to the variant admitting it, the union's
    `Provenance.Inferred` names `discriminator-inference`, and an info
    `openapi/inferred-discriminator` at the discriminator names the first variants it reads
-   otherwise, with the first strings each admits. `Discriminator.Inferred` stays false: the tag
+   otherwise, with the first strings each admits. `Discriminator.IsInferred` stays false: the tag
    property is declared. Variants sharing a string leave the routes to the document, since a
    `Mapping` routes a tag to one variant. Each name the reading replaces stays a route, in
    `DecodeOnlyRoutes`, unless it is one of the strings mapped to its variant, as OpenAPI still
@@ -5857,7 +5857,7 @@ ask. Two unions and a subtype meet it:
 2. A closed union of two or more variants declaring no discriminator, no variant admitting null,
    gets one where every variant requires a property and pins it to strings no other variant admits:
    the first such property in the first variant's layout order is its `PropertyName`, each string
-   maps to the variant admitting it, and the union is `WireTagged`, `Discriminator.Inferred` set
+   maps to the variant admitting it, and the union is `WireTagged`, `Discriminator.IsInferred` set
    and `Provenance.Inferred` naming `discriminator-inference`. Each variant requiring a value no
    other admits, a payload names its variant as validation finds it, departing from nothing the
    document says, so nothing is reported. An open union may meet a variant carrying any tag
@@ -5973,11 +5973,11 @@ member as written, one the bound refuses among them: `pass` names such a member
 ([enums](../ir/enums.md#bounds)), so `{$ref: T, enum: [a, abcd]}`, where `T` writes
 `{type: string, maxLength: 3}`, holds and draws what `{type: string, maxLength: 3, enum: [a, abcd]}`
 does. Where the bounds refuse every
-member the `Enum` lists, as `ir.ConstraintsAdmit` reads them, no instance satisfies the schema, which
+member the `Enum` lists, as `ir.CheckConstraints` reads them, no instance satisfies the schema, which
 is reported once, as for value sets sharing no member, by an `openapi/unsatisfiable-schema` warning
 at the position, and `pass` names none of them: `{type: string, enum: [abcd, abcde], maxLength: 3}`.
-Bounds admitting no value of the members' kind at all (`ir.ConstraintsAdmitNoValue`), as a
-`minLength` past the `maxLength`, are the cause, which `pass/bounds-admit-no-value` reports alone,
+Bounds admitting no value of the members' kind at all (`ir.CheckConstraintsNoValue`), as a
+`minLength` past the `maxLength`, are the cause, which `pass/unsatisfiable-bounds` reports alone,
 so the warning is not drawn ([constraints](../ir/constraints.md#constraints)). A `pattern` outside
 the subset ir reads ([patterns](../ir/values.md#patterns)) refuses no member. An enumeration an
 `Enum` cannot hold — a list or object
@@ -6072,9 +6072,9 @@ lowered first.
 
 ### `additional-properties`
 
-`additionalProperties: false` lowers to `Model.Additional` closed, and `additionalProperties: true`
+`additionalProperties: false` lowers to `Model.AdditionalPropertiesMode` closed, and `additionalProperties: true`
 or a schema to `Model.AdditionalProperties`, whose `Value` types every key no property names. An
-object whose one member fact is that catch-all lowers to a `MapT` instead
+object whose one member fact is that catch-all lowers to a `Map` instead
 ([containers](../ir/containers.md)). `unevaluatedProperties: false` lowers to `Additional` closed
 after composition where no `additionalProperties` is written beside it and every evaluator it
 reaches is one the IR types ([`validation-only`](#validation-only)), and an `unevaluatedProperties`
@@ -6085,7 +6085,7 @@ any value evaluates every property that `properties` and `patternProperties` lea
 the object's openness is `additionalProperties`' alone, closed for `false` and a catch-all for
 anything else, and the keyword that says nothing is kept verbatim with it
 ([`validation-only`](#validation-only));
-`{type: object, additionalProperties: {…}, unevaluatedProperties: false}` is a `MapT`.
+`{type: object, additionalProperties: {…}, unevaluatedProperties: false}` is a `Map`.
 
 A closure or a typed catch-all over a `Model` holding members its own schema object does not
 declare, a `$ref` target's, an entry's or a branch's, still types the model, the closed subtype its
@@ -6100,12 +6100,12 @@ position's own types the model and an entry's is kept under its entry key, with 
 `$ref` entry brings, closed by its own closure, that declares no member another conjunct requires
 leaves the position no instance, which one warning at the position says.
 `minProperties` and `maxProperties` lower to the `Model`'s `Constraints`, which bound the property
-set's cardinality as against `Additional`'s openness, or to a `MapT`'s, which bound its entry count,
+set's cardinality as against `Additional`'s openness, or to a `Map`'s, which bound its entry count,
 and to the node alone: a property, a parameter or a header naming the node holds neither
 ([`constraints`](#constraints)). Each model states its own, and an instance satisfies the counts of
 every model it composes, which a reader intersects ([the
 flattening](../ir/models.md#the-flattening)); a cycle of models composing one another whose
-intersected counts admit no object is `pass.Validate`'s to report, once
+intersected counts admit no object is `passes.Validate`'s to report, once
 ([constraints](../ir/constraints.md#constraints)). Written with no `type` beside a union whose
 branches each declare an object, either is part of the rest the union distributes into
 ([`union-beside-structure`](#union-beside-structure)): each variant is a model over its branch
@@ -6113,7 +6113,7 @@ holding the closure or the catch-all, as beside `type: object`.
 
 `true` writes a catch-all; an absent keyword does not. In JSON Schema, `additionalProperties: true`
 is the empty schema, so it types the catch-all as the top type exactly as `{}` does: alone it is a
-`MapT` of the top type, and beside properties an `AdditionalProperties` of the top type. An absent
+`Map` of the top type, and beside properties an `AdditionalProperties` of the top type. An absent
 `additionalProperties` states nothing, so `{type: object}` stays a `Model` with no properties and
 `Additional` unspecified; whether such an object is a free-form map is a target's policy, not a fact
 the source declared. Beside `patternProperties` the catch-all's `Value` types a key no pattern
@@ -6123,7 +6123,7 @@ no such key, so the catch-all holds the patterns and no `Value` beside `Addition
 a live `unevaluatedProperties: false`, with no `additionalProperties`, such a key is admitted only
 where composition evaluates it, and the source writes no schema for it, so the catch-all holds the
 patterns and no `Value` beside `Additional` closed after composition. That object stays a
-`Model`, since a `MapT` has no field for a pattern-scoped value.
+`Model`, since a `Map` has no field for a pattern-scoped value.
 
 `additionalProperties` reads the `properties` and `patternProperties` of the schema object writing
 it, and no other's (JSON Schema 2020-12 §10.3.2.3), so a composing `Model` takes its openness and
@@ -6192,18 +6192,18 @@ validation logic; beside one writing patterns alone it closes the model after co
 
 Each name a `required` list writes lands on the object it is written for: as `Property.Required`
 ([properties](../ir/properties.md)) on the `Model`'s own property of that wire name, which is
-never cleared once set, or else in `Model.Requires`
+never cleared once set, or else in `Model.RequiredProperties`
 ([models](../ir/models.md#required-members)), once, in the order the lists name it, an
-`allOf`'s entries before the schema's own. A name in `Requires` is one a `Base` or `Mixin`
+`allOf`'s entries before the schema's own. A name in `RequiredProperties` is one a `Base` or `Mixin`
 declares, which the object makes required (`allOf: [{$ref: User}, {required: [id]}]`), or one only
 its catch-all governs, which JSON Schema requires whether or not a schema declares it. The rule is
 one for every way an object lowers — a plain object, an `allOf`
 ([`allof-required`](#allof-required)), the object variant of a multi-typed schema, a distributed
 union's variant — and reports nothing, since nothing is lost. An object writing a catch-all beside a
-name its properties do not declare is a `Model`, not a `MapT`, since a map requires no key, and
+name its properties do not declare is a `Model`, not a `Map`, since a map requires no key, and
 stays one when a discriminator moves off it. A `required` beside a `$ref` lands as it does beside an
 `allOf` of the `$ref` ([`ref-use-site`](#ref-use-site)): `{$ref: User, required: [id]}` is a
-`Model` over `User` whose `Requires` names `id`, at a property as at a component.
+`Model` over `User` whose `RequiredProperties` names `id`, at a property as at a component.
 
 - Cases: `allof-required-only`, `required-members`
 - Tests: `schema.TestModel_PlainRequiredUndeclaredPropertyLandsInRequires`,
@@ -6316,7 +6316,7 @@ saying what a document of its version writes instead, and the lowering reads `it
 and the `additionalItems` written beside a list of `items` ([`tuples`](#tuples)), each
 constrain an instance whether or not a `type` is written beside them, and each has exactly one IR
 home: a `Model`'s property set, openness and pattern bindings, or a `List`'s element and a `Tuple`'s
-positions and rest. A `MapT` homes an object's catch-all and the empty `properties`,
+positions and rest. A `Map` homes an object's catch-all and the empty `properties`,
 `patternProperties` and `required` lists that left it a map
 ([containers](../ir/containers.md)), and a `required` naming a key keeps it a `Model`
 ([`required-members`](#required-members)). A position whose lowering produced none of these — an
@@ -6504,7 +6504,7 @@ registry of formats beyond these, and the table leaves out `time`, RFC 3339's `f
 it carries an offset and the `time` primitive holds none
 ([primitives](../ir/primitives.md#offsets)). A `contentEncoding` beside a format names the encoding
 instead; where the format names another encoding, or reads a value from the text, it is kept
-verbatim under `openapi:format` (`no_ir_home`) with an info `openapi/unhomed-construct` at it. A
+verbatim under `openapi:format` (`unimplemented`) with an info `openapi/unhomed-construct` at it. A
 format reading a value from the text, an instant's, a date's, a time's, a duration's, `uuid`'s,
 `uri`'s, `http-date`'s, a string `unixtime`'s or a number's written as its text, so kept selects no
 base: the string is then that encoding's text, whose content once decoded is binary data (JSON Schema
@@ -6524,7 +6524,7 @@ root, is `string`, or a `Union` whose string variants are such text or `Literal`
 is `string` ([`constraints`](#constraints)). Beside a string whose value is of another kind, every
 other pairing above (an instant, a date, a time, a duration, a `uuid`, a `url`, `byte`'s or
 `base64url`'s bytes, `http-date`'s or a string `unixtime`'s instant) and a number written as its
-text, it is kept verbatim under `openapi:<keyword>` (`no_ir_home`) with an info
+text, it is kept verbatim under `openapi:<keyword>` (`unimplemented`) with an info
 `openapi/unhomed-construct` at it, on the node or carrier that wrote it: the `Scalar` hoisted for
 the format, the alias over a reference to one, decided from the referent's schema, or a property,
 parameter or header over a shared primitive, which keeps it in its own `Unmodeled` with no node
@@ -6581,7 +6581,7 @@ table pairs with `string`, `byte` and `http-date` among them, is the `string` va
   `typeformat.TestFormatTable_EveryStringRowLowersToItsPrimitive`,
   `typeformat.TestEncodedTable_IsApartFromTheFormatTable`
 - Status: A length or `pattern` bound on a value written as text, and a numeric bound on a number
-  written as text, stay kept verbatim under `no_ir_home` until the IR gains a typed home for
+  written as text, stay kept verbatim under `unimplemented` until the IR gains a typed home for
   wire-text bounds (#2330).
 
 ### `numeric-formats`
@@ -6598,11 +6598,11 @@ is written on in `WireType`, which tells whole seconds from a fraction and from 
 [`string-formats`](#string-formats) lowers `byte`. A pairing the table does not name lowers to a
 hoisted `Scalar` over the type's primitive that keeps the format as `Encoding.Name`. A
 `contentEncoding` beside a `string`'s `unixtime` takes that field, and the format is kept verbatim
-under `openapi:format` (`no_ir_home`) with an info `openapi/degraded-construct` at it; beside a
+under `openapi:format` (`unimplemented`) with an info `openapi/degraded-construct` at it; beside a
 number's format it applies to strings alone and takes nothing from it
 ([`content-vocabulary`](#content-vocabulary)). A numeric bound beside `unixtime` on a `number` or an
 `integer` bounds the seconds the instant is written as, not the instant the `Scalar`'s
-`Constraints` speak of, so it is kept verbatim under `openapi:<keyword>` (`no_ir_home`) with an
+`Constraints` speak of, so it is kept verbatim under `openapi:<keyword>` (`unimplemented`) with an
 info `openapi/unhomed-construct` at it, on the node or carrier that wrote it, as
 [`string-formats`](#string-formats) keeps a length beside an instant written as text: on the
 `Scalar` the format hoists, on an alias over a reference to one, decided from the referent's
@@ -6873,7 +6873,7 @@ admits `array`, and `minProperties` and `maxProperties` where it admits `object`
 ([constraints](../ir/constraints.md#constraints)): beside a string whose value is of another kind,
 written as its text, a length and a `pattern`, beside a number written as text a numeric bound too,
 and beside a number whose value is of another kind, an instant's seconds, a numeric bound, reach no
-`Constraints`, each kept verbatim under `openapi:<keyword>` (`no_ir_home`) with an info
+`Constraints`, each kept verbatim under `openapi:<keyword>` (`unimplemented`) with an info
 `openapi/unhomed-construct` on the node or carrier that wrote it ([`string-formats`](#string-formats),
 [`numeric-formats`](#numeric-formats)). What the value is, is the settled node's, whichever
 conjunct, `$ref` target or union branch writes the `type`, the `format` or the `contentEncoding` it
@@ -6895,7 +6895,7 @@ and the members a union of value sets beside the rest admits, read the bounds of
 `$ref` among the position's conjuncts lands on, and on along its chain of `$ref`s and the inline
 entries of its `allOf`, as an inline entry's are read, so they intersect as the same bounds written
 flat across `allOf` entries do. Of a kind the root holds, they reach its `Constraints`; one of text
-of another kind is kept verbatim on it under `openapi:<keyword>` (`no_ir_home`), with one info
+of another kind is kept verbatim on it under `openapi:<keyword>` (`unimplemented`), with one info
 `openapi/unhomed-construct` at the position, where one schema alone writes it and the position's own
 schema and inline entries do not, and otherwise stays with the `$ref`, as one two entries write
 keeps each entry whole. What the reading of such a schema reports is its own node's. The walk reads
@@ -6922,9 +6922,9 @@ on the node it owns, on an alias hoisted where it lowered to a shared node or a 
 carrier of a reference. A type array's variants each take their own type's, where the position
 admits it ([`type-arrays`](#type-arrays)). Each named schema is read in its own document, an inline
 one at its own pointer, so a dynamic reference names what it does where that schema is lowered. A
-bound is read off the raw node, never the parser's `float64`, so its `BigVal` keeps every digit the
+bound is read off the raw node, never the parser's `float64`, so its `DecimalLiteral` keeps every digit the
 literal wrote ([`values`](#values)), a quoted one as the decimal it spells; one that is no decimal
-literal a `BigVal` holds is dropped with an `openapi/invalid-numeric-literal` error at the keyword.
+literal a `DecimalLiteral` holds is dropped with an `openapi/invalid-numeric-literal` error at the keyword.
 Exclusive bounds follow the schema's dialect ([`dialect-keywords`](#dialect-keywords)). In 3.0's,
 and in JSON Schema draft 4's, the boolean modifies the bound beside it: `true` moves that bound to
 `ExclusiveMin` or `ExclusiveMax` and clears `Min` or `Max`, so a 3.0 document and its 3.1
@@ -6947,7 +6947,7 @@ home](../ir/annotations.md#one-structural-home-per-declaration)). A property, a 
 header whose position owns its node holds none of its bounds, which a `$ref` naming that position
 reads on the node alone; one naming a position that owns none, a shared primitive's, reads a
 `Scalar` hoisted there holding them, while the carrier keeps its own. The node's kind decides what
-it holds, whatever the position admits: a `Model` or a `MapT` the property counts alone, as its
+it holds, whatever the position admits: a `Model` or a `Map` the property counts alone, as its
 instances are objects, a `List` or a `Tuple` the collection bounds, and a `Union` those its variants
 take, or its variants where the position builds them, a type list's ([`type-arrays`](#type-arrays))
 or a distributed union's, each those of the kinds it admits, its branch's within the rest's
@@ -6967,7 +6967,7 @@ there is kept under its own key, reported at the entry
 with no upper limit, and its field holds one up to 2^63−1: one past that, at any node, carrier or
 `allOf` entry, reaches no field and is kept verbatim under `openapi:<keyword>` (`degraded_lowering`)
 with an info `openapi/degraded-construct` saying so where it is written, and on an entry it parts no
-other ([`allof-inline-residue`](#allof-inline-residue)), but for one past what a `BigVal` holds,
+other ([`allof-inline-residue`](#allof-inline-residue)), but for one past what a `DecimalLiteral` holds,
 which reaches the IR in no form ([`verbatim-preservation`](#verbatim-preservation)). Where several
 conjuncts of one position, its schema and the entries folding into it, give one such keyword, the one
 binding the others is chosen, the smallest maximum or the largest minimum, compared exactly however
@@ -7337,7 +7337,7 @@ vocabulary applies to (JSON Schema Validation 2020-12 §8.2), or a type array's 
 at its own source pointer and referenced by ID — rather than riding along as a payload a consumer
 would have to re-parse. Where the position lowers to a shape with no `Encoding` field, or to one
 whose type is no `string`, such as a number's `Scalar` hoisted for its format, all three stay
-verbatim under `no_ir_home`, each under `openapi:<keyword>` and each reported as an info
+verbatim under `unimplemented`, each under `openapi:<keyword>` and each reported as an info
 `openapi/degraded-construct` at it ([boundaries](../ir/boundaries.md#validation-only-constructs)).
 A `contentEncoding` on a string writing no format names what the string already is, the encoded
 text, so its `Encoding` names no `WireType` ([encodings](../ir/constraints.md#encodings)). The
@@ -7879,7 +7879,7 @@ operation keeps it; the rule table
 no operation has none to merge its parameters into, so it keeps each entry as written, a `$ref`
 included, where it keeps what else it writes ([`path-item-servers`](#path-item-servers)), under
 `openapi:pathItem/<item pointer>/parameters/<name>/<in>`, the path its ID would be derived from, a
-repeat's ending in its occurrence number (`no_ir_home`).
+repeat's ending in its occurrence number (`unimplemented`).
 
 Each parameter list and servers list is checked once, where it is written, in whichever document:
 the source's, and those of each path item and its operations a `$ref` reaches, raw YAML of the
@@ -7932,7 +7932,7 @@ header's own in `Examples`, and the rest goes verbatim under `openapi:content/<k
 key escaped as a pointer segment — its `x-*` extensions under `vendor_extension`; an undeclared key
 under `out_of_scope`, with the `openapi/unknown-object-key` warning [`unknown-keys`](#unknown-keys)
 gives it; and its `description` and the fields only a body Content models, `itemSchema`,
-`itemEncoding`, `prefixEncoding` and `encoding`, under `no_ir_home`, each with an info
+`itemEncoding`, `prefixEncoding` and `encoding`, under `unimplemented`, each with an info
 `openapi/degraded-construct` at it. A `content` map with no entry chooses nothing: a `schema` beside
 it applies, and the empty map is kept under `degraded_lowering` with an `openapi/degraded-construct`
 warning. The converse, `schema` beside a non-empty `content`, is
@@ -8062,7 +8062,7 @@ broken, once, where the parameter is written, whether anything lowers it or not.
 ### `parameter-schema-keywords`
 
 A parameter schema's `xml`, and its `readOnly` and `writeOnly`, are kept verbatim in the parameter's
-`Unmodeled` (`no_ir_home`), reported as an info `openapi/degraded-construct` at the keyword, since
+`Unmodeled` (`unimplemented`), reported as an info `openapi/degraded-construct` at the keyword, since
 `ir.Parameter` has no field for either. Everything a parameter's or a header's schema writes that the
 carrier keeps is keyed beneath the schema's scope, `openapi:schema/<key>`, or
 `openapi:content/<mt>/schema/<key>` for the schema of a chosen content entry, and the object's own
@@ -8237,7 +8237,7 @@ A media type's, parameter's or header's `example` lowers to an `Example` holding
 each entry of its `examples` map in order, each an `Example` named by its key: `summary` and
 `description` as written, `value`, or 3.2's `dataValue`, as `Value` ([`values`](#values)), and
 `externalValue` as `ExternalURL`. 3.2's `serializedValue`, which `ir.Example` has no field for, is
-kept verbatim in the example's `Unmodeled` under `openapi:serializedValue` (`no_ir_home`), reported
+kept verbatim in the example's `Unmodeled` under `openapi:serializedValue` (`unimplemented`), reported
 as an info `openapi/degraded-construct` at it. An entry keyed by the empty string lowers unnamed,
 as `Example.Name` reads `""` as no name, so the key is kept on the example's own `Unmodeled` under
 `openapi:examples/key`, the value `""` (`degraded_lowering`), located at the entry, and reported there
@@ -8263,11 +8263,11 @@ describes is none either. Each item of a multipart body an `itemSchema` describe
 a body gets an `ItemEncoding` where it writes no `itemEncoding`, and one naming no content type
 takes the default of its item, as a part's entry does. An `itemEncoding` under a media type that is
 not multipart, where OpenAPI gives it no effect and load warns of it ([`validation`](#validation)),
-is kept whole under the content's `Unmodeled` at `openapi:itemEncoding` (`no_ir_home`), lowering
+is kept whole under the content's `Unmodeled` at `openapi:itemEncoding` (`unimplemented`), lowering
 nothing, and reported there as an info `openapi/degraded-construct`. Beside a positional
 `prefixEncoding`, a single every-item encoding cannot state ordinals, so `itemEncoding` and
 `prefixEncoding` are both kept verbatim in the content's `Unmodeled`, under `openapi:itemEncoding`
-and `openapi:prefixEncoding` (`no_ir_home`), reported as one info `openapi/degraded-construct` at
+and `openapi:prefixEncoding` (`unimplemented`), reported as one info `openapi/degraded-construct` at
 the content, while `itemSchema` still lowers to `Content.Item`. On a media type whose body is one
 document, JSON's or XML's by name or `+json` or `+xml` suffix, and which the streaming policy
 ([`streaming-media`](#streaming-media)) does not name, `itemSchema` has no sequence to describe: it
@@ -8387,7 +8387,7 @@ entry the walk decides names no property, every entry of a file body, which has 
 entry under a media type that is neither multipart nor form has none where it is written and no node
 is coming for it, so it is kept under `out_of_scope`
 ([boundaries](../ir/boundaries.md#deliberate-exclusions)); an entry the walk cannot decide, as a
-catch-all may take its key, and one of the second kind below, under `no_ir_home`:
+catch-all may take its key, and one of the second kind below, under `unimplemented`:
 
 1. A key naming no part the walk reads: no property, a map's or a catch-all's entry, a part past a
    bound, or any entry of a body declaring no property, such as one with no schema, one whose schema
@@ -8426,7 +8426,7 @@ What OpenAPI does say of the parts a catch-all admits, their structural flags an
 type, lowers to `Content.CatchAllEncoding` ([payloads](../ir/payloads.md#a-catch-alls-parts)), keyed
 by the type holding the catch-all: the body's type where it is a map, and otherwise each model the
 flattening of the body's type reads that holds a catch-all, a union body's variants each read so, as
-`ir.CatchAllHolders` lists them and `pass.Validate` holds them. `Value` is the encoding of a part no
+`ir.CatchAllHolders` lists them and `passes.Validate` holds them. `Value` is the encoding of a part no
 pattern matches, `additionalProperties`' or `unevaluatedProperties`', and `Patterns` one per
 `patternProperties` entry, each read as a declared part with no encoding entry is:
 `RepeatsPerArrayItem` and `HasFilename` off the value's type, and its default content type below,
@@ -8454,7 +8454,7 @@ parameter's default (3.0.4: "If any of `style`, `explode`, or `allowReserved` ar
 explicit values, then they are to be treated as if they were present with their default values"),
 `Explode` as written, nil reading as the style's default, and `AllowReserved` as written. A field
 written where it takes no effect is typed nowhere: it is kept verbatim under the content's
-`Unmodeled` at `openapi:encoding/<key>/<field>` (`no_ir_home`) and reported there as an
+`Unmodeled` at `openapi:encoding/<key>/<field>` (`unimplemented`) and reported there as an
 `openapi/validation` warning of the class `validation-no-effect`, and its part reads as one whose
 entry does not write it. A part whose entry writes no `contentType`, or that has no entry, takes the
 default OpenAPI gives it in `ContentTypes`, unless its entry arranges its value. An entry writing an
@@ -8771,7 +8771,7 @@ is not also kept on the document ([`unreferenced-components`](#unreferenced-comp
    keys stay on it.
 
 A link that does not lower whole is kept verbatim on its response under `openapi:links/<name>`
-(`no_ir_home`), as it resolved, with a finding at its entry in the links map:
+(`unimplemented`), as it resolved, with a finding at its entry in the links map:
 
 1. An `openapi/invalid-link` warning when it names its operation both ways or neither, or by an
    `operationRef` that is no JSON pointer, or its target, a parameter it names or a value it reads
@@ -9150,7 +9150,7 @@ how operations are arranged rather than filling a fact a node holds.
    an extension the document writes, marked `extension-promotion` on the node keeping the
    extension; or inferred from a convention, marked on the node holding it by a name for the fact
    in the form `<fact>-inference`, as `secret-inference` is. A flag a fact carries of its own, as
-   `Pagination.Inferred` and `Discriminator.Inferred` are, says only that no keyword declared it,
+   `Pagination.IsInferred` and `Discriminator.IsInferred` are, says only that no keyword declared it,
    and the list says which of the other two classes filled it. A name is no such fact: the
    title-names policy marks no hint it gives, since a `Hint` with no `Source` is a suggestion
    already ([`naming`](#naming)), so its text option, `title-names`, spells the policy's name.
@@ -9706,7 +9706,7 @@ different members, or none or several of, is left unset, and the walk is left as
    no page triggers nothing and draws no finding; beside an input that continues the walk, a `Link`
    header changes nothing.
 
-What the policy fills is marked as [`policies`](#policies) marks an inference: `Pagination.Inferred`
+What the policy fills is marked as [`policies`](#policies) marks an inference: `Pagination.IsInferred`
 is set, and the operation's `Provenance.Inferred` names `pagination-inference`. An operation whose
 query parameters name where a walk continues and that the policy cannot settle gets no `Pagination`,
 never a guess, reported as an info `openapi/undecided-pagination` at the operation's declaration

@@ -19,7 +19,7 @@ import (
 	"github.com/dexpace/morphic/engine"
 	"github.com/dexpace/morphic/internal/testspec"
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 // lowering is an idempotent transform: it lowercases the document's name, so
@@ -173,19 +173,19 @@ func unencodable(own *ir.Document) *ir.Document {
 func TestCheck_IdempotenceOutcome(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		passes []pass.Pass
+		passes []passes.Pass
 		want   Outcome
 		detail []string
 	}{
 		{"the default passes", engine.Passes(), OutcomeOK, nil},
-		{"an idempotent transform", []pass.Pass{lowering{}}, OutcomeOK, nil},
-		{"an idempotent transform reporting only over its own output", []pass.Pass{noting{}}, OutcomeOK, nil},
-		{"transforms in an order that settles", []pass.Pass{flagging{}, dropping{}}, OutcomeOK, nil},
-		{"a transform changing its own output", []pass.Pass{lowering{}, marking{}}, OutcomeNonIdempotent,
+		{"an idempotent transform", []passes.Pass{lowering{}}, OutcomeOK, nil},
+		{"an idempotent transform reporting only over its own output", []passes.Pass{noting{}}, OutcomeOK, nil},
+		{"transforms in an order that settles", []passes.Pass{flagging{}, dropping{}}, OutcomeOK, nil},
+		{"a transform changing its own output", []passes.Pass{lowering{}, marking{}}, OutcomeNonIdempotent,
 			[]string{`pass "marking" changes its own output`, `"name": "tiny!"`, `"name": "tiny!!"`}},
-		{"a transform turning on the findings it is handed", []pass.Pass{tallying{}}, OutcomeNonIdempotent,
+		{"a transform turning on the findings it is handed", []passes.Pass{tallying{}}, OutcomeNonIdempotent,
 			[]string{`pass "tallying" changes its own output`, `"version": "0"`, `"version": "1"`}},
-		{"a transform acting on what a later one returns", []pass.Pass{dropping{}, flagging{}}, OutcomeNonIdempotent,
+		{"a transform acting on what a later one returns", []passes.Pass{dropping{}, flagging{}}, OutcomeNonIdempotent,
 			[]string{`pass "dropping" changes the run's result (-run +rerun)`, `"name": "Tiny"`, `"name": "dropped"`}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -238,19 +238,19 @@ func TestIdempotent_Faults(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name   string
-		passes []pass.Pass
+		passes []passes.Pass
 		want   string
 	}{
-		{"a nil pass", []pass.Pass{nil}, "harness: engine: pass 0 is nil"},
-		{"no document on the first run", []pass.Pass{faulting{first: noDocument}},
+		{"a nil pass", []passes.Pass{nil}, "harness: engine: pass 0 is nil"},
+		{"no document on the first run", []passes.Pass{faulting{first: noDocument}},
 			`pass "faulting": engine: run pass "faulting": returned no document`},
-		{"no document over its own output", []pass.Pass{faulting{rerun: noDocument}},
+		{"no document over its own output", []passes.Pass{faulting{rerun: noDocument}},
 			`pass "faulting" over its own output: engine: run pass "faulting": returned no document`},
-		{"an output that does not encode", []pass.Pass{faulting{first: unencodable}},
+		{"an output that does not encode", []passes.Pass{faulting{first: unencodable}},
 			`pass "faulting": engine: verify pass "faulting": the document breaks 2 invariants: ir/invalid-raw-value at "document.Unmodeled[openapi:x]"; engine/unencodable at "document"`},
-		{"a rerun output that does not encode", []pass.Pass{faulting{rerun: unencodable}},
+		{"a rerun output that does not encode", []passes.Pass{faulting{rerun: unencodable}},
 			`pass "faulting" over its own output: engine: verify pass "faulting": the document breaks 2 invariants: ir/invalid-raw-value at "document.Unmodeled[openapi:x]"; engine/unencodable at "document"`},
-		{"a rerun writing into the document it is handed", []pass.Pass{faulting{rerun: stampsItsInput}},
+		{"a rerun writing into the document it is handed", []passes.Pass{faulting{rerun: stampsItsInput}},
 			`pass "faulting" over its own output: engine: run pass "faulting": changed the document it was handed`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -285,11 +285,11 @@ func TestCheck_APassesPanicIsAPanicOutcome(t *testing.T) {
 	explode := func(*ir.Document) *ir.Document { panic("pass exploded") }
 	for _, tc := range []struct {
 		name   string
-		passes []pass.Pass
+		passes []passes.Pass
 	}{
-		{"on its first run", []pass.Pass{faulting{first: explode}}},
-		{"over its own output", []pass.Pass{faulting{rerun: explode}}},
-		{"over the run's result", []pass.Pass{dropping{fault: explode}, flagging{}}},
+		{"on its first run", []passes.Pass{faulting{first: explode}}},
+		{"over its own output", []passes.Pass{faulting{rerun: explode}}},
+		{"over the run's result", []passes.Pass{dropping{fault: explode}, flagging{}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			withPasses(t, tc.passes...)
@@ -347,7 +347,7 @@ func TestIdempotent_ACompileWithoutThePassesThatFails(t *testing.T) {
 		{"no document", nil, nil, "compile without the passes produced no document"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			swapCompile(t, func(context.Context, string, []byte, []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+			swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 				return tc.doc, nil, tc.err
 			})
 
@@ -367,7 +367,7 @@ func TestIdempotent_ACompileWithoutThePassesThatFails(t *testing.T) {
 func TestIdempotent_PassesSeeWhatTheOnesBeforeThemReturned(t *testing.T) {
 	var seen []string
 	withPasses(t, lowering{}, reporting{}, recording{seen: &seen})
-	result, _, err := compile(context.Background(), "spec.yaml", []byte(testspec.Tiny), passes())
+	result, _, err := compile(context.Background(), "spec.yaml", []byte(testspec.Tiny), defaultPasses())
 	require.NoError(t, err)
 	seen = nil
 

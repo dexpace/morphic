@@ -136,5 +136,5 @@ func draftLink(serviceContext service.Ctx, link *soa.Link, ptr jsontext.Pointer,
 // verbatim form is reported.
 func (d *linkDraft) keep(unmodeled *ir.Unmodeled) (bool, []ir.Diagnostic) {
 	return annotation.KeepNodeInto(unmodeled, "openapi:"+ids.Scope("links", d.name),
-		d.node, ir.ReasonNoIRHome, d.c.Place().At(d.ptr))
+		d.node, ir.ReasonUnimplemented, d.c.Place().At(d.ptr))
 }

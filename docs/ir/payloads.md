@@ -14,7 +14,7 @@ type Payload struct {
                                   // unstated body as optional, so folding that onto nil would make
                                   // "the format says nothing" read as "the document says no".
                                   // Response and message payloads leave it nil — only a request
-                                  // body can be omitted — and pass/validate reports one set
+                                  // body can be omitted — and passes.Validate reports one set
                                   // anywhere else (ir/payload-required-outside-request)
     Docs     Docs                 // the body's own documentation, as against any one media
                                   // type's: an OpenAPI Request Body Object's description, a
@@ -99,7 +99,7 @@ type PartEncoding struct {
 
 type CatchAllParts struct {
     Value    *PartEncoding           // a part no pattern matches; nil = none stated
-    Patterns map[string]PartEncoding // a part a pattern matches, keyed by PatternProperties.Pattern
+    Patterns map[string]PartEncoding // a part a pattern matches, keyed by PatternProperty.Pattern
 }                                    // at least one is set (ir/catch-all-encoding-empty)
 
 type FileInfo struct {
@@ -130,12 +130,12 @@ type ContentStream struct {
 
 A form or multipart body whose type admits members it names no property for, a map or a model
 holding `AdditionalProperties`, sends each such member as a part, and `Content.CatchAllEncoding`
-says how those parts travel. It is keyed by the `TypeID` of the type holding the catch-all, a `MapT`
+says how those parts travel. It is keyed by the `TypeID` of the type holding the catch-all, a `Map`
 or a `Model`, since a catch-all is not flattened and a consumer reads the model's own ([the
 flattening](./models.md#the-flattening)). The holders a key may name are the body's shapes: the
 content's type and, through its unions, each variant, as `Encoding` keys each variant's parts, read
 each by `ir.CatchAllHolders`: a map itself, or each model its flattening reads that holds
-`AdditionalProperties`. `Value` is the encoding of a part no pattern matches, `MapT.Value`'s or
+`AdditionalProperties`. `Value` is the encoding of a part no pattern matches, `Map.Value`'s or
 `AdditionalProperties.Value`'s, and `Patterns` a part's a pattern matches, keyed by the pattern's
 text, which its holder lists once. An entry states one of them (`ir/catch-all-encoding-empty`), and
 a key naming no holder among the body's shapes, a `Value` for a holder with none, or a pattern its

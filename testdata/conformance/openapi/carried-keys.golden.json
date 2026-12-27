@@ -194,7 +194,7 @@
                       "clientOptional": false,
                       "defaultAdded": false,
                       "visibility": {
-                        "invisibleInEveryLifecycle": false
+                        "none": false
                       },
                       "encoding": {
                         "mediaType": "text/plain"
@@ -400,7 +400,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }

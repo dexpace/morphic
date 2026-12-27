@@ -78,7 +78,7 @@ func TestAllOf_ListAndObjectValueSetsSharingNoMemberAreTheBottom(t *testing.T) {
 			model, ok := typeByName(doc, "S").(*ir.Model)
 			require.True(t, ok, "the bottom: got %T", typeByName(doc, "S"))
 			assert.Empty(t, model.Properties)
-			assert.Equal(t, ir.AdditionalClosed, model.Additional)
+			assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode)
 			assert.Equal(t, strings.Count(schema, "enum:")+strings.Count(schema, "const:"),
 				keptNaming(model.Unmodeled, "enum")+keptNaming(model.Unmodeled, "const"), "every set is kept: %v", model.Unmodeled)
 			assert.Len(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/S"), 1, "%+v", diags)
@@ -115,7 +115,7 @@ func TestAllOf_MixedValueSetsSharingNoMemberAreTheBottom(t *testing.T) {
 			model, ok := typeByName(doc, "S").(*ir.Model)
 			require.True(t, ok, "the bottom: got %T", typeByName(doc, "S"))
 			assert.Empty(t, model.Properties)
-			assert.Equal(t, ir.AdditionalClosed, model.Additional)
+			assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode)
 			for _, set := range testCase.sets {
 				n := 0
 				for _, entry := range model.Unmodeled {

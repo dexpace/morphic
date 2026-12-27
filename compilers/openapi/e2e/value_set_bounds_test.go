@@ -27,7 +27,7 @@ func TestValueAdmission_AValueSetsTextBoundJudgesItsTextMembers(t *testing.T) {
 	_, diags := compiledAndValidated(t, spec)
 	var refused []string
 	for _, diagnostic := range diags {
-		if diagnostic.Code == "pass/default-outside-type" {
+		if diagnostic.Code == "pass/invalid-default-value" {
 			refused = append(refused, strings.TrimPrefix(diagnostic.Provenance.Node, "property/openapi/components/schemas/H/properties/"))
 		}
 	}

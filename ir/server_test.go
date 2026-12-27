@@ -22,11 +22,11 @@ import (
 // Server round-trips.
 func TestServer_JSONContract(t *testing.T) {
 	t.Parallel()
-	assertJSONContract(t, ir.Server{}, `{"name":{},"description":{},"provenance":{"source":0}}`, ir.Server{
+	assertJSONContract(t, ir.Server{}, `{"name":{},"docs":{},"provenance":{"source":0}}`, ir.Server{
 		ID:          "server/openapi/servers/0",
 		Name:        ir.Naming{Source: "production", Canonical: "production"},
 		URLTemplate: "https://{region}.example.com/v1",
-		Description: populatedDocs(),
+		Docs:        populatedDocs(),
 		Variables: []ir.ServerVariable{
 			{Name: "region", Default: new("us-east-1"), Enum: []string{"us-east-1", "eu-west-1"}, Docs: populatedDocs()},
 			{Name: "stage", Default: new("prod")},

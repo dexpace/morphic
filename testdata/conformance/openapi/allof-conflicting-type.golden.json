@@ -89,7 +89,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "default": {
             "kind": "number",
@@ -175,7 +175,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -234,7 +234,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -294,7 +294,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -392,7 +392,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }
@@ -409,14 +409,14 @@
       },
       "related": [
         {
-          "role": "chosen",
+          "role": "precedent",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/Described/allOf/1/properties/id"
           }
         },
         {
-          "role": "decided",
+          "role": "affected_node",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/Described",
@@ -435,14 +435,14 @@
       },
       "related": [
         {
-          "role": "chosen",
+          "role": "precedent",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/Described/allOf/1/properties/id"
           }
         },
         {
-          "role": "decided",
+          "role": "affected_node",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/Described",
@@ -461,14 +461,14 @@
       },
       "related": [
         {
-          "role": "chosen",
+          "role": "precedent",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/Described/allOf/1/properties/id"
           }
         },
         {
-          "role": "decided",
+          "role": "affected_node",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/Described",
@@ -487,14 +487,14 @@
       },
       "related": [
         {
-          "role": "chosen",
+          "role": "precedent",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/Described/allOf/1/properties/id"
           }
         },
         {
-          "role": "decided",
+          "role": "affected_node",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/Described",
@@ -513,14 +513,14 @@
       },
       "related": [
         {
-          "role": "chosen",
+          "role": "precedent",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/Described/allOf/1/properties/id"
           }
         },
         {
-          "role": "decided",
+          "role": "affected_node",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/Described",
@@ -539,14 +539,14 @@
       },
       "related": [
         {
-          "role": "chosen",
+          "role": "precedent",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/Identified/allOf/1/properties/id"
           }
         },
         {
-          "role": "decided",
+          "role": "affected_node",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/Identified",
@@ -565,14 +565,14 @@
       },
       "related": [
         {
-          "role": "chosen",
+          "role": "precedent",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/Overlapping/allOf/1/properties/n"
           }
         },
         {
-          "role": "decided",
+          "role": "affected_node",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/Overlapping",
@@ -591,14 +591,14 @@
       },
       "related": [
         {
-          "role": "chosen",
+          "role": "precedent",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/Repository/allOf/1/properties/clone_url"
           }
         },
         {
-          "role": "decided",
+          "role": "affected_node",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/Repository",

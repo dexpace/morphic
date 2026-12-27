@@ -10,7 +10,7 @@ import (
 )
 
 var (
-	keyedClasses = ir.KeyedClasses()
+	keyedClasses = ir.RegistryIDTypes()
 	structFilter = ir.WalkFilter{Kinds: ir.WalkStructs}
 )
 
@@ -24,7 +24,7 @@ var (
 // Service or Property has none, and ir.IDDeclarations drops an empty ID before
 // checkDuplicateIDs sees it (GitHub #289). Classes with a registry are skipped.
 func checkDeclaredIDs(*ir.Document) walkCheck {
-	var ids ir.IDReader
+	var ids ir.IDLookup
 	var vs []Violation
 	return walkCheck{
 		filter: &structFilter,

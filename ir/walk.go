@@ -13,7 +13,7 @@ import (
 
 var _ Visitor = VisitFunc(nil)
 
-// MaxWalkDepth bounds a [WalkValues] traversal (the bounded-recursion rule).
+// MaxWalkDepth bounds a [WalkDocument] traversal (the bounded-recursion rule).
 // Value trees — defaults, examples — nest deepest, and compilers cap their
 // nesting far below this (the OpenAPI compiler at 128), so reaching the cap
 // signals a pathological document rather than legitimate nesting. The walk
@@ -21,7 +21,7 @@ var _ Visitor = VisitFunc(nil)
 // silence.
 const MaxWalkDepth = 4096
 
-// MaxWalkValues bounds what a [WalkValues] traversal shows each visitor, so a
+// MaxWalkValues bounds what a [WalkDocument] traversal shows each visitor, so a
 // document whose references unfold far past its own size, a slice or pointer
 // held twice a level, costs at most this much to walk. It is many times what
 // the largest compiled document shows a visitor. A visitor reaching it is shown
@@ -42,7 +42,7 @@ const MapKeySuffix = ".key"
 // deduped by a caller running both if the defect reads as one location.
 const DocumentPath = "document"
 
-// Visitor is shown each value a [WalkValues] traversal reaches.
+// Visitor is shown each value a [WalkDocument] traversal reaches.
 type Visitor interface {
 	// Visit is called on v, reached by the path at, and reports whether this
 	// visitor is to be shown what v holds; false prunes v's children for it
@@ -76,7 +76,7 @@ type CycleVisitor interface {
 	Cycle(at, entered WalkPath, ref reflect.Type)
 }
 
-// WalkValues walks root by reflection, showing every value to each visitor. It
+// WalkDocument walks root by reflection, showing every value to each visitor. It
 // reads what root's encoding writes: a pointer, slice or map from every holder,
 // cut where it closes a cycle, at most MaxWalkDepth deep.
 //
@@ -87,15 +87,15 @@ type CycleVisitor interface {
 //
 // Map keys are reached, some being references, in rendered-key order; bytes
 // are skipped. Interface() panics behind an unexported field: read fields.
-func WalkValues(root any, path string, visitors ...Visitor) bool {
+func WalkDocument(root any, path string, visitors ...Visitor) bool {
 	return walkValues(nil, MaxWalkValues, root, path, visitors).truncated
 }
 
-// WalkValuesContext is [WalkValues] stopped once ctx is done. It asks ctx before
+// WalkDocumentContext is [WalkDocument] stopped once ctx is done. It asks ctx before
 // the first value and every askEvery values after, and once refused shows no
 // visitor another value, in any traversal. A walk it stopped has answered in
 // part, so ctx's error comes back beside whether a bound truncated it.
-func WalkValuesContext(ctx context.Context, root any, path string, visitors ...Visitor) (bool, error) {
+func WalkDocumentContext(ctx context.Context, root any, path string, visitors ...Visitor) (bool, error) {
 	out := walkValues(ctx.Err, MaxWalkValues, root, path, visitors)
 	return out.truncated, out.err
 }
@@ -114,7 +114,7 @@ type walkEnd struct {
 
 // walkValues walks root for visitors, one traversal per maxSharedVisitors of
 // them, showing each at most limit values, and asking ask whether to stop as
-// WalkValuesContext says, or never for a nil ask.
+// WalkDocumentContext says, or never for a nil ask.
 func walkValues(ask func() error, limit int, root any, path string, visitors []Visitor) walkEnd {
 	rootValue := reflect.ValueOf(root)
 	var out walkEnd
@@ -132,7 +132,7 @@ func walkValues(ask func() error, limit int, root any, path string, visitors []V
 }
 
 // maxSharedVisitors is how many visitors one traversal carries: the width of
-// [visitorSet]. [WalkValues] carries any more in further traversals, as many to
+// [visitorSet]. [WalkDocument] carries any more in further traversals, as many to
 // each, and each visitor sees the same walk either way.
 const maxSharedVisitors = 64
 
@@ -321,7 +321,7 @@ type valueWalk struct {
 	steps     []pathStep
 	ranging   entryStack
 	truncated bool
-	// ask is what the walk asks whether to stop (WalkValuesContext), or nil for
+	// ask is what the walk asks whether to stop (WalkDocumentContext), or nil for
 	// a walk to the end. shown counts the values shown, which spaces the asks,
 	// and refusal is the answer that stopped it, after which nothing is shown.
 	ask     func() error

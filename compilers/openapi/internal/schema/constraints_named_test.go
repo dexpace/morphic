@@ -100,7 +100,7 @@ func baseOf(typeDef ir.TypeDef) ir.TypeID {
 		if n.Base != nil {
 			return n.Base.Target
 		}
-	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return ""
@@ -263,7 +263,7 @@ func TestConstraints_ABoundIsReadByTheTypesItsSchemaNames(t *testing.T) {
 		},
 		{
 			name: "row 10: a type array", schema: "{allOf: [" + refTo("StrOrInt") + "], minProperties: 1, minLength: 2, minimum: 3}",
-			held: &ir.Constraints{MinLength: new(int64(2)), Min: new(ir.BigVal("3"))}, kept: []keptAt{{key: "minProperties"}},
+			held: &ir.Constraints{MinLength: new(int64(2)), Min: new(ir.DecimalLiteral("3"))}, kept: []keptAt{{key: "minProperties"}},
 		},
 		{
 			name: "row 11: null alone", schema: "{allOf: [" + refTo("Nil") + "], minimum: 1}",
@@ -327,7 +327,7 @@ func TestConstraints_ABoundANamedTypeTakesIsRead(t *testing.T) {
 			name:   "row 17: a schema declaring no type excludes none",
 			schema: "{$ref: '#/components/schemas/Open', minimum: 1, minLength: 2, minProperties: 3, minItems: 4}",
 			held: &ir.Constraints{
-				Min: new(ir.BigVal("1")), MinLength: new(int64(2)), MinProperties: new(int64(3)), MinItems: new(int64(4)),
+				Min: new(ir.DecimalLiteral("1")), MinLength: new(int64(2)), MinProperties: new(int64(3)), MinItems: new(int64(4)),
 			},
 			quiet: true,
 		},

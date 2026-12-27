@@ -71,7 +71,7 @@ func assertKept(t *testing.T, kept ir.Unmodeled, want []keptEntry) {
 		if !assert.True(t, ok, "%s is kept", keptEntry.key) {
 			continue
 		}
-		assert.Equal(t, ir.ReasonNoIRHome, entry.Reason, keptEntry.key)
+		assert.Equal(t, ir.ReasonUnimplemented, entry.Reason, keptEntry.key)
 		assert.JSONEq(t, keptEntry.value, string(entry.Value), keptEntry.key)
 		assert.Equal(t, ir.Provenance{Pointer: jsontext.Pointer(keptEntry.at)}, entry.Provenance, keptEntry.key)
 	}

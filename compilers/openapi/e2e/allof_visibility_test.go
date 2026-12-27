@@ -138,7 +138,7 @@ func TestAllOfVisibilityMerge_OrderIndependent(t *testing.T) {
 
 // TestAllOfVisibilityMerge_DisjointRestrictionsAreInvisibleNotAConflict covers
 // one entry readOnly and the other writeOnly, which intersect to the empty
-// set. That is recorded as InvisibleInEveryLifecycle, the IR's shape for
+// set. That is recorded as None, the IR's shape for
 // "invisible everywhere", not as a conflicting-redeclaration: unlike an
 // incompatible-type redeclaration, nothing is arbitrarily discarded. The
 // document is still warned, under a code of its own, that "id" is left in a
@@ -148,7 +148,7 @@ func TestAllOfVisibilityMerge_DisjointRestrictionsAreInvisibleNotAConflict(t *te
 	got, diags := thingIDVisibility(t, "allof-visibility-disjoint", allOfVisibilityDisjointSpec)
 
 	assertNoErrorDiags(t, diags)
-	assert.Equal(t, ir.Visibility{InvisibleInEveryLifecycle: true}, got)
+	assert.Equal(t, ir.Visibility{None: true}, got)
 	assert.True(t, openapitest.HasDiag(diags, diag.DisjointVisibility),
 		"an allOf that leaves a field visible nowhere is reported, not merged in silence")
 	assert.False(t, openapitest.HasDiag(diags, diag.ConflictingRedecl),

@@ -13,7 +13,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 // The cases of a three-case product: nothing written, a keyword, and its other
@@ -50,7 +50,7 @@ func carriedDocs(i int) CaseDocument {
 // names the source.
 func swapDocuments(t *testing.T, docs map[string]*ir.Document, diags map[string][]ir.Diagnostic, fail string) {
 	t.Helper()
-	swapCompile(t, func(_ context.Context, _ string, data []byte, _ []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	swapCompile(t, func(_ context.Context, _ string, data []byte, _ []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		if string(data) == fail {
 			return nil, nil, assert.AnError
 		}

@@ -134,14 +134,14 @@ func TestVerify_ScenarioBodyNeedsARequest(t *testing.T) {
 	assert.Empty(t, scenarioCodes(noBody, code), "an input holding no Body asks nothing of the request")
 }
 
-// TestVerify_ScenarioBodyIsStatedOneWay pins ir/input-body-twice: where any
+// TestVerify_ScenarioBodyIsStatedOneWay pins ir/duplicate-input-body: where any
 // parameter is bound into the body, whole or by property, the parameters state
 // the body, so a Body beside them states part of it twice. A parameter bound
 // elsewhere leaves the Body alone.
 func TestVerify_ScenarioBodyIsStatedOneWay(t *testing.T) {
 	t.Parallel()
-	const code = "ir/input-body-twice"
-	object := ir.Value{Kind: ir.ValueObject, Object: []ir.Field{{Name: "a", Value: scenario}}}
+	const code = "ir/duplicate-input-body"
+	object := ir.Value{Kind: ir.ValueObject, Object: []ir.ObjectField{{Name: "a", Value: scenario}}}
 	text := scenario
 	for _, tc := range []struct {
 		name  string

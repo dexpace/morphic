@@ -33,7 +33,7 @@ type Diagnostic struct {
 }
 
 type Related struct {
-    Role       RelatedRole // chosen | decided; irverify reports another (ir/unknown-related-role)
+    Role       RelatedRole // precedent | affected_node; irverify reports another (ir/unknown-related-role)
     Provenance Provenance
 }
 ```
@@ -74,7 +74,7 @@ is `NoSource`, and `irverify` reports one credited to a source (`ir/primitive-na
 document that declares no sources draws `ir/sources-absent` once, and its nodes admit the zero
 `Provenance`, as a node built without one carries it, rather than each drawing
 `ir/provenance-source-out-of-range`. Findings read alone against an empty table have no document to
-report the table, so they admit only `NoSource` (`irverify.VerifyFindings`). `NoSource` is therefore
+report the table, so they admit only `NoSource` (`irverify.VerifyDiagnostics`). `NoSource` is therefore
 the **only** out-of-table `Source` value the IR declares: a verifier accepts it and reports every
 other index that addresses no declared source, so a producer inventing a second sentinel is caught
 rather than tolerated.
@@ -121,18 +121,18 @@ protocols give related information, was weighed too: a consumer would key on pro
 
 | Role | The entry's `Provenance` |
 |---|---|
-| `chosen` | the place whose say the finding chose over the one it sits at: a source location, as the finding's own is |
-| `decided` | a node the finding decided, by its ID in `Node`: on `NoSource`, as an IR pass names one, or, from the OpenAPI member fold, at the source and pointer of the model declaring the member; every such node is listed, one or many |
+| `precedent` | the place whose say the finding chose over the one it sits at: a source location, as the finding's own is |
+| `affected_node` | a node the finding decided, by its ID in `Node`: on `NoSource`, as an IR pass names one, or, from the OpenAPI member fold, at the source and pointer of the model declaring the member; every such node is listed, one or many |
 
 `Role` is a closed set a consumer switches on, so a new role is a change of the IR's version
 ([ir-version](./ir-version.md)). An entry's `Provenance` answers to every rule a finding's own
 does, names a place or a node, whatever its role (`ir/empty-related`: on `NoSource`, where no
-pointer or position is given, a node), and one saying `decided` names a node
-(`ir/related-names-no-node`) the document holds, a type of its registry or a property one of its
+pointer or position is given, a node), and one saying `affected_node` names a node
+(`ir/empty-related-provenance`) the document holds, a type of its registry or a property one of its
 models declares (`ir/dangling-decided-node`): a consumer listing what a finding decided finds each.
 The entries' order is their producer's convention, never the order a map was read in, and no check
 of the IR holds it: the OpenAPI compiler's member fold reports, the ones filling the list so far,
-give their one `chosen` place, where a report is about two declarations, and then each member they
+give their one `precedent` place, where a report is about two declarations, and then each member they
 decided by ascending ID
 ([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)), which
 `merge.TestReportOnce_AConflictListsWhatItChoseAndThenWhatItDecided` holds. An empty list and an

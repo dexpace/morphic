@@ -254,7 +254,7 @@ components:
 // an OpenAPI object's key at warning, not as a schema keyword at info.
 //
 // All three ride on the schema's own map, since none of ir.XMLHints,
-// ir.Discriminator or ir.Link holds one; the keyword each was written under
+// ir.Discriminator or ir.ExternalDoc holds one; the keyword each was written under
 // keeps them apart.
 func TestUnknownKeys_SchemaSubObjects(t *testing.T) {
 	t.Parallel()

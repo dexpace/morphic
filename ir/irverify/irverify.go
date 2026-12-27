@@ -36,10 +36,10 @@ type Violation struct {
 // makes of a long list, and the names a jsontext decoder keeps of a large
 // object to refuse a duplicate.
 func Verify(doc *ir.Document) []Violation {
-	return verify(doc, ir.WalkValues)
+	return verify(doc, ir.WalkDocument)
 }
 
-// walkFunc is how verify walks the document: ir.WalkValues, unless a test is
+// walkFunc is how verify walks the document: ir.WalkDocument, unless a test is
 // counting the walks or cutting one short.
 type walkFunc func(root any, path string, visitors ...ir.Visitor) bool
 
@@ -75,18 +75,19 @@ func verify(doc *ir.Document, walk walkFunc) []Violation {
 	return sorted(vs)
 }
 
-// findingsPath is the root a violation VerifyFindings reports is placed under.
-const findingsPath = "findings"
+// diagnosticsPath is the root a violation VerifyDiagnostics reports is placed
+// under.
+const diagnosticsPath = "diagnostics"
 
-// VerifyFindings holds diags, findings a stage reports beside or on its
+// VerifyDiagnostics holds diags, diagnostics a stage reports beside or on its
 // document, to what Verify holds Document.Diagnostics to, read against sources
-// as a document's findings are against its Sources: the walking checks, every
-// one, over diags alone. Each Path reads diags as findings, findings[0] being
-// diags[0], and the result is sorted as Verify sorts. Against an empty table
-// only ir.NoSource is admitted, since no document is there to report the table
-// once, as Verify's ir/sources-absent does.
-func VerifyFindings(diags []ir.Diagnostic, sources []ir.SourceInfo) []Violation {
-	return sorted(runWalkChecks(&ir.Document{Sources: sources}, diags, findingsPath, ir.WalkValues, false))
+// as a document's diagnostics are against its Sources: the walking checks,
+// every one, over diags alone. Each Path reads diags as diagnostics,
+// diagnostics[0] being diags[0], and the result is sorted as Verify sorts.
+// Against an empty table only ir.NoSource is admitted, since no document is
+// there to report the table once, as Verify's ir/sources-absent does.
+func VerifyDiagnostics(diags []ir.Diagnostic, sources []ir.SourceInfo) []Violation {
+	return sorted(runWalkChecks(&ir.Document{Sources: sources}, diags, diagnosticsPath, ir.WalkDocument, false))
 }
 
 // sorted orders vs by (Code, Path). Stable: two violations can share a (Code,
@@ -172,7 +173,7 @@ func (c *walkCheck) Cycle(at, entered ir.WalkPath, ref reflect.Type) {
 }
 
 // filteredCheck adapts a *walkCheck declaring a non-nil filter to
-// ir.FilteredVisitor so ir.WalkValues dispatches only matching values to it.
+// ir.FilteredVisitor so ir.WalkDocument dispatches only matching values to it.
 type filteredCheck struct{ *walkCheck }
 
 // WalkFilter returns the check's declared interest filter.

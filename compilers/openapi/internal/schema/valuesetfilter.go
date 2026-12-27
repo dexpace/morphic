@@ -310,7 +310,7 @@ func writeJudgeCoreKey(out *strings.Builder, core ir.TypeDef) {
 	case *ir.Enum:
 		out.WriteString("e:")
 		out.WriteString(strconv.Itoa(len(node.Members)))
-	case *ir.Scalar, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Scalar, *ir.Model, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 }
@@ -344,12 +344,12 @@ func (filter *restMemberFilter) rejects(member unionMember) (bool, bool) {
 		return false, true
 	}
 	for _, conjunct := range filter.judge.branches {
-		admission, used, ok := filter.judge.reader.Admits(conjunct, nil, member.value, filter.left)
+		admission, used, ok := filter.judge.reader.Check(conjunct, nil, member.value, filter.left)
 		filter.left -= used
 		if !ok {
 			return false, false
 		}
-		if admission == ir.AdmitsNo {
+		if admission == ir.MatchInvalid {
 			return true, true
 		}
 	}

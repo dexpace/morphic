@@ -49,7 +49,7 @@ shape, or because no target language's type system holds it. Each gets a *normat
 lowering, so the degradation is a decision rather than an accident, and — wherever that weaker
 shape actually loses something — verbatim preservation under `ReasonDegradedLowering` beside it,
 so the loss stays recoverable. A construct kept raw merely for want of an IR field at that
-position is a different situation and carries `ReasonNoIRHome` instead
+position is a different situation and carries `ReasonUnimplemented` instead
 ([unmodeled](./unmodeled.md#reasons)).
 
 The list is the set of *source-construct* degradations: one entry per distinctive source shape the
@@ -82,7 +82,7 @@ are ([`whole-schema-fallbacks`](../compilers/openapi.md#whole-schema-fallbacks),
   `Unmodeled["erlang:fun-spec"]` + `warning` diagnostic (non-portable member). No function
   type node exists.
 - **Erlang heterogeneous map association lists** (`#{atom() => a(), integer() => b()}`) — lower to a
-  `MapT` whose key and value are unions ([containers](./containers.md)), or to union-typed
+  `Map` whose key and value are unions ([containers](./containers.md)), or to union-typed
   `AdditionalProperties` beside a map's `:=` associations, + `Unmodeled["erlang:map-assocs"]`
   verbatim, since a union on each side loses which key type pairs with which value type.
 - **Erlang `-opaque`** — the shape lowers structurally and losslessly; what degrades is the
@@ -94,7 +94,7 @@ are ([`whole-schema-fallbacks`](../compilers/openapi.md#whole-schema-fallbacks),
 
 Constructs on this list that a source format actually declares are still kept — losslessness is
 not negotiable — but they are kept under `ReasonOutOfScope` ([unmodeled](./unmodeled.md#reasons)),
-never `no_ir_home`: the boundary is drawn on purpose, so no promotion pass should read them as a gap
+never `unimplemented`: the boundary is drawn on purpose, so no promotion pass should read them as a gap
 to close. Entries here that no format declares (language casings, generator plan artifacts) are
 simply absent from the IR and preserve nothing.
 
@@ -163,7 +163,7 @@ access fact divide by it:
 - **Smithy `@internal`** says a shape is meant only for internal use, and applies to any shape. It
   passes, and on a type it reaches `Access` by compiler policy. On an operation or a member the IR
   has no field yet: that is a gap and not a boundary, so the Smithy compiler is to keep the trait
-  under `no_ir_home` there, and the field lands as a versioned change when that compiler needs it
+  under `unimplemented` there, and the field lands as a versioned change when that compiler needs it
   (invariant 9).
 - **TCGC `@access`** decides what one client exposes, scoped by language. It fails on a type and on
   an operation alike, so it is `out_of_scope` at both and `Access` does not hold it.

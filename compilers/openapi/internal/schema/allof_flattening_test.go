@@ -323,13 +323,13 @@ func TestAllOfEntryFolding_BoundsIntersectInEveryOrder(t *testing.T) {
 		want                *ir.Constraints
 	}{
 		"a count": {"3.1.0", untyped, "{maxProperties: 9}", "{maxProperties: 4}", &ir.Constraints{MaxProperties: new(int64(4))}},
-		"a step":  {"3.1.0", number, "{multipleOf: 4}", "{multipleOf: 6}", &ir.Constraints{MultipleOf: new(ir.BigVal("12"))}},
+		"a step":  {"3.1.0", number, "{multipleOf: 4}", "{multipleOf: 6}", &ir.Constraints{MultipleOf: new(ir.DecimalLiteral("12"))}},
 		"a bound and its exclusive form": {"3.1.0", number, "{minimum: 1}", "{exclusiveMinimum: 2}",
-			&ir.Constraints{Min: new(ir.BigVal("1")), ExclusiveMin: new(ir.BigVal("2"))}},
+			&ir.Constraints{Min: new(ir.DecimalLiteral("1")), ExclusiveMin: new(ir.DecimalLiteral("2"))}},
 		"a 3.0 modifier": {"3.0.3", number, "{minimum: 5, exclusiveMinimum: true}", "{minimum: 3}",
-			&ir.Constraints{Min: new(ir.BigVal("3")), ExclusiveMin: new(ir.BigVal("5"))}},
+			&ir.Constraints{Min: new(ir.DecimalLiteral("3")), ExclusiveMin: new(ir.DecimalLiteral("5"))}},
 		"a 3.0 modifier beside one of false": {"3.0.3", number, "{minimum: 3, exclusiveMinimum: true}", "{exclusiveMinimum: false}",
-			&ir.Constraints{ExclusiveMin: new(ir.BigVal("3"))}},
+			&ir.Constraints{ExclusiveMin: new(ir.DecimalLiteral("3"))}},
 	} {
 		for _, order := range [][2]string{{testCase.a, testCase.b}, {testCase.b, testCase.a}} {
 			doc, diags := parseFull(t, openapitest.ComponentSpecVer(testCase.version,
@@ -409,7 +409,7 @@ func TestAllOfEntryFolding_ARefusedBoundPartsNoConjunct(t *testing.T) {
 			"    Base: {type: number}\n    S: {allOf: ["+ref+", "+order+"]}\n"))
 		sc, ok := typeByName(doc, "S").(*ir.Scalar)
 		require.True(t, ok)
-		assert.Equal(t, &ir.Constraints{ExclusiveMin: new(ir.BigVal("5"))}, sc.Constraints, order)
+		assert.Equal(t, &ir.Constraints{ExclusiveMin: new(ir.DecimalLiteral("5"))}, sc.Constraints, order)
 		assert.Empty(t, sc.Unmodeled, order)
 		require.Len(t, diags, 1, order)
 		assert.Equal(t, diag.ExclusiveBoundForm, diags[0].Code, order)
@@ -607,7 +607,7 @@ func TestFlattenedAllOfEntries_AnUnevaluatedKeywordStaysWithItsEntry(t *testing.
 				require.Len(t, at, 1, "the entry's one report: nothing folds to be reported; got %v", diags)
 				assert.Contains(t, at[0].Message, "the entry (", "the report is the entry's")
 				if model, ok := typeByName(doc, "S").(*ir.Model); ok {
-					assert.Empty(t, model.Additional, "an entry's closure is not the model's")
+					assert.Empty(t, model.AdditionalPropertiesMode, "an entry's closure is not the model's")
 				}
 			})
 		}

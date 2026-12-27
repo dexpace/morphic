@@ -200,7 +200,7 @@ func fillSchemeKind(scheme *ir.AuthScheme, ss *soa.SecurityScheme) (missing stri
 		return "type", false
 	case soa.SecuritySchemeTypeAPIKey:
 		scheme.Kind = ir.AuthKindAPIKey
-		scheme.In = string(ss.GetIn())
+		scheme.Location = string(ss.GetIn())
 		scheme.KeyName = ss.GetName()
 	case soa.SecuritySchemeTypeHTTP:
 		return fillHTTPScheme(scheme, ss)
@@ -215,7 +215,7 @@ func fillSchemeKind(scheme *ir.AuthScheme, ss *soa.SecurityScheme) (missing stri
 		scheme.Kind = ir.AuthKindMutualTLS
 	default:
 		scheme.Kind = ir.AuthKindCustom
-		scheme.Scheme = string(ss.GetType())
+		scheme.HTTPScheme = string(ss.GetType())
 	}
 	return "", true
 }
@@ -241,7 +241,7 @@ func fillHTTPScheme(scheme *ir.AuthScheme, ss *soa.SecurityScheme) (missing stri
 		scheme.Kind = ir.AuthKindHTTPBearer
 	default:
 		scheme.Kind = ir.AuthKindCustom
-		scheme.Scheme = token
+		scheme.HTTPScheme = token
 	}
 	return "", true
 }

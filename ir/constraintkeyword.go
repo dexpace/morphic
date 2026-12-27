@@ -105,10 +105,10 @@ func (keyword ConstraintKeyword) String() string {
 // number or a count by its function, false where no one value says what both
 // do, and a text only where both are one.
 type keywordSlot struct {
-	number             **BigVal
+	number             **DecimalLiteral
 	count              **int64
 	text               *string
-	numberIntersection func(x, y *BigVal) (*BigVal, bool)
+	numberIntersection func(x, y *DecimalLiteral) (*DecimalLiteral, bool)
 	countIntersection  func(x, y *int64) (*int64, bool)
 }
 
@@ -269,7 +269,7 @@ func (constraints *Constraints) holdsNothing() bool {
 // compareNumbers orders a and b by magnitude, and returns false where either is
 // a literal no Decimal holds, unless they are one text. Reading such a literal
 // as zero would intersect two bounds into one the source never wrote.
-func compareNumbers(a, b BigVal) (int, bool) {
+func compareNumbers(a, b DecimalLiteral) (int, bool) {
 	if a == b {
 		return 0, true
 	}

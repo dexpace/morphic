@@ -3,34 +3,34 @@
 
 package ir
 
-// SourceFormatAdmissions answers what ir cannot read, in the terms of the
+// FormatChecker answers what ir cannot read, in the terms of the
 // source format the IR was compiled from: an encoding names a format ir holds
-// no grammar of, and a kept no_ir_home entry a keyword ir has no field for
+// no grammar of, and a kept unimplemented entry a keyword ir has no field for
 // (docs/ir/values.md#admission-answers).
-type SourceFormatAdmissions interface {
-	// AdmitsUnderEncoding judges value against an encoding ir does not read.
-	AdmitsUnderEncoding(encoding *Encoding, value Value) Admission
-	// AdmitsUnderUnmodeledEntry judges value against a no_ir_home Unmodeled
+type FormatChecker interface {
+	// CheckEncoding judges value against an encoding ir does not read.
+	CheckEncoding(encoding *Encoding, value Value) MatchResult
+	// CheckUnmodeled judges value against a unimplemented Unmodeled
 	// entry a node keeps.
-	AdmitsUnderUnmodeledEntry(key string, entry UnmodeledEntry, value Value) Admission
+	CheckUnmodeled(key string, entry UnmodeledEntry, value Value) MatchResult
 }
 
-// maxAdmitsDepth bounds how deep into a value a [ValueAdmissionReader]
+// maxAdmitsDepth bounds how deep into a value a [ValueChecker]
 // judges, its one recursion: a member or an element nested deeper answers
 // unknown.
 const maxAdmitsDepth = 64
 
-// ValueAdmissionReader judges values against the types one lookup finds, each
-// answer an [Admission] (docs/ir/values.md#admission-answers). It reads each
+// ValueChecker judges values against the types one lookup finds, each
+// answer an [MatchResult] (docs/ir/values.md#admission-answers). It reads each
 // node, alias chain, model composition, union's variants and enum's members
 // once for its life, so a change to one it has read goes unread: a caller
 // whose types change between calls judges each span of them through its own
 // (Fresh). A nil or zero value behaves like one over an empty registry. It is
 // not safe for concurrent use, nor are two readers Fresh relates.
-type ValueAdmissionReader struct {
+type ValueChecker struct {
 	lookup        TypeLookup
 	aliasChains   *AliasChainIndex
-	sourceFormats SourceFormatAdmissions
+	sourceFormats FormatChecker
 	// chains holds what each alias chain adds to the type it ends on.
 	chains *AliasChainValues[*aliasChainFacts]
 	// propertyCounts reads the property counts of each model's composition
@@ -58,19 +58,19 @@ type ValueAdmissionReader struct {
 	patterns *PatternCache
 }
 
-// NewValueAdmissionReader returns a reader over the types lookup finds, reading
+// NewValueChecker returns a reader over the types lookup finds, reading
 // alias chains through aliasChains (built over lookup when nil), asking
 // sourceFormats (optional) what ir cannot read, and caching regexes in patterns
 // (built with [DefaultPatternCompileBudget] when nil).
-func NewValueAdmissionReader(lookup TypeLookup, aliasChains *AliasChainIndex,
-	sourceFormats SourceFormatAdmissions, patterns *PatternCache) *ValueAdmissionReader {
+func NewValueChecker(lookup TypeLookup, aliasChains *AliasChainIndex,
+	sourceFormats FormatChecker, patterns *PatternCache) *ValueChecker {
 	if aliasChains == nil {
 		aliasChains = NewAliasChainIndex(lookup)
 	}
 	if patterns == nil {
 		patterns = NewPatternCache(DefaultPatternCompileBudget)
 	}
-	reader := &ValueAdmissionReader{
+	reader := &ValueChecker{
 		lookup:                 lookup,
 		aliasChains:            aliasChains,
 		sourceFormats:          sourceFormats,
@@ -89,15 +89,15 @@ func NewValueAdmissionReader(lookup TypeLookup, aliasChains *AliasChainIndex,
 	return reader
 }
 
-// Fresh returns a reader over the same types that has read no node and no
+// ResetModels returns a checker over the same types that has read no node and no
 // model, for the next span of calls of a caller whose models change between
 // spans. It shares what reader holds of alias chains, enums' members and
 // patterns, which settling no model changes.
-func (reader *ValueAdmissionReader) Fresh() *ValueAdmissionReader {
+func (reader *ValueChecker) ResetModels() *ValueChecker {
 	if reader == nil || reader.patterns == nil {
-		return NewValueAdmissionReader(nil, nil, nil, nil)
+		return NewValueChecker(nil, nil, nil, nil)
 	}
-	fresh := &ValueAdmissionReader{
+	fresh := &ValueChecker{
 		lookup:                 reader.lookup,
 		aliasChains:            reader.aliasChains,
 		sourceFormats:          reader.sourceFormats,
@@ -116,9 +116,9 @@ func (reader *ValueAdmissionReader) Fresh() *ValueAdmissionReader {
 	return fresh
 }
 
-// ConstraintsAdmit judges value against constraints alone, reusing reader's
-// [PatternCache] when constructed via [NewValueAdmissionReader].
-func (reader *ValueAdmissionReader) ConstraintsAdmit(constraints *Constraints, value Value) Admission {
+// CheckConstraints judges value against constraints alone, reusing reader's
+// [PatternCache] when constructed via [NewValueChecker].
+func (reader *ValueChecker) CheckConstraints(constraints *Constraints, value Value) MatchResult {
 	var patterns *PatternCache
 	if reader != nil {
 		patterns = reader.patterns
@@ -126,14 +126,14 @@ func (reader *ValueAdmissionReader) ConstraintsAdmit(constraints *Constraints, v
 	return constraintsAnswer(constraints, &value, 0, patterns, nil).admission
 }
 
-// ConstraintsAdmitWithin judges value against constraints alone in at most
+// CheckConstraintsWithin judges value against constraints alone in at most
 // limit judgments, reusing reader's [PatternCache] and charging pattern match
 // work and UniqueItems canonicalization against limit. spent is the judgments
 // taken, and ok is false when limit was exceeded.
-func (reader *ValueAdmissionReader) ConstraintsAdmitWithin(constraints *Constraints, value Value,
-	limit int) (admission Admission, spent int, ok bool) {
+func (reader *ValueChecker) CheckConstraintsWithin(constraints *Constraints, value Value,
+	limit int) (admission MatchResult, spent int, ok bool) {
 	if limit <= 0 {
-		return AdmitsUnknown, 0, false
+		return MatchUnknown, 0, false
 	}
 	var patterns *PatternCache
 	if reader != nil {
@@ -142,23 +142,23 @@ func (reader *ValueAdmissionReader) ConstraintsAdmitWithin(constraints *Constrai
 	judgmentsLeft := limit
 	judged := constraintsAnswer(constraints, &value, 0, patterns, &judgmentsLeft)
 	if judgmentsLeft < 0 {
-		return AdmitsUnknown, limit, false
+		return MatchUnknown, limit, false
 	}
 	return judged.admission, limit - judgmentsLeft, true
 }
 
-// Admits judges value at a position typed ref with optional own bounds in at
+// Check judges value at a position typed ref with optional own bounds in at
 // most limit judgments, charging types judged, object fields/closures checked,
 // canonicalized UniqueItems nodes, and pattern match work identically across
 // cached and uncached lookups. spent is the judgments taken, and ok is false
 // when limit was exceeded.
-func (reader *ValueAdmissionReader) Admits(ref TypeRef, own *Constraints, value Value,
-	limit int) (admission Admission, spent int, ok bool) {
+func (reader *ValueChecker) Check(ref TypeRef, own *Constraints, value Value,
+	limit int) (admission MatchResult, spent int, ok bool) {
 	if limit <= 0 {
 		if limit == 0 && value.Kind == ValueNull && ref.Nullable {
-			return AdmitsYes, 0, true
+			return MatchValid, 0, true
 		}
-		return AdmitsUnknown, 0, false
+		return MatchUnknown, 0, false
 	}
 	judgmentsLeft := limit
 	judged, leaf := reader.judgeLeaf(ref, &value, &judgmentsLeft)
@@ -166,7 +166,7 @@ func (reader *ValueAdmissionReader) Admits(ref TypeRef, own *Constraints, value 
 		judged, judgmentsLeft = reader.judgeWhole(ref, value, limit)
 	}
 	if judgmentsLeft < 0 {
-		return AdmitsUnknown, limit, false
+		return MatchUnknown, limit, false
 	}
 	var patterns *PatternCache
 	if reader != nil {
@@ -174,7 +174,7 @@ func (reader *ValueAdmissionReader) Admits(ref TypeRef, own *Constraints, value 
 	}
 	judged = judged.and(constraintsAnswer(own, &value, 0, patterns, &judgmentsLeft))
 	if judgmentsLeft < 0 {
-		return AdmitsUnknown, limit, false
+		return MatchUnknown, limit, false
 	}
 	return judged.admission, limit - judgmentsLeft, true
 }
@@ -183,7 +183,7 @@ func (reader *ValueAdmissionReader) Admits(ref TypeRef, own *Constraints, value 
 // ends on a leaf (isLeafNode), which no walk of the value's nodes needs,
 // taking one judgment for the leaf, and reports false for any other type. It
 // allocates nothing on warm calls except what Go's regexp takes to match.
-func (reader *ValueAdmissionReader) judgeLeaf(ref TypeRef, value *Value, judgmentsLeft *int) (judged admissionAnswer, leaf bool) {
+func (reader *ValueChecker) judgeLeaf(ref TypeRef, value *Value, judgmentsLeft *int) (judged admissionAnswer, leaf bool) {
 	if value.Kind == ValueNull && ref.Nullable {
 		return admitted(), true
 	}
@@ -211,7 +211,7 @@ func (reader *ValueAdmissionReader) judgeLeaf(ref TypeRef, value *Value, judgmen
 // value's nodes in at most limit judgments, holding what the walk settles for
 // this call alone, and returns the judgments left, negative where it needed
 // more.
-func (reader *ValueAdmissionReader) judgeWhole(ref TypeRef, value Value, limit int) (admissionAnswer, int) {
+func (reader *ValueChecker) judgeWhole(ref TypeRef, value Value, limit int) (admissionAnswer, int) {
 	call := admissionCall{reader: reader, memo: map[admissionKey]admissionAnswer{}, judgmentsLeft: limit}
 	judged := call.judgeRef(ref, &value, 0)
 	return judged, call.judgmentsLeft
@@ -219,7 +219,7 @@ func (reader *ValueAdmissionReader) judgeWhole(ref TypeRef, value Value, limit i
 
 // nodeOf returns the node the lookup finds at id, reading it once for the
 // reader's life, nil where there is none.
-func (reader *ValueAdmissionReader) nodeOf(id TypeID) TypeDef {
+func (reader *ValueChecker) nodeOf(id TypeID) TypeDef {
 	if typeDef, read := reader.nodes[id]; read {
 		return typeDef
 	}
@@ -230,7 +230,7 @@ func (reader *ValueAdmissionReader) nodeOf(id TypeID) TypeDef {
 
 // read returns the node the lookup finds at id, nil where there is none,
 // holding it nowhere.
-func (reader *ValueAdmissionReader) read(id TypeID) TypeDef {
+func (reader *ValueChecker) read(id TypeID) TypeDef {
 	typeDef, held := reader.lookup(id)
 	if !held || IsNilTypeDef(typeDef) {
 		return nil
@@ -240,7 +240,7 @@ func (reader *ValueAdmissionReader) read(id TypeID) TypeDef {
 
 // cachedLookup is nodeOf in the form a flattening or property-count reader
 // reads.
-func (reader *ValueAdmissionReader) cachedLookup(id TypeID) (TypeDef, bool) {
+func (reader *ValueChecker) cachedLookup(id TypeID) (TypeDef, bool) {
 	typeDef := reader.nodeOf(id)
 	return typeDef, typeDef != nil
 }
@@ -256,7 +256,7 @@ type admissionKey struct {
 // settled, by type and value node, so a type reached by two paths is judged
 // once against each node, and the judgments it may still take.
 type admissionCall struct {
-	reader *ValueAdmissionReader
+	reader *ValueChecker
 	memo   map[admissionKey]admissionAnswer
 	// judgmentsLeft is the judgments the call may still take, negative once it
 	// needed one past them.

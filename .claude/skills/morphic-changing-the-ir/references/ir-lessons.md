@@ -197,8 +197,8 @@ design.
   anywhere embedding a `TypeDef` concrete kind, becomes a phantom member. Check method names and
   embeds before touching `allKinds` or switch arms.
 - **Why.** A walker's `typeDef` method failed kind-list tests and miscounted payload carriers in
-  `pass` (#814); `.golangci.yml` enabled `exhaustive` on `ir.TypeDef` type switches (#2431).
-- **Probe.** `go test ./ir -run TestTypeDef`, `go test ./pass -run TestEncodingCarriers`, and
+  `passes` (#814); `.golangci.yml` enabled `exhaustive` on `ir.TypeDef` type switches (#2431).
+- **Probe.** `go test ./ir -run TestTypeDef`, `go test ./passes -run TestEncodingCarriers`, and
   `make lint`.
 
 ## Restore what the old type guaranteed when you change it

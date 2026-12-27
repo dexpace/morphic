@@ -366,7 +366,7 @@ func admitsEvery(ir.PrimitiveKind) bool { return true }
 // (literalValueType), narrowed where its position refines.
 func (vs valueSetSite) literalType(loweringContext lowering.Ctx, val ir.Value) ir.PrimitiveKind {
 	return vs.valueType(loweringContext, literalValueType(vs.schema, val), func(primitiveKind ir.PrimitiveKind) bool {
-		return ir.PrimitiveAdmits(primitiveKind, val) == ir.AdmitsYes
+		return ir.CheckPrimitiveValue(primitiveKind, val) == ir.MatchValid
 	})
 }
 

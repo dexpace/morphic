@@ -185,7 +185,7 @@ var instanceValues = [...]ir.Value{
 func keywordBoundKinds(keyword ir.ConstraintKeyword) typeformat.JSONInstanceKinds {
 	var kinds typeformat.JSONInstanceKinds
 	for _, value := range instanceValues {
-		if keyword.Binds(value.Kind) {
+		if keyword.AppliesTo(value.Kind) {
 			valueKinds, _ := typeformat.KindsOfValue(value)
 			kinds |= valueKinds
 		}

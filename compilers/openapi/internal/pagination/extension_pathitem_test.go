@@ -34,7 +34,7 @@ func TestPromote_TrueReadsThePathItemFirst(t *testing.T) {
 	require.NotNil(t, list.Pagination, "the path item's statement fills the operation that wrote true")
 	got, err := json.Marshal(list.Pagination, json.Deterministic(true))
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"strategy":"cursor","inferred":true,`+
+	assert.JSONEq(t, `{"strategy":"cursor","isInferred":true,`+
 		`"inputCursor":{"param":"parameter/openapi/paths/~1dogs/get/parameters/cursor/query"},`+
 		`"items":{"segments":["property/openapi/components/schemas/Page/properties/rows"]},`+
 		`"nextCursor":{"segments":["property/openapi/components/schemas/Page/properties/nxt"]}}`, string(got))

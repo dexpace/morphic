@@ -128,7 +128,7 @@ func TestReportOnce_NamesEachModelOnceByItsPlace(t *testing.T) {
 		Provenance: ir.Provenance{Source: 0, Pointer: "/C/properties/p"}}
 	decided := func(node string, source int, pointer jsontext.Pointer) ir.Diagnostic {
 		diagnostic := report
-		diagnostic.Related = []ir.Related{{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: source, Pointer: pointer, Node: node}}}
+		diagnostic.Related = []ir.Related{{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Source: source, Pointer: pointer, Node: node}}}
 		return diagnostic
 	}
 
@@ -143,10 +143,10 @@ func TestReportOnce_NamesEachModelOnceByItsPlace(t *testing.T) {
 // members decided, in the order a fold and ReportOnce list them, each at the
 // place of a model named for it, property/M's at /M.
 func concerning(diagnostic ir.Diagnostic, kept jsontext.Pointer, decided ...string) ir.Diagnostic {
-	diagnostic.Related = []ir.Related{{Role: ir.RelatedChosen, Provenance: ir.Provenance{Pointer: kept}}}
+	diagnostic.Related = []ir.Related{{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{Pointer: kept}}}
 	for _, node := range decided {
 		model := jsontext.Pointer("/" + path.Base(node))
-		diagnostic.Related = append(diagnostic.Related, ir.Related{Role: ir.RelatedDecided, Provenance: ir.Provenance{Pointer: model, Node: node}})
+		diagnostic.Related = append(diagnostic.Related, ir.Related{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Pointer: model, Node: node}})
 	}
 	return diagnostic
 }

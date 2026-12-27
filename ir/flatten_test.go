@@ -270,8 +270,11 @@ func TestFlattenedProperties_Required(t *testing.T) {
 		{
 			name: "a Requires names an inherited member, or a sibling's",
 			doc: irtest.DocOf(
-				owning("m", func(model *ir.Model) { model.Mixins = irtest.RefsTo("a", "b"); model.Requires = []string{"a"} }),
-				owning("a", func(model *ir.Model) { model.Requires = []string{"b"} }, wired("a.a", "a")),
+				owning("m", func(model *ir.Model) {
+					model.Mixins = irtest.RefsTo("a", "b")
+					model.RequiredProperties = []string{"a"}
+				}),
+				owning("a", func(model *ir.Model) { model.RequiredProperties = []string{"b"} }, wired("a.a", "a")),
 				owning("b", nil, wired("b.b", "b"), wired("b.c", "c")),
 			),
 			want: []string{"a.a@a required", "b.b@b required", "b.c@b"},
@@ -279,8 +282,11 @@ func TestFlattenedProperties_Required(t *testing.T) {
 		{
 			name: "a Requires naming no member is undeclared, once, in layout order",
 			doc: irtest.DocOf(
-				owning("m", func(model *ir.Model) { model.Base = &ir.TypeRef{Target: "b"}; model.Requires = []string{"z", "y", "k"} }),
-				owning("b", func(model *ir.Model) { model.Requires = []string{"y", "k", "y"} }, wired("b.k", "k")),
+				owning("m", func(model *ir.Model) {
+					model.Base = &ir.TypeRef{Target: "b"}
+					model.RequiredProperties = []string{"z", "y", "k"}
+				}),
+				owning("b", func(model *ir.Model) { model.RequiredProperties = []string{"y", "k", "y"} }, wired("b.k", "k")),
 			),
 			want:       []string{"b.k@b required"},
 			undeclared: []string{"y", "z"},
@@ -452,7 +458,7 @@ func TestFlattenedProperties_Unflattened(t *testing.T) {
 		&ir.Primitive{ID: "string", PrimitiveKind: ir.PrimitiveString},
 		&ir.Union{ID: "u"},
 		owning("x", mixing("deep"), wired("x.a", "a")),
-		&ir.MapT{ID: "deep"},
+		&ir.Map{ID: "deep"},
 		&ir.Enum{ID: "enum"},
 		irtest.ScalarOf("cycle1", "cycle2"),
 		irtest.ScalarOf("cycle2", "cycle1"),
@@ -478,10 +484,10 @@ func TestFlattenedProperties_NoModelHasAnEmptyShape(t *testing.T) {
 	)
 	doc.Types["nil"] = (*ir.Model)(nil)
 	for _, root := range []ir.TypeID{"missing", "", "opaque", "toEnum", "enum", "loop", "string", "nil"} {
-		assert.Equal(t, ir.Flattening{}, ir.FlattenedProperties(doc.Types, root), "root %q", root)
+		assert.Equal(t, ir.FlattenedModel{}, ir.FlattenedProperties(doc.Types, root), "root %q", root)
 	}
-	assert.Equal(t, ir.Flattening{}, ir.FlattenedProperties(nil, "m"), "no registry declares nothing")
-	assert.Equal(t, ir.Flattening{}, ir.FlattenedProperties(irtest.DocOf(owning("m", nil)).Types, "m"),
+	assert.Equal(t, ir.FlattenedModel{}, ir.FlattenedProperties(nil, "m"), "no registry declares nothing")
+	assert.Equal(t, ir.FlattenedModel{}, ir.FlattenedProperties(irtest.DocOf(owning("m", nil)).Types, "m"),
 		"a model declaring nothing and composing nothing has no member")
 }
 
@@ -688,7 +694,7 @@ func sharedBaseAliasChain(size int) (ir.TypeRegistry, []ir.TypeID) {
 }
 
 // TestFlatteningReader_AgreesWithFlattenedProperties holds a shared
-// FlatteningReader to returning the exact flattening FlattenedProperties
+// FlattenedView to returning the exact flattening FlattenedProperties
 // computes for every root of every composition shape, regardless of root order,
 // plus nil-registry and zero-value safety.
 func TestFlatteningReader_AgreesWithFlattenedProperties(t *testing.T) {
@@ -705,7 +711,7 @@ func TestFlatteningReader_AgreesWithFlattenedProperties(t *testing.T) {
 			slices.Reverse(backward)
 
 			for _, order := range [][]ir.TypeID{roots, backward} {
-				reader := ir.NewFlatteningReader(row.types)
+				reader := ir.NewFlattenedView(row.types)
 				for _, root := range order {
 					want := ir.FlattenedProperties(row.types, root)
 					got := reader.Flatten(root)
@@ -725,7 +731,7 @@ func TestFlatteningReader_AgreesWithFlattenedProperties(t *testing.T) {
 				typed("type/model.plain", "plain", "type/string"),
 			),
 		).Types
-		reader := ir.NewFlatteningReader(types)
+		reader := ir.NewFlattenedView(types)
 		got := reader.Flatten("type/model")
 		want := ir.FlattenedProperties(types, "type/model")
 		assert.Empty(t, cmp.Diff(want, got), "(-want +got)")
@@ -733,10 +739,10 @@ func TestFlatteningReader_AgreesWithFlattenedProperties(t *testing.T) {
 		assert.True(t, got.Properties[0].Secret, "property typed through sensitive scalar chain is redacted")
 		assert.False(t, got.Properties[1].Secret, "plain property is not redacted")
 	})
-	assert.Empty(t, cmp.Diff(ir.Flattening{}, ir.NewFlatteningReader(nil).Flatten("type/anything")),
+	assert.Empty(t, cmp.Diff(ir.FlattenedModel{}, ir.NewFlattenedView(nil).Flatten("type/anything")),
 		"a nil registry flattens to an empty shape (-want +got)")
-	var zero ir.FlatteningReader
-	assert.Empty(t, cmp.Diff(ir.Flattening{}, zero.Flatten("type/anything")),
+	var zero ir.FlattenedView
+	assert.Empty(t, cmp.Diff(ir.FlattenedModel{}, zero.Flatten("type/anything")),
 		"a zero reader flattens to an empty shape (-want +got)")
 }
 
@@ -748,7 +754,7 @@ func TestFlatteningReader_WorkGrowsLinearlyAcrossModels(t *testing.T) {
 	t.Parallel()
 	shapes := map[string]struct {
 		build func(size int) (ir.TypeRegistry, []ir.TypeID)
-		check func(t *testing.T, flattening ir.Flattening)
+		check func(t *testing.T, flattening ir.FlattenedModel)
 	}{
 		"models whose properties head one sensitivity chain": {
 			build: func(size int) (ir.TypeRegistry, []ir.TypeID) {
@@ -765,7 +771,7 @@ func TestFlatteningReader_WorkGrowsLinearlyAcrossModels(t *testing.T) {
 				}
 				return doc.Types, roots
 			},
-			check: func(t *testing.T, flattening ir.Flattening) {
+			check: func(t *testing.T, flattening ir.FlattenedModel) {
 				t.Helper()
 				require.Len(t, flattening.Properties, 1)
 				require.True(t, flattening.Properties[0].Secret)
@@ -773,7 +779,7 @@ func TestFlatteningReader_WorkGrowsLinearlyAcrossModels(t *testing.T) {
 		},
 		"models whose Base heads one alias chain": {
 			build: sharedBaseAliasChain,
-			check: func(t *testing.T, flattening ir.Flattening) {
+			check: func(t *testing.T, flattening ir.FlattenedModel) {
 				t.Helper()
 				require.Len(t, flattening.Properties, 1)
 				require.Equal(t, ir.PropertyID("base.a"), flattening.Properties[0].Property.ID)
@@ -787,7 +793,7 @@ func TestFlatteningReader_WorkGrowsLinearlyAcrossModels(t *testing.T) {
 			var steps [3]int
 			for index, size := range sizes {
 				types, roots := shape.build(size)
-				reader := ir.NewFlatteningReader(types)
+				reader := ir.NewFlattenedView(types)
 				for _, root := range roots {
 					shape.check(t, reader.Flatten(root))
 				}
@@ -809,7 +815,7 @@ func ExampleFlattenedProperties() {
 			{ID: "property/envelope/success", WireName: "success", Type: ir.TypeRef{Target: "type/true"}, Required: true},
 			{ID: "property/envelope/result", WireName: "result", Type: ir.TypeRef{Target: "type/page"}},
 		}},
-		"type/failure": &ir.Model{ID: "type/failure", Requires: []string{"result", "code"}, Properties: []ir.Property{
+		"type/failure": &ir.Model{ID: "type/failure", RequiredProperties: []string{"result", "code"}, Properties: []ir.Property{
 			{ID: "property/failure/success", WireName: "success", Type: ir.TypeRef{Target: "type/false"}},
 			{ID: "property/failure/errors", WireName: "errors", Type: ir.TypeRef{Target: "type/errors"}},
 		}},

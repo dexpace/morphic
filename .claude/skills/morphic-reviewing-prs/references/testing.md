@@ -120,7 +120,7 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
   and doc comment on the set claiming something of every member, even untouched ones: plant in the
   new member a defect the claim covers (`references/testing.md#plant-each-class-a-claim-covers`)
   and watch a test redden.
-- **Why.** #1354 added two methods to `irfacts.DocumentFacts`, documented as safe for concurrent
+- **Why.** #1354 added two methods to `irfacts.Index`, documented as safe for concurrent
   use, and its first round, holding only tests it edited, never met
   `TestIndex_EveryMethodIsSafeForConcurrentUse`, which asked neither: an unsynchronized build behind
   them passed `go test -race` until it asked both (#1623, #1354 at aa62909a2 and cf810cca9).
@@ -232,7 +232,7 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
   member count failed only two `pass` tests, scaling tests whose allocations nearly quadrupled per
   doubling: validation turned quadratic (#2384).
 - **Probe.** At #2354's `775043ada`, plant `false &&` before `!chains.counted` at
-  `pass/validate_bounds.go:238` through an overlay: `go test -count=1 -timeout=30m ./pass` names
+  `passes/validate_bounds.go:238` through an overlay: `go test -count=1 -timeout=30m ./passes` names
   only `TestValidate_DiscriminatorRoutesCostLinearWork` and
   `TestValidate_ExposedPropertiesCostLinearBytes` failing.
 

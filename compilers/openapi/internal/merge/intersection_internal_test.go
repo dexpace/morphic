@@ -65,8 +65,8 @@ func meetRegistry() map[ir.TypeID]ir.TypeDef {
 		Properties: []ir.Property{{WireName: "b"}}}
 	list("type/As", 0, ref("type/A"), ir.TypeCommon{})
 	list("type/Bs", 1, ref("type/B"), ir.TypeCommon{})
-	reg["type/A-map"] = &ir.MapT{ID: "type/A-map", Anonymous: true, Provenance: at(0), Value: ref("type/A")}
-	reg["type/B-map"] = &ir.MapT{ID: "type/B-map", Anonymous: true, Provenance: at(1), Value: ref("type/B")}
+	reg["type/A-map"] = &ir.Map{ID: "type/A-map", Anonymous: true, Provenance: at(0), Value: ref("type/A")}
+	reg["type/B-map"] = &ir.Map{ID: "type/B-map", Anonymous: true, Provenance: at(1), Value: ref("type/B")}
 	reg["type/A-tuple"] = &ir.Tuple{ID: "type/A-tuple", Anonymous: true, Provenance: at(0),
 		ElementTypes: []ir.TypeRef{ref("type/A")}}
 	reg["type/B-tuple"] = &ir.Tuple{ID: "type/B-tuple", Anonymous: true, Provenance: at(1),
@@ -186,7 +186,7 @@ func TestFold_ContainersOfModelsComposeTheirMembers(t *testing.T) {
 		at     jsontext.Pointer
 	}{
 		{"type/As", "type/Bs", func(typeDef ir.TypeDef) ir.TypeRef { return typeDef.(*ir.List).ElementType }, "/items"},
-		{"type/A-map", "type/B-map", func(typeDef ir.TypeDef) ir.TypeRef { return typeDef.(*ir.MapT).Value }, "/additionalProperties"},
+		{"type/A-map", "type/B-map", func(typeDef ir.TypeDef) ir.TypeRef { return typeDef.(*ir.Map).Value }, "/additionalProperties"},
 		{"type/A-tuple", "type/B-tuple", func(typeDef ir.TypeDef) ir.TypeRef { return typeDef.(*ir.Tuple).ElementTypes[0] }, "/prefixItems/0"},
 	} {
 		for _, order := range [][]ir.TypeID{{tc.a, tc.b}, {tc.b, tc.a}} {
@@ -274,7 +274,7 @@ func TestFold_ADetailTwoIntersectingDeclarationsGiveDifferentlyIsKept(t *testing
 			require.Len(t, *recorded, 1, name)
 			assert.Equal(t, other, (*recorded)[0].Provenance.Pointer, name)
 			kept := declaredAt(first)
-			assert.Equal(t, []ir.Related{{Role: ir.RelatedChosen, Provenance: ptrAt(kept)}}, (*recorded)[0].Related, name)
+			assert.Equal(t, []ir.Related{{Role: ir.RelatedPrecedent, Provenance: ptrAt(kept)}}, (*recorded)[0].Related, name)
 			assert.Contains(t, (*recorded)[0].Message, "give the docs of a type", "the detail is named as a document spells it: %s", name)
 			assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+string(other), name)
 		}

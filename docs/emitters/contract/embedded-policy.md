@@ -132,7 +132,7 @@ which the IR keeps for an emitter's policy layer to read, such as a call timeout
 decorator ([boundaries](../../ir/boundaries.md#deliberate-exclusions)). No promotion moves either,
 which is the stability the IR states for them ([what a key
 promises](../../ir/unmodeled.md#what-a-key-promises)). A key under any other reason, such as
-`no_ir_home`, names a gap the IR may close or a construct that configures nothing, so where a
+`unimplemented`, names a gap the IR may close or a construct that configures nothing, so where a
 document holds a key the mapping names under one, the key reads nothing and is reported as an error
 `emitters/extconfig/key-refused`, as is a `ConfigBinding` naming no kind or a path no field has.
 

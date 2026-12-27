@@ -25,7 +25,7 @@ func prefixedDoc() *ir.Document {
 		return unmodeledEntry
 	}
 	verbatim := at("allOf/0")
-	verbatim.Reason = ir.ReasonNoIRHome
+	verbatim.Reason = ir.ReasonUnimplemented
 	return &ir.Document{
 		Unmodeled: ir.Unmodeled{"openapi:tags/0/x-acme-stabilty": at("tags/0/x-acme-stabilty")},
 		Types: ir.TypeRegistry{"type/s": &ir.Scalar{ID: "type/s", Unmodeled: ir.Unmodeled{

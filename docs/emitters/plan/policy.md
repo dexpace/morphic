@@ -134,18 +134,18 @@ refused ([enums](../refine/enums.md)). An enum the IR declares open, `Closed` fa
 promoted `x-extensible-enum` among others, is `Open` too, unmarked since the IR states it, so the
 SDK, the docs and a mock each read one field. Before `OpenEnums` decides `TypePlan.Open`, the plan
 evaluates each member's `Value` of a non-flags `Enum` carrying `Enum.Constraints` against those
-bounds through `ir.ValueAdmissionReader.ConstraintsAdmit` ([admission
-answers](../../ir/values.md#admission-answers)), dropping only members returning `ir.AdmitsNo` and
-keeping `ir.AdmitsUnknown` ([a member the enum's bounds
+bounds through `ir.ValueChecker.ConstraintsAdmit` ([admission
+answers](../../ir/values.md#admission-answers)), dropping only members returning `ir.MatchInvalid` and
+keeping `ir.MatchUnknown` ([a member the enum's bounds
 refuse](../refine/enums.md#a-member-the-enums-bounds-refuse)); on a `Flags` enum, `Enum.Constraints`
 binds the combined bitmask rather than individual bit constants, so none of its members are
 filtered. Two closed enums stay closed (`TypePlan.Open` false), each for what it declares itself:
 one with an effective `FallbackMember`, since the document already says what a value it does not
 list decodes to, and one with no surviving members — either an empty `Enum.Members` or a closed
-non-flags enum whose every listed member returns `ir.AdmitsNo` — which admits no value and which no
+non-flags enum whose every listed member returns `ir.MatchInvalid` — which admits no value and which no
 policy may widen ([the empty enum](../../ir/enums.md#the-empty-enum),
 [enums](../refine/enums.md#an-enum-with-no-members)). Where `Enum.FallbackMember` names a member
-`Enum.Constraints` refuses (`ir.AdmitsNo`) on a non-flags enum, the plan treats the enum as having
+`Enum.Constraints` refuses (`ir.MatchInvalid`) on a non-flags enum, the plan treats the enum as having
 no effective fallback, so `OpenEnums` governs `TypePlan.Open` as on any closed enum without a
 fallback, and downstream targets such as Kotlin's `@SerialName` gate read that effective fallback
 rather than the refused one. Turning the policy off leaves every enum as the IR says. Admission and

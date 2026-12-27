@@ -61,7 +61,7 @@ func typeDefZeroShapeTests() []struct {
 		},
 		{
 			name:    "map",
-			typeDef: &ir.MapT{},
+			typeDef: &ir.Map{},
 			want:    `{"kind":"map","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"value":{"target":"","nullable":false}}`,
 		},
 		{
@@ -118,24 +118,24 @@ func TestScalar_PopulatedRoundTrip(t *testing.T) {
 func TestModel_PopulatedRoundTrip(t *testing.T) {
 	t.Parallel()
 	want := &ir.Model{
-		TypeCommon: populatedTypeCommon("type/model/User"),
-		Properties: []ir.Property{populatedProperty()},
-		Base:       &ir.TypeRef{Target: "type/model/Base"},
-		Implements: []ir.TypeRef{{Target: "type/iface/A"}, {Target: "type/iface/B"}},
-		Mixins:     []ir.TypeRef{{Target: "type/mixin/M1"}},
-		Requires:   []string{"createdAt"},
+		TypeCommon:         populatedTypeCommon("type/model/User"),
+		Properties:         []ir.Property{populatedProperty()},
+		Base:               &ir.TypeRef{Target: "type/model/Base"},
+		Implements:         []ir.TypeRef{{Target: "type/iface/A"}, {Target: "type/iface/B"}},
+		Mixins:             []ir.TypeRef{{Target: "type/mixin/M1"}},
+		RequiredProperties: []string{"createdAt"},
 		AdditionalProperties: &ir.AdditionalProperties{
 			Value: new(populatedTypeRef()),
 			Key:   &ir.TypeRef{Target: "type/primitive/string"},
-			Patterns: []ir.PatternProperties{
+			Patterns: []ir.PatternProperty{
 				{Pattern: "^x-", Value: populatedTypeRef()},
 			},
 		},
-		Additional:      ir.AdditionalClosedAfterComposition,
-		Constraints:     populatedConstraints(),
-		Abstract:        true,
-		Positional:      true,
-		ExtensionRanges: []ir.WireIDRange{{From: 100, To: 199}},
+		AdditionalPropertiesMode: ir.AdditionalClosedAfterComposition,
+		Constraints:              populatedConstraints(),
+		Abstract:                 true,
+		Positional:               true,
+		ExtensionRanges:          []ir.WireIDRange{{From: 100, To: 199}},
 		Discriminator: &ir.Discriminator{
 			Property:         "property/kind",
 			Mapping:          map[string]ir.TypeID{"dog": "type/Dog", "cat": "type/Cat"},
@@ -212,16 +212,16 @@ func TestEnum_ConstraintsJSONContract(t *testing.T) {
 
 // TestEnum_ConstraintsReachTheWalks holds that a walk over a document meets an
 // enum's Constraints as it meets a scalar's: a bound the document holds there
-// is reached by WalkValues, which is how every check of a bound finds it.
+// is reached by WalkDocument, which is how every check of a bound finds it.
 func TestEnum_ConstraintsReachTheWalks(t *testing.T) {
 	t.Parallel()
 	doc := &ir.Document{Types: ir.TypeRegistry{"type/e": &ir.Enum{
 		ID:          "type/e",
 		ValueType:   ir.PrimitiveInt32,
-		Constraints: &ir.Constraints{Min: new(ir.BigVal("1"))},
+		Constraints: &ir.Constraints{Min: new(ir.DecimalLiteral("1"))},
 	}}}
 	var seen []string
-	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(doc, ir.DocumentPath, ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
 		seen = append(seen, at.String())
 		return true
 	}))
@@ -240,10 +240,10 @@ func TestList_PopulatedRoundTrip(t *testing.T) {
 	assertTypeDefRoundTrip(t, want)
 }
 
-// TestMapT_PopulatedRoundTrip pins that a fully populated MapT round-trips.
+// TestMapT_PopulatedRoundTrip pins that a fully populated Map round-trips.
 func TestMapT_PopulatedRoundTrip(t *testing.T) {
 	t.Parallel()
-	want := &ir.MapT{
+	want := &ir.Map{
 		TypeCommon:  populatedTypeCommon("type/map/Attrs"),
 		Key:         &ir.TypeRef{Target: "type/primitive/int64"},
 		Value:       populatedTypeRef(),
@@ -530,19 +530,19 @@ func TestAdditionalProperties_JSONContract(t *testing.T) {
 		ir.AdditionalProperties{
 			Value: new(populatedTypeRef()),
 			Key:   &ir.TypeRef{Target: "type/primitive/string"},
-			Patterns: []ir.PatternProperties{
+			Patterns: []ir.PatternProperty{
 				{Pattern: "^x-", Value: populatedTypeRef()},
 				{Pattern: "^y-", Value: ir.TypeRef{Target: "type/primitive/int32"}},
 			},
 		})
 }
 
-// TestPatternProperties_JSONContract pins PatternProperties' contract that both
-// fields carry no omitempty and that a populated PatternProperties round-trips.
+// TestPatternProperties_JSONContract pins PatternProperty' contract that both
+// fields carry no omitempty and that a populated PatternProperty round-trips.
 func TestPatternProperties_JSONContract(t *testing.T) {
 	t.Parallel()
-	assertJSONContract(t, ir.PatternProperties{}, `{"pattern":"","value":{"target":"","nullable":false}}`,
-		ir.PatternProperties{Pattern: "^x-", Value: populatedTypeRef()})
+	assertJSONContract(t, ir.PatternProperty{}, `{"pattern":"","value":{"target":"","nullable":false}}`,
+		ir.PatternProperty{Pattern: "^x-", Value: populatedTypeRef()})
 }
 
 // TestDiscriminator_JSONContract pins Discriminator's contract that Inferred
@@ -554,7 +554,7 @@ func TestPatternProperties_JSONContract(t *testing.T) {
 // exercise every field — round-trips.
 func TestDiscriminator_JSONContract(t *testing.T) {
 	t.Parallel()
-	assertJSONContract(t, ir.Discriminator{}, `{"inferred":false}`, ir.Discriminator{
+	assertJSONContract(t, ir.Discriminator{}, `{"isInferred":false}`, ir.Discriminator{
 		Property:          "property/kind",
 		PropertyName:      "kind",
 		TupleElementIndex: new(0),
@@ -563,7 +563,7 @@ func TestDiscriminator_JSONContract(t *testing.T) {
 		Default:           "type/Unknown",
 		Envelope:          "object",
 		EnvelopeValueName: "value",
-		Inferred:          true,
+		IsInferred:        true,
 	})
 }
 

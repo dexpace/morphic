@@ -10,7 +10,7 @@ import "reflect"
 // one nesting past [MaxWalkDepth] levels, where the copy stops. Map entries are
 // read into ranging.
 //
-// The copy is by reflection, as [WalkValues] is, so a field added to the IR is
+// The copy is by reflection, as [WalkDocument] is, so a field added to the IR is
 // copied the moment it exists. Aliasing is kept: a pointer, a map, or a slice
 // of one length node reaches twice is copied once, and a cycle comes out as the
 // same cycle.
@@ -40,7 +40,7 @@ type cloner struct {
 }
 
 // fill sets dst, a settable value of value's type, to a copy of value sharing
-// no reference with it. depth counts the steps from the root as [WalkValues]
+// no reference with it. depth counts the steps from the root as [WalkDocument]
 // counts them, and maps are copied in the walk's key order, so which path
 // copies a shared reference, and so whether the cap cuts a copy, is fixed.
 //

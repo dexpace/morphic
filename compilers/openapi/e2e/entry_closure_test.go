@@ -86,7 +86,7 @@ func TestEntryClosure_AClosureBesideTheAllOfOfAnObjectWritingItIsTyped(t *testin
 				requireErrorsAndWarnings(t, diags, nil)
 				for _, at := range conjunctionPositions {
 					model := closureModelAt(t, doc, at)
-					assert.Equal(t, ir.AdditionalClosed, model.Additional, "%s at %s", name, at)
+					assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode, "%s at %s", name, at)
 					require.NotNil(t, model.Base, "%s at %s", name, at)
 					assert.Equal(t, componentID("User"), model.Base.Target, "%s at %s", name, at)
 					requireClosureKeptAndSaid(t, model, diags, at+"/additionalProperties", "id")
@@ -130,14 +130,14 @@ type closureTyped struct {
 // requireClosureClosed holds a model to be closed and to have no catch-all.
 func requireClosureClosed(t *testing.T, model *ir.Model, at string) {
 	t.Helper()
-	assert.Equal(t, ir.AdditionalClosed, model.Additional, "closed at %s", at)
+	assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode, "closed at %s", at)
 	assert.Nil(t, model.AdditionalProperties, "no catch-all at %s", at)
 }
 
 // requireClosurePatterns holds a model to hold the one pattern ^x- of strings.
 func requireClosurePatterns(t *testing.T, model *ir.Model, at string) {
 	t.Helper()
-	assert.Equal(t, ir.AdditionalUnspecified, model.Additional, "open at %s", at)
+	assert.Equal(t, ir.AdditionalUnspecified, model.AdditionalPropertiesMode, "open at %s", at)
 	require.NotNil(t, model.AdditionalProperties, "a catch-all at %s", at)
 	require.Len(t, model.AdditionalProperties.Patterns, 1, at)
 	assert.Equal(t, "^x-", model.AdditionalProperties.Patterns[0].Pattern, at)
@@ -156,7 +156,7 @@ func requireCatchAllOf(t *testing.T, model *ir.Model, kind ir.PrimitiveKind, at 
 // requireClosureValues holds a model to hold a catch-all of strings.
 func requireClosureValues(t *testing.T, model *ir.Model, at string) {
 	t.Helper()
-	assert.Equal(t, ir.AdditionalUnspecified, model.Additional, "open at %s", at)
+	assert.Equal(t, ir.AdditionalUnspecified, model.AdditionalPropertiesMode, "open at %s", at)
 	requireCatchAllOf(t, model, ir.PrimitiveString, at)
 }
 
@@ -297,7 +297,7 @@ func TestEntryClosure_TheEntryAndTheBesideSpellingsAreOneModel(t *testing.T) {
 				for _, at := range conjunctionPositions {
 					want := closureModelAt(t, beside, at)
 					got := closureModelAt(t, entry, at)
-					assert.Equal(t, want.Additional, got.Additional, "openness at %s", at)
+					assert.Equal(t, want.AdditionalPropertiesMode, got.AdditionalPropertiesMode, "openness at %s", at)
 					assert.Equal(t, want.AdditionalProperties, got.AdditionalProperties, "catch-all at %s", at)
 					assert.Equal(t, want.Base, got.Base, "base at %s", at)
 				}

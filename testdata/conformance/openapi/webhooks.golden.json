@@ -239,7 +239,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }
@@ -250,7 +250,7 @@
         "hint": "https_hooks_override_example_com"
       },
       "urlTemplate": "https://hooks-override.example.com",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0,
         "pointer": "/webhooks/newPet/post/servers/0"
@@ -262,7 +262,7 @@
         "hint": "https_hooks_example_com"
       },
       "urlTemplate": "https://hooks.example.com",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0,
         "pointer": "/webhooks/newPet/servers/0"

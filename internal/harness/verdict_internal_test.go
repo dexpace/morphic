@@ -13,7 +13,7 @@ import (
 
 	"github.com/dexpace/morphic/internal/testspec"
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 // TestOracle_EachFindsAnOutcomeOfItsOwn pins the table that names what each
@@ -73,7 +73,7 @@ func TestCheck_AnErrorDiagnosticStopsNoOracle(t *testing.T) {
 	errorDiag := []ir.Diagnostic{ir.NewDiagnostic(ir.SeverityError, "stub/broken", "the spec is wrong",
 		ir.Provenance{Source: ir.NoSource})}
 	compiles := 0
-	swapCompile(t, func(context.Context, string, []byte, []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		compiles++
 		doc := soundDoc()
 		doc.Diagnostics = errorDiag
@@ -95,7 +95,7 @@ func TestCheck_AnErrorDiagnosticStopsNoOracle(t *testing.T) {
 // and no document, leaves each oracle: those holding a document decline, and
 // determinism and order-invariance compare the refusal's findings.
 func TestCheck_ARefusalDeclinesWhatHoldsADocument(t *testing.T) {
-	swapCompile(t, func(context.Context, string, []byte, []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		return nil, []ir.Diagnostic{ir.NewDiagnostic(ir.SeverityError, "stub/refused", "no",
 			ir.Provenance{Source: ir.NoSource})}, nil
 	})
@@ -120,7 +120,7 @@ func TestCheck_ARefusalDeclinesWhatHoldsADocument(t *testing.T) {
 // refusals that compare alike.
 func TestCheck_ARefusedReencodingIsDeclined(t *testing.T) {
 	const src = "a:\n  b: 1\n  c: 2\n" // indented otherwise than the encoder indents
-	swapCompile(t, func(_ context.Context, _ string, data []byte, _ []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	swapCompile(t, func(_ context.Context, _ string, data []byte, _ []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		if string(data) == src {
 			return soundDoc(), nil, nil
 		}
@@ -150,7 +150,7 @@ func TestCheck_AFaultEndingTheRunLeavesTheRestNotReached(t *testing.T) {
 	}
 	t.Run("a panic in the determinism oracle's recompile", func(t *testing.T) {
 		compiles := 0
-		swapCompile(t, func(context.Context, string, []byte, []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+		swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 			compiles++
 			if compiles > 1 {
 				panic("recompile exploded")
@@ -168,7 +168,7 @@ func TestCheck_AFaultEndingTheRunLeavesTheRestNotReached(t *testing.T) {
 		assert.Equal(t, unreached(OracleDeterminism, OracleIdempotence, OracleOrder, OracleSequenceOrder), result.Verdicts[4:])
 	})
 	t.Run("a Go error from the first compile", func(t *testing.T) {
-		swapCompile(t, func(context.Context, string, []byte, []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+		swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 			return nil, nil, errors.New("compile boom")
 		})
 
@@ -214,7 +214,7 @@ func TestDeterministic_ComparesARefusalsFindings(t *testing.T) {
 		{"other findings", "stub/other", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			swapCompile(t, func(context.Context, string, []byte, []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+			swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 				return nil, refusal(tc.recompile), nil
 			})
 

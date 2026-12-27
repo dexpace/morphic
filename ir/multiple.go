@@ -32,17 +32,17 @@ const maxStrippedExponent = stepFactorsPerDigit * maxMultipleDigits
 // a longer coefficient passes one of those bounds and is refused unread.
 const maxStepCoefficientDigits = stepFactorsPerDigit * maxMultipleDigits
 
-// MultipleOfAdmits judges value against a multipleOf of step, exactly. It
+// multipleOfAdmits judges value against a multipleOf of step, exactly. It
 // answers unknown for a step that is not positive, which divides nothing, and
 // for literals of more than 1,024 significant digits between them.
-func MultipleOfAdmits(step, value Decimal) Admission {
+func multipleOfAdmits(step, value Decimal) MatchResult {
 	if step.Sign() <= 0 || len(value.Digits())+len(step.Digits()) > maxMultipleDigits {
-		return AdmitsUnknown
+		return MatchUnknown
 	}
 	if isMultipleOf(value, step) {
-		return AdmitsYes
+		return MatchValid
 	}
-	return AdmitsNo
+	return MatchInvalid
 }
 
 // isMultipleOf reports whether decimal is an integral multiple of the positive
@@ -72,7 +72,7 @@ func isMultipleOf(decimal, step Decimal) bool {
 // holds, a step that is not positive, and a step or common multiple stepBound
 // refuses, the bound every step an intersection takes in is held to, so the
 // intersection is associative.
-func stepIntersection(x, y BigVal) (BigVal, bool) {
+func stepIntersection(x, y DecimalLiteral) (DecimalLiteral, bool) {
 	if x == y {
 		return x, true
 	}
@@ -90,7 +90,7 @@ func stepIntersection(x, y BigVal) (BigVal, bool) {
 	case isMultipleOf(b, a):
 		return y, true
 	}
-	lcm, err := NewBigVal(leastCommonMultiple(a, b))
+	lcm, err := NewDecimalLiteral(leastCommonMultiple(a, b))
 	leastCommonMultipleDecimal, errLeastCommonMultipleDecimal := lcm.Decimal()
 	if err != nil || errLeastCommonMultipleDecimal != nil || stepExceedsBound(leastCommonMultipleDecimal) {
 		return "", false

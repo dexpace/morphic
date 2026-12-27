@@ -19,7 +19,7 @@ import (
 // them, nor a nil set, nor a pair with no integer between, judged.
 func TestConstraintsAdmitNoValue_ReadsEachKindsEnds(t *testing.T) {
 	t.Parallel()
-	big := func(text string) *ir.BigVal { return new(ir.BigVal(text)) }
+	big := func(text string) *ir.DecimalLiteral { return new(ir.DecimalLiteral(text)) }
 	count := func(count int64) *int64 { return new(count) }
 	crossedCounts := &ir.Constraints{MinLength: count(3), MaxLength: count(1), MinItems: count(3), MaxItems: count(1),
 		MinProperties: count(3), MaxProperties: count(1)}
@@ -53,7 +53,7 @@ func TestConstraintsAdmitNoValue_ReadsEachKindsEnds(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, ir.ConstraintsAdmitNoValue(tc.constraints, tc.kind))
+			assert.Equal(t, tc.want, ir.ConstraintsUnsatisfiable(tc.constraints, tc.kind))
 		})
 	}
 }

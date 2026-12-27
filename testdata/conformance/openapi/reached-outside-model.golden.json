@@ -179,7 +179,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -228,7 +228,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -255,7 +255,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -302,7 +302,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -323,7 +323,7 @@
           "Kennel": "type/openapi/components/schemas/Kennel",
           "cat": "type/anonymous/x-lib/Cat"
         },
-        "inferred": false
+        "isInferred": false
       },
       "inputOnly": false
     },
@@ -369,9 +369,9 @@
         "source": "key",
         "canonical": "key"
       },
-      "kind": "apiKey",
+      "kind": "api_key",
       "docs": {},
-      "in": "header",
+      "location": "header",
       "keyName": "X-Key",
       "unmodeled": {
         "openapi:bearerFormat": {
@@ -396,7 +396,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }

@@ -10,7 +10,7 @@ import (
 )
 
 // checkBoundKinds asserts each structural node and each enum holds only the
-// bounds of its kind (docs/ir/constraints.md#constraints): a Model or a MapT
+// bounds of its kind (docs/ir/constraints.md#constraints): a Model or a Map
 // the property counts, a List or a Tuple the item counts and uniqueness, an
 // Enum those of the values its ValueType holds. Any other bound bounds nothing
 // such a node admits, and a consumer reading it would hold a value to a rule
@@ -24,7 +24,7 @@ func checkBoundKinds(doc *ir.Document) []Violation {
 			continue
 		}
 		vs = append(vs, Violation{
-			Code:    "ir/bound-of-another-kind",
+			Code:    "ir/constraint-type-mismatch",
 			Message: kind + " holds a bound that applies to instances of another kind",
 			Path:    typePath(id) + ".Constraints",
 		})
@@ -32,14 +32,14 @@ func checkBoundKinds(doc *ir.Document) []Violation {
 	return vs
 }
 
-// foreignBounds reports whether typeDef, a Model, a MapT, a List, a Tuple or an
+// foreignBounds reports whether typeDef, a Model, a Map, a List, a Tuple or an
 // Enum, holds a bound its kind does not take, and the kind's name. Any other
 // node, a nil one among them, which checkRegistryKeys reports, is not asked.
 func foreignBounds(typeDef ir.TypeDef) (string, bool) {
 	switch node := typeDef.(type) {
 	case *ir.Model:
 		return "model", node != nil && beyondProperties(node.Constraints)
-	case *ir.MapT:
+	case *ir.Map:
 		return "map", node != nil && beyondProperties(node.Constraints)
 	case *ir.List:
 		return "list", node != nil && beyondItems(node.Constraints)
@@ -95,7 +95,7 @@ func hasBoundBeyondMemberValues(valueType ir.PrimitiveKind, constraints *ir.Cons
 		return false
 	}
 	for keyword := range ir.ConstraintKeywords() {
-		if constraints.SetsKeyword(keyword) && !slices.ContainsFunc(admitted, keyword.Binds) {
+		if constraints.SetsKeyword(keyword) && !slices.ContainsFunc(admitted, keyword.AppliesTo) {
 			return true
 		}
 	}

@@ -55,7 +55,7 @@ func named(kind string, naming ir.Naming) string {
 // seedGroups offers each group's key, its ID, which a rule mints from a name
 // and never from a position, and returns the operations the groups hold, each
 // once, in declaration order. It walks the groups ir.ForEachGroup reaches, and
-// DocumentFacts.Partial says when that is not all of them.
+// Index.OperationsTruncated says when that is not all of them.
 func (c *correlator) seedGroups() []*ir.Operation {
 	var operations []*ir.Operation
 	ir.ForEachGroup(c.doc, func(operationGroup ir.OperationGroup) {

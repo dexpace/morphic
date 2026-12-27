@@ -28,7 +28,7 @@ type decision struct{ member, passedOver, chosen, says string }
 // erased, which tell two entries of one allOf apart, and chosenBy, what an
 // untied member's fact is compared by beside its passed-over place
 // (chosenPlaces). A member fold's report about two declarations is such a
-// report (ir.RelatedChosen, ir.RelatedDecided), said once for every model
+// report (ir.RelatedPrecedent, ir.RelatedAffectedNode), said once for every model
 // composing them, so it states a fact per member it lists.
 type fact struct {
 	decision
@@ -64,9 +64,9 @@ func (r report) concerns() (chosen, decided []ir.Provenance, known bool) {
 	known = true
 	for _, related := range r.rebased.Related {
 		switch related.Role {
-		case ir.RelatedChosen:
+		case ir.RelatedPrecedent:
 			chosen = append(chosen, related.Provenance)
-		case ir.RelatedDecided:
+		case ir.RelatedAffectedNode:
 			decided = append(decided, related.Provenance)
 		default:
 			known = false
@@ -91,7 +91,7 @@ func placeOf(provenance ir.Provenance) string {
 func sayingOf(diagnostic ir.Diagnostic, member ir.Provenance, written sequences) string {
 	member.Node, member.Pointer = "", jsontext.Pointer(erase(string(member.Pointer), written))
 	return diagnosticKey(ir.Diagnostic{
-		Severity: diagnostic.Severity, Code: diagnostic.Code, Related: []ir.Related{{Role: ir.RelatedDecided, Provenance: member}},
+		Severity: diagnostic.Severity, Code: diagnostic.Code, Related: []ir.Related{{Role: ir.RelatedAffectedNode, Provenance: member}},
 	})
 }
 
@@ -349,7 +349,7 @@ func contentOf(doc *ir.Document, id ir.TypeID, depth int) string {
 		return "model{" + strings.Join(members, ",") + "}"
 	case *ir.List:
 		return "list<" + contentOf(doc, td.ElementType.Target, depth+1) + ">"
-	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return string(id)

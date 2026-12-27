@@ -9,7 +9,7 @@ operation that takes more than one request and one response.
 type Pagination struct {
     Strategy   PageStrategy   // cursor | offset | page | link_header | next_link | token; never
                               // empty: irverify reports another (ir/unknown-page-strategy)
-    Inferred   bool           // heuristic (OpenAPI name-matching policy) vs declared (Smithy/TypeSpec)
+    IsInferred bool           // heuristic (OpenAPI name-matching policy) vs declared (Smithy/TypeSpec)
     InputCursor  *InputPath   // which input continues iteration: a parameter, the body, or a member
     InputLimit   *InputPath
     Items        *PropertyPath // where result items live in the response — a PATH, not a name
@@ -29,7 +29,7 @@ type PageStop string // "empty" | "no_next" | "short" | "total" | "no_more"
 type PropertyPath struct {
     Root     *TypeRef  // the type the path roots in; nil = determined by context
                        // (the enclosing response body, message payload, …)
-    In       string    // "" = body/payload | "header" — continuation tokens and reply addresses
+    Location string    // "" = body/payload | "header" — continuation tokens and reply addresses
                        // can live in response/message headers, not just bodies
     Segments []PropertyID
 }
@@ -71,7 +71,7 @@ flag, since such a page may hand back a cursor on its last page as well.
 
 An empty `Stop` states no rule, and a consumer reads none into the shape: where a pager then ends is
 the emitter's ([pagination](../emitters/operations/pagination.md#where-a-page-walk-ends)). A
-`Pagination` marked `Inferred` holds a heuristic's reading, `Stop` among it: a promotion's of an
+`Pagination` marked `IsInferred` holds a heuristic's reading, `Stop` among it: a promotion's of an
 extension ([promotion](./unmodeled.md#promotion)), or a compiler policy's of the names a source uses
 where neither a keyword, which an OpenAPI document has none of, nor an extension a promotion reads
 speaks of a walk ([`pagination-policy`](../compilers/openapi.md#pagination-policy)).

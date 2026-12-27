@@ -349,7 +349,7 @@ func TestAllOf_FalseEntryClosesTheCatchAllItForbids(t *testing.T) {
 			} {
 				model, ok := doc.Types[id].(*ir.Model)
 				require.True(t, ok, "%s is a model, not %T", id, doc.Types[id])
-				assert.Equal(t, ir.AdditionalClosed, model.Additional, id)
+				assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode, id)
 				entry, raw := model.Unmodeled["openapi:additionalProperties"]
 				require.Equal(t, testCase.raw, raw, "%s: what the source writes is kept, and only that: %+v", id, model.Unmodeled)
 				if raw {
@@ -384,7 +384,7 @@ func TestAllOf_ACatchAllLeavesAClosureAfterCompositionSayingNothing(t *testing.T
 
 	model, ok := typeByName(doc, "M").(*ir.Model)
 	require.True(t, ok, "M is a model, not %T", typeByName(doc, "M"))
-	assert.Empty(t, model.Additional, "the catch-all, not the closure, says what the model admits")
+	assert.Empty(t, model.AdditionalPropertiesMode, "the catch-all, not the closure, says what the model admits")
 	require.NotNil(t, model.AdditionalProperties)
 	assert.Equal(t, &ir.TypeRef{Target: "type/primitive/integer"}, model.AdditionalProperties.Value)
 	assert.NotContains(t, model.Unmodeled, "openapi:additionalProperties", "a catch-all the IR holds is not kept twice")
@@ -423,7 +423,7 @@ func TestAllOf_FalseEntryBesideUnionClosesEveryVariant(t *testing.T) {
 				} {
 					model, ok := doc.Types[id].(*ir.Model)
 					require.True(t, ok, "%s should be a model", id)
-					assert.Equal(t, ir.AdditionalClosed, model.Additional, id)
+					assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode, id)
 					entry, ok := model.Unmodeled[testCase.key]
 					require.True(t, ok, "%s: the false is kept under %s; got %+v", id, testCase.key, model.Unmodeled)
 					assert.Equal(t, "false", string(entry.Value))
@@ -458,7 +458,7 @@ func TestAllOf_FalseEntryClosesTheComposition(t *testing.T) {
 
 	model, ok := typeByName(doc, "Never").(*ir.Model)
 	require.True(t, ok, "the composition still lowers to a model")
-	assert.Equal(t, ir.AdditionalClosed, model.Additional, "an entry matching nothing closes the composition")
+	assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode, "an entry matching nothing closes the composition")
 	require.Len(t, model.Unmodeled, 1, "the entry is kept verbatim")
 	assert.Equal(t, ir.RawValue("false"), model.Unmodeled["openapi:allOf/0"].Value,
 		"keyed by the entry index, so sibling entries cannot overwrite one another")

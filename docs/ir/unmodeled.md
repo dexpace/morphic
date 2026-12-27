@@ -5,7 +5,7 @@ scoped, why it is there, and how a heuristic may read one into a typed field.
 
 ```go
 type UnmodeledReason string     // vendor_extension | validation_only | degraded_lowering |
-                               // no_ir_home | out_of_scope
+                               // unimplemented | out_of_scope
 
 type UnmodeledEntry struct {
     Reason     UnmodeledReason           // why this is here rather than modeled
@@ -41,7 +41,7 @@ Erlang *module attributes* — and Protobuf's own `extensions` means something e
 Each entry carries three things beyond the value. **`Reason`** says why the construct is
 unmodeled, so a consumer can take the subset it cares about: the validation emitter
 [boundaries](./boundaries.md#validation-only-constructs) anticipates wants `validation_only` and not
-vendor noise, while a spec linter wants `degraded_lowering` and `no_ir_home` and nothing else. It is
+vendor noise, while a spec linter wants `degraded_lowering` and `unimplemented` and nothing else. It is
 a property of the construct, never of the diagnostic emitted beside it — one diagnostic code
 routinely spans preservation, weakening, and outright dropping, so it says nothing about why.
 **`Targets`** maps each RFC 6901 JSON Pointer inside `Value` that writes a resolved type reference
@@ -150,7 +150,7 @@ document's contract, and who chose it decides what holds it still:
   `IRVersion` as a change to a name does ([IR version](./ir-version.md)). A consumer built against
   one generation therefore reads one vocabulary, which each compiler's specification states rule by
   rule ([`docs/compilers/openapi.md`](../compilers/openapi.md)).
-- **A `no_ir_home` entry is promised to leave**, and a `degraded_lowering` one leaves when the IR
+- **A `unimplemented` entry is promised to leave**, and a `degraded_lowering` one leaves when the IR
   gains a faithful home for its shape. The change that adds the field stops writing the entry, and
   its generation's entry in the [version history](./version-history.md) names the key retired with
   the field replacing it. A consumer reading one reads a stopgap with a known end, never a key that
@@ -168,7 +168,7 @@ rendered name, so a renamed key at an unmoved version is caught only in review (
 | `vendor_extension` | The source format assigns the key no semantics at all (`x-*` and every format's equivalent). The key set is unbounded and nothing can be inferred from the value. |
 | `validation_only` | Validation logic rather than data shape: the structural picture is complete without it, and no target type system or sibling source format has an equivalent ([boundaries](./boundaries.md#validation-only-constructs)). |
 | `degraded_lowering` | No faithful target for the shape as written — the IR has no combinator for it, or no target type system holds it — so it was lowered to a documented weaker shape with the original kept beside it ([boundaries](./boundaries.md#degraded-constructs)). |
-| `no_ir_home` | Expressible in target languages, and no boundary the IR draws on purpose: the position simply has no field for it yet. A gap expected to close — each of these is a promotion candidate. |
+| `unimplemented` | Expressible in target languages, and no boundary the IR draws on purpose: the position simply has no field for it yet. A gap expected to close — each of these is a promotion candidate. |
 | `out_of_scope` | A boundary the IR draws on purpose ([boundaries](./boundaries.md#deliberate-exclusions)): runtime machinery or per-target SDK policy rather than API shape, or a construct its own format gives no meaning or effect. Kept so nothing is lost, but no node is coming — the intended consumer is an emitter policy layer, not a promotion pass. |
 
 A home is where the IR holds a thing, one idea at two sizes: a keyword's home is the field that
@@ -176,11 +176,11 @@ holds it, and a declaration's is its carrier or its node
 ([one structural home per declaration](./annotations.md#one-structural-home-per-declaration);
 [`allof-refinement`](../compilers/openapi.md#allof-refinement)).
 
-`no_ir_home` and `out_of_scope` are the pair worth keeping straight, because they read alike and
+`unimplemented` and `out_of_scope` are the pair worth keeping straight, because they read alike and
 mean opposite things: the first is an admission (a field the IR should probably grow), the second
 is a decision ([the list of exclusions](./boundaries.md#deliberate-exclusions), which exists
 precisely so those constructs are never mistaken for oversights). A promotion pass mining the IR for
-its next typed node reads `no_ir_home` and must skip `out_of_scope`; nothing about the key or the
+its next typed node reads `unimplemented` and must skip `out_of_scope`; nothing about the key or the
 value distinguishes them, which is the whole reason `Reason` is data rather than a comment.
 
 A reason of its own for a construct its format gives no effect, `no_effect`, was weighed and

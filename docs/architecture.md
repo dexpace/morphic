@@ -252,7 +252,7 @@ and the IR is designed against all eight; §2.5 says how it changes where a comp
 
 ### 2.2 IR passes (IR → IR)
 
-Small, composable, order-explicit transformations. A pass is a `pass.Pass`: a stable `Name()` and a
+Small, composable, order-explicit transformations. A pass is a `passes.Pass`: a stable `Name()` and a
 `Run(context.Context, *ir.Document) (*ir.Document, []ir.Diagnostic)` that never mutates its input. A
 transform returns a new document, which may share whatever it left unchanged; an analysis such as
 `validate` returns its input beside its diagnostics. `Run` has no error result, for the reason an
@@ -262,7 +262,7 @@ pass cannot handle in the document is a diagnostic, and anything else is a bug i
 `Run` takes the run's context, though a pass works on a document already in memory, because that
 work grows with the document: `validate` alone walks the whole of it, under half a second on the
 golden spec (morphic @e5557ddd, spec @d04a1ddd), and the document has no bound. A pass stops soon
-once the context is done, as `validate` does in its walk (`ir.WalkValuesContext`) and between its
+once the context is done, as `validate` does in its walk (`ir.WalkDocumentContext`) and between its
 rule families. The engine asks the context before each pass, so a cancelled run starts no other, and
 after each, so a pass returning once it is done fails the run with the context's error, unjudged, as
 a compile does (§2.1): a pass cut short may return what its contract forbids. Verification (§2.1)
@@ -317,7 +317,7 @@ the built-in passes are a closed set the engine composes, so each setting can be
 documented where it is declared. An embedder's own pass takes its settings where the embedder builds
 it.
 
-The order lives in the `engine` package's default list, `engine.Passes`, not in `pass/`: composing
+The order lives in the `engine` package's default list, `engine.Passes`, not in `passes/`: composing
 passes is orchestration, which only the engine does. An embedder runs a list of its own,
 `engine.WithPasses`, composed from that one, and `engine.New` refuses a list a run could not
 address: a nil pass, an unnamed one, or two sharing a name, which turning one off would turn off
@@ -339,7 +339,7 @@ A pass is held to its contract by what the engine can read off its output. It re
 stamped with the IR version this build reads, whose source table keeps every entry it was handed and
 whose `Diagnostics` are the engine's, and findings that index that table. A pass that returns none,
 breaks one of these, or panics in `Run` fails the run with a Go error naming it and wrapping
-`pass.ErrContract`. The engine asks a pass for its name once, in `New`, so a name that panics is a Go
+`passes.ErrContract`. The engine asks a pass for its name once, in `New`, so a name that panics is a Go
 error there and a name cannot change under a run. Under `RunOptions.Verify` the document a pass
 returns is also held to `irverify`'s invariants, and the one it was handed to being as it was
 (§2.1).
@@ -384,7 +384,7 @@ Built, and in the default list:
   loses nothing, keeping the union wherever an `Enum` could not say all it does, so it is on, and
   `--disable-pass const-unions` hands an emitter the union instead.
 - **validate** — referential integrity and the well-formedness rules the IR states, each rule family
-  in a `pass/validate_<family>.go` of its own. Integrity means every typed-ID reference resolves to
+  in a `passes/validate_<family>.go` of its own. Integrity means every typed-ID reference resolves to
   something the document declares (a `TypeRef` target against the type registry, an `OperationID`
   against the operations the service tree declares, and so on for every ID class), and every integer
   index and `PropertyID` addresses a declared entry. Well-formedness is what the IR asks of a node
@@ -524,7 +524,7 @@ that reads it. Its capability surface is designed against every format the matri
 construct the IR has no place for, and the surface grows when one does. Two rules say how.
 
 **A gap closes as a versioned change.** Until the IR has a home for a construct, the compiler keeps
-it verbatim under `ReasonNoIRHome` rather than lowering it to a weaker shape, so nothing is lost
+it verbatim under `ReasonUnimplemented` rather than lowering it to a weaker shape, so nothing is lost
 while the gap is open, and the gap is an issue of its own, where the shape of its home is decided.
 The change that closes it adds the field, moves the construct out of `Unmodeled` and bumps
 `IRVersion`, as any change to the JSON shape does ([ir-version](./ir/ir-version.md)).
@@ -619,7 +619,7 @@ morphic/
 │   │   └── internal/       #             Its own packages, each below that face and in one of
 │   │                       #             five layers (below): `git ls-files` lists them.
 │   ├── typespec/ smithy/ graphql/ asyncapi/ protobuf/ otp/   (future)
-├── pass/                   # Layer 1 — IR passes: validate, names, dedup, filter, slice, overlay.
+├── passes/                  # Layer 1 — IR passes: validate, names, dedup, filter, slice, overlay.
 ├── emitters/               # Layer 2 — contract and registry; emittertest/, manifest/, naming/,
 │                           #           options/, plan/, typemap/.
 ├── engine/                 # Layer 3 — orchestration: detect format, run compiler, passes, emitters.
@@ -764,7 +764,7 @@ own. That is a convention review holds, not a rule a test checks, since no test 
 hand-written walker from any other loop. The reflection walk shows each value to any number of
 visitors in one traversal, each seeing what it would walking alone, and builds a path only for a
 visitor that reads it. `irverify` reads a document in one such walk shared by all its walking
-checks, and `pass.Validate` in one shared by its three reflection checks, which their tests hold
+checks, and `passes.Validate` in one shared by its three reflection checks, which their tests hold
 them to. Both resolve typed-ID references through one `ir.IDReferences` visitor, so a reference one
 of them reports as dangling the other reports too.
 

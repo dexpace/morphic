@@ -716,7 +716,7 @@ paths:
 	assert.Equal(t, ir.ReasonVendorExtension, param.Unmodeled[key("x-note")].Reason,
 		"the media type's x-* survives under the content entry's own scope; got %v",
 		slices.Sorted(maps.Keys(param.Unmodeled)))
-	assert.Equal(t, ir.ReasonNoIRHome, param.Unmodeled[key("itemSchema")].Reason,
+	assert.Equal(t, ir.ReasonUnimplemented, param.Unmodeled[key("itemSchema")].Reason,
 		"a parser-modelled field with no ir.Parameter home is kept verbatim rather than dropped")
 	assert.Equal(t, ir.ReasonOutOfScope, param.Unmodeled[key("bogus")].Reason,
 		"an undefined key keeps today's grading")
@@ -756,7 +756,7 @@ paths:
 	assert.Equal(t, "One hit", header.Examples[0].Summary)
 	key := func(name string) string { return "openapi:content/application~1json/" + name }
 	assert.Equal(t, ir.ReasonVendorExtension, header.Unmodeled[key("x-hdr")].Reason)
-	assert.Equal(t, ir.ReasonNoIRHome, header.Unmodeled[key("itemSchema")].Reason)
+	assert.Equal(t, ir.ReasonUnimplemented, header.Unmodeled[key("itemSchema")].Reason)
 	openapitest.AssertInfoDiagAt(t, diags, "/paths/~1reports/get/responses/200/headers/X-Report/content/application~1json/itemSchema")
 }
 

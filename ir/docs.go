@@ -16,7 +16,7 @@ type Docs struct {
 	// them too.
 	Refs []DocRef `json:"refs,omitempty"`
 	// ExternalDocs links to supplementary documentation.
-	ExternalDocs []Link `json:"externalDocs,omitempty"`
+	ExternalDocs []ExternalDoc `json:"externalDocs,omitempty"`
 }
 
 // DocRef marks a span of [Docs].Description as naming a type, so an emitter can
@@ -35,8 +35,8 @@ type DocRef struct {
 	Type TypeID `json:"type"`
 }
 
-// Link is an external documentation reference.
-type Link struct {
+// ExternalDoc is an external documentation reference.
+type ExternalDoc struct {
 	// URL is the link target.
 	URL string `json:"url,omitempty"`
 	// Description labels the link.
@@ -77,7 +77,7 @@ type Deprecation struct {
 // Value/Headers apply to types, properties, parameters, contents, and messages;
 // Input/Output/Error apply to operations. An Example never mixes the two arms,
 // and never ends in both an Output and an Error: irverify reports the first as
-// ir/example-arm-misplaced and the second as ir/example-outcome-twice.
+// ir/example-arm-misplaced and the second as ir/multiple-example-outcomes.
 type Example struct {
 	// Name identifies the example.
 	Name string `json:"name,omitempty"`

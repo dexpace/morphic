@@ -24,7 +24,7 @@ func boundedChain(aliasCount int) (ir.TypeRegistry, ir.TypeID) {
 		id := ir.TypeID(fmt.Sprintf("type/I%d", i))
 		alias := &ir.Scalar{ID: id, Base: &ir.TypeRef{Target: base}}
 		if i == 0 {
-			alias.Constraints = &ir.Constraints{Max: new(ir.BigVal("9"))}
+			alias.Constraints = &ir.Constraints{Max: new(ir.DecimalLiteral("9"))}
 		}
 		reg[id], base = alias, id
 	}
@@ -38,23 +38,23 @@ func boundedChain(aliasCount int) (ir.TypeRegistry, ir.TypeID) {
 // alias admits nothing.
 func TestAdmits_ReadsAnAliasChainOfAnyLength(t *testing.T) {
 	t.Parallel()
-	reader := func(reg ir.TypeRegistry) *ir.ValueAdmissionReader {
+	reader := func(reg ir.TypeRegistry) *ir.ValueChecker {
 		return NewFoldValueAdmissionReader(stubResolve(reg), ir.NewAliasChainIndex(stubResolve(reg)), nil)
 	}
 	for _, aliasCount := range []int{5, 12, 1000} {
 		reg, near := boundedChain(aliasCount)
 		admission := reader(reg)
-		admitsFive, _, _ := admission.Admits(ir.TypeRef{Target: near}, nil, number("5"), math.MaxInt)
-		admitsFifty, _, _ := admission.Admits(ir.TypeRef{Target: near}, nil, number("50"), math.MaxInt)
-		assert.Equal(t, ir.AdmitsYes, admitsFive, "%d aliases admit 5", aliasCount)
-		assert.Equal(t, ir.AdmitsNo, admitsFifty, "%d aliases refuse 50", aliasCount)
+		admitsFive, _, _ := admission.Check(ir.TypeRef{Target: near}, nil, number("5"), math.MaxInt)
+		admitsFifty, _, _ := admission.Check(ir.TypeRef{Target: near}, nil, number("50"), math.MaxInt)
+		assert.Equal(t, ir.MatchValid, admitsFive, "%d aliases admit 5", aliasCount)
+		assert.Equal(t, ir.MatchInvalid, admitsFifty, "%d aliases refuse 50", aliasCount)
 	}
 	reg := ir.TypeRegistry{
 		"type/A": &ir.Scalar{ID: "type/A", Base: &ir.TypeRef{Target: "type/B"}},
 		"type/B": &ir.Scalar{ID: "type/B", Base: &ir.TypeRef{Target: "type/A"}},
 	}
-	cyclicAdmission, _, _ := reader(reg).Admits(ir.TypeRef{Target: "type/A"}, nil, number("5"), math.MaxInt)
-	assert.NotEqual(t, ir.AdmitsYes, cyclicAdmission, "a cycle admits nothing")
+	cyclicAdmission, _, _ := reader(reg).Check(ir.TypeRef{Target: "type/A"}, nil, number("5"), math.MaxInt)
+	assert.NotEqual(t, ir.MatchValid, cyclicAdmission, "a cycle admits nothing")
 }
 
 // TestFold_ADefaultOverALongAliasChainIsAdopted pins a default the field's type

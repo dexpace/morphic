@@ -33,7 +33,7 @@ func viewRegistry() map[ir.TypeID]ir.TypeDef {
 	reg["type/S"] = &ir.Scalar{ID: "type/S", Base: &ir.TypeRef{Target: "type/primitive/string"}, Docs: ir.Docs{Description: "s"},
 		Constraints: &ir.Constraints{MaxLength: new(int64(5))}}
 	reg["type/L"] = &ir.List{ID: "type/L", ElementType: primitiveRef(ir.PrimitiveInt32), Constraints: &ir.Constraints{MinItems: new(int64(1))}}
-	reg["type/M"] = &ir.MapT{ID: "type/M", Value: primitiveRef(ir.PrimitiveInt32)}
+	reg["type/M"] = &ir.Map{ID: "type/M", Value: primitiveRef(ir.PrimitiveInt32)}
 	reg["type/T"] = &ir.Tuple{ID: "type/T", ElementTypes: []ir.TypeRef{primitiveRef(ir.PrimitiveInt32)}}
 	reg["type/Model"] = declaring("type/Model")
 	reg["type/Ref"] = &ir.List{ID: "type/Ref", ElementType: primitiveRef(ir.PrimitiveInt32),
@@ -47,7 +47,7 @@ func viewRegistry() map[ir.TypeID]ir.TypeDef {
 	alias("type/E-foreign", "type/E", ir.TypeCommon{}, &ir.Constraints{MinItems: new(int64(1))})
 	alias("type/OE-max", "type/OE", ir.TypeCommon{}, &ir.Constraints{MaxLength: new(int64(2))})
 	alias("type/OE-docs", "type/OE", described("near"), nil)
-	alias("type/E-docs-title", "type/E-docs", ir.TypeCommon{Docs: ir.Docs{Summary: "title", ExternalDocs: []ir.Link{{URL: "u"}}}}, nil)
+	alias("type/E-docs-title", "type/E-docs", ir.TypeCommon{Docs: ir.Docs{Summary: "title", ExternalDocs: []ir.ExternalDoc{{URL: "u"}}}}, nil)
 	alias("type/C-docs", "type/C", described("near"), nil)
 	alias("type/C-max", "type/C", ir.TypeCommon{}, &ir.Constraints{MaxLength: new(int64(3))})
 	alias("type/C-cut", "type/C", ir.TypeCommon{}, &ir.Constraints{MaxLength: new(int64(2))})
@@ -102,7 +102,7 @@ func TestView_ReadsAnAliasAsTheNodeItRepresents(t *testing.T) {
 	nearest, ok := read("type/E-over-docs").(*ir.Enum)
 	require.True(t, ok)
 	assert.Equal(t, "nearest", nearest.Docs.Description, "over a chain of two, the nearest alias's")
-	assert.Equal(t, ir.Docs{Summary: "title", Description: "near", ExternalDocs: []ir.Link{{URL: "u"}}},
+	assert.Equal(t, ir.Docs{Summary: "title", Description: "near", ExternalDocs: []ir.ExternalDoc{{URL: "u"}}},
 		read("type/E-docs-title").Common().Docs, "docs read field by field: a title over an alias's description keeps it")
 
 	_, ok = read("type/OE-docs").(*ir.Enum)
@@ -139,7 +139,7 @@ func TestView_ReadsAnAliasAsTheNodeItRepresents(t *testing.T) {
 	assert.Equal(t, "near", list.Docs.Description)
 	assert.Equal(t, ir.Unmodeled{"openapi:x-k": {Value: ir.RawValue("1")}}, read("type/L-kept").Common().Unmodeled,
 		"a key only the alias keeps")
-	mapT, ok := read("type/M-docs").(*ir.MapT)
+	mapT, ok := read("type/M-docs").(*ir.Map)
 	require.True(t, ok)
 	assert.Equal(t, &ir.Constraints{MinProperties: new(int64(1))}, mapT.Constraints)
 	tuple, ok := read("type/T-docs").(*ir.Tuple)

@@ -39,7 +39,7 @@ var headerPath = map[reflect.Type]bool{
 
 // checkPrefixHeaders asserts every header under a prefix is a map named by no
 // field of its own (docs/ir/responses.md#prefix-headers). A Type reaching no
-// MapT is ir/prefix-header-not-map, since an emitter declares the header as a
+// Map is ir/prefix-header-not-map, since an emitter declares the header as a
 // map, and a WireName beside the prefix is ir/prefix-header-wire-name, since
 // the prefix and each key name its fields. The prefix is held to no field-name
 // grammar, as no header's name is: reporting an ill-formed one is its
@@ -84,7 +84,7 @@ func appendPrefixHeaderViolations(vs []Violation, doc *ir.Document, header *ir.H
 	return vs
 }
 
-// reachesMap reports whether ref names a MapT, directly or through decorators.
+// reachesMap reports whether ref names a Map, directly or through decorators.
 // A target the registry does not hold, or holds as nil, reports true, as
 // ir/dangling-type-ref and ir/nil-type report those. The chain is followed once
 // per registered type at most, so a cycle of decorators, which never reaches a
@@ -95,10 +95,10 @@ func reachesMap(types ir.TypeRegistry, ref ir.TypeRef) bool {
 		if !ok || ir.IsNilTypeDef(typeDef) {
 			return true
 		}
-		if _, isMap := typeDef.(*ir.MapT); isMap {
+		if _, isMap := typeDef.(*ir.Map); isMap {
 			return true
 		}
-		base, decorates := ir.Decorated(typeDef)
+		base, decorates := ir.UnwrapDecorator(typeDef)
 		if !decorates {
 			return false
 		}

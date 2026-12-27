@@ -204,7 +204,7 @@ type operationAt struct {
 // operation of doc, and whether it reported the walk cut.
 func operationsAt(limit int, doc *ir.Document) ([]operationAt, bool) {
 	var got []operationAt
-	truncated := ir.ForEachOperationAtWithin(limit, doc, func(operation ir.Operation, place ir.OperationPlace) {
+	truncated := ir.ForEachOperationAtWithin(limit, doc, func(operation ir.Operation, place ir.OperationContext) {
 		at := operationAt{operation: operation.ID, service: place.Service.ID}
 		for _, operationGroup := range place.Groups {
 			at.groups = append(at.groups, operationGroup.ID)
@@ -296,7 +296,7 @@ func TestForEachOperationAt_WalksAsForEachOperationDoes(t *testing.T) {
 func TestForEachOperationAt_NilDocument(t *testing.T) {
 	t.Parallel()
 	called := false
-	truncated := ir.ForEachOperationAt(nil, func(ir.Operation, ir.OperationPlace) { called = true })
+	truncated := ir.ForEachOperationAt(nil, func(ir.Operation, ir.OperationContext) { called = true })
 	assert.False(t, truncated)
 	assert.False(t, called)
 }
@@ -308,7 +308,7 @@ func TestForEachOperationAt_NilDocument(t *testing.T) {
 // AllocsPerRun measures the process.
 func TestForEachOperation_CopiesNoPlace(t *testing.T) {
 	doc := groupChain(ir.MaxGroupDepth)
-	allocsWithPlace := testing.AllocsPerRun(10, func() { ir.ForEachOperationAt(doc, func(ir.Operation, ir.OperationPlace) {}) })
+	allocsWithPlace := testing.AllocsPerRun(10, func() { ir.ForEachOperationAt(doc, func(ir.Operation, ir.OperationContext) {}) })
 
 	assert.Less(t, testing.AllocsPerRun(10, func() { ir.ForEachGroup(doc, func(ir.OperationGroup) {}) }), allocsWithPlace)
 	assert.Less(t, testing.AllocsPerRun(10, func() { ir.ForEachOperation(doc, func(ir.Operation) {}) }), allocsWithPlace)

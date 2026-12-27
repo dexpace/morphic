@@ -18,7 +18,7 @@ import (
 const maxNamedModels = 3
 
 // ReportOnce returns diags, a run's findings after pruning, with each member
-// fold report, one listing a member it decided (ir.RelatedDecided), held to
+// fold report, one listing a member it decided (ir.RelatedAffectedNode), held to
 // types, the pruned registry, and said once. A decided entry naming a member
 // no model holds goes, and so does a report left deciding none, unless an
 // error. Reports alike but for what they decided are one, where the first is,
@@ -133,4 +133,4 @@ func decided(diagnostic ir.Diagnostic) []ir.Related {
 }
 
 // isDecided reports whether related lists a node its finding decided.
-func isDecided(related ir.Related) bool { return related.Role == ir.RelatedDecided }
+func isDecided(related ir.Related) bool { return related.Role == ir.RelatedAffectedNode }

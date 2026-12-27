@@ -18,7 +18,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 func assertAllOfInheritance(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
@@ -33,7 +33,7 @@ func assertAllOfInheritance(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	assert.Equal(t, "A Base specialized with one extra field.", model.Docs.Description,
 		"composed schema keeps its description")
 	assert.NotNil(t, model.Deprecation, "composed schema keeps deprecated")
-	assert.Equal(t, ir.AdditionalClosed, model.Additional,
+	assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode,
 		"composed schema keeps additionalProperties: false")
 	assert.Contains(t, model.Unmodeled, "openapi:x-team", "composed schema keeps x-* extensions")
 
@@ -100,7 +100,7 @@ func assertAllOfNestedInline(t *testing.T, doc *ir.Document, diags []ir.Diagnost
 
 	closed, ok := doc.Types[componentID("Closed")].(*ir.Model)
 	require.True(t, ok)
-	assert.Equal(t, ir.AdditionalClosed, closed.Additional, "a false inside a wrapper still closes")
+	assert.Equal(t, ir.AdditionalClosed, closed.AdditionalPropertiesMode, "a false inside a wrapper still closes")
 	assert.Contains(t, closed.Unmodeled, "openapi:allOf/0/allOf/0")
 	assert.NotContains(t, closed.Unmodeled, "openapi:allOf/0")
 
@@ -110,7 +110,7 @@ func assertAllOfNestedInline(t *testing.T, doc *ir.Document, diags []ir.Diagnost
 	require.Len(t, described.Mixins, 2, "the wrapper's refs compose despite its description")
 	assert.Equal(t, componentID("A"), described.Mixins[0].Target)
 	assert.Equal(t, componentID("B"), described.Mixins[1].Target)
-	assert.Equal(t, ir.AdditionalClosed, described.Additional, "the wrapper's closure closes the model")
+	assert.Equal(t, ir.AdditionalClosed, described.AdditionalPropertiesMode, "the wrapper's closure closes the model")
 	// The closure applies to a and b, which A and B bring and the wrapper's
 	// own object does not declare, so it is also kept, with one info.
 	closure := unmodeledEntry(t, described.Unmodeled, "openapi:additionalProperties")
@@ -122,7 +122,7 @@ func assertAllOfNestedInline(t *testing.T, doc *ir.Document, diags []ir.Diagnost
 	for _, id := range []ir.TypeID{"type/composed/components/schemas/U/oneOf/0", "type/composed/components/schemas/U/oneOf/1"} {
 		variant, ok := doc.Types[id].(*ir.Model)
 		require.True(t, ok, "%s should be a composed variant", id)
-		assert.Equal(t, ir.AdditionalClosed, variant.Additional, "%s: a false nested beside a oneOf closes every variant", id)
+		assert.Equal(t, ir.AdditionalClosed, variant.AdditionalPropertiesMode, "%s: a false nested beside a oneOf closes every variant", id)
 		assert.Contains(t, variant.Unmodeled, "openapi:allOf/0/allOf/2/allOf/0", "%s keeps the false at its path", id)
 		a, ok := propertyByWire(variant, "a")
 		require.True(t, ok, id)
@@ -162,17 +162,17 @@ func assertRequiredMembers(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	id, ok := propertyByWire(plain, "id")
 	require.True(t, ok)
 	assert.True(t, id.Required, "a declared name is Required on its property")
-	assert.Equal(t, []string{"ghost"}, plain.Requires, "an undeclared one is listed, and the declared one is not")
+	assert.Equal(t, []string{"ghost"}, plain.RequiredProperties, "an undeclared one is listed, and the declared one is not")
 
 	created, ok := doc.Types[componentID("CreatedUser")].(*ir.Model)
 	require.True(t, ok)
 	require.NotNil(t, created.Base)
 	assert.Equal(t, componentID("User"), created.Base.Target)
 	assert.Empty(t, created.Properties, "the base declares id, so the composed model has no property for it")
-	assert.Equal(t, []string{"id"}, created.Requires, "the inherited property it makes required")
+	assert.Equal(t, []string{"id"}, created.RequiredProperties, "the inherited property it makes required")
 	user, ok := doc.Types[componentID("User")].(*ir.Model)
 	require.True(t, ok)
-	assert.Empty(t, user.Requires, "the base is not made to require what only its subtype does")
+	assert.Empty(t, user.RequiredProperties, "the base is not made to require what only its subtype does")
 	userID, ok := propertyByWire(user, "id")
 	require.True(t, ok)
 	assert.False(t, userID.Required, "and its own property stays optional")
@@ -181,7 +181,7 @@ func assertRequiredMembers(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	require.True(t, ok, "a required name beside a catch-all keeps the object a Model, not a map")
 	assert.NotNil(t, tagged.AdditionalProperties)
 	assert.Empty(t, tagged.Properties)
-	assert.Equal(t, []string{"a"}, tagged.Requires, "required only because the catch-all governs it")
+	assert.Equal(t, []string{"a"}, tagged.RequiredProperties, "required only because the catch-all governs it")
 	_, isMap := ir.AsMap(tagged)
 	assert.False(t, isMap, "AsMap keeps a model that requires a member a Model")
 
@@ -197,7 +197,7 @@ func assertRequiredMembers(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	variantID, ok := propertyByWire(object, "id")
 	require.True(t, ok)
 	assert.True(t, variantID.Required)
-	assert.Equal(t, []string{"extra"}, object.Requires, "the variant lists what it declares nowhere")
+	assert.Equal(t, []string{"extra"}, object.RequiredProperties, "the variant lists what it declares nowhere")
 }
 
 // assertAllOfOneOfCooccurrence pins both halves of the co-declared composition
@@ -749,7 +749,7 @@ func assertDiscriminatorDecodeOnly(t *testing.T, doc *ir.Document, diags []ir.Di
 // than distributing it, so each model keeps it, and the document validates
 // clean.
 func assertDiscriminatedUnionBesideModel(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	found, err := pass.Validate(t.Context(), doc)
+	found, err := passes.Validate(t.Context(), doc)
 	require.NoError(t, err)
 	assert.Empty(t, found)
 
@@ -806,7 +806,7 @@ func assertDiscriminatedUnionBesideModel(t *testing.T, doc *ir.Document, diags [
 // no mapping each branch's component name, written out. An extension the
 // discriminator writes stays on the union.
 func assertDiscriminatedUnionDistributed(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	found, err := pass.Validate(t.Context(), doc)
+	found, err := passes.Validate(t.Context(), doc)
 	require.NoError(t, err)
 	assert.Empty(t, found)
 
@@ -818,7 +818,7 @@ func assertDiscriminatedUnionDistributed(t *testing.T, doc *ir.Document, diags [
 		assert.True(t, union.WireTagged, name)
 		assert.Equal(t, map[string]ir.TypeID{keys[0]: union.Variants[0].Type.Target, keys[1]: union.Variants[1].Type.Target},
 			union.Discriminator.Mapping, "%s routes each tag to the variant composed over its branch", name)
-		assert.False(t, union.Discriminator.Inferred, name)
+		assert.False(t, union.Discriminator.IsInferred, name)
 		for i, branch := range []string{"Card", "Bank"} {
 			model, ok := doc.Types[union.Variants[i].Type.Target].(*ir.Model)
 			require.True(t, ok)
@@ -845,11 +845,11 @@ func assertDiscriminatedUnionDistributed(t *testing.T, doc *ir.Document, diags [
 // string or no variant need carry the property. A union it leaves to the
 // document, its inline variants named by nothing, has each noted as unrouted.
 func assertDiscriminatorInferred(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	found, err := pass.Validate(t.Context(), doc)
+	found, err := passes.Validate(t.Context(), doc)
 	require.NoError(t, err)
 	require.Len(t, found, 2, "%v", found)
 	for _, finding := range found {
-		assert.Equal(t, "pass/discriminator-unrouted-variant", finding.Code)
+		assert.Equal(t, "pass/discriminator-unmapped-variant", finding.Code)
 		assert.Equal(t, string(componentID("Overlapping")), finding.Provenance.Node)
 	}
 
@@ -857,7 +857,7 @@ func assertDiscriminatorInferred(t *testing.T, doc *ir.Document, diags []ir.Diag
 	require.NotNil(t, format.Discriminator)
 	assert.Equal(t, map[string]ir.TypeID{"json": componentID("JsonFormat"), "text": componentID("TextFormat")},
 		format.Discriminator.Mapping)
-	assert.False(t, format.Discriminator.Inferred, "the discriminator is declared")
+	assert.False(t, format.Discriminator.IsInferred, "the discriminator is declared")
 	assert.Equal(t, openapi.DiscriminatorInferenceHeuristic, format.Provenance.Inferred, "its mapping is not")
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.InferredDiscriminator, ir.SeverityInfo,
 		"/components/schemas/Format/discriminator"), `"json" where it routes by "JsonFormat"`)
@@ -869,7 +869,7 @@ func assertDiscriminatorInferred(t *testing.T, doc *ir.Document, diags []ir.Diag
 
 	untagged := unionNamed(t, doc, "Untagged")
 	assert.True(t, untagged.WireTagged)
-	assert.Equal(t, &ir.Discriminator{PropertyName: "type", Inferred: true, Mapping: map[string]ir.TypeID{
+	assert.Equal(t, &ir.Discriminator{PropertyName: "type", IsInferred: true, Mapping: map[string]ir.TypeID{
 		"json": componentID("JsonFormat"), "text": componentID("TextFormat"),
 	}}, untagged.Discriminator)
 	assert.Equal(t, openapi.DiscriminatorInferenceHeuristic, untagged.Provenance.Inferred)
@@ -924,7 +924,7 @@ func assertInferredSets(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 
 	operation := unionNamed(t, doc, "Operation")
 	require.Len(t, operation.Variants, 2)
-	assert.Equal(t, &ir.Discriminator{PropertyName: "status", Inferred: true, Mapping: map[string]ir.TypeID{
+	assert.Equal(t, &ir.Discriminator{PropertyName: "status", IsInferred: true, Mapping: map[string]ir.TypeID{
 		"pending": operation.Variants[0].Type.Target, "running": operation.Variants[0].Type.Target, "completed": operation.Variants[1].Type.Target,
 	}}, operation.Discriminator)
 }
@@ -976,7 +976,7 @@ func assertUnionDecoratedBranch(t *testing.T, doc *ir.Document, _ []ir.Diagnosti
 
 	branch, ok := doc.Types[union.Variants[1].Type.Target].(*ir.Model)
 	require.True(t, ok, "the wrapped branch is a node of its own")
-	base, decorates := ir.Decorated(branch)
+	base, decorates := ir.UnwrapDecorator(branch)
 	require.True(t, decorates, "a description beside the wrapped $ref is an annotation, not a shape")
 	assert.Equal(t, componentID("Pet"), base.Target)
 	assert.Equal(t, "a pet", branch.Docs.Description, "the annotation is kept")
@@ -1089,7 +1089,7 @@ func assertUnionRestatedType(t *testing.T, doc *ir.Document, diags []ir.Diagnost
 	require.Len(t, target.Variants, 1)
 	composed, ok := doc.Types[target.Variants[0].Type.Target].(*ir.Model)
 	require.True(t, ok, "the bare required composes with its branch")
-	assert.Equal(t, []string{"name"}, composed.Requires)
+	assert.Equal(t, []string{"name"}, composed.RequiredProperties)
 	require.NotNil(t, composed.Base)
 	assert.Equal(t, componentID("Item"), composed.Base.Target)
 
@@ -1103,7 +1103,7 @@ func assertUnionRestatedType(t *testing.T, doc *ir.Document, diags []ir.Diagnost
 // an outside $ref finds too, and past a bare null branch, which is no variant
 // (docs/compilers/openapi.md#union-beside-structure).
 func assertUnionInlineBranches(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	found, err := pass.Validate(t.Context(), doc)
+	found, err := passes.Validate(t.Context(), doc)
 	require.NoError(t, err)
 	assert.Empty(t, found)
 
@@ -1136,7 +1136,7 @@ func assertUnionInlineBranches(t *testing.T, doc *ir.Document, diags []ir.Diagno
 // and one that only narrows the body or sits on a subtype a route names, which
 // stays with its branch (docs/compilers/openapi.md#union-beside-structure).
 func assertAllOfUnionBranch(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	found, err := pass.Validate(t.Context(), doc)
+	found, err := passes.Validate(t.Context(), doc)
 	require.NoError(t, err)
 	notes := make([]string, 0, len(found))
 	for _, finding := range found {
@@ -1148,7 +1148,7 @@ func assertAllOfUnionBranch(t *testing.T, doc *ir.Document, diags []ir.Diagnosti
 	require.Len(t, notes, 2, "%v", notes)
 	slices.Sort(notes)
 	for i, note := range notes {
-		assert.True(t, strings.HasPrefix(note, "pass/discriminator-unrouted-variant "), note)
+		assert.True(t, strings.HasPrefix(note, "pass/discriminator-unmapped-variant "), note)
 		assert.Contains(t, note, residentVariant+[]string{"0", "1"}[i], note)
 	}
 

@@ -17,7 +17,7 @@ import (
 // it collected, in walk order.
 func emptyReferencesOf(doc *ir.Document) []ir.EmptyReference {
 	var found ir.EmptyReferences
-	ir.WalkValues(doc, ir.DocumentPath, &found)
+	ir.WalkDocument(doc, ir.DocumentPath, &found)
 	return found.List()
 }
 
@@ -82,7 +82,7 @@ func TestEmptyReferences_ReadsEachShapeAnIDIsHeldIn(t *testing.T) {
 			t.Parallel()
 			got := emptyReferencesOf(tc.doc)
 			require.Len(t, got, 1)
-			assert.Equal(t, tc.class, got[0].Class)
+			assert.Equal(t, tc.class, got[0].IDType)
 			assert.Equal(t, tc.path, got[0].Path)
 			assert.False(t, got[0].Locator(), "only a discriminator's tag property is a locator")
 		})
@@ -99,7 +99,7 @@ func TestEmptyReferences_ADiscriminatorLocatingNothingIsALocator(t *testing.T) {
 	got := emptyReferencesOf(doc)
 
 	require.Len(t, got, 1)
-	assert.Equal(t, reflect.TypeFor[ir.PropertyID](), got[0].Class)
+	assert.Equal(t, reflect.TypeFor[ir.PropertyID](), got[0].IDType)
 	assert.Equal(t, "document.Types[type/x/Base].Discriminator.Property", got[0].Path)
 	assert.True(t, got[0].Locator())
 }

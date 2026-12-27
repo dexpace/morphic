@@ -53,7 +53,7 @@ type catchAllReading struct {
 // something (partEncodingEmpty). says is false where neither does.
 func (r catchAllReading) parts(holder ir.TypeDef) (parts ir.CatchAllParts, says bool) {
 	switch typed := holder.(type) {
-	case *ir.MapT:
+	case *ir.Map:
 		parts.Value = r.value(typed.Value)
 	case *ir.Model:
 		if typed.AdditionalProperties.Value != nil {

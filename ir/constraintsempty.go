@@ -3,24 +3,24 @@
 
 package ir
 
-// ConstraintsAdmitNoValue reports whether constraints, read alone, admit no
+// ConstraintsUnsatisfiable reports whether constraints, read alone, admit no
 // value of kind (docs/ir/constraints.md#constraints): numeric ends that cross,
 // or meet where either is exclusive, or a minimum count past its maximum. A
 // bound no Decimal holds is passed over. An exclusive pair with no integer
 // between, and a MultipleOf with no multiple in range, are not judged: Decimal
 // compares and does no arithmetic.
-func ConstraintsAdmitNoValue(constraints *Constraints, kind ValueKind) bool {
+func ConstraintsUnsatisfiable(constraints *Constraints, kind ValueKind) bool {
 	if constraints == nil {
 		return false
 	}
 	switch {
 	case kind == ValueNumber:
 		return numberRangeEmpty(constraints)
-	case ConstraintKeywordMinLength.Binds(kind):
+	case ConstraintKeywordMinLength.AppliesTo(kind):
 		return countsCross(constraints.MinLength, constraints.MaxLength)
-	case ConstraintKeywordMinItems.Binds(kind):
+	case ConstraintKeywordMinItems.AppliesTo(kind):
 		return countsCross(constraints.MinItems, constraints.MaxItems)
-	case ConstraintKeywordMinProperties.Binds(kind):
+	case ConstraintKeywordMinProperties.AppliesTo(kind):
 		return countsCross(constraints.MinProperties, constraints.MaxProperties)
 	default:
 		return false
@@ -28,7 +28,7 @@ func ConstraintsAdmitNoValue(constraints *Constraints, kind ValueKind) bool {
 }
 
 // numberRangeEmpty reports whether the numeric ends constraints set leave no
-// number between them (ConstraintsAdmitNoValue).
+// number between them (ConstraintsUnsatisfiable).
 func numberRangeEmpty(constraints *Constraints) bool {
 	low, lowSet := tighterEnd(constraints.Min, constraints.ExclusiveMin, lowerSide)
 	high, highSet := tighterEnd(constraints.Max, constraints.ExclusiveMax, upperSide)
@@ -61,11 +61,11 @@ type rangeEnd struct {
 // tighterEnd returns, of inclusive and exclusive, two ends of side, the one
 // admitting fewer numbers, and false where neither is set. Of two equal ends
 // the exclusive one is tighter. An end no Decimal holds is passed over.
-func tighterEnd(inclusive, exclusive *BigVal, side rangeSide) (rangeEnd, bool) {
+func tighterEnd(inclusive, exclusive *DecimalLiteral, side rangeSide) (rangeEnd, bool) {
 	var end rangeEnd
 	set := false
 	for _, candidate := range [...]struct {
-		bound     *BigVal
+		bound     *DecimalLiteral
 		exclusive bool
 	}{{inclusive, false}, {exclusive, true}} {
 		if candidate.bound == nil {

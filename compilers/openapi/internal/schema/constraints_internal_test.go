@@ -203,7 +203,7 @@ func TestIntersectTextBounds_ConjunctsIntersectingInNoValueGiveNone(t *testing.T
 // written alike.
 func TestBoundValue_SpellsTheValueABoundStatesInItsOneField(t *testing.T) {
 	t.Parallel()
-	six, four := ir.BigVal("6"), ir.BigVal("4")
+	six, four := ir.DecimalLiteral("6"), ir.DecimalLiteral("4")
 	for _, testCase := range []struct {
 		keyword string
 		cons    ir.Constraints

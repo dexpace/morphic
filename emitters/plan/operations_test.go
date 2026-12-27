@@ -478,11 +478,11 @@ func operationsDoc() *ir.Document {
 func TestBuild_LeavesADocumentsOperationsAsItFoundThem(t *testing.T) {
 	t.Parallel()
 	doc := operationsDoc()
-	before := irtest.Encoded(t, doc)
+	before := irtest.MarshalJSON(t, doc)
 
 	build(t, doc, plan.Policy{ProtocolEffects: true})
 
-	assert.Equal(t, before, irtest.Encoded(t, doc))
+	assert.Equal(t, before, irtest.MarshalJSON(t, doc))
 }
 
 // TestPlan_EncodesItsOperationsAsOneDocument holds a plan's operations to

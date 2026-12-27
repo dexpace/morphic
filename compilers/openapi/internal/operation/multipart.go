@@ -167,7 +167,7 @@ func keepUnkeyedEncodings(serviceContext service.Ctx, media *soa.MediaType, medi
 		// parts among them, has no effect where it is written; one a catch-all
 		// may take has no IR home yet. Under a media type that is neither
 		// multipart nor form, load reports the whole field as having no effect.
-		reason := ir.ReasonNoIRHome
+		reason := ir.ReasonUnimplemented
 		if walk.decidesKeys() {
 			reason = ir.ReasonOutOfScope
 		}
@@ -303,7 +303,7 @@ func (k partKeys) partless(chains *runChains) []ir.Diagnostic {
 // or the top type, or no node, which another finding reports.
 func mayHoldParts(typeDef ir.TypeDef) bool {
 	switch node := typeDef.(type) {
-	case *ir.Model, *ir.MapT, nil:
+	case *ir.Model, *ir.Map, nil:
 		return true
 	case *ir.Literal:
 		return node.Value.Kind == ir.ValueObject
@@ -384,7 +384,7 @@ func (k partKeys) keepWhole(entry keyedPart) []ir.Diagnostic {
 	}
 	discardPartHeaders(k.c.Ctx, entry.encoding.Headers)
 	kept := k.kept // the map partEncodings made, which the content holds
-	written, diags := keepEntry(k.c, &kept, entry.part.name, entry.entry, entry.at, unkeyedPartEntry, ir.ReasonNoIRHome)
+	written, diags := keepEntry(k.c, &kept, entry.part.name, entry.entry, entry.at, unkeyedPartEntry, ir.ReasonUnimplemented)
 	if !written {
 		maps.Copy(k.kept, entry.unmodeled)
 	}
@@ -697,7 +697,7 @@ func partMembers(chains *runChains, body ir.TypeID) (map[string][]*ir.Property, 
 		if why != nil {
 			unread = append(unread, *why)
 		}
-		for _, flattening := range append([]ir.Flattening{flat}, shapes...) {
+		for _, flattening := range append([]ir.FlattenedModel{flat}, shapes...) {
 			for _, fp := range flattening.Properties {
 				name := fp.Property.EffectiveWireName()
 				if !slices.ContainsFunc(members[name], func(property *ir.Property) bool { return property.ID == fp.Property.ID }) {
@@ -727,7 +727,7 @@ type unreadNarrowing struct {
 // flat: none where flat lists no conjunct naming no model, as no union is then
 // reached. why names a union narrowed whose shapes are not listed, as
 // Narrowing.Undistributed says or past limit steps.
-func shapeFlattenings(registry ir.TypeRegistry, holder ir.TypeID, flat ir.Flattening, limit int) ([]ir.Flattening, *unreadNarrowing) {
+func shapeFlattenings(registry ir.TypeRegistry, holder ir.TypeID, flat ir.FlattenedModel, limit int) ([]ir.FlattenedModel, *unreadNarrowing) {
 	if len(flat.Unflattened) == 0 {
 		return nil, nil
 	}
@@ -735,12 +735,12 @@ func shapeFlattenings(registry ir.TypeRegistry, holder ir.TypeID, flat ir.Flatte
 	switch {
 	case !ok:
 		return nil, &unreadNarrowing{model: holder, why: fmt.Sprintf("past %d steps", limit)}
-	case narrowing.Undistributed != "":
-		return nil, &unreadNarrowing{model: holder, why: string(narrowing.Undistributed)}
+	case narrowing.Failure != "":
+		return nil, &unreadNarrowing{model: holder, why: string(narrowing.Failure)}
 	}
-	out := make([]ir.Flattening, 0, len(narrowing.Shapes))
+	out := make([]ir.FlattenedModel, 0, len(narrowing.Shapes))
 	for _, shape := range narrowing.Shapes {
-		out = append(out, shape.Flattening)
+		out = append(out, shape.FlattenedModel)
 	}
 	return out, nil
 }
@@ -887,7 +887,7 @@ func memberFlags(chains *runChains, ref ir.TypeRef, multipart bool) structuralFl
 		if end.cyclic || node.Base == nil {
 			return flagsNone
 		}
-	case *ir.Model, *ir.Union, *ir.Enum, *ir.MapT, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Model, *ir.Union, *ir.Enum, *ir.Map, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return flagsUndecided

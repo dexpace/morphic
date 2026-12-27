@@ -55,7 +55,7 @@ func messageCases() []messageCase {
 		{"bigval not numeric", func() *ir.Document {
 			model := namedModel("type/x/A")
 			model.Properties = []ir.Property{{ID: "property/x/A/p", Name: named("p"), Type: ir.TypeRef{Target: "type/x/A"},
-				Default: &ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal(illFormed)}}}
+				Default: &ir.Value{Kind: ir.ValueNumber, Number: ir.DecimalLiteral(illFormed)}}}
 			return typesDoc(model)
 		}, "ir/bigval-not-numeric",
 			fmt.Sprintf("numeric value %q is not a decimal literal, so it does not read back as a JSON number", illFormed)},
@@ -85,13 +85,13 @@ func messageCases() []messageCase {
 			return typesDoc(model)
 		}, "ir/bigval-out-of-range",
 			`numeric value "1e1000000000000000000" is a decimal literal whose leading digit carries a power of ten ` +
-				`past the ±999999999999999999 a BigVal holds`},
+				`past the ±999999999999999999 a DecimalLiteral holds`},
 		{"bigval not canonical", func() *ir.Document {
 			model := namedModel("type/x/A")
 			model.Properties = []ir.Property{{ID: "property/x/A/p", Name: named("p"), Type: ir.TypeRef{Target: "type/x/A"},
 				Default: &ir.Value{Kind: ir.ValueNumber, Number: "01"}}}
 			return typesDoc(model)
-		}, "ir/bigval-not-canonical", `numeric value "01" is not the JSON form "1" ir.NewBigVal produces for it`},
+		}, "ir/bigval-not-canonical", `numeric value "01" is not the JSON form "1" ir.NewDecimalLiteral produces for it`},
 		{"duplicate id", func() *ir.Document {
 			operation := ir.Operation{ID: ir.OperationID("operation/x/S/" + illFormed), Name: named("op")}
 			doc := singleOperationDocument(operation)
@@ -325,7 +325,7 @@ func messageCases() []messageCase {
 		{"related decided unresolved", func() *ir.Document {
 			doc := typesDoc(namedModel("type/x/A"))
 			finding := ir.NewDiagnostic(ir.SeverityInfo, "x/finding", "m", ir.Provenance{Source: ir.NoSource})
-			finding.Related = []ir.Related{{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/x/" + illFormed}}}
+			finding.Related = []ir.Related{{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/x/" + illFormed}}}
 			doc.Diagnostics = []ir.Diagnostic{finding}
 			return doc
 		}, "ir/dangling-decided-node", fmt.Sprintf(
@@ -334,7 +334,7 @@ func messageCases() []messageCase {
 			doc := typesDoc(namedModel("type/x/A"))
 			doc.IRVersion = illFormed
 			return doc
-		}, "ir/ir-version-incompatible", fmt.Sprintf(
+		}, "ir/incompatible-version", fmt.Sprintf(
 			"document declares irVersion %q; this build reads only %s", illFormed, ir.IRVersion)},
 	}
 }

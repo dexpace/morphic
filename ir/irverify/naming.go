@@ -84,7 +84,7 @@ func appendNamingChecks(vs []Violation, naming reflect.Value, at ir.WalkPath, re
 
 // namingChannels reads every name channel off one Naming. It reads fields
 // rather than converting back to an ir.Naming because a value the walk reached
-// through an unexported field cannot be (see ir.WalkValues), which is also why
+// through an unexported field cannot be (see ir.WalkDocument), which is also why
 // aliases come back as the list itself, for each entry to be read in turn.
 //
 // Nothing guards the field lookups: renaming a field compiles clean and reddens
@@ -144,7 +144,7 @@ func appendAliasViolations(vs []Violation, source string, aliases reflect.Value,
 	return vs
 }
 
-// aliasPath spells one alias entry the way ir.WalkValues reaches it.
+// aliasPath spells one alias entry the way ir.WalkDocument reaches it.
 // checkNaming prunes at ir.Naming, so the walk shows it no alias path —
 // TestVerify_AliasPathIsSpelledAsTheWalkWould is what holds the two spellings
 // together.

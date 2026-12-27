@@ -64,10 +64,10 @@ func operationsDoc(operations []ir.Operation, defs ...ir.TypeDef) *ir.Document {
 }
 
 // keysOf returns the key of each id, "" for one that has none.
-func keysOf(facts *irfacts.DocumentFacts, ids ...string) map[string]string {
+func keysOf(facts *irfacts.Index, ids ...string) map[string]string {
 	got := map[string]string{}
 	for _, id := range ids {
-		key, ok := facts.Correlation(id)
+		key, ok := facts.CorrelationKey(id)
 		if ok != (key != "") {
 			key = "inconsistent"
 		}
@@ -397,8 +397,8 @@ func TestCorrelation_KeysAGroupOnlyWithinTheDepthBound(t *testing.T) {
 	doc := irtest.DocOf()
 	doc.Services = []ir.Service{{Groups: append(nested, ir.OperationGroup{})}}
 	facts := irfacts.New(doc)
-	_, deepest := facts.Correlation(ids[len(ids)-1])
-	_, bounded := facts.Correlation(ids[ir.MaxGroupDepth])
+	_, deepest := facts.CorrelationKey(ids[len(ids)-1])
+	_, bounded := facts.CorrelationKey(ids[ir.MaxGroupDepth])
 	assert.False(t, deepest, "a group past the bound is not read")
 	assert.True(t, bounded, "a group at the bound is read")
 }
@@ -463,12 +463,12 @@ func typesFixture() *ir.Document {
 			{ID: "property/test/nil", Name: ir.Naming{Source: "nil"}, Type: ir.TypeRef{Target: "type/test/nil"}}}
 		model.AdditionalProperties = &ir.AdditionalProperties{
 			Value: &ir.TypeRef{Target: "type/anonymous/av"}, Key: &ir.TypeRef{Target: "type/anonymous/ak"},
-			Patterns: []ir.PatternProperties{{Pattern: "^x-/", Value: ir.TypeRef{Target: "type/anonymous/pv"}}},
+			Patterns: []ir.PatternProperty{{Pattern: "^x-/", Value: ir.TypeRef{Target: "type/anonymous/pv"}}},
 		}
 	})
 	list := &ir.List{ID: "type/anonymous/list", Anonymous: true, ElementType: ir.TypeRef{Target: "type/anonymous/map"},
 		Encoding: &ir.Encoding{Schema: &ir.TypeRef{Target: "type/anonymous/ld"}}}
-	mapT := &ir.MapT{ID: "type/anonymous/map", Anonymous: true,
+	mapT := &ir.Map{ID: "type/anonymous/map", Anonymous: true,
 		Key: &ir.TypeRef{Target: "type/anonymous/mk"}, Value: ir.TypeRef{Target: "type/anonymous/tuple"}}
 	tuple := &ir.Tuple{ID: "type/anonymous/tuple", Anonymous: true,
 		ElementTypes: []ir.TypeRef{{Target: "type/anonymous/e0"}, {Target: "type/anonymous/scalar"}}, Rest: &ir.TypeRef{Target: "type/anonymous/rest"}}
@@ -622,7 +622,7 @@ func TestCorrelation_ASharedKeyKeysNeitherEntityNorWhatTheyName(t *testing.T) {
 	for id, key := range got {
 		assert.Empty(t, key, id)
 	}
-	_, found := facts.Correlated("type:Pet")
+	_, found := facts.EntityByCorrelationKey("type:Pet")
 	assert.False(t, found, "a key two entities share names neither")
 }
 
@@ -638,7 +638,7 @@ func leastFixture(swapped bool) *ir.Document {
 		}}
 		return operation
 	}
-	pair := &ir.MapT{ID: "type/test/Pair", Name: ir.Naming{Source: "Pair"},
+	pair := &ir.Map{ID: "type/test/Pair", Name: ir.Naming{Source: "Pair"},
 		Key: &ir.TypeRef{Target: "type/anonymous/kv"}, Value: ir.TypeRef{Target: "type/anonymous/kv"}}
 	operations := []ir.Operation{withParam("operation/test/b", "b"), withParam("operation/test/a", "a")}
 	if swapped {
@@ -656,7 +656,7 @@ func TestCorrelation_TakesTheLeastKeyAmongThePositionsNamingAType(t *testing.T) 
 			"type/anonymous/twice":  "route:GET ~1a/request/content:application~1json",
 			"type/anonymous/kv":     "type:Pair/key",
 		})
-		id, ok := irfacts.New(doc).Correlated("route:GET ~1a/arg:p/schema")
+		id, ok := irfacts.New(doc).EntityByCorrelationKey("route:GET ~1a/arg:p/schema")
 		assert.True(t, ok)
 		assert.Equal(t, "type/anonymous/shared", id)
 	}
@@ -664,9 +664,9 @@ func TestCorrelation_TakesTheLeastKeyAmongThePositionsNamingAType(t *testing.T) 
 
 func TestCorrelation_ADocumentWithNothingNamedKeysNothing(t *testing.T) {
 	t.Parallel()
-	var zero irfacts.DocumentFacts
-	_, fromZero := zero.Correlation("type/anonymous/x")
-	_, fromNil := irfacts.New(nil).Correlated("type:X")
+	var zero irfacts.Index
+	_, fromZero := zero.CorrelationKey("type/anonymous/x")
+	_, fromNil := irfacts.New(nil).EntityByCorrelationKey("type:X")
 	var typedNil *ir.Model
 	doc := irtest.DocOf(irtest.ModelOf("type/test/M", func(model *ir.Model) {
 		model.Properties = []ir.Property{{ID: "property/test/a", Type: ir.TypeRef{Target: "type/test/nil"}}}

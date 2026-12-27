@@ -17,7 +17,7 @@ import (
 	"github.com/dexpace/morphic/engine"
 	"github.com/dexpace/morphic/internal/testspec"
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 // danglingDocument returns a document whose one operation names a type the
@@ -176,7 +176,7 @@ func TestEngine_RunDocumentDoesNotAliasTheCallersFindings(t *testing.T) {
 	doc.Diagnostics = make([]ir.Diagnostic, 1, 4)
 	doc.Diagnostics[0] = own
 
-	res, err := eng.RunDocument(t.Context(), doc, engine.RunOptions{DisablePasses: []string{pass.ValidateName}})
+	res, err := eng.RunDocument(t.Context(), doc, engine.RunOptions{DisablePasses: []string{passes.ValidateName}})
 	require.NoError(t, err)
 	res.Diagnostics = append(res.Diagnostics, own)
 	res.Diagnostics[0].Message = "changed"
@@ -194,7 +194,7 @@ func TestEngine_RunDocumentHonoursDisabledPasses(t *testing.T) {
 	require.NoError(t, err)
 
 	off, err := eng.RunDocument(t.Context(), danglingDocument(),
-		engine.RunOptions{DisablePasses: []string{pass.ValidateName}})
+		engine.RunOptions{DisablePasses: []string{passes.ValidateName}})
 	require.NoError(t, err)
 	_, err = eng.RunDocument(t.Context(), danglingDocument(), engine.RunOptions{DisablePasses: []string{"nope"}})
 
@@ -247,7 +247,7 @@ func TestEngine_RunDocumentRefusals(t *testing.T) {
 		{"an unbuilt engine", &engine.Engine{}, false, danglingDocument(), engine.RunOptions{}, "uninitialized"},
 		{"a cancelled context", built, true, danglingDocument(), engine.RunOptions{}, "context canceled"},
 		{"a cancelled context, every pass off", built, true, danglingDocument(),
-			engine.RunOptions{DisablePasses: []string{pass.ValidateName}}, "context canceled"},
+			engine.RunOptions{DisablePasses: []string{passes.ValidateName}}, "context canceled"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -295,17 +295,17 @@ func TestEngine_RunDocumentFailsOnAPassBreakingItsContract(t *testing.T) {
 	dropSources := sourcesPass{edit: func([]ir.SourceInfo) []ir.SourceInfo { return nil }}
 	tests := []struct {
 		name   string
-		passes func(t *testing.T, cancel context.CancelFunc) []pass.Pass
+		passes func(t *testing.T, cancel context.CancelFunc) []passes.Pass
 		want   error
 	}{
-		{"no document", func(*testing.T, context.CancelFunc) []pass.Pass {
-			return []pass.Pass{nilPass{}}
+		{"no document", func(*testing.T, context.CancelFunc) []passes.Pass {
+			return []passes.Pass{nilPass{}}
 		}, engine.ErrNoDocument},
-		{"a source dropped", func(*testing.T, context.CancelFunc) []pass.Pass {
-			return []pass.Pass{dropSources}
+		{"a source dropped", func(*testing.T, context.CancelFunc) []passes.Pass {
+			return []passes.Pass{dropSources}
 		}, engine.ErrSourcesMoved},
-		{"cancelled by a pass", func(t *testing.T, cancel context.CancelFunc) []pass.Pass {
-			return []pass.Pass{cancelPass{cancel: cancel}, unreachedPass{t: t, name: "after"}}
+		{"cancelled by a pass", func(t *testing.T, cancel context.CancelFunc) []passes.Pass {
+			return []passes.Pass{cancelPass{cancel: cancel}, unreachedPass{t: t, name: "after"}}
 		}, context.Canceled},
 	}
 	for _, tt := range tests {

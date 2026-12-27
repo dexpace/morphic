@@ -3,13 +3,13 @@
 
 package ir
 
-// Decorated returns the reference typeDef decorates, and false when typeDef is
+// UnwrapDecorator returns the reference typeDef decorates, and false when typeDef is
 // no decorator (docs/ir/annotations.md#decorators): an anonymous Model or
 // Scalar whose Base is set and which says nothing about a value that its Base
 // does not. Beside its identity it may set only the annotations a use site can
 // hold, Availability and Unmodeled, so any other field it sets, one the IR
 // gains included, keeps it a type of its own.
-func Decorated(typeDef TypeDef) (TypeRef, bool) {
+func UnwrapDecorator(typeDef TypeDef) (TypeRef, bool) {
 	var base *TypeRef
 	var common *TypeCommon
 	switch node := typeDef.(type) {
@@ -23,7 +23,7 @@ func Decorated(typeDef TypeDef) (TypeRef, bool) {
 			return TypeRef{}, false
 		}
 		base, common = node.Base, &node.TypeCommon
-	case *Primitive, *Union, *Enum, *List, *MapT, *Tuple, *Literal, *External, *Any:
+	case *Primitive, *Union, *Enum, *List, *Map, *Tuple, *Literal, *External, *Any:
 	default:
 	}
 	if base == nil || !common.Anonymous || !annotatesOnly(common) {
@@ -36,9 +36,9 @@ func Decorated(typeDef TypeDef) (TypeRef, bool) {
 // Base is zero: no member, requirement, conformance, mixin, catch-all,
 // closure, bound or tag of its own.
 func modelAddsNothing(model *Model) bool {
-	return len(model.Properties) == 0 && len(model.Requires) == 0 &&
+	return len(model.Properties) == 0 && len(model.RequiredProperties) == 0 &&
 		len(model.Implements) == 0 && len(model.Mixins) == 0 &&
-		model.AdditionalProperties == nil && model.Additional == AdditionalUnspecified && model.Constraints == nil &&
+		model.AdditionalProperties == nil && model.AdditionalPropertiesMode == AdditionalUnspecified && model.Constraints == nil &&
 		!model.Abstract && !model.Positional && len(model.ExtensionRanges) == 0 &&
 		model.Discriminator == nil && model.DiscriminatorValue == "" && !model.InputOnly
 }

@@ -29,7 +29,7 @@ func intKeys(first, count int) map[int]int {
 // that does nothing. Not for parallel tests: AllocsPerRun measures the process.
 func walkAllocs(root any) float64 {
 	nothing := ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool { return true })
-	return testing.AllocsPerRun(10, func() { ir.WalkValues(root, "document", nothing) })
+	return testing.AllocsPerRun(10, func() { ir.WalkDocument(root, "document", nothing) })
 }
 
 // TestWalkValues_IntegerKeysCostNothingFromAHundredUp holds a map keyed by
@@ -58,7 +58,7 @@ func TestWalkValues_IntegerKeysCostNothingFromAHundredUp(t *testing.T) {
 // keyOrder returns the paths a walk of m shows for its keys, in walk order.
 func keyOrder(m any) []string {
 	var keys []string
-	ir.WalkValues(m, "document", ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(m, "document", ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
 		if path := at.String(); strings.HasSuffix(path, ir.MapKeySuffix) {
 			keys = append(keys, path)
 		}
@@ -99,7 +99,7 @@ func TestWalkValues_IntegerKeysAreVisitedInTheOrderOfTheirLabels(t *testing.T) {
 func TestWalkValues_IntegerKeyValuesAreVisitedInKeyOrder(t *testing.T) {
 	t.Parallel()
 	var got []string
-	ir.WalkValues(map[int]bool{-1: true, 9: true, 10: true}, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(map[int]bool{-1: true, 9: true, 10: true}, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 		if value.Kind() == reflect.Bool {
 			got = append(got, at.String())
 		}

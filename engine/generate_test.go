@@ -150,7 +150,7 @@ func TestRun_RefusesAGenerationBeforeTheSpecIsRead(t *testing.T) {
 	namedNode.Provenance.Node = "operation/listPets"
 	withRelated := behind(plan.CodePolicyBehind)
 	withRelated.Related = []ir.Related{
-		{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: "operation/listPets"}},
+		{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Source: ir.NoSource, Node: "operation/listPets"}},
 	}
 	shared := projectOf(t, "a")
 	shared.Targets["b"] = project.Target{Output: filepath.Join(shared.Targets["a"].Output, "b"), Options: jsontext.Value(`{}`)}

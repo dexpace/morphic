@@ -2,7 +2,7 @@
 
 Part of the [IR design](./README.md). Tracked for implementation.
 
-1. **BigVal representation** — settled: a decimal string in the IR (`BigVal`), read by
+1. **DecimalLiteral representation** — settled: a decimal string in the IR (`DecimalLiteral`), read by
    `ir.Decimal` without materializing it ([values](./values.md)).
 2. **Dedup aliasing mechanics** — alias table on Document vs ID rewriting with a redirect map;
    leaning alias table (IDs immutable, always).

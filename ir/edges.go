@@ -9,13 +9,13 @@ import (
 	"slices"
 )
 
-// TypeEdges returns the type IDs typeDef refers to, in the order [WalkValues]
+// TypeEdges returns the type IDs typeDef refers to, in the order [WalkDocument]
 // reaches them, apart from typeDef's own ID. A self-reference counts and an
 // empty target does not. It yields bare IDs, inventing no Nullable bit, and
 // covers discriminator targets and a value's ref and constructor types, but no
 // [DocRef] or [EntityRef]. A nil or typed-nil typeDef yields nothing.
 //
-// A pointer two fields share is followed from each, as in WalkValues, and a
+// A pointer two fields share is followed from each, as in WalkDocument, and a
 // cycle is cut. It enters values no deeper than [MaxWalkDepth] and no more than
 // [MaxWalkSteps], so it is cut only where the reflection walk is.
 func TypeEdges(typeDef TypeDef) iter.Seq[TypeID] {
@@ -39,7 +39,7 @@ func typeEdges(limit int, typeDef TypeDef) iter.Seq[TypeID] {
 // after it returns false is kept in one place. Once stopped, the walk finishes
 // its pass over the type definition without yielding.
 //
-// Its methods follow field declaration order, which is the order [WalkValues]
+// Its methods follow field declaration order, which is the order [WalkDocument]
 // reaches the same fields in.
 type edgeWalk struct {
 	yield   func(TypeID) bool
@@ -87,7 +87,7 @@ func (w *edgeWalk) def(typeDef TypeDef) {
 	case *List:
 		w.ref(&node.ElementType)
 		w.encoding(node.Encoding)
-	case *MapT:
+	case *Map:
 		w.ref(node.Key)
 		w.ref(&node.Value)
 	case *Tuple:
@@ -111,7 +111,7 @@ func (w *edgeWalk) common(typeCommon *TypeCommon) {
 }
 
 // unmodeled yields each entry's Targets in sorted key order, matching
-// WalkValues.
+// WalkDocument.
 func (w *edgeWalk) unmodeled(unmodeled Unmodeled) {
 	if len(unmodeled) == 0 {
 		return
@@ -157,7 +157,7 @@ func (w *edgeWalk) values(vs []Value, depth int) {
 }
 
 // members yields the edges of each member of an object, all at depth.
-func (w *edgeWalk) members(fs []Field, depth int) {
+func (w *edgeWalk) members(fs []ObjectField, depth int) {
 	if len(fs) == 0 || !w.path.enter(&fs[0], len(fs)) {
 		return
 	}

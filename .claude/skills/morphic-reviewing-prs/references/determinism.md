@@ -53,7 +53,7 @@ The matrix is each construct and fact by order and limit, with the diff each pro
 `two-orders-past-a-compiled-in-budget`
 
 - **Rule.** A budget compiled in and spent across a run, as `ir.DefaultPatternCompileBudget` or
-  `pass`'s `maxValueJudgments`, is a limit no flag sweeps. Where a change adds one, or spends one
+  `passes`'s `maxValueJudgments`, is a limit no flag sweeps. Where a change adds one, or spends one
   over a walk in declaration order (the schemas under `components`, a model's properties,
   `paths`), run `go run ./cmd/morphic-harness <spec>` over an input crossing it, whose order oracle
   diffs both orders; or show the walk spends in a canonical order, or admits every item before any
@@ -62,7 +62,7 @@ The matrix is each construct and fact by order and limit, with the diff each pro
   budgets failed `order-invariance`, while sweeping the command's limits passed (#2493).
 - **Probe.** Over 24 string schemas, each holding a `pattern` of its own, 15-fold `a{900}` then
   its name, and `enum: ["x"]`,
-  `order-invariance` finds nothing at `3146099`, and one finding with `PreAdmit` in
+  `order-invariance` finds nothing at `3146099`, and one finding with `ReserveBudget` in
   `ir/admission_pattern.go` returning at once.
 
 ## Sort any map that a budget-charged walk ranges over

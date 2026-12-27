@@ -96,7 +96,7 @@ would still name each member by its wire name, where an ID names the member itse
 
 **A link lowers whole or not at all.** A link whose target, parameters or values a compiler cannot
 resolve to this shape is kept verbatim instead, so a consumer reading `Params` reads every value
-the source states, and none that it guessed. `pass/validate` holds each `LinkParam.Param` to the
+the source states, and none that it guessed. `passes.Validate` holds each `LinkParam.Param` to the
 link's `Operation` and each request value to the operation answered
 (`pass/param-binding-mismatch`), and `irverify` holds a value's field to its kind
 (`ir/link-value-missing-payload`, `ir/link-value-stray-payload`, `ir/unknown-link-value-kind`).
@@ -124,7 +124,7 @@ without case as HTTP compares a field name (RFC 9110 §5.1), is an entry keyed b
 name, a field another header names included, and each value is read as a one-field header's is. The
 empty prefix takes every field of the message, as Smithy's protocol tests read one beside a header
 of its own. A message with no field under the prefix holds the map empty: no field can say it is
-absent, so its absence and its emptiness are one wire state. The header's `Type` is a map (`MapT`),
+absent, so its absence and its emptiness are one wire state. The header's `Type` is a map (`Map`),
 directly or through a [decorator](./annotations.md#decorators), whose values are the fields'. It
 names no field of its own, so it sets no `WireName`, and its `Name` only presents it.
 
@@ -152,7 +152,7 @@ keeps it.
 - **All responses and all content types survive** (oagen's "primary response" collapse is the
   counterexample). The plan layer picks a primary for SDK ergonomics; the IR doesn't.
 - **An error's body is of any kind**, a model or a union, a list or a primitive, and
-  `irfacts.DocumentFacts.Usage` marks what it reaches `UsageError`
+  `irfacts.Index.Usage` marks what it reaches `UsageError`
   ([derived-facts](./derived-facts.md)), with status conditions and range collapsing exactly as
   Kiota's error mappings (`404`, `4XX`, catch-all).
 - **A status's class is the protocol's; a catch-all's is no one's.** An HTTP status code states its
@@ -166,7 +166,7 @@ keeps it.
   policy](../emitters/plan/policy.md)), where every other choice of a primary response is made
   (invariants 2 and 6). A format whose catch-all is declared an error, as TypeSpec's `@error` model
   with no status code is, lowers it to an `ErrorCase` with the catch-all condition instead.
-  `pass/validate` holds `Default.Conditions` to the catch-all alone
+  `passes.Validate` holds `Default.Conditions` to the catch-all alone
   (`ir/default-response-conditions`), and a `OneWay` operation to having no `Default` either.
 - **A header is a `Property` with how it is written.** A response header has no binding to state
   its serialization, as a parameter's `HTTPParamBinding` does, so `Header` holds it. Two fields on

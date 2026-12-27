@@ -32,7 +32,7 @@ func defaultsRegistry() ir.TypeRegistry {
 		"type/lit/obj":   &ir.Literal{ID: "type/lit/obj", Value: ir.Value{Kind: ir.ValueObject}},
 		"type/lit/list":  &ir.Literal{ID: "type/lit/list", Value: ir.Value{Kind: ir.ValueList}},
 		"type/model":     &ir.Model{ID: "type/model"},
-		"type/map":       &ir.MapT{ID: "type/map", Value: primitive(ir.PrimitiveString)},
+		"type/map":       &ir.Map{ID: "type/map", Value: primitive(ir.PrimitiveString)},
 		"type/list":      &ir.List{ID: "type/list", ElementType: primitive(ir.PrimitiveString)},
 		"type/matrix":    &ir.List{ID: "type/matrix", ElementType: ref("type/list")},
 		"type/tuple":     &ir.Tuple{ID: "type/tuple", ElementTypes: []ir.TypeRef{primitive(ir.PrimitiveInt64)}, Rest: new(primitive(ir.PrimitiveBool))},

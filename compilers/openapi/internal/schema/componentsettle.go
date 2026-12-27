@@ -45,7 +45,7 @@ type schemaRunStores struct {
 	nullIdiom          map[*statement.Schema]bool
 	idiomTargetForbids map[idiomTargetForbidsNullKey]bool
 	patternCache       *ir.PatternCache
-	enumBoundsReader   *ir.ValueAdmissionReader
+	enumBoundsReader   *ir.ValueChecker
 	leadsGraph         *funcReachGraph
 	refersGraph        *funcReachGraph
 	statementWalks     componentWalkPool[*statement.Statement]

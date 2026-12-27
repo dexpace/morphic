@@ -23,7 +23,7 @@ type Availability struct {
 	// RequiredChanged records optionality flips by version (TypeSpec
 	// @madeOptional/@madeRequired); the slice pass reconstructs Required for older
 	// snapshots from it.
-	RequiredChanged []VersionedBool `json:"requiredChanged,omitempty"`
+	RequiredChanged []VersionedRequired `json:"requiredChanged,omitempty"`
 }
 
 // VersionedName is a prior name effective at a version
@@ -44,9 +44,9 @@ type VersionedType struct {
 	Type TypeRef `json:"type"`
 }
 
-// VersionedBool records the prior required state at a version
+// VersionedRequired records the prior required state at a version
 // (docs/ir/availability.md).
-type VersionedBool struct {
+type VersionedRequired struct {
 	// Version is the version label.
 	Version string `json:"version,omitempty"`
 	// WasRequired is the Required state effective at that version.

@@ -117,7 +117,7 @@
               "oneWay": false,
               "pagination": {
                 "strategy": "page",
-                "inferred": true,
+                "isInferred": true,
                 "inputCursor": {
                   "param": "parameter/openapi/paths/~1things/get/parameters/page/query"
                 },
@@ -213,7 +213,7 @@
                       "clientOptional": false,
                       "defaultAdded": false,
                       "visibility": {
-                        "invisibleInEveryLifecycle": false
+                        "none": false
                       },
                       "flatten": false,
                       "eventHeader": false,
@@ -234,7 +234,7 @@
               "oneWay": false,
               "pagination": {
                 "strategy": "link_header",
-                "inferred": true,
+                "isInferred": true,
                 "items": {},
                 "stop": [
                   "no_next"
@@ -316,7 +316,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -343,7 +343,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -407,7 +407,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -434,7 +434,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -495,7 +495,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }

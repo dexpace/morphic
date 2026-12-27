@@ -25,7 +25,7 @@ func prefixHeaderTypes() ir.TypeRegistry {
 	}
 	types := ir.TypeRegistry{"type/x/Nil": (*ir.Model)(nil)}
 	for _, typeDef := range []ir.TypeDef{
-		&ir.MapT{ID: "type/x/Meta", Name: named("meta"), Value: stringType},
+		&ir.Map{ID: "type/x/Meta", Name: named("meta"), Value: stringType},
 		decorates("type/x/Meta/decorated", "type/x/Meta"),
 		&ir.Model{ID: "type/x/Name", Name: named("name")},
 		decorates("type/x/loop/a", "type/x/loop/b"),

@@ -48,7 +48,7 @@ func truncations(vs []Violation) (truncated []Violation, dangling []string) {
 func TestVerify_AStoppedWalkIsOneFindingAtTheRoot(t *testing.T) {
 	t.Parallel()
 	walking := func(root any, path string, vs ...ir.Visitor) bool {
-		ir.WalkValues(root, path, vs...)
+		ir.WalkDocument(root, path, vs...)
 		return true
 	}
 	stopped := func(any, string, ...ir.Visitor) bool { return true }

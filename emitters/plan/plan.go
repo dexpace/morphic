@@ -89,7 +89,7 @@ func namedPlan(err error, internal reflect.Type) error {
 // The second parameter carries doc's derived facts. No field built so far reads
 // them; the shapes a document exercises a type in and the groups reaching it
 // will.
-func Build(doc *ir.Document, _ *irfacts.DocumentFacts, policy Policy) (*Plan, []ir.Diagnostic) {
+func Build(doc *ir.Document, _ *irfacts.Index, policy Policy) (*Plan, []ir.Diagnostic) {
 	if doc == nil {
 		doc = &ir.Document{}
 	}

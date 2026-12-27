@@ -157,7 +157,7 @@ func (r *reader) linkWalk(operation *ir.Operation) (*ir.Pagination, string) {
 	}
 	return &ir.Pagination{
 		Strategy:   strategy,
-		Inferred:   true,
+		IsInferred: true,
 		Items:      &ir.PropertyPath{Segments: slices.Clone(pages[0].items)},
 		NextLink:   pathTo(pages[0].nextLink),
 		PrevLink:   pathTo(pages[0].prevLink),

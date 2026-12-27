@@ -308,7 +308,7 @@ func TestUnknownKeysIn_EntryHeldByAnotherConstructIsReported(t *testing.T) {
 	got := ir.Unmodeled{
 		"openapi:same": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue("9"),
 			Provenance: ir.Provenance{Pointer: "/x/same"}},
-		"openapi:other": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue("9"),
+		"openapi:other": {Reason: ir.ReasonUnimplemented, Value: ir.RawValue("9"),
 			Provenance: ir.Provenance{Pointer: "/x/schema/other"}},
 	}
 

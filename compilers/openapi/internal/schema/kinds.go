@@ -102,7 +102,7 @@ func kindOfValue(value ir.Value) kindSet {
 	case ir.ValueNull, ir.ValueBool, ir.ValueString, ir.ValueNumber, ir.ValueList, ir.ValueObject:
 		kinds, _ := typeformat.KindsOfValue(value)
 		return kinds
-	case ir.ValueInfinity, ir.ValueNegativeInfinity, ir.ValueNaN, ir.ValueRefKind, ir.ValueConstructor:
+	case ir.ValueInfinity, ir.ValueNegativeInfinity, ir.ValueNaN, ir.ValueReference, ir.ValueConstructor:
 		return 0
 	default:
 		return 0

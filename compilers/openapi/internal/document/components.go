@@ -27,7 +27,7 @@ func retainedSections() []string {
 
 // retainUnreferencedComponents keeps every entry of a retainedSections section
 // that no lowering resolved a reference to verbatim on the document, under
-// openapi:components/<section>/<name> with ReasonNoIRHome and no diagnostic
+// openapi:components/<section>/<name> with ReasonUnimplemented and no diagnostic
 // (GitHub #616), and returns the JSON Pointer of each kept entry. It must run
 // after every lowering that follows a reference: only they know what they
 // followed (service.Ctx.Reached), and a $ref string they never follow, in an
@@ -47,7 +47,7 @@ func retainUnreferencedComponents(serviceContext service.Ctx) (ir.Unmodeled, []j
 				continue
 			}
 			kept, keptDiags := annotation.KeepNodeInto(&out, "openapi:"+ids.Scope("components", section, entry.Key),
-				entry.Val, ir.ReasonNoIRHome, serviceContext.Place().At(pointer))
+				entry.Val, ir.ReasonUnimplemented, serviceContext.Place().At(pointer))
 			diags = append(diags, keptDiags...)
 			if kept {
 				retained = append(retained, pointer)

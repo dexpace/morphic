@@ -153,12 +153,12 @@ func TestPropertyCountBounds_IntersectsAliasScalarCounts(t *testing.T) {
 		owning("withNonModel", both(based("nonModelAlias"), counted(one, nil))),
 		owning("variantModel", counted(two, nil)),
 		boundedScalar("variantAlias", "variantModel", nil, four),
-		&ir.MapT{ID: "mapMin", Value: ir.TypeRef{Target: "type/string"}, Constraints: &ir.Constraints{MinProperties: three}},
+		&ir.Map{ID: "mapMin", Value: ir.TypeRef{Target: "type/string"}, Constraints: &ir.Constraints{MinProperties: three}},
 		boundedScalar("aliasMap", "mapMin", nil, four),
 		owning("withMap", both(based("mapMin"), counted(nil, one))),
 		owning("withAliasedMap", both(based("aliasMap"), counted(one, five))),
 	)
-	doc.Types["nilMap"] = (*ir.MapT)(nil)
+	doc.Types["nilMap"] = (*ir.Map)(nil)
 	doc.Types["withNilMap"] = owning("withNilMap", both(based("nilMap"), counted(one, nil)))
 
 	bounds := propertyCountsOf(doc.Types)
@@ -168,10 +168,10 @@ func TestPropertyCountBounds_IntersectsAliasScalarCounts(t *testing.T) {
 	assert.Nil(t, bounds.Of("nonModelAlias"), "alias to non-model ignores scalar counts")
 	assert.Equal(t, &ir.Constraints{MinProperties: one}, bounds.Of("withNonModel"), "composed alias to non-model ignores scalar counts")
 	assert.Equal(t, &ir.Constraints{MinProperties: two, MaxProperties: four}, bounds.Of("base", "variantAlias", "nonModelAlias"), "variant alias to model intersects; alias to non-model does not")
-	assert.Equal(t, &ir.Constraints{MinProperties: three, MaxProperties: one}, bounds.Of("withMap"), "composed MapT intersects its counts")
-	assert.Equal(t, &ir.Constraints{MinProperties: three, MaxProperties: four}, bounds.Of("withAliasedMap"), "composed alias to MapT intersects scalar and map counts")
-	assert.Equal(t, &ir.Constraints{MinProperties: three, MaxProperties: four}, bounds.Of("base", "aliasMap"), "narrowed MapT variant intersects counts")
-	assert.Equal(t, &ir.Constraints{MinProperties: one}, bounds.Of("withNilMap"), "typed-nil MapT is safely ignored")
+	assert.Equal(t, &ir.Constraints{MinProperties: three, MaxProperties: one}, bounds.Of("withMap"), "composed Map intersects its counts")
+	assert.Equal(t, &ir.Constraints{MinProperties: three, MaxProperties: four}, bounds.Of("withAliasedMap"), "composed alias to Map intersects scalar and map counts")
+	assert.Equal(t, &ir.Constraints{MinProperties: three, MaxProperties: four}, bounds.Of("base", "aliasMap"), "narrowed Map variant intersects counts")
+	assert.Equal(t, &ir.Constraints{MinProperties: one}, bounds.Of("withNilMap"), "typed-nil Map is safely ignored")
 }
 
 // TestPropertyCountBounds_ReadsTheVariantsAShapeIsOver holds the counts of a
@@ -197,7 +197,7 @@ func TestPropertyCountBounds_ReadsTheVariantsAShapeIsOver(t *testing.T) {
 	bounds := propertyCountsOf(doc.Types)
 	shapes := map[string]*ir.Constraints{}
 	for _, shape := range narrowed(t, doc.Types, "root").Shapes {
-		shapes[fmt.Sprint(shape.Over)] = bounds.Of("root", shape.Over...)
+		shapes[fmt.Sprint(shape.SelectedVariants)] = bounds.Of("root", shape.SelectedVariants...)
 	}
 	assert.Equal(t, map[string]*ir.Constraints{
 		"[composing]":            {MinProperties: two, MaxProperties: three},

@@ -23,7 +23,7 @@ func checkRequires(doc *ir.Document) []Violation {
 	var listed scratchmap.Map[string, int]
 	for id, typeDef := range doc.Types {
 		model, isModel := typeDef.(*ir.Model)
-		if !isModel || model == nil || len(model.Requires) == 0 {
+		if !isModel || model == nil || len(model.RequiredProperties) == 0 {
 			continue // a nil entry is checkRegistryKeys's to report
 		}
 		own := owned.Acquire()
@@ -31,7 +31,7 @@ func checkRequires(doc *ir.Document) []Violation {
 			own[property.EffectiveWireName()] = true
 		}
 		first := listed.Acquire()
-		for i, name := range model.Requires {
+		for i, name := range model.RequiredProperties {
 			if own[name] {
 				vs = append(vs, Violation{
 					Code:    "ir/requires-own-property",
@@ -56,5 +56,5 @@ func checkRequires(doc *ir.Document) []Violation {
 // requiresPath spells where entry i of the Requires of the model id sits, for
 // a violation to be placed there.
 func requiresPath(id ir.TypeID, i int) string {
-	return typePath(id) + ".Requires[" + strconv.Itoa(i) + "]"
+	return typePath(id) + ".RequiredProperties[" + strconv.Itoa(i) + "]"
 }

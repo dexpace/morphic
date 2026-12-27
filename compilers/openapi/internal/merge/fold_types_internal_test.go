@@ -227,7 +227,7 @@ func TestFold_AdoptsAValueWhereTheValueAdmissionReaderSaysYes(t *testing.T) {
 	t.Parallel()
 	reg := judgeRegistry()
 	reg["type/enum-capped"] = &ir.Enum{ID: "type/enum-capped", ValueType: ir.PrimitiveInteger, Closed: true,
-		Members: []ir.EnumMember{{Value: number("1")}, {Value: number("2")}}, Constraints: &ir.Constraints{Max: new(ir.BigVal("1"))}}
+		Members: []ir.EnumMember{{Value: number("1")}, {Value: number("2")}}, Constraints: &ir.Constraints{Max: new(ir.DecimalLiteral("1"))}}
 	reg["type/enum-open"] = &ir.Enum{ID: "type/enum-open", ValueType: ir.PrimitiveInteger,
 		Members: []ir.EnumMember{{Value: number("1")}, {Value: number("2")}}}
 	reg["type/tuple-i32"] = &ir.Tuple{ID: "type/tuple-i32", ElementTypes: []ir.TypeRef{primitiveRef(ir.PrimitiveInt32)}}
@@ -238,18 +238,18 @@ func TestFold_AdoptsAValueWhereTheValueAdmissionReaderSaysYes(t *testing.T) {
 		name    string
 		typ     ir.TypeID
 		value   ir.Value
-		want    ir.Admission
+		want    ir.MatchResult
 		besides []ir.TypeID
 	}{
-		{"a closed enum's member its bound refuses", "type/enum-capped", number("2"), ir.AdmitsNo, []ir.TypeID{top}},
-		{"a value an open enum does not list", "type/enum-open", number("3"), ir.AdmitsYes, []ir.TypeID{top, "type/enum-open"}},
-		{"null at a degraded top type", "type/any", ir.Value{Kind: ir.ValueNull}, ir.AdmitsYes, []ir.TypeID{"type/any"}},
-		{"a tuple's one position", "type/tuple-i32", ir.Value{Kind: ir.ValueList, List: []ir.Value{number("1")}}, ir.AdmitsYes,
+		{"a closed enum's member its bound refuses", "type/enum-capped", number("2"), ir.MatchInvalid, []ir.TypeID{top}},
+		{"a value an open enum does not list", "type/enum-open", number("3"), ir.MatchValid, []ir.TypeID{top, "type/enum-open"}},
+		{"null at a degraded top type", "type/any", ir.Value{Kind: ir.ValueNull}, ir.MatchValid, []ir.TypeID{"type/any"}},
+		{"a tuple's one position", "type/tuple-i32", ir.Value{Kind: ir.ValueList, List: []ir.Value{number("1")}}, ir.MatchValid,
 			[]ir.TypeID{top, "type/tuple-i32"}},
-		{"a union's second variant", "type/union-i32-string", stringValue("a"), ir.AdmitsYes, []ir.TypeID{top, "type/union-i32-string"}},
+		{"a union's second variant", "type/union-i32-string", stringValue("a"), ir.MatchValid, []ir.TypeID{top, "type/union-i32-string"}},
 	} {
 		stubbed, _ := stubMerger(reg)
-		gotAdmission, _, _ := stubbed.ValueAdmissionReader.Admits(ref(tc.typ), nil, tc.value, math.MaxInt)
+		gotAdmission, _, _ := stubbed.ValueChecker.Check(ref(tc.typ), nil, tc.value, math.MaxInt)
 		require.Equal(t, tc.want, gotAdmission, tc.name)
 		for _, beside := range tc.besides {
 			for order := range 2 {
@@ -264,7 +264,7 @@ func TestFold_AdoptsAValueWhereTheValueAdmissionReaderSaysYes(t *testing.T) {
 				dst := foldTwo(stubbed, typed, valued, written(`{"type":"x"}`))
 
 				assert.Equal(t, ref(tc.typ).Target, dst.Type.Target, "%s beside %s, order %d", tc.name, beside, order)
-				assert.Equal(t, tc.want == ir.AdmitsYes, dst.Default != nil, "%s beside %s, order %d", tc.name, beside, order)
+				assert.Equal(t, tc.want == ir.MatchValid, dst.Default != nil, "%s beside %s, order %d", tc.name, beside, order)
 			}
 		}
 	}
@@ -459,7 +459,7 @@ func twinRegistry() map[ir.TypeID]ir.TypeDef {
 		switch typeDef.(type) {
 		case *ir.Enum, *ir.Literal, *ir.Scalar:
 			typeDef.Common().Anonymous = true
-		case *ir.Primitive, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
+		case *ir.Primitive, *ir.Model, *ir.Union, *ir.List, *ir.Map, *ir.Tuple, *ir.External, *ir.Any:
 		default:
 		}
 	}

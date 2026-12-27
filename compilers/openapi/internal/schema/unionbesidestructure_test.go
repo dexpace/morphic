@@ -106,7 +106,7 @@ func useTargetOf(t *testing.T, typeDef ir.TypeDef) ir.TypeID {
 	case *ir.Scalar:
 		require.NotNil(t, n.Base)
 		return n.Base.Target
-	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	require.Failf(t, "no use", "%T is no use of what it names", typeDef)
@@ -204,7 +204,7 @@ func TestAllOf_AClosureBesideARefClosesAsInEverySpelling(t *testing.T) {
 		require.True(t, ok, name)
 		require.NotNil(t, model.Base, name)
 		assert.Equal(t, componentID("T"), model.Base.Target, name)
-		assert.Equal(t, ir.AdditionalClosed, model.Additional, name)
+		assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode, name)
 		assert.Equal(t, []string{"openapi:additionalProperties"}, unmodeledKeys(model.Unmodeled), name)
 		at := model.Unmodeled["openapi:additionalProperties"].Provenance.Pointer
 		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, string(at)), "applies to a", name)

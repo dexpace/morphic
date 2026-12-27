@@ -30,7 +30,7 @@ func TestFold_VisibilityAdoptedFromRedeclaration(t *testing.T) {
 // TestFold_DisjointVisibilityIsARestrictionNotAConflict pins both
 // halves of the choice for an allOf pairing that admits no lifecycle at all
 // (readOnly against writeOnly on the same field). mergeVisibility represents it
-// exactly as InvisibleInEveryLifecycle, so it is recorded rather than dropped
+// exactly as None, so it is recorded rather than dropped
 // and kept — nothing is arbitrarily discarded, as it would be for an
 // incompatible-type redeclaration. But exact is not unremarkable: a field
 // neither a request nor a response can carry is a composition that cannot take
@@ -42,7 +42,7 @@ func TestFold_DisjointVisibilityIsARestrictionNotAConflict(t *testing.T) {
 
 	dst = foldTwo(stubbed, dst, ir.Property{WireName: "id", Visibility: writeOnlyVisibility, Provenance: ptrAt("/other")}, unread(t))
 
-	assert.Equal(t, ir.Visibility{InvisibleInEveryLifecycle: true}, dst.Visibility)
+	assert.Equal(t, ir.Visibility{None: true}, dst.Visibility)
 	require.Len(t, *recorded, 1, "an emptied visibility set is reported, not passed over in silence")
 	assert.Equal(t, diag.DisjointVisibility, (*recorded)[0].Code,
 		"reported under its own code, not as a conflicting redeclaration")
@@ -53,7 +53,7 @@ func TestFold_DisjointVisibilityIsARestrictionNotAConflict(t *testing.T) {
 // of the report guard the disjoint case above cannot reach. The warning is about
 // the transition — two restricted entries whose intersection empties — not
 // about the state of being invisible, so a side that was already
-// InvisibleInEveryLifecycle merges quietly. Drop that half of the condition and
+// None merges quietly. Drop that half of the condition and
 // every later redeclaration of an invisible field re-announces a fact the
 // document has already been told, which no assertion in the disjoint case would
 // notice.
@@ -63,8 +63,8 @@ func TestFold_AlreadyInvisibleVisibilityIsNotReAnnounced(t *testing.T) {
 		name     string
 		dst, src ir.Visibility
 	}{
-		{name: "first declaration was already invisible", dst: ir.Visibility{InvisibleInEveryLifecycle: true}, src: readOnlyVisibility},
-		{name: "redeclaration is already invisible", dst: readOnlyVisibility, src: ir.Visibility{InvisibleInEveryLifecycle: true}},
+		{name: "first declaration was already invisible", dst: ir.Visibility{None: true}, src: readOnlyVisibility},
+		{name: "redeclaration is already invisible", dst: readOnlyVisibility, src: ir.Visibility{None: true}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -74,7 +74,7 @@ func TestFold_AlreadyInvisibleVisibilityIsNotReAnnounced(t *testing.T) {
 
 			dst = foldTwo(stubbed, dst, ir.Property{WireName: "id", Visibility: tc.src, Provenance: ptrAt("/other")}, unread(t))
 
-			assert.Equal(t, ir.Visibility{InvisibleInEveryLifecycle: true}, dst.Visibility)
+			assert.Equal(t, ir.Visibility{None: true}, dst.Visibility)
 			assert.Empty(t, *recorded, "None was already the answer; this merge announced nothing new")
 		})
 	}

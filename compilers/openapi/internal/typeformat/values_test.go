@@ -18,7 +18,7 @@ import (
 // 10e-1 and -0.0 are integers there, and 1.5 and 1e-2 are not.
 func TestKindsOfValue_ReadsTheKindOfEachValue(t *testing.T) {
 	t.Parallel()
-	number := func(text string) ir.Value { return ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal(text)} }
+	number := func(text string) ir.Value { return ir.Value{Kind: ir.ValueNumber, Number: ir.DecimalLiteral(text)} }
 	for _, tc := range []struct {
 		name  string
 		value ir.Value
@@ -43,7 +43,7 @@ func TestKindsOfValue_ReadsTheKindOfEachValue(t *testing.T) {
 		{"not a number", ir.Value{Kind: ir.ValueNaN}, typeformat.InstanceNumber, true},
 		{"bytes", ir.Value{Kind: ir.ValueBytes}, 0, false},
 		{"symbol", ir.Value{Kind: ir.ValueSymbol}, 0, false},
-		{"reference", ir.Value{Kind: ir.ValueRefKind}, 0, false},
+		{"reference", ir.Value{Kind: ir.ValueReference}, 0, false},
 		{"constructor", ir.Value{Kind: ir.ValueConstructor}, 0, false},
 		{"a kind no value holds", ir.Value{Kind: ir.ValueKind("unheard-of")}, 0, false},
 	} {

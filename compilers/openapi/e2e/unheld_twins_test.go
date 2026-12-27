@@ -141,11 +141,11 @@ type twinRow struct {
 func none(twinPlace) []string { return nil }
 
 // rawField is what every nested document reports and no twin does: the field,
-// kept under no_ir_home at an info finding
+// kept under unimplemented at an info finding
 // (docs/compilers/openapi.md#unmodeled-dialect-fields).
 func rawField(twinPlaceValue twinPlace) []string {
 	return []string{"diag info openapi/degraded-construct 0" + encodingAt + twinPlaceValue.field() + ":",
-		"unmodeled openapi:encoding/f" + twinPlaceValue.field() + " no_ir_home"}
+		"unmodeled openapi:encoding/f" + twinPlaceValue.field() + " unimplemented"}
 }
 
 // rawExtension is what every twin keeps and no nested document does: the

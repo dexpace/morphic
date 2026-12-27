@@ -108,7 +108,7 @@ func TestAllOf_CompositionRequiredAttaches(t *testing.T) {
 			property, ok := openapitest.PropertiesByWire(model.Properties)[testCase.wire]
 			require.True(t, ok, "%s should have a %q property", testCase.model, testCase.wire)
 			assert.True(t, property.Required, "%s.%s should be required via composition-scope required", testCase.model, testCase.wire)
-			assert.Empty(t, model.Requires, "every required name matches an own property, so none is listed beside them")
+			assert.Empty(t, model.RequiredProperties, "every required name matches an own property, so none is listed beside them")
 		})
 	}
 }
@@ -144,7 +144,7 @@ func TestAllOf_RequiredOnlyEntryNamingBaseOwnedPropertyLandsInRequires(t *testin
 	gender, hasGender := openapitest.PropertiesByWire(model.Properties)["gender"]
 	require.True(t, hasGender, "gender is SuperBaby's own property")
 	assert.False(t, gender.Required, "level's requiredness never misattaches to gender")
-	assert.Equal(t, []string{"level"}, model.Requires, "SuperBaby makes the level Human declares required")
+	assert.Equal(t, []string{"level"}, model.RequiredProperties, "SuperBaby makes the level Human declares required")
 	assert.Empty(t, diags, "the requirement is carried, so nothing is reported")
 }
 
@@ -174,7 +174,7 @@ func TestAllOf_RequiredNameNothingDeclaresLandsInRequires(t *testing.T) {
 	assert.False(t, id.Required, "ghost's requiredness never misattaches to id")
 	_, hasGhost := openapitest.PropertiesByWire(model.Properties)["ghost"]
 	assert.False(t, hasGhost, "ghost is never invented as a property")
-	assert.Equal(t, []string{"ghost"}, model.Requires)
+	assert.Equal(t, []string{"ghost"}, model.RequiredProperties)
 	assert.Empty(t, diags, "the requirement is carried, so nothing is reported")
 }
 
@@ -238,7 +238,7 @@ func TestAllOf_RequiresIsTheSameInEitherComponentOrder(t *testing.T) {
 
 	assert.Empty(t, cmp.Diff(nodes[0], nodes[1]), "declaration order must not change the composed model")
 	for i, model := range nodes {
-		assert.Equal(t, []string{"id", "extra"}, model.Requires, "order %d: in source order, the inherited name included", i)
+		assert.Equal(t, []string{"id", "extra"}, model.RequiredProperties, "order %d: in source order, the inherited name included", i)
 		assert.Empty(t, model.Properties, "order %d: neither name is declared here, so no property holds one", i)
 		require.NotNil(t, model.Base, "order %d", i)
 		assert.Equal(t, componentID("User"), model.Base.Target)
@@ -266,7 +266,7 @@ func TestAllOf_ARequiredNameWrittenInSeveralListsIsListedOnce(t *testing.T) {
 
 	model, ok := typeByName(doc, "CreatedUser").(*ir.Model)
 	require.True(t, ok, "CreatedUser is a model")
-	assert.Equal(t, []string{"id", "extra", "other"}, model.Requires, "once each, in the order first written")
+	assert.Equal(t, []string{"id", "extra", "other"}, model.RequiredProperties, "once each, in the order first written")
 }
 
 // TestAllOf_BoolEntryContributesNoRequiredNames covers an allOf entry that is
@@ -294,5 +294,5 @@ func TestAllOf_BoolEntryContributesNoRequiredNames(t *testing.T) {
 	id, hasID := openapitest.PropertiesByWire(model.Properties)["id"]
 	require.True(t, hasID, "the object entry's own property still lowers despite the sibling bool entry")
 	assert.True(t, id.Required, "the object entry's own required still attaches to its own property")
-	assert.Empty(t, model.Requires, "the boolean entry contributes no required names, so nothing goes unattached")
+	assert.Empty(t, model.RequiredProperties, "the boolean entry contributes no required names, so nothing goes unattached")
 }

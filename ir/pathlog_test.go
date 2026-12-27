@@ -50,7 +50,7 @@ func TestPathLog_ReplaysEachPathAsTheWalkShowedIt(t *testing.T) {
 	t.Parallel()
 	var log ir.PathLog
 	var shown []recorded
-	ir.WalkValues(loggedDoc(), ir.DocumentPath, ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(loggedDoc(), ir.DocumentPath, ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
 		shown = append(shown, recordingOf(at))
 		log.Record(at)
 		return true
@@ -74,7 +74,7 @@ func TestPathLog_KeepsEachWalksRoot(t *testing.T) {
 	var log ir.PathLog
 	var shown []string
 	for _, root := range []string{"a", "b"} {
-		ir.WalkValues(&ir.Document{Name: "x"}, root, ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
+		ir.WalkDocument(&ir.Document{Name: "x"}, root, ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
 			if at.String() == root+".Name" {
 				shown = append(shown, at.String())
 				log.Record(at)
@@ -105,7 +105,7 @@ func TestPathLog_KeepsTheTypeEachFieldIsSpelledOn(t *testing.T) {
 		root any
 		want string
 	}{{&ir.Document{IRVersion: "x"}, "a.IRVersion"}, {&ir.Channel{ID: "c/x"}, "a.ID"}} {
-		ir.WalkValues(walk.root, "a", ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
+		ir.WalkDocument(walk.root, "a", ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
 			if at.String() == walk.want {
 				log.Record(at)
 			}
@@ -125,7 +125,7 @@ func TestPathLog_KeepsTheZeroPathAsEmpty(t *testing.T) {
 	t.Parallel()
 	var log ir.PathLog
 	log.Record(ir.WalkPath{})
-	ir.WalkValues(&ir.Document{Name: "x"}, ir.DocumentPath, ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(&ir.Document{Name: "x"}, ir.DocumentPath, ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
 		if at.String() == "document.Name" {
 			log.Record(at)
 		}
@@ -143,7 +143,7 @@ func TestPathLog_KeepsTheZeroPathAsEmpty(t *testing.T) {
 func TestPathLog_StopsWhereTheCallerStops(t *testing.T) {
 	t.Parallel()
 	var log ir.PathLog
-	ir.WalkValues(&ir.Document{Name: "x"}, ir.DocumentPath, ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(&ir.Document{Name: "x"}, ir.DocumentPath, ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
 		log.Record(at)
 		return true
 	}))
@@ -177,7 +177,7 @@ func TestPathLog_RecordingCostsNoAllocation(t *testing.T) {
 func TestPathLog_KeepsASharedStepOnce(t *testing.T) {
 	t.Parallel()
 	var log ir.PathLog
-	ir.WalkValues(listOf(1000), ir.DocumentPath, ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(listOf(1000), ir.DocumentPath, ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
 		log.Record(at)
 		return true
 	}))
@@ -196,13 +196,13 @@ func TestPathLog_GrowsGeometrically(t *testing.T) {
 	doc := listOf(paths)
 	recording := testing.AllocsPerRun(3, func() {
 		var log ir.PathLog
-		ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
+		ir.WalkDocument(doc, ir.DocumentPath, ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
 			log.Record(at)
 			return true
 		}))
 	})
 	walking := testing.AllocsPerRun(3, func() {
-		ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool { return true }))
+		ir.WalkDocument(doc, ir.DocumentPath, ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool { return true }))
 	})
 	assert.Less(t, recording-walking, float64(3*(bits.Len(paths)+2)), "%v allocations to record", recording-walking)
 }

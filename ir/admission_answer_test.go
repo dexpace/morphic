@@ -31,59 +31,59 @@ func TestConstraintsAdmit_JudgesEachKeyword(t *testing.T) {
 		name        string
 		constraints *ir.Constraints
 		value       ir.Value
-		want        ir.Admission
+		want        ir.MatchResult
 	}{
-		{"no constraints", nil, textValue("anything"), ir.AdmitsYes},
-		{"minimum, at it", &ir.Constraints{Min: new(ir.BigVal("5"))}, numberValue("5.0"), ir.AdmitsYes},
-		{"minimum, below it", &ir.Constraints{Min: new(ir.BigVal("5"))}, numberValue("4.9"), ir.AdmitsNo},
-		{"exclusiveMinimum, at it", &ir.Constraints{ExclusiveMin: new(ir.BigVal("5"))}, numberValue("5"), ir.AdmitsNo},
-		{"exclusiveMinimum, above it", &ir.Constraints{ExclusiveMin: new(ir.BigVal("5"))}, numberValue("5.01"), ir.AdmitsYes},
-		{"maximum, at it", &ir.Constraints{Max: new(ir.BigVal("1e2"))}, numberValue("100"), ir.AdmitsYes},
-		{"maximum, above it", &ir.Constraints{Max: new(ir.BigVal("1e2"))}, numberValue("100.5"), ir.AdmitsNo},
-		{"exclusiveMaximum, at it", &ir.Constraints{ExclusiveMax: new(ir.BigVal("10"))}, numberValue("10"), ir.AdmitsNo},
-		{"exclusiveMaximum, below it", &ir.Constraints{ExclusiveMax: new(ir.BigVal("10"))}, numberValue("9"), ir.AdmitsYes},
-		{"a bound outside the grammar", &ir.Constraints{Max: new(ir.BigVal("1p4"))}, numberValue("1"), ir.AdmitsUnknown},
-		{"multipleOf, a multiple", &ir.Constraints{MultipleOf: new(ir.BigVal("0.1"))}, numberValue("0.3"), ir.AdmitsYes},
-		{"multipleOf, off the step", &ir.Constraints{MultipleOf: new(ir.BigVal("0.1"))}, numberValue("0.35"), ir.AdmitsNo},
-		{"multipleOf, a multiple past what a rational builds", &ir.Constraints{MultipleOf: new(ir.BigVal("2"))}, numberValue("1e5000"), ir.AdmitsYes},
-		{"multipleOf, a step far below the value", &ir.Constraints{MultipleOf: new(ir.BigVal("1e-5000"))}, numberValue("1"), ir.AdmitsYes},
-		{"multipleOf, a step outside the grammar", &ir.Constraints{MultipleOf: new(ir.BigVal("2p1"))}, numberValue("4"), ir.AdmitsUnknown},
-		{"multipleOf, a value outside the grammar", &ir.Constraints{MultipleOf: new(ir.BigVal("2"))}, numberValue("1p4"), ir.AdmitsUnknown},
-		{"precision, which ir does not read", &ir.Constraints{Precision: new(int64(5))}, numberValue("1"), ir.AdmitsUnknown},
-		{"scale, which ir does not read", &ir.Constraints{Scale: new(int64(2))}, numberValue("1"), ir.AdmitsUnknown},
-		{"a numeric bound on a string", &ir.Constraints{Max: new(ir.BigVal("1"))}, textValue("hello"), ir.AdmitsYes},
-		{"maxLength in code points, at it", &ir.Constraints{MaxLength: new(int64(3))}, textValue("héé"), ir.AdmitsYes},
-		{"maxLength, past it", &ir.Constraints{MaxLength: new(int64(3))}, textValue("hello"), ir.AdmitsNo},
-		{"minLength, short of it", &ir.Constraints{MinLength: new(int64(2))}, textValue("a"), ir.AdmitsNo},
-		{"a length on a number", &ir.Constraints{MaxLength: new(int64(1))}, numberValue("12345"), ir.AdmitsYes},
-		{"a pattern the text matches", &ir.Constraints{Pattern: "^a"}, textValue("a"), ir.AdmitsYes},
-		{"a pattern the text does not match", &ir.Constraints{Pattern: "^a"}, textValue("b"), ir.AdmitsNo},
-		{"a pattern outside the subset ir reads", &ir.Constraints{Pattern: "^(?=a)"}, textValue("a"), ir.AdmitsUnknown},
-		{"a pattern beside a length the text breaks", &ir.Constraints{Pattern: "^a", MaxLength: new(int64(1))}, textValue("ab"), ir.AdmitsNo},
-		{"a pattern on a number", &ir.Constraints{Pattern: "^a"}, numberValue("1"), ir.AdmitsYes},
-		{"maxLength on bytes", &ir.Constraints{MaxLength: new(int64(2))}, bytes, ir.AdmitsNo},
-		{"maxLength on a symbol, past it", &ir.Constraints{MaxLength: new(int64(2))}, ir.Value{Kind: ir.ValueSymbol, String: "abc"}, ir.AdmitsNo},
-		{"a pattern a symbol matches", &ir.Constraints{Pattern: "^a"}, ir.Value{Kind: ir.ValueSymbol, String: "abc"}, ir.AdmitsYes},
-		{"a pattern a symbol does not match", &ir.Constraints{Pattern: "^b"}, ir.Value{Kind: ir.ValueSymbol, String: "abc"}, ir.AdmitsNo},
-		{"maxItems, at it", &ir.Constraints{MaxItems: new(int64(2))}, listValueOf(numberValue("1"), numberValue("2")), ir.AdmitsYes},
-		{"maxItems, past it", &ir.Constraints{MaxItems: new(int64(2))}, listValueOf(numberValue("1"), numberValue("2"), numberValue("3")), ir.AdmitsNo},
-		{"minItems, short of it", &ir.Constraints{MinItems: new(int64(1))}, listValueOf(), ir.AdmitsNo},
-		{"uniqueItems, distinct", &ir.Constraints{UniqueItems: true}, listValueOf(numberValue("1"), textValue("1"), nullValue()), ir.AdmitsYes},
-		{"uniqueItems, one number spelled twice", &ir.Constraints{UniqueItems: true}, listValueOf(numberValue("1"), numberValue("1.0")), ir.AdmitsNo},
+		{"no constraints", nil, textValue("anything"), ir.MatchValid},
+		{"minimum, at it", &ir.Constraints{Min: new(ir.DecimalLiteral("5"))}, numberValue("5.0"), ir.MatchValid},
+		{"minimum, below it", &ir.Constraints{Min: new(ir.DecimalLiteral("5"))}, numberValue("4.9"), ir.MatchInvalid},
+		{"exclusiveMinimum, at it", &ir.Constraints{ExclusiveMin: new(ir.DecimalLiteral("5"))}, numberValue("5"), ir.MatchInvalid},
+		{"exclusiveMinimum, above it", &ir.Constraints{ExclusiveMin: new(ir.DecimalLiteral("5"))}, numberValue("5.01"), ir.MatchValid},
+		{"maximum, at it", &ir.Constraints{Max: new(ir.DecimalLiteral("1e2"))}, numberValue("100"), ir.MatchValid},
+		{"maximum, above it", &ir.Constraints{Max: new(ir.DecimalLiteral("1e2"))}, numberValue("100.5"), ir.MatchInvalid},
+		{"exclusiveMaximum, at it", &ir.Constraints{ExclusiveMax: new(ir.DecimalLiteral("10"))}, numberValue("10"), ir.MatchInvalid},
+		{"exclusiveMaximum, below it", &ir.Constraints{ExclusiveMax: new(ir.DecimalLiteral("10"))}, numberValue("9"), ir.MatchValid},
+		{"a bound outside the grammar", &ir.Constraints{Max: new(ir.DecimalLiteral("1p4"))}, numberValue("1"), ir.MatchUnknown},
+		{"multipleOf, a multiple", &ir.Constraints{MultipleOf: new(ir.DecimalLiteral("0.1"))}, numberValue("0.3"), ir.MatchValid},
+		{"multipleOf, off the step", &ir.Constraints{MultipleOf: new(ir.DecimalLiteral("0.1"))}, numberValue("0.35"), ir.MatchInvalid},
+		{"multipleOf, a multiple past what a rational builds", &ir.Constraints{MultipleOf: new(ir.DecimalLiteral("2"))}, numberValue("1e5000"), ir.MatchValid},
+		{"multipleOf, a step far below the value", &ir.Constraints{MultipleOf: new(ir.DecimalLiteral("1e-5000"))}, numberValue("1"), ir.MatchValid},
+		{"multipleOf, a step outside the grammar", &ir.Constraints{MultipleOf: new(ir.DecimalLiteral("2p1"))}, numberValue("4"), ir.MatchUnknown},
+		{"multipleOf, a value outside the grammar", &ir.Constraints{MultipleOf: new(ir.DecimalLiteral("2"))}, numberValue("1p4"), ir.MatchUnknown},
+		{"precision, which ir does not read", &ir.Constraints{Precision: new(int64(5))}, numberValue("1"), ir.MatchUnknown},
+		{"scale, which ir does not read", &ir.Constraints{Scale: new(int64(2))}, numberValue("1"), ir.MatchUnknown},
+		{"a numeric bound on a string", &ir.Constraints{Max: new(ir.DecimalLiteral("1"))}, textValue("hello"), ir.MatchValid},
+		{"maxLength in code points, at it", &ir.Constraints{MaxLength: new(int64(3))}, textValue("héé"), ir.MatchValid},
+		{"maxLength, past it", &ir.Constraints{MaxLength: new(int64(3))}, textValue("hello"), ir.MatchInvalid},
+		{"minLength, short of it", &ir.Constraints{MinLength: new(int64(2))}, textValue("a"), ir.MatchInvalid},
+		{"a length on a number", &ir.Constraints{MaxLength: new(int64(1))}, numberValue("12345"), ir.MatchValid},
+		{"a pattern the text matches", &ir.Constraints{Pattern: "^a"}, textValue("a"), ir.MatchValid},
+		{"a pattern the text does not match", &ir.Constraints{Pattern: "^a"}, textValue("b"), ir.MatchInvalid},
+		{"a pattern outside the subset ir reads", &ir.Constraints{Pattern: "^(?=a)"}, textValue("a"), ir.MatchUnknown},
+		{"a pattern beside a length the text breaks", &ir.Constraints{Pattern: "^a", MaxLength: new(int64(1))}, textValue("ab"), ir.MatchInvalid},
+		{"a pattern on a number", &ir.Constraints{Pattern: "^a"}, numberValue("1"), ir.MatchValid},
+		{"maxLength on bytes", &ir.Constraints{MaxLength: new(int64(2))}, bytes, ir.MatchInvalid},
+		{"maxLength on a symbol, past it", &ir.Constraints{MaxLength: new(int64(2))}, ir.Value{Kind: ir.ValueSymbol, String: "abc"}, ir.MatchInvalid},
+		{"a pattern a symbol matches", &ir.Constraints{Pattern: "^a"}, ir.Value{Kind: ir.ValueSymbol, String: "abc"}, ir.MatchValid},
+		{"a pattern a symbol does not match", &ir.Constraints{Pattern: "^b"}, ir.Value{Kind: ir.ValueSymbol, String: "abc"}, ir.MatchInvalid},
+		{"maxItems, at it", &ir.Constraints{MaxItems: new(int64(2))}, listValueOf(numberValue("1"), numberValue("2")), ir.MatchValid},
+		{"maxItems, past it", &ir.Constraints{MaxItems: new(int64(2))}, listValueOf(numberValue("1"), numberValue("2"), numberValue("3")), ir.MatchInvalid},
+		{"minItems, short of it", &ir.Constraints{MinItems: new(int64(1))}, listValueOf(), ir.MatchInvalid},
+		{"uniqueItems, distinct", &ir.Constraints{UniqueItems: true}, listValueOf(numberValue("1"), textValue("1"), nullValue()), ir.MatchValid},
+		{"uniqueItems, one number spelled twice", &ir.Constraints{UniqueItems: true}, listValueOf(numberValue("1"), numberValue("1.0")), ir.MatchInvalid},
 		{"uniqueItems, one object in two member orders", &ir.Constraints{UniqueItems: true},
-			listValueOf(objectOf("a", numberValue("1"), "b", boolValue(true)), objectOf("b", boolValue(true), "a", numberValue("1"))), ir.AdmitsNo},
-		{"uniqueItems, two lists", &ir.Constraints{UniqueItems: true}, listValueOf(listValueOf(numberValue("1")), listValueOf(numberValue("2"))), ir.AdmitsYes},
-		{"uniqueItems, a member no JSON text spells", &ir.Constraints{UniqueItems: true}, listValueOf(ir.Value{Kind: ir.ValueSymbol}), ir.AdmitsUnknown},
-		{"uniqueItems, nesting at ir's bound (depth 64)", &ir.Constraints{UniqueItems: true}, listValueOf(nestedListValue(63)), ir.AdmitsYes},
-		{"uniqueItems, nesting one past ir's bound (depth 65)", &ir.Constraints{UniqueItems: true}, listValueOf(nestedListValue(64)), ir.AdmitsUnknown},
-		{"maxProperties, past it", &ir.Constraints{MaxProperties: new(int64(1))}, objectOf("a", numberValue("1"), "b", numberValue("2")), ir.AdmitsNo},
-		{"minProperties, at it", &ir.Constraints{MinProperties: new(int64(1))}, objectOf("a", numberValue("1")), ir.AdmitsYes},
-		{"a count on a bool", &ir.Constraints{MaxItems: new(int64(0))}, boolValue(false), ir.AdmitsYes},
-		{"a value of no kind ir declares, which no keyword binds", &ir.Constraints{MaxLength: new(int64(0))}, ir.Value{Kind: "unknown"}, ir.AdmitsYes},
+			listValueOf(objectOf("a", numberValue("1"), "b", boolValue(true)), objectOf("b", boolValue(true), "a", numberValue("1"))), ir.MatchInvalid},
+		{"uniqueItems, two lists", &ir.Constraints{UniqueItems: true}, listValueOf(listValueOf(numberValue("1")), listValueOf(numberValue("2"))), ir.MatchValid},
+		{"uniqueItems, a member no JSON text spells", &ir.Constraints{UniqueItems: true}, listValueOf(ir.Value{Kind: ir.ValueSymbol}), ir.MatchUnknown},
+		{"uniqueItems, nesting at ir's bound (depth 64)", &ir.Constraints{UniqueItems: true}, listValueOf(nestedListValue(63)), ir.MatchValid},
+		{"uniqueItems, nesting one past ir's bound (depth 65)", &ir.Constraints{UniqueItems: true}, listValueOf(nestedListValue(64)), ir.MatchUnknown},
+		{"maxProperties, past it", &ir.Constraints{MaxProperties: new(int64(1))}, objectOf("a", numberValue("1"), "b", numberValue("2")), ir.MatchInvalid},
+		{"minProperties, at it", &ir.Constraints{MinProperties: new(int64(1))}, objectOf("a", numberValue("1")), ir.MatchValid},
+		{"a count on a bool", &ir.Constraints{MaxItems: new(int64(0))}, boolValue(false), ir.MatchValid},
+		{"a value of no kind ir declares, which no keyword binds", &ir.Constraints{MaxLength: new(int64(0))}, ir.Value{Kind: "unknown"}, ir.MatchValid},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, ir.ConstraintsAdmit(tc.constraints, tc.value))
+			assert.Equal(t, tc.want, ir.CheckConstraints(tc.constraints, tc.value))
 		})
 	}
 }
@@ -97,39 +97,39 @@ func TestConstraintsAdmit_JudgesEachKeyword(t *testing.T) {
 func TestConstraintsAdmit_JudgesAnInfinityOrNaNByTheNumericKeywords(t *testing.T) {
 	t.Parallel()
 	infinity, negativeInfinity, nan := ir.Value{Kind: ir.ValueInfinity}, ir.Value{Kind: ir.ValueNegativeInfinity}, ir.Value{Kind: ir.ValueNaN}
-	minimum, exclusiveMinimum := &ir.Constraints{Min: new(ir.BigVal("-1e300"))}, &ir.Constraints{ExclusiveMin: new(ir.BigVal("-1e300"))}
-	maximum, exclusiveMaximum := &ir.Constraints{Max: new(ir.BigVal("1e300"))}, &ir.Constraints{ExclusiveMax: new(ir.BigVal("1e300"))}
-	step := &ir.Constraints{MultipleOf: new(ir.BigVal("1e-300"))}
+	minimum, exclusiveMinimum := &ir.Constraints{Min: new(ir.DecimalLiteral("-1e300"))}, &ir.Constraints{ExclusiveMin: new(ir.DecimalLiteral("-1e300"))}
+	maximum, exclusiveMaximum := &ir.Constraints{Max: new(ir.DecimalLiteral("1e300"))}, &ir.Constraints{ExclusiveMax: new(ir.DecimalLiteral("1e300"))}
+	step := &ir.Constraints{MultipleOf: new(ir.DecimalLiteral("1e-300"))}
 	for _, tc := range []struct {
 		name        string
 		constraints *ir.Constraints
 		value       ir.Value
-		want        ir.Admission
+		want        ir.MatchResult
 	}{
-		{"an infinity, above a minimum", minimum, infinity, ir.AdmitsYes},
-		{"an infinity, above an exclusive minimum", exclusiveMinimum, infinity, ir.AdmitsYes},
-		{"an infinity, past a maximum", maximum, infinity, ir.AdmitsNo},
-		{"an infinity, past an exclusive maximum", exclusiveMaximum, infinity, ir.AdmitsNo},
-		{"an infinity, off a step", step, infinity, ir.AdmitsNo},
-		{"a negative infinity, below a minimum", minimum, negativeInfinity, ir.AdmitsNo},
-		{"a negative infinity, below an exclusive minimum", exclusiveMinimum, negativeInfinity, ir.AdmitsNo},
-		{"a negative infinity, within a maximum", maximum, negativeInfinity, ir.AdmitsYes},
-		{"a negative infinity, within an exclusive maximum", exclusiveMaximum, negativeInfinity, ir.AdmitsYes},
-		{"a negative infinity, off a step", step, negativeInfinity, ir.AdmitsNo},
-		{"NaN, against a minimum", minimum, nan, ir.AdmitsNo},
-		{"NaN, against an exclusive minimum", exclusiveMinimum, nan, ir.AdmitsNo},
-		{"NaN, against a maximum", maximum, nan, ir.AdmitsNo},
-		{"NaN, against an exclusive maximum", exclusiveMaximum, nan, ir.AdmitsNo},
-		{"NaN, off a step", step, nan, ir.AdmitsNo},
-		{"NaN, under no numeric keyword", &ir.Constraints{MaxLength: new(int64(0)), MaxItems: new(int64(0))}, nan, ir.AdmitsYes},
-		{"an infinity, beside a precision ir does not read", &ir.Constraints{Precision: new(int64(5))}, infinity, ir.AdmitsUnknown},
-		{"an infinity, past a maximum beside a scale", &ir.Constraints{Max: new(ir.BigVal("1")), Scale: new(int64(2))}, infinity, ir.AdmitsNo},
-		{"an infinity, against a bound outside the grammar", &ir.Constraints{Max: new(ir.BigVal("1p4"))}, infinity, ir.AdmitsUnknown},
-		{"NaN, against a step outside the grammar", &ir.Constraints{MultipleOf: new(ir.BigVal("2p1"))}, nan, ir.AdmitsUnknown},
+		{"an infinity, above a minimum", minimum, infinity, ir.MatchValid},
+		{"an infinity, above an exclusive minimum", exclusiveMinimum, infinity, ir.MatchValid},
+		{"an infinity, past a maximum", maximum, infinity, ir.MatchInvalid},
+		{"an infinity, past an exclusive maximum", exclusiveMaximum, infinity, ir.MatchInvalid},
+		{"an infinity, off a step", step, infinity, ir.MatchInvalid},
+		{"a negative infinity, below a minimum", minimum, negativeInfinity, ir.MatchInvalid},
+		{"a negative infinity, below an exclusive minimum", exclusiveMinimum, negativeInfinity, ir.MatchInvalid},
+		{"a negative infinity, within a maximum", maximum, negativeInfinity, ir.MatchValid},
+		{"a negative infinity, within an exclusive maximum", exclusiveMaximum, negativeInfinity, ir.MatchValid},
+		{"a negative infinity, off a step", step, negativeInfinity, ir.MatchInvalid},
+		{"NaN, against a minimum", minimum, nan, ir.MatchInvalid},
+		{"NaN, against an exclusive minimum", exclusiveMinimum, nan, ir.MatchInvalid},
+		{"NaN, against a maximum", maximum, nan, ir.MatchInvalid},
+		{"NaN, against an exclusive maximum", exclusiveMaximum, nan, ir.MatchInvalid},
+		{"NaN, off a step", step, nan, ir.MatchInvalid},
+		{"NaN, under no numeric keyword", &ir.Constraints{MaxLength: new(int64(0)), MaxItems: new(int64(0))}, nan, ir.MatchValid},
+		{"an infinity, beside a precision ir does not read", &ir.Constraints{Precision: new(int64(5))}, infinity, ir.MatchUnknown},
+		{"an infinity, past a maximum beside a scale", &ir.Constraints{Max: new(ir.DecimalLiteral("1")), Scale: new(int64(2))}, infinity, ir.MatchInvalid},
+		{"an infinity, against a bound outside the grammar", &ir.Constraints{Max: new(ir.DecimalLiteral("1p4"))}, infinity, ir.MatchUnknown},
+		{"NaN, against a step outside the grammar", &ir.Constraints{MultipleOf: new(ir.DecimalLiteral("2p1"))}, nan, ir.MatchUnknown},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, ir.ConstraintsAdmit(tc.constraints, tc.value))
+			assert.Equal(t, tc.want, ir.CheckConstraints(tc.constraints, tc.value))
 		})
 	}
 }
@@ -182,11 +182,11 @@ func TestCanonicalValueSpelling_SpellsOneJSONValueOneWay(t *testing.T) {
 // the plain number a value no constant names prints with.
 func TestAdmission_StringNamesEachAnswer(t *testing.T) {
 	t.Parallel()
-	for admission, want := range map[ir.Admission]string{
-		ir.AdmitsYes:     "yes",
-		ir.AdmitsNo:      "no",
-		ir.AdmitsUnknown: "unknown",
-		ir.Admission(7):  "admission(7)",
+	for admission, want := range map[ir.MatchResult]string{
+		ir.MatchValid:     "valid",
+		ir.MatchInvalid:   "invalid",
+		ir.MatchUnknown:   "unknown",
+		ir.MatchResult(7): "match_result(7)",
 	} {
 		assert.Equal(t, want, admission.String())
 	}

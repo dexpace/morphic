@@ -128,7 +128,7 @@ func TestIndexCarrierFields_MatchTheIRShape(t *testing.T) {
 // classified.
 //
 // It stays hand-written because nothing can derive it: an ID-keyed registry is
-// recognizable from Document's own shape (ir.KeyedClasses), while an
+// recognizable from Document's own shape (ir.RegistryIDTypes), while an
 // index is an int like any other.
 var integerFields = map[string]string{
 	"HTTPBinding.SuccessStatus": "keys index Operation.Responses; bounds-checked by checkIndices",
@@ -179,13 +179,13 @@ var integerFields = map[string]string{
 	"flattener.index":             "where a wire name sits among a flattening's own members, not a position in any IR slice",
 	"flattener.aliasReads":        "how many alias scalars a flattening's own alias index has read, a count",
 	"flattener.steps":             "how much a flattening has read, not a position",
-	"FlatteningReader.aliasReads": "how many alias scalars a flattening reader's alias index has read, a count",
-	"FlatteningReader.steps":      "how much a flattening reader's walks have read, not a position",
-	"MemberReader.own": "where each declaration of a wire name sits in a model's own Properties, read off " +
+	"FlattenedView.aliasReads":    "how many alias scalars a flattening reader's alias index has read, a count",
+	"FlattenedView.steps":         "how much a flattening reader's walks have read, not a position",
+	"PropertyLookup.own": "where each declaration of a wire name sits in a model's own Properties, read off " +
 		"that slice by the reader, not IR data",
-	"MemberReader.aliasReads": "how many alias scalars a member reader's alias index has read, a count",
-	"MemberReader.steps":      "how much a member reader's walks have read, not a position",
-	"SensitivityReader.steps": "how much a sensitivity reader's walks have read, not a position",
+	"PropertyLookup.aliasReads": "how many alias scalars a member reader's alias index has read, a count",
+	"PropertyLookup.steps":      "how much a member reader's walks have read, not a position",
+	"SensitivityLookup.steps":   "how much a sensitivity reader's walks have read, not a position",
 	"countedComponents.of": "where a model's composition component sits in a property-count reader's own lists, " +
 		"not a position in any IR slice",
 	"narrowState.at":    "where a union sits in a narrowing walk's own list of variants to read, not a position in any IR slice",
@@ -205,23 +205,23 @@ var integerFields = map[string]string{
 	"AliasChainValues.values":            "keyed by where a type sits in its index's own entries, not a position in any IR slice",
 
 	// A value admission reader's walks, which no document holds either.
-	"admissionSearch.depth":                   "how deep into the value its node lies, a count",
-	"admissionAnswer.admission":               "a reader's answer, an enumeration, not a position",
-	"admissionCall.judgmentsLeft":             "how many judgments an Admits call may still take, a count",
-	"PatternCache.budgetLeft":                 "how much pattern-compilation work the cache may still spend, a count",
-	"patternMatcher.size":                     "the work a compiled pattern weighs, counts written out, not a position",
-	"patternScan.sizes":                       "the work each open group of a scanned pattern weighs, not a position",
-	"patternMatcher.state":                    "how far a pattern cache has processed a pattern, an enumeration rather than a position",
-	"patternScan.lastSize":                    "the work the item a quantifier would repeat weighs, not a position",
-	"patternScan.total":                       "the work a scanned pattern weighs so far, not a position",
-	"patternScan.last":                        "what a scan read last, an enumeration rather than a position",
-	"enumMembers.shallowest":                  "the least depth a list or object member is spelled at, a count of levels",
-	"classMember.width":                       "how many bytes of a pattern a class member spans, a count",
-	"enumMembers.count":                       "how many members an enum lists, a count",
-	"ValueAdmissionReader.nextFlatteningRank": "monotone counter assigning post-order topological ranks to cached model flattening components, not a position in any IR slice",
-	"ValueAdmissionReader.propertyMinRank":    "lowest topologicalRank among flattening components declaring each wire name, for O(1) ancestor pruning, not a position in any IR slice",
-	"memberWalkStep.next":                     "index of the next parent flattening component visited over a chain root's parents during a member-declaration walk, not IR data",
-	"modelFlatteningFacts.topologicalRank":    "post-order topological rank of a cached model flattening component, not a position in any IR slice",
+	"admissionSearch.depth":                "how deep into the value its node lies, a count",
+	"admissionAnswer.admission":            "a reader's answer, an enumeration, not a position",
+	"admissionCall.judgmentsLeft":          "how many judgments an Admits call may still take, a count",
+	"PatternCache.budgetLeft":              "how much pattern-compilation work the cache may still spend, a count",
+	"patternMatcher.size":                  "the work a compiled pattern weighs, counts written out, not a position",
+	"patternScan.sizes":                    "the work each open group of a scanned pattern weighs, not a position",
+	"patternMatcher.state":                 "how far a pattern cache has processed a pattern, an enumeration rather than a position",
+	"patternScan.lastSize":                 "the work the item a quantifier would repeat weighs, not a position",
+	"patternScan.total":                    "the work a scanned pattern weighs so far, not a position",
+	"patternScan.last":                     "what a scan read last, an enumeration rather than a position",
+	"enumMembers.shallowest":               "the least depth a list or object member is spelled at, a count of levels",
+	"classMember.width":                    "how many bytes of a pattern a class member spans, a count",
+	"enumMembers.count":                    "how many members an enum lists, a count",
+	"ValueChecker.nextFlatteningRank":      "monotone counter assigning post-order topological ranks to cached model flattening components, not a position in any IR slice",
+	"ValueChecker.propertyMinRank":         "lowest topologicalRank among flattening components declaring each wire name, for O(1) ancestor pruning, not a position in any IR slice",
+	"memberWalkStep.next":                  "index of the next parent flattening component visited over a chain root's parents during a member-declaration walk, not IR data",
+	"modelFlatteningFacts.topologicalRank": "post-order topological rank of a cached model flattening component, not a position in any IR slice",
 
 	// An ir.Editor's own state, which is no part of a document either.
 	"serviceTree.work": "how many nodes an edit has stepped through, and elements it has built, in the service tree, a count",

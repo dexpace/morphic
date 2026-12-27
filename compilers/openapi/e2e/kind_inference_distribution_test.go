@@ -90,7 +90,7 @@ func TestKindInference_AClosureRefusingWhatEveryBranchRequiresAdmitsNothing(t *t
 						for _, name := range closed {
 							model, ok := kindNode(t, doc, componentID(name)).(*ir.Model)
 							require.True(t, ok, "%s is its closed body", name)
-							assert.Equal(t, ir.AdditionalClosed, model.Additional, name)
+							assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode, name)
 							assert.Empty(t, model.Properties, name)
 							assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonDegradedLowering}, keptOn(model), name)
 						}

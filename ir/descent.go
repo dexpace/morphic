@@ -5,7 +5,7 @@ package ir
 
 // descent records the references a typed traversal is inside, outermost first,
 // so that it can decline to enter one a second time. A reference has the
-// identity [WalkValues] and the JSON encoder give it: a pointer, or the address
+// identity [WalkDocument] and the JSON encoder give it: a pointer, or the address
 // of a slice's first element together with its length, so a prefix of a slice
 // is another reference.
 //

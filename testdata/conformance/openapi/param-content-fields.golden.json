@@ -99,7 +99,7 @@
                   ],
                   "unmodeled": {
                     "openapi:content/application~1json/itemSchema": {
-                      "reason": "no_ir_home",
+                      "reason": "unimplemented",
                       "value": {
                         "type": "string"
                       },
@@ -170,7 +170,7 @@
                       "clientOptional": false,
                       "defaultAdded": false,
                       "visibility": {
-                        "invisibleInEveryLifecycle": false
+                        "none": false
                       },
                       "encoding": {
                         "mediaType": "application/json"
@@ -309,7 +309,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -355,7 +355,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -404,7 +404,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }

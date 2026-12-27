@@ -129,7 +129,7 @@ gives. A clock does none of that reliably; a counter does.
   `.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#limitation-stated-where-it-lives`
   places it.
 - **Why.** The budget package is internal to the OpenAPI compiler, so `ir`, `pass`, `irverify` and
-  `engine` cannot count through it, and `pass/validate_scaling_test.go` measures allocations,
+  `engine` cannot count through it, and `passes/validate_scaling_test.go` measures allocations,
   which a read-only walk does not move (#2359).
 - **Probe.** A file under `ir/` importing `compilers/openapi/internal/budget` fails `go build ./ir`
   with `use of internal package ... not allowed`.

@@ -48,7 +48,7 @@ so it lands with the first target's pipeline, its first caller that is not.
 
 The helpers more than one target's steps call are functions of `emitters/refine` too, each of the
 values it reads: the decorator fold ([decorators](decorators.md)), the cycle finder over
-`Facts.Component` ([recursive references](models.md#recursive-references)), untagged-union
+`Facts.TypeSCC` ([recursive references](models.md#recursive-references)), untagged-union
 recognition ([unions](unions.md)), and the resolution of a reference to its type-table key through
 the plan's scalar chain ([type table](../contract/type-table.md)). Each lands with its first
 caller in a target.

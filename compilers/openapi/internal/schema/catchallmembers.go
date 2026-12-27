@@ -302,19 +302,19 @@ func rejects(loweringContext lowering.Ctx, additionalProperties *statement.State
 }
 
 // patternMayMatch reports whether any pattern of patternProperties admits name
-// or cannot be proved to reject it (AdmitsYes or AdmitsUnknown, e.g. ECMA
+// or cannot be proved to reject it (MatchValid or MatchUnknown, e.g. ECMA
 // lookaheads or over-budget patterns), evaluated through cache.
 func patternMayMatch(cache *ir.PatternCache, patternProperties []statement.Subschema, name string) bool {
 	return slices.ContainsFunc(patternProperties, func(sub statement.Subschema) bool {
-		return cache.Match(sub.Name, name) != ir.AdmitsNo
+		return cache.Match(sub.Name, name) != ir.MatchInvalid
 	})
 }
 
 // patternMatches reports whether any pattern of patternProperties definitely
-// matches name (AdmitsYes), evaluated through cache.
+// matches name (MatchValid), evaluated through cache.
 func patternMatches(cache *ir.PatternCache, patternProperties []statement.Subschema, name string) bool {
 	return slices.ContainsFunc(patternProperties, func(sub statement.Subschema) bool {
-		return cache.Match(sub.Name, name) == ir.AdmitsYes
+		return cache.Match(sub.Name, name) == ir.MatchValid
 	})
 }
 

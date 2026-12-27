@@ -45,7 +45,7 @@ func assertEnumBounds(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	for name, want := range map[string]*ir.Constraints{
 		"Mode":   {MaxLength: new(int64(8))},
 		"Region": {MinLength: new(int64(2)), Pattern: "^[a-z]+$"},
-		"Port":   {Min: new(ir.BigVal("1")), Max: new(ir.BigVal("65535"))},
+		"Port":   {Min: new(ir.DecimalLiteral("1")), Max: new(ir.DecimalLiteral("65535"))},
 		"Tags":   nil,
 	} {
 		enum, ok := doc.Types[componentID(name)].(*ir.Enum)
@@ -110,8 +110,8 @@ func assertEnumNumeric(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	assert.Equal(t, ir.PrimitiveInteger, enum.ValueType)
 	require.Len(t, enum.Members, 2)
 	assert.Equal(t, ir.ValueNumber, enum.Members[1].Value.Kind)
-	// BigVal member value preserves the full 64-bit integer.
-	assert.Equal(t, ir.BigVal("9007199254740993"), enum.Members[1].Value.Number)
+	// DecimalLiteral member value preserves the full 64-bit integer.
+	assert.Equal(t, ir.DecimalLiteral("9007199254740993"), enum.Members[1].Value.Number)
 
 	sized, ok := doc.Types[componentID("SizedCodes")].(*ir.Enum)
 	require.True(t, ok)
@@ -154,7 +154,7 @@ func assertTypeArrayBounds(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 		assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/"+name+"/type/"+string(rune('0'+i))), sc.ID)
 		return sc.Constraints
 	}
-	one, two := ir.BigVal("1"), ir.BigVal("2")
+	one, two := ir.DecimalLiteral("1"), ir.DecimalLiteral("2")
 	assert.Equal(t, &ir.Constraints{Min: &one}, held("Measure", 0))
 	assert.Equal(t, &ir.Constraints{Min: &one}, held("Measure", 1))
 	assert.Equal(t, &ir.Constraints{Min: &two}, held("Mixed", 0))
@@ -166,7 +166,7 @@ func assertTypeArrayBounds(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 	dated, ok := variantOf("Dated", 1).(*ir.Scalar)
 	require.True(t, ok)
 	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveDate), dated.Base.Target, "the string variant takes the date")
-	assert.Equal(t, ir.ReasonNoIRHome, unmodeledEntry(t, dated.Unmodeled, "openapi:minLength").Reason, "and keeps the length verbatim")
+	assert.Equal(t, ir.ReasonUnimplemented, unmodeledEntry(t, dated.Unmodeled, "openapi:minLength").Reason, "and keeps the length verbatim")
 	assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAt(diags, "openapi/unhomed-construct", "/components/schemas/Dated/minLength"))
 
 	untaken := doc.Types[componentID("Untaken")]
@@ -367,7 +367,7 @@ func assertEncodedFormats(t *testing.T, doc *ir.Document, model *ir.Model) {
 	require.True(t, ok)
 	assert.Nil(t, sc.Constraints, "a length of the text an instant is written as bounds no instant")
 	minLength := unmodeledEntry(t, sc.Unmodeled, "openapi:minLength")
-	assert.Equal(t, ir.ReasonNoIRHome, minLength.Reason, "the Scalar keeps it verbatim")
+	assert.Equal(t, ir.ReasonUnimplemented, minLength.Reason, "the Scalar keeps it verbatim")
 	assert.Equal(t, ir.RawValue("29"), minLength.Value)
 	resetAt, ok := propertyByWire(model, "resetAt")
 	require.True(t, ok)
@@ -375,7 +375,7 @@ func assertEncodedFormats(t *testing.T, doc *ir.Document, model *ir.Model) {
 	require.True(t, ok)
 	assert.Nil(t, seconds.Constraints, "a minimum of the seconds an instant is written as bounds no instant")
 	minimum := unmodeledEntry(t, seconds.Unmodeled, "openapi:minimum")
-	assert.Equal(t, ir.ReasonNoIRHome, minimum.Reason, "the Scalar keeps it verbatim")
+	assert.Equal(t, ir.ReasonUnimplemented, minimum.Reason, "the Scalar keeps it verbatim")
 	assert.Equal(t, ir.RawValue("0"), minimum.Value)
 }
 
@@ -651,7 +651,7 @@ func assertEncodingByte(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	for keyword, want := range map[string]string{"minLength": "5", "maxLength": "9"} {
 		kept := unmodeledEntry(t, sc.Unmodeled, "openapi:"+keyword)
 		assert.Equal(t, ir.RawValue(want), kept.Value, "the hoisted byte scalar keeps its own bounds")
-		assert.Equal(t, ir.ReasonNoIRHome, kept.Reason, keyword)
+		assert.Equal(t, ir.ReasonUnimplemented, kept.Reason, keyword)
 	}
 }
 

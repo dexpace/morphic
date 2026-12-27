@@ -47,7 +47,7 @@ What each [scope](../../refine/reserved-names.md) reserves in Kotlin:
     change what it does. Reserving only the names generated code writes, as the target once did,
     guards generated code and not its caller, and leaving a star import's conflicts to the caller
     was not taken for the reason the runtime's names above are reserved. On the golden spec, of the
-    28,873 models, enums, unions and scalars that are no decorator (`ir.Decorated`), each a
+    28,873 models, enums, unions and scalars that are no decorator (`ir.UnwrapDecorator`), each a
     top-level declaration named for its `Canonical` or, with none, its `Hint`, as words joined in
     PascalCase, 1,772 are named for one of 11 such classes on the JVM or Native: 1,679 `Result`, 47
     `Metadata`, 17 `Error`, 12 `Target`, 4 `Unit`, 4 `System`, 3 `OnErrorAction`, 2 `Module`, 2

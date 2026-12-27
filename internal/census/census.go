@@ -69,7 +69,7 @@ func (c *Census) NoDocument() {
 }
 
 // Add counts the facts doc sets, whatever diagnostics it carries. A value two
-// places share is counted once, where the walk of [ir.WalkValues] first meets
+// places share is counted once, where the walk of [ir.WalkDocument] first meets
 // it, and a walk cut at its depth bound still counts what it reached and is
 // counted as truncated. A document holding a value whose type differs from
 // its declaration is refused and counts nothing.
@@ -89,7 +89,7 @@ func (c *Census) add(root any) error {
 		values:     map[valueKey]int{},
 		undeclared: map[valueKey]constant.Value{},
 	}
-	truncated := ir.WalkValues(root, ir.DocumentPath, ir.VisitFunc(docCountValue.visit))
+	truncated := ir.WalkDocument(root, ir.DocumentPath, ir.VisitFunc(docCountValue.visit))
 	if docCountValue.err != nil {
 		return docCountValue.err
 	}

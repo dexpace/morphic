@@ -24,7 +24,7 @@ func requiresDoc(requires []string) *ir.Document {
 		Properties: []ir.Property{{
 			ID: "property/x/M/a", Name: named("a"), WireName: "a", Type: ir.TypeRef{Target: stringType.ID},
 		}},
-		Requires: requires,
+		RequiredProperties: requires,
 	}
 	return &ir.Document{IRVersion: ir.IRVersion, Types: ir.TypeRegistry{stringType.ID: stringType, model.ID: model}}
 }
@@ -49,7 +49,7 @@ func requiresViolations(vs []irverify.Violation, code string) []irverify.Violati
 // judge.
 func TestVerify_RequiresHoldsNoOwnPropertyAndNoRepeat(t *testing.T) {
 	t.Parallel()
-	const at = "types[type/x/M].Requires["
+	const at = "types[type/x/M].RequiredProperties["
 	own := func(i, name string) irverify.Violation {
 		return irverify.Violation{
 			Code:    "ir/requires-own-property",
@@ -161,7 +161,7 @@ func TestVerify_RequiresIsHeldModelByModel(t *testing.T) {
 	t.Parallel()
 	stringType := &ir.Primitive{ID: ir.PrimitiveTypeID(ir.PrimitiveString), PrimitiveKind: ir.PrimitiveString, Provenance: ir.Provenance{Source: ir.NoSource}}
 	model := func(id ir.TypeID, own string, requires ...string) *ir.Model {
-		return &ir.Model{ID: id, Name: named(own), Requires: requires, Properties: []ir.Property{{
+		return &ir.Model{ID: id, Name: named(own), RequiredProperties: requires, Properties: []ir.Property{{
 			ID: ir.PropertyID("property/" + strings.TrimPrefix(string(id), "type/") + "/" + own), Name: named(own), WireName: own,
 			Type: ir.TypeRef{Target: stringType.ID},
 		}}}

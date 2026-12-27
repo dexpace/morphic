@@ -29,7 +29,7 @@ var formatsBesideAnEncoding = []string{
 // TestContentEncoding_AFormatReadFromTheTextIsKeptAndTheBaseStaysString holds
 // GitHub #1908's reproduction to one reading for every format read from the
 // text: beside a contentEncoding the base is string with no WireType, as
-// contentEncoding alone lowers, the format kept verbatim under no_ir_home with
+// contentEncoding alone lowers, the format kept verbatim under unimplemented with
 // one openapi/unhomed-construct info at it, at a component and at a property
 // alike, a format naming an encoding alone as one read from the text.
 func TestContentEncoding_AFormatReadFromTheTextIsKeptAndTheBaseStaysString(t *testing.T) {
@@ -51,7 +51,7 @@ func TestContentEncoding_AFormatReadFromTheTextIsKeptAndTheBaseStaysString(t *te
 				assert.Equal(t, &ir.Encoding{Name: "base64"}, scalar.Encoding, "%s: contentEncoding names the encoding, with no WireType", at.id)
 				entry, kept := scalar.Unmodeled["openapi:format"]
 				require.True(t, kept, "%s keeps the format", at.id)
-				assert.Equal(t, ir.ReasonNoIRHome, entry.Reason, at.id)
+				assert.Equal(t, ir.ReasonUnimplemented, entry.Reason, at.id)
 				assert.JSONEq(t, `"`+format+`"`, string(entry.Value), at.id)
 				assert.Equal(t, []string{unhomedConstruct}, infoCodesAt(diags, at.pointer+"/format"), "%s: one info for the kept format", at.id)
 			}
@@ -82,7 +82,7 @@ func TestContentEncoding_ABytesFormatKeepsBytes(t *testing.T) {
 		assert.NotContains(t, scalar.Unmodeled, "openapi:format", name)
 	}
 	other := requireComponentScalar(t, doc, "Other", ir.PrimitiveTypeID(ir.PrimitiveBytes))
-	assert.Equal(t, ir.ReasonNoIRHome, other.Unmodeled["openapi:format"].Reason)
+	assert.Equal(t, ir.ReasonUnimplemented, other.Unmodeled["openapi:format"].Reason)
 	assert.Equal(t, []string{unhomedConstruct}, infoCodesAt(diags, "/components/schemas/Other/format"))
 }
 

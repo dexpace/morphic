@@ -31,7 +31,7 @@ func TestDocRef_JSONContract(t *testing.T) {
 // optional) and that a populated Link round-trips.
 func TestLink_JSONContract(t *testing.T) {
 	t.Parallel()
-	assertJSONContract(t, ir.Link{}, `{}`, ir.Link{URL: "https://example.com", Description: "the example"})
+	assertJSONContract(t, ir.ExternalDoc{}, `{}`, ir.ExternalDoc{URL: "https://example.com", Description: "the example"})
 }
 
 // TestDeprecation_JSONContract pins Deprecation's omitempty contract — all

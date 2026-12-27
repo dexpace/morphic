@@ -54,7 +54,7 @@ type Kept struct {
 	Key    string             `json:"key"`
 	Reason ir.UnmodeledReason `json:"reason"`
 	// Holder is the path to the node whose Unmodeled map holds the entry, as
-	// ir.WalkValues spells it, such as doc.Types[<id>]. A construct a compiler
+	// ir.WalkDocument spells it, such as doc.Types[<id>]. A construct a compiler
 	// keeps on several nodes, as a path item's on each operation, is one Kept
 	// per node.
 	Holder string `json:"holder"`
@@ -115,7 +115,7 @@ var unmodeledType = reflect.TypeFor[ir.Unmodeled]()
 // whole.
 func keptAtOrBelow(doc *ir.Document, pointer jsontext.Pointer) ([]Kept, bool) {
 	var kept []Kept
-	truncated := ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
+	truncated := ir.WalkDocument(doc, ir.DocumentPath, ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
 		if v.Type() != unmodeledType {
 			return true // any other value may still hold a map below it
 		}

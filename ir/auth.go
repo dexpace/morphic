@@ -11,7 +11,7 @@ type AuthKind string
 // Authentication kinds.
 const (
 	// AuthKindAPIKey is an API key in a header, query, cookie, or transport slot.
-	AuthKindAPIKey AuthKind = "apiKey"
+	AuthKindAPIKey AuthKind = "api_key"
 	// AuthKindHTTPBasic is HTTP Basic authentication.
 	AuthKindHTTPBasic AuthKind = "http_basic"
 	// AuthKindHTTPBearer is HTTP Bearer-token authentication.
@@ -79,13 +79,13 @@ type AuthScheme struct {
 	Docs Docs `json:"docs"`
 	// Deprecation marks the scheme as deprecated.
 	Deprecation *Deprecation `json:"deprecation,omitzero"`
-	// In is the apiKey location: header | query | cookie | user | password.
-	In string `json:"in,omitempty"`
+	// Location is the apiKey location: header | query | cookie | user | password.
+	Location string `json:"location,omitempty"`
 	// KeyName is the apiKey name.
 	KeyName string `json:"keyName,omitempty"`
-	// Scheme is the HTTP scheme (bearer, basic, digest…); also legal for apiKey
+	// HTTPScheme is the HTTP scheme (bearer, basic, digest…); also legal for apiKey
 	// (Smithy @httpApiKeyAuth scheme).
-	Scheme string `json:"scheme,omitempty"`
+	HTTPScheme string `json:"httpScheme,omitempty"`
 	// BearerFormat is the bearer-token format hint.
 	BearerFormat string `json:"bearerFormat,omitempty"`
 	// Flows are the OAuth2 flows; device flow's deviceAuthorizationUrl rides

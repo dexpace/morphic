@@ -239,7 +239,7 @@ func reportsOf(diags []ir.Diagnostic, from, written sequences) []report {
 
 // byMember is diagnostic as each member it is about draws it: a member fold's
 // report about one declaration, naming no node and no chosen place, is a report
-// per member it decided (ir.RelatedDecided), listing that member alone, since
+// per member it decided (ir.RelatedAffectedNode), listing that member alone, since
 // each model composing the declaration drew it of its own member and the run
 // said them once. Any other diagnostic is itself.
 func byMember(diagnostic ir.Diagnostic) []ir.Diagnostic {
@@ -272,12 +272,12 @@ func memberOf(diagnostic ir.Diagnostic) string {
 }
 
 // isChosen reports whether related names a place a report chose
-// (ir.RelatedChosen).
-func isChosen(related ir.Related) bool { return related.Role == ir.RelatedChosen }
+// (ir.RelatedPrecedent).
+func isChosen(related ir.Related) bool { return related.Role == ir.RelatedPrecedent }
 
 // isDecided reports whether related names a node a report decided
-// (ir.RelatedDecided).
-func isDecided(related ir.Related) bool { return related.Role == ir.RelatedDecided }
+// (ir.RelatedAffectedNode).
+func isDecided(related ir.Related) bool { return related.Role == ir.RelatedAffectedNode }
 
 // reportOf is diagnostic as the comparison reads it (report), rebased from the
 // coordinates of from, when given, where written lists the reversed sequences.
@@ -295,7 +295,7 @@ func reportOf(diagnostic ir.Diagnostic, from, written sequences) report {
 }
 
 // decidedErased is diagnostic with each member it lists as decided
-// (ir.RelatedDecided) named with every index of a reversed sequence, written,
+// (ir.RelatedAffectedNode) named with every index of a reversed sequence, written,
 // erased. A member a model brings is named by its first declaration, which the
 // reversal moves to another entry of that model's allOf (GitHub #1931), so
 // only the erased node names it in both orders.
@@ -422,7 +422,7 @@ func tieSettled(doc *ir.Document, models []ir.TypeID, seqs sequences, ties tieSi
 // discriminator names, so what it finds follows the tie.
 func inferenceTied(doc *ir.Document, union *ir.Union, isTied func(ir.PropertyDecl) bool) bool {
 	discriminator := union.Discriminator
-	if discriminator == nil || !discriminator.Inferred {
+	if discriminator == nil || !discriminator.IsInferred {
 		return false
 	}
 	for _, variant := range union.Variants {

@@ -59,7 +59,7 @@ func TestValueSetUnion_BesideABodyIsTheEnumTheBodyAdmits(t *testing.T) {
 	}
 	entry := typeByName(doc, "Entry").(*ir.Enum)
 	require.NotNil(t, entry.Constraints)
-	assert.Equal(t, ir.BigVal("2"), *entry.Constraints.Max, "the entry's bound is the Enum's")
+	assert.Equal(t, ir.DecimalLiteral("2"), *entry.Constraints.Max, "the entry's bound is the Enum's")
 	assert.Equal(t, ir.ReasonDegradedLowering, typeByName(doc, "Refused").Common().Unmodeled["openapi:oneOf"].Reason)
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, "/components/schemas/Refused/oneOf/1/enum/0"))
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, "/components/schemas/Pattern/anyOf/1/enum/0"))

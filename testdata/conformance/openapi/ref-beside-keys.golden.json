@@ -206,7 +206,7 @@
                   {
                     "unmodeled": {
                       "openapi:callbacks/cb/reference/0/description": {
-                        "reason": "no_ir_home",
+                        "reason": "unimplemented",
                         "value": "cbd",
                         "provenance": {
                           "source": 0,
@@ -214,7 +214,7 @@
                         }
                       },
                       "openapi:callbacks/cb/reference/0/summary": {
-                        "reason": "no_ir_home",
+                        "reason": "unimplemented",
                         "value": "cbs",
                         "provenance": {
                           "source": 0,
@@ -438,7 +438,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }

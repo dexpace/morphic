@@ -30,7 +30,7 @@ func checkVersions(doc *ir.Document) []Violation {
 		}
 		if earlier, repeated := first[label]; repeated {
 			vs = append(vs, Violation{
-				Code: "ir/version-label-repeated",
+				Code: "ir/version-label-duplicate",
 				Message: "version label " + strconv.Quote(label) + " is listed here and at index " +
 					strconv.Itoa(earlier),
 				Path: path,

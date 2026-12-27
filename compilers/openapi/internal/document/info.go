@@ -35,7 +35,7 @@ func lowerInfo(serviceContext service.Ctx) Meta {
 func infoDocs(serviceContext service.Ctx, info *soa.Info) ir.Docs {
 	docs := ir.Docs{Summary: info.GetSummary(), Description: info.GetDescription()}
 	if ed := serviceContext.Doc.GetExternalDocs(); ed != nil {
-		docs.ExternalDocs = append(docs.ExternalDocs, ir.Link{URL: ed.GetURL(), Description: ed.GetDescription()})
+		docs.ExternalDocs = append(docs.ExternalDocs, ir.ExternalDoc{URL: ed.GetURL(), Description: ed.GetDescription()})
 	}
 	return docs
 }

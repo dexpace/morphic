@@ -3,18 +3,18 @@
 Part of the [IR design](./README.md). What `ir/irfacts` derives from a document and never stores.
 
 What a document implies and does not state is derived by one per-document index,
-`irfacts.DocumentFacts` (`irfacts.New(doc)`), and never stored: nothing orders the derivations, and
+`irfacts.Index` (`irfacts.New(doc)`), and never stored: nothing orders the derivations, and
 none goes stale after a transform. Each of its indexes is built whole the first time one of its
-facts needs it and never written again, so a `DocumentFacts` is safe for concurrent use; a caller
+facts needs it and never written again, so a `Index` is safe for concurrent use; a caller
 that changes the document builds a new one. The package imports only `ir`, which keeps the
 definitions it indexes (`Supertypes`, `IsSubtype`, `ExposedProperties`, `ComposedOf` and
 `AliasBase`), and `stronglyconnected`, which finds the type graph's cycles.
 
 The two relations `ir` walks, subtypes and exposed properties, are walked rather than indexed while
-that is cheaper. A `DocumentFacts` answers a relation's first questions by `ir`'s own walk, limited
+that is cheaper. A `Index` answers a relation's first questions by `ir`'s own walk, limited
 in steps (`ir.IsSubtypeWithin`, `ir.ExposesWithin`), until its walks have taken as many steps as the
 registry holds types, and indexes the relation then, or once another fact has. A caller asking a few
-cheap questions, as `pass.Validate` does of the golden spec, pays only for the walks, and one asking
+cheap questions, as `passes.Validate` does of the golden spec, pays only for the walks, and one asking
 many pays for one index.
 
 ## Subtypes
@@ -45,8 +45,8 @@ subtype relation does.
 `ir.ComposedOf` names leads from `from` to `to`: a model's `Base` and `Mixins` and an alias scalar's
 `Base`, no `Implements`, so a type reaches itself only along a cycle and an ID the document does not
 hold reaches nothing. The relation is numbered the way the subtype relation is, a pair its
-intervals leave open being searched from both ends. `CompositionStronglyConnectedComponents(types,
-ids)` is the one derivation here that takes a registry rather than a `DocumentFacts`: it returns the
+intervals leave open being searched from both ends. `CompositionSCCs(types,
+ids)` is the one derivation here that takes a registry rather than a `Index`: it returns the
 components of the composition among `ids`, each after every one its edges reach, reading an alias
 scalar `ids` leaves out through to the first type `ids` holds. The OpenAPI compiler reads both while
 it lowers a composition ([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)).
@@ -95,21 +95,21 @@ the field whatever it reads back. `Multipart` marks only a multipart body's own 
 its alias scalars name, not the types nested in it. An operation's `Default` is classed neither
 a success nor a failure ([responses](./responses.md)), so its types are not marked `Error`. An
 operation past the bounds of `ir.ForEachOperation`, nested deeper than `ir.MaxGroupDepth` or past
-`ir.MaxWalkSteps` groups and operations, is not read, and `DocumentFacts.Partial` says so for the
+`ir.MaxWalkSteps` groups and operations, is not read, and `Index.OperationsTruncated` says so for the
 usage and correlation it reads; a type no root reaches has usage 0.
 
 ## Recursion
 
 `Recursive(id)` reports whether a type's shape lies on a cycle of the graph — a
-value of exactly that type can hold, at any depth, one of the same shape — and `Component(id)` lists
+value of exactly that type can hold, at any depth, one of the same shape — and `TypeSCC(id)` lists
 the types whose shapes share its strongly connected component. A reference to a polymorphic base
 counts every subtype it may hold, so a subtype holding its own discriminated base is recursive. A
 cycle through composition alone, which the IR permits, is reported too.
 
 ## Correlation keys
 
-`Correlation(id)` answers what an entity of any class is called across revisions of its document,
-and `Correlated(key)` answers the reverse: a key built from what the document names the entity by,
+`CorrelationKey(id)` answers what an entity of any class is called across revisions of its document,
+and `EntityByCorrelationKey(key)` answers the reverse: a key built from what the document names the entity by,
 never from a file's location or an array position, save a tuple element's, which is its identity
 on the wire, so it survives the edits that move an ID
 ([across revisions](./identity.md#across-revisions)). An entity keeps its key through a reordered
@@ -156,7 +156,7 @@ Every other entity is keyed by a position that names it, its holder's key extend
 An entity several positions name takes the least of their keys, so its key is the same whatever
 order the document declares them in. A key no two entities of a document share identifies one. Where
 two share one, as two components of one name in two documents do, or two anonymous models one model
-composes in place, the key identifies neither and `Correlation` reports none for both, and they key
+composes in place, the key identifies neither and `CorrelationKey` reports none for both, and they key
 nothing through it, because a wrong match is the failure the key exists to prevent. An entity with
 no key is matched by nothing, so a consumer reads it as removed in one revision and added in the
 other. The key is derived and never stored, as every fact here is: it needs only what the document

@@ -8,7 +8,7 @@ import "slices"
 // Narrowing is how a model's composition narrows a union, as [NarrowedShapes]
 // derives it (docs/ir/models.md#the-shapes-of-a-model-narrowing-a-union): the
 // union, and either the shapes an instance takes or why none is listed. Like a
-// [Flattening], it points into the registry it was computed from.
+// [FlattenedModel], it points into the registry it was computed from.
 type Narrowing struct {
 	// Union is the union the composition narrows, read through alias scalars;
 	// "" where it narrows none, or two or more.
@@ -16,43 +16,43 @@ type Narrowing struct {
 	// Shapes are the shapes an instance takes, one for each variant of Union
 	// and, where the composition over one narrows a union in turn, one for each
 	// variant of that union instead, in source order and depth first. It is
-	// empty where Undistributed says why, and for a union with no variant.
+	// empty where DistributionFailure says why, and for a union with no variant.
 	Shapes []NarrowedShape
-	// Undistributed says why the composition narrows a union and Shapes lists
+	// Failure says why the composition narrows a union and Shapes lists
 	// no shape of it; "" where it lists them or the composition narrows none.
-	Undistributed Undistributed
+	Failure DistributionFailure
 }
 
 // NarrowedShape is one shape an instance of a model narrowing a union takes:
 // the model's flattening with a variant read in the place of each union it
 // narrows.
 type NarrowedShape struct {
-	// Over are the variants read in the unions' places, outermost first, each
+	// SelectedVariants are the variants read in the unions' places, outermost first, each
 	// as its union's Variants write it: the first one of Narrowing.Union's, and
 	// each later one of the union the composition over those before it
 	// narrows in turn.
-	Over []TypeID
-	// Flattening is the model's flattening with Over's variants read in their
+	SelectedVariants []TypeID
+	// FlattenedModel is the model's flattening with SelectedVariants read in their
 	// unions' places.
-	Flattening
+	FlattenedModel
 }
 
-// Undistributed says why a model narrowing a union has no shape
+// DistributionFailure says why a model narrowing a union has no shape
 // [NarrowedShapes] can list.
-type Undistributed string
+type DistributionFailure string
 
 const (
-	// UndistributedSeveral is a composition narrowing two unions or more: the
+	// DistributionMultipleUnions is a composition narrowing two unions or more: the
 	// model's own, or one over the variants a shape reads.
-	UndistributedSeveral Undistributed = "several"
-	// UndistributedUnending is a composition no distribution ends: a variant
+	DistributionMultipleUnions DistributionFailure = "several"
+	// DistributionCyclic is a composition no distribution ends: a variant
 	// read in a union's place composes the model in turn, or a union reaches
 	// itself through the unions among its variants.
-	UndistributedUnending Undistributed = "unending"
-	// UndistributedNotValues is a composition narrowing a union whose variants
+	DistributionCyclic DistributionFailure = "unending"
+	// DistributionTaggedUnion is a composition narrowing a union whose variants
 	// are not the values it admits: one tagged by a key, an envelope or a tuple
 	// element.
-	UndistributedNotValues Undistributed = "not_values"
+	DistributionTaggedUnion DistributionFailure = "not_values"
 )
 
 // NarrowedShapes returns how the composition of the model root names narrows a
@@ -74,7 +74,7 @@ func NarrowedShapes(types TypeRegistry, root TypeID, limit int) (narrowing Narro
 	case 1:
 		narrowing.Union = first.narrowed[0].id
 	default:
-		return Narrowing{Undistributed: UndistributedSeveral}, spent, true
+		return Narrowing{Failure: DistributionMultipleUnions}, spent, true
 	}
 
 	pending, why := deeper(nil, nil, first.narrowed[0])
@@ -90,20 +90,20 @@ func NarrowedShapes(types TypeRegistry, root TypeID, limit int) (narrowing Narro
 		}
 		switch {
 		case walked.unending:
-			why = UndistributedUnending
+			why = DistributionCyclic
 		case len(walked.narrowed) > 1:
-			why = UndistributedSeveral
+			why = DistributionMultipleUnions
 		case len(walked.narrowed) == 1:
 			pending, why = deeper(pending, over, walked.narrowed[0])
 		default:
 			if spent++; spent > limit {
 				return Narrowing{}, spent, false
 			}
-			narrowing.Shapes = append(narrowing.Shapes, NarrowedShape{Over: variantsOf(over), Flattening: walked.flat})
+			narrowing.Shapes = append(narrowing.Shapes, NarrowedShape{SelectedVariants: variantsOf(over), FlattenedModel: walked.flat})
 		}
 	}
 	if why != "" {
-		return Narrowing{Union: narrowing.Union, Undistributed: why}, spent, true
+		return Narrowing{Union: narrowing.Union, Failure: why}, spent, true
 	}
 	return narrowing, spent, true
 }
@@ -129,10 +129,10 @@ type pendingShape struct {
 // compositions over extended by each set variant of the union met, and says
 // why it takes none: it tags its variants by a key, an envelope or a tuple
 // element.
-func deeper(pending []pendingShape, over []substitution, met metUnion) ([]pendingShape, Undistributed) {
+func deeper(pending []pendingShape, over []substitution, met metUnion) ([]pendingShape, DistributionFailure) {
 	union := met.union
 	if discriminator := union.Discriminator; union.WireTagged && (discriminator == nil || discriminator.Envelope != "" || discriminator.TupleElementIndex != nil) {
-		return pending, UndistributedNotValues
+		return pending, DistributionTaggedUnion
 	}
 	for _, variant := range slices.Backward(union.Variants) {
 		if variant.Type.Target == "" {
@@ -155,7 +155,7 @@ func variantsOf(over []substitution) []TypeID {
 // walked is what one [NarrowedShapes] walk read: the flattening, the unions it
 // narrows, whether no distribution ends it, and the steps it took.
 type walked struct {
-	flat     Flattening
+	flat     FlattenedModel
 	narrowed []metUnion
 	unending bool
 	steps    int
@@ -167,7 +167,7 @@ type walked struct {
 func narrowedWalk(types TypeRegistry, root TypeID, over []substitution) walked {
 	walk := flattener{
 		types:       types,
-		sensitivity: SensitivityReader{types: types},
+		sensitivity: SensitivityLookup{types: types},
 		narrow:      &narrowState{over: over},
 	}
 	flat := walk.flatten(root)

@@ -76,10 +76,10 @@ func TestMembers_TwoEntriesDeclaringAMemberApartDeclareItOnTheComposition(t *tes
 }
 
 // decides reports whether diagnostic lists member among what it decided
-// (ir.RelatedDecided).
+// (ir.RelatedAffectedNode).
 func decides(diagnostic ir.Diagnostic, member string) bool {
 	return slices.ContainsFunc(diagnostic.Related, func(related ir.Related) bool {
-		return related.Role == ir.RelatedDecided && related.Provenance.Node == member
+		return related.Role == ir.RelatedAffectedNode && related.Provenance.Node == member
 	})
 }
 
@@ -402,7 +402,7 @@ func TestMembers_RequiresAndTheDiscriminatorFollowTheDeclaredMember(t *testing.T
 	required, ok := typeByName(doc, "Required").(*ir.Model)
 	require.True(t, ok)
 	assert.True(t, propertyOf(t, doc, "Required", "kind").Required)
-	assert.Empty(t, required.Requires)
+	assert.Empty(t, required.RequiredProperties)
 
 	for name, want := range map[string]ir.PropertyID{
 		"Tagged":  "property/openapi/components/schemas/Tagged/properties/kind",

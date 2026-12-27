@@ -27,7 +27,7 @@ type encodingLink struct {
 	next     *encodingLink
 }
 
-// keptEntryLink is one no_ir_home Unmodeled entry an alias chain keeps, and the
+// keptEntryLink is one unimplemented Unmodeled entry an alias chain keeps, and the
 // ones beyond it.
 type keptEntryLink struct {
 	next  *keptEntryLink
@@ -59,11 +59,11 @@ func (aliasChainFactsStep) FromNext(scalar *Scalar, next *aliasChainFacts) *alia
 		wire := scalar.Encoding.WireType
 		facts.rewritesWire = facts.rewritesWire || wire != nil && wire.Target != scalar.Base.Target
 	}
-	facts.unreadAssertion = facts.unreadAssertion || scalar.Unmodeled.HasUnreadAssertion()
+	facts.unreadAssertion = facts.unreadAssertion || scalar.Unmodeled.HasUnmodeledConstraint()
 	keys := slices.Sorted(maps.Keys(scalar.Unmodeled))
 	for _, key := range slices.Backward(keys) {
 		switch entry := scalar.Unmodeled[key]; entry.Reason {
-		case ReasonNoIRHome:
+		case ReasonUnimplemented:
 			facts.entries = &keptEntryLink{key: key, entry: entry, next: facts.entries}
 		case ReasonValidationOnly, ReasonDegradedLowering, ReasonVendorExtension, ReasonOutOfScope:
 		}
@@ -81,7 +81,7 @@ func (facts *aliasChainFacts) empty() bool {
 // judge is what the facts decide of value as reader judges it. A yes is
 // unknown where an alias keeps an entry ir cannot read or an encoding writes
 // another type on the wire, as the value is then not one the types below read.
-func (facts *aliasChainFacts) judge(reader *ValueAdmissionReader, value *Value, depth int,
+func (facts *aliasChainFacts) judge(reader *ValueChecker, value *Value, depth int,
 	judgmentsLeft *int) admissionAnswer {
 	sourceFormats := reader.sourceFormats
 	judged := intersectionAnswer(facts.bounds, value, depth, reader.patterns, judgmentsLeft)
@@ -103,7 +103,7 @@ func isLeafNode(node TypeDef) bool {
 	switch node.(type) {
 	case *Primitive, *Any, *Enum, *Literal:
 		return true
-	case nil, *Scalar, *Model, *Union, *List, *MapT, *Tuple, *External:
+	case nil, *Scalar, *Model, *Union, *List, *Map, *Tuple, *External:
 	default:
 	}
 	return false
@@ -129,7 +129,7 @@ func (call *admissionCall) localAnswer(id TypeID, node TypeDef, value *Value, de
 		return kept.and(call.listAnswer(typed, value, depth)), nil
 	case *Tuple:
 		return kept.and(call.tupleAnswer(typed, value, depth)), nil
-	case *MapT:
+	case *Map:
 		return kept.and(call.mapAnswer(typed, value, depth)), nil
 	case *Union:
 		return kept.and(constraintsAnswer(typed.Constraints, value, depth, call.reader.patterns, &call.judgmentsLeft)),
@@ -144,7 +144,7 @@ func (call *admissionCall) localAnswer(id TypeID, node TypeDef, value *Value, de
 }
 
 // leafAnswer is what a leaf node (isLeafNode) decides of value.
-func (reader *ValueAdmissionReader) leafAnswer(node TypeDef, value *Value, depth int, judgmentsLeft *int) admissionAnswer {
+func (reader *ValueChecker) leafAnswer(node TypeDef, value *Value, depth int, judgmentsLeft *int) admissionAnswer {
 	var local admissionAnswer
 	switch typed := node.(type) {
 	case *Primitive:
@@ -155,14 +155,14 @@ func (reader *ValueAdmissionReader) leafAnswer(node TypeDef, value *Value, depth
 		local = reader.enumAnswer(typed, value, depth, judgmentsLeft)
 	case *Literal:
 		local = sameValueAnswer(&typed.Value, value, depth, judgmentsLeft)
-	case *Scalar, *Model, *Union, *List, *MapT, *Tuple, *External:
+	case *Scalar, *Model, *Union, *List, *Map, *Tuple, *External:
 		// Only leaf nodes reach leafAnswer (isLeafNode).
 	default:
 	}
 	return keptEntryAnswer(node.Common().Unmodeled, reader.sourceFormats, value).and(local)
 }
 
-// primitiveAnswer judges value against a primitive kind as PrimitiveAdmits
+// primitiveAnswer judges value against a primitive kind as CheckPrimitiveValue
 // does, null admitted only by the top type.
 func primitiveAnswer(kind PrimitiveKind, value *Value) admissionAnswer {
 	switch {
@@ -171,14 +171,14 @@ func primitiveAnswer(kind PrimitiveKind, value *Value) admissionAnswer {
 	case value.Kind == ValueNull:
 		return refused()
 	default:
-		return admissionAnswer{admission: PrimitiveAdmits(kind, *value)}
+		return admissionAnswer{admission: CheckPrimitiveValue(kind, *value)}
 	}
 }
 
 // enumAnswer judges value against an enum and its bounds. A flags enum may
 // combine members, so a value it does not list is unknown, and an open enum
 // judges one by its value kind.
-func (reader *ValueAdmissionReader) enumAnswer(enum *Enum, value *Value, depth int, judgmentsLeft *int) admissionAnswer {
+func (reader *ValueChecker) enumAnswer(enum *Enum, value *Value, depth int, judgmentsLeft *int) admissionAnswer {
 	bounds := constraintsAnswer(enum.Constraints, value, depth, reader.patterns, judgmentsLeft)
 	members, read := reader.enums[enum]
 	if !read {
@@ -187,7 +187,7 @@ func (reader *ValueAdmissionReader) enumAnswer(enum *Enum, value *Value, depth i
 	}
 	member := members.judge(value, depth, judgmentsLeft)
 	switch {
-	case member.admission == AdmitsYes:
+	case member.admission == MatchValid:
 		return bounds
 	case enum.Flags:
 		return bounds.and(undecided())
@@ -239,7 +239,7 @@ func (call *admissionCall) tupleAnswer(tuple *Tuple, value *Value, depth int) ad
 }
 
 // mapAnswer judges value against a map.
-func (call *admissionCall) mapAnswer(mapType *MapT, value *Value, depth int) admissionAnswer {
+func (call *admissionCall) mapAnswer(mapType *Map, value *Value, depth int) admissionAnswer {
 	if value.Kind != ValueObject {
 		return kindRefused(mapType)
 	}

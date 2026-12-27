@@ -94,7 +94,7 @@
                             "clientOptional": false,
                             "defaultAdded": false,
                             "visibility": {
-                              "invisibleInEveryLifecycle": false
+                              "none": false
                             },
                             "flatten": false,
                             "eventHeader": false,
@@ -123,7 +123,7 @@
                             "clientOptional": false,
                             "defaultAdded": false,
                             "visibility": {
-                              "invisibleInEveryLifecycle": false
+                              "none": false
                             },
                             "flatten": false,
                             "eventHeader": false,
@@ -502,7 +502,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -566,7 +566,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -616,7 +616,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -672,7 +672,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -699,7 +699,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -726,7 +726,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -872,7 +872,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -919,7 +919,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -946,7 +946,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -1007,7 +1007,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }
@@ -1024,14 +1024,14 @@
       },
       "related": [
         {
-          "role": "chosen",
+          "role": "precedent",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/FileList/properties/file"
           }
         },
         {
-          "role": "decided",
+          "role": "affected_node",
           "provenance": {
             "source": 0,
             "pointer": "/paths/~1upload-redeclared/post/requestBody/content/multipart~1form-data/schema",

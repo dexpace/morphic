@@ -42,7 +42,7 @@ var valuePayloads = map[ir.ValueKind]payloadRule{
 	ir.ValueSymbol:           {field: "String", zeroIsValue: true},
 	ir.ValueList:             {field: "List", zeroIsValue: true},
 	ir.ValueObject:           {field: "Object", zeroIsValue: true},
-	ir.ValueRefKind:          {field: "Ref"},
+	ir.ValueReference:        {field: "Ref"},
 	ir.ValueConstructor:      {field: "Constructor"},
 	ir.ValueInfinity:         {},
 	ir.ValueNegativeInfinity: {},

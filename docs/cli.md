@@ -220,7 +220,7 @@ run whose findings failed at `1`, as [Exit codes](#exit-codes) says, while a `ge
 verdict failed writes nothing and a failed `generate` write exits `2`.
 
 ```json
-{"version": 3, "failed": false,
+{"version": 4, "failed": false,
  "sources": [{"format": "openapi@3.1", "path": "openapi.yaml", "hash": "…"}],
  "findings": [{"diagnostic": {"severity": "error", "code": "openapi/unresolved-security-scheme",
                               "message": "…", "provenance": {"source": 0, "pointer": "/security/0/key"}},

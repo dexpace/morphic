@@ -106,7 +106,7 @@ func settledDoc() *ir.Document {
 	}
 	discriminated := func(id ir.TypeID, inferred bool) *ir.Union {
 		return &ir.Union{ID: id, Variants: []ir.Variant{{Type: ir.TypeRef{Target: "type/M"}}},
-			Discriminator: &ir.Discriminator{PropertyName: "p", Inferred: inferred}}
+			Discriminator: &ir.Discriminator{PropertyName: "p", IsInferred: inferred}}
 	}
 	return &ir.Document{Types: ir.TypeRegistry{
 		"type/AB":       &ir.Model{ID: "type/AB", Properties: []ir.Property{member("property/AB/p", "p", "/AB/p")}},
@@ -115,7 +115,7 @@ func settledDoc() *ir.Document {
 		"type/inferred": discriminated("type/inferred", true),
 		"type/declared": discriminated("type/declared", false),
 		"type/apart": &ir.Union{ID: "type/apart", Variants: []ir.Variant{{Type: ir.TypeRef{Target: "type/Q"}}},
-			Discriminator: &ir.Discriminator{PropertyName: "q", Inferred: true}},
+			Discriminator: &ir.Discriminator{PropertyName: "q", IsInferred: true}},
 	}}
 }
 
@@ -363,10 +363,10 @@ func TestNodeKey_PairsOnlyANodeItsFormTellsByWhatItHolds(t *testing.T) {
 	assert.Equal(t, diagnosticKey(want), nodeKey(named, tells))
 
 	decided := diagnostic(ir.SeverityInfo, "x/refused", "/a/allOf/0/properties/p", "")
-	decided.Related = []ir.Related{{Role: ir.RelatedDecided, Provenance: ir.Provenance{Pointer: "/a/allOf/0", Node: "property/a/allOf/0/properties/p"}}}
+	decided.Related = []ir.Related{{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Pointer: "/a/allOf/0", Node: "property/a/allOf/0/properties/p"}}}
 	want = decided
 	want.Provenance = ir.Provenance{}
-	want.Related = []ir.Related{{Role: ir.RelatedDecided, Provenance: ir.Provenance{Node: "property/a/allOf/0/properties/p#held"}}}
+	want.Related = []ir.Related{{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Node: "property/a/allOf/0/properties/p#held"}}}
 	assert.Equal(t, diagnosticKey(want), nodeKey(report{raw: decided}, tells), "a member a report lists as decided")
 }
 
@@ -378,12 +378,12 @@ func TestNodeKey_PairsOnlyANodeItsFormTellsByWhatItHolds(t *testing.T) {
 func TestReportsOf_ReadsAReportAboutOneDeclarationPerMember(t *testing.T) {
 	t.Parallel()
 	decided := func(node string) ir.Related {
-		return ir.Related{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: node}}
+		return ir.Related{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Source: ir.NoSource, Node: node}}
 	}
 	refusal := diagnostic(ir.SeverityInfo, "x/refused", "/D/properties/p", "")
 	refusal.Related = []ir.Related{decided("property/M/allOf/1/properties/p"), decided("property/N/allOf/0/properties/p")}
 	pair := refusal
-	pair.Related = append([]ir.Related{{Role: ir.RelatedChosen, Provenance: ir.Provenance{Pointer: "/K/properties/p"}}}, refusal.Related...)
+	pair.Related = append([]ir.Related{{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{Pointer: "/K/properties/p"}}}, refusal.Related...)
 	named := diagnostic(ir.SeverityWarning, "x/node", "/a", "type/M/allOf/1")
 	seqs := sequences{"/M/allOf": 2}
 
@@ -408,7 +408,7 @@ func TestReportsOf_ReadsAReportAboutOneDeclarationPerMember(t *testing.T) {
 func TestUntied_ComparesTheUntiedModelsPieceOfAReportSaidForTwo(t *testing.T) {
 	t.Parallel()
 	decided := func(node string) ir.Related {
-		return ir.Related{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: node}}
+		return ir.Related{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Source: ir.NoSource, Node: node}}
 	}
 	const (
 		tiedMember   = "property/composed/components/schemas/M/allOf/properties/p"
@@ -433,7 +433,7 @@ func TestCanonicalForm_ComparesWhatATiedMembersFoldSettlesFromEveryDeclaration(t
 	t.Parallel()
 	folded := map[string]func(*ir.Property){
 		"secret":     func(property *ir.Property) { property.Secret = true },
-		"visibility": func(property *ir.Property) { property.Visibility = ir.Visibility{InvisibleInEveryLifecycle: true} },
+		"visibility": func(property *ir.Property) { property.Visibility = ir.Visibility{None: true} },
 	}
 	stated := map[string]func(*ir.Property){
 		"deprecation": func(property *ir.Property) { property.Deprecation = &ir.Deprecation{Message: "m"} },

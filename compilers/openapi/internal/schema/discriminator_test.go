@@ -156,8 +156,8 @@ func TestDiscriminatorMapping_WritesTheRoutesItImplies(t *testing.T) {
 			for _, src := range []string{union + rest, rest + union} {
 				doc, diags := parseFull(t, openapitest.ComponentSpecVer(c.ver, src))
 				openapitest.RequireNoErrorDiags(t, diags)
-				assert.Equal(t, slices.Repeat([]string{"pass/discriminator-unrouted-variant"}, c.unrouted),
-					irtest.DiagCodes(validated(t, doc)), "the document validates, each variant no route reaches noted")
+				assert.Equal(t, slices.Repeat([]string{"pass/discriminator-unmapped-variant"}, c.unrouted),
+					irtest.DiagnosticCodes(validated(t, doc)), "the document validates, each variant no route reaches noted")
 				docs = append(docs, doc)
 			}
 			assert.Empty(t, cmp.Diff(docs[0].Types, docs[1].Types), "(-first +second)")
@@ -435,7 +435,7 @@ func discriminatorIn(typeDef ir.TypeDef) *ir.Discriminator {
 		return n.Discriminator
 	case *ir.Union:
 		return n.Discriminator
-	case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return nil

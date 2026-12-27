@@ -30,7 +30,7 @@ type Result struct {
 
 // builder is plan.Build's shape, which run is handed so a test can build a
 // plan Build never returns.
-type builder func(*ir.Document, *irfacts.DocumentFacts, plan.Policy) (*plan.Plan, []ir.Diagnostic)
+type builder func(*ir.Document, *irfacts.Index, plan.Policy) (*plan.Plan, []ir.Diagnostic)
 
 // Run generates each target bound binds from document, which it does not
 // write. It refuses a nil or done ctx, the zero BoundTargets and a nil

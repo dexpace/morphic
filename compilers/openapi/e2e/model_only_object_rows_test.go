@@ -24,7 +24,7 @@ func TestModelOnlyObject_TheBottomKeepsEachKeywordUnderItsOwnKey(t *testing.T) {
 		"B3: {type: object, properties: {b: {type: string}}, allOf: [{type: string, maxLength: 2}]}"))
 	bottom := requireModelOf(t, doc, "B3")
 	assert.Empty(t, bottom.Properties, "no member")
-	assert.Equal(t, ir.AdditionalClosed, bottom.Additional)
+	assert.Equal(t, ir.AdditionalClosed, bottom.AdditionalPropertiesMode)
 	for _, key := range []string{"openapi:type", "openapi:properties", "openapi:allOf/0"} {
 		assert.Contains(t, bottom.Unmodeled, key)
 	}
@@ -152,7 +152,7 @@ func TestModelOnlyObject_ValueSetsSharingNoMemberAdmitNothing(t *testing.T) {
 			model, ok := typeByName(doc, "V").(*ir.Model)
 			if assert.True(t, ok, "%s: got %T", spelling, typeByName(doc, "V")) {
 				assert.Empty(t, model.Properties, spelling)
-				assert.Equal(t, ir.AdditionalClosed, model.Additional, spelling)
+				assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode, spelling)
 			}
 		}
 	}

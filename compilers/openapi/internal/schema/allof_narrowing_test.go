@@ -850,7 +850,7 @@ func TestAllOf_EnumsOfDifferentValueTypesAreJudgedByTheirValues(t *testing.T) {
 		require.True(t, ok, "%v", order)
 		assert.Equal(t, ir.PrimitiveInteger, enum.ValueType, "%v", order)
 		require.Len(t, enum.Members, 1, "%v", order)
-		assert.Equal(t, ir.BigVal("1"), enum.Members[0].Value.Number, "%v", order)
+		assert.Equal(t, ir.DecimalLiteral("1"), enum.Members[0].Value.Number, "%v", order)
 		assert.Empty(t, validated(t, doc), "%v", order)
 	}
 }

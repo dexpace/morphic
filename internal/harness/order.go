@@ -63,7 +63,7 @@ func orderInvariant(ctx context.Context, spec string, data []byte, compiled bool
 func comparePermuted(ctx context.Context, oracle Oracle, spec string, baseline, permuted []byte, compiled bool,
 	judge func(first *ir.Document, firstDiags []ir.Diagnostic, second *ir.Document, secondDiags []ir.Diagnostic) Verdict,
 ) Verdict {
-	doc, diags, err := compile(ctx, spec, baseline, passes())
+	doc, diags, err := compile(ctx, spec, baseline, defaultPasses())
 	if errors.Is(err, errUnrecognized) {
 		return declined(oracle, DeclineReencodingNoSpec)
 	}
@@ -74,7 +74,7 @@ func comparePermuted(ctx context.Context, oracle Oracle, spec string, baseline, 
 	if doc == nil && compiled {
 		return declined(oracle, DeclineReencodingRefused)
 	}
-	other, otherDiags, err := compile(ctx, spec, permuted, passes())
+	other, otherDiags, err := compile(ctx, spec, permuted, defaultPasses())
 	if err != nil {
 		return found(oracle, "recompile permuted: "+err.Error())
 	}
@@ -239,8 +239,8 @@ func orderFree(arrange func(elements [][]byte) []byte) *json.Marshalers {
 		json.MarshalToFunc(func(enc *jsontext.Encoder, operationGroups []ir.OperationGroup) error {
 			return writeOrderFree(enc, len(operationGroups), func(i int) any { return operationGroups[i] }, arrange)
 		}),
-		sortedElements[ir.PatternProperties](arrange),
-		sortedElements[ir.Field](arrange),
+		sortedElements[ir.PatternProperty](arrange),
+		sortedElements[ir.ObjectField](arrange),
 		sortedElements[ir.ServerVariable](arrange),
 		sortedElements[ir.OAuthScope](arrange),
 		json.MarshalToFunc(func(enc *jsontext.Encoder, examples []ir.Example) error {

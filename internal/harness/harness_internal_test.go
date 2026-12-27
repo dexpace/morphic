@@ -19,7 +19,7 @@ import (
 	"github.com/dexpace/morphic/internal/testspec"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irverify"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 // badExtDoc returns a document that cannot be marshalled: its Unmodeled holds
@@ -159,7 +159,7 @@ func TestDeterministic_MarshalFirstError(t *testing.T) {
 }
 
 func TestDeterministic_RecompileError(t *testing.T) {
-	swapCompile(t, func(context.Context, string, []byte, []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		return nil, nil, errors.New("recompile boom")
 	})
 
@@ -171,7 +171,7 @@ func TestDeterministic_RecompileError(t *testing.T) {
 func TestDeterministic_MarshalSecondError(t *testing.T) {
 	origR := reserializeJSON
 	t.Cleanup(func() { reserializeJSON = origR })
-	swapCompile(t, func(context.Context, string, []byte, []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		return soundDoc(), nil, nil
 	})
 	reserializeJSON = func(any, ...json.Options) ([]byte, error) { return nil, errors.New("reencode boom") }
@@ -182,7 +182,7 @@ func TestDeterministic_MarshalSecondError(t *testing.T) {
 }
 
 func TestDeterministic_MismatchIsReported(t *testing.T) {
-	swapCompile(t, func(context.Context, string, []byte, []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		// Recompiling yields a document different from the one passed in.
 		return &ir.Document{Name: "Different"}, nil, nil
 	})
@@ -199,7 +199,7 @@ func TestDeterministic_MismatchIsReported(t *testing.T) {
 // outcome — leaving cancellation and a caller's bad options as the live
 // producers of a Go error here.
 func TestCheck_CompilerErrorIsAnErrorOutcome(t *testing.T) {
-	swapCompile(t, func(context.Context, string, []byte, []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		return nil, nil, errors.New("compile boom")
 	})
 
@@ -209,7 +209,7 @@ func TestCheck_CompilerErrorIsAnErrorOutcome(t *testing.T) {
 }
 
 func TestCheck_CompilerPanicIsCaptured(t *testing.T) {
-	swapCompile(t, func(context.Context, string, []byte, []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		panic("compiler exploded")
 	})
 
@@ -223,7 +223,7 @@ func TestCheck_CompilerPanicIsCaptured(t *testing.T) {
 // report keeps one line per spec.
 func TestCheck_APanicsDetailIsOneBoundedLine(t *testing.T) {
 	huge := strings.Repeat("the oracle exploded here\n", 1<<10)
-	swapCompile(t, func(context.Context, string, []byte, []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		panic(huge)
 	})
 
@@ -314,7 +314,7 @@ func TestSpecFiles_ARecognitionThatPanicsIsAnError(t *testing.T) {
 }
 
 func TestCheck_ViolationsOutcome(t *testing.T) {
-	swapCompile(t, func(context.Context, string, []byte, []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		// A registry key that disagrees with the node ID is a structural violation.
 		return &ir.Document{Types: ir.TypeRegistry{
 			ir.TypeID("type/x/Key"): &ir.Any{ID: "type/x/Other"},
@@ -346,7 +346,7 @@ func TestCheck_ViolationsComeBeforeTheSpecsErrors(t *testing.T) {
 		{"no document and no error", nil, nil, OutcomeViolations, "ir/nil-document"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			swapCompile(t, func(context.Context, string, []byte, []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+			swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 				return tc.doc, tc.diags, nil
 			})
 
@@ -370,13 +370,13 @@ func TestCheck_AStageBreakingAnInvariantIsAViolation(t *testing.T) {
 	for _, tc := range []struct {
 		name, spec, data, stage string
 		compiler                compilers.Compiler
-		passes                  []pass.Pass
+		passes                  []passes.Pass
 	}{
 		{"a compiler", "spec", stubSource, `compile "spec": `,
 			stubCompiler{lower: func(sources []compilers.Source) (*ir.Document, []ir.Diagnostic, error) {
 				return misKeyed(stubDocument(sources, false)), nil, nil
 			}}, nil},
-		{"a pass", "spec.yaml", testspec.Tiny, `pass "faulting": `, nil, []pass.Pass{faulting{first: misKeyed}}},
+		{"a pass", "spec.yaml", testspec.Tiny, `pass "faulting": `, nil, []passes.Pass{faulting{first: misKeyed}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.compiler != nil {
@@ -400,7 +400,7 @@ func TestCheck_AStageBreakingAnInvariantIsAViolation(t *testing.T) {
 func TestCheck_RoundtripOutcome(t *testing.T) {
 	origRoundTrip := roundTrip
 	t.Cleanup(func() { roundTrip = origRoundTrip })
-	swapCompile(t, func(context.Context, string, []byte, []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		return soundDoc(), nil, nil
 	})
 	roundTrip = func(*ir.Document) (string, bool) { return "forced round-trip failure", false }
@@ -416,7 +416,7 @@ func TestCheck_RoundtripOutcome(t *testing.T) {
 // serialization mismatch rather than the compiler bug it is. Verify now names it
 // first.
 func TestCheck_InvalidRawValueIsAViolationNotARoundTrip(t *testing.T) {
-	swapCompile(t, func(context.Context, string, []byte, []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		return badExtDoc(), nil, nil
 	})
 
@@ -431,7 +431,7 @@ func TestCheck_InvalidRawValueIsAViolationNotARoundTrip(t *testing.T) {
 // diagnostic messages. Verify now reports each ill-formed ID as
 // ir/invalid-utf8 before Check ever reaches roundTrip.
 func TestCheck_InvalidUTF8IsAViolationNotARoundTrip(t *testing.T) {
-	swapCompile(t, func(context.Context, string, []byte, []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		return dupKeyDoc(), nil, nil
 	})
 
@@ -454,7 +454,7 @@ func TestCheck_InvalidUTF8IsAViolationNotARoundTrip(t *testing.T) {
 // ir/cyclic-structure, and runs first, so Check reports the cause rather than
 // its consequence (GitHub #573).
 func TestCheck_CyclicStructureIsAViolationNotARoundTrip(t *testing.T) {
-	swapCompile(t, func(context.Context, string, []byte, []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		return cyclicDoc(), nil, nil
 	})
 
@@ -470,7 +470,7 @@ func TestCheck_CyclicStructureIsAViolationNotARoundTrip(t *testing.T) {
 
 func TestCheck_NondeterministicOutcome(t *testing.T) {
 	var n int
-	swapCompile(t, func(context.Context, string, []byte, []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		n++
 		if n == 1 {
 			return soundDoc(), nil, nil
@@ -633,13 +633,13 @@ func TestCompileSources_TheSourcesCountPicksWhatTheRunReads(t *testing.T) {
 	root := compilers.Source{Path: "root.yaml", Data: []byte(splitRoot)}
 	leaf := compilers.Source{Path: "leaf.yaml", Data: []byte(splitLeaf)}
 
-	doc, diags, err := compileSources(t.Context(), []compilers.Source{root, leaf}, nil, passes())
+	doc, diags, err := compileSources(t.Context(), []compilers.Source{root, leaf}, nil, defaultPasses())
 	require.NoError(t, err)
 	first, failed := ir.FirstError(diags)
 	assert.False(t, failed, "the leaf is held in memory: %+v", first)
 	assert.Len(t, doc.Sources, 2, "the run read the leaf")
 
-	_, diags, err = compileSources(t.Context(), []compilers.Source{root}, nil, passes())
+	_, diags, err = compileSources(t.Context(), []compilers.Source{root}, nil, defaultPasses())
 	require.NoError(t, err)
 	first, failed = ir.FirstError(diags)
 	require.True(t, failed, "the root alone reads leaf.yaml from disk, where no file is")
@@ -656,7 +656,7 @@ func TestCompileSources_TheOptionsReachTheCompiler(t *testing.T) {
 		"two sources": {root, leaf},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, _, err := compileSources(t.Context(), sources, map[string]string{"no-such-setting": "x"}, passes())
+			_, _, err := compileSources(t.Context(), sources, map[string]string{"no-such-setting": "x"}, defaultPasses())
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "no-such-setting")
 		})

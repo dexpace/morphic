@@ -45,7 +45,7 @@ func TestCutRead_DisjointAndNarrowedChainsPastBudget(t *testing.T) {
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", makeChain(tc.hops, tc.leaf, "{type: integer}")))
 		model, ok := typeByName(doc, "R").(*ir.Model)
 		require.True(t, ok, "hops=%d leaf=%s: disjoint conjuncts must lower to closed Model, got %T", tc.hops, tc.leaf, typeByName(doc, "R"))
-		assert.Equal(t, ir.AdditionalClosed, model.Additional, "hops=%d leaf=%s", tc.hops, tc.leaf)
+		assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode, "hops=%d leaf=%s", tc.hops, tc.leaf)
 		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, "/components/schemas/R"), "hops=%d leaf=%s", tc.hops, tc.leaf)
 	}
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", makeChain(schema.MaxAdmissionReads/2+1, "{type: [string, integer]}", "{type: integer}")))
@@ -217,7 +217,7 @@ func TestBoundRoot_NamesEncodedValueKindAndSurvivesLongChains(t *testing.T) {
 	}
 	for _, name := range []string{"LongRef", "WideAllOf", "WideUnion"} {
 		assert.Nil(t, irtest.ConstraintsOf(typeByName(doc, name)), "%s must not hold wire length in Constraints", name)
-		assert.Equal(t, ir.ReasonNoIRHome, typeByName(doc, name).Common().Unmodeled["openapi:maxLength"].Reason, name)
+		assert.Equal(t, ir.ReasonUnimplemented, typeByName(doc, name).Common().Unmodeled["openapi:maxLength"].Reason, name)
 	}
 }
 

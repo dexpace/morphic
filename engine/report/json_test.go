@@ -36,6 +36,7 @@ var schemas = []schema{
 	{version: 1, shape: "1de2889715ac89ffec00b148cadd3ec6970c254c3d846018328ce5a50166903a"},
 	{version: 2, shape: "e35f5c68b09abec85416e398a2c766d9a215c808751d42f929a0605d0e2cf75d"},
 	{version: 3, shape: "fd8b04f9e57b2c19769ae256d6df5ca78b9bbb35a447d5979132716e38926d25"},
+	{version: 4, shape: "fda3b78eed7245a047e93ed9c990a613eca66d96135878847e20af8fb196acfa"},
 }
 
 // schemaGolden holds the description of the newest row's shape, so a change
@@ -125,7 +126,7 @@ func TestWriteJSON_WritesTheReportAsData(t *testing.T) {
 	assert.Contains(t, out, `{"diagnostic":{"severity":"error","code":"openapi/x","message":"esc \u001b[31m",`+
 		`"provenance":{"source":0,"pointer":"/b"}},"severity":"warning","rule":{"code":"openapi/x","severity":"warning","reason":"rated"}}`)
 	assert.Contains(t, out, `"accepted":true`)
-	assert.True(t, strings.HasPrefix(out, `{"version":3,"failed":true,`), "%s", out)
+	assert.True(t, strings.HasPrefix(out, `{"version":4,"failed":true,`), "%s", out)
 }
 
 // TestWriteJSON_WritesEveryListWhenEmpty pins an empty report's lists as empty
@@ -134,7 +135,7 @@ func TestWriteJSON_WritesEveryListWhenEmpty(t *testing.T) {
 	t.Parallel()
 	var w strings.Builder
 	require.NoError(t, report.WriteJSON(&w, report.Report{}))
-	assert.Equal(t, `{"version":3,"failed":false,"sources":[],"findings":[],"unusedRules":[],"warnings":[]}`+"\n", w.String())
+	assert.Equal(t, `{"version":4,"failed":false,"sources":[],"findings":[],"unusedRules":[],"warnings":[]}`+"\n", w.String())
 }
 
 // TestWriteJSON_RefusesWhatJSONCannotCarry pins a string that is not UTF-8 as

@@ -161,7 +161,7 @@
                       "clientOptional": false,
                       "defaultAdded": false,
                       "visibility": {
-                        "invisibleInEveryLifecycle": false
+                        "none": false
                       },
                       "flatten": false,
                       "eventHeader": false,
@@ -317,7 +317,7 @@
                       "clientOptional": false,
                       "defaultAdded": false,
                       "visibility": {
-                        "invisibleInEveryLifecycle": false
+                        "none": false
                       },
                       "flatten": false,
                       "eventHeader": false,
@@ -467,7 +467,7 @@
                       "clientOptional": false,
                       "defaultAdded": false,
                       "visibility": {
-                        "invisibleInEveryLifecycle": false
+                        "none": false
                       },
                       "flatten": false,
                       "eventHeader": false,
@@ -586,7 +586,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -632,7 +632,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -699,11 +699,11 @@
         "source": "ApiKey",
         "canonical": "api_key"
       },
-      "kind": "apiKey",
+      "kind": "api_key",
       "docs": {
         "description": "The key this API expects."
       },
-      "in": "header",
+      "location": "header",
       "keyName": "X-Key",
       "provenance": {
         "source": 0,
@@ -716,11 +716,11 @@
         "source": "BaseKey",
         "canonical": "base_key"
       },
-      "kind": "apiKey",
+      "kind": "api_key",
       "docs": {
         "description": "The declaration's own scheme description."
       },
-      "in": "header",
+      "location": "header",
       "keyName": "X-Key",
       "provenance": {
         "source": 0,
@@ -733,11 +733,11 @@
         "source": "KeyAlias",
         "canonical": "key_alias"
       },
-      "kind": "apiKey",
+      "kind": "api_key",
       "docs": {
         "description": "The key this API expects."
       },
-      "in": "header",
+      "location": "header",
       "keyName": "X-Key",
       "provenance": {
         "source": 0,
@@ -752,7 +752,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }

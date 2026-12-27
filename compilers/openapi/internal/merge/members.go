@@ -128,8 +128,8 @@ func (declarations *ModelPropertyDeclarations) settle(merger Merger, slot proper
 		merged.ID, merged.Provenance = merger.IDs.ComposedProperty(fieldPointer), merger.Doc.At(fieldPointer, assembled...)
 	}
 	merged.Provenance.Inferred = inferred
-	if i := slices.Index(declarations.model.Requires, merged.WireName); i >= 0 {
-		declarations.model.Requires = slices.Delete(declarations.model.Requires, i, i+1)
+	if i := slices.Index(declarations.model.RequiredProperties, merged.WireName); i >= 0 {
+		declarations.model.RequiredProperties = slices.Delete(declarations.model.RequiredProperties, i, i+1)
 		merged.Required = true
 	}
 	declarations.place(slot, merged)
@@ -237,7 +237,7 @@ func heldTypes(typeDef ir.TypeDef) []ir.TypeID {
 	switch typed := typeDef.(type) {
 	case *ir.List:
 		return []ir.TypeID{typed.ElementType.Target}
-	case *ir.MapT:
+	case *ir.Map:
 		return []ir.TypeID{typed.Value.Target}
 	case *ir.Tuple:
 		held := make([]ir.TypeID, 0, len(typed.ElementTypes)+1)
@@ -326,13 +326,13 @@ func (declarations *ModelPropertyDeclarations) place(slot propertySlot, property
 }
 
 // deciding returns diags, each listing id, the property the fold decided, as
-// ir.RelatedDecided at model, the place of the model declaring it: every model
+// ir.RelatedAffectedNode at model, the place of the model declaring it: every model
 // composing the declarations a report is about draws it alike, and the run
 // says it once for all of them, naming each (ReportOnce).
 func deciding(diags []ir.Diagnostic, id ir.PropertyID, model ir.Provenance) []ir.Diagnostic {
 	for i := range diags {
 		diags[i].Related = append(diags[i].Related, ir.Related{
-			Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: model.Source, Pointer: model.Pointer, Node: string(id)},
+			Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Source: model.Source, Pointer: model.Pointer, Node: string(id)},
 		})
 	}
 	return diags

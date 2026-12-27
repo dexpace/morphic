@@ -614,7 +614,7 @@ var rules = map[string][]string{
 		"github.com/speakeasy-api/openapi/sequencedmap",
 		"github.com/stretchr/testify/assert",
 		"github.com/stretchr/testify/require", "go.yaml.in/yaml/v3"},
-	"pass": {module + "/ir", module + "/ir/irfacts", module + "/scratchmap"},
+	"passes": {module + "/ir", module + "/ir/irfacts", module + "/scratchmap"},
 	// The emitter contract, Layer 2: the types a target implements and is
 	// handed (docs/emitters/contract/emitter.md), and the rule its key meets
 	// and the registry that reads a target once
@@ -674,7 +674,7 @@ var rules = map[string][]string{
 	"engine": {module + "/panicguard", module + "/ir", module + "/ir/irverify", module + "/jsonerror", module + "/compilers",
 		module + "/compilers/openapi", module + "/emitters", module + "/emitters/manifest", module + "/engine/artifacts",
 		module + "/engine/cache", module + "/engine/emit", module + "/engine/project", module + "/engine/reader",
-		module + "/engine/triage", module + "/pass"},
+		module + "/engine/triage", module + "/passes"},
 	// The project configuration a run generates from
 	// (docs/emitters/contract/project.md): decoded as every configuration is,
 	// its keys held to the registry's rule and its roots compared under the
@@ -1038,7 +1038,7 @@ func TestMayBeExempt_AdmitsOnlyInternal(t *testing.T) {
 		"compilers/openapi": false,
 		"engine":            false,
 		"cmd/morphic":       false,
-		"pass":              false,
+		"passes":            false,
 	} {
 		assert.Equal(t, want, mayBeExempt(dir), dir)
 	}

@@ -70,7 +70,7 @@ func assertSchemeDetail(t *testing.T, doc *ir.Document) {
 	digest, ok := byName["digestAuth"]
 	require.True(t, ok)
 	assert.Equal(t, ir.AuthKindCustom, digest.Kind, "only basic and bearer get first-class kinds")
-	assert.Equal(t, "digest", digest.Scheme, "the token itself is kept rather than dropped")
+	assert.Equal(t, "digest", digest.HTTPScheme, "the token itself is kept rather than dropped")
 
 	stray, ok := byName["strayFieldAuth"]
 	require.True(t, ok)

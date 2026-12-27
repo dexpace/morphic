@@ -27,9 +27,9 @@ func TestAuthScheme_JSONContract(t *testing.T) {
 			Kind:         ir.AuthKindOAuth2,
 			Docs:         populatedDocs(),
 			Deprecation:  populatedDeprecation(),
-			In:           "header",
+			Location:     "header",
 			KeyName:      "Authorization",
-			Scheme:       "bearer",
+			HTTPScheme:   "bearer",
 			BearerFormat: "JWT",
 			Flows: []ir.OAuthFlow{
 				{
@@ -62,7 +62,7 @@ func TestAuthScheme_JSONContract(t *testing.T) {
 func TestAuthKind_Constants(t *testing.T) {
 	t.Parallel()
 	assertConstantSpellings(t, map[ir.AuthKind]string{
-		ir.AuthKindAPIKey:               "apiKey",
+		ir.AuthKindAPIKey:               "api_key",
 		ir.AuthKindHTTPBasic:            "http_basic",
 		ir.AuthKindHTTPBearer:           "http_bearer",
 		ir.AuthKindOAuth2:               "oauth2",
@@ -107,7 +107,7 @@ func TestAuthKind_TiesToConstBlock(t *testing.T) {
 func TestAuthKind_UnknownIsInvalid(t *testing.T) {
 	t.Parallel()
 	assert.False(t, ir.AuthKind("").Valid())
-	assert.False(t, ir.AuthKind("api_key").Valid())
+	assert.False(t, ir.AuthKind("apiKey").Valid())
 	assert.False(t, ir.AuthKind("OAuth2").Valid())
 }
 

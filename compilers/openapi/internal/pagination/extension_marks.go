@@ -114,7 +114,7 @@ func (pg *pager) markedOutput(operation *ir.Operation, target promotion.Extensio
 			result.read = append(result.read, found.marking)
 		}
 	}
-	if result.value != nil && (bodiedLacking || lacking && result.value.In == "header") {
+	if result.value != nil && (bodiedLacking || lacking && result.value.Location == "header") {
 		return result, "marks a value one of the success responses does not hold", finder.diags
 	}
 	result.written = finder.written
@@ -151,7 +151,7 @@ func (m *marker) inResponse(body *ir.Payload, headers []ir.Header) (*position, s
 // path is the page value p names.
 func (p *position) path() *ir.PropertyPath {
 	if p.header {
-		return &ir.PropertyPath{In: "header", Segments: p.segments}
+		return &ir.PropertyPath{Location: "header", Segments: p.segments}
 	}
 	return &ir.PropertyPath{Segments: p.segments}
 }

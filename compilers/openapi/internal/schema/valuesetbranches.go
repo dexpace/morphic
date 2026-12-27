@@ -235,18 +235,18 @@ func judgeMembers(loweringContext lowering.Ctx, loweredUnion conjunctionUnion, m
 	left := maxValueSetAdmissionJudgments
 	explainLeft := maxValueSetAdmissionJudgments
 	for _, member := range members {
-		admission, used, ok := judge.reader.Admits(judge.union, nil, member.value, left)
+		admission, used, ok := judge.reader.Check(judge.union, nil, member.value, left)
 		left -= used
 		if !ok {
 			return memberJudgments{}, false
 		}
 		switch admission {
-		case ir.AdmitsYes:
+		case ir.MatchValid:
 			out.kept = append(out.kept, member)
-		case ir.AdmitsUnknown:
+		case ir.MatchUnknown:
 			// Unknown is no refusal: the member stays.
 			out.kept, out.unknown = append(out.kept, member), true
-		case ir.AdmitsNo:
+		case ir.MatchInvalid:
 			out.refused = append(out.refused, refusedMember{setMember: member, admittedBy: judge.admittedBy(member.value, &explainLeft),
 				by: refusingUnion{keyword: loweredUnion.keyword, referenced: referenced}})
 		}
@@ -260,7 +260,7 @@ func judgeMembers(loweringContext lowering.Ctx, loweredUnion conjunctionUnion, m
 // one node per branch (branchRef).
 type memberJudge struct {
 	nodes    []ir.TypeDef
-	reader   *ir.ValueAdmissionReader
+	reader   *ir.ValueChecker
 	union    ir.TypeRef
 	branches []ir.TypeRef
 }
@@ -294,8 +294,8 @@ func newMemberJudge(loweringContext lowering.Ctx, loweredUnion conjunctionUnion)
 }
 
 // newReader returns a value reader over j's nodes as they are, wired with
-// OpenAPI SourceFormatAdmissions and a shared PatternCache.
-func (j *memberJudge) newReader(patterns *ir.PatternCache) *ir.ValueAdmissionReader {
+// OpenAPI FormatChecker and a shared PatternCache.
+func (j *memberJudge) newReader(patterns *ir.PatternCache) *ir.ValueChecker {
 	node := judgeLookup(j.nodes)
 	return merge.NewFoldValueAdmissionReader(node, ir.NewAliasChainIndex(node), patterns)
 }
@@ -304,9 +304,9 @@ func (j *memberJudge) newReader(patterns *ir.PatternCache) *ir.ValueAdmissionRea
 func (j *memberJudge) admittedBy(val ir.Value, left *int) int {
 	count := 0
 	for _, branch := range j.branches {
-		admission, used, ok := j.reader.Admits(branch, nil, val, *left)
+		admission, used, ok := j.reader.Check(branch, nil, val, *left)
 		*left -= used
-		if ok && admission == ir.AdmitsYes {
+		if ok && admission == ir.MatchValid {
 			count++
 		}
 	}
@@ -447,13 +447,13 @@ func (j *memberJudge) branchCore(path string, schema *statement.Schema) (ir.Type
 
 // scalarTypesAdmitValue reports whether types admits val: nil types admits
 // every value, and otherwise some scalar JSON type in types (via
-// typeformat.LookupBare) admits val under ir.PrimitiveAdmits.
+// typeformat.LookupBare) admits val under ir.CheckPrimitiveValue.
 func scalarTypesAdmitValue(types []statement.JSONSchemaTypeName, val ir.Value) bool {
 	if types == nil {
 		return true
 	}
 	for _, name := range types {
-		if primitive, scalar := typeformat.LookupBare(string(name)); scalar && ir.PrimitiveAdmits(primitive, val) == ir.AdmitsYes {
+		if primitive, scalar := typeformat.LookupBare(string(name)); scalar && ir.CheckPrimitiveValue(primitive, val) == ir.MatchValid {
 			return true
 		}
 	}

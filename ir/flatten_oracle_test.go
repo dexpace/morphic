@@ -23,7 +23,7 @@ import (
 // wherever a declaration asks for one; the names and entries left over; and no
 // member taken by a declaration of a model that the overridden declaration's
 // model composes, unless each composes the other.
-// Flattening every root leaves the registry as a fresh build of it.
+// FlattenedModel every root leaves the registry as a fresh build of it.
 func TestFlattenedProperties_AgreesWithAnOrderFreeReading(t *testing.T) {
 	t.Parallel()
 	for seed := range uint64(300) {
@@ -48,7 +48,7 @@ func TestFlattenedProperties_AgreesWithAnOrderFreeReading(t *testing.T) {
 // requireDeclarations holds flattening's members to one per wire name, each
 // declaration sharing it and held by its owner, and every declaration together
 // to the set ExposedProperties reaches.
-func requireDeclarations(t *testing.T, doc *ir.Document, root ir.TypeID, flattening ir.Flattening,
+func requireDeclarations(t *testing.T, doc *ir.Document, root ir.TypeID, flattening ir.FlattenedModel,
 	models map[ir.TypeID]*ir.Model, what string,
 ) {
 	t.Helper()
@@ -84,11 +84,11 @@ func holds(model *ir.Model, property *ir.Property) bool {
 // requireRequirements holds each member's Required to its declarations and the
 // Requires of the composed models, and Undeclared to the names those list that
 // no member carries, once each.
-func requireRequirements(t *testing.T, flattening ir.Flattening, models map[ir.TypeID]*ir.Model, what string) {
+func requireRequirements(t *testing.T, flattening ir.FlattenedModel, models map[ir.TypeID]*ir.Model, what string) {
 	t.Helper()
 	listed := map[string]bool{}
 	for _, model := range models {
-		for _, name := range model.Requires {
+		for _, name := range model.RequiredProperties {
 			listed[name] = true
 		}
 	}
@@ -113,7 +113,7 @@ func requireRequirements(t *testing.T, flattening ir.Flattening, models map[ir.T
 
 // requireRedactions holds each member's Secret to its declarations: redacted
 // where one is Secret or of a type reachesSensitive says is.
-func requireRedactions(t *testing.T, types ir.TypeRegistry, flattening ir.Flattening, what string) {
+func requireRedactions(t *testing.T, types ir.TypeRegistry, flattening ir.FlattenedModel, what string) {
 	t.Helper()
 	for _, fp := range flattening.Properties {
 		var want bool
@@ -127,7 +127,7 @@ func requireRedactions(t *testing.T, types ir.TypeRegistry, flattening ir.Flatte
 
 // requireDeprecations holds each member's Deprecation to its declarations:
 // one where any of them states one, and the taken one's where it does.
-func requireDeprecations(t *testing.T, flattening ir.Flattening, what string) {
+func requireDeprecations(t *testing.T, flattening ir.FlattenedModel, what string) {
 	t.Helper()
 	for _, fp := range flattening.Properties {
 		var stated []*ir.Deprecation
@@ -150,7 +150,7 @@ func requireDeprecations(t *testing.T, flattening ir.Flattening, what string) {
 
 // requireOverrides holds every member to a declaration no overridden one's
 // model composes, unless the two models compose each other.
-func requireOverrides(t *testing.T, types ir.TypeRegistry, flattening ir.Flattening, what string) {
+func requireOverrides(t *testing.T, types ir.TypeRegistry, flattening ir.FlattenedModel, what string) {
 	t.Helper()
 	for _, fp := range flattening.Properties {
 		for _, propertyDecl := range fp.Overridden {

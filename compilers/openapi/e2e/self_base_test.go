@@ -169,8 +169,8 @@ func TestCompile_ASelfNamingTheIdentifierOfASchemaRootsNothing(t *testing.T) {
 	assert.Equal(t, []jsontext.Pointer{"/components/schemas/T/properties/a/exclusiveMinimum"},
 		openapitest.PointersOf(diags, diag.ExclusiveBoundForm))
 	bounds := lowerBounds(doc)
-	assert.Equal(t, [2]ir.BigVal{"5", ""}, bounds["/components/schemas/T/properties/a"], "a has no exclusive bound")
-	assert.Equal(t, [2]ir.BigVal{"", "5"}, bounds["/components/schemas/T/properties/b"], "b reads in draft 4")
+	assert.Equal(t, [2]ir.DecimalLiteral{"5", ""}, bounds["/components/schemas/T/properties/a"], "a has no exclusive bound")
+	assert.Equal(t, [2]ir.DecimalLiteral{"", "5"}, bounds["/components/schemas/T/properties/b"], "b reads in draft 4")
 }
 
 // TestCompile_ARequirementKeyNamingTheSelfNamesTheSchemeOfTheSource holds a

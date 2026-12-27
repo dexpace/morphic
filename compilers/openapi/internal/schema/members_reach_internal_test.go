@@ -57,7 +57,7 @@ func TestMembers_ReadsGrowLinearlyWhereEachLevelBringsAFreshPart(t *testing.T) {
 		}
 		require.NotNil(t, held, "at %d levels the top level folds x", n)
 		require.NotNil(t, held.Max)
-		assert.Equal(t, ir.BigVal(fmt.Sprint(100000-(n-1))), *held.Max, "at %d levels: every level's maximum met", n)
+		assert.Equal(t, ir.DecimalLiteral(fmt.Sprint(100000-(n-1))), *held.Max, "at %d levels: every level's maximum met", n)
 		reads[k] = spent
 	}
 	costtest.AssertMarginalGrowth(t, sizes, reads, "member reach reads")

@@ -11,32 +11,32 @@ import (
 	"unicode/utf8"
 )
 
-// admissionAnswer is one judgment a [ValueAdmissionReader] makes: its answer, and for
+// admissionAnswer is one judgment a [ValueChecker] makes: its answer, and for
 // a no whether it rests only on members a model closed after composition does
 // not evaluate, which an anyOf's other variants may (unevaluatedOnly).
 type admissionAnswer struct {
-	admission       Admission
+	admission       MatchResult
 	unevaluatedOnly bool
 }
 
 // admitted, refused and undecided are the three answers.
-func admitted() admissionAnswer  { return admissionAnswer{admission: AdmitsYes} }
-func refused() admissionAnswer   { return admissionAnswer{admission: AdmitsNo} }
-func undecided() admissionAnswer { return admissionAnswer{admission: AdmitsUnknown} }
+func admitted() admissionAnswer  { return admissionAnswer{admission: MatchValid} }
+func refused() admissionAnswer   { return admissionAnswer{admission: MatchInvalid} }
+func undecided() admissionAnswer { return admissionAnswer{admission: MatchUnknown} }
 
 // answerOf is a yes or a no as ok says.
 func answerOf(ok bool) admissionAnswer {
-	return admissionAnswer{admission: AdmissionOf(ok)}
+	return admissionAnswer{admission: MatchResultFromBool(ok)}
 }
 
 // and is both judgments at once, a no resting only on members left
 // unevaluated where every no does.
 func (judged admissionAnswer) and(other admissionAnswer) admissionAnswer {
 	switch {
-	case judged.admission == AdmitsNo || other.admission == AdmitsNo:
-		return admissionAnswer{admission: AdmitsNo,
+	case judged.admission == MatchInvalid || other.admission == MatchInvalid:
+		return admissionAnswer{admission: MatchInvalid,
 			unevaluatedOnly: judged.leftUnevaluatedOrNotNo() && other.leftUnevaluatedOrNotNo()}
-	case judged.admission == AdmitsUnknown || other.admission == AdmitsUnknown:
+	case judged.admission == MatchUnknown || other.admission == MatchUnknown:
 		return undecided()
 	default:
 		return admitted()
@@ -46,22 +46,22 @@ func (judged admissionAnswer) and(other admissionAnswer) admissionAnswer {
 // leftUnevaluatedOrNotNo reports whether judged is no refusal, or one resting
 // only on members left unevaluated.
 func (judged admissionAnswer) leftUnevaluatedOrNotNo() bool {
-	return judged.admission != AdmitsNo || judged.unevaluatedOnly
+	return judged.admission != MatchInvalid || judged.unevaluatedOnly
 }
 
 // yesToUnknown is the judgment where a fact the reader cannot read bears on it: a
 // yes is unknown, and a no stays a no.
 func (judged admissionAnswer) yesToUnknown() admissionAnswer {
-	if judged.admission == AdmitsYes {
+	if judged.admission == MatchValid {
 		return undecided()
 	}
 	return judged
 }
 
 // keptEntryAnswer judges value against the entries unmodeled keeps, in key
-// order: a validation-only or degraded entry makes a yes unknown, a no_ir_home
+// order: a validation-only or degraded entry makes a yes unknown, a unimplemented
 // entry is sourceFormats' to judge, and any other asserts nothing of a value.
-func keptEntryAnswer(unmodeled Unmodeled, sourceFormats SourceFormatAdmissions, value *Value) admissionAnswer {
+func keptEntryAnswer(unmodeled Unmodeled, sourceFormats FormatChecker, value *Value) admissionAnswer {
 	judged := admitted()
 	if len(unmodeled) == 0 {
 		return judged
@@ -69,33 +69,33 @@ func keptEntryAnswer(unmodeled Unmodeled, sourceFormats SourceFormatAdmissions, 
 	for _, key := range slices.Sorted(maps.Keys(unmodeled)) {
 		entry := unmodeled[key]
 		switch entry.Reason {
-		case ReasonNoIRHome:
+		case ReasonUnimplemented:
 			judged = judged.and(askKeptEntry(sourceFormats, key, entry, value))
 		case ReasonValidationOnly, ReasonDegradedLowering, ReasonVendorExtension, ReasonOutOfScope:
 		}
 	}
-	if unmodeled.HasUnreadAssertion() {
+	if unmodeled.HasUnmodeledConstraint() {
 		judged = judged.yesToUnknown()
 	}
 	return judged
 }
 
-// askKeptEntry is sourceFormats' judgment of value against a kept no_ir_home
+// askKeptEntry is sourceFormats' judgment of value against a kept unimplemented
 // entry, unknown where there is no source format to ask.
-func askKeptEntry(sourceFormats SourceFormatAdmissions, key string, entry UnmodeledEntry, value *Value) admissionAnswer {
+func askKeptEntry(sourceFormats FormatChecker, key string, entry UnmodeledEntry, value *Value) admissionAnswer {
 	if sourceFormats == nil {
 		return undecided()
 	}
-	return admissionAnswer{admission: sourceFormats.AdmitsUnderUnmodeledEntry(key, entry, *value)}
+	return admissionAnswer{admission: sourceFormats.CheckUnmodeled(key, entry, *value)}
 }
 
 // askEncoding is sourceFormats' judgment of value against an encoding, unknown
 // where there is no source format to ask.
-func askEncoding(sourceFormats SourceFormatAdmissions, encoding *Encoding, value *Value) admissionAnswer {
+func askEncoding(sourceFormats FormatChecker, encoding *Encoding, value *Value) admissionAnswer {
 	if sourceFormats == nil {
 		return undecided()
 	}
-	return admissionAnswer{admission: sourceFormats.AdmitsUnderEncoding(encoding, *value)}
+	return admissionAnswer{admission: sourceFormats.CheckEncoding(encoding, *value)}
 }
 
 // intersectionAnswer judges value against an intersection of bounds: a
@@ -105,27 +105,27 @@ func intersectionAnswer(bounds ConstraintIntersection, value *Value, depth int, 
 	if bounds.disagreeing == 0 {
 		return constraintsAnswer(bounds.constraints, value, depth, patterns, judgmentsLeft)
 	}
-	judged := constraintsAnswer(bounds.AgreedConstraints(), value, depth, patterns, judgmentsLeft)
-	for _, keyword := range bounds.DisagreeingKeywords() {
-		if keyword.Binds(value.Kind) {
+	judged := constraintsAnswer(bounds.ConsistentConstraints(), value, depth, patterns, judgmentsLeft)
+	for _, keyword := range bounds.ConflictingKeywords() {
+		if keyword.AppliesTo(value.Kind) {
 			judged = judged.yesToUnknown()
 		}
 	}
 	return judged
 }
 
-// ConstraintsAdmit judges value against the keywords of constraints alone, as
-// a [ValueAdmissionReader] judges the bounds beside a type: no where a bound,
+// CheckConstraints judges value against the keywords of constraints alone, as
+// a [ValueChecker] judges the bounds beside a type: no where a bound,
 // a count or a pattern binding a value of its kind excludes it, unknown where
 // a pattern outside the subset ir reads or beside bytes, a precision or a
 // scale would otherwise admit it, and yes otherwise, a keyword of another
 // kind saying nothing. Nil constraints admit every value. It compiles a
 // pattern for each call.
-func ConstraintsAdmit(constraints *Constraints, value Value) Admission {
+func CheckConstraints(constraints *Constraints, value Value) MatchResult {
 	return constraintsAnswer(constraints, &value, 0, nil, nil).admission
 }
 
-// constraintsAnswer is ConstraintsAdmit's judgment, depth levels into a
+// constraintsAnswer is CheckConstraints's judgment, depth levels into a
 // value. patterns caches compiled patterns when non-nil, and judgmentsLeft
 // bounds regex compilation and UniqueItems canonicalization when non-nil.
 func constraintsAnswer(constraints *Constraints, value *Value, depth int, patterns *PatternCache,
@@ -156,7 +156,7 @@ func constraintsAnswer(constraints *Constraints, value *Value, depth int, patter
 		return judged
 	case ValueObject:
 		return answerOf(within(int64(len(value.Object)), constraints.MinProperties, constraints.MaxProperties))
-	case ValueNull, ValueBool, ValueRefKind, ValueConstructor:
+	case ValueNull, ValueBool, ValueReference, ValueConstructor:
 		return admitted()
 	default:
 		return admitted()
@@ -177,7 +177,7 @@ func numberAnswer(constraints *Constraints, value *Value) admissionAnswer {
 	}
 	judged := admitted()
 	for _, bound := range []struct {
-		value *BigVal
+		value *DecimalLiteral
 		holds func(order int) bool
 	}{
 		{constraints.Min, func(order int) bool { return order >= 0 }},
@@ -217,7 +217,7 @@ func numericOrder(kind ValueKind, decimal, limit Decimal) (order int, ordered bo
 		return 1, true
 	case ValueNegativeInfinity:
 		return -1, true
-	case ValueNaN, ValueNull, ValueBool, ValueString, ValueBytes, ValueSymbol, ValueList, ValueObject, ValueRefKind, ValueConstructor:
+	case ValueNaN, ValueNull, ValueBool, ValueString, ValueBytes, ValueSymbol, ValueList, ValueObject, ValueReference, ValueConstructor:
 		// numberAnswer asks of a number, an infinity or NaN alone.
 		return 0, false
 	default:
@@ -228,7 +228,7 @@ func numericOrder(kind ValueKind, decimal, limit Decimal) (order int, ordered bo
 // multipleOfAnswer judges a value of kind, decimal where it is a number,
 // against the step multipleOf: an infinity or NaN, which no division by a
 // step makes an integer, is refused, and a step no Decimal holds is unknown.
-func multipleOfAnswer(multipleOf BigVal, kind ValueKind, decimal Decimal) admissionAnswer {
+func multipleOfAnswer(multipleOf DecimalLiteral, kind ValueKind, decimal Decimal) admissionAnswer {
 	step, err := multipleOf.Decimal()
 	switch {
 	case err != nil:
@@ -236,7 +236,7 @@ func multipleOfAnswer(multipleOf BigVal, kind ValueKind, decimal Decimal) admiss
 	case kind != ValueNumber:
 		return refused()
 	default:
-		return admissionAnswer{admission: MultipleOfAdmits(step, decimal)}
+		return admissionAnswer{admission: multipleOfAdmits(step, decimal)}
 	}
 }
 
@@ -357,7 +357,7 @@ func canonicalValue(value *Value, depth int, judgmentsLeft *int) (string, bool) 
 		return "[" + strings.Join(parts, ",") + "]", true
 	case ValueObject:
 		return canonicalObject(value.Object, depth, judgmentsLeft)
-	case ValueBytes, ValueSymbol, ValueRefKind, ValueConstructor, ValueInfinity, ValueNegativeInfinity, ValueNaN:
+	case ValueBytes, ValueSymbol, ValueReference, ValueConstructor, ValueInfinity, ValueNegativeInfinity, ValueNaN:
 		return "", false
 	default:
 		return "", false
@@ -366,7 +366,7 @@ func canonicalValue(value *Value, depth int, judgmentsLeft *int) (string, bool) 
 
 // canonicalObject spells an object's members sorted by name, charging each
 // visited member value against judgmentsLeft when non-nil.
-func canonicalObject(fields []Field, depth int, judgmentsLeft *int) (string, bool) {
+func canonicalObject(fields []ObjectField, depth int, judgmentsLeft *int) (string, bool) {
 	parts := make([]string, len(fields))
 	for i := range fields {
 		member, ok := canonicalValue(&fields[i].Value, depth+1, judgmentsLeft)

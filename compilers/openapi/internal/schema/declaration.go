@@ -215,7 +215,7 @@ func closureTyped(loweringContext lowering.Ctx, schema *statement.Schema, built 
 		return built.closesAfterComposition
 	case *ir.Union:
 		return buildsVariants(loweringContext, schema) && built.closesAfterComposition
-	case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return false
@@ -256,7 +256,7 @@ func entryDiscriminatorKeys(loweringContext lowering.Ctx, schema *statement.Sche
 // composition is resolved.
 func closedAfterComposition(typeDef ir.TypeDef) bool {
 	model, ok := typeDef.(*ir.Model)
-	return ok && model.Additional == ir.AdditionalClosedAfterComposition
+	return ok && model.AdditionalPropertiesMode == ir.AdditionalClosedAfterComposition
 }
 
 // attachDeclaredAnnotations records every annotation schema declares on
@@ -327,7 +327,7 @@ func promoteNode(loweringContext lowering.Ctx, schema *statement.Schema, pointer
 			openness = promotion.EnumOpenness
 		}
 		diags = append(diags, openness(loweringContext.Promoter(), common.Unmodeled, &node.Closed, &common.Provenance)...)
-	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		// Openness is a fact of an enum's or a union's value space alone.
 	default:
 	}
@@ -451,7 +451,7 @@ func recordUseBound(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schem
 // recordUseBoundKeyword keeps keyword, a use-bound keyword schema writes at
 // pointer, as recordUseBound keeps each.
 func recordUseBoundKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, keyword string, pointer jsontext.Pointer) []ir.Diagnostic {
-	kept, diags := keepSchemaKeyword(loweringContext, unmodeled, schema, keyword, ir.ReasonNoIRHome, pointer)
+	kept, diags := keepSchemaKeyword(loweringContext, unmodeled, schema, keyword, ir.ReasonUnimplemented, pointer)
 	if !kept {
 		return diags
 	}

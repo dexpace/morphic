@@ -90,7 +90,7 @@ func TestVerify_EmptyRequiredReferenceIsAViolation(t *testing.T) {
 					ID:      "property/x/M/f",
 					Name:    named("f"),
 					Type:    ir.TypeRef{Target: "type/x/Leaf"},
-					Default: &ir.Value{Kind: ir.ValueRefKind, Ref: &ir.ValueRef{Type: "", Member: "X"}},
+					Default: &ir.Value{Kind: ir.ValueReference, Ref: &ir.ValueRef{Type: "", Member: "X"}},
 				}},
 			}),
 			code: "ir/empty-type-ref",

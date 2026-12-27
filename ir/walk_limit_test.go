@@ -70,7 +70,7 @@ func valueOrHeaders(value reflect.Value, at ir.WalkPath) bool {
 // no limit but the real one.
 func shownBy(root any) int {
 	var counting shownCounter
-	ir.WalkValues(root, "document", &counting)
+	ir.WalkDocument(root, "document", &counting)
 	return counting.n
 }
 

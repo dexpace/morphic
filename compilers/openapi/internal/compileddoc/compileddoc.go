@@ -46,14 +46,14 @@ type CompiledDocumentView struct {
 	// Auth is the document's security schemes, the map the document holds.
 	Auth map[ir.AuthID]ir.AuthScheme
 
-	names   *ir.MemberReader
+	names   *ir.PropertyLookup
 	taken   map[memberKey]*ir.Property
 	members map[ir.TypeID][]*ir.Property
 	params  map[ir.OperationID]ParamIndex
 	headers map[ResponseKey]map[string][]ir.PropertyID
 	// flatten is ir.FlattenedProperties, which this package's tests count
 	// through.
-	flatten func(ir.TypeRegistry, ir.TypeID) ir.Flattening
+	flatten func(ir.TypeRegistry, ir.TypeID) ir.FlattenedModel
 	// aliases is the index of the document's alias chains every step reads
 	// through (AliasChains), each chain read once for the run.
 	aliases *ir.AliasChainIndex
@@ -71,7 +71,7 @@ func New(doc *ir.Document) *CompiledDocumentView {
 	compiledDocumentView := &CompiledDocumentView{
 		Types:   doc.Types,
 		Auth:    doc.Auth,
-		names:   ir.NewMemberReader(doc.Types),
+		names:   ir.NewPropertyLookup(doc.Types),
 		taken:   map[memberKey]*ir.Property{},
 		members: map[ir.TypeID][]*ir.Property{},
 		params:  map[ir.OperationID]ParamIndex{},
@@ -104,7 +104,7 @@ func (w *CompiledDocumentView) ChainEndNode(id ir.TypeID) ir.TypeDef {
 func (w *CompiledDocumentView) AliasChains() *ir.AliasChainIndex { return w.aliases }
 
 // Member returns the declaration the flattening of the model id's chain ends
-// on (ChainEndNode) takes for the wire name wire (ir.MemberReader), and false
+// on (ChainEndNode) takes for the wire name wire (ir.PropertyLookup), and false
 // where id's chain ends on no model or the model holds no such member, so it reads a chain
 // of alias scalars as Members does. Each answer is read once, by a walk of
 // the model's composition, so a model read for n names costs n walks (#1955).
@@ -115,7 +115,7 @@ func (w *CompiledDocumentView) Member(id ir.TypeID, wire string) (*ir.Property, 
 	}
 	var irProperty *ir.Property
 	if model, ok := w.ChainEndNode(id).(*ir.Model); ok {
-		if decl, held := w.names.Member(model.ID, wire); held {
+		if decl, held := w.names.Property(model.ID, wire); held {
 			irProperty = decl.Property
 		}
 	}

@@ -10,11 +10,11 @@ import (
 )
 
 // numberOf is s as a number value.
-func numberOf(text string) Value { return Value{Kind: ValueNumber, Number: BigVal(text)} }
+func numberOf(text string) Value { return Value{Kind: ValueNumber, Number: DecimalLiteral(text)} }
 
 // TestDecimalOf_DeclinesWhatIsNoReadableNumber pins that a value with no number
 // to read is declined rather than read as zero: a literal outside the grammar, one
-// past the exponent range a BigVal holds, and a value that is no number at all.
+// past the exponent range a DecimalLiteral holds, and a value that is no number at all.
 func TestDecimalOf_DeclinesWhatIsNoReadableNumber(t *testing.T) {
 	t.Parallel()
 	for _, value := range []Value{numberOf("1p4"), numberOf("1e1000000000000000000"), {Kind: ValueString, String: "1"}} {

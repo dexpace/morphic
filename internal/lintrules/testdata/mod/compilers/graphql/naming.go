@@ -87,7 +87,7 @@ func plantMirrors(name string, p pointer, e embedsPointer) (ir.Naming, ir.Naming
 	return ir.Naming(keyed), ir.Naming(g)
 }
 
-func plantNaming(name string, words []string, n *named, c *common, big ir.BigVal) []ir.Naming {
+func plantNaming(name string, words []string, n *named, c *common, big ir.DecimalLiteral) []ir.Naming {
 	declared := ir.Naming{Source: name, Canonical: localWords(name)}                  // want "namechannels: ir.Naming.Canonical is filled by something other than a call into ir or compilers/compile; use ir.NamingFor, compile.NamingHint or ir.CanonicalWords"
 	hinted := ir.Naming{Hint: localWords(name)}                                       // want "namechannels: ir.Naming.Hint is filled by something other than a call into ir or compilers/compile; use ir.NamingFor, compile.NamingHint or ir.CanonicalWords"
 	carried := ir.Naming{Canonical: name}                                             // want "namechannels: ir.Naming.Canonical is filled by something other than a call into ir or compilers/compile; use ir.NamingFor, compile.NamingHint or ir.CanonicalWords"

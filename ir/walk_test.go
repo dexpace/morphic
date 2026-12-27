@@ -22,11 +22,11 @@ import (
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
-// walkPaths returns every path ir.WalkValues reaches from root, in walk order,
+// walkPaths returns every path ir.WalkDocument reaches from root, in walk order,
 // plus whether the depth cap cut the walk short.
 func walkPaths(root any) ([]string, bool) {
 	var paths []string
-	truncated := ir.WalkValues(root, "document", ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
+	truncated := ir.WalkDocument(root, "document", ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
 		paths = append(paths, at.String())
 		return true
 	}))
@@ -180,7 +180,7 @@ func TestWalkValues_DeepValueTreeIsTruncated(t *testing.T) {
 			ID:       "type/m",
 			Examples: []ir.Example{{Value: &value}},
 		}}}
-		return walkDeepList(func(listVisits *listVisits) bool { return ir.WalkValues(doc, "document", listVisits) })
+		return walkDeepList(func(listVisits *listVisits) bool { return ir.WalkDocument(doc, "document", listVisits) })
 	}
 
 	deep := walkDoc(ir.MaxWalkDepth)
@@ -216,9 +216,9 @@ func TestWalkValuesContext_WalksAsWalkValuesUnderALiveContext(t *testing.T) {
 				return true
 			})
 		}
-		wantTruncated := ir.WalkValues(doc, "document", record(&want))
+		wantTruncated := ir.WalkDocument(doc, "document", record(&want))
 
-		truncated, err := ir.WalkValuesContext(t.Context(), doc, "document", record(&got))
+		truncated, err := ir.WalkDocumentContext(t.Context(), doc, "document", record(&got))
 
 		require.NoError(t, err)
 		assert.Equal(t, wantTruncated, truncated, "depth %d", tc.depth)
@@ -245,7 +245,7 @@ func TestWalkValuesContext_StopsOnceItsContextIsDone(t *testing.T) {
 	root := make([]int, 1000)
 	values := 1 + len(root)
 	whole := &ctxtest.Countdown{Context: t.Context(), Left: math.MaxInt}
-	_, err := ir.WalkValuesContext(whole, root, "document", &shownCounter{})
+	_, err := ir.WalkDocumentContext(whole, root, "document", &shownCounter{})
 	require.NoError(t, err)
 	require.Equal(t, (values+255)/256, whole.Calls, "an ask before the first value and every 256 after")
 
@@ -254,7 +254,7 @@ func TestWalkValuesContext_StopsOnceItsContextIsDone(t *testing.T) {
 		var atRefusal int
 		ctx := &ctxtest.Countdown{Context: t.Context(), Left: left, OnRefuse: func() { atRefusal = shown.n }}
 
-		truncated, err := ir.WalkValuesContext(ctx, root, "document", &shown)
+		truncated, err := ir.WalkDocumentContext(ctx, root, "document", &shown)
 
 		require.ErrorIs(t, err, context.Canceled, "check %d", left+1)
 		assert.False(t, truncated, "check %d", left+1)
@@ -292,7 +292,7 @@ func TestWalkValuesContext_AStopEndsEveryTraversal(t *testing.T) {
 
 			ctx := &ctxtest.Countdown{Context: t.Context(), Left: tc.left}
 
-			_, err := ir.WalkValuesContext(ctx, root, "document", visitors...)
+			_, err := ir.WalkDocumentContext(ctx, root, "document", visitors...)
 
 			require.ErrorIs(t, err, context.Canceled)
 			assert.Equal(t, tc.wantFirst, counters[0].n)
@@ -381,7 +381,7 @@ func TestWalkValues_VisitorPrunesChildren(t *testing.T) {
 	}}
 
 	var pruned []string
-	ir.WalkValues(doc, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(doc, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 		pruned = append(pruned, at.String())
 		return value.Type() != reflect.TypeFor[ir.TypeRegistry]()
 	}))
@@ -466,8 +466,8 @@ func TestWalkValues_StructsAndMapsCostNoAllocation(t *testing.T) {
 
 	visit := ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool { return true })
 	assert.Equal(t,
-		testing.AllocsPerRun(10, func() { _ = ir.WalkValues(shallow, "document", visit) }),
-		testing.AllocsPerRun(10, func() { _ = ir.WalkValues(deep, "document", visit) }),
+		testing.AllocsPerRun(10, func() { _ = ir.WalkDocument(shallow, "document", visit) }),
+		testing.AllocsPerRun(10, func() { _ = ir.WalkDocument(deep, "document", visit) }),
 		"three more structs and maps must cost no more allocations")
 }
 
@@ -505,8 +505,8 @@ func TestWalkValues_MapEntriesCostNoAllocation(t *testing.T) {
 	few, many := walkHolders(4), walkHolders(64)
 	visit := ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool { return true })
 	assert.Equal(t,
-		testing.AllocsPerRun(10, func() { _ = ir.WalkValues(few, "document", visit) }),
-		testing.AllocsPerRun(10, func() { _ = ir.WalkValues(many, "document", visit) }),
+		testing.AllocsPerRun(10, func() { _ = ir.WalkDocument(few, "document", visit) }),
+		testing.AllocsPerRun(10, func() { _ = ir.WalkDocument(many, "document", visit) }),
 		"sixty more holders of six entries must cost no more allocations")
 }
 
@@ -560,7 +560,7 @@ func TestWalkValues_NestedMapsOfOneTypeKeepTheirEntries(t *testing.T) {
 	nodeNumbers("document.Grown", root.Grown, want)
 
 	got := map[string]int64{}
-	truncated := ir.WalkValues(root, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+	truncated := ir.WalkDocument(root, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 		if path := at.String(); strings.HasSuffix(path, ".N") {
 			got[path] = value.Int()
 		}
@@ -582,7 +582,7 @@ func TestWalkValues_MapEntriesAreTheWalksCopies(t *testing.T) {
 	}
 	m := map[string]entry{"a": {Name: "x", Items: []int{1}}}
 	copies := 0
-	ir.WalkValues(m, "document", ir.VisitFunc(func(value reflect.Value, _ ir.WalkPath) bool {
+	ir.WalkDocument(m, "document", ir.VisitFunc(func(value reflect.Value, _ ir.WalkPath) bool {
 		switch {
 		case value.Kind() == reflect.String && value.CanSet():
 			value.SetString("changed")
@@ -606,7 +606,7 @@ func TestWalkValues_InterfaceInAMapEntryLeadsToTheDocumentsOwn(t *testing.T) {
 	t.Parallel()
 	root := []map[string]any{{"a": walkEntry{Name: "first"}}, {"a": walkEntry{Name: "second"}}}
 	var copies, held []reflect.Value
-	ir.WalkValues(root, "document", ir.VisitFunc(func(value reflect.Value, _ ir.WalkPath) bool {
+	ir.WalkDocument(root, "document", ir.VisitFunc(func(value reflect.Value, _ ir.WalkPath) bool {
 		switch value.Kind() {
 		case reflect.Interface:
 			copies = append(copies, value)
@@ -632,7 +632,7 @@ func TestWalkValues_MapBehindAnUnexportedFieldIsReached(t *testing.T) {
 	t.Parallel()
 	holder := struct{ hidden map[string]int }{hidden: map[string]int{"b": 2, "a": 1}}
 	var got []string
-	ir.WalkValues(holder, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(holder, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 		switch value.Kind() {
 		case reflect.String:
 			got = append(got, at.String()+"="+value.String())
@@ -678,7 +678,7 @@ func TestWalkValues_MapStorageGrowsByDoubling(t *testing.T) {
 	visit := ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool { return true })
 	allocs := func(count int) float64 {
 		sized := growingMaps(count)
-		return testing.AllocsPerRun(5, func() { _ = ir.WalkValues(sized, "document", visit) })
+		return testing.AllocsPerRun(5, func() { _ = ir.WalkDocument(sized, "document", visit) })
 	}
 	small, medium, large := allocs(32), allocs(64), allocs(128)
 	assert.Equal(t, medium-small, large-medium, "walking 32, 64 and 128 ever larger maps cost %v, %v and %v", small, medium, large)

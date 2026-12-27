@@ -31,10 +31,10 @@ type Merger struct {
 	// chains, through the index the run's settlements are handed: built once a
 	// run, so a chain many models' folds read is read once.
 	AliasChainMemos *AliasChainMemos
-	// ValueAdmissionReader judges whether a type admits a value
+	// ValueChecker judges whether a type admits a value
 	// (NewFoldValueAdmissionReader), over the registry the run's memos
 	// read: a fold judges each value a declaration gives with it (adopts).
-	ValueAdmissionReader *ir.ValueAdmissionReader
+	ValueChecker *ir.ValueChecker
 	// Discarded, when non-nil, records every TypeID carried by a declaration
 	// that a fold superseded or dropped so post-settlement pruning can remove
 	// it if nothing else reaches it.
@@ -184,7 +184,7 @@ func (g *Merger) judgeAt(firstSites, secondSites []ir.Provenance) typeJudge {
 // registryReader is what g's judgments read of the registry and its alias
 // chains.
 func (g *Merger) registryReader() registryReader {
-	return newRegistryReader(g.resolve, g.AliasChainMemos, g.ValueAdmissionReader)
+	return newRegistryReader(g.resolve, g.AliasChainMemos, g.ValueChecker)
 }
 
 // declarationIndex is where a declaration sits among the declarations of one
@@ -288,7 +288,7 @@ func (g *Merger) foldAt(decls []declaration, fieldPointer jsontext.Pointer, asse
 
 // foldJudged runs the pairwise fold over judged (at most maxFoldDeclarations),
 // minting any built node at fieldPointer placed by assembled, using a fresh
-// per-fold ValueAdmissionReader.
+// per-fold ValueChecker.
 func (g *Merger) foldJudged(judged []declaration, fieldPointer jsontext.Pointer, assembled []jsontext.Pointer) (ir.Property, map[string]ir.Provenance, []ir.Diagnostic) {
 	folding := newFieldFold(g.withFoldReader(), judged, fieldPointer)
 	folding.assembled = assembled
@@ -699,7 +699,7 @@ func (f *fieldFold) ownBounds(index declarationIndex) *ir.Constraints {
 	switch node := typeDef.(type) {
 	case *ir.Model:
 		return node.Constraints
-	case *ir.MapT, *ir.Scalar, *ir.Union, *ir.Enum:
+	case *ir.Map, *ir.Scalar, *ir.Union, *ir.Enum:
 		return boundsOf(node)
 	case *ir.Primitive, *ir.List, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
@@ -806,7 +806,7 @@ func (reports *foldReports) refuse(index declarationIndex, what []string, ownRef
 // noteRefusal notes at declarations[index] that the merged type refuses what it
 // gives, values one place writes, there and naming it. A value already refused
 // by its own declaration keeps warning severity (matching
-// pass/default-outside-type on a standalone declaration); one refused only by
+// pass/invalid-default-value on a standalone declaration); one refused only by
 // another declaration's narrowing is an info.
 func (reports *foldReports) noteRefusal(index declarationIndex, what []string, ownRefuses bool) {
 	at := fieldPlace(reports.merger.places(), reports.declarations[index], what[0])
@@ -846,13 +846,13 @@ func (f *fieldFold) adopts(index declarationIndex, value ir.Value) (admitted, ow
 	own := &f.reports.declarations[index].property
 	registry := f.reports.merger.registryReader()
 	beyond := boundsBeyond(allBounds(registry.lookup, &f.merged), allBounds(registry.lookup, own))
-	admission, used, ok := registry.admission.Admits(f.merged.Type, own.Constraints, value, maxFoldAdmissionJudgments)
-	beyondAdmission, _, beyondOK := registry.admission.ConstraintsAdmitWithin(beyond, value, maxFoldAdmissionJudgments-used)
-	admitted = (!beyondOK || beyondAdmission != ir.AdmitsNo) &&
-		othersEntriesAdmit(f.reports.declarations, f.cone, index, value) && (!ok || admission != ir.AdmitsNo)
+	admission, used, ok := registry.admission.Check(f.merged.Type, own.Constraints, value, maxFoldAdmissionJudgments)
+	beyondAdmission, _, beyondOK := registry.admission.CheckConstraintsWithin(beyond, value, maxFoldAdmissionJudgments-used)
+	admitted = (!beyondOK || beyondAdmission != ir.MatchInvalid) &&
+		othersEntriesAdmit(f.reports.declarations, f.cone, index, value) && (!ok || admission != ir.MatchInvalid)
 	if !admitted {
-		ownAdmission, _, ownOK := registry.admission.Admits(own.Type, own.Constraints, value, maxFoldAdmissionJudgments)
-		ownRefuses = ownOK && ownAdmission == ir.AdmitsNo
+		ownAdmission, _, ownOK := registry.admission.Check(own.Type, own.Constraints, value, maxFoldAdmissionJudgments)
+		ownRefuses = ownOK && ownAdmission == ir.MatchInvalid
 	}
 	return admitted, ownRefuses
 }
@@ -885,7 +885,7 @@ func othersEntriesAdmit(declarations []declaration, cone []bool, index declarati
 // OpenAPI, the source format, reads it (sourceFormatAdmissions).
 func carriedEntriesAdmit(unmodeled ir.Unmodeled, value ir.Value) bool {
 	for key, entry := range unmodeled {
-		if entry.Reason == ir.ReasonNoIRHome && (sourceFormatAdmissions{}).AdmitsUnderUnmodeledEntry(key, entry, value) == ir.AdmitsNo {
+		if entry.Reason == ir.ReasonUnimplemented && (sourceFormatAdmissions{}).CheckUnmodeled(key, entry, value) == ir.MatchInvalid {
 			return false
 		}
 	}
@@ -908,9 +908,9 @@ func (f *fieldFold) foldUse() {
 		}
 	}
 	emptiedAlone := slices.ContainsFunc(f.reports.declarations, func(decl declaration) bool {
-		return decl.property.Visibility.InvisibleInEveryLifecycle
+		return decl.property.Visibility.None
 	})
-	if f.merged.Visibility.InvisibleInEveryLifecycle && !emptiedAlone {
+	if f.merged.Visibility.None && !emptiedAlone {
 		f.reports.reportDisjointVisibility()
 	}
 }
@@ -991,9 +991,9 @@ func (f *fieldFold) foldDocs() {
 	}, same, func(index declarationIndex, value string) int {
 		return f.detailRank(index, func(common ir.TypeCommon) bool { return common.Docs.Description == value })
 	})
-	f.merged.Docs.ExternalDocs, _ = lastWritten(f.reports, "external docs", func(_ declarationIndex, property *ir.Property) ([]ir.Link, bool) {
+	f.merged.Docs.ExternalDocs, _ = lastWritten(f.reports, "external docs", func(_ declarationIndex, property *ir.Property) ([]ir.ExternalDoc, bool) {
 		return property.Docs.ExternalDocs, len(property.Docs.ExternalDocs) > 0
-	}, slices.Equal[[]ir.Link], func(index declarationIndex, value []ir.Link) int {
+	}, slices.Equal[[]ir.ExternalDoc], func(index declarationIndex, value []ir.ExternalDoc) int {
 		return f.detailRank(index, func(common ir.TypeCommon) bool { return slices.Equal(common.Docs.ExternalDocs, value) })
 	})
 }
@@ -1210,12 +1210,12 @@ func (reports *foldReports) keepPassedOver(merged *ir.Property, index declaratio
 
 // appendNoteDiagnostics appends to diags what notes say, each where it sits
 // (note.at), naming where the declaration it chose is written where it is
-// about a pair (ir.RelatedChosen).
+// about a pair (ir.RelatedPrecedent).
 func appendNoteDiagnostics(diags []ir.Diagnostic, notes ...note) []ir.Diagnostic {
 	for _, current := range notes {
 		diagnostic := diag.Newf(current.severity, current.code, current.at, "%s", current.message)
 		if current.chosenAt != nil {
-			diagnostic.Related = []ir.Related{{Role: ir.RelatedChosen, Provenance: *current.chosenAt}}
+			diagnostic.Related = []ir.Related{{Role: ir.RelatedPrecedent, Provenance: *current.chosenAt}}
 		}
 		diags = append(diags, diagnostic)
 	}

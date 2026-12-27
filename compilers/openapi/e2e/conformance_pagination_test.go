@@ -32,7 +32,7 @@ func assertPaginationFlag(t *testing.T, doc *ir.Document, diags []ir.Diagnostic)
 	info := pagedBody("changes", "get", "result_info")
 	assert.Equal(t, &ir.Pagination{
 		Strategy:    ir.PageStrategyCursor,
-		Inferred:    true,
+		IsInferred:  true,
 		InputCursor: &ir.InputPath{Param: &cursor},
 		Items:       &ir.PropertyPath{Segments: []ir.PropertyID{pagedBody("changes", "get", "result")}},
 		NextCursor:  &ir.PropertyPath{Segments: []ir.PropertyID{info, info + "/properties/next_cursor"}},
@@ -51,7 +51,7 @@ func assertPaginationBody(t *testing.T, doc *ir.Document, diags []ir.Diagnostic)
 	body := ir.PropertyID("property/openapi/paths/~1search/post/requestBody/content/application~1json/schema/properties/")
 	assert.Equal(t, &ir.Pagination{
 		Strategy:    ir.PageStrategyPage,
-		Inferred:    true,
+		IsInferred:  true,
 		InputCursor: &ir.InputPath{Segments: []ir.PropertyID{body + "page"}},
 		InputLimit:  &ir.InputPath{Segments: []ir.PropertyID{body + "per_page"}},
 		Items:       &ir.PropertyPath{Segments: []ir.PropertyID{pagedBody("search", "post", "result")}},
@@ -71,7 +71,7 @@ func assertPaginationLinks(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 	info := pagedBody("things", "get", "result_info")
 	assert.Equal(t, &ir.Pagination{
 		Strategy:    ir.PageStrategyPage,
-		Inferred:    true,
+		IsInferred:  true,
 		InputCursor: &ir.InputPath{Param: &page},
 		Items:       &ir.PropertyPath{Segments: []ir.PropertyID{pagedBody("things", "get", "result")}},
 		NextLink:    &ir.PropertyPath{Segments: []ir.PropertyID{info, info + "/properties/next"}},
@@ -81,10 +81,10 @@ func assertPaginationLinks(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 
 	events := linkOperation(t, doc, "listEvents")
 	assert.Equal(t, &ir.Pagination{
-		Strategy: ir.PageStrategyLinkHeader,
-		Inferred: true,
-		Items:    &ir.PropertyPath{},
-		Stop:     []ir.PageStop{ir.PageStopNoNext},
+		Strategy:   ir.PageStrategyLinkHeader,
+		IsInferred: true,
+		Items:      &ir.PropertyPath{},
+		Stop:       []ir.PageStop{ir.PageStopNoNext},
 	}, events.Pagination)
 	assert.Equal(t, openapi.PaginationInferenceHeuristic, events.Provenance.Inferred)
 }
@@ -99,7 +99,7 @@ func assertExtensionPaginationRoot(t *testing.T, doc *ir.Document, diags []ir.Di
 	token := linkParam(t, operation, "page_token")
 	assert.Equal(t, &ir.Pagination{
 		Strategy:    ir.PageStrategyCursor,
-		Inferred:    true,
+		IsInferred:  true,
 		InputCursor: &ir.InputPath{Param: &token},
 		Items:       &ir.PropertyPath{Segments: []ir.PropertyID{pagedBody("things", "get", "data")}},
 		NextCursor:  &ir.PropertyPath{Segments: []ir.PropertyID{pagedBody("things", "get", "next_page_token")}},

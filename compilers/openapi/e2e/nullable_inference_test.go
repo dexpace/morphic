@@ -235,7 +235,7 @@ func TestSchemaRefSiblings_ReadInTheDeclaredDialect(t *testing.T) {
 		cons := holderProperties(t, doc)["p"].Constraints
 		require.NotNil(t, cons)
 		require.NotNil(t, cons.ExclusiveMin)
-		assert.Equal(t, ir.BigVal("5"), *cons.ExclusiveMin)
+		assert.Equal(t, ir.DecimalLiteral("5"), *cons.ExclusiveMin)
 		var said string
 		for _, diagnostic := range diags {
 			if diagnostic.Code == diag.LaterVersionConstruct && diagnostic.Provenance.Pointer == at+"/exclusiveMinimum" {

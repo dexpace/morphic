@@ -32,10 +32,10 @@ func enumCases() map[string]enumCase {
 	return map[string]enumCase{
 		"AdditionalMode": {
 			place: func(doc *ir.Document, v string) {
-				doc.Types["type/x/M"].(*ir.Model).Additional = ir.AdditionalMode(v)
+				doc.Types["type/x/M"].(*ir.Model).AdditionalPropertiesMode = ir.AdditionalMode(v)
 			},
 			code: "ir/unknown-additional-mode",
-			path: "types[type/x/M].Additional",
+			path: "types[type/x/M].AdditionalPropertiesMode",
 			valid: []string{
 				string(ir.AdditionalUnspecified), string(ir.AdditionalClosed), string(ir.AdditionalClosedAfterComposition),
 			},
@@ -114,7 +114,7 @@ func enumCases() map[string]enumCase {
 			},
 			code:    "ir/unknown-related-role",
 			path:    "document.Diagnostics[0].Related[0].Role",
-			valid:   []string{string(ir.RelatedChosen), string(ir.RelatedDecided)},
+			valid:   []string{string(ir.RelatedPrecedent), string(ir.RelatedAffectedNode)},
 			invalid: []string{"bogus", ""},
 		},
 		"Severity": {
@@ -207,22 +207,22 @@ func TestVerify_ModelEnumsAreReadOnEveryPropertyAndType(t *testing.T) {
 	model.Properties = append(model.Properties, ir.Property{
 		ID: "property/x/M/b", Name: named("b"), Type: ir.TypeRef{Target: "type/primitive/string"}, Presence: "bogus",
 	})
-	doc.Types["type/x/N"] = &ir.Model{ID: "type/x/N", Name: named("n"), Additional: "bogus"}
+	doc.Types["type/x/N"] = &ir.Model{ID: "type/x/N", Name: named("n"), AdditionalPropertiesMode: "bogus"}
 
 	assert.Equal(t, []string{"types[type/x/M].Properties[1].Presence"}, scenarioCodes(doc, "ir/unknown-presence-kind"))
-	assert.Equal(t, []string{"types[type/x/N].Additional"}, scenarioCodes(doc, "ir/unknown-additional-mode"))
+	assert.Equal(t, []string{"types[type/x/N].AdditionalPropertiesMode"}, scenarioCodes(doc, "ir/unknown-additional-mode"))
 }
 
-// TestVerifyFindings_UndeclaredSeverityIsAViolation holds the same set on the
+// TestVerifyDiagnostics_UndeclaredSeverityIsAViolation holds the same set on the
 // findings a run reports before any document exists: ir/unknown-severity at
-// findings[<i>].Severity, and none for a declared one.
-func TestVerifyFindings_UndeclaredSeverityIsAViolation(t *testing.T) {
+// diagnostics[<i>].Severity, and none for a declared one.
+func TestVerifyDiagnostics_UndeclaredSeverityIsAViolation(t *testing.T) {
 	t.Parallel()
-	got := irverify.VerifyFindings([]ir.Diagnostic{severityDiagnostic("bogus")}, nil)
-	assert.Equal(t, []string{"findings[0].Severity"}, violationPaths(got, "ir/unknown-severity"))
+	got := irverify.VerifyDiagnostics([]ir.Diagnostic{severityDiagnostic("bogus")}, nil)
+	assert.Equal(t, []string{"diagnostics[0].Severity"}, violationPaths(got, "ir/unknown-severity"))
 
 	for _, severity := range []ir.Severity{ir.SeverityInfo, ir.SeverityWarning, ir.SeverityError} {
-		valid := irverify.VerifyFindings([]ir.Diagnostic{severityDiagnostic(string(severity))}, nil)
+		valid := irverify.VerifyDiagnostics([]ir.Diagnostic{severityDiagnostic(string(severity))}, nil)
 		assert.Empty(t, violationPaths(valid, "ir/unknown-severity"), "%q is declared", severity)
 	}
 }

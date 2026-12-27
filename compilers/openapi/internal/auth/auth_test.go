@@ -28,7 +28,7 @@ func TestAuth_SchemeKinds(t *testing.T) {
 			scheme: "{type: apiKey, in: header, name: X-Key}",
 			check: func(t *testing.T, authScheme ir.AuthScheme) {
 				assert.Equal(t, ir.AuthKindAPIKey, authScheme.Kind)
-				assert.Equal(t, "header", authScheme.In)
+				assert.Equal(t, "header", authScheme.Location)
 				assert.Equal(t, "X-Key", authScheme.KeyName)
 			},
 		},
@@ -41,7 +41,7 @@ func TestAuth_SchemeKinds(t *testing.T) {
 			scheme: "{type: http, scheme: Basic}",
 			check: func(t *testing.T, authScheme ir.AuthScheme) {
 				assert.Equal(t, ir.AuthKindHTTPBasic, authScheme.Kind)
-				assert.Empty(t, authScheme.Scheme, "a recognised token is not also carried as a custom one")
+				assert.Empty(t, authScheme.HTTPScheme, "a recognised token is not also carried as a custom one")
 			},
 		},
 		{
@@ -139,7 +139,7 @@ components:
 	scheme, ok := doc.Auth[keyID]
 	require.True(t, ok)
 	assert.Equal(t, ir.AuthKindAPIKey, scheme.Kind)
-	assert.Equal(t, "header", scheme.In)
+	assert.Equal(t, "header", scheme.Location)
 	assert.Equal(t, "X-Key", scheme.KeyName)
 
 	oauth := doc.Auth[ids.Auth("oauth")]
@@ -190,7 +190,7 @@ func TestAuth_AllSchemeKinds(t *testing.T) {
 	for _, authScheme := range doc.Auth {
 		byKind[authScheme.Kind] = authScheme
 	}
-	assert.Equal(t, "header", byKind[ir.AuthKindAPIKey].In)
+	assert.Equal(t, "header", byKind[ir.AuthKindAPIKey].Location)
 	require.NotNil(t, byKind[ir.AuthKindHTTPBasic].Deprecation, "deprecated basic scheme")
 	assert.Equal(t, "JWT", byKind[ir.AuthKindHTTPBearer].BearerFormat)
 	require.Contains(t, byKind, ir.AuthKindOpenIDConnect, "type: openIdConnect lowers to the OpenID Connect kind")
@@ -210,7 +210,7 @@ func TestAuth_AllSchemeKinds(t *testing.T) {
 	// The negotiate HTTP scheme is custom with the token preserved.
 	var sawCustomHTTP bool
 	for _, authScheme := range doc.Auth {
-		if authScheme.Kind == ir.AuthKindCustom && authScheme.Scheme == "negotiate" {
+		if authScheme.Kind == ir.AuthKindCustom && authScheme.HTTPScheme == "negotiate" {
 			sawCustomHTTP = true
 		}
 	}
@@ -239,7 +239,7 @@ components:
 	}
 	assert.Equal(t, ir.AuthKindOAuth2, oauth.Kind)
 	assert.Nil(t, oauth.Flows, "oauth2 with no flows lowers to nil flows")
-	assert.Equal(t, "bananas", custom.Scheme, "unknown scheme type degrades to custom")
+	assert.Equal(t, "bananas", custom.HTTPScheme, "unknown scheme type degrades to custom")
 }
 
 // serviceSpec compiles src and returns the document, its single service, and

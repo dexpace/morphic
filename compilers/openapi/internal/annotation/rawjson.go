@@ -272,12 +272,12 @@ func appendScalar(output jsontext.Value, node *yaml.Node) (jsontext.Value, error
 // spliceNumber appends number, an already-validated number value.Classify read,
 // to output as raw JSON, refusing it if it is not a JSON number. appendScalar is
 // the one caller that splices a numeric literal straight into a document rather
-// than an ir.Value field, so BigVal's contract (its text always renders as a
+// than an ir.Value field, so DecimalLiteral's contract (its text always renders as a
 // JSON-valid number) is checked here.
 //
-// NewBigVal enforces that contract itself, so the check is unreachable through
+// NewDecimalLiteral enforces that contract itself, so the check is unreachable through
 // appendScalar and tests call this directly. It stays because dropping it would
-// turn a future regression in BigVal into a document carrying a construct JSON
+// turn a future regression in DecimalLiteral into a document carrying a construct JSON
 // cannot name without a report (GitHub #45).
 func spliceNumber(output jsontext.Value, source, number string) (jsontext.Value, error) {
 	if !jsontext.Value(number).IsValid() {

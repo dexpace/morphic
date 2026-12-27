@@ -16,54 +16,54 @@ import (
 // whether a type admits a value, over the types lookup finds and their alias
 // chains, index, sharing patterns for regex compilation and reading what ir
 // cannot as OpenAPI reads it. A run builds one and sets it on each Merger.
-func NewFoldValueAdmissionReader(lookup ir.TypeLookup, index *ir.AliasChainIndex, patterns *ir.PatternCache) *ir.ValueAdmissionReader {
-	return ir.NewValueAdmissionReader(lookup, index, sourceFormatAdmissions{}, patterns)
+func NewFoldValueAdmissionReader(lookup ir.TypeLookup, index *ir.AliasChainIndex, patterns *ir.PatternCache) *ir.ValueChecker {
+	return ir.NewValueChecker(lookup, index, sourceFormatAdmissions{}, patterns)
 }
 
 // withFoldReader returns g with a value admission reader of one fold's own
-// (ir.ValueAdmissionReader.Fresh): a settlement places a model's members
+// (ir.ValueChecker.Fresh): a settlement places a model's members
 // between two folds, so no reading outlives the fold that took it. It panics
-// when ValueAdmissionReader is nil, which no production path passes.
+// when ValueChecker is nil, which no production path passes.
 func (g *Merger) withFoldReader() *Merger {
-	if g.ValueAdmissionReader == nil {
-		panic("merge: Merger.ValueAdmissionReader must not be nil")
+	if g.ValueChecker == nil {
+		panic("merge: Merger.ValueChecker must not be nil")
 	}
 	fold := *g
-	fold.ValueAdmissionReader = g.ValueAdmissionReader.Fresh()
+	fold.ValueChecker = g.ValueChecker.ResetModels()
 	return &fold
 }
 
 // sourceFormatAdmissions judges a value against what the IR keeps of the
-// OpenAPI source but does not read (ir.SourceFormatAdmissions): a
+// OpenAPI source but does not read (ir.FormatChecker): a
 // format the compiler holds the grammar of and no kind holds, and a keyword
 // kept verbatim with no IR home.
 type sourceFormatAdmissions struct{}
 
-// AdmitsUnderEncoding judges value against encoding where it names a format
+// CheckEncoding judges value against encoding where it names a format
 // whose grammar the compiler holds (heldFormat), and answers unknown for any
 // other.
-func (sourceFormatAdmissions) AdmitsUnderEncoding(encoding *ir.Encoding, value ir.Value) ir.Admission {
+func (sourceFormatAdmissions) CheckEncoding(encoding *ir.Encoding, value ir.Value) ir.MatchResult {
 	format, held := heldFormat(encoding)
 	if !held {
-		return ir.AdmitsUnknown
+		return ir.MatchUnknown
 	}
 	admits, _ := admitsFormat(format, value)
-	return ir.AdmissionOf(admits)
+	return ir.MatchResultFromBool(admits)
 }
 
-// AdmitsUnderUnmodeledEntry judges value against the keyword entry keeps, by the
+// CheckUnmodeled judges value against the keyword entry keeps, by the
 // keyword its key names: a value of no kind the keyword applies to is
 // admitted, a length and a numeric bound are read, a keyword asserting nothing
 // of a value admits it, and any other answers unknown, as does a value of no
 // JSON kind.
-func (sourceFormatAdmissions) AdmitsUnderUnmodeledEntry(key string, entry ir.UnmodeledEntry, value ir.Value) ir.Admission {
+func (sourceFormatAdmissions) CheckUnmodeled(key string, entry ir.UnmodeledEntry, value ir.Value) ir.MatchResult {
 	keyword, _ := annotation.EntryKeyword(key)
 	kinds, isInstance := typeformat.KindsOfValue(value)
 	switch {
 	case !isInstance:
-		return ir.AdmitsUnknown
+		return ir.MatchUnknown
 	case typeformat.InstanceKindsKeywordAppliesTo(keyword, entry.Value)&kinds == 0:
-		return ir.AdmitsYes
+		return ir.MatchValid
 	}
 	switch keyword {
 	case "minLength", "maxLength":
@@ -71,12 +71,12 @@ func (sourceFormatAdmissions) AdmitsUnderUnmodeledEntry(key string, entry ir.Unm
 	case "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf":
 		return numberAdmission(keyword, entry.Value, value)
 	case "default", "example", "examples", "contentMediaType", "contentEncoding", "contentSchema":
-		return ir.AdmitsYes
+		return ir.MatchValid
 	default:
 		if fieldNoteKeyword(keyword) {
-			return ir.AdmitsYes
+			return ir.MatchValid
 		}
-		return ir.AdmitsUnknown
+		return ir.MatchUnknown
 	}
 }
 
@@ -120,12 +120,12 @@ func writtenAtOrUnder(at, declared ir.Provenance) bool {
 }
 
 // lengthAdmission judges value, a string, against a kept length via
-// ir.ConstraintsAdmit; a count that is no whole number at least zero answers
+// ir.CheckConstraints; a count that is no whole number at least zero answers
 // unknown.
-func lengthAdmission(keyword string, written ir.RawValue, value ir.Value) ir.Admission {
+func lengthAdmission(keyword string, written ir.RawValue, value ir.Value) ir.MatchResult {
 	var count int64
 	if err := json.Unmarshal(written, &count); err != nil || count < 0 {
-		return ir.AdmitsUnknown
+		return ir.MatchUnknown
 	}
 	var constraints ir.Constraints
 	if keyword == "minLength" {
@@ -133,24 +133,24 @@ func lengthAdmission(keyword string, written ir.RawValue, value ir.Value) ir.Adm
 	} else {
 		constraints.MaxLength = &count
 	}
-	return ir.ConstraintsAdmit(&constraints, value)
+	return ir.CheckConstraints(&constraints, value)
 }
 
 // numberAdmission judges value, a JSON number, against a kept numeric bound or
-// step via ir.ConstraintsAdmit; non-finite values and bounds that read as no
+// step via ir.CheckConstraints; non-finite values and bounds that read as no
 // decimal answer unknown.
-func numberAdmission(keyword string, written ir.RawValue, value ir.Value) ir.Admission {
+func numberAdmission(keyword string, written ir.RawValue, value ir.Value) ir.MatchResult {
 	// Non-finite values have no JSON number form, so raw numeric keywords kept
 	// verbatim leave them unjudged rather than reading IEEE ordering into source
 	// keywords.
 	if value.Kind != ir.ValueNumber {
-		return ir.AdmitsUnknown
+		return ir.MatchUnknown
 	}
 	raw := strings.TrimSpace(string(written))
 	if _, err := ir.ParseDecimal(raw); err != nil {
-		return ir.AdmitsUnknown
+		return ir.MatchUnknown
 	}
-	bound := ir.BigVal(raw)
+	bound := ir.DecimalLiteral(raw)
 	var constraints ir.Constraints
 	switch keyword {
 	case "minimum":
@@ -164,5 +164,5 @@ func numberAdmission(keyword string, written ir.RawValue, value ir.Value) ir.Adm
 	default:
 		constraints.MultipleOf = &bound
 	}
-	return ir.ConstraintsAdmit(&constraints, value)
+	return ir.CheckConstraints(&constraints, value)
 }

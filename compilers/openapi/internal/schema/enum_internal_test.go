@@ -28,7 +28,7 @@ func TestEnumMemberForm_ClassifiesEveryValueKind(t *testing.T) {
 	}{
 		{"string", ir.Value{Kind: ir.ValueString, String: "s"}, ir.PrimitiveString, "s"},
 		{"symbol", ir.Value{Kind: ir.ValueSymbol, String: "ok"}, ir.PrimitiveString, "ok"},
-		{"number", ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal("1.5")}, ir.PrimitiveNumber, "1.5"},
+		{"number", ir.Value{Kind: ir.ValueNumber, Number: ir.DecimalLiteral("1.5")}, ir.PrimitiveNumber, "1.5"},
 		{"bool", ir.Value{Kind: ir.ValueBool, Bool: true}, ir.PrimitiveBool, "true"},
 		{"bytes", ir.Value{Kind: ir.ValueBytes, Bytes: []byte("hi")}, ir.PrimitiveBytes, "aGk="},
 	}
@@ -43,7 +43,7 @@ func TestEnumMemberForm_ClassifiesEveryValueKind(t *testing.T) {
 	}
 
 	refused := []ir.ValueKind{
-		ir.ValueNull, ir.ValueList, ir.ValueObject, ir.ValueRefKind, ir.ValueConstructor,
+		ir.ValueNull, ir.ValueList, ir.ValueObject, ir.ValueReference, ir.ValueConstructor,
 		ir.ValueInfinity, ir.ValueNegativeInfinity, ir.ValueNaN,
 		ir.ValueKind("a kind ir does not declare"),
 	}
@@ -84,7 +84,7 @@ func TestValueKey_IsInjectiveAcrossNesting(t *testing.T) {
 	t.Parallel()
 	stringValue := func(s string) ir.Value { return ir.Value{Kind: ir.ValueString, String: s} }
 	list := func(vs ...ir.Value) ir.Value { return ir.Value{Kind: ir.ValueList, List: vs} }
-	obj := func(fs ...ir.Field) ir.Value { return ir.Value{Kind: ir.ValueObject, Object: fs} }
+	obj := func(fs ...ir.ObjectField) ir.Value { return ir.Value{Kind: ir.ValueObject, Object: fs} }
 	values := []ir.Value{
 		list(stringValue("a,b")),
 		list(stringValue("a"), stringValue("b")),
@@ -92,11 +92,11 @@ func TestValueKey_IsInjectiveAcrossNesting(t *testing.T) {
 		list(list(stringValue("a")), stringValue("b")),
 		list(),
 		obj(),
-		obj(ir.Field{Name: "a", Value: stringValue("b")}),
-		obj(ir.Field{Name: `a":"s:b`, Value: list()}),
-		obj(ir.Field{Name: "a", Value: stringValue("b")}, ir.Field{Name: "c", Value: stringValue("d")}),
-		obj(ir.Field{Name: "a", Value: stringValue("bs:c")}),
-		obj(ir.Field{Name: "a", Value: stringValue("b")}, ir.Field{Name: "", Value: stringValue("c")}),
+		obj(ir.ObjectField{Name: "a", Value: stringValue("b")}),
+		obj(ir.ObjectField{Name: `a":"s:b`, Value: list()}),
+		obj(ir.ObjectField{Name: "a", Value: stringValue("b")}, ir.ObjectField{Name: "c", Value: stringValue("d")}),
+		obj(ir.ObjectField{Name: "a", Value: stringValue("bs:c")}),
+		obj(ir.ObjectField{Name: "a", Value: stringValue("b")}, ir.ObjectField{Name: "", Value: stringValue("c")}),
 		stringValue("l:[]"),
 	}
 	seen := map[string]int{}
@@ -113,7 +113,7 @@ func TestValueKey_IsInjectiveAcrossNesting(t *testing.T) {
 // value nested past the depth bound.
 func TestValueKey_RefusesWhatNoSourceEnumHolds(t *testing.T) {
 	t.Parallel()
-	ref := ir.Value{Kind: ir.ValueRefKind}
+	ref := ir.Value{Kind: ir.ValueReference}
 	deep := ir.Value{Kind: ir.ValueNull}
 	for range maxValueKeyDepth + 1 {
 		deep = ir.Value{Kind: ir.ValueList, List: []ir.Value{deep}}
@@ -126,7 +126,7 @@ func TestValueKey_RefusesWhatNoSourceEnumHolds(t *testing.T) {
 		"not a number":          {Kind: ir.ValueNaN},
 		"a kind ir lacks":       {Kind: ir.ValueKind("a kind ir does not declare")},
 		"a list holding one":    {Kind: ir.ValueList, List: []ir.Value{ref}},
-		"an object holding one": {Kind: ir.ValueObject, Object: []ir.Field{{Name: "r", Value: ref}}},
+		"an object holding one": {Kind: ir.ValueObject, Object: []ir.ObjectField{{Name: "r", Value: ref}}},
 		"past the depth bound":  deep,
 	} {
 		key, ok := valueKey(value, 0)

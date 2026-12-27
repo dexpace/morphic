@@ -119,7 +119,7 @@ func TestSteps_AStepWhoseNumeratorPassesTheBoundIsRefused(t *testing.T) {
 // TestSteps_AConflictingPatternLeavesTheLengthsJudged pins the pass's settle
 // over an intersection: two patterns no one value holds conflict, and the
 // lengths beside them are still judged, so a minimum of 5 under a maximum of 2
-// draws pass/bounds-admit-no-value with the patterns apart and alike.
+// draws pass/unsatisfiable-bounds with the patterns apart and alike.
 func TestSteps_AConflictingPatternLeavesTheLengthsJudged(t *testing.T) {
 	t.Parallel()
 	_, diags := parseVerified(t, componentsSpec(`    A: {type: string, pattern: '^a', maxLength: 2}
@@ -128,7 +128,7 @@ func TestSteps_AConflictingPatternLeavesTheLengthsJudged(t *testing.T) {
 `))
 
 	for _, name := range []string{"B", "C"} {
-		assert.Equal(t, 1, countCode(diags, "pass/bounds-admit-no-value", "/components/schemas/"+name), name)
+		assert.Equal(t, 1, countCode(diags, "pass/unsatisfiable-bounds", "/components/schemas/"+name), name)
 	}
 }
 
@@ -163,6 +163,6 @@ func TestSteps_ADefaultPastTheJudgmentsBoundIsAdoptedUnjudged(t *testing.T) {
 			continue
 		}
 		require.NotNil(t, field.Default, "%d digits: adopted", len(value))
-		assert.Equal(t, ir.BigVal(value), field.Default.Number)
+		assert.Equal(t, ir.DecimalLiteral(value), field.Default.Number)
 	}
 }

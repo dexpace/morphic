@@ -178,7 +178,7 @@ func TestNullBranch_ADiscriminatorLinesItsVariantsUpPastTheNull(t *testing.T) {
 }
 
 // TestNullBranch_KeepsWhatTheBranchWrites pins the null branch writing more than
-// its null: whole under `openapi:<combinator>/<index>` (no_ir_home), with an info
+// its null: whole under `openapi:<combinator>/<index>` (unimplemented), with an info
 // at the branch, where the position keeps what it cannot hold, its carrier for a
 // property, an alias for a component or an element, and the Union where the
 // branches leave one (docs/compilers/openapi.md#union-null-variant).
@@ -224,7 +224,7 @@ func TestNullBranch_KeepsWhatTheBranchWrites(t *testing.T) {
 	} {
 		entry, ok := testCase.p[testCase.key]
 		require.True(t, ok, "%s keeps %s, got %v", testCase.name, testCase.key, testCase.p)
-		assert.Equal(t, ir.ReasonNoIRHome, entry.Reason, testCase.name)
+		assert.Equal(t, ir.ReasonUnimplemented, entry.Reason, testCase.name)
 		assert.JSONEq(t, testCase.raw, string(entry.Value), testCase.name)
 		assert.Equal(t, jsontext.Pointer(testCase.at), entry.Provenance.Pointer, testCase.name)
 		assert.Equal(t, []ir.Diagnostic{{Severity: ir.SeverityInfo, Code: diag.DegradedConstruct}},

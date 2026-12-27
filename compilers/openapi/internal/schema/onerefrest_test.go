@@ -119,7 +119,7 @@ func TestUnionBeside_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 		assert.Nil(t, union.Constraints, "%s: neither B's bound nor the body's is the Union's", row.body)
 		if row.body != row.equivalent {
 			kept := union.Unmodeled["openapi:maxLength"]
-			assert.Equal(t, ir.ReasonNoIRHome, kept.Reason, "%s: the body's length is kept", row.body)
+			assert.Equal(t, ir.ReasonUnimplemented, kept.Reason, "%s: the body's length is kept", row.body)
 			assert.JSONEq(t, "9", string(kept.Value), row.body)
 		}
 		for i, variant := range union.Variants {
@@ -205,7 +205,7 @@ func TestUnionBeside_AHolderWritingMoreIsReadAsTheBody(t *testing.T) {
 	assert.Len(t, wrap.Variants, 2)
 	kept, isKept = wrap.Unmodeled["openapi:maxLength"]
 	require.True(t, isKept, "the entry's own allOf is read")
-	assert.Equal(t, ir.ReasonNoIRHome, kept.Reason, "a length binds no uuid's or date's value")
+	assert.Equal(t, ir.ReasonUnimplemented, kept.Reason, "a length binds no uuid's or date's value")
 }
 
 // TestUnionBeside_ABodyTypedApartIsNoRefBody holds a body whose type, written

@@ -202,7 +202,7 @@ func settleAcross(cycleModels []*ModelPropertyDeclarations, merger Merger, decla
 // Properties: it declares wire itself, directly composes an outside part
 // bringing wire, lists wire in Requires, or has a discriminator naming it.
 func memberNeedsSettled(member *ModelPropertyDeclarations, wire, sourceName string, brought map[ir.TypeID]bool) bool {
-	if _, declares := member.byWire[wire]; declares || brought[member.model.ID] || slices.Contains(member.model.Requires, wire) {
+	if _, declares := member.byWire[wire]; declares || brought[member.model.ID] || slices.Contains(member.model.RequiredProperties, wire) {
 		return true
 	}
 	discriminator := member.model.Discriminator
@@ -231,8 +231,8 @@ func (declarations *ModelPropertyDeclarations) adoptSettled(merger Merger, merge
 		merged.ID, merged.Provenance = merger.IDs.ComposedProperty(at), merger.Doc.At(at, assembled...)
 	}
 	merged.Provenance.Inferred = inferred
-	if i := slices.Index(declarations.model.Requires, wire); i >= 0 {
-		declarations.model.Requires = slices.Delete(declarations.model.Requires, i, i+1)
+	if i := slices.Index(declarations.model.RequiredProperties, wire); i >= 0 {
+		declarations.model.RequiredProperties = slices.Delete(declarations.model.RequiredProperties, i, i+1)
 		merged.Required = true
 	}
 	pos := slot.index

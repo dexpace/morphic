@@ -22,20 +22,20 @@ func TestValue_JSONRoundTrip(t *testing.T) {
 		"bool":   {Kind: ir.ValueBool, Bool: true},
 		"string": {Kind: ir.ValueString, String: "hello"},
 		"symbol": {Kind: ir.ValueSymbol, String: "ok"},
-		"number": {Kind: ir.ValueNumber, Number: ir.BigVal("3.14")},
+		"number": {Kind: ir.ValueNumber, Number: ir.DecimalLiteral("3.14")},
 		"bytes":  {Kind: ir.ValueBytes, Bytes: []byte{0x01, 0x02}},
 		"list": {Kind: ir.ValueList, List: []ir.Value{
-			{Kind: ir.ValueNumber, Number: ir.BigVal("1")},
-			{Kind: ir.ValueNumber, Number: ir.BigVal("2")},
+			{Kind: ir.ValueNumber, Number: ir.DecimalLiteral("1")},
+			{Kind: ir.ValueNumber, Number: ir.DecimalLiteral("2")},
 		}},
 		"empty list":   {Kind: ir.ValueList, List: []ir.Value{}},
-		"empty object": {Kind: ir.ValueObject, Object: []ir.Field{}},
+		"empty object": {Kind: ir.ValueObject, Object: []ir.ObjectField{}},
 		"empty bytes":  {Kind: ir.ValueBytes, Bytes: []byte{}},
-		"object": {Kind: ir.ValueObject, Object: []ir.Field{
+		"object": {Kind: ir.ValueObject, Object: []ir.ObjectField{
 			{Name: "b", Value: ir.Value{Kind: ir.ValueBool, Bool: false}},
 			{Name: "a", Value: ir.Value{Kind: ir.ValueString, String: "x"}},
 		}},
-		"ref": {Kind: ir.ValueRefKind, Ref: &ir.ValueRef{Type: ir.TypeID("type/x"), Member: "M"}},
+		"ref": {Kind: ir.ValueReference, Ref: &ir.ValueRef{Type: ir.TypeID("type/x"), Member: "M"}},
 		"ctor": {Kind: ir.ValueConstructor, Constructor: &ir.ConstructorValue{
 			Scalar: ir.TypeID("type/s"),
 			Name:   "fromISO",
@@ -72,7 +72,7 @@ func TestValue_EmptyPayloadHasOneSpelling(t *testing.T) {
 		want   string
 	}{
 		{"list", ir.Value{Kind: ir.ValueList, List: []ir.Value{}}, ir.Value{Kind: ir.ValueList}, `{"kind":"list"}`},
-		{"object", ir.Value{Kind: ir.ValueObject, Object: []ir.Field{}}, ir.Value{Kind: ir.ValueObject}, `{"kind":"object"}`},
+		{"object", ir.Value{Kind: ir.ValueObject, Object: []ir.ObjectField{}}, ir.Value{Kind: ir.ValueObject}, `{"kind":"object"}`},
 		{"bytes", ir.Value{Kind: ir.ValueBytes, Bytes: []byte{}}, ir.Value{Kind: ir.ValueBytes}, `{"kind":"bytes"}`},
 		{
 			"ctor args",

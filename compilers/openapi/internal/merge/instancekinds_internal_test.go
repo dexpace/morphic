@@ -45,7 +45,7 @@ func TestInstanceKinds_ReadEachKindOnce(t *testing.T) {
 // pattern's message a string's among them, and uniqueItems an array's.
 func TestBoundKinds_ReadsEachBoundByItsKeyword(t *testing.T) {
 	t.Parallel()
-	number := ir.BigVal("1")
+	number := ir.DecimalLiteral("1")
 	for _, tc := range []struct {
 		name        string
 		constraints *ir.Constraints

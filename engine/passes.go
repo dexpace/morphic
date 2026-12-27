@@ -10,11 +10,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 // ValidatePass names the validate pass, for a caller that does not import pass.
-const ValidatePass = pass.ValidateName
+const ValidatePass = passes.ValidateName
 
 // ErrUnknownPass reports a RunOptions.DisablePasses name that none of the
 // engine's passes carries. It is a Go error rather than a diagnostic because it
@@ -28,8 +28,8 @@ var ErrUnknownPass = errors.New("unknown pass")
 // checks what the run returns, and a pass acting on what another returns goes
 // after that one, so a second run changes nothing; architecture.md §2.2 gives
 // the reasons.
-func Passes() []pass.Pass {
-	return []pass.Pass{pass.ConstUnions{}, pass.Names{}, pass.Validator{}}
+func Passes() []passes.Pass {
+	return []passes.Pass{passes.ConstUnions{}, passes.NameCollisions{}, passes.Validator{}}
 }
 
 // namedPass is a pass with the name it answered to when the engine was built.
@@ -38,21 +38,21 @@ func Passes() []pass.Pass {
 // could panic outside New or differ from the one a caller disabled it by.
 type namedPass struct {
 	name string
-	pass pass.Pass
+	pass passes.Pass
 }
 
 // bindPasses names ps and refuses a list a run could not address by name: a nil
 // pass, one with no name or whose Name panics, and two sharing a name, which
 // turning one off would turn off together. Each is a Go error naming the
 // position, as a refused compiler is.
-func bindPasses(ps []pass.Pass) ([]namedPass, error) {
+func bindPasses(ps []passes.Pass) ([]namedPass, error) {
 	bound := make([]namedPass, 0, len(ps))
 	at := make(map[string]int, len(ps))
-	for i, passValue := range ps {
-		if isNilPass(passValue) {
+	for i, pass := range ps {
+		if isNilPass(pass) {
 			return nil, fmt.Errorf("engine: pass %d is nil", i)
 		}
-		name, err := nameOf(passValue)
+		name, err := nameOf(pass)
 		if err != nil {
 			return nil, fmt.Errorf("engine: pass %d: %w", i, err)
 		}
@@ -64,26 +64,25 @@ func bindPasses(ps []pass.Pass) ([]namedPass, error) {
 				first, i, name)
 		}
 		at[name] = i
-		bound = append(bound, namedPass{name: name, pass: passValue})
+		bound = append(bound, namedPass{name: name, pass: pass})
 	}
 	return bound, nil
 }
 
-// nameOf asks passValue for its name, behind a barrier.
-func nameOf(passValue pass.Pass) (string, error) {
+// nameOf asks pass for its name, behind a barrier.
+func nameOf(pass passes.Pass) (string, error) {
 	var name string
-	err := caught("Name", func() { name = passValue.Name() })
+	err := caught("Name", func() { name = pass.Name() })
 	return name, err
 }
 
-// isNilPass reports whether passValue is unsafe to call: an untyped nil
-// interface or a typed nil pointer, which a method with a value receiver
-// dereferences.
-func isNilPass(passValue pass.Pass) bool {
-	if passValue == nil {
+// isNilPass reports whether pass is unsafe to call: an untyped nil interface or
+// a typed nil pointer, which a method with a value receiver dereferences.
+func isNilPass(pass passes.Pass) bool {
+	if pass == nil {
 		return true
 	}
-	rv := reflect.ValueOf(passValue)
+	rv := reflect.ValueOf(pass)
 	return rv.Kind() == reflect.Pointer && rv.IsNil()
 }
 

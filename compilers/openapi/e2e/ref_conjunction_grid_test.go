@@ -409,7 +409,7 @@ func TestRefConjunction_AStructuralKeywordBesideARefIsComposedOverItsTarget(t *t
 			created := requireModelOf(t, beside, "Created")
 			require.NotNil(t, created.Base)
 			assert.Equal(t, componentID("User"), created.Base.Target)
-			assert.Equal(t, []string{"id"}, created.Requires)
+			assert.Equal(t, []string{"id"}, created.RequiredProperties)
 			assert.Empty(t, keptOn(created))
 
 			extended := requireModelOf(t, beside, "Extended")
@@ -423,7 +423,7 @@ func TestRefConjunction_AStructuralKeywordBesideARefIsComposedOverItsTarget(t *t
 			held := kindNode(t, beside, property.Type.Target)
 			model, ok := held.(*ir.Model)
 			require.True(t, ok, "the property names a model over the object, as the allOf spelling does")
-			assert.Equal(t, []string{"id"}, model.Requires)
+			assert.Equal(t, []string{"id"}, model.RequiredProperties)
 		})
 	}
 }

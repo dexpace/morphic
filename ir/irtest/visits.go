@@ -28,7 +28,7 @@ func AllocatingVisits(doc *ir.Document, visitors ...ir.Visitor) []string {
 			measured[i] = measuredVisitor{visitor: visitor, paths: &paths}
 		}
 	}
-	if ir.WalkValues(doc, ir.DocumentPath, measured...) {
+	if ir.WalkDocument(doc, ir.DocumentPath, measured...) {
 		paths = append(paths, ir.DocumentPath+cutSuffix)
 	}
 	return paths

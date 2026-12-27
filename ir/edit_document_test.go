@@ -40,7 +40,7 @@ var keyedFields = []string{"Services", "Types", "Servers", "Channels", "Messages
 // here until the edit reaches it.
 func TestEditor_KeyedFieldsAreEveryRegistry(t *testing.T) {
 	t.Parallel()
-	classes := ir.KeyedClasses()
+	classes := ir.RegistryIDTypes()
 	got := []string{"Services"}
 	for f := range reflect.TypeFor[ir.Document]().Fields() {
 		if f.Type.Kind() == reflect.Map && classes[f.Type.Key()] {
@@ -57,7 +57,7 @@ func TestEditor_KeyedFieldsAreEveryRegistry(t *testing.T) {
 func TestEditor_UpdateDocumentChangesItsOwnFields(t *testing.T) {
 	t.Parallel()
 	doc := filledDoc(t)
-	before := irtest.Encoded(t, doc)
+	before := irtest.MarshalJSON(t, doc)
 
 	editor := ir.NewEditor(doc)
 	editor.RemoveOperation("o/a1")
@@ -86,7 +86,7 @@ func TestEditor_UpdateDocumentChangesItsOwnFields(t *testing.T) {
 	assert.NotContains(t, out.Channels, ir.ChannelID("c/b"))
 	assert.Same(t, doc.Types["type/a"], out.Types["type/a"])
 	assert.Equal(t, doc.Diagnostics, out.Diagnostics)
-	assert.Equal(t, before, irtest.Encoded(t, doc), "the edited document changed")
+	assert.Equal(t, before, irtest.MarshalJSON(t, doc), "the edited document changed")
 
 	original := references(doc)
 	require.NotEmpty(t, handed)
@@ -135,7 +135,7 @@ func TestEditor_UpdateDocumentRefusesSettingAKeyedPart(t *testing.T) {
 
 			assert.Equal(t, []string{"internal: edit: update rejected: the change of the document set its " + field +
 				", whose nodes the edit changes by their own IDs"}, refusals(t, diags))
-			assert.Equal(t, irtest.Encoded(t, doc), irtest.Encoded(t, out))
+			assert.Equal(t, irtest.MarshalJSON(t, doc), irtest.MarshalJSON(t, out))
 		})
 	}
 }
@@ -150,5 +150,5 @@ func TestEditor_UpdateDocumentRefusesNoChange(t *testing.T) {
 	out, diags := editor.Finish()
 
 	assert.Equal(t, []string{"internal: edit: update rejected: no change for the document"}, refusals(t, diags))
-	assert.Equal(t, irtest.Encoded(t, doc), irtest.Encoded(t, out))
+	assert.Equal(t, irtest.MarshalJSON(t, doc), irtest.MarshalJSON(t, out))
 }

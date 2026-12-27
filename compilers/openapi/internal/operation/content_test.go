@@ -727,7 +727,7 @@ func TestContent_MediaTypeDescriptionReachesItsDocs(t *testing.T) {
 			assert.Empty(t, body.Unmodeled)
 			assert.Equal(t, ir.Docs{Description: "Merged."}, operation.Responses[0].Payload.Contents[1].Docs)
 			require.Len(t, operation.Params, 1)
-			assert.Equal(t, ir.ReasonNoIRHome,
+			assert.Equal(t, ir.ReasonUnimplemented,
 				operation.Params[0].Unmodeled["openapi:content/application~1json/description"].Reason)
 			assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, at), "a body's has a home")
 			openapitest.AssertInfoDiagAt(t, diags, paramAt)

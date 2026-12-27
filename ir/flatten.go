@@ -5,14 +5,14 @@ package ir
 
 import "github.com/dexpace/morphic/stronglyconnected"
 
-// Flattening is the shape of a model across its composition, as
+// FlattenedModel is the shape of a model across its composition, as
 // [FlattenedProperties] computes it (docs/ir/models.md#the-flattening), and
 // [NarrowedShapes] for each shape over a union: its properties, and which of
 // them are required, redacted or deprecated, while each model's catch-all stays
 // its own. It points into the registry it was computed from and copies no
 // property, so it describes that registry as it was; a caller that changes the
 // registry flattens again.
-type Flattening struct {
+type FlattenedModel struct {
 	// Properties are the members, one per wire name, each at the place the walk
 	// first reads its wire name.
 	Properties []FlatProperty
@@ -28,7 +28,7 @@ type Flattening struct {
 	Unflattened []TypeID
 }
 
-// FlatProperty is one member of a [Flattening]: the declaration it takes, the
+// FlatProperty is one member of a [FlattenedModel]: the declaration it takes, the
 // other declarations of its wire name, whether an instance must carry it,
 // whether its value is redacted, and whether it is deprecated.
 type FlatProperty struct {
@@ -71,44 +71,44 @@ type PropertyDecl struct {
 // member per wire name, a later declaration overriding an earlier one in its
 // place. A root naming no model has an empty shape; a cyclic composition is
 // read to its fixpoint. It writes nothing to types.
-func FlattenedProperties(types TypeRegistry, root TypeID) Flattening {
+func FlattenedProperties(types TypeRegistry, root TypeID) FlattenedModel {
 	walk := flattener{
 		types:       types,
-		sensitivity: SensitivityReader{types: types},
+		sensitivity: SensitivityLookup{types: types},
 	}
 	return walk.flatten(root)
 }
 
-// FlatteningReader flattens models across one registry
+// FlattenedView flattens models across one registry
 // (docs/ir/models.md#the-flattening), sharing the alias scalar and sensitivity
-// reads across [FlatteningReader.Flatten] calls so a chain many models name is
-// walked once per reader. Like a [Flattening], it describes the registry as it
-// was when it read it. A FlatteningReader is not safe for concurrent use.
-type FlatteningReader struct {
+// reads across [FlattenedView.Flatten] calls so a chain many models name is
+// walked once per reader. Like a [FlattenedModel], it describes the registry as it
+// was when it read it. A FlattenedView is not safe for concurrent use.
+type FlattenedView struct {
 	types TypeRegistry
 	// aliases is the index the reader builds on first alias scalar use,
 	// counting in aliasReads the alias scalars it reads.
 	aliases     *AliasChainIndex
 	aliasReads  *int
-	sensitivity SensitivityReader
+	sensitivity SensitivityLookup
 	// steps counts what every Flatten call has read: each composition entry
 	// and model end, alias scalar, property, Requires name, and type a
 	// redaction is read off.
 	steps int
 }
 
-// NewFlatteningReader returns a FlatteningReader over types that has read
+// NewFlattenedView returns a FlattenedView over types that has read
 // nothing.
-func NewFlatteningReader(types TypeRegistry) *FlatteningReader {
-	return &FlatteningReader{
+func NewFlattenedView(types TypeRegistry) *FlattenedView {
+	return &FlattenedView{
 		types:       types,
-		sensitivity: SensitivityReader{types: types},
+		sensitivity: SensitivityLookup{types: types},
 	}
 }
 
-// Flatten returns the same [Flattening] as [FlattenedProperties](types, root),
+// Flatten returns the same [FlattenedModel] as [FlattenedProperties](types, root),
 // reusing the alias scalar and sensitivity reads earlier calls recorded.
-func (r *FlatteningReader) Flatten(root TypeID) Flattening {
+func (r *FlattenedView) Flatten(root TypeID) FlattenedModel {
 	walk := flattener{
 		types:       r.types,
 		aliases:     r.aliases,
@@ -145,7 +145,7 @@ type flattener struct {
 	// unflattened are the entry targets naming no model, in walk order.
 	unflattened []TypeID
 	// sensitivity caches sensitivity reads across one walk or one reader.
-	sensitivity SensitivityReader
+	sensitivity SensitivityLookup
 	// steps counts what the walk reads: each entry and model end, alias
 	// scalar, property and Requires name, and each type a redaction is read
 	// off.
@@ -153,7 +153,7 @@ type flattener struct {
 	// narrow is what a [NarrowedShapes] walk reads beside the flattening, nil
 	// in a [FlattenedProperties] walk.
 	narrow *narrowState
-	// query is the one member a [MemberReader] walk reads in place of every
+	// query is the one member a [PropertyLookup] walk reads in place of every
 	// member, nil in any other walk.
 	query *memberQuery
 }
@@ -170,9 +170,9 @@ type frame struct {
 }
 
 // flatten is [FlattenedProperties] over f's registry.
-func (f *flattener) flatten(root TypeID) Flattening {
+func (f *flattener) flatten(root TypeID) FlattenedModel {
 	if !f.read(root) {
-		return Flattening{}
+		return FlattenedModel{}
 	}
 	return f.result()
 }
@@ -326,7 +326,7 @@ func registryAliasIndex(types TypeRegistry) (*AliasChainIndex, *int) {
 
 // emit reads the model id names: each of its own properties, in source order,
 // as a declaration of its wire name, and each name its Requires lists. A
-// [MemberReader] walk reads the declaration of its one wire name alone.
+// [PropertyLookup] walk reads the declaration of its one wire name alone.
 func (f *flattener) emit(id TypeID, model *Model) {
 	if f.query != nil {
 		f.steps++
@@ -345,7 +345,7 @@ func (f *flattener) emit(id TypeID, model *Model) {
 		}
 		f.members[at].reads = append(f.members[at].reads, propertyDecl)
 	}
-	for _, name := range model.Requires {
+	for _, name := range model.RequiredProperties {
 		f.steps++
 		if f.required[name] {
 			continue
@@ -360,8 +360,8 @@ func (f *flattener) emit(id TypeID, model *Model) {
 
 // result assembles the walk's members, the Requires names no member declares,
 // and the entries naming no model.
-func (f *flattener) result() Flattening {
-	out := Flattening{Unflattened: f.unflattened}
+func (f *flattener) result() FlattenedModel {
+	out := FlattenedModel{Unflattened: f.unflattened}
 	if len(f.members) > 0 {
 		out.Properties = make([]FlatProperty, len(f.members))
 	}
@@ -404,7 +404,7 @@ func (f *flattener) flat(mb member) FlatProperty {
 
 // taken returns the declaration a member takes of reads, its wire name's
 // declarations in the order the walk reads them, which holds one at least: the
-// last. It is the one rule [FlattenedProperties] and [MemberReader] take a
+// last. It is the one rule [FlattenedProperties] and [PropertyLookup] take a
 // declaration by, so a change to it changes both.
 func taken(reads []PropertyDecl) PropertyDecl {
 	return reads[len(reads)-1]

@@ -73,7 +73,7 @@ components:
 	require.Contains(t, doc.Unmodeled, "openapi:components/responses/R")
 	require.Contains(t, doc.Unmodeled, "openapi:components/headers/H",
 		"the target of an unlowered entry's own reference is kept too")
-	assert.Equal(t, ir.ReasonNoIRHome, doc.Unmodeled["openapi:components/headers/H"].Reason)
+	assert.Equal(t, ir.ReasonUnimplemented, doc.Unmodeled["openapi:components/headers/H"].Reason)
 }
 
 // TestUnreferencedComponents_LoweredEntryCarriesItsOwnReferences is the same
@@ -323,7 +323,7 @@ func TestComponentMediaTypes_AnUnreferencedEntryIsKept(t *testing.T) {
 			doc, diags := parseFull(t, "openapi: "+tc.version+"\ninfo: {title: T, version: \"1\"}\n"+tc.body)
 			kept, ok := doc.Unmodeled["openapi:components/mediaTypes/Event"]
 			require.True(t, ok, "an entry nothing reaches is kept")
-			assert.Equal(t, ir.ReasonNoIRHome, kept.Reason)
+			assert.Equal(t, ir.ReasonUnimplemented, kept.Reason)
 			assert.Equal(t, "/components/mediaTypes/Event", string(kept.Provenance.Pointer))
 			assert.NotContains(t, doc.Unmodeled, "openapi:components/mediaTypes/Used")
 			assert.NotContains(t, doc.Unmodeled, "openapi:components/mediaTypes")

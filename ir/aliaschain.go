@@ -108,10 +108,10 @@ func (index *AliasChainIndex) Ancestor(id TypeID, distance int) (TypeID, bool) {
 	return index.entries[index.ancestor(at, distance)].id, true
 }
 
-// AdmitsNullAlone reports whether ref admits null and nothing else: ref is
+// IsNullOnly reports whether ref admits null and nothing else: ref is
 // nullable and its target, read through alias scalars, resolves cleanly to a
-// closed empty [Enum] ([IsEmptyEnum]). A nil index or lookup returns false.
-func (index *AliasChainIndex) AdmitsNullAlone(ref TypeRef) bool {
+// closed empty [Enum] (isEmptyEnum). A nil index or lookup returns false.
+func (index *AliasChainIndex) IsNullOnly(ref TypeRef) bool {
 	if !ref.Nullable || index == nil {
 		return false
 	}
@@ -120,7 +120,7 @@ func (index *AliasChainIndex) AdmitsNullAlone(ref TypeRef) bool {
 		if entry.scalar != nil {
 			entry = &index.entries[entry.end]
 		}
-		return IsEmptyEnum(entry.typeDef)
+		return isEmptyEnum(entry.typeDef)
 	}
 	typeDef, held := index.lookupNode(ref.Target)
 	if !held {
@@ -128,10 +128,10 @@ func (index *AliasChainIndex) AdmitsNullAlone(ref TypeRef) bool {
 	}
 	scalar, isScalar := typeDef.(*Scalar)
 	if !isScalar || scalar.Base == nil {
-		return IsEmptyEnum(typeDef)
+		return isEmptyEnum(typeDef)
 	}
 	entry := &index.entries[index.settledAlias(ref.Target, scalar)]
-	return IsEmptyEnum(index.entries[entry.end].typeDef)
+	return isEmptyEnum(index.entries[entry.end].typeDef)
 }
 
 // ancestor returns the entry distance hops up the chain of the acyclic entry

@@ -76,7 +76,7 @@ func TestOperationPathChecks_SeeOnlyThePathToTheField(t *testing.T) {
 			t.Parallel()
 			shown := func(doc *ir.Document) int {
 				visitor, count := check(doc), 0
-				ir.WalkValues(doc, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+				ir.WalkDocument(doc, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 					count++
 					return visitor.visit(value, at)
 				}))

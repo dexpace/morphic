@@ -26,21 +26,21 @@ import (
 // "args". It is a decision per field, so a field cannot join a kind without
 // someone saying what it is to the type graph.
 var partRoles = map[string]string{
-	"Model.Properties/Property.Type":                                                   "held",
-	"Model.Properties/Property.Encoding/Encoding.Schema":                               "held",
-	"Model.Properties/Property.Args/Parameter.Type":                                    "args",
-	"Model.Properties/Property.Args/Parameter.Encoding/Encoding.Schema":                "args",
-	"Model.AdditionalProperties/AdditionalProperties.Value":                            "held",
-	"Model.AdditionalProperties/AdditionalProperties.Key":                              "held",
-	"Model.AdditionalProperties/AdditionalProperties.Patterns/PatternProperties.Value": "held",
+	"Model.Properties/Property.Type":                                                 "held",
+	"Model.Properties/Property.Encoding/Encoding.Schema":                             "held",
+	"Model.Properties/Property.Args/Parameter.Type":                                  "args",
+	"Model.Properties/Property.Args/Parameter.Encoding/Encoding.Schema":              "args",
+	"Model.AdditionalProperties/AdditionalProperties.Value":                          "held",
+	"Model.AdditionalProperties/AdditionalProperties.Key":                            "held",
+	"Model.AdditionalProperties/AdditionalProperties.Patterns/PatternProperty.Value": "held",
 	"Model.Base":                      "composed",
 	"Model.Implements":                "composed",
 	"Model.Mixins":                    "composed",
 	"Union.Variants/Variant.Type":     "held",
 	"List.ElementType":                "held",
 	"List.Encoding/Encoding.Schema":   "held",
-	"MapT.Key":                        "held",
-	"MapT.Value":                      "held",
+	"Map.Key":                         "held",
+	"Map.Value":                       "held",
 	"Tuple.ElementTypes":              "held",
 	"Tuple.Rest":                      "held",
 	"Scalar.Base":                     "alias",
@@ -167,7 +167,7 @@ func TestIndex_SelfContainmentIsRecursive(t *testing.T) {
 			t.Parallel()
 			facts := irfacts.New(irtest.DocOf(edge.build("x")))
 			assert.True(t, facts.Recursive("x"), "a type holding or including itself by this edge is recursive")
-			assert.Equal(t, []ir.TypeID{"x"}, facts.Component("x"))
+			assert.Equal(t, []ir.TypeID{"x"}, facts.TypeSCC("x"))
 		})
 	}
 }
@@ -175,7 +175,7 @@ func TestIndex_SelfContainmentIsRecursive(t *testing.T) {
 func TestIndex_ReferencesThatAreNoPartAreNotRecursive(t *testing.T) {
 	t.Parallel()
 	self := ir.TypeRef{Target: "x"}
-	selfReference := &ir.Value{Kind: ir.ValueRefKind, Ref: &ir.ValueRef{Type: "x"}}
+	selfReference := &ir.Value{Kind: ir.ValueReference, Ref: &ir.ValueRef{Type: "x"}}
 	for name, typeDef := range map[string]ir.TypeDef{
 		"model discriminator mapping": irtest.ModelOf("x", func(model *ir.Model) {
 			model.Discriminator = &ir.Discriminator{Mapping: map[string]ir.TypeID{"a": "x"}, Default: "x"}
@@ -197,7 +197,7 @@ func TestIndex_ReferencesThatAreNoPartAreNotRecursive(t *testing.T) {
 			t.Parallel()
 			facts := irfacts.New(irtest.DocOf(typeDef))
 			assert.False(t, facts.Recursive("x"), "the reference names a type without making a value hold one")
-			assert.Equal(t, []ir.TypeID{"x"}, facts.Component("x"))
+			assert.Equal(t, []ir.TypeID{"x"}, facts.TypeSCC("x"))
 		})
 	}
 }
@@ -230,8 +230,8 @@ func TestIndex_RecursionThroughAPolymorphicReference(t *testing.T) {
 			assert.True(t, facts.Recursive("branch"), "a branch may hold another branch, through its base")
 			assert.False(t, facts.Recursive("node"), "the base's own shape holds nothing")
 			assert.False(t, facts.Recursive("leaf"))
-			assert.Contains(t, facts.Component("branch"), ir.TypeID("branch"))
-			assert.NotContains(t, facts.Component("branch"), ir.TypeID("node"), "components group shapes, and the base's is on no cycle")
+			assert.Contains(t, facts.TypeSCC("branch"), ir.TypeID("branch"))
+			assert.NotContains(t, facts.TypeSCC("branch"), ir.TypeID("node"), "components group shapes, and the base's is on no cycle")
 		})
 	}
 
@@ -253,7 +253,7 @@ func TestIndex_ABaseAndItsSubtypesAreNotRecursive(t *testing.T) {
 	facts := irfacts.New(doc)
 	for id := range doc.Types {
 		assert.False(t, facts.Recursive(id), "%s includes its base's members and routes to its subtypes; neither holds a value", id)
-		assert.Equal(t, []ir.TypeID{id}, facts.Component(id), id)
+		assert.Equal(t, []ir.TypeID{id}, facts.TypeSCC(id), id)
 	}
 }
 
@@ -268,10 +268,10 @@ func TestIndex_MutualContainmentIsOneComponent(t *testing.T) {
 	facts := irfacts.New(doc)
 	for _, id := range []ir.TypeID{"a", "b", "items"} {
 		assert.True(t, facts.Recursive(id), id)
-		assert.Equal(t, []ir.TypeID{"a", "b", "items"}, facts.Component(id), id)
+		assert.Equal(t, []ir.TypeID{"a", "b", "items"}, facts.TypeSCC(id), id)
 	}
 	assert.False(t, facts.Recursive("leaf"))
-	assert.Equal(t, []ir.TypeID{"leaf"}, facts.Component("leaf"))
+	assert.Equal(t, []ir.TypeID{"leaf"}, facts.TypeSCC("leaf"))
 }
 
 func TestIndex_AnAcyclicDiamondIsNotRecursive(t *testing.T) {
@@ -280,7 +280,7 @@ func TestIndex_AnAcyclicDiamondIsNotRecursive(t *testing.T) {
 	facts := irfacts.New(doc)
 	for _, id := range []ir.TypeID{"top", "left", "right", "bottom"} {
 		assert.False(t, facts.Recursive(id), id)
-		assert.Equal(t, []ir.TypeID{id}, facts.Component(id), id)
+		assert.Equal(t, []ir.TypeID{id}, facts.TypeSCC(id), id)
 	}
 }
 
@@ -288,10 +288,10 @@ func TestIndex_ADanglingReferenceIsIgnored(t *testing.T) {
 	t.Parallel()
 	facts := irfacts.New(irtest.DocOf(useHolder("a", "ghost")))
 	assert.False(t, facts.Recursive("a"))
-	assert.Equal(t, []ir.TypeID{"a"}, facts.Component("a"))
+	assert.Equal(t, []ir.TypeID{"a"}, facts.TypeSCC("a"))
 	assert.False(t, facts.Recursive("ghost"), "the document declares no such type")
-	assert.Nil(t, facts.Component("ghost"))
-	assert.Nil(t, facts.Component(""))
+	assert.Nil(t, facts.TypeSCC("ghost"))
+	assert.Nil(t, facts.TypeSCC(""))
 }
 
 func TestIndex_ATypedNilEntryIsATypeHoldingNothing(t *testing.T) {
@@ -300,7 +300,7 @@ func TestIndex_ATypedNilEntryIsATypeHoldingNothing(t *testing.T) {
 	doc.Types["nilm"] = (*ir.Model)(nil)
 	facts := irfacts.New(doc)
 	assert.False(t, facts.Recursive("nilm"))
-	assert.Equal(t, []ir.TypeID{"nilm"}, facts.Component("nilm"))
+	assert.Equal(t, []ir.TypeID{"nilm"}, facts.TypeSCC("nilm"))
 }
 
 func TestIndex_ComponentIsSortedAndTheCallersOwn(t *testing.T) {
@@ -310,10 +310,10 @@ func TestIndex_ComponentIsSortedAndTheCallersOwn(t *testing.T) {
 	doc := irtest.DocOf(useHolder("a", "c"), useHolder("c", "b"), useHolder("b", "a"))
 	facts := irfacts.New(doc)
 
-	got := facts.Component("b")
+	got := facts.TypeSCC("b")
 	require.Equal(t, []ir.TypeID{"a", "b", "c"}, got)
 	got[0] = "clobbered"
-	assert.Equal(t, []ir.TypeID{"a", "b", "c"}, facts.Component("a"), "the index keeps its own copy")
+	assert.Equal(t, []ir.TypeID{"a", "b", "c"}, facts.TypeSCC("a"), "the index keeps its own copy")
 }
 
 // factsLongContainment builds n models, t000000 first, each holding the next
@@ -339,14 +339,14 @@ func TestIndex_AVeryLongChainNeedsNoRecursion(t *testing.T) {
 
 	chain := irfacts.New(doc)
 	assert.False(t, chain.Recursive(factsLongID(0)))
-	assert.Equal(t, []ir.TypeID{factsLongID(n / 2)}, chain.Component(factsLongID(n/2)))
+	assert.Equal(t, []ir.TypeID{factsLongID(n / 2)}, chain.TypeSCC(factsLongID(n/2)))
 
 	// Closing the chain on itself makes every model one component.
 	last := doc.Types[factsLongID(n-1)].(*ir.Model)
 	last.Properties = []ir.Property{useProperty(factsLongID(0))}
 	ring := irfacts.New(doc)
 	assert.True(t, ring.Recursive(factsLongID(n-1)))
-	members := ring.Component(factsLongID(n / 2))
+	members := ring.TypeSCC(factsLongID(n / 2))
 	require.Len(t, members, n)
 	assert.True(t, slices.IsSorted(members))
 	assert.Equal(t, factsLongID(0), members[0])
@@ -452,7 +452,7 @@ func TestIndex_ComponentsAgreeWithReachability(t *testing.T) {
 				}
 			}
 			slices.Sort(want)
-			require.Equal(t, want, facts.Component(a), "seed %d: Component(%q)", seed, a)
+			require.Equal(t, want, facts.TypeSCC(a), "seed %d: Component(%q)", seed, a)
 			require.Equal(t, reach[a][a], facts.Recursive(a), "seed %d: Recursive(%q)", seed, a)
 			if reach[a][a] {
 				cyclic++
@@ -471,8 +471,8 @@ func TestIndex_ComponentsDoNotDependOnMapOrder(t *testing.T) {
 	doc, ids, _, _ := componentsRandom(rand.New(rand.NewPCG(5, 6)))
 	first, second := irfacts.New(doc), irfacts.New(doc)
 	for _, id := range ids {
-		assert.Empty(t, cmp.Diff(first.Component(id), second.Component(id)), id)
+		assert.Empty(t, cmp.Diff(first.TypeSCC(id), second.TypeSCC(id)), id)
 		assert.Equal(t, first.Recursive(id), second.Recursive(id), id)
-		assert.True(t, slices.IsSorted(first.Component(id)), id)
+		assert.True(t, slices.IsSorted(first.TypeSCC(id)), id)
 	}
 }

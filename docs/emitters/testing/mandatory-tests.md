@@ -14,7 +14,7 @@ throughout these documents.
    declarations, or a diagnosed collapse.
 4. **T-4 · Wire fidelity** — serialized output uses wire names/IDs, never rendered identifiers;
    positional models serialize by index; `WireID==0` ≠ absent.
-5. **T-5 · No-float64** — numeric defaults/constraints/enum values round-trip through `BigVal` with
+5. **T-5 · No-float64** — numeric defaults/constraints/enum values round-trip through `DecimalLiteral` with
    no float parsing, including any constraint-merge path.
 6. **T-6 · Determinism / golden IR→artifact** — identical inputs, the prior manifest among them ⇒
    identical bytes; a scoped run equals the corresponding slice of a full run.
@@ -85,7 +85,7 @@ throughout these documents.
     same annotations beside it, at a property, a parameter, a header, a union variant, a list
     element, a map value and a content, generate byte-identical artifacts
     ([decorators](../refine/decorators.md)), a variant's name included. Which nodes are decorators
-    is `ir.Decorated`'s, whose own test enumerates the fields of `Model`, `Scalar` and `TypeCommon`
+    is `ir.UnwrapDecorator`'s, whose own test enumerates the fields of `Model`, `Scalar` and `TypeCommon`
     by reflection and fails on one [annotations](../../ir/annotations.md#decorators) has not
     classified.
 17. **T-17 · Type table** — each target's built-in table has, at every options version, a row for
@@ -305,7 +305,7 @@ throughout these documents.
     severity the IR does not declare, a provenance or a `Related` entry at a source past the table,
     or at source 0 of a document holding none, and a message that is not UTF-8; `no-artifacts`
     beside an artifact, and with no artifact at info beside an error, at error, or at a severity of
-    a thousand bytes, which `irverify.VerifyFindings` names, since what is said is judged only of
+    a thousand bytes, which `irverify.VerifyDiagnostics` names, since what is said is judged only of
     severities it admitted; and no artifact with nothing said, or with only a warning another
     namespace codes
     `no-artifacts`, `emitters/naming/no-artifacts`. `TestGenerate_AdmitsWhatTheFindingsAllow` admits
@@ -383,7 +383,7 @@ throughout these documents.
     merge-patch body and read in a response, is inclusive in its patch shape and a closed sum where
     it is read, and adding the `PATCH` operation changes no other declaration; sent as that body's
     list, its elements keep the member and it stays closed. A required member no shape holds
-    (`Visibility.InvisibleInEveryLifecycle`) is required of no value, and of two tuple variants, one
+    (`Visibility.None`) is required of no value, and of two tuple variants, one
     with two required positions and one with one and no `Rest`, each admits only its own length. A
     `null` that two nullable variants admit, one of them a nullable reference to an enum with no
     member, or a variant that is such a union does, is held by the reference, as a nullable one's
@@ -491,9 +491,9 @@ throughout these documents.
     one decoding where absent and left out unset, one declaring a `FallbackMember` reads an unlisted
     value as that member, and an open `Flags` enum keeps a bit no member names in its flags form; an
     enum declared open is `Open` wherever it is used, with no `Inferred` mark. On a non-flags enum
-    carrying `Enum.Constraints`, members returning `ir.AdmitsNo` under
-    `ir.ValueAdmissionReader.ConstraintsAdmit` are dropped from generated constants while members
-    returning `ir.AdmitsUnknown` are kept; a closed non-flags enum whose every listed member is
+    carrying `Enum.Constraints`, members returning `ir.MatchInvalid` under
+    `ir.ValueChecker.ConstraintsAdmit` are dropped from generated constants while members
+    returning `ir.MatchUnknown` are kept; a closed non-flags enum whose every listed member is
     refused keeps `TypePlan.Open` false under `OpenEnums` and lowers as an enum with no members; an
     open one with every listed member refused stays open and holds unlisted values to `Constraints`;
     where `Enum.FallbackMember` names a refused member, `plan` treats the enum as having no
@@ -1729,7 +1729,7 @@ throughout these documents.
     refuses as a breach each thing [the checked calls](../contract/emitter.md#the-checked-calls)
     list, a `Canonical` holding whitespace, members out of order or a name twice among them, and a
     finding breaking two duties for either, but one at a severity of a thousand bytes for the rule
-    `irverify.VerifyFindings` names, since the upgrade report's check reads only severities it
+    `irverify.VerifyDiagnostics` names, since the upgrade report's check reads only severities it
     admitted, and admits an info coded `emitters/go/no-artifacts-x`, since the code saying nothing
     was written is matched whole. As the caller's mistake it refuses a nil registry, an unknown key
     and a configuration that is not one valid JSON object, a name twice or invalid UTF-8 among them,

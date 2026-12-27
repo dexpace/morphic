@@ -24,7 +24,7 @@ func TestContent_PositionalPrefixEncodingIsPreserved(t *testing.T) {
 	assert.Nil(t, content.ItemEncoding, "positional prefixes rule out an every-item encoding")
 	prefix, ok := content.Unmodeled["openapi:prefixEncoding"]
 	require.True(t, ok, "prefixEncoding kept verbatim; got %v", content.Unmodeled)
-	assert.Equal(t, ir.ReasonNoIRHome, prefix.Reason)
+	assert.Equal(t, ir.ReasonUnimplemented, prefix.Reason)
 	assert.JSONEq(t, `[{"contentType": "application/json"}, {"contentType": "application/xml"}]`,
 		string(prefix.Value))
 	item, ok := content.Unmodeled["openapi:itemEncoding"]
@@ -172,7 +172,7 @@ func TestContent_AnItemEncodingOutsideMultipartIsKeptWhole(t *testing.T) {
 	assert.Nil(t, content.ItemEncoding)
 	item, ok := content.Unmodeled["openapi:itemEncoding"]
 	require.True(t, ok, "itemEncoding kept verbatim; got %v", content.Unmodeled)
-	assert.Equal(t, ir.ReasonNoIRHome, item.Reason)
+	assert.Equal(t, ir.ReasonUnimplemented, item.Reason)
 	assert.JSONEq(t, `{"contentType": "text/plain", "headers": {"X-A": {"schema": {"type": "string", "enum": ["a"]}}}}`,
 		string(item.Value))
 	assert.Len(t, content.Unmodeled, 1, "and nothing of it is kept apart")

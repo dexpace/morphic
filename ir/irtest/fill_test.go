@@ -20,7 +20,7 @@ func TestFill_GivesEveryTypeIDOneOfItsOwn(t *testing.T) {
 	irtest.Fill(t, doc)
 
 	seen := map[string]string{}
-	ir.WalkValues(doc, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(doc, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 		path := at.String()
 		if value.Kind() == reflect.String && value.Type() == reflect.TypeFor[ir.TypeID]() {
 			require.NotEmpty(t, value.String(), "%s was left empty", path)

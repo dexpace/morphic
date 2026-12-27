@@ -168,7 +168,7 @@
         "canonical": "ingest"
       },
       "urlTemplate": "https://ingest.example.com",
-      "description": {},
+      "docs": {},
       "unmodeled": {
         "openapi:x-fern-server-name": {
           "reason": "vendor_extension",
@@ -192,7 +192,7 @@
         "canonical": "stream"
       },
       "urlTemplate": "https://{stream_id}.stream.example.com",
-      "description": {},
+      "docs": {},
       "variables": [
         {
           "name": "stream_id",
@@ -223,7 +223,7 @@
         "canonical": "production"
       },
       "urlTemplate": "https://api.example.com/v1",
-      "description": {},
+      "docs": {},
       "unmodeled": {
         "openapi:x-fern-server-name": {
           "reason": "vendor_extension",
@@ -246,7 +246,7 @@
         "hint": "https_staging_example_com_v_1"
       },
       "urlTemplate": "https://staging.example.com/v1",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0,
         "pointer": "/servers/1"

@@ -131,13 +131,13 @@ func TestKeywordScope_ABoundBesideANumberAsTextIsTheTextVariants(t *testing.T) {
 // that intersect in no one value, two patterns, as the fold holds conjuncts
 // that part: the variant keeps neither, and each entry is kept whole where the
 // position keeps it, with the info that the conjuncts disagree, under
-// no_ir_home, as a node carrying a number as text holds none of its bounds.
+// unimplemented, as a node carrying a number as text holds none of its bounds.
 func TestKeywordScope_TwoBoundsBesideANumberAsTextNoValueHoldsPart(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileUnrefused(t, admissionSpec("3.1.0", "",
 		"P: {allOf: [{type: [string, boolean], format: int64}, {pattern: a}, {pattern: b}]}"))
 	union := kindNode(t, doc, componentID("P"))
-	assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:allOf/1": ir.ReasonNoIRHome, "openapi:allOf/2": ir.ReasonNoIRHome}, keptOn(union))
+	assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:allOf/1": ir.ReasonUnimplemented, "openapi:allOf/2": ir.ReasonUnimplemented}, keptOn(union))
 	for _, td := range doc.Types {
 		if scalar, ok := td.(*ir.Scalar); ok && strings.HasPrefix(string(scalar.ID), "type/anonymous/components/schemas/P/") {
 			assert.Empty(t, scalar.Unmodeled, "%s keeps no pattern", scalar.ID)

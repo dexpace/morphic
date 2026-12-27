@@ -1182,7 +1182,7 @@ func assertKeywordsKept(t *testing.T, unmodeled ir.Unmodeled, key, wantJSON stri
 	entry, ok := unmodeled[key]
 	require.True(t, ok, "%s must be kept verbatim under Unmodeled", key)
 	assert.JSONEq(t, wantJSON, string(entry.Value))
-	assert.Equal(t, ir.ReasonNoIRHome, entry.Reason)
+	assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 }
 
 // assertDeclarationKeywordsKept checks the two annotations that bind a use of

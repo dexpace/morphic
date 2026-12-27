@@ -344,7 +344,7 @@ func assertSequentialMedia(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	for _, key := range []string{"openapi:prefixEncoding", "openapi:itemEncoding"} {
 		entry, ok := pc.Unmodeled[key]
 		require.True(t, ok, "%s kept verbatim; got %v", key, pc.Unmodeled)
-		assert.Equal(t, ir.ReasonNoIRHome, entry.Reason)
+		assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 	}
 }
 
@@ -388,7 +388,7 @@ func assertNestedEncoding32(t *testing.T, doc *ir.Document, diags []ir.Diagnosti
 	for _, keyword := range []string{"encoding", "prefixEncoding"} {
 		entry, ok := content.Unmodeled["openapi:encoding/note/"+keyword]
 		require.True(t, ok, "%s is kept verbatim; got %v", keyword, slices.Sorted(maps.Keys(content.Unmodeled)))
-		assert.Equal(t, ir.ReasonNoIRHome, entry.Reason)
+		assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 	}
 	assert.False(t, openapitest.HasDiag(diags, diag.UnknownObjectKey),
 		"3.2 defines these keys, so the census must leave them alone")
@@ -432,7 +432,7 @@ func assertUnkeyedEncoding(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 		assert.Equal(t, []string{"openapi:encoding/" + tc.key}, slices.Sorted(maps.Keys(content.Unmodeled)),
 			"%s: one record and nothing for what the entry declares", tc.operation)
 		entry := content.Unmodeled["openapi:encoding/"+tc.key]
-		wantReason := ir.ReasonNoIRHome
+		wantReason := ir.ReasonUnimplemented
 		if tc.names {
 			wantReason = ir.ReasonOutOfScope // the entry names no property, so it has no effect
 		}

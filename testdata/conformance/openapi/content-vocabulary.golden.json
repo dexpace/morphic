@@ -88,7 +88,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -152,7 +152,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -181,7 +181,7 @@
       "sensitive": false,
       "unmodeled": {
         "openapi:contentEncoding": {
-          "reason": "no_ir_home",
+          "reason": "unimplemented",
           "value": "base64",
           "provenance": {
             "source": 0,
@@ -189,7 +189,7 @@
           }
         },
         "openapi:contentMediaType": {
-          "reason": "no_ir_home",
+          "reason": "unimplemented",
           "value": "application/json",
           "provenance": {
             "source": 0,
@@ -197,7 +197,7 @@
           }
         },
         "openapi:contentSchema": {
-          "reason": "no_ir_home",
+          "reason": "unimplemented",
           "value": {
             "type": "object"
           },
@@ -227,7 +227,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -358,7 +358,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }

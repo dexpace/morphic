@@ -32,8 +32,8 @@ func checkReferentialIntegrity(doc *ir.Document) walkCheck {
 			vs := make([]Violation, 0, len(unresolved))
 			for _, ref := range unresolved {
 				vs = append(vs, Violation{
-					Code:    "ir/dangling-" + ir.RefNoun(ref.Class) + "-ref",
-					Message: "reference " + strconv.Quote(ref.ID) + " does not resolve in " + refs.Label(ref.Class),
+					Code:    "ir/dangling-" + ir.EntityKindName(ref.IDType) + "-ref",
+					Message: "reference " + strconv.Quote(ref.ID) + " does not resolve in " + refs.Label(ref.IDType),
 					Path:    ref.Path,
 				})
 			}

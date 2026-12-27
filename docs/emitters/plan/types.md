@@ -113,8 +113,8 @@ per-language ([refine](../refine/pipeline.md)).
 the rules [models](../../ir/models.md#the-flattening) states: its order, which declaration of a
 redeclared member is taken, and when a member is required. A flattened property is required where
 any of its declarations says so, an overridden one included, or where this model or one it composes
-lists its wire name in `Requires`, as `allOf: [{$ref: User}, {required: [id]}]` makes `User`'s `id`
-required on the composed model. A name `Requires` lists that no flattened property declares is
+lists its wire name in `RequiredProperties`, as `allOf: [{$ref: User}, {required: [id]}]` makes `User`'s `id`
+required on the composed model. A name `RequiredProperties` lists that no flattened property declares is
 `Undeclared`: a member only the catch-all governs, whose value the catch-all types —
 `AdditionalProperties.Value`, or the top type where the model has no catch-all or scopes values by
 `Patterns`, since which pattern governs a name is ECMA-262's to say and no target's matcher is held
@@ -132,7 +132,7 @@ where several share a name, [the tag a variant's value
 carries](../refine/unions.md#the-tag-a-variants-value-carries)); a base's `Mapping` is the IR's
 `Mapping`. Both carry `DecodeOnlyRoutes` as the IR holds them. `WireKey` is `PropertyName`, or the
 effective wire name of the flattened member one of whose declarations is `Property`, and `""` where
-no member declares it, which `pass.Validate` reports as `pass/discriminator-unknown-property`. A
+no member declares it, which `passes.Validate` reports as `pass/discriminator-unknown-property`. A
 discriminator that does not set exactly one locator, or a union's set only by `Property`, routes
 nothing: `Discrim` is nil, and the plan reports an error `emitters/plan/discriminator-unlocated`.
 `EnvelopeValueName` is `"value"` where an `object` envelope names no value property, as the IR's
@@ -182,7 +182,7 @@ keeps each the chain states, which a value satisfies as it satisfies both. Each 
 distinct pattern, modulus, precision and scale its chain states, so the plan grows with the scalars
 times those their chains gather, the square of a chain's length wherever a fixed share of it states
 one, as a model's flattening grows (GitHub #2206). Bounds that admit no value together are
-`pass.Validate`'s to report, which reads each alias chain to its end
+`passes.Validate`'s to report, which reads each alias chain to its end
 ([constraints](../../ir/constraints.md#constraints)). `Constraints` is the document's own, alone,
 where the chain's scalars state one struct, and entries of the plan's own where they state several.
 [T-21](../testing/mandatory-tests.md) holds a target to checking every entry.
@@ -225,7 +225,7 @@ shows there. In each shape the model is inclusive and strict where its union is
 repeats it.
 
 `Composed` is empty for a model adding nothing to its union, which is that union, and for one no
-distribution serves: one `ir.NarrowedShapes` leaves undistributed (`Narrowing.Undistributed`), as it
+distribution serves: one `ir.NarrowedShapes` leaves undistributed (`Narrowing.Failure`), as it
 does a model narrowing two unions, itself or through an entry, one whose union has a variant
 composing the model in turn or reaches itself through the unions among its variants, either of which
 no distribution ends, and one over a key-tagged, enveloped or index-tagged union, whose variants are
@@ -335,7 +335,7 @@ admitting no value in common, by these rules, and a pair none of them separates 
   of an integer and of a string alike, so there only values separate variants, compared by their
   texts, with every spelling of a number its one value: `1.0` is also the text of `1`.
 - **Values.** Each admits finitely many values, as a closed enum (its surviving members' wire forms,
-  after `ir.ValueAdmissionReader.ConstraintsAdmit` filters a non-flags enum's `Enum.Constraints`,
+  after `ir.ValueChecker.ConstraintsAdmit` filters a non-flags enum's `Enum.Constraints`,
   [plan policy](policy.md#an-enum-keeps-a-value-it-does-not-list)), a literal or a union of them
   does, and no value is in both, compared as JSON Schema compares instances: `1` and `1.0` are one.
   A `Flags` enum's values are its members' combinations, and one with an effective `FallbackMember`
@@ -434,7 +434,7 @@ mixes in, each member visible as the declaration it takes says
 ([models](../../ir/models.md#the-flattening)). A member is visible when its `Only` names a lifecycle
 of the filter, or none of the filter's class: `readOnly → Only:[read, delete, query]`;
 `writeOnly → Only:[create, update]` ([properties](../../ir/properties.md#visibility));
-`Visibility.InvisibleInEveryLifecycle` → excluded from every projection (distinct from the zero
+`Visibility.None` → excluded from every projection (distinct from the zero
 value). A patch shape makes every property it holds optional ([below](#what-a-patch-relaxes)), and
 no shape carries a property's default onto the wire ([values](../refine/values.md)). Unknown
 visibility classes are opaque filters evaluated per class
@@ -534,7 +534,7 @@ coincide, every model it reaches holding and requiring the same members in both,
 declaration where they share a name, and one coinciding with the read projection is an alias of that
 one's ([below](#the-declaration-a-shape-takes)), so they take one answer, inclusive where either is.
 A type no shape reaches is declared once, unprojected: it holds every member but those
-`Visibility.InvisibleInEveryLifecycle` hides, requires only the required members no filter can leave
+`Visibility.None` hides, requires only the required members no filter can leave
 out, and `TypePlan.Inclusive` decides it. A shape reaching a model reaches each union it narrows,
 too, every value of the model being a value of one of that union's variants
 ([inheritance](../refine/models.md#inheritance)).

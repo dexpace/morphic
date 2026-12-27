@@ -281,9 +281,9 @@ func TestVerify_ARelatedEntryIsHeldAsAProvenanceIs(t *testing.T) {
 	doc.Sources = oneSource()
 	diagnostic := ir.NewDiagnostic(ir.SeverityWarning, "openapi/x", "m", ir.Provenance{})
 	diagnostic.Related = []ir.Related{
-		{Role: ir.RelatedChosen, Provenance: ir.Provenance{Source: 9}},
-		{Role: ir.RelatedChosen, Provenance: ir.Provenance{Pointer: "no-slash"}},
-		{Role: ir.RelatedChosen, Provenance: ir.Provenance{Pointer: "/a"}},
+		{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{Source: 9}},
+		{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{Pointer: "no-slash"}},
+		{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{Pointer: "/a"}},
 	}
 	doc.Diagnostics = []ir.Diagnostic{diagnostic}
 
@@ -304,12 +304,12 @@ func TestVerify_ARelatedEntryNamesSomething(t *testing.T) {
 	doc.Sources = oneSource()
 	diagnostic := ir.NewDiagnostic(ir.SeverityWarning, "openapi/x", "m", ir.Provenance{})
 	diagnostic.Related = []ir.Related{
-		{Role: ir.RelatedChosen, Provenance: ir.Provenance{Source: ir.NoSource}},
-		{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource}},
-		{Role: ir.RelatedDecided, Provenance: ir.Provenance{Pointer: "/a"}},
-		{Role: ir.RelatedChosen, Provenance: ir.Provenance{}},
-		{Role: ir.RelatedChosen, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/x/a"}},
-		{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/x/a"}},
+		{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{Source: ir.NoSource}},
+		{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Source: ir.NoSource}},
+		{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Pointer: "/a"}},
+		{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{}},
+		{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/x/a"}},
+		{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/x/a"}},
 	}
 	doc.Diagnostics = []ir.Diagnostic{diagnostic}
 
@@ -318,7 +318,7 @@ func TestVerify_ARelatedEntryNamesSomething(t *testing.T) {
 	assert.Equal(t, []string{"document.Diagnostics[0].Related[0].Provenance", "document.Diagnostics[0].Related[1].Provenance"},
 		violationPaths(got, "ir/empty-related"))
 	assert.Equal(t, []string{"document.Diagnostics[0].Related[1].Provenance", "document.Diagnostics[0].Related[2].Provenance"},
-		violationPaths(got, "ir/related-names-no-node"))
+		violationPaths(got, "ir/empty-related-provenance"))
 	for _, violation := range got {
 		if violation.Code == "ir/empty-related" {
 			assert.Equal(t, "diagnostic's related entry names no place and no node", violation.Message)
@@ -335,16 +335,16 @@ func TestVerify_ADecidedEntryNamesItsNode(t *testing.T) {
 	doc.Sources = oneSource()
 	diagnostic := ir.NewDiagnostic(ir.SeverityWarning, "openapi/x", "m", ir.Provenance{})
 	diagnostic.Related = []ir.Related{
-		{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/x/a"}},
-		{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource}},
-		{Role: ir.RelatedChosen, Provenance: ir.Provenance{Pointer: "/a"}},
+		{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/x/a"}},
+		{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Source: ir.NoSource}},
+		{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{Pointer: "/a"}},
 	}
 	doc.Diagnostics = []ir.Diagnostic{diagnostic}
 
 	got := verifyDeclared(doc)
-	assert.Equal(t, []string{"document.Diagnostics[0].Related[1].Provenance"}, violationPaths(got, "ir/related-names-no-node"))
+	assert.Equal(t, []string{"document.Diagnostics[0].Related[1].Provenance"}, violationPaths(got, "ir/empty-related-provenance"))
 	for _, violation := range got {
-		if violation.Code == "ir/related-names-no-node" {
+		if violation.Code == "ir/empty-related-provenance" {
 			assert.Equal(t, "diagnostic's related entry says the finding decided a node and names none", violation.Message)
 		}
 	}
@@ -355,7 +355,7 @@ func TestVerify_ADecidedEntryNamesItsNode(t *testing.T) {
 // registry, or a property a model of it declares. One naming a node pruning
 // removed, or never minted, sends a consumer listing what the finding decided
 // to nothing. Every other role, and a decided entry naming no node, which
-// ir/related-names-no-node reports, is left to the checks of its own.
+// ir/empty-related-provenance reports, is left to the checks of its own.
 func TestVerify_ADecidedEntryNamesANodeTheDocumentHolds(t *testing.T) {
 	t.Parallel()
 	doc := validDoc()
@@ -364,13 +364,13 @@ func TestVerify_ADecidedEntryNamesANodeTheDocumentHolds(t *testing.T) {
 	model.Properties = []ir.Property{{ID: "property/x/Model/a", Name: named("a"), WireName: "a",
 		Type: ir.TypeRef{Target: "type/x/Model"}}}
 	decided := func(node string) ir.Related {
-		return ir.Related{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: node}}
+		return ir.Related{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Source: ir.NoSource, Node: node}}
 	}
 	first := ir.NewDiagnostic(ir.SeverityInfo, "openapi/x", "m", ir.Provenance{Source: ir.NoSource})
 	first.Related = []ir.Related{decided("property/x/Model/a"), decided("type/x/Model"), decided("property/x/Gone/a")}
 	second := ir.NewDiagnostic(ir.SeverityInfo, "openapi/x", "m", ir.Provenance{Source: ir.NoSource})
 	second.Related = []ir.Related{
-		{Role: ir.RelatedChosen, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/x/Kept/a"}},
+		{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/x/Kept/a"}},
 		decided("type/x/Gone"), decided(""),
 	}
 	doc.Diagnostics = []ir.Diagnostic{first, second}

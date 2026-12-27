@@ -52,7 +52,7 @@ func keepBeside(out *ir.Unmodeled, serviceContext Ctx, node *yaml.Node, at jsont
 		}
 		reason, keyAt := ir.ReasonOutOfScope, jsonpointer.Append(at, pair.Key)
 		if docs {
-			reason = ir.ReasonNoIRHome
+			reason = ir.ReasonUnimplemented
 		}
 		kept, keptDiags := annotation.KeepNodeInto(out, annotation.EntryKey(scope, pair.Key), pair.Val, reason,
 			serviceContext.Place().At(keyAt))

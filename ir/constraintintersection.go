@@ -36,8 +36,8 @@ func ConstraintIntersectionOf(constraints *Constraints) ConstraintIntersection {
 }
 
 // Intersect is the intersection of intersection and other, modifying neither.
-// AgreedConstraints and DisagreeingKeywords are associative and commutative.
-// ConstraintsKeepingReceiverOnDisagreement keeps the receiver's value for a
+// ConsistentConstraints and ConflictingKeywords are associative and commutative.
+// ConstraintsPreferringReceiver keeps the receiver's value for a
 // disagreeing keyword and adopts PatternMessage only while Pattern agrees. A
 // bound intersects to the tighter of two, a step to their common multiple
 // (stepIntersection), and a keyword with no order to one value; uniqueItems
@@ -70,34 +70,34 @@ func (intersection ConstraintIntersection) Intersect(other ConstraintIntersectio
 	return ConstraintIntersection{constraints: &intersected, disagreeing: disagreeing}
 }
 
-// AgreedConstraints is a new value holding every keyword the intersected sets
+// ConsistentConstraints is a new value holding every keyword the intersected sets
 // agree on, a disagreeing one left out, as no one value states it, and nil
 // where it holds none: what a value is held to. PatternMessage goes with
 // Pattern when Pattern disagrees, because a message without its pattern is
 // invalid.
-func (intersection ConstraintIntersection) AgreedConstraints() *Constraints {
-	omitted := intersection.DisagreeingKeywords()
+func (intersection ConstraintIntersection) ConsistentConstraints() *Constraints {
+	omitted := intersection.ConflictingKeywords()
 	if intersection.disagreeing&disagreementBit(ConstraintKeywordPattern) != 0 {
 		omitted = append(omitted, ConstraintKeywordPatternMessage)
 	}
 	return intersection.constraints.WithoutKeywords(omitted...)
 }
 
-// ConstraintsKeepingReceiverOnDisagreement is a new value holding every
+// ConstraintsPreferringReceiver is a new value holding every
 // keyword, a disagreeing one at the receiver's value, and nil where it holds
 // none: what a node keeping the receiver's value holds. A value is held to
-// AgreedConstraints instead.
-func (intersection ConstraintIntersection) ConstraintsKeepingReceiverOnDisagreement() *Constraints {
+// ConsistentConstraints instead.
+func (intersection ConstraintIntersection) ConstraintsPreferringReceiver() *Constraints {
 	if intersection.constraints.holdsNothing() {
 		return nil
 	}
 	return intersection.constraints.copied()
 }
 
-// DisagreeingKeywords is the keywords whose values the intersected sets
+// ConflictingKeywords is the keywords whose values the intersected sets
 // disagree on, which no one value of the keyword states, in ConstraintKeyword
 // order, and nil where there are none.
-func (intersection ConstraintIntersection) DisagreeingKeywords() []ConstraintKeyword {
+func (intersection ConstraintIntersection) ConflictingKeywords() []ConstraintKeyword {
 	var keywords []ConstraintKeyword
 	for keyword := range ConstraintKeywords() {
 		if intersection.disagreeing&disagreementBit(keyword) != 0 {
@@ -139,7 +139,7 @@ func (slot keywordSlot) intersectWith(other keywordSlot) bool {
 
 // largerNumber returns the larger of two bounds, the first of one number
 // written twice, and false, with the first, where they have no order.
-func largerNumber(x, y *BigVal) (*BigVal, bool) {
+func largerNumber(x, y *DecimalLiteral) (*DecimalLiteral, bool) {
 	order, ordered := compareNumbers(*x, *y)
 	if ordered && order < 0 {
 		return y, true
@@ -149,7 +149,7 @@ func largerNumber(x, y *BigVal) (*BigVal, bool) {
 
 // smallerNumber returns the smaller of two bounds, the first of one number
 // written twice, and false, with the first, where they have no order.
-func smallerNumber(x, y *BigVal) (*BigVal, bool) {
+func smallerNumber(x, y *DecimalLiteral) (*DecimalLiteral, bool) {
 	order, ordered := compareNumbers(*x, *y)
 	if ordered && order > 0 {
 		return y, true
@@ -159,7 +159,7 @@ func smallerNumber(x, y *BigVal) (*BigVal, bool) {
 
 // commonStep returns the step two multipleOf values intersect to (stepIntersection),
 // and false, with the first, where they intersect to none.
-func commonStep(x, y *BigVal) (*BigVal, bool) {
+func commonStep(x, y *DecimalLiteral) (*DecimalLiteral, bool) {
 	step, intersected := stepIntersection(*x, *y)
 	switch {
 	case !intersected:

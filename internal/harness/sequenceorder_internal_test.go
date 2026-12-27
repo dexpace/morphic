@@ -20,7 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 // sequenceVerdict is the sequence-order oracle's verdict in a result, failing
@@ -147,7 +147,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			name: "two declarations restricting a member to disjoint lifecycles",
 			src: schemas("D0: {type: object, properties: {p: {type: string, readOnly: true}}}",
 				"D1: {type: object, properties: {p: {type: string, writeOnly: true}}}", composes("M0", "D0", "D1")),
-			kept:  []string{`"visibility":{"invisibleInEveryLifecycle":true}`},
+			kept:  []string{`"visibility":{"none":true}`},
 			codes: map[string]string{"openapi/disjoint-visibility": s + "/D0/properties/p"},
 			want:  passed(OracleSequenceOrder),
 		},
@@ -160,7 +160,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 				"B: {type: object, properties: {p: {type: string, writeOnly: true}}}",
 				"C: {type: object, properties: {p: {type: string, readOnly: true, writeOnly: true}}}",
 				composes("M0", "A", "B", "C")),
-			kept:  []string{`"visibility":{"invisibleInEveryLifecycle":true}`},
+			kept:  []string{`"visibility":{"none":true}`},
 			codes: map[string]string{"openapi/disjoint-visibility": s + "/C/properties/p"},
 			want:  passed(OracleSequenceOrder),
 		},
@@ -384,7 +384,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			name: "requires in either order",
 			src: schemas("A: {type: object, properties: {x: {type: string}, y: {type: string}}}",
 				"Sub: {allOf: [{$ref: '#/components/schemas/A'}, {type: object, required: [y, x]}]}"),
-			kept: []string{`"requires":["y","x"]`},
+			kept: []string{`"requiredProperties":["y","x"]`},
 			want: passed(OracleSequenceOrder),
 		},
 		{
@@ -525,7 +525,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			doc, diags, err := compile(context.Background(), "spec.yaml", []byte(tc.src), passes())
+			doc, diags, err := compile(context.Background(), "spec.yaml", []byte(tc.src), defaultPasses())
 			require.NoError(t, err)
 			require.NotNil(t, doc, "the fixture must compile to a document")
 			encoded, err := json.Marshal(doc)
@@ -671,7 +671,7 @@ type planted func(t *testing.T, reversed bool, doc *ir.Document, diags []ir.Diag
 func plant(t *testing.T, edit planted) {
 	t.Helper()
 	var orig compileFunc
-	orig = swapCompile(t, func(ctx context.Context, spec string, data []byte, ps []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	orig = swapCompile(t, func(ctx context.Context, spec string, data []byte, ps []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		doc, diags, err := orig(ctx, spec, data, ps)
 		if err != nil {
 			return doc, diags, err
@@ -879,7 +879,7 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 		return func(t *testing.T, reversed bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error) {
 			diags = append(slices.Clip(diags), ir.Diagnostic{Severity: ir.SeverityInfo, Code: "openapi/degraded-construct",
 				Message: "refused", Provenance: ir.Provenance{Pointer: "/components/schemas/AB/allOf/0"},
-				Related: []ir.Related{{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: -1, Node: "property/composed/components/schemas/AB/allOf/properties/p"}}}})
+				Related: []ir.Related{{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Source: -1, Node: "property/composed/components/schemas/AB/allOf/properties/p"}}}})
 			return inner(t, reversed, doc, diags)
 		}
 	}
@@ -1257,7 +1257,7 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 				return doc, out, nil
 			},
 			found:    true,
-			contains: []string{"diagnostics depend on sequence order", `chosen\x00/components/schemas/beta/properties/p`},
+			contains: []string{"diagnostics depend on sequence order", `precedent\x00/components/schemas/beta/properties/p`},
 			not:      []string{"document depends on sequence order"},
 		},
 		{
@@ -1282,7 +1282,7 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 				return doc, out, nil
 			},
 			found:    true,
-			contains: []string{"diagnostics depend on sequence order", `chosen\x00/components/schemas/gamma/properties/p`},
+			contains: []string{"diagnostics depend on sequence order", `precedent\x00/components/schemas/gamma/properties/p`},
 			not:      []string{"document depends on sequence order"},
 		},
 		{
@@ -1661,7 +1661,7 @@ func TestSequenceOrderInvariant_UnplantedFixturesPass(t *testing.T) {
 func TestSequenceOrderInvariant_CompileFailureIsReported(t *testing.T) {
 	compiles := 0
 	var orig compileFunc
-	orig = swapCompile(t, func(ctx context.Context, spec string, data []byte, ps []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	orig = swapCompile(t, func(ctx context.Context, spec string, data []byte, ps []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		compiles++
 		if compiles == 2 {
 			return nil, nil, errors.New("boom")
@@ -1680,7 +1680,7 @@ func TestSequenceOrderInvariant_CompileFailureIsReported(t *testing.T) {
 // rewrite cannot permute faithfully, and one whose reversal writes the same
 // bytes.
 func TestSequenceOrderInvariant_DeclinesWhatItCannotPermute(t *testing.T) {
-	swapCompile(t, func(context.Context, string, []byte, []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		require.FailNow(t, "a declined source is never compiled")
 		return nil, nil, nil
 	})

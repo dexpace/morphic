@@ -186,7 +186,7 @@ func (r *reader) readPage(key pageKey) page {
 			return r.linkPage(td.ID)
 		}
 		return modelPage(r.models, r.models.of(td.ID), key)
-	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return page{why: "is neither an object nor a list"}
@@ -443,7 +443,7 @@ func (ms *models) of(id ir.TypeID) *model {
 			} else if isURL(td) {
 				entry.urls[property.Name.Canonical] = append(entry.urls[property.Name.Canonical], property)
 			}
-		case *ir.Scalar, *ir.Union, *ir.Enum, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+		case *ir.Scalar, *ir.Union, *ir.Enum, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 			// A page reads a scalar, a flag or a URL off a primitive alone.
 		default:
 		}

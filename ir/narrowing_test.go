@@ -32,7 +32,7 @@ func shapeLines(narrowing ir.Narrowing) []string {
 	out := make([]string, 0, len(narrowing.Shapes))
 	for _, narrowedShape := range narrowing.Shapes {
 		out = append(out, fmt.Sprintf("over %v: %v undeclared %v unflattened %v",
-			narrowedShape.Over, flatLines(narrowedShape.Flattening), narrowedShape.Undeclared, narrowedShape.Unflattened))
+			narrowedShape.SelectedVariants, flatLines(narrowedShape.FlattenedModel), narrowedShape.Undeclared, narrowedShape.Unflattened))
 	}
 	return out
 }
@@ -68,7 +68,7 @@ func TestNarrowedShapes_ReadsAVariantInTheUnionsPlace(t *testing.T) {
 
 	narrowing := narrowed(t, doc.Types, "stored")
 	assert.Equal(t, ir.TypeID("rule"), narrowing.Union)
-	assert.Empty(t, narrowing.Undistributed)
+	assert.Empty(t, narrowing.Failure)
 	assert.Equal(t, []string{
 		"over [block]: [block.action@block required block.status@block own.id@own required] undeclared [] unflattened []",
 		"over [log]: [log.action@log required own.id@own required] undeclared [] unflattened []",
@@ -84,7 +84,7 @@ func TestNarrowedShapes_AVariantIsAConjunctLikeAnyOther(t *testing.T) {
 		unionOf("u", "v", "w"),
 		sensitiveScalar("secret"),
 		irtest.ScalarOf("secretAlias", "secret"),
-		owning("v", func(model *ir.Model) { model.Requires = []string{"note"} },
+		owning("v", func(model *ir.Model) { model.RequiredProperties = []string{"note"} },
 			mandatory("v.id", "id"), redacted("v.token", "token"), typed("v.key", "key", "secretAlias"), deprecated),
 		owning("w", nil, wired("w.id", "id")),
 		owning("m", based("u"), wired("m.id", "id"), wired("m.token", "token"), wired("m.key", "key"),
@@ -93,11 +93,11 @@ func TestNarrowedShapes_AVariantIsAConjunctLikeAnyOther(t *testing.T) {
 	narrowing := narrowed(t, doc.Types, "m")
 	require.Len(t, narrowing.Shapes, 2)
 	assert.Equal(t, []string{"m.id@m < v.id@v required", "m.token@m < v.token@v secret", "m.key@m < v.key@v secret",
-		"m.tag@m < v.tag@v deprecated old", "m.note@m required"}, flatLines(narrowing.Shapes[0].Flattening),
+		"m.tag@m < v.tag@v deprecated old", "m.note@m required"}, flatLines(narrowing.Shapes[0].FlattenedModel),
 		"the model's declarations override the variant's, which still requires, redacts, deprecates and lists Requires")
 	assert.Same(t, deprecated.Deprecation, narrowing.Shapes[0].Properties[3].Deprecation, "the deprecation is the variant's own")
 	assert.Equal(t, []string{"m.id@m < w.id@w", "m.token@m", "m.key@m", "m.tag@m", "m.note@m"},
-		flatLines(narrowing.Shapes[1].Flattening), "a member only one variant redacts is redacted over it alone")
+		flatLines(narrowing.Shapes[1].FlattenedModel), "a member only one variant redacts is redacted over it alone")
 	assert.Nil(t, narrowing.Shapes[1].Properties[3].Deprecation)
 }
 
@@ -167,7 +167,7 @@ func TestNarrowedShapes_ReadsTheUnionWhereverItIs(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			narrowing := narrowed(t, tc.doc.Types, "m")
-			assert.Empty(t, narrowing.Undistributed)
+			assert.Empty(t, narrowing.Failure)
 			assert.Equal(t, tc.want, shapeLines(narrowing))
 		})
 	}
@@ -238,70 +238,70 @@ func TestNarrowedShapes_Undistributed(t *testing.T) {
 		name  string
 		doc   *ir.Document
 		union ir.TypeID
-		want  ir.Undistributed
+		want  ir.DistributionFailure
 	}{
 		{
 			name: "two unions the model composes",
 			doc:  irtest.DocOf(unionOf("u", "v"), unionOf("x", "v"), owning("v", nil), owning("m", mixing("u", "x"))),
-			want: ir.UndistributedSeveral,
+			want: ir.DistributionMultipleUnions,
 		},
 		{
 			name: "two unions a variant composes",
 			doc: irtest.DocOf(unionOf("u", "v"), owning("v", mixing("x", "y")), unionOf("x", "z"), unionOf("y", "z"),
 				owning("z", nil), owning("m", based("u"))),
 			union: "u",
-			want:  ir.UndistributedSeveral,
+			want:  ir.DistributionMultipleUnions,
 		},
 		{
 			name:  "a variant composing the model",
 			doc:   irtest.DocOf(unionOf("u", "w", "v"), owning("v", based("m")), owning("w", nil), owning("m", based("u"))),
 			union: "u",
-			want:  ir.UndistributedUnending,
+			want:  ir.DistributionCyclic,
 		},
 		{
 			name: "a variant composing the model through another",
 			doc: irtest.DocOf(unionOf("u", "v"), owning("v", based("n")), owning("n", mixing("m")),
 				owning("m", based("u"))),
 			union: "u",
-			want:  ir.UndistributedUnending,
+			want:  ir.DistributionCyclic,
 		},
 		{
 			name:  "a union that is its own variant",
 			doc:   irtest.DocOf(unionOf("u", "u"), owning("m", based("u"))),
 			union: "u",
-			want:  ir.UndistributedUnending,
+			want:  ir.DistributionCyclic,
 		},
 		{
 			name:  "a union reaching itself through the unions among its variants",
 			doc:   irtest.DocOf(unionOf("u", "x"), unionOf("x", "v", "alias"), irtest.ScalarOf("alias", "u"), owning("v", nil), owning("m", based("u"))),
 			union: "u",
-			want:  ir.UndistributedUnending,
+			want:  ir.DistributionCyclic,
 		},
 		{
 			name:  "a key-tagged union",
 			doc:   irtest.DocOf(tagged("u", nil), owning("v", nil), owning("m", based("u"))),
 			union: "u",
-			want:  ir.UndistributedNotValues,
+			want:  ir.DistributionTaggedUnion,
 		},
 		{
 			name: "an enveloped union",
 			doc: irtest.DocOf(tagged("u", &ir.Discriminator{PropertyName: "kind", Envelope: "object"}),
 				owning("v", nil), owning("m", based("u"))),
 			union: "u",
-			want:  ir.UndistributedNotValues,
+			want:  ir.DistributionTaggedUnion,
 		},
 		{
 			name: "a union tagged by a tuple element, met in turn",
 			doc: irtest.DocOf(unionOf("u", "w"), owning("w", based("x")),
 				tagged("x", &ir.Discriminator{TupleElementIndex: &index}), owning("v", nil), owning("m", based("u"))),
 			union: "u",
-			want:  ir.UndistributedNotValues,
+			want:  ir.DistributionTaggedUnion,
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, ir.Narrowing{Union: tc.union, Undistributed: tc.want}, narrowed(t, tc.doc.Types, "m"))
+			assert.Equal(t, ir.Narrowing{Union: tc.union, Failure: tc.want}, narrowed(t, tc.doc.Types, "m"))
 		})
 	}
 }
@@ -328,7 +328,7 @@ func TestNarrowedShapes_DistributesWhatACycleLeavesOut(t *testing.T) {
 		shapeLines(narrowed(t, doc.Types, "m")))
 	assert.Equal(t, []string{"over [z]: [z.a@z x.b@x r.c@r] undeclared [] unflattened []"},
 		shapeLines(narrowed(t, doc.Types, "r")))
-	assert.Equal(t, ir.Narrowing{Union: "w", Undistributed: ir.UndistributedUnending}, narrowed(t, doc.Types, "x"),
+	assert.Equal(t, ir.Narrowing{Union: "w", Failure: ir.DistributionCyclic}, narrowed(t, doc.Types, "x"),
 		"the model whose entry the union fills is the one its variant composes")
 }
 
@@ -438,7 +438,7 @@ func TestNarrowedShapes_CountsWhatNestedUnionsMultiply(t *testing.T) {
 		require.Len(t, got.Shapes, n)
 		over := 0
 		for _, narrowedShape := range got.Shapes {
-			over += len(narrowedShape.Over)
+			over += len(narrowedShape.SelectedVariants)
 		}
 		assert.Equal(t, n*(n+1)/2, over)
 		assert.Greater(t, spent, over, "n=%d: every variant read is a step", n)
@@ -501,7 +501,7 @@ func TestNarrowedShapes_ReadsAChainOncePerWalk(t *testing.T) {
 		few, spentFew, ok := ir.NarrowedShapes(chained(deep, 100), "m", math.MaxInt)
 		require.True(t, ok)
 		require.Len(t, few.Shapes, 1, "deep %d: the chain ends at the one model", deep)
-		require.Len(t, few.Shapes[0].Over, deep)
+		require.Len(t, few.Shapes[0].SelectedVariants, deep)
 		_, spentMore, ok := ir.NarrowedShapes(chained(deep, 200), "m", math.MaxInt)
 		require.True(t, ok)
 		return spentMore - spentFew
@@ -533,7 +533,7 @@ func ExampleNarrowedShapes() {
 	narrowing, _, _ := ir.NarrowedShapes(reg, "type/stored", 10_000)
 	fmt.Println("narrows", narrowing.Union)
 	for _, narrowedShape := range narrowing.Shapes {
-		fmt.Print("over ", narrowedShape.Over, ":")
+		fmt.Print("over ", narrowedShape.SelectedVariants, ":")
 		for _, fp := range narrowedShape.Properties {
 			fmt.Printf(" %s from %s", fp.Property.EffectiveWireName(), fp.Owner)
 		}

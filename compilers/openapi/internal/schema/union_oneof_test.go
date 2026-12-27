@@ -204,7 +204,7 @@ func TestAnyOf_CoDeclaredPropertiesDistributeAsBase(t *testing.T) {
 	require.Len(t, model.Properties, 1, "the body's own properties ride on every variant")
 	assert.Equal(t, "kind", model.Properties[0].WireName)
 	assert.True(t, model.Properties[0].Required, "so does its required list")
-	assert.Equal(t, ir.AdditionalClosed, model.Additional, "and its openness")
+	assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode, "and its openness")
 }
 
 // TestOneOf_CoDeclaredVariantNotStolenByRefToBranch is the regression for the

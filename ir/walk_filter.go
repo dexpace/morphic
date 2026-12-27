@@ -20,10 +20,10 @@ const (
 	WalkNamedStrings
 )
 
-// WalkFilter describes which values [WalkValues] shows to a [FilteredVisitor].
+// WalkFilter describes which values [WalkDocument] shows to a [FilteredVisitor].
 // A value matches when its reflect.Kind or string category matches a defined
 // bit in Kinds or its exact reflect.Type appears in Types. Unknown bits in
-// Kinds and nil entries in Types match nothing, as [WalkValues] returns no
+// Kinds and nil entries in Types match nothing, as [WalkDocument] returns no
 // error, never panics, and skips nil visitors. A zero WalkFilter matches no
 // value, so the visitor skips Visit while still descending and receiving
 // cycles.
@@ -32,7 +32,7 @@ type WalkFilter struct {
 	Kinds WalkKindSet
 }
 
-// FilteredVisitor is a [Visitor] naming the values it reads. [WalkValues]
+// FilteredVisitor is a [Visitor] naming the values it reads. [WalkDocument]
 // shows it only values its WalkFilter matches and descends past every other as
 // if its Visit returned true, so its pruning, cycles and limits are those of
 // the same visitor shown every value. The walk asks each visitor whether it is
@@ -124,7 +124,7 @@ func (w *walkInterests) addType(bit visitorSet, target reflect.Type) {
 			return
 		}
 		if w.byStringType == nil {
-			// A handful of named string types (TypeID, BigVal, Inferred, ...).
+			// A handful of named string types (TypeID, DecimalLiteral, Inferred, ...).
 			w.byStringType = make(map[reflect.Type]visitorSet, 8)
 		}
 		w.byStringType[target] |= bit

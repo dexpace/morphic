@@ -600,7 +600,7 @@ func inRange(shape Shape, sign int, integral bool) bool {
 
 // parseNumber reads the sign and integrality of a YAML number without
 // materializing it. The decimal grammar is ir's, so 1e1000001 reads as the
-// integer it is, and so does a literal past the range a BigVal holds: the spec's
+// integer it is, and so does a literal past the range a DecimalLiteral holds: the spec's
 // validity does not hang on that range. A based integer is YAML 1.2's core
 // schema's, 0o17 or 0x10 (docs/parser-library.md#scalar-resolution): 0b1010,
 // 1_000 and +0x10 are text, as a fraction such as 4/2 or a binary exponent is.

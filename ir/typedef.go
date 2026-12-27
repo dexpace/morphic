@@ -22,7 +22,7 @@ const (
 	KindEnum TypeKind = "enum"
 	// KindList is an ordered collection (List).
 	KindList TypeKind = "list"
-	// KindMap is a keyed collection (MapT).
+	// KindMap is a keyed collection (Map).
 	KindMap TypeKind = "map"
 	// KindTuple is a positional sequence with an optional rest (Tuple).
 	KindTuple TypeKind = "tuple"
@@ -35,7 +35,7 @@ const (
 )
 
 // TypeDef is the sealed sum of all type-graph nodes (docs/ir/type-graph.md).
-// Concrete kinds: Primitive, Scalar, Model, Union, Enum, List, MapT, Tuple,
+// Concrete kinds: Primitive, Scalar, Model, Union, Enum, List, Map, Tuple,
 // Literal, External, Any. JSON encodes the sum with an adjacent "kind" tag.
 type TypeDef interface {
 	typeDef() // sealed: only this package's types implement TypeDef
@@ -138,7 +138,7 @@ var newTypeDefByKind = map[TypeKind]func() TypeDef{
 	KindUnion:     func() TypeDef { return &Union{} },
 	KindEnum:      func() TypeDef { return &Enum{} },
 	KindList:      func() TypeDef { return &List{} },
-	KindMap:       func() TypeDef { return &MapT{} },
+	KindMap:       func() TypeDef { return &Map{} },
 	KindTuple:     func() TypeDef { return &Tuple{} },
 	KindLiteral:   func() TypeDef { return &Literal{} },
 	KindExternal:  func() TypeDef { return &External{} },

@@ -43,18 +43,18 @@ func TestKeepNodeInto_ReportsWhichOfThreeOutcomesHappened(t *testing.T) {
 	t.Parallel()
 	var unmodeled ir.Unmodeled
 
-	kept, diags := KeepNodeInto(&unmodeled, "openapi:x", nil, ir.ReasonNoIRHome, sourced(0).At("/x"))
+	kept, diags := KeepNodeInto(&unmodeled, "openapi:x", nil, ir.ReasonUnimplemented, sourced(0).At("/x"))
 	assert.False(t, kept)
 	assert.Empty(t, diags)
 	assert.Nil(t, unmodeled)
 
-	kept, diags = KeepNodeInto(&unmodeled, "openapi:x", openapitest.YAMLNode(t, ".nan"), ir.ReasonNoIRHome, sourced(0).At("/x"))
+	kept, diags = KeepNodeInto(&unmodeled, "openapi:x", openapitest.YAMLNode(t, ".nan"), ir.ReasonUnimplemented, sourced(0).At("/x"))
 	assert.False(t, kept)
 	require.Len(t, diags, 1)
 	assert.Equal(t, ir.SeverityError, diags[0].Severity)
 	assert.Nil(t, unmodeled, "an unconvertible node writes no entry")
 
-	kept, diags = KeepNodeInto(&unmodeled, "openapi:x", openapitest.YAMLNode(t, "{a: 1}"), ir.ReasonNoIRHome, sourced(0).At("/x"))
+	kept, diags = KeepNodeInto(&unmodeled, "openapi:x", openapitest.YAMLNode(t, "{a: 1}"), ir.ReasonUnimplemented, sourced(0).At("/x"))
 	assert.True(t, kept)
 	assert.Empty(t, diags)
 	assert.JSONEq(t, `{"a":1}`, string(unmodeled["openapi:x"].Value))
@@ -69,12 +69,12 @@ func TestKeepSchemaKeyword_KeysAndLocatesTheEntryAtTheKeyword(t *testing.T) {
 	schema := schemaFromYAML(t, "type: string\nformat: password\n")
 	var unmodeled ir.Unmodeled
 
-	kept, diags := KeepSchemaKeyword(&unmodeled, standaloneSchema(schema), "format", ir.ReasonNoIRHome, "/S", overlaid("/S/format"))
+	kept, diags := KeepSchemaKeyword(&unmodeled, standaloneSchema(schema), "format", ir.ReasonUnimplemented, "/S", overlaid("/S/format"))
 
 	assert.True(t, kept)
 	assert.Empty(t, diags)
 	assert.Equal(t, ir.Unmodeled{EntryKey("", "format"): {
-		Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`"password"`),
+		Reason: ir.ReasonUnimplemented, Value: ir.RawValue(`"password"`),
 		Provenance: ir.Provenance{Pointer: "/S/format", WrittenBy: 1},
 	}}, unmodeled)
 }
@@ -88,11 +88,11 @@ func TestKeepSchemaKeyword_ReportsAnUnkeptKeywordAtItsNode(t *testing.T) {
 	schema := schemaFromYAML(t, "type: number\ndefault: .nan\n")
 	var unmodeled ir.Unmodeled
 
-	kept, diags := KeepSchemaKeyword(&unmodeled, standaloneSchema(schema), "format", ir.ReasonNoIRHome, "/S", sourced(0))
+	kept, diags := KeepSchemaKeyword(&unmodeled, standaloneSchema(schema), "format", ir.ReasonUnimplemented, "/S", sourced(0))
 	assert.False(t, kept)
 	assert.Empty(t, diags, "an absent keyword is no construct")
 
-	kept, diags = KeepSchemaKeyword(&unmodeled, standaloneSchema(schema), "default", ir.ReasonNoIRHome, "/S", overlaid("/S/default"))
+	kept, diags = KeepSchemaKeyword(&unmodeled, standaloneSchema(schema), "default", ir.ReasonUnimplemented, "/S", overlaid("/S/default"))
 	assert.False(t, kept)
 	assert.Nil(t, unmodeled, "an unconvertible keyword writes no entry")
 	require.Len(t, diags, 1)
@@ -220,9 +220,9 @@ func TestMergeUnmodeled_AllocatesOnlyOnFirstWrite(t *testing.T) {
 	src := ir.Unmodeled{"a": {Reason: ir.ReasonOutOfScope}}
 	assert.Equal(t, src, MergeUnmodeled(nil, src), "a nil destination is allocated to hold the first entry")
 
-	dst := ir.Unmodeled{"b": {Reason: ir.ReasonNoIRHome}}
+	dst := ir.Unmodeled{"b": {Reason: ir.ReasonUnimplemented}}
 	assert.Equal(t, ir.Unmodeled{
-		"a": {Reason: ir.ReasonOutOfScope}, "b": {Reason: ir.ReasonNoIRHome},
+		"a": {Reason: ir.ReasonOutOfScope}, "b": {Reason: ir.ReasonUnimplemented},
 	}, MergeUnmodeled(dst, src))
 }
 

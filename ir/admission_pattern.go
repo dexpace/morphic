@@ -57,14 +57,14 @@ func (cache *PatternCache) BudgetLeft() int {
 	return cache.budgetLeft
 }
 
-// PreAdmit reserves compilation budget for distinct patterns in canonical
+// ReserveBudget reserves compilation budget for distinct patterns in canonical
 // sorted order so compilation admission does not depend on which schema is
 // judged first. Actual regex compilation still happens lazily on first match.
 // When every pattern fits within the remaining budget at the maximum single
-// pattern size, PreAdmit does nothing. Scanning stops once compile budget,
+// pattern size, ReserveBudget does nothing. Scanning stops once compile budget,
 // cache capacity, or the bounded scan budget runs out. A nil or exhausted
 // cache is a no-op.
-func (cache *PatternCache) PreAdmit(patterns []string) {
+func (cache *PatternCache) ReserveBudget(patterns []string) {
 	if cache == nil || cache.budgetLeft <= 0 || len(patterns) <= cache.budgetLeft/maxPatternCompileSize {
 		return
 	}
@@ -86,7 +86,7 @@ func (cache *PatternCache) PreAdmit(patterns []string) {
 	}
 }
 
-// preAdmitOne admits one distinct pattern during PreAdmit while cache capacity
+// preAdmitOne admits one distinct pattern during ReserveBudget while cache capacity
 // and scanLeft allow, returning false once further scanning must stop.
 func (cache *PatternCache) preAdmitOne(pattern string, scanLeft *int) bool {
 	if len(pattern) > maxPatternBytes {
@@ -128,9 +128,9 @@ func (cache *PatternCache) reservePattern(pattern string) {
 // when cache is nil or out of compile budget, pattern lies outside the
 // supported subset or compile bounds, text holds a character past the Basic
 // Multilingual Plane, or match work exceeds the per-match bound.
-func (cache *PatternCache) Match(pattern, text string) Admission {
+func (cache *PatternCache) Match(pattern, text string) MatchResult {
 	if cache == nil {
-		return AdmitsUnknown
+		return MatchUnknown
 	}
 	return patternAnswer(pattern, text, cache, nil).admission
 }
@@ -162,7 +162,7 @@ type patternState uint8
 
 const (
 	// patternUnsupported is a pattern outside the supported subset, refused by
-	// regexp.Compile, or denied compile budget during PreAdmit. It is the zero
+	// regexp.Compile, or denied compile budget during ReserveBudget. It is the zero
 	// default.
 	patternUnsupported patternState = iota
 	// patternScanned is a supported pattern whose size was scanned and cached
@@ -171,7 +171,7 @@ const (
 	// compile budget than remained.
 	patternScanned
 	// patternReserved is a supported pattern whose compile budget was reserved
-	// by PreAdmit and whose regexp.Compile runs lazily on first match.
+	// by ReserveBudget and whose regexp.Compile runs lazily on first match.
 	patternReserved
 	// patternCompiled holds a compiled non-nil matcher ready to match texts.
 	patternCompiled

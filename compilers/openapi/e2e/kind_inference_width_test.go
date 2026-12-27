@@ -158,7 +158,7 @@ func TestKindInference_AKeywordTypingNothingStillSpeaksOfItsKind(t *testing.T) {
 					for _, irVariant := range objects.Variants {
 						variant, isModel := kindNode(t, doc, irVariant.Type.Target).(*ir.Model)
 						require.True(t, isModel)
-						assert.Equal(t, []string{"a"}, variant.Requires)
+						assert.Equal(t, []string{"a"}, variant.RequiredProperties)
 						assert.False(t, markedKindInference(variant), "the branches declare the object")
 					}
 					mixed, ok := kindNode(t, doc, componentID("Mixed")).(*ir.Union)
@@ -166,7 +166,7 @@ func TestKindInference_AKeywordTypingNothingStillSpeaksOfItsKind(t *testing.T) {
 					require.Len(t, mixed.Variants, 2)
 					object, isModel := kindNode(t, doc, mixed.Variants[0].Type.Target).(*ir.Model)
 					require.True(t, isModel)
-					assert.Equal(t, []string{"a"}, object.Requires, "the object branch takes the required")
+					assert.Equal(t, []string{"a"}, object.RequiredProperties, "the object branch takes the required")
 					assert.Equal(t, primitive(ir.PrimitiveString), mixed.Variants[1].Type.Target, "the string branch is its own node")
 					narrowings, ok := kindNode(t, doc, componentID("Narrowings")).(*ir.Union)
 					require.True(t, ok)
@@ -203,7 +203,7 @@ func TestKindInference_ANarrowingBesideATypingKeywordStaysOnItsModel(t *testing.
 			a, ok := propertyByWire(model, "a")
 			require.True(t, ok)
 			assert.True(t, a.Required, "required names the member")
-			assert.Equal(t, ir.AdditionalClosed, model.Additional)
+			assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode)
 			assert.Empty(t, keptOn(model))
 		})
 	}

@@ -10,7 +10,7 @@ import (
 )
 
 // versionPath is where a violation about the schema stamp is reported, spelled
-// as ir.WalkValues would reach the field.
+// as ir.WalkDocument would reach the field.
 const versionPath = ir.DocumentPath + ".IRVersion"
 
 // checkVersion asserts the document declares the IR schema generation it was
@@ -27,14 +27,14 @@ const versionPath = ir.DocumentPath + ".IRVersion"
 func checkVersion(doc *ir.Document) []Violation {
 	if doc.IRVersion == "" {
 		return []Violation{{
-			Code:    "ir/ir-version-absent",
+			Code:    "ir/missing-version",
 			Message: "document declares no irVersion; this build writes and reads " + ir.IRVersion,
 			Path:    versionPath,
 		}}
 	}
 	if !ir.CompatibleVersion(doc.IRVersion) {
 		return []Violation{{
-			Code:    "ir/ir-version-incompatible",
+			Code:    "ir/incompatible-version",
 			Message: "document declares irVersion " + strconv.Quote(doc.IRVersion) + "; this build reads only " + ir.IRVersion,
 			Path:    versionPath,
 		}}

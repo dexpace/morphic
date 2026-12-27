@@ -206,8 +206,8 @@ func TestParamContent_OwnAndMediaExamplesAreBothKept(t *testing.T) {
 	_, svc, diags := compileService(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
 	operation := openapitest.FirstOperation(t, svc)
-	numbers := func(examples []ir.Example) []ir.BigVal {
-		out := make([]ir.BigVal, 0, len(examples))
+	numbers := func(examples []ir.Example) []ir.DecimalLiteral {
+		out := make([]ir.DecimalLiteral, 0, len(examples))
 		for _, example := range examples {
 			require.NotNil(t, example.Value)
 			out = append(out, example.Value.Number)
@@ -215,10 +215,10 @@ func TestParamContent_OwnAndMediaExamplesAreBothKept(t *testing.T) {
 		return out
 	}
 	require.Len(t, operation.Params, 1)
-	assert.Equal(t, []ir.BigVal{"1", "2"}, numbers(operation.Params[0].Examples),
+	assert.Equal(t, []ir.DecimalLiteral{"1", "2"}, numbers(operation.Params[0].Examples),
 		"the parameter's own example, then its media type's; the schema's is replaced")
 	require.Len(t, operation.Responses[0].Headers, 1)
-	assert.Equal(t, []ir.BigVal{"3", "4"}, numbers(operation.Responses[0].Headers[0].Examples),
+	assert.Equal(t, []ir.DecimalLiteral{"3", "4"}, numbers(operation.Responses[0].Headers[0].Examples),
 		"the same at a header")
 }
 
@@ -233,17 +233,17 @@ func TestExamples_EverySpellingReachesTheIR(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		entry     string
-		value     ir.BigVal // "" when no value lowers
-		kept      string    // the Unmodeled key expected, "" for none
+		value     ir.DecimalLiteral // "" when no value lowers
+		kept      string            // the Unmodeled key expected, "" for none
 		reason    ir.UnmodeledReason
 		keptValue string
 	}{
 		{"dataValue", `{dataValue: 5}`, "5", "", "", ""},
-		{"serializedValue", `{serializedValue: '"5"'}`, "", "openapi:serializedValue", ir.ReasonNoIRHome, `"\"5\""`},
+		{"serializedValue", `{serializedValue: '"5"'}`, "", "openapi:serializedValue", ir.ReasonUnimplemented, `"\"5\""`},
 		{"both forms", `{dataValue: 5, serializedValue: '"5"'}`, "5",
-			"openapi:serializedValue", ir.ReasonNoIRHome, `"\"5\""`},
+			"openapi:serializedValue", ir.ReasonUnimplemented, `"\"5\""`},
 		{"merged in", "\n                  <<: {serializedValue: '\"6\"'}\n                  summary: S", "",
-			"openapi:serializedValue", ir.ReasonNoIRHome, `"\"6\""`},
+			"openapi:serializedValue", ir.ReasonUnimplemented, `"\"6\""`},
 		{"dataValue beside value", `{value: 1, dataValue: 2}`, "1",
 			"openapi:dataValue", ir.ReasonDegradedLowering, `2`},
 	} {

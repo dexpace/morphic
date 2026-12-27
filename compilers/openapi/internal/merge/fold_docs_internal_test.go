@@ -59,10 +59,10 @@ func TestFold_AnIdenticalDescriptionIsNotADisagreement(t *testing.T) {
 // order.
 func TestFold_TitleAndExternalDocsFoldLikeDescription(t *testing.T) {
 	t.Parallel()
-	linkA := []ir.Link{{URL: "https://a.example"}}
-	linkB := []ir.Link{{URL: "https://b.example"}}
+	linkA := []ir.ExternalDoc{{URL: "https://a.example"}}
+	linkB := []ir.ExternalDoc{{URL: "https://b.example"}}
 	summary := func(text string) ir.Docs { return ir.Docs{Summary: text} }
-	links := func(links []ir.Link) ir.Docs { return ir.Docs{ExternalDocs: links} }
+	links := func(links []ir.ExternalDoc) ir.Docs { return ir.Docs{ExternalDocs: links} }
 
 	tests := []struct {
 		name     string
@@ -118,9 +118,9 @@ func TestFold_TitleAndExternalDocsFoldLikeDescription(t *testing.T) {
 func TestFold_EveryDocsDisagreementIsReported(t *testing.T) {
 	t.Parallel()
 	stubbed, recorded := stubMerger(nil)
-	later := ir.Docs{Summary: "B", Description: "dB", ExternalDocs: []ir.Link{{URL: "https://b.example"}}}
+	later := ir.Docs{Summary: "B", Description: "dB", ExternalDocs: []ir.ExternalDoc{{URL: "https://b.example"}}}
 	dst := ir.Property{WireName: "id", Provenance: ptrAt("/first"),
-		Docs: ir.Docs{Summary: "A", Description: "dA", ExternalDocs: []ir.Link{{URL: "https://a.example"}}}}
+		Docs: ir.Docs{Summary: "A", Description: "dA", ExternalDocs: []ir.ExternalDoc{{URL: "https://a.example"}}}}
 	src := ir.Property{WireName: "id", Provenance: ptrAt("/other"), Docs: later}
 
 	dst = foldTwo(stubbed, dst, src, unread(t))

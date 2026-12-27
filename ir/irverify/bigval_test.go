@@ -14,11 +14,11 @@ import (
 
 // numericValue is a number-kinded ir.Value carrying the literal as written.
 func numericValue(literal string) ir.Value {
-	return ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal(literal)}
+	return ir.Value{Kind: ir.ValueNumber, Number: ir.DecimalLiteral(literal)}
 }
 
 // bigValCarriers builds one document per field in the IR that carries a
-// ir.BigVal, each holding literal at that field and nothing else out of place.
+// ir.DecimalLiteral, each holding literal at that field and nothing else out of place.
 // The issue's own warning is that a check can be written and still not reach a
 // carrier, so each is planted and asserted separately rather than all at once.
 func bigValCarriers(literal string) map[string]*ir.Document {
@@ -53,19 +53,19 @@ func bigValCarriers(literal string) map[string]*ir.Document {
 	withDefault, withBound := irProperty, irProperty
 	def := numericValue(literal)
 	withDefault.Default = &def
-	withBound.Constraints = &ir.Constraints{Max: new(ir.BigVal(literal))}
+	withBound.Constraints = &ir.Constraints{Max: new(ir.DecimalLiteral(literal))}
 
 	return map[string]*ir.Document{
-		"document.Types[type/x/S].Constraints.Min":               scalar(&ir.Constraints{Min: new(ir.BigVal(literal))}),
-		"document.Types[type/x/S].Constraints.Max":               scalar(&ir.Constraints{Max: new(ir.BigVal(literal))}),
-		"document.Types[type/x/S].Constraints.MultipleOf":        scalar(&ir.Constraints{MultipleOf: new(ir.BigVal(literal))}),
+		"document.Types[type/x/S].Constraints.Min":               scalar(&ir.Constraints{Min: new(ir.DecimalLiteral(literal))}),
+		"document.Types[type/x/S].Constraints.Max":               scalar(&ir.Constraints{Max: new(ir.DecimalLiteral(literal))}),
+		"document.Types[type/x/S].Constraints.MultipleOf":        scalar(&ir.Constraints{MultipleOf: new(ir.DecimalLiteral(literal))}),
 		"document.Types[type/x/L].Value.Number":                  valued(numericValue(literal)),
 		"document.Types[type/x/M].Properties[0].Default.Number":  property(withDefault),
 		"document.Types[type/x/M].Properties[0].Constraints.Max": property(withBound),
 	}
 }
 
-// assertBigValCode plants literal at every ir.BigVal carrier in turn and asserts
+// assertBigValCode plants literal at every ir.DecimalLiteral carrier in turn and asserts
 // each document yields exactly the one violation, at that carrier's path.
 func assertBigValCode(t *testing.T, literal, code string) {
 	t.Helper()
@@ -81,8 +81,8 @@ func assertBigValCode(t *testing.T, literal, code string) {
 	}
 }
 
-// TestVerify_NonNumericBigValIsAViolation drives the half ir.NewBigVal rejects
-// outright. ir.BigVal is a defined string type with no UnmarshalJSONFrom, so
+// TestVerify_NonNumericBigValIsAViolation drives the half ir.NewDecimalLiteral rejects
+// outright. ir.DecimalLiteral is a defined string type with no UnmarshalJSONFrom, so
 // every one of these reaches a document either by conversion or by a JSON
 // decode that meets no constructor.
 func TestVerify_NonNumericBigValIsAViolation(t *testing.T) {
@@ -97,14 +97,14 @@ func TestVerify_NonNumericBigValIsAViolation(t *testing.T) {
 
 // TestVerify_OutOfRangeBigValIsAViolation drives the third refusal: a literal
 // that is a well-formed decimal whose leading digit carries a power of ten past
-// what a BigVal holds. It is reported under a code of its own, since calling it
+// what a DecimalLiteral holds. It is reported under a code of its own, since calling it
 // "not a decimal literal" would be false of text that is one.
 func TestVerify_OutOfRangeBigValIsAViolation(t *testing.T) {
 	t.Parallel()
 	assertBigValCode(t, "1e1000000000000000000", "ir/bigval-out-of-range")
 }
 
-// TestVerify_NonCanonicalBigValIsAViolation drives the half ir.NewBigVal
+// TestVerify_NonCanonicalBigValIsAViolation drives the half ir.NewDecimalLiteral
 // accepts and rewrites. Each of these is a number, and none of them is one JSON
 // admits, so a consumer splicing the text into JSON or into generated source
 // emits something that will not parse.
@@ -120,7 +120,7 @@ func TestVerify_NonCanonicalBigValIsAViolation(t *testing.T) {
 
 // TestVerify_CanonicalBigValIsClean is the report-nothing half: a check that
 // cannot stay quiet reports every document that carries a number. The values
-// span what BigVal exists to carry — a magnitude and a precision no float64
+// span what DecimalLiteral exists to carry — a magnitude and a precision no float64
 // holds, an exponent, and a signed zero — so the rule cannot be passing them by
 // narrowing what a number is.
 func TestVerify_CanonicalBigValIsClean(t *testing.T) {
@@ -128,7 +128,7 @@ func TestVerify_CanonicalBigValIsClean(t *testing.T) {
 	for _, literal := range []string{
 		"1", "-0", "0.5", "1e10", "1E-30", "9007199254740993",
 		"123456789012345678901234567890.123456789",
-		// Past a binary float's range and at the edge of a BigVal's own.
+		// Past a binary float's range and at the edge of a DecimalLiteral's own.
 		"1e2000000000", "1e999999999999999999",
 	} {
 		t.Run(literal, func(t *testing.T) {
@@ -161,7 +161,7 @@ func TestVerify_UnusedNumberIsNotABound(t *testing.T) {
 		ID:          "type/x/S",
 		Name:        named("s"),
 		Provenance:  prov,
-		Constraints: &ir.Constraints{Min: new(ir.BigVal(""))},
+		Constraints: &ir.Constraints{Min: new(ir.DecimalLiteral(""))},
 	}}}
 	got := verifyDeclared(empty)
 	require.Len(t, got, 1)

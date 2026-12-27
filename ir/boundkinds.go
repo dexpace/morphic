@@ -38,8 +38,8 @@ var keywordValueKinds = map[ConstraintKeyword][]ValueKind{
 	ConstraintKeywordMaxProperties:  {ValueObject},
 }
 
-// Binds reports whether keyword bounds a value of kind. A [Constraints]
+// AppliesTo reports whether keyword bounds a value of kind. A [Constraints]
 // UniqueItems is no keyword, and a list's alone.
-func (keyword ConstraintKeyword) Binds(kind ValueKind) bool {
+func (keyword ConstraintKeyword) AppliesTo(kind ValueKind) bool {
 	return slices.Contains(keywordValueKinds[keyword], kind)
 }

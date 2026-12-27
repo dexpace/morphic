@@ -188,7 +188,7 @@
                     "clientOptional": false,
                     "defaultAdded": false,
                     "visibility": {
-                      "invisibleInEveryLifecycle": false
+                      "none": false
                     },
                     "flatten": false,
                     "eventHeader": false,
@@ -319,7 +319,7 @@
                     "clientOptional": false,
                     "defaultAdded": false,
                     "visibility": {
-                      "invisibleInEveryLifecycle": false
+                      "none": false
                     },
                     "flatten": false,
                     "eventHeader": false,
@@ -473,7 +473,7 @@
                     "clientOptional": false,
                     "defaultAdded": false,
                     "visibility": {
-                      "invisibleInEveryLifecycle": false
+                      "none": false
                     },
                     "flatten": false,
                     "eventHeader": false,
@@ -615,7 +615,7 @@
         "source": 0,
         "pointer": "/components/schemas/NewPet"
       },
-      "requires": [
+      "requiredProperties": [
         "name"
       ],
       "base": {
@@ -656,7 +656,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -683,7 +683,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -730,7 +730,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -757,7 +757,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -784,7 +784,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -811,7 +811,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -858,7 +858,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -931,7 +931,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }
@@ -942,7 +942,7 @@
         "hint": "https_show_pets_example_com"
       },
       "urlTemplate": "https://show.pets.example.com",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 2,
         "pointer": "/paths/~1pets~1{petId}/get/servers/0"
@@ -954,7 +954,7 @@
         "hint": "https_pets_example_com"
       },
       "urlTemplate": "https://pets.example.com",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 2,
         "pointer": "/paths/~1pets~1{petId}/servers/0"

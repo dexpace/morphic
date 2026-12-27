@@ -8,11 +8,11 @@ shape where that diverges from the JSON one.
 ```go
 type Constraints struct {
     // numeric — arbitrary-precision decimal strings, never float64 (TypeSpec Numeric lesson)
-    Min, Max                     *BigVal // inclusive bounds (minimum / maximum)
-    ExclusiveMin, ExclusiveMax *BigVal // exclusive bounds (exclusiveMinimum / exclusiveMaximum);
+    Min, Max                     *DecimalLiteral // inclusive bounds (minimum / maximum)
+    ExclusiveMin, ExclusiveMax *DecimalLiteral // exclusive bounds (exclusiveMinimum / exclusiveMaximum);
                                          // independent of Min/Max, not flags on them — a schema may
                                          // declare both per side and both apply
-    MultipleOf                   *BigVal
+    MultipleOf                   *DecimalLiteral
     Precision, Scale             *int64  // decimal digit bounds (Avro decimal, XSD totalDigits/fractionDigits,
                                          // OData Edm.Decimal)
     // string & bytes — length constraints apply to both (Avro fixed(N) = bytes, MinLength=MaxLength=N)
@@ -42,7 +42,7 @@ instant, a date, a time, a duration, a `uuid`, a `url`, bytes written as base64,
 its text) and one written as a number (an instant's seconds since the epoch). The length of the text
 an `int64` or an instant travels as bounds no `int64` and no instant, and a minimum of the seconds
 an instant travels as bounds no instant. A compiler keeps such a bound verbatim
-([boundaries](./boundaries.md)), with `ReasonNoIRHome`, on the node or carrier that wrote it, rather
+([boundaries](./boundaries.md)), with `ReasonUnimplemented`, on the node or carrier that wrote it, rather
 than move it onto the value (#2330 tracks a typed home for wire-text bounds), and keeps so a numeric
 bound written beside a number written as text, which JSON Schema applies to no string. The OpenAPI
 compiler does so for every root ([`string-formats`](../compilers/openapi.md#string-formats),
@@ -70,20 +70,20 @@ above keeps: none of the text or the number a value of another kind is written a
 
 A bound has one home, the node a use owns, else its carrier
 ([annotations](./annotations.md#one-structural-home-per-declaration)), and is held only on a node
-whose kind takes it: a `Model` or a `MapT` holds `MinProperties` and `MaxProperties` alone, whatever
+whose kind takes it: a `Model` or a `Map` holds `MinProperties` and `MaxProperties` alone, whatever
 the source admits at that use, as its instances are objects, a `List` or a `Tuple` `MinItems`,
 `MaxItems` and `UniqueItems` alone, and an `Enum` those of the values its `ValueType` holds
 ([enums](./enums.md#bounds)). A compiler keeps any other written there verbatim, as above.
 `irverify` reports a structural node or an enum holding a bound of another kind
-(`ir/bound-of-another-kind`). It reads no other node on purpose: a `Scalar`'s bounds turn on its
+(`ir/constraint-type-mismatch`). It reads no other node on purpose: a `Scalar`'s bounds turn on its
 encoding, a `Union`'s on its variants and a carrier's on what it names, which a compiler's placement
 holds.
 
-**Bounds that admit no value.** `pass.Validate` reports a position or a type whose bounds, combined
+**Bounds that admit no value.** `passes.Validate` reports a position or a type whose bounds, combined
 with those of the alias scalars its reference reaches, admit no value of the kind they apply to,
-`pass/bounds-admit-no-value`, a warning: a `Min` above a `Max`, an exclusive bound that equals the
+`pass/unsatisfiable-bounds`, a warning: a `Min` above a `Max`, an exclusive bound that equals the
 other end exactly, a `MinLength` above a `MaxLength`, and the same for items and members, as
-`ir.ConstraintsAdmitNoValue` reads them, the one reading of the fact a compiler asks too. It is told
+`ir.CheckConstraintsNoValue` reads them, the one reading of the fact a compiler asks too. It is told
 once, at the type or position where the contradiction completes, and an enum's members refused by
 such bounds draw no finding of their own ([enums](./enums.md#bounds)). A union's own bounds are
 judged kind by kind, the first kind of number, string, list and object they admit none of named, and

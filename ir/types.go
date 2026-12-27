@@ -10,7 +10,7 @@ var (
 	_ TypeDef = (*Union)(nil)
 	_ TypeDef = (*Enum)(nil)
 	_ TypeDef = (*List)(nil)
-	_ TypeDef = (*MapT)(nil)
+	_ TypeDef = (*Map)(nil)
 	_ TypeDef = (*Tuple)(nil)
 	_ TypeDef = (*Literal)(nil)
 	_ TypeDef = (*External)(nil)
@@ -237,12 +237,12 @@ type Model struct {
 	TypeCommon
 	// Properties are the model's own properties, in source order.
 	Properties []Property `json:"properties,omitempty"`
-	// Requires names, by wire name and in the order the source lists them, each
+	// RequiredProperties names, by wire name and in the order the source lists them, each
 	// member an instance must carry that no property of the model's own
 	// declares: one its Base, Implements or Mixins declare, which it makes
 	// required, or one only its catch-all governs. A name an own property
 	// declares is that property's Required instead, so no name is in both.
-	Requires []string `json:"requires,omitempty"`
+	RequiredProperties []string `json:"requiredProperties,omitempty"`
 	// Base is the declared single inheritance parent (TypeSpec extends,
 	// allOf-as-inheritance).
 	Base *TypeRef `json:"base,omitzero"`
@@ -253,13 +253,13 @@ type Model struct {
 	// extra allOf entries).
 	Mixins []TypeRef `json:"mixins,omitempty"`
 	// AdditionalProperties is the catch-all for members beside the model's
-	// declared structure. A catch-all with nothing beside it is a MapT, never a
+	// declared structure. A catch-all with nothing beside it is a Map, never a
 	// Model (AsMap).
 	AdditionalProperties *AdditionalProperties `json:"additionalProperties,omitzero"`
-	// Additional is the openness of the property set.
-	Additional AdditionalMode `json:"additional,omitempty"`
+	// AdditionalPropertiesMode is the openness of the property set.
+	AdditionalPropertiesMode AdditionalMode `json:"additionalPropertiesMode,omitempty"`
 	// Constraints bounds the property set's cardinality (JSON Schema
-	// minProperties/maxProperties on an object). Openness is Additional's
+	// minProperties/maxProperties on an object). Openness is AdditionalPropertiesMode's
 	// concern; this is how many properties an instance may carry.
 	Constraints *Constraints `json:"constraints,omitzero"`
 	// Abstract marks a model that cannot be instantiated directly (GraphQL
@@ -293,7 +293,7 @@ type WireIDRange struct {
 
 // AdditionalProperties describes a model's catch-all for undeclared properties
 // (docs/ir/models.md). It types the members beside a model's declared
-// structure; a map that declares nothing else is a MapT.
+// structure; a map that declares nothing else is a Map.
 type AdditionalProperties struct {
 	// Value is the value schema for a key no pattern matches; nil = no such key
 	// is allowed, as Tuple.Rest is nil when no element may follow. It is nil
@@ -303,12 +303,12 @@ type AdditionalProperties struct {
 	// Key is the key schema; nil = string keys, the one spelling of them.
 	Key *TypeRef `json:"key,omitzero"`
 	// Patterns are key-pattern-scoped value schemas (JSON Schema patternProperties).
-	Patterns []PatternProperties `json:"patterns,omitempty"`
+	Patterns []PatternProperty `json:"patterns,omitempty"`
 }
 
-// PatternProperties binds a key pattern to a value schema (JSON Schema
+// PatternProperty binds a key pattern to a value schema (JSON Schema
 // patternProperties).
-type PatternProperties struct {
+type PatternProperty struct {
 	// Pattern is the ECMA-262 key pattern.
 	Pattern string `json:"pattern"`
 	// Value is the value schema for matching keys.
@@ -354,11 +354,11 @@ type Discriminator struct {
 	// EnvelopeValueName is the wire name of the envelope's value property (default
 	// "value"); meaningful only when Envelope == "object".
 	EnvelopeValueName string `json:"envelopeValueName,omitempty"`
-	// Inferred marks a discriminator discovered heuristically, not declared: its
+	// IsInferred marks a discriminator discovered heuristically, not declared: its
 	// tag is read off what each variant pins. A heuristic filling only the
 	// Mapping of a declared one leaves it false, and names itself in the
 	// holder's Provenance.Inferred, as it does where it sets this.
-	Inferred bool `json:"inferred"`
+	IsInferred bool `json:"isInferred"`
 }
 
 // Union is a sum over variant types (docs/ir/unions.md). One node covers
@@ -495,12 +495,12 @@ type List struct {
 	Encoding *Encoding `json:"encoding,omitzero"`
 }
 
-// MapT is a keyed collection and nothing else: TypeSpec Record, a protobuf map,
+// Map is a keyed collection and nothing else: TypeSpec Record, a protobuf map,
 // an OpenAPI object whose only statement about its members is
 // additionalProperties (docs/ir/containers.md). A catch-all beside any other
 // member fact stays a Model's AdditionalProperties; AsMap draws that line for
 // every producer.
-type MapT struct {
+type Map struct {
 	TypeCommon
 	// Key is the key type; nil = string keys, the one spelling of them, as for
 	// AdditionalProperties.Key.
@@ -593,10 +593,10 @@ func (*List) typeDef() {}
 // Kind reports the TypeKind of a List.
 func (*List) Kind() TypeKind { return KindList }
 
-func (*MapT) typeDef() {}
+func (*Map) typeDef() {}
 
-// Kind reports the TypeKind of a MapT.
-func (*MapT) Kind() TypeKind { return KindMap }
+// Kind reports the TypeKind of a Map.
+func (*Map) Kind() TypeKind { return KindMap }
 
 func (*Tuple) typeDef() {}
 
@@ -619,7 +619,7 @@ func (*Any) typeDef() {}
 func (*Any) Kind() TypeKind { return KindAny }
 
 // Common returns c itself. TypeCommon embeds by value into every concrete
-// TypeDef kind (Primitive, Scalar, Model, Union, Enum, List, MapT, Tuple,
+// TypeDef kind (Primitive, Scalar, Model, Union, Enum, List, Map, Tuple,
 // Literal, External, Any), so this single pointer method is promoted to each
 // kind's own pointer type and satisfies the TypeDef.Common contract for every
 // one of them; only the unexported typeDef() marker stays declared per kind, so
@@ -630,10 +630,10 @@ func (c *TypeCommon) Common() *TypeCommon { return c }
 // store holds one. [TypeRegistry.Lookup] satisfies it.
 type TypeLookup func(TypeID) (TypeDef, bool)
 
-// IsEmptyEnum reports whether typeDef is a closed [Enum] with no members
+// isEmptyEnum reports whether typeDef is a closed [Enum] with no members
 // (docs/ir/enums.md#the-empty-enum): a type that admits no value on its own
 // and null alone behind a nullable reference.
-func IsEmptyEnum(typeDef TypeDef) bool {
+func isEmptyEnum(typeDef TypeDef) bool {
 	enum, isEnum := typeDef.(*Enum)
 	return isEnum && enum != nil && enum.Closed && len(enum.Members) == 0
 }

@@ -220,7 +220,7 @@ func populatedDocs() ir.Docs {
 		Summary:     "short summary",
 		Description: "long CommonMark description naming Pet",
 		Refs:        []ir.DocRef{{StartByte: 34, EndByte: 37, Type: "type/x"}},
-		ExternalDocs: []ir.Link{
+		ExternalDocs: []ir.ExternalDoc{
 			{URL: "https://example.com/a", Description: "doc a"},
 			{URL: "https://example.com/b", Description: "doc b"},
 		},
@@ -283,7 +283,7 @@ func populatedAvailability() *ir.Availability {
 		TypeChangedFrom: []ir.VersionedType{
 			{Version: "v1", Type: ir.TypeRef{Target: "type/old", Nullable: true}},
 		},
-		RequiredChanged: []ir.VersionedBool{
+		RequiredChanged: []ir.VersionedRequired{
 			{Version: "v1", WasRequired: false},
 			{Version: "v2", WasRequired: true},
 		},
@@ -292,23 +292,23 @@ func populatedAvailability() *ir.Availability {
 
 // populatedConstraints returns a Constraints with every field non-zero.
 func populatedConstraints() *ir.Constraints {
-	minV, err := ir.NewBigVal("1")
+	minV, err := ir.NewDecimalLiteral("1")
 	if err != nil {
 		panic(err)
 	}
-	maxV, err := ir.NewBigVal("100")
+	maxV, err := ir.NewDecimalLiteral("100")
 	if err != nil {
 		panic(err)
 	}
-	multV, err := ir.NewBigVal("5")
+	multV, err := ir.NewDecimalLiteral("5")
 	if err != nil {
 		panic(err)
 	}
-	exclMinV, err := ir.NewBigVal("0")
+	exclMinV, err := ir.NewDecimalLiteral("0")
 	if err != nil {
 		panic(err)
 	}
-	exclMaxV, err := ir.NewBigVal("101")
+	exclMaxV, err := ir.NewDecimalLiteral("101")
 	if err != nil {
 		panic(err)
 	}
@@ -377,13 +377,13 @@ func populatedValue() ir.Value {
 			{Kind: ir.ValueBool, Bool: true},
 			{Kind: ir.ValueString, String: "hello"},
 			{Kind: ir.ValueSymbol, String: "ok"},
-			{Kind: ir.ValueNumber, Number: ir.BigVal("3.14")},
+			{Kind: ir.ValueNumber, Number: ir.DecimalLiteral("3.14")},
 			{Kind: ir.ValueBytes, Bytes: []byte{0x01, 0x02}},
-			{Kind: ir.ValueObject, Object: []ir.Field{
+			{Kind: ir.ValueObject, Object: []ir.ObjectField{
 				{Name: "b", Value: ir.Value{Kind: ir.ValueBool, Bool: false}},
 				{Name: "a", Value: ir.Value{Kind: ir.ValueString, String: "x"}},
 			}},
-			{Kind: ir.ValueRefKind, Ref: &ir.ValueRef{Type: "type/x", Member: "M"}},
+			{Kind: ir.ValueReference, Ref: &ir.ValueRef{Type: "type/x", Member: "M"}},
 			{Kind: ir.ValueConstructor, Constructor: &ir.ConstructorValue{
 				Scalar: "type/s",
 				Name:   "fromISO",
@@ -514,7 +514,7 @@ func populatedOperationLink() ir.OperationLink {
 		Params: []ir.LinkParam{
 			{Param: "parameter/next/id", Value: ir.LinkValue{Kind: ir.LinkConstant, Constant: new(populatedValue())}},
 			{Param: "parameter/next/etag", Value: ir.LinkValue{
-				Kind: ir.LinkResponse, Response: &ir.PropertyPath{In: "header", Segments: []ir.PropertyID{"property/etag"}},
+				Kind: ir.LinkResponse, Response: &ir.PropertyPath{Location: "header", Segments: []ir.PropertyID{"property/etag"}},
 			}},
 			{Param: "parameter/next/from", Value: ir.LinkValue{Kind: ir.LinkURL}},
 		},
@@ -550,7 +550,7 @@ func populatedProperty() ir.Property {
 		Presence:         ir.PresenceExplicit,
 		ClientOptional:   true,
 		DefaultAdded:     true,
-		Visibility:       ir.Visibility{Only: []ir.Lifecycle{ir.LifecycleRead}, InvisibleInEveryLifecycle: false},
+		Visibility:       ir.Visibility{Only: []ir.Lifecycle{ir.LifecycleRead}, None: false},
 		Default:          &ir.Value{Kind: ir.ValueString, String: "default"},
 		Constraints:      populatedConstraints(),
 		Encoding:         populatedEncoding(),
@@ -586,7 +586,7 @@ type declaredAt struct {
 // collected, each with its path, and whether the walk was cut short.
 func declaredIDs(doc *ir.Document) ([]declaredAt, bool) {
 	var found ir.IDDeclarations
-	truncated := ir.WalkValues(doc, ir.DocumentPath, &found)
+	truncated := ir.WalkDocument(doc, ir.DocumentPath, &found)
 	out := make([]declaredAt, len(found.List()))
 	for i, at := range found.Paths() {
 		out[i] = declaredAt{IDDeclaration: found.List()[i], Path: at.String()}
@@ -598,7 +598,7 @@ func declaredIDs(doc *ir.Document) ([]declaredAt, bool) {
 // takes as ID@owner, each it overrides after a <, "required" when an instance
 // must carry it, "secret" when its value is redacted, and the message of its
 // deprecation where it has one.
-func flatLines(flattening ir.Flattening) []string {
+func flatLines(flattening ir.FlattenedModel) []string {
 	out := make([]string, 0, len(flattening.Properties))
 	for _, fp := range flattening.Properties {
 		line := fmt.Sprintf("%s@%s", fp.Property.ID, fp.Owner)
@@ -657,7 +657,7 @@ func flatRandom(seed uint64) (*ir.Document, []ir.TypeID) {
 			}
 		}
 		if len(model.Properties) == 1 {
-			model.Requires = []string{"w2", "zz"}
+			model.RequiredProperties = []string{"w2", "zz"}
 		}
 	}
 	return doc, types
@@ -687,7 +687,7 @@ func reachesSensitive(types ir.TypeRegistry, id ir.TypeID) bool {
 			base = t.Base
 		case *ir.Model:
 			base = t.Base
-		case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+		case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 			// No other kind has a Base.
 		default:
 		}

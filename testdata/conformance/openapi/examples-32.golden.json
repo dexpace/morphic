@@ -134,7 +134,7 @@
                             },
                             "unmodeled": {
                               "openapi:serializedValue": {
-                                "reason": "no_ir_home",
+                                "reason": "unimplemented",
                                 "value": "\"2\"",
                                 "provenance": {
                                   "source": 0,
@@ -156,7 +156,7 @@
                             "summary": "Serial",
                             "unmodeled": {
                               "openapi:serializedValue": {
-                                "reason": "no_ir_home",
+                                "reason": "unimplemented",
                                 "value": "\"5\"",
                                 "provenance": {
                                   "source": 0,
@@ -185,7 +185,7 @@
                       "clientOptional": false,
                       "defaultAdded": false,
                       "visibility": {
-                        "invisibleInEveryLifecycle": false
+                        "none": false
                       },
                       "flatten": false,
                       "eventHeader": false,
@@ -197,7 +197,7 @@
                           "summary": "Serial",
                           "unmodeled": {
                             "openapi:serializedValue": {
-                              "reason": "no_ir_home",
+                              "reason": "unimplemented",
                               "value": "\"7\"",
                               "provenance": {
                                 "source": 0,
@@ -287,7 +287,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -336,7 +336,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }

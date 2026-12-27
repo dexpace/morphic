@@ -102,16 +102,16 @@ type registryReader struct {
 	// every alias walk reads through (Merger.AliasChainMemos).
 	aliasMemos *AliasChainMemos
 	// admission is the fold's value admission reader
-	// (Merger.ValueAdmissionReader).
-	admission *ir.ValueAdmissionReader
+	// (Merger.ValueChecker).
+	admission *ir.ValueChecker
 }
 
 // newRegistryReader builds a registryReader over lookup, memos, and admission,
 // asserting that none is nil so a caller cannot silently rebuild alias or
 // admission state per query.
-func newRegistryReader(lookup ir.TypeLookup, memos *AliasChainMemos, admission *ir.ValueAdmissionReader) registryReader {
+func newRegistryReader(lookup ir.TypeLookup, memos *AliasChainMemos, admission *ir.ValueChecker) registryReader {
 	if lookup == nil || memos == nil || admission == nil {
-		panic("merge: registryReader requires non-nil lookup, AliasChainMemos, and ValueAdmissionReader")
+		panic("merge: registryReader requires non-nil lookup, AliasChainMemos, and ValueChecker")
 	}
 	return registryReader{lookup: lookup, aliasMemos: memos, admission: admission}
 }
@@ -182,13 +182,13 @@ func (judge typeJudge) relateAt(firstRef, secondRef ir.TypeRef, depth int) relat
 }
 
 // nullAlone relates a type admitting null alone, a nullable reference to a
-// closed enum of no member (ir.AliasChainIndex.AdmitsNullAlone), to another:
+// closed enum of no member (ir.AliasChainIndex.IsNullOnly), to another:
 // within it where the value admission reader says the other admits null,
 // disjoint where it says it does not, and unrelated where it cannot tell
 // (GitHub #1857). It decides nothing where neither or both admit null alone.
 func (judge siteJudge) nullAlone(firstRef, secondRef ir.TypeRef) (relation, bool) {
-	firstAlone := judge.aliasMemos.index.AdmitsNullAlone(firstRef)
-	secondAlone := judge.aliasMemos.index.AdmitsNullAlone(secondRef)
+	firstAlone := judge.aliasMemos.index.IsNullOnly(firstRef)
+	secondAlone := judge.aliasMemos.index.IsNullOnly(secondRef)
 	if firstAlone == secondAlone {
 		return relUnrelated, false
 	}
@@ -197,13 +197,13 @@ func (judge siteJudge) nullAlone(firstRef, secondRef ir.TypeRef) (relation, bool
 		other, flip = firstRef, true
 	}
 	rel := relUnrelated
-	admission, _, _ := judge.admission.Admits(other, nil, ir.Value{Kind: ir.ValueNull}, math.MaxInt)
+	admission, _, _ := judge.admission.Check(other, nil, ir.Value{Kind: ir.ValueNull}, math.MaxInt)
 	switch admission {
-	case ir.AdmitsYes:
+	case ir.MatchValid:
 		rel = firstTypeIsNarrower
-	case ir.AdmitsNo:
+	case ir.MatchInvalid:
 		rel = relDisjoint
-	case ir.AdmitsUnknown:
+	case ir.MatchUnknown:
 	}
 	if flip {
 		return rel.flipped(), true
@@ -638,13 +638,13 @@ func (judge siteJudge) againstKind(typeDef ir.TypeDef, kindRef ir.TypeRef, kindN
 	if !ok {
 		return relUnrelated
 	}
-	admission, _, _ := judge.admission.Admits(kindRef, nil, literal.Value, math.MaxInt)
+	admission, _, _ := judge.admission.Check(kindRef, nil, literal.Value, math.MaxInt)
 	switch admission {
-	case ir.AdmitsNo:
+	case ir.MatchInvalid:
 		return relDisjoint
-	case ir.AdmitsUnknown:
+	case ir.MatchUnknown:
 		return relUndecided
-	case ir.AdmitsYes:
+	case ir.MatchValid:
 	}
 	if kindInfo.format == "" {
 		return relOverlap
@@ -683,7 +683,7 @@ func isLiteral(typeDef ir.TypeDef) bool {
 // nor is a base-less opaque scalar, which says nothing of its values.
 func isStructural(typeDef ir.TypeDef) bool {
 	switch typeDef.(type) {
-	case *ir.Model, *ir.List, *ir.MapT, *ir.Tuple:
+	case *ir.Model, *ir.List, *ir.Map, *ir.Tuple:
 		return true
 	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
 	default:
@@ -692,7 +692,7 @@ func isStructural(typeDef ir.TypeDef) bool {
 }
 
 // instanceKind folds typeDef's kind onto the JSON instance type it describes: a
-// MapT or an object literal into the Model kind, and a Tuple or a list literal
+// Map or an object literal into the Model kind, and a Tuple or a list literal
 // into the List kind. One instance can satisfy a map and a struct at once, or a
 // list and a tuple. Which of the two a position lowers to depends on what else
 // it declares about its members (docs/ir/containers.md), not on a shape that
@@ -803,13 +803,13 @@ func sameNodes(firstAdmitsNull, secondAdmitsNull, firstHoisted, secondHoisted bo
 }
 
 // sameNode reports whether first and second are two Literal, Enum, Scalar, List
-// or MapT nodes equal but for what names their site and what says nothing of
+// or Map nodes equal but for what names their site and what says nothing of
 // their values (unjudgedCommon), and their members' IDs: one declaration
 // written twice, hoisted to two nodes, or two declarations saying one thing of
 // their values.
 func sameNode(first, second ir.TypeDef) bool {
 	switch typed := first.(type) {
-	case *ir.Literal, *ir.Scalar, *ir.List, *ir.MapT:
+	case *ir.Literal, *ir.Scalar, *ir.List, *ir.Map:
 		return sameBesideCommon(typed, second)
 	case *ir.Enum:
 		enum, ok := second.(*ir.Enum)
@@ -1018,11 +1018,11 @@ func literalAgainst(value ir.Value, kind valueKind, nullable bool) relation {
 		return relDisjoint
 	}
 	switch kind.admits(value) {
-	case ir.AdmitsYes:
+	case ir.MatchValid:
 		return firstTypeIsNarrower
-	case ir.AdmitsNo:
+	case ir.MatchInvalid:
 		return relDisjoint
-	case ir.AdmitsUnknown:
+	case ir.MatchUnknown:
 	}
 	return relUndecided
 }
@@ -1083,8 +1083,8 @@ func (judge typeJudge) boundedNodes(firstType, secondType ir.TypeDef, depth int)
 		return judge.contained(first.ElementType, second.ElementType,
 			extras{Common: first.TypeCommon, Constraints: first.Constraints, Encoding: first.Encoding, Kinds: typeformat.InstanceArray},
 			extras{Common: second.TypeCommon, Constraints: second.Constraints, Encoding: second.Encoding, Kinds: typeformat.InstanceArray}, depth)
-	case *ir.MapT:
-		second, ok := secondType.(*ir.MapT)
+	case *ir.Map:
+		second, ok := secondType.(*ir.Map)
 		if !ok || !reflect.DeepEqual(first.Key, second.Key) {
 			return relUnrelated
 		}
@@ -1242,17 +1242,17 @@ type valueKind struct {
 
 // admits judges whether value is a value of kind: of its held format where it
 // has one, which narrows string (kindOf), and otherwise of its primitive kind
-// (ir.PrimitiveAdmits). It answers unknown where kind has no judge: bytes has
+// (ir.CheckPrimitiveValue). It answers unknown where kind has no judge: bytes has
 // none, and neither has a kind an encoding leaves unjudged.
-func (kind valueKind) admits(value ir.Value) ir.Admission {
+func (kind valueKind) admits(value ir.Value) ir.MatchResult {
 	switch {
 	case kind.unjudged:
-		return ir.AdmitsUnknown
+		return ir.MatchUnknown
 	case kind.format == "":
-		return ir.PrimitiveAdmits(kind.primitive, value)
+		return ir.CheckPrimitiveValue(kind.primitive, value)
 	default:
 		inFormat, _ := admitsFormat(kind.format, value)
-		return ir.AdmissionOf(inFormat)
+		return ir.MatchResultFromBool(inFormat)
 	}
 }
 

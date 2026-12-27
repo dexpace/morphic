@@ -19,7 +19,7 @@ import (
 // whether the walk was cut short.
 func walkedRefs(doc *ir.Document) (*ir.IDReferences, bool) {
 	refs := ir.NewIDReferences(doc)
-	truncated := ir.WalkValues(doc, ir.DocumentPath, refs)
+	truncated := ir.WalkDocument(doc, ir.DocumentPath, refs)
 	return refs, truncated
 }
 
@@ -64,7 +64,7 @@ func TestKeyedClasses_DerivedFromDocumentShape(t *testing.T) {
 		reflect.TypeFor[ir.AuthID]():    "auth",
 		reflect.TypeFor[ir.ServerID]():  "servers",
 	}
-	classes := ir.KeyedClasses()
+	classes := ir.RegistryIDTypes()
 	refs := ir.NewIDReferences(&ir.Document{})
 	for class, label := range want {
 		assert.True(t, classes[class], "%s names a Document registry", class.Name())
@@ -111,9 +111,9 @@ func TestIDReferences_KeepsAnUnresolvedKeyedRef(t *testing.T) {
 	t.Parallel()
 	refs, _ := walkedRefs(docWithRef("type/x/Missing"))
 	assert.Equal(t, []ir.IDReference{{
-		Class: reflect.TypeFor[ir.TypeID](),
-		ID:    "type/x/Missing",
-		Path:  "document.Types[type/x/Holder].Properties[0].Type.Target",
+		IDType: reflect.TypeFor[ir.TypeID](),
+		ID:     "type/x/Missing",
+		Path:   "document.Types[type/x/Holder].Properties[0].Type.Target",
 	}}, refs.Kept())
 }
 
@@ -273,7 +273,7 @@ func TestIDReferences_PropertyIDIsDeclaredButNeverKept(t *testing.T) {
 
 	propertyID := reflect.TypeFor[ir.PropertyID]()
 	for _, ref := range refs.Kept() {
-		assert.NotEqual(t, propertyID, ref.Class, "no PropertyID is kept: %s", ref.Path)
+		assert.NotEqual(t, propertyID, ref.IDType, "no PropertyID is kept: %s", ref.Path)
 	}
 	assert.True(t, refs.Declares(propertyID, "property/x/Holder/f"))
 	assert.False(t, refs.Declares(propertyID, "property/x/ghost"))
@@ -338,7 +338,7 @@ func TestNewIDReferences_NilDocumentKeysNothing(t *testing.T) {
 	assert.Equal(t, "types", refs.Label(reflect.TypeFor[ir.TypeID]()))
 
 	refs = ir.NewIDReferences(nil)
-	ir.WalkValues(docWithRef("type/x/Holder"), ir.DocumentPath, refs)
+	ir.WalkDocument(docWithRef("type/x/Holder"), ir.DocumentPath, refs)
 	assert.Equal(t, []string{
 		"document.Types[type/x/Holder].key=type/x/Holder",
 		"document.Types[type/x/Holder].Properties[0].Type.Target=type/x/Holder",
@@ -395,7 +395,7 @@ func TestRefNoun_NamesTheReferenceClass(t *testing.T) {
 		"auth":     reflect.TypeFor[ir.AuthID](),
 		"property": reflect.TypeFor[ir.PropertyID](),
 	} {
-		assert.Equal(t, want, ir.RefNoun(idType))
+		assert.Equal(t, want, ir.EntityKindName(idType))
 	}
 }
 

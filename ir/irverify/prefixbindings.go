@@ -15,7 +15,7 @@ import (
 // (docs/ir/http-binding.md#prefix-bindings). Another location is
 // ir/prefix-binding-location, since no other carries a field per entry; a
 // WireName beside the prefix is ir/prefix-binding-wire-name; and a binding of
-// a whole parameter whose Type reaches no MapT is ir/prefix-binding-not-map,
+// a whole parameter whose Type reaches no Map is ir/prefix-binding-not-map,
 // since an emitter declares the input as a map. A member ParamPath names is
 // left unread, as nothing here resolves a ParamPath.
 //

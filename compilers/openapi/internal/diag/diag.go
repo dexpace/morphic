@@ -259,7 +259,7 @@ const (
 	// or union members excluded by their type, bounds or rest, or a closed
 	// union whose constraints refuse every variant value. A composition cycle
 	// whose member counts admit no object is pass.Validate's
-	// pass/bounds-admit-no-value.
+	// pass/unsatisfiable-bounds.
 	//
 	// Warning: the document is valid, and what it describes holds no value.
 	UnsatisfiableSchema = "openapi/unsatisfiable-schema"

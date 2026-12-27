@@ -9,8 +9,8 @@ var CompareGoldenOn = compareGolden
 // CorpusGoldensOn is corpusGoldens, for the external tests.
 var CorpusGoldensOn = corpusGoldens
 
-// EncodedOn is encoded, for the external tests.
-var EncodedOn = encoded
+// MarshalJSONOn is marshalJSON, for the external tests.
+var MarshalJSONOn = marshalJSON
 
 // FillOn is fill, for the external tests.
 var FillOn = fill

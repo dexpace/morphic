@@ -15,17 +15,17 @@ import (
 // edges ir.ComposedOf returns leads from from to to, so a type reaches itself
 // only along a cycle, and an interface a model implements is no part. It is
 // false for an ID the document neither declares nor composes.
-func (x *DocumentFacts) CompositionReaches(from, to ir.TypeID) bool {
+func (x *Index) CompositionReaches(from, to ir.TypeID) bool {
 	return x.compositionIndex().reaches(from, to)
 }
 
 // compositionIndex returns the index of composition reach, built once.
-func (x *DocumentFacts) compositionIndex() *composition {
+func (x *Index) compositionIndex() *composition {
 	x.compositionOnce.Do(func() { x.composition = newComposition(x.registry()) })
 	return x.composition
 }
 
-// composition indexes the relation [DocumentFacts.CompositionReaches] answers.
+// composition indexes the relation [Index.CompositionReaches] answers.
 // Its vertices are the types the registry holds and every ID their edges
 // name, each type's edges those ir.ComposedOf returns, and each vertex's
 // composers are the vertices with an edge to it.
@@ -71,7 +71,7 @@ func (c *composition) vertexOf(id ir.TypeID) int {
 	return index
 }
 
-// reaches answers [DocumentFacts.CompositionReaches] from the intervals, and
+// reaches answers [Index.CompositionReaches] from the intervals, and
 // searches the pair they leave open (searchBetween).
 func (c *composition) reaches(from, to ir.TypeID) bool {
 	fromIndex, fromNamed := c.vertex[from]
@@ -131,12 +131,11 @@ func (s *frontier) step(adjacency [][]int, other map[int]bool, onPath func(int) 
 	return false
 }
 
-// CompositionStronglyConnectedComponents returns the strongly connected
-// components of the composition among ids, in Tarjan's order: a component
-// after every one its edges reach. An edge is one ir.ComposedOf returns, read
-// through alias scalars (aliasTargets), and leads nowhere where the type it
-// names is not among ids.
-func CompositionStronglyConnectedComponents(types ir.TypeRegistry, ids []ir.TypeID) [][]ir.TypeID {
+// CompositionSCCs returns the strongly connected components of the composition
+// among ids, in Tarjan's order: a component after every one its edges reach. An
+// edge is one ir.ComposedOf returns, read through alias scalars (aliasTargets),
+// and leads nowhere where the type it names is not among ids.
+func CompositionSCCs(types ir.TypeRegistry, ids []ir.TypeID) [][]ir.TypeID {
 	vertex := make(map[ir.TypeID]int, len(ids))
 	for i, id := range ids {
 		vertex[id] = i

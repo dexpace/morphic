@@ -79,7 +79,7 @@ func judgeRegistry() map[ir.TypeID]ir.TypeDef {
 		Docs: ir.Docs{Description: "d"}})
 	untyped("type/alias-of-untyped-doc", &ir.Scalar{Base: &ir.TypeRef{Target: "type/model-untyped-doc"}})
 	untyped("type/list-untyped", &ir.List{ElementType: i32})
-	untyped("type/map-untyped", &ir.MapT{Value: i32})
+	untyped("type/map-untyped", &ir.Map{Value: i32})
 	reg["type/alias-typed-untyped"] = &ir.Scalar{ID: "type/alias-typed-untyped", Base: &ir.TypeRef{Target: "type/model-untyped"}}
 	reg["type/list-model-untyped"] = &ir.List{ID: "type/list-model-untyped", ElementType: ir.TypeRef{Target: "type/model-untyped"}}
 	reg["type/list-model-untyped-doc"] = &ir.List{ID: "type/list-model-untyped-doc", ElementType: ir.TypeRef{Target: "type/model-untyped-doc"}}
@@ -151,14 +151,14 @@ func judgeRegistry() map[ir.TypeID]ir.TypeDef {
 	reg["type/lists-min"] = &ir.List{ID: "type/lists-min", ElementType: ref("type/list-i32-min")}
 	reg["type/lists-min2"] = &ir.List{ID: "type/lists-min2", ElementType: ref("type/list-i32-min2")}
 	reg["type/lists-max"] = &ir.List{ID: "type/lists-max", ElementType: ref("type/list-i32-max")}
-	reg["type/map-bare"] = &ir.MapT{ID: "type/map-bare", Value: i32}
-	reg["type/map-min"] = &ir.MapT{ID: "type/map-min", Value: i32, Constraints: &ir.Constraints{MinProperties: new(int64(1))}}
-	reg["type/map-max"] = &ir.MapT{ID: "type/map-max", Value: i32, Constraints: &ir.Constraints{MaxProperties: new(int64(5))}}
+	reg["type/map-bare"] = &ir.Map{ID: "type/map-bare", Value: i32}
+	reg["type/map-min"] = &ir.Map{ID: "type/map-min", Value: i32, Constraints: &ir.Constraints{MinProperties: new(int64(1))}}
+	reg["type/map-max"] = &ir.Map{ID: "type/map-max", Value: i32, Constraints: &ir.Constraints{MaxProperties: new(int64(5))}}
 	encoded := func(id ir.TypeID, constraints *ir.Constraints) *ir.Scalar {
 		return &ir.Scalar{ID: id, Base: &integer, Encoding: &ir.Encoding{Name: "x"}, Constraints: constraints}
 	}
-	reg["type/scalar-enc-min"] = encoded("type/scalar-enc-min", &ir.Constraints{Min: new(ir.BigVal("1"))})
-	reg["type/scalar-enc-max"] = encoded("type/scalar-enc-max", &ir.Constraints{Max: new(ir.BigVal("5"))})
+	reg["type/scalar-enc-min"] = encoded("type/scalar-enc-min", &ir.Constraints{Min: new(ir.DecimalLiteral("1"))})
+	reg["type/scalar-enc-max"] = encoded("type/scalar-enc-max", &ir.Constraints{Max: new(ir.DecimalLiteral("5"))})
 	reg["type/scalar-enc-a"] = encoded("type/scalar-enc-a", &ir.Constraints{Pattern: "^a$"})
 	reg["type/scalar-enc-b"] = encoded("type/scalar-enc-b", &ir.Constraints{Pattern: "^b$"})
 	tuple := func(id ir.TypeID, constraints *ir.Constraints, rest *ir.TypeRef, elements ...ir.TypeRef) *ir.Tuple {
@@ -189,12 +189,12 @@ func judgeRegistry() map[ir.TypeID]ir.TypeDef {
 	reg["type/list-str"] = &ir.List{ID: "type/list-str", ElementType: primitiveRef(ir.PrimitiveString)}
 	reg["type/list-list-int"] = &ir.List{ID: "type/list-list-int", ElementType: ir.TypeRef{Target: "type/list-int"}}
 	reg["type/list-list-i32"] = &ir.List{ID: "type/list-list-i32", ElementType: ir.TypeRef{Target: "type/list-i32"}}
-	reg["type/map-int"] = &ir.MapT{ID: "type/map-int", Value: integer}
-	reg["type/map-int-h"] = &ir.MapT{ID: "type/map-int-h", Anonymous: true, Value: integer}
-	reg["type/map-str"] = &ir.MapT{ID: "type/map-str", Value: primitiveRef(ir.PrimitiveString)}
-	reg["type/map-int-min"] = &ir.MapT{ID: "type/map-int-min", Value: integer, Constraints: &ir.Constraints{MinProperties: &minItems}}
-	reg["type/map-i32"] = &ir.MapT{ID: "type/map-i32", Value: i32}
-	reg["type/map-i32-keyed"] = &ir.MapT{ID: "type/map-i32-keyed", Key: &ir.TypeRef{Target: "type/primitive/uuid"}, Value: i32}
+	reg["type/map-int"] = &ir.Map{ID: "type/map-int", Value: integer}
+	reg["type/map-int-h"] = &ir.Map{ID: "type/map-int-h", Anonymous: true, Value: integer}
+	reg["type/map-str"] = &ir.Map{ID: "type/map-str", Value: primitiveRef(ir.PrimitiveString)}
+	reg["type/map-int-min"] = &ir.Map{ID: "type/map-int-min", Value: integer, Constraints: &ir.Constraints{MinProperties: &minItems}}
+	reg["type/map-i32"] = &ir.Map{ID: "type/map-i32", Value: i32}
+	reg["type/map-i32-keyed"] = &ir.Map{ID: "type/map-i32-keyed", Key: &ir.TypeRef{Target: "type/primitive/uuid"}, Value: i32}
 	reg["type/cycle"] = &ir.List{ID: "type/cycle", ElementType: ir.TypeRef{Target: "type/cycle2"}}
 	reg["type/cycle2"] = &ir.List{ID: "type/cycle2", ElementType: ir.TypeRef{Target: "type/cycle"}}
 	reg["type/cycle-b"] = &ir.List{ID: "type/cycle-b", ElementType: ir.TypeRef{Target: "type/cycle2-b"}}
@@ -235,7 +235,7 @@ func aliasesOverNodes(reg map[ir.TypeID]ir.TypeDef) {
 	maxLength := &ir.Constraints{MaxLength: new(int64(5))}
 	alias("type/alias-enum-str-max", "type/enum-str", maxLength)
 	alias("type/alias-lit-a-max", "type/lit-a", maxLength)
-	alias("type/alias-enum-big-max", "type/enum-big", &ir.Constraints{Max: new(ir.BigVal("6000000000"))})
+	alias("type/alias-enum-big-max", "type/enum-big", &ir.Constraints{Max: new(ir.DecimalLiteral("6000000000"))})
 	alias("type/alias-enum-ab", "type/enum-ab", nil)
 	alias("type/alias-list-i32-min", "type/list-i32-min", nil)
 	alias("type/alias-scalar-time", "type/scalar-time", &ir.Constraints{MinLength: new(int64(1))})
@@ -664,10 +664,10 @@ func TestValueKind_AnUnjudgedKindAnswersUnknown(t *testing.T) {
 	offset := valueKind{primitive: ir.PrimitiveDatetimeOffset}
 	unjudged := valueKind{primitive: ir.PrimitiveDatetimeOffset, unjudged: true}
 	for _, value := range []ir.Value{stringValue("2020-01-01T00:00:00Z"), stringValue("Sun, 06 Nov 1994 08:49:37 GMT"), number("1")} {
-		assert.Equal(t, ir.AdmitsUnknown, unjudged.admits(value), "%v", value)
+		assert.Equal(t, ir.MatchUnknown, unjudged.admits(value), "%v", value)
 		assert.Equal(t, relUndecided, literalAgainst(value, unjudged, false), "%v", value)
 	}
-	assert.Equal(t, ir.AdmitsYes, offset.admits(stringValue("2020-01-01T00:00:00Z")), "the judged kind reads its own text")
+	assert.Equal(t, ir.MatchValid, offset.admits(stringValue("2020-01-01T00:00:00Z")), "the judged kind reads its own text")
 	assert.Equal(t, relDisjoint, literalAgainst(stringValue("Sun, 06 Nov 1994 08:49:37 GMT"), offset, false))
 }
 
@@ -717,20 +717,20 @@ func TestFoldValueAdmissionReader_AdmitsPerNode(t *testing.T) {
 	reg["type/enum-1"] = &ir.Enum{ID: "type/enum-1", ValueType: ir.PrimitiveInteger, Closed: true,
 		Members: []ir.EnumMember{{Value: number("1")}, {Value: number("2")}}}
 	reg["type/list-1"] = &ir.List{ID: "type/list-1", ElementType: ref("type/enum-1")}
-	reg["type/map-1"] = &ir.MapT{ID: "type/map-1", Value: ref("type/enum-1")}
+	reg["type/map-1"] = &ir.Map{ID: "type/map-1", Value: ref("type/enum-1")}
 	short, two := int64(3), int64(2)
 	reg["type/scalar-short"] = &ir.Scalar{ID: "type/scalar-short", Base: &ir.TypeRef{Target: "type/primitive/string"},
 		Constraints: &ir.Constraints{MaxLength: &short}}
 	reg["type/list-pair"] = &ir.List{ID: "type/list-pair", ElementType: ref("type/enum-1"), Constraints: &ir.Constraints{MaxItems: &two}}
-	reg["type/map-pair"] = &ir.MapT{ID: "type/map-pair", Value: ref("type/enum-1"), Constraints: &ir.Constraints{MaxProperties: &two}}
+	reg["type/map-pair"] = &ir.Map{ID: "type/map-pair", Value: ref("type/enum-1"), Constraints: &ir.Constraints{MaxProperties: &two}}
 	reader := NewFoldValueAdmissionReader(stubResolve(reg), ir.NewAliasChainIndex(stubResolve(reg)), nil)
 	admits := func(typeRef ir.TypeRef, value ir.Value) bool {
-		admission, _, _ := reader.Admits(typeRef, nil, value, math.MaxInt)
-		return admission == ir.AdmitsYes
+		admission, _, _ := reader.Check(typeRef, nil, value, math.MaxInt)
+		return admission == ir.MatchValid
 	}
 	list := func(vs ...ir.Value) ir.Value { return ir.Value{Kind: ir.ValueList, List: vs} }
 	obj := func(value ir.Value) ir.Value {
-		return ir.Value{Kind: ir.ValueObject, Object: []ir.Field{{Name: "k", Value: value}}}
+		return ir.Value{Kind: ir.ValueObject, Object: []ir.ObjectField{{Name: "k", Value: value}}}
 	}
 
 	assert.True(t, admits(ref("type/enum-1"), number("1.0")), "an enum member by magnitude")
@@ -759,7 +759,7 @@ func TestFoldValueAdmissionReader_AdmitsPerNode(t *testing.T) {
 	assert.True(t, admits(ref("type/scalar-short"), stringValue("abc")), "a scalar's constraints admit what intersects them")
 	assert.False(t, admits(ref("type/scalar-short"), stringValue("abcd")), "and refuse what does not")
 	assert.False(t, admits(ref("type/list-pair"), list(number("1"), number("2"), number("1"))), "a list's constraints are judged")
-	pairs := ir.Value{Kind: ir.ValueObject, Object: []ir.Field{{Name: "a", Value: number("1")}, {Name: "b", Value: number("1")},
+	pairs := ir.Value{Kind: ir.ValueObject, Object: []ir.ObjectField{{Name: "a", Value: number("1")}, {Name: "b", Value: number("1")},
 		{Name: "c", Value: number("2")}}}
 	assert.False(t, admits(ref("type/map-pair"), pairs), "and so are a map's")
 	nested := list()
@@ -788,8 +788,8 @@ func TestFoldValueAdmissionReader_JudgesNullByTheReference(t *testing.T) {
 	lookup := stubResolve(narrowingRegistry())
 	reader := NewFoldValueAdmissionReader(lookup, ir.NewAliasChainIndex(lookup), nil)
 	admits := func(typeRef ir.TypeRef, value ir.Value) bool {
-		admission, _, _ := reader.Admits(typeRef, nil, value, math.MaxInt)
-		return admission == ir.AdmitsYes
+		admission, _, _ := reader.Check(typeRef, nil, value, math.MaxInt)
+		return admission == ir.MatchValid
 	}
 	nullable := func(primitiveKind ir.PrimitiveKind) ir.TypeRef {
 		typeRef := primitiveRef(primitiveKind)
@@ -830,7 +830,7 @@ func TestClassify_ComparesResolvedKinds(t *testing.T) {
 		"type/bare-twin":   &ir.Model{ID: "type/bare-twin"},
 		"type/bare-titled": &ir.Model{ID: "type/bare-titled", Docs: ir.Docs{Summary: "s"}},
 		"type/alias-bare":  &ir.Scalar{ID: "type/alias-bare", Base: &ir.TypeRef{Target: "type/bare"}},
-		"type/map":         &ir.MapT{ID: "type/map"},
+		"type/map":         &ir.Map{ID: "type/map"},
 		"type/list":        &ir.List{ID: "type/list", ElementType: ir.TypeRef{Target: "type/other"}},
 		"type/tuple":       &ir.Tuple{ID: "type/tuple"},
 		"type/union":       &ir.Union{ID: "type/union", Closed: true},
@@ -1045,15 +1045,15 @@ func TestSaysOnlyObject_ReadsEveryFieldThatSaysSomething(t *testing.T) {
 		{"an XML hint", &ir.Model{XML: &ir.XMLHints{}}, false},
 		{"an example", &ir.Model{Examples: []ir.Example{{}}}, false},
 		{"a property", declaring("type/m"), false},
-		{"a required name", &ir.Model{Requires: []string{"x"}}, false},
+		{"a required name", &ir.Model{RequiredProperties: []string{"x"}}, false},
 		{"a Base", &ir.Model{Base: ref}, false},
 		{"a mixin", &ir.Model{Mixins: []ir.TypeRef{*ref}}, false},
 		{"a catch-all", &ir.Model{AdditionalProperties: &ir.AdditionalProperties{}}, false},
-		{"closed", &ir.Model{Additional: ir.AdditionalClosed}, false},
+		{"closed", &ir.Model{AdditionalPropertiesMode: ir.AdditionalClosed}, false},
 		{"constraints", &ir.Model{Constraints: &ir.Constraints{}}, false},
 		{"a discriminator", &ir.Model{Discriminator: &ir.Discriminator{}}, false},
 		{"something kept verbatim", &ir.Model{Unmodeled: ir.Unmodeled{"k": {}}}, false},
-		{"no model", &ir.MapT{}, false},
+		{"no model", &ir.Map{}, false},
 	} {
 		assert.Equal(t, tc.want, saysOnlyObject(tc.typeDef), tc.name)
 	}
@@ -1079,7 +1079,7 @@ func TestTypeJudge_UnrelatedPrimitivesAreDisjoint(t *testing.T) {
 // deeply.
 func TestSameValue_ComparesJSONValues(t *testing.T) {
 	t.Parallel()
-	obj := func(fs ...ir.Field) ir.Value { return ir.Value{Kind: ir.ValueObject, Object: fs} }
+	obj := func(fs ...ir.ObjectField) ir.Value { return ir.Value{Kind: ir.ValueObject, Object: fs} }
 	sym := func(text string) ir.Value { return ir.Value{Kind: ir.ValueSymbol, String: text} }
 	for _, tc := range []struct {
 		name string
@@ -1088,8 +1088,8 @@ func TestSameValue_ComparesJSONValues(t *testing.T) {
 	}{
 		{"one number, two spellings", number("1"), number("1.0"), true},
 		{"two numbers", number("1"), number("2"), false},
-		{"one object, two member orders", obj(ir.Field{Name: "a", Value: number("1")}, ir.Field{Name: "b", Value: stringValue("x")}),
-			obj(ir.Field{Name: "b", Value: stringValue("x")}, ir.Field{Name: "a", Value: number("1e0")}), true},
+		{"one object, two member orders", obj(ir.ObjectField{Name: "a", Value: number("1")}, ir.ObjectField{Name: "b", Value: stringValue("x")}),
+			obj(ir.ObjectField{Name: "b", Value: stringValue("x")}, ir.ObjectField{Name: "a", Value: number("1e0")}), true},
 		{"a number and a string", number("1"), stringValue("1"), false},
 		{"one symbol, compared deeply", sym("s"), sym("s"), true},
 		{"two symbols, compared deeply", sym("s"), sym("t"), false},
@@ -1226,7 +1226,7 @@ func TestJSONInstanceKind_NamesTheKindOfAValue(t *testing.T) {
 		want    JSONInstanceKind
 	}{
 		{&ir.Model{}, InstanceObject},
-		{&ir.MapT{}, InstanceObject},
+		{&ir.Map{}, InstanceObject},
 		{&ir.List{}, InstanceArray},
 		{&ir.Tuple{}, InstanceArray},
 		{&ir.Literal{Value: ir.Value{Kind: ir.ValueObject}}, InstanceObject},
@@ -1290,7 +1290,7 @@ func TestTypeJudge_CopiesNotShownAlikeStayUndecided(t *testing.T) {
 		entries := ir.Unmodeled{"openapi:not": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`{"$ref":"n.json"}`),
 			Provenance: ptrAt(at + "/not")}}
 		if length {
-			entries["openapi:minLength"] = ir.UnmodeledEntry{Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`3`), Provenance: ptrAt(at + "/minLength")}
+			entries["openapi:minLength"] = ir.UnmodeledEntry{Reason: ir.ReasonUnimplemented, Value: ir.RawValue(`3`), Provenance: ptrAt(at + "/minLength")}
 		}
 		return entries
 	}

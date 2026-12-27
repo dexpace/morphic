@@ -52,7 +52,7 @@ func propertyBounds(t *testing.T, sets ...*ir.Constraints) []declaration {
 // pairs in order would answer differently for some of them.
 func TestFold_ABoundTakesItsTightestValueInEveryOrder(t *testing.T) {
 	t.Parallel()
-	big := func(v string) *ir.BigVal { return new(ir.BigVal(v)) }
+	big := func(v string) *ir.DecimalLiteral { return new(ir.DecimalLiteral(v)) }
 	count := func(count int64) *int64 { return new(count) }
 	for _, tc := range []struct {
 		name string
@@ -112,7 +112,7 @@ func TestFold_ABoundLeavesTheDeclarationsItFoldsAlone(t *testing.T) {
 // report. Each row reads in both directions.
 func TestBoundsRelation_JudgesWhichSaysAllTheOtherDoes(t *testing.T) {
 	t.Parallel()
-	big := func(v string) *ir.BigVal { return new(ir.BigVal(v)) }
+	big := func(v string) *ir.DecimalLiteral { return new(ir.DecimalLiteral(v)) }
 	count := func(count int64) *int64 { return new(count) }
 	for _, tc := range []struct {
 		name string
@@ -167,8 +167,8 @@ func TestSameBounds_NothingSaysNothingOnEitherSide(t *testing.T) {
 // does not excuse it.
 func TestBoundsBeyond_KeepsWhatTheOtherDoesNotStateAtThatValue(t *testing.T) {
 	t.Parallel()
-	own := &ir.Constraints{MaxLength: new(int64(3)), Pattern: "^a$", UniqueItems: true, Min: new(ir.BigVal("1"))}
-	field := &ir.Constraints{MaxLength: new(int64(3)), Pattern: "^b$", UniqueItems: true, Min: new(ir.BigVal("1.0")), MinLength: new(int64(2))}
+	own := &ir.Constraints{MaxLength: new(int64(3)), Pattern: "^a$", UniqueItems: true, Min: new(ir.DecimalLiteral("1"))}
+	field := &ir.Constraints{MaxLength: new(int64(3)), Pattern: "^b$", UniqueItems: true, Min: new(ir.DecimalLiteral("1.0")), MinLength: new(int64(2))}
 	want := &ir.Constraints{Pattern: "^b$", MinLength: new(int64(2))}
 
 	assert.Equal(t, want, boundsBeyond(field, own))
@@ -196,7 +196,7 @@ func boundedNodeKinds() map[string]func(n int, constraints *ir.Constraints) ir.T
 			return &ir.List{TypeCommon: site(count), ElementType: i32, Constraints: constraints}
 		},
 		"a map": func(count int, constraints *ir.Constraints) ir.TypeDef {
-			return &ir.MapT{TypeCommon: site(count), Value: i32, Constraints: constraints}
+			return &ir.Map{TypeCommon: site(count), Value: i32, Constraints: constraints}
 		},
 		"a tuple": func(count int, constraints *ir.Constraints) ir.TypeDef {
 			return &ir.Tuple{TypeCommon: site(count), ElementTypes: []ir.TypeRef{i32}, Constraints: constraints}
@@ -421,7 +421,7 @@ func TestFold_NodesDifferingInAKeywordNoOneValueStatesKeepTheChosenDeclaration(t
 // wherever it is written, and one outside it refuses none.
 func TestFold_AValueIsHeldToEveryBoundAtItsPosition(t *testing.T) {
 	t.Parallel()
-	big := func(v string) *ir.BigVal { return new(ir.BigVal(v)) }
+	big := func(v string) *ir.DecimalLiteral { return new(ir.DecimalLiteral(v)) }
 	count := func(count int64) *int64 { return new(count) }
 	hello := stringValue("hello")
 	for _, tc := range []struct {
@@ -688,7 +688,7 @@ func TestIntersectConstraints_NamesWhatGivesTheValueIntersected(t *testing.T) {
 	// intersects none.
 	fine, longest := "1."+strings.Repeat("0", 598), "1"+strings.Repeat("0", 1024)+"1"
 	step := func(value string) *ir.Constraints {
-		multipleOf := ir.BigVal(value)
+		multipleOf := ir.DecimalLiteral(value)
 		return &ir.Constraints{MultipleOf: &multipleOf}
 	}
 	type heard struct {
@@ -733,12 +733,12 @@ func TestIntersectConstraints_SpellsAValueAsTheFirstWrittenGivingIt(t *testing.T
 	long := "1" + strings.Repeat("3", 512)
 	for name, tc := range map[string]struct {
 		sets []*ir.Constraints
-		read func(*ir.Constraints) *ir.BigVal
+		read func(*ir.Constraints) *ir.DecimalLiteral
 	}{
-		"a bound": {sets: []*ir.Constraints{{Min: new(ir.BigVal("1.50"))}, {Min: new(ir.BigVal("1.5"))}},
-			read: func(constraints *ir.Constraints) *ir.BigVal { return constraints.Min }},
-		"a long step": {sets: []*ir.Constraints{{MultipleOf: new(ir.BigVal(long + ".0"))}, {MultipleOf: new(ir.BigVal(long))}},
-			read: func(constraints *ir.Constraints) *ir.BigVal { return constraints.MultipleOf }},
+		"a bound": {sets: []*ir.Constraints{{Min: new(ir.DecimalLiteral("1.50"))}, {Min: new(ir.DecimalLiteral("1.5"))}},
+			read: func(constraints *ir.Constraints) *ir.DecimalLiteral { return constraints.Min }},
+		"a long step": {sets: []*ir.Constraints{{MultipleOf: new(ir.DecimalLiteral(long + ".0"))}, {MultipleOf: new(ir.DecimalLiteral(long))}},
+			read: func(constraints *ir.Constraints) *ir.DecimalLiteral { return constraints.MultipleOf }},
 	} {
 		for _, writtenFirst := range []int{0, 1} {
 			before := func(i, j declarationIndex) bool { return int(i) == writtenFirst && int(j) != writtenFirst }
@@ -758,7 +758,7 @@ func TestIntersectConstraints_SpellsAValueAsTheFirstWrittenGivingIt(t *testing.T
 // that set gives the value too.
 func TestIntersectionValueGivers_NeverNamesThePassedOverSet(t *testing.T) {
 	t.Parallel()
-	step := &ir.Constraints{MultipleOf: new(ir.BigVal("2"))}
+	step := &ir.Constraints{MultipleOf: new(ir.DecimalLiteral("2"))}
 	sets := []*ir.Constraints{step, step}
 	by, agrees := intersectionValueGivers(sets, ir.ConstraintKeywordMultipleOf, step, 0, 1)
 
@@ -775,7 +775,7 @@ func TestIntersectionValueGivers_NeverNamesThePassedOverSet(t *testing.T) {
 func TestIntersectConstraints_SaysTheDifferenceFromTheIntersection(t *testing.T) {
 	t.Parallel()
 	step := func(value string) *ir.Constraints {
-		multipleOf := ir.BigVal(value)
+		multipleOf := ir.DecimalLiteral(value)
 		return &ir.Constraints{MultipleOf: &multipleOf}
 	}
 	// longest's numerator passes the 1,024 digits a step intersect reads, so it
@@ -785,7 +785,7 @@ func TestIntersectConstraints_SaysTheDifferenceFromTheIntersection(t *testing.T)
 	for name, tc := range map[string]struct {
 		sets        []*ir.Constraints
 		want        string
-		intersected ir.BigVal
+		intersected ir.DecimalLiteral
 	}{
 		"the step every set intersects in": {sets: []*ir.Constraints{step("5"), step(longest), step("2")},
 			want: "conflicting multipleOf (10 and " + longest + ")", intersected: "10"},

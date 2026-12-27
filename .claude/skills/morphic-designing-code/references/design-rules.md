@@ -38,7 +38,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 `read-once-per-run`
 
 - **Rule.** A new check, lowering or pass needing a whole-document fact reads a walk or index built
-  once per run, adding a visitor to `ir.WalkValues`
+  once per run, adding a visitor to `ir.WalkDocument`
   (`references/design-rules.md#prune-a-visitor-to-its-carriers`) or a field to the run's index,
   never its own scan per query; a remembered reading takes
   `references/deciding-once.md#remembered-reading-keys-what-it-reads`. Compute a fact once, at its

@@ -101,7 +101,7 @@ func TestEnums_TheWireEnumsAreHeld(t *testing.T) {
 		assert.True(t, held[name], "%s is a wire enum the check holds", name)
 	}
 	excepted := tableKeys(t, enumExceptions)
-	for _, name := range []string{"TypeKind", "Undistributed", "treeClass"} {
+	for _, name := range []string{"TypeKind", "DistributionFailure", "treeClass"} {
 		assert.True(t, excepted[name], "%s is excepted, with its reason", name)
 	}
 }
@@ -170,7 +170,7 @@ func TestPrunedChecks_SeeOnlyTheirPathWhateverTheDocumentHolds(t *testing.T) {
 			t.Parallel()
 			shown := func(doc *ir.Document) int {
 				visitor, count := check(doc), 0
-				ir.WalkValues(doc, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+				ir.WalkDocument(doc, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 					count++
 					return visitor.visit(value, at)
 				}))

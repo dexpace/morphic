@@ -18,7 +18,7 @@ highlights, and the list moves to a specification of its own when the compiler l
 - consumed post-check (monomorphized, `isFinished`)
 - template instances → TypeCommon.Instantiation incl. value args → TemplateArg
 - models → Model w/ Base + spread provenance → Mixins
-- `Record<T>` → MapT, and a `Record` spread or extended beside properties → AdditionalProperties
+- `Record<T>` → Map, and a `Record` spread or extended beside properties → AdditionalProperties
 - scalars → Scalar chains, constructors in values → Value.Constructor
 - `@encode`/`@format` → Encoding triple, an encoding TypeSpec knows under the name the IR documents
   for it ([encodings](../ir/constraints.md#encodings)), which keys an emitter's rows: `rfc3339`,
@@ -32,7 +32,7 @@ highlights, and the list moves to a specification of its own when the compiler l
 - unions w/ named variants → closed Union, `@discriminated` → WireTagged +
   Discriminator.PropertyName/Envelope/EnvelopeValueName
 - `| null` → Nullable
-- visibility classes (incl. custom, `@invisible` → Visibility.InvisibleInEveryLifecycle) →
+- visibility classes (incl. custom, `@invisible` → Visibility.None) →
   Visibility, op overrides → ParameterVisibility/ReturnTypeVisibility
 - `@patch` implicitOptionality → HTTPBinding.PatchImplicitOptionality
 - interfaces → OperationGroups (versionable)
@@ -49,7 +49,7 @@ highlights, and the list moves to a specification of its own when the compiler l
   contents chain, filename location)
 - streams/SSE → StreamDetail + the streaming Content's Stream + Variant.Event (contentType,
   terminal)
-- `@error` → the response becomes an `ErrorCase`, whose payload `irfacts.DocumentFacts.Usage` marks
+- `@error` → the response becomes an `ErrorCase`, whose payload `irfacts.Index.Usage` marks
   `UsageError`
 - `@example`/`@opExample` → Examples (Input/Output pairs)
 - `@pattern` message → Constraints.PatternMessage
@@ -66,7 +66,7 @@ highlights, and the list moves to a specification of its own when the compiler l
 
 - structures → Model, mixins → Mixins (non-structure mixins flattened — spec-sanctioned)
 - `document` → Any
-- map shapes → MapT (key shape → Key, nil for `smithy.api#String`, `@length` → Constraints)
+- map shapes → Map (key shape → Key, nil for `smithy.api#String`, `@length` → Constraints)
 - unions → open WireTagged Union (`Closed` false), member `@jsonName` → Variant.WireName
 - enum/intEnum → Enum (open by default)
 - `@sparse` → element Nullable
@@ -74,7 +74,7 @@ highlights, and the list moves to a specification of its own when the compiler l
   ErrorCase.Retryable + Throttling, `@error` fault → ErrorCase.Fault, `@readonly` → Idempotency
   safe, `@idempotent`/`@idempotencyToken` → Idempotency, `@sensitive` → Sensitive/Secret, `@unstable`
   on an operation or a resource → Stability `alpha` (Operation, OperationGroup), `@internal` on a
-  type → Access by compiler policy, and either on any other shape or member kept under `no_ir_home`
+  type → Access by compiler policy, and either on any other shape or member kept under `unimplemented`
   ([access](../ir/boundaries.md#access)), `@tags` →
   Tags, `@clientOptional`/`@input` → Property.ClientOptional (+InputOnly), `@addedDefault` →
   DefaultAdded, root-shape `@default` pushed down to properties w/ provenance
@@ -142,7 +142,7 @@ highlights, and the list moves to a specification of its own when the compiler l
 - message headers → hoisted header model (Headers *TypeRef)
 - message examples → Example{Headers, Value} pairs
 - multi-format payload schemas → Content.SchemaFormat + verbatim schema in Unmodeled (Avro payloads
-  lower through the type graph: record→Model, map→MapT, enum→closed Enum w/ FallbackMember,
+  lower through the type graph: record→Model, map→Map, enum→closed Enum w/ FallbackMember,
   fixed→bytes w/ length, decimal→Constraints.Precision/Scale, aliases→Naming.Aliases)
 - parameter `location` → Parameter.ValueFrom
 - traits applied by merge w/ provenance
@@ -158,12 +158,12 @@ highlights, and the list moves to a specification of its own when the compiler l
   unions — they are presence markers)
 - presence disciplines → Property.Presence (never Nullable)
 - enums → Enum open/closed per syntax/edition, allow_alias → duplicate member values
-- map/repeated → MapT/List (a `string` map key → nil Key; packed/expanded → List.Encoding)
+- map/repeated → Map/List (a `string` map key → nil Key; packed/expanded → List.Encoding)
 - groups / editions DELIMITED → nested Model + Encoding "delimited"
 - scalar wire variants → Encoding under the IR's names
   ([encodings](../ir/constraints.md#encodings)): `sint32`/`sint64` → `zigzag`,
   `fixed32`/`fixed64`/`sfixed32`/`sfixed64` → `fixed`
-- non-finite float defaults (`inf`, `-inf`, `nan`) → Value kinds `infinity`, `negative-infinity`, `nan`
+- non-finite float defaults (`inf`, `-inf`, `nan`) → Value kinds `infinity`, `negative_infinity`, `nan`
 - `extend` fields → Property.ExtensionOf, extension ranges → Model.ExtensionRanges
 - well-known types → External (wrapper types → External or nullable primitive per injectable policy)
 - custom options → namespaced Unmodeled (proto-JSON), file options keyed by path in
@@ -185,7 +185,7 @@ highlights, and the list moves to a specification of its own when the compiler l
   Discriminator.TupleElementIndex, records → Model{Positional} w/ 1-based WireIDs, atoms → symbol
   Values / Literal types / `Scalar{Base: string, Encoding: "erlang:atom"}`, integer ranges → integer
   Scalar + Min/Max, maps `:=`/`=>` → Properties(Required)/AdditionalProperties w/ typed keys, a map
-  of `=>` associations alone → MapT, `pid()`/`port()`/`reference()`/`fun()` → External, `string()` →
+  of `=>` associations alone → Map, `pid()`/`port()`/`reference()`/`fun()` → External, `string()` →
   List of char scalar, parametrized types monomorphized w/ Instantiation
 - behaviours: gen_server call/cast → Operations + OTPBinding (cast → OneWay), info → channel
   Messages received, gen_event → Channel w/ N messages, gen_statem states →
