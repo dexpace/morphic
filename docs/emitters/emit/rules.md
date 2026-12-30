@@ -61,7 +61,7 @@ the tree the rule exists to prevent.
   segment rule than this and the next: a pending manifest records what was on disk at a path that
   collides with a generated one, which may be longer than a segment the engine writes, and a
   manifest a build with newer Unicode tables wrote may record a character this build's tables leave
-  unassigned, which `Portable` would refuse. No valid document leads a target there: a snapshot
+  unassigned, which `ValidateSegment` would refuse. No valid document leads a target there: a snapshot
   label takes a directory other than any of the three names ([contract
   rules](../contract/emitter.md#contract-rules-the-type-system-and-tests-enforce)), and the docs
   route plan refuses a page routed there as its own finding

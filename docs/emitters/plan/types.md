@@ -40,7 +40,7 @@ type TypePlan struct {
                                     // one emitting nothing: a decorator's end (../refine/decorators.md), or a dedup
                                     // alias's target once that pass (architecture.md §2.2) and its
                                     // record (docs/ir/open-questions.md, question 2) exist; "" = itself
-    ReferencingGroups []ir.GroupID  // the top-level operation groups whose operations reach this
+    ReachableFrom []ir.GroupID      // the top-level operation groups whose operations reach this
                                     // type, sorted; empty = none does (../refine/output-units.md)
     Inferred   map[string]ir.Provenance
 }

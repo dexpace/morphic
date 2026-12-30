@@ -43,7 +43,7 @@ func TestValidate_Refuses(t *testing.T) {
 	// refuses each by name.
 	kernelPackages := []string{
 		"pathfold", "pathfmt", "jsonerror", "symbolkey", "options", "plan", "naming", "typemap", "runtimepolicy",
-		"hints", "extconfig", "refine", "layout", "docrefs", "manifest", "surface",
+		"hints", "vendorextensions", "refine", "layout", "docrefs", "manifest", "surface",
 	}
 	kernelRows := make([]keyRefusal, 0, 2*len(kernelPackages))
 	for _, kernel := range kernelPackages {

@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Format names a text [Valid] reads. Its zero value names none.
+// Format is one of the texts [Valid] reads. Its zero value is none of them.
 type Format uint8
 
 const (
@@ -24,7 +24,7 @@ const (
 	DateTime
 )
 
-// Valid reports whether text is the text format names: the grammar's shape
+// Valid reports whether text is written in format: the grammar's shape
 // first, since time.Parse accepts a comma fraction and an offset hour above
 // 23, then time.Parse for the calendar and range. The T separator and the Z
 // offset may be lower case, which time.Parse refuses, so both are upper-cased

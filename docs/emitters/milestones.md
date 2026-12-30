@@ -99,7 +99,7 @@ test:
 
 | Work | Lands with |
 |---|---|
-| `emitters/runtimepolicy`, `emitters/hints`, `emitters/extconfig`, and a run's policy and hint layers | the first runtime templates |
+| `emitters/runtimepolicy`, `emitters/hints`, `emitters/vendorextensions`, and a run's policy and hint layers | the first runtime templates |
 | `emitters/symbolkey` | the first derived symbol, a shape's declaration, or the manifest's entities |
 | `emitters/refine`'s step runner | the first target's refine pipeline, its first caller that is not generic |
 | `emitters/refine`'s helpers and template guards | their first caller in a target |

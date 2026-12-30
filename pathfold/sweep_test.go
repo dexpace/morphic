@@ -306,8 +306,8 @@ func writtenOnAPFS(t *testing.T, names []string) []string {
 
 // longestMarkRunEachCharacterAlone counts the longest run of marks in name's
 // decomposition, each character decomposed alone, which orders no mark and so
-// moves none across a starter. It is counted apart from Portable's count, so a
-// defect there cannot let a sweep write a name the volume hangs on.
+// moves none across a starter. It is counted apart from ValidateSegment's count,
+// so a defect there cannot let a sweep write a name the volume hangs on.
 func longestMarkRunEachCharacterAlone(name string) int {
 	longest, current := 0, 0
 	for _, character := range decomposeEachRuneAlone(name) {

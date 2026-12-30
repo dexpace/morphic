@@ -53,9 +53,9 @@ const MaxComposedSize = 100_000
 func ContentExamples(p *Plan, doc *ir.Document, c ir.Content) []Example
 func VariantExamples(p *Plan, doc *ir.Document, v ir.Variant) []Example
 
-// ProjectExample is ex, a value of t, as the shape in shows it, nil being unprojected: the members in does
-// not hold dropped, a key a catch-all admits kept, and each member in requires that ex lacks taken
-// from that member's set, which marks the result Inferred. A union value several variants admit
+// ProjectExample returns ex, a value of t, as the shape in shows it, nil being unprojected: the
+// members in does not hold dropped, a key a catch-all admits kept, and each member in requires that ex
+// lacks taken from that member's set, which marks the result Inferred. A union value several variants admit
 // keeps each member one of them holds, Build having refused it for a Strict union. It is false for
 // a Strict union several variants admit in shape in and where a required member's set is empty,
 // so the caller takes the next.

@@ -45,9 +45,10 @@ type EnvelopeRead struct {
 type BodyShape string                 // "value" | "void" | "raw" | "stream"
 
 type PlannedResponse struct {
-    Conditions      ir.ResponseConditions // the statuses it answers, ranges collapsed
-    Response        ResponsePlan          // how it is read (below)
-    UsesReturnShape bool                  // it reads as Return does, so a method returns it likewise
+    Conditions        ir.ResponseConditions // the statuses it answers, ranges collapsed
+    Response          ResponsePlan          // how it is read (below)
+    MatchesReturnType bool                  // it decodes to the type Return does, so a method
+                                            // returns it likewise
 }
 
 type PlannedError struct {
@@ -167,7 +168,7 @@ read as follows:
 - **Only a success.** A failure is never unwrapped, so an entry of `Errors` has no `Envelope`, and
   a body that does not match is read as it would be with no envelope configured.
 
-An entry of `OtherResponses` is read by the same rules as `Return`, so `UsesReturnShape` compares the types its
+An entry of `OtherResponses` is read by the same rules as `Return`, so `MatchesReturnType` compares the types its
 reader gets. One that reaches an `OtherResponse` holds the member at `Value` in `Body`, and
 `RawBody` holds the envelope as it arrived.
 
@@ -185,13 +186,13 @@ Each header's text is read as [values as text](../refine/text.md#reading-a-text)
 
 `OtherResponses` holds every entry of `Operation.Responses` but the primary, and entries that agree on
 everything but `Conditions` collapse into one. A declared response is one the API said it may send,
-so its status never makes it a failure: it has no `Fault`, no kind and no retry, though an
+so its status never makes it a failure: it has no `Fault`, no error class and no retry, though an
 envelope's flag may report a failure in its body ([envelopes](#envelopes)). Each is read by the
 rules above, and what a method does with it follows from how that reading compares with `Return`
 ([return shapes](../operations/returns.md)):
 
 1. **It reads as `Return` does**: the same `Shape`, the same `Type` through `Alias`, its `Nullable`
-   aside, for a `value` and the same `Element` for a `stream`. `UsesReturnShape` is set, and the method
+   aside, for a `value` and the same `Element` for a `stream`. `MatchesReturnType` is set, and the method
    returns it as it returns the primary, in the nullable form where either `Type` is nullable.
 2. **It has no body, beside a `Return` that has one**: a `204` or a `304` beside a `200`. The method
    has nothing to return, so the caller gets no value and no error: a return takes the target's

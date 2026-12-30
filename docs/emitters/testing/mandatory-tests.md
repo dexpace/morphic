@@ -45,12 +45,13 @@ throughout these documents.
    each in another letter case than written here, each field RFC 9110 §18.4 registers,
    `Authorization`, `Trailer` and `Content-Length` among them, `Transfer-Encoding`, `Cookie`,
    `Set-Cookie`, `Keep-Alive` or `Proxy-Connection`, or the field the other names, a list naming an
-   entry twice or holding more than it may, a `Backoff` or a `Kinds` row written in part and a
+   entry twice or holding more than it may, a `Backoff` or a `Classes` row written in part and a
    `Backoff` whose `Initial` passes its `Max`; so are a member the record does not declare, a
-   `Kinds` row keyed `0404` among them, a member named twice, an operation's entry writing a member
-   that is the client's or `Polling` for an operation that starts none, a kind named for a fault,
-   and two spellings of one kind that one layer alone writes, while a kind a lower layer spells in
-   another letter case takes that spelling and draws the info `emitters/runtimepolicy/kind-respelled`
+   `Classes` row keyed `0404` among them, a member named twice, an operation's entry writing a member
+   that is the client's or `Polling` for an operation that starts none, an error class named for a
+   fault, and two spellings of one error class that one layer alone writes, while one a lower layer
+   spells in another letter case takes that spelling and draws the info
+   `emitters/runtimepolicy/class-respelled`
    naming both, whatever order the rows are read in. A `Telemetry.ClientHeader`, and under `unsafe` an
    `Idempotency.Header`, naming in another letter case a header an operation declares as a parameter
    or an `apiKey` scheme of its `Auth` writes, resolves that operation with `ClientHeader` empty or
@@ -215,11 +216,11 @@ throughout these documents.
 23. **T-23 · Errors** — a fixture whose failures have as bodies one model across several statuses, a
     model with a member named `error`, a union, a list and a primitive, beside a case with no body,
     a `4XX` range and a `default` beside a success, generates no error type and code that compiles
-    on every target and passes `go vet`. Each response raises the class or sentinels of its status's
-    kind and fault, a status outside the table its fault's, with its typed `Body` and `Headers`
+    on every target and passes `go vet`. Each response raises the exception or sentinels of its status's
+    error class and fault, a status outside the table its fault's, with its typed `Body` and `Headers`
     reachable through the accessors; a body that does not decode raises it with the bytes read and
     the decode error; a body past the bound stops there; an entry whose declared `Fault` contradicts
-    its status raises that fault's class with its kind still stated; and cases whose contents
+    its status raises that fault's exception with its error class still stated; and cases whose contents
     disagree choose one content on every target, by the entries' classes and the compared media type
     ([one choice](../plan/responses.md#one-choice), [failures](../operations/errors.md)).
 24. **T-24 · Streams** — each framing, under an `Item` and by media type where the framing admits
@@ -346,7 +347,7 @@ throughout these documents.
     with no error; a header only such a response declares is a field of `WithResponse`'s `Headers`;
     one of another type, and a body beside a `void` primary, reach the caller as `OtherResponse`
     with its typed `Body`, `Headers` and raw bytes, a body that does not decode as `BodyErr` and one
-    past the bound stopped there, and neither fault, kind nor retry answers it. An exact `200` is
+    past the bound stopped there, and neither fault, error class nor retry answers it. An exact `200` is
     primary over a `2XX` written first; an exact `202` takes precedence over a `default` catch-all;
     a `4XX` beside a primary `Default` is a failure; a `201` the document does not list reads as
     `Return`, beside a `default` catch-all too; a `200` whose body does not decode, an unlisted
@@ -577,7 +578,7 @@ throughout these documents.
     renamed path variable keeps it, a suffix included, and so do the symbols derived from it; an ID
     that now names another entity, its correlation key differing, is not pinned; an entity with no
     key is never pinned, and a removed and an added one are not matched; a prior manifest of another
-    `Keys` pins nothing; an operation moved into a group whose client shipped its name takes a
+    `CorrelationVersion` pins nothing; an operation moved into a group whose client shipped its name takes a
     suffix there, in the root unit as under a split by group, the incumbent's symbol unchanged; a
     suffix that would make a name the scope reserves, as two groups rendering `com` would on Kotlin,
     is passed over; a type added in a name differing from a shipped one's in letter case alone, its
@@ -1081,7 +1082,7 @@ throughout these documents.
     operation declaring the model as multipart and as `application/json` reads a multipart request
     into the content's fields, `metadata` as pairs, and a JSON one into the model's own field, each
     leaving the other's unset; a form body's catch-all of objects is one list of pairs, marked in
-    `Rest`; a multipart response holding such a part is `raw`, its `Text.Content` set; and a `string
+    `CatchAll`; a multipart response holding such a part is `raw`, its `Text.Content` set; and a `string
     | list of string` part under `RepeatsPerArrayItem` holding the string is one part, and a form field of it
     under `style: form, explode: false` holding `a` and `b` one field `u=a,b`. A `text/plain`
     response declaring an object, and a response header of a list of objects, each return their text

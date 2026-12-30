@@ -20,22 +20,22 @@ type kernelPackage string
 
 // The kernel packages, in the layer table's order.
 const (
-	kernelPathfold      kernelPackage = "pathfold"
-	kernelPathfmt       kernelPackage = "pathfmt"
-	kernelJSONError     kernelPackage = "jsonerror"
-	kernelSymbolKey     kernelPackage = "symbolkey"
-	kernelOptions       kernelPackage = "options"
-	kernelPlan          kernelPackage = "plan"
-	kernelNaming        kernelPackage = "naming"
-	kernelTypemap       kernelPackage = "typemap"
-	kernelRuntimePolicy kernelPackage = "runtimepolicy"
-	kernelHints         kernelPackage = "hints"
-	kernelExtConfig     kernelPackage = "extconfig"
-	kernelRefine        kernelPackage = "refine"
-	kernelLayout        kernelPackage = "layout"
-	kernelDocRefs       kernelPackage = "docrefs"
-	kernelManifest      kernelPackage = "manifest"
-	kernelSurface       kernelPackage = "surface"
+	kernelPathfold         kernelPackage = "pathfold"
+	kernelPathfmt          kernelPackage = "pathfmt"
+	kernelJSONError        kernelPackage = "jsonerror"
+	kernelSymbolKey        kernelPackage = "symbolkey"
+	kernelOptions          kernelPackage = "options"
+	kernelPlan             kernelPackage = "plan"
+	kernelNaming           kernelPackage = "naming"
+	kernelTypemap          kernelPackage = "typemap"
+	kernelRuntimePolicy    kernelPackage = "runtimepolicy"
+	kernelHints            kernelPackage = "hints"
+	kernelVendorExtensions kernelPackage = "vendorextensions"
+	kernelRefine           kernelPackage = "refine"
+	kernelLayout           kernelPackage = "layout"
+	kernelDocRefs          kernelPackage = "docrefs"
+	kernelManifest         kernelPackage = "manifest"
+	kernelSurface          kernelPackage = "surface"
 )
 
 // Validate returns nil for a key meeting the one rule every target key meets,
@@ -86,7 +86,7 @@ func checkSegment(segment string) error {
 func reserved(segment string) bool {
 	switch kernelPackage(segment) {
 	case kernelPathfold, kernelPathfmt, kernelJSONError, kernelSymbolKey, kernelOptions, kernelPlan, kernelNaming,
-		kernelTypemap, kernelRuntimePolicy, kernelHints, kernelExtConfig, kernelRefine, kernelLayout, kernelDocRefs,
+		kernelTypemap, kernelRuntimePolicy, kernelHints, kernelVendorExtensions, kernelRefine, kernelLayout, kernelDocRefs,
 		kernelManifest, kernelSurface:
 		return true
 	default:

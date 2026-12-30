@@ -68,8 +68,8 @@ func NameOf(name ir.Naming, tables Tables) (Name, error) {
 }
 
 // Extended returns name with words added, the words a declaration adds to its
-// type's name (docs/emitters/plan/types.md, ModelShape.Name), each one word in
-// the IR's neutral form and unspelled. Its Words are a slice of its own, so two
+// type's name (docs/emitters/plan/types.md, ProjectedShape.NameSuffix), each one
+// word in the IR's neutral form and unspelled. Its Words are a slice of its own, so two
 // names extended from one share nothing. It refuses, with [ErrName], a name
 // with no words or no neutral name, no words added, and a word that is not one.
 func (name Name) Extended(words []string) (Name, error) {
