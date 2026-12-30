@@ -19,6 +19,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/internal/ctxtest"
 	"github.com/dexpace/morphic/ir"
 )
@@ -184,6 +185,7 @@ func growingExplicitKeys(indent, prefix, value string, count int) string {
 // after its refusal.
 func mostAfterRefusal(t *testing.T, doc string, opts specrules.Options) uint64 {
 	t.Helper()
+	costtest.UseOneProcessor(t)
 	var root yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(doc), &root))
 	opts.Locate = func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} }

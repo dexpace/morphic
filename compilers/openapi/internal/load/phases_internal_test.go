@@ -19,6 +19,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/overlay"
 	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/internal/ctxtest"
 	"github.com/dexpace/morphic/ir"
 )
@@ -264,6 +265,7 @@ const allocationNoise = 4
 // whole one with none.
 func mostAfterRefusal(t *testing.T, load func(ctx context.Context) error) uint64 {
 	t.Helper()
+	costtest.UseOneProcessor(t)
 
 	most, err := ctxtest.MostAllocatedAfterRefusal(t.Context(), func(ctx *ctxtest.Countdown) {
 		loadErr := load(ctx)
