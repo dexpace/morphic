@@ -111,7 +111,7 @@ func namingChannels(naming reflect.Value) (source, canon, hint string, aliases r
 func appendAliasViolations(vs []Violation, source string, aliases reflect.Value, at ir.WalkPath,
 	read *scratchmap.Map[string, int],
 ) []Violation {
-	seen := read.Acquire() // what another entity's list held collides with nothing here
+	seen := read.Reset() // what another entity's list held collides with nothing here
 	for i := range aliases.Len() {
 		alias := aliases.Index(i).String()
 		switch first, repeated := seen[alias]; {

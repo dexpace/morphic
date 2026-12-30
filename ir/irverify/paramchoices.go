@@ -66,7 +66,7 @@ func appendChoiceViolations(vs []Violation, choice ir.ParamChoice, where string,
 			})
 			continue
 		}
-		first := seen.Acquire()
+		first := seen.Reset()
 		for k, id := range variant.Params {
 			if id == "" {
 				continue // checkEmptyRefs reports each empty one, a repeat among them
@@ -97,7 +97,7 @@ func variantNames(choice ir.ParamChoice) []ir.Naming {
 // appendNameViolations reports each of names, those of the list at where,
 // whose source name an earlier one shares, at its own index.
 func appendNameViolations(vs []Violation, names []ir.Naming, where string, named *scratchmap.Map[string, int]) []Violation {
-	first := named.Acquire()
+	first := named.Reset()
 	for i, name := range names {
 		if earlier, repeated := first[name.Source]; repeated {
 			vs = append(vs, Violation{

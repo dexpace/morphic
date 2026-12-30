@@ -21,7 +21,7 @@ func checkDuplicateWireNames(doc *ir.Document, live []ir.TypeID) []ir.Diagnostic
 		if !ok {
 			continue
 		}
-		seen := names.Acquire()
+		seen := names.Reset()
 		for _, property := range model.Properties {
 			name := property.EffectiveWireName()
 			if name == "" {
@@ -66,7 +66,7 @@ func checkAmbiguousAliases(doc *ir.Document, live []ir.TypeID) []ir.Diagnostic {
 // name a fix renames or removes, and the message names the sibling. The names
 // are read through claims.
 func ambiguousAliases(id ir.TypeID, properties []ir.Property, claims *scratchmap.Map[string, int]) []ir.Diagnostic {
-	claimant := claims.Acquire()
+	claimant := claims.Reset()
 	for i, property := range properties {
 		if name := property.EffectiveWireName(); name != "" {
 			if _, taken := claimant[name]; !taken {

@@ -15,7 +15,7 @@ spelled as the target spells it ([Go](../targets/go/returns.md),
   since the compiler marks the content a file (`Content.File`), as it is for a form or multipart
   content one of whose fields or parts no style arranges ([body
   shapes](../plan/responses.md#body-shapes)). **refine.** The method returns the runtime's
-  `FileBody`, holding the response's bytes and the media type it arrived as. Nothing decodes or
+  `BinaryResponse`, holding the response's bytes and the media type it arrived as. Nothing decodes or
   buffers the body, so a large download streams.
 - **No body** (`DELETE /pet/{id}` → `204`, or any `HEAD`). **plan.** `Shape` `void`, or for a `HEAD`
   its binding's `NoBody` ([bindings](../plan/bindings.md)). **refine.** The method returns no value.
@@ -60,7 +60,7 @@ spelled as the target spells it ([Go](../targets/go/returns.md),
   A body the method cannot return is a value of the runtime, `OtherResponse`, and no signature
   changes for one. It holds the status, every header as it arrived, the body as it arrived up to
   `Policy.Errors`' bound, why the body did not decode, the body as its `Type` lowers and the entry's
-  declared headers. It is no failure, so no fault or kind answers it and no retry reads it. Its
+  declared headers. It is no failure, so no fault or error class answers it and no retry reads it. Its
   `Headers` type is named as a failure's is ([failures](errors.md)), `CreateRule202Headers`.
 
   A zero value would not do here: Kotlin's `Rule` has none, a pager has no value to zero, and a nil

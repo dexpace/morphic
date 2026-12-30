@@ -74,7 +74,7 @@ func appendUncarriedMessageDiags(dst []ir.Diagnostic, doc *ir.Document,
 	if !declared {
 		return dst
 	}
-	carries := carried.Acquire()
+	carries := carried.Reset()
 	for _, id := range ch.Messages {
 		carries[id] = true
 	}

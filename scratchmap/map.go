@@ -14,12 +14,12 @@ type Map[K comparable, V any] struct {
 	m map[K]V
 }
 
-// Acquire returns the map empty for the next collection, which only adds to it:
-// the one r holds, cleared, while the last collection left it at most
+// Reset empties the map and returns it for the next collection, which only adds
+// to it: the one r holds, cleared, while the last collection left it at most
 // MaxRetainedEntries entries, and a fresh one past that, which r holds from
 // then on. It reads the length the last collection left, and a map that grew
 // and had entries deleted costs as much to clear as at its largest.
-func (r *Map[K, V]) Acquire() map[K]V {
+func (r *Map[K, V]) Reset() map[K]V {
 	if r.m == nil || len(r.m) > MaxRetainedEntries {
 		r.m = make(map[K]V)
 		return r.m

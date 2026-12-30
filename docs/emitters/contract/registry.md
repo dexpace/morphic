@@ -44,7 +44,7 @@ emitter's:
 - a key whose first segment names a kernel package, by the last element of its path: a package the
   `Tier` column of the [layer table](../packages.md#the-layers) places in tier 0, 1 or 2, which
   `TestEmitterDocs_KernelPackagesAreReservedKeys` holds the reserved segments to. A shared package
-  reports its codes under `emitters/<package>/…`, as `plan`, `naming`, `runtimepolicy` and `extconfig` do
+  reports its codes under `emitters/<package>/…`, as `plan`, `naming`, `runtimepolicy` and `vendorextensions` do
   today, so a target keyed `plan` would report under `emitters/plan/…`, and a reader of a code could
   not tell the plan's finding from the target's ([codes](emitter.md#the-codes-a-target-reports)).
   The packages that report no code yet are reserved too: a key is a durable public name, and a
