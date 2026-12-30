@@ -45,7 +45,7 @@ each package.
 | `emitters/typemap` | 2 | the type table: shape, merge, lookup ([type table](contract/type-table.md)) | `ir`, `emitters/options` |
 | `emitters/runtimepolicy` | 2 | runtime policy: vocabulary, layers, resolve ([runtime policy](contract/runtime-policy.md)) | `ir`, `emitters/options` |
 | `emitters/hints` | 2 | shaping hints: vocabulary, layers, resolve ([shaping hints](contract/shaping-hints.md)) | `ir`, `emitters/options` |
-| `emitters/extconfig` | 2 | the policy and hints a document embeds ([embedded policy](contract/embedded-policy.md)) | `ir`, `emitters/runtimepolicy`, `emitters/hints` |
+| `emitters/vendorextensions` | 2 | the policy and hints a document embeds ([embedded policy](contract/embedded-policy.md)) | `ir`, `emitters/runtimepolicy`, `emitters/hints` |
 | `emitters/refine` | 2 | the step runner and the lowering helpers targets share, never a plan fact ([the refine layer](refine/pipeline.md)) | `ir`, `ir/irfacts`, `emitters/plan`, `emitters/typemap` |
 | `emitters/layout` | 2 | which output unit a declaration lands in ([output units](refine/output-units.md)) | `ir`, `emitters/plan`, `emitters/hints` |
 | `emitters/docrefs` | 2 | documentation text holding its references by ID | `ir`, `emitters/symbolkey` |
@@ -54,8 +54,8 @@ each package.
 | `emitters` | 3 | the contract, the registry, the checked calls ([the contract](contract/emitter.md)) | `ir`, `ir/irfacts`, `ir/irverify`, `panicguard`, `pathfold`, `pathfmt`, `emitters/plan`, `emitters/runtimepolicy`, `emitters/hints`, `emitters/symbolkey`, `emitters/manifest`, `emitters/surface` |
 | `emitters/emittertest` | 4 | the fake target, the golden tree, the oracles every target is held to | `ir`, `ir/irfacts`, `ir/irtest`, `emitters`, the kernel, go-cmp |
 | `emitters/<target>` | 4 | one target | `ir`, `ir/irfacts`, `emitters`, any kernel package, its own packages; `emitters/golang` also `github.com/dave/dst` and `golang.org/x/mod` |
-| `engine/project` | Layer 3 | the project configuration, decoded ([the project](contract/project.md)) | `ir`, `pathfold`, `pathfmt`, `emitters`, `emitters/options`, `emitters/plan`, `emitters/runtimepolicy`, `emitters/hints`, `emitters/extconfig` |
-| `engine/generation` | Layer 3 | the emit stage, with no I/O | `ir`, `ir/irfacts`, `pathfold`, `emitters`, `emitters/plan`, `emitters/runtimepolicy`, `emitters/hints`, `emitters/extconfig`, `engine/project` |
+| `engine/project` | Layer 3 | the project configuration, decoded ([the project](contract/project.md)) | `ir`, `pathfold`, `pathfmt`, `emitters`, `emitters/options`, `emitters/plan`, `emitters/runtimepolicy`, `emitters/hints`, `emitters/vendorextensions` |
+| `engine/generation` | Layer 3 | the emit stage, with no I/O | `ir`, `ir/irfacts`, `pathfold`, `emitters`, `emitters/plan`, `emitters/runtimepolicy`, `emitters/hints`, `emitters/vendorextensions`, `engine/project` |
 | `engine/filesync` | Layer 3 | planning and applying a generation's writes under its root ([write / integrate](write-integrate.md)) | `ir`, `panicguard`, `pathfold`, `pathfmt`, `emitters`, `emitters/manifest`, `engine/internal/atomicfile` |
 
 The kernel is tiers 0 to 2. What the table implies:
@@ -68,7 +68,7 @@ The kernel is tiers 0 to 2. What the table implies:
   reference to its key.
 - **`engine/generation` and `engine/filesync` do not import each other.** The first has no I/O, the
   second no knowledge of how a generation was made.
-- **`ShapeHint` is `emitters/hints`'s**, not the contract's, so `extconfig` reads it without importing
+- **`ShapeHint` is `emitters/hints`'s**, not the contract's, so `vendorextensions` reads it without importing
   the contract, and runtime policy and hints are two packages of one shape.
 - **`pathfold`, `pathfmt` and `jsonerror` are top-level**, in Layer 0 beside `panicguard`, since
   none names a Morphic concept and packages outside `emitters/` import each. The engine, the

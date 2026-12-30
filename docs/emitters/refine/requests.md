@@ -64,9 +64,9 @@ or one for a map's entries, each declared as that shape declares it ([the declar
 takes](../plan/types.md#the-declaration-a-shape-takes)), a part that field or those entries send
 taking the encoding `Content.CatchAllEncoding` keys under the type holding the catch-all, its
 pattern's where one matches the part's name and its `Value` where none does ([a catch-all's
-parts](../../ir/payloads.md#a-catch-alls-parts)), save that each `RequestText` names, its `Rest`
-among them, is a list of pairs, each pair sent as a field or a part of the body. Where
-`Payload.Required` is not true, each field is optional, none set sends no body, and a member the
+parts](../../ir/payloads.md#a-catch-alls-parts)), save that each `RequestText` names, the
+catch-all's where its `CatchAll` is set, is a list of pairs, each pair sent as a
+field or a part of the body. Where `Payload.Required` is not true, each field is optional, none set sends no body, and a member the
 shape requires left unset beside one that is set fails the call before anything is sent. So a member
 the source adds is a field the request type gains, however it is arranged. Holding the body whole
 until a member no style arranges appears was refused: an optional `metadata` object added to a

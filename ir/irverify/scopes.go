@@ -24,7 +24,7 @@ func checkOAuthScopes(doc *ir.Document) []Violation {
 	var offered scratchmap.Map[string, bool]
 	for id, scheme := range doc.Auth {
 		for i, flow := range scheme.Flows {
-			seen := offered.Acquire()
+			seen := offered.Reset()
 			for j, scope := range flow.Scopes {
 				if seen[scope.Name] {
 					vs = append(vs, Violation{

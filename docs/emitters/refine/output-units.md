@@ -38,8 +38,8 @@ declaration out of the root unit. Both are off by default, and the first that ap
    overlay, and a type it declares, inline in a parameter or response it holds included, names that
    entry ([identity](../../ir/identity.md)), so a key names a file the references read.
 2. **Split by group.** With `SplitByGroup`, each top-level operation group is a unit, holding the
-   group's operations, its sub-client and every type only its operations reach, as `TypePlan.ReferencingGroups`
-   says; `ReferencingGroups` spreads from each operation's roots along the type graph as usage does
+   group's operations, its sub-client and every type only its operations reach, as `TypePlan.ReachableFrom`
+   says; `ReachableFrom` spreads from each operation's roots along the type graph as usage does
    ([derived-facts](../../ir/derived-facts.md)), a service's `CommonErrors` counting as every one of
    its groups' roots, since each of its operations can return them. A type several groups reach goes
    to a shared unit, and a type none reaches stays in the root with the client. With no partition,
@@ -104,8 +104,8 @@ whether or not a rule above moves anything, so turning one on moves none of it. 
 unit, and every unit may import it, since an operation in any unit fails with its failure value and
 sends through its transport, and a model in any unit may hold one of its types. It declares nothing
 named for a spec entity: each operation's row of its settings, though a template renders it, lands
-beside the methods that read it (above), and its failure kinds are the configuration's
-([failures](../operations/errors.md#the-kinds-are-the-taxonomys)). So a runtime name meets a spec
+beside the methods that read it (above), and its error classes are the configuration's
+([failures](../operations/errors.md#error-classes)). So a runtime name meets a spec
 name only in a file importing both, where Go writes it qualified
 ([Go](../targets/go/naming.md#imports)) and Kotlin imports one under a name of its own
 ([Kotlin](../targets/kotlin/naming.md#imports)); Kotlin reserves it in every unit all the same, for

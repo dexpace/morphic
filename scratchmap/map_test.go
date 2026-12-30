@@ -23,7 +23,7 @@ func fill(m map[string]int, n int) {
 	}
 }
 
-// TestMap_EmptiesInPlaceUpToTheLimit holds Acquire to reusing the map it holds
+// TestMap_EmptiesInPlaceUpToTheLimit holds Reset to reusing the map it holds
 // while the last collection left it at most scratchmap.MaxRetainedEntries
 // entries, and to handing a fresh one past that: Go never shrinks a map, so
 // emptying one that held a huge collection costs in proportion to it, at every
@@ -31,26 +31,26 @@ func fill(m map[string]int, n int) {
 func TestMap_EmptiesInPlaceUpToTheLimit(t *testing.T) {
 	t.Parallel()
 	var mapValue scratchmap.Map[string, int]
-	first := mapValue.Acquire()
+	first := mapValue.Reset()
 	require.NotNil(t, first, "the zero Map hands a map to write to")
 
 	for _, n := range []int{1, 2} {
-		fill(mapValue.Acquire(), n)
-		assert.Empty(t, mapValue.Acquire(), "a map left with %d entries is emptied", n)
+		fill(mapValue.Reset(), n)
+		assert.Empty(t, mapValue.Reset(), "a map left with %d entries is emptied", n)
 	}
 
 	fill(first, scratchmap.MaxRetainedEntries)
-	atLimit := mapValue.Acquire()
+	atLimit := mapValue.Reset()
 	assert.Empty(t, atLimit)
 	assert.Equal(t, reflect.ValueOf(first).UnsafePointer(), reflect.ValueOf(atLimit).UnsafePointer(),
 		"a map left at the limit is emptied in place")
 
 	fill(atLimit, scratchmap.MaxRetainedEntries+1)
-	past := mapValue.Acquire()
+	past := mapValue.Reset()
 	assert.Empty(t, past)
 	assert.NotEqual(t, reflect.ValueOf(atLimit).UnsafePointer(), reflect.ValueOf(past).UnsafePointer(),
 		"a map left past the limit is replaced")
-	assert.Equal(t, reflect.ValueOf(past).UnsafePointer(), reflect.ValueOf(mapValue.Acquire()).UnsafePointer(),
+	assert.Equal(t, reflect.ValueOf(past).UnsafePointer(), reflect.ValueOf(mapValue.Reset()).UnsafePointer(),
 		"the fresh map is the one reused from then on")
 }
 
@@ -61,12 +61,12 @@ func TestMap_MaxRetainedEntriesIsTheMostAMapMayHoldAndBeReused(t *testing.T) {
 	assert.Equal(t, 1024, scratchmap.MaxRetainedEntries)
 }
 
-// TestMap_ClearsOnlyThroughAcquire holds the package to emptying a map in the
-// one place the limit is checked: only Acquire clears, and nothing deletes.
-func TestMap_ClearsOnlyThroughAcquire(t *testing.T) {
+// TestMap_ClearsOnlyThroughReset holds the package to emptying a map in the
+// one place the limit is checked: only Reset clears, and nothing deletes.
+func TestMap_ClearsOnlyThroughReset(t *testing.T) {
 	t.Parallel()
 	loadedPackage, err := decls.Load(reflect.TypeFor[scratchmap.Map[string, int]]().PkgPath())
 	require.NoError(t, err)
-	assert.Equal(t, []string{"Acquire"}, loadedPackage.FuncsUsing(types.Universe.Lookup("clear")))
+	assert.Equal(t, []string{"Reset"}, loadedPackage.FuncsUsing(types.Universe.Lookup("clear")))
 	assert.Empty(t, loadedPackage.FuncsUsing(types.Universe.Lookup("delete")))
 }

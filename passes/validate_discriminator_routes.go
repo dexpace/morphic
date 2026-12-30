@@ -242,7 +242,7 @@ func (walk *hierarchyWalk) markRoutedBelow() {
 // routedBy returns the set of the types a route of discriminator names: a
 // Mapping entry, a decode-only route or its Default.
 func (read *routeReads) routedBy(discriminator *ir.Discriminator) map[ir.TypeID]bool {
-	routed := read.routed.Acquire()
+	routed := read.routed.Reset()
 	for _, target := range discriminator.Mapping {
 		routed[target] = true
 	}

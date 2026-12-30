@@ -17,7 +17,7 @@ type Policy struct {
     Retry        Retry         // when and how a request is sent again
     Redirects    Redirects     // how a redirect is followed
     Timeout      Timeout       // how long one attempt may take, and a body's next bytes
-    Errors       ErrorTaxonomy // a status's class and fault, and the bound on a buffered body
+    Errors       ErrorTaxonomy // a status's error class and fault, and the bound on a buffered body
                                // (../operations/errors.md, ../operations/returns.md)
     Telemetry    Telemetry     // the headers naming a request and its client
     Logging      Logging       // the lifecycle events a client's hook is handed
@@ -74,9 +74,9 @@ type Timeout struct {
 }
 
 type ErrorTaxonomy struct {
-    Kinds   map[int]ErrorClass // a status's row, 300 to 599; a layer adds a row or replaces one,
+    Classes map[int]ErrorClass // a status's row, 300 to 599; a layer adds a row or replaces one,
                                // and removes none; default
-                               // ../operations/errors.md#the-kinds-are-the-taxonomys
+                               // ../operations/errors.md#error-classes
     MaxBody int64              // the bytes the runtime buffers of a failure's body, or of another
                                // response's (../operations/returns.md); default 1048576;
                                // 1 to 67108864
@@ -85,7 +85,7 @@ type ErrorTaxonomy struct {
 type ErrorClass struct {     // written whole
     Name  string             // an upper-case ASCII letter, then ASCII letters and digits, 64
                              // bytes at most; never a fault's name (below)
-    Fault string             // "client" | "server" | "" (default), which takes the status's class
+    Fault string             // "client" | "server" | "" (default), which takes the status class's
 }
 
 type Telemetry struct {
@@ -165,7 +165,7 @@ func Merge(base Policy, over Override) Policy // a leaf written replaces the bas
   again, whatever came back: its failure is returned. The lists name HTTP statuses; a protocol with
   statuses of its own takes lists of its own, each status placed by whether it says the server did
   not act, as `Policy.Errors` gives such a protocol rows of its own
-  ([failures](../operations/errors.md#the-kinds-are-the-taxonomys)). An entry below 300, which no
+  ([failures](../operations/errors.md#error-classes)). An entry below 300, which no
   failure has, or past 599, which no status has (RFC 9110 §15), is invalid, and so is one the other
   list names for the same layer and scope, which would say at once that the server did not act and
   that whether it acted is unknown. Where the two lists resolve from different layers, or from an
@@ -277,8 +277,8 @@ names only its own.
 ## What a layer writes
 
 A layer's override is `Policy`'s JSON form with any member left out, each member named in lower
-camel case and a `Kinds` row by its status, written as its three digits and no other way
-(`errors.kinds.404`, never `0404` or `+404`, which name no member the record declares):
+camel case and a `Classes` row by its status, written as its three digits and no other way
+(`errors.classes.404`, never `0404` or `+404`, which name no member the record declares):
 
 ```go
 type Override struct {
@@ -287,7 +287,7 @@ type Override struct {
 }
 ```
 
-A **leaf** is a member holding a scalar or a list, a `Backoff`, or one row of `Kinds`. A layer
+A **leaf** is a member holding a scalar or a list, a `Backoff`, or one row of `Classes`. A layer
 writes a leaf whole and `Merge` replaces it whole, so no value is assembled from two layers: a
 `Backoff` whose `Initial` one layer wrote and whose `Max` another did could put the first wait past
 the longest, with neither layer wrong. `Set` is what tells a leaf written at its zero from one left
@@ -311,7 +311,7 @@ Each leaf's comment above gives its type, its default and its range, and a value
   1.27.3's transport sent a key in either over HTTP/1.1 and none over HTTP/2, with no error;
 - a list holding an entry twice, or more entries than its comment allows, and a status below 300 or
   past 599;
-- a `Backoff` or a `Kinds` row naming a member it does not have or leaving out one it must name,
+- a `Backoff` or a `Classes` row naming a member it does not have or leaving out one it must name,
   `fault` alone being optional, and a `Backoff` whose `Initial` is past its `Max`;
 - a member the record does not declare, and a member named twice in one object.
 
@@ -353,24 +353,25 @@ nothing, and a `MaxBody` of 0 reads no failure's body. No member spells "no limi
 **The client's members and an operation's.** An operation's entry ([layers](#layers-and-operations))
 may write `Retry`, `Redirects`, `Timeout.Request`, `Timeout.Idle`, `Errors.MaxBody`, `Idempotency`,
 `Pagination`, `Nesting` ([below](#how-deep-a-value-nests)) and, where it starts a long-running
-operation, `Polling`. `Errors.Kinds`, `Telemetry`, `Logging`, `UserAgent`, `Timeout.RequestEnvVar` and
-`RequestGuard` are what a client declares or sends alike on every call, the kinds being declarations of
+operation, `Polling`. `Errors.Classes`, `Telemetry`, `Logging`, `UserAgent`, `Timeout.RequestEnvVar` and
+`RequestGuard` are what a client declares or sends alike on every call, the error classes being declarations of
 the runtime's unit, which names no operation ([output
 units](../refine/output-units.md#the-runtimes-unit)), so an operation's entry writing one is
 invalid, as is one writing `Polling` for an operation that starts none, which no poller reads.
 
-**A kind is one name whatever its letter case.** The runtime declares a name per kind, a class in
-Kotlin, whose file a file system that ignores letter case keeps one of ([Kotlin
+**An error class is one name whatever its letter case.** The runtime declares a name per error class,
+an exception class in Kotlin, whose file a file system that ignores letter case keeps one of ([Kotlin
 naming](../targets/kotlin/naming.md#reserved-names)), so `NotFound` and `Notfound` cannot both be
-kinds. Kinds are therefore compared with letter case folded, as header names are. A row whose kind
-the defaults or a layer below spell another way names that kind and takes their spelling, reported
-as an info `emitters/runtimepolicy/kind-respelled` naming both, so no layer changes a kind's letter case
-alone. Two rows of one layer spelling a kind two ways that nothing below spells are both invalid,
-since which was meant is no fact the layer states. The resolved table then holds one spelling of
-each kind, whatever order a layer's rows are read in. Refusing the later spelling instead was
-weighed: the status it leaves falls back to the row below, whose kind can differ in letter case from
-one the same layer validly wrote, so the table would need resolving again. `Client` and `Server`, in
-any letter case, name the two faults on every target and are no kind's name. A kind whose
+error classes. Their names are therefore compared with letter case folded, as header names are. A
+row whose name the defaults or a layer below spell another way names that error class and takes
+their spelling, reported as an info `emitters/runtimepolicy/class-respelled` naming both, so no
+layer changes a name's letter case alone. Two rows of one layer spelling a name two ways that
+nothing below spells are both invalid, since which was meant is no fact the layer states. The
+resolved table then holds one spelling of each name, whatever order a layer's rows are read in.
+Refusing the later spelling instead was weighed: the status it leaves falls back to the row below,
+whose name can differ in letter case from one the same layer validly wrote, so the table would need
+resolving again. `Client` and `Server`, in any letter case, name the two faults on every target and
+are no error class's name. An error class whose
 declaration would take a name a target's runtime already declares, as `Api` would take Kotlin's
 `ApiException`, is that target's to report ([a setting that cannot
 apply](#a-setting-that-cannot-apply)).
@@ -442,7 +443,7 @@ duration that is no whole number of milliseconds, which the record cannot hold a
 change, 400µs to the `0ms` that bounds nothing. A backoff is set whole, its ratios in the record's
 thousandths, since a floating-point number does not say whether it was written with three fraction
 digits. The other members state what the API means or what the SDK declares, which statuses say a
-server did not act, which operations may send again, the kinds, the headers it names and sends, the
+server did not act, which operations may send again, the error classes, the headers it names and sends, the
 key it generates, so they are fixed when the SDK is generated. T-37 holds it.
 
 A documentation link per failure, which the vocabulary this began from carries, is left out: no rule
@@ -652,6 +653,6 @@ A setting the plan or a target cannot honor is reported, never dropped and never
 a stricter behavior: a `Redirects.Max` a target's transport cannot bound, a per-operation `Timeout`
 on a runtime that keeps one per client, a `Timeout.RequestEnvVar` or a `UserAgent.AgentEnvVars` on a platform with
 no environment, as a browser is, a `UserAgent.Template` where the platform fixes the header, a
-`RequestGuard.ForbiddenOptionKeys` naming a key where the target declares its request types, or a kind whose name the
+`RequestGuard.ForbiddenOptionKeys` naming a key where the target declares its request types, or an error class whose name the
 target's runtime declares already. The report is a coded diagnostic of the target's, naming the
 setting and the operation, and the engine decides whether it is fatal (INV5).

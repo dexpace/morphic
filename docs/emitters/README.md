@@ -108,25 +108,25 @@ its own, and answers every construct of the [lowering table](refine/lowering-tab
 
 ## Words
 
-These documents use each term below in one fixed sense across every emitter stage and target.
+Each row says what a term names; the document it links says what holds of it.
 
 | Word | Meaning |
 |---|---|
 | target | A registered emitter implementation (`go`, `kotlin-jvm`, `kotlin-multiplatform`, `docs`, `mock/go`), identified by its `TargetKey` ([the registry](contract/registry.md)). |
 | plan | Language-neutral per-operation and per-type decisions derived once from `ir.Document` and `plan.Policy` (`emitters/plan`), shared across every target ([the plan](plan/overview.md)). |
 | refine | Per-language lowering from `Doc + Plan` into a target's typed AST (`emitters/refine` and each target's refine steps) ([the refine layer](refine/pipeline.md)). |
-| emit | Printing a target's typed AST and runtime boilerplate templates into `Artifact`s, with no filesystem I/O ([the emit layer](emit/printing.md)). |
-| target AST | A target's own data-only intermediate representation of generated code, carrying `Origin` entity IDs ([the target AST](refine/target-ast.md)). |
+| emit | Printing a target's AST and its runtime templates into `Artifact`s ([the emit layer](emit/printing.md)). The engine's *emit stage* (`engine/generation`) is wider: it configures every target and runs each one's generation. |
+| target AST | The typed, data-only tree of the code a target emits, each node carrying the IR ID it came from ([the target AST](refine/target-ast.md)). |
 | artifact | One generated file (`emitters.Artifact`) returned by `Generate`, with its root-relative path, bytes, header placement, and optional integration directives ([the contract](contract/emitter.md)). |
-| output unit | A compilation or packaging boundary a target emits declarations into (a Go package, a Kotlin/Gradle module), assigned by `emitters/layout` ([output units](refine/output-units.md)). |
+| output unit | What a target divides its declarations across: a package, and in Kotlin also a Gradle module of its own unless it is the root ([output units](refine/output-units.md)). `emitters/layout` says which one a declaration lands in. |
 | projected shape | A `plan.ProjectedShape`: a type's wire projection for a visibility filter and optional patch relaxation (`UserCreate`, `UserUpdatePatch`) ([TypePlan](plan/types.md#projectedshape--visibility-projection)). |
-| runtime policy | Per-operation behavioral settings for generated SDK runtimes (`emitters/runtimepolicy`: retries, timeouts, error taxonomy, telemetry, pacing), kept separate from the IR ([runtime policy](contract/runtime-policy.md)). |
+| runtime policy | How a generated SDK's runtime behaves, such as its retries, timeouts, error classes and telemetry (`emitters/runtimepolicy`): an emitter input beside the IR, set for the whole document and, for some members, for one operation ([runtime policy](contract/runtime-policy.md)). |
 | shaping hints | Per-entity SDK ergonomics overrides (`emitters/hints`: renames, remounts, client parameters, destructive flags), kept separate from the IR ([shaping hints](contract/shaping-hints.md)). |
-| extension config | Document-embedded vendor extensions mapped into runtime policy and shaping hints layers (`emitters/extconfig`) ([embedded policy](contract/embedded-policy.md)). |
+| vendor extension | A key outside a format's own vocabulary, `x-…` in OpenAPI, in which a document can state SDK settings: `emitters/vendorextensions` reads those a mapping names into the lowest layer of runtime policy and of shaping hints ([embedded policy](contract/embedded-policy.md)). |
 | manifest | The JSON record (`emitters/manifest`, `morphic.manifest.json`) at a target's output root tracking inputs, file digests, shipped symbols, and kept regions ([write / integrate](write-integrate.md)). |
-| surface | The language-neutral public API projection (`emitters/surface`) extracted from generated or existing SDKs for compatibility diffing ([surface verification](surface-verification.md)). |
-| symbol key | The durable identifier (`emitters/symbolkey`) pairing an entity's IR ID with any derivation suffix (`<TypeID>#create`) across manifest entries, spans, and surface records ([write / integrate](write-integrate.md)). |
-| write plan | The reconciled set of file writes, prunes, and directory removals (`engine/filesync`) computed before the run's verdict and applied atomically ([write / integrate](write-integrate.md#every-write-is-planned-before-the-verdict)). |
+| surface | The language-neutral projection of an SDK's public API (`emitters/surface`), which a generation returns and an extractor reads from source, compared to find breaking changes ([surface verification](surface-verification.md)). |
+| symbol key | What the manifest, a span and a surface record name a declared symbol by: its entity's IR ID and, for a symbol derived from one, the derivation after it (`emitters/symbolkey`) ([write / integrate](write-integrate.md)). |
+| write plan | The writes, prunes and directory removals a generation needs under its output root, computed before the run's verdict and applied after it (`engine/filesync`), which [write / integrate](write-integrate.md#every-write-is-planned-before-the-verdict) also calls *the plan*. |
 
 ## Where the emitter sits
 

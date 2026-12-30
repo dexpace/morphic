@@ -181,7 +181,7 @@ func heldListsOf(t reflect.Type) []heldList {
 func appendListViolations(vs []Violation, list reflect.Value, owner ir.WalkPath, heldList heldList,
 	entries *scratchmap.Map[string, int],
 ) []Violation {
-	first := entries.Acquire()
+	first := entries.Reset()
 	for i := range list.Len() {
 		entry := list.Index(i).String()
 		switch earlier, repeated := first[entry]; {
