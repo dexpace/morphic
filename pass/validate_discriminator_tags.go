@@ -56,7 +56,7 @@ func checkVariantTags(ctx context.Context, chains *aliasChains, admission *value
 	}
 	var diags []ir.Diagnostic
 	var byTarget map[ir.TypeID][]string
-	listed := read.listed.Acquire()
+	listed := read.listed.Reset()
 	for _, variant := range union.Variants {
 		if err := ctx.Err(); err != nil {
 			return nil, err

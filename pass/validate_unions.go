@@ -26,7 +26,7 @@ func checkRepeatedVariants(doc *ir.Document, live []ir.TypeID) []ir.Diagnostic {
 		if !isUnion || (union.WireTagged && union.Discriminator == nil) {
 			continue
 		}
-		seen := first.Acquire()
+		seen := first.Reset()
 		for i, variant := range union.Variants {
 			earlier, repeated := seen[variant.Type.Target]
 			if !repeated {

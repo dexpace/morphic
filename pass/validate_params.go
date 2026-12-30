@@ -46,7 +46,7 @@ func checkParamBindings(doc *ir.Document, refs *ir.IDReferences) []ir.Diagnostic
 	var diags []ir.Diagnostic
 	var read bindingMaps
 	ir.ForEachOperation(doc, func(operation ir.Operation) {
-		names := read.names.Acquire()
+		names := read.names.Reset()
 		for _, parameter := range operation.Params {
 			names[parameter.ID] = parameter.Name.Source
 		}
@@ -84,7 +84,7 @@ func checkHTTPParamBinding(operation ir.Operation, idx int, names map[ir.Paramet
 ) []ir.Diagnostic {
 	binding := operation.Bindings.HTTP[idx]
 	var diags []ir.Diagnostic
-	bound, perLocation := read.bound.Acquire(), read.perLocation.Acquire()
+	bound, perLocation := read.bound.Reset(), read.perLocation.Reset()
 	for _, pb := range binding.ParamBindings {
 		name, own := names[pb.Param]
 		if !own {
@@ -215,7 +215,7 @@ func checkParamReferences(doc *ir.Document, refs *ir.IDReferences) []ir.Diagnost
 	var declared scratchmap.Map[ir.ParameterID, bool]
 	var carried []paramRef
 	ir.ForEachOperation(doc, func(operation ir.Operation) {
-		own := declared.Acquire()
+		own := declared.Reset()
 		for _, parameter := range operation.Params {
 			own[parameter.ID] = true
 		}

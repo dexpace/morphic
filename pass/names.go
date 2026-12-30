@@ -223,7 +223,7 @@ func (c *nameCheck) typeParts(id ir.TypeID, typeDef ir.TypeDef) {
 // firstVariants maps each type a variant of union names to the first variant
 // naming it, in a map c reuses for every union.
 func (c *nameCheck) firstVariants(union *ir.Union) map[ir.TypeID]int {
-	first := c.variants.Acquire()
+	first := c.variants.Reset()
 	for i, variant := range slices.Backward(union.Variants) {
 		first[variant.Type.Target] = i
 	}

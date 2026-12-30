@@ -44,7 +44,7 @@ fails as `Recv` would where the response is a failure. Measured with Go 1.27.3, 
 module, through the method of a group's unit, read both headers of a server holding its first frame
 back until they were read. A `Recv` that gets no byte for `Timeout.Idle` fails with a timeout
 ([runtime policy](../../contract/runtime-policy.md#what-a-layer-writes)): `net/http` gives a
-response's body no read deadline, so the stream and a `FileBody` read through a wrapper that cancels
+response's body no read deadline, so the stream and a `BinaryResponse` read through a wrapper that cancels
 the request when one read waits past the bound, and a stream the caller writes times each write the
 same way. Measured with Go 1.27.3 and a bound of 300ms, a reader of a stream held open after one
 frame returned at 300ms, and without the wrapper only when the server closed the stream; one whose
@@ -56,7 +56,7 @@ returned at 300ms, and without the bound had not after 1.5s. What `T` is follows
   variant whose `Variant.Event.Terminal` is true, so an event union needs nothing of its own beyond
   that.
 - no `Element` is `Stream[string, H]`, each frame's text, unread.
-- a `bytes` side has no frames and no `Stream`: `Recv` lowers as a file does, to `*FileBody` ([return
+- a `bytes` side has no frames and no `Stream`: `Recv` lowers as a file does, to `*BinaryResponse` ([return
   shapes](returns.md)), and `Send` to an `io.Reader` field of the request type.
 
 A client stream gives `Send(T)` and a `CloseAndRecv` that returns what `Return` reads. T-24 holds

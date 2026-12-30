@@ -37,13 +37,13 @@ The procedure decided every existing field:
 2. **Derivations several artifacts expose** stay: `Return`, `OtherResponses`, `Errors`, `Auth`, `Bindings`,
    `Stream`, `LRO` and `Stability`, which walks an operation's groups; and `Flattened`, `Required`,
    `Undeclared`, `Redacted`, `Deprecated`, `Sensitive`, `Unflattened`, `Composed`, `Union`,
-   `Discrim`, `Inclusive`, `Scalar`, `Shapes`, `Alias` and `ReferencingGroups`. `Required`, `Undeclared`,
+   `Discrim`, `Inclusive`, `Scalar`, `Shapes`, `Alias` and `ReachableFrom`. `Required`, `Undeclared`,
    `Redacted`, `Deprecated` and `Unflattened` are read along the flattening walk
    ([TypePlan](types.md)), `Composed` along it once for each entry, with a variant in each union's
    place, as `ir.NarrowedShapes` lists them ([TypePlan](types.md#a-model-narrowing-a-union)),
    `Sensitive` along a `Base` chain, `Inclusive` closes over every pair of unions' positions
    ([TypePlan](types.md#variants-that-can-share-a-value)), `Alias` classifies a decorator over
-   several of its fields and resolves its chain ([decorators](../refine/decorators.md)), and `ReferencingGroups`
+   several of its fields and resolves its chain ([decorators](../refine/decorators.md)), and `ReachableFrom`
    walks every operation ([output units](../refine/output-units.md)); SDKs and docs that disagreed
    on any of them would mark a member optional, leave a deprecated one unmarked, print a secret,
    name a field's type, hold one variant where another holds several, document a shape no SDK

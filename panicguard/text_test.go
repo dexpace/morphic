@@ -81,12 +81,12 @@ func TestFormatOneLine_KeepsControlCharactersAnErrorReplaces(t *testing.T) {
 	perr := caught(t, func() { panic(text) })
 
 	assert.Equal(t, text, panicguard.FormatOneLine(text), "a message's renderer escapes what FormatOneLine keeps")
-	assert.Equal(t, text, perr.PayloadText(), "PayloadText is FormatOneLine's")
+	assert.Equal(t, text, perr.ValueText(), "ValueText is FormatOneLine's")
 	assert.Contains(t, perr.Error(), "red \uFFFD[31mred\uFFFD bell\uFFFD del\uFFFD c1\uFFFD end",
 		"an error's text is printed as it is, so Error replaces them")
 }
 
-func TestPanicError_PayloadTextIsTheValuesOneLine(t *testing.T) {
+func TestPanicError_ValueTextIsTheValuesOneLine(t *testing.T) {
 	t.Parallel()
 	for name, value := range map[string]any{
 		"a string":             "boom",
@@ -98,8 +98,8 @@ func TestPanicError_PayloadTextIsTheValuesOneLine(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			perr := caught(t, func() { panic(value) })
-			assert.Equal(t, panicguard.FormatOneLine(value), perr.PayloadText())
-			assert.True(t, strings.HasPrefix(perr.Error(), "panic: "+perr.PayloadText()+" ("),
+			assert.Equal(t, panicguard.FormatOneLine(value), perr.ValueText())
+			assert.True(t, strings.HasPrefix(perr.Error(), "panic: "+perr.ValueText()+" ("),
 				"Error carries the same text: %q", perr.Error())
 		})
 	}
@@ -114,7 +114,7 @@ func (e countingError) Error() string {
 	return strings.Repeat("read ", *e.reads)
 }
 
-// TestPanicError_ReadsTheValuesTextOnce pins that PayloadText and Error come
+// TestPanicError_ReadsTheValuesTextOnce pins that ValueText and Error come
 // from one read of the value. A library's error text can cost seconds to build,
 // and a value read twice can say two different things.
 func TestPanicError_ReadsTheValuesTextOnce(t *testing.T) {
@@ -124,7 +124,7 @@ func TestPanicError_ReadsTheValuesTextOnce(t *testing.T) {
 	perr := caught(t, func() { panic(countingError{&reads}) })
 
 	assert.Equal(t, 1, reads)
-	assert.Equal(t, "read", perr.PayloadText())
+	assert.Equal(t, "read", perr.ValueText())
 	assert.True(t, strings.HasPrefix(perr.Error(), "panic: read ("), perr.Error())
 }
 
@@ -206,7 +206,7 @@ func TestFormatOneLine_IsBoundedInWorkNotOnlyOutput(t *testing.T) {
 // FuzzCatch_MessageIsOneBoundedLine holds the message of a panic of any string
 // to what its readers rely on: valid UTF-8, on one line, free of control
 // characters, opening as a panic's does, and no longer than the bound and its
-// marker allow beside the site. PayloadText, which keeps control characters, is
+// marker allow beside the site. ValueText, which keeps control characters, is
 // held to the rest, and is what FormatOneLine makes of the value. The value
 // itself comes back whole. The seeds are the inputs a terminal or a log would take wrongly.
 func FuzzCatch_MessageIsOneBoundedLine(f *testing.F) {
@@ -230,7 +230,7 @@ func FuzzCatch_MessageIsOneBoundedLine(f *testing.F) {
 			"the message is bounded whatever the value was")
 		assert.Equal(t, in, perr.Value())
 
-		text := perr.PayloadText()
+		text := perr.ValueText()
 		assert.Equal(t, panicguard.FormatOneLine(in), text)
 		assert.True(t, utf8.ValidString(text), "text %q is not valid UTF-8", text)
 		assert.False(t, strings.ContainsAny(text, lineBreaks), "text %q spans lines", text)

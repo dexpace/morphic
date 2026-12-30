@@ -69,7 +69,7 @@ func checkUnionDiscriminator(doc *ir.Document, union *ir.Union, read *discrimina
 	if union.Discriminator == nil {
 		return nil
 	}
-	variants := read.variants.Acquire()
+	variants := read.variants.Reset()
 	for _, variant := range union.Variants {
 		variants[variant.Type.Target] = true
 	}

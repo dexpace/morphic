@@ -194,7 +194,7 @@ func appendStopViolations(vs []Violation, stops []ir.PageStop, owner ir.WalkPath
 	if len(stops) == 0 {
 		return vs // an empty Stop states no rule, and costs no map
 	}
-	first := entries.Acquire()
+	first := entries.Reset()
 	for i, stop := range stops {
 		where := owner.String() + ".Stop[" + strconv.Itoa(i) + "]"
 		switch earlier, repeated := first[stop]; {

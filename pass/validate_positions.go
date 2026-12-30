@@ -256,7 +256,7 @@ func shapesWritten(style string, explode *bool) shapeSet {
 // OpenAPI compiler lowers a style written beside content
 // (docs/compilers/openapi.md#content-parameters).
 func wholeParameters(operation *ir.Operation, whole *scratchmap.Map[ir.ParameterID, shapeSet]) map[ir.ParameterID]shapeSet {
-	written := whole.Acquire()
+	written := whole.Reset()
 	for i := range operation.Bindings.HTTP {
 		for j := range operation.Bindings.HTTP[i].ParamBindings {
 			paramBinding := &operation.Bindings.HTTP[i].ParamBindings[j]

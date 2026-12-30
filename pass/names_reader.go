@@ -155,7 +155,7 @@ func (r *nameReader) readScope(by comparison, count int, name func(i int) ir.Nam
 // nothing, which irverify reports as ir/naming-absent, so it is passed over
 // here.
 func (r *nameReader) read(by comparison) bool {
-	seen, partyCount := r.seen.Acquire(), len(r.parties)
+	seen, partyCount := r.seen.Reset(), len(r.parties)
 	r.later, r.last, r.other = sized(r.later, partyCount), sized(r.last, partyCount), sized(r.other, partyCount)
 	r.shared, r.bare = r.shared[:0], r.bare[:0]
 	for i, party := range r.parties {

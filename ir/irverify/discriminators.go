@@ -25,7 +25,7 @@ func checkDiscriminatorRoutes(doc *ir.Document) []Violation {
 		}
 		var typeNames map[string]bool
 		if union != nil {
-			typeNames = variantTypeNames(doc, union, names.Acquire())
+			typeNames = variantTypeNames(doc, union, names.Reset())
 		}
 		for key := range discriminator.DecodeOnlyRoutes {
 			first, repeated := firstSpelling(discriminator, typeNames, key)

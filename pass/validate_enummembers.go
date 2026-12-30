@@ -33,7 +33,7 @@ func checkDuplicateMemberIDs(doc *ir.Document, live []ir.TypeID) []ir.Diagnostic
 		if !ok {
 			continue
 		}
-		seen := members.Acquire()
+		seen := members.Reset()
 		for i, enumMember := range enum.Members {
 			if enumMember.ID == "" {
 				continue

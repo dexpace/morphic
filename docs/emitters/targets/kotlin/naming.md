@@ -23,7 +23,7 @@ What each [scope](../../refine/reserved-names.md) reserves in Kotlin:
     though the runtime's own unit holds no spec name ([the runtime's
     unit](../../refine/output-units.md#the-runtimes-unit)): `ApiFailure`, `SdkException`,
     `RefusedException`, `ApiException` and the exceptions under it ([failures](errors.md)), `Fault`,
-    `OtherResponse`, `OtherResponseException`, `Response`, `EnvelopedResponse`, `FileBody`,
+    `OtherResponse`, `OtherResponseException`, `Response`, `EnvelopedResponse`, `BinaryResponse`,
     `Optional`, `Duration`, `Authenticator`, `Transport`, `TransportRequest`, `TransportResponse`,
     `TransportException`, `DecodeException`, `LibraryCause`, `InboundRequest`, `InboundCheck`,
     `OutboundResponse`, and the opt-in annotations `AlphaApi`, `BetaApi` and `InternalSdkApi`
@@ -138,13 +138,13 @@ words do, so this renames none (spec @bc6fad24, morphic @fa253fe19, each operati
 A model's properties are no class, and a builder's setters, named for them, hold no lambda, so both
 keep names apart by case. A file holding a declaration that is no class, a `typealias` among them,
 gets a class of kotlinc's named for the file, `MoneyKt` for `Money.kt`, a form no spec name takes,
-since a unit reserves every name ending in `Kt` ([above](#reserved-names)). A failure kind's
-exception is a class too, named for its kind in `Policy.Errors` ([failures](errors.md)), and a name
-a template declares never yields, so two kinds that differ in letter case alone would share a class
+since a unit reserves every name ending in `Kt` ([above](#reserved-names)). An error
+class's exception is a class too, named for its row in `Policy.Errors` ([failures](errors.md)), and a
+name a template declares never yields, so two that differ in letter case alone would share a class
 file: measured with Kotlin 2.4.0 on a file system that ignores case, `NotFoundException` and
 `NotfoundException` compiled to the one file `NotFoundException.class`, and loading the first failed
-(`NoClassDefFoundError: p/NotFoundException (wrong name: p/NotfoundException)`). So a kind is one
-name whatever its letter case, on every target ([what a layer
+(`NoClassDefFoundError: p/NotFoundException (wrong name: p/NotfoundException)`). So an error class is
+one name whatever its letter case, on every target ([what a layer
 writes](../../contract/runtime-policy.md#what-a-layer-writes)).
 
 A type's name, a variant's and a method's are the roles Kotlin writes into paths, a method's in the
