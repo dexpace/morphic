@@ -76,10 +76,10 @@ func newPanicError(r any) *PanicError {
 // printed as it is.
 func (e *PanicError) Error() string { return e.message }
 
-// PayloadText returns the panic value's text as FormatOneLine renders it, for a
+// ValueText returns the panic value's text as FormatOneLine renders it, for a
 // caller that words a message of its own around it: the text Error carries,
 // with control characters kept for the message's renderer to escape.
-func (e *PanicError) PayloadText() string { return e.text }
+func (e *PanicError) ValueText() string { return e.text }
 
 // Unwrap returns the panic value when it is an error, so errors.Is and
 // errors.As see through the panic to what was raised.
