@@ -207,8 +207,8 @@ func TestFormatOneLine_IsBoundedInWorkNotOnlyOutput(t *testing.T) {
 // to what its readers rely on: valid UTF-8, on one line, free of control
 // characters, opening as a panic's does, and no longer than the bound and its
 // marker allow beside the site. PayloadText, which keeps control characters, is
-// held to the rest, and is the value's FormatOneLine. The value itself comes
-// back whole. The seeds are the inputs a terminal or a log would take wrongly.
+// held to the rest, and is what FormatOneLine makes of the value. The value
+// itself comes back whole. The seeds are the inputs a terminal or a log would take wrongly.
 func FuzzCatch_MessageIsOneBoundedLine(f *testing.F) {
 	for _, seed := range []string{
 		"", "plain", "two\nlines", "carriage\r\nreturn", "tab\there", "\x1b[31mred\x1b[0m", "nul\x00byte",

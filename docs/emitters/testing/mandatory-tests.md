@@ -577,7 +577,7 @@ throughout these documents.
     renamed path variable keeps it, a suffix included, and so do the symbols derived from it; an ID
     that now names another entity, its correlation key differing, is not pinned; an entity with no
     key is never pinned, and a removed and an added one are not matched; a prior manifest of another
-    `Keys` pins nothing; an operation moved into a group whose client shipped its name takes a
+    `CorrelationVersion` pins nothing; an operation moved into a group whose client shipped its name takes a
     suffix there, in the root unit as under a split by group, the incumbent's symbol unchanged; a
     suffix that would make a name the scope reserves, as two groups rendering `com` would on Kotlin,
     is passed over; a type added in a name differing from a shipped one's in letter case alone, its
@@ -1081,7 +1081,7 @@ throughout these documents.
     operation declaring the model as multipart and as `application/json` reads a multipart request
     into the content's fields, `metadata` as pairs, and a JSON one into the model's own field, each
     leaving the other's unset; a form body's catch-all of objects is one list of pairs, marked in
-    `Rest`; a multipart response holding such a part is `raw`, its `Text.Content` set; and a `string
+    `CatchAll`; a multipart response holding such a part is `raw`, its `Text.Content` set; and a `string
     | list of string` part under `RepeatsPerArrayItem` holding the string is one part, and a form field of it
     under `style: form, explode: false` holding `a` and `b` one field `u=a,b`. A `text/plain`
     response declaring an object, and a response header of a list of objects, each return their text

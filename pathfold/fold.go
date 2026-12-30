@@ -27,7 +27,7 @@ const combiningGraphemeJoiner = "\u034f"
 // a long run.
 //
 // Any byte that is not valid UTF-8 is read as U+FFFD, joining rather than
-// splitting invalid spellings; [Portable] refuses such segments.
+// splitting invalid spellings; [ValidateSegment] refuses such segments.
 func Fold(name string) string {
 	// Build the caser per call: a cases.Caser holds transform state and is not
 	// safe to share across goroutines.

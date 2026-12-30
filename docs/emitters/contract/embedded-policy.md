@@ -69,7 +69,7 @@ for the leaf are equal set it together, to the value of the key whose spelling s
 other pair is a warning `emitters/extconfig/conflict` that sets the leaf from neither, since which to
 take is no fact the document states. Values are equal as the leaf reads them: a scalar by its
 decoded value, a `Backoff` member by member, and a list as a set, so `[429, 503]` agrees with
-`[503, 429]`: nothing reads the order of a list of either tree, the status lists, `Events`, `ForbiddenOptionKeys`,
+`[503, 429]`: nothing reads the order of a list a key sets, the status lists, `Events`, `ForbiddenOptionKeys`,
 `AgentEnvVars`, whose products go out in their names' order ([runtime
 policy](runtime-policy.md#what-a-layer-writes)), `ClientParams` and `AlsoMount`, or an entry's
 second writing. Two generators' keys for one fact often sit on one operation, and need not agree: of
@@ -103,7 +103,8 @@ retry list and the other in the other list would be one scope's status named twi
 the operation's list instead, as it would in a list set higher
 ([retries](runtime-policy.md#the-canonical-vocabulary)).
 
-The value is decoded into the field `Path` names, as the tree's own JSON form reads it, refusing an
+The value is decoded into the field `Path` names, as the JSON form of the policy or the
+hint holding it reads it, refusing an
 unknown member. A value of the wrong shape, or one outside the field's vocabulary or range
 ([layers](runtime-policy.md#layers-and-operations)), is reported as a warning
 `emitters/extconfig/invalid-value` at the extension and never coerced, since the document means

@@ -634,7 +634,7 @@ var rules = map[string][]string{
 	// engine owns. It tells its reserved names by the path fold, quotes a path
 	// through pathfmt and words a JSON error through jsonerror, and takes
 	// nothing else until it holds entities, whose symbols it takes from
-	// emitters/symbol (docs/emitters/packages.md).
+	// emitters/symbolkey (docs/emitters/packages.md).
 	"emitters/manifest": {module + "/jsonerror", module + "/pathfold", module + "/pathfmt"},
 	// The plan every emitter reads, derived once for all of them. It reaches ir,
 	// the facts derived from it, the strict reading its policy's configuration
