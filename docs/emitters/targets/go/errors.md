@@ -18,8 +18,8 @@ type APIError struct {         // the runtime's: what one failed response said
                                // (returns.md#what-a-response-prints)
     BodyErr    error           // why the body did not decode, a *DecodeError (below); nil when it
                                // did, or had none
-    Fault      Fault           // the entry's, else the status's class
-    Kind       Kind            // the taxonomy's logical kind for the status; "" = none
+    Fault      Fault           // the entry's, else the status class's
+    Class      ErrorClass      // the taxonomy's error class for the status; "" = none
     Body       any             // the body as its Type lowers, of any kind; nil = none decoded
     Headers    any             // the entry's declared headers, a struct; nil = none declared
 }
@@ -39,7 +39,7 @@ func Body[B any](err error) (B, bool) { // err's failure's body, where it is a B
 ```
 
 `Headers[H]` reads the same way, and `(*APIError).Is` answers `errors.Is` for `runtime.ErrClient`,
-`runtime.ErrServer` and a sentinel per kind (`runtime.ErrNotFound`), each declared in the
+`runtime.ErrServer` and a sentinel per error class (`runtime.ErrNotFound`), each declared in the
 [runtime's unit](../../refine/output-units.md#the-runtimes-unit).
 
 Printer emits the decoder, registering each entry: `429 → RateLimited`, with its headers struct,
@@ -94,4 +94,4 @@ sent. T-65 holds this section.
 
 ## A failure's place
 
-`errors.Is` answers a failure's kind and its fault each.
+`errors.Is` answers a failure's error class and its fault each.

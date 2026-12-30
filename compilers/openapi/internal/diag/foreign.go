@@ -35,7 +35,7 @@ func Catch(call func()) (text string, panicked bool) {
 		return "", false
 	}
 	if perr, ok := errors.AsType[*panicguard.PanicError](err); ok {
-		return perr.PayloadText(), true
+		return perr.ValueText(), true
 	}
 	return OneLine(err), true
 }

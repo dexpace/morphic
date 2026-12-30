@@ -26,11 +26,11 @@ func checkRequires(doc *ir.Document) []Violation {
 		if !isModel || model == nil || len(model.RequiredProperties) == 0 {
 			continue // a nil entry is checkRegistryKeys's to report
 		}
-		own := owned.Acquire()
+		own := owned.Reset()
 		for _, property := range model.Properties {
 			own[property.EffectiveWireName()] = true
 		}
-		first := listed.Acquire()
+		first := listed.Reset()
 		for i, name := range model.RequiredProperties {
 			if own[name] {
 				vs = append(vs, Violation{
