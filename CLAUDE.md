@@ -529,18 +529,18 @@ departs from it, with what holds each difference.
   first parameter, never stored in a struct; every goroutine has a documented lifetime and stop
   mechanism; `errgroup` for groups; bounded fan-out.
 - **Naming:** MixedCaps; no `Get` prefix on getters; initialisms in one consistent case; package
-  names short lowercase nouns; never shadow builtins or imports. Every identifier and normative term
-  must use standard compiler, type-system, OpenAPI, JSON Schema, SDK-generation, or Go systems
-  terminology: the source format's specification term first, else an established compiler,
-  SDK-generation, or Go term, never a coined or literary metaphor, and a package, type, or term
-  names what it is, never what the code does with it
+  names short lowercase nouns; never shadow builtins or imports. Every name and normative term is
+  the one a compiler or SDK-generator engineer recognises on sight: the source format's
+  specification's term first, else the term compilers, type systems, SDK generators or Go already
+  use in that sense. Plain English describing what a thing does or how it behaves is no domain
+  term, nor is a coined word or a metaphor, however clear it reads, and no document here is evidence
+  for one: where a document says it another way, the document changes to the name in the same
+  change. A package, type or term names what it is, never what the code does with it
   (`.claude/skills/morphic-designing-code/references/design-rules.md#term-an-engineer-would-use`).
-  Never copy figurative or literary prose from a document into Go identifiers; if a normative
-  document still uses a figurative phrase, update the document to the domain-standard term rather
-  than propagating the metaphor into code. Names are long, literal, and plain: no figurative or
-  abbreviated names (bar `ctx`, `err`, `tc` for a table-test case, `pkg`/`pkgs` for a Go package,
-  and `typ` for a type, where `package` and `type` are keywords), and one letter only for a loop
-  counter, a receiver, a comparison pair, or a standard-library convention such as `t *testing.T`
+  Names are written out: no abbreviated name (bar `ctx`, `err`, `tc` for a table-test case,
+  `pkg`/`pkgs` for a Go package and `typ` for a type, where `package` and `type` are keywords), and
+  one letter only for a loop counter, a receiver, a comparison pair or a standard-library convention
+  such as `t *testing.T`
   (`.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds`). Terms
   defined in `docs/ir/README.md#words`, the Words table opening `docs/compilers/openapi.md`, and
   `docs/emitters/README.md#words` hold their one fixed sense across code, comments, and documents.

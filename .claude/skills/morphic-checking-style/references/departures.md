@@ -188,11 +188,13 @@ the rule here rather than reading it across.
   satisfying one of `optionalInterfaces` in `internal/archtest/assertion_test.go` without its
   assertion.
 
-## Keep a name long and literal at any scope
+## Write a name out in full at any scope
 `names-long-at-any-scope`
 
 - **Rule.** Rules 2.1 and 2.18 size a name to its scope, allowing one letter or `cfg` in a few
-  lines. Here names stay long, literal and unabbreviated at any scope, bar the one-letter names
+  lines. Here a name is the domain's term
+  (`.claude/skills/morphic-designing-code/references/design-rules.md#term-an-engineer-would-use`),
+  written out at any scope, bar the one-letter names
   `.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds` allows
   (`r io.Reader`, `w io.Writer` among them), `ctx`, `err`, `tc` (table-test case), `pkg`/`pkgs`
   (Go package) and `typ` (a type), since `package` and `type` are keywords. Rule 2.18's point 5

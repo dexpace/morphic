@@ -95,17 +95,17 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Probe.** This lists what to type or justify:
   `git diff origin/main...HEAD -- '*.go' ':!*_test.go' | grep -nE '^\+.*(((return|case|[=!<>]=|:?=|[:,<>]) |[({])-1([^[:alnum:]_]|$)|strings\.(Split|Join)\()'`.
 
-## Name a declaration for what it holds, in the specification's words
+## Name a declaration for what it holds, in the domain's term written out
 `name-what-it-holds`
 
-- **Rule.** Names stay long, literal and plain: the specification's term where one exists
-  (`allOfEntryFoldingOf`, not `voicesAmong`), what it declares (`Measurements`, not an `Index`
+- **Rule.** A name is the domain's term, written out, for what it declares: the specification's
+  (`allOfEntryFoldingOf`, not `voicesAmong`), true of the thing (`Measurements`, not an `Index`
   indexing nothing), a question for a bool (`HasFilename`), and its type's noun for a parameter
   (`schema`, not `s`). One letter names only a loop counter, receiver, comparison pair or
   standard-library convention (`t *testing.T`). Figurative words, abbreviations (bar `ctx`, `err`,
   `tc` for a table case, and `pkg`/`pkgs` and `typ` for the keywords `package` and `type`) and nouns
   another package or Words table uses otherwise (`references/design-rules.md#one-sense-per-word`)
-  are renamed, not explained in comments; which word a name takes follows
+  are renamed, not explained in comments; the word follows
   `references/design-rules.md#term-an-engineer-would-use`.
 - **Why.** Coined names left code and IR unreadable (#2130); `tc`, `pkg`/`pkgs` and `typ` remain
   unambiguous idioms (#2416, #2613).
@@ -118,8 +118,8 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 
 - **Rule.** Terms defined in `docs/ir/README.md#words`, the Words table opening
   `docs/compilers/openapi.md`, and `docs/emitters/README.md#words` hold their fixed sense across
-  code, comments, and documents. Add new terms to the matching table using domain-standard
-  terminology. Retired words are held by `references/design-rules.md#retired-words-in-their-scope`.
+  code, comments, and documents. A new term joins the matching table, chosen by
+  `references/design-rules.md#term-an-engineer-would-use`. Retired words are held by `references/design-rules.md#retired-words-in-their-scope`.
 - **Why.** At 7ac4686c7 (#2354), `docs/compilers/openapi.md` wrote *entry* for an `allOf` element
   and for an Unmodeled entry and *stand* in several senses, and the schema code's comments coined
   *voice* and *ledger*, which no document defined.
@@ -184,16 +184,18 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Probe.** `python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py names` lists
   them on the lines a change adds.
 
-## Take a compiler, type-system, or specification engineer's term in both docs and code
+## Take the term a compiler or SDK-generator engineer recognises on sight
 `term-an-engineer-would-use`
 
-- **Rule.** Every identifier and normative term takes a standard compiler, type-system, OpenAPI,
-  JSON Schema, SDK-generation, or Go term — never a coined or literary metaphor. A package, type,
-  or term names what it is, never what code does with it (`decisions`). Never copy figurative prose
-  from a doc into Go identifiers; update the doc to the domain-standard term instead.
-- **Why.** Copying figurative doc prose pulled "travels as" (`travelsAs`, #2395), `beside` (JSON
-  Schema's "adjacent keywords"), and `decisions` (#2532) into Go identifiers.
-- **Probe.** Name each added name's source; this lists its senses across the tree:
+- **Rule.** Every name and normative term is one the domain already uses in that sense: the source
+  format's specification first, else compilers, type systems, SDK generators or Go. Plain English
+  describing behaviour is none, nor is a coined word or a metaphor, however clear. No document
+  here is evidence for a term: it changes to the name in the same change. A package, type or term
+  names what it is, never what code does with it (`decisions`, #2532).
+- **Why.** Names copied from documents were renamed: `travelsAs` (#2395), `beside` for "adjacent
+  keywords" (#2532). Fixes drafted for #2626 copied `ReadsAsReturn`, for `MatchesReturnType`.
+- **Probe.** For each added name, quote a specification, compiler, SDK generator or Go package
+  using it so; rename one with none. Its senses:
   `git grep -n -w -i -F -e '<word>' -- . ':!*testdata/*'`.
 
 ## Place shared code by its second user

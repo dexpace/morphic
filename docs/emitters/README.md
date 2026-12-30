@@ -108,7 +108,8 @@ its own, and answers every construct of the [lowering table](refine/lowering-tab
 
 ## Words
 
-These documents use each term below in one fixed sense across every emitter stage and target.
+These documents use each term below in one fixed sense across every emitter stage and target. A change
+that needs a new term adds it here, as compilers, SDK generators, OpenAPI or Go already use it.
 
 | Word | Meaning |
 |---|---|

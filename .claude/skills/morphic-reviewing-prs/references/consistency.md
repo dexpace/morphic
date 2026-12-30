@@ -10,7 +10,9 @@ tiebreaker: matching the code around it never defends what is unclear or wrong t
    charge, a test, a doc comment), find how the nearest code writes the same thing, in its package
    first, and hold the change to that idiom (`references/consistency.md#match-the-codebase`).
 2. Hold each name to the one its package, `docs/ir` and `docs/compilers` give the same concept (a
-   second name is a finding), and to its near-synonyms and the names bound to the same function
+   second name is a finding; where theirs is no domain term, theirs changes, by
+   `.claude/skills/morphic-designing-code/references/design-rules.md#term-an-engineer-would-use`),
+   and to its near-synonyms and the names bound to the same function
    type in every package, written out or named (`references/consistency.md#one-shape-one-name`,
    `references/consistency.md#list-a-named-types-bindings`). Hold each rule a change
    writes into `docs/ir`, `docs/compilers` or `docs/emitters` to every statement of the same rule
@@ -34,9 +36,11 @@ skill rule it adds, moves or rewords, with what routes to it.
 
 - **Rule.** For each name and construct the change writes, find the codebase's own, in its package
   first, and match both its form (the grammar its neighbours' names take, such as an adjective or
-  predicate for a bool and a verb for a mutator) and its meaning, as a name copying a neighbour's
-  form but not its meaning misleads the reader who knows the package. A departure better by
-  `CLAUDE.md`'s style order is argued in the PR, and the sites still written the old way are filed.
+  predicate for a bool and a verb for a mutator) and its meaning, as the form alone misleads. A
+  neighbour's name that is no domain term is not matched
+  (`.claude/skills/morphic-designing-code/references/design-rules.md#term-an-engineer-would-use`).
+  A departure better by `CLAUDE.md`'s style order is argued in the PR, and the sites still written
+  the old way are filed.
 - **Why.** Names first chosen for #562 broke the grammar their neighbours set, among them a bool
   field named as a verb where the package's bools are adjectives or predicates (#562).
 - **Probe.** For each new name, grep the package's names of the same kind and compare their form.
