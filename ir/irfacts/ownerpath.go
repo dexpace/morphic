@@ -79,9 +79,16 @@ func compareOwnerSteps(left, right *ownerStep) int {
 }
 
 // compareNamings orders two names by the words a target renders them from, then
-// by how the source spells them.
+// by how the source spells them, then by the rest of what each holds, so names
+// it finds equal are one value and the path taken is one however it was met.
 func compareNamings(left, right ir.Naming) int {
-	return cmp.Or(cmp.Compare(neutralWords(left), neutralWords(right)), cmp.Compare(left.Source, right.Source))
+	return cmp.Or(
+		cmp.Compare(neutralWords(left), neutralWords(right)),
+		cmp.Compare(left.Source, right.Source),
+		cmp.Compare(left.Canonical, right.Canonical),
+		cmp.Compare(left.Hint, right.Hint),
+		slices.Compare(left.Aliases, right.Aliases),
+	)
 }
 
 // neutralWords is the word sequence naming is rendered from, "" where it has
@@ -325,7 +332,7 @@ func (r ownerRoots) document(doc *ir.Document) {
 
 // operation offers what operation holds, each named from the operation and the
 // role it plays there. A body of its lowest success status is its response; any
-// other says its status, so one more status declared renames none.
+// other says its status, so one declared above the lowest renames none.
 func (r ownerRoots) operation(operation *ir.Operation) {
 	at := (*ownerStep)(nil).then(operation.Name)
 	r.walk.params(at, operation.Params)

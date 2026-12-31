@@ -224,6 +224,35 @@ func TestOwnerPath_OfSeveralTakesTheShortestThenTheLeastByName(t *testing.T) {
 	assert.Equal(t, "HTTPZone", spelled("HTTPZone", "HttpZone"))
 }
 
+// TestOwnerPath_HoldersNamedAlikeGiveOnePath compares the paths of two holders
+// alike in words and spelling, over enough runs that reading the registry's map
+// order would show: of two names apart in one field, one is always taken.
+func TestOwnerPath_HoldersNamedAlikeGiveOnePath(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name         string
+		least, other ir.Naming
+	}{
+		{"by alias", ir.Naming{Source: "Zone", Canonical: "zone"}, ir.Naming{Source: "Zone", Canonical: "zone", Aliases: []string{"Area"}}},
+		{"by hint", ir.Naming{Source: "Zone", Canonical: "zone"}, ir.Naming{Source: "Zone", Canonical: "zone", Hint: "area"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			member := []ir.Property{{ID: "property/plan", Name: ir.Naming{Source: "plan", Canonical: "plan"}, Type: ir.TypeRef{Target: "type/plan"}}}
+			doc := &ir.Document{Types: ir.TypeRegistry{
+				"type/first":  &ir.Model{ID: "type/first", Name: tc.other, Properties: member},
+				"type/second": &ir.Model{ID: "type/second", Name: tc.least, Properties: member},
+				"type/plan":   &ir.Enum{ID: "type/plan", Anonymous: true},
+			}}
+			for range 200 {
+				path, ok := irfacts.New(doc).OwnerPath("type/plan")
+				require.True(t, ok)
+				require.Equal(t, tc.least, path[0])
+			}
+		})
+	}
+}
+
 func TestOwnerPath_ABodySeveralOperationsHoldKeepsItsOwnName(t *testing.T) {
 	t.Parallel()
 	failure := inlineModel("failure", "rulesets_failure", memberOf("errors", "errors"))

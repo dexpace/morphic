@@ -214,8 +214,8 @@ source names.
 | a scalar's base, and a type a model composes | `base`, `part` |
 
 - **A type several positions hold takes the shortest path**, and of equal ones the least by the names
-  along it, compared by their words and then their spelling. No declaration order is read, so the
-  order a document declares anything in changes no path.
+  along it, compared by their words, then their spelling, then the rest of what each name holds. No
+  declaration order is read, so the order a document declares anything in changes no path.
 - **A body several operations hold is no one's.** An operation added later could give it a lesser
   path, so none of theirs is taken: a declared type's is, and where none holds it, its own `Hint`,
   which its compiler composed of the component declaring it.
