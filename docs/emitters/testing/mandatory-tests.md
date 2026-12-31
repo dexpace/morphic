@@ -603,7 +603,8 @@ throughout these documents.
     `UserCreate2`, an operation `get2` keeps `Get2` beside two named `get`, `Get` and `Get3`, a
     property spelled `field_1000` keeps `Field1000` beside a property `1000`, `user_i_d` keeps
     `UserID` beside `user_id` under an acronym `ID`, and a declared type
-    keeps its name beside an anonymous type whose hint repeats it, whose ID sorts first; a thousand
+    keeps its name beside an anonymous type whose hint repeats it, whose ID sorts first, under an
+    acronym that cases both too; a thousand
     names rendering alike in one scope resolve in work that grows as their count does, the search
     for a suffix never starting again from `2`; and on Multiplatform a type added in another unit,
     its ID sorting first, leaves an incumbent's Objective-C name as it shipped

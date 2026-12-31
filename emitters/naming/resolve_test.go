@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/emitters/naming"
+	"github.com/dexpace/morphic/ir"
 )
 
 // member is a member of id rendered identifier from neutral words.
@@ -283,6 +284,57 @@ func TestResolve_NamesEveryShapedMemberAfterTheSourcesOwn(t *testing.T) {
 			symbols, _ := resolved(t, scopeOf(t, naming.Exact), shapedMember, member(ids[1], "Thing", "thing"))
 			assert.Equal(t, map[string]string{ids[0]: "Thing2", ids[1]: "Thing"}, symbols, "%s, the shaped member's ID %s", tc.name, ids[0])
 		}
+	}
+}
+
+func TestResolve_NamesADeclaredMemberBeforeAHintWhateverShapedIt(t *testing.T) {
+	t.Parallel()
+	shapes := map[string]func(*naming.Member){
+		"nothing":                   func(*naming.Member) {},
+		"a leading word":            func(shaped *naming.Member) { shaped.Rendered.Inferred = naming.InferredLeadingWord },
+		"an acronym":                func(shaped *naming.Member) { shaped.Rendered.Inferred = naming.InferredAcronyms },
+		"characters' names":         func(shaped *naming.Member) { shaped.Name.Inferred = naming.InferredCharacterNames },
+		"a cut":                     func(shaped *naming.Member) { shaped.Rendered.Inferred = naming.InferredShortened },
+		"an earlier scope's suffix": func(shaped *naming.Member) { shaped.Rendered.Suffixed = true },
+	}
+	for declaredBy, shapeDeclared := range shapes {
+		for hintedBy, shapeHinted := range shapes {
+			for _, ids := range [][2]string{{"a", "b"}, {"b", "a"}} {
+				declared, hinted := member(ids[0], "URLNorm", "url_norm"), member(ids[1], "URLNorm", "url_norm")
+				hinted.Name.FromHint = true
+				shapeDeclared(&declared)
+				shapeHinted(&hinted)
+				symbols, _ := resolved(t, scopeOf(t, naming.Exact), declared, hinted)
+				assert.Equal(t, map[string]string{ids[0]: "URLNorm", ids[1]: "URLNorm2"}, symbols,
+					"declared shaped by %s, hinted by %s, IDs %v", declaredBy, hintedBy, ids)
+			}
+		}
+	}
+}
+
+func TestResolve_AnAcronymTableRenamesNoDeclaredTypeForAHint(t *testing.T) {
+	t.Parallel()
+	// The IDs are of the form the OpenAPI compiler gives a component and a
+	// response's inline body, whose ID sorts first.
+	const anonymous, declared = "type/anonymous/components/responses/UrlNorm/content", "type/openapi/components/schemas/UrlNorm"
+	namings := map[string]ir.Naming{
+		anonymous: {Hint: "url_norm"},
+		declared:  {Source: "UrlNorm", Canonical: "url_norm"},
+	}
+	for _, acronyms := range []map[string]string{nil, {"url": "URL"}} {
+		tables := tablesWithAcronyms(t, acronyms)
+		members := make([]naming.Member, 0, len(namings))
+		for id, named := range namings {
+			name, err := naming.NameOf(named, tables)
+			require.NoError(t, err)
+			rendered, err := naming.Render("", name, goField(t), tables)
+			require.NoError(t, err)
+			members = append(members, naming.Member{ID: id, Name: name, Rendered: rendered})
+		}
+		symbols, _, err := naming.Resolve(scopeOf(t, naming.Exact), tables, members)
+		require.NoError(t, err)
+		assert.False(t, symbols[declared].Suffixed, "acronyms %v gave the declared type %s", acronyms, symbols[declared].Identifier)
+		assert.True(t, symbols[anonymous].Suffixed, "acronyms %v gave the anonymous type %s", acronyms, symbols[anonymous].Identifier)
 	}
 }
 

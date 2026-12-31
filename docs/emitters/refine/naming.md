@@ -263,18 +263,22 @@ keys](../../ir/derived-facts.md#correlation-keys)).
    `com2` is a Windows device name the units of Go and Kotlin reserve
    ([Go](../targets/go/naming.md#reserved-names),
    [Kotlin](../targets/kotlin/naming.md#reserved-names)). Each pass reads the rank's members the
-   source declared and nothing shaped first, then the others, a name from a hint, a leading word, an
-   acronym, characters' names or a cut, or one an earlier scope suffixed (`Name.FromHint`,
-   `Name.Inferred`, `Rendered.Inferred`, `Rendered.Suffixed`), each by ID, whatever order the
-   members arrive in. So a member keeps a name nothing else of its rank renders, and the source's
-   own spelling keeps its name against a heuristic's: of IDs `a: Get`, `b: Get` and `c: Get2`, one
+   source declared before those named from a hint (`Name.FromHint`), of each those nothing shaped
+   before the others, a name led by a word, cased by an acronym, given by its characters' names, cut
+   or suffixed by an earlier scope (`Name.Inferred`, `Rendered.Inferred`, `Rendered.Suffixed`), and
+   then by ID, whatever order the members arrive in. So a member keeps a name nothing else of its
+   rank renders, and the source's own spelling keeps its name against a heuristic's: of IDs `a: Get`, `b: Get` and `c: Get2`, one
    pass in ID order would give the duplicate `b` the name `Get2`, reading as the operation named
    `get2`, and that operation, which met nothing, `Get2_2`; two passes give `Get`, `Get3` and
    `Get2`. A property `1000`, `Field1000` by its leading word, likewise yields to one spelled
    `field_1000`, though digits sort before letters, and an anonymous type, whose ID sorts before
    every declared type's, to the component its hint repeats: on the golden spec ID order alone gave
    9 declared types a suffix so, `components/schemas/rulesets_Rule` becoming `RulesetsRule2` beside
-   a request body's anonymous `RulesetsRule` (spec @bc71a698, morphic @314609900). The suffix
+   a request body's anonymous `RulesetsRule` (spec @bc71a698, morphic @314609900). A declared name a
+   heuristic shaped is the source's still, and yields to no hint: with a hint ordered among the
+   shaped, adding the acronym `url` renamed the golden spec's component
+   `url-normalization_UrlNormalization` to `URLNormalizationURLNormalization2`, the anonymous body
+   of a response of that name taking its own (spec @5b7e5e40, morphic @dafb5a08). The suffix
    follows `_` after a name ending in a digit or a mark, in every scope, since the grammar reads a
    digit after either as the same word and `Resolve` reads no role, as a camel or Pascal role sets
    two digit words apart ([a break letter case cannot
