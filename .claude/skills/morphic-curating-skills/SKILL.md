@@ -9,8 +9,8 @@ Keep each lesson once, in its strongest form, where the next person is when it a
 
 ## Where a lesson goes
 
-Take the first that fits. A tracker's, plan's or handoff's lessons take it too, before its state
-next changes (`references/recorded-lessons.md#recorded-lesson-goes-to-the-skills`).
+Take the first that fits, a tracker's, plan's or handoff's lessons too, before its state next
+changes (`references/recorded-lessons.md#recorded-lesson-goes-to-the-skills`).
 
 1. **A check.** If a test, lint or archtest rule can catch it, write or file that check. A filed
    check keeps a rule naming its issue until it lands.
@@ -18,12 +18,12 @@ next changes (`references/recorded-lessons.md#recorded-lesson-goes-to-the-skills
    every member of a large set no one command lists, printing facts, and a label only beside them.
    Otherwise its command goes in a Probe: nothing runs a script's tests.
 3. **A rule in a skill.** Add it to a reference of the narrowest skill whose trigger fires when
-   the lesson applies. If none does, widen a description or add a skill: a rule no trigger
-   reaches is never read.
+   it applies. If none does, widen a description or add a skill: a rule no trigger reaches is
+   never read.
 4. **Not in the repository.** A fact about one machine or person stays out; a shell's documented
    default may stay where a command needs it.
 
-List the skills with `grep '^description:' .claude/skills/*/SKILL.md`, not a hand list.
+List skills with `grep '^description:' .claude/skills/*/SKILL.md`, not by hand.
 
 ## Rule format
 
@@ -46,6 +46,8 @@ Word caps, evidence, citations, headings and routing live in `references/rule-fo
   summary, not the body. Other frontmatter follows `https://agentskills.io/specification`.
 - A reference file stays within 4,000 words. A full file takes a rule only by merging or removing
   one.
+- Every name follows
+  `.claude/skills/morphic-designing-code/references/design-rules.md#every-name-is-a-domain-term`.
 - Everything works from a fresh clone's root, where paths start, bar those inside the skill's
   folder, and paths sit in code spans the lint holds to the tree.
 - Scripts are executable Python 3.14, standard library only, each beside a `test_<name>.py`

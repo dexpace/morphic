@@ -99,6 +99,30 @@ Style concerns resolve in the styleguide's order: clarity, simplicity, concision
 consistency. Consistency is the last tiebreaker and never overrides the others, so matching the
 surrounding code is no defence of what is unclear or wrong there.
 
+## Every name is a domain term
+
+An engineer who builds compilers or SDK generators must know what a name means on sight, before
+opening the code or a document here. So a name is the source format's specification's term first,
+else the term compilers, type systems, SDK generators or Go already use in that sense. The rule is
+strict, and holds for whatever is named: a declaration, package, file, test, fixture, diagnostic
+code, option, Makefile target, document heading, skill or rule key, and each term a design, issue,
+commit or pull request introduces. It holds in all work, whether planning, writing code, documents
+or skills, shipping or reviewing.
+
+Two kinds of name fail, however clear they read:
+
+- **A human name**: a word for people or what people do, a metaphor or an everyday phrase (`voice`,
+  `keeper`).
+- **A behaviour name**: plain English for what a thing does or what happens to it, where a name says
+  what it is (`Handed`, `interrupted`). A function named by a verb takes the domain's (`Resolve`).
+
+Where the domain has no single term, compose one from its established terms (`panicguard`). A word
+in a document here is no evidence that it is the domain's: where it is not, the document changes to
+the name in the same change. A failing name is renamed before it is committed, and in review is an
+`issue:` that no justification closes; one a change does not touch is filed, not renamed in it
+(`.claude/skills/morphic-designing-code/references/design-rules.md#every-name-is-a-domain-term`).
+`TestSkills_EachCitesTheNamingRule` holds every skill to citing that rule.
+
 ## Invariants that must not be violated
 
 These are load-bearing design decisions, not preferences. Breaking one defeats the project's core
@@ -527,16 +551,13 @@ departs from it, with what holds each difference.
   first parameter, never stored in a struct; every goroutine has a documented lifetime and stop
   mechanism; `errgroup` for groups; bounded fan-out.
 - **Naming:** MixedCaps; no `Get` prefix on getters; initialisms in one consistent case; package
-  names short lowercase nouns; never shadow builtins or imports. A name or term is strictly the
-  word a compiler or SDK-generator engineer would use for what it names: the source format's
-  specification's term first, else an established compiler, SDK-generation or Go term, never a
-  coined word, and a package, type or term names what it is, never what the code does with it
-  (`.claude/skills/morphic-designing-code/references/design-rules.md#term-an-engineer-would-use`).
-  The code takes a normative document's term even if figurative, and a document adds or changes a
-  term under the same rule first. Names are long, literal and plain: no other figurative or
-  abbreviated name (bar `ctx`, `err`, `tc` for a table-test case, `pkg`/`pkgs` for a Go package and
-  `typ` for a type, where `package` and `type` are keywords), and one letter only for a loop
-  counter, a receiver, a comparison pair or a standard-library convention such as `t *testing.T`
+  names short lowercase nouns; never shadow builtins or imports. Which word a name takes is "Every
+  name is a domain term" above
+  (`.claude/skills/morphic-designing-code/references/design-rules.md#term-an-engineer-would-use`),
+  and it is written out: no abbreviated name (bar `ctx`, `err`, `tc` for a table-test case,
+  `pkg`/`pkgs` for a Go package and `typ` for a type, where `package` and `type` are keywords), and
+  one letter only for a loop counter, a receiver, a comparison pair or a standard-library convention
+  such as `t *testing.T`
   (`.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds`). A word
   defined in `docs/ir/README.md#words`, or in the table of words the rules use that opens
   `docs/compilers/openapi.md`, holds that one sense in code, comments and documents.

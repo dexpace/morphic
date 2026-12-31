@@ -59,3 +59,15 @@ rule as `references/<file>.md#<key>`, from another skill by its full path.
   `git grep -n -F '#<key>' -- .claude CLAUDE.md AGENTS.md CONTRIBUTING.md docs` lists its
   citations; with none, read its file's topic line. `grep -n '^## ' <file>` lists the rules a
   shortened line must still cover.
+
+## Cite the naming rule in every `SKILL.md`, beside the names its work makes
+`skill-cites-the-naming-rule`
+
+- **Rule.** Each `SKILL.md`, a new one included, cites
+  `.claude/skills/morphic-designing-code/references/design-rules.md#every-name-is-a-domain-term`
+  where its work makes or judges a name, saying which names those are, as an agent loads the skill
+  for its work and not the one for writing code.
+- **Why.** #2534 made the naming rule strict, but at `dafb5a081` only `morphic-designing-code`'s
+  `SKILL.md` cited it, so the skills for planning, testing and shipping led to none.
+- **Probe.** `go test ./internal/archtest -run TestSkills_EachCitesTheNamingRule` names each
+  `SKILL.md` lacking the citation.

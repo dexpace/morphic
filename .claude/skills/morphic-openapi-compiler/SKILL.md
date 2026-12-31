@@ -25,7 +25,8 @@ drew it (`references/lossless-and-diagnostics.md`).
   from `rules` there and the layer from `layers`.
 - **Tests.** End-to-end tests, goldens and the conformance corpus run in `compilers/openapi/e2e`.
   `TestLoweringSpec` holds the rules document and the code to each other in both directions.
-  `CONTRIBUTING.md` has the recipe for a new lowering rule.
+- **Names.** Lowerings, rules, codes and cases follow
+  `.claude/skills/morphic-designing-code/references/design-rules.md#every-name-is-a-domain-term`.
 
 ## Before calling a change done
 
