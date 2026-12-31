@@ -40,10 +40,9 @@ union's variant.
 
 They are options and no part of a type, so a caller's own `json.Unmarshal` into a model reads plain
 digits alone, and fails on `1.0`, naming the member. A caller decoding JSON it kept passes the
-client's: `json.Unmarshal(data, &user, runtime.JSONOptions())`. A decoder on each model carried them
-into every call and was the form before this one; it is what loses an embedding caller's fields with
-nothing said ([the methods a model has](models.md#the-methods-a-model-has)), and a refusal is the
-better failure.
+client's: `json.Unmarshal(data, &user, runtime.JSONOptions())`. A decoder on each model would carry
+them into every call, and would lose an embedding caller's fields with nothing said ([the methods a
+model has](models.md#the-methods-a-model-has)), and a refusal is the better failure.
 
 A name reaches a reader as a string token, where a value's reader refuses a string. So each reader
 asks the decoder where it is (`jsontext.Decoder.StackIndex`: in an object, an even count of tokens

@@ -47,9 +47,9 @@ legitimate boilerplate seam ([structure and boilerplate](../emit/templates.md)).
 So whether an operation is paginated never decides what its own method returns. It is a heuristic's
 answer for every OpenAPI operation, and it moves: the golden spec's `GET
 /zones/{zone_id}/dns_records` takes `page` and `per_page` and gained a `cursor`, which leaves its
-strategy undecided and its pager gone. With the pager as the operation's one method, the rule before
-this one, that addition broke every caller, a page's total, its headers and its envelope reached no
-one, and a wrong guess left no way to make the call: 262 of the golden spec's 381 paginated
+strategy undecided and its pager gone. Were the pager the operation's one method, that addition would
+break every caller, a page's total, its headers and its envelope would reach no one, and a wrong
+guess would leave no way to make the call: 262 of the golden spec's 381 paginated
 operations state a total (spec @5b7e5e40, morphic @dafb5a08). One method returning a page that can
 also be iterated was weighed too, and its return type changes with the heuristic's answer as well.
 The cost of two is a caller who takes the first page for all of them, which the plain method's

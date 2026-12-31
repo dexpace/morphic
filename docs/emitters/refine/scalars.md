@@ -24,8 +24,8 @@
   `Nullable` along the chain saying nothing of the use ([aliases](../../ir/scalars.md#aliases)), but
   a chain ending at the top type, which admits every value.
 
-  A type of its own, `type ZoneID string` in Go and a class in Kotlin, was the rule before this one,
-  and served its callers badly. A spec that names one identifier twice, as a document stitched from
+  A type of its own, `type ZoneID string` in Go and a class in Kotlin, serves its callers badly. A
+  spec that names one identifier twice, as a document stitched from
   several does, gives two types for one value, and an SDK whose own results do not fit its own
   parameters: the golden spec types the required parameter `account_id` 87 ways across 2,895
   operations, and one component types an account's ID, a zone's and a DNS record's alike, so the

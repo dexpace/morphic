@@ -18,8 +18,8 @@ new("ada@example.com")`, and reads one as any Go code does. `OptNil` holds its v
 with `runtime.Some(v)` and `runtime.NullOf[T]()` to build one and `Get`, `IsNull` and `IsZero` to
 read it, since a zero one is absent and Go has no third `nil`.
 
-A box for each state, `Opt[T]` and `Nil[T]` beside `OptNil[T]`, was the form before this one. It has
-every caller unwrap a value two states could hold in a pointer: 20,862 of the golden spec's 57,419
+A box for each state, `Opt[T]` and `Nil[T]` beside `OptNil[T]`, was weighed. It has every caller
+unwrap a value two states could hold in a pointer: 20,862 of the golden spec's 57,419
 declared members are optional and never null, and 1,991 need the third state (spec @5b7e5e40,
 morphic @dafb5a08). What the pointers give up, which the SDK's documentation says:
 
@@ -127,8 +127,8 @@ asking a nil pointer or interface nothing. So a redacted field is left out exact
 field of its type and tag is.
 
 **Two models holding equal secrets are equal** to `reflect.DeepEqual`, which follows both pointers,
-and to go-cmp, which asks `Equal`. A function hides a value as well, and was the form before this
-one, but Go finds no two functions equal, a value and itself among them, so every test assertion on
+and to go-cmp, which asks `Equal`. A function hides a value as well, but Go finds no
+two functions equal, a value and itself among them, so every test assertion on
 a model holding one failed. What the pointers give up: a library that prints by reflection and
 follows every pointer, as a test assertion's printed difference can, shows the value.
 
