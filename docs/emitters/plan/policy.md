@@ -186,8 +186,8 @@ union types:
 
 1. **Where any variant admits the value as declared**, the union reads it as it would with no
    policy. An inclusive union sets beside those each variant kept out only by members no variant
-   names at their position, in a closed model at any depth of it. So an API adding a member unsets
-   none.
+   names at their position, in a closed model at any depth of it. So an API adding a member
+   unsets none, but where a catch-all or a map names it.
 2. **Where none does**, each variant is asked with its closed models reading past what they do not
    list, and counts each member so passed over, at any depth, that another variant names at that
    position. Where some count none, an inclusive union takes every one. Any other takes those of
@@ -208,13 +208,14 @@ So no variant loses a value the document gives it, but to one an exclusive union
 and no two variants the plan tells apart by a required member are both taken: neither failed over
 89,000 such values and 83,000 such pairs drawn at random, nested models, unions of unions and maps
 among them. A name the API adds, at any depth, unsets a variant of an inclusive union only where a
-catch-all or a map in the union names it. An exclusive one moves the value then too, and where a
-variant listed before passes over as few members, since nothing tells which of them is the addition:
-in 360,000 trials that was 2. On the golden spec's 40 untagged unions holding a closed variant, a
-new name left the value where it was in all 252 cases. A name another variant has left it in place
-in 330 of 470, moved it to a variant that then admits it in 41, and left it unrecognized in 99
-(members at the top level alone, spec @5b7e5e40, morphic @dafb5a08). A tagged union reads none of
-this, its tag picking the variant.
+catch-all or a map in the union names it. An exclusive one moves the value then too, and where
+another variant now admits it as declared, as an open one listed after a closed one does. It moves
+it as well where a variant listed before passes over as few members, nothing telling which of them
+is the addition, which happened in 2 of 360,000 random trials. On the golden spec's 40 untagged
+unions holding a closed variant, a new name left the value where it was in all 252 cases. A name
+another variant has left it in place in 330 of 470, moved it to a variant that then admits it in 41,
+and left it unrecognized in 99 (members at the top level alone, spec @5b7e5e40, morphic @dafb5a08).
+A tagged union reads none of this, its tag picking the variant.
 
 On the golden spec 745 models are closed, and the success response of 348 of its 4,159 operations
 reaches one (spec @5b7e5e40, morphic @dafb5a08).
