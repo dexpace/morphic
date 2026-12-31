@@ -28,6 +28,7 @@ type DocumentFacts struct {
 	components  *components
 	composition *composition
 	correlation *correlations
+	ownerPaths  map[ir.TypeID]*ownerStep
 
 	subtypeWalks  atomic.Int64 // steps left to walk subtype questions before indexing the hierarchy
 	exposureWalks atomic.Int64 // steps left to walk exposure questions before indexing them
@@ -39,6 +40,7 @@ type DocumentFacts struct {
 	componentsOnce  sync.Once
 	compositionOnce sync.Once
 	correlationOnce sync.Once
+	ownerPathOnce   sync.Once
 	partialOnce     sync.Once
 
 	partial bool

@@ -215,12 +215,33 @@ shipped, so adding one endpoint never renames an existing method (the oagen coll
 counterexample; INV3; [collisions](#collisions-and-the-names-a-generation-shipped)). Those a target
 may meet, neutral names one scope shares and, in a scope a first target joins or folds, names whose
 words differ only where they break, the `names` pass reports to the document's author
-([naming](../../ir/naming.md#names-one-scope-shares)), and resolving them stays here. Anonymous
-hoisted types get an emitter-chosen name from `Naming.Hint`. Per-service presentation renames
+([naming](../../ir/naming.md#names-one-scope-shares)), and resolving them stays here. An
+anonymous type is named by [what holds it](#an-anonymous-type-is-named-by-what-holds-it). Per-service
+presentation renames
 (`Service.Renames`) change how a shape is presented in a service without changing its `TypeID` or
 its own `Naming`. Enum members are keyed by `EnumMember.ID`, which is derived from the value a
 member holds, so two members whose names render alike are two entries to disambiguate, and
 reordering members of distinct values renames none.
+
+## An anonymous type is named by what holds it
+
+A target that declares an anonymous type names it by its [owner
+path](../../ir/derived-facts.md#owner-paths), `irfacts.DocumentFacts.OwnerPath`: the enum a
+component `Zone`'s member `plan` holds is `ZonePlan`, and one inline in the response of `getZone`
+starts `GetZoneResponse`. `naming.NameOfPath` reads the path's names as `NameOf` reads each, and
+joins their words. It marks the name as a hint's (`Name.FromHint`), since the source declares no
+such name, so a declared one keeps its own where the two render alike.
+
+A target always takes the whole path. Taking only as much as tells two types apart was weighed: its
+names are shorter, by a fifth at the median on the golden spec, and a type added elsewhere lengthens
+one that stood alone, so an edit would rename types it does not touch. The hint alone, the rule
+before this one, gave 21,454 of the golden spec's 29,549 models, enums and unions a numeric suffix,
+and adding one operation renamed 6,318 of them (spec @5b7e5e40, morphic @dafb5a08).
+
+An operation's method, a response and a union's variant keep the names they have. A name a target
+derives from two others, as Go names a variant's wrapper by its union and the variant, has the words
+of the variant's own type where that type is anonymous, so it takes a word of its own
+([Go](../targets/go/unions.md)).
 
 ## Collisions, and the names a generation shipped
 

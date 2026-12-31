@@ -199,6 +199,10 @@ var concurrentCalls = map[string]func(values coldValues) (string, error){
 		name, err := naming.NameOf(ir.NamingFor(userSource), values.tables)
 		return fmt.Sprint(name), err
 	},
+	"NameOfPath": func(values coldValues) (string, error) {
+		name, err := naming.NameOfPath([]ir.Naming{ir.NamingFor(userSource), {Hint: "item"}}, values.tables)
+		return fmt.Sprint(name), err
+	},
 	"NewRuneSet": func(values coldValues) (string, error) {
 		set, err := naming.NewRuneSet(values.categories, values.ranges)
 		return fmt.Sprint(set.Holds(values.cases, 'b')), err

@@ -1,0 +1,104 @@
+Document.Auth/AuthScheme.Credentials	auth_scheme credentials
+Document.Channels/Channel.Params/Parameter.Encoding/Encoding.Schema	channel parameter content
+Document.Channels/Channel.Params/Parameter.Type	channel parameter
+Document.Messages/Message.Headers	message headers
+Document.Messages/Message.Payload/Payload.Contents/Content.CatchAllEncoding/CatchAllParts.Patterns/PartEncoding.Headers/Property.Encoding/Encoding.Schema	message payload property content
+Document.Messages/Message.Payload/Payload.Contents/Content.CatchAllEncoding/CatchAllParts.Patterns/PartEncoding.Headers/Property.Type	message payload property
+Document.Messages/Message.Payload/Payload.Contents/Content.CatchAllEncoding/CatchAllParts.Value/PartEncoding.Headers/Property.Encoding/Encoding.Schema	message payload property content
+Document.Messages/Message.Payload/Payload.Contents/Content.CatchAllEncoding/CatchAllParts.Value/PartEncoding.Headers/Property.Type	message payload property
+Document.Messages/Message.Payload/Payload.Contents/Content.Encoding/PartEncoding.Headers/Property.Encoding/Encoding.Schema	message payload property content
+Document.Messages/Message.Payload/Payload.Contents/Content.Encoding/PartEncoding.Headers/Property.Type	message payload property
+Document.Messages/Message.Payload/Payload.Contents/Content.File/FileInfo.Contents	message payload file
+Document.Messages/Message.Payload/Payload.Contents/Content.Item	message payload item
+Document.Messages/Message.Payload/Payload.Contents/Content.ItemEncoding/PartEncoding.Headers/Property.Encoding/Encoding.Schema	message payload property content
+Document.Messages/Message.Payload/Payload.Contents/Content.ItemEncoding/PartEncoding.Headers/Property.Type	message payload property
+Document.Messages/Message.Payload/Payload.Contents/Content.Type	message payload
+Operation.Bindings/OperationBindings.RPC/RPCBinding.InputType	operation request
+Operation.Default/Response.Headers/Property.Encoding/Encoding.Schema	operation default_response property content
+Operation.Default/Response.Headers/Property.Type	operation default_response property
+Operation.Default/Response.Payload/Payload.Contents/Content.CatchAllEncoding/CatchAllParts.Patterns/PartEncoding.Headers/Property.Encoding/Encoding.Schema	operation default_response property content
+Operation.Default/Response.Payload/Payload.Contents/Content.CatchAllEncoding/CatchAllParts.Patterns/PartEncoding.Headers/Property.Type	operation default_response property
+Operation.Default/Response.Payload/Payload.Contents/Content.CatchAllEncoding/CatchAllParts.Value/PartEncoding.Headers/Property.Encoding/Encoding.Schema	operation default_response property content
+Operation.Default/Response.Payload/Payload.Contents/Content.CatchAllEncoding/CatchAllParts.Value/PartEncoding.Headers/Property.Type	operation default_response property
+Operation.Default/Response.Payload/Payload.Contents/Content.Encoding/PartEncoding.Headers/Property.Encoding/Encoding.Schema	operation default_response property content
+Operation.Default/Response.Payload/Payload.Contents/Content.Encoding/PartEncoding.Headers/Property.Type	operation default_response property
+Operation.Default/Response.Payload/Payload.Contents/Content.File/FileInfo.Contents	operation default_response file
+Operation.Default/Response.Payload/Payload.Contents/Content.Item	operation default_response item
+Operation.Default/Response.Payload/Payload.Contents/Content.ItemEncoding/PartEncoding.Headers/Property.Encoding/Encoding.Schema	operation default_response property content
+Operation.Default/Response.Payload/Payload.Contents/Content.ItemEncoding/PartEncoding.Headers/Property.Type	operation default_response property
+Operation.Default/Response.Payload/Payload.Contents/Content.Type	operation default_response
+Operation.Errors/ErrorCase.Headers/Property.Encoding/Encoding.Schema	operation error_case_error property content
+Operation.Errors/ErrorCase.Headers/Property.Type	operation error_case_error property
+Operation.Errors/ErrorCase.Payload/Payload.Contents/Content.CatchAllEncoding/CatchAllParts.Patterns/PartEncoding.Headers/Property.Encoding/Encoding.Schema	operation error_case_error property content
+Operation.Errors/ErrorCase.Payload/Payload.Contents/Content.CatchAllEncoding/CatchAllParts.Patterns/PartEncoding.Headers/Property.Type	operation error_case_error property
+Operation.Errors/ErrorCase.Payload/Payload.Contents/Content.CatchAllEncoding/CatchAllParts.Value/PartEncoding.Headers/Property.Encoding/Encoding.Schema	operation error_case_error property content
+Operation.Errors/ErrorCase.Payload/Payload.Contents/Content.CatchAllEncoding/CatchAllParts.Value/PartEncoding.Headers/Property.Type	operation error_case_error property
+Operation.Errors/ErrorCase.Payload/Payload.Contents/Content.Encoding/PartEncoding.Headers/Property.Encoding/Encoding.Schema	operation error_case_error property content
+Operation.Errors/ErrorCase.Payload/Payload.Contents/Content.Encoding/PartEncoding.Headers/Property.Type	operation error_case_error property
+Operation.Errors/ErrorCase.Payload/Payload.Contents/Content.File/FileInfo.Contents	operation error_case_error file
+Operation.Errors/ErrorCase.Payload/Payload.Contents/Content.Item	operation error_case_error item
+Operation.Errors/ErrorCase.Payload/Payload.Contents/Content.ItemEncoding/PartEncoding.Headers/Property.Encoding/Encoding.Schema	operation error_case_error property content
+Operation.Errors/ErrorCase.Payload/Payload.Contents/Content.ItemEncoding/PartEncoding.Headers/Property.Type	operation error_case_error property
+Operation.Errors/ErrorCase.Payload/Payload.Contents/Content.Type	operation error_case_error
+Operation.LongRunning/LongRunning.FinalType	operation final
+Operation.LongRunning/LongRunning.PollingType	operation polling
+Operation.Params/Parameter.Encoding/Encoding.Schema	operation parameter content
+Operation.Params/Parameter.Type	operation parameter
+Operation.Request/Payload.Contents/Content.CatchAllEncoding/CatchAllParts.Patterns/PartEncoding.Headers/Property.Encoding/Encoding.Schema	operation request property content
+Operation.Request/Payload.Contents/Content.CatchAllEncoding/CatchAllParts.Patterns/PartEncoding.Headers/Property.Type	operation request property
+Operation.Request/Payload.Contents/Content.CatchAllEncoding/CatchAllParts.Value/PartEncoding.Headers/Property.Encoding/Encoding.Schema	operation request property content
+Operation.Request/Payload.Contents/Content.CatchAllEncoding/CatchAllParts.Value/PartEncoding.Headers/Property.Type	operation request property
+Operation.Request/Payload.Contents/Content.Encoding/PartEncoding.Headers/Property.Encoding/Encoding.Schema	operation request property content
+Operation.Request/Payload.Contents/Content.Encoding/PartEncoding.Headers/Property.Type	operation request property
+Operation.Request/Payload.Contents/Content.File/FileInfo.Contents	operation request file
+Operation.Request/Payload.Contents/Content.Item	operation request item
+Operation.Request/Payload.Contents/Content.ItemEncoding/PartEncoding.Headers/Property.Encoding/Encoding.Schema	operation request property content
+Operation.Request/Payload.Contents/Content.ItemEncoding/PartEncoding.Headers/Property.Type	operation request property
+Operation.Request/Payload.Contents/Content.Type	operation request
+Operation.RequestStream/StreamDetail.Events	operation request_event
+Operation.RequestStream/StreamDetail.Initial	operation request_initial
+Operation.ResponseStream/StreamDetail.Events	operation event
+Operation.ResponseStream/StreamDetail.Initial	operation initial
+Operation.Responses/Response.Headers/Property.Encoding/Encoding.Schema	operation response property content
+Operation.Responses/Response.Headers/Property.Type	operation response property
+Operation.Responses/Response.Payload/Payload.Contents/Content.CatchAllEncoding/CatchAllParts.Patterns/PartEncoding.Headers/Property.Encoding/Encoding.Schema	operation response property content
+Operation.Responses/Response.Payload/Payload.Contents/Content.CatchAllEncoding/CatchAllParts.Patterns/PartEncoding.Headers/Property.Type	operation response property
+Operation.Responses/Response.Payload/Payload.Contents/Content.CatchAllEncoding/CatchAllParts.Value/PartEncoding.Headers/Property.Encoding/Encoding.Schema	operation response property content
+Operation.Responses/Response.Payload/Payload.Contents/Content.CatchAllEncoding/CatchAllParts.Value/PartEncoding.Headers/Property.Type	operation response property
+Operation.Responses/Response.Payload/Payload.Contents/Content.Encoding/PartEncoding.Headers/Property.Encoding/Encoding.Schema	operation response property content
+Operation.Responses/Response.Payload/Payload.Contents/Content.Encoding/PartEncoding.Headers/Property.Type	operation response property
+Operation.Responses/Response.Payload/Payload.Contents/Content.File/FileInfo.Contents	operation response file
+Operation.Responses/Response.Payload/Payload.Contents/Content.Item	operation response item
+Operation.Responses/Response.Payload/Payload.Contents/Content.ItemEncoding/PartEncoding.Headers/Property.Encoding/Encoding.Schema	operation response property content
+Operation.Responses/Response.Payload/Payload.Contents/Content.ItemEncoding/PartEncoding.Headers/Property.Type	operation response property
+Operation.Responses/Response.Payload/Payload.Contents/Content.Type	operation response
+Service.CommonErrors/ErrorCase.Headers/Property.Encoding/Encoding.Schema	service error_case_error property content
+Service.CommonErrors/ErrorCase.Headers/Property.Type	service error_case_error property
+Service.CommonErrors/ErrorCase.Payload/Payload.Contents/Content.CatchAllEncoding/CatchAllParts.Patterns/PartEncoding.Headers/Property.Encoding/Encoding.Schema	service error_case_error property content
+Service.CommonErrors/ErrorCase.Payload/Payload.Contents/Content.CatchAllEncoding/CatchAllParts.Patterns/PartEncoding.Headers/Property.Type	service error_case_error property
+Service.CommonErrors/ErrorCase.Payload/Payload.Contents/Content.CatchAllEncoding/CatchAllParts.Value/PartEncoding.Headers/Property.Encoding/Encoding.Schema	service error_case_error property content
+Service.CommonErrors/ErrorCase.Payload/Payload.Contents/Content.CatchAllEncoding/CatchAllParts.Value/PartEncoding.Headers/Property.Type	service error_case_error property
+Service.CommonErrors/ErrorCase.Payload/Payload.Contents/Content.Encoding/PartEncoding.Headers/Property.Encoding/Encoding.Schema	service error_case_error property content
+Service.CommonErrors/ErrorCase.Payload/Payload.Contents/Content.Encoding/PartEncoding.Headers/Property.Type	service error_case_error property
+Service.CommonErrors/ErrorCase.Payload/Payload.Contents/Content.File/FileInfo.Contents	service error_case_error file
+Service.CommonErrors/ErrorCase.Payload/Payload.Contents/Content.Item	service error_case_error item
+Service.CommonErrors/ErrorCase.Payload/Payload.Contents/Content.ItemEncoding/PartEncoding.Headers/Property.Encoding/Encoding.Schema	service error_case_error property content
+Service.CommonErrors/ErrorCase.Payload/Payload.Contents/Content.ItemEncoding/PartEncoding.Headers/Property.Type	service error_case_error property
+Service.CommonErrors/ErrorCase.Payload/Payload.Contents/Content.Type	service error_case_error
+list held	holder content
+list held	holder item
+map held	holder key
+map held	holder value
+model args	holder property parameter
+model args	holder property parameter content
+model composed	holder part
+model held	holder key
+model held	holder pattern
+model held	holder property
+model held	holder property content
+model held	holder value
+scalar alias	holder base
+scalar held	holder content
+tuple held	holder item_1
+tuple held	holder rest
+union held	holder variant

@@ -143,6 +143,35 @@ func TestNameOf_Refuses(t *testing.T) {
 	assert.ErrorIs(t, err, naming.ErrTables, "the zero tables")
 }
 
+func TestNameOfPath_JoinsEachNamesWords(t *testing.T) {
+	t.Parallel()
+	got, err := naming.NameOfPath([]ir.Naming{ir.NamingFor("DNSZone"), ir.NamingFor("planTier"), {Hint: "item"}}, tablesOf(t))
+	require.NoError(t, err)
+	assert.Empty(t, cmp.Diff(naming.Name{
+		Words: []naming.Word{spelled("dns", "DNS"), spelled("zone", "Zone"), spelled("plan", "plan"), spelled("tier", "Tier"),
+			{Canonical: "item"}},
+		Neutral: "dns_zone_plan_tier_item", FromHint: true,
+	}, got), "it is no name the source declares, whatever its parts are")
+
+	got, err = naming.NameOfPath([]ir.Naming{ir.NamingFor("Filter"), {Source: "<"}, {Source: ">"}}, tablesOf(t))
+	require.NoError(t, err)
+	assert.Equal(t, naming.InferredCharacterNames, got.Inferred, "each heuristic is listed once")
+	assert.Equal(t, "filter_<_>", got.Neutral)
+}
+
+func TestNameOfPath_Refuses(t *testing.T) {
+	t.Parallel()
+	for name, path := range map[string][]ir.Naming{
+		"no path":           nil,
+		"a step of no name": {ir.NamingFor("Zone"), {}},
+	} {
+		_, err := naming.NameOfPath(path, tablesOf(t))
+		assert.ErrorIs(t, err, naming.ErrName, name)
+	}
+	_, err := naming.NameOfPath([]ir.Naming{ir.NamingFor("Zone")}, naming.Tables{})
+	assert.ErrorIs(t, err, naming.ErrTables)
+}
+
 func TestName_Extended(t *testing.T) {
 	t.Parallel()
 	tables := tablesOf(t)

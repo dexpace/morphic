@@ -106,7 +106,7 @@ func (c *correlator) decoded(key string, encoding *ir.Encoding) {
 // none it overrides, and each such model itself is keyed by irModel's key and
 // allOf. Every catch-all among them is keyed as irModel's.
 func (c *correlator) model(key string, irModel *ir.Model) {
-	own := c.composedInPlace(irModel)
+	own := composedInPlace(c.doc.Types, c.inline, irModel)
 	flat := ir.FlattenedProperties(c.doc.Types, irModel.ID)
 	for i := range flat.Properties {
 		if decl := flat.Properties[i].PropertyDecl; own[decl.Owner] != nil {
@@ -121,17 +121,18 @@ func (c *correlator) model(key string, irModel *ir.Model) {
 	}
 }
 
-// composedInPlace returns model and every anonymous model it composes in place,
-// directly or through another such model, by ID.
-func (c *correlator) composedInPlace(model *ir.Model) map[ir.TypeID]*ir.Model {
+// composedInPlace returns model and every anonymous model of types it composes
+// in place, directly or through another such model, by ID. inline is
+// inlineConjuncts of types.
+func composedInPlace(types ir.TypeRegistry, inline map[ir.TypeID]bool, model *ir.Model) map[ir.TypeID]*ir.Model {
 	own := map[ir.TypeID]*ir.Model{model.ID: model}
 	queue := []*ir.Model{model}
 	for len(queue) > 0 {
 		next := queue[0]
 		queue = queue[1:]
 		for _, ref := range composed(next) {
-			conjunct, ok := c.doc.Types[ref.Target].(*ir.Model)
-			if !ok || !c.inline[ref.Target] || own[ref.Target] != nil {
+			conjunct, ok := types[ref.Target].(*ir.Model)
+			if !ok || !inline[ref.Target] || own[ref.Target] != nil {
 				continue
 			}
 			own[ref.Target] = conjunct

@@ -182,3 +182,49 @@ while naming another entity:
 tell them apart. Against c92b9b0f, each of the nineteen operations that kept its route and ID under
 a renamed `operationId` is matched to itself. Deriving every key of the golden spec takes about
 150 ms, against a compile of about 6 s.
+
+## Owner paths
+
+`OwnerPath(id)` returns the names that together name an anonymous type: what holds it first, and its
+own place last. The enum that the member `plan` of the component `Zone` holds has the path `Zone`,
+`plan`, and one written inline in the response of `getZone` has `getZone`, `response`. An emitter
+that declares the type names it by them ([naming](../emitters/refine/naming.md)). It has no path for
+a type the source names, nor for one nothing named holds.
+
+Its `Hint` alone does not tell such a type from another, since a compiler composes one of where a
+type sits and every place of one kind gives the same words. The path needs nothing of the source
+format: each step is a `Naming` the document holds, its spelling kept, or a word for a place no
+source names.
+
+| Held by | Step |
+|---|---|
+| a model's property, a field argument, a parameter, a header, a union's variant | its name |
+| an operation's request body, or an RPC input | `request` |
+| the response of its lowest success status | `response` |
+| any other response, and the default | its status and `response`, such as `202_response`; `default_response` |
+| an error case for every 4xx, or for no status | `error` |
+| any other error case | its status and `error`, such as `404_error` |
+| a response or an error the source names | that name |
+| a stream | `event` and `initial`, a request's `request_event` and `request_initial` |
+| a long-running operation | `polling` and `final` |
+| a message, an auth scheme | its name, then `payload`, `headers` or `credentials` |
+| a list, a tuple, a map or a catch-all | `item`; `item_1` and on, and `rest`; `key` and `value`; `pattern` |
+| a content's stream item and a file's contents | `item`, `file` |
+| what an encoding decodes to | `content`, after what is encoded |
+| a scalar's base, and a type a model composes | `base`, `part` |
+
+- **A type several positions hold takes the shortest path**, and of equal ones the least by the names
+  along it, compared by their words and then their spelling. No declaration order is read, so the
+  order a document declares anything in changes no path.
+- **A body several operations hold is no one's.** An operation added later could give it a lesser
+  path, so none of theirs is taken: a declared type's is, and where none holds it, its own `Hint`,
+  which its compiler composed of the component declaring it.
+- **What a model composes in place is the model's own**: a member an anonymous conjunct declares is
+  named from the model.
+
+So an edit renames only what it touches. Adding an operation to the golden spec renames none of its
+29,096 models, enums and unions, where naming them by their hints renames thousands, and 39 of them
+share their path's words with another and are told apart by a suffix (spec @5b7e5e40, compiled by
+morphic @dafb5a08). What still renames a type: renaming what its path names; a shorter path, from a
+new reference to it; a second operation for a body one held; and a success status lower than the one
+the response had.

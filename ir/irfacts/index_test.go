@@ -244,6 +244,8 @@ func TestIndex_NoDocumentMeansNoFacts(t *testing.T) {
 			assert.False(t, facts.Recursive("a"))
 			assert.Nil(t, facts.Component("a"))
 			assert.False(t, facts.Partial())
+			_, named := facts.OwnerPath("a")
+			assert.False(t, named)
 		})
 	}
 }
@@ -383,6 +385,22 @@ func factsWorkShapes() map[string]factsWorkShape {
 					yes += factsCount(documentFacts.Exposes(ids.chain[count], ids.properties[i]))
 				}
 				return yes
+			},
+		},
+		"the path to the bottom of a chain of anonymous models, each holding the next": {
+			doc: func(count int) *ir.Document {
+				return irtest.DocOf(factsChain(count, func(i int, model *ir.Model) {
+					model.Base, model.Anonymous, model.Name = nil, i > 0, ir.Naming{Hint: "level"}
+					if i < count {
+						model.Properties = []ir.Property{memberOf("next", factsChainID(i+1)), memberOf("again", factsChainID(i+1))}
+					}
+				})...)
+			},
+			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+				if path, _ := documentFacts.OwnerPath(ids.chain[count]); len(path) == count+1 {
+					return count
+				}
+				return 0
 			},
 		},
 		"usage of a chain of discriminated bases": {
@@ -611,6 +629,7 @@ func TestIndex_EveryMethodIsSafeForConcurrentUse(t *testing.T) {
 		func(facts *irfacts.DocumentFacts) { _ = facts.CompositionReaches("deep", "mid") },
 		func(facts *irfacts.DocumentFacts) { _, _ = facts.Correlation("base") },
 		func(facts *irfacts.DocumentFacts) { _ = facts.Partial() },
+		func(facts *irfacts.DocumentFacts) { _, _ = facts.OwnerPath("base") },
 		func(facts *irfacts.DocumentFacts) { _ = facts.Usage("base") },
 	} {
 		cold := irfacts.New(doc)

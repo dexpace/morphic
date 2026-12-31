@@ -67,6 +67,31 @@ func NameOf(name ir.Naming, tables Tables) (Name, error) {
 	}
 }
 
+// NameOfPath is the name several namings give together, the first first, as an
+// anonymous type is named by what holds it
+// (docs/emitters/refine/naming.md#an-anonymous-type-is-named-by-what-holds-it):
+// each one's words as NameOf reads them, in turn. It is no name the source
+// declares, so it is marked as a hint's. It refuses, with [ErrName], an empty
+// path and one holding a Naming NameOf refuses.
+func NameOfPath(path []ir.Naming, tables Tables) (Name, error) {
+	if len(path) == 0 {
+		return Name{}, fmt.Errorf("a path holds no naming: %w", ErrName)
+	}
+	joined := Name{FromHint: true}
+	neutral := make([]string, len(path))
+	for i, naming := range path {
+		name, err := NameOf(naming, tables)
+		if err != nil {
+			return Name{}, fmt.Errorf("name %d of a path: %w", i, err)
+		}
+		joined.Words = append(joined.Words, name.Words...)
+		joined.Inferred = ir.JoinInferred(joined.Inferred, name.Inferred)
+		neutral[i] = name.Neutral
+	}
+	joined.Neutral = strings.Join(neutral, "_")
+	return joined, nil
+}
+
 // Extended returns name with words added, the words a declaration adds to its
 // type's name (docs/emitters/plan/types.md, ProjectedShape.NameSuffix), each one
 // word in the IR's neutral form and unspelled. Its Words are a slice of its own, so two

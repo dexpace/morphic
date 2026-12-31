@@ -88,6 +88,7 @@ var apiRoots = map[string]string{
 	"emitters/naming.NewTables":                 namingAPI,
 	"emitters/naming.CharacterNamesVersion1":    namingAPI,
 	"emitters/naming.NameOf":                    namingAPI,
+	"emitters/naming.NameOfPath":                namingAPI,
 	"emitters/naming.Name.Extended":             namingAPI,
 	"emitters/naming.CapAt":                     namingAPI,
 	"emitters/naming.Role.Validate":             namingAPI,
