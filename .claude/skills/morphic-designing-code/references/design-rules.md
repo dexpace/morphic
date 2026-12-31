@@ -191,7 +191,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   describing behaviour is none, nor is a coined word or a metaphor, however clear. No document
   here is evidence for a term: it changes to the name in the same change. A package, type or term
   names what it is, never what code does with it (`decisions`, #2532).
-- **Why.** Code copied a document's figurative `travelsAs`, and this rule kept it (#2395);
+- **Why.** Code copied the documents' figurative "travels as", and this rule kept it (#2395);
   `beside`, for "adjacent keywords", placed nothing (#2532).
 - **Probe.** For each added name, quote a specification, compiler, SDK generator or Go package
   using it so; rename one with none. Its senses:
@@ -209,9 +209,9 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   before commit; in review, an `issue:` no justification closes. File one the change leaves alone.
 - **Why.** Only one skill cited that rule, and #2620 added `make interrupted`, for crash-recovery
   tests, after #2534.
-- **Probe.** `references/design-rules.md#read-each-declared-name`, then files, headings, keys,
-  targets, codes, options: `git diff origin/main...HEAD --name-only --diff-filter=AR`;
-  `git diff origin/main...HEAD -U0 -- ':!*testdata/*' ':!*_test.go' | grep -E '^\+(#+ |.[a-z-]+.$|[a-z-]+:|.*(json:|"[a-z/-]+",?$))'`.
+- **Probe.** `references/design-rules.md#read-each-declared-name`; files, headings, keys, targets,
+  codes, options, terms: `git diff origin/main...HEAD --name-only --diff-filter=AR`;
+  `git diff origin/main...HEAD -U0 -- ':!*testdata/*' ':!*_test.go' | grep -E '^\+(#+ |\| |.[a-z0-9-]+.$|[a-z-]+:|.*(json:|"[a-z][a-z0-9_/-]*"))'`.
 
 ## Place shared code by its second user
 `second-user`
@@ -386,9 +386,10 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 
 - **Rule.** Code needing no morphic concept, such as a bounded count, a panic barrier, a graph walk
   or a URL or pointer grammar, names no IR or format type and lives in a package named for what it
-  does, never `utils`, `helpers` or `common`. It stays under its first user's `internal/` until a
-  second tree needs it, then moves down a layer under its own `internal/archtest` entry. Generic
-  means free of a domain it does not need, not parameterized for users it lacks.
+  is (`references/design-rules.md#every-name-is-a-domain-term`), never `utils`, `helpers` or
+  `common`. It stays under its first user's `internal/` until a second tree needs it, then moves
+  down a layer under its own `internal/archtest` entry. Generic means free of a domain it does not
+  need, not parameterized for users it lacks.
 - **Why.** The compiler's bounds were a dozen hand-written counters until one type counted them all
   (#785, #1140), and five panic barriers rendered what they caught each its own way until
   `panicguard.Catch` alone did (#1130).

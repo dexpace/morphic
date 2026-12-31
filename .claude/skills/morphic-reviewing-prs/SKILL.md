@@ -60,6 +60,6 @@ an `issue:` asking for a sweep, that rank governs (#2546 weighs each). Fix or ju
 every `issue:` and `nit:` before merge, but rename each name failing
 `.claude/skills/morphic-designing-code/references/design-rules.md#every-name-is-a-domain-term`. Each
 finding names its angle, broken rule, file, line, run, output and smallest fix removing the class,
-not the instance. A defect the change introduces, exposes or makes reachable is in scope however old its
-root; a stated limitation is an `issue:` when a valid input shows head worse than base. Report each
-angle's matrix and each equivalent mutant's reason.
+not the instance. A defect the change introduces, exposes or makes reachable is in scope however old
+its root; a stated limitation is an `issue:` when a valid input shows head worse than base. Report
+each angle's matrix and each equivalent mutant's reason.
