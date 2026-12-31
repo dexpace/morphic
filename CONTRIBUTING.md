@@ -63,7 +63,9 @@ Read the documents for your layer, and skip the rest until you need them.
   *Fails if missed:* nothing. A test written inside the package that could be external compiles and
   runs.
 - **A test is named for what it tests.** A `TestFunc_Scenario` name is a function's or a type's, and
-  the file follows from it as above. A test that pins a construct or a lowering rule may take the
+  the file follows from it as above. The scenario names the input or condition under test as one
+  phrase, as in `TestCheckDeclaredIDs_EmptyPropertyID`, and not what happens to it (`CLAUDE.md`,
+  "Domain terminology"). A test that pins a construct or a lowering rule may take the
   construct's name instead, as the `TestPathItemRefSiblings` tests do, and then sits in the file of
   the construct or of the entry point it runs through. A function that asserts on a test's behalf
   calls `t.Helper`, except one a table runs as a case's body, as the conformance corpus's assertions

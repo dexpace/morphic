@@ -33,7 +33,7 @@ places (`references/departures.md`).
    `.golangci.yml` or `internal/archtest` states, which `make gate` holds, checking what they leave
    to review (`references/departures.md#shadowing-package-and-outer-local-unheld`). Hold each name
    it adds, whatever it names, to
-   `.claude/skills/morphic-designing-code/references/design-rules.md#every-name-is-a-domain-term`.
+   `.claude/skills/morphic-designing-code/references/design-rules.md#domain-terminology`.
 3. Where a line looks like a breach, read the rule's exceptions, which are in its body, never its
    heading.
 4. Look the rule up in `references/departures.md`. A departure is followed, not reported.

@@ -16,6 +16,10 @@ quoting what a command prints names the revision it held at is #2544's question.
 `gh pr view <N> --json state --jq .state` prints a cited PR's `OPEN`, `CLOSED` or `MERGED`. Cite a
 rule as `references/<file>.md#<key>`, from another skill by its full path.
 
+A new or renamed heading or key names the rule's subject as one domain term, in the heading's words
+and in the key's, and the Rule alone says what to do
+(`.claude/skills/morphic-designing-code/references/design-rules.md#domain-terminology`).
+
 ## Pin a revision to `main` or to the PR whose head holds it
 `pin-a-revision-where-it-stays`
 
@@ -60,14 +64,14 @@ rule as `references/<file>.md#<key>`, from another skill by its full path.
   citations; with none, read its file's topic line. `grep -n '^## ' <file>` lists the rules a
   shortened line must still cover.
 
-## Cite the naming rule in every `SKILL.md`, beside the names its work makes
-`skill-cites-the-naming-rule`
+## Domain-terminology citation
+`domain-terminology-citation`
 
 - **Rule.** Each `SKILL.md`, a new one included, cites
-  `.claude/skills/morphic-designing-code/references/design-rules.md#every-name-is-a-domain-term`
-  where its work makes or judges a name, saying which names those are, as an agent loads the skill
-  for its work and not the one for writing code.
+  `.claude/skills/morphic-designing-code/references/design-rules.md#domain-terminology` where its
+  work makes or judges a name, saying which names those are, as an agent loads the skill for its
+  work and not the one for writing code.
 - **Why.** #2534 made the naming rule strict, but at `dafb5a081` only `morphic-designing-code`'s
   `SKILL.md` cited it, so the skills for planning, testing and shipping led to none.
-- **Probe.** `go test ./internal/archtest -run TestSkills_EachCitesTheNamingRule` names each
+- **Probe.** `go test ./internal/archtest -run TestSkills_DomainTerminologyCitation` names each
   `SKILL.md` lacking the citation.

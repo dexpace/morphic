@@ -33,7 +33,7 @@ goes to the type owning the broken state
 ## Habits
 
 - Name tests, fixtures and checks by
-  `.claude/skills/morphic-designing-code/references/design-rules.md#every-name-is-a-domain-term`.
+  `.claude/skills/morphic-designing-code/references/design-rules.md#domain-terminology`.
 - Before trusting "identical" or "none found", print what ran
   (`references/differentials.md#validate-the-instrument-first`).
 - Read every result line: an uncompiled mutant, an unrun test and another test's panic look like

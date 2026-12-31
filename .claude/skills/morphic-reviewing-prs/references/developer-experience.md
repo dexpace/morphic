@@ -28,8 +28,8 @@ comments and messages let a reader find, follow and extend it without asking. It
 5. **Messages.** Each new diagnostic or error names what is wrong, where, and what the writer can
    do.
 
-The matrix is each new name of any kind, with the source that uses it so
-(`.claude/skills/morphic-designing-code/references/design-rules.md#every-name-is-a-domain-term`),
+The matrix is each new name of any kind, read as one phrase, with the source that uses it so
+(`.claude/skills/morphic-designing-code/references/design-rules.md#domain-terminology`),
 and each new declaration, comment and message, by count, with the rule each finding breaks.
 
 ## Moved code carries stale comments

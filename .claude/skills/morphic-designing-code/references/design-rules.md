@@ -94,7 +94,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Probe.** This lists what to type or justify:
   `git diff origin/main...HEAD -- '*.go' ':!*_test.go' | grep -nE '^\+.*(((return|case|[=!<>]=|:?=|[:,<>]) |[({])-1([^[:alnum:]_]|$)|strings\.(Split|Join)\()'`.
 
-## Name a declaration for what it holds, in the domain's term written out
+## Identifier naming conventions
 `name-what-it-holds`
 
 - **Rule.** A name is the domain's term, written out, for what it declares: the specification's
@@ -183,7 +183,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Probe.** `python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py names` lists
   them on the lines a change adds.
 
-## Take the term a compiler or SDK-generator engineer recognises on sight
+## Terminology precedence
 `term-an-engineer-would-use`
 
 - **Rule.** Every name and normative term is one the domain already uses in that sense: the source
@@ -197,16 +197,16 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   using it so; rename one with none. Its senses:
   `git grep -n -w -i -F -e '<word>' -- . ':!*testdata/*'`.
 
-## Give every name a change writes a domain term, strictly
-`every-name-is-a-domain-term`
+## Domain terminology
+`domain-terminology`
 
-- **Rule.** Whatever is named, a declaration, package, file, test, fixture, diagnostic code,
-  option, Makefile target, skill, heading, rule key, or term in a design, issue, commit or PR, a
-  domain engineer knows what it names before opening code or documents here
-  (`references/design-rules.md#term-an-engineer-would-use`). A word for people (`voice`, `keeper`)
-  or for what the thing does (`Handed`, `interrupted`) fails; a function's verb is the domain's
-  (`Resolve`). With no such term, compose established ones (`panicguard`). Rename a failing name
-  before commit; in review, an `issue:` no justification closes. File one the change leaves alone.
+- **Rule.** By `CLAUDE.md`'s "Domain terminology", a domain engineer knows what each name a change
+  writes means before opening code or documents here. A word for people (`voice`, `keeper`) or for
+  what the thing does (`Handed`, `interrupted`) fails. A name of several words, a heading, rule key
+  or test's scenario included, is judged as one phrase naming its subject (`EmptyPropertyID`): a
+  sentence fails, whatever its words (`skill-cites-the-naming-rule`). Its term follows
+  `references/design-rules.md#term-an-engineer-would-use`. Rename a failing name before commit; in
+  review, an `issue:` no justification closes. File one the change leaves alone.
 - **Why.** Only one skill cited that rule, and #2620 added `make interrupted`, for crash-recovery
   tests, after #2534.
 - **Probe.** `references/design-rules.md#read-each-declared-name`; files, headings, keys, targets,
@@ -386,7 +386,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 
 - **Rule.** Code needing no morphic concept, such as a bounded count, a panic barrier, a graph walk
   or a URL or pointer grammar, names no IR or format type and lives in a package named for what it
-  is (`references/design-rules.md#every-name-is-a-domain-term`), never `utils`, `helpers` or
+  is (`references/design-rules.md#domain-terminology`), never `utils`, `helpers` or
   `common`. It stays under its first user's `internal/` until a second tree needs it, then moves
   down a layer under its own `internal/archtest` entry. Generic means free of a domain it does not
   need, not parameterized for users it lacks.

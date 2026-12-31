@@ -19,25 +19,26 @@ import (
 )
 
 const (
-	// namingRuleSkill is the skill whose reference holds the naming rule.
-	namingRuleSkill = "morphic-designing-code"
-	// namingRuleFile holds the rule, from namingRuleSkill's directory.
-	namingRuleFile = "references/design-rules.md"
-	// namingRuleKey is the key of the rule that every name is a domain term.
-	namingRuleKey = "every-name-is-a-domain-term"
+	// terminologyRuleSkill is the skill whose reference holds the rule on domain
+	// terminology.
+	terminologyRuleSkill = "morphic-designing-code"
+	// terminologyRuleFile holds the rule, from terminologyRuleSkill's directory.
+	terminologyRuleFile = "references/design-rules.md"
+	// terminologyRuleKey is the rule's key.
+	terminologyRuleKey = "domain-terminology"
 )
 
-// TestSkills_EachCitesTheNamingRule fails when a skill does not cite the naming
-// rule by the path that leads to it. An agent loads the skill for its work, not
-// the one for writing code, so a rule only that one cites is never met by the
-// others.
-func TestSkills_EachCitesTheNamingRule(t *testing.T) {
+// TestSkills_DomainTerminologyCitation fails when a skill does not cite the rule
+// on domain terminology by the path that leads to it. An agent loads the skill
+// for its work, not the one for writing code, so a rule only that one cites is
+// never met by the others.
+func TestSkills_DomainTerminologyCitation(t *testing.T) {
 	t.Parallel()
 	skills := filepath.Join(irtest.RepoRoot(t), filepath.FromSlash(keydoc.SkillsTree))
-	rules, err := os.ReadFile(filepath.Join(skills, namingRuleSkill, filepath.FromSlash(namingRuleFile)))
+	rules, err := os.ReadFile(filepath.Join(skills, terminologyRuleSkill, filepath.FromSlash(terminologyRuleFile)))
 	require.NoError(t, err)
-	declared := slices.Contains(strings.Split(string(rules), "\n"), "`"+namingRuleKey+"`")
-	require.True(t, declared, "%s declares no rule %s", namingRuleFile, namingRuleKey)
+	declared := slices.Contains(strings.Split(string(rules), "\n"), "`"+terminologyRuleKey+"`")
+	require.True(t, declared, "%s declares no rule %s", terminologyRuleFile, terminologyRuleKey)
 
 	files, err := filepath.Glob(filepath.Join(skills, "*", skillFileName))
 	require.NoError(t, err)
@@ -47,20 +48,20 @@ func TestSkills_EachCitesTheNamingRule(t *testing.T) {
 		text, err := os.ReadFile(file)
 		require.NoError(t, err)
 		skill := filepath.Base(filepath.Dir(file))
-		if !strings.Contains(string(text), namingRuleCitation(skill)) {
+		if !strings.Contains(string(text), terminologyRuleCitation(skill)) {
 			missingCitation = append(missingCitation, path.Join(keydoc.SkillsTree, skill, skillFileName))
 		}
 	}
-	assert.Empty(t, missingCitation, "each cites %s", namingRuleCitation(""))
+	assert.Empty(t, missingCitation, "each cites %s", terminologyRuleCitation(""))
 }
 
-// namingRuleCitation returns the code span in which skill cites the naming
-// rule: from its own directory in the skill that holds it, and from the
-// repository's root in any other.
-func namingRuleCitation(skill string) string {
-	rule := namingRuleFile + "#" + namingRuleKey
-	if skill != namingRuleSkill {
-		rule = path.Join(keydoc.SkillsTree, namingRuleSkill, rule)
+// terminologyRuleCitation returns the code span in which skill cites the rule:
+// from its own directory in the skill that holds it, and from the repository's
+// root in any other.
+func terminologyRuleCitation(skill string) string {
+	rule := terminologyRuleFile + "#" + terminologyRuleKey
+	if skill != terminologyRuleSkill {
+		rule = path.Join(keydoc.SkillsTree, terminologyRuleSkill, rule)
 	}
 	return "`" + rule + "`"
 }

@@ -28,7 +28,7 @@ List skills with `grep '^description:' .claude/skills/*/SKILL.md`, not by hand.
 ## Rule format
 
 ```markdown
-## <the rule in one line>
+## <the rule's subject, one term>
 `<stable-key>`
 
 - **Rule.** What to do, stated so it can be checked.
@@ -47,7 +47,7 @@ Word caps, evidence, citations, headings and routing live in `references/rule-fo
 - A reference file stays within 4,000 words. A full file takes a rule only by merging or removing
   one.
 - Every name follows
-  `.claude/skills/morphic-designing-code/references/design-rules.md#every-name-is-a-domain-term`.
+  `.claude/skills/morphic-designing-code/references/design-rules.md#domain-terminology`.
 - Everything works from a fresh clone's root, where paths start, bar those inside the skill's
   folder, and paths sit in code spans the lint holds to the tree.
 - Scripts are executable Python 3.14, standard library only, each beside a `test_<name>.py`

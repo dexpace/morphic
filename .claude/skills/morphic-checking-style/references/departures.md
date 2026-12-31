@@ -188,7 +188,7 @@ the rule here rather than reading it across.
   satisfying one of `optionalInterfaces` in `internal/archtest/assertion_test.go` without its
   assertion.
 
-## Write a name out in full at any scope
+## Identifier length
 `names-long-at-any-scope`
 
 - **Rule.** Rules 2.1 and 2.18 size a name to its scope, allowing one letter or `cfg` in a few

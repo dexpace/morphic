@@ -17,7 +17,7 @@ never rewritten.
 - `git status --untracked-files=all` lists only what you meant to add
   (`references/commit-and-push-checks.md#commit-only-what-you-meant`).
 - Each name added, in code or text, follows
-  `.claude/skills/morphic-designing-code/references/design-rules.md#every-name-is-a-domain-term`.
+  `.claude/skills/morphic-designing-code/references/design-rules.md#domain-terminology`.
 - A removed or changed exported identifier, or a method added to an exported interface with no
   unexported method, outside `internal/` and `main` packages makes the change breaking
   (`references/commits-and-prs.md#exported-api-change-needs-bang`).

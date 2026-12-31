@@ -25,7 +25,7 @@ shapes, `CLAUDE.md` their Go representation, and architecture §2.5 how a change
 5. Name the check that will hold it: an `irverify` rule, a codec test, a lint rule, or, for a rule
    in `docs/emitters`, a `T-<n>` in `docs/emitters/testing/mandatory-tests.md` the rule cites.
 6. Name fields, kinds, values and codes by
-   `.claude/skills/morphic-designing-code/references/design-rules.md#every-name-is-a-domain-term`.
+   `.claude/skills/morphic-designing-code/references/design-rules.md#domain-terminology`.
 
 Passes: architecture §2.2.
 

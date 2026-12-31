@@ -29,7 +29,7 @@ measured, against `main`, and in the build the gate runs.
 ## Habits
 
 - Name each benchmark, counter and seam by
-  `.claude/skills/morphic-designing-code/references/design-rules.md#every-name-is-a-domain-term`.
+  `.claude/skills/morphic-designing-code/references/design-rules.md#domain-terminology`.
 - Run nothing of your own beside a measurement, and quote each side's spread with its median.
 - Measure against a base the branch holds (`references/reading-a-run.md#check-the-base-build`),
   and build the head in the command that measures it

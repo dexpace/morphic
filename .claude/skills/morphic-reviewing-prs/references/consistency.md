@@ -12,7 +12,7 @@ tiebreaker: matching the code around it never defends what is unclear or wrong t
 2. Hold each name to the one its package, `docs/ir` and `docs/compilers` give the same concept (a
    second name is a finding; where theirs is no domain term, the change takes the domain's, and
    theirs is renamed, or filed where the change leaves it alone, by
-   `.claude/skills/morphic-designing-code/references/design-rules.md#every-name-is-a-domain-term`),
+   `.claude/skills/morphic-designing-code/references/design-rules.md#domain-terminology`),
    and to its near-synonyms and the names bound to the same function type in every package, written
    out or named (`references/consistency.md#one-shape-one-name`,
    `references/consistency.md#list-a-named-types-bindings`). Hold each rule a change

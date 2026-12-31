@@ -29,7 +29,7 @@ sections below.
   `.claude/skills/morphic-designing-code/references/deciding-once.md#one-rule-one-implementation`).
 - **Names.** Every package, type, field, option and term a design, slice or tracker introduces is a
   domain term when it is written, as builders copy a design's words into code
-  (`.claude/skills/morphic-designing-code/references/design-rules.md#every-name-is-a-domain-term`).
+  (`.claude/skills/morphic-designing-code/references/design-rules.md#domain-terminology`).
 - **Handing work on** points at the design and caps every count
   (`references/large-changes.md#handoff-points-at-the-design`); a changed decision changes every
   record of it (`references/large-changes.md#changed-decision-updates-every-record`).

@@ -99,7 +99,7 @@ Style concerns resolve in the styleguide's order: clarity, simplicity, concision
 consistency. Consistency is the last tiebreaker and never overrides the others, so matching the
 surrounding code is no defence of what is unclear or wrong there.
 
-## Every name is a domain term
+## Domain terminology
 
 An engineer who builds compilers or SDK generators must know what a name means on sight, before
 opening the code or a document here. So a name is the source format's specification's term first,
@@ -116,12 +116,18 @@ A coined word fails, and so do two kinds of name, however clear they read:
 - **A behaviour name**: plain English for what a thing does or what happens to it, where a name says
   what it is (`Handed`, `interrupted`). A function named by a verb takes the domain's (`Resolve`).
 
+A name of several words is judged as one phrase, not word by word. A heading, a rule key and a
+test's scenario each name their subject, as `EmptyPropertyID` does in
+`TestCheckDeclaredIDs_EmptyPropertyID`. One written as a sentence, saying what to do or what
+happens, fails even where each of its words is a domain term. A commit subject and an issue or pull
+request title are sentences by their own rules below, so they are held to their terms alone.
+
 Where the domain has no single term, compose one from its established terms (`panicguard`). A word
 in a document here is no evidence that it is the domain's: where it is not, the document changes to
 the name in the same change. A failing name is renamed before it is committed, and in review is an
 `issue:` that no justification closes; one a change does not touch is filed, not renamed in it
-(`.claude/skills/morphic-designing-code/references/design-rules.md#every-name-is-a-domain-term`).
-`TestSkills_EachCitesTheNamingRule` holds every skill to citing that rule.
+(`.claude/skills/morphic-designing-code/references/design-rules.md#domain-terminology`).
+`TestSkills_DomainTerminologyCitation` holds every skill to citing that rule.
 
 ## Invariants that must not be violated
 
@@ -551,8 +557,8 @@ departs from it, with what holds each difference.
   first parameter, never stored in a struct; every goroutine has a documented lifetime and stop
   mechanism; `errgroup` for groups; bounded fan-out.
 - **Naming:** MixedCaps; no `Get` prefix on getters; initialisms in one consistent case; package
-  names short lowercase nouns; never shadow builtins or imports. Which word a name takes is "Every
-  name is a domain term" above
+  names short lowercase nouns; never shadow builtins or imports. Which word a name takes is
+  "Domain terminology" above
   (`.claude/skills/morphic-designing-code/references/design-rules.md#term-an-engineer-would-use`),
   and it is written out: no abbreviated name (bar `ctx`, `err`, `tc` for a table-test case,
   `pkg`/`pkgs` for a Go package and `typ` for a type, where `package` and `type` are keywords), and
@@ -561,8 +567,8 @@ departs from it, with what holds each difference.
   (`.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds`). A word
   defined in `docs/ir/README.md#words`, or in the table of words the rules use that opens
   `docs/compilers/openapi.md`, holds that one sense in code, comments and documents.
-- **Testing:** table-driven and flat; `TestFunc_Scenario` names; `testify/require` for
-  preconditions, `assert` for values; compare with `cmp.Diff`, or `assert.Equal` on a value holding
+- **Testing:** table-driven and flat; `TestFunc_Scenario` names, the scenario naming the input or
+  condition and not what happens; `testify/require` for preconditions, `assert` for values; compare with `cmp.Diff`, or `assert.Equal` on a value holding
   no unexported field or `Equal` method, never `reflect.DeepEqual`; golden files for complex
   expected output; `t.Helper()` in helpers; `t.Cleanup()` over `defer`; external test packages
   (`package foo_test`) preferred, reaching internals through the package's `export_test.go`, and an
