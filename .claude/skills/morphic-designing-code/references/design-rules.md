@@ -201,7 +201,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 
 - **Rule.** By `CLAUDE.md`'s "Domain terminology", a domain engineer recognizes each name a change
   writes before opening code or documents here. A word for people (`voice`, `keeper`) or for
-  what the thing does (`Handed`, `interrupted`) fails. With no such term, compose established ones
+  what the thing does (`Handed`, `interrupted`) fails. With no domain term, compose established ones
   (`panicguard`). A heading, rule key or test scenario is one phrase naming its subject
   (`EmptyPropertyID`), never a sentence (`skill-cites-the-naming-rule`); a function's verb or
   bool's question (`HasFilename`) stays, in domain words
@@ -209,8 +209,8 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   review, an `issue:` no justification closes. File one the change leaves alone.
 - **Why.** Only one skill cited that rule, and #2620 added `make interrupted`, for crash-recovery
   tests, after #2534.
-- **Probe.** `references/design-rules.md#read-each-declared-name`; files, headings, keys, targets,
-  codes, options, terms; case, Python and issue names by eye: `git diff origin/main...HEAD --name-only --diff-filter=AR`;
+- **Probe.** `references/design-rules.md#read-each-declared-name`; by eye, all but files, headings,
+  keys, targets, codes, options and table terms: `git diff origin/main...HEAD --name-only --diff-filter=AR`;
   `git diff origin/main...HEAD -U0 -- ':!*testdata/*' ':!*_test.go' | grep -E '^\+(#+ |\| |.[a-z0-9-]+.$|[a-z-]+:|.*(json:|"[a-z][a-z0-9_/-]*"))'`.
 
 ## Place shared code by its second user

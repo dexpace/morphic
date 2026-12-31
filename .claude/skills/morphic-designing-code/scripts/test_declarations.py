@@ -676,7 +676,9 @@ class NamesTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(sites(lines), [("f", "func"), ("x", "parameter")])
 
-    def test_identifiers_of_every_kind(self) -> None:
+    def test_identifiers_at_every_declaring_position(self) -> None:
+        # Each position where the Go specification lets a name be declared, an embedded field aside,
+        # as it is named by its type.
         self.repository.base({"p/p.go": "package p\n\nvar before int\n"})
         self.repository.write("p/p.go", """\
             package p
@@ -697,6 +699,8 @@ class NamesTest(unittest.TestCase):
             	ErrMissing = New("missing")
             )
 
+            type Alias = int
+
             type Reader[Element any] interface {
             	Read(document string,
             		limit int) (count int, err error)
@@ -704,9 +708,22 @@ class NamesTest(unittest.TestCase):
 
             type Options struct {
             	Pretty, Strict bool
+            	Nested struct{ Depth int }
+            	Reader[int]
             }
 
+            type Handler func(request string) (response string)
+
+            func Map[Input, Output any](first, second Input) {}
+
+            func (set *Set[Item]) Add(tb testing.TB, t *testing.T) {}
+
+            func (pair Pair[Left, Right]) Swap() {}
+
             func (options Options) Apply(a, b int) {
+            	var declared, other int
+            	const local = 1
+            	type inner struct{}
             	for index := 0; index < a; index++ {
             	}
             	for position, value := range []int{b} {
@@ -715,10 +732,18 @@ class NamesTest(unittest.TestCase):
             	for i := range 2 {
             		_ = i
             	}
-            	switch typed := any(a).(type) {
+            	if found, ok := lookup(); ok {
+            		_ = found
+            	}
+            	switch chosen := a; typed := any(chosen).(type) {
             	default:
             		_ = typed
             	}
+            	select {
+            	case message := <-channel:
+            		_ = message
+            	}
+            	closure := func(argument int) (result int) { return argument }
             retry:
             	formatting.Println()
             	goto retry
@@ -728,12 +753,30 @@ class NamesTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(sites(lines), [
             ("formatting", "import"), ("ruleKey", "const"), ("ErrMissing", "var"),
-            ("Reader", "type"), ("Element", "type parameter"), ("Read", "method"),
-            ("document", "parameter"), ("limit", "parameter"), ("count", "result"),
-            ("err", "result"), ("Options", "type"), ("Pretty", "field"), ("Strict", "field"),
-            ("options", "receiver"), ("Apply", "method"), ("index", "local"),
-            ("position", "local"), ("value", "local"), ("typed", "local"), ("retry", "label"),
+            ("Alias", "type"), ("Reader", "type"), ("Element", "type parameter"),
+            ("Read", "method"), ("document", "parameter"), ("limit", "parameter"),
+            ("count", "result"), ("err", "result"), ("Options", "type"), ("Pretty", "field"),
+            ("Strict", "field"), ("Nested", "field"), ("Depth", "field"), ("Handler", "type"),
+            ("request", "parameter"), ("response", "result"), ("Map", "func"),
+            ("Input", "type parameter"), ("Output", "type parameter"), ("first", "parameter"),
+            ("second", "parameter"), ("set", "receiver"), ("Item", "type parameter"),
+            ("Add", "method"), ("tb", "parameter"), ("pair", "receiver"),
+            ("Left", "type parameter"), ("Right", "type parameter"), ("Swap", "method"),
+            ("options", "receiver"), ("Apply", "method"), ("declared", "var"), ("other", "var"),
+            ("local", "const"), ("inner", "type"), ("index", "local"), ("position", "local"),
+            ("value", "local"), ("found", "local"), ("ok", "local"), ("chosen", "local"),
+            ("typed", "local"), ("message", "local"), ("closure", "local"),
+            ("argument", "parameter"), ("result", "result"), ("retry", "label"),
         ])
+
+    def test_identifiers_of_a_directory_at_a_revision(self) -> None:
+        self.repository.base({"p/p.go": "package p\n\nfunc first() {}\n"})
+        self.repository.write("p/p.go", "package p\n\nfunc second() {}\n")
+        code, lines = self.repository.run("identifiers", "-r", "HEAD", "--all", "p")
+        self.assertEqual(code, 0)
+        self.assertEqual(sites(lines), [("first", "func")])
+        with self.assertRaises(SystemExit):
+            self.repository.run("identifiers", "-r", "HEAD", "p")
 
     def test_a_path_outside_the_repository_or_no_path_with_all_is_refused(self) -> None:
         self.repository.base({"p/p.go": "package p\n"})

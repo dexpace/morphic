@@ -49,8 +49,8 @@ func TestSkills_DomainTerminologyCitation(t *testing.T) {
 		require.NoError(t, err)
 		skill := filepath.Base(filepath.Dir(file))
 		if !strings.Contains(string(text), terminologyRuleCitation(skill)) {
-			file := path.Join(keydoc.SkillsTree, skill, skillFileName)
-			missingCitation = append(missingCitation, file+" cites no "+terminologyRuleCitation(skill))
+			missingCitation = append(missingCitation,
+				path.Join(keydoc.SkillsTree, skill, skillFileName)+" cites no "+terminologyRuleCitation(skill))
 		}
 	}
 	assert.Empty(t, missingCitation)

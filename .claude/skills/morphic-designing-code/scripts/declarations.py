@@ -33,8 +33,8 @@ declaration gives: a type,
 function, method, label, import, field, constant, variable, parameter or result, bar a receiver, a
 type parameter, a for or range statement's first variable, a parameter list's leading pair of
 one-letter names sharing a type and t, b, f or m typed as a testing type. identifiers prints those
-and every longer name a declaration gives, a receiver, a type parameter and a range statement's
-first variable included, the blank identifier and a dot import aside. shadows prints each
+and every name of several letters a declaration gives, a receiver, a type parameter and a range
+statement's first variable included, the blank identifier and a dot import aside. shadows prints each
 receiver, type parameter, parameter, result and local variable, constant or type a function or
 function literal declares under a package-level name its file sees, with the kind of the
 package-level declaration it shadows, not its own, and the function: a production file sees the
@@ -577,19 +577,20 @@ func oneLetter(name string) bool {
 // names prints each one-letter name the files declare, a type, function, method, label, import,
 // field, constant, variable, parameter or result, bar a receiver, a for or range statement's first
 // variable, a type parameter, a parameter list's leading pair of one-letter names sharing a type
-// and a testing parameter. With longer set it prints every longer name too, bar the blank
-// identifier.
-func names(paths []string, longer bool) {
+// and a testing parameter. With includesMultiLetter set it prints every name of several letters
+// too, bar the blank identifier.
+func names(paths []string, includesMultiLetter bool) {
 	fileSet := token.NewFileSet()
 	for _, path := range paths {
 		each := parseFile(fileSet, path)
 		report := func(identifier *ast.Ident, kind string) {
-			if oneLetter(identifier.Name) || longer && identifier.Name != "_" && identifier.Name != "." {
+			multiLetter := !oneLetter(identifier.Name) && identifier.Name != "_" && identifier.Name != "."
+			if oneLetter(identifier.Name) || includesMultiLetter && multiLetter {
 				record(fileSet, identifier.Pos(), identifier.Name, kind)
 			}
 		}
-		// reportLonger reports a name at a position where Go's convention is one letter.
-		reportLonger := func(identifier *ast.Ident, kind string) {
+		// reportMultiLetter reports a name at a position where Go's convention is one letter.
+		reportMultiLetter := func(identifier *ast.Ident, kind string) {
 			if !oneLetter(identifier.Name) {
 				report(identifier, kind)
 			}
@@ -600,7 +601,7 @@ func names(paths []string, longer bool) {
 			}
 			for _, field := range list.List {
 				for _, identifier := range field.Names {
-					reportLonger(identifier, kind)
+					reportMultiLetter(identifier, kind)
 				}
 			}
 		}
@@ -614,6 +615,9 @@ func names(paths []string, longer bool) {
 				}
 				report(typed.Name, kind)
 				reportFields(typed.Recv, "receiver")
+				receiverTypeParameters(typed.Recv, func(identifier *ast.Ident) {
+					reportMultiLetter(identifier, "type parameter")
+				})
 			case *ast.TypeSpec:
 				report(typed.Name, "type")
 				reportFields(typed.TypeParams, "type parameter")
@@ -638,7 +642,7 @@ func names(paths []string, longer bool) {
 			case *ast.RangeStmt:
 				if typed.Tok == token.DEFINE {
 					if identifier, ok := typed.Key.(*ast.Ident); ok {
-						reportLonger(identifier, "local")
+						reportMultiLetter(identifier, "local")
 					}
 					if identifier, ok := typed.Value.(*ast.Ident); ok {
 						report(identifier, "local")
