@@ -181,15 +181,25 @@ drops the member. What a client sends, what a mock accepts and the rules proving
 apart ([TypePlan](types.md#variants-that-can-share-a-value)) read the declared `Model.Additional`
 still, so opening a model moves no declaration.
 
-**A union sets aside a member no variant declares.** At each position of the value, a member none of
-the union's variants declares there is left out before any variant is asked whether it admits the
-value, and each is then asked as declared, a closed model refusing a member it does not list. Where
-a variant has a catch-all at the position, every name is declared there. So a member the API adds to
-one closed variant leaves the value in that variant, and in each other that admitted it. No two
-variants the plan tells apart come to admit one value, since what tells them apart is a member one
-of them declares: over 122,000 values of random pairs so told apart, none did. An added member
-another variant already declares, or one beside a catch-all, is that variant's by the document's own
-words, and the value moves to it.
+**A union counts what a closed variant would drop.** Each variant is asked whether it admits the
+value with its closed models reading past what they do not list, and counts each member so passed
+over that another variant names at that position. A variant names what it declares, what it requires
+with no property declared, and what a catch-all or a pattern of its governs; one that is a union, or
+a model narrowing one, names what each of its variants does, and counts as the one of them that
+counts fewest. The variants that count fewest admit the value.
+
+- **None counted is the value as declared**, bar a member no variant names, which is the API's
+  addition and counts against none. So such a member moves no value.
+- **Where the fewest is more than none**, the value holds a member of another variant's in one that
+  is closed to it. An exclusive union takes the variant that counts fewest alone, and leaves the
+  value unrecognized where several do.
+
+A variant that admitted a value as declared still does, over 160,000 random values of random unions,
+and no two variants the plan tells apart by a required member came to share one. On the golden
+spec's 80 unions of models with a closed one, a value of each closed variant given a new name stayed
+where it was in all 440 cases. Given a name another variant has, it stayed in 724 of 856, moved to
+that variant in 42, which it then fits as declared, and was left unrecognized in 90 (members at the
+top level alone, spec @5b7e5e40, morphic @dafb5a08).
 
 On the golden spec 745 models are closed, and the
 success response of 348 of its 4,159 operations reaches one (spec @5b7e5e40, morphic @dafb5a08).

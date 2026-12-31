@@ -54,12 +54,22 @@ has](../../contract/options.md#the-options-every-sdk-target-has):
 ## The files and the build check
 
 The root holds `go.mod`, a package for each unit, and `runtime` and `internal`. `go.mod` is written
-once, from `module` and the type table's rows in use, and is the owner's from then on: a mapped
+once, from `module` and the type table's rows in use, and is the owner's from then on. A mapped
 type's module brings modules of its own, which `go mod tidy` lists in the file beside the `go.sum`
-it writes, and a file written whole each time would be one its owner had edited from then on. By
-default it requires nothing. A row added later needs no change here, since `go mod tidy` reads the
-imports. One toolchain, `go` from 1.27, and three checks: `go mod tidy`, marked `Setup`; `go build
-./...`; and `go vet ./...`.
+it writes, and a file written whole each time would be one its owner had edited. By default it
+requires nothing.
+
+The toolchain is `go` from 1.27, and the checks are `go build ./...` and `go vet ./...`. Where a row
+in use names a dependency, more is asked, and each case below was run with a mapped module:
+
+- **The module is probed as a toolchain is**, by `go list -m -f {{.Version}} <module>`, its minimum
+  the row's `MinVersion` and its guidance `go get <module>@<version>`. So a row added or raised
+  after the owner's file was written is reported with the command that meets it, where `go mod tidy`
+  would keep the older version or take the newest.
+- **`go mod download all`** comes first and is the `Setup`: with no network it exits 1 and changes
+  nothing. `go mod tidy -e` there exits 0 and drops the requirement.
+- **`go mod tidy`** follows and is no `Setup`. Once every module is fetched, what it cannot find is
+  an import the output wrote, which is a failed check and no skipped one.
 
 ## What a caller reaches of the runtime
 A Go package reaches no other's unexported names, so what generated code calls in another package is

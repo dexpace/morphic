@@ -145,7 +145,9 @@ refine layer](../refine/pipeline.md)), so a table is tested with no plan and no 
 - **Imports and dependencies.** `ComputeImports` adds a row's `Imports` to every file that spells
   its type, and the dependency-manifest artifact requires each `Dependency.Module` a row in use
   names, at the highest `MinVersion` those rows name, compared as the target's build tool compares
-  versions.
+  versions. Where that file is its owner's once written, as Go's `go.mod` and npm's `package.json`
+  are, the target's build check probes each such module as it does a toolchain, that version its
+  minimum ([the output builds](../verification.md#the-output-builds)).
 
 `Type`, `Codec` and `Imports` are written as the target writes them in a file
 ([Go](../targets/go/types.md), [TypeScript](../targets/typescript/types.md),

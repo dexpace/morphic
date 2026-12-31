@@ -10,9 +10,9 @@ generator-side, out of the IR (prior-art §2). `OperationGroup` nesting becomes 
 navigation.
 
 The parameter shape is each target's ([plan or refine](../plan/plan-or-refine.md)), with a default
-rule marked `Inferred` and overridable through the target's options ([target
-options](../contract/options.md)). The three first targets share one default: path parameters are
-positional, in the order the URI template of the binding the target lowers names them
+rule marked `Inferred`, which a target's options may let its owner change once the target builds a
+second ([target options](../contract/options.md)). The three first targets share one default: path
+parameters are positional, in the order the URI template of the binding the target lowers names them
 ([bindings](../plan/bindings.md), `HTTPBinding.URITemplate`), a binding of another protocol having
 none, never in the order `Operation.Params` holds them, which follows the source's declarations
 rather than the URL; and every other input — query, header and cookie parameters and the body — is a

@@ -100,14 +100,17 @@ Each target's M3a runtime sends one request for each call and reads one response
   at its default, which `emitters/runtimepolicy` holds from here on;
 - it reads the status and the body as the plan says ([which entry
   answers](plan/responses.md#which-entry-answers)): the success `Return` names, a 2xx the document
-  does not list read as that one is, another declared success or a success whose body does not
-  decode as the target's `OtherResponse`, and any other status as its failure value. None of these
-  is M3c's to add, since a success reported as a failure has a caller send its request again.
+  does not list read as that one is, another declared success as [the plan reads
+  it](plan/responses.md#other-responses), an `OtherResponse` only where the method cannot return it,
+  a success whose body does not decode as an `OtherResponse` too, and any other status as its
+  failure value. None of these is M3c's to add, since a success reported as a failure has a caller
+  send its request again.
 
 It does not retry, follow a redirect, raise an event or read a setting of the runtime policy, which
-are M3c's. A redirect is then a status like another. An operation whose request or response streams,
-or whose content the runtime does not read, gets no method and is reported once as
-`emitters/<target>/unsupported-operation`.
+are M3c's. A redirect is then a status like another. An operation whose chosen content streams, or
+is one the runtime does not read, gets no method and is reported once as
+`emitters/<target>/unsupported-operation`. One offering JSON beside a stream keeps the method that
+returns the JSON.
 
 ### How the tracks stay one design
 

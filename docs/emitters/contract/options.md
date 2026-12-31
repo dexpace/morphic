@@ -177,7 +177,7 @@ a table changed in place fails a test rather than reaching existing SDKs.
 ## What a target's options hold
 
 Per-target heuristics live here too, beside the target's other choices, rather than in the plan: the
-parameter-passing shape ([request shaping](../refine/requests.md)), the type-table rows that give an
+type-table rows that give an
 unbounded number a width ([type table](type-table.md)), and the naming tables
 ([naming](../refine/naming.md)) — the acronyms, the character names that give words to a name with
 none, the leading words an identifier takes that would begin with what its role cannot, and the
@@ -208,4 +208,5 @@ SDKs writes a choice alike in each. A target's own are in its overview
 | `leadingWords` | a role to the word a name takes that could not begin an identifier of it ([naming](../refine/naming.md)) | the version's |
 | `nameLengthLimit` | the bytes a name a path holds may take ([naming](../refine/naming.md#a-name-too-long-for-a-path-is-shortened)) | the version's |
 
-The parameter-passing shape has no key: each target builds one, and a key comes with a second.
+The parameter-passing shape ([request shaping](../refine/requests.md)) is a target's choice as well
+and has no key: each target builds one, and a key comes with a second.

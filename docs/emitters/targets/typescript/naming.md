@@ -12,7 +12,7 @@ name](models.md#a-members-name-is-its-wire-name)).
 |---|---|---|
 | a type, a client class | every word capitalized: `ZoneSettings` | `Type` |
 | a method, a function, a client's member for a group | the first word lower: `listZones` | `call` |
-| a positional argument | the first word lower: `accountId` | `param` |
+| a positional argument | the first word lower: `accountId` | `arg` |
 
 Each reads a word's source spelling for its letter case, so `OAuth` stays `OAuth`. The table of
 acronyms is empty in version 1: `accountId`, `apiUrl`. The platform's own names settle nothing,

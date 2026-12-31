@@ -105,8 +105,9 @@ src/client.ts, src/<group>.ts, src/models.ts
 "exports": { ".": "./dist/index.js", "./*": "./dist/units/*.js" }
 ```
 
-A dependency a type-table row names later is its owner's to add there, which the build check reports
-as an import it cannot resolve. The file is written once, stating `0.0.0`, because npm requires a
+A dependency a type-table row names is probed by the build check, `npm pkg get dependencies.<name>`,
+so one its owner's file lacks, or holds below the row's `MinVersion`, is reported with the `npm
+install` that adds it. The file is written once, stating `0.0.0`, because npm requires a
 version there and the version is its owner's ([surface
 verification](../../surface-verification.md#the-level-a-regeneration-reports)). The target emits
 TypeScript source, and the owner's `build` script compiles it to `dist`. Emitting JavaScript and

@@ -380,12 +380,14 @@ does not name holds as written.
     fits decodes that value into both and re-encodes it as an equal JSON value; a member the two
     write at different values is an encode error, as is a member a caller adds to the open variant
     beside a closed one that cannot hold it, and a union with neither set refuses to encode. A
-    member the API adds to a closed variant, which no other declares, leaves the value in that
-    variant, of a `oneOf` of two closed models one of which lists every member of the other, and
-    beside an open variant of an `anyOf`, which holds it still; and one another variant declares
-    moves the value to that variant. A `string` variant beside a `datetime_offset` one re-encodes a
-    timestamp as the text it arrived as. A value one set variant holds within its bounds validates
-    though another's bound fails, and a member one variant marks `Secret` is redacted in the union's
+    member the API adds to a closed variant, which no other names, leaves the value in that variant,
+    of a `oneOf` of two closed models one of which lists every member of the other, inside a list,
+    under a variant that is a union, and beside an open variant of an `anyOf`, which holds it still;
+    one another variant declares leaves it there too where that variant does not admit the value,
+    and moves it where it does; and a value is told by a member two variants each require and
+    neither declares. A `string` variant beside a `datetime_offset` one re-encodes a timestamp as
+    the text it arrived as. A value one set variant holds within its bounds validates though
+    another's bound fails, and a member one variant marks `Secret` is redacted in the union's
     rendering though the other declares it plainly. A union of two models that both hold a list of
     the union decodes a value nested 64 deep, each position once per type, and does so under a
     caller's own json/v2 options or `Json`, whose settings keep applying inside the variants. An
