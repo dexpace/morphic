@@ -58,7 +58,7 @@ share, holds each name as it exports, an explicit Swift name or the Kotlin name 
 scope's escape, and reserves the target's names as they export, so a name escaped in one scope can
 meet one escaped in another: it takes the escape again there, a type `Duration`, `Duration_` in
 Kotlin, exporting as `Duration__` beside the runtime's `Duration_`, and which unit's package sorts
-first decides nothing ([Kotlin](../targets/kotlin/naming.md#reserved-names)). Within a single scope
+first decides nothing ([Swift](../targets/kotlin/swift.md#reserved-names)). Within a single scope
 that reserves both a name and its escaped form (as Multiplatform's Objective-C/Swift scope reserves
 both `Duration` and `Duration_`), `naming.Resolve` repeats the underscore while the result is
 reserved, which terminates because the reserved set is finite: each repeat lengthens the name as the

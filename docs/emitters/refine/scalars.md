@@ -36,8 +36,9 @@
   here; a hint asking for a declared type would be additive, and no target has one.
 
   A nil-base scalar is outside this rule: it has no root to be typed by, so it declares its opaque
-  type (above). So is an enum, which declares its own codec, writing each member's wire form and
-  comparing a value with the members as JSON does ([enums](enums.md#a-member-on-the-wire)).
+  type (above). So is an enum, one that is open over `bool` aside ([enums](enums.md)), which
+  declares its own codec, writing each member's wire form and comparing a value with the members as
+  JSON does ([enums](enums.md#a-member-on-the-wire)).
 - **External** ([containers](../../ir/containers.md)): `External{Identity, Package, MinVersion}`
   becomes the type its type-table row names for `Identity`
   ([type table](../contract/type-table.md)), imported with the row's `Imports` and required at its

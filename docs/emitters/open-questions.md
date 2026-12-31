@@ -33,11 +33,11 @@
    and each target's suite starts it as a child process and reads its address from what it prints.
    How an SDK's owner would run it outside this repository, as a released binary or a container
    image, is still open.
-8. **Kotlin's unit size.** The [size check](refine/output-units.md#the-size-check) needs a default
-   limit on a Gradle module's declarations for each Kotlin target, as Go's is set from a measured
-   build. Kotlin/JVM's is set by measuring kotlinc at M3a, and Multiplatform's by the Kotlin/Native
-   framework build when that target is built. Each moves only with an options version, as every
-   default does ([target options](contract/options.md)).
+8. **Kotlin Multiplatform's unit size.** The [size check](refine/output-units.md#the-size-check)
+   needs a default limit on a Gradle module's declarations for each target. Go's and Kotlin/JVM's
+   are set from measured builds ([scale](targets/kotlin/scale.md#a-modules-declarations)).
+   Multiplatform's is set by the Kotlin/Native framework build when that target is built, and moves
+   only with an options version, as every default does ([target options](contract/options.md)).
 9. **What checks a constraint in Go.** When a check runs is settled ([when a check
    runs](refine/constraints.md#when-a-check-runs)), and Go ships none until its form is. One form is
    a `Validate` method on every model, ordinary code a caller can read, which no longer has a method

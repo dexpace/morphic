@@ -63,7 +63,9 @@ without copying it. T-61 holds this section.
 
 ## Enums
 
-An enum is a named type with a typed constant per surviving member, over its `ValueType`'s Go row
+An open enum over `bool` is a `bool` wherever it is used ([the shared
+rule](../../refine/enums.md)). Any other enum is a named type with a typed constant per surviving
+member, over its `ValueType`'s Go row
 or, where that row's type has no constants, over the members' wire text (below). A `Flags` enum
 lowers to a bitset, open or closed, an open one keeping a bit no member names. Go cannot express
 other open enums, so any other enum `TypePlan.Open` marks, every one `Closed=false` declares among
