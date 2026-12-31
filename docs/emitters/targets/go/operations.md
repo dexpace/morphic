@@ -20,10 +20,10 @@ The IR, the plan and what every target generates are in
 
 ```go
 func (c *Client) ListUsers(ctx context.Context, params *ListUsersParams) (*ListUsersResponse, error)
-func (c *Client) ListUsersPager(params *ListUsersParams) *runtime.Pager[ListUsersResponse, User]
+func (c *Client) ListUsersPager(params *ListUsersParams) *runtime.Pager[User, ListUsersResponse]
 
-func (p *Pager[Page, Item]) Items(ctx context.Context) iter.Seq2[Item, error]
-func (p *Pager[Page, Item]) Pages(ctx context.Context) iter.Seq2[*Page, error]
+func (p *Pager[Item, Page]) Items(ctx context.Context) iter.Seq2[Item, error]
+func (p *Pager[Item, Page]) Pages(ctx context.Context) iter.Seq2[*Page, error]
 ```
 
 - **refine.** `BuildRequests` builds the request from the query bindings, one for both methods. By
