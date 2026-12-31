@@ -1,7 +1,7 @@
 # Types in Go
 
-What Go decides for the [type table](../../contract/type-table.md), a [declaration over a
-root](../../refine/scalars.md) and an [enum](../../refine/enums.md).
+What Go decides for the [type table](../../contract/type-table.md), a
+[scalar](../../refine/scalars.md) and an [enum](../../refine/enums.md).
 
 ## Type-table rows
 
@@ -18,56 +18,49 @@ included, where a codec passed as an option reaches only the values encoded unde
 `Codec` is an options error, and a type without those methods is mapped through a type the user
 declares with them.
 
-## A declaration over a root
+## A scalar is its root
 
-Go defines a new type, `type Name string`, only where the root's type has no methods of its own — a
-predeclared type, a slice, a map — so the new type codes as the root does and can carry a `Validate`
-of its own. Over any other root it declares an alias, `type Created = time.Time` or
-`type Owner = User`. A defined type has none of its root's methods: json/v2 refuses
-`type Created time.Time` outright, writes `type Key uuid.UUID` and `type Blob jsontext.Value` as
-base64, and never runs a closed model's strict decoder or an open enum's reader that keeps unknown
-values for one.
+A named scalar declares nothing in Go ([the shared rule](../../refine/scalars.md)): a component
+`ZoneID` over a string is a `string` wherever it is used, one over a date-time the row's
+`runtime.DateTime`, and one over a list a `[]E`. A sensitive one makes each position it types a
+`runtime.Secret` ([a redacted member](models.md#a-redacted-member)).
 
-A defined type over a sensitive chain, and a sensitive enum's named type ([enums](#enums)), declare
-`String`, `GoString`, `Format` and `LogValue`, each showing `[REDACTED]`
-([redaction](../../refine/redaction.md#a-redacted-value)), so `fmt` redacts one in a slice or a
-caller's own struct too wherever it asks a method, while a type the SDK declares holds one as a
-`Secret` ([a redacted member](models.md#a-redacted-member)), and `log/slog` when handed one, though
-not inside a slice, whose elements its JSON handler writes as JSON. json/v2 reads none of them, and
-the SDK writes a path segment or query value from the value, `string(k)`, never through `fmt`, which
-would send the marker. An alias can declare no method, so only its holders redact it.
+`type ZoneID string` would let a caller pass a constant with no conversion and refuse a variable, a
+`ZoneID` where another component's `AccountID` is wanted, and a `[]string` where a `[]ZoneID` is,
+which only a loop converts.
 
 ## Integers
 
 json/v2 reads only plain digits into an integer and has no option for more, so the runtime carries a
 reader for each fixed-width integer type that decides [by
-value](../../contract/type-table.md#an-integer-row-reads-a-number-by-its-value), and every codec the
-SDK generates decodes under it. A model's `UnmarshalJSONFrom` decodes its members under the readers
-beside the `RejectUnknownMembers` it pins ([`User`](models.md#user-in-go)), joined after the
-caller's own unmarshalers as an inclusive union joins its own ([unions](unions.md)), so a caller's
-`json.Unmarshal` into a model reads `1.0` too, through a box, a slice, a map and a nested model, and
-a caller's unmarshaler for `int64` keeps its precedence. The runtime joins once for a caller's set
-and a nested model finds that join again, so a value 50 models deep joins once. A defined type over
-an integer, a scalar's or an enum's, declares the pair itself, since a function registered for
-`int64` is not called for a type defined over it, and the client decodes a body that is an integer,
-or a list or map of them, under the same readers.
+value](../../contract/type-table.md#an-integer-row-reads-a-number-by-its-value). The client decodes
+every body under them, joined after a caller's own unmarshalers, which keep their precedence, and a
+json/v2 option reaches every value below the call: a pointer, a list, a map, a nested model and a
+union's variant.
 
-A name reaches a reader as a string token, where a value's reader refuses a string. So each reader,
-and each defined type's pair, asks the decoder where it is (`jsontext.Decoder.StackIndex`: in an
-object, an even count of tokens read) and reads a name as [a map's
-key](../../contract/type-table.md#a-maps-key-is-text) is read; a `bool` key and a defined integer
-type's, which json/v2 refuses to write, go out through a writer that asks the encoder the same. With
-them `map[int64]V`, `map[bool]V` and a map keyed by an integer enum, a string enum and a date each
-wrote and read their names, `{"1.0": …}` read as the key 1 inside a nested map, `{"N": "1"}` was
-still refused for an `int64` field, and json/v2 refused `{"1": …, "1e0": …}` as a duplicate name.
+They are options and no part of a type, so a caller's own `json.Unmarshal` into a model reads plain
+digits alone, and fails on `1.0`, naming the member. A caller decoding JSON it kept passes the
+client's: `json.Unmarshal(data, &user, runtime.JSONOptions())`. A decoder on each model carried them
+into every call and was the form before this one; it is what loses an embedding caller's fields with
+nothing said ([the methods a model has](models.md#the-methods-a-model-has)), and a refusal is the
+better failure.
+
+A name reaches a reader as a string token, where a value's reader refuses a string. So each reader
+asks the decoder where it is (`jsontext.Decoder.StackIndex`: in an object, an even count of tokens
+read) and reads a name as [a map's key](../../contract/type-table.md#a-maps-key-is-text) is read. A
+`bool` key and an integer enum's, which json/v2 refuses to write, go out through a writer that asks
+the encoder the same, and an integer enum declares its own pair, since a function registered for
+`int64` is not called for a type defined over it. With them `map[int64]V`, `map[bool]V` and a map
+keyed by an integer enum, a string enum and a date each wrote and read their names, `{"1.0": …}`
+read as the key 1 inside a nested map, `{"N": "1"}` was still refused for an `int64` field, and
+json/v2 refused `{"1": …, "1e0": …}` as a duplicate name.
 
 On a 242 KB body of 2,000 models holding thirteen integers each, decoding took 2.25 ms with json/v2
 alone and 2.97 ms under the readers, with no allocation more; registering an unmarshaler that
-matches nothing accounts for 0.29 ms of that (Go 1.27.3, darwin/arm64). Three other placements lost.
-Readers passed only where the client decodes leave a caller's own `json.Unmarshal` refusing what the
-client reads. A runtime type in the field's place, `runtime.Int64`, changes every caller's field.
-And a second struct with such types, converted after decoding, cannot convert a `[]int64` or a
-`map[string]int64` without copying it. T-61 holds this section.
+matches nothing accounts for 0.29 ms of that (Go 1.27.3, darwin/arm64). Two other placements lost. A
+runtime type in the field's place, `runtime.Int64`, changes every caller's field. And a second
+struct with such types, converted after decoding, cannot convert a `[]int64` or a `map[string]int64`
+without copying it. T-61 holds this section.
 
 ## Enums
 
@@ -90,8 +83,9 @@ fails to encode, where decoding alone refused and `json.Marshal` wrote `{"must":
 optional member left unset is still left out (Go 1.27.3). An anonymous one every reference reaches
 as nullable declares nothing, and each use is the runtime's `Null`, a struct with no field whose
 `MarshalJSONTo` writes `null` and whose `UnmarshalJSONFrom` reads `null` alone, required as `Null`
-and optional as `Opt[Null]`: a required one wrote `{"result":null}` and refused `"x"`, and an
-optional one tagged `omitzero` was left out unset, wrote `null` set, and refused `1` (Go 1.27.3).
+and optional as `OptNil[Null]`: a required one wrote `{"must":null}` and refused `1`, and an
+optional one tagged `omitzero` was left out unset, wrote `null` set, and refused `1` (Go 1.27.5). A
+`*Null` would not do: json/v2 reads `null` into any pointer as nil, which is absent.
 
 Go declares constants of boolean, numeric and string types alone, so an enum lowers over its
 members' wire forms ([a member on the wire](../../refine/enums.md#a-member-on-the-wire)) where its
@@ -124,3 +118,9 @@ member's constant by its enum's identifier, as rendered, followed by the member'
 names each value once: a `switch` refuses two cases of one constant. A member a row's width cannot
 hold has no constant ([a member on the wire](../../refine/enums.md#a-member-on-the-wire)), since Go
 refuses a constant past its type's range.
+
+A sensitive enum's positions are each a `runtime.Secret` ([a redacted
+member](models.md#a-redacted-member)). Its named type declares `String`, `GoString`, `Format` and
+`LogValue` as well, each showing `[REDACTED]`, so a value a caller took out of its holder is
+redacted wherever `fmt` or `log/slog` asks a method. The SDK writes a path segment or a query value
+from the value, `string(k)`, never through `fmt`, which would send the marker.

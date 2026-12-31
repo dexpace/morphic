@@ -505,11 +505,11 @@ throughout these documents.
     where `Enum.FallbackMember` names a refused member, `plan` treats the enum as having no
     effective fallback so `OpenEnums` governs `TypePlan.Open` and refine omits fallback substitution
     with a warning naming the dropped member; and a `Flags` enum keeps every listed bit constant and
-    validates the combined bitmask against `Enum.Constraints` in `Validate()`. A `oneOf` of two
-    string variants only their `pattern`s tell apart decodes each value into the variant whose
-    pattern it meets, in either declaration order; a value both admit and meet decodes into the
-    first, and under `StrictExclusive` is a coded error, as is one both admit and neither meets
-    ([plan policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list),
+    validates the combined bitmask against `Enum.Constraints` where the target checks a constraint.
+    A `oneOf` of two string variants only their `pattern`s tell apart decodes each value into the
+    variant whose pattern it meets, in either declaration order; a value both admit and meet decodes
+    into the first, and under `StrictExclusive` is a coded error, as is one both admit and neither
+    meets ([plan policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list),
     [enums](../refine/enums.md#a-member-the-enums-bounds-refuse),
     [unions](../refine/unions.md#variant-identity-and-recognition)).
 37. **T-37 · Retries and redirects** — on every target, against the behavior server (T-14) and with
@@ -915,13 +915,14 @@ throughout these documents.
     in every logging event, one a structured logger writes as JSON included, and in every error
     message, a transport failure's that quotes a redacted path segment or query value included, a
     collection as the marker alone and a map whose values alone are redacted with its keys shown,
-    and goes out and comes back on the wire byte for byte, an optional one left unset absent from
-    the request and one set to its zero value written, and in Go a redacted field of each form an
-    optional position takes, a box, a map, a slice and a pointer left nil, a nil pointer to a type
-    declaring `IsZero` on its value and one declaring it on its pointer among them, and a number
-    under implicit presence, written and left out exactly as a plain field of its type and tag is,
-    never panicking; a raw body holding one is never logged or printed
-    ([redaction](../refine/redaction.md)).
+    and two models holding equal secrets are equal to a comparison by content, `reflect.DeepEqual`
+    among them, and two holding different ones are not; and it goes out and comes back on the wire
+    byte for byte, an optional one left unset absent from the request and one set to its zero value
+    written, and in Go a redacted field of each form an optional position takes, an `OptNil`, a map,
+    a slice and a pointer left nil, a nil pointer to a type declaring `IsZero` on its value and one
+    declaring it on its pointer among them, and a number under implicit presence, written and left
+    out exactly as a plain field of its type and tag is, never panicking; a raw body holding one is
+    never logged or printed ([redaction](../refine/redaction.md)).
 44. **T-44 · Stability** — an operation's own tier, its nearest group's when it states none, and
     none when no group states one, each resolved once in `OpPlan.Stability`; an `alpha` and a `beta`
     operation's documentation names its tier and what it means on every target, an unstated one
@@ -1359,7 +1360,8 @@ throughout these documents.
     beside it ([TypePlan](../plan/types.md#the-declaration-a-shape-takes)).
 61. **T-61 · Integers by value** — on every target, a member of each integer kind, bare, optional,
     nullable, in a list, as a map's value, in a declaration over the kind and in a union's variant,
-    decoded by the client and by a caller's own decoder call, reads `1`, `1.0`, `1e0`, `10e-1` and
+    decoded by the client and by a caller's own decoder call, handed the client's options where the
+    target reads through options, reads `1`, `1.0`, `1e0`, `10e-1` and
     `1E+2` as their values and `-0` and `-0.0` as zero, an unsigned kind among them; as a map's key
     and as a catch-all's beside a declared member alike, reads the names `"1"`, `"1.0"` and `"1e0"`
     as 1, writes `"1"`, refuses the name `"1.5"` and refuses an object holding two of them, through
@@ -1406,22 +1408,20 @@ throughout these documents.
     client's encoder, nothing sent, and prints, hashes, compares and validates without recursing
     into it, on Kotlin/Native on a 64 KB stack; a value a caller builds that holds one child twice
     at each of 60 levels is refused by the encoder once it has written `Nesting.MaxValues` values,
-    prints in Go as far as that many values and then `...` and fails Go's `Validate` after as many,
-    and in Kotlin prints its class, depth and count alone, hashes as its depth, equals only itself
-    and fails `validate()`, each within a time bound no walk of 2^60 values meets, which a hash or a
-    check reading the depth alone fails; a value past either limit fails Go's `Validate` with an
-    error answering `errors.Is` for `runtime.ErrNesting` and Kotlin's `validate()` with a failure
-    whose `nesting` is true, read from a Swift caller too, one held in an inclusive union's set
-    field beside a field that passes among them, in either order of the fields, a constraint's
-    failure answering neither, alone or, in Go, beside one that does; a value failing 1,001 checks
-    reports 1,000 and that there were more, and one failing 1,000 beside an inclusive union whose
-    passing field drops the others' failures says nothing more; in Go a value holding itself through
-    a pointer, a slice and a map is refused by the encoder, fails `Validate` at the limit, its type
-    in another package than the one holding it, and is printed by `String`, `GoString`, `LogValue`
-    and every `fmt` verb to the limit and no further, and no generated field carries a `validate`
-    tag, which a reflection validator would follow past it; a Kotlin model built from a list its
-    caller then changes keeps its members and its hash; and a `Nesting.MaxDepth` a target cannot
-    hold to, one above 64 on Multiplatform, is reported and none is read to another depth
+    prints in Go to the limits and then `...`, and in Kotlin prints its class, depth and count
+    alone, hashes as its depth, equals only itself and fails `validate()`, each within a time bound
+    no walk of 2^60 values meets, which a hash or a check reading the depth alone fails; a value
+    past either limit fails Kotlin's `validate()` with a failure whose `nesting` is true, read from
+    a Swift caller too, one held in an inclusive union's set field beside a field that passes among
+    them, in either order of the fields, a constraint's failure answering `false`; a value failing
+    1,001 checks reports 1,000 and that there were more, and one failing 1,000 beside an inclusive
+    union whose passing field drops the others' failures says nothing more; in Go a value holding
+    itself through a pointer, a slice and a map is refused by the encoder and printed to the limit
+    and no further under every `fmt` verb that asks its type a method, its type in another package
+    than the one holding it, and no generated field carries a `validate` tag, which a reflection
+    validator would follow past it; a Kotlin model built from a list its caller then changes keeps
+    its members and its hash; and a `Nesting.MaxDepth` a target cannot hold to, one above 64 on
+    Multiplatform, is reported and none is read to another depth
     ([models](../refine/models.md#how-deep-a-value-nests)).
 64. **T-64 · The runtime's surface** — on every target, a caller's program built outside the SDK, as
     another Go module, another Gradle build and a Swift file against the framework, compiles while

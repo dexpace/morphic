@@ -10,7 +10,7 @@ form or multipart body gives the struct a field for each of its members in place
 body, a caller writing `UploadParams{File: f, Title: &t}` ([the
 body](../../refine/requests.md#the-body)).
 
-A choice among parameters adds no field and no type; `Validate` checks it ([request
+A choice among parameters adds no field and no type, and is checked as a constraint is ([request
 shaping](../../refine/requests.md)).
 
 ## Pagination
@@ -18,14 +18,23 @@ shaping](../../refine/requests.md)).
 The IR, the plan and what every target generates are in
 [pagination](../../operations/pagination.md).
 
-- **refine.** `BuildRequests` builds the request from the query bindings. By the default
-  parameter shape ([request shaping](../../refine/requests.md)), marked `Inferred`, `limit` and
-  `cursor` are fields of `ListUsersParams`.
-  `func (c *Client) ListUsers(ctx, *ListUsersParams) iter.Seq2[User, error]` is a range-over-func
-  auto-pager: it yields one non-nil error when a fetch fails, and fetches no further page once the
-  caller's loop breaks.
-- **emit.** Printer emits `ListUsers` and `ListUsersParams`; the pager needs no named iterator type.
-  The pager *runtime* is `pagination.go.tmpl`.
+```go
+func (c *Client) ListUsers(ctx context.Context, params *ListUsersParams) (*ListUsersResponse, error)
+func (c *Client) ListUsersPager(params *ListUsersParams) *runtime.Pager[ListUsersResponse, User]
+
+func (p *Pager[Page, Item]) Items(ctx context.Context) iter.Seq2[Item, error]
+func (p *Pager[Page, Item]) Pages(ctx context.Context) iter.Seq2[*Page, error]
+```
+
+- **refine.** `BuildRequests` builds the request from the query bindings, one for both methods. By
+  the default parameter shape ([request shaping](../../refine/requests.md)), marked `Inferred`,
+  `limit` and `cursor` are fields of `ListUsersParams`. The pager holds a copy of them, so a caller
+  reusing its struct changes no walk already made. Each sequence starts the walk again, yields one
+  non-nil error when a fetch fails and then ends, and fetches no further page once the caller's loop
+  breaks. An item is yielded by value, and a page through a pointer.
+- **emit.** Printer emits the two methods and `ListUsersParams`. `Pager` is the runtime's, declared
+  over functions as `Stream` is ([what a caller reaches of the
+  runtime](overview.md#what-a-caller-reaches-of-the-runtime)), so the output holds no iterator type.
 
 ## Streaming
 

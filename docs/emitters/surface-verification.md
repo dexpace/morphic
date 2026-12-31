@@ -80,7 +80,7 @@ differ's record kinds, so no change goes unjudged.
 
 **Structural**, by what changed in the surface. What a change of the API does to the surface is
 each target's lowering, so these rules read the declarations and never the API: a response member
-made optional retypes a Go field from `string` to `Opt[string]` and leaves as it was one held
+made optional retypes a Go field from `string` to `*string` and leaves as it was one held
 through a pointer on a recursive reference ([Go](targets/go/lowering.md)), and an operation gaining
 its first input beyond the path gains a request argument ([request shaping](refine/requests.md)).
 

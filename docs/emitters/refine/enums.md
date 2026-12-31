@@ -99,7 +99,8 @@ flags value combines bit constants by bitwise OR, so a numeric bound on the comb
 as `Min: 3` over `READ = 1` and `WRITE = 2`, where `READ | WRITE = 3` is valid — does not apply to
 each constituent bit taken alone; filtering individual members would remove valid building blocks.
 Both `plan` and refine keep every listed member constant on a `Flags` enum and enforce
-`Enum.Constraints` on the combined bitmask in `Validate()` ([constraints](constraints.md)), leaving
+`Enum.Constraints` on the combined bitmask where a constraint is checked
+([constraints](constraints.md)), leaving
 only an explicit empty `Members: []` closed `Flags` enum as an
 [enum with no members](#an-enum-with-no-members). T-36 holds the rule.
 

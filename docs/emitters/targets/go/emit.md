@@ -22,7 +22,7 @@ type Field struct {
     Optionality Optionality
 }
 type InterfaceType struct { Common; Methods []MethodSig; Marker string } // union base / abstract model
-type Method struct { Common; Name Ident; Params []*Param; Returns Expr; Kind MethodKind }
+type Method struct { Common; Name Ident; Receiver Ident; Params []*Param; Returns Expr; Body Body }
 
 type Common struct {
     origin     emitters.EntityID // ← the IR ID this node came from (manifest / surface / prune; INV3)
@@ -37,6 +37,22 @@ type Slice   struct { Elem Expr }
 type MapType struct { Key, Value Expr }
 type AnyType struct{}                        // any
 ```
+
+## The bodies Go writes
+
+A method or function holds its body as a record ([a record for each
+body](../../refine/target-ast.md#one-node-per-declaration-and-a-record-for-each-body)). The first
+slice needs four kinds, and each later construct adds its own:
+
+| Body | Decisions it holds | What the printer writes |
+|---|---|---|
+| `SendRequest` | HTTP method, URL template, each input's position and style, the content, the return and the errors | a call of the runtime's send with the operation's settings |
+| `ReturnPager` | the inputs a page changes, each path and stop rule | a call of the runtime's pager constructor |
+| `RedactedLog` | none | `return runtime.RedactedLog(x)` |
+| `BoundedFormat` | none | `runtime.BoundedFormat(state, x)` |
+
+A union adds the pair that reads and writes its tag, and a model with a keyed catch-all the pair
+that fills it.
 
 ## Why a domain AST → text → `go/format`, not `go/ast` directly
 

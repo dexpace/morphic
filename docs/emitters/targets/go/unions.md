@@ -20,8 +20,7 @@ type PaymentBankTransfer struct{ Value BankTransfer }
   and the client would leave a caller's own call failing, and a registered `json.WithUnmarshalers`
   would reach only values decoded under the SDK's options, which is why a Go row of the type table
   has no codec of its own ([a mapped type](types.md#what-a-mapped-type-must-do)). The struct encodes
-  through its variant, and one whose `Value` is nil refuses to encode, never writing `null`, and
-  fails `Validate`.
+  through its variant, and one whose `Value` is nil refuses to encode, never writing `null`.
 - **A wrapper for every variant.** The marker is an unexported method, which only a type declared in
   the interface's package can implement. So a variant in another output unit ([output
   units](../../refine/output-units.md)) cannot, nor can one a target spells as `string`, `[]T` or a
@@ -30,10 +29,9 @@ type PaymentBankTransfer struct{ Value BankTransfer }
   type. A wrapper declares the codec pair too, delegating to its `Value`, so it codes as its variant
   does when a caller's own call meets it alone.
 - **The struct and each wrapper redact.** A variant the union redacts is held in its wrapper's
-  `Value` as a `runtime.Secret[T]` ([a redacted member](models.md#a-redacted-member)), and the
-  struct's and each wrapper's `Format`, `String`, `GoString` and `LogValue` show it as `[REDACTED]`
-  ([redaction](../../refine/redaction.md#a-redacted-value)), as a model's do
-  ([`User`](models.md#user-in-go)).
+  `Value` as a `runtime.Secret[T]`, and the struct and the wrapper declare `LogValue` as a model
+  does, and `Format` where the union can hold itself through a list or a map ([the methods a model
+  has](models.md#the-methods-a-model-has)).
 - **A polymorphic base lowers the same way** ([the shared
   rule](../../refine/unions.md#a-polymorphic-base)). `Pet` is a struct holding `PetVariant`, with a
   wrapper per subtype.
@@ -78,12 +76,12 @@ type Target struct {        // anyOf: [Zone, Account], which one value can fit
   variants. Every type keeps its one codec, which reaches a variant in another unit with no exported
   helper, and each variant still reads the bytes beneath it. `MarshalJSONTo` writes the merge and
   runs each set field's admission check over it.
-- **`Validate` passes when a set field's checks pass**, each walked through the state the walk
-  carries ([nesting](models.md#nesting)), reports every set field's failures when none does, and
-  reports a struct with no field set. With no sum to close, it has no marker, no wrapper and no
-  switch-completeness test.
-- **`Format`, `String`, `GoString` and `LogValue` redact** a member any set field redacts
-  ([redaction](../../refine/redaction.md#a-redacted-value)), in every set field they render.
+- **A check passes when one set field's does** ([when a check
+  runs](../../refine/constraints.md#when-a-check-runs)), reports every set field's failures when
+  none does, and reports a struct with no field set. With no sum to close, the struct has no marker,
+  no wrapper and no switch-completeness test.
+- **A member any set field redacts** ([redaction](../../refine/redaction.md#a-redacted-value)) is a
+  `runtime.Secret[T]` in every set field, and `LogValue` writes it as the marker in each.
 
 ## Discriminators
 
@@ -101,10 +99,10 @@ the tag without decoding the rest, and decodes the variant from that buffer unde
 the options the caller decoded under reach the variant's body. A v1 `UnmarshalJSON` receives only
 bytes, so it decodes the variant under options of its own choosing, never the caller's, and a
 type-specific decoder the caller registered with `json.WithUnmarshalers` stops applying at the first
-union. The one option a model sets over its caller's is `RejectUnknownMembers`, which each model
-pins for itself ([`User`](models.md#user-in-go)). `ir/json.go` is the worked example:
-`(*TypeRegistry).UnmarshalJSONFrom` buffers each entry, `stringMember` finds the `kind` tag by token
-scan, and `decodeTypeDef` decodes the concrete kind under the decoder's options.
+union. The client's integer readers reach a variant so ([integers](types.md#integers)). `ir/json.go`
+is the worked example: `(*TypeRegistry).UnmarshalJSONFrom` buffers each entry, `stringMember` finds
+the `kind` tag by token scan, and `decodeTypeDef` decodes the concrete kind under the decoder's
+options.
 
 `MarshalJSONTo` picks tags from `Mapping` alone, never writes a `DecodeOnlyRoutes` tag (a
 `DecodeOnlyRoutes` entry is never an own tag), and writes a variant's tag as [the shared

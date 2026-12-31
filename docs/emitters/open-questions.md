@@ -37,3 +37,10 @@
    build. Kotlin/JVM's is set by measuring kotlinc at M3a, and Multiplatform's by the Kotlin/Native
    framework build when that target is built. Each moves only with an options version, as every
    default does ([target options](contract/options.md)).
+9. **What checks a constraint in Go.** When a check runs is settled ([when a check
+   runs](refine/constraints.md#when-a-check-runs)), and Go ships none until its form is. One form is
+   a `Validate` method on every model, ordinary code a caller can read, which no longer has a method
+   on every model to carry its walk's limits through. The other is one function of the runtime that
+   reads bounds each type carries, and adds no method. Three measurements over the golden spec
+   settle it: what each adds to a build, that a program importing one operation links in no other
+   type's checks, and that the walk ends on a value holding itself.

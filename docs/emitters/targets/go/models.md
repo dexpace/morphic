@@ -2,113 +2,151 @@
 
 ## Optionality
 
-The reference Go lowering is ogen's generic-box scheme (`gen/ir/generics.go`), which independently
-arrives at exactly these four states: required-nonnull → bare `T`; optional → `Opt[T]` (a
-`{value T; set bool}` box, so presence is distinct from the zero value); nullable → `Nil[T]`; both →
-`OptNil[T]`. A mature real-world generator needing all four first-class boxes is the strongest
-external confirmation of INV8, and — decisively — ogen makes this decision in its *emitter*
-(`boxType`), keeping `Required` and `Nullable` orthogonal in the schema model right up to that
-point. That is Morphic's split precisely: orthogonal bits in the IR, boxed in refine. Two
-Go-specific optimizations to inherit: reference types (slice/map/pointer) can encode one of the four
-states in their own `nil` (ogen's `NilSemantic: invalid | optional | null`), saving a wrapper;
-`explicit` protobuf presence → pointer/hazzer, `implicit` → `omitzero,omitempty`, so a zero is not
-serialized.
+Go tells two states apart with `nil`, so one of the four states has a wrapper ([the shared
+rule](../../refine/models.md#optionality--nullability--presence-inv8)):
 
-Presence is stated in `encoding/json/v2` terms, and `omitempty` never keeps a presence state. v2
-defines `omitempty` by the encoded JSON — a field is dropped when it would encode as `null`, `""`,
-`{}` or `[]` — so it keeps a zero number or `false` and drops a pointer to an empty struct: a set
-but empty value turns into an absent one, the conflation that reports nothing [the shared
-rule](../../refine/models.md#optionality--nullability--presence-inv8) forbids. `omitzero` is defined
-by the Go value and asks the type's `IsZero` method when it has one. The boxes implement `IsZero` as
-"not set" beside their own `MarshalJSONTo`/`UnmarshalJSONFrom`, so a box field tagged `omitzero` is
-omitted exactly when unset, and an `Opt[int]` set to `0` is written. The `implicit` tag carries both
-options because each alone misses a zero: `omitempty` keeps `0` and `false`, and `omitzero` keeps an
-empty non-nil slice or map.
+| State | Go | Unset | Set to its empty value |
+|---|---|---|---|
+| required, non-null | `T` | – | `""`, `0`, `[]` |
+| required, nullable | `*T`, a list's `*[]E` among them | `null` | `""`, `0`, `[]` |
+| optional, non-null, a list or a map | `[]E`, `map[K]V`, tagged `omitzero` | absent | `[]`, `{}` |
+| optional, non-null, anything else | `*T`, tagged `omitzero` | absent | `""`, `0` |
+| optional, nullable | `runtime.OptNil[T]`, tagged `omitzero` | absent | `""`, `0`, `[]`, and `null` apart |
+
+Each reads back as it was written (Go 1.27.5). A caller sets a pointer in place, `Email:
+new("ada@example.com")`, and reads one as any Go code does. `OptNil` holds its value unexported,
+with `runtime.Some(v)` and `runtime.NullOf[T]()` to build one and `Get`, `IsNull` and `IsZero` to
+read it, since a zero one is absent and Go has no third `nil`.
+
+A box for each state, `Opt[T]` and `Nil[T]` beside `OptNil[T]`, was the form before this one. It has
+every caller unwrap a value two states could hold in a pointer: 20,862 of the golden spec's 57,419
+declared members are optional and never null, and 1,991 need the third state (spec @5b7e5e40,
+morphic @dafb5a08). What the pointers give up, which the SDK's documentation says:
+
+- a server sending `null` for an optional member whose schema admits none decodes as absent;
+- a required nullable member left unset is sent as `null`, with no sign the caller forgot it;
+- copying a struct shares what its pointers hold.
+
+`omitempty` never keeps a presence state. json/v2 defines it by the encoded JSON, dropping a member
+that would encode as `null`, `""`, `{}` or `[]`, so a set and empty value would turn into an absent
+one, the conflation that reports nothing the shared rule forbids. `omitzero` is defined by the Go
+value, and asks the type's `IsZero` where it has one. Protobuf's `explicit` presence is a pointer,
+and `implicit` a plain field tagged `omitzero,omitempty`, both options since each alone misses a
+zero: `omitempty` keeps `0` and `false`, and `omitzero` keeps an empty non-nil list or map.
 
 ## `User` in Go
 
 The IR and the plan are in [TypePlan](../../plan/types.md#a-model-with-lifecycle-visibility).
 
-- **refine.** `ProjectVisibilityShapes` emits `StructType{Name:"User"}` (read) and
-  `StructType{Name:"UserCreate"}` (create). `LowerOptionality`: `name`, required and non-null, is a
-  bare `string`, and the optional `id`, `email` and `password` are `Opt[T]` boxes
-  ([optionality](#optionality)), so an absent email stays apart from an empty one. `RenderCasing`
-  turns `["email"]`→`Email`, and the tag is `Tag:json:"email,omitzero"`: the name from `WireName`,
-  never the identifier, and `omitzero` because an unset box written without it would send
-  `"email":null`. `password` is `Secret`, so it is a `runtime.Secret[Opt[string]]` ([a redacted
-  member](#a-redacted-member)), `User`'s `String()`, `GoString()` and `LogValue()` show it as
-  `[REDACTED]`, as they would a member whose type is `Sensitive`
-  ([redaction](../../refine/redaction.md)), and it is excluded from the read shape. `LogValue` is
-  what `log/slog` reads: its JSON handler writes any other value as JSON, the wire form, and
-  resolves a `slog.LogValuer` only on the value it is handed, never on a list's elements, so
-  `LogValue` writes each redacted position as the marker itself. All three take a value receiver: a
-  pointer receiver's methods are not in a `User`'s method set, so `fmt` and `log/slog` would print
-  field by field a `User` held by value, as `ListUsers` yields one and a slice holds one. `User`
-  declares `Format(fmt.State, rune)` beside them, writing what `String` does, since `fmt` asks
-  `String` and `GoString` under some verbs alone. `Additional:"closed"` → the model's
-  `UnmarshalJSONFrom` decodes its members under `json.RejectUnknownMembers(true)`. Every model pins
-  that option for itself ([the shared rule](../../refine/models.md#unknown-members)), `false` unless
-  closed: a v2 option reaches every value below the call that sets it, so a closed model would
-  otherwise make an open model nested in it strict, and a strict caller would reach a model the spec
-  leaves open. A catch-all (`AdditionalProperties`) is the struct's one embedded fallback, a
-  `map[string]T` tagged `json:",embed"`, which receives the undeclared members whatever the options
-  say. One whose `Key` is set is a `map[K]T`, `K` the key's Go type, tagged `json:"-"`, since
-  json/v2 embeds only a map with string keys (`embedded Go struct field Extra of type
-  map[int64]string must be a Go struct, Go map of string key, or jsontext.Value`): the model's codec
-  pair receives the undeclared members in an embedded `map[string]T` of its own and reads each name
-  as [a map's key](../../contract/type-table.md#a-maps-key-is-text) is read, refusing two names that
-  read as one key, and writes each key's text back. With an `int64` key, `{"1": …, "2.0": …}` read
-  as the keys 1 and 2, `{"1": …, "1e0": …}` and `{"q": …}` were refused, and a caller's own
-  `json.Unmarshal` of a list of such models read them too (Go 1.27.3). Holding the names as sent, in
-  a `map[string]T`, was the alternative, and keeps `"1"` and `"1.0"` apart where Kotlin reads one
-  key. T-61 holds it.
+```go
+type User struct {
+	_        [0]func()               // keeps the struct from being compared by == (nesting, below)
+	ID       string                  `json:"id"`
+	Name     string                  `json:"name"`
+	Email    *string                 `json:"email,omitzero"`
+}
+
+type UserCreate struct {
+	_        [0]func()
+	Name     string                  `json:"name"`
+	Email    *string                 `json:"email,omitzero"`
+	Password runtime.Secret[*string] `json:"password,omitzero"`
+}
+
+func (u UserCreate) LogValue() slog.Value { return runtime.RedactedLog(u) }
+```
+
+- **refine.** `ProjectVisibilityShapes` gives the read shape and the create shape a struct each,
+  `password` being in the second alone. `LowerOptionality` types each member by the table above.
+  `RenderCasing` turns `["email"]` into `Email`, and the tag takes its name from `WireName`, never
+  from the identifier. `password` is `Secret`, so a `runtime.Secret` holds it ([a redacted
+  member](#a-redacted-member)).
 - **emit.** Printer folds the two structs, prints through `go/format`. File `user.go` ([file
   names](naming.md#file-names)) in the root unit ([output units](../../refine/output-units.md)).
   Manifest records `User.ID → "User"` and `User.ID#create → "UserCreate"`, the shape's key ([the
   declaration a shape takes](../../plan/types.md#the-declaration-a-shape-takes)).
 
+## The methods a model has
+
+Most models have none: the struct's tags say all json/v2 needs. A method is there only where the
+plain struct is wrong, and each has one condition:
+
+| Method | On a model |
+|---|---|
+| `LogValue` | holding a redacted position, itself or below it ([a redacted member](#a-redacted-member)) |
+| `Format` | that can hold itself through a list or a map ([nesting](#nesting)) |
+| `MarshalJSONTo`, `UnmarshalJSONFrom` | whose catch-all has a `Key` |
+| `UnmarshalJSONFrom` | any, where `plan.Policy.OpenModels` is off |
+
+**A codec on every model loses a caller's data.** Go promotes an embedded type's methods, so a
+caller's `struct { User; Extra string }` would decode through `User`'s decoder, which knows nothing
+of `Extra`: it stayed empty, with no error. Embedding a response's type to add a field is ordinary
+Go. With no codec the same struct read and wrote both (Go 1.27.5). A model that needs one keeps that
+cost, and its documentation says so.
+
+- **A catch-all** (`AdditionalProperties`) is the struct's one embedded fallback, a `map[string]T`
+  tagged `json:",embed"`, which receives the undeclared members. One whose `Key` is set is a
+  `map[K]T`, `K` the key's Go type, tagged `json:"-"`, since json/v2 embeds only a map with string
+  keys: the model's codec pair receives the undeclared members in an embedded `map[string]T` of its
+  own and reads each name as [a map's key](../../contract/type-table.md#a-maps-key-is-text) is read,
+  refusing two names that read as one key, and writes each key's text back. Holding the names as
+  sent, in a `map[string]T`, was the alternative, and keeps `"1"` and `"1.0"` apart where Kotlin
+  reads one key. T-61 holds it.
+- **With `OpenModels` off**, a model `TypePlan.Closed` marks decodes its members under
+  `json.RejectUnknownMembers(true)`. A json/v2 option reaches every value below the call that sets
+  it, so an open model a closed one holds has to turn it off again, and every model pins the option
+  for itself ([the shared rule](../../refine/models.md#unknown-members)).
+
+A document that gives a model its first secret adds `LogValue` to it, and the member's own type
+changes in the same generation, which is the break a caller sees.
+
 ## A redacted member
 
-A model's `Format` answers each verb `fmt` asks a method under, and `fmt` asks none under a verb it
-reports as bad, `%w` outside `Errorf` or of a value that is no error and `%p` of a struct, nor of a
-value below an unexported field: it prints the fields by reflection. So a plain field leaks there:
-with Go 1.27.3, `log.Printf("call failed: %w", err)` of a failure holding a `User` printed the
-password, and of 1,040 renderings of a model, every verb and flag through `Sprintf`, `Errorf`,
-`log.Printf` and `log/slog`'s text handler, of one held directly, by pointer, in an exported and an
-unexported field of a caller's struct, a slice and a map, 368 held the secret. No declaration on a
-plain struct answers a rendering that asks it nothing. So each redacted position, a member, a
-sensitive list element or map value, a variant wrapper's `Value`, a request type's or a headers
-type's field, holds its value as a `runtime.Secret[T]`, `T` being what it lowers to otherwise, and a
-map with sensitive keys is held whole:
+Each redacted position holds its value as a `runtime.Secret[T]`, `T` being what it lowers to
+otherwise: a member, a sensitive list element or map value, a variant wrapper's `Value`, a request
+type's or a headers type's field. A map with sensitive keys is held whole.
 
 ```go
-type Secret[T any] state.Secret[T] // the runtime's: a function returning the value, as Raw is
+type Secret[T any] struct{ value **T }     // unexported, so only the runtime reads it
 
-func SecretOf[T any](v T) Secret[T] // what a caller builds one from
-func (s Secret[T]) Value() T         // the value; T's zero for a zero Secret
+func SecretOf[T any](v T) Secret[T]        // what a caller builds one from
+func (s Secret[T]) Value() T               // the value; T's zero for a zero Secret
 ```
 
+**No `fmt` verb shows it.** `fmt` asks a value's methods under some verbs and never below an
+unexported field, where it prints the fields by reflection. It follows a pointer to a list, a struct
+or a map once, and prints a pointer to a pointer as an address. Rendered under every letter as a
+verb, with each flag and with none, the value showed in none of 3,744 renderings: of a model held
+directly, by pointer, in a list, in a map, in an unexported field of a caller's struct and embedded
+in one, and of a `Secret` alone (Go 1.27.5). A plain field with the methods on its holder shows it
+wherever `fmt` asks none, and one pointer shows it too.
+
 `Secret` declares the redacting forms, the codec pair, which writes and reads what `T` does,
-`Equal`, and `IsZero`, which answers what `omitzero` does for a field of type `T` holding the value:
-where `T` or its pointer declares `IsZero` it asks that, a nil pointer, a nil interface and an
-interface holding a nil pointer being zero unasked, and otherwise whether the value is `T`'s zero,
-which a zero `Secret` holds. So a redacted field is left out exactly where a plain field of its type
-and tag is: of 41 values, an unset and a set box, a zero and a set number, a nil and an empty map
-and slice, and a nil pointer to a type declaring `IsZero` on its value and on its pointer among
-them, under `omitzero`, under `omitzero,omitempty` and under neither, the two wrote the same bytes
-each time. Asking `T`'s `IsZero` of a nil pointer or interface panicked where the plain field wrote
-`{}`, and an `IsZero` answering only for a `T` that declares one differed in 21 of the 123 writes,
-`SecretOf(int64(0))` writing `"pin":0` under the implicit tag and a nil map `"tags":{}` (Go 1.27.3).
-A function is the one kind `fmt` prints as an address however it is asked. A pointer was built
-first: one to a list, a struct or a map is followed once under a verb `fmt` has no pointer form for,
-`%s` among them, and printed a `*[]string`'s secret in 216 of the same renderings, where `Secret`
-held it in none, nor did a failure holding the model. The costs are a function's: a caller wraps the
-value it would otherwise write, `runtime.SecretOf(v)` with `v` an `Opt[string]` for `password`, and
-reads `.Value()`; two models holding equal secrets are unequal to `reflect.DeepEqual`, and `==` does
-not compile on one, so a test compares through `Equal`, which go-cmp asks; and a member a document
-starts or stops marking changes type, a break for its callers, as a reference joining a cycle does
-([recursive references](#recursive-references)). A value a caller takes out with `Value` is its own
-and renders as Go renders it. T-43 holds this section.
+`Equal`, and `IsZero`, which answers what `omitzero` does for a field of type `T` holding the value,
+asking a nil pointer or interface nothing. So a redacted field is left out exactly where a plain
+field of its type and tag is.
+
+**Two models holding equal secrets are equal** to `reflect.DeepEqual`, which follows both pointers,
+and to go-cmp, which asks `Equal`. A function hides a value as well, and was the form before this
+one, but Go finds no two functions equal, a value and itself among them, so every test assertion on
+a model holding one failed. What the pointers give up: a library that prints by reflection and
+follows every pointer, as a test assertion's printed difference can, shows the value.
+
+**A log.** `log/slog`'s JSON handler writes a value as JSON, which is the wire form, and asks a
+`LogValuer` only of the value it is handed. So a model with a redacted position below it declares
+`LogValue`, one line calling the runtime, which returns the model's JSON with each `Secret` written
+as the marker. The members stay apart, so a log can be queried by them:
+
+```json
+"user":{"name":"Ada","email":"","password":"[REDACTED]"}
+```
+
+A `[]User`, or a caller's struct holding a `User`, handed to that handler is written by reflection
+and shows the wire form, as [the shared rule](../../refine/redaction.md#a-redacted-value) says of
+any encoder. The text handler showed it in none of the three.
+
+The costs are a caller's: it writes `runtime.SecretOf(new("…"))` and reads `.Value()`, and a member
+a document starts or stops marking changes type. T-43 holds this section.
 
 ## A shape that is an alias
 
@@ -144,37 +182,28 @@ so an encode ends at the first byte past either limit, with an error and nothing
 sharing each child at 60 levels, 2^60 values as JSON, was refused in 0.4 s at the default. The depth
 scan took 1.6 ms on a 1.1 MB body that json/v2 decoded in 6.7 ms, and a value at json/v2's bound
 decoded in 3 ms on a goroutine's stack, which grows as it needs (Go 1.27.3, darwin/arm64). A count
-kept in each model's `UnmarshalJSONFrom` would miss an `any` position, which json/v2 decodes with no
-code of the SDK's.
+kept in each model's codec would miss an `any` position, which json/v2 decodes with no code of the
+SDK's.
 
-A caller can build a value that holds itself, through a pointer, a slice or a map. Encoding refuses
-it (`encountered a cycle`). Printing must not follow it: Go ends the process on a stack overflow
-(`fatal error: stack overflow`), which no `recover` stops, and a `String` calling each nested
-value's `String` did so on a model whose pointer led back to it. So each model, union struct,
-wrapper and positional struct declares `Format(fmt.State, rune)`, which `fmt` asks before `String`
-and for every verb it asks a method under ([a redacted member](#a-redacted-member)), and renders its
-members itself, calling a nested value's `Format` with a state that carries the level and a count of
-the values the whole print has written; at `MaxDepth` levels, and once that count passes
-`MaxValues`, it writes `...` and returns. `String` and `GoString` print through it and `LogValue`
-returns its text, so all three end, and a caller sees `...` where the value went on. Measured so, a
-value holding itself through a pointer, a slice and a map each printed 64 levels and stopped, as did
-one held from another unit, and `%d`, `%x` and `%q` showed a redacted member as `%v` does. The level
-alone does not end a print: a value holding itself twice would write 2^64 values within it, and with
-the count unread 26 levels took 67 million calls and 7.7 s, where the count stopped it after
-16,777,217 calls, 168 MB and 1.4 s. Where `fmt` asks no method, it follows a slice or a map into
-itself until the process ends (`goroutine stack exceeds 1000000000-byte limit` for `%w` of a value
-whose list held it), which no declaration answers; a decoded value is a tree, so only a value its
-caller built to hold itself meets it. The state is a type of the module's own under `internal/`,
-which no caller can name, and `Format` is a name no member takes ([reserved
-names](naming.md#reserved-names)), as `String` is: 20 properties of the golden spec are named
-`format` (spec @bc6fad24). Go generates no hash and no comparison of a model: `==` compares a
-pointer by identity and is not defined over a slice or a map.
+A caller can build a value that holds itself, through a pointer, a list or a map. Encoding refuses
+it (`encountered a cycle`). Printing must not follow it: `fmt` prints a pointer it meets below the
+value it was handed as an address, but follows a list or a map into itself until Go ends the
+process (`goroutine stack exceeds 1000000000-byte limit`), which no `recover` stops. So a model that
+can hold itself through a list or a map, and no other, declares `Format(fmt.State, rune)`, one line
+calling the runtime. It writes the value's JSON, each `Secret` as the marker, through the writer
+that holds an encode to its limits, and `...` where either was met. Measured so, a value holding
+itself through a list and one through a map each printed 64 levels and stopped under six verbs, and
+one holding a child twice at each of 60 levels ended as soon. With no `Format`, the first two ended
+the process (Go 1.27.5). `fmt` asks no method under a verb it reports as bad, `%w` outside
+`Errorf` among them, and follows such a value until the process ends; a decoded value is a tree, so
+only a value its caller built to hold itself meets it.
 
-So no struct a caller holds is comparable, from its first generation: a model's, a tuple's
+Go's `==` compares a pointer by identity, and is not defined over a list or a map. So no struct a
+caller holds is comparable, from its first generation: a model's, a tuple's
 positional struct, an operation's `<Operation>Params`, a response's headers type and a union's each
 open with the field `_ [0]func()`, which holds nothing and which `==` and a map's key refuse. A
-struct that was comparable stops being so when it gains a list, a map or a box over one, the
-commonest change an API makes, and a caller's `==` then fails to build, a break for a member added.
+struct that was comparable stops being so when it gains a list or a map, the commonest
+change an API makes, and a caller's `==` then fails to build, a break for a member added.
 Measured with Go 1.27.3 and x/exp `a52e3aef5920`: a struct of one string gaining a `[]string`
 member was reported incompatible by `apidiff` (`old is comparable, new is not`), and compatible with
 the field in place, as a `Params` struct gaining a list parameter was; the field left that struct's
@@ -182,41 +211,20 @@ size as it was, raising only the alignment of one narrower than a pointer, and `
 as it answers; and it refuses a literal written without field names, whose callers a member added
 would break as well.
 
-`Validate` walks the same way: it hands its own `Format` that state marked as a check, and each
-`Format` so asked runs its value's checks in place of writing it and passes the state to each nested
-value's `Format`, so a value past `MaxDepth` levels or `MaxValues` values is reported as nested past
-the limit and followed no further. The `error` `Validate` returns then answers `errors.Is(err,
-runtime.ErrNesting)`, a sentinel of the runtime's unit as a kind's is
-([failures](errors.md#ratelimited-in-go)), which a constraint's failure does not answer: a value
-holding itself answered it, with a constraint failing beside it too, and a constraint's failure
-alone did not, its type in another package. A `Validate` calling each nested value's `Validate`
-ended the process on a model whose pointer led back to it (`fatal error: stack overflow`), and no
-other exported method carries the state into another unit, since an exported signature naming an
-internal type is refused (T-64). Measured so, with the checked type in another package, a value
-holding itself was reported at the limit, and one sharing each child at 60 levels after 16,777,216
-values in 1.5 s (Go 1.27.3). An inclusive union's `Format` passes the state to each set field's and
-drops the constraint failures they reported once one passed, never a nesting failure: a union
-holding itself through one field beside one that passes answered `ErrNesting` in either order of the
-fields, as did one whose field held a value past either limit of a type in another package, where
-dropping all they reported returned nil. The state keeps the first 1,000 constraint failures,
-counting the rest, which the error's text gives, and the nesting failure beside them: the value
-sharing each child at 60 levels, its every node failing two constraints, gave 1,000 and a 21 KB text
-in 50 ms and 6 MB, where keeping all gave 16,777,216, a 352 MB text and 4.5 GB (Go 1.27.3). T-63
-holds these.
+T-63 holds these.
 
 ## Recursive references
 
 Go holds a struct field by value, so a cycle of struct fields is an invalid recursive type. A slice,
 a map, a pointer and an interface each break a cycle, so a list, a map, a union and a polymorphic
 base — the last two a struct holding a sealed interface, or a pointer per variant where the union is
-inclusive ([unions](unions.md)) — already do; a model, a tuple's positional struct and the boxes
-above hold their contents by value, and do not. So a reference is held through a pointer when it
+inclusive ([unions](unions.md)) — already do; a model, a tuple's positional struct and
+`OptNil` hold their contents by value, and do not. So a reference is held through a pointer when it
 lies on a cycle of references Go holds by value, read after `Base` and `Mixins` are flattened into
 the declarations they land in. The [shared refine
-helper](../../refine/models.md#recursive-references) finds those cycles. The pointer carries a
-box's state where it can: a required reference is `*T`, which `Validate` reports when nil; an
-optional or a nullable one is `*T`, nil meaning absent or null; and an optional nullable one is
-`Opt[*T]`.
+helper](../../refine/models.md#recursive-references) finds those cycles. An optional or a
+nullable reference is `*T` already ([optionality](#optionality)); a required one becomes `*T`, which
+is sent as `null` where a caller leaves it nil; and an optional nullable one is `OptNil[*T]`.
 
 Go breaks every reference on such a cycle rather than the fewest that would do. The fewest depend
 on the whole graph — one type added elsewhere can change which reference is picked — and each pick

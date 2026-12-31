@@ -17,8 +17,8 @@ lowerings use what that release provides:
   fallback](unions.md#the-fallback)).
 - **`ir.PrimitiveUUID` maps to the standard library's `uuid.UUID`**, new in Go 1.27, so an SDK takes
   no third-party dependency for it. It encodes as the canonical string, through its `MarshalText`.
-- **The auto-pager is an `iter.Seq2[T, error]`** ([pagination](operations.md#pagination)), ranged
-  over with `for item, err := range`.
+- **A pager's items and pages are each an `iter.Seq2`** ([pagination](operations.md#pagination)),
+  ranged over with `for item, err := range`.
 - **Runtime templates are tested with `testing/synctest` and `httptest.NewTestServer`**
   ([T-13](../../testing/mandatory-tests.md)), and the transport template leaves draining unread
   bodies to `net/http` ([runtime templates](emit.md#runtime-templates)).
