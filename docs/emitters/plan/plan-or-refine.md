@@ -1,13 +1,13 @@
 # Plan fact or refine fact
 
-The plan classifies and refine decides ([the plan](overview.md)), and three first targets
-([milestones](../milestones.md)) test that line from the first model. A candidate field belongs in
-the plan only when all three of these hold:
+The plan classifies and refine decides ([the plan](overview.md)), and each target tests that line in
+code as it is built ([the order of the targets](../milestones.md#the-order-of-the-targets)). A
+candidate field belongs in the plan only when all three of these hold:
 
-1. **Neutral.** Its value is the same for every target. Ask it concretely: would Go, Kotlin/JVM or
-   Kotlin Multiplatform ever want a different value, or would a class-based or dynamic target? If
-   any would, it is a refine decision, made by each target with its default injectable through the
-   target's options ([target options](../contract/options.md)).
+1. **Neutral.** Its value is the same for every target. Ask it concretely: would Go, TypeScript,
+   Kotlin/JVM or Kotlin Multiplatform ever want a different value, or would a class-based or dynamic
+   target? If any would, it is a refine decision, made by each target with its default injectable
+   through the target's options ([target options](../contract/options.md)).
 2. **Closed over the document and plan policy.** It is a function of the IR and `plan.Policy`
    alone, and reads none of a target's naming data and no runtime policy, hint or target option.
    Needing one of those is the clearest sign the fact is per-target.
@@ -75,3 +75,20 @@ error, so it cannot read a target's naming data, a runtime policy or a target ([
 layout](../packages.md)); the plan is golden-tested once, with no target in the loop; and a plan
 field's doc comment names what it derives and which artifacts expose it, which a reviewer checks
 against the third test.
+
+## One target reading the plan
+
+The first test asks what every target wants, and the first target reads the plan before any other is
+built. Its code answers the test for one target, and the others' answers are on paper. So while one
+target reads the plan:
+
+- **A field enters the plan with every target's answer.** The change that adds a field, or changes
+  what one holds, answers the first test for each of the first milestone's targets, built or not:
+  from its documents under `targets/`, or for TypeScript, until it has them, from what its language
+  can write. Where a target would want another value, the field has failed the test, as that
+  target's code would have shown.
+- **A field only the built target can use has failed the test.** It is that target's refine
+  decision, in its own packages, until another target's documents name a use for it and all three
+  tests hold.
+
+No test holds either rule: a review does, until a second target reads the field in code.

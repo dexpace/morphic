@@ -71,8 +71,8 @@ unions](../targets/go/unions.md)).
 A union in `TypePlan.Unflattened`, an entry along the model's composition, or one an alias scalar
 there names ([TypePlan](../plan/types.md#a-model-narrowing-a-union)), has no members to flatten in:
 each instance of the model is an instance of one of the union's variants, with the rest of the
-composition beside it ([models](../../ir/models.md#a-union-a-composition-names)). So each of the
-three targets lowers the model as the union it narrows, distributing the composition over the
+composition beside it ([models](../../ir/models.md#a-union-a-composition-names)). So each
+first target lowers the model as the union it narrows, distributing the composition over the
 union's variants as [models](../../ir/models.md#composition-beside-a-union) distributes a union
 written beside one: a variant for each entry of `TypePlan.Composed`, the model with that variant's
 type in the union's place, flattened as the entry says and lowered as any model is, and entries

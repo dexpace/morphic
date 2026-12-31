@@ -1,7 +1,7 @@
 # Open questions (tracked for implementation)
 
 1. **Plan-fact vs refine-fact boundary.** Settled in [plan fact or refine
-   fact](plan/plan-or-refine.md), before the plan layer is built, since three first targets test it
+   fact](plan/plan-or-refine.md), before the plan layer is built, since the first target reads it
    from M3a. It moved the parameter-passing shape out of the plan and removed the fields that copied
    what the IR states.
 2. **Target-AST granularity.** The line is "declarations and signatures = typed AST; behavior and
@@ -28,10 +28,10 @@
 
 7. **Behavior server distribution.** The server T-14 runs against is Go in this repository, and a
    target in another language needs it running beside its own test suite. Whether that is a
-   released binary, a container image or a build at a pinned revision is decided when the Kotlin
-   targets' T-14 suite is built (M3c).
+   released binary, a container image or a build at a pinned revision is decided when
+   TypeScript's T-14 suite is built (M3c), the first in another language.
 8. **Kotlin's unit size.** The [size check](refine/output-units.md#the-size-check) needs a default
    limit on a Gradle module's declarations for each Kotlin target, as Go's is set from a measured
    build. It is set by measuring kotlinc and the Kotlin/Native framework build when the Kotlin
-   targets are built (M3a), and moves only with an options version, as every default does ([target
+   targets are built, and moves only with an options version, as every default does ([target
    options](contract/options.md)).

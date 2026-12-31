@@ -1,19 +1,20 @@
 # Per-target milestone plan
 
 Extends architecture.md §6 milestone 3 (the first emitters) and beyond. The code every target builds
-on comes ahead of the first of them ([the foundation](#the-foundation)).
+on comes ahead of the first of them ([the foundation](#the-foundation)). M3a to M3c are one
+target's milestones, which each target meets in its turn, Go first and the plan layer with it ([the
+order of the targets](#the-order-of-the-targets)).
 
-1. **M3a — plan layer + the three first targets' skeletons.** `emitters/plan` with its
-   language-independent golden corpus; `emitters/golang` and both Kotlin targets (`emitters/kotlin`)
-   emitting models, enums, and one service client end-to-end. Proves the plan/refine/emit boundary
-   and that the IR retains what a refiner needs (architecture.md §6 M3). Three targets at once make
-   the plan's neutrality a test from the first model: a plan field only one of them can use fails
-   the [plan-or-refine test](plan/plan-or-refine.md) at M3a, not when a later language lands. The
-   [build check](verification.md#the-output-builds) lands here too, so every golden builds from the
-   first one.
+1. **M3a — the plan layer and a target's first slice.** `emitters/plan` with its
+   language-independent golden corpus; `emitters/golang` emitting models, enums, and one service
+   client end-to-end, from the golden spec and not from fixtures alone. Proves the plan/refine/emit
+   boundary and that the IR retains what a refiner needs (architecture.md §6 M3). The [build
+   check](verification.md#the-output-builds) lands here too, so every golden builds from the first
+   one. What it builds is then run against a server, since code that builds can still send the wrong
+   request.
 2. **M3b — the hard axes.** Unions (all four wire shapes), discriminators, visibility projections,
-   the four optionality states, containers, external types, values, on each first target. Each is a
-   refine step tied to a specific un-lowered IR fact — the acceptance test cashed.
+   the four optionality states, containers, external types, values. Each is a refine step tied to a
+   specific un-lowered IR fact — the acceptance test cashed.
 3. **M3c — operations & runtime.** Pagination, streaming, LRO, error taxonomy, auth; the runtime
    policy tree, its layers and the reader of embedded policy, and the boilerplate templates; the
    wire-conformance harness; the behavior server, its workflows and its coverage gate (T-14).
@@ -27,16 +28,47 @@ on comes ahead of the first of them ([the foundation](#the-foundation)).
    checks](verification.md#the-manifest-says-what-the-output-holds). It needs the [correlation
    key](../ir/derived-facts.md#correlation-keys), which shipped names, regions, files written once
    and unmatched keys all match on.
-6. **M5 — a further language family (TS or Python).** Proves the plan holds beyond the first
-   targets' statically typed languages: a new target is a new target AST + printer + refine pipeline
+6. **M5 — a further language family (such as Python).** Proves the plan holds beyond the languages
+   that read it while it was built: a new target is a new target AST + printer + refine pipeline
    reusing the shared plan and step contract, forcing **no** IR or plan change. The shared plan
-   first pays back at M3, where three targets read it.
+   first pays back within M3, when the second target reads it.
 
 Beyond the milestones, a command-line client is a documented extension point rather than a
 scheduled target: a registry entry over `Doc + Plan`, as docs and mocks are, whose inputs and flag
 rules [docs and mocks](docs-and-mock.md#a-command-line-target) sets out. No milestone depends on it.
 A renderer outside Morphic, printing a target's AST on another platform, is an extension point of
 the same kind ([a renderer outside Morphic](README.md#a-renderer-outside-morphic)).
+
+## The order of the targets
+
+The targets of M3 are built one at a time: **Go, then TypeScript, then Kotlin**, whose two targets
+share one pipeline ([package layout](packages.md)). A target takes M3a to M3c before the next one
+starts, so one language's AST, printer and toolchain are paid for at a time, and an SDK someone can
+use does not wait for another language.
+
+- **Go is first.** Its documents are written, and the gate already holds its formatter, its type
+  checker and its compiler, so what it emits is held to building from the first golden.
+- **TypeScript is second.** Its types are structural where Go's and Kotlin's are nominal, so it asks
+  more of the plan's neutrality than Kotlin would. Its documents under `targets/` come before its
+  code ([how the documents divide](README.md#how-the-documents-divide)).
+- **Kotlin follows**, both targets together, as they are one pipeline.
+
+The cost is what one reader cannot test. Until TypeScript reads the plan, no code shows that a field
+only Go can use is in it, so the [plan-or-refine test](plan/plan-or-refine.md) is held on paper, by
+[the rule for a lone reader](plan/plan-or-refine.md#one-target-reading-the-plan). A plan field may
+therefore move when TypeScript lands, where M5's family is held to moving none.
+
+Three other orders were weighed:
+
+- **Go and both Kotlin targets at once.** It was the order before this one, for the sake of testing
+  neutrality in code from the first model. It needs two target ASTs, two printers and two toolchains
+  before one SDK builds, and gives the plan two independent readers of nominal types, not three.
+- **TypeScript first.** A union costs it no declaration, so its first slice would cover more of the
+  golden spec: 2,224 of the 4,159 operations are in a group that reaches a union or a stream, which
+  Go's first slice degrades (spec @5b7e5e40, morphic @dafb5a08). Its documents are unwritten and
+  the gate holds none of its toolchain.
+- **Two targets on parallel tracks.** The plan is then built for two readers at once, and each of
+  its first decisions waits for both.
 
 ## What M3 lowers
 
@@ -76,7 +108,7 @@ as `Model.abstract`, `Property.presence`, `Enum.flags` and the `host` parameter 
 The foundation is the code every target shares, and it ends where a target can be registered,
 configured, run, checked and written, with one home for every rule two targets must agree on. It
 emits nothing itself: the first target's first slice is its acceptance. It comes ahead of M3a's
-targets, and after the first slice of the plan layer, which its contract reads, because each of
+target, and after the first slice of the plan layer, which its contract reads, because each of
 those rules, built target by target, is written once per target and the copies disagree, on where a
 word ends, on which paths collide, on what an interrupted write leaves behind. [Package
 layout](packages.md) holds its layers.

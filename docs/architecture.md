@@ -914,9 +914,10 @@ SDK built on it is something a caller asks for with `none`, never a default.
 1. **IR + OpenAPI 3.x compiler** — `ir` package, validate pass, golden corpus, JSON round-trip.
 2. **Swagger 2.0 lift** — normalization into the OpenAPI compiler; proves the
    format-version-normalization seam.
-3. **First emitters** — Go, Kotlin/JVM and Kotlin Multiplatform end-to-end from one plan; proves the
-   plan/refine/emit boundary, the plan's neutrality across three targets, and that the IR retains
-   everything a refiner needs ([the milestone plan](./emitters/milestones.md)).
+3. **First emitters** — Go, then TypeScript, then Kotlin/JVM and Kotlin Multiplatform, each
+   end-to-end from one plan; proves the plan/refine/emit boundary, the plan's neutrality across
+   nominal and structural types, and that the IR retains everything a refiner needs ([the milestone
+   plan](./emitters/milestones.md)).
 4. **Second family compiler (TypeSpec or Smithy)** — proves the spec-agnostic claim: richer-than-
    OpenAPI concepts (interfaces, custom scalars, lifecycle visibility, declared pagination) flow
    through untouched IR code.

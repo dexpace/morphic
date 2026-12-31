@@ -105,7 +105,7 @@ emitters/
 │   ├── naming/        #   Go's naming data: each role's convention, the reserved names, the
 │   │                  #   default tables of each options version
 │   └── mergeadapter.go#   dst additive-merge adapter (write-integrate.md)
-├── kotlin/            # ◀ FIRST TARGETS (TargetKeys "kotlin-jvm" and "kotlin-multiplatform")
+├── kotlin/            # after TypeScript (TargetKeys "kotlin-jvm" and "kotlin-multiplatform")
 │   ├── emitter.go     #   NewJVM() and NewMultiplatform(): one pipeline, two Platform profiles
 │   ├── platform.go    #   Platform: the built-in type table, identifier rules, transport
 │   ├── ktast/         #   typed Kotlin AST (sealed sum) + printer
