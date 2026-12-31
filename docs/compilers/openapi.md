@@ -8881,28 +8881,41 @@ A requirement's key names an entry of the source's `securitySchemes`, whichever 
 requirement, matched exactly, in the specification's order. A key that is the name of an entry is
 that name, at every minor. From 3.2, which lets a key be the URI of a Security Scheme Object, any
 other key is a reference, read against the document holding the requirement
-([`references`](#references)), a bare word as a relative URI: one landing on an entry of the source's
-`securitySchemes`, or naming one that resolves to nothing, names that entry, as its name would, and
-one landing on a Security Scheme Object anywhere else, in the source or another document, names that
-object, lowered once where it is declared, under the ID its position there derives
+([`references`](#references)), a bare word as a relative URI: one landing on an entry of the
+source's `securitySchemes`, or naming one that resolves to nothing, names that entry, as its name
+would, and one landing on a Security Scheme Object anywhere else, in the source or another document,
+names that object, lowered once where it is declared, under the ID its position there derives
 ([identity](../ir/identity.md)), whichever requirement reaches it first. 3.0 and 3.1 define no URI
-form, so there a key is a name alone. A name that reaches no mechanism lowers to a
-scheme of kind `unresolved` ([auth](../ir/auth.md#unresolved-schemes)), one per name, and is
-reported as an `openapi/unresolved-security-scheme` error at each requirement, quoting the key as
-written. Where a declared scheme that reaches a mechanism is a near miss of the name, the error
-names it, resolution staying exact: the first that holds of the same neutral name, the same letters
-and digits in any case, and, for a name of 4 to 64 bytes where at most 64 declared schemes reach a
-mechanism, a name one edit apart, an insertion, a deletion, a substitution or two adjacent runes
-swapped, the least in byte order where several do. A key read as a reference that lands on nothing adds why,
-in the words the reference's own report would use, and lowers to a scheme minted from the key and the
-document writing it, so one key in two documents is two schemes. Nothing else
-about the requirement changes: the option keeps its other schemes, its scopes and its place in the
-list, so an operation stating its own requirement does not read as inheriting, and an option whose
-name reaches no mechanism does not vanish from the options beside it. The error is reported however
-the rest lowers, since the specification requires the name to correspond to a scheme and what it
-means is missing ([`validation`](#validation)). A name holds whatever is beside it, whether or not
-it reaches a mechanism, since an option demands every scheme it names: a value that reads as no list
-of strings lists no scopes, a warning from the rule table for a `null` and an error for any other
+form, so there a key is a name alone. A name that reaches no mechanism lowers to a scheme of kind
+`unresolved` ([auth](../ir/auth.md#unresolved-schemes)), one per name, and is reported as an
+`openapi/unresolved-security-scheme` warning at each requirement, quoting the key as written. Where
+a declared scheme that reaches a mechanism is a near miss of the name, the warning names it,
+resolution staying exact: the first that holds of the same neutral name, the same letters and digits
+in any case, and, for a name of 4 to 64 bytes where at most 64 declared schemes reach a mechanism, a
+name one edit apart, an insertion, a deletion, a substitution or two adjacent runes swapped, the
+least in byte order where several do. A key read as a reference that lands on nothing adds why, in
+the words the reference's own report would use, and lowers to a scheme minted from the key and the
+document writing it, so one key in two documents is two schemes. Nothing else about the requirement
+changes: the option keeps its other schemes, its scopes and its place in the list, so an operation
+stating its own requirement does not read as inheriting, and an option whose name reaches no
+mechanism does not vanish from the options beside it. The warning is reported however the rest
+lowers.
+
+It is no error, though the specification requires the name to correspond to a scheme and no
+mechanism is known. An error is for a document that may say something the spec does not ([what fails
+a run](../architecture.md#4-diagnostics--provenance)), and this one says what the spec does: the
+operation demands a credential, by that name. An SDK asks its caller for it and refuses the call
+unsent without it ([auth](../emitters/operations/auth.md#unresolved-schemes)), so no other operation
+is affected. As an error, one such name kept a project from generating any operation of the
+document: 4 of the golden spec's 4,159 name one, at which it generated nothing (spec @5b7e5e40,
+morphic @dafb5a08). It costs a caller who mistypes a name: the run passes, and a name the document's
+own `security` mistypes has every operation inheriting it ask for a credential that does not exist. The
+warning says so at the requirement, with the near miss where there is one, and `--fail-on warning`
+or a triage rule rating the code an error fails the run on it.
+
+A name holds whatever is beside it, whether or not it reaches a mechanism, since an option demands
+every scheme it names: a value that reads as no list of strings lists no scopes, a warning from the
+rule table for a `null` and an error for any other
 ([`requirement-scopes`](../parser-library.md#requirement-scopes)). A scope is the text an item
 writes, so a plain date is one ([`undecoded-scalar`](../parser-library.md#undecoded-scalar)). The
 scopes an option lists for one scheme are a set: a scope written again is kept once, at its first

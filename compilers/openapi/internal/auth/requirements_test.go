@@ -69,8 +69,8 @@ components:
 	assert.Equal(t, ir.AuthKindUnresolved, scheme.Kind)
 	assert.Equal(t, "ghost", scheme.Name.Source)
 
-	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnresolvedSecurityScheme, ir.SeverityError),
-		"reported as an error, once: %+v", diags)
+	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnresolvedSecurityScheme, ir.SeverityWarning),
+		"reported as a warning, once: %+v", diags)
 	assert.Zero(t, openapitest.CountDiagsAt(diags, diag.UnresolvedRef, ir.SeverityError),
 		"a requirement is no $ref, and nothing it names is lost")
 }
@@ -104,7 +104,7 @@ components:
 				{Scheme: ids.Auth("other"), Scopes: []string{"read"}},
 			}, svc.Auth[1].Schemes, "both members of the AND, in source order")
 			assert.Contains(t, doc.Auth, ids.UnresolvedAuth("ghost"))
-			assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnresolvedSecurityScheme, ir.SeverityError), "%+v", diags)
+			assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnresolvedSecurityScheme, ir.SeverityWarning), "%+v", diags)
 		})
 	}
 }
@@ -246,7 +246,7 @@ components:
 	assert.Equal(t, []ir.AuthID{ids.Auth("key")}, schemeUses(svc.Auth[0]))
 	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth("missing")}, schemeUses(svc.Auth[1]), "in its own place")
 	assert.Empty(t, svc.Auth[2].Schemes, "the trailing empty option still means no-auth-is-fine")
-	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnresolvedSecurityScheme, ir.SeverityError))
+	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnresolvedSecurityScheme, ir.SeverityWarning))
 	diagnostic, ok := openapitest.FirstDiag(diags, diag.UnresolvedSecurityScheme)
 	require.True(t, ok, "reported: %+v", diags)
 	assert.Equal(t, jsontext.Pointer("/security/1"), diagnostic.Provenance.Pointer,

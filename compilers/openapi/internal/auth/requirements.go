@@ -195,7 +195,7 @@ func landingName(serviceContext service.Ctx, end reftable.DocumentPointer) strin
 // unresolvedDiag reports, at pointer, the requirement key key naming no scheme
 // with a mechanism, with clauses saying more.
 func unresolvedDiag(serviceContext service.Ctx, pointer jsontext.Pointer, key, clauses string) ir.Diagnostic {
-	return serviceContext.DiagAt(ir.SeverityError, diag.UnresolvedSecurityScheme, pointer,
+	return serviceContext.DiagAt(ir.SeverityWarning, diag.UnresolvedSecurityScheme, pointer,
 		"security requirement references unresolved scheme %q: the requirement is kept, and the scheme has no mechanism%s",
 		key, clauses)
 }

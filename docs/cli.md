@@ -149,8 +149,8 @@ exactly, and a reason:
 
 ```json
 {"rules": [
-  {"code": "openapi/unresolved-security-scheme", "severity": "warning",
-   "reason": "the gateway names these schemes, and the SDK sends none of them"},
+  {"code": "openapi/incomplete-security-scheme", "severity": "warning",
+   "reason": "the gateway applies these schemes, and the SDK sends none of them"},
   {"code": "openapi/degraded-construct", "pointer": "/components/schemas/Pet/readOnly", "accept": true,
    "reason": "Pet is only ever read"}
 ]}
@@ -222,10 +222,10 @@ verdict failed writes nothing and a failed `generate` write exits `2`.
 ```json
 {"version": 3, "failed": false,
  "sources": [{"format": "openapi@3.1", "path": "openapi.yaml", "hash": "…"}],
- "findings": [{"diagnostic": {"severity": "error", "code": "openapi/unresolved-security-scheme",
-                              "message": "…", "provenance": {"source": 0, "pointer": "/security/0/key"}},
+ "findings": [{"diagnostic": {"severity": "error", "code": "openapi/incomplete-security-scheme",
+                              "message": "…", "provenance": {"source": 0, "pointer": "/components/securitySchemes/key"}},
                "severity": "warning",
-               "rule": {"code": "openapi/unresolved-security-scheme", "severity": "warning", "reason": "…"}}],
+               "rule": {"code": "openapi/incomplete-security-scheme", "severity": "warning", "reason": "…"}}],
  "unusedRules": [],
  "warnings": []}
 ```

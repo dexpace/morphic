@@ -112,8 +112,9 @@ none: an OpenAPI 3.2 requirement can name a scheme by a URI the compiler does no
 entry can write `in` and `name` under no `type`. So the scheme fills no field saying how to
 authenticate, and `irverify` reports one that does (`ir/unresolved-auth-has-mechanism`). What it
 does hold is what a declaration wrote, if one did: its `Docs` and `Deprecation`, and the rest
-verbatim under `Unmodeled`. A compiler reports an error for each such scheme, so a document holding
-one reaches an emitter only where its caller accepted that finding. Its ID is in a namespace of its
+verbatim under `Unmodeled`. A compiler reports a warning at each
+requirement naming one, and an error at a declaration that names no mechanism, or whose reference
+reaches none. Its ID is in a namespace of its
 own ([identity](./identity.md#unresolved-schemes)).
 
 The premise is measured. `cloudflare/api-schemas` at `319dc756`, the golden spec, names three such

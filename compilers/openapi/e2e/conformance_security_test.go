@@ -240,7 +240,7 @@ func assertSecurityUnresolved(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 	var pointers []jsontext.Pointer
 	for _, diagnostic := range diags {
 		if diagnostic.Code == diag.UnresolvedSecurityScheme {
-			assert.Equal(t, ir.SeverityError, diagnostic.Severity)
+			assert.Equal(t, ir.SeverityWarning, diagnostic.Severity)
 			pointers = append(pointers, diagnostic.Provenance.Pointer)
 		}
 	}

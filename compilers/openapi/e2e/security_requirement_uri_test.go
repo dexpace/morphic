@@ -135,7 +135,7 @@ func TestCompile_ASecurityRequirementURIThatLandsNowhereIsUnresolved(t *testing.
 `
 	doc, diags := compileRequirements(t, entry, requirementSchemes)
 
-	assert.Equal(t, []string{"error openapi/unresolved-security-scheme /paths/~1nowhere/get/security/0"}, findingsAt(diags))
+	assert.Equal(t, []string{"warning openapi/unresolved-security-scheme /paths/~1nowhere/get/security/0"}, findingsAt(diags))
 	missing := schemeOf(t, doc, "nowhere")
 	require.Contains(t, doc.Auth, missing)
 	assert.Equal(t, ir.AuthKindUnresolved, doc.Auth[missing].Kind)
@@ -184,8 +184,8 @@ paths:
 	doc, diags := compileVerified(t, src, openapi.Options{})
 	require.NotNil(t, doc)
 	assert.Equal(t, []string{
-		"error openapi/unresolved-security-scheme /components/pathItems/Mounted/get/security/0",
-		"error openapi/unresolved-security-scheme /paths/~1otherDocument/get/security/0",
+		"warning openapi/unresolved-security-scheme /components/pathItems/Mounted/get/security/0",
+		"warning openapi/unresolved-security-scheme /paths/~1otherDocument/get/security/0",
 		"warning pass/name-collision ",
 	}, findingsAt(diags), "the two schemes take the key they are named by, so their names are shared")
 	other, mounted := schemeOf(t, doc, "otherDocument"), schemeOf(t, doc, "mountedOwn")
@@ -312,9 +312,9 @@ func TestCompile_ASchemeAtADocumentsRootIsNamedForItsDocument(t *testing.T) {
 func TestCompile_ARequirementKeyIsReportedOnceWhateverItsValue(t *testing.T) {
 	t.Parallel()
 	for value, want := range map[string][]string{
-		"[]": {"error openapi/unresolved-security-scheme /paths/~1a/get/security/0"},
-		"{}": {"error openapi/unresolved-security-scheme /paths/~1a/get/security/0",
-			"error openapi/validation/validation-type-mismatch /paths/~1a/get/security/0/#~1x-missing"},
+		"[]": {"warning openapi/unresolved-security-scheme /paths/~1a/get/security/0"},
+		"{}": {"error openapi/validation/validation-type-mismatch /paths/~1a/get/security/0/#~1x-missing",
+			"warning openapi/unresolved-security-scheme /paths/~1a/get/security/0"},
 	} {
 		_, diags := parseVerified(t, `openapi: 3.2.0
 info: {title: T, version: "1"}

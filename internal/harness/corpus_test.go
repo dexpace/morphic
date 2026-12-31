@@ -133,12 +133,8 @@ func knownInvalid() map[string]bool {
 		// reads as an external reference, which the default options refuse
 		// (#14).
 		filepath.FromSlash("../../testdata/dangling/openapi/f12-refs.yaml"): true,
-		// A security requirement naming a scheme with no
-		// components.securitySchemes declaration, kept with an error beside it,
-		// naming a scheme minted for it rather than a dangling AuthID (#14).
-		filepath.FromSlash("../../testdata/dangling/openapi/f30-protocol-surface.yaml"): true,
-		// The same at every carrier, with a name an entry holds and states no
-		// mechanism for, which the specification bars just the same.
+		// An entry of securitySchemes that names no mechanism, and one whose $ref
+		// reaches nothing, each of which the specification bars.
 		filepath.FromSlash("../../testdata/conformance/openapi/security-unresolved.yaml"): true,
 		// An allOf entry beside a $ref writing a length no JSON number spells,
 		// which the specification bars; the case pins how the kept $refs are
