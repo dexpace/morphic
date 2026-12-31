@@ -1,0 +1,164 @@
+# Operations in TypeScript
+
+## The client
+
+```ts
+const client = new Client({ auth: { api_token: token } });
+const page = await client.accounts.accountsListAccounts({ per_page: 50 });
+```
+
+`Client` has a member for each group, and a group's class a method for each operation. A standalone
+function per operation was weighed: a bundler can drop each function a program does not call, and a
+class it keeps whole. A class per group keeps most of that gain and is what an editor completes
+([what a caller reaches](overview.md#what-a-caller-reaches-of-the-runtime)).
+
+The settings ([the client](../../operations/client.md)) are one object, `ClientOptions`: `auth`,
+`server` and its `variables`, `baseURL`, `transport`, `hook`, a member per [client
+setting](../../operations/client.md#client-settings), and one per policy member a caller sets,
+`maxAttempts`, `requestTimeout`, `idleTimeout`, `maxPages` and the rest of [the
+list](../../contract/runtime-policy.md#what-a-layer-writes). A duration is a number of milliseconds.
+`client.withOptions({ … })` returns a client holding the same settings with those replaced.
+
+- **`transport`** is `(url: string, init: RequestInit, context: unknown) => Promise<Response>`,
+  `fetch` by default, so a wrapper is a function calling the one it replaces.
+- **`hook`** is `(event: runtime.Event, context: unknown) => unknown`. What it returns is the
+  `context` the next event and `transport` are handed. This was not measured.
+
+## The request type
+
+An operation's inputs follow [the shared default](../../refine/requests.md): path parameters
+positional, in the URI template's order, then one object, then the call's options:
+
+```ts
+accountsUpdateAccount(
+  accountId: string,
+  params: AccountsUpdateAccountParams,
+  options?: runtime.CallOptions,
+): Promise<IamResponseSingleAccount>;
+```
+
+- `<Operation>Params` holds every other input, each under its wire name, and the body under `body`.
+  Two inputs of one wire name in two locations take a collision's suffix, and an input named `body`
+  is `body_`; the golden spec has neither. The method takes `params` as optional where nothing in it
+  is required, and not at all where it would be empty.
+- `CallOptions` holds what is set for one call: `signal`. It is there on every method from the first
+  generation, so a member added to it breaks no caller.
+- A form or multipart body gives its fields to `params` in `body`'s place, a file being a `Blob`.
+
+A method's body is one call. It hands the runtime the operation's record, data that says how the
+request is built:
+
+```ts
+const accountsUpdateAccountOperation: internal.Operation = {
+  name: "accounts.accountsUpdateAccount",
+  method: "PUT",
+  path: "/accounts/{account_id}",
+  body: { mediaType: "application/json", required: true },
+  auth: [["api_token"], ["api_email", "api_key"]],
+  returns: "json",
+};
+```
+
+So the target AST's body records ([one node per
+declaration](../../refine/target-ast.md#one-node-per-declaration-and-a-record-for-each-body)) print
+as object literals. The runtime sends the inputs a record names and no other.
+
+## Ending a call
+
+`options.signal` ends a call at any point, a wait between attempts included. The method then rejects
+with the signal's own `reason`, which is the caller's value and no failure of the runtime's.
+
+A timeout is the runtime's: a timer and an `AbortController` per attempt, both released when the
+attempt ends. It rejects with a `TimeoutError`. Joining the two signals with `AbortSignal.any` would
+raise the browser floor and leave the runtime to guess which one fired.
+
+## Redirects
+
+The runtime asks `fetch` for `redirect: "manual"` and follows each redirect as [runtime
+policy](../../contract/runtime-policy.md#the-canonical-vocabulary) says. Node.js, Bun, Deno and
+workerd gave it the status and the `Location`.
+
+**A browser does not.** Chromium 159 answered with a response of type `opaqueredirect` and status 0,
+which says nothing of where it leads. The runtime rejects such a call with a `TransportError` whose
+`causes` is `["Redirect"]`. Letting the browser follow it was weighed: the browser then chooses
+which headers go to the next origin, and a key in a header of the API's own could be one.
+
+## What a platform refuses
+
+- **`User-Agent` and `Cookie`.** Chromium 159 dropped both without an error, and Node.js 22.24.0
+  sent both. So in a browser a cookie parameter, and an `apiKey` in a cookie, are the browser's to
+  send, and `Telemetry.ClientHeader` names the client.
+- **A base URL holding a user and a password.** `fetch` refuses it, and its message quotes the URL
+  whole. The runtime takes both out of the URL and sends them as `Authorization: Basic`, unless the
+  auth step writes that header.
+- **Environment variables.** A browser has none, so there `Timeout.RequestEnvVar` and
+  `UserAgent.AgentEnvVars` read as unset.
+
+One generation serves every platform, so the target reports none of these.
+
+## Pagination
+
+A paged operation has its own method, returning one page, and a second, named by its words and
+`pager` ([pagination](../../operations/pagination.md)):
+
+```ts
+for await (const account of client.accounts.accountsListAccountsPager({ per_page: 50 }).items()) {
+  …
+}
+```
+
+`Pager<Item, Page>` is an interface of the runtime's whose `items()` and `pages()` each return an
+`AsyncIterable`. Nothing is sent until one is read, each read starts a walk of its own, and a loop
+that breaks fetches no further page. A walk's numbers are `bigint`s inside the runtime, so a page or
+an offset is exact at any size.
+
+`pages()` gives each page as the response's whole body.
+
+## Streaming
+
+A stream's method returns `Promise<runtime.Stream<T, H>>`, resolved once the response's head has
+arrived. `Stream` is an `AsyncIterable<T>` with `headers: H`, the response's declared headers, and
+`close()`, which a loop calls when it ends or breaks. It declares no `Symbol.asyncDispose` ([the
+language floor](overview.md#the-language-floor)). The runtime reads the body through its
+`getReader()`, since Safari iterates a `ReadableStream` only from 27. `Timeout.Idle` is a timer
+restarted by each read. A client stream takes an `AsyncIterable<T>` in `params.body`, which needs
+`fetch`'s streaming request body and was not measured. T-24 holds it.
+
+## Auth
+
+`ClientOptions.auth` has a member for each scheme, spelled as the document names the scheme, holding
+a `Credential`: a string, or a function returning one or a promise of one, called for each attempt.
+That function is where a caller refreshes a token. An `http_basic` scheme takes
+`{ username, password }`. A scheme the runtime cannot apply, an unresolved one among them, takes an
+`Authenticator`:
+
+```ts
+type Authenticator = (request: {
+  method: string;
+  url: URL;
+  headers: Headers;
+  body: string | Blob | undefined;
+}) => void | Promise<void>;
+```
+
+It writes into `url` and `headers`, last ([where a credential can be
+read](../../operations/auth.md#where-a-credential-can-be-read)). A credential holding a character no
+header takes is refused with the scheme's name alone, where `fetch`'s own error quotes the value.
+
+
+
+## Stability
+
+An `alpha` or `beta` operation's documentation gives its tier a paragraph after the summary,
+`Beta: breaking changes are possible but not expected.`
+([stability](../../operations/stability.md)). TypeScript has no annotation a caller must accept.
+
+## Operations the API sends
+
+A service's receiver ([operations the API sends](../../operations/inbound.md)) is a class
+`Receiver`, built from `{ auth, verify, unauthenticated }`, with
+`parseZoneCreated(request: Request): Promise<ZoneCreatedRequest>` for each. It takes the web's
+`Request`, which Deno, Bun, Workers and the frameworks over them hand a handler, and reads its body
+as text once, for the check and then for `JSON.parse`. A response type has `toResponse(): Response`.
+A caller on Node.js's own `http` server builds the `Request` first. The golden spec sends no
+operation, and none of this was measured. T-71 holds it.

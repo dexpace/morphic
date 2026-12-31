@@ -90,6 +90,11 @@ its own, and answers every construct of the [lowering table](refine/lowering-tab
   [unions](targets/go/unions.md), [naming](targets/go/naming.md),
   [operations](targets/go/operations.md), [return shapes](targets/go/returns.md),
   [failures](targets/go/errors.md).
+- TypeScript: [overview](targets/typescript/overview.md), [lowering
+  table](targets/typescript/lowering.md), [types](targets/typescript/types.md),
+  [models](targets/typescript/models.md), [unions](targets/typescript/unions.md),
+  [naming](targets/typescript/naming.md), [operations](targets/typescript/operations.md), [return
+  shapes](targets/typescript/returns.md), [failures](targets/typescript/errors.md).
 - Kotlin/JVM and Kotlin Multiplatform: [overview](targets/kotlin/overview.md), [lowering
   table](targets/kotlin/lowering.md), [types](targets/kotlin/types.md),
   [models](targets/kotlin/models.md), [unions](targets/kotlin/unions.md),
@@ -246,9 +251,10 @@ tracks](milestones.md#the-three-tracks)): Go (`"go"`), TypeScript (`"typescript"
 (`"kotlin-multiplatform"`: JVM, Native/iOS and JS/Wasm from common code) follows them, on
 Kotlin/JVM's package.
 
-TypeScript has no documents under `targets/` yet. Until it does, a shared document that says what
-*the first targets* do says it of Go and Kotlin, which it was measured of. The change that writes
-TypeScript's reads each such sentence again.
+A TypeScript value is the JSON the API sent, and no code decodes it ([a value is its
+JSON](targets/typescript/overview.md#a-value-is-its-json)). So where a shared document has a decoder
+refuse, drop or substitute a value, or an encoder write one, TypeScript's documents say what its
+caller gets.
 
 ## A renderer outside Morphic
 
