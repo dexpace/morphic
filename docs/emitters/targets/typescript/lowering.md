@@ -7,7 +7,7 @@ and degrades with its code ([what M3 lowers](../../milestones.md#what-m3-lowers)
 | IR construct | TypeScript |
 |---|---|
 | fixed-width `Primitive` (`int8`…`uint64`, `float32`, `float64`) | `number`, and `number \| bigint` for `int64` and `uint64` ([integers](types.md#integers)); a fraction or a value out of range is handed on |
-| unbounded `Primitive` (`integer`, `number`, `float`) | `number`, marked `Inferred`; an `integer` past 2^53 − 1 arrives as a `bigint` whatever its type says; a configuration's row may type either `number \| bigint` |
+| unbounded `Primitive` (`integer`, `number`, `float`) | `number`, marked `Inferred`; an integer a `number` does not hold arrives as a `bigint` whatever its type says ([integers](types.md#integers)); a configuration's row may type either `number \| bigint` |
 | `decimal`, `decimal128` | no compiler produces one: `number` with `emitters/typescript/unsupported-decimal`, since a digit past a double's is lost |
 | `bool`, `string`, `bytes`, `url` | `boolean`; `string` for the other three, bytes as their base64 text |
 | `uuid` | `string`, in the case it arrived in |
@@ -41,7 +41,7 @@ and degrades with its code ([what M3 lowers](../../milestones.md#what-m3-lowers)
 | `ErrorCase{Fault, Retryable}` | a thrown class of the runtime per error class, under `ClientError` or `ServerError`; declared facts win over policy ([failures](errors.md)) |
 | `Response` beside the primary (`OpPlan.OtherResponses`) | one read as `Return` returned as the primary; no body → `undefined` in the return; another body, or one that is not JSON → a thrown `OtherResponseError` ([return shapes](returns.md)) |
 | `Auth` OR-of-ANDs | `auth` of the client's options, a member per scheme under the scheme's own name; the first option whose schemes are all configured is sent; with none, a `RefusedError` naming them and nothing sent ([auth](operations.md#auth)) |
-| `Value{Number BigVal, Constructor, Ref, symbol}` | text of the documentation: a default is documented and never sent; an integer past 2^53 − 1 written as a `bigint` literal, `9007199254740993n`; a constructor or a symbol draws `emitters/typescript/unsupported-value` |
+| `Value{Number BigVal, Constructor, Ref, symbol}` | text of the documentation: a default is documented and never sent; an integer a `number` does not hold ([integers](types.md#integers)), an enum's member among them, written as a `bigint` literal, `9007199254740993n`; a constructor or a symbol draws `emitters/typescript/unsupported-value` |
 | `Naming{Canonical}` | types, methods and arguments cased by `naming.Render`; a member, a request's field, an enum's value and a tag never rendered, each its wire text, quoted where it is no identifier ([naming](naming.md)) |
 
 ## The step list in TypeScript

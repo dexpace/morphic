@@ -16,7 +16,7 @@ Code runs only where `JSON.parse` gives a wrong value, never where it gives an i
 
 | Value | What `JSON.parse` gives | Code |
 |---|---|---|
-| an integer past 2^53 − 1 | another integer: `9007199254740993` reads as `9007199254740992` | read as a `bigint` |
+| an integer a `number` does not hold | another integer: `9007199254740993` reads as `9007199254740992` | read as a `bigint` |
 | a number past a double's range, `1e400` | `Infinity`, which `JSON.stringify` writes as `null` | refused |
 | a timestamp, a date, a duration | its text, the offset and every digit whole | none |
 | bytes | their base64 text | none |
@@ -58,11 +58,12 @@ newer, Deno, Bun, Cloudflare Workers and browsers.** Measured over a client of t
   run.
 
 The JavaScript is ES2022, and the runtime uses `fetch`, `Headers`, `AbortController`,
-`ReadableStream` and `crypto.randomUUID`. It does without newer features that would raise the floor
-for nothing it needs: the reviver's `context.source` and `JSON.rawJSON` (Safari 18.4, Firefox 135),
-`AbortSignal.any` (Safari 17.4), iterating a `ReadableStream` (Safari 27), and
-`Symbol.asyncDispose`, whose declaration also fails for a caller whose `lib` lacks
-`esnext.disposable` (`TS2550`, 7.1.2). The versions are those of `@mdn/browser-compat-data` 8.1.14.
+`ReadableStream` and `crypto.getRandomValues`, from which it also draws an idempotency key. It does
+without newer features that would raise the floor for nothing it needs: the reviver's
+`context.source` and `JSON.rawJSON` (Safari 18.4, Firefox 135), `AbortSignal.any` (Safari 17.4),
+iterating a `ReadableStream` (Safari 27), and `Symbol.asyncDispose`, whose declaration also fails
+for a caller whose `lib` lacks `esnext.disposable` (`TS2550`, 7.1.2). The versions are those of
+`@mdn/browser-compat-data` 8.1.14.
 
 Node.js 22 is the oldest line still supported, and 22.12.0 the first of it where `require` of an ES
 module needs no flag: 22.11.0 refused the package (`ERR_REQUIRE_ESM`).
@@ -104,11 +105,12 @@ src/client.ts, src/<group>.ts, src/models.ts
 "exports": { ".": "./dist/index.js", "./*": "./dist/units/*.js" }
 ```
 
-It is written once, stating `0.0.0`, because npm requires a version there and the version is its
-owner's ([surface verification](../../surface-verification.md#the-level-a-regeneration-reports)).
-The target emits TypeScript source, and the owner's `build` script compiles it to `dist`. Emitting
-JavaScript and declaration files itself was the alternative: it saves a caller nothing and needs a
-second printer.
+A dependency a type-table row names later is its owner's to add there, which the build check reports
+as an import it cannot resolve. The file is written once, stating `0.0.0`, because npm requires a
+version there and the version is its owner's ([surface
+verification](../../surface-verification.md#the-level-a-regeneration-reports)). The target emits
+TypeScript source, and the owner's `build` script compiles it to `dist`. Emitting JavaScript and
+declaration files itself was the alternative: it saves a caller nothing and needs a second printer.
 
 ## Options
 
@@ -118,6 +120,7 @@ has](../../contract/options.md#the-options-every-sdk-target-has):
 | Key | Holds | Default |
 |---|---|---|
 | `package` | the package's npm name, `@example/sdk` | required |
+| `errorStyle` | how a failure reaches its caller ([failures](errors.md#how-a-failure-reaches-its-caller)) | `throw`, the one built |
 
 ## Output units
 A TypeScript [unit](../../refine/output-units.md) is an entry of the package: the root is

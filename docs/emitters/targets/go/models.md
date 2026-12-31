@@ -2,7 +2,8 @@
 
 ## Optionality
 
-Go tells two states apart with `nil`, so one of the four states has a wrapper ([the shared
+Go tells two states apart with `nil`, so one of the four states has a wrapper, and a second takes
+one over a type `nil` cannot serve ([the shared
 rule](../../refine/models.md#optionality--nullability--presence-inv8)):
 
 | State | Go | Unset | Set to its empty value |

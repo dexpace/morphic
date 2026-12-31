@@ -114,6 +114,7 @@ has](../../contract/options.md#the-options-every-sdk-target-has):
 | `package` | the root package, `com.example.sdk` | required |
 | `group` | the Maven group its artifacts are published under | the root package |
 | `artifact` | the root artifact's name, which a split's modules begin with | the root package's last segment |
+| `errorStyle` | how a failure reaches its caller ([failures](errors.md#how-a-failure-reaches-its-caller)) | `throw`, the one built |
 
 ## The files and the build check
 
@@ -122,8 +123,10 @@ since they name the modules, the language version and the libraries the output n
 `gradle.properties`, which holds the version, the compiler's heap and what else an owner sets, is
 written once. No Gradle wrapper is written, since it is a binary the owner's own Gradle makes.
 Sources sit under `src/main/kotlin`. Two toolchains, `gradle` from 9 and a `java` it runs on, from
-17, and two checks: `gradle dependencies`, marked `Setup`, and `gradle build`, which compiles each
-module in explicit API mode. What these documents say of Gradle was measured with 9.8.2.
+17, and two checks: `gradle resolveClasspaths`, marked `Setup`, and `gradle build`, which compiles
+each module in explicit API mode. The first is a task the build files declare, resolving every
+module's compile and runtime class paths: `gradle dependencies` printed `FAILED` beside a library it
+could not find and exited 0, where this task exited 1 (Gradle 8.14.9).
 
 A sub-client's constructor is `internal`, and the function that builds one is a marked one of its
 own module, which the root's client calls, so a split changes neither.

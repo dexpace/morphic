@@ -32,7 +32,7 @@ promises:
 
 | Kind | Type | Why |
 |---|---|---|
-| `int64`, `uint64` | `number \| bigint` | the format states values past 2^53 |
+| `int64`, `uint64` | `number \| bigint` | the format states values a `number` rounds |
 | `integer`, `number`, `int32` and the other numeric kinds | `number` | the width is a heuristic's, or the format's |
 
 A caller reads `Number(usage.bytes)` where a rounded value will do and `BigInt(usage.bytes)` where
@@ -61,11 +61,15 @@ of `any`, holds the snapshot ID `3055729675574597000`, which is how JavaScript p
 The runtime scans a body's text once, before `JSON.parse`. The scan finds each integer a `number`
 rounds or would write back as another, and counts what [nesting](models.md#nesting) bounds. A text
 with none, as nearly every one is, goes to `JSON.parse` as it is. Otherwise each such literal is
-quoted behind a marker, and a reviver turns each marked string into a `bigint`. **The marker is
-random for each read.** One chosen for being absent from the text is not absent from its values: a
-string the server wrote as `"\u0062igint:5"` holds no `bigint:` in the text and does once read, so
-it arrived as the integer 5, and `"\u0062igint:five"` failed the whole body. Behind a
-`crypto.randomUUID()` both arrived as the strings they are, in the same time (Node.js 22.24.0).
+quoted behind a marker, and a reviver turns each marked string into a `bigint`. The scan checks no
+grammar, so such a text is first read as it came by `JSON.parse`, and what that refuses is refused:
+quoting first let `[09007199254740993]` and `{9007199254740993: 1}` through, which are no JSON.
+**The marker is random for each read.** One chosen for being absent from the text is not absent from
+its values: a string the server wrote as `"\u0062igint:5"` holds no `bigint:` in the text and does
+once read, so it arrived as the integer 5, and `"\u0062igint:five"` failed the whole body. Behind a
+random marker both arrived as the strings they are, in the same time (Node.js 22.24.0). It is drawn
+from `crypto.getRandomValues`, since a page served over plain `http` has no `crypto.randomUUID`:
+there Chromium read `{"id": 5}` and failed on a long integer.
 
 On a 1.1 MB body (Node.js 22.24.0) `JSON.parse` took 2.4 ms and the scan with it 4.3 ms, or 25 ms
 where 2,000 of its integers were long. 300,000 random integers of up to 24 digits, each in four

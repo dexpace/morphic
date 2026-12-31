@@ -99,6 +99,12 @@ that cannot meet the model, its `kind` pinned to another value, reduces to `neve
 union, as the plan leaves its entry out. A member both sides declare has both types at once, which
 is what `allOf` asks. The golden spec has 83 such intersections, a shape's own counted.
 
+Two unions in one composition are two intersections. One case is refused (`TS2456`): a model that
+reaches itself through its union's variants with no member between, `M = { id: string } & U` where
+`U = A | V` and `V = { v: string } & M`. There the reference that closes the cycle is typed as the
+model's own members alone, and the target reports the model as
+`emitters/typescript/unsupported-composition-cycle`.
+
 ## A polymorphic base
 
 A base with a discriminator, or an abstract one, is the union of its subtypes and, unless it is

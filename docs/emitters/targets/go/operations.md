@@ -157,10 +157,13 @@ each top-level group. A group's client is `<Group>Client` in the root package, `
 type of its own over the runtime's state ([what a caller reaches of the
 runtime](overview.md#what-a-caller-reaches-of-the-runtime)), and `Client` in the group's own package
 under `SplitByGroup`, `accounts.Client`, where the package says the rest. A group holding groups has
-a field for each, `client.Accounts.Members`. Each scheme a document declares has an option named by
-the scheme's words, `WithAPIToken(token string)`, `WithAPIEmail` and `WithAPIKey` for the golden
-spec's first three under the acronym `api`, and an unconfigured one draws nothing until an operation
-needs it.
+a field for each, `client.Accounts.Members`, whose client in the root package is named by both,
+`AccountsMembersClient`. Clients rank after the document's
+types, so one named as a type is takes the suffix
+([collisions](../../refine/naming.md#collisions-and-the-names-a-generation-shipped)). Each scheme a
+document declares has an option named by the scheme's words, `WithAPIToken(token string)`,
+`WithAPIEmail` and `WithAPIKey` for the golden spec's first three under the acronym `api`, and an
+unconfigured one draws nothing until an operation needs it.
 
 The client's settings ([the client](../../operations/client.md)) are functional options —
 `NewClient(WithRegion(RegionEU))`, `WithServer(…)`, `WithBaseURL(u)`, and `WithHook(h)` for the hook

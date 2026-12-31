@@ -19,10 +19,10 @@ another kept (spec @5b7e5e40, morphic @dafb5a08; Kotlin 2.4.0 with the serializa
 2,000 ran out of memory in 1 GB and 5,000 in 2 GB. 3,000 fit in 1.5 GB and took 105 s there. Without
 the serialization plugin 2,000 took 42 s and half the bytes of class files.
 
-**The default limit is 5,000 declarations**, the largest measured, which a 3 GB heap holds. The
-build file gives the compiler that heap, since Gradle's default is 512 MB (8.14.9). An SDK past the
-limit is told to turn `SplitByGroup` on. The golden spec declares about 28,000 models, unions and
-enums, so it needs the split. How large its largest unit is then is not measured.
+**The default limit is 5,000 declarations**, the largest measured, which a 3 GB heap holds.
+`gradle.properties` gives the compiler that heap, since Gradle's default is 512 MB (8.14.9). An SDK
+past the limit is told to turn `SplitByGroup` on. The golden spec declares about 28,000 models,
+unions and enums, so it needs the split. How large its largest unit is then is not measured.
 
 ## A class and a method
 

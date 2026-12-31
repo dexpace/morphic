@@ -12,7 +12,7 @@ document, the project configuration, which its caller names.
   "version": 1,
   "plan": { "version": 1 },
   "targets": {
-    "go": { "output": "sdk/go", "options": { "version": 1 } }
+    "go": { "output": "sdk/go", "options": { "version": 1, "module": "example.com/sdk" } }
   }
 }
 ```

@@ -181,13 +181,17 @@ drops the member. What a client sends, what a mock accepts and the rules proving
 apart ([TypePlan](types.md#variants-that-can-share-a-value)) read the declared `Model.Additional`
 still, so opening a model moves no declaration.
 
-**A union reads a closed variant twice.** A value is first admitted by each variant as declared, a
-closed model refusing a member it does not list. Where no variant admits it so, each is asked again
-with its models open, and the value takes the variant where one alone admits it, or, in an inclusive
-union, every one that does. Where several of an exclusive union do, the added member has made two
-variants the plan told apart by their closure alike, and the value is kept as one no variant
-recognizes. So a member the API adds to a closed variant leaves the value in that variant, and never
-moves one into a variant it did not fit before. On the golden spec 745 models are closed, and the
+**A union sets aside a member no variant declares.** At each position of the value, a member none of
+the union's variants declares there is left out before any variant is asked whether it admits the
+value, and each is then asked as declared, a closed model refusing a member it does not list. Where
+a variant has a catch-all at the position, every name is declared there. So a member the API adds to
+one closed variant leaves the value in that variant, and in each other that admitted it. No two
+variants the plan tells apart come to admit one value, since what tells them apart is a member one
+of them declares: over 122,000 values of random pairs so told apart, none did. An added member
+another variant already declares, or one beside a catch-all, is that variant's by the document's own
+words, and the value moves to it.
+
+On the golden spec 745 models are closed, and the
 success response of 348 of its 4,159 operations reaches one (spec @5b7e5e40, morphic @dafb5a08).
 
 ## Neither policy reads which way a type travels

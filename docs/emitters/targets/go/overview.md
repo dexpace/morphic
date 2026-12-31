@@ -49,15 +49,17 @@ has](../../contract/options.md#the-options-every-sdk-target-has):
 | Key | Holds | Default |
 |---|---|---|
 | `module` | the root package's import path, `example.com/sdk`, which `go.mod` declares | required |
-| `packageName` | the root package's name, where it is not its path's last element | that element |
+| `packageName` | the root package's name | its path's last element, one naming a major version such as `v2` passed over; required where that is no Go identifier, as `go-sdk` is not |
 
 ## The files and the build check
 
-The root holds `go.mod`, written whole by each generation from `module` and the type table's rows in
-use, and requiring nothing by default; a package for each unit; and `runtime` and `internal`. No
-`go.sum` is written, since its hashes are the owner's download to make. One toolchain, `go` from
-1.27, and three checks: `go mod tidy -diff`, marked `Setup` where a row in use names a dependency;
-`go build ./...`; and `go vet ./...`.
+The root holds `go.mod`, a package for each unit, and `runtime` and `internal`. `go.mod` is written
+once, from `module` and the type table's rows in use, and is the owner's from then on: a mapped
+type's module brings modules of its own, which `go mod tidy` lists in the file beside the `go.sum`
+it writes, and a file written whole each time would be one its owner had edited from then on. By
+default it requires nothing. A row added later needs no change here, since `go mod tidy` reads the
+imports. One toolchain, `go` from 1.27, and three checks: `go mod tidy`, marked `Setup`; `go build
+./...`; and `go vet ./...`.
 
 ## What a caller reaches of the runtime
 A Go package reaches no other's unexported names, so what generated code calls in another package is

@@ -204,4 +204,8 @@ SDKs writes a choice alike in each. A target's own are in its overview
 | `partition` | a source document's path to the unit its types go to ([output units](../refine/output-units.md)) | none |
 | `types` | the user's rows of the [type table](type-table.md) | none |
 | `acronyms` | a word to its spelling, over the version's own ([naming](../refine/naming.md)) | the version's |
-| `errorStyle` | how a failure reaches its caller ([failures](../operations/errors.md#how-a-failure-reaches-its-caller)) | the target's |
+| `characterNames` | a character to the words that name it, over the version's own ([naming](../refine/naming.md)) | the version's |
+| `leadingWords` | a role to the word a name takes that could not begin an identifier of it ([naming](../refine/naming.md)) | the version's |
+| `nameLengthLimit` | the bytes a name a path holds may take ([naming](../refine/naming.md#a-name-too-long-for-a-path-is-shortened)) | the version's |
+
+The parameter-passing shape has no key: each target builds one, and a key comes with a second.
