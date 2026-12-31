@@ -127,7 +127,9 @@ alone.
 
 Where the domain has no single term, compose one from its established terms (`panicguard`). A word
 in a document here is no evidence that it is the domain's: where it is not, the document changes to
-the name in the same change. A failing name is renamed before it is committed, and in review is an
+the name in the same change. A name the IR already ships is no exception: a change that touches one
+renames it in `docs/ir` and `ir` together, with the `IRVersion` bump a renamed JSON key takes
+(`docs/ir/ir-version.md`). A failing name is renamed before it is committed, and in review is an
 `issue:` that no justification closes; one a change does not touch is filed, not renamed in it
 (`.claude/skills/morphic-designing-code/references/design-rules.md#domain-terminology`).
 `TestSkills_DomainTerminologyCitation` holds every skill to citing that rule.
