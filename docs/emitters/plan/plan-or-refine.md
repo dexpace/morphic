@@ -32,8 +32,9 @@ The procedure decided every existing field:
 
 1. **Choices under `plan.Policy`** stay: `PrimaryResponse`, `RequestContent` and the content each
    `ResponsePlan` chooses, the unwrap behind `Return.Type`, `Open` on a union, on a model narrowing
-   one and on an enum, `Strict`, `Effects`, which a binding sets where the IR states nothing,
-   `Examples`, synthesized where none is declared, and `PagePlan`, an inferred one included.
+   one and on an enum, `Closed`, `Strict`, `Effects`, which a binding sets where the IR states
+   nothing, `Examples`, synthesized where none is declared, and `PagePlan`, an inferred one
+   included.
 2. **Derivations several artifacts expose** stay: `Return`, `OtherResponses`, `Errors`, `Auth`, `Bindings`,
    `Stream`, `LRO` and `Stability`, which walks an operation's groups; and `Flattened`, `Required`,
    `Undeclared`, `Redacted`, `Deprecated`, `Sensitive`, `Unflattened`, `Composed`, `Union`,

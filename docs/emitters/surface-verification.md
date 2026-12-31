@@ -102,7 +102,7 @@ its first input beyond the path gains a request argument ([request shaping](refi
 | An operation removed, or a media type the SDK sends or reads | breaking |
 | A binding changed: method, path, a parameter's location, style or wire name | breaking |
 | A request member or parameter added, or made required | breaking if required, none if optional |
-| A response member added | breaking where its model is closed, which decodes strictly ([unknown members](refine/models.md#unknown-members)), or holds a typed catch-all the member's value does not fit; none otherwise |
+| A response member added | breaking where `TypePlan.Closed` marks its model, which then decodes strictly ([unknown members](refine/models.md#unknown-members)), or holds a typed catch-all the member's value does not fit; none otherwise |
 | A response member's type changed | breaking |
 | A response member removed, or made optional or nullable | the target's: breaking where the deployed declaration cannot hold the member's absence or its null, which follows from how the target declares a required member ([Go](targets/go/models.md#optionality), [Kotlin](targets/kotlin/models.md#optionality)) |
 | An enum or a union gaining a member, read in a response | breaking where the type is closed and, for an enum, has no effective `FallbackMember`; none where it is `Open`, as the default policy makes each one it can ([plan policy](plan/policy.md#an-enum-keeps-a-value-it-does-not-list)) |

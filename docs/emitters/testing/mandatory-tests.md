@@ -1010,35 +1010,34 @@ throughout these documents.
     `a<b` as `a%3Cb`, a `,` in a member of an unexploded query list as `%2C`, a `form` list in a
     cookie whose `Explode` is unset as an exploded one, `p=a; p=b`, an unexploded `cookie`-style
     list as `p=a,b`, `a/b?c#d` and `a//b` in a path under `AllowReserved` as `a/b%3Fc%23d` and
-    `a//b`, a map's entries and a
-    `Prefix` map's fields in their keys' order, the map's entry, and a `form`-exploded map's, giving
-    way to a field another binding writes, a query map under the empty `Prefix` as a parameter per
-    entry named by its key alone, a string under `ContentType` `application/json` with its
-    quotes, a `text/plain` body as its UTF-8 octets with no byte-order mark, and a scalar's class
-    and an `enum class` entry as their wire forms, never their `toString()`. An optional query input
-    holding null or an empty list is sent as an absent one, a null member of a list is left out, and
-    a path parameter or a `host` label holding null or an empty string, a path parameter holding
-    `..`, or `/` alone under `AllowReserved`, an `event_t` of `1.5` in `{event_t}.{event_n}`, a
-    required query list holding no member, a header holding a CR LF, a `\u0001`, an `é` or a
-    trailing space, a header list holding an empty string, a header `Prefix` map holding keys `A`
-    and `a`, a header parameter named `X Foo`, a cookie parameter named `a[b]`, a `form`-exploded
-    cookie object's member and a cookie map's key named `a[b]`, a header `Prefix` map's key `a b`, a
-    `cookie`-style cookie holding `a; b=c`, `a"b`, `a\b`, `a b` or `é`, or a list holding `a,b`, a
-    multipart part named `a"b`, `a\b` or `a\u0001b`, or by a catch-all's key `a"b`, a `text/plain`
-    request whose media type names `charset=iso-8859-1`, a NaN, a year past 9999, an offset with
-    seconds and a `decimal` `1E+999999999` each fail before anything is sent, as a NaN, a year past
-    9999 and an offset with seconds in a body do. The mock server reads each such request back to
-    the values sent, a header `Prefix` map's keys in lower case, as an SDK reads an inbound
-    request's parameters, and either reads a query's `a+b` as `a b`, a scalar's `page=1&page=2` as a
-    text that does not parse, a `page=` as no `page` where `AllowEmptyValue` is set, and an `any`
-    path parameter's `abc` as the JSON string `"abc"`. A response header of each primitive reads
-    `+00:00`, a fraction of each length, one finer than its type's precision cut to it, an
-    upper-case `uuid`, a list sent on two lines and one holding an empty element without it, a
-    `Set-Cookie` list of two lines whose values hold commas as two elements, a header whose `Prefix`
-    is set holding a field another header reads too, keyed in lower case, a `string` header sent as
-    `no-cache, no-store` keeps its space, a `text/plain` body reads `42` after a byte-order mark and
-    does not decode under `charset=iso-8859-1`, and a leap second leaves its field unset with
-    `RawHeader` holding the text (T-26) ([the type
+    `a//b`, a map's entries and a `Prefix` map's fields in their keys' order, the map's entry, and a
+    `form`-exploded map's, giving way to a field another binding writes, a query map under the empty
+    `Prefix` as a parameter per entry named by its key alone, a string under `ContentType`
+    `application/json` with its quotes, a `text/plain` body as its UTF-8 octets with no byte-order
+    mark, and an `enum class` entry as its wire form, never its `toString()`. An optional query
+    input holding null or an empty list is sent as an absent one, a null member of a list is left
+    out, and a path parameter or a `host` label holding null or an empty string, a path parameter
+    holding `..`, or `/` alone under `AllowReserved`, an `event_t` of `1.5` in
+    `{event_t}.{event_n}`, a required query list holding no member, a header holding a CR LF, a
+    `\u0001`, an `é` or a trailing space, a header list holding an empty string, a header `Prefix`
+    map holding keys `A` and `a`, a header parameter named `X Foo`, a cookie parameter named `a[b]`,
+    a `form`-exploded cookie object's member and a cookie map's key named `a[b]`, a header `Prefix`
+    map's key `a b`, a `cookie`-style cookie holding `a; b=c`, `a"b`, `a\b`, `a b` or `é`, or a list
+    holding `a,b`, a multipart part named `a"b`, `a\b` or `a\u0001b`, or by a catch-all's key `a"b`,
+    a `text/plain` request whose media type names `charset=iso-8859-1`, a NaN, a year past 9999, an
+    offset with seconds and a `decimal` `1E+999999999` each fail before anything is sent, as a NaN,
+    a year past 9999 and an offset with seconds in a body do. The mock server reads each such
+    request back to the values sent, a header `Prefix` map's keys in lower case, as an SDK reads an
+    inbound request's parameters, and either reads a query's `a+b` as `a b`, a scalar's
+    `page=1&page=2` as a text that does not parse, a `page=` as no `page` where `AllowEmptyValue` is
+    set, and an `any` path parameter's `abc` as the JSON string `"abc"`. A response header of each
+    primitive reads `+00:00`, a fraction of each length, one finer than its type's precision cut to
+    it, an upper-case `uuid`, a list sent on two lines and one holding an empty element without it,
+    a `Set-Cookie` list of two lines whose values hold commas as two elements, a header whose
+    `Prefix` is set holding a field another header reads too, keyed in lower case, a `string` header
+    sent as `no-cache, no-store` keeps its space, a `text/plain` body reads `42` after a byte-order
+    mark and does not decode under `charset=iso-8859-1`, and a leap second leaves its field unset
+    with `RawHeader` holding the text (T-26) ([the type
     table](../contract/type-table.md#what-a-built-in-row-writes)).
 48. **T-48 · A value no style arranges** — on every target, under T-12's interception, a query
     parameter whose list holds objects, one whose list holds lists, one whose list holds a union of
@@ -1301,14 +1300,14 @@ throughout these documents.
 58. **T-58 · A declaration no operation moves** — adding to a fixture an operation that returns an
     enum, a union, a polymorphic base and a model narrowing a union until then only sent, and
     removing the one operation returning others, changes no declaration on any target: each is
-    `Open` before and after, marked `Inferred`. On Multiplatform an open enum, a flags enum, a
-    scalar's declaration over a string, over a number and over `bytes`, and the runtime's `Decimal`
-    each reach the Swift export as a class a Swift caller names, constructs and compares with `==`,
-    an enum's with a constant for each member, with which that caller builds a request and reads a
-    value the SDK kept, a sensitive scalar printing `[REDACTED]` there; a Swift call passing a
-    string or a number where one is asked does not compile; and on both Kotlin targets each encodes
-    as its wire form, never as an object holding it, as a map's key too, and decodes back equal
-    ([plan policy](../plan/policy.md#neither-policy-reads-which-way-a-type-travels),
+    `Open` before and after, marked `Inferred`. On Multiplatform an open enum, a flags enum, the
+    runtime's `Bytes` and its `Decimal` each reach the Swift export as a class a Swift caller names,
+    constructs and compares with `==`, an enum's with a constant for each member, with which that
+    caller builds a request and reads a value the SDK kept, a sensitive enum printing `[REDACTED]`
+    there; a Swift call passing a string or a number where one is asked does not compile; and on
+    both Kotlin targets each encodes as its wire form, never as an object holding it, as a map's key
+    too, and decodes back equal ([plan
+    policy](../plan/policy.md#neither-policy-reads-which-way-a-type-travels),
     [Swift](../targets/kotlin/swift.md#no-value-class)).
 59. **T-59 · What a patch relaxes** — on every target, in the docs and in a mock, a `PATCH` body
     sent as `application/json` requires each member its schema requires, a builder refusing a
@@ -1340,8 +1339,8 @@ throughout these documents.
     by its shape's name compiling before and after on Go and on Kotlin, a union and a polymorphic
     base among what it builds, whose variant or subtype it names in Go by the shape's wrapper,
     factory and interface and in Kotlin by the factory an alias reaches, the Swift export showing no
-    alias; a tuple holding the model is declared under the shape's words, and an enum, a scalar, a
-    literal and an external type a shape reaches are declared once, under their own names, and a
+    alias; a tuple holding the model is declared under the shape's words, and an enum, a literal and
+    an external type a shape reaches are declared once, under their own names, and a scalar and a
     decorator not at all; a Kotlin unit holding types `UserKt` and `UserCreateKt` beside `User` and
     its alias declares them `UserKt_` and `UserCreateKt_` and builds on the JVM and as a framework
     whose header names no class for the alias's file, and two units each holding a literal `Kind`
@@ -1709,19 +1708,20 @@ throughout these documents.
 75. **T-75 · Severity and levels** — each row of both seeded tables, on every target; an enum
     gaining a member read in a response is structurally additive on Go, and behaviorally breaking
     only where the enum is closed and declares no fallback member; a response member added is
-    behaviorally breaking for a closed model, and for one whose typed catch-all its value does not
-    fit, and not for an open one; a run naming no prior revision of the spec, and one whose prior
-    revision does not compile, each report no behavioral record under `engine/no-prior-revision`;
-    for each fixture pair of generated Go packages differing by one change, Go's structural verdict
-    is breaking exactly where apidiff reports an incompatible change, a model and a `Params` struct
-    gaining a list member each additive among them, the one divergence Go's overview lists aside, a
-    method added to a client's interface; a parameter renamed is breaking on Kotlin and none on Go;
-    and a regeneration's level follows the rule: major, minor, a deprecation on Go among the minors,
-    a patch where a file was written, pruned or its digest moved with no record, none where no file
-    changed, `level-unknown` for a target with no extractor, a behavioral record raising none of
-    them, and none on a first generation; and no generated file states an SDK's version, a Kotlin
-    build whose `version` is set publishing every module and its platform at it
-    ([surface verification](../surface-verification.md#the-level-a-regeneration-reports)).
+    behaviorally breaking for a model whose typed catch-all its value does not fit, and for one
+    `TypePlan.Closed` marks, and for no other; a run naming no prior revision of the spec, and one
+    whose prior revision does not compile, each report no behavioral record under
+    `engine/no-prior-revision`; for each fixture pair of generated Go packages differing by one
+    change, Go's structural verdict is breaking exactly where apidiff reports an incompatible
+    change, a model and a `Params` struct gaining a list member each additive among them, the one
+    divergence Go's overview lists aside, a method added to a client's interface; a parameter
+    renamed is breaking on Kotlin and none on Go; and a regeneration's level follows the rule:
+    major, minor, a deprecation on Go among the minors, a patch where a file was written, pruned or
+    its digest moved with no record, none where no file changed, `level-unknown` for a target with
+    no extractor, a behavioral record raising none of them, and none on a first generation; and no
+    generated file states an SDK's version, a Kotlin build whose `version` is set publishing every
+    module and its platform at it ([surface
+    verification](../surface-verification.md#the-level-a-regeneration-reports)).
 76. **T-76 · A choice among parameters** — on every target, a request setting one variant's
     parameters validates, one setting two variants' fails naming the choice, and one setting none
     fails only where the choice is required ([choices among

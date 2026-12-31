@@ -170,30 +170,34 @@ member. T-36 and T-58 hold this section.
 
 The reason unions and enums are open holds for a model written `additionalProperties: false`: it
 says what this version of the API sends, and a later one that adds a field would fail every response
-an SDK already deployed reads through it. Under `OpenModels` no model is `TypePlan.Closed`, marked
-`Inferred` where the IR's is, and a decoder drops the member. What a client sends, what a mock
-accepts and the rules proving two union variants apart
-([TypePlan](types.md#variants-that-can-share-a-value)) read the declared `Model.Additional` as
-before, so opening a model moves no declaration. On the golden spec 745 models are closed, and the
+an SDK already deployed reads through it. Its author chose to write it, where an OpenAPI `enum` or
+`oneOf` can only be closed, but chose what a validator accepts today, and nothing in the keyword
+says the API will never send more. Dropping the member costs a caller nothing it had: no type it was
+generated with names it.
+
+Under `OpenModels` no model is `TypePlan.Closed`, marked `Inferred` where the IR's is, and a decoder
+drops the member. What a client sends, what a mock accepts and the rules proving two union variants
+apart ([TypePlan](types.md#variants-that-can-share-a-value)) read the declared `Model.Additional`
+still, so opening a model moves no declaration. On the golden spec 745 models are closed, and the
 success response of 348 of its 4,159 operations reaches one (spec @5b7e5e40, morphic @dafb5a08).
 
 ## Neither policy reads which way a type travels
 
-Neither policy reads `Facts.Usage`. Whether a type is read is a fact about the operations reaching
-it, not about the type, and a declaration shaped by it moves when an operation elsewhere changes. A
-rule opening only what a response carries was weighed and refused on that count. On the golden spec
-(spec @bc6fad24, morphic @fa253fe19) 2,885 of 7,687 enums and 327 of 1,003 unions are only written.
-One response newly returning a type only written, a model or a list as well as an enum or a union,
-would move at least one of those declarations to its open form for 5,178 of the 10,157 such types,
-and 76 of them for the largest, a request body. The API makes that change: of the enums and unions
-both the spec @149d53ea of 2026-04-30 and @bc6fad24 declare under one ID, 32 enums and 4 unions went
-from only written to read, and 5 and 4 from read to only written, which closes them again. Each move
-breaks callers where a target's two forms are different declarations. Measured with Kotlin 2.4.0, a
-caller compiled against a closed enum's `enum class` and run against its open form fails with
-`NoSuchFieldError` where it names `Status.ACTIVE`, though it only sends the member, and an
-exhaustive `when` over the enum, or over a sealed interface that gained `Unknown`, no longer
-compiles. Go's two forms of an enum are one named type and an open union adds a wrapper to those a
-closed one declares, so there opening a type takes nothing a caller names away
+None of the three policies above reads `Facts.Usage`. Whether a type is read is a fact about the
+operations reaching it, not about the type, and a declaration shaped by it moves when an operation
+elsewhere changes. A rule opening only what a response carries was weighed and refused on that
+count. On the golden spec (spec @bc6fad24, morphic @fa253fe19) 2,885 of 7,687 enums and 327 of 1,003
+unions are only written. One response newly returning a type only written, a model or a list as well
+as an enum or a union, would move at least one of those declarations to its open form for 5,178 of
+the 10,157 such types, and 76 of them for the largest, a request body. The API makes that change: of
+the enums and unions both the spec @149d53ea of 2026-04-30 and @bc6fad24 declare under one ID, 32
+enums and 4 unions went from only written to read, and 5 and 4 from read to only written, which
+closes them again. Each move breaks callers where a target's two forms are different declarations.
+Measured with Kotlin 2.4.0, a caller compiled against a closed enum's `enum class` and run against
+its open form fails with `NoSuchFieldError` where it names `Status.ACTIVE`, though it only sends the
+member, and an exhaustive `when` over the enum, or over a sealed interface that gained `Unknown`, no
+longer compiles. Go's two forms of an enum are one named type and an open union adds a wrapper to
+those a closed one declares, so there opening a type takes nothing a caller names away
 ([Go](../targets/go/types.md#enums)).
 
 Opening a type nothing reads costs what the closed form gave its callers. A caller no longer gets an
