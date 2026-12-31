@@ -89,6 +89,21 @@ reaches no union and no stream, which M3a leaves out. Its credentials are a bear
 email and a key each in a header. One operation is paged, and M3c walks its pages (spec @5b7e5e40,
 morphic @dafb5a08).
 
+### What the first runtime does
+
+Each target's M3a runtime sends one request for each call and reads one response:
+
+- it expands the URL, writes the headers and the body, and applies the first option of the
+  operation's credentials whose schemes are all configured, refusing the call unsent where none is;
+- it ends an attempt at `Timeout.Request`, and a call when its caller cancels it;
+- it holds a body to `Errors.MaxBody` where the call failed and to `Nesting`'s limits always, each
+  at its default, which `emitters/runtimepolicy` holds from here on;
+- it returns the success the plan's `Return` names, and any other status, or a body that does not
+  decode, as the target's failure value.
+
+It does not retry, follow a redirect, raise an event or read a setting of the runtime policy, which
+are M3c's. A redirect is then a status like another.
+
 ### How the tracks stay one design
 
 - **Within a milestone no track waits for another**, only for the shared work it reads. What one
@@ -156,6 +171,11 @@ enumerations, a `TypeKind` among them. `go test ./cmd/morphic-census` holds the 
   fallback that reports nothing, so T-1's dispatch over every kind stays complete. Where an item of
   M3b or M3c above names listed facts, such as external types, pagination or LRO, the item is that
   degrade until a compiler produces them.
+- **A kind a milestone leaves out has a type all the same.** Every target types a position of one, a
+  union's in M3a first, as the JSON it holds: Go's `jsontext.Value`, TypeScript's `unknown` and
+  Kotlin's `JsonElement`, reported once for each type as `emitters/<target>/unsupported-union`. So
+  the golden spec's whole SDK builds and carries every value from the first milestone on. The slice
+  that lowers the kind changes those types, so an SDK released before it breaks its callers then.
 - **A fact enters when a compiler first produces it.** The change that makes a compiler produce one
   adds the conformance case that witnesses it, which takes its line out of the file in that change,
   and its lowering lands tested against that compiler's output. A fact only a non-default compiler
@@ -202,7 +222,8 @@ test:
 
 | Work | Lands with |
 |---|---|
-| `emitters/runtimepolicy`, `emitters/hints`, `emitters/vendorextensions`, and a run's policy and hint layers | the first runtime templates |
+| `emitters/runtimepolicy`, as the defaults M3a's runtime reads | the first client |
+| Its layers, `emitters/hints`, `emitters/vendorextensions`, and a run's policy and hint layers | M3c, their first reader |
 | `emitters/symbolkey` | the first derived symbol, a shape's declaration, or the manifest's entities |
 | `emitters/refine`'s step runner | the first target's refine pipeline, its first caller that is not generic |
 | `emitters/refine`'s helpers and template guards | their first caller in a target |

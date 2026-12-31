@@ -31,16 +31,35 @@ exist, so 1.26 leaves support when 1.28 ships; from then on every supported rele
 A Go [unit](../../refine/output-units.md) is a package, a group's is `<root>/<group>`, and the
 [runtime's](../../refine/output-units.md#the-runtimes-unit) is `<root>/runtime`, with what generated
 code alone calls beneath `<root>/internal` ([below](#what-a-caller-reaches-of-the-runtime)). Go's
-default [limit](../../refine/output-units.md#the-size-check) is 10,000 declarations. A synthetic
-package of that many models, each with its codec and a `Validate`, peaked at about 1.6 GB of memory
-to build with Go 1.27.3 on darwin/arm64, and one of 30,000 at about 4.6 GB.
+default [limit](../../refine/output-units.md#the-size-check) is 10,000 declarations. What a
+declaration costs follows what it is. 10,000 models as plain structs built in 0.2 GB of memory and
+30,000 in 0.6, while one package of the golden spec's 29,549 models, enums and unions with its
+operations took 7.4 GB and 40 s (Go 1.27.5, linux/amd64). The limit is about a third of that
+package.
 
 Go has no cap on a method or a class, as the JVM has, but one package of tens of thousands of types
 builds slowly and in gigabytes of memory, which the [size
 check](../../refine/output-units.md#the-size-check) reports and its split by group bounds.
 
-## What a caller reaches of the runtime
+## Options
 
+Version 1 of the target's own options, beside [those every target
+has](../../contract/options.md#the-options-every-sdk-target-has):
+
+| Key | Holds | Default |
+|---|---|---|
+| `module` | the root package's import path, `example.com/sdk`, which `go.mod` declares | required |
+| `packageName` | the root package's name, where it is not its path's last element | that element |
+
+## The files and the build check
+
+The root holds `go.mod`, written whole by each generation from `module` and the type table's rows in
+use, and requiring nothing by default; a package for each unit; and `runtime` and `internal`. No
+`go.sum` is written, since its hashes are the owner's download to make. One toolchain, `go` from
+1.27, and three checks: `go mod tidy -diff`, marked `Setup` where a row in use names a dependency;
+`go build ./...`; and `go vet ./...`.
+
+## What a caller reaches of the runtime
 A Go package reaches no other's unexported names, so what generated code calls in another package is
 exported, and what keeps an exported name from a caller is where its package sits: Go refuses an
 import of a package under `internal/` from outside the tree rooted at that directory's parent. The

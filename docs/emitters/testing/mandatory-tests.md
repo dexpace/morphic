@@ -3,6 +3,12 @@
 Built as the code lands, extending the testing strategy in `architecture.md §5`. Cited as `T-N`
 throughout these documents.
 
+A test on *every target* is on Go, TypeScript and both Kotlin targets. TypeScript decodes and
+encodes nothing ([a value is its JSON](../targets/typescript/overview.md#a-value-is-its-json)), so a
+clause saying what a decoder refuses or an encoder writes cannot hold of it, and [a
+table](#what-typescript-is-held-to) says what it is held to in the place of each. What the table
+does not name holds as written.
+
 1. **T-1 · TypeKind switch-completeness** — a test over every `ir.TypeKind` and every target-AST
    `NodeKind`, its kind lists held to what the packages declare; adding a kind fails every dispatch
    that misses it (`assertNever`).
@@ -12,8 +18,9 @@ throughout these documents.
    ([unions](../refine/unions.md)).
 3. **T-3 · Four-state field matrix** — required×nullable×presence produce distinguishable
    declarations, or a diagnosed collapse. Each state a server can send reads back as itself and each
-   a caller can set is sent as itself, an empty string, zero, `false` and an empty list among the
-   set ones, and the one state with three values is the only one a target wraps
+   a caller can set is sent as itself, an empty string, zero, `false`, an empty list, a zero time
+   and a mapped decimal's zero among the set ones, an optional `any` holding `null` apart from one
+   absent, and the one state with three values is the only one a target wraps for the state's sake
    ([optionality](../refine/models.md#optionality--nullability--presence-inv8)).
 4. **T-4 · Wire fidelity** — serialized output uses wire names/IDs, never rendered identifiers;
    positional models serialize by index; `WireID==0` ≠ absent.
@@ -200,8 +207,9 @@ throughout these documents.
     ([Swift](../targets/kotlin/swift.md)).
 20. **T-20 · Recursive types** — a model that holds itself directly, through a base, through a tuple
     and through another model, and one whose cycle passes through a list or a union, generate code
-    that compiles on every target, and exactly the references on a cycle Go holds by value are held
-    through a pointer ([recursive references](../refine/models.md#recursive-references)).
+    that compiles on every target, and of the
+    required, non-null references exactly those on a cycle Go holds by value are held through a
+    pointer ([recursive references](../refine/models.md#recursive-references)).
 21. **T-21 · A scalar is its root** — a named scalar over every primitive, and over a model, an enum
     and a union, declares nothing on any target, and a value of a position it types encodes and
     decodes byte for byte as one of its root does. A constraint the scalar declares is checked at
@@ -371,16 +379,18 @@ throughout these documents.
     fits decodes that value into both and re-encodes it as an equal JSON value; a member the two
     write at different values is an encode error, as is a member a caller adds to the open variant
     beside a closed one that cannot hold it, and a union with neither set refuses to encode. A
-    `string` variant beside a `datetime_offset` one re-encodes a timestamp as the text it arrived
-    as. A value one set variant holds within its bounds validates though another's bound fails, and
-    a member one variant marks `Secret` is redacted in the union's rendering though the other
-    declares it plainly. A union of two models that both hold a list of the union decodes a value
-    nested 64 deep, each position once per type, and does so under a caller's own json/v2 options or
-    `Json`, whose settings keep applying inside the variants. An `anyOf` the plan proves disjoint,
-    by JSON kind, by enum values and by a member one model requires and the other cannot hold,
-    lowers as a closed sum and decodes each value into the one variant admitting it, by trying each
-    where the ladder tells none apart or names one that does not admit it, while a closed model with
-    a catch-all governing that member separates nothing, nor does a `ClientOptional` member, a
+    member the API adds to one of two closed variants of a `oneOf` leaves the value in that variant,
+    and one it adds where both would then admit the value leaves it unrecognized, kept on an open
+    union. A `string` variant beside a `datetime_offset` one re-encodes a timestamp as the text it
+    arrived as. A value one set variant holds within its bounds validates though another's bound
+    fails, and a member one variant marks `Secret` is redacted in the union's rendering though the
+    other declares it plainly. A union of two models that both hold a list of the union decodes a
+    value nested 64 deep, each position once per type, and does so under a caller's own json/v2
+    options or `Json`, whose settings keep applying inside the variants. An `anyOf` the plan proves
+    disjoint, by JSON kind, by enum values and by a member one model requires and the other cannot
+    hold, lowers as a closed sum and decodes each value into the one variant admitting it, by trying
+    each where the ladder tells none apart or names one that does not admit it, while a closed model
+    with a catch-all governing that member separates nothing, nor does a `ClientOptional` member, a
     member compared under any name but its JSON one, or, where the union is read, a `writeOnly`
     member or one an open model declares at another type only `writeOnly`; an `any` primitive (`{}`)
     shares a kind with every variant, and `Inclusive` is the same in either order the unions are
@@ -427,11 +437,12 @@ throughout these documents.
     optional is returned as the primary is, in the nullable form, and one of another type reaches an
     `OtherResponse` holding the member at `Value`. A flag of `0.0` succeeds where `Succeeds` lists
     `0`. A success whose flag holds a value `Succeeds` does not list is a failure with no fault or
-    kind, retried by its response alone and holding that response's headers; its body decodes as
-    the first of `Failures` its flag admits, JSend's `error` beside a `fail` among them, as untyped
-    JSON where none does, and into `BodyErr` where it does not decode, and an error entry whose flag
+    kind, retried by its response alone and holding that response's headers; its body decodes as the
+    first of `Failures` its flag admits, JSend's `error` beside a `fail` among them, as untyped JSON
+    where none does, and into `BodyErr` where it does not decode, and an error entry whose flag
     admits only `true` is never tried. A flag absent or null is a success. A paginated operation's
-    page and a poller's monitor are read whole, their flag still read. A body naming only some of
+    own method returns the member at `Value` as any other's does, a page its pager walks and a
+    poller's monitor are read whole, and the flag of each is still read. A body naming only some of
     the members, a failure body and a webhook's response are read as they would be with no envelope,
     an operation one envelope's `Except` lists is read by the next envelope that matches it, and the
     default policy unwraps nothing. An envelope with no `Name`, a shared one or one holding a comma,
@@ -492,12 +503,12 @@ throughout these documents.
     a flags one refusing 0 too, an optional member of it decoding only where it is absent, and
     refuses to encode every value a target can hand it, so that Go fails to encode a struct
     requiring one left at its zero value and leaves out an optional one unset, an anonymous one
-    every reference reaches as nullable declares no type and is `Null` on Go and `Nothing?` on
-    Kotlin at each use, a required member of it writing `null` and refusing `"x"` and an optional
-    one decoding where absent and left out unset, one declaring a `FallbackMember` reads an unlisted
-    value as that member, and an open `Flags` enum keeps a bit no member names in its flags form; an
-    enum declared open is `Open` wherever it is used, with no `Inferred` mark. On a non-flags enum
-    carrying `Enum.Constraints`, members returning `ir.AdmitsNo` under
+    every reference reaches as nullable declares no type and is `Null` on Go, `null` in TypeScript
+    and `Nothing?` on Kotlin at each use, a required member of it writing `null` and refusing `"x"`
+    and an optional one decoding where absent and left out unset, one declaring a `FallbackMember`
+    reads an unlisted value as that member, and an open `Flags` enum keeps a bit no member names in
+    its flags form; an enum declared open is `Open` wherever it is used, with no `Inferred` mark. On
+    a non-flags enum carrying `Enum.Constraints`, members returning `ir.AdmitsNo` under
     `ir.ValueAdmissionReader.ConstraintsAdmit` are dropped from generated constants while members
     returning `ir.AdmitsUnknown` are kept; a closed non-flags enum whose every listed member is
     refused keeps `TypePlan.Open` false under `OpenEnums` and lowers as an enum with no members; an
@@ -976,21 +987,21 @@ throughout these documents.
     variants requires the five members the model requires beside those its union's variant does, and
     a member only one of the union's variants redacts is redacted in the variant composed over it
     alone. Adding a variant to the union renames no variant composed there and no union nesting
-    entries, each keyed by the model and its `SelectedVariants`, or the start of `SelectedVariants` its entries share. Read
-    by a client under `OpenUnions`, such a model keeps a variant its union does not list, and one
-    whose variant holds the model compiles, the union breaking the cycle. Each target declares one
-    variant for each entry of the model's `TypePlan.Composed`, each a shape `ir.NarrowedShapes`
-    lists ([the shapes of a model narrowing a
+    entries, each keyed by the model and its `SelectedVariants`, or the start of `SelectedVariants`
+    its entries share. Read by a client under `OpenUnions`, such a model keeps a variant its union
+    does not list, and one whose variant holds the model compiles, the union breaking the cycle. Go
+    and Kotlin each declare one variant for each entry of the model's `TypePlan.Composed`, each a
+    shape `ir.NarrowedShapes` lists ([the shapes of a model narrowing a
     union](../../ir/models.md#the-shapes-of-a-model-narrowing-a-union)), and no other, entries
-    sharing the start of their `SelectedVariants` nested as a union of them, and a model composing its union
-    through an alias scalar, as a 3.1 `$ref` beside a `description` hoists, narrows it as one naming
-    the union does. An entry requiring a member that the model and a variant it is over pin to
-    finite sets sharing no value is left out: `Item: {allOf: [Leaf, Node]}` over a `Node` of `Group`
-    and `Leaf`, each pinning `kind`, declares the one variant over `Leaf`, still as a union, routes
-    the tag `group` to no variant and has no table, flag or example over `Group`; an entry is kept
-    where the member the two pin apart is one its `Required` does not list; a model every entry of
-    which is such keeps them all, each member as its flattening takes it; and a variant that pins a
-    member both ways itself keeps its entry under a model pinning it as the variant's later
+    sharing the start of their `SelectedVariants` nested as a union of them, and a model composing
+    its union through an alias scalar, as a 3.1 `$ref` beside a `description` hoists, narrows it as
+    one naming the union does. An entry requiring a member that the model and a variant it is over
+    pin to finite sets sharing no value is left out: `Item: {allOf: [Leaf, Node]}` over a `Node` of
+    `Group` and `Leaf`, each pinning `kind`, declares the one variant over `Leaf`, still as a union,
+    routes the tag `group` to no variant and has no table, flag or example over `Group`; an entry is
+    kept where the member the two pin apart is one its `Required` does not list; a model every entry
+    of which is such keeps them all, each member as its flattening takes it; and a variant that pins
+    a member both ways itself keeps its entry under a model pinning it as the variant's later
     declaration does, `SelfBody: {allOf: [Env, Failure]}` keeping its entry over `ErrBody: {allOf:
     [OkB, Failure]}`, since neither side reads a declaration its own flattening overrides. A model
     its union lists is that variant, a model the union's sum holds. A model adding nothing to its
@@ -999,7 +1010,7 @@ throughout these documents.
     one whose entries, with what their walks read, would pass `plan.MaxComposedSize`, among them one
     holding few members over a long composition and one over unions nested deep, each beside one
     leaf, which `Build` reports as `emitters/plan/composed-limit`, each draw a diagnostic and
-    degrade ([inheritance](../refine/models.md#inheritance)).
+    degrade on Go and Kotlin ([inheritance](../refine/models.md#inheritance)).
 47. **T-47 · Values as text** — on every target, under T-12's interception, a value of each
     primitive sent in a path, a query, a header, a cookie, a form field and a `text/plain` body is
     the text [values as text](../refine/text.md) gives it: a `float64` 1 as `1` and 10²¹ in plain
@@ -1425,29 +1436,30 @@ throughout these documents.
     another Go module, another Gradle build and a Swift file against the framework, compiles while
     it uses the client, a sub-client's method, the failure value, a stream and an event, and fails
     to compile for each declaration generated code alone calls that it names: a helper, an
-    operation's settings type and what a sub-client is built from. In Go the failure is the import
-    of a package under `internal/`; no struct of `internal/state` has an exported field, no package
-    outside `internal/` exports a function that builds a sub-client, and a sub-client or a stream
-    written as its zero value returns an error from each method. Read from the packages' types, the
-    method set of each exported type holds no method a package under `internal/` declares, which a
-    state struct embedding a type breaks; no two exported struct types convert to each other, which
-    two sub-clients declared over one struct break; no exported signature names an internal type;
-    each field of a struct an exported type is declared over is a function; and no package outside
-    `internal/` exports an operation's row of the settings. In Kotlin the failure is the missing
-    opt-in, in a caller's file and in a generated file with its opt-in removed; Java cannot resolve
-    a marked function; and the framework's header holds no marked declaration. No class file of that
-    caller's program, which calls each inline function a caller can name, names a declaration the
-    unfiltered dump lists and the filtered one does not, as it would with an `inline` function or a
-    type alias declared in a file that opts in, and no caller-facing class has a marked supertype;
-    each declaration that program names, a failure's `body` and `headers` among them, is in the
-    filtered dump, which a function `inline` with a `reified` parameter is not. The surface each
-    target's extractor reads, `apidiff`'s over the packages outside `internal/` and the ABI dumps
-    written with the marker excluded, holds none of them, is unchanged when a helper's signature, a
-    settings type or a state struct changes, and changes when a field or a method of a caller-facing
-    type does. A Gradle build asking for two modules of one Kotlin SDK at different versions
-    resolves every module to the newer and runs, as does a Maven build importing the SDK's platform
-    and naming no version, and of two SDKs in one program each failure matches its own SDK's failure
-    value and not the other's ([the runtime's unit](../refine/output-units.md#the-runtimes-unit),
+    operation's settings type and, but in TypeScript, what a sub-client is built from. In Go the
+    failure is the import of a package under `internal/`; no struct of `internal/state` has an
+    exported field, no package outside `internal/` exports a function that builds a sub-client, and
+    a sub-client or a stream written as its zero value returns an error from each method. Read from
+    the packages' types, the method set of each exported type holds no method a package under
+    `internal/` declares, which a state struct embedding a type breaks; no two exported struct types
+    convert to each other, which two sub-clients declared over one struct break; no exported
+    signature names an internal type; each field of a struct an exported type is declared over is a
+    function; and no package outside `internal/` exports an operation's row of the settings. In
+    Kotlin the failure is the missing opt-in, in a caller's file and in a generated file with its
+    opt-in removed; Java cannot resolve a marked function; and the framework's header holds no
+    marked declaration. No class file of that caller's program, which calls each inline function a
+    caller can name, names a declaration the unfiltered dump lists and the filtered one does not, as
+    it would with an `inline` function or a type alias declared in a file that opts in, and no
+    caller-facing class has a marked supertype; each declaration that program names, a failure's
+    `body` and `headers` among them, is in the filtered dump, which a function `inline` with a
+    `reified` parameter is not. The surface each target's extractor reads, `apidiff`'s over the
+    packages outside `internal/` and the ABI dumps written with the marker excluded, holds none of
+    them, is unchanged when a helper's signature, a settings type or a state struct changes, and
+    changes when a field or a method of a caller-facing type does. A Gradle build asking for two
+    modules of one Kotlin SDK at different versions resolves every module to the newer and runs, as
+    does a Maven build importing the SDK's platform and naming no version, and of two SDKs in one
+    program each failure matches its own SDK's failure value and not the other's ([the runtime's
+    unit](../refine/output-units.md#the-runtimes-unit),
     [Go](../targets/go/overview.md#what-a-caller-reaches-of-the-runtime),
     [Kotlin](../targets/kotlin/overview.md#what-a-caller-reaches-of-the-runtime)).
 65. **T-65 · Credentials** — on every target, against the behavior server (T-14), a client whose
@@ -1590,11 +1602,11 @@ throughout these documents.
     outside the vocabulary ([bindings](../plan/bindings.md),
     [capabilities](../contract/registry.md#capabilities)).
 69. **T-69 · One snapshot for a target that is not cross-version** — on a document sliced into three
-    versions, the Go, Kotlin and mock-server targets each write the snapshot `RunOptions.Version`
-    names at the output root, its `Snapshot` that label, the first and the last alike; a run naming
-    none is `engine/target-unversioned` before any run, its message naming the three labels, and
-    writes nothing, while a docs run naming one of them for samples alone is not refused; an SDK and
-    its mock server in one run read one version; a label the document lacks is
+    versions, the Go, TypeScript, Kotlin and mock-server targets each write the snapshot
+    `RunOptions.Version` names at the output root, its `Snapshot` that label, the first and the last
+    alike; a run naming none is `engine/target-unversioned` before any run, its message naming the
+    three labels, and writes nothing, while a docs run naming one of them for samples alone is not
+    refused; an SDK and its mock server in one run read one version; a label the document lacks is
     `engine/snapshot-unknown` before any run; a run naming a version on a document stating none
     writes its one snapshot and reports `engine/version-unused`, and with the setting unchanged
     writes that label's snapshot once the document states it, each entity both hold under its name;
@@ -1718,8 +1730,8 @@ throughout these documents.
     major, minor, a deprecation on Go among the minors, a patch where a file was written, pruned or
     its digest moved with no record, none where no file changed, `level-unknown` for a target with
     no extractor, a behavioral record raising none of them, and none on a first generation; and no
-    generated file states an SDK's version, a Kotlin build whose `version` is set publishing every
-    module and its platform at it ([surface
+    generated file but one written once states an SDK's version, a Kotlin build whose `version` is
+    set publishing every module and its platform at it ([surface
     verification](../surface-verification.md#the-level-a-regeneration-reports)).
 76. **T-76 · A choice among parameters** — on every target, a request setting one variant's
     parameters validates, one setting two variants' fails naming the choice, and one setting none
@@ -1777,3 +1789,24 @@ throughout these documents.
     caller's own check of either names the member and the bound; a bounded path parameter is reported
     by its operation's request check; and a target that does not check yet reports it once with a
     code ([when a check runs](../refine/constraints.md#when-a-check-runs)).
+
+## What TypeScript is held to
+
+In the place of the clauses these tests state of a decoder or an encoder:
+
+| Test | In TypeScript |
+|---|---|
+| T-2 | each wire shape's type admits its values, and `switch`, `in` or `typeof` narrows it as [unions](../targets/typescript/unions.md) says; no serializer exists |
+| T-22, T-36 | a value no variant or member lists arrives as it came and may be sent back, whatever the policy says, with `UnlistedVariant` or `Unlisted` in the type where it is open and not where it is closed; no `Default` and no `FallbackMember` is substituted; an `any` keeps each integer exact, while a fraction has a double's precision and integer-like names come first |
+| T-29 | a value several variants admit is the one object it arrived as, so nothing of it is written twice, merged or refused |
+| T-30 | a member a shape leaves out is declared `?: never`, so a value holding it does not compile |
+| T-43 | what the SDK writes, an event, a hook's argument and a failure in each of its forms, shows no redacted value; a value of a body is the caller's own object and shows what it holds, which each redacted member's documentation says |
+| T-46 | the model is an intersection with the union, two unions included; a payload of each variant narrows to it with the model's own members beside, and no diagnostic is drawn |
+| T-47, T-51 | a date, a time, a UUID and bytes are strings, sent as the caller wrote them, percent-encoded and quoted as their position asks, and none is normalized or refused for what it spells; numbers, lists, maps and every refusal about a position's characters hold as written |
+| T-49 | a header's date is the text that arrived |
+| T-56 | the type asks the caller for the variant's tag, and a value without it, or with another variant's, does not compile; a value is sent as given |
+| T-61 | each spelling reads as its value, exact, a `number` or a `bigint` by [the rule](../targets/typescript/types.md#integers), through the client and through the runtime's `parse`; a fraction, a value out of a kind's range and a string are handed on, and two names spelling one key are two members |
+| T-63 | as written for the client, with `Nesting.MaxDepth` no higher than 2,000; a value of a body has no printed form, hash or comparison of the SDK's |
+
+Each clause here is a test, and a target added later whose values are the JSON itself takes the same
+ones.

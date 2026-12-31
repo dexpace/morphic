@@ -104,13 +104,22 @@ src/client.ts, src/<group>.ts, src/models.ts
 "exports": { ".": "./dist/index.js", "./*": "./dist/units/*.js" }
 ```
 
-It is written once because it states the version, which is its owner's ([surface
-verification](../../surface-verification.md#the-level-a-regeneration-reports)). The target emits
-TypeScript source, and the owner's `build` script compiles it to `dist`. Emitting JavaScript and
-declaration files itself was the alternative: it saves a caller nothing and needs a second printer.
+It is written once, stating `0.0.0`, because npm requires a version there and the version is its
+owner's ([surface verification](../../surface-verification.md#the-level-a-regeneration-reports)).
+The target emits TypeScript source, and the owner's `build` script compiles it to `dist`. Emitting
+JavaScript and declaration files itself was the alternative: it saves a caller nothing and needs a
+second printer.
+
+## Options
+
+Version 1 of the target's own options, beside [those every target
+has](../../contract/options.md#the-options-every-sdk-target-has):
+
+| Key | Holds | Default |
+|---|---|---|
+| `package` | the package's npm name, `@example/sdk` | required |
 
 ## Output units
-
 A TypeScript [unit](../../refine/output-units.md) is an entry of the package: the root is
 `<package>`, the [runtime's](../../refine/output-units.md#the-runtimes-unit) `<package>/runtime`, a
 group's `<package>/<group>`. Units may import each other in a cycle, which ES modules admit.
@@ -200,7 +209,9 @@ places. Each was compiled against a caller's program with 7.1.2:
   each such type's documentation says it gains members.
 - **A member added to an enum** breaks a caller's `Record<Status, string>` (`TS2741`). It is
   additive too, and the enum's documentation says so. A `switch` keeps compiling, since an unlisted
-  value already needs a `default`.
+  value already needs a `default`. **An enum's second member breaks**, and is reported so: an enum
+  of one is its literal ([enums](types.md#enums)), so a caller's `switch` with no `default` stops
+  compiling (`TS2366`), and so does its value given to the literal's type (`TS2322`).
 - **A method added to a client** breaks a caller's object that must hold them all, through a mapped
   type over the class. It is additive, as it is on Go.
 

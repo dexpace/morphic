@@ -23,9 +23,12 @@ JSON](overview.md#a-value-is-its-json)), and so was `Temporal`, which Node.js ha
 
 ## Integers
 
-**An integer written in plain digits past 2^53 − 1, either way, arrives as a `bigint`, and any other
-number as a `number`.** The rule reads the digits alone, so one value always has one form, and `===`
-compares two values read. The types follow what the document promises:
+**An integer arrives as a `number` where a `number` holds it exactly and writes it back as it is,
+and as a `bigint` otherwise.** Every other number is a `number`. The rule reads the value and never
+its spelling, so `9007199254740993`, `9007199254740993.0` and `9.007199254740993e15` are one
+`bigint`, `10000000000000000` and `1e16` are one `number`, and `===` compares two values read. From
+10^21, past every integer format, being written back is enough. The types follow what the document
+promises:
 
 | Kind | Type | Why |
 |---|---|---|
@@ -39,7 +42,8 @@ it will not. It sends either: `{ limit: 5 }` compiles, and so does `{ after: 900
 there. The value is exact, and arithmetic on it throws (`Cannot mix BigInt and other types`) rather
 than round. The package's documentation says so, and a configuration that expects such values types
 the kind's row `number | bigint`. A `JSON.stringify` of the caller's own throws on a `bigint` too,
-so the runtime exports `stringify`, which writes one as digits.
+so the runtime exports `stringify`, which writes one as digits, and `parse`, which reads a text the
+caller kept as the client reads a body.
 
 On the golden spec 215 of the 4,002 JSON success bodies reach an `int64` or a `uint64`, through 289
 models and unions. Such values are real. The example of its `r2-data-catalog_table-metadata`, a map
@@ -54,21 +58,22 @@ of `any`, holds the snapshot ID `3055729675574597000`, which is how JavaScript p
 
 ### How the runtime reads and writes them
 
-The runtime scans a body's text once, before `JSON.parse`. The scan finds each integer literal a
-`number` does not hold, and counts what [nesting](models.md#nesting) bounds. A text with no such
-literal, as nearly every one is, goes to `JSON.parse` as it is. Otherwise each such literal is
+The runtime scans a body's text once, before `JSON.parse`. The scan finds each integer a `number`
+rounds or would write back as another, and counts what [nesting](models.md#nesting) bounds. A text
+with none, as nearly every one is, goes to `JSON.parse` as it is. Otherwise each such literal is
 quoted behind a marker, and a reviver turns each marked string into a `bigint`. **The marker is
 random for each read.** One chosen for being absent from the text is not absent from its values: a
 string the server wrote as `"\u0062igint:5"` holds no `bigint:` in the text and does once read, so
 it arrived as the integer 5, and `"\u0062igint:five"` failed the whole body. Behind a
 `crypto.randomUUID()` both arrived as the strings they are, in the same time (Node.js 22.24.0).
 
-On a 1.1 MB body (Node.js 22.24.0) `JSON.parse` took 1.3 ms and the scan with it 2.6 ms, or 14 ms
-where 2,000 of its integers were long. Reading each literal through the reviver's `context.source`
-took 11 ms for any body, and works from Node.js 21, Chrome 114, Firefox 135 and Safari 18.4 alone.
-On Node.js 20.20.2 the argument is absent, so a reviver relying on it would round in silence. The
-scan needs no engine feature, and gave the same values on Node.js 20.20.2, 22.24.0 and 24.24.0 and
-on Bun 1.4.5.
+On a 1.1 MB body (Node.js 22.24.0) `JSON.parse` took 2.4 ms and the scan with it 4.3 ms, or 25 ms
+where 2,000 of its integers were long. 300,000 random integers of up to 24 digits, each in four
+spellings, took one form each, and none was rounded. Reading each literal through the reviver's
+`context.source` took 11 ms for any body, and works from Node.js 21, Chrome 114, Firefox 135 and
+Safari 18.4 alone. On Node.js 20.20.2 the argument is absent, so a reviver relying on it would round
+in silence. The scan needs no engine feature, and gave the same values on Node.js 20.20.2, 22.24.0
+and 24.24.0 and on Bun 1.4.5.
 
 A body is written by `JSON.stringify` after one walk over the value. The walk refuses what
 `JSON.stringify` would change without saying so: `NaN` and the infinities, a function, and an
@@ -77,10 +82,11 @@ out, which is what absent means. The refusal is a `RefusedError`, and nothing is
 
 ### Reading by value
 
-`JSON.parse` reads every spelling of an integer [by its
+Every spelling of an integer is read [by its
 value](../../contract/type-table.md#an-integer-row-reads-a-number-by-its-value): `1.0`, `1e0` and
-`10e-1` are 1. What that section has a row refuse, a fraction in an `integer` or 256 in a `uint8`,
-is handed on. `1e-400` reads as 0. `1e400` is refused, since it would read as `Infinity`.
+`10e-1` are 1, and one a `number` cannot hold is a `bigint` however it is written. What that section
+has a row refuse, a fraction in an `integer` or 256 in a `uint8`, is handed on. `1e-400` reads as 0.
+`1e400` is refused, since it would read as `Infinity`.
 
 As text, in a path, a query or a header, a number is written in plain notation, never as `1e+21`.
 

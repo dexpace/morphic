@@ -691,9 +691,10 @@ the API rightly.
   writing, which stalls a caller that writes only after it reads. A caller reads before its side
   ends only over a transport that delivers a response while its request is still open: Go's
   `net/http` client does on both versions and Ktor's CIO engine on HTTP/1.1, the one it speaks,
-  while the JDK's `HttpClient` 25, under Ktor's Java engine, does on neither, so on it only a caller
-  that writes first can run. A caller's send after the mock's side has ended may fail at its own
-  transport, as Go's does on both versions, which T-66 does not count against the mock.
+  while the JDK's `HttpClient` 25, which Kotlin/JVM sends through by default, does on neither, so on
+  it only a caller that writes first can run. A caller's send after the mock's side has ended may
+  fail at its own transport, as Go's does on both versions, which T-66 does not count against the
+  mock.
 - **What a caller controls.** Nothing in a request lengthens a stream: its frames are the declared
   examples or `MaxItems`, each value within `plan.MaxExampleValues`. A side the client writes is
   read to `MaxRequestBytes` in all and refused past it, and an exchange in which no byte of it moves

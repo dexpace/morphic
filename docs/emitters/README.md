@@ -117,7 +117,7 @@ Each row says what a term names; the document it links says what holds of it.
 
 | Word | Meaning |
 |---|---|
-| target | A registered emitter implementation (`go`, `kotlin-jvm`, `kotlin-multiplatform`, `docs`, `mock/go`), identified by its `TargetKey` ([the registry](contract/registry.md)). |
+| target | A registered emitter implementation (`go`, `typescript`, `kotlin-jvm`, `kotlin-multiplatform`, `docs`, `mock/go`), identified by its `TargetKey` ([the registry](contract/registry.md)). |
 | plan | Language-neutral per-operation and per-type decisions derived once from `ir.Document` and `plan.Policy` (`emitters/plan`), shared across every target ([the plan](plan/overview.md)). |
 | refine | Per-language lowering from `Doc + Plan` into a target's typed AST (`emitters/refine` and each target's refine steps) ([the refine layer](refine/pipeline.md)). |
 | emit | Printing a target's AST and its runtime templates into `Artifact`s ([the emit layer](emit/printing.md)). The engine's *emit stage* (`engine/emit`) is wider: it configures every target and runs each one's generation. |

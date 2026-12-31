@@ -105,13 +105,14 @@ summarizes only the streams an operation's success responses declare, so no `Str
 
 An API that adds a variant must not break every SDK already deployed on the first response carrying
 it, so under `OpenUnions` a closed union, a polymorphic base, or a model narrowing a closed union,
-which the first targets lower as that union ([inheritance](../refine/models.md#inheritance)), is
-`Open`, marked `Inferred`, whichever way it travels. A value no variant recognizes is then kept
-rather than refused ([unions](../refine/unions.md)). The policy leaves closed only what the IR marks
-`InputOnly`, a union, a base or a narrowing model: its identity is a request's alone, so no response
-carries it, and the mark is the type's own ([open unions](../../ir/unions.md#open-unions)). A union
-the IR declares open, `Closed` false as a Smithy union lowers or a promoted key makes one, is `Open`
-too, and so is a model narrowing one, unmarked since the IR states it, as
+which lowers as that union or as an intersection with it
+([inheritance](../refine/models.md#inheritance)), is `Open`, marked `Inferred`, whichever way it
+travels. A value no variant recognizes is then kept rather than refused
+([unions](../refine/unions.md)). The policy leaves closed only what the IR marks `InputOnly`, a
+union, a base or a narrowing model: its identity is a request's alone, so no response carries it,
+and the mark is the type's own ([open unions](../../ir/unions.md#open-unions)). A union the IR
+declares open, `Closed` false as a Smithy union lowers or a promoted key makes one, is `Open` too,
+and so is a model narrowing one, unmarked since the IR states it, as
 [precedence](../contract/runtime-policy.md#precedence--declared-ir-facts-win-hard-rule) has a
 declared fact win. Turning the policy off leaves every union as the IR says, and every polymorphic
 base and every model narrowing a closed union closed. Opening a closed union no more overrides
@@ -178,7 +179,15 @@ generated with names it.
 Under `OpenModels` no model is `TypePlan.Closed`, marked `Inferred` where the IR's is, and a decoder
 drops the member. What a client sends, what a mock accepts and the rules proving two union variants
 apart ([TypePlan](types.md#variants-that-can-share-a-value)) read the declared `Model.Additional`
-still, so opening a model moves no declaration. On the golden spec 745 models are closed, and the
+still, so opening a model moves no declaration.
+
+**A union reads a closed variant twice.** A value is first admitted by each variant as declared, a
+closed model refusing a member it does not list. Where no variant admits it so, each is asked again
+with its models open, and the value takes the variant where one alone admits it, or, in an inclusive
+union, every one that does. Where several of an exclusive union do, the added member has made two
+variants the plan told apart by their closure alike, and the value is kept as one no variant
+recognizes. So a member the API adds to a closed variant leaves the value in that variant, and never
+moves one into a variant it did not fit before. On the golden spec 745 models are closed, and the
 success response of 348 of its 4,159 operations reaches one (spec @5b7e5e40, morphic @dafb5a08).
 
 ## Neither policy reads which way a type travels

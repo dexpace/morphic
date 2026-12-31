@@ -9,8 +9,10 @@ shared cross-language tree.
 value is its JSON](../targets/typescript/overview.md#a-value-is-its-json)). Where a shared document
 has a decoder refuse, drop or substitute a value, such a target hands the value on as it came, and
 where one has an encoder write something, a union's tag, its types require the caller to. Its
-documentation says each to a caller. What a call sends, and which response, page or failure it
-gives, stay the same on every target.
+documentation says each to a caller. How a request is built from its values, its path, its query,
+its headers and its credentials, and which response, page or failure a call gives, stay the same on
+every target. What each mandatory test then asks of such a target is
+[stated](../testing/mandatory-tests.md#what-typescript-is-held-to).
 
 ## The refiner contract — an ordered pipeline of pure lowerings
 

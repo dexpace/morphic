@@ -30,8 +30,10 @@ options](../../contract/options.md)).
 
 The cost is that no template and no generated code uses a language feature newer than 2.2, and that
 the releases of `kotlinx.serialization` and `kotlinx.coroutines` the SDK requires must be ones a 2.1
-compiler reads. Which those are is settled when the first build file is written, and is not measured
-here.
+compiler reads. A 2.1.21 caller compiled and ran against the SDK's form with `kotlinx.serialization`
+1.8.1, the version line that has `@JsonIgnoreUnknownKeys`, and standard library 2.2.21, and refused
+1.11.0, whose metadata is 2.3.0. So the build file requires 1.8.1. The release of
+`kotlinx.coroutines` is not measured.
 
 An Android app is not a caller these documents answer for: Android has no `java.net.http`. One that
 gives the client a `Transport` of its own never loads the class that names it, as the slice did not
@@ -102,8 +104,31 @@ With a rule on:
 The limit [the size check](../../refine/output-units.md#the-size-check) reads counts a Gradle
 module's declarations. Its default follows from what kotlinc takes ([scale](scale.md)).
 
-## What a caller reaches of the runtime
+## Options
 
+Version 1 of the target's own options, beside [those every target
+has](../../contract/options.md#the-options-every-sdk-target-has):
+
+| Key | Holds | Default |
+|---|---|---|
+| `package` | the root package, `com.example.sdk` | required |
+| `group` | the Maven group its artifacts are published under | the root package |
+| `artifact` | the root artifact's name, which a split's modules begin with | the root package's last segment |
+
+## The files and the build check
+
+`settings.gradle.kts` and each module's `build.gradle.kts` are written whole by each generation,
+since they name the modules, the language version and the libraries the output needs.
+`gradle.properties`, which holds the version, the compiler's heap and what else an owner sets, is
+written once. No Gradle wrapper is written, since it is a binary the owner's own Gradle makes.
+Sources sit under `src/main/kotlin`. Two toolchains, `gradle` from 9 and a `java` it runs on, from
+17, and two checks: `gradle dependencies`, marked `Setup`, and `gradle build`, which compiles each
+module in explicit API mode. What these documents say of Gradle was measured with 9.8.2.
+
+A sub-client's constructor is `internal`, and the function that builds one is a marked one of its
+own module, which the root's client calls, so a split changes neither.
+
+## What a caller reaches of the runtime
 What generated code alone calls ([the runtime's
 unit](../../refine/output-units.md#the-runtimes-unit)) is public, since under a split its callers
 sit in other modules, where `internal` does not reach ("it is internal"). Each such declaration, the

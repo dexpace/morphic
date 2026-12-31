@@ -10,6 +10,7 @@ rule](../../refine/models.md#optionality--nullability--presence-inv8)):
 | required, non-null | `T` | – | `""`, `0`, `[]` |
 | required, nullable | `*T`, a list's `*[]E` among them | `null` | `""`, `0`, `[]` |
 | optional, non-null, a list or a map | `[]E`, `map[K]V`, tagged `omitzero` | absent | `[]`, `{}` |
+| optional, non-null, a type that may declare `IsZero` | `runtime.Opt[T]`, tagged `omitzero` | absent | its zero |
 | optional, non-null, anything else | `*T`, tagged `omitzero` | absent | `""`, `0` |
 | optional, nullable | `runtime.OptNil[T]`, tagged `omitzero` | absent | `""`, `0`, `[]`, and `null` apart |
 
@@ -18,7 +19,19 @@ new("ada@example.com")`, and reads one as any Go code does. `OptNil` holds its v
 with `runtime.Some(v)` and `runtime.NullOf[T]()` to build one and `Get`, `IsNull` and `IsZero` to
 read it, since a zero one is absent and Go has no third `nil`.
 
-A box for each state, `Opt[T]` and `Nil[T]` beside `OptNil[T]`, was weighed. It has every caller
+**A type declaring `IsZero` is never optional through a pointer.** `omitzero` asks that method
+through the pointer, so a `*time.Time` a caller set to the zero time, and a pointer to a mapped
+decimal set to 0, were each left out of the request with nothing said. `runtime.Opt[T]`, built by
+`runtime.OptOf(v)`, answers `IsZero` for whether it was set, and wrote both and read them back equal
+(Go 1.27.5). It holds a `datetime_offset`, whose row is `time.Time`, and every type only a user's
+row names, since a target cannot read what that type declares. No type of the runtime's own
+declares `IsZero` but the wrappers. On the golden spec 598 of the members so typed are timestamps.
+
+**An `any` holds its own null.** A reference to the top type admits null whatever its bit ([the
+shared rule](../../refine/models.md#optionality--nullability--presence-inv8)), and a
+`jsontext.Value` tells the three states apart itself: nil is absent, and `null` is the text.
+
+A box for every optional or nullable member, whatever its type, was weighed. It has every caller
 unwrap a value two states could hold in a pointer: 20,862 of the golden spec's 57,419
 declared members are optional and never null, and 1,991 need the third state (spec @5b7e5e40,
 morphic @dafb5a08). What the pointers give up, which the SDK's documentation says:
@@ -41,7 +54,7 @@ The IR and the plan are in [TypePlan](../../plan/types.md#a-model-with-lifecycle
 ```go
 type User struct {
 	_        [0]func()               // keeps the struct from being compared by == (nesting, below)
-	ID       string                  `json:"id"`
+	ID       *string                 `json:"id,omitzero"`
 	Name     string                  `json:"name"`
 	Email    *string                 `json:"email,omitzero"`
 }
@@ -187,16 +200,17 @@ SDK's.
 
 A caller can build a value that holds itself, through a pointer, a list or a map. Encoding refuses
 it (`encountered a cycle`). Printing must not follow it: `fmt` prints a pointer it meets below the
-value it was handed as an address, but follows a list or a map into itself until Go ends the
-process (`goroutine stack exceeds 1000000000-byte limit`), which no `recover` stops. So a model that
-can hold itself through a list or a map, and no other, declares `Format(fmt.State, rune)`, one line
+value it was handed as an address, but follows a list or a map into itself until Go ends the process
+(`goroutine stack exceeds 1000000000-byte limit`), which no `recover` stops. So a model that can
+hold itself through a list or a map, and no other, declares `Format(fmt.State, rune)`, one line
 calling the runtime. It writes the value's JSON, each `Secret` as the marker, through the writer
 that holds an encode to its limits, and `...` where either was met. Measured so, a value holding
 itself through a list and one through a map each printed 64 levels and stopped under six verbs, and
 one holding a child twice at each of 60 levels ended as soon. With no `Format`, the first two ended
-the process (Go 1.27.5). `fmt` asks no method under a verb it reports as bad, `%w` outside
-`Errorf` among them, and follows such a value until the process ends; a decoded value is a tree, so
-only a value its caller built to hold itself meets it.
+the process (Go 1.27.5). `fmt` asks no method under a verb it reports as bad, `%w` outside `Errorf`
+among them, nor of a value in an unexported field, as a caller's own struct may hold it, and there
+follows such a value until the process ends, under `%v` too; a decoded value is a tree, so only a
+value its caller built to hold itself meets it.
 
 Go's `==` compares a pointer by identity, and is not defined over a list or a map. So no struct a
 caller holds is comparable, from its first generation: a model's, a tuple's
@@ -218,18 +232,18 @@ T-63 holds these.
 Go holds a struct field by value, so a cycle of struct fields is an invalid recursive type. A slice,
 a map, a pointer and an interface each break a cycle, so a list, a map, a union and a polymorphic
 base — the last two a struct holding a sealed interface, or a pointer per variant where the union is
-inclusive ([unions](unions.md)) — already do; a model, a tuple's positional struct and
-`OptNil` hold their contents by value, and do not. So a reference is held through a pointer when it
-lies on a cycle of references Go holds by value, read after `Base` and `Mixins` are flattened into
-the declarations they land in. The [shared refine
-helper](../../refine/models.md#recursive-references) finds those cycles. An optional or a
-nullable reference is `*T` already ([optionality](#optionality)); a required one becomes `*T`, which
-is sent as `null` where a caller leaves it nil; and an optional nullable one is `OptNil[*T]`.
+inclusive ([unions](unions.md)) — already do; a model, a tuple's positional struct and `OptNil` hold
+their contents by value, and do not. So a reference is held through a pointer when it lies on a
+cycle of references Go holds by value, read after `Base` and `Mixins` are flattened into the
+declarations they land in. The [shared refine helper](../../refine/models.md#recursive-references)
+finds those cycles. An optional or a nullable reference is `*T` already
+([optionality](#optionality)); a required, non-null one becomes `*T`, which is sent as `null` where
+a caller leaves it nil; and an optional nullable one is `OptNil[*T]`.
 
 Go breaks every reference on such a cycle rather than the fewest that would do. The fewest depend
 on the whole graph — one type added elsewhere can change which reference is picked — and each pick
 that moves changes a field's type for every caller. Nor does it break every by-value reference whose
 two ends merely share a component: a cycle that passes through a list, a map or a union already
 compiles, and a pointer on it would ask every caller to check for nil where nothing requires it.
-A reference is a pointer exactly when a by-value cycle passes through it, which only a change to
-that cycle moves. T-20 holds the rule.
+A required, non-null reference is a pointer exactly when a by-value cycle passes through it, which
+only a change to that cycle moves. T-20 holds the rule.

@@ -61,11 +61,14 @@ was named `then` resolved to what that operation passed on, and never to the cli
 
 A type of the document's may be named for a global, `Error`, `Date`, `Record` or `Response`, and
 keeps its name. It hides the global in the module declaring it and in a caller's file importing it,
-so generated code writes none of them: a list is `T[]` and a map an index signature. Such a type
+so generated code writes none of them: a list is `T[]` and a map an index signature, and a type of
+the platform's that a signature needs is an alias of the runtime's, `runtime.File` for `Blob`,
+`runtime.InboundRequest` and `runtime.OutboundResponse` for the web's `Request` and `Response`, and
+`runtime.Source<T>` for `AsyncIterable<T>`. Such a type
 compiled beside its uses on 5.0.4, 6.0.3 and 7.1.2.
 
 `Promise` is the exception and is reserved. Every method returns one, and an async function's return
-type must be the global (`TS1064`).
+type must be the global: beside a type so named it fails (`TS2315`).
 
 A caller that needs both writes `import type { Error as ApiProblem }`.
 

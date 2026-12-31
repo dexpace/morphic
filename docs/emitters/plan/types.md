@@ -556,10 +556,10 @@ shape's `NameSuffix` is the words its declaration adds to its type's own:
    `PUT`'s `UserCreateUpdate`, a `PATCH`'s `UserUpdate`, and a merge patch's `UserUpdatePatch`.
 
 Only a kind whose declaration spells its members' types takes one for a shape: a model, a union and
-a tuple's positional form. An enum, a scalar, a literal and an external type keep their one
-declaration, under their own name, whatever shape reaches them, since a shape chooses which members
-a model holds and nothing about a value of theirs; a list and a map declare nothing; and a decorator
-takes none, each reference to it being one to its base ([decorators](../refine/decorators.md)).
+a tuple's positional form. An enum, a literal and an external type keep their one declaration, under
+their own name, whatever shape reaches them, since a shape chooses which members a model holds and
+nothing about a value of theirs; a list, a map and a scalar declare nothing; and a decorator takes
+none, each reference to it being one to its base ([decorators](../refine/decorators.md)).
 
 Where such a shape's projection of the type coincides with the read projection,
 `ProjectedShape.IsReadAlias` is set and its declaration is an alias of the type's own, `type

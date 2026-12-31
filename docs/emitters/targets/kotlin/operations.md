@@ -10,8 +10,7 @@ The group `Accounts` as this target declares it, compiled and run (Kotlin 2.4.0,
 local server. Three of its nine operations:
 
 ```kotlin
-class AccountsClient internal constructor(private val core: ClientCore) {
-    /** Returns one page. [accountsListAccountsPager] walks them all. */
+class AccountsClient internal constructor(private val core: ClientCore) {    /** Returns one page. [accountsListAccountsPager] walks them all. */
     suspend fun accountsListAccounts(
         request: AccountsListAccountsRequest = AccountsListAccountsRequest(),
     ): IamResponseCollectionAccounts
@@ -138,8 +137,12 @@ Java 21:
 
 Ktor's client and OkHttp were weighed. The runtime does its own redirects, timeouts, retries and
 codecs, so a JVM caller would gain a dependency whose release has to agree with one of their own,
-and little else. OkHttp would serve an Android app as well. A caller who wants either wraps it in a
-`Transport`.
+and one thing the JDK's client cannot do. **That client gives no response while a request is still
+being written**, on HTTP/1.1 or HTTP/2, so of a stream both sides write, a caller that reads before
+it has ended its own side waits until it ends it (Java 21 and 25); Ktor's CIO engine gave the
+response. The runtime reports such an operation once, as `emitters/kotlin-jvm/half-duplex`, and a
+caller that needs both sides open hands the client a `Transport` that allows it. OkHttp would serve
+an Android app as well. A caller who wants either wraps it in a `Transport`.
 
 A caller's `Transport` returns once the response's head has arrived, follows no redirect, and reads
 `currentCoroutineContext()` for what [the hook](#the-client) returned.

@@ -43,7 +43,8 @@ accountsUpdateAccount(
   is required, and not at all where it would be empty.
 - `CallOptions` holds what is set for one call: `signal`. It is there on every method from the first
   generation, so a member added to it breaks no caller.
-- A form or multipart body gives its fields to `params` in `body`'s place, a file being a `Blob`.
+- A form or multipart body gives its fields to `params` in `body`'s place, a file being a
+  `runtime.File`, the web's `Blob`.
 
 A method's body is one call. It hands the runtime the operation's record, data that says how the
 request is built:
@@ -121,8 +122,8 @@ arrived. `Stream` is an `AsyncIterable<T>` with `headers: H`, the response's dec
 `close()`, which a loop calls when it ends or breaks. It declares no `Symbol.asyncDispose` ([the
 language floor](overview.md#the-language-floor)). The runtime reads the body through its
 `getReader()`, since Safari iterates a `ReadableStream` only from 27. `Timeout.Idle` is a timer
-restarted by each read. A client stream takes an `AsyncIterable<T>` in `params.body`, which needs
-`fetch`'s streaming request body and was not measured. T-24 holds it.
+restarted by each read. A client stream takes a `runtime.Source<T>`, an `AsyncIterable<T>`, in
+`params.body`, which needs `fetch`'s streaming request body and was not measured. T-24 holds it.
 
 ## Auth
 
@@ -154,9 +155,9 @@ An `alpha` or `beta` operation's documentation gives its tier a paragraph after 
 ## Operations the API sends
 
 A service's receiver ([operations the API sends](../../operations/inbound.md)) is a class
-`Receiver`, built from `{ auth, verify, unauthenticated }`, with
-`parseZoneCreated(request: Request): Promise<ZoneCreatedRequest>` for each. It takes the web's
-`Request`, which Deno, Bun, Workers and the frameworks over them hand a handler, and reads its body
-as text once, for the check and then for `JSON.parse`. A response type has `toResponse(): Response`.
-A caller on Node.js's own `http` server builds the `Request` first. The golden spec sends no
-operation, and none of this was measured. T-71 holds it.
+`Receiver`, built from `{ auth, verify, unauthenticated }`, with `parseZoneCreated(request:
+runtime.InboundRequest): Promise<ZoneCreatedRequest>` for each. It takes the web's `Request`, which
+Deno, Bun, Workers and the frameworks over them hand a handler, and reads its body as text once, for
+the check and then for `JSON.parse`. A response type has `toResponse(): runtime.OutboundResponse`,
+the web's `Response`. A caller on Node.js's own `http` server builds the `Request` first. The golden
+spec sends no operation, and none of this was measured. T-71 holds it.

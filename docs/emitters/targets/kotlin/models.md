@@ -72,6 +72,11 @@ An operation's [request type](operations.md#the-request-type) is built the same 
 | optional, non-null | `T? = null` | left out where null | a missing or null member is null |
 | optional, nullable | `Optional<T?> = Optional.Absent` | left out where absent, `null` where it holds null | all three told apart |
 
+A property of the top type counts as nullable whatever its reference says ([the shared
+rule](../../refine/models.md#optionality--nullability--presence-inv8)), so an optional `any` is an
+`Optional<JsonElement?>`: as a `JsonElement?` it read `null` as absent and left it out when sent
+back (kotlinx-serialization 1.6.2).
+
 `Optional` is the runtime's sealed interface of two: `Absent`, and `Of(value)`. A caller writes
 `note = Optional.Of(null)` to send `null`, and leaves `note` unset to send nothing. The other three
 states need no wrapper, since a nullable type tells two values apart ([the shared

@@ -8,7 +8,9 @@ input no style arranges ([values as text](../../refine/text.md#a-value-no-style-
 whose name the input does not own being the call's `error` return, naming the input, nothing sent. A
 form or multipart body gives the struct a field for each of its members in place of one holding the
 body, a caller writing `UploadParams{File: f, Title: &t}` ([the
-body](../../refine/requests.md#the-body)).
+body](../../refine/requests.md#the-body)). Any other body is the field `Body`, held by value where
+the body is required and by its [optional form](models.md#optionality) where it is not, and a
+parameter of that name yields to it.
 
 A choice among parameters adds no field and no type, and is checked as a constraint is ([request
 shaping](../../refine/requests.md)).
@@ -144,6 +146,21 @@ token, told that and then `oauth2` at 1 with `admin`; asked once for the scheme,
 named `verify`, its `WithVerify`. T-71 holds this section.
 
 ## The client
+
+```go
+client, err := sdk.NewClient(sdk.WithAPIToken(token))
+account, err := client.Accounts.AccountsAccountDetails(ctx, id)
+```
+
+`NewClient(options ...Option) (*Client, error)` builds the root's `Client`, which has a field for
+each top-level group. A group's client is `<Group>Client` in the root package, `AccountsClient`, a
+type of its own over the runtime's state ([what a caller reaches of the
+runtime](overview.md#what-a-caller-reaches-of-the-runtime)), and `Client` in the group's own package
+under `SplitByGroup`, `accounts.Client`, where the package says the rest. A group holding groups has
+a field for each, `client.Accounts.Members`. Each scheme a document declares has an option named by
+the scheme's words, `WithAPIToken(token string)`, `WithAPIEmail` and `WithAPIKey` for the golden
+spec's first three under the acronym `api`, and an unconfigured one draws nothing until an operation
+needs it.
 
 The client's settings ([the client](../../operations/client.md)) are functional options —
 `NewClient(WithRegion(RegionEU))`, `WithServer(…)`, `WithBaseURL(u)`, and `WithHook(h)` for the hook

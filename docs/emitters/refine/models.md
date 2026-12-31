@@ -36,8 +36,12 @@ admits null has three.
 |---|---|---|---|
 | required, non-null | `T` | `name: T` | `T` |
 | required, nullable | `*T`, nil being null | `name: T \| null` | `T?` |
-| optional, non-null | `*T`, or a list or map itself, nil being absent | `name?: T` | `T?`, null being absent |
+| optional, non-null | `*T`, or a list or map itself, nil being absent; `Opt[T]` where `T` may call a set value zero | `name?: T` | `T?`, null being absent |
 | optional, nullable | `OptNil[T]` | `name?: T \| null` | `Optional<T?>` |
+
+**A reference to the top type is nullable whatever its bit**, since `any` admits null ([a chain
+ending there](../../ir/scalars.md#aliases)): read by the bit alone, an optional `any` holding `null`
+read as absent on Go and on Kotlin, and was not sent back. `LowerOptionality` counts it so.
 
 A wrapper on the middle two costs a caller an unwrapping at each read and buys one thing: refusing a
 `null` a server sends for a member whose schema admits none. Without one, Go and Kotlin read it as
@@ -174,8 +178,9 @@ depth is that caller's.
 The limit bounds what an SDK does with a value it decoded too, since encoding, printing, hashing,
 comparing and validating a value recurse as deep as it nests. A value a caller builds can nest
 deeper, and on some targets hold itself, and no target answers one with a crash its caller cannot
-recover from: each says what its encoder, its printed forms, its hash, its comparison and its
-validation do with it ([Go](../targets/go/models.md#nesting),
+recover from, but where Go's `fmt` prints a value holding itself and asks it no method
+([Go](../targets/go/models.md#nesting)). Each says what its encoder, its printed forms, its hash,
+its comparison and its validation do with it ([Go](../targets/go/models.md#nesting),
 [TypeScript](../targets/typescript/models.md#nesting),
 [Kotlin](../targets/kotlin/models.md#nesting)).
 
@@ -188,9 +193,9 @@ read or written, and no target visits more values than that, or more levels than
 print, hash, compare or validate one, each saying what its caller then sees. What validation reports
 for a value past either limit carries a declared kind no constraint's failure has, so a caller tells
 the two apart without reading a message. Such a value fails validation whatever else it reports, one
-held in a set field of an inclusive union beside a field that passes too, since a model, a union and
-its wrapper, an inclusive union and a positional type each descend through one shared walk state on
-Go, an inclusive union into every set field, and record their depth and count on Kotlin. A position
+held in a set field of an inclusive union beside a field that passes too, since what checks a value
+descends into every set field with one count, and on Kotlin a model, a union, its wrapper and a
+positional type each record their depth and count. A position
 several set fields of an inclusive union hold is counted once for each, so a union holding itself
 through two fields set together would double the count at each level its text adds, which no value
 of the golden spec can: its one inclusive union with two fields leading back to it is a JSON value's

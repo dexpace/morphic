@@ -189,3 +189,19 @@ is `pathfold`'s and reads the building release's tables, which fold every assign
 ([emit rules](../emit/rules.md)). The target-AST nodes a default shapes carry `Inferred` provenance
 ([target AST](../refine/target-ast.md)), as INV6 requires. How a failure reaches its caller is a
 setting here as well ([failures](../operations/errors.md#how-a-failure-reaches-its-caller)).
+
+## The options every SDK target has
+
+Each SDK target decodes these beside its own, under one key and one meaning, so an owner of three
+SDKs writes a choice alike in each. A target's own are in its overview
+([Go](../targets/go/overview.md#options), [TypeScript](../targets/typescript/overview.md#options),
+[Kotlin](../targets/kotlin/overview.md#options)).
+
+| Key | Holds | Default |
+|---|---|---|
+| `version` | the options version ([above](#target-options)) | required |
+| `splitByGroup` | whether each top-level group is a unit ([output units](../refine/output-units.md)) | `false` |
+| `partition` | a source document's path to the unit its types go to ([output units](../refine/output-units.md)) | none |
+| `types` | the user's rows of the [type table](type-table.md) | none |
+| `acronyms` | a word to its spelling, over the version's own ([naming](../refine/naming.md)) | the version's |
+| `errorStyle` | how a failure reaches its caller ([failures](../operations/errors.md#how-a-failure-reaches-its-caller)) | the target's |

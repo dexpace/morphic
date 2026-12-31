@@ -130,17 +130,16 @@ on, and each target the data it hands them. This document lays out Morphic's own
 generated SDK divides into packages of its own, by source document or by group, is in [output
 units](refine/output-units.md).
 
-**Architecture test.** `internal/archtest` audits `emitters` as it does any ruled package: its
-entry holds what the contract's files import beside the standard library, and no more. Each
-package under `emitters/` and each of the engine's carries an entry of its own, as a compiler's
-packages do, and none may be exempt, which only tooling under `internal/` is. A target's entry
-asserts: it may import `emitters`, any kernel package, `ir` and `ir/irfacts`; it may not import
-`compilers/*`, `engine`, or another target.
-`emitters/golang` may also import `github.com/dave/dst`, for its merge adapter
+**Architecture test.** `internal/archtest` audits `emitters` as it does any ruled package: its entry
+holds what the contract's files import beside the standard library, and no more. Each package under
+`emitters/` and each of the engine's carries an entry of its own, as a compiler's packages do, and
+none may be exempt, which only tooling under `internal/` is. A target's entry asserts: it may import
+`emitters`, any kernel package, `ir` and `ir/irfacts`; it may not import `compilers/*`, `engine`, or
+another target. `emitters/golang` may also import `github.com/dave/dst`, for its merge adapter
 ([merging](targets/go/overview.md#merging-and-surface-extraction)), and `golang.org/x/mod`, whose
 `module.CheckPath` its options decoding calls ([package
-directories](targets/go/naming.md#package-directories)), and no other package may import either.
-Its severity test's oracle, `golang.org/x/exp/apidiff` (T-75), is a test's import alone.
-**Switch-completeness tests** live beside `goast` and `ktast` (over each one's `NodeKind`) and
-beside every refiner (over every `ir.TypeKind`): adding an IR kind fails the test of every dispatch
-that must handle it (the `assertNever` obligation).
+directories](targets/go/naming.md#package-directories)), and no other package may import either. Its
+severity test's oracle, `golang.org/x/exp/apidiff` (T-75), is a test's import alone.
+**Switch-completeness tests** live beside `goast`, `tsast` and `ktast` (over each one's `NodeKind`)
+and beside every refiner (over every `ir.TypeKind`): adding an IR kind fails the test of every
+dispatch that must handle it (the `assertNever` obligation).

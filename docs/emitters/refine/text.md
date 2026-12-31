@@ -20,7 +20,10 @@ it, and, only where the value is not whole, a `.` and as few digits as give back
 type: `1`, `0.1`, `1000000000000000000000`, `0.0000001`, and `0.1` for a `float32` `0.1`, not the
 `0.10000000149011612` its widening to a double holds. It writes no exponent, no `+`, no trailing
 zero and no `-0`, so two numbers JSON compares equal write one text, as an enum's members compare,
-and a whole value is written as an integer is. A target never writes a value through a conversion of
+and a whole value is written as an integer is. TypeScript, which holds a date, a UUID
+and bytes as the string the caller gave, writes that string as it is and normalizes none.
+
+A target never writes a value through a conversion of
 its own, a Kotlin `enum class` entry's `toString()` or Go's `fmt`, which spell no
 wire form.
 

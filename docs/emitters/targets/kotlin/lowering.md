@@ -56,6 +56,7 @@ its construct's coded degrade ([milestones](../../milestones.md)).
 | `ProjectVisibilityShapes` | the same for each shape, or a `typealias` in its type's file |
 | `LowerOptionality` | each property's type and default, and `@EncodeDefault(NEVER)` on an optional one |
 | `LowerEnums` | a class with its constants and `ReadEnum` and `WriteEnum`, an `enum class`, or no node for an open one over `bool` |
+| `ExtractInterfaces` | an interface for each type an `Implements` names; none for a client, whose `Transport` a caller's test replaces |
 | `BuildRequests` | a request class for each operation with an input beyond its path, and the bindings of each `SendRequest` |
 | `LowerPagination` | the pager's method and its `WalkPages`, M3c |
 | `LowerErrors` | the error entries of each `SendRequest` |
