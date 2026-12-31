@@ -25,16 +25,15 @@
   a chain ending at the top type, which admits every value.
 
   A type of its own, `type ZoneID string` in Go and a class in Kotlin, serves its callers badly. A
-  spec that names one identifier twice, as a document stitched from
-  several does, gives two types for one value, and an SDK whose own results do not fit its own
-  parameters: the golden spec types the required parameter `account_id` 87 ways across 2,895
-  operations, and one component types an account's ID, a zone's and a DNS record's alike, so the
-  types caught few mistakes and refused ordinary calls (spec @5b7e5e40, morphic @dafb5a08). A
-  revision that renames the component, or replaces an inline `string` with a `$ref` to one, also
-  broke callers with no change on the wire. An alias of the root's type refuses nothing, and gives
-  callers a second name to write, which breaks them when the component goes. A spec that names one
-  scalar for each entity loses a check here; a hint asking for a declared type would be additive,
-  and no target has one.
+  spec that names one identifier twice, as a document stitched from several does, gives two types
+  for one value, and an SDK whose own results do not fit its own parameters: the golden spec types
+  the required parameter `account_id` 87 ways across 2,895 operations, and one component types an
+  account's ID, a zone's and a DNS record's alike, so the types caught few mistakes and refused
+  ordinary calls (spec @5b7e5e40, morphic @dafb5a08). A revision that renames the component, or
+  replaces an inline `string` with a `$ref` to one, also broke callers with no change on the wire.
+  An alias of the root's type refuses nothing, and gives callers a second name to write, which
+  breaks them when the component goes. A spec that names one scalar for each entity loses a check
+  here; a hint asking for a declared type would be additive, and no target has one.
 
   A nil-base scalar is outside this rule: it has no root to be typed by, so it declares its opaque
   type (above). So is an enum, which declares its own codec, writing each member's wire form and
