@@ -108,10 +108,8 @@ value class, for what each gives a JVM caller (Kotlin 2.4.0, kotlinx-serializati
   `give-kXPeCe8`, which Java cannot call, and hands reflection, and so a logging or a mapping
   library, the bare `String`, which prints in clear a value the class redacts.
 
-**An open enum over `bool` declares nothing**, and each use is `Boolean`. Its two values are all an
-open one keeps, so a class would add a `.value` to each read of a flag. On the golden spec 1,340 of
-8,911 enums are `bool`, 1,323 of them listing one value, such as the `success` of a response's
-envelope (spec @5b7e5e40, morphic @dafb5a08). A use's documentation says which values are listed.
+An open enum over `bool` declares nothing, and each use is `Boolean` ([the shared
+rule](../../refine/enums.md)). The other forms:
 
 - **A value type Kotlin writes no `const val` of**, such as a date or a decimal: the class holds the
   member's wire text, `val wire: String`, and `value` decodes it through the row's codec when read.
