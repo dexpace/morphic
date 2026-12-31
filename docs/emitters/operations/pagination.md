@@ -14,17 +14,46 @@ bound `HTTPBinding{GET /users, query limit+cursor}`.
 
 `OpPlan{ Return:{Shape:value, Type:ListUsersResponse}, Page:&PagePlan{Strategy:cursor,
 ItemType:User, ItemPath:body→items, CursorIn:cursor, CursorOut:next_cursor}
-}`: each page decodes as the response's own type, and `Page` takes the items from it. Item-type
-unwrap is a plan decision. Pacing delay is **not** here — it is runtime policy.
+}`: `Return` is what it would be were `Page` nil, and `Page` says where a page's items and
+continuation are, each path starting at the whole body. Item-type unwrap is a plan decision. Pacing
+delay is **not** here — it is runtime policy.
 
 ## What a target generates
 
-`LowerPagination` emits an auto-pager that follows `Page`: for `ListUsers` it reads `next_cursor`
+A paginated operation has two methods.
+
+- **The plain method**, under the operation's own name, returns one page. It is in every respect the
+  method the operation would have with `Page` nil: the same return, an envelope unwrapped the same
+  way, the same `WithResponse` method ([return shapes](returns.md)). Its documentation says that it
+  returns one page, and names the other.
+- **The pager's method**, named by the operation's words and `pager`, takes the same inputs and
+  returns a pager, sending nothing until it is read. A pager gives the walk's items one by one, or
+  its pages, each the response's whole body as its type lowers, from which a caller reads a total or
+  a continuation to resume from later.
+
+| | Go | TypeScript | Kotlin/JVM |
+|---|---|---|---|
+| one page | `ListUsers(ctx, params) (*ListUsersResponse, error)` | `listUsers(params): Promise<ListUsersResponse>` | `suspend fun listUsers(request): ListUsersResponse` |
+| the pager | `ListUsersPager(params) *runtime.Pager[…]` | `listUsersPager(params): Pager<…>` | `fun listUsersPager(request): Pager<…>` |
+| its items, its pages | `Items(ctx)`, `Pages(ctx)`, each an `iter.Seq2` | `items()`, `pages()`, each an `AsyncIterable` | `items()`, `pages()`, each a `Flow` |
+
+`LowerPagination` emits the pager, which follows `Page`: for `ListUsersPager` it reads `next_cursor`
 through `CursorOut` and feeds it back through `CursorIn`. Every pager yields each item deserialized
 elementwise over `ItemPath`, stops when a fetch fails, and fetches no further page once the caller
 stops reading or the walk ends ([below](#where-a-page-walk-ends)). The pager *runtime*, the
 fetch-and-pace loop, is boilerplate parameterised by `Policy.Pagination.AutoPageDelay` — the
 legitimate boilerplate seam ([structure and boilerplate](../emit/templates.md)).
+
+So whether an operation is paginated never decides what its own method returns. It is a heuristic's
+answer for every OpenAPI operation, and it moves: the golden spec's `GET
+/zones/{zone_id}/dns_records` takes `page` and `per_page` and gained a `cursor`, which leaves its
+strategy undecided and its pager gone. With the pager as the operation's one method, the rule before
+this one, that addition broke every caller, a page's total, its headers and its envelope reached no
+one, and a wrong guess left no way to make the call: 262 of the golden spec's 381 paginated
+operations state a total (spec @5b7e5e40, morphic @dafb5a08). One method returning a page that can
+also be iterated was weighed too, and its return type changes with the heuristic's answer as well.
+The cost of two is a caller who takes the first page for all of them, which the plain method's
+documentation is there to prevent.
 
 ## What a pager sends next
 

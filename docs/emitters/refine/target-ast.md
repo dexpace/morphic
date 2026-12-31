@@ -9,12 +9,60 @@ switch-completeness test over the node enum, its kind list held to what the pack
 
 Go's node set is sketched in [its document](../targets/go/emit.md#the-target-ast).
 
-Two properties make this the right substrate: **illegal code is unrepresentable** (a field's type is
-an `Expr`, not a string; a union variant that forgot its wire tag is a missing struct-literal field
-the Go compiler flags inside Morphic — the antidote to the Mustache `oneOf`/`allOf` failure class),
-and **every node carries its `Origin`**, so the manifest, import graph, and surface model are one
-walk ([write / integrate](../write-integrate.md), [surface
+Two properties make this the right substrate: **structure is checked where it is built** (a field's
+type is an `Expr`, not a string, and a declaration's name, members and signature are fields the Go
+compiler checks), and **every node carries its `Origin`**, so the manifest, import graph, and
+surface model are one walk ([write / integrate](../write-integrate.md), [surface
 verification](../surface-verification.md)).
+
+## One node per declaration, and a record for each body
+
+Each declaration the output holds is a node of its own: a model, a union's sum, each of its wrappers
+and factories, an enum's constant, a method. A node for a whole construct, one `TaggedUnion` for all
+a union declares, would hide those declarations from the three readers that need each of them,
+naming, the manifest and the surface.
+
+A function's node holds its signature, and its body as a **body record**: a value of a sealed sum
+whose kinds are the bodies the target writes and whose fields are the decisions refine made.
+
+```go
+type Body interface{ body(); Kind() BodyKind }
+
+type DecodeTagged struct { // read the tag at Key, and decode the variant it routes to
+    Key        string            // the wire name, never an identifier
+    Routes     []Route           // wire tag → wrapper, in tag order; those an encoder may write
+    DecodeOnly []Route           // read, never written
+    Fallback   SymbolRef         // the declaration an unknown tag decodes to; zero = refuse
+}
+type SendRequest struct { … }    // the operation's method, URL template, bindings and return
+type RunChecks struct { … }      // each constraint, and what it checks
+```
+
+The printer writes a body's text from its record, mostly as calls into the runtime, so a body is a
+few lines and the runtime holds what does not vary with the spec. The record is data like any node
+([below](#every-node-is-data)): the printer reads nothing else, and a renderer outside Morphic could
+write the same body another way. Which imports a kind of body needs, and which names it binds, are
+stated beside the kind, so the import and naming steps read them before the text exists.
+
+Two other granularities were weighed. Statement and expression nodes make a syntax error impossible
+and catch no wrong key, route or tag, at the price of modelling each language's grammar. A template
+for each body, over the same decisions, is the least code to start with, and a misspelled field on a
+branch no fixture takes is found by nothing.
+
+## What holds an AST right
+
+Go's compiler does not hold a node complete: a struct literal that leaves out a variant's tag
+compiles, and so does one that writes an identifier where a wire name belongs. Three checks do what
+it cannot, each in the target's tests:
+
+- **A verifier** walks the AST refine returns: every route holds a tag, an encoder writes no
+  decode-only one, a wire name equals the IR's, and each reference names a declaration of the AST or
+  an import.
+- **What a body's text uses is what its kind states**: the imports and names a printed body writes
+  are held to those beside its kind, by the language's own parser.
+- **Every golden is type-checked by the language's compiler**, since an undefined name, an import
+  cycle and a method meeting a field show nowhere earlier
+  ([verification](../verification.md#the-output-builds)).
 
 ## Every node is data
 

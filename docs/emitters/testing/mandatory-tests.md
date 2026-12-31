@@ -11,7 +11,10 @@ throughout these documents.
    type of the caller's that holds it, and a wrapper alone codes as its variant does
    ([unions](../refine/unions.md)).
 3. **T-3 · Four-state field matrix** — required×nullable×presence produce distinguishable
-   declarations, or a diagnosed collapse.
+   declarations, or a diagnosed collapse. Each state a server can send reads back as itself and each
+   a caller can set is sent as itself, an empty string, zero, `false` and an empty list among the
+   set ones, and the one state with three values is the only one a target wraps
+   ([optionality](../refine/models.md#optionality--nullability--presence-inv8)).
 4. **T-4 · Wire fidelity** — serialized output uses wire names/IDs, never rendered identifiers;
    positional models serialize by index; `WireID==0` ≠ absent.
 5. **T-5 · No-float64** — numeric defaults/constraints/enum values round-trip through `BigVal` with
@@ -199,12 +202,14 @@ throughout these documents.
     and through another model, and one whose cycle passes through a list or a union, generate code
     that compiles on every target, and exactly the references on a cycle Go holds by value are held
     through a pointer ([recursive references](../refine/models.md#recursive-references)).
-21. **T-21 · Declarations keep their root's codec** — a named scalar over every primitive, and over
-    a model, an enum and a union, encodes and decodes each value byte for byte as its root does on
-    every target, and a constraint the scalar declares is still checked, and every entry its
-    chain's intersection holds: a scalar stating a pattern of its own over a base stating another
-    refuses a value either pattern refuses ([scalars](../refine/scalars.md),
-    [a scalar's chain](../plan/types.md#a-scalars-chain)).
+21. **T-21 · A scalar is its root** — a named scalar over every primitive, and over a model, an enum
+    and a union, declares nothing on any target, and a value of a position it types encodes and
+    decodes byte for byte as one of its root does. A constraint the scalar declares is checked at
+    every use, and every entry its chain's intersection holds: a scalar stating a pattern of its own
+    over a base stating another refuses a value either pattern refuses. A value one operation
+    returns under one scalar is passed, unconverted, to another taking it under a second scalar of
+    the same root ([scalars](../refine/scalars.md), [a scalar's
+    chain](../plan/types.md#a-scalars-chain)).
 22. **T-22 · Unknown variants** — on each wire shape and on a polymorphic base, a value no variant
     recognizes decodes to the fallback on an open union and re-encodes as the same JSON value, its
     members in order and each number's text intact; `Default` takes it first; a closed union refuses
@@ -337,8 +342,8 @@ throughout these documents.
     not change, and adding a first header or a further one is additive in the surface differ
     ([surface verification](../surface-verification.md)). A field is found whatever the case its
     name arrives in; a header that is absent, or whose value does not parse, leaves its field unset
-    and the body returned, with `RawHeader` holding what arrived; and a paginated operation gets no
-    such method ([headers](../plan/responses.md#headers), [return
+    and the body returned, with `RawHeader` holding what arrived; and a paginated operation's
+    own method has one, as its pager has not ([headers](../plan/responses.md#headers), [return
     shapes](../operations/returns.md)).
 27. **T-27 · Other responses** — on every target, an operation declaring a second response of the
     primary's type returns it as the primary, in the nullable form where only that response's type
@@ -923,32 +928,35 @@ throughout these documents.
     names none and no badge reads it as `stable`, and each target's opt-in requirement is held where
     it has one, on each method the operation lowers to, its `WithResponse` method among them
     ([stability](../operations/stability.md)).
-45. **T-45 · Page walks** — on every target, a pager ends at the first page meeting each condition
-    `PagePlan.Stop` lists, alone and together, `short` against the limit the call sent, `total`
-    against both totals and `no_more` at a page whose flag is false, null or absent though it hands
-    back a cursor; a condition the page gives nothing to read for ends nothing; and whatever
-    `Stop` lists, the walk ends at a page giving no continuation under each strategy reading one,
-    `link_header` among them, and at a page holding no items under `offset` or `page`; under an
-    empty `Stop` a repeat on a page holding no items ends it too, a link resolving to its own page's
-    URL, an empty one and one spelt with other letter case in its host or its percent-encoding among
-    them, and a cursor or token page handing back the value its request sent, while a repeat on a
-    page holding items, and every repeat under a listed condition, is followed, the pager reading
-    all 6 items of a server whose constant cursor names state it holds, 3 pages and an empty one,
-    under an empty `Stop` and under `[empty]`, and failing at `Pagination.MaxPages` against one
-    handing back the cursor it was sent beside the same items, under an empty `Stop` and under
-    `[no_next]`, and ending after three pages holding `0 1 0 1 0 1` against one doing so beside the
-    items 0 and 1 and a total of 6 under `[total]`; an empty cursor under a `Stop` without `no_next`
-    is sent back; a string offset and limit are sent as decimal text, a `number` one as a JSON
-    number, a total of `2.5`, of `"ten"` or below 0 ends nothing, one a JSON number spells `1e2` or
-    `100.0` is 100, a total past every target's integer is compared whole, and a next offset past an
-    `int32` input's range fails the walk naming it, unsent; each next request is the last with the
-    cursor or token read at `CursorIn`, the offset plus the items read, or the number plus one, the
-    first counted from a declared default, unmarked, else `plan.Policy.FirstPage`, marked under
-    `Page.FirstPage` in `OpPlan.Inferred`, a declared minimum of 0 beside a default of 1 starting at
-    1, and a string input sent the number's decimal text, and with that null an operation whose
-    input declares no default has no pager and draws `emitters/plan/first-page-unknown`; and a link
-    is a `GET` of it, on a `POST` operation too, resolved against its page's URL, sending no body
-    and each header input again, carrying credentials to another origin only as a redirect would
+45. **T-45 · Page walks** — on every target, a paginated operation's own method is the one it has
+    with its pagination turned off, declaration for declaration, and returns one page; its pager
+    sends nothing until it is read and gives the walk's items and its pages, a page's total and
+    continuation readable; and a pager ends at the first page meeting each condition `PagePlan.Stop`
+    lists, alone and together, `short` against the limit the call sent, `total` against both totals
+    and `no_more` at a page whose flag is false, null or absent though it hands back a cursor; a
+    condition the page gives nothing to read for ends nothing; and whatever `Stop` lists, the walk
+    ends at a page giving no continuation under each strategy reading one, `link_header` among them,
+    and at a page holding no items under `offset` or `page`; under an empty `Stop` a repeat on a
+    page holding no items ends it too, a link resolving to its own page's URL, an empty one and one
+    spelt with other letter case in its host or its percent-encoding among them, and a cursor or
+    token page handing back the value its request sent, while a repeat on a page holding items, and
+    every repeat under a listed condition, is followed, the pager reading all 6 items of a server
+    whose constant cursor names state it holds, 3 pages and an empty one, under an empty `Stop` and
+    under `[empty]`, and failing at `Pagination.MaxPages` against one handing back the cursor it was
+    sent beside the same items, under an empty `Stop` and under `[no_next]`, and ending after three
+    pages holding `0 1 0 1 0 1` against one doing so beside the items 0 and 1 and a total of 6 under
+    `[total]`; an empty cursor under a `Stop` without `no_next` is sent back; a string offset and
+    limit are sent as decimal text, a `number` one as a JSON number, a total of `2.5`, of `"ten"` or
+    below 0 ends nothing, one a JSON number spells `1e2` or `100.0` is 100, a total past every
+    target's integer is compared whole, and a next offset past an `int32` input's range fails the
+    walk naming it, unsent; each next request is the last with the cursor or token read at
+    `CursorIn`, the offset plus the items read, or the number plus one, the first counted from a
+    declared default, unmarked, else `plan.Policy.FirstPage`, marked under `Page.FirstPage` in
+    `OpPlan.Inferred`, a declared minimum of 0 beside a default of 1 starting at 1, and a string
+    input sent the number's decimal text, and with that null an operation whose input declares no
+    default has no pager and draws `emitters/plan/first-page-unknown`; and a link is a `GET` of it,
+    on a `POST` operation too, resolved against its page's URL, sending no body and each header
+    input again, carrying credentials to another origin only as a redirect would
     ([pagination](../operations/pagination.md#what-a-pager-sends-next), [plan
     policy](../plan/policy.md#a-page-walks-first-page)). A pager that ends on a repeat under a
     listed condition or on a page holding items, follows one on a page holding none under an empty
@@ -1765,3 +1773,8 @@ throughout these documents.
     ruled in `internal/archtest` with none of `emitters/plan`, `ir/irfacts`, `emitters/options`,
     `emitters/runtimepolicy` and `emitters/hints` allowed; a planted import of any of them into it fails
     ([printing](../emit/printing.md#the-printer-reads-the-ast-alone)).
+80. **T-80 · A constraint is checked when a caller asks** — on every target, a request holding a
+    value its schema's bound refuses is sent as built, a response holding one is returned, and the
+    caller's own check of either names the member and the bound; a bounded path parameter is reported
+    by its operation's request check; and a target that does not check yet reports it once with a
+    code ([when a check runs](../refine/constraints.md#when-a-check-runs)).

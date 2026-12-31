@@ -26,7 +26,22 @@ a *third* axis that is not nullability (protobuf has no null). A model's member 
 `TypePlan.Required` lists it ([TypePlan](../plan/types.md)), which counts every declaration of it
 and every `Requires`, not only the `Property.Required` of the declaration the flattening takes. Each
 target's forms are its own ([Go](../targets/go/models.md#optionality),
-[Kotlin](../targets/kotlin/models.md#optionality)).
+[Kotlin](../targets/kotlin/models.md#optionality)), by one rule: **a target wraps a value only where
+its own types cannot tell the states apart**. Three of the four states have at most two values to
+tell apart, and each first target's language does that itself; only an optional member that also
+admits null has three.
+
+| State | Go | TypeScript | Kotlin/JVM |
+|---|---|---|---|
+| required, non-null | `T` | `name: T` | `T` |
+| required, nullable | `*T`, nil being null | `name: T \| null` | `T?` |
+| optional, non-null | `*T`, or a list or map itself, nil being absent | `name?: T` | `T?`, null being absent |
+| optional, nullable | `OptNil[T]` | `name?: T \| null` | `Optional<T?>` |
+
+A wrapper on the middle two costs a caller an unwrapping at each read and buys one thing: refusing a
+`null` a server sends for a member whose schema admits none. Without one, Go and Kotlin read it as
+absent, and TypeScript, whose types are erased, hands it on as it came. Each target's documentation
+says which.
 
 `ClientOptional` relaxes the client-side type even when `Required=true`; `DefaultAdded` may be
 suppressed for back-compat. Where a target's representation would force a *deliberate* collapse of
@@ -48,15 +63,15 @@ kind, and the marker passes to the target AST so that choice stays auditable (IN
 
 A merge-patch body (`application/merge-patch+json`) is where all three states of an optional
 nullable member change the request: absent leaves the member as it is, `null` removes it (RFC 7396
-§2) and a value sets it. Every target sends them through the presence box (`Optional<T?>` on Kotlin,
-`OptNil[T]` on Go), never through a nullable alone. A member whose reference admits no null is
-optional only, `Opt[T]` on Go and `T?` left out when null on Kotlin, so a caller cannot send `null`
-for it: the schema admits none there ([what a patch
+§2) and a value sets it. Every target sends them through its three-state form (`Optional<T?>` on
+Kotlin, `OptNil[T]` on Go, an optional member that also admits null in TypeScript), never through a
+nullable alone. A member whose reference admits no null is optional only, left out where it is not
+set, so a caller cannot send `null` for it: the schema admits none there ([what a patch
 relaxes](../plan/types.md#what-a-patch-relaxes)). A map's or a catch-all's value that admits null
-takes no box, an entry being in the map or not, and sends `null` as the value's own nullable form: a
-`map[string]Nil[T]`, a catch-all of one beside a declared member and a `Map<String, T?>` each wrote
-an entry as `"A":null` and read it back (Go 1.27.3, kotlinx-serialization-json 1.11.0). T-59 holds
-it.
+takes no wrapper, an entry being in the map or not, and sends `null` as the value's own nullable
+form: a `map[string]*T`, a catch-all of one beside a declared member and a `Map<String, T?>` each
+wrote an entry as `"A":null` and read it back (Go 1.27.5, kotlinx-serialization-json 1.11.0). T-59
+holds it.
 
 ## Inheritance
 
@@ -117,9 +132,19 @@ admits, and one whose entries would pass the plan's limit. T-46 holds the rule.
 
 ## Unknown members
 
-`Additional` decides for its own model alone, whatever decodes around it: a closed model nested in
-an open one stays strict, and an open one nested in a closed one stays open, under a strict caller
-too. Each target says how ([Go](../targets/go/models.md#user-in-go),
+A response that gains a member must not break every SDK already deployed on it, for the reason a
+union and an enum are open ([plan
+policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list)). So under
+`plan.Policy.OpenModels`, on by default, a target drops a member a model does not declare wherever
+it decodes one, a closed model's among them, and reads the rest. A closed model still sends only
+what it declares, which its declaration gives it with no check, and a mock still refuses a request
+holding anything else ([docs and mocks](../docs-and-mock.md)). A member a catch-all types is
+declared by it, and is kept there.
+
+With the policy off, `TypePlan.Closed` marks each closed model, and a target refuses a member it
+does not list. `Closed` then decides for its own model alone, whatever decodes around it: a closed
+model nested in an open one stays strict, and an open one nested in a closed one stays open, under a
+strict caller too. Each target says how ([Go](../targets/go/models.md#user-in-go),
 [Kotlin](../targets/kotlin/models.md#unknown-members)).
 
 ## How deep a value nests

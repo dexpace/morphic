@@ -30,6 +30,9 @@ type TypePlan struct {
                                     // decided after ConstraintsAdmit filters members and any
                                     // refused FallbackMember (policy.md, ../refine/unions.md,
                                     // ../refine/enums.md)
+    Closed     bool                 // a closed model refuses a member it does not list, which
+                                    // Policy.OpenModels keeps every model from (policy.md,
+                                    // ../refine/models.md#unknown-members)
     Inclusive  bool                 // an any_of union two of whose variants can admit one value in
                                     // the declaration no shape projects (below); false otherwise
     Strict     bool                 // a one_of union refuses a value two variants admit unless its

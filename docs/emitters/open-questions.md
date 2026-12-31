@@ -4,10 +4,11 @@
    fact](plan/plan-or-refine.md), before the plan layer is built, since three first targets test it
    from M3a. It moved the parameter-passing shape out of the plan and removed the fields that copied
    what the IR states.
-2. **Target-AST granularity.** The line is "declarations and signatures = typed AST; behavior and
-   boilerplate = template". Method *bodies* that are pure boilerplate (the pager's fetch loop, the
-   retry loop) stay templated; an over-fine AST that models statement-level Go grammar is a
-   non-goal. The exact granularity is a per-feature judgment that will be litigated as features land.
+2. **Target-AST granularity.** Settled in [the target
+   AST](refine/target-ast.md#one-node-per-declaration-and-a-record-for-each-body): one node per
+   declaration, and a function's body a record of the decisions it writes out, which the printer
+   renders. Method *bodies* that are pure boilerplate (the pager's fetch loop, the retry loop) stay
+   in the runtime. Which kinds of body a target has is the target's.
 3. **A target's own content preference.** The `json > form > multipart > binary` default is a shared
    plan helper (resolves [open question 3](../ir/open-questions.md)), and [one
    choice](plan/responses.md#one-choice) settles how it breaks a tie, but a target that wants a

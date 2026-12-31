@@ -199,12 +199,13 @@ The definitive design is a **strict three-stage pipeline** with these decisions:
 
 3. **Emit is a pure printer over the typed target AST, canonicalised by the language's native
    formatter (`go/format`, `black`, `prettier`).** Structure — every declaration, field, method,
-   type reference — is a compiler-checked node, so a malformed struct or a union variant missing
-   its wire tag is a *Go type error inside Morphic*, not a `go build` failure in the customer's
-   repo. String templates are permitted **only** for spec-invariant runtime boilerplate (the retry
-   loop, the transport core, the pagination iterator runtime), parameterised by runtime policy —
-   and even there they are guarded by a template lint and a mandatory format pass (the one idea
-   worth keeping from the template-first stance).
+   type reference — is a typed node, and a body the spec decides is a typed record the printer
+   writes out ([the target AST](refine/target-ast.md)), so a verifier inside Morphic, and not a
+   customer's build, finds a union variant missing its wire tag. String templates are permitted
+   **only** for spec-invariant runtime boilerplate (the retry loop, the transport core, the
+   pagination iterator runtime), parameterised by runtime policy — and even there they are guarded
+   by a template lint and a mandatory format pass (the one idea worth keeping from the
+   template-first stance).
 
 4. **Every target-AST node carries its originating IR ID (`Origin`).** The AST therefore does
    triple duty: it is the code model, the source of the ID-keyed generation manifest and import

@@ -33,3 +33,22 @@ server with an info diagnostic ([type table](../contract/type-table.md)).
 check per choice, failing where the fields set belong to no single variant, or to none where the
 choice is `Required`, and naming the choice and its variants
 ([choices among parameters](../../ir/operations.md#choices-among-parameters)).
+
+## When a check runs
+
+The checks are the caller's to run. Each target gives a caller a way to check a value it built, a
+request's type and each type it holds, and the SDK runs none of them itself:
+
+- **A response is never checked.** It is what the server sent, and refusing it leaves the caller
+  with nothing: a bound the document states wrongly would turn a call that worked into a failure.
+- **A request is sent as the caller built it.** The server decides what it takes, and a document
+  states a bound the server does not hold as often as the reverse. A client that refused first would
+  leave its caller no way to make a call the server accepts.
+
+An input with no type of its own around it, a path parameter passed as an argument, is checked with
+its operation's request, under the parameter's own name.
+
+A target ships its checks whole or not at all. Were they only on the types whose schemas state a
+bound, an API relaxing its last one would take away a declaration callers use. A first slice leaves
+them out and says so with a coded diagnostic (M3a, [milestones](../milestones.md)), since adding
+them later breaks no caller. T-80 holds this section.

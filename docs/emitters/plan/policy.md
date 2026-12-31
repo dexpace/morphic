@@ -20,6 +20,8 @@ type Policy struct {
                                        // does not know (below)
     OpenEnums       bool               // default on: a closed enum keeps a value it does
                                        // not list (below)
+    OpenModels      bool               // default on: a decoder drops a member a closed model does
+                                       // not list rather than refusing the value (below)
     StrictExclusive bool               // default off: every one_of union is TypePlan.Strict
                                        // (../refine/unions.md)
     ProtocolEffects bool               // default on: an operation stating no effects takes
@@ -163,6 +165,17 @@ and that is what a client reading a response has to survive. On the golden spec 
 morphic @fa253fe19) all 7,687 enums are closed, since an OpenAPI `enum` is a closed value set, so
 without the policy each one a response carries would fail to decode the first time the API added a
 member. T-36 and T-58 hold this section.
+
+## A closed model reads past a member it does not list
+
+The reason unions and enums are open holds for a model written `additionalProperties: false`: it
+says what this version of the API sends, and a later one that adds a field would fail every response
+an SDK already deployed reads through it. Under `OpenModels` no model is `TypePlan.Closed`, marked
+`Inferred` where the IR's is, and a decoder drops the member. What a client sends, what a mock
+accepts and the rules proving two union variants apart
+([TypePlan](types.md#variants-that-can-share-a-value)) read the declared `Model.Additional` as
+before, so opening a model moves no declaration. On the golden spec 745 models are closed, and the
+success response of 348 of its 4,159 operations reaches one (spec @5b7e5e40, morphic @dafb5a08).
 
 ## Neither policy reads which way a type travels
 

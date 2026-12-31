@@ -65,7 +65,10 @@ through those forms. A value a caller takes out of every holder, as a string or 
 renders as the target renders it. So does a value a renderer reaches without asking it, which shows
 what the value holds: one encoding it as JSON, as logrus's JSON formatter and zap's `Reflect` do, or
 reading its fields, as Node's `console.log` and `JSON.stringify` do a JavaScript object's, a
-Kotlin/JS one's among them, since no form a type declares reaches either. A credential an auth
+Kotlin/JS one's among them, since no form a type declares reaches either. TypeScript's declared
+types are erased, so a value of one is such an object always: there only what the SDK itself writes
+is redacted, its events, its logging hooks and its failures' text, and the documentation of a
+redacted member says that printing the value shows it. A credential an auth
 injector writes is no IR fact this reads: it is kept out of every rendering by where the auth step
 runs, not by a mark ([auth](../operations/auth.md#where-a-credential-can-be-read)). A redacted
 collection shows the marker alone, not its length, since how many tokens or keys a value holds can
