@@ -9,8 +9,8 @@ A result holds only when something outside could disagree: a planted defect, a
 probe, a `main` control, the opposite order. `CLAUDE.md`'s "Verify by executing" is the rule; this
 skill is how.
 
-Done means nothing left to find, shown by `morphic-reviewing-prs`'s first round. A defect `main`
-shares inside the change's mechanism is fixed or filed, no reason to stop
+Done means nothing left to find (`CLAUDE.md`), shown by `morphic-reviewing-prs`'s first round. A
+defect `main` shares inside the change's mechanism is fixed or filed, no reason to stop
 (`.claude/skills/morphic-reviewing-prs/references/correctness.md#better-than-main`), and a fix
 goes to the type owning the broken state
 (`references/sweep-every-site.md#fix-at-the-invariants-owner`).
@@ -53,7 +53,7 @@ goes to the type owning the broken state
 
 ## References
 
-- `references/claims.md`: claims in comments, docs, commits, PR bodies and safety arguments.
+- `references/claims.md`: claims in comments, docs, commits, PR bodies, safety arguments.
 - `references/derive-never-maintain.md`: counts, lists and copies that drift.
 - `references/sweep-every-site.md`: every site and sentence a change touches.
 - `references/tests-that-bite.md`: tests failing when the code is wrong.

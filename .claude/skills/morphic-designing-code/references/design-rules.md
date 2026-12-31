@@ -206,13 +206,12 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   (`references/design-rules.md#term-an-engineer-would-use`). A word for people (`voice`, `keeper`)
   or for what the thing does (`Handed`, `interrupted`) fails; a function's verb is the domain's
   (`Resolve`). With no such term, compose established ones (`panicguard`). Rename a failing name
-  before commit; in review it is an `issue:` no justification closes. File one the change leaves
-  alone.
+  before commit; in review, an `issue:` no justification closes. File one the change leaves alone.
 - **Why.** Only one skill cited that rule, and #2620 added `make interrupted`, for crash-recovery
   tests, after #2534.
 - **Probe.** `references/design-rules.md#read-each-declared-name`, then files, headings, keys,
-  targets: `git diff origin/main...HEAD --name-only --diff-filter=AR`;
-  `git diff origin/main...HEAD -U0 -- '*.md' Makefile | grep -E '^\+(#+ |[^ ]+$|[a-z-]+:)'`.
+  targets, codes, options: `git diff origin/main...HEAD --name-only --diff-filter=AR`;
+  `git diff origin/main...HEAD -U0 -- ':!*testdata/*' ':!*_test.go' | grep -E '^\+(#+ |.[a-z-]+.$|[a-z-]+:|.*(json:|"[a-z/-]+",?$))'`.
 
 ## Place shared code by its second user
 `second-user`

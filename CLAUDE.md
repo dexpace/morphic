@@ -109,7 +109,7 @@ code, option, Makefile target, document heading, skill or rule key, and each ter
 commit or pull request introduces. It holds in all work, whether planning, writing code, documents
 or skills, shipping or reviewing.
 
-Two kinds of name fail, however clear they read:
+A coined word fails, and so do two kinds of name, however clear they read:
 
 - **A human name**: a word for people or what people do, a metaphor or an everyday phrase (`voice`,
   `keeper`).
