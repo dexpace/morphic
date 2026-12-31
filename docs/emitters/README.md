@@ -239,14 +239,15 @@ while reusing the same `plan` and refine step library.
 
 ## The first targets
 
-The first milestone ships its targets from one plan, one at a time ([the order of the
-targets](milestones.md#the-order-of-the-targets)): Go (`"go"`), then TypeScript, then Kotlin/JVM
-(`"kotlin-jvm"`) and Kotlin Multiplatform (`"kotlin-multiplatform"`: JVM, Native/iOS and JS/Wasm
-from common code). Each reads the same plan and lowers the same facts.
+The first milestone builds three targets from one plan, in parallel ([the three
+tracks](milestones.md#the-three-tracks)): Go (`"go"`), TypeScript (`"typescript"`) and Kotlin/JVM
+(`"kotlin-jvm"`). Each reads the same plan and lowers the same facts. Kotlin Multiplatform
+(`"kotlin-multiplatform"`: JVM, Native/iOS and JS/Wasm from common code) follows them, on
+Kotlin/JVM's package.
 
-Where these documents say *the first targets*, they mean the three with documents under `targets/`,
-Go and the two Kotlin targets. TypeScript has none yet. The change that writes them reads each such
-sentence again, since what was measured of Go and Kotlin says nothing of it.
+TypeScript has no documents under `targets/` yet. Until it does, a shared document that says what
+*the first targets* do says it of Go and Kotlin, which it was measured of. The change that writes
+TypeScript's reads each such sentence again.
 
 ## A renderer outside Morphic
 
