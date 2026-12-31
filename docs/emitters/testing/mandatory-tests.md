@@ -384,10 +384,12 @@ does not name holds as written.
     of a `oneOf` of two closed models one of which lists every member of the other, inside a list,
     under a variant that is a union, and beside an open variant of an `anyOf`, which holds it still;
     one another variant declares leaves it there too where that variant does not admit the value,
-    and moves it where it does; and a value is told by a member two variants each require and
-    neither declares. A `string` variant beside a `datetime_offset` one re-encodes a timestamp as
-    the text it arrived as. A value one set variant holds within its bounds validates though
-    another's bound fails, and a member one variant marks `Secret` is redacted in the union's
+    and moves it where it does; a value an open variant alone admits is read as it whatever closed
+    variant is listed first; a value holding the members two closed variants each require is
+    unrecognized in an `anyOf` as in a `oneOf`; and a member two variants each require and neither
+    declares tells them apart. A `string` variant beside a `datetime_offset` one re-encodes a
+    timestamp as the text it arrived as. A value one set variant holds within its bounds validates
+    though another's bound fails, and a member one variant marks `Secret` is redacted in the union's
     rendering though the other declares it plainly. A union of two models that both hold a list of
     the union decodes a value nested 64 deep, each position once per type, and does so under a
     caller's own json/v2 options or `Json`, whose settings keep applying inside the variants. An

@@ -181,28 +181,35 @@ drops the member. What a client sends, what a mock accepts and the rules proving
 apart ([TypePlan](types.md#variants-that-can-share-a-value)) read the declared `Model.Additional`
 still, so opening a model moves no declaration.
 
-**A union counts what a closed variant would drop.** Each variant is asked whether it admits the
-value with its closed models reading past what they do not list, and counts each member so passed
-over that another variant names at that position. A variant names what it declares, what it requires
-with no property declared, and what a catch-all or a pattern of its governs; one that is a union, or
-a model narrowing one, names what each of its variants does, and counts as the one of them that
-counts fewest. The variants that count fewest admit the value.
+**A union reads the document's words first, and then what each variant would drop.** At each
+position of a value a union types:
 
-- **None counted is the value as declared**, bar a member no variant names, which is the API's
-  addition and counts against none. So such a member moves no value.
-- **Where the fewest is more than none**, the value holds a member of another variant's in one that
-  is closed to it. An exclusive union takes the variant that counts fewest alone, and leaves the
-  value unrecognized where several do.
+1. **Where any variant admits the value as declared**, the union reads it as it would with no
+   policy. An inclusive union sets beside those each closed variant that only members no variant
+   names keep out, so an API adding a member to one variant does not unset it.
+2. **Where none does**, each variant is asked with its closed models reading past what they do not
+   list, and counts each member so passed over that another variant names. The variants that count
+   none admit the value, and the union takes the first of them, or every one where it is inclusive.
+3. **Where every variant counts some**, the one that counts fewest alone admits the value. Where
+   several count as few, the value is unrecognized, in an inclusive union and in one the plan proves
+   disjoint too.
 
-A variant that admitted a value as declared still does, over 160,000 random values of random unions,
-and no two variants the plan tells apart by a required member came to share one. On the golden
-spec's 80 unions of models with a closed one, a value of each closed variant given a new name stayed
-where it was in all 440 cases. Given a name another variant has, it stayed in 724 of 856, moved to
-that variant in 42, which it then fits as declared, and was left unrecognized in 90 (members at the
-top level alone, spec @5b7e5e40, morphic @dafb5a08).
+A model names what it declares, what it requires with no property declared, and what its catch-all
+or a pattern of it governs. A map and an `any` name every member. A union, or a model narrowing one,
+names what each of its variants does, counts what the variant its own rule takes counts, that
+variant's siblings being others too, and admits nothing its own rule takes no variant for.
 
-On the golden spec 745 models are closed, and the
-success response of 348 of its 4,159 operations reaches one (spec @5b7e5e40, morphic @dafb5a08).
+So no variant loses a value the document gives it, but to one an exclusive union lists before it,
+and no two variants the plan tells apart by a required member are both taken: neither failed over
+75,000 such values and 69,000 such pairs drawn at random, unions of unions and maps among them. An
+API's new name on a closed variant leaves the value where it was unless another variant now admits
+it as declared. On the golden spec's 40 untagged unions holding a closed variant that was all 252
+cases. A name another variant has left the value in place in 330 of 470, moved it to a variant that
+then admits it in 41, and left it unrecognized in 99 (members at the top level alone, spec
+@5b7e5e40, morphic @dafb5a08). A tagged union reads none of this, its tag picking the variant.
+
+On the golden spec 745 models are closed, and the success response of 348 of its 4,159 operations
+reaches one (spec @5b7e5e40, morphic @dafb5a08).
 
 ## Neither policy reads which way a type travels
 

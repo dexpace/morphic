@@ -105,10 +105,11 @@ src/client.ts, src/<group>.ts, src/models.ts
 "exports": { ".": "./dist/index.js", "./*": "./dist/units/*.js" }
 ```
 
-A dependency a type-table row names is probed by the build check, `npm pkg get dependencies.<name>`,
-so one its owner's file lacks, or holds below the row's `MinVersion`, is reported with the `npm
-install` that adds it. The file is written once, stating `0.0.0`, because npm requires a
-version there and the version is its owner's ([surface
+A dependency a type-table row names is probed by the build check, `npm pkg get
+'dependencies[<name>]'`, whose brackets take a name holding a dot, as `decimal.js` does, so one its
+owner's file lacks, or holds below the row's `MinVersion`, is reported with the `npm install` that
+adds it. The file is written once, stating `0.0.0`, because npm requires a version there and the
+version is its owner's ([surface
 verification](../../surface-verification.md#the-level-a-regeneration-reports)). The target emits
 TypeScript source, and the owner's `build` script compiles it to `dist`. Emitting JavaScript and
 declaration files itself was the alternative: it saves a caller nothing and needs a second printer.

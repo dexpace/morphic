@@ -116,8 +116,8 @@ A variant admits a value when the value fits it at every position it reaches, re
 lays it out ([TypePlan](../plan/types.md#variants-that-can-share-a-value)), a polymorphic base
 admitting what its own decode order [below](#a-value-no-variant-recognizes) holds: its JSON kind is
 one the position's type admits, or, where text carries it, the position's type reads that text;
-`null` only where the position admits `null`; each closed model, literal and closed enum holds it,
-a closed model as the variants' count of what it would drop decides ([plan
+`null` only where the position admits `null`; each closed model, literal and closed enum holds it, a
+closed model reading past what it does not list only as the union's rule for one says ([plan
 policy](../plan/policy.md#a-closed-model-reads-past-a-member-it-does-not-list)), an enum's values
 counted as [TypePlan](../plan/types.md#variants-that-can-share-a-value) counts them, and a tuple
 with no `Rest` holds no element past its `ElementTypes`; each scalar's codec reads its text; every

@@ -67,9 +67,12 @@ in use names a dependency, more is asked, and each case below was run with a map
   after the owner's file was written is reported with the command that meets it, where `go mod tidy`
   would keep the older version or take the newest.
 - **`go mod download all`** comes first and is the `Setup`: with no network it exits 1 and changes
-  nothing. `go mod tidy -e` there exits 0 and drops the requirement.
-- **`go mod tidy`** follows and is no `Setup`. Once every module is fetched, what it cannot find is
-  an import the output wrote, which is a failed check and no skipped one.
+  nothing.
+- **`go mod tidy -e`** follows, listing the modules the row's own needs. It exits 0 beside an import
+  it cannot find, so `go build` reports a wrong import of the output's at its file and line, where
+  `go mod tidy` would stop first and name the package alone. It runs only once the download passed,
+  since with nothing fetched it drops the requirement. A network lost between the two is the one
+  case a build then reports as its own failure.
 
 ## What a caller reaches of the runtime
 A Go package reaches no other's unexported names, so what generated code calls in another package is
