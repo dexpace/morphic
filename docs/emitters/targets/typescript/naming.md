@@ -1,0 +1,84 @@
+# Naming in TypeScript
+
+## What takes a name
+
+Types, client classes, methods, a client's member for each group, positional arguments, entries and
+files are named by [the shared rules](../../refine/naming.md). Everything a value holds is not: a
+member, a request's field, an enum's value, a tag and a scheme's name are each the text the document
+writes, quoted where that is no identifier ([a member's
+name](models.md#a-members-name-is-its-wire-name)).
+
+| Role | Convention | Leading word |
+|---|---|---|
+| a type, a client class | every word capitalized: `ZoneSettings` | `Type` |
+| a method, a function, a client's member for a group | the first word lower: `listZones` | `call` |
+| a positional argument | the first word lower: `accountId` | `param` |
+
+Each reads a word's source spelling for its letter case, so `OAuth` stays `OAuth`. The table of
+acronyms is empty in version 1: `accountId`, `apiUrl`. The platform's own names settle nothing,
+`XMLHttpRequest` writing one acronym each way.
+
+## Characters
+
+TypeScript takes a combining mark after an identifier's first character, so `café` spelled with
+U+0301 keeps its mark, where Go writes it by name. What it refuses differs by version. Of the
+letters, marks and digits of Unicode 17.0.0 past ASCII:
+
+| | Letters refused | Marks refused after the first character | Digits refused |
+|---|---|---|---|
+| `tsc` 5.0.4 | 20,030 | 288 | 140 |
+| `tsc` 5.9.3, 6.0.3 | 8,947 | 106 | 90 |
+| `tsc` 7.1.2 | 9,143 in all | | |
+| Node.js 22.24.0 | 1 | 13 | 0 |
+
+The declarations are read by 5.0, so what 5.0.4 refuses is what a role cannot hold, and each such
+character is [written by its
+name](../../refine/naming.md#a-character-a-target-cannot-write-is-written-by-its-name). A name that
+would begin with a digit or a mark takes the leading word. Only a name is held to this: a quoted
+member holds any text.
+
+## Reserved names
+
+Each scope compares names exactly, but the entries' and the files', which are paths and compare by
+[the path fold](../../emit/rules.md). A name that meets a reserved one takes a trailing underscore.
+
+- **The entries**: `runtime`, `shared` and `index`, and each Windows device name.
+- **The files** beneath `src`: `index`, `client`, `models`, `units` and `internal`.
+- **A unit's types and functions**: `Client`, `ClientOptions` and `connect` in the root, and
+  `Promise` in every unit ([globals](#globals)).
+- **A client class's members**: `constructor`, which a class may declare once and never as an
+  accessor; `then`; and `withOptions` on `Client`. A keyword is free here, so an operation `delete`
+  is `client.zones.delete(id)`.
+- **A function's arguments**: every word a module's strict mode reserves, `await`, `yield`, `let`
+  and `static` among them; `arguments` and `eval`; and what the body writes, `params`, `options`,
+  `internal` and the operation's record.
+
+`then` is reserved because `await` calls it. An async function returning a client whose operation
+was named `then` resolved to what that operation passed on, and never to the client (Node.js
+22.24.0). A member named `then` in a body is safe: it holds JSON, which is never a function.
+
+## Globals
+
+A type of the document's may be named for a global, `Error`, `Date`, `Record` or `Response`, and
+keeps its name. It hides the global in the module declaring it and in a caller's file importing it,
+so generated code writes none of them: a list is `T[]` and a map an index signature. Such a type
+compiled beside its uses on 5.0.4, 6.0.3 and 7.1.2.
+
+`Promise` is the exception and is reserved. Every method returns one, and an async function's return
+type must be the global (`TS1064`).
+
+A caller that needs both writes `import type { Error as ApiProblem }`.
+
+## Imports
+
+A generated file imports other files whole, each under a name of the target's:
+`import type * as models from "./models.js"`. A reference is `models.ManagedBy`, so an imported name
+never meets a declared one, and the lower-case names meet no type.
+
+## Files and entries
+
+An entry's name and a file's are rendered as [Go renders a
+package's](../go/naming.md#package-directories), by `naming.PathName`: the words joined, folded, in
+ASCII. A group `Zero Trust` is `src/zerotrust.ts`, and with `SplitByGroup` the entry
+`<package>/zerotrust`. A name beginning with a digit takes no leading word there, since a path may
+begin with one.

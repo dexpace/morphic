@@ -1,0 +1,27 @@
+# Return shapes in TypeScript
+
+How each [return shape](../../operations/returns.md) lowers. Every method returns a `Promise`.
+
+- **A scalar, a list, a map or a union.** `Promise<number>`, `Promise<Pet>`.
+- **A file.** `Promise<runtime.BinaryResponse>`, holding `contentType`, `body`, a
+  `ReadableStream<Uint8Array>`, and `bytes()`, which reads it whole.
+- **No body.** `Promise<void>`. A body that arrives all the same is read and dropped.
+- **Declared headers.** `getZoneWithResponse()` returns
+  `Promise<runtime.APIResponse<Zone, GetZoneHeaders>>`, with `status`, `body`, `headers` and
+  `rawHeaders()`. The runtime's type is named `APIResponse` since `Response` is `fetch`'s. A headers
+  type has a member for each header under its own name, read from its text by its kind.
+- **An envelope.** `getZone()` returns `Promise<Zone>`, or `Promise<Zone | undefined>` where the
+  member at `Value` is optional, and `| null` where it is nullable. `getZoneWithResponse()` returns
+  a `runtime.EnvelopedResponse<Zone, GetZoneHeaders, GetZoneResponse>`, whose `envelope` is the
+  body.
+- **Another declared response.** With no body, the return gains `| undefined`.
+- **A body that is no JSON**, a proxy's HTML in a `200` among them, rejects with an
+  `OtherResponseError`.
+
+A body that is JSON of another shape than its type is returned as it came, since nothing checks it
+([a value is its JSON](overview.md#a-value-is-its-json)). `OtherResponse` is an error class here,
+`OtherResponseError`, outside the [tree of failures](errors.md), with a failure's members but
+`fault`.
+
+`APIResponse`, `EnvelopedResponse` and `OtherResponseError` hold what arrived as [a failure
+does](errors.md#what-a-failure-prints).
