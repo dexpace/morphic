@@ -33,8 +33,9 @@ declaration gives: a type,
 function, method, label, import, field, constant, variable, parameter or result, bar a receiver, a
 type parameter, a for or range statement's first variable, a parameter list's leading pair of
 one-letter names sharing a type and t, b, f or m typed as a testing type. identifiers prints those
-and every name of several letters a declaration gives, a receiver, a type parameter and a range
-statement's first variable included, the blank identifier and a dot import aside. shadows prints each
+and every longer name a declaration gives, at the positions names passes too, bar the blank
+identifier, a dot import and a package clause. A symbolic link in a directory or a change is not
+read, as it may lead out of the repository. shadows prints each
 receiver, type parameter, parameter, result and local variable, constant or type a function or
 function literal declares under a package-level name its file sees, with the kind of the
 package-level declaration it shadows, not its own, and the function: a production file sees the
@@ -129,7 +130,8 @@ func fail(message string) {
 	os.Exit(2)
 }
 
-// parseDirectory parses each .go file directly in directory, test files only when tests is set.
+// parseDirectory parses each .go file directly in directory, test files only when tests is set. A
+// symbolic link holds no source, as in a revision's tree, and may lead out of the repository.
 func parseDirectory(fileSet *token.FileSet, directory string, tests bool) []source {
 	// ReadDir, not Glob: a directory named with *, ? or [ is no pattern.
 	entries, err := os.ReadDir(directory)
@@ -139,7 +141,7 @@ func parseDirectory(fileSet *token.FileSet, directory string, tests bool) []sour
 	var sources []source
 	for _, entry := range entries {
 		name := entry.Name()
-		if entry.IsDir() || !strings.HasSuffix(name, ".go") || !tests && strings.HasSuffix(name, "_test.go") {
+		if !entry.Type().IsRegular() || !strings.HasSuffix(name, ".go") || !tests && strings.HasSuffix(name, "_test.go") {
 			continue
 		}
 		sources = append(sources, parseFile(fileSet, filepath.Join(directory, name)))
@@ -378,8 +380,8 @@ func takenAs(functionType *ast.FuncType, spelled map[string]bool) (bool, []*ast.
 	return takes, objects
 }
 
-// operand is the expression a selector reads through, past parentheses and dereferences: value in
-// value.own, (value).own and (*value).own.
+// operand is the expression past parentheses and dereferences: value in value.own, (value).own and
+// (*value).own, and List[T] in a receiver's *(List[T]).
 func operand(expression ast.Expr) ast.Expr {
 	for {
 		switch inner := expression.(type) {
@@ -574,118 +576,121 @@ func oneLetter(name string) bool {
 	return len(letters) == 1 && unicode.IsLetter(letters[0])
 }
 
+// nameReport takes a declared name and the kind of its declaration.
+type nameReport func(identifier *ast.Ident, kind string)
+
+// ofKind returns report for the names of one kind.
+func (report nameReport) ofKind(kind string) func(*ast.Ident) {
+	return func(identifier *ast.Ident) { report(identifier, kind) }
+}
+
 // names prints each one-letter name the files declare, a type, function, method, label, import,
-// field, constant, variable, parameter or result, bar a receiver, a for or range statement's first
-// variable, a type parameter, a parameter list's leading pair of one-letter names sharing a type
-// and a testing parameter. With includesMultiLetter set it prints every name of several letters
-// too, bar the blank identifier.
+// field, constant, variable, parameter or result, bar a one-letter receiver, type parameter, first
+// variable of a for or range statement, leading pair of a parameter list sharing a type or testing
+// parameter. With includesMultiLetter set it prints every longer name too, at those positions included,
+// bar the blank identifier and a dot import.
 func names(paths []string, includesMultiLetter bool) {
 	fileSet := token.NewFileSet()
 	for _, path := range paths {
-		each := parseFile(fileSet, path)
 		report := func(identifier *ast.Ident, kind string) {
-			multiLetter := !oneLetter(identifier.Name) && identifier.Name != "_" && identifier.Name != "."
-			if oneLetter(identifier.Name) || includesMultiLetter && multiLetter {
+			if identifier.Name == "_" || identifier.Name == "." {
+				return
+			}
+			if includesMultiLetter || oneLetter(identifier.Name) {
 				record(fileSet, identifier.Pos(), identifier.Name, kind)
 			}
 		}
 		// reportMultiLetter reports a name at a position where Go's convention is one letter.
 		reportMultiLetter := func(identifier *ast.Ident, kind string) {
-			if !oneLetter(identifier.Name) {
+			if includesMultiLetter && !oneLetter(identifier.Name) {
 				report(identifier, kind)
 			}
 		}
-		reportFields := func(list *ast.FieldList, kind string) {
-			if list == nil {
-				return
-			}
-			for _, field := range list.List {
-				for _, identifier := range field.Names {
-					reportMultiLetter(identifier, kind)
-				}
-			}
-		}
-		passed := map[*ast.Ident]bool{}
-		ast.Inspect(each.file, func(node ast.Node) bool {
-			switch typed := node.(type) {
-			case *ast.FuncDecl:
-				kind := "func"
-				if typed.Recv != nil {
-					kind = "method"
-				}
-				report(typed.Name, kind)
-				reportFields(typed.Recv, "receiver")
-				receiverTypeParameters(typed.Recv, func(identifier *ast.Ident) {
-					reportMultiLetter(identifier, "type parameter")
-				})
-			case *ast.TypeSpec:
-				report(typed.Name, "type")
-				reportFields(typed.TypeParams, "type parameter")
-			case *ast.InterfaceType:
-				for _, method := range typed.Methods.List {
-					for _, identifier := range method.Names {
-						report(identifier, "method")
-					}
-				}
-			case *ast.LabeledStmt:
-				report(typed.Label, "label")
-			case *ast.ImportSpec:
-				if typed.Name != nil {
-					report(typed.Name, "import")
-				}
-			case *ast.ForStmt:
-				if assign, ok := typed.Init.(*ast.AssignStmt); ok && len(assign.Lhs) > 0 {
-					if identifier, ok := assign.Lhs[0].(*ast.Ident); ok {
-						passed[identifier] = oneLetter(identifier.Name)
-					}
-				}
-			case *ast.RangeStmt:
-				if typed.Tok == token.DEFINE {
-					if identifier, ok := typed.Key.(*ast.Ident); ok {
-						reportMultiLetter(identifier, "local")
-					}
-					if identifier, ok := typed.Value.(*ast.Ident); ok {
-						report(identifier, "local")
-					}
-				}
-			case *ast.FuncType:
-				reportFields(typed.TypeParams, "type parameter")
-				fieldNames(typed.Params, "parameter", report)
-				fieldNames(typed.Results, "result", report)
-			case *ast.StructType:
-				for _, field := range typed.Fields.List {
-					for _, identifier := range field.Names {
-						report(identifier, "field")
-					}
-				}
-			case *ast.ValueSpec:
-				kind := "var"
-				if identifier := typed.Names[0]; identifier.Obj != nil && identifier.Obj.Kind == ast.Con {
-					kind = "const"
-				}
-				for _, identifier := range typed.Names {
-					report(identifier, kind)
-				}
-			case *ast.AssignStmt:
-				if typed.Tok != token.DEFINE {
-					return true
-				}
-				for _, expression := range typed.Lhs {
-					identifier, ok := expression.(*ast.Ident)
-					if !ok || passed[identifier] || identifier.Obj == nil || identifier.Obj.Decl != typed {
-						continue
-					}
-					report(identifier, "local")
-				}
-			}
+		counters := map[*ast.Ident]bool{}
+		ast.Inspect(parseFile(fileSet, path).file, func(node ast.Node) bool {
+			declarationNames(node, report, reportMultiLetter)
+			statementNames(node, counters, report, reportMultiLetter)
 			return true
 		})
 	}
 }
 
+// declarationNames reports each name a declaration, a signature, a struct or an interface gives.
+func declarationNames(node ast.Node, report, reportMultiLetter nameReport) {
+	switch typed := node.(type) {
+	case *ast.FuncDecl:
+		kind := "func"
+		if typed.Recv != nil {
+			kind = "method"
+		}
+		report(typed.Name, kind)
+		fieldListNames(typed.Recv, reportMultiLetter.ofKind("receiver"))
+		receiverTypeParameters(typed.Recv, reportMultiLetter.ofKind("type parameter"))
+	case *ast.FuncType:
+		fieldListNames(typed.TypeParams, reportMultiLetter.ofKind("type parameter"))
+		fieldNames(typed.Params, "parameter", report)
+		fieldNames(typed.Results, "result", report)
+	case *ast.TypeSpec:
+		report(typed.Name, "type")
+		fieldListNames(typed.TypeParams, reportMultiLetter.ofKind("type parameter"))
+	case *ast.InterfaceType:
+		fieldListNames(typed.Methods, report.ofKind("method"))
+	case *ast.StructType:
+		fieldListNames(typed.Fields, report.ofKind("field"))
+	case *ast.ImportSpec:
+		if typed.Name != nil {
+			report(typed.Name, "import")
+		}
+	case *ast.ValueSpec:
+		kind := "var"
+		if identifier := typed.Names[0]; identifier.Obj != nil && identifier.Obj.Kind == ast.Con {
+			kind = "const"
+		}
+		for _, identifier := range typed.Names {
+			report(identifier, kind)
+		}
+	}
+}
+
+// statementNames reports each label and each name a statement defines. A for statement is met before
+// its initial assignment, so its one-letter counter goes into counters and is passed there.
+func statementNames(node ast.Node, counters map[*ast.Ident]bool, report, reportMultiLetter nameReport) {
+	switch typed := node.(type) {
+	case *ast.LabeledStmt:
+		report(typed.Label, "label")
+	case *ast.ForStmt:
+		if assign, ok := typed.Init.(*ast.AssignStmt); ok && len(assign.Lhs) > 0 {
+			if identifier, ok := assign.Lhs[0].(*ast.Ident); ok && oneLetter(identifier.Name) {
+				counters[identifier] = true
+			}
+		}
+	case *ast.RangeStmt:
+		if typed.Tok != token.DEFINE {
+			return
+		}
+		if identifier, ok := typed.Key.(*ast.Ident); ok {
+			reportMultiLetter(identifier, "local")
+		}
+		if identifier, ok := typed.Value.(*ast.Ident); ok {
+			report(identifier, "local")
+		}
+	case *ast.AssignStmt:
+		if typed.Tok != token.DEFINE {
+			return
+		}
+		for _, expression := range typed.Lhs {
+			identifier, ok := expression.(*ast.Ident)
+			if !ok || counters[identifier] || identifier.Obj == nil || identifier.Obj.Decl != typed {
+				continue
+			}
+			report(identifier, "local")
+		}
+	}
+}
+
 // fieldNames reports a parameter or result list's names, bar a leading pair of one-letter names
 // sharing a type and a testing parameter.
-func fieldNames(list *ast.FieldList, kind string, report func(*ast.Ident, string)) {
+func fieldNames(list *ast.FieldList, kind string, report nameReport) {
 	if list == nil {
 		return
 	}
@@ -850,12 +855,8 @@ func receiverTypeParameters(list *ast.FieldList, report func(*ast.Ident)) {
 		return
 	}
 	for _, field := range list.List {
-		expression := field.Type
-		if star, ok := expression.(*ast.StarExpr); ok {
-			expression = star.X
-		}
 		var indices []ast.Expr
-		switch typed := expression.(type) {
+		switch typed := operand(field.Type).(type) {
 		case *ast.IndexExpr:
 			indices = []ast.Expr{typed.Index}
 		case *ast.IndexListExpr:
@@ -869,7 +870,7 @@ func receiverTypeParameters(list *ast.FieldList, report func(*ast.Ident)) {
 	}
 }
 
-// fieldListNames reports each name a receiver, parameter or result list declares.
+// fieldListNames reports each name a list of parameters, results, fields or methods declares.
 func fieldListNames(list *ast.FieldList, report func(*ast.Ident)) {
 	if list == nil {
 		return
@@ -1153,7 +1154,7 @@ def added_lines(root: Path, base: str, paths: list[str]) -> dict[str, set[int]]:
     untracked = run([*GIT, "ls-files", "-z", "--others", "--exclude-standard", "--", *paths],
                     root, data=True)
     for name in (os.fsdecode(field) for field in untracked.split(b"\0")[:-1]):
-        if name.endswith(".go") and (root / name).is_file():
+        if name.endswith(".go") and (root / name).is_file(follow_symlinks=False):
             lines = (root / name).read_bytes().count(b"\n") + 1
             added[name] = set(range(1, lines + 1))
     return added
@@ -1215,7 +1216,8 @@ def change_command(root: Path, options: argparse.Namespace) -> list[str]:
     added = added_lines(root, options.base or "origin/main", paths)
     if not added:
         return []
-    files = [str(root / name) for name in sorted(added) if (root / name).is_file()]
+    files = [str(root / name) for name in sorted(added)
+             if (root / name).is_file(follow_symlinks=False)]
     if options.command == "shadows":
         files = sorted({str(Path(file).parent) for file in files})
     return printed(scan_records(options.command, files), f"{root}/", added)
@@ -1230,9 +1232,10 @@ def every_site(command: str, tree: Path, paths: list[str]) -> list[str]:
 
 
 def go_files(path: Path) -> list[Path]:
-    """A file, or the .go files directly in a directory, a directory named *.go aside."""
+    """A file, or the .go files directly in a directory, a directory or a symbolic link named *.go
+    aside."""
     if path.is_dir():
-        return sorted(file for file in path.glob("*.go") if file.is_file())
+        return sorted(file for file in path.glob("*.go") if file.is_file(follow_symlinks=False))
     return [path]
 
 

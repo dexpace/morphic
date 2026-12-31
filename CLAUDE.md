@@ -658,10 +658,10 @@ context-switch between repos.
 
 - **Zero nits, zero flaws — correctness before shipping.** A PR is not ready because it works; it is
   ready when there is nothing left to find. Every known defect is fixed or explicitly justified in
-  writing before the PR opens — never deferred silently, never left for the reviewer to catch. This
-  applies to the small things too: a doc comment that is imprecise, a commit subject over the
-  72-char cap, a test that passes without asserting what its name claims. "Minor" is a severity, not
-  a permission to ship it.
+  writing before the PR opens, bar a name that fails "Domain terminology" above, which is renamed —
+  never deferred silently, never left for the reviewer to catch. This applies to the small things
+  too: a doc comment that is imprecise, a commit subject over the 72-char cap, a test that passes
+  without asserting what its name claims. "Minor" is a severity, not a permission to ship it.
   - Review the **final** state, not an intermediate one. If commits land after a review, that review
     is stale — re-review the branch as it will be merged.
   - Prefer proving a claim over asserting it — see "verify by executing" below.

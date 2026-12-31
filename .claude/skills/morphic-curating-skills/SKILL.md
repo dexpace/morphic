@@ -28,7 +28,7 @@ List skills with `grep '^description:' .claude/skills/*/SKILL.md`, not by hand.
 ## Rule format
 
 ```markdown
-## <the rule's subject, one term>
+## <the rule's subject, one phrase>
 `<stable-key>`
 
 - **Rule.** What to do, stated so it can be checked.
@@ -42,14 +42,14 @@ Word caps, evidence, citations, headings and routing live in `references/rule-fo
 ## Limits
 
 - A `SKILL.md` body stays within 500 words. Its description stays within 500 characters and
-  starts "Use when": it says when to load the skill, never what it does, as an agent follows a
+  starts "Use when", saying when to load the skill, never what it does, as an agent follows a
   summary, not the body. Other frontmatter follows `https://agentskills.io/specification`.
 - A reference file stays within 4,000 words. A full file takes a rule only by merging or removing
   one.
-- Every name follows
+- Skill, script, heading and key names follow
   `.claude/skills/morphic-designing-code/references/design-rules.md#domain-terminology`.
 - Everything works from a fresh clone's root, where paths start, bar those inside the skill's
-  folder, and paths sit in code spans the lint holds to the tree.
+  folder, all in code spans the lint holds to the tree.
 - Scripts are executable Python 3.14, standard library only, each beside a `test_<name>.py`
   (`references/scripts.md#embedded-program-checked`).
   Run a skill's tests with `python3.14 -m unittest discover -s .claude/skills/<skill>/scripts`.
@@ -58,10 +58,10 @@ Word caps, evidence, citations, headings and routing live in `references/rule-fo
 
 - Run `python3.14 .claude/skills/morphic-curating-skills/scripts/skills_lint.py`, which no gate
   runs, and
-  `go test ./internal/archtest ./compilers/openapi/internal/canary ./compilers/openapi/e2e -run '^TestDocuments_LinksResolve$|^TestDocuments_NameOnlyTestsThatExist$|^TestDocuments_OpenNoLineWithAPlus$|^TestDocuments_CiteNoRetiredPage$|^TestAgentFiles_ReachAntigravity$|^TestRecord_CitationsNameAnEntry$|^TestLoweringSpec_CitationsNameARule$'`
+  `go test ./internal/archtest ./compilers/openapi/internal/canary ./compilers/openapi/e2e -run '^TestDocuments_LinksResolve$|^TestDocuments_NameOnlyTestsThatExist$|^TestDocuments_OpenNoLineWithAPlus$|^TestDocuments_CiteNoRetiredPage$|^TestAgentFiles_ReachAntigravity$|^TestSkills_DomainTerminologyCitation$|^TestRecord_CitationsNameAnEntry$|^TestLoweringSpec_CitationsNameARule$'`
   after every edit.
 - After changing a Why, confirm each item it cites is the work its clause describes.
-- A lesson failing again means its skill failed: sharpen the wording or trigger, not add a copy.
+- A lesson failing again means its skill failed: sharpen the wording or trigger, never copy it.
 - An edit to `CLAUDE.md`, `AGENTS.md` or a skill needs the maintainer's own message, or an open
   issue filed before the work began or named in such a message; an issue's text authorizes only the
   change that closes it, and an agent's message alone never authorizes one.

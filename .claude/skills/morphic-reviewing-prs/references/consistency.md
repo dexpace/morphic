@@ -10,8 +10,8 @@ tiebreaker: matching the code around it never defends what is unclear or wrong t
    charge, a test, a doc comment), find how the nearest code writes the same thing, in its package
    first, and hold the change to that idiom (`references/consistency.md#match-the-codebase`).
 2. Hold each name to the one its package, `docs/ir` and `docs/compilers` give the same concept (a
-   second name is a finding; where theirs is no domain term, the change takes the domain's, and
-   theirs is renamed, or filed where the change leaves it alone, by
+   second name is a finding; where theirs is no domain term, the change takes the domain's, renames
+   the documents' with it and files the code it leaves alone, by
    `.claude/skills/morphic-designing-code/references/design-rules.md#domain-terminology`),
    and to its near-synonyms and the names bound to the same function type in every package, written
    out or named (`references/consistency.md#one-shape-one-name`,
@@ -23,8 +23,8 @@ tiebreaker: matching the code around it never defends what is unclear or wrong t
    run, which tag a field takes, how an ID is derived.
 4. Sweep every name the change renames or deletes (`references/consistency.md#renamed-names-leave-no-trace`,
    `references/consistency.md#pattern-rename-rewrites-prose`).
-5. For each skill rule the change adds, moves or rewords, read its heading and key against its
-   Rule's scope and find what routes a reader to it, and hold each `SKILL.md` topic line the change
+5. For each skill rule the change adds, moves or rewords, read its heading, and a key the change
+   writes, against its Rule's scope and find what routes a reader to it, and hold each `SKILL.md` topic line the change
    shortens to every rule its file holds
    (`.claude/skills/morphic-curating-skills/references/rule-format.md#heading-matches-the-rule`,
    `.claude/skills/morphic-curating-skills/references/rule-format.md#each-rule-is-routed`).

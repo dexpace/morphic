@@ -64,14 +64,13 @@ Read the documents for your layer, and skip the rest until you need them.
   *Fails if missed:* nothing. A test written inside the package that could be external compiles and
   runs.
 - **A test is named for what it tests.** A `TestFunc_Scenario` name is a function's or a type's, and
-  the file follows from it as above. The scenario, or a table case's name, is one phrase naming the
-  input, condition or property under test, as in `TestCheckDeclaredIDs_EmptyPropertyID`, and not
-  what happens to it (`CLAUDE.md`, "Domain terminology"). A test that pins a construct or a lowering
-  rule may take the construct's name instead, as the `TestPathItemRefSiblings` tests do, and then
-  sits in the file of the construct or of the entry point it runs through. A function that asserts
-  on a test's behalf calls `t.Helper`, except one a table runs as a case's body, as the conformance
-  corpus's assertions and the canaries are: it is the case, so its failure reports the line in it
-  that fails.
+  the file follows from it as above. The scenario, or a table case's name, takes the form
+  `CLAUDE.md`'s "Domain terminology" gives it, as in `TestCheckDeclaredIDs_EmptyPropertyID`. A test
+  that pins a construct or a lowering rule may take the construct's name instead, as the
+  `TestPathItemRefSiblings` tests do, and then sits in the file of the construct or of the entry
+  point it runs through. A function that asserts on a test's behalf calls `t.Helper`, except one a
+  table runs as a case's body, as the conformance corpus's assertions and the canaries are: it is
+  the case, so its failure reports the line in it that fails.
   *Fails if missed:* nothing checks a test's name. `TestTestHelpers_StartWithHelper` holds a function
   a test calls directly to `t.Helper`, by that use and not by its signature, which is all `thelper`
   could read.
