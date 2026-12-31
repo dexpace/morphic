@@ -8,6 +8,8 @@ Usage: python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py 
        python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py phases [-r REV] DIR BUILD READ
        python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py names [-b BASE] [PATH...]
        python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py names --all [-r REV] PATH...
+       python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py identifiers [-b BASE] [PATH...]
+       python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py identifiers --all [-r REV] PATH...
        python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py shadows [-b BASE] [DIR...]
        python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py shadows --all [-r REV] DIR...
 
@@ -30,12 +32,14 @@ at most 16 aliases, and one naming no type DIR declares exits 2. names prints ea
 declaration gives: a type,
 function, method, label, import, field, constant, variable, parameter or result, bar a receiver, a
 type parameter, a for or range statement's first variable, a parameter list's leading pair of
-one-letter names sharing a type and t, b, f or m typed as a testing type. shadows prints each
+one-letter names sharing a type and t, b, f or m typed as a testing type. identifiers prints those
+and every longer name a declaration gives, a receiver, a type parameter and a range statement's
+first variable included, the blank identifier and a dot import aside. shadows prints each
 receiver, type parameter, parameter, result and local variable, constant or type a function or
 function literal declares under a package-level name its file sees, with the kind of the
 package-level declaration it shadows, not its own, and the function: a production file sees the
 production files' names, an in-package test file those and its tests', an external test package its
-own. Without --all, both read the .go files changed since the merge base with BASE (default
+own. Without --all, the three read the .go files changed since the merge base with BASE (default
 origin/main) under each PATH given, else everywhere, the working tree's changes and untracked files
 git does not ignore included, a file renamed into a PATH read by its rename and one a sparse
 checkout leaves out passed over, and print the names on lines added there. With --all they print
@@ -95,7 +99,7 @@ type source struct {
 
 func main() {
 	if len(os.Args) < 2 {
-		fail("usage: scan method-cap DIR TYPE... | phases DIR BUILD READ | names FILE... | shadows DIR...")
+		fail("usage: scan method-cap DIR TYPE... | phases DIR BUILD READ | names FILE... | identifiers FILE... | shadows DIR...")
 	}
 	arguments := os.Args[2:]
 	switch os.Args[1] {
@@ -109,8 +113,8 @@ func main() {
 			fail("usage: scan phases DIR BUILD READ")
 		}
 		phases(arguments[0], arguments[1], arguments[2])
-	case "names":
-		names(arguments)
+	case "names", "identifiers":
+		names(arguments, os.Args[1] == "identifiers")
 	case "shadows":
 		for _, directory := range arguments {
 			shadows(directory)
@@ -573,16 +577,32 @@ func oneLetter(name string) bool {
 // names prints each one-letter name the files declare, a type, function, method, label, import,
 // field, constant, variable, parameter or result, bar a receiver, a for or range statement's first
 // variable, a type parameter, a parameter list's leading pair of one-letter names sharing a type
-// and a testing parameter.
-func names(paths []string) {
+// and a testing parameter. With longer set it prints every longer name too, bar the blank
+// identifier.
+func names(paths []string, longer bool) {
 	fileSet := token.NewFileSet()
 	for _, path := range paths {
 		each := parseFile(fileSet, path)
 		report := func(identifier *ast.Ident, kind string) {
+			if oneLetter(identifier.Name) || longer && identifier.Name != "_" && identifier.Name != "." {
+				record(fileSet, identifier.Pos(), identifier.Name, kind)
+			}
+		}
+		// reportLonger reports a name at a position where Go's convention is one letter.
+		reportLonger := func(identifier *ast.Ident, kind string) {
 			if !oneLetter(identifier.Name) {
+				report(identifier, kind)
+			}
+		}
+		reportFields := func(list *ast.FieldList, kind string) {
+			if list == nil {
 				return
 			}
-			record(fileSet, identifier.Pos(), identifier.Name, kind)
+			for _, field := range list.List {
+				for _, identifier := range field.Names {
+					reportLonger(identifier, kind)
+				}
+			}
 		}
 		passed := map[*ast.Ident]bool{}
 		ast.Inspect(each.file, func(node ast.Node) bool {
@@ -593,8 +613,10 @@ func names(paths []string) {
 					kind = "method"
 				}
 				report(typed.Name, kind)
+				reportFields(typed.Recv, "receiver")
 			case *ast.TypeSpec:
 				report(typed.Name, "type")
+				reportFields(typed.TypeParams, "type parameter")
 			case *ast.InterfaceType:
 				for _, method := range typed.Methods.List {
 					for _, identifier := range method.Names {
@@ -610,16 +632,20 @@ func names(paths []string) {
 			case *ast.ForStmt:
 				if assign, ok := typed.Init.(*ast.AssignStmt); ok && len(assign.Lhs) > 0 {
 					if identifier, ok := assign.Lhs[0].(*ast.Ident); ok {
-						passed[identifier] = true
+						passed[identifier] = oneLetter(identifier.Name)
 					}
 				}
 			case *ast.RangeStmt:
 				if typed.Tok == token.DEFINE {
+					if identifier, ok := typed.Key.(*ast.Ident); ok {
+						reportLonger(identifier, "local")
+					}
 					if identifier, ok := typed.Value.(*ast.Ident); ok {
 						report(identifier, "local")
 					}
 				}
 			case *ast.FuncType:
+				reportFields(typed.TypeParams, "type parameter")
 				fieldNames(typed.Params, "parameter", report)
 				fieldNames(typed.Results, "result", report)
 			case *ast.StructType:
@@ -653,8 +679,8 @@ func names(paths []string) {
 	}
 }
 
-// fieldNames prints a parameter or result list's one-letter names, bar a leading pair sharing a
-// type and a testing parameter.
+// fieldNames reports a parameter or result list's names, bar a leading pair of one-letter names
+// sharing a type and a testing parameter.
 func fieldNames(list *ast.FieldList, kind string, report func(*ast.Ident, string)) {
 	if list == nil {
 		return
@@ -873,8 +899,8 @@ GO_KEPT = ("GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE", "GOTMPDIR", "GOPROXY", "
 # today; they stay so the command keeps that if moved to porcelain git diff.
 DIFF_INDEX = [*GIT, "diff-index", "-M", "-l0", "--text", "--indent-heuristic", "--no-ext-diff",
               "--no-textconv"]
-# The fields of one record the scan prints for names and for shadows, each ending in a NUL.
-FIELDS = {"names": 5, "shadows": 6}
+# The fields of one record the scan prints for a command that reads a change, each ending in a NUL.
+FIELDS = {"names": 5, "identifiers": 5, "shadows": 6}
 
 
 class ScanError(Exception):
@@ -994,7 +1020,7 @@ def scan_lines(command: str, arguments: list[str], prefix: str) -> list[str]:
 
 
 def scan_records(command: str, arguments: list[str]) -> list[list[str]]:
-    """Run names or shadows; return its records, each a path, a line, a column and the rest."""
+    """Run a command of FIELDS; return its records, each a path, a line, a column and the rest."""
     fields = [os.fsdecode(field) for field in scan(command, arguments).split(b"\0")[:-1]]
     width = FIELDS[command]
     if len(fields) % width:
@@ -1168,7 +1194,7 @@ def revision_command(root: Path, options: argparse.Namespace, arguments: list[st
 
 
 def change_command(root: Path, options: argparse.Namespace) -> list[str]:
-    """Run names or shadows over the paths given with --all, at a revision when one is given, else
+    """Run a command of FIELDS over the paths given with --all, at a revision when one is given, else
     over what the change adds under them."""
     paths = [from_root(root, path) for path in options.paths]
     if options.revision is None:
@@ -1192,9 +1218,9 @@ def change_command(root: Path, options: argparse.Namespace) -> list[str]:
 
 
 def every_site(command: str, tree: Path, paths: list[str]) -> list[str]:
-    """Run names or shadows over each path of tree, printing paths from tree."""
+    """Run a command of FIELDS over each path of tree, printing paths from tree."""
     targets = [str(tree / path) for path in paths]
-    if command == "names":
+    if command != "shadows":
         targets = [str(file) for path in targets for file in go_files(Path(path))]
     return printed(scan_records(command, targets), f"{tree}/", None)
 
@@ -1221,7 +1247,8 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
                         help="a build's parameter type as Go writes it, such as '*compile.Types'")
     phases.add_argument("read",
                         help="a read's parameter type as Go writes it, such as '*statement.Schema'")
-    for name, text in (("names", "one-letter names"), ("shadows", "package-level names reused")):
+    for name, text in (("names", "one-letter names"), ("identifiers", "every declared name"),
+                       ("shadows", "package-level names reused")):
         sub = commands.add_parser(name, help=text)
         sub.add_argument("-b", "--base", metavar="BASE",
                          help="read the change since the merge base with BASE (origin/main)")
@@ -1235,7 +1262,7 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     options = parser.parse_args(argv)
     if getattr(options, "all", False) and not options.paths:
         parser.error("--all needs a PATH")
-    if options.command in ("names", "shadows") and options.revision is not None and not options.all:
+    if options.command in FIELDS and options.revision is not None and not options.all:
         parser.error("-r reads a revision's PATH whole, so it needs --all")
     if getattr(options, "all", False) and options.base is not None:
         parser.error("-b reads a change, which --all does not")

@@ -114,13 +114,16 @@ A coined word fails, and so do two kinds of name, however clear they read:
 - **A human name**: a word for people or what people do, a metaphor or an everyday phrase (`voice`,
   `keeper`).
 - **A behaviour name**: plain English for what a thing does or what happens to it, where a name says
-  what it is (`Handed`, `interrupted`). A function named by a verb takes the domain's (`Resolve`).
+  what it is (`Handed`, `interrupted`).
 
-A name of several words is judged as one phrase, not word by word. A heading, a rule key and a
-test's scenario each name their subject, as `EmptyPropertyID` does in
-`TestCheckDeclaredIDs_EmptyPropertyID`. One written as a sentence, saying what to do or what
-happens, fails even where each of its words is a domain term. A commit subject and an issue or pull
-request title are sentences by their own rules below, so they are held to their terms alone.
+A heading, a rule key and a test's scenario, a table case's name included, are each judged as one
+phrase, not word by word. A heading or a key names its subject, and a scenario the input, condition
+or property under test, as `EmptyPropertyID` does in `TestCheckDeclaredIDs_EmptyPropertyID`. One
+written as a sentence, saying what to do or what happens, fails even where each of its words is a
+domain term. An identifier keeps the form Go gives its kind, such as a verb for a function that acts
+(`Resolve`) or a question for a bool (`HasFilename`), in the domain's words. A commit subject and an
+issue or pull request title are sentences by their own rules below, so they are held to their terms
+alone.
 
 Where the domain has no single term, compose one from its established terms (`panicguard`). A word
 in a document here is no evidence that it is the domain's: where it is not, the document changes to
@@ -567,14 +570,14 @@ departs from it, with what holds each difference.
   (`.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds`). A word
   defined in `docs/ir/README.md#words`, or in the table of words the rules use that opens
   `docs/compilers/openapi.md`, holds that one sense in code, comments and documents.
-- **Testing:** table-driven and flat; `TestFunc_Scenario` names, the scenario naming the input or
-  condition and not what happens; `testify/require` for preconditions, `assert` for values; compare with `cmp.Diff`, or `assert.Equal` on a value holding
-  no unexported field or `Equal` method, never `reflect.DeepEqual`; golden files for complex
-  expected output; `t.Helper()` in helpers; `t.Cleanup()` over `defer`; external test packages
-  (`package foo_test`) preferred, reaching internals through the package's `export_test.go`, and an
-  in-package test file named `foo_internal_test.go` (CONTRIBUTING's "Where a test goes"); where
-  goroutines exist, the goroutine leak check under Testing strategy above (the styleguide names
-  `goleak`; #568).
+- **Testing:** table-driven and flat; `TestFunc_Scenario` names, the scenario naming the input,
+  condition or property under test; `testify/require` for preconditions, `assert` for values;
+  compare with `cmp.Diff`, or `assert.Equal` on a value holding no unexported field or `Equal`
+  method, never `reflect.DeepEqual`; golden files for complex expected output; `t.Helper()` in
+  helpers; `t.Cleanup()` over `defer`; external test packages (`package foo_test`) preferred,
+  reaching internals through the package's `export_test.go`, and an in-package test file named
+  `foo_internal_test.go` (CONTRIBUTING's "Where a test goes"); where goroutines exist, the goroutine
+  leak check under Testing strategy above (the styleguide names `goleak`; #568).
 - **Packages:** one package per directory; `internal/` aggressively for implementation detail;
   no `utils`/`helpers`/`common`; `doc.go` for package docs; imports in three `gci` groups
   (stdlib, external, local); no dot imports.

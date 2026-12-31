@@ -94,7 +94,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Probe.** This lists what to type or justify:
   `git diff origin/main...HEAD -- '*.go' ':!*_test.go' | grep -nE '^\+.*(((return|case|[=!<>]=|:?=|[:,<>]) |[({])-1([^[:alnum:]_]|$)|strings\.(Split|Join)\()'`.
 
-## Identifier naming conventions
+## Declaration names
 `name-what-it-holds`
 
 - **Rule.** A name is the domain's term, written out, for what it declares: the specification's
@@ -150,9 +150,8 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Why.** `whole`, `encoded`, `unencoded` and `invalid` passed the one-letter grep and a first
   reading of the type table's packages, found a round later (#2240 at #2305's `006e245ff`); a test
   field `tableRow` held a kind (#2241 at #2305's `ac199cb0b`).
-- **Probe.** This lists each declaration and assignment to read, a struct field by the lines
-  reading it:
-  `git diff origin/main...HEAD -U0 -- '*.go' | grep -nE '^\+.*:= |^\+(.*[^[:alnum:]_])?(var|const|func|type) '`.
+- **Probe.** `python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py identifiers`
+  lists each name Go declares on the lines a change adds, a struct field and a parameter included.
 
 ## After a tool renames a declaration, read every comment naming the old or the new word
 `read-comments-after-a-rename`
@@ -193,24 +192,25 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   names what it is, never what code does with it (`decisions`, #2532).
 - **Why.** Code copied the documents' figurative "travels as", and this rule kept it (#2395);
   `beside`, for "adjacent keywords", placed nothing (#2532).
-- **Probe.** For each added name, quote a specification, compiler, SDK generator or Go package
-  using it so; rename one with none. Its senses:
+- **Probe.** For each added name, or each term it composes, quote a specification, compiler, SDK
+  generator or Go package using it so; rename one with none. Its senses:
   `git grep -n -w -i -F -e '<word>' -- . ':!*testdata/*'`.
 
 ## Domain terminology
 `domain-terminology`
 
-- **Rule.** By `CLAUDE.md`'s "Domain terminology", a domain engineer knows what each name a change
-  writes means before opening code or documents here. A word for people (`voice`, `keeper`) or for
-  what the thing does (`Handed`, `interrupted`) fails. A name of several words, a heading, rule key
-  or test's scenario included, is judged as one phrase naming its subject (`EmptyPropertyID`): a
-  sentence fails, whatever its words (`skill-cites-the-naming-rule`). Its term follows
-  `references/design-rules.md#term-an-engineer-would-use`. Rename a failing name before commit; in
+- **Rule.** By `CLAUDE.md`'s "Domain terminology", a domain engineer recognizes each name a change
+  writes before opening code or documents here. A word for people (`voice`, `keeper`) or for
+  what the thing does (`Handed`, `interrupted`) fails. With no such term, compose established ones
+  (`panicguard`). A heading, rule key or test scenario is one phrase naming its subject
+  (`EmptyPropertyID`), never a sentence (`skill-cites-the-naming-rule`); a function's verb or
+  bool's question (`HasFilename`) stays, in domain words
+  (`references/design-rules.md#term-an-engineer-would-use`). Rename a failing name before commit; in
   review, an `issue:` no justification closes. File one the change leaves alone.
 - **Why.** Only one skill cited that rule, and #2620 added `make interrupted`, for crash-recovery
   tests, after #2534.
 - **Probe.** `references/design-rules.md#read-each-declared-name`; files, headings, keys, targets,
-  codes, options, terms: `git diff origin/main...HEAD --name-only --diff-filter=AR`;
+  codes, options, terms; case, Python and issue names by eye: `git diff origin/main...HEAD --name-only --diff-filter=AR`;
   `git diff origin/main...HEAD -U0 -- ':!*testdata/*' ':!*_test.go' | grep -E '^\+(#+ |\| |.[a-z0-9-]+.$|[a-z-]+:|.*(json:|"[a-z][a-z0-9_/-]*"))'`.
 
 ## Place shared code by its second user

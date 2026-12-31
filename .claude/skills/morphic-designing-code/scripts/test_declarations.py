@@ -676,6 +676,65 @@ class NamesTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(sites(lines), [("f", "func"), ("x", "parameter")])
 
+    def test_identifiers_of_every_kind(self) -> None:
+        self.repository.base({"p/p.go": "package p\n\nvar before int\n"})
+        self.repository.write("p/p.go", """\
+            package p
+
+            import (
+            	. "errors"
+            	formatting "fmt"
+            )
+
+            var before int
+
+            const (
+            	ruleKey = "a"
+            	_ = iota
+            )
+
+            var (
+            	ErrMissing = New("missing")
+            )
+
+            type Reader[Element any] interface {
+            	Read(document string,
+            		limit int) (count int, err error)
+            }
+
+            type Options struct {
+            	Pretty, Strict bool
+            }
+
+            func (options Options) Apply(a, b int) {
+            	for index := 0; index < a; index++ {
+            	}
+            	for position, value := range []int{b} {
+            		_, _ = position, value
+            	}
+            	for i := range 2 {
+            		_ = i
+            	}
+            	switch typed := any(a).(type) {
+            	default:
+            		_ = typed
+            	}
+            retry:
+            	formatting.Println()
+            	goto retry
+            }
+            """)
+        code, lines = self.repository.run("identifiers")
+        self.assertEqual(code, 0)
+        self.assertEqual(sites(lines), [
+            ("formatting", "import"), ("ruleKey", "const"), ("ErrMissing", "var"),
+            ("Reader", "type"), ("Element", "type parameter"), ("Read", "method"),
+            ("document", "parameter"), ("limit", "parameter"), ("count", "result"),
+            ("err", "result"), ("Options", "type"), ("Pretty", "field"), ("Strict", "field"),
+            ("options", "receiver"), ("Apply", "method"), ("index", "local"),
+            ("position", "local"), ("value", "local"), ("typed", "local"), ("retry", "label"),
+        ])
+
     def test_a_path_outside_the_repository_or_no_path_with_all_is_refused(self) -> None:
         self.repository.base({"p/p.go": "package p\n"})
         self.assertEqual(self.repository.run("names", "..")[0], 2)

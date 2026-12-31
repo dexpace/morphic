@@ -16,9 +16,9 @@ quoting what a command prints names the revision it held at is #2544's question.
 `gh pr view <N> --json state --jq .state` prints a cited PR's `OPEN`, `CLOSED` or `MERGED`. Cite a
 rule as `references/<file>.md#<key>`, from another skill by its full path.
 
-A new or renamed heading or key names the rule's subject as one domain term, in the heading's words
-and in the key's, and the Rule alone says what to do
-(`.claude/skills/morphic-designing-code/references/design-rules.md#domain-terminology`).
+A heading or key a change writes names the rule's subject as one domain term, and the Rule alone
+says what to do (`.claude/skills/morphic-designing-code/references/design-rules.md#domain-terminology`).
+A key the change leaves as it was stays, whatever its heading becomes, as other files cite it.
 
 ## Pin a revision to `main` or to the PR whose head holds it
 `pin-a-revision-where-it-stays`
