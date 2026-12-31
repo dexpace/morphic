@@ -26,6 +26,7 @@ a *third* axis that is not nullability (protobuf has no null). A model's member 
 `TypePlan.Required` lists it ([TypePlan](../plan/types.md)), which counts every declaration of it
 and every `Requires`, not only the `Property.Required` of the declaration the flattening takes. Each
 target's forms are its own ([Go](../targets/go/models.md#optionality),
+[TypeScript](../targets/typescript/models.md#optionality),
 [Kotlin](../targets/kotlin/models.md#optionality)), by one rule: **a target wraps a value only where
 its own types cannot tell the states apart**. Three of the four states have at most two values to
 tell apart, and each first target's language does that itself; only an optional member that also
@@ -76,28 +77,30 @@ holds it.
 ## Inheritance
 
 Go has only embedding. Kotlin's single class inheritance cannot hold several `Mixins`, and extending
-a base would make it an open class the SDK must keep compatible for every subclass. So on all three
-targets a model's `Base` and `Mixins` are flattened into it (`TypePlan.Flattened`), which holds the
-members its `Implements` declare as well, since a type conforming to an interface carries them.
+a base would make it an open class the SDK must keep compatible for every subclass. So on every
+first target a model's `Base` and `Mixins` are flattened into it (`TypePlan.Flattened`), which holds
+the members its `Implements` declare as well, since a type conforming to an interface carries them.
 Subtyping survives as interfaces: `Implements` becomes an interface, and a discriminated or abstract
 base a sealed interface of its subtypes, which Go holds in a struct ([Go
-unions](../targets/go/unions.md)).
+unions](../targets/go/unions.md)), and in TypeScript a union of them ([a polymorphic
+base](../targets/typescript/unions.md#a-polymorphic-base)).
 
 A union in `TypePlan.Unflattened`, an entry along the model's composition, or one an alias scalar
 there names ([TypePlan](../plan/types.md#a-model-narrowing-a-union)), has no members to flatten in:
 each instance of the model is an instance of one of the union's variants, with the rest of the
-composition beside it ([models](../../ir/models.md#a-union-a-composition-names)). So each
-first target lowers the model as the union it narrows, distributing the composition over the
-union's variants as [models](../../ir/models.md#composition-beside-a-union) distributes a union
-written beside one: a variant for each entry of `TypePlan.Composed`, the model with that variant's
-type in the union's place, flattened as the entry says and lowered as any model is, and entries
-whose `SelectedVariants` starts with the same variants nested as a union of them, as the composition over those
-variants narrows a union in turn ([TypePlan](../plan/types.md#a-model-narrowing-a-union)). A model
-the union lists as a variant, as `Shape: {oneOf: [Circle, Square]}` lists
-`Circle: {allOf: [Shape, …]}`, narrows nothing: each of its instances is that variant, so the union
-adds no member to it and it lowers as a model, one the union's sum holds. A target with intersection
-types may write the composition as it is instead and need not read `Composed`; the plan computes the
-entries because the docs and the example set read the same shapes ([plan or
+composition beside it ([models](../../ir/models.md#a-union-a-composition-names)). So Go and Kotlin
+lower the model as the union it narrows, distributing the composition over the union's variants as
+[models](../../ir/models.md#composition-beside-a-union) distributes a union written beside one: a
+variant for each entry of `TypePlan.Composed`, the model with that variant's type in the union's
+place, flattened as the entry says and lowered as any model is, and entries whose `SelectedVariants`
+starts with the same variants nested as a union of them, as the composition over those variants
+narrows a union in turn ([TypePlan](../plan/types.md#a-model-narrowing-a-union)). A model the union
+lists as a variant, as `Shape: {oneOf: [Circle, Square]}` lists `Circle: {allOf: [Shape, …]}`,
+narrows nothing: each of its instances is that variant, so the union adds no member to it and it
+lowers as a model, one the union's sum holds. TypeScript, which has intersection types, writes the
+composition as it is instead and reads no `Composed` ([a model narrowing a
+union](../targets/typescript/unions.md#a-model-narrowing-a-union)); the plan computes the entries
+because the docs and the example set read the same shapes ([plan or
 refine](../plan/plan-or-refine.md)). `LowerModels` declares the variants before the steps projecting
 shapes and lowering unions and discriminators reach them ([steps](steps.md)).
 
@@ -124,11 +127,11 @@ lists, which name each from one generation to the next
 output unit ([output units](output-units.md)).
 
 A model adding nothing to its union is that union, which each target's lowering table aliases
-([Go](../targets/go/lowering.md), [Kotlin](../targets/kotlin/lowering.md)). Any other model whose
-`Composed` the plan leaves empty, for a reason
-[TypePlan](../plan/types.md#a-model-narrowing-a-union) lists, is a diagnosed degrade: one narrowing
-two unions, one no distribution ends, one over a union whose variants are not the object values it
-admits, and one whose entries would pass the plan's limit. T-46 holds the rule.
+([Go](../targets/go/lowering.md), [TypeScript](../targets/typescript/lowering.md),
+[Kotlin](../targets/kotlin/lowering.md)). Any other model whose `Composed` the plan leaves empty,
+for a reason [TypePlan](../plan/types.md#a-model-narrowing-a-union) lists, is a diagnosed degrade:
+one narrowing two unions, one no distribution ends, one over a union whose variants are not the
+object values it admits, and one whose entries would pass the plan's limit. T-46 holds the rule.
 
 ## Unknown members
 
@@ -144,7 +147,8 @@ declared by it, and is kept there.
 With the policy off, `TypePlan.Closed` marks each closed model, and a target refuses a member it
 does not list. `Closed` then decides for its own model alone, whatever decodes around it: a closed
 model nested in an open one stays strict, and an open one nested in a closed one stays open, under a
-strict caller too. Each target says how ([Go](../targets/go/models.md#user-in-go),
+strict caller too. Each target says how ([Go](../targets/go/models.md#the-methods-a-model-has),
+[TypeScript](../targets/typescript/models.md#unknown-members),
 [Kotlin](../targets/kotlin/models.md#unknown-members)).
 
 ## How deep a value nests
@@ -172,6 +176,7 @@ comparing and validating a value recurse as deep as it nests. A value a caller b
 deeper, and on some targets hold itself, and no target answers one with a crash its caller cannot
 recover from: each says what its encoder, its printed forms, its hash, its comparison and its
 validation do with it ([Go](../targets/go/models.md#nesting),
+[TypeScript](../targets/typescript/models.md#nesting),
 [Kotlin](../targets/kotlin/models.md#nesting)).
 
 Depth does not bound work. A value that holds one child twice at each of 60 levels is 60 objects in
@@ -205,6 +210,7 @@ plan](../contract/emitter.md#who-computes-the-plan)). What a target must do abou
 own, since what breaks one is a property of its type system ([plan or
 refine](../plan/plan-or-refine.md)). Each says what it does
 ([Go](../targets/go/models.md#recursive-references),
+[TypeScript](../targets/typescript/models.md#recursive-references),
 [Kotlin](../targets/kotlin/models.md#recursive-references)). A cycle a target must break lies within
 one of `Facts.Component`'s components, and a shared refine helper finds the cycles a target's
 by-value references close within each. T-20 holds the rule.

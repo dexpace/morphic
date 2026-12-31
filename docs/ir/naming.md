@@ -163,15 +163,15 @@ case, the pass also reports names whose words join alike (below).
   members; a union's variants. One name in two scopes is no collision.
 - **Words joined, where a target joins them.** Two names whose words differ only where they break,
   `set_up` and `setup`, meet where a target joins the words or ignores their letter case, and a
-  first target does so in some scopes. Go and Kotlin name a group's package by its words in
-  lowercase, joined. Kotlin writes a declared type, a sub-client and a closed union's variant each
-  to a class file of its name, and a file system that ignores case makes one file of `SetUp.class`
-  and `Setup.class`; it compares an inclusive union's variants, which are properties, as it does a
-  closed union's, so a union whose kind changes keeps its variants' names
+  first target does so in some scopes. Go and Kotlin name a group's package, and TypeScript its
+  entry, by its words in lowercase, joined. Kotlin writes a declared type, a sub-client and a closed
+  union's variant each to a class file of its name, and a file system that ignores case makes one
+  file of `SetUp.class` and `Setup.class`; it compares an inclusive union's variants, which are
+  properties, as it does a closed union's, so a union whose kind changes keeps its variants' names
   ([Kotlin](../emitters/targets/kotlin/naming.md#reserved-names)). So a service's groups, a group's
   groups, the declared types and a union's variants compare their words joined with no separator,
-  and a finding there names each neutral name it joins. Every other scope compares the words as
-  they are. In a group's operations, an operation's parameters, a model's properties and an enum's
+  and a finding there names each neutral name it joins. Every other scope compares the words as they
+  are. In a group's operations, an operation's parameters, a model's properties and an enum's
   members, each first target marks a break by letter case or a separator wherever its casing can
   (below): properties `set_up` and `setup` are Go's `SetUp` and `Setup` and Kotlin's `setUp` and
   `setup`. No first target's design says yet what it names from a service, nor what Kotlin names

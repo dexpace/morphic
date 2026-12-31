@@ -2,6 +2,7 @@
 
 The plan says which contents stream and how ([streams](../plan/streams.md)), and each target builds
 its methods from that ([Go](../targets/go/operations.md#streaming),
+[TypeScript](../targets/typescript/operations.md#streaming),
 [Kotlin](../targets/kotlin/operations.md)).
 
 ## A streaming operation
@@ -46,14 +47,15 @@ non-streaming content, which never sends the value asking for the stream
 ([streams](../plan/streams.md)).
 
 A stream method gives its caller the declared headers of the response it reads, that of
-`Return.Headers` where its content is the primary response's and that `OtherResponses` entry's where it is
-another's, read as a `Response`'s are ([return shapes](returns.md)) once the response's head has
-arrived and before its first frame, so a caller reads a rate limit or a session the stream belongs
-to before any element. Those headers are where an HTTP binding places an `Initial` response's
-members ([streams](../plan/streams.md)), so a stream reaches them there. Their type is named for the
-stream's method and declared whatever the response holds, so a response's first header adds a field
-and changes no signature, which a type parameter of `struct{}` or `Unit` turning into a named type
-would ([Go](../targets/go/operations.md#streaming),
+`Return.Headers` where its content is the primary response's and that `OtherResponses` entry's where
+it is another's, read as a `Response`'s are ([return shapes](returns.md)) once the response's head
+has arrived and before its first frame, so a caller reads a rate limit or a session the stream
+belongs to before any element. Those headers are where an HTTP binding places an `Initial`
+response's members ([streams](../plan/streams.md)), so a stream reaches them there. Their type is
+named for the stream's method and declared whatever the response holds, so a response's first header
+adds a field and changes no signature, which a type parameter of `struct{}` or `Unit` turning into a
+named type would ([Go](../targets/go/operations.md#streaming),
+[TypeScript](../targets/typescript/operations.md#streaming),
 [Kotlin](../targets/kotlin/operations.md#streams)). Leaving them to the transport, as an undeclared
 header is, was refused: an initial response's members would reach no typed field. T-24 holds this
 paragraph.

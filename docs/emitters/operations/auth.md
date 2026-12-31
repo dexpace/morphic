@@ -162,6 +162,7 @@ the step again. So a credential reaches the transport and nothing else, wherever
   signer reads what it signs. Go's is `Authenticate(req *http.Request) error`, the body read through
   `req.GetBody`, and Kotlin's `suspend fun authenticate(request: TransportRequest)` over the
   runtime's `TransportRequest` ([Go](../targets/go/operations.md#the-client),
+  [TypeScript](../targets/typescript/operations.md#the-client),
   [Kotlin](../targets/kotlin/operations.md#the-client)). A `Transport` is handed the request after
   the auth step, in the context the call's hook returned, so a header a wrapper adds, a trace's
   among them, follows the signer: a scheme whose signature must cover every header signs in a

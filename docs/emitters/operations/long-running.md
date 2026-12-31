@@ -19,6 +19,7 @@ exactly like `Pagination` pacing ([pagination](pagination.md)).
 ## What a target generates
 
 `LowerLRO` emits a poller ([Go](../targets/go/operations.md#long-running-operations),
+[TypeScript](../targets/typescript/lowering.md),
 [Kotlin](../targets/kotlin/operations.md)): one poll through the `PollOp` binding, and a loop until
 terminal that extracts the final type from `ResultPath`. `FinalStateVia` selects how the poller
 finds the monitor URL (status-monitor vs `operation-location` header vs original-URI). The poller

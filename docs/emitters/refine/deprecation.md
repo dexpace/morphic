@@ -27,14 +27,15 @@ Swift export marks a class on its initializers alone and an enum entry nowhere
 A member is used where a caller builds its holder as well as where one selects it, and there the
 first targets show the mark only in part. Go builds a request type or a model as a keyed literal,
 and gopls v0.24.0 reports `r.Expand` but not the key of `GetOrderRequest{Expand: "x"}`, which
-staticcheck's `SA1019` reports (golangci-lint 2.14.0). Kotlin builds one through its builder, whose
-setter carries the mark and draws the warning from another module, while a required member is a
-parameter of the builder's constructor and of the factory. No target marks a parameter: a Go doc
-comment has no place on one, and Kotlin 2.4.0 refuses `@Deprecated` there, `this annotation is not
-applicable to target 'value parameter'`. So the holder's documentation names, with its text, each
-deprecated member a caller can set unmarked, every deprecated field of a Go struct and each required
-one of a Kotlin class, as a method's documentation does a path parameter passed positionally
-([request shaping](requests.md)), which is no field. T-70 holds it.
+staticcheck's `SA1019` reports (golangci-lint 2.14.0). TypeScript 6.0.3 reports a member read or
+called and not one written in an object literal. Kotlin builds one through its builder, whose setter
+carries the mark and draws the warning from another module, while a required member is a parameter
+of the builder's constructor and of the factory. No target marks a parameter: a Go doc comment has
+no place on one, and Kotlin 2.4.0 refuses `@Deprecated` there, `this annotation is not applicable to
+target 'value parameter'`. So the holder's documentation names, with its text, each deprecated
+member a caller can set unmarked, every deprecated field of a Go struct and each required one of a
+Kotlin class, as a method's documentation does a path parameter passed positionally ([request
+shaping](requests.md)), which is no field. T-70 holds it.
 
 ## The text
 

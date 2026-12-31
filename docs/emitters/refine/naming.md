@@ -262,6 +262,7 @@ keys](../../ir/derived-facts.md#correlation-keys)).
    `2` up, that nothing holds and the scope does not reserve: a suffix can make a reserved name, as
    `com2` is a Windows device name the units of Go and Kotlin reserve
    ([Go](../targets/go/naming.md#reserved-names),
+   [TypeScript](../targets/typescript/naming.md#reserved-names),
    [Kotlin](../targets/kotlin/naming.md#reserved-names)). Each pass reads the rank's members the
    source declared and nothing shaped first, then the others, a name from a hint, a leading word, an
    acronym, characters' names or a cut, or one an earlier scope suffixed (`Name.FromHint`,
@@ -326,6 +327,7 @@ comparison per scope is the simpler rule and errs toward an escaped name rather 
 target compares each scope one way whatever the spec says, so two symbols rule 1 keeps were apart
 under the comparison they shipped under. The units' scope is one ([output units](output-units.md)),
 and each target names its others ([Go](../targets/go/naming.md#file-names),
+[TypeScript](../targets/typescript/naming.md#files-and-entries),
 [Kotlin](../targets/kotlin/naming.md#reserved-names), [docs](../docs-and-mock.md#routes-and-links)).
 A target that can write two such names to one path, as Go writes two declarations to one file,
 compares that scope's names as they are. The engine's refusal of two paths that fold alike is the
@@ -480,6 +482,9 @@ digits of Unicode 17.0.0:
   COMBINING ACUTE ACCENT fails `go build` (`invalid character U+0301 '́' in identifier`). An import
   path takes no character past ASCII (`malformed import path "goexp/名前": invalid char '名'`), so a
   package, whose name its unit's import path ends in, takes none.
+- **TypeScript** takes a mark after the first character. Its 5.0.4, the oldest its declarations are
+  read by, refuses 20,030 letters, 288 marks and 140 digits, and 6.0.3 fewer of each
+  ([characters](../targets/typescript/naming.md#characters)).
 - **Kotlin** 2.4.0's lexer takes no mark either, and of the letters and digits only those of an
   older Unicode: it refuses 20,029 letters, such as U+0870 ARABIC LETTER ALEF WITH ATTACHED FATHA,
   past the BMP U+10570 VITHKUQI CAPITAL LETTER A, and U+A7CB LATIN CAPITAL LETTER RAMS HORN, the
@@ -694,6 +699,7 @@ words alone. T-53 holds it.
 
 A name a target writes as a path segment apart from any identifier, as Go names a package's
 directory and a declaration's file and Kotlin a unit ([Go](../targets/go/naming.md#file-names),
+[TypeScript](../targets/typescript/naming.md#files-and-entries),
 [Kotlin](../targets/kotlin/naming.md#reserved-names)), is `naming.PathName`'s, one rendering for
 every target, under a `PathRole`: the words joined with no separator and folded by the path fold; a
 name that would then begin with a digit or a mark (read from `CaseTables` before any character is

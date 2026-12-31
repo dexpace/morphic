@@ -5,6 +5,13 @@ the **only** place names get cased (INV4). It reads the immutable IR and the sha
 **constructs typed nodes of a per-language target AST**. It never mutates the IR and never mutates a
 shared cross-language tree.
 
+**A target whose values are the JSON itself decodes and encodes nothing**, as TypeScript's are ([a
+value is its JSON](../targets/typescript/overview.md#a-value-is-its-json)). Where a shared document
+has a decoder refuse, drop or substitute a value, such a target hands the value on as it came, and
+where one has an encoder write something, a union's tag, its types require the caller to. Its
+documentation says each to a caller. What a call sends, and which response, page or failure it
+gives, stay the same on every target.
+
 ## The refiner contract — an ordered pipeline of pure lowerings
 
 Following Kiota's concrete contract — an ordered list of small, named, idempotent steps, each valid

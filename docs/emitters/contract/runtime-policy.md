@@ -212,7 +212,8 @@ func Merge(base Policy, over Override) Policy // a leaf written replaces the bas
   a body the runtime cannot replay, one from `https` to `http`, which would send the request in the
   clear, and a 3xx the operation declares, which the document says its caller gets. A redirect to
   another origin never carries the client's credentials, which no setting changes, since a server
-  cannot vouch for one it is not.
+  cannot vouch for one it is not. A browser hides where a redirect leads, so there the call fails as
+  a transport's does ([TypeScript](../targets/typescript/operations.md#redirects)).
 - **A URL a response supplies**, a redirect's `Location`, a link to the next page or a place to
   poll, is requested as the target's URL library resolves it against the URL of the request it
   answered, less that URL's user, password, query and fragment. The next request is built from the
@@ -406,6 +407,7 @@ apply](#a-setting-that-cannot-apply)).
   counts from the stream's close to the response's headers. Each target times both itself and sets
   no timeout of its HTTP library, whose own would end a stream with its request and whose messages
   quote the request ([Go](../targets/go/operations.md#streaming),
+  [TypeScript](../targets/typescript/operations.md#streaming),
   [Kotlin](../targets/kotlin/operations.md#timeouts)). No document says how long its streams may
   send nothing, so the default is a choice, and 60m is the longest such stretch a configuration
   admits.
@@ -430,17 +432,19 @@ and the waits, `Retry.MaxAttempts`, `Retry.Backoff`, `Retry.Throttled`, `Redirec
 `Timeout.Request`, `Timeout.Idle`, `Errors.MaxBody`, `Pagination.AutoPageDelay`,
 `Pagination.MaxPages`, `Polling.Backoff` and `Polling.MaxPolls`, each a client option
 ([Go](../targets/go/operations.md#the-client),
+[TypeScript](../targets/typescript/operations.md#the-client),
 [Kotlin](../targets/kotlin/operations.md#the-client)). One set on a client replaces the resolved
-value for every operation, an operation's own and `Timeout.RequestEnvVar`'s included, as the highest layer
-does ([layers](#layers-and-operations)), since a caller who bounds a walk means every walk; a call
-takes its own through a client derived for it, which sends through its parent's transport unless it
-is given one. A value outside its leaf's range refuses the client, naming the option, and so does a
-duration that is no whole number of milliseconds, which the record cannot hold and rounding would
-change, 400µs to the `0ms` that bounds nothing. A backoff is set whole, its ratios in the record's
-thousandths, since a floating-point number does not say whether it was written with three fraction
-digits. The other members state what the API means or what the SDK declares, which statuses say a
-server did not act, which operations may send again, the error classes, the headers it names and sends, the
-key it generates, so they are fixed when the SDK is generated. T-37 holds it.
+value for every operation, an operation's own and `Timeout.RequestEnvVar`'s included, as the highest
+layer does ([layers](#layers-and-operations)), since a caller who bounds a walk means every walk; a
+call takes its own through a client derived for it, which sends through its parent's transport
+unless it is given one. A value outside its leaf's range refuses the client, naming the option, and
+so does a duration that is no whole number of milliseconds, which the record cannot hold and
+rounding would change, 400µs to the `0ms` that bounds nothing. A backoff is set whole, its ratios in
+the record's thousandths, since a floating-point number does not say whether it was written with
+three fraction digits. The other members state what the API means or what the SDK declares, which
+statuses say a server did not act, which operations may send again, the error classes, the headers
+it names and sends, the key it generates, so they are fixed when the SDK is generated. T-37 holds
+it.
 
 A documentation link per failure, which the vocabulary this began from carries, is left out: no rule
 reads one, and a failure's page is the docs emitter's to link ([docs and
@@ -469,6 +473,7 @@ the step happens and waits for it, and a hook changes nothing of the request but
 in. `Call` pairs a call's events where calls overlap: the count is that of the client its caller
 built, which its sub-clients and every client derived from it share
 ([Go](../targets/go/operations.md#the-client),
+[TypeScript](../targets/typescript/operations.md#the-client),
 [Kotlin](../targets/kotlin/operations.md#the-client)), so no two of their calls draw one number, and
 clients built apart count apart. What a hook is handed is the same on each target:
 
@@ -620,6 +625,7 @@ shown to decode, encode, print, hash and compare on a small stack of its platfor
 which grows, 256 KB on the JVM, on Kotlin/Native the 512 KB an Apple platform gives a thread, the
 runtime moving to a stack it sizes where a value needs more than the thread has left, and on JS and
 Wasm node's own ([Go](../targets/go/models.md#nesting),
+[TypeScript](../targets/typescript/models.md#nesting),
 [Kotlin](../targets/kotlin/models.md#nesting),
 [Multiplatform](../targets/kotlin/multiplatform.md#nesting)). The range ends at 10,000, which
 json/v2 fixes. `Nesting.MaxValues` is how many values one such text may hold, which bounds the work
@@ -630,8 +636,10 @@ value printed, hashed or compared, is bounded by the largest of each any operati
 
 A target reports a value it cannot hold to as [a setting that cannot
 apply](#a-setting-that-cannot-apply) and generates no reader for another depth in its place. Go and
-Kotlin/JVM hold to every value of the range. Kotlin Multiplatform holds to none above 64:
-Kotlin/Native ends the process on a stack overflow, and Kotlin/Wasm the program, with nothing to
+Kotlin/JVM hold to every value of the range, and TypeScript to none above 2,000, where JavaScript's
+own reader and writer overflow not far past it
+([TypeScript](../targets/typescript/models.md#nesting)). Kotlin Multiplatform holds to none above
+64: Kotlin/Native ends the process on a stack overflow, and Kotlin/Wasm the program, with nothing to
 catch, so a depth is honored there only where a stack was shown to take it. T-63 holds it.
 
 ## Precedence — declared IR facts win (hard rule)

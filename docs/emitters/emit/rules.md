@@ -119,10 +119,10 @@ the tree the rule exists to prevent.
   the word grammar either, so a name holding one changes its words with the release whatever the
   fold reads. T-52 holds it.
 - **A segment every file system writes.** Each segment of an artifact's path, a snapshot label's
-  directory among them, is one `pathfold.ValidateSegment` admits. It is not empty, is valid UTF-8, which
-  APFS refuses a name without, and is at most 255 bytes, the least any file system takes: ext4
-  documents 255 bytes, and APFS, as NTFS documents, 255 UTF-16 units, which on macOS 26.5.2 took
-  255 `日`, 765 bytes, and refused 256 `a`. No segment is a Windows device name up to its first dot,
+  directory among them, is one `pathfold.ValidateSegment` admits. It is not empty, is valid UTF-8,
+  which APFS refuses a name without, and is at most 255 bytes, the least any file system takes: ext4
+  documents 255 bytes, and APFS, as NTFS documents, 255 UTF-16 units, which on macOS 26.5.2 took 255
+  `日`, 765 bytes, and refused 256 `a`. No segment is a Windows device name up to its first dot,
   trailing spaces dropped, in any letter case: `con`, `prn`, `aux`, `nul`, `conin$`, `conout$`, or
   `com` or `lpt` followed by a digit or by `¹`, `²` or `³`, which covers what Windows documents and
   what Go refuses, so `aux.v1.go` and `nul .txt` are each one. `go build` builds a module holding
@@ -146,7 +146,9 @@ the tree the rule exists to prevent.
   `engine/snapshot-label-invalid` ([contract
   rules](../contract/emitter.md#contract-rules-the-type-system-and-tests-enforce),
   [naming](../refine/naming.md#a-name-too-long-for-a-path-is-shortened),
-  [Go](../targets/go/naming.md#file-names), [Kotlin](../targets/kotlin/naming.md#reserved-names),
+  [Go](../targets/go/naming.md#file-names),
+  [TypeScript](../targets/typescript/naming.md#files-and-entries),
+  [Kotlin](../targets/kotlin/naming.md#reserved-names),
   [docs](../docs-and-mock.md#routes-and-links)). A file's own name is held to the same 255 bytes as
   a directory's, since the temporary file it is written through takes nothing from its name (above).
   T-25 holds it.

@@ -4,6 +4,7 @@ The complete emitter acceptance surface is the [IR design](../../ir/README.md)'s
 protocol documents; this table is its condensed normative list: every construct a target answers,
 and the wire truth each lowering must preserve. Each target's table gives its lowering of every row
 under the same first column ([Go](../targets/go/lowering.md),
+[TypeScript](../targets/typescript/lowering.md),
 [Kotlin](../targets/kotlin/lowering.md)), which `TestEmitterDocs_EveryTargetAnswersEveryConstruct`
 holds. Every row must have an emit path or a diagnosed degrade on each target; a missing row is an
 IR bug (INV9), not a compiler change.
@@ -17,7 +18,7 @@ IR bug (INV9), not a compiler change.
 | `uuid` | canonical text |
 | `date`, `time`, `datetime`, `datetime_offset`, `duration` | the offset a timestamp was written with; a duration's years and months, which neither language's own duration holds |
 | a primitive under an encoding with a row ([a row keyed by an encoding](../contract/type-table.md#a-row-keyed-by-an-encoding)) | the spelling its encoding names, `-_8=` and never `+/8=` under `base64url`; under an encoding with no row, the wire form as the caller gave it |
-| `any`, `Any` | the value, its members in order and each number's text; decoding into Go's `any` would turn each number into a `float64` |
+| `any`, `Any` | the value, its members in order and each number's text; decoding into Go's `any` would turn each number into a `float64`, and a JavaScript object lists integer-like names first and holds a fraction to a double's precision |
 | nil `*TypeRef` | — |
 | `Scalar{Base}` chain | encoding triple; the root's codec |
 | `Model` (Base/Implements/Mixins) | `WireID` order; over a union it narrows, each variant's members and tag beside the model's own ([inheritance](models.md#inheritance)) |

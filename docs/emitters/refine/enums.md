@@ -4,6 +4,7 @@
 `Enum.Closed` declares open and each the plan's policy opens ([plan
 policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list)), and each target lowers an open,
 a closed and a flags enum in forms of its own ([Go](../targets/go/types.md#enums),
+[TypeScript](../targets/typescript/types.md#enums),
 [Kotlin](../targets/kotlin/types.md#enums)). Numeric enums render `Value` through the Values channel
 ([values](values.md)). Duplicate member values (`allow_alias`) must not be rejected; slice order is
 the canonical name for serialization. The open/closed bit, value type, member values, and flags bit
@@ -36,17 +37,17 @@ forbids. A flags one admits no combination either, the empty one, 0, included: t
 empty value space for every closed enum with no members and excepts no `Flags` one. Each target
 lowers it in its closed form, a type with no constant whose decoder refuses every value with the
 coded error a closed enum gives a value it does not list ([Go](../targets/go/types.md#enums),
-[Kotlin](../targets/kotlin/types.md#enums)), and whose encoder refuses every value alike wherever
-the target's type has a value to hand it, as Go's has its zero value and any conversion. So an
-optional member of that type decodes only where it is absent and is sent only unset, a nullable one
-only as `null`, and a model requiring one decodes and encodes no value, which is what the document
-states. It has no example, and a model requiring it none ([one set of
-examples](../docs-and-mock.md#one-set-of-examples)). The rule reads the surviving members
-(`Enum.Members` after `plan` filters non-flags members refused by `Enum.Constraints`,
+[TypeScript](../targets/typescript/types.md#enums), [Kotlin](../targets/kotlin/types.md#enums)), and
+whose encoder refuses every value alike wherever the target's type has a value to hand it, as Go's
+has its zero value and any conversion. So an optional member of that type decodes only where it is
+absent and is sent only unset, a nullable one only as `null`, and a model requiring one decodes and
+encodes no value, which is what the document states. It has no example, and a model requiring it
+none ([one set of examples](../docs-and-mock.md#one-set-of-examples)). The rule reads the surviving
+members (`Enum.Members` after `plan` filters non-flags members refused by `Enum.Constraints`,
 [below](#a-member-the-enums-bounds-refuse)), which adding a member — or widening bounds so a listed
 member survives — changes: an enum gaining its first surviving member takes the open form, and with
-it a meaning, some value, that it did not have. The golden spec declares none admitting nothing. T-36
-holds the rule.
+it a meaning, some value, that it did not have. The golden spec declares none admitting nothing.
+T-36 holds the rule.
 
 An anonymous enum with no members that every reference to it reaches as `Nullable` admits `null` and
 nothing else, which is how an enumeration of `null` alone, a constant of `null`, a type of `null`
@@ -54,13 +55,14 @@ alone or a union of nothing else lowers ([the empty enum](../../ir/enums.md#the-
 declares no type: one with no constant would give a caller nothing to name or hold, since the one
 value it is ever handed is the `null` its reference already says it admits. Each use renders in
 place as the target's type admitting `null` alone, Kotlin's `Nothing?` and Go's runtime `Null`
-([Go](../targets/go/types.md#enums), [Kotlin](../targets/kotlin/types.md#enums)), presence boxed as
-for any member: required, it decodes `null` alone and writes `null`; optional, it decodes where
-absent too and is left out unset. An enum with no members that some reference reaches without
-`Nullable`, or that a source names, declares its closed form as above. The golden spec declares 174
-anonymous enums of `null` alone, each reached only through nullable references, a deletion's
-`result` among them ([enum-const](../../compilers/openapi.md#enum-const); spec @86556f6f), and none
-named. T-36 holds the rule.
+([Go](../targets/go/types.md#enums), [TypeScript](../targets/typescript/types.md#enums),
+[Kotlin](../targets/kotlin/types.md#enums)), presence boxed as for any member: required, it decodes
+`null` alone and writes `null`; optional, it decodes where absent too and is left out unset. An enum
+with no members that some reference reaches without `Nullable`, or that a source names, declares its
+closed form as above. The golden spec declares 174 anonymous enums of `null` alone, each reached
+only through nullable references, a deletion's `result` among them
+([enum-const](../../compilers/openapi.md#enum-const); spec @86556f6f), and none named. T-36 holds
+the rule.
 
 ## A member the enum's bounds refuse
 
@@ -129,10 +131,11 @@ carries a member, in a parameter, a header or a form field, it travels as its wi
 same comparison.
 
 A target whose enum form holds only some value types lowers the others over the wire form
-([Go](../targets/go/types.md#enums), [Kotlin](../targets/kotlin/types.md#enums)), never over a form
-that changes what JSON compares: a `bool` enum written as the string `"true"`, or a `uuid` enum over
-a type that reads one in either case as one value. On the golden spec (spec @319dc756, morphic
-@d3ce8e8f) 1,070 enums are `bool`, 35 `integer` and 348 `number`, beside 6,881 `string` ones.
+([Go](../targets/go/types.md#enums), [TypeScript](../targets/typescript/types.md#enums),
+[Kotlin](../targets/kotlin/types.md#enums)), never over a form that changes what JSON compares: a
+`bool` enum written as the string `"true"`, or a `uuid` enum over a type that reads one in either
+case as one value. On the golden spec (spec @319dc756, morphic @d3ce8e8f) 1,070 enums are `bool`, 35
+`integer` and 348 `number`, beside 6,881 `string` ones.
 
 A row that gives an unbounded kind a width, the [type table](../contract/type-table.md)'s heuristic,
 keeps an enum over that width, so adding a member never changes the enum's form. A member past the

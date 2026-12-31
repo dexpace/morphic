@@ -38,6 +38,7 @@ it to. A target generates instead, for each service holding an inbound operation
 
 Each target's spelling is in its document
 ([Go](../targets/go/operations.md#operations-the-api-sends),
+[TypeScript](../targets/typescript/operations.md#operations-the-api-sends),
 [Kotlin](../targets/kotlin/operations.md#operations-the-api-sends)). T-71 holds this section.
 
 ## Reading the request

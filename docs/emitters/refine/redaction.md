@@ -89,6 +89,7 @@ on where the value is held, not on a form the type declares, since a form answer
 that asks for it: such a type holds the value where neither the target's formatting nor an encoder
 walking a value's members reaches it, and hands it to a caller through a function the caller calls
 ([Go](../targets/go/returns.md#what-a-response-prints),
+[TypeScript](../targets/typescript/errors.md#what-a-failure-prints),
 [Kotlin](../targets/kotlin/errors.md#what-a-failure-prints)). A form the type does declare shows its
 status and its decoded `Body` and `Headers`, each through its own form, and no raw header, one its
 entry does not redact included, since a response carries headers no document lists. What a caller
@@ -123,6 +124,7 @@ answers `errors.Is` through the library's chain, which it holds behind a functio
 response, and in Kotlin each link of its `cause` is the runtime's exception naming the library's
 class and carrying, on the JVM, that exception's stack frames
 ([Go](../targets/go/errors.md#a-transports-failure),
+[TypeScript](../targets/typescript/errors.md#a-transports-failure),
 [Kotlin](../targets/kotlin/errors.md#a-transports-failure)). A JSON pointer and a byte offset were
 weighed for a decoder's failure and are left out: a pointer's tokens are the body's names, a map's
 keys among them (json/v2 wrote `within "/labels/<key>"`), and an offset or an index counts what the

@@ -16,6 +16,7 @@ operation whose `Servers` names a server of its own.
   and one of its `Enum` when it has one, each value of which is a constant the caller can name; and
   a base URL, which replaces the server's URL entirely, for a proxy, a test server or a deployment
   the document does not list ([Go](../targets/go/operations.md#the-client),
+  [TypeScript](../targets/typescript/operations.md#the-client),
   [Kotlin](../targets/kotlin/operations.md#the-client)). A value outside a variable's `Enum` is
   refused when the client is built, never sent, and so is a variable with no `Default`, which
   AsyncAPI allows, that the caller gives no value. An empty `Default` substitutes nothing, as

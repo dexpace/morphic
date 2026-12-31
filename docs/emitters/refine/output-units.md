@@ -3,6 +3,7 @@
 Every declaration a target emits lands in one output unit, and a reference across units is an import
 `ComputeImports` adds. What a unit is in a target's build is the target's
 ([Go](../targets/go/overview.md#output-units),
+[TypeScript](../targets/typescript/overview.md#output-units),
 [Kotlin](../targets/kotlin/overview.md#output-units)). `PlaceDeclarations` decides each
 declaration's unit as a function of the document and the target's options alone, never of how many
 declarations there are: moving a declaration to another unit renames it for every caller, so a
@@ -31,8 +32,9 @@ declaration out of the root unit. Both are off by default, and the first that ap
    - a key naming the entry document, `Sources[0]`, or an overlay is an error diagnostic: the root
      unit is the options' to name already, and an overlay's declarations are its document's;
    - a key naming no source of the document is a warning, since it partitions nothing;
-   - an import cycle between units is an error, since neither a Go package nor a Gradle module
-     admits one, naming the units and one reference that closes the cycle.
+   - an import cycle between units is an error on a target whose units admit none, as neither a Go
+     package nor a Gradle module does, naming the units and one reference that closes the cycle. A
+     TypeScript entry admits one.
 
    Each document a spec's references read is a `Sources` entry after the entry document and its
    overlay, and a type it declares, inline in a parameter or response it holds included, names that
@@ -111,6 +113,7 @@ name only in a file importing both, where Go writes it qualified
 ([Kotlin](../targets/kotlin/naming.md#imports)); Kotlin reserves it in every unit all the same, for
 a caller importing both by `*` ([Kotlin](../targets/kotlin/naming.md#reserved-names)). Each target's
 document says what that unit is in its build ([Go](../targets/go/overview.md#output-units),
+[TypeScript](../targets/typescript/overview.md#output-units),
 [Kotlin](../targets/kotlin/overview.md#output-units)).
 
 What the runtime declares is of two kinds, and a caller of the SDK reaches one. The failure value
@@ -118,7 +121,7 @@ and the exceptions under it, the response and stream types, the types a model ma
 transport, the `Authenticator`, an event and the client's options are what a caller names: they are
 the runtime's API, compared from one generation to the next as the rest of the SDK's surface is
 ([surface verification](../surface-verification.md)). The send and retry loop, the response
-decoders, the checks a `Validate` calls ([constraints](constraints.md)), the URL expansion ([the
+decoders, the checks of a constraint ([constraints](constraints.md)), the URL expansion ([the
 client](../operations/client.md)), the type of an operation's settings and what a sub-client is
 built from are for generated code alone. Every unit calls them, so the visibility a language gives
 one package or one module does not cover them, and left public they are API by accident: a caller
@@ -126,8 +129,10 @@ can call the send loop, and a template that changes a check's signature breaks t
 each target declares them where a caller's program cannot call them without saying so, and leaves
 them out of the surface its extractor compares
 ([Go](../targets/go/overview.md#what-a-caller-reaches-of-the-runtime),
+[TypeScript](../targets/typescript/overview.md#what-a-caller-reaches-of-the-runtime),
 [Kotlin](../targets/kotlin/overview.md#what-a-caller-reaches-of-the-runtime)); a sub-client's
-construction, the one such declaration outside the runtime, goes with them.
+construction, the one such declaration outside the runtime, goes with them, but in TypeScript, whose
+caller builds one group's client to ship no other's code.
 
 A row of the settings is generated code's alone too, and no other unit need name it: each unit
 holding a method for an operation holds a copy of its row, at the narrowest visibility the target
@@ -187,4 +192,5 @@ Each target states a limit on the declarations one unit holds, a default of its 
 while it is off. The limit decides nothing: a count that moved declarations when it crossed a
 threshold would move them as a document grew, the instability placement exists to prevent. Each
 target's limit is in its document ([Go](../targets/go/overview.md#output-units),
+[TypeScript](../targets/typescript/overview.md#output-units),
 [Kotlin](../targets/kotlin/overview.md#output-units)).

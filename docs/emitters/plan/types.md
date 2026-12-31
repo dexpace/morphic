@@ -561,10 +561,11 @@ declaration, under their own name, whatever shape reaches them, since a shape ch
 a model holds and nothing about a value of theirs; a list and a map declare nothing; and a decorator
 takes none, each reference to it being one to its base ([decorators](../refine/decorators.md)).
 
-Where such a shape's projection of the type coincides with the read projection, `ProjectedShape.IsReadAlias`
-is set and its declaration is an alias of the type's own, `type UserCreate = User` in Go and a
-`typealias` in Kotlin, which declares no second type
+Where such a shape's projection of the type coincides with the read projection,
+`ProjectedShape.IsReadAlias` is set and its declaration is an alias of the type's own, `type
+UserCreate = User` in Go and a `typealias` in Kotlin, which declares no second type
 ([Go](../targets/go/models.md#a-shape-that-is-an-alias),
+[TypeScript](../targets/typescript/models.md#a-shape-per-lifecycle),
 [Kotlin](../targets/kotlin/models.md#a-shape-that-is-an-alias)). A signature names the shape either
 way, so the name a caller writes for a request is the same before and after its projection leaves
 the read one. That holds for each name a caller writes to build the value, a union's variants among
@@ -656,4 +657,5 @@ read is the derived-fact index's, `Facts.Usage(User)` = Input|Output, which no p
 ([plan or refine](plan-or-refine.md)).
 
 What refine and emit build from it: [Go](../targets/go/models.md#user-in-go),
+[TypeScript](../targets/typescript/models.md),
 [Kotlin](../targets/kotlin/models.md).

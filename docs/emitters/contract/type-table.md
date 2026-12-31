@@ -99,11 +99,12 @@ refine layer](../refine/pipeline.md)), so a table is tested with no plan and no 
   every `PrimitiveKind` at every options version, so the fallback always lands, and for every key [a
   row keyed by an encoding](#a-row-keyed-by-an-encoding) lists; T-17 holds each table to the kinds
   `ir` declares and to those keys. Each target's lowering table lists version 1's rows
-  ([Go](../targets/go/lowering.md), [Kotlin](../targets/kotlin/lowering.md)). Changing one changes
-  what existing SDKs generate, so it is a new options version ([target options](options.md)). A
-  built-in row that gives an arbitrary-precision primitive a width — `integer` as a 64-bit integer,
-  `number` as a double — is a heuristic, and the nodes it types carry `Inferred` provenance (INV6);
-  a configuration that wants every digit replaces those rows.
+  ([Go](../targets/go/lowering.md), [TypeScript](../targets/typescript/lowering.md),
+  [Kotlin](../targets/kotlin/lowering.md)). Changing one changes what existing SDKs generate, so it
+  is a new options version ([target options](options.md)). A built-in row that gives an
+  arbitrary-precision primitive a width — `integer` as a 64-bit integer, `number` as a double — is a
+  heuristic, and the nodes it types carry `Inferred` provenance (INV6); a configuration that wants
+  every digit replaces those rows.
 - **Merge.** A target's options carry the user's rows as a `typemap.Table` the shared package
   decodes strictly. A user row replaces the built-in row under the same key, a primitive's default
   included, and replaces it whole, never field by field, so a type, its codec, its imports and its
@@ -131,6 +132,7 @@ refine layer](../refine/pipeline.md)), so a table is tested with no plan and no 
 - **What a mapped type must do.** A type some built-in row names is one the target knows: it writes
   that type's literals, checks its constraints and knows whether it has methods. Any other type is
   known only through its row, and how it codes is the target's ([Go](../targets/go/types.md),
+  [TypeScript](../targets/typescript/types.md),
   [Kotlin](../targets/kotlin/types.md)). A literal of a mapped type (a default, a constant, an enum
   value) is built by decoding the value's wire form through its codec, an enum's only when the
   value is read, since an enum the target's constants cannot hold is declared over its members'
@@ -146,13 +148,14 @@ refine layer](../refine/pipeline.md)), so a table is tested with no plan and no 
   versions.
 
 `Type`, `Codec` and `Imports` are written as the target writes them in a file
-([Go](../targets/go/types.md), [Kotlin](../targets/kotlin/types.md)). Decoding parses `Type` and
-`Codec` into the target's AST with each imported name bound through `Imports`, so a node holds what
-it imports and never the name a row spelled it by, and what a file calls each import is settled by
-the naming steps, as every other name is ([reserved names](../refine/reserved-names.md)): two rows
-that spell `decimal` for two packages, or a row's package and a unit of the SDK's own, can meet in
-one file. A built-in row may name a type of the SDK's runtime, which the target imports from the
-runtime's unit ([output units](../refine/output-units.md#the-runtimes-unit)).
+([Go](../targets/go/types.md), [TypeScript](../targets/typescript/types.md),
+[Kotlin](../targets/kotlin/types.md)). Decoding parses `Type` and `Codec` into the target's AST with
+each imported name bound through `Imports`, so a node holds what it imports and never the name a row
+spelled it by, and what a file calls each import is settled by the naming steps, as every other name
+is ([reserved names](../refine/reserved-names.md)): two rows that spell `decimal` for two packages,
+or a row's package and a unit of the SDK's own, can meet in one file. A built-in row may name a type
+of the SDK's runtime, which the target imports from the runtime's unit ([output
+units](../refine/output-units.md#the-runtimes-unit)).
 
 ## An integer row reads a number by its value
 
@@ -170,7 +173,7 @@ A JSON number is its value and not its digits, which is how JSON Schema counts `
 how the plan already compares values when it separates a union's variants
 ([TypePlan](../plan/types.md#variants-that-can-share-a-value)). Producers write these spellings for
 whole numbers held as floats: Python's and Ruby's JSON encoders write `1.0` and `1e+16`, and
-JavaScript's `1e+21`. Neither first target's library reads them unaided, and the two disagree (Go
+JavaScript's `1e+21`. Neither Go's library nor Kotlin's reads them unaided, and the two disagree (Go
 1.27.3; kotlinx-serialization-json 1.11.0 on Kotlin 2.4.0):
 
 | JSON | json/v2 into `int64` | kotlinx into `Long` | this rule |
@@ -195,6 +198,7 @@ maps to an exact type reads through that type's own codec, which the SDK does no
 `*big.Int` reads plain digits alone, and a codec that expands an exponent bounds it itself, since
 thirteen bytes can name a billion digits. `number`, `float` and `decimal` rows read every spelling
 already. Each target says how its rows read ([Go](../targets/go/types.md#integers),
+[TypeScript](../targets/typescript/types.md#integers),
 [Kotlin](../targets/kotlin/types.md#integers)), and T-61 holds the rule.
 
 ## A map's key is text
@@ -205,10 +209,10 @@ is](../refine/text.md#reading-a-text), whatever its row does with a value in a b
 1 is the name `"1"` and reads back from `"1"`, `"1.0"` and `"1e0"`, a boolean's is `"true"`, an
 enum's its member's wire text, a number's or a string's included, and a date's its string, on every
 target, in an SDK and in a mock. Two names of one object that read as one key are refused as a
-duplicate name is. A key whose type has no text, a model's, a list's, a map's or an `any`, stays the
-diagnosed degrade it was.
+duplicate name is, but in TypeScript, which reads no name and keeps both. A key whose type has no
+text, a model's, a list's, a map's or an `any`, stays the diagnosed degrade it was.
 
-Neither first target's library does this unaided (Go 1.27.3; kotlinx-serialization-json 1.11.0 on
+Neither Go's library nor Kotlin's does this unaided (Go 1.27.3; kotlinx-serialization-json 1.11.0 on
 Kotlin/Native 2.4.0). json/v2 writes and reads an integer key in plain digits, refuses a `bool` key
 both ways (`object member name must be a string`), and hands a registered reader, or a defined
 type's own codec, the name as a string, which the integer reader above refuses as it refuses any
@@ -217,12 +221,15 @@ unmarshal into Go *int64 within "/1"`). kotlinx quotes a `Long` and a `Boolean` 
 name `"1.0"`, and a serializer reading through `decodeJsonElement()` sees a name as it sees a string
 value, so the by-value serializer and an integer enum's refused the key `"1"`. Each target says how
 it reads a name ([Go](../targets/go/types.md#integers),
+[TypeScript](../targets/typescript/types.md#containers),
 [Kotlin](../targets/kotlin/types.md#integers)), and how a model holds a catch-all whose `Key` is set
-([Go](../targets/go/models.md#user-in-go), [Kotlin](../targets/kotlin/models.md#unknown-members)),
-since json/v2 embeds no map whose keys are not strings. Protobuf's `map<int64, V>` and `map<bool,
-V>` write such keys in JSON, and an Erlang map type pairing typed keys with named ones is planned as
-such a catch-all ([planned lowerings](../../compilers/planned-lowerings.md#erlangotp)); the golden
-spec types no key (spec @bc6fad24, morphic @fa253fe19). T-61 holds the rule.
+([Go](../targets/go/models.md#the-methods-a-model-has),
+[TypeScript](../targets/typescript/models.md#catch-alls),
+[Kotlin](../targets/kotlin/models.md#unknown-members)), since json/v2 embeds no map whose keys are
+not strings. Protobuf's `map<int64, V>` and `map<bool, V>` write such keys in JSON, and an Erlang
+map type pairing typed keys with named ones is planned as such a catch-all ([planned
+lowerings](../../compilers/planned-lowerings.md#erlangotp)); the golden spec types no key (spec
+@bc6fad24, morphic @fa253fe19). T-61 holds the rule.
 
 ## What a built-in row writes
 
@@ -330,6 +337,7 @@ value as its primitive's default row does unless the target's lowering table say
   would mean both, and a row encoding it would encode OpenAPI's text twice.
 
 Each target's lowering table names the type and the codec of each ([Go](../targets/go/lowering.md),
+[TypeScript](../targets/typescript/lowering.md),
 [Kotlin](../targets/kotlin/lowering.md)), and T-51 holds the rows and the lookup. The designs it was
 weighed against:
 

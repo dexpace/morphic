@@ -2,6 +2,7 @@
 
 A paginated operation is a `PagePlan` ([OpPlan](../plan/operations.md)) and a pager each target
 builds from it ([Go](../targets/go/operations.md#pagination),
+[TypeScript](../targets/typescript/operations.md#pagination),
 [Kotlin](../targets/kotlin/operations.md)).
 
 ## A paginated operation

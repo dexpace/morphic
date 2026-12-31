@@ -3,10 +3,11 @@
 Each scope a target resolves names in is a `naming.Scope` it builds ([naming](naming.md)): how the
 scope's names compare, the names it reserves, and what a reserved name takes. Every scope reserves
 the language's keywords and predeclared names, bar a keyword its target quotes and so keeps, as
-Kotlin does a hard keyword (below). Generated code binds names of its own too, and a
-spec name rendered equal to one of them shadows it or fails to compile, so each scope reserves what
-the code generated into it binds as well, and the units' scope and a unit's what a unit or a
-top-level declaration cannot be named:
+Kotlin does a hard keyword (below), and a scope whose names the language takes keywords for, as a
+TypeScript class's methods. Generated code binds names of its own too, and a spec name rendered
+equal to one of them shadows it or fails to compile, so each scope reserves what the code generated
+into it binds as well, and the units' scope and a unit's what a unit or a top-level declaration
+cannot be named:
 
 - **The units** ([output units](output-units.md)), whose names are a scope of their own: `shared`
   and `runtime`, the shared unit's and the runtime's, the names a target's toolchain, or a file
@@ -34,6 +35,7 @@ top-level declaration cannot be named:
   from the code it describes.
 
 Each target's sets are in its naming document ([Go](../targets/go/naming.md#reserved-names),
+[TypeScript](../targets/typescript/naming.md#reserved-names),
 [Kotlin](../targets/kotlin/naming.md#reserved-names)). A `naming.Scope` reserves a fixed set of
 names, held as the scope compares them, so a scope compared folded reserves every name that folds
 as one of its set. A rule over a name's shape is no such set, as Kotlin's unit reserves every name
@@ -41,11 +43,12 @@ ending in `Kt`: it joins the scope, asked only for a name the set does not hold,
 that needs it.
 
 A spec name that meets a reserved one takes the target's escape
-([Go](../targets/go/naming.md#the-escape), [Kotlin](../targets/kotlin/naming.md#the-escape)),
-whatever reserved it: a keyword, a predeclared identifier, a name generated code binds in a function
-or declares in a type, one the runtime or a template declares in a unit, a class the language
-imports by default, a name a file system refuses, or a class the toolchain nests beside a union's
-variants. In a scope compared folded
+([Go](../targets/go/naming.md#the-escape),
+[TypeScript](../targets/typescript/naming.md#reserved-names),
+[Kotlin](../targets/kotlin/naming.md#the-escape)), whatever reserved it: a keyword, a predeclared
+identifier, a name generated code binds in a function or declares in a type, one the runtime or a
+template declares in a unit, a class the language imports by default, a name a file system refuses,
+or a class the toolchain nests beside a union's variants. In a scope compared folded
 ([naming](naming.md#collisions-and-the-names-a-generation-shipped)) a name that folds as a reserved
 one meets it. The escape is a trailing underscore, in every scope `naming.NewScope` builds, and for
 a Kotlin keyword backticks, which keep the name and which the target writes as its last step, around
@@ -81,22 +84,22 @@ Only spec names yield, since the target's own names are what its runtime and tem
 against, so an import yields to a name the target binds on every target. A declaration a caller
 names never yields to an import either: an import yields to it, so every reference a file writes
 begins with a name no nearer declaration takes, as each target says
-([Go](../targets/go/naming.md#imports), [Kotlin](../targets/kotlin/naming.md#imports)). A Go caller
-names no parameter, so there a parameter the spec names yields to an import instead, and the
-function's scope reserves the name its file gives each import. The naming steps settle that name
-after the units' names and before any other scope's ([the refiner contract](pipeline.md)), since on
-Go it reads only its package's name, what the target binds, the predeclared identifiers its file
-writes and its file's other imports: with Go 1.27.3, a parameter `time2`, escaped against `time`
-alone, hid the unit `time` its file then imported as `time2` (`time2.Zone is not a type`). A Kotlin
-caller names one in a named argument, and a Swift caller as its label, so there an import yields to
-every declaration of its file, at any depth, and no scope reserves an import. An import has no ID,
-so which of two keeps a name is each target's to say from what they import. That is why
-`ComputeImports` runs before the naming steps ([the refiner contract](pipeline.md)): what a file
-imports is fixed by where declarations landed, and what the file calls each import is a name like
-any other. Names that collide once cased are `naming.Resolve`'s on every target, and so, in a scope
-a target writes as paths, are names that fold alike
-([naming](naming.md#collisions-and-the-names-a-generation-shipped)). T-19 holds every scope's set,
-the names with no words and the names that begin with a digit to code that compiles, and names that
-fold alike to paths that do not; T-54 holds names holding a character a target cannot write, or
+([Go](../targets/go/naming.md#imports), [TypeScript](../targets/typescript/naming.md#imports),
+[Kotlin](../targets/kotlin/naming.md#imports)). A Go caller names no parameter, so there a parameter
+the spec names yields to an import instead, and the function's scope reserves the name its file
+gives each import. The naming steps settle that name after the units' names and before any other
+scope's ([the refiner contract](pipeline.md)), since on Go it reads only its package's name, what
+the target binds, the predeclared identifiers its file writes and its file's other imports: with Go
+1.27.3, a parameter `time2`, escaped against `time` alone, hid the unit `time` its file then
+imported as `time2` (`time2.Zone is not a type`). A Kotlin caller names one in a named argument, and
+a Swift caller as its label, so there an import yields to every declaration of its file, at any
+depth, and no scope reserves an import. An import has no ID, so which of two keeps a name is each
+target's to say from what they import. That is why `ComputeImports` runs before the naming steps
+([the refiner contract](pipeline.md)): what a file imports is fixed by where declarations landed,
+and what the file calls each import is a name like any other. Names that collide once cased are
+`naming.Resolve`'s on every target, and so, in a scope a target writes as paths, are names that fold
+alike ([naming](naming.md#collisions-and-the-names-a-generation-shipped)). T-19 holds every scope's
+set, the names with no words and the names that begin with a digit to code that compiles, and names
+that fold alike to paths that do not; T-54 holds names holding a character a target cannot write, or
 beginning with one its role cannot begin with, to code that compiles and a caller in another unit
 that reaches each; and T-55 holds each reference to the declaration it means.

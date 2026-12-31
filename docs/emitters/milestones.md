@@ -120,7 +120,8 @@ A milestone is met by a target, and closed by all three, on the same evidence:
 The golden spec's SDK is too much to build in three languages on every pull request, Go's alone
 having taken 40 s and 7.4 GB of memory (GitHub #2647). So the gate builds every fixture and the
 first client's group for each target, and the nightly run builds the whole golden spec for all
-three.
+three. A target whose whole SDK builds in seconds, as TypeScript's types did, may build it in the
+gate too.
 
 ### After the three tracks
 

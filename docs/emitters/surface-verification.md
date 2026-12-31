@@ -19,6 +19,7 @@ that emit performs.
   PHP, arity in Go, ~nothing in JS) — heuristics-as-policy (INV6).
 - **An extractor per target.** Each first target's extractor and where its severity differs are in
   its document ([Go](targets/go/overview.md#merging-and-surface-extraction),
+  [TypeScript](targets/typescript/overview.md#merging-and-surface-extraction),
   [Kotlin](targets/kotlin/overview.md#merging-and-surface-extraction)).
 - **Behavioral channel separate from structural.** A change of the API that an SDK already
   deployed meets, a changed default among them, is behavioral, tracked in a distinct channel from a
@@ -74,6 +75,7 @@ an SDK deployed with that enum closed fails on the first response carrying the m
 
 Each target's `surface.Severity` starts from the rules the first targets share and states where it
 departs ([Go](targets/go/overview.md#merging-and-surface-extraction),
+[TypeScript](targets/typescript/overview.md#merging-and-surface-extraction),
 [Kotlin](targets/kotlin/overview.md#merging-and-surface-extraction)). A structural verdict is
 breaking, additive or none, and a behavioral one breaking or none. A severity is total over the
 differ's record kinds, so no change goes unjudged.
@@ -87,7 +89,7 @@ its first input beyond the path gains a request argument ([request shaping](refi
 | Surface change | Verdict |
 |---|---|
 | A declaration, a member, a method or a constant removed; a rename is a removal unless the entity's correlation key carries the symbol it shipped ([naming](refine/naming.md#collisions-and-the-names-a-generation-shipped)) | breaking |
-| The declared type of a member, a parameter or a result changed | breaking |
+| The declared type of a member, a parameter or a result changed | breaking; in TypeScript, whose types are structural, additive where a member's type widens and is only sent ([TypeScript](targets/typescript/overview.md#merging-and-surface-extraction)) |
 | A declaration's own kind or underlying type changed, an alias made a type of its own among them | breaking |
 | A parameter added to a method or removed from one, or an argument a constructor requires added | breaking |
 | A parameter renamed | the target's: breaking where a caller can name an argument |
@@ -104,7 +106,7 @@ its first input beyond the path gains a request argument ([request shaping](refi
 | A request member or parameter added, or made required | breaking if required, none if optional |
 | A response member added | breaking where `TypePlan.Closed` marks its model, which then decodes strictly ([unknown members](refine/models.md#unknown-members)), or holds a typed catch-all the member's value does not fit; none otherwise |
 | A response member's type changed | breaking |
-| A response member removed, or made optional or nullable | the target's: breaking where the deployed declaration cannot hold the member's absence or its null, which follows from how the target declares a required member ([Go](targets/go/models.md#optionality), [Kotlin](targets/kotlin/models.md#optionality)) |
+| A response member removed, or made optional or nullable | the target's: breaking where the deployed declaration cannot hold the member's absence or its null, which follows from how the target declares a required member ([Go](targets/go/models.md#optionality), [TypeScript](targets/typescript/models.md#optionality), [Kotlin](targets/kotlin/models.md#optionality)) |
 | An enum or a union gaining a member, read in a response | breaking where the type is closed and, for an enum, has no effective `FallbackMember`; none where it is `Open`, as the default policy makes each one it can ([plan policy](plan/policy.md#an-enum-keeps-a-value-it-does-not-list)) |
 | An enum or a union gaining a member, only sent | none |
 | A success status added | none where it carries the body the operation returns, since a 2xx the document does not list is read as the return ([return shapes](operations/returns.md)); breaking where it carries another |

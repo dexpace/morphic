@@ -5,6 +5,7 @@ What a success body is read as is `Return.Shape` ([body shapes](../plan/response
 `value`, behind a pager and a poller, and [streaming](streaming.md) a `stream`; the kinds a `value`
 holds besides a model, and the `raw` and `void` shapes, lower as follows on every target, each
 spelled as the target spells it ([Go](../targets/go/returns.md),
+[TypeScript](../targets/typescript/returns.md),
 [Kotlin](../targets/kotlin/returns.md)).
 
 - **A scalar, a list, a map or a union** (`GET /count` → `integer`, `GET /labels` → a map of

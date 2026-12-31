@@ -1,6 +1,7 @@
 # Unions and discriminators
 
 Unions are the hardest axis. How a target spells a union is its own ([Go](../targets/go/unions.md),
+[TypeScript](../targets/typescript/unions.md),
 [Kotlin](../targets/kotlin/unions.md)); what follows holds for every target.
 
 ## The wire shapes
@@ -32,7 +33,7 @@ Variant identity (`Variant.Name`) survives for named accessors / constructors; `
 survive for (de)serialization. **Unions never degrade to optional-field merges** — flattening a
 *body* union into method arguments is an opt-in `ShapeHint` ([shaping
 hints](../contract/shaping-hints.md)), never a loss that reports nothing (the oagen counterexample,
-prior-art §1). A future TS/Python target lowers the *same* facts to a native `A | B | C`; the
+prior-art §1). TypeScript lowers the *same* facts to a native `A | B | C`; the
 decision differs, the fact base is identical. What a union holds when several variants of an `anyOf`
 admit one value is [below](#a-value-several-variants-admit).
 
@@ -206,14 +207,15 @@ The designs this was weighed against:
 All four wire shapes decode in one order: the variant the tag or the key names, or the one
 recognition finds. A decoder routes by `Mapping`, then `DecodeOnlyRoutes`, then recognition, then
 `Default` ([discriminator](../../ir/models.md#discriminator)): on a discriminated union, a tag is
-routed by `Discriminator.Mapping`, or by a variant's type name where a union's `Mapping` is nil, then
-by `DecodeOnlyRoutes`, the routes a decoder reads and an encoder never writes; then, for a tag that
-names none or no tag at all, the one recognition finds among the variants no tag routes to
+routed by `Discriminator.Mapping`, or by a variant's type name where a union's `Mapping` is nil,
+then by `DecodeOnlyRoutes`, the routes a decoder reads and an encoder never writes; then, for a tag
+that names none or no tag at all, the one recognition finds among the variants no tag routes to
 ([below](#the-tag-a-variants-value-carries)); then `Discriminator.Default`; then, on an `Open` union
 ([plan policy](../plan/policy.md)), the fallback; and otherwise a coded decode error. A tag that
 names a variant whose body fails to decode is an error either way: the variant is known, and the
 value does not match it. The fallback is one more variant, `Unknown`, holding the value as the
 target's untyped JSON value ([Go](../targets/go/unions.md#the-fallback),
+[TypeScript](../targets/typescript/unions.md#the-unlisted-variant),
 [Kotlin](../targets/kotlin/unions.md#the-fallback)). It re-encodes as the same JSON value, its
 members in order and each number's text intact. It has no factory, since only a response produces
 one, and one a caller sends back goes out as it came. A closed union declares none.
@@ -326,4 +328,5 @@ Discriminator{PropertyName:"type", Mapping:{"card":Card.ID, "bank":BankTransfer.
 primary-variant collapse — the union stays whole (INV2).
 
 What refine and emit build from it: [Go](../targets/go/unions.md#payment-in-go),
+[TypeScript](../targets/typescript/unions.md),
 [Kotlin](../targets/kotlin/unions.md).

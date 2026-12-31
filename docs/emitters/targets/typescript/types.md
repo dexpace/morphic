@@ -57,8 +57,11 @@ of `any`, holds the snapshot ID `3055729675574597000`, which is how JavaScript p
 The runtime scans a body's text once, before `JSON.parse`. The scan finds each integer literal a
 `number` does not hold, and counts what [nesting](models.md#nesting) bounds. A text with no such
 literal, as nearly every one is, goes to `JSON.parse` as it is. Otherwise each such literal is
-quoted behind a marker the text does not hold, and a reviver turns each marked string into a
-`bigint`.
+quoted behind a marker, and a reviver turns each marked string into a `bigint`. **The marker is
+random for each read.** One chosen for being absent from the text is not absent from its values: a
+string the server wrote as `"\u0062igint:5"` holds no `bigint:` in the text and does once read, so
+it arrived as the integer 5, and `"\u0062igint:five"` failed the whole body. Behind a
+`crypto.randomUUID()` both arrived as the strings they are, in the same time (Node.js 22.24.0).
 
 On a 1.1 MB body (Node.js 22.24.0) `JSON.parse` took 1.3 ms and the scan with it 2.6 ms, or 14 ms
 where 2,000 of its integers were long. Reading each literal through the reviver's `context.source`

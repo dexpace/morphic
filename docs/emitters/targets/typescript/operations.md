@@ -145,8 +145,6 @@ It writes into `url` and `headers`, last ([where a credential can be
 read](../../operations/auth.md#where-a-credential-can-be-read)). A credential holding a character no
 header takes is refused with the scheme's name alone, where `fetch`'s own error quotes the value.
 
-
-
 ## Stability
 
 An `alpha` or `beta` operation's documentation gives its tier a paragraph after the summary,

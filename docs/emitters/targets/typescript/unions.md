@@ -35,9 +35,11 @@ nothing here, and neither does `Strict`: no variant is chosen, so none is chosen
 An open union ends in `UnlistedVariant`, a type of the runtime's, for a value of no variant the
 document lists:
 
-- **Tagged**, it has the tag, typed as something no literal equals, and every other member as
-  `unknown`. So each `case` narrows to its variant alone, and `default` still holds a type.
-  `String(value.type)` reads the tag, whether text or a number.
+- **Tagged**, it has the tag, typed as an object no literal equals, and every other member as
+  `unknown`. An object, since narrowing drops a variant whose tag cannot be the literal, and keeps
+  one whose tag is a string with a brand, `Unlisted<string>` among them (6.0.3). So each `case`
+  narrows to its variant alone, and `default` still holds a type. `String(value.type)` reads the
+  tag, whether text or a number.
 - **Untagged**, it declares no member, so `in` narrows past it. What is left once each variant is
   excluded is `UnlistedVariant`, which a caller logs or passes on.
 
