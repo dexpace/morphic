@@ -26,11 +26,12 @@
    (e.g. a `Retryable` flip, an idempotency change, a tightened constraint) it reports, and at which
    verdict, is decided when surface verification (M4) is built against real cross-revision diffs.
 
-7. **Behavior server distribution.** Settled for this repository: the server T-14 runs against is
-   built from the tree a gate run checks out, and each target's suite starts it as a child process
-   and reads its address from what it prints. All three first targets run against it from M3a, two of
-   them in another language, and a server of another revision than the scenarios would test neither.
-   Whether an SDK's owner can run it outside this repository is still open.
+7. **Behavior server distribution.** The server T-14 runs against is Go in this repository, and
+   two of the first targets are tested in another language. Here that is settled: a gate run builds
+   the server from the revision it checked out, so the server and its workflows are of one revision,
+   and each target's suite starts it as a child process and reads its address from what it prints.
+   How an SDK's owner would run it outside this repository, as a released binary or a container
+   image, is still open.
 8. **Kotlin's unit size.** The [size check](refine/output-units.md#the-size-check) needs a default
    limit on a Gradle module's declarations for each Kotlin target, as Go's is set from a measured
    build. Kotlin/JVM's is set by measuring kotlinc at M3a, and Multiplatform's by the Kotlin/Native
