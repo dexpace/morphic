@@ -8,16 +8,17 @@ each of M3a to M3c is met by all three.
 1. **M3a — the shared layer and each target's first slice.** `emitters/plan` with its
    language-independent golden corpus; `emitters/golang`, `emitters/typescript` and
    `emitters/kotlin` each emitting models, enums, and a client for one operation group end-to-end,
-   from the golden spec and not from fixtures alone. Proves the plan/refine/emit boundary and that
+   from the golden spec and not from fixtures alone, with the four optionality states and the
+   visibility projections, since no request of that group is right without them. Proves the plan/refine/emit boundary and that
    the IR retains what a refiner needs (architecture.md §6 M3). Three targets at once make the
    plan's neutrality a test from the first model: a plan field only one of them can use fails the
    [plan-or-refine test](plan/plan-or-refine.md) at M3a, not when a later language lands. The [build
    check](verification.md#the-output-builds) lands here too, so every golden builds from the first
    one, and so does the first of the [behavior server](testing/behavior-server.md), since code that
    builds can still send the wrong request.
-2. **M3b — the hard axes.** Unions (all four wire shapes), discriminators, visibility projections,
-   the four optionality states, containers, external types, values. Each is a refine step tied to a
-   specific un-lowered IR fact — the acceptance test cashed.
+2. **M3b — the hard axes.** Unions (all four wire shapes), discriminators, constraints, tuples,
+   external types, values. Each is a refine step tied to a specific un-lowered IR fact — the
+   acceptance test cashed.
 3. **M3c — operations & runtime.** Pagination, streaming, LRO, error taxonomy, auth; the runtime
    policy tree, its layers and the reader of embedded policy, and the boilerplate templates; the
    wire-conformance harness; the behavior server, its workflows and its coverage gate (T-14).
