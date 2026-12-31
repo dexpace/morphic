@@ -14,8 +14,8 @@ type-table row knows is decoded from its wire form through the row's codec
 A property's or parameter's `Default` is what the API assumes when the input is absent, so an SDK
 writes it into the documentation of the input and into no request: an optional input the caller
 leaves unset is absent from the request whatever its default, in every shape. Filling it in would
-turn "not set" into "set to the default", which on a patch shape (`ModelShape.Patch`,
-[ModelShape](../plan/types.md#modelshape--visibility-projection)) resets the field on every update,
+turn "not set" into "set to the default", which on a patch shape (`ProjectedShape.Patch`,
+[ProjectedShape](../plan/types.md#projectedshape--visibility-projection)) resets the field on every update,
 and on any other shape overrides a server whose default has since moved. A required input with a
 default stays required. A response member that arrives absent stays absent and is never read as its
 default, since presence is a state the SDK keeps apart (INV8,

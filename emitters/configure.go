@@ -10,8 +10,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/dexpace/morphic/barrier"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/panicguard"
 )
 
 // Bound is a target configured: the key it is registered under, the generator
@@ -51,7 +51,7 @@ func (r *Registry) Configure(key TargetKey, raw []byte) (Bound, []ir.Diagnostic,
 		diags     []ir.Diagnostic
 		err       error
 	)
-	if caught := barrier.Catch(func() { generator, diags, err = target.emitter.Configure(bytes.Clone(raw)) }); caught != nil {
+	if caught := panicguard.Catch(func() { generator, diags, err = target.emitter.Configure(bytes.Clone(raw)) }); caught != nil {
 		return Bound{}, nil, contractf("emitters: configure %s: Configure: %w", key, caught)
 	}
 	// The target may keep the findings it returned and change them later, so
@@ -89,7 +89,7 @@ func (r *Registry) Configure(key TargetKey, raw []byte) (Bound, []ir.Diagnostic,
 // barrier, and a panic there is a breach too.
 func wrapTargetError(key TargetKey, err error) error {
 	var fault, text string
-	if caught := barrier.Catch(func() {
+	if caught := panicguard.Catch(func() {
 		if fault = wrappingFault(err); fault != "" {
 			text = err.Error()
 		}
@@ -203,7 +203,7 @@ func firstNamedNode(diag ir.Diagnostic) (string, bool) {
 // a breach of the target keyed key.
 func configurationOf(key TargetKey, generator Generator) (Configuration, error) {
 	var configuration Configuration
-	if caught := barrier.Catch(func() { configuration = generator.Configuration() }); caught != nil {
+	if caught := panicguard.Catch(func() { configuration = generator.Configuration() }); caught != nil {
 		return Configuration{}, contractf("emitters: configure %s: Configuration: %w", key, caught)
 	}
 	if err := checkConfiguration(configuration); err != nil {

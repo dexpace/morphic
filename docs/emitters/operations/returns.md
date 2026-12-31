@@ -15,7 +15,7 @@ spelled as the target spells it ([Go](../targets/go/returns.md),
   since the compiler marks the content a file (`Content.File`), as it is for a form or multipart
   content one of whose fields or parts no style arranges ([body
   shapes](../plan/responses.md#body-shapes)). **refine.** The method returns the runtime's
-  `RawBody`, holding the response's bytes and the media type it arrived as. Nothing decodes or
+  `BinaryResponse`, holding the response's bytes and the media type it arrived as. Nothing decodes or
   buffers the body, so a large download streams.
 - **No body** (`DELETE /pet/{id}` → `204`, or any `HEAD`). **plan.** `Shape` `void`, or for a `HEAD`
   its binding's `NoBody` ([bindings](../plan/bindings.md)). **refine.** The method returns no value.
@@ -25,14 +25,14 @@ spelled as the target spells it ([Go](../targets/go/returns.md),
   policy](../plan/policy.md)), so `Shape` reads it as any other: `value` with its body, `void`
   without one. **refine.** As the line for the body it carries.
 - **Declared headers** (`GET /zone` → `200` with an `ETag`). **plan.** `Return.Headers` lists them,
-  and each entry of `Others` holds its own. **refine.** The plain method is unchanged, whatever the
+  and each entry of `OtherResponses` holds its own. **refine.** The plain method is unchanged, whatever the
   response declares. A result type that appeared with the first declared header would change that
   signature for every caller, and one on every method would put a field in front of every call for
   the few operations that declare any. So a response that declares headers adds a method, as a
   stream does ([streaming](streaming.md)). The runtime's `Response` reads as `APIError` does
   ([failures](errors.md)): `StatusCode`, `RawHeader`, `Body`, what the plain method returns, or the
   target's empty value for `void`, and `Headers`, a type with a field per header of the primary
-  response and of each entry of `Others` that reaches no `OtherResponse` ([other
+  response and of each entry of `OtherResponses` that reaches no `OtherResponse` ([other
   responses](../plan/responses.md#other-responses)), the primary's declaration first, or the
   target's empty value where they declare none. An `OtherResponse` holds its own headers, and they
   add no method. A spec's first header adds a method and its next a field, each additive, as
@@ -47,7 +47,7 @@ spelled as the target spells it ([Go](../targets/go/returns.md),
   wrap.
 - **Another declared response** (`POST /rules` → `201` `Rule` or `202` `ApprovalPending`;
   `DELETE /methods/{id}` → `200` `Deleted` or `204`; `GET /object` → `200` or `304`). **plan.**
-  `Others` holds the second response ([other responses](../plan/responses.md#other-responses)).
+  `OtherResponses` holds the second response ([other responses](../plan/responses.md#other-responses)).
   **refine.** One that reads as `Return` is returned as the primary is. One with no body leaves
   nothing to return, and any return with no absent state of its own takes the target's nullable form
   ([optionality](../refine/models.md#optionality--nullability--presence-inv8)). A pager or a stream
@@ -60,7 +60,7 @@ spelled as the target spells it ([Go](../targets/go/returns.md),
   A body the method cannot return is a value of the runtime, `OtherResponse`, and no signature
   changes for one. It holds the status, every header as it arrived, the body as it arrived up to
   `Policy.Errors`' bound, why the body did not decode, the body as its `Type` lowers and the entry's
-  declared headers. It is no failure, so no fault or kind answers it and no retry reads it. Its
+  declared headers. It is no failure, so no fault or error class answers it and no retry reads it. Its
   `Headers` type is named as a failure's is ([failures](errors.md)), `CreateRule202Headers`.
 
   A zero value would not do here: Kotlin's `Rule` has none, a pager has no value to zero, and a nil

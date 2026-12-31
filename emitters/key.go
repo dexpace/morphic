@@ -20,22 +20,22 @@ type kernelPackage string
 
 // The kernel packages, in the layer table's order.
 const (
-	kernelPathfold  kernelPackage = "pathfold"
-	kernelPathquote kernelPackage = "pathquote"
-	kernelJSONError kernelPackage = "jsonerror"
-	kernelSymbol    kernelPackage = "symbol"
-	kernelOptions   kernelPackage = "options"
-	kernelPlan      kernelPackage = "plan"
-	kernelNaming    kernelPackage = "naming"
-	kernelTypemap   kernelPackage = "typemap"
-	kernelPolicy    kernelPackage = "policy"
-	kernelHints     kernelPackage = "hints"
-	kernelEmbed     kernelPackage = "embed"
-	kernelRefine    kernelPackage = "refine"
-	kernelPlacement kernelPackage = "placement"
-	kernelProse     kernelPackage = "prose"
-	kernelManifest  kernelPackage = "manifest"
-	kernelVerify    kernelPackage = "verify"
+	kernelPathfold         kernelPackage = "pathfold"
+	kernelPathfmt          kernelPackage = "pathfmt"
+	kernelJSONError        kernelPackage = "jsonerror"
+	kernelSymbolKey        kernelPackage = "symbolkey"
+	kernelOptions          kernelPackage = "options"
+	kernelPlan             kernelPackage = "plan"
+	kernelNaming           kernelPackage = "naming"
+	kernelTypemap          kernelPackage = "typemap"
+	kernelRuntimePolicy    kernelPackage = "runtimepolicy"
+	kernelHints            kernelPackage = "hints"
+	kernelVendorExtensions kernelPackage = "vendorextensions"
+	kernelRefine           kernelPackage = "refine"
+	kernelLayout           kernelPackage = "layout"
+	kernelDocRefs          kernelPackage = "docrefs"
+	kernelManifest         kernelPackage = "manifest"
+	kernelSurface          kernelPackage = "surface"
 )
 
 // Validate returns nil for a key meeting the one rule every target key meets,
@@ -85,9 +85,9 @@ func checkSegment(segment string) error {
 // first segment may not.
 func reserved(segment string) bool {
 	switch kernelPackage(segment) {
-	case kernelPathfold, kernelPathquote, kernelJSONError, kernelSymbol, kernelOptions, kernelPlan, kernelNaming,
-		kernelTypemap, kernelPolicy, kernelHints, kernelEmbed, kernelRefine, kernelPlacement, kernelProse,
-		kernelManifest, kernelVerify:
+	case kernelPathfold, kernelPathfmt, kernelJSONError, kernelSymbolKey, kernelOptions, kernelPlan, kernelNaming,
+		kernelTypemap, kernelRuntimePolicy, kernelHints, kernelVendorExtensions, kernelRefine, kernelLayout, kernelDocRefs,
+		kernelManifest, kernelSurface:
 		return true
 	default:
 		return false

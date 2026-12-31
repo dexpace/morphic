@@ -27,7 +27,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/barrier"
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/emitters"
@@ -39,6 +38,7 @@ import (
 	"github.com/dexpace/morphic/internal/decls"
 	"github.com/dexpace/morphic/internal/testspec"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/panicguard"
 )
 
 // refSpec is a spec reaching one document beside it.
@@ -949,7 +949,7 @@ func TestWithCache_APanicIsACacheFailure(t *testing.T) {
 			res, err := eng.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{})
 			require.NoError(t, err)
 			require.NotNil(t, res.Document)
-			var perr *barrier.PanicError
+			var perr *panicguard.PanicError
 			require.ErrorAs(t, res.CacheErr, &perr)
 		})
 	}

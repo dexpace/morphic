@@ -2,7 +2,7 @@
 
 Synthesis of seven reference-generator deep-dives (ogen, openapi-generator, oagen, TypeSpec,
 openapi-python-client, datamodel-code-generator, fastapi-code-generator) against Morphic's
-the [IR design](./ir/README.md), `architecture.md`, and `prior-art.md`. De-duplicated and
+[IR design](./ir/README.md), `architecture.md`, and `prior-art.md`. De-duplicated and
 ranked by leverage.
 
 **How to read the verdicts.** *CONFIRMS* = a shipped generator independently arrived at Morphic's
@@ -247,11 +247,11 @@ lacks (the strongest validation the oagen audit produced).
 
 ## A10. Sealed sums, recursion breaking, memoized emit — CONFIRMS Go conventions
 
-- **Sealed sum via `Kind()` + switch, generated exhaustiveness test.** oagen (`assertNever`), TypeSpec
+- **Sealed sum via `Kind()` + switch, hand-written exhaustiveness test.** oagen (`assertNever`), TypeSpec
   (`EmitEntity = Declaration|RawCode|NoEmit|CircularEmit`), and openapi-generator's ~120-boolean flag
   bag (the counterexample: no compiler check, every new kind touches every template) all confirm.
   ogen's *fat single `ir.Type` struct* with `// only for X` fields + `panic(unexpected kind)` is the
-  cautionary middle ground. **Ship Morphic's per-kind-struct + generated switch-completeness test in
+  cautionary middle ground. **Ship Morphic's per-kind-struct + hand-written switch-completeness test in
   milestone 1** — ogen's panics are exactly the runtime failure the test prevents. Also ship
   `walkTypeRef`/`mapTypeRef` generic-traversal helpers (oagen leans on them constantly).
 - **Recursion is an emitter problem, solved at emit.** Morphic's ID-referenced registry makes the IR
@@ -303,7 +303,7 @@ chosen). This is the single sharpest contrast with invariant #2.
 **Recommendation (unchanged, now overwhelmingly evidenced):** classify allOf per the OpenAPI
 compiler's rule [`allof-classification`](compilers/openapi.md#allof-classification) (sole-$ref/
 discriminator-participant → `Base`; other $refs → `Mixins`; inline → `Properties` with provenance),
-**never merge**; keep `FlattenedProperties()` computed, never stored (openapi-generator's
+**never merge**; keep `ir.FlattenedProperties(types, root)` computed, never stored (openapi-generator's
 `allVars`-beside-`vars` is the storage smell). TypeSpec independently validates the split with distinct
 `sourceModels[].usage: "is"|"spread"|"intersection"` provenance — **consider a `MixinKind`/provenance
 tag on each `Mixins` entry** so an emitter can tell structural-copy (`is`/spread) from compose-by-

@@ -46,7 +46,7 @@ non-streaming content, which never sends the value asking for the stream
 ([streams](../plan/streams.md)).
 
 A stream method gives its caller the declared headers of the response it reads, that of
-`Return.Headers` where its content is the primary response's and that `Others` entry's where it is
+`Return.Headers` where its content is the primary response's and that `OtherResponses` entry's where it is
 another's, read as a `Response`'s are ([return shapes](returns.md)) once the response's head has
 arrived and before its first frame, so a caller reads a rate limit or a session the stream belongs
 to before any element. Those headers are where an HTTP binding places an `Initial` response's

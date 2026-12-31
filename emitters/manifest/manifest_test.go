@@ -449,7 +449,7 @@ var oversized = oversizedHead + strings.Repeat("a", 1<<16) + oversizedTail
 
 // TestEncode_QuotesWhatItRefusesWithinBounds holds each message refusing an
 // oversized path or digest to a bounded length: paths are quoted by their
-// bounded tail through pathquote.Quote, and digests by their bounded prefix
+// bounded tail through pathfmt.Quote, and digests by their bounded prefix
 // (%.64q), so an oversized value cannot size the message.
 func TestEncode_QuotesWhatItRefusesWithinBounds(t *testing.T) {
 	t.Parallel()

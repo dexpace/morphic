@@ -9,14 +9,14 @@ import (
 
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irfacts"
-	"github.com/dexpace/morphic/scratchstate"
+	"github.com/dexpace/morphic/scratchmap"
 )
 
 // routeReads is what the route checks read every discriminator through, kept
 // for the run: the targets a union's routes reach, and the walk down the
 // hierarchy.
 type routeReads struct {
-	routed scratchstate.Map[ir.TypeID, bool]
+	routed scratchmap.Map[ir.TypeID, bool]
 	walk   hierarchyWalk
 }
 
@@ -242,7 +242,7 @@ func (walk *hierarchyWalk) markRoutedBelow() {
 // routedBy returns the set of the types a route of discriminator names: a
 // Mapping entry, a decode-only route or its Default.
 func (read *routeReads) routedBy(discriminator *ir.Discriminator) map[ir.TypeID]bool {
-	routed := read.routed.Emptied()
+	routed := read.routed.Reset()
 	for _, target := range discriminator.Mapping {
 		routed[target] = true
 	}

@@ -8,8 +8,8 @@ Kotlin carries a failure in an exception, the default of `errorStyle` and the on
 
 ```kotlin
 class ApiFailure(val statusCode: Int, rawHeaders: Headers, rawBody: ByteArray,
-                 val bodyError: DecodeException?, val fault: Fault, val kind: Kind?,
-                 val body: Any?, val headers: Any?) {
+                 val bodyError: DecodeException?, val fault: Fault,
+                 val errorClass: ErrorClass?, val body: Any?, val headers: Any?) {
     @Transient private val h = rawHeaders
     @Transient private val b = rawBody
     fun rawHeaders(): Headers = h    // functions, and no properties (below)
@@ -22,7 +22,7 @@ class RefusedException(val name: String) : SdkException("$name refused")  // wha
 open class ApiException(val failure: ApiFailure) : SdkException("status ${failure.statusCode}")
 open class ClientException(failure: ApiFailure) : ApiException(failure)
 open class ServerException(failure: ApiFailure) : ApiException(failure)
-class NotFoundException(failure: ApiFailure) : ClientException(failure)   // one per kind
+class NotFoundException(failure: ApiFailure) : ClientException(failure)   // one per error class
 
 fun <B : Any> ApiException.body(type: KClass<B>): B? = type.safeCast(failure.body)
 fun <H : Any> ApiException.headers(type: KClass<H>): H? = type.safeCast(failure.headers)
@@ -56,11 +56,11 @@ Kotlin Gradle plugin 2.4.0 the dump listed `body(ApiException, KClass)` and not 
 ([merging and surface extraction](overview.md#merging-and-surface-extraction)). Swift, which sees no
 `inline` function, reads `failure.body` and casts it.
 
-A kind nests under its fault because a status states its class, so `catch (e: NotFoundException)`
+An error class nests under its fault because a status class states one, so `catch (e: NotFoundException)`
 and `catch (e: ClientException)` both work; a body type could not nest, since one body can arrive
 under either fault. `Fault` is an enum, with `Unknown` for what Go leaves empty, so a `when`
 over it is exhaustive. An entry whose declared `Fault` contradicts its status takes that fault's
-class, and `fault` and `kind` still state each. `ApiFailure` is no `Throwable`, so a later style,
+exception, and `fault` and `errorClass` still state each. `ApiFailure` is no `Throwable`, so a later style,
 such as a `Result` return, or exceptions typed per body for a spec whose errors are named, is one
 more value of `errorStyle`: a template and a signature over the same value, with no plan or IR
 change.
@@ -124,5 +124,5 @@ caller who must serialize a failure serializes what it reads of it. T-65 holds t
 
 ## A failure's place
 
-A failure's class is its kind's where the kind nests under its `Fault`, else its fault's, else
-`ApiException`.
+A failure's exception is its error class's where that nests under its `Fault`, else its fault's,
+else `ApiException`.

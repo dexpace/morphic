@@ -30,7 +30,7 @@ What each [scope](../../refine/reserved-names.md) reserves in Go:
   a service's receiver, `Receiver`, `NewReceiver` and `ReceiverConfig`, whose fields `Verify` and
   `Unauthenticated` each scheme's field yields to ([operations the API
   sends](operations.md#operations-the-api-sends)). The runtime's names, `APIError`, `Body`,
-  `EnvelopedResponse`, `OtherResponse`, `RawBody`, `Response` and `Stream` among them, are its own
+  `EnvelopedResponse`, `OtherResponse`, `BinaryResponse`, `Response` and `Stream` among them, are its own
   unit's, which holds no spec name ([the runtime's
   unit](../../refine/output-units.md#the-runtimes-unit)), and code elsewhere writes them qualified,
   `runtime.APIError`, so they meet no spec name.

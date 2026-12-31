@@ -77,7 +77,7 @@ func Validate(project Project) error
   `out`, and a filesystem root beside any path beneath it. An output written absolute
   (`filepath.IsAbs`) is cleaned as given. An output written relative is read with `/` between its
   segments and cleaned, and each segment it then names, the `..` segments that lead it, however
-  many, and a `.` that is all of it aside, is one every file system writes (`pathfold.Portable`,
+  many, and a `.` that is all of it aside, is one every file system writes (`pathfold.ValidateSegment`,
   [emit rules](../emit/rules.md)), before resolving it against `directory`, so a project checked out
   on another system names the same roots: `./sdk/go`, `sdk/go/` and `a/../out` are `sdk/go`,
   `sdk/go` and `out`; `.`, `./` and `a/..` are the directory holding the file; `../sdk/go` is a root

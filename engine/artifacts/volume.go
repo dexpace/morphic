@@ -16,7 +16,7 @@ import (
 	"syscall"
 
 	"github.com/dexpace/morphic/engine/internal/atomicfile"
-	"github.com/dexpace/morphic/pathquote"
+	"github.com/dexpace/morphic/pathfmt"
 )
 
 // listingBatch is how many entries one read of a directory takes, so a
@@ -79,7 +79,7 @@ const newDirectoryPermissions fs.FileMode = 0o777
 
 // createRoot is the creator over the disk.
 func createRoot(root string) error {
-	return pathquote.WithoutPath(os.MkdirAll(root, newDirectoryPermissions))
+	return pathfmt.StripErrorPath(os.MkdirAll(root, newDirectoryPermissions))
 }
 
 // errDanglingSymlink reports a root that is, or lies under, a symlink whose
@@ -101,11 +101,11 @@ func openRoot(root string) (rootFS, error) {
 	fsys, err := os.OpenRoot(root)
 	if errors.Is(err, fs.ErrNotExist) {
 		if symlink, dangles := danglingSymlink(root); dangles {
-			return nil, fmt.Errorf("%s: %w", pathquote.Quote(symlink), errDanglingSymlink)
+			return nil, fmt.Errorf("%s: %w", pathfmt.Quote(symlink), errDanglingSymlink)
 		}
 	}
 	if err != nil {
-		return nil, pathquote.WithoutPath(err)
+		return nil, pathfmt.StripErrorPath(err)
 	}
 	return osRoot{root: fsys}, nil
 }
@@ -143,7 +143,7 @@ func (r osRoot) Lstat(name string) (fs.FileInfo, error) {
 // looks it up segment by segment. An operation's EINVAL can say something
 // else, as a sync's does, so no other error is passed here.
 func lookupError(err error) error {
-	err = pathquote.WithoutPath(err)
+	err = pathfmt.StripErrorPath(err)
 	if errors.Is(err, syscall.ENAMETOOLONG) || errors.Is(err, syscall.EINVAL) {
 		return fmt.Errorf("%w: %w", err, fs.ErrNotExist)
 	}
@@ -153,9 +153,9 @@ func lookupError(err error) error {
 func (r osRoot) ReadDir(ctx context.Context, name string, limit int) (entries []fs.DirEntry, err error) {
 	directory, err := r.root.Open(name)
 	if err != nil {
-		return nil, pathquote.WithoutPath(err)
+		return nil, pathfmt.StripErrorPath(err)
 	}
-	defer func() { err = errors.Join(err, pathquote.WithoutPath(directory.Close())) }()
+	defer func() { err = errors.Join(err, pathfmt.StripErrorPath(directory.Close())) }()
 	for {
 		if err = ctx.Err(); err != nil {
 			return nil, err
@@ -169,7 +169,7 @@ func (r osRoot) ReadDir(ctx context.Context, name string, limit int) (entries []
 			break
 		}
 		if readErr != nil {
-			return nil, pathquote.WithoutPath(readErr)
+			return nil, pathfmt.StripErrorPath(readErr)
 		}
 	}
 	slices.SortFunc(entries, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
@@ -185,7 +185,7 @@ func (r osRoot) ReadDir(ctx context.Context, name string, limit int) (entries []
 func (r osRoot) Open(name string) (io.ReadCloser, error) {
 	file, err := r.root.Open(name)
 	if err != nil {
-		return nil, pathquote.WithoutPath(err)
+		return nil, pathfmt.StripErrorPath(err)
 	}
 	info, err := file.Stat()
 	// A Stat of a file just opened fails only where the disk does, which no
@@ -194,7 +194,7 @@ func (r osRoot) Open(name string) (io.ReadCloser, error) {
 		err = errors.New("it is no regular file by the time it is read")
 	}
 	if err != nil {
-		return nil, errors.Join(pathquote.WithoutPath(err), pathquote.WithoutPath(file.Close()))
+		return nil, errors.Join(pathfmt.StripErrorPath(err), pathfmt.StripErrorPath(file.Close()))
 	}
 	return pathlessFile{file: file}, nil
 }
@@ -207,19 +207,19 @@ type pathlessFile struct {
 
 func (f pathlessFile) Read(p []byte) (int, error) {
 	read, err := f.file.Read(p)
-	return read, pathquote.WithoutPath(err)
+	return read, pathfmt.StripErrorPath(err)
 }
 
 func (f pathlessFile) Close() error {
-	return pathquote.WithoutPath(f.file.Close())
+	return pathfmt.StripErrorPath(f.file.Close())
 }
 
 func (osRoot) SameFile(one, other fs.FileInfo) bool { return os.SameFile(one, other) }
 
-func (r osRoot) Remove(name string) error { return pathquote.WithoutPath(r.root.Remove(name)) }
+func (r osRoot) Remove(name string) error { return pathfmt.StripErrorPath(r.root.Remove(name)) }
 
 func (r osRoot) Mkdir(name string) error {
-	return pathquote.WithoutPath(r.root.Mkdir(name, newDirectoryPermissions))
+	return pathfmt.StripErrorPath(r.root.Mkdir(name, newDirectoryPermissions))
 }
 
 func (r osRoot) Replace(ctx context.Context, name, temporary string, content []byte) error {
@@ -244,12 +244,12 @@ type openDirectory interface {
 func syncDirectory[Directory openDirectory](open func(name string) (Directory, error), name string) error {
 	directory, err := open(name)
 	if err != nil {
-		return pathquote.WithoutPath(err)
+		return pathfmt.StripErrorPath(err)
 	}
 	if err = directory.Sync(); errors.Is(err, syscall.EINVAL) || errors.Is(err, syscall.ENOTSUP) {
 		err = nil
 	}
-	return errors.Join(pathquote.WithoutPath(err), pathquote.WithoutPath(directory.Close()))
+	return errors.Join(pathfmt.StripErrorPath(err), pathfmt.StripErrorPath(directory.Close()))
 }
 
-func (r osRoot) Close() error { return pathquote.WithoutPath(r.root.Close()) }
+func (r osRoot) Close() error { return pathfmt.StripErrorPath(r.root.Close()) }

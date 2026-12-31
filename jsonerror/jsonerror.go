@@ -15,7 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/dexpace/morphic/pathquote"
+	"github.com/dexpace/morphic/pathfmt"
 )
 
 const (
@@ -28,35 +28,35 @@ const (
 	maxNested = 8
 )
 
-// describedError is a json error under the message Describe gives it.
-type describedError struct {
+// formattedError is a json error under the message Format gives it.
+type formattedError struct {
 	message string
 	err     error
 }
 
 // Error returns the message.
-func (e *describedError) Error() string { return e.message }
+func (e *formattedError) Error() string { return e.message }
 
 // Unwrap returns the error json returned.
-func (e *describedError) Unwrap() error { return e.err }
+func (e *formattedError) Unwrap() error { return e.err }
 
-// Describe returns err, an error a call into encoding/json/v2 or jsontext
+// Format returns err, an error a call into encoding/json/v2 or jsontext
 // returned, under a message for whoever wrote the JSON: the place, by its JSON
 // pointer, then what is wrong there and what was wanted, in JSON's words. The
 // message is bounded, reads alike in every process and names no Go type, save
 // where a type's own decoder does or json refuses the type itself as ill-formed.
 // errors.Is and errors.As read err through it. An error json did not return
 // itself, one wrapping json's among them, and nil are returned as they are.
-func Describe(err error) error {
+func Format(err error) error {
 	pointer, fault, ok := read(err, 0)
 	if !ok {
 		return err
 	}
 	place := "top-level value"
 	if pointer != "" {
-		place = pathquote.Quote(string(pointer))
+		place = pathfmt.Quote(string(pointer))
 	}
-	return &describedError{message: place + ": " + fault, err: err}
+	return &formattedError{message: place + ": " + fault, err: err}
 }
 
 // read returns the place of a json error and what is wrong there, and false for
@@ -100,7 +100,7 @@ func semanticFault(err *json.SemanticError, depth int) string {
 	case errors.Is(err.Err, json.ErrUnknownName):
 		return "unknown member"
 	case number && errors.Is(err.Err, strconv.ErrSyntax):
-		return misspelling(err)
+		return formatNumberSyntaxError(err)
 	case number && errors.Is(err.Err, strconv.ErrRange):
 		return bounded(string(err.JSONValue), maxValueRunes) + " is out of range"
 	default:
@@ -108,10 +108,11 @@ func semanticFault(err *json.SemanticError, depth int) string {
 	}
 }
 
-// misspelling says how the number json could not parse is to be written: in a
-// string where it read one, as a map's key is and a member tagged string, and
-// an integer in its digits alone, since json admits neither 1.0 nor 1e0.
-func misspelling(err *json.SemanticError) string {
+// formatNumberSyntaxError says how the number json could not parse is to be
+// written: in a string where it read one, as a map's key is and a member tagged
+// string, and an integer in its digits alone, since json admits neither 1.0 nor
+// 1e0.
+func formatNumberSyntaxError(err *json.SemanticError) string {
 	want := wanted(err.GoType)
 	if err.JSONValue.Kind() == '"' {
 		want = "a string holding " + want
@@ -142,7 +143,7 @@ func jsonErrorIn(cause error) error {
 func nestedCause(outer *json.SemanticError, inner error, depth int) string {
 	pointer, fault, _ := read(inner, depth)
 	if pointer != "" && pointer != outer.JSONPointer {
-		fault = pathquote.Quote(string(pointer)) + ": " + fault
+		fault = pathfmt.Quote(string(pointer)) + ": " + fault
 	}
 	return strings.ReplaceAll(outer.Err.Error(), inner.Error(), fault)
 }

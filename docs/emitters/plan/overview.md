@@ -27,14 +27,14 @@ type Plan struct {
                                         // else one synthesized, an operation's assembled; read
                                         // by the docs, the samples, SDK tests and the mock
                                         // (../docs-and-mock.md#one-set-of-examples)
-    Policy    Policy                    // the policy Build ran under, whose Examples Shown reads
+    Policy    Policy                    // the policy Build ran under, whose Examples ProjectExample reads
     Version   string                    // hashes the document and policy it was built from (below)
 }
 
 type Example struct {
     Example  ir.Example                 // the example, as the IR spells one
     Inferred ir.Inferred                // the steps that made it under Policy.Examples:
-                                        // synthesized, assembled or filled by Shown; "" =
+                                        // synthesized, assembled or filled by ProjectExample; "" =
                                         // declared as it is
 }
 
@@ -53,13 +53,13 @@ const MaxComposedSize = 100_000
 func ContentExamples(p *Plan, doc *ir.Document, c ir.Content) []Example
 func VariantExamples(p *Plan, doc *ir.Document, v ir.Variant) []Example
 
-// Shown is ex, a value of t, as the shape in shows it, nil being unprojected: the members in does
-// not hold dropped, a key a catch-all admits kept, and each member in requires that ex lacks taken
-// from that member's set, which marks the result Inferred. A union value several variants admit
+// ProjectExample returns ex, a value of t, as the shape in shows it, nil being unprojected: the
+// members in does not hold dropped, a key a catch-all admits kept, and each member in requires that ex
+// lacks taken from that member's set, which marks the result Inferred. A union value several variants admit
 // keeps each member one of them holds, Build having refused it for a Strict union. It is false for
 // a Strict union several variants admit in shape in and where a required member's set is empty,
 // so the caller takes the next.
-func Shown(p *Plan, doc *ir.Document, ex Example, t ir.TypeRef, in *ModelShape) (Example, bool)
+func ProjectExample(p *Plan, doc *ir.Document, ex Example, t ir.TypeRef, in *ProjectedShape) (Example, bool)
 ```
 
 Every key naming a node is an IR stable ID — never `"METHOD /path"`, never a rendered name (INV3;

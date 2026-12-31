@@ -34,7 +34,7 @@ func DecodePending(raw []byte) (Pending, error) {
 	}
 	var decoded Pending
 	if err := json.Unmarshal(raw, &decoded, json.RejectUnknownMembers(true)); err != nil {
-		return Pending{}, fmt.Errorf("decode pending manifest: %w", jsonerror.Describe(err))
+		return Pending{}, fmt.Errorf("decode pending manifest: %w", jsonerror.Format(err))
 	}
 	if err := checkPending(decoded); err != nil {
 		return Pending{}, fmt.Errorf("decode pending manifest: %w", err)

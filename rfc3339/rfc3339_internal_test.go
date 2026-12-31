@@ -10,8 +10,8 @@ import (
 )
 
 // TestIsOffset_ReadsTheGrammar pins the offset grammar on its own terms. A
-// text reaches it only through Parses, whose time.Parse also refuses a
-// non-digit offset, so no test of Parses fails when isOffset reads a byte that
+// text reaches it only through Valid, whose time.Parse also refuses a
+// non-digit offset, so no test of Valid fails when isOffset reads a byte that
 // is no digit as a number.
 func TestIsOffset_ReadsTheGrammar(t *testing.T) {
 	t.Parallel()

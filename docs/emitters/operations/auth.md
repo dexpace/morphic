@@ -71,7 +71,7 @@ scheme's injector both write it. What a parameter in a slot lowers to follows fr
 there:
 
 - **A scheme one of the operation's options names owns it** (`OpPlan.Auth`). The slot is the auth
-  step's alone: `BuildRequestShaping` gives the parameter no input, whatever its `Required`, its
+  step's alone: `BuildRequests` gives the parameter no input, whatever its `Required`, its
   default or its type say, and the request builder writes nothing there. The credential is the
   client's to configure once, and a required field would ask every call for it. An option left
   unconfigured sends nothing in the slot, and the request is refused where no option remains

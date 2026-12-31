@@ -318,7 +318,7 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
    which builds the bindings from it before any statement is read, and the operation walk. Wherever
    the model is read, it can read an absent field and an empty one alike, so check what it returns
    before you branch on it. A call of the library that panics on input it accepts runs behind
-   `diag.Catch`, whose text the diagnostic quotes, as `load`'s barriers do: no package but `barrier`
+   `diag.Catch`, whose text the diagnostic quotes, as `load`'s guards do: no package but `panicguard`
    may call `recover` outside its tests. The root guidance's caps apply: no function over 70 lines
    or a cognitive complexity of 20, no type under `compilers/` over 20 methods, no doc comment over
    100 words, and no lint suppression in the source. A call into a package the caller does not
@@ -536,7 +536,7 @@ A compiler lowers one source format into an IR document ([`architecture.md`](doc
 2. **Rule its imports.** Add `compilers/<format>` to the `rules` map in
    `internal/archtest/arch_test.go`, allowing what it imports and nothing more: `ir`, `compilers`
    and `compilers/compile` by exact path, its own internal tree once it has one, and its format
-   libraries, with `barrier` for a package that runs one of them behind `barrier.Catch`, the one
+   libraries, with `panicguard` for a package that runs one of them behind `panicguard.Catch`, the one
    way to recover a panic outside a test. Give each package under its `internal/` an entry of its
    own. Run `gofmt -w` on the file afterwards: a longer key realigns its neighbours. A package of
    the OpenAPI compiler also needs a row in `layers` (`internal/archtest/layers_test.go`), in the

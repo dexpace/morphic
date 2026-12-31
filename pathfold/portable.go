@@ -12,11 +12,11 @@ import (
 	"unicode/utf8"
 )
 
-// ErrNotPortable is wrapped by every error [Portable] returns when a path
-// segment violates a cross-filesystem portability rule.
+// ErrNotPortable is wrapped by every error [ValidateSegment] returns when a
+// path segment violates a cross-filesystem portability rule.
 var ErrNotPortable = errors.New("path segment is not portable")
 
-// MaxSegmentBytes is the most bytes [Portable] admits in a segment, the
+// MaxSegmentBytes is the most bytes [ValidateSegment] admits in a segment, the
 // least any file system takes (docs/emitters/emit/rules.md).
 const MaxSegmentBytes = 255
 
@@ -25,17 +25,17 @@ const (
 	windowsForbiddenCharacters = "<>:\"/\\|?*"
 )
 
-// Portable reports whether segment can be written on every target file system,
-// returning nil if so or an error wrapping [ErrNotPortable] naming a rule it
-// breaks (docs/emitters/emit/rules.md). The error quotes no segment, which its
-// caller names, so no segment's length sizes it.
+// ValidateSegment reports whether segment can be written on every target file
+// system, returning nil if so or an error wrapping [ErrNotPortable] naming a
+// rule it breaks (docs/emitters/emit/rules.md). The error quotes no segment,
+// which its caller names, so no segment's length sizes it.
 //
 // Refused segments are empty, invalid UTF-8, longer than 255 bytes, hold a
 // control character below U+0020, a Windows-forbidden character, a code point
 // the build's Unicode tables leave unassigned or more than 30 combining marks
 // in a row, end in a dot or a space, or name a Windows device before the first
 // dot.
-func Portable(segment string) error {
+func ValidateSegment(segment string) error {
 	if segment == "" {
 		return fmt.Errorf("is empty: %w", ErrNotPortable)
 	}

@@ -20,7 +20,7 @@ import (
 
 	"github.com/dexpace/morphic/emitters/options"
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/pathquote"
+	"github.com/dexpace/morphic/pathfmt"
 )
 
 // orderRepeats is how often a test repeats what a map's order could change: a
@@ -312,7 +312,7 @@ func TestDecode_RefusesAReportItCannotEncode(t *testing.T) {
 }
 
 // TestDecode_QuotesAPointerAsPathquoteDoes holds the pointer a finding
-// names to what pathquote.Quote makes of the whole of it, across the bound,
+// names to what pathfmt.Quote makes of the whole of it, across the bound,
 // with an escape, a multi-byte character or an empty segment at the cut, deep
 // down and beneath a long name.
 func TestDecode_QuotesAPointerAsPathquoteDoes(t *testing.T) {
@@ -355,7 +355,7 @@ func TestDecode_QuotesAPointerAsPathquoteDoes(t *testing.T) {
 			t.Parallel()
 			report := reportOf(t, ordered{}, tc.second)
 			require.Len(t, report, 1)
-			wantQuoted := pathquote.Quote(tc.fullPointer)
+			wantQuoted := pathfmt.Quote(tc.fullPointer)
 			assert.True(t, strings.HasPrefix(report[0].Message, wantQuoted+":"),
 				"got %q, want prefix %q", report[0].Message, wantQuoted+":")
 		})

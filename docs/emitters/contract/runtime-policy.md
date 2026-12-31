@@ -1,6 +1,6 @@
 # Runtime/SDK policy — a separate input
 
-`emitters/policy` (INV10; architecture.md §2.4). The behavioral configuration of generated
+`emitters/runtimepolicy` (INV10; architecture.md §2.4). The behavioral configuration of generated
 SDKs is an emitter input alongside the IR, **never a field on `ir.Document`** — the divergence from
 oagen, which attaches `SdkBehavior` to its spec root. Keeping the trees separate lets one IR drive
 SDKs, docs, and mock servers without dragging SDK opinions along.
@@ -11,40 +11,40 @@ From oagen's production `SdkBehavior`, the best real-world enumeration (architec
 widened by the behaviors every SDK has to choose and a caller has to be able to set:
 
 ```go
-package policy
+package runtimepolicy
 
 type Policy struct {
-    Retry       Retry        // when and how a request is sent again
-    Redirects   Redirects    // how a redirect is followed
-    Timeout     Timeout      // how long one attempt may take, and a body's next bytes
-    Errors      ErrorTax     // a status's kind and fault, and the bound on a buffered body
-                             // (../operations/errors.md, ../operations/returns.md)
-    Telemetry   Telemetry    // the headers naming a request and its client
-    Logging     Logging      // the lifecycle events a client's hook is handed
-    UserAgent   UserAgent    // the User-Agent header
-    Idempotency Idempotency  // the idempotency key the runtime generates
-    Pagination  Pacing       // the wait between an auto-pager's pages, and how many a walk fetches
-    Polling     Polling      // the wait between a poller's polls, and how many a wait makes
-    Guards      RequestGuard // option names refused as parameters
-    Nesting     Nesting      // how deep a JSON value may nest, and how many values it may hold
+    Retry        Retry         // when and how a request is sent again
+    Redirects    Redirects     // how a redirect is followed
+    Timeout      Timeout       // how long one attempt may take, and a body's next bytes
+    Errors       ErrorTaxonomy // a status's error class and fault, and the bound on a buffered body
+                               // (../operations/errors.md, ../operations/returns.md)
+    Telemetry    Telemetry     // the headers naming a request and its client
+    Logging      Logging       // the lifecycle events a client's hook is handed
+    UserAgent    UserAgent     // the User-Agent header
+    Idempotency  Idempotency   // the idempotency key the runtime generates
+    Pagination   Pagination    // the wait between an auto-pager's pages, and how many a walk fetches
+    Polling      Polling       // the wait between a poller's polls, and how many a wait makes
+    RequestGuard RequestGuard  // option names refused as parameters
+    Nesting      Nesting       // how deep a JSON value may nest, and how many values it may hold
 }
 
 type Retry struct {
-    Statuses      []int      // statuses saying the server did not act on the request, retried
-                             // where the IR states nothing; default 408, 429, 503
-    Uncertain     []int      // statuses leaving unknown whether it acted, retried as WhenUncertain
-                             // says where the IR states nothing; default 500, 502, 504
-    Throttling    []int      // statuses read as throttling where the IR states nothing;
-                             // default 429
-    MaxAttempts   int        // default 3, the first attempt included; 1 to 100
-    Backoff       Backoff    // the wait before each attempt after the first;
-                             // default {500ms, 2, 8s, 0.25}
-    Throttled     Backoff    // the wait after a failure marked throttling
-                             // (../operations/errors.md); default {1s, 2, 60s, 0.25}
-    WhenUncertain RetryScope // which operations send again a request that got no response or an
-                             // Uncertain status (below)
-    RetryAfter    bool       // default true: wait what a Retry-After header asks, up to the Max
-                             // of the backoff that applies
+    Statuses         []int      // statuses saying the server did not act on the request, retried
+                                // where the IR states nothing; default 408, 429, 503
+    Uncertain        []int      // statuses leaving unknown whether it acted, retried as RetryOnUncertain
+                                // says where the IR states nothing; default 500, 502, 504
+    Throttling       []int      // statuses read as throttling where the IR states nothing;
+                                // default 429
+    MaxAttempts      int        // default 3, the first attempt included; 1 to 100
+    Backoff          Backoff    // the wait before each attempt after the first;
+                                // default {500ms, 2, 8s, 0.25}
+    Throttled        Backoff    // the wait after a failure marked throttling
+                                // (../operations/errors.md); default {1s, 2, 60s, 0.25}
+    RetryOnUncertain RetryScope // which operations send again a request that got no response or an
+                                // Uncertain status (below)
+    RetryAfter       bool       // default true: wait what a Retry-After header asks, up to the Max
+                                // of the backoff that applies
 }
 
 type Backoff struct {        // written whole: a layer names all four members or none
@@ -63,35 +63,35 @@ type Redirects struct {
 }
 
 type Timeout struct {
-    Request Duration         // one attempt, the redirects it follows included, from its first
+    Request       Duration   // one attempt, the redirects it follows included, from its first
                              // send to the end of the last response's headers and of a body the
                              // runtime buffers; default 60s; 1ms to 60m
-    Idle    Duration         // the wait for the next bytes of a body the runtime does not buffer,
+    Idle          Duration   // the wait for the next bytes of a body the runtime does not buffer,
                              // read or written (below); default 5m; 1ms to 60m
-    Env     string           // an environment variable whose value, a Duration in Request's
+    RequestEnvVar string     // an environment variable whose value, a Duration in Request's
                              // range, replaces Request when the client is built; "" (default)
                              // names none
 }
 
-type ErrorTax struct {
-    Kinds   map[int]ErrorKind // a status's row, 300 to 599; a layer adds a row or replaces one,
-                              // and removes none; default
-                              // ../operations/errors.md#the-kinds-are-the-taxonomys
-    MaxBody int64             // the bytes the runtime buffers of a failure's body, or of another
-                              // response's (../operations/returns.md); default 1048576;
-                              // 1 to 67108864
+type ErrorTaxonomy struct {
+    Classes map[int]ErrorClass // a status's row, 300 to 599; a layer adds a row or replaces one,
+                               // and removes none; default
+                               // ../operations/errors.md#error-classes
+    MaxBody int64              // the bytes the runtime buffers of a failure's body, or of another
+                               // response's (../operations/returns.md); default 1048576;
+                               // 1 to 67108864
 }
 
-type ErrorKind struct {      // written whole
-    Kind  string             // an upper-case ASCII letter, then ASCII letters and digits, 64
+type ErrorClass struct {     // written whole
+    Name  string             // an upper-case ASCII letter, then ASCII letters and digits, 64
                              // bytes at most; never a fault's name (below)
-    Fault string             // "client" | "server" | "" (default), which takes the status's class
+    Fault string             // "client" | "server" | "" (default), which takes the status class's
 }
 
 type Telemetry struct {
-    RequestID string         // the response header naming a request, which an event carries
+    RequestIDHeader string   // the response header naming a request, which an event carries
                              // (below); default "X-Request-Id"; "" reads none
-    Client    string         // a request header carrying what User-Agent does, for a platform
+    ClientHeader    string   // a request header carrying what User-Agent does, for a platform
                              // that fixes User-Agent; "" (default) sends none
 }
 
@@ -103,12 +103,12 @@ type Logging struct {
 type EventKind string        // "attempt" | "response" | "wait" | "redirect" | "end"
 
 type UserAgent struct {
-    Template string          // the header's value; default "{sdk} ({target})", the root unit's
+    Template     string      // the header's value; default "{sdk} ({target})", the root unit's
                              // name and the target's key; "" writes none; 256 bytes at most
-    AppInfo  bool            // default true: the client takes its caller's application name
+    AppInfo      bool        // default true: the client takes its caller's application name
                              // and version, sent as one more product; false declares no
                              // setting for them
-    AgentEnv []string        // environment variables whose being set adds the product
+    AgentEnvVars []string    // environment variables whose being set adds the product
                              // agent/<name>, and never a value; default none; 16 at most
 }
 
@@ -120,7 +120,7 @@ type Idempotency struct {
 
 type IdempotencyScope string // "never" | "declared" (default) | "unsafe"
 
-type Pacing struct {
+type Pagination struct {
     AutoPageDelay Duration   // the wait before each page after the first; default 0ms;
                              // 0ms to 60m
     MaxPages      int        // the pages one walk fetches before it fails (below); default
@@ -134,8 +134,8 @@ type Polling struct {
 }
 
 type RequestGuard struct {
-    Keys []string            // names a parameter map may not hold, each a client option's and
-                             // 1 to 64 bytes of visible ASCII; default none; 64 at most
+    ForbiddenOptionKeys []string // names a parameter map may not hold, each a client option's and
+                                 // 1 to 64 bytes of visible ASCII; default none; 64 at most
 }
 
 type Nesting struct {
@@ -151,7 +151,7 @@ type Duration int64          // milliseconds; in JSON digits and a unit, "ms", "
 type Ratio int               // thousandths; in JSON a number of at most three fraction digits
 
 func Defaults(version int) Policy // the defaults of a configuration version (below)
-func Merge(base Policy, over DeepPartial) Policy // a leaf written replaces the base's (below)
+func Merge(base Policy, over Override) Policy // a leaf written replaces the base's (below)
 ```
 
 - **A request whose outcome is unknown** may have reached the server and acted: one that got no
@@ -165,7 +165,7 @@ func Merge(base Policy, over DeepPartial) Policy // a leaf written replaces the 
   again, whatever came back: its failure is returned. The lists name HTTP statuses; a protocol with
   statuses of its own takes lists of its own, each status placed by whether it says the server did
   not act, as `Policy.Errors` gives such a protocol rows of its own
-  ([failures](../operations/errors.md#the-kinds-are-the-taxonomys)). An entry below 300, which no
+  ([failures](../operations/errors.md#error-classes)). An entry below 300, which no
   failure has, or past 599, which no status has (RFC 9110 §15), is invalid, and so is one the other
   list names for the same layer and scope, which would say at once that the server did not act and
   that whether it acted is unknown. Where the two lists resolve from different layers, or from an
@@ -269,7 +269,7 @@ methods hold no policy and a template holds no branch ([structure and
 boilerplate](../emit/templates.md)), so what differs by operation is a table in the runtime binding,
 a row per operation, which `BuildOperationSettings` fills ([steps](../refine/steps.md)): the
 operation's resolved settings, whether it retries an uncertain outcome, decided there from
-`WhenUncertain` and `OpPlan.Effects`, and the statuses it declares, none of which is followed as a
+`RetryOnUncertain` and `OpPlan.Effects`, and the statuses it declares, none of which is followed as a
 redirect. A template renders the rows, each beside the methods that read it, so the runtime's own
 unit names no operation ([output units](../refine/output-units.md#the-runtimes-unit)), and a method
 names only its own.
@@ -277,17 +277,17 @@ names only its own.
 ## What a layer writes
 
 A layer's override is `Policy`'s JSON form with any member left out, each member named in lower
-camel case and a `Kinds` row by its status, written as its three digits and no other way
-(`errors.kinds.404`, never `0404` or `+404`, which name no member the record declares):
+camel case and a `Classes` row by its status, written as its three digits and no other way
+(`errors.classes.404`, never `0404` or `+404`, which name no member the record declares):
 
 ```go
-type DeepPartial struct {
+type Override struct {
     Set    []string          // the leaves written, as paths ("retry.maxAttempts"), sorted
     Values Policy            // their values; a leaf Set does not name holds nothing
 }
 ```
 
-A **leaf** is a member holding a scalar or a list, a `Backoff`, or one row of `Kinds`. A layer
+A **leaf** is a member holding a scalar or a list, a `Backoff`, or one row of `Classes`. A layer
 writes a leaf whole and `Merge` replaces it whole, so no value is assembled from two layers: a
 `Backoff` whose `Initial` one layer wrote and whose `Max` another did could put the first wait past
 the longest, with neither layer wrong. `Set` is what tells a leaf written at its zero from one left
@@ -305,25 +305,25 @@ Each leaf's comment above gives its type, its default and its range, and a value
   bound chosen and not measured;
 - a header's name, compared without case, that names a field RFC 9110 registers (§18.4),
   `Transfer-Encoding`, `Cookie` or `Set-Cookie`, `Keep-Alive` or `Proxy-Connection`, or one the
-  other of `Idempotency.Header` and `Telemetry.Client` names: the runtime would write the key or the
-  agent over a field it or a scheme writes, `RequestID` would copy a `Set-Cookie` into every event,
+  other of `Idempotency.Header` and `Telemetry.ClientHeader` names: the runtime would write the key or the
+  agent over a field it or a scheme writes, `RequestIDHeader` would copy a `Set-Cookie` into every event,
   and HTTP/2 forbids the last two beside the registered `Connection` (RFC 9113 §8.2.2), so that Go
   1.27.3's transport sent a key in either over HTTP/1.1 and none over HTTP/2, with no error;
 - a list holding an entry twice, or more entries than its comment allows, and a status below 300 or
   past 599;
-- a `Backoff` or a `Kinds` row naming a member it does not have or leaving out one it must name,
+- a `Backoff` or a `Classes` row naming a member it does not have or leaving out one it must name,
   `fault` alone being optional, and a `Backoff` whose `Initial` is past its `Max`;
 - a member the record does not declare, and a member named twice in one object.
 
 **A header the document writes** shows in no layer's text, so `Resolve`, which reads the document,
 finds it. An operation writes a header itself as a header parameter it declares, or as the slot of
 an `apiKey` scheme its `Auth` names
-([slots](../operations/auth.md#a-parameter-in-a-credentials-slot)). Where `Telemetry.Client` names
+([slots](../operations/auth.md#a-parameter-in-a-credentials-slot)). Where `Telemetry.ClientHeader` names
 such a header, or `Idempotency.Header` does and `Generate` puts a key in it on that operation, the
-names compared without case, the operation resolves with `Client` empty or with `Generate`
+names compared without case, the operation resolves with `ClientHeader` empty or with `Generate`
 `declared`, the one place an operation resolves a member of the client's apart: the runtime writes
 no agent or key there, and the value sent is the caller's or the scheme's alone. `Resolve` reports
-each as a warning `emitters/policy/header-taken` naming the member, the operation and the parameter
+each as a warning `emitters/runtimepolicy/header-taken` naming the member, the operation and the parameter
 or scheme. The defaults met it under `unsafe`: 6 of the golden spec's 3,794 operations declare a
 header parameter `Idempotency-Key`, 5 of them a `POST`, and none states a token (spec @bc6fad24,
 morphic @fa253fe19). The OpenAPI compiler's idempotency policy reads such a parameter as its
@@ -345,42 +345,43 @@ thousandths, so a backoff's schedule is integer arithmetic and the same on every
 is the one before it times `Multiplier`, rounded down to a millisecond and capped at `Max`.
 
 **A zero is a value only where the comment says so.** `Redirects.Max` 0 follows none,
-`AutoPageDelay` `"0ms"` waits none, `Jitter` 0 draws none, and an empty list or an empty `Env`,
-`RequestID`, `Client` or `Template` names none. Everywhere else zero is out of range: a
+`AutoPageDelay` `"0ms"` waits none, `Jitter` 0 draws none, and an empty list or an empty `RequestEnvVar`,
+`RequestIDHeader`, `ClientHeader` or `Template` names none. Everywhere else zero is out of range: a
 `MaxAttempts` of 0 sends nothing, a `Timeout.Request` or a `Backoff.Initial` of `"0ms"` bounds
 nothing, and a `MaxBody` of 0 reads no failure's body. No member spells "no limit".
 
 **The client's members and an operation's.** An operation's entry ([layers](#layers-and-operations))
 may write `Retry`, `Redirects`, `Timeout.Request`, `Timeout.Idle`, `Errors.MaxBody`, `Idempotency`,
 `Pagination`, `Nesting` ([below](#how-deep-a-value-nests)) and, where it starts a long-running
-operation, `Polling`. `Errors.Kinds`, `Telemetry`, `Logging`, `UserAgent`, `Timeout.Env` and
-`Guards` are what a client declares or sends alike on every call, the kinds being declarations of
+operation, `Polling`. `Errors.Classes`, `Telemetry`, `Logging`, `UserAgent`, `Timeout.RequestEnvVar` and
+`RequestGuard` are what a client declares or sends alike on every call, the error classes being declarations of
 the runtime's unit, which names no operation ([output
 units](../refine/output-units.md#the-runtimes-unit)), so an operation's entry writing one is
 invalid, as is one writing `Polling` for an operation that starts none, which no poller reads.
 
-**A kind is one name whatever its letter case.** The runtime declares a name per kind, a class in
-Kotlin, whose file a file system that ignores letter case keeps one of ([Kotlin
+**An error class is one name whatever its letter case.** The runtime declares a name per error class,
+an exception class in Kotlin, whose file a file system that ignores letter case keeps one of ([Kotlin
 naming](../targets/kotlin/naming.md#reserved-names)), so `NotFound` and `Notfound` cannot both be
-kinds. Kinds are therefore compared with letter case folded, as header names are. A row whose kind
-the defaults or a layer below spell another way names that kind and takes their spelling, reported
-as an info `emitters/policy/kind-respelled` naming both, so no layer changes a kind's letter case
-alone. Two rows of one layer spelling a kind two ways that nothing below spells are both invalid,
-since which was meant is no fact the layer states. The resolved table then holds one spelling of
-each kind, whatever order a layer's rows are read in. Refusing the later spelling instead was
-weighed: the status it leaves falls back to the row below, whose kind can differ in letter case from
-one the same layer validly wrote, so the table would need resolving again. `Client` and `Server`, in
-any letter case, name the two faults on every target and are no kind's name. A kind whose
+error classes. Their names are therefore compared with letter case folded, as header names are. A
+row whose name the defaults or a layer below spell another way names that error class and takes
+their spelling, reported as an info `emitters/runtimepolicy/class-respelled` naming both, so no
+layer changes a name's letter case alone. Two rows of one layer spelling a name two ways that
+nothing below spells are both invalid, since which was meant is no fact the layer states. The
+resolved table then holds one spelling of each name, whatever order a layer's rows are read in.
+Refusing the later spelling instead was weighed: the status it leaves falls back to the row below,
+whose name can differ in letter case from one the same layer validly wrote, so the table would need
+resolving again. `Client` and `Server`, in any letter case, name the two faults on every target and
+are no error class's name. An error class whose
 declaration would take a name a target's runtime already declares, as `Api` would take Kotlin's
 `ApiException`, is that target's to report ([a setting that cannot
 apply](#a-setting-that-cannot-apply)).
 
 **What each member does** where no other document says:
 
-- `Timeout.Env` and `UserAgent.AgentEnv` name variables the client reads once, when it is built.
-  `Env`'s value replaces the document's `Request` and no operation's own. A value that is no
+- `Timeout.RequestEnvVar` and `UserAgent.AgentEnvVars` name variables the client reads once, when it is built.
+  `RequestEnvVar`'s value replaces the document's `Request` and no operation's own. A value that is no
   duration in range refuses the client, naming the variable, rather than run with a timeout nobody
-  chose. Of an `AgentEnv` variable only whether it is set is read: its value is never sent, since an
+  chose. Of an `AgentEnvVars` variable only whether it is set is read: its value is never sent, since an
   environment holds credentials. The products follow the application's in the byte order of their
   variables' names, so the header reads no order of the list.
 - `UserAgent.Template` is printable ASCII in which `{sdk}` and `{target}` are the placeholders, each
@@ -395,7 +396,7 @@ apply](#a-setting-that-cannot-apply)).
   on each operation whose `Effects` are neither safe nor idempotent, which makes none of them
   idempotent ([above](#the-canonical-vocabulary)); `never` generates none. A key is a version 4 UUID
   (RFC 9562), drawn once for a call and sent on each of its attempts.
-- `Guards.Keys` is read by a target whose request is a map its caller fills, where an option written
+- `RequestGuard.ForbiddenOptionKeys` is read by a target whose request is a map its caller fills, where an option written
   among the parameters would be sent to the server, and compared there with a parameter's name as
   written. Each first target declares its request types, so none has a place for the mistake: one
   given a key reports it as a setting it cannot apply ([below](#a-setting-that-cannot-apply)),
@@ -434,7 +435,7 @@ and the waits, `Retry.MaxAttempts`, `Retry.Backoff`, `Retry.Throttled`, `Redirec
 `Pagination.MaxPages`, `Polling.Backoff` and `Polling.MaxPolls`, each a client option
 ([Go](../targets/go/operations.md#the-client),
 [Kotlin](../targets/kotlin/operations.md#the-client)). One set on a client replaces the resolved
-value for every operation, an operation's own and `Timeout.Env`'s included, as the highest layer
+value for every operation, an operation's own and `Timeout.RequestEnvVar`'s included, as the highest layer
 does ([layers](#layers-and-operations)), since a caller who bounds a walk means every walk; a call
 takes its own through a client derived for it, which sends through its parent's transport unless it
 is given one. A value outside its leaf's range refuses the client, naming the option, and so does a
@@ -442,7 +443,7 @@ duration that is no whole number of milliseconds, which the record cannot hold a
 change, 400µs to the `0ms` that bounds nothing. A backoff is set whole, its ratios in the record's
 thousandths, since a floating-point number does not say whether it was written with three fraction
 digits. The other members state what the API means or what the SDK declares, which statuses say a
-server did not act, which operations may send again, the kinds, the headers it names and sends, the
+server did not act, which operations may send again, the error classes, the headers it names and sends, the
 key it generates, so they are fixed when the SDK is generated. T-37 holds it.
 
 A documentation link per failure, which the vocabulary this began from carries, is left out: no rule
@@ -486,7 +487,7 @@ type Event struct {          // the runtime's: one step of one call
     Status    int            // the response's status; 0 where none has arrived
     Wait      time.Duration  // "wait": how long until the next attempt
     Elapsed   time.Duration  // since the call began
-    RequestID string         // what the Telemetry.RequestID header held (below); "" = nothing
+    RequestID string         // what the Telemetry.RequestIDHeader header held (below); "" = nothing
     Failure   FailureClass   // "end": how the call failed; "" = it returned
     Cause     string         // "end": the type of what failed beneath the runtime's failure, as
                              // the target names a type; "" = nothing did
@@ -570,8 +571,8 @@ document-wide override and overrides keyed by operation, merged by the same `Mer
 
 ```go
 type Layer struct {
-    Document DeepPartial                    // what the layer sets for every operation
-    Ops      map[ir.OperationID]DeepPartial // what it sets for one operation, over its Document
+    Document Override                    // what the layer sets for every operation
+    Ops      map[ir.OperationID]Override // what it sets for one operation, over its Document
 }
 
 type Resolved struct {
@@ -602,11 +603,11 @@ correlation key where one does ([a key that matches
 nothing](../write-integrate.md#a-key-that-matches-nothing)), a warning rather than an error since
 one project's policy may serve several documents. Where a higher layer replaces what the document
 embeds, or its retry list takes a status from the other list the document embeds (above), an info
-`emitters/policy/embedded-overridden` names the setting, both values and the operation, so the
+`emitters/runtimepolicy/embedded-overridden` names the setting, both values and the operation, so the
 document's author can see it was overruled. A value a configuration writes outside a field's
 vocabulary or range, such as a `RetryScope` other than the three its comment names, a `MaxAttempts`
 below 1, or a retry list naming a 2xx or a status its layer's other list names at that scope, is an
-error `emitters/policy/invalid`, and resolves as if its layer had not written it there: an
+error `emitters/runtimepolicy/invalid`, and resolves as if its layer had not written it there: an
 operation's gives way to that layer's document-wide value where it has one, and to the layers below
 where it has none. One a document embeds is the reader's warning instead, as a value of the wrong
 shape there is ([embedded policy](embedded-policy.md#what-a-key-configures)), since its author meant
@@ -650,8 +651,8 @@ that status as retryable, at a document-wide setting and at an operation's
 
 A setting the plan or a target cannot honor is reported, never dropped and never quietly replaced by
 a stricter behavior: a `Redirects.Max` a target's transport cannot bound, a per-operation `Timeout`
-on a runtime that keeps one per client, a `Timeout.Env` or a `UserAgent.AgentEnv` on a platform with
+on a runtime that keeps one per client, a `Timeout.RequestEnvVar` or a `UserAgent.AgentEnvVars` on a platform with
 no environment, as a browser is, a `UserAgent.Template` where the platform fixes the header, a
-`Guards.Keys` naming a key where the target declares its request types, or a kind whose name the
+`RequestGuard.ForbiddenOptionKeys` naming a key where the target declares its request types, or an error class whose name the
 target's runtime declares already. The report is a coded diagnostic of the target's, naming the
 setting and the operation, and the engine decides whether it is fatal (INV5).

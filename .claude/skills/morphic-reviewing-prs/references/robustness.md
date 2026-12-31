@@ -22,7 +22,7 @@ allows. It loads `morphic-designing-code` and `morphic-measuring-performance`.
    documents, and run them on both builds
    (`.claude/skills/morphic-measuring-performance/references/finding-cost.md#deep-generated-shapes`).
    A crash or exhaustion on the head that `main` survives is an `issue:`.
-4. Route each call into code the package does not own through `barrier.Catch`
+4. Route each call into code the package does not own through `panicguard.Catch`
    (`.claude/skills/morphic-designing-code/references/design-rules.md#catch-reaches-one-goroutine`).
 5. Cancel the run inside each new long stretch
    (`.claude/skills/morphic-verifying-changes/references/claims.md#cancellation-gaps`), and feed

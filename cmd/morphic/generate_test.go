@@ -30,7 +30,7 @@ import (
 	"github.com/dexpace/morphic/internal/ctxtest"
 	"github.com/dexpace/morphic/internal/testspec"
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/pathquote"
+	"github.com/dexpace/morphic/pathfmt"
 )
 
 // generatedHeader opens every file a fake target here writes.
@@ -270,7 +270,7 @@ func TestGenerate_ReportsWhatItWrote(t *testing.T) {
 	code, _, stderr := generate(t.Context(), spec, "--project", project)
 	require.Equal(t, 0, code, stderr)
 	assert.True(t, strings.HasSuffix(stderr, fmt.Sprintf("go: 4 written, 0 pruned, 0 kept, under %s\nts: 1 written, 0 pruned, 0 kept, under %s\n",
-		pathquote.Quote(goRoot), pathquote.Quote(tsRoot))), "one line per target, in key order, after the findings:\n%s", stderr)
+		pathfmt.Quote(goRoot), pathfmt.Quote(tsRoot))), "one line per target, in key order, after the findings:\n%s", stderr)
 
 	require.NoError(t, os.WriteFile(filepath.Join(goRoot, "b.go"), []byte("b, edited by its owner\n"), 0o644))
 	recordInterruptedWrite(t, goRoot, "a.go")
@@ -279,7 +279,7 @@ func TestGenerate_ReportsWhatItWrote(t *testing.T) {
 	code, _, stderr = generate(t.Context(), spec, "--project", project)
 	require.Equal(t, 0, code, stderr)
 	assert.Contains(t, stderr, "engine/file-edited")
-	assert.Contains(t, stderr, fmt.Sprintf("go: 2 written, 2 pruned, 1 kept, under %s\n", pathquote.Quote(goRoot)),
+	assert.Contains(t, stderr, fmt.Sprintf("go: 2 written, 2 pruned, 1 kept, under %s\n", pathfmt.Quote(goRoot)),
 		"c.go and e.go are pruned, b.go kept, and the temporary file counted nowhere")
 	assert.NoFileExists(t, filepath.Join(goRoot, manifest.TemporaryName), "the temporary file is pruned all the same")
 
@@ -461,7 +461,7 @@ func TestGenerate_AStopDuringTheFindingsOfAFailedRunComesTooLate(t *testing.T) {
 // partWritten is what the line of a run stopped while it wrote the root of the
 // target keyed key says of that root.
 func partWritten(key, root string) string {
-	return fmt.Sprintf("; %q may be part-written under %s, and the next run that writes it recovers it", key, pathquote.Quote(root))
+	return fmt.Sprintf("; %q may be part-written under %s, and the next run that writes it recovers it", key, pathfmt.Quote(root))
 }
 
 // TestGenerate_NamesTheTargetsItDidNotReach holds the line of a stopped run to

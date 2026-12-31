@@ -14,8 +14,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/dexpace/morphic/jsonerror"
+	"github.com/dexpace/morphic/pathfmt"
 	"github.com/dexpace/morphic/pathfold"
-	"github.com/dexpace/morphic/pathquote"
 )
 
 const sha256HexLength = 64
@@ -35,7 +35,7 @@ type schemaHeader struct {
 func checkSchema(raw []byte, kind string) error {
 	var header schemaHeader
 	if err := json.Unmarshal(raw, &header); err != nil {
-		return fmt.Errorf("decode %s: %w", kind, jsonerror.Describe(err))
+		return fmt.Errorf("decode %s: %w", kind, jsonerror.Format(err))
 	}
 	if header.Schema == nil {
 		return fmt.Errorf("decode %s: schema is missing", kind)
@@ -67,7 +67,7 @@ func checkManifest(manifest Manifest) error {
 			return err
 		}
 		if seen[entry.Path] {
-			return fmt.Errorf("duplicate path %s", pathquote.Quote(entry.Path))
+			return fmt.Errorf("duplicate path %s", pathfmt.Quote(entry.Path))
 		}
 		seen[entry.Path] = true
 		if err := checkDigest(entry.Path, entry.Digest); err != nil {
@@ -109,7 +109,7 @@ func checkPendingKnown(known map[string][]string) error {
 		}
 		digests := known[listedPath]
 		if len(digests) == 0 {
-			return fmt.Errorf("path %s has no digest", pathquote.Quote(listedPath))
+			return fmt.Errorf("path %s has no digest", pathfmt.Quote(listedPath))
 		}
 		seenDigests := make(map[string]bool, len(digests))
 		for _, digest := range digests {
@@ -117,7 +117,7 @@ func checkPendingKnown(known map[string][]string) error {
 				return err
 			}
 			if seenDigests[digest] {
-				return fmt.Errorf("path %s repeats digest %.64q", pathquote.Quote(listedPath), digest)
+				return fmt.Errorf("path %s repeats digest %.64q", pathfmt.Quote(listedPath), digest)
 			}
 			seenDigests[digest] = true
 		}
@@ -132,17 +132,17 @@ func checkPendingKnown(known map[string][]string) error {
 // not start with "/", is not ".." and does not start with "../", its first
 // segment does not fold to a reserved manifest name, and no segment folds to
 // [TemporaryName]. A path a generation writes must pass it and also hold each
-// segment to [pathfold.Portable].
+// segment to [pathfold.ValidateSegment].
 func CheckPath(listedPath string) error {
 	if err := checkLocalPath(listedPath); err != nil {
 		return err
 	}
 	if isReservedPath(listedPath) {
-		return fmt.Errorf("path %s uses a reserved manifest name", pathquote.Quote(listedPath))
+		return fmt.Errorf("path %s uses a reserved manifest name", pathfmt.Quote(listedPath))
 	}
 	for segment := range strings.SplitSeq(listedPath, "/") {
 		if isTemporaryName(segment) {
-			return fmt.Errorf("path %s uses the reserved temporary file name %s", pathquote.Quote(listedPath), TemporaryName)
+			return fmt.Errorf("path %s uses the reserved temporary file name %s", pathfmt.Quote(listedPath), TemporaryName)
 		}
 	}
 	return nil
@@ -150,19 +150,19 @@ func CheckPath(listedPath string) error {
 
 func checkLocalPath(listedPath string) error {
 	if strings.ContainsRune(listedPath, '\\') {
-		return fmt.Errorf("path %s contains a backslash", pathquote.Quote(listedPath))
+		return fmt.Errorf("path %s contains a backslash", pathfmt.Quote(listedPath))
 	}
 	if path.Clean(listedPath) != listedPath {
-		return fmt.Errorf("path %s is not clean", pathquote.Quote(listedPath))
+		return fmt.Errorf("path %s is not clean", pathfmt.Quote(listedPath))
 	}
 	if listedPath == "." {
-		return fmt.Errorf("path %s does not name a file", pathquote.Quote(listedPath))
+		return fmt.Errorf("path %s does not name a file", pathfmt.Quote(listedPath))
 	}
 	if strings.HasPrefix(listedPath, "/") {
-		return fmt.Errorf("path %s is absolute", pathquote.Quote(listedPath))
+		return fmt.Errorf("path %s is absolute", pathfmt.Quote(listedPath))
 	}
 	if listedPath == ".." || strings.HasPrefix(listedPath, "../") {
-		return fmt.Errorf("path %s climbs above the output root", pathquote.Quote(listedPath))
+		return fmt.Errorf("path %s climbs above the output root", pathfmt.Quote(listedPath))
 	}
 	return nil
 }
@@ -189,12 +189,12 @@ func isTemporaryName(segment string) bool {
 func checkDigest(listedPath, digest string) error {
 	hexDigits, ok := strings.CutPrefix(digest, digestPrefix)
 	if !ok || len(hexDigits) != sha256HexLength {
-		return fmt.Errorf("path %s has invalid digest %.64q", pathquote.Quote(listedPath), digest)
+		return fmt.Errorf("path %s has invalid digest %.64q", pathfmt.Quote(listedPath), digest)
 	}
 	for i := range len(hexDigits) {
 		character := hexDigits[i]
 		if (character < '0' || character > '9') && (character < 'a' || character > 'f') {
-			return fmt.Errorf("path %s has invalid digest %.64q", pathquote.Quote(listedPath), digest)
+			return fmt.Errorf("path %s has invalid digest %.64q", pathfmt.Quote(listedPath), digest)
 		}
 	}
 	return nil

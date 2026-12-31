@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/emitters/manifest"
-	"github.com/dexpace/morphic/pathquote"
+	"github.com/dexpace/morphic/pathfmt"
 )
 
 const (
@@ -85,7 +85,7 @@ func TestCheckPath_Refuses(t *testing.T) {
 			t.Parallel()
 			err := manifest.CheckPath(row.path)
 			require.Error(t, err)
-			assert.ErrorContains(t, err, fmt.Sprintf("path %s %s", pathquote.Quote(row.path), row.rule))
+			assert.ErrorContains(t, err, fmt.Sprintf("path %s %s", pathfmt.Quote(row.path), row.rule))
 		})
 	}
 }

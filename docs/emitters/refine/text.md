@@ -377,7 +377,7 @@ buffered body's ([operations the API sends](../operations/inbound.md#reading-the
 the test compares each pair with the names its location owns, which the document fixes.
 
 The plan decides once for every target which positions hold such a value, and carries it at each, so
-no refiner derives it again: `ParamBind.Text` for a parameter, a request's header among them
+no refiner derives it again: `ParamBind.AsText` for a parameter, a request's header among them
 ([bindings](../plan/bindings.md)), `ResponsePlan.Text` for a response's headers and the content it
 reads, whose reader's `Type` is then `string`, or whose shape is `raw` where a field or part of it
 is such a value ([body shapes](../plan/responses.md#body-shapes)), and `OpPlan.RequestText` for a

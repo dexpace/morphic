@@ -2,7 +2,7 @@
 
 `ExtractInterfaces` derives per-language interfaces from `Implements`, plus client interfaces for
 testability from the `OperationGroup` structure; a union's and a polymorphic base's interface is
-`LowerUnions`' ([unions](unions.md)). `BuildRequestShaping` turns the plan's `BindingView` into
+`LowerUnions`' ([unions](unions.md)). `BuildRequests` turns the plan's `BindingView` into
 request builders, which write each input in a path, a host label, a query, a header, a cookie, a
 form field or a `text/plain` body as its value's text ([values as text](text.md)), and passes an
 operation's inputs positionally or inside an options object — RequestBuilder-style constructs are
@@ -49,7 +49,7 @@ than by the SDK.
 
 The body is what its content's `Type` lowers to, save for a form or multipart one's fields, below,
 or a string where `OpPlan.RequestText` marks that content itself ([values as
-text](text.md#a-value-no-style-arranges)), as an input `ParamBind.Text` marks is its caller's text,
+text](text.md#a-value-no-style-arranges)), as an input `ParamBind.AsText` marks is its caller's text,
 a string in a path, a host label or a header and a list of pairs of strings in a query or a cookie,
 unless that content is a file (`Content.File`): then it is a byte source among the request's inputs,
 as a `bytes` side a client writes is ([streaming](../operations/streaming.md)), whatever its `Type`.
@@ -64,9 +64,9 @@ or one for a map's entries, each declared as that shape declares it ([the declar
 takes](../plan/types.md#the-declaration-a-shape-takes)), a part that field or those entries send
 taking the encoding `Content.CatchAllEncoding` keys under the type holding the catch-all, its
 pattern's where one matches the part's name and its `Value` where none does ([a catch-all's
-parts](../../ir/payloads.md#a-catch-alls-parts)), save that each `RequestText` names, its `Rest`
-among them, is a list of pairs, each pair sent as a field or a part of the body. Where
-`Payload.Required` is not true, each field is optional, none set sends no body, and a member the
+parts](../../ir/payloads.md#a-catch-alls-parts)), save that each `RequestText` names, the
+catch-all's where its `CatchAll` is set, is a list of pairs, each pair sent as a
+field or a part of the body. Where `Payload.Required` is not true, each field is optional, none set sends no body, and a member the
 shape requires left unset beside one that is set fails the call before anything is sent. So a member
 the source adds is a field the request type gains, however it is arranged. Holding the body whole
 until a member no style arranges appears was refused: an optional `metadata` object added to a

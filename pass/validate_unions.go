@@ -7,7 +7,7 @@ import (
 	"fmt"
 
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/scratchstate"
+	"github.com/dexpace/morphic/scratchmap"
 )
 
 // checkRepeatedVariants reports each variant of a union naming a type an
@@ -20,13 +20,13 @@ import (
 // its own.
 func checkRepeatedVariants(doc *ir.Document, live []ir.TypeID) []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	var first scratchstate.Map[ir.TypeID, int]
+	var first scratchmap.Map[ir.TypeID, int]
 	for _, id := range live {
 		union, isUnion := doc.Types[id].(*ir.Union)
 		if !isUnion || (union.WireTagged && union.Discriminator == nil) {
 			continue
 		}
-		seen := first.Emptied()
+		seen := first.Reset()
 		for i, variant := range union.Variants {
 			earlier, repeated := seen[variant.Type.Target]
 			if !repeated {

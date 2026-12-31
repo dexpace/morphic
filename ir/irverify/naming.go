@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/scratchstate"
+	"github.com/dexpace/morphic/scratchmap"
 )
 
 var (
@@ -59,7 +59,7 @@ func checkNaming(*ir.Document) walkCheck {
 	var vs []Violation
 	// Every alias list is read through this one, so a list costs no map of its
 	// own however long it is.
-	var aliases scratchstate.Map[string, int]
+	var aliases scratchmap.Map[string, int]
 	return walkCheck{
 		filter: &namingFilter,
 		visit: func(value reflect.Value, at ir.WalkPath) bool {
@@ -75,7 +75,7 @@ func checkNaming(*ir.Document) walkCheck {
 
 // appendNamingChecks reports what is wrong with the one Naming naming, at at.
 // read is what appendAliasViolations reads the aliases through.
-func appendNamingChecks(vs []Violation, naming reflect.Value, at ir.WalkPath, read *scratchstate.Map[string, int]) []Violation {
+func appendNamingChecks(vs []Violation, naming reflect.Value, at ir.WalkPath, read *scratchmap.Map[string, int]) []Violation {
 	source, canon, hint, aliases := namingChannels(naming)
 	vs = appendAbsentViolation(vs, source, canon, hint, at)
 	vs = appendNamingViolations(vs, source, canon, hint, at)
@@ -109,9 +109,9 @@ func namingChannels(naming reflect.Value) (source, canon, hint string, aliases r
 // Collisions with other entities' names are no rule of the list
 // (docs/ir/naming.md).
 func appendAliasViolations(vs []Violation, source string, aliases reflect.Value, at ir.WalkPath,
-	read *scratchstate.Map[string, int],
+	read *scratchmap.Map[string, int],
 ) []Violation {
-	seen := read.Emptied() // what another entity's list held collides with nothing here
+	seen := read.Reset() // what another entity's list held collides with nothing here
 	for i := range aliases.Len() {
 		alias := aliases.Index(i).String()
 		switch first, repeated := seen[alias]; {

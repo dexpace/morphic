@@ -58,7 +58,7 @@ type Name struct {
 // NameOf is the one reading of a Naming every target uses.
 func NameOf(name ir.Naming, tables Tables) (Name, error)
 
-// Extended adds the words a declaration adds to its type's name (ModelShape.Name).
+// Extended adds the words a declaration adds to its type's name (ProjectedShape.NameSuffix).
 func (name Name) Extended(words []string) (Name, error)
 
 // Convention is how a role cases and joins a name's words.
@@ -245,12 +245,12 @@ entity, and two keyless entities would otherwise be taken for one. Taking two re
 for one because their keys agree is inferred, not declared, so the engine takes an option turning it
 off (INV6). Every generation is then named as a first one, and the engine reports that once as a
 warning where a prior manifest is given, since names it shipped may change. A prior manifest whose
-`Keys` is not the running build's `irfacts.CorrelationVersion` is read the same way, its keys
+`CorrelationVersion` is not the running build's `irfacts.CorrelationVersion` is read the same way, its keys
 coming from another derivation and agreeing with none ([correlation
 keys](../../ir/derived-facts.md#correlation-keys)).
 
 1. **A shipped name keeps its symbol.** An entity or symbol whose prior entry has the same
-   correlation key, scope and `Base` takes the entry's `Symbol` again, a suffix it was given
+   correlation key, scope and `BaseSymbol` takes the entry's `Symbol` again, a suffix it was given
    included, unless the scope now reserves it. Two such symbols were apart in that scope in the
    prior generation and stay apart. The scope, not the unit, is what is compared: by default every
    group's client is in the root unit, so an operation moved to another group would otherwise keep

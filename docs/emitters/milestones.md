@@ -99,12 +99,12 @@ test:
 
 | Work | Lands with |
 |---|---|
-| `emitters/policy`, `emitters/hints`, `emitters/embed`, and a run's policy and hint layers | the first runtime templates |
-| `emitters/symbol` | the first derived symbol, a shape's declaration, or the manifest's entities |
+| `emitters/runtimepolicy`, `emitters/hints`, `emitters/vendorextensions`, and a run's policy and hint layers | the first runtime templates |
+| `emitters/symbolkey` | the first derived symbol, a shape's declaration, or the manifest's entities |
 | `emitters/refine`'s step runner | the first target's refine pipeline, its first caller that is not generic |
 | `emitters/refine`'s helpers and template guards | their first caller in a target |
-| `emitters/placement` | the first target with more than one output unit |
-| `emitters/prose` | the first documentation comment naming another entity |
+| `emitters/layout` | the first target with more than one output unit |
+| `emitters/docrefs` | the first documentation comment naming another entity |
 | A scope's rule over a name's shape | the target that reserves by one, Kotlin's |
 | The protocols a target covers, and the binding it lowers | the first client |
 | The build check and what it reads, `Artifact.Spans` among it | the first target whose output it builds |

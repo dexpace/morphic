@@ -20,7 +20,7 @@ import (
 	"github.com/dexpace/morphic/emitters/manifest"
 	"github.com/dexpace/morphic/engine/artifacts"
 	"github.com/dexpace/morphic/internal/ctxtest"
-	"github.com/dexpace/morphic/pathquote"
+	"github.com/dexpace/morphic/pathfmt"
 )
 
 // writeTree writes each file of files under directory, making each directory
@@ -74,7 +74,7 @@ func TestPlan_OnDiskRefusesARootThatIsAFile(t *testing.T) {
 	root := filepath.Join(directory, "sdk")
 	_, findings, err := artifacts.Plan(t.Context(), root, generationHolding(nil), inputs)
 	require.ErrorContains(t, err, "not a directory")
-	assert.Equal(t, 1, strings.Count(err.Error(), pathquote.Quote(root)), "the root is named once: %v", err)
+	assert.Equal(t, 1, strings.Count(err.Error(), pathfmt.Quote(root)), "the root is named once: %v", err)
 	assert.Equal(t, 1, strings.Count(err.Error(), "sdk"), "and not again in the system's error: %v", err)
 	assert.Nil(t, findings)
 
@@ -408,9 +408,9 @@ func TestApply_OnDiskNamesEachPathOnceWithinItsBound(t *testing.T) {
 	require.NoError(t, err)
 	writeTree(t, directory, map[string]string{long: "a file"})
 	err = artifacts.Apply(t.Context(), plan)
-	assert.EqualError(t, err, `apply "go" under `+pathquote.Quote(under)+": open: not a directory")
+	assert.EqualError(t, err, `apply "go" under `+pathfmt.Quote(under)+": open: not a directory")
 	err = artifacts.ApplyOn(t.Context(), absentRoot, artifacts.CreateRoot, plan)
-	assert.EqualError(t, err, `apply "go" under `+pathquote.Quote(under)+": create the root: mkdir: not a directory")
+	assert.EqualError(t, err, `apply "go" under `+pathfmt.Quote(under)+": create the root: mkdir: not a directory")
 
 	root := t.TempDir()
 	plan, _, err = artifacts.Plan(t.Context(), root, held, inputs)
@@ -419,7 +419,7 @@ func TestApply_OnDiskNamesEachPathOnceWithinItsBound(t *testing.T) {
 		opened, openErr := artifacts.OpenRoot(rootPath)
 		return stubOccupiedTemporary{Volume: opened, root: rootPath}, openErr
 	}, artifacts.CreateRoot, plan)
-	assert.EqualError(t, err, `apply "go" under `+pathquote.Quote(root)+": write "+pathquote.Quote(long+"/f.txt")+
+	assert.EqualError(t, err, `apply "go" under `+pathfmt.Quote(root)+": write "+pathfmt.Quote(long+"/f.txt")+
 		`: create ".morphic.tmp": openat: file exists`)
 }
 
@@ -492,7 +492,7 @@ func TestPlan_OnDiskRefusesARootThroughADanglingSymlink(t *testing.T) {
 		root := filepath.Join(directory, filepath.FromSlash(tc.root))
 		_, findings, err := artifacts.Plan(t.Context(), root, held, inputs)
 		assert.EqualError(t, err, fmt.Sprintf(`plan "go" under %s: %s: a dangling symlink blocks the output root; make the directory it leads to`,
-			pathquote.Quote(root), pathquote.Quote(filepath.Join(directory, tc.link))))
+			pathfmt.Quote(root), pathfmt.Quote(filepath.Join(directory, tc.link))))
 		assert.Nil(t, findings)
 	}
 

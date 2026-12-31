@@ -16,10 +16,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/barrier"
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irverify"
+	"github.com/dexpace/morphic/panicguard"
 )
 
 // boundOf returns the Bound of a stable target keyed go whose Configure
@@ -342,7 +342,7 @@ func TestGenerate_RefusesAPanic(t *testing.T) {
 			} else {
 				assert.NotErrorIs(t, err, context.Canceled)
 			}
-			var panicErr *barrier.PanicError
+			var panicErr *panicguard.PanicError
 			require.ErrorAs(t, err, &panicErr, "the breach does not wrap the panic")
 			assert.Equal(t, tc.panicked, panicErr.Value())
 		})

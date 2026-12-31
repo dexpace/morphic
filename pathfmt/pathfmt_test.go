@@ -1,7 +1,7 @@
 // Copyright (c) 2026 dexpace.
 // Licensed under the MIT License. See LICENSE in the repository root for details.
 
-package pathquote_test
+package pathfmt_test
 
 import (
 	"errors"
@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/pathquote"
+	"github.com/dexpace/morphic/pathfmt"
 )
 
 // TestQuote_KeepsAPathWholeUpToTheBound holds a path of MaxRunes runes to
@@ -24,8 +24,8 @@ import (
 // at the 64 docs/emitters/contract/emitter.md#the-checked-calls states.
 func TestQuote_KeepsAPathWholeUpToTheBound(t *testing.T) {
 	t.Parallel()
-	require.Equal(t, 64, pathquote.MaxRunes)
-	atBound := strings.Repeat("é", pathquote.MaxRunes-1) + "/"
+	require.Equal(t, 64, pathfmt.MaxRunes)
+	atBound := strings.Repeat("é", pathfmt.MaxRunes-1) + "/"
 	for _, tc := range []struct {
 		name string
 		path string
@@ -35,11 +35,11 @@ func TestQuote_KeepsAPathWholeUpToTheBound(t *testing.T) {
 		{"at the bound in two-byte runes", atBound, strconv.Quote(atBound)},
 		{"one rune past the bound", "x" + atBound, strconv.Quote("…" + atBound[len("é"):])},
 		{"far past the bound", strings.Repeat("a/", 500) + "tail.go",
-			strconv.Quote("…" + (strings.Repeat("a/", 500) + "tail.go")[1000+len("tail.go")-(pathquote.MaxRunes-1):])},
+			strconv.Quote("…" + (strings.Repeat("a/", 500) + "tail.go")[1000+len("tail.go")-(pathfmt.MaxRunes-1):])},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, pathquote.Quote(tc.path))
+			assert.Equal(t, tc.want, pathfmt.Quote(tc.path))
 		})
 	}
 }
@@ -50,7 +50,7 @@ func TestQuote_KeepsAPathWholeUpToTheBound(t *testing.T) {
 func TestQuote_TellsApartPathsThatShareAHead(t *testing.T) {
 	t.Parallel()
 	head := "src/main/kotlin/com/example/acme/sdk/models/generated/"
-	request, response := pathquote.Quote(head+"AccountSettingsRequest.kt"), pathquote.Quote(head+"AccountSettingsResponse.kt")
+	request, response := pathfmt.Quote(head+"AccountSettingsRequest.kt"), pathfmt.Quote(head+"AccountSettingsResponse.kt")
 	assert.NotEqual(t, request, response)
 	assert.True(t, strings.HasSuffix(request, `AccountSettingsRequest.kt"`), request)
 }
@@ -60,14 +60,14 @@ func TestQuote_TellsApartPathsThatShareAHead(t *testing.T) {
 // rune, and a control character to its escape.
 func TestQuote_EscapesABrokenByteAtTheCut(t *testing.T) {
 	t.Parallel()
-	path := strings.Repeat("a", pathquote.MaxRunes) + "\xff\n" + strings.Repeat("b", pathquote.MaxRunes-3)
-	assert.Equal(t, `"…\xff\n`+strings.Repeat("b", pathquote.MaxRunes-3)+`"`, pathquote.Quote(path))
+	path := strings.Repeat("a", pathfmt.MaxRunes) + "\xff\n" + strings.Repeat("b", pathfmt.MaxRunes-3)
+	assert.Equal(t, `"…\xff\n`+strings.Repeat("b", pathfmt.MaxRunes-3)+`"`, pathfmt.Quote(path))
 }
 
-// TestWithoutPath_LeavesOutThePathsOfAFileSystemsError holds a path or link
+// TestStripErrorPath_LeavesOutThePathsOfAFileSystemsError holds a path or link
 // error to its operation and its cause, which errors.Is still finds, with no
 // path it spells left in.
-func TestWithoutPath_LeavesOutThePathsOfAFileSystemsError(t *testing.T) {
+func TestStripErrorPath_LeavesOutThePathsOfAFileSystemsError(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("a/", 500)
 	for _, tc := range []struct {
@@ -83,17 +83,17 @@ func TestWithoutPath_LeavesOutThePathsOfAFileSystemsError(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := pathquote.WithoutPath(tc.input)
+			got := pathfmt.StripErrorPath(tc.input)
 			require.EqualError(t, got, tc.wantText)
 			require.ErrorIs(t, got, tc.wantIs)
 		})
 	}
 }
 
-// TestWithoutPath_ReturnsAnyOtherErrorAsItIs holds an error that is no path or
-// link error itself, one wrapping such an error and a nil pointer to one among
-// them, to coming back the value it was.
-func TestWithoutPath_ReturnsAnyOtherErrorAsItIs(t *testing.T) {
+// TestStripErrorPath_ReturnsAnyOtherErrorAsItIs holds an error that is no path
+// or link error itself, one wrapping such an error and a nil pointer to one
+// among them, to coming back the value it was.
+func TestStripErrorPath_ReturnsAnyOtherErrorAsItIs(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name  string
@@ -106,8 +106,8 @@ func TestWithoutPath_ReturnsAnyOtherErrorAsItIs(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Same(t, tc.input, pathquote.WithoutPath(tc.input))
+			assert.Same(t, tc.input, pathfmt.StripErrorPath(tc.input))
 		})
 	}
-	assert.NoError(t, pathquote.WithoutPath(nil))
+	assert.NoError(t, pathfmt.StripErrorPath(nil))
 }

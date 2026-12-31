@@ -15,7 +15,7 @@ import (
 func admitsFormat(format string, value ir.Value) (admits, held bool) {
 	switch format {
 	case "time":
-		return value.Kind == ir.ValueString && rfc3339.Parses(value.String, rfc3339.FullTime), true
+		return value.Kind == ir.ValueString && rfc3339.Valid(value.String, rfc3339.FullTime), true
 	default:
 		return false, false
 	}

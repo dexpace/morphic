@@ -18,7 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/engine/internal/atomicfile"
-	"github.com/dexpace/morphic/pathquote"
+	"github.com/dexpace/morphic/pathfmt"
 )
 
 // errStep is the cause a failing step of a test's double returns.
@@ -560,13 +560,13 @@ func TestReplaceInRoot_ReleasesItsHandles(t *testing.T) {
 }
 
 // TestReplaceInRoot_BoundsTemporaryNameAndStripsOSPaths pins that a long
-// temporary name is bounded through pathquote.Quote, in what
+// temporary name is bounded through pathfmt.Quote, in what
 // checkReplaceArguments refuses and in each step's error, and that no error of
 // a creation, a removal or a file operation spells its raw path.
 func TestReplaceInRoot_BoundsTemporaryNameAndStripsOSPaths(t *testing.T) {
 	t.Parallel()
-	longTemporary := "." + strings.Repeat("a", pathquote.MaxRunes+16) + ".0"
-	quoted := pathquote.Quote(longTemporary)
+	longTemporary := "." + strings.Repeat("a", pathfmt.MaxRunes+16) + ".0"
+	quoted := pathfmt.Quote(longTemporary)
 
 	t.Run("invalid temporary names are bounded", func(t *testing.T) {
 		t.Parallel()
@@ -574,7 +574,7 @@ func TestReplaceInRoot_BoundsTemporaryNameAndStripsOSPaths(t *testing.T) {
 		nested := "dir/" + longTemporary
 
 		err := atomicfile.ReplaceInRoot(t.Context(), root, "ir.json", nested, writing("new\n"))
-		require.EqualError(t, err, fmt.Sprintf("temporary name %s is not one segment", pathquote.Quote(nested)))
+		require.EqualError(t, err, fmt.Sprintf("temporary name %s is not one segment", pathfmt.Quote(nested)))
 		assert.NotContains(t, err.Error(), longTemporary)
 
 		err = atomicfile.ReplaceInRoot(t.Context(), root, longTemporary, longTemporary, writing("new\n"))

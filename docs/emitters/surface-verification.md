@@ -5,7 +5,7 @@ enums, methods, fields as neutral records — built by the **same walk** over `O
 that emit performs.
 
 - **Neutral projection with IR IDs.** Both the freshly-generated SDK and an extracted existing SDK
-  (via a per-language extractor) project into one `verify.Surface`; each record carries its **IR
+  (via a per-language extractor) project into one `surface.Surface`; each record carries its **IR
   stable ID** (threaded from `Origin`), so cross-language findings correlate without name-matching,
   and a rename that keeps the entity's pointer is an ID lookup rather than oagen's
   Jaccard-similarity heuristics. One that moves the pointer, such as a renamed path variable, is
@@ -15,7 +15,7 @@ that emit performs.
   removed and another added. `Generate` returns the generated
   side directly; only the extractor parses source.
 - **Injectable per-language severity.** The differ emits **neutral change records**; a
-  per-target `verify.Severity` function decides breaking/additive (parameter names are public API in
+  per-target `surface.Severity` function decides breaking/additive (parameter names are public API in
   PHP, arity in Go, ~nothing in JS) — heuristics-as-policy (INV6).
 - **An extractor per target.** Each first target's extractor and where its severity differs are in
   its document ([Go](targets/go/overview.md#merging-and-surface-extraction),
@@ -72,7 +72,7 @@ an SDK deployed with that enum closed fails on the first response carrying the m
 
 ## Severity, seeded
 
-Each target's `verify.Severity` starts from the rules the first targets share and states where it
+Each target's `surface.Severity` starts from the rules the first targets share and states where it
 departs ([Go](targets/go/overview.md#merging-and-surface-extraction),
 [Kotlin](targets/kotlin/overview.md#merging-and-surface-extraction)). A structural verdict is
 breaking, additive or none, and a behavioral one breaking or none. A severity is total over the

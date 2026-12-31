@@ -10,7 +10,7 @@ import (
 	"strconv"
 
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/scratchstate"
+	"github.com/dexpace/morphic/scratchmap"
 )
 
 var _ Pass = Names{}
@@ -45,7 +45,7 @@ func (Names) Run(ctx context.Context, doc *ir.Document) (*ir.Document, []ir.Diag
 type nameCheck struct {
 	reader nameReader
 	// variants maps each type a union's variants name to the first naming it.
-	variants scratchstate.Map[ir.TypeID, int]
+	variants scratchmap.Map[ir.TypeID, int]
 	// owners and wires hold, for each party of the models' own properties read
 	// as one list, the index of the model that declares it and its wire name.
 	owners []int32
@@ -223,7 +223,7 @@ func (c *nameCheck) typeParts(id ir.TypeID, typeDef ir.TypeDef) {
 // firstVariants maps each type a variant of union names to the first variant
 // naming it, in a map c reuses for every union.
 func (c *nameCheck) firstVariants(union *ir.Union) map[ir.TypeID]int {
-	first := c.variants.Emptied()
+	first := c.variants.Reset()
 	for i, variant := range slices.Backward(union.Variants) {
 		first[variant.Type.Target] = i
 	}

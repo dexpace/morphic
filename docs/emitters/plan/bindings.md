@@ -29,21 +29,21 @@ type ProtoBinding struct {
     OTP      *ir.OTPBinding     // the behaviour, call/cast/info, the process and the request tag
 }
 type ParamBind struct {
-    Param    ir.ParameterID   // the bound Operation.Params entry; one name may be two params
-    ParamPath []ir.PropertyID // HTTPParamBinding.ParamPath: the member of the param this binding
-                              // sends, as a transcoding's {book.name} does; empty = the whole param
-    Where    ir.HTTPLocation  // where it is sent, in HTTPParamBinding.Location's vocabulary
-    WireName string           // never a rendered identifier (INV4)
-    Style    string; Explode *bool; Prefix *string  // form/label/matrix/deepObject serialization
+    Param     ir.ParameterID   // the bound Operation.Params entry; one name may be two params
+    ParamPath []ir.PropertyID  // HTTPParamBinding.ParamPath: the member of the param this binding
+                               // sends, as a transcoding's {book.name} does; empty = the whole param
+    Location  ir.HTTPLocation  // where it is sent, in HTTPParamBinding.Location's vocabulary
+    WireName  string           // never a rendered identifier (INV4)
+    Style     string; Explode *bool; Prefix *string // form/label/matrix/deepObject serialization
     AllowReserved, AllowEmptyValue bool             // the binding's escaping and empty-value facts
-    PathPattern string        // HTTPParamBinding.PathPattern: a pattern of several segments is
-                              // escaped by its own rule (../refine/text.md#escaping)
-    Text     bool             // no Style arranges a value of the param's type, so the input is its
-                              // caller's text: a string in a path, a host label or a header, pairs
-                              // of strings in a query or a cookie
-                              // (../refine/text.md#a-value-no-style-arranges)
-    ContentType string        // a content-style param's media type; "" = serialized by Style
-    BodyPath []ir.PropertyID  // body_property: where in the body model the param lands
+    PathPattern string         // HTTPParamBinding.PathPattern: a pattern of several segments is
+                               // escaped by its own rule (../refine/text.md#escaping)
+    AsText    bool             // no Style arranges a value of the param's type, so the input is its
+                               // caller's text: a string in a path, a host label or a header, pairs
+                               // of strings in a query or a cookie
+                               // (../refine/text.md#a-value-no-style-arranges)
+    ContentType string         // a content-style param's media type; "" = serialized by Style
+    BodyPath  []ir.PropertyID  // body_property: where in the body model the param lands
 }
 type Protocol string          // "http" | "rpc" | "message" | "graphql" | "otp"
 ```
@@ -105,7 +105,7 @@ where the fact is what the operation does and not how it travels, as the lifecyc
 shape takes are ([shapes](types.md#a-shape-reaches-what-it-holds)). What one wire alone fixes stays
 on its binding. `NoBody` is set on an HTTP binding whose method is `HEAD`, whose responses have no
 body (RFC 9110 §9.3.2), and a target lowering such a binding reads every response of the operation
-as `void` ([body shapes](responses.md#body-shapes)), `Return`, `Others` and `Errors` alike and
+as `void` ([body shapes](responses.md#body-shapes)), `Return`, `OtherResponses` and `Errors` alike and
 whatever `Shape` each holds, and lowers no `Page`, `Stream` or `LRO` of it, each of which reads a
 body. Holding that as the `Shape` of `Return`, read off `HTTP[0]`, was rejected: a method declared
 `rpc CheckBook(…) returns (Book)` with a `HEAD` transcoding returned nothing on a target lowering it

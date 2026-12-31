@@ -4,7 +4,7 @@
 // Package tooling stands for a package outside the pipeline, a command or a
 // test harness: invariant 5's output rules do not reach it, nor does the OpenAPI
 // compiler's pointer spelling, and the rule that recovers a panic through
-// barrier.Catch alone does.
+// panicguard.Catch alone does.
 package tooling
 
 import (
@@ -16,7 +16,7 @@ import (
 // package may.
 func plantTooling() {
 	fmt.Println("a tool may print")
-	defer func() { _ = recover() }() // want "use of `recover` forbidden because \"recover a panic through barrier.Catch\" (forbidigo)"
+	defer func() { _ = recover() }() // want "use of `recover` forbidden because \"recover a panic through panicguard.Catch\" (forbidigo)"
 }
 
 // plantPointer spells a pointer the library's way, which a package outside the

@@ -172,18 +172,17 @@ in the docs.
 ## Package layout & layering (enforced by an architecture test)
 
 ```
-barrier/     Layer 0 — runs code its caller does not own, turns a panic in it into an error, and
+panicguard/  Layer 0 — runs code its caller does not own, turns a panic in it into an error, and
              quotes what that code says on one bounded line. Outside tests, the one package
              that may call recover (`.golangci.yml`). Imports ONLY the stdlib.
-scratchstate/
-             Layer 0 — scratch state a check reads one collection after another through: the
+scratchmap/  Layer 0 — scratch map a check reads one collection after another through: the
              map both checkers empty between collections. Imports ONLY the stdlib.
 pathfold/    Layer 0 — the fold a file system compares paths by, and what makes a path segment
              portable. Imports golang.org/x/text only.
-pathquote/   Layer 0 — a path or JSON pointer quoted for a message, bounded and keeping its
+pathfmt/     Layer 0 — a path or JSON pointer quoted for a message, bounded and keeping its
              tail. Imports ONLY the stdlib.
 jsonerror/   Layer 0 — an error of the JSON library, worded for whoever wrote the JSON. Imports
-             pathquote only.
+             pathfmt only.
 stronglyconnected/
              Layer 0 — Tarjan's search for a directed graph's strongly connected components,
              on stacks of its own. Imports ONLY the stdlib.
@@ -194,9 +193,9 @@ ir/          Layer 0 — IR nodes, IDs, traversal, editing, JSON round-trip. Imp
   irfacts/   Layer 0 — what a Document implies and does not state (subtypes, exposed properties,
              usage, recursion, correlation keys), derived on demand and never stored. Imports
              ir and stronglyconnected only.
-  irverify/  Layer 0 — structural-invariant checks over a compiled Document. Imports ir and scratchstate.
+  irverify/  Layer 0 — structural-invariant checks over a compiled Document. Imports ir and scratchmap.
   irtest/    Layer 0 — golden-file helper (`-update` rewrites) and fixture helpers. Imports ir + go-cmp.
-compilers/   Layer 1 — the Compiler contract and the format-keyed registry. Imports ir and barrier.
+compilers/   Layer 1 — the Compiler contract and the format-keyed registry. Imports ir and panicguard.
   compile/   Layer 1 — what every compiler shares: the type registry with its coordinate map,
              diagnostics, and the naming and identifier grammars. Imports ir only.
   <format>/  Layer 1 — one compiler per format: its public face and nothing else — the
@@ -205,12 +204,12 @@ compilers/   Layer 1 — the Compiler contract and the format-keyed registry. Im
              never each other, never emitters/engine.
     internal/  Layer 1 — that compiler's own packages, each with its own allowlist rather than
              the compiler's. The ordering among them is real and enforced, from diag (reaches
-             only ir and barrier) up to operation, document and detect: each sits in one of
+             only ir and panicguard) up to operation, document and detect: each sits in one of
              five layers, which `layers` in `internal/archtest` names. None may reach the
              compiler above it.
     e2e/     Test files only, so outside the layering: that compiler's end-to-end tests, the
              conformance corpus and goldens among them, compiled through its public face.
-pass/        Layer 1 — IR → IR passes. Imports ir, ir/irfacts and scratchstate.
+pass/        Layer 1 — IR → IR passes. Imports ir, ir/irfacts and scratchmap.
 emitters/*   Layer 2 — each package imports what docs/emitters/packages.md tables for it; never a
              compiler, the engine or another target. Most are not built yet; packages.md lists
              those that are.
@@ -226,15 +225,15 @@ engine/      Layer 3 — orchestration; imports everything below. It owns every 
   output/    the IR document to a stream or a file, through engine/internal/atomicfile.
   project/   the project configuration a run generates from: the plan's policy and each
              target's output root and options, decoded and validated. Imports ir, pathfold,
-             pathquote, emitters, emitters/options and emitters/plan.
+             pathfmt, emitters, emitters/options and emitters/plan.
   emit/      the emit stage: each target configured before the spec is read, then the plan
              built once and each target run through the contract's checked calls. No I/O.
              Imports ir, ir/irfacts, emitters, emitters/plan and engine/project.
   artifacts/ a generation's writes and prunes under its output root, planned before the run's
-             verdict and applied after, so an interrupted write recovers. Imports ir, barrier,
-             pathfold, pathquote, emitters, emitters/manifest and engine/internal/atomicfile.
+             verdict and applied after, so an interrupted write recovers. Imports ir, panicguard,
+             pathfold, pathfmt, emitters, emitters/manifest and engine/internal/atomicfile.
 cmd/morphic/ Layer 4 — CLI; imports ir + emitters + engine (and its cache, report, output,
-             triage and artifacts) + pathquote + its command framework (cobra, pflag).
+             triage and artifacts) + pathfmt + its command framework (cobra, pflag).
 cmd/morphic-harness/
              Layer 4 — sweeps a spec or directory through the oracles; imports internal/harness.
 cmd/morphic-census/
@@ -504,7 +503,7 @@ departs from it, with what holds each difference.
   (`.claude/skills/morphic-reviewing-prs/references/testing.md#redundant-guard`).
 - **Bounded everything.** Every loop, queue, retry, buffer, and timeout has an explicit limit.
   Recursion is permitted **only** with a provably bounded depth: an explicit counter checked
-  against a named hard cap, recovered at the public boundary through `barrier.Catch`, the one
+  against a named hard cap, recovered at the public boundary through `panicguard.Catch`, the one
   way to recover the lint configuration allows. This applies directly to schema lowering and IR
   traversal — deep/cyclic specs are normal inputs, not edge cases. In the OpenAPI compiler a count
   held to a limit counts through `compilers/openapi/internal/budget`, whose zero `Limit` is

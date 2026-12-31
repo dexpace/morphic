@@ -84,7 +84,7 @@ func Decode(raw []byte) (Manifest, error) {
 	}
 	var decoded Manifest
 	if err := json.Unmarshal(raw, &decoded, json.RejectUnknownMembers(true)); err != nil {
-		return Manifest{}, fmt.Errorf("decode manifest: %w", jsonerror.Describe(err))
+		return Manifest{}, fmt.Errorf("decode manifest: %w", jsonerror.Format(err))
 	}
 	if err := checkManifest(decoded); err != nil {
 		return Manifest{}, fmt.Errorf("decode manifest: %w", err)

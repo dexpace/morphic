@@ -112,7 +112,7 @@ func objectMembers(raw []byte) (map[string]jsontext.Value, error) {
 	var members map[string]jsontext.Value
 	if err := json.Unmarshal(raw, &members,
 		jsontext.AllowDuplicateNames(false), jsontext.AllowInvalidUTF8(false)); err != nil {
-		return nil, fmt.Errorf("configuration: %w", jsonerror.Describe(err))
+		return nil, fmt.Errorf("configuration: %w", jsonerror.Format(err))
 	}
 	if members == nil {
 		return nil, errors.New("configuration: null is not a JSON object")
@@ -153,7 +153,7 @@ func migrate[T any](schema Schema[T], members map[string]jsontext.Value, stated 
 	}
 	migrated, err := json.Marshal(members, json.Deterministic(true))
 	if err != nil {
-		return nil, fmt.Errorf("migrated configuration: %w", jsonerror.Describe(err))
+		return nil, fmt.Errorf("migrated configuration: %w", jsonerror.Format(err))
 	}
 	return migrated, nil
 }

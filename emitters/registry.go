@@ -10,7 +10,7 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/dexpace/morphic/barrier"
+	"github.com/dexpace/morphic/panicguard"
 )
 
 // Registry holds the targets an engine may run, each under its key with the
@@ -104,11 +104,11 @@ func (r *Registry) Capabilities(key TargetKey) (Capabilities, bool) {
 // Target leaves none to name.
 func describe(emitter Emitter) (TargetKey, Capabilities, error) {
 	var key TargetKey
-	if err := barrier.Catch(func() { key = emitter.Target() }); err != nil {
+	if err := panicguard.Catch(func() { key = emitter.Target() }); err != nil {
 		return "", Capabilities{}, contractf("emitters: register: Target: %w", err)
 	}
 	var capabilities Capabilities
-	if err := barrier.Catch(func() { capabilities = emitter.Capabilities() }); err != nil {
+	if err := panicguard.Catch(func() { capabilities = emitter.Capabilities() }); err != nil {
 		return "", Capabilities{}, contractf("emitters: register: key %s: Capabilities: %w", quoteBounded(string(key)), err)
 	}
 	return key, capabilities, nil

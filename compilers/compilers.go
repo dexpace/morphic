@@ -12,8 +12,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/dexpace/morphic/barrier"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/panicguard"
 )
 
 // SourceFormat identifies one spec dialect a compiler accepts.
@@ -232,7 +232,7 @@ func (r *Registry) Register(compiler Compiler) error {
 // the compiler may keep the slice it answered with and change it later.
 func reported(compiler Compiler) ([]SourceFormat, error) {
 	var formats []SourceFormat
-	if err := barrier.Catch(func() { formats = compiler.Formats() }); err != nil {
+	if err := panicguard.Catch(func() { formats = compiler.Formats() }); err != nil {
 		return nil, breach("Formats", err)
 	}
 	return slices.Clone(formats), nil
@@ -393,7 +393,7 @@ func (r *Registry) SourceLimit(cfg Configuration) (int, error) {
 // barrier.
 func (e *registered) sourceLimit(opts Options) (int, error) {
 	var limit int
-	if perr := barrier.Catch(func() { limit = e.c.SourceLimit(opts) }); perr != nil {
+	if perr := panicguard.Catch(func() { limit = e.c.SourceLimit(opts) }); perr != nil {
 		return 0, fmt.Errorf("compilers: source limit of %s: %w", e.served(), breach("SourceLimit", perr))
 	}
 	return limit, nil
@@ -442,7 +442,7 @@ func (e *registered) ask(ctx context.Context, src Source, cfg Configuration) (an
 	}
 
 	a := answer{opts: opts, optsErr: optsErr}
-	if perr := barrier.Catch(func() { a.rec, a.diags, a.ok = e.c.Detect(ctx, src, opts) }); perr != nil {
+	if perr := panicguard.Catch(func() { a.rec, a.diags, a.ok = e.c.Detect(ctx, src, opts) }); perr != nil {
 		return answer{}, fmt.Errorf("compilers: detect by %s: %w", e.served(), breach("Detect", perr))
 	}
 	return a, nil
@@ -453,7 +453,7 @@ func (e *registered) ask(ctx context.Context, src Source, cfg Configuration) (an
 // configuring, a breach; what configuring itself failed with comes back as the
 // second result for the caller to judge, beside the defaults.
 func (e *registered) configured(cfg Configuration) (opts Options, failed, breached error) {
-	if perr := barrier.Catch(func() { opts, failed = optionsFor(e.c, cfg) }); perr != nil {
+	if perr := panicguard.Catch(func() { opts, failed = optionsFor(e.c, cfg) }); perr != nil {
 		return Options{}, nil, fmt.Errorf("compilers: detect by %s: %w", e.served(), breach("DecodeOptions", perr))
 	}
 	return opts, failed, nil

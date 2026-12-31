@@ -34,7 +34,7 @@ follows; each rule here is a cost a later change paid.
 | a rule or decision another package or phase already makes | `references/deciding-once.md#decide-once` | `Inferred` in `ir/inferred.go` |
 | a reading the parser library already makes | `.claude/skills/morphic-openapi-compiler/references/openapi-lessons.md#reuse-library-readings` | `Pointer` in `compilers/openapi/internal/fragment/fragment.go` |
 | a helper or algorithm another site may hold | `references/design-rules.md#share-only-what-means-the-same`, `references/design-rules.md#fallback-suits-the-decision` | `hoistScalar` in `compilers/openapi/internal/schema/scalar.go` |
-| code that needs no morphic concept | `references/design-rules.md#domain-free-code-lives-apart` | `Catch` in `barrier/barrier.go` |
+| code that needs no morphic concept | `references/design-rules.md#domain-free-code-lives-apart` | `Catch` in `panicguard/panicguard.go` |
 | code only some systems build | `references/design-rules.md#no-build-constrained-production-file` | `imagePath` in `engine/cache/build.go` |
 | a script, command, CI step, Makefile target or check | `references/design-rules.md#maintained-mechanism-first` | `forbidigo` in `.golangci.yml` |
 

@@ -12,8 +12,8 @@ import (
 	"strings"
 
 	"github.com/dexpace/morphic/emitters"
+	"github.com/dexpace/morphic/pathfmt"
 	"github.com/dexpace/morphic/pathfold"
-	"github.com/dexpace/morphic/pathquote"
 )
 
 // ErrOverlappingRoots reports two targets whose output roots are one
@@ -66,7 +66,7 @@ func checkRoots(project Project, keys []emitters.TargetKey) error {
 		}
 		first, second := min(outer.key, inner.key), max(outer.key, inner.key)
 		return fmt.Errorf("project: targets %.64q and %.64q, at %s and %s: %w", first, second,
-			pathquote.Quote(project.Targets[first].Output), pathquote.Quote(project.Targets[second].Output), ErrOverlappingRoots)
+			pathfmt.Quote(project.Targets[first].Output), pathfmt.Quote(project.Targets[second].Output), ErrOverlappingRoots)
 	}
 	return nil
 }
@@ -75,7 +75,7 @@ func checkRoots(project Project, keys []emitters.TargetKey) error {
 // options are no valid JSON object.
 func checkTarget(target Target) error {
 	if !filepath.IsAbs(target.Output) {
-		return fmt.Errorf("output %s is not an absolute path", pathquote.Quote(target.Output))
+		return fmt.Errorf("output %s is not an absolute path", pathfmt.Quote(target.Output))
 	}
 	if !target.Options.IsValid() || target.Options.Kind() != '{' {
 		return fmt.Errorf("options %.64q are no JSON object", string(target.Options))

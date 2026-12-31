@@ -29,7 +29,7 @@ var ErrUnknownTarget = errors.New("target is not registered")
 // quoteBounded returns text quoted as a Go string literal, cut to its first 64
 // runes, so a string a caller or a target supplies cannot size the message
 // quoting it. Every quote in this package goes through it but an artifact's
-// path, which pathquote cuts at its head, since its tail tells it apart.
+// path, which pathfmt cuts at its head, since its tail tells it apart.
 func quoteBounded(text string) string {
 	return fmt.Sprintf("%.64q", text)
 }
