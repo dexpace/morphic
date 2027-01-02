@@ -24,7 +24,7 @@ const (
 )
 
 // nearIndex answers which declared scheme a name no entry declares is a near
-// miss of, so its error can name it. It is built once per registry, from the
+// miss of, so its report can name it. It is built once per registry, from the
 // names of the schemes that reach a mechanism, and never written after.
 type nearIndex struct {
 	// canonical maps a neutral name (ir.CanonicalWords) to the least declared

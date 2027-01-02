@@ -77,7 +77,7 @@ const (
 	// flag (f32): only referential closure is asserted.
 	internsNoisy
 	// mints a node of its own for the target, so the reference resolves to
-	// something that says it has no mechanism, with an error-severity diagnostic.
+	// something that says it has no mechanism, with a warning-severity diagnostic.
 	mints
 )
 
@@ -139,8 +139,8 @@ func TestDanglingRefs_EveryReproducerIsExercised(t *testing.T) {
 
 // TestDanglingRefs_Reproducers compiles each issue-#14 reproducer and asserts the
 // produced IR has zero dangling references — every offending entry interns
-// correctly, or takes an error-severity diagnostic and is dropped or backed by a
-// node minted for it.
+// correctly, takes an error-severity diagnostic and is dropped, or is backed by a
+// node minted for it and reported.
 func TestDanglingRefs_Reproducers(t *testing.T) {
 	t.Parallel()
 	for _, tc := range danglingReproducers() {
