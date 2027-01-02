@@ -805,9 +805,9 @@ func asKind[T ir.TypeDef](t *testing.T, typeDef ir.TypeDef) T {
 }
 
 // TestLowerComponentSchema_RefSiblingConstraintBindsTheSite locks in the
-// $ref-sibling-constraint behaviour at a named component: lowerComponentSchema
-// resolves the component's own site via annotation.At, so a bound written
-// beside the $ref (S: {$ref: Target, minimum: 5}) binds S, not Target.
+// $ref-sibling-constraint behaviour at a named component: lowerReferenceTarget
+// reads the component's own site, so a bound written beside the $ref
+// (S: {$ref: Target, minimum: 5}) binds S, not Target.
 func TestLowerComponentSchema_RefSiblingConstraintBindsTheSite(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := schema.LoweredFor(t, `openapi: 3.1.0

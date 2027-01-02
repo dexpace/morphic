@@ -30,7 +30,7 @@ import (
 func refSiteRef(loweringContext schemactx.Context, types *compilerkit.TypeInterner, schemaStatement *schemaast.NormalizedSchema, schema *schemaast.Schema, pointer jsontext.Pointer, home annotation.Owner,
 ) (ir.TypeRef, []ir.Diagnostic) {
 	target, diags := refTypeRef(loweringContext, types, schemaStatement, pointer)
-	_, ref, homeDiags := homeDeclaration(loweringContext, types, schema, target, pointer, home, false)
+	ref, homeDiags := homeDeclaration(loweringContext, types, schema, target, pointer, home)
 	return ref, append(diags, homeDiags...)
 }
 
@@ -201,32 +201,19 @@ func KeptVerbatimAt(loweringContext schemactx.Context, pointer jsontext.Pointer)
 	return KeepDiscriminatorsWithin(loweringContext, nil, pointer)
 }
 
-// recordDiscarded records id as explicitly superseded or dropped during this
+// RecordDiscarded records id as explicitly superseded or dropped during this
 // compile so post-settlement pruning removes only seeded unreachable anonymous
 // nodes and leaves any accidental orphan for irverify to catch.
-func recordDiscarded(loweringContext schemactx.Context, id ir.TypeID) {
+func RecordDiscarded(loweringContext schemactx.Context, id ir.TypeID) {
 	runTrackersOf(loweringContext).discarded[id] = true
 }
 
-// RecordDiscarded records id as explicitly superseded or dropped during this
-// compile so post-settlement pruning removes it when nothing else reaches it.
-func RecordDiscarded(loweringContext schemactx.Context, id ir.TypeID) {
-	recordDiscarded(loweringContext, id)
-}
-
-// RecordDiscardedSite records a source provenance whose lowered Unmodeled
+// RecordDiscardedSites records source provenances whose lowered Unmodeled
 // container was dropped (such as an unpreservable construct or a header
 // discarded when a form part's encoding is kept whole) so landings written
-// beneath it are seeded for post-settlement pruning when nothing else reaches
+// beneath them are seeded for post-settlement pruning when nothing else reaches
 // them.
-func RecordDiscardedSite(loweringContext schemactx.Context, prov ir.Provenance) {
-	trackers := runTrackersOf(loweringContext)
-	trackers.discardedSites = append(trackers.discardedSites, prov)
-}
-
-// recordDiscardedSites appends every provenance in sites to the run's
-// discarded-site list.
-func recordDiscardedSites(loweringContext schemactx.Context, sites []ir.Provenance) {
+func RecordDiscardedSites(loweringContext schemactx.Context, sites ...ir.Provenance) {
 	trackers := runTrackersOf(loweringContext)
 	trackers.discardedSites = append(trackers.discardedSites, sites...)
 }
@@ -482,34 +469,18 @@ func namesReferent(loweringContext schemactx.Context, schemaStatement *schemaast
 // declaration has lowered (compilerkit.TypeInterner.Finish). It aliases where the schema
 // reduces to a shared target, so a $ref always resolves (invariants 1, 2), a
 // boolean schema included (GitHub #861), keeping the position's constraints
-// and examples.
+// and examples (lowerReferenceTarget).
 //
 // It lowers in the position's own context, whichever reference promised it:
-// from TopLevelDepth, as a walk of its own, in decl's document. A $ref with
-// siblings is aliased, keeping them.
+// from TopLevelDepth, as a walk of its own, in decl's document, which
+// loweringContext reads already (resolveAt). A $ref with siblings is aliased,
+// keeping them.
 func hoistSubSchema(loweringContext schemactx.Context, types *compilerkit.TypeInterner, decl *schemaast.NormalizedSchema, pointer jsontext.Pointer) []ir.Diagnostic {
-	defer func() {
-		trackers := runTrackersOf(loweringContext)
-		promiseKeptTargets(loweringContext, types, trackers)
-		if trackers.reserver != nil {
-			trackers.reserver.drain(loweringContext, types, trackers)
-		}
-	}()
-	schemaPositionAnnotationSources := annotation.At(decl)
-	// loweringContext reads the document that declares pointer already
-	// (resolveAt), which is where the bindings place decl.
-	ref, diags := LowerTypeRef(loweringContext, types, TopLevelDepth, decl, pointer)
-	if LoweredToOwnNode(loweringContext, pointer, ref) {
-		return diags
-	}
-	// As in lowerComponentSchema: this node is the first the pointer owns, so
-	// the annotations LowerTypeRef had nowhere to put now have a home, which its build
-	// gives them.
-	built, ownDiags := internOwnNode(loweringContext, types, decl, pointer, ref)
-	diags = append(diags, ownDiags...)
-	if built.node != nil && stated(schemaPositionAnnotationSources.Node) {
-		diags = append(diags, attachDeclaredAnnotations(loweringContext, schemaPositionAnnotationSources.Node, pointer, ref, &built)...)
-		diags = append(diags, settleNode(loweringContext, schemaPositionAnnotationSources.Node, ref, pointer, &built)...)
+	diags := lowerReferenceTarget(loweringContext, types, decl, pointer)
+	trackers := runTrackersOf(loweringContext)
+	promiseKeptTargets(loweringContext, types, trackers)
+	if trackers.reserver != nil {
+		trackers.reserver.drain(loweringContext, types, trackers)
 	}
 	return diags
 }

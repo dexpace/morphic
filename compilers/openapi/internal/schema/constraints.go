@@ -171,7 +171,7 @@ func keepTextBounds(loweringContext schemactx.Context, keptMap *ir.Unmodeled, sc
 func keepTextBoundAs(loweringContext schemactx.Context, keptMap *ir.Unmodeled, schema *schemaast.Schema, keyword, key string, pointer jsontext.Pointer,
 	root boundRoot,
 ) []ir.Diagnostic {
-	kept, diags := unmodeled.KeepNodeInto(keptMap, key, keyNode(schema, keyword), ir.ReasonUnimplemented, loweringContext.Place().At(jsonpointer.Append(pointer, keyword)))
+	kept, diags := unmodeled.KeepNodeInto(keptMap, key, unmodeled.KeyNode(schema, keyword), ir.ReasonUnimplemented, loweringContext.Place().At(jsonpointer.Append(pointer, keyword)))
 	if kept {
 		diags = append(diags, textBoundKept(loweringContext, keyword, pointer, root))
 	}
@@ -299,7 +299,7 @@ func keptLiteral(schema *schemaast.Schema, keyword string) (string, bool) {
 	if !keptCount(schema, keyword, countOf(schema, keyword)) {
 		return "", false
 	}
-	node := yamltree.Deref(keyNode(schema, keyword))
+	node := yamltree.Deref(unmodeled.KeyNode(schema, keyword))
 	if count, err := value.NumericLiteral(node); err == nil {
 		return string(count), true
 	}
@@ -378,14 +378,14 @@ func plus(n string, offset int64) string {
 // literal the model misreads is the load phase's to report, and reaches no
 // field.
 func keptCount(schema *schemaast.Schema, keyword string, model *int64) bool {
-	node := keyNode(schema, keyword)
+	node := unmodeled.KeyNode(schema, keyword)
 	return node != nil && specrules.Natural.Admits(node) && !annotation.CountIsExact(schema, keyword, model)
 }
 
 // refusedCount reports whether keyword is a count schema writes that is no
 // non-negative integer, which the load phase reports and no reader holds.
 func refusedCount(schema *schemaast.Schema, keyword string) bool {
-	node := keyNode(schema, keyword)
+	node := unmodeled.KeyNode(schema, keyword)
 	return isCount(keyword) && node != nil && !specrules.Natural.Admits(node)
 }
 

@@ -44,6 +44,9 @@ func lowerTypeArrayUnion(loweringContext schemactx.Context, types *compilerkit.T
 			read |= vb.read | shared
 			variantCloses = variantCloses || vb.closesAfterComposition
 			diags = append(diags, vDiags...)
+			if list.inferred && vb.node != nil {
+				markKindInferred(vb.node)
+			}
 			variants = append(variants, ir.Variant{
 				Name: compilerkit.NamingHint(string(variantKind)),
 				Type: ir.TypeRef{Target: vb.id},
@@ -64,12 +67,12 @@ func lowerTypeArrayUnion(loweringContext schemactx.Context, types *compilerkit.T
 
 // typeArray is what every variant of one type array reads beside its schema:
 // the types it lists, the flattened entries of the position it is written at,
-// and whether an object or array variant's build marks kind-inference
-// (lowerTypeList).
+// and whether the kind-inference policy read them (lowerTypeList).
 type typeArray struct {
 	types            []schemaast.JSONSchemaTypeName
 	flattenedEntries []annotation.FlattenedAllOfEntry
-	// inferred marks object and array variants with the kind-inference policy.
+	// inferred marks each variant, an object or an array alone, with the
+	// kind-inference policy.
 	inferred bool
 	// keptWholeByPosition says the position keeps the principal writing the list
 	// whole, so a variant keeps none of its bounds verbatim
@@ -154,15 +157,9 @@ func lowerTypeVariant(loweringContext schemactx.Context, types *compilerkit.Type
 	switch typeName {
 	case schemaast.KindObject:
 		built, diags := lowerModelAt(loweringContext, types, depth, schema, pointer, at, leavesDiscriminator, takes, list.flattenedEntries, list.objectConjuncts)
-		if list.inferred && built.node != nil {
-			markKindInferred(built.node)
-		}
 		return built, 0, diags
 	case schemaast.KindArray:
 		built, diags := lowerArray(loweringContext, types, depth, schema, pointer, nil, at, list.flattenedEntries, variantHomes.collection)
-		if list.inferred && built.node != nil {
-			markKindInferred(built.node)
-		}
 		return built, 0, diags
 	default:
 		shape := scalarShapeOf(content, typeName, variantFormat(writtenFormat(formatConjunct(schema, "", list.flattenedEntries).Node), typeName, list.types))

@@ -32,8 +32,7 @@ func reachedRoot(loweringContext schemactx.Context, target *schemaast.Normalized
 		return root
 	}
 	atOf := map[*schemaast.NormalizedSchema]reftable.DocumentPointer{target: at}
-	edges := map[*schemaast.NormalizedSchema][]*schemaast.NormalizedSchema{}
-	walkComponentsIn(statementWalkPool(loweringContext), target,
+	return settledIn(statementWalkPool(loweringContext), store, target,
 		func(from *schemaast.NormalizedSchema) []*schemaast.NormalizedSchema {
 			onward := referencedFrom(loweringContext, []*schemaast.NormalizedSchema{from})
 			next := make([]*schemaast.NormalizedSchema, 0, len(onward))
@@ -43,27 +42,19 @@ func reachedRoot(loweringContext schemactx.Context, target *schemaast.Normalized
 				}
 				next = append(next, ref.schemaStatement)
 			}
-			edges[from] = next
 			return next
 		},
-		func(next *schemaast.NormalizedSchema) bool { _, settled := store[next]; return settled },
-		func(component closedComponent[*schemaast.NormalizedSchema]) {
+		func(component closedComponent[*schemaast.NormalizedSchema]) boundRoot {
 			var out boundRoot
 			for _, member := range component.members {
 				referentReadCount(loweringContext).reached++
 				out |= siteRoot(loweringContext, member.Schema, atOf[member])
-				for _, edge := range edges[member] {
-					if settledRoot, settled := store[edge]; settled {
-						out |= settledRoot
-					}
+				for _, edge := range component.edges[member] {
+					out |= store[edge]
 				}
 			}
-			for _, member := range component.members {
-				store[member] = out
-				delete(edges, member)
-			}
+			return out
 		})
-	return store[target]
 }
 
 // referenced is a schema a $ref lands on, and where.

@@ -67,22 +67,16 @@ var rootKindEntries = []rootKindEntry{
 	{rootKindUUID, ir.PrimitiveUUID},
 }
 
-// rootKindBits maps each encoded IR primitive kind to its boundRoot kind bit.
-var rootKindBits = map[ir.PrimitiveKind]boundRoot{
-	ir.PrimitiveBytes:          rootKindBytes,
-	ir.PrimitiveDate:           rootKindDate,
-	ir.PrimitiveTime:           rootKindTime,
-	ir.PrimitiveDatetime:       rootKindDatetime,
-	ir.PrimitiveDatetimeOffset: rootKindDatetimeOffset,
-	ir.PrimitiveDuration:       rootKindDuration,
-	ir.PrimitiveURL:            rootKindURL,
-	ir.PrimitiveUUID:           rootKindUUID,
-}
-
 // rootKindBit returns the kind bit for primitive, or 0 if primitive is not one
 // of the encoded value kinds.
 func rootKindBit(primitive ir.PrimitiveKind) boundRoot {
-	return rootKindBits[primitive]
+	var out boundRoot
+	for _, entry := range rootKindEntries {
+		if entry.kind == primitive {
+			out |= entry.bit
+		}
+	}
+	return out
 }
 
 // textBoundKeys are the value bounds of a string instance, its length and its

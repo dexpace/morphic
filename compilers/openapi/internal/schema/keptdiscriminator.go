@@ -125,7 +125,7 @@ func keptRoute(loweringContext schemactx.Context, discriminator *schemaast.Discr
 	trackers := runTrackersOf(loweringContext)
 	trackers.keptTargets = append(trackers.keptTargets, end)
 	if chain.broken {
-		recordDiscarded(loweringContext, end.id)
+		RecordDiscarded(loweringContext, end.id)
 		return "", false, nil
 	}
 	return end.id, true, nil

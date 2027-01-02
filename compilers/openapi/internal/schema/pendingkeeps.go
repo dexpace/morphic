@@ -40,7 +40,7 @@ func entrySiteAt(comp allOfComposition, pointer jsontext.Pointer, role unmodeled
 	if i, found := comp.entryIndex(pointer); found {
 		order = unmodeled.EntryConjunct(i)
 	}
-	return unmodeled.ConjunctSite{Pointer: pointer, EntryKey: comp.entryKey(pointer), Role: role, Order: order}
+	return unmodeled.ConjunctSite{Pointer: pointer, EntryKey: allOfEntryKey(comp.pointer, pointer), Role: role, Order: order}
 }
 
 // addPendingKeeping records on pendingKeeps, as site's, a pending keep of each
@@ -54,7 +54,7 @@ func addPendingKeeping(loweringContext schemactx.Context, pendingKeeps *unmodele
 	}
 	keepingID := runTrackersOf(loweringContext).settlementHandlers.addKeeping(keepSpec)
 	for _, keyword := range keepSpec.keys {
-		node := keyNode(schema, keyword)
+		node := unmodeled.KeyNode(schema, keyword)
 		if node == nil {
 			continue
 		}
@@ -90,18 +90,14 @@ func pendingKeepOf(loweringContext schemactx.Context, site unmodeled.ConjunctSit
 func addPendingKeepsKeptAs(loweringContext schemactx.Context, pendingKeeps *unmodeled.Collector, site unmodeled.ConjunctSite, kept ir.Unmodeled,
 	keptReports unmodeled.KeptReports, source unmodeled.KeptKeywordSource, written *schemaast.Schema, entryUnread bool,
 ) []ir.Diagnostic {
-	reports, rest := keyedReports(kept, keptReports)
-	diags := keptReports.Diagnostics()
-	for _, key := range reportOrder(kept, reports, len(diags)) {
+	order, reports, rest := keyedReports(kept, keptReports)
+	for _, key := range order {
 		entry := kept[key]
 		pendingKeep := pendingKeepOf(loweringContext, site, key, writtenKeyword(key), entry.Value, entry.Reason, 0)
 		if written != nil && entry.Provenance.Pointer == jsonpointer.Append(site.Pointer, pendingKeep.Keyword) {
-			pendingKeep.Written = keyNode(written, pendingKeep.Keyword)
+			pendingKeep.Written = unmodeled.KeyNode(written, pendingKeep.Keyword)
 		}
-		for _, i := range reports[key] {
-			pendingKeep.Report = append(pendingKeep.Report, diags[i])
-		}
-		pendingKeep.Provenance = entry.Provenance
+		pendingKeep.Provenance, pendingKeep.Report = entry.Provenance, reports[key]
 		pendingKeep.KeptAtEveryConjunctSite = pendingKeep.KeptAtEveryConjunctSite && !entryUnread
 		pendingKeep.Source = source
 		pendingKeeps.Add(pendingKeep)
@@ -109,19 +105,29 @@ func addPendingKeepsKeptAs(loweringContext schemactx.Context, pendingKeeps *unmo
 	return rest
 }
 
-// keyedReports returns, by key, the indices of the reports paired with a key
-// kept holds, and the rest in order, which remain where they are drawn.
-func keyedReports(kept ir.Unmodeled, reports unmodeled.KeptReports) (map[string][]int, []ir.Diagnostic) {
-	out := make(map[string][]int, len(kept))
-	var rest []ir.Diagnostic
-	for i, report := range reports {
-		if _, held := kept[report.Key]; held {
-			out[report.Key] = append(out[report.Key], i)
+// keyedReports pairs reports with the keys kept holds: byKey holds the reports
+// of each key, order every key in the order its first report is drawn, so a node
+// settled reports what it keeps as its keeping steps did, those reported by none
+// last, by key, and rest the reports paired with no key, which remain where they
+// are drawn.
+func keyedReports(kept ir.Unmodeled, reports unmodeled.KeptReports) (order []string, byKey map[string][]ir.Diagnostic, rest []ir.Diagnostic) {
+	byKey = make(map[string][]ir.Diagnostic, len(kept))
+	for _, report := range reports {
+		if _, held := kept[report.Key]; !held {
+			rest = append(rest, report.Diagnostic)
 			continue
 		}
-		rest = append(rest, report.Diagnostic)
+		if len(byKey[report.Key]) == 0 {
+			order = append(order, report.Key)
+		}
+		byKey[report.Key] = append(byKey[report.Key], report.Diagnostic)
 	}
-	return out, rest
+	for _, key := range slices.Sorted(maps.Keys(kept)) {
+		if len(byKey[key]) == 0 {
+			order = append(order, key)
+		}
+	}
+	return order, byKey, rest
 }
 
 // addWritingPendingKeeps adds as pending keeps what each conjunct of comp's
@@ -196,21 +202,6 @@ func addWrittenPendingKeeps(loweringContext schemactx.Context, pendingKeeps *unm
 		pending = true
 	}
 	return pending
-}
-
-// reportOrder returns the keys of kept in the order their reports, indices
-// into a list of reportCount, are drawn, so a node settled reports what it
-// keeps as its keeping steps did, those reported by none last, by key.
-func reportOrder(kept ir.Unmodeled, reports map[string][]int, reportCount int) []string {
-	keys := slices.Sorted(maps.Keys(kept))
-	first := func(key string) int {
-		if len(reports[key]) == 0 {
-			return reportCount
-		}
-		return reports[key][0]
-	}
-	slices.SortStableFunc(keys, func(a, b string) int { return first(a) - first(b) })
-	return keys
 }
 
 // writtenKeyword is the keyword of the schema the entry under key holds: the

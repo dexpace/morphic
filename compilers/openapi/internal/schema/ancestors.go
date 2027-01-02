@@ -23,7 +23,6 @@ type ancestorsOfRun struct{}
 // lowering decides each Base, so it reads the source rather than the IR.
 type ancestorIndex struct {
 	answers map[*schemaast.Schema]ancestorAnswer
-	parents map[*schemaast.Schema][]*schemaast.Schema
 	// components numbers each answered schema's strongly connected component
 	// of the composition edges.
 	components map[*schemaast.Schema]int
@@ -47,8 +46,7 @@ type ancestorAt struct {
 // ancestorIndexOf returns the run's ancestorIndex.
 func ancestorIndexOf(loweringContext schemactx.Context) *ancestorIndex {
 	return schemactx.Memoize(loweringContext, ancestorsOfRun{}, func() *ancestorIndex {
-		return &ancestorIndex{answers: map[*schemaast.Schema]ancestorAnswer{}, parents: map[*schemaast.Schema][]*schemaast.Schema{},
-			components: map[*schemaast.Schema]int{}}
+		return &ancestorIndex{answers: map[*schemaast.Schema]ancestorAnswer{}, components: map[*schemaast.Schema]int{}}
 	})
 }
 
@@ -83,10 +81,7 @@ func onOneCompositionCycle(loweringContext schemactx.Context, a, b *schemaast.Sc
 // parentsOf returns the schemas schema's composition edges land on, in source
 // order, each once: its $ref allOf entries, and the $ref of an
 // aloneRefComponent. It counts each edge it reads (ancestorStepCount).
-func (x *ancestorIndex) parentsOf(loweringContext schemactx.Context, schema *schemaast.Schema) []*schemaast.Schema {
-	if parents, read := x.parents[schema]; read {
-		return parents
-	}
+func parentsOf(loweringContext schemactx.Context, schema *schemaast.Schema) []*schemaast.Schema {
 	var parents []*schemaast.Schema
 	add := func(target *schemaast.Schema) {
 		*ancestorStepCount(loweringContext)++
@@ -100,7 +95,6 @@ func (x *ancestorIndex) parentsOf(loweringContext schemactx.Context, schema *sch
 	for branch := range allOfRefEntries(loweringContext, schema) {
 		add(refBranchTarget(loweringContext, branch))
 	}
-	x.parents[schema] = parents
 	return parents
 }
 
@@ -120,12 +114,12 @@ func aloneRefComponent(schema *schemaast.Schema) bool {
 // members are answered in source order, so no climb's start orders an answer.
 func (x *ancestorIndex) solve(loweringContext schemactx.Context, start *schemaast.Schema) {
 	walkComponentsIn(&x.walks, start,
-		func(schema *schemaast.Schema) []*schemaast.Schema { return x.parentsOf(loweringContext, schema) },
+		func(schema *schemaast.Schema) []*schemaast.Schema { return parentsOf(loweringContext, schema) },
 		func(parent *schemaast.Schema) bool { _, solved := x.answers[parent]; return solved },
 		func(component closedComponent[*schemaast.Schema]) {
 			members := slices.Clone(component.members)
 			slices.SortFunc(members, compareSchemaPlaces)
-			x.answerComponent(loweringContext, members)
+			x.answerComponent(loweringContext, members, component.edges)
 		})
 }
 
@@ -135,11 +129,12 @@ func compareSchemaPlaces(a, b *schemaast.Schema) int {
 	return cmp.Or(cmp.Compare(a.At.Doc, b.At.Doc), jsonpointer.ComparePointers(a.At.Pointer, b.At.Pointer))
 }
 
-// answerComponent answers each member of a strongly connected component whose
-// edges out land on answered components. The members share the ancestors
-// outside it and add the component's other discriminated members, never
-// themselves: a schema on a composition cycle is no ancestor of its own.
-func (x *ancestorIndex) answerComponent(loweringContext schemactx.Context, members []*schemaast.Schema) {
+// answerComponent answers each of members, a strongly connected component whose
+// edges out land on answered components, edges holding each one's parents. The
+// members share the ancestors outside it and add the component's other
+// discriminated members, never themselves: a schema on a composition cycle is
+// no ancestor of its own.
+func (x *ancestorIndex) answerComponent(loweringContext schemactx.Context, members []*schemaast.Schema, edges map[*schemaast.Schema][]*schemaast.Schema) {
 	in := make(map[*schemaast.Schema]bool, len(members))
 	for _, member := range members {
 		in[member] = true
@@ -147,7 +142,7 @@ func (x *ancestorIndex) answerComponent(loweringContext schemactx.Context, membe
 	var outside []ancestorAt
 	children := map[*schemaast.Schema][]*schemaast.Schema{}
 	for _, member := range members {
-		for _, parent := range x.parentsOf(loweringContext, member) {
+		for _, parent := range edges[member] {
 			if in[parent] {
 				children[parent] = append(children[parent], member)
 				continue

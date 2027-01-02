@@ -55,13 +55,13 @@ func TestDeclarationOn_WritesTheDeclarationOnTheNodeInHand(t *testing.T) {
 
 // TestHomeDeclaration_HoistsAHomeFinishedWithTheDeclaration pins the alias a
 // declaration needing a node of its own takes over a target it does not own:
-// built once, the declaration written on it, and returned in hand for outer
-// frames to finish. A $ref site, its one caller lowering a reference, writes
-// nothing beside it to need one, so no source reaches this.
+// built once, with the declaration written on it. A source reaches this where a
+// $ref writes beside it a keyword no conjunction reads and nothing models, as
+// 3.1 reads a draft's `definitions`.
 func TestHomeDeclaration_HoistsAHomeFinishedWithTheDeclaration(t *testing.T) {
 	t.Parallel()
 	lowerer, schema, at := lowererDeclaringS(t)
-	built, ref, diags := homeDeclaration(lowerer.Ctx, lowerer.Types, schema, lowerer.Types.PrimitiveRef(ir.PrimitiveString), at, annotation.OwnerTypeNode, false)
+	ref, diags := homeDeclaration(lowerer.Ctx, lowerer.Types, schema, lowerer.Types.PrimitiveRef(ir.PrimitiveString), at, annotation.OwnerTypeNode)
 
 	assert.Equal(t, lowerer.Ctx.IDs().ForPointer(at), ref.Target, "the position resolves to its own alias")
 	assert.NotEmpty(t, diags, "what the alias keeps is reported")
@@ -69,7 +69,6 @@ func TestHomeDeclaration_HoistsAHomeFinishedWithTheDeclaration(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "kept", typeDef.Common().Docs.Description, "the declaration is written on the alias")
 	assert.Contains(t, typeDef.Common().Unmodeled, "openapi:readOnly")
-	assert.Same(t, typeDef, built.node, "the built node is returned in hand for outer frames")
 }
 
 // TestLowerSchemaNode_ALaterVisitWritesNothing pins that only the visit

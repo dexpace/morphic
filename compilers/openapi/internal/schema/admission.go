@@ -328,26 +328,14 @@ func conjunctsOf(loweringContext schemactx.Context, schemaStatement *schemaast.N
 // same instance and decides which of its branches applies to each kind, and
 // those branches (logicOf).
 func readEdgesOf(loweringContext schemactx.Context, schemaStatement *schemaast.NormalizedSchema) []*schemaast.NormalizedSchema {
-	out := conjunctsOf(loweringContext, schemaStatement)
-	logic := logicOf(loweringContext, schemaStatement)
-	if logic.condition == nil {
-		return out
-	}
-	out = append(out, logic.condition)
-	if logic.then != nil {
-		out = append(out, logic.then)
-	}
-	if logic.otherwise != nil {
-		out = append(out, logic.otherwise)
-	}
-	return out
+	return append(conjunctsOf(loweringContext, schemaStatement), logicOf(loweringContext, schemaStatement).statements()...)
 }
 
 // splitLogic returns edges, schemaStatement's read edges (readEdgesOf), as its
 // conjuncts and the statements of the `if` it writes and of that if's branches.
 func splitLogic(loweringContext schemactx.Context, schemaStatement *schemaast.NormalizedSchema, edges []*schemaast.NormalizedSchema) ([]*schemaast.NormalizedSchema, logicEdges) {
 	logic := logicOf(loweringContext, schemaStatement)
-	return edges[:len(edges)-logic.count()], logic
+	return edges[:len(edges)-len(logic.statements())], logic
 }
 
 // logicEdges are the statements of the `if` a statement writes and of the
@@ -374,19 +362,14 @@ func logicOf(loweringContext schemactx.Context, schemaStatement *schemaast.Norma
 	return out
 }
 
-// count returns how many non-nil statements l holds.
-func (l logicEdges) count() int {
+// statements returns the statements l holds, in the order readEdgesOf lists
+// them: none where no `if` is written, whose branches logicOf leaves out.
+func (l logicEdges) statements() []*schemaast.NormalizedSchema {
 	if l.condition == nil {
-		return 0
+		return nil
 	}
-	total := 1
-	if l.then != nil {
-		total++
-	}
-	if l.otherwise != nil {
-		total++
-	}
-	return total
+	return slices.DeleteFunc([]*schemaast.NormalizedSchema{l.condition, l.then, l.otherwise},
+		func(schemaStatement *schemaast.NormalizedSchema) bool { return schemaStatement == nil })
 }
 
 // writesCondition reports whether schemaStatement writes an `if` schema, one
@@ -451,7 +434,7 @@ func (walk *admissionWalk) settle(component closedComponent[*schemaast.Normalize
 		return
 	}
 	root := component.members[0]
-	conjuncts, logic := splitLogic(walk.loweringContext, root, component.rootEdges)
+	conjuncts, logic := splitLogic(walk.loweringContext, root, component.edges[root])
 	admission := walk.readOne(root, conjuncts, walk.conditionalRead(logic))
 	walk.store.read[root] = admission
 	walk.store.merged += len(admission.admitted.forms) + admission.admitted.size()

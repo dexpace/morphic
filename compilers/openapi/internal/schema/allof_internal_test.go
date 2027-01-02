@@ -100,7 +100,7 @@ func TestAllOfEntries_KeysSpellEachEntrysPath(t *testing.T) {
 	}
 	var inline int
 	for i, entry := range entries {
-		assert.Equal(t, wantKeys[i], comp.entryKey(entry.pointer))
+		assert.Equal(t, wantKeys[i], allOfEntryKey(comp.pointer, entry.pointer))
 		if !entry.wrapper {
 			inline++
 		}

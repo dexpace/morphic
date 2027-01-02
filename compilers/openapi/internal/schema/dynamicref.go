@@ -10,7 +10,6 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
@@ -34,10 +33,10 @@ type dynamicRef struct {
 // $recursiveRef where the rows of the dialect schema is read in define it, as
 // 2019-09's do (docs/compilers/openapi.md#dynamic-ref).
 func dynamicRefOf(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer) (dynamicRef, bool) {
-	if node := keyNode(schema, "$dynamicRef"); node != nil {
+	if node := unmodeled.KeyNode(schema, "$dynamicRef"); node != nil {
 		return dynamicRef{keyword: "$dynamicRef", node: node}, true
 	}
-	recursiveRefNode := keyNode(schema, "$recursiveRef")
+	recursiveRefNode := unmodeled.KeyNode(schema, "$recursiveRef")
 	if recursiveRefNode == nil || !loweringContext.Rules().RulesAt(loweringContext.DocPointer(pointer)).Defines("$recursiveRef") {
 		return dynamicRef{}, false
 	}
@@ -248,9 +247,10 @@ func nullKeywordsAlone(loweringContext schemactx.Context, schema *schemaast.Sche
 // shape, so any of these makes the reference irreducible; expanding regardless
 // would assert the target's shape and drop the sibling in silence.
 //
-// It counts narrowingKeywords as well as shapeKeywords, for the reason the
-// former record: an expansion takes the target whole, so a keyword it cannot
-// carry is lost whether or not it declares a shape by itself.
+// It counts the narrowing keywords of siblingKeywordTable as well as those
+// declaring shape, for the reason that table records: an expansion takes the
+// target whole, so a keyword it cannot carry is lost whether or not it declares
+// a shape by itself.
 func dynamicRefSiblings(schema *schemaast.Schema) bool {
 	if refWritten(schema) || declaresUnion(schema) {
 		return true
@@ -340,7 +340,7 @@ func dynamicHop(loweringContext schemactx.Context, at reftable.DocumentPointer) 
 	if referenceSite, ok := loweringContext.Bindings().Table().SchemaRefAt(at); ok {
 		return referenceSite.Chain.End, referenceSite.Chain.Status == reftable.Resolved
 	}
-	schema := annotation.At(loweringContext.Statements().At(at)).Node
+	schema := loweringContext.Statements().At(at).Schema
 	if !stated(schema) {
 		return reftable.DocumentPointer{}, false
 	}

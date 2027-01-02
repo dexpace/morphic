@@ -132,7 +132,7 @@ func diagDistributedCatchAll(loweringContext schemactx.Context, keptMap *ir.Unmo
 		}
 		return members
 	})
-	return append(diagClosedTargets(loweringContext, schema, pointer, entries), diagCatchAllScope(loweringContext, keptMap, catchAll, distributedMembers)...)
+	return append(diagClosedTargets(loweringContext, schema, pointer, entries), diagCatchAllScope(loweringContext, keptMap, catchAll, nil, distributedMembers)...)
 }
 
 // unkept is what entries keep where another node keeps their unread keywords:
@@ -334,7 +334,7 @@ func composedVariant(loweringContext schemactx.Context, types *compilerkit.TypeI
 	branch, diags := LowerTypeRef(loweringContext, types, depth, branchStatement, variantPointer)
 	referent := branch.Target
 	if unpacked {
-		recordDiscarded(loweringContext, referent)
+		RecordDiscarded(loweringContext, referent)
 		referent = variant
 	}
 	typeDef, variantDiags := buildComposedVariant(loweringContext, types, depth, rest, branchStatement, variantPointer, referent, common)

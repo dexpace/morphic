@@ -73,11 +73,10 @@ func kindsInferredFromShape(loweringContext schemactx.Context, schema *schemaast
 		return 0
 	}
 	var out kindSet
-	for _, set := range [...][]siblingKeyword{shapeKeywords, narrowingKeywords} {
-		for _, siblingKeyword := range set {
-			if siblingKeyword.infers != nil && siblingKeyword.inferredKinds&^out != 0 && siblingKeyword.infers(loweringContext.Statements(), schema) {
-				out |= siblingKeyword.inferredKinds
-			}
+	for _, sibling := range siblingKeywordTable {
+		if sibling.infers && sibling.inferredKinds&^out != 0 && sibling.writes(schema) &&
+			(sibling.typed == nil || sibling.typed(loweringContext.Statements(), schema)) {
+			out |= sibling.inferredKinds
 		}
 	}
 	return out
@@ -85,20 +84,17 @@ func kindsInferredFromShape(loweringContext schemactx.Context, schema *schemaast
 
 // shapeKinds returns the kinds of instance the shape keywords schema writes
 // apply to alone, whether or not they infer one: an object for a
-// `discriminator` and for each keyword whose row in shapeKeywords or
-// narrowingKeywords claims one, as its predicate reads it written, an array
-// likewise (docs/compilers/openapi.md#shape-applicator). It is the one reading
+// `discriminator` and for each keyword whose row in siblingKeywordTable claims
+// one, as its predicate reads it written, an array likewise (docs/compilers/openapi.md#shape-applicator). It is the one reading
 // of what they speak of.
 func shapeKinds(schema *schemaast.Schema) kindSet {
 	var out kindSet
 	if schema.Discriminator() != nil {
 		out = kindObject
 	}
-	for _, set := range [...][]siblingKeyword{shapeKeywords, narrowingKeywords} {
-		for _, siblingKeyword := range set {
-			if siblingKeyword.inferredKinds&^out != 0 && siblingKeyword.writes(schema) {
-				out |= siblingKeyword.inferredKinds
-			}
+	for _, sibling := range siblingKeywordTable {
+		if sibling.inferredKinds&^out != 0 && sibling.writes(schema) {
+			out |= sibling.inferredKinds
 		}
 	}
 	return out
@@ -113,62 +109,46 @@ func markKindInferred(typeDef ir.TypeDef) {
 }
 
 // siblingKeyword is a keyword whose presence beside a union or a $dynamicRef
-// leaves something for the position to carry, with how a schema writes it, the
-// kind of instance it speaks of where it applies to one kind alone, and, for a
-// keyword giving the type of a member, an element or a value, where it does,
-// which a schema naming no kind is read as (kindsInferredFromShape). infers is
-// nil for a keyword that never does.
+// leaves something for the position to carry, with how a schema writes it and
+// the kind of instance it speaks of where it applies to one kind alone. infers
+// marks one giving the type of a member, an element or a value, so a schema
+// naming no kind is read as that kind (kindsInferredFromShape): wherever it is
+// written, or, where typed is not nil, where typed reports that it gives one.
 type siblingKeyword struct {
 	key           string
 	writes        func(*schemaast.Schema) bool
 	inferredKinds kindSet
-	infers        func(*schemaast.SchemaCache, *schemaast.Schema) bool
+	infers        bool
+	typed         func(*schemaast.SchemaCache, *schemaast.Schema) bool
 }
 
-// shapeKeywords are the keywords that declare data shape — a type, a property
-// set, a value set, composition, or a catch-all — rather than only narrowing
-// what an already-declared shape accepts (docs/compilers/openapi.md#union-beside-structure).
-var shapeKeywords = []siblingKeyword{
-	{"properties", func(schema *schemaast.Schema) bool { return len(schema.ObjectKeywords().Properties) > 0 }, kindObject,
-		func(_ *schemaast.SchemaCache, schema *schemaast.Schema) bool {
-			return len(schema.ObjectKeywords().Properties) > 0
-		}},
-	{"const", func(schema *schemaast.Schema) bool { return schema.Const() != nil }, 0, nil},
-	{"enum", enumWritten, 0, nil},
-	{"allOf", writesConjuncts, 0, nil},
+// siblingKeywordTable holds first the keywords that declare data shape — a
+// type, a property set, a value set, composition, or a catch-all — then, from
+// `required` on, those only narrowing what an already-declared shape accepts
+// (docs/compilers/openapi.md#union-beside-structure). That line is about what
+// to *build*. Wherever the question is instead whether a lowering can carry
+// what the position wrote, the distinction does not apply: an ir.Union has no
+// element type, so `{oneOf: [...], items: {...}}` loses the `items` as surely
+// as a co-declared property set. An `items` list narrows too, read off the raw
+// node, since nothing documents what the parser's model holds there.
+var siblingKeywordTable = []siblingKeyword{
+	{"properties", func(schema *schemaast.Schema) bool { return len(schema.ObjectKeywords().Properties) > 0 }, kindObject, true, nil},
+	{"const", func(schema *schemaast.Schema) bool { return schema.Const() != nil }, 0, false, nil},
+	{"enum", enumWritten, 0, false, nil},
+	{"allOf", writesConjuncts, 0, false, nil},
 	{"additionalProperties", func(schema *schemaast.Schema) bool {
 		return written(schema.ObjectKeywords().AdditionalProperties)
-	}, kindObject, func(memoizingSchemaReader *schemaast.SchemaCache, schema *schemaast.Schema) bool {
+	}, kindObject, true, func(memoizingSchemaReader *schemaast.SchemaCache, schema *schemaast.Schema) bool {
 		return typesInstances(memoizingSchemaReader, schema.ObjectKeywords().AdditionalProperties)
 	}},
-	{"patternProperties", func(schema *schemaast.Schema) bool { return len(schema.ObjectKeywords().PatternProperties) > 0 }, kindObject,
-		func(_ *schemaast.SchemaCache, schema *schemaast.Schema) bool {
-			return len(schema.ObjectKeywords().PatternProperties) > 0
-		}},
-	{"type", func(schema *schemaast.Schema) bool { return len(effectiveTypes(schema)) > 0 }, 0, nil},
-}
-
-// narrowingKeywords are the keywords that constrain an instance without
-// declaring a shape to build. They sit on the narrowing side of shapeKeywords'
-// line, and that line is about what to *build*. Wherever the question is
-// instead whether a lowering can carry what the position wrote, the distinction
-// does not apply: an ir.Union has no element type, so
-// `{oneOf: [...], items: {...}}` loses the `items` as surely as it would lose a
-// co-declared property set. An `items` list narrows too, read off the raw node,
-// since nothing documents what the parser's model holds there.
-var narrowingKeywords = []siblingKeyword{
-	{"required", func(schema *schemaast.Schema) bool { return len(schema.ObjectKeywords().Required) > 0 }, kindObject, nil},
-	{"items", func(schema *schemaast.Schema) bool {
-		_, listed := listedItems(schema)
-		return listed || written(schema.ArrayKeywords().Items)
-	}, kindArray, func(memoizingSchemaReader *schemaast.SchemaCache, schema *schemaast.Schema) bool {
+	{"patternProperties", func(schema *schemaast.Schema) bool { return len(schema.ObjectKeywords().PatternProperties) > 0 }, kindObject, true, nil},
+	{"type", func(schema *schemaast.Schema) bool { return len(effectiveTypes(schema)) > 0 }, 0, false, nil},
+	{"required", func(schema *schemaast.Schema) bool { return len(schema.ObjectKeywords().Required) > 0 }, kindObject, false, nil},
+	{"items", writesItems, kindArray, true, func(memoizingSchemaReader *schemaast.SchemaCache, schema *schemaast.Schema) bool {
 		_, listed := listedItems(schema)
 		return listed || typesInstances(memoizingSchemaReader, schema.ArrayKeywords().Items)
 	}},
-	{"prefixItems", func(schema *schemaast.Schema) bool { return len(schema.ArrayKeywords().PrefixItems) > 0 }, kindArray,
-		func(_ *schemaast.SchemaCache, schema *schemaast.Schema) bool {
-			return len(schema.ArrayKeywords().PrefixItems) > 0
-		}},
+	{"prefixItems", func(schema *schemaast.Schema) bool { return len(schema.ArrayKeywords().PrefixItems) > 0 }, kindArray, true, nil},
 }
 
 // typesInstances reports whether sub, the schema an `items` or an
@@ -181,15 +161,13 @@ func typesInstances(memoizingSchemaReader *schemaast.SchemaCache, sub schemaast.
 	return sub.SchemaValueForm() == schemaast.FormObject && !memoizingSchemaReader.Subschema(sub).WritesOnlyIdentifierAndMetaKeywords()
 }
 
-// siblingKeywords returns the keywords of shapeKeywords and narrowingKeywords
-// that schema writes, in that order.
+// siblingKeywords returns the keywords of siblingKeywordTable that schema
+// writes, in that order.
 func siblingKeywords(schema *schemaast.Schema) []string {
 	var out []string
-	for _, set := range [...][]siblingKeyword{shapeKeywords, narrowingKeywords} {
-		for _, siblingKeyword := range set {
-			if siblingKeyword.writes(schema) {
-				out = append(out, siblingKeyword.key)
-			}
+	for _, sibling := range siblingKeywordTable {
+		if sibling.writes(schema) {
+			out = append(out, sibling.key)
 		}
 	}
 	return out
@@ -199,8 +177,7 @@ func siblingKeywords(schema *schemaast.Schema) []string {
 // keyword but those but names, without building the list, as most schemas a
 // reader asks of write one.
 func writesSiblingKeyword(schema *schemaast.Schema, but ...string) bool {
-	writes := func(sibling siblingKeyword) bool {
+	return slices.ContainsFunc(siblingKeywordTable, func(sibling siblingKeyword) bool {
 		return !slices.Contains(but, sibling.key) && sibling.writes(schema)
-	}
-	return slices.ContainsFunc(shapeKeywords, writes) || slices.ContainsFunc(narrowingKeywords, writes)
+	})
 }

@@ -150,18 +150,18 @@ func TestMembers_ReadsAPartThroughItsAliasesAndNothingElse(t *testing.T) {
 		"type/bare":  &ir.Scalar{ID: "type/bare"},
 		"type/u":     &ir.Union{ID: "type/u"},
 	}
-	rec := &members{byID: map[ir.TypeID]modelFields{"type/N": {}}, settled: map[ir.TypeID]bool{},
+	rec := &members{registry: reg, byID: map[ir.TypeID]modelFields{"type/N": {}}, settled: map[ir.TypeID]bool{},
 		tables: map[ir.TypeID]merge.RedeclaredWireNameTable{}, shared: map[string]bool{"p": true}, reads: budget.New(budget.Unbounded()),
 		aliases: ir.NewAliasChainIndex(reg.Lookup)}
 
-	got := rec.tableOf(reg, "type/alias", "type/X")
+	got := rec.tableOf("type/alias", "type/X")
 	require.Len(t, got, 1, "q is declared once")
 	assert.Equal(t, ir.TypeID("type/M"), got["p"].Owner)
 	assert.Contains(t, rec.tables, ir.TypeID("type/M"), "a model the walks did not note is read once")
-	assert.Len(t, rec.tableOf(reg, "type/N", "type/X"), 1)
+	assert.Len(t, rec.tableOf("type/N", "type/X"), 1)
 	assert.NotContains(t, rec.tables, ir.TypeID("type/N"), "a noted model is read as it is until settled")
 	for _, target := range []ir.TypeID{"type/loop", "type/bare", "type/u", "type/missing"} {
-		assert.Nil(t, rec.tableOf(reg, target, "type/X"), target)
+		assert.Nil(t, rec.tableOf(target, "type/X"), target)
 	}
 	assert.Empty(t, rec.cut, "no read was refused")
 }
@@ -184,11 +184,11 @@ func TestMembers_ReadingAModelNotSettledChargesItsComposition(t *testing.T) {
 		"type/M":     &ir.Model{ID: "type/M", Properties: []ir.Property{property("property/M")}},
 		"type/M2":    &ir.Model{ID: "type/M2", Properties: []ir.Property{property("property/M2")}},
 	}
-	rec := &members{byID: map[ir.TypeID]modelFields{"type/N": {}}, settled: map[ir.TypeID]bool{},
+	rec := &members{registry: reg, byID: map[ir.TypeID]modelFields{"type/N": {}}, settled: map[ir.TypeID]bool{},
 		tables: map[ir.TypeID]merge.RedeclaredWireNameTable{}, shared: map[string]bool{"p": true}, reads: budget.New(budget.Unbounded()),
 		aliases: ir.NewAliasChainIndex(reg.Lookup)}
 
-	require.Len(t, rec.tableOf(reg, "type/N", "type/X"), 1)
+	require.Len(t, rec.tableOf("type/N", "type/X"), 1)
 	assert.Equal(t, 4+3+3+1, rec.reads.Spent(), "types, entries, declarations and the table's entry")
 }
 

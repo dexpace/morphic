@@ -111,7 +111,7 @@ func refinedKeeps(loweringContext schemactx.Context, schema *schemaast.Schema, r
 	principalBuiltPositionNode := inlinePrincipalBuiltPositionNode(loweringContext, refinement.principal, target, pointer)
 	admissionReader := newAdmissionReaderFor(loweringContext, schema)
 	position := refinedPosition{loweringContext: loweringContext, admissionReader: &admissionReader, schema: schema, pointer: pointer,
-		refinement: refinement, homes: homes, typed: typed, flattenedEntries: allOfEntryFoldingOf(loweringContext, schema), principalBuiltPositionNode: principalBuiltPositionNode,
+		refinement: refinement, homes: homes, typed: typed, folding: allOfEntryFoldingOf(loweringContext, schema), principalBuiltPositionNode: principalBuiltPositionNode,
 		collapsed: collapsedPrincipal(loweringContext, refinement.principal, schema), constChosen: chosenSetKeyword(refinement, schema) == "const"}
 	if refinement.principal != nil {
 		degraded, validation := keptUnion(loweringContext, schema)
@@ -135,7 +135,7 @@ func refinedKeeps(loweringContext schemactx.Context, schema *schemaast.Schema, r
 	}
 	unreadKeywordsByEntry, refEntries := entryUnreadKeywords(position)
 	keeps.refEntries = refEntries
-	keeps.entries = entryKeeps(loweringContext, schema, refinement.comp, func(i int) []string { return unreadKeywordsByEntry[i] }, position.flattenedEntries,
+	keeps.entries = entryKeeps(loweringContext, schema, refinement.comp, func(i int) []string { return unreadKeywordsByEntry[i] }, position.folding,
 		isAdditionalProperties)
 	finishEntryKeeps(position, keeps.entries)
 	return keeps
@@ -213,7 +213,7 @@ type refinedPosition struct {
 	refinement                                         refinement
 	homes                                              boundHomes
 	typed                                              setType
-	flattenedEntries                                   allOfEntryFolding
+	folding                                            []allOfEntryFolding
 	principalBuiltPositionNode, collapsed, constChosen bool
 }
 
@@ -308,7 +308,7 @@ func (r keywordRead) also(keyword string) keywordRead {
 func unreadKeywordRead(position refinedPosition, entry allOfEntry, at int) keywordRead {
 	loweringContext, refined, schema := position.loweringContext, position.refinement, position.schema
 	entrySchema := entry.schema.Schema
-	speaks := position.flattenedEntries.folds(loweringContext, entrySchema, at)
+	folding := position.folding[at]
 	entryBuiltPositionNode := position.principalBuiltPositionNode && refined.principalIs(entry)
 	collapsed := position.collapsed && refined.principalIs(entry)
 	typeRead := unionReadsType(readLoweredUnion(loweringContext, schema).besideRest)
@@ -323,7 +323,7 @@ func unreadKeywordRead(position refinedPosition, entry allOfEntry, at int) keywo
 		default:
 		}
 		switch {
-		case key == "allOf" && entry.wrapper, speaks(key) && folds(loweringContext, entrySchema, key, position.homes), collapsed && isUnionKeyword(key):
+		case key == "allOf" && entry.wrapper, folding.folds(loweringContext, entrySchema, key) && folds(loweringContext, entrySchema, key, position.homes), collapsed && isUnionKeyword(key):
 			return true
 		case typeRead && key == "type", key == "discriminator" && routesUnion(loweringContext, schema, entrySchema),
 			listComposesMembers(loweringContext, refined, schema, key):
@@ -628,7 +628,7 @@ func restatedByReferent(loweringContext schemactx.Context, refined refinement, s
 		// A key of properties names a property, no keyword.
 		return restatesReferentProperties(loweringContext, principal.schema, schema)
 	}
-	written := yamltree.Deref(keyNode(schema, key))
+	written := yamltree.Deref(unmodeled.KeyNode(schema, key))
 	writtenAt, placed := siteOf(schema)
 	if principal == nil || principal.schema.Ref == nil || written == nil || written.Kind != yaml.MappingNode || !placed {
 		return false
@@ -704,7 +704,7 @@ func restates(pairs []yamltree.Pair, written, target *schemaast.Schema) bool {
 		}
 		seen[pair.Key] = true
 		raw, err := unmodeled.RawFromNode(pair.Val)
-		held, heldErr := unmodeled.RawFromNode(keyNode(target, pair.Key))
+		held, heldErr := unmodeled.RawFromNode(unmodeled.KeyNode(target, pair.Key))
 		if err != nil || heldErr != nil || !hasKey(target, pair.Key) || !bytes.Equal(raw, held) {
 			return false
 		}
@@ -823,38 +823,22 @@ func (k outcomeKeeps) addPositionPendingKeeps(loweringContext schemactx.Context,
 ) []ir.Diagnostic {
 	position := positionSite(pointer)
 	keywords, tagged := k.besideTag(positionNode)
-	if len(keywords) > 0 {
-		addPendingKeeping(loweringContext, pendingKeeps, position, schema, keeping{
-			keys: keywords, reason: ir.ReasonDegradedLowering, keep: func(keptMap *ir.Unmodeled, keys []string) []ir.Diagnostic {
-				return recordUnread(loweringContext, keptMap, schema, keys, shape, pointer)
-			},
-		})
-	}
-	if len(tagged) > 0 {
-		addPendingKeeping(loweringContext, pendingKeeps, position, schema, keeping{
-			keys: tagged, reason: ir.ReasonDegradedLowering, keep: func(keptMap *ir.Unmodeled, keys []string) []ir.Diagnostic {
-				return keepTagBeside(loweringContext, keptMap, schema, keys, pointer)
-			},
-		})
-	}
-	if len(k.text) > 0 {
-		addPendingKeeping(loweringContext, pendingKeeps, position, schema, keeping{
-			keys: k.text, reason: ir.ReasonUnimplemented, keep: func(keptMap *ir.Unmodeled, keys []string) []ir.Diagnostic {
-				return keepTextBounds(loweringContext, keptMap, schema, keys, pointer, k.root)
-			},
-		})
-	}
-	if len(k.validation) > 0 {
-		addPendingKeeping(loweringContext, pendingKeeps, position, schema, keeping{
-			keys: k.validation, reason: ir.ReasonValidationOnly, keep: func(keptMap *ir.Unmodeled, keys []string) []ir.Diagnostic {
-				diags := make([]ir.Diagnostic, 0, len(keys))
-				for _, key := range keys {
-					diags = append(diags, keepValidationOnlyKeyword(loweringContext, keptMap, schema, key, pointer)...)
-				}
-				return diags
-			},
-		})
-	}
+	addPendingKeeping(loweringContext, pendingKeeps, position, schema, unreadKeeping(loweringContext, schema, keywords, shape, pointer))
+	addPendingKeeping(loweringContext, pendingKeeps, position, schema, keeping{
+		keys: tagged, reason: ir.ReasonDegradedLowering, keep: func(keptMap *ir.Unmodeled, keys []string) []ir.Diagnostic {
+			return keepTagBeside(loweringContext, keptMap, schema, keys, pointer)
+		},
+	})
+	addPendingKeeping(loweringContext, pendingKeeps, position, schema, textBoundKeeping(loweringContext, schema, k.text, pointer, k.root))
+	addPendingKeeping(loweringContext, pendingKeeps, position, schema, keeping{
+		keys: k.validation, reason: ir.ReasonValidationOnly, keep: func(keptMap *ir.Unmodeled, keys []string) []ir.Diagnostic {
+			diags := make([]ir.Diagnostic, 0, len(keys))
+			for _, key := range keys {
+				diags = append(diags, keepValidationOnlyKeyword(loweringContext, keptMap, schema, key, pointer)...)
+			}
+			return diags
+		},
+	})
 	if len(k.nulls) == 0 && len(k.refEntries) == 0 {
 		return nil
 	}

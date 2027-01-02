@@ -89,7 +89,7 @@ func listedTuple(loweringContext schemactx.Context, schema *schemaast.Schema) (i
 // tuple as the drafts before 2020-12 spell one, and false where it writes no
 // list. The parser's model has no form for such a list, so only its node tells.
 func listedItems(schema *schemaast.Schema) (int, bool) {
-	node := keyNode(schema, "items")
+	node := unmodeled.KeyNode(schema, "items")
 	if node == nil || node.Kind != yaml.SequenceNode {
 		return 0, false
 	}
@@ -180,9 +180,8 @@ func ListedTuple(loweringContext schemactx.Context, schemaStatement *schemaast.N
 			schemaStatement = end
 		}
 	}
-	at, placed := siteOf(schemaStatement.Schema)
-	there, read := schemactx.InDocument(loweringContext, at.Doc)
-	if !placed || !read {
+	there, at, placed := placedAt(loweringContext, schemaStatement.Schema)
+	if !placed {
 		return nil, nil, false
 	}
 	count, tuple := listedTuple(there, schemaStatement.Schema)
@@ -191,9 +190,9 @@ func ListedTuple(loweringContext schemactx.Context, schemaStatement *schemaast.N
 	}
 	entries = make([]*schemaast.NormalizedSchema, 0, count)
 	for i := range count {
-		entries = append(entries, heldAt(there, jsonpointer.Append(at.Pointer, "items", strconv.Itoa(i))))
+		entries = append(entries, heldAt(there, jsonpointer.Append(at, "items", strconv.Itoa(i))))
 	}
-	return entries, heldAt(there, jsonpointer.Append(at.Pointer, "additionalItems")), true
+	return entries, heldAt(there, jsonpointer.Append(at, "additionalItems")), true
 }
 
 // heldAt returns the statement of the schema the bindings hold at pointer of
@@ -271,21 +270,12 @@ func missingArrayItems(loweringContext schemactx.Context, schema *schemaast.Sche
 	if !anyInlineConjunct(loweringContext, schema, writesArrayType) || anyInlineConjunct(loweringContext, schema, writesItems) {
 		return nil
 	}
-	if !writesConjuncts(schema) {
-		return []ir.Diagnostic{missingArrayItemsAt(loweringContext, pointer)}
-	}
-	admissionReader := newAdmissionReader(loweringContext)
-	if admissionReader.of(loweringContext.Statements().Read(schema)).items != nil {
+	if writesConjuncts(schema) && admissionOf(loweringContext, loweringContext.Statements().Read(schema)).admitted.items != nil {
 		return nil
 	}
-	return []ir.Diagnostic{missingArrayItemsAt(loweringContext, pointer)}
-}
-
-// missingArrayItemsAt is the warning missingArrayItems draws at pointer.
-func missingArrayItemsAt(loweringContext schemactx.Context, pointer jsontext.Pointer) ir.Diagnostic {
-	return loweringContext.DiagAt(ir.SeverityWarning, diag.MissingArrayItems, pointer,
+	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.MissingArrayItems, pointer,
 		"OpenAPI 3.0 requires items when type is array, and this schema writes none, "+
-			"so only its other keywords constrain its elements")
+			"so only its other keywords constrain its elements")}
 }
 
 // eachInlineConjunct yields schema and each inline entry of its flattened
@@ -317,16 +307,7 @@ func anyInlineConjunct(loweringContext schemactx.Context, schema *schemaast.Sche
 // inlineConjuncts returns schema and each inline entry of its flattened allOf,
 // the schema objects a position writes in place.
 func inlineConjuncts(loweringContext schemactx.Context, schema *schemaast.Schema) []*schemaast.Schema {
-	out := []*schemaast.Schema{schema}
-	if !writesConjuncts(schema) {
-		return out
-	}
-	for _, entry := range loweringContext.Statements().Read(schema).Entries {
-		if stated(entry.Schema) && entry.Ref == nil {
-			out = append(out, entry.Schema)
-		}
-	}
-	return out
+	return slices.Collect(eachInlineConjunct(loweringContext, schema))
 }
 
 // writesItems reports whether schema writes `items`, one schema or a list.

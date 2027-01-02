@@ -244,40 +244,23 @@ func (t textBoundIntersection) keep(loweringContext schemactx.Context, unmodeled
 	return diags
 }
 
-// boundConjunct is where a conjunct of a bound a node carrying text of another
-// kind intersects is (intersectTextBounds): noConjunct (zero value),
-// listConjunct, or a flattened entry among the flattened entries the node is
-// read beside (entryConjunct).
-type boundConjunct int
-
-const (
-	// noConjunct is where the conjuncts intersect in a value none of them writes.
-	noConjunct boundConjunct = iota
-	// listConjunct is the list, the schema whose node carries the text.
-	listConjunct
-)
-
-// entryConjunct returns the boundConjunct for the flattened entry at index.
-func entryConjunct(index int) boundConjunct {
-	return boundConjunct(index + 2)
-}
-
-// flattenedEntryIndex returns the index of the flattened entry owner is, and
-// false where owner is listConjunct or noConjunct.
-func (owner boundConjunct) flattenedEntryIndex() (int, bool) {
-	if owner < 2 {
-		return 0, false
-	}
-	return int(owner - 2), true
+// boundConjunct is a conjunct of the bounds a node carrying text of another
+// kind intersects (intersectTextBounds), with what it bounds: first the list,
+// the schema whose node carries the text, then each flattened entry the node is
+// read beside, in order.
+type boundConjunct struct {
+	schema *schemaast.Schema
+	bounds *ir.Constraints
 }
 
 // intersectionWriting is the writing of a bound its conjuncts intersect in: the
-// conjunct, or noConjunct and the value, and each other conjunct stating a
-// value, which the intersected one replaces.
+// index of the conjunct writing that value, or the value where computed says
+// none does, and of each other conjunct stating one, which it replaces.
 type intersectionWriting struct {
 	value    ir.RawValue
-	consumed []boundConjunct
-	owner    boundConjunct
+	consumed []int
+	owner    int
+	computed bool
 }
 
 // intersectTextBounds returns what a node carrying text of another kind takes
@@ -289,91 +272,72 @@ type intersectionWriting struct {
 // keeps them.
 func intersectTextBounds(loweringContext schemactx.Context, list *schemaast.Schema, flattenedEntries []annotation.FlattenedAllOfEntry, keys keySet) textBoundIntersection {
 	out := textBoundIntersection{kept: map[string]int{}, values: map[string]ir.RawValue{}, consumed: map[string][]*schemaast.Schema{}}
-	listBounds := writtenBounds(loweringContext, list)
-	flattenedEntryBounds := make([]*ir.Constraints, len(flattenedEntries))
-	for i, flattenedEntry := range flattenedEntries {
-		flattenedEntryBounds[i] = writtenBounds(loweringContext, flattenedEntry.Node)
+	conjuncts := make([]boundConjunct, 0, 1+len(flattenedEntries))
+	conjuncts = append(conjuncts, boundConjunct{schema: list, bounds: writtenBounds(loweringContext, list)})
+	for _, flattenedEntry := range flattenedEntries {
+		conjuncts = append(conjuncts, boundConjunct{schema: flattenedEntry.Node, bounds: writtenBounds(loweringContext, flattenedEntry.Node)})
 	}
 	for _, keyword := range valueConstraintKeywords {
 		if !keys.has(keyword) {
 			continue
 		}
-		intersection, ok := intersectionConjunct(loweringContext, keyword, list, listBounds, flattenedEntries, flattenedEntryBounds)
+		intersection, ok := intersectionConjunct(loweringContext, keyword, conjuncts)
 		if !ok {
 			continue
 		}
 		out.intersected |= keyBit(keyword)
-		for _, owner := range intersection.consumed {
-			flattenedEntryIndex, isFlattenedEntry := owner.flattenedEntryIndex()
-			if !isFlattenedEntry {
-				// A consumed conjunct states a value: the list, never noConjunct.
+		for _, index := range intersection.consumed {
+			if index == 0 {
 				out.yields |= keyBit(keyword)
-				out.consumed[keyword] = append(out.consumed[keyword], list)
-				continue
 			}
-			out.consumed[keyword] = append(out.consumed[keyword], flattenedEntries[flattenedEntryIndex].Node)
+			out.consumed[keyword] = append(out.consumed[keyword], conjuncts[index].schema)
 		}
-		flattenedEntryIndex, isFlattenedEntry := intersection.owner.flattenedEntryIndex()
 		switch {
-		case isFlattenedEntry:
-			out.kept[keyword] = flattenedEntryIndex
-		case intersection.owner == noConjunct:
+		case intersection.computed:
 			out.values[keyword] = intersection.value
+		case intersection.owner > 0:
+			out.kept[keyword] = intersection.owner - 1
 		default: // the list's own writing, which the node keeps itself
 		}
 	}
 	return out
 }
 
-// intersectionConjunct returns the writing of keyword that list and
-// flattenedEntries intersect in: the first writing the value they intersect
-// in, the list's before a flattened entry's, or that value where none writes
-// it; false where no flattened entry writes keyword or no one value holds what
-// they write. A conjunct stating no value, one the reading refused, intersects
-// none and is consumed by none.
-func intersectionConjunct(loweringContext schemactx.Context, keyword string, list *schemaast.Schema, listBounds *ir.Constraints,
-	flattenedEntries []annotation.FlattenedAllOfEntry, flattenedEntryBounds []*ir.Constraints,
-) (intersectionWriting, bool) {
+// intersectionConjunct returns the writing of keyword that conjuncts intersect
+// in: the first writing the value they intersect in, the list's before a
+// flattened entry's, or that value where none writes it; false where no
+// flattened entry writes keyword or no one value holds what they write. A
+// conjunct stating no value, one the reading refused, intersects none and is
+// consumed by none.
+func intersectionConjunct(loweringContext schemactx.Context, keyword string, conjuncts []boundConjunct) (intersectionWriting, bool) {
 	var reading boundReading
-	var owners, stating []boundConjunct
-	read := func(owner boundConjunct, schema *schemaast.Schema, bounds *ir.Constraints) {
-		owners = append(owners, owner)
-		if own := ownBound(loweringContext, schema, keyword, bounds); own != (ir.Constraints{}) {
-			reading.add(own)
-			stating = append(stating, owner)
+	var writing, stating []int
+	for i, conjunct := range conjuncts {
+		if !hasKey(conjunct.schema, keyword) {
+			continue
 		}
-	}
-	if hasKey(list, keyword) {
-		read(listConjunct, list, listBounds)
-	}
-	for i, flattenedEntry := range flattenedEntries {
-		if slices.Contains(declaredConstraints(flattenedEntry.Node), keyword) {
-			read(entryConjunct(i), flattenedEntry.Node, flattenedEntryBounds[i])
+		writing = append(writing, i)
+		if own := ownBound(loweringContext, conjunct.schema, keyword, conjunct.bounds); own != (ir.Constraints{}) {
+			reading.add(own)
+			stating = append(stating, i)
 		}
 	}
 	switch {
-	case !slices.ContainsFunc(owners, func(owner boundConjunct) bool {
-		_, isFlattenedEntry := owner.flattenedEntryIndex()
-		return isFlattenedEntry
-	}):
+	case len(writing) == 0 || writing[len(writing)-1] == 0:
 		return intersectionWriting{}, false
-	case len(owners) == 1:
-		return intersectionWriting{owner: owners[0]}, true // one flattened entry alone, kept as written
+	case len(writing) == 1:
+		return intersectionWriting{owner: writing[0]}, true // one flattened entry alone, kept as written
 	case !reading.valuesIntersect() || reading.intersection == nil:
 		return intersectionWriting{}, false
 	}
-	for _, owner := range stating {
-		schema, bounds := list, listBounds
-		if flattenedEntryIndex, isFlattenedEntry := owner.flattenedEntryIndex(); isFlattenedEntry {
-			schema, bounds = flattenedEntries[flattenedEntryIndex].Node, flattenedEntryBounds[flattenedEntryIndex]
-		}
-		if own := ownBound(loweringContext, schema, keyword, bounds); merge.SameConstraints(&own, reading.intersection) {
-			others := slices.DeleteFunc(slices.Clone(stating), func(other boundConjunct) bool { return other == owner })
-			return intersectionWriting{owner: owner, consumed: others}, true
+	for _, index := range stating {
+		if own := ownBound(loweringContext, conjuncts[index].schema, keyword, conjuncts[index].bounds); merge.SameConstraints(&own, reading.intersection) {
+			others := slices.DeleteFunc(slices.Clone(stating), func(other int) bool { return other == index })
+			return intersectionWriting{owner: index, consumed: others}, true
 		}
 	}
 	value, ok := boundValue(keyword, *reading.intersection)
-	return intersectionWriting{value: value, owner: noConjunct, consumed: stating}, ok
+	return intersectionWriting{value: value, computed: true, consumed: stating}, ok
 }
 
 // boundValue returns the multipleOf cons, the conjuncts' multipleOf

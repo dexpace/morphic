@@ -121,7 +121,7 @@ func diagComposedCatchAll(loweringContext schemactx.Context, model *ir.Model, sc
 	if catchAll.own && closedByFalseBesideMembers(entries) {
 		return diags
 	}
-	return append(diags, diagCatchAllScopeFor(loweringContext, &model.Unmodeled, catchAll, schema, conjunctionMembersReader(loweringContext, schema))...)
+	return append(diags, diagCatchAllScope(loweringContext, &model.Unmodeled, catchAll, schema, conjunctionMembersReader(loweringContext, schema))...)
 }
 
 // keepUnclosing keeps verbatim the position's additionalProperties where an

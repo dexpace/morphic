@@ -187,7 +187,7 @@ func composeBottom(loweringContext schemactx.Context, schema *schemaast.Schema, 
 				// written, its reference among them.
 				node = heldAt(loweringContext, entry.pointer).Node
 			}
-			_, keptDiags := keepNode(loweringContext, &model.Unmodeled, comp.entryKey(entry.pointer),
+			_, keptDiags := keepNode(loweringContext, &model.Unmodeled, allOfEntryKey(comp.pointer, entry.pointer),
 				node, ir.ReasonDegradedLowering, entry.pointer)
 			diags = append(diags, keptDiags...)
 		}
@@ -221,7 +221,7 @@ type allOfEntry struct {
 	schema *schemaast.NormalizedSchema
 	// pointer is where the entry was written, never rewritten to a flat index:
 	// property IDs, provenance, diagnostics, the entry's Unmodeled key
-	// (entryKey) and its name (schemactx.NameAt) all derive from it.
+	// (allOfEntryKey) and its name (schemactx.NameAt) all derive from it.
 	pointer jsontext.Pointer
 	// wrapper marks a flattened wrapper, which contributes its properties and
 	// required list, and is kept verbatim only for what else it writes.
@@ -248,15 +248,10 @@ type allOfComposition struct {
 	// warning docs/compilers/openapi.md#allof-disjoint-conjuncts describes, and
 	// is nil otherwise (readAllOf).
 	disjoint []string
-	// entryFoldsIntoPosition marks each entry that folds at the position
-	// (allOfEntryFoldingOf), and rebased each whose folding keywords write a
-	// relative $ref it reads against another base, so it does not. They are nil
-	// where the allOf is not what the position lowers (allOfDecides).
-	entryFoldsIntoPosition []bool
-	rebased                []bool
-	// apart is, by index, what each entry's conjuncts write otherwise, which
-	// does not fold (allOfEntryFolding.apart).
-	apart []map[string]bool
+	// folding is what each entry folds at the position, by index
+	// (allOfEntryFoldingOf): nothing where the allOf is not what the position
+	// lowers (allOfDecides).
+	folding []allOfEntryFolding
 	// conjoins is the pointer of the entry whose union the position lowers,
 	// distributing it across its variants (entryUnion), whose merge consumes it,
 	// and empty where no entry's is.
@@ -278,12 +273,6 @@ type allOfComposition struct {
 	// discriminatorConjunct is the inline entry whose discriminator the Model
 	// composing the entries holds (modelDiscriminator), nil for none.
 	discriminatorConjunct *schemaast.Schema
-}
-
-// folding is what a's entries fold at the position, as allOfEntryFoldingOf
-// read it where the allOf decides there.
-func (a allOfComposition) folding() allOfEntryFolding {
-	return allOfEntryFolding{entryFoldsIntoPosition: a.entryFoldsIntoPosition, rebased: a.rebased, apart: a.apart}
 }
 
 // allOfEntries returns the entries of schema's allOf as its statement flattens
@@ -332,9 +321,9 @@ func readAllOf(loweringContext schemactx.Context, schema *schemaast.Schema, poin
 	comp.disjoint = disjointNames(loweringContext, schema, comp.pointer, comp.entries)
 	comp.homes = boundHomes{value: modelTakes(boundKinds(loweringContext, schema))}
 	comp.catchAll = catchAllSourceOf(schema, comp.pointer, comp.entries)
+	comp.folding = make([]allOfEntryFolding, len(comp.entries))
 	if allOfDecides(loweringContext, schema) {
-		allOfEntryFolding := allOfEntryFoldingOf(loweringContext, schema)
-		comp.entryFoldsIntoPosition, comp.rebased, comp.apart = allOfEntryFolding.entryFoldsIntoPosition, allOfEntryFolding.rebased, allOfEntryFolding.apart
+		comp.folding = allOfEntryFoldingOf(loweringContext, schema)
 	}
 	if unionSite, _, ok := entryUnion(loweringContext, schema, pointer); ok {
 		comp.conjoins = unionSite.pointer
@@ -344,7 +333,7 @@ func readAllOf(loweringContext schemactx.Context, schema *schemaast.Schema, poin
 		comp.discriminatorConjunct = written.conjunctSchema
 	}
 	comp.kept = entryKeeps(loweringContext, schema, comp, func(i int) []string { return compositionUnreadKeywords(loweringContext, schema, comp, i) },
-		comp.folding(), catchAllKeyword)
+		comp.folding, catchAllKeyword)
 	return comp
 }
 
@@ -360,23 +349,11 @@ func allOfRefEntries(loweringContext schemactx.Context, schema *schemaast.Schema
 	}
 }
 
-// entryKey is the Unmodeled key an allOf entry at bptr is kept under: "openapi:"
-// and its path from the composed schema. The path's tokens are `allOf` and
-// decimal indices, so trimming the prefix is exact.
-func (a allOfComposition) entryKey(bptr jsontext.Pointer) string {
-	return allOfEntryKey(a.pointer, bptr)
-}
-
 // allOfEntryKey is the Unmodeled key an allOf entry at bptr under base is kept
-// under: "openapi:" and its path from base.
+// under: "openapi:" and its path from base. The path's tokens are `allOf` and
+// decimal indices, so trimming the prefix is exact.
 func allOfEntryKey(base, bptr jsontext.Pointer) string {
 	return "openapi:" + allOfEntryPath(base, bptr)
-}
-
-// entryPath is the path of the allOf entry at bptr from the composed schema,
-// "$ref" for the reference the composed schema writes beside its keywords.
-func (a allOfComposition) entryPath(bptr jsontext.Pointer) string {
-	return allOfEntryPath(a.pointer, bptr)
 }
 
 // allOfEntryPath is the path of the allOf entry at bptr from base, "$ref" for
@@ -574,13 +551,13 @@ func fillRefEntry(loweringContext schemactx.Context, types *compilerkit.TypeInte
 		return diags, false
 	}
 	if variant, unpacked := objectVariant(loweringContext, entry.schema); unpacked {
-		recordDiscarded(loweringContext, id)
+		RecordDiscarded(loweringContext, id)
 		id = variant
 	}
 	// Any keyword read beside $ref was already split into an inline entry
 	// (schemaast.SchemaCache), so a resolved $ref entry writes none
 	// for a node to keep beyond what homeDeclaration checks.
-	_, ref, homeDiags := homeDeclaration(loweringContext, types, branch.Schema, ir.TypeRef{Target: id}, entry.pointer, annotation.OwnerTypeNode, false)
+	ref, homeDiags := homeDeclaration(loweringContext, types, branch.Schema, ir.TypeRef{Target: id}, entry.pointer, annotation.OwnerTypeNode)
 	diags = append(diags, homeDiags...)
 	if isBase {
 		fields.model.Base = &ref
@@ -670,8 +647,6 @@ func compositionUnreadKeywords(loweringContext schemactx.Context, position *sche
 	if entry.schema.Ref != nil {
 		return failedRefUnreadKeywords(loweringContext, entry.schema)
 	}
-	folding := comp.folding()
-	speaks := folding.entryFoldsIntoPosition != nil && folding.entryFoldsIntoPosition[i]
 	conjoined := comp.conjoins != "" && entry.pointer == comp.conjoins
 	liftedAt, lifted := liftedEntryUnion(loweringContext, position, comp.pointer)
 	closes := comp.catchAll.entryAt(entry.pointer)
@@ -680,7 +655,7 @@ func compositionUnreadKeywords(loweringContext schemactx.Context, position *sche
 	homes := comp.homes
 	homes.value |= splitTakes(loweringContext, position)
 	return unmergedEntryKeys(entry.schema.Schema, func(keyword string) bool {
-		folded := speaks && !folding.apartAt(loweringContext, entry.schema.Schema, i, keyword) &&
+		folded := comp.folding[i].folds(loweringContext, entry.schema.Schema, keyword) &&
 			folds(loweringContext, entry.schema.Schema, keyword, homes)
 		consumed := mergeConsumes(entry.schema.Schema, keyword, entry.wrapper) && (!objectKeys.has(keyword) || !noObject)
 		return consumed || folded || typeRead && keyword == "type" ||

@@ -131,11 +131,8 @@ func keepUnread(loweringContext schemactx.Context, schema *schemaast.Schema, poi
 		}
 		return append(diags, recordSkippedFamilies(loweringContext, typeDef, &typeDef.Common().Unmodeled, schema, dispatched, pointer).Diagnostics()...)
 	}
-	shape := positionShape(typeDef, schema)
-	keepSpec := keeping{keys: unread, reason: ir.ReasonDegradedLowering, shape: shape, keep: func(keptMap *ir.Unmodeled, keys []string) []ir.Diagnostic {
-		return recordUnread(loweringContext, keptMap, schema, keys, shape, pointer)
-	}}
-	diags := keepAround(loweringContext, position, positionPointer, built, schema, pointer, keepSpec)
+	diags := keepAround(loweringContext, position, positionPointer, built, schema, pointer,
+		unreadKeeping(loweringContext, schema, unread, positionShape(typeDef, schema), pointer))
 	keeps := builtKeeps{pendingKeeps: &built.pendingKeeps, pointer: pointer, position: position, positionPointer: positionPointer}
 	return append(diags, keeps.keep(loweringContext, &typeDef.Common().Unmodeled, func(keptMap *ir.Unmodeled) unmodeled.KeptReports {
 		// What the principal's own choice passed over is reported where
@@ -220,10 +217,7 @@ func keepUnreadShared(loweringContext schemactx.Context, types *compilerkit.Type
 	if built.node == nil {
 		return built, nil
 	}
-	keepSpec := keeping{keys: unread, reason: ir.ReasonDegradedLowering, shape: shape, keep: func(keptMap *ir.Unmodeled, keys []string) []ir.Diagnostic {
-		return recordUnread(loweringContext, keptMap, schema, keys, shape, pointer)
-	}}
-	keptDiags := keepAround(loweringContext, position, positionPointer, &built, schema, pointer, keepSpec)
+	keptDiags := keepAround(loweringContext, position, positionPointer, &built, schema, pointer, unreadKeeping(loweringContext, schema, unread, shape, pointer))
 	boundsDiags = addBuiltPendingKeeps(loweringContext, position, positionPointer, &built.pendingKeeps, pointer, kept, reports)
 	keeps := builtKeeps{pendingKeeps: &built.pendingKeeps, pointer: pointer, position: position, positionPointer: positionPointer}
 	skippedDiags := keeps.keep(loweringContext, &built.node.Common().Unmodeled, func(keptMap *ir.Unmodeled) unmodeled.KeptReports {
@@ -299,10 +293,16 @@ func keepUnreadAcross(loweringContext schemactx.Context, schema *schemaast.Schem
 	if union.Discriminator != nil {
 		read |= keyBit("discriminator")
 	}
-	keepSpec := keeping{keys: unreadKeys(schema, read), reason: ir.ReasonDegradedLowering, shape: shape, keep: func(keptMap *ir.Unmodeled, keys []string) []ir.Diagnostic {
+	return keepAround(loweringContext, position, positionPointer, built, schema, pointer,
+		unreadKeeping(loweringContext, schema, unreadKeys(schema, read), shape, pointer))
+}
+
+// unreadKeeping is the keeping of unread, keywords schema, written at pointer,
+// writes that no home the position lowered to, shape, holds (recordUnread).
+func unreadKeeping(loweringContext schemactx.Context, schema *schemaast.Schema, unread []string, shape string, pointer jsontext.Pointer) keeping {
+	return keeping{keys: unread, reason: ir.ReasonDegradedLowering, shape: shape, keep: func(keptMap *ir.Unmodeled, keys []string) []ir.Diagnostic {
 		return recordUnread(loweringContext, keptMap, schema, keys, shape, pointer)
 	}}
-	return keepAround(loweringContext, position, positionPointer, built, schema, pointer, keepSpec)
 }
 
 // isKind reports whether typeDef is a live node of kind typeKind.

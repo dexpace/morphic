@@ -37,7 +37,7 @@ const (
 // lowerModelAt hoists an object schema as a Model at at, or as a Map when the
 // object is a map alone (objectNode), lowering its discriminator as
 // discriminator says. It reads the property-set cardinality itself, as an
-// object-shaped schema owns its node before lowerComponentSchema's internAlias
+// object-shaped schema owns its node before lowerReferenceTarget's internAlias
 // fallback runs (GitHub #129). A type list's object variant reads schema where
 // it is written, at pointer (docs/compilers/openapi.md#type-arrays), with
 // flattenedEntries and objectConjuncts, the conjuncts beside the list.
@@ -60,7 +60,7 @@ func lowerModelAt(loweringContext schemactx.Context, types *compilerkit.TypeInte
 		diags = append(diags, fillCatchAll(loweringContext, types, depth, model, schema.ObjectKeywords().AdditionalProperties, schema, pointer, closesAfterComposition(loweringContext, schema))...)
 		diags = append(diags, typeUnevaluatedCatchAll(loweringContext, types, depth, model, schema, pointer)...)
 		// Patterns matching a member the object declares apply to it too.
-		diags = append(diags, diagCatchAllScopeFor(loweringContext, &model.Unmodeled, catchAllSource{schema: schema, at: pointer, own: true}, schema,
+		diags = append(diags, diagCatchAllScope(loweringContext, &model.Unmodeled, catchAllSource{schema: schema, at: pointer, own: true}, schema,
 			conjunctionMembersReader(loweringContext, schema))...)
 		if discriminator == lowersDiscriminator {
 			lowered, discDiags := lowerDiscriminator(loweringContext, types, schema.Discriminator(), pointer, model, nil)
@@ -473,7 +473,7 @@ func forbidRest(loweringContext schemactx.Context, model *ir.Model) {
 		return
 	}
 	if model.AdditionalProperties.Value != nil {
-		recordDiscarded(loweringContext, model.AdditionalProperties.Value.Target)
+		RecordDiscarded(loweringContext, model.AdditionalProperties.Value.Target)
 	}
 	model.AdditionalProperties.Value = nil
 	if len(model.AdditionalProperties.Patterns) == 0 {

@@ -525,7 +525,7 @@ func collectEntryUnread(entries []allOfEntry, keptMap ir.Unmodeled, read keySet)
 // collides[key] when its canonical JSON differs from an earlier conjunct's.
 func recordUnreadValues(entrySchema *schemaast.Schema, unread []string, seenVal map[string]ir.RawValue, collides map[string]bool) {
 	for _, key := range unread {
-		raw, _, err := unmodeled.RenderKeywordDroppingExtensions(key, keyNode(entrySchema, key))
+		raw, _, err := unmodeled.RenderKeywordDroppingExtensions(key, unmodeled.KeyNode(entrySchema, key))
 		if err != nil {
 			continue
 		}

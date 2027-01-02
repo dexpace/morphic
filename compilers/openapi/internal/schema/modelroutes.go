@@ -69,14 +69,19 @@ type tagConstraints struct {
 	ownExtras   []*ir.Property
 	parents     []*tagConstraints
 	id          ir.TypeID
-	hasDynamic  bool
 	visitStamp  uint64
+}
+
+// hasDynamic reports whether c reaches a pattern or an extra property, its own
+// or a parent's.
+func (c *tagConstraints) hasDynamic() bool {
+	return len(c.ownPatterns) > 0 || len(c.ownExtras) > 0 || len(c.parents) > 0
 }
 
 // isEmpty reports whether c holds no collapsed bounds and reaches no dynamic
 // patterns or extra properties.
 func (c *tagConstraints) isEmpty() bool {
-	return c.bounds == nil && !c.hasDynamic
+	return c.bounds == nil && !c.hasDynamic()
 }
 
 // refusalKey keys one memoized discriminator tag-name refusal check.
@@ -208,7 +213,7 @@ func (stored *storedDiscriminator) settle(ctx context.Context, facts *irfacts.In
 	}
 	table := newRouteTable(stored, facts, registry, aliases)
 	table.judge()
-	if table.keptVerbatim > 0 && table.empty() {
+	if table.keepsRoute() && table.empty() {
 		return stored.keepWhole()
 	}
 	if !table.route(ctx) {
@@ -239,22 +244,21 @@ func (stored *storedDiscriminator) keepWhole() ([]ir.Diagnostic, *ir.Map) {
 // routeTable is one model discriminator's routes as its settlement builds
 // them.
 type routeTable struct {
-	stored       *storedDiscriminator
-	facts        *irfacts.Index
-	registry     ir.TypeRegistry
-	aliases      *ir.AliasChainIndex // the index of registry's alias chains
-	disc         *ir.Discriminator
-	spelled      map[string]bool      // every key the source's mapping writes
-	kept         map[string]string    // each entry kept verbatim, by key
-	keptIDs      map[string]ir.TypeID // the type each kept entry named
-	byEntry      map[ir.TypeID]bool
-	byName       map[ir.TypeID]string // each type routed by its component name
-	property     string               // the tag's wire name
-	keptDef      string               // the defaultMapping kept verbatim, "" for none
-	keptDefID    ir.TypeID            // the type it named
-	branchOut    []namedBranch        // the branches naming a type no route can reach
-	keptVerbatim int                  // the routes kept verbatim
-	inferred     bool                 // a string a type pins is mapped, by the inference policy
+	stored    *storedDiscriminator
+	facts     *irfacts.Index
+	registry  ir.TypeRegistry
+	aliases   *ir.AliasChainIndex // the index of registry's alias chains
+	disc      *ir.Discriminator
+	spelled   map[string]bool      // every key the source's mapping writes
+	kept      map[string]string    // each entry kept verbatim, by key
+	keptIDs   map[string]ir.TypeID // the type each kept entry named
+	byEntry   map[ir.TypeID]bool
+	byName    map[ir.TypeID]string // each type routed by its component name
+	property  string               // the tag's wire name
+	keptDef   string               // the defaultMapping kept verbatim, "" for none
+	keptDefID ir.TypeID            // the type it named
+	branchOut []namedBranch        // the branches naming a type no route can reach
+	inferred  bool                 // a string a type pins is mapped, by the inference policy
 }
 
 // newRouteTable starts the table of stored's discriminator.
@@ -279,6 +283,11 @@ func (t *routeTable) empty() bool {
 	return len(t.disc.Mapping) == 0 && len(t.disc.DecodeOnlyRoutes) == 0 && t.disc.Default == "" && len(t.byName) == 0
 }
 
+// keepsRoute reports whether the table keeps a route verbatim.
+func (t *routeTable) keepsRoute() bool {
+	return len(t.kept) > 0 || t.keptDef != "" || len(t.branchOut) > 0
+}
+
 // judge keeps each entry, the defaultMapping and each branch's name route that
 // reaches neither the model nor a subtype of it out of the typed routes, and
 // collects the types the rest route to.
@@ -295,12 +304,10 @@ func (t *routeTable) judge() {
 		}
 		delete(t.disc.Mapping, key)
 		t.kept[key], t.keptIDs[key] = written[key], target
-		t.keptVerbatim++
 	}
 	if t.disc.Default != "" && !t.routes(t.disc.Default) {
 		t.keptDef, t.keptDefID = t.stored.discriminator.DefaultMapping, t.disc.Default
 		t.disc.Default = ""
-		t.keptVerbatim++
 	}
 	t.nameRoutes()
 }
@@ -317,7 +324,6 @@ func (t *routeTable) nameRoutes() {
 		for _, branch := range t.stored.branches {
 			if !t.routes(branch.id) {
 				t.branchOut = append(t.branchOut, branch)
-				t.keptVerbatim++
 				continue
 			}
 			t.byName[branch.id] = branch.name
@@ -524,7 +530,7 @@ func (s *modelDiscriminators) declarationRefuses(admission *ir.ValueChecker, con
 			return ok
 		}
 	}
-	if !constraints.hasDynamic {
+	if !constraints.hasDynamic() {
 		return false
 	}
 	return s.dynamicRefuses(admission, constraints, value, left)
@@ -537,7 +543,6 @@ type tagCheckState struct {
 	admission    *ir.ValueChecker
 	value        ir.Value
 	left         int
-	checked      int
 	patternCount int
 	extraCount   int
 	patterns     [maxRouteTagDeclarations]string
@@ -583,12 +588,11 @@ func (state *tagCheckState) checkPatterns(patterns []string) (decided, refused b
 		if slices.Contains(state.patterns[:state.patternCount], pattern) {
 			continue
 		}
-		if state.checked == maxRouteTagDeclarations {
+		if state.patternCount+state.extraCount == maxRouteTagDeclarations {
 			return true, false
 		}
 		state.patterns[state.patternCount] = pattern
 		state.patternCount++
-		state.checked++
 		answer, used, ok := state.admission.CheckConstraintsWithin(&ir.Constraints{Pattern: pattern}, state.value, state.left)
 		state.left -= used
 		if !ok || answer == ir.MatchInvalid {
@@ -608,12 +612,11 @@ func (state *tagCheckState) checkExtras(extras []*ir.Property) (decided, refused
 		}) {
 			continue
 		}
-		if state.checked == maxRouteTagDeclarations {
+		if state.patternCount+state.extraCount == maxRouteTagDeclarations {
 			return true, false
 		}
 		state.extras[state.extraCount] = extraProperty
 		state.extraCount++
-		state.checked++
 		answer, used, ok := state.admission.Check(extraProperty.Type, extraProperty.Constraints, state.value, state.left)
 		state.left -= used
 		if !ok || answer == ir.MatchInvalid {
@@ -639,7 +642,7 @@ func (s *modelDiscriminators) constrainedTagProperties(registry ir.TypeRegistry,
 			return settled
 		},
 		func(component closedComponent[ir.TypeID]) {
-			merged := s.mergeConstrainedTagProperties(registry, aliases, component.members, property)
+			merged := s.mergeConstrainedTagProperties(registry, aliases, component, property)
 			for _, member := range component.members {
 				s.constrainedProperties[propertyTagKey{id: member, property: property}] = merged
 			}
@@ -672,20 +675,20 @@ func modelParents(registry ir.TypeRegistry, aliases *ir.AliasChainIndex, current
 // via ConstraintIntersection, own patterns and extra properties sort and
 // deduplicate canonically, and dynamic parents sort and deduplicate by
 // canonical TypeID.
-func (s *modelDiscriminators) mergeConstrainedTagProperties(registry ir.TypeRegistry, aliases *ir.AliasChainIndex, members []ir.TypeID, property string) *tagConstraints {
+func (s *modelDiscriminators) mergeConstrainedTagProperties(registry ir.TypeRegistry, aliases *ir.AliasChainIndex, component closedComponent[ir.TypeID], property string) *tagConstraints {
 	var bounds ir.ConstraintIntersection
 	var ownPatterns []string
 	var ownExtras []*ir.Property
 	var parents []*tagConstraints
-	minID := members[0]
-	for _, member := range members {
+	minID := component.members[0]
+	for _, member := range component.members {
 		minID = min(minID, member)
 		if model, _ := registry[member].(*ir.Model); model != nil {
 			for _, candidate := range s.ownProperties(member, model, property) {
 				bounds, ownPatterns, ownExtras = collectTagProperty(registry, aliases, candidate, bounds, ownPatterns, ownExtras)
 			}
 		}
-		for _, parent := range modelParents(registry, aliases, member) {
+		for _, parent := range component.edges[member] {
 			inherited := s.constrainedProperties[propertyTagKey{id: parent, property: property}]
 			if inherited == nil {
 				continue
@@ -693,7 +696,7 @@ func (s *modelDiscriminators) mergeConstrainedTagProperties(registry ir.TypeRegi
 			if inherited.bounds != nil {
 				bounds = bounds.Intersect(ir.ConstraintIntersectionOf(inherited.bounds))
 			}
-			if inherited.hasDynamic {
+			if inherited.hasDynamic() {
 				parents = append(parents, dynamicParentTarget(inherited))
 			}
 		}
@@ -710,7 +713,6 @@ func (s *modelDiscriminators) mergeConstrainedTagProperties(registry ir.TypeRegi
 		ownExtras:   ownExtras,
 		parents:     parents,
 		id:          minID,
-		hasDynamic:  len(ownPatterns) > 0 || len(ownExtras) > 0 || len(parents) > 0,
 	}
 }
 

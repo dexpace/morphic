@@ -398,7 +398,7 @@ func discardPartHeaders(ctx schemactx.Context, headers []ir.Header) {
 	for _, header := range headers {
 		schema.RecordDiscarded(ctx, header.Type.Target)
 		for _, entry := range header.Unmodeled {
-			schema.RecordDiscardedSite(ctx, entry.Provenance)
+			schema.RecordDiscardedSites(ctx, entry.Provenance)
 		}
 	}
 }

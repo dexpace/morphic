@@ -503,9 +503,7 @@ func unionShape(loweringContext schemactx.Context, schema *schemaast.Schema) str
 // (docs/compilers/openapi.md#allof-disjoint-conjuncts): each named by its
 // keyword, and the position lowered as shape.
 func diagUnionsShareNothing(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer, shape string) []ir.Diagnostic {
-	comp := allOfComposition{pointer: pointer}
-	comp.disjoint = pairReadingOf(loweringContext, schema)
-	return diagDisjointConjuncts(loweringContext, schema, comp.disjoint, comp.pointer, shape)
+	return diagDisjointConjuncts(loweringContext, schema, pairReadingOf(loweringContext, schema), pointer, shape)
 }
 
 // keywordRank orders the keywords a disjoint report names a conjunct by: an
@@ -564,7 +562,7 @@ func pairReadingOf(loweringContext schemactx.Context, schema *schemaast.Schema) 
 		tally.read(&admissionReader, "", schema)
 		for _, entry := range comp.entries {
 			if entry.schema.Ref == nil && declaresUnion(entry.schema.Schema) {
-				tally.read(&admissionReader, comp.entryPath(entry.pointer), entry.schema.Schema)
+				tally.read(&admissionReader, allOfEntryPath(comp.pointer, entry.pointer), entry.schema.Schema)
 			}
 		}
 		if admissionReader.incomplete() || tally.admittedTogether.reachable() || len(tally.names) < 2 {

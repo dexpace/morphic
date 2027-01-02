@@ -43,20 +43,20 @@ func LowerComponentSchemas(ctx context.Context, loweringContext schemactx.Contex
 		if ctx.Err() != nil {
 			return diags
 		}
-		diags = append(diags, lowerComponentSchema(loweringContext, types, schemaStatement, jsonpointer.Append("", "components", "schemas", name))...)
+		diags = append(diags, lowerReferenceTarget(loweringContext, types, schemaStatement, jsonpointer.Append("", "components", "schemas", name))...)
 	}
 	return diags
 }
 
-// lowerComponentSchema lowers one named component schema and guarantees a node
-// is registered at the component's own TypeID even when its schema reduces to a
+// lowerReferenceTarget lowers the schema written at pointer, a position a $ref
+// names, a component or one hoistSubSchema builds, and guarantees a node is
+// registered at the position's own TypeID even when its schema reduces to a
 // shared primitive/any or aliases another type. Without this, a component like
 // `MyId: {type: string, format: uuid}` would leave nothing at its component
 // pointer and every $ref to it would dangle (invariants 1 and 2).
-func lowerComponentSchema(loweringContext schemactx.Context, types *compilerkit.TypeInterner, schemaStatement *schemaast.NormalizedSchema, pointer jsontext.Pointer) []ir.Diagnostic {
-	schemaPositionAnnotationSources := annotation.At(schemaStatement)
+func lowerReferenceTarget(loweringContext schemactx.Context, types *compilerkit.TypeInterner, schemaStatement *schemaast.NormalizedSchema, pointer jsontext.Pointer) []ir.Diagnostic {
 	ref, diags := LowerTypeRef(loweringContext, types, TopLevelDepth, schemaStatement, pointer)
-	// A schema that lowered to the component's own node needs no alias, and its
+	// A schema that lowered to the position's own node needs no alias, and its
 	// annotations were attached where it was lowered.
 	if LoweredToOwnNode(loweringContext, pointer, ref) {
 		return diags
@@ -65,9 +65,9 @@ func lowerComponentSchema(loweringContext schemactx.Context, types *compilerkit.
 	// had nowhere to put now have a home, which its build gives them.
 	built, ownDiags := internOwnNode(loweringContext, types, schemaStatement, pointer, ref)
 	diags = append(diags, ownDiags...)
-	if built.node != nil && stated(schemaPositionAnnotationSources.Node) {
-		diags = append(diags, attachDeclaredAnnotations(loweringContext, schemaPositionAnnotationSources.Node, pointer, ref, &built)...)
-		diags = append(diags, settleNode(loweringContext, schemaPositionAnnotationSources.Node, ref, pointer, &built)...)
+	if built.node != nil && stated(schemaStatement.Schema) {
+		diags = append(diags, attachDeclaredAnnotations(loweringContext, schemaStatement.Schema, pointer, ref, &built)...)
+		diags = append(diags, settleNode(loweringContext, schemaStatement.Schema, ref, pointer, &built)...)
 	}
 	return diags
 }

@@ -20,19 +20,18 @@ import (
 )
 
 // homeDeclaration gives what schema writes at this position a home and returns
-// the built node (if hoisted) and the reference the position resolves to — an
-// alias over target where the keywords need a node of their own, target itself
-// where the position declares none.
+// the reference the position resolves to — an alias over target where the
+// keywords need a node of their own, target itself where the position declares
+// none.
 //
 // It is the one statement of that step, so its two callers, a $ref site
 // (refSiteRef) and an allOf entry's $ref (fillRefEntry), keep a declaration
 // the same way; a position skipping it would drop what was written at it
 // without a word (GitHub #116, #143).
 func homeDeclaration(loweringContext schemactx.Context, types *compilerkit.TypeInterner, schema *schemaast.Schema, target ir.TypeRef, pointer jsontext.Pointer, home annotation.Owner,
-	unhomed bool,
-) (builtPosition, ir.TypeRef, []ir.Diagnostic) {
-	if !homesDeclaration(loweringContext, schema, target, pointer, home, unhomed || declaresScoped(loweringContext, positionFlattenedEntries(loweringContext, schema, pointer, target))) {
-		return builtPosition{}, target, unhomedFindings(loweringContext, schema, target, pointer, home)
+) (ir.TypeRef, []ir.Diagnostic) {
+	if !homesDeclaration(loweringContext, schema, target, pointer, home, declaresScoped(loweringContext, positionFlattenedEntries(loweringContext, schema, pointer, target))) {
+		return target, unhomedFindings(loweringContext, schema, target, pointer, home)
 	}
 	var scratch builtPosition
 	alias, findings := scratchAlias(loweringContext, schema, target, pointer, nil, &scratch.pendingKeeps)
@@ -41,7 +40,8 @@ func homeDeclaration(loweringContext schemactx.Context, types *compilerkit.TypeI
 	scratch.node, scratch.id = alias, alias.ID
 	findings = append(findings, declarationOn(loweringContext, schema, target, pointer, home, &scratch)...)
 	findings = append(findings, settleNode(loweringContext, schema, target, pointer, &scratch)...)
-	return hoistHolding(loweringContext, types, pointer, target, alias, findings)
+	_, ref, findings := hoistHolding(loweringContext, types, pointer, target, alias, findings)
+	return ref, findings
 }
 
 // scratchAlias builds, on no registry, the alias over target homing the

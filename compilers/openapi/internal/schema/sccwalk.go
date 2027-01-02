@@ -19,8 +19,9 @@ type closedComponent[Vertex comparable] struct {
 	// first its root. The slice is the walk's own once the settling function
 	// returns.
 	members []Vertex
-	// rootEdges are the edges of the root, read once.
-	rootEdges []Vertex
+	// edges holds the edges of each member, read once, those to settled vertices
+	// included. The map is the walk's own once the settling function returns.
+	edges map[Vertex][]Vertex
 	// cyclic reports that a vertex of the component is reached from itself: it
 	// holds more than one, or its root has an edge to the root.
 	cyclic bool
@@ -120,6 +121,26 @@ func walkComponentsIn[Vertex comparable](pool *componentWalkPool[Vertex], root V
 	pool.idle = append(pool.idle, walk)
 }
 
+// settledIn returns root's value in store, reading the one value the members of
+// each component share by read, once every component its edges reach has its
+// own in store, which holds each vertex walked once it returns.
+func settledIn[Vertex comparable, Value any](pool *componentWalkPool[Vertex], store map[Vertex]Value, root Vertex,
+	edgesOf func(Vertex) []Vertex, read func(closedComponent[Vertex]) Value,
+) Value {
+	if value, settled := store[root]; settled {
+		return value
+	}
+	walkComponentsIn(pool, root, edgesOf,
+		func(vertex Vertex) bool { _, settled := store[vertex]; return settled },
+		func(component closedComponent[Vertex]) {
+			value := read(component)
+			for _, member := range component.members {
+				store[member] = value
+			}
+		})
+	return store[root]
+}
+
 // Edge returns the vertex from's edge at index, followed unless it is settled,
 // reading from's edges the first time it is asked of it.
 func (walk *componentWalk[Vertex]) Edge(from Vertex, index int) (to Vertex, follow, more bool) {
@@ -139,10 +160,9 @@ func (*componentWalk[Vertex]) LeaveVertex(Vertex) {}
 
 // CloseComponent settles the component members holds and forgets its edges.
 func (walk *componentWalk[Vertex]) CloseComponent(members []Vertex) {
-	rootEdges := walk.edges[members[0]]
 	walk.settle(closedComponent[Vertex]{
-		members: members, rootEdges: rootEdges,
-		cyclic: len(members) > 1 || slices.Contains(rootEdges, members[0]),
+		members: members, edges: walk.edges,
+		cyclic: len(members) > 1 || slices.Contains(walk.edges[members[0]], members[0]),
 	})
 	for _, member := range members {
 		delete(walk.edges, member)

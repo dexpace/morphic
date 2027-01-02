@@ -247,10 +247,10 @@ func TestReserveNodesAtReferenceTargets_SkipsUnreferencedDefs(t *testing.T) {
 	recordedDoc := lowerer.Document(t)
 	assert.Contains(t, recordedDoc.Types, ir.TypeID("type/anonymous/components/schemas/Holder/$defs/X"))
 
-	// RecordDiscarded and RecordDiscardedSite store dropped IDs and provenances.
+	// RecordDiscarded and RecordDiscardedSites store dropped IDs and provenances.
 	schema.RecordDiscarded(lowerer.Ctx, "type/anonymous/dropped")
 	prov := ir.Provenance{Source: 0, Pointer: "/components/headers/H/schema/not"}
-	schema.RecordDiscardedSite(lowerer.Ctx, prov)
+	schema.RecordDiscardedSites(lowerer.Ctx, prov)
 	assert.True(t, schema.DiscardedTypes(lowerer.Ctx)["type/anonymous/dropped"])
 	assert.Equal(t, []ir.Provenance{prov}, schema.DiscardedSites(lowerer.Ctx))
 }

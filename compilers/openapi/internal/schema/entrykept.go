@@ -114,11 +114,11 @@ const (
 
 // entryKeeps decides what each inline entry of comp, the allOf schema writes,
 // keeps of what unreadKeywordsOf says it left unread, by index. closure names
-// a keyword the position types no closure from, and folding is
-// schema's folding, nil where its allOf does not decide. What another conjunct
-// of the node writes otherwise the node's pending keeps settle.
+// a keyword the position types no closure from, and folding is what each entry
+// folds, by index, nothing where schema's allOf does not decide. What another
+// conjunct of the node writes otherwise the node's pending keeps settle.
 func entryKeeps(loweringContext schemactx.Context, schema *schemaast.Schema, comp allOfComposition, unreadKeywordsOf func(int) []string,
-	folding allOfEntryFolding, closure func(string) bool,
+	folding []allOfEntryFolding, closure func(string) bool,
 ) []keptEntry {
 	out := make([]keptEntry, len(comp.entries))
 	for i := range comp.entries {
@@ -127,8 +127,8 @@ func entryKeeps(loweringContext schemactx.Context, schema *schemaast.Schema, com
 		if len(kept) == 0 {
 			continue
 		}
-		out[i].whole = wholeCauseOf(loweringContext, comp.entries, i, out[i].unreadKeywords, folding, closure, kept)
-		out[i].folded = folding.entryFoldsIntoPosition != nil && folding.entryFoldsIntoPosition[i]
+		out[i].whole = wholeCauseOf(loweringContext, comp.entries, i, out[i].unreadKeywords, folding[i], closure, kept)
+		out[i].folded = folding[i].foldsIntoPosition
 		out[i].own, out[i].unionWhy = kept, foldedUnionWhy(loweringContext, schema, comp.entries[i].schema.Schema)
 		for _, key := range kept {
 			if isUnionKeyword(key) && comp.entries[i].schema.Ref == nil &&
@@ -199,9 +199,9 @@ func wholeCauseOf(loweringContext schemactx.Context, entries []allOfEntry, i int
 		return keptWholeBecauseOfClosure
 	case entry.capped || slices.Contains(unreadKeywords, "allOf"):
 		return keptWholeBecauseAllOfNotFlattened
-	case folding.rebased != nil && folding.rebased[i] || readsElsewhere(loweringContext, entries, entry, kept):
+	case folding.rebased || readsElsewhere(loweringContext, entries, entry, kept):
 		return keptWholeBecauseReadAgainstAnotherBase
-	case entry.schema.Ref == nil && !folding.foldsWhole(i) && disagreed(loweringContext, entry.schema.Schema, unreadKeywords):
+	case entry.schema.Ref == nil && !folding.foldsWhole() && disagreed(loweringContext, entry.schema.Schema, unreadKeywords):
 		return keptWholeBecauseConjunctsDisagree
 	default:
 		return keptApart
@@ -256,7 +256,7 @@ func readsElsewhere(loweringContext schemactx.Context, entries []allOfEntry, ent
 		return false
 	}
 	return slices.ContainsFunc(unreadKeywords, func(key string) bool {
-		raw, err := unmodeled.RawFromNode(keyNode(entrySchema, key))
+		raw, err := unmodeled.RawFromNode(unmodeled.KeyNode(entrySchema, key))
 		return err != nil || unmodeled.WritesReference(raw)
 	}) && !readsAtPosition(loweringContext, entrySchema, entry.pointer)
 }
@@ -432,7 +432,7 @@ func otherwiseReport(loweringContext schemactx.Context, compPointer jsontext.Poi
 // bound a boolean exclusive flag modifies (boundModifiedBy), which writes it
 // as one unit, and key itself for any other.
 func boundFoldKey(schema *schemaast.Schema, key string) string {
-	if node := keyNode(schema, key); node != nil {
+	if node := unmodeled.KeyNode(schema, key); node != nil {
 		if bound := boundModifiedBy(key, node); bound != "" {
 			keyword, _ := unmodeled.EntryKeyword(bound)
 			return keyword
@@ -488,10 +488,7 @@ func addOwnKeywordPendingKeeps(loweringContext schemactx.Context, pendingKeeps *
 	reports = append(reports, keepUnknownOf(loweringContext, &kept, entrySchema, unknown, at)...)
 	reports = append(reports, keepValidationOnly(loweringContext, &kept, entrySchema, logic, at, dialect)...)
 	diags := addPendingKeepsKeptAs(loweringContext, pendingKeeps, site, kept, reports, unmodeled.KeptByReader, entrySchema, true)
-	addPendingKeeping(loweringContext, pendingKeeps, site, entrySchema, keeping{keys: textBounds, reason: ir.ReasonUnimplemented,
-		keep: func(keptMap *ir.Unmodeled, keys []string) []ir.Diagnostic {
-			return keepTextBounds(loweringContext, keptMap, entrySchema, keys, at, entryKept.root)
-		}})
+	addPendingKeeping(loweringContext, pendingKeeps, site, entrySchema, textBoundKeeping(loweringContext, entrySchema, textBounds, at, entryKept.root))
 	where := namesOf(entryKept.entry.schema).where
 	unhomedKeeping := keeping{keys: unhomed, reason: ir.ReasonDegradedLowering, keep: func(keptMap *ir.Unmodeled, keys []string) []ir.Diagnostic {
 		return recordEntryUnhomed(loweringContext, keptMap, entryKept.entry, keys, shape, where, warn)
@@ -566,7 +563,7 @@ func keepValidationOnly(loweringContext schemactx.Context, kept *ir.Unmodeled, e
 		return nil
 	}
 	logical, unpreserved, reports := unmodeled.ValidationOnlyOf(entrySchema, logic, pointer, loweringContext.Place(), dialect)
-	recordDiscardedSites(loweringContext, unpreserved)
+	RecordDiscardedSites(loweringContext, unpreserved...)
 	*kept = unmodeled.MergeUnmodeled(*kept, logical)
 	return append(reports, keepValidationOnlyDiscriminators(loweringContext, logical)...)
 }
@@ -638,7 +635,7 @@ func keepUnknownOf(loweringContext schemactx.Context, keptMap *ir.Unmodeled, ent
 	}
 	undefined := slices.DeleteFunc(undefinedKeywords(loweringContext, entrySchema), func(key string) bool { return !slices.Contains(keys, key) })
 	unpreserved, reports := unmodeled.UnknownKeywordsIn(keptMap, entrySchema, pointer, loweringContext.Place(), others...)
-	recordDiscardedSites(loweringContext, unpreserved)
+	RecordDiscardedSites(loweringContext, unpreserved...)
 	return append(reports, unmodeled.UndefinedKeywordsIn(keptMap, entrySchema, undefined, pointer, loweringContext.Place())...)
 }
 

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
@@ -63,25 +64,13 @@ func memberSummaryOf(loweringContext schemactx.Context, schema *schemaast.Schema
 		return memberSummary{}
 	}
 	index := memberSummaryIndexOf(loweringContext)
-	if summary, settled := index.of[schema]; settled {
-		return summary
-	}
-	edges := map[*schemaast.Schema][]*schemaast.Schema{}
-	walkComponentsIn(&index.walks, schema,
+	return settledIn(&index.walks, index.of, schema,
 		func(from *schemaast.Schema) []*schemaast.Schema {
-			next := compositionChildSchemas(loweringContext, from)
-			edges[from] = next
-			return next
+			return compositionChildSchemas(loweringContext, from)
 		},
-		func(next *schemaast.Schema) bool { _, settled := index.of[next]; return settled },
-		func(component closedComponent[*schemaast.Schema]) {
-			summary := summarizeComponent(component.members, edges, index.of)
-			for _, member := range component.members {
-				index.of[member] = summary
-				delete(edges, member)
-			}
+		func(component closedComponent[*schemaast.Schema]) memberSummary {
+			return summarizeComponent(component, index.of)
 		})
-	return index.of[schema]
 }
 
 // compositionChildSchemas returns the stated schemas that schema composes: its
@@ -113,18 +102,16 @@ func compositionChildSchemas(loweringContext schemactx.Context, schema *schemaas
 
 // summarizeComponent combines own and already-settled child declared/required
 // names for a strongly connected component, capped at maxCatchAllSummaryNames.
-func summarizeComponent(members []*schemaast.Schema, edges map[*schemaast.Schema][]*schemaast.Schema,
-	settled map[*schemaast.Schema]memberSummary,
-) memberSummary {
+func summarizeComponent(component closedComponent[*schemaast.Schema], settled map[*schemaast.Schema]memberSummary) memberSummary {
 	var declared, required []string
 	var moreDeclared, moreRequired bool
-	for _, member := range members {
+	for _, member := range component.members {
 		object := member.ObjectKeywords()
 		for _, sub := range object.Properties {
 			declared = append(declared, sub.Name)
 		}
 		required = append(required, object.Required...)
-		for _, child := range edges[member] {
+		for _, child := range component.edges[member] {
 			if childSummary, ok := settled[child]; ok {
 				declared = append(declared, childSummary.declared...)
 				required = append(required, childSummary.required...)
@@ -193,12 +180,7 @@ func (m composedMembers) addOwn(loweringContext schemactx.Context, schema *schem
 // of its flattened allOf and what each $ref among them names.
 func membersOfConjunction(loweringContext schemactx.Context, schema *schemaast.Schema) composedMembers {
 	out := newComposedMembers()
-	seen := map[*schemaast.Schema]bool{}
-	out.addOwn(loweringContext, schema)
-	seen[schema] = true
-	for _, entry := range loweringContext.Statements().Read(schema).Entries {
-		out.add(loweringContext, loweringContext.Statements().Read(entry.Schema), seen)
-	}
+	out.add(loweringContext, loweringContext.Statements().Read(schema), map[*schemaast.Schema]bool{})
 	return out
 }
 
@@ -335,45 +317,27 @@ func namedCatchAllMembers(names []string, overflow bool) string {
 // (keepCatchAllKeyword), each catch-all keyword of catchAll whose scope reaches
 // a member the model holds beside its own object's
 // (docs/compilers/openapi.md#additional-properties): the model is the closed
-// subtype its author means. readMembers is asked only where catchAll reads
-// members, as it reads the whole composition below the model.
-func diagCatchAllScope(loweringContext schemactx.Context, unmodeled *ir.Unmodeled, catchAll catchAllSource, readMembers composedMembersReader) []ir.Diagnostic {
-	return diagCatchAllScopeFor(loweringContext, unmodeled, catchAll, nil, readMembers)
-}
-
-// memoizedMembersReader returns a composedMembersReader caching readMembers's
-// first call.
-func memoizedMembersReader(readMembers composedMembersReader) composedMembersReader {
-	var members composedMembers
-	loaded := false
-	return func() composedMembers {
-		if !loaded {
-			members, loaded = readMembers(), true
-		}
-		return members
-	}
-}
-
-// diagCatchAllScopeFor is diagCatchAllScope using schema's bounded
-// memberSummary when available so closed hierarchies avoid O(n^2) walks.
-func diagCatchAllScopeFor(loweringContext schemactx.Context, unmodeled *ir.Unmodeled, catchAll catchAllSource, schema *schemaast.Schema,
+// subtype its author means. It reads schema's bounded memberSummary, where
+// schema is the one the model composes and not nil, so closed hierarchies avoid
+// O(n^2) walks, and asks readMembers, which reads the whole composition below
+// the model, only where the summary leaves the scope open or catchAll writes a
+// pattern.
+func diagCatchAllScope(loweringContext schemactx.Context, unmodeled *ir.Unmodeled, catchAll catchAllSource, schema *schemaast.Schema,
 	readMembers composedMembersReader,
 ) []ir.Diagnostic {
 	if !readsMembers(loweringContext, catchAll) {
 		return nil
 	}
-	read := memoizedMembersReader(readMembers)
+	read := sync.OnceValue(readMembers)
 	var diags []ir.Diagnostic
 	additionalProperties := loweringContext.Statements().Subschema(catchAll.schema.ObjectKeywords().AdditionalProperties)
 	if additionalPropertiesRejects(additionalProperties) {
 		var scope catchAllScope
+		summarized := false
 		if schema != nil {
-			if fast, ok := closedCatchAllScopeFromSummary(loweringContext, catchAll, schema); ok {
-				scope = fast
-			} else {
-				scope = catchAllScopeOf(loweringContext, catchAll, read())
-			}
-		} else {
+			scope, summarized = closedCatchAllScopeFromSummary(loweringContext, catchAll, schema)
+		}
+		if !summarized {
 			scope = catchAllScopeOf(loweringContext, catchAll, read())
 		}
 		diags = append(diags, keepCatchAllKeyword(loweringContext, unmodeled, catchAll, "additionalProperties", scope)...)
@@ -482,8 +446,7 @@ func diagClosedTargets(loweringContext schemactx.Context, schema *schemaast.Sche
 // target's bounded memberSummary first.
 func refusedByClosedTarget(loweringContext schemactx.Context, target *schemaast.NormalizedSchema, sortedRequired []string) []string {
 	summary := memberSummaryOf(loweringContext, target.Schema)
-	var full composedMembers
-	loaded := false
+	full := sync.OnceValue(func() composedMembers { return membersOfConjunction(loweringContext, target.Schema) })
 	isDeclared := func(name string) bool {
 		if _, found := slices.BinarySearch(summary.declared, name); found {
 			return true
@@ -491,12 +454,7 @@ func refusedByClosedTarget(loweringContext schemactx.Context, target *schemaast.
 		if !summary.moreDeclared || len(summary.declared) > 0 && name < summary.declared[len(summary.declared)-1] {
 			return false
 		}
-		if !loaded {
-			full = newComposedMembers()
-			full.add(loweringContext, target, map[*schemaast.Schema]bool{})
-			loaded = true
-		}
-		_, declared := full.declared[name]
+		_, declared := full().declared[name]
 		return declared
 	}
 	var refused []string

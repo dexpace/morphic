@@ -83,13 +83,12 @@ func loweredEntrySite(loweringContext schemactx.Context, compPointer jsontext.Po
 func addBuiltPendingKeeps(loweringContext schemactx.Context, position *schemaast.Schema, positionPointer jsontext.Pointer, pendingKeeps *unmodeled.Collector, pointer jsontext.Pointer, kept ir.Unmodeled,
 	keptReports unmodeled.KeptReports,
 ) []ir.Diagnostic {
-	reports, rest := keyedReports(kept, keptReports)
-	diags := keptReports.Diagnostics()
+	order, reports, rest := keyedReports(kept, keptReports)
 	var comp allOfComposition
 	if position != nil {
 		comp = allOfEntries(loweringContext, position, positionPointer)
 	}
-	for _, key := range reportOrder(kept, reports, len(diags)) {
+	for _, key := range order {
 		entry := kept[key]
 		site := positionSite(placedPointer(positionPointer, pointer))
 		if position != nil {
@@ -99,10 +98,7 @@ func addBuiltPendingKeeps(loweringContext schemactx.Context, position *schemaast
 			pendingKeeps.AddEntry(loweredEntrySite(loweringContext, comp.pointer, comp.subject(), comp.entries[i], site))
 		}
 		pendingKeep := pendingKeepOf(loweringContext, site, key, writtenKeyword(key), entry.Value, entry.Reason, 0)
-		pendingKeep.Provenance, pendingKeep.Source = entry.Provenance, unmodeled.KeptByBuild
-		for _, i := range reports[key] {
-			pendingKeep.Report = append(pendingKeep.Report, diags[i])
-		}
+		pendingKeep.Provenance, pendingKeep.Source, pendingKeep.Report = entry.Provenance, unmodeled.KeptByBuild, reports[key]
 		pendingKeeps.Add(pendingKeep)
 	}
 	return rest
@@ -158,8 +154,8 @@ func keyWrittenAlike(a, b *schemaast.Schema, key string) bool {
 	if !hasKey(a, key) || !hasKey(b, key) {
 		return false
 	}
-	x, errA := unmodeled.RawFromNode(keyNode(a, key))
-	y, errB := unmodeled.RawFromNode(keyNode(b, key))
+	x, errA := unmodeled.RawFromNode(unmodeled.KeyNode(a, key))
+	y, errB := unmodeled.RawFromNode(unmodeled.KeyNode(b, key))
 	return errA == nil && errB == nil && unmodeled.CanonicalJSONEqual(x, y)
 }
 

@@ -89,7 +89,7 @@ func writesRef(schema *schemaast.Schema) bool {
 	if schema != nil {
 		schema = cmp.Or(schema.PositionRef, schema.EntrySiblingRef, schema)
 	}
-	node := yamltree.Deref(keyNode(schema, "$ref"))
+	node := yamltree.Deref(unmodeled.KeyNode(schema, "$ref"))
 	return node != nil && node.Kind == yaml.ScalarNode
 }
 
@@ -287,13 +287,9 @@ func ResolvePositionAnnotationSources(loweringContext schemactx.Context, schemaS
 	}
 	used := PositionAnnotationSources{FlattenedAllOfEntries: positionFlattenedEntries(loweringContext, schemaStatement.Schema, pointer, typeRef), nullable: typeRef.Nullable}
 	readThroughAllOfReference, ok := readThroughAllOfReferenceOf(loweringContext, schemaStatement.Schema, pointer)
-	if !ok {
+	if !ok || readThroughAllOfReference.ref == nil {
 		return used
 	}
-	if readThroughAllOfReference.ref == nil {
-		return used
-	}
-	used.narrowedFrom = len(used.Referents)
 	used.appendFallbackReferents(readThroughAllOfReference.referenceReferentsNearestFirst(loweringContext))
 	if readThroughAllOfReference.narrows {
 		used.narrowed = &readThroughAllOfReference.admits
@@ -323,35 +319,16 @@ func nodeUse(loweringContext schemactx.Context, schema *schemaast.Schema, pointe
 // is deprecated by keyword or promoter key.
 func deprecatedBaseOf(loweringContext schemactx.Context, ref *schemaast.NormalizedSchema) bool {
 	store := schemaRunStoresOf(loweringContext).deprecatedBase
-	if got, settled := store[ref]; settled {
-		return got
-	}
-	edges := map[*schemaast.NormalizedSchema][]*schemaast.NormalizedSchema{}
-	walkComponentsIn(statementWalkPool(loweringContext), ref,
+	return settledIn(statementWalkPool(loweringContext), store, ref,
 		func(from *schemaast.NormalizedSchema) []*schemaast.NormalizedSchema {
-			next := fallbackDeprecationEdges(loweringContext, from)
-			edges[from] = next
-			return next
+			return fallbackDeprecationEdges(loweringContext, from)
 		},
-		func(next *schemaast.NormalizedSchema) bool { _, settled := store[next]; return settled },
-		func(component closedComponent[*schemaast.NormalizedSchema]) {
-			dep := false
-			for _, member := range component.members {
-				if stated(member.Schema) && (deprecates(member.Schema) || keysOf(loweringContext, member.Schema).Deprecated) {
-					dep = true
-				}
-				for _, edge := range edges[member] {
-					if store[edge] {
-						dep = true
-					}
-				}
-			}
-			for _, member := range component.members {
-				store[member] = dep
-				delete(edges, member)
-			}
+		func(component closedComponent[*schemaast.NormalizedSchema]) bool {
+			return slices.ContainsFunc(component.members, func(member *schemaast.NormalizedSchema) bool {
+				return stated(member.Schema) && (deprecates(member.Schema) || keysOf(loweringContext, member.Schema).Deprecated) ||
+					slices.ContainsFunc(component.edges[member], func(edge *schemaast.NormalizedSchema) bool { return store[edge] })
+			})
 		})
-	return store[ref]
 }
 
 // fallbackDeprecationEdges returns the statements from's fallback chain visits

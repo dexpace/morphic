@@ -112,11 +112,19 @@ func TestAllOfEntryFoldingOf_ReadsASchemaOnce(t *testing.T) {
     T: {allOf: [{$ref: '#/components/schemas/Str'}, {description: d}]}
 `))
 	schemaObject := componentSchema(t, lowerer, "T")
-	require.Equal(t, []bool{false, true}, allOfEntryFoldingOf(lowerer.Ctx, StatedIn(lowerer, schemaObject)).entryFoldsIntoPosition)
+	folds := func() []bool {
+		foldings := allOfEntryFoldingOf(lowerer.Ctx, StatedIn(lowerer, schemaObject))
+		out := make([]bool, len(foldings))
+		for i, folding := range foldings {
+			out[i] = folding.foldsIntoPosition
+		}
+		return out
+	}
+	require.Equal(t, []bool{false, true}, folds())
 
 	schemaStatement := lowerer.Ctx.Statements().Read(StatedIn(lowerer, schemaObject))
 	schemaStatement.AllOf, schemaStatement.Entries = nil, nil
-	assert.Equal(t, []bool{false, true}, allOfEntryFoldingOf(lowerer.Ctx, StatedIn(lowerer, schemaObject)).entryFoldsIntoPosition, "the second ask reads what the first read")
+	assert.Equal(t, []bool{false, true}, folds(), "the second ask reads what the first read")
 }
 
 // TestLendingEntries_LendsEachEntryOnce pins what a use of a wide composition
@@ -210,7 +218,7 @@ func TestReadAllOfEntryFolding_RendersEachValueOnce(t *testing.T) {
 			read := readAllOfEntryFolding(lowerer.Ctx, StatedIn(lowerer, schemaObject))
 			runtime.ReadMemStats(&stats)
 			least = min(least, stats.TotalAlloc-before)
-			require.Len(t, read.entryFoldsIntoPosition, later+1)
+			require.Len(t, read, later+1)
 		}
 		return least
 	}

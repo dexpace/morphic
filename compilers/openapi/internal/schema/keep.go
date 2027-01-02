@@ -29,9 +29,9 @@ import (
 //
 // ReadAnnotations, keepNode, keepSchemaKeyword, and
 // keepValidationOnlyKeyword are deliberate departures from calling
-// annotation and unmodeled directly: each feeds failed conversions into RecordDiscardedSite
-// on schemactx.Context so post-settlement pruning removes landings beneath
-// unpreservable constructs without inspecting diagnostics by code or pulling
+// annotation and unmodeled directly: each feeds failed conversions into
+// RecordDiscardedSites on schemactx.Context so post-settlement pruning removes
+// landings beneath unpreservable constructs without inspecting diagnostics by code or pulling
 // schemactx.Context down into annotation or unmodeled, and keeps whole each discriminator within
 // what it keeps (KeepDiscriminatorsWithin), whose values are references.
 
@@ -41,7 +41,7 @@ import (
 // entry holds.
 func ReadAnnotations(loweringContext schemactx.Context, site annotation.SchemaPositionAnnotationSources, pointer jsontext.Pointer) (annotation.Set, unmodeled.KeptReports) {
 	set, reports := annotation.Read(site, pointer, loweringContext.Place())
-	recordDiscardedSites(loweringContext, set.Unkept)
+	RecordDiscardedSites(loweringContext, set.Unkept...)
 	reports = append(reports, keepValidationOnlyDiscriminators(loweringContext, set.Unmodeled)...)
 	for _, flattenedEntry := range set.FlattenedEntries {
 		reports = append(reports, keepValidationOnlyDiscriminators(loweringContext, flattenedEntry.Unmodeled)...)
@@ -54,15 +54,8 @@ func ReadAnnotations(loweringContext schemactx.Context, site annotation.SchemaPo
 func keepNode(loweringContext schemactx.Context, keptMap *ir.Unmodeled, key string, node *yaml.Node,
 	reason ir.UnmodeledReason, at jsontext.Pointer,
 ) (bool, []ir.Diagnostic) {
-	prov := loweringContext.Place().At(at)
-	kept, diags := unmodeled.KeepNodeInto(keptMap, key, node, reason, prov)
-	if !kept {
-		if len(diags) > 0 {
-			RecordDiscardedSite(loweringContext, prov)
-		}
-		return false, diags
-	}
-	return true, append(diags, KeepDiscriminatorsWithin(loweringContext, keptMap, at)...)
+	kept, diags := unmodeled.KeepNodeInto(keptMap, key, node, reason, loweringContext.Place().At(at))
+	return kept, recordKeptAt(loweringContext, keptMap, kept, diags, at)
 }
 
 // keepSchemaKeyword keeps keyword of schema at pointer in keptMap and
@@ -71,13 +64,7 @@ func keepSchemaKeyword(loweringContext schemactx.Context, keptMap *ir.Unmodeled,
 	reason ir.UnmodeledReason, pointer jsontext.Pointer,
 ) (bool, []ir.Diagnostic) {
 	kept, diags := unmodeled.KeepSchemaKeyword(keptMap, schema, keyword, reason, pointer, loweringContext.Place())
-	if !kept {
-		if len(diags) > 0 {
-			RecordDiscardedSite(loweringContext, loweringContext.Place().At(jsonpointer.Append(pointer, keyword)))
-		}
-		return false, diags
-	}
-	return true, append(diags, KeepDiscriminatorsWithin(loweringContext, keptMap, jsonpointer.Append(pointer, keyword))...)
+	return kept, recordKeptAt(loweringContext, keptMap, kept, diags, jsonpointer.Append(pointer, keyword))
 }
 
 // keepValidationOnlyKeyword keeps a validation-only keyword of schema at
@@ -87,13 +74,21 @@ func keepValidationOnlyKeyword(loweringContext schemactx.Context, keptMap *ir.Un
 	pointer jsontext.Pointer,
 ) []ir.Diagnostic {
 	kept, diags := unmodeled.KeepValidationOnlyKeyword(keptMap, schema, keyword, pointer, loweringContext.Place())
-	if !kept {
-		if len(diags) > 0 {
-			RecordDiscardedSite(loweringContext, loweringContext.Place().At(jsonpointer.Append(pointer, keyword)))
-		}
-		return diags
+	return recordKeptAt(loweringContext, keptMap, kept, diags, jsonpointer.Append(pointer, keyword))
+}
+
+// recordKeptAt returns diags, what keeping the construct at at on keptMap
+// reported, with what keeping whole each discriminator within it reports where
+// kept says it was, and records at as a discarded site where its conversion
+// failed.
+func recordKeptAt(loweringContext schemactx.Context, keptMap *ir.Unmodeled, kept bool, diags []ir.Diagnostic, at jsontext.Pointer) []ir.Diagnostic {
+	if kept {
+		return append(diags, KeepDiscriminatorsWithin(loweringContext, keptMap, at)...)
 	}
-	return append(diags, KeepDiscriminatorsWithin(loweringContext, keptMap, jsonpointer.Append(pointer, keyword))...)
+	if len(diags) > 0 {
+		RecordDiscardedSites(loweringContext, loweringContext.Place().At(at))
+	}
+	return diags
 }
 
 // KeepUnknownKeywords records every keyword schema writes that no field of
@@ -111,7 +106,7 @@ func KeepUnknownKeywords(loweringContext schemactx.Context, keptMap *ir.Unmodele
 	left ...string,
 ) unmodeled.KeptReports {
 	unpreserved, reports := unmodeled.UnknownKeywordsIn(keptMap, schema, pointer, loweringContext.Place(), slices.Concat(unknownTaken(loweringContext, schema, pointer), left)...)
-	recordDiscardedSites(loweringContext, unpreserved)
+	RecordDiscardedSites(loweringContext, unpreserved...)
 	reports = append(reports, unmodeled.UndefinedKeywordsIn(keptMap, schema, undefinedKeywords(loweringContext, schema), pointer, loweringContext.Place())...)
 	if unwidenedUndefinedNullable(loweringContext, schema) {
 		unmodeled.KeepInto(keptMap, unmodeled.EntryKey("", "nullable"), ir.RawValue("true"),

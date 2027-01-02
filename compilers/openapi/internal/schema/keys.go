@@ -7,8 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	yaml "go.yaml.in/yaml/v3"
-
 	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
@@ -36,14 +34,4 @@ func hasKey(schema *schemaast.Schema, key string) bool {
 // could disagree with them in either direction.
 func hasAnyKey(schema *schemaast.Schema, keys []string) bool {
 	return slices.ContainsFunc(keys, func(key string) bool { return hasKey(schema, key) })
-}
-
-// keyNode returns the value schema writes for key, its alias followed, nil
-// where it writes none that is read (hasKey).
-func keyNode(schema *schemaast.Schema, key string) *yaml.Node {
-	statementKey, read := schema.Key(key)
-	if !read {
-		return nil
-	}
-	return statementKey.Node
 }

@@ -143,7 +143,7 @@ func hierarchyRoute(loweringContext schemactx.Context, types *compilerkit.TypeIn
 	end := chain.end()
 	id, ok := resolveAt(loweringContext, types, end.at, end.decl)
 	if ok && chain.broken {
-		recordDiscarded(loweringContext, id)
+		RecordDiscarded(loweringContext, id)
 	}
 	return id, ok && !chain.broken
 }
@@ -152,22 +152,19 @@ func hierarchyRoute(loweringContext schemactx.Context, types *compilerkit.TypeIn
 // in branch order past the null branches, and the pointer of each one's
 // branch. is keys each branch's own position and its variant's type by the
 // first branch they are; passes keys each other position a branch's chain of
-// $refs passes by the first branch passing it, and several by every branch
-// passing it. dead holds the routes of the mapping that name a dead branch
+// $refs passes by every branch passing it, in order. dead holds the routes of the mapping that name a dead branch
 // (deadRoutesOf), which route nowhere.
 type branchIndex struct {
 	variants []ir.Variant
 	pointers []jsontext.Pointer
 	is       map[ir.TypeID]int
-	passes   map[ir.TypeID]int
-	several  map[ir.TypeID][]int
+	passes   map[ir.TypeID][]int
 	dead     []deadRoute
 }
 
 // newBranchIndex is an index of no branch yet, over variants.
 func newBranchIndex(variants []ir.Variant) *branchIndex {
-	return &branchIndex{variants: variants, is: map[ir.TypeID]int{}, passes: map[ir.TypeID]int{},
-		several: map[ir.TypeID][]int{}}
+	return &branchIndex{variants: variants, is: map[ir.TypeID]int{}, passes: map[ir.TypeID][]int{}}
 }
 
 // indexBranches indexes the branches of the union unionSite, whose variants
@@ -203,8 +200,7 @@ func (x *branchIndex) key(loweringContext schemactx.Context, schemaStatement *sc
 		keepFirst(x.is, id, i)
 	}
 	for _, node := range follow(loweringContext, chainNode{at: own, decl: schemaStatement}).chainNodes[1:] {
-		keepFirst(x.passes, node.id, i)
-		x.several[node.id] = append(x.several[node.id], i)
+		x.passes[node.id] = append(x.passes[node.id], i)
 	}
 }
 
@@ -232,8 +228,8 @@ func (x *branchIndex) route(chain valueChain) (int, []int, bool) {
 		if i, ok := x.is[hop.id]; ok {
 			return i, nil, true
 		}
-		if i, ok := x.passes[hop.id]; ok {
-			return i, x.several[hop.id], true
+		if passing := x.passes[hop.id]; len(passing) > 0 {
+			return passing[0], passing, true
 		}
 	}
 	return 0, nil, false

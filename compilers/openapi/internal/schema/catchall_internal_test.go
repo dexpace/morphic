@@ -187,7 +187,7 @@ func TestDiagClosureScope_AsksForTheMembersOnlyWhereTheClosureReadsThem(t *testi
 				asks++
 				return newComposedMembers()
 			})
-			diagCatchAllScope(lowerer.Ctx, &ir.Unmodeled{}, reached, readMembers)
+			diagCatchAllScope(lowerer.Ctx, &ir.Unmodeled{}, reached, nil, readMembers)
 			assert.Equal(t, testCase.asks, asks)
 		})
 	}
