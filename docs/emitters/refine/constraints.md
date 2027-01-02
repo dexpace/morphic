@@ -56,8 +56,8 @@ them out and says so once, as `emitters/<target>/unsupported-constraints` (M3a,
 [milestones](../milestones.md)), since adding them later breaks no caller.
 
 **A union's decoder is the one place the SDK runs a check.** Where several variants of a `oneOf`
-admit a value and name as much of it, their constraints say which one holds it
-([recognition](unions.md#variant-identity-and-recognition)), so the decoder asks them of each of
-those, whether or not the target has checks a caller can run yet. The golden spec's
-`zones_setting_value` lists two string variants only their bounds tell apart (spec @490dda2e). T-80
-holds this section, and T-29 and T-36 the decoder's checks.
+admit a value, their constraints can say which one holds it
+([recognition](unions.md#variant-identity-and-recognition)), so the decoder asks them, whether or
+not the target has checks a caller can run yet. The golden spec's `zones_setting_value` lists two
+string variants only their bounds tell apart (spec @490dda2e). T-80 holds this section, and T-29 and
+T-36 the decoder's checks.
