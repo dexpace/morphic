@@ -5,9 +5,8 @@ description: Use when changing anything under ir/ or pass/ (types, codecs, walks
 
 # Changing the IR
 
-The IR is the ABI (`CLAUDE.md`, invariant 1). `docs/ir/README.md` leads to what is normative for
-its shapes, `CLAUDE.md` gives their Go representation, and architecture §2.5 says how a change
-lands.
+The IR is the ABI (`CLAUDE.md`, invariant 1). `docs/ir/README.md` maps what is normative for its
+shapes, `CLAUDE.md` their Go representation, and architecture §2.5 how a change lands.
 
 ## Before writing it
 
@@ -18,13 +17,15 @@ lands.
    `docs/ir-spec-matrix.md` covers, not only OpenAPI.
 3. Name the job a consumer does with the shape and the fact about real input it rests on, and
    count that fact (`references/ir-lessons.md#measure-the-premise`).
-4. Weigh designs that differ in that fact, one of them outside the issue's framing
+4. Weigh designs differing in that fact, one outside the issue's framing
    (`references/ir-lessons.md#weigh-the-framing`), prototyping each emitter mechanism against its
    layer's requirements
    (`references/designing-emitters.md#prototype-against-every-requirement`), and write each loser's
    reason in `docs/ir` beside the winner.
-5. Name the check that will hold it: an `irverify` rule, a codec test or a lint rule, or, for a rule
+5. Name the check that will hold it: an `irverify` rule, a codec test, a lint rule, or, for a rule
    in `docs/emitters`, a `T-<n>` in `docs/emitters/testing/mandatory-tests.md` the rule cites.
+6. Name fields, kinds, values and codes by
+   `.claude/skills/morphic-designing-code/references/design-rules.md#domain-terminology`.
 
 Passes: architecture §2.2.
 
@@ -50,7 +51,7 @@ Passes: architecture §2.2.
   and `exhaustive` (`.golangci.yml`), listed in `references/ir-lessons.md`; a new field, each
   emitter document naming its struct
   (`references/designing-emitters.md#new-field-across-emitter-documents`).
-- **Goldens.** A new namespace in a compiler's `Namespaces` rewrites the `idSpaces` of every golden
+- **Goldens.** A new namespace in a compiler's `Namespaces` rewrites every golden's `idSpaces`
   (`references/ir-lessons.md#new-id-namespace`).
 - **Values.** A lowering writing a value a field never held, one a consumer switches on, or
   withdrawing one, changes no shape: bump for its meaning

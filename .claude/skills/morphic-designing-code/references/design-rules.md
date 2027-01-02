@@ -94,17 +94,17 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Probe.** This lists what to type or justify:
   `git diff origin/main...HEAD -- '*.go' ':!*_test.go' | grep -nE '^\+.*(((return|case|[=!<>]=|:?=|[:,<>]) |[({])-1([^[:alnum:]_]|$)|strings\.(Split|Join)\()'`.
 
-## Name a declaration for what it holds, in the specification's words
+## Declaration naming form
 `name-what-it-holds`
 
-- **Rule.** Names stay long, literal and plain: the specification's term where one exists
-  (`allOfEntryFoldingOf`, not `voicesAmong`), what it declares (`Measurements`, not an `Index`
+- **Rule.** A name is the domain's term, written out, for what it declares: the specification's
+  (`allOfEntryFoldingOf`, not `voicesAmong`), true of the thing (`Measurements`, not an `Index`
   indexing nothing), a question for a bool (`HasFilename`), and its type's noun for a parameter
   (`schema`, not `s`). One letter names only a loop counter, receiver, comparison pair or
   standard-library convention (`t *testing.T`). Figurative words, abbreviations (bar `ctx`, `err`,
   `tc` for a table case, and `pkg`/`pkgs` and `typ` for the keywords `package` and `type`) and nouns
   another package or Words table uses otherwise (`references/design-rules.md#one-sense-per-word`)
-  are renamed, not explained in comments; which word a name takes follows
+  are renamed, not explained in comments; the word follows
   `references/design-rules.md#term-an-engineer-would-use`.
 - **Why.** Coined names left code and IR unreadable (#2130); `tc`, `pkg`/`pkgs` and `typ` remain
   unambiguous idioms (#2416, #2613).
@@ -150,9 +150,9 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Why.** `whole`, `encoded`, `unencoded` and `invalid` passed the one-letter grep and a first
   reading of the type table's packages, found a round later (#2240 at #2305's `006e245ff`); a test
   field `tableRow` held a kind (#2241 at #2305's `ac199cb0b`).
-- **Probe.** This lists each declaration and assignment to read, a struct field by the lines
-  reading it:
-  `git diff origin/main...HEAD -U0 -- '*.go' | grep -nE '^\+.*:= |^\+(.*[^[:alnum:]_])?(var|const|func|type) '`.
+- **Probe.** `python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py identifiers`
+  lists each name Go declares on the lines a change adds, bar `_`, a dot import, a package clause and
+  a one-letter name where `references/design-rules.md#one-letter-names-by-kind` passes one.
 
 ## After a tool renames a declaration, read every comment naming the old or the new word
 `read-comments-after-a-rename`
@@ -183,20 +183,33 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Probe.** `python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py names` lists
   them on the lines a change adds.
 
-## Take a compiler or SDK-generator engineer's term, as its normative document spells it
+## Domain-term sources
 `term-an-engineer-would-use`
 
-- **Rule.** A name or term takes a compiler or SDK-generator engineer's word: the source format's
-  specification's term first, else an established compiler, SDK-generation or Go term, never a
-  coined word. A package, type or term names what it is, never what code does with it
-  (`decisions`). The code takes a normative document's term (the specification, `docs/ir`,
-  `docs/compilers/<format>.md`, `docs/emitters`), even a figurative one, so a name leads to its
-  document; a new or changed term lands there first, under this rule.
-- **Why.** The naming rule asked for and renamed the documents' figurative "travels as"
-  (`travelsAs`, #2395). `beside` (JSON Schema's "adjacent keywords") and `decisions` placed
-  nothing (#2532).
-- **Probe.** Name each added name's source; this lists its senses, one in `docs/` keeping it:
+- **Rule.** A name or a normative term takes its word, in the sense its source gives it, from the
+  source format's specification first, else from compilers, type systems, SDK generators or Go.
+  `CLAUDE.md`'s "Domain terminology" says what fails, and what becomes of a document here that uses
+  another word: it is no source.
+- **Why.** Code copied the documents' figurative "travels as", and this rule kept it (#2395);
+  `beside`, for "adjacent keywords", and `decisions`, an activity, placed nothing (#2532).
+- **Probe.** For each added name, or each term it composes, quote a specification, compiler, type
+  system, SDK generator or Go package using it so; rename one with none. Its senses:
   `git grep -n -w -i -F -e '<word>' -- . ':!*testdata/*'`.
+
+## Domain terminology
+`domain-terminology`
+
+- **Rule.** Each name a change writes passes `CLAUDE.md`'s "Domain terminology", which says what is
+  a name, which kinds fail, and how a heading, a rule key, a test's scenario and an identifier are
+  read. Its word comes from `references/design-rules.md#term-an-engineer-would-use`. In review, a
+  failing name is an `issue:` no justification closes.
+- **Why.** Only one skill cited that rule, and #2620 added `make interrupted`, for crash-recovery
+  tests, after #2534.
+- **Probe.** With new files staged, and a stacked branch's base for `origin/main`:
+  `references/design-rules.md#read-each-declared-name`;
+  `git diff --name-only --diff-filter=AR "$(git merge-base origin/main HEAD)"`; and, for headings,
+  keys, targets, codes, options and table terms, any other name read by eye,
+  ``git diff -U0 "$(git merge-base origin/main HEAD)" -- ':!*testdata/*' ':!*_test.go' | grep -E '^\+(\+\+ |#+ |\||`[a-z0-9-]+`$|[A-Za-z0-9_-]+:|.*(json:|"(--)?[A-Za-z][A-Za-z0-9_./-]*"|`--[a-z][a-z0-9-]*`))'``.
 
 ## Place shared code by its second user
 `second-user`
@@ -371,9 +384,10 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 
 - **Rule.** Code needing no morphic concept, such as a bounded count, a panic barrier, a graph walk
   or a URL or pointer grammar, names no IR or format type and lives in a package named for what it
-  does, never `utils`, `helpers` or `common`. It stays under its first user's `internal/` until a
-  second tree needs it, then moves down a layer under its own `internal/archtest` entry. Generic
-  means free of a domain it does not need, not parameterized for users it lacks.
+  is (`references/design-rules.md#domain-terminology`), never `utils`, `helpers` or
+  `common`. It stays under its first user's `internal/` until a second tree needs it, then moves
+  down a layer under its own `internal/archtest` entry. Generic means free of a domain it does not
+  need, not parameterized for users it lacks.
 - **Why.** The compiler's bounds were a dozen hand-written counters until one type counted them all
   (#785, #1140), and five panic barriers rendered what they caught each its own way until
   `panicguard.Catch` alone did (#1130).

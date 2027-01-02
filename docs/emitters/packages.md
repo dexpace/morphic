@@ -97,7 +97,7 @@ with the foundation, some of them ahead of their first caller, and which with th
 
 ```
 emitters/
-├── golang/            # ◀ FIRST TARGETS, in parallel (TargetKey "go")
+├── golang/            # ◀ FIRST TARGET (TargetKey "go")
 │   ├── emitter.go     #   New() returns the target the engine registers; plan→refine→emit
 │   ├── goast/         #   typed target AST (sealed sum) + printer
 │   ├── refine/        #   IR+Plan → goast — the ordered lowering pipeline (refine/pipeline.md)
@@ -105,13 +105,13 @@ emitters/
 │   ├── naming/        #   Go's naming data: each role's convention, the reserved names, the
 │   │                  #   default tables of each options version
 │   └── mergeadapter.go#   dst additive-merge adapter (write-integrate.md)
-├── typescript/        # ◀ (TargetKey "typescript")
+├── typescript/        # ◀ FIRST TARGET (TargetKey "typescript")
 │   ├── emitter.go     #   New() returns the target the engine registers
 │   ├── tsast/         #   typed TypeScript AST (sealed sum) + printer
 │   ├── refine/        #   IR+Plan → tsast — the ordered lowering pipeline (refine/pipeline.md)
-│   ├── emit/          #   tsast → []byte via a printer laying out canonical code; the runtime's files
+│   ├── emit/          #   tsast → []byte via printer; the runtime's files
 │   └── naming/        #   TypeScript's naming data: each role's convention, the reserved names
-├── kotlin/            # ◀ (TargetKey "kotlin-jvm"), and later "kotlin-multiplatform"
+├── kotlin/            # ◀ FIRST TARGET (TargetKey "kotlin-jvm"), and later "kotlin-multiplatform"
 │   ├── emitter.go     #   NewJVM(), and later NewMultiplatform(): one pipeline, two Platform profiles
 │   ├── platform.go    #   Platform: the built-in type table, identifier rules, transport
 │   ├── ktast/         #   typed Kotlin AST (sealed sum) + printer

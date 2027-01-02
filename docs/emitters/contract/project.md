@@ -109,7 +109,7 @@ not name is not run, but for a target another names for its samples.
 The project's own policy and hint layers, the mapping that reads a document's embedded policy
 ([embedded policy](embedded-policy.md)), and each target's policy and hint layers
 ([layers](runtime-policy.md#layers-and-operations)) are members of this document too. Each joins
-it with the code that resolves it, the first runtime templates.
+it with the code that resolves it, at M3c.
 
 Per-run flags naming each target's options were the alternative. They cannot state a structure,
 they would repeat on every invocation what a project decides once, and a docs run would have to

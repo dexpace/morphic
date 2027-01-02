@@ -141,7 +141,7 @@ class Repository:
 
 
 def sites(lines: list[str]) -> list[tuple[str, str]]:
-    """The name and kind of each site names prints."""
+    """The name and kind of each site names or identifiers prints."""
     return [(line.split("\t")[1], line.split("\t")[2]) for line in lines]
 
 
@@ -676,6 +676,152 @@ class NamesTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(sites(lines), [("f", "func"), ("x", "parameter")])
 
+    def test_identifiers_declaration_kinds(self) -> None:
+        # Each position where the Go specification lets a name be declared, an embedded field aside,
+        # as it is named by its type. A one-letter name is listed but where Go's convention is one: a
+        # receiver, a type parameter, a counter, a leading pair of parameters and a testing parameter.
+        self.repository.base({"p/p.go": "package p\n\nvar before int\n"})
+        self.repository.write("p/p.go", """\
+            package p
+
+            import (
+            	. "errors"
+            	formatting "fmt"
+            )
+
+            var before int
+
+            const (
+            	ruleKey = "a"
+            	_ = iota
+            )
+
+            var (
+            	ErrMissing = New("missing")
+            )
+
+            var x int
+
+            type Alias = int
+
+            type Generic[Param any] = Set[Param]
+
+            type Box[T any] struct{}
+
+            type Reader[Element any] interface {
+            	Read(document string,
+            		limit int) (count int, err error)
+            }
+
+            type Options struct {
+            	Pretty, Strict bool
+            	Nested struct{ Depth int }
+            	Reader[int]
+            }
+
+            type Handler func(request string) (response string)
+
+            func Map[Input, Output any](first, second Input) {}
+
+            func (set *Set[Item]) Add(tb testing.TB, t *testing.T) {}
+
+            func (pair Pair[Left, Right]) Swap() {}
+
+            func (wrapped *(Set[Inner])) Parenthesized() {}
+
+            func (*Set[Unbound]) Unnamed() {}
+
+            func (s *Set[T]) One() {}
+
+            func Identity[T any](value T) {}
+
+            func (options Options) Apply(a, b int) {
+            	var declared, other int
+            	const local = 1
+            	type inner struct{}
+            	for index := 0; index < a; index++ {
+            	}
+            	for position, value := range []int{b} {
+            		_, _ = position, value
+            	}
+            	for i := range 2 {
+            		_ = i
+            	}
+            	for i := 0; i < 1; i++ {
+            	}
+            	for _, element := range []int{b} {
+            		_ = element
+            	}
+            	if found, ok := lookup(); ok {
+            		_ = found
+            	}
+            	switch chosen := a; typed := any(chosen).(type) {
+            	default:
+            		_ = typed
+            	}
+            	select {
+            	case message := <-channel:
+            		_ = message
+            	}
+            	closure := func(argument int) (result int) { return argument }
+            retry:
+            	formatting.Println()
+            	goto retry
+            }
+            """)
+        code, lines = self.repository.run("identifiers")
+        self.assertEqual(code, 0)
+        self.assertEqual(sites(lines), [
+            ("formatting", "import"), ("ruleKey", "const"), ("ErrMissing", "var"),
+            ("x", "var"), ("Alias", "type"), ("Generic", "type"), ("Param", "type parameter"),
+            ("Box", "type"), ("Reader", "type"), ("Element", "type parameter"),
+            ("Read", "method"), ("document", "parameter"), ("limit", "parameter"),
+            ("count", "result"), ("err", "result"), ("Options", "type"), ("Pretty", "field"),
+            ("Strict", "field"), ("Nested", "field"), ("Depth", "field"), ("Handler", "type"),
+            ("request", "parameter"), ("response", "result"), ("Map", "func"),
+            ("Input", "type parameter"), ("Output", "type parameter"), ("first", "parameter"),
+            ("second", "parameter"), ("set", "receiver"), ("Item", "type parameter"),
+            ("Add", "method"), ("tb", "parameter"), ("pair", "receiver"),
+            ("Left", "type parameter"), ("Right", "type parameter"), ("Swap", "method"),
+            ("wrapped", "receiver"), ("Inner", "type parameter"), ("Parenthesized", "method"),
+            ("Unbound", "type parameter"), ("Unnamed", "method"), ("One", "method"),
+            ("Identity", "func"), ("value", "parameter"),
+            ("options", "receiver"), ("Apply", "method"), ("declared", "var"), ("other", "var"),
+            ("local", "const"), ("inner", "type"), ("index", "local"), ("position", "local"),
+            ("value", "local"), ("element", "local"), ("found", "local"), ("ok", "local"), ("chosen", "local"),
+            ("typed", "local"), ("message", "local"), ("closure", "local"),
+            ("argument", "parameter"), ("result", "result"), ("retry", "label"),
+        ])
+
+    def test_identifiers_revision_directory(self) -> None:
+        self.repository.base({"p/p.go": "package p\n\nfunc first() {}\n"})
+        self.repository.write("p/p.go", "package p\n\nfunc second() {}\n")
+        code, lines = self.repository.run("identifiers", "-r", "HEAD", "--all", "p")
+        self.assertEqual(code, 0)
+        self.assertEqual(sites(lines), [("first", "func")])
+        with self.assertRaises(SystemExit):
+            self.repository.run("identifiers", "-r", "HEAD", "p")
+
+    def test_symbolic_link_out_of_the_repository(self) -> None:
+        # A link is no source in the working tree, committed or not, as it is none at a revision.
+        root = self.repository.root / "repository"
+        root.mkdir()
+        (self.repository.root / "outside.go").write_text("package p\n\nfunc outside(z int) {}\n")
+        (self.repository.root / "outside.txt").write_text("no Go\n")
+        repository = Repository(root)
+        repository.base({"p/p.go": "package p\n\nvar z int\n\nfunc inside(x int) {}\n"})
+        (root / "p" / "committed.go").symlink_to("../../outside.txt")
+        repository.commit("link")
+        (root / "p" / "untracked.go").symlink_to("../../outside.go")
+        inside = [("z", "var"), ("inside", "func"), ("x", "parameter")]
+        self.assertEqual(repository.run("identifiers"), (0, []))
+        for revision in ([], ["-r", "HEAD"]):
+            code, lines = repository.run("identifiers", *revision, "--all", "p")
+            self.assertEqual((code, sites(lines)), (0, inside))
+            self.assertEqual(repository.run("shadows", *revision, "--all", "p"), (0, []))
+        self.assertEqual(repository.run("phases", "p", "int", "string")[0], 2)
+        self.assertEqual(repository.run("identifiers", "--all", "p/untracked.go")[0], 2)
+
     def test_a_path_outside_the_repository_or_no_path_with_all_is_refused(self) -> None:
         self.repository.base({"p/p.go": "package p\n"})
         self.assertEqual(self.repository.run("names", "..")[0], 2)
@@ -1123,6 +1269,18 @@ class ShadowsTest(unittest.TestCase):
         code, lines = self.repository.run("shadows", *argv)
         self.assertEqual(code, 0)
         return sorted((line.split(":")[0], *line.split("\t")[1:4]) for line in lines)
+
+    def test_parenthesized_generic_receiver(self) -> None:
+        self.repository.write("p/p.go", """\
+            package p
+
+            type Set[T any] struct{}
+
+            var Inner = 3
+
+            func (set *(Set[Inner])) Add() {}
+            """)
+        self.assertEqual(self.found("--all", "p"), [("p/p.go", "Inner", "var", "Set.Add")])
 
     def test_holds_each_file_to_the_names_it_sees(self) -> None:
         self.repository.write("p/p.go", """\

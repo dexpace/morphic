@@ -31,7 +31,7 @@ const (
 		"const-unions, replaces and removes types and edits nothing else"
 	relationAPI  = "a relation docs/ir/models.md#composition defines for the IR's consumers, which no shipped one reads yet"
 	typeTableAPI = "the type table every target decodes, merges and looks up (docs/emitters/contract/type-table.md), " +
-		"which each first target's types call (GitHub #2655)"
+		"which each first target's types call (GitHub #2660)"
 	planCodecAPI = "how a plan encodes and decodes for the plan cache docs/emitters/plan/overview.md#the-plans-version " +
 		"keys on its Version, which is not built yet"
 	withEmittersAPI = "the library's seam for a caller's own targets (docs/library.md#generating), as " +
@@ -39,7 +39,7 @@ const (
 	defaultPolicyAPI = "the policy a Project built in Go starts from rather than transcribing it, as the OpenAPI " +
 		"compiler's defaults are rooted (docs/emitters/plan/policy.md#the-policy-is-data)"
 	namingAPI = "the rules every target names by (docs/emitters/refine/naming.md), which each first target's " +
-		"types call (GitHub #2655)"
+		"types call (GitHub #2660)"
 )
 
 // apiRoots names each function no binary of the module reaches that is there

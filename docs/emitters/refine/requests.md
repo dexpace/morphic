@@ -11,7 +11,7 @@ navigation.
 
 The parameter shape is each target's ([plan or refine](../plan/plan-or-refine.md)), with a default
 rule marked `Inferred`, which a target's options may let its owner change once the target builds a
-second ([target options](../contract/options.md)). The three first targets share one default: path
+second ([target options](../contract/options.md)). The first targets share one default: path
 parameters are positional, in the order the URI template of the binding the target lowers names them
 ([bindings](../plan/bindings.md), `HTTPBinding.URITemplate`), a binding of another protocol having
 none, never in the order `Operation.Params` holds them, which follows the source's declarations
