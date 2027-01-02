@@ -94,10 +94,13 @@ an event's `wait`, and the client read the milliseconds it was given. That calle
 `Transport`'s default is the runtime's public `KtorTransport`, a Ktor client with each platform's
 own engine, which a caller's `Transport` wraps as one wraps `JdkTransport`. It asks for `identity`,
 since which platforms Ktor undoes a `gzip` on is not measured, and a body sent gzipped all the same
-decodes only where the platform undoes it. The runtime follows redirects itself, with the client's
-own following off: by default Ktor follows one only for a `GET` or a `HEAD`, so it would return a
-307 to a `POST` that [runtime policy](../../contract/runtime-policy.md#the-canonical-vocabulary)
-sends again.
+decodes only where the platform undoes it. On JS and Wasm Ktor reads an upload's source whole before
+it sends any of it (3.2.3), so there `Timeout.Idle` bounds a source that gives nothing, as on
+[Kotlin/JVM](operations.md#the-transport), and the runtime percent-encodes a `Location`'s bytes past
+ASCII and turns off the client's `useDefaultTransformers`, which add headers of their own. The
+runtime follows redirects itself, with the client's own following off: by default Ktor follows one
+only for a `GET` or a `HEAD`, so it would return a 307 to a `POST` that [runtime
+policy](../../contract/runtime-policy.md#the-canonical-vocabulary) sends again.
 
 It sets none of Ktor's timeouts ([timeouts](operations.md#timeouts)), and its timers run under
 `Dispatchers.Default`, the one dispatcher JS and Wasm have, so a program that blocks each thread of
