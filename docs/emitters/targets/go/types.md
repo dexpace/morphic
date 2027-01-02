@@ -35,7 +35,8 @@ json/v2 reads only plain digits into an integer and has no option for more, so t
 reader for each fixed-width integer type that decides [by
 value](../../contract/type-table.md#an-integer-row-reads-a-number-by-its-value). The client decodes
 every body under them, and a json/v2 option reaches every value below the call: a pointer, a list, a
-map, a nested model and a union's variant.
+map, a nested model and a union's variant, where a union that stops a caller's options
+([unions](unions.md#an-inclusive-union)) sets the readers itself.
 
 They are options and no part of a type, so a caller's own `json.Unmarshal` into a model reads plain
 digits alone, and fails on `1.0`, naming the member. A caller decoding JSON it kept passes the

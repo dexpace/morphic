@@ -274,13 +274,13 @@ into an object encoded first, and an inclusive union's merge encodes each varian
 its writer nothing until it flushes: a value holding itself ended the process under a caller's plain
 `json.Marshal`, and one two variants each hold a list of doubled in time at each level. So the
 outermost such codec registers one marshaler for every union its value can reach that encodes apart,
-as its decoder registers an unmarshaler ([unions](unions.md#an-inclusive-union)). Before it encodes
-a value it adds the depth reached outside to the encoder's own, and refuses one past `MaxDepth`; it
-refuses a text past `MaxValues`; and it keeps the text of each inclusive union it has written, by
-its variants' pointers, one with no variant set being written each time. Built so, the same value
-was refused at the 65th level, one nested 31 unions deep in two variants each encoded at once, and
-one holding a child twice at each of 30 levels was refused at a count of 100,000 in 15 ms (Go
-1.27.5).
+joined after those the options hold, as its decoder registers an unmarshaler
+([unions](unions.md#an-inclusive-union)). Before it encodes a value it adds the depth reached
+outside to the encoder's own, and refuses one past `MaxDepth`; it refuses a text past `MaxValues`;
+and it keeps the text of each inclusive union it has written, by its variants' pointers, one with no
+variant set being written each time. Built so, the same value was refused at the 65th level, one
+nested 31 unions deep in two variants each encoded at once, and one holding a child twice at each of
+30 levels was refused at a count of 100,000 in 15 ms (Go 1.27.5).
 
 So a model, a tuple's positional struct or a union that can hold itself through a list or a map, and
 no other, declares `Format(fmt.State, rune)`, one line calling the runtime, which writes the value
@@ -297,14 +297,16 @@ operation's `<Operation>Params`, a response's headers type, a receiver's respons
 each open with a blank field `[0]func()` tagged `json:"-"`, which holds nothing and which `==` and a
 map's key refuse. Untagged, it would be the one field of a model with no member, as a closed one or
 a create shape can be, and json/v2 refuses such a struct both ways, and with it each value holding
-one (`Go struct has no exported fields`, Go 1.27.5). A struct that was comparable stops being so
-when it gains a list or a map, the commonest change an API makes, and a caller's `==` then fails to
-build, a break for a member added. Measured with Go 1.27.3 and x/exp `a52e3aef5920`: a struct of one
-string gaining a `[]string` member was reported incompatible by `apidiff` (`old is comparable, new
-is not`), and compatible with the field in place, as a `Params` struct gaining a list parameter was;
-the field left that struct's size as it was, raising only the alignment of one narrower than a
-pointer, and `reflect.DeepEqual` as it answers; and it refuses a literal written without field
-names, whose callers a member added would break as well.
+one (`Go struct has no exported fields`, Go 1.27.5). A union's wrappers and the interface they
+implement are the exception: `==` over two of them compiles, and ends in a panic over a model, as it
+does over any Go interface. A struct that was comparable stops being so when it gains a list or a
+map, the commonest change an API makes, and a caller's `==` then fails to build, a break for a
+member added. Measured with Go 1.27.3 and x/exp `a52e3aef5920`: a struct of one string gaining a
+`[]string` member was reported incompatible by `apidiff` (`old is comparable, new is not`), and
+compatible with the field in place, as a `Params` struct gaining a list parameter was; the field
+left that struct's size as it was, raising only the alignment of one narrower than a pointer, and
+`reflect.DeepEqual` as it answers; and it refuses a literal written without field names, whose
+callers a member added would break as well.
 
 T-63 holds these.
 

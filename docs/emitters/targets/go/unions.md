@@ -76,25 +76,30 @@ type Target struct {        // anyOf: [Zone, Account], which one value can fit
   the value once (`dec.ReadValue()`) and decides which variants admit it by a check generated from
   the IR over that value, which reads nullability and required members where json/v2 does not. It
   decodes each variant that admits it through the variant's own codec, and, where more than one
-  does, under an unmarshaler for each union and polymorphic base the value can reach. That
-  unmarshaler keys a position by its type and its offset in the outermost value, adding the offset
-  at which the buffer being read begins, since a closed union between two inclusive ones reads from
-  a buffer of its own. So a position one variant decoded is handed to the next rather than decoded
-  again, and to no other position. A free-form variant set beside others is given the value with
-  what they hold taken out ([the shared
+  does, under an unmarshaler for each union and polymorphic base the value can reach, joined after
+  the runtime's integer readers (`json.JoinUnmarshalers`), which a second `WithUnmarshalers` would
+  replace. That unmarshaler keys a position by its type and its offset in the outermost value,
+  adding the offset at which the buffer being read begins, since a closed union between two
+  inclusive ones reads from a buffer of its own. So a position one variant decoded is handed to the
+  next rather than decoded again, and to no other position. A free-form variant set beside others is
+  given the value with what they hold taken out ([the shared
   rule](../../refine/unions.md#a-value-several-variants-admit)). Every type keeps its one codec,
   which reaches a variant in another unit with no exported helper, and each variant still reads the
   bytes beneath it. `MarshalJSONTo` writes the merge and runs each set field's admission check over
   it, each variant encoded within [the limits](models.md#nesting) of the value around it.
-- **It reads and writes the API's own spelling, whatever options the caller passes.** The check
-  reads the wire's kinds, so the union decodes and encodes its variants under the runtime's options
-  alone: the caller's `json.StringifyNumbers`, `json.RejectUnknownMembers`, marshalers and
-  unmarshalers stop at it, where they reach into a model's members and a closed union's variant, and
-  its indentation still shapes the text. The struct's documentation says so. Passed on, a caller's
-  marshaler writing a time as Unix seconds had the check refuse the union's own merge,
-  `RejectUnknownMembers` refused a member one variant declares and another does not, and a caller's
-  unmarshaler that buffers a model, as the SDK's own unions do, handed one price the product of
-  another. A `Holder` of such a union read back equal under each (Go 1.27.5).
+- **It reads and writes the API's own spelling, whatever options the caller passes**, as does every
+  union whose variants recognition tells apart, a closed one and one whose tag leaves some to it
+  among them. The check reads the wire's kinds, so such a union decodes and encodes its variants
+  under the runtime's options and the caller's `json.Deterministic`, which `encoding/json` sets to
+  keep a map's names sorted: the caller's `json.StringifyNumbers`, `json.RejectUnknownMembers`,
+  marshalers and unmarshalers and what `encoding/json` v1 sets stop at it, where they reach into a
+  model's members and a variant a tag picks, and its indentation still shapes the text. The struct's
+  documentation says so. Passed on, a number parameter came back from a cache as a string under
+  `StringifyNumbers`, an empty list went out as `null` under `encoding/json` and its variant was not
+  found again, a marshaler writing a time as Unix seconds had the check refuse the union's own
+  merge, `RejectUnknownMembers` refused a member one variant declares and another does not, and a
+  caller's unmarshaler that buffers a model, as the SDK's own unions do, handed one price the
+  product of another. A `Holder` of such a union read back equal under each (Go 1.27.5).
 - **A check passes when one set field's does** ([when a check
   runs](../../refine/constraints.md#check-timing)), reports every set field's failures when
   none does, and reports a struct with no field set. With no sum to close, the struct has no marker,
@@ -122,13 +127,13 @@ The pair is `encoding/json/v2`'s `MarshalerTo`/`UnmarshalerFrom`, not v1's `Mars
 writes the variant straight to the caller's `jsontext.Encoder`. A tag may sit anywhere in its
 object, so `UnmarshalJSONFrom` buffers the one value it dispatches (`dec.ReadValue()`), scans it for
 the tag without decoding the rest, and decodes the variant from that buffer under `dec.Options()`:
-the options the caller decoded under reach the variant's body. A v1 `UnmarshalJSON` receives only
-bytes, so it decodes the variant under options of its own choosing, never the caller's, and a
-type-specific decoder the caller registered with `json.WithUnmarshalers` stops applying at the first
-union. The client's integer readers reach a variant so ([integers](types.md#integers)). `ir/json.go`
-is the worked example: `(*TypeRegistry).UnmarshalJSONFrom` buffers each entry, `stringMember` finds
-the `kind` tag by token scan, and `decodeTypeDef` decodes the concrete kind under the decoder's
-options.
+the options the caller decoded under reach the body of a variant the tag picks. A v1 `UnmarshalJSON`
+receives only bytes, so it decodes the variant under options of its own choosing, never the
+caller's, and a type-specific decoder the caller registered with `json.WithUnmarshalers` stops
+applying at the first union. The client's integer readers reach a variant so
+([integers](types.md#integers)). `ir/json.go` is the worked example:
+`(*TypeRegistry).UnmarshalJSONFrom` buffers each entry, `stringMember` finds the `kind` tag by token
+scan, and `decodeTypeDef` decodes the concrete kind under the decoder's options.
 
 `MarshalJSONTo` picks tags from `Mapping` alone, never writes a `DecodeOnlyRoutes` tag (a
 `DecodeOnlyRoutes` entry is never an own tag), and writes a variant's tag as [the shared
