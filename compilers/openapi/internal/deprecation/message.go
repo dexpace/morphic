@@ -133,7 +133,7 @@ func (r *resolver) message(subject deprecated, entityScope scope) []ir.Diagnosti
 	case why != "":
 		at := *subject.prov
 		at.Inferred = ""
-		return []ir.Diagnostic{diag.Newf(ir.SeverityInfo, diag.AmbiguousReplacement, at,
+		return []ir.Diagnostic{diag.Newf(ir.SeverityInfo, diag.ReplacementNotInferred, at,
 			"no replacement is inferred: %s", why)}
 	}
 	subject.dep.ReplacedBy = refs

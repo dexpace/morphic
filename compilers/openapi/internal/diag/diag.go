@@ -631,25 +631,25 @@ const (
 	// Info, as InferredDiscriminator is: the reading departs from what the
 	// format says, and the mark keeps what the document declared.
 	InferredHTTPDate = "openapi/inferred-http-date"
-	// AmbiguousIdempotency reports an operation binding an Idempotency-Key
+	// IdempotencyNotInferred reports an operation binding an Idempotency-Key
 	// header parameter that the idempotency policy cannot settle as its token,
 	// saying why, at the operation: it is sent by a method whose safety the
 	// compiler does not know, or binds the header more than once
 	// (docs/compilers/openapi.md#idempotency-inference). Info: the document
 	// declares no idempotency, so nothing it says is lost.
-	AmbiguousIdempotency = "openapi/ambiguous-idempotency"
-	// AmbiguousReplacement reports a deprecation whose message names an entity
+	IdempotencyNotInferred = "openapi/idempotency-not-inferred"
+	// ReplacementNotInferred reports a deprecation whose message names an entity
 	// the replacement policy would read as its replacement, beside a name naming
 	// none or several, so the names fill nothing, saying which, at the
 	// deprecated node (docs/compilers/openapi.md#replacement-inference). Info:
 	// the message keeps its prose, so nothing it says is lost.
-	AmbiguousReplacement = "openapi/ambiguous-replacement"
-	// AmbiguousPagination reports an operation whose request or response names a
+	ReplacementNotInferred = "openapi/replacement-not-inferred"
+	// PaginationNotInferred reports an operation whose request or response names a
 	// pagination the pagination-inference policy cannot settle into an
 	// ir.Pagination, saying why, at the operation: it is left with none
 	// (docs/compilers/openapi.md#pagination-policy). Info: the document
 	// declares no pagination, so nothing it says is lost.
-	AmbiguousPagination = "openapi/ambiguous-pagination"
+	PaginationNotInferred = "openapi/pagination-not-inferred"
 )
 
 // Newf builds an ir.Diagnostic with a formatted message. It is the single

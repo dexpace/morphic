@@ -1585,9 +1585,9 @@ it sees. Changes made together in one bump are listed together under it.
       `ir/ir-version-incompatible` → `ir/incompatible-version`,
       `ir/related-names-no-node` → `ir/affected-node-absent`, and
       `ir/version-label-repeated` → `ir/version-label-duplicate`.
-    - OpenAPI compiler findings: `openapi/undecided-pagination` → `openapi/ambiguous-pagination`,
-      `openapi/undecided-idempotency` → `openapi/ambiguous-idempotency`,
-      `openapi/undecided-replacement` → `openapi/ambiguous-replacement`,
+    - OpenAPI compiler findings: `openapi/undecided-pagination` → `openapi/pagination-not-inferred`,
+      `openapi/undecided-idempotency` → `openapi/idempotency-not-inferred`,
+      `openapi/undecided-replacement` → `openapi/replacement-not-inferred`,
       `openapi/undecodable-source` → `openapi/parse-error`,
       `openapi/yaml-version-reading` → `openapi/yaml-version-mismatch`,
       `openapi/unread-dialect` → `openapi/unsupported-schema-dialect`,
