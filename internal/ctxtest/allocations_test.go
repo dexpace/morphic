@@ -22,11 +22,11 @@ import (
 // run canceled later keeps more in all. The tests of the helper run alone, as
 // what they read is the process's.
 func TestMaxHeapAllocsAfterCancel_LargestCanceledRun(t *testing.T) {
-	const asks = 3
-	kept := make([][]byte, 0, 2*asks)
+	const checks = 3
+	kept := make([][]byte, 0, 2*checks)
 	work := func(countdown *ctxtest.Countdown) {
 		kept = kept[:0]
-		for range asks {
+		for range checks {
 			answered := countdown.Err() == nil
 			kept = append(kept, make([]byte, 64))
 			if answered {
@@ -38,7 +38,7 @@ func TestMaxHeapAllocsAfterCancel_LargestCanceledRun(t *testing.T) {
 	most, err := ctxtest.MaxHeapAllocsAfterCancel(t.Context(), work)
 
 	require.NoError(t, err)
-	assert.Equal(t, uint64(asks), most)
+	assert.Equal(t, uint64(checks), most)
 }
 
 // TestMaxHeapAllocsAfterCancel_CollectorSettings reads the collector's settings
@@ -93,12 +93,12 @@ func TestMaxHeapAllocsAfterCancel_ConcurrentCollection(t *testing.T) {
 		}
 	}()
 	defer func() { close(stop); <-stopped }()
-	const asks = 256
+	const checks = 256
 	var kept []byte
 	var completed uint64
 	work := func(countdown *ctxtest.Countdown) {
 		start, canceled := cyclesCompleted(), false
-		for range asks {
+		for range checks {
 			canceled = countdown.Err() != nil || canceled
 			kept = make([]byte, 64<<10)
 		}

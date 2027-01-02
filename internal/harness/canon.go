@@ -665,7 +665,7 @@ func (r *rewriter) memberShape(flatProperty ir.FlatProperty) string {
 			XML         *ir.XMLHints    `json:"xml"`
 		}{flatProperty.Property.Deprecation, flatProperty.Property.Docs, flatProperty.Property.Name, flatProperty.Property.XML}, json.Deterministic(true))
 		r.fail(err)
-		return tie + " stated " + string(metadata)
+		return tie + " metadata " + string(metadata)
 	}
 	encoded, err := json.Marshal(struct {
 		Declaration *ir.Property    `json:"declaration"`

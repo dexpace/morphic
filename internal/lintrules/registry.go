@@ -146,13 +146,13 @@ func (l layout) ways(path string) ways {
 // qualifier spells a type of package ir as ir spells it to its importers.
 func qualifier(p *types.Package) string { return p.Name() }
 
-// built reports reg built at pos.
+// built reports registry built at pos.
 func (c registryCheck) built(pos token.Pos, registry registryType) {
 	c.pass.Reportf(pos, "builds %s registry (a map from %s to %s) outside %s; %s", registry.named(),
 		types.TypeString(registry.core.Key(), qualifier), types.TypeString(registry.core.Elem(), qualifier), registry.writers, c.ways.built)
 }
 
-// written reports reg written at pos.
+// written reports registry written at pos.
 func (c registryCheck) written(pos token.Pos, registry registryType) {
 	c.pass.Reportf(pos, "writes %s registry outside %s; %s", registry.named(), registry.writers, c.ways.written)
 }

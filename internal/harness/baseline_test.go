@@ -233,7 +233,7 @@ func TestFindings_BaselinedSkips(t *testing.T) {
 	assert.Equal(t, harness.OraclePresence, got[0].OracleResults[0].Oracle)
 }
 
-// spelt is the result of a case whose spelling found sig, projecting to
+// spelt is the result of a case whose spelling found signature, projecting to
 // coreProjection and naming parts.
 func spelt(spec, coreProjection, signature string, parts ...string) harness.Result {
 	return harness.Result{Spec: spec, CoreProjection: coreProjection, Parts: parts, Outcome: harness.OutcomeSpellingDependent,

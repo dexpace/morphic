@@ -7501,7 +7501,7 @@ being carried at any one position or in any one spelling fails there rather than
 reader to notice, and a finding that remains is listed in the package's `testdata/presence.txt`
 with its reason, which names the open issue it is filed under. The test asks this of the core cases,
 which the gate runs; `make test-openapi-cases` asks it of every case, an entry written before the `$ref` and a
-second keyword written with the first among them, and fails on what the records, `testdata/full`
+second keyword written with the first among them, and fails on what the baselines, `testdata/full`
 among them, do not explain. The guarantee is a floor rather than an inventory: it compares one pair
 of values per keyword, so a lowering that carried one value and dropped another would still pass. It
 compares compiled documents with each other and never with the value written, so a value read

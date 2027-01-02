@@ -35,7 +35,7 @@ func conflictAt(seqs sequences, passedOver string, chosen []string, members ...s
 	return reportsOf([]ir.Diagnostic{irDiagnostic}, nil, seqs)[0]
 }
 
-// atSeverity is entry said at sev, as reportsOf reads a report.
+// atSeverity is comparedReport said at sev, as reportsOf reads a report.
 func atSeverity(comparedReport report, sev ir.Severity) report {
 	comparedReport.rebased.Severity = sev
 	return comparedReport

@@ -164,11 +164,11 @@ func sameNodes(left, right []report, first, second func(string) (string, bool)) 
 	return keptLeft, keptRight
 }
 
-// nodeKey is entry's key with the node it is about (memberOf) as identify
-// writes it, where it names it or lists it as decided, and no pointer, its own
-// or that of the model declaring a member it decided, or empty, pairing with
-// nothing, where entry is about no node or identify cannot tell the node by
-// what it holds.
+// nodeKey is comparedReport's key with the node it is about (memberOf) as
+// identify writes it, where it names it or lists it as decided, and no pointer,
+// its own or that of the model declaring a member it decided, or empty, pairing
+// with nothing, where comparedReport is about no node or identify cannot tell
+// the node by what it holds.
 func nodeKey(comparedReport report, identify func(string) (string, bool)) string {
 	member := memberOf(comparedReport.raw)
 	if member == "" {

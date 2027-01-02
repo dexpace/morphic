@@ -229,10 +229,10 @@ func nullableWidensNothing(schemaTarget target, fragment keywordFragment, spelli
 		"beside which no conjunct writes a union, structure or value set, as widening (docs/compilers/openapi.md#nullable)"
 }
 
-// stopsWidening reports whether entry, a keyword beside a reference, keeps the
-// nullable-inference policy from widening it: a union, a keyword applying to
-// an instance's members or elements, or a value set, none of whose values in a
-// case is null.
+// stopsWidening reports whether objectMember, a keyword beside a reference,
+// keeps the nullable-inference policy from widening it: a union, a keyword
+// applying to an instance's members or elements, or a value set, none of whose
+// values in a case is null.
 func stopsWidening(objectMember member) bool {
 	switch objectMember.name {
 	case "oneOf", "anyOf", "enum", "const", "properties", "items", "prefixItems", "additionalProperties", "patternProperties":

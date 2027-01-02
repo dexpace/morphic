@@ -483,7 +483,7 @@ assertion shapes:
     revert reddens it rather than assuming the case covers what its name says.
 - **A negative fixture must be reachable.** An oracle with nothing to compare is skipped, saying
   why: a refusal leaves no document to round-trip, the order oracle permutes no spec writing a key
-  twice, and a panic leaves every later oracle unasked. Read each oracle's result, in the summary
+  twice, and a panic leaves every later oracle not reached. Read each oracle's result, in the summary
   `morphic-harness` prints or `Result.OracleResults`, not the outcome alone, and verify the fixture
   lands where you think it does, not merely that the check exists.
 

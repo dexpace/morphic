@@ -12,7 +12,7 @@ import (
 )
 
 // unclassified is the reason Write gives a line it adds. No reason map names
-// it, so Evaluate holds the line unreasoned until someone gives it one.
+// it, so Compare holds the line unreasoned until someone gives it one.
 const unclassified = "unclassified"
 
 // Finding is what an oracle found at one case: the case's name, and Signature,
@@ -135,8 +135,8 @@ func listed(oracleResult OracleResult) bool {
 	return oracleResult.Failed() || oracleResult.SkipReason == SkipErrorDiagnostic || oracleResult.SkipReason == SkipInstanceNotFound
 }
 
-// findingOf is the Finding oracleResult, a result of res a baseline lists,
-// makes.
+// findingOf is the Finding oracleResult, a result of caseResult a baseline
+// lists, makes.
 func findingOf(caseResult Result, oracleResult OracleResult) Finding {
 	if !oracleResult.Evaluated() {
 		return Finding{Name: caseResult.Spec, Signature: skippedSignature(oracleResult.SkipReason)}
@@ -194,13 +194,13 @@ func byName(results []Result) map[string]Result {
 }
 
 // explained reports whether baseline, or run, the results of the same run by
-// name, explains oracleResult, a result of res its baseline lists: baseline
-// matches what oracleResult found at res's own name or at the core case res
-// projects to; or oracleResult is a spelling of a case writing two keywords
-// whose every place it differs at, a part of its Signature, is a place a
-// spelling of either part differs at in run. Each part is held to the
-// baselines itself, so a place forgiven here is one already baselined or
-// reported where it sits alone.
+// name, explains oracleResult, a result of caseResult its baseline lists:
+// baseline matches what oracleResult found at caseResult's own name or at the
+// core case caseResult projects to; or oracleResult is a spelling of a case
+// writing two keywords whose every place it differs at, a part of its
+// Signature, is a place a spelling of either part differs at in run. Each part
+// is held to the baselines itself, so a place forgiven here is one already
+// baselined or reported where it sits alone.
 func explained(baseline FindingsBaseline, run map[string]Result, caseResult Result, oracleResult OracleResult) bool {
 	finding := findingOf(caseResult, oracleResult)
 	if baseline.Matches(finding, caseResult.Spec) || baseline.Matches(finding, caseResult.CoreProjection) {

@@ -103,13 +103,13 @@ type keywordFragment struct {
 	placement           placementScope
 }
 
-// names returns the members' names, and allOf where w writes entries.
-func (w keywordFragment) names() []string {
-	out := make([]string, 0, len(w.members)+1)
-	for _, objectMember := range w.members {
+// names returns the members' names, and allOf where f writes entries.
+func (f keywordFragment) names() []string {
+	out := make([]string, 0, len(f.members)+1)
+	for _, objectMember := range f.members {
 		out = append(out, objectMember.name)
 	}
-	if len(w.entries) > 0 {
+	if len(f.entries) > 0 {
 		out = append(out, "allOf")
 	}
 	return out
@@ -218,7 +218,7 @@ func (c cases) rowOf(j int) int {
 	return i
 }
 
-// sameName returns the predicate of a member named as entry is.
+// sameName returns the predicate of a member named as objectMember is.
 func sameName(objectMember member) func(member) bool { return named(objectMember.name) }
 
 // named returns the predicate of a member named name.

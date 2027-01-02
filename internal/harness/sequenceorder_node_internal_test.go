@@ -427,9 +427,8 @@ func TestExcludeTiedReports_ReportForTwoModels(t *testing.T) {
 // TestCanonicalForm_ComparesWhatATiedMembersFoldSettlesFromEveryDeclaration
 // pins what of a tied member the forms compare beside whether it is required:
 // whether its declaration is secret and where it is visible, in the document
-// and in the shape, however the tie reaches it, and its deprecation, docs,
-// name and XML hints where a direct conflict alone decided it, and not
-// otherwise.
+// and in the shape, however the tie reaches it, and its deprecation, docs, name
+// and XML hints where conflicts alone decided it, and not otherwise.
 func TestCanonicalForm_ComparesWhatATiedMembersFoldSettlesFromEveryDeclaration(t *testing.T) {
 	t.Parallel()
 	folded := map[string]func(*ir.Property){

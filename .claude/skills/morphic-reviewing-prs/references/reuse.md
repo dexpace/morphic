@@ -62,7 +62,7 @@ each addition with what each search returned.
   tool's own source or `--help`.
 - **Why.** #2379 held #2372's lesson as rules asking for hand-written one-hop and two-hop `$ref`
   twins, which the spelling oracle compares once the cases write them (#2404). `-cases full` read
-  as useless until `cmd/morphic-harness/main.go` showed it reports only what the records leave
+  as useless until `cmd/morphic-harness/main.go` showed it reports only what the baselines leave
   unexplained (#2405).
 - **Probe.** `git grep -n -i '<concept>' -- internal/harness cmd/morphic-harness` lists the oracles
   and case axes naming a concept, and `go run ./cmd/morphic-harness -h` what `-cases` reports.
