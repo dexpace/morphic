@@ -18,12 +18,14 @@ import (
 )
 
 // reservedFile is what exists at one of the root's reserved names: its kind,
-// the bytes of a manifest read whole, and the digest the plan records.
+// the bytes of a manifest or write journal read whole, and the digest the plan
+// records.
 type reservedFile struct {
 	raw    []byte
 	digest string
 	kind   entryKind
-	// tooLong marks a manifest holding more than maxManifestBytes.
+	// tooLong marks a manifest or write journal holding more than
+	// maxManifestBytes.
 	tooLong bool
 }
 
@@ -58,9 +60,10 @@ func readReservedFiles(ctx context.Context, fsys rootFS) (reservedFiles, error) 
 	return found, nil
 }
 
-// readReservedFile reads what exists at the reserved name. A manifest is read
-// whole up to maxManifestBytes; the temporary file both are written through is
-// only digested, since the next run removes it before writing either.
+// readReservedFile reads what exists at the reserved name. The manifest and
+// the write journal are read whole up to maxManifestBytes; the temporary file
+// both are written through is only digested, since the next run removes it
+// before writing either.
 func readReservedFile(ctx context.Context, fsys rootFS, name string) (reservedFile, error) {
 	info, err := lstat(ctx, fsys, name)
 	if errors.Is(err, fs.ErrNotExist) {

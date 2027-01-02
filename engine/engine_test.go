@@ -230,8 +230,8 @@ x-a: &a [*a]
 // TestEngine_RunResultSourcesOnARefusedOverlay pins the gap #388 left: it
 // assumed the engine already knows every path a refusal could name, which
 // holds for the spec but not for an overlay, since that name reaches the
-// compiler only through RunOptions.TextCompilerOptions (or FormatOptions). The
-// compiler is what reports it, through SourceTable.
+// compiler only through RunOptions.TextCompilerOptions (or
+// TypedCompilerOptions). The compiler is what reports it, through SourceTable.
 func TestEngine_RunResultSourcesOnARefusedOverlay(t *testing.T) {
 	t.Parallel()
 	// The same recursive-anchor shape TestCompiler_SourceTableOnARefusal pins at
@@ -752,10 +752,10 @@ func TestEngine_RunOptionRefusals(t *testing.T) {
 	}
 }
 
-// TestEngine_RunCompilerOptionsReachTheOpenAPICompiler asserts through the real
-// compiler what the stubs assert through the seam: the same document compiles
-// differently under a setting no engine code understands.
-func TestEngine_RunCompilerOptionsReachTheOpenAPICompiler(t *testing.T) {
+// TestEngine_RunTextCompilerOptionsReachTheOpenAPICompiler asserts through the
+// real compiler what the stubs assert through the seam: the same document
+// compiles differently under a setting no engine code understands.
+func TestEngine_RunTextCompilerOptionsReachTheOpenAPICompiler(t *testing.T) {
 	t.Parallel()
 	eng, err := engine.New()
 	require.NoError(t, err)

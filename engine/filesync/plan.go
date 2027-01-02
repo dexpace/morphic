@@ -28,8 +28,8 @@ import (
 // while no caller modifies the artifact byte slices shared with its generation.
 type Changeset struct {
 	// observed holds what existed at each path reconciliation depended on, the
-	// manifests and each temporary path among them, which applying verifies
-	// again.
+	// manifest, the write journal and each temporary path among them, which
+	// applying verifies again.
 	observed map[string]observation
 	// entriesByFoldKey holds, by folded path, the entries existing under every
 	// colliding path reconciliation depended on, which applying lists again.
@@ -389,14 +389,14 @@ func pendingRecord(reconciled *reconciler, prior *manifest.Manifest, pending *ma
 			digests.add(trackedPath, reconciled.generated[trackedPath].digest)
 		}
 	}
-	pendingManifest := manifest.WriteJournal{SchemaVersion: manifest.SchemaVersion, Target: string(target), FileDigests: make(map[string][]string)}
+	journal := manifest.WriteJournal{SchemaVersion: manifest.SchemaVersion, Target: string(target), FileDigests: make(map[string][]string)}
 	if pending != nil {
 		digests.carry(pending, reconciled.willHoldArtifact)
 	}
 	for trackedPath, known := range digests {
-		pendingManifest.FileDigests[trackedPath] = slices.Sorted(maps.Keys(known))
+		journal.FileDigests[trackedPath] = slices.Sorted(maps.Keys(known))
 	}
-	return pendingManifest
+	return journal
 }
 
 // digestSets holds, by path, the digests recorded there.
