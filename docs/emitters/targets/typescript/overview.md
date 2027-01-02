@@ -17,7 +17,7 @@ Code runs only where `JSON.parse` gives a wrong value, never where it gives an i
 | Value | What `JSON.parse` gives | Code |
 |---|---|---|
 | an integer a `number` does not hold | another integer: `9007199254740993` reads as `9007199254740992` | read as a `bigint` |
-| a number past a double's range, `1e400` | `Infinity`, which `JSON.stringify` writes as `null` | refused |
+| a number past a double's range, `1e400` or its digits written out | `Infinity`, which `JSON.stringify` writes as `null` | refused |
 | a timestamp, a date, a duration | its text, the offset and every digit whole | none |
 | bytes | their base64 text | none |
 | a numeric tag, `10016.0` | the number 10016, which `===` compares by value | none |
@@ -81,7 +81,7 @@ the runtime, and one copy's `Connection` is no other's. What a caller's settings
 | `module: nodenext` | CommonJS | compiles from 5.8.3; before it, `TS1479` |
 | `module: node20` | CommonJS | compiles from 5.9.3, the first tried that has it |
 | `module: node16` or `node18` | CommonJS | `TS1479` on every version that has it |
-| `moduleResolution: node10` | CommonJS | `TS2307` on `<package>/runtime` up to 5.9.3; 6.0.3 and 7.1.2 refuse the setting |
+| `moduleResolution: node10` | CommonJS | `TS2307` on every entry up to 5.9.3; 6.0.3 and 7.1.2 refuse the setting |
 
 At run time `require` loaded the package on Node.js 20.20.2, 22.24.0 and 24.24.0 and on Bun 1.4.5.
 So a CommonJS caller needs 5.8 under `nodenext`, or a bundler's resolution, and changes none of its
@@ -236,11 +236,12 @@ places. Each was compiled against a caller's program with 7.1.2:
 - **A required member added to a type that is read** breaks a caller that builds one, as a test's
   fixture does (`TS2741`). It is additive all the same, as a response gaining a member must be, and
   each such type's documentation says it gains members.
-- **A member added to an enum** breaks a caller's `Record<Status, string>` (`TS2741`). It is
-  additive too, and the enum's documentation says so. A `switch` keeps compiling, since an unlisted
-  value already needs a `default`. **An enum's second member breaks**, and is reported so: an enum
-  of one is its literal ([enums](types.md#enums)), so a caller's `switch` with no `default` stops
-  compiling (`TS2366`), and so does its value given to the literal's type (`TS2322`).
+- **A member added to an enum** breaks a caller's record over the listed members,
+  `Record<Exclude<Status, runtime.Unlisted<string>>, string>` (`TS2741`). It is additive too, and
+  the enum's documentation says so. A `switch` keeps compiling, since an unlisted value already
+  needs a `default`. **An enum's second member breaks**, and is reported so: an enum of one is its
+  literal ([enums](types.md#enums)), so a caller's `switch` with no `default` stops compiling
+  (`TS2366`), and so does its value given to the literal's type (`TS2322`).
 - **A method added to a client** breaks a caller's object that must hold them all, through a mapped
   type over the class. It is additive, as it is on Go.
 

@@ -24,11 +24,11 @@ JSON](overview.md#values-as-json)), and so was `Temporal`, which Node.js has fro
 ## Integers
 
 **An integer arrives as a `number` where a `number` holds it exactly and writes it back as it is,
-and as a `bigint` otherwise.** Every other number is a `number`. The rule reads the value and never
-its spelling, so `9007199254740993`, `9007199254740993.0` and `9.007199254740993e15` are one
-`bigint`, `10000000000000000` and `1e16` are one `number`, and `===` compares two values read. From
-10^21, past every integer format, being written back is enough. The types follow what the document
-promises:
+and as a `bigint` otherwise**, up to a double's range ([below](#reading-by-value)). Every other
+number is a `number`. The rule reads the value and never its spelling, so `9007199254740993`,
+`9007199254740993.0` and `9.007199254740993e15` are one `bigint`, `10000000000000000` and `1e16` are
+one `number`, and `===` compares two values read. From 10^21, past every integer format, being
+written back is enough. The types follow what the document promises:
 
 | Kind | Type | Why |
 |---|---|---|
@@ -80,9 +80,11 @@ in silence. The scan needs no engine feature, and gave the same values on Node.j
 and 24.24.0 and on Bun 1.4.5.
 
 A body is written by `JSON.stringify` after one walk over the value. The walk refuses what
-`JSON.stringify` would change without saying so: `NaN` and the infinities, a function, and an
-`undefined` in a list, each of which it writes as `null` or drops. An `undefined` member is left
-out, which is what absent means. The refusal is a `RefusedError`, and nothing is sent.
+`JSON.stringify` would change without saying so: `NaN` and the infinities, a function, a symbol, an
+`undefined` in a list, and an object that is no plain one, no list and has no `toJSON`, as a `Map`
+and a `Uint8Array` are, each of which it drops or writes as `null`, `{}` or an object of indices. An
+`undefined` member is left out, which is what absent means. The refusal is a `RefusedError`, and
+nothing is sent.
 
 ### Reading by value
 
@@ -90,7 +92,8 @@ Every spelling of an integer is read [by its
 value](../../contract/type-table.md#an-integer-row-reads-a-number-by-its-value): `1.0`, `1e0` and
 `10e-1` are 1, and one a `number` cannot hold is a `bigint` however it is written. What that section
 has a row refuse, a fraction in an `integer` or 256 in a `uint8`, is handed on. `1e-400` reads as 0.
-`1e400` is refused, since it would read as `Infinity`.
+A number past a double's range is refused however it is spelled, `1e400` or 401 digits, since it
+would read as `Infinity`, and a few bytes can name a `bigint` that fills memory.
 
 As text, in a path, a query or a header, a number is written in plain notation, never as `1e+21`.
 
@@ -106,8 +109,8 @@ export type AccountType = "enterprise" | "standard" | runtime.Unlisted<string>;
 - **An open enum** ends in `Unlisted<string>` or `Unlisted<number>`, a type of the runtime's no
   literal satisfies ([the unlisted variant](unions.md#the-unlisted-variant)). An unlisted value
   arrives as it was sent, reads as a string or a number, and may be sent back.
-- **An enum the document itself declares open**, `Enum.Closed` false, ends in `(string & {})`
-  instead, since there a caller may send any value.
+- **An enum the document itself declares open**, `Enum.Closed` false, ends in `(string & {})`, or
+  `(number & {})` over a numeric kind, since there a caller may send any value.
 - **One member**, of an enum the document does not declare open and over any kind but `bool`, is its
   literal alone, whatever `plan.Type.AllowsUnknown` says. It is a constant, as 1,948 of the 8,911
   are. An anonymous one is written in place. A second member added later brings `Unlisted` with it.
@@ -123,10 +126,12 @@ export type AccountType = "enterprise" | "standard" | runtime.Unlisted<string>;
 5.0.4 to 7.1.2, a caller writing `"actve"` for `"active"` is refused by the first and passes the
 second. In a `switch` both leave the `default` branch reachable. An editor completes the listed
 members under each, as strings and as numbers, where a plain `"active" | string` completes none
-(6.0.3). The costs are two. A caller holding a `string` writes `text as AccountType`, as it would
+(6.0.3). The costs are three. A caller holding a `string` writes `text as AccountType`, as it would
 for a closed union, while one holding a `number` needs no cast, since TypeScript lets any into an
-enum of numbers. And a comparison with text the document does not list is refused (`TS2367`), so a
-caller that knows a newer value asks `String(status) === "paused"`.
+enum of numbers. A record over the type names the runtime's members too, so a caller's is
+`Record<Exclude<Status, runtime.Unlisted<string>>, string>`. And a comparison with text the document
+does not list is refused (`TS2367`), so a caller that knows a newer value asks `String(status) ===
+"paused"`.
 
 A declared `enum` lost. A caller could no longer write `"active"`, and each would run code.
 

@@ -68,9 +68,9 @@ A `null` for a member that admits none is handed on as it came.
 
 ## A shape per lifecycle
 
-Each [shape](../../plan/types.md#the-declaration-a-shape-takes) is an alias of its own, or
-`export type UserCreate = User` where it is the read one. **A shape declares the members it leaves
-out, each as `?: never`:**
+Each [shape](../../plan/types.md#the-declaration-a-shape-takes) is an alias of its own, or `export
+type UserCreate = User` where it is the read one. **A shape a caller writes declares the members it
+leaves out, each as `?: never`**, where the read shape says nothing of one only a request carries:
 
 ```ts
 export type UserCreate = {
@@ -106,7 +106,9 @@ compiled.
 ## Catch-alls
 
 A catch-all is an index signature. TypeScript requires each declared member to fit it (`TS2411`), so
-its type is the catch-all's, each of its `Patterns`' and each declared member's together:
+its type is the catch-all's, each of its `Patterns`' and each declared member's together, and
+`undefined` where a member is optional or left out of the shape, without which a caller whose
+`exactOptionalPropertyTypes` is off fails on a declaration that compiles here:
 
 ```ts
 export type Labels = {
@@ -170,7 +172,9 @@ The SDK prints, hashes and compares nothing. A `validate` function stops at the 
 ## Recursive references
 
 An alias may name itself through an object, a list or a map, so the cycles Go must break need
-nothing here. One made of unions and scalars alone is refused (`TS2456`): `A = B | string` beside `B
-= A | number`. The target writes the other variants of the union the closing reference names in that
-reference's place, so each of the two is `string | number`, as the document says: leaving the
-reference out would make `B` a `number` alone and refuse the text it admits.
+nothing here. A list or a map whose cycle holds nothing else, which would otherwise be written in
+place without end, declares an alias for itself, `type Tree = Tree[]`; what it declares on Go and
+Kotlin is open (#2675). One made of unions and scalars alone is refused (`TS2456`): `A = B | string`
+beside `B = A | number`. The target writes the other variants of the union the closing reference
+names in that reference's place, so each of the two is `string | number`, as the document says:
+leaving the reference out would make `B` a `number` alone and refuse the text it admits.

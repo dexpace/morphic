@@ -42,9 +42,11 @@ document lists:
 
 **`Unlisted` is an enum the runtime declares and never defines**, `declare enum`, one of text and
 one of numbers, which emits no code. It is not named `Unknown`, as the other targets' fallback is,
-since `unknown` is TypeScript's own word for any value. No literal equals a member of another enum,
-so an intersection of the two is `never`, and narrowing rests on that: each `case` leaves its
-variant alone, in an intersection with a tag ([below](#the-tag)) and in a [model narrowing a
+since `unknown` is TypeScript's own word for any value. Each has two members, a text beginning with
+U+0000 and the smallest fractions a double holds, since a number equals a member of its value, and
+one without a value admits every number. So no literal a document lists equals a member, an
+intersection of the two is `never`, and narrowing rests on that: each `case` leaves its variant
+alone, in an intersection with a tag ([below](#the-tag)) and in a [model narrowing a
 union](#a-model-narrowing-a-union) too. Two other spellings were compiled and lost (5.0.4 to 7.1.2).
 A string with a brand meets a literal without becoming `never`, so a variant whose own tag is an
 open enum stayed in every `case`. An object is `never` beside a model that declares the tag
@@ -89,9 +91,11 @@ type asks for it, and a value without it, or with another variant's, does not co
 factory, since a literal is shorter than its call. The two rules differ for a JavaScript caller and
 for a cast, whose value is sent as given.
 
-A route in `DecodeOnlyRoutes` adds its tag to the variant's literal types, with documentation saying
-not to send it. A variant no tag routes to keeps its own type, so every `case` keeps it too where
-its tag is a plain string, and `Discriminator.Default` is documented on the union.
+A route in `DecodeOnlyRoutes` adds nothing to the type, since an intersection adds no literal to a
+variant that states its tag, and a caller could send what it did add. The union's documentation
+names each such tag and the variant it means, and a value carrying one reaches `default`. A variant
+no tag routes to keeps its own type, so every `case` keeps it too where its tag is a plain string,
+and `Discriminator.Default` is documented on the union.
 
 A numeric tag compares as JSON compares it, since `10016.0` is 10016 once read.
 
@@ -107,12 +111,21 @@ export type Rule = { id: string; enabled?: boolean } & Payment;
 TypeScript distributes the intersection itself, so `switch (rule.type)` narrows as above. A variant
 that cannot meet the model, its `kind` pinned to another value, reduces to `never` and leaves the
 union, as the plan leaves its entry out. A member both sides declare has both types at once, which
-is what `allOf` asks. The golden spec has 83 such intersections, a shape's own counted.
+is what `allOf` asks. In a shape the two can disagree on whether the member is there, as where a
+variant's `id` is `readOnly` and the model requires one it may send, and `never` beside `string`
+leaves no value. Such a shape is written from `plan.Type.Composed` instead, a union of its entries,
+each flattened as Go and Kotlin declare it. The golden spec has 83 such intersections, a shape's own
+counted.
 
-Two unions in one composition are two intersections. One case is refused (`TS2456`): a model that
-reaches itself through its union's variants with no member between, `M = { id: string } & U` where
-`U = A | V` and `V = { v: string } & M`. There the reference that closes the cycle is typed as the
-model's own members alone, and the target reports the model as
+**A union that lists the model is no part of it.** `Shape: {oneOf: [Circle, Square]}` beside
+`Circle: {allOf: [Shape, …]}` is the usual parent and child, `plan.Type.Unflattened` holds `Shape`
+for `Circle`, and the model narrows nothing ([inheritance](../../refine/models.md#inheritance)):
+`Circle` is its own members alone, with no intersection and no diagnostic.
+
+Two unions in one composition are two intersections. One case is refused (`TS2456`): a model no such
+union lists that reaches itself through its union's variants with no member between, `M = { id:
+string } & U` where `U = A | V` and `V = { v: string } & M`. There the reference that closes the
+cycle is typed as the model's own members alone, and the target reports the model as
 `emitters/typescript/unsupported-composition-cycle`.
 
 ## A polymorphic base
@@ -121,11 +134,16 @@ A base with a discriminator, or an abstract one, is the union of its subtypes an
 abstract, of its own shape:
 
 ```ts
-export type Pet = Cat | Dog | PetBase | runtime.UnlistedVariant<"kind">;
+export type Pet =
+  | (Cat & { kind: "cat" })
+  | (Dog & { kind: "dog" })
+  | (PetBase & { kind: "Pet" })
+  | runtime.UnlistedVariant<"kind">;
 ```
 
-`PetBase` is the alias of the base's own members, its name the type's words and `base`, keyed as a
-symbol derived from the type. The golden spec has no polymorphic base.
+Each is intersected with its tag as [a union's variant](#the-tag) is, a subtype inheriting `kind` as
+a plain string. `PetBase` is the alias of the base's own members, its name the type's words and
+`base`, keyed as a symbol derived from the type. The golden spec has no polymorphic base.
 
 ## A null a variant admits
 

@@ -22,8 +22,9 @@ list](../../contract/runtime-policy.md#what-a-layer-writes). A duration is a num
 - **`transport`** is `(url: string, init: RequestInit, context: unknown) => Promise<Response>`,
   `fetch` by default, so a wrapper is a function calling the one it replaces.
 - **`hook`** is `(event: runtime.Event, context: unknown) => unknown`. Its `context` is the one the
-  call was given, until a hook returns another for the next event and `transport`. This was not
-  measured.
+  call was given, until a hook returns another for the next event and `transport`: the runtime
+  awaits what the hook returns, and `undefined`, which a hook that only logs gives, leaves the
+  context as it was. This was not measured.
 
 ## The request type
 

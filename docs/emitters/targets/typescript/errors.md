@@ -17,8 +17,9 @@ SDKError
 ├── OtherResponseError   a response the method cannot return
 ├── TransportError       method, url as shown, causes: no response came
 │   └── TimeoutError
-├── DecodeError          what a body past the nesting limits, or no JSON, gives parse, a stream
-│                        and a receiver, and a failure's bodyError
+├── DecodeError          what a body past the nesting limits, or no JSON, gives parse and a
+│                        receiver, and the bodyError of a failure and an OtherResponseError
+├── VerificationError    scheme: what a receiver's check refused
 └── RefusedError         input: what was refused before anything was sent
 ```
 
