@@ -36,14 +36,15 @@ What each [scope](../../refine/reserved-names.md) reserves in Go:
   its own unit's, which holds no spec name ([the runtime's
   unit](../../refine/output-units.md#the-runtimes-unit)), and code elsewhere writes them qualified,
   `runtime.APIError`, so they meet no spec name.
-- **A type**: `MarshalJSONTo`, `UnmarshalJSONFrom`, `Format`, `LogValue` and `Validate`, and the
-  field holding the catch-all ([models](models.md#model-methods)). Each is reserved on
-  every model, those that declare none among them: a document can give a model a secret, a cycle or
-  a catch-all later, and a member that then took an escape would be renamed. `Validate` is reserved
-  while what checks a constraint is open ([open questions](../../open-questions.md)). The struct Go
-  gives a closed union declares `Value` beside them ([unions](unions.md)), and no spec name lands in
-  it or in a wrapper. An inclusive union's struct declares, when open, `Unknown` beside a field per
-  variant ([unions](unions.md#an-inclusive-union)), and each field yields to them.
+- **A type**: `MarshalJSONTo`, `UnmarshalJSONFrom`, `String`, `GoString`, `Format`, `LogValue` and
+  `Validate`, and the field holding the catch-all ([models](models.md#model-methods)). Each is
+  reserved on every model, those that declare none among them: a document can give a model a secret,
+  a cycle or a catch-all, or mark the whole of it sensitive, later, and a member that then took an
+  escape would be renamed. `Validate` is reserved while what checks a constraint is open ([open
+  questions](../../open-questions.md)). The struct Go gives a closed union declares `Value` beside
+  them ([unions](unions.md)), and no spec name lands in it or in a wrapper. An inclusive union's
+  struct declares, when open, `Unknown` beside a field per variant
+  ([unions](unions.md#an-inclusive-union)), and each field yields to them.
 
 ## File names
 

@@ -120,18 +120,17 @@ question 6](open-questions.md), decided against real cross-revision diffs.
 ## The level a regeneration reports
 
 A regeneration's version level follows from what changed, never from a digest of the spec's text.
-The structural channel sets it, since an SDK's version is a promise to its callers' code: a
-breaking record makes it major, else an additive one minor, else a file written, pruned or whose
-digest moved ([what the manifest records](write-integrate.md#what-the-manifest-records)) a patch,
-and a regeneration that changed no file has none. A deprecation is additive, and so a minor, as
-semantic versioning asks, on a target whose extractor reads the mark, as Go's does and Kotlin's
-ABI dumps are not shown to ([Kotlin](targets/kotlin/overview.md#merging-and-surface-extraction)).
+The structural channel sets it, since an SDK's version is a promise to its callers' code: a breaking
+record makes it major, else an additive one minor, else a file written, pruned or whose digest moved
+([what the manifest records](write-integrate.md#what-the-manifest-records)) a patch, and a
+regeneration that changed no file has none. A deprecation is additive, and so a minor, as semantic
+versioning asks, on a target whose extractor reads the mark, as Go's does from the doc comment and
+Kotlin's from the class files ([Kotlin](targets/kotlin/overview.md#merging-and-surface-extraction)).
 Where the surface was not compared, a target with no extractor
-([capabilities](contract/registry.md#a-capability-an-interface-shows)), there is no level to
-report, which an info `emitters/<target>/level-unknown` says: a patch
-read off the digests alone could be a break. A behavioral record never raises the level. It says
-what the SDKs already deployed will meet, which no version of the new one changes, so those records
-lead the report and leave the level alone.
+([capabilities](contract/registry.md#a-capability-an-interface-shows)), there is no level to report,
+which an info `emitters/<target>/level-unknown` says: a patch read off the digests alone could be a
+break. A behavioral record never raises the level. It says what the SDKs already deployed will meet,
+which no version of the new one changes, so those records lead the report and leave the level alone.
 
 The engine reports the level and does not apply it, because an SDK's version is no input of a
 generation. Its owner chooses it after reading the level, so a generation that wrote the version

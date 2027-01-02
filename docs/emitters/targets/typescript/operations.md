@@ -67,9 +67,9 @@ const accountsUpdateAccountOperation: internal.Operation = {
 };
 ```
 
-So the target AST's body records ([one node per
-declaration](../../refine/target-ast.md#one-node-per-declaration-and-a-record-for-each-body)) print
-as object literals. The runtime sends the inputs a record names and no other.
+So an operation's constant, a declaration the method's body record names ([the target
+AST](overview.md#the-target-ast)), prints as an object literal. The runtime sends the inputs a
+record names and no other.
 
 ## Cancellation and timeouts
 

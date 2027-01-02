@@ -551,23 +551,22 @@ pointer, which keeps naming the entry's own node. The designs this was weighed a
 ## A union a composition names
 
 A union of objects a composition names by reference, rather than writing it beside the `allOf` or on
-one of its inline entries, composes as any other referent does
-([composition entries](#composition-entries)), and one a `oneOf` or `anyOf` writes admitting another
-kind is kept as any conjunct that is no object is:
-the `Model` names it as its `Base` or a `Mixin`, declares what the schema writes itself, and
-distributes nothing. So does a union written beside or on the `allOf` of a subtype a discriminator
-routes to, through the `Union` minted for it ([above](#composition-beside-a-union)).
-`Stored: {allOf: [{$ref: Rule}, {properties: {id: …}}]}`, `Rule` a union of `Block` and `Log`, is a
-`Model` whose `Base` is `Rule` and which declares `id`: `Stored ∧ Rule`, as the source writes it.
-Each instance of `Stored` is an instance of one variant of `Rule` carrying `id` beside that
-variant's members, so a discriminator on `Rule` says which by routing the instance's tag to the
-variant it names, and no tag names `Stored`, which carries no `DiscriminatorValue`
-([discriminator](#discriminator)). An emitter whose target has no intersection type lowers the
-`Model` as the union it narrows, at its refiner
-([inheritance](../emitters/refine/models.md#inheritance)), whether or not the union routes by a tag:
-invariant 2 places a lowering to what a target can express there. A `Model` the union lists, as
-`Shape: {oneOf: [Circle, Square]}` lists `Circle: {allOf: [Shape, …]}`, narrows nothing, each of
-its instances being that variant.
+one of its inline entries, composes as any other referent does ([composition
+entries](#composition-entries)), and one a `oneOf` or `anyOf` writes admitting another kind is kept
+as any conjunct that is no object is: the `Model` names it as its `Base` or a `Mixin`, declares what
+the schema writes itself, and distributes nothing. So does a union written beside or on the `allOf`
+of a subtype a discriminator routes to, through the `Union` minted for it
+([above](#composition-beside-a-union)). `Stored: {allOf: [{$ref: Rule}, {properties: {id: …}}]}`,
+`Rule` a union of `Block` and `Log`, is a `Model` whose `Base` is `Rule` and which declares `id`:
+`Stored ∧ Rule`, as the source writes it. Each instance of `Stored` is an instance of one variant of
+`Rule` carrying `id` beside that variant's members, so a discriminator on `Rule` says which by
+routing the instance's tag to the variant it names, and no tag names `Stored`, which carries no
+`DiscriminatorValue` ([discriminator](#discriminator)). An emitter lowers the `Model` as the union
+it narrows, at its refiner, one whose target has an intersection type among them, which loses values
+the union keeps ([inheritance](../emitters/refine/models.md#inheritance)), whether or not the union
+routes by a tag: invariant 2 places a lowering to what a target can express there. A `Model` the
+union lists, as `Shape: {oneOf: [Circle, Square]}` lists `Circle: {allOf: [Shape, …]}`, narrows
+nothing, each of its instances being that variant.
 
 Distributing it in the compiler instead, as a union written beside the `allOf` is distributed
 [above](#composition-beside-a-union), would hand every consumer a node for each shape an instance

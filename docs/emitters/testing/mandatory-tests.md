@@ -1783,12 +1783,12 @@ them.
     return of another type or made nullable, a member made nullable and a list's element changed are
     each breaking, and a shape's alias is in what the extractor reads, an operation turned `alpha`
     is breaking, and so is a model whose codec moves from the plugin's to a generated one; and a
-    regeneration's level follows the rule: major, minor, a deprecation on Go among the minors, a
-    patch where a file was written, pruned or its digest moved with no record, none where no file
-    changed, `level-unknown` for a target with no extractor, a behavioral record raising none of
-    them, and none on a first generation; and no generated file but one written once states an SDK's
-    version, a Kotlin build whose `version` is set publishing every module and its platform at it
-    ([surface verification](../surface-verification.md#the-level-a-regeneration-reports)).
+    regeneration's level follows the rule: major, minor, a deprecation on Go and on Kotlin among the
+    minors, a patch where a file was written, pruned or its digest moved with no record, none where
+    no file changed, `level-unknown` for a target with no extractor, a behavioral record raising
+    none of them, and none on a first generation; and no generated file but one written once states
+    an SDK's version, a Kotlin build whose `version` is set publishing every module and its platform
+    at it ([surface verification](../surface-verification.md#the-level-a-regeneration-reports)).
 76. **T-76 · A choice among parameters** — on every target, a request setting one variant's
     parameters validates, one setting two variants' fails naming the choice, and one setting none
     fails only where the choice is required, each where the target checks a constraint ([choices

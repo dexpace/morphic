@@ -184,13 +184,14 @@ documents state a reason of their own.
 
 ## What M3 lowers
 
-M3a to M3c lower the IR facts the compilers produce, and degrade the rest with a code. This scopes
-what the first emitters implement, not what the IR models, which stays as designed (INV9). The
-scope is derived, never kept by hand: `testdata/unwitnessed.golden.txt` lists every fact no
-committed spec sets. A fact is a member of one of the IR's structs, the emptiness of a member whose
-empty value differs from its absence (`Operation.auth`'s `[]`), or a value of one of its
-enumerations, a `TypeKind` among them. `go test ./cmd/morphic-census` holds the file to a census of
-`testdata/`, and `-update` rewrites it; `go run ./cmd/morphic-census <path>...` counts any specs.
+M3a to M3c lower the IR facts the compilers produce, but for a decimal in TypeScript ([its
+lowering](targets/typescript/lowering.md)), and degrade the rest with a code. This scopes what the
+first emitters implement, not what the IR models, which stays as designed (INV9). The scope is
+derived, never kept by hand: `testdata/unwitnessed.golden.txt` lists every fact no committed spec
+sets. A fact is a member of one of the IR's structs, the emptiness of a member whose empty value
+differs from its absence (`Operation.auth`'s `[]`), or a value of one of its enumerations, a
+`TypeKind` among them. `go test ./cmd/morphic-census` holds the file to a census of `testdata/`, and
+`-update` rewrites it; `go run ./cmd/morphic-census <path>...` counts any specs.
 
 - **A listed fact degrades with a code.** Its dispatch reports a coded
   `emitters/<target>/unsupported-…` diagnostic and takes the nearest lowering it can (T-7), never a

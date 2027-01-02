@@ -2,13 +2,14 @@
 
 TypeScript's normative lowering of each construct of the [lowering
 table](../../refine/lowering-table.md). A row that says *no compiler produces one* is a listed fact
-and degrades with its code ([what M3 lowers](../../milestones.md#what-m3-lowers)).
+and degrades with its code ([what M3 lowers](../../milestones.md#what-m3-lowers)), and so, though a
+compiler does produce one, does a decimal.
 
 | IR construct | TypeScript |
 |---|---|
 | fixed-width `Primitive` (`int8`…`uint64`, `float32`, `float64`) | `number`, and `number \| bigint` for `int64` and `uint64` ([integers](types.md#integers)); a fraction or a value out of range is handed on |
 | unbounded `Primitive` (`integer`, `number`, `float`) | `number`, marked `Inferred`; an integer a `number` does not hold arrives as a `bigint` whatever its type says ([integers](types.md#integers)); a configuration's row may type either `number \| bigint` |
-| `decimal`, `decimal128` | no compiler produces one: `number` with `emitters/typescript/unsupported-decimal`, since a digit past a double's is lost |
+| `decimal`, `decimal128` | `number`, with a warning `emitters/typescript/unsupported-decimal`: nothing decodes, so no position is known to ask for every digit, and one past a double's is lost, in a value sent back as well. The OpenAPI compiler produces one from `format: decimal`, which the golden spec never writes |
 | `bool`, `string`, `bytes`, `url` | `boolean`; `string` for the other three, bytes as their base64 text |
 | `uuid` | `string`, in the case it arrived in |
 | `date`, `time`, `datetime`, `datetime_offset`, `duration` | `string`, the text as it arrived; the documentation of the use names its format |

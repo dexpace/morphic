@@ -286,6 +286,7 @@ callers compiling and breaks the binary. A sum a `when` must exhaust gains a mem
 union's sealed interface, whichever way the union travels, and a closed enum's `enum class`, while
 no `when` exhausts an open enum's class ([types](types.md#enums)). And a parameter renamed breaks a
 caller that names the argument. The dump says of no change whether it breaks, so Kotlin has no
-outside oracle as Go has `apidiff`: each verdict is its severity's, held by the fixtures of T-75.
-Whether a dump shows a `@Deprecated` mark is not measured, so until it is the surface reports no
-deprecation, and a regeneration that only deprecates reads as a patch.
+outside oracle as Go has `apidiff`: each verdict is its severity's, held by the fixtures of T-75. A
+`@Deprecated` mark is an annotation the class files hold beside `@AlphaApi` (kotlinc 2.4.0), so the
+helper reads it there, and one added is additive, as on Go. A shape's `typealias` has no class of
+its own, and its mark is on a synthetic method of its file's class, `UserCreate$annotations`.

@@ -140,6 +140,6 @@ another target. `emitters/golang` may also import `github.com/dave/dst`, for its
 `module.CheckPath` its options decoding calls ([package
 directories](targets/go/naming.md#package-directories)), and no other package may import either. Its
 severity test's oracle, `golang.org/x/exp/apidiff` (T-75), is a test's import alone.
-**Switch-completeness tests** live beside `goast`, `tsast` and `ktast` (over each one's `NodeKind`)
-and beside every refiner (over every `ir.TypeKind`): adding an IR kind fails the test of every
-dispatch that must handle it (the `assertNever` obligation).
+**Switch-completeness tests** live beside `goast`, `tsast` and `ktast` (over each one's `NodeKind`
+and `BodyKind`) and beside every refiner (over every `ir.TypeKind`): adding an IR kind fails the
+test of every dispatch that must handle it (the `assertNever` obligation).

@@ -667,13 +667,14 @@ any collision, and reported. T-19 holds the digit test and T-54 the mark's and G
 ## A break letter case cannot mark takes an underscore
 
 Camel and Pascal case mark where a word begins by upper-casing its first character, as every role of
-the first targets does but two: a package, whose words join with no separator, and a Kotlin
-constant, which writes `_` between every two (`VALUE_10002`). Upper-casing leaves some characters as
-they are — a digit, a mark, a letter of no case such as `日`, one already upper-case such as `ℤ`, or
-a lower-case one with no upper-case form such as `ß` — so a word beginning with one is not marked.
-`v_1_2` and `v_12` would both be Go's field `V12`, and an enum `Version`'s members `1_0` and `10`
-both its constant `Version10`, though their words differ, and words are what the `names` pass
-compares ([names one scope shares](../../ir/naming.md#names-one-scope-shares)).
+the first targets does but a package's and a TypeScript file's and entry's, whose words join with no
+separator, and a Kotlin constant's, which writes `_` between every two (`VALUE_10002`). Upper-casing
+leaves some characters as they are — a digit, a mark, a letter of no case such as `日`, one already
+upper-case such as `ℤ`, or a lower-case one with no upper-case form such as `ß` — so a word
+beginning with one is not marked. `v_1_2` and `v_12` would both be Go's field `V12`, and an enum
+`Version`'s members `1_0` and `10` both its constant `Version10`, though their words differ, and
+words are what the `names` pass compares ([names one scope
+shares](../../ir/naming.md#names-one-scope-shares)).
 
 Where a word after the first, as its position writes it, an acronym's entry or a spelling included,
 begins with the character its neutral word begins with, the break is unmarked, and `Render` writes
