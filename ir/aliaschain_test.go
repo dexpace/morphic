@@ -227,10 +227,10 @@ func TestAliasChainIndex_NilAndZeroValuesAreSafe(t *testing.T) {
 	}
 }
 
-// TestIsEmptyEnum_AndAdmitsNullAlone pins IsEmptyEnum across all enum shapes
+// TestIsEmptyEnum_AndIsNullOnly pins IsEmptyEnum across all enum shapes
 // and IsNullOnly across direct, aliased, cached, cyclic, and missing
 // targets.
-func TestIsEmptyEnum_AndAdmitsNullAlone(t *testing.T) {
+func TestIsEmptyEnum_AndIsNullOnly(t *testing.T) {
 	t.Parallel()
 	emptyClosed := &ir.Enum{ID: "type/empty", Closed: true}
 	emptyOpen := &ir.Enum{ID: "type/open", Closed: false}

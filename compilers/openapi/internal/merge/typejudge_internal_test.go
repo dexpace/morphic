@@ -707,11 +707,11 @@ func TestKindOf_ANumberAsTextIsAString(t *testing.T) {
 	assert.Equal(t, relDisjoint, relateKinds(number, text), "a JSON number is no string")
 }
 
-// TestFoldValueAdmissionReader_AdmitsPerNode pins the fold's value admission
-// reader (NewFoldValueChecker) over the nodes a fold intersects, a held
+// TestFoldValueChecker_AdmitsPerNode pins the fold's value
+// checker (NewFoldValueChecker) over the nodes a fold intersects, a held
 // format's grammar among them (sourceFormatAdmissions): a value is adopted
 // only where it says yes.
-func TestFoldValueAdmissionReader_AdmitsPerNode(t *testing.T) {
+func TestFoldValueChecker_AdmitsPerNode(t *testing.T) {
 	t.Parallel()
 	reg := judgeRegistry()
 	reg["type/enum-1"] = &ir.Enum{ID: "type/enum-1", ValueType: ir.PrimitiveInteger, Closed: true,
@@ -780,9 +780,9 @@ func TestRelation_Flipped(t *testing.T) {
 	assert.Equal(t, firstTypeIsNarrower, secondTypeIsNarrower.flipped())
 }
 
-// TestFoldValueAdmissionReader_JudgesNullByTheReference pins null as the
+// TestFoldValueChecker_JudgesNullByTheReference pins null as the
 // fold's reader reads it: by the reference's bit, and always for the top type.
-func TestFoldValueAdmissionReader_JudgesNullByTheReference(t *testing.T) {
+func TestFoldValueChecker_JudgesNullByTheReference(t *testing.T) {
 	t.Parallel()
 	null := ir.Value{Kind: ir.ValueNull}
 	lookup := stubResolve(narrowingRegistry())

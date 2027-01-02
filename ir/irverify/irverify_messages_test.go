@@ -52,7 +52,7 @@ type messageCase struct {
 // document, each with that text ill-formed where the check still reaches it.
 func messageCases() []messageCase {
 	return []messageCase{
-		{"bigval not numeric", func() *ir.Document {
+		{"decimal literal not numeric", func() *ir.Document {
 			model := namedModel("type/x/A")
 			model.Properties = []ir.Property{{ID: "property/x/A/p", Name: named("p"), Type: ir.TypeRef{Target: "type/x/A"},
 				Default: &ir.Value{Kind: ir.ValueNumber, Number: ir.DecimalLiteral(illFormed)}}}
@@ -78,7 +78,7 @@ func messageCases() []messageCase {
 			}}}})
 		}, "ir/part-encoding-inferred-not-filename", fmt.Sprintf(
 			"part encoding is marked inferred by %q but carries no filename", illFormed)},
-		{"bigval out of range", func() *ir.Document {
+		{"decimal literal out of range", func() *ir.Document {
 			model := namedModel("type/x/A")
 			model.Properties = []ir.Property{{ID: "property/x/A/p", Name: named("p"), Type: ir.TypeRef{Target: "type/x/A"},
 				Default: &ir.Value{Kind: ir.ValueNumber, Number: "1e1000000000000000000"}}}
@@ -86,7 +86,7 @@ func messageCases() []messageCase {
 		}, "ir/decimal-literal-out-of-range",
 			`numeric value "1e1000000000000000000" is a decimal literal whose leading digit carries a power of ten ` +
 				`past the ±999999999999999999 a DecimalLiteral holds`},
-		{"bigval not canonical", func() *ir.Document {
+		{"decimal literal not canonical", func() *ir.Document {
 			model := namedModel("type/x/A")
 			model.Properties = []ir.Property{{ID: "property/x/A/p", Name: named("p"), Type: ir.TypeRef{Target: "type/x/A"},
 				Default: &ir.Value{Kind: ir.ValueNumber, Number: "01"}}}

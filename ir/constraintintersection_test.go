@@ -45,8 +45,8 @@ func declaredConstraintKeywords(t *testing.T) []ir.ConstraintKeyword {
 	return slices.Sorted(maps.Values(declaredConstraintKeywordsByName(t)))
 }
 
-// bigValOf is text as a DecimalLiteral the test owns.
-func bigValOf(t *testing.T, text string) *ir.DecimalLiteral {
+// decimalLiteralOf is text as a DecimalLiteral the test owns.
+func decimalLiteralOf(t *testing.T, text string) *ir.DecimalLiteral {
 	t.Helper()
 	decimalLiteral, err := ir.NewDecimalLiteral(text)
 	require.NoError(t, err, "%q is a numeric literal", text)
@@ -148,7 +148,7 @@ func TestConstraintKeyword_WithoutKeywordsLeavesTheOthers(t *testing.T) {
 // and never a keyword one side sets and the other leaves out.
 func TestSameKeywordValue_ReadsOneMagnitudeSpelledTwoWaysAsOne(t *testing.T) {
 	t.Parallel()
-	ten, tenSpelledAsPower, eleven := bigValOf(t, "10"), bigValOf(t, "1e1"), bigValOf(t, "11")
+	ten, tenSpelledAsPower, eleven := decimalLiteralOf(t, "10"), decimalLiteralOf(t, "1e1"), decimalLiteralOf(t, "11")
 	for name, tc := range map[string]struct {
 		a, b *ir.Constraints
 		same bool
@@ -175,15 +175,15 @@ func TestConstraintIntersection_IntersectsEachKeywordAsTheFoldDoes(t *testing.T)
 	t.Parallel()
 	keywords := declaredConstraintKeywords(t)
 	a := &ir.Constraints{
-		Min: bigValOf(t, "1"), ExclusiveMax: bigValOf(t, "100"), MinLength: new(int64(2)), MaxItems: new(int64(9)),
+		Min: decimalLiteralOf(t, "1"), ExclusiveMax: decimalLiteralOf(t, "100"), MinLength: new(int64(2)), MaxItems: new(int64(9)),
 		Pattern: "^a", Precision: new(int64(5)), MinProperties: new(int64(1)),
 	}
 	b := &ir.Constraints{
-		Min: bigValOf(t, "3"), Max: bigValOf(t, "50"), ExclusiveMax: bigValOf(t, "70"), MinLength: new(int64(1)),
+		Min: decimalLiteralOf(t, "3"), Max: decimalLiteralOf(t, "50"), ExclusiveMax: decimalLiteralOf(t, "70"), MinLength: new(int64(1)),
 		MaxItems: new(int64(4)), Pattern: "^a", Precision: new(int64(5)), UniqueItems: true, MaxProperties: new(int64(8)),
 	}
 	want := &ir.Constraints{
-		Min: bigValOf(t, "3"), Max: bigValOf(t, "50"), ExclusiveMax: bigValOf(t, "70"), MinLength: new(int64(2)),
+		Min: decimalLiteralOf(t, "3"), Max: decimalLiteralOf(t, "50"), ExclusiveMax: decimalLiteralOf(t, "70"), MinLength: new(int64(2)),
 		MaxItems: new(int64(4)), Pattern: "^a", Precision: new(int64(5)), UniqueItems: true,
 		MinProperties: new(int64(1)), MaxProperties: new(int64(8)),
 	}
@@ -203,7 +203,7 @@ func TestConstraintIntersection_IntersectsEachKeywordAsTheFoldDoes(t *testing.T)
 func TestConstraintIntersection_ANilSetSaysNothing(t *testing.T) {
 	t.Parallel()
 	keywords := declaredConstraintKeywords(t)
-	some := &ir.Constraints{Max: bigValOf(t, "5"), Pattern: "^p"}
+	some := &ir.Constraints{Max: decimalLiteralOf(t, "5"), Pattern: "^p"}
 
 	assert.Nil(t, ir.ConstraintIntersectionOf(nil).ConstraintsPreferringReceiver())
 	assert.Empty(t, ir.ConstraintIntersectionOf(nil).ConflictingKeywords())
@@ -231,11 +231,11 @@ func TestConstraintIntersection_KeepsTheReceiversValueOfAConflict(t *testing.T) 
 	assert.Equal(t, "^b", intersectionOf(second, first).ConstraintsPreferringReceiver().Pattern, "swapped, the other receiver's")
 }
 
-// TestConstraintIntersection_AgreedConstraintsLeaveAConflictOut pins what a
+// TestConstraintIntersection_ConsistentConstraintsLeaveAConflictOut pins what a
 // value is held to: the keywords the sets agree on, in either order, a
 // conflicting one left out rather than taken at either side's value, and nil
 // where every keyword conflicts.
-func TestConstraintIntersection_AgreedConstraintsLeaveAConflictOut(t *testing.T) {
+func TestConstraintIntersection_ConsistentConstraintsLeaveAConflictOut(t *testing.T) {
 	t.Parallel()
 	keywords := declaredConstraintKeywords(t)
 	first := &ir.Constraints{Pattern: "^a", Precision: new(int64(3)), MaxLength: new(int64(9))}
@@ -283,8 +283,8 @@ func TestConstraintIntersection_AConflictAbsorbs(t *testing.T) {
 // gives is a copy its caller may change.
 func TestConstraintIntersection_ModifiesNeitherSide(t *testing.T) {
 	t.Parallel()
-	first := &ir.Constraints{Min: bigValOf(t, "1"), Pattern: "^a", MaxLength: new(int64(9))}
-	second := &ir.Constraints{Min: bigValOf(t, "4"), Pattern: "^b", MaxLength: new(int64(3))}
+	first := &ir.Constraints{Min: decimalLiteralOf(t, "1"), Pattern: "^a", MaxLength: new(int64(9))}
+	second := &ir.Constraints{Min: decimalLiteralOf(t, "4"), Pattern: "^b", MaxLength: new(int64(3))}
 	left, right := ir.ConstraintIntersectionOf(first), ir.ConstraintIntersectionOf(second)
 
 	intersected := left.Intersect(right)
@@ -292,8 +292,8 @@ func TestConstraintIntersection_ModifiesNeitherSide(t *testing.T) {
 	given.Pattern = "changed"
 	*given.MaxLength = 100
 
-	assert.Equal(t, &ir.Constraints{Min: bigValOf(t, "1"), Pattern: "^a", MaxLength: new(int64(9))}, first)
-	assert.Equal(t, &ir.Constraints{Min: bigValOf(t, "4"), Pattern: "^b", MaxLength: new(int64(3))}, second)
+	assert.Equal(t, &ir.Constraints{Min: decimalLiteralOf(t, "1"), Pattern: "^a", MaxLength: new(int64(9))}, first)
+	assert.Equal(t, &ir.Constraints{Min: decimalLiteralOf(t, "4"), Pattern: "^b", MaxLength: new(int64(3))}, second)
 	assert.Equal(t, first, left.ConstraintsPreferringReceiver(), "the receiver holds what it held")
 	assert.Equal(t, "^a", intersected.ConstraintsPreferringReceiver().Pattern, "the intersection holds what it held")
 	assert.Equal(t, int64(3), *intersected.ConstraintsPreferringReceiver().MaxLength)
@@ -307,13 +307,13 @@ func intersectionPool(t *testing.T) []*ir.Constraints {
 	t.Helper()
 	return []*ir.Constraints{
 		nil,
-		{Min: bigValOf(t, "1"), MaxLength: new(int64(9))},
-		{Min: bigValOf(t, "1e0"), Max: bigValOf(t, "5"), UniqueItems: true},
-		{MultipleOf: bigValOf(t, "4"), Pattern: "^a"},
-		{MultipleOf: bigValOf(t, "6"), Precision: new(int64(3))},
-		{MultipleOf: bigValOf(t, "1e1"), Pattern: "^b", MinLength: new(int64(2))},
-		{MultipleOf: bigValOf(t, "0.4"), Precision: new(int64(4)), MaxLength: new(int64(4))},
-		{Pattern: "^a", ExclusiveMin: bigValOf(t, "-2")},
+		{Min: decimalLiteralOf(t, "1"), MaxLength: new(int64(9))},
+		{Min: decimalLiteralOf(t, "1e0"), Max: decimalLiteralOf(t, "5"), UniqueItems: true},
+		{MultipleOf: decimalLiteralOf(t, "4"), Pattern: "^a"},
+		{MultipleOf: decimalLiteralOf(t, "6"), Precision: new(int64(3))},
+		{MultipleOf: decimalLiteralOf(t, "1e1"), Pattern: "^b", MinLength: new(int64(2))},
+		{MultipleOf: decimalLiteralOf(t, "0.4"), Precision: new(int64(4)), MaxLength: new(int64(4))},
+		{Pattern: "^a", ExclusiveMin: decimalLiteralOf(t, "-2")},
 	}
 }
 
@@ -357,11 +357,11 @@ func TestConstraintIntersection_ThreeStepsIntersectAlikeInEveryOrderAndGrouping(
 		"fractions and a power":  {[3]string{"0.4", "0.6", "1e1"}, "30"},
 		"steps far below a unit": {[3]string{"1e-2000", "3e-2000", "7e-2000"}, "21e-2000"},
 	} {
-		want := &ir.Constraints{MultipleOf: bigValOf(t, tc.want)}
+		want := &ir.Constraints{MultipleOf: decimalLiteralOf(t, tc.want)}
 		for _, order := range [][3]int{{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}} {
 			sets := [3]*ir.Constraints{}
 			for k, at := range order {
-				sets[k] = &ir.Constraints{MultipleOf: bigValOf(t, tc.steps[at])}
+				sets[k] = &ir.Constraints{MultipleOf: decimalLiteralOf(t, tc.steps[at])}
 			}
 			left := intersectionOf(sets[0], sets[1], sets[2])
 			right := ir.ConstraintIntersectionOf(sets[0]).Intersect(intersectionOf(sets[1], sets[2]))
@@ -403,7 +403,7 @@ func TestConstraintIntersection_BoundsAStepByItsNumerator(t *testing.T) {
 	} {
 		sets := make([]*ir.Constraints, len(tc.steps))
 		for i, step := range tc.steps {
-			sets[i] = &ir.Constraints{MultipleOf: bigValOf(t, step)}
+			sets[i] = &ir.Constraints{MultipleOf: decimalLiteralOf(t, step)}
 		}
 		groupings := map[string]ir.ConstraintIntersection{"left": intersectionOf(sets...)}
 		if len(sets) == 3 {
@@ -418,7 +418,7 @@ func TestConstraintIntersection_BoundsAStepByItsNumerator(t *testing.T) {
 				continue
 			}
 			assert.Empty(t, intersected.ConflictingKeywords(), at)
-			assert.True(t, ir.SameKeywordValue(&ir.Constraints{MultipleOf: bigValOf(t, tc.want)}, intersected.ConstraintsPreferringReceiver(),
+			assert.True(t, ir.SameKeywordValue(&ir.Constraints{MultipleOf: decimalLiteralOf(t, tc.want)}, intersected.ConstraintsPreferringReceiver(),
 				ir.ConstraintKeywordMultipleOf), at)
 		}
 	}
@@ -428,7 +428,7 @@ func TestConstraintIntersection_BoundsAStepByItsNumerator(t *testing.T) {
 // they intersect.
 func intersectSteps(t *testing.T, x, y string) (*ir.Constraints, bool) {
 	t.Helper()
-	intersected := intersectionOf(&ir.Constraints{MultipleOf: bigValOf(t, x)}, &ir.Constraints{MultipleOf: bigValOf(t, y)})
+	intersected := intersectionOf(&ir.Constraints{MultipleOf: decimalLiteralOf(t, x)}, &ir.Constraints{MultipleOf: decimalLiteralOf(t, y)})
 	return intersected.ConstraintsPreferringReceiver(), len(intersected.ConflictingKeywords()) == 0
 }
 
@@ -472,7 +472,7 @@ func TestConstraintIntersection_IntersectsTwoStepsToTheirCommonMultiple(t *testi
 			at := fmt.Sprintf("%s: %.40s and %.40s", tc.name, pair[0], pair[1])
 			require.Equal(t, tc.want != "", intersects, at)
 			if intersects {
-				assert.True(t, ir.SameKeywordValue(&ir.Constraints{MultipleOf: bigValOf(t, tc.want)}, got,
+				assert.True(t, ir.SameKeywordValue(&ir.Constraints{MultipleOf: decimalLiteralOf(t, tc.want)}, got,
 					ir.ConstraintKeywordMultipleOf), "%s: %+v", at, got.MultipleOf)
 			}
 		}

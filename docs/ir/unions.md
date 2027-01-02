@@ -82,7 +82,7 @@ OpenAPI asks that the payload hold the property and says only that a schema shou
 a variant typing it as a number owns the tags whose text is that number's literal ([the tag a
 variant's value carries](../emitters/refine/unions.md#the-tag-a-variants-value-carries)). So
 `passes.Validate` holds a union's discriminator to its routes, each naming a variant, and reports
-nothing a variant declares of the tag. It warns, `pass/discriminator-tag-mismatch`, only at
+nothing a variant declares of the tag. It warns, `pass/discriminator-tag-not-admitted`, only at
 a variant no payload carrying the tag can be, where the tag is a property inline: the variant's
 flattening holds no member of the tag's name, and a model or map of its composition along `Base`
 and `Mixins` refuses one by its closure ([catch-alls](./models.md#catch-alls)). A closed model

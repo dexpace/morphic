@@ -135,8 +135,8 @@ Inside the subset the two read alike, including where a reader might expect othe
 only at the end of the text, never before a final newline; a negated class matches a newline; `\b`
 and `\w` read ASCII word characters alone; a `-` first or last in a class, or after a range, is a
 member; and a `]` or `}` outside a class is text. Laziness and the empty-iteration check of
-ECMA-262's quantifiers change where a match lies, never whether one exists. The reader compiles each
-pattern once for its life, and `ir.CheckConstraints`, which holds no reader, once for each call.
+ECMA-262's quantifiers change where a match lies, never whether one exists. The checker compiles each
+pattern once for its life, and `ir.CheckConstraints`, which holds no checker, once for each call.
 
 ## Values held to their type
 

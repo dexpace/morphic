@@ -100,7 +100,7 @@ func requireRequirements(t *testing.T, flattening ir.FlattenedModel, models map[
 		for _, propertyDecl := range append([]ir.PropertyDecl{fp.PropertyDecl}, fp.Overridden...) {
 			want = want || propertyDecl.Property.Required
 		}
-		assert.Equal(t, want, fp.Required, "%s: %q is required where a declaration or a Requires says so", what, wire)
+		assert.Equal(t, want, fp.Required, "%s: %q is required where a declaration or a RequiredProperties says so", what, wire)
 	}
 	var undeclared []string
 	for name := range listed {

@@ -41,7 +41,7 @@ func admissionLookupOf(registry ir.TypeRegistry, reads *int) ir.TypeLookup {
 	}
 }
 
-// readerOver is a value admission reader over registry and an alias index of
+// readerOver is a value checker over registry and an alias index of
 // its own, asking sourceFormats what ir cannot read.
 func readerOver(registry ir.TypeRegistry, sourceFormats ir.FormatChecker) *ir.ValueChecker {
 	lookup := admissionLookupOf(registry, nil)
@@ -296,7 +296,7 @@ func TestValueChecker_ReadsRequiredNamesAndCounts(t *testing.T) {
 		value ir.Value
 		want  ir.MatchResult
 	}{
-		{"a name only Requires lists, absent", "type/Undeclared", objectOf(), ir.MatchInvalid},
+		{"a name only RequiredProperties lists, absent", "type/Undeclared", objectOf(), ir.MatchInvalid},
 		{"that name present", "type/Undeclared", objectOf("q", numberValue("1")), ir.MatchValid},
 		{"more members than a count admits", "type/Counted", objectOf("a", numberValue("1"), "b", numberValue("2")), ir.MatchInvalid},
 		{"a composed model's count intersected with its own, met", "type/Composing", objectOf("a", numberValue("1")), ir.MatchValid},
@@ -637,9 +637,9 @@ func TestValueChecker_JudgesAOneOfOfModelsInAllocationsItsVariantsDoNotGrow(t *t
 }
 
 // TestValueChecker_TakesAJudgmentForEachTypeAndValueNode pins what
-// Admits counts: one judgment for a leaf, three for a oneOf of two primitives,
+// Check counts: one judgment for a leaf, three for a oneOf of two primitives,
 // the union and each variant, and three for a list of two integers, the list
-// and each element. Within that many it answers as unbounded Admits does,
+// and each element. Within that many it answers as unbounded Check does,
 // spending them all, and one fewer stops it, unknown, as does a negative
 // limit.
 func TestValueChecker_TakesAJudgmentForEachTypeAndValueNode(t *testing.T) {
@@ -729,12 +729,12 @@ func TestValueChecker_JudgesNestedUnionsInLinearSteps(t *testing.T) {
 	costtest.AssertMarginalGrowth(t, sizes, costs, "nested union lookups")
 }
 
-// TestValueChecker_HoldsAModelAsItReadItUntilFresh pins what one reader
+// TestValueChecker_HoldsAModelAsItReadItUntilWithoutModelCache pins what one reader
 // holds between calls: a model as it first read it, so a member required since
 // goes unread by the next call, while a WithoutModelCache checker reads it as it is, as it
 // does an Unmodeled entry kept on the model since and a model registered in its
 // place since.
-func TestValueChecker_HoldsAModelAsItReadItUntilFresh(t *testing.T) {
+func TestValueChecker_HoldsAModelAsItReadItUntilWithoutModelCache(t *testing.T) {
 	t.Parallel()
 	model := &ir.Model{ID: "type/M", Properties: []ir.Property{propertyOf("type/M", "a", primitiveRef(ir.PrimitiveString), false)}}
 	registry := admissionTypes(model, aliasOf("type/M-alias", refTo("type/M"), nil))
@@ -754,7 +754,7 @@ func TestValueChecker_HoldsAModelAsItReadItUntilFresh(t *testing.T) {
 	assert.Equal(t, ir.MatchInvalid, admitsOf(reader.WithoutModelCache(), refTo("type/M-alias"), value), "a model registered in its place since")
 }
 
-// TestValueChecker_JudgesAPositionsOwnBoundsBesideItsType pins Admits
+// TestValueChecker_JudgesAPositionsOwnBoundsBesideItsType pins Check
 // with position bounds: a value is judged against the type and against the
 // bounds the position declares beside it, each binding a value of its kind, a
 // pattern outside the subset ir reads leaving a yes unknown, over a leaf, an

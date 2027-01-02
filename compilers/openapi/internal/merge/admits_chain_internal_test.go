@@ -32,7 +32,7 @@ func boundedChain(aliasCount int) (ir.TypeRegistry, ir.TypeID) {
 }
 
 // TestAdmits_ReadsAnAliasChainOfAnyLength pins the value judgment through alias
-// scalars, as the fold's value admission reader reads them: each alias's bounds
+// scalars, as the fold's value checker reads them: each alias's bounds
 // hold the value, however many aliases lie before the far one bounding it, so
 // 5, 12 and 1,000 aliases admit 5 and refuse 50 alike, and a chain repeating an
 // alias admits nothing.

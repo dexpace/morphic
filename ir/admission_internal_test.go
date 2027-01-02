@@ -11,11 +11,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestConstraintKeyword_BindsTheKindsOfItsTable pins which values each keyword
+// TestConstraintKeyword_AppliesToTheKindsOfItsTable pins which values each keyword
 // bounds, the arms no conflict reaches among them, since a length or a count
 // intersects any other: a conflicting one would cap only a value of its own
 // kind. Every keyword has a row, and a value no constant names has none.
-func TestConstraintKeyword_BindsTheKindsOfItsTable(t *testing.T) {
+func TestConstraintKeyword_AppliesToTheKindsOfItsTable(t *testing.T) {
 	t.Parallel()
 	numbers := []ValueKind{ValueNumber, ValueInfinity, ValueNegativeInfinity, ValueNaN}
 	text := []ValueKind{ValueString, ValueSymbol, ValueBytes}
@@ -223,10 +223,10 @@ func TestPatternCache_CachesOverBudgetPatternAsScanned(t *testing.T) {
 	assert.Equal(t, 100, cache.BudgetLeft())
 }
 
-// TestPatternCache_BoundsCachedMatchersAndPreAdmit pins that PatternCache.store
+// TestPatternCache_BoundsCachedMatchersAndReserveBudget pins that PatternCache.store
 // caps map growth at maxCachedMatchers while still upgrading existing entries,
 // and that ReserveBudget stops at zero budget, scan budget, and maxCachedMatchers.
-func TestPatternCache_BoundsCachedMatchersAndPreAdmit(t *testing.T) {
+func TestPatternCache_BoundsCachedMatchersAndReserveBudget(t *testing.T) {
 	t.Parallel()
 	// Zero compile budget ReserveBudget is an immediate no-op with nil matchers map.
 	zeroCache := NewPatternCache(0)

@@ -112,13 +112,13 @@ func admissionDocOf(properties ...ir.Property) *ir.Document {
 	return doc
 }
 
-// TestValidate_ADefaultIsJudgedByTheOneValueAdmissionReader holds a default to
-// what the one value admission reader says of its type, reported where it says
+// TestValidate_ADefaultIsJudgedByTheOneValueChecker holds a default to
+// what the one value checker says of its type, reported where it says
 // no: a union by its variants, a Model by its composition, a list's elements, a
 // map's members and a step, and nothing where a fact it cannot read, a
 // validation-only Unmodeled entry on a composed model among them, leaves it
 // unknown. The message is the reader's to word; the row holds where.
-func TestValidate_ADefaultIsJudgedByTheOneValueAdmissionReader(t *testing.T) {
+func TestValidate_ADefaultIsJudgedByTheOneValueChecker(t *testing.T) {
 	t.Parallel()
 	ref := func(id ir.TypeID) ir.TypeRef { return ir.TypeRef{Target: id} }
 	two, abcd := number("2"), text("abcd")
@@ -164,9 +164,9 @@ func TestValidate_ADefaultIsJudgedByTheOneValueAdmissionReader(t *testing.T) {
 	}
 }
 
-// TestValidate_AnExampleIsJudgedByTheOneValueAdmissionReader holds an example
+// TestValidate_AnExampleIsJudgedByTheOneValueChecker holds an example
 // to the same reader as a default, at a union and at a model's composition.
-func TestValidate_AnExampleIsJudgedByTheOneValueAdmissionReader(t *testing.T) {
+func TestValidate_AnExampleIsJudgedByTheOneValueChecker(t *testing.T) {
 	t.Parallel()
 	doc := admissionDoc(ir.TypeRef{Target: "type/oneOfIntString"}, nil)
 	model, ok := doc.Types["type/a"].(*ir.Model)

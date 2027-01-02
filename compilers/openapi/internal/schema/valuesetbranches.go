@@ -222,7 +222,7 @@ type memberJudgments struct {
 }
 
 // judgeMembers returns how loweredUnion, a union members are conjoined with,
-// which a $ref names where referenced, judges each, as the value reader judges
+// which a $ref names where referenced, judges each, as the value checker judges
 // it against a Union of the union's branches (memberJudge), whatever kinds of
 // value they are, and false where the judgments pass maxMemberJudgments.
 func judgeMembers(loweringContext lowering.Ctx, loweredUnion conjunctionUnion, members []setMember, referenced bool) (memberJudgments, bool) {
@@ -254,7 +254,7 @@ func judgeMembers(loweringContext lowering.Ctx, loweredUnion conjunctionUnion, m
 	return out, true
 }
 
-// memberJudge is a union of branches as the value reader judges a scalar
+// memberJudge is a union of branches as the value checker judges a scalar
 // against it: its own nodes, which are in no document (judgeLookup), their
 // IDs in a space of their own, a Union, exclusive for a oneOf and closed, of
 // one node per branch (branchRef).
@@ -293,7 +293,7 @@ func newMemberJudge(loweringContext lowering.Ctx, loweredUnion conjunctionUnion)
 	return judge
 }
 
-// newReader returns a value reader over j's nodes as they are, wired with
+// newReader returns a value checker over j's nodes as they are, wired with
 // OpenAPI FormatChecker and a shared PatternCache.
 func (j *memberJudge) newReader(patterns *ir.PatternCache) *ir.ValueChecker {
 	node := judgeLookup(j.nodes)

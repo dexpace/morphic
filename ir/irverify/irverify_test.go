@@ -262,7 +262,7 @@ func TestVerifyDiagnostics_AnEmptyTableAdmitsOnlyNoSource(t *testing.T) {
 		return ir.Diagnostic{
 			Severity: ir.SeverityError, Code: "c/x", Message: "m",
 			Provenance: ir.Provenance{Source: source},
-			Related:    []ir.Related{{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{Source: source, Node: "t"}}},
+			Related:    []ir.Related{{Role: ir.RelatedPrevailing, Provenance: ir.Provenance{Source: source, Node: "t"}}},
 		}
 	}
 	tests := []struct {

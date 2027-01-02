@@ -84,13 +84,13 @@ func TestModel_AdditionalPropertiesFalseClosed(t *testing.T) {
 	assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode)
 }
 
-// TestObject_MapAndNothingElseLowersToMapT pins docs/ir/containers.md at the
+// TestObject_MapAndNothingElseLowersToMap pins docs/ir/containers.md at the
 // lowering: an object whose one member fact is its catch-all is a Map with
 // string keys, however it is spelled, and reports nothing. `true` and `{}` are
 // one schema, so they lower alike; the entry bounds land on the map; an empty
 // property, pattern or required list declares no member; and an allOf that
 // composes nothing structural leaves a map as a plain object does.
-func TestObject_MapAndNothingElseLowersToMapT(t *testing.T) {
+func TestObject_MapAndNothingElseLowersToMap(t *testing.T) {
 	t.Parallel()
 	i64 := func(v int64) *int64 { return &v }
 	for _, testCase := range []struct {

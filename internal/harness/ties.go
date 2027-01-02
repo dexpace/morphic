@@ -28,7 +28,7 @@ type decision struct{ member, passedOver, chosen, says string }
 // erased, which tell two entries of one allOf apart, and chosenBy, what an
 // untied member's fact is compared by beside its passed-over place
 // (chosenPlaces). A member fold's report about two declarations is such a
-// report (ir.RelatedPrecedent, ir.RelatedAffectedNode), said once for every model
+// report (ir.RelatedPrevailing, ir.RelatedAffectedNode), said once for every model
 // composing them, so it states a fact per member it lists.
 type fact struct {
 	decision
@@ -64,7 +64,7 @@ func (r report) concerns() (chosen, decided []ir.Provenance, known bool) {
 	known = true
 	for _, related := range r.rebased.Related {
 		switch related.Role {
-		case ir.RelatedPrecedent:
+		case ir.RelatedPrevailing:
 			chosen = append(chosen, related.Provenance)
 		case ir.RelatedAffectedNode:
 			decided = append(decided, related.Provenance)
