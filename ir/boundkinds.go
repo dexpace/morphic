@@ -13,33 +13,41 @@ var (
 	// textValueKinds are the values a length or a pattern bounds: a string, a
 	// symbol, which is judged as the text it holds, and bytes, whose length
 	// counts octets.
-	textValueKinds = []ValueKind{ValueString, ValueSymbol, ValueBytes}
+	textValueKinds   = []ValueKind{ValueString, ValueSymbol, ValueBytes}
+	listValueKinds   = []ValueKind{ValueList}
+	objectValueKinds = []ValueKind{ValueObject}
 )
 
-// keywordValueKinds is the one table of the kinds of value each keyword of
-// [Constraints] bounds (docs/ir/constraints.md#constraints). A value of any
-// other kind it admits, as JSON Schema's keywords do. A keyword with no row
-// bounds none.
-var keywordValueKinds = map[ConstraintKeyword][]ValueKind{
-	ConstraintKeywordMin:            numberValueKinds,
-	ConstraintKeywordExclusiveMin:   numberValueKinds,
-	ConstraintKeywordMax:            numberValueKinds,
-	ConstraintKeywordExclusiveMax:   numberValueKinds,
-	ConstraintKeywordMultipleOf:     numberValueKinds,
-	ConstraintKeywordPrecision:      numberValueKinds,
-	ConstraintKeywordScale:          numberValueKinds,
-	ConstraintKeywordMinLength:      textValueKinds,
-	ConstraintKeywordMaxLength:      textValueKinds,
-	ConstraintKeywordPattern:        textValueKinds,
-	ConstraintKeywordPatternMessage: textValueKinds,
-	ConstraintKeywordMinItems:       {ValueList},
-	ConstraintKeywordMaxItems:       {ValueList},
-	ConstraintKeywordMinProperties:  {ValueObject},
-	ConstraintKeywordMaxProperties:  {ValueObject},
+// keywordRow is what constraintKeywords holds of one keyword: its IR JSON
+// member, and the kinds of value it bounds.
+type keywordRow struct {
+	member string
+	bounds []ValueKind
+}
+
+// constraintKeywords is the one table of the keywords of [Constraints]
+// (docs/ir/constraints.md#constraints). A value of a kind a keyword does not
+// bound it admits, as JSON Schema's keywords do.
+var constraintKeywords = map[ConstraintKeyword]keywordRow{
+	ConstraintKeywordMin:            {"min", numberValueKinds},
+	ConstraintKeywordExclusiveMin:   {"exclusiveMin", numberValueKinds},
+	ConstraintKeywordMax:            {"max", numberValueKinds},
+	ConstraintKeywordExclusiveMax:   {"exclusiveMax", numberValueKinds},
+	ConstraintKeywordMultipleOf:     {"multipleOf", numberValueKinds},
+	ConstraintKeywordPrecision:      {"precision", numberValueKinds},
+	ConstraintKeywordScale:          {"scale", numberValueKinds},
+	ConstraintKeywordMinLength:      {"minLength", textValueKinds},
+	ConstraintKeywordMaxLength:      {"maxLength", textValueKinds},
+	ConstraintKeywordPattern:        {"pattern", textValueKinds},
+	ConstraintKeywordPatternMessage: {"patternMessage", textValueKinds},
+	ConstraintKeywordMinItems:       {"minItems", listValueKinds},
+	ConstraintKeywordMaxItems:       {"maxItems", listValueKinds},
+	ConstraintKeywordMinProperties:  {"minProperties", objectValueKinds},
+	ConstraintKeywordMaxProperties:  {"maxProperties", objectValueKinds},
 }
 
 // AppliesTo reports whether keyword bounds a value of kind. A [Constraints]
 // UniqueItems is no keyword, and a list's alone.
 func (keyword ConstraintKeyword) AppliesTo(kind ValueKind) bool {
-	return slices.Contains(keywordValueKinds[keyword], kind)
+	return slices.Contains(constraintKeywords[keyword].bounds, kind)
 }

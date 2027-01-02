@@ -166,14 +166,6 @@ func watching(ids []ir.TypeID) *typeRefs {
 	return typeRefs
 }
 
-// TypeReads is how many Go types a walk of doc for the references to ids
-// reads for whether a value of them can hold a TypeID.
-func TypeReads(doc *ir.Document, ids ...ir.TypeID) int {
-	typeRefs := watching(ids)
-	ir.WalkDocument(doc, ir.DocumentPath, typeRefs)
-	return typeRefs.typesRead
-}
-
 // TypeRefVisits is how many values a walk of doc for the references to ids
 // shows its visitor, which pruning holds to what can hold a TypeID.
 func TypeRefVisits(doc *ir.Document, ids ...ir.TypeID) int {

@@ -19,6 +19,9 @@ var (
 	// and ir.EnumMember, which a typeRefs walk tells a member's own ID by.
 	memberIDType   = reflect.TypeFor[ir.EnumMemberID]()
 	enumMemberType = reflect.TypeFor[ir.EnumMember]()
+	// refHolders are the types of which a value can hold an ir.TypeID or an
+	// ir.EnumMemberID, all a typeRefs walk enters.
+	refHolders = ir.TypesHolding(typeIDType, memberIDType)
 )
 
 // refsTo returns the typeRefs of the branches of types' unions, which no walk
@@ -32,7 +35,6 @@ func refsTo(types ir.TypeRegistry) *typeRefs {
 		held:    map[ir.TypeID]int{},
 		sites:   map[ir.TypeID]int{},
 		keys:    map[ir.TypeID]int{},
-		carries: map[reflect.Type]bool{},
 	}
 	for id, typeDef := range types {
 		union, isUnion := typeDef.(*ir.Union)
@@ -107,12 +109,6 @@ type typeRefs struct {
 	// keys counts the map keys spelling each watched type. The registry keys
 	// each type once, so a second key is another map's: a reference.
 	keys map[ir.TypeID]int
-	// carries holds, for each Go type met, whether a value of it can hold a
-	// TypeID or an EnumMemberID, and typesRead counts the types canCarry read
-	// to learn it, each once however many values have it, which is what the
-	// pruning costs.
-	carries   map[reflect.Type]bool
-	typesRead int
 	// membersRead counts the members watch reads, which is what watching
 	// costs.
 	membersRead int
@@ -142,7 +138,7 @@ func (r *typeRefs) Visit(value reflect.Value, at ir.WalkPath) bool {
 			r.sites[owner]++
 		}
 	default:
-		return r.canCarry(value.Type())
+		return refHolders[value.Type()]
 	}
 	return false
 }
@@ -173,54 +169,4 @@ func ownID(at ir.WalkPath) bool {
 func ownMemberID(at ir.WalkPath) bool {
 	owner, name, ok := at.Field()
 	return ok && name == "ID" && owner == enumMemberType
-}
-
-// canCarry reports whether a value of type t can hold a TypeID or an
-// EnumMemberID, at any depth, read the first time t is met. An interface can
-// hold anything.
-func (r *typeRefs) canCarry(t reflect.Type) bool {
-	if known, read := r.carries[t]; read {
-		return known
-	}
-	r.typesRead++
-	seen := map[reflect.Type]bool{t: true}
-	queue := []reflect.Type{t}
-	var carries bool
-	for len(queue) > 0 && !carries {
-		next := queue[len(queue)-1]
-		queue = queue[:len(queue)-1]
-		var held []reflect.Type
-		carries, held = holds(next)
-		for _, h := range held {
-			if !seen[h] {
-				seen[h] = true
-				queue = append(queue, h)
-			}
-		}
-	}
-	r.carries[t] = carries
-	return carries
-}
-
-// holds reports whether t is a TypeID, an EnumMemberID or an interface, which
-// can be one, and otherwise returns the types a value of t directly holds.
-func holds(t reflect.Type) (bool, []reflect.Type) {
-	switch t.Kind() {
-	case reflect.String:
-		return t == typeIDType || t == memberIDType, nil
-	case reflect.Interface:
-		return true, nil
-	case reflect.Pointer, reflect.Slice, reflect.Array:
-		return false, []reflect.Type{t.Elem()}
-	case reflect.Map:
-		return false, []reflect.Type{t.Key(), t.Elem()}
-	case reflect.Struct:
-		fields := make([]reflect.Type, t.NumField())
-		for i := range fields {
-			fields[i] = t.Field(i).Type
-		}
-		return false, fields
-	default:
-		return false, nil
-	}
 }

@@ -136,7 +136,7 @@ func (c *nameCheck) first(doc *ir.Document, facts *irfacts.Index, id ir.TypeID, 
 		return true
 	}
 	model, ok := doc.Types[id].(*ir.Model)
-	return !ok || !slices.ContainsFunc(entryTargets(model), func(target ir.TypeID) bool {
+	return !ok || !slices.ContainsFunc(ir.AppendCompositionEntries(nil, model), func(target ir.TypeID) bool {
 		exposing := 0
 		for i := first; i >= 0; i = c.reader.later[i] {
 			if facts.Exposes(target, members[i].Property.ID) {
@@ -145,21 +145,6 @@ func (c *nameCheck) first(doc *ir.Document, facts *irfacts.Index, id ir.TypeID, 
 		}
 		return exposing >= 2
 	})
-}
-
-// entryTargets lists the types model's composition entries name.
-func entryTargets(model *ir.Model) []ir.TypeID {
-	targets := make([]ir.TypeID, 0, entries(model))
-	if model.Base != nil {
-		targets = append(targets, model.Base.Target)
-	}
-	for i := range model.Implements {
-		targets = append(targets, model.Implements[i].Target)
-	}
-	for i := range model.Mixins {
-		targets = append(targets, model.Mixins[i].Target)
-	}
-	return targets
 }
 
 // memberLabel names a member by its index in its owner's properties, and the

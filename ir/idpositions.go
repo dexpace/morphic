@@ -112,17 +112,14 @@ var idPositions = map[string]idRule{
 	// not recorded.
 	"FlattenedModel.Unflattened": idRequired,
 	"PropertyDecl.Owner":         idRequired,
-	"flattener.types":            idElsewhere,
 	"flattener.met":              idRequired,
 	"flattener.unflattened":      idRequired,
 	"frame.id":                   idRequired,
-	// A FlattenedView runs that walk across models of one registry, sharing
-	// its alias and sensitivity caches.
-	"FlattenedView.types": idElsewhere,
+	// The registry those walks read.
+	"registryReads.types": idElsewhere,
 	// A PropertyLookup runs that walk, and keeps the models it has read by the ID
 	// the walk read, never an empty one.
-	"PropertyLookup.types": idElsewhere,
-	"PropertyLookup.own":   idRequired,
+	"PropertyLookup.own": idRequired,
 	// A SensitivityLookup walks Base chains across its registry, caching each
 	// type with a Base it passes by ID.
 	"SensitivityLookup.types": idElsewhere,
@@ -159,13 +156,13 @@ var idPositions = map[string]idRule{
 	// A ValueChecker's own state and its walks', which no Document
 	// holds: each keyed or listed by an ID a reference or a composition entry
 	// named, never an empty one.
-	"ValueChecker.nodes":             idRequired,
-	"ValueChecker.modelCompositions": idRequired,
-	"ValueChecker.modelFlattenings":  idRequired,
-	"ValueChecker.unions":            idRequired,
-	"admissionKey.id":                idRequired,
-	"admissionFrame.opened":          idRequired,
-	"admissionSearch.frames":         idRequired,
+	"modelCache.nodes":             idRequired,
+	"modelCache.modelCompositions": idRequired,
+	"modelCache.modelFlattenings":  idRequired,
+	"modelCache.unions":            idRequired,
+	"admissionKey.id":              idRequired,
+	"admissionFrame.opened":        idRequired,
+	"admissionSearch.frames":       idRequired,
 }
 
 // idShape is how a field holds its IDs.

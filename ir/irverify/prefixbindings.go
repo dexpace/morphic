@@ -4,7 +4,6 @@
 package irverify
 
 import (
-	"reflect"
 	"strconv"
 
 	"github.com/dexpace/morphic/ir"
@@ -18,22 +17,10 @@ import (
 // a whole parameter whose Type reaches no Map is ir/prefix-binding-not-map,
 // since an emitter declares the input as a map. A member ParamPath names is
 // left unread, as nothing here resolves a ParamPath.
-//
-// It prunes all but operationPath, for checkStreamingModes's reason.
 func checkPrefixBindings(doc *ir.Document) walkCheck {
-	var vs []Violation
-	return walkCheck{
-		visit: func(value reflect.Value, at ir.WalkPath) bool {
-			if value.Type() != operationType {
-				return operationPath[value.Type()]
-			}
-			if operation, ok := reflect.TypeAssert[ir.Operation](value); ok {
-				vs = appendPrefixBindingViolations(vs, doc.Types, &operation, at)
-			}
-			return false
-		},
-		report: reporting(&vs),
-	}
+	return nodeCheck(operationHolders, func(vs []Violation, operation *ir.Operation, at ir.WalkPath) []Violation {
+		return appendPrefixBindingViolations(vs, doc.Types, operation, at)
+	})
 }
 
 // appendPrefixBindingViolations appends what is wrong with each binding under

@@ -296,19 +296,10 @@ func modelOwnTagTypes(model *ir.Model, name string) []ir.TypeRef {
 // scalars.
 func modelCompositionKeys(types aliasedTypes, model *ir.Model, name string) []readKey {
 	var keys []readKey
-	addRef := func(ref ir.TypeRef) {
-		if key, ok := instanceKey(types, ref.Target, name); ok {
+	for _, target := range ir.AppendCompositionEntries(nil, model) {
+		if key, ok := instanceKey(types, target, name); ok {
 			keys = append(keys, key)
 		}
-	}
-	if model.Base != nil {
-		addRef(*model.Base)
-	}
-	for _, impl := range model.Implements {
-		addRef(impl)
-	}
-	for _, mixin := range model.Mixins {
-		addRef(mixin)
 	}
 	return keys
 }

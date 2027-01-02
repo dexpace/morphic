@@ -108,19 +108,17 @@ func (cache *PatternCache) preAdmitOne(pattern string, scanLeft *int) bool {
 // without compiling it yet, marking unsupported or over-budget patterns so
 // later lookups answer unknown in O(1).
 func (cache *PatternCache) reservePattern(pattern string) {
-	size, alike := scanPattern(pattern)
-	cost := max(1, size)
-	if !alike || size > maxPatternCompileSize {
+	read := scannedPattern(pattern)
+	switch {
+	case read.state == patternUnsupported:
 		cache.budgetLeft--
-		cache.store(pattern, patternMatcher{size: patternScanJudgments(len(pattern)), state: patternUnsupported})
-		return
+	case cache.budgetLeft < read.size:
+		read.state = patternUnsupported
+	default:
+		cache.budgetLeft -= read.size
+		read.state = patternReserved
 	}
-	if cache.budgetLeft >= cost {
-		cache.budgetLeft -= cost
-		cache.store(pattern, patternMatcher{size: cost, state: patternReserved})
-		return
-	}
-	cache.store(pattern, patternMatcher{size: patternScanJudgments(len(pattern)), state: patternUnsupported})
+	cache.store(pattern, read)
 }
 
 // Match judges text against an ECMA-262 pattern as a RegExp written without
@@ -135,25 +133,29 @@ func (cache *PatternCache) Match(pattern, text string) MatchResult {
 	return patternAnswer(pattern, text, cache, nil).admission
 }
 
-// store records compiled under pattern in cache, lazily allocating its map and
+// store records read under pattern in cache, lazily allocating its map and
 // refusing new keys once maxCachedMatchers entries are cached while still
-// allowing updates to existing keys.
-func (cache *PatternCache) store(pattern string, compiled patternMatcher) {
+// allowing updates to existing keys. A nil cache stores nothing.
+func (cache *PatternCache) store(pattern string, read patternMatcher) {
+	if cache == nil {
+		return
+	}
 	if _, exists := cache.matchers[pattern]; !exists && len(cache.matchers) >= maxCachedMatchers {
 		return
 	}
 	if cache.matchers == nil {
 		cache.matchers = map[string]patternMatcher{}
 	}
-	cache.matchers[pattern] = compiled
+	cache.matchers[pattern] = read
 }
 
-// storeScanned records a scanned pattern in cache when cache is non-nil so
-// later lookups reuse its expanded size without re-scanning.
-func (cache *PatternCache) storeScanned(pattern string, size int) {
+// matcherOf returns what cache holds of pattern, and false where it holds
+// nothing, as a nil cache always does.
+func (cache *PatternCache) matcherOf(pattern string) (read patternMatcher, cached bool) {
 	if cache != nil {
-		cache.store(pattern, patternMatcher{size: size, state: patternScanned})
+		read, cached = cache.matchers[pattern]
 	}
+	return read, cached
 }
 
 // patternState records how far PatternCache has processed one pattern. Its
@@ -177,8 +179,9 @@ const (
 	patternCompiled
 )
 
-// patternMatcher is a pattern as compileReadAlike reads it: its matcher, nil
-// unless state is patternCompiled, its expanded size, and its cache state.
+// patternMatcher is how far a pattern has been read: its state, its expanded
+// size where it is supported, and its matcher, nil unless state is
+// patternCompiled.
 type patternMatcher struct {
 	matcher *regexp.Regexp
 	size    int
@@ -190,99 +193,74 @@ type patternMatcher struct {
 // pattern lies outside the subset Go's regexp reads alike, text holds a
 // character past the Basic Multilingual Plane, work passes maxPatternWork, or
 // compile or judgment budget runs out. A nil cache compiles uncached.
+//
+// A pattern cache holds and one it does not take the same judgments, and one is
+// cached once read, unless judgmentsLeft ran out on it.
 func patternAnswer(pattern, text string, cache *PatternCache, judgmentsLeft *int) admissionAnswer {
 	if len(pattern) > maxPatternBytes {
 		spendJudgments(judgmentsLeft, 1)
 		return undecided()
 	}
-	if cache != nil {
-		if read, cached := cache.matchers[pattern]; cached {
-			return cachedPatternAnswer(pattern, text, cache, read, judgmentsLeft)
-		}
-	}
-	return compileAndMatch(pattern, text, cache, judgmentsLeft)
-}
-
-// cachedPatternAnswer judges text against a pattern already recorded in cache.
-func cachedPatternAnswer(pattern, text string, cache *PatternCache, read patternMatcher, judgmentsLeft *int) admissionAnswer {
-	switch read.state {
-	case patternCompiled:
-		return matchCompiled(read, text, judgmentsLeft)
-	case patternScanned, patternReserved:
-		return compileScanned(pattern, text, cache, read, judgmentsLeft)
-	case patternUnsupported:
-		spendJudgments(judgmentsLeft, patternScanJudgments(len(pattern)))
-	}
-	return undecided()
-}
-
-// compileScanned compiles a previously scanned or pre-admitted pattern on
-// demand once text fits within maxPatternWork, judgmentsLeft, and the Basic
-// Multilingual Plane.
-func compileScanned(pattern, text string, cache *PatternCache, read patternMatcher, judgmentsLeft *int) admissionAnswer {
-	if read.size > maxPatternWork/(len(text)+1) {
-		spendJudgments(judgmentsLeft, 1)
-		return undecided()
-	}
-	if !spendJudgments(judgmentsLeft, patternMatchJudgments(read.size, len(text))) || !basicMultilingual(text) {
-		return undecided()
-	}
-	if read.state == patternScanned {
-		if cache.budgetLeft < read.size {
+	read, cached := cache.matcherOf(pattern)
+	if !cached {
+		if cache != nil && cache.budgetLeft == 0 {
+			spendJudgments(judgmentsLeft, 1)
 			return undecided()
 		}
-		cache.budgetLeft -= read.size
+		read = scannedPattern(pattern)
 	}
-	compiled := compileReadAlike(pattern, read.size)
-	cache.store(pattern, compiled)
-	return matchAlreadyCharged(compiled, text)
-}
-
-// compileAndMatch scans pattern, verifies work and budget bounds before
-// calling regexp.Compile, charges match work identically to cached hits on
-// judgmentsLeft, charges compile size on cache, and judges text.
-func compileAndMatch(pattern, text string, cache *PatternCache, judgmentsLeft *int) admissionAnswer {
-	if cache != nil && cache.budgetLeft == 0 {
-		spendJudgments(judgmentsLeft, 1)
-		return undecided()
-	}
-	size, alike := scanPattern(pattern)
-	cost := max(1, size)
-	if !alike || size > maxPatternCompileSize {
-		scanCharge := patternScanJudgments(len(pattern))
-		if !spendJudgments(judgmentsLeft, scanCharge) {
-			return undecided()
-		}
-		if cache != nil {
+	if read.state == patternUnsupported {
+		if spendJudgments(judgmentsLeft, patternScanJudgments(len(pattern))) && !cached && cache != nil {
 			cache.budgetLeft--
-			cache.store(pattern, patternMatcher{size: scanCharge, state: patternUnsupported})
+			cache.store(pattern, read)
 		}
 		return undecided()
 	}
-	if cost > maxPatternWork/(len(text)+1) {
+	withinWork := read.size <= maxPatternWork/(len(text)+1)
+	if !withinWork {
 		spendJudgments(judgmentsLeft, 1)
-		cache.storeScanned(pattern, cost)
+	} else if !spendJudgments(judgmentsLeft, patternMatchJudgments(read.size, len(text))) {
 		return undecided()
 	}
-	if !spendJudgments(judgmentsLeft, patternMatchJudgments(cost, len(text))) {
+	if !cached {
+		cache.store(pattern, read)
+	}
+	if !withinWork || !basicMultilingual(text) {
 		return undecided()
 	}
-	if !basicMultilingual(text) {
-		cache.storeScanned(pattern, cost)
-		return undecided()
-	}
-	if cache != nil {
-		if cache.budgetLeft < cost {
-			cache.storeScanned(pattern, cost)
-			return undecided()
+	return cache.match(pattern, read, text)
+}
+
+// match judges text against pattern, read as read and not unsupported, whose
+// work and judgments its caller has settled, compiling it where it is not yet
+// compiled: on the budget reserved for it, else on what cache has left, the
+// answer being unknown where that is too little.
+func (cache *PatternCache) match(pattern string, read patternMatcher, text string) admissionAnswer {
+	if read.state != patternCompiled {
+		if read.state == patternScanned && cache != nil {
+			if cache.budgetLeft < read.size {
+				return undecided()
+			}
+			cache.budgetLeft -= read.size
 		}
-		cache.budgetLeft -= cost
+		read = compileReadAlike(pattern, read.size)
+		cache.store(pattern, read)
 	}
-	compiled := compileReadAlike(pattern, cost)
-	if cache != nil {
-		cache.store(pattern, compiled)
+	if read.matcher == nil {
+		return undecided()
 	}
-	return matchAlreadyCharged(compiled, text)
+	return answerOf(read.matcher.MatchString(text))
+}
+
+// scannedPattern reads pattern as far as a scan does: patternScanned with its
+// expanded size, at least one, or patternUnsupported outside the supported
+// subset or past maxPatternCompileSize.
+func scannedPattern(pattern string) patternMatcher {
+	size, alike := scanPattern(pattern)
+	if !alike || size > maxPatternCompileSize {
+		return patternMatcher{}
+	}
+	return patternMatcher{size: max(1, size), state: patternScanned}
 }
 
 // patternScanJudgments returns the judgment units charged for scanning a
@@ -315,35 +293,13 @@ func spendJudgments(judgmentsLeft *int, cost int) bool {
 	return true
 }
 
-// matchCompiled matches text against a compiled pattern when within
-// maxPatternWork, judgmentsLeft, and the Basic Multilingual Plane.
-func matchCompiled(read patternMatcher, text string, judgmentsLeft *int) admissionAnswer {
-	if read.size > maxPatternWork/(len(text)+1) {
-		spendJudgments(judgmentsLeft, 1)
-		return undecided()
-	}
-	if !spendJudgments(judgmentsLeft, patternMatchJudgments(read.size, len(text))) || !basicMultilingual(text) {
-		return undecided()
-	}
-	return answerOf(read.matcher.MatchString(text))
-}
-
-// matchAlreadyCharged matches text against a freshly compiled pattern whose
-// per-match work and judgment cost were already verified.
-func matchAlreadyCharged(read patternMatcher, text string) admissionAnswer {
-	if read.matcher == nil {
-		return undecided()
-	}
-	return answerOf(read.matcher.MatchString(text))
-}
-
 // compileReadAlike compiles pattern, already verified by scanPattern within
 // maxPatternBytes and maxPatternCompileSize, holding no matcher where Go's
 // regexp refuses it, as it does an unclosed group or a count past 1,000.
 func compileReadAlike(pattern string, size int) patternMatcher {
 	matcher, err := regexp.Compile(pattern)
 	if err != nil {
-		return patternMatcher{size: size, state: patternUnsupported}
+		return patternMatcher{}
 	}
 	return patternMatcher{matcher: matcher, size: size, state: patternCompiled}
 }

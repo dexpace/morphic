@@ -52,73 +52,10 @@ func primitiveShape(primitiveKind ir.PrimitiveKind) shape {
 	}
 }
 
-// bounds is what one set of bounds holds a value to, the intersection of every
-// set the value is held to (boundSets.bounds), read off source. The numeric
-// ends are held as numbers and as written, for a message to quote; the counts
-// point at the set's own fields, so holding them allocates nothing.
-type bounds struct {
-	source                       *ir.Constraints
-	lo, hi                       ir.Decimal
-	loText, hiText               ir.DecimalLiteral
-	loSet, hiSet                 bool
-	loExclusive, hiExclusive     bool
-	minLen, maxLen               *int64
-	minItems, maxItems           *int64
-	minProperties, maxProperties *int64
-}
-
-// boundsOf reads the bounds constraints declares, a nil set declaring none:
-// of a bound and its exclusive form, the tighter. A numeric bound that does
-// not parse is passed over: irverify reports it.
-func boundsOf(constraints *ir.Constraints) bounds {
-	read := bounds{source: constraints}
-	if constraints == nil {
-		return read
-	}
-	read.raise(constraints.Min, false)
-	read.raise(constraints.ExclusiveMin, true)
-	read.lower(constraints.Max, false)
-	read.lower(constraints.ExclusiveMax, true)
-	read.minLen, read.maxLen = constraints.MinLength, constraints.MaxLength
-	read.minItems, read.maxItems = constraints.MinItems, constraints.MaxItems
-	read.minProperties, read.maxProperties = constraints.MinProperties, constraints.MaxProperties
-	return read
-}
-
-// raise takes decimalLiteral as the lower end where it is greater than the one held, or
-// equal to it and exclusive.
-func (b *bounds) raise(decimalLiteral *ir.DecimalLiteral, exclusive bool) {
-	if decimalLiteral == nil {
-		return
-	}
-	decimal, err := decimalLiteral.Decimal()
-	if err != nil {
-		return
-	}
-	if order := decimal.Cmp(b.lo); !b.loSet || order > 0 || (order == 0 && exclusive) {
-		b.lo, b.loText, b.loSet, b.loExclusive = decimal, *decimalLiteral, true, exclusive
-	}
-}
-
-// lower takes decimalLiteral as the upper end where it is less than the one held, or
-// equal to it and exclusive.
-func (b *bounds) lower(decimalLiteral *ir.DecimalLiteral, exclusive bool) {
-	if decimalLiteral == nil {
-		return
-	}
-	decimal, err := decimalLiteral.Decimal()
-	if err != nil {
-		return
-	}
-	if order := decimal.Cmp(b.hi); !b.hiSet || order < 0 || (order == 0 && exclusive) {
-		b.hi, b.hiText, b.hiSet, b.hiExclusive = decimal, *decimalLiteral, true, exclusive
-	}
-}
-
-// empty reports whether the bounds b holds admit no value of the given shape,
-// as ir reads them (ir.ConstraintsUnsatisfiable).
-func (b *bounds) empty(shape shape) bool {
-	return ir.ConstraintsUnsatisfiable(b.source, shapeKind(shape))
+// admitsNone reports whether constraints admits no value of the given shape, as
+// ir reads it (ir.ConstraintsUnsatisfiable), a nil set admitting every one.
+func admitsNone(constraints *ir.Constraints, shape shape) bool {
+	return ir.ConstraintsUnsatisfiable(constraints, shapeKind(shape))
 }
 
 // shapeKind is the kind of value a type of the given shape holds, of those
@@ -140,28 +77,45 @@ func shapeKind(shape shape) ir.ValueKind {
 	}
 }
 
-// describe says which values b admits none of, for a shape that b.empty
-// holds.
-func (b *bounds) describe(shape shape) string {
+// describeAdmitsNone says which values constraints admits none of, for a shape
+// admitsNone holds of it.
+func describeAdmitsNone(constraints *ir.Constraints, shape shape) string {
 	switch shape {
 	case shapeText:
-		return fmt.Sprintf("bounds admit no string: none has at least %d characters and at most %d", *b.minLen, *b.maxLen)
+		return fmt.Sprintf("bounds admit no string: none has at least %d characters and at most %d", *constraints.MinLength, *constraints.MaxLength)
 	case shapeBytes:
-		return fmt.Sprintf("bounds admit no bytes: none has at least %d bytes and at most %d", *b.minLen, *b.maxLen)
+		return fmt.Sprintf("bounds admit no bytes: none has at least %d bytes and at most %d", *constraints.MinLength, *constraints.MaxLength)
 	case shapeList:
-		return fmt.Sprintf("bounds admit no list: none has at least %d items and at most %d", *b.minItems, *b.maxItems)
+		return fmt.Sprintf("bounds admit no list: none has at least %d items and at most %d", *constraints.MinItems, *constraints.MaxItems)
 	case shapeObject:
-		return fmt.Sprintf("bounds admit no object: none has at least %d members and at most %d", *b.minProperties, *b.maxProperties)
+		return fmt.Sprintf("bounds admit no object: none has at least %d members and at most %d", *constraints.MinProperties, *constraints.MaxProperties)
 	default:
-		lo, hi := "at least", "at most"
-		if b.loExclusive {
-			lo = "above"
-		}
-		if b.hiExclusive {
-			hi = "below"
-		}
-		return fmt.Sprintf("bounds admit no number: none is %s %s and %s %s", lo, b.loText, hi, b.hiText)
+		return "bounds admit no number: none is " +
+			describeEnd(constraints.Min, constraints.ExclusiveMin, "at least ", "above ", 1) + " and " +
+			describeEnd(constraints.Max, constraints.ExclusiveMax, "at most ", "below ", -1)
 	}
+}
+
+// describeEnd says the tighter of inclusive and exclusive, the two forms of one
+// end of a numeric range, as written: exclusive, after its word, where it lies
+// at the other or past it in the direction tighter, and else inclusive after
+// its own. A bound that does not parse is passed over: irverify reports it.
+func describeEnd(inclusive, exclusive *ir.DecimalLiteral, inclusiveWord, exclusiveWord string, tighter int) string {
+	inclusiveEnd, inclusiveSet := readEnd(inclusive)
+	exclusiveEnd, exclusiveSet := readEnd(exclusive)
+	if exclusiveSet && (!inclusiveSet || exclusiveEnd.Cmp(inclusiveEnd)*tighter >= 0) {
+		return exclusiveWord + string(*exclusive)
+	}
+	return inclusiveWord + string(*inclusive)
+}
+
+// readEnd reads literal as a number, false where it is unset or is none.
+func readEnd(literal *ir.DecimalLiteral) (ir.Decimal, bool) {
+	if literal == nil {
+		return ir.Decimal{}, false
+	}
+	end, err := literal.Decimal()
+	return end, err == nil
 }
 
 // boundsCheck checks a document's declared bounds and composed member counts
@@ -188,14 +142,14 @@ func (check boundsCheck) unsatisfiable(own *ir.Constraints, target ir.TypeID, se
 		reading := check.chains.settle(target)
 		valueShape, chain = reading.shape, reading.bounds
 	}
-	if alone := chain.bounds(); alone.empty(valueShape) {
+	if admitsNone(chain.constraints(), valueShape) {
 		return ""
 	}
-	held := chain.then(boundSetsOf(own)).bounds()
-	if !held.empty(valueShape) {
+	held := chain.then(boundSetsOf(own)).constraints()
+	if !admitsNone(held, valueShape) {
 		return ""
 	}
-	return held.describe(valueShape)
+	return describeAdmitsNone(held, valueShape)
 }
 
 // checkBounds reports each position and type whose bounds, together with those
@@ -247,21 +201,21 @@ func (check boundsCheck) typeUnsatisfiable(id ir.TypeID, typeDef ir.TypeDef) str
 // none, which that model tells, as a chain's first part is left to the type
 // holding it.
 func (check boundsCheck) modelUnsatisfiable(id ir.TypeID, model *ir.Model) string {
-	held := boundsOf(check.counts.of(id, model))
-	if !held.empty(shapeObject) {
+	held := check.counts.of(id, model)
+	if !admitsNone(held, shapeObject) {
 		return ""
 	}
 	for _, part := range ir.ComposedOf(model) {
-		composed := boundsOf(check.partCounts(part))
-		if composed.empty(shapeObject) {
+		if admitsNone(check.partCounts(part), shapeObject) {
 			return ""
 		}
 	}
-	return held.describe(shapeObject)
+	return describeAdmitsNone(held, shapeObject)
 }
 
-// partCounts returns the member counts an instance of the model or map part
-// names, through alias scalars, intersects to, nil where it names neither.
+// partCounts returns the bounds, member counts among them, an instance of the
+// model or map part names is held to, through alias scalars, nil where it names
+// neither.
 func (check boundsCheck) partCounts(part ir.TypeID) *ir.Constraints {
 	reading := check.chains.settle(part)
 	switch reading.end.(type) {
@@ -271,8 +225,7 @@ func (check boundsCheck) partCounts(part ir.TypeID) *ir.Constraints {
 	default:
 		return nil
 	}
-	held := reading.bounds.bounds()
-	return &ir.Constraints{MinProperties: held.minProperties, MaxProperties: held.maxProperties}
+	return reading.bounds.constraints()
 }
 
 // unionShapes are the shapes a union's own bounds are judged for, one per kind
@@ -284,13 +237,9 @@ var unionShapes = [...]shape{shapeNumber, shapeText, shapeList, shapeObject}
 // intersects with, leave no value of, for the first kind in unionShapes they
 // admit none of, or "" where they admit a value of each kind.
 func unionUnsatisfiable(own *ir.Constraints) string {
-	if own == nil {
-		return ""
-	}
-	held := boundsOf(own)
 	for _, valueShape := range unionShapes {
-		if held.empty(valueShape) {
-			return held.describe(valueShape)
+		if admitsNone(own, valueShape) {
+			return describeAdmitsNone(own, valueShape)
 		}
 	}
 	return ""

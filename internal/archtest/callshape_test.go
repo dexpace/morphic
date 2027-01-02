@@ -136,10 +136,11 @@ var unimportedCallBaseline = map[string]map[string]int{
 	"stronglyconnected": {
 		// What a Search asks of the graph its Visitor reads and tells of each
 		// vertex it leaves and each component it closes, ir's composition walk,
-		// value admission walk and property-count search, and the schema
-		// package's one component walk, the visitors: traversal callbacks.
+		// value admission walk, property-count search and model-component
+		// search, and the schema package's one component walk, the visitors:
+		// traversal callbacks.
 		"compilers/openapi/internal/schema": 3,
-		"ir":                                9,
+		"ir":                                12,
 	},
 	"engine/internal/atomicfile": {
 		// Replace and ReplaceInRoot call the fill they are handed before they

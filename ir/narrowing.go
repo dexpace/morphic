@@ -166,9 +166,9 @@ type walked struct {
 // narrows and whether no distribution ends it.
 func narrowedWalk(types TypeRegistry, root TypeID, over []substitution) walked {
 	walk := flattener{
-		types:       types,
-		sensitivity: SensitivityLookup{types: types},
-		narrow:      &narrowState{over: over},
+		registryReads: &registryReads{types: types},
+		sensitivity:   &SensitivityLookup{types: types},
+		narrow:        &narrowState{over: over},
 	}
 	flat := walk.flatten(root)
 	narrowed := walk.narrowed()

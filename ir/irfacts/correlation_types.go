@@ -129,25 +129,16 @@ func (c *correlator) composedInPlace(model *ir.Model) map[ir.TypeID]*ir.Model {
 	for len(queue) > 0 {
 		next := queue[0]
 		queue = queue[1:]
-		for _, ref := range composed(next) {
-			conjunct, ok := c.doc.Types[ref.Target].(*ir.Model)
-			if !ok || !c.inline[ref.Target] || own[ref.Target] != nil {
+		for _, target := range ir.AppendCompositionEntries(nil, next) {
+			conjunct, ok := c.doc.Types[target].(*ir.Model)
+			if !ok || !c.inline[target] || own[target] != nil {
 				continue
 			}
-			own[ref.Target] = conjunct
+			own[target] = conjunct
 			queue = append(queue, conjunct)
 		}
 	}
 	return own
-}
-
-// composed lists what model composes: its Base, Implements and Mixins.
-func composed(model *ir.Model) []ir.TypeRef {
-	refs := slices.Concat(model.Implements, model.Mixins)
-	if model.Base != nil {
-		refs = append(refs, *model.Base)
-	}
-	return refs
 }
 
 // inlineConjuncts returns every anonymous model another model composes: an
@@ -159,10 +150,10 @@ func inlineConjuncts(types ir.TypeRegistry) map[ir.TypeID]bool {
 		if !ok || model == nil {
 			continue
 		}
-		for _, ref := range composed(model) {
-			target, ok := types[ref.Target].(*ir.Model)
-			if ok && target != nil && target.Anonymous {
-				inline[ref.Target] = true
+		for _, target := range ir.AppendCompositionEntries(nil, model) {
+			conjunct, ok := types[target].(*ir.Model)
+			if ok && conjunct != nil && conjunct.Anonymous {
+				inline[target] = true
 			}
 		}
 	}

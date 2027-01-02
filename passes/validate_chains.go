@@ -322,18 +322,15 @@ func (sets boundSets) intersection() ir.ConstraintIntersection {
 // agree on, reusing its pattern cache for diagnostic wording; no set refuses
 // nothing.
 func (sets boundSets) refuse(admission *valueAdmission, value *ir.Value) bool {
-	if sets.count == 0 {
-		return false
-	}
-	return admission.explainConstraints(sets.intersection().ConsistentConstraints(), *value) == ir.MatchInvalid
+	return admission.explainConstraints(sets.constraints(), *value) == ir.MatchInvalid
 }
 
-// bounds returns what the sets bound a value by: every keyword one set
-// states, and of several, each keyword they agree on, a keyword no one value
-// holds being judged by none.
-func (sets boundSets) bounds() bounds {
+// constraints returns what the sets bound a value by, nil for no set: every
+// keyword one set states, and of several, each keyword they agree on, a keyword
+// no one value holds being judged by none.
+func (sets boundSets) constraints() *ir.Constraints {
 	if sets.count == 1 {
-		return boundsOf(sets.one)
+		return sets.one
 	}
-	return boundsOf(sets.intersected.ConsistentConstraints())
+	return sets.intersected.ConsistentConstraints()
 }

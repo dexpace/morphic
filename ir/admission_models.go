@@ -6,8 +6,6 @@ package ir
 import (
 	"cmp"
 	"slices"
-
-	"github.com/dexpace/morphic/stronglyconnected"
 )
 
 // factNode is an immutable DAG node holding one component's own entries and
@@ -48,41 +46,45 @@ func combineFacts[T any](own []T, parentNodes []*factNode[T]) *factNode[T] {
 }
 
 // visit calls callback for every item reachable from root, stopping early when
-// callback returns false. Linear chains allocate nothing; branching DAGs visit
-// each reachable node once.
+// callback returns false. A nil root has none.
 func (root *factNode[T]) visit(callback func(T) bool) bool {
-	if root == nil {
-		return true
-	}
-	current := root
-	for len(current.parents) <= 1 {
-		for _, item := range current.own {
-			if !callback(item) {
-				return false
-			}
-		}
-		if len(current.parents) == 0 {
-			return true
-		}
-		current = current.parents[0]
-	}
-	return current.visitBranching(callback)
-}
-
-// visitBranching walks a branching factNode DAG iteratively, visiting each
-// reachable node once and stopping early when callback returns false.
-func (root *factNode[T]) visitBranching(callback func(T) bool) bool {
-	seen := map[*factNode[T]]bool{root: true}
-	stack := []*factNode[T]{root}
-	for len(stack) > 0 {
-		node := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
+	return root == nil || visitAncestors(root, parentFacts, func(node *factNode[T]) bool {
 		for _, item := range node.own {
 			if !callback(item) {
 				return false
 			}
 		}
-		for _, parent := range node.parents {
+		return true
+	})
+}
+
+// parentFacts returns node's parents.
+func parentFacts[T any](node *factNode[T]) []*factNode[T] { return node.parents }
+
+// visitAncestors calls visit once for root and every node reachable from it
+// through parentsOf, stopping early when visit returns false. A linear chain
+// allocates nothing; past the first node of several parents, the nodes met are
+// tracked in a set.
+func visitAncestors[N comparable](root N, parentsOf func(N) []N, visit func(N) bool) bool {
+	current := root
+	for len(parentsOf(current)) <= 1 {
+		if !visit(current) {
+			return false
+		}
+		if len(parentsOf(current)) == 0 {
+			return true
+		}
+		current = parentsOf(current)[0]
+	}
+	seen := map[N]bool{current: true}
+	stack := []N{current}
+	for len(stack) > 0 {
+		node := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if !visit(node) {
+			return false
+		}
+		for _, parent := range parentsOf(node) {
 			if !seen[parent] {
 				seen[parent] = true
 				stack = append(stack, parent)
@@ -148,71 +150,47 @@ type modelFlatteningFacts struct {
 	hasChainChild bool
 }
 
-// modelCompositionEdge returns model's edge target at index along ComposedOf
-// (Base and Mixins) or flattening (Base, Implements, and Mixins).
-func modelCompositionEdge(model *Model, index int, includeImplements bool) (TypeID, bool) {
-	if includeImplements {
-		return entry(model, index)
-	}
-	return composedPart(model, index)
+// modelComponents is the visitor of a [stronglyconnected.Search] over the
+// models one kind of composition entry reaches, read through alias scalars,
+// which closes each component once for reader's life.
+type modelComponents struct {
+	reader *ValueChecker
+	// target returns a model's entry at index, and false past its last:
+	// composedPart or entry.
+	target func(model *Model, index int) (TypeID, bool)
+	// closeComponent builds and stores the facts of a component, after those
+	// of every one its entries reach.
+	closeComponent func(members []TypeID)
 }
 
-// collectUnclosedModels discovers all models reachable from root not yet in
-// closed and returns their local dense adjacency list for
-// stronglyconnected.Components. Because closed is downward-closed under
-// reachability, no component can straddle closed and unclosed models.
-func collectUnclosedModels[T any](reader *ValueChecker, root TypeID, closed map[TypeID]*T,
-	includeImplements bool) (nodes []TypeID, adjacency [][]int) {
-	index := map[TypeID]int{root: 0}
-	nodes = []TypeID{root}
-	adjacency = [][]int{nil}
-	for head := 0; head < len(nodes); head++ {
-		model, _ := reader.nodeOf(nodes[head]).(*Model)
-		var edges []int
-		for edgeIndex := 0; ; edgeIndex++ {
-			target, more := modelCompositionEdge(model, edgeIndex, includeImplements)
-			if !more {
-				break
-			}
-			if target == "" {
-				continue
-			}
-			end, _ := reader.aliasChains.End(target)
-			if _, isModel := reader.nodeOf(end).(*Model); !isModel {
-				continue
-			}
-			if _, done := closed[end]; done {
-				continue
-			}
-			neighbor, seen := index[end]
-			if !seen {
-				neighbor = len(nodes)
-				index[end] = neighbor
-				nodes = append(nodes, end)
-				adjacency = append(adjacency, nil)
-			}
-			edges = append(edges, neighbor)
-		}
-		adjacency[head] = edges
+// Edge returns the model from's entry at index composes in, which the search
+// follows, an entry naming no model leading to none, and false past from's last
+// entry.
+func (components *modelComponents) Edge(from TypeID, index int) (to TypeID, follow, more bool) {
+	model, _ := components.reader.nodeOf(from).(*Model)
+	target, more := components.target(model, index)
+	if !more || target == "" {
+		return "", false, more
 	}
-	return nodes, adjacency
+	end, _ := components.reader.aliasChains.End(target)
+	_, isModel := components.reader.nodeOf(end).(*Model)
+	return end, isModel, true
+}
+
+// LeaveVertex keeps nothing of a model left: its component is read as it
+// closes.
+func (*modelComponents) LeaveVertex(TypeID) {}
+
+// CloseComponent hands a component's models to closeComponent.
+func (components *modelComponents) CloseComponent(members []TypeID) {
+	components.closeComponent(members)
 }
 
 // modelCompositionFactsOf returns the SCC-memoized composition facts of the
 // model at id, closing its reachable unclosed components once for the reader's
 // life.
 func (reader *ValueChecker) modelCompositionFactsOf(id TypeID) *modelCompositionFacts {
-	if facts, cached := reader.modelCompositions[id]; cached {
-		return facts
-	}
-	nodes, adjacency := collectUnclosedModels(reader, id, reader.modelCompositions, false)
-	for _, component := range stronglyconnected.Components(adjacency) {
-		members := make([]TypeID, len(component))
-		for i, vertex := range component {
-			members[i] = nodes[vertex]
-		}
-		reader.closeCompositionComponent(members)
-	}
+	reader.compositionSearch.From(id)
 	return reader.modelCompositions[id]
 }
 
@@ -372,17 +350,7 @@ func (reader *ValueChecker) CompositionEvaluatesUndeclared(id TypeID) bool {
 // model at id, closing its reachable unclosed components once for the reader's
 // life.
 func (reader *ValueChecker) modelFlatteningFactsOf(id TypeID) *modelFlatteningFacts {
-	if facts, cached := reader.modelFlattenings[id]; cached {
-		return facts
-	}
-	nodes, adjacency := collectUnclosedModels(reader, id, reader.modelFlattenings, true)
-	for _, component := range stronglyconnected.Components(adjacency) {
-		members := make([]TypeID, len(component))
-		for i, vertex := range component {
-			members[i] = nodes[vertex]
-		}
-		reader.closeFlatteningComponent(members)
-	}
+	reader.flatteningSearch.From(id)
 	return reader.modelFlattenings[id]
 }
 
@@ -942,42 +910,15 @@ func (call *admissionCall) collectObjectDeclarations(flattening *modelFlattening
 		}
 		return collectComponentDeclarations(call, component, members, &declared)
 	}
-	if !visitFlatteningComponents(flattening, walk) {
+	if !visitAncestors(flattening, parentFlattenings, walk) {
 		return nil, false
 	}
 	return declared, true
 }
 
-// visitFlatteningComponents calls visit once for root and every reachable
-// ancestor component, stopping early when visit returns false. Linear chains
-// allocate nothing; branching DAGs track visited components in a set.
-func visitFlatteningComponents(root *modelFlatteningFacts, visit func(*modelFlatteningFacts) bool) bool {
-	current := root
-	for len(current.parents) <= 1 {
-		if !visit(current) {
-			return false
-		}
-		if len(current.parents) == 0 {
-			return true
-		}
-		current = current.parents[0]
-	}
-	seen := map[*modelFlatteningFacts]bool{current: true}
-	stack := []*modelFlatteningFacts{current}
-	for len(stack) > 0 {
-		node := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
-		if !visit(node) {
-			return false
-		}
-		for _, parent := range node.parents {
-			if !seen[parent] {
-				seen[parent] = true
-				stack = append(stack, parent)
-			}
-		}
-	}
-	return true
+// parentFlattenings returns flattening's parents.
+func parentFlattenings(flattening *modelFlatteningFacts) []*modelFlatteningFacts {
+	return flattening.parents
 }
 
 // collectComponentDeclarations appends every own property of component whose

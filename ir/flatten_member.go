@@ -12,17 +12,10 @@ package ir
 // [FlattenedModel], it describes the registry as it was when it read it. A
 // PropertyLookup is not safe for concurrent use.
 type PropertyLookup struct {
-	types TypeRegistry
+	registryReads
 	// own places, for each model read, each wire name among its own
 	// properties: the index of each declaring it, in source order.
 	own map[TypeID]map[string][]int
-	// aliases is the index the reader builds on first alias scalar use,
-	// counting in aliasReads the alias scalars it reads.
-	aliases    *AliasChainIndex
-	aliasReads *int
-	// steps counts what every read has read: the steps of each walk, as a
-	// flattening counts them, and each property an index was made of.
-	steps int
 }
 
 // NewPropertyLookup returns a PropertyLookup over types that has read nothing.
@@ -36,16 +29,8 @@ func NewPropertyLookup(types TypeRegistry) *PropertyLookup {
 // the name.
 func (r *PropertyLookup) Property(root TypeID, wire string) (PropertyDecl, bool) {
 	query := memberQuery{reader: r, wire: wire}
-	walk := flattener{
-		types:      r.types,
-		aliases:    r.aliases,
-		aliasReads: r.aliasReads,
-		query:      &query,
-	}
+	walk := flattener{registryReads: &r.registryReads, query: &query}
 	walk.read(root)
-	r.aliases = walk.aliases
-	r.aliasReads = walk.aliasReads
-	r.steps += walk.steps
 	if len(query.reads) == 0 {
 		return PropertyDecl{}, false
 	}

@@ -17,29 +17,9 @@ var (
 	streamDetailType = reflect.TypeFor[ir.StreamDetail]()
 )
 
-// interactionPath holds the types between an operation and each ir.InputPath,
-// ir.Pagination or ir.StreamDetail below it, past operationPath, that
-// checkInteractions has no case of its own for
-// (TestOperationPath_ListsEveryCarrier).
-var interactionPath = map[reflect.Type]bool{
-	reflect.TypeFor[*ir.Pagination]():      true,
-	reflect.TypeFor[*ir.InputPath]():       true,
-	reflect.TypeFor[*ir.StreamDetail]():    true,
-	reflect.TypeFor[*ir.StreamCondition](): true,
-	reflect.TypeFor[ir.StreamCondition]():  true,
-	// A link's request value reads the request of the operation answered.
-	reflect.TypeFor[[]ir.Response]():      true,
-	reflect.TypeFor[ir.Response]():        true,
-	reflect.TypeFor[*ir.Response]():       true,
-	reflect.TypeFor[[]ir.ErrorCase]():     true,
-	reflect.TypeFor[ir.ErrorCase]():       true,
-	reflect.TypeFor[[]ir.OperationLink](): true,
-	reflect.TypeFor[ir.OperationLink]():   true,
-	reflect.TypeFor[[]ir.LinkParam]():     true,
-	reflect.TypeFor[ir.LinkParam]():       true,
-	reflect.TypeFor[ir.LinkValue]():       true,
-	reflect.TypeFor[*ir.LinkValue]():      true,
-}
+// interactionHolders are the types between a Document and each ir.InputPath,
+// ir.Pagination and ir.StreamDetail, all checkInteractions enters.
+var interactionHolders = ir.TypesHolding(inputPathType, paginationType, streamDetailType)
 
 // checkInteractions asserts what starts and ends a page walk or a stream
 // (docs/ir/interaction-patterns.md): every ir.InputPath names a value its
@@ -48,9 +28,8 @@ var interactionPath = map[reflect.Type]bool{
 // reads, and no stream ends on empty data. An emitter switches on a stop to end
 // its loop, so one it has no arm for is ir/unknown-page-stop.
 //
-// It prunes all but operationPath and interactionPath, for
-// checkStreamingModes's reason. Operations never nest, so the one the walk last
-// entered holds every input path it meets.
+// Operations never nest, so the one the walk last entered holds every input path
+// it meets.
 func checkInteractions(*ir.Document) walkCheck {
 	var vs []Violation
 	// Every pagination's stops are read through this one, so a list costs no
@@ -84,7 +63,7 @@ func checkInteractions(*ir.Document) walkCheck {
 				}
 				return true
 			default:
-				return operationPath[value.Type()] || interactionPath[value.Type()]
+				return interactionHolders[value.Type()]
 			}
 		},
 		report: reporting(&vs),

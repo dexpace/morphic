@@ -78,6 +78,20 @@ func AliasBase(types TypeRegistry, id TypeID) (TypeID, bool) {
 	return scalar.Base.Target, true
 }
 
+// AppendCompositionEntries appends to dst the target of each composition entry
+// of model, as written and an unset one included: its Base, then each of its
+// Implements, then each of its Mixins, the order a flattening follows them in
+// (docs/ir/models.md#the-flattening). [ComposedOf] leaves its Implements out.
+func AppendCompositionEntries(dst []TypeID, model *Model) []TypeID {
+	for index := 0; ; index++ {
+		target, more := entry(model, index)
+		if !more {
+			return dst
+		}
+		dst = append(dst, target)
+	}
+}
+
 // ComposedOf returns the composition edges of typeDef: a model's Base and then
 // its Mixins, in order, and an alias scalar's Base. Implements is none, since
 // conforming to an interface composes none of its values. Any other node, and a
@@ -309,16 +323,7 @@ func partSources(dst []TypeID, typeDef TypeDef, stepsLeft *int, visit func(Prope
 				return dst, true, true
 			}
 		}
-		if node.Base != nil {
-			dst = append(dst, node.Base.Target)
-		}
-		for _, typeRef := range node.Implements {
-			dst = append(dst, typeRef.Target)
-		}
-		for _, typeRef := range node.Mixins {
-			dst = append(dst, typeRef.Target)
-		}
-		return dst, false, true
+		return AppendCompositionEntries(dst, node), false, true
 	case *Scalar:
 		if node.Base == nil {
 			return dst, false, true // an opaque scalar names nothing.

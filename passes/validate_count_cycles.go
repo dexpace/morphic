@@ -48,12 +48,12 @@ func (check boundsCheck) crossedCycle(component []ir.TypeID) string {
 	if !check.isCycle(component) {
 		return ""
 	}
-	bounds := boundsOf(check.counts.propertyCounts.Of(component[0]))
-	if !bounds.empty(shapeObject) || check.composesCrossedOutside(component) {
+	counts := check.counts.propertyCounts.Of(component[0])
+	if !admitsNone(counts, shapeObject) || check.composesCrossedOutside(component) {
 		return ""
 	}
 	return fmt.Sprintf("composes itself, alone or through other models, and the intersected member counts of that "+
-		"cycle admit no object: none has at least %d members and at most %d", *bounds.minProperties, *bounds.maxProperties)
+		"cycle admit no object: none has at least %d members and at most %d", *counts.MinProperties, *counts.MaxProperties)
 }
 
 // isCycle reports whether component holds two models or more, or one
@@ -79,7 +79,7 @@ func (check boundsCheck) composesCrossedOutside(component []ir.TypeID) bool {
 			if inside[check.chains.end(part)] {
 				continue
 			}
-			if composed := boundsOf(check.partCounts(part)); composed.empty(shapeObject) {
+			if admitsNone(check.partCounts(part), shapeObject) {
 				return true
 			}
 		}

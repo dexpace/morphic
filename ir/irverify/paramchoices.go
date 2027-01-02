@@ -4,7 +4,6 @@
 package irverify
 
 import (
-	"reflect"
 	"strconv"
 
 	"github.com/dexpace/morphic/ir"
@@ -17,34 +16,25 @@ import (
 // (ir/param-variant-empty), none twice, as a set lists an entry once
 // (ir/set-entry-duplicate), and that no two choices of an operation, or two
 // variants of a choice, share a source name, which a consumer keys them by
-// (ir/param-choice-name-duplicate). An empty ID is checkEmptyRefs's. It
-// prunes all but operationPath, for checkStreamingModes's reason, and reads
-// each operation's choices off the operation.
+// (ir/param-choice-name-duplicate). An empty ID is checkEmptyRefs's.
 func checkParamChoices(*ir.Document) walkCheck {
-	var vs []Violation
 	// Every variant and every operation is read through these, so neither
 	// costs a map of its own.
 	var seen scratchmap.Map[ir.ParameterID, int]
 	var named scratchmap.Map[string, int]
-	return walkCheck{
-		visit: func(value reflect.Value, at ir.WalkPath) bool {
-			if value.Type() != operationType {
-				return operationPath[value.Type()]
-			}
-			if operation, ok := reflect.TypeAssert[ir.Operation](value); ok && len(operation.ParamChoices) > 0 {
-				names := make([]ir.Naming, len(operation.ParamChoices))
-				for i, choice := range operation.ParamChoices {
-					where := at.String() + ".ParamChoices[" + strconv.Itoa(i) + "]"
-					vs = appendChoiceViolations(vs, choice, where, &seen)
-					vs = appendNameViolations(vs, variantNames(choice), where+".Variants", &named)
-					names[i] = choice.Name
-				}
-				vs = appendNameViolations(vs, names, at.String()+".ParamChoices", &named)
-			}
-			return false
-		},
-		report: reporting(&vs),
-	}
+	return nodeCheck(operationHolders, func(vs []Violation, operation *ir.Operation, at ir.WalkPath) []Violation {
+		if len(operation.ParamChoices) == 0 {
+			return vs
+		}
+		names := make([]ir.Naming, len(operation.ParamChoices))
+		for i, choice := range operation.ParamChoices {
+			where := at.String() + ".ParamChoices[" + strconv.Itoa(i) + "]"
+			vs = appendChoiceViolations(vs, choice, where, &seen)
+			vs = appendNameViolations(vs, variantNames(choice), where+".Variants", &named)
+			names[i] = choice.Name
+		}
+		return appendNameViolations(vs, names, at.String()+".ParamChoices", &named)
+	})
 }
 
 // appendChoiceViolations reports what choice, at where, fails of a choice.

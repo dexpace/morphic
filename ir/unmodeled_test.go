@@ -58,35 +58,16 @@ func TestUnmodeledReason_WireStrings(t *testing.T) {
 	}
 }
 
-// TestUnmodeledReason_TiesToConstBlock keeps UnmodeledReason.Valid tied to the
-// const block, since nothing rejects an undeclared value on deserialization. It
-// reads the ir package's declarations and requires the declared reasons and
-// unmodeledReasonWire to name the same set, and every declared reason to be
-// Valid: declared is the bar, not written, since the wire can carry a reason
-// the moment a compiler first writes it.
-//
-// The converse, a case added to Valid for a value no constant declares, cannot
-// be enforced here, since a switch body is not enumerable at run time.
-// TestUnmodeledReason_UnknownIsInvalid pins only the two values it names.
+// TestUnmodeledReason_TiesToConstBlock holds unmodeledReasonWire to the reasons
+// the ir package declares: declared is the bar, not written, since the wire can
+// carry a reason the moment a compiler first writes it.
+// TestEnumValid_TiesToConstBlock ties Valid to them.
 func TestUnmodeledReason_TiesToConstBlock(t *testing.T) {
 	t.Parallel()
 	declared := declaredReasons(t)
 
 	want := slices.Collect(maps.Values(unmodeledReasonWire))
 	require.ElementsMatch(t, want, declared)
-
-	for _, d := range declared {
-		assert.True(t, ir.UnmodeledReason(d).Valid(), "declared reason %q must be Valid", d)
-	}
-}
-
-// TestUnmodeledReason_UnknownIsInvalid pins the other direction: Valid must
-// reject a value no const declares, including the zero value a compiler leaves
-// behind when it forgets the field.
-func TestUnmodeledReason_UnknownIsInvalid(t *testing.T) {
-	t.Parallel()
-	assert.False(t, ir.UnmodeledReason("totally_invented").Valid())
-	assert.False(t, ir.UnmodeledReason("").Valid())
 }
 
 // reasonTypeName names the reason type, whose constants are the taxonomy.

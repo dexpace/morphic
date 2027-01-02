@@ -18,7 +18,7 @@ import (
 // derived its own. It is not run in parallel: AllocsPerRun measures the
 // process.
 func TestIDClasses_AreDerivedOnceNotPerReader(t *testing.T) {
-	deriving := testing.AllocsPerRun(5, func() { _ = idClassesOf(idClassRoots()) })
+	deriving := testing.AllocsPerRun(5, func() { _ = idClassesOf(idDeclarersIn(typeHoldersFrom(reflect.TypeFor[*Document]()))) })
 	require.Greater(t, deriving, 100.0, "deriving the classes walks the IR's types, which allocates")
 
 	doc := &Document{}

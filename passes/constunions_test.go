@@ -681,22 +681,6 @@ func TestConstUnions_WalksOnlyWhatCanNameAType(t *testing.T) {
 	assert.Greater(t, passes.TypeRefVisits(withTypes(unmodeled), "type/x/U/0"), bare, "the walk passed over unmodeled targets")
 }
 
-// TestConstUnions_ReadsEachGoTypeOnce pins what the walk's pruning costs:
-// whether a Go type can hold a TypeID is read once, however many values have
-// it, so a document of many models reads no more types than one of one.
-func TestConstUnions_ReadsEachGoTypeOnce(t *testing.T) {
-	t.Parallel()
-	models := make([]ir.TypeDef, 0, 50)
-	for i := range cap(models) {
-		models = append(models, &ir.Model{ID: ir.TypeID(fmt.Sprintf("type/x/M%d", i)),
-			Properties: []ir.Property{{ID: ir.PropertyID(fmt.Sprintf("property/x/M%d/p", i)), Type: ir.TypeRef{Target: "type/x/U/0"}}}})
-	}
-	one := passes.TypeReads(withTypes(models[0]), "type/x/U/0")
-	require.Positive(t, one)
-
-	assert.Equal(t, one, passes.TypeReads(withTypes(models...), "type/x/U/0"))
-}
-
 // TestConstUnions_RemovesNothingPastTheWalksReach pins that a walk the depth
 // cap cut short, which may not have reached every reference, removes no
 // branch: the union is still replaced, its branches stay.

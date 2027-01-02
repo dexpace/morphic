@@ -99,7 +99,8 @@ func isLetter(character byte) bool {
 	return character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z'
 }
 
-// isDigit reports whether character is an ASCII decimal digit.
+// isDigit reports whether character is an ASCII decimal digit. The grammars read
+// here and by scanDecimal are ASCII alone, so a byte scan is exact.
 func isDigit(character byte) bool { return character >= '0' && character <= '9' }
 
 // parses reports whether text is a time in layout. Calendar fields are

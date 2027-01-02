@@ -132,49 +132,6 @@ func TestStreamingMode_Constants(t *testing.T) {
 	}, "none")
 }
 
-// TestStreamingMode_TiesToConstBlock holds Valid to the package's declarations
-// rather than a list, the empty mode among them. A mode added without teaching
-// Valid fails here, not as a spurious ir/unknown-streaming-mode on a document
-// that states it correctly.
-func TestStreamingMode_TiesToConstBlock(t *testing.T) {
-	t.Parallel()
-	declared := declaredConstsOfType(t, "StreamingMode")
-	require.NotEmpty(t, declared, "the ir sources must declare StreamingMode constants")
-	for _, declaredConst := range declared {
-		assert.True(t, ir.StreamingMode(declaredConst.Value).Valid(), "declared mode %q must be Valid", declaredConst.Value)
-	}
-}
-
-// TestStreamingMode_UnknownIsInvalid pins the other direction: Valid rejects a
-// mode no const declares, the spelling the empty mode replaced among them.
-func TestStreamingMode_UnknownIsInvalid(t *testing.T) {
-	t.Parallel()
-	for _, mode := range []ir.StreamingMode{"none", "Server", "duplex"} {
-		assert.False(t, mode.Valid(), "%q", mode)
-	}
-}
-
-// TestPageStop_TiesToConstBlock holds Valid to the package's declarations
-// rather than a list. A condition added without teaching Valid fails here, not
-// as a spurious ir/unknown-page-stop on a document that states it correctly.
-func TestPageStop_TiesToConstBlock(t *testing.T) {
-	t.Parallel()
-	declared := declaredConstsOfType(t, "PageStop")
-	require.NotEmpty(t, declared, "the ir sources must declare PageStop constants")
-	for _, declaredConst := range declared {
-		assert.True(t, ir.PageStop(declaredConst.Value).Valid(), "declared condition %q must be Valid", declaredConst.Value)
-	}
-}
-
-// TestPageStop_UnknownIsInvalid pins the other direction: Valid rejects a
-// condition no const declares, the empty one and another casing among them.
-func TestPageStop_UnknownIsInvalid(t *testing.T) {
-	t.Parallel()
-	for _, stop := range []ir.PageStop{"", "Empty", "no-next", "never"} {
-		assert.False(t, stop.Valid(), "%q", stop)
-	}
-}
-
 // TestStability_Constants pins the on-disk spelling of every Stability value,
 // including the empty string that states none.
 func TestStability_Constants(t *testing.T) {
@@ -185,29 +142,6 @@ func TestStability_Constants(t *testing.T) {
 		ir.StabilityBeta:     "beta",
 		ir.StabilityStable:   "stable",
 	}, "unstated")
-}
-
-// TestStability_TiesToConstBlock keeps Valid to the const block, read from the
-// ir package's declarations: a tier added without teaching Valid about it fails
-// here, not as a spurious ir/unknown-stability on a document that spells it
-// correctly.
-func TestStability_TiesToConstBlock(t *testing.T) {
-	t.Parallel()
-	declared := declaredConstsOfType(t, "Stability")
-	require.NotEmpty(t, declared, "the ir sources must declare Stability constants")
-	for _, declaredConst := range declared {
-		assert.True(t, ir.Stability(declaredConst.Value).Valid(), "declared tier %q must be Valid", declaredConst.Value)
-	}
-}
-
-// TestStability_UnknownIsInvalid pins the other direction, with the spellings a
-// compiler reading a source's own vocabulary would write by hand: each is a word
-// a source uses, none is a tier the IR declares.
-func TestStability_UnknownIsInvalid(t *testing.T) {
-	t.Parallel()
-	for _, word := range []string{"preview", "generally-available", "GA", "Beta", "deprecated"} {
-		assert.False(t, ir.Stability(word).Valid(), word)
-	}
 }
 
 // TestIdempotencyKind_Constants pins the on-disk spelling of every

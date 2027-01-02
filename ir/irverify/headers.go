@@ -12,31 +12,6 @@ import (
 
 var headerType = reflect.TypeFor[ir.Header]()
 
-// headerPath holds the types between a Document and each ir.Header, past
-// operationPath: the responses and errors declaring headers, and the payloads
-// whose part encodings do, a message's included
-// (TestOperationPath_ListsEveryCarrier).
-var headerPath = map[reflect.Type]bool{
-	reflect.TypeFor[[]ir.Response]():                     true,
-	reflect.TypeFor[ir.Response]():                       true,
-	reflect.TypeFor[*ir.Response]():                      true,
-	reflect.TypeFor[[]ir.ErrorCase]():                    true,
-	reflect.TypeFor[ir.ErrorCase]():                      true,
-	reflect.TypeFor[map[ir.MessageID]ir.Message]():       true,
-	reflect.TypeFor[ir.Message]():                        true,
-	reflect.TypeFor[*ir.Payload]():                       true,
-	reflect.TypeFor[ir.Payload]():                        true,
-	reflect.TypeFor[[]ir.Content]():                      true,
-	reflect.TypeFor[ir.Content]():                        true,
-	reflect.TypeFor[*ir.PartEncoding]():                  true,
-	reflect.TypeFor[ir.PartEncoding]():                   true,
-	reflect.TypeFor[map[ir.PropertyID]ir.PartEncoding](): true,
-	reflect.TypeFor[map[ir.TypeID]ir.CatchAllParts]():    true,
-	reflect.TypeFor[ir.CatchAllParts]():                  true,
-	reflect.TypeFor[map[string]ir.PartEncoding]():        true,
-	reflect.TypeFor[[]ir.Header]():                       true,
-}
-
 // checkPrefixHeaders asserts every header under a prefix is a map named by no
 // field of its own (docs/ir/responses.md#prefix-headers). A Type reaching no
 // Map is ir/prefix-header-not-map, since an emitter declares the header as a
@@ -45,23 +20,13 @@ var headerPath = map[reflect.Type]bool{
 // grammar, as no header's name is: reporting an ill-formed one is its
 // compiler's, as the OpenAPI compiler reports a header's
 // (docs/compilers/openapi.md#header-style).
-//
-// It prunes all but operationPath and headerPath, for checkStreamingModes's
-// reason.
 func checkPrefixHeaders(doc *ir.Document) walkCheck {
-	var vs []Violation
-	return walkCheck{
-		visit: func(value reflect.Value, at ir.WalkPath) bool {
-			if value.Type() != headerType {
-				return operationPath[value.Type()] || headerPath[value.Type()]
-			}
-			if header, ok := reflect.TypeAssert[ir.Header](value); ok && header.Prefix != nil {
-				vs = appendPrefixHeaderViolations(vs, doc, &header, at)
-			}
-			return false
-		},
-		report: reporting(&vs),
-	}
+	return nodeCheck(headerHolders, func(vs []Violation, header *ir.Header, at ir.WalkPath) []Violation {
+		if header.Prefix == nil {
+			return vs
+		}
+		return appendPrefixHeaderViolations(vs, doc, header, at)
+	})
 }
 
 // appendPrefixHeaderViolations appends what is wrong with header, a header

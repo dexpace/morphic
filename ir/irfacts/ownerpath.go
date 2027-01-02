@@ -349,9 +349,9 @@ func (w *ownerPathWalk) expand(step *ownerStep, typeDef ir.TypeDef) {
 		}
 		w.visited[declaring] = true
 		offer.held(step, declaring)
-		for _, conjunct := range composed(declaring) {
-			model, ok := w.types[conjunct.Target].(*ir.Model)
-			if ok && model != nil && model.Anonymous && w.settled[conjunct.Target] == nil {
+		for _, target := range ir.AppendCompositionEntries(nil, declaring) {
+			model, ok := w.types[target].(*ir.Model)
+			if ok && model != nil && model.Anonymous && w.settled[target] == nil {
 				pending = append(pending, model)
 			}
 		}

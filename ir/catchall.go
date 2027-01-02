@@ -29,15 +29,7 @@ func CatchAllHolders(types TypeRegistry, root TypeID) []TypeID {
 		if model.AdditionalProperties != nil {
 			holders = append(holders, id)
 		}
-		if model.Base != nil {
-			pending = append(pending, model.Base.Target)
-		}
-		for _, typeRef := range model.Implements {
-			pending = append(pending, typeRef.Target)
-		}
-		for _, typeRef := range model.Mixins {
-			pending = append(pending, typeRef.Target)
-		}
+		pending = AppendCompositionEntries(pending, model)
 	}
 	return holders
 }

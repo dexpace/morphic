@@ -14,10 +14,9 @@ import (
 )
 
 // TestValuePayloads_CoverTheDeclaredKinds ties valuePayloads to the ir sources'
-// own ValueKind const block, the way TestPrimitiveKind_TiesToConstBlock and
-// TestAuthKind_TiesToConstBlock (ir/types_test.go, ir/auth_test.go) tie Valid
-// to PrimitiveKind's and AuthKind's declarations. valuePayloads has no Valid
-// method beside it for those tests' pattern to reuse, so nothing else catches a
+// own ValueKind const block, the way TestEnumValid_TiesToConstBlock
+// (ir/enums_valid_test.go) ties each enum's Valid to its own. valuePayloads has
+// no Valid method beside it for that test to ask, so nothing else catches a
 // kind added to the enum without saying what it selects, or a stale entry left
 // behind for a kind that no longer exists — both directions are asserted in one
 // ElementsMatch, since a map has no declaration order for a missing/extra diff

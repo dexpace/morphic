@@ -158,66 +158,37 @@ func declaredIDField(t reflect.Type) idField {
 	return idField{}
 }
 
-// idClasses is every class of ID a node of a [Document] can declare as its own,
-// derived from the IR's type graph rather than from any one document, so a
-// class nothing in this document declares still has to resolve references. It
-// is derived once, as the package starts, and never written.
-//
-// The walk is over reflect.Type, which the finite set of types the package
-// declares bounds. [TypeDef] is an interface a type walk cannot see behind, so
-// the concrete kinds are seeded from newTypeDefByKind, the single source of
-// truth for kind dispatch.
-var idClasses = idClassesOf(idClassRoots())
+// idDeclarers are the struct types a [Document] reaches that declare an
+// identity, and idClasses every class of ID one of them declares as its own.
+// Both are derived from the IR's types, not from a document, so a class nothing
+// in one declares still has to resolve references. They are derived once, as the
+// package starts, and never written.
+var (
+	idDeclarers = idDeclarersIn(typeHolders)
+	idClasses   = idClassesOf(idDeclarers)
+)
 
-// idClassesOf returns every class of ID a value of one of the types in queue
-// can declare, or hold a value declaring.
-func idClassesOf(queue []reflect.Type) map[reflect.Type]bool {
-	classes := map[reflect.Type]bool{}
-	seen := map[reflect.Type]bool{}
-	for len(queue) > 0 {
-		t := queue[len(queue)-1]
-		queue = queue[:len(queue)-1]
-		if seen[t] {
-			continue
+// idDeclarersIn returns the struct types holders has an entry for that declare
+// an identity, as declaredIDField reads one. A promoted field belongs to the
+// struct that declares it, which has an entry of its own.
+func idDeclarersIn(holders map[reflect.Type][]reflect.Type) []reflect.Type {
+	var declarers []reflect.Type
+	for t := range holders {
+		if t.Kind() == reflect.Struct && declaredIDField(t).declares() {
+			declarers = append(declarers, t)
 		}
-		seen[t] = true
-		queue = appendIDClasses(queue, classes, t)
+	}
+	return declarers
+}
+
+// idClassesOf returns the class of ID each of declarers declares, the one
+// [IDLookup.DeclaredIDOf] reads off a value of it.
+func idClassesOf(declarers []reflect.Type) map[reflect.Type]bool {
+	classes := make(map[reflect.Type]bool, len(declarers))
+	for _, t := range declarers {
+		classes[declaredIDField(t).class] = true
 	}
 	return classes
-}
-
-// idClassRoots are the types the node graph is reachable from: Document, plus one
-// of each concrete TypeDef, which the type registry holds behind an interface.
-func idClassRoots() []reflect.Type {
-	roots := make([]reflect.Type, 0, 1+len(newTypeDefByKind))
-	roots = append(roots, reflect.TypeFor[Document]())
-	for _, newTypeDef := range newTypeDefByKind {
-		roots = append(roots, reflect.TypeOf(newTypeDef()))
-	}
-	return roots
-}
-
-// appendIDClasses records the ID class t declares for itself, if any, and appends
-// the types reachable from t. The class is the one [IDLookup.DeclaredIDOf] reads
-// off a value, through declaredIDField. A promoted field belongs to the struct that
-// declares it, and that struct is reached in its own right.
-func appendIDClasses(dst []reflect.Type, classes map[reflect.Type]bool, t reflect.Type) []reflect.Type {
-	switch t.Kind() {
-	case reflect.Pointer, reflect.Slice, reflect.Array:
-		return append(dst, t.Elem())
-	case reflect.Map:
-		return append(dst, t.Key(), t.Elem())
-	case reflect.Struct:
-		if idField := declaredIDField(t); idField.declares() {
-			classes[idField.class] = true
-		}
-		for field := range t.Fields() {
-			dst = append(dst, field.Type)
-		}
-		return dst
-	default:
-		return dst // no other kind holds a field or an element.
-	}
 }
 
 // namedString reports whether t is a named string type, the shape every ID class

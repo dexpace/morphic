@@ -6,6 +6,7 @@ package irverify
 import (
 	"maps"
 	"reflect"
+	"slices"
 	"strconv"
 
 	"github.com/dexpace/morphic/ir"
@@ -73,35 +74,26 @@ var walkEnums = map[reflect.Type]enumRule{
 		"ir/unknown-related-role", "diagnostic's related entry carries undeclared role"),
 	reflect.TypeFor[ir.Severity](): wireEnum(ir.Severity.Valid,
 		"ir/unknown-severity", "diagnostic carries undeclared severity"),
+	reflect.TypeFor[ir.Stability](): wireEnum(ir.Stability.Valid,
+		"ir/unknown-stability", "stability names undeclared tier"),
+	reflect.TypeFor[ir.StreamingMode](): wireEnum(ir.StreamingMode.Valid,
+		"ir/unknown-streaming-mode", "operation carries undeclared streaming mode"),
 }
 
-// enumPath is operationPath and the types between an Operation, or a document's
-// or a run's diagnostics, and each field walkEnums holds
-// (TestEnumPath_ListsEveryCarrier).
-var enumPath = func() map[reflect.Type]bool {
-	path := maps.Clone(webhookPath)
-	for _, t := range []reflect.Type{
-		reflect.TypeFor[ir.HTTPBinding](), reflect.TypeFor[[]ir.HTTPParamBinding](), reflect.TypeFor[ir.HTTPParamBinding](),
-		reflect.TypeFor[*ir.MessageBinding](), reflect.TypeFor[ir.MessageBinding](),
-		reflect.TypeFor[*ir.Pagination](), reflect.TypeFor[ir.Pagination](),
-		reflect.TypeFor[ir.Idempotency](),
-		reflect.TypeFor[[]ir.Diagnostic](), reflect.TypeFor[ir.Diagnostic](),
-		reflect.TypeFor[[]ir.Related](), reflect.TypeFor[ir.Related](),
-	} {
-		path[t] = true
-	}
-	return path
-}()
+// enumHolders are the types between a Document and each field walkEnums holds,
+// all checkEnums enters.
+var enumHolders = ir.TypesHolding(slices.Collect(maps.Keys(walkEnums))...)
 
 // checkEnums asserts every field of an enum in walkEnums holds a declared value.
-// It prunes all but enumPath, for checkStreamingModes's reason.
+// Each is a plain string type with no decoder of its own, so nothing else
+// rejects an invented value, and an emitter switching on one has no arm for it.
 func checkEnums(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
 		visit: func(value reflect.Value, at ir.WalkPath) bool {
 			rule, held := walkEnums[value.Type()]
 			if !held {
-				return enumPath[value.Type()]
+				return enumHolders[value.Type()]
 			}
 			if text := value.String(); !rule.valid(text) {
 				vs = append(vs, Violation{

@@ -4,7 +4,6 @@
 package irverify
 
 import (
-	"reflect"
 	"slices"
 	"strconv"
 
@@ -16,30 +15,15 @@ import (
 // pattern, since a holder of whose parts the source states nothing has no key
 // (ir/catch-all-encoding-empty). Whether a key names a holder among the body's
 // shapes is passes.Validate's, and an empty key checkEmptyRefs's.
-//
-// It prunes all but operationPath and contentPath, for checkStreamingModes's
-// reason.
 func checkCatchAllEncodings(*ir.Document) walkCheck {
-	var vs []Violation
-	return walkCheck{
-		visit: func(value reflect.Value, at ir.WalkPath) bool {
-			if value.Type() != contentType {
-				return operationPath[value.Type()] || contentPath[value.Type()]
-			}
-			if content, ok := reflect.TypeAssert[ir.Content](value); ok && len(content.CatchAllEncoding) > 0 {
-				vs = appendEmptyCatchAlls(vs, content.CatchAllEncoding, at)
-			}
-			return false
-		},
-		report: reporting(&vs),
-	}
+	return nodeCheck(contentHolders, appendEmptyCatchAlls)
 }
 
-// appendEmptyCatchAlls reports each entry of catch, the CatchAllEncoding of the
-// content at at, stating neither member, in the order of its keys.
-func appendEmptyCatchAlls(vs []Violation, catch map[ir.TypeID]ir.CatchAllParts, at ir.WalkPath) []Violation {
+// appendEmptyCatchAlls reports each entry of the CatchAllEncoding of content, at
+// at, stating neither member, in the order of its keys.
+func appendEmptyCatchAlls(vs []Violation, content *ir.Content, at ir.WalkPath) []Violation {
 	var empty []ir.TypeID
-	for holder, parts := range catch {
+	for holder, parts := range content.CatchAllEncoding {
 		if parts.Value == nil && len(parts.Patterns) == 0 {
 			empty = append(empty, holder)
 		}

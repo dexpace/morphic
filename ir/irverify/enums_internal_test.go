@@ -5,9 +5,7 @@ package irverify
 
 import (
 	"go/types"
-	"os"
 	"reflect"
-	"regexp"
 	"slices"
 	"strconv"
 	"testing"
@@ -103,38 +101,6 @@ func TestEnums_TheWireEnumsAreHeld(t *testing.T) {
 	excepted := tableKeys(t, enumExceptions)
 	for _, name := range []string{"TypeKind", "DistributionFailure", "treeClass"} {
 		assert.True(t, excepted[name], "%s is excepted, with its reason", name)
-	}
-}
-
-// TestEnumPath_ListsEveryCarrier counts the fields of each type checkEnums
-// reads on its way to a value, and of each enum it holds, in the encoded shape,
-// which reaches through every sealed sum, by their type and however it is held:
-// one more field is a path the check prunes away from, so it fails here until
-// enumPath takes it.
-func TestEnumPath_ListsEveryCarrier(t *testing.T) {
-	t.Parallel()
-	shape, err := os.ReadFile("../testdata/shape.golden.txt")
-	require.NoError(t, err)
-	for typeName, carriers := range map[string]int{
-		"AdditionalMode":    1,
-		"PresenceKind":      1,
-		"HTTPLocation":      1,
-		"IdempotencyKind":   1,
-		"MessageDirection":  1,
-		"PageStrategy":      1,
-		"Severity":          1,
-		"RelatedRole":       1,
-		"Related":           1,
-		"HTTPParamBinding":  1,
-		"MessageBinding":    1,
-		"Pagination":        1,
-		"Idempotency":       1,
-		"Diagnostic":        1,
-		"OperationBindings": 1,
-		"HTTPBinding":       1,
-	} {
-		field := regexp.MustCompile(`(?m)^\t"[^"]+" \S*\b` + typeName + `\b`)
-		assert.Len(t, field.FindAllString(string(shape), -1), carriers, typeName)
 	}
 }
 

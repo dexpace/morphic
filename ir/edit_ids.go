@@ -10,6 +10,19 @@ import (
 	"slices"
 )
 
+// idDeclaring is every type of which a value can declare an ID or hold one that
+// does: each of idDeclarers, and what holds one. It is never written.
+var idDeclaring = idDeclaringTypes()
+
+// idDeclaringTypes derives idDeclaring.
+func idDeclaringTypes() map[reflect.Type]bool {
+	declaring := TypesHolding(idDeclarers...)
+	for _, t := range idDeclarers {
+		declaring[t] = true
+	}
+	return declaring
+}
+
 // idCounts lists the IDs the node an update or a replacement starts from and
 // the one it ends with declare, so the edit can refuse one adding an ID: a
 // nested one collides as silently as a node would.
@@ -24,11 +37,9 @@ type idCounts struct {
 	// node and change list the IDs the node an update starts from and the one
 	// it ends with declare.
 	node, change []declaredID
-	// fields holds, for each struct type met, the indices of its fields that
-	// can declare an ID or hold one that does, and declares, for each type met,
-	// whether a value of it can.
-	fields   map[reflect.Type][]int
-	declares map[reflect.Type]bool
+	// fields holds, for each struct type met, the indices of its fields of a
+	// type idDeclaring holds.
+	fields map[reflect.Type][]int
 	// pending holds the values the running scan has yet to enter. entered counts
 	// the values scans have entered, and sorted the lists sorted to compare them,
 	// which is what checks cost.
@@ -56,7 +67,7 @@ type idCount struct {
 // TestEditor_IDCheckReadsABoundedPartOfANode pins.
 func (c *idCounts) scan(list []declaredID, root any) []declaredID {
 	if c.fields == nil {
-		c.fields, c.declares = map[reflect.Type][]int{}, map[reflect.Type]bool{}
+		c.fields = map[reflect.Type][]int{}
 	}
 	c.pending = append(c.pending[:0], reflect.ValueOf(root))
 	for len(c.pending) > 0 {
@@ -86,13 +97,13 @@ func (c *idCounts) enter(list []declaredID, value reflect.Value) []declaredID {
 			c.pending = append(c.pending, value.Field(i))
 		}
 	case reflect.Slice:
-		if c.canDeclare(value.Type().Elem()) {
+		if idDeclaring[value.Type().Elem()] {
 			for i := range value.Len() {
 				c.pending = append(c.pending, value.Index(i))
 			}
 		}
 	case reflect.Map:
-		if c.canDeclare(value.Type().Elem()) {
+		if idDeclaring[value.Type().Elem()] {
 			for entry := value.MapRange(); entry.Next(); {
 				c.pending = append(c.pending, entry.Value())
 			}
@@ -110,23 +121,12 @@ func (c *idCounts) fieldsOf(t reflect.Type) []int {
 	}
 	var fields []int
 	for i := range t.NumField() {
-		if c.canDeclare(t.Field(i).Type) {
+		if idDeclaring[t.Field(i).Type] {
 			fields = append(fields, i)
 		}
 	}
 	c.fields[t] = fields
 	return fields
-}
-
-// canDeclare reports whether a value of type t can declare an ID or hold one
-// that does, read the first time t is met.
-func (c *idCounts) canDeclare(t reflect.Type) bool {
-	known, read := c.declares[t]
-	if !read {
-		known = len(idClassesOf([]reflect.Type{t})) > 0
-		c.declares[t] = known
-	}
-	return known
 }
 
 // excess returns the ID the node an update ends with declares more often than

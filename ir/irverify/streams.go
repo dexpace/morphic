@@ -12,22 +12,6 @@ import (
 
 var contentType = reflect.TypeFor[ir.Content]()
 
-// contentPath holds the types between a Document and each ir.Content, past
-// operationPath: the responses, errors and messages holding payloads
-// (TestOperationPath_ListsEveryCarrier).
-var contentPath = map[reflect.Type]bool{
-	reflect.TypeFor[[]ir.Response]():               true,
-	reflect.TypeFor[ir.Response]():                 true,
-	reflect.TypeFor[*ir.Response]():                true,
-	reflect.TypeFor[[]ir.ErrorCase]():              true,
-	reflect.TypeFor[ir.ErrorCase]():                true,
-	reflect.TypeFor[map[ir.MessageID]ir.Message](): true,
-	reflect.TypeFor[ir.Message]():                  true,
-	reflect.TypeFor[*ir.Payload]():                 true,
-	reflect.TypeFor[ir.Payload]():                  true,
-	reflect.TypeFor[[]ir.Content]():                true,
-}
-
 // checkContentStreams asserts that the contents that stream and an operation's
 // summary of them agree (docs/ir/payloads.md#a-content-that-streams): a content
 // declaring an Item streams (ir/content-item-without-stream), and one that
@@ -35,9 +19,6 @@ var contentPath = map[reflect.Type]bool{
 // (ir/content-stream-without-detail). The converse is not held, as a side may
 // stream with no content, its input folded into its parameters, and nor is an
 // error's or the default's content, which no StreamDetail summarizes.
-//
-// It prunes all but operationPath and contentPath, for checkStreamingModes's
-// reason.
 func checkContentStreams(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
@@ -58,7 +39,7 @@ func checkContentStreams(*ir.Document) walkCheck {
 				}
 				return false
 			default:
-				return operationPath[value.Type()] || contentPath[value.Type()]
+				return contentHolders[value.Type()]
 			}
 		},
 		report: reporting(&vs),

@@ -14,24 +14,32 @@ import (
 
 // TestEnumValid_TiesToConstBlock holds each bare string enum's Valid to the
 // values its const block declares, read from the ir declarations rather than a
-// list, as TestAuthKind_TiesToConstBlock does for AuthKind: every declared
-// value is Valid, and an invented spelling and the empty string are answered as
-// the method's doc comment says. The empty string is Valid only for the three
-// enums whose comment names an empty default, and an enum whose empty form is
-// not a declared value is not Valid empty.
+// list: nothing else rejects an undeclared value on deserialization. The empty
+// string is Valid only where the method's doc comment names an empty default,
+// and no invented spelling is, a near miss a compiler writes by hand among them.
+// A case added to Valid for a value no constant declares cannot be caught, since
+// a switch body is not enumerable at run time.
 func TestEnumValid_TiesToConstBlock(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name       string
 		valid      func(string) bool
 		emptyValid bool
+		undeclared []string
 	}{
-		{"AdditionalMode", func(text string) bool { return ir.AdditionalMode(text).Valid() }, true},
-		{"HTTPLocation", func(text string) bool { return ir.HTTPLocation(text).Valid() }, false},
-		{"IdempotencyKind", func(text string) bool { return ir.IdempotencyKind(text).Valid() }, true},
-		{"MessageDirection", func(text string) bool { return ir.MessageDirection(text).Valid() }, false},
-		{"PageStrategy", func(text string) bool { return ir.PageStrategy(text).Valid() }, false},
-		{"PresenceKind", func(text string) bool { return ir.PresenceKind(text).Valid() }, true},
+		{"AdditionalMode", validOf(ir.AdditionalMode.Valid), true, nil},
+		{"AuthKind", validOf(ir.AuthKind.Valid), false, []string{"apiKey", "OAuth2"}},
+		{"HTTPInbound", validOf(ir.HTTPInbound.Valid), true, []string{"Webhook", "callbacks", "push", "outbound"}},
+		{"HTTPLocation", validOf(ir.HTTPLocation.Valid), false, nil},
+		{"IdempotencyKind", validOf(ir.IdempotencyKind.Valid), true, nil},
+		{"MessageDirection", validOf(ir.MessageDirection.Valid), false, nil},
+		{"PageStop", validOf(ir.PageStop.Valid), false, []string{"Empty", "no-next", "never"}},
+		{"PageStrategy", validOf(ir.PageStrategy.Valid), false, nil},
+		{"PresenceKind", validOf(ir.PresenceKind.Valid), true, nil},
+		{"PrimitiveKind", validOf(ir.PrimitiveKind.Valid), false, []string{"flt", "Float64", "datetimeOffset"}},
+		{"Stability", validOf(ir.Stability.Valid), true, []string{"preview", "generally-available", "GA", "Beta", "deprecated"}},
+		{"StreamingMode", validOf(ir.StreamingMode.Valid), true, []string{"none", "Server", "duplex"}},
+		{"UnmodeledReason", validOf(ir.UnmodeledReason.Valid), false, []string{"totally_invented"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -43,7 +51,14 @@ func TestEnumValid_TiesToConstBlock(t *testing.T) {
 			}
 
 			assert.Equal(t, tc.emptyValid, tc.valid(""), "the empty string")
-			assert.False(t, tc.valid("no-such-value"), "an invented spelling")
+			for _, text := range append(tc.undeclared, "no-such-value") {
+				assert.False(t, tc.valid(text), "an invented spelling, %q", text)
+			}
 		})
 	}
+}
+
+// validOf returns valid asked of an enum's text.
+func validOf[E ~string](valid func(E) bool) func(string) bool {
+	return func(text string) bool { return valid(E(text)) }
 }

@@ -340,15 +340,9 @@ func TestPrimitiveKind_Constants(t *testing.T) {
 	assertConstantSpellings(t, primitiveKindSpellings, "unspecified")
 }
 
-// TestPrimitiveKind_TiesToConstBlock keeps PrimitiveKind.Valid tied to the
-// const block. Nothing rejects an invented kind on deserialization and
-// ir.PrimitiveTypeID derives an ID from any string, so irverify has Valid and
-// nothing else to test against. The tie is made by reading the ir package's
-// declarations, as typedef_completeness_test.go does for TypeKind.
-// primitiveKindSpellings and the declared constants must name the same set, and
-// every declared kind must be Valid. The converse, a case added to Valid for a
-// kind no constant declares, cannot be enforced here: a switch body is not
-// enumerable at run time.
+// TestPrimitiveKind_TiesToConstBlock holds primitiveKindSpellings to the kinds
+// the ir package declares, each named once. TestEnumValid_TiesToConstBlock ties
+// Valid to them.
 func TestPrimitiveKind_TiesToConstBlock(t *testing.T) {
 	t.Parallel()
 	declared := declaredConstsOfType(t, "PrimitiveKind")
@@ -357,22 +351,10 @@ func TestPrimitiveKind_TiesToConstBlock(t *testing.T) {
 	values := make([]string, 0, len(declared))
 	for _, declaredConst := range declared {
 		values = append(values, declaredConst.Value)
-		assert.True(t, ir.PrimitiveKind(declaredConst.Value).Valid(), "declared kind %q must be Valid", declaredConst.Value)
 	}
 
 	spelled := slices.Collect(maps.Values(primitiveKindSpellings))
 	require.ElementsMatch(t, spelled, values)
-}
-
-// TestPrimitiveKind_UnknownIsInvalid pins the other direction: Valid must
-// reject a kind no const declares, including the zero value a compiler leaves
-// behind when it forgets the field, and a re-cased spelling of a real one.
-func TestPrimitiveKind_UnknownIsInvalid(t *testing.T) {
-	t.Parallel()
-	assert.False(t, ir.PrimitiveKind("").Valid())
-	assert.False(t, ir.PrimitiveKind("flt").Valid())
-	assert.False(t, ir.PrimitiveKind("Float64").Valid())
-	assert.False(t, ir.PrimitiveKind("datetimeOffset").Valid())
 }
 
 // domainEdges is every immediate containment, written out once so the edge

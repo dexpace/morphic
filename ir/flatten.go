@@ -72,11 +72,7 @@ type PropertyDecl struct {
 // place. A root naming no model has an empty shape; a cyclic composition is
 // read to its fixpoint. It writes nothing to types.
 func FlattenedProperties(types TypeRegistry, root TypeID) FlattenedModel {
-	walk := flattener{
-		types:       types,
-		sensitivity: SensitivityLookup{types: types},
-	}
-	return walk.flatten(root)
+	return NewFlattenedView(types).Flatten(root)
 }
 
 // FlattenedView flattens models across one registry
@@ -85,16 +81,8 @@ func FlattenedProperties(types TypeRegistry, root TypeID) FlattenedModel {
 // walked once per reader. Like a [FlattenedModel], it describes the registry as it
 // was when it read it. A FlattenedView is not safe for concurrent use.
 type FlattenedView struct {
-	types TypeRegistry
-	// aliases is the index the reader builds on first alias scalar use,
-	// counting in aliasReads the alias scalars it reads.
-	aliases     *AliasChainIndex
-	aliasReads  *int
+	registryReads
 	sensitivity SensitivityLookup
-	// steps counts what every Flatten call has read: each composition entry
-	// and model end, alias scalar, property, RequiredProperties name, and type a
-	// redaction is read off.
-	steps int
 }
 
 // NewFlattenedView returns a FlattenedView over types that has read
@@ -109,27 +97,27 @@ func NewFlattenedView(types TypeRegistry) *FlattenedView {
 // Flatten returns the same [FlattenedModel] as [FlattenedProperties](types, root),
 // reusing the alias scalar and sensitivity reads earlier calls recorded.
 func (r *FlattenedView) Flatten(root TypeID) FlattenedModel {
-	walk := flattener{
-		types:       r.types,
-		aliases:     r.aliases,
-		aliasReads:  r.aliasReads,
-		sensitivity: r.sensitivity,
-	}
-	flattening := walk.flatten(root)
-	r.aliases = walk.aliases
-	r.aliasReads = walk.aliasReads
-	r.sensitivity = walk.sensitivity
-	r.steps += walk.steps
-	return flattening
+	walk := flattener{registryReads: &r.registryReads, sensitivity: &r.sensitivity}
+	return walk.flatten(root)
+}
+
+// registryReads is a registry flattening walks read, and what they have read of
+// it, which a reader of many models keeps from one walk to the next.
+type registryReads struct {
+	types TypeRegistry
+	// aliases is the index the first alias scalar read builds (resolve),
+	// counting in aliasReads the alias scalars it reads.
+	aliases    *AliasChainIndex
+	aliasReads int
+	// steps counts what the walks read: each entry and model end, alias
+	// scalar, property and RequiredProperties name, and each type a redaction is read
+	// off.
+	steps int
 }
 
 // flattener is the state of one [FlattenedProperties] walk.
 type flattener struct {
-	types TypeRegistry
-	// aliases is the index a walk of a registry builds on first use (resolve),
-	// counting in aliasReads the alias scalars it reads.
-	aliases    *AliasChainIndex
-	aliasReads *int
+	*registryReads
 	// met marks each entry target naming no model the walk has recorded.
 	met map[TypeID]bool
 	// finished are the models the walk has left, every entry of theirs
@@ -144,12 +132,9 @@ type flattener struct {
 	required map[string]bool
 	// unflattened are the entry targets naming no model, in walk order.
 	unflattened []TypeID
-	// sensitivity caches sensitivity reads across one walk or one reader.
-	sensitivity SensitivityLookup
-	// steps counts what the walk reads: each entry and model end, alias
-	// scalar, property and RequiredProperties name, and each type a redaction is read
-	// off.
-	steps int
+	// sensitivity caches sensitivity reads across one walk or one reader, nil in
+	// a [PropertyLookup] walk, which reads none.
+	sensitivity *SensitivityLookup
 	// narrow is what a [NarrowedShapes] walk reads beside the flattening, nil
 	// in a [FlattenedProperties] walk.
 	narrow *narrowState
@@ -297,31 +282,26 @@ func (f *flattener) parent(target TypeID) (TypeID, *Model, bool) {
 // scalar once, through an alias index, and takes a step for each alias that
 // index reads beside the one for id, as a walk reading each chain one hop at a
 // time, and each once, would.
-func (f *flattener) resolve(id TypeID) TypeID {
-	f.steps++
-	if _, alias := AliasBase(f.types, id); !alias {
+func (r *registryReads) resolve(id TypeID) TypeID {
+	r.steps++
+	if _, alias := AliasBase(r.types, id); !alias {
 		return id
 	}
-	if f.aliases == nil {
-		f.aliases, f.aliasReads = registryAliasIndex(f.types)
+	if r.aliases == nil {
+		r.aliases = NewAliasChainIndex(r.lookupCounted)
 	}
-	read := *f.aliasReads
-	end, _ := f.aliases.End(id)
-	f.steps += *f.aliasReads - read
+	read := r.aliasReads
+	end, _ := r.aliases.End(id)
+	r.steps += r.aliasReads - read
 	return end
 }
 
-// registryAliasIndex returns an index over types and the count of the alias
-// scalars it has read.
-func registryAliasIndex(types TypeRegistry) (*AliasChainIndex, *int) {
-	reads := new(int)
-	return NewAliasChainIndex(func(id TypeID) (TypeDef, bool) {
-		typeDef, held := types[id]
-		if _, alias := AliasBase(types, id); alias {
-			*reads++
-		}
-		return typeDef, held
-	}), reads
+// lookupCounted is the registry's lookup, counting the alias scalars it finds.
+func (r *registryReads) lookupCounted(id TypeID) (TypeDef, bool) {
+	if _, alias := AliasBase(r.types, id); alias {
+		r.aliasReads++
+	}
+	return r.types.Lookup(id)
 }
 
 // emit reads the model id names: each of its own properties, in source order,

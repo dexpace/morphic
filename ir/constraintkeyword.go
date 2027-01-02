@@ -64,40 +64,10 @@ func ConstraintKeywords() iter.Seq[ConstraintKeyword] {
 // min or patternMessage, and ConstraintKeyword(n) for a value n no constant
 // names.
 func (keyword ConstraintKeyword) String() string {
-	switch keyword {
-	case ConstraintKeywordMin:
-		return "min"
-	case ConstraintKeywordExclusiveMin:
-		return "exclusiveMin"
-	case ConstraintKeywordMax:
-		return "max"
-	case ConstraintKeywordExclusiveMax:
-		return "exclusiveMax"
-	case ConstraintKeywordMultipleOf:
-		return "multipleOf"
-	case ConstraintKeywordPrecision:
-		return "precision"
-	case ConstraintKeywordScale:
-		return "scale"
-	case ConstraintKeywordMinLength:
-		return "minLength"
-	case ConstraintKeywordMaxLength:
-		return "maxLength"
-	case ConstraintKeywordMinItems:
-		return "minItems"
-	case ConstraintKeywordMaxItems:
-		return "maxItems"
-	case ConstraintKeywordMinProperties:
-		return "minProperties"
-	case ConstraintKeywordMaxProperties:
-		return "maxProperties"
-	case ConstraintKeywordPattern:
-		return "pattern"
-	case ConstraintKeywordPatternMessage:
-		return "patternMessage"
-	default:
-		return "ConstraintKeyword(" + strconv.Itoa(int(keyword)) + ")"
+	if row, named := constraintKeywords[keyword]; named {
+		return row.member
 	}
+	return "ConstraintKeyword(" + strconv.Itoa(int(keyword)) + ")"
 }
 
 // keywordSlot is where a [Constraints] stores one keyword, exactly one of a

@@ -4,7 +4,6 @@
 package irverify
 
 import (
-	"reflect"
 	"strconv"
 
 	"github.com/dexpace/morphic/ir"
@@ -59,50 +58,6 @@ func undeclaredKind(kind ir.PrimitiveKind, what string, id ir.TypeID, field stri
 	}}
 }
 
-var streamingModeType = reflect.TypeFor[ir.StreamingMode]()
-
-// operationPath holds the types between a Document and its operations, the path
-// to every field of a type checkStreamingModes or checkStability holds
-// (TestOperationPath_ListsEveryCarrier).
-var operationPath = map[reflect.Type]bool{
-	reflect.TypeFor[*ir.Document]():        true,
-	reflect.TypeFor[ir.Document]():         true,
-	reflect.TypeFor[[]ir.Service]():        true,
-	reflect.TypeFor[ir.Service]():          true,
-	reflect.TypeFor[[]ir.OperationGroup](): true,
-	reflect.TypeFor[ir.OperationGroup]():   true,
-	reflect.TypeFor[[]ir.Operation]():      true,
-	reflect.TypeFor[ir.Operation]():        true,
-}
-
-// checkStreamingModes asserts every Operation.Streaming holds a mode ir
-// declares. An emitter switches on the mode to shape a method, and StreamingMode
-// is a plain string type, so nothing else rejects an invented one.
-//
-// It prunes all but operationPath: shown every value, it cost each verified
-// compile 0.8% for one field of one struct.
-func checkStreamingModes(*ir.Document) walkCheck {
-	var vs []Violation
-	return walkCheck{
-		visit: func(value reflect.Value, at ir.WalkPath) bool {
-			if value.Type() != streamingModeType {
-				return operationPath[value.Type()]
-			}
-			mode, ok := reflect.TypeAssert[ir.StreamingMode](value)
-			if !ok || mode.Valid() {
-				return false
-			}
-			vs = append(vs, Violation{
-				Code:    "ir/unknown-streaming-mode",
-				Message: "operation carries undeclared streaming mode " + strconv.Quote(string(mode)),
-				Path:    at.String(),
-			})
-			return false
-		},
-		report: reporting(&vs),
-	}
-}
-
 // checkAuthKinds asserts every interned auth scheme has a kind ir declares.
 //
 // Nothing else looks at what a scheme says (checkRegistryKeys and checkIDs hold
@@ -126,32 +81,4 @@ func checkAuthKinds(doc *ir.Document) []Violation {
 		})
 	}
 	return vs
-}
-
-var stabilityType = reflect.TypeFor[ir.Stability]()
-
-// checkStability asserts every stability names a tier ir declares, or none.
-// Stability is a plain string type with no decoder of its own, so a decoded
-// document carries an invented tier in unchallenged, and an emitter gating an
-// operation on the tier has no arm for one.
-//
-// It prunes all but operationPath, for checkStreamingModes's reason.
-func checkStability(*ir.Document) walkCheck {
-	var vs []Violation
-	return walkCheck{
-		visit: func(value reflect.Value, at ir.WalkPath) bool {
-			if value.Type() != stabilityType {
-				return operationPath[value.Type()]
-			}
-			if tier := ir.Stability(value.String()); !tier.Valid() {
-				vs = append(vs, Violation{
-					Code:    "ir/unknown-stability",
-					Message: "stability names undeclared tier " + strconv.Quote(string(tier)),
-					Path:    at.String(),
-				})
-			}
-			return false
-		},
-		report: reporting(&vs),
-	}
 }

@@ -100,15 +100,7 @@ func (e *exposure) read(dst []ir.TypeID, i int, typeDef ir.TypeDef) []ir.TypeID 
 		for j := range node.Properties {
 			e.own(node.Properties[j].ID, i)
 		}
-		if node.Base != nil {
-			dst = append(dst, node.Base.Target)
-		}
-		for _, typeRef := range node.Implements {
-			dst = append(dst, typeRef.Target)
-		}
-		for _, typeRef := range node.Mixins {
-			dst = append(dst, typeRef.Target)
-		}
+		dst = ir.AppendCompositionEntries(dst, node)
 	case *ir.Scalar:
 		if node.Base != nil {
 			dst = append(dst, node.Base.Target)

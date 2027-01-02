@@ -158,15 +158,11 @@ func scanDecimal(text string) (scannedDecimal, bool) {
 // scanDigits returns the index past the run of ASCII digits that starts at
 // text[i].
 func scanDigits(text string, i int) int {
-	for i < len(text) && isASCIIDigit(text[i]) {
+	for i < len(text) && isDigit(text[i]) {
 		i++
 	}
 	return i
 }
-
-// isASCIIDigit reports whether character is a decimal digit. The grammar is
-// ASCII only, so a byte scan is exact here and needs no rune decoding.
-func isASCIIDigit(character byte) bool { return character >= '0' && character <= '9' }
 
 // exponentValue reads the exponent text scanDecimal vouched for: empty, or an
 // e or E, an optional sign and at least one digit. It saturates at

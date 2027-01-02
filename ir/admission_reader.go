@@ -3,6 +3,8 @@
 
 package ir
 
+import "github.com/dexpace/morphic/stronglyconnected"
+
 // FormatChecker answers what ir cannot read, in the terms of the
 // source format the IR was compiled from: an encoding names a format ir holds
 // no grammar of, and a kept unimplemented entry a keyword ir has no field for
@@ -33,29 +35,38 @@ type ValueChecker struct {
 	sourceFormats FormatChecker
 	// chains holds what each alias chain adds to the type it ends on.
 	chains *AliasChainValues[*aliasChainFacts]
+	// enums holds each enum's members as a value is looked up among them, by
+	// node: a caller changes no enum's members once it is built.
+	enums map[*Enum]*enumMembers
+	// patterns caches compiled regular expressions across judgments.
+	patterns *PatternCache
+	modelCache
+}
+
+// modelCache is what a [ValueChecker] has read of the nodes its lookup finds,
+// but for alias chains and enums' members: what WithoutModelCache drops.
+type modelCache struct {
 	// propertyCounts reads the property counts of each model's composition
 	// through the lookup, so it lives as long as the models it reads.
 	propertyCounts *PropertyCountBounds
 	// nodes holds each node the reader has read, nil where the lookup found
-	// none; modelCompositions and modelFlattenings hold SCC-memoized facts per
+	// none; compositionSearch and flatteningSearch close the components
+	// modelCompositions and modelFlattenings hold SCC-memoized facts of, per
 	// model; memberDeclarations caches property declarations per (SCC, wire
 	// name) up to maxMemberDeclarationCache; propertyMinRank tracks the lowest
 	// topologicalRank declaring each wire name; chainPropertyDeclarers lists
 	// the components declaring a wire name on each single-parent chain; unions
 	// holds each union's variant edges (unionEdges).
 	nodes                  map[TypeID]TypeDef
+	compositionSearch      *stronglyconnected.Search[TypeID]
 	modelCompositions      map[TypeID]*modelCompositionFacts
+	flatteningSearch       *stronglyconnected.Search[TypeID]
 	modelFlattenings       map[TypeID]*modelFlatteningFacts
 	memberDeclarations     map[memberDeclarationKey]*factNode[*Property]
 	propertyMinRank        map[string]int
 	chainPropertyDeclarers map[memberDeclarationKey][]*modelFlatteningFacts
 	unions                 map[TypeID][]admissionEdge
 	nextFlatteningRank     int
-	// enums holds each enum's members as a value is looked up among them, by
-	// node: a caller changes no enum's members once it is built.
-	enums map[*Enum]*enumMembers
-	// patterns caches compiled regular expressions across judgments.
-	patterns *PatternCache
 }
 
 // NewValueChecker returns a checker over the types lookup finds, reading
@@ -71,22 +82,34 @@ func NewValueChecker(lookup TypeLookup, aliasChains *AliasChainIndex,
 		patterns = NewPatternCache(DefaultPatternCompileBudget)
 	}
 	reader := &ValueChecker{
-		lookup:                 lookup,
-		aliasChains:            aliasChains,
-		sourceFormats:          sourceFormats,
+		lookup:        lookup,
+		aliasChains:   aliasChains,
+		sourceFormats: sourceFormats,
+		chains:        NewAliasChainValues[*aliasChainFacts](aliasChains, aliasChainFactsStep{}),
+		enums:         map[*Enum]*enumMembers{},
+		patterns:      patterns,
+	}
+	reader.modelCache = newModelCache(reader)
+	return reader
+}
+
+// newModelCache returns the cache of a reader that has read no node and no
+// model.
+func newModelCache(reader *ValueChecker) modelCache {
+	compositions := &modelComponents{reader: reader, target: composedPart, closeComponent: reader.closeCompositionComponent}
+	flattenings := &modelComponents{reader: reader, target: entry, closeComponent: reader.closeFlatteningComponent}
+	return modelCache{
+		propertyCounts:         NewPropertyCountBounds(reader.cachedLookup, reader.aliasChains),
 		nodes:                  map[TypeID]TypeDef{},
+		compositionSearch:      stronglyconnected.NewSearch[TypeID](compositions),
 		modelCompositions:      map[TypeID]*modelCompositionFacts{},
+		flatteningSearch:       stronglyconnected.NewSearch[TypeID](flattenings),
 		modelFlattenings:       map[TypeID]*modelFlatteningFacts{},
 		memberDeclarations:     map[memberDeclarationKey]*factNode[*Property]{},
 		propertyMinRank:        map[string]int{},
 		chainPropertyDeclarers: map[memberDeclarationKey][]*modelFlatteningFacts{},
 		unions:                 map[TypeID][]admissionEdge{},
-		enums:                  map[*Enum]*enumMembers{},
-		patterns:               patterns,
 	}
-	reader.chains = NewAliasChainValues[*aliasChainFacts](aliasChains, aliasChainFactsStep{})
-	reader.propertyCounts = NewPropertyCountBounds(reader.cachedLookup, aliasChains)
-	return reader
 }
 
 // WithoutModelCache returns a checker over the same types that has read no node and no
@@ -97,33 +120,23 @@ func (reader *ValueChecker) WithoutModelCache() *ValueChecker {
 	if reader == nil || reader.patterns == nil {
 		return NewValueChecker(nil, nil, nil, nil)
 	}
-	fresh := &ValueChecker{
-		lookup:                 reader.lookup,
-		aliasChains:            reader.aliasChains,
-		sourceFormats:          reader.sourceFormats,
-		chains:                 reader.chains,
-		nodes:                  map[TypeID]TypeDef{},
-		modelCompositions:      map[TypeID]*modelCompositionFacts{},
-		modelFlattenings:       map[TypeID]*modelFlatteningFacts{},
-		memberDeclarations:     map[memberDeclarationKey]*factNode[*Property]{},
-		propertyMinRank:        map[string]int{},
-		chainPropertyDeclarers: map[memberDeclarationKey][]*modelFlatteningFacts{},
-		unions:                 map[TypeID][]admissionEdge{},
-		enums:                  reader.enums,
-		patterns:               reader.patterns,
-	}
-	fresh.propertyCounts = NewPropertyCountBounds(fresh.cachedLookup, fresh.aliasChains)
-	return fresh
+	fresh := *reader
+	fresh.modelCache = newModelCache(&fresh)
+	return &fresh
 }
 
 // CheckConstraints judges value against constraints alone, reusing reader's
 // [PatternCache] when constructed via [NewValueChecker].
 func (reader *ValueChecker) CheckConstraints(constraints *Constraints, value Value) MatchResult {
-	var patterns *PatternCache
-	if reader != nil {
-		patterns = reader.patterns
+	return constraintsAnswer(constraints, &value, 0, reader.patternCache(), nil).admission
+}
+
+// patternCache returns reader's pattern cache, nil for a nil reader.
+func (reader *ValueChecker) patternCache() *PatternCache {
+	if reader == nil {
+		return nil
 	}
-	return constraintsAnswer(constraints, &value, 0, patterns, nil).admission
+	return reader.patterns
 }
 
 // CheckConstraintsWithin judges value against constraints alone in at most
@@ -135,12 +148,8 @@ func (reader *ValueChecker) CheckConstraintsWithin(constraints *Constraints, val
 	if limit <= 0 {
 		return MatchUnknown, 0, false
 	}
-	var patterns *PatternCache
-	if reader != nil {
-		patterns = reader.patterns
-	}
 	judgmentsLeft := limit
-	judged := constraintsAnswer(constraints, &value, 0, patterns, &judgmentsLeft)
+	judged := constraintsAnswer(constraints, &value, 0, reader.patternCache(), &judgmentsLeft)
 	if judgmentsLeft < 0 {
 		return MatchUnknown, limit, false
 	}
@@ -168,11 +177,7 @@ func (reader *ValueChecker) Check(ref TypeRef, own *Constraints, value Value,
 	if judgmentsLeft < 0 {
 		return MatchUnknown, limit, false
 	}
-	var patterns *PatternCache
-	if reader != nil {
-		patterns = reader.patterns
-	}
-	judged = judged.and(constraintsAnswer(own, &value, 0, patterns, &judgmentsLeft))
+	judged = judged.and(constraintsAnswer(own, &value, 0, reader.patternCache(), &judgmentsLeft))
 	if judgmentsLeft < 0 {
 		return MatchUnknown, limit, false
 	}

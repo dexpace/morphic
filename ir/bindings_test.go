@@ -140,29 +140,6 @@ func TestHTTPInbound_Constants(t *testing.T) {
 	}, "none")
 }
 
-// TestHTTPInbound_TiesToConstBlock keeps Valid to the const block, read from
-// the ir package's declarations, and to the empty kind, which a request the
-// client sends takes: a kind added without teaching Valid fails here, not as a
-// spurious ir/unknown-http-inbound on a document that spells it correctly.
-func TestHTTPInbound_TiesToConstBlock(t *testing.T) {
-	t.Parallel()
-	declared := declaredConstsOfType(t, "HTTPInbound")
-	require.NotEmpty(t, declared, "the ir sources must declare HTTPInbound constants")
-	for _, declaredConst := range declared {
-		assert.True(t, ir.HTTPInbound(declaredConst.Value).Valid(), "declared kind %q must be Valid", declaredConst.Value)
-	}
-	assert.True(t, ir.HTTPInbound("").Valid(), "a request the client sends")
-}
-
-// TestHTTPInbound_UnknownIsInvalid pins the other direction: Valid rejects a
-// kind no const declares, re-cased and plural spellings among them.
-func TestHTTPInbound_UnknownIsInvalid(t *testing.T) {
-	t.Parallel()
-	for _, kind := range []ir.HTTPInbound{"Webhook", "callbacks", "push", "outbound"} {
-		assert.False(t, kind.Valid(), "%q", kind)
-	}
-}
-
 // TestRequestCompression_JSONContract pins RequestCompression's omitempty
 // contract (Encodings is optional) and that a populated RequestCompression
 // round-trips with its encoding priority order preserved.

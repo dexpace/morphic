@@ -657,17 +657,11 @@ func modelParents(registry ir.TypeRegistry, aliases *ir.AliasChainIndex, current
 	if model == nil {
 		return nil
 	}
-	var out []ir.TypeID
-	if model.Base != nil {
-		out = append(out, throughAliases(aliases, model.Base.Target))
+	parents := ir.AppendCompositionEntries(nil, model)
+	for i, target := range parents {
+		parents[i] = throughAliases(aliases, target)
 	}
-	for _, impl := range model.Implements {
-		out = append(out, throughAliases(aliases, impl.Target))
-	}
-	for _, mixin := range model.Mixins {
-		out = append(out, throughAliases(aliases, mixin.Target))
-	}
-	return out
+	return parents
 }
 
 // mergeConstrainedTagProperties builds one canonical tagConstraints DAG node
