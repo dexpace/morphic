@@ -561,12 +561,12 @@ of a subtype a discriminator routes to, through the `Union` minted for it
 `Stored ∧ Rule`, as the source writes it. Each instance of `Stored` is an instance of one variant of
 `Rule` carrying `id` beside that variant's members, so a discriminator on `Rule` says which by
 routing the instance's tag to the variant it names, and no tag names `Stored`, which carries no
-`DiscriminatorValue` ([discriminator](#discriminator)). An emitter lowers the `Model` as the union
-it narrows, at its refiner, one whose target has an intersection type among them, which loses values
-the union keeps ([inheritance](../emitters/refine/models.md#inheritance)), whether or not the union
-routes by a tag: invariant 2 places a lowering to what a target can express there. A `Model` the
-union lists, as `Shape: {oneOf: [Circle, Square]}` lists `Circle: {allOf: [Shape, …]}`, narrows
-nothing, each of its instances being that variant.
+`DiscriminatorValue` ([discriminator](#discriminator)). Every emitter lowers the `Model` as the
+union it narrows, at its refiner, one whose target has an intersection type included, since an
+intersection loses values the union keeps ([inheritance](../emitters/refine/models.md#inheritance)),
+whether or not the union routes by a tag: invariant 2 places a lowering to what a target can express
+there. A `Model` the union lists, as `Shape: {oneOf: [Circle, Square]}` lists `Circle: {allOf:
+[Shape, …]}`, narrows nothing, each of its instances being that variant.
 
 Distributing it in the compiler instead, as a union written beside the `allOf` is distributed
 [above](#composition-beside-a-union), would hand every consumer a node for each shape an instance

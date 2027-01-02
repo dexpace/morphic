@@ -106,22 +106,23 @@ in a second channel. The first rule that applies decides:
    list of them, hold none (spec @bc6fad24, morphic @fa253fe19).
 3. **`stream`** — the chosen content streams ([streams](streams.md)): frames are read one at a
    time, as `Stream` describes ([streaming](../operations/streaming.md)).
-4. **`value`** — otherwise: the chosen content's codec decodes the body, and its reader gets
-   `Type`, whatever its kind — a model, a list, a map, a union, an enum, a scalar, `any`. A
-   paginated operation's is one page, read as it would be were `Page` nil. A
-   `text/plain` content whose type is no leaf has no text to decode, so its `Type` is `string`, the
-   body as it arrived, and `Text.Content` is set ([values as
-   text](../refine/text.md#a-value-no-style-arranges)).
+4. **`value`** — otherwise: the chosen content's codec decodes the body, and its reader gets `Type`,
+   whatever its kind — a model, a list, a map, a union, an enum, a scalar, `any`. A paginated
+   operation's `Type` is one page, read as it would be were `Page` nil. A `text/plain` content whose
+   type is no leaf has no text to decode, so its `Type` is `string`, the body as it arrived, and
+   `Text.Content` is set ([values as text](../refine/text.md#a-value-no-style-arranges)).
 
 `Type` is the chosen content's type, lowered through `plan.Type.Alias` as any reference is ([the
 plan](overview.md), [decorators](../refine/decorators.md)), so an anonymous `allOf` decorator around
 a model returns the model. Its `Nullable` is the content's, and a nullable return takes the target's
-nullable form ([optionality](../refine/models.md#optionality--nullability--presence-inv8)).
-An envelope, which `plan.Policy` may name ([plan policy](policy.md#envelopes)), gives the reader a
-value found inside the content instead, as [envelopes](#envelopes) says. Which codec reads a
-media type is the target's, and a media type it has none for is a coded degrade of that target's
-that reads the body as `raw`. Every body of every document takes one of the four, since the rules
-end in a default; [Return shapes](../operations/returns.md) traces each through the first targets.
+nullable form ([optionality](../refine/models.md#optionality--nullability--presence-inv8)). An
+envelope, which `plan.Policy` may name ([plan policy](policy.md#envelopes)), gives the reader a
+value found inside the content instead, as [envelopes](#envelopes) says. Which codec reads a media
+type is the target's: each first target reads JSON, `+json` types among it, and a `text/*` whose
+type is a string as its text, as a `text/csv` is, and a media type it has no codec for is a degrade
+that reads the body as `raw`, `emitters/<target>/unsupported-media-type`. Every body of every
+document takes one of the four, since the rules end in a default; [Return
+shapes](../operations/returns.md) traces each through the first targets.
 
 ## Envelopes
 

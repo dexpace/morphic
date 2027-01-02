@@ -55,6 +55,8 @@ Each scope compares names exactly, but the entries' and the files', which are pa
   setting is a member under its wire name, as a request's field is, and one that meets a reserved
   name or a setting of its name in another location takes what a field of `<Operation>Params` takes
   ([the request type](operations.md#the-request-type)).
+- **A receiver's response type's members**: `body`, `status` and `toResponse`, to which a header's
+  yields.
 - **A client class's members**: `constructor`, which a class may declare once and never as an
   accessor; `then`; and `withOptions` on `Client`. A keyword is free here, so an operation `delete`
   is `client.zones.delete(id)`.

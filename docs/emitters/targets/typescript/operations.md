@@ -53,14 +53,16 @@ accountsUpdateAccount(
   to it breaks no caller.
 - A form or multipart body gives its fields to `params` in `body`'s place, a file being a
   `runtime.File`, the web's `Blob`, whose `type` is its media type, or a `File`, which holds a
-  `name` too, each part's name given to `FormData` outright, which calls a `Blob` `blob` otherwise.
-  A body that is a map is under `body`, as any whole body is, and the entries of a catch-all beside
-  a form's members are under `entries`, an input of that name taking a trailing underscore. A body
-  that is bytes whole, a file or a stream the caller writes, is a `runtime.File`, a
-  `runtime.Source<Uint8Array>` or the web's `ReadableStream<Uint8Array>`, whichever the caller has.
-  The last is named for itself, since a caller whose `lib` is TypeScript 5.9's `dom` has one that is
-  no `AsyncIterable`, a response's `body` among them, and the runtime reads it through
-  `getReader()`.
+  `name` too. The runtime writes a multipart body itself, as one `Blob` of its parts under a
+  boundary of its own: `FormData` gives a part either a file name or no `Content-Type`, so the JSON
+  `metadata` of a Worker's upload went out as a file named `blob`, which a server reading fields did
+  not find (Node.js 22.24.0). A body that is a map is under `body`, as any whole body is, and the
+  entries of a catch-all beside a form's members are under `entries`, an input of that name taking a
+  trailing underscore. A body that is bytes whole, a file or a stream the caller writes, is a
+  `runtime.File`, a `runtime.Source<Uint8Array>` or the web's `ReadableStream<Uint8Array>`,
+  whichever the caller has. The last is named for itself, since a caller whose `lib` is TypeScript
+  5.9's `dom` has one that is no `AsyncIterable`, a response's `body` among them, and the runtime
+  reads it through `getReader()`.
 
 A method's body is one call. It hands the runtime the operation's record, data that says how the
 request is built:
@@ -189,14 +191,15 @@ type Authenticator = (request: {
   url: URL;
   headers: Headers;
   body: string | Blob | undefined;
+  setQuery(name: string, value: string): void;
 }) => void | Promise<void>;
 ```
 
-It writes into `url` and `headers`, a query parameter by appending to `url.search`, since
-`url.searchParams` writes the whole query again with `+` for each `%20`, last ([where a credential
-can be read](../../operations/auth.md#where-a-credential-can-be-read)). A credential holding a
-character no header takes is refused with the scheme's name alone, where `fetch`'s own error quotes
-the value.
+It writes into `headers`, and into the query by `setQuery`, which takes out any pair of that name,
+where `url.searchParams` writes the whole query again with `+` for each `%20`, last ([where a
+credential can be read](../../operations/auth.md#where-a-credential-can-be-read)). A credential
+holding a character no header takes is refused with the scheme's name alone, where `fetch`'s own
+error quotes the value.
 
 ## Stability
 

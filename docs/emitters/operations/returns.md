@@ -15,8 +15,14 @@ each spelled as the target spells it ([Go](../targets/go/returns.md),
   since the compiler marks the content a file (`Content.File`), as it is for a form or multipart
   content one of whose fields or parts no style arranges ([body
   shapes](../plan/responses.md#body-shapes)). **refine.** The method returns the runtime's
-  `BinaryResponse`, holding the response's bytes and the media type it arrived as. Nothing decodes or
-  buffers the body, so a large download streams.
+  `BinaryResponse`, holding the response's bytes and the media type it arrived as. Nothing decodes
+  or buffers the body, so a large download streams.
+- **A compressed response.** For a body it decodes, the runtime asks for `gzip` where the operation
+  declares no `Accept-Encoding`, undoes a `gzip` whether it asked or not, and holds the decoded
+  bytes to the bounds a body has. The response's headers stay as they arrived, `Content-Encoding`
+  and `Content-Length` among them. A file's request, and a stream's of bytes, asks for `identity`,
+  and its bytes are handed on as they arrive, but in TypeScript, whose `fetch` undoes a coding
+  whatever was asked.
 - **No body** (`DELETE /pet/{id}` → `204`, or any `HEAD`). **plan.** `Shape` `void`, or for a `HEAD`
   its binding's `NoBody` ([bindings](../plan/bindings.md)). **refine.** The method returns no value.
 - **A lone default** (`POST /purge`, whose only response is `default`). **plan.** The IR lowers it
@@ -98,9 +104,9 @@ each spelled as the target spells it ([Go](../targets/go/returns.md),
   A body that then does not decode, an empty one under a `value` among them, is the `OtherResponse`
   above with `BodyErr` set, never an `APIError`: the server answered and may have acted, so nothing
   retries it, and the caller still has the status and the bytes read. A body cut short, its
-  connection closed or a bound of the runtime's passed within it, is no such body: the call is a
-  request that got no response, a transport's failure or a timeout, and is sent again where one is.
-  Cut short under a failure's status it is that failure, its `BodyErr` set.
+  connection closed or `Timeout.Request` passed within it, is no such body: the call is a request
+  that got no response, a transport's failure or a timeout, and is sent again where one is. Cut
+  short under a failure's status it is that failure, its `BodyErr` set.
 - **No success response** (`POST /purge` declaring only `4XX`). **plan.** `Shape` `void`: the method
   returns only an error, a 2xx returning none since it reads as `Return` does, and any other status
   no declared response or error case matches is the error taxonomy's to classify

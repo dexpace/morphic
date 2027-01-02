@@ -256,7 +256,7 @@ func checkGoBlock(block goBlock) error {
 		}
 		for _, group := range file.Comments {
 			for _, comment := range group.List {
-				if strings.Contains(strings.TrimPrefix(comment.Text, "//"), " // ") {
+				if strings.Contains(comment.Text, " // ") {
 					return fmt.Errorf("a Go block holds a comment in a comment, as one rewrapped as prose does: %s", comment.Text)
 				}
 			}
@@ -543,13 +543,13 @@ func TestGoBlocks_FencedBlocks(t *testing.T) {
 	t.Parallel()
 	text := "Lead.\n\n```go\ntype A struct{}\n```\n\n```kotlin\nclass B\n```\n\n```\nplain\n```\n\n" +
 		"- item:\n  ```go\n  var c int\n  ```\n\n~~~ GoLang title=x\nvar d int\n```\n~~~\n\n" +
-		"```go\nvar e int\n````\n\n```go.mod\nmodule f\n```\n" +
+		"```go{1}\nvar e int\n````\n\n```go.mod\nmodule f\n```\n" +
 		"\n```go\nvar g int\n```kotlin\nclass H\n```\n"
 	assert.Equal(t, []goBlock{
 		{3, "```go", "type A struct{}\n"},
 		{16, "```go", "  var c int\n"},
 		{20, "~~~ GoLang title=x", "var d int\n```\n"},
-		{25, "```go", "var e int\n"},
+		{25, "```go{1}", "var e int\n"},
 		{33, "```go", "var g int\n```kotlin\nclass H\n"},
 	}, goBlocks(text))
 }

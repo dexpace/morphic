@@ -27,9 +27,10 @@ written the tree the rule exists to prevent.
   string would interpolate, a `*/` in a description would end a KDoc comment, and a `/*`, as a
   description of paths may hold, would open one inside it that nothing closes, since Kotlin's
   comments nest. Kotlin writes the two `&#42;/` and `/&#42;`, which a KDoc renders as the document
-  has them, and TypeScript the first as `*\/` and an `@` as `\@`, since JSDoc opens a tag at one
-  within a line: from 5.4.5 on, 10 of the golden spec's 28,457 descriptions and summaries lost what
-  followed one, `(e.g., @cf/google/…` among them (spec @490dda2e).
+  has them, and TypeScript the first as `*\/` and an `@` after white space as `\@`, since JSDoc
+  opens a tag at one there, within a line too, and at no other, a code span's `user@example.com`
+  among them: from 5.4.5 on, 10 of the golden spec's descriptions and summaries, some 28,000
+  distinct texts, lost what followed one, `(e.g., @cf/google/…` among them (spec @490dda2e).
 - **Hermetic functions.** A template function reads its arguments and nothing else: no environment,
   clock, network or filesystem. The function map is a literal list, and the lint refuses `call`,
   which would run any function a value held.

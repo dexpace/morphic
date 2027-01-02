@@ -67,6 +67,9 @@ compiled, decoded and compared. A builder's property whose name begins with `is`
 of `a` to `z` carries `@set:JvmName("setIsOn")`: Kotlin names the setter of `isOn` `setOn`, as it
 does that of `on`, and a builder holding both of one type failed ("platform declaration clash").
 
+**A request type** with a whole body, and a receiver's response type: `body`, to which an input's or
+a header's property of that name yields.
+
 **A function's parameters**: what the template writing the function binds beside them, `build` in a
 model's factory, and `request` and `onHeaders` in an operation's method, which a parameter yields
 to. The methods' bodies reach the class's own members through its labelled receiver

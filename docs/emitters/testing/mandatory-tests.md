@@ -1100,30 +1100,31 @@ them.
     is dropped with nothing said; an upload stating its length arrives with that `Content-Length`,
     and one whose source holds more, pausing at that length or not, or fewer, or any where 0 is
     stated, fails. A file part arrives with the file name and the media type its caller gave it, and
-    with the member's name and the type its encoding lists where it gave none. An optional query
-    input holding null or an empty list is sent as an absent one, a null member of a list is left
-    out, and a path parameter or a `host` label holding null or an empty string, a path parameter
-    holding `..`, or `/` alone under `AllowReserved`, an `event_t` of `1.5` in
-    `{event_t}.{event_n}`, a required query list holding no member, a header holding a CR LF, a
-    `\u0001`, an `é` or a trailing space, a header list holding an empty string, a header `Prefix`
-    map holding keys `A` and `a`, a header parameter named `X Foo`, a cookie parameter named `a[b]`,
-    a `form`-exploded cookie object's member and a cookie map's key named `a[b]`, a header `Prefix`
-    map's key `a b`, a `cookie`-style cookie holding `a; b=c`, `a"b`, `a\b`, `a b` or `é`, or a list
-    holding `a,b`, a multipart part named `a"b`, `a\b` or `a\u0001b`, or by a catch-all's key `a"b`,
-    a `text/plain` request whose media type names `charset=iso-8859-1`, a NaN, a year past 9999, an
-    offset with seconds and a `decimal` `1E+999999999` each fail before anything is sent, as a NaN,
-    a year past 9999 and an offset with seconds in a body do. The mock server reads each such
-    request back to the values sent, a header `Prefix` map's keys in lower case, as an SDK reads an
-    inbound request's parameters, and either reads a query's `a+b` as `a b`, a scalar's
-    `page=1&page=2` as a text that does not parse, a `page=` as no `page` where `AllowEmptyValue` is
-    set, and an `any` path parameter's `abc` as the JSON string `"abc"`. A response header of each
-    primitive reads `+00:00`, a fraction of each length, one finer than its type's precision cut to
-    it, an upper-case `uuid`, a list sent on two lines and one holding an empty element without it,
-    a `Set-Cookie` list of two lines whose values hold commas as two elements, a header whose
-    `Prefix` is set holding a field another header reads too, keyed in lower case, a `string` header
-    sent as `no-cache, no-store` keeps its space, a `text/plain` body reads `42` after a byte-order
-    mark and does not decode under `charset=iso-8859-1`, and a leap second leaves its field unset
-    with `RawHeader` holding the text (T-26) ([the type
+    with the member's name and the type its encoding lists where it gave none, one holding a `"`, a
+    `\` or a line break failing the call, and a part that is no file carries its declared type and
+    no file name. An optional query input holding null or an empty list is sent as an absent one, a
+    null member of a list is left out, and a path parameter or a `host` label holding null or an
+    empty string, a path parameter holding `..`, or `/` alone under `AllowReserved`, an `event_t` of
+    `1.5` in `{event_t}.{event_n}`, a required query list holding no member, a header holding a CR
+    LF, a `\u0001`, an `é` or a trailing space, a header list holding an empty string, a header
+    `Prefix` map holding keys `A` and `a`, a header parameter named `X Foo`, a cookie parameter
+    named `a[b]`, a `form`-exploded cookie object's member and a cookie map's key named `a[b]`, a
+    header `Prefix` map's key `a b`, a `cookie`-style cookie holding `a; b=c`, `a"b`, `a\b`, `a b`
+    or `é`, or a list holding `a,b`, a multipart part named `a"b`, `a\b` or `a\u0001b`, or by a
+    catch-all's key `a"b`, a `text/plain` request whose media type names `charset=iso-8859-1`, a
+    NaN, a year past 9999, an offset with seconds and a `decimal` `1E+999999999` each fail before
+    anything is sent, as a NaN, a year past 9999 and an offset with seconds in a body do. The mock
+    server reads each such request back to the values sent, a header `Prefix` map's keys in lower
+    case, as an SDK reads an inbound request's parameters, and either reads a query's `a+b` as `a
+    b`, a scalar's `page=1&page=2` as a text that does not parse, a `page=` as no `page` where
+    `AllowEmptyValue` is set, and an `any` path parameter's `abc` as the JSON string `"abc"`. A
+    response header of each primitive reads `+00:00`, a fraction of each length, one finer than its
+    type's precision cut to it, an upper-case `uuid`, a list sent on two lines and one holding an
+    empty element without it, a `Set-Cookie` list of two lines whose values hold commas as two
+    elements, a header whose `Prefix` is set holding a field another header reads too, keyed in
+    lower case, a `string` header sent as `no-cache, no-store` keeps its space, a `text/plain` body
+    reads `42` after a byte-order mark and does not decode under `charset=iso-8859-1`, and a leap
+    second leaves its field unset with `RawHeader` holding the text (T-26) ([the type
     table](../contract/type-table.md#what-a-built-in-row-writes)).
 48. **T-48 · A value no style arranges** — on every target, under T-12's interception, a query
     parameter whose list holds objects, one whose list holds lists, one whose list holds a union of
@@ -1612,16 +1613,16 @@ them.
     throws, leaves the call in the context it was handed and its result as it was, and the events of
     two overlapping calls are told apart by `Call`, one made through a sub-client and one through a
     client `WithOptions` derives among them, which a count each derived client keeps fails; an
-    `Authenticator` is handed the method, the query, the headers the builder wrote, an idempotency
-    key found by its own name among them, and the body's bytes, and signs them; a
-    `UserAgent.AgentEnvVars` variable holding the value adds `agent/<name>` and sends the value in
-    no request; a `RequestID` longer than 128 bytes or holding a line break is empty; a parameter in
-    the slot of a scheme its operation's options name is no input of the request type, and the slot
-    goes out once; one in the slot of a scheme they do not name, and a header parameter named
-    `Authorization` under no scheme, print as `[REDACTED]` in their request type; a value of a type
-    a scheme names as its `Credentials` prints as the marker; and the test fails when the event is
-    built after the auth step, which it is run once to show
-    ([auth](../operations/auth.md#where-a-credential-can-be-read), [what an event
+    `Authenticator` writing a query parameter the request already holds sends it once, and is handed
+    the method, the query, the headers the builder wrote, an idempotency key found by its own name
+    among them, and the body's bytes, and signs them; a `UserAgent.AgentEnvVars` variable holding
+    the value adds `agent/<name>` and sends the value in no request; a `RequestID` longer than 128
+    bytes or holding a line break is empty; a parameter in the slot of a scheme its operation's
+    options name is no input of the request type, and the slot goes out once; one in the slot of a
+    scheme they do not name, and a header parameter named `Authorization` under no scheme, print as
+    `[REDACTED]` in their request type; a value of a type a scheme names as its `Credentials` prints
+    as the marker; and the test fails when the event is built after the auth step, which it is run
+    once to show ([auth](../operations/auth.md#where-a-credential-can-be-read), [what an event
     holds](../contract/runtime-policy.md#what-an-event-holds),
     [redaction](../refine/redaction.md#a-redacted-value),
     [libraries](../refine/redaction.md#nothing-a-library-wrote-is-shown)).

@@ -752,7 +752,7 @@ twelve and thirteen `Underscore`s, would hash nothing and meet, and a long type'
 type's words alone. T-53 holds it.
 
 A name a target writes as a path segment apart from any identifier, as Go names a package's
-directory and a declaration's file, TypeScript an entry and a declaration's file, and Kotlin a unit
+directory and a declaration's file, TypeScript an entry and a group's file, and Kotlin a unit
 ([Go](../targets/go/naming.md#file-names),
 [TypeScript](../targets/typescript/naming.md#files-and-entries),
 [Kotlin](../targets/kotlin/naming.md#reserved-names)), is `ident.RenderPathSegment`'s, one rendering

@@ -115,7 +115,10 @@ is **the JDK's `java.net.http.HttpClient`**:
 ```kotlin
 fun interface Transport { suspend fun send(request: TransportRequest): TransportResponse }
 fun interface Authenticator { suspend fun authenticate(request: TransportRequest) }
-interface BodySource : AutoCloseable { suspend fun read(): ByteArray? }  // null at the body's end
+interface BodySource : AutoCloseable {
+    suspend fun read(): ByteArray?               // null at the body's end
+    val length: Long? get() = null               // null where it is not known
+}
 
 class TransportRequest(val method: String, …)    // url(), setUrl(u), header(name),
                                                  // setHeader(name, value), headers(),
@@ -208,6 +211,9 @@ and 17:
   on every version. Java 11 hands over a header's byte past ASCII as U+FF00 and the byte, `é` sent
   as UTF-8 reading as U+FFC3 U+FFA9, where 17 and 21 give U+00C3 U+00A9, so the runtime keeps each
   character's low byte.
+- **It neither asks for a coding nor undoes one**, so the runtime does both, over `GZIPInputStream`
+  ([a compressed response](../../operations/returns.md)): a body sent gzipped
+  otherwise reached the decoder as it was.
 - **It takes a header value it cannot write**: `é` in a credential was sent as `?`. So the runtime
   refuses a credential no header takes, naming the scheme alone, and an empty `User-Agent` is sent
   as an empty field, so `UserAgent.Template` set to `""` is [a setting that cannot

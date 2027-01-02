@@ -21,9 +21,9 @@ the serialization plugin 2,000 took 42 s and half the bytes of class files.
 
 **The default limit is 5,000 declarations**, the largest measured, which a 3 GB heap holds.
 `gradle.properties` gives the compiler that heap, since Gradle's default is 512 MB (8.14.9). An SDK
-past the limit is told to turn `SplitByGroup` on. The golden spec declares about 27,000 models,
-unions and enums (spec @490dda2e), so it needs the split. How large its largest unit is then is not
-measured.
+past the limit is told to turn `SplitByGroup` on. An SDK of the golden spec declares about 27,000
+models, unions and enums (spec @490dda2e), so it needs the split, and what a first generation over
+the limit does is open (#2647). How large its largest unit is then is not measured.
 
 ## A class and a method
 

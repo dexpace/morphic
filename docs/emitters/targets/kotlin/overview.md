@@ -286,17 +286,19 @@ kotlin {
 Measured with the plugin 2.4.0 and Gradle 9.8.2, the runtime's dump listed a marked class and a
 marked function without the filter and neither with it, and still held `ApiException`.
 
-Kotlin's severity differs from Go's in four places. A caller of a JVM library may be compiled
+Kotlin's severity differs from Go's where its callers do. A caller of a JVM library may be compiled
 against the last generation, so the structural channel ([surface
 verification](../../surface-verification.md#what-a-change-record-carries)) asks whether that binary
 still links as well as whether its source compiles: a parameter added with a default leaves Kotlin
 callers compiling and breaks the binary. A sum a `when` must exhaust gains a member as a break: a
 union's sealed interface, whichever way the union travels, and a closed enum's `enum class`, while
 no `when` exhausts an open enum's class ([types](types.md#enums)). A parameter renamed breaks a
-caller that names the argument. And a member added to an `Implements` interface breaks a caller's
-own implementation of it, as a test's fake is. The dump says of no change whether it breaks, so
-Kotlin has no outside oracle as Go has `apidiff`: each verdict is its severity's, held by the
-fixtures of T-75. A `@Deprecated` mark is an annotation the class files hold beside `@AlphaApi`
-(kotlinc 2.4.0), so the helper reads it there, and one added is additive, as on Go. A shape's
-`typealias` has no class of its own, and its mark is on a synthetic method of its file's class,
-`UserCreate$annotations`.
+caller that names the argument. A member added to an `Implements` interface breaks a caller's own
+implementation of it, as a test's fake is. An operation turned `alpha` breaks a caller that has not
+opted in, and a model whose codec moves from the plugin's to a generated one breaks a compiled
+caller's `@Serializable` class ([above](#what-a-caller-reaches-of-the-runtime)). The dump says of no
+change whether it breaks, so Kotlin has no outside oracle as Go has `apidiff`: each verdict is its
+severity's, held by the fixtures of T-75. A `@Deprecated` mark is an annotation the class files hold
+beside `@AlphaApi` (kotlinc 2.4.0), so the helper reads it there, and one added is additive, as on
+Go. A shape's `typealias` has no class of its own, and its mark is on a synthetic method of its
+file's class, `UserCreate$annotations`.
