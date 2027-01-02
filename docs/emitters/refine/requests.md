@@ -1,11 +1,12 @@
 # Interface extraction & request shaping
 
-`ExtractInterfaces` derives per-language interfaces from `Implements`, plus client interfaces for
-testability from the `OperationGroup` structure; a union's and a polymorphic base's interface is
-`LowerUnions`' ([unions](unions.md)). `BuildRequests` turns the plan's `BindingView` into
-request builders, which write each input in a path, a host label, a query, a header, a cookie, a
-form field or a `text/plain` body as its value's text ([values as text](text.md)), and passes an
-operation's inputs positionally or inside an options object — RequestBuilder-style constructs are
+`ExtractInterfaces` derives per-language interfaces from `Implements`, plus, where a target's caller
+has no other way to replace a client in a test, client interfaces from the `OperationGroup`
+structure ([Go](../targets/go/lowering.md)); a union's and a polymorphic base's interface is
+`LowerUnions`' ([unions](unions.md)). `BuildRequests` turns the plan's `BindingView` into request
+builders, which write each input in a path, a host label, a query, a header, a cookie, a form field
+or a `text/plain` body as its value's text ([values as text](text.md)), and passes an operation's
+inputs positionally or inside an options object — RequestBuilder-style constructs are
 generator-side, out of the IR (prior-art §2). `OperationGroup` nesting becomes sub-clients / fluent
 navigation.
 

@@ -41,7 +41,7 @@ A method's body is one call into the runtime, written from its `SendRequest` rec
 AST](overview.md#the-target-ast)):
 
 ```kotlin
-core.call(
+this@AccountsClient.core.call(
     Call("Accounts.accountsUpdateAccount", "PUT", "/accounts/${ClientCore.segment(accountId)}")
         .json(IamComponentsSchemasAccountCreateUpdate.serializer(), request.body),
     IamResponseSingleAccount.serializer(), clientFailure,
@@ -114,14 +114,17 @@ interface BodySource : AutoCloseable { suspend fun read(): ByteArray? }  // null
 
 class TransportRequest(val method: String, …)    // url(), setUrl(u), header(name),
                                                  // setHeader(name, value), headers(),
-                                                 // body(): BodySource, read once per attempt
+                                                 // body(): ByteArray?, null for a stream its
+                                                 // caller writes, source(): BodySource
 class TransportResponse(val statusCode: Int, …)  // headers(), body(): BodySource
 ```
 
 It adds no dependency, speaks HTTP/2 over TLS, and needs no closing. The runtime reads a body
 through the client's publisher, asking for the next bytes only when `read` is called, so neither a
-slow server nor a slow caller holds a thread. Seven things of it the template settles, each seen on
-Java 21:
+slow server nor a slow caller holds a thread. `TransportRequest.body()` gives the bytes the runtime
+holds, which a signer reads and a redirect sends again, and `source()` what a `Transport` sends: a
+new one at each call, but for a stream its caller writes, which is given once. Nine things of the
+client the template settles, each seen on Java 21:
 
 - **Redirects are the runtime's** ([runtime
   policy](../../contract/runtime-policy.md#the-canonical-vocabulary)), so the client is built with
@@ -138,14 +141,24 @@ Java 21:
   does, and which closes a response that arrives after the cancelling.
 - **Five headers are the client's own**, `Connection`, `Content-Length`, `Expect`, `Host` and
   `Upgrade` ("restricted header name"). A `Content-Length` parameter is the length the body's
-  publisher states, so one that disagrees with a body the runtime holds is refused unsent. The
-  golden spec declares one, on the upload of an object (spec @490dda2e). An operation declaring
-  another of the five is reported as `emitters/kotlin-jvm/unsupported-header`, and its method takes
-  no such input.
+  publisher states, so one that disagrees with a body the runtime holds is refused unsent, and a
+  stream stating 0 is sent as no body, since a publisher takes no length of 0. The golden spec
+  declares one, on the upload of an object (spec @490dda2e). An operation declaring another of the
+  five is reported as `emitters/kotlin-jvm/unsupported-header`, and its method takes no such input.
 - **A host `java.net.URI` does not read as one is refused**, such as `api_v1.example.com`, whose `_`
   it takes for a registry's name ("unsupported URI"). So on this target a base URL or a redirect
   naming such a host is a `TransportException`, and a caller who has one gives the client a
   `Transport`.
+- **A reference with no path keeps the request's.** `java.net.URI` resolves `?cursor=2`, and an
+  empty reference, against `/v1/things` as `/v1/`, as RFC 2396 had it, where RFC 3986 and every
+  other target keep `/v1/things` (Java 11 and 21). So the runtime puts the path in first, and the
+  query too where the reference is empty, and percent-encodes each character `java.net.URI` refuses,
+  a `|` in a cursor among them.
+- **It sends a `GET` or a `HEAD` again by itself**, once, where the connection closes with no byte
+  of a response: a server that did so received each of them twice and a `PUT`, `POST` or `DELETE`
+  once (Java 11, 17 and 21). No setting of a client turns it off, so there `MaxAttempts` and an
+  `attempt` event count what the runtime asked for, which the package's documentation says, and a
+  caller who needs the exact count gives the client a `Transport`.
 - **Its failures quote what they were given**, a URL or a header's value, so none reaches a caller
   ([a transport's failure](errors.md#a-transports-failure)).
 
@@ -173,13 +186,14 @@ saw the connection close 3 ms after the runtime closed it (Java 21). T-37 holds 
 
 ## The client
 
-The client's settings ([the client](../../operations/client.md)) are functions of its builder:
-`Client { apiToken(token); maxPages(100) }`. They are functions and no properties, as a model's are,
-since a property would hand back a credential it was set to. A [client
-setting](../../operations/client.md#client-settings) is one more, `accountId("…")`, and the request
-type's property for it is nullable, null taking the client's. `transport(t)` replaces what sends a
-request, a scheme's option that takes the caller's code takes an `Authenticator`
-([auth](../../operations/auth.md#where-a-credential-can-be-read)), and
+The client's settings ([the client](../../operations/client.md)) are functions of its builder,
+`baseUrl`, `server`, one per server variable, `transport`, `hook`, one per auth scheme and one per
+[client setting](../../operations/client.md#client-settings) among them: `Client { apiToken(token);
+maxPages(100) }`. They are functions and no properties, as a model's are, since a property would
+hand back a credential it was set to. A [client setting](../../operations/client.md#client-settings)
+is one more, `accountId("…")`, and the request type's property for it is nullable, null taking the
+client's. `transport(t)` replaces what sends a request, a scheme's option that takes the caller's
+code takes an `Authenticator` ([auth](../../operations/auth.md#where-a-credential-can-be-read)), and
 `hook { context, event -> context }` takes the hook its events go to ([what an event
 holds](../../contract/runtime-policy.md#what-an-event-holds)).
 

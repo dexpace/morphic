@@ -48,25 +48,32 @@ What each [scope](../../refine/reserved-names.md) reserves in Kotlin.
   escape and a numeric suffix leave the form, while reserving only the classes the files have would
   grow with the spec, and adding a `Timestamp` would then move a shipped `TimestampKt`.
 
-**A client** and each sub-client: `withOptions`, and `equals`, `hashCode` and `toString`, which a
-method of that name cannot declare ("hides member of supertype 'Any' and needs an 'override'
-modifier").
+**A client** and each sub-client, a nested group's named by both groups' words,
+`AccountsMembersClient`, and a property of its parent's: `core`, which its template binds,
+`withOptions`, and `equals`, `hashCode` and `toString`, which a method of that name cannot declare
+("hides member of supertype 'Any' and needs an 'override' modifier").
 
 **A union's variants**: beside `Unknown`, each class kotlinc or the serialization plugin nests in a
 sealed interface, `Companion`, `DefaultImpls` and `WhenMappings`, since a variant is a class nested
 there. A variant of each name failed the build ("conflicting declarations", "duplicate JVM class
 name 'p/Pet$DefaultImpls'"), and built once escaped.
 
-**A model**: `jsonDepth` and `jsonValues`, the depth and the count a value records
-([nesting](models.md#nesting)). A property meets no function, so one named `equals`, `hashCode`,
-`copy`, `validate` or `class` keeps its name: a model holding each compiled, decoded and compared. A
-builder's property whose name begins with `is` and then no letter of `a` to `z` carries
+**A model** and an inclusive union's class: `jsonDepth` and `jsonValues`, the depth and the count a
+value records ([nesting](models.md#nesting)). A property meets no function, so one named `equals`,
+`hashCode`, `copy`, `validate` or `class` keeps its name: a model holding each compiled, decoded and
+compared. A builder's property whose name begins with `is` and then no letter of `a` to `z` carries
 `@set:JvmName("setIsOn")`: Kotlin names the setter of `isOn` `setOn`, as it does that of `on`, and a
 builder holding both of one type failed ("platform declaration clash").
 
 **A function's parameters**: what the template writing the function binds beside them, `build` in a
 model's factory, and `request` and `onHeaders` in an operation's method, which a parameter yields
-to.
+to. The methods' bodies reach the class's own members through its labelled receiver
+([imports](#imports)), so a parameter named `core` hides nothing.
+
+**A client's builder**: each setting's function the runtime gives it, `baseUrl`, `server`,
+`transport`, `hook`, `build`, `withOptions` and each policy member's ([the
+client](operations.md#the-client)), which a scheme's, a server variable's and a client setting's
+yield to, and two of those of one name take a collision's suffix.
 
 ### Names that meet as a path
 

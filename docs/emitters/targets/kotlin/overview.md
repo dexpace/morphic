@@ -125,16 +125,16 @@ since they name the modules, the language version and the libraries the output n
 `gradle.properties`, which holds the version, the compiler's heap and what else an owner sets, is
 written once. No Gradle wrapper is written, since it is a binary the owner's own Gradle makes.
 Sources sit under `src/main/kotlin`. Two toolchains, `gradle` from 9 and a `java` it runs on, from
-17, and two checks: `gradle resolveBuild`, marked `Setup`, and `gradle build -x checkKotlinAbi`,
+17, and three checks: `gradle resolveBuild`, marked `Setup`, and `gradle build -x checkKotlinAbi`,
 which compiles each module in explicit API mode. The task left out compares a module with the ABI
 dump its owner keeps, so it fails the first generation, which has none, and each one that changes
 the API, both of them correct output (Gradle 9.8.2). Comparing two surfaces is [surface
-verification](#merging-and-surface-extraction)'s. The first is a task the build files declare,
-resolving in every module each class path the build uses, the tests', the compiler's and its
-plugins' among them. With the compiler unreachable it failed and named what it could not fetch. A
-task resolving the compile and runtime class paths alone passed there, `gradle build` failing after
-it, and `gradle dependencies` exited 0 beside a library it marked `FAILED` (Gradle 8.14.9, the
-Kotlin plugin 2.2.21).
+verification](#merging-and-surface-extraction)'s. The third, in the gate alone, is the formatter
+([formatting](#formatting)). The first is a task the build files declare, resolving in every module
+each class path the build uses, the tests', the compiler's and its plugins' among them. With the
+compiler unreachable it failed and named what it could not fetch. A task resolving the compile and
+runtime class paths alone passed there, `gradle build` failing after it, and `gradle dependencies`
+exited 0 beside a library it marked `FAILED` (Gradle 8.14.9, the Kotlin plugin 2.2.21).
 
 A sub-client's constructor is `internal`, and the function that builds one is a marked one of its
 own module, which the root's client calls, so a split changes neither.
@@ -244,10 +244,17 @@ pruned whole, by its digest ([write /
 integrate](../../write-integrate.md#a-file-is-reconciled-by-its-digest)), and no hand-written file
 is touched.
 
-The extractor ([surface verification](../../surface-verification.md)) reads the ABI dump the Kotlin
-Gradle plugin's ABI validation writes for each module, the JVM's class-file signatures, when its
-`internalDumpKotlinAbi` task runs. Each module's build file excludes the marker, so a helper's
-change fails no `checkKotlinAbi`:
+The extractor ([surface verification](../../surface-verification.md)) reads two things of each
+module. The ABI dump the Kotlin Gradle plugin's ABI validation writes, when its
+`internalDumpKotlinAbi` task runs, holds the JVM's class-file signatures, and says which
+declarations are public and which binary links. The Kotlin metadata those class files carry, which
+the same JVM helper reads, holds what a signature erases. Between two versions of a module that
+changed a `suspend` function's return from `Zone` to `Plan`, one to `Zone?`, a member from `String`
+to `String?`, a `List<String>` to a `List<Long>` and a parameter's name, the two dumps were
+identical, and neither named an alias (plugin 2.4.0, Gradle 9.8.2). Each module's build file
+excludes the marker, so a helper's change fails no `checkKotlinAbi`. The filter hides a marked
+declaration and not the classes nested in it, so each of those, a companion among them, carries the
+marker too:
 
 ```kotlin
 @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)

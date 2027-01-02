@@ -3,7 +3,8 @@
 Kotlin Multiplatform (`"kotlin-multiplatform"`) is built after Kotlin/JVM, in the same package: one
 AST, one printer and one refine pipeline ([the milestone
 plan](../../milestones.md#kotlin-multiplatform)). Everything Kotlin/JVM's documents state holds here
-too, but for what this document and [Swift](swift.md) add or change.
+too, but for what this document and [Swift](swift.md) add or change. Its sources sit under
+`src/commonMain/kotlin`, and a platform's under that platform's source set.
 
 Its common code has no `java.time`, no `BigDecimal`, no reflection and no `java.io`, its iOS callers
 reach it through a framework's Objective-C header, and Kotlin/Native cannot catch a stack overflow.

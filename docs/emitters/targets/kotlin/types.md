@@ -52,7 +52,9 @@ of `any` hold. kotlinx writes a number of one it parsed through a `Long` or a `D
 `1234567890.123456789` came back as `1.2345678901234567E9`, `12345678901234567890123` as
 `1.2345678901234568E22`, and `1e400` threw (kotlinx-serialization-json 1.9.0). So each such position
 names a serializer of the runtime's, which writes a number as the text it holds
-(`JsonUnquotedLiteral`), and wrote all three as they came. T-22 holds it.
+(`JsonUnquotedLiteral`), and wrote all three as they came. It refuses a literal that is no JSON
+number, as a `JsonPrimitive(Double.NaN)` a caller builds is, which kotlinx would refuse and the
+unquoted form would send. T-22 holds it.
 
 ## Numbers as text
 
