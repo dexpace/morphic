@@ -506,7 +506,7 @@ func TestFails_RefusesASeverityNoThresholdRanks(t *testing.T) {
 	diagnostic := placedAt(ir.SeverityError, "/a")
 	_, err := engine.Verdict("", &ir.Document{}, []triage.Finding{{Diagnostic: diagnostic, Severity: "fatal"}})
 	require.ErrorIs(t, err, engine.ErrUnknownSeverity)
-	assert.Contains(t, err.Error(), `diagnostic "x/finding" has severity "fatal"`)
+	assert.Contains(t, err.Error(), `diagnostic "x/finding" has effective severity "fatal"`)
 
 	failed, err := engine.Verdict("", &ir.Document{}, []triage.Finding{{Diagnostic: diagnostic, Severity: ir.SeverityError}})
 	require.NoError(t, err)

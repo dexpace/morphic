@@ -81,29 +81,29 @@ func (d Default) ReadDocument(ctx context.Context, req compilers.DocumentRequest
 	return compilers.DocumentRead{Data: data}, nil
 }
 
-// fetch reads the document at the http(s) URL u, failing on any status but a
+// fetch reads the document at the http(s) URL rawURL, failing on any status but a
 // success, through a client judging each address the read dials against
 // req.Reach (guardedClient), and states the space the answer came from.
-func (d Default) fetch(ctx context.Context, u string, req compilers.DocumentRequest) (compilers.DocumentRead, error) {
+func (d Default) fetch(ctx context.Context, rawURL string, req compilers.DocumentRequest) (compilers.DocumentRead, error) {
 	client, guard, err := guardedClient(d.client(), req.Reach, d.classifier(), cmp.Or(d.resolver, net.DefaultResolver))
 	if err != nil {
-		return compilers.DocumentRead{}, fmt.Errorf("%s: %w", u, err)
+		return compilers.DocumentRead{}, fmt.Errorf("%s: %w", rawURL, err)
 	}
-	get, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	get, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
-		return compilers.DocumentRead{}, fmt.Errorf("%s: %w", u, err)
+		return compilers.DocumentRead{}, fmt.Errorf("%s: %w", rawURL, err)
 	}
 	resp, err := client.Do(get)
 	if err != nil {
 		return compilers.DocumentRead{}, guard.failed(err) // a *url.Error, naming the request and its URL
 	}
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return compilers.DocumentRead{}, errors.Join(fmt.Errorf("GET %s: %s", u, resp.Status), resp.Body.Close())
+		return compilers.DocumentRead{}, errors.Join(fmt.Errorf("GET %s: %s", rawURL, resp.Status), resp.Body.Close())
 	}
 	// The response's length is the server's word, so it sizes nothing: a
 	// hostile one could ask for any allocation. A compressed body is counted
 	// as it expands, since net/http hands it over decompressed.
-	data, err := readLimited(ctx, u, resp.Body, req.Limit, 0)
+	data, err := readLimited(ctx, rawURL, resp.Body, req.Limit, 0)
 	if err = errors.Join(err, resp.Body.Close()); err != nil {
 		return compilers.DocumentRead{}, err
 	}

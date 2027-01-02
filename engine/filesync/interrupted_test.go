@@ -160,8 +160,8 @@ func (r *sweepRuns) run(t *testing.T, start *fakeMemoryVolume, index int, held m
 // can be cut: each file is a temporary file and a rename, the manifest or the
 // journal among them, each prune a removal, and so is the write journal's.
 func operationsMissing(ran sweepRun) []string {
-	const manifests = 2
-	least := 2*(len(ran.plan.Writes)+manifests) + len(ran.plan.Prunes) + 1
+	const records = 2 // the write journal and the manifest
+	least := 2*(len(ran.plan.Writes)+records) + len(ran.plan.Prunes) + 1
 	if ran.status != statusDone || ran.plan.NoOp || len(ran.points) >= least {
 		return nil
 	}
@@ -506,7 +506,8 @@ func treeDifference(one, other *fakeMemoryVolume) string {
 	return strings.Join(differ, " ")
 }
 
-// encodeModelManifests encodes the manifests the model's roots hold.
+// encodeModelManifests encodes the manifests and write journals the model's
+// roots hold.
 func encodeModelManifests(t *testing.T) encodings {
 	t.Helper()
 	encode := func(recorded manifest.Manifest) string {

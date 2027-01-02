@@ -9,7 +9,7 @@ import "github.com/dexpace/morphic/ir"
 type Encoding struct {
 	// Name is the encoding's name, "" for none.
 	Name string
-	// WireType is the primitive the value travels as, "" for its own.
+	// WireType is the primitive of the value's wire form, "" for its own.
 	WireType ir.PrimitiveKind
 }
 
@@ -20,8 +20,8 @@ type MatchKind uint8
 const (
 	// MatchExact is the key's own row.
 	MatchExact MatchKind = iota + 1
-	// MatchWireType is the default row of the primitive the value travels as,
-	// where that is not the key's primitive.
+	// MatchWireType is the default row of the value's wire type, where that is
+	// not the key's primitive.
 	MatchWireType
 	// MatchPrimitiveDefault is the key primitive's own default row.
 	MatchPrimitiveDefault
@@ -43,7 +43,7 @@ func Key(primitive ir.PrimitiveKind, encoding Encoding) PrimitiveKey {
 
 // Lookup returns a copy of the row a value of primitive under encoding is
 // typed by, and how it was found. It makes two probes: the row of Key's key,
-// then the default row of the primitive the value travels as, which is the
+// then the default row of the value's wire type, which is the
 // encoding's WireType where set, else string for a string-spelled key
 // primitive under a named encoding, else the key's primitive. It reports false
 // only where neither probe finds a row, with the zero Row and MatchKind. It
@@ -53,20 +53,20 @@ func Lookup(table Table, primitive ir.PrimitiveKind, encoding Encoding) (Row, Ma
 	if row, ok := table.Primitives[key.Primitive][key.Encoding]; ok {
 		return copyRow(row), MatchExact, true
 	}
-	travelsAs := travelsAsPrimitive(key.Primitive, encoding)
-	row, ok := table.Primitives[travelsAs][""]
+	wireType := wireTypeOf(key.Primitive, encoding)
+	row, ok := table.Primitives[wireType][""]
 	if !ok {
 		return Row{}, 0, false
 	}
-	if travelsAs != key.Primitive {
+	if wireType != key.Primitive {
 		return copyRow(row), MatchWireType, true
 	}
 	return copyRow(row), MatchPrimitiveDefault, true
 }
 
-// travelsAsPrimitive returns the primitive whose default row types a value of
+// wireTypeOf returns the primitive whose default row types a value of
 // the key primitive under encoding when the key has no row of its own.
-func travelsAsPrimitive(keyPrimitive ir.PrimitiveKind, encoding Encoding) ir.PrimitiveKind {
+func wireTypeOf(keyPrimitive ir.PrimitiveKind, encoding Encoding) ir.PrimitiveKind {
 	switch {
 	case encoding.WireType != "":
 		return encoding.WireType
@@ -77,9 +77,9 @@ func travelsAsPrimitive(keyPrimitive ir.PrimitiveKind, encoding Encoding) ir.Pri
 	}
 }
 
-// stringSpelled reports whether a value of kind travels as a JSON string in
-// its own spelling (docs/emitters/contract/type-table.md, "What a built-in row
-// writes"), so an encoding naming another spelling leaves it text.
+// stringSpelled reports whether the wire form of a value of kind is a JSON
+// string in its own spelling (docs/emitters/contract/type-table.md, "What a
+// built-in row writes"), so an encoding naming another spelling leaves it text.
 func stringSpelled(kind ir.PrimitiveKind) bool {
 	switch kind {
 	case ir.PrimitiveURL, ir.PrimitiveBytes, ir.PrimitiveUUID, ir.PrimitiveDate, ir.PrimitiveTime,

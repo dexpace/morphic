@@ -315,7 +315,7 @@ func each[T any](items []T, build func(T) modelFile) []modelFile {
 	return made
 }
 
-// encodings are the manifests the roots hold, encoded once.
+// encodings are the manifests and write journals the roots hold, encoded once.
 type encodings struct {
 	foreignPending, foreignManifest, ownPending, newer string
 	recording                                          func(recordedPath string) string

@@ -54,7 +54,7 @@ type UnmodeledEntry struct {
 	Key    string             `json:"key"`
 	Reason ir.UnmodeledReason `json:"reason"`
 	// OwnerPath is the path to the node whose Unmodeled map holds the entry,
-	// as ir.WalkDocument spells it, such as doc.Types[<id>]. A construct a
+	// as ir.WalkDocument spells it, such as document.Types[<id>]. A construct a
 	// compiler keeps on several nodes, as a path item's on each operation, is
 	// one UnmodeledEntry per node.
 	OwnerPath string `json:"ownerPath"`
