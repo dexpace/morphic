@@ -245,7 +245,7 @@ func withProjectTargets(ctx context.Context, request *generateRequest, options e
 	if request == nil {
 		return options, nil
 	}
-	cfg, report, err := engine.ReadProject(ctx, request.projectPath)
+	projectConfig, report, err := engine.ReadProject(ctx, request.projectPath)
 	if err != nil {
 		return engine.RunOptions{}, failure(err)
 	}
@@ -254,12 +254,12 @@ func withProjectTargets(ctx context.Context, request *generateRequest, options e
 		targets[index] = emitters.TargetKey(named)
 	}
 	if len(targets) == 0 {
-		targets = slices.Sorted(maps.Keys(cfg.Targets))
+		targets = slices.Sorted(maps.Keys(projectConfig.Targets))
 	}
 	if len(targets) == 0 {
 		return engine.RunOptions{}, &usageError{path: request.commandPath, err: fmt.Errorf(
 			"the project file %q configures no target, and no --target names one", request.projectPath)}
 	}
-	options.Targets, options.Project, options.ProjectDiagnostics = targets, &cfg, report
+	options.Targets, options.Project, options.ProjectDiagnostics = targets, &projectConfig, report
 	return options, nil
 }

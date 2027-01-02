@@ -37,7 +37,7 @@ func unspelled(canonicals ...string) []ident.Word {
 	return words
 }
 
-func TestNameOf_AlignsEachSpellingWithItsWord(t *testing.T) {
+func TestFromIR_AlignsEachSpellingWithItsWord(t *testing.T) {
 	t.Parallel()
 	tables := tablesOf(t)
 	for _, tc := range []struct {
@@ -72,7 +72,7 @@ func TestNameOf_AlignsEachSpellingWithItsWord(t *testing.T) {
 	}
 }
 
-func TestNameOf_NamesANameWithNoWordsByItsCharacters(t *testing.T) {
+func TestFromIR_NamesANameWithNoWordsByItsCharacters(t *testing.T) {
 	t.Parallel()
 	tables := tablesOf(t)
 	for _, tc := range []struct {
@@ -100,7 +100,7 @@ func TestNameOf_NamesANameWithNoWordsByItsCharacters(t *testing.T) {
 	}
 }
 
-func TestNameOf_TakesTheLongestEntryAndNamesTheRest(t *testing.T) {
+func TestFromIR_TakesTheLongestEntryAndNamesTheRest(t *testing.T) {
 	t.Parallel()
 	tables, err := ident.NewTables(nil, ident.CharacterNames{
 		"<=": "less_than_or_equal", "<=>": "spaceship", "==": "equal",
@@ -122,7 +122,7 @@ func TestNameOf_TakesTheLongestEntryAndNamesTheRest(t *testing.T) {
 	}
 }
 
-func TestNameOf_Refuses(t *testing.T) {
+func TestFromIR_Refuses(t *testing.T) {
 	t.Parallel()
 	tables := tablesOf(t)
 	for _, tc := range []struct {

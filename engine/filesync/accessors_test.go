@@ -13,10 +13,10 @@ import (
 	"github.com/dexpace/morphic/engine/filesync"
 )
 
-// TestWritePlan_ReportsWritesPrunesAndEdited holds the accessors a command's
+// TestChangeset_ReportsWritesPrunesAndPreserved holds the accessors a command's
 // summary reads to the plan: the paths it writes, prunes and keeps as edited,
 // each in byte order, a leftover temporary file left out of the pruned.
-func TestWritePlan_ReportsWritesPrunesAndEdited(t *testing.T) {
+func TestChangeset_ReportsWritesPrunesAndPreserved(t *testing.T) {
 	t.Parallel()
 	one := marked("1")
 	for _, volume := range volumes {
@@ -47,10 +47,10 @@ func TestWritePlan_ReportsWritesPrunesAndEdited(t *testing.T) {
 	}
 }
 
-// TestWritePlan_CountsAPrunedFileAtACollidingPath holds Prunes to every file of
+// TestChangeset_CountsAPrunedFileAtACollidingPath holds Prunes to every file of
 // the SDK a run removes, one of the generation's at a colliding path nothing
 // tracks among them.
-func TestWritePlan_CountsAPrunedFileAtACollidingPath(t *testing.T) {
+func TestChangeset_CountsAPrunedFileAtACollidingPath(t *testing.T) {
 	t.Parallel()
 	one := marked("1")
 	memory := newFakeMemoryVolume(false)
@@ -61,10 +61,10 @@ func TestWritePlan_CountsAPrunedFileAtACollidingPath(t *testing.T) {
 	assert.Equal(t, []string{"Readme.md", "gone.go"}, planned.PrunePaths())
 }
 
-// TestWritePlan_SaysWhetherItsPlanDrewAnError holds Refused to a plan whose
+// TestChangeset_SaysWhetherAnErrorBlocksIt holds Refused to a plan whose
 // records or reconciliation drew an error, each of which changes nothing,
 // and apart from a plan that changes nothing because the root is up to date.
-func TestWritePlan_SaysWhetherItsPlanDrewAnError(t *testing.T) {
+func TestChangeset_SaysWhetherAnErrorBlocksIt(t *testing.T) {
 	t.Parallel()
 	one := marked("1")
 	for _, tc := range []struct {
@@ -72,7 +72,7 @@ func TestWritePlan_SaysWhetherItsPlanDrewAnError(t *testing.T) {
 		root func(t *testing.T, memory *fakeMemoryVolume)
 		want bool
 	}{
-		{name: "another target's pending manifest", want: true, root: func(_ *testing.T, memory *fakeMemoryVolume) {
+		{name: "another target's write journal", want: true, root: func(_ *testing.T, memory *fakeMemoryVolume) {
 			memory.put(manifest.PendingName, `{"schemaVersion":1,"target":"kotlin"}`)
 		}},
 		{name: "an owner's file at a generated path", want: true, root: func(_ *testing.T, memory *fakeMemoryVolume) {
@@ -92,7 +92,7 @@ func TestWritePlan_SaysWhetherItsPlanDrewAnError(t *testing.T) {
 	}
 }
 
-func TestWritePlan_TheZeroPlanReportsNothing(t *testing.T) {
+func TestChangeset_TheZeroChangesetReportsNothing(t *testing.T) {
 	t.Parallel()
 	var planned filesync.Changeset
 	assert.False(t, planned.Blocked())

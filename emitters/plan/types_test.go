@@ -555,7 +555,7 @@ func TestBuild_ANilEntryPlansAsTheZeroType(t *testing.T) {
 	assert.Empty(t, cmp.Diff(want, built.Types), "(-want +got)")
 }
 
-// TestBuild_ReadsSensitiveAlongTheBaseChain holds Build's TypePlan.Sensitive to
+// TestBuild_ReadsSensitiveAlongTheBaseChain holds Build's Type.Sensitive to
 // ir.SensitivityLookup across direct, chained, non-Base and cyclic shapes, and
 // confirms a member of a sensitive type is redacted without marking the model
 // holding it sensitive.

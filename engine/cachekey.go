@@ -16,7 +16,7 @@ import (
 // runKey derives the key of a run: everything the document depends on but the
 // documents it reads, which no key made before the compile can name, so an
 // entry lists them instead (entryHead.Reads). FailOn and Triage are absent: a
-// hit's findings are rated and its verdict judged afresh. The format is too: it
+// hit's findings are triaged and its verdict evaluated afresh. The format is too: it
 // follows from the bytes, and finding it is what a hit skips. The spec's
 // Location is present beside its Path because what its references name is
 // read against it.

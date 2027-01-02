@@ -129,7 +129,7 @@ func tableScenarios() []scenario {
 			held: generationHolding(nil), want: outcome{Kept: []string{"a.go"}, Findings: []string{fileEdited + "a.go"}, Nothing: true}},
 		{name: "a generated file its owner deleted is written again", root: rootTracking(map[string]string{"a.go": one}, nil),
 			held: generationHolding(map[string]string{"a.go": "1"}), want: outcome{Writes: []string{"a.go"}}},
-		{name: "a pending manifest beside an unchanged root is work",
+		{name: "a write journal beside an unchanged root is work",
 			root: func(t *testing.T, memory *fakeMemoryVolume) {
 				t.Helper()
 				rootTracking(map[string]string{"a.go": one}, map[string]string{"a.go": one})(t, memory)
@@ -139,7 +139,7 @@ func tableScenarios() []scenario {
 		{name: "a checkout's line endings are no edit",
 			root: rootTracking(map[string]string{"a.go": one}, map[string]string{"a.go": "\ufeff// " + emitters.GeneratedMarker + "\r\n1\r\n"}),
 			held: generationHolding(map[string]string{"a.go": "1"}), want: outcome{Nothing: true}},
-		{name: "a pending manifest's digests are the generation's",
+		{name: "a write journal's digests are the generation's",
 			root: func(t *testing.T, memory *fakeMemoryVolume) {
 				t.Helper()
 				memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {marked("0")}})).put("a.go", marked("0"))
@@ -503,7 +503,7 @@ func interruptedRename(edited string) func(*testing.T, *fakeMemoryVolume) {
 // manifest's temporary name, which the next run removes.
 func pendingTemporaryScenario() scenario {
 	one := marked("1")
-	return scenario{name: "a file at the pending manifest's temporary name is work",
+	return scenario{name: "a file at the write journal's temporary name is work",
 		root: rootTracking(map[string]string{"a.go": one}, map[string]string{"a.go": one, manifest.PendingTemporaryName: `{"sche`}),
 		held: generationHolding(map[string]string{"a.go": "1"}), want: outcome{}}
 }
@@ -523,7 +523,7 @@ func assertRecordsWhatStands(t *testing.T, held emitters.TargetOutput, described
 	assert.Equal(t, slices.Sorted(maps.Keys(standing)), slices.Sorted(maps.Keys(manifestFiles(t, described.Manifest))))
 }
 
-func TestPlan_ReconcilesEachPathByTheRules(t *testing.T) {
+func TestReconcile_ReconcilesEachPathByTheRules(t *testing.T) {
 	t.Parallel()
 	for _, tc := range append(append(tableScenarios(), collidingScenarios()...), pendingTemporaryScenario()) {
 		for _, kind := range volumes {
@@ -531,7 +531,7 @@ func TestPlan_ReconcilesEachPathByTheRules(t *testing.T) {
 				t.Parallel()
 				memory := newFakeMemoryVolume(kind.joins)
 				tc.root(t, memory)
-				described, findings := planOn(t, memory, tc.held)
+				described, findings := reconcileOn(t, memory, tc.held)
 				want := tc.want
 				if kind.joins && tc.joined != nil {
 					want = *tc.joined
@@ -548,12 +548,12 @@ func TestPlan_ReconcilesEachPathByTheRules(t *testing.T) {
 	}
 }
 
-// TestPlan_DecidesAlikeOnEveryRun plans one root again and again, on each
+// TestReconcile_DecidesAlikeOnEveryRun plans one root again and again, on each
 // kind of volume, and holds every plan and its findings to the first, so no
 // decision turns on the order Go ranges over a map in. Colliding tracked paths
 // of one file, on a volume joining names, decide which is pruned, and so do those
 // of one directory, for what an interrupted write left in it.
-func TestPlan_DecidesAlikeOnEveryRun(t *testing.T) {
+func TestReconcile_DecidesAlikeOnEveryRun(t *testing.T) {
 	t.Parallel()
 	one := marked("1")
 	held := generationHolding(map[string]string{"SetUp.kt": "2", "README.md": "1", "docs/x.go": "1", "b.go": "1"})
@@ -568,9 +568,9 @@ func TestPlan_DecidesAlikeOnEveryRun(t *testing.T) {
 		return memory
 	}
 	for _, kind := range volumes {
-		first, firstFindings := planOn(t, root(kind.joins), held)
+		first, firstFindings := reconcileOn(t, root(kind.joins), held)
 		for run := range 128 {
-			again, findings := planOn(t, root(kind.joins), held)
+			again, findings := reconcileOn(t, root(kind.joins), held)
 			if diff := cmp.Diff(first, again); diff != "" {
 				t.Fatalf("%s: run %d planned otherwise (-first +again):\n%s", kind.name, run, diff)
 			}
@@ -603,11 +603,11 @@ func (v spyReadVolume) Open(name string) (io.ReadCloser, error) {
 	return v.fakeMemoryVolume.Open(name)
 }
 
-// TestPlan_ReadsInOneOrderOnEveryRun holds what a plan reads of a root to one
-// order on every run, on each kind of volume, so of two faults the disk holds
-// every run reports the same one: many directories, and many tracked paths
-// that collide, asked of the volume, each a map's keys.
-func TestPlan_ReadsInOneOrderOnEveryRun(t *testing.T) {
+// TestReconcile_ReadsInOneOrderOnEveryRun holds what a plan reads of a root to
+// one order on every run, on each kind of volume, so of two faults the disk
+// holds every run reports the same one: many directories, and many tracked
+// paths that collide, asked of the volume, each a map's keys.
+func TestReconcile_ReadsInOneOrderOnEveryRun(t *testing.T) {
 	t.Parallel()
 	tracked, onDisk := map[string]string{}, map[string]string{"zZzZ.go": marked("1")}
 	for number := range 8 {
@@ -636,10 +636,10 @@ func TestPlan_ReadsInOneOrderOnEveryRun(t *testing.T) {
 	}
 }
 
-// TestPlan_QuotesALongRootByItsTail holds a message naming a root past the
+// TestReconcile_QuotesALongRootByItsTail holds a message naming a root past the
 // bound to the root's tail, which tells two roots of one project apart where
 // their heads agree: a finding's and an error's alike.
-func TestPlan_QuotesALongRootByItsTail(t *testing.T) {
+func TestReconcile_QuotesALongRootByItsTail(t *testing.T) {
 	t.Parallel()
 	long := "/" + strings.Repeat("é", 100) + "/sdk/typescript"
 	tail := `"…` + strings.Repeat("é", 48) + `/sdk/typescript"`

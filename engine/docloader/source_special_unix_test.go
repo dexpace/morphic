@@ -18,11 +18,11 @@ import (
 	"github.com/dexpace/morphic/engine/docloader"
 )
 
-// TestReadSource_RefusesARealFIFOAndDeviceWithoutBlocking runs the refusal on
-// the operating system's own special files: a FIFO no process writes to, whose
-// open would wait for one, and /dev/zero, which streams without end. Each is
-// refused at once; the bound makes a regression fail rather than hang.
-func TestReadSource_RefusesARealFIFOAndDeviceWithoutBlocking(t *testing.T) {
+// TestReadRegularFile_RefusesARealFIFOAndDeviceWithoutBlocking runs the refusal
+// on the operating system's own special files: a FIFO no process writes to,
+// whose open would wait for one, and /dev/zero, which streams without end. Each
+// is refused at once; the bound makes a regression fail rather than hang.
+func TestReadRegularFile_RefusesARealFIFOAndDeviceWithoutBlocking(t *testing.T) {
 	t.Parallel()
 	fifo := filepath.Join(docloader.ResolvedDir(t), "spec.yaml")
 	require.NoError(t, syscall.Mkfifo(fifo, 0o600))

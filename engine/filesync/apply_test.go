@@ -36,7 +36,7 @@ func applyOn(ctx context.Context, memory *fakeMemoryVolume, plan filesync.Change
 	return filesync.ApplyOn(ctx, memory.opener(), refuseToCreate, plan)
 }
 
-// busyRoot is a root whose next plan takes every step: a pending manifest's
+// busyRoot is a root whose next plan takes every step: a write journal's
 // temporary file left, a file to prune two deep, a dropped path holding an
 // empty directory, an empty directory at a path the generation writes, and a
 // write into a directory not made yet.
@@ -92,7 +92,7 @@ func TestApply_CarriesOutEveryStep(t *testing.T) {
 // order docs/emitters/write-integrate.md gives applying: each prune in byte
 // order with the directories it empties, each dropped path, the directory at a
 // write's path, the directories it needs and the write, each directory changed synced in byte order, and the
-// manifest, then the pending manifest's removal, each synced after it.
+// manifest, then the write journal's removal, each synced after it.
 func TestApply_MakesItsOperationsInOrder(t *testing.T) {
 	t.Parallel()
 	memory := busyRoot(t)
@@ -123,7 +123,7 @@ func TestApply_MakesItsOperationsInOrder(t *testing.T) {
 	}, made)
 }
 
-func TestApply_RefusesWhatOnlyPlanBuilds(t *testing.T) {
+func TestApply_RefusesWhatOnlyReconcileBuilds(t *testing.T) {
 	t.Parallel()
 	memory := newFakeMemoryVolume(false)
 	plan := plannedOver(t, memory, map[string]string{"a.go": "1"})
@@ -157,7 +157,7 @@ func TestApply_RefusesARootChangedSinceItsPlan(t *testing.T) {
 		"a file where none stood":                        func(memory *fakeMemoryVolume) { memory.put("new/deeper/a.go", "mine") },
 		"a file above a generated path":                  func(memory *fakeMemoryVolume) { memory.put("new", "mine") },
 		"the manifest rewritten":                         func(memory *fakeMemoryVolume) { memory.put(manifest.FileName, manifestOf(t, nil)) },
-		"a pending manifest written":                     func(memory *fakeMemoryVolume) { memory.put(manifest.PendingName, pendingOf(t, nil)) },
+		"a write journal written":                        func(memory *fakeMemoryVolume) { memory.put(manifest.PendingName, pendingOf(t, nil)) },
 		"the temporary file gone":                        func(memory *fakeMemoryVolume) { delete(memory.entries, manifest.PendingTemporaryName) },
 		"a directory where a file stood":                 func(memory *fakeMemoryVolume) { delete(memory.entries, "kept.go"); memory.directory("kept.go") },
 		"a file where a directory stood":                 func(memory *fakeMemoryVolume) { delete(memory.entries, "docs"); memory.put("docs", "mine") },
@@ -183,7 +183,7 @@ func TestApply_RefusesARootChangedSinceItsPlan(t *testing.T) {
 }
 
 // TestApply_RefusesAReservedFileRewrittenSinceItsPlan holds each file the engine
-// keeps at the root, a manifest, a pending manifest and the temporary file of
+// keeps at the root, a manifest, a write journal and the temporary file of
 // either, to the bytes planning read there: another run's record or its
 // owner's file put in its place is left as it is.
 func TestApply_RefusesAReservedFileRewrittenSinceItsPlan(t *testing.T) {
@@ -209,7 +209,7 @@ func TestApply_RefusesAReservedFileRewrittenSinceItsPlan(t *testing.T) {
 
 // TestApply_KeepsAFileSavedAtATemporaryNameSinceItsPlan holds a file an owner
 // saves at the name a write goes through, between the plan and the run applying
-// it, to staying theirs: the run is refused before its pending manifest would
+// it, to staying theirs: the run is refused before its write journal would
 // have the next one take the file for a leftover, and the next plan is refused
 // for it until its owner moves it.
 func TestApply_KeepsAFileSavedAtATemporaryNameSinceItsPlan(t *testing.T) {
@@ -329,7 +329,7 @@ func TestApply_NamesTheFirstPathInByteOrder(t *testing.T) {
 			memory.fail["Open"] = 2 // the first after the manifest
 		}},
 		{name: "unsynced once written", want: `sync "a": `, fault: func(memory *fakeMemoryVolume) {
-			memory.fail["Sync"] = 3 // the first after the root's, once for the pending manifest and once as changed
+			memory.fail["Sync"] = 3 // the first after the root's, once for the write journal and once as changed
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -394,7 +394,7 @@ func TestApply_RefusesWhatStandsInAWritesWayByThen(t *testing.T) {
 			between: func(memory *fakeMemoryVolume) { memory.directory("docs/mine") },
 			says:    `the directory "docs" holds something by now, in the way of writing it: `,
 		},
-		"a file where a directory goes, put once the pending manifest lands": {
+		"a file where a directory goes, put once the write journal lands": {
 			after: func(memory *fakeMemoryVolume) {
 				if _, err := memory.resolve(manifest.PendingName); err == nil {
 					if _, err = memory.resolve("new"); err != nil {
@@ -419,7 +419,7 @@ func TestApply_RefusesWhatStandsInAWritesWayByThen(t *testing.T) {
 			if tc.between != nil {
 				assert.Len(t, memory.entriesIn("docs"), 1, "what its owner put there is left")
 			}
-			_, findings := planOn(t, memory, generationHolding(busyGeneration()))
+			_, findings := reconcileOn(t, memory, generationHolding(busyGeneration()))
 			assert.NotEmpty(t, findings, "the next plan names what is in the way")
 		})
 	}
@@ -428,7 +428,7 @@ func TestApply_RefusesWhatStandsInAWritesWayByThen(t *testing.T) {
 // TestApply_PassesOverWhatAnOwnerDidBetweenItsOperations holds the removals
 // going up to the tree as it stands: a directory an owner removed is passed
 // over, a file standing where a directory was ends the walk, and a symlink an
-// owner put at a pruned path once the pending manifest landed stays.
+// owner put at a pruned path once the write journal landed stays.
 func TestApply_PassesOverWhatAnOwnerDidBetweenItsOperations(t *testing.T) {
 	t.Parallel()
 	memory := busyRoot(t)
@@ -575,7 +575,7 @@ func TestApply_MakesNoOperationAfterACancel(t *testing.T) {
 	}
 }
 
-func TestApply_CreatesARootPlanFoundAbsent(t *testing.T) {
+func TestApply_CreatesARootReconcileFoundAbsent(t *testing.T) {
 	t.Parallel()
 	outputRoot := filepath.Join(t.TempDir(), "out", "sdk")
 	held := generationHolding(map[string]string{"a/b.go": "1"})
@@ -654,7 +654,7 @@ func TestApply_PassesOverAFileAboveADroppedPath(t *testing.T) {
 	held := map[string]string{"x.go": "1"}
 
 	memory := newFakeMemoryVolume(false).put(manifest.FileName, listing(t)).put("a", marked("2"))
-	described, _ := planOn(t, memory, generationHolding(held))
+	described, _ := reconcileOn(t, memory, generationHolding(held))
 	require.Equal(t, map[string]string{"x.go": digestOf(marked("1"))}, manifestFiles(t, described.Manifest), "the path is dropped")
 	require.Empty(t, described.DroppedDirectories)
 	require.NoError(t, applyOn(t.Context(), memory, plannedOver(t, memory, held)))
@@ -672,7 +672,7 @@ func TestApply_PassesOverAFileAboveADroppedPath(t *testing.T) {
 }
 
 // TestApply_PassesOverAFilePutAboveAPrune holds a file an owner puts where a
-// directory above a pruned file was, once the pending manifest landed, to
+// directory above a pruned file was, once the write journal landed, to
 // staying theirs: nothing is at the pruned path, which the volume says by
 // ENOTDIR, and the walk up ends at the file.
 func TestApply_PassesOverAFilePutAboveAPrune(t *testing.T) {

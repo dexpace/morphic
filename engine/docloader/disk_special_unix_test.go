@@ -19,7 +19,7 @@ import (
 	"github.com/dexpace/morphic/engine/docloader"
 )
 
-// readBounded reads req through a Disk and fails the test, rather than hang
+// readBounded reads req through a Default and fails the test, rather than hang
 // it, when the read has not returned within ten seconds.
 func readBounded(t *testing.T, req compilers.DocumentRequest) ([]byte, error) {
 	t.Helper()
@@ -41,12 +41,12 @@ func readBounded(t *testing.T, req compilers.DocumentRequest) ([]byte, error) {
 	}
 }
 
-// TestDisk_ReadDocumentRefusesAFIFOWithoutBlocking pins that a FIFO is refused
+// TestDefault_ReadDocumentRefusesAFIFOWithoutBlocking pins that a FIFO is refused
 // at once, whether the read is confined or not and by path or by file URI:
 // opening one for reading waits for a writer, which nothing in a compile is,
 // and no context interrupts the wait. The bound makes a regression fail here
 // rather than hang the suite.
-func TestDisk_ReadDocumentRefusesAFIFOWithoutBlocking(t *testing.T) {
+func TestDefault_ReadDocumentRefusesAFIFOWithoutBlocking(t *testing.T) {
 	t.Parallel()
 	dir := docloader.ResolvedDir(t)
 	fifo := filepath.Join(dir, "p.yaml")
@@ -81,10 +81,10 @@ func TestDisk_ReadDocumentRefusesAFIFOWithoutBlocking(t *testing.T) {
 	}
 }
 
-// TestDisk_ReadDocumentRefusesADevice pins the other special file a path can
+// TestDefault_ReadDocumentRefusesADevice pins the other special file a path can
 // name: a character device, which reads without end or as nothing, is refused
 // like a FIFO rather than read as a document, confined or not.
-func TestDisk_ReadDocumentRefusesADevice(t *testing.T) {
+func TestDefault_ReadDocumentRefusesADevice(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string

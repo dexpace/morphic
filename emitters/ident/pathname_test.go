@@ -26,7 +26,7 @@ func pathRole(t *testing.T, leadingWord string, limit int) ident.PathRole {
 	return role
 }
 
-func TestPathName(t *testing.T) {
+func TestRenderPathSegment(t *testing.T) {
 	t.Parallel()
 	tables := tablesOf(t)
 	for _, tc := range []struct {
@@ -54,7 +54,7 @@ func TestPathName(t *testing.T) {
 	}
 }
 
-func TestPathName_LeadsADigitOrAMark(t *testing.T) {
+func TestRenderPathSegment_LeadsADigitOrAMark(t *testing.T) {
 	t.Parallel()
 	tables := tablesOf(t)
 	for _, tc := range []struct {
@@ -80,7 +80,7 @@ func TestPathName_LeadsADigitOrAMark(t *testing.T) {
 	}
 }
 
-func TestPathName_ListsWhatItInferred(t *testing.T) {
+func TestRenderPathSegment_ListsWhatItInferred(t *testing.T) {
 	t.Parallel()
 	tables := tablesOf(t)
 	equal, err := ident.FromIR(ir.Naming{Source: "="}, tables)
@@ -112,7 +112,7 @@ func TestPathName_ListsWhatItInferred(t *testing.T) {
 	}
 }
 
-func TestPathName_HoldsItsCap(t *testing.T) {
+func TestRenderPathSegment_HoldsItsByteLimit(t *testing.T) {
 	t.Parallel()
 	tables := tablesOf(t)
 	cyrillic := strings.Repeat("а", 30)
@@ -143,7 +143,7 @@ func TestPathRole_ValidateRefuses(t *testing.T) {
 	for _, leading := range []string{"Pkg", "my_pkg", "pkg2", "2", "\u0301x", "p k"} {
 		assert.ErrorIs(t, ident.PathRole{LeadingWord: leading}.Validate(tables), ident.ErrInvalidRole, "leading word %q", leading)
 		_, err := ident.RenderPathSegment(nameOf("user"), ident.PathRole{LeadingWord: leading}, tables)
-		assert.ErrorIs(t, err, ident.ErrInvalidRole, "PathName, leading word %q", leading)
+		assert.ErrorIs(t, err, ident.ErrInvalidRole, "RenderPathSegment, leading word %q", leading)
 	}
 	assert.ErrorIs(t, ident.PathRole{}.Validate(ident.Tables{}), ident.ErrInvalidTables, "the zero tables")
 	assert.NoError(t, ident.PathRole{}.Validate(tables), "no leading word")

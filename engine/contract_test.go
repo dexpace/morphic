@@ -118,12 +118,12 @@ var (
 		t.Helper()
 		return eng.Run(t.Context(), writeSpec(t, testspec.Tiny), opts)
 	}}
-	runFromABuffer = entry{"RunSpec", func(t *testing.T, eng *engine.Engine, opts engine.RunOptions) (*engine.Result, error) {
+	runFromABuffer = entry{"RunOverlay", func(t *testing.T, eng *engine.Engine, opts engine.RunOptions) (*engine.Result, error) {
 		t.Helper()
 		spec := compilers.Source{Path: filepath.Join(t.TempDir(), "spec.yaml"), Data: []byte(testspec.Tiny)}
 		return eng.RunOverlay(t.Context(), spec, opts)
 	}}
-	runFromMemory = entry{"RunSources", func(t *testing.T, eng *engine.Engine, opts engine.RunOptions) (*engine.Result, error) {
+	runFromMemory = entry{"RunMemorySources", func(t *testing.T, eng *engine.Engine, opts engine.RunOptions) (*engine.Result, error) {
 		t.Helper()
 		return eng.RunMemorySources(t.Context(), []compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.Tiny)}}, opts)
 	}}

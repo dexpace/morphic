@@ -173,7 +173,7 @@ func TestFake_EmitterReadsItsFieldsOnce(t *testing.T) {
 	assert.Empty(t, diagnostics)
 }
 
-func TestBind_ConfiguresThroughTheRegistry(t *testing.T) {
+func TestConfigure_ConfiguresThroughTheRegistry(t *testing.T) {
 	t.Parallel()
 	var received []byte
 	fake := emittertest.Fake{Key: "go", Configure: func(raw []byte) (emitters.Configuration, []ir.Diagnostic, error) {
@@ -189,7 +189,7 @@ func TestBind_ConfiguresThroughTheRegistry(t *testing.T) {
 	assert.Equal(t, emitters.Configuration{Version: 3, Canonical: `{"b":2}`}, generation.Configuration)
 }
 
-func TestBind_FailsTheTestWhereTheRegistryRefuses(t *testing.T) {
+func TestConfigure_FailsTheTestWhereTheRegistryRefuses(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name string

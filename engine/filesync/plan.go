@@ -24,8 +24,8 @@ import (
 // decided and not yet applied (docs/emitters/write-integrate.md). It holds the
 // root path, the planned operations, and the observations they depend on, with
 // no open root or file handles, so it needs no closing and two plans compare
-// as data. Only Plan builds one. A Changeset is safe for concurrent reads while
-// no caller modifies the artifact byte slices shared with its generation.
+// as data. Only Reconcile builds one. A Changeset is safe for concurrent reads
+// while no caller modifies the artifact byte slices shared with its generation.
 type Changeset struct {
 	// observed holds what existed at each path reconciliation depended on, the
 	// manifests and each temporary path among them, which applying verifies
@@ -37,7 +37,7 @@ type Changeset struct {
 	root             string
 	target           emitters.TargetKey
 	// manifest and pending are the encoded manifest the root holds once the
-	// plan is applied, and the pending manifest written before its first write.
+	// plan is applied, and the write journal written before its first write.
 	manifest, pending []byte
 	writes            []plannedWrite
 	// prunes are the requested paths where applyPrunes removes a file,
@@ -46,7 +46,7 @@ type Changeset struct {
 	// user-owned, each in byte order.
 	prunes, droppedDirectories, edited []string
 	// syncBeforePending are the directories planning read, where an earlier
-	// pending manifest is there, synced before the new one lands: what planning
+	// write journal is there, synced before the new one lands: what planning
 	// read there, an interrupted run changed, and either manifest records it as
 	// it was read.
 	syncBeforePending []string
@@ -73,19 +73,19 @@ type plannedWrite struct {
 // nil or done ctx are caller mistakes; a file at root, a failed read, or
 // exceeding limits are Go errors naming the target and root.
 func Reconcile(ctx context.Context, root string, generation emitters.TargetOutput, inputs manifest.Inputs) (Changeset, []ir.Diagnostic, error) {
-	return planOn(ctx, openRoot, root, generation, inputs)
+	return reconcileOn(ctx, openRoot, root, generation, inputs)
 }
 
-// planOn is Plan reaching the root through open.
-func planOn(ctx context.Context, open opener, root string, generation emitters.TargetOutput, inputs manifest.Inputs) (Changeset, []ir.Diagnostic, error) {
-	if err := checkPlanArguments(ctx, root, generation, inputs); err != nil {
+// reconcileOn is Reconcile reaching the root through open.
+func reconcileOn(ctx context.Context, open opener, root string, generation emitters.TargetOutput, inputs manifest.Inputs) (Changeset, []ir.Diagnostic, error) {
+	if err := checkReconcileArguments(ctx, root, generation, inputs); err != nil {
 		// The key may be the fault, so it is cut as no registered one is.
 		return Changeset{}, nil, fmt.Errorf("plan %.64q under %s: %w", generation.Target, pathfmt.Quote(root), err)
 	}
 	if stoppedShort(generation) {
 		return Changeset{root: root, target: generation.Target, noOp: true, refused: true}, nil, nil
 	}
-	planned, findings, err := planUnder(ctx, open, root, generation, inputs)
+	planned, findings, err := reconcileUnder(ctx, open, root, generation, inputs)
 	if err != nil {
 		return Changeset{}, nil, fmt.Errorf("plan %q under %s: %w", generation.Target, pathfmt.Quote(root), err)
 	}
@@ -100,9 +100,9 @@ func stoppedShort(generation emitters.TargetOutput) bool {
 	return len(generation.Artifacts) == 0 && ir.HasError(generation.Diagnostics)
 }
 
-// planUnder is planOn once its arguments are checked, its errors naming
+// reconcileUnder is reconcileOn once its arguments are checked, its errors naming
 // neither the target nor the root.
-func planUnder(ctx context.Context, open opener, root string, generation emitters.TargetOutput, inputs manifest.Inputs) (planned Changeset, findings []ir.Diagnostic, err error) {
+func reconcileUnder(ctx context.Context, open opener, root string, generation emitters.TargetOutput, inputs manifest.Inputs) (planned Changeset, findings []ir.Diagnostic, err error) {
 	planned = Changeset{root: root, target: generation.Target}
 	fsys, err := open(root)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -120,8 +120,8 @@ func planUnder(ctx context.Context, open opener, root string, generation emitter
 	return planned.reconcile(ctx, fsys, generation, inputs, reserved)
 }
 
-// checkPlanArguments refuses what a caller of Plan must not hand it.
-func checkPlanArguments(ctx context.Context, root string, generation emitters.TargetOutput, inputs manifest.Inputs) error {
+// checkReconcileArguments refuses what a caller of Reconcile must not hand it.
+func checkReconcileArguments(ctx context.Context, root string, generation emitters.TargetOutput, inputs manifest.Inputs) error {
 	if ctx == nil {
 		return errors.New("nil context")
 	}
@@ -245,10 +245,10 @@ func generatedArtifacts(ctx context.Context, generation emitters.TargetOutput) (
 	return generated, nil
 }
 
-// recordedOf returns the digests the manifest and the pending manifest record
+// recordedOf returns the digests the manifest and the write journal record
 // for each path, which is the tracked paths' own set, and the digest each keeps
 // in the next manifest where its file is kept as edited: the manifest's, else
-// the least the pending manifest records.
+// the least the write journal records.
 func recordedOf(prior *manifest.Manifest, pending *manifest.WriteJournal) (recorded digestSets, keptDigests map[string]string) {
 	recorded, keptDigests = make(digestSets), make(map[string]string)
 	if pending != nil {
@@ -295,7 +295,7 @@ func reconcileTree(reads *reader, generated map[string]generatedArtifact, record
 }
 
 // decide returns p with reconciled's writes and prunes recorded, beside next,
-// the manifest the root holds once applied, and record, the pending manifest
+// the manifest the root holds once applied, and record, the write journal
 // written before them; pending is the one the root holds, nil for none.
 func (c Changeset) decide(reconciled *reconciler, generation emitters.TargetOutput, next manifest.Manifest, record manifest.WriteJournal, pending *manifest.WriteJournal) (Changeset, error) {
 	encoded, manifestErr := manifest.Encode(next)
@@ -363,10 +363,10 @@ func sameManifest(one, other manifest.Manifest) bool {
 		one.Inputs == other.Inputs && slices.Equal(one.Files, other.Files)
 }
 
-// pendingRecord returns the pending manifest a plan writes before its first
+// pendingRecord returns the write journal a plan writes before its first
 // write. At a path the plan writes or finds up to date it holds the manifest's
 // digest, the one read there and the new one, forgetting what else an earlier
-// pending manifest records there, since what planning read is made durable
+// write journal records there, since what planning read is made durable
 // before the record lands. Every other digest an earlier one records is kept:
 // runs interrupted while their paths change grow the record (#2623), and the
 // temporary file one left beside a path it records is known for one until a run

@@ -74,10 +74,10 @@ func readSetting(ctx context.Context, opts compilers.Options) (string, error) {
 	return string(got.Data), err
 }
 
-// TestEngine_RunSpecCompilesTheHeldBytesBesideFilesOnDisk pins RunSpec's two
-// halves: the spec is the bytes held, though a file of other content sits at
-// its path, and the documents it references are read from disk beside it.
-func TestEngine_RunSpecCompilesTheHeldBytesBesideFilesOnDisk(t *testing.T) {
+// TestEngine_RunOverlayCompilesTheHeldBytesBesideFilesOnDisk pins RunOverlay's
+// two halves: the spec is the bytes held, though a file of other content sits
+// at its path, and the documents it references are read from disk beside it.
+func TestEngine_RunOverlayCompilesTheHeldBytesBesideFilesOnDisk(t *testing.T) {
 	t.Parallel()
 	eng, err := engine.New()
 	require.NoError(t, err)
@@ -93,11 +93,11 @@ func TestEngine_RunSpecCompilesTheHeldBytesBesideFilesOnDisk(t *testing.T) {
 	assert.Empty(t, unresolved(res.Diagnostics), "both references are read from disk")
 }
 
-// TestEngine_RunSpecServesTheHeldSpecWhereverItsPathIsRead pins that the held
+// TestEngine_RunOverlayServesTheHeldSpecWhereverItsPathIsRead pins that the held
 // bytes name the file through the whole run: a compiler reading the spec's path
 // again is served them, and so is a setting naming that path, dot segments or
 // none, while a setting naming another file reads it from disk.
-func TestEngine_RunSpecServesTheHeldSpecWhereverItsPathIsRead(t *testing.T) {
+func TestEngine_RunOverlayServesTheHeldSpecWhereverItsPathIsRead(t *testing.T) {
 	t.Parallel()
 	eng, err := engine.New(engine.WithCompilers(rereadCompiler{}))
 	require.NoError(t, err)
@@ -125,11 +125,11 @@ func TestEngine_RunSpecServesTheHeldSpecWhereverItsPathIsRead(t *testing.T) {
 	}
 }
 
-// TestEngine_RunSpecNamesTheHeldSpecLexically pins that the held bytes name
+// TestEngine_RunOverlayNamesTheHeldSpecLexically pins that the held bytes name
 // spec.Path as it is spelt, as docloader.Memory names a document: another spelling
 // of the same file, here the path a symbolic link leads to, names another
 // document, which is read from disk.
-func TestEngine_RunSpecNamesTheHeldSpecLexically(t *testing.T) {
+func TestEngine_RunOverlayNamesTheHeldSpecLexically(t *testing.T) {
 	t.Parallel()
 	spec := writeNamed(t, "spec.yaml", "on disk")
 	link := filepath.Join(t.TempDir(), "link")
@@ -169,10 +169,10 @@ func TestEngine_RunReadsTheSpecOnce(t *testing.T) {
 	require.Equal(t, "second", string(data), "the file changed under the run, or this compares nothing")
 }
 
-// TestEngine_RunSpecAtAPathNoRequestCanName pins a spec whose path reads as an
+// TestEngine_RunOverlayAtAPathNoRequestCanName pins a spec whose path reads as an
 // opaque URI, which no reference can name: it compiles from the bytes held,
 // and a setting naming another file is still read from disk.
-func TestEngine_RunSpecAtAPathNoRequestCanName(t *testing.T) {
+func TestEngine_RunOverlayAtAPathNoRequestCanName(t *testing.T) {
 	t.Parallel()
 	eng, err := engine.New()
 	require.NoError(t, err)
@@ -202,12 +202,12 @@ func (settingCompiler) Compile(ctx context.Context, sources []compilers.Source, 
 		Sources: sourcesOf("openapi@3.1", sources)}, nil, nil
 }
 
-// TestEngine_RunSpecReadsASettingAsAReferenceIsRead pins that a file a setting
+// TestEngine_RunOverlayReadsASettingAsAReferenceIsRead pins that a file a setting
 // names is read as a document a reference names is: by the one reader, so a
 // file URI naming the held spec is served it, and a spec held at a path no
 // request can name is no document a setting naming that path reads either,
 // which is refused as a reference spelling it is.
-func TestEngine_RunSpecReadsASettingAsAReferenceIsRead(t *testing.T) {
+func TestEngine_RunOverlayReadsASettingAsAReferenceIsRead(t *testing.T) {
 	t.Parallel()
 	eng, err := engine.New(engine.WithCompilers(settingCompiler{}))
 	require.NoError(t, err)
@@ -227,10 +227,10 @@ func TestEngine_RunSpecReadsASettingAsAReferenceIsRead(t *testing.T) {
 	assert.Nil(t, res)
 }
 
-// TestEngine_RunSpecCancelledWhileDecodingFailsAsCancelled pins that a run
+// TestEngine_RunOverlayCancelledWhileDecodingFailsAsCancelled pins that a run
 // cancelled while its settings are decoded fails as cancelled, never as the
 // missing file an unsaved buffer has, and reads nothing at the spec's path.
-func TestEngine_RunSpecCancelledWhileDecodingFailsAsCancelled(t *testing.T) {
+func TestEngine_RunOverlayCancelledWhileDecodingFailsAsCancelled(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
@@ -246,10 +246,10 @@ func TestEngine_RunSpecCancelledWhileDecodingFailsAsCancelled(t *testing.T) {
 	assert.Nil(t, res)
 }
 
-// TestEngine_RunSpecAgreesWithRun pins that a spec held in memory is the spec
+// TestEngine_RunOverlayAgreesWithRun pins that a spec held in memory is the spec
 // read from disk: the same bytes at the same path, handed once as a path and
 // once held, give one Result.
-func TestEngine_RunSpecAgreesWithRun(t *testing.T) {
+func TestEngine_RunOverlayAgreesWithRun(t *testing.T) {
 	t.Parallel()
 	eng, err := engine.New()
 	require.NoError(t, err)
@@ -276,10 +276,10 @@ func (parsedWary) Detect(ctx context.Context, src compilers.Source, opts compile
 	return stubFront{}.Detect(ctx, src, opts)
 }
 
-// TestEngine_RunSpecIgnoresParsed pins that the spec's Parsed is not read: it
+// TestEngine_RunOverlayIgnoresParsed pins that the spec's Parsed is not read: it
 // is one compile's live state, so a caller's value, here one no compiler
 // knows, is dropped before any compiler is asked to recognize the spec.
-func TestEngine_RunSpecIgnoresParsed(t *testing.T) {
+func TestEngine_RunOverlayIgnoresParsed(t *testing.T) {
 	t.Parallel()
 	eng, err := engine.New(engine.WithCompilers(parsedWary{}))
 	require.NoError(t, err)
@@ -292,10 +292,10 @@ func TestEngine_RunSpecIgnoresParsed(t *testing.T) {
 	assert.Equal(t, "held", res.Document.Name)
 }
 
-// TestEngine_RunSpecRefusals pins that a misconfigured run is a Go error
+// TestEngine_RunOverlayRefusals pins that a misconfigured run is a Go error
 // naming its fault, before anything is compiled: a spec with no path, an
 // option RunOptions refuses, and an engine no constructor built.
-func TestEngine_RunSpecRefusals(t *testing.T) {
+func TestEngine_RunOverlayRefusals(t *testing.T) {
 	t.Parallel()
 	built, err := engine.New()
 	require.NoError(t, err)

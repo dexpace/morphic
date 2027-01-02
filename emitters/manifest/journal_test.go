@@ -236,7 +236,7 @@ func TestDecodeJournal_Refuses(t *testing.T) {
 		{name: "reserved manifest file in fileDigests", raw: withChange(t, func(value *manifest.WriteJournal) {
 			value.FileDigests[manifest.FileName] = []string{digestAlpha}
 		})},
-		{name: "under reserved pending manifest in fileDigests", raw: withChange(t, func(value *manifest.WriteJournal) {
+		{name: "under reserved write journal in fileDigests", raw: withChange(t, func(value *manifest.WriteJournal) {
 			value.FileDigests[manifest.PendingName+"/x"] = []string{digestAlpha}
 		})},
 		{name: "reserved pending temporary file in fileDigests", raw: withChange(t, func(value *manifest.WriteJournal) {
@@ -361,7 +361,7 @@ func TestEncodeJournal_RefusesWhatDecodeJournalRefuses(t *testing.T) {
 		{name: "reserved manifest file in fileDigests", value: withChange(func(value *manifest.WriteJournal) {
 			value.FileDigests[manifest.FileName] = []string{digestAlpha}
 		})},
-		{name: "under reserved pending manifest in fileDigests", value: withChange(func(value *manifest.WriteJournal) {
+		{name: "under reserved write journal in fileDigests", value: withChange(func(value *manifest.WriteJournal) {
 			value.FileDigests[manifest.PendingName+"/x"] = []string{digestAlpha}
 		})},
 		{name: "reserved pending temporary file in fileDigests", value: withChange(func(value *manifest.WriteJournal) {

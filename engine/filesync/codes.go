@@ -15,7 +15,7 @@ const (
 	// through what its owner holds, so nothing is written to the root.
 	CodeArtifactWouldOverwrite = "engine/artifact-would-overwrite"
 	// CodeManifestTargetMismatch is an error: the root holds another target's
-	// manifest or pending manifest.
+	// manifest or write journal.
 	CodeManifestTargetMismatch = "engine/manifest-target-mismatch"
 	// CodeManifestUnsupportedVersion is an error: a manifest of a newer schema
 	// than this build reads.

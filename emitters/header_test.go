@@ -53,13 +53,13 @@ func markerAfter(before string, end int) string {
 	return before + padding + emitters.GeneratedMarker + "\npackage x\n"
 }
 
-// TestMarked_ReadsThePlacementsLine holds Marked to the line each placement
+// TestHasMarker_ReadsThePlacementsLine holds HasMarker to the line each placement
 // names, read only within the first MaxHeaderBytes bytes: the marker must lie
 // wholly on that line, and within them. A header near the file's start behind a
 // byte-order mark or ending in "\r\n" is marked. A file of one line has no
 // second line, and none, the empty placement and a value outside the placements
 // are never marked, even on content marked on both lines.
-func TestMarked_ReadsThePlacementsLine(t *testing.T) {
+func TestHasMarker_ReadsThePlacementsLine(t *testing.T) {
 	t.Parallel()
 	marker := emitters.GeneratedMarker
 	beforeTheBound := strings.Repeat("/", emitters.MaxHeaderBytes-len(marker))

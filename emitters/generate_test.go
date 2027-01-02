@@ -22,8 +22,8 @@ import (
 	"github.com/dexpace/morphic/panicguard"
 )
 
-// boundOf returns the Bound of a stable target keyed go whose Configure
-// returns generator, failing the test where Configure refuses it.
+// boundOf returns the ConfiguredTarget of a stable target keyed go whose
+// Configure returns generator, failing the test where Configure refuses it.
 func boundOf(t *testing.T, generator stubGenerator) emitters.ConfiguredTarget {
 	t.Helper()
 	registry := registryOf(t, stubEmitter{target: "go", capabilities: stable, generator: generator})
@@ -168,11 +168,11 @@ func assertHoldsOneOf(t *testing.T, err error, words []string) {
 
 // TestGenerate_RefusesItsCallersMistake holds Generate to a plain error,
 // wrapping no ErrContract, and a zero Generation for each mistake a caller
-// can make: the zero Bound, a nil context, and an input whose document, facts
-// or plan is nil. A mistake beside a context already done reports the
-// mistake, and the target panics, so a row reaching it fails as a breach.
-// Where a check reads what one before it refuses, a row says why it pins
-// their order.
+// can make: the zero ConfiguredTarget, a nil context, and an input whose
+// document, facts or plan is nil. A mistake beside a context already done
+// reports the mistake, and the target panics, so a row reaching it fails as a
+// breach. Where a check reads what one before it refuses, a row says why it
+// pins their order.
 func TestGenerate_RefusesItsCallersMistake(t *testing.T) {
 	t.Parallel()
 	bound := boundOf(t, stubGenerator{configuration: firstVersion, generate: panicsInGenerate})
@@ -197,13 +197,14 @@ func TestGenerate_RefusesItsCallersMistake(t *testing.T) {
 		nilContext  bool
 		doneContext bool
 	}{
-		{name: "the zero Bound", want: zeroBoundMessage},
-		{name: "the zero Bound and a context already done", doneContext: true, want: zeroBoundMessage},
-		// The errors refusing a nil context and a nil input name the Bound's
-		// key, which only a non-zero Bound has, so the zero Bound is refused
-		// before either: after, each would name no target.
-		{name: "the zero Bound and a nil context", nilContext: true, want: zeroBoundMessage},
-		{name: "the zero Bound and a nil Doc", want: zeroBoundMessage, changes: []func(*emitters.Input){noDoc}},
+		{name: "the zero ConfiguredTarget", want: zeroBoundMessage},
+		{name: "the zero ConfiguredTarget and a context already done", doneContext: true, want: zeroBoundMessage},
+		// The errors refusing a nil context and a nil input name the
+		// ConfiguredTarget's key, which only a non-zero ConfiguredTarget has,
+		// so the zero ConfiguredTarget is refused before either: after, each
+		// would name no target.
+		{name: "the zero ConfiguredTarget and a nil context", nilContext: true, want: zeroBoundMessage},
+		{name: "the zero ConfiguredTarget and a nil Doc", want: zeroBoundMessage, changes: []func(*emitters.Input){noDoc}},
 		// Reading the context's error calls it, so a nil one is refused first.
 		{name: "a nil context", bound: bound, nilContext: true, want: nilContextMessage},
 		// The checks of the output read the document's sources, so a nil Doc
@@ -442,7 +443,8 @@ func TestCopyOutput_ClonesEachFieldThatSharesMemory(t *testing.T) {
 
 // TestGenerate_ReturnsWhatTheTargetSaid holds the Generation of an output
 // every duty admits to that output, under the key and the configuration the
-// Bound holds, and the target to the context and the input its caller passed.
+// ConfiguredTarget holds, and the target to the context and the input its
+// caller passed.
 func TestGenerate_ReturnsWhatTheTargetSaid(t *testing.T) {
 	t.Parallel()
 	configuration := emitters.Configuration{Version: 2, Canonical: `{"package":"pets"}`}
@@ -713,12 +715,12 @@ func TestGenerate_BreachLengthIsIndependentOfTheTargetsText(t *testing.T) {
 	assert.Equal(t, breachLength(100), breachLength(10_000))
 }
 
-// TestCheckGeneration_HoldsWhatGenerateReturns holds a generation built by
-// hand to what Bound.Generate returns: a key the registry admits, a
+// TestValidateGeneration_HoldsWhatGenerateReturns holds a generation built by
+// hand to what ConfiguredTarget.Generate returns: a key the registry admits, a
 // configuration Configure admits, artifacts keeping the emit rules, and a
 // finding saying why where there is none, each refusal naming the rule, a key
 // first.
-func TestCheckGeneration_HoldsWhatGenerateReturns(t *testing.T) {
+func TestValidateGeneration_HoldsWhatGenerateReturns(t *testing.T) {
 	t.Parallel()
 	built := func(change func(generation *emitters.TargetOutput)) emitters.TargetOutput {
 		generation := emitters.TargetOutput{Target: "go", Configuration: firstVersion,

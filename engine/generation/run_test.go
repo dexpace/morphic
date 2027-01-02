@@ -188,7 +188,7 @@ func TestRun_RefusesANilContext(t *testing.T) {
 	assert.Empty(t, log.keys)
 }
 
-func TestRun_RefusesNoPlanAndAPlanWithNoVersion(t *testing.T) {
+func TestRun_RefusesNoPlanAndAPlanWithNoDigest(t *testing.T) {
 	t.Parallel()
 	var log generateLog
 	build := func(document *ir.Document, facts *irfacts.Index, policy plan.Policy) (*plan.Plan, []ir.Diagnostic) {

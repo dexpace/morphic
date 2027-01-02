@@ -15,7 +15,7 @@ import (
 )
 
 // TestReader_RefusesANilContext holds each way into the package that takes a
-// context, and each reader a Layered hands its own to, to an error for a nil
+// context, and each reader an Overlay hands its own to, to an error for a nil
 // one, the caller's mistake, where asking it would panic.
 func TestReader_RefusesANilContext(t *testing.T) {
 	t.Parallel()

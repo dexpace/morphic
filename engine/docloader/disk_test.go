@@ -27,7 +27,7 @@ import (
 	"github.com/dexpace/morphic/engine/docloader"
 )
 
-// diskTree builds the files the Disk tests read, under a fresh directory:
+// diskTree builds the files the Default tests read, under a fresh directory:
 // in/ is the directory a confined request is held to, and every other file,
 // directory and link is somewhere a read of it could wrongly reach.
 func diskTree(t *testing.T) string {
@@ -48,7 +48,7 @@ func diskTree(t *testing.T) string {
 	return root
 }
 
-// diskCase is one request to a Disk and what it must answer: the bytes want,
+// diskCase is one request to a Default and what it must answer: the bytes want,
 // or an error that wraps wantIs and names names. A row with fails set is
 // refused with some error. Location, Within and names may hold the
 // placeholders expander reads.
@@ -60,7 +60,7 @@ type diskCase struct {
 	names                  string
 }
 
-// check reads tc's request through a Disk and holds the answer to tc.
+// check reads tc's request through a Default and holds the answer to tc.
 func (tc diskCase) check(t *testing.T, expand func(string) string) {
 	t.Helper()
 	req := compilers.DocumentRequest{Location: expand(tc.location), Within: expand(tc.within)}
@@ -83,12 +83,12 @@ func (tc diskCase) check(t *testing.T, expand func(string) string) {
 	assert.Contains(t, err.Error(), expand(tc.names))
 }
 
-// TestDisk_ReadDocumentConfined pins a read confined to a directory: a file
+// TestDefault_ReadDocumentConfined pins a read confined to a directory: a file
 // inside is read, a path outside as written or once its links are followed is
 // refused with ErrOutsideWithin, and a link that stays inside is read, an
 // absolute one included. A URL is outside every directory and never reaches
 // the network, whatever the case of its scheme.
-func TestDisk_ReadDocumentConfined(t *testing.T) {
+func TestDefault_ReadDocumentConfined(t *testing.T) {
 	t.Parallel()
 	root := diskTree(t)
 	srv, hits := countingServer(t, serveBody(t, http.StatusOK, "network"))
@@ -133,12 +133,12 @@ func TestDisk_ReadDocumentConfined(t *testing.T) {
 	}
 }
 
-// TestDisk_ReadDocumentConfinedToTheWorkingDirectory pins how a confined read
+// TestDefault_ReadDocumentConfinedToTheWorkingDirectory pins how a confined read
 // treats a relative directory or file: both relative, both are read against
 // the working directory alike; one absolute and one not, the working
 // directory is what makes them comparable. It changes directory, so it runs
 // alone.
-func TestDisk_ReadDocumentConfinedToTheWorkingDirectory(t *testing.T) {
+func TestDefault_ReadDocumentConfinedToTheWorkingDirectory(t *testing.T) {
 	root := diskTree(t)
 	t.Chdir(root)
 	expand := expander(root, "")
@@ -163,12 +163,12 @@ func TestDisk_ReadDocumentConfinedToTheWorkingDirectory(t *testing.T) {
 	}
 }
 
-// TestDisk_ReadDocumentConfinedBelowALinkedWorkingDirectory pins a confined
+// TestDefault_ReadDocumentConfinedBelowALinkedWorkingDirectory pins a confined
 // read from a working directory reached through a symbolic link: a relative
 // directory and an absolute file inside it are inside, though the file's links
 // resolve and the directory's, being relative, only below the working
 // directory. It changes directory, so it runs alone.
-func TestDisk_ReadDocumentConfinedBelowALinkedWorkingDirectory(t *testing.T) {
+func TestDefault_ReadDocumentConfinedBelowALinkedWorkingDirectory(t *testing.T) {
 	root := diskTree(t)
 	link := filepath.Join(docloader.ResolvedDir(t), "link")
 	symlink(t, root, link)
@@ -187,12 +187,12 @@ func TestDisk_ReadDocumentConfinedBelowALinkedWorkingDirectory(t *testing.T) {
 	}
 }
 
-// TestDisk_ReadDocumentUnconfined pins a read with no Within: any file is
+// TestDefault_ReadDocumentUnconfined pins a read with no Within: any file is
 // read wherever it lies, links followed, by path or as the file URI that
 // names it, which is read percent-decoded and with dot segments removed. A
 // path no file answers to fails as the file system says, and a file URI
 // naming no local file fails with the reason.
-func TestDisk_ReadDocumentUnconfined(t *testing.T) {
+func TestDefault_ReadDocumentUnconfined(t *testing.T) {
 	t.Parallel()
 	root := diskTree(t)
 	expand := expander(root, "")
@@ -227,10 +227,10 @@ func TestDisk_ReadDocumentUnconfined(t *testing.T) {
 	}
 }
 
-// TestDisk_ReadDocumentReadsARelativePathAgainstTheWorkingDirectory pins that
+// TestDefault_ReadDocumentReadsARelativePathAgainstTheWorkingDirectory pins that
 // an unconfined relative path is read from the working directory. It changes
 // directory, so it runs alone.
-func TestDisk_ReadDocumentReadsARelativePathAgainstTheWorkingDirectory(t *testing.T) {
+func TestDefault_ReadDocumentReadsARelativePathAgainstTheWorkingDirectory(t *testing.T) {
 	root := diskTree(t)
 	t.Chdir(root)
 
@@ -240,11 +240,11 @@ func TestDisk_ReadDocumentReadsARelativePathAgainstTheWorkingDirectory(t *testin
 	assert.Equal(t, "inside", string(got.Data))
 }
 
-// TestDisk_ReadDocumentHTTP pins what an http(s) location reads: the body of
+// TestDefault_ReadDocumentHTTP pins what an http(s) location reads: the body of
 // a success, in any case of the scheme, a redirect followed; and an error
 // naming the status code and the URL for anything else, 1xx and 3xx included,
 // since no document is read from them.
-func TestDisk_ReadDocumentHTTP(t *testing.T) {
+func TestDefault_ReadDocumentHTTP(t *testing.T) {
 	t.Parallel()
 	redirect := func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/final.yaml" {
@@ -300,11 +300,11 @@ func TestDisk_ReadDocumentHTTP(t *testing.T) {
 	}
 }
 
-// TestDisk_ReadDocumentHoldsTheLimit pins the size limit for every kind of
-// location a Disk reads: exactly the limit is read, one byte more fails with
+// TestDefault_ReadDocumentHoldsTheLimit pins the size limit for every kind of
+// location a Default reads: exactly the limit is read, one byte more fails with
 // ErrDocumentTooLarge, and zero, a negative limit and math.MaxInt read the
 // document whole.
-func TestDisk_ReadDocumentHoldsTheLimit(t *testing.T) {
+func TestDefault_ReadDocumentHoldsTheLimit(t *testing.T) {
 	t.Parallel()
 	const body = "12345"
 	root := docloader.ResolvedDir(t)
@@ -344,9 +344,9 @@ func TestDisk_ReadDocumentHoldsTheLimit(t *testing.T) {
 	}
 }
 
-// TestDisk_ReadDocumentHoldsTheLimitWithinADirectory pins the same limit for a
+// TestDefault_ReadDocumentHoldsTheLimitWithinADirectory pins the same limit for a
 // confined read, which opens the file through a different path.
-func TestDisk_ReadDocumentHoldsTheLimitWithinADirectory(t *testing.T) {
+func TestDefault_ReadDocumentHoldsTheLimitWithinADirectory(t *testing.T) {
 	t.Parallel()
 	root := docloader.ResolvedDir(t)
 	file := writeFile(t, root, "doc.yaml", "12345")
@@ -368,10 +368,10 @@ func TestDisk_ReadDocumentHoldsTheLimitWithinADirectory(t *testing.T) {
 	}
 }
 
-// TestDisk_ReadDocumentWithACancelledContext pins that a context already
+// TestDefault_ReadDocumentWithACancelledContext pins that a context already
 // cancelled fails the read before it starts, whatever the location is: no
 // file is read and no request is sent.
-func TestDisk_ReadDocumentWithACancelledContext(t *testing.T) {
+func TestDefault_ReadDocumentWithACancelledContext(t *testing.T) {
 	t.Parallel()
 	root := diskTree(t)
 	srv, hits := countingServer(t, serveBody(t, http.StatusOK, "network"))
@@ -396,10 +396,10 @@ func TestDisk_ReadDocumentWithACancelledContext(t *testing.T) {
 	t.Cleanup(func() { assert.Zero(t, hits.Load(), "no request is sent under a cancelled context") })
 }
 
-// TestDisk_ReadDocumentStopsWhenTheContextIsCancelledMidRequest pins that the
+// TestDefault_ReadDocumentStopsWhenTheContextIsCancelledMidRequest pins that the
 // request carries the context: the server cancels it once it has the request,
 // and the read fails with the cancellation instead of waiting on a response.
-func TestDisk_ReadDocumentStopsWhenTheContextIsCancelledMidRequest(t *testing.T) {
+func TestDefault_ReadDocumentStopsWhenTheContextIsCancelledMidRequest(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
@@ -414,13 +414,14 @@ func TestDisk_ReadDocumentStopsWhenTheContextIsCancelledMidRequest(t *testing.T)
 	assert.Nil(t, got.Data)
 }
 
-// ctxKey keys the value TestDisk_ReadDocumentUsesItsClient puts on its context.
+// ctxKey keys the value TestDefault_ReadDocumentUsesItsClient puts on its
+// context.
 type ctxKey struct{}
 
-// TestDisk_ReadDocumentUsesItsClient pins that a Disk's Client sends the
+// TestDefault_ReadDocumentUsesItsClient pins that a Default's Client sends the
 // request, a GET for the URL as written, under the caller's context: the
 // transport counts what it is asked, and no server is reached.
-func TestDisk_ReadDocumentUsesItsClient(t *testing.T) {
+func TestDefault_ReadDocumentUsesItsClient(t *testing.T) {
 	t.Parallel()
 	var asked atomic.Int32
 	transport := roundTripFunc(func(r *http.Request) (*http.Response, error) {
@@ -440,11 +441,11 @@ func TestDisk_ReadDocumentUsesItsClient(t *testing.T) {
 	assert.Equal(t, int32(1), asked.Load())
 }
 
-// TestDisk_ReadDocumentWithANilClientUsesTheDefaultClient pins that a zero
-// Disk sends its request through http.DefaultClient, observed by swapping that
+// TestDefault_ReadDocumentWithANilClientUsesTheDefaultClient pins that a zero
+// Default sends its request through http.DefaultClient, observed by swapping that
 // client's transport for one that counts. It changes a package variable, so it
 // runs alone.
-func TestDisk_ReadDocumentWithANilClientUsesTheDefaultClient(t *testing.T) {
+func TestDefault_ReadDocumentWithANilClientUsesTheDefaultClient(t *testing.T) {
 	var asked atomic.Int32
 	previous := http.DefaultClient.Transport
 	http.DefaultClient.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
@@ -460,12 +461,12 @@ func TestDisk_ReadDocumentWithANilClientUsesTheDefaultClient(t *testing.T) {
 	assert.Equal(t, int32(1), asked.Load())
 }
 
-// TestDisk_ReadDocumentPassesATransportErrorThrough pins that a request the
+// TestDefault_ReadDocumentPassesATransportErrorThrough pins that a request the
 // client cannot complete fails the read with the client's own error, wrapped,
 // whether nothing can listen or the transport fails with an error of its own.
 // Nothing listens on port 0; a closed test server's port may be another
 // test's by the time it is dialled.
-func TestDisk_ReadDocumentPassesATransportErrorThrough(t *testing.T) {
+func TestDefault_ReadDocumentPassesATransportErrorThrough(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("boom")
 
@@ -490,10 +491,10 @@ func TestDisk_ReadDocumentPassesATransportErrorThrough(t *testing.T) {
 	})
 }
 
-// TestDisk_ReadDocumentFailsOnATruncatedBody pins that a body ending before
+// TestDefault_ReadDocumentFailsOnATruncatedBody pins that a body ending before
 // its declared Content-Length fails the read mid-way, rather than yielding a
 // short document that reads as a whole one.
-func TestDisk_ReadDocumentFailsOnATruncatedBody(t *testing.T) {
+func TestDefault_ReadDocumentFailsOnATruncatedBody(t *testing.T) {
 	t.Parallel()
 	srv, _ := countingServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Length", "100")
@@ -520,12 +521,12 @@ func (b *closeRecorder) Close() error {
 	return b.closeErr
 }
 
-// TestDisk_ReadDocumentClosesTheResponseBody pins that the response body is
+// TestDefault_ReadDocumentClosesTheResponseBody pins that the response body is
 // closed exactly once however the read ends, on a document read, a failed
 // status, a document too large and a failed read, and that a close which
 // fails is reported with the outcome, a read that succeeded included, whose
 // bytes it then withholds.
-func TestDisk_ReadDocumentClosesTheResponseBody(t *testing.T) {
+func TestDefault_ReadDocumentClosesTheResponseBody(t *testing.T) {
 	t.Parallel()
 	readFailed := errors.New("read failed")
 	closeFailed := errors.New("close failed")

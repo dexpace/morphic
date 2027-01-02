@@ -72,10 +72,10 @@ func storedName(directory string) string {
 	return directory
 }
 
-// operates checks an operation steps 3 and 4 make: one the pending manifest
+// operates checks an operation steps 3 and 4 make: one the write journal
 // records, so it must be durable first.
 func (v *fakePowerVolume) operates(name string) {
-	assert.True(v.testingT, v.durable[manifest.PendingName], "%s changed before the pending manifest was durable", name)
+	assert.True(v.testingT, v.durable[manifest.PendingName], "%s changed before the write journal was durable", name)
 }
 
 func (v *fakePowerVolume) Remove(name string) error {
@@ -85,7 +85,7 @@ func (v *fakePowerVolume) Remove(name string) error {
 		// is removed again by the next run that writes.
 		return v.fakeMemoryVolume.Remove(name)
 	case manifest.PendingName:
-		assert.True(v.testingT, v.durable[manifest.FileName], "the pending manifest removed before the manifest was durable")
+		assert.True(v.testingT, v.durable[manifest.FileName], "the write journal removed before the manifest was durable")
 	default:
 		v.operates(name)
 	}
@@ -120,7 +120,7 @@ func (v *fakePowerVolume) Replace(ctx context.Context, name, temporary string, c
 	return err
 }
 
-// forgets checks a pending manifest about to land over an earlier one: each
+// forgets checks a write journal about to land over an earlier one: each
 // path whose earlier digest it no longer records must have nothing a power
 // loss could take back in any directory above it, so no file there can come
 // back holding that digest.
@@ -250,9 +250,9 @@ func (v *fakePowerVolume) losePower(choose func() bool) {
 }
 
 // TestApply_MakesEachRecordDurableBeforeWhatItRecords holds applying to the
-// order a power loss needs: the pending manifest durable before any prune or
+// order a power loss needs: the write journal durable before any prune or
 // write, every directory steps 3 and 4 changed durable before the manifest
-// records it, and the manifest durable before the pending manifest goes, so
+// records it, and the manifest durable before the write journal goes, so
 // a power loss takes back no record while what it records stands.
 func TestApply_MakesEachRecordDurableBeforeWhatItRecords(t *testing.T) {
 	t.Parallel()
@@ -285,7 +285,7 @@ func TestApply_MakesEachRecordDurableBeforeWhatItRecords(t *testing.T) {
 // TestApply_MakesWhatACutRunChangedDurable cuts a run after each of its
 // operations and finishes it, by the same generation, which finds what the cut
 // run wrote up to date and writes none of it again, by one whose bytes moved,
-// whose pending manifest forgets a digest the cut run's records, and by one
+// whose write journal forgets a digest the cut run's records, and by one
 // that drops every path. Each syncs what the cut run changed before a record
 // says it is so: a power loss could else take the change back and leave a file
 // whose digest no record knows.
@@ -320,7 +320,7 @@ func TestApply_MakesWhatACutRunChangedDurable(t *testing.T) {
 
 // TestApply_SyncsACollidingDirectoryACutRunChanged holds a directory a cut run
 // removed an empty one from, kept since by a file its owner saved there, to being
-// synced by the run after it, though no path the pending manifest records is
+// synced by the run after it, though no path the write journal records is
 // beneath it: it collides with a directory of one, B/x.go.
 func TestApply_SyncsACollidingDirectoryACutRunChanged(t *testing.T) {
 	t.Parallel()
@@ -341,11 +341,11 @@ func TestApply_SyncsACollidingDirectoryACutRunChanged(t *testing.T) {
 	assert.Empty(t, powered.unsynced)
 }
 
-// TestApply_LeavesNoPendingManifestAPowerLossBringsBack loses the power once a
+// TestApply_LeavesNoWriteJournalAPowerLossBringsBack loses the power once a
 // run has finished and its owner has saved a file at a temporary path: a pending
 // manifest brought back beside it would have the next run prune that file as an
 // interrupted write's, where one that stays gone has it refused by name.
-func TestApply_LeavesNoPendingManifestAPowerLossBringsBack(t *testing.T) {
+func TestApply_LeavesNoWriteJournalAPowerLossBringsBack(t *testing.T) {
 	t.Parallel()
 	for _, kind := range volumes {
 		memory := newFakeMemoryVolume(kind.joins)
@@ -356,7 +356,7 @@ func TestApply_LeavesNoPendingManifestAPowerLossBringsBack(t *testing.T) {
 		powered.keep(saved)
 
 		powered.losePower(func() bool { return true })
-		_, findings := planOn(t, memory, generationHolding(map[string]string{"lib/a.go": "2"}))
+		_, findings := reconcileOn(t, memory, generationHolding(map[string]string{"lib/a.go": "2"}))
 		assert.Equal(t, []string{wouldOverwrite + saved}, placed(findings), kind.name)
 		assert.Equal(t, "mine", string(memory.entries[saved].content), kind.name)
 	}
@@ -364,7 +364,7 @@ func TestApply_LeavesNoPendingManifestAPowerLossBringsBack(t *testing.T) {
 
 // TestApply_PassesOverADirectoryGoneBeforeItIsSynced holds a directory whose
 // changes a cut run may have left unsynced, removed since step 1 found it or a
-// file put in its place, to no error before the pending manifest lands: its going
+// file put in its place, to no error before the write journal lands: its going
 // is a change in the root, which is synced with that manifest, and the run
 // finishes with nothing of its owner's lost.
 func TestApply_PassesOverADirectoryGoneBeforeItIsSynced(t *testing.T) {
@@ -400,8 +400,8 @@ func TestApply_PassesOverADirectoryGoneBeforeItIsSynced(t *testing.T) {
 }
 
 // TestApply_WritesNothingWhereItCannotSyncWhatItRead holds a sync before the
-// pending manifest lands, failing, to an error naming it with the earlier
-// pending manifest left as it was, so no record forgets a digest a power loss
+// write journal lands, failing, to an error naming it with the earlier
+// write journal left as it was, so no record forgets a digest a power loss
 // could bring back; the next run recovers.
 func TestApply_WritesNothingWhereItCannotSyncWhatItRead(t *testing.T) {
 	t.Parallel()
@@ -415,7 +415,7 @@ func TestApply_WritesNothingWhereItCannotSyncWhatItRead(t *testing.T) {
 	err := applyOn(t.Context(), memory, plan)
 	require.ErrorIs(t, err, errInjected)
 	assert.ErrorContains(t, err, `sync ".": `)
-	assert.Equal(t, earlier, string(memory.entries[manifest.PendingName].content), "the earlier pending manifest stays")
+	assert.Equal(t, earlier, string(memory.entries[manifest.PendingName].content), "the earlier write journal stays")
 
 	memory.fail = map[string]int{}
 	require.NoError(t, applyOn(t.Context(), memory, plannedOver(t, memory, map[string]string{"lib/a.go": "1"})))

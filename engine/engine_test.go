@@ -663,9 +663,9 @@ func TestEngine_EveryEntryPointRefusesANilContext(t *testing.T) {
 	require.NoError(t, err)
 	spec := compilers.Source{Path: writeSpec(t, testspec.Tiny), Data: []byte(testspec.Tiny)}
 	for name, call := range map[string]func() (any, error){
-		"Run":     func() (any, error) { return eng.Run(noContext, spec.Path, engine.RunOptions{}) },
-		"RunSpec": func() (any, error) { return eng.RunOverlay(noContext, spec, engine.RunOptions{}) },
-		"RunSources": func() (any, error) {
+		"Run":        func() (any, error) { return eng.Run(noContext, spec.Path, engine.RunOptions{}) },
+		"RunOverlay": func() (any, error) { return eng.RunOverlay(noContext, spec, engine.RunOptions{}) },
+		"RunMemorySources": func() (any, error) {
 			return eng.RunMemorySources(noContext, []compilers.Source{spec}, engine.RunOptions{})
 		},
 		"RunDocument": func() (any, error) {

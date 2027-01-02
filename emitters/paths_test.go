@@ -92,7 +92,7 @@ func deviceNameCases() []pathRuleCase {
 
 // refusedCharacterCases returns a case for each character Windows refuses in
 // a name that can reach a segment, docs/emitters/emit/rules.md's list but the
-// slash, which parts segments, and the backslash, which manifest.CheckPath
+// slash, which parts segments, and the backslash, which manifest.ValidatePath
 // refuses too, so lexicalCases holds it.
 func refusedCharacterCases() []pathRuleCase {
 	characters := []rune{'<', '>', ':', '"', '|', '?', '*'}
@@ -130,7 +130,7 @@ func reservedNameCases() []pathRuleCase {
 	return cases
 }
 
-// lexicalCases returns a case for each path manifest.CheckPath refuses by
+// lexicalCases returns a case for each path manifest.ValidatePath refuses by
 // its spelling alone, with the words of the rule it breaks and of the rule
 // pathfold.ValidateSegment refuses one of its segments by, which each breaks too.
 func lexicalCases() []pathRuleCase {
@@ -319,7 +319,7 @@ func segmentBytes(paths []string) int {
 // depths d, 2d and 4d, so linear. Folding ancestors whole, refolding earlier
 // paths, or slicing a folded path's prefixes reddens it. It is blind to work
 // handing that fold nothing: a scan of children kept in a slice, and a fold
-// called directly, as manifest.CheckPath folds a short segment a reserved name
+// called directly, as manifest.ValidatePath folds a short segment a reserved name
 // may match. A change that skips refolding a byte-equal segment updates it.
 func TestCheckPaths_FoldsEachSegmentOnce(t *testing.T) {
 	t.Parallel()

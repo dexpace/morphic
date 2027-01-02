@@ -19,7 +19,7 @@ import (
 )
 
 // TestApply_OnDiskSyncsNothingInADirectorysPlace finishes an interrupted run
-// whose pending manifest records lib/a.go, by a generation that drops it, where
+// whose write journal records lib/a.go, by a generation that drops it, where
 // something else has taken the place of lib by then. A rootFS opens a directory
 // to sync it, so a symlink out of the root there would fail the run each time
 // it is tried and a FIFO would block it: only the root, the one directory read

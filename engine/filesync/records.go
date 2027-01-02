@@ -115,7 +115,7 @@ func readBoundedFile(ctx context.Context, fsys rootFS, name string) (raw []byte,
 	return io.ReadAll(io.LimitReader(contextReader(ctx, file), maxManifestBytes+1))
 }
 
-// decodeReservedFiles decodes the manifest and the pending manifest, returning
+// decodeReservedFiles decodes the manifest and the write journal, returning
 // the error finding each draws
 // (docs/emitters/write-integrate.md#what-the-manifest-records), and refuses a
 // directory or a symlink at the temporary name both are written through, which

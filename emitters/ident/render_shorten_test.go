@@ -35,7 +35,7 @@ func hashOf(identifier string) string {
 	return hex.EncodeToString(digest[:])[:8]
 }
 
-func TestRender_ShortensPastItsCap(t *testing.T) {
+func TestRender_ShortensPastItsByteLimit(t *testing.T) {
 	t.Parallel()
 	tables := tablesOf(t)
 	underscores := func(count int) string { return strings.Repeat("Underscore", count) }
@@ -96,7 +96,7 @@ func TestRender_CasesTheHashAsItsRestPosition(t *testing.T) {
 	assert.Equal(t, "alpha"+strings.Repeat("Alpha", 19)+"A9fa5cac", got.Identifier, "camel: the hash at Rest, Capital")
 }
 
-func TestRender_ShortensNothingUnderTheZeroCap(t *testing.T) {
+func TestRender_ShortensNothingUnderTheZeroByteLimit(t *testing.T) {
 	t.Parallel()
 	role := cappedType(t, 110)
 	role.MaxPathBytes = ident.ByteLimit{}
@@ -153,7 +153,7 @@ func TestRender_SetsTheHashOffAfterTheCharacterAsComposed(t *testing.T) {
 		"a mark, written ending in a hex letter, before a hash beginning with a digit takes _")
 }
 
-func TestRender_MeasuresTheCapOnTheIdentifierAsWritten(t *testing.T) {
+func TestRender_MeasuresTheByteLimitOnTheIdentifierAsWritten(t *testing.T) {
 	t.Parallel()
 	role := goField(t)
 	role.MaxPathBytes = capAt(t, 20)
@@ -164,7 +164,7 @@ func TestRender_MeasuresTheCapOnTheIdentifierAsWritten(t *testing.T) {
 	assert.Equal(t, ident.InferredCharacterNames+","+ident.InferredShortened, got.Inferred)
 }
 
-func TestRender_HoldsEachCapUnderAnyPrefix(t *testing.T) {
+func TestRender_HoldsEachByteLimitUnderAnyPrefix(t *testing.T) {
 	t.Parallel()
 	tables := tablesOf(t)
 	role := goField(t)
@@ -183,7 +183,7 @@ func TestRender_HoldsEachCapUnderAnyPrefix(t *testing.T) {
 	}
 }
 
-func TestRender_ReadsHoldsUnwritableOffWhatItReturns(t *testing.T) {
+func TestRender_ReadsNeedsQuotingOffWhatItReturns(t *testing.T) {
 	t.Parallel()
 	role := kotlinProperty(t)
 	role.Convention = pascal

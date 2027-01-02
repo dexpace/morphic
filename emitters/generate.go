@@ -32,7 +32,7 @@ type TargetOutput struct {
 	Diagnostics []ir.Diagnostic
 }
 
-// Generate runs b's generator on input behind a barrier and holds what it
+// Generate runs c's generator on input behind a barrier and holds what it
 // returns to the contract (docs/emitters/contract/emitter.md#the-checked-calls).
 // The zero ConfiguredTarget, a nil ctx and an input missing its document, facts
 // or plan are caller mistakes. A ctx done before the call yields ctx's error as
@@ -40,15 +40,15 @@ type TargetOutput struct {
 // ErrContract, even where ctx is done; otherwise a ctx done once it returns
 // yields ctx's error, its output dropped unjudged, and an output breaking a
 // duty is a breach. Whatever fails, the TargetOutput is zero.
-func (b ConfiguredTarget) Generate(ctx context.Context, input Input) (TargetOutput, error) {
-	if b.generator == nil {
+func (c ConfiguredTarget) Generate(ctx context.Context, input Input) (TargetOutput, error) {
+	if c.generator == nil {
 		return TargetOutput{}, errors.New("emitters: generate: the zero ConfiguredTarget names no target")
 	}
 	if ctx == nil {
-		return TargetOutput{}, fmt.Errorf("emitters: generate %s: nil context", b.key)
+		return TargetOutput{}, fmt.Errorf("emitters: generate %s: nil context", c.key)
 	}
 	if err := checkInput(input); err != nil {
-		return TargetOutput{}, fmt.Errorf("emitters: generate %s: %w", b.key, err)
+		return TargetOutput{}, fmt.Errorf("emitters: generate %s: %w", c.key, err)
 	}
 	if err := ctx.Err(); err != nil {
 		return TargetOutput{}, err
@@ -61,8 +61,8 @@ func (b ConfiguredTarget) Generate(ctx context.Context, input Input) (TargetOutp
 	// strings alone, so the copy shares nothing a target can write.
 	sources := slices.Clone(input.Doc.Sources)
 	var output Output
-	if caught := panicguard.Catch(func() { output = b.generator.Generate(ctx, input) }); caught != nil {
-		return TargetOutput{}, contractf("emitters: generate %s: Generate: %w", b.key, caught)
+	if caught := panicguard.Catch(func() { output = c.generator.Generate(ctx, input) }); caught != nil {
+		return TargetOutput{}, contractf("emitters: generate %s: Generate: %w", c.key, caught)
 	}
 	if err := ctx.Err(); err != nil {
 		return TargetOutput{}, err
@@ -71,11 +71,11 @@ func (b ConfiguredTarget) Generate(ctx context.Context, input Input) (TargetOutp
 	// is copied before any check reads it, and the copy is what is checked and
 	// returned.
 	output = copyOutput(output)
-	if err := checkOutput(b.key, output, sources); err != nil {
-		return TargetOutput{}, contractf("emitters: generate %s: %w", b.key, err)
+	if err := checkOutput(c.key, output, sources); err != nil {
+		return TargetOutput{}, contractf("emitters: generate %s: %w", c.key, err)
 	}
 	return TargetOutput{
-		Target: b.key, Configuration: b.configuration,
+		Target: c.key, Configuration: c.configuration,
 		Artifacts: output.Artifacts, Diagnostics: output.Diagnostics,
 	}, nil
 }

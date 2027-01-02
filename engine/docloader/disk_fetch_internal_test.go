@@ -15,11 +15,11 @@ import (
 	"github.com/dexpace/morphic/compilers"
 )
 
-// TestDisk_FetchRefusesAURLNoRequestCanBeBuiltFor pins fetch's own guard:
+// TestDefault_FetchRefusesAURLNoRequestCanBeBuiltFor pins fetch's own guard:
 // locate has parsed every URL ReadDocument hands it, so only a direct call
 // reaches the failure of building the request, which must fail the read
 // without sending anything.
-func TestDisk_FetchRefusesAURLNoRequestCanBeBuiltFor(t *testing.T) {
+func TestDefault_FetchRefusesAURLNoRequestCanBeBuiltFor(t *testing.T) {
 	t.Parallel()
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))

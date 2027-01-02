@@ -173,7 +173,7 @@ func TestRole_ValidateTakesCapitalsKeptOrOtherwiseWritten(t *testing.T) {
 	assert.NoError(t, symbols.Validate(tables), "a range holding no upper-case letter")
 }
 
-func TestCapAt(t *testing.T) {
+func TestNewByteLimit(t *testing.T) {
 	t.Parallel()
 	for _, bytes := range []int{-1, 0, 1, 15} {
 		_, err := ident.NewByteLimit(bytes)
