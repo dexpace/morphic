@@ -6,8 +6,9 @@ How each [return shape](../../operations/returns.md) lowers in Kotlin.
   sealed interface `Pet`.
 - **A file.** `suspend fun download(): BinaryResponse`, which holds the media type and gives the
   bytes as they arrive: `suspend fun read(): ByteArray?`, null at the end; `suspend fun bytes()`,
-  all of them; and `suspend fun writeTo(out: OutputStream)`, which writes on `Dispatchers.IO`. It is
-  `AutoCloseable`, and a caller that stops early closes it.
+  all of them; and `suspend fun writeTo(out: OutputStream)`, which writes [on a thread of the
+  runtime's](operations.md#timeouts). It is `AutoCloseable`, and a caller that stops early closes
+  it.
 - **No body.** `Unit`.
 - **Declared headers.** `suspend fun getZoneWithResponse(): Response<Zone, GetZoneHeaders>`. The
   `Response`'s `body` is `Unit` for `void`, and `GetZoneHeaders` is declared even with no property.
@@ -23,7 +24,7 @@ How each [return shape](../../operations/returns.md) lowers in Kotlin.
 the way a failure does ([what a failure prints](errors.md#what-a-failure-prints)). The `toString` of
 the first two shows the status, the declared headers and the body, each through its own, or the
 marker where its type is sensitive or the envelope's member it is read from redacted, and for each
-element of a list or a map whose type is, which a `String` of its own would not show and the
+element, key and value in it whose type is, which a `String` of its own would not show and the
 operation's record tells the runtime ([redaction](../../refine/redaction.md#a-redacted-value)), and
 no raw header, as [Go's](../go/returns.md#what-a-response-prints) do. `OtherResponse` keeps a
 class's `toString`, which prints neither.

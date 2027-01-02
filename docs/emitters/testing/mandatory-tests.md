@@ -587,21 +587,22 @@ them.
     passed; in Go a file that grows while it is sent arrives at the length it had and its call
     succeeds, and the writer of a pipe a refused upload read from is unblocked; a call whose
     `Authenticator` fails with the runtime's `ErrNotFound` does not answer it; in Kotlin/JVM a call
-    made with each thread of the common pool held returns its response, as do 16 at once whose
-    `Authenticator`s each block on a call of the SDK's, and an `Authenticator`'s own `withTimeout`
-    passing is a `TransportException`; a `Retry-After` is waited for up to the `Max` of the backoff
-    that applies, `Throttled`'s after a 429 no error case marks and `Backoff`'s after a 503, one
-    past it returns the response, one shorter than the wait the backoff drew waits that, a
-    `Retry-After: 0` under a `Jitter` of 1 waiting the wait drawn and not the schedule's, and one
-    that is no count of seconds and no date is read as absent. Under a `MaxAttempts` of 5 and a
-    `Jitter` of 0, a call failing 503, 503, 429, 429 waits 500ms, 1s, 4s and 8s, the step being the
-    attempt's number. A stream held open with no byte for `Timeout.Idle` fails its reader with a
-    timeout, which in Go `errors.Is` matches to neither `context.Canceled` nor
-    `context.DeadlineExceeded`, and one sent a comment line within it reads on, a writer whose bytes
-    the server stops taking fails the same way, and neither is ended by `Timeout.Request`; a walk
-    refuses the fetch past `Pagination.MaxPages` and a poller the poll past `Polling.MaxPolls`, each
-    failing by naming its member, the poller pollable again. A 307 and a 308 each send the method
-    and body again, a 303 a `GET` and to a `HEAD` a `HEAD`, a 301 and a 302 to a `DELETE` the
+    made with each thread of the common pool held returns its response, as do 80 made from
+    `Dispatchers.IO` in a `runBlocking` that each upload an `InputStream` or call `writeTo`, and 16
+    at once whose `Authenticator`s each block on a call of the SDK's in one, and an
+    `Authenticator`'s own `withTimeout` passing is a `TransportException`; a `Retry-After` is waited
+    for up to the `Max` of the backoff that applies, `Throttled`'s after a 429 no error case marks
+    and `Backoff`'s after a 503, one past it returns the response, one shorter than the wait the
+    backoff drew waits that, a `Retry-After: 0` under a `Jitter` of 1 waiting the wait drawn and not
+    the schedule's, and one that is no count of seconds and no date is read as absent. Under a
+    `MaxAttempts` of 5 and a `Jitter` of 0, a call failing 503, 503, 429, 429 waits 500ms, 1s, 4s
+    and 8s, the step being the attempt's number. A stream held open with no byte for `Timeout.Idle`
+    fails its reader with a timeout, which in Go `errors.Is` matches to neither `context.Canceled`
+    nor `context.DeadlineExceeded`, and one sent a comment line within it reads on, a writer whose
+    bytes the server stops taking fails the same way, and neither is ended by `Timeout.Request`; a
+    walk refuses the fetch past `Pagination.MaxPages` and a poller the poll past `Polling.MaxPolls`,
+    each failing by naming its member, the poller pollable again. A 307 and a 308 each send the
+    method and body again, a 303 a `GET` and to a `HEAD` a `HEAD`, a 301 and a 302 to a `DELETE` the
     `DELETE`, while a 302 the operation declares, a 301 and a 302 to a `POST`, a 307 whose body was
     a stream, a redirect from `https` to `http` and the redirect past `Redirects.Max` are returned
     as the response; a redirect to another origin carries none of the client's credentials, and one

@@ -7,7 +7,8 @@ What each [scope](../../refine/reserved-names.md) reserves in Kotlin.
 **The units**, which exist under a split or a partition ([output units](overview.md#output-units)):
 
 - `buildSrc`, which Gradle refuses as a project's name wherever its directory is;
-- `bom`, whose module would publish over the platform ([one version](overview.md#one-version));
+- `bom`, whose module would publish over the platform ([one version](overview.md#one-version)), and
+  on Multiplatform the suffix of each of its artifacts, `jvm` among them;
 - the root project's name, since Gradle tells two projects apart by group and name alone and
   resolves the root's dependency on such a module to the root itself ("Circular dependency between
   the following tasks"). So a root project the options name `shared` or `runtime`, a module the

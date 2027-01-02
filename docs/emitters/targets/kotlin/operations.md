@@ -69,8 +69,10 @@ of one holding the body ([the body](../../refine/requests.md#the-body)). A body 
 `BodySource.of(bytes)`, and a caller may implement. One of bytes is a body the runtime holds, sent
 with its length and sent again as any such body is, as is a multipart body whose parts are all held,
 and any other is a stream its caller writes, a `FileInputStream`'s sent with the length its channel
-has left. A file part is the runtime's `FilePart(source, name, contentType)`, the last two nullable.
-A choice among parameters adds no property and no type, and `validate()` checks it.
+has left, where it gives a position and more than 0 is left: `/dev/stdin` gives none, and a file of
+`/proc` tells 0 and holds bytes. A file part is the runtime's `FilePart(source, name, contentType)`,
+the last two nullable. A choice among parameters adds no property and no type, and `validate()`
+checks it.
 
 ## Pagination
 
@@ -175,9 +177,8 @@ seen on Java 21 and, where it names them, 11 and 17:
   that pool busy, as with each of its threads in a Java caller's `supplyAsync` or a parallel stream,
   a response that came in 4 ms completed nothing, and the call timed out (Java 11, 17 and 21). So
   the transport takes the status, the headers and the body's publisher where the client calls the
-  `BodyHandler`, on its own executor, and reads the future for a failure and a 407 alone. On Java 17
-  a client given an executor calls the handler from that pool too, and a failure waits for the pool
-  on each, both of which the package's documentation says.
+  `BodyHandler`, on its own executor, and reads the future for a failure and a 407 alone, each of
+  which waits for that pool, as the package's documentation says.
 - **Five headers are the client's own**, `Connection`, `Content-Length`, `Expect`, `Host` and
   `Upgrade` ("restricted header name"). A `Content-Length` parameter is the length the body's
   publisher states, so one that disagrees with a body the runtime holds is refused unsent, a stream
@@ -221,10 +222,9 @@ seen on Java 21 and, where it names them, 11 and 17:
   ends the body: of `ab`, an empty array and `c`, a server read `ab`, answered 200, and took the
   rest for its connection's next request (Java 11 and 17; 21 sends it whole). So the publisher asks
   the source again, and its `null` alone ends the body. The runtime closes a source once the call
-  has ended, however it ends, and with it the `InputStream` it was built over, on a coroutine the
-  call does not wait for, since a `URL`'s stream waits in `close()` for a read under way: 2.8 s,
-  until its server sent more (Java 11, 17 and 21). What `close()` throws decides nothing and is
-  shown nowhere.
+  has ended, however it ends, and with it the `InputStream` it was built over, without the call
+  waiting for it, since a `URL`'s stream waits in `close()` for a read under way: 2.8 s, until its
+  server sent more (Java 11, 17 and 21). What `close()` throws decides nothing and is shown nowhere.
 - **What it gives back is not all a response.** Where a proxy answers a tunnel with a 407 the
   response's body is null, which the runtime reads as empty; any other refusal, a chunked response
   with trailers, a 204 stating a length past 0 or chunks, and a head past 384 KB is a transport's
@@ -262,17 +262,24 @@ A caller's `Transport` returns once the response's head has arrived, follows no 
 The runtime times each attempt, and each read or write of a body it does not buffer, with
 `withTimeoutOrNull`, whose null is its own bound passing and no other, its block handing back what
 was read in a value of its own, since a read's null is the body's end, and sets no timeout of the
-HTTP client ([runtime policy](../../contract/runtime-policy.md#what-a-layer-writes)). It does so
-under a dispatcher of its own, a `Dispatchers.IO.limitedParallelism(16)`, since a caller's may keep
-a clock of its own, as a test's virtual one does, and a shared one may have no thread left: with
-each of the 4 threads of `Dispatchers.Default` held in the `runBlocking` that [a Java
-caller](#java-callers) writes, calls timed under it neither returned nor timed out, and of 80 so
-made from `Dispatchers.IO` and timed under it 10 returned, where each returned under the runtime's
-(kotlinx.coroutines 1.10.2). **Only its timers and its own reads run there.** What the caller wrote,
-an `Authenticator`, a `Transport`, a `BodySource` and the hook, runs in the context the hook
-returned, its dispatcher included and its `Job` not, and an `InputStream` is read on
-`Dispatchers.IO`: 16 `Authenticator`s that each blocked on a token call of the SDK's held all 16
-threads, so nothing returned and nothing timed out, and run in their callers' context each returned.
+HTTP client ([runtime policy](../../contract/runtime-policy.md#what-a-layer-writes)).
+
+**No step of a call waits for a thread the program may hold.** A Java caller's `runBlocking`
+([below](#java-callers)), a parallel stream or a coroutine that blocks can hold each thread of
+`Dispatchers.Default`, of `Dispatchers.IO` or of the common pool, and a call waiting for one of them
+then neither returned nor timed out (kotlinx.coroutines 1.10.2, Java 11, 17 and 21). So, but for a
+failure, which the JDK hands over on the common pool alone ([the transport](#the-transport)):
+
+- the runtime's timers run under a dispatcher of its own, a `Dispatchers.IO.limitedParallelism(16)`,
+  which no one else's threads fill, and which keeps the real clock where a test's keeps a virtual
+  one;
+- an `InputStream` is read, an `OutputStream` written and a source closed on daemon threads the
+  runtime starts for them and keeps for the next;
+- what the caller wrote, an `Authenticator`, a `Transport`, a `BodySource` and the hook, runs in the
+  context the hook returned, its dispatcher included and its `Job` not, so it holds its own caller's
+  thread and none of the runtime's: 16 `Authenticator`s that each blocked on a token call of the
+  SDK's otherwise held all 16.
+
 Catching `withTimeout`'s `TimeoutCancellationException` would take a caller's bound for the
 runtime's: a caller's own `withTimeoutOrNull(200) { … }` around a call then threw the runtime's
 `TimeoutException` and gave no null (kotlinx.coroutines 1.10.2). The JDK's own `HttpRequest.timeout`

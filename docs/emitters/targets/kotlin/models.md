@@ -66,8 +66,8 @@ A caller writes `IamAccount("a1", "Ada", IamAccountType.STANDARD) { createdOn = 
   while their hashes differ. `toString` appends to one `StringBuilder`, since kotlinc 2.4.0 compiles
   a template of fewer than 200 parts to a call whose frames grow with them: nested, a model of 199
   members so written overflowed Java 11's default stack at 24 levels, and appended printed 64 on 256
-  KB. It shows a member the model redacts as `[REDACTED]`, each element of a list and each value of
-  a map whose type is sensitive so, and the whole value where the model's own type is
+  KB. It shows a member the model redacts as `[REDACTED]`, each element, key and value it holds
+  whose type is sensitive so, at any depth, and the whole value where the model's own type is
   ([redaction](../../refine/redaction.md#a-redacted-value)). A member of type `Nothing?`, as the 258
   of the golden spec typed by an enum of no member are (spec @490dda2e), is compared by neither,
   since kotlinc warns of a condition that is always true, and printed as the text `null`, since
