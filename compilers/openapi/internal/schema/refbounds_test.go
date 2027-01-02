@@ -91,7 +91,7 @@ func TestRefBounds_ATextBoundReachesTheEnumWhereOneConjunctWritesIt(t *testing.T
 		assert.Equal(t, "30 /components/schemas/Instant/maxLength", kept("Alone")["openapi:maxLength"])
 		assert.Equal(t, "25 /components/schemas/Own/maxLength", kept("Own")["openapi:maxLength"])
 		assert.Equal(t, []string{"openapi:$ref/0", "openapi:$ref/1"}, slices.Sorted(maps.Keys(kept("Two"))))
-		unhomed := withCode(diags, diag.UnhomedConstruct)
+		unhomed := withCode(diags, diag.UnmodeledConstruct)
 		at := make([]string, 0, len(unhomed))
 		for _, diagnostic := range unhomed {
 			at = append(at, string(diagnostic.Provenance.Pointer))

@@ -766,7 +766,7 @@
   "diagnostics": [
     {
       "severity": "warning",
-      "code": "openapi/validation/validation-type-mismatch",
+      "code": "openapi/validation/type-mismatch",
       "message": "Security Requirement Object field \"apiKeyAuth\" must be a list of strings in OpenAPI 3.1 (Security Requirement Object); it is null, which is read as listing no scopes",
       "provenance": {
         "source": 0,
@@ -779,7 +779,7 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/validation/validation-type-mismatch",
+      "code": "openapi/validation/type-mismatch",
       "message": "Security Requirement Object field \"undeclaredAuth\" must be a list of strings in OpenAPI 3.1 (Security Requirement Object); it is null, which is read as listing no scopes",
       "provenance": {
         "source": 0,

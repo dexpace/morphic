@@ -192,7 +192,7 @@ func TestExternalContent_WhatAReferenceItWritesReachesIsValidated(t *testing.T) 
 			assert.Equal(t, ir.Provenance{
 				Source: 2, Pointer: "/components/parameters/Bad/in", Position: ir.Position{Line: 6, Column: 26},
 			}, found[0].Provenance)
-			assert.Equal(t, diag.Validation+"/validation-allowed-values", found[0].Code)
+			assert.Equal(t, diag.Validation+"/allowed-values", found[0].Code)
 			assert.Contains(t, found[0].Message, `Parameter Object field "in" must be one of`)
 			require.Len(t, doc.Sources, 3)
 			assert.Equal(t, "b.yaml", filepath.Base(doc.Sources[2].Path))

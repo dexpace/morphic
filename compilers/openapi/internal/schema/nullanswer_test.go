@@ -15,15 +15,15 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/ir"
 )
 
 // inferred is a reference whose null only the nullable-inference policy admits.
 func inferred(target ir.TypeID) ir.TypeRef {
-	return ir.TypeRef{Target: target, Nullable: true, Inferred: lowering.NullableInferenceHeuristic}
+	return ir.TypeRef{Target: target, Nullable: true, Inferred: schemactx.NullableInferenceHeuristic}
 }
 
 // primitive is the shared primitive of kind primitiveKind.
@@ -482,7 +482,7 @@ func TestNullableInference_AnEntryWidensTheAllOfHoldingIt(t *testing.T) {
 	kept, ok := doc0Model(doc)
 	require.True(t, ok)
 	assert.NotContains(t, kept.Unmodeled, "openapi:nullable", "the policy reads the nullable, which widens nothing past the structure")
-	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnwidenedNullable, "/components/schemas/Holder/properties/p/allOf/1/nullable"))
+	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.NullableNotApplied, "/components/schemas/Holder/properties/p/allOf/1/nullable"))
 
 	off, offDiags := compileNullable(t, src, true)
 	model, ok := doc0Model(off)
@@ -1067,7 +1067,7 @@ func TestNullAlone_ReadsTheSchemasOwnKeywords(t *testing.T) {
 			src := openapitest.ComponentSpecVer(testCase.version, "    Nil: {type: \"null\"}\n    Str: {type: string}\n"+
 				"    Node: {$dynamicAnchor: node, type: string}\n    S: "+testCase.schema+"\n")
 			for _, off := range []bool{false, true} {
-				lowerer, _ := schema.LoweredWith(t, src, lowering.Policy{NullableInference: lowering.NullableInference{Disabled: off}})
+				lowerer, _ := schema.LoweredWith(t, src, schemactx.Policy{NullableInference: schemactx.NullableInference{Disabled: off}})
 				jsonSchema, ok := lowerer.Doc.Components.GetSchemas().Get("S")
 				require.True(t, ok)
 				want := testCase.on

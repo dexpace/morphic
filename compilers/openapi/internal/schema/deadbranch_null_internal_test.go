@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx/servicectxtest"
 )
 
 // TestUnreachableBranch_ReadsANullWhereTheIRHoldsIt holds the unreachable-branch
@@ -24,13 +24,13 @@ import (
 // depth cuts (docs/compilers/openapi.md#union-beside-structure).
 func TestUnreachableBranch_ReadsANullWhereTheIRHoldsIt(t *testing.T) {
 	t.Parallel()
-	serviceContext := servicetest.Context(t, openapitest.ComponentSpecVer("3.1.0", deadNullSpec()), service.Policy{})
+	serviceContext := servicectxtest.Context(t, openapitest.ComponentSpecVer("3.1.0", deadNullSpec()), servicectx.Policy{})
 	for name, dead := range map[string]bool{
 		"OnAVariant": false, "OnALenientVariant": false, "BesideNoNull": true,
 		"DownAChainToNoNull": true, "KeptOutDownAChain": true, "DownAChainToNull": false,
 	} {
-		schemaStatement := heldAt(serviceContext.Ctx, jsontext.Pointer("/components/schemas/"+name))
-		assert.Equal(t, []bool{dead, false}, deadBranches(serviceContext.Ctx, schemaStatement.Schema, schemaStatement.Schema), name)
+		schemaStatement := heldAt(serviceContext.Context, jsontext.Pointer("/components/schemas/"+name))
+		assert.Equal(t, []bool{dead, false}, deadBranches(serviceContext.Context, schemaStatement.Schema, schemaStatement.Schema), name)
 	}
 }
 

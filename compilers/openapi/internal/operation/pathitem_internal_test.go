@@ -34,7 +34,7 @@ func TestApplyPathItemDocs_WritesTheBindingItIsGiven(t *testing.T) {
 	item := &soa.PathItem{Summary: &summary, Description: &description}
 	var kept ir.Unmodeled
 	var docs ir.Docs
-	diags := applyPathItemDocs(lowerer.ctx, onOperations(&kept, &docs), item, "/paths/~1a", owners{}.cedes(0))
+	diags := applyPathItemDocs(lowerer.ctx, onOperations(&kept, &docs), item, "/paths/~1a", owners{}.isOverridden(0))
 
 	bound := &ir.Operation{Bindings: ir.OperationBindings{HTTP: []ir.HTTPBinding{{}, {}}}}
 	diags = append(diags, keepOn(bound, kept, docs, nil)...)
@@ -54,7 +54,7 @@ func TestApplyPathItemDocs_WritesTheBindingItIsGiven(t *testing.T) {
 // nothing it did not keep.
 //
 // The input is synthetic, but the branch is not hypothetical: a pair merged in
-// through a `<<` chain deeper than nodeview.MergeDepthLimit is one the model
+// through a `<<` chain deeper than yamltree.MergeDepthLimit is one the model
 // reads and the compiler's raw read does not, so a real document reaches here
 // with GetSummary non-empty.
 func TestApplyPathItemDocs_WithoutRootNode(t *testing.T) {
@@ -63,7 +63,7 @@ func TestApplyPathItemDocs_WithoutRootNode(t *testing.T) {
 	summary, description := "documented", "at length"
 	var kept ir.Unmodeled
 	diags := applyPathItemDocs(lowerer.ctx, onNearestNode(&kept, "/paths/~1a"),
-		&soa.PathItem{Summary: &summary, Description: &description}, "/paths/~1a", owners{}.cedes(0))
+		&soa.PathItem{Summary: &summary, Description: &description}, "/paths/~1a", owners{}.isOverridden(0))
 	assert.Nil(t, kept, "documentation with no raw node is not preserved")
 	assert.Empty(t, diags)
 }
@@ -219,5 +219,5 @@ func TestKeepOn_RefusesAnEntryTheOperationHolds(t *testing.T) {
 	diags := keepOn(refused, kept, ir.Docs{}, nil)
 	assert.Equal(t, own, refused.Unmodeled[key], "the operation's own entry stays")
 	require.Len(t, diags, 1, "the refusal is reported")
-	assert.Equal(t, diag.UnknownKeyEntryAlreadyClaimed, diags[0].Code)
+	assert.Equal(t, diag.UnmodeledKeyCollision, diags[0].Code)
 }

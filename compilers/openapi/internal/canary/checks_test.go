@@ -29,7 +29,7 @@ const goodRecord = "# Title\n\n## Section\n\n" +
 	"- Pinned by: `TestLibraryBehaviour/first-entry`\n" +
 	"- Code:\n" +
 	"  - `load.first` does a thing,\n    over two lines.\n" +
-	"  - `scan.Type.Method` does another.\n\n" +
+	"  - `treescan.Type.Method` does another.\n\n" +
 	"#558 is an issue, not a heading.\n\n" +
 	"### `second-entry`\n\n" +
 	"- Verified at: v1.2.3\n" +
@@ -45,7 +45,7 @@ func TestParseRecord_ReadsEachEntry(t *testing.T) {
 	require.Empty(t, problems)
 	assert.Equal(t, []entry{
 		{key: "first-entry", line: 5, verified: "v1.2.3", pinnedBy: "TestLibraryBehaviour/first-entry",
-			code: []string{"load.first", "scan.Type.Method"}},
+			code: []string{"load.first", "treescan.Type.Method"}},
 		{key: "second-entry", line: 23, verified: "v1.2.3", pinnedBy: "TestLibraryBehaviour/second-entry",
 			code: []string{"openapi.Limits.Field"}},
 	}, entries)
@@ -70,12 +70,12 @@ func TestParseRecord_ReportsEachShapeProblem(t *testing.T) {
 			"- Pinned by: `TestLibraryBehaviour/second-entry`\n- Pinned by: `x`\n", `writes the field "Pinned by" twice`},
 		{"no Code item", "- Code:\n  - `openapi.Limits.Field` is a field.\n", "- Code:\n",
 			"second-entry names no declaration under"},
-		{"a Code item naming nothing", "  - `scan.Type.Method` does another.", "  - another.", "names no declaration"},
+		{"a Code item naming nothing", "  - `treescan.Type.Method` does another.", "  - another.", "names no declaration"},
 		{"a field no reader knows", "- Code:\n  - `openapi", "- Owner: me\n- Code:\n  - `openapi", "a field no reader knows"},
-		{"a Code item on the bullet's line", "- Code:\n  - `openapi", "- Code: `scan.X`\n  - `openapi",
+		{"a Code item on the bullet's line", "- Code:\n  - `openapi", "- Code: `treescan.X`\n  - `openapi",
 			"on the bullet's own line"},
-		{"a Code line that is no item", "  - `scan.Type.Method` does another.",
-			"  - `scan.Type.Method` does another.\n  stray", "a Code line that is no item"},
+		{"a Code line that is no item", "  - `treescan.Type.Method` does another.",
+			"  - `treescan.Type.Method` does another.\n  stray", "a Code line that is no item"},
 		{"a continuation before any item", "- Code:\n  - `openapi", "- Code:\n    orphan\n  - `openapi",
 			"a Code line that is no item"},
 	}
@@ -177,7 +177,7 @@ func TestDocOf_ReportsWhatItCannotFind(t *testing.T) {
 	doc, err := docOf(pkgs, "load.readyForModel")
 	require.NoError(t, err)
 	assert.True(t, citesEntry(doc, "anchored-entry-dropped"), "the control finds a real declaration")
-	for _, symbol := range []string{"scan.Cycles", "load.noSuchName", "load.reach.noSuchMember", "load", "a.b.c.d"} {
+	for _, symbol := range []string{"treescan.Cycles", "load.noSuchName", "load.reach.noSuchMember", "load", "a.b.c.d"} {
 		_, err := docOf(pkgs, symbol)
 		assert.Error(t, err, symbol)
 	}

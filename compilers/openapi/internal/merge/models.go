@@ -19,7 +19,7 @@ import (
 const maxModelPairs = 64
 
 // modelPairs is a fresh budget for the model pairs one judgment compares.
-func modelPairs() *budget.Budget {
+func modelPairs() *budget.Counter {
 	pairBudget := budget.New(budget.AtMost(maxModelPairs))
 	return &pairBudget
 }
@@ -29,7 +29,7 @@ func modelPairs() *budget.Budget {
 // every type one names relates to the other's as the same type or as that rule
 // relates the two models. Any other pair is unrelated here, as is one past the
 // judgment's budget.
-func (judge typeJudge) models(firstRef ir.TypeRef, firstModel *ir.Model, secondRef ir.TypeRef, secondModel *ir.Model, depth int) relation {
+func (judge typeComparator) models(firstRef ir.TypeRef, firstModel *ir.Model, secondRef ir.TypeRef, secondModel *ir.Model, depth int) relation {
 	if judge.modelPairs == nil || !judge.modelPairs.Spend(1) {
 		return relUnrelated
 	}
@@ -40,7 +40,7 @@ func (judge typeJudge) models(firstRef ir.TypeRef, firstModel *ir.Model, secondR
 		return relUnrelated
 	}
 	if (membersKeepReference(firstModel) || membersKeepReference(secondModel)) &&
-		!judge.sites.walk.DeclarationsAdmitAlike(firstModel.Provenance, secondModel.Provenance) {
+		!judge.sites.walk.DeclarationsEquivalent(firstModel.Provenance, secondModel.Provenance) {
 		return relUnrelated
 	}
 	outer := judge.sites.copies(judge.registryReader, firstRef, firstModel, secondRef, secondModel, depth)
@@ -62,8 +62,8 @@ func (judge typeJudge) models(firstRef ir.TypeRef, firstModel *ir.Model, secondR
 // composing one set of parts are alike (GitHub #2123). Exact target matches are
 // paired in O(n) first, and any remaining structural pairs spend from
 // pairBudget so reversed lists cannot drive quadratic work.
-func sameSet(judge typeJudge, firstRefs, secondRefs []ir.TypeRef, holds func(relation) bool,
-	pairBudget *budget.Budget, depth int,
+func sameSet(judge typeComparator, firstRefs, secondRefs []ir.TypeRef, holds func(relation) bool,
+	pairBudget *budget.Counter, depth int,
 ) bool {
 	if len(firstRefs) != len(secondRefs) {
 		return false
@@ -100,9 +100,9 @@ func sameSet(judge typeJudge, firstRefs, secondRefs []ir.TypeRef, holds func(rel
 // firstRef (same null admission and relation satisfying holds), spending one
 // pairBudget unit per structural check. It returns false when none matches or
 // pairBudget runs out.
-func findStructuralMatch(judge typeJudge, firstRef ir.TypeRef, firstAdmitsNull bool,
+func findStructuralMatch(judge typeComparator, firstRef ir.TypeRef, firstAdmitsNull bool,
 	secondRefs []ir.TypeRef, secondNull, paired []bool, holds func(relation) bool,
-	pairBudget *budget.Budget, depth int,
+	pairBudget *budget.Counter, depth int,
 ) (int, bool) {
 	for candidate, secondRef := range secondRefs {
 		if paired[candidate] || firstAdmitsNull != secondNull[candidate] {
@@ -221,7 +221,7 @@ func sitelessUnmodeled(unmodeled ir.Unmodeled) ir.Unmodeled {
 
 // membersKeepReference reports whether a property of model keeps a reference
 // under Unmodeled (keepsReference), which says the same only where what it
-// lands on admits alike (FieldDeclarationContext.DeclarationsAdmitAlike).
+// lands on admits alike (FieldDeclarationContext.DeclarationsEquivalent).
 func membersKeepReference(model *ir.Model) bool {
 	return slices.ContainsFunc(model.Properties, func(property ir.Property) bool {
 		return keepsReference(&ir.Scalar{Unmodeled: property.Unmodeled})

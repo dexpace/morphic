@@ -11,10 +11,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/compilers/compile"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -78,9 +78,9 @@ func TestEscapedComponentName_DecodesInDiscriminatorValueAndHints(t *testing.T) 
 	choice, ok := typeByName(doc, "Choice").(*ir.Union)
 	require.True(t, ok, "Choice should be a union")
 	require.Len(t, choice.Variants, 2)
-	assert.Equal(t, compile.NamingHint("Cat/Dog").Hint, choice.Variants[0].Name.Hint,
+	assert.Equal(t, compilerkit.NamingHint("Cat/Dog").Hint, choice.Variants[0].Name.Hint,
 		"the variant naming a $ref with an RFC 6901 escape takes the decoded name")
-	assert.Equal(t, compile.NamingHint("Fish-Tank").Hint, choice.Variants[1].Name.Hint,
+	assert.Equal(t, compilerkit.NamingHint("Fish-Tank").Hint, choice.Variants[1].Name.Hint,
 		"and one naming a $ref with a percent escape takes its decoded name")
 
 	assert.NotContains(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/Mixed/allOf/0"),
@@ -88,12 +88,12 @@ func TestEscapedComponentName_DecodesInDiscriminatorValueAndHints(t *testing.T) 
 
 	def, ok := doc.Types[ir.TypeID("type/anonymous/components/schemas/Host/$defs/a~1b")]
 	require.True(t, ok, "a $ref into $defs hoists the definition it names")
-	assert.Equal(t, compile.NamingHint("a/b").Hint, def.Common().Name.Hint,
+	assert.Equal(t, compilerkit.NamingHint("a/b").Hint, def.Common().Name.Hint,
 		"a node a $ref names inside another schema takes its decoded key")
 
 	inner, ok := doc.Types[ir.TypeID("type/anonymous/components/schemas/Host/$defs/inner")]
 	require.True(t, ok, "a $ref to a $ref carrying a sibling hoists a node of its own")
-	assert.Equal(t, compile.NamingHint("inner").Hint, inner.Common().Name.Hint,
+	assert.Equal(t, compilerkit.NamingHint("inner").Hint, inner.Common().Name.Hint,
 		"and one that is itself a $ref is named for its position, as a property holding a $ref is (GitHub #519)")
 }
 
@@ -166,7 +166,7 @@ func TestUntitledProbe_WritesNoTitle(t *testing.T) {
 // refAt says where that $ref aims, at the node asserted or above it. A
 // reference only promises a node, so the declaration names each one in either
 // order; the rows pin the spelling each position takes here, and
-// naming.TestAt_NamesASchemaByItsStructure every spelling the namer gives.
+// schemaname.TestAt_NamesASchemaByItsStructure every spelling the namer gives.
 func TestInlinePosition_HintIsTheSameInBothOrders(t *testing.T) {
 	t.Parallel()
 	for _, testCase := range []struct {
@@ -375,7 +375,7 @@ func TestPureRefPosition_IsNamedByItsDeclarationInBothOrders(t *testing.T) {
 // the pointer alone would name the position "schema_item" where its owner, a
 // response, names it "response_item". /b's declaration interns nothing at the
 // pure $ref, and the alias a reference hoists there takes the owner's name
-// (lowering.NameAt), whichever of /b or /a lowers first.
+// (schemactx.NameAt), whichever of /b or /a lowers first.
 func TestPureRefPosition_UnderPathsIsNamedByItsDeclaration(t *testing.T) {
 	t.Parallel()
 	const id = ir.TypeID("type/anonymous/paths/~1b/get/responses/200/content/application~1json/schema/items")
@@ -427,7 +427,7 @@ func TestAlias_CarriesTheBoundsWrittenBesideIt(t *testing.T) {
 	want := ir.Constraints{Min: &two, ExclusiveMin: &one, MinLength: &six}
 	doc, diags := schema.LowerSpecWith(t, openapitest.ComponentSpec(
 		"    A: {items: {type: string}, minimum: 2, exclusiveMinimum: 1, minLength: 6}\n"),
-		lowering.Policy{KindInference: lowering.KindInference{Disabled: true}})
+		schemactx.Policy{KindInference: schemactx.KindInference{Disabled: true}})
 	openapitest.RequireNoErrorDiags(t, diags)
 	sc, ok := typeByName(doc, "A").(*ir.Scalar)
 	require.True(t, ok, "the position hoists an alias of its own")

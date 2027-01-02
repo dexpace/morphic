@@ -30,18 +30,18 @@ func TestPageStatementOf_ReadsAnExpressionOrAMark(t *testing.T) {
 		name  string
 		src   promotion.ExtensionSource
 		value string
-		want  promotion.PageStatement
+		want  promotion.PaginationExtension
 	}{
 		{"an expression", expression, `{"cursor":"$request.c"}`,
-			promotion.PageStatement{Expression: "$request.c", Stated: true, Written: true}},
-		{"an expression key written false", expression, `false`, promotion.PageStatement{Written: true}},
-		{"a mark", mark, `{"purpose":"cursor"}`, promotion.PageStatement{Stated: true, Written: true}},
-		{"a mark key written false", mark, `false`, promotion.PageStatement{Written: true}},
+			promotion.PaginationExtension{Expression: "$request.c", Stated: true, Written: true}},
+		{"an expression key written false", expression, `false`, promotion.PaginationExtension{Written: true}},
+		{"a mark", mark, `{"purpose":"cursor"}`, promotion.PaginationExtension{Stated: true, Written: true}},
+		{"a mark key written false", mark, `false`, promotion.PaginationExtension{Written: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			entries := ir.Unmodeled{"openapi:" + tc.src.Key: vendorExtension(tc.value)}
-			got, diags := promotion.PageStatementOf(promoter, promotion.TargetPaginationCursor, tc.src, entries, nil)
+			got, diags := promotion.PaginationExtensionOf(promoter, promotion.TargetPaginationCursor, tc.src, entries, nil)
 			assert.Equal(t, tc.want.Expression, got.Expression)
 			assert.Equal(t, tc.want.Stated, got.Stated)
 			assert.Equal(t, tc.want.Written, got.Written)
@@ -54,9 +54,9 @@ func TestPageStatementOf_ReadsAnExpressionOrAMark(t *testing.T) {
 		})
 	}
 	for _, src := range []promotion.ExtensionSource{expression, mark} {
-		got, diags := promotion.PageStatementOf(promoter, promotion.TargetPaginationCursor, src,
+		got, diags := promotion.PaginationExtensionOf(promoter, promotion.TargetPaginationCursor, src,
 			ir.Unmodeled{"openapi:x-other": vendorExtension(`{"cursor":"$request.c","purpose":"cursor"}`)}, nil)
-		assert.Equal(t, promotion.PageStatement{}, got, "a node keeping another key: %s", src)
+		assert.Equal(t, promotion.PaginationExtension{}, got, "a node keeping another key: %s", src)
 		assert.Empty(t, diags)
 	}
 }
@@ -169,7 +169,7 @@ func TestPageStatementOf_ReportsWhatStatesNoValueOfAWalk(t *testing.T) {
 			if tc.src.Key == link.Key {
 				target = promotion.TargetPaginationNextLink
 			}
-			got, diags := promotion.PageStatementOf(promoter, target, tc.src,
+			got, diags := promotion.PaginationExtensionOf(promoter, target, tc.src,
 				ir.Unmodeled{"openapi:" + tc.src.Key: vendorExtension(tc.value)}, nil)
 			assert.True(t, got.Written, "a key the node keeps is written, whatever it holds")
 			assert.Equal(t, tc.stated, got.Stated)
@@ -209,26 +209,26 @@ func TestPageStatementOf_ReadsTheRootForTrue(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
 		own, root     ir.Unmodeled
-		want          promotion.PageStatement
+		want          promotion.PaginationExtension
 		code, pointer string
 	}{
 		{"a root stating the walk", onTrue, rootKey(`{"cursor":"$request.c"}`),
-			promotion.PageStatement{Expression: "$request.c", At: ir.Provenance{Pointer: "/x-page/cursor"}, Stated: true,
+			promotion.PaginationExtension{Expression: "$request.c", At: ir.Provenance{Pointer: "/x-page/cursor"}, Stated: true,
 				Written: true}, "", ""},
 		{"a root writing none", onTrue, ir.Unmodeled{},
-			promotion.PageStatement{At: operationAt(), Written: true}, "openapi/unpromoted-extension", "/paths/~1x/get/x-page"},
+			promotion.PaginationExtension{At: operationAt(), Written: true}, "openapi/unpromoted-extension", "/paths/~1x/get/x-page"},
 		{"a root writing true", onTrue, rootKey(`true`),
-			promotion.PageStatement{At: operationAt(), Written: true}, "openapi/unpromoted-extension", "/x-page"},
+			promotion.PaginationExtension{At: operationAt(), Written: true}, "openapi/unpromoted-extension", "/x-page"},
 		{"a path item's statement beside the true, nearer than the root's", ir.Unmodeled{"openapi:x-page": operationKey(`true`),
 			"openapi:pathItem/x-page": operationKey(`{"cursor":"$request.d"}`)}, rootKey(`{"cursor":"$request.c"}`),
-			promotion.PageStatement{Expression: "$request.d", At: ir.Provenance{Pointer: "/paths/~1x/get/x-page/cursor"},
+			promotion.PaginationExtension{Expression: "$request.d", At: ir.Provenance{Pointer: "/paths/~1x/get/x-page/cursor"},
 				Stated: true, Written: true}, "", ""},
 		{"no root, as for a node that is no operation", onTrue, nil,
-			promotion.PageStatement{At: operationAt(), Written: true}, "openapi/degraded-construct", "/paths/~1x/get/x-page"},
+			promotion.PaginationExtension{At: operationAt(), Written: true}, "openapi/degraded-construct", "/paths/~1x/get/x-page"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, diags := promotion.PageStatementOf(promoter, promotion.TargetPaginationCursor, src, tc.own, tc.root)
+			got, diags := promotion.PaginationExtensionOf(promoter, promotion.TargetPaginationCursor, src, tc.own, tc.root)
 			assert.Equal(t, tc.want, got)
 			if tc.code == "" {
 				assert.Empty(t, diags)

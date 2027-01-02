@@ -237,11 +237,11 @@ restored and removed, is `references/plant-worktrees.md`.
   non-test shim exporting the imported package's (an `export_test.go` builds into its
   package's tests alone) and a scratch internal test in the importer. Where neither package
   imports the other, either can hold the shim.
-- **Why.** Every route for an unwritten tree took a copy, so comparing `compilers/compile`'s
+- **Why.** Every route for an unwritten tree took a copy, so comparing `compilers/compilerkit`'s
   `neutralHint` with `ir`'s `canonicalWordsExactly` meant pasting one into the other's test
   (#2382).
-- **Probe.** Overlay an absent `ir` shim and `compilers/compile` internal test:
-  `go test -count=1 -overlay=<file> -run '^<Test>$' -v ./compilers/compile` prints `--- PASS`,
+- **Probe.** Overlay an absent `ir` shim and `compilers/compilerkit` internal test:
+  `go test -count=1 -overlay=<file> -run '^<Test>$' -v ./compilers/compilerkit` prints `--- PASS`,
   and `git status --porcelain --untracked-files=all` prints nothing.
 
 ## Require a clean baseline and a control that must survive

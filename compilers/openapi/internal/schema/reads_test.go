@@ -20,7 +20,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
 	"github.com/dexpace/morphic/internal/harness"
 	"github.com/dexpace/morphic/internal/harness/openapicases"
 	"github.com/dexpace/morphic/ir"
@@ -86,7 +86,7 @@ func assertNoKeyIsBothReadAndKept(t *testing.T, doc *ir.Document) {
 // assertEveryKeyIsReadOrKept holds the keeping of what a build did not
 // read to every key of domain, readDomain, that s writes: kept unless read,
 // in the domain's order.
-func assertEveryKeyIsReadOrKept(t *testing.T, statementSchema *statement.Schema, domain []string) {
+func assertEveryKeyIsReadOrKept(t *testing.T, statementSchema *schemaast.Schema, domain []string) {
 	t.Helper()
 	var written []string
 	for _, key := range domain {
@@ -163,7 +163,7 @@ func nilIfEmpty(keys []string) []string {
 // component schemas.
 type lowered struct {
 	doc        *ir.Document
-	statements []*statement.Statement
+	statements []*schemaast.NormalizedSchema
 }
 
 // readInputs returns the documents the builds' reads are held to: the
@@ -204,11 +204,11 @@ func readSources(t *testing.T) []compilers.Source {
 func TestUnread_EdgesCompileAsTheyDid(t *testing.T) {
 	t.Parallel()
 	doc, _ := schema.LowerSpec(t, string(readEdges()[0].Data))
-	pattern := doc.Types[ids.DocumentIDNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "EmptyPattern"))]
+	pattern := doc.Types[ids.DocNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "EmptyPattern"))]
 	require.NotNil(t, pattern)
 	assert.Equal(t, ir.KindUnion, pattern.Kind())
 	assert.NotContains(t, pattern.Common().Unmodeled, "openapi:pattern", "the empty pattern is the keyword left out")
-	enum, ok := doc.Types[ids.DocumentIDNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "EnumOfTypes"))].(*ir.Enum)
+	enum, ok := doc.Types[ids.DocNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "EnumOfTypes"))].(*ir.Enum)
 	require.True(t, ok, "the members are of one kind")
 	assert.Equal(t, ir.PrimitiveString, enum.ValueType)
 	assert.NotContains(t, enum.Unmodeled, "openapi:type", "every member is a value of the types")

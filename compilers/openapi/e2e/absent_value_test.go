@@ -45,7 +45,7 @@ func TestAbsentValue_AnEmptyRequiredIsRefusedWhereTheDialectRequiresAnEntry(t *t
 		_, diags := parseFull(t, inDialect(admissionSpec(family.version, "", "R: {type: object, required: []}"),
 			family.dialect))
 		assert.Equal(t, []ir.Severity{ir.SeverityError},
-			diagsAt(diags, "openapi/validation/validation-entry-count", "/components/schemas/R/required"), family.name)
+			diagsAt(diags, "openapi/validation/entry-count", "/components/schemas/R/required"), family.name)
 	}
 }
 

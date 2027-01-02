@@ -23,8 +23,8 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
@@ -72,7 +72,7 @@ func pathEntry(t *testing.T, doc *soa.OpenAPI, path string) *soa.ReferencedPathI
 func TestModelSiblings_ModelsWhatTheTableReadsAsAReference(t *testing.T) {
 	t.Parallel()
 	doc := modelOf(t, siblingSpec)
-	sibs, faults := modelSiblings(t.Context(), doc, provenance.Tree{})
+	sibs, faults := modelSiblings(t.Context(), doc, provenance.NodeLocator{})
 	require.Empty(t, faults)
 
 	a, ok := sibs.Of(pathEntry(t, doc, "/a"))
@@ -126,7 +126,7 @@ paths:
 
 		lines := map[int]int{}
 		for _, diagnostic := range diags {
-			if diagnostic.Code == diag.Validation+"/validation-type-mismatch" {
+			if diagnostic.Code == diag.Validation+"/type-mismatch" {
 				lines[diagnostic.Provenance.Position.Line]++
 			}
 		}
@@ -144,10 +144,10 @@ func TestSiblingsFrom_AParserFaultIsReportedOnce(t *testing.T) {
 	faulting := func(context.Context, *yaml.Node) (*soa.PathItem, error) {
 		return nil, errors.New("parser panicked: boom")
 	}
-	sibs, faults := siblingsFrom(t.Context(), soa.Walk(t.Context(), doc), provenance.Tree{}, faulting)
+	sibs, faults := siblingsFrom(t.Context(), soa.Walk(t.Context(), doc), provenance.NodeLocator{}, faulting)
 	require.Len(t, faults, 2, "/a and its alias /d are one mapping, and /m another")
 	for _, diagnostic := range faults {
-		assert.Equal(t, diag.Validation, diagnostic.Code)
+		assert.Equal(t, diag.Validation+"/unreadable-object", diagnostic.Code)
 		assert.Equal(t, ir.SeverityError, diagnostic.Severity)
 		assert.Contains(t, diagnostic.Message, "parser panicked: boom")
 	}
@@ -174,9 +174,9 @@ func TestSiblingsFrom_StopsWhereAWalkPanics(t *testing.T) {
 			}
 		}
 	}
-	var sibs Siblings
+	var sibs PathItemSiblings
 	require.NotPanics(t, func() {
-		sibs, _ = siblingsFrom(t.Context(), panicking, provenance.Tree{}, buildSibling)
+		sibs, _ = siblingsFrom(t.Context(), panicking, provenance.NodeLocator{}, buildSibling)
 	})
 	_, ok := sibs.Of(pathEntry(t, doc, "/a"))
 	assert.True(t, ok, "what it found before the fault is kept")
@@ -198,14 +198,14 @@ func TestBuildSibling_FaultsAreErrorsNotPanics(t *testing.T) {
 func TestSiblings_OfAnswersOnlyAModelledUseSite(t *testing.T) {
 	t.Parallel()
 	doc := modelOf(t, siblingSpec)
-	var none Siblings
+	var none PathItemSiblings
 	for _, rp := range []*soa.ReferencedPathItem{pathEntry(t, doc, "/a"), pathEntry(t, doc, "/b"),
 		{}, nil} {
 		_, ok := none.Of(rp)
 		assert.False(t, ok)
 	}
 
-	sibs, _ := modelSiblings(t.Context(), doc, provenance.Tree{})
+	sibs, _ := modelSiblings(t.Context(), doc, provenance.NodeLocator{})
 	_, ok := sibs.Of(pathEntry(t, doc, "/a"))
 	assert.True(t, ok, "a modelled use site is read")
 }
@@ -290,9 +290,9 @@ rows:
 
 		fields, ok := withoutRef(row)
 		require.True(t, ok, "row %d keeps its summary", i)
-		assert.NotNil(t, nodeview.Child(fields, "summary"), "row %d", i)
+		assert.NotNil(t, yamltree.Child(fields, "summary"), "row %d", i)
 		if table[i] {
-			assert.Nil(t, nodeview.Child(fields, refKey), "row %d: the copy drops the $ref the table reads", i)
+			assert.Nil(t, yamltree.Child(fields, refKey), "row %d: the copy drops the $ref the table reads", i)
 		} else {
 			assert.Len(t, fields.Content, len(row.Content), "row %d: the copy drops nothing", i)
 		}
@@ -321,12 +321,12 @@ rows:
 			continue
 		}
 		var keys []string
-		for _, pair := range nodeview.Pairs(fields) {
+		for _, pair := range yamltree.Pairs(fields) {
 			keys = append(keys, pair.Key)
 		}
 		assert.ElementsMatch(t, want, keys, "row %d: what the copy holds, merges read", i)
 	}
-	assert.NotNil(t, nodeview.Child(root.Content[0].Content[1], refKey), "the merged mapping keeps its own $ref")
+	assert.NotNil(t, yamltree.Child(root.Content[0].Content[1], refKey), "the merged mapping keeps its own $ref")
 }
 
 // walkSites returns the site of every item items yields.
@@ -364,7 +364,7 @@ paths:
 		var mismatches []ir.Diagnostic
 		for _, diagnostic := range diags {
 			assert.NotContains(t, diagnostic.Message, "could not be read", "%s: no fault of the parser is reported", beside)
-			if diagnostic.Code == diag.Validation+"/validation-type-mismatch" {
+			if diagnostic.Code == diag.Validation+"/type-mismatch" {
 				mismatches = append(mismatches, diagnostic)
 			}
 		}
@@ -450,7 +450,7 @@ func TestLoad_ASiblingsExternalReferenceIsReadAsAnyOther(t *testing.T) {
 			Options{MaxSourceBytes: budget.AtMost(len(siblingExternalMain))}, site, diag.UnresolvedRef, ir.SeverityError, "byte budget"},
 		{"duplicate key", param + "      name: q\n      in: query\n      schema: {type: string}\n      description: one\n      description: two\n",
 			Options{}, ir.Provenance{Source: 1, Pointer: "/components/parameters/Ext/description"},
-			diag.Validation + "/validation-duplicate-key", ir.SeverityWarning, "more than once"},
+			diag.Validation + "/duplicate-key", ir.SeverityWarning, "more than once"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -481,6 +481,6 @@ func TestModelSiblings_DoesNotWalkADocumentWithNothingBesideARef(t *testing.T) {
 	}
 	doc := modelOf(t, spec.String())
 
-	allocs := testing.AllocsPerRun(10, func() { modelSiblings(t.Context(), doc, provenance.Tree{}) })
+	allocs := testing.AllocsPerRun(10, func() { modelSiblings(t.Context(), doc, provenance.NodeLocator{}) })
 	assert.Less(t, allocs, 50.0, "a scan, not a walk of 200 path items")
 }

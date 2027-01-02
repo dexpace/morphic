@@ -13,11 +13,11 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/doctree"
 	"github.com/dexpace/morphic/compilers/openapi/internal/overlay"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/compilers/openapi/internal/sourcetreestats"
+	"github.com/dexpace/morphic/compilers/openapi/internal/sourceparse"
+	"github.com/dexpace/morphic/compilers/openapi/internal/treescan"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -69,20 +69,20 @@ func overlayPastBudget(opts Options) ir.Diagnostic {
 // tree, or does nothing when there is none. The overlay document is read once,
 // and refused first if it is too large, too deep, or aliased past what its copy
 // can follow (overlayRefusals); applyOverlay applies the tree that was read.
-func patch(ctx context.Context, srcIndex int, root *yaml.Node, opts Options) (overlay.Origin, []ir.Diagnostic, error) {
+func patch(ctx context.Context, srcIndex int, root *yaml.Node, opts Options) (overlay.ApplyResult, []ir.Diagnostic, error) {
 	opts, read, err := readOverlay(ctx, opts)
 	if err != nil || len(read) > 0 {
-		return overlay.Origin{}, read, err
+		return overlay.ApplyResult{}, read, err
 	}
 	if opts.Overlay == nil {
-		return overlay.Origin{}, nil, nil
+		return overlay.ApplyResult{}, nil, nil
 	}
 	doc, pre := overlayRefusals(ctx, opts)
 	// Refusals a cancel cut short have screened none of the overlay, and a read
 	// it stopped is no overlay that will not parse, so the cancel is seen before
 	// anything is applied.
 	if err := ctx.Err(); err != nil {
-		return overlay.Origin{}, nil, err
+		return overlay.ApplyResult{}, nil, err
 	}
 	origin, diags := applyOverlay(ctx, srcIndex, root, doc.Root, opts, pre)
 	return origin, diags, nil
@@ -99,9 +99,9 @@ func patch(ctx context.Context, srcIndex int, root *yaml.Node, opts Options) (ov
 // the attribution the application produced, so a refusal on a grafted node
 // names the overlay, not a position the node lacks (patchedRefusals).
 func applyOverlay(ctx context.Context, srcIndex int, root, ov *yaml.Node, opts Options, pre []ir.Diagnostic,
-) (overlay.Origin, []ir.Diagnostic) {
+) (overlay.ApplyResult, []ir.Diagnostic) {
 	if diag.HasError(pre) {
-		return overlay.Origin{}, pre
+		return overlay.ApplyResult{}, pre
 	}
 	// The overlay builds within the node budget the source was read within,
 	// which alone holds the patched tree to it: an action past it is refused
@@ -111,9 +111,9 @@ func applyOverlay(ctx context.Context, srcIndex int, root, ov *yaml.Node, opts O
 	origin, diags := overlay.Apply(ctx, opts.OverlaySrcIndex, root, ov, options)
 	diags = append(pre, diags...)
 	if diag.HasError(diags) {
-		return overlay.Origin{}, diags
+		return overlay.ApplyResult{}, diags
 	}
-	tree := treeOf(ctx, provenance.Doc{Source: srcIndex, Overlay: origin.Attribution()}, root)
+	tree := treeOf(ctx, provenance.DocLocator{Source: srcIndex, Overlay: origin.Attribution()}, root)
 	return origin, append(diags, patchedRefusals(ctx, tree, root, opts)...)
 }
 
@@ -123,7 +123,7 @@ func applyOverlay(ctx context.Context, srcIndex int, root, ov *yaml.Node, opts O
 // passed the same refusals before the overlay applied (loading.preParse), and
 // says it reads the tree the overlay leaves, as the overlay's own document
 // draws the same refusal (overlayRefusals).
-func patchedRefusals(ctx context.Context, tree provenance.Tree, root *yaml.Node, opts Options) []ir.Diagnostic {
+func patchedRefusals(ctx context.Context, tree provenance.NodeLocator, root *yaml.Node, opts Options) []ir.Diagnostic {
 	whole := ir.Provenance{Source: opts.OverlaySrcIndex}
 	found := refusals(ctx, tree, whole, root, opts, true)
 	for i := range found {
@@ -141,24 +141,24 @@ func patchedRefusals(ctx context.Context, tree provenance.Tree, root *yaml.Node,
 // it is not read as, and the shapes an update copies through its aliases
 // (overlay.copyOf): an anchor naming its own ancestor gives the copy no end, an
 // alias bomb exhausts memory (GitHub #489).
-func overlayRefusals(ctx context.Context, opts Options) (doctree.ParsedYAMLDocument, []ir.Diagnostic) {
+func overlayRefusals(ctx context.Context, opts Options) (sourceparse.ParsedDocument, []ir.Diagnostic) {
 	at := ir.Provenance{Source: opts.OverlaySrcIndex}
 	// The byte budget is checked before anything reads the bytes, as the
 	// source's is (GitHub #75, #491).
-	if !opts.MaxSourceBytes.Admits(len(opts.Overlay.Data)) {
-		return doctree.ParsedYAMLDocument{}, []ir.Diagnostic{overlayPastBudget(opts)}
+	if !opts.MaxSourceBytes.Allows(len(opts.Overlay.Data)) {
+		return sourceparse.ParsedDocument{}, []ir.Diagnostic{overlayPastBudget(opts)}
 	}
-	doc, err := doctree.Read(ctx, opts.Overlay.Data, opts.MaxSourceNodes)
+	doc, err := sourceparse.Read(ctx, opts.Overlay.Data, opts.MaxSourceNodes)
 	if diagnostic, past := pastNodes(at, "overlay", err); past {
-		return doctree.ParsedYAMLDocument{}, []ir.Diagnostic{diagnostic}
+		return sourceparse.ParsedDocument{}, []ir.Diagnostic{diagnostic}
 	}
 	if err != nil {
-		return doctree.ParsedYAMLDocument{}, []ir.Diagnostic{diag.Newf(ir.SeverityError, diag.OverlayInvalid, at,
+		return sourceparse.ParsedDocument{}, []ir.Diagnostic{diag.Newf(ir.SeverityError, diag.InvalidOverlay, at,
 			"cannot parse overlay: %s", diag.OneLine(err))}
 	}
 
-	placed := treeOf(ctx, provenance.Doc{Source: opts.OverlaySrcIndex}, doc.Root)
-	found := slices.Concat(streamDiagnostics(opts.OverlaySrcIndex, overlayStream, doc.Rest), versionDiagnostics(placed, doc))
+	placed := treeOf(ctx, provenance.DocLocator{Source: opts.OverlaySrcIndex}, doc.Root)
+	found := slices.Concat(streamDiagnostics(opts.OverlaySrcIndex, overlayStream, doc.Trailing), versionDiagnostics(placed, doc))
 	build := opts.buildIndex
 	if build == nil {
 		build = defaultIndex
@@ -167,7 +167,7 @@ func overlayRefusals(ctx context.Context, opts Options) (doctree.ParsedYAMLDocum
 	if idx.Truncated() {
 		return doc, append(found, diag.Newf(ir.SeverityError, diag.SourceTooLarge, placed.Node(nil),
 			"overlay document exceeds the %d-node bound the pre-parse scan indexes",
-			sourcetreestats.MaxIndexedNodes))
+			treescan.MaxIndexedNodes))
 	}
 	return doc, append(found, shapeRefusals(ctx, placed, placed.Node(nil), idx, opts, false)...)
 }

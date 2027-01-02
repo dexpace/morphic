@@ -7,8 +7,8 @@ import (
 	"encoding/json/jsontext"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -19,12 +19,12 @@ import (
 // schema or the context, since a $ref to the entry lowers the same schema at
 // its own pointer.
 type nodePlacement struct {
-	position        *statement.Schema
+	position        *schemaast.Schema
 	positionPointer jsontext.Pointer
 	// flatSpellingType is the type the node's schema, a chosen format writing
 	// none, lowers by: its flat twin's over the $ref it passed over
 	// (keywordBesideRef).
-	flatSpellingType statement.JSONSchemaTypeName
+	flatSpellingType schemaast.JSONSchemaTypeName
 	// homes are the bounds the node holds of its position's flattened entries, as
 	// boundsHeldAt decides them in the frame dispatching to the build.
 	homes boundHomes
@@ -37,7 +37,7 @@ type nodePlacement struct {
 // positionOrSchema returns the schema a union schema writes is chosen at
 // (docs/compilers/openapi.md#competing-keywords): its position, whose branches
 // declare shape against all it conjoins.
-func (placement nodePlacement) positionOrSchema(schema *statement.Schema) *statement.Schema {
+func (placement nodePlacement) positionOrSchema(schema *schemaast.Schema) *schemaast.Schema {
 	if placement.position == nil {
 		return schema
 	}
@@ -60,21 +60,21 @@ func placedPointer(positionPointer, written jsontext.Pointer) jsontext.Pointer {
 // flattenedEntries returns what the node of schema, written at written, reads
 // as its own beside schema: placed at another position, that position's own
 // keywords and each flattened entry of its allOf but schema.
-func (placement nodePlacement) flattenedEntries(loweringContext lowering.Ctx, schema *statement.Schema, written jsontext.Pointer) []annotation.FlattenedAllOfEntry {
+func (placement nodePlacement) flattenedEntries(loweringContext schemactx.Context, schema *schemaast.Schema, written jsontext.Pointer) []annotation.FlattenedAllOfEntry {
 	return placedFlattenedEntries(loweringContext, schema, written, placement.position, placement.positionPointer)
 }
 
 // placedFlattenedEntries returns what the node of schema, written at written
 // and placed at position/positionPointer where non-nil, reads as its own beside
 // schema.
-func placedFlattenedEntries(loweringContext lowering.Ctx, schema *statement.Schema, written jsontext.Pointer, position *statement.Schema, positionPointer jsontext.Pointer) []annotation.FlattenedAllOfEntry {
+func placedFlattenedEntries(loweringContext schemactx.Context, schema *schemaast.Schema, written jsontext.Pointer, position *schemaast.Schema, positionPointer jsontext.Pointer) []annotation.FlattenedAllOfEntry {
 	if position == nil {
 		return positionFlattenedEntries(loweringContext, schema, written, ir.TypeRef{})
 	}
 	flattenedEntries := positionFlattenedEntries(loweringContext, position, positionPointer, ir.TypeRef{})
 	out := make([]annotation.FlattenedAllOfEntry, 0, len(flattenedEntries)+1)
 	beside := flattenedEntryAt(loweringContext, position, positionPointer)
-	beside.Beside = true
+	beside.IsOuterPosition = true
 	out = append(out, beside)
 	for _, flattenedAllOfEntry := range flattenedEntries {
 		if flattenedAllOfEntry.Node != schema || flattenedAllOfEntry.At != written {
@@ -87,6 +87,6 @@ func placedFlattenedEntries(loweringContext lowering.Ctx, schema *statement.Sche
 // inlinePrincipalBuiltPositionNode reports whether principal is inline and
 // built the node the position written at pointer owns, having lowered to
 // target.
-func inlinePrincipalBuiltPositionNode(loweringContext lowering.Ctx, principal *allOfEntry, target ir.TypeRef, pointer jsontext.Pointer) bool {
+func inlinePrincipalBuiltPositionNode(loweringContext schemactx.Context, principal *allOfEntry, target ir.TypeRef, pointer jsontext.Pointer) bool {
 	return principal != nil && principal.schema.Ref == nil && LoweredToOwnNode(loweringContext, pointer, target)
 }

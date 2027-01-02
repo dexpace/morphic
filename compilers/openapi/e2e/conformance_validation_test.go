@@ -126,7 +126,7 @@ func assertReachedOutsideModel(t *testing.T, _ *ir.Document, diags []ir.Diagnost
 	}
 	assert.Equal(t, len(written), n, "one warning per construct, none elsewhere: %+v", diags)
 	assert.Equal(t, []ir.Severity{ir.SeverityWarning},
-		diagsAt(diags, "openapi/validation/validation-type-mismatch", "/x-schemes/key/description"),
+		diagsAt(diags, "openapi/validation/type-mismatch", "/x-schemes/key/description"),
 		"the table's finding on the reached scheme, where the field is written (GitHub #879)")
 }
 

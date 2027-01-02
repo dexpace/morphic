@@ -213,7 +213,7 @@ and every diagnostic is true, located, and decided from what actually happened.
 - **Rule.** Hold each kept entry's reason to the promise `docs/ir/unmodeled.md#what-a-key-promises`
   gives it, and to the reason the compiler gives the nearest construct of the same kind
   (`git grep -n 'ir.Reason' -- compilers/`; `keyClass` in
-  `compilers/openapi/internal/annotation/unknown.go`). A tracker Direction is no precedent.
+  `compilers/openapi/internal/unmodeled/unknown.go`). A tracker Direction is no precedent.
 - **Why.** #1498 kept unmapped encoding entries under `unimplemented` beside `out_of_scope` for
   undefined keys, following a Direction while saying the entries stay (#1791, #1792).
 - **Probe.** Compile #1791's reproduction spec and run
@@ -237,7 +237,7 @@ and every diagnostic is true, located, and decided from what actually happened.
 `exactly-one-before-the-dedup`
 
 - **Rule.** Assert "exactly one" where the reports are returned, before `Append` in
-  `compilers/compile/diags.go` drops an identical duplicate, or plant a duplicate differing in
+  `compilers/compilerkit/diags.go` drops an identical duplicate, or plant a duplicate differing in
   message or pointer so it survives deduplication.
 - **Why.** Duplicating `routeEntry`'s report in `compilers/openapi/internal/schema/mapping.go`
   passed compile-level tests (`ok`) and failed only the unit test (`FAIL`) (#1879).

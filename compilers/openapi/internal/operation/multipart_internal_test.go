@@ -216,7 +216,7 @@ func TestMemberHolders_StopsPastItsBound(t *testing.T) {
 func TestBodyParts_RefHopBound(t *testing.T) {
 	t.Parallel()
 	js := oas3.NewJSONSchemaFromSchema[oas3.Referenceable](&oas3.Schema{})
-	visits := partVisits{c: newRawLowerer(&soa.OpenAPI{}).ctx.Ctx, entered: map[*oas3.Schema]int{}, cut: map[*oas3.Schema]bool{}}
+	visits := partVisits{c: newRawLowerer(&soa.OpenAPI{}).ctx.Context, entered: map[*oas3.Schema]int{}, cut: map[*oas3.Schema]bool{}}
 	walk := bodyParts(js, maxPartRefHops+1, visits)
 	assert.Nil(t, walk.parts,
 		"past the bound the walk stops rather than descending further")
@@ -498,7 +498,7 @@ func TestPartWalk_DecidesKeysOnlyWhereItReadsEveryDeclaration(t *testing.T) {
 			lowerer, _ := loweredFor(t, openapitest.ComponentSpec("    Form: {"+base+"}\n    Hop: {$ref: '#/components/schemas/Form'}\n    Body: "+tc.schema+"\n"))
 			js, ok := lowerer.ctx.Doc.Components.Schemas.Get("Body")
 			require.True(t, ok)
-			assert.Equal(t, tc.decides, walkBodyParts(lowerer.ctx.Ctx, js).decidesKeys())
+			assert.Equal(t, tc.decides, walkBodyParts(lowerer.ctx.Context, js).decidesKeys())
 		})
 	}
 }
@@ -521,7 +521,7 @@ func TestPartWalk_ReadsARefChainToItsEnd(t *testing.T) {
 		lowerer, _ := loweredFor(t, openapitest.ComponentSpec(chain(sites)))
 		js, ok := lowerer.ctx.Doc.Components.Schemas.Get("L0")
 		require.True(t, ok)
-		partWalk := walkBodyParts(lowerer.ctx.Ctx, js)
+		partWalk := walkBodyParts(lowerer.ctx.Context, js)
 		require.Len(t, partWalk.parts, 1, "the walk reads the chain's end at %d sites", sites)
 		assert.True(t, partWalk.decidesKeys(), "%d sites", sites)
 	}
@@ -543,7 +543,7 @@ func TestDeclarationSchemas_PlacesEachSchemaOnce(t *testing.T) {
 		lowerer, _ := loweredFor(t, openapitest.ComponentSpec(b.String()))
 		js, ok := lowerer.ctx.Doc.Components.Schemas.Get("U")
 		require.True(t, ok)
-		partWalk := walkBodyParts(lowerer.ctx.Ctx, js)
+		partWalk := walkBodyParts(lowerer.ctx.Context, js)
 		require.Len(t, partWalk.parts, 1)
 		part := partWalk.parts[0]
 		require.Len(t, part.schemas, count)

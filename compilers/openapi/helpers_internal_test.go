@@ -13,7 +13,7 @@ import "github.com/dexpace/morphic/ir"
 // file and refuses one in a production file, and openapitest's files are
 // production files. Restating the grammar independently of the compiler is what
 // makes these lookups an oracle rather than a tautology, so deriving it through
-// compile to satisfy the sweep would be the wrong way out.
+// compilerkit to satisfy the sweep would be the wrong way out.
 func componentID(name string) ir.TypeID {
 	return ir.TypeID("type/openapi/components/schemas/" + name)
 }

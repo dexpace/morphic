@@ -128,7 +128,7 @@ func recursiveRefsOf(diags []ir.Diagnostic) map[string]string {
 func TestOlderDrafts_ARecursiveRefExpandsWhereItsTargetIsStatic(t *testing.T) {
 	t.Parallel()
 	in := func(group int, pointer string) string {
-		return string(ids.In("g" + strconv.Itoa(group) + ".json").ForPointer(jsontext.Pointer(pointer)))
+		return string(ids.ForDocument("g" + strconv.Itoa(group) + ".json").ForPointer(jsontext.Pointer(pointer)))
 	}
 	const tail = "/anyOf/1/additionalProperties"
 	const kept = "kept: $recursiveRef was not expanded because $recursiveAnchor: true is also declared in a schema " +

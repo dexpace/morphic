@@ -82,7 +82,7 @@ func TestRecognize_ALoneSurrogateIsReportedWhereItIsWritten(t *testing.T) {
 			assert.False(t, ok)
 			assert.Equal(t, compilers.SourceFormat{}, got.Format)
 			require.Len(t, diags, 1)
-			assert.Equal(t, diag.UndecodableSource, diags[0].Code)
+			assert.Equal(t, diag.ParseError, diags[0].Code)
 			assert.Equal(t, tc.want, diags[0].Message)
 		})
 	}

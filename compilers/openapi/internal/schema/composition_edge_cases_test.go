@@ -162,11 +162,11 @@ func TestTextBounds_ProvenanceResolvesInSourceDocument(t *testing.T) {
     LCMWithOwn: {type: string, format: decimal, multipleOf: 2, allOf: [{multipleOf: 3}]}
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
-	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnhomedConstruct, "/components/schemas/Beside/minimum"))
-	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnhomedConstruct, "/components/schemas/EntryOnly/allOf/0/maxLength"))
-	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnhomedConstruct, "/components/schemas/TighterEntry/allOf/0/maxLength"))
-	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnhomedConstruct, "/components/schemas/LCMOnly"))
-	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnhomedConstruct, "/components/schemas/LCMWithOwn/multipleOf"))
+	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnmodeledConstruct, "/components/schemas/Beside/minimum"))
+	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnmodeledConstruct, "/components/schemas/EntryOnly/allOf/0/maxLength"))
+	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnmodeledConstruct, "/components/schemas/TighterEntry/allOf/0/maxLength"))
+	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnmodeledConstruct, "/components/schemas/LCMOnly"))
+	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnmodeledConstruct, "/components/schemas/LCMWithOwn/multipleOf"))
 	assert.Equal(t, jsontext.Pointer("/components/schemas/LCMOnly"),
 		typeByName(doc, "LCMOnly").Common().Unmodeled["openapi:multipleOf"].Provenance.Pointer)
 }
@@ -213,7 +213,7 @@ func TestBoundRoot_NamesEncodedValueKindAndSurvivesLongChains(t *testing.T) {
 		if name == "KUnix" {
 			ptr = "/components/schemas/KUnix/minimum"
 		}
-		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.UnhomedConstruct, ir.SeverityInfo, ptr), wantKind, name)
+		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.UnmodeledConstruct, ir.SeverityInfo, ptr), wantKind, name)
 	}
 	for _, name := range []string{"LongRef", "WideAllOf", "WideUnion"} {
 		assert.Nil(t, irtest.ConstraintsOf(typeByName(doc, name)), "%s must not hold wire length in Constraints", name)

@@ -23,9 +23,9 @@ func KindsOfValue(value ir.Value) (JSONInstanceKinds, bool) {
 		if number, err := value.Number.Decimal(); err == nil && number.IsInt() {
 			return InstanceInteger, true
 		}
-		return InstanceNumber, true
+		return InstanceFraction, true
 	case ir.ValueInfinity, ir.ValueNegativeInfinity, ir.ValueNaN:
-		return InstanceNumber, true
+		return InstanceFraction, true
 	case ir.ValueList:
 		return InstanceArray, true
 	case ir.ValueObject:

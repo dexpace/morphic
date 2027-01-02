@@ -10,8 +10,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -39,15 +39,15 @@ func (b *builder) intersectionEntries(own ir.Unmodeled, all []member, nodes []ir
 	apart := map[declarationIndex]map[string]jsontext.Value{}
 	for _, key := range slices.Sorted(maps.Keys(holders)) {
 		held := holders[key]
-		if entry, alike := keptAlike(b.reports.merger.Walk, key, held, entriesOf); alike {
-			annotation.KeepInto(&out, key, entry.Value, entry.Reason, entry.Provenance)
+		if entry, alike := keptAlike(b.reports.merger.Context, key, held, entriesOf); alike {
+			unmodeled.KeepInto(&out, key, entry.Value, entry.Reason, entry.Provenance)
 			continue
 		}
 		if keepsWhole {
 			continue
 		}
 		if entry, narrowest, ok := narrowestLength(key, held, entriesOf); ok && lengthsBound {
-			annotation.KeepInto(&out, key, entry.Value, entry.Reason, entry.Provenance)
+			unmodeled.KeepInto(&out, key, entry.Value, entry.Reason, entry.Provenance)
 			held = slices.DeleteFunc(slices.Clone(held), narrowest)
 		}
 		b.collectApart(apart, key, held, all, entriesOf)
@@ -81,7 +81,7 @@ func keptAlike(walk FieldDeclarationContext, key string, holders []int, entriesO
 func (b *builder) collectApart(apart map[declarationIndex]map[string]jsontext.Value, key string, holders []int, all []member,
 	entriesOf func(int) ir.Unmodeled,
 ) {
-	keyword := strings.TrimPrefix(key, annotation.EntryKey("", ""))
+	keyword := strings.TrimPrefix(key, unmodeled.EntryKey("", ""))
 	for _, index := range holders {
 		decl := all[index].decl
 		if b.reports.declarations[decl].via != nil {
@@ -106,7 +106,7 @@ func (b *builder) keepApart(out *ir.Unmodeled, decl declarationIndex, keywords m
 		return
 	}
 	key := chosenDeclarationKey(b.fieldPointer, at.Pointer)
-	annotation.KeepInto(out, key, raw, ir.ReasonDegradedLowering, at)
+	unmodeled.KeepInto(out, key, raw, ir.ReasonDegradedLowering, at)
 	if b.dry {
 		return
 	}
@@ -115,5 +115,5 @@ func (b *builder) keepApart(out *ir.Unmodeled, decl declarationIndex, keywords m
 			"keyword holds one value; this declaration's are kept verbatim under Unmodeled under the key naming "+
 			"it, %s, on the node built as the intersection of the field's declarations, the rest of it folded",
 		b.reports.wireName, diag.Series(slices.Sorted(maps.Keys(keywords))),
-		strings.TrimPrefix(key, annotation.EntryKey("", "")))
+		strings.TrimPrefix(key, unmodeled.EntryKey("", "")))
 }

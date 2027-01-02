@@ -62,7 +62,7 @@ func settleFlat(stubbed *stubbed, idx *ModelPropertyDeclarations, reg ir.TypeReg
 	for _, target := range ir.ComposedOf(idx.model) {
 		parts[target] = RedeclaredWireNameTable{}
 		for _, member := range ir.FlattenedProperties(reg, target).Properties {
-			if propertyDecl, ok := TakenOutside(member, idx.model.ID); ok {
+			if propertyDecl, ok := InheritedPropertyDecl(member, idx.model.ID); ok {
 				parts[target][member.Property.WireName] = DeclaredAt(propertyDecl)
 			}
 		}
@@ -74,7 +74,7 @@ func settleFlat(stubbed *stubbed, idx *ModelPropertyDeclarations, reg ir.TypeReg
 			}
 		}
 	}
-	diags, _ := idx.Settle(stubbed.Merger, parts, shared)
+	diags, _ := idx.Reconcile(stubbed.Merger, parts, shared)
 	return diags
 }
 
@@ -101,7 +101,7 @@ func own(wire string, target ir.TypeID, n string) func(idx *ModelPropertyDeclara
 // declaration staying declared on its model.
 func TestPropertyIndex_SettlesAMemberItsEntriesDeclareApart(t *testing.T) {
 	t.Parallel()
-	id := ids.DocumentIDNamespace{}.ComposedProperty("/M/allOf/properties/p")
+	id := ids.DocNamespace{}.ComposedProperty("/M/allOf/properties/p")
 	for _, tc := range []struct {
 		first, second ir.TypeID
 		want          ir.TypeID
@@ -118,7 +118,7 @@ func TestPropertyIndex_SettlesAMemberItsEntriesDeclareApart(t *testing.T) {
 		assert.Equal(t, tc.want, property.Type.Target, "the later entry's")
 		assert.Empty(t, property.Unmodeled)
 		require.Len(t, diags, 1, "%v", tc)
-		assert.Equal(t, diag.ConflictingRedecl, diags[0].Code)
+		assert.Equal(t, diag.ConflictingRedeclaration, diags[0].Code)
 		assert.Equal(t, tc.passedOver, diags[0].Provenance.Pointer)
 		assert.Empty(t, diags[0].Provenance.Node)
 		assert.Contains(t, diags[0].Related, ir.Related{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Pointer: "/M", Node: string(id)}})
@@ -132,7 +132,7 @@ func TestPropertyIndex_SettlesAMemberItsEntriesDeclareApart(t *testing.T) {
 func TestPropertyIndex_AComposedModelDeclaresItsMemberAnAllOfDeeper(t *testing.T) {
 	t.Parallel()
 	reg := membersRegistry()
-	id := ids.DocumentIDNamespace{}.ComposedType("/M")
+	id := ids.DocNamespace{}.ComposedType("/M")
 	model := &ir.Model{ID: id, Provenance: ptrAt("/M")}
 	reg[id] = model
 	idx := NewModelPropertyDeclarations(model)
@@ -143,7 +143,7 @@ func TestPropertyIndex_AComposedModelDeclaresItsMemberAnAllOfDeeper(t *testing.T
 	settleFlat(stubbed, idx, reg)
 
 	require.Len(t, model.Properties, 1)
-	assert.Equal(t, ids.DocumentIDNamespace{}.ComposedProperty("/M/allOf/allOf/properties/p"), model.Properties[0].ID)
+	assert.Equal(t, ids.DocNamespace{}.ComposedProperty("/M/allOf/allOf/properties/p"), model.Properties[0].ID)
 }
 
 // TestPropertyIndex_ReadsAnOwnDeclarationWhereTheWalkMetIt pins a model's own
@@ -262,8 +262,8 @@ func TestTypeJudge_AUnionsVariantIsJudgedAtTheUnionsSite(t *testing.T) {
 	stubbed, _ := stubMerger(reg)
 	union, copied := ir.TypeRef{Target: "type/u"}, ir.TypeRef{Target: "type/e"}
 
-	assert.Equal(t, secondTypeIsNarrower, stubbed.judgeAt(sitesAt("/d0"), sitesAt("/d1")).relateFrom(union, copied, 0))
-	assert.Equal(t, firstTypeIsNarrower, stubbed.judgeAt(sitesAt("/d1"), sitesAt("/d0")).relateFrom(copied, union, 0))
+	assert.Equal(t, relSecondNarrower, stubbed.judgeAt(sitesAt("/d0"), sitesAt("/d1")).relateFrom(union, copied, 0))
+	assert.Equal(t, relFirstNarrower, stubbed.judgeAt(sitesAt("/d1"), sitesAt("/d0")).relateFrom(copied, union, 0))
 }
 
 // TestPropertyIndex_ComposesModelsAsTheirEntriesBringThem pins a member entries
@@ -330,7 +330,7 @@ func TestFold_ABroughtDeclarationPastTheBoundStaysOnItsModel(t *testing.T) {
 func TestPropertyIndex_KeepsTheIdentityOfTheDeclarationItHoldsAlone(t *testing.T) {
 	t.Parallel()
 	const composedAt jsontext.Pointer = "/M/allOf/properties/p"
-	composed := ids.DocumentIDNamespace{}.ComposedProperty(composedAt)
+	composed := ids.DocNamespace{}.ComposedProperty(composedAt)
 	for name, tc := range map[string]struct {
 		at, wantAt jsontext.Pointer
 		interned   []jsontext.Pointer
@@ -693,7 +693,7 @@ func TestTakenOutside_LeavesOutTheComposingModelsOwn(t *testing.T) {
 		"the last other":   {ir.FlatProperty{PropertyDecl: decl("type/M"), Overridden: []ir.PropertyDecl{decl("type/A"), decl("type/B"), decl("type/M")}}, "type/B", true},
 		"only the model's": {ir.FlatProperty{PropertyDecl: decl("type/M"), Overridden: []ir.PropertyDecl{decl("type/M")}}, "", false},
 	} {
-		got, ok := TakenOutside(tc.member, "type/M")
+		got, ok := InheritedPropertyDecl(tc.member, "type/M")
 		assert.Equal(t, tc.ok, ok, name)
 		assert.Equal(t, tc.want, got.Owner, name)
 	}
@@ -716,7 +716,7 @@ func TestPropertyIndex_ReadsItsOwnDeclarationBackAsItsOwn(t *testing.T) {
 	stubbed.walk.interned = []jsontext.Pointer{"/M/allOf/1"}
 	parts := map[ir.TypeID]RedeclaredWireNameTable{"type/A": {"p": DeclaredAt(ir.PropertyDecl{Owner: "type/M", Property: &model.Properties[0]})}}
 
-	diags, table := idx.Settle(stubbed.Merger, parts, map[string]bool{"p": true})
+	diags, table := idx.Reconcile(stubbed.Merger, parts, map[string]bool{"p": true})
 
 	assert.Empty(t, diags)
 	require.Len(t, model.Properties, 1)

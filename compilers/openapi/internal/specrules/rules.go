@@ -12,7 +12,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -64,7 +64,7 @@ func (f frame) text(name string) (string, bool) {
 // textOf reads a node as a scalar. A null writes no text: a rule reading a
 // sibling reads it as unwritten, and the field's own check reports it.
 func textOf(node *yaml.Node) (string, bool) {
-	dereferenced := nodeview.Deref(node)
+	dereferenced := yamltree.Deref(node)
 	if dereferenced == nil || dereferenced.Kind != yaml.ScalarNode || isNull(dereferenced) {
 		return "", false
 	}
@@ -211,9 +211,9 @@ func plural(total int) string {
 // the schema lowering reads one as the empty schema.
 func (r ruler) entryCount(fieldName string) (int, bool) {
 	if fieldName == "" {
-		return written(r.f.pairs, func(pair nodeview.Pair) bool { return !strings.HasPrefix(pair.Key, "x-") }), true
+		return written(r.f.pairs, func(pair yamltree.Pair) bool { return !strings.HasPrefix(pair.Key, "x-") }), true
 	}
-	node := nodeview.Deref(r.f.byKey[fieldName])
+	node := yamltree.Deref(r.f.byKey[fieldName])
 	if node == nil {
 		return 0, false
 	}
@@ -222,7 +222,7 @@ func (r ruler) entryCount(fieldName string) (int, bool) {
 	}
 	switch node.Kind {
 	case yaml.MappingNode:
-		return written(r.w.view.MappingPairs(node), func(nodeview.Pair) bool { return true }), true
+		return written(r.w.view.MappingPairs(node), func(yamltree.Pair) bool { return true }), true
 	case yaml.SequenceNode:
 		return len(node.Content), true
 	}
@@ -230,10 +230,10 @@ func (r ruler) entryCount(fieldName string) (int, bool) {
 }
 
 // written counts the pairs counted keeps whose value is not null.
-func written(pairs []nodeview.Pair, counted func(nodeview.Pair) bool) int {
+func written(pairs []yamltree.Pair, counted func(yamltree.Pair) bool) int {
 	total := 0
 	for _, pair := range pairs {
-		if counted(pair) && !isNull(nodeview.Deref(pair.Val)) {
+		if counted(pair) && !isNull(yamltree.Deref(pair.Val)) {
 			total++
 		}
 	}
@@ -277,12 +277,12 @@ func (r ruler) reportFieldWithoutRequiredValue(rule Rule) {
 // member reports a field whose value is not among the list the rule names.
 func (r ruler) member(rule Rule) {
 	got, ok := r.f.text(rule.Field)
-	list := nodeview.Deref(r.f.byKey[rule.Of])
+	list := yamltree.Deref(r.f.byKey[rule.Of])
 	if !ok || list == nil || list.Kind != yaml.SequenceNode || len(list.Content) == 0 {
 		return
 	}
 	for _, item := range list.Content {
-		if node := nodeview.Deref(item); node != nil && node.Value == got {
+		if node := yamltree.Deref(item); node != nil && node.Value == got {
 			return
 		}
 	}
@@ -304,7 +304,7 @@ func (r ruler) syntax(rule Rule) {
 // unique reports each item of the list that repeats an earlier one: its key,
 // or, for a rule naming none, the item itself.
 func (r ruler) unique(rule Rule) {
-	list := nodeview.Deref(r.f.byKey[rule.Field])
+	list := yamltree.Deref(r.f.byKey[rule.Field])
 	if list == nil || list.Kind != yaml.SequenceNode {
 		return
 	}
@@ -365,7 +365,7 @@ func (r ruler) inapplicable(rule Rule) {
 // lowering decides what becomes of the definition, so it knows nothing of the
 // definition's fate, nor of what a later stage does with it.
 func reservedNames(evaluator ruler, rule Rule) {
-	node := nodeview.Deref(evaluator.f.byKey[rule.Field])
+	node := yamltree.Deref(evaluator.f.byKey[rule.Field])
 	if node == nil || evaluator.f.test(rule.When) != answerYes {
 		return
 	}

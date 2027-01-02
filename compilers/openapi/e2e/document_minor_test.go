@@ -166,7 +166,7 @@ func TestDocumentMinor_AnObjectIsHeldToItsDocumentsTable(t *testing.T) {
 		openapi.NullableInference{})
 	var found []string
 	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.Validation+"/validation-required-field" {
+		if diagnostic.Code == diag.Validation+"/required-field" {
 			found = append(found, diagnostic.Message)
 		}
 	}

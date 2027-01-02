@@ -69,7 +69,7 @@ func TestMembers_TwoEntriesDeclaringAMemberApartDeclareItOnTheComposition(t *tes
 		require.Len(t, flat.Properties, 1)
 		assert.Equal(t, property.ID, flat.Properties[0].Property.ID, "the flattening takes the composition's own")
 		require.Len(t, diags, 1, "%+v", diags)
-		found := diagsAtPointer(diags, diag.ConflictingRedecl, testCase.passedOver)
+		found := diagsAtPointer(diags, diag.ConflictingRedeclaration, testCase.passedOver)
 		require.Len(t, found, 1, entries)
 		assert.True(t, decides(found[0], id), entries)
 	}
@@ -151,7 +151,7 @@ func TestMembers_ATieAnEntrySettledIsNotCountedAgain(t *testing.T) {
 	for _, model := range []string{"Ref", "Inline"} {
 		at := diagsUnder(diags, "/components/schemas/"+model+"/")
 		require.Len(t, at, 1, model)
-		assert.Equal(t, diag.ConflictingRedecl, at[0].Code, model)
+		assert.Equal(t, diag.ConflictingRedeclaration, at[0].Code, model)
 	}
 }
 
@@ -337,7 +337,7 @@ func TestMembers_AReportNamesABroughtMemberWhereItSaysWhatItDoes(t *testing.T) {
 			"    A: "+holding("{type: string, enum: [x, y]}")+"\n    B: "+holding("{type: string, enum: [y, z]}")+"\n"+
 				"    M: "+testCase.part+"\n    C: "+holding("{type: boolean}")+"\n    N: "+composing+"\n"))
 
-		at := slices.DeleteFunc(diagsAtPointer(diags, diag.ConflictingRedecl, testCase.over), func(diagnostic ir.Diagnostic) bool {
+		at := slices.DeleteFunc(diagsAtPointer(diags, diag.ConflictingRedeclaration, testCase.over), func(diagnostic ir.Diagnostic) bool {
 			return !strings.Contains(diagnostic.Message, "/components/schemas/C/properties/p")
 		})
 		require.Len(t, at, 1, name)
@@ -455,7 +455,7 @@ func TestMembers_AModelIsSettledAfterWhatItComposes(t *testing.T) {
 		"    Aliased:\n      allOf: [{$ref: '#/components/schemas/Mid', description: d}, {type: object, properties: {id: {type: string}}}]\n"
 	for _, order := range []string{base + mid + tops, tops + mid + base} {
 		_, diags := composedDoc(t, order)
-		found := diagsAtPointer(diags, diag.ConflictingRedecl, "/components/schemas/Base/properties/id")
+		found := diagsAtPointer(diags, diag.ConflictingRedeclaration, "/components/schemas/Base/properties/id")
 		require.Len(t, found, 2, "%+v", diags)
 		for i, model := range []string{"Aliased", "Top"} {
 			assert.Contains(t, found[i].Message, ": /components/schemas/"+model+"/allOf/1/properties/id and /components/schemas/Base/properties/id "+
@@ -503,7 +503,7 @@ func TestMembers_AModelAFoldComposesIsSettledInTheNextRound(t *testing.T) {
 		require.True(t, ok, "got %T", doc.Types[property.Type.Target])
 		require.Len(t, composed.Properties, 1, "its own r")
 		assert.Equal(t, testCase.later, composed.Properties[0].Type.Target, entries)
-		assert.Len(t, diagsAtPointer(diags, diag.ConflictingRedecl, testCase.passedOver), 1, "%s: %+v", entries, diags)
+		assert.Len(t, diagsAtPointer(diags, diag.ConflictingRedeclaration, testCase.passedOver), 1, "%s: %+v", entries, diags)
 	}
 }
 
@@ -527,7 +527,7 @@ func TestMembers_CompositionsNestedPastTheRoundsAreReported(t *testing.T) {
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", spec.String()))
 		require.Empty(t, irverify.Verify(doc))
 		assert.Equal(t, past, openapitest.CountDiagsAt(diags, diag.BudgetExceeded, ir.SeverityError), "%d levels: %+v", levels, diags)
-		assert.Equal(t, 1-past, openapitest.CountDiagsAt(diags, diag.ConflictingRedecl, ir.SeverityWarning), "%d levels: %+v", levels, diags)
+		assert.Equal(t, 1-past, openapitest.CountDiagsAt(diags, diag.ConflictingRedeclaration, ir.SeverityWarning), "%d levels: %+v", levels, diags)
 	}
 }
 

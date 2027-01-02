@@ -165,7 +165,7 @@ func TestFold_UnionWithNullVariantIntersectsNullability(t *testing.T) {
 	judgment := testJudge(stubResolve(reg), atRoot(&stubWalk{reg: reg}))
 	assert.Equal(t, relUnrelated, judgment.relate(ref("type/ints-and-null"), ref("type/primitive/integer")),
 		"a union admitting null via a variant must not narrow non-nullable integer")
-	assert.Equal(t, firstTypeIsNarrower, judgment.relate(ref("type/ints-and-null"), ir.TypeRef{Target: "type/primitive/integer", Nullable: true}),
+	assert.Equal(t, relFirstNarrower, judgment.relate(ref("type/ints-and-null"), ir.TypeRef{Target: "type/primitive/integer", Nullable: true}),
 		"when both admit null, the union's every variant is within nullable integer")
 
 	// Folding {string|null, int} with nullable string -> nullable string (both orders).

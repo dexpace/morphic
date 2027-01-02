@@ -14,7 +14,7 @@ import (
 // the rule table judged it, with the node as it was, until restore. The model
 // faults on a few shapes the table reports and reads as left out
 // (docs/parser-library.md#nil-populate-panic): those are set aside for every
-// build of the model, from settle until the references' targets are
+// build of the model, from maskInvalidNodes until the references' targets are
 // validated, and then put back, so every later reader sees the source as
 // written.
 type aside struct {
@@ -85,7 +85,7 @@ func (a *aside) restore() {
 
 // whileWritten puts back every node the aside changed, runs read over the tree
 // as written, and then makes each change again, oldest first: what read
-// leaves refused reads as left out (nodeview.Unread) whether or not a change
+// leaves refused reads as left out (yamltree.MaskAsNull) whether or not a change
 // covers it, and a change to a node read turned is made to that node as it
 // now is.
 func (a *aside) whileWritten(read func()) {

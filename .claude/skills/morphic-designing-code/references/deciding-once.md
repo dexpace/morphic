@@ -66,8 +66,8 @@ and how several declarations of one thing fold into it.
 ## Key a remembered reading on everything it reads that can vary
 `remembered-reading-keys-what-it-reads`
 
-- **Rule.** A remembered reading's key (`ReadOncePerRun` in
-  `compilers/openapi/internal/lowering/lowering.go`) holds everything the reading reads that can
+- **Rule.** A remembered reading's key (`Memoize` in
+  `compilers/openapi/internal/schemactx/schemactx.go`) holds everything the reading reads that can
   differ between callers: the context's document, through it its dialect, and what a function or
   interface it is handed answers by (`references/deciding-once.md#handed-in-answers-join-the-key`).
   `admissionsIn` in `compilers/openapi/internal/schema/admission.go` keys admissions by the asking
@@ -103,6 +103,6 @@ and how several declarations of one thing fold into it.
 - **Why.** A grep by the names most lowerings give a context missed `there.Rules()` and calls
   through `dc`, `use`, `in` and `entryCtx` (#2379).
 - **Probe.** `go run golang.org/x/tools/cmd/callgraph -algo cha -format '{{.Filename}}:{{.Line}} {{.Callee}}' ./compilers/... | grep -E '/(lowering|service)\.[[:alnum:]_]+\)\.'`
-  lists `compilers/openapi/internal/schema/twin.go:49`; with
+  lists `compilers/openapi/internal/schema/canonicalkeyword.go:49`; with
   `f=$(for p in ./compilers/openapi/internal/{lowering,service}; do go doc $p Ctx; done | awk '/^\t[A-Z]/ {print $1}' | paste -sd'|' -)`,
   `grep -rnE "\.($f)([^[:alnum:]_]|$)" --include='*.go' compilers` lists the field reads.

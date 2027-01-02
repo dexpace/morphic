@@ -9,7 +9,7 @@ import (
 
 	soa "github.com/speakeasy-api/openapi/openapi"
 
-	refscope "github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
 )
 
 // walk is the parser library's walk of start, stopped once ctx is done. The
@@ -20,7 +20,7 @@ import (
 // reference, which the library's walk does not know, is walked by
 // mediaTypeWalk.
 func walk[T any](ctx context.Context, start *T) iter.Seq[soa.WalkItem] {
-	if model, ok := any(start).(*refscope.ReferencedMediaType); ok {
+	if model, ok := any(start).(*refmodel.ReferencedMediaType); ok {
 		return mediaTypeWalk(ctx, model)
 	}
 	return func(yield func(soa.WalkItem) bool) {

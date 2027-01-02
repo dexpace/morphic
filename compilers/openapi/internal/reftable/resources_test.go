@@ -94,10 +94,10 @@ func TestBind_ReadsIdentifiers(t *testing.T) {
 			t.Parallel()
 			referenceSite := entryAt(t, bound(t, head+"components:\n  schemas:\n"+tc.schemas, resolving), tc.site)
 			if tc.want == "" {
-				assert.Equal(t, tc.why, referenceSite.Hop.Reason, referenceSite.Hop.Why())
+				assert.Equal(t, tc.why, referenceSite.Hop.Reason, referenceSite.Hop.FailureReason())
 				return
 			}
-			require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
+			require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.FailureReason())
 			assert.Equal(t, documentPointerAt(tc.want), referenceSite.Hop.Target, "an identifier is placed where its schema is written")
 			assert.Equal(t, reftable.Schema, referenceSite.Hop.Role)
 		})
@@ -117,7 +117,7 @@ func TestBind_ReadsNoIdentifierTheModelIgnores(t *testing.T) {
 		"  schemas:\n    A: {$ref: '#p'}\n    B: {$ref: '#i'}\n", resolving)
 	assert.Equal(t, reftable.NoAnchor, entryAt(t, table, "/components/schemas/A").Hop.Reason)
 	b := entryAt(t, table, "/components/schemas/B")
-	require.Equal(t, reftable.Resolved, b.Hop.Status, b.Hop.Why())
+	require.Equal(t, reftable.Resolved, b.Hop.Status, b.Hop.FailureReason())
 	assert.Equal(t, documentPointerAt("/paths/~1a/parameters/0/schema"), b.Hop.Target)
 }
 
@@ -181,7 +181,7 @@ func TestBind_LocatesAnAbsoluteURIUnderAnID(t *testing.T) {
 		"    B: {$id: 'https://x.test/b', properties: {p: {$ref: 'https://x.test/nowhere'}}}\n", cfg)
 	referenceSite := entryAt(t, table, "/components/schemas/B/properties/p")
 	assert.Equal(t, reftable.Unreadable, referenceSite.Hop.Reason)
-	assert.Equal(t, "the document it names could not be read: it names no document a reference can", referenceSite.Hop.Why())
+	assert.Equal(t, "the document it names could not be read: it names no document a reference can", referenceSite.Hop.FailureReason())
 }
 
 // TestBind_NamesTheDocumentByItsNormalizedURI pins that an $id naming the
@@ -232,7 +232,7 @@ func TestBind_ReadsARelativeURIUnderAnIDWhereTheIDPlacesIt(t *testing.T) {
 		"/components/schemas/R/properties/t": "/dir/schemas/tag.json",
 	} {
 		referenceSite := entryAt(t, table, site)
-		require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, "%s: %s", site, referenceSite.Hop.Why())
+		require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, "%s: %s", site, referenceSite.Hop.FailureReason())
 		assert.Equal(t, want, table.Document(referenceSite.Hop.Target.Doc).Name, site)
 	}
 	assert.NotContains(t, opened, "/dir/c.yaml", "never the document beside the source")
@@ -269,12 +269,12 @@ func TestBind_RefusesAReadUnderAnIDAsItsSpellingsWould(t *testing.T) {
 		"/components/schemas/M/$defs/d/properties/p": "refused /srv/m/sub/c.json",
 		"/components/schemas/U/properties/p":         "refused urn:",
 	} {
-		why := entryAt(t, table, site).Hop.Why()
+		why := entryAt(t, table, site).Hop.FailureReason()
 		assert.True(t, strings.HasPrefix(why, "the document it names could not be read: "+want), "%s: %s", site, why)
 	}
 	for _, site := range []jsontext.Pointer{"/components/schemas/N/$defs/d/properties/p", "/components/schemas/R/properties/t"} {
 		referenceSite := entryAt(t, table, site)
-		assert.Equal(t, reftable.Resolved, referenceSite.Hop.Status, "%s: %s", site, referenceSite.Hop.Why())
+		assert.Equal(t, reftable.Resolved, referenceSite.Hop.Status, "%s: %s", site, referenceSite.Hop.FailureReason())
 	}
 	assert.NotContains(t, refused, "/dir/schemas/tag.json", "a relative $id keeps a relative $ref relative")
 }
@@ -336,14 +336,14 @@ func TestBind_AReferenceInANetworkDocumentReadsOnlyTheNetwork(t *testing.T) {
 		"    B: {type: string}\n", cfg)
 
 	for _, site := range []jsontext.Pointer{"/components/schemas/F", "/components/schemas/I/properties/p"} {
-		assert.Equal(t, "the document it names could not be read: "+reftable.OffNetwork, entryAt(t, table, site).Hop.Why(), site)
+		assert.Equal(t, "the document it names could not be read: "+reftable.OffNetwork, entryAt(t, table, site).Hop.FailureReason(), site)
 	}
 	mapping, ok := table.Mapping(documentPointerAt("/components/schemas/M/discriminator"), "file:///dir/secret.yaml#/X")
 	require.True(t, ok)
-	assert.Equal(t, "the document it names could not be read: "+reftable.OffNetwork, mapping.Hop.Why())
+	assert.Equal(t, "the document it names could not be read: "+reftable.OffNetwork, mapping.Hop.FailureReason())
 	for _, site := range []jsontext.Pointer{"/components/schemas/S", "/components/schemas/N", "/components/schemas/V"} {
 		referenceSite := entryAt(t, table, site)
-		assert.Equal(t, reftable.Resolved, referenceSite.Hop.Status, "%s: %s", site, referenceSite.Hop.Why())
+		assert.Equal(t, reftable.Resolved, referenceSite.Hop.Status, "%s: %s", site, referenceSite.Hop.FailureReason())
 	}
 	assert.Equal(t, []string{"https://h/b.yaml"}, opened, "nothing local is opened")
 	assert.NotContains(t, located, "file:///dir/secret.yaml", "nor placed, which may ask the reader")
@@ -351,8 +351,8 @@ func TestBind_AReferenceInANetworkDocumentReadsOnlyTheNetwork(t *testing.T) {
 	back := withDocuments(map[string]string{"https://h/b.yaml": "B: {$ref: 'file:///dir/spec.yaml#/components/schemas/T'}\n"})
 	back.Self, back.Locate = "file:///dir/spec.yaml", resolving.Locate
 	table = bound(t, head+"components:\n  schemas:\n    A: {$ref: 'https://h/b.yaml#/B'}\n    T: {type: string}\n", back)
-	referenceSite, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: 1, Pointer: "/B"})
+	referenceSite, ok := table.SchemaRefAt(reftable.DocumentPointer{Doc: 1, Pointer: "/B"})
 	require.True(t, ok)
-	assert.Equal(t, "the document it names could not be read: "+reftable.OffNetwork, referenceSite.Hop.Why(),
+	assert.Equal(t, "the document it names could not be read: "+reftable.OffNetwork, referenceSite.Hop.FailureReason(),
 		"the source, named back from the network by its own location")
 }

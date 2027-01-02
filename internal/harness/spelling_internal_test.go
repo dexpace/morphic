@@ -159,7 +159,7 @@ func TestSpelled_AStatedReportIsRequired(t *testing.T) {
 	assert.Equal(t, passed(OracleSpelling), verdict, verdict.Detail)
 
 	nullable := Equal{Stated: stated(useAt + "/nullable"), Replaced: []Stated{{Severity: ir.SeverityWarning,
-		Code: "openapi/validation/validation-no-effect", Pointer: useAt + "/nullable"}}}
+		Code: "openapi/validation/no-effect", Pointer: useAt + "/nullable"}}}
 	verdict = spellingVerdict(t, spellingPair("3.0.3", `{allOf: [{$ref: '#/components/schemas/T'}], nullable: true}`,
 		`{$ref: '#/components/schemas/T', nullable: true}`, nullable))
 	assert.Equal(t, passed(OracleSpelling), verdict, verdict.Detail)

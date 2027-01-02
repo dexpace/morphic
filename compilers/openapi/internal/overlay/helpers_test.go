@@ -11,8 +11,8 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	"github.com/dexpace/morphic/compilers/openapi/internal/doctree"
 	"github.com/dexpace/morphic/compilers/openapi/internal/overlay"
+	"github.com/dexpace/morphic/compilers/openapi/internal/sourceparse"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -39,7 +39,7 @@ func decoded(t *testing.T, src string) *yaml.Node {
 
 // applied overlays ov onto a fresh tree of src, returning the attribution, the
 // tree the overlay left and what it reported.
-func applied(t *testing.T, src, ov string, lax bool) (overlay.Origin, *yaml.Node, []ir.Diagnostic) {
+func applied(t *testing.T, src, ov string, lax bool) (overlay.ApplyResult, *yaml.Node, []ir.Diagnostic) {
 	t.Helper()
 	root := decoded(t, src)
 	origin, diags := overlay.Apply(t.Context(), overlayIndex, root, overlayDoc(t, ov), overlay.Options{Path: "o.yaml", Data: []byte(ov), Lax: lax})
@@ -106,7 +106,7 @@ func member(t *testing.T, root *yaml.Node, keys ...string) (key, value *yaml.Nod
 // overlay.Apply is handed.
 func overlayDoc(t testing.TB, ov string) *yaml.Node {
 	t.Helper()
-	doc, err := doctree.Read(t.Context(), []byte(ov), budget.Unbounded())
+	doc, err := sourceparse.Read(t.Context(), []byte(ov), budget.Unbounded())
 	require.NoError(t, err)
 	return doc.Root
 }

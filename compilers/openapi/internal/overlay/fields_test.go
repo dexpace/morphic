@@ -18,7 +18,7 @@ import (
 func invalidAt(diags []ir.Diagnostic) []string {
 	var out []string
 	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.OverlayInvalid {
+		if diagnostic.Code == diag.InvalidOverlay {
 			out = append(out, string(diagnostic.Provenance.Pointer))
 		}
 	}

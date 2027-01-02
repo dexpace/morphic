@@ -37,18 +37,18 @@ func TestBind_AReadBarredToOneAskerIsNoAnswerOfTheDocument(t *testing.T) {
 		cfg.Open = func(name, from string) (*yaml.Node, error) {
 			opens = append(opens, ask{name, from})
 			if name == secret && from == evil {
-				return nil, &reftable.BarredError{Why: why}
+				return nil, &reftable.AccessDeniedError{Reason: why}
 			}
 			return openapitest.YAMLDocument(t, docs[name]), nil
 		}
 		table := bound(t, head+"components:\n  schemas:\n"+schemas, cfg)
 
 		assert.Equal(t, reftable.Resolved, entryAt(t, table, "/components/schemas/B").Chain.Status)
-		referenceSite, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: docNamed(t, table, evil), Pointer: "/X"})
+		referenceSite, ok := table.SchemaRefAt(reftable.DocumentPointer{Doc: docNamed(t, table, evil), Pointer: "/X"})
 		require.True(t, ok)
 		assert.Equal(t, reftable.Unresolved, referenceSite.Hop.Status)
 		assert.Equal(t, why, referenceSite.Hop.Detail)
-		assert.Equal(t, why, (&reftable.BarredError{Why: why}).Error())
+		assert.Equal(t, why, (&reftable.AccessDeniedError{Reason: why}).Error())
 		count := 0
 		for _, a := range opens {
 			if a == (ask{secret, evil}) {

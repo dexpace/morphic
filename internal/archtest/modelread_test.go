@@ -25,14 +25,14 @@ import (
 
 // modelReadBaseline counts, by repo-relative package path, how many times each
 // selects a member of the parser library's schema types outside the statement
-// adapter (statement's model.go), or names a bridge (bridgeKey). It holds the
+// adapter (schemaast's model.go), or names a bridge (bridgeKey). It holds the
 // two modelHolders besides the adapter that read the model's fields: the
-// operation walk, and reftable/typed, which builds the bindings from the model
+// operation walk, and refmodel, which builds the bindings from the model
 // before any statement is read. A count rising is a second reading beside the
 // statement, and one falling asks for the map to be lowered, so it only shrinks
 // (GitHub #1991).
 var modelReadBaseline = map[string]map[string]int{
-	"compilers/openapi/internal/reftable/typed": {
+	"compilers/openapi/internal/refmodel": {
 		"GetCore":   1,
 		"GetSchema": 1,
 		"IsBool":    3,
@@ -58,7 +58,7 @@ var modelReadBaseline = map[string]map[string]int{
 		"GetType":                  6,
 		"GetUnevaluatedProperties": 2,
 		"IsSchema":                 2,
-		"statement.Parsed":         10,
+		"schemaast.Parsed":         10,
 	},
 }
 
@@ -67,7 +67,7 @@ var modelReadRatchet = ratchet{
 	name:   "modelReadBaseline",
 	counts: modelReadBaseline,
 	what:   "reads of",
-	rise: "each is a second reading of the source beside compilers/openapi/internal/statement, " +
+	rise: "each is a second reading of the source beside compilers/openapi/internal/schemaast, " +
 		"which reads the parser's schema once (GitHub #1991)",
 }
 
@@ -80,25 +80,25 @@ var modelReadRatchet = ratchet{
 // an entry cannot outlive its reason.
 var modelHolders = map[string]string{
 	"compilers/openapi": "ranges the document's component schemas to name them",
-	"compilers/openapi/internal/reftable/typed": "builds the bindings from the model before " +
+	"compilers/openapi/internal/refmodel": "builds the bindings from the model before " +
 		"any statement is read",
 	"compilers/openapi/internal/load": "builds the bindings from the model before " +
 		"any statement is read",
 	"compilers/openapi/internal/openapitest": "test scaffolding that builds the model a compile reads",
 	"compilers/openapi/internal/operation":   "the operation walk, whose reads modelReadBaseline counts",
-	"compilers/openapi/internal/service":     "ranges the document's component schemas to name them",
-	"compilers/openapi/internal/statement":   "the adapter, and the handles it keeps",
+	"compilers/openapi/internal/servicectx":  "ranges the document's component schemas to name them",
+	"compilers/openapi/internal/schemaast":   "the adapter, and the handles it keeps",
 }
 
-// bridgeKey is the key modelReadBaseline counts each use of the statement's
+// bridgeKey is the key modelReadBaseline counts each use of the adapter's
 // bridges under: a function handing back the parser's value a statement was
 // read from, which the operation walk reads the model through as surely as
 // by a selection on it.
-const bridgeKey = "statement.Parsed"
+const bridgeKey = "schemaast.Parsed"
 
 // statementPackage is the package the bridges are declared in, and bridges
 // names them.
-const statementPackage = module + "/compilers/openapi/internal/statement"
+const statementPackage = module + "/compilers/openapi/internal/schemaast"
 
 var bridges = []string{"Parsed", "ParsedAt"}
 
@@ -274,7 +274,7 @@ func TestModelReads_HeldToTheBaseline(t *testing.T) {
 	pkgs, err := productionLoad()
 	require.NoError(t, err)
 	root := irtest.RepoRoot(t)
-	adapter := filepath.Join(root, "compilers", "openapi", "internal", "statement", "model.go")
+	adapter := filepath.Join(root, "compilers", "openapi", "internal", "schemaast", "model.go")
 	_, err = os.Stat(adapter)
 	require.NoError(t, err, "the statement adapter is where the baseline's reads move to")
 
@@ -432,7 +432,7 @@ func TestModelHolders_NoOtherPackageHoldsAParserSchema(t *testing.T) {
 		switch {
 		case !listed && len(at) > 0:
 			t.Errorf("%s holds a parser schema in %d expressions, the first at %s: read the schema from "+
-				"compilers/openapi/internal/statement, or list the package in modelHolders with its reason",
+				"compilers/openapi/internal/schemaast, or list the package in modelHolders with its reason",
 				rel, len(at), relPosition(at[0], root))
 		case listed && len(at) == 0:
 			t.Errorf("%s is listed in modelHolders (%s) and holds no parser schema: remove the entry", rel, reason)
@@ -444,7 +444,7 @@ func TestModelHolders_NoOtherPackageHoldsAParserSchema(t *testing.T) {
 	}
 }
 
-// TestModelReads_StatementReadsTheModelInItsAdapterAlone holds the statement
+// TestModelReads_StatementReadsTheModelInItsAdapterAlone holds the schemaast
 // package's selections on the parser's schema types to model.go, the one file
 // that reads the model for it: every other file of the package reads a
 // statement.
@@ -453,7 +453,7 @@ func TestModelReads_StatementReadsTheModelInItsAdapterAlone(t *testing.T) {
 	pkgs, err := productionLoad()
 	require.NoError(t, err)
 	root := irtest.RepoRoot(t)
-	adapter := filepath.Join(root, "compilers", "openapi", "internal", "statement", "model.go")
+	adapter := filepath.Join(root, "compilers", "openapi", "internal", "schemaast", "model.go")
 
 	var found bool
 	for _, loadedPackage := range pkgs {
@@ -465,7 +465,7 @@ func TestModelReads_StatementReadsTheModelInItsAdapterAlone(t *testing.T) {
 		assert.Positive(t, inside, "model.go reads none of the parser's schema types")
 		for member, at := range outside {
 			for _, pos := range at {
-				t.Errorf("statement selects %s on a parser schema at %s: only model.go reads the model",
+				t.Errorf("schemaast selects %s on a parser schema at %s: only model.go reads the model",
 					member, relPosition(pos, root))
 			}
 		}

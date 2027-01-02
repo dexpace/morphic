@@ -16,13 +16,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers"
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi"
-	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx/servicectxtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -205,7 +205,7 @@ func TestCompile_AnUnreadableSourceIsADiagnostic(t *testing.T) {
 	require.NoError(t, err, "a document that will not parse is a finding, not a failure of the compiler")
 	assert.Nil(t, doc)
 	require.Len(t, diags, 1)
-	assert.Equal(t, diag.UndecodableSource, diags[0].Code)
+	assert.Equal(t, diag.ParseError, diags[0].Code)
 }
 
 func TestCompile_UnsupportedVersion(t *testing.T) {
@@ -228,7 +228,7 @@ func TestCompile_UnmarshalError(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, doc)
 	require.Len(t, diags, 1)
-	assert.Equal(t, diag.UndecodableSource, diags[0].Code)
+	assert.Equal(t, diag.ParseError, diags[0].Code)
 	assert.Equal(t, openapi.RootSrcIndex, diags[0].Provenance.Source,
 		"no document comes back, but SourceTable names the source a refusal indexes")
 }
@@ -243,11 +243,11 @@ func TestCompile_KeyThatIsNotUTF8IsRefused(t *testing.T) {
 		[]compilers.Source{openapitest.SourceOf(spec)}, compilers.Options{})
 	require.NoError(t, err)
 	assert.Nil(t, doc, "an undecodable source refuses to lower; no types are interned")
-	assert.True(t, openapitest.HasDiag(diags, diag.UndecodableSource))
+	assert.True(t, openapitest.HasDiag(diags, diag.ParseError))
 }
 
 // TestRun_RegistryRefusalsAreSurfaced covers the reporting of an entry
-// compile.Types declined to hold.
+// compilerkit.TypeInterner declined to hold.
 //
 // No spec can provoke one — an empty ID or a nil type definition is a compiler
 // bug — so the refusal is forced directly. Without this the framework would
@@ -255,15 +255,15 @@ func TestCompile_KeyThatIsNotUTF8IsRefused(t *testing.T) {
 // the node is simply absent and every reference to it dangles.
 func TestRun_RegistryRefusalsAreSurfaced(t *testing.T) {
 	t.Parallel()
-	types := compile.NewTypes()
+	types := compilerkit.NewTypeInterner()
 	types.Register("", nil)
 
-	_, diags, err := openapi.Run(t.Context(), servicetest.Context(t, openapitest.EmptySpec, service.Policy{}),
-		openapi.InferencesOf(openapi.Options{}), types, compileddoc.New)
+	_, diags, err := openapi.Run(t.Context(), servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{}),
+		openapi.InferencesOf(openapi.Options{}), types, irindex.New)
 	require.NoError(t, err)
 
 	assert.True(t, slices.ContainsFunc(diags, func(diagnostic ir.Diagnostic) bool {
-		return diagnostic.Code == compile.RegistryRefused && strings.Contains(diagnostic.Message, "register rejected: empty type id")
+		return diagnostic.Code == compilerkit.RegistryRefused && strings.Contains(diagnostic.Message, "register rejected: empty type id")
 	}), "the compile reports the refusal Finish carries: %v", diags)
 }
 

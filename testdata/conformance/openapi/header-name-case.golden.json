@@ -438,7 +438,7 @@
   "diagnostics": [
     {
       "severity": "warning",
-      "code": "openapi/validation/validation-duplicate-key",
+      "code": "openapi/validation/duplicate-key",
       "message": "Response Object field \"headers\" has the keys \"X-Rate\" and \"x-rate\", which name one header, as HTTP compares field names in any case, and both are read in OpenAPI 3.1 (Response Object)",
       "provenance": {
         "source": 0,
@@ -451,7 +451,7 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/validation/validation-duplicate-key",
+      "code": "openapi/validation/duplicate-key",
       "message": "Encoding Object field \"headers\" has the keys \"X-Part\" and \"x-part\", which name one header, as HTTP compares field names in any case, and both are read in OpenAPI 3.1 (Encoding Object)",
       "provenance": {
         "source": 0,

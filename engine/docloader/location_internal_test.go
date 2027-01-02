@@ -47,9 +47,9 @@ func TestLocate_ClassifiesARequestsLocation(t *testing.T) {
 		{name: "an http URL escaped as a request spells it", location: "http://h/a b/é.yaml",
 			want: location{url: "http://h/a%20b/%C3%A9.yaml"}},
 		{name: "an http URL a confined request refuses", location: "http://h/a.yaml", within: "d",
-			wantIs: compilers.ErrOutsideWithin, wantErr: `"d"`},
+			wantIs: compilers.ErrOutsideRootDir, wantErr: `"d"`},
 		{name: "an https URL in capitals a confined request refuses", location: "HTTPS://h/a", within: "d",
-			wantIs: compilers.ErrOutsideWithin},
+			wantIs: compilers.ErrOutsideRootDir},
 		{name: "a path is judged by the read, not here", location: "a.yaml", within: "d",
 			want: location{path: "a.yaml"}},
 		{name: "a file URI", location: "file:///a/b.yaml", want: location{path: filepath.FromSlash("/a/b.yaml")}},
@@ -72,14 +72,14 @@ func TestLocate_ClassifiesARequestsLocation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := locate(compilers.DocumentRequest{Location: tc.location, Within: tc.within}, tc.windows)
+			got, err := locate(compilers.DocumentRequest{Location: tc.location, RootDir: tc.within}, tc.windows)
 
 			if tc.wantIs != nil || tc.wantErr != "" {
 				require.Error(t, err)
 				if tc.wantIs != nil {
 					assert.ErrorIs(t, err, tc.wantIs)
 				} else {
-					assert.NotErrorIs(t, err, compilers.ErrOutsideWithin, "the URI is refused for its own reason")
+					assert.NotErrorIs(t, err, compilers.ErrOutsideRootDir, "the URI is refused for its own reason")
 				}
 				assert.Contains(t, err.Error(), tc.wantErr)
 				assert.Equal(t, location{}, got, "a refused location names nothing")

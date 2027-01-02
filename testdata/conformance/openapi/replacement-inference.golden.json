@@ -955,7 +955,7 @@
   "diagnostics": [
     {
       "severity": "info",
-      "code": "openapi/undecided-replacement",
+      "code": "openapi/ambiguous-replacement",
       "message": "no replacement is inferred: \"createdAt\" names no property",
       "provenance": {
         "source": 0,
@@ -967,7 +967,7 @@
     {
       "format": "openapi@3.1",
       "path": "replacement-inference.yaml",
-      "hash": "4d286ea93e498b152082ce99b1d1cc2e35c2c627bc1f58f00b3d84f125a4de06"
+      "hash": "467f42d6da705270f668fca627b722620134ea4e4e731286472def967579dd18"
     }
   ]
 }

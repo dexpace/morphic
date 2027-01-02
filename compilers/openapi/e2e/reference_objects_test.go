@@ -23,7 +23,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
-	"github.com/dexpace/morphic/compilers/openapi/internal/scan"
+	"github.com/dexpace/morphic/compilers/openapi/internal/treescan"
 	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
@@ -390,7 +390,7 @@ components:
 		}, placedFindings(diags))
 	})
 
-	n := scan.MaxNesting - 16
+	n := treescan.MaxNesting - 16
 	var b strings.Builder
 	b.WriteString("openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\npaths:\n  /a: {$ref: '#/components/pathItems/P0'}\n" +
 		"components:\n  pathItems:\n")
@@ -445,7 +445,7 @@ x-raw:
 		}
 		const unresolved = "error " + diag.UnresolvedRef + " /paths/~1a/get/parameters/"
 		assert.ElementsMatch(t, []string{unresolved + "0", unresolved + "1", unresolved + "2", unresolved + "3",
-			"error openapi/validation/validation-required-field /x-raw/m"}, got)
+			"error openapi/validation/required-field /x-raw/m"}, got)
 	})
 }
 
@@ -604,7 +604,7 @@ x-params:
 x-params:
   q: {name: q, in: query, schema: {type: string}}
 `
-	const duplicate = "warning openapi/validation/validation-duplicate-key /x-params"
+	const duplicate = "warning openapi/validation/duplicate-key /x-params"
 	doc, diags := refSpec{}.compile(t, spec)
 	got := sitedFindings(diags)
 	assert.Equal(t, []string{duplicate}, got)
@@ -745,7 +745,7 @@ components:
     S: {$ref: '#/paths/~1a/get/parameters/0/schema'}
 `)
 	assert.Empty(t, diags)
-	assert.Equal(t, ids.In("ext.yaml").AnonymousType("/x-params/q/schema"), useTarget(t, doc, "S"))
+	assert.Equal(t, ids.ForDocument("ext.yaml").AnonymousType("/x-params/q/schema"), useTarget(t, doc, "S"))
 }
 
 // TestReferenceObjects_AURLWithASpaceNamesTheDocumentItsEscapeDoes pins GitHub
@@ -769,9 +769,9 @@ paths:
 		assert.NoError(t, err)
 	}))
 	t.Cleanup(srv.Close)
-	want := ids.In(srv.URL + "/c%20d.yaml").AnonymousType("/paths/~1x/get/parameters/0/schema")
+	want := ids.ForDocument(srv.URL + "/c%20d.yaml").AnonymousType("/paths/~1x/get/parameters/0/schema")
 	for spelling, findings := range map[string][]string{
-		"c d.yaml":   {"error openapi/validation/validation-invalid-format /paths/~1p/$ref"},
+		"c d.yaml":   {"error openapi/validation/invalid-format /paths/~1p/$ref"},
 		"c%20d.yaml": {},
 	} {
 		doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: "root.yaml", Data: []byte(

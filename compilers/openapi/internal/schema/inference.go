@@ -7,9 +7,9 @@ import (
 	"encoding/json/jsontext"
 	"slices"
 
-	"github.com/dexpace/morphic/compilers/compile"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/compilerkit"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -20,7 +20,7 @@ import (
 // where nothing names a kind. Else schema lowers to the kinds they admit: the
 // policy's where it read any, off schema or a conjunct, the document's
 // otherwise.
-func untypedKinds(loweringContext lowering.Ctx, schema *statement.Schema) (kindSet, bool) {
+func untypedKinds(loweringContext schemactx.Context, schema *schemaast.Schema) (kindSet, bool) {
 	inferredKinds := shapeKinds(schema)
 	if inferredKinds == 0 || !stated(schema) {
 		return 0, false
@@ -35,7 +35,7 @@ func untypedKinds(loweringContext lowering.Ctx, schema *statement.Schema) (kindS
 // inferredKinds are the types a schema whose shape keywords speak of an object
 // and an array lowers by, in the order a type array listing both writes them,
 // whichever order the keywords are written in.
-var inferredKinds = []statement.JSONSchemaTypeName{statement.KindObject, statement.KindArray}
+var inferredKinds = []schemaast.JSONSchemaTypeName{schemaast.KindObject, schemaast.KindArray}
 
 // lowerTypeList lowers schema, at pointer, by the several types typed
 // names, one variant per type, each from this same schema
@@ -45,7 +45,7 @@ var inferredKinds = []statement.JSONSchemaTypeName{statement.KindObject, stateme
 // them, so its `type` is read. Where the policy read the kinds, the union and
 // each variant are marked, as each variant's kind was read off the keywords
 // too. The union is placed where placement says.
-func lowerTypeList(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, typed typing,
+func lowerTypeList(loweringContext schemactx.Context, types *compilerkit.TypeInterner, depth int, schema *schemaast.Schema, pointer jsontext.Pointer, typed typing,
 	placement nodePlacement,
 ) (builtPosition, []ir.Diagnostic) {
 	var read keySet
@@ -68,8 +68,8 @@ func lowerTypeList(loweringContext lowering.Ctx, types *compile.Types, depth int
 // where the policy is off. The run's admission reads it as the kinds a
 // statement declaring none lowers to (readOne), which lowerTyping lowers by
 // (untypedKinds).
-func kindsInferredFromShape(loweringContext lowering.Ctx, schema *statement.Schema) kindSet {
-	if !loweringContext.KindInference.Honours() {
+func kindsInferredFromShape(loweringContext schemactx.Context, schema *schemaast.Schema) kindSet {
+	if !loweringContext.KindInference.Enabled() {
 		return 0
 	}
 	var out kindSet
@@ -89,7 +89,7 @@ func kindsInferredFromShape(loweringContext lowering.Ctx, schema *statement.Sche
 // narrowingKeywords claims one, as its predicate reads it written, an array
 // likewise (docs/compilers/openapi.md#shape-applicator). It is the one reading
 // of what they speak of.
-func shapeKinds(schema *statement.Schema) kindSet {
+func shapeKinds(schema *schemaast.Schema) kindSet {
 	var out kindSet
 	if schema.Discriminator() != nil {
 		out = kindObject
@@ -109,7 +109,7 @@ func shapeKinds(schema *statement.Schema) kindSet {
 // its shape keywords (docs/compilers/openapi.md#policies).
 func markKindInferred(typeDef ir.TypeDef) {
 	common := typeDef.Common()
-	common.Provenance.Inferred = ir.JoinInferred(common.Provenance.Inferred, lowering.KindInferenceHeuristic)
+	common.Provenance.Inferred = ir.JoinInferred(common.Provenance.Inferred, schemactx.KindInferenceHeuristic)
 }
 
 // siblingKeyword is a keyword whose presence beside a union or a $dynamicRef
@@ -120,32 +120,32 @@ func markKindInferred(typeDef ir.TypeDef) {
 // nil for a keyword that never does.
 type siblingKeyword struct {
 	key           string
-	writes        func(*statement.Schema) bool
+	writes        func(*schemaast.Schema) bool
 	inferredKinds kindSet
-	infers        func(*statement.MemoizingSchemaReader, *statement.Schema) bool
+	infers        func(*schemaast.SchemaCache, *schemaast.Schema) bool
 }
 
 // shapeKeywords are the keywords that declare data shape — a type, a property
 // set, a value set, composition, or a catch-all — rather than only narrowing
 // what an already-declared shape accepts (docs/compilers/openapi.md#union-beside-structure).
 var shapeKeywords = []siblingKeyword{
-	{"properties", func(schema *statement.Schema) bool { return len(schema.ObjectKeywords().Properties) > 0 }, kindObject,
-		func(_ *statement.MemoizingSchemaReader, schema *statement.Schema) bool {
+	{"properties", func(schema *schemaast.Schema) bool { return len(schema.ObjectKeywords().Properties) > 0 }, kindObject,
+		func(_ *schemaast.SchemaCache, schema *schemaast.Schema) bool {
 			return len(schema.ObjectKeywords().Properties) > 0
 		}},
-	{"const", func(schema *statement.Schema) bool { return schema.Const() != nil }, 0, nil},
+	{"const", func(schema *schemaast.Schema) bool { return schema.Const() != nil }, 0, nil},
 	{"enum", enumWritten, 0, nil},
 	{"allOf", writesConjuncts, 0, nil},
-	{"additionalProperties", func(schema *statement.Schema) bool {
+	{"additionalProperties", func(schema *schemaast.Schema) bool {
 		return written(schema.ObjectKeywords().AdditionalProperties)
-	}, kindObject, func(memoizingSchemaReader *statement.MemoizingSchemaReader, schema *statement.Schema) bool {
+	}, kindObject, func(memoizingSchemaReader *schemaast.SchemaCache, schema *schemaast.Schema) bool {
 		return typesInstances(memoizingSchemaReader, schema.ObjectKeywords().AdditionalProperties)
 	}},
-	{"patternProperties", func(schema *statement.Schema) bool { return len(schema.ObjectKeywords().PatternProperties) > 0 }, kindObject,
-		func(_ *statement.MemoizingSchemaReader, schema *statement.Schema) bool {
+	{"patternProperties", func(schema *schemaast.Schema) bool { return len(schema.ObjectKeywords().PatternProperties) > 0 }, kindObject,
+		func(_ *schemaast.SchemaCache, schema *schemaast.Schema) bool {
 			return len(schema.ObjectKeywords().PatternProperties) > 0
 		}},
-	{"type", func(schema *statement.Schema) bool { return len(effectiveTypes(schema)) > 0 }, 0, nil},
+	{"type", func(schema *schemaast.Schema) bool { return len(effectiveTypes(schema)) > 0 }, 0, nil},
 }
 
 // narrowingKeywords are the keywords that constrain an instance without
@@ -157,16 +157,16 @@ var shapeKeywords = []siblingKeyword{
 // co-declared property set. An `items` list narrows too, read off the raw node,
 // since nothing documents what the parser's model holds there.
 var narrowingKeywords = []siblingKeyword{
-	{"required", func(schema *statement.Schema) bool { return len(schema.ObjectKeywords().Required) > 0 }, kindObject, nil},
-	{"items", func(schema *statement.Schema) bool {
+	{"required", func(schema *schemaast.Schema) bool { return len(schema.ObjectKeywords().Required) > 0 }, kindObject, nil},
+	{"items", func(schema *schemaast.Schema) bool {
 		_, listed := listedItems(schema)
 		return listed || written(schema.ArrayKeywords().Items)
-	}, kindArray, func(memoizingSchemaReader *statement.MemoizingSchemaReader, schema *statement.Schema) bool {
+	}, kindArray, func(memoizingSchemaReader *schemaast.SchemaCache, schema *schemaast.Schema) bool {
 		_, listed := listedItems(schema)
 		return listed || typesInstances(memoizingSchemaReader, schema.ArrayKeywords().Items)
 	}},
-	{"prefixItems", func(schema *statement.Schema) bool { return len(schema.ArrayKeywords().PrefixItems) > 0 }, kindArray,
-		func(_ *statement.MemoizingSchemaReader, schema *statement.Schema) bool {
+	{"prefixItems", func(schema *schemaast.Schema) bool { return len(schema.ArrayKeywords().PrefixItems) > 0 }, kindArray,
+		func(_ *schemaast.SchemaCache, schema *schemaast.Schema) bool {
 			return len(schema.ArrayKeywords().PrefixItems) > 0
 		}},
 }
@@ -177,13 +177,13 @@ var narrowingKeywords = []siblingKeyword{
 // `{}` and a schema writing only those state nothing, as leaving the keyword
 // out does (JSON Schema Core 2020-12 §10.3.1.2, §10.3.2.3), and `false`, which
 // admits no instance, types none either.
-func typesInstances(memoizingSchemaReader *statement.MemoizingSchemaReader, sub statement.Subschema) bool {
-	return sub.SchemaValueForm() == statement.Stated && !memoizingSchemaReader.Subschema(sub).WritesOnlyIdentifierAndMetaKeywords()
+func typesInstances(memoizingSchemaReader *schemaast.SchemaCache, sub schemaast.Subschema) bool {
+	return sub.SchemaValueForm() == schemaast.FormObject && !memoizingSchemaReader.Subschema(sub).WritesOnlyIdentifierAndMetaKeywords()
 }
 
 // siblingKeywords returns the keywords of shapeKeywords and narrowingKeywords
 // that schema writes, in that order.
-func siblingKeywords(schema *statement.Schema) []string {
+func siblingKeywords(schema *schemaast.Schema) []string {
 	var out []string
 	for _, set := range [...][]siblingKeyword{shapeKeywords, narrowingKeywords} {
 		for _, siblingKeyword := range set {
@@ -198,7 +198,7 @@ func siblingKeywords(schema *statement.Schema) []string {
 // writesSiblingKeyword reports whether siblingKeywords(schema) holds any
 // keyword but those but names, without building the list, as most schemas a
 // reader asks of write one.
-func writesSiblingKeyword(schema *statement.Schema, but ...string) bool {
+func writesSiblingKeyword(schema *schemaast.Schema, but ...string) bool {
 	writes := func(sibling siblingKeyword) bool {
 		return !slices.Contains(but, sibling.key) && sibling.writes(schema)
 	}

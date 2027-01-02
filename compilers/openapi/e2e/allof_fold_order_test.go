@@ -41,7 +41,7 @@ func TestAllOfFold_ModelsReportInTheOrderTheirIDsSort(t *testing.T) {
 			"    X:\n      allOf:\n        - properties: {p: {type: string}}\n        - properties: "+tc.properties+"\n"))
 		var got []jsontext.Pointer
 		for _, diagnostic := range diags {
-			if diagnostic.Code == diag.ConflictingRedecl {
+			if diagnostic.Code == diag.ConflictingRedeclaration {
 				got = append(got, diagnostic.Provenance.Pointer)
 			}
 		}
@@ -84,11 +84,11 @@ func TestAllOfFold_AnEncodedFormatIsJudgedAsByteIsBesideBinary(t *testing.T) {
 		{a: "{type: string, format: byte}", b: "{type: string, format: base64url}", code: diag.DegradedConstruct},
 		{a: "{type: string, format: http-date}", b: "{type: string, format: unixtime}", code: diag.DegradedConstruct},
 		{a: `{type: string, enum: ["Sun, 06 Nov 1994 08:49:37 GMT"]}`, b: "{type: string, format: http-date}", code: diag.DegradedConstruct},
-		{a: "{type: string}", b: "{type: integer, format: unixtime}", code: diag.ConflictingRedecl},
-		{a: "{type: string, format: date-time}", b: "{type: integer, format: unixtime}", code: diag.ConflictingRedecl},
-		{a: "{type: string, format: date}", b: "{type: string, format: http-date}", code: diag.ConflictingRedecl},
-		{a: "{type: string, format: time}", b: "{type: string, format: http-date}", code: diag.ConflictingRedecl},
-		{a: "{type: string, format: uuid}", b: "{type: string, format: unixtime}", code: diag.ConflictingRedecl},
+		{a: "{type: string}", b: "{type: integer, format: unixtime}", code: diag.ConflictingRedeclaration},
+		{a: "{type: string, format: date-time}", b: "{type: integer, format: unixtime}", code: diag.ConflictingRedeclaration},
+		{a: "{type: string, format: date}", b: "{type: string, format: http-date}", code: diag.ConflictingRedeclaration},
+		{a: "{type: string, format: time}", b: "{type: string, format: http-date}", code: diag.ConflictingRedeclaration},
+		{a: "{type: string, format: uuid}", b: "{type: string, format: unixtime}", code: diag.ConflictingRedeclaration},
 	} {
 		t.Run(tc.a+" beside "+tc.b, func(t *testing.T) {
 			t.Parallel()

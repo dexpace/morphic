@@ -379,10 +379,10 @@ func TestStreaming_AnItemSchemaOnOneDocumentIsReported(t *testing.T) {
               itemSchema: {type: string}
 `), tc.opts)
 			require.NotNil(t, openapitest.FindOperation(t, doc, "s").ResponseStream, "it lowers as declared")
-			assert.Equal(t, tc.want, openapitest.CountDiagsAt(diags, diag.ItemSchemaOnDocument, ir.SeverityWarning))
+			assert.Equal(t, tc.want, openapitest.CountDiagsAt(diags, diag.ItemSchemaOnNonStream, ir.SeverityWarning))
 			if tc.want > 0 {
 				at := "/paths/~1s/get/responses/200/content/" + strings.ReplaceAll(tc.mediaType, "/", "~1") + "/itemSchema"
-				assert.True(t, openapitest.HasDiagCodeAt(diags, diag.ItemSchemaOnDocument, at), "%+v", diags)
+				assert.True(t, openapitest.HasDiagCodeAt(diags, diag.ItemSchemaOnNonStream, at), "%+v", diags)
 			}
 		})
 	}

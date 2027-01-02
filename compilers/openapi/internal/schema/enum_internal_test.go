@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -164,22 +164,22 @@ func TestTypesAdmit_ReadsEachTypesKinds(t *testing.T) {
 	obj, list := ir.Value{Kind: ir.ValueObject}, ir.Value{Kind: ir.ValueList}
 	bin := ir.Value{Kind: ir.ValueBytes, Bytes: []byte("hi")}
 	for _, testCase := range []struct {
-		types  []statement.JSONSchemaTypeName
+		types  []schemaast.JSONSchemaTypeName
 		admits []ir.Value
 		not    []ir.Value
 	}{
 		{nil, []ir.Value{stringValue, null, obj}, nil},
-		{[]statement.JSONSchemaTypeName{statement.KindString}, []ir.Value{stringValue, bin}, []ir.Value{one, null}},
-		{[]statement.JSONSchemaTypeName{statement.KindInteger}, []ir.Value{one}, []ir.Value{half, stringValue}},
-		{[]statement.JSONSchemaTypeName{statement.KindNumber}, []ir.Value{one, half}, []ir.Value{stringValue}},
-		{[]statement.JSONSchemaTypeName{statement.KindBoolean}, []ir.Value{yes}, []ir.Value{stringValue}},
-		{[]statement.JSONSchemaTypeName{statement.KindObject}, []ir.Value{obj}, []ir.Value{list}},
-		{[]statement.JSONSchemaTypeName{statement.KindArray}, []ir.Value{list}, []ir.Value{obj}},
-		{[]statement.JSONSchemaTypeName{statement.KindInteger, statement.KindBoolean}, []ir.Value{one, yes}, []ir.Value{stringValue}},
+		{[]schemaast.JSONSchemaTypeName{schemaast.KindString}, []ir.Value{stringValue, bin}, []ir.Value{one, null}},
+		{[]schemaast.JSONSchemaTypeName{schemaast.KindInteger}, []ir.Value{one}, []ir.Value{half, stringValue}},
+		{[]schemaast.JSONSchemaTypeName{schemaast.KindNumber}, []ir.Value{one, half}, []ir.Value{stringValue}},
+		{[]schemaast.JSONSchemaTypeName{schemaast.KindBoolean}, []ir.Value{yes}, []ir.Value{stringValue}},
+		{[]schemaast.JSONSchemaTypeName{schemaast.KindObject}, []ir.Value{obj}, []ir.Value{list}},
+		{[]schemaast.JSONSchemaTypeName{schemaast.KindArray}, []ir.Value{list}, []ir.Value{obj}},
+		{[]schemaast.JSONSchemaTypeName{schemaast.KindInteger, schemaast.KindBoolean}, []ir.Value{one, yes}, []ir.Value{stringValue}},
 		// A word no dialect defines admits what its scalar lowers over, a string
 		// (baseForType), as the conjunction's kind reading reads it.
-		{[]statement.JSONSchemaTypeName{statement.KindInteger, "file"}, []ir.Value{stringValue, one}, []ir.Value{null, yes}},
-		{[]statement.JSONSchemaTypeName{"file"}, []ir.Value{stringValue, bin}, []ir.Value{one, obj}},
+		{[]schemaast.JSONSchemaTypeName{schemaast.KindInteger, "file"}, []ir.Value{stringValue, one}, []ir.Value{null, yes}},
+		{[]schemaast.JSONSchemaTypeName{"file"}, []ir.Value{stringValue, bin}, []ir.Value{one, obj}},
 	} {
 		for _, value := range testCase.admits {
 			assert.True(t, typesAdmit(testCase.types, value), "%v admits %+v", testCase.types, value)

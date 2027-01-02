@@ -1073,7 +1073,7 @@ func TestCheck_OrderDependentOutcome(t *testing.T) {
 // documents the compiler lowers.
 func TestMaxReverseDepth_ReachesEveryAdmittedDocument(t *testing.T) {
 	t.Parallel()
-	pkg, err := decls.Load("github.com/dexpace/morphic/compilers/openapi/internal/scan")
+	pkg, err := decls.Load("github.com/dexpace/morphic/compilers/openapi/internal/treescan")
 	require.NoError(t, err)
 	bound, err := pkg.IntConst("MaxNesting")
 	require.NoError(t, err)

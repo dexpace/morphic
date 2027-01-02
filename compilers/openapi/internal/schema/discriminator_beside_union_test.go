@@ -94,7 +94,7 @@ func assertKeptVerbatimRoutes(t *testing.T, doc *ir.Document, keptVerbatim []str
 	}
 	var got []string
 	for _, diagnostic := range doc.Diagnostics {
-		if diagnostic.Code == diag.UnhomedConstruct {
+		if diagnostic.Code == diag.UnmodeledConstruct {
 			got = append(got, string(diagnostic.Provenance.Pointer))
 		}
 	}
@@ -447,7 +447,7 @@ components:
 	assert.Empty(t, validated(t, doc))
 	const at = "/paths/~1pets/post/requestBody/content/application~1json/schema/discriminator"
 	assert.Len(t, diagsAtPointer(diags, diag.DegradedConstruct, at), 1, "kept whole, reported once: %+v", diags)
-	assert.Empty(t, withCode(diags, diag.UnhomedConstruct), "no entry is reported apart")
+	assert.Empty(t, withCode(diags, diag.UnmodeledConstruct), "no entry is reported apart")
 }
 
 // TestDiscriminatorBesideUnion_SettlesAPositionAReferenceNamesFirst pins a
@@ -472,7 +472,7 @@ func TestDiscriminatorBesideUnion_SettlesAPositionAReferenceNamesFirst(t *testin
 			"kept whole, its entry naming the type it lowered to")
 		assert.Contains(t, openapitest.DiagMessageAt(t, doc.Diagnostics, diag.DegradedConstruct, ir.SeverityInfo, at+"/discriminator"),
 			"not a subtype", "kept whole, reported once")
-		assert.Empty(t, withCode(doc.Diagnostics, diag.UnhomedConstruct), "no entry is reported apart")
+		assert.Empty(t, withCode(doc.Diagnostics, diag.UnmodeledConstruct), "no entry is reported apart")
 	}
 }
 
@@ -520,7 +520,7 @@ func assertEntryKept(t *testing.T, doc *ir.Document, entry, target string) {
 	assert.NotContains(t, pet.Discriminator.Mapping, entry, "the entry is no typed route")
 	assert.NotContains(t, pet.Unmodeled, "openapi:discriminator", "the discriminator is not kept whole")
 	assert.Equal(t, 1, keptNamingTarget(pet.Unmodeled, target), "the entry is kept verbatim, once")
-	assert.Len(t, diagsAtPointer(doc.Diagnostics, diag.UnhomedConstruct, movedPointer+"/mapping/"+entry), 1)
+	assert.Len(t, diagsAtPointer(doc.Diagnostics, diag.UnmodeledConstruct, movedPointer+"/mapping/"+entry), 1)
 	assert.False(t, openapitest.HasDiagCodeAt(doc.Diagnostics, diag.DegradedConstruct, movedPointer))
 }
 

@@ -15,8 +15,8 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	refscope "github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
-	"github.com/dexpace/morphic/compilers/openapi/internal/doctree"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
+	"github.com/dexpace/morphic/compilers/openapi/internal/sourceparse"
 	"github.com/dexpace/morphic/engine/docloader"
 )
 
@@ -69,15 +69,15 @@ func TestDecode_ReadsAJSONSourceAsJSON(t *testing.T) {
 }
 
 // TestDecode_ReturnsALoneSurrogateAsItIs pins the error a source writing half
-// a surrogate pair gets: the *doctree.LoneSurrogateError itself, which
-// detection quotes, and Load wraps as ErrParse, where the YAML parser's error
+// a surrogate pair gets: the *sourceparse.LoneSurrogateError itself, which
+// detection quotes, and Load wraps as ErrDecode, where the YAML parser's error
 // for the same bytes is not the reader's to give.
 func TestDecode_ReturnsALoneSurrogateAsItIs(t *testing.T) {
 	t.Parallel()
 	parsed, err := Decode(t.Context(), []byte(jsonHalf()), budget.Unbounded())
 
 	assert.Nil(t, parsed)
-	var lone *doctree.LoneSurrogateError
+	var lone *sourceparse.LoneSurrogateError
 	require.ErrorAs(t, err, &lone)
 	assert.Same(t, lone, err, "not wrapped")
 	assert.Equal(t, `line 1, column 70: the escape \ud83d is half of a UTF-16 surrogate pair, `+
@@ -85,7 +85,7 @@ func TestDecode_ReturnsALoneSurrogateAsItIs(t *testing.T) {
 
 	doc, _, loadErr := Load(t.Context(), 0, compilers.Source{Path: "spec.json", Data: []byte(jsonHalf())}, Options{})
 	assert.Nil(t, doc)
-	require.ErrorIs(t, loadErr, ErrParse)
+	require.ErrorIs(t, loadErr, ErrDecode)
 	assert.ErrorAs(t, loadErr, &lone, "Load quotes the reader's error")
 }
 
@@ -133,7 +133,7 @@ func TestParseTree_ReadsJSONAsJSON(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "x😀y", description(t, tree))
 
-	var lone *doctree.LoneSurrogateError
+	var lone *sourceparse.LoneSurrogateError
 	tree, err = parseTree(t.Context(), []byte(jsonHalf()))
 	assert.Nil(t, tree)
 	require.ErrorAs(t, err, &lone)
@@ -225,7 +225,7 @@ func TestLoad_AJSONDocumentBehindARespelledURLIsReadAsJSON(t *testing.T) {
 			require.NotNil(t, loaded)
 			ref, ok := loaded.Doc.Paths.Get("/x")
 			require.True(t, ok)
-			item := refscope.Object[soa.PathItem](loaded.Bindings, ref)
+			item := refmodel.ResolveObject[soa.PathItem](loaded.Bindings, ref)
 			require.NotNil(t, item, "the reference resolved to a path item")
 			assert.Equal(t, "x\U0001F600y", item.Get().GetOperationID())
 		})

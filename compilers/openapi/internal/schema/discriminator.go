@@ -9,14 +9,14 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/dexpace/morphic/compilers/compile"
-	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -29,7 +29,7 @@ import (
 // names it by PropertyName alone. branchIndex is a union's branches, nil
 // for a model: a union routes to its variants (branchIndex.route), a model to
 // the type each value's chain ends on (hierarchyRoute).
-func lowerDiscriminator(loweringContext lowering.Ctx, types *compile.Types, discriminator *statement.Discriminator, pointer jsontext.Pointer, model *ir.Model, branchIndex *branchIndex) (*ir.Discriminator, []ir.Diagnostic) {
+func lowerDiscriminator(loweringContext schemactx.Context, types *compilerkit.TypeInterner, discriminator *schemaast.Discriminator, pointer jsontext.Pointer, model *ir.Model, branchIndex *branchIndex) (*ir.Discriminator, []ir.Diagnostic) {
 	if discriminator == nil || !tagLocated(discriminator, model) {
 		return nil, nil
 	}
@@ -50,7 +50,7 @@ func lowerDiscriminator(loweringContext lowering.Ctx, types *compile.Types, disc
 // PropertyName empty cannot spell, and by that one only as the PropertyID of a
 // property model declares itself (docs/compilers/openapi.md#discriminator).
 // One it cannot locate is no node's, and it is kept verbatim, unread.
-func tagLocated(discriminator *statement.Discriminator, model *ir.Model) bool {
+func tagLocated(discriminator *schemaast.Discriminator, model *ir.Model) bool {
 	if discriminator.PropertyName != "" {
 		return true
 	}
@@ -84,7 +84,7 @@ type subtypeTag struct {
 	routed bool
 	// byName is the discriminator routing it by its component name, OpenAPI's
 	// implicit mapping, nil where a mapping key tags it or none routes to it.
-	byName *statement.Discriminator
+	byName *schemaast.Discriminator
 }
 
 // subtypeDiscriminatorValue returns the wire tag this allOf subtype carries:
@@ -95,17 +95,17 @@ type subtypeTag struct {
 // level, first, the schema the Base of schema names, and its ancestors lead, so
 // the Base's hierarchy tags it whichever entry is written first. Of several
 // keys the smallest in byte order is chosen (GitHub #410), with an info.
-func subtypeDiscriminatorValue(loweringContext lowering.Ctx, schema *statement.Schema, id ir.TypeID, pointer jsontext.Pointer,
-	first *statement.Schema,
+func subtypeDiscriminatorValue(loweringContext schemactx.Context, schema *schemaast.Schema, id ir.TypeID, pointer jsontext.Pointer,
+	first *schemaast.Schema,
 ) (subtypeTag, []ir.Diagnostic) {
-	var lead []*statement.Schema
+	var lead []*schemaast.Schema
 	if stated(first) {
-		lead = append([]*statement.Schema{first}, slices.Concat(ancestorLevels(loweringContext, first)...)...)
+		lead = append([]*schemaast.Schema{first}, slices.Concat(ancestorLevels(loweringContext, first)...)...)
 	}
-	var ancestors []*statement.Schema
+	var ancestors []*schemaast.Schema
 	for _, level := range ancestorLevels(loweringContext, schema) {
 		level = slices.Clone(level)
-		slices.SortStableFunc(level, func(a, b *statement.Schema) int {
+		slices.SortStableFunc(level, func(a, b *schemaast.Schema) int {
 			return compareTrueFirst(slices.Contains(lead, a), slices.Contains(lead, b))
 		})
 		ancestors = append(ancestors, level...)
@@ -128,7 +128,7 @@ func subtypeDiscriminatorValue(loweringContext lowering.Ctx, schema *statement.S
 	// as components/x-shared/Cat, has none to read (GitHub #572), and a name
 	// routes only a component of the entry document (componentNamed).
 	name, state := ids.ComponentSchema(pointer)
-	source := ids.DocumentIDNamespace{}
+	source := ids.DocNamespace{}
 	if state != ids.NamedComponent || source.NamedType(jsonpointer.Append("", "components", "schemas", name)) != id {
 		return subtypeTag{}, nil
 	}
@@ -142,7 +142,7 @@ func subtypeDiscriminatorValue(loweringContext lowering.Ctx, schema *statement.S
 
 // listedBy keys the schemas the union a schema writes lists (routesByName).
 type listedBy struct {
-	schema *statement.Schema
+	schema *schemaast.Schema
 }
 
 // routesByName reports whether the discriminator the ancestor declarer declares
@@ -151,14 +151,14 @@ type listedBy struct {
 // only those its $ref branches end on
 // (docs/compilers/openapi.md#discriminator-value): any other narrows that union
 // (docs/ir/models.md#a-union-a-composition-names).
-func routesByName(loweringContext lowering.Ctx, declarer, schema *statement.Schema) bool {
+func routesByName(loweringContext schemactx.Context, declarer, schema *schemaast.Schema) bool {
 	holder := unionOfDiscriminator(loweringContext, declarer)
 	if !stated(holder) {
 		return true
 	}
 	branches := loweredKeyword(loweringContext, declarer, holder).branchesOf(holder)
-	listed := lowering.ReadOncePerRun(loweringContext, listedBy{declarer}, func() map[*statement.Schema]bool {
-		set := make(map[*statement.Schema]bool, len(branches))
+	listed := schemactx.Memoize(loweringContext, listedBy{declarer}, func() map[*schemaast.Schema]bool {
+		set := make(map[*schemaast.Schema]bool, len(branches))
 		for _, branch := range branches {
 			if target := refBranchTarget(loweringContext, loweringContext.Statements().Subschema(branch)); stated(target) {
 				set[target] = true
@@ -172,7 +172,7 @@ func routesByName(loweringContext lowering.Ctx, declarer, schema *statement.Sche
 // unionOfDiscriminator returns the schema writing the union the discriminator
 // declarer declares sits with, declarer itself or an allOf entry writing no
 // discriminator of its own, and nil for a hierarchy's base.
-func unionOfDiscriminator(loweringContext lowering.Ctx, declarer *statement.Schema) *statement.Schema {
+func unionOfDiscriminator(loweringContext schemactx.Context, declarer *schemaast.Schema) *schemaast.Schema {
 	if declaresUnion(declarer) {
 		return declarer
 	}
@@ -186,7 +186,7 @@ func unionOfDiscriminator(loweringContext lowering.Ctx, declarer *statement.Sche
 // composedByOf keys what composedByBranch read of one schema and the union
 // beside it.
 type composedByOf struct {
-	schema, holder *statement.Schema
+	schema, holder *schemaast.Schema
 }
 
 // composedByBranch reports whether a branch of the union unionSite lowers
@@ -195,21 +195,21 @@ type composedByOf struct {
 // union of its subtypes would no longer be
 // (docs/compilers/openapi.md#union-beside-structure). Every reader of the
 // position asks, so it is read once a run.
-func composedByBranch(loweringContext lowering.Ctx, schema, holder *statement.Schema) bool {
+func composedByBranch(loweringContext schemactx.Context, schema, holder *schemaast.Schema) bool {
 	discriminator := schema.Discriminator()
 	if discriminator == nil {
 		return false
 	}
-	return lowering.ReadOncePerRun(loweringContext, composedByOf{schema, holder}, func() bool {
+	return schemactx.Memoize(loweringContext, composedByOf{schema, holder}, func() bool {
 		branches := loweredKeyword(loweringContext, schema, holder).branchesOf(holder)
-		return slices.ContainsFunc(branches, func(branch statement.Subschema) bool {
+		return slices.ContainsFunc(branches, func(branch schemaast.Subschema) bool {
 			schemaStatement := loweringContext.Statements().Subschema(branch)
 			target := schemaStatement.Schema
 			if schemaStatement.Ref != nil {
 				target = refBranchTarget(loweringContext, schemaStatement)
 			}
 			return stated(target) && slices.ContainsFunc(slices.Concat(ancestorLevels(loweringContext, target)...),
-				func(a *statement.Schema) bool {
+				func(a *schemaast.Schema) bool {
 					return modelDiscriminator(loweringContext, a).discriminator == discriminator
 				})
 		})
@@ -221,7 +221,7 @@ func composedByBranch(loweringContext lowering.Ctx, schema, holder *statement.Sc
 // settlement of model discriminators routes the components that union's
 // branches name by their names. A rest lowered to anything else holds none:
 // its discriminator was kept unread where the rest was.
-func deferDiscriminatorBesideUnion(loweringContext lowering.Ctx, schema, holder *statement.Schema, typeDef ir.TypeDef) {
+func deferDiscriminatorBesideUnion(loweringContext schemactx.Context, schema, holder *schemaast.Schema, typeDef ir.TypeDef) {
 	if isKind(typeDef, ir.KindModel) {
 		modelDiscriminatorsOf(loweringContext).besideKeptUnion(loweringContext, typeDef.Common().ID, schema, holder)
 	}
@@ -231,7 +231,7 @@ func deferDiscriminatorBesideUnion(loweringContext lowering.Ctx, schema, holder 
 // the union holder chooses at the position schema, each once in branch order:
 // the types a discriminator routes to by name. It reaches any other branch only
 // through its mapping.
-func namedBranches(loweringContext lowering.Ctx, schema, holder *statement.Schema) []namedBranch {
+func namedBranches(loweringContext schemactx.Context, schema, holder *schemaast.Schema) []namedBranch {
 	scope := loweringContext.RefScope()
 	key := loweredKeyword(loweringContext, schema, holder)
 	branches := key.branchesOf(holder)
@@ -248,7 +248,7 @@ func namedBranches(loweringContext lowering.Ctx, schema, holder *statement.Schem
 // componentNamed returns the source component the union branch, its reference
 // (referenceOf) or nil, names by $ref, by name and by ID: the route OpenAPI's
 // implicit mapping takes to it.
-func componentNamed(scope componentlookup.Scope, branch *statement.Statement) (string, ir.TypeID, bool) {
+func componentNamed(scope refmodel.Scope, branch *schemaast.NormalizedSchema) (string, ir.TypeID, bool) {
 	if branch == nil {
 		return "", "", false
 	}
@@ -270,7 +270,7 @@ func componentNamed(scope componentlookup.Scope, branch *statement.Statement) (s
 // another key takes it decode-only, as its conjunct takes its tag from the
 // Mapping alone. Nothing is written where a nil Mapping, read as type names
 // (docs/ir/models.md#discriminator), says them already.
-func spellImplicitRoutes(loweringContext lowering.Ctx, unionSite loweredUnionSite, union *ir.Union, pointer jsontext.Pointer) []ir.Diagnostic {
+func spellImplicitRoutes(loweringContext schemactx.Context, unionSite loweredUnionSite, union *ir.Union, pointer jsontext.Pointer) []ir.Diagnostic {
 	discriminator := union.Discriminator
 	if discriminator == nil {
 		return nil
@@ -350,7 +350,7 @@ func typesAreNamed(routes []implicitRoute, variants []ir.Variant) bool {
 
 // implicitRoutes returns the implicit route to each branch of the union
 // unionSite that is a variant, in branch order: one per variant.
-func implicitRoutes(loweringContext lowering.Ctx, unionSite loweredUnionSite) []implicitRoute {
+func implicitRoutes(loweringContext schemactx.Context, unionSite loweredUnionSite) []implicitRoute {
 	scope := loweringContext.RefScope()
 	branches := unionSite.branches(loweringContext)
 	routes := make([]implicitRoute, 0, len(branches))
@@ -371,8 +371,8 @@ type discriminatorFactsBuilt struct{}
 
 // discriminatorFactsCount returns how many document indexes the run's
 // model-discriminator settlement built, which only the tests read.
-func discriminatorFactsCount(loweringContext lowering.Ctx) *int {
-	return lowering.ReadOncePerRun(loweringContext, discriminatorFactsBuilt{}, func() *int { return new(int) })
+func discriminatorFactsCount(loweringContext schemactx.Context) *int {
+	return schemactx.Memoize(loweringContext, discriminatorFactsBuilt{}, func() *int { return new(int) })
 }
 
 // ancestorStepsTaken keys the count of composition edges the climb to
@@ -382,6 +382,6 @@ type ancestorStepsTaken struct{}
 // ancestorStepCount returns how many composition edges the climb to each
 // schema's discriminated ancestors followed in the run, which only the tests
 // read.
-func ancestorStepCount(loweringContext lowering.Ctx) *int {
-	return lowering.ReadOncePerRun(loweringContext, ancestorStepsTaken{}, func() *int { return new(int) })
+func ancestorStepCount(loweringContext schemactx.Context) *int {
+	return schemactx.Memoize(loweringContext, ancestorStepsTaken{}, func() *int { return new(int) })
 }

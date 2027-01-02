@@ -13,10 +13,10 @@ import (
 	"github.com/stretchr/testify/require"
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // compileConfig returns what the load phase binds doc with where it names no
@@ -24,13 +24,13 @@ import (
 // requirement key, and its minor's own Schema Object rows as a dialect rule,
 // written again here from the rule table.
 func compileConfig(doc *yaml.Node) reftable.Config {
-	view, root := nodeview.New(), nodeview.DocumentRoot(doc)
+	view, root := yamltree.New(), yamltree.DocumentRoot(doc)
 	version := ""
-	if node := nodeview.Deref(view.ChildByToken(root, "openapi")); node != nil {
+	if node := yamltree.Deref(view.ChildByToken(root, "openapi")); node != nil {
 		version = node.Value
 	}
 	keys := func(kind string) []string {
-		components := nodeview.Deref(view.ChildByToken(root, "components"))
+		components := yamltree.Deref(view.ChildByToken(root, "components"))
 		pairs := view.MappingPairs(view.ChildByToken(components, kind))
 		out := make([]string, 0, len(pairs))
 		for _, pair := range pairs {
@@ -64,7 +64,7 @@ func spelledBy(t *testing.T, text string) spelled {
 	doc := openapitest.YAMLDocument(t, text)
 	var spelled spelled
 	spelled.weighed, spelled.complete = reftable.NamedPointerBytes(t.Context(), doc, namedSteps)
-	table := reftable.Bind(t.Context(), doc, compileConfig(doc).Spelling(func(at reftable.DocumentPointer, member bool) {
+	table := reftable.Build(t.Context(), doc, compileConfig(doc).Spelling(func(at reftable.DocumentPointer, member bool) {
 		bytes := 0
 		for token := range at.Pointer.Tokens() {
 			bytes += len(token) + 1

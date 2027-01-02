@@ -15,7 +15,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // binderOver returns a pass over the source src, read under the default budget,
@@ -83,7 +83,7 @@ func TestBinder_ReadPointerReadsToItsTokenCap(t *testing.T) {
 func TestFinder_MappingsOfSpellsNoPointerForASchemaWithoutADiscriminator(t *testing.T) {
 	b := binderOver(t, "a: {type: object, properties: {p: {type: string}}}\n")
 	doc := b.res.find.docs.at(Source)
-	node := nodeview.Deref(doc.view.ChildByToken(nodeview.DocumentRoot(doc.root), "a"))
+	node := yamltree.Deref(doc.view.ChildByToken(yamltree.DocumentRoot(doc.root), "a"))
 	require.NotNil(t, node)
 	at := DocumentPointer{Doc: Source, Pointer: "/a"}
 	assert.Zero(t, testing.AllocsPerRun(10, func() { b.res.find.mappingsOf(node, at) }))

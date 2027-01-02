@@ -17,7 +17,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/overlay"
-	"github.com/dexpace/morphic/compilers/openapi/internal/sourcetreestats"
+	"github.com/dexpace/morphic/compilers/openapi/internal/treescan"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -138,9 +138,9 @@ func TestLoad_AnOverlayUsingAnchorsModestlyStillApplies(t *testing.T) {
 func TestLoad_AnOverlayTooLargeToIndexIsRefused(t *testing.T) {
 	t.Parallel()
 	opts := overlayOf("overlay: 1.0.0\ninfo: {title: o, version: \"1\"}\nactions:\n  - target: $.info\n    update: {description: d}\n")
-	opts.buildIndex = func(ctx context.Context, root *yaml.Node) sourcetreestats.Measurements {
+	opts.buildIndex = func(ctx context.Context, root *yaml.Node) treescan.TreeSummary {
 		if content := root.Content; len(content) == 1 && len(content[0].Content) > 0 && content[0].Content[0].Value == "overlay" {
-			return sourcetreestats.Build(ctx, root, 1)
+			return treescan.Build(ctx, root, 1)
 		}
 		return defaultIndex(ctx, root)
 	}
@@ -186,7 +186,7 @@ func TestLoad_AnOverlayThatWillNotDecodeIsTheLibrarysToRefuse(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, doc)
 	require.Len(t, diags, 1, "one finding about the overlay, not two: %+v", diags)
-	assert.Equal(t, diag.OverlayInvalid, diags[0].Code, "and it is the library's, which says what is wrong")
+	assert.Equal(t, diag.InvalidOverlay, diags[0].Code, "and it is the library's, which says what is wrong")
 }
 
 // TestLoad_AnOverlayBuildsWithinTheNodeBudget pins the loader's half of GitHub

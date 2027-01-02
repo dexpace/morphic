@@ -16,8 +16,8 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -42,7 +42,7 @@ const writtenFixture = `paths:
 func writtenOperation(t *testing.T) (root, operation *yaml.Node) {
 	t.Helper()
 	root = openapitest.YAMLNode(t, writtenFixture)
-	operation = nodeview.WrittenChildren(nodeview.WrittenChildren(nodeview.WrittenChildren(root)["paths"])["/z"])["get"]
+	operation = yamltree.WrittenChildren(yamltree.WrittenChildren(yamltree.WrittenChildren(root)["paths"])["/z"])["get"]
 	require.NotNil(t, operation, "the fixture writes its operation at /z")
 	return root, operation
 }
@@ -63,7 +63,7 @@ func TestWrittenTree_HoldsANodeOnlyWhereTheTextWritesIt(t *testing.T) {
 	assert.False(t, writtenTree.holds("/paths/~1s/0", operation), "a walk reads mappings only")
 	assert.False(t, newWrittenTree(nil).holds("/paths/~1z/get", operation), "a tree with no text holds nothing")
 
-	_, indexed := writtenTree.children[nodeview.WrittenChildren(root)["paths"]]
+	_, indexed := writtenTree.children[yamltree.WrittenChildren(root)["paths"]]
 	assert.True(t, indexed, "the paths mapping is indexed for the walks after the first")
 }
 
@@ -205,8 +205,8 @@ func TestJudge_ReportsEveryDeclarationAndMountButTheFirst(t *testing.T) {
 func TestDeclaringNode_FollowsAnAliasOneHop(t *testing.T) {
 	t.Parallel()
 	root := openapitest.YAMLNode(t, "a: &op {operationId: x}\nb: *op\n")
-	anchored := nodeview.WrittenChildren(root)["a"]
-	alias := nodeview.WrittenChildren(root)["b"]
+	anchored := yamltree.WrittenChildren(root)["a"]
+	alias := yamltree.WrittenChildren(root)["b"]
 	require.Equal(t, yaml.AliasNode, alias.Kind, "the fixture reuses the mapping through an alias")
 
 	assert.Same(t, anchored, declaringNode(alias))

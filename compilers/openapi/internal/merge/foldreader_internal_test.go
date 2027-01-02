@@ -25,7 +25,7 @@ func settleDefaulted(t *testing.T, merger Merger, reg ir.TypeRegistry, id ir.Typ
 	defaulted := declared("f", target, at+"/allOf/1/properties/f")
 	defaulted.Default = &value
 	idx.MergeProperty(defaulted, written(`{"$ref":"x","default":{}}`), "")
-	idx.Settle(merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{})
+	idx.Reconcile(merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{})
 	require.Len(t, model.Properties, 1, "%s folds one f", id)
 	return model.Properties[0].Default
 }
@@ -53,7 +53,7 @@ func TestFold_AReadingDoesNotOutliveTheSettlementAfterIt(t *testing.T) {
 
 	require.NotNil(t, settleDefaulted(t, stubbed.Merger, reg, "type/before", settling.ID, value),
 		"before the settlement, b is not required")
-	members.Settle(stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{})
+	members.Reconcile(stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{})
 	require.True(t, ir.FlattenedProperties(reg, settling.ID).Properties[1].Required, "the settlement requires b")
 	assert.Nil(t, settleDefaulted(t, stubbed.Merger, reg, "type/after", settling.ID, value),
 		"after it, the model is read as it is")

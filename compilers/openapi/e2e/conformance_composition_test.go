@@ -704,9 +704,9 @@ func assertDiscriminatorAliasMapping(t *testing.T, doc *ir.Document, diags []ir.
 // whatever the document said, so the spec below failed to compile and the field
 // had no witness.
 func assertDiscriminatorDefaultMapping(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	assert.Empty(t, diagsAt(diags, "openapi/validation/validation-invalid-schema",
-		"/components/schemas/Pet/discriminator/defaultMapping"),
-		"a 3.2 keyword in a 3.2 document is not an invalid schema")
+	for _, diagnostic := range diags {
+		assert.NotEqual(t, ir.SeverityError, diagnostic.Severity, "a 3.2 keyword in a 3.2 document is valid: %+v", diagnostic)
+	}
 
 	pet, ok := doc.Types[componentID("Pet")].(*ir.Model)
 	require.True(t, ok)
@@ -767,7 +767,7 @@ func assertDiscriminatedUnionBesideModel(t *testing.T, doc *ir.Document, diags [
 	assert.Equal(t, map[string]ir.TypeID{"Kitten": componentID("Kitten"), "Mixed": componentID("Mixed")}, mixed.Discriminator.Mapping)
 	assert.NotContains(t, mixed.Unmodeled, "openapi:discriminator", "the discriminator is not kept whole")
 	assert.Contains(t, mixed.Unmodeled, "openapi:oneOf", "beside the union it routes through")
-	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnhomedConstruct, "/components/schemas/Mixed/discriminator/mapping/cat"),
+	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnmodeledConstruct, "/components/schemas/Mixed/discriminator/mapping/cat"),
 		"the entry routing to Cat, no subtype, is kept alone and reported")
 	assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Mixed/discriminator"))
 

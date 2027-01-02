@@ -35,7 +35,7 @@ type marker struct {
 // marks returns the provenance of the node keeping unmodeled when src marks
 // it.
 func (m *marker) marks(unmodeled ir.Unmodeled, marking *ir.Provenance) (*ir.Provenance, bool) {
-	st, diags := promotion.PageStatementOf(m.pg.p, m.target, m.src, unmodeled, nil)
+	st, diags := promotion.PaginationExtensionOf(m.pg.p, m.target, m.src, unmodeled, nil)
 	m.diags = append(m.diags, diags...)
 	m.written = m.written || st.Written
 	return marking, st.Stated
@@ -66,7 +66,7 @@ func (pg *pager) markedInput(operation *ir.Operation, target promotion.Extension
 		parameter := &operation.Params[i]
 		// A mark is a valued fact: the parameter's own key, else the nearest object
 		// it carries writing one.
-		own := promotion.Carried(pg.p, parameter.Unmodeled, promotion.CarrierScopes(mediaTypes[parameter.ID])...)
+		own := promotion.ScopedExtensions(pg.p, parameter.Unmodeled, promotion.UseSiteScopes(mediaTypes[parameter.ID])...)
 		if marking, ok := finder.marksUse(own, &parameter.Provenance, parameter.Type.Target); ok {
 			found, read = append(found, &ir.InputPath{Param: &parameter.ID}), append(read, marking)
 		}
@@ -135,7 +135,7 @@ func (m *marker) inResponse(body *ir.Payload, headers []ir.Header) (*position, s
 		if property.Encoding != nil {
 			mediaType = property.Encoding.MediaType
 		}
-		own := promotion.Carried(m.pg.p, property.Unmodeled, promotion.CarrierScopes(mediaType)...)
+		own := promotion.ScopedExtensions(m.pg.p, property.Unmodeled, promotion.UseSiteScopes(mediaType)...)
 		marking, ok := m.marksUse(own, &property.Provenance, property.Type.Target)
 		switch {
 		case !ok:
@@ -367,7 +367,7 @@ func (pg *pager) anyMember(keeps func(*ir.Property) bool) bool {
 }
 
 // isModel reports whether id names a model, read through alias scalars
-// as a model's members are (compileddoc.CompiledDocumentView.Members).
+// as a model's members are (irindex.Index.Members).
 func (pg *pager) isModel(id ir.TypeID) bool {
 	_, ok := pg.w.ChainEndNode(id).(*ir.Model)
 	return ok

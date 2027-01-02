@@ -164,7 +164,7 @@ func TestReadSelector_RefusesWhatRFC9535DoesNotRead(t *testing.T) {
 				origin, root, diags := applied(t, selectorSpec, ov, lax)
 
 				assert.False(t, origin.Applied())
-				sameCodes(t, []string{"error " + diag.OverlayInvalid}, diags)
+				sameCodes(t, []string{"error " + diag.InvalidOverlay}, diags)
 				assert.Contains(t, diags[0].Message, fmt.Sprintf("does not read as an RFC 9535 query at offset %d: ", tc.offset))
 				assert.Contains(t, diags[0].Message, tc.says)
 				assert.Contains(t, diags[0].Message, "(update "+strconv.Quote(tc.target)+"): its target ")
@@ -224,7 +224,7 @@ func TestReadSelector_ReadsACopySelectorAsATargetIsRead(t *testing.T) {
 	t.Parallel()
 	_, _, diags := applied(t, selectorSpec, v11+"  - target: $.paths\n    copy: $.paths.*~\n", false)
 
-	sameCodes(t, []string{"error " + diag.OverlayInvalid}, diags)
+	sameCodes(t, []string{"error " + diag.InvalidOverlay}, diags)
 	assert.Contains(t, diags[0].Message, "its copy ")
 }
 

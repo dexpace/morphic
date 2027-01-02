@@ -14,9 +14,9 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx/servicectxtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -41,9 +41,9 @@ func TestSubtypeTagReading_ReportsWhatItCannotSettle(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			reading := subtypeTagReading{loweringContext: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx,
+			reading := subtypeTagReading{loweringContext: servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{}).Context,
 				id: "type/s", pointer: "/components/schemas/S", property: "kind", name: "S"}
-			diags := reading.Settle(t.Context(), reg, ir.NewAliasChainIndex(reg.Lookup))
+			diags := reading.Apply(t.Context(), reg, ir.NewAliasChainIndex(reg.Lookup))
 			require.Len(t, diags, 1)
 			assert.Equal(t, diag.InternalInvariant, diags[0].Code)
 			assert.Equal(t, ir.SeverityError, diags[0].Severity)
@@ -86,7 +86,7 @@ func routesAllocs(t *testing.T, width int) float64 {
 		fmt.Fprintf(&spec, "    S%d: {allOf: [{$ref: '#/components/schemas/Pet'}]}\n", i)
 	}
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", spec.String()))
-	schemaNamed := func(name string) *statement.Schema {
+	schemaNamed := func(name string) *schemaast.Schema {
 		jsonSchema, ok := lowerer.Doc.Components.Schemas.Get(name)
 		require.True(t, ok, name)
 		return lowerer.Ctx.Statements().Of(jsonSchema).Schema

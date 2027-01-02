@@ -140,7 +140,7 @@ func TestLower_ListWithoutItems(t *testing.T) {
 // they conjoin with holds the elements to no items, as items: true and a
 // union's branches do not; a written items, a type that is not array, a
 // subschema kept verbatim and a 2020-12 document are not. Reports
-// are counted as the lowering returns them, before compile.Diags drops
+// are counted as the lowering returns them, before compilerkit.Diags drops
 // repeats, and each row lowers each declaration once, so a doubled report
 // reddens.
 func TestLower_MissingArrayItems(t *testing.T) {
@@ -164,7 +164,7 @@ func TestLower_MissingArrayItems(t *testing.T) {
 		{name: "an array as another's items", version: "3.0.3",
 			schemas: "    L: {type: array, items: {type: array}}\n", want: []string{"/components/schemas/L/items"}},
 		{name: "a type list holding array, which 3.0 reads as left out", version: "3.0.3",
-			schemas: "    T: {type: [array, string]}\n", invalid: "openapi/validation/validation-type-mismatch"},
+			schemas: "    T: {type: [array, string]}\n", invalid: "openapi/validation/type-mismatch"},
 		{name: "a tuple", version: "3.0.3",
 			schemas: "    L: {type: array, prefixItems: [{type: string}]}\n", want: []string{"/components/schemas/L"}},
 		{name: "an enum of arrays", version: "3.0.3",
@@ -205,7 +205,7 @@ func TestLower_MissingArrayItems(t *testing.T) {
 			want: []string{"/components/schemas/L"}},
 		{name: "a $ref site over items: true, which 3.0 reads as left out", version: "3.0.3",
 			schemas: "    L: {$ref: '#/components/schemas/X', type: array}\n    X: {type: array, items: true}\n",
-			want:    []string{"/components/schemas/L", "/components/schemas/X"}, invalid: "openapi/validation/validation-type-mismatch"},
+			want:    []string{"/components/schemas/L", "/components/schemas/X"}, invalid: "openapi/validation/type-mismatch"},
 		{name: "a $ref site over an untyped target", version: "3.0.3",
 			schemas: "    L: {$ref: '#/components/schemas/A', type: array}\n    A: {}\n",
 			want:    []string{"/components/schemas/L"}},
@@ -239,7 +239,7 @@ func TestLower_MissingArrayItems(t *testing.T) {
 // or a parameter's schema takes the same path) leaves lowering it to that
 // declaration: the body is lowered once, by its owner, and warned of once, in
 // either order, and promising it builds nothing more once every declaration
-// has lowered (compile.Types.Finish).
+// has lowered (compilerkit.TypeInterner.Finish).
 func TestLower_MissingArrayItemsAtAReferencedPositionWarnsOnce(t *testing.T) {
 	t.Parallel()
 	const (

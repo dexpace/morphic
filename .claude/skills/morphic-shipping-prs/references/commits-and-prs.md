@@ -201,7 +201,7 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
   callers or implementations outside the repository, even with nothing inside it affected: the
   title carries `!`, the commit body explains the break, and the PR body has a Breaking section.
 - **Why.** `compile.NewTypes` lost its parameter in a PR titled as a plain `fix` until review added
-  `!` (#551); `compilers/compile` is the framework other compilers build on, and earlier
+  `!` (#551); `compilers/compilerkit` is the framework other compilers build on, and earlier
   removals there were marked breaking (#239, #496).
 - **Probe.** For each public package changed, write export data in worktrees of the merge base
   and head with

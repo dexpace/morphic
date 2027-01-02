@@ -10,8 +10,8 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
-// fragmentReadings refuses, outside compilers/openapi/internal/fragment, the
-// two readings of a $ref fragment fragment.Pointer replaces (GitHub #911):
+// fragmentReadings refuses, outside compilers/openapi/internal/refuri, the
+// two readings of a $ref fragment refuri.Pointer replaces (GitHub #911):
 // url.QueryUnescape, and the library's references.Reference.GetJSONPointer,
 // which is built on it and reads '+' as a space where RFC 3986 reads a plus. A
 // reader of its own parts company with every other on the first '+'.
@@ -22,14 +22,14 @@ import (
 func (l layout) fragmentReadings() *analysis.Analyzer {
 	return &analysis.Analyzer{
 		Name: "fragmentreadings",
-		Doc:  "refuse reading a $ref fragment otherwise than fragment.Pointer does",
+		Doc:  "refuse reading a $ref fragment otherwise than refuri.Pointer does",
 		Run:  l.runFragmentReadings,
 	}
 }
 
 func (l layout) runFragmentReadings(pass *analysis.Pass) (any, error) {
 	path := pass.Pkg.Path()
-	if !l.inModule(path) || path == l.root+"/compilers/openapi/internal/fragment" {
+	if !l.inModule(path) || path == l.root+"/compilers/openapi/internal/refuri" {
 		return nil, nil
 	}
 	for _, f := range productionFiles(pass) {
@@ -39,7 +39,7 @@ func (l layout) runFragmentReadings(pass *analysis.Pass) (any, error) {
 				continue
 			}
 			if what := fragmentReading(pass.TypesInfo.Uses[id]); what != "" {
-				pass.Reportf(id.Pos(), "%s reads a $ref fragment otherwise than fragment.Pointer; use fragment.Pointer", what)
+				pass.Reportf(id.Pos(), "%s reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer", what)
 			}
 		}
 	}

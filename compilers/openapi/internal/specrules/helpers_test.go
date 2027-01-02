@@ -22,19 +22,19 @@ import (
 
 // The codes the engine reports under.
 const (
-	required           = diag.Validation + "/validation-required-field"
-	mismatch           = diag.Validation + "/validation-type-mismatch"
-	allowed            = diag.Validation + "/validation-allowed-values"
-	badFormat          = diag.Validation + "/validation-invalid-format"
-	badSyntax          = diag.Validation + "/validation-invalid-syntax"
-	exclusive          = diag.Validation + "/validation-mutually-exclusive-fields"
-	empty              = diag.Validation + "/validation-empty-value"
-	duplicate          = diag.Validation + "/validation-duplicate-key"
-	dangling           = diag.Validation + "/validation-invalid-reference"
-	circular           = diag.Validation + "/validation-circular-reference"
-	entries            = diag.Validation + "/validation-entry-count"
-	forbidden          = diag.Validation + "/validation-forbidden-field"
-	validationNoEffect = diag.Validation + "/validation-no-effect"
+	required           = diag.Validation + "/required-field"
+	mismatch           = diag.Validation + "/type-mismatch"
+	allowed            = diag.Validation + "/allowed-values"
+	badFormat          = diag.Validation + "/invalid-format"
+	badSyntax          = diag.Validation + "/invalid-syntax"
+	exclusive          = diag.Validation + "/mutually-exclusive-fields"
+	empty              = diag.Validation + "/empty-value"
+	duplicate          = diag.Validation + "/duplicate-key"
+	dangling           = diag.Validation + "/invalid-reference"
+	circular           = diag.Validation + "/circular-reference"
+	entries            = diag.Validation + "/entry-count"
+	forbidden          = diag.Validation + "/forbidden-field"
+	validationNoEffect = diag.Validation + "/no-effect"
 	later              = diag.LaterVersionConstruct
 	noEffect           = diag.InapplicableLocationKeyword
 	// misplacedField is a field written at a location that bars it.
@@ -42,8 +42,8 @@ const (
 	// literal is a bound no decimal spells, form an exclusive bound in the
 	// other form than its dialect gives, and itemsList an items list where
 	// its dialect reads no tuple.
-	literal   = diag.NumericPrecision
-	form      = diag.ExclusiveBoundForm
+	literal   = diag.InvalidNumericLiteral
+	form      = diag.InvalidExclusiveBound
 	itemsList = diag.InvalidItemsList
 )
 

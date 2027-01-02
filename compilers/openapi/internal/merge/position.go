@@ -65,7 +65,7 @@ func (g *Merger) judgePosition(decls []declaration, ms []member, depth int) posi
 // narrower, or intersects it, so a type of member i's, with what an
 // intersection adds, loses nothing member j says of its type.
 func (p position) subsumes(i, j int) bool {
-	return p.rel[i][j] == relSame || p.rel[i][j] == firstTypeIsNarrower || p.rel[i][j] == relIntersect
+	return p.rel[i][j] == relSame || p.rel[i][j] == relFirstNarrower || p.rel[i][j] == relIntersect
 }
 
 // widestCone returns the member whose type holds the most members' types: of

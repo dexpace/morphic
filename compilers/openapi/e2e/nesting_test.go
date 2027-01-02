@@ -13,7 +13,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
-	"github.com/dexpace/morphic/compilers/openapi/internal/scan"
+	"github.com/dexpace/morphic/compilers/openapi/internal/treescan"
 	"github.com/dexpace/morphic/internal/decls"
 	"github.com/dexpace/morphic/ir"
 )
@@ -110,7 +110,7 @@ func TestCompile_RefusesADocumentNestedPastTheBound(t *testing.T) {
 	require.Len(t, diags, 1)
 	assert.Equal(t, "openapi/source-too-deep", diags[0].Code)
 	assert.Equal(t, ir.SeverityError, diags[0].Severity)
-	assert.Equal(t, fmt.Sprintf("document nests %d levels deep with its aliases expanded, past the %d-level bound", n+4, scan.MaxNesting),
+	assert.Equal(t, fmt.Sprintf("document nests %d levels deep with its aliases expanded, past the %d-level bound", n+4, treescan.MaxNesting),
 		diags[0].Message, "the root, components, schemas and A, and the levels below")
 }
 

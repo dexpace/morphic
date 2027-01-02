@@ -13,11 +13,11 @@ import (
 )
 
 // walkSource returns the walk of doc with the fields beside each path item $ref
-// interleaved (Siblings.interleaved), followed by each components/mediaTypes
+// interleaved (PathItemSiblings.interleaved), followed by each components/mediaTypes
 // entry mediaTypes models, at its pointer, and with the model of each Media
 // Type Object it meets yielded after that object (within), so every pass meets
 // them in the order the source writes them.
-func walkSource(ctx context.Context, doc *soa.OpenAPI, siblings Siblings, mediaTypes MediaTypes) iter.Seq[soa.WalkItem] {
+func walkSource(ctx context.Context, doc *soa.OpenAPI, siblings PathItemSiblings, mediaTypes MediaTypes) iter.Seq[soa.WalkItem] {
 	items := walk(ctx, doc)
 	if len(siblings.list) > 0 {
 		items = siblings.interleaved(ctx, items)
@@ -33,7 +33,7 @@ func walkSource(ctx context.Context, doc *soa.OpenAPI, siblings Siblings, mediaT
 // stack rather than a recursion, and each model is entered once, at the one
 // position it was found at, so the stack holds at most one walk per model
 // beyond the walk of items itself.
-func (s Siblings) interleaved(ctx context.Context, items iter.Seq[soa.WalkItem]) iter.Seq[soa.WalkItem] {
+func (s PathItemSiblings) interleaved(ctx context.Context, items iter.Seq[soa.WalkItem]) iter.Seq[soa.WalkItem] {
 	return func(yield func(soa.WalkItem) bool) {
 		var open []func() (soa.WalkItem, bool)
 		var stops []func()
@@ -80,7 +80,7 @@ func (s Siblings) interleaved(ctx context.Context, items iter.Seq[soa.WalkItem])
 // writes it, less the wrapper the walk starts from, which the source does not
 // write. A model found inside it is not entered: siblingsFrom queues each in
 // turn.
-func (s Siblings) modelWalk(ctx context.Context, i int) iter.Seq[soa.WalkItem] {
+func (s PathItemSiblings) modelWalk(ctx context.Context, i int) iter.Seq[soa.WalkItem] {
 	start := &soa.ReferencedPathItem{Object: s.list[i].Item}
 	return locatedWalk(func(yield func(soa.WalkItem) bool) {
 		for item := range walk(ctx, start) {

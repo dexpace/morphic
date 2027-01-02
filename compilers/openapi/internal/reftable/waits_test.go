@@ -32,10 +32,10 @@ func TestBind_AReferenceObjectWaitsForADeclarationOfADocumentRead(t *testing.T) 
 
 	table := bound(t, src, cfg)
 
-	refs := table.References()
+	refs := table.ObjectRefs()
 	require.Len(t, refs, 1)
 	assert.Equal(t, reftable.DocumentPointer{Pointer: "/components/responses/R"}, refs[0].Site)
-	require.Equal(t, reftable.Resolved, refs[0].Hop.Status, refs[0].Hop.Why())
+	require.Equal(t, reftable.Resolved, refs[0].Hop.Status, refs[0].Hop.FailureReason())
 	assert.Equal(t, reftable.DocumentPointer{Doc: docNamed(t, table, "/z.yaml"), Pointer: "/S/R"}, refs[0].Hop.Target,
 		"the declaration answers it, not the file")
 }

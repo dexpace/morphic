@@ -185,7 +185,7 @@ func TestFold_TheJudgmentsAnswerIsWhatIsReported(t *testing.T) {
 		keptEntry bool
 	}{
 		{"a literal against a kind it is disjoint from", "type/lit-x", "type/primitive/integer", nil,
-			ir.SeverityWarning, diag.ConflictingRedecl, true},
+			ir.SeverityWarning, diag.ConflictingRedeclaration, true},
 		{"lists whose elements overlap", "type/list-i32", "type/list-u32", nil,
 			ir.SeverityInfo, diag.DegradedConstruct, true},
 		{"one target declared twice", "type/primitive/integer", "type/primitive/integer", &value, "", "", false},
@@ -334,7 +334,7 @@ func TestFold_DisjointKindsStillWarn(t *testing.T) {
 			for i, later := range []ir.PrimitiveKind{tc.b, tc.a} {
 				assert.Equal(t, primitiveRef(later).Target, dsts[i].Type.Target, "the later declaration wins (order %d)", i)
 				require.Len(t, diags[i], 1, "exactly one diagnostic (order %d)", i)
-				assert.Equal(t, diag.ConflictingRedecl, diags[i][0].Code, "order %d", i)
+				assert.Equal(t, diag.ConflictingRedeclaration, diags[i][0].Code, "order %d", i)
 				assert.Equal(t, ir.SeverityWarning, diags[i][0].Severity, "order %d", i)
 				assert.Contains(t, dsts[i].Unmodeled, passedOverDeclarationKey+"/allOf/0/properties/x", "order %d", i)
 			}

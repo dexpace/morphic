@@ -16,7 +16,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpath"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // bookstore is the example document of RFC 9535 section 1.5.
@@ -263,27 +263,27 @@ func TestSelect_ReadsAnIRegexpByItsGrammar(t *testing.T) {
 	}
 }
 
-// TestSelect_RefusesAMergeChainWhereverItIsRead pins ErrMergeBound at every
+// TestSelect_RefusesAMergeChainWhereverItIsRead pins ErrMergeDepthExceeded at every
 // reading of a mapping's members: a name, a wildcard, a descent, a comparison
 // and a length.
 func TestSelect_RefusesAMergeChainWhereverItIsRead(t *testing.T) {
 	t.Parallel()
 	var text strings.Builder
 	text.WriteString("d0: &a0 {k0: 0}\n")
-	for i := 1; i <= nodeview.MergeDepthLimit+2; i++ {
+	for i := 1; i <= yamltree.MergeDepthLimit+2; i++ {
 		fmt.Fprintf(&text, "d%d: &a%d {<<: *a%d}\n", i, i, i-1)
 	}
-	fmt.Fprintf(&text, "m: {<<: *a%d}\nn: {<<: *a%d}\n", nodeview.MergeDepthLimit+2, nodeview.MergeDepthLimit+2)
+	fmt.Fprintf(&text, "m: {<<: *a%d}\nn: {<<: *a%d}\n", yamltree.MergeDepthLimit+2, yamltree.MergeDepthLimit+2)
 	root := readTree(t, text.String())
 
 	for _, query := range []string{"$.m.k0", "$.m.*", "$..k0", "$[?@ == $.n]", "$[?$.n == @]", "$[?length(@) == 1]", "$..[0]"} {
 		_, _, err := selectWithin(t, query, root, budget.Unbounded())
-		assert.ErrorIs(t, err, jsonpath.ErrMergeBound, query)
+		assert.ErrorIs(t, err, jsonpath.ErrMergeDepthExceeded, query)
 	}
 }
 
 // TestSelect_SpendsNoStepPastItsBudget pins that any budget below what a query
-// needs is refused with ErrSteps, wherever the evaluation is when it runs
+// needs is refused with ErrStepBudgetExceeded, wherever the evaluation is when it runs
 // out, and that the need itself is enough. Scalars long enough to cost steps
 // to read and to compare are among the values.
 func TestSelect_SpendsNoStepPastItsBudget(t *testing.T) {
@@ -303,7 +303,7 @@ func TestSelect_SpendsNoStepPastItsBudget(t *testing.T) {
 		}()
 		for b := range need {
 			_, _, err := selectWithin(t, query, root, budget.AtMost(b))
-			require.ErrorIs(t, err, jsonpath.ErrSteps, "%s within %d of %d", query, b, need)
+			require.ErrorIs(t, err, jsonpath.ErrStepBudgetExceeded, "%s within %d of %d", query, b, need)
 		}
 		_, _, err := selectWithin(t, query, root, budget.AtMost(need))
 		require.NoError(t, err, query)
@@ -311,7 +311,7 @@ func TestSelect_SpendsNoStepPastItsBudget(t *testing.T) {
 }
 
 // TestSelect_AsksItsContext pins that an evaluation stops once its context is
-// done, at the first ask: the step that is the nodeview.AskEvery-th.
+// done, at the first ask: the step that is the yamltree.AskEvery-th.
 func TestSelect_AsksItsContext(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
@@ -320,13 +320,13 @@ func TestSelect_AsksItsContext(t *testing.T) {
 	require.NoError(t, err)
 	b := budget.New(budget.Unbounded())
 
-	_, err = query.Select(ctx, nodeview.New(), chain(nodeview.AskEvery*2), &b)
+	_, err = query.Select(ctx, yamltree.New(), chain(yamltree.AskEvery*2), &b)
 
 	assert.ErrorIs(t, err, context.Canceled)
-	assert.Equal(t, nodeview.AskEvery, b.Spent(), "the context is asked once every nodeview.AskEvery steps")
+	assert.Equal(t, yamltree.AskEvery, b.Spent(), "the context is asked once every yamltree.AskEvery steps")
 }
 
-// TestSelect_HoldsANodelistToItsBound pins ErrResults: the root's list and
+// TestSelect_HoldsANodelistToItsBound pins ErrResultLimitExceeded: the root's list and
 // the three nodes a wildcard selects under it are four held at once, which a
 // bound of four admits and one of three refuses. A bound of none refuses the
 // root's list itself.
@@ -341,10 +341,10 @@ func TestSelect_HoldsANodelistToItsBound(t *testing.T) {
 	assert.Len(t, got, 3)
 
 	_, err = query.SelectHolding(t.Context(), root, 3)
-	assert.ErrorIs(t, err, jsonpath.ErrResults)
+	assert.ErrorIs(t, err, jsonpath.ErrResultLimitExceeded)
 
 	_, err = query.SelectHolding(t.Context(), root, 0)
-	assert.ErrorIs(t, err, jsonpath.ErrResults)
+	assert.ErrorIs(t, err, jsonpath.ErrResultLimitExceeded)
 }
 
 // TestSelect_HoldsEveryLiveNodelistToOneBound pins the bound as one on all
@@ -371,7 +371,7 @@ func TestSelect_HoldsEveryLiveNodelistToOneBound(t *testing.T) {
 		assert.Len(t, got, n, query)
 
 		_, err = queryValue.SelectHolding(t.Context(), root, bound-1)
-		assert.ErrorIs(t, err, jsonpath.ErrResults, query)
+		assert.ErrorIs(t, err, jsonpath.ErrResultLimitExceeded, query)
 	}
 }
 
@@ -404,11 +404,11 @@ func TestSelect_RefusesWhatItCannotEvaluate(t *testing.T) {
 
 	_, err = query.Select(t.Context(), nil, chain(1), &b)
 	require.Error(t, err)
-	_, err = query.Select(t.Context(), nodeview.New(), chain(1), nil)
+	_, err = query.Select(t.Context(), yamltree.New(), chain(1), nil)
 	require.Error(t, err)
-	_, err = query.Select(t.Context(), nodeview.New(), &yaml.Node{Kind: yaml.DocumentNode}, &b)
+	_, err = query.Select(t.Context(), yamltree.New(), &yaml.Node{Kind: yaml.DocumentNode}, &b)
 	require.Error(t, err)
-	assert.NotErrorIs(t, err, jsonpath.ErrSteps)
+	assert.NotErrorIs(t, err, jsonpath.ErrStepBudgetExceeded)
 }
 
 // TestNumbers_ReadOnlyDecimals pins the one reading of a number the grammar
@@ -434,7 +434,7 @@ func TestSelect_ChargesEveryNodeADescentVisits(t *testing.T) {
 	assert.GreaterOrEqual(t, spent, n+1, "a step for each of the chain's mappings and its last value")
 
 	_, _, err = selectWithin(t, "$..none", chain(n), budget.AtMost(n))
-	assert.ErrorIs(t, err, jsonpath.ErrSteps)
+	assert.ErrorIs(t, err, jsonpath.ErrStepBudgetExceeded)
 }
 
 // TestSelect_ChargesTheMembersAMergeExpands pins the cost of reading a mapping

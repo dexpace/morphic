@@ -23,11 +23,11 @@ import (
 
 // unpreservableValue is a value that is legal YAML and that JSON cannot spell.
 // It is the shortest reachable trigger for the conversion failure:
-// annotation.RawFromNode refuses NaN, so any preserved payload containing one
+// unmodeled.RawFromNode refuses NaN, so any preserved payload containing one
 // fails whole.
 //
 // The other reachable trigger, a mapping whose key is not a string, is covered
-// directly in annotation.TestRawFromNode_RefusesWhatJSONCannotName. This one is
+// directly in unmodeled.TestRawFromNode_RefusesWhatJSONCannotName. This one is
 // used for the end-to-end fixtures because the loader accepts it in more
 // positions.
 const unpreservableValue = ".nan"
@@ -242,7 +242,7 @@ func TestUnpreservable_CompositeFailsWhole(t *testing.T) {
 
 	_, ok := openapitest.FirstDiag(diags, diag.UnpreservableConstruct)
 	require.True(t, ok, "the unconvertible arm is reported: %+v", diags)
-	for key, entry := range typeUnmodeled(t, doc, ids.DocumentIDNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", "C"))) {
+	for key, entry := range typeUnmodeled(t, doc, ids.DocNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", "C"))) {
 		assert.NotContains(t, key, "if-then-else",
 			"a combination missing an arm is not the verbatim source: %s", entry.Value)
 	}

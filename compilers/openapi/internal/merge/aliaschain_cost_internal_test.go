@@ -61,7 +61,7 @@ func foldPerUse(t *testing.T, reg ir.TypeRegistry, count int, other ir.TypeID, d
 			}
 			idx.MergeProperty(property, written(`{"$ref":"x"}`), "")
 		}
-		diags, _ := idx.Settle(stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"f": true})
+		diags, _ := idx.Reconcile(stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"f": true})
 		require.Len(t, model.Properties, 1, "W%d folds one f", i)
 		fields = append(fields, model.Properties[0])
 		codes = append(codes, irtest.DiagnosticCodes(diags))
@@ -131,13 +131,13 @@ func TestAliasChainMemos_AreBuiltOncePerRun(t *testing.T) {
 		for entry, target := range []ir.TypeID{irtest.ChainAlias(99), "type/K"} {
 			idx.MergeProperty(declared("f", target, fmt.Sprintf("/%s/allOf/%d/properties/f", name, entry)), written(`{"$ref":"x"}`), "")
 		}
-		idx.Settle(merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"f": true})
+		idx.Reconcile(merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"f": true})
 	}
 
 	settle("first", stubbed.Merger)
 	first := reads
 	second := stubbed.Merger
-	second.Walk = &stubWalk{reg: reg}
+	second.Context = &stubWalk{reg: reg}
 	settle("second", second)
 
 	require.Greater(t, first, 100, "the first fold reads the chain")

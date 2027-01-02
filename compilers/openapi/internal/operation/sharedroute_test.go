@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -89,7 +89,7 @@ func TestSharedRoute_PathPrefixGroupsTheRoute(t *testing.T) {
     get: {operationId: b, responses: {"200": {description: ok}}}
   /#root:
     get: {operationId: c, responses: {"200": {description: ok}}}
-`), service.GroupByPathPrefix)
+`), servicectx.GroupByPathPrefix)
 	openapitest.RequireNoErrorDiags(t, diags)
 	assert.Equal(t, map[ir.GroupID][]ir.OperationID{
 		"operation-group/path-prefix/bearer": {"operation/openapi/paths/~1bearer#oauth2/get", "operation/openapi/paths/~1bearer~1x#apiKey/get"},

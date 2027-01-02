@@ -17,7 +17,7 @@ import (
 )
 
 // duplicateKey is the code of a key a mapping writes twice.
-const duplicateKey = diag.Validation + "/validation-duplicate-key"
+const duplicateKey = diag.Validation + "/duplicate-key"
 
 // otherDocDiags compiles main.yaml with the files beside it, read from disk.
 func otherDocDiags(t *testing.T, files map[string]string) []ir.Diagnostic {
@@ -129,5 +129,5 @@ func TestCompile_AChainOfReferencesIsCheckedInTheDocumentItEndsIn(t *testing.T) 
 	for _, diagnostic := range diags {
 		found = append(found, fmt.Sprintf("%d%s %s", diagnostic.Provenance.Source, diagnostic.Provenance.Pointer, diagnostic.Code))
 	}
-	assert.Equal(t, []string{fmt.Sprintf("%d/item/get/parameters/0/in %s", end, diag.Validation+"/validation-allowed-values")}, found)
+	assert.Equal(t, []string{fmt.Sprintf("%d/item/get/parameters/0/in %s", end, diag.Validation+"/allowed-values")}, found)
 }

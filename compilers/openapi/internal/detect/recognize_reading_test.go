@@ -233,7 +233,7 @@ func TestRecognize_ReadsWhatADocumentDeclares(t *testing.T) {
 			assert.Equal(t, detect.MajorMinor(tc.want), rec.Format.Version)
 			var wantCodes []string
 			if tc.reads == reported {
-				wantCodes = []string{diag.UndecodableSource}
+				wantCodes = []string{diag.ParseError}
 			}
 			assert.Equal(t, wantCodes, codesOf(diags))
 		})
@@ -326,7 +326,7 @@ func TestRecognize_ABrokenDocumentIsReportedAtAnySize(t *testing.T) {
 			got, diags, ok := recognize(t, src)
 			assert.False(t, ok)
 			assert.Equal(t, compilers.SourceFormat{}, got.Format)
-			assert.Equal(t, []string{diag.UndecodableSource}, codesOf(diags))
+			assert.Equal(t, []string{diag.ParseError}, codesOf(diags))
 		})
 	}
 }
@@ -382,7 +382,7 @@ func TestRecognize_AByteOrderMarkIsNotAFormat(t *testing.T) {
 			t.Parallel()
 			_, diags, ok := recognize(t, bom+body)
 			assert.False(t, ok)
-			assert.Equal(t, []string{diag.UndecodableSource}, codesOf(diags), "the mark hides no key")
+			assert.Equal(t, []string{diag.ParseError}, codesOf(diags), "the mark hides no key")
 		})
 	}
 }

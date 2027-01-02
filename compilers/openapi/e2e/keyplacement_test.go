@@ -26,20 +26,20 @@ func TestKeyFindings_AnAliasedValueIsPlacedAtItsKey(t *testing.T) {
 		"a repeated key of an object": {
 			head + "x-s: &s first\npaths:\n  /p:\n    get:\n      summary: a\n      summary: *s\n" +
 				"      responses: {\"200\": {description: ok}}\n",
-			"openapi/validation/validation-duplicate-key", "/paths/~1p/get/summary:8",
+			"openapi/validation/duplicate-key", "/paths/~1p/get/summary:8",
 		},
 		"a repeated key whose last copy is no alias": {
 			head + "x-s: &s first\npaths:\n  /p:\n    get:\n      summary: *s\n      summary: a\n" +
 				"      responses: {\"200\": {description: ok}}\n",
-			"openapi/validation/validation-duplicate-key", "/paths/~1p/get/summary:8",
+			"openapi/validation/duplicate-key", "/paths/~1p/get/summary:8",
 		},
 		"a repeated key of a raw value": {
 			head + "x-r: &r 1\nx-limits:\n  rate: 2\n  rate: *r\npaths: {}\n",
-			"openapi/validation/validation-duplicate-key", "/x-limits/rate:6",
+			"openapi/validation/duplicate-key", "/x-limits/rate:6",
 		},
 		"a map key refused": {
 			head + "x-sch: &s {type: string}\npaths: {}\ncomponents:\n  schemas:\n    \"bad key!\": *s\n",
-			"openapi/validation/validation-invalid-syntax", "/components/schemas/bad key!:7",
+			"openapi/validation/invalid-syntax", "/components/schemas/bad key!:7",
 		},
 		"a reserved response header": {
 			head + "x-h: &h {schema: {type: string}}\npaths:\n  /p:\n    get:\n      responses:\n" +

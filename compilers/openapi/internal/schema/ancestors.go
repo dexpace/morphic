@@ -8,10 +8,10 @@ import (
 	"slices"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 )
 
 // ancestorsOfRun keys the run's ancestorIndex.
@@ -22,33 +22,33 @@ type ancestorsOfRun struct{}
 // (docs/compilers/openapi.md#discriminator-value). The climb runs while the
 // lowering decides each Base, so it reads the source rather than the IR.
 type ancestorIndex struct {
-	answers map[*statement.Schema]ancestorAnswer
-	parents map[*statement.Schema][]*statement.Schema
+	answers map[*schemaast.Schema]ancestorAnswer
+	parents map[*schemaast.Schema][]*schemaast.Schema
 	// components numbers each answered schema's strongly connected component
 	// of the composition edges.
-	components map[*statement.Schema]int
-	walks      componentWalkPool[*statement.Schema]
+	components map[*schemaast.Schema]int
+	walks      componentWalkPool[*schemaast.Schema]
 }
 
 // ancestorAnswer is one schema's discriminated ancestors: each with its least
 // distance, nearest first, and the same grouped by distance.
 type ancestorAnswer struct {
 	at     []ancestorAt
-	levels [][]*statement.Schema
+	levels [][]*schemaast.Schema
 }
 
 // ancestorAt is a discriminated ancestor and the least number of composition
 // edges the climb takes to it.
 type ancestorAt struct {
-	schema   *statement.Schema
+	schema   *schemaast.Schema
 	distance int
 }
 
 // ancestorIndexOf returns the run's ancestorIndex.
-func ancestorIndexOf(loweringContext lowering.Ctx) *ancestorIndex {
-	return lowering.ReadOncePerRun(loweringContext, ancestorsOfRun{}, func() *ancestorIndex {
-		return &ancestorIndex{answers: map[*statement.Schema]ancestorAnswer{}, parents: map[*statement.Schema][]*statement.Schema{},
-			components: map[*statement.Schema]int{}}
+func ancestorIndexOf(loweringContext schemactx.Context) *ancestorIndex {
+	return schemactx.Memoize(loweringContext, ancestorsOfRun{}, func() *ancestorIndex {
+		return &ancestorIndex{answers: map[*schemaast.Schema]ancestorAnswer{}, parents: map[*schemaast.Schema][]*schemaast.Schema{},
+			components: map[*schemaast.Schema]int{}}
 	})
 }
 
@@ -56,7 +56,7 @@ func ancestorIndexOf(loweringContext lowering.Ctx) *ancestorIndex {
 // distance, nearest first, each level in the order the climb meets them: the
 // nearest decides between two whose mappings name one subtype. The answer is
 // the run's: a caller reorders a copy, never it.
-func ancestorLevels(loweringContext lowering.Ctx, schema *statement.Schema) [][]*statement.Schema {
+func ancestorLevels(loweringContext schemactx.Context, schema *schemaast.Schema) [][]*schemaast.Schema {
 	index := ancestorIndexOf(loweringContext)
 	if answer, solved := index.answers[schema]; solved {
 		return answer.levels
@@ -67,12 +67,12 @@ func ancestorLevels(loweringContext lowering.Ctx, schema *statement.Schema) [][]
 
 // onOneCompositionCycle reports whether a and b, two schemas, lie on one cycle
 // of composition edges: each composes the other, at any depth.
-func onOneCompositionCycle(loweringContext lowering.Ctx, a, b *statement.Schema) bool {
+func onOneCompositionCycle(loweringContext schemactx.Context, a, b *schemaast.Schema) bool {
 	if a == nil || b == nil || a == b {
 		return false
 	}
 	index := ancestorIndexOf(loweringContext)
-	for _, schema := range [...]*statement.Schema{a, b} {
+	for _, schema := range [...]*schemaast.Schema{a, b} {
 		if _, solved := index.answers[schema]; !solved {
 			index.solve(loweringContext, schema)
 		}
@@ -83,12 +83,12 @@ func onOneCompositionCycle(loweringContext lowering.Ctx, a, b *statement.Schema)
 // parentsOf returns the schemas schema's composition edges land on, in source
 // order, each once: its $ref allOf entries, and the $ref of an
 // aloneRefComponent. It counts each edge it reads (ancestorStepCount).
-func (x *ancestorIndex) parentsOf(loweringContext lowering.Ctx, schema *statement.Schema) []*statement.Schema {
+func (x *ancestorIndex) parentsOf(loweringContext schemactx.Context, schema *schemaast.Schema) []*schemaast.Schema {
 	if parents, read := x.parents[schema]; read {
 		return parents
 	}
-	var parents []*statement.Schema
-	add := func(target *statement.Schema) {
+	var parents []*schemaast.Schema
+	add := func(target *schemaast.Schema) {
 		*ancestorStepCount(loweringContext)++
 		if stated(target) && !slices.Contains(parents, target) {
 			parents = append(parents, target)
@@ -107,7 +107,7 @@ func (x *ancestorIndex) parentsOf(loweringContext lowering.Ctx, schema *statemen
 // aloneRefComponent reports whether schema is a component of the entry
 // document writing a $ref and nothing beside it, which lowers to a model with
 // the Base the $ref names (docs/compilers/openapi.md#discriminator-value).
-func aloneRefComponent(schema *statement.Schema) bool {
+func aloneRefComponent(schema *schemaast.Schema) bool {
 	if schema == nil || schema.Ref == nil || schema.At.Doc != reftable.Source {
 		return false
 	}
@@ -118,11 +118,11 @@ func aloneRefComponent(schema *statement.Schema) bool {
 // solve answers each unanswered schema the climb from start reaches, one
 // strongly connected component at a time, parents first. A component's
 // members are answered in source order, so no climb's start orders an answer.
-func (x *ancestorIndex) solve(loweringContext lowering.Ctx, start *statement.Schema) {
+func (x *ancestorIndex) solve(loweringContext schemactx.Context, start *schemaast.Schema) {
 	walkComponentsIn(&x.walks, start,
-		func(schema *statement.Schema) []*statement.Schema { return x.parentsOf(loweringContext, schema) },
-		func(parent *statement.Schema) bool { _, solved := x.answers[parent]; return solved },
-		func(component closedComponent[*statement.Schema]) {
+		func(schema *schemaast.Schema) []*schemaast.Schema { return x.parentsOf(loweringContext, schema) },
+		func(parent *schemaast.Schema) bool { _, solved := x.answers[parent]; return solved },
+		func(component closedComponent[*schemaast.Schema]) {
 			members := slices.Clone(component.members)
 			slices.SortFunc(members, compareSchemaPlaces)
 			x.answerComponent(loweringContext, members)
@@ -131,21 +131,21 @@ func (x *ancestorIndex) solve(loweringContext lowering.Ctx, start *statement.Sch
 
 // compareSchemaPlaces orders two schemas by their documents, then their
 // pointers as the documents are written.
-func compareSchemaPlaces(a, b *statement.Schema) int {
-	return cmp.Or(cmp.Compare(a.At.Doc, b.At.Doc), provenance.ComparePointers(a.At.Pointer, b.At.Pointer))
+func compareSchemaPlaces(a, b *schemaast.Schema) int {
+	return cmp.Or(cmp.Compare(a.At.Doc, b.At.Doc), jsonpointer.ComparePointers(a.At.Pointer, b.At.Pointer))
 }
 
 // answerComponent answers each member of a strongly connected component whose
 // edges out land on answered components. The members share the ancestors
 // outside it and add the component's other discriminated members, never
 // themselves: a schema on a composition cycle is no ancestor of its own.
-func (x *ancestorIndex) answerComponent(loweringContext lowering.Ctx, members []*statement.Schema) {
-	in := make(map[*statement.Schema]bool, len(members))
+func (x *ancestorIndex) answerComponent(loweringContext schemactx.Context, members []*schemaast.Schema) {
+	in := make(map[*schemaast.Schema]bool, len(members))
 	for _, member := range members {
 		in[member] = true
 	}
 	var outside []ancestorAt
-	children := map[*statement.Schema][]*statement.Schema{}
+	children := map[*schemaast.Schema][]*schemaast.Schema{}
 	for _, member := range members {
 		for _, parent := range x.parentsOf(loweringContext, member) {
 			if in[parent] {
@@ -156,7 +156,7 @@ func (x *ancestorIndex) answerComponent(loweringContext lowering.Ctx, members []
 		}
 	}
 	component := len(x.components)
-	found := make(map[*statement.Schema][]ancestorAt, len(members))
+	found := make(map[*schemaast.Schema][]ancestorAt, len(members))
 	for _, discriminated := range members {
 		if discriminates(loweringContext, discriminated) {
 			for member, distance := range distancesTo(children, discriminated) {
@@ -175,7 +175,7 @@ func (x *ancestorIndex) answerComponent(loweringContext lowering.Ctx, members []
 // through appends to found what the edge to parent brings: parent itself one
 // edge away, where it writes a discriminator, then each of its answer's
 // ancestors one edge further.
-func (x *ancestorIndex) through(loweringContext lowering.Ctx, found []ancestorAt, parent *statement.Schema) []ancestorAt {
+func (x *ancestorIndex) through(loweringContext schemactx.Context, found []ancestorAt, parent *schemaast.Schema) []ancestorAt {
 	if discriminates(loweringContext, parent) {
 		found = append(found, ancestorAt{schema: parent, distance: 1})
 	}
@@ -188,11 +188,11 @@ func (x *ancestorIndex) through(loweringContext lowering.Ctx, found []ancestorAt
 // distancesTo returns the least number of a component's edges from each
 // member that reaches target to it, target itself left out, walking
 // children, the component's edges reversed, breadth first from target.
-func distancesTo(children map[*statement.Schema][]*statement.Schema, target *statement.Schema) map[*statement.Schema]int {
-	distances := map[*statement.Schema]int{}
-	level := []*statement.Schema{target}
+func distancesTo(children map[*schemaast.Schema][]*schemaast.Schema, target *schemaast.Schema) map[*schemaast.Schema]int {
+	distances := map[*schemaast.Schema]int{}
+	level := []*schemaast.Schema{target}
 	for distance := 1; len(level) > 0; distance++ {
-		var next []*statement.Schema
+		var next []*schemaast.Schema
 		for _, schema := range level {
 			for _, child := range children[schema] {
 				if _, seen := distances[child]; seen || child == target {
@@ -211,7 +211,7 @@ func distancesTo(children map[*statement.Schema][]*statement.Schema, target *sta
 // first and, at one distance, in the order found lists them, and groups them
 // by distance.
 func groupedAnswer(found []ancestorAt) ancestorAnswer {
-	least := make(map[*statement.Schema]int, len(found))
+	least := make(map[*schemaast.Schema]int, len(found))
 	for _, ancestor := range found {
 		if distance, seen := least[ancestor.schema]; !seen || ancestor.distance < distance {
 			least[ancestor.schema] = ancestor.distance

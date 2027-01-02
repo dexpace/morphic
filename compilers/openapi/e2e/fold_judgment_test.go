@@ -145,7 +145,7 @@ func TestFoldJudgment_NullAloneIsNarrowerThanAnythingAdmittingNull(t *testing.T)
 		assert.Equal(t, nullType, componentMemberOf(t, doc, "K", "r").Type, "%s: K.r, the later's", nullOnly)
 		var conflicts []string
 		for _, diagnostic := range diags {
-			if diagnostic.Code != diag.ConflictingRedecl {
+			if diagnostic.Code != diag.ConflictingRedeclaration {
 				continue
 			}
 			for _, related := range diagnostic.Related {
@@ -251,7 +251,7 @@ func TestFoldJudgment_AliasesDifferingInExamplesAreOneType(t *testing.T) {
 
 // TestFoldJudgment_AlikeNodesDeclaredApartNameTheOneWrittenFirst holds which
 // of two nodes alike, declared apart, a fold names: the one whose pointer
-// sorts first token by token (provenance.ComparePointers), in either order of
+// sorts first token by token (jsonpointer.ComparePointers), in either order of
 // the declarations, not the one whose ID sorts first: an index-like name is
 // read as a number, and a component written before the schema holding a
 // node another declaration reaches is named over it.
@@ -394,11 +394,11 @@ func TestFoldJudgment_ReadsNotAndIfAsTheKindsTheyAdmit(t *testing.T) {
 	rows := []struct{ holder, source, written, want string }{
 		{"T", "NotStr", "{not: {type: string}}", narrower},
 		{"U", "ObjOrInt", "{anyOf: [{type: object}, {type: integer}]}", narrower},
-		{"V", "ObjElseInt", "{if: {required: [k]}, then: {type: object}, else: {type: integer}}", diag.ConflictingRedecl},
-		{"W", "NotInt", "{not: {type: integer}}", diag.ConflictingRedecl},
+		{"V", "ObjElseInt", "{if: {required: [k]}, then: {type: object}, else: {type: integer}}", diag.ConflictingRedeclaration},
+		{"W", "NotInt", "{not: {type: integer}}", diag.ConflictingRedeclaration},
 		{"X", "IntUnderThree", "{if: {minimum: 3}, then: {type: object}, else: {type: integer}}", diag.DegradedConstruct},
 		{"Y", "StrElseInt", "{if: {type: string}, then: {type: string}, else: {type: integer}}", narrower},
-		{"Z", "ObjUnlessStr", "{if: {type: string}, then: {type: integer}, else: {type: object}}", diag.ConflictingRedecl},
+		{"Z", "ObjUnlessStr", "{if: {type: string}, then: {type: integer}, else: {type: object}}", diag.ConflictingRedeclaration},
 	}
 	schemas := make([]string, 0, 2*len(rows))
 	want := make([]string, 0, len(rows))

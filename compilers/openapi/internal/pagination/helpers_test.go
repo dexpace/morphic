@@ -100,12 +100,12 @@ func describe(doc *ir.Document, operation ir.Operation) string {
 		path(pg.TotalPages), pg.Stop)
 }
 
-// undecided returns the messages of the openapi/undecided-pagination findings
+// undecided returns the messages of the openapi/ambiguous-pagination findings
 // among diags.
 func undecided(diags []ir.Diagnostic) []string {
 	var out []string
 	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.UndecidedPagination {
+		if diagnostic.Code == diag.AmbiguousPagination {
 			out = append(out, diagnostic.Message)
 		}
 	}

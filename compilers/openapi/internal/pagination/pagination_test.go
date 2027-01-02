@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi"
-	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
+	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/pagination"
 	"github.com/dexpace/morphic/ir"
@@ -181,7 +181,7 @@ func TestInferWalks_LeavesWhatItCannotSettle(t *testing.T) {
 			operation, doc, diags := listOperation(t, tc.src, openapi.Options{})
 			assert.Equal(t, "-", describe(doc, operation))
 			assert.Equal(t, []string{"no pagination is inferred: " + tc.want}, undecided(diags))
-			got, ok := openapitest.FirstDiag(diags, "openapi/undecided-pagination")
+			got, ok := openapitest.FirstDiag(diags, "openapi/ambiguous-pagination")
 			require.True(t, ok)
 			assert.Equal(t, ir.SeverityInfo, got.Severity)
 			assert.Equal(t, ir.Provenance{Pointer: "/paths/~1things/get"}, got.Provenance)
@@ -441,18 +441,18 @@ func TestInferWalks_KeepsAPaginationTheOperationHolds(t *testing.T) {
 			Pagination: declared,
 		}}}}}},
 	}
-	assert.Empty(t, pagination.InferWalks(pagination.Inference{}, compileddoc.New(doc), nil))
+	assert.Empty(t, pagination.Infer(pagination.Inference{}, irindex.New(doc), nil))
 	operation := doc.Services[0].Groups[0].Operations[0]
 	assert.Same(t, declared, operation.Pagination)
 	assert.Equal(t, &ir.Pagination{Strategy: ir.PageStrategyNextLink}, operation.Pagination)
 	assert.Empty(t, operation.Provenance.Inferred)
 
 	doc.Services[0].Groups[0].Operations[0].Pagination = nil
-	assert.Empty(t, pagination.InferWalks(pagination.Inference{}, compileddoc.New(doc), map[ir.OperationID]bool{"operation/list": true}))
+	assert.Empty(t, pagination.Infer(pagination.Inference{}, irindex.New(doc), map[ir.OperationID]bool{"operation/list": true}))
 	assert.Nil(t, doc.Services[0].Groups[0].Operations[0].Pagination, "an operation its extensions speak of")
 	assert.Empty(t, doc.Services[0].Groups[0].Operations[0].Provenance.Inferred)
 
-	assert.Empty(t, pagination.InferWalks(pagination.Inference{}, compileddoc.New(doc), map[ir.OperationID]bool{"operation/other": true}))
+	assert.Empty(t, pagination.Infer(pagination.Inference{}, irindex.New(doc), map[ir.OperationID]bool{"operation/other": true}))
 	inferred := doc.Services[0].Groups[0].Operations[0].Pagination
 	require.NotNil(t, inferred, "the same operation holding none is inferred")
 	assert.Equal(t, ir.PageStrategyPage, inferred.Strategy)
@@ -487,7 +487,7 @@ func TestInferWalks_LeavesWhatAnExtensionSpeaksOf(t *testing.T) {
 			pages, "", data, "- - [degraded-construct]", "page pagination-inference []", "- - [degraded-construct]"},
 		{"answered", fern + `false`, pages, "", data, "- - []", "page pagination-inference []", "- - []"},
 		{"answeredUnsettled", fern + `false`, pages + `, {name: cursor, in: query, schema: {type: string}}`, "", data,
-			"- - []", "- - [undecided-pagination]", "- - []"},
+			"- - []", "- - [ambiguous-pagination]", "- - []"},
 		{"unreadable", fern + `true`, pages, "", data,
 			"- - [unpromoted-extension]", "page pagination-inference []", "- - [unpromoted-extension]"},
 		{"unreadableMembers", fern + `{}`, pages, "", data,
@@ -762,7 +762,7 @@ components:
 	_, diags := compile(t, mounted(`name: cursor, schema: {type: string}`), openapi.Options{})
 	assert.Equal(t, []string{`no pagination is inferred: the application/json response body holds no member ` +
 		`"next_cursor" or "cursor" of the cursor's type`}, undecided(diags))
-	got, ok := openapitest.FirstDiag(diags, "openapi/undecided-pagination")
+	got, ok := openapitest.FirstDiag(diags, "openapi/ambiguous-pagination")
 	require.True(t, ok)
 	assert.Equal(t, "/components/pathItems/Listing/get", string(got.Provenance.Pointer))
 }
