@@ -107,23 +107,25 @@ A variant **reads** a value that fits it at every position it reaches, as the JS
 ([plan.Type](../plan/types.md#variants-that-can-share-a-value)). Its JSON kind is one the position's
 type admits, but where text carries it, and a scalar's codec reads it. Each literal and closed enum
 holds it, an enum's values counted as [plan.Type](../plan/types.md#variants-that-can-share-a-value)
-counts them. A model carries each member its `plan.Type.RequiredProperties` and `UndeclaredRequired`
-list that the shape it travels in holds and keeps required
-([ProjectedShape](../plan/types.md#projectedshape--visibility-projection)), a `ClientOptional` one
-aside, and a tuple the positions its `MinItems` requires and none past its `ElementTypes` without a
-`Rest` ([tuples](../../ir/containers.md#tuples)). What a model does not declare it passes over, a
-closed one under `OpenModels` as well, but one with no catch-all does not read an object that holds
-members and none it names. A `null` fits where the position admits it, and at an optional member it
-reads as absent, as [outside a union](models.md#optionality--nullability--presence-inv8). A
-polymorphic base reads what its own decode order [below](#a-value-no-variant-recognizes) holds in a
-variant, its fallback aside.
+counts them, but the one variant that takes the value's JSON kind reads what an enum or a union in
+it does not list as it would outside a union, since no other could be meant: Stripe's `anyOf:
+[string, Account]` holds an account with a new error `code` as an account. A model carries each
+member its `plan.Type.RequiredProperties` and `UndeclaredRequired` list that the shape it travels in
+holds and keeps required ([ProjectedShape](../plan/types.md#projectedshape--visibility-projection)),
+a `ClientOptional` one aside, and a tuple the positions its `MinItems` requires and none past its
+`ElementTypes` without a `Rest` ([tuples](../../ir/containers.md#tuples)). What a model does not
+declare it passes over, a closed one under `OpenModels` as well, but one with no catch-all does not
+read an object that holds members and none it names. A `null` fits where the position admits it, and
+at an optional member it reads as absent, as [outside a
+union](models.md#optionality--nullability--presence-inv8). A polymorphic base reads what its own
+decode order [below](#a-value-no-variant-recognizes) holds in a variant, its fallback aside.
 
-**A variant admits a value it reads, unless it would drop a member it does not name, at any depth,
-that another variant names there, and that other names at least as many members of the object it is
-in.** Another does not count where it refuses the one value the variant lists for a member of its
-own, as for its `type`, and the value holds; a variant that is a union lists none. An inclusive
-union asks this once, of the variants that read the value as if they were one, which drop what none
-of them holds, and sets all of them or none.
+**A variant admits a value it reads, unless an object it reaches there, at any depth, holds a member
+it would drop and does not name, another variant names that member, and that other names more of the
+object's members, or as many and reads the value too.** Another does not count where it refuses the
+one value the variant lists for a member of its own, as for its `type`, and the value holds; a
+variant that is a union lists none. An inclusive union asks this once, of the variants that read the
+value as if they were one, which drop what none of them holds, and sets all of them or none.
 
 So a value its own variant no longer reads is unrecognized and kept whole, and not handed to a
 sibling that would lose part of it. Making one change to a full value of each variant of the golden
@@ -134,12 +136,11 @@ first alone (spec @490dda2e), and a GitHub user of a new `type` as a team. The r
 some values a document admits: Okta's example of a signing key holds a `use` its variant does not
 declare and the encryption key beside it lists one other value for, and read as the signing key it
 would lose it. The cost falls on a value that gains a member a sibling names: of 11,880 such changes
-3,787 leave it unrecognized, 9 lose a member to a sibling that names more, and the rest lose at most
-the new member, where the sibling names fewer or refuses the value's `type`. A rule that asked
-instead whether the sibling's required and single-valued members are there left 2,690, and lost a
-member in 646 of the 11,324. Over 11 pairs of published revisions of four APIs the two differ on 61
-of 14,404 values, 59 of which go here to their own variant alone and 2 to none. T-29 holds this
-section.
+2,968 leave it unrecognized, 9 lose a member to a sibling that names more, and the rest lose at most
+the new member. A rule that asked instead whether the sibling's required and single-valued members
+are there left 2,690, and lost a member in 646 of the 11,324. Over 11 pairs of published revisions
+of four APIs the two differ on 107 of 14,404 values, 105 of which go here to their own variant alone
+and 2 to none. T-29 holds this section.
 
 A model names what it declares, a member its shape leaves out among them, and what it requires with
 no property declared. A union, a polymorphic base and a model narrowing a union each name what any
