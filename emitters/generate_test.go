@@ -167,7 +167,7 @@ func assertHoldsOneOf(t *testing.T, err error, words []string) {
 }
 
 // TestGenerate_RefusesItsCallersMistake holds Generate to a plain error,
-// wrapping no ErrContract, and a zero Generation for each mistake a caller
+// wrapping no ErrContract, and a zero TargetOutput for each mistake a caller
 // can make: the zero ConfiguredTarget, a nil context, and an input whose
 // document, facts or plan is nil. A mistake beside a context already done
 // reports the mistake, and the target panics, so a row reaching it fails as a
@@ -297,7 +297,7 @@ func TestGenerate_ReturnsTheContextsErrorUnjudged(t *testing.T) {
 }
 
 // TestGenerate_RefusesAPanic holds a panic in the target's Generate to a
-// breach naming the call and wrapping the panic, with a zero Generation, even
+// breach naming the call and wrapping the panic, with a zero TargetOutput, even
 // where the target made the context done before panicking: a panic is the
 // target's bug whatever the context says. A target panicking with its
 // context's error gives a breach errors.Is reads as that error too, so a
@@ -350,7 +350,7 @@ func TestGenerate_RefusesAPanic(t *testing.T) {
 	}
 }
 
-// TestGenerate_ReturnsACopy holds the Generation apart from what the target
+// TestGenerate_ReturnsACopy holds the TargetOutput apart from what the target
 // returned: a target keeping its output and changing it once Generate has
 // returned, an artifact's path and content and a finding's message and
 // related entry among it, changes nothing the caller holds. What was checked
@@ -441,7 +441,7 @@ func TestCopyOutput_ClonesEachFieldThatSharesMemory(t *testing.T) {
 	}
 }
 
-// TestGenerate_ReturnsWhatTheTargetSaid holds the Generation of an output
+// TestGenerate_ReturnsWhatTheTargetSaid holds the TargetOutput of an output
 // every duty admits to that output, under the key and the configuration the
 // ConfiguredTarget holds, and the target to the context and the input its
 // caller passed.
@@ -476,7 +476,7 @@ func TestGenerate_ReturnsWhatTheTargetSaid(t *testing.T) {
 // returns to irverify against the document's sources, even where it has none,
 // and to the namespaces the target may report, then the output to saying what
 // it wrote or why it wrote nothing: a breach naming the finding and the rule,
-// with a zero Generation. A finding under test follows one every duty admits,
+// with a zero TargetOutput. A finding under test follows one every duty admits,
 // so a check reading only the first finding admits it. A no-artifacts
 // finding at a severity of a thousand bytes is irverify's breach: the check of
 // what is said, which would quote it whole, reads only what irverify admitted.
@@ -638,7 +638,7 @@ func brokenEverywhere(count int) emitters.Output {
 // TestGenerate_NamesOneBreachOfMany holds an output breaking a rule at each of
 // 64 artifacts and 64 findings to one breach: wrapping ErrContract, naming the
 // target once on one line, at most maxBreachLength bytes, with a zero
-// Generation, and the same on a second run. A breach joining every one found
+// TargetOutput, and the same on a second run. A breach joining every one found
 // would grow with the output.
 func TestGenerate_NamesOneBreachOfMany(t *testing.T) {
 	t.Parallel()
@@ -715,12 +715,12 @@ func TestGenerate_BreachLengthIsIndependentOfTheTargetsText(t *testing.T) {
 	assert.Equal(t, breachLength(100), breachLength(10_000))
 }
 
-// TestValidateGeneration_HoldsWhatGenerateReturns holds a generation built by
+// TestValidateTargetOutput_HoldsWhatGenerateReturns holds a generation built by
 // hand to what ConfiguredTarget.Generate returns: a key the registry admits, a
 // configuration Configure admits, artifacts keeping the emit rules, and a
 // finding saying why where there is none, each refusal naming the rule, a key
 // first.
-func TestValidateGeneration_HoldsWhatGenerateReturns(t *testing.T) {
+func TestValidateTargetOutput_HoldsWhatGenerateReturns(t *testing.T) {
 	t.Parallel()
 	built := func(change func(generation *emitters.TargetOutput)) emitters.TargetOutput {
 		generation := emitters.TargetOutput{Target: "go", Configuration: firstVersion,
@@ -731,11 +731,11 @@ func TestValidateGeneration_HoldsWhatGenerateReturns(t *testing.T) {
 	failing := warningAtTheSource()
 	failing.Severity = ir.SeverityError
 	for name, diag := range map[string]ir.Diagnostic{"a warning that there is no artifact": noArtifactsAt(ir.SeverityWarning), "an error": failing} {
-		require.NoError(t, emitters.ValidateGeneration(built(func(generation *emitters.TargetOutput) {
+		require.NoError(t, emitters.ValidateTargetOutput(built(func(generation *emitters.TargetOutput) {
 			generation.Artifacts, generation.Diagnostics = nil, []ir.Diagnostic{diag}
 		})), name)
 	}
-	require.NoError(t, emitters.ValidateGeneration(built(func(*emitters.TargetOutput) {})))
+	require.NoError(t, emitters.ValidateTargetOutput(built(func(*emitters.TargetOutput) {})))
 	for _, tc := range []struct {
 		change func(generation *emitters.TargetOutput)
 		name   string
@@ -770,7 +770,7 @@ func TestValidateGeneration_HoldsWhatGenerateReturns(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.ErrorContains(t, emitters.ValidateGeneration(built(tc.change)), tc.want)
+			assert.ErrorContains(t, emitters.ValidateTargetOutput(built(tc.change)), tc.want)
 		})
 	}
 }

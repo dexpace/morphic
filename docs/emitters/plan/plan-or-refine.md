@@ -38,9 +38,9 @@ The procedure decided every existing field:
 2. **Derivations several artifacts expose** stay: `Return`, `OtherResponses`, `Errors`, `Auth`, `Bindings`,
    `Stream`, `LRO` and `Stability`, which walks an operation's groups; and `FlattenedProperties`,
    `RequiredProperties`, `UndeclaredRequired`, `Redacted`, `Deprecated`, `Sensitive`,
-   `NonModelBases`, `Composed`, `Union`, `Discriminator`, `Inclusive`, `Scalar`, `Shapes`, `Alias`
+   `Unflattened`, `Composed`, `Union`, `Discriminator`, `Inclusive`, `Scalar`, `Shapes`, `Alias`
    and `ReachableFrom`. `RequiredProperties`, `UndeclaredRequired`, `Redacted`, `Deprecated` and
-   `NonModelBases` are read along the flattening walk ([plan.Type](types.md)), `Composed` along it
+   `Unflattened` are read along the flattening walk ([plan.Type](types.md)), `Composed` along it
    once for each entry, with a variant in each union's place, as `ir.NarrowedShapes` lists them
    ([plan.Type](types.md#a-model-narrowing-a-union)), `Sensitive` along a `Base` chain, `Inclusive`
    closes over every pair of unions' positions

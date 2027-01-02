@@ -19,19 +19,20 @@ type Type struct {
 	// FlattenedProperties are a model's members across its composition, each
 	// the declaration it takes, in layout order ([ir.FlattenedProperties]).
 	FlattenedProperties []ir.PropertyID `json:"flattenedProperties,omitempty"`
-	// RequiredProperties are the flattened members an instance must carry: each
-	// one a declaration marks Required or a Requires along the composition
-	// names.
+	// RequiredProperties are the flattened members an instance must carry, by
+	// ID: each one a declaration marks Required or an
+	// [ir.Model.RequiredProperties] along the composition names.
 	RequiredProperties []ir.PropertyID `json:"requiredProperties,omitempty"`
-	// UndeclaredRequired are the names a Requires lists that no flattened
-	// member declares, in order: members only a catch-all governs.
+	// UndeclaredRequired are the wire names an [ir.Model.RequiredProperties]
+	// lists that no flattened member declares, in order: members only a
+	// catch-all governs.
 	UndeclaredRequired []string `json:"undeclaredRequired,omitempty"`
 	// Redacted are the flattened members a value is redacted at: each with a
 	// declaration that is Secret or of a sensitive type.
 	Redacted []ir.PropertyID `json:"redacted,omitempty"`
-	// NonModelBases are a model's composition entries that name no model, which
+	// Unflattened are a model's composition entries that name no model, which
 	// FlattenedProperties cannot hold, in walk order.
-	NonModelBases []ir.TypeID `json:"nonModelBases,omitempty"`
+	Unflattened []ir.TypeID `json:"unflattened,omitempty"`
 	// Union is a union's wire shape, read off its Exclusive, WireTagged and
 	// Discriminator together; "" = not a union.
 	Union UnionShape `json:"union,omitempty"`
@@ -112,8 +113,8 @@ const (
 // model holds its own, so the plan grows with the square of a composition's
 // depth (GitHub #2206). Its admission reader pre-admits no pattern, where
 // passes.Validate pre-admits every pattern of the document, so where those
-// spend the compile budget the plan can judge an enum's pattern passes leaves
-// unjudged (GitHub #2526).
+// spend the compile budget the plan can judge an enum's pattern that
+// passes.Validate leaves unjudged (GitHub #2526).
 func typePlans(types ir.TypeRegistry, policy Policy) (map[ir.TypeID]Type, []ir.Diagnostic) {
 	if len(types) == 0 {
 		return nil, nil
@@ -212,7 +213,7 @@ func (p *Type) markInferred(path string, provenance ir.Provenance, heuristic ir.
 // its members, and which of them are required, redacted and deprecated.
 func (p *Type) flatten(flattening ir.FlattenedModel) {
 	p.UndeclaredRequired = flattening.Undeclared
-	p.NonModelBases = flattening.Unflattened
+	p.Unflattened = flattening.Unflattened
 	if len(flattening.Properties) > 0 {
 		p.FlattenedProperties = make([]ir.PropertyID, len(flattening.Properties))
 	}
@@ -305,7 +306,7 @@ func enumOpen(enum *ir.Enum, policy Policy, admission *ir.ValueChecker) (open, i
 // an effective FallbackMember: one naming a member enum.Constraints does not
 // refuse, as ir.EnumMemberNamed reads a wire name, or naming no member, which
 // no verifier refuses yet (GitHub #2527). It judges every member, each match
-// capped but no budget kept for the document, as pass.Validate keeps one
+// capped but no budget kept for the document, as passes.Validate keeps one
 // (GitHub #2533).
 func survivingEnumFacts(enum *ir.Enum, admission *ir.ValueChecker) (surviving int, hasFallback bool) {
 	fallbackNamed := false

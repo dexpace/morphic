@@ -18,9 +18,9 @@ import (
 	"github.com/dexpace/morphic/emitters/options"
 )
 
-// behindCode is the code the tests' schemas report a configuration behind the
+// upgradeCode is the code the tests' schemas report a configuration behind the
 // last version under.
-const behindCode = "emitters/test/options-behind"
+const upgradeCode = "emitters/test/outdated-options-version"
 
 // settings is a versioned configuration holding each kind of member Decode
 // reads: a string, a struct, a map, a list, a pointer and raw JSON.
@@ -65,7 +65,7 @@ func twoVersions() options.Schema[settings] {
 
 // decodeSettings decodes raw under twoVersions.
 func decodeSettings(raw string) (settings, int, error) {
-	value, stated, _, err := options.Decode(twoVersions(), []byte(raw), behindCode)
+	value, stated, _, err := options.Decode(twoVersions(), []byte(raw), upgradeCode)
 	return value, stated, err
 }
 
@@ -234,7 +234,7 @@ func TestDecode_RefusesWhatIsNotAStrictObject(t *testing.T) {
 	t.Run("invalid UTF-8 in a map key", func(t *testing.T) {
 		t.Parallel()
 		schema := options.Schema[map[string]int]{Versions: []options.Version[map[string]int]{{}}}
-		got, stated, _, err := options.Decode(schema, []byte("{\"version\":1,\"k\xff\":1}"), behindCode)
+		got, stated, _, err := options.Decode(schema, []byte("{\"version\":1,\"k\xff\":1}"), upgradeCode)
 		require.Error(t, err)
 		var syntax *jsontext.SyntacticError
 		assert.ErrorAs(t, err, &syntax)
@@ -277,7 +277,7 @@ func TestDecode_RefusesANullButAtAPointer(t *testing.T) {
 	// An interface holds a value for none too, as nil, but only a pointer is
 	// a member's way to say so.
 	interfaces := options.Schema[member[any]]{Versions: []options.Version[member[any]]{{}}}
-	_, _, _, err := options.Decode(interfaces, []byte(`{"version":1,"f":null}`), behindCode)
+	_, _, _, err := options.Decode(interfaces, []byte(`{"version":1,"f":null}`), upgradeCode)
 	require.ErrorIs(t, err, options.ErrNullMember)
 	assert.EqualError(t, err, `"/f": `+options.ErrNullMember.Error())
 }
@@ -331,7 +331,7 @@ func TestDecode_MigratesFromTheStatedVersionsSuccessorInOrder(t *testing.T) {
 		t.Run(tc.raw, func(t *testing.T) {
 			t.Parallel()
 			var ran []int
-			got, _, _, err := options.Decode(migrating(&ran), []byte(tc.raw), behindCode)
+			got, _, _, err := options.Decode(migrating(&ran), []byte(tc.raw), upgradeCode)
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantRan, ran)
 			assert.Empty(t, cmp.Diff(tc.want(), got), "(-want +got)")
@@ -339,7 +339,7 @@ func TestDecode_MigratesFromTheStatedVersionsSuccessorInOrder(t *testing.T) {
 	}
 
 	var ran []int
-	_, _, _, err := options.Decode(migrating(&ran), []byte(`{"version":3,"title":"old"}`), behindCode)
+	_, _, _, err := options.Decode(migrating(&ran), []byte(`{"version":3,"title":"old"}`), upgradeCode)
 	require.ErrorIs(t, err, json.ErrUnknownName, "a name the current shape lacks is refused at the last version")
 }
 
@@ -354,14 +354,14 @@ func TestDecode_WrapsAMigrationsRefusalNamingItsVersion(t *testing.T) {
 		Migrate:  func(map[string]jsontext.Value) error { return errMigration },
 	})
 
-	got, stated, report, err := options.Decode(refusing, []byte(`{"version":1}`), behindCode)
+	got, stated, report, err := options.Decode(refusing, []byte(`{"version":1}`), upgradeCode)
 	require.ErrorIs(t, err, errMigration)
 	assert.ErrorContains(t, err, "options version 3")
 	assert.Zero(t, stated)
 	assert.Empty(t, report)
 	assert.Empty(t, cmp.Diff(settings{}, got), "(-want +got)")
 
-	_, _, _, err = options.Decode(refusing, []byte(`{"version":3}`), behindCode)
+	_, _, _, err = options.Decode(refusing, []byte(`{"version":3}`), upgradeCode)
 	require.NoError(t, err, "a configuration at the last version migrates nothing")
 }
 
@@ -384,15 +384,15 @@ func TestDecode_RefusesASchemaItCannotRead(t *testing.T) {
 		raw      string
 		contains string
 	}{
-		{name: "no version", schema: options.Schema[settings]{}, code: behindCode, raw: `{"version":1}`,
+		{name: "no version", schema: options.Schema[settings]{}, code: upgradeCode, raw: `{"version":1}`,
 			contains: "holds no version"},
 		{name: "no code to report under", schema: twoVersions(), code: "", raw: `{"version":1}`,
 			contains: "empty code"},
-		{name: "stated defaults it cannot copy", schema: uncopyable(1), code: behindCode, raw: `{"version":1}`,
+		{name: "stated defaults it cannot copy", schema: uncopyable(1), code: upgradeCode, raw: `{"version":1}`,
 			contains: "options schema version 1: copy defaults"},
-		{name: "current defaults it cannot copy", schema: uncopyable(2), code: behindCode, raw: `{"version":1}`,
+		{name: "current defaults it cannot copy", schema: uncopyable(2), code: upgradeCode, raw: `{"version":1}`,
 			contains: "options schema version 2: copy defaults"},
-		{name: "a migration writing invalid JSON", schema: writingInvalidJSON, code: behindCode, raw: `{"version":1}`,
+		{name: "a migration writing invalid JSON", schema: writingInvalidJSON, code: upgradeCode, raw: `{"version":1}`,
 			contains: "migrated configuration"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -410,7 +410,7 @@ func TestDecode_WritesNotItsSchema(t *testing.T) {
 	t.Parallel()
 	schema := twoVersions()
 
-	got, _, _, err := options.Decode(schema, []byte(`{"version":1,"rows":{"c":"3"},"nested":{"label":"x"}}`), behindCode)
+	got, _, _, err := options.Decode(schema, []byte(`{"version":1,"rows":{"c":"3"},"nested":{"label":"x"}}`), upgradeCode)
 	require.NoError(t, err)
 	assert.Empty(t, cmp.Diff(twoVersions(), schema, cmp.Comparer(sameMigration)), "decoding wrote the schema (-want +got)")
 
@@ -440,7 +440,7 @@ func TestDecode_WordsARefusalForItsWriter(t *testing.T) {
 	}
 	versioned := func(schema options.Schema[settings], raw string) func() error {
 		return func() error {
-			_, _, _, err := options.Decode(schema, []byte(raw), behindCode)
+			_, _, _, err := options.Decode(schema, []byte(raw), upgradeCode)
 			return err
 		}
 	}
@@ -485,7 +485,7 @@ func TestDecode_LeavesTheConfigurationUnwritten(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, written, string(raw))
 
-	_, _, _, err = options.Decode(twoVersions(), raw, behindCode)
+	_, _, _, err = options.Decode(twoVersions(), raw, upgradeCode)
 	require.Error(t, err)
 	assert.Equal(t, written, string(raw))
 }
@@ -501,7 +501,7 @@ func TestDecode_KeepsRawJSONAsWritten(t *testing.T) {
 	assert.Equal(t, written, string(layered.F))
 
 	schema := options.Schema[member[jsontext.Value]]{Versions: []options.Version[member[jsontext.Value]]{{}}}
-	versioned, _, _, err := options.Decode(schema, []byte(`{"f":`+written+`,"version":1}`), behindCode)
+	versioned, _, _, err := options.Decode(schema, []byte(`{"f":`+written+`,"version":1}`), upgradeCode)
 	require.NoError(t, err)
 	assert.Equal(t, `{"b":1.0,"a":["A",{"d":1,"c":2}]}`, string(versioned.F))
 }
@@ -520,7 +520,7 @@ func TestDecode_RefusesOneFaultOfAMap(t *testing.T) {
 	unreportable := options.Schema[member[map[string]fragile]]{Versions: []options.Version[member[map[string]fragile]]{{}, {}}}
 	for name, decode := range map[string]func() error{
 		"a report": func() error {
-			_, _, _, err := options.Decode(unreportable, []byte(`{"version":1,"f":{"a":"refused","b":"refused","c":"refused"}}`), behindCode)
+			_, _, _, err := options.Decode(unreportable, []byte(`{"version":1,"f":{"a":"refused","b":"refused","c":"refused"}}`), upgradeCode)
 			return err
 		},
 		"defaults": func() error {
@@ -528,7 +528,7 @@ func TestDecode_RefusesOneFaultOfAMap(t *testing.T) {
 			return err
 		},
 		"a migration": func() error {
-			_, _, _, err := options.Decode(writingInvalidJSON, []byte(`{"version":1}`), behindCode)
+			_, _, _, err := options.Decode(writingInvalidJSON, []byte(`{"version":1}`), upgradeCode)
 			return err
 		},
 	} {

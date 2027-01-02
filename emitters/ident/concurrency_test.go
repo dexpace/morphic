@@ -118,7 +118,7 @@ const (
 func newColdValues(t *testing.T) coldValues {
 	t.Helper()
 	role := goField(t)
-	role.MaxPathBytes = capAt(t, 16)
+	role.MaxPathBytes = byteLimitOf(t, 16)
 	return coldValues{
 		cases: caseTables(t), tables: tablesWithNames(t), acronyms: newAcronyms(),
 		characterNames: ident.CharacterNamesVersion1(), categories: []ident.Category{ident.Mark},

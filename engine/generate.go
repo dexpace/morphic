@@ -142,7 +142,7 @@ func (e *Engine) generate(ctx context.Context, result *Result, run preparedRun) 
 	}
 	gated.Diagnostics = slices.Concat(gated.Diagnostics, run.targetRun.projectDiagnostics,
 		run.targetRun.targets.Diagnostics(), generated.Diagnostics, syncDiagnostics)
-	gated.TargetOutputs = generated.Generations
+	gated.TargetOutputs = generated.TargetOutputs
 	evaluated, err := run.evaluate(gated, changesets)
 	// Every diagnostic joined since the first verdict was held to the
 	// severities the IR declares by what reported it, so no input is known to

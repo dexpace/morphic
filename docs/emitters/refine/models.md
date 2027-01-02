@@ -24,7 +24,7 @@ name the same declarations from the same plan.
 `TypeRef.Nullable` (admits null) — plus protobuf `Property.Presence` (implicit/explicit/required) as
 a *third* axis that is not nullability (protobuf has no null). A model's member is present where
 `plan.Type.RequiredProperties` lists it ([plan.Type](../plan/types.md)), which counts every
-declaration of it and every `RequiredProperties`, not only the `Property.Required` of the
+declaration of it and every `ir.Model.RequiredProperties`, not only the `Property.Required` of the
 declaration the flattening takes. Each target's forms are its own
 ([Go](../targets/go/models.md#optionality), [Kotlin](../targets/kotlin/models.md#optionality)).
 
@@ -68,7 +68,7 @@ them. Subtyping survives as interfaces: `Implements` becomes an interface, and a
 abstract base a sealed interface of its subtypes, which Go holds in a struct ([Go
 unions](../targets/go/unions.md)).
 
-A union in `plan.Type.NonModelBases`, an entry along the model's composition, or one an alias scalar
+A union in `plan.Type.Unflattened`, an entry along the model's composition, or one an alias scalar
 there names ([plan.Type](../plan/types.md#a-model-narrowing-a-union)), has no members to flatten in:
 each instance of the model is an instance of one of the union's variants, with the rest of the
 composition beside it ([models](../../ir/models.md#a-union-a-composition-names)). So each of the

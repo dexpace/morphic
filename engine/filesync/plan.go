@@ -137,9 +137,9 @@ func checkReconcileArguments(ctx context.Context, root string, generation emitte
 	if err := manifest.ValidateInputs(inputs); err != nil {
 		return err
 	}
-	// A Generation's fields are exported, so one built by hand meets the
+	// A TargetOutput's fields are exported, so one built by hand meets the
 	// contract's rules here rather than in a write they forbid.
-	return emitters.ValidateGeneration(generation)
+	return emitters.ValidateTargetOutput(generation)
 }
 
 // reconcile decides the plan over reserved files at the root, reading the tree
@@ -294,7 +294,7 @@ func reconcileTree(reads *reader, generated map[string]generatedArtifact, record
 	return reconciled
 }
 
-// decide returns p with reconciled's writes and prunes recorded, beside next,
+// decide returns c with reconciled's writes and prunes recorded, beside next,
 // the manifest the root holds once applied, and record, the write journal
 // written before them; pending is the one the root holds, nil for none.
 func (c Changeset) decide(reconciled *reconciler, generation emitters.TargetOutput, next manifest.Manifest, record manifest.WriteJournal, pending *manifest.WriteJournal) (Changeset, error) {

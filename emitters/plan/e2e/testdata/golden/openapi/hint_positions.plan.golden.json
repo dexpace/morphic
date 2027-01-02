@@ -518,7 +518,7 @@
       "flattenedProperties": [
         "property/openapi/components/schemas/Kennel/properties/kind"
       ],
-      "nonModelBases": [
+      "unflattened": [
         "type/composed/components/schemas/Positions/properties/routed/oneOf"
       ]
     },
@@ -526,7 +526,7 @@
       "flattenedProperties": [
         "property/openapi/components/schemas/Kennel/properties/kind"
       ],
-      "nonModelBases": [
+      "unflattened": [
         "type/composed/components/schemas/Positions/properties/routedBranch/allOf/1/oneOf"
       ]
     },

@@ -53,9 +53,9 @@ func relatedEntry() ir.Related {
 }
 
 // behind returns the finding of the upgrade report about setting: an info
-// coded emitters/go/options-behind, naming no source and no node.
+// coded emitters/go/outdated-options-version, naming no source and no node.
 func behind(setting string) ir.Diagnostic {
-	diag := finding("emitters/go/options-behind")
+	diag := finding("emitters/go/outdated-options-version")
 	diag.Message = setting + " defaults otherwise at the current version"
 	return diag
 }
@@ -722,7 +722,7 @@ type stubUnreadableOptions struct{ stubEmitter }
 // Configure panics as json/v2 does.
 func (s stubUnreadableOptions) Configure(raw []byte) (emitters.Generator, []ir.Diagnostic, error) {
 	schema := options.Schema[unreadableOptions]{Versions: []options.Version[unreadableOptions]{{}}}
-	_, _, report, err := options.Decode(schema, raw, "emitters/go/options-behind")
+	_, _, report, err := options.Decode(schema, raw, "emitters/go/outdated-options-version")
 	return s.generator, report, err
 }
 

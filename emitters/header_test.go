@@ -166,7 +166,7 @@ func headerPlacementCases() []headerRuleCase {
 
 // TestGenerate_RefusesABreachOfTheHeader holds each artifact a generation
 // returns to the placement its Header names: a breach naming the artifact, its
-// path, its header and the rule, with a zero Generation. A placement outside
+// path, its header and the rule, with a zero TargetOutput. A placement outside
 // the vocabulary is refused whatever the content holds, and a placement's line
 // must hold the marker within MaxHeaderBytes less the four bytes of a
 // byte-order mark and a "\r" a checkout may add.

@@ -47,7 +47,7 @@ var rules = map[string][]string{
 	// knows no morphic concept, so both checkers share it from below ir.
 	"scratchmap": {},
 	// The path fold and a portable segment, which name no morphic concept, so
-	// it sits beside panicguard and below the engine, naming and the manifest,
+	// it sits beside panicguard and below the engine, ident and the manifest,
 	// which compare by it.
 	"pathfold": {"golang.org/x/text/cases", "golang.org/x/text/unicode/norm"},
 	// Tarjan's search for the strongly connected components of a directed
@@ -668,7 +668,7 @@ var rules = map[string][]string{
 	// The orchestration. It reaches the compiler package to compose the default
 	// registry and nothing of any source format: what a spec looks like and what
 	// its options are called are answered through the contract, so no parser is
-	// named here. It reads a run's documents through its own reader package, and
+	// named here. It reads a run's documents through its own docloader package, and
 	// words a document or a cache entry that does not encode or decode through
 	// jsonerror.
 	"engine": {module + "/panicguard", module + "/ir", module + "/ir/irverify", module + "/jsonerror", module + "/compilers",
@@ -682,7 +682,7 @@ var rules = map[string][]string{
 	// target.
 	"engine/project": {module + "/ir", module + "/pathfold", module + "/pathfmt", module + "/emitters",
 		module + "/emitters/options", module + "/emitters/plan"},
-	// The generation stage, with no I/O: it configures each target a run names
+	// The emit stage, with no I/O: it configures each target a run names
 	// through the registry's checked call, and builds the facts, the digest
 	// and the plan once for every target it then runs.
 	"engine/generation": {module + "/ir", module + "/ir/irfacts", module + "/emitters", module + "/emitters/plan",
@@ -714,7 +714,7 @@ var rules = map[string][]string{
 	// (docs/emitters/write-integrate.md). It reads the contract's artifacts
 	// and the manifest, folds names as a volume does, and quotes a manifest it
 	// cannot read on one bounded line; it knows nothing of how a generation
-	// was made, nor of the generation stage.
+	// was made, nor of the emit stage.
 	"engine/filesync": {
 		module + "/ir", module + "/panicguard", module + "/pathfold", module + "/pathfmt", module + "/emitters",
 		module + "/emitters/manifest", module + "/engine/internal/atomicfile",

@@ -34,7 +34,7 @@ type Version[T any] struct {
 }
 
 // Decode reads raw, a JSON object stating "version", and returns the value in the current shape,
-// the version it stated, and the upgrade report under behindCode.
+// the version it stated, and the upgrade report under upgradeCode.
 func Decode[T any](schema Schema[T], raw []byte, upgradeCode string) (value T, version int, diagnostics []ir.Diagnostic, err error)
 
 // DecodeLayer reads raw, a JSON object stating no version, over a copy of defaults, by Decode's
@@ -90,11 +90,11 @@ func Canonical[T any](value T) (string, error)
   version, so no migration can carry the wrong ones forward.
 - **The upgrade report.** Decoding a configuration behind the current version reports, as info
   diagnostics (`ir.SeverityInfo`, `ir.NoSource`, since decoding reads no IR document) under
-  `behindCode`, which a target gives as `emitters/<target>/options-behind`, each setting it leaves
-  unset whose default differs between its version and the current one, under the name the current
-  shape gives it, so an owner sees what moving changes. The report is the difference of two decodes
-  of one configuration: the migrated members over the stated version's `Defaults`, which is the
-  value `Decode` returns, and again over the current version's. Both are encoded, and the two
+  `upgradeCode`, which a target gives as `emitters/<target>/outdated-options-version`, each setting
+  it leaves unset whose default differs between its version and the current one, under the name the
+  current shape gives it, so an owner sees what moving changes. The report is the difference of two
+  decodes of one configuration: the migrated members over the stated version's `Defaults`, which is
+  the value `Decode` returns, and again over the current version's. Both are encoded, and the two
   encodings are walked together with the migrated members, by these rules:
   - **A setting the configuration writes is never reported.** A place it writes a scalar, a list or
     a `null` at is set whole, with everything beneath it. One it writes an object at is set as far

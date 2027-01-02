@@ -345,7 +345,7 @@ func requireCopy[T any](t *testing.T, defaults, read, want T) {
 	require.NoError(t, err)
 	assert.Equal(t, member[T]{F: want}, layered)
 	schema := options.Schema[member[T]]{Versions: []options.Version[member[T]]{{Defaults: member[T]{F: defaults}}}}
-	versioned, _, _, err := options.Decode(schema, []byte(`{"version":1}`), behindCode)
+	versioned, _, _, err := options.Decode(schema, []byte(`{"version":1}`), upgradeCode)
 	require.NoError(t, err)
 	assert.Equal(t, member[T]{F: want}, versioned)
 }

@@ -113,8 +113,8 @@ entry can write `in` and `name` under no `type`. So the scheme fills no field sa
 authenticate, and `irverify` reports one that does (`ir/unresolved-auth-has-mechanism`). What it
 does hold is what a declaration wrote, if one did: its `Docs` and `Deprecation`, and the rest
 verbatim under `Unmodeled`. A compiler reports an error for each such scheme, so a document holding
-one reaches an emitter only where its caller suppressed that finding. Its ID is in a namespace of its
-own ([identity](./identity.md#unresolved-schemes)).
+one reaches an emitter only where its caller suppressed that finding. Its ID is in a namespace of
+its own ([identity](./identity.md#unresolved-schemes)).
 
 The premise is measured. `cloudflare/api-schemas` at `319dc756`, the golden spec, names three such
 schemes from nine operations, and in those nine every option does, so nothing else states what they

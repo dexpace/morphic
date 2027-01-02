@@ -212,7 +212,10 @@ type Entry struct {
   renamed while its key holds, as a `Rename` hint renames one, is not written a second time under
   its new name.
 - **Its own version.** Unlike the IR, a manifest holds choices that cannot be recomputed, so an
-  older `SchemaVersion` is never refused: each version step has a migration, applied in order, and a
+  older `SchemaVersion` is never refused: each version step has a migration, applied in order. That
+  holds from the first release that writes a manifest. No release or built-in target has written one
+  yet, so until then a member is renamed under version 1, and a manifest an earlier build of this
+  repository wrote is refused as no manifest. A
   manifest from a newer Morphic is refused as an error `engine/unsupported-manifest-version` and
   nothing is written, since its fields cannot be read and a generation run without them would rename
   what was shipped. A manifest whose `Target` is another target's is an error
@@ -424,11 +427,11 @@ stopped ([emit rules](emit/rules.md)), which says nothing of what the SDK holds,
 continue would otherwise prune every file of it. A generation of no artifact that reports a warning
 in its place has nothing to emit, and its files are pruned as any dropped file is. One that reports
 neither breaks the contract, which planning holds a generation to as the checked call does, since
-its caller may have built it (`emitters.ValidateGeneration`). A generation that
+its caller may have built it (`emitters.ValidateTargetOutput`). A generation that
 reports an error beside some artifacts is planned as it is, a file it lacks pruned as a dropped one:
 nothing ties a finding to the file it kept from being emitted, and leaving the root of every
-generation that reports an error would keep an SDK whose owner rated one down from ever being
-written.
+generation that reports an error would keep an SDK whose owner lowered one's severity from ever
+being written.
 
 Applying a `Changeset`, in order:
 
@@ -520,18 +523,18 @@ proceeds without it.
   and so does a `.morphic.tmp` they left beside a file this run writes or records. Each finding
   names its file, and deleting those nobody edited lets the run after write what it generates. A
   file they added at a path this run does not generate stays, since nothing tracks it.
-- **Known limitations.** Re-verifying the root narrows the window between `Plan` and `Apply` without
-  closing it: a file saved between that check and its write is overwritten, so concurrent runs into
-  one root are not supported. Nor does it re-check whether an empty directory being removed has been
-  populated in the meantime: `Remove` refuses non-empty directories, leaving it in place for the next
-  plan. Nor does `Apply` re-stat ancestor directories more than once per run, so a symlink swapped in
-  for an already-checked ancestor directory during `Apply` is not caught until the next plan
-  (`os.Root` still refuses symlinks escaping the root). Nor can planning prevent a FIFO swapped in
-  before `Open` from blocking past cancellation; any non-regular file that opens without blocking is
-  refused. And the guarantee that a failed run writes nothing covers what planning can detect: an
-  `ErrRootChanged` or disk I/O error during `Apply` can occur after an earlier target's root was
-  written, and the interrupted root recovers on the next run. Likewise, build checks run on the
-  written tree and leave files in place on failure
+- **Known limitations.** Re-verifying the root narrows the window between `Reconcile` and `Apply`
+  without closing it: a file saved between that check and its write is overwritten, so concurrent
+  runs into one root are not supported. Nor does it re-check whether an empty directory being
+  removed has been populated in the meantime: `Remove` refuses non-empty directories, leaving it in
+  place for the next plan. Nor does `Apply` re-stat ancestor directories more than once per run, so
+  a symlink swapped in for an already-checked ancestor directory during `Apply` is not caught until
+  the next plan (`os.Root` still refuses symlinks escaping the root). Nor can planning prevent a
+  FIFO swapped in before `Open` from blocking past cancellation; any non-regular file that opens
+  without blocking is refused. And the guarantee that a failed run writes nothing covers what
+  planning can detect: an `ErrRootChanged` or disk I/O error during `Apply` can occur after an
+  earlier target's root was written, and the interrupted root recovers on the next run. Likewise,
+  build checks run on the written tree and leave files in place on failure
   ([verification](verification.md#the-output-builds)). Finally, an interrupted rename between two
   colliding paths (case or normalization) does not recover automatically over a concurrent user
   edit: while both paths remain tracked in the write journal, a file its user edited at the

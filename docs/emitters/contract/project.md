@@ -56,6 +56,8 @@ func Validate(config Config) error
 - **`planPolicy` is the plan's policy**, a configuration of its own that states its own version
   ([plan policy](../plan/policy.md)), which `plan.DecodePolicy` reads. It is required, so no
   project plans under defaults nobody chose.
+- **Version 1 is not released.** Until the first release that reads a project, a member is renamed
+  under version 1, with no migration.
 - **What `Decode` reports** is the upgrade report alone ([target options](options.md)): an info
   `engine/outdated-project-version` for each setting the project leaves unset whose default a later
   version of the project's configuration moved, and `emitters/plan/outdated-policy-version` for each

@@ -138,7 +138,7 @@ func ValidateArtifacts(artifacts []Artifact) error {
 	return checkHeaders(artifacts)
 }
 
-// ValidateGeneration returns nil for a target output whose target,
+// ValidateTargetOutput returns nil for a target output whose target,
 // configuration and artifacts are ones ConfiguredTarget.Generate returns: a key
 // TargetKey.Validate admits, a version of 1 or later beside a canonical form,
 // what ValidateArtifacts admits, and findings that follow the no-artifacts
@@ -146,17 +146,17 @@ func ValidateArtifacts(artifacts []Artifact) error {
 // target forgot to write would read as one with nothing left in it. Otherwise
 // it returns an error naming the rule broken. A caller holds a TargetOutput it
 // did not get from Generate here; its findings are held to that contract alone.
-func ValidateGeneration(generation TargetOutput) error {
-	if err := generation.Target.Validate(); err != nil {
+func ValidateTargetOutput(output TargetOutput) error {
+	if err := output.Target.Validate(); err != nil {
 		return fmt.Errorf("target key: %w", err)
 	}
-	if err := checkConfiguration(generation.Configuration); err != nil {
+	if err := checkConfiguration(output.Configuration); err != nil {
 		return err
 	}
-	if err := ValidateArtifacts(generation.Artifacts); err != nil {
+	if err := ValidateArtifacts(output.Artifacts); err != nil {
 		return err
 	}
-	return checkNoArtifacts(generation.Target, Output{Artifacts: generation.Artifacts, Diagnostics: generation.Diagnostics})
+	return checkNoArtifacts(output.Target, Output{Artifacts: output.Artifacts, Diagnostics: output.Diagnostics})
 }
 
 // checkNoArtifacts returns nil for output of the target keyed key that follows

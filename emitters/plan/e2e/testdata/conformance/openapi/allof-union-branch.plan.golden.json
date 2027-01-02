@@ -262,7 +262,7 @@
       "requiredProperties": [
         "property/openapi/components/schemas/Pet/properties/kind"
       ],
-      "nonModelBases": [
+      "unflattened": [
         "type/composed/components/schemas/Dog/allOf/1/oneOf"
       ]
     },

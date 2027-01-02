@@ -67,7 +67,7 @@ func TestBuild_FlattensAModelAcrossItsComposition(t *testing.T) {
 		UndeclaredRequired:  []string{"extra"},
 		Redacted:            []ir.PropertyID{"type/widget/token"},
 		Deprecated:          map[ir.PropertyID]*ir.Deprecation{"type/widget/id": useUID, "type/mixin/note": useSummary},
-		NonModelBases:       []ir.TypeID{"type/tags"},
+		Unflattened:         []ir.TypeID{"type/tags"},
 	}
 	assert.Empty(t, cmp.Diff(want, built.Types[widget.ID]), "(-want +got)")
 	assert.Same(t, useUID, built.Types[widget.ID].Deprecated["type/widget/id"],
@@ -106,11 +106,11 @@ func TestBuild_ClassifiesAUnionsWireShape(t *testing.T) {
 	marked := provenance
 	marked.Inferred = "strict-exclusive"
 	tests := []struct {
-		name        string
-		union       ir.Union
-		want        plan.UnionShape
-		wantDiscrim *plan.DiscriminatorFacts
-		wantStrict  bool
+		name              string
+		union             ir.Union
+		want              plan.UnionShape
+		wantDiscriminator *plan.DiscriminatorFacts
+		wantStrict        bool
 	}{
 		{"exactly one variant holds a value", ir.Union{Exclusive: true}, plan.UnionOneOf, nil, true},
 		{"one or more variants hold a value", ir.Union{}, plan.UnionAnyOf, nil, false},
@@ -136,10 +136,10 @@ func TestBuild_ClassifiesAUnionsWireShape(t *testing.T) {
 			doc := irtest.DocOf(&union)
 
 			lenient := build(t, doc, plan.Policy{}).Types[union.ID]
-			assert.Empty(t, cmp.Diff(plan.Type{Union: tc.want, Discriminator: tc.wantDiscrim}, lenient),
+			assert.Empty(t, cmp.Diff(plan.Type{Union: tc.want, Discriminator: tc.wantDiscriminator}, lenient),
 				"with StrictExclusive off no union is strict or marked inferred (-want +got)")
 
-			wantStrictPlan := plan.Type{Union: tc.want, Discriminator: tc.wantDiscrim, StrictOneOf: tc.wantStrict}
+			wantStrictPlan := plan.Type{Union: tc.want, Discriminator: tc.wantDiscriminator, StrictOneOf: tc.wantStrict}
 			if tc.wantStrict {
 				wantStrictPlan.Inferred = map[string]ir.Provenance{"StrictOneOf": marked}
 			}

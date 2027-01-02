@@ -139,8 +139,8 @@ type Artifact struct {
                                      // held inside it (../emit/rules.md)
     Content      []byte
     Kind         ArtifactKind        // source | test | doc | manifest | dependency-manifest | scaffold
-    Header       HeaderPlacement     // where its generated-by line is written (below): "first-line",
-                                     // "second-line" or "none" for a file that can hold no comment
+    Header       HeaderPlacement     // where its generated-by line is written (below): "first_line",
+                                     // "second_line" or "none" for a file that can hold no comment
     SkipIfExists bool                // scaffolding written once (config, .gitignore) — never overwritten
     Overwrite    bool                // regenerate but preserve ignore-regions (default is additive)
     Integration  *IntegrationOptions // path-prefix stripping / tree-shake root for live-repo merge, and
@@ -246,8 +246,8 @@ var ErrUnknownTarget = errors.New("target is not registered")
 
 A breach is a Go error wrapping `ErrContract` and naming the target by its key, bare
 (`emitters: configure go: …`): a bug in the target, never a finding about the user's document, as a
-compiler's breach is an error and no diagnostic. So it takes no code, no triage rule suppresses it, and
-it fails the run at any threshold. A caller's own mistake is an error that does not wrap it,
+compiler's breach is an error and no diagnostic. So it takes no code, no triage rule suppresses it,
+and it fails the run at any threshold. A caller's own mistake is an error that does not wrap it,
 since no target did anything wrong, as the compilers' registry returns a plain error for a nil
 compiler: a nil registry; a key no target is registered under, which the error quotes and which
 wraps `ErrUnknownTarget`; a configuration that is not one valid JSON object, which the project's

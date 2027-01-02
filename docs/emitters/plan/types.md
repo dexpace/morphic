@@ -16,7 +16,7 @@ type Type struct {
                                     // ir.FlatProperty.Deprecation: an overridden declaration's
                                     // where the taken one states none (../refine/deprecation.md)
     Sensitive  bool                 // the type, or one its Base chain reaches, is Sensitive
-    NonModelBases []ir.TypeID       // the composition entries naming no model, which
+    Unflattened []ir.TypeID       // the composition entries naming no model, which
                                     // FlattenedProperties cannot hold: each lowered beside the
                                     // properties, or degraded
     Composed   []ComposedVariant    // a model narrowing a union: each shape an instance takes, the
@@ -55,7 +55,7 @@ type ComposedVariant struct {
     UndeclaredRequired  []string
     Redacted            []ir.PropertyID
     Deprecated          map[ir.PropertyID]*ir.Deprecation
-    NonModelBases       []ir.TypeID
+    Unflattened       []ir.TypeID
     Shapes              []ProjectedShape // one for each of the model's, holding what
                                          // FlattenedProperties shows there
 }
@@ -110,20 +110,20 @@ the IR keeps `Base`, `Implements` and `Mixins` distinct beside it, so a class-ba
 ([inheritance](../refine/models.md#inheritance)). The plan does not decide which — that is
 per-language ([refine](../refine/pipeline.md)).
 
-`FlattenedProperties`, `RequiredProperties`, `UndeclaredRequired` and `NonModelBases` are one
+`FlattenedProperties`, `RequiredProperties`, `UndeclaredRequired` and `Unflattened` are one
 `ir.FlattenedProperties` walk, by the rules [models](../../ir/models.md#the-flattening) states: its
 order, which declaration of a redeclared member is taken, and when a member is required. A flattened
 property is required where any of its declarations says so, an overridden one included, or where
-this model or one it composes lists its wire name in `RequiredProperties`, as `allOf: [{$ref: User},
-{required: [id]}]` makes `User`'s `id` required on the composed model. A name `RequiredProperties`
-lists that no flattened property declares is `UndeclaredRequired`: a member only the catch-all
-governs, whose value the catch-all types — `AdditionalProperties.Value`, or the top type where the
-model has no catch-all or scopes values by `Patterns`, since which pattern governs a name is
-ECMA-262's to say and no target's matcher is held to it. A conjunct that is no model, as `Tags` is
-in `allOf: [{$ref: Pet}, {$ref: Tags}]` when `Tags` is a list, is in `NonModelBases` as the entry
-names it: the declaration over `FlattenedProperties` does not hold what it admits, so each refiner
-lowers it or degrades with a code of its own; the three targets lower a union there as
-[inheritance](../refine/models.md#inheritance) says.
+this model or one it composes lists its wire name in `ir.Model.RequiredProperties`, as
+`allOf: [{$ref: User}, {required: [id]}]` makes `User`'s `id` required on the composed model. A name
+`ir.Model.RequiredProperties` lists that no flattened property declares is `UndeclaredRequired`: a
+member only the catch-all governs, whose value the catch-all types — `AdditionalProperties.Value`,
+or the top type where the model has no catch-all or scopes values by `Patterns`, since which pattern
+governs a name is ECMA-262's to say and no target's matcher is held to it. A conjunct that is no
+model, as `Tags` is in `allOf: [{$ref: Pet}, {$ref: Tags}]` when `Tags` is a list, is in
+`Unflattened` as the entry names it: the declaration over `FlattenedProperties` does not hold what
+it admits, so each refiner lowers it or degrades with a code of its own; the three targets lower a
+union there as [inheritance](../refine/models.md#inheritance) says.
 
 ## A discriminator's routes
 
@@ -213,11 +213,11 @@ A model narrows a union its composition reaches at any distance that does not li
 `ir.NarrowedShapes` reads it: each of its instances is an instance of one of the union's variants
 with the rest of the composition beside it ([the shapes of a model narrowing a
 union](../../ir/models.md#the-shapes-of-a-model-narrowing-a-union)). The union is read through alias
-scalars, so where `NonModelBases` names an alias, as a 3.1 `$ref` beside a `description` hoists one
+scalars, so where `Unflattened` names an alias, as a 3.1 `$ref` beside a `description` hoists one
 ([composition entries](../../ir/models.md#composition-entries)), the model narrows the union the
 alias names, as the bare `$ref` does. `Composed` holds an entry for each shape
 `ir.NarrowedShapes` lists, in its order: its `SelectedVariants`, and the `FlattenedProperties`,
-`RequiredProperties`, `UndeclaredRequired`, `Redacted`, `Deprecated` and `NonModelBases` read off
+`RequiredProperties`, `UndeclaredRequired`, `Redacted`, `Deprecated` and `Unflattened` read off
 its flattening as `plan.Type`'s own are read off the model's, never off a walk of the plan's own. So
 the variant's members are laid out, overridden, required, redacted and deprecated as any conjunct's
 are, entries over a union the composition narrows in turn are one for each of its variants, and no

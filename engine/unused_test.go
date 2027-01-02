@@ -40,11 +40,11 @@ import (
 func TestRun_NamesARuleUnusedOnlyWhereAllThatReportsItsCodeRan(t *testing.T) {
 	t.Parallel()
 	compile := []string{"openapi/no-such-code", "ir/no-such-code", engine.CodeUnrecognizedFormat, engine.CodeNoCompilerForFormat}
-	genCodes := []string{project.CodeConfigOutdated, generation.CodeTargetSunset, filesync.CodeFileEdited, "engine/no-such-code",
+	generationCodes := []string{project.CodeConfigOutdated, generation.CodeTargetSunset, filesync.CodeFileEdited, "engine/no-such-code",
 		plan.CodePolicyOutdated, "emitters/ident/collision", "emitters/no-such-target/code", "emitters/a/nested/code",
 		"emitters/a", "emitters/hidden"}
 	targets := []string{"emitters/a/unmet", "emitters/b/unmet", "emitters/hidden/unmet", "emitters/elsewhere/unmet", "emitters/stops/unmet"}
-	rules := rulesOf(slices.Concat(compile, genCodes, targets)...)
+	rules := rulesOf(slices.Concat(compile, generationCodes, targets)...)
 	spec, compiled := writeSpec(t, testspec.Tiny), &ir.Document{IRVersion: ir.IRVersion}
 	for _, tc := range []struct {
 		name string
@@ -71,13 +71,13 @@ func TestRun_NamesARuleUnusedOnlyWhereAllThatReportsItsCodeRan(t *testing.T) {
 			configured: []emitters.TargetKey{"a"}, named: []emitters.TargetKey{"a"}},
 		{name: "every target the project configures", spec: spec,
 			configured: []emitters.TargetKey{"a", "b"}, named: []emitters.TargetKey{"a", "b"},
-			want: slices.Concat(compile, genCodes, []string{"emitters/a/unmet", "emitters/b/unmet", "emitters/elsewhere/unmet"})},
+			want: slices.Concat(compile, generationCodes, []string{"emitters/a/unmet", "emitters/b/unmet", "emitters/elsewhere/unmet"})},
 		{name: "every target, over a document", document: compiled,
 			configured: []emitters.TargetKey{"a", "hidden"}, named: []emitters.TargetKey{"hidden", "a"},
-			want: slices.Concat(compile, genCodes, []string{"emitters/a/unmet", "emitters/hidden/unmet", "emitters/elsewhere/unmet"})},
+			want: slices.Concat(compile, generationCodes, []string{"emitters/a/unmet", "emitters/hidden/unmet", "emitters/elsewhere/unmet"})},
 		{name: "a hidden target, the one the project configures", spec: spec,
 			configured: []emitters.TargetKey{"hidden"}, named: []emitters.TargetKey{"hidden"},
-			want: slices.Concat(compile, genCodes, []string{"emitters/hidden/unmet", "emitters/elsewhere/unmet"})},
+			want: slices.Concat(compile, generationCodes, []string{"emitters/hidden/unmet", "emitters/elsewhere/unmet"})},
 		{name: "some of the targets the project configures", spec: spec,
 			configured: []emitters.TargetKey{"a", "b", "hidden"}, named: []emitters.TargetKey{"a"},
 			want: slices.Concat(compile, []string{"emitters/a/unmet"})},

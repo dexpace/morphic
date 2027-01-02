@@ -194,8 +194,8 @@ func CollisionDiagnostic(collision Collision, at, existing ir.Provenance) ir.Dia
   version's tables may be no newer than the Unicode of the Go release `go.mod` requires, since the
   path fold reads that release's tables ([emit rules](../emit/rules.md)) and folds a capital a newer
   Unicode added apart from its letter: holding a newer version raises that floor
-  ([T-54](../testing/mandatory-tests.md)). A `Cap` is built from a byte count of 16 or more, the
-  room one character written by its name, an underscore and a hash take.
+  ([T-54](../testing/mandatory-tests.md)). A `ByteLimit` is built from a byte count of 16 or more,
+  the room one character written by its name, an underscore and a hash take.
 - **A target calls `Resolve` once per scope**, in its own order, which is how Go settles the names
   its files give their imports between two passes ([the refine layer](pipeline.md)) and how
   Multiplatform resolves the Objective-C namespace as a second scope: a member of the second scope
@@ -294,7 +294,7 @@ keys](../../ir/derived-facts.md#correlation-keys)).
 
 `Resolve` is rule 2 until the manifest holds entities: the name a generation shipped reaches it as
 a member's `Shipped`, a plain value the target fills from the prior manifest, which joins `Member`
-with them (M4), so `naming` never reads a manifest and rule 1 arrives with no change to a caller.
+with them (M4), so `ident` never reads a manifest and rule 1 arrives with no change to a caller.
 
 The lowest suffix is found without searching from `2` for each member. `Resolve` keeps, for each
 name as its scope compares it and the separator its suffix takes, the next suffix to try, and gives
@@ -395,8 +395,8 @@ and no emitter carries a second copy of the grammar. A name with no `Source` —
 unspelled rather than guess, and `Render` refuses a spelling that holds a character that is no word
 character or that is no spelling of its word (`ir.HasCanonicalWords` of the two, which passes over
 what separates words), so a `Name` a target builds itself writes nothing its words do not hold. A
-convention may read a spelling (`Spelled`) to recover the letter case of a word whose boundaries the
-canonical form already fixes: `iOSVersion` is `i_os_version` and `HTTPServer2FA` is
+convention may read a spelling (`PreserveSourceCase`) to recover the letter case of a word whose
+boundaries the canonical form already fixes: `iOSVersion` is `i_os_version` and `HTTPServer2FA` is
 `http_server_2_fa`, and the spellings `i`, `OS`, `Version` and `HTTP`, `Server`, `2`, `FA` let such
 a role render `IOSVersion` and `HTTPServer2FA`, where casing the words gives `IOsVersion` and
 `HttpServer2Fa` and an acronym table would have to capitalize `os` and `fa` in every name. It never

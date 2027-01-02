@@ -21,7 +21,7 @@ func pathRole(t *testing.T, leadingWord string, limit int) ident.PathRole {
 	t.Helper()
 	role := ident.PathRole{LeadingWord: leadingWord}
 	if limit != 0 {
-		role.MaxBytes = capAt(t, limit)
+		role.MaxBytes = byteLimitOf(t, limit)
 	}
 	return role
 }

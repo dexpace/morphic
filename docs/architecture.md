@@ -562,8 +562,8 @@ new one's key, where it would answer the new build. So on Linux the image is rea
 `/proc/self/exe`, which serves the file the process started from whatever has since replaced its
 path. Elsewhere, macOS among them, the executable's path is read, and a build installed as a run
 starts, before that read, is the one named (#1318). The threshold and the triage rules are not
-covered, as a hit rates its findings and judges the verdict afresh, and neither is the format, which
-follows from the bytes and which finding is what a hit skips.
+covered, as a hit triages its findings and evaluates the verdict afresh, and neither is the format,
+which follows from the bytes and which finding is what a hit skips.
 
 **What a key cannot cover.** Which other documents a compile reads is known only once it has run.
 So a compile reads through a recorder, the entry lists each request with the hash of what came
@@ -721,14 +721,14 @@ editor integration, an emitter driver, a test harness — reads, writes and repo
 does without importing it. It takes a spec file (`Run`), a spec held in memory beside documents on
 disk (`RunOverlay`, for an edited buffer or a harness), sources already in memory
 (`RunMemorySources`, which reads nothing else), or a document already compiled (`RunDocument`, which
-runs the passes over it and then judges and generates targets as `Run` does). `engine/docloader`
+runs the passes over it and then evaluates and generates targets as `Run` does). `engine/docloader`
 reads what a source's references name, `engine/irwrite` writes the document to a stream or replaces
-a file atomically, `engine/report` renders the findings and `--explain`, `engine/triage` rates the
-findings by a caller's rules (§4), `engine/cache` keeps what a run compiled (§2.6), `engine/project`
-decodes and validates the project configuration, `engine/generation` configures and runs targets
-over the compiled document and shared plan, and `engine/filesync` plans and applies each target's
-writes and prunes under its output root. The CLI parses flags, picks the streams, cancels the run on
-SIGINT, SIGTERM or SIGHUP, and turns the run into an exit code.
+a file atomically, `engine/report` renders the findings and `--explain`, `engine/triage` applies
+a caller's rules to the findings (§4), `engine/cache` keeps what a run compiled (§2.6),
+`engine/project` decodes and validates the project configuration, `engine/generation` configures and
+runs targets over the compiled document and shared plan, and `engine/filesync` plans and applies
+each target's writes and prunes under its output root. The CLI parses flags, picks the streams,
+cancels the run on SIGINT, SIGTERM or SIGHUP, and turns the run into an exit code.
 
 The OpenAPI compiler's `internal/` packages sit in five layers, ordered by what a package knows of
 the source, least first, and a package may import its own layer and those below it. **Inference**
@@ -790,13 +790,13 @@ edited, as a line does not. The decisions it rests on:
 - *No pattern.* A `*` in a code is refused, and a rule names one place or none, so a rule written
   for the findings someone has seen applies to none elsewhere: a new finding a pattern happened to
   match would be suppressed unread. Overriding a whole code's severity is the one breadth admitted,
-  as such a finding is still counted and shown at its effective severity. A place still holds every finding of a code
-  there, one reported later included, and it can hold a whole scope: a pass places a collision
-  between two of the document's types at the document's node, so a rule suppressing one
+  as such a finding is still counted and shown at its effective severity. A place still holds every
+  finding of a code there, one reported later included, and it can hold a whole scope: a pass places
+  a collision between two of the document's types at the document's node, so a rule suppressing one
   suppresses the next (#1825).
 - *A suppression names a place.* Suppressing a code everywhere would hide findings nobody has seen,
-  so a suppression is keyed by code and place, the code-by-entity key the [prior art](./prior-art.md)
-  takes for an approval.
+  so a suppression is keyed by code and place, the code-by-entity key the [prior
+  art](./prior-art.md) takes for an approval.
 - *A rule that matches nothing is reported.* `Result.UnusedRules` lists it on a run that ran all
   that reports its code, so never one of a code only generating reports on a run that generated
   nothing, nor one of a target's that did not run, or that an error stopped
@@ -806,13 +806,14 @@ edited, as a line does not. The decisions it rests on:
   expiry by date would make one run's verdict depend on the day it ran, and morphic has no release a
   rule could name.
 - *Rules are applied after the run, never stored.* `Result.Diagnostics` and the document keep the
-  findings as their stages reported them, `Result.Findings` holds them once the rules are applied, and the cache keys
-  no rule, so a cached run is evaluated by the rules of the run it answers. The document keeps only the
-  findings its own stages reported, the compiler's and the passes', which lead `Result.Diagnostics`.
-  A run that generates adds what it reports after them there alone: the project's upgrade report,
-  each target's lifecycle warning and upgrade report, the plan's findings, each generation's and
-  each changeset's ([library](library.md#generating)). A document saved and run again through
-  `RunDocument` would otherwise carry one run's target and write findings into the next as its own.
+  findings as their stages reported them, `Result.Findings` holds them once the rules are applied,
+  and the cache keys no rule, so a cached run is evaluated by the rules of the run it answers. The
+  document keeps only the findings its own stages reported, the compiler's and the passes', which
+  lead `Result.Diagnostics`. A run that generates adds what it reports after them there alone: the
+  project's upgrade report, each target's lifecycle warning and upgrade report, the plan's findings,
+  each generation's and each changeset's ([library](library.md#generating)). A document saved and
+  run again through `RunDocument` would otherwise carry one run's target and write findings into the
+  next as its own.
 - *A rule cannot hide a broken stage.* A finding reported at a severity the IR does not declare
   fails the run with a Go error whatever a rule makes of it.
 - *No profile ships.* A profile of the codes whose findings change no lowering cannot be written
@@ -820,11 +821,11 @@ edited, as a line does not. The decisions it rests on:
   `validation-allowed-values` does for a path parameter's `required: false`, lowered as required
   anyway, and an unknown `style`, which reaches the IR (#1802).
 
-A finding in a document a `$ref` reads has no place a rule names yet, so a rule overrides its severity by
-its code alone and none suppresses it (#1804).
+A finding in a document a `$ref` reads has no place a rule names yet, so a rule overrides its
+severity by its code alone and none suppresses it (#1804).
 
-The CLI's text writes each finding at its effective severity, but only the first few of each code and
-severity, and counts the rest, as a run of the golden spec draws about two thousand findings;
+The CLI's text writes each finding at its effective severity, but only the first few of each code
+and severity, and counts the rest, as a run of the golden spec draws about two thousand findings;
 its JSON report writes every finding with the rule it met, under a schema version a test holds to
 the encoded shape.
 

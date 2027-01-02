@@ -13,7 +13,7 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-func TestCollision_NamesBothEntitiesAndWhatEachWasGiven(t *testing.T) {
+func TestCollisionDiagnostic_NamesBothEntitiesAndWhatEachWasGiven(t *testing.T) {
 	t.Parallel()
 	_, collisions, err := ident.Resolve(scopeOf(t, ident.Folded, "Straße"), tablesOf(t),
 		[]ident.Member{member("type/a", "Straße", "straße"), member("type/b", "Strasse_", "strasse_x")})

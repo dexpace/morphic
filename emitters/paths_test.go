@@ -220,7 +220,7 @@ func directorySegmentCases() []pathRuleCase {
 // TestGenerate_RefusesABreachOfAPathRule holds a generation to each rule over
 // its paths docs/emitters/emit/rules.md states: a breach naming the artifact,
 // its path and the rule, and for a rule over a segment the segment, with a
-// zero Generation. A pair that collides only under the fold is refused
+// zero TargetOutput. A pair that collides only under the fold is refused
 // whichever the byte order places first, as a file or as a directory. A path
 // breaking two rules draws the words of one.
 func TestGenerate_RefusesABreachOfAPathRule(t *testing.T) {

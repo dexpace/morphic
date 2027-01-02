@@ -10,11 +10,11 @@ of the contract and no finding. The checked call, `ConfiguredTarget.Generate`, r
 that breaks one, with a Go error wrapping `emitters.ErrContract` that names the target, the artifact
 and its path, the segment where the rule is over one, and the rule ([the
 contract](../contract/emitter.md#the-checked-calls)). It draws no diagnostic: a diagnostic is a
-finding about the user's document, which a threshold or a triage rule may accept, and no document
+finding about the user's document, which a threshold or a triage rule may let pass, and no document
 causes two artifacts on one path. Codes `engine/duplicate-artifact-path`,
 `engine/artifact-path-unportable` and `engine/artifact-outside-root` were here before, and under
-them a run at the `none` threshold, or one whose triage rule rated a code down, would have written
-the tree the rule exists to prevent.
+them a run at the `none` threshold, or one whose triage rule lowered a code's severity, would have
+written the tree the rule exists to prevent.
 
 - **No mutable model.** A template receives a value built for it: scalars, and lists and structs of
   scalars, with no pointer, map, function or method anywhere in it. `text/template` calls a method

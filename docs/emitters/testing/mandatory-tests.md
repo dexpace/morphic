@@ -90,8 +90,8 @@ throughout these documents.
     by reflection and fails on one [annotations](../../ir/annotations.md#decorators) has not
     classified.
 17. **T-17 · Type table** — each target's built-in table has, at every options version, a row for
-    every `PrimitiveKind` `ir` declares, read through `internal/decls`, so `typemap.Missing` lists
-    none; a user row replaces the built-in row under its key whole, one stating a type alone
+    every `PrimitiveKind` `ir` declares, read through `internal/decls`, so `typemap.MissingDefaults`
+    lists none; a user row replaces the built-in row under its key whole, one stating a type alone
     keeping neither the built-in row's codec nor its imports; a configuration behind the current
     options version reports each built-in row a later version changed, added or removed and its
     own table does not replace, and none it does; an encoding with no row is typed as its value

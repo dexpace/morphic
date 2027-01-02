@@ -409,7 +409,7 @@ These all exist already — extend them rather than building a parallel mechanis
   `go/types` can race when one load checks several at once (golang/go#81122), so a type another
   package declares is compared through `Package.Imported`, the copy the package itself sees.
 - **Target tests**: `emitters/emittertest` holds what every target's tests share: `Fake`, a target
-  whose configuration and generation a test hands it, `Bind`, which configures one through the
+  whose configuration and generation a test hands it, `Configure`, which configures one through the
   registry's checked call, and `CompareTree`, which holds a generation's artifacts to a golden tree
   of files, `-update` rewriting it.
 - **Interrupted writes**: `TestInterrupted_EveryCutPointRecovers` in `engine/filesync` runs the
