@@ -1,24 +1,33 @@
 # Per-target milestone plan
 
 Extends architecture.md §6 milestone 3 (the first emitters) and beyond. The code every target builds
-on comes ahead of the first of them ([the foundation](#the-foundation)).
+on comes ahead of the first of them ([the foundation](#the-foundation)). Three targets, Go,
+TypeScript and Kotlin/JVM, are then built in parallel ([parallel targets](#parallel-targets)), and
+each of M3a to M3c is met by all three.
 
-1. **M3a — plan layer + the three first targets' skeletons.** `emitters/plan` with its
-   language-independent golden corpus; `emitters/golang` and both Kotlin targets (`emitters/kotlin`)
-   emitting models, enums, and one service client end-to-end. Proves the plan/refine/emit boundary
-   and that the IR retains what a refiner needs (architecture.md §6 M3). Three targets at once make
-   the plan's neutrality a test from the first model: a plan field only one of them can use fails
-   the [plan-or-refine test](plan/plan-or-refine.md) at M3a, not when a later language lands. The
-   [build check](verification.md#the-output-builds) lands here too, so every golden builds from the
-   first one.
-2. **M3b — the hard axes.** Unions (all four wire shapes), discriminators, visibility projections,
-   the four optionality states, containers, external types, values, on each first target. Each is a
-   refine step tied to a specific un-lowered IR fact — the acceptance test cashed.
-3. **M3c — operations & runtime.** Pagination, streaming, LRO, error taxonomy, auth; the runtime
-   policy tree, its layers and the reader of embedded policy, and the boilerplate templates; the
-   wire-conformance harness; the behavior server, its workflows and its coverage gate (T-14).
-4. **M3d — docs + mock emitters.** Prove reuse of `Doc + Plan` over a second and third target AST,
-   and that docs/mock agree with the SDK by construction.
+1. **M3a — the shared layer and each target's first slice.** `emitters/plan` with its
+   language-independent golden corpus; `emitters/golang`, `emitters/typescript` and
+   `emitters/kotlin` each emitting models, enums, scalars, primitives, `any`, lists and maps, and a
+   client for one operation group end-to-end, from the golden spec and not from fixtures alone. That
+   client needs the four optionality states and the visibility projections, which the group's bodies
+   use, the credentials its operations declare, one failure value holding a response's status and
+   body, and the runtime templates that send a request and read its response. Proves the
+   plan/refine/emit boundary and that the IR retains what a refiner needs (architecture.md §6 M3).
+   Three targets at once make the plan's neutrality a test from the first model: a plan field only
+   one of them can use fails the [plan-or-refine test](plan/plan-or-refine.md) at M3a, not when a
+   later language lands. The [build check](verification.md#the-output-builds) lands here too, so
+   every golden builds from the first one, and so do the first workflows of the [behavior
+   server](testing/behavior-server.md), since code that builds can still send the wrong request.
+2. **M3b — the hard axes.** Unions (all four wire shapes), discriminators, literals, constraints,
+   tuples, external types, values. Each is a refine step tied to a specific un-lowered IR fact — the
+   acceptance test cashed.
+3. **M3c — operations & runtime.** The client over every operation group, and the contents that are
+   not JSON; pagination, streaming, LRO, the error taxonomy, every other kind of credential; the
+   runtime policy's layers and the reader of embedded policy, and the rest of the boilerplate
+   templates; the wire-conformance harness; the rest of the behavior server's workflows and its
+   coverage gate (T-14).
+4. **M3d — docs + mock emitters.** Prove reuse of `Doc + Plan` over two more target ASTs, and
+   that docs/mock agree with the SDK by construction.
 5. **M4 — write/integrate + surface verification.** The manifest's entities and the names a
    generation shipped, ignore regions, additive merge (`dst` for Go), regions that follow their
    entity, README blocks, staleness; the file-level manifest and pruning by digest are the
@@ -27,16 +36,121 @@ on comes ahead of the first of them ([the foundation](#the-foundation)).
    checks](verification.md#the-manifest-says-what-the-output-holds). It needs the [correlation
    key](../ir/derived-facts.md#correlation-keys), which shipped names, regions, files written once
    and unmatched keys all match on.
-6. **M5 — a further language family (TS or Python).** Proves the plan holds beyond the first
-   targets' statically typed languages: a new target is a new target AST + printer + refine pipeline
+6. **M5 — a further language family (such as Python).** Proves the plan holds beyond the languages
+   that read it while it was built: a new target is a new target AST + printer + refine pipeline
    reusing the shared plan and step contract, forcing **no** IR or plan change. The shared plan
    first pays back at M3, where three targets read it.
+
+Kotlin Multiplatform comes before M5, on Kotlin/JVM's package ([Kotlin
+Multiplatform](#kotlin-multiplatform)).
 
 Beyond the milestones, a command-line client is a documented extension point rather than a
 scheduled target: a registry entry over `Doc + Plan`, as docs and mocks are, whose inputs and flag
 rules [docs and mocks](docs-and-mock.md#a-command-line-target) sets out. No milestone depends on it.
 A renderer outside Morphic, printing a target's AST on another platform, is an extension point of
 the same kind ([a renderer outside Morphic](README.md#a-renderer-outside-morphic)).
+
+## Parallel targets
+
+Go, TypeScript and Kotlin/JVM are built at the same time over one shared layer. They are the three
+because each asks something of the plan that the other two do not:
+
+- **Go** has nominal types and no union, holds structs by value, and tells absent from null by the
+  type it gives a field.
+- **TypeScript** has structural types, unions and literal types of its own, and types that are
+  erased, so a value is the JSON it arrived as unless code changes it.
+- **Kotlin/JVM** has nominal types with null in the type system and sealed hierarchies, and callers
+  compiled against the last generation, whose binaries a changed signature breaks.
+
+A plan field that suits one of them alone therefore shows in code, the first time the other two
+read it.
+
+### Shared layer
+
+The three share what this table lists, and the packages [the foundation](#the-foundation) lists with
+what each lands with. Each row has one home, and lands before the first target's work that reads it,
+or with that work where nothing else calls it, as the step runner does.
+
+| Shared | Home | Read first by |
+|---|---|---|
+| what a construct lowers to on every target, and which choice a target makes for itself | the shared documents | each target's documents |
+| the primary response and how it is read, the request content, the errors, and each shape of a type | `emitters/plan` ([OpPlan](plan/operations.md), [TypePlan](plan/types.md)) | each target's types and client |
+| what an anonymous type is named by, and which of two names yields | `emitters/naming` ([naming](refine/naming.md)) | each target's types |
+| the step runner, and the lowering helpers targets share | `emitters/refine` ([the refine layer](refine/pipeline.md)) | the first target with a pipeline |
+| the operation group each first client covers | [the first client's group](#the-first-clients-group), one for all three | each client |
+| the requests a client must send and the responses it must read | the behavior server and its workflows ([behavior server](testing/behavior-server.md)) | each client |
+
+Each target owns its package under `emitters/`, its documents under `targets/`, its runtime, its
+toolchain in the gate and its goldens. Work on one target edits another's only where a shared change
+asks it to ([below](#dependencies-between-targets)): a helper both now call, a changed rule, a new
+fixture's golden, or a new workflow to run or skip.
+
+### The first client's group
+
+Every first client covers the golden spec's group `Accounts`: nine operations over four HTTP
+methods, all of them JSON. It has path, query and header parameters, a body with a required member
+only a response carries, nullable members, enums and an envelope, which a first client has to
+settle, and reaches no union and no stream, which M3a leaves out. Every operation takes an email and
+a key, each in a header, and all but one a bearer token instead. One operation is paged, and M3c
+walks its pages (spec @5b7e5e40, morphic @dafb5a08).
+
+### Dependencies between targets
+
+- **Within a milestone no target waits for another**, only for the shared work it reads. What one
+  needs of a shared package is added there, in a change that states the other two targets' answer to
+  it ([plan fields with one reader](plan/plan-or-refine.md#plan-fields-with-one-reader)) and leaves
+  their goldens as they were.
+- **No target is more than one milestone ahead.** M3a, M3b and M3c each close when all three meet
+  them. A target that has met one may start the next at once, and starts the one after only when the
+  first has closed, so at most two milestones are built on a shared decision before every target has
+  read it.
+- **A helper the refine layer names lands in `emitters/refine`** with its first caller ([the refine
+  layer](refine/pipeline.md)). Any other starts in the package of the target that needs it, and the
+  change that gives it a second caller moves it to `emitters/refine`.
+- **One change holds a changed rule.** A change to what a shared document, plan field or workflow
+  already says carries the code of every target built on it. The gate's goldens and workflows hold
+  that for a plan field and a workflow; for a document a review does.
+
+### Acceptance criteria
+
+A milestone is met by a target, and closed by all three, on the same evidence:
+
+1. **It builds.** The golden spec's whole SDK, and every fixture's, compiles with the language's own
+   compiler under its strict settings.
+2. **It sends and reads the same.** The behavior server and its workflows are one set for all three
+   targets. Each target's SDK, generated from the server's own document, sends the requests a
+   workflow expects and reads the responses it gives, and a workflow a target skips it skips with a
+   reason.
+3. **It is stable.** A second generation writes no file, and one operation added to the document
+   renames no declaration, where no name it brings collides with one there. Keeping a name through a
+   collision needs the names a generation shipped, which are M4's
+   ([naming](refine/naming.md#collisions-and-the-names-a-generation-shipped)). This is asked with
+   both placement rules off, as they are by default, since a split moves a type a second group comes
+   to reach ([output units](refine/output-units.md)).
+
+The golden spec's SDK is too much to build in three languages on every pull request: a stand-in for
+Go's, with plain types and no codec, took 40 s and 7.4 GB of memory (GitHub #2647). So the gate
+builds every fixture and the first client's group for each target, and the nightly run builds the
+whole golden spec for all three. The golden spec is not committed here, so the first of these builds
+settles where a run reads it from.
+
+### Kotlin Multiplatform
+
+Kotlin Multiplatform follows once Kotlin/JVM has met M3c, on the same package: one AST, one printer
+and one pipeline, with a second platform ([Kotlin](targets/kotlin/overview.md)). It is not a fourth
+parallel target. What it adds, a common library with no `java.time`, names exported to Objective-C
+and Swift, and frameworks only macOS builds, would otherwise bind Kotlin/JVM's design before a JVM
+caller has used it. So a rule Multiplatform alone needs binds Kotlin/JVM only where Kotlin/JVM's
+documents state a reason of their own.
+
+### Rejected orders
+
+- **Go and both Kotlin targets at once.** The two Kotlin targets share one pipeline, so this gives
+  the plan two independent readers of nominal types and not three, and puts Apple's toolchain in the
+  way of the first milestone.
+- **One target at a time.** One SDK would be usable sooner, as one AST, printer and toolchain are
+  paid for at once. The plan would be shaped by its only reader, and changed under it when the
+  second arrived.
 
 ## What M3 lowers
 
@@ -51,7 +165,7 @@ enumerations, a `TypeKind` among them. `go test ./cmd/morphic-census` holds the 
 - **A listed fact degrades with a code.** Its dispatch reports a coded
   `emitters/<target>/unsupported-…` diagnostic and takes the nearest lowering it can (T-7), never a
   fallback that reports nothing, so T-1's dispatch over every kind stays complete. Where an item of
-  M3b or M3c above names listed facts, such as external types, pagination or LRO, the item is that
+  M3b or M3c above names listed facts, such as external types or LRO, the item is that
   degrade until a compiler produces them.
 - **A fact enters when a compiler first produces it.** The change that makes a compiler produce one
   adds the conformance case that witnesses it, which takes its line out of the file in that change,
@@ -99,10 +213,11 @@ test:
 
 | Work | Lands with |
 |---|---|
-| `emitters/runtimepolicy`, `emitters/hints`, `emitters/vendorextensions`, and a run's policy and hint layers | the first runtime templates |
+| `emitters/runtimepolicy`, as the defaults M3a's runtime reads | the first client |
+| Its layers, `emitters/hints`, `emitters/vendorextensions`, and a run's policy and hint layers | M3c, their first reader |
 | `emitters/symbolkey` | the first derived symbol, a shape's declaration, or the manifest's entities |
 | `emitters/refine`'s step runner | the first target's refine pipeline, its first caller that is not generic |
-| `emitters/refine`'s helpers and template guards | their first caller in a target |
+| `emitters/refine`'s template guards, and the helpers [the refine layer](refine/pipeline.md) names | their first caller in a target |
 | `emitters/layout` | the first target with more than one output unit |
 | `emitters/docrefs` | the first documentation comment naming another entity |
 | A scope's rule over a name's shape | the target that reserves by one, Kotlin's |

@@ -1,13 +1,13 @@
 # Plan fact or refine fact
 
 The plan classifies and refine decides ([the plan](overview.md)), and three first targets
-([milestones](../milestones.md)) test that line from the first model. A candidate field belongs in
-the plan only when all three of these hold:
+([milestones](../milestones.md#parallel-targets)) test that line from the first model. A candidate
+field belongs in the plan only when all three of these hold:
 
-1. **Neutral.** Its value is the same for every target. Ask it concretely: would Go, Kotlin/JVM or
-   Kotlin Multiplatform ever want a different value, or would a class-based or dynamic target? If
-   any would, it is a refine decision, made by each target with its default injectable through the
-   target's options ([target options](../contract/options.md)).
+1. **Neutral.** Its value is the same for every target. Ask it concretely: would Go, TypeScript,
+   Kotlin/JVM or Kotlin Multiplatform ever want a different value, or would a class-based or dynamic
+   target? If any would, it is a refine decision, made by each target with its default injectable
+   through the target's options ([target options](../contract/options.md)).
 2. **Closed over the document and plan policy.** It is a function of the IR and `plan.Policy`
    alone, and reads none of a target's naming data and no runtime policy, hint or target option.
    Needing one of those is the clearest sign the fact is per-target.
@@ -75,3 +75,17 @@ error, so it cannot read a target's naming data, a runtime policy or a target ([
 layout](../packages.md)); the plan is golden-tested once, with no target in the loop; and a plan
 field's doc comment names what it derives and which artifacts expose it, which a reviewer checks
 against the third test.
+
+## Plan fields with one reader
+
+The three first targets are built in parallel, and one of them reads a given field before the other
+two. Its code answers the first test for one target, and the others' answers are on paper until
+theirs reads it. So the change that adds a field to the plan, or changes what one holds:
+
+- **answers the first test for every first target.** Where a target reads the field, its documents
+  say what for, or the change does where the target has none yet. Where a target would want another
+  value, the field has failed the test, as that target's code would have shown.
+- **keeps out what one target alone can use.** That is the target's own refine decision, in its own
+  packages, until another target's documents name a use for it and all three tests hold.
+
+No test holds either: a review does, until every first target reads the field in code.
