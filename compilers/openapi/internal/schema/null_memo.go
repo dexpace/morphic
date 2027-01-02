@@ -266,9 +266,10 @@ func membersNull(members []unionMember) nullabilityState {
 	}
 }
 
-// holdsValueSetUnion reports whether a conjunct of schemaStatement but a
-// reference writes a union of value sets, the one kind a rest filters as a set.
-func holdsValueSetUnion(loweringContext schemactx.Context, schemaStatement *schemaast.NormalizedSchema) bool {
+// conjunctWritesUnion reports whether a conjunct of schemaStatement's
+// conjunction but a reference writes a union match holds for, by its keyword
+// and the branches it lists.
+func conjunctWritesUnion(schemaStatement *schemaast.NormalizedSchema, match func(unionKeyword, []schemaast.Subschema) bool) bool {
 	if schemaStatement.Form != schemaast.FormObject {
 		return false
 	}
@@ -276,27 +277,30 @@ func holdsValueSetUnion(loweringContext schemactx.Context, schemaStatement *sche
 		if conj.Ref != nil || !stated(conj.Schema) {
 			continue
 		}
-		choice := conj.ChoiceKeywords()
-		if len(choice.OneOf) > 0 && pureValueSets(loweringContext, choice.OneOf) || len(choice.AnyOf) > 0 && pureValueSets(loweringContext, choice.AnyOf) {
-			return true
+		for _, union := range unionKeywords {
+			if branches := union.branchesOf(conj.Schema); len(branches) > 0 && match(union, branches) {
+				return true
+			}
 		}
 	}
 	return false
+}
+
+// holdsValueSetUnion reports whether a conjunct of schemaStatement but a
+// reference writes a union of value sets, the one kind a rest filters as a set.
+func holdsValueSetUnion(loweringContext schemactx.Context, schemaStatement *schemaast.NormalizedSchema) bool {
+	return conjunctWritesUnion(schemaStatement, func(_ unionKeyword, branches []schemaast.Subschema) bool {
+		return pureValueSets(loweringContext, branches)
+	})
 }
 
 // holdsOneOf reports whether a conjunct of schemaStatement's conjunction but a
 // reference writes a oneOf of more than one branch, the one kind of union that
 // refuses a null two of its branches leave in.
 func holdsOneOf(schemaStatement *schemaast.NormalizedSchema) bool {
-	if schemaStatement.Form != schemaast.FormObject {
-		return false
-	}
-	for conj := range eachNullConjunct(schemaStatement) {
-		if conj.Ref == nil && stated(conj.Schema) && len(conj.ChoiceKeywords().OneOf) > 1 {
-			return true
-		}
-	}
-	return false
+	return conjunctWritesUnion(schemaStatement, func(union unionKeyword, branches []schemaast.Subschema) bool {
+		return union.Exclusive() && len(branches) > 1
+	})
 }
 
 // holdsNullBranch reports whether a conjunct of schemaStatement's conjunction
@@ -304,22 +308,12 @@ func holdsOneOf(schemaStatement *schemaast.NormalizedSchema) bool {
 // leaves no value but null (leavesOnlyNull), the one kind of branch the policy
 // lifts.
 func holdsNullBranch(loweringContext schemactx.Context, schemaStatement *schemaast.NormalizedSchema) bool {
-	if schemaStatement.Form != schemaast.FormObject {
-		return false
-	}
-	for conj := range eachNullConjunct(schemaStatement) {
-		if conj.Ref != nil || !stated(conj.Schema) {
-			continue
-		}
-		choice := conj.ChoiceKeywords()
-		if slices.ContainsFunc(slices.Concat(choice.OneOf, choice.AnyOf), func(branch schemaast.Subschema) bool {
+	return conjunctWritesUnion(schemaStatement, func(_ unionKeyword, branches []schemaast.Subschema) bool {
+		return slices.ContainsFunc(branches, func(branch schemaast.Subschema) bool {
 			branchStatement := loweringContext.Statements().Subschema(branch)
 			return inlineBranch(branchStatement) && leavesOnlyNull(loweringContext, branchStatement.Schema)
-		}) {
-			return true
-		}
-	}
-	return false
+		})
+	})
 }
 
 // settled is the answer of schemaStatement, which the walk settled before

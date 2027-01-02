@@ -30,7 +30,7 @@ func TestUnreachableBranch_ReadsANullWhereTheIRHoldsIt(t *testing.T) {
 		"DownAChainToNoNull": true, "KeptOutDownAChain": true, "DownAChainToNull": false,
 	} {
 		schemaStatement := heldAt(serviceContext.Context, jsontext.Pointer("/components/schemas/"+name))
-		assert.Equal(t, []bool{dead, false}, deadBranches(serviceContext.Context, schemaStatement.Schema, schemaStatement.Schema), name)
+		assert.Equal(t, []bool{dead, false}, readLoweredUnion(serviceContext.Context, schemaStatement.Schema).dead, name)
 	}
 }
 

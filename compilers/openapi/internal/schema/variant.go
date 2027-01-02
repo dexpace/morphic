@@ -42,15 +42,15 @@ func lowerDistributedUnion(loweringContext schemactx.Context, types *compilerkit
 	var diags []ir.Diagnostic
 	var variantCloses bool
 	var pendingKeeps unmodeled.Collector
-	unionSite.dead = deadBranches(loweringContext, schema, unionSite.holder)
-	unionSite.deadRoutes = deadRoutesOf(loweringContext, unionSite.schema, unionSite.holder, unionSite.pointer, unionSite.discriminator, unionSite.dead)
+	unionSite.dead = readLoweredUnion(loweringContext, schema).dead
+	unionSite.deadRoutes = deadRoutesOf(loweringContext, unionSite)
 	built := internNode(loweringContext, types, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		comp := readAllOf(loweringContext, schema, pointer)
 		rest := composedRest{schema: schema, comp: comp, homes: comp.homes,
 			flattenedEntries: positionFlattenedEntries(loweringContext, schema, pointer, ir.TypeRef{}), inferred: restKindInferred(loweringContext, schema), union: unionSite,
 			byKind: unionIsComposed(readLoweredUnion(loweringContext, schema).besideRest, composedSplitByKind)}
 		diags = append(diags, diagDisjointConjuncts(loweringContext, schema, rest.comp.disjoint, rest.comp.pointer, distributedShape)...)
-		diags = append(diags, keepDeadBranches(loweringContext, &common.Unmodeled, schema, unionSite.holder, unionSite.pointer, unionSite.holderIsAllOfEntry, unionSite.deadBranchesAdmitOnlyNull, unionSite.dead, unionSite.deadRoutes, pointer).Diagnostics()...)
+		diags = append(diags, keepDeadBranches(loweringContext, &common.Unmodeled, unionSite, false, pointer).Diagnostics()...)
 		diags = append(diags, keepEntryUnreadKeywords(loweringContext, &pendingKeeps, schema, comp)...)
 		diags = append(diags, diagDistributedCatchAll(loweringContext, &common.Unmodeled, schema, comp.pointer, comp.catchAll, comp.entries, unionSite.branches(loweringContext), unionSite.dead)...)
 		rest.comp.kept = unkept(comp.entries)
@@ -64,7 +64,7 @@ func lowerDistributedUnion(loweringContext schemactx.Context, types *compilerkit
 		diags = append(diags, unionDiags...)
 		// Each variant composes the rest, reading its members and its bounds,
 		// a variant split by kind those of its kinds, the type split with them.
-		read := typeReadAs(schema, schemaast.KindObject) | boundsRead(schema, rest.comp.homes.value|splitKinds(loweringContext, rest), nil)
+		read := typeReadAs(schema, schemaast.KindObject) | boundsRead(schema, rest.comp.homes.value|splitTakes(loweringContext, schema), nil)
 		if !composesNoObject(loweringContext, schema) {
 			read |= objectKeys
 		}
@@ -385,25 +385,6 @@ func splitsOff(loweringContext schemactx.Context, branch *schemaast.NormalizedSc
 func listsTypes(branch *schemaast.NormalizedSchema) bool {
 	return branch.Ref == nil && stated(branch.Schema) && len(effectiveTypes(branch.Schema)) > 1 && !writesConjuncts(branch.Schema) &&
 		dispatchOf(branch.Schema).lowered == ""
-}
-
-// splitKinds is the kinds of the branches of the union rest is split by kind
-// across that split off (splitsOff), whose bounds those variants read; none
-// for a rest not split.
-func splitKinds(loweringContext schemactx.Context, rest composedRest) kindSet {
-	if !rest.byKind {
-		return 0
-	}
-	var out kindSet
-	branches := rest.union.branches(loweringContext)
-	for _, branch := range branches {
-		schemaStatement := loweringContext.Statements().Subschema(branch)
-		if splitsOff(loweringContext, schemaStatement) {
-			kinds, _ := lowersTo(loweringContext, schemaStatement)
-			out |= kinds &^ kindNull
-		}
-	}
-	return out
 }
 
 // splitVariant is the variant over branchStatement, a branch written at

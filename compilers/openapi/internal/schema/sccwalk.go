@@ -44,7 +44,7 @@ type schemaRunStores struct {
 	reachedRoots       map[*schemaast.NormalizedSchema]boundRoot
 	deprecatedBase     map[*schemaast.NormalizedSchema]bool
 	nullIdiom          map[*schemaast.Schema]bool
-	idiomTargetForbids map[idiomTargetForbidsNullKey]bool
+	idiomTargetForbids map[*schemaast.NormalizedSchema]bool
 	patternCache       *ir.PatternCache
 	enumBoundsReader   *ir.ValueChecker
 	leadsGraph         *funcReachGraph
@@ -64,7 +64,7 @@ func schemaRunStoresOf(loweringContext schemactx.Context) *schemaRunStores {
 			reachedRoots:       map[*schemaast.NormalizedSchema]boundRoot{},
 			deprecatedBase:     map[*schemaast.NormalizedSchema]bool{},
 			nullIdiom:          map[*schemaast.Schema]bool{},
-			idiomTargetForbids: map[idiomTargetForbidsNullKey]bool{},
+			idiomTargetForbids: map[*schemaast.NormalizedSchema]bool{},
 		}
 	})
 }

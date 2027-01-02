@@ -116,12 +116,8 @@ func buildPlacedUnion(loweringContext schemactx.Context, types *compilerkit.Type
 func keepBesidePlacedUnion(loweringContext schemactx.Context, schema *schemaast.Schema, unionSite loweredUnionSite, keptMap *ir.Unmodeled, keeps builtKeeps, homes boundHomes,
 ) (*ir.Constraints, keySet, []ir.Diagnostic) {
 	position, positionPointer, pointer := keeps.position, keeps.positionPointer, keeps.pointer
-	posSchema := schema
-	if position != nil {
-		posSchema = position
-	}
 	diags := keeps.keep(loweringContext, keptMap, func(target *ir.Unmodeled) unmodeled.KeptReports {
-		return keepPlacedUnionDeadBranches(loweringContext, target, posSchema, unionSite, placedPointer(positionPointer, unionSite.pointer), position != nil)
+		return keepPlacedUnionDeadBranches(loweringContext, target, unionSite, placedPointer(positionPointer, unionSite.pointer))
 	})
 	if position == nil {
 		diags = append(diags, keeps.keep(loweringContext, keptMap, func(target *ir.Unmodeled) unmodeled.KeptReports {
@@ -144,10 +140,7 @@ func keepBesidePlacedUnion(loweringContext schemactx.Context, schema *schemaast.
 func placedUnionBounds(loweringContext schemactx.Context, keptMap *ir.Unmodeled, schema *schemaast.Schema, pointer jsontext.Pointer,
 	position *schemaast.Schema, positionPointer jsontext.Pointer, homes boundHomes,
 ) (*ir.Constraints, keySet, unmodeled.KeptReports) {
-	posSchema := schema
-	if position != nil {
-		posSchema = position
-	}
+	posSchema := cmp.Or(position, schema)
 	if rest, conjoined := conjoinedOneRefRest(loweringContext, posSchema); conjoined {
 		return oneRefRestBounds(loweringContext, keptMap, schema, posSchema, placedPointer(positionPointer, pointer), rest)
 	}
@@ -284,25 +277,24 @@ func registerConjoined(loweringContext schemactx.Context, types *compilerkit.Typ
 // keepPlacedUnionDeadBranches keeps on keptMap, the Union's, what the dead
 // branches of unionSite leave: beside a rest holding an object each under its
 // own key, else the whole union.
-func keepPlacedUnionDeadBranches(loweringContext schemactx.Context, keptMap *ir.Unmodeled, position *schemaast.Schema, unionSite loweredUnionSite, positionPointer jsontext.Pointer, isAllOfEntry bool) unmodeled.KeptReports {
+func keepPlacedUnionDeadBranches(loweringContext schemactx.Context, keptMap *ir.Unmodeled, unionSite loweredUnionSite, positionPointer jsontext.Pointer) unmodeled.KeptReports {
 	if unionSite.dead == nil {
 		return nil
 	}
-	if readLoweredUnion(loweringContext, position).restKinds&kindObject != 0 {
+	if readLoweredUnion(loweringContext, unionSite.schema).restKinds&kindObject != 0 {
 		// The report names an entry's union by the entry it is written on.
-		admitsOnlyNull := deadAdmitNullAlone(loweringContext, unionSite.schema, unionSite.holder, unionSite.pointer, unionSite.dead)
-		return keepDeadBranches(loweringContext, keptMap, position, unionSite.holder, unionSite.pointer, isAllOfEntry, admitsOnlyNull, unionSite.dead, unionSite.deadRoutes, positionPointer)
+		return keepDeadBranches(loweringContext, keptMap, unionSite, deadAdmitNullAlone(loweringContext, unionSite), positionPointer)
 	}
 	key := string(unionSite.loweredKeyword(loweringContext))
 	_, diags := keepSchemaKeyword(loweringContext, keptMap, unionSite.holder, key, ir.ReasonDegradedLowering, unionSite.pointer)
 	return append(unmodeled.ReportsOf(unmodeled.EntryKey("", key), diags...),
-		unmodeled.ReportsOf("", diagDeadAtUnion(loweringContext, position, positionPointer, false)...)...)
+		unmodeled.ReportsOf("", diagDeadAtUnion(loweringContext, unionSite.schema, positionPointer, false)...)...)
 }
 
-// deadAdmitNullAlone reports whether every dead branch of holder at pointer
-// admits null and nothing else, which the rest of schema keeps out.
-func deadAdmitNullAlone(loweringContext schemactx.Context, schema, holder *schemaast.Schema, pointer jsontext.Pointer, dead []bool) bool {
-	return !slices.ContainsFunc(deadOf(loweringContext, schema, holder, pointer, dead), func(deadAt deadBranchAt) bool {
+// deadAdmitNullAlone reports whether every dead branch of unionSite admits null
+// and nothing else, which the rest of its position keeps out.
+func deadAdmitNullAlone(loweringContext schemactx.Context, unionSite loweredUnionSite) bool {
+	return !slices.ContainsFunc(deadOf(loweringContext, unionSite), func(deadAt deadBranchAt) bool {
 		kinds, _ := lowersTo(loweringContext, deadAt.schemaStatement)
 		return kinds&^kindNull != 0
 	})
@@ -312,9 +304,7 @@ func deadAdmitNullAlone(loweringContext schemactx.Context, schema, holder *schem
 // positionPointer lowers it, with the discriminator beside it and the branches
 // its conjunction leaves dead; else schema's own, as written alone.
 func unionAtPlacement(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer, position *schemaast.Schema, positionPointer jsontext.Pointer) loweredUnionSite {
-	if position == nil {
-		position = schema
-	}
+	position = cmp.Or(position, schema)
 	at := placedPointer(positionPointer, pointer)
 	loweredUnion, ok := readConjunction(loweringContext, position).loweredUnion()
 	if !ok || loweredUnion.holder != schema {
@@ -377,9 +367,7 @@ func passesOverAnother(loweringContext schemactx.Context, position, holder *sche
 // over another that schema or another entry writes.
 func entryUnionPassesOverAnother(loweringContext schemactx.Context, schema *schemaast.Schema) bool {
 	holder := unionPrincipal(loweringContext, schema)
-	return holder != nil && slices.ContainsFunc(readConjunction(loweringContext, schema).passed(), func(union conjunctionUnion) bool {
-		return union.holder != holder
-	})
+	return holder != nil && passesOverAnother(loweringContext, schema, holder)
 }
 
 // allNullUnion reports whether every branch of the oneOf/anyOf combinator
@@ -409,10 +397,7 @@ func allNullUnion(loweringContext schemactx.Context, position, schema *schemaast
 func lowerNullOnlyUnion(loweringContext schemactx.Context, types *compilerkit.TypeInterner, schema *schemaast.Schema, pointer jsontext.Pointer,
 	position *schemaast.Schema, positionPointer jsontext.Pointer,
 ) (builtPosition, ir.TypeRef, []ir.Diagnostic) {
-	posSchema := schema
-	if position != nil {
-		posSchema = position
-	}
+	posSchema := cmp.Or(position, schema)
 	at := placedPointer(positionPointer, pointer)
 	site := placedValueSet(schema, pointer, position, positionPointer)
 	built := lowerNullAlone(loweringContext, types, schema, at, site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny))
@@ -864,12 +849,8 @@ type loweredUnionSite struct {
 	// holderIsAllOfEntry marks a holder that is an allOf entry, no schema at a
 	// position.
 	holderIsAllOfEntry bool
-	// deadBranchesAdmitOnlyNull marks a union whose dead branches admit nothing but
-	// a null the rest of the position keeps out (deadAdmitNullAlone), beside any
-	// rest.
-	deadBranchesAdmitOnlyNull bool
 	// dead marks, by branch index, each branch of a distributed union no
-	// instance of its rest satisfies (deadBranches), which is no variant; nil
+	// instance of its rest satisfies (readLoweredUnion), which is no variant; nil
 	// for a union distributing nothing.
 	dead []bool
 	// deadRoutes are the routes discriminator takes to a dead branch

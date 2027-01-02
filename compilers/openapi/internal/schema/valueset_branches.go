@@ -85,26 +85,11 @@ func judgeSetMembers(loweringContext schemactx.Context, schema *schemaast.Schema
 // (keySaysNothing) and is no note and no extension, which the union alone
 // holds. A read past maxValueSetSchemas says something.
 func branchesSayNothingBeside(loweringContext schemactx.Context, branches []schemaast.Subschema) bool {
-	pending := slices.Clone(branches)
-	for read := 0; len(pending) > 0; read++ {
-		if read == maxValueSetSchemas {
-			return false
-		}
-		schemaStatement := loweringContext.Statements().Subschema(pending[len(pending)-1])
-		pending = pending[:len(pending)-1]
-		if !stated(schemaStatement.Schema) {
-			continue
-		}
-		if slices.ContainsFunc(schemaStatement.Keys, func(key schemaast.Key) bool {
+	return everyNestedBranch(loweringContext, branches, func(schemaStatement *schemaast.NormalizedSchema) bool {
+		return !stated(schemaStatement.Schema) || !slices.ContainsFunc(schemaStatement.Keys, func(key schemaast.Key) bool {
 			return hasKey(schemaStatement.Schema, key.Name) && !saysNothingBesideTheSet(schemaStatement.Schema, key)
-		}) {
-			return false
-		}
-		choice := schemaStatement.ChoiceKeywords()
-		pending = append(pending, choice.OneOf...)
-		pending = append(pending, choice.AnyOf...)
-	}
-	return true
+		})
+	})
 }
 
 // saysNothingBesideTheSet reports whether key, written on a branch of a union
@@ -127,8 +112,7 @@ func saysNothingBesideTheSet(schema *schemaast.Schema, key schemaast.Key) bool {
 // (readValueSetUnion), weighed by its branches' kinds past what that reads.
 func writesTypedBranch(loweringContext schemactx.Context, branches []schemaast.Subschema) bool {
 	return slices.ContainsFunc(branches, func(branch schemaast.Subschema) bool {
-		schemaStatement := loweringContext.Statements().Subschema(branch)
-		return schemaStatement.Ref != nil || !stated(schemaStatement.Schema) || !writesValueSetOnly(schemaStatement.Schema)
+		return !inlineValueSet(loweringContext.Statements().Subschema(branch))
 	})
 }
 

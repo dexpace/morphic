@@ -61,9 +61,7 @@ func TestConjunction_ACutRestReadsWhatItsEntriesDeclare(t *testing.T) {
 // TestConjunction_AUnionAloneLowersAsWrittenAlone holds lowerCoDeclaredUnion,
 // asked of a union its conjunction reads as written alone, to the lowering of
 // that union alone, with no finding: a Union for two typed branches, and for a
-// $ref beside null the reference itself, which builds no node. It also holds
-// deadBranches to marking no branch of a union the body's conjunction does not
-// choose.
+// $ref beside null the reference itself, which builds no node.
 func TestConjunction_AUnionAloneLowersAsWrittenAlone(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", `    Plain: {type: string}
@@ -79,7 +77,6 @@ func TestConjunction_AUnionAloneLowersAsWrittenAlone(t *testing.T) {
 	assert.Empty(t, diags)
 	assert.Nil(t, collapsed.node, "a union of a $ref and null is the reference to it")
 	assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Plain"), collapsed.id)
-	assert.Equal(t, []bool{false, false}, deadBranches(lowerer.Ctx, conjunctionSchema(t, lowerer, "Plain"), position))
 }
 
 // TestConjunctsIn_ANilSchemaWritesNone pins the guard of the reader of what a

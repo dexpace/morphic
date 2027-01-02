@@ -46,10 +46,7 @@ func (vs valueSetSite) nodePointer() jsontext.Pointer {
 // a union they choose leaving null alone types it by no kind, as
 // `{type: 'null'}` is (docs/compilers/openapi.md#null-alone).
 func (vs valueSetSite) valueType(loweringContext schemactx.Context, own ir.PrimitiveKind, fits func(ir.PrimitiveKind) bool) ir.PrimitiveKind {
-	position := vs.schema
-	if vs.placement.position != nil {
-		position = vs.placement.position
-	}
+	position := vs.placement.positionOrSchema(vs.schema)
 	if _, leavesNull := readLoweredUnion(loweringContext, position).besideRest.(unionLeavesNullAlone); leavesNull {
 		// The conjunction admits null alone, as `{type: 'null'}` does, which
 		// types its node by no kind, whatever kind the rest names.
@@ -69,10 +66,7 @@ func (vs valueSetSite) valueType(loweringContext schemactx.Context, own ir.Primi
 // a position whose conjuncts, or whose own const and enum where it does not
 // refine, state sets of one value type sharing no member.
 func (vs valueSetSite) sharesNoMember(loweringContext schemactx.Context) bool {
-	position := vs.schema
-	if vs.placement.position != nil {
-		position = vs.placement.position
-	}
+	position := vs.placement.positionOrSchema(vs.schema)
 	refinement, refines := refinementOf(loweringContext, position, vs.nodePointer())
 	if refines {
 		return refinement.sharesNoMember
@@ -84,10 +78,7 @@ func (vs valueSetSite) sharesNoMember(loweringContext schemactx.Context) bool {
 // none lies within every other, a union of value sets beside its rest first,
 // and false where they do not. vs is no member's site.
 func (vs valueSetSite) sharedMembers(loweringContext schemactx.Context) (admitted, bool) {
-	position := vs.schema
-	if vs.placement.position != nil {
-		position = vs.placement.position
-	}
+	position := vs.placement.positionOrSchema(vs.schema)
 	if shared := readLoweredUnion(loweringContext, position).sharedMembers; shared != nil {
 		return shared.members, true
 	}
@@ -467,10 +458,7 @@ func declaredPrimitive(schema *schemaast.Schema, fits func(ir.PrimitiveKind) boo
 // (unionNotesBesideSet), as the member of a union of value sets filtered by
 // the rest holds it.
 func (vs valueSetSite) withUnionNotes(loweringContext schemactx.Context, entries []enumEntry) []enumEntry {
-	position := vs.schema
-	if vs.placement.position != nil {
-		position = vs.placement.position
-	}
+	position := vs.placement.positionOrSchema(vs.schema)
 	notes := unionNotesBesideSet(loweringContext, position, vs.nodePointer())
 	if len(notes) == 0 {
 		return entries

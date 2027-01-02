@@ -1546,22 +1546,13 @@ func nullIdiomConsumes(loweringContext schemactx.Context, position, schema *sche
 		idiomTargetForbidsNull(loweringContext, loweringContext.Statements().Read(position))
 }
 
-// idiomTargetForbidsNullKey keys memoized idiomTargetForbidsNull results.
-type idiomTargetForbidsNullKey struct {
-	schemaStatement *schemaast.NormalizedSchema
-	honours         bool
-}
-
 // idiomTargetForbidsNull reports whether what schemaStatement's one reference
 // lands on, a $ref's target or the position its dynamic reference expands to,
-// excludes null as the policy reads it, memoized once a run.
+// excludes null as the policy reads it, memoized once a run: it is asked only
+// while the policy is on (nullIdiomConjunction).
 func idiomTargetForbidsNull(loweringContext schemactx.Context, schemaStatement *schemaast.NormalizedSchema) bool {
-	key := idiomTargetForbidsNullKey{
-		schemaStatement: schemaStatement,
-		honours:         loweringContext.NullableInference.Enabled(),
-	}
 	cache := schemaRunStoresOf(loweringContext).idiomTargetForbids
-	if got, cached := cache[key]; cached {
+	if got, cached := cache[schemaStatement]; cached {
 		return got
 	}
 	target := nullExpansionOf(loweringContext, schemaStatement)
@@ -1571,7 +1562,7 @@ func idiomTargetForbidsNull(loweringContext schemactx.Context, schemaStatement *
 		}
 	}
 	got := target != nil && nullAnswerReadingsOf(loweringContext, target).forbids(loweringContext)
-	cache[key] = got
+	cache[schemaStatement] = got
 	return got
 }
 

@@ -131,12 +131,7 @@ func boundsRefuseEveryMember(loweringContext schemactx.Context, nodePointer json
 	reader := enumBoundsReader(loweringContext)
 	left := maxValueSetAdmissionJudgments
 	for _, enumMember := range enum.Members {
-		if ir.ConstraintsUnsatisfiable(enum.Constraints, enumMember.Value.Kind) {
-			return nil
-		}
-		admission, used, ok := reader.CheckConstraintsWithin(enum.Constraints, enumMember.Value, left)
-		left -= used
-		if !ok || admission != ir.MatchInvalid {
+		if !constraintRefusesValue(reader, enum.Constraints, enumMember.Value, &left) {
 			return nil
 		}
 	}
@@ -266,11 +261,7 @@ func withValueSetBounds(loweringContext schemactx.Context, schema *schemaast.Sch
 	keptMap *ir.Unmodeled, homes boundHomes, diags []ir.Diagnostic, keeps builtKeeps,
 ) (*ir.Constraints, []ir.Diagnostic) {
 	flattenedEntries := placedFlattenedEntries(loweringContext, schema, pointer, position, positionPointer)
-	posSchema := schema
-	if position != nil {
-		posSchema = position
-	}
-	reached := referredOf(loweringContext, posSchema)
+	reached := referredOf(loweringContext, cmp.Or(position, schema))
 	nodePointer := placedPointer(positionPointer, pointer)
 	var cons *ir.Constraints
 	diags = append(diags, keeps.keep(loweringContext, keptMap, func(target *ir.Unmodeled) unmodeled.KeptReports {
@@ -668,26 +659,17 @@ func nullExcludedOnlyBeside(loweringContext schemactx.Context, schema *schemaast
 	return !ownNull(loweringContext, schema, nullSkip{}, nullAnswerMemoOf(loweringContext).settled).forbids(loweringContext)
 }
 
-// lowerNullAlone hoists at nodePointer the node schema, whose own keywords
-// leave it no value but null, lowers to: a closed Enum with no member, the
-// empty value space, which the nullable reference its position takes widens by
-// null alone (docs/compilers/openapi.md#null-alone).
+// lowerNullAlone hoists at nodePointer the node schema lowers to, whose own
+// keywords, or the conjuncts of whose allOf together
+// (docs/compilers/openapi.md#allof-refinement), leave it no value but null: a
+// closed Enum with no member, the empty value space, which the nullable
+// reference its position takes widens by null alone
+// (docs/compilers/openapi.md#null-alone).
 func lowerNullAlone(loweringContext schemactx.Context, types *compilerkit.TypeInterner, schema *schemaast.Schema, nodePointer jsontext.Pointer,
 	valueType ir.PrimitiveKind,
 ) builtPosition {
 	return internNode(loweringContext, types, nodePointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		enum := &ir.Enum{TypeCommon: common, ValueType: valueType, Closed: true}
-		return enum, valueSetReadsBeside(loweringContext, schema, schema, enum)
-	})
-}
-
-// lowerNullIntersection hoists the node an allOf whose conjuncts together admit
-// null alone lowers to: the closed Enum with no member `{type: 'null'}` lowers
-// to, typed by no conjunct, as no value of their types is left
-// (docs/compilers/openapi.md#allof-refinement).
-func lowerNullIntersection(loweringContext schemactx.Context, types *compilerkit.TypeInterner, schema *schemaast.Schema, nodePointer jsontext.Pointer) builtPosition {
-	return internNode(loweringContext, types, nodePointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		enum := &ir.Enum{TypeCommon: common, ValueType: ir.PrimitiveAny, Closed: true}
 		return enum, valueSetReadsBeside(loweringContext, schema, schema, enum)
 	})
 }

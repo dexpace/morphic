@@ -69,14 +69,10 @@ func (t unionTags) Apply(_ context.Context, registry ir.TypeRegistry, aliases *i
 		return t.invariant("is not registered as one")
 	}
 	types := aliasedTypes{registry: registry, aliases: aliases}
-	switch {
-	case t.at != "" && len(t.entries) > 0:
-		return t.mapLeftOut(types, union)
-	case t.at != "":
-		return t.mapDeclared(types, union)
-	default:
+	if t.at == "" {
 		return t.inferUndeclared(types, union)
 	}
+	return t.mapLeftOut(types, union)
 }
 
 // invariant reports a union the settlement finds otherwise than its lowering
@@ -86,39 +82,10 @@ func (t unionTags) invariant(why string) []ir.Diagnostic {
 		"internal: union %q %s, so the discriminator inference deferred for it is not taken", t.id, why)}
 }
 
-// mapDeclared maps the declared discriminator of union by the strings each
-// variant admits for its tag property, where every variant pins a set no
-// other shares and the implicit mapping does not route each by all it admits:
-// one rejecting the component name it routes by, one admitting another
-// string, or one naming no component. Where each admits that name alone, the
-// implicit mapping already says it.
-func (t unionTags) mapDeclared(types aliasedTypes, union *ir.Union) []ir.Diagnostic {
-	discriminator := union.Discriminator
-	if discriminator == nil {
-		return t.invariant("holds no discriminator, though its source declares one")
-	}
-	if len(t.implicit) != len(union.Variants) {
-		return t.invariant("has a variant no branch represents")
-	}
-	memo := tagSetMemoOf(t.loweringContext)
-	tags, ok := pinnedTags(types, memo, flattenVariants(types.registry, union.Variants), discriminator.PropertyName, false /* required */)
-	if !ok || routedByName(tags, t.implicit) {
-		return nil
-	}
-	discriminator.Mapping = tagMapping(tags, union.Variants)
-	discriminator.DecodeOnlyRoutes = nil
-	t.replacedNames(discriminator, union.Variants, allVariants(len(union.Variants)))
-	union.Provenance.Inferred = ir.JoinInferred(union.Provenance.Inferred, schemactx.DiscriminatorInferenceHeuristic)
-	return []ir.Diagnostic{t.loweringContext.DiagAt(ir.SeverityInfo, diag.InferredDiscriminator, t.at,
-		"the discriminator declares no mapping, and OpenAPI's implicit mapping routes each variant only by the "+
-			"name of the component it names, not by what it admits for %q (%s); "+
-			"mapped by the values each admits, marked inferred",
-		discriminator.PropertyName, disagreements(tags, t.implicit))}
-}
-
-// mapLeftOut maps the variants the declared mapping of union leaves out by the
-// strings each admits for its tag property (GitHub #1798), where leftOutTags
-// reads them, replacing their implied routes (replacedNames).
+// mapLeftOut maps the variants the declared mapping of union leaves out, every
+// one where its discriminator declares none, by the strings each admits for its
+// tag property (GitHub #1798), where leftOutTags reads them, replacing their
+// implied routes (replacedNames).
 func (t unionTags) mapLeftOut(types aliasedTypes, union *ir.Union) []ir.Diagnostic {
 	discriminator := union.Discriminator
 	if discriminator == nil {
@@ -149,11 +116,15 @@ func (t unionTags) mapLeftOut(types aliasedTypes, union *ir.Union) []ir.Diagnost
 	for i, variant := range leftOut {
 		implicit[i] = t.implicit[variant]
 	}
+	why := "the discriminator's mapping leaves variants out, which OpenAPI's implicit mapping routes only by the " +
+		"name of the component each names"
+	if len(t.entries) == 0 {
+		why = "the discriminator declares no mapping, and OpenAPI's implicit mapping routes each variant only by the " +
+			"name of the component it names"
+	}
 	return []ir.Diagnostic{t.loweringContext.DiagAt(ir.SeverityInfo, diag.InferredDiscriminator, t.at,
-		"the discriminator's mapping leaves variants out, which OpenAPI's implicit mapping routes only by the "+
-			"name of the component each names, not by what it admits for %q (%s); "+
-			"mapped by the values each admits, marked inferred",
-		discriminator.PropertyName, disagreements(tags, implicit))}
+		"%s, not by what it admits for %q (%s); mapped by the values each admits, marked inferred",
+		why, discriminator.PropertyName, disagreements(tags, implicit))}
 }
 
 // leftOut returns the index of each variant of variants no entry of the
@@ -175,43 +146,39 @@ func (t unionTags) leftOut(discriminator *ir.Discriminator, variants []ir.Varian
 }
 
 // leftOutTags returns the strings each left-out variant pins for the tag, in
-// the order of leftOut, and false unless each pins them alone and the implicit
-// mapping fails to route one of them by all it admits.
+// the order of leftOut, and false unless each pins them alone, no other variant
+// admitting one and no entry spelling one, and the implicit mapping fails to
+// route one of them by all it admits: where each admits the name it routes by
+// alone, that mapping already says it.
 func (t unionTags) leftOutTags(types aliasedTypes, union *ir.Union, leftOut []int) ([][]string, bool) {
 	memo := tagSetMemoOf(t.loweringContext)
 	flats := flattenVariants(types.registry, union.Variants)
 	property := union.Discriminator.PropertyName
 	read := make([]tagSet, len(flats))
+	spelled := map[string]int{}
+	for _, key := range t.entries {
+		spelled[key]++
+	}
 	for i, flat := range flats {
 		member, declared := flat.byName[property]
 		read[i] = memo.object(types, flat.flat, member, declared, property)
+		if !read[i].closed {
+			return nil, false // it admits every string, one a left-out variant pins among them
+		}
+		for _, tag := range read[i].strings {
+			spelled[tag]++
+		}
 	}
 	tags := make([][]string, 0, len(leftOut))
 	byName := true
 	for _, variant := range leftOut {
-		if !read[variant].fixesTags() || !t.pinnedAlone(read, variant) {
+		if !read[variant].fixesTags() || slices.ContainsFunc(read[variant].strings, func(tag string) bool { return spelled[tag] > 1 }) {
 			return nil, false
 		}
 		tags = append(tags, read[variant].strings)
 		byName = byName && t.implicit[variant].routesExactly(read[variant].strings)
 	}
 	return tags, !byName
-}
-
-// pinnedAlone reports whether no variant but the one at variant admits a
-// string it pins, and no entry spells one.
-func (t unionTags) pinnedAlone(read []tagSet, variant int) bool {
-	for _, tag := range read[variant].strings {
-		if slices.Contains(t.entries, tag) {
-			return false
-		}
-		for other, set := range read {
-			if other != variant && set.admits(tag) {
-				return false
-			}
-		}
-	}
-	return true
 }
 
 // replacedNames routes each name the policy's reading replaced, the implied
@@ -234,26 +201,6 @@ func (t unionTags) replacedNames(discriminator *ir.Discriminator, variants []ir.
 		}
 		addRoute(&discriminator.DecodeOnlyRoutes, route.name, variants[variant].Type.Target)
 	}
-}
-
-// allVariants returns the index of each of count variants.
-func allVariants(count int) []int {
-	out := make([]int, count)
-	for i := range out {
-		out[i] = i
-	}
-	return out
-}
-
-// routedByName reports whether the implicit mapping routes each variant by all
-// it admits: the name of the component it names, and nothing else.
-func routedByName(tags [][]string, implicit []implicitRoute) bool {
-	for i, set := range tags {
-		if !implicit[i].routesExactly(set) {
-			return false
-		}
-	}
-	return true
 }
 
 // inferUndeclared gives union, a closed union of two or more variants declaring
@@ -284,7 +231,7 @@ func (t unionTags) inferUndeclared(types aliasedTypes, union *ir.Union) []ir.Dia
 			flats = flattenVariants(types.registry, union.Variants)
 		}
 		name := flatProperty.Property.EffectiveWireName()
-		tags, ok := pinnedTags(types, memo, flats, name, true /* required */)
+		tags, ok := pinnedTags(types, memo, flats, name)
 		if !ok {
 			continue
 		}
@@ -320,15 +267,15 @@ func flattenVariants(registry ir.TypeRegistry, variants []ir.Variant) []variantF
 
 // pinnedTags returns the strings each variant admits for the property name, in
 // variant order, read as tagSetMemo.object reads them, and false unless every
-// one fixes the tags of a set (tagSet.fixesTags) and no two share a string: a
-// mapping routes a tag to one variant. Where required is set, each variant must
-// require the property too, as a tag no payload need carry names no variant.
-func pinnedTags(types aliasedTypes, readings *tagSetMemo, flats []variantFlat, name string, required bool) ([][]string, bool) {
+// one requires it, as a tag no payload need carry names no variant, fixes the
+// tags of a set (tagSet.fixesTags), and no two share a string: a mapping routes
+// a tag to one variant.
+func pinnedTags(types aliasedTypes, readings *tagSetMemo, flats []variantFlat, name string) ([][]string, bool) {
 	tags := make([][]string, 0, len(flats))
 	seen := map[string]bool{}
 	for _, variantFlat := range flats {
 		flatProperty, declared := variantFlat.byName[name]
-		if required && !flatProperty.Required {
+		if !flatProperty.Required {
 			return nil, false
 		}
 		got := readings.object(types, variantFlat.flat, flatProperty, declared, name)
@@ -359,7 +306,7 @@ func tagMapping(tags [][]string, variants []ir.Variant) map[string]ir.TypeID {
 }
 
 // disagreements names the first maxReportedTags variants the implicit mapping
-// does not route by all they admit (routedByName), with a few of what each
+// does not route by all they admit (routesExactly), with a few of what each
 // admits, and how many more there are.
 func disagreements(tags [][]string, implicit []implicitRoute) string {
 	var named []string

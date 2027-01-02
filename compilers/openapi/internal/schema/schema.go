@@ -460,7 +460,7 @@ func keptEntryUnion(loweringContext schemactx.Context, schema *schemaast.Schema,
 			return diagDeadAtUnion(loweringContext, schema, pointer, false)
 		}
 	case unionLeavesNoBranch:
-		return diagDeadEntryUnion(loweringContext, schema, unionSite.holder, unionSite.pointer, unionSite.holderIsAllOfEntry, unionSite.deadBranchesAdmitOnlyNull, unionSite.deadRoutes, pointer, keptRestShape(built))
+		return diagDeadEntryUnion(loweringContext, unionSite, pointer, keptRestShape(built))
 	case unionNoneLowered, unionAlone, unionLeavesNullAlone, unionLiftsNull, unionConjoined,
 		unionMembersFilteredByRest, unionSaysNothing, unionComposedWithRest:
 	default:
@@ -754,7 +754,8 @@ func lowerTyping(loweringContext schemactx.Context, types *compilerkit.TypeInter
 		site := placedValueSet(schema, pointer, placement.position, placement.positionPointer)
 		built = lowerNullAlone(loweringContext, types, schema, site.nodePointer(), site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny))
 	case schemaTyping.by == byNullIntersection:
-		built = lowerNullIntersection(loweringContext, types, schema, placement.pointer(pointer))
+		// No conjunct types the node, as no value of their types is left.
+		built = lowerNullAlone(loweringContext, types, schema, placement.pointer(pointer), ir.PrimitiveAny)
 	case schemaTyping.top():
 		built = builtPosition{id: types.PrimitiveID(ir.PrimitiveAny)}
 	case schemaTyping.by == byShape && schemaTyping.object():

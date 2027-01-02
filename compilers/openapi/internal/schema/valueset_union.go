@@ -66,6 +66,13 @@ func readValueSetUnion(loweringContext schemactx.Context, schema *schemaast.Sche
 // an enum, a const or a union of such schemas, beside which nothing says
 // anything. A read past maxValueSetSchemas is none.
 func pureValueSets(loweringContext schemactx.Context, branches []schemaast.Subschema) bool {
+	return everyNestedBranch(loweringContext, branches, inlineValueSet)
+}
+
+// everyNestedBranch reports whether holds is true of each of branches and of
+// each branch of a union one nests, at any depth, and false past
+// maxValueSetSchemas of them.
+func everyNestedBranch(loweringContext schemactx.Context, branches []schemaast.Subschema, holds func(*schemaast.NormalizedSchema) bool) bool {
 	pending := slices.Clone(branches)
 	for read := 0; len(pending) > 0; read++ {
 		if read == maxValueSetSchemas {
@@ -73,7 +80,7 @@ func pureValueSets(loweringContext schemactx.Context, branches []schemaast.Subsc
 		}
 		schemaStatement := loweringContext.Statements().Subschema(pending[len(pending)-1])
 		pending = pending[:len(pending)-1]
-		if schemaStatement.Ref != nil || !stated(schemaStatement.Schema) || !writesValueSetOnly(schemaStatement.Schema) {
+		if !holds(schemaStatement) {
 			return false
 		}
 		choice := schemaStatement.ChoiceKeywords()
@@ -81,6 +88,12 @@ func pureValueSets(loweringContext schemactx.Context, branches []schemaast.Subsc
 		pending = append(pending, choice.AnyOf...)
 	}
 	return true
+}
+
+// inlineValueSet reports whether schemaStatement, a union branch, is written in
+// place and is a value set or a union (writesValueSetOnly).
+func inlineValueSet(schemaStatement *schemaast.NormalizedSchema) bool {
+	return schemaStatement.Ref == nil && stated(schemaStatement.Schema) && writesValueSetOnly(schemaStatement.Schema)
 }
 
 // writesValueSetOnly reports whether schema writes an enum, a const or a union,

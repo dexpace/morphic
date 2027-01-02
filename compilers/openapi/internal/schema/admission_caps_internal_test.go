@@ -53,7 +53,7 @@ func TestUnreachableBranch_ReadsABranchPastTheCapsByItsKinds(t *testing.T) {
 		"ObjectWithin": true, "ObjectPast": true, "NullableWithin": true, "NullablePast": false, "NullableMembersPast": false,
 	} {
 		schemaStatement := heldAt(serviceContext.Context, jsontext.Pointer("/components/schemas/"+name))
-		assert.Equal(t, []bool{dead}, deadBranches(serviceContext.Context, schemaStatement.Schema, schemaStatement.Schema), name)
+		assert.Equal(t, []bool{dead}, readLoweredUnion(serviceContext.Context, schemaStatement.Schema).dead, name)
 	}
 }
 

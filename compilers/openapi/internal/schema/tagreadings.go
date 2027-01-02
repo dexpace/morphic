@@ -81,10 +81,19 @@ func (r *tagSetMemo) modelTag(types aliasedTypes, id ir.TypeID, name string) tag
 // member returns what every declaration of flatProperty admits, as an instance
 // satisfies them all: the one it takes and those it overrides.
 func (r *tagSetMemo) member(types aliasedTypes, flatProperty ir.FlatProperty) tagSet {
-	for _, readKey := range memberKeys(types, flatProperty) {
-		r.fold(types, readKey)
+	got := r.declaredType(types, flatProperty.Property.Type)
+	for _, propertyDecl := range flatProperty.Overridden {
+		got = intersectTagSets(got, r.declaredType(types, propertyDecl.Property.Type))
 	}
-	return r.memberOf(types, flatProperty)
+	return got
+}
+
+// declaredType is refOf for the type a declaration names, its union read first.
+func (r *tagSetMemo) declaredType(types aliasedTypes, typeRef ir.TypeRef) tagSet {
+	if id := throughAliases(types.aliases, typeRef.Target); unionNode(types.registry, id) != nil {
+		r.fold(types, readKey{id: id})
+	}
+	return r.refOf(types, typeRef)
 }
 
 // fold reads root and each reading it reaches not read yet, once a run, by
@@ -135,26 +144,15 @@ func (r *tagSetMemo) readComponent(types aliasedTypes, component []readKey) {
 
 // settleModelComponent computes the exact intersection for a strongly
 // connected component containing models only: every member reaches every other
-// member, so all members share one tagSet.
+// member, so all members share one tagSet, and each is combined once with any
+// value standing for the others, which bounds nothing.
 func (r *tagSetMemo) settleModelComponent(types aliasedTypes, component []readKey) {
-	inComp := make(map[readKey]bool, len(component))
 	for _, key := range component {
-		inComp[key] = true
+		r.read[key] = anything()
 	}
 	got := anything()
 	for _, key := range component {
-		r.reads++
-		model := modelNode(types.registry, key.id)
-		for _, propType := range modelOwnTagTypes(model, key.name) {
-			r.reads++
-			got = intersectTagSets(got, r.refOf(types, propType))
-		}
-		for _, compKey := range modelCompositionKeys(types, model, key.name) {
-			r.reads++
-			if !inComp[compKey] {
-				got = intersectTagSets(got, r.read[compKey])
-			}
-		}
+		got = intersectTagSets(got, r.combine(types, key, nil))
 	}
 	for _, key := range component {
 		r.read[key] = got
@@ -219,9 +217,11 @@ func (r *tagSetMemo) combine(types aliasedTypes, key readKey, cycle map[readKey]
 	got := anything()
 	model := modelNode(types.registry, key.id) // a model's, as no object reading keys another node
 	for _, propType := range modelOwnTagTypes(model, key.name) {
+		r.reads++
 		got = intersectTagSets(got, r.refOf(types, propType))
 	}
 	for _, compKey := range modelCompositionKeys(types, model, key.name) {
+		r.reads++
 		got = intersectTagSets(got, r.read[compKey])
 	}
 	return got
@@ -249,16 +249,6 @@ func (r *tagSetMemo) refOf(types aliasedTypes, typeRef ir.TypeRef) tagSet {
 		r.read[keyRead] = got
 	}
 	got.null = got.null || typeRef.Nullable
-	return got
-}
-
-// memberOf returns what every declaration of flatProperty admits, each as refOf
-// reads it.
-func (r *tagSetMemo) memberOf(types aliasedTypes, flatProperty ir.FlatProperty) tagSet {
-	got := r.refOf(types, flatProperty.Property.Type)
-	for _, propertyDecl := range flatProperty.Overridden {
-		got = intersectTagSets(got, r.refOf(types, propertyDecl.Property.Type))
-	}
 	return got
 }
 
@@ -321,27 +311,6 @@ func modelCompositionKeys(types aliasedTypes, model *ir.Model, name string) []re
 		addRef(mixin)
 	}
 	return keys
-}
-
-// memberKeys returns the value readings of the unions flatProperty's
-// declarations name.
-func memberKeys(types aliasedTypes, flatProperty ir.FlatProperty) []readKey {
-	var keys []readKey
-	for _, typeRef := range append([]ir.TypeRef{flatProperty.Property.Type}, declTypes(flatProperty.Overridden)...) {
-		if id := throughAliases(types.aliases, typeRef.Target); unionNode(types.registry, id) != nil {
-			keys = append(keys, readKey{id: id})
-		}
-	}
-	return keys
-}
-
-// declTypes returns the type each of decls declares.
-func declTypes(decls []ir.PropertyDecl) []ir.TypeRef {
-	types := make([]ir.TypeRef, len(decls))
-	for i, propertyDecl := range decls {
-		types[i] = propertyDecl.Property.Type
-	}
-	return types
 }
 
 // conjunctKeys returns the object readings at the property name of the unions
