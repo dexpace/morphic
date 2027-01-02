@@ -854,7 +854,7 @@
       }
     },
     {
-      "severity": "error",
+      "severity": "warning",
       "code": "openapi/unresolved-security-scheme",
       "message": "security requirement references unresolved scheme \"undeclaredAuth\": the requirement is kept, and the scheme has no mechanism",
       "provenance": {
@@ -863,7 +863,7 @@
       }
     },
     {
-      "severity": "error",
+      "severity": "warning",
       "code": "openapi/unresolved-security-scheme",
       "message": "security requirement references unresolved scheme \"undeclaredAuth\": the requirement is kept, and the scheme has no mechanism",
       "provenance": {
@@ -872,7 +872,7 @@
       }
     },
     {
-      "severity": "error",
+      "severity": "warning",
       "code": "openapi/unresolved-security-scheme",
       "message": "security requirement references unresolved scheme \"uploadAuth\": the requirement is kept, and the scheme has no mechanism",
       "provenance": {
@@ -881,7 +881,7 @@
       }
     },
     {
-      "severity": "error",
+      "severity": "warning",
       "code": "openapi/unresolved-security-scheme",
       "message": "security requirement references unresolved scheme \"uploadAuth\": the requirement is kept, and the scheme has no mechanism",
       "provenance": {
@@ -890,7 +890,7 @@
       }
     },
     {
-      "severity": "error",
+      "severity": "warning",
       "code": "openapi/unresolved-security-scheme",
       "message": "security requirement references unresolved scheme \"uploadAuth\": the requirement is kept, and the scheme has no mechanism",
       "provenance": {
@@ -899,7 +899,7 @@
       }
     },
     {
-      "severity": "error",
+      "severity": "warning",
       "code": "openapi/unresolved-security-scheme",
       "message": "security requirement references unresolved scheme \"noMechanismAuth\": the requirement is kept, and the scheme has no mechanism",
       "provenance": {
@@ -908,7 +908,7 @@
       }
     },
     {
-      "severity": "error",
+      "severity": "warning",
       "code": "openapi/unresolved-security-scheme",
       "message": "security requirement references unresolved scheme \"brokenRefAuth\": the requirement is kept, and the scheme has no mechanism",
       "provenance": {
@@ -917,7 +917,7 @@
       }
     },
     {
-      "severity": "error",
+      "severity": "warning",
       "code": "openapi/unresolved-security-scheme",
       "message": "security requirement references unresolved scheme \"undeclaredAuth\": the requirement is kept, and the scheme has no mechanism",
       "provenance": {
@@ -926,7 +926,7 @@
       }
     },
     {
-      "severity": "error",
+      "severity": "warning",
       "code": "openapi/unresolved-security-scheme",
       "message": "security requirement references unresolved scheme \"uploadAuth\": the requirement is kept, and the scheme has no mechanism",
       "provenance": {
