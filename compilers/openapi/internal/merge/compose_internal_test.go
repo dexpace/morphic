@@ -480,7 +480,7 @@ func TestComposedParts_AConjunctOutOfDeclarationOrderIsAnError(t *testing.T) {
 			continue
 		}
 		require.Len(t, reports.notes[0], 1)
-		assert.Equal(t, diag.InternalInvariant, reports.notes[0][0].code)
-		assert.Contains(t, reports.notes[0][0].message, "after a later one")
+		assert.Equal(t, diag.InternalInvariant, reports.notes[0][0].Code)
+		assert.Contains(t, reports.notes[0][0].Message, "after a later one")
 	}
 }

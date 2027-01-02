@@ -17,7 +17,8 @@ import (
 // reports one. Nothing is read from a referent: a replacement names an entity
 // of its own node's class, which a carrier and the type it uses are not.
 func (p Promoter) Replacements(own ir.Unmodeled) ([]string, ir.Provenance, []ir.Diagnostic) {
-	text, at, stated, diags := firstStatedAt(own, p.targets[TargetDeprecationReplacedBy], replacementReading())
+	text, at, stated, diags := firstStatedAt(own, p.targets[TargetDeprecationReplacedBy],
+		listReading(TargetDeprecationReplacedBy, "is neither a name nor a list of names", nil))
 	if !stated {
 		return nil, ir.Provenance{}, diags
 	}
@@ -42,19 +43,20 @@ func (p Promoter) HasExtension(own ir.Unmodeled, target ExtensionTarget) bool {
 	return false
 }
 
-// replacementReading reads a value as the names of replacements, held as the
-// text of their list so two sources compare as firstStated compares any value,
-// a name and a list holding it alone stating one replacement.
-func replacementReading() reading[string] {
+// listReading reads a value as one text or a list of them (ListedText), held as
+// the text of their list so two sources compare as firstStated compares any
+// value, a text and a list holding it alone stating one thing. want words the
+// report of a value accepts, where set, refuses, or that is no such list.
+func listReading(target ExtensionTarget, want string, accepts func(texts []string) bool) reading[string] {
 	return reading[string]{
-		target: TargetDeprecationReplacedBy,
-		want:   "is neither a name nor a list of names",
+		target: target,
+		want:   want,
 		read: func(_ ExtensionSource, raw ir.RawValue) (string, sourceValueMeaning) {
-			names, ok := ListedText(raw)
+			texts, ok := ListedText(raw)
 			switch {
-			case !ok:
+			case !ok || accepts != nil && !accepts(texts):
 				return "", extValueInvalid
-			case len(names) == 0:
+			case len(texts) == 0:
 				return "", extValueUnstated
 			default:
 				return string(asList(raw)), extValueStated

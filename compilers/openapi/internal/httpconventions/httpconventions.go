@@ -4,9 +4,6 @@
 package httpconventions
 
 import (
-	"maps"
-	"slices"
-
 	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/ir"
@@ -47,68 +44,20 @@ func applyOperation(policy Policy, promoter promotion.Promoter, chains *aliasCha
 		redactUse(policy.Secret, promoter, chains, param.Name, param.Type, param.Unmodeled, &param.Secret, &param.Provenance)
 	}
 	diags = append(diags, httpDateParam(policy.HTTPDate, chains, documentIndex, irOperation)...)
-	for _, hs := range responseHeaders(irOperation) {
-		for i := range hs {
-			redact(policy.Secret, promoter, chains, &hs[i].Property)
-			diags = append(diags, httpDate(policy.HTTPDate, chains, &hs[i])...)
+	partHeaders := irindex.PartHeaders(irOperation.Request)
+	for _, response := range irindex.Responses(irOperation) {
+		for i := range response.Headers {
+			redact(policy.Secret, promoter, chains, &response.Headers[i].Property)
+			diags = append(diags, httpDate(policy.HTTPDate, chains, &response.Headers[i])...)
 		}
+		partHeaders = append(partHeaders, irindex.PartHeaders(response.Payload)...)
 	}
-	for _, hs := range partHeaders(irOperation) {
+	for _, hs := range partHeaders {
 		for i := range hs {
 			redact(policy.Secret, promoter, chains, &hs[i].Property)
 		}
 	}
 	return diags
-}
-
-// responseHeaders returns the header lists of operation's responses, error
-// cases and default, each sharing its array with operation, so a write to an
-// element lands there.
-func responseHeaders(operation *ir.Operation) [][]ir.Header {
-	lists := make([][]ir.Header, 0, len(operation.Responses)+len(operation.Errors)+1)
-	for i := range operation.Responses {
-		lists = append(lists, operation.Responses[i].Headers)
-	}
-	for i := range operation.Errors {
-		lists = append(lists, operation.Errors[i].Headers)
-	}
-	if operation.Default != nil {
-		lists = append(lists, operation.Default.Headers)
-	}
-	return lists
-}
-
-// partHeaders returns the header lists the encodings of operation's bodies give
-// a part or a stream's items, in the order of their contents and, within one,
-// of their parts' IDs. A part's encoding is a map value whose Headers still
-// share their array with operation.
-func partHeaders(operation *ir.Operation) [][]ir.Header {
-	payloads := []*ir.Payload{operation.Request}
-	for i := range operation.Responses {
-		payloads = append(payloads, operation.Responses[i].Payload)
-	}
-	for i := range operation.Errors {
-		payloads = append(payloads, operation.Errors[i].Payload)
-	}
-	if operation.Default != nil {
-		payloads = append(payloads, operation.Default.Payload)
-	}
-	var lists [][]ir.Header
-	for _, payload := range payloads {
-		if payload == nil {
-			continue
-		}
-		for i := range payload.Contents {
-			content := &payload.Contents[i]
-			if content.ItemEncoding != nil {
-				lists = append(lists, content.ItemEncoding.Headers)
-			}
-			for _, part := range slices.Sorted(maps.Keys(content.Encoding)) {
-				lists = append(lists, content.Encoding[part].Headers)
-			}
-		}
-	}
-	return lists
 }
 
 // chain is what the scalars from a type lead to: the primitive at the end of

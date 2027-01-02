@@ -321,15 +321,16 @@ func mayHoldParts(typeDef ir.TypeDef) bool {
 // property and part, the schemas declaring it (declarationSchemas), so a part
 // two variants declare apart reads as each declares it.
 func (k partKeys) declared(chains *runChains, entry keyedPart, part bodyPart, property *ir.Property) ir.PartEncoding {
-	single := []*ir.Property{property}
 	multipart := isMultipart(k.mediaType)
 	unions := partUnionsOf(k.c)
-	pe := partFlags(unions, chains, k.c.Bindings(), single, part, entry.encoding, multipart)
+	pe := partFlags(unions, chains, k.c.Bindings(), property, part, entry.encoding, multipart)
 	pe = readPartFile(k.c, part, entry.encoding.ContentTypes, multipart).apply(pe)
 	if !entry.defaulted {
 		return pe
 	}
-	return withDefaultContentType(unions, chains, servicectx.EncodingRules(k.c), property, readContentEncoding(k.c, part.schemas), pe)
+	pe.ContentTypes = unions.contentTypesOf(chains, defaultKey{rules: servicectx.EncodingRules(k.c), of: property.Type.Target,
+		encodedBy: readContentEncoding(k.c, part.schemas)})
+	return pe
 }
 
 // declarationSchemas returns, for each of decls, the declarations the body's
@@ -781,33 +782,20 @@ func memberHolders(chains *runChains, body ir.TypeID) (holders []ir.TypeID, comp
 }
 
 // partFlags returns pe, the encoding written for part, with the structural
-// flags of the part decls declare, read off the types the allOf merge settled
-// on (declarationFlags), multipart saying whether the body is multipart. Where
-// a type is a kind partTypeFlags cannot decide, RepeatsPerArrayItem is read off
-// every schema of part, as refs resolves them (declaredMulti), a reading left
-// until then since it walks a union's branches. unions is the run's reading of
-// the unions parts name.
-func partFlags(unions *partUnions, chains *runChains, refs *refmodel.Bindings, decls []*ir.Property, part bodyPart, pe ir.PartEncoding, multipart bool) ir.PartEncoding {
-	flags := declarationFlags(unions, chains, decls, multipart)
+// flags of the part property declares, read off the type the allOf merge
+// settled on (partTypeFlags), multipart saying whether the body is multipart.
+// Where that type is a kind partTypeFlags cannot decide, RepeatsPerArrayItem is
+// read off every schema of part, as refs resolves them (declaredMulti), a
+// reading left until then since it walks a union's branches. unions is the
+// run's reading of the unions parts name.
+func partFlags(unions *partUnions, chains *runChains, refs *refmodel.Bindings, property *ir.Property, part bodyPart, pe ir.PartEncoding, multipart bool) ir.PartEncoding {
+	flags := partTypeFlags(unions, chains, property.Type, multipart)
 	multi := flags.isMulti()
 	if !flags.isDecided() {
 		multi = declaredMulti(refs, part.schemas)
 	}
 	pe.RepeatsPerArrayItem, pe.HasFilename = multi, flags.isFile()
 	return pe
-}
-
-// declarationFlags reads the structural flags of a part whose value may be of
-// any of the types decls declare, as partTypeFlags reads a union's members:
-// multi where any is, and file where every one is, a type partTypeFlags cannot
-// decide being no file, as a union's member of such a kind is. Returns
-// flagsUndecided where partTypeFlags cannot decide one of them.
-func declarationFlags(unions *partUnions, chains *runChains, decls []*ir.Property, multipart bool) structuralFlags {
-	flags := decidedFlags(false, multipart && len(decls) > 0)
-	for _, property := range decls {
-		flags = flags.combine(partTypeFlags(unions, chains, property.Type, multipart))
-	}
-	return flags
 }
 
 // partTypeFlags reads the structural flags of a part from its type, as

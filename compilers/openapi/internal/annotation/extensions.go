@@ -50,6 +50,19 @@ func ExtensionsUnder(ext *extensions.Extensions, doc provenance.DocLocator, owne
 	return lowerExtensions(ext.All(), doc, owner, scope)
 }
 
+// KeepObject keeps on target what object, written at owner, writes that no IR
+// field holds, keyed beneath scope: ext, its x-* (ExtensionsUnder), then each
+// key its model names no field for but those taken lists
+// (unmodeled.UnknownKeysUnder). It takes ext beside object because the library
+// gives some objects no reader of it.
+func KeepObject(target *ir.Unmodeled, ext *extensions.Extensions, object any, doc provenance.DocLocator, owner jsontext.Pointer,
+	scope string, taken ...string,
+) []ir.Diagnostic {
+	kept, diags := ExtensionsUnder(ext, doc, owner, scope)
+	*target = unmodeled.MergeUnmodeled(*target, kept)
+	return append(diags, unmodeled.UnknownKeysUnder(target, object, doc, owner, scope, taken...)...)
+}
+
 // SchemaExtensions is ExtensionsUnder for the extensions a schema's statement
 // lists, or one of the objects the schema holds.
 func SchemaExtensions(list []schemaast.Extension, doc provenance.DocLocator, owner jsontext.Pointer, scope string) (ir.Unmodeled, []ir.Diagnostic) {

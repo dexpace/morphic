@@ -18,16 +18,32 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// boundSide names which of a numeric constraint's two sides a read applies to.
-// It is a named type rather than a bool because applyExclusive takes a dialect
-// flag beside it, and two bare bools in a row say nothing at the call site about
-// which is which.
-type boundSide int
+// numericSide is one side of a schema's numeric bounds: the keyword bounding it
+// inclusively and the one bounding it exclusively, the arm the second was read
+// as, and the field of ir.Constraints each fills. The two keywords are
+// independent and both apply where both are declared, so neither is written
+// over the other, which published a bound the source never wrote (GitHub #33)
+// and hid a change to the overwritten one (GitHub #425).
+type numericSide struct {
+	inclusive, exclusive  string
+	bound, exclusiveBound **ir.DecimalLiteral
+	form                  schemaast.Exclusive
+}
 
-const (
-	minBound boundSide = iota + 1 // minimum / exclusiveMinimum
-	maxBound                      // maximum / exclusiveMaximum
-)
+// numericSides returns the lower and the upper side of schema's numeric
+// bounds, each filling its fields of constraints.
+func numericSides(constraints *ir.Constraints, schema *schemaast.Schema) [2]numericSide {
+	var number schemaast.Number
+	if schema.Number != nil {
+		number = *schema.Number
+	}
+	return [2]numericSide{
+		{inclusive: "minimum", exclusive: "exclusiveMinimum", bound: &constraints.Min, exclusiveBound: &constraints.ExclusiveMin,
+			form: number.ExclusiveMinimumForm},
+		{inclusive: "maximum", exclusive: "exclusiveMaximum", bound: &constraints.Max, exclusiveBound: &constraints.ExclusiveMax,
+			form: number.ExclusiveMaximumForm},
+	}
+}
 
 // Bounds names the groups of value bounds a reader takes, each the keywords JSON
 // Schema applies to one kind of instance alone.
@@ -62,9 +78,11 @@ func Constraints(schema *schemaast.Schema, take Bounds, exclusiveBoolean bool, p
 	keeping := keptBounds{pointer: pointer, doc: doc}
 	var diags unmodeled.KeptReports
 	if take&NumberBounds != 0 {
-		numericBounds(constraints, schema)
-		diags = applyExclusive(constraints, schema, minBound, &keeping, exclusiveBoolean)
-		diags = append(diags, applyExclusive(constraints, schema, maxBound, &keeping, exclusiveBoolean)...)
+		fillDecimal(&constraints.MultipleOf, schema, "multipleOf")
+		for _, side := range numericSides(constraints, schema) {
+			fillDecimal(side.bound, schema, side.inclusive)
+			diags = append(diags, applyExclusive(schema, side, &keeping, exclusiveBoolean)...)
+		}
 	}
 	if take&StringBounds != 0 && schema.String != nil {
 		constraints.MinLength = ExactCount(schema, "minLength", schema.String.MinLength)
@@ -148,67 +166,40 @@ func (b *keptBounds) keepUnmodifiable(inclProperty, exclProperty string) ir.Diag
 	return unmodifiableExclusiveDiag(inclProperty, exclProperty)
 }
 
-// numericBounds fills Min, Max, and MultipleOf from the raw minimum/maximum/
-// multipleOf nodes, preserving exact decimal text, and skips one no decimal
-// spells.
-func numericBounds(constraints *ir.Constraints, schema *schemaast.Schema) {
-	bounds := []struct {
-		dst      **ir.DecimalLiteral
-		property string
-	}{
-		{&constraints.Min, "minimum"},
-		{&constraints.Max, "maximum"},
-		{&constraints.MultipleOf, "multipleOf"},
+// fillDecimal fills bound with the number schema writes under keyword, its
+// exact decimal text read from the raw node, and leaves it for a keyword not
+// written and a literal no decimal spells.
+func fillDecimal(bound **ir.DecimalLiteral, schema *schemaast.Schema, keyword string) {
+	node := unmodeled.KeyNode(schema, keyword)
+	if node == nil {
+		return
 	}
-	for _, bound := range bounds {
-		node := unmodeled.KeyNode(schema, bound.property)
-		if node == nil {
-			continue
-		}
-		if decimalLiteral, err := value.NumericLiteral(node); err == nil {
-			*bound.dst = &decimalLiteral
-		}
+	if decimalLiteral, err := value.NumericLiteral(node); err == nil {
+		*bound = &decimalLiteral
 	}
 }
 
-// applyExclusive reads exclusiveMinimum or exclusiveMaximum, as side picks, in
-// either form. The boolean arm (3.0, draft 4) modifies the bound beside it (see
-// applyExclusiveFlag). The 2020-12 arm (3.1, 3.2) carries the bound itself,
-// read from the raw node to avoid the float64 trap, and writes it to the side's
-// exclusive field beside any minimum/maximum rather than in place of it.
-// exclusiveBoolean is true for 3.0's dialect and draft 4's. A value in the
-// wrong form for the dialect, or a literal no decimal spells, is dropped, and
-// the rule table's check reports it (Constraints).
-func applyExclusive(constraints *ir.Constraints, schema *schemaast.Schema, side boundSide, keeping *keptBounds, exclusiveBoolean bool) unmodeled.KeptReports {
-	form := exclusiveForm(schema, side)
-	_, property := boundProperties(side)
-	node := unmodeled.KeyNode(schema, property)
-	if form == schemaast.NoExclusive || node == nil {
+// applyExclusive reads side's exclusive keyword, exclusiveMinimum or
+// exclusiveMaximum, in either form. The boolean arm (3.0, draft 4) modifies the
+// bound beside it (see applyExclusiveFlag). The 2020-12 arm (3.1, 3.2) carries
+// the bound itself, and fills the side's exclusive field beside any
+// minimum/maximum rather than in place of it. exclusiveBoolean is true for
+// 3.0's dialect and draft 4's. A value in the wrong form for the dialect, or a
+// literal no decimal spells, is dropped, and the rule table's check reports it
+// (Constraints).
+func applyExclusive(schema *schemaast.Schema, side numericSide, keeping *keptBounds, exclusiveBoolean bool) unmodeled.KeptReports {
+	if side.form == schemaast.NoExclusive || unmodeled.KeyNode(schema, side.exclusive) == nil {
 		return nil
 	}
-	flag := form != schemaast.ExclusiveBound
+	flag := side.form != schemaast.ExclusiveBound
 	if flag != exclusiveBoolean {
 		return nil
 	}
 	if flag {
-		return applyExclusiveFlag(constraints, schema, side, keeping, form == schemaast.ExclusiveTrue)
+		return applyExclusiveFlag(schema, side, keeping)
 	}
-	if decimalLiteral, err := value.NumericLiteral(node); err == nil {
-		setExclusiveBound(constraints, side, &decimalLiteral)
-	}
+	fillDecimal(side.exclusiveBound, schema, side.exclusive)
 	return nil
-}
-
-// exclusiveForm returns the arm schema's exclusive bound on side was read as,
-// none for a nil schema.
-func exclusiveForm(schema *schemaast.Schema, side boundSide) schemaast.Exclusive {
-	if schema == nil || schema.Number == nil {
-		return schemaast.NoExclusive
-	}
-	if side == minBound {
-		return schema.Number.ExclusiveMinimumForm
-	}
-	return schema.Number.ExclusiveMaximumForm
 }
 
 // applyExclusiveFlag reads the 3.0 boolean arm, where exclusiveMinimum modifies
@@ -220,42 +211,17 @@ func exclusiveForm(schema *schemaast.Schema, side boundSide) schemaast.Exclusive
 // make exclusive; it is kept verbatim under Unmodeled and reported.
 //
 // Absence is read off the raw node, because the parsed slot is also nil for a
-// bound numericBounds could not read. That bound has drawn its own error, and
+// bound fillDecimal could not read. That bound has drawn its own error, and
 // its modifier is dropped without a report.
-func applyExclusiveFlag(constraints *ir.Constraints, schema *schemaast.Schema, side boundSide, keeping *keptBounds, flag bool) unmodeled.KeptReports {
-	if !flag {
+func applyExclusiveFlag(schema *schemaast.Schema, side numericSide, keeping *keptBounds) unmodeled.KeptReports {
+	if side.form != schemaast.ExclusiveTrue {
 		return nil
 	}
-	inclProperty, exclProperty := boundProperties(side)
-	if unmodeled.KeyNode(schema, inclProperty) == nil {
-		return unmodeled.ReportsOf(unmodeled.EntryKey("", exclProperty), keeping.keepUnmodifiable(inclProperty, exclProperty))
+	if unmodeled.KeyNode(schema, side.inclusive) == nil {
+		return unmodeled.ReportsOf(unmodeled.EntryKey("", side.exclusive), keeping.keepUnmodifiable(side.inclusive, side.exclusive))
 	}
-	incl := inclusiveBound(constraints, side)
-	if *incl == nil {
-		return nil
-	}
-	setExclusiveBound(constraints, side, *incl)
-	*incl = nil
+	*side.exclusiveBound, *side.bound = *side.bound, nil
 	return nil
-}
-
-// boundProperties names the inclusive and exclusive keyword that bound one
-// side.
-func boundProperties(side boundSide) (inclProperty, exclProperty string) {
-	if side == minBound {
-		return "minimum", "exclusiveMinimum"
-	}
-	return "maximum", "exclusiveMaximum"
-}
-
-// inclusiveBound addresses the Min or Max slot of constraints, so that a caller
-// reading one side can both read and clear it without repeating the side
-// branch.
-func inclusiveBound(constraints *ir.Constraints, side boundSide) **ir.DecimalLiteral {
-	if side == minBound {
-		return &constraints.Min
-	}
-	return &constraints.Max
 }
 
 // unmodifiableExclusiveDiag reports a 3.0 exclusive-bound modifier written
@@ -269,19 +235,6 @@ func unmodifiableExclusiveDiag(inclProperty, exclProperty string) ir.Diagnostic 
 	return diag.Newf(ir.SeverityWarning, diag.DegradedConstruct, ir.Provenance{},
 		"%s is true with no %s beside it to make exclusive, so it bounds nothing; "+
 			"kept verbatim under Unmodeled", exclProperty, inclProperty)
-}
-
-// setExclusiveBound writes the exclusive bound of one side. It never touches
-// the inclusive slot: the two keywords are independent, both apply where both
-// are declared, and overwriting one with the other published a bound the source
-// never wrote (GitHub #33) and hid a change to the overwritten one (GitHub
-// #425).
-func setExclusiveBound(constraints *ir.Constraints, side boundSide, decimalLiteral *ir.DecimalLiteral) {
-	if side == minBound {
-		constraints.ExclusiveMin = decimalLiteral
-		return
-	}
-	constraints.ExclusiveMax = decimalLiteral
 }
 
 // emptyConstraints reports whether constraints carries no scalar constraint set

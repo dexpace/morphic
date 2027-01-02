@@ -98,19 +98,10 @@ func fieldNoteKeyword(keyword string) bool {
 // entry saying something of the field (fieldNoteKeyword) stays. It writes to
 // no map it was given.
 func withoutShapeEntries(declared ir.Provenance, given ir.Unmodeled) ir.Unmodeled {
-	var out ir.Unmodeled
-	for key, entry := range given {
+	return entriesWhere(given, func(key string, entry ir.UnmodeledEntry) bool {
 		keyword, ok := strings.CutPrefix(key, unmodeled.EntryKey("", ""))
-		shape := ok && !strings.Contains(keyword, "/") && !fieldNoteKeyword(keyword) && writtenAtOrUnder(entry.Provenance, declared)
-		if shape {
-			continue
-		}
-		if out == nil {
-			out = ir.Unmodeled{}
-		}
-		out[key] = entry
-	}
-	return out
+		return !ok || strings.Contains(keyword, "/") || fieldNoteKeyword(keyword) || !writtenAtOrUnder(entry.Provenance, declared)
+	})
 }
 
 // writtenAtOrUnder reports whether at is declared or a place within it, in its

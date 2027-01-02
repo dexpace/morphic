@@ -147,27 +147,22 @@ func TestDefaultContentType_ReadsUpToItsBound(t *testing.T) {
 	}
 }
 
-// TestPartValues_ReadsEachItemOfEachDeclaration holds the values a part's
-// encoding applies to: each declaration's type, a list's or a tuple's items in
-// its place, and a union's members, and none at all where a union's members
-// are not read.
-func TestPartValues_ReadsEachItemOfEachDeclaration(t *testing.T) {
+// TestPartValues_ReadsEachItem holds the values a part's encoding applies to:
+// its type, a list's or a tuple's items in its place, and a union's members,
+// and none at all where a union's members are not read.
+func TestPartValues_ReadsEachItem(t *testing.T) {
 	t.Parallel()
 	reg := defaultsRegistry()
 	reg["type/u/lists"] = &ir.Union{ID: "type/u/lists", Variants: []ir.Variant{{Type: ir.TypeRef{Target: "type/list"}}, {Type: ir.TypeRef{Target: "type/model"}}}}
 	chains := chainsOver(reg)
-	decl := func(id ir.TypeID) *ir.Property { return &ir.Property{Type: ir.TypeRef{Target: id}} }
-
-	values, ok := partValues(newPartUnions(), chains, []*ir.Property{decl("type/tuple"), decl("type/u/lists"), decl("type/model")})
-	require.True(t, ok)
-	assert.Equal(t, []ir.TypeRef{
-		{Target: ir.PrimitiveTypeID(ir.PrimitiveInt64)}, {Target: ir.PrimitiveTypeID(ir.PrimitiveBool)},
-		{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}, {Target: "type/model"}, {Target: "type/model"},
-	}, values)
-
-	values, ok = partValues(newPartUnions(), chains, []*ir.Property{decl("type/model"), decl("type/u/missing")})
-	assert.False(t, ok, "a union whose members are not read")
-	assert.Nil(t, values)
+	for id, want := range map[ir.TypeID][]ir.TypeRef{
+		"type/tuple":     {{Target: ir.PrimitiveTypeID(ir.PrimitiveInt64)}, {Target: ir.PrimitiveTypeID(ir.PrimitiveBool)}},
+		"type/u/lists":   {{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}, {Target: "type/model"}},
+		"type/model":     {{Target: "type/model"}},
+		"type/u/missing": nil,
+	} {
+		assert.Equal(t, want, partValues(newPartUnions(), chains, ir.TypeRef{Target: id}), "values of %s", id)
+	}
 }
 
 // TestReadContentEncoding_ReadsEveryDeclaration holds what a part's

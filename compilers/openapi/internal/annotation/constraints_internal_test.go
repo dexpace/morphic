@@ -69,8 +69,8 @@ func TestApplyExclusive_NumericWithoutRootNode(t *testing.T) {
 	schema := &oas3.Schema{ExclusiveMinimum: &values.EitherValue[bool, bool, float64, float64]{Right: new(5.0)}}
 	constraints := &ir.Constraints{}
 	keeping := keptBounds{pointer: "/p"}
-	diagsReports := applyExclusive(constraints, standaloneSchema(schema), minBound, &keeping, false)
-	diags := diagsReports.Diagnostics()
+	statement := standaloneSchema(schema)
+	diags := applyExclusive(statement, numericSides(constraints, statement)[0], &keeping, false).Diagnostics()
 	// The numeric arm is taken (2020-12 dialect, numeric value) but there is no raw
 	// node to read the exact literal from, so nothing is set and no diagnostic.
 	assert.Nil(t, diags)
@@ -497,7 +497,7 @@ func TestConstraints_AttributesAKeptModifierAtItsKeyword(t *testing.T) {
 }
 
 // TestApplyExclusiveFlag_AnUnreadableBoundIsNotAMissingOne pins the difference
-// between a minimum nobody wrote and one that would not read. numericBounds
+// between a minimum nobody wrote and one that would not read. fillDecimal
 // leaves the parsed slot nil in both cases, so a modifier reading only the slot
 // took the second for the first: it drew a diagnostic asserting the keyword was
 // absent, and parked the modifier under Unmodeled as an orphan — on a schema

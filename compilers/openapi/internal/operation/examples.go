@@ -61,11 +61,9 @@ func appendPluralExample(serviceContext servicectx.Context, out []ir.Example, re
 	if ex == nil {
 		return out, nil
 	}
-	ext, diags := annotation.ExtensionsFrom(ex.GetExtensions(), dc.Place(), decl)
-	diags = append(diags, unmodeled.UnknownKeysIn(&ext, ex, dc.Place(), decl)...)
-	beside, besideDiags := servicectx.UnmodeledRefSiblings[soa.Example](serviceContext, re, use, true)
-	ext = unmodeled.MergeUnmodeled(ext, beside)
-	diags = append(diags, besideDiags...)
+	var ext ir.Unmodeled
+	diags := annotation.KeepObject(&ext, ex.GetExtensions(), ex, dc.Place(), decl, "")
+	diags = append(diags, servicectx.KeepRefSiblings[soa.Example](&ext, serviceContext, re, use, true)...)
 	if name == "" {
 		diags = append(diags, keepEmptyName(serviceContext, &ext, use)...)
 	}

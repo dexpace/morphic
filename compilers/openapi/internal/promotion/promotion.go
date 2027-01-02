@@ -585,15 +585,8 @@ func UnionOpenness(promoter Promoter, unmodeled ir.Unmodeled, closed *bool, prov
 // openness clears *closed and marks prov when a source promoter reads target
 // from states openness in unmodeled (extensionOpenness).
 func openness(promoter Promoter, unmodeled ir.Unmodeled, target ExtensionTarget, closed *bool, prov *ir.Provenance) []ir.Diagnostic {
-	open, _, diags := firstStated(unmodeled, promoter.Sources(target), reading[bool]{
-		target: target,
-		read: func(src ExtensionSource, raw ir.RawValue) (bool, sourceValueMeaning) {
-			if len(src.Values) > 0 {
-				return listed(promoter.targets, src, raw)
-			}
-			return extensionOpenness(raw), extValueStated
-		},
-	})
+	// Openness has no wording for a misfit: its vocabulary reads every value.
+	open, _, diags := firstStated(unmodeled, promoter.Sources(target), factReading(promoter.targets, target, "", extensionOpenness))
 	if open {
 		*closed = false
 		prov.Inferred = ir.JoinInferred(prov.Inferred, ExtensionPromotionHeuristic)
@@ -644,32 +637,32 @@ func textReading(target ExtensionTarget) reading[string] {
 	}
 }
 
-// deprecationReading reads a value as saying that what it sits on is deprecated.
-func (p Promoter) deprecationReading() reading[bool] {
+// factReading reads a value as stating the fact target fills: as src's Values
+// state it, by targets, where it lists any (listed), and by target's own
+// vocabulary where it lists none.
+func factReading(targets map[ExtensionTarget][]ExtensionSource, target ExtensionTarget, want string,
+	vocabulary func(raw ir.RawValue) (bool, sourceValueMeaning),
+) reading[bool] {
 	return reading[bool]{
-		target: TargetDeprecation,
-		want:   "is neither text nor a boolean",
+		target: target,
+		want:   want,
 		read: func(src ExtensionSource, raw ir.RawValue) (bool, sourceValueMeaning) {
 			if len(src.Values) > 0 {
-				return listed(p.targets, src, raw)
+				return listed(targets, src, raw)
 			}
-			return statesDeprecated(raw)
+			return vocabulary(raw)
 		},
 	}
 }
 
+// deprecationReading reads a value as saying that what it sits on is deprecated.
+func (p Promoter) deprecationReading() reading[bool] {
+	return factReading(p.targets, TargetDeprecation, "is neither text nor a boolean", statesDeprecated)
+}
+
 // redactionReading reads a value as asking for redaction.
 func (p Promoter) redactionReading() reading[bool] {
-	return reading[bool]{
-		target: TargetRedaction,
-		want:   "is not a boolean",
-		read: func(src ExtensionSource, raw ir.RawValue) (bool, sourceValueMeaning) {
-			if len(src.Values) > 0 {
-				return listed(p.targets, src, raw)
-			}
-			return statesBoolean(raw)
-		},
-	}
+	return factReading(p.targets, TargetRedaction, "is not a boolean", statesBoolean)
 }
 
 // firstStated returns the value of the first of sources to state one, and
@@ -847,10 +840,10 @@ func extensionText(raw ir.RawValue) (string, bool) {
 // The target is *bool because JSON null decodes into a bool without error and
 // leaves it false, so a bare `x-extensible-enum:`, the presence-only spelling
 // this reading exists for, would read as the explicit false that declines.
-func extensionOpenness(raw ir.RawValue) bool {
+func extensionOpenness(raw ir.RawValue) (bool, sourceValueMeaning) {
 	var open *bool
 	if err := json.Unmarshal(raw, &open); err != nil || open == nil {
-		return true
+		return true, extValueStated
 	}
-	return *open
+	return *open, extValueStated
 }

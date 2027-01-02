@@ -715,7 +715,7 @@ func TestLoweringCallGraph_ResolvesAMethodOnAValue(t *testing.T) {
 		{"compilers/openapi/internal/schema", "settleNullCycle", "nullCycle.fixpoint"},     // cycle := newNullCycle(c, members)
 		{"compilers/openapi/internal/operation", "LowerService", "serviceGroups.finalize"}, // groups := newServiceGroups()
 		{"compilers/openapi/internal/operation", "lowerPathItem", "serviceGroups.place"},   // a *serviceGroups parameter
-		{"compilers/openapi/internal/operation", "lowerWebhooks", "serviceGroups.group"},   // the same, in the other caller
+		{"compilers/openapi/internal/operation", "lowerWebhooks", "serviceGroups.place"},   // the same, in the other caller
 		{"compilers/openapi", "optionsFrom", "Options.withDefaults"},                       // Options{}.withDefaults()
 	}
 	for _, e := range edges {

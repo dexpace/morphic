@@ -8,19 +8,28 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
 )
 
-// aboutPair is the message of a report at declarations[passedOver], written at
-// passedOverAt, about a field it and the declaration written at chosenPlace
-// give otherwise. It names the chosen and passed-over places directly so the
-// sentence reads one way regardless of declaration order, and names no model:
-// every model composing the two draws it alike, and ReportOnce names them once.
-func (reports *foldReports) aboutPair(passedOver declarationIndex, passedOverAt, chosenPlace ir.Provenance, gives, chosenPrefix string) string {
-	chosen := placeName(reports.merger.Sources, chosenPlace, passedOverAt.Source)
-	other := placeName(reports.merger.Sources, passedOverAt, passedOverAt.Source)
-	return fmt.Sprintf("field %q: %s and %s %s; chose %s; %s %s", reports.wireName,
-		chosen, other, gives, chosenPrefix, other, reports.declarations[passedOver].keptAs())
+// notePair marks declarations[passedOver] passed over and notes there, as an
+// info, that it and declarations[chosen] give reportedField as gives says, and
+// what the field takes, a format naming where the chosen one is written. It
+// names the two places directly so the sentence reads one way regardless of
+// declaration order, and names no model: every model composing the two draws
+// it alike, and ReportOnce names them once. It returns the note for its caller
+// to say what else it is.
+func (reports *foldReports) notePair(passedOver, chosen declarationIndex, reportedField, gives, takes string) *note {
+	reports.passedOver[passedOver] = true
+	places, sources := reports.merger.places(), reports.merger.Sources
+	at := fieldPlace(places, reports.declarations[passedOver], reportedField)
+	chosenPlace := fieldPlace(places, reports.declarations[chosen], reportedField)
+	chosenName, otherName := placeName(sources, chosenPlace, at.Source), placeName(sources, at, at.Source)
+	diagnostic := diag.Newf(ir.SeverityInfo, diag.DegradedConstruct, at, "field %q: %s and %s %s; chose %s; %s %s", reports.wireName,
+		chosenName, otherName, gives, fmt.Sprintf(takes, chosenName), otherName, reports.declarations[passedOver].keptAs())
+	diagnostic.Related = []ir.Related{{Role: ir.RelatedPrevailing, Provenance: chosenPlace}}
+	reports.notes[passedOver] = append(reports.notes[passedOver], note{Diagnostic: diagnostic})
+	return &reports.notes[passedOver][len(reports.notes[passedOver])-1]
 }
 
 // maxNamedEnumMembers bounds the members enumInWords lists when distinguishing

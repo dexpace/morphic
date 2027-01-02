@@ -15,7 +15,6 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
 	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
-	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -50,14 +49,9 @@ func lowerRequestBody(serviceContext servicectx.Context, loweringState operation
 	payload.Required = new(rb.GetRequired())
 	// soa.RequestBody exposes no GetExtensions at this library version, so the
 	// field is read directly — as annotation.XMLHints already reads its own.
-	bodyExt, bodyExtDiags := annotation.ExtensionsFrom(rb.Extensions, dc.Place(), bodyPtr)
-	payload.Unmodeled = unmodeled.MergeUnmodeled(payload.Unmodeled, bodyExt)
-	diags = append(diags, bodyExtDiags...)
-	diags = append(diags, unmodeled.UnknownKeysIn(&payload.Unmodeled, rb, dc.Place(), bodyPtr)...)
-	beside, besideDiags := servicectx.UnmodeledRefSiblings[soa.RequestBody](serviceContext, src.GetRequestBody(), usePtr, true)
-	payload.Unmodeled = unmodeled.MergeUnmodeled(payload.Unmodeled, beside)
+	diags = append(diags, annotation.KeepObject(&payload.Unmodeled, rb.Extensions, rb, dc.Place(), bodyPtr, "")...)
+	diags = append(diags, servicectx.KeepRefSiblings[soa.RequestBody](&payload.Unmodeled, serviceContext, src.GetRequestBody(), usePtr, true)...)
 	operation.Request = payload
-	diags = append(diags, besideDiags...)
 	hb.RequestContentTypes = contentTypeKeys(rb.GetContent())
 	return diags
 }

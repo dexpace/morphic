@@ -4,9 +4,7 @@
 package deprecation
 
 import (
-	"maps"
-	"slices"
-
+	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -33,42 +31,12 @@ func (r *resolver) service() []ir.Diagnostic {
 		diags = append(diags, r.fill(irOperation.Unmodeled, irOperation.Deprecation, &irOperation.Provenance, ir.EntityRef{Operation: irOperation.ID},
 			"operation", operation)...)
 		diags = append(diags, r.params(irOperation)...)
-		diags = append(diags, r.payload(irOperation.Request)...)
-		for i := range irOperation.Responses {
-			diags = append(diags, r.response(irOperation.Responses[i].Headers, irOperation.Responses[i].Payload)...)
+		headers := irindex.PartHeaders(irOperation.Request)
+		for _, response := range irindex.Responses(irOperation) {
+			headers = append(append(headers, response.Headers), irindex.PartHeaders(response.Payload)...)
 		}
-		for i := range irOperation.Errors {
-			diags = append(diags, r.response(irOperation.Errors[i].Headers, irOperation.Errors[i].Payload)...)
-		}
-		if irOperation.Default != nil {
-			diags = append(diags, r.response(irOperation.Default.Headers, irOperation.Default.Payload)...)
-		}
-	}
-	return diags
-}
-
-// response fills the replacements of a response's headers, hs, and of those its
-// body, payload, declares.
-func (r *resolver) response(hs []ir.Header, payload *ir.Payload) []ir.Diagnostic {
-	return append(r.headers(hs), r.payload(payload)...)
-}
-
-// payload fills the replacements of the headers each media type of payload
-// declares for a part or a stream's items, each among the headers beside it. A
-// part's encoding is a map value, whose Headers still share their array with
-// payload.
-func (r *resolver) payload(payload *ir.Payload) []ir.Diagnostic {
-	if payload == nil {
-		return nil
-	}
-	var diags []ir.Diagnostic
-	for i := range payload.Contents {
-		content := &payload.Contents[i]
-		if content.ItemEncoding != nil {
-			diags = append(diags, r.headers(content.ItemEncoding.Headers)...)
-		}
-		for _, part := range slices.Sorted(maps.Keys(content.Encoding)) {
-			diags = append(diags, r.headers(content.Encoding[part].Headers)...)
+		for _, hs := range headers {
+			diags = append(diags, r.headers(hs)...)
 		}
 	}
 	return diags

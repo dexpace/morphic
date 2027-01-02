@@ -86,11 +86,12 @@ func (r catchAllReading) value(ref ir.TypeRef) *ir.PartEncoding {
 
 // part returns the encoding of a part of type ref with no encoding entry: its
 // structural flags off its type (partTypeFlags), and the content type OpenAPI
-// gives its values by default (withDefaultContentType). Style, Explode and
+// gives its values by default (partUnions.contentTypesOf). Style, Explode and
 // Headers are the entry's to state, and a catch-all's part has none.
 func (r catchAllReading) part(ref ir.TypeRef) ir.PartEncoding {
 	var pe ir.PartEncoding
 	flags := partTypeFlags(r.unions, r.chains, ref, r.multipart)
 	pe.RepeatsPerArrayItem, pe.HasFilename = flags.isMulti(), flags.isFile()
-	return withDefaultContentType(r.unions, r.chains, r.rules, &ir.Property{Type: ref}, r.encodedBy, pe)
+	pe.ContentTypes = r.unions.contentTypesOf(r.chains, defaultKey{rules: r.rules, of: ref.Target, encodedBy: r.encodedBy})
+	return pe
 }

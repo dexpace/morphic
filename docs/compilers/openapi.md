@@ -8587,7 +8587,7 @@ in any case.
   `operation.TestDeclaredMulti_ReadsEveryDeclaration`,
   `operation.TestDefaultContentType_ReadsEachValueByItsRow`,
   `operation.TestDefaultContentType_ReadsUpToItsBound`,
-  `operation.TestPartValues_ReadsEachItemOfEachDeclaration`,
+  `operation.TestPartValues_ReadsEachItem`,
   `operation.TestReadContentEncoding_ReadsEveryDeclaration`,
   `operation.TestPartEncodings_AContentTypeWrittenTakesNoDefault`,
   `operation.TestEncoding_ArrangingFieldsLowerWhereTheyTakeEffect`,

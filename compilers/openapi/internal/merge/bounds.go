@@ -82,61 +82,47 @@ func boundsBeyond(constraints, own *ir.Constraints) *ir.Constraints {
 	return beyond
 }
 
-// boundsOf returns the constraints typeDef's own node holds. A node of any
-// other kind than the six the judgment can intersect holds none it reads.
+// boundsOf returns the constraints typeDef's own node holds, nil where the
+// judgment reads none of its kind (boundsField).
 func boundsOf(typeDef ir.TypeDef) *ir.Constraints {
+	if held := boundsField(typeDef); held != nil {
+		return *held
+	}
+	return nil
+}
+
+// boundsField addresses the constraints of a node of the six kinds the
+// judgment can intersect, and is nil for a node of any other.
+func boundsField(typeDef ir.TypeDef) **ir.Constraints {
 	switch node := typeDef.(type) {
 	case *ir.Union:
-		return node.Constraints
+		return &node.Constraints
 	case *ir.Scalar:
-		return node.Constraints
+		return &node.Constraints
 	case *ir.Enum:
-		return node.Constraints
+		return &node.Constraints
 	case *ir.List:
-		return node.Constraints
+		return &node.Constraints
 	case *ir.Map:
-		return node.Constraints
+		return &node.Constraints
 	case *ir.Tuple:
-		return node.Constraints
+		return &node.Constraints
 	case *ir.Primitive, *ir.Model, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return nil
 }
 
-// withBounds returns a copy of typeDef holding constraints, and typeDef itself
-// where boundsOf reads none of its kind. The copy shares the rest of typeDef,
-// which is read and never written: an editor clones a node before changing it.
-func withBounds(typeDef ir.TypeDef, constraints *ir.Constraints) ir.TypeDef {
-	switch node := typeDef.(type) {
-	case *ir.Union:
-		own := *node
-		own.Constraints = constraints
-		return &own
-	case *ir.Scalar:
-		own := *node
-		own.Constraints = constraints
-		return &own
-	case *ir.Enum:
-		own := *node
-		own.Constraints = constraints
-		return &own
-	case *ir.List:
-		own := *node
-		own.Constraints = constraints
-		return &own
-	case *ir.Map:
-		own := *node
-		own.Constraints = constraints
-		return &own
-	case *ir.Tuple:
-		own := *node
-		own.Constraints = constraints
-		return &own
-	case *ir.Primitive, *ir.Model, *ir.Literal, *ir.External, *ir.Any:
-	default:
-	}
-	return typeDef
+// withCommon returns a copy of typeDef holding typeCommon. The copy shares the
+// rest of typeDef, which is read and never written: an editor clones a node
+// before changing it.
+func withCommon(typeDef ir.TypeDef, typeCommon ir.TypeCommon) ir.TypeDef {
+	node := reflect.ValueOf(typeDef).Elem()
+	copied := reflect.New(node.Type())
+	copied.Elem().Set(node)
+	out, _ := reflect.TypeAssert[ir.TypeDef](copied)
+	*out.Common() = typeCommon
+	return out
 }
 
 // enumAdmitsBounds reports whether an ir.Enum of valueType may hold constraints

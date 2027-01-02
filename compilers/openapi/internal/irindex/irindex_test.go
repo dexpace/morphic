@@ -240,7 +240,8 @@ func TestDocument_MemberAgreesWithMembers(t *testing.T) {
 // TestDocument_WalkNamesEachMemberFromTheRoot pins a walk to the declaration of
 // each token's member, through the type of the member before it, and to nothing
 // where a step names no member or reaches no model, however an alias scalar
-// sits between the steps.
+// sits between the steps. The type it returns is the last member's, the root's
+// for no token.
 func TestDocument_WalkNamesEachMemberFromTheRoot(t *testing.T) {
 	t.Parallel()
 	types := irtest.DocOf(
@@ -255,13 +256,14 @@ func TestDocument_WalkNamesEachMemberFromTheRoot(t *testing.T) {
 		root   ir.TypeID
 		tokens []string
 		want   []ir.PropertyID
+		at     ir.TypeID
 		ok     bool
 	}{
-		"no token":                     {root: "type/page", want: []ir.PropertyID{}, ok: true},
-		"one member":                   {root: "type/page", tokens: []string{"items"}, want: []ir.PropertyID{"property/items"}, ok: true},
-		"a chain":                      {root: "type/page", tokens: []string{"info", "next"}, want: []ir.PropertyID{"property/info", "property/next"}, ok: true},
-		"a root that is an alias":      {root: "type/pagealias", tokens: []string{"info", "next"}, want: []ir.PropertyID{"property/info", "property/next"}, ok: true},
-		"a member typed at an alias":   {root: "type/page", tokens: []string{"aliased", "next"}, want: []ir.PropertyID{"property/aliased", "property/next"}, ok: true},
+		"no token":                     {root: "type/page", want: []ir.PropertyID{}, at: "type/page", ok: true},
+		"one member":                   {root: "type/page", tokens: []string{"items"}, want: []ir.PropertyID{"property/items"}, at: "type/text", ok: true},
+		"a chain":                      {root: "type/page", tokens: []string{"info", "next"}, want: []ir.PropertyID{"property/info", "property/next"}, at: "type/text", ok: true},
+		"a root that is an alias":      {root: "type/pagealias", tokens: []string{"info", "next"}, want: []ir.PropertyID{"property/info", "property/next"}, at: "type/text", ok: true},
+		"a member typed at an alias":   {root: "type/page", tokens: []string{"aliased", "next"}, want: []ir.PropertyID{"property/aliased", "property/next"}, at: "type/text", ok: true},
 		"a member the model lacks":     {root: "type/page", tokens: []string{"gone"}},
 		"a step through a scalar":      {root: "type/page", tokens: []string{"items", "next"}},
 		"a root that is no model":      {root: "type/text", tokens: []string{"next"}},
@@ -271,8 +273,9 @@ func TestDocument_WalkNamesEachMemberFromTheRoot(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got, ok := irindex.New(&ir.Document{Types: types}).Walk(tc.root, tc.tokens)
+			got, at, ok := irindex.New(&ir.Document{Types: types}).Walk(tc.root, tc.tokens)
 			assert.Equal(t, tc.ok, ok)
+			assert.Equal(t, tc.at, at)
 			assert.Equal(t, tc.want, got)
 		})
 	}
@@ -451,4 +454,46 @@ func TestDocument_AliasChainsIsOneIndexReadLive(t *testing.T) {
 	assert.Equal(t, ir.TypeID("n"), end)
 	assert.False(t, cyclic)
 	assert.Equal(t, documentIndex.Types["n"], documentIndex.ChainEndNode("late000"))
+}
+
+// TestResponses_ListsEveryResponse pins the responses of an operation to its
+// success responses, its errors and its default, in that order, and to none
+// for one declaring none.
+func TestResponses_ListsEveryResponse(t *testing.T) {
+	t.Parallel()
+	headers := func(id ir.PropertyID) []ir.Header { return []ir.Header{{ID: id}} }
+	payloads := [4]*ir.Payload{{}, {}, {}, nil}
+	operation := &ir.Operation{
+		Responses: []ir.Response{{Headers: headers("h/first"), Payload: payloads[0]}, {Headers: headers("h/second"), Payload: payloads[1]}},
+		Errors:    []ir.ErrorCase{{Headers: headers("h/error"), Payload: payloads[2]}},
+		Default:   &ir.Response{Headers: headers("h/default")},
+	}
+
+	got := irindex.Responses(operation)
+
+	require.Len(t, got, 4)
+	for i, id := range []ir.PropertyID{"h/first", "h/second", "h/error", "h/default"} {
+		assert.Equal(t, headers(id), got[i].Headers)
+		assert.Same(t, payloads[i], got[i].Payload, "the body of %s", id)
+	}
+	assert.Empty(t, irindex.Responses(&ir.Operation{}))
+}
+
+// TestPartHeaders_ListsEachEncoding pins the header lists of a body to those of
+// each content's item encoding, then of its parts by ID, sharing their arrays
+// with the body, and to none for no body.
+func TestPartHeaders_ListsEachEncoding(t *testing.T) {
+	t.Parallel()
+	headers := func(id ir.PropertyID) []ir.Header { return []ir.Header{{ID: id}} }
+	payload := &ir.Payload{Contents: []ir.Content{
+		{ItemEncoding: &ir.PartEncoding{Headers: headers("h/item")},
+			Encoding: map[ir.PropertyID]ir.PartEncoding{"property/b": {Headers: headers("h/b")}, "property/a": {Headers: headers("h/a")}}},
+		{},
+	}}
+
+	got := irindex.PartHeaders(payload)
+
+	assert.Equal(t, [][]ir.Header{headers("h/item"), headers("h/a"), headers("h/b")}, got)
+	assert.Same(t, &payload.Contents[0].Encoding["property/a"].Headers[0], &got[1][0], "the array is the body's own")
+	assert.Nil(t, irindex.PartHeaders(nil))
 }

@@ -22,10 +22,3 @@ func TestRequestValue_AParameterOnlyABindingNamesResolvesNothing(t *testing.T) {
 	assert.Empty(t, typ)
 	assert.Contains(t, why, "which a binding names and the operation does not hold")
 }
-
-// TestWalkedType_AStepFindingNoMemberHasNoType drives the guard no walk the
-// steps took reaches: a token naming no member types nothing.
-func TestWalkedType_AStepFindingNoMemberHasNoType(t *testing.T) {
-	t.Parallel()
-	assert.Empty(t, walkedType(irindex.New(&ir.Document{Types: ir.TypeRegistry{}}), "type/gone", []string{"a"}))
-}

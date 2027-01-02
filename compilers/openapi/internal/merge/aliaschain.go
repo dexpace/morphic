@@ -229,33 +229,6 @@ func kindWalkEndFrom(lookup ir.TypeLookup, scalar *ir.Scalar, next kindWalkEnd) 
 	return next
 }
 
-// kindWalkEndAtEnd is what a kind walk reads of the type id it ended on, found
-// through lookup as that type is: a primitive's kind, or an enum's value
-// type, and false for any other type, or none.
-func kindWalkEndAtEnd(lookup ir.TypeLookup, id ir.TypeID) endKind {
-	typeDef, held := lookup(id)
-	if !held || ir.IsNilTypeDef(typeDef) {
-		return endKind{}
-	}
-	switch typed := typeDef.(type) {
-	case *ir.Primitive:
-		return endKind{primitive: typed.PrimitiveKind, read: true}
-	case *ir.Enum:
-		return endKind{primitive: typed.ValueType, isEnum: true, read: true}
-	case *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
-	default:
-	}
-	return endKind{}
-}
-
-// endKind is the primitive kind a kind walk's end gives (kindWalkEndAtEnd),
-// whether the end is an enum, whose value type it is, and whether it gives one.
-type endKind struct {
-	primitive ir.PrimitiveKind
-	isEnum    bool
-	read      bool
-}
-
 // instanceTypeOf returns the type the values of scalar are instances of: its Base,
 // but for a Base its Encoding's WireType does not spell, whose values are then
 // of that type, as an instant written as its seconds is a number. A Base

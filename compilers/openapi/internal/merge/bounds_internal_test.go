@@ -664,15 +664,15 @@ func TestFold_ATypeTheRegistryDoesNotHoldHoldsNoBounds(t *testing.T) {
 	assert.Empty(t, *recorded)
 }
 
-// TestWithBounds_ReadsOnlyTheKindsThatHoldThem pins the pair a mint rests on: a
-// kind boundsOf does not read has no copy to make, so a caller holding a model
-// reads no bounds off it and gets it back unchanged.
-func TestWithBounds_ReadsOnlyTheKindsThatHoldThem(t *testing.T) {
+// TestBoundsField_ModelHoldsNone pins the pair a mint rests on: a caller
+// holding a model, a kind the judgment reads no bounds of, reads none off it
+// and has no field to write one to.
+func TestBoundsField_ModelHoldsNone(t *testing.T) {
 	t.Parallel()
 	model := &ir.Model{ID: "type/m", Constraints: &ir.Constraints{MinProperties: new(int64(1))}}
 
 	assert.Nil(t, boundsOf(model))
-	assert.Same(t, model, withBounds(model, &ir.Constraints{}))
+	assert.Nil(t, boundsField(model))
 }
 
 // TestIntersectConstraints_NamesWhatGivesTheValueIntersected pins which sets a conflict

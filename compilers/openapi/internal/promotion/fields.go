@@ -33,16 +33,8 @@ func AllowReserved(promoter Promoter, unmodeled ir.Unmodeled, prov *ir.Provenanc
 	if prov == nil {
 		return false, nil
 	}
-	reserved, _, diags := firstStated(unmodeled, promoter.Sources(TargetAllowReserved), reading[bool]{
-		target: TargetAllowReserved,
-		want:   "is not a boolean",
-		read: func(src ExtensionSource, raw ir.RawValue) (bool, sourceValueMeaning) {
-			if len(src.Values) > 0 {
-				return listed(promoter.targets, src, raw)
-			}
-			return statesBoolean(raw)
-		},
-	})
+	reserved, _, diags := firstStated(unmodeled, promoter.Sources(TargetAllowReserved),
+		factReading(promoter.targets, TargetAllowReserved, "is not a boolean", statesBoolean))
 	if reserved {
 		prov.Inferred = ir.JoinInferred(prov.Inferred, ExtensionPromotionHeuristic)
 	}
@@ -59,21 +51,11 @@ func TokenEndpointAuthMethods(promoter Promoter, unmodeled ir.Unmodeled, inferre
 	if inferred == nil {
 		return nil, nil
 	}
-	text, found, diags := firstStated(unmodeled, promoter.Sources(TargetTokenEndpointAuthMethods), reading[string]{
-		target: TargetTokenEndpointAuthMethods,
-		want:   "is neither a method nor a list of distinct methods",
-		read: func(_ ExtensionSource, raw ir.RawValue) (string, sourceValueMeaning) {
-			methods, ok := ListedText(raw)
-			switch {
-			case !ok || len(slices.Compact(slices.Sorted(slices.Values(methods)))) != len(methods):
-				return "", extValueInvalid
-			case len(methods) == 0:
-				return "", extValueUnstated
-			default:
-				return string(asList(raw)), extValueStated
-			}
-		},
-	})
+	distinct := func(methods []string) bool {
+		return len(slices.Compact(slices.Sorted(slices.Values(methods)))) == len(methods)
+	}
+	text, found, diags := firstStated(unmodeled, promoter.Sources(TargetTokenEndpointAuthMethods),
+		listReading(TargetTokenEndpointAuthMethods, "is neither a method nor a list of distinct methods", distinct))
 	if !found {
 		return nil, diags
 	}

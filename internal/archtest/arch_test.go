@@ -515,7 +515,6 @@ var rules = map[string][]string{
 	// assigns.
 	"compilers/openapi/internal/servers": {module + "/ir", module + "/compilers/compilerkit",
 		module + "/compilers/openapi/internal/annotation",
-		module + "/compilers/openapi/internal/unmodeled",
 		module + "/compilers/openapi/internal/ids",
 		module + "/compilers/openapi/internal/promotion",
 		module + "/compilers/openapi/internal/servicectx",

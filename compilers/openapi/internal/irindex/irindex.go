@@ -124,20 +124,21 @@ func (w *Index) Member(id ir.TypeID, wire string) (*ir.Property, bool) {
 }
 
 // Walk returns the property each token names, from the model root through the
-// type of each member it reaches, and false where a step reaches no model, or
-// a model declaring no member of that name.
-func (w *Index) Walk(root ir.TypeID, tokens []string) ([]ir.PropertyID, bool) {
+// type of each member it reaches, and the type of the last, root for no token,
+// and false where a step reaches no model, or a model declaring no member of
+// that name.
+func (w *Index) Walk(root ir.TypeID, tokens []string) ([]ir.PropertyID, ir.TypeID, bool) {
 	segments := make([]ir.PropertyID, 0, len(tokens))
 	at := root
 	for _, token := range tokens {
 		member, ok := w.Member(at, token)
 		if !ok {
-			return nil, false
+			return nil, "", false
 		}
 		segments = append(segments, member.ID)
 		at = member.Type.Target
 	}
-	return segments, true
+	return segments, at, true
 }
 
 // Members returns the members of the model id's chain ends on

@@ -64,7 +64,9 @@ func bodyInput(documentIndex *irindex.Index, operation *ir.Operation, tokens []s
 	if len(tokens) == 0 {
 		return &ir.InputPath{}, "", ""
 	}
-	return &ir.InputPath{Segments: segments}, walkedType(documentIndex, operation.Request.Contents[0].Type.Target, tokens), ""
+	// BodyPath took this walk, so each step reads a kept answer.
+	_, typeID, _ := documentIndex.Walk(operation.Request.Contents[0].Type.Target, tokens)
+	return &ir.InputPath{Segments: segments}, typeID, ""
 }
 
 // paramInput is the member of operation's parameter id that names walk to, the
@@ -80,27 +82,11 @@ func paramInput(documentIndex *irindex.Index, operation *ir.Operation, id ir.Par
 	if len(names) == 0 {
 		return in, root, ""
 	}
-	segments, ok := documentIndex.Walk(root, names)
+	segments, typeID, ok := documentIndex.Walk(root, names)
 	if !ok {
 		return nil, "", "reads " + strings.Join(names, ".") + " of parameter " + strconv.Quote(operation.Params[i].Name.Source) +
 			", which holds no such chain of members"
 	}
 	in.Segments = segments
-	return in, walkedType(documentIndex, root, names), ""
-}
-
-// walkedType is the type of the member tokens walk to from root, a walk
-// irindex.Index.Walk has already taken, so each step reads a
-// kept answer. It is "" where a step finds no member, which no such walk
-// leaves.
-func walkedType(documentIndex *irindex.Index, root ir.TypeID, tokens []string) ir.TypeID {
-	at := root
-	for _, token := range tokens {
-		member, ok := documentIndex.Member(at, token)
-		if !ok {
-			return ""
-		}
-		at = member.Type.Target
-	}
-	return at
+	return in, typeID, ""
 }

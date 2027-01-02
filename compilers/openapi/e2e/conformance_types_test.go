@@ -333,7 +333,7 @@ func inlinePropertyTarget(t *testing.T, doc *ir.Document, id ir.TypeID, wire str
 }
 
 // assertSharedResponseAcrossStatus reads the one shape that puts lowerResponse
-// and lowerErrorCase on the same declaration: a components/responses entry
+// and errorCaseOf on the same declaration: a components/responses entry
 // mounted at both a success and an error status. Both intern the body type at
 // the component's pointer, so the two mints race for it and the passed-over
 // one's naming hint is discarded, which the order-invariance oracle reports as

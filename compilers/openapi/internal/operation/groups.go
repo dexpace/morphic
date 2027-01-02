@@ -56,13 +56,11 @@ func lowerTagDefs(serviceContext servicectx.Context) ([]ir.TagDef, []ir.Diagnost
 // no field for: its x-* and undeclared keys unscoped, and its externalDocs
 // object's under externalDocs (docs/ir/unmodeled.md#carriers).
 func tagKeys(serviceContext servicectx.Context, t *soa.Tag, ptr jsontext.Pointer) (ir.Unmodeled, []ir.Diagnostic) {
-	kept, diags := annotation.ExtensionsFrom(t.GetExtensions(), serviceContext.Place(), ptr)
-	diags = append(diags, unmodeled.UnknownKeysIn(&kept, t, serviceContext.Place(), ptr)...)
+	var kept ir.Unmodeled
+	diags := annotation.KeepObject(&kept, t.GetExtensions(), t, serviceContext.Place(), ptr, "")
 	ed, edPtr := t.GetExternalDocs(), jsonpointer.Append(ptr, "externalDocs")
-	edExt, edDiags := annotation.ExtensionsUnder(ed.GetExtensions(), serviceContext.Place(), edPtr, "externalDocs")
-	kept = unmodeled.MergeUnmodeled(kept, edExt)
-	diags = append(diags, edDiags...)
-	return kept, append(diags, unmodeled.UnknownKeysUnder(&kept, ed, serviceContext.Place(), edPtr, "externalDocs")...)
+	diags = append(diags, annotation.KeepObject(&kept, ed.GetExtensions(), ed, serviceContext.Place(), edPtr, "externalDocs")...)
+	return kept, diags
 }
 
 // tagGroups gives each group a declared tag forms the vendor extensions of the
@@ -339,38 +337,27 @@ func newServiceGroups(tags []*soa.Tag) *serviceGroups {
 	}
 }
 
-// group returns the group with the given ID, creating it via mk on first sight
-// and recording its insertion order. It stamps the ID itself, so a group's ID is
-// its key by construction rather than by every caller repeating it.
-func (g *serviceGroups) group(id ir.GroupID, mk func() ir.OperationGroup) *ir.OperationGroup {
-	if existing, ok := g.byID[id]; ok {
-		return existing
-	}
-	created := mk()
-	created.ID = id
-	g.byID[id] = &created
-	g.order = append(g.order, id)
-	return &created
-}
-
 // place returns the innermost group of levels, creating each level on first
 // sight nested under the one before it. A level's parent is fixed when it is
 // created, which is sound because every operation reaching a group reaches it
 // through the same outer levels: a tag's chain is its descendants' too
 // (tagIndex.chain), and a group path's prefix names the group it nests in
 // (ids.ExtensionGroup). It puts each parent before its children in the
-// insertion order.
+// insertion order, and stamps each group with its key, so the two agree by
+// construction.
 func (g *serviceGroups) place(levels []groupLevel) *ir.OperationGroup {
-	var grp *ir.OperationGroup
 	var parent ir.GroupID
-	for _, groupLevel := range levels {
-		if _, seen := g.byID[groupLevel.id]; !seen && parent != "" {
-			g.parentOf[groupLevel.id] = parent
+	for _, level := range levels {
+		if _, seen := g.byID[level.id]; !seen {
+			g.byID[level.id] = &ir.OperationGroup{ID: level.id, Name: level.name, Docs: level.docs}
+			g.order = append(g.order, level.id)
+			if parent != "" {
+				g.parentOf[level.id] = parent
+			}
 		}
-		grp = g.group(groupLevel.id, func() ir.OperationGroup { return ir.OperationGroup{Name: groupLevel.name, Docs: groupLevel.docs} })
-		parent = groupLevel.id
+		parent = level.id
 	}
-	return grp
+	return g.byID[parent]
 }
 
 // finalize returns the accumulated groups in insertion order, each carrying the

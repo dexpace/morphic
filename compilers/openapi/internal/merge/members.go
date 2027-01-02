@@ -51,18 +51,28 @@ func DeclaredAt(propertyDecl ir.PropertyDecl) Declared {
 func (declarations *ModelPropertyDeclarations) Reconcile(merger Merger, tables map[ir.TypeID]RedeclaredWireNameTable, shared map[string]bool) ([]ir.Diagnostic, RedeclaredWireNameTable) {
 	entryDeclarations, inherited := declarations.entryDeclarations(merger, tables)
 	diags := make([]ir.Diagnostic, 0, len(declarations.byWire))
-	for _, memberField := range slices.SortedFunc(maps.Values(declarations.byWire), func(first, second *field) int { return cmp.Compare(first.pos, second.pos) }) {
-		fieldDeclarations := slices.Clone(memberField.decls)
-		fieldDeclarations[0].property = declarations.model.Properties[memberField.pos]
-		wire := fieldDeclarations[0].property.WireName
-		fieldDeclarations = inOrder(fieldDeclarations, entryDeclarations[wire])
+	for _, own := range declarations.ownDeclarations() {
+		wire := own[0].property.WireName
+		diags = append(diags, declarations.settle(merger, inOrder(own, entryDeclarations[wire]))...)
 		delete(entryDeclarations, wire)
-		diags = append(diags, declarations.settle(merger, propertySlot{index: memberField.pos, existing: true}, fieldDeclarations)...)
 	}
 	for _, wire := range slices.Sorted(maps.Keys(entryDeclarations)) {
-		diags = append(diags, declarations.settle(merger, propertySlot{}, entryDeclarations[wire])...)
+		diags = append(diags, declarations.settle(merger, entryDeclarations[wire])...)
 	}
 	return diags, declarations.members(shared, inherited)
+}
+
+// ownDeclarations returns every declaration of each field the model declares,
+// the fields in the order their properties sit and the first declaration's
+// property read off the model.
+func (declarations *ModelPropertyDeclarations) ownDeclarations() [][]declaration {
+	out := make([][]declaration, 0, len(declarations.byWire))
+	for _, memberField := range slices.SortedFunc(maps.Values(declarations.byWire), func(first, second *field) int { return cmp.Compare(first.pos, second.pos) }) {
+		own := slices.Clone(memberField.decls)
+		own[0].property = declarations.model.Properties[memberField.pos]
+		out = append(out, own)
+	}
+	return out
 }
 
 // members returns the model's RedeclaredWireNameTable once settled: each name
@@ -87,54 +97,68 @@ func (declarations *ModelPropertyDeclarations) members(shared map[string]bool, i
 }
 
 // settle folds fieldDeclarations, one member's declarations, where at least two
-// are, into the model's property at slot.index when slot.existing holds, or
-// appends one when slot is zero. A member only the model declares keeps its
-// identity, as does one whose own declaration no other model holds (heldAlone),
-// so no order of them moves it (GitHub #1931); any other takes an identity in
-// the composed namespace, placed by where its declarations are written.
-func (declarations *ModelPropertyDeclarations) settle(merger Merger, slot propertySlot, fieldDeclarations []declaration) []ir.Diagnostic {
+// are, into the model (place). A member only the model declares keeps its
+// identity; one an entry brings a declaration of takes identity's.
+func (declarations *ModelPropertyDeclarations) settle(merger Merger, fieldDeclarations []declaration) []ir.Diagnostic {
 	if len(fieldDeclarations) < 2 {
 		return nil
 	}
-	if !slices.ContainsFunc(fieldDeclarations, isFromEntry) {
-		merged, valueWrittenAt, diags := merger.fold(fieldDeclarations)
-		discardDropped(merger.Discarded, fieldDeclarations, merged)
-		declarations.place(slot, merged)
-		declarations.typeAt[merged.WireName], declarations.valueWrittenAt[merged.WireName] = typeSites(merger.resolve, merged, fieldDeclarations), valueWrittenAt
-		return deciding(diags, merged.ID, declarations.model.Provenance)
+	var merged ir.Property
+	var valueWrittenAt map[string]ir.Provenance
+	var diags []ir.Diagnostic
+	if slices.ContainsFunc(fieldDeclarations, isFromEntry) {
+		own := slices.DeleteFunc(slices.Clone(fieldDeclarations), isFromEntry)
+		identity := declarations.identity(merger, fieldDeclarations[0].property.WireName, own, assembledFrom(fieldDeclarations))
+		merged, valueWrittenAt, diags = merger.foldAt(fieldDeclarations, identity.key, identity.assembled)
+		merged, _ = declarations.adopt(merged, identity)
+	} else {
+		merged, valueWrittenAt, diags = merger.fold(fieldDeclarations)
+		declarations.place(merged)
 	}
-	own := slices.DeleteFunc(slices.Clone(fieldDeclarations), isFromEntry)
-	var fieldPointer jsontext.Pointer
-	var chosenIdentity ir.Property
+	discardDropped(merger.Discarded, fieldDeclarations, merged)
+	declarations.typeAt[merged.WireName], declarations.valueWrittenAt[merged.WireName] = typeSites(merger.resolve, merged, fieldDeclarations), valueWrittenAt
+	return deciding(diags, merged.ID, declarations.model.Provenance)
+}
+
+// memberIdentity is the identity a member more than one model declares takes on
+// one of them: its ID and where it is placed, key, the pointer the nodes its
+// fold mints sit under, and assembled, the declarations a member no schema is
+// written at is assembled from, nil for one keeping a declaration's identity.
+type memberIdentity struct {
+	id         ir.PropertyID
+	key        jsontext.Pointer
+	assembled  []jsontext.Pointer
+	provenance ir.Provenance
+}
+
+// identity returns the identity the member wire takes on the model: where one
+// of own, the model's declarations of it, gives the member its identity and no
+// other model holds that one (heldAlone), that declaration's, so no order of
+// them moves it (GitHub #1931); else one in the composed namespace
+// (composedMember), placed by assembled, where its declarations are written.
+func (declarations *ModelPropertyDeclarations) identity(merger Merger, wire string, own []declaration, assembled []jsontext.Pointer) memberIdentity {
 	if len(own) > 0 {
 		judged, _ := judgedFirst(merger.places(), own)
-		chosenIdentity = identityDeclaration(judged).property
-		_, fieldPointer = fieldSpan(judged)
+		if chosen := identityDeclaration(judged).property; declarations.heldAlone(merger, chosen) {
+			_, key := fieldSpan(judged)
+			return memberIdentity{id: chosen.ID, provenance: chosen.Provenance, key: key}
+		}
 	}
-	identityKept := len(own) > 0 && declarations.heldAlone(merger, chosenIdentity)
-	if !identityKept {
-		fieldPointer = composedMember(merger.IDs, declarations.model, fieldDeclarations[0].property.WireName)
-	}
-	var assembled []jsontext.Pointer
-	if !identityKept {
-		assembled = assembledFrom(fieldDeclarations)
-	}
-	merged, valueWrittenAt, diags := merger.foldAt(fieldDeclarations, fieldPointer, assembled)
-	discardDropped(merger.Discarded, fieldDeclarations, merged)
-	inferred := merged.Provenance.Inferred
-	if identityKept {
-		merged.ID, merged.Provenance = chosenIdentity.ID, chosenIdentity.Provenance
-	} else {
-		merged.ID, merged.Provenance = merger.IDs.ComposedProperty(fieldPointer), merger.Doc.At(fieldPointer, assembled...)
-	}
-	merged.Provenance.Inferred = inferred
+	at := composedMember(merger.IDs, declarations.model, wire)
+	return memberIdentity{id: merger.IDs.ComposedProperty(at), provenance: merger.Doc.At(at, assembled...), key: at, assembled: assembled}
+}
+
+// adopt places merged, a member other models' declarations decide too, on the
+// model under identity, required where the model requires a name it did not
+// declare, and returns it as placed and its index in model.Properties.
+func (declarations *ModelPropertyDeclarations) adopt(merged ir.Property, identity memberIdentity) (ir.Property, int) {
+	identity.provenance.Inferred = merged.Provenance.Inferred
+	merged.ID, merged.Provenance = identity.id, identity.provenance
 	if i := slices.Index(declarations.model.RequiredProperties, merged.WireName); i >= 0 {
 		declarations.model.RequiredProperties = slices.Delete(declarations.model.RequiredProperties, i, i+1)
 		merged.Required = true
 	}
-	declarations.place(slot, merged)
-	declarations.typeAt[merged.WireName], declarations.valueWrittenAt[merged.WireName] = typeSites(merger.resolve, merged, fieldDeclarations), valueWrittenAt
-	return deciding(diags, merged.ID, declarations.model.Provenance)
+	return merged, declarations.place(merged)
 }
 
 // discardDropped records any TypeID a declaration in decls carried that merged
@@ -298,31 +322,26 @@ func (declarations *ModelPropertyDeclarations) heldAlone(merger Merger, declared
 	return model.Contains(at.Pointer) && !carriedApart(merger.Context, at, model)
 }
 
-// propertySlot locates where a settled property lands on a model: at index
-// when existing is true, or appended as a new property when zero.
-type propertySlot struct {
-	index    int
-	existing bool
-}
-
-// place writes property as the model's property at slot.index when
-// slot.existing holds, or appends it when slot is zero. A discriminator naming
+// place writes property as the model's property of its wire name, or appends it
+// where the model declares none, and returns its index. A discriminator naming
 // the property it replaces names property, and so does one naming by its name
 // a member the model did not declare when the walk read it, which the model
 // now declares (docs/compilers/openapi.md#discriminator).
-func (declarations *ModelPropertyDeclarations) place(slot propertySlot, property ir.Property) {
+func (declarations *ModelPropertyDeclarations) place(property ir.Property) int {
 	discriminator := declarations.model.Discriminator
-	if !slot.existing {
+	memberField, declared := declarations.byWire[property.WireName]
+	if !declared {
 		declarations.model.Properties = append(declarations.model.Properties, property)
 		if discriminator != nil && discriminator.Property == "" && discriminator.PropertyName != "" && discriminator.PropertyName == property.Name.Source {
 			discriminator.Property, discriminator.PropertyName = property.ID, ""
 		}
-		return
+		return len(declarations.model.Properties) - 1
 	}
-	if discriminator != nil && discriminator.Property == declarations.model.Properties[slot.index].ID {
+	if discriminator != nil && discriminator.Property == declarations.model.Properties[memberField.pos].ID {
 		discriminator.Property = property.ID
 	}
-	declarations.model.Properties[slot.index] = property
+	declarations.model.Properties[memberField.pos] = property
+	return memberField.pos
 }
 
 // deciding returns diags, each listing id, the property the fold decided, as

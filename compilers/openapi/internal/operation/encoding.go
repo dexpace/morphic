@@ -114,10 +114,8 @@ func keepIgnoredFields(serviceContext servicectx.Context, enc *soa.Encoding, enc
 func encodingUnmodeled(serviceContext servicectx.Context, enc *soa.Encoding, encPtr jsontext.Pointer, scope string) (ir.Unmodeled, []ir.Diagnostic) {
 	var out ir.Unmodeled
 	diags := nestedEncodings(serviceContext, &out, enc, encPtr, scope)
-	ext, extDiags := annotation.ExtensionsUnder(enc.GetExtensions(), serviceContext.Place(), encPtr, scope)
-	out = unmodeled.MergeUnmodeled(out, ext)
-	diags = append(diags, extDiags...)
-	return out, append(diags, unmodeled.UnknownKeysUnder(&out, enc, serviceContext.Place(), encPtr, scope)...)
+	diags = append(diags, annotation.KeepObject(&out, enc.GetExtensions(), enc, serviceContext.Place(), encPtr, scope)...)
+	return out, diags
 }
 
 // nestedEncodingFields are the OpenAPI 3.2 Encoding Object fields that carry a

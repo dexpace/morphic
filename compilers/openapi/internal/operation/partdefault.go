@@ -5,7 +5,6 @@ package operation
 
 import (
 	"context"
-	"slices"
 
 	"github.com/speakeasy-api/openapi/jsonschema/oas3"
 
@@ -58,42 +57,17 @@ func readContentEncoding(serviceContext servicectx.Context, schemas []*oas3.JSON
 	}
 }
 
-// partValues returns the types of the values a part's Encoding Object applies
-// to, decls declaring the part: each declaration's type, a union's members in
-// its place (unionMembers), and a list's or a tuple's elements in place of the
-// list, since an encoding applies to each item of an array part (OpenAPI 3.2
-// §4.15.1). ok is false where a union's members are not read. A union's values
-// are read once a run (partUnions.valuesOf), and a part declared once by a
-// union takes them as they are, a list it only reads.
-func partValues(unions *partUnions, chains *runChains, decls []*ir.Property) (values []ir.TypeRef, ok bool) {
-	for _, property := range decls {
-		union, isUnion := bodyNode(chains, property.Type.Target).(*ir.Union)
-		if !isUnion || union == nil {
-			values = append(values, itemsOf(chains, property.Type)...)
-			continue
-		}
-		held, read := unions.valuesOf(chains, union)
-		switch {
-		case !read:
-			return nil, false
-		case len(decls) == 1:
-			return held, true
-		}
-		values = append(values, held...)
+// partValues returns the types of the values the Encoding Object of a part of
+// type ref applies to: ref itself, a union's members in its place
+// (unionMembers), and a list's or a tuple's elements in place of the list,
+// since an encoding applies to each item of an array part (OpenAPI 3.2
+// §4.15.1), and none where a union's members are not read. A union's values are
+// read once a run (partUnions.valuesOf).
+func partValues(unions *partUnions, chains *runChains, ref ir.TypeRef) []ir.TypeRef {
+	if union, isUnion := bodyNode(chains, ref.Target).(*ir.Union); isUnion && union != nil {
+		return unions.valuesOf(chains, union)
 	}
-	return values, true
-}
-
-// withDefaultContentType returns pe, the encoding of a part decls declare,
-// with the content type OpenAPI gives it by default, encodedBy saying what its
-// declarations write of contentEncoding, and decl the one declaration of the
-// part. The run's store reads it once for every part so declared
-// (partUnions.partDefault).
-func withDefaultContentType(unions *partUnions, chains *runChains, rules specrules.EncodingRules, decl *ir.Property, encodedBy contentEncoding, pe ir.PartEncoding) ir.PartEncoding {
-	if types, ok := unions.partDefault(chains, rules, decl, encodedBy); ok {
-		pe.ContentTypes = slices.Clone(types)
-	}
-	return pe
+	return itemsOf(chains, ref)
 }
 
 // itemsOf returns the element types of ref where it names a list or a
@@ -297,7 +271,7 @@ type itemDefault struct {
 
 // Apply writes the default to the item encoding and no node of registry.
 func (d itemDefault) Apply(_ context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
-	types := partUnionsOf(d.c).itemDefault(runChainsOf(d.c, registry, aliases), servicectx.EncodingRules(d.c), d.item, d.encoded)
-	d.encoding.ContentTypes = slices.Clone(types)
+	d.encoding.ContentTypes = partUnionsOf(d.c).contentTypesOf(runChainsOf(d.c, registry, aliases),
+		defaultKey{rules: servicectx.EncodingRules(d.c), of: d.item.Target, encodedBy: d.encoded, item: true})
 	return nil
 }

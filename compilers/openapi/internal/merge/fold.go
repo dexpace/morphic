@@ -363,15 +363,13 @@ type fieldFold struct {
 	chosen       declarationIndex
 }
 
-// note is one diagnostic the fold reports at a declaration.
+// note is one diagnostic the fold reports at a declaration, with the conflict
+// it reports there once (foldReports.disagree) or the field of a type it says
+// the declaration gives otherwise (builder.differ), each empty for another.
 type note struct {
-	chosenAt      *ir.Provenance
-	at            ir.Provenance
-	code          string
-	message       string
 	disagreesOver string
 	heldField     string
-	severity      ir.Severity
+	ir.Diagnostic
 }
 
 // newFieldFold judges every pair of decls once, picks the chosen declaration
@@ -473,7 +471,6 @@ func unheldCopy(lookup ir.TypeLookup, declarations []declaration, pos position) 
 // type: they describe the shape passed over, and adopting them would leave one
 // field asserting two contradictory things.
 func (f *fieldFold) drop(index declarationIndex) {
-	f.reports.passedOver[index] = true
 	chosenType, passedOverType := f.merged.Type.Target, f.reports.declarations[index].property.Type.Target
 	switch f.rel[f.chosen][index] {
 	case relDisjoint:
@@ -503,7 +500,6 @@ func (f *fieldFold) keepAnnotatedCopies() {
 		if !apart {
 			continue
 		}
-		f.reports.passedOver[i] = true
 		chosenType := f.merged.Type.Target
 		if len(f.conjuncts) > 0 {
 			chosenType = f.reports.declarations[chosenIndex].property.Type.Target
@@ -576,36 +572,23 @@ func (f *fieldFold) annotatedApart(index declarationIndex) (declarationIndex, bo
 // declarations[chosenIndex] gives, relate as relation says, naming as chosen
 // the first written of the declarations giving chosenType (chosenDeclaration).
 func (reports *foldReports) reportPassedOver(index, chosenIndex declarationIndex, chosenType, passedOverType ir.TypeID, relation string) {
-	places := reports.merger.places()
 	chosenFirst := reports.chosenDeclaration(chosenIndex, typedAs(reports.declarations, chosenIndex), fieldGivenTogether)
-	passedOverAt := fieldPlace(places, reports.declarations[index], fieldGivenTogether)
-	chosenPlace := fieldPlace(places, reports.declarations[chosenFirst], fieldGivenTogether)
-	chosenPlaceName := placeName(reports.merger.Sources, chosenPlace, passedOverAt.Source)
 	chosenName, otherName := typePairNames(reports.merger.registryReader(), chosenType, passedOverType)
-	gives := fmt.Sprintf("give types %s and %s %s", chosenName, otherName, relation)
-	reports.notes[index] = append(reports.notes[index], note{severity: ir.SeverityInfo, code: diag.DegradedConstruct, at: passedOverAt, chosenAt: &chosenPlace,
-		message: reports.aboutPair(index, passedOverAt, chosenPlace, gives, "the type "+chosenPlaceName+" gives")})
+	reports.notePair(index, chosenFirst, fieldGivenTogether, fmt.Sprintf("give types %s and %s %s", chosenName, otherName, relation), "the type %s gives")
 }
 
 // disagree notes the conflicting-redeclaration warning at declarations[index],
 // which says something of reportedField, disagreesOver, that
-// declarations[chosenIndex] says otherwise, and marks it passed over. Warning,
+// declarations[chosenIndex] says otherwise, once (notePair). Warning,
 // not info: the two cannot both hold, or no one value states them. It names as
 // chosen the first written of the declarations agreeing with
 // declarations[chosenIndex], agrees saying which.
 func (reports *foldReports) disagree(index, chosenIndex declarationIndex, reportedField, disagreesOver string, agrees declarationPredicate) {
-	reports.passedOver[index] = true
 	if slices.ContainsFunc(reports.notes[index], func(item note) bool { return item.disagreesOver == disagreesOver }) {
 		return
 	}
-	places := reports.merger.places()
-	chosenFirst := reports.chosenDeclaration(chosenIndex, agrees, reportedField)
-	passedOverAt := fieldPlace(places, reports.declarations[index], reportedField)
-	chosenPlace := fieldPlace(places, reports.declarations[chosenFirst], reportedField)
-	chosenPlaceName := placeName(reports.merger.Sources, chosenPlace, passedOverAt.Source)
-	reports.notes[index] = append(reports.notes[index], note{severity: ir.SeverityWarning, code: diag.ConflictingRedeclaration,
-		disagreesOver: disagreesOver, at: passedOverAt, chosenAt: &chosenPlace,
-		message: reports.aboutPair(index, passedOverAt, chosenPlace, "disagree: "+disagreesOver, "what "+chosenPlaceName+" says")})
+	noted := reports.notePair(index, reports.chosenDeclaration(chosenIndex, agrees, reportedField), reportedField, "disagree: "+disagreesOver, "what %s says")
+	noted.Severity, noted.Code, noted.disagreesOver = ir.SeverityWarning, diag.ConflictingRedeclaration, disagreesOver
 }
 
 // placeName is how a report written in the document in names place: its
@@ -812,7 +795,7 @@ func (reports *foldReports) noteRefusal(index declarationIndex, what []string, o
 	if ownRefuses {
 		severity = ir.SeverityWarning
 	}
-	reports.notes[index] = append(reports.notes[index], note{severity: severity, code: diag.DegradedConstruct, at: at, message: fmt.Sprintf(
+	reports.notes[index] = append(reports.notes[index], note{Diagnostic: diag.Newf(severity, diag.DegradedConstruct, at,
 		"field %q: the type its declarations merge to refuses the %s %s gives; not adopted, "+
 			"and that declaration %s", reports.wireName, diag.Series(what), placeName(reports.merger.Sources, at, at.Source),
 		reports.declarations[index].keptAs())})
@@ -1059,21 +1042,13 @@ func lastWritten[T any](reports *foldReports, reportedField string,
 		otherValue, givesToo := of(index, &reports.declarations[index].property)
 		return givesToo && same(chosen, otherValue)
 	}
-	places := reports.merger.places()
 	chosenFirst := reports.chosenDeclaration(at, givesKept, reportedField)
 	for i := declarationIndex(len(reports.declarations)) - 1; i >= 0; i-- {
 		declaredValue, gives := of(i, &reports.declarations[i].property)
 		if !gives || same(chosen, declaredValue) {
 			continue
 		}
-		reports.passedOver[i] = true
-		passedOverAt := fieldPlace(places, reports.declarations[i], reportedField)
-		chosenPlace := fieldPlace(places, reports.declarations[chosenFirst], reportedField)
-		chosenPlaceName := placeName(reports.merger.Sources, chosenPlace, passedOverAt.Source)
-		reports.notes[i] = append(reports.notes[i], note{severity: ir.SeverityInfo, code: diag.DegradedConstruct,
-			at: passedOverAt, chosenAt: &chosenPlace,
-			message: reports.aboutPair(i, passedOverAt, chosenPlace, "give its "+reportedField+" differently",
-				"the one "+chosenPlaceName+" gives")})
+		reports.notePair(i, chosenFirst, reportedField, "give its "+reportedField+" differently", "the one %s gives")
 	}
 	reports.singleSource(reportedField, at, givesKept)
 	return chosen, at
@@ -1093,8 +1068,8 @@ func (reports *foldReports) singleSource(reportedField string, chosenIndex decla
 // note records a diagnostic about declarations[index] alone, reported when the
 // fold finishes where that declaration is written (fieldPlace).
 func (reports *foldReports) note(index declarationIndex, severity ir.Severity, code, format string, args ...any) {
-	reports.notes[index] = append(reports.notes[index], note{severity: severity, code: code, message: fmt.Sprintf(format, args...),
-		at: fieldPlace(reports.merger.places(), reports.declarations[index], fieldGivenTogether)})
+	at := fieldPlace(reports.merger.places(), reports.declarations[index], fieldGivenTogether)
+	reports.notes[index] = append(reports.notes[index], note{Diagnostic: diag.Newf(severity, code, at, format, args...)})
 }
 
 // foldUnmodeled unions every declaration's Unmodeled into the field's: a key
@@ -1106,7 +1081,6 @@ func (reports *foldReports) note(index declarationIndex, severity ir.Severity, c
 func (f *fieldFold) foldUnmodeled() {
 	var merged ir.Unmodeled
 	from := map[string]declarationIndex{}
-	places := f.reports.merger.places()
 	for i := declarationIndex(len(f.reports.declarations)) - 1; i >= 0; i-- {
 		decl := f.reports.declarations[i]
 		given := decl.property.Unmodeled
@@ -1130,15 +1104,8 @@ func (f *fieldFold) foldUnmodeled() {
 					merged[key] = entry
 				}
 			default:
-				f.reports.passedOver[i] = true
 				chosenFirst := f.reports.chosenDeclaration(at, keepsEntry(f.reports.declarations, f.reports.merger.Context, merged, key), key)
-				passedOverAt := fieldPlace(places, f.reports.declarations[i], key)
-				chosenPlace := fieldPlace(places, f.reports.declarations[chosenFirst], key)
-				chosenPlaceName := placeName(f.reports.merger.Sources, chosenPlace, passedOverAt.Source)
-				f.reports.notes[i] = append(f.reports.notes[i], note{severity: ir.SeverityInfo, code: diag.DegradedConstruct,
-					at: passedOverAt, chosenAt: &chosenPlace,
-					message: f.reports.aboutPair(i, passedOverAt, chosenPlace, "give its "+key+" differently",
-						"the one "+chosenPlaceName+" gives")})
+				f.reports.notePair(i, chosenFirst, key, "give its "+key+" differently", "the one %s gives")
 			}
 		}
 	}
@@ -1184,12 +1151,14 @@ func sameEntry(walk FieldDeclarationContext, first, second ir.UnmodeledEntry) bo
 }
 
 // finish returns the field and, declaration by declaration, what the fold noted
-// there (note.at), keeping each declaration the model declares that it passed
+// there, keeping each declaration the model declares that it passed
 // over something of verbatim (keepPassedOver).
 func (f *fieldFold) finish() (ir.Property, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	for i := range declarationIndex(len(f.reports.declarations)) {
-		diags = appendNoteDiagnostics(diags, f.reports.notes[i]...)
+		for _, noted := range f.reports.notes[i] {
+			diags = append(diags, noted.Diagnostic)
+		}
 		diags = append(diags, f.reports.keepPassedOver(&f.merged, i)...)
 	}
 	return f.merged, diags
@@ -1204,18 +1173,4 @@ func (reports *foldReports) keepPassedOver(merged *ir.Property, index declaratio
 		return nil
 	}
 	return reports.merger.keepPassedOverDeclaration(merged, decl.property.Provenance, decl.source)
-}
-
-// appendNoteDiagnostics appends to diags what notes say, each where it sits
-// (note.at), naming where the declaration it chose is written where it is
-// about a pair (ir.RelatedPrevailing).
-func appendNoteDiagnostics(diags []ir.Diagnostic, notes ...note) []ir.Diagnostic {
-	for _, current := range notes {
-		diagnostic := diag.Newf(current.severity, current.code, current.at, "%s", current.message)
-		if current.chosenAt != nil {
-			diagnostic.Related = []ir.Related{{Role: ir.RelatedPrevailing, Provenance: *current.chosenAt}}
-		}
-		diags = append(diags, diagnostic)
-	}
-	return diags
 }

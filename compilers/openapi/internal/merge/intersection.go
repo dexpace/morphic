@@ -103,22 +103,15 @@ func (b *builder) keepValueSets(enum *ir.Enum, all []member) {
 	if b.dry {
 		return
 	}
-	places := b.reports.merger.places()
 	for _, current := range all {
-		decl := b.reports.declarations[current.decl]
-		if decl.via != nil {
+		if b.reports.declarations[current.decl].via != nil {
 			continue
 		}
-		at := decl.property.Provenance
-		for _, diagnostic := range b.reports.merger.keepVerbatim(&enum.Unmodeled, chosenDeclarationKey(b.fieldPointer, at.Pointer), at, decl.source) {
-			b.reports.notes[current.decl] = append(b.reports.notes[current.decl], note{severity: diagnostic.Severity, code: diagnostic.Code,
-				message: diagnostic.Message, at: diagnostic.Provenance})
-		}
-		place := fieldPlace(places, decl, fieldGivenTogether)
+		place := b.reports.keepUnderOwnKey(&enum.Unmodeled, b.fieldPointer, current.decl)
 		b.reports.note(current.decl, ir.SeverityInfo, diag.DegradedConstruct,
 			"field %q admits null alone, the one value the value sets of its declarations share, as a closed enum "+
 				"of no member behind a nullable reference; the set the declaration at %s gives is kept verbatim "+
-				"under Unmodeled at that enum", b.reports.wireName, placeName(b.reports.merger.Sources, place, place.Source))
+				"under Unmodeled at that enum", b.reports.wireName, place)
 	}
 }
 
@@ -142,23 +135,17 @@ func reusedNode(built ir.TypeDef, all []member, nodes []ir.TypeDef, written []ir
 // for where each was declared (siteless) and their enum members' IDs, notes
 // included, so naming one in the other's place loses nothing.
 func sitelessCopy(first, second ir.TypeDef) bool {
-	firstValue, secondValue := reflect.ValueOf(first), reflect.ValueOf(second)
-	if firstValue.Type() != secondValue.Type() {
-		return false
+	return reflect.DeepEqual(sitelessNode(first), sitelessNode(second))
+}
+
+// sitelessNode returns a copy of typeDef siteless, its enum members' IDs
+// cleared.
+func sitelessNode(typeDef ir.TypeDef) ir.TypeDef {
+	copied := withCommon(typeDef, siteless(*typeDef.Common()))
+	if enum, isEnum := copied.(*ir.Enum); isEnum {
+		enum.Members = idless(enum.Members)
 	}
-	firstCopy := reflect.New(firstValue.Type().Elem()).Elem()
-	secondCopy := reflect.New(secondValue.Type().Elem()).Elem()
-	firstCopy.Set(firstValue.Elem())
-	secondCopy.Set(secondValue.Elem())
-	firstCopy.FieldByName("TypeCommon").Set(reflect.ValueOf(siteless(*first.Common())))
-	secondCopy.FieldByName("TypeCommon").Set(reflect.ValueOf(siteless(*second.Common())))
-	if members := firstCopy.FieldByName("Members"); members.IsValid() {
-		firstMembers, _ := reflect.TypeAssert[[]ir.EnumMember](members)
-		secondMembers, _ := reflect.TypeAssert[[]ir.EnumMember](secondCopy.FieldByName("Members"))
-		members.Set(reflect.ValueOf(idless(firstMembers)))
-		secondCopy.FieldByName("Members").Set(reflect.ValueOf(idless(secondMembers)))
-	}
-	return reflect.DeepEqual(firstCopy.Interface(), secondCopy.Interface())
+	return copied
 }
 
 // build returns nodes[0] holding what each of nodes[1:] adds: its members built
@@ -328,9 +315,9 @@ func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) 
 	for index, typeDef := range nodes {
 		sets[all[index].decl] = boundsOf(typeDef)
 	}
-	if !isLiteral(built) {
-		if intersected := intersectConstraints(sets, b.reports.writtenFirst(), b.disagree); !sameBounds(intersected, boundsOf(nodes[0])) {
-			built = withBounds(built, intersected)
+	if held := boundsField(built); held != nil {
+		if intersected := intersectConstraints(sets, b.reports.writtenFirst(), b.disagree); !sameBounds(intersected, *held) {
+			*held = intersected
 		}
 	}
 	others := make([]ir.TypeCommon, len(nodes)-1)
@@ -399,16 +386,8 @@ func (b *builder) differ(decl, chosenIndex declarationIndex, reportedField strin
 	if b.dry {
 		return
 	}
-	b.reports.passedOver[decl] = true
-	places := b.reports.merger.places()
 	chosenFirst := b.reports.chosenDeclaration(chosenIndex, agrees, fieldGivenTogether)
-	passedOverAt := fieldPlace(places, b.reports.declarations[decl], fieldGivenTogether)
-	chosenPlace := fieldPlace(places, b.reports.declarations[chosenFirst], fieldGivenTogether)
-	chosenName := placeName(b.reports.merger.Sources, chosenPlace, passedOverAt.Source)
-	b.reports.notes[decl] = append(b.reports.notes[decl], note{severity: ir.SeverityInfo, code: diag.DegradedConstruct,
-		at: passedOverAt, chosenAt: &chosenPlace, heldField: reportedField,
-		message: b.reports.aboutPair(decl, passedOverAt, chosenPlace, "give the "+reportedField+" of a type it holds differently",
-			"the one "+chosenName+" gives")})
+	b.reports.notePair(decl, chosenFirst, fieldGivenTogether, "give the "+reportedField+" of a type it holds differently", "the one %s gives").heldField = reportedField
 }
 
 // agreeingDeclarations is which declarations agrees, read over the members

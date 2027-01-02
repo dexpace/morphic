@@ -45,7 +45,7 @@ func TestStatusRange_NamesAStatus(t *testing.T) {
 //
 // The zero range beside the false is load-bearing: lowerResponses routes on
 // isErrorRange without re-testing ok, so a false paired with a range from 400
-// up would send a key naming no status to lowerErrorCase, which would classify
+// up would send a key naming no status to errorCaseOf, which would classify
 // a fault from a range nothing derived and assert a status the key never named.
 func TestStatusRange_NamesNoStatus(t *testing.T) {
 	t.Parallel()

@@ -155,9 +155,7 @@ func lowerContent(mediaDecl mediaDecl, loweringState operationLoweringState, med
 	if mediaDecl.use != nil {
 		// What the entry's chain writes beside each $ref rides on the Content the
 		// use lowers to, its summary and description folded into Docs above.
-		beside, besideDiags := servicectx.UnmodeledRefSiblings[soa.MediaType](mediaDecl.entryCtx, mediaDecl.use, mediaDecl.entryPtr, true)
-		content.Unmodeled = unmodeled.MergeUnmodeled(content.Unmodeled, beside)
-		diags = append(diags, besideDiags...)
+		diags = append(diags, servicectx.KeepRefSiblings[soa.MediaType](&content.Unmodeled, mediaDecl.entryCtx, mediaDecl.use, mediaDecl.entryPtr, true)...)
 	}
 	return content, append(diags,
 		unmodeled.UnknownKeysIn(&content.Unmodeled, media, serviceContext.Place(), mediaPtr, taken...)...)

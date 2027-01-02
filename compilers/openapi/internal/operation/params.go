@@ -58,9 +58,7 @@ func lowerParameters(serviceContext servicectx.Context, loweringState operationL
 		// this use of the parameter, over what its declaration says (GitHub #610).
 		param.Docs = refmodel.FoldRefDocs[soa.Parameter](serviceContext.Bindings(), sp.ref, param.Docs)
 		// What the chain writes beside its $ref rides on the parameter it lowers to.
-		beside, besideDiags := servicectx.UnmodeledRefSiblings[soa.Parameter](pc, sp.ref, sp.pointer, true)
-		param.Unmodeled = unmodeled.MergeUnmodeled(param.Unmodeled, beside)
-		diags = append(diags, besideDiags...)
+		diags = append(diags, servicectx.KeepRefSiblings[soa.Parameter](&param.Unmodeled, pc, sp.ref, sp.pointer, true)...)
 		logical = append(logical, param)
 		bindings = append(bindings, binding)
 	}
@@ -320,10 +318,7 @@ func fillParamDetail(serviceContext servicectx.Context, param *ir.Parameter, par
 	if ex := slices.Concat(own, chosen.examples); len(ex) > 0 {
 		param.Examples = ex
 	}
-	pExt, extDiags := annotation.ExtensionsFrom(parameter.GetExtensions(), serviceContext.Place(), pptr)
-	diags = append(diags, extDiags...)
-	param.Unmodeled = unmodeled.MergeUnmodeled(param.Unmodeled, pExt)
-	diags = append(diags, unmodeled.UnknownKeysIn(&param.Unmodeled, parameter, serviceContext.Place(), pptr)...)
+	diags = append(diags, annotation.KeepObject(&param.Unmodeled, parameter.GetExtensions(), parameter, serviceContext.Place(), pptr, "")...)
 	// Redaction and deprecation hold where the parameter or an object it carries
 	// states them, as they hold where its schema's $ref target does; a value is
 	// read at the nearest key writing one, and a misfit reported at each.

@@ -53,14 +53,13 @@ func TestPartUnions_ReadAUnionOncePerRun(t *testing.T) {
 	t.Parallel()
 	reg, models := unionRegistry()
 	ref := ir.TypeRef{Target: "type/u"}
-	decls := []*ir.Property{{Type: ref}}
 	readers := map[string]func(unions *partUnions, chains *runChains){
 		"a part's flags": func(unions *partUnions, chains *runChains) {
 			partTypeFlags(unions, chains, ref, true /* multipart */)
 			partTypeFlags(unions, chains, ref, false)
 		},
 		"a part's values": func(unions *partUnions, chains *runChains) {
-			partValues(unions, chains, decls)
+			partValues(unions, chains, ref)
 		},
 	}
 	for name, read := range readers {
@@ -94,12 +93,12 @@ func TestPartUnions_ReadADefaultContentTypeOncePerRun(t *testing.T) {
 	rules := specrules.Table().EncodingRules("3.1.0")
 	partOf := func(id ir.TypeID) func(*partUnions, *runChains) {
 		return func(unions *partUnions, chains *runChains) {
-			pe := withDefaultContentType(unions, chains, rules, &ir.Property{Type: ir.TypeRef{Target: id}}, unencoded, ir.PartEncoding{})
-			assert.Equal(t, []string{"application/json"}, pe.ContentTypes, "a part of objects takes JSON")
+			got := unions.contentTypesOf(chains, defaultKey{rules: rules, of: id})
+			assert.Equal(t, []string{"application/json"}, got, "a part of objects takes JSON")
 		}
 	}
 	item := func(unions *partUnions, chains *runChains) {
-		got := unions.itemDefault(chains, rules, ir.TypeRef{Target: "type/u"}, unencoded)
+		got := unions.contentTypesOf(chains, defaultKey{rules: rules, of: "type/u", item: true})
 		assert.Equal(t, []string{"application/json"}, got, "an item of objects takes JSON")
 	}
 	readers := map[string]func(*partUnions, *runChains){
@@ -148,21 +147,13 @@ func TestPartUnions_KeepsADefaultContentTypeByAllItTurnsOn(t *testing.T) {
 		"type/nested": &ir.List{ID: "type/nested", ElementType: ir.TypeRef{Target: "type/tags"}},
 	}
 	v31, v32 := specrules.Table().EncodingRules("3.1.0"), specrules.Table().EncodingRules("3.2.0")
-	type reading = func(*testing.T, *partUnions, *runChains) []string
-	part := func(of ir.TypeID, rules specrules.EncodingRules, by contentEncoding) reading {
-		return func(t *testing.T, partUnions *partUnions, chains *runChains) []string {
-			t.Helper()
-			types, ok := partUnions.partDefault(chains, rules, &ir.Property{Type: ir.TypeRef{Target: of}}, by)
-			require.True(t, ok, "the values of a part of %s are read", of)
-			return types
-		}
+	part := func(of ir.TypeID, rules specrules.EncodingRules, by contentEncoding) defaultKey {
+		return defaultKey{rules: rules, of: of, encodedBy: by}
 	}
-	item := func(of ir.TypeID, rules specrules.EncodingRules, by contentEncoding) reading {
-		return func(_ *testing.T, partUnions *partUnions, chains *runChains) []string {
-			return partUnions.itemDefault(chains, rules, ir.TypeRef{Target: of}, by)
-		}
+	item := func(of ir.TypeID, rules specrules.EncodingRules, by contentEncoding) defaultKey {
+		return defaultKey{rules: rules, of: of, encodedBy: by, item: true}
 	}
-	for name, pair := range map[string][2]reading{
+	for name, pair := range map[string][2]defaultKey{
 		"a part and an item of one list":   {part("type/tags", v32, unencoded), item("type/tags", v32, unencoded)},
 		"an item under two minors' rules":  {item("type/tags", v31, unencoded), item("type/tags", v32, unencoded)},
 		"an item encoded and not":          {item("type/text", v31, unencoded), item("type/text", v31, encoded)},
@@ -172,32 +163,21 @@ func TestPartUnions_KeepsADefaultContentTypeByAllItTurnsOn(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			chains := chainsOver(reg)
-			alone := pair[1](t, newPartUnions(), chains)
-			require.NotEqual(t, pair[0](t, newPartUnions(), chains), alone, "the two readings differ")
+			alone := newPartUnions().contentTypesOf(chains, pair[1])
+			require.NotEqual(t, newPartUnions().contentTypesOf(chains, pair[0]), alone, "the two readings differ")
 
 			shared := newPartUnions()
-			pair[0](t, shared, chains)
-			assert.Equal(t, alone, pair[1](t, shared, chains), "the second reading takes its own answer")
+			shared.contentTypesOf(chains, pair[0])
+			assert.Equal(t, alone, shared.contentTypesOf(chains, pair[1]), "the second reading takes its own answer")
 		})
 	}
 }
 
-// TestStructuralFlags_CombineSeparatesUndecidedFromDecided pins structuralFlags
-// and its combine rule: flagsUndecided absorbs every state in either order and
-// never reports multi or file, while decided states OR multi and AND file.
-func TestStructuralFlags_CombineSeparatesUndecidedFromDecided(t *testing.T) {
+// TestStructuralFlags_UndecidedStatesNeither pins flagsUndecided, the zero
+// value: no decided flag, and neither multi nor file.
+func TestStructuralFlags_UndecidedStatesNeither(t *testing.T) {
 	t.Parallel()
-	all := []structuralFlags{flagsUndecided, flagsNone, flagsFile, flagsMulti, flagsMultiFile}
-	for _, flag := range all {
-		assert.Equal(t, flagsUndecided, flagsUndecided.combine(flag))
-		assert.Equal(t, flagsUndecided, flag.combine(flagsUndecided))
-	}
 	assert.False(t, flagsUndecided.isDecided())
 	assert.False(t, flagsUndecided.isMulti())
 	assert.False(t, flagsUndecided.isFile())
-
-	assert.Equal(t, flagsNone, flagsNone.combine(flagsFile))
-	assert.Equal(t, flagsMulti, flagsMultiFile.combine(flagsNone))
-	assert.Equal(t, flagsMultiFile, flagsFile.combine(flagsMultiFile))
-	assert.Equal(t, flagsMulti, flagsMulti.combine(flagsFile))
 }

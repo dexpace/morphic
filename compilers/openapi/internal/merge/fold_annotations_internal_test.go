@@ -92,10 +92,12 @@ func permutationsOf(count int) [][]int {
 // note, stays its own.
 func TestAnnotationsHeldApart_TakesTheNotesOnAHeldTypesAnnotations(t *testing.T) {
 	t.Parallel()
+	holding := func(message, heldField string) note {
+		return note{Message: message, heldField: heldField}
+	}
 	reports := &foldReports{notes: [][]note{{
-		{message: "docs", heldField: "docs"}, {message: "encoding", heldField: "encoding"},
-		{message: "examples", heldField: "examples"}, {message: "deprecation", heldField: "deprecation"},
-		{message: "docs again", heldField: "docs"}, {message: "plain"},
+		holding("docs", "docs"), holding("encoding", "encoding"), holding("examples", "examples"),
+		holding("deprecation", "deprecation"), holding("docs again", "docs"), holding("plain", ""),
 	}}}
 
 	held := reports.annotationsHeldApart(0)
@@ -103,7 +105,7 @@ func TestAnnotationsHeldApart_TakesTheNotesOnAHeldTypesAnnotations(t *testing.T)
 	assert.Equal(t, []string{"deprecation", "docs", "examples"}, held)
 	left := make([]string, 0, len(reports.notes[0]))
 	for _, n := range reports.notes[0] {
-		left = append(left, n.message)
+		left = append(left, n.Message)
 	}
 	assert.Equal(t, []string{"encoding", "plain"}, left)
 }

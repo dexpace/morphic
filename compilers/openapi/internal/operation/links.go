@@ -101,9 +101,7 @@ func draftLinks(serviceContext servicectx.Context, response *soa.Response, rptr 
 		}
 		draft, draftDiags := draftLink(lc, link, lptr, name)
 		draft.docs = refmodel.FoldRefDocs[soa.Link](serviceContext.Bindings(), rl, draft.docs)
-		beside, besideDiags := servicectx.UnmodeledRefSiblings[soa.Link](serviceContext, rl, use, true)
-		draft.extra = unmodeled.MergeUnmodeled(draft.extra, beside)
-		diags = append(diags, besideDiags...)
+		diags = append(diags, servicectx.KeepRefSiblings[soa.Link](&draft.extra, serviceContext, rl, use, true)...)
 		draft.at, draft.use = serviceContext, use
 		drafts = append(drafts, draft)
 		diags = append(diags, draftDiags...)
@@ -125,9 +123,8 @@ func draftLink(serviceContext servicectx.Context, link *soa.Link, ptr jsontext.P
 			draft.params = append(draft.params, draftParam{key: key, value: value})
 		}
 	}
-	extra, diags := annotation.ExtensionsFrom(link.GetExtensions(), serviceContext.Place(), ptr)
-	draft.extra = extra
-	return draft, append(diags, unmodeled.UnknownKeysIn(&draft.extra, link, serviceContext.Place(), ptr)...)
+	diags := annotation.KeepObject(&draft.extra, link.GetExtensions(), link, serviceContext.Place(), ptr, "")
+	return draft, diags
 }
 
 // keep records d verbatim in keptMap, under openapi:links/<name>, reporting

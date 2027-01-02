@@ -64,8 +64,8 @@ func lowerResponses(serviceContext servicectx.Context, loweringState operationLo
 		if response == nil {
 			continue
 		}
-		beside, besideDiags := servicectx.UnmodeledRefSiblings[soa.Response](serviceContext, rr, entry, true)
-		diags = append(diags, besideDiags...)
+		var beside ir.Unmodeled
+		diags = append(diags, servicectx.KeepRefSiblings[soa.Response](&beside, serviceContext, rr, entry, true)...)
 		rng, named := statusRange(code)
 		if !named {
 			diags = append(diags, invalidStatusKeyDiag(serviceContext, code, entry))
@@ -78,16 +78,13 @@ func lowerResponses(serviceContext servicectx.Context, loweringState operationLo
 		// and its Conditions would assert a status the key never named — where
 		// statusConditions lets the success side record no status at all.
 		// TestStatusRange_NamesNoStatus is what pins the pairing.
+		resp, drafts, respDiags := lowerResponse(rc, loweringState, response, code, statusConditions(rng, named), rptr, rr)
+		resp.Unmodeled = unmodeled.MergeUnmodeled(resp.Unmodeled, beside)
+		diags = append(diags, respDiags...)
 		if isErrorRange(rng) {
-			ec, drafts, ecDiags := lowerErrorCase(rc, loweringState, response, code, rng, rptr, rr)
-			ec.Unmodeled = unmodeled.MergeUnmodeled(ec.Unmodeled, beside)
-			diags = append(diags, ecDiags...)
 			loweringState.links.add(operation.ID, responseSlot{list: irindex.ListErrors, index: len(operation.Errors)}, drafts)
-			operation.Errors = append(operation.Errors, ec)
+			operation.Errors = append(operation.Errors, errorCaseOf(resp, rng))
 		} else {
-			resp, drafts, respDiags := lowerResponse(rc, loweringState, response, code, statusConditions(rng, named), rptr, rr)
-			resp.Unmodeled = unmodeled.MergeUnmodeled(resp.Unmodeled, beside)
-			diags = append(diags, respDiags...)
 			loweringState.links.add(operation.ID, responseSlot{list: irindex.ListResponses, index: len(operation.Responses)}, drafts)
 			operation.Responses = append(operation.Responses, resp)
 		}
@@ -112,9 +109,7 @@ func lowerDefaultResponse(serviceContext servicectx.Context, loweringState opera
 	}
 	resp, drafts, diags := lowerResponse(dc, loweringState, def, defaultResponseKey,
 		statusConditions(statusRange(defaultResponseKey)), dptr, resps.GetDefault())
-	beside, besideDiags := servicectx.UnmodeledRefSiblings[soa.Response](serviceContext, resps.GetDefault(), use, true)
-	resp.Unmodeled = unmodeled.MergeUnmodeled(resp.Unmodeled, beside)
-	diags = append(diags, besideDiags...)
+	diags = append(diags, servicectx.KeepRefSiblings[soa.Response](&resp.Unmodeled, serviceContext, resps.GetDefault(), use, true)...)
 	operation.Default = &resp
 	loweringState.links.add(operation.ID, responseSlot{list: irindex.ListDefault}, drafts)
 	return diags
@@ -139,62 +134,28 @@ func duplicateStatusKeyDiags(serviceContext servicectx.Context, byRange map[ir.S
 	return diags
 }
 
-// lowerResponse lowers one success or default response: its naming, status
-// condition, payload (all media types), headers and docs, and drafts its
-// links. code is the responses-map key the response is declared under and
-// conds is what that key resolved to, which is nothing at all when it named no
-// status (see statusConditions). ref is the entry the document wrote there,
-// which carries the summary and description a Reference Object may put beside
-// its $ref.
+// lowerResponse lowers one Response Object, and drafts its links, whatever the
+// status it answers to: errorCaseOf makes an error of it, so nothing depends
+// on which class reached a shared declaration first, and neither keeps a
+// construct the other drops (GitHub #275, #422). code is the responses-map key
+// it is declared under and conds is what that key resolved to, which is
+// nothing at all when it named no status (see statusConditions). ref is the
+// entry the document wrote there, whose summary and description, beside its
+// $ref, fold over the declaration's (GitHub #610).
 func lowerResponse(serviceContext servicectx.Context, loweringState operationLoweringState, response *soa.Response, code string, conds ir.ResponseConditions, rptr jsontext.Pointer, ref *soa.ReferencedResponse) (ir.Response, []linkDraft, []ir.Diagnostic) {
-	parts, diags := lowerResponseParts(serviceContext, loweringState, response, code, rptr, ref)
-	resp := ir.Response{
-		Name:       parts.name,
-		Conditions: conds,
-		Payload:    parts.payload,
-		Headers:    parts.headers,
-		Docs:       parts.docs,
-		Unmodeled:  parts.unmodeled,
-	}
-	return resp, parts.links, diags
-}
-
-// responseParts is everything a Response Object lowers to before its status
-// class decides which node carries it: an ir.Response and an ir.ErrorCase are
-// two lowerings of one source object, and this is the half they share.
-type responseParts struct {
-	name      ir.Naming
-	payload   *ir.Payload
-	headers   []ir.Header
-	docs      ir.Docs
-	unmodeled ir.Unmodeled
-	links     []linkDraft
-}
-
-// lowerResponseParts lowers what a Response Object declares regardless of the
-// status it answers to: naming, payload, headers, docs and extensions, and the
-// drafts of its links.
-//
-// It is one function for both status classes so nothing can depend on which
-// class reached a declaration first: a response mounted as a success and an
-// error interns its body once, so two naming fallbacks would rename it when
-// paths are reordered. The use-site docs fold over ref, the entry written here,
-// must agree across classes for the same reason (GitHub #610).
-func lowerResponseParts(serviceContext servicectx.Context, loweringState operationLoweringState, response *soa.Response, code string, rptr jsontext.Pointer, ref *soa.ReferencedResponse) (responseParts, []ir.Diagnostic) {
 	headers, diags := lowerHeaders(serviceContext, loweringState, response.GetHeaders(), rptr)
 	payload, payloadDiags := lowerPayload(serviceContext, loweringState, response.GetContent(), rptr)
 	diags = append(diags, payloadDiags...)
 	// OpenAPI names no response, so its neutral naming hints at the status key as
 	// declared, not the range it parses to (GitHub #259, #262); Source stays
 	// empty, as a components/responses key names a reusable definition.
-	parts := responseParts{name: compilerkit.NamingHint(code), payload: payload, headers: headers}
-	summary, taken, summaryDiags := responseSummary(serviceContext, &parts.unmodeled, response, rptr)
+	resp := ir.Response{Name: compilerkit.NamingHint(code), Conditions: conds, Payload: payload, Headers: headers}
+	summary, taken, summaryDiags := responseSummary(serviceContext, &resp.Unmodeled, response, rptr)
 	diags = append(diags, summaryDiags...)
-	parts.docs = refmodel.FoldRefDocs[soa.Response](serviceContext.Bindings(), ref, ir.Docs{Summary: summary, Description: response.GetDescription()})
+	resp.Docs = refmodel.FoldRefDocs[soa.Response](serviceContext.Bindings(), ref, ir.Docs{Summary: summary, Description: response.GetDescription()})
 	links, linkDiags := draftLinks(serviceContext, response, rptr)
-	parts.links = links
 	diags = append(diags, linkDiags...)
-	return parts, append(diags, keepResponseExtras(serviceContext, &parts.unmodeled, response, rptr, taken...)...)
+	return resp, links, append(diags, annotation.KeepObject(&resp.Unmodeled, response.GetExtensions(), response, serviceContext.Place(), rptr, "", taken...)...)
 }
 
 // responseSummary reads the summary OpenAPI 3.2 gives a Response Object, which
@@ -209,37 +170,18 @@ func responseSummary(serviceContext servicectx.Context, keptMap *ir.Unmodeled, r
 	return summary, []string{"summary"}, diags
 }
 
-// keepResponseExtras keeps what a Response Object declares that has no home
-// on its node: its x-* extensions, and the undefined keys other than taken
-// (responseSummary's). One helper serves ir.Response and ir.ErrorCase, so
-// neither keeps a construct the other drops (GitHub #275).
-func keepResponseExtras(serviceContext servicectx.Context, keptMap *ir.Unmodeled, response *soa.Response, rptr jsontext.Pointer, taken ...string) []ir.Diagnostic {
-	ext, diags := annotation.ExtensionsFrom(response.GetExtensions(), serviceContext.Place(), rptr)
-	*keptMap = unmodeled.MergeUnmodeled(*keptMap, ext)
-	return append(diags, unmodeled.UnknownKeysIn(keptMap, response, serviceContext.Place(), rptr, taken...)...)
-}
-
-// lowerErrorCase lowers one error response into an ErrorCase: naming, status
-// condition, payload, headers, docs and fault classification, and drafts its
-// links.
-//
-// Everything but the condition and the fault is lowerResponseParts' work, the
-// helper the success side calls, so a shared declaration lowers one way (GitHub
-// #422). code is the responses-map key, the only record of how the source
-// spelled a status its range cannot state ("4XX"); ref is the entry written
-// here.
-func lowerErrorCase(serviceContext servicectx.Context, loweringState operationLoweringState, response *soa.Response, code string, rng ir.StatusRange, rptr jsontext.Pointer, ref *soa.ReferencedResponse) (ir.ErrorCase, []linkDraft, []ir.Diagnostic) {
-	parts, diags := lowerResponseParts(serviceContext, loweringState, response, code, rptr, ref)
-	ec := ir.ErrorCase{
-		Name:       parts.name,
-		Conditions: ir.ResponseConditions{StatusCodes: []ir.StatusRange{rng}},
-		Payload:    parts.payload,
-		Headers:    parts.headers,
+// errorCaseOf returns response, lowered from a key naming the error range rng,
+// as the error case it is, its fault classified by that range.
+func errorCaseOf(response ir.Response, rng ir.StatusRange) ir.ErrorCase {
+	return ir.ErrorCase{
+		Name:       response.Name,
+		Conditions: response.Conditions,
+		Payload:    response.Payload,
+		Headers:    response.Headers,
 		Fault:      faultFor(rng),
-		Docs:       parts.docs,
-		Unmodeled:  parts.unmodeled,
+		Docs:       response.Docs,
+		Unmodeled:  response.Unmodeled,
 	}
-	return ec, parts.links, diags
 }
 
 // statusRange maps an OpenAPI response key to an inclusive status range: "200"

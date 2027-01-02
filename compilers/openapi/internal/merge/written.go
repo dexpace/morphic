@@ -7,7 +7,6 @@ import (
 	"cmp"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"reflect"
 	"slices"
 	"strings"
 
@@ -149,21 +148,11 @@ func declarationCutKey(places placeContext, decl declaration) string {
 	if typeDef, ok := places.registry[property.Type.Target]; ok && hoistedAt(typeDef, decl.sites()) {
 		property.Type.Target = ""
 		rawProp, _ := json.Marshal(property, json.Deterministic(true))
-		rawNode, _ := json.Marshal(sitelessNodeCopy(typeDef), json.Deterministic(true))
+		rawNode, _ := json.Marshal(withCommon(typeDef, siteless(*typeDef.Common())), json.Deterministic(true))
 		return string(rawProp) + "\x00" + withoutAllOfIndices(typeDef.Common().Provenance.Pointer) + "\x00" + string(rawNode)
 	}
 	rawProp, _ := json.Marshal(property, json.Deterministic(true))
 	return string(rawProp)
-}
-
-// sitelessNodeCopy returns a shallow copy of typeDef with its TypeCommon
-// siteless, for deterministic comparison independent of declaration site.
-func sitelessNodeCopy(typeDef ir.TypeDef) any {
-	value := reflect.ValueOf(typeDef)
-	copied := reflect.New(value.Type().Elem())
-	copied.Elem().Set(value.Elem())
-	copied.Elem().FieldByName("TypeCommon").Set(reflect.ValueOf(siteless(*typeDef.Common())))
-	return copied.Interface()
 }
 
 // compareSourceOrder orders two places as a document set is written: by the

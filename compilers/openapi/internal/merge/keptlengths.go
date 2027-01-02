@@ -35,27 +35,11 @@ func narrower(keyword string, count, other int64) bool {
 }
 
 // splitKeptLengths returns the lengths keptMap keeps verbatim (keptLength)
-// and the rest of it, each nil where it holds none. It writes to no map it was
-// given.
+// and the rest of it. It writes to no map it was given.
 func splitKeptLengths(keptMap ir.Unmodeled) (lengths, rest ir.Unmodeled) {
-	for key, entry := range keptMap {
-		if _, _, ok := keptLength(key, entry); ok {
-			lengths = withEntry(lengths, key, entry)
-			continue
-		}
-		rest = withEntry(rest, key, entry)
-	}
-	return lengths, rest
-}
-
-// withEntry returns keptMap holding entry under key, a new map where it is
-// nil.
-func withEntry(keptMap ir.Unmodeled, key string, entry ir.UnmodeledEntry) ir.Unmodeled {
-	if keptMap == nil {
-		keptMap = ir.Unmodeled{}
-	}
-	keptMap[key] = entry
-	return keptMap
+	isLength := func(key string, entry ir.UnmodeledEntry) bool { _, _, ok := keptLength(key, entry); return ok }
+	return entriesWhere(keptMap, isLength),
+		entriesWhere(keptMap, func(key string, entry ir.UnmodeledEntry) bool { return !isLength(key, entry) })
 }
 
 // keptLengthsHolding is the holding of the lengths two nodes keep verbatim,

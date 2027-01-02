@@ -273,31 +273,13 @@ func nearerDocs(far, near ir.Docs) ir.Docs {
 // bounds, and false where end is of a kind the merge builds no node of: a model,
 // a union or what the judgment reads otherwise.
 func viewOf(end ir.TypeDef, typeCommon ir.TypeCommon, bounds *ir.Constraints) (ir.TypeDef, bool) {
-	switch node := end.(type) {
-	case *ir.Enum:
-		out := *node
-		out.TypeCommon, out.Constraints = typeCommon, bounds
-		return &out, true
-	case *ir.Literal:
-		out := *node
-		out.TypeCommon = typeCommon
-		return &out, true
-	case *ir.Scalar:
-		out := *node
-		out.TypeCommon, out.Constraints = typeCommon, bounds
-		return &out, true
-	case *ir.List:
-		out := *node
-		out.TypeCommon, out.Constraints = typeCommon, bounds
-		return &out, true
-	case *ir.Map:
-		out := *node
-		out.TypeCommon, out.Constraints = typeCommon, bounds
-		return &out, true
-	case *ir.Tuple:
-		out := *node
-		out.TypeCommon, out.Constraints = typeCommon, bounds
-		return &out, true
+	switch end.(type) {
+	case *ir.Enum, *ir.Literal, *ir.Scalar, *ir.List, *ir.Map, *ir.Tuple:
+		out := withCommon(end, typeCommon)
+		if held := boundsField(out); held != nil {
+			*held = bounds
+		}
+		return out, true
 	case *ir.Primitive, *ir.Model, *ir.Union, *ir.External, *ir.Any:
 	default:
 	}

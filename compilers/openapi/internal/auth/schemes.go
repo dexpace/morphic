@@ -43,9 +43,7 @@ func LowerSecuritySchemes(serviceContext servicectx.Context) (map[ir.AuthID]ir.A
 		// A summary or description beside a $ref of the entry's chain documents
 		// this entry rather than the scheme it names (GitHub #610).
 		scheme.Docs = refmodel.FoldRefDocs[soa.SecurityScheme](serviceContext.Bindings(), rs, scheme.Docs)
-		beside, besideDiags := servicectx.UnmodeledRefSiblings[soa.SecurityScheme](serviceContext, rs, jsonpointer.Append("", "components", "securitySchemes", name), true)
-		scheme.Unmodeled = unmodeled.MergeUnmodeled(scheme.Unmodeled, beside)
-		diags = append(diags, besideDiags...)
+		diags = append(diags, servicectx.KeepRefSiblings[soa.SecurityScheme](&scheme.Unmodeled, serviceContext, rs, jsonpointer.Append("", "components", "securitySchemes", name), true)...)
 		declared[scheme.ID] = scheme
 	}
 	return declared, diags
@@ -161,10 +159,7 @@ func applySchemeAnnotations(serviceContext servicectx.Context, scheme *ir.AuthSc
 	}
 	flows := ss.GetFlows()
 	flowsPtr := jsonpointer.Append(decl, "flows")
-	flowsExt, flowsDiags := annotation.ExtensionsUnder(flows.GetExtensions(), serviceContext.Place(), flowsPtr, "flows")
-	scheme.Unmodeled = unmodeled.MergeUnmodeled(scheme.Unmodeled, flowsExt)
-	diags = append(diags, flowsDiags...)
-	diags = append(diags, unmodeled.UnknownKeysUnder(&scheme.Unmodeled, flows, serviceContext.Place(), flowsPtr, "flows")...)
+	diags = append(diags, annotation.KeepObject(&scheme.Unmodeled, flows.GetExtensions(), flows, serviceContext.Place(), flowsPtr, "flows")...)
 	return append(diags, applyFlowAnnotations(serviceContext, scheme.Flows, flows, flowsPtr)...)
 }
 

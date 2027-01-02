@@ -69,20 +69,7 @@ func saysNothingBeside(key string, entry ir.UnmodeledEntry, kinds typeformat.JSO
 // judgedAgainst returns the entries of keptMap judgedEntries reads, less
 // each saying nothing beside kinds. It writes to no map it was given.
 func judgedAgainst(keptMap ir.Unmodeled, kinds typeformat.JSONInstanceKinds) ir.Unmodeled {
-	judged := judgedEntries(keptMap)
-	var out ir.Unmodeled
-	for key, entry := range judged {
-		if saysNothingBeside(key, entry, kinds) {
-			if out == nil {
-				out = maps.Clone(judged)
-			}
-			delete(out, key)
-		}
-	}
-	if out == nil {
-		return judged
-	}
-	return out
+	return entriesWhere(judgedEntries(keptMap), func(key string, entry ir.UnmodeledEntry) bool { return !saysNothingBeside(key, entry, kinds) })
 }
 
 // formatIntersectionKind returns the primitive typeDef intersects the bare kind

@@ -69,9 +69,9 @@ func lowerCallbacks(serviceContext servicectx.Context, loweringState operationLo
 		use := jsonpointer.Append(parent.ptrs.decl, "callbacks", cbName)
 		// A callback has no docs, so a summary or description beside its $ref is
 		// kept as what the chain writes, on the binding beside its extensions.
-		beside, besideDiags := servicectx.UnmodeledRefSiblings[soa.Callback](serviceContext, rcb, use, false)
+		var beside ir.Unmodeled
+		diags = append(diags, servicectx.KeepRefSiblings[soa.Callback](&beside, serviceContext, rcb, use, false)...)
 		ext = unmodeled.MergeUnmodeled(ext, unmodeled.Under(ids.Scope("callbacks", cbName), beside))
-		diags = append(diags, besideDiags...)
 		cb, declaredContext, cbDecl := servicectx.ResolveObjectRef[soa.Callback](serviceContext, rcb, use)
 		if cb == nil {
 			continue
@@ -139,6 +139,11 @@ func lowerWebhooks(ctx context.Context, serviceContext servicectx.Context, lower
 	if hooks == nil || hooks.Len() == 0 {
 		return nil
 	}
+	// A hint, not a source name: no document declares this group. The compiler
+	// synthesizes it to hold webhook operations, exactly as
+	// serviceGroups.assignGroupBy synthesizes the "default" group, and
+	// Naming.Source is the spelling the source used (GitHub #184).
+	webhooks := []groupLevel{{id: ids.WebhookGroup(), name: compilerkit.NamingHint("webhooks")}}
 	var diags []ir.Diagnostic
 	for name, rp := range hooks.All() {
 		if ctx.Err() != nil {
@@ -154,13 +159,7 @@ func lowerWebhooks(ctx context.Context, serviceContext servicectx.Context, lower
 		mounted, hookDiags := mountPathItem(loweringState, layers, at, webhookCtx)
 		diags = append(diags, hookDiags...)
 		for _, entry := range mounted {
-			grp := groups.group(ids.WebhookGroup(), func() ir.OperationGroup {
-				// A hint, not a source name: no document declares this group. The
-				// compiler synthesizes it to hold webhook operations, exactly as
-				// serviceGroups.assignGroupBy synthesizes the "default" group, and
-				// Naming.Source is the spelling the source used (GitHub #184).
-				return ir.OperationGroup{Name: compilerkit.NamingHint("webhooks")}
-			})
+			grp := groups.place(webhooks)
 			grp.Operations = append(grp.Operations, entry.operation)
 			grp.Operations = append(grp.Operations, entry.extra...)
 		}

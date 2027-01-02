@@ -6,7 +6,6 @@ package merge
 import (
 	"cmp"
 	"context"
-	"encoding/json/jsontext"
 	"maps"
 	"slices"
 
@@ -45,23 +44,12 @@ func ReconcileCompositionCycle(ctx context.Context, cycleModels []*ModelProperty
 	entryDeclarations, inherited, broughtBy, diags := cycleEntryDeclarations(cycleModels, merger, tables, inCycle)
 	own := cycleOwnDeclarations(cycleModels)
 	settledBy := map[string]settledAdopter{}
-	for _, wire := range slices.Sorted(maps.Keys(own)) {
+	broughtAlone := slices.DeleteFunc(slices.Sorted(maps.Keys(entryDeclarations)), func(wire string) bool { return len(own[wire]) > 0 })
+	for _, wire := range slices.Concat(slices.Sorted(maps.Keys(own)), broughtAlone) {
 		if ctx.Err() != nil {
 			return diags, nil
 		}
-		wireDeclarations := slices.Concat(own[wire], entryDeclarations[wire])
-		delete(entryDeclarations, wire)
-		wireDiags, adopter, adopted := settleAcross(cycleModels, merger, wireDeclarations, broughtBy[wire])
-		diags = append(diags, wireDiags...)
-		if adopted {
-			settledBy[wire] = adopter
-		}
-	}
-	for _, wire := range slices.Sorted(maps.Keys(entryDeclarations)) {
-		if ctx.Err() != nil {
-			return diags, nil
-		}
-		wireDiags, adopter, adopted := settleAcross(cycleModels, merger, entryDeclarations[wire], broughtBy[wire])
+		wireDiags, adopter, adopted := settleAcross(cycleModels, merger, slices.Concat(own[wire], entryDeclarations[wire]), broughtBy[wire])
 		diags = append(diags, wireDiags...)
 		if adopted {
 			settledBy[wire] = adopter
@@ -126,11 +114,7 @@ func collectOutsidePartDeclarations(memberID ir.TypeID, part composedEntry, part
 func cycleOwnDeclarations(cycleModels []*ModelPropertyDeclarations) map[string][]declaration {
 	out := map[string][]declaration{}
 	for _, member := range cycleModels {
-		for _, memberField := range slices.SortedFunc(maps.Values(member.byWire), func(first, second *field) int {
-			return cmp.Compare(first.pos, second.pos)
-		}) {
-			fieldDeclarations := slices.Clone(memberField.decls)
-			fieldDeclarations[0].property = member.model.Properties[memberField.pos]
+		for _, fieldDeclarations := range member.ownDeclarations() {
 			for i := range fieldDeclarations {
 				fieldDeclarations[i].owner = member.model.ID
 			}
@@ -185,11 +169,15 @@ func settleAcross(cycleModels []*ModelPropertyDeclarations, merger Merger, decla
 		for _, decl := range pastByOwner[member.model.ID] {
 			unpreservable = append(unpreservable, merger.keepPassedOverDeclaration(&memberMerged, decl.property.Provenance, decl.source)...)
 		}
-		id, pos := member.adoptSettled(merger, memberMerged, assembled)
+		var own []declaration
+		if memberField, declares := member.byWire[wire]; declares {
+			own = memberField.decls
+		}
+		placed, pos := member.adopt(memberMerged, member.identity(merger, wire, own, assembled))
 		member.typeAt[wire], member.valueWrittenAt[wire] = memberTypeSites, valueWrittenAt
-		diags = deciding(diags, id, member.model.Provenance)
+		diags = deciding(diags, placed.ID, member.model.Provenance)
 		if len(unpreservable) > 0 {
-			ownerDiags = append(ownerDiags, deciding(unpreservable, id, member.model.Provenance)...)
+			ownerDiags = append(ownerDiags, deciding(unpreservable, placed.ID, member.model.Provenance)...)
 		}
 		if !adopted {
 			firstAdopter, adopted = settledAdopter{member: member, pos: pos}, true
@@ -207,40 +195,6 @@ func memberNeedsSettled(member *ModelPropertyDeclarations, wire, sourceName stri
 	}
 	discriminator := member.model.Discriminator
 	return discriminator != nil && discriminator.Property == "" && discriminator.PropertyName != "" && discriminator.PropertyName == sourceName
-}
-
-// adoptSettled places merged, the member a component's fold settled, on the
-// model: keeping the identity of the model's own declaration where it holds
-// one alone, and otherwise taking one in its composed namespace. It returns
-// the property's ID and its index in model.Properties.
-func (declarations *ModelPropertyDeclarations) adoptSettled(merger Merger, merged ir.Property, assembled []jsontext.Pointer) (ir.PropertyID, int) {
-	wire := merged.WireName
-	var slot propertySlot
-	var own ir.Property
-	hasOwn := false
-	if memberField, declares := declarations.byWire[wire]; declares {
-		slot = propertySlot{index: memberField.pos, existing: true}
-		judged, _ := judgedFirst(merger.places(), memberField.decls)
-		own, hasOwn = identityDeclaration(judged).property, true
-	}
-	inferred := merged.Provenance.Inferred
-	if hasOwn && declarations.heldAlone(merger, own) {
-		merged.ID, merged.Provenance = own.ID, own.Provenance
-	} else {
-		at := composedMember(merger.IDs, declarations.model, wire)
-		merged.ID, merged.Provenance = merger.IDs.ComposedProperty(at), merger.Doc.At(at, assembled...)
-	}
-	merged.Provenance.Inferred = inferred
-	if i := slices.Index(declarations.model.RequiredProperties, wire); i >= 0 {
-		declarations.model.RequiredProperties = slices.Delete(declarations.model.RequiredProperties, i, i+1)
-		merged.Required = true
-	}
-	pos := slot.index
-	if !slot.existing {
-		pos = len(declarations.model.Properties)
-	}
-	declarations.place(slot, merged)
-	return merged.ID, pos
 }
 
 // cycleTables returns each member's table once the component settled: every

@@ -41,9 +41,7 @@ func lowerHeaders(serviceContext servicectx.Context, loweringState operationLowe
 		// A summary or description beside a $ref of the entry's chain documents
 		// this header rather than the declaration it names (GitHub #610).
 		lowered.Docs = refmodel.FoldRefDocs[soa.Header](serviceContext.Bindings(), rh, lowered.Docs)
-		beside, besideDiags := servicectx.UnmodeledRefSiblings[soa.Header](serviceContext, rh, hptr, true)
-		lowered.Unmodeled = unmodeled.MergeUnmodeled(lowered.Unmodeled, beside)
-		diags = append(diags, besideDiags...)
+		diags = append(diags, servicectx.KeepRefSiblings[soa.Header](&lowered.Unmodeled, serviceContext, rh, hptr, true)...)
 		out = append(out, lowered)
 	}
 	return out, diags
@@ -118,8 +116,5 @@ func applyHeaderAnnotations(serviceContext servicectx.Context, property *ir.Prop
 	if ex := slices.Concat(own, media); len(ex) > 0 {
 		property.Examples = ex
 	}
-	hExt, extDiags := annotation.ExtensionsFrom(header.GetExtensions(), serviceContext.Place(), hdecl)
-	diags = append(diags, extDiags...)
-	property.Unmodeled = unmodeled.MergeUnmodeled(property.Unmodeled, hExt)
-	return append(diags, unmodeled.UnknownKeysIn(&property.Unmodeled, header, serviceContext.Place(), hdecl)...)
+	return append(diags, annotation.KeepObject(&property.Unmodeled, header.GetExtensions(), header, serviceContext.Place(), hdecl, "")...)
 }

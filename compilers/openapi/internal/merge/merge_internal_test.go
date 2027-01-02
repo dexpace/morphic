@@ -6,7 +6,6 @@ package merge
 import (
 	"encoding/json/jsontext"
 	"maps"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -204,7 +203,7 @@ func (w *stubWalk) DeclarationsEquivalent(a, b ir.Provenance) bool {
 func (w *stubWalk) TypesEquivalent(a, b ir.TypeID) bool {
 	nodeA, heldA := w.reg[a]
 	nodeB, heldB := w.reg[b]
-	return w.alike[[2]ir.TypeID{a, b}] || heldA && heldB && cmp.Equal(sitelessNode(nodeA), sitelessNode(nodeB))
+	return w.alike[[2]ir.TypeID{a, b}] || heldA && heldB && cmp.Equal(withCommon(nodeA, siteless(*nodeA.Common())), withCommon(nodeB, siteless(*nodeB.Common())))
 }
 
 // CompareTypeAnnotations is FieldDeclarationContext.CompareTypeAnnotations: kept and
@@ -232,15 +231,6 @@ func (w *stubWalk) CompareTypeAnnotations(kept, other ir.TypeID) AnnotationCarri
 	default:
 		return AnnotationsDiffer
 	}
-}
-
-// sitelessNode is a copy of node with its TypeCommon siteless.
-func sitelessNode(node ir.TypeDef) any {
-	copied := reflect.New(reflect.TypeOf(node).Elem())
-	copied.Elem().Set(reflect.ValueOf(node).Elem())
-	typeDef, _ := reflect.TypeAssert[ir.TypeDef](copied)
-	*typeDef.Common() = siteless(*typeDef.Common())
-	return typeDef
 }
 
 // InstanceTypeAcceptance is FieldDeclarationContext.InstanceTypeAcceptance: every instance under /untyped and

@@ -27,7 +27,7 @@ func BodyPath(documentIndex *irindex.Index, payload *ir.Payload, tokens []string
 		return nil, "", true
 	}
 	first := &payload.Contents[0]
-	chain, walked := documentIndex.Walk(first.Type.Target, tokens)
+	chain, _, walked := documentIndex.Walk(first.Type.Target, tokens)
 	if !walked {
 		return nil, noChain(tokens, side, first.MediaType), false
 	}

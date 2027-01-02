@@ -81,7 +81,7 @@ func TestFold_RefusesEachValueWhereItIsWritten(t *testing.T) {
 
 		got := map[string]string{}
 		for _, n := range reports.notes[0] {
-			got[string(n.at.Pointer)] = n.message
+			got[string(n.Provenance.Pointer)] = n.Message
 		}
 		require.Len(t, got, len(tc.want), name)
 		for at, says := range tc.want {

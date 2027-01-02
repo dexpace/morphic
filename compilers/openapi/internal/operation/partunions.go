@@ -25,8 +25,8 @@ import (
 type partUnions struct {
 	members  map[ir.TypeID]unionRead
 	flags    map[unionFlagsKey]structuralFlags
-	values   map[ir.TypeID]unionRead
-	defaults map[defaultKey]defaultRead
+	values   map[ir.TypeID][]ir.TypeRef
+	defaults map[defaultKey][]string
 }
 
 // defaultKey is a default content type the store keeps: for a part declared
@@ -38,13 +38,6 @@ type defaultKey struct {
 	of        ir.TypeID
 	encodedBy contentEncoding
 	item      bool
-}
-
-// defaultRead is a default content type the store keeps, and whether the
-// values it applies to were read.
-type defaultRead struct {
-	types []string
-	ok    bool
 }
 
 // unionRead is a list of types read off a union, and whether it was read.
@@ -104,53 +97,30 @@ func (f structuralFlags) isMulti() bool { return f == flagsMulti || f == flagsMu
 // isFile reports whether f marks a part carrying raw bytes.
 func (f structuralFlags) isFile() bool { return f == flagsFile || f == flagsMultiFile }
 
-// combine merges two declarations' structural flags: undecided if either is
-// undecided, else multi if either repeats and file if both carry raw bytes.
-func (f structuralFlags) combine(other structuralFlags) structuralFlags {
-	if !f.isDecided() || !other.isDecided() {
-		return flagsUndecided
-	}
-	return decidedFlags(f.isMulti() || other.isMulti(), f.isFile() && other.isFile())
-}
-
 // newPartUnions returns a partUnions that has read nothing.
 func newPartUnions() *partUnions {
 	return &partUnions{
 		members:  map[ir.TypeID]unionRead{},
 		flags:    map[unionFlagsKey]structuralFlags{},
-		values:   map[ir.TypeID]unionRead{},
-		defaults: map[defaultKey]defaultRead{},
+		values:   map[ir.TypeID][]ir.TypeRef{},
+		defaults: map[defaultKey][]string{},
 	}
 }
 
-// partDefault returns the default content type of a part decl declares
-// (defaultContentType over partValues), read once for each type, rules and
-// encodedBy, and false where the values it applies to are not read. The list
-// is shared, so a caller copies it before keeping it.
-func (u *partUnions) partDefault(chains *runChains, rules specrules.EncodingRules, decl *ir.Property, encodedBy contentEncoding) ([]string, bool) {
-	key := defaultKey{rules: rules, of: decl.Type.Target, encodedBy: encodedBy}
-	if cached, read := u.defaults[key]; read {
-		return cached.types, cached.ok
+// contentTypesOf returns the default content type of what key names
+// (defaultContentType), a part's values (partValues) or an item whole, read
+// once for each key, and nil for none. The list is the caller's own.
+func (u *partUnions) contentTypesOf(chains *runChains, key defaultKey) []string {
+	types, read := u.defaults[key]
+	if !read {
+		values := []ir.TypeRef{{Target: key.of}}
+		if !key.item {
+			values = partValues(u, chains, values[0])
+		}
+		types = defaultContentType(u, chains, key.rules, values, key.encodedBy)
+		u.defaults[key] = types
 	}
-	var read defaultRead
-	if values, ok := partValues(u, chains, []*ir.Property{decl}); ok {
-		read = defaultRead{types: defaultContentType(u, chains, rules, values, encodedBy), ok: true}
-	}
-	u.defaults[key] = read
-	return read.types, read.ok
-}
-
-// itemDefault returns the default content type of the items of type item a
-// sequential body holds, read once for each type, rules and encodedBy. The
-// list is shared, so a caller copies it before keeping it.
-func (u *partUnions) itemDefault(chains *runChains, rules specrules.EncodingRules, item ir.TypeRef, encodedBy contentEncoding) []string {
-	key := defaultKey{rules: rules, of: item.Target, encodedBy: encodedBy, item: true}
-	if cached, read := u.defaults[key]; read {
-		return cached.types
-	}
-	types := defaultContentType(u, chains, rules, []ir.TypeRef{item}, encodedBy)
-	u.defaults[key] = defaultRead{types: types, ok: true}
-	return types
+	return slices.Clone(types)
 }
 
 // partUnionsOf returns the run's partUnions, which every copy of serviceContext
@@ -192,20 +162,18 @@ func (u *partUnions) flagsOf(chains *runChains, union *ir.Union, multipart bool)
 }
 
 // valuesOf returns the values an encoding of a part of type union applies to
-// (partValues): each member's items, read once. The list is shared, so a
-// caller reads it and never writes it.
-func (u *partUnions) valuesOf(chains *runChains, union *ir.Union) ([]ir.TypeRef, bool) {
+// (partValues): each member's items, read once, and none where its members are
+// not read. The list is shared, so a caller reads it and never writes it.
+func (u *partUnions) valuesOf(chains *runChains, union *ir.Union) []ir.TypeRef {
 	if cached, read := u.values[union.ID]; read {
-		return cached.refs, cached.ok
+		return cached
 	}
-	members, ok := u.membersOf(chains, union)
+	members, _ := u.membersOf(chains, union)
 	var values []ir.TypeRef
-	if ok {
-		for _, typeRef := range members {
-			values = append(values, itemsOf(chains, typeRef)...)
-		}
+	for _, typeRef := range members {
+		values = append(values, itemsOf(chains, typeRef)...)
 	}
 	values = slices.Clip(values)
-	u.values[union.ID] = unionRead{refs: values, ok: ok}
-	return values, ok
+	u.values[union.ID] = values
+	return values
 }

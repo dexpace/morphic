@@ -4,6 +4,7 @@
 package servicectx_test
 
 import (
+	"encoding/json/jsontext"
 	"maps"
 	"slices"
 	"testing"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
 	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx/servicectxtest"
+	"github.com/dexpace/morphic/ir"
 )
 
 // besideSpec has a parameter use writing keys beside its $ref, a use that
@@ -44,6 +46,14 @@ func besideParams(t *testing.T) (servicectx.Context, []*soa.ReferencedParameter)
 	return serviceContext, a.GetObject().Get().GetParameters()
 }
 
+// keptSiblings returns what KeepRefSiblings keeps and reports of the parameter
+// use ref.
+func keptSiblings(serviceContext servicectx.Context, ref *soa.ReferencedParameter, usePtr jsontext.Pointer, folds bool) (ir.Unmodeled, []ir.Diagnostic) {
+	var kept ir.Unmodeled
+	diags := servicectx.KeepRefSiblings[soa.Parameter](&kept, serviceContext, ref, usePtr, folds)
+	return kept, diags
+}
+
 // TestBeside_KeysTheUseAndEachAlias holds what a chain writes beside its $ref
 // to openapi:reference/<i>/<key>: i is 0 for the use and counts the aliases
 // nearest first, a key is kept whole under its own provenance, and summary and
@@ -53,19 +63,19 @@ func TestBeside_KeysTheUseAndEachAlias(t *testing.T) {
 	t.Parallel()
 	serviceContext, params := besideParams(t)
 
-	got, diags := servicectx.UnmodeledRefSiblings[soa.Parameter](serviceContext, params[0], "/paths/~1a/get/parameters/0", true)
+	got, diags := keptSiblings(serviceContext, params[0], "/paths/~1a/get/parameters/0", true)
 	assert.Equal(t, []string{"openapi:reference/0/required", "openapi:reference/0/x-note"}, slices.Sorted(maps.Keys(got)))
 	assert.Equal(t, `"kept"`, string(got["openapi:reference/0/x-note"].Value))
 	assert.Equal(t, "/paths/~1a/get/parameters/0/x-note", string(got["openapi:reference/0/x-note"].Provenance.Pointer))
 	assert.Empty(t, diags, "the table reports a key no object defines; the census keeps it and says nothing")
 
-	got, diags = servicectx.UnmodeledRefSiblings[soa.Parameter](serviceContext, params[0], "/paths/~1a/get/parameters/0", false)
+	got, diags = keptSiblings(serviceContext, params[0], "/paths/~1a/get/parameters/0", false)
 	assert.Contains(t, got, "openapi:reference/0/summary", "a use with no docs to hold it keeps its summary")
 	require.Len(t, diags, 1)
 	assert.Equal(t, "openapi/unmodeled-construct", diags[0].Code)
 	assert.Equal(t, "/paths/~1a/get/parameters/0/summary", string(diags[0].Provenance.Pointer))
 
-	got, _ = servicectx.UnmodeledRefSiblings[soa.Parameter](serviceContext, params[3], "/paths/~1a/get/parameters/3", true)
+	got, _ = keptSiblings(serviceContext, params[3], "/paths/~1a/get/parameters/3", true)
 	assert.Equal(t, []string{"openapi:reference/0/x-use", "openapi:reference/1/x-alias"}, slices.Sorted(maps.Keys(got)),
 		"the use and the alias each write their own entry")
 	assert.Equal(t, "/components/parameters/Alias/x-alias",
@@ -77,11 +87,11 @@ func TestBeside_KeysTheUseAndEachAlias(t *testing.T) {
 func TestBeside_ABareReferenceCostsNothing(t *testing.T) {
 	serviceContext, params := besideParams(t)
 	for name, i := range map[string]int{"a bare $ref": 1, "an inline entry": 2} {
-		got, diags := servicectx.UnmodeledRefSiblings[soa.Parameter](serviceContext, params[i], "/paths/~1a/get/parameters/x", true)
+		got, diags := keptSiblings(serviceContext, params[i], "/paths/~1a/get/parameters/x", true)
 		assert.Nil(t, got, name)
 		assert.Empty(t, diags, name)
 		assert.Zero(t, testing.AllocsPerRun(10, func() {
-			_, _ = servicectx.UnmodeledRefSiblings[soa.Parameter](serviceContext, params[i], "/paths/~1a/get/parameters/x", true)
+			_, _ = keptSiblings(serviceContext, params[i], "/paths/~1a/get/parameters/x", true)
 		}), name)
 	}
 }

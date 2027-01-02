@@ -4,6 +4,7 @@
 package merge
 
 import (
+	"maps"
 	"math"
 	"reflect"
 	"slices"
@@ -558,35 +559,28 @@ func structureAddsNothingBeyondBase(typeDef ir.TypeDef, carried bool) bool {
 // (unmodeled.KeptReferenceKey): a $ref's, or a $dynamicRef's resolving as the
 // $ref it spells.
 func keptReferences(entries ir.Unmodeled) ir.Unmodeled {
-	var out ir.Unmodeled
-	for key, entry := range entries {
-		if unmodeled.KeptReferenceKey(key) {
-			if out == nil {
-				out = ir.Unmodeled{}
-			}
-			out[key] = entry
-		}
-	}
-	return out
+	return entriesWhere(entries, func(key string, _ ir.UnmodeledEntry) bool { return unmodeled.KeptReferenceKey(key) })
 }
 
 // withoutKeptReferences returns keptMap less its kept references
-// (keptReferences), nil where nothing else is left.
+// (keptReferences).
 func withoutKeptReferences(keptMap ir.Unmodeled) ir.Unmodeled {
-	kept := keptReferences(keptMap)
-	if len(kept) == 0 {
-		return keptMap
+	return entriesWhere(keptMap, func(key string, _ ir.UnmodeledEntry) bool { return !unmodeled.KeptReferenceKey(key) })
+}
+
+// entriesWhere returns those of entries keep takes, entries itself where it
+// takes each and nil where it takes none. It writes to no map it was given.
+func entriesWhere(entries ir.Unmodeled, keep func(key string, entry ir.UnmodeledEntry) bool) ir.Unmodeled {
+	out := maps.Clone(entries)
+	maps.DeleteFunc(out, func(key string, entry ir.UnmodeledEntry) bool { return !keep(key, entry) })
+	switch len(out) {
+	case len(entries):
+		return entries
+	case 0:
+		return nil
+	default:
+		return out
 	}
-	var out ir.Unmodeled
-	for key, entry := range keptMap {
-		if _, reference := kept[key]; !reference {
-			if out == nil {
-				out = ir.Unmodeled{}
-			}
-			out[key] = entry
-		}
-	}
-	return out
 }
 
 // acrossInstances combines the answers againstOtherInstance gives two
@@ -825,17 +819,8 @@ func sameNode(first, second ir.TypeDef) bool {
 // site, its docs, its examples, and its kept use-bound keywords. It reads
 // copies, writing to neither node.
 func sameBesideCommon(first, second ir.TypeDef) bool {
-	firstValue, secondValue := reflect.ValueOf(first), reflect.ValueOf(second)
-	if firstValue.Type() != secondValue.Type() {
-		return false
-	}
-	firstCopy := reflect.New(firstValue.Type().Elem()).Elem()
-	secondCopy := reflect.New(secondValue.Type().Elem()).Elem()
-	firstCopy.Set(firstValue.Elem())
-	secondCopy.Set(secondValue.Elem())
-	firstCopy.FieldByName("TypeCommon").Set(reflect.ValueOf(unjudgedCommon(*first.Common())))
-	secondCopy.FieldByName("TypeCommon").Set(reflect.ValueOf(unjudgedCommon(*second.Common())))
-	return reflect.DeepEqual(firstCopy.Interface(), secondCopy.Interface())
+	return first.Kind() == second.Kind() &&
+		reflect.DeepEqual(withCommon(first, unjudgedCommon(*first.Common())), withCommon(second, unjudgedCommon(*second.Common())))
 }
 
 // sameEnum compares two enums as sameNode does, members by position and bounds
@@ -1312,15 +1297,19 @@ func formatAgainst(format string, kindInfo valueKind) relation {
 // literal spans integer, number, float and decimal.
 func (r registryReader) kindOf(ref ir.TypeRef) (valueKind, bool) {
 	walkEnd := r.aliasMemos.kindAt(ref.Target)
-	end := kindWalkEndAtEnd(r.lookup, walkEnd.end)
-	switch {
-	case !end.read:
+	typeDef, held := r.lookup(walkEnd.end)
+	if !held || ir.IsNilTypeDef(typeDef) {
 		return valueKind{}, false
-	case end.isEnum:
-		return valueKind{primitive: end.primitive}, true
-	default:
-		return kindUnder(walkEnd.encoding, end.primitive), true
 	}
+	switch end := typeDef.(type) {
+	case *ir.Primitive:
+		return kindUnder(walkEnd.encoding, end.PrimitiveKind), true
+	case *ir.Enum:
+		return valueKind{primitive: end.ValueType}, true
+	case *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	default:
+	}
+	return valueKind{}, false
 }
 
 // spelledIn reports whether JSON writes a value of primitiveKind as an instance

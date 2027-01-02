@@ -16,7 +16,6 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
-	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -130,18 +129,15 @@ func (r *Registry) Servers() map[ir.ServerID]ir.Server {
 // undeclared keys on the ir.Server itself.
 func lowerServer(serviceContext servicectx.Context, s *soa.Server, id ir.ServerID, sptr jsontext.Pointer) (ir.Server, []ir.Diagnostic) {
 	vars, diags := serverVariables(serviceContext, s, sptr)
-	ext, extDiags := annotation.ExtensionsFrom(s.GetExtensions(), serviceContext.Place(), sptr)
-	diags = append(diags, extDiags...)
 	out := ir.Server{
 		ID:          id,
 		Name:        serverName(s),
 		URLTemplate: s.GetURL(),
 		Docs:        ir.Docs{Description: s.GetDescription()},
 		Variables:   vars,
-		Unmodeled:   ext,
 		Provenance:  serviceContext.Place().At(sptr),
 	}
-	diags = append(diags, unmodeled.UnknownKeysIn(&out.Unmodeled, s, serviceContext.Place(), sptr)...)
+	diags = append(diags, annotation.KeepObject(&out.Unmodeled, s.GetExtensions(), s, serviceContext.Place(), sptr, "")...)
 	if s.GetName() != "" {
 		return out, diags
 	}
@@ -187,18 +183,15 @@ func serverVariables(serviceContext servicectx.Context, s *soa.Server, sptr json
 			continue
 		}
 		vptr := jsonpointer.Append(sptr, "variables", name)
+		one := ir.ServerVariable{
+			Name:    name,
+			Default: variableDefault(v),
+			Enum:    v.GetEnum(),
+			Docs:    ir.Docs{Description: v.GetDescription()},
+		}
 		// ServerVariable exposes no GetExtensions at this library version, so the
 		// field is read directly — as annotation.XMLHints already reads its own.
-		ext, extDiags := annotation.ExtensionsFrom(v.Extensions, serviceContext.Place(), vptr)
-		diags = append(diags, extDiags...)
-		one := ir.ServerVariable{
-			Name:      name,
-			Default:   variableDefault(v),
-			Enum:      v.GetEnum(),
-			Docs:      ir.Docs{Description: v.GetDescription()},
-			Unmodeled: ext,
-		}
-		diags = append(diags, unmodeled.UnknownKeysIn(&one.Unmodeled, v, serviceContext.Place(), vptr)...)
+		diags = append(diags, annotation.KeepObject(&one.Unmodeled, v.Extensions, v, serviceContext.Place(), vptr, "")...)
 		out = append(out, one)
 	}
 	return out, diags

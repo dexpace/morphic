@@ -68,21 +68,28 @@ func alikeApart(reports *foldReports, pos position, named, index, depth int) boo
 // and the fold passed over nothing else of. One another model's declaration
 // brings stays declared there, naming its node.
 func keepApart(reports *foldReports, merged *ir.Property, fieldPointer jsontext.Pointer) {
-	places := reports.merger.places()
 	for i, decl := range reports.declarations {
 		if !reports.apart[i] || reports.passedOver[i] || decl.via != nil {
 			continue
 		}
-		at := decl.property.Provenance
-		for _, diagnostic := range reports.merger.keepVerbatim(&merged.Unmodeled, chosenDeclarationKey(fieldPointer, at.Pointer), at, decl.source) {
-			reports.notes[i] = append(reports.notes[i], note{severity: diagnostic.Severity, code: diagnostic.Code, message: diagnostic.Message,
-				at: diagnostic.Provenance})
-		}
-		place := fieldPlace(places, decl, fieldGivenTogether)
+		place := reports.keepUnderOwnKey(&merged.Unmodeled, fieldPointer, declarationIndex(i))
 		reports.note(declarationIndex(i), ir.SeverityInfo, diag.DegradedConstruct,
 			"field %q names one of two types declared apart that admit the same values; the declaration at %s names "+
-				"the other, and is kept verbatim under Unmodeled", reports.wireName, placeName(reports.merger.Sources, place, place.Source))
+				"the other, and is kept verbatim under Unmodeled", reports.wireName, place)
 	}
+}
+
+// keepUnderOwnKey keeps declarations[index] verbatim on target, under the key
+// naming it (chosenDeclarationKey), notes there what keeping it reports, and
+// returns how a report there names its place.
+func (reports *foldReports) keepUnderOwnKey(target *ir.Unmodeled, fieldPointer jsontext.Pointer, index declarationIndex) string {
+	decl := reports.declarations[index]
+	at := decl.property.Provenance
+	for _, diagnostic := range reports.merger.keepVerbatim(target, chosenDeclarationKey(fieldPointer, at.Pointer), at, decl.source) {
+		reports.notes[index] = append(reports.notes[index], note{Diagnostic: diagnostic})
+	}
+	place := fieldPlace(reports.merger.places(), decl, fieldGivenTogether)
+	return placeName(reports.merger.Sources, place, place.Source)
 }
 
 // chosenDeclarationKey is the Unmodeled key a fold keeps the declaration written

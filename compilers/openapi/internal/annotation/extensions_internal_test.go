@@ -4,9 +4,13 @@
 package annotation
 
 import (
+	"maps"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/speakeasy-api/openapi/marshaller"
+	soa "github.com/speakeasy-api/openapi/openapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -157,6 +161,26 @@ func TestExtensionsAt_ReportsEverySiteThatFailed(t *testing.T) {
 	assert.Nil(t, got, "nothing was kept, so there is no map to emit")
 	require.Len(t, diags, 1)
 	assert.Equal(t, ir.SeverityWarning, diags[0].Severity)
+}
+
+// TestKeepObject_KeepsExtensionsAndUnknownKeys pins what an object's carrier
+// keeps of it, beside what it held, under the object's scope: each extension,
+// each key the specification defines nowhere but the one taken, and the report
+// of an extension that does not serialize.
+func TestKeepObject_KeepsExtensionsAndUnknownKeys(t *testing.T) {
+	t.Parallel()
+	var contact soa.Contact
+	_, err := marshaller.Unmarshal(t.Context(), strings.NewReader("name: N\nx-a: 1\nx-bad: .nan\nbogus: 2\nread: 3\n"), &contact)
+	require.NoError(t, err)
+	kept := ir.Unmodeled{"openapi:held": {Value: ir.RawValue("0")}}
+
+	diags := KeepObject(&kept, contact.GetExtensions(), &contact, sourced(2), "/info/contact", "info/contact", "read")
+
+	assert.Equal(t, []string{"openapi:held", "openapi:info/contact/bogus", "openapi:info/contact/x-a"}, slices.Sorted(maps.Keys(kept)))
+	assert.Equal(t, ir.Provenance{Source: 2, Pointer: "/info/contact/bogus"}, kept["openapi:info/contact/bogus"].Provenance)
+	assert.Equal(t, ir.ReasonVendorExtension, kept["openapi:info/contact/x-a"].Reason)
+	require.Len(t, diags, 1)
+	assert.Contains(t, diags[0].Message, "x-bad")
 }
 
 // TestSchemaExtensions_ReportsInTheOrderTheStatementLists pins the schema

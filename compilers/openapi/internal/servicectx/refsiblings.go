@@ -17,29 +17,28 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// UnmodeledRefSiblings returns what the Reference Objects of ref's chain write beside their
+// KeepRefSiblings keeps on target what the Reference Objects of ref's chain write beside their
 // $ref that the use does not read, keyed "openapi:reference/<i>/<key>": i is 0
 // for the use written at usePtr, then counts the aliases the chain passes,
 // nearest first. folds says the use folds summary and description into docs.
-func UnmodeledRefSiblings[T, S any, R chainable[T, S]](serviceContext Context, ref R, usePtr jsontext.Pointer, folds bool) (ir.Unmodeled, []ir.Diagnostic) {
+func KeepRefSiblings[T, S any, R chainable[T, S]](target *ir.Unmodeled, serviceContext Context, ref R, usePtr jsontext.Pointer, folds bool) []ir.Diagnostic {
 	if _, isRef := serviceContext.Bindings().Reference(ref); !isRef {
-		return nil, nil // an inline entry writes no $ref to sit beside
+		return nil // an inline entry writes no $ref to sit beside
 	}
-	var out ir.Unmodeled
-	diags := keepRefSiblings(&out, serviceContext, writtenRoot(ref.GetCoreAny()), usePtr, 0, folds)
+	diags := keepSiblingsOf(target, serviceContext, writtenRoot(ref.GetCoreAny()), usePtr, 0, folds)
 	for i, hop := range refmodel.Hops[T, S](serviceContext.Bindings(), ref) {
 		in, _ := InDocument(serviceContext, hop.At.Doc)
-		diags = append(diags, keepRefSiblings(&out, in, writtenRoot(hop.Ref.GetCoreAny()), hop.At.Pointer, i+1, folds)...)
+		diags = append(diags, keepSiblingsOf(target, in, writtenRoot(hop.Ref.GetCoreAny()), hop.At.Pointer, i+1, folds)...)
 	}
-	return out, diags
+	return diags
 }
 
-// keepRefSiblings keeps on out every key the mapping node, written at at in
+// keepSiblingsOf keeps on out every key the mapping node, written at at in
 // serviceContext's document, writes beside its $ref, as the model reads the
 // mapping, under openapi:reference/<i>/: summary and description only where the
 // use does not fold them, as documentation with no home, each reported; any
 // other as a key OpenAPI gives no effect, which the rule table reports.
-func keepRefSiblings(out *ir.Unmodeled, serviceContext Context, node *yaml.Node, at jsontext.Pointer, i int, folds bool) []ir.Diagnostic {
+func keepSiblingsOf(out *ir.Unmodeled, serviceContext Context, node *yaml.Node, at jsontext.Pointer, i int, folds bool) []ir.Diagnostic {
 	if !hasRefSiblings(yamltree.Deref(node)) {
 		return nil
 	}

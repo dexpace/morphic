@@ -112,9 +112,9 @@ func contentSpelling(serviceContext servicectx.Context, media *soa.MediaType, mt
 	if mediaDecl.use != nil {
 		// The carrier has no docs for what the entry's chain writes beside its
 		// $ref, so its summary and description are kept with its other keys.
-		beside, besideDiags := servicectx.UnmodeledRefSiblings[soa.MediaType](mediaDecl.entryCtx, mediaDecl.use, mediaDecl.entryPtr, false)
+		var beside ir.Unmodeled
+		diags = append(diags, servicectx.KeepRefSiblings[soa.MediaType](&beside, mediaDecl.entryCtx, mediaDecl.use, mediaDecl.entryPtr, false)...)
 		mediaUnmodeled = unmodeled.MergeUnmodeled(mediaUnmodeled, unmodeled.Under(scope, beside))
-		diags = append(diags, besideDiags...)
 	}
 	chosen.ctx, chosen.js, chosen.pointer = mediaDecl.ctx, mediaDecl.media.GetSchema(), jsonpointer.Append(mediaDecl.pointer, "schema")
 	chosen.unmodeled, chosen.examples = mediaUnmodeled, examples

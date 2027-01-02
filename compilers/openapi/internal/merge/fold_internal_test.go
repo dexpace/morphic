@@ -447,7 +447,7 @@ func TestFold_ANarrowerTypeThatLosesIsAnOverlap(t *testing.T) {
 	folding.drop(1)
 
 	require.Len(t, folding.reports.notes[1], 1)
-	assert.Contains(t, folding.reports.notes[1][0].message, "whose values overlap")
+	assert.Contains(t, folding.reports.notes[1][0].Message, "whose values overlap")
 	assert.True(t, folding.reports.passedOver[1])
 }
 
