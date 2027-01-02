@@ -24,7 +24,8 @@ unstated, the body `http.NoBody`. The golden spec declares one, on the upload of
 @490dda2e). An operation declaring either of the others is reported as
 `emitters/go/unsupported-header`, and its method takes no such input. So is one declaring
 `Connection`, `Keep-Alive`, `Proxy-Connection` or `Upgrade`, which HTTP/2 has no place for (RFC 9113
-§8.2.2): over it `net/http` dropped the second and the third and refused the others (Go 1.27.5).
+§8.2.2): over it `net/http` dropped the second, the third and a `Connection` of `close` or
+`keep-alive`, and refused the others (Go 1.27.5).
 
 ## Pagination
 
@@ -85,9 +86,12 @@ at 300ms, and without the bound had not after 1.5s. What `T` is follows from `Re
   body that is a file among them.
 
 A client stream is a `ClientStream[S, R]`, with `Send(S) error` and `CloseAndRecv() (R, error)`,
-which returns what `Return` reads, and one both sides write a `BidiStream[S, T, H]`, with `Send(S)`
-beside what a `Stream[T, H]` has. `Send` fails once the response has arrived, which `CloseAndRecv`
-or `Recv` then gives. T-24 holds this section.
+which returns what `Return` reads, and one both sides write a `BidiStream[S, T, H]`, with `Send(S)
+error` and `CloseSend() error` beside what a `Stream[T, H]` has: `CloseSend` ends the caller's side,
+its `Terminator` sent, and leaves `Recv` reading, where `Close` ends both. `Send` fails once a
+client stream's response has arrived, or a failure has on either, which `CloseAndRecv` or `Recv`
+then gives. Ending the call's context gives up a client stream unsent, where `CloseAndRecv` would
+commit what it holds. T-24 holds this section.
 
 Printer emits the methods and the element's declarations. The stream *runtime* is `stream.go.tmpl`,
 and one template per framing the document uses.
@@ -228,16 +232,26 @@ returns from a call only once the body's `Read` has, so a caller's cancel, its d
 the runtime's and a server's close each waited on a source that gave nothing, such as a pipe: a call
 under a deadline of 200 ms had not returned after 3 s. So `net/http` is handed a reader of the
 runtime's, which passes on what the goroutine read and returns as soon as the call's context ends,
-and the call returned at 200 ms (Go 1.27.5). The runtime sets the request's `ContentLength` from a
+or the connection is closed with no byte of a response. `net/http` tells its body's reader of no
+close, so the default transport's `DialContext` wraps each connection to note its `Close`, and
+`httptrace`'s `GotConn` and `GotFirstResponseByte` say which one the attempt uses and whether it was
+answered. The call then returned at 200 ms, and within 30 ms of a server's close, over TLS too (Go
+1.27.5). Over HTTP/2 `net/http` ends such a call itself, and over a caller's own `Transport` a close
+is seen once the source gives a byte. The runtime sets the request's `ContentLength` from a
 `*bytes.Reader`, a `*strings.Reader` or a regular `*os.File`, which `net/http` cannot see behind
 that reader and for a file never asks. The goroutine ends with the source's own `Read`, which
-nothing else can end, and reads no more once the call has.
+nothing else can end, and starts none once the call has ended. **A call waits up to 100 ms for a
+`Read` under way before it returns**, so a caller can rewind a source and send it again: with no
+wait, 103 of 300 files rewound after a 503 arrived with a part missing and were answered 200, 137
+over HTTP/2, and with it none. The package's documentation says that a source slower than that may
+still be read once the call has returned.
 
-**The runtime writes `Accept-Encoding` itself** and undoes the coding ([a compressed
-response](../../operations/returns.md)). Left to ask, `net/http` undoes it and
-takes `Content-Encoding` and `Content-Length` out of the response, so a header the document declares
-read as absent.
+**The runtime writes `Accept-Encoding` itself**, on each request whose caller gave none, and undoes
+the coding ([a compressed response](../../operations/returns.md)). Left to ask, `net/http` undoes it
+and takes `Content-Encoding` and `Content-Length` out of the response, so a header the document
+declares read as absent.
 
 **The default transport is a clone of `http.DefaultTransport` with its own bounds off**, the 10 s of
-its TLS handshake and the 30 s of its dial, each of which would end a call before `Timeout.Request`
-as a transport's failure.
+its TLS handshake and the 30 s of its dial, or a new `http.Transport` with the environment's proxy
+where a program has put another type in that variable, which has no `Clone`. Each bound would end a
+call before `Timeout.Request` as a transport's failure.

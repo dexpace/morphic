@@ -64,11 +64,12 @@ A `toString` is not all that reads a class: an encoder walks a value's fields or
 asks it nothing. So what a runtime class holds raw ([what the runtime holds
 raw](../../refine/redaction.md#what-the-runtime-holds-raw)) is no property of it. `ApiFailure`,
 `OtherResponse`, `Response`, `EnvelopedResponse`, the runtime's `Headers`, `TransportRequest` and
-`TransportResponse` ([the transport](operations.md#the-transport)), an `InboundRequest`, and what
-holds the client's credentials, the client, each sub-client, a `Pager` and the receiver, each keep
-it in a private `@Transient` field read through a function, are never a `data class`, whose
-`toString`, `copy` and `componentN` hand on every member, and declare no `toString` reading it. An
-exception's message is its status, and `ApiFailure`'s `toString` its class.
+`TransportResponse` ([the transport](operations.md#the-transport)), an `InboundRequest`, an
+`OutboundResponse`, a `BinaryResponse`, a poller, a `BodySource` of bytes, and what holds the
+client's credentials, the client, each sub-client, a `Pager` and the receiver, each keep it in a
+private `@Transient` field read through a function, are never a `data class`, whose `toString`,
+`copy` and `componentN` hand on every member, and declare no `toString` reading it. An exception's
+message is its status, and `ApiFailure`'s `toString` its class.
 
 Measured with Kotlin 2.4.0, Gson 2.11.0 and Jackson 2.17.2, over `toString`, a string template,
 `String.format`, both encoders, Jackson told to read every field, Java serialization and an

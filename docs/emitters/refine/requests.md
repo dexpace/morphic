@@ -61,9 +61,10 @@ response ([body shapes](../plan/responses.md#body-shapes)).
 
 **A stated length is the length sent.** An operation declaring a `Content-Length` header sends a
 body of that length, and the runtime reads the body's source one byte past it before it lets the
-last one go, a length of 0 included, and fails the call where the source holds more or fewer. A body
-whose length the runtime can read off its source, bytes or a regular file among them, is sent with
-it, since a server may refuse a chunked one. Left to the library, a body longer than stated was
+last one go, a length of 0 included, and fails the call where the source holds more or fewer, with
+the runtime's refusal naming `Content-Length`, the one refusal made with part of a request sent. A
+body whose length the runtime can read off its source, bytes or a regular file among them, is sent
+with it, since a server may refuse a chunked one. Left to the library, a body longer than stated was
 answered 200 on Go with its first bytes stored alone, where its source paused at the stated length,
 as a file still being written does.
 
@@ -73,8 +74,8 @@ parts apart by them: seven of the golden spec's operations upload the modules of
 named in the metadata by its file name. One its caller leaves unnamed takes the member's wire name,
 and one with no media type the first `PartEncoding.ContentTypes` lists, or
 `application/octet-stream` where it lists none or a range. A name holding a `"`, a `\` or a control
-character fails the call, as [a part's own does](text.md#escaping), since
-writers escape each their own way.
+character, and a media type holding one of the last, fails the call unsent, as [a part's own
+does](text.md#escaping), since writers escape each their own way.
 
 A form or multipart content whose type, read through `plan.Type.Alias` and its scalar chain, is a
 model or a map holds its fields and parts in the body's place, a [free-form

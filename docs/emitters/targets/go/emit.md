@@ -36,6 +36,9 @@ type Pointer struct { Elem Expr }
 type Slice   struct { Elem Expr }
 type MapType struct { Key, Value Expr }
 type AnyType struct{}                        // any
+type Array   struct { Length int; Elem Expr }            // [2]string, [0]func()
+type Func    struct { Params, Results []Expr }           // a ReceiverConfig's Verify
+type Empty   struct{}                                    // struct{}
 ```
 
 ## Go's body records

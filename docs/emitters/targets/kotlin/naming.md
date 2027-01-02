@@ -24,14 +24,14 @@ What each [scope](../../refine/reserved-names.md) reserves in Kotlin.
   ([failures](errors.md)), `Fault`, `ErrorClass`, `FailureClass`, `Headers`, `Event`,
   `OtherResponse`, `OtherResponseException`, `Response`, `EnvelopedResponse`, `BinaryResponse`,
   `BodySource`, `FilePart`, `Pager`, `Optional`, `Bytes`, `Duration`, `Backoff`, `Authenticator`,
-  `Transport`, `JdkTransport`, `TransportRequest`, `TransportResponse`, `TransportException`,
-  `TimeoutException`, `DecodeException`, `InboundException`, `LibraryCause`, `ValidationFailure`,
-  `InboundRequest`, `InboundCheck`, `OutboundResponse`, and the opt-in annotations `AlphaApi`,
-  `BetaApi` and `InternalSdkApi` among them. No generated file needs these reserved, since one
-  naming both imports one under a name of its own ([imports](#imports)). A caller's file does:
-  importing a unit and the runtime's with `*`, it found a class both declared ambiguous where it
-  named it ("overload resolution ambiguity between candidates"), so a spec class named `Response`
-  would cost each such caller an explicit import.
+  `Transport`, `JdkTransport`, `KtorTransport` on Multiplatform, `TransportRequest`,
+  `TransportResponse`, `TransportException`, `TimeoutException`, `DecodeException`,
+  `InboundException`, `LibraryCause`, `ValidationFailure`, `InboundRequest`, `InboundCheck`,
+  `OutboundResponse`, and the opt-in annotations `AlphaApi`, `BetaApi` and `InternalSdkApi` among
+  them. No generated file needs these reserved, since one naming both imports one under a name of
+  its own ([imports](#imports)). A caller's file does: importing a unit and the runtime's with `*`,
+  it found a class both declared ambiguous where it named it ("overload resolution ambiguity between
+  candidates"), so a spec class named `Response` would cost each such caller an explicit import.
 - Each class Kotlin's default imports give a file on the JVM, `List`, `Result`, `Error` and `System`
   among them, a table of the options version read from the Kotlin release and the JDK it is measured
   on. A top-level declaration shadows a default import for its whole package: with a model `List`

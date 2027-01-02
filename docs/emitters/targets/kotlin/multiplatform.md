@@ -91,9 +91,11 @@ an event's `wait`, and the client read the milliseconds it was given. That calle
 
 ## The transport
 
-`Transport`'s default is a Ktor client with each platform's own engine. The runtime follows
-redirects itself, with the client's own following off: by default Ktor follows one only for a `GET`
-or a `HEAD`, so it would return a 307 to a `POST` that [runtime
+`Transport`'s default is the runtime's public `KtorTransport`, a Ktor client with each platform's
+own engine, which a caller's `Transport` wraps as one wraps `JdkTransport`. It asks for `identity`,
+since which platforms Ktor undoes a `gzip` on is not measured. The runtime follows redirects itself,
+with the client's own following off: by default Ktor follows one only for a `GET` or a `HEAD`, so it
+would return a 307 to a `POST` that [runtime
 policy](../../contract/runtime-policy.md#the-canonical-vocabulary) sends again.
 
 It sets none of Ktor's timeouts ([timeouts](operations.md#timeouts)). Measured with Ktor 3.2.3's CIO

@@ -42,7 +42,7 @@ AST](overview.md#the-target-ast)):
 
 ```kotlin
 this@AccountsClient.core.call(
-    Call("accounts.accountsUpdateAccount", "PUT", "/accounts/${ClientCore.segment(accountId)}")
+    Call("accounts.accountsUpdateAccount", "PUT", "/accounts/${ClientCore.segment("accountId", accountId)}")
         .auth(listOf("api_token"), listOf("api_email", "api_key"))
         .json(IamComponentsSchemasAccountCreateUpdate.serializer(), request.body),
     IamResponseSingleAccount.serializer(), clientFailure,
@@ -66,9 +66,11 @@ pairs. A pair whose name the input does not own throws a `RefusedException` nami
 nothing sent. A form or multipart body gives the class a property for each of its members in place
 of one holding the body ([the body](../../refine/requests.md#the-body)). A body that is a file is a
 `BodySource`, which the runtime builds from a `ByteArray` or an `InputStream`,
-`BodySource.of(bytes)`, and a caller may implement, and a file part the runtime's `FilePart(source,
-name, contentType)`, the last two nullable. A choice among parameters adds no property and no type,
-and `validate()` checks it.
+`BodySource.of(bytes)`, and a caller may implement. One of bytes is a body the runtime holds, sent
+with its length and sent again as any such body is, as is a multipart body whose parts are all held,
+and any other is a stream its caller writes. A file part is the runtime's `FilePart(source, name,
+contentType)`, the last two nullable. A choice among parameters adds no property and no type, and
+`validate()` checks it.
 
 ## Pagination
 
@@ -130,14 +132,14 @@ class Headers(entries: List<Pair<String, String>>)  // get(name): String?, all(n
 
 It adds no dependency and needs no closing. It is the runtime's `JdkTransport(builder:
 HttpClient.Builder = HttpClient.newBuilder())`, public, so a caller's `Transport` wraps one, calling
-the `send` of what it replaces, and a proxy or a client certificate is set on the builder it is
-given; what follows is set over whatever that builder holds. The runtime reads a body through the
-client's publisher, asking for the next bytes only when `read` is called, so neither a slow server
-nor a slow caller holds a thread. `TransportRequest.body()` gives the bytes the runtime holds, which
-a signer reads and a redirect sends again, and `source()` what a `Transport` sends: a new one at
-each call, but for a stream its caller writes, which is given once. The template settles what the
-client does otherwise than the shared rules ask, each seen on Java 21 and, where it names them, 11
-and 17:
+the `send` of what it replaces, and a proxy that asks for no credential, or a client certificate, is
+set on the builder it is given; what follows is set over whatever that builder holds. The runtime
+reads a body through the client's publisher, asking for the next bytes only when `read` is called,
+so neither a slow server nor a slow caller holds a thread. `TransportRequest.body()` gives the bytes
+the runtime holds, which a signer reads and a redirect sends again, and `source()` what a
+`Transport` sends: a new one at each call, but for a stream its caller writes, which is given once.
+The template settles what the client does otherwise than the shared rules ask, each seen on Java 21
+and, where it names them, 11 and 17:
 
 - **Redirects are the runtime's** ([runtime
   policy](../../contract/runtime-policy.md#the-canonical-vocabulary)), so the client is built with
@@ -177,6 +179,12 @@ and 17:
   one declaring `Transfer-Encoding`, which the client sends beside a `Content-Length` of its own and
   servers refuse, or a name beginning `Proxy-`, which it drops without a word where no plain-HTTP
   proxy is in use (Java 11, 17 and 21).
+- **A client holding an `authenticator` is refused** when the `JdkTransport` is built, a
+  `RefusedException` naming it. With one, set for a proxy's password alone, the client dropped the
+  `Authorization` the runtime wrote, so a call went out with no credential (Java 17 and 21), and
+  gave an `IOException` for a 401 with no `WWW-Authenticate`, which is then no status of the API's
+  (11, 17 and 21). A caller behind a proxy that asks for a password gives the client a `Transport`
+  over another library.
 - **A base URL's user and password are sent by the runtime.** The client drops them (Java 11 and
   21), so the runtime takes both out of the URL and writes `Authorization: Basic`, unless the auth
   step writes that header.
@@ -186,20 +194,20 @@ and 17:
   ("cannot have the trailing dot"), and a caller who has one gives the client a `Transport`.
   `getHost` and `getUserInfo` are null for it, so the runtime reads both from the raw authority, and
   never takes two such hosts for one origin.
-- **A reference with no path keeps the request's.** `java.net.URI` resolves `?cursor=2`, and an
-  empty reference, against `/v1/things` as `/v1/`, as RFC 2396 had it, where RFC 3986 and every
-  other target keep `/v1/things` (Java 11 and 21). So the runtime puts the path in first, and a `/`
-  where neither the reference nor the request has a path, which Java 11 leaves out
-  (`https://other.examplelogin`). It percent-encodes each character `java.net.URI` refuses, a `|` in
-  a cursor among them, and each byte past ASCII, which the client hands over as Latin-1 and would
-  send encoded twice.
+- **A query alone keeps the request's path.** `java.net.URI` resolves `?cursor=2`, and an empty
+  reference, against `/v1/things` as `/v1/`, as RFC 2396 had it, where RFC 3986 and every other
+  target keep `/v1/things` (Java 11 and 21). So the runtime puts the path in first, for a reference
+  with neither an authority nor a path, and a `/` for a request with none, which Java 11 leaves out
+  (`login` against `https://other.example` is `https://other.examplelogin`). It percent-encodes each
+  character `java.net.URI` refuses, a `|` in a cursor among them, and each byte past ASCII, which
+  the client hands over as Latin-1 and would send encoded twice.
 - **It sends a request again by itself.** It sends a `GET` or a `HEAD` once more where the
-  connection closes with no byte of a response (Java 11, 17 and 21). No setting of a client turns
-  this off, so `MaxAttempts` and an `attempt` event count what the runtime asked for, which the
-  package's documentation says, and a caller who needs the exact count gives the client a
-  `Transport`. Each time it subscribes to the body's publisher anew, so the publisher of a stream
-  its caller writes fails a second subscription, and the call with it, and never sends the rest of a
-  stream as the whole.
+  connection closes with no byte of a response (Java 11, 17 and 21), on Java 11 one its caller has
+  cancelled among them. No setting of a client turns this off, so `MaxAttempts` and an `attempt`
+  event count what the runtime asked for, which the package's documentation says, and a caller who
+  needs the exact count gives the client a `Transport`. Each time it subscribes to the body's
+  publisher anew, so the publisher of a stream its caller writes fails a second subscription, and
+  the call with it, and never sends the rest of a stream as the whole.
 - **An empty array a source gives is skipped.** The client writes an empty buffer as the chunk that
   ends the body: of `ab`, an empty array and `c`, a server read `ab`, answered 200, and took the
   rest for its connection's next request (Java 11 and 17; 21 sends it whole). So the publisher asks
@@ -207,10 +215,10 @@ and 17:
   has ended, however it ends, and with it the `InputStream` it was built over.
 - **What it gives back is not all a response.** Where a proxy answers a tunnel with a 407 the
   response's body is null, which the runtime reads as empty; any other refusal, a chunked response
-  with trailers, a 204 stating a length or chunks, and a head past 384 KB is a transport's failure
-  on every version. Java 11 hands over a header's byte past ASCII as U+FF00 and the byte, `é` sent
-  as UTF-8 reading as U+FFC3 U+FFA9, where 17 and 21 give U+00C3 U+00A9, so the runtime keeps each
-  character's low byte.
+  with trailers, a 204 stating a length past 0 or chunks, and a head past 384 KB is a transport's
+  failure on every version. Java 11 hands over a header's byte past ASCII as U+FF00 and the byte,
+  `é` sent as UTF-8 reading as U+FFC3 U+FFA9, where 17 and 21 give U+00C3 U+00A9, so the runtime
+  keeps each character's low byte.
 - **It neither asks for a coding nor undoes one**, so the runtime does both, over `GZIPInputStream`
   ([a compressed response](../../operations/returns.md)): a body sent gzipped
   otherwise reached the decoder as it was.
@@ -239,8 +247,12 @@ The runtime times each attempt, and each read or write of a body it does not buf
 `withTimeoutOrNull`, whose null is its own bound passing and no other, its block handing back what
 was read in a value of its own, since a read's null is the body's end, and sets no timeout of the
 HTTP client ([runtime policy](../../contract/runtime-policy.md#what-a-layer-writes)). It does so
-under `Dispatchers.Default`, since a caller's own dispatcher may keep a clock of its own, as a
-test's virtual one does. Catching `withTimeout`'s `TimeoutCancellationException` would take a
+under a dispatcher of its own, a `Dispatchers.IO.limitedParallelism(16)`, since a caller's may keep
+a clock of its own, as a test's virtual one does, and a shared one may have no thread left: with
+each of the 4 threads of `Dispatchers.Default` held in the `runBlocking` that [a Java
+caller](#java-callers) writes, calls timed under it neither returned nor timed out, and of 80 so
+made from `Dispatchers.IO` and timed under it 10 returned, where each returned under the runtime's
+(kotlinx.coroutines 1.10.2). Catching `withTimeout`'s `TimeoutCancellationException` would take a
 caller's bound for the runtime's: a caller's own `withTimeoutOrNull(200) { … }` around a call then
 threw the runtime's `TimeoutException` and gave no null (kotlinx.coroutines 1.10.2). The JDK's own
 `HttpRequest.timeout` ends with the response's headers: under one of 200 ms a body that never ended
@@ -323,8 +335,9 @@ it. A parse method takes the runtime's `InboundRequest(method, target, headers, 
 peerCertificates: List<X509Certificate>)`, since Kotlin has no request type every server hands over:
 the target is the path and query as received, and the certificates are of the type a servlet
 container hands over, the client's first and none where the server exposes none. It returns the
-request type, throwing the runtime's `InboundException` on a refused check and a `DecodeException`
-on a body that does not decode.
+request type, throwing the runtime's `InboundException(scheme: String?)` on a refused check, the
+scheme null for an alternative naming none, a `DecodeException` on a body that does not decode, and
+a `RefusedException` on [any other refusal](../../operations/inbound.md#reading-the-request).
 
 The caller's server reads the body, so it holds the body to the bound, which the receiver states as
 `maxBodyBytes`, the largest of its operations' bounds: the server reads one byte past it and no

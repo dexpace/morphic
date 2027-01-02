@@ -109,10 +109,12 @@ answered `context.Canceled` for an idle stream, as a caller's own cancel does. S
 which context ended: the caller's gives a `TransportError` whose `Chain` holds that context's
 `Err()`, `context.Canceled` or `context.DeadlineExceeded`, and not what `net/http` returned, which
 over HTTP/1.1 is the context's cause: an `errgroup` cancels with its first failure, so a call it
-cancelled answered `runtime.ErrNotFound` for another's 404 (Go 1.27.5), and any other a
-`TimeoutError`, whose `Timeout() bool` answers true. An `Authenticator`'s error is held as a
-transport's is, since a token source's text can quote the token response it was sent. T-65 holds
-this section.
+cancelled answered `runtime.ErrNotFound` for another's 404 (Go 1.27.5), as does one a hook returned,
+and where one of the two bounds passed it is a `TimeoutError`, whose `Timeout() bool` answers true.
+A `Recv` after the caller's own `Close` gives a `TransportError` whose `Chain` answers
+`net.ErrClosed`. An `Authenticator`'s error is held as a transport's is, since a token source's text
+can quote the token response it was sent, and ends the call, no request having been made to send
+again. T-65 holds this section.
 
 ## A failure's place
 

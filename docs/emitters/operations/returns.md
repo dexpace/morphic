@@ -17,12 +17,12 @@ each spelled as the target spells it ([Go](../targets/go/returns.md),
   shapes](../plan/responses.md#body-shapes)). **refine.** The method returns the runtime's
   `BinaryResponse`, holding the response's bytes and the media type it arrived as. Nothing decodes
   or buffers the body, so a large download streams.
-- **A compressed response.** For a body it decodes, the runtime asks for `gzip` where the operation
-  declares no `Accept-Encoding`, undoes a `gzip` whether it asked or not, and holds the decoded
-  bytes to the bounds a body has. The response's headers stay as they arrived, `Content-Encoding`
-  and `Content-Length` among them. A file's request, and a stream's of bytes, asks for `identity`,
-  and its bytes are handed on as they arrive, but in TypeScript, whose `fetch` undoes a coding
-  whatever was asked.
+- **A compressed response.** For a body it decodes, the runtime asks for `gzip` where the caller
+  gave no `Accept-Encoding` parameter, undoes a `gzip` whoever asked for it, and holds the decoded
+  bytes to the bounds a body has, and the raw body a failure or an `OtherResponse` holds is those
+  bytes. The response's headers stay as they arrived, `Content-Encoding` and `Content-Length` among
+  them. A file's request, and a stream's of bytes, asks for `identity`, and its bytes are handed on
+  as they arrive, but in TypeScript, whose `fetch` undoes a coding whatever was asked.
 - **No body** (`DELETE /pet/{id}` → `204`, or any `HEAD`). **plan.** `Shape` `void`, or for a `HEAD`
   its binding's `NoBody` ([bindings](../plan/bindings.md)). **refine.** The method returns no value.
 - **A lone default** (`POST /purge`, whose only response is `default`). **plan.** The IR lowers it

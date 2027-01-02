@@ -233,13 +233,14 @@ them.
 23. **T-23 · Errors** — a fixture whose failures have as bodies one model across several statuses, a
     model with a member named `error`, a union, a list and a primitive, beside a case with no body,
     a `4XX` range and a `default` beside a success, generates no error type and code that compiles
-    on every target and passes `go vet`. Each response raises the exception or sentinels of its status's
-    error class and fault, a status outside the table its fault's, with its typed `Body` and `Headers`
-    reachable through the accessors; a body that does not decode raises it with the bytes read and
-    the decode error; a body past the bound stops there; an entry whose declared `Fault` contradicts
-    its status raises that fault's exception with its error class still stated; and cases whose contents
-    disagree choose one content on every target, by the entries' classes and the compared media type
-    ([one choice](../plan/responses.md#one-choice), [failures](../operations/errors.md)).
+    on every target and passes `go vet`. Each response raises the exception or sentinels of its
+    status's error class and fault, a status outside the table its fault's, with its typed `Body`
+    and `Headers` reachable through the accessors; a body that does not decode raises it with the
+    bytes read and the decode error; one sent gzipped decodes, its raw body the decoded bytes; a
+    body past the bound stops there; an entry whose declared `Fault` contradicts its status raises
+    that fault's exception with its error class still stated; and cases whose contents disagree
+    choose one content on every target, by the entries' classes and the compared media type ([one
+    choice](../plan/responses.md#one-choice), [failures](../operations/errors.md)).
 24. **T-24 · Streams** — each framing, under an `Item` and by media type where the framing admits
     both, with an element of each kind, decodes on every target. An operation offering a value and a
     stream gets a method for each, each sending its own `Accept`, and so does one whose stream a
@@ -559,56 +560,59 @@ them.
 37. **T-37 · Retries and redirects** — on every target, against the behavior server (T-14) and with
     each wait timed as T-13 times one, under the default policy: a 429 and a 503 are sent again for
     a `POST`; a 500, a 502, a 504 and a request that got no response are sent again for a `PUT` and
-    never for a `POST`; a request whose body was a stream is not sent again after a 503; a
-    `Retry-After` is waited for up to the `Max` of the backoff that applies, `Throttled`'s after a
-    429 no error case marks and `Backoff`'s after a 503, one past it returns the response, one
-    shorter than the wait the backoff drew waits that, a `Retry-After: 0` under a `Jitter` of 1
-    waiting the wait drawn and not the schedule's, and one that is no count of seconds and no date
-    is read as absent. Under a `MaxAttempts` of 5 and a `Jitter` of 0, a call failing 503, 503, 429,
-    429 waits 500ms, 1s, 4s and 8s, the step being the attempt's number. A stream held open with no
-    byte for `Timeout.Idle` fails its reader with a timeout, which in Go `errors.Is` matches to
-    neither `context.Canceled` nor `context.DeadlineExceeded`, and one sent a comment line within it
-    reads on, a writer whose bytes the server stops taking fails the same way, and neither is ended
-    by `Timeout.Request`; a walk refuses the fetch past `Pagination.MaxPages` and a poller the poll
-    past `Polling.MaxPolls`, each failing by naming its member, the poller pollable again. A 307 and
-    a 308 each send the method and body again, a 303 a `GET` and to a `HEAD` a `HEAD`, a 301 and a
-    302 to a `DELETE` the `DELETE`, while a 302 the operation declares, a 301 and a 302 to a `POST`,
-    a 307 whose body was a stream, a redirect from `https` to `http` and the redirect past
-    `Redirects.Max` are returned as the response; a redirect to another origin carries none of the
-    client's credentials ([runtime policy](../contract/runtime-policy.md#the-canonical-vocabulary)).
-    A call failing every attempt is sent `MaxAttempts` times and no more, but where a target's own
-    transport sends one again over a connection that closes unanswered, a request answered 421 in
-    TypeScript, a `GET` or a `HEAD` in Kotlin/JVM, and either, an `OPTIONS` or a `TRACE` in Go on a
-    connection an earlier call left open, where a `POST` carrying an `Idempotency-Key` is sent once;
-    150 calls made at once to one server over TLS, each answered after 150 ms, each return their
-    response, a `POST`'s among them, on a server that allows 100 streams on a connection; a call its
-    caller cancels, in Go through its context, in TypeScript through its signal and in Kotlin
-    through its job, before the head, within the body, while a body is being written, its source
-    giving bytes and giving none, and in a wait between attempts, and one a deadline of the caller's
-    own ends, in Go under a context cancelled with a cause that is another call's failure too, each
-    ends at once as the language has it, `context.Canceled` or `context.DeadlineExceeded` under
-    `errors.Is`, the signal's `reason`, and a `CancellationException`, or null from the caller's
-    `withTimeoutOrNull`, and as no timeout of the runtime's, is sent again by nothing, reads no more
-    of the source of a body it was writing, and, where a request was open, closes its connection, or
-    over HTTP/2 its stream, but on Java 11 to a server that has sent no byte of an answer; under
-    `RetryOnUncertain` `always` a `POST`'s 500 is sent again and under `never` a `PUT`'s is not; a
-    `Retry-After` written as an HTTP date is waited for as the seconds it names would be, and with
-    `RetryAfter` false the backoff's wait alone is; a response whose headers arrive past
-    `Timeout.Request`, after a redirect or not, fails with a timeout at that bound; a client whose
-    `Timeout.RequestEnvVar` variable holds a duration in range gives it to each operation whose own
-    entry sets no `Request`, and one holding none is refused, naming the variable and not its value;
-    a pager waits `AutoPageDelay` before each page after the first, and a poller each wait of
-    `Polling.Backoff` before each poll, or a poll's `Retry-After` where it is longer; a key the
-    runtime generates goes on each attempt of one call and differs between calls, a caller's own
-    goes as given, under `unsafe` a `POST` declaring no token gets one in `Header`, while one
-    declaring a header parameter of that name sends what its caller gave it, once, and no key where
-    the caller gave none, and under `never` none goes; the `User-Agent` is the template's expansion
-    with the caller's application as one more product and then the product of each `AgentEnvVars`
-    variable set, in their names' byte order whichever the list names first, an application name
-    that is no token refusing the client, a client under `AppInfo` false having no setting for an
-    application and sending none, and `Telemetry.ClientHeader`, set, carries the same; a hook is
-    handed only the kinds `Logging.Events` lists, and an empty list leaves the client no hook to
-    take; an event carries the value of the `Telemetry.RequestIDHeader` header; a
+    never for a `POST`; a request whose body was a stream is not sent again after a 503, and in Go a
+    caller that then rewinds its file and sends it again sends it whole, each of 300 times; an
+    upload whose source gives nothing more fails once its server closes the connection unanswered,
+    over plain HTTP and TLS; a `Retry-After` is waited for up to the `Max` of the backoff that
+    applies, `Throttled`'s after a 429 no error case marks and `Backoff`'s after a 503, one past it
+    returns the response, one shorter than the wait the backoff drew waits that, a `Retry-After: 0`
+    under a `Jitter` of 1 waiting the wait drawn and not the schedule's, and one that is no count of
+    seconds and no date is read as absent. Under a `MaxAttempts` of 5 and a `Jitter` of 0, a call
+    failing 503, 503, 429, 429 waits 500ms, 1s, 4s and 8s, the step being the attempt's number. A
+    stream held open with no byte for `Timeout.Idle` fails its reader with a timeout, which in Go
+    `errors.Is` matches to neither `context.Canceled` nor `context.DeadlineExceeded`, and one sent a
+    comment line within it reads on, a writer whose bytes the server stops taking fails the same
+    way, and neither is ended by `Timeout.Request`; a walk refuses the fetch past
+    `Pagination.MaxPages` and a poller the poll past `Polling.MaxPolls`, each failing by naming its
+    member, the poller pollable again. A 307 and a 308 each send the method and body again, a 303 a
+    `GET` and to a `HEAD` a `HEAD`, a 301 and a 302 to a `DELETE` the `DELETE`, while a 302 the
+    operation declares, a 301 and a 302 to a `POST`, a 307 whose body was a stream, a redirect from
+    `https` to `http` and the redirect past `Redirects.Max` are returned as the response; a redirect
+    to another origin carries none of the client's credentials ([runtime
+    policy](../contract/runtime-policy.md#the-canonical-vocabulary)). A call failing every attempt
+    is sent `MaxAttempts` times and no more, but where a target's own transport sends one again over
+    a connection that closes unanswered, a request answered 421 in TypeScript, a `GET` or a `HEAD`
+    in Kotlin/JVM, and either, an `OPTIONS` or a `TRACE` in Go on a connection an earlier call left
+    open, where a `POST` carrying an `Idempotency-Key` is sent once; 150 calls made at once to one
+    server over TLS, each answered after 150 ms, each return their response, a `POST`'s among them,
+    on a server that allows 100 streams on a connection; a call its caller cancels, in Go through
+    its context, in TypeScript through its signal and in Kotlin through its job, before the head,
+    within the body, while a body is being written, its source giving bytes and giving none, and in
+    a wait between attempts, and one a deadline of the caller's own ends, in Go under a context
+    cancelled with a cause that is another call's failure too, each ends at once as the language has
+    it, `context.Canceled` or `context.DeadlineExceeded` under `errors.Is`, the signal's `reason`,
+    and a `CancellationException`, or null from the caller's `withTimeoutOrNull`, and as no timeout
+    of the runtime's, is sent again by nothing, starts no further read of the source of a body it
+    was writing, and, where a request was open, closes its connection, or over HTTP/2 its stream,
+    but on Java 11 to a server that has sent no byte of an answer, which a cancelled `GET` or `HEAD`
+    may reach twice there; under `RetryOnUncertain` `always` a `POST`'s 500 is sent again and under
+    `never` a `PUT`'s is not; a `Retry-After` written as an HTTP date is waited for as the seconds
+    it names would be, and with `RetryAfter` false the backoff's wait alone is; a response whose
+    headers arrive past `Timeout.Request`, after a redirect or not, fails with a timeout at that
+    bound; a client whose `Timeout.RequestEnvVar` variable holds a duration in range gives it to
+    each operation whose own entry sets no `Request`, and one holding none is refused, naming the
+    variable and not its value; a pager waits `AutoPageDelay` before each page after the first, and
+    a poller each wait of `Polling.Backoff` before each poll, or a poll's `Retry-After` where it is
+    longer; a key the runtime generates goes on each attempt of one call and differs between calls,
+    a caller's own goes as given, under `unsafe` a `POST` declaring no token gets one in `Header`,
+    while one declaring a header parameter of that name sends what its caller gave it, once, and no
+    key where the caller gave none, and under `never` none goes; the `User-Agent` is the template's
+    expansion with the caller's application as one more product and then the product of each
+    `AgentEnvVars` variable set, in their names' byte order whichever the list names first, an
+    application name that is no token refusing the client, a client under `AppInfo` false having no
+    setting for an application and sending none, and `Telemetry.ClientHeader`, set, carries the
+    same; a hook is handed only the kinds `Logging.Events` lists, and an empty list leaves the
+    client no hook to take; an event carries the value of the `Telemetry.RequestIDHeader` header; a
     `RequestGuard.ForbiddenOptionKeys` naming a key is reported on each first target as a setting it
     cannot apply; and each member a caller sets when it runs ([runtime
     policy](../contract/runtime-policy.md#what-a-layer-writes)), set on a client, changes what every
@@ -1098,37 +1102,37 @@ them.
     its key alone, a string under `ContentType` `application/json` with its quotes, a `text/plain`
     body as its UTF-8 octets with no byte-order mark, and an `enum class` entry as its wire form,
     never its `toString()`. A header parameter named `Host`, `Content-Length`, `Transfer-Encoding`,
-    `Trailer`, `Expect`, `Upgrade`, `Keep-Alive` or `Connection` arrives as its caller gave it, or
-    its operation draws `emitters/<target>/unsupported-header` and its method takes none, and none
-    is dropped with nothing said; an upload stating its length arrives with that `Content-Length`,
-    and one whose source holds more, pausing at that length or not, or fewer, or any where 0 is
-    stated, fails. A file part arrives with the file name and the media type its caller gave it, and
-    with the member's name and the type its encoding lists where it gave none, one holding a `"`, a
-    `\` or a line break failing the call, and a part that is no file carries its declared type and
-    no file name. An optional query input holding null or an empty list is sent as an absent one, a
-    null member of a list is left out, and a path parameter or a `host` label holding null or an
-    empty string, a path parameter holding `..`, or `/` alone under `AllowReserved`, an `event_t` of
-    `1.5` in `{event_t}.{event_n}`, a required query list holding no member, a header holding a CR
-    LF, a `\u0001`, an `é` or a trailing space, a header list holding an empty string, a header
-    `Prefix` map holding keys `A` and `a`, a header parameter named `X Foo`, a cookie parameter
-    named `a[b]`, a `form`-exploded cookie object's member and a cookie map's key named `a[b]`, a
-    header `Prefix` map's key `a b`, a `cookie`-style cookie holding `a; b=c`, `a"b`, `a\b`, `a b`
-    or `é`, or a list holding `a,b`, a multipart part named `a"b`, `a\b` or `a\u0001b`, or by a
-    catch-all's key `a"b`, a `text/plain` request whose media type names `charset=iso-8859-1`, a
-    NaN, a year past 9999, an offset with seconds and a `decimal` `1E+999999999` each fail before
-    anything is sent, as a NaN, a year past 9999 and an offset with seconds in a body do. The mock
-    server reads each such request back to the values sent, a header `Prefix` map's keys in lower
-    case, as an SDK reads an inbound request's parameters, and either reads a query's `a+b` as `a
-    b`, a scalar's `page=1&page=2` as a text that does not parse, a `page=` as no `page` where
-    `AllowEmptyValue` is set, and an `any` path parameter's `abc` as the JSON string `"abc"`. A
-    response header of each primitive reads `+00:00`, a fraction of each length, one finer than its
-    type's precision cut to it, an upper-case `uuid`, a list sent on two lines and one holding an
-    empty element without it, a `Set-Cookie` list of two lines whose values hold commas as two
-    elements, a header whose `Prefix` is set holding a field another header reads too, keyed in
-    lower case, a `string` header sent as `no-cache, no-store` keeps its space, a `text/plain` body
-    reads `42` after a byte-order mark and does not decode under `charset=iso-8859-1`, and a leap
-    second leaves its field unset with `RawHeader` holding the text (T-26) ([the type
-    table](../contract/type-table.md#what-a-built-in-row-writes)).
+    `Trailer`, `Expect`, `Upgrade`, `Keep-Alive`, `Connection`, `User-Agent` or `Accept-Encoding`
+    arrives as its caller gave it, or its operation draws `emitters/<target>/unsupported-header` and
+    its method takes none, and none is dropped with nothing said; an upload stating its length
+    arrives with that `Content-Length`, and one whose source holds more, pausing at that length or
+    not, or fewer, or any where 0 is stated, fails. A file part arrives with the file name and the
+    media type its caller gave it, and with the member's name and the type its encoding lists where
+    it gave none, one holding a `"`, a `\` or a line break failing the call, and a part that is no
+    file carries its declared type and no file name. An optional query input holding null or an
+    empty list is sent as an absent one, a null member of a list is left out, and a path parameter
+    or a `host` label holding null or an empty string, a path parameter holding `..`, or `/` alone
+    under `AllowReserved`, an `event_t` of `1.5` in `{event_t}.{event_n}`, a required query list
+    holding no member, a header holding a CR LF, a `\u0001`, an `é` or a trailing space, a header
+    list holding an empty string, a header `Prefix` map holding keys `A` and `a`, a header parameter
+    named `X Foo`, a cookie parameter named `a[b]`, a `form`-exploded cookie object's member and a
+    cookie map's key named `a[b]`, a header `Prefix` map's key `a b`, a `cookie`-style cookie
+    holding `a; b=c`, `a"b`, `a\b`, `a b` or `é`, or a list holding `a,b`, a multipart part named
+    `a"b`, `a\b` or `a\u0001b`, or by a catch-all's key `a"b`, a `text/plain` request whose media
+    type names `charset=iso-8859-1`, a NaN, a year past 9999, an offset with seconds and a `decimal`
+    `1E+999999999` each fail before anything is sent, as a NaN, a year past 9999 and an offset with
+    seconds in a body do. The mock server reads each such request back to the values sent, a header
+    `Prefix` map's keys in lower case, as an SDK reads an inbound request's parameters, and either
+    reads a query's `a+b` as `a b`, a scalar's `page=1&page=2` as a text that does not parse, a
+    `page=` as no `page` where `AllowEmptyValue` is set, and an `any` path parameter's `abc` as the
+    JSON string `"abc"`. A response header of each primitive reads `+00:00`, a fraction of each
+    length, one finer than its type's precision cut to it, an upper-case `uuid`, a list sent on two
+    lines and one holding an empty element without it, a `Set-Cookie` list of two lines whose values
+    hold commas as two elements, a header whose `Prefix` is set holding a field another header reads
+    too, keyed in lower case, a `string` header sent as `no-cache, no-store` keeps its space, a
+    `text/plain` body reads `42` after a byte-order mark and does not decode under
+    `charset=iso-8859-1`, and a leap second leaves its field unset with `RawHeader` holding the text
+    (T-26) ([the type table](../contract/type-table.md#what-a-built-in-row-writes)).
 48. **T-48 · A value no style arranges** — on every target, under T-12's interception, a query
     parameter whose list holds objects, one whose list holds lists, one whose list holds a union of
     objects, a `form` object holding an object, exploded and not, a `deepObject` parameter with a
@@ -1761,42 +1765,42 @@ them.
     the operation declares, carrying a valid API key or basic or bearer credentials, parses into the
     `read` projection, while a wrong method, an undeclared content type, a wrong key, a body past
     the bound, a failing check, and a scheme the receiver cannot compare with no check configured
-    are each refused, a refused check a verification failure apart from a decode failure; of a 64
-    MiB body sent to a bound of 1,024 bytes no more than 1,025 are read or held, by Go's parse
-    method and by a JVM server reading to the Kotlin receiver's `maxBodyBytes`, a body of exactly
-    the bound parses, and a parse method refuses a body past its own operation's bound where another
-    operation's is larger; an `api_key` in a header, a query parameter and a cookie, and basic and
-    bearer credentials, are each refused, a request carrying none among them, by a receiver given no
-    value for that scheme and no check; an operation declaring no security, and an alternative of no
-    scheme, are refused by a receiver given neither a check nor the unauthenticated setting and
-    parse with either; for an operation stating two alternatives, basic credentials and
-    `mutual_tls`, a receiver given the credentials and a check verifying the certificate passes
-    right credentials over a connection presenting no certificate with the check not called, passes
-    wrong ones with a certificate, the check told that operation and `mutual_tls`, and refuses wrong
-    ones with none; of two schemes in one alternative both must hold; for an operation requiring one
-    scheme with two sets of scopes, `[{oauth2: [read], api_key}, {oauth2: [admin]}]`, a check
-    comparing a token's scopes with those it is told passes a `read` token with the key, refuses it
-    without and passes an `admin` token without, asked once for each scheme use it takes the place
-    of and told that use's alternative and scopes, which a check asked once for the scheme fails; a
-    check taking the place of a scheme the receiver was given no value for is told that scheme, and
-    one for an operation declaring no security is told none; a Go check changing the `Scopes` it is
-    handed leaves what the next check is told unchanged; the check reads the body's bytes as they
-    arrived, so an HMAC over them verifies, and the request's target and, over TLS, the client
-    certificate, so a `mutual_tls` check and a query key verify; a query input no style arranges is
-    read as the pairs its binding owns, in the order sent, and no pair another parameter owns; on
-    Go, the receiver's unit also declares a client whose schemes are named for each of the config's
-    fields, `verify` among them, and builds, a caller in another package building both; each
-    declared response writes its status, headers and body with no envelope, a range's refusing a
-    status outside it and a `Default`'s one another response declares, none of them a `CommonErrors`
-    entry; a Swift caller builds a receiver, reads its `maxBodyBytes`, passes a check that is told
-    the scheme, its alternative and its scopes, and catches a refusal; the mock server sends a
-    callback once, after its answer, to the URL its expression resolves to, follows no redirect and
-    gives up past `SendTimeout`, never dials an address outside `SendTo`, a name resolving outside
-    it included, nor sends through a proxy `HTTP_PROXY` names on loopback, and with 200 requests
-    naming one loopback URL has no more than `MaxSends` sends in flight, and sends a webhook only
-    through its control route, which the API's listener does not answer; and the docs give each a
-    page naming its event or its declaring operation and expression, with no sample ([operations the
-    API sends](../operations/inbound.md)).
+    are each refused, a refused check a verification failure apart from a decode failure, and each
+    other refusal naming what it refused; of a 64 MiB body sent to a bound of 1,024 bytes no more
+    than 1,025 are read or held, by Go's parse method and by a JVM server reading to the Kotlin
+    receiver's `maxBodyBytes`, a body of exactly the bound parses, and a parse method refuses a body
+    past its own operation's bound where another operation's is larger; an `api_key` in a header, a
+    query parameter and a cookie, and basic and bearer credentials, are each refused, a request
+    carrying none among them, by a receiver given no value for that scheme and no check; an
+    operation declaring no security, and an alternative of no scheme, are refused by a receiver
+    given neither a check nor the unauthenticated setting and parse with either; for an operation
+    stating two alternatives, basic credentials and `mutual_tls`, a receiver given the credentials
+    and a check verifying the certificate passes right credentials over a connection presenting no
+    certificate with the check not called, passes wrong ones with a certificate, the check told that
+    operation and `mutual_tls`, and refuses wrong ones with none; of two schemes in one alternative
+    both must hold; for an operation requiring one scheme with two sets of scopes, `[{oauth2:
+    [read], api_key}, {oauth2: [admin]}]`, a check comparing a token's scopes with those it is told
+    passes a `read` token with the key, refuses it without and passes an `admin` token without,
+    asked once for each scheme use it takes the place of and told that use's alternative and scopes,
+    which a check asked once for the scheme fails; a check taking the place of a scheme the receiver
+    was given no value for is told that scheme, and one for an operation declaring no security is
+    told none; a Go check changing the `Scopes` it is handed leaves what the next check is told
+    unchanged; the check reads the body's bytes as they arrived, so an HMAC over them verifies, and
+    the request's target and, over TLS, the client certificate, so a `mutual_tls` check and a query
+    key verify; a query input no style arranges is read as the pairs its binding owns, in the order
+    sent, and no pair another parameter owns; on Go, the receiver's unit also declares a client
+    whose schemes are named for each of the config's fields, `verify` among them, and builds, a
+    caller in another package building both; each declared response writes its status, headers and
+    body with no envelope, a range's refusing a status outside it and a `Default`'s one another
+    response declares, none of them a `CommonErrors` entry; a Swift caller builds a receiver, reads
+    its `maxBodyBytes`, passes a check that is told the scheme, its alternative and its scopes, and
+    catches a refusal; the mock server sends a callback once, after its answer, to the URL its
+    expression resolves to, follows no redirect and gives up past `SendTimeout`, never dials an
+    address outside `SendTo`, a name resolving outside it included, nor sends through a proxy
+    `HTTP_PROXY` names on loopback, and with 200 requests naming one loopback URL has no more than
+    `MaxSends` sends in flight, and sends a webhook only through its control route, which the API's
+    listener does not answer; and the docs give each a page naming its event or its declaring
+    operation and expression, with no sample ([operations the API sends](../operations/inbound.md)).
 72. **T-72 · What a target cannot lower** — a document holding a construct a target degrades draws
     that construct's code from `Generate`; a run of two targets that fails on one's code, at a
     threshold or by a triage rule, writes neither's files, in either order the targets finish, and

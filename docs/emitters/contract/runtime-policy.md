@@ -381,6 +381,8 @@ apply](#a-setting-that-cannot-apply)).
   chose. Of an `AgentEnvVars` variable only whether it is set is read: its value is never sent, since an
   environment holds credentials. The products follow the application's in the byte order of their
   variables' names, so the header reads no order of the list.
+- A `User-Agent` header parameter a document declares is sent as its caller gave it, in place of the
+  template's.
 - `UserAgent.Template` is printable ASCII in which `{sdk}` and `{target}` are the placeholders, each
   written any number of times or not at all, so `acme/1.4` is a template. Any other `{` or `}` is
   invalid, there being no escape for one. There is no placeholder for the SDK's version, which is
@@ -404,9 +406,10 @@ apply](#a-setting-that-cannot-apply)).
   fails with a timeout. The count starts again with each byte moved, not each frame, so a server's
   keep-alive, the comment line of an event stream among them, holds a quiet stream open and a peer
   that has stopped sending ends it. While its caller writes a stream `Request` does not run: it
-  counts from the stream's close to the response's headers. Each target times both itself and sets
-  no timeout of its HTTP library, whose own would end a stream with its request and whose messages
-  quote the request ([Go](../targets/go/operations.md#streaming),
+  counts from the stream's close to the response's headers, and where those come first, from them to
+  the end of a body the runtime reads whole. Each target times both itself and sets no timeout of
+  its HTTP library, whose own would end a stream with its request and whose messages quote the
+  request ([Go](../targets/go/operations.md#streaming),
   [TypeScript](../targets/typescript/operations.md#streaming),
   [Kotlin](../targets/kotlin/operations.md#timeouts)). No document says how long its streams may
   send nothing, so the default is a choice, and 60m is the longest such stretch a configuration
@@ -496,8 +499,9 @@ type Event struct {          // the runtime's: one step of one call
                              // the target names a type; "" = nothing did
 }
 
-type FailureClass string     // "status" | "transport" | "timeout" | "canceled" | "decode" |
-                             // "refused"
+type FailureClass string     // "status" | "transport" | "timeout", a bound of the runtime's |
+                             // "canceled", by the caller or its own deadline | "decode" |
+                             // "refused", unsent, an Authenticator's failure among them
 ```
 
 `attempt` precedes each send, `response` follows a response's status and headers, `wait` precedes
