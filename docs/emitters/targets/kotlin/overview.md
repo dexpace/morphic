@@ -168,10 +168,16 @@ compiled into its caller, which then failed against the next generation's runtim
 (`NoSuchMethodError`): a public `inline` function calling a marked helper, a public type alias of a
 marked class, and a public class extending one. So a file that opts in declares no `inline` function
 or property a caller can name and no alias of a marked declaration, where an alias of a model's own
-class puts nothing marked in its caller, no caller-facing class has a marked supertype, and no
-caller-facing signature names a marked declaration. A caller-facing `inline` function sits in a file
-that does not opt in, where the compiler refuses the call itself, and none has a `reified`
-parameter, which [the ABI dump](#merging-and-surface-extraction) does not list. T-64 holds this.
+class puts nothing marked in its caller, no caller-facing class has a marked supertype or names a
+marked codec, and no caller-facing signature names a marked declaration. A caller-facing `inline`
+function sits in a file that does not opt in, where the compiler refuses the call itself, and none
+has a `reified` parameter, which [the ABI dump](#merging-and-surface-extraction) does not list. The
+serialization plugin writes a codec's name into a caller's program as well, where a caller's own
+`@Serializable` class holds a type of the SDK's: its compiled class names `Payment$Companion$Codec`,
+or a model's generated `$serializer`, and failed against a next generation that renamed it
+(`NoClassDefFoundError`). So each codec a declaration a caller can name carries, the runtime's
+`Optional`'s among them, takes no marker, keeps its name and is in the surface, and a model whose
+codec moves from the plugin's to a generated one is reported as a break. T-64 holds this.
 
 `internal` with each module a friend of the runtime's needs `-Xfriend-paths`, which the compiler
 says "may be changed or removed without any notice". `@PublishedApi internal` is refused across
@@ -251,10 +257,12 @@ declarations are public and which binary links. The Kotlin metadata those class 
 the same JVM helper reads, holds what a signature erases. Between two versions of a module that
 changed a `suspend` function's return from `Zone` to `Plan`, one to `Zone?`, a member from `String`
 to `String?`, a `List<String>` to a `List<Long>` and a parameter's name, the two dumps were
-identical, and neither named an alias (plugin 2.4.0, Gradle 9.8.2). Each module's build file
-excludes the marker, so a helper's change fails no `checkKotlinAbi`. The filter hides a marked
-declaration and not the classes nested in it, so each of those, a companion among them, carries the
-marker too:
+identical, and neither named an alias (plugin 2.4.0, Gradle 9.8.2). What neither holds is an
+annotation, so the helper reads those from the class files too, where an operation's `@AlphaApi` is:
+adding one turned a caller's build from a warning to an error and left the dump as it was. Each
+module's build file excludes the marker, so a helper's change fails no `checkKotlinAbi`. The filter
+hides a marked declaration and not the classes nested in it, so each of those, a companion among
+them, carries the marker too:
 
 ```kotlin
 @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)

@@ -93,6 +93,7 @@ its first input beyond the path gains a request argument ([request shaping](refi
 | A declaration's own kind or underlying type changed, an alias made a type of its own among them | breaking |
 | A parameter added to a method or removed from one, or an argument a constructor requires added | breaking |
 | A parameter renamed | the target's: breaking where a caller can name an argument |
+| An operation's stability tier changed | the target's: breaking where a caller has to opt in to the new tier and not to the old, as Kotlin's `alpha` asks; none otherwise |
 | A member added to a sum a caller's match must exhaust | breaking |
 | A declaration added; a member added to a type; a member added to a sum no match need exhaust; a deprecation mark added, where the target's extractor reads one | additive |
 | Documentation changed | none |

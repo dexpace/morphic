@@ -43,8 +43,9 @@ morphic @dafb5a08). What the pointers give up, which the SDK's documentation say
 - a server sending `null` for an optional member whose schema admits none decodes as absent;
 - a required nullable member left unset is sent as `null`, with no sign the caller forgot it;
 - a required member a server leaves out, or sends as `null` where its schema admits none, reads as
-  its type's zero, but for a `null` where the type's own reader refuses it, as an integer's, an
-  enum's and a union's do;
+  its type's zero, but for a `null` where the type's own reader refuses it, as a closed enum's and a
+  closed union's do, and an integer's under the client's readers, and but for an open union, whose
+  fallback holds it;
 - copying a struct shares what its pointers hold.
 
 `omitempty` never keeps a presence state. json/v2 defines it by the encoded JSON, dropping a member
@@ -73,8 +74,7 @@ type UserCreate struct {
 	Password runtime.Secret[*string] `json:"password,omitzero"`
 }
 
-// internalruntime is the import of <root>/internal/runtime.
-func (u UserCreate) LogValue() slog.Value { return internalruntime.RedactedLog(u) }
+func (u UserCreate) LogValue() slog.Value { return state.RedactedLog(u) }
 ```
 
 - **refine.** `ProjectVisibilityShapes` gives the read shape and the create shape a struct each,
@@ -103,7 +103,9 @@ plain struct is wrong, and the codec pair has three conditions:
 caller's `struct { User; Extra string }` would decode through `User`'s decoder, which knows nothing
 of `Extra`: it stayed empty, with no error. Embedding a response's type to add a field is ordinary
 Go. With no codec the same struct read and wrote both (Go 1.27.5). A model that needs one keeps that
-cost, and its documentation says so.
+cost, and its documentation says so. `LogValue` and `Format` are promoted alike, so a caller's
+struct embedding a model that declares one logs or prints the model's members and not its own, which
+the documentation of each says too. A model gains `LogValue` where a type below it gains a secret.
 
 - **A catch-all** (`AdditionalProperties`) is the struct's one embedded fallback, a `map[string]T`
   tagged `json:",embed"`, which receives the undeclared members. One whose `Key` is set is a
@@ -168,11 +170,8 @@ follows every pointer, as a test assertion's printed difference can, shows the v
 
 **A log.** `log/slog`'s JSON handler writes a value as JSON, which is the wire form, and asks a
 `LogValuer` only of the value it is handed. So a model with a redacted position below it declares
-`LogValue`, one line calling the runtime, which returns the model's JSON with each `Secret` written
-as the marker. Where an inclusive union's variants write one position differently, one marking it
-and one not, the marker is what is written, and never the text both could read back. A value that
-does not encode, as a request holding a file's reader does not, logs as its type's name. The members
-stay apart, so a log can be queried by them:
+`LogValue`, one line calling the runtime, which returns the model [rendered](#rendering). The
+members stay apart, so a log can be queried by them:
 
 ```json
 "user":{"name":"Ada","email":"","password":"[REDACTED]"}
@@ -207,6 +206,27 @@ PaymentCreateVariant`), and a caller building a `PetCreate` from `sdk.PetCreateD
 `sdk.NewPetCreateDog` compiled across the split of a base `Pet` and its subtype `Dog`. An inclusive
 union's alias is its struct's alone, its variants being fields. T-60 holds this section.
 
+## Rendering
+
+**One renderer of the runtime's writes both a log and a print**, and it walks the value, not its
+JSON text. A struct the SDK declares, which opens with the blank field [below](#nesting), is written
+member by member under the names its tags give, a catch-all's entries beside them, whatever codec it
+declares; a list and a map entry by entry; and an `Opt`, an `OptNil` and a closed union as what it
+holds. A `Secret` is the marker. An inclusive union's set variants are walked together, so a
+position any of them marks is the marker, and a value two of them share is walked once. Any other
+value is its own JSON text, or its type's name where it has none, as a file's reader has. The walk
+counts its levels and its values, and writes `...` for one past either limit.
+
+Rendering through the wire codecs was built first and lost. An encoder hands its writer nothing
+until it flushes, so a value holding itself through a list reached json/v2's own limit and printed
+its type's name; a union's codec refuses a marker where its variant holds a number; and a request
+holding a reader has no wire form at all. Walked, a value holding itself through a list, a closed
+union and an inclusive one each printed 64 levels, a number one variant marks and another does not
+was the marker, and one holding a child twice at each of 60 levels stopped at a count of 100,000 in
+29 ms (Go 1.27.5). The renderer sits in `internal/state`, which both the runtime's own types and
+generated code may import ([the
+runtime](overview.md#what-a-caller-reaches-of-the-runtime)). T-43 and T-63 hold it.
+
 ## Nesting
 
 json/v2 refuses a value nested past 10,000 levels, decoding and encoding (`jsontext: exceeded max
@@ -225,30 +245,29 @@ SDK's.
 A caller can build a value that holds itself, through a pointer, a list or a map. Encoding refuses
 it (`encountered a cycle`). Printing must not follow it: `fmt` prints a pointer it meets below the
 value it was handed as an address, but follows a list or a map into itself until Go ends the process
-(`goroutine stack exceeds 1000000000-byte limit`), which no `recover` stops. **A union's codec
-carries both limits.** It encodes a variant apart, and an encoder of its own starts at depth 0 and
-hands its writer nothing until the variant is whole: a value holding itself through a union ended
-the process, under a caller's plain `json.Marshal` too, and one two variants each hold a list of
-doubled in time at each level. So the outermost union of an encode registers one marshaler for every
-union and polymorphic base its value can reach, as its decoder registers an unmarshaler
-([unions](unions.md#an-inclusive-union)). It carries the depth the nested encoding starts at,
-encodes through a writer held to the limits, and keeps the text of each union it has written, by the
-variants it holds. Built so, the same value was refused at the 65th level, one nested 31 unions deep
-in two variants each encoded at once, and one holding a child twice at each of 30 levels was refused
-in 15 ms (Go 1.27.5).
+(`goroutine stack exceeds 1000000000-byte limit`), which no `recover` stops.
+
+**A codec that encodes apart carries the limits itself.** A closed union's writes a variant straight
+to the caller's encoder, whose depth and cycle check hold through it, but where the tag has to go
+into an object encoded first, and an inclusive union's merge encodes each variant apart
+([unions](unions.md)). An encoder begun so starts at depth 0, knows of no cycle around it and hands
+its writer nothing until it flushes: a value holding itself ended the process under a caller's plain
+`json.Marshal`, and one two variants each hold a list of doubled in time at each level. So the
+outermost such codec registers one marshaler for every union its value can reach that encodes apart,
+as its decoder registers an unmarshaler ([unions](unions.md#an-inclusive-union)). Before it encodes
+a value it adds the depth reached outside to the encoder's own, and refuses one past `MaxDepth`; it
+refuses a text past `MaxValues`; and it keeps the text of each inclusive union it has written, by
+its variants' pointers. Built so, the same value was refused at the 65th level, one nested 31 unions
+deep in two variants each encoded at once, and one holding a child twice at each of 30 levels was
+refused at a count of 100,000 in 15 ms (Go 1.27.5).
 
 So a model that can hold itself through a list or a map, and no other, declares `Format(fmt.State,
-rune)`, one line calling the runtime. It writes the value's JSON, each `Secret` as the marker, or
-the type's name alone where the value does not encode, as one holding a file's reader or a union
-with no variant set does not, through the writer that holds an encode to its limits, and `...` where
-either was met. Measured so, a value holding itself through a list and one through a map each
-printed 64 levels and stopped under six verbs, and one holding a child twice at each of 60 levels
-ended as soon. With no `Format`, the first two ended the process (Go 1.27.5). `fmt` asks no method
-under a verb it reports as bad, `%w` outside `Errorf` among them, nor of a value in an unexported
-field, and there follows such a value until the process ends, under `%v` too. `Opt` and `OptNil`
-hold their value in one, so each declares `Format` as such a model does, and a caller's own struct
-may still hold such a value so; a decoded value is a tree, so only a value its caller built to hold
-itself meets it.
+rune)`, one line calling the runtime, which writes the value [rendered](#rendering). With no
+`Format`, such a value ended the process (Go 1.27.5). `fmt` asks no method under a verb it reports
+as bad, `%w` outside `Errorf` among them, nor of a value in an unexported field, and there follows
+such a value until the process ends, under `%v` too. `Opt` and `OptNil` hold their value in one, so
+each declares `Format` as such a model does, and a caller's own struct may still hold such a value
+so; a decoded value is a tree, so only a value its caller built to hold itself meets it.
 
 Go's `==` compares a pointer by identity, and is not defined over a list or a map. So no struct a
 caller holds is comparable, from its first generation: a model's, a tuple's positional struct, an

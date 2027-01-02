@@ -46,7 +46,8 @@ a header's value, the body's bytes or the base URL's password in any spelling, w
 for a struct holding the same as plain fields. `encoding/json/v2` refuses the types (`Go struct has
 no exported fields`) and `encoding/json` writes their other members. What a type declares beyond
 that shows only what has a form of its own: `Response` and `EnvelopedResponse` declare `String`,
-`GoString` and `LogValue`, showing the status and `Body` and `Headers` through theirs
+`GoString` and `LogValue`, showing the status and `Body` and `Headers`
+[rendered](models.md#rendering), a list of models among them
 ([redaction](../../refine/redaction.md#a-redacted-value)), and `OtherResponse` and `APIError` are Go
 errors, whose `Error` quotes neither.
 

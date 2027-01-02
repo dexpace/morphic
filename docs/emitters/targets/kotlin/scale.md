@@ -37,8 +37,10 @@ So a model whose constructor would pass 255 slots, a required `Long`, `ULong` or
 two, is declared with a constructor that takes its `Builder`, and codes through a generated
 serializer that reads the object whole, as [a catch-all's](models.md#unknown-members) does, in
 functions of 100 members each. One of 1,000 so written encoded and decoded. A caller sees the same
-class, builder and `copy`, so a property that takes a model past the cap changes nothing for them.
-The golden spec's widest model has 176 members. One whose required properties its companion's
-factory cannot take is a diagnostic. The factory's synthetic form adds the companion, the block, a
-mask for each 32 parameters and a marker, so 244 required `String`s ran, and 245 compiled and failed
-when the class was loaded.
+class, builder and `copy`, so a property that takes a model past the cap changes nothing for one
+that recompiles. A compiled one whose own `@Serializable` class holds the model names the codec it
+had ([what a caller reaches](overview.md#what-a-caller-reaches-of-the-runtime)). The golden spec's
+widest model has 176 members. One whose required properties its companion's factory cannot take is a
+diagnostic. The factory's synthetic form adds the companion, the block, a mask for each 32
+parameters and a marker, so 244 required `String`s ran, and 245 compiled and failed when the class
+was loaded.

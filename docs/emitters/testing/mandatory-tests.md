@@ -557,26 +557,27 @@ does not name holds as written.
     a 307 whose body was a stream, a redirect from `https` to `http` and the redirect past
     `Redirects.Max` are returned as the response; a redirect to another origin carries none of the
     client's credentials ([runtime policy](../contract/runtime-policy.md#the-canonical-vocabulary)).
-    A call failing every attempt is sent `MaxAttempts` times and no more, but for a `GET` or a
-    `HEAD` Kotlin/JVM's own transport sends again where the connection closes unanswered; under
-    `RetryOnUncertain` `always` a `POST`'s 500 is sent again and under `never` a `PUT`'s is not; a
-    `Retry-After` written as an HTTP date is waited for as the seconds it names would be, and with
-    `RetryAfter` false the backoff's wait alone is; a response whose headers arrive past
-    `Timeout.Request`, after a redirect or not, fails with a timeout at that bound; a client whose
-    `Timeout.RequestEnvVar` variable holds a duration in range gives it to each operation whose own
-    entry sets no `Request`, and one holding none is refused, naming the variable and not its value;
-    a pager waits `AutoPageDelay` before each page after the first, and a poller each wait of
-    `Polling.Backoff` before each poll, or a poll's `Retry-After` where it is longer; a key the
-    runtime generates goes on each attempt of one call and differs between calls, a caller's own
-    goes as given, under `unsafe` a `POST` declaring no token gets one in `Header`, while one
-    declaring a header parameter of that name sends what its caller gave it, once, and no key where
-    the caller gave none, and under `never` none goes; the `User-Agent` is the template's expansion
-    with the caller's application as one more product and then the product of each `AgentEnvVars`
-    variable set, in their names' byte order whichever the list names first, an application name
-    that is no token refusing the client, a client under `AppInfo` false having no setting for an
-    application and sending none, and `Telemetry.ClientHeader`, set, carries the same; a hook is
-    handed only the kinds `Logging.Events` lists, and an empty list leaves the client no hook to
-    take; an event carries the value of the `Telemetry.RequestIDHeader` header; a
+    A call failing every attempt is sent `MaxAttempts` times and no more, but where Kotlin/JVM's own
+    transport sends one again, a `GET` or a `HEAD` whose connection closes unanswered and any
+    request an HTTP/2 server refuses, a caller's stream among these failing the call and never
+    arriving short; under `RetryOnUncertain` `always` a `POST`'s 500 is sent again and under `never`
+    a `PUT`'s is not; a `Retry-After` written as an HTTP date is waited for as the seconds it names
+    would be, and with `RetryAfter` false the backoff's wait alone is; a response whose headers
+    arrive past `Timeout.Request`, after a redirect or not, fails with a timeout at that bound; a
+    client whose `Timeout.RequestEnvVar` variable holds a duration in range gives it to each
+    operation whose own entry sets no `Request`, and one holding none is refused, naming the
+    variable and not its value; a pager waits `AutoPageDelay` before each page after the first, and
+    a poller each wait of `Polling.Backoff` before each poll, or a poll's `Retry-After` where it is
+    longer; a key the runtime generates goes on each attempt of one call and differs between calls,
+    a caller's own goes as given, under `unsafe` a `POST` declaring no token gets one in `Header`,
+    while one declaring a header parameter of that name sends what its caller gave it, once, and no
+    key where the caller gave none, and under `never` none goes; the `User-Agent` is the template's
+    expansion with the caller's application as one more product and then the product of each
+    `AgentEnvVars` variable set, in their names' byte order whichever the list names first, an
+    application name that is no token refusing the client, a client under `AppInfo` false having no
+    setting for an application and sending none, and `Telemetry.ClientHeader`, set, carries the
+    same; a hook is handed only the kinds `Logging.Events` lists, and an empty list leaves the
+    client no hook to take; an event carries the value of the `Telemetry.RequestIDHeader` header; a
     `RequestGuard.ForbiddenOptionKeys` naming a key is reported on each first target as a setting it
     cannot apply; and each member a caller sets when it runs ([runtime
     policy](../contract/runtime-policy.md#what-a-layer-writes)), set on a client, changes what every
@@ -1429,42 +1430,42 @@ does not name holds as written.
     variant is a union, an inclusive union and a model with a catch-all, and through a model of 200
     members, each reach the caller as a body that does not decode, the status and the bytes kept, on
     a thread with the smallest stack its target names, 256 KB on the JVM, or 512 KB for the model of
-    200 members, and 512 KB on Kotlin/Native, and never as a crash or a stack overflow; a body at
-    the limit decodes through each, and the value then encodes, prints, hashes, compares and
-    validates on that thread, Kotlin/Native working on the calling thread where the depth times its
-    type's cost and 32 KB fit in what that thread has left, and on a thread it starts otherwise,
-    from a 64 KB thread, from a caller that leaves 60 KB of its own stack at every depth from 1 to
-    the limit, where a runtime reading the thread's size in place of what is left ends the process
-    at 14 levels in a debug build, and from the main thread, where a hash of a value two levels deep
-    of a 200-member type starts none, a decode failing on a started thread reaching the caller as
-    that failure; on JS and on Wasm under node, where nothing is read and no thread started, a body
-    at the limit decodes through each and its value encodes, prints, hashes and compares, and a JS
-    decode that overflows below a caller deep in its own stack reaches it as a body that does not
-    decode, the next call decoding; a body holding one value more than `Nesting.MaxValues` is
-    refused the same way and one holding that many decodes, a member's name counting none; an
-    opening bracket inside a string counts for nothing, a string ending in an escaped backslash
-    among them, the value after it nested past the limit still refused; a value a caller builds past
-    the limit is refused by the client's encoder, nothing sent, and prints, hashes, compares and
-    validates without recursing into it, on Kotlin/Native on a 64 KB stack; a value a caller builds
-    that holds one child twice at each of 60 levels is refused by the encoder once it has written
-    `Nesting.MaxValues` values, prints in Go to the limits and then `...`, through a model and
-    through an inclusive and a closed union alike, and in Kotlin prints its class, depth and count
-    alone, hashes as its depth, equals only itself and fails `validate()`, each within a time bound
-    no walk of 2^60 values meets, which a hash or a check reading the depth alone fails; a value
-    past either limit fails Kotlin's `validate()` with a failure whose `nesting` is true, read from
-    a Swift caller too, one held in an inclusive union's set field beside a field that passes among
-    them, in either order of the fields, a constraint's failure answering `false`; a value failing
-    1,001 checks reports 1,000 and that there were more, and one failing 1,000 beside an inclusive
-    union whose passing field drops the others' failures says nothing more; in Go a value holding
-    itself through a slice, a map, an inclusive union and a closed one is refused by the encoder,
-    under a caller's plain `json.Marshal` too, and printed to the limit and no further under every
-    `fmt` verb that asks its type a method, its type in another package than the one holding it, one
-    holding itself through a pointer alone being refused alike and printed as an address, a value
-    two variants of an inclusive union each hold a list of encodes at 31 levels in time in
-    proportion to its size, and no generated field carries a `validate` tag, which a reflection
-    validator would follow past it; a Kotlin model built from a list its caller then changes keeps
-    its members and its hash; and a `Nesting.MaxDepth` a target cannot hold to, one above 64 on
-    Multiplatform, is reported and none is read to another depth
+    200 members and for a union whose variant is a union, and 512 KB on Kotlin/Native, and never as
+    a crash or a stack overflow; a body at the limit decodes through each, and the value then
+    encodes, prints, hashes, compares and validates on that thread, Kotlin/Native working on the
+    calling thread where the depth times its type's cost and 32 KB fit in what that thread has left,
+    and on a thread it starts otherwise, from a 64 KB thread, from a caller that leaves 60 KB of its
+    own stack at every depth from 1 to the limit, where a runtime reading the thread's size in place
+    of what is left ends the process at 14 levels in a debug build, and from the main thread, where
+    a hash of a value two levels deep of a 200-member type starts none, a decode failing on a
+    started thread reaching the caller as that failure; on JS and on Wasm under node, where nothing
+    is read and no thread started, a body at the limit decodes through each and its value encodes,
+    prints, hashes and compares, and a JS decode that overflows below a caller deep in its own stack
+    reaches it as a body that does not decode, the next call decoding; a body holding one value more
+    than `Nesting.MaxValues` is refused the same way and one holding that many decodes, a member's
+    name counting none; an opening bracket inside a string counts for nothing, a string ending in an
+    escaped backslash among them, the value after it nested past the limit still refused; a value a
+    caller builds past the limit is refused by the client's encoder, nothing sent, and prints,
+    hashes, compares and validates without recursing into it, on Kotlin/Native on a 64 KB stack; a
+    value a caller builds that holds one child twice at each of 60 levels is refused by the encoder
+    once it has written `Nesting.MaxValues` values, prints in Go to the limits and then `...`,
+    through a model and through an inclusive and a closed union alike, and in Kotlin prints its
+    class, depth and count alone, hashes as its depth, equals only itself and fails `validate()`,
+    each within a time bound no walk of 2^60 values meets, which a hash or a check reading the depth
+    alone fails; a value past either limit fails Kotlin's `validate()` with a failure whose
+    `nesting` is true, read from a Swift caller too, one held in an inclusive union's set field
+    beside a field that passes among them, in either order of the fields, a constraint's failure
+    answering `false`; a value failing 1,001 checks reports 1,000 and that there were more, and one
+    failing 1,000 beside an inclusive union whose passing field drops the others' failures says
+    nothing more; in Go a value holding itself through a slice, a map, an inclusive union and a
+    closed one is refused by the encoder, under a caller's plain `json.Marshal` too, and printed to
+    the limit and no further under every `fmt` verb that asks its type a method, its type in another
+    package than the one holding it, one holding itself through a pointer alone being refused alike
+    and printed as an address, a value two variants of an inclusive union each hold a list of
+    encodes at 31 levels in time in proportion to its size, and no generated field carries a
+    `validate` tag, which a reflection validator would follow past it; a Kotlin model built from a
+    list its caller then changes keeps its members and its hash; and a `Nesting.MaxDepth` a target
+    cannot hold to, one above 64 on Multiplatform, is reported and none is read to another depth
     ([models](../refine/models.md#how-deep-a-value-nests)).
 64. **T-64 · The runtime's surface** — on every target, a caller's program built outside the SDK, as
     another Go module, another Gradle build and a Swift file against the framework, compiles while
@@ -1482,18 +1483,19 @@ does not name holds as written.
     row of the settings. In Kotlin the failure is the missing opt-in, in a caller's file and in a
     generated file with its opt-in removed; Java cannot resolve a marked function; and the
     framework's header holds no marked declaration. No class file of that caller's program, which
-    calls each inline function a caller can name, names a declaration the unfiltered dump lists and
-    the filtered one does not, as it would with an `inline` function declared in a file that opts in
-    or an alias of a marked declaration, and no caller-facing class has a marked supertype; each
-    declaration that program names, a failure's `body` and `headers` among them, is in the filtered
-    dump, which a function `inline` with a `reified` parameter is not. The surface each target's
-    extractor reads, `apidiff`'s over the packages outside `internal/` and the ABI dumps written
-    with the marker excluded, holds none of them, is unchanged when a helper's signature, a settings
-    type or a state struct changes, and changes when a field or a method of a caller-facing type
-    does. A Gradle build asking for two modules of one Kotlin SDK at different versions resolves
-    every module to the newer and runs, as does a Maven build importing the SDK's platform and
-    naming no version, and of two SDKs in one program each failure matches its own SDK's failure
-    value and not the other's ([the runtime's unit](../refine/output-units.md#the-runtimes-unit),
+    calls each inline function a caller can name and holds a model and a union in a `@Serializable`
+    class of its own, names a declaration the unfiltered dump lists and the filtered one does not,
+    as it would with an `inline` function declared in a file that opts in or an alias of a marked
+    declaration, and no caller-facing class has a marked supertype; each declaration that program
+    names, a failure's `body` and `headers` among them, is in the filtered dump, which a function
+    `inline` with a `reified` parameter is not. The surface each target's extractor reads,
+    `apidiff`'s over the packages outside `internal/` and the ABI dumps written with the marker
+    excluded, holds none of them, is unchanged when a helper's signature, a settings type or a state
+    struct changes, and changes when a field or a method of a caller-facing type does. A Gradle
+    build asking for two modules of one Kotlin SDK at different versions resolves every module to
+    the newer and runs, as does a Maven build importing the SDK's platform and naming no version,
+    and of two SDKs in one program each failure matches its own SDK's failure value and not the
+    other's ([the runtime's unit](../refine/output-units.md#the-runtimes-unit),
     [Go](../targets/go/overview.md#what-a-caller-reaches-of-the-runtime),
     [Kotlin](../targets/kotlin/overview.md#what-a-caller-reaches-of-the-runtime)).
 65. **T-65 · Credentials** — on every target, against the behavior server (T-14), a client whose
@@ -1765,13 +1767,15 @@ does not name holds as written.
     gaining a list member each additive among them, the one divergence Go's overview lists aside, a
     method added to a client's interface; a parameter renamed is breaking on Kotlin and none on Go;
     on Kotlin an operation's return of another type or made nullable, a member made nullable and a
-    list's element changed are each breaking, and a shape's alias is in what the extractor reads;
-    and a regeneration's level follows the rule: major, minor, a deprecation on Go among the minors,
-    a patch where a file was written, pruned or its digest moved with no record, none where no file
-    changed, `level-unknown` for a target with no extractor, a behavioral record raising none of
-    them, and none on a first generation; and no generated file but one written once states an SDK's
-    version, a Kotlin build whose `version` is set publishing every module and its platform at it
-    ([surface verification](../surface-verification.md#the-level-a-regeneration-reports)).
+    list's element changed are each breaking, and a shape's alias is in what the extractor reads, an
+    operation turned `alpha` is breaking, and so is a model whose codec moves from the plugin's to a
+    generated one; and a regeneration's level follows the rule: major, minor, a deprecation on Go
+    among the minors, a patch where a file was written, pruned or its digest moved with no record,
+    none where no file changed, `level-unknown` for a target with no extractor, a behavioral record
+    raising none of them, and none on a first generation; and no generated file but one written once
+    states an SDK's version, a Kotlin build whose `version` is set publishing every module and its
+    platform at it ([surface
+    verification](../surface-verification.md#the-level-a-regeneration-reports)).
 76. **T-76 · A choice among parameters** — on every target, a request setting one variant's
     parameters validates, one setting two variants' fails naming the choice, and one setting none
     fails only where the choice is required, each where the target checks a constraint ([choices

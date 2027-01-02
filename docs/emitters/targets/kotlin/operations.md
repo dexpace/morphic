@@ -123,8 +123,9 @@ It adds no dependency, speaks HTTP/2 over TLS, and needs no closing. The runtime
 through the client's publisher, asking for the next bytes only when `read` is called, so neither a
 slow server nor a slow caller holds a thread. `TransportRequest.body()` gives the bytes the runtime
 holds, which a signer reads and a redirect sends again, and `source()` what a `Transport` sends: a
-new one at each call, but for a stream its caller writes, which is given once. Nine things of the
-client the template settles, each seen on Java 21:
+new one at each call, but for a stream its caller writes, which is given once. The template settles
+what the client does otherwise than the shared rules ask, each seen on Java 21 and, where it names
+them, 11 and 17:
 
 - **Redirects are the runtime's** ([runtime
   policy](../../contract/runtime-policy.md#the-canonical-vocabulary)), so the client is built with
@@ -138,27 +139,50 @@ client the template settles, each seen on Java 21:
   closed it in 4 ms. On Java 11 neither closes it: with a server that never answers, four cancelled
   calls left four connections open there and none on Java 17 or 21 (11.0.33, 17.0.21, 21.0.13). So
   the transport waits with a function of its own, which a timed-out attempt ends as a cancelled one
-  does, and which closes a response that arrives after the cancelling.
+  does. A head that arrives after that reaches the client's `BodyHandler` and no longer the future,
+  so it is the handler that cancels its subscription once the wait is over, which closed four such
+  connections at once on Java 11 and 21, where closing the response the future gives left them open.
 - **Five headers are the client's own**, `Connection`, `Content-Length`, `Expect`, `Host` and
   `Upgrade` ("restricted header name"). A `Content-Length` parameter is the length the body's
   publisher states, so one that disagrees with a body the runtime holds is refused unsent, and a
   stream stating 0 is sent as no body, since a publisher takes no length of 0. The golden spec
   declares one, on the upload of an object (spec @490dda2e). An operation declaring another of the
   five is reported as `emitters/kotlin-jvm/unsupported-header`, and its method takes no such input.
+  So is one declaring `Transfer-Encoding`, which the client sends beside a `Content-Length` of its
+  own and servers refuse, or a name beginning `Proxy-`, which it drops without a word where no
+  plain-HTTP proxy is in use (Java 11, 17 and 21).
+- **A base URL's user and password are sent by the runtime.** The client drops them (Java 11 and
+  21), so the runtime takes both out of the URL and writes `Authorization: Basic`, unless the auth
+  step writes that header.
 - **A host `java.net.URI` does not read as one is refused**, such as `api_v1.example.com`, whose `_`
   it takes for a registry's name ("unsupported URI"). So on this target a base URL or a redirect
   naming such a host is a `TransportException`, and a caller who has one gives the client a
-  `Transport`.
+  `Transport`. `getHost` and `getUserInfo` are null for it, so the runtime reads both from the raw
+  authority, and never takes two such hosts for one origin.
 - **A reference with no path keeps the request's.** `java.net.URI` resolves `?cursor=2`, and an
   empty reference, against `/v1/things` as `/v1/`, as RFC 2396 had it, where RFC 3986 and every
-  other target keep `/v1/things` (Java 11 and 21). So the runtime puts the path in first, and the
-  query too where the reference is empty, and percent-encodes each character `java.net.URI` refuses,
-  a `|` in a cursor among them.
-- **It sends a `GET` or a `HEAD` again by itself**, once, where the connection closes with no byte
-  of a response: a server that did so received each of them twice and a `PUT`, `POST` or `DELETE`
-  once (Java 11, 17 and 21). No setting of a client turns it off, so there `MaxAttempts` and an
-  `attempt` event count what the runtime asked for, which the package's documentation says, and a
-  caller who needs the exact count gives the client a `Transport`.
+  other target keep `/v1/things` (Java 11 and 21). So the runtime puts the path in first, and a `/`
+  where neither the reference nor the request has a path, which Java 11 leaves out
+  (`https://other.examplelogin`). It percent-encodes each character `java.net.URI` refuses, a `|` in
+  a cursor among them, and each byte past ASCII, which the client hands over as Latin-1 and would
+  send encoded twice.
+- **It sends a request again by itself.** Over HTTP/1.1 it sends a `GET` or a `HEAD` once more where
+  the connection closes with no byte of a response (Java 11, 17 and 21). Over HTTP/2 it sends any
+  method again where the server refuses the stream or ends the connection before taking it (17 and
+  21), which the server says it did not act on. No setting of a client turns either off, so
+  `MaxAttempts` and an `attempt` event count what the runtime asked for, which the package's
+  documentation says, and a caller who needs the exact count gives the client a `Transport`. Each
+  time it subscribes to the body's publisher anew. So the publisher of a stream its caller writes
+  fails a second subscription, and the call with it: read on from where it was, a refused upload was
+  sent again empty and answered 200.
+- **What it gives back is not all a response.** Over HTTP/2 its headers hold `:status`, which the
+  runtime leaves out. Where a proxy refuses a tunnel its body is null, which the runtime reads as
+  empty. A chunked HTTP/1.1 response with trailers fails on every version, which is a transport's
+  failure.
+- **It takes a header value it cannot write**: `é` in a credential was sent as `?`. So the runtime
+  refuses a credential no header takes, naming the scheme alone, and an empty `User-Agent` is sent
+  as an empty field, so `UserAgent.Template` set to `""` is [a setting that cannot
+  apply](../../contract/runtime-policy.md#a-setting-that-cannot-apply).
 - **Its failures quote what they were given**, a URL or a header's value, so none reaches a caller
   ([a transport's failure](errors.md#a-transports-failure)).
 
@@ -178,7 +202,8 @@ A caller's `Transport` returns once the response's head has arrived, follows no 
 ## Timeouts
 
 The runtime times each attempt, and each read or write of a body it does not buffer, with
-`withTimeout`, and sets no timeout of the HTTP client ([runtime
+`withTimeout` under `Dispatchers.Default`, since a caller's own dispatcher may keep a clock of its
+own, as a test's virtual one does, and sets no timeout of the HTTP client ([runtime
 policy](../../contract/runtime-policy.md#what-a-layer-writes)). The JDK's own `HttpRequest.timeout`
 ends with the response's headers: under one of 200 ms a body that never ended was still being read
 two minutes later. A read of an open body under `withTimeout(300)` failed at 303 ms, and the server
@@ -217,9 +242,9 @@ counting its calls in the client's `Event.Call`. Its name is reserved among the 
 
 ## Java callers
 
-The surface is Kotlin's, and Java reaches all of it but the operations directly. A `suspend`
-function is one with a `Continuation` parameter to Java, which `kotlinx.coroutines` bridges in one
-call:
+The surface is Kotlin's, and Java reaches all of it but the operations directly, and but for a group
+or a method named for a Java keyword, which the golden spec has none of. A `suspend` function is one
+with a `Continuation` parameter to Java, which `kotlinx.coroutines` bridges in one call:
 
 ```java
 IamResponseSingleAccount r = BuildersKt.runBlocking(EmptyCoroutineContext.INSTANCE,

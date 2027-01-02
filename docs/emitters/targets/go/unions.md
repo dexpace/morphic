@@ -91,9 +91,10 @@ type Target struct {        // anyOf: [Zone, Account], which one value can fit
   none does, and reports a struct with no field set. With no sum to close, the struct has no marker,
   no wrapper and no switch-completeness test.
 - **A member any set field redacts** ([redaction](../../refine/redaction.md#a-redacted-value)) is
-  the marker in every set field `LogValue` writes. Each field keeps its variant's own type, so a
-  member one variant declares plainly stays plain there, and `fmt`, which prints a pointer below the
-  struct it is handed as an address, shows no variant's members.
+  the marker where the union is [rendered](models.md#rendering), whichever set field holds it. Each
+  field keeps its variant's own type, so a member one variant declares plainly stays plain there,
+  and `fmt`, which prints a pointer below the struct it is handed as an address, shows no variant's
+  members.
 
 ## Discriminators
 
@@ -122,10 +123,10 @@ rule](../../refine/unions.md#the-tag-a-variants-value-carries) says. Where a var
 tag is a struct declaring the member and its wrapper holds it by value, the method sets the field on
 its copy and writes that straight to the encoder. For any other variant with one, a union, a struct
 its wrapper holds through a pointer, which a copy would write through to the caller's value, or one
-declaring no such member, it encodes the variant under `enc.Options()` and writes the object out
-again with the tag at its member, or first where the object has none, reading it once and decoding
-nothing beneath it. A variant with several own tags, or with none, is written as it is once its
-tag is checked.
+declaring no such member, it encodes the variant under `enc.Options()`, within [the
+limits](models.md#nesting) of the value around it, and writes the object out again with the tag at
+its member, or first where the object has none, reading it once and decoding nothing beneath it. A
+variant with several own tags, or with none, is written as it is once its tag is checked.
 
 ## `Payment` in Go
 

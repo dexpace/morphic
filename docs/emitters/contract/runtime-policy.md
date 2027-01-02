@@ -622,9 +622,9 @@ for the run, as the plan's are reported.
 error's and a stream's frame, and writes a request's
 ([models](../refine/models.md#how-deep-a-value-nests)). Its default is what each target was shown to
 decode and encode on a small stack of its platform, and to print, hash and compare where it does: a
-goroutine's, which grows, 256 KB on the JVM, 512 KB there for a model of 200 members, on
-Kotlin/Native the 512 KB an Apple platform gives a thread, the runtime moving to a stack it sizes
-where a value needs more than the thread has left, and on JS and Wasm node's own
+goroutine's, which grows, 256 KB on the JVM, 512 KB there for a model of 200 members or a union of
+unions, on Kotlin/Native the 512 KB an Apple platform gives a thread, the runtime moving to a stack
+it sizes where a value needs more than the thread has left, and on JS and Wasm node's own
 ([Go](../targets/go/models.md#nesting), [TypeScript](../targets/typescript/models.md#nesting),
 [Kotlin](../targets/kotlin/models.md#nesting),
 [Multiplatform](../targets/kotlin/multiplatform.md#nesting)). The range ends at 10,000, which

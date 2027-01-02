@@ -86,7 +86,8 @@ runtime is three packages:
 <root>/runtime           what a caller names: APIError, Stream, Response, the options, …
 <root>/internal/runtime  what generated code alone calls: the send loop, the decoders, the
                          checks, the URL expansion, an operation's settings type
-<root>/internal/state    the structs the opaque types of the first are declared over
+<root>/internal/state    the structs the opaque types of the first are declared over, and the
+                         renderer of a log and a print
 ```
 
 `internal/runtime` imports `runtime`, whose failure and stream values it builds, and both import
