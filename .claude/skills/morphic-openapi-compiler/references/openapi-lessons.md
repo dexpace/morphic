@@ -287,10 +287,10 @@ canary. A behaviour found that the page lacks is added there.
 - **Why.** One case failed the order oracle's reach guard, the validation oracle and
   `TestLoweringSpec_CasesAreTheCorpus` on its first run (#1106); a numeric case added rows (#1113).
 - **Probe.** `go test ./internal/harness ./compilers/openapi/...`
-  (`references/openapi-lessons.md#every-testdata-spec-passes-the-oracle`).
+  (`references/openapi-lessons.md#every-testdata-spec-is-read-by-the-oracle`).
 
-## Every OpenAPI 3 spec under `testdata/` passes the validation oracle
-`every-testdata-spec-passes-the-oracle`
+## Every OpenAPI 3 spec under `testdata/` is read by the validation oracle
+`every-testdata-spec-is-read-by-the-oracle`
 
 - **Rule.** Any OpenAPI 3 spec under `testdata/`, not only `testdata/conformance/openapi/`, meets
   the validation oracle: its roots in `compilers/openapi/internal/canary/validation_oracle_test.go`

@@ -42,7 +42,7 @@ two together both ways.
   tables in `README.md`, `CLAUDE.md` and `docs/architecture.md` drifted apart, and a pre-flight list
   omitted the coverage gate (#301, #837, #227).
 - **Probe.** Diff each list against `git ls-files '*/*.go' | xargs -n1 dirname | sort -u`,
-  `git ls-files 'docs/*.md'`, the `rules` map and `harness.Check`'s body.
+  `git ls-files 'docs/*.md'`, the `rules` map and `harness.Oracles`'s body.
 
 ## Make two implementations that must agree share one source
 `parallel-implementations-agree`

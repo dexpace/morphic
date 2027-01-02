@@ -46,7 +46,7 @@ sections below.
 - Each slice's plan names the `uncalledLibraryRoots` entries it adds and drops, a generic export landing with
   its first caller (`references/large-changes.md#slice-plan-roots-and-generic-exports`).
 - Parallel parts agree in the design on what they share, and integration diffs it
-  (`references/large-changes.md#parts-agree-on-shared-interface`).
+  (`references/large-changes.md#parts-agree-on-what-they-share`).
 - Integration takes one `IRVersion` row for every part
   (`references/large-changes.md#one-version-row-at-integration`).
 

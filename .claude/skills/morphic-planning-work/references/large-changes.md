@@ -188,7 +188,7 @@ ones.
   prints `panic: ForEachElement called on type containing *types.TypeParam`.
 
 ## Agree in the design on what parallel parts share, and diff it at integration
-`parts-agree-on-shared-interface`
+`parts-agree-on-what-they-share`
 
 - **Rule.** Where parts are built in parallel, the design names one owner for each name, diagnostic
   code, option and file two parts touch, and each integration diffs the parts at the points they

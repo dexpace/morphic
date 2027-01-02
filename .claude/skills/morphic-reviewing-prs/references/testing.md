@@ -19,7 +19,7 @@ package's suite is CI's (`references/rounds.md#ci-is-the-gate`).
    leaves out reach
    (`.claude/skills/morphic-verifying-changes/references/mutation.md#mutate-past-the-included-callers`),
    in each caller of a helper a test holds through others
-   (`.claude/skills/morphic-verifying-changes/references/mutation.md#mutate-a-bypass-in-each-caller`),
+   (`.claude/skills/morphic-verifying-changes/references/mutation.md#inject-a-bypass-in-each-caller`),
    on a run owning its cache
    (`.claude/skills/morphic-verifying-changes/references/mutation.md#mutant-run-owns-its-cache`),
    each kill read against its mutant

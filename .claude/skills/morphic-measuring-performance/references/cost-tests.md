@@ -144,8 +144,8 @@ gives. A clock does none of that reliably; a counter does.
   Prefer an alternative needing no baseline edit where one serves: a counter the package owning the
   work tracks itself, or a seam set by a package the caller imports.
 - **Why.** Injecting a `schemactx.Memoize` (then `lowering.ReadOncePerRun`) counter alongside
-  `memberSetOf` added two closures from it into `schema` (27 against a baseline of 26 at
-  `f0eead952`, #2467).
+  `memberSetOf` added two closures from `schemactx` (then `lowering`) into `schema` (27 against a
+  baseline of 26 at `f0eead952`, #2467).
 - **Probe.** `go test ./internal/archtest -run '^TestCallShape_HeldToTheBaseline$'`.
 
 ## Bound a part's cost by a constant or by its own growth, never by a share of the whole

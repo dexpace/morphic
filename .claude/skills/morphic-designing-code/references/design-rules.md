@@ -192,8 +192,8 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   describing behaviour is none, nor is a coined word or a metaphor, however clear. No document
   here is evidence for a term: it changes to the name in the same change. A package, type or term
   names what it is, never what code does with it (`decisions`, #2532).
-- **Why.** Names copied from documents were renamed: `travelsAs` (#2395), `beside` for "adjacent
-  keywords" (#2532). Fixes drafted for #2626 copied `ReadsAsReturn`, for `MatchesReturnType`.
+- **Why.** Code copied the documents' figurative "travels as", kept by this rule (#2395);
+  `beside`, for "adjacent keywords", and `decisions` placed nothing (#2532).
 - **Probe.** For each added name, quote a specification, compiler, SDK generator or Go package
   using it so; rename one with none. Its senses:
   `git grep -n -w -i -F -e '<word>' -- . ':!*testdata/*'`.

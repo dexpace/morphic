@@ -113,14 +113,14 @@ restored and removed, is `references/plant-worktrees.md`.
   `references/mutation.md#find-what-only-excluded-callers-reach`: the included set's run stays
   green while the excluded set's reports the mutant. A mutant at a function's entry measures
   its busiest caller, and is the control, not the evidence; a helper's other callers take
-  `references/mutation.md#mutate-a-bypass-in-each-caller`.
+  `references/mutation.md#inject-a-bypass-in-each-caller`.
 - **Why.** An increment at `passes.validate`'s entry drew 291 race reports through the engine's
   listed tests, while the same increment on branches only `passes`'s and `irverify`'s own tests take
   drew none from the listed packages and 14 from those two (#1380).
 - **Probe.** The included set's run exits 0, and the excluded set's reports the mutant.
 
-## Mutate a bypass in each caller of a helper a test holds
-`mutate-a-bypass-in-each-caller`
+## Inject a bypass in each caller of a helper a test holds
+`inject-a-bypass-in-each-caller`
 
 - **Rule.** For a test holding a property of a helper several callers share, list the callers
   (`git grep -nF '<helper>(' -- <package>`), and in each the test does not run through, inject a
@@ -269,8 +269,8 @@ restored and removed, is `references/plant-worktrees.md`.
   `passes/validate_payloads_test.go` passes `go test ./passes` and fails archtest. Two arms recorded
   equivalent by removal alone had results a row saw (#1233).
 
-## Show a mutant executes before reading its survival
-`a-survivor-needs-a-reachable-mutant`
+## Show a mutant takes effect before reading its survival
+`a-survivor-needs-a-mutant-that-takes-effect`
 
 - **Rule.** Before reading a survivor as untested or equivalent, show the mutant changes what it
   aims at: under the same condition, inject a failure any test reaching it must show, such as
@@ -376,7 +376,7 @@ restored and removed, is `references/plant-worktrees.md`.
 - **Why.** An entry can be guarded only by accident: an unrelated fixture that happened to fail.
   Tidying the fixture removes the guard without any test noticing (#544).
 
-## Mutate a mismatched pair where one value widens to a set
+## Inject a mismatched pair where one value widens to a set
 `mismatched-pair-after-widening`
 
 - **Rule.** When a change widens one value to a set, such as a parameter to the parameters, list

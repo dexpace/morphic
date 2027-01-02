@@ -239,7 +239,7 @@ to read — and to execute outside the case its author measured.
 
 - **Rule.** A test plan or commit citing a mutant gives its literal edit, the text before and after
   at a named file and line, so that a reader rebuilds that mutant and no other.
-- **Why.** "A leading separator injected at the `contentSchema` entry" fit `"_content"` and
+- **Why.** "A leading separator planted at the `contentSchema` entry" fit `"_content"` and
   `"content_"`, which stay green, beside the `"_"` that fails the `Blob` row (#1538, #1518 at
   beb3aa08).
 - **Probe.** Rebuild each cited mutant from its words alone, and get the result cited.
