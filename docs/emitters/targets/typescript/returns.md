@@ -4,9 +4,9 @@ How each [return shape](../../operations/returns.md) lowers. Every method return
 
 - **A scalar, a list, a map or a union.** `Promise<number>`, `Promise<Pet>`.
 - **A file.** `Promise<runtime.BinaryResponse>`, its bytes those `fetch` gives, which undoes a
-  `Content-Encoding`, Deno's aside, and leaves it and `Content-Length` in the headers as they
-  arrived, holding `contentType`, `body`, a `ReadableStream<runtime.Bytes>`, and `bytes()`, which
-  reads it whole as the runtime's `Bytes`.
+  `Content-Encoding`, but on Deno under the `identity` the runtime asks for, and leaves it and
+  `Content-Length` in the headers as they arrived, holding `contentType`, `body`, a
+  `ReadableStream<runtime.Bytes>`, and `bytes()`, which reads it whole as the runtime's `Bytes`.
 - **No body.** `Promise<void>`. A body that arrives all the same is read and dropped.
 - **Declared headers.** `getZoneWithResponse()` returns `Promise<runtime.APIResponse<Zone,
   GetZoneHeaders>>`, with `status`, `body`, `headers` and `rawHeaders()`. The runtime's type is
@@ -24,8 +24,8 @@ How each [return shape](../../operations/returns.md) lowers. Every method return
   reader for is a file, reported as `emitters/typescript/unsupported-media-type`.
 - **A body that is no JSON** where JSON is declared, a proxy's HTML in a `200` among them, rejects
   with an `OtherResponseError`, as on Node.js and Bun one whose `Content-Encoding` it does not hold
-  does, by the code of what undoes it (`Z_DATA_ERROR`, `ZlibError`). Where `fetch` gives no code,
-  that one is a `TransportError`.
+  does, by the code of what undoes it, such as `Z_DATA_ERROR` or `ZlibError`. Where `fetch` gives no
+  code, that one is a `TransportError`.
 
 **Bytes the SDK hands out are `runtime.Bytes`**, `ReturnType<typeof Uint8Array.from>`, a file's, a
 raw body's and the ones a receiver's check verifies. From 5.9 `Uint8Array` alone stands for one over

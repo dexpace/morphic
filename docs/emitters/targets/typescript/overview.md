@@ -246,29 +246,33 @@ with 5.0.4 and 7.1.2. Additive are:
 - **A declaration, a method, an optional argument or a deprecation mark added, and an argument
   renamed**, a member of `CallOptions` or `ClientOptions` and a client's member for a new group
   among them.
-- **A member's type widened where it is only sent**, a value added to an enum or a variant to a
-  union that a request alone holds among them, and **a request member made optional**.
+- **A member's or an argument's type widened, or either made optional, where it is only sent**, a
+  value added to an enum or a variant to a union that a request alone holds among them, and **a
+  `null` or an `undefined` lost where a type is only read**.
 - **A member added**, optional, or required where the type is only read and no write shape is an
-  alias of it, unless it widens the index signature of a typed catch-all where that is read, or
-  another variant of an untagged union holding the type already names it: reading
+  alias of it, unless it widens the index signature of a typed catch-all where that is read, is the
+  first of a model that had none, whose index signature goes, or a variant of an untagged union is
+  or holds the type, at any depth, and another names the member at that position: reading
   `series["Chrome"]!.map(…)` and `"segments" in r ? r.language : ""` each stopped compiling
-  (`TS2339`). **A response member made required** is additive too.
+  (`TS2339`). **A response member made required** is additive under the first condition.
 - **A `readOnly` member added** under the same two conditions, to a model whose write shape is
   already a type of its own ([a shape per lifecycle](models.md#a-shape-per-lifecycle)).
-- **A value added to an open enum of two or more**, and **a variant that owns a tag added to an open
-  tagged union**, for each of which a `switch` already needs its `default`.
-- **A variant added to an open untagged union of objects** that is an object too, every member
-  stated and none named by another variant.
+- **A value added to an open enum of two or more**, and **a variant added to an open tagged union**
+  that owns a tag and declares each member all the others do, which a caller reads before it tells
+  them apart: for each a `switch` already needs its `default`.
+- **A variant added to an open untagged union** that is an object, every member stated and none
+  named by another variant of it or of a union it is a variant of.
 
 Additive is a verdict and no promise that every program compiles. Each of these fails one that must
 name every member, value or variant, as a `Record` over them, a table of handlers or a test's
-fixture does, and one that hands a value one declaration reads to another declaration's type, as an
+fixture does, one that hands a value one declaration reads to another declaration's type, as an
 enum's read from a `GET` and sent in a `PUT` that declares its own, or what is left of a union to a
-function. Each such type's documentation says that it grows.
+function, and one that reads a member of what is left, reads what it built to send, sets a default
+ahead of a spread, or deletes a member. Each such type's documentation says that it grows.
 
-So these are breaking, among others: an enum's second member where the enum is read, since an enum
-of one is its literal ([enums](types.md#enums)) and a `switch` over it has no `default` (`TS2366`);
-a required member added to a type a caller sends, which each caller's literal then lacks (`TS2739`),
+So these are breaking, among others: an enum's second member where the enum is read and was its one
+member's literal ([enums](types.md#enums)) and a `switch` over it has no `default` (`TS2366`); a
+required member added to a type a caller sends, which each caller's literal then lacks (`TS2739`),
 as the golden spec's `builds_CreateWorkerRequest` gained two in a month; a model's first `readOnly`
 member, which gives its write shape a type of its own, so a value read and sent back is refused
 (`TS2375`); a variant that is a string, a map or a model with a catch-all added to an untagged union
