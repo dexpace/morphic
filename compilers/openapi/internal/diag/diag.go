@@ -37,10 +37,10 @@ const (
 	// a scheme of kind unresolved (docs/ir/auth.md).
 	//
 	// A warning where the key is a name, as the requirement still says which
-	// credential is demanded, and an error where it is a URI that reaches
+	// credential is demanded, and an error where it is a URI that names
 	// nothing, as a $ref that does is
 	// (docs/compilers/openapi.md#security-requirements). A code apart from
-	// UnresolvedRef, after which what was named is gone.
+	// UnresolvedRef, as the requirement is kept where a lost reference is not.
 	UnresolvedSecurityScheme = "openapi/unresolved-security-scheme"
 	// InvalidLink reports a link, at the link, whose target, a parameter it
 	// names or a value it reads names nothing the document declares, names it

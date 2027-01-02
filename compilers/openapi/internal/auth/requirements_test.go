@@ -428,10 +428,11 @@ paths: {}
 }
 
 // TestSecurityRequirement_UnresolvedKeySeverity pins how a key reaching no
-// mechanism is graded: a name no entry declares is a warning at every minor, a
-// 3.2 key that could be a component's name among them, and a 3.2 URI that
-// reaches nothing is an error, as a $ref that does is. A key naming an entry of
-// no mechanism, by its name or its URI, is a warning beside that entry's error.
+// mechanism is graded. At 3.0 and 3.1 every key is a name, a warning. At 3.2 a
+// key a component could be named by is one where no document by that name is
+// read, and any other is a URI, an error where it names nothing, as a $ref that
+// does is. A key naming an entry of no mechanism, or one whose own $ref is
+// broken, by its name or its URI, is a warning beside that entry's error.
 func TestSecurityRequirement_UnresolvedKeySeverity(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -439,13 +440,21 @@ func TestSecurityRequirement_UnresolvedKeySeverity(t *testing.T) {
 		want         ir.Severity
 	}{
 		{"3.0.3", "ghost", ir.SeverityWarning},
+		{"3.0.3", "#/x-schemes/ghost", ir.SeverityWarning},
+		{"3.0.3", "nomech", ir.SeverityWarning},
 		{"3.1.1", "ghost", ir.SeverityWarning},
+		{"3.1.1", "a ghost", ir.SeverityWarning},
 		{"3.1.1", "#/x-schemes/ghost", ir.SeverityWarning},
 		{"3.1.1", "nomech", ir.SeverityWarning},
 		{"3.2.0", "ghost", ir.SeverityWarning},
 		{"3.2.0", "ghost.v2_a-b", ir.SeverityWarning},
+		{"3.2.0", "123", ir.SeverityWarning},
 		{"3.2.0", "nomech", ir.SeverityWarning},
+		{"3.2.0", "broken", ir.SeverityWarning},
 		{"3.2.0", "#/components/securitySchemes/nomech", ir.SeverityWarning},
+		{"3.2.0", "#/components/securitySchemes/broken", ir.SeverityWarning},
+		{"3.2.0", "a ghost", ir.SeverityError},
+		{"3.2.0", "gh+ost", ir.SeverityError},
 		{"3.2.0", "#/components/securitySchemes/ghost", ir.SeverityError},
 		{"3.2.0", "#/components/schemas/key", ir.SeverityError},
 		{"3.2.0", "./ghost", ir.SeverityError},
@@ -458,7 +467,8 @@ func TestSecurityRequirement_UnresolvedKeySeverity(t *testing.T) {
 info: {title: T, version: "1"}
 security: [{"`+tc.key+`": []}]
 paths: {}
-`+uriSchemes)
+`+uriSchemes+`    broken: {$ref: "#/components/securitySchemes/absent"}
+`)
 			diagnostic, ok := openapitest.FirstDiag(diags, diag.UnresolvedSecurityScheme)
 			require.True(t, ok, "reported: %+v", diags)
 			assert.Equal(t, tc.want, diagnostic.Severity)
@@ -1204,6 +1214,10 @@ func TestSecurityRequirement_AnUnresolvedNameNamesADeclaredNearMiss(t *testing.T
 		{"3.1.1", "apiKye", `"apiKye": ` + plain + `; a scheme named "apiKey" is declared`, ir.SeverityWarning},
 		{"3.1.1", "basicAuth", `"basicAuth": ` + plain, ir.SeverityWarning},
 		{"3.1.1", "oauth", `"oauth": ` + plain, ir.SeverityWarning},
+		{"3.2.0", "apiKye", `"apiKye": ` + plain + `; a scheme named "apiKey" is declared; ` +
+			"it names another document, and external references are not read", ir.SeverityWarning},
+		{"3.2.0", "#/components/securitySchemes/basic_auth", `"#/components/securitySchemes/basic_auth": ` + plain,
+			ir.SeverityWarning},
 		{"3.2.0", "#/components/securitySchemes/api_key", `"#/components/securitySchemes/api_key": ` + plain +
 			`; a scheme named "apiKey" is declared; it names nothing in the document it points into`, ir.SeverityError},
 	}

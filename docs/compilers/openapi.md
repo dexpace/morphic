@@ -8889,7 +8889,7 @@ names that object, lowered once where it is declared, under the ID its position 
 form, so there a key is a name alone. A name that reaches no mechanism lowers to a scheme of kind
 `unresolved` ([auth](../ir/auth.md#unresolved-schemes)), one per name, and is reported as
 `openapi/unresolved-security-scheme` at each requirement, quoting the key as written: a warning
-where the key is a name, and an error where it is a URI that reaches nothing. A URI landing outside
+where the key is a name, and an error where it is a URI that names nothing. A URI landing outside
 the source's `securitySchemes` on an object that names no mechanism draws that object's own error
 alone. Where a declared scheme that reaches a mechanism is a near miss of the name, the finding
 names it, resolution staying exact: the first that holds of the same neutral name, the same letters
@@ -8914,12 +8914,16 @@ operations name one, generated nothing (spec @5b7e5e40, morphic @dafb5a08). The 
 there has every operation inheriting it ask for a credential. `--fail-on warning` fails the run on
 either, and a triage rule can rate the finding an error, everywhere or at one requirement.
 
-A URI that reaches nothing is an error, as a `$ref` that does is ([`references`](#references)): the
+A URI that names nothing is an error, as a `$ref` that does is ([`references`](#references)): the
 document it names may state the mechanism, which a file left out or a network failure would
-otherwise drop from a run that passes. At 3.2 a key a component could be named by, `ghost` or
-`schemes.yaml`, is rated as a name all the same, as at 3.0 and 3.1, though it is read as a relative
-URI, which `./` before it makes plain. A declaration that names no mechanism is an error too, as any
-REQUIRED field left out is.
+otherwise drop from a run that passes. One naming an entry or a reference whose own `$ref` names
+nothing is a warning, as that entry's name is, beside the error at the `$ref`. At 3.2 a key a
+component could be named by, such as `ghost` or `schemes.yaml`, is a name and a relative URI at
+once, which `./` before it makes plain. It is a URI where a document by that name is read, and a
+name where none is, since nothing then tells it from a name no entry declares. So a scheme file
+named that way passes the run where it is left out, refused or past the byte budget, with a warning
+saying why it could not be read. A declaration that names no mechanism is an error, as any REQUIRED
+field left out is.
 
 A name holds whatever is beside it, whether or not it reaches a mechanism, since an option demands
 every scheme it names: a value that reads as no list of strings lists no scopes, a warning from the
