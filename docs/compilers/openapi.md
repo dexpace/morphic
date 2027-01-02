@@ -8909,9 +8909,10 @@ unsent ([auth](../emitters/operations/auth.md#unresolved-schemes)). As an error,
 a project from generating any operation of the document, and the golden spec, where 4 of 4,159
 operations name one, generated nothing (spec @5b7e5e40, morphic @dafb5a08). The document's own
 `security` draws the same severity, since it says what it means there too, though a name nothing
-declares there has every operation inheriting it ask for a credential. `--fail-on warning` fails the
-run on either, and a triage rule can override the finding's severity to `error`, everywhere or at
-one requirement.
+declares there has every operation inheriting it ask for a credential. A name that only the document
+holding the requirement declares draws it too, since a name is the source's, so the run passes
+without the mechanism that document states. `--fail-on warning` fails the run on each of them, and a
+triage rule can override the finding's severity to `error`, everywhere or at one requirement.
 
 A URI that names nothing is an error, as a `$ref` that does is ([`references`](#references)): the
 document it names may state the mechanism, which a file left out or a network failure would
