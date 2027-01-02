@@ -408,13 +408,13 @@ apply](#a-setting-that-cannot-apply)).
   `Idle`, or a write of which the transport takes none, fails with a timeout. The count starts again
   with each byte moved, not each frame, so a server's keep-alive, the comment line of an event
   stream among them, holds a quiet stream open and a peer that has stopped sending ends it.
-  `Request` runs from the send until the library first asks for such a source, which it does once it
-  has a connection, stops while the source is read, so an upload may outlast it, and runs again from
-  the source's end to the response's headers, and where those come first, from them to the end of a
-  body the runtime reads whole. A body the runtime holds, bytes and a `Blob` among them, is sent
-  within `Request`, which a caller sending a large one raises. Each target times both itself and
-  sets no timeout of its HTTP library on a request or a read, whose own would end a stream with its
-  request and whose messages quote the request ([Go](../targets/go/operations.md#streaming),
+  `Request` runs from the send until the library has a connection and asks for such a source, stops
+  while the source is read, so an upload may outlast it, and runs again from the source's end to the
+  response's headers, and where those come first, from them to the end of a body the runtime reads
+  whole. A body the runtime holds, bytes and a `Blob` among them, is sent within `Request`, which a
+  caller sending a large one raises. Each target times both itself and sets no timeout of its HTTP
+  library on a request or a read, whose own would end a stream with its request and whose messages
+  quote the request ([Go](../targets/go/operations.md#streaming),
   [TypeScript](../targets/typescript/operations.md#streaming),
   [Kotlin](../targets/kotlin/operations.md#timeouts)). No document says how long its streams may
   send nothing, so the default is a choice, and 60m is the longest such stretch a configuration

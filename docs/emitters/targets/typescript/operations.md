@@ -97,16 +97,17 @@ and hands `fetch` a large chunk in pieces of 64 KB, since `fetch` takes one of a
 being read 300 ms after its call was aborted, and its `finally` never ran (Node.js 22.24.0).
 
 A timeout is the runtime's: a timer and an `AbortController` per attempt, both released when the
-attempt ends. It rejects with a `TimeoutError`. It counts from the send for a body `fetch` is handed
-whole, since `fetch` says nothing of what it has sent. Node.js's `fetch` has three bounds of its
-own: 10 s to connect, 300 s without a response's head and 300 s without a body's next byte, the last
-counted while the caller works on what it has read too. The runtime makes each a `TimeoutError`, by
-its code (`UND_ERR_CONNECT_TIMEOUT`, `UND_ERR_HEADERS_TIMEOUT` and `UND_ERR_BODY_TIMEOUT`, 22.24.0),
-and the client's documentation says that on Node.js a stream quiet for 300 s ends whatever its
-reader is doing. So `Timeout.Request` and `Timeout.Idle` hold to 5m at most here: a configured one
-past it is reported as [a setting that cannot
-apply](../../contract/runtime-policy.md#a-setting-that-cannot-apply), and a client's option, or
-`Timeout.RequestEnvVar`'s value, past it is refused, but for a client given a `transport` of its
+attempt ends. It rejects with a `TimeoutError`. `Timeout.Request` counts from the send for a body
+`fetch` is handed whole, since `fetch` says nothing of what it has sent, and for a stream until
+`fetch` asks for its second chunk, since Node.js's asks for the first before it has a connection.
+Node.js's `fetch` has three bounds of its own: 10 s to connect, 300 s without a response's head and
+300 s without a body's next byte, the last counted while the caller works on what it has read too.
+The runtime makes each a `TimeoutError`, by its code (`UND_ERR_CONNECT_TIMEOUT`,
+`UND_ERR_HEADERS_TIMEOUT` and `UND_ERR_BODY_TIMEOUT`, 22.24.0), and the client's documentation says
+that on Node.js a stream quiet for 300 s ends whatever its reader is doing. So `Timeout.Request` and
+`Timeout.Idle` hold to 5m at most here: a configured one past it is reported as [a setting that
+cannot apply](../../contract/runtime-policy.md#a-setting-that-cannot-apply), and a client's option,
+or `Timeout.RequestEnvVar`'s value, past it is refused, but for a client given a `transport` of its
 own, whose documentation says that one calling `fetch` keeps these bounds unless it passes a
 `dispatcher` setting them that the release of Node.js takes. Joining the two signals with
 `AbortSignal.any` would raise the browser floor and leave the runtime to guess which one fired.
@@ -146,9 +147,10 @@ binds](../../contract/runtime-policy.md#what-a-targets-document-says-of-its-http
   runtime holds, a string, a `Blob` or bytes, is a `RefusedError`, compared before anything is sent:
   given one shorter than such a body, Node.js's `fetch` sent nothing and never ended (22.24.0). A
   browser refuses more, `Content-Length` among them, and says nothing, and Deno sends a stream
-  chunked whatever length it states (2.9.10). Node.js's also adds `accept: */*`, `accept-language:
-  *`, `sec-fetch-mode: cors` and, beside a conditional header, `cache-control: no-cache` and
-  `pragma: no-cache`, and a `Sec-Fetch-Mode` parameter is reported with the others.
+  chunked whatever length it states (2.9.10). Node.js's also adds `accept: */*`, `accept-encoding`,
+  `accept-language: *`, `connection: keep-alive`, `sec-fetch-mode: cors` and, beside a conditional
+  header, `cache-control: no-cache` and `pragma: no-cache`, and a `Sec-Fetch-Mode` parameter is
+  reported with the others.
 - **A head it does not read.** One past 16 KB, and a `100 Continue` no request asked for, each reach
   the runtime as a closed connection does (`UND_ERR_HEADERS_OVERFLOW`, `UND_ERR_SOCKET`, 22.24.0), a
   transport's failure.

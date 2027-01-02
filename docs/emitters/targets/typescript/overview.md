@@ -243,8 +243,9 @@ and no row of the shared table calls none, is breaking on TypeScript**, a wrong 
 version number and a wrong *additive* a caller's build. Each was compiled against a caller's program
 with 5.0.4 and 7.1.2. Additive are:
 
-- **A declaration, a method, an optional argument or a deprecation mark added**, a member of
-  `CallOptions` or `ClientOptions` and a client's member for a new group among them.
+- **A declaration, a method, an optional argument or a deprecation mark added, and an argument
+  renamed**, a member of `CallOptions` or `ClientOptions` and a client's member for a new group
+  among them.
 - **A member's type widened where it is only sent**, a value added to an enum or a variant to a
   union that a request alone holds among them, and **a request member made optional**.
 - **A member added**, optional, or required where the type is only read and no write shape is an

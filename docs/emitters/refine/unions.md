@@ -327,7 +327,7 @@ variant some value takes, and so is any for a value that holds no tag where its 
 require one: GitHub's three operations answering a user leave `user_view_type` out of each published
 example, though the union maps both its variants by it. So decoding finds such a variant by
 recognition, as an untagged union finds a variant ([above](#variant-identity-and-recognition)),
-`Default`'s aside, and before `Default` ([a value no variant
+`Default`'s aside, and before `Default` where it owns no tag ([a value no variant
 recognizes](#a-value-no-variant-recognizes)). A polymorphic base's subtypes are tried by the length
 of the longest acyclic (simple) `ir.Supertypes` chain from the subtype to the base — visiting no
 type twice, so composition cycles ([composition](../../ir/models.md#composition)) terminate at the
@@ -362,12 +362,11 @@ nobody gave it: of the golden spec's rules, one that arrived with no `action` wa
 its union lists, a rule that blocks, and went back out as one. Where several take it, by the rules
 for [a closed model's undeclared members](../plan/policy.md#undeclared-members-of-a-closed-model),
 it is the first of those that own no tag, a polymorphic base's own shape counted among them whatever
-routes to it and written back with no tag added, and where none does, a value no variant recognizes.
-A union with a `Default` gives it that variant before any that owns a tag, as OpenAPI 3.2 has a
-missing tag read. Of 328 values of the golden spec's tagged variants that leave the tag optional,
-one full and one minimal in the shape a response takes and in the one a create request does, 18 fit
-one variant alone without it. Each of the seven users GitHub's description gives with no
-`user_view_type` does, and reads as the variant it is (spec @490dda2e). T-56 holds this section.
+routes to it, and where none does, a value no variant recognizes. A union with a `Default` gives it
+that variant before any that owns a tag, as OpenAPI 3.2 has a missing tag read. Most values of the
+golden spec's variants that leave the tag optional fit several without it. Each of the seven users
+GitHub's description gives with no `user_view_type` does, and reads as the variant it is (spec
+@490dda2e). T-56 holds this section.
 
 ## A discriminated union
 

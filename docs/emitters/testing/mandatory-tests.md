@@ -364,9 +364,10 @@ them.
     and the body returned, with `RawHeader` holding what arrived, the `Content-Encoding` and
     `Content-Length` of a response sent gzipped among them, whose body decodes all the same but on
     Multiplatform; a request asks for `gzip` where its body is decoded whole and for `identity`
-    beside a `Range`, for a `HEAD`, a stream and a file, but in TypeScript where `fetch` asks
-    itself; and a paginated operation's own method has one, as its pager has not
-    ([headers](../plan/responses.md#headers), [return shapes](../operations/returns.md)).
+    beside a `Range`, for a `HEAD`, a stream and a file, but in TypeScript where `fetch` asks itself
+    and on Multiplatform, which asks for `identity` alone; and a paginated operation's own method
+    has one, as its pager has not ([headers](../plan/responses.md#headers), [return
+    shapes](../operations/returns.md)).
 27. **T-27 · Other responses** — on every target, an operation declaring a second response of the
     primary's type returns it as the primary, in the nullable form where only that response's type
     is nullable; one with no body, and a `304`, give the nullable return and no error, with
@@ -415,38 +416,39 @@ them.
     sibling lists `enc` alone for it; any other value an open variant alone admits is read as it
     whatever closed variant is listed first; a value holding the members two closed variants each
     require, each as many of the other's, is unrecognized in an `anyOf` as in a `oneOf`; in Go, a
-    struct of a caller's holding an inclusive union and a closed one of a number, a string and a
-    model with a list reads back equal to what it wrote, through `encoding/json` too, with one text
-    however often it is written, under `json.StringifyNumbers`, `RejectUnknownMembers`, a marshaler
-    and an unmarshaler of its own for a time and one that buffers a model, each element of a list of
-    such unions keeping its own value, two of them their fallbacks; and two closed variants each
-    requiring a member of its own that neither declares are told apart by it, as a free-form object
-    requiring one is from a closed model without it. A `string` variant beside a `datetime_offset`
-    one re-encodes a timestamp as the text it arrived as. A value one set variant holds within its
-    bounds validates though another's bound fails, where the target checks a constraint, and a
-    member one variant marks `Secret` is redacted in the union's rendering though the other declares
-    it plainly. A union of two models that both hold a list of the union decodes a value nested 64
-    deep, each position once per type, and does so under a caller's own json/v2 options, which stop
-    at the union, or a caller's own `Json`, whose settings keep applying inside the variants; two
-    elements of a list, each an inclusive union reached through a closed one at the same place, each
-    decode to their own value. An `anyOf` the plan proves disjoint, by JSON kind, by enum values and
-    by a member one model requires and the other cannot hold, lowers as a closed sum and decodes
-    each value into the one variant admitting it, by trying each where the ladder tells none apart
-    or names one that does not admit it, while a closed model with a catch-all governing that member
-    separates nothing, nor does a `ClientOptional` member, a member compared under any name but its
-    JSON one, or, where the union is read, a `writeOnly` member or one an open model declares at
-    another type only `writeOnly`; an `any` primitive (`{}`) shares a kind with every variant, and
-    `Inclusive` is the same in either order the unions are planned. An `anyOf` of `string` and
-    `integer` that a query parameter carries is inclusive, and a mock reads `since=-10` into both. A
-    union of two models a required member separates, sent in a merge-patch body and read in a
-    response, is inclusive in its patch shape and a closed sum where it is read, and adding the
-    `PATCH` operation changes no other declaration; sent as that body's list, its elements keep the
-    member and it stays closed. A required member no shape holds (`Visibility.None`) is required of
-    no value, and of two tuple variants, one with two required positions and one with one and no
-    `Rest`, each admits only its own length. A `null` that two nullable variants admit, one of them
-    a nullable reference to an enum with no member, or a variant that is such a union does, is held
-    by the reference, as a nullable one's is. A value no variant admits takes the fallback on an
-    open union and is a coded error on a closed one
+    struct of a caller's holding an inclusive union, a closed one of a number, a string and a model
+    with a list, and a tagged one that leaves the tag optional reads back equal to what it wrote,
+    through `encoding/json` too, with one text however often it is written, under
+    `json.StringifyNumbers`, `RejectUnknownMembers`, a marshaler and an unmarshaler of its own for a
+    time and one that buffers a model, each element of a list of such unions keeping its own value,
+    two of them their fallbacks; and two closed variants each requiring a member of its own that
+    neither declares are told apart by it, as a free-form object requiring one is from a closed
+    model without it. A `string` variant beside a `datetime_offset` one re-encodes a timestamp as
+    the text it arrived as. A value one set variant holds within its bounds validates though
+    another's bound fails, where the target checks a constraint, and a member one variant marks
+    `Secret` is redacted in the union's rendering though the other declares it plainly. A union of
+    two models that both hold a list of the union decodes a value nested 64 deep, each position once
+    per type, and does so under a caller's own json/v2 options, which stop at the union, or a
+    caller's own `Json`, whose settings keep applying inside the variants; two elements of a list,
+    each an inclusive union reached through a closed one at the same place, each decode to their own
+    value. An `anyOf` the plan proves disjoint, by JSON kind, by enum values and by a member one
+    model requires and the other cannot hold, lowers as a closed sum and decodes each value into the
+    one variant admitting it, by trying each where the ladder tells none apart or names one that
+    does not admit it, while a closed model with a catch-all governing that member separates
+    nothing, nor does a `ClientOptional` member, a member compared under any name but its JSON one,
+    or, where the union is read, a `writeOnly` member or one an open model declares at another type
+    only `writeOnly`; an `any` primitive (`{}`) shares a kind with every variant, and `Inclusive` is
+    the same in either order the unions are planned. An `anyOf` of `string` and `integer` that a
+    query parameter carries is inclusive, and a mock reads `since=-10` into both. A union of two
+    models a required member separates, sent in a merge-patch body and read in a response, is
+    inclusive in its patch shape and a closed sum where it is read, and adding the `PATCH` operation
+    changes no other declaration; sent as that body's list, its elements keep the member and it
+    stays closed. A required member no shape holds (`Visibility.None`) is required of no value, and
+    of two tuple variants, one with two required positions and one with one and no `Rest`, each
+    admits only its own length. A `null` that two nullable variants admit, one of them a nullable
+    reference to an enum with no member, or a variant that is such a union does, is held by the
+    reference, as a nullable one's is. A value no variant admits takes the fallback on an open union
+    and is a coded error on a closed one
     ([unions](../refine/unions.md#a-value-several-variants-admit),
     [plan.Type](../plan/types.md#variants-that-can-share-a-value)).
 30. **T-30 · Visibility projections** — on every target, a model holding a model, a union, a list
@@ -582,9 +584,9 @@ them.
     answer that comes first returned; an upload from a source its caller gives that outlasts
     `Timeout.Request` completes; where the target's transport speaks HTTP/2, an upload ends once its
     server resets the stream, and a cancel and `Timeout.Idle` each end one whose server has answered
-    and takes no more of it; an upload to a host that never answers a TLS handshake ends at
-    `Timeout.Request`, and in Go 50 such leave no goroutine once the transport's own bound has
-    passed; in Go a file that grows while it is sent arrives at the length it had and its call
+    and takes no more of it; an upload to a host that never answers a TLS handshake ends at a
+    `Timeout.Request` of 500 ms, and in Go 50 such leave no goroutine once the transport's own bound
+    has passed; in Go a file that grows while it is sent arrives at the length it had and its call
     succeeds, and the writer of a pipe a refused upload read from is unblocked; a call whose
     `Authenticator` fails with the runtime's `ErrNotFound` does not answer it; in Kotlin/JVM a call
     made with each thread of the common pool held returns its response, as do 80 made from
@@ -611,51 +613,51 @@ them.
     is sent `MaxAttempts` times and no more, but where a target's own transport sends one again over
     a connection that closes unanswered, a request answered 421 in TypeScript, a `GET` or a `HEAD`
     in Kotlin/JVM, and either, an `OPTIONS` or a `TRACE` in Go on a connection an earlier call left
-    open and any request there over an HTTP/2 stream refused unread, where a `POST` carrying an
-    `Idempotency-Key` is sent once; 150 calls made at once to one server over TLS, each answered
-    after 150 ms, each return their response, a `POST`'s among them, on a server that allows 100
-    streams on a connection; a call its caller cancels, in Go through its context, in TypeScript
-    through its signal and in Kotlin through its job, before the head, within the body, while a body
-    is being written, its source giving bytes and giving none, and in a wait between attempts, and
-    one a deadline of the caller's own ends, in Go under a context cancelled with a cause that is
-    another call's failure too, each ends at once, in Go within the 100 ms a source's `Read` is
-    waited for, as the language has it, `context.Canceled` or `context.DeadlineExceeded` under
-    `errors.Is`, the signal's `reason`, and a `CancellationException`, or null from the caller's
-    `withTimeoutOrNull`, and as no timeout of the runtime's, in Kotlin/JVM with each thread of
-    `Dispatchers.Default` held in a `runBlocking` around a call as on a free one, and with an
-    upload's source whose `close()` blocks, is sent again by nothing, starts no further read of the
-    source of a body it was writing, and, where a request was open, closes its connection, or over
-    HTTP/2 its stream, but on Java 11 to a server that has sent no byte of an answer, which a
-    cancelled `GET` or `HEAD` may reach twice there; under `RetryOnUncertain` `always` a `POST`'s
-    500 is sent again and under `never` a `PUT`'s is not; a `Retry-After` written as an HTTP date is
-    waited for as the seconds it names would be, and with `RetryAfter` false the backoff's wait
-    alone is; a response whose headers arrive past `Timeout.Request`, after a redirect or not, fails
-    with a timeout at that bound; a client whose `Timeout.RequestEnvVar` variable holds a duration
-    in range gives it to each operation whose own entry sets no `Request`, and one holding none is
-    refused, naming the variable and not its value; a pager waits `AutoPageDelay` before each page
-    after the first, and a poller each wait of `Polling.Backoff` before each poll, or a poll's
-    `Retry-After` where it is longer; a key the runtime generates goes on each attempt of one call
-    and differs between calls, a caller's own goes as given, under `unsafe` a `POST` declaring no
-    token gets one in `Header`, while one declaring a header parameter of that name sends what its
-    caller gave it, once, and no key where the caller gave none, and under `never` none goes; the
-    `User-Agent` is the template's expansion with the caller's application as one more product and
-    then the product of each `AgentEnvVars` variable set, in their names' byte order whichever the
-    list names first, an application name that is no token refusing the client, a client under
-    `AppInfo` false having no setting for an application and sending none, and
-    `Telemetry.ClientHeader`, set, carries the same; a hook is handed only the kinds
-    `Logging.Events` lists, and an empty list leaves the client no hook to take; an event carries
-    the value of the `Telemetry.RequestIDHeader` header; a `RequestGuard.ForbiddenOptionKeys` naming
-    a key is reported on each first target as a setting it cannot apply; and each member a caller
-    sets when it runs ([runtime policy](../contract/runtime-policy.md#what-a-layer-writes)), set on
-    a client, changes what every operation does, one an operation's own layer sets included, set on
-    a client `WithOptions` derives changes that client's calls alone, as a transport given there
-    does, and outside its range, or as a duration of 1500µs, refuses the client; on Multiplatform a
-    Swift caller naming no member of the runtime's `Duration` but `ofMilliseconds`, `parse` and
-    `toMilliseconds` sets each duration and backoff, the client reading 60000 ms for a
-    `requestTimeout` parsed from `PT60S`, reads an event's `wait` as the wait made, and catches, as
-    a `RefusedException` naming the setting, the refusal of `P1M` and of `PT0.0015S` at `build()`
-    and of a `maxPages` of 0 at `withOptions`, which a setter over `kotlin.time.Duration` or a
-    `build()` with no `@Throws` fails.
+    open where a `POST` carrying an `Idempotency-Key` is sent once, and any request there over an
+    HTTP/2 stream refused unread; 150 calls made at once to one server over TLS, each answered after
+    150 ms, each return their response, a `POST`'s among them, on a server that allows 100 streams
+    on a connection; a call its caller cancels, in Go through its context, in TypeScript through its
+    signal and in Kotlin through its job, before the head, within the body, while a body is being
+    written, its source giving bytes and giving none, and in a wait between attempts, and one a
+    deadline of the caller's own ends, in Go under a context cancelled with a cause that is another
+    call's failure too, each ends at once, in Go within the 100 ms a source's `Read` is waited for,
+    as the language has it, `context.Canceled` or `context.DeadlineExceeded` under `errors.Is`, the
+    signal's `reason`, and a `CancellationException`, or null from the caller's `withTimeoutOrNull`,
+    and as no timeout of the runtime's, in Kotlin/JVM with each thread of `Dispatchers.Default` held
+    in a `runBlocking` around a call as on a free one, and with an upload's source whose `close()`
+    blocks, is sent again by nothing, starts no further read of the source of a body it was writing,
+    and, where a request was open, closes its connection, or over HTTP/2 its stream, but on Java 11
+    to a server that has sent no byte of an answer, which a cancelled `GET` or `HEAD` may reach
+    twice there; under `RetryOnUncertain` `always` a `POST`'s 500 is sent again and under `never` a
+    `PUT`'s is not; a `Retry-After` written as an HTTP date is waited for as the seconds it names
+    would be, and with `RetryAfter` false the backoff's wait alone is; a response whose headers
+    arrive past `Timeout.Request`, after a redirect or not, fails with a timeout at that bound; a
+    client whose `Timeout.RequestEnvVar` variable holds a duration in range gives it to each
+    operation whose own entry sets no `Request`, and one holding none is refused, naming the
+    variable and not its value; a pager waits `AutoPageDelay` before each page after the first, and
+    a poller each wait of `Polling.Backoff` before each poll, or a poll's `Retry-After` where it is
+    longer; a key the runtime generates goes on each attempt of one call and differs between calls,
+    a caller's own goes as given, under `unsafe` a `POST` declaring no token gets one in `Header`,
+    while one declaring a header parameter of that name sends what its caller gave it, once, and no
+    key where the caller gave none, and under `never` none goes; the `User-Agent` is the template's
+    expansion with the caller's application as one more product and then the product of each
+    `AgentEnvVars` variable set, in their names' byte order whichever the list names first, an
+    application name that is no token refusing the client, a client under `AppInfo` false having no
+    setting for an application and sending none, and `Telemetry.ClientHeader`, set, carries the
+    same; a hook is handed only the kinds `Logging.Events` lists, and an empty list leaves the
+    client no hook to take; an event carries the value of the `Telemetry.RequestIDHeader` header; a
+    `RequestGuard.ForbiddenOptionKeys` naming a key is reported on each first target as a setting it
+    cannot apply; and each member a caller sets when it runs ([runtime
+    policy](../contract/runtime-policy.md#what-a-layer-writes)), set on a client, changes what every
+    operation does, one an operation's own layer sets included, set on a client `WithOptions`
+    derives changes that client's calls alone, as a transport given there does, and outside its
+    range, or as a duration of 1500µs, refuses the client; on Multiplatform a Swift caller naming no
+    member of the runtime's `Duration` but `ofMilliseconds`, `parse` and `toMilliseconds` sets each
+    duration and backoff, the client reading 60000 ms for a `requestTimeout` parsed from `PT60S`,
+    reads an event's `wait` as the wait made, and catches, as a `RefusedException` naming the
+    setting, the refusal of `P1M` and of `PT0.0015S` at `build()` and of a `maxPages` of 0 at
+    `withOptions`, which a setter over `kotlin.time.Duration` or a `build()` with no `@Throws`
+    fails.
 38. **T-38 · Enums over every value type** — on every target, an enum of each primitive a
     `ValueType` can name, `bool`, `integer`, `number`, `decimal`, `date`, `uuid` and `bytes` among
     them, closed and open, but an open one over `bool`, which declares no constant (T-36), encodes
@@ -1397,32 +1399,33 @@ them.
     another variant's tag, with the one tag routing to it, and decodes the result as that variant; a
     variant two tags route to writes the one its value holds, writes a value holding no tag as it is
     where its shape does not require the member, and refuses with a coded error one holding another
-    tag, or none where the shape requires it; a payload holding no tag decodes as the variant that
-    alone takes it among those whose shape does not require one, and where several do as the first
-    that owns no tag, a base's own shape among them, or else as none; a tag no route names decodes
-    as no base's own shape a decode-only route names; a variant pinning its tag as a number is
-    routed by that number's value, a payload spelling it `10016.0` or `1.0016e4` decoding at a
-    closed union as `10016` does and one carrying it as the string `"10016"` failing in that
-    variant; of two routes spelling one number, `1` and `1.0`, a payload's `1.0` takes the second
-    and its `1e0` the first, of `1.00` and `1e0` a payload's `10e-1` takes `1.00`, and of `-0` and
-    `0` its `0.0` takes `-0`; a variant that is a union carries the outer union's tag in the object
-    its value is, added where that object has no such member; and a variant that owns no tag, one
-    whose member pins another value than the name routing to it among them, decodes by recognition,
-    before `Default`, in a union declaring a `Default` too, where a value no such variant admits
-    decodes as `Default`, and refuses to encode a value carrying another variant's tag, as
-    `Default`'s variant refuses one another variant owning no tag admits; a payload carrying a tag
-    `DecodeOnlyRoutes` alone holds decodes as the variant it routes to, after `Mapping` and before
-    recognition, and no encoder writes that tag, nor, through a base whose `Mapping` keys a subtype
-    under another tag, the subtype's `DiscriminatorValue`; and a payload under the tag a base, or a
-    union, routes to a base that reads the same member and does not route it decodes as that base's
-    own shape and goes back out as it came, one of that base's subtypes held there refusing to
-    encode, while under a tag routed to a base that reads another member it decodes as the subtype
-    that member's tag names; and a `null` for a union tagged in its own object, one of whose
-    variants admits null, is read at the reference and sent back. Every example the plan synthesizes
-    for a variant, and every member `plan.ProjectExample` fills, carries one of that variant's own
-    tags and decodes as the variant it was made from, one whose member's set lists another variant's
-    tag first among them, and a declared example that the variant its tag routes to does not admit
-    is `emitters/plan/example-refused`
+    tag, or none where the shape requires it; a payload holding no tag decodes as `Default`'s
+    variant where the union has one, else as the variant that alone takes it among those whose shape
+    does not require one, and where several do as the first that owns no tag, a base's own shape
+    among them, or else as none; a tag no route names decodes as no base's own shape a decode-only
+    route names; a variant pinning its tag as a number is routed by that number's value, a payload
+    spelling it `10016.0` or `1.0016e4` decoding at a closed union as `10016` does and one carrying
+    it as the string `"10016"` failing in that variant; of two routes spelling one number, `1` and
+    `1.0`, a payload's `1.0` takes the second and its `1e0` the first, of `1.00` and `1e0` a
+    payload's `10e-1` takes `1.00`, and of `-0` and `0` its `0.0` takes `-0`; a variant that is a
+    union carries the outer union's tag in the object its value is, added where that object has no
+    such member; and a variant that owns no tag, one whose member pins another value than the name
+    routing to it among them, decodes by recognition, before `Default`, in a union declaring a
+    `Default` too, where a value no such variant admits decodes as `Default`, and refuses to encode
+    a value carrying another variant's tag, as `Default`'s variant refuses one another variant
+    owning no tag admits; a payload carrying a tag `DecodeOnlyRoutes` alone holds decodes as the
+    variant it routes to, after `Mapping` and before recognition, and no encoder writes that tag,
+    nor, through a base whose `Mapping` keys a subtype under another tag, the subtype's
+    `DiscriminatorValue`; and a payload under the tag a base, or a union, routes to a base that
+    reads the same member and does not route it decodes as that base's own shape and goes back out
+    as it came, one of that base's subtypes held there refusing to encode, while under a tag routed
+    to a base that reads another member it decodes as the subtype that member's tag names; and a
+    `null` for a union tagged in its own object, one of whose variants admits null, is read at the
+    reference and sent back. Every example the plan synthesizes for a variant, and every member
+    `plan.ProjectExample` fills, carries one of that variant's own tags and decodes as the variant
+    it was made from, one whose member's set lists another variant's tag first among them, and a
+    declared example that the variant its tag routes to does not admit is
+    `emitters/plan/example-refused`
     ([unions](../refine/unions.md#the-tag-a-variants-value-carries)).
 57. **T-57 · What a mock accepts** — the mock accepts every example the plan holds for a request,
     shown in the shape its operation sends, and refuses a body narrowing a discriminated union that
@@ -1992,7 +1995,7 @@ In the place of the clauses these tests state of a decoder or an encoder:
 | T-47, T-51 | a date, a time, a UUID, bytes and a string under an encoding are strings, each the text its wire form is, sent as the caller wrote it, percent-encoded and quoted as their position asks, a file part's media type as its `Blob` holds it, in lower case, and none is normalized or refused for what it spells; numbers, lists, maps and every refusal about a position's characters hold as written |
 | T-49 | a header's date is the text that arrived |
 | T-55 | the fixture compiles, and a consumer builds each variant, as a literal or by the type `Extract` takes from its union, and each model from the types its properties name; nothing wraps a variant |
-| T-56 | the type asks the caller for the variant's tag, and a value without it, or with another variant's, does not compile, a variant with no tag of its own whose member lists the others' among them, but where a variant with no tag of its own admits it, its member a plain string or number, or optional and the value without one; a variant that is a list takes a list, and each listed tag narrows to its variant in a union, one a variant of which declares no tag among them, in a union nested in it, in a model composing either and in a base one of whose subtypes is a base; a value carrying a tag `DecodeOnlyRoutes` alone holds reaches `default`; a value is sent as given; of two tags that spell one number, each `case` narrows to both variants, and a tag of another JSON kind than its member's reaches `default` |
+| T-56 | the type asks the caller for the variant's tag, and a literal without it, or with another variant's, does not compile, a variant with no tag of its own whose member lists the others' among them, but where a variant with no tag of its own admits it, its member a plain string or number, or optional and the value without one; a variant that is a list takes a list, and each listed tag narrows to its variant in a union, one a variant of which declares no tag among them, in a union nested in it, in a model composing either and in a base one of whose subtypes is a base; a value carrying a tag `DecodeOnlyRoutes` alone holds reaches `default`; a value is sent as given; of two tags that spell one number, each `case` narrows to both variants, and a tag of another JSON kind than its member's reaches `default` |
 | T-60 | a shape's alias compiles before and after it becomes a type of its own, as on Go and Kotlin; a union names no factory and no wrapper, a tuple and a literal are written in place, and an external type is the caller's own |
 | T-61 | each spelling reads as its value, exact, a `number` or a `bigint` by [the rule](../targets/typescript/types.md#integers), through the client and through the runtime's `parse`; a fraction, a value out of a kind's range and a string are handed on, `1e-400` reads as 0, a number past a double's range is refused, and two names spelling one key are two members |
 | T-63 | as written for the client, with `Nesting.MaxDepth` no higher than 2,000; a value of a body has no printed form, hash or comparison of the SDK's |
