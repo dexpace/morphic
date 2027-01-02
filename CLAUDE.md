@@ -209,7 +209,7 @@ compilers/   Layer 1 — the Compiler contract and the format-keyed registry. Im
              compiler above it.
     e2e/     Test files only, so outside the layering: that compiler's end-to-end tests, the
              conformance corpus and goldens among them, compiled through its public face.
-passes/        Layer 1 — IR → IR passes. Imports ir, ir/irfacts and scratchmap.
+passes/      Layer 1 — IR → IR passes. Imports ir, ir/irfacts and scratchmap.
 emitters/*   Layer 2 — each package imports what docs/emitters/packages.md tables for it; never a
              compiler, the engine or another target. Most are not built yet; packages.md lists
              those that are.
@@ -230,7 +230,7 @@ engine/      Layer 3 — orchestration; imports everything below. It owns every 
              built once and each target run through the contract's checked calls. No I/O.
              Imports ir, ir/irfacts, emitters, emitters/plan and engine/project.
   filesync/  a generation's writes and prunes under its output root, planned as a Changeset
-             before the run's outcome decision and applied after, so an interrupted write recovers.
+             before the run's verdict and applied after, so an interrupted write recovers.
              Imports ir, panicguard, pathfold, pathfmt, emitters, emitters/manifest and
              engine/internal/atomicfile.
 cmd/morphic/ Layer 4 — CLI; imports ir + emitters + engine (and its cache, report, irwrite,
@@ -352,12 +352,12 @@ These all exist already — extend them rather than building a parallel mechanis
   placed as one unit, as `{$ref: T, K}` or `{allOf: [{$ref: T}, {K}]}`. The rest-split spellings
   write the target's own keywords split across `allOf` entries, and must lower as those keywords
   written flat do.
-  The split-conjunct spellings, outside the core, put the construct and the second construct in
+  The split-constructs spellings, outside the core, put the construct and the second construct in
   separate conjuncts, one adjacent to the `allOf` and one on an entry, and must lower as the two
   written together do.
   Its `spellings.go` lists them all. Leaving the construct out can leave a case of another
-  spelling, as it does for a split-conjunct spelling, and the presence oracle then compares the two
-  relocated, as the spelling oracle compares a spelling with its partner
+  spelling, as it does for a split-constructs spelling, and the presence oracle then compares the
+  two relocated, as the spelling oracle compares a spelling with its partner
   (`CaseDocument.RelocateAbsent`). `internal/harness`'s case oracles judge each case,
   the first two against a neighbour: spelling (a use spelt another way lowers equivalently, up to
   decorators), presence (a keyword changes what compiles, and again when its
@@ -370,8 +370,8 @@ These all exist already — extend them rather than building a parallel mechanis
   index. A case is written to compile: an oracle skipping one for an error diagnostic, the spelling oracle where
   neither side compiled, has made a finding its record must list. The same tests also compile each
   core case, and at each version outside the core the first case writing each other axis value,
-  and name the error; a document refused only where two such values intersect is the nightly run's to
-  find. A known finding is a line of that package's
+  and name the error; a document refused only where two such values occur together is the nightly
+  run's to find. A known finding is a line of that package's
   `testdata/spelling.txt`, `presence.txt` or `instances.txt`: case name, what was found, and a
   reason that `Reasons` maps to the open issue tracking it, which
   `TestReasons_EachCitesAnIssue` holds. `-update` writes a new finding as `unclassified`, which
@@ -411,7 +411,7 @@ These all exist already — extend them rather than building a parallel mechanis
   `go/types` can race when one load checks several at once (golang/go#81122), so a type another
   package declares is compared through `Package.Imported`, the copy the package itself sees.
 - **Target tests**: `emitters/emittertest` holds what every target's tests share: `Fake`, a target
-  whose configuration and generation a test supplies, `Bind`, which configures one through the
+  whose configuration and generation a test supplies, `Configure`, which configures one through the
   registry's checked call, and `CompareTree`, which holds a generation's artifacts to a golden tree
   of files, `-update` rewriting it.
 - **Interrupted writes**: `TestInterrupted_EveryCutPointRecovers` in `engine/filesync` runs the
@@ -451,11 +451,11 @@ assertion shapes:
   fold builds a member at (`minted` in `canon.go`), each anonymous node present in only one order
   that is reachable through anonymous types from a tied member (`prunedByTie` in `sequenceorder.go`),
   and a report carrying no pair, the reversal moving it or not, only where it is about a member a tie
-  decided or a model holding one, or sits at or beneath such a member's pointer (`untied`): it
-  forgives itself alone, nothing at or beneath it. Of a tied member it compares what its fold
-  reconciles from every declaration alike: whether it is required or secret and where it is visible,
-  and its deprecation, docs, name and XML hints where conflicts alone tied it
-  (`conflictOnlyMembers` in `ties.go`) and it overrides no declaration a tie decided
+  decided or a model holding one, or sits at or beneath such a member's pointer
+  (`excludeConflictDiagnostics`): it forgives itself alone, nothing at or beneath it. Of a tied
+  member it compares what its fold reconciles from every declaration alike: whether it is required
+  or secret and where it is visible, and its deprecation, docs, name and XML hints where conflicts
+  alone tied it (`conflictOnlyMembers` in `ties.go`) and it overrides no declaration a tie decided
   (`uninheritedConflictMembers`), since a tie any other report carrying a pair states, a docs report
   among them, decides what the member folds over every declaration. So a dependence of a member
   derived from a tied one that the tie does not explain passes, but for a member naming in each order

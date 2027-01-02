@@ -63,15 +63,15 @@ the run measuring it.
   union of event shapes was misread, and `go vet` refused a sample that compiled (#1167, #1168).
 - **Probe.** The report gives the matrix of `references/design.md#design-review-matrix`.
 
-## Give each documented refusal a test fixture and test defaults, tables and examples
+## Give each documented refusal a fixture, and test defaults, tables and examples
 `refusal-has-a-test-fixture`
 
 - **Rule.** For each refusal a normative document states, (a) write an input that triggers it alone
   past every earlier guard, which the 100% coverage gate needs; and (b) run every built-in default,
   table entry and example the document gives through the refusal's exact predicate.
 - **Why.** On #2267 (review head `a22080caa`), a refusal for a suffix that "folds empty" had no
-  fixture among 1,112,064 scalars, and `LeadingWord` defaults (`type`, `field`, `call`, `value`)
-  failed `Start` (#2273).
+  input triggering it among 1,112,064 scalars, and `LeadingWord` defaults (`type`, `field`, `call`,
+  `value`) failed `Start` (#2273).
 - **Probe.** List each refusal's fixture input and every built-in default's predicate result in
   the report.
 

@@ -31,9 +31,9 @@ What `irverify`, text predicates and custom JSON decoders must reach and reject.
 `character-predicate-fixture-per-class`
 
 - **Rule.** Test a text predicate (cased, blank, invisible) against the producer's exact
-  transformation with a fixture per general category it spans, never a sample: white space's Zs,
-  Zl, Zp and Cc, default-ignorable's Cf, Mn, Lo and Cn, and caseless letters. Redefining one
-  rechecks each call site, as two rules sharing it can ask different questions.
+  transformation with a fixture per general category each set it claims spans, never a sample: white
+  space's Zs, Zl, Zp and Cc, default-ignorable's Cf, Mn, Lo and Cn, and caseless letters. Redefining
+  one rechecks each call site, as two rules sharing it can ask different questions.
 - **Why.** unicode.IsUpper flagged neutral caseless runes as cased, and TrimSpace let zero-width and
   filler-only aliases pass as non-blank (#361). A definition of "upper" decided for one
   case-boundary rule was applied to both, leaving the second unverified until mutation testing
@@ -48,7 +48,7 @@ What `irverify`, text predicates and custom JSON decoders must reach and reject.
 - **Rule.** Each term of a text predicate whose set reaches past the Basic Multilingual Plane, such
   as `unicode.Cf` or `unicode.Other_Default_Ignorable_Code_Point`, has a committed fixture above
   U+FFFF that it alone decides. A row an earlier term answers first, such as an exclusion or
-  `unicode.Variation_Selector`, fixtures nothing of a later one.
+  `unicode.Variation_Selector`, shows nothing of a later one.
 - **Why.** `isInvisible`'s tests passed with its `Cf` term, and separately its
   `Other_Default_Ignorable_Code_Point` term, held below U+10000, and still did with a row per class
   and per range bound, as its rows past the BMP reached earlier terms (#1621).

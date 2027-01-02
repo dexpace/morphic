@@ -1,6 +1,6 @@
 # Deciding once
 
-Where a fact is decided, once and by one implementation, what a remembered reading's key holds,
+Where a fact is decided, once and by one implementation, what a memoized reading's key holds,
 and how several declarations of one thing fold into it.
 `references/design-rules.md` holds the other design rules.
 
@@ -9,11 +9,11 @@ and how several declarations of one thing fold into it.
 
 - **Rule.** Decide a fact one phase sets and another reports or acts on once, recording it on the
   value read later or asking the deciding code; a phase that cannot says why in a comment. Call
-  library readings (`.claude/skills/morphic-lowering-openapi/references/openapi-lessons.md#reuse-library-readings`,
-  `.claude/skills/morphic-lowering-openapi/references/openapi-lessons.md#override-a-library-misreading`);
-  a mirror stays only where no library call answers, held by a differential
-  (`.claude/skills/morphic-lowering-openapi/references/openapi-lessons.md#mirror-library-read-rules-exactly`,
-  `.claude/skills/morphic-lowering-openapi/references/openapi-lessons.md#acyclic-trees`).
+  library readings
+  (`.claude/skills/morphic-openapi-compiler/references/openapi-lessons.md#reuse-library-readings`,
+  `.claude/skills/morphic-openapi-compiler/references/openapi-lessons.md#override-a-library-misreading`); a mirror stays only where no library call answers, held by a differential
+  (`.claude/skills/morphic-openapi-compiler/references/openapi-lessons.md#mirror-library-read-rules-exactly`,
+  `.claude/skills/morphic-openapi-compiler/references/openapi-lessons.md#acyclic-trees`).
 - **Why.** In `compilers/openapi/internal/schema`, `disjoint` parted from `disjointAtoms` (#2077);
   `declaresPositionScoped` drifted thrice (#138, #1053, #2009); #1016 and #2132 deleted copies
   (#2280).
@@ -70,7 +70,7 @@ and how several declarations of one thing fold into it.
   `compilers/openapi/internal/schemactx/schemactx.go`) holds everything the reading reads that can
   differ between callers: the context's document, through it its dialect, and what any injected
   callback or interface varies by (`references/deciding-once.md#injected-callbacks-in-cache-key`).
-  `admissionsIn` in `compilers/openapi/internal/schema/admission.go` keys value-match checks by the
+  `admissionsIn` in `compilers/openapi/internal/schema/admission.go` keys admissions by the
   asking dialect.
 - **Why.** #1996 keyed an `allOf` decision by schema alone while reading `c.SchemaRules()`, leaking
   the first caller's dialect across documents (#2093).
@@ -85,8 +85,8 @@ and how several declarations of one thing fold into it.
   of the caller of `Memoize` or a field of one, is audited too: the cache key includes what its
   results vary by, or it returns the same result for every caller, listed by type
   (`.claude/skills/morphic-verifying-changes/references/sweep-every-site.md#sweep-a-typed-mechanism-by-type`).
-- **Why.** `merge` reads through an injected `FieldDeclarationContext` returning per asking
-  document, which no context read shows (#2319).
+- **Why.** `merge` reads through an injected `FieldDeclarationContext` varying by asking document,
+  which no context read shows (#2319).
 - **Probe.** `go run golang.org/x/tools/cmd/callgraph -algo cha -format '{{define "v"}}{{.Name}}{{$u:=.Type.Underlying}}{{if eq (printf "%T" $u) "*types.Pointer"}}{{$u = $u.Elem.Underlying}}{{end}}:{{printf "%T" $u}}{{if eq (printf "%T" $u) "*types.Struct"}}{{range $j := $u.NumFields}} .{{($u.Field $j).Name}}:{{printf "%T" ($u.Field $j).Type.Underlying}}{{end}}{{end}} {{end}}{{.Callee}}|{{.Caller}}|{{with .Caller.Signature.Recv}}{{template "v" .}}{{end}}{{range $i := $.Caller.Signature.Params.Len}}{{template "v" ($.Caller.Signature.Params.At $i)}}{{end}}' ./compilers/... | grep -E '^[^|]*Memoize.*types\.(Interface|Signature)'`
   lists each, `error` and `any` included, a closure under its own: `operation.readSchema`, whose
   key's `part` pairs with `branch.read`.

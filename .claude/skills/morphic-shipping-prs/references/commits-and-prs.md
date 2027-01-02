@@ -149,7 +149,7 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 - **Probe.** `gh pr list --state merged --limit 40 --json number,labels --jq '.[] | select(.labels | length > 0) | "\(.number) \(.labels | map(.name) | join(","))"'`
   prints only Dependabot's.
 
-## Fix a PR's scope before its second review round
+## Freeze a PR's scope before its second review round
 `scope-fixed-by-the-second-round`
 
 - **Rule.** From a PR's second review round, an issue joins it only when its fix changes the PR's
@@ -258,7 +258,7 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 ## A sentence about an earlier tree names its commit
 `earlier-tree-names-its-commit`
 
-- **Rule.** A body sentence saying what a named commit's tree does under a named inject, as a Test
+- **Rule.** A body sentence saying what a named commit's tree does under a named mutant, as a Test
   plan's before and after does to show a test catches, holds of the head as a fact about that commit
   and remains true. One naming no commit, as "before X" does, names it or says what the head's tree
   shows.

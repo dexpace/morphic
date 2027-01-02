@@ -1,7 +1,7 @@
 # Differentials and controls
 
 A comparison is evidence only when it could have come out the other way. `scripts/sweep.py` compiles
-a corpus with two builds and prints facts, never a result: each side's exit codes, each spec whose
+a corpus with two builds and prints facts and judges none: each side's exit codes, each spec whose
 exit code, IR or diagnostics differ, every finding compared unless the flags after `--` set a
 per-code limit or a severity above info (#2437), and a row per spec in `results.tsv`; its `--help`
 gives its options. An `IRVersion` bump is set aside and printed once, a spec it alone changed is
@@ -137,7 +137,7 @@ says nothing. These rules decide whether the answer means anything.
 `three-build`
 
 - **Rule.** For a change to what is refused, run each generated document through `main`, the branch,
-  and the branch with the refusal injected off (classifying crashes by
+  and the branch with the refusal switched off (classifying crashes by
   `references/differentials.md#crash-oracle-text`). Require: a branch crash implies a `main` crash;
   a clean `main` compile implies a clean branch compile; a branch-only refusal fails in the
   no-refusal build.
@@ -180,7 +180,7 @@ says nothing. These rules decide whether the answer means anything.
 ## An oracle that declines a spec asked it nothing
 `order-oracle-errors`
 
-- **Rule.** Before claiming an oracle covered a spec, read its result: the `declined` column of
+- **Rule.** Before claiming an oracle covered a spec, read its result: the `skipped` column of
   the summary `morphic-harness` prints after its report, or `Result.OracleResults`. An oracle with
   nothing to compare declines, by reason, such as a refusal's round trip or a spec writing a key
   twice for the order oracle, and a panic leaves every later oracle not reached.
@@ -189,12 +189,12 @@ says nothing. These rules decide whether the answer means anything.
   permute (#403).
 - **Probe.** `go run ./cmd/morphic-harness <spec>` and read the row of the oracle in question.
 
-## Charge a budget for a memoized result each walk reuses, or show the result order-free
+## Charge a budget for a memoized result each walk reuses, or show the outcome order-free
 `memo-across-charged-walks`
 
 - **Rule.** Where a walk charged to a budget reuses a result another walk memoized, the memo records
   what reading it spent and charges that to each reuse, since a reuse charging nothing lets whether
-  a walk runs out turn on which walk read first. Otherwise the change shows one result by
+  a walk runs out turn on which walk read first. Otherwise the change shows one outcome by
   `.claude/skills/morphic-reviewing-prs/references/determinism.md#two-orders-at-every-limit`, at
   the first reader's spend and one below it.
 - **Why.** The order oracle passes a charge turning on order at default budgets (#1519), and a memo
@@ -278,7 +278,7 @@ says nothing. These rules decide whether the answer means anything.
   `irverify`, so a change under `ir/irverify` sweeps with `-- --verify`, and a change to any stage a
   flag turns on with that flag. Its injected control
   (`references/differentials.md#synthetic-defect-control`) shows the sweep reaches the change.
-- **Why.** A inject making `irverify.Verify` report one violation for every document drew no
+- **Why.** A mutant making `irverify.Verify` report one violation for every document drew no
   difference from a sweep with no flag, and exit 2 on four specs with `-- --verify` (#1513, #1553).
 - **Probe.** The injected control's sweep, with the flag, lists a difference.
 
@@ -294,7 +294,7 @@ says nothing. These rules decide whether the answer means anything.
 - **Why.** Two unpacked copies of one revision, one with a `git init`, built different binaries
   under a plain `go build` and under `-trimpath` alone, and one under both, and two reviews worked
   this out unaided (#1381, #1515, #1554).
-- **Probe.** `cmp` of the two builds exits 0, and exits 1 with a file `cmd/morphic` links injected on
+- **Probe.** `cmp` of the two builds exits 0, and exits 1 with a file `cmd/morphic` links changed on
   one side.
 
 ## A real-world corpus guards against regressions; it does not prove a fix

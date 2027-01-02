@@ -141,7 +141,7 @@
 - **Rule.** A test result is keyed on each input file's modification time and size, in the order
   the last run's log listed them, so a file `git checkout` restored reruns the next run, as
   does any run after one whose parallel tests reordered the log. Prime immediately before each
-  inject, read the run after a restore's rerun by
+  mutant, read the run after a restore's rerun by
   `references/toolchain.md#test-cache-skips-fresh-inputs`, and explain a rerun with
   `GODEBUG=gocachetest=1`.
 - **Why.** A package reran on its first run after an injected comment was checked out, content as
@@ -170,7 +170,7 @@
 - **Rule.** A script a non-interactive shell starts with `&` inherits SIGINT ignored, and bash
   cannot trap a signal it started ignoring, so an interrupt probe built that way reads alike with
   the script's `trap ... INT` removed. Start the target through GNU `env --default-signal=INT`, or a
-  launcher resetting the signal, and show the probe catches by the same run with the trap removed.
+  launcher resetting the signal, and show the probe can fail by the same run with the trap removed.
 - **Why.** Under `bash -c '... & wait'`, an `INT` trap never ran and a script without one survived
   the interrupt (#1382, #1604).
 - **Probe.** `bash -c 'env --default-signal=INT bash -c "trap \"echo trapped\" INT; kill -INT \$\$" & wait'`

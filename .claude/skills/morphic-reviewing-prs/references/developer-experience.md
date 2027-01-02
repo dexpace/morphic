@@ -56,7 +56,7 @@ finding breaks.
   construction.
 - **Why.** #1650 moved `KeptOnce` into the package of its one writer, deleting a comment saying a
   lowering writes it only through `Once`; a write skipping it, and a fresh read set per operation,
-  passed every test until a review injected past the defects the PR listed (#1651).
+  passed every test until a review injected defects past those the PR listed (#1651).
 - **Probe.** `: "${main:?}" && git diff "${main:?}"...HEAD | grep -nE '^-[[:space:]]*//.*(only through|private|unexported|cannot)'`
   lists the deleted comments, each read beside its mutant.
 

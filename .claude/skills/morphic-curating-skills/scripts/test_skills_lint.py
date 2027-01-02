@@ -325,7 +325,7 @@ class LintTest(unittest.TestCase):
         write(self.root, "engine/e.go",
               'package engine\n\nconst c = "engine/unrecognized-format"\n')
         write(self.root, "compilers/compilerkit/c.go",
-              'package compile\n\nconst c = "compile/registry-refused"\n')
+              'package compilerkit\n\nconst c = "compile/registry-refused"\n')
         write(self.root, "compilers/openapi/d.go",
               'package openapi\n\nconst c = "openapi/cyclic-ref"\n')
         write(self.root, "ir/codes_test.go", 'package ir\n\nconst c = "ir/test-only-code"\n')

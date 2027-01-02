@@ -13,7 +13,7 @@ allows. It loads `morphic-designing-code` and `morphic-measuring-performance`.
    In the OpenAPI compiler a count held to a limit counts through
    `compilers/openapi/internal/budget` (`CLAUDE.md`, "Bounded everything"), and its outcome comes
    from the rule for its kind
-   (`.claude/skills/morphic-lowering-openapi/references/openapi-lessons.md#bound-outcome-from-the-rules`).
+   (`.claude/skills/morphic-openapi-compiler/references/openapi-lessons.md#bound-outcome-from-the-rules`).
    A charge the change widens re-measures what its comments state
    (`references/robustness.md#remeasure-a-widened-charge`).
 2. Hold each limit at N and N+1 by lowering it by one at each site, as `morphic-verifying-changes`'s
@@ -29,7 +29,7 @@ allows. It loads `morphic-designing-code` and `morphic-measuring-performance`.
    each new read of a file or the network a reference leaving the spec's directory: only the OpenAPI
    compiler's `AllowExternalRefs` option may let it through.
 6. Reach each guard from every input route
-   (`.claude/skills/morphic-lowering-openapi/references/openapi-lessons.md#every-input-route-reaches-the-guard`),
+   (`.claude/skills/morphic-openapi-compiler/references/openapi-lessons.md#every-input-route-reaches-the-guard`),
    and rewrite each open repro of a route the change joins into its new spelling
    (`references/robustness.md#new-route-open-bugs`).
 7. For each runtime behaviour a document under `docs/emitters` states, bound what a caller or a

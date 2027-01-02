@@ -74,8 +74,8 @@ design.
   leaves draft and after each merge of `main`; the test plan names the head they hold at.
 - **Why.** Six of #2354's 0.74.0 corpus counts, measured at its `0c457e650`, had drifted by its
   final head (#2436); its entries named branch revisions with no PR (#2498).
-- **Probe.** `git rev-list --count --no-merges <measured head>..HEAD -- compilers ir passes` and the
-  same from the measured base to `git merge-base origin/main HEAD` each print 0. Against #2354's
+- **Probe.** `git rev-list --count --no-merges <measured head>..HEAD -- compilers ir 'pass*'` and
+  the same from the measured base to `git merge-base origin/main HEAD` each print 0. Against #2354's
   head `dbb5aa18`, the first prints 242 from `0c457e650` and 0 from #2354's `8ff17fa9`.
 
 ## Classify every field you add to package ir, walker state included
@@ -220,7 +220,7 @@ design.
   compares that field by address. Find every comparison of the struct, or one holding it by
   value, map keys and `comparable` type arguments included, and make each meaning value equality
   compare deeply. A merge of `main` reruns the sweep
-  (`.claude/skills/morphic-shipping-prs/references/merging-main.md#merged-code-matches-a-changed-type`).
+  (`.claude/skills/morphic-shipping-prs/references/merging-main.md#merged-code-using-a-changed-type`).
 - **Why.** #1370 made `XMLHints.Wrapped` a `*bool`, and merging `main` brought in #1656's
   `*a == *b` over two declarations' hints. Build, vet, archtest and the goldens passed the
   merge, while identical hints drew a report (#1677).

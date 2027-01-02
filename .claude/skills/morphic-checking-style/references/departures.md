@@ -27,7 +27,7 @@ the rule here rather than reading it across.
   section, `omitzero` beside `omitempty` among it.
 - **Why.** Every v1 call runs v2 under its legacy options, with HTML escaping, invalid UTF-8
   rewritten and duplicate names accepted, so depguard refuses v1 in every file (#1001).
-- **Probe.** `git grep -ln '"encoding/json"' -- '*.go'` lists only the mutants under
+- **Probe.** `git grep -ln '"encoding/json"' -- '*.go'` lists only the self-test fixtures under
   `internal/lintrules/testdata`.
 
 ## Recover a panic outside tests through `panicguard.Catch` alone
@@ -37,8 +37,8 @@ the rule here rather than reading it across.
   `panicguard.Catch` and writes no `recover` of its own.
 - **Why.** A hand-written recover quoted what it caught with no bound on its length or its lines,
   and took a `panic(nil)` for a return under `GODEBUG=panicnil=1` (#1130).
-- **Probe.** `git grep -ln 'recover()' -- '*.go' ':!*_test.go'` lists `panicguard` and the mutants
-  alone.
+- **Probe.** `git grep -ln 'recover()' -- '*.go' ':!*_test.go'` lists `panicguard` and the self-test
+  fixtures alone.
 
 ## Check for a leak with `internal/leakcheck`, not `goleak`
 `leak-check-not-goleak`
@@ -81,7 +81,7 @@ the rule here rather than reading it across.
   to an injected logger, which no package takes yet.
 - **Why.** What a run shows is the engine's or the CLI's to decide, so forbidigo refuses a stage
   every way to reach a stream (#974, #1001).
-- **Probe.** `git grep -ln '"log/slog"' -- '*.go' ':!*_test.go'` lists only a mutant.
+- **Probe.** `git grep -ln '"log/slog"' -- '*.go' ':!*_test.go'` lists only a self-test fixture.
 
 ## Take an IR struct's shape from `docs/ir`
 `ir-shapes-follow-docs`

@@ -1,5 +1,5 @@
 ---
-name: morphic-lowering-openapi
+name: morphic-openapi-compiler
 description: Use when changing, reviewing or debugging code under compilers/openapi, the OpenAPI specs and goldens under testdata, docs/compilers/openapi.md or docs/parser-library.md.
 ---
 

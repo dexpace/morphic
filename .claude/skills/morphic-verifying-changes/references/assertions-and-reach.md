@@ -167,7 +167,7 @@ it.
   `plan.Build`, and a plant writing an empty map into a base discriminator's nil `Mapping` passed it
   until it compared a document built alike (#2322's `b9a90b7fa` and `7ea6bfad2`, #2530).
 - **Probe.** Two documents alike but for a union's `Discriminator.Mapping`, nil in one and empty in
-  the other, encode alike by `irtest.Encoded` and differ by `cmp.Diff`.
+  the other, encode alike by `irtest.MarshalJSON` and differ by `cmp.Diff`.
 
 ## Assert every output a change writes or preserves
 `assert-every-output-the-change-touches`
@@ -220,7 +220,7 @@ it.
 
 - **Rule.** A test of a fast path, cache, rebuild branch, reuse check or stop point must show which
   path produced the result, by asserting the path was taken (index populated, counter, hook,
-  distinct sentinel) or by mutating a value only one path would return. Comparing results alone
+  distinct sentinel) or by injecting a value only one path would return. Comparing results alone
   passes when the path is bypassed.
 - **Why.** An index-versus-scan test compared the scan with itself when the index was disabled, a
   reuse test passed under content equality, and a cancellation row passed whichever boundary fired

@@ -140,7 +140,7 @@ merge says nothing about it. These rules are the ways a merge loses one side.
 - **Probe.** `git grep -n '<callee>(' origin/main` for every caller and what each passes.
 
 ## Sweep what main added against a type the branch changed
-`merged-code-matches-a-changed-type`
+`merged-code-using-a-changed-type`
 
 - **Rule.** A type change that keeps compiling draws no conflict, so code `main` added meets it only
   in the merge. After each merge, rerun on the merged tree the sweep each type change of the branch
@@ -321,8 +321,8 @@ merge says nothing about it. These rules are the ways a merge loses one side.
 - **Why.** #2171's body stated a count with #2187 merged in, whose own conflicts with `main` left no
   tree, while #2171's files applied cleanly to #2187's head (#2366).
 - **Probe.** At #2187's head `12624a768`, with #2171's head `5ef173cc6`,
-  `git diff --binary 4a7a384c9...5ef173cc6 -- passes/ ':!passes/*_test.go' | git apply --3way` exits
-  0, staging only `passes/`.
+  `d=pass; git diff --binary 4a7a384c9...5ef173cc6 -- "$d" ":!$d/*_test.go" | git apply --3way`
+  exits 0, staging only files in `pass`, then the name of `passes`.
 
 ## Resolve a joint claim's conflicted apply by hand only where it is mechanical
 `resolve-a-claims-apply-conflict`

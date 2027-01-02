@@ -94,19 +94,19 @@ function-by-class cells and the mutants injected, killed and judged equivalent, 
   your own at each new branch, call and argument the list skips, past each member of a limit the
   change states
   (`.claude/skills/morphic-verifying-changes/references/claims.md#comment-claims-held-by-test`) and
-  in each class a claim covers (`references/testing.md#mutate-each-class-a-claim-covers`), until
+  in each class a claim covers (`references/testing.md#mutant-in-each-class-a-claim-covers`), until
   `.claude/skills/morphic-verifying-changes/references/mutation.md#mutants-stop-at-a-covered-grid`. A
   listed mutant failing a test shows only that its own site is pinned.
 - **Why.** Each mutant #1153 listed failed a test, while dropping an argument its new code passed
   failed none. At #1406's a4dda68a its listed mutants failed tests too, while its new checks
   fired on text writing no `$ref`.
 
-## Mutate each input class a claim covers and its table leaves out
-`mutate-each-class-a-claim-covers`
+## Inject a mutant in each input class a claim covers and its table leaves out
+`mutant-in-each-class-a-claim-covers`
 
 - **Rule.** For a claim of every or no in a PR body, test name or comment, list the input classes it
   covers beside the rows its test's table holds, and inject a change scoped to each class with no
-  row, such as a guard skipping only that class: every listed inject can fail while the claim
+  row, such as a guard skipping only that class: every listed mutant can fail a test while the claim
   fails for a class the table omits.
 - **Why.** A body said a change adding a report on a union branch over a `$ref` loop now fails a
   test, while its table held a union only beside structural keywords; a mutant skipping `oneOf` and
@@ -118,7 +118,7 @@ function-by-class cells and the mutants injected, killed and judged equivalent, 
 
 - **Rule.** Where a change adds a member to a set (such as a method on a type), hold each test name
   and doc comment on the set claiming something of every member, even untouched ones: inject in the
-  new member a defect the claim covers (`references/testing.md#mutate-each-class-a-claim-covers`)
+  new member a defect the claim covers (`references/testing.md#mutant-in-each-class-a-claim-covers`)
   and watch a test fail.
 - **Why.** #1354 added two methods to `irfacts.Index`, documented as safe for concurrent
   use, and its first round, holding only tests it edited, never met
@@ -135,7 +135,7 @@ function-by-class cells and the mutants injected, killed and judged equivalent, 
 - **Rule.** A function the change adds or alters that stores or compares a path, a test helper's
   too, is probed from the working directory reached directly and through a symlink, with the path
   relative and absolute, as
-  `.claude/skills/morphic-lowering-openapi/references/openapi-lessons.md#invocation-axis` holds the
+  `.claude/skills/morphic-openapi-compiler/references/openapi-lessons.md#invocation-axis` holds the
   compiler's ID, label and path rules.
 - **Why.** Two absolute `$ref`s naming one file through a directory and a symlink to it each went
   unresolved from the other's directory (#1040), and a test helper failed run from a symlink to its
@@ -232,8 +232,9 @@ function-by-class cells and the mutants injected, killed and judged equivalent, 
   member count failed only two `passes` tests, scaling tests whose allocations nearly quadrupled per
   doubling: validation turned quadratic (#2384).
 - **Probe.** At #2354's `775043ada`, inject `false &&` before `!chains.counted` at
-  `passes/validate_bounds.go:238` through an overlay: `go test -count=1 -timeout=30m ./passes` names
-  only `TestValidate_DiscriminatorRoutesCostLinearWork` and
+  `$PWD/pass/validate_bounds.go:238` through an overlay:
+  `go test -count=1 -timeout=30m "$PWD/pass"` names only
+  `TestValidate_DiscriminatorRoutesCostLinearWork` and
   `TestValidate_ExposedPropertiesCostLinearBytes` failing.
 
 ## Find the guards only unit tests reach from the end-to-end suite's profile
@@ -244,13 +245,13 @@ function-by-class cells and the mutants injected, killed and judged equivalent, 
   `go test -count=1 -timeout=30m -coverpkg=<those> -coverprofile=<f> <end-to-end package>`, as
   without `-coverpkg` the profile holds the suite's package alone. List the changed files'
   unreached blocks with `go run ./cmd/morphic-covergate -all <f>`, which merges each test
-  package's copy of a block. Inject each guard or branch: one whose mutant leaves that suite green is
-  reached by unit tests alone, so ask of it what `references/testing.md#redundant-guard` asks, cost
-  tests included.
+  package's copy of a block. Mutate each guard or branch: one whose mutant leaves that suite green
+  is reached by unit tests alone, so ask of it what `references/testing.md#redundant-guard` asks,
+  cost tests included.
 - **Why.** At 4a7a384c9 the OpenAPI end-to-end suite passed a `panic` injected in `allOfIn`'s nil
   guard, which only a unit test calling `allOfIn(nil)` failed on (#2385).
 - **Probe.** At 4a7a384c9, that run's profile over `./compilers/openapi/...` has
-  `branch.go:132.3,133.1` unreached, whose `panic` inject leaves `./compilers/openapi/e2e` green
+  `branch.go:132.3,133.1` unreached, whose `panic` mutant leaves `./compilers/openapi/e2e` green
   and fails `TestConjunctsIn_ANilSchemaWritesNone`.
 
 ## Keep an unobserved guard that mirrors delivery or defends an unsent input class
@@ -275,7 +276,7 @@ function-by-class cells and the mutants injected, killed and judged equivalent, 
   inject the pair. Where each has an input only it decides, inject that input and say in the test's
   doc which test holds each mechanism alone. Where neither has one,
   `references/testing.md#redundant-guard` decides: keep the one the code needs, and name the pair's
-  inject in the comment on it.
+  mutant in the comment on it.
 - **Why.** A components test survived removing the recorded declaration hint, and separately
   survived restoring the old target-first guess; only both removed turned it red (#553). For two
   guards no input separates, the two rules asked opposite things (#1610).

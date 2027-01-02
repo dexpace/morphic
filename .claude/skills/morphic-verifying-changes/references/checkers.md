@@ -41,12 +41,12 @@ own verifier and codecs are in
   `references/checkers.md#walk-meets-every-composite-and-route` list with each route the check
   follows to it: directly, through an alias, and inside another form, as a walk can stop early.
   Inject every sibling a branch lists, not one taken for the rest. Key on go/types over selectors.
-  Where the mutants may stop is `references/mutation.md#mutants-stop-at-a-covered-grid`.
+  Where the injected forms may stop is `references/mutation.md#mutants-stop-at-a-covered-grid`.
 - **Why.** A fixture injected `delete`, `clear`, `copy` and `append` directly and only `delete`
   through an alias, so a mutant stopping the other three through an alias passed it, as did one
   dropping arrays from the ranged types (#1447, #1586).
-- **Probe.** In a scratch package each cell's inject draws a finding, and removing the check's
-  handling of one route fails that route's mutants.
+- **Probe.** In a scratch package each cell's mutant draws a finding, and removing the check's
+  handling of one route misses that route's forms.
 
 ## Walk every composite type and every route a value takes, keying a memo on every mode
 `walk-meets-every-composite-and-route`
@@ -149,8 +149,9 @@ own verifier and codecs are in
   and the gate fails when it does not, as `make vet` requires the finding injected in
   `internal/lintrules/testdata/reach`. A target that runs and passes looks the same whether or not
   its tool is on and meets the defect.
-- **Why.** `make race` ran `-race` over a listed set of packages with no mutant, so dropping `-race`
-  or merging coverage back into it left the gate green until an injected race was added (#1346).
+- **Why.** `make race` ran `-race` over a listed set of packages with no injected race, so dropping
+  `-race` or merging coverage back into it left the gate green until an injected race was added
+  (#1346).
 - **Probe.** Remove the flag, or empty the target's input: the gate goes red.
 
 ## A probe of a lint rule lists every finding

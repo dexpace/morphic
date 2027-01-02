@@ -39,8 +39,8 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 
 - **Rule.** A new check, lowering or pass needing a whole-document fact reads a walk or index built
   once per run, adding a visitor to `ir.WalkDocument`
-  (`references/design-rules.md#prune-a-visitor-to-its-target-types`) or a field to the run's index,
-  never its own scan per query; a remembered reading takes
+  (`references/design-rules.md#prune-a-visitor-to-its-parent-types`) or a field to the run's index,
+  never its own scan per query; a memoized reading takes
   `references/deciding-once.md#remembered-reading-keys-what-it-reads`. Compute a fact once, at its
   owning level: a path item's, not per operation it mounts.
 - **Why.** Each repeat was removed later: two parses and four walks per compile (#340), seventeen
@@ -66,11 +66,11 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Probe.** `go run ./cmd/morphic-harness <spec>` over a spec declaring the read node after the
   reader, and #1978's `$ref` cycle.
 
-## Prune or filter a visitor to its target types
-`prune-a-visitor-to-its-target-types`
+## Prune or filter a visitor to its parent types
+`prune-a-visitor-to-its-parent-types`
 
-- **Rule.** A visitor reading a type that appears on few parent types names them: one selecting by
-  type declares an `ir.WalkFilter` (`ir.FilteredVisitor`), as `checkInferred` in
+- **Rule.** A visitor reading a type only a few others, its parent types, hold names them: one
+  selecting by type declares an `ir.WalkFilter` (`ir.FilteredVisitor`), as `checkInferred` in
   `ir/irverify/inferred.go` does; one selecting by path returns false off that path, as
   `checkStreamingModes` in `ir/irverify/kinds.go` does, taking no filter since a filter descends
   past every skipped value. Each takes a test failing on a missed parent type and a counting seam
@@ -78,7 +78,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Why.** `checkStability`, written unfiltered for a type only operations and groups carry, made
   `irverify.Verify` over the golden spec about 4% slower than the pruned walk (#1229); two more
   checks shared that shape (#1267).
-- **Probe.** A document holding more outside the target types shows a pruned visitor the same values
+- **Probe.** A document holding more outside the parent types shows a pruned visitor the same values
   and a filtered visitor fewer than the walk reaches.
 
 ## Give a value with a form a type of its own
@@ -99,7 +99,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 `name-what-it-holds`
 
 - **Rule.** A name is the domain's term, written out, for what it declares: the specification's
-  (`allOfEntryFoldingOf`, not `voicesAmong`), true of the thing (`Measurements`, not an `Index`
+  (`allOfEntryFoldingOf`, not `voicesAmong`), true of the thing (`TreeSummary`, not an `Index`
   indexing nothing), a question for a bool (`HasFilename`), and its type's noun for a parameter
   (`schema`, not `s`). One letter names only a loop counter, receiver, comparison pair or
   standard-library convention (`t *testing.T`). Figurative words, abbreviations (bar `ctx`, `err`,
@@ -130,16 +130,16 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 `retired-words-in-their-scope`
 
 - **Rule.** In `docs/compilers/openapi.md` and `compilers/openapi`, which #2439 moved to the rules'
-  words, a word the Words table retires is not written, bar a diagnostic code, rule key or code
-  name retaining it; elsewhere it retires nothing. Read a hit of *reach*, *verdict*, *meet* or
+  words, a word retired under the Words table is not written, bar a diagnostic code, rule key or
+  code name retaining it; elsewhere it retires nothing. Read a hit of *reach*, *verdict*, *meet* or
   *join*, retired in one sense, or *body*, an HTTP body alone, for its sense.
 - **Why.** The probe read every path and sense, listing 54 lines of #2512's `e35765a34`, none in
   scope (#2517), and no file name, identifier part or unlisted inflection, passing
   `nullverdict`, `keeperSpec` and `meeting` (#2438).
 - **Probe.** The words, added lines with identifiers split, then files:
-  `w='stand(s|ing)?|stood|voic(e[sd]?|ing)|claim[a-z]*|ledgers?|elect[a-z]*|beat[a-z]*|win(s|ning|ners?)?|won|los(e(s|rs?)?|ing|t)|keepers?|meet[a-z]*|met|join[a-z]*|reach[a-z]*|silent|inert|verdicts?|bod(y|ies)'`;
+  `w='stand(s|ing)?|stood|voic(e[sd]?|ing)|claim[a-z]*|ledgers?|elect[a-z]*|beat[a-z]*|win(s|ning|ners?)?|won|los(e(s|rs?)?|ing|t)|keepers?|meet[a-z]*|met|join[a-z]*|reach[a-z]*|silent|inert|verdicts?|plant(s|ed|ing)?|witness(es|ed|ing)?|redden(s|ed|ing)?|bit(es?|ing)|bod(y|ies)'`;
   `git diff origin/main...HEAD -U0 -- docs/compilers/openapi.md compilers/openapi | sed -E '/^\+/!d; /^\+\+\+ /!s/([[:lower:][:digit:]])([[:upper:]])|([[:upper:]])([[:upper:]][[:lower:]])|_/\1\3 \2\4/g' | grep -iwE "^\+\+\+|$w"`;
-  `git diff origin/main...HEAD --name-only --diff-filter=AR -- compilers/openapi | grep -iE 'stand|stood|voice|claim|ledger|elect|beat|winner|loser|keeper|meet|join|silent|inert|verdict|reach|bod(y|ie)'`.
+  `git diff origin/main...HEAD --name-only --diff-filter=AR -- compilers/openapi | grep -iE 'stand|stood|voice|claim|ledger|elect|beat|winner|loser|keeper|meet|join|silent|inert|verdict|plant|witness|redden|reach|bod(y|ie)'`.
 
 ## Read each name a change declares against what it holds
 `read-each-declared-name`

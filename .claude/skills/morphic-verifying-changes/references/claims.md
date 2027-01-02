@@ -215,7 +215,7 @@ to read — and to execute outside the case its author measured.
   One site's result is not its mechanism's, and a measured figure takes
   `references/claims.md#figure-names-its-conditions`. Edit a body once `git ls-remote` shows its
   push landed.
-- **Why.** Bodies claimed unlanded fixes, "every package green" where none went red, a catch in
+- **Why.** Bodies claimed unlanded fixes, "every package green" where none went red, a kill in
   subtests that passed under the mutation (#349, #135, #382, #379), a body outran a refused commit,
   and a grep count held ordinary text (#1210).
 - **Probe.** Before pushing, rerun each quoted mutation and probe on the final tree and paste what
@@ -242,7 +242,7 @@ to read — and to execute outside the case its author measured.
 - **Why.** "A leading separator injected at the `contentSchema` entry" fit `"_content"` and
   `"content_"`, which stay green, beside the `"_"` that fails the `Blob` row (#1538, #1518 at
   beb3aa08).
-- **Probe.** Rebuild each cited inject from its words alone, and get the result cited.
+- **Probe.** Rebuild each cited mutant from its words alone, and get the result cited.
 
 ## Test a comment's claim of wiring, proof, a deliberate stop or a known-wrong answer
 `comment-claims-held-by-test`

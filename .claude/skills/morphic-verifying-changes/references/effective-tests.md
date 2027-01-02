@@ -23,14 +23,14 @@ is not behaviour held.
 
 - **Rule.** Probe a claim a test duplicates another with the narrowest defect the test claims to
   hold (one comparison, one side of one guard, one dropped tie-break): the test duplicates another
-  only when another test fails under that same narrow inject. A broad inject breaking a whole
+  only when another test fails under that same narrow mutant. A broad mutant breaking a whole
   mechanism fails every test touching it and serves only the opposite claim, that a test reaches
   the mechanism at all.
 - **Why.** At #2354's `cf8eb74e0`, making `compareWrittenTargets` always return `-1` failed seven
   tests in `compilers/openapi/internal/merge`, making `TestFold_IdenticalNodesAreOneType` look a
   duplicate of five other `TestFold_*` tests; dropping only its ID tie-break failed two and left
   those five green (#2430).
-- **Probe.** Run the narrow inject and list its failing tests
+- **Probe.** Run the narrow mutant and list its failing tests
   (`go test -count=1 -overlay=<narrow> ./<package> | grep -a -- '--- FAIL'`): another test appears
   beside the one called redundant.
 
@@ -261,7 +261,7 @@ is not behaviour held.
 - **Why.** The editor's random test compared every read after each edit, so no removal was pending
   when the next update ran, and three synthetic defects passed it; one to three edits between checks
   killed all three (#1145).
-- **Probe.** The inject, run against the random test alone.
+- **Probe.** The mutant, run against the random test alone.
 
 ## Test an API not built yet against a stub that builds
 `test-first-against-a-stub`

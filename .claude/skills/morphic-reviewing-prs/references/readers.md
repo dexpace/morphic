@@ -138,7 +138,7 @@ Who runs a round's angles, and how a delegated reader is briefed, housed and aud
 ## Keep every harness under one directory, fingerprinted across each hand-off
 `one-harness-directory`
 
-- **Rule.** Keep every harness the reviewer will rerun, such as a probe or a script mutating
+- **Rule.** Keep every harness the reviewer will rerun, such as a probe or a script injecting
   mutants, under one directory outside the tree and every reader's, so that one fingerprint covers
   them. Fingerprint it before each hand-off and after the hand-back, and rebuild what changed before
   rerunning any of it.

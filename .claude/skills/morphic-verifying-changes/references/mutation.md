@@ -9,11 +9,11 @@ restored and removed, is `references/plant-worktrees.md`.
 
 - **Rule.** Before reading a mutant's result, check that the tree holds that mutant and nothing
   else: `git -C <dir> status --short` names only its file, and `git -C <dir> diff HEAD` shows its
-  one change to a tracked file, since `git diff` alone hides a staged or untracked inject. A loop
-  mutating several runs the check every round and reads no result past a failed one. A inject
+  one change to a tracked file, since `git diff` alone hides a staged or untracked mutant. A loop
+  mutating several runs the check every round and reads no result past a failed one. A mutant
   removing a call removes the call: one discarding its result or error still runs it.
-- **Why.** A inject loop restored from a path it never wrote, so six mutants stacked, each reading
-  as a kill, and every result after the first was void (#1153). A inject ignoring a call's error
+- **Why.** A mutation loop restored from a path it never wrote, so six mutants stacked, each reading
+  as a kill, and every result after the first was void (#1153). A mutant ignoring a call's error
   left the call running, and read as a hole in a PR's central claim (#1233).
 
 ## Read a kill in the output, never in the exit status
@@ -63,7 +63,7 @@ restored and removed, is `references/plant-worktrees.md`.
   regular-expression characters escaped and a quote written `'\''`, and see one `=== RUN` line name
   it: a row failing only after another left state behind is fallout, not a kill. The shared state
   is reported too (`references/effective-tests.md#row-owns-its-state`).
-- **Why.** A inject at `cmd/morphic/dashes.go:93` failed four rows of
+- **Why.** A mutant at `cmd/morphic/dashes.go:93` failed four rows of
   `TestRun_SingleDashLongFlagsAreRefused`, and two passed alone, failing only on a file the first
   row left (#1538, #1516 at 9aa24431). A pattern in double quotes expanded a row's `$ref` to nothing
   and ran no test (#1532).
@@ -94,13 +94,13 @@ restored and removed, is `references/plant-worktrees.md`.
 ## Run a mutated Python file without its cached bytecode
 `python-mutant-without-bytecode`
 
-- **Rule.** Run the tests of an injected Python file with `python3.14 -B`, from a copy holding no
+- **Rule.** Run the tests of a mutated Python file with `python3.14 -B`, from a copy holding no
   `__pycache__`, beside the unplanted copy's run (`references/mutation.md#mutation-controls`).
   CPython keeps a cached `.pyc` while the source's recorded size and modification second match, so
   a mutant the size of the last one, written within that second, is never read, and the run reports
-  the last inject's result.
+  the last mutant's result.
 - **Why.** In a review of #1522, a mutant that `skills_lint.py`'s tests kill read as surviving
-  until it ran again with `-B`, which writes no `.pyc` for the next inject (#1522 at 29372a248).
+  until it ran again with `-B`, which writes no `.pyc` for the next mutant (#1522 at 29372a248).
 - **Probe.** In an empty directory, write `X = 1`, then `X = 2`, to module `m` within one second,
   running `python3.14 -c 'import m; print(m.X)'` after each: without `-B` both print 1, and so does
   `-B` while the first run's `__pycache__` remains.
@@ -109,9 +109,9 @@ restored and removed, is `references/plant-worktrees.md`.
 `mutate-past-the-included-callers`
 
 - **Rule.** To test what a check leaves out, such as a list claimed to hold every package whose
-  code runs concurrently, inject on a branch only the excluded callers take, found by
+  code runs concurrently, inject a mutant on a branch only the excluded callers take, found by
   `references/mutation.md#find-what-only-excluded-callers-reach`: the included set's run stays
-  green while the excluded set's reports the mutant. A inject at a function's entry measures
+  green while the excluded set's reports the mutant. A mutant at a function's entry measures
   its busiest caller, and is the control, not the evidence; a helper's other callers take
   `references/mutation.md#mutate-a-bypass-in-each-caller`.
 - **Why.** An increment at `passes.validate`'s entry drew 291 race reports through the engine's
@@ -140,10 +140,10 @@ restored and removed, is `references/plant-worktrees.md`.
   `.claude/skills/morphic-reviewing-prs/references/testing.md#guard-only-unit-tests-reach` does
   for the end-to-end suite. As each package's own tests cover all of it, each is one only the
   excluded callers reach. A candidate is no result until its mutant is measured both ways.
-- **Why.** On a change excluding tests from the race run, a listed statement's inject drew race
+- **Why.** On a change excluding tests from the race run, a listed statement's mutant drew race
   reports in every run of the excluded test alone and none under the exclusion, and another's drew
   none either way (#1311, #1551).
-- **Probe.** Each candidate's inject, run with the excluded test alone and with the included set,
+- **Probe.** Each candidate's mutant, run with the excluded test alone and with the included set,
   each at `references/mutation.md#kill-rate-for-a-scheduled-detector`'s count.
 
 ## A mutant a run's schedule decides needs a measured kill rate
@@ -175,7 +175,7 @@ restored and removed, is `references/plant-worktrees.md`.
 ## Rerun only the mutants a merge or commit can have changed
 `mutation-result-outlives-unchanged-files`
 
-- **Rule.** A inject at hand keeps its result across a merge or commit changing neither the file it
+- **Rule.** A mutant at hand keeps its result across a merge or commit changing neither the file it
   mutates, the test that killed it, the fixtures it reads nor what lies between them. Rerun the
   rest, and name each result's revision in the body. A set nobody kept has no results
   (`references/mutation.md#rebuild-lost-mutants`).
@@ -183,7 +183,7 @@ restored and removed, is `references/plant-worktrees.md`.
   where a diff left 23 (#1191, #1216). A diff of production files alone misses a merge removing the
   test that held a kill.
 - **Probe.** For each result carried over,
-  `git diff --stat <verdict's revision> <head> -- <paths>`, over those four, prints nothing, and
+  `git diff --stat <result's revision> <head> -- <paths>`, over those four, prints nothing, and
   `git ls-files --error-unmatch -- <paths>` exits 0 at the head, lest a path matching nothing pass.
 
 ## Mutate through an overlay only where no test reads the source and no coverage instruments it
@@ -274,12 +274,12 @@ restored and removed, is `references/plant-worktrees.md`.
 
 - **Rule.** Before reading a survivor as untested or equivalent, show the mutant changes what it
   aims at: under the same condition, inject a failure any test reaching it must show, such as
-  `panic("reached")` or a `raise`, and watch a test fail of it. A inject that never fires is no
+  `panic("reached")` or a `raise`, and watch a test fail of it. A mutant that never fires is no
   mutant, and its survival says nothing.
-- **Why.** A inject meant to break a parameter's content in `ownerOf` tested `kinds[i-1]`, where the
+- **Why.** A mutant meant to break a parameter's content in `ownerOf` tested `kinds[i-1]`, where the
   parameter sat at `kinds[i-2]`: it survived, and so did the same condition with a panic (#1538,
   #1518 at beb3aa08).
-- **Probe.** Each survivor the report lists names the failing inject that fired at its condition.
+- **Probe.** Each survivor the report lists names the injected failure that fired at its condition.
 
 ## Equivalence is a claim about every input
 `equivalent-means-every-input`
@@ -352,7 +352,7 @@ restored and removed, is `references/plant-worktrees.md`.
 - **Rule.** When a refactor moves a check from a choke point to its callers, keep a choke point, or
   inject the dropped check at every caller and add a test wherever one survives. An effect turned
   into a return value is the same move
-  (`.claude/skills/morphic-lowering-openapi/references/lossless-and-diagnostics.md#every-return-path-delivers-diagnostics`).
+  (`.claude/skills/morphic-openapi-compiler/references/lossless-and-diagnostics.md#every-return-path-delivers-diagnostics`).
 - **Why.** Two of six copied `ok` checks survived every test; the shared guard had been tested
   through one site (#1088, #1140).
 

@@ -18,7 +18,7 @@ or not at all. It loads `morphic-evolving-ir` and `morphic-shipping-prs`.
    `.claude/skills/morphic-evolving-ir/references/ir-lessons.md#widened-field-consumers`).
 3. Each diagnostic code the change adds, removes or re-ranks is listed under its rule in
    `docs/compilers/openapi.md`, each new site of an existing code is in the code's doc
-   (`.claude/skills/morphic-lowering-openapi/references/openapi-lessons.md#diag-code-sites`), and
+   (`.claude/skills/morphic-openapi-compiler/references/openapi-lessons.md#diag-code-sites`), and
    each newly refused spelling runs on `main` (`references/contract.md#refusal-regression`).
 4. Each exit code, flag and output stream the change alters is diffed on both builds
    (`.claude/skills/morphic-verifying-changes/references/differentials.md#argv-differential`).

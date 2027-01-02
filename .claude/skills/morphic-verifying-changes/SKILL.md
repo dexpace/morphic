@@ -28,7 +28,7 @@ goes to the type owning the broken state
 | a bound of N holds | `references/effective-tests.md#lower-a-bound-where-it-applies`; a test at N and N+1 notices |
 | this test reaches no network | `references/claims.md#no-network-through-a-logging-proxy` |
 | safe for concurrent use | `references/claims.md#concurrency-claim-held-both-ways` |
-| lowers to X, is dropped, is refused | compile that literal input; read the IR and every diagnostic (`.claude/skills/morphic-lowering-openapi/references/lossless-and-diagnostics.md#compile-and-read-every-finding`) |
+| lowers to X, is dropped, is refused | compile that literal input; read the IR and every diagnostic (`.claude/skills/morphic-openapi-compiler/references/lossless-and-diagnostics.md#compile-and-read-every-finding`) |
 | a count, size or cost | derive it with a command and name the revision; a cost by `morphic-measuring-performance` |
 
 ## Habits
@@ -36,7 +36,7 @@ goes to the type owning the broken state
 - Before trusting "identical" or "none found", print what ran
   (`references/differentials.md#validate-the-instrument-first`).
 - Read every result line: an uncompiled mutant, an unrun test and another test's panic look like
-  results.
+  kills.
 - Iterate with `go test` on touched packages; finish on `make gate` or CI's run
   on the final head: `go test` is no coverage gate
   (`references/toolchain.md#coverage-per-package`), and the gate runs no race detector

@@ -108,12 +108,12 @@ and every diagnostic is true, located, and decided from what actually happened.
 - **Probe.** Compile each malformed or forbidden spelling the parser can meet and diff its IR
   against the deliberate spelling; identical IR or an empty diagnostic list is the defect.
 
-## Make every early return, fast path and slot constructor carry the shared path's data
+## Make every early return, fast path and usage-site constructor carry the shared path's data
 `fast-paths-carry-what-the-shared-path-does`
 
 - **Rule.** When a helper returns early (existing owner, interned node, zero children) or a new
-  construct builds its carrier inline or calls a shared constructor, check it applies everything the
-  main path applies: every argument at every call site, every fill function, every hook.
+  construct builds its usage site inline or calls a shared constructor, check it applies everything
+  the main path applies: every argument at every call site, every fill function, every hook.
 - **Why.** An early return on an existing owner and an interning short-circuit skipped the
   constraint path, and an inline-built header Property skipped the detail filler, dropping docs,
   extensions and constraints silently (#363, #149).

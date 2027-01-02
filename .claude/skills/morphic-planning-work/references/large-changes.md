@@ -41,7 +41,7 @@ ones.
 - **Rule.** Before recommending one design among several, list every consumer the design reaches
   against every mechanism it touches, read the document each cell names, search closed issues for a
   recorded decision on each mechanism, and read `docs/prior-art.md` and
-  `docs/reference-learnings.md` for a result on the idea. A cell left unread is named beside the
+  `docs/reference-learnings.md` for a verdict on the idea. A cell left unread is named beside the
   recommendation.
 - **Why.** A recommendation for the emitter foundation, made on a third of `docs/emitters`, changed
   once every consumer was read: one of its claims was false, one of its pieces broke a design rule,
