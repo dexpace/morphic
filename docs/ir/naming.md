@@ -24,9 +24,9 @@ since types in positions of one name share a hint.
 
 **`Hint` is the same word sequence in the same grammar.** It is not a presentation affordance
 sitting outside the neutrality rule. A hoisted type has no other name of its own, and an emitter
-renders identifiers from `Hint` as it does from `Canonical`: those of a variant, a response or a
-group with no `Source`, of a type several operations hold and of one with no owner path, and the
-steps of an owner path those give.
+renders identifiers from `Hint` as it does from `Canonical`: those of an operation, a variant, a
+response or a group with no `Source`, and of an anonymous type whose owner path is its own hint or
+holds one of these, or that has no path.
 
 The grammar matters because a hint is nearly always derived from something a source *did* spell — a
 component key, an `operationId`, a header name, a `$ref` target — so a compiler that passes the

@@ -23,8 +23,7 @@ func TestNamingHint_KeepsADerivedHint(t *testing.T) {
 // channel a name rather than a transcription. A hint is derived from a position
 // the source named — a component key, an operationId, a header name, a $ref
 // target — so it arrives carrying whatever casing and punctuation that source
-// used, and it is the only name an anonymous type has for an emitter to render
-// (GitHub #54).
+// used, and an emitter renders identifiers from it (GitHub #54).
 func TestNamingHint_NeutralizesTheContextItWasDerivedFrom(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ hint, want string }{

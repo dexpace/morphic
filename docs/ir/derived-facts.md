@@ -221,19 +221,20 @@ spelling kept, or a word for a position no source names:
 - **A declared type's path comes before any other.** A type a declared type holds, at any depth, is
   named from one, so no operation names it.
 - **Of several paths the shortest is taken**, and of equal ones the least by the names along it,
-  compared by their words, then their spelling, then the rest of what each name holds. No
-  declaration order is read but the one a step states: an element's index in a tuple, `item_1`, and
-  a union's inline branch of no title and no base, which its compiler hints by its index,
-  `variant_0`.
+  compared by their words, then their spelling, then the rest of what each name holds. A stream or a
+  long-running operation names a type, and what the type holds, only where no other position names
+  it, whatever its length. No declaration order is read but the one a step states: an element's
+  index in a tuple, `item_1`, and a union's inline branch of no title and no base, which its
+  compiler hints by its index, `variant_0`.
 - **A type two owners reach is named by neither.** A parameter, a header or a body that two
   operations use, or a type that the bodies of two hold at any depth, could be given a lesser path
   by an operation added later. So where no declared type holds it, its path is its own `Hint` alone,
   and it is the owner of what is reached through it alone. In a cycle that several owners enter at
   two of its types, each type is named so. A body, a parameter or a header that one operation uses
-  at two positions, such as under two statuses, is named so too. A compiler composes a component
-  body's hint of the component's name and a parameter's of its own name, and one that two such types
-  share, such as `direction` for eight parameters of the golden spec or `response` for a body two
-  path items use (GitHub #2157), leaves them to a numeric suffix.
+  at two positions whose paths differ, such as under two statuses, is named so too. A compiler
+  composes a component body's hint of the component's name and a parameter's of its own name, and
+  one that two such types share, such as `direction` for eight parameters of the golden spec or
+  `response` for a body two path items use (GitHub #2157), leaves them to a numeric suffix.
 - **What a model composes in place is the model's own**: a member an anonymous model it composes
   declares is named from it, unless that model has a path of its own no longer than its composer's,
   which then names the member. What a union it composes holds is named through that union's own
@@ -243,8 +244,9 @@ Two positions whose steps have one name give their types one path, such as the c
 under two media types, a path and a query parameter of one name, a member named `value` beside the
 catch-all's, two mixins of one model, two patterns of a catch-all, and two parts of one body with a
 header of one name. Each type there shares its words with the other, and a suffix tells them apart.
-So do two owners of one name: two OpenAPI operations that state no `operationId` and whose methods
-and paths have the same words, and, in a format that scopes a name by its group or channel, two
+So do two owners of one name: two declared types whose names have the same words, as of two
+documents or namespaces, two OpenAPI operations that state no `operationId` and whose methods and
+paths have the same words, and, in a format that scopes a name by its group or channel, two
 operations or messages of one name. No compiler built yet lowers such a scope, and the first that
 does settles whether the group's or the channel's name leads the path.
 

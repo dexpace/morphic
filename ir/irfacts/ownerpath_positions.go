@@ -36,8 +36,8 @@ func (r ownerRoots) hold(step *ownerStep, id ir.TypeID) {
 
 // holdFallback records step as the position of the type ref names where no
 // other, a body's at any depth among them, gives it a path: a stream or a
-// long-running operation can name again what a body holds. The first an
-// operation gives is kept.
+// long-running operation can name again what a body holds. Of two an operation
+// gives, the one of the lesser path is kept.
 func (r ownerRoots) holdFallback(step *ownerStep, ref *ir.TypeRef) {
 	if ref == nil || !isAnonymous(r.types, ref.Target) {
 		return
@@ -48,6 +48,8 @@ func (r ownerRoots) holdFallback(step *ownerStep, ref *ir.TypeRef) {
 		r.fallbacks[ref.Target] = step
 	case held.root() != step.root():
 		r.fallbacks[ref.Target] = newOwnerStep(r.types[ref.Target].Common().Name)
+	case compareOwnerSteps(step, held) < 0:
+		r.fallbacks[ref.Target] = step
 	}
 }
 

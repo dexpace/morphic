@@ -1764,10 +1764,10 @@ position, and the text option `title-names`, which `false` turns off; the title 
 summary alone ([`string-const-union`](#string-const-union)).
 
 An emitter renders identifiers from these names, an anonymous type's by its [owner
-path](../ir/derived-facts.md#owner-paths), so a change to how one is derived moves `IRVersion`
-([ir-version](../ir/ir-version.md)), and `testdata/golden/openapi/hint_positions.yaml` writes the
-positions within one document that a hint is composed from, one for each way the naming composes
-one.
+path](../ir/derived-facts.md#owner-paths), so a change to how a name here is derived moves
+`IRVersion` ([ir-version](../ir/ir-version.md)), and `testdata/golden/openapi/hint_positions.yaml`
+writes the positions within one document that a hint is composed from, one for each way the naming
+composes one.
 
 - Cases: `neutral-naming`, `empty-names`, `title-hints`
 - Tests: `ids.TestComponentSchema_ClassifiesEveryPointer`,

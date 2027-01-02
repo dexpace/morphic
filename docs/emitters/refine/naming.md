@@ -246,8 +246,9 @@ by morphic @3afbe988, each name its words joined in PascalCase and resolved by `
 scope).
 
 A schema's `title` is its compiler's hint ([`title-names`](../../cli.md#inference-and-naming)), so
-it names a type only where a hint does: a union's branch, and a type several operations hold. A word
-is never made singular, `errors_item` staying so, as that is a heuristic of one language.
+it names a type only where a hint does: at a union's branch, and where the type's path is its own
+hint or it has none. A word is never made singular, `errors_item` staying so, as that is a heuristic
+of one language.
 
 An operation's method, a response and a union's variant keep the names they have. A name a target
 derives from two others, as Go names a union's wrapper by the union and its variant, has the words of
