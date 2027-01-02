@@ -1594,31 +1594,33 @@ them.
     whose host holds the variable, showing the request's `{name}`, as a `?`-relative and a
     `/`-relative one do, and to that host with a final `.`, which Kotlin/JVM's own transport refuses
     over TLS, and to another holding the variable's value, shown as they are; one whose host is 256
-    bytes, a megabyte or an IPv6 address with a zone shows the marker alone and is requested still,
-    the last but where the target's URL library refuses it, as JavaScript's does, and the redirect
-    is returned as the response; one whose scheme is `ftp` or that holds a user is returned as the
+    bytes, 8 KB or an IPv6 address with a zone shows the marker alone and is requested still, the
+    last but where the target's URL library refuses it, as JavaScript's does, and the redirect is
+    returned as the response; one whose scheme is `ftp` or that holds a user is returned as the
     response; no such `URL` is longer than 280 bytes; and no request arriving at another origin
     holds a credential, the base URL's user or password or the first request's query, after each of
     those and after a next link of `//host/x` and of ` https://host/x`, a space before it, whichever
     origin the target's library resolves it to, which a target showing a response's text, comparing
     hosts and not ports, or resolving against the request's whole URL fails; a server variable is
     `{name}`, a base URL's path the marker, and what a redacted parameter expanded to in the path
-    the marker; an `end` event's `Cause` is a type's name; a hook is handed the context its caller
-    gave the method for a call's first event and what it returned for each later one, a span it adds
-    at the first `attempt` reaching a `Transport` wrapper on every attempt, of two overlapping calls
-    each its own, which a hook handed the caller's context alone fails, a Go hook returning nil, and
-    a TypeScript or Kotlin one that throws, leaves the call in the context it was handed and its
-    result as it was, and the events of two overlapping calls are told apart by `Call`, one made
-    through a sub-client and one through a client `WithOptions` derives among them, which a count
-    each derived client keeps fails; an `Authenticator` is handed the method, the query, the headers
-    the builder wrote, an idempotency key found by its own name among them, and the body's bytes,
-    and signs them; a `UserAgent.AgentEnvVars` variable holding the value adds `agent/<name>` and
-    sends the value in no request; a `RequestID` longer than 128 bytes or holding a line break is
-    empty; a parameter in the slot of a scheme its operation's options name is no input of the
-    request type, and the slot goes out once; one in the slot of a scheme they do not name, and a
-    header parameter named `Authorization` under no scheme, print as `[REDACTED]` in their request
-    type; a value of a type a scheme names as its `Credentials` prints as the marker; and the test
-    fails when the event is built after the auth step, which it is run once to show
+    the marker; an `end` event's `Cause` is the name of the type the library raised, no wrapper of a
+    future or of the call around it, which on Kotlin/JVM tells a refused connection from a reset
+    one; a hook is handed the context its caller gave the method for a call's first event and what
+    it returned for each later one, a span it adds at the first `attempt` reaching a `Transport`
+    wrapper on every attempt, of two overlapping calls each its own, which a hook handed the
+    caller's context alone fails, a Go hook returning nil, and a TypeScript or Kotlin one that
+    throws, leaves the call in the context it was handed and its result as it was, and the events of
+    two overlapping calls are told apart by `Call`, one made through a sub-client and one through a
+    client `WithOptions` derives among them, which a count each derived client keeps fails; an
+    `Authenticator` is handed the method, the query, the headers the builder wrote, an idempotency
+    key found by its own name among them, and the body's bytes, and signs them; a
+    `UserAgent.AgentEnvVars` variable holding the value adds `agent/<name>` and sends the value in
+    no request; a `RequestID` longer than 128 bytes or holding a line break is empty; a parameter in
+    the slot of a scheme its operation's options name is no input of the request type, and the slot
+    goes out once; one in the slot of a scheme they do not name, and a header parameter named
+    `Authorization` under no scheme, print as `[REDACTED]` in their request type; a value of a type
+    a scheme names as its `Credentials` prints as the marker; and the test fails when the event is
+    built after the auth step, which it is run once to show
     ([auth](../operations/auth.md#where-a-credential-can-be-read), [what an event
     holds](../contract/runtime-policy.md#what-an-event-holds),
     [redaction](../refine/redaction.md#a-redacted-value),

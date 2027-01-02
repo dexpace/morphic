@@ -43,6 +43,7 @@ AST](overview.md#the-target-ast)):
 ```kotlin
 this@AccountsClient.core.call(
     Call("accounts.accountsUpdateAccount", "PUT", "/accounts/${ClientCore.segment(accountId)}")
+        .auth(listOf("api_token"), listOf("api_email", "api_key"))
         .json(IamComponentsSchemasAccountCreateUpdate.serializer(), request.body),
     IamResponseSingleAccount.serializer(), clientFailure,
 )
@@ -120,15 +121,20 @@ class TransportRequest(val method: String, …)    // url(), setUrl(u), header(n
                                                  // setHeader(name, value), headers(),
                                                  // body(): ByteArray?, null for a stream its
                                                  // caller writes, source(): BodySource
-class TransportResponse(val statusCode: Int, …)  // headers(), body(): BodySource
+class TransportResponse(val statusCode: Int, headers: Headers, body: BodySource)  // headers(), body()
+class Headers(entries: List<Pair<String, String>>)  // get(name): String?, all(name), entries()
 ```
 
-It adds no dependency and needs no closing. The runtime reads a body through the client's publisher,
-asking for the next bytes only when `read` is called, so neither a slow server nor a slow caller
-holds a thread. `TransportRequest.body()` gives the bytes the runtime holds, which a signer reads
-and a redirect sends again, and `source()` what a `Transport` sends: a new one at each call, but for
-a stream its caller writes, which is given once. The template settles what the client does otherwise
-than the shared rules ask, each seen on Java 21 and, where it names them, 11 and 17:
+It adds no dependency and needs no closing. It is the runtime's `JdkTransport(builder:
+HttpClient.Builder = HttpClient.newBuilder())`, public, so a caller's `Transport` wraps one, calling
+the `send` of what it replaces, and a proxy or a client certificate is set on the builder it is
+given; what follows is set over whatever that builder holds. The runtime reads a body through the
+client's publisher, asking for the next bytes only when `read` is called, so neither a slow server
+nor a slow caller holds a thread. `TransportRequest.body()` gives the bytes the runtime holds, which
+a signer reads and a redirect sends again, and `source()` what a `Transport` sends: a new one at
+each call, but for a stream its caller writes, which is given once. The template settles what the
+client does otherwise than the shared rules ask, each seen on Java 21 and, where it names them, 11
+and 17:
 
 - **Redirects are the runtime's** ([runtime
   policy](../../contract/runtime-policy.md#the-canonical-vocabulary)), so the client is built with
@@ -149,8 +155,12 @@ than the shared rules ask, each seen on Java 21 and, where it names them, 11 and
   closed it in 4 ms. On Java 11 neither closes it: with a server that never answers, four cancelled
   calls left four connections open there and none on Java 17 or 21 (11.0.33, 17.0.21, 21.0.13). So
   the transport waits with a function of its own, which a timed-out attempt ends as a cancelled one
-  does. A head that arrives after that reaches the client's `BodyHandler` and no longer the future,
-  so it is the handler that cancels its subscription once the wait is over, which closed four such
+  does, and which takes off the `CompletionException` the future puts around every failure, as
+  `await()` does, or each would show that class first. A response handed over as the wait is
+  cancelled is closed too, by the wait and by the runtime once it is back on its caller's
+  dispatcher: a head arriving in the moment before a cancel otherwise left its connection open. A
+  head that arrives after that reaches the client's `BodyHandler` and no longer the future, so it is
+  the handler that cancels its subscription once the wait is over, which closed four such
   connections at once on Java 11 and 21, where closing the response the future gives left them open.
   A body still being written is stopped the same way, its publisher failing its subscriber
   (`onError`): on Java 11 the client otherwise read a cancelled upload's source to its end.
@@ -190,12 +200,14 @@ than the shared rules ask, each seen on Java 21 and, where it names them, 11 and
 - **An empty array a source gives is skipped.** The client writes an empty buffer as the chunk that
   ends the body: of `ab`, an empty array and `c`, a server read `ab`, answered 200, and took the
   rest for its connection's next request (Java 11 and 17; 21 sends it whole). So the publisher asks
-  the source again, and its `null` alone ends the body.
+  the source again, and its `null` alone ends the body. The runtime closes a source once the call
+  has ended, however it ends, and with it the `InputStream` it was built over.
 - **What it gives back is not all a response.** Where a proxy answers a tunnel with a 407 the
-  response's body is null, which the runtime reads as empty; any other refusal, and a chunked
-  response with trailers, is a transport's failure on every version. Java 11 hands over a header's
-  byte past ASCII as U+FF00 and the byte, `é` sent as UTF-8 reading as U+FFC3 U+FFA9, where 17 and
-  21 give U+00C3 U+00A9, so the runtime keeps each character's low byte.
+  response's body is null, which the runtime reads as empty; any other refusal, a chunked response
+  with trailers, a 204 stating a length or chunks, and a head past 384 KB is a transport's failure
+  on every version. Java 11 hands over a header's byte past ASCII as U+FF00 and the byte, `é` sent
+  as UTF-8 reading as U+FFC3 U+FFA9, where 17 and 21 give U+00C3 U+00A9, so the runtime keeps each
+  character's low byte.
 - **It takes a header value it cannot write**: `é` in a credential was sent as `?`. So the runtime
   refuses a credential no header takes, naming the scheme alone, and an empty `User-Agent` is sent
   as an empty field, so `UserAgent.Template` set to `""` is [a setting that cannot

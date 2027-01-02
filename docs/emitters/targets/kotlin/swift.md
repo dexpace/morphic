@@ -235,11 +235,16 @@ these rules. Each adds to what Kotlin/JVM's documents state, and binds a Multipl
   caller receives an `NSError` holding the exception, and reads its `failure` or `response`. The
   builder's `build()`, `withOptions`, a `Duration`'s `parse` and `toMilliseconds`
   ([durations](multiplatform.md#durations)) and a receiver's parse method ([below](#a-receiver))
-  carry `@Throws(SdkException::class)` for the same reason. A list of classes in the root's place
-  leaves each it does not name ending the caller's process: under `@Throws(ApiException::class,
-  OtherResponseException::class, CancellationException::class)` a refused connection and a body that
-  did not decode each did, as a receiver's decode failure did under
-  `@Throws(InboundException::class)`, and under the root the caller caught each, and a client
+  carry `@Throws(SdkException::class)` for the same reason, and every other `suspend` function of
+  the runtime that can fail carries the operations' pair, a `BinaryResponse`'s `read` and `bytes`
+  and a poller's `poll` and `pollUntilDone` among them. A `Flow`'s `collect` is
+  `kotlinx.coroutines`' own and declares none, so a page or a frame that fails would end the app: a
+  Swift caller reads a pager and a stream through the runtime's `FlowReader(flow)`, whose `next()`
+  returns an element or null and carries the pair too. Neither was run. A list of classes in the
+  root's place leaves each it does not name ending the caller's process: under
+  `@Throws(ApiException::class, OtherResponseException::class, CancellationException::class)` a
+  refused connection and a body that did not decode each did, as a receiver's decode failure did
+  under `@Throws(InboundException::class)`, and under the root the caller caught each, and a client
   refused by `build()` and by `withOptions` (Kotlin/Native 2.4.0). Kotlin/JVM declares none, since a
   Java caller loses by one ([failures](errors.md#how-a-failure-reaches-its-caller)).
 - `@Deprecated` reaches Swift as `__attribute__((deprecated("…")))` holding its message alone, so a

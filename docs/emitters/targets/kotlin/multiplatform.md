@@ -40,6 +40,7 @@ in their JVM callers' signatures, and publishes it as a new artifact.
 | a duration setting, an event's times | `java.time.Duration` | the runtime's `Duration` ([below](#durations)) | a type `Platform` holds, and what it refuses |
 | what sends a request | `java.net.http` | Ktor ([below](#the-transport)) | a template |
 | `BinaryResponse.writeTo` | `OutputStream` | none, `java.io` reaching no other platform; a caller reads with `read()` | a template |
+| `BodySource.of` | a `ByteArray` or an `InputStream` | a `ByteArray` alone, for the same reason; a caller implements `BodySource` for the rest | a template |
 | an operation's exceptions | none declared | `@Throws` ([Swift](swift.md)) | an annotation |
 | `InboundRequest.peerCertificates` | `List<X509Certificate>` | `List<ByteArray>`, each its DER bytes, since a JVM type reaches no other platform | a template |
 | a value nested past a stack | the overflow is caught | the runtime measures the stack first ([nesting](#nesting)) | a template, and a cost for each type |

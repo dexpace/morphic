@@ -505,8 +505,9 @@ the wait before another attempt, `redirect` precedes a redirect's following and 
 leads, and `end` reports what the call returned. A page of a pager, a poll of a poller and the
 opening of a stream are each a call; a stream's elements draw no event. An `end` names the class of
 its cause and never its text: `Cause` is `*net.OpError` or `java.net.ConnectException` under a
-`transport` failure and the decoder's error type under a `decode`, so a metric tells a refused
-connection from a reset one, and a type's name is the program's text, never the request's.
+`transport` failure and the decoder's error type under a `decode`, so a metric tells a transport's
+failure from a decoder's, and on the JVM a refused connection from a reset one, and a type's name is
+the program's text, never the request's.
 
 **An event holds no value it would have to hide.** It has no member for a header, a body, a request,
 a response or an error value, so nothing printing, encoding or copying one can show a credential:

@@ -30,7 +30,8 @@ fun <H : Any> ApiException.headers(type: KClass<H>): H? = type.safeCast(failure.
 
 Every exception the runtime throws at a caller is an `SdkException`: the tree of failures,
 `OtherResponseException` ([return shapes](returns.md#otherresponse)), `TransportException` and
-`DecodeException` ([below](#a-transports-failure)), a timeout's `TimeoutException`, a receiver's
+`DecodeException` ([below](#a-transports-failure)), a bound of the runtime's own passed, a
+`TimeoutException` holding the `method`, the `url` as shown and the `bound`, a receiver's
 `InboundException` ([operations](operations.md#operations-the-api-sends)), and `RefusedException`
 for what the runtime refuses unsent, a client when it is built among it, which names the setting,
 the member or the input refused and never a value. So one `catch` holds them, and one the runtime
@@ -99,13 +100,13 @@ class LibraryCause internal constructor(className: String,     // the message: t
 A `LibraryCause`'s message is the qualified name of its exception's class, and it carries that
 exception's stack frames. A name and a frame are the program's text, so a stack trace still leads
 into the library, while a message, built from what the library was handed, stays out. The JDK's
-client writes such messages: building a request with a header value it refuses raised
-`invalid header value: "s3cr3t"`, and a URL it cannot parse is quoted whole, its query among it
-(Java 21). A refused connection reached the slice's caller as `GET http://127.0.0.1:1/accounts/x`,
-caused by `java.net.ConnectException` and then `java.nio.channels.ClosedChannelException`. Measured
-with Kotlin 2.4.0 and kotlinx.serialization 1.8.1, a decoder's chain kept 9 frames of
-`kotlinx.serialization`, and none of the 28 renderings of the failure, Java serialization, Gson and
-Jackson among them, held the body.
+client writes such messages: building a request with a header value it refuses raised `invalid
+header value: "s3cr3t"`, and a URL it cannot parse is quoted whole, its query among it (Java 21). A
+refused connection reached the slice's caller as `GET http://127.0.0.1:1/accounts/x`, caused by
+`java.net.ConnectException` and then `java.nio.channels.ClosedChannelException`, and one the server
+reset by `java.io.IOException` first. Measured with Kotlin 2.4.0 and kotlinx.serialization 1.8.1, a
+decoder's chain kept 9 frames of `kotlinx.serialization`, and none of the 28 renderings of the
+failure, Java serialization, Gson and Jackson among them, held the body.
 
 Two others were weighed. Keeping a cause whose class is the platform's and dropping a library's
 fails where a library throws the platform's class with a message of its own. A `causes` list of

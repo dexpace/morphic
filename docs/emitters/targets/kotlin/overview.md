@@ -228,7 +228,7 @@ A function's body is a record. The kinds, and what each decides:
 | `PrintMembers` | `toString` | the members, and which print as the marker |
 | `ReadEnum`, `WriteEnum` | an enum's codec | the wire kind, and each constant's wire form |
 | `ReadObject`, `WriteObject` | a model's codec, where the plugin has none for it | each member's wire name and codec, and the catch-all |
-| `SendRequest` | an operation's method | the method, the URL template, each binding, the body's codec, the return's and each error entry's |
+| `SendRequest` | an operation's method | the method, the URL template, each binding, the credential options in their order, the body's codec, the return's and each error entry's |
 | `WalkPages` | a pager's method | the strategy, the first page, and the paths of the items, the total and the continuation |
 | `BuildSubClient` | a client's group property, and the marked function it calls | the sub-client |
 | `ApplyBuilder` | a companion's `invoke` | the members the builder's constructor takes |
