@@ -94,10 +94,13 @@ each spelled as the target spells it ([Go](../targets/go/returns.md),
 - **A status the document does not list, and a body that does not decode** (`GET /zone` → `201`, or
   a `200` holding a proxy's HTML). **plan.** No field: [the
   plan](../plan/responses.md#which-entry-answers) says which entry answers. **refine.** The response
-  decoder reads a 2xx no entry answers as `Return`, so `GetZone` returns the `Zone` a `201`
-  carries. A body that then does not decode, an empty one under a `value` among them, is the
-  `OtherResponse` above with `BodyErr` set, never an `APIError`: the server answered and may have
-  acted, so nothing retries it, and the caller still has the status and the bytes read.
+  decoder reads a 2xx no entry answers as `Return`, so `GetZone` returns the `Zone` a `201` carries.
+  A body that then does not decode, an empty one under a `value` among them, is the `OtherResponse`
+  above with `BodyErr` set, never an `APIError`: the server answered and may have acted, so nothing
+  retries it, and the caller still has the status and the bytes read. A body cut short, its
+  connection closed or a bound of the runtime's passed within it, is no such body: the call is a
+  request that got no response, a transport's failure or a timeout, and is sent again where one is.
+  Cut short under a failure's status it is that failure, its `BodyErr` set.
 - **No success response** (`POST /purge` declaring only `4XX`). **plan.** `Shape` `void`: the method
   returns only an error, a 2xx returning none since it reads as `Return` does, and any other status
   no declared response or error case matches is the error taxonomy's to classify

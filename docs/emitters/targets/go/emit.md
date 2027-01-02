@@ -22,7 +22,7 @@ type Field struct {
     Optionality Optionality
 }
 type InterfaceType struct { Common; Methods []MethodSig; Marker string } // union base / abstract model
-type Method struct { Common; Name Ident; Receiver Ident; Params []*Param; Returns Expr; Body Body }
+type Method struct { Common; Name Ident; Receiver Ident; Params []*Param; Returns []Expr; Body Body }
 
 type Common struct {
     origin     emitters.EntityID // ← the IR ID this node came from (manifest / surface / prune; INV3)

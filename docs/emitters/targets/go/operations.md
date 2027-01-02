@@ -7,23 +7,24 @@ input no style arranges ([values as text](../../refine/text.md#a-value-no-style-
 `string` field, or a `[][2]string` of names and values where its position carries pairs, a pair
 whose name the input does not own being the call's `error` return, naming the input, nothing sent. A
 form or multipart body gives the struct a field for each of its members in place of one holding the
-body, a caller writing `UploadParams{File: f, Title: &t}` ([the
-body](../../refine/requests.md#the-body)). Any other body is the field `Body`, held by value where
-the body is required and by its [optional form](models.md#optionality) where it is not, and a
-parameter of that name yields to it.
+body, a caller writing `UploadParams{File: runtime.File{Name: "a.js", Body: f}, Title: &t}` ([the
+body](../../refine/requests.md#the-body)). `runtime.File` holds a `Name`, a `ContentType` and a
+`Body`, an `io.Reader`. Any other body is the field `Body`, held by value where the body is required
+and by its [optional form](models.md#optionality) where it is not, and a parameter of that name
+yields to it.
 
 A choice among parameters adds no field and no type, and is checked as a constraint is ([request
 shaping](../../refine/requests.md)).
 
 **Four headers are `net/http`'s own.** It writes no `Host`, `Content-Length`, `Transfer-Encoding` or
 `Trailer` from a request's header map, and says nothing. So a `Host` parameter is the request's
-`Host`, and a `Content-Length` one its `ContentLength`, a body of another length failing the call
-and a length of 0 sent as no body, since `net/http` reads 0 beside a body as unstated. The golden
-spec declares one, on the upload of an object (spec @490dda2e). An operation declaring either of the
-others is reported as `emitters/go/unsupported-header`, and its method takes no such input. So is
-one declaring `Connection`, `Keep-Alive`, `Proxy-Connection` or `Upgrade`, which HTTP/2 has no place
-for (RFC 9113 §8.2.2): over it `net/http` dropped the second and the third and refused the others
-(Go 1.27.5).
+`Host`, and a `Content-Length` one its `ContentLength`, [held to the body's
+length](../../refine/requests.md#the-body), and for 0, which `net/http` reads beside a body as
+unstated, the body `http.NoBody`. The golden spec declares one, on the upload of an object (spec
+@490dda2e). An operation declaring either of the others is reported as
+`emitters/go/unsupported-header`, and its method takes no such input. So is one declaring
+`Connection`, `Keep-Alive`, `Proxy-Connection` or `Upgrade`, which HTTP/2 has no place for (RFC 9113
+§8.2.2): over it `net/http` dropped the second and the third and refused the others (Go 1.27.5).
 
 ## Pagination
 
@@ -79,11 +80,14 @@ at 300ms, and without the bound had not after 1.5s. What `T` is follows from `Re
   variant whose `Variant.Event.Terminal` is true, so an event union needs nothing of its own beyond
   that.
 - no `Element` is `Stream[string, H]`, each frame's text, unread.
-- a `bytes` side has no frames and no `Stream`: `Recv` lowers as a file does, to `*BinaryResponse` ([return
-  shapes](returns.md)), and `Send` to an `io.Reader` field of the request type.
+- a `bytes` side has no frames and no `Stream`: `Recv` lowers as a file does, to `*BinaryResponse`
+  ([return shapes](returns.md)), and `Send` to an `io.Reader` field of the request type, a whole
+  body that is a file among them.
 
-A client stream gives `Send(T)` and a `CloseAndRecv` that returns what `Return` reads. T-24 holds
-this section.
+A client stream is a `ClientStream[S, R]`, with `Send(S) error` and `CloseAndRecv() (R, error)`,
+which returns what `Return` reads, and one both sides write a `BidiStream[S, T, H]`, with `Send(S)`
+beside what a `Stream[T, H]` has. `Send` fails once the response has arrived, which `CloseAndRecv`
+or `Recv` then gives. T-24 holds this section.
 
 Printer emits the methods and the element's declarations. The stream *runtime* is `stream.go.tmpl`,
 and one template per framing the document uses.
@@ -186,12 +190,13 @@ unconfigured one draws nothing until an operation needs it.
 The client's settings ([the client](../../operations/client.md)) are functional options —
 `NewClient(WithRegion(RegionEU))`, `WithServer(…)`, `WithBaseURL(u)`, `WithHook(h)` for the hook its
 events go to ([what an event holds](../../contract/runtime-policy.md#what-an-event-holds)), and
-`WithApplication(name, version)` for the caller's product in the `User-Agent`. A [client
-setting](../../operations/client.md#client-settings) is one more, `WithAccountID("…")`, and the
-request type's field for it a pointer, `AccountID *string`, nil taking the client's.
-`WithTransport(t http.RoundTripper)` replaces what sends a request, `net/http`'s by default, so a
-wrapper is a `RoundTripper` over the one it replaces, and a scheme's option that takes the caller's
-code takes an `Authenticator`, `interface{ Authenticate(req *http.Request) error }`
+`WithApplication(name, version)` for the caller's product in the `User-Agent`. Under an empty
+`UserAgent.Template` the runtime sets the header to `""`, which `net/http` sends as none, where
+unset it sends its own. A [client setting](../../operations/client.md#client-settings) is one more,
+`WithAccountID("…")`, and the request type's field for it a pointer, `AccountID *string`, nil taking
+the client's. `WithTransport(t http.RoundTripper)` replaces what sends a request, `net/http`'s by
+default, so a wrapper is a `RoundTripper` over the one it replaces, and a scheme's option that takes
+the caller's code takes an `Authenticator`, `interface{ Authenticate(req *http.Request) error }`
 ([auth](../../operations/auth.md#where-a-credential-can-be-read)). The policy's members a caller
 sets ([runtime policy](../../contract/runtime-policy.md#what-a-layer-writes)) are options as well,
 `WithMaxAttempts`, `WithBackoff`, `WithThrottledBackoff`, `WithMaxRedirects`, `WithRequestTimeout`,
@@ -205,12 +210,33 @@ several; its name is reserved among the client's members ([naming](naming.md#res
 
 **`net/http` sends a request again by itself** where a connection an earlier call left open closes
 with no byte of a response: a `GET`, a `HEAD`, an `OPTIONS` and a `TRACE`, and a request of any
-method whose header map holds `Idempotency-Key` or `X-Idempotency-Key`. No setting turns it off, so
-`MaxAttempts` and an `attempt` event count what the runtime asked for, which the package's
-documentation says. A key does not make a `POST` safe to send again where the document declares none
-([runtime policy](../../contract/runtime-policy.md#the-canonical-vocabulary)), and a server that had
-acted on one would be asked twice. `net/http` looks for the two names as `http.Header` spells them,
-so the runtime writes such a header under its name in lower case, `req.Header["idempotency-key"]`,
-which every server reads as the same field: a `POST` so written arrived once, and under `Header.Set`
-twice (Go 1.27.5). One that closed before anything was written is still sent again, as it should be.
-T-37 holds this.
+method whose header map holds `Idempotency-Key` or `X-Idempotency-Key`. Only `http.Transport`'s
+`DisableKeepAlives` turns it off, at the cost of a connection for each request, so `MaxAttempts` and
+an `attempt` event count what the runtime asked for, which the package's documentation says. A key
+does not make a `POST` safe to send again where the document declares none ([runtime
+policy](../../contract/runtime-policy.md#the-canonical-vocabulary)), and a server that had acted on
+one would be asked twice. `net/http` looks for the two names as `http.Header` spells them, so the
+runtime moves such a header to its name in lower case, `req.Header["idempotency-key"]`, as the last
+thing before the transport, which every server reads as the same field, and after the auth step,
+whose `Authenticator` may sign it or write it and finds it by `Get`. The package's documentation
+tells a `Transport` wrapper of it: a `POST` so written arrived once, and under `Header.Set` twice
+(Go 1.27.5). One that closed before anything was written is still sent again, as it should be. T-37
+holds this.
+
+**The runtime reads a streamed body's source on a goroutine of its own.** Over HTTP/1.1 `net/http`
+returns from a call only once the body's `Read` has, so a caller's cancel, its deadline, a bound of
+the runtime's and a server's close each waited on a source that gave nothing, such as a pipe: a call
+under a deadline of 200 ms had not returned after 3 s. So `net/http` is handed a reader of the
+runtime's, which passes on what the goroutine read and returns as soon as the call's context ends,
+and the call returned at 200 ms (Go 1.27.5). The goroutine ends with the source's own `Read`, which
+nothing else can end, and reads no more once the call has.
+
+**The runtime asks for `gzip` itself**, where the operation declares no `Accept-Encoding`, for a
+response it decodes, and decodes one so encoded. Left to ask, `net/http` decodes it and takes
+`Content-Encoding` and `Content-Length` out of the response, so a header the document declares read
+as absent. A file's or a byte stream's request asks for `identity`, and its bytes are handed on as
+they arrive.
+
+**The default transport is a clone of `http.DefaultTransport` with its own bounds off**, the 10 s of
+its TLS handshake and the 30 s of its dial, each of which would end a call before `Timeout.Request`
+as a transport's failure.

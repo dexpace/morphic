@@ -354,25 +354,28 @@ them.
     not change, and adding a first header or a further one is additive in the surface differ
     ([surface verification](../surface-verification.md)). A field is found whatever the case its
     name arrives in; a header that is absent, or whose value does not parse, leaves its field unset
-    and the body returned, with `RawHeader` holding what arrived; and a paginated operation's
-    own method has one, as its pager has not ([headers](../plan/responses.md#headers), [return
-    shapes](../operations/returns.md)).
+    and the body returned, with `RawHeader` holding what arrived, the `Content-Encoding` and
+    `Content-Length` of a response sent gzipped among them, whose body decodes all the same; and a
+    paginated operation's own method has one, as its pager has not
+    ([headers](../plan/responses.md#headers), [return shapes](../operations/returns.md)).
 27. **T-27 · Other responses** — on every target, an operation declaring a second response of the
     primary's type returns it as the primary, in the nullable form where only that response's type
     is nullable; one with no body, and a `304`, give the nullable return and no error, with
-    `WithResponse` stating the status, and a pager and a stream end at one
-    with no error; a header only such a response declares is a field of `WithResponse`'s `Headers`;
-    one of another type, and a body beside a `void` primary, reach the caller as `OtherResponse`
-    with its typed `Body`, `Headers` and raw bytes, a body that does not decode as `BodyErr` and one
-    past the bound stopped there, and neither fault, error class nor retry answers it. An exact `200` is
-    primary over a `2XX` written first; an exact `202` takes precedence over a `default` catch-all;
-    a `4XX` beside a primary `Default` is a failure; a `201` the document does not list reads as
-    `Return`, beside a `default` catch-all too; a `200` whose body does not decode, an unlisted
-    `204` under a `value` and a frame that does not decode reach the caller as `OtherResponse` with
-    `BodyErr`, and nothing retries them; a `HEAD` reads no body; a poller's start reads each
-    response by its `LongRunningPlan`; an RPC operation's one response is its primary, leaving `OtherResponses`
-    empty; and no golden operation's declared status is left to no entry ([which entry
-    answers](../plan/responses.md#which-entry-answers), [return shapes](../operations/returns.md)).
+    `WithResponse` stating the status, and a pager and a stream end at one with no error; a header
+    only such a response declares is a field of `WithResponse`'s `Headers`; one of another type, and
+    a body beside a `void` primary, reach the caller as `OtherResponse` with its typed `Body`,
+    `Headers` and raw bytes, a body that does not decode as `BodyErr` and one past the bound stopped
+    there, and neither fault, error class nor retry answers it. An exact `200` is primary over a
+    `2XX` written first; an exact `202` takes precedence over a `default` catch-all; a `4XX` beside
+    a primary `Default` is a failure; a `201` the document does not list reads as `Return`, beside a
+    `default` catch-all too; a `200` whose body does not decode, an unlisted `204` under a `value`
+    and a frame that does not decode reach the caller as `OtherResponse` with `BodyErr`, and nothing
+    retries them, while a `200` cut short within its body is a transport's failure, sent again where
+    the operation is idempotent, and a `500` so cut is its failure; a `HEAD` reads no body; a
+    poller's start reads each response by its `LongRunningPlan`; an RPC operation's one response is
+    its primary, leaving `OtherResponses` empty; and no golden operation's declared status is left
+    to no entry ([which entry answers](../plan/responses.md#which-entry-answers), [return
+    shapes](../operations/returns.md)).
 28. **T-28 · Unresolved schemes** — on every target, an operation whose only option names a scheme of
     kind `unresolved` sends what the caller's `Authenticator` writes, and with none configured is
     refused unsent, the error naming the scheme, from a call, a pager's first page and a stream's
@@ -574,30 +577,32 @@ them.
     server over TLS, each answered after 150 ms, each return their response, a `POST`'s among them,
     on a server that allows 100 streams on a connection; a call its caller cancels, in Go through
     its context, in TypeScript through its signal and in Kotlin through its job, before the head,
-    within the body, while a body is being written and in a wait between attempts, and one a
-    deadline of the caller's own ends, each ends at once as the language has it, `context.Canceled`
-    or `context.DeadlineExceeded` under `errors.Is`, the signal's `reason`, and a
-    `CancellationException`, or null from the caller's `withTimeoutOrNull`, and as no timeout of the
-    runtime's, is sent again by nothing, reads no more of the source of a body it was writing, and,
-    where a request was open, closes its connection, but on Java 11 to a server that has sent no
-    byte of an answer; under `RetryOnUncertain` `always` a `POST`'s 500 is sent again and under
-    `never` a `PUT`'s is not; a `Retry-After` written as an HTTP date is waited for as the seconds
-    it names would be, and with `RetryAfter` false the backoff's wait alone is; a response whose
-    headers arrive past `Timeout.Request`, after a redirect or not, fails with a timeout at that
-    bound; a client whose `Timeout.RequestEnvVar` variable holds a duration in range gives it to
-    each operation whose own entry sets no `Request`, and one holding none is refused, naming the
-    variable and not its value; a pager waits `AutoPageDelay` before each page after the first, and
-    a poller each wait of `Polling.Backoff` before each poll, or a poll's `Retry-After` where it is
-    longer; a key the runtime generates goes on each attempt of one call and differs between calls,
-    a caller's own goes as given, under `unsafe` a `POST` declaring no token gets one in `Header`,
-    while one declaring a header parameter of that name sends what its caller gave it, once, and no
-    key where the caller gave none, and under `never` none goes; the `User-Agent` is the template's
-    expansion with the caller's application as one more product and then the product of each
-    `AgentEnvVars` variable set, in their names' byte order whichever the list names first, an
-    application name that is no token refusing the client, a client under `AppInfo` false having no
-    setting for an application and sending none, and `Telemetry.ClientHeader`, set, carries the
-    same; a hook is handed only the kinds `Logging.Events` lists, and an empty list leaves the
-    client no hook to take; an event carries the value of the `Telemetry.RequestIDHeader` header; a
+    within the body, while a body is being written, its source giving bytes and giving none, and in
+    a wait between attempts, and one a deadline of the caller's own ends, in Go under a context
+    cancelled with a cause that is another call's failure too, each ends at once as the language has
+    it, `context.Canceled` or `context.DeadlineExceeded` under `errors.Is`, the signal's `reason`,
+    and a `CancellationException`, or null from the caller's `withTimeoutOrNull`, and as no timeout
+    of the runtime's, is sent again by nothing, reads no more of the source of a body it was
+    writing, and, where a request was open, closes its connection, or over HTTP/2 its stream, but on
+    Java 11 to a server that has sent no byte of an answer; under `RetryOnUncertain` `always` a
+    `POST`'s 500 is sent again and under `never` a `PUT`'s is not; a `Retry-After` written as an
+    HTTP date is waited for as the seconds it names would be, and with `RetryAfter` false the
+    backoff's wait alone is; a response whose headers arrive past `Timeout.Request`, after a
+    redirect or not, fails with a timeout at that bound; a client whose `Timeout.RequestEnvVar`
+    variable holds a duration in range gives it to each operation whose own entry sets no `Request`,
+    and one holding none is refused, naming the variable and not its value; a pager waits
+    `AutoPageDelay` before each page after the first, and a poller each wait of `Polling.Backoff`
+    before each poll, or a poll's `Retry-After` where it is longer; a key the runtime generates goes
+    on each attempt of one call and differs between calls, a caller's own goes as given, under
+    `unsafe` a `POST` declaring no token gets one in `Header`, while one declaring a header
+    parameter of that name sends what its caller gave it, once, and no key where the caller gave
+    none, and under `never` none goes; the `User-Agent` is the template's expansion with the
+    caller's application as one more product and then the product of each `AgentEnvVars` variable
+    set, in their names' byte order whichever the list names first, an application name that is no
+    token refusing the client, a client under `AppInfo` false having no setting for an application
+    and sending none, and `Telemetry.ClientHeader`, set, carries the same; a hook is handed only the
+    kinds `Logging.Events` lists, and an empty list leaves the client no hook to take; an event
+    carries the value of the `Telemetry.RequestIDHeader` header; a
     `RequestGuard.ForbiddenOptionKeys` naming a key is reported on each first target as a setting it
     cannot apply; and each member a caller sets when it runs ([runtime
     policy](../contract/runtime-policy.md#what-a-layer-writes)), set on a client, changes what every
@@ -1088,10 +1093,13 @@ them.
     never its `toString()`. A header parameter named `Host`, `Content-Length`, `Transfer-Encoding`,
     `Trailer`, `Expect`, `Upgrade`, `Keep-Alive` or `Connection` arrives as its caller gave it, or
     its operation draws `emitters/<target>/unsupported-header` and its method takes none, and none
-    is dropped with nothing said; an upload stating its length arrives with that `Content-Length`.
-    An optional query input holding null or an empty list is sent as an absent one, a null member of
-    a list is left out, and a path parameter or a `host` label holding null or an empty string, a
-    path parameter holding `..`, or `/` alone under `AllowReserved`, an `event_t` of `1.5` in
+    is dropped with nothing said; an upload stating its length arrives with that `Content-Length`,
+    and one whose source holds more, pausing at that length or not, or fewer, or any where 0 is
+    stated, fails. A file part arrives with the file name and the media type its caller gave it, and
+    with the member's name and the type its encoding lists where it gave none. An optional query
+    input holding null or an empty list is sent as an absent one, a null member of a list is left
+    out, and a path parameter or a `host` label holding null or an empty string, a path parameter
+    holding `..`, or `/` alone under `AllowReserved`, an `event_t` of `1.5` in
     `{event_t}.{event_n}`, a required query list holding no member, a header holding a CR LF, a
     `\u0001`, an `é` or a trailing space, a header list holding an empty string, a header `Prefix`
     map holding keys `A` and `a`, a header parameter named `X Foo`, a cookie parameter named `a[b]`,
@@ -1598,15 +1606,15 @@ them.
     leaves the call in the context it was handed, and the events of two overlapping calls are told
     apart by `Call`, one made through a sub-client and one through a client `WithOptions` derives
     among them, which a count each derived client keeps fails; an `Authenticator` is handed the
-    method, the query, the headers the builder wrote and the body's bytes, and signs them; a
-    `UserAgent.AgentEnvVars` variable holding the value adds `agent/<name>` and sends the value in
-    no request; a `RequestID` longer than 128 bytes or holding a line break is empty; a parameter in
-    the slot of a scheme its operation's options name is no input of the request type, and the slot
-    goes out once; one in the slot of a scheme they do not name, and a header parameter named
-    `Authorization` under no scheme, print as `[REDACTED]` in their request type; a value of a type
-    a scheme names as its `Credentials` prints as the marker; and the test fails when the event is
-    built after the auth step, which it is run once to show
-    ([auth](../operations/auth.md#where-a-credential-can-be-read), [what an event
+    method, the query, the headers the builder wrote, an idempotency key found by its own name among
+    them, and the body's bytes, and signs them; a `UserAgent.AgentEnvVars` variable holding the
+    value adds `agent/<name>` and sends the value in no request; a `RequestID` longer than 128 bytes
+    or holding a line break is empty; a parameter in the slot of a scheme its operation's options
+    name is no input of the request type, and the slot goes out once; one in the slot of a scheme
+    they do not name, and a header parameter named `Authorization` under no scheme, print as
+    `[REDACTED]` in their request type; a value of a type a scheme names as its `Credentials` prints
+    as the marker; and the test fails when the event is built after the auth step, which it is run
+    once to show ([auth](../operations/auth.md#where-a-credential-can-be-read), [what an event
     holds](../contract/runtime-policy.md#what-an-event-holds),
     [redaction](../refine/redaction.md#a-redacted-value),
     [libraries](../refine/redaction.md#nothing-a-library-wrote-is-shown)).

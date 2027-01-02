@@ -23,8 +23,8 @@ What each [scope](../../refine/reserved-names.md) reserves in Kotlin.
   `SdkException`, `RefusedException`, `ApiException` and the exceptions under it
   ([failures](errors.md)), `Fault`, `ErrorClass`, `FailureClass`, `Headers`, `Event`,
   `OtherResponse`, `OtherResponseException`, `Response`, `EnvelopedResponse`, `BinaryResponse`,
-  `BodySource`, `Pager`, `Optional`, `Bytes`, `Duration`, `Backoff`, `Authenticator`, `Transport`,
-  `TransportRequest`, `TransportResponse`, `TransportException`, `TimeoutException`,
+  `BodySource`, `FilePart`, `Pager`, `Optional`, `Bytes`, `Duration`, `Backoff`, `Authenticator`,
+  `Transport`, `TransportRequest`, `TransportResponse`, `TransportException`, `TimeoutException`,
   `DecodeException`, `InboundException`, `LibraryCause`, `ValidationFailure`, `InboundRequest`,
   `InboundCheck`, `OutboundResponse`, and the opt-in annotations `AlphaApi`, `BetaApi` and
   `InternalSdkApi` among them. No generated file needs these reserved, since one naming both imports

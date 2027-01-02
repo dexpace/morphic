@@ -63,10 +63,11 @@ input no style arranges ([values as text](../../refine/text.md#a-value-no-style-
 `String` property, or a `List<Pair<String, String>>` of names and values where its position carries
 pairs. A pair whose name the input does not own throws a `RefusedException` naming the input,
 nothing sent. A form or multipart body gives the class a property for each of its members in place
-of one holding the body ([the body](../../refine/requests.md#the-body)). A file is a `BodySource`,
-which the runtime builds from a `ByteArray` or an `InputStream`, `BodySource.of(bytes)`, and a
-caller may implement. A choice among parameters adds no property and no type, and `validate()`
-checks it.
+of one holding the body ([the body](../../refine/requests.md#the-body)). A body that is a file is a
+`BodySource`, which the runtime builds from a `ByteArray` or an `InputStream`,
+`BodySource.of(bytes)`, and a caller may implement, and a file part the runtime's `FilePart(source,
+name, contentType)`, the last two nullable. A choice among parameters adds no property and no type,
+and `validate()` checks it.
 
 ## Pagination
 
@@ -155,13 +156,14 @@ than the shared rules ask, each seen on Java 21 and, where it names them, 11 and
   (`onError`): on Java 11 the client otherwise read a cancelled upload's source to its end.
 - **Five headers are the client's own**, `Connection`, `Content-Length`, `Expect`, `Host` and
   `Upgrade` ("restricted header name"). A `Content-Length` parameter is the length the body's
-  publisher states, so one that disagrees with a body the runtime holds is refused unsent, and a
-  stream stating 0 is sent as no body, since a publisher takes no length of 0. The golden spec
-  declares one, on the upload of an object (spec @490dda2e). An operation declaring another of the
-  five is reported as `emitters/kotlin-jvm/unsupported-header`, and its method takes no such input.
-  So is one declaring `Transfer-Encoding`, which the client sends beside a `Content-Length` of its
-  own and servers refuse, or a name beginning `Proxy-`, which it drops without a word where no
-  plain-HTTP proxy is in use (Java 11, 17 and 21).
+  publisher states, so one that disagrees with a body the runtime holds is refused unsent, a stream
+  is [held to it as it is read](../../refine/requests.md#the-body), and one stating 0 that holds
+  nothing is sent as no body, since a publisher takes no length of 0. The golden spec declares one,
+  on the upload of an object (spec @490dda2e). An operation declaring another of the five is
+  reported as `emitters/kotlin-jvm/unsupported-header`, and its method takes no such input. So is
+  one declaring `Transfer-Encoding`, which the client sends beside a `Content-Length` of its own and
+  servers refuse, or a name beginning `Proxy-`, which it drops without a word where no plain-HTTP
+  proxy is in use (Java 11, 17 and 21).
 - **A base URL's user and password are sent by the runtime.** The client drops them (Java 11 and
   21), so the runtime takes both out of the URL and writes `Authorization: Basic`, unless the auth
   step writes that header.

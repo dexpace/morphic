@@ -52,8 +52,9 @@ accountsUpdateAccount(
   `transport` are handed. It is there on every method from the first generation, so a member added
   to it breaks no caller.
 - A form or multipart body gives its fields to `params` in `body`'s place, a file being a
-  `runtime.File`, the web's `Blob`. A body that is bytes whole, a file or a stream the caller
-  writes, is a `runtime.File` or a `runtime.Source<Uint8Array>`, whichever the caller has.
+  `runtime.File`, the web's `Blob`, whose `type` is its media type, or a `File`, which holds a
+  `name` too. A body that is bytes whole, a file or a stream the caller writes, is a `runtime.File`
+  or a `runtime.Source<Uint8Array>`, whichever the caller has.
 
 A method's body is one call. It hands the runtime the operation's record, data that says how the
 request is built:
@@ -116,8 +117,8 @@ which headers go to the next origin, and a key in a header of the API's own coul
   `Transfer-Encoding`, `Upgrade`, `Keep-Alive` and a `Connection` of any value but `close` and
   `keep-alive`, and sends its own `Host` with nothing said, so an operation declaring one is
   reported as `emitters/typescript/unsupported-header`, and its method takes no such input. A
-  `Content-Length` is held to the length of the body, a stream's too, one that disagrees failing the
-  call. A browser refuses more, `Content-Length` among them, and says nothing.
+  `Content-Length` is [held to the length of the body](../../refine/requests.md#the-body), a
+  stream's too. A browser refuses more, `Content-Length` among them, and says nothing.
 - **An empty `User-Agent`.** Node.js sends `node` where no such header is set, so
   `UserAgent.Template` set to `""` is [a setting that cannot
   apply](../../contract/runtime-policy.md#a-setting-that-cannot-apply).
