@@ -31,13 +31,13 @@ drew it (`references/lossless-and-diagnostics.md`).
 ## Before calling a change done
 
 - Compile the input and read the IR and every diagnostic with
-  `go run ./cmd/morphic compile --verify --diagnostics-per-code-limit 0 <spec> 2>"$file"`
+  `go run ./cmd/morphic compile --verify --diagnostics-limit 0 <spec> 2>"$file"`
   (`references/lossless-and-diagnostics.md#compile-and-read-every-finding`).
 - A new conformance case follows step 4 of `CONTRIBUTING.md`'s lowering-rule recipe and
   `references/openapi-lessons.md#conformance-case`, and passes
   `go test ./internal/harness ./compilers/openapi/...`.
 - Run `go test ./...` once: tests in other packages read the corpus too.
-- Run `make cases` at the final head: CI runs the core schema cases alone
+- Run `make test-openapi-cases` at the final head: CI runs the core schema cases alone
   (`.claude/skills/morphic-verifying-changes/references/toolchain.md#cases-before-done`).
 
 ## Traps that recur
@@ -60,9 +60,9 @@ drew it (`references/lossless-and-diagnostics.md`).
 - A refusal made after a `$ref` has read a document keeps each finding in its source table
   (`references/openapi-lessons.md#refusal-findings-in-its-table`).
 - A new entry in `ids.Namespaces` rewrites every golden document
-  (`.claude/skills/morphic-changing-the-ir/references/ir-lessons.md#new-id-namespace`).
+  (`.claude/skills/morphic-evolving-ir/references/ir-lessons.md#new-id-namespace`).
 - A value an IR field never held goes false in documents no test reads
-  (`.claude/skills/morphic-changing-the-ir/references/ir-lessons.md#widened-field-values`).
+  (`.claude/skills/morphic-evolving-ir/references/ir-lessons.md#widened-field-values`).
 
 ## References
 

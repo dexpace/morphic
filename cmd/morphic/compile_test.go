@@ -35,7 +35,7 @@ func writeFile(t *testing.T, name, contents string) string {
 
 func TestRun_ParseWritesIRToFile(t *testing.T) {
 	t.Parallel()
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	out := filepath.Join(t.TempDir(), "ir.json")
 	var stdout, stderr bytes.Buffer
 
@@ -64,7 +64,7 @@ func TestRun_SpecProblemsExitOne(t *testing.T) {
 	}{
 		{"unrecognized format", "hello: world\n", "engine/unrecognized-format"},
 		{"swagger 2.0", "swagger: \"2.0\"\n", "engine/no-compiler-for-format"},
-		{"undecodable source", "openapi: 3.1.0\ninfo: [unterminated\n", "openapi/undecodable-source"},
+		{"undecodable source", "openapi: 3.1.0\ninfo: [unterminated\n", "openapi/parse-error"},
 		{"no compiler for version", "openapi: 4.0.0\ninfo: {title: T, version: \"1\"}\npaths: {}\n",
 			"engine/no-compiler-for-format"},
 	}
@@ -104,7 +104,7 @@ func TestRun_DiagnosticsGateExitCode(t *testing.T) {
 func TestRun_UsageErrors(t *testing.T) {
 	t.Parallel()
 
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	tests := []struct {
 		name   string
 		args   []string
@@ -154,7 +154,7 @@ func TestRun_UsageErrors(t *testing.T) {
 func TestRun_ExplainWithOutputWritesNothing(t *testing.T) {
 	t.Parallel()
 
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	out := filepath.Join(t.TempDir(), "ir.json")
 	var stdout, stderr bytes.Buffer
 
@@ -219,7 +219,7 @@ func TestRun_OverlayOptionReachesTheCompiler(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	spec := filepath.Join(dir, "spec.yaml")
-	require.NoError(t, os.WriteFile(spec, []byte(testspec.Tiny), 0o644))
+	require.NoError(t, os.WriteFile(spec, []byte(testspec.OpenAPI31Ping), 0o644))
 	overlay := filepath.Join(dir, "patch.yaml")
 	require.NoError(t, os.WriteFile(overlay, []byte(`overlay: 1.0.0
 info: {title: Patch, version: "1"}
@@ -243,7 +243,7 @@ actions:
 // and a negative one compiles it as no budget at all does.
 func TestRun_BudgetOptionReachesTheCompiler(t *testing.T) {
 	t.Parallel()
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 
 	var stdout, stderr bytes.Buffer
 	code := run(t.Context(), []string{"validate", spec, "--compiler-option", "max-source-bytes=8"}, &stdout, &stderr)
@@ -259,11 +259,11 @@ func TestRun_BudgetOptionReachesTheCompiler(t *testing.T) {
 
 func TestRun_BadCompilerOptionIsRefused(t *testing.T) {
 	t.Parallel()
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	tests := []struct {
 		name, arg, wantErr string
 	}{
-		{"malformed pair", "grouping", "want key=value"},
+		{"malformed pair", "grouping", "expected key=value"},
 		{"unknown name", "gruoping=tags", `unknown option "gruoping"`},
 		{"unusable value", "grouping=alphabetical", `want "tags", "path-prefix" or "extension"`},
 		// A fourth class: the pair is well-formed and the name is known, and
@@ -323,7 +323,7 @@ func compileToFile(t *testing.T, spec string, flags ...string) []byte {
 // inside a JSON string.
 func TestRun_FileOutputIsCompact(t *testing.T) {
 	t.Parallel()
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 
 	raw := compileToFile(t, spec)
 
@@ -340,7 +340,7 @@ func TestRun_FileOutputIsCompact(t *testing.T) {
 // used to write.
 func TestRun_PrettyRestoresIndentedFile(t *testing.T) {
 	t.Parallel()
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 
 	raw := compileToFile(t, spec, "--pretty")
 
@@ -350,7 +350,7 @@ func TestRun_PrettyRestoresIndentedFile(t *testing.T) {
 		"--pretty must write the bytes stdout gets")
 }
 
-// TestRun_StdoutIsTheGoldenEncoding pins output.Indented's claim against an
+// TestRun_StdoutIsTheGoldenEncoding pins irwrite.Indented's claim against an
 // encoder it does not share: what compile prints is byte for byte what
 // irtest.WriteGolden writes for the same document, indentation and trailing
 // newline included, once the irVersion line a golden leaves out is taken from
@@ -404,31 +404,6 @@ func TestRun_CompactOutputKeepsDocumentOrder(t *testing.T) {
 	// a reordering, so confirm the emitted key order is not the declared one.
 	assert.Less(t, bytes.Index(compact, []byte("Alpha")), bytes.Index(compact, []byte("Zeta")),
 		"schemas must be emitted in sorted-key order, not declaration order")
-}
-
-// TestSpecOptions_DisabledPasses pins that --skip-validate adds validate to
-// whatever --disable-pass named, and that names reach the engine as typed.
-func TestSpecOptions_DisabledPasses(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name string
-		opts specOptions
-		want []string
-	}{
-		{"neither flag", specOptions{}, nil},
-		{"--skip-validate", specOptions{skipValidate: true}, []string{"validate"}},
-		{"--disable-pass validate", specOptions{disable: passFlag{"validate"}}, []string{"validate"}},
-		{"both", specOptions{skipValidate: true, disable: passFlag{"validate"}},
-			[]string{"validate", "validate"}},
-		{"another name with --skip-validate", specOptions{skipValidate: true, disable: passFlag{"Nope"}},
-			[]string{"Nope", "validate"}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			assert.Empty(t, cmp.Diff(tt.want, tt.opts.disabledPasses()))
-		})
-	}
 }
 
 // findingCompiler lowers every spec to a bare document with a finding.
@@ -489,7 +464,7 @@ func (c cancellingCompile) Compile(ctx context.Context, sources []compilers.Sour
 func TestRunPipeline_ARunCancelledInItsLastStageWritesNothing(t *testing.T) {
 	orig := newEngine
 	t.Cleanup(func() { newEngine = orig })
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	stages := []struct {
 		name    string
 		options func(cancel func()) []engine.Option

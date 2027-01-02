@@ -133,7 +133,7 @@ true})` does, and `false` asks for none. Nil states nothing, so the body require
 schema requires, as any other body does: an OpenAPI document states which members a `PATCH` body
 requires as it does for any body, and has no construct that sets the field. A consumer relaxing a
 body the field leaves nil does so by a policy of its own, as an emitter reads a merge patch
-([TypePlan](../emitters/plan/types.md#what-a-patch-relaxes)); the IR asks it to relax nothing.
+([plan.Type](../emitters/plan/types.md#what-a-patch-relaxes)); the IR asks it to relax nothing.
 
 ## Inbound operations
 

@@ -84,7 +84,7 @@ func (panickingPass) Run(context.Context, *ir.Document) (*ir.Document, []ir.Diag
 // stage broke its contract and where, with neither a stack trace nor the hint a
 // misuse of the command gets.
 func TestRun_AStagePanicIsAFailureNotACrash(t *testing.T) {
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	tests := []struct {
 		name string
 		opts []engine.Option
@@ -133,7 +133,7 @@ func TestRun_CompileEngineConstructFails(t *testing.T) {
 	t.Cleanup(func() { newEngine = orig })
 	newEngine = func(...engine.Option) (*engine.Engine, error) { return nil, errors.New("boom") }
 
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	var stdout, stderr bytes.Buffer
 
 	code := run(t.Context(), []string{"compile", spec}, &stdout, &stderr)
@@ -149,7 +149,7 @@ func TestRun_CompileNilDocumentReturnsOne(t *testing.T) {
 		return engine.New(engine.WithCompilers(nilDocCompiler{}))
 	}
 
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	var stdout, stderr bytes.Buffer
 
 	code := run(t.Context(), []string{"compile", spec}, &stdout, &stderr)
@@ -160,12 +160,12 @@ func TestRun_CompileNilDocumentReturnsOne(t *testing.T) {
 		"nilDocCompiler's SourceTable names the spec even without a Document")
 }
 
-func TestRun_CompileSkipValidateToStdout(t *testing.T) {
+func TestRun_CompileWithValidateDisabledToStdout(t *testing.T) {
 	t.Parallel()
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	var stdout, stderr bytes.Buffer
 
-	code := run(t.Context(), []string{"compile", spec, "--skip-validate"}, &stdout, &stderr)
+	code := run(t.Context(), []string{"compile", spec, "--disable-pass", "validate"}, &stdout, &stderr)
 
 	require.Equal(t, 0, code, "stderr: %s", stderr.String())
 	var doc ir.Document
@@ -185,7 +185,7 @@ func TestRun_CompileMissingSpecFile(t *testing.T) {
 
 func TestRun_CompileOutputCreateError(t *testing.T) {
 	t.Parallel()
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	// A path whose parent directory does not exist makes os.Create fail.
 	badOut := filepath.Join(t.TempDir(), "missing-dir", "ir.json")
 	var stdout, stderr bytes.Buffer
@@ -219,11 +219,11 @@ func TestRun_CompileOutputThatIsNoFile(t *testing.T) {
 		code   int
 		stderr string
 	}{
-		{"a character device", testspec.Tiny, devNull, 0, ""},
-		{"a FIFO no process reads", testspec.Tiny, fifo, 2, "no process has the FIFO open for reading"},
+		{"a character device", testspec.OpenAPI31Ping, devNull, 0, ""},
+		{"a FIFO no process reads", testspec.OpenAPI31Ping, fifo, 2, "no process has the FIFO open for reading"},
 		{"a FIFO no process reads, threshold reached", unresolvedRefSpec, fifo, 1,
 			"no process has the FIFO open for reading"},
-		{"a directory", testspec.Tiny, dir, 2, "is a directory, which holds no document"},
+		{"a directory", testspec.OpenAPI31Ping, dir, 2, "is a directory, which holds no document"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -289,7 +289,7 @@ func readOnlyDirDest(t *testing.T) string {
 // refuses the write does not decide the exit code. A spec that reached the
 // --fail-on threshold exits 1 wherever -o pointed; only a run with nothing to
 // report at the threshold exits 2 for the write. Both destinations here are
-// refused for the same reason: output.ReplaceDocument publishes a file by
+// refused for the same reason: irwrite.WriteDocumentFile publishes a file by
 // rename, and their directories will not take a temp file.
 func TestRun_CompileWriteFailureDoesNotMaskDiagnostics(t *testing.T) {
 	t.Parallel()
@@ -304,8 +304,8 @@ func TestRun_CompileWriteFailureDoesNotMaskDiagnostics(t *testing.T) {
 	}{
 		{"threshold reached, missing parent dir", unresolvedRefSpec, missingParentDest, 1, "openapi/unresolved-ref"},
 		{"threshold reached, read-only dir", unresolvedRefSpec, readOnlyDirDest, 1, "openapi/unresolved-ref"},
-		{"nothing reported, missing parent dir", testspec.Tiny, missingParentDest, 2, ""},
-		{"nothing reported, read-only dir", testspec.Tiny, readOnlyDirDest, 2, ""},
+		{"nothing reported, missing parent dir", testspec.OpenAPI31Ping, missingParentDest, 2, ""},
+		{"nothing reported, read-only dir", testspec.OpenAPI31Ping, readOnlyDirDest, 2, ""},
 	}
 
 	for _, tt := range tests {
@@ -357,17 +357,16 @@ func (danglingDocCompiler) Compile(_ context.Context, sources []compilers.Source
 	}, nil, nil
 }
 
-// TestRun_PassFlagsSilenceTheValidatePass pins that --skip-validate and
-// --disable-pass validate each turn the pass off end to end, on both commands:
-// the document's dangling ref fails the run by default and goes unreported
-// under either flag.
-func TestRun_PassFlagsSilenceTheValidatePass(t *testing.T) {
+// TestRun_DisablePassSilencesTheValidatePass pins that --disable-pass validate
+// turns the pass off end to end, on both commands: the document's dangling ref
+// fails the run by default and goes unreported under the flag.
+func TestRun_DisablePassSilencesTheValidatePass(t *testing.T) {
 	orig := newEngine
 	t.Cleanup(func() { newEngine = orig })
 	newEngine = func(...engine.Option) (*engine.Engine, error) {
 		return engine.New(engine.WithCompilers(danglingDocCompiler{}))
 	}
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 
 	commands := [][]string{
 		{"compile", spec, "-o", filepath.Join(t.TempDir(), "ir.json")},
@@ -378,7 +377,6 @@ func TestRun_PassFlagsSilenceTheValidatePass(t *testing.T) {
 		want  int
 	}{
 		{nil, exitFindings},
-		{[]string{"--skip-validate"}, 0},
 		{[]string{"--disable-pass", "validate"}, 0},
 	}
 	for _, command := range commands {
@@ -425,7 +423,7 @@ func TestRun_DiagnosticsWriteFailureEndsTheRun(t *testing.T) {
 	}{
 		{"a finding below the threshold", warnSpec, exitFailure},
 		{"a finding at the threshold", errSpec, exitFindings},
-		{"no findings", testspec.Tiny, 0},
+		{"no findings", testspec.OpenAPI31Ping, 0},
 	}
 	for _, command := range []string{"compile", "validate"} {
 		for _, tt := range tests {

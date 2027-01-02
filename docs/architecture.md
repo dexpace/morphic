@@ -67,12 +67,12 @@ budgets: decoding options reads nothing. The compiler says how far a read may go
 must stay inside, and the reader enforces it, symbolic links included: the OpenAPI compiler keeps
 every read inside the spec's directory, following relative references alone, unless
 `allow-external-refs` lifts that. A read over http(s) also names the most private address it may
-dial (`compilers.DocumentRequest.Reach`), and the reader states two things: where the address that
-answered lies, where it dialled it itself (`compilers.DocumentRead.Space`), which bounds what the
+dial (`compilers.DocumentRequest.MaxAddressSpace`), and the reader states two things: where the address that
+answered lies, where it dialled it itself (`compilers.DocumentRead.AddressSpace`), which bounds what the
 document's own references may dial, and the most private address the read can have dialled
-(`compilers.DocumentRead.Bound`), by which a bounded reference to the document read before is
-judged. It refuses a dial past the reach with `compilers.ErrAddressSpace`, and a bounded read it
-cannot judge with `compilers.ErrUnboundedRead`, so a document read from the network makes the
+(`compilers.DocumentRead.MaxDialedSpace`), by which a bounded reference to the document read before is
+judged. It refuses a dial to a more private address with `compilers.ErrDisallowedAddressSpace`, and a bounded read it
+cannot judge with `compilers.ErrUnverifiableAddressSpace`, so a document read from the network makes the
 compile dial no address more private than its own. A read keeps the route its
 transport chose; through a proxy a bounded read is judged by the host the URL writes and every
 address the reader's own resolver gives a name, and the proxy resolves the name again and may get
@@ -129,14 +129,14 @@ Internal phases every compiler follows (each format implements them its own way)
    detection, envelope unwrapping) run only if the corresponding policy is enabled and mark
    their output as inferred.
 
-What a compiler does *not* own is in `compilers/compile`: the state and the grammars every compiler
+What a compiler does *not* own is in `compilers/compilerkit`: the state and the grammars every compiler
 must agree on. That is the type registry with the source-coordinate map behind stable IDs (and the
 rule that a minted node takes a namespace no source coordinate addresses), diagnostic accumulation,
 the canonical naming grammar, and the identifier grammar — the kind prefix and the namespace after
 it, with the declaration of the namespaces a compiler mints in. The registry also holds the
-decisions that read nodes other lowerings intern (`compile.Settlement`), deferred until the walk
+decisions that read nodes other lowerings intern (`compilerkit.Fixup`), deferred until the walk
 ends, and the nodes a reference names, promised to the lowering that owns them
-(`compile.Types.ReserveNodeAtCoordinate`): a walk lowers one declaration at a time, so a decision
+(`compilerkit.TypeInterner.ReserveNodeAtCoordinate`): a walk lowers one declaration at a time, so a decision
 taken mid-walk, or a node a reference built, would follow declaration order (micro-compiler-design
 §6.2). They live on the registry, though only OpenAPI uses them yet, because the registry is the one
 handle a lowering holds (micro-compiler-design §4). What stays with the compiler is what only it can
@@ -171,7 +171,7 @@ overlay is read the same way. Time is bounded by the caller instead of by a cons
 compile does in proportion to the document honours the `context.Context` it is given, so a deadline
 or a cancellation stops it between items and the error reaches the caller unwrapped. In the load
 that is the parse of the source's bytes and every walk of its YAML tree and of the model built from
-it, and in the lowering the walks over what it lowers and the settling after them. The lowering's
+it, and in the lowering the walks over what it lowers and the fixups after them. The lowering's
 index of `$dynamicAnchor` declarations is the exception: built when a `$dynamicRef` is first
 lowered, it walks the tree reading no context. The load also asks before and after each phase, so no
 phase starts once the context is done and none cut short is built on. Within a phase it asks again
@@ -210,9 +210,9 @@ nothing tells a whole answer from a cut one. `Registry.Detect` treats a `Detect`
 the engine a pass (§2.2).
 
 What a document holds whatever produced it, the namespaces, a service and a well-formed source table
-among them, is `irverify`'s. `compile.Types.Finish` hands a compiler its registry with the
-diagnostics it reports, among them a `compile/alias-base-rewritten` error for each alias a
-settlement changed, itself or the node its `Base` names, in what a reader of the alias chain takes
+among them, is `irverify`'s. `compilerkit.TypeInterner.Finish` hands a compiler its registry with
+the diagnostics it reports, among them a `compile/alias-base-rewritten` error for each alias a
+fixup changed, itself or the node its `Base` names, in what a reader of the alias chain takes
 from it, and a `compile/registry-refused` error for each entry the registry refused. The engine
 does not run `irverify` by default: it slows a run, and the harness runs every compile of the whole
 corpus verified. `RunOptions.Verify` (`--verify`) runs it for a compiler under
@@ -223,9 +223,9 @@ document, the SHA-256 of its canonical JSON, so a pass that changes the document
 caught: the one duty no walk of a single document can check.
 
 **What stays in the OpenAPI compiler.** Some of its pieces read as if any format could use them: the
-YAML view (`internal/nodeview`), the JSON reader (`internal/doctree`), version sniffing
-(`internal/detect`) and document identity (`componentlookup.Locate`, `componentlookup.Places`,
-`componentlookup.IsURL`). None moves into `compilers/compile`, because what each owes is agreement
+YAML view (`internal/yamltree`), the JSON/YAML reader (`internal/sourceparse`), version sniffing
+(`internal/detect`) and document identity (`docpath.Locate`, `docpath.FileResolver`,
+`docpath.IsURL`). None moves into `compilers/compilerkit`, because what each owes is agreement
 with the OpenAPI parser library, not with YAML, JSON or RFC 3986 alone. The view reads a mapping as
 the library's unmarshaller does, its `<<` merges and repeated keys included, which yaml.v3's own
 decoder reads differently. The reader reads a JSON text into the node tree that parser builds, which
@@ -269,7 +269,7 @@ a compile does (§2.1): a pass cut short may return what its contract forbids. V
 reads no context, and the engine asks after it too, so a run cancelled anywhere returns no document.
 
 A transform changes a document through an `ir.Editor` (`ir.NewEditor`), which is to a pass what
-`compile.Types` is to a compiler: its way into the document. It reaches every part: a type, service,
+`compilerkit.TypeInterner` is to a compiler: its way into the document. It reaches every part: a type, service,
 operation group, operation, server, channel, message and auth scheme is read, changed and removed by
 its ID, and the document's own fields, its tag definitions and versions among them, are changed
 through `UpdateDocument`. A part nested in one of those, a property, a parameter, an enum member, is
@@ -299,7 +299,7 @@ its own (invariant 3's corollary).
 
 Two rules in `internal/lintrules` hold the containers to the editor: `registrywrites` refuses
 building a registry, or writing one of its entries, anywhere but `ir` and the compilers (the type
-registry `compilers/compile` alone builds), and `servicetreewrites` refuses building or writing a
+registry `compilers/compilerkit` alone builds), and `servicetreewrites` refuses building or writing a
 slice of services, groups or operations anywhere but `ir` and the compilers. No rule sees a node
 changed in place through what it holds by reference, which the deep copy makes needless; a pass that
 writes its input that way, as a write into a part of `Finish`'s document the edit left shared does,
@@ -562,8 +562,8 @@ new one's key, where it would answer the new build. So on Linux the image is rea
 `/proc/self/exe`, which serves the file the process started from whatever has since replaced its
 path. Elsewhere, macOS among them, the executable's path is read, and a build installed as a run
 starts, before that read, is the one named (#1318). The threshold and the triage rules are not
-covered, as a hit rates its findings and judges the verdict afresh, and neither is the format, which
-follows from the bytes and which finding is what a hit skips.
+covered, as a hit triages its findings and evaluates the verdict afresh, and neither is the format,
+which follows from the bytes and which finding is what a hit skips.
 
 **What a key cannot cover.** Which other documents a compile reads is known only once it has run.
 So a compile reads through a recorder, the entry lists each request with the hash of what came
@@ -575,8 +575,8 @@ costs those reads, a remote document's fetch among them, and a key holds one ent
 that alternate between two states compile each time.
 
 **What does not take part.** A `Verify` run exists to run its stages, so it neither reads nor
-stores. A `FormatOptions` value is opaque to the engine, which cannot tell what it would have to
-key on, so such a run does the same; the textual channel is the one that caches. `RunDocument`
+stores. A `TypedCompilerOptions` value is opaque to the engine, which cannot tell what it would have
+to key on, so such a run does the same; the textual channel is the one that caches. `RunDocument`
 compiles nothing.
 
 **A cache never fails a run.** An entry that is damaged, a store that refuses or panics, or a build
@@ -609,7 +609,7 @@ morphic/
 │   ├── irtest/             #           Golden-snapshot and fixture helpers for IR documents.
 │   └── irverify/           #           Structural-invariant oracle (dangling refs, IDs, naming).
 ├── compilers/              # Layer 1 — compiler contract + registry.
-│   ├── compile/            #           What every compiler shares: type registry + coordinates,
+│   ├── compilerkit/        #           What every compiler shares: type registry + coordinates,
 │   │                       #           diagnostics, and the naming/identifier grammars.
 │   ├── openapi/            #           OpenAPI 3.x → IR (milestone 1). The public face: the
 │   │   │                   #           Compiler, its Options, and the run that calls the
@@ -619,18 +619,18 @@ morphic/
 │   │   └── internal/       #             Its own packages, each below that face and in one of
 │   │                       #             five layers (below): `git ls-files` lists them.
 │   ├── typespec/ smithy/ graphql/ asyncapi/ protobuf/ otp/   (future)
-├── passes/                 # Layer 1 — IR passes: validate, names, dedup, filter, slice, overlay.
-├── emitters/               # Layer 2 — contract and registry; emittertest/, manifest/, naming/,
+├── passes/                  # Layer 1 — IR passes: validate, names, dedup, filter, slice, overlay.
+├── emitters/               # Layer 2 — contract and registry; emittertest/, ident/, manifest/,
 │                           #           options/, plan/, typemap/.
 ├── engine/                 # Layer 3 — orchestration: detect format, run compiler, passes, emitters.
 │   ├── cache/              #           Keeps a run's entries on disk, and names the build.
-│   ├── reader/             #           Reads what a run's references name: disk, network or memory.
-│   ├── triage/             #           The rules a caller writes about a run's findings, and the findings as rated.
+│   ├── docloader/          #           Reads what a run's references name: disk, network or memory.
+│   ├── triage/             #           The rules a caller writes about a run's findings, and the findings once the rules are applied.
 │   ├── report/             #           Renders the findings, as text or a JSON report, and --explain.
-│   ├── output/             #           Writes the IR document to a stream, or to a file atomically.
+│   ├── irwrite/            #           Writes the IR document to a stream, or to a file atomically.
 │   ├── project/            #           The project a run generates from: each target's root and options.
-│   ├── emit/               #           The emit stage: each target configured, then run on one plan.
-│   └── artifacts/          #           A generation's writes and prunes, planned, then applied.
+│   ├── generation/         #           The emit stage: each target configured, then run on one plan.
+│   └── filesync/           #           A generation's writes and prunes, planned, then applied.
 ├── internal/archtest/      #           Layering, the recursion pin, reachability, call shape, caps (tooling).
 ├── internal/census/        #           Counts which IR facts a set of documents sets (tooling).
 ├── internal/conformance/   #           Holds each registered format to its matrix column (tooling, tests only).
@@ -638,9 +638,10 @@ morphic/
 ├── internal/exectest/      #           The one way a test builds a child command (tooling, tests only).
 ├── internal/harness/       #           Bug-catching oracle sweep over a spec corpus (tooling).
 ├── internal/jsonshape/     #           The IR's JSON shape: IRVersion's pin and the census read it (tooling).
-├── internal/keydoc/        #           Reader of the keyed documents and their citations (tooling).
 ├── internal/leakcheck/     #           Goroutine leak check for test binaries (tooling).
 ├── internal/lintrules/     #           The repository's go/analysis lint rules (tooling).
+├── internal/repodoc/       #           Repository document walker and citation reader (tooling).
+├── internal/specdoc/       #           Keyed Markdown document parser (tooling).
 ├── internal/testspec/      #           Spec fixtures shared by the tooling (tooling).
 ├── cmd/morphic/            # Layer 4 — CLI.
 ├── cmd/morphic-harness/    #           CLI over internal/harness (tooling, not the pipeline).
@@ -671,7 +672,7 @@ Dependency rules, enforced by an architecture test as in oagen:
   a graph or reads such a text shares one copy of each.
 - `panicguard` imports only the standard library, and sits below the packages that run code they do
   not own behind it or quote its errors on one bounded line: `compilers`, which runs a compiler,
-  `emitters`, which runs a target, `engine`, which runs a pass or a cache store, `engine/artifacts`,
+  `emitters`, which runs a target, `engine`, which runs a pass or a cache store, `engine/filesync`,
   which quotes a manifest decode error with `panicguard.FormatOneLine`, and the OpenAPI compiler's
   `diag`, behind which that compiler runs its parser, the JSONPath evaluator it applies an overlay
   with and its own alias scan. No other package recovers a panic outside its tests, as
@@ -681,21 +682,21 @@ Dependency rules, enforced by an architecture test as in oagen:
   `ir`.
 - `pathfold` imports `golang.org/x/text` alone: the fold a file system compares paths by and the
   rules of a portable segment, no morphic concept, so it sits beside `panicguard`, below the engine,
-  the contract (`emitters`), `emitters/naming` and `emitters/manifest`, which compare by it.
+  the contract (`emitters`), `emitters/ident` and `emitters/manifest`, which compare by it.
   `pathfmt` imports only the standard library: a path quoted for a message by its tail and stripped
   from system errors, which `emitters`, `emitters/manifest`, `emitters/options`,
-  `engine/internal/atomicfile`, `engine/project`, `engine/artifacts`, `jsonerror` and the CLI
+  `engine/internal/atomicfile`, `engine/project`, `engine/filesync`, `jsonerror` and the CLI
   import. `jsonerror` imports `pathfmt` alone: an error of the JSON library under a message naming
   the place and the kind of value wanted in JSON's words, for `emitters/options`,
   `emitters/manifest`, `engine/triage` and a compiler's options, whose text a user reads about JSON
   they wrote, and for what fails to encode or decode JSON of Morphic's own, `emitters/plan`, the
-  engine, `engine/output` and `engine/report`, so that one fault reads alike on every run (INV7).
+  engine, `engine/irwrite` and `engine/report`, so that one fault reads alike on every run (INV7).
   The library's own message names the Go type decoded into, quotes a member's name however long and
   words one fault in two ways, one picked as a process starts.
-- `compilers/compile` imports only `ir`: it is below every compiler, not beside them.
+- `compilers/compilerkit` imports only `ir`: it is below every compiler, not beside them.
 - `compilers/*` and `passes` import `ir` (and their own format libraries), and `passes` also
   `ir/irfacts` and `scratchmap` — never each other, never `emitters` or `engine`. A compiler also
-  names the contract package, `compilers/compile` and `jsonerror`; each is allowed in its own right,
+  names the contract package, `compilers/compilerkit` and `jsonerror`; each is allowed in its own right,
   so no sibling compiler rides in beside them.
 - A compiler's own `internal/` packages each carry their own allowlist rather than inheriting the
   compiler's. That is what keeps the ordering among them real: `diag` reaches only `ir` and
@@ -709,9 +710,9 @@ Dependency rules, enforced by an architecture test as in oagen:
 - `engine` imports everything below it; `cmd` imports `engine`.
 
 The import rules bound what a package names, not where control goes: a package can still call into
-one it does not import, through a function, an interface or a type argument handed to it.
+one it does not import, through a function, an interface or a type argument passed to it.
 `internal/archtest` counts those calls for each pair of packages and holds them to
-`callShapeBaseline`, where each pair says what its calls are: a designed seam such as the registry
+`unimportedCallBaseline`, where each pair says what its calls are: a designed seam such as the registry
 calling a compiler, a traversal or immediate callback, or a function #1488 keeps, such as I/O, a
 policy or a lazily built index. A new such call is a change to that table, made on purpose, rather
 than one no check sees.
@@ -719,26 +720,26 @@ than one no check sees.
 The engine owns every read, every write and every rendering for a person, so a second driver — an
 editor integration, an emitter driver, a test harness — reads, writes and reports exactly as the CLI
 does without importing it. It takes a spec file (`Run`), a spec held in memory beside documents on
-disk (`RunSpec`, for an edited buffer or a harness), sources already in memory (`RunSources`, which
-reads nothing else), or a document already compiled (`RunDocument`, which runs the passes over it
-and then judges and generates targets as `Run` does). `engine/reader` reads what a source's
-references name, `engine/output` writes the document to a stream or replaces a file atomically,
-`engine/report` renders the findings and `--explain`, `engine/triage` rates the findings by a
-caller's rules (§4), `engine/cache` keeps what a run compiled (§2.6), `engine/project` decodes and
-validates the project configuration, `engine/emit` configures and runs targets over the compiled
-document and shared plan, and `engine/artifacts` plans and applies each target's writes and prunes
-under its output root. The CLI parses flags, picks the streams, cancels the run on SIGINT, SIGTERM
-or SIGHUP, and turns the run into an exit code.
+disk (`RunMemorySpec`, for an edited buffer or a harness), sources already in memory
+(`RunMemorySources`, which reads nothing else), or a document already compiled (`RunDocument`, which
+runs the passes over it and then evaluates and generates targets as `Run` does). `engine/docloader`
+reads what a source's references name, `engine/irwrite` writes the document to a stream or replaces
+a file atomically, `engine/report` renders the findings and `--explain`, `engine/triage` applies
+a caller's rules to the findings (§4), `engine/cache` keeps what a run compiled (§2.6),
+`engine/project` decodes and validates the project configuration, `engine/generation` configures and
+runs targets over the compiled document and shared plan, and `engine/filesync` plans and applies
+each target's writes and prunes under its output root. The CLI parses flags, picks the streams,
+cancels the run on SIGINT, SIGTERM or SIGHUP, and turns the run into an exit code.
 
 The OpenAPI compiler's `internal/` packages sit in five layers, ordered by what a package knows of
-the source, least first, and a package may import its own layer and those below it. **Inference**
+the source, least first, and a package may import its own layer and those below it. **IR**
 reads the built document and no tree: its finding codes, its IDs, and what is read off it under a
-policy. **Document** reads bytes, trees, pointers, budgets and overlays, and reaches the YAML
+policy. **Source** reads bytes, trees, pointers, budgets and overlays, and reaches the YAML
 library alone. **Grammar** holds a format's objects as data, where references sit and which rows
 read a position, and reaches the YAML library and the parser library's reference grammar. **Schema**
 reads JSON Schema, and may use the parser library whole. **Service** reads OpenAPI's own objects and
 the load that models them, and reaches any library. Only the service layer is OpenAPI's own, so the
-others are what a second format's compiler would reuse, and a layer moves to `compilers/compile`
+others are what a second format's compiler would reuse, and a layer moves to `compilers/compilerkit`
 when one compiles against it, not before (`micro-compiler-design.md` §3). The order is by knowledge
 of the source, not by when a package runs: `diag` and `ids` are in the lowest layer because they are
 what the built document is written in. A package's allowlist says what it imports; `layers` in
@@ -747,11 +748,11 @@ what the built document is written in. A package's allowlist says what it import
 no row, or a row naming no package, fails `TestLayers_EveryCompilerPackageHasOne`.
 
 In `internal/schema` a position is lowered from run-wide memoized readings — among them what its
-schema writes (`statement.MemoizingSchemaReader`), whether it admits null (`nullAnswerReadingsOf`),
+schema writes (`schemaast.SchemaCache`), whether it admits null (`nullAnswerReadingsOf`),
 what that admits (`admissionOf`), which union its conjunction lowers (`readConjunction`), and which
 conjunct of its `allOf` decides it (`decisionOf`). The build of its node then says which keywords it
-read, of those whose home the node's kind decides (`keySet`), and the node keeps the rest verbatim
-under `Unmodeled` (`keepUnread`).
+read, of those whose typed field the node's kind decides (`keySet`), and the node keeps the rest
+verbatim under `Unmodeled` (`keepUnread`).
 
 Two caps guard the shape rather than the graph, both in `internal/archtest` and `.golangci.yml`:
 no type under `compilers/` may carry more than 20 methods, and no function may exceed 70 lines or
@@ -782,21 +783,21 @@ caller can name them. Nothing in the pipeline writes to stderr. The engine rende
 
 **Triage.** A caller rules on the findings of a run with `RunOptions.Triage`, rules of
 `engine/triage` the CLI reads from a `--triage` file. A rule names one code, matched exactly, and a
-reason, and either rates the code's findings at another severity, everywhere or at one place, or
-accepts the findings at one place, which then fail the run at no threshold. A place is the
+reason, and either overrides the code's severity, everywhere or at one place, or suppresses the
+findings at one place, which then fail the run at no threshold. A place is the
 finding's pointer in the spec or its IR node, the two locators that stay put while a spec is
 edited, as a line does not. The decisions it rests on:
 
 - *No pattern.* A `*` in a code is refused, and a rule names one place or none, so a rule written
   for the findings someone has seen applies to none elsewhere: a new finding a pattern happened to
-  match would be accepted unread. Rating a whole code is the one breadth admitted, as a rated
-  finding is still counted and shown at its rating. A place still holds every finding of a code
-  there, one reported later included, and it can hold a whole scope: a pass places a collision
-  between two of the document's types at the document's node, so a rule accepting one accepts the
-  next (#1825).
-- *An acceptance names a place.* Accepting a code everywhere would be a blanket suppression, so an
-  acceptance is keyed by code and place, the code-by-entity key the [prior art](./prior-art.md)
-  takes for an approval.
+  match would be suppressed unread. Overriding a whole code's severity is the one breadth admitted,
+  as such a finding is still counted and shown at its effective severity. A place still holds every
+  finding of a code there, one reported later included, and it can hold a whole scope: a pass places
+  a collision between two of the document's types at the document's node, so a rule suppressing one
+  suppresses the next (#1825).
+- *A suppression names a place.* Suppressing a code everywhere would hide findings nobody has seen,
+  so a suppression is keyed by code and place, the code-by-entity key the [prior
+  art](./prior-art.md) takes for an approval.
 - *A rule that matches nothing is reported.* `Result.UnusedRules` lists it on a run that ran all
   that reports its code, so never one of a code only generating reports on a run that generated
   nothing, nor one of a target's that did not run, or that an error stopped
@@ -806,45 +807,46 @@ edited, as a line does not. The decisions it rests on:
   expiry by date would make one run's verdict depend on the day it ran, and morphic has no release a
   rule could name.
 - *Rules are applied after the run, never stored.* `Result.Diagnostics` and the document keep the
-  findings as their stages reported them, `Result.Findings` holds them as rated, and the cache keys
-  no rule, so a cached run is rated by the rules of the run it answers. The document keeps only the
-  findings its own stages reported, the compiler's and the passes', which lead `Result.Diagnostics`.
-  A run that generates adds what it reports after them there alone: the project's upgrade report,
-  each target's lifecycle warning and upgrade report, the plan's findings, each generation's and
-  each write plan's ([library](library.md#generating)). A document saved and run again through
-  `RunDocument` would otherwise carry one run's target and write findings into the next as its own.
+  diagnostics as their stages reported them, `Result.Findings` holds them once the rules are
+  applied, and the cache keys no rule, so a cached run is evaluated by the rules of the run it
+  answers. The document keeps only the diagnostics its own stages reported, the compiler's and the
+  passes', which lead `Result.Diagnostics`. A run that generates adds what it reports after them
+  there alone: the project's upgrade report, each target's lifecycle warning and upgrade report, the
+  plan's diagnostics, each generation's and each changeset's ([library](library.md#generating)). A
+  document saved and run again through `RunDocument` would otherwise carry one run's target and
+  write diagnostics into the next as its own.
 - *A rule cannot hide a broken stage.* A finding reported at a severity the IR does not declare
   fails the run with a Go error whatever a rule makes of it.
 - *No profile ships.* A profile of the codes whose findings change no lowering cannot be written
   while one `openapi/validation` code spans rules that do and rules that do not, as
-  `validation-allowed-values` does for a path parameter's `required: false`, lowered as required
+  `allowed-values` does for a path parameter's `required: false`, lowered as required
   anyway, and an unknown `style`, which reaches the IR (#1802).
 
-A finding in a document a `$ref` reads has no place a rule names yet, so a rule rates it by its
-code alone and none accepts it (#1804).
+A finding in a document a `$ref` reads has no place a rule names yet, so a rule overrides its
+severity by its code alone and none suppresses it (#1804).
 
-The CLI's text writes each finding at its rating, but only the first few of each code and
-severity, and counts the rest, as a run of the golden spec draws about two thousand findings;
+The CLI's text writes each finding at its effective severity, but only the first few of each code
+and severity, and counts the rest, as a run of the golden spec draws about two thousand findings;
 its JSON report writes every finding with the rule it met, under a schema version a test holds to
 the encoded shape.
 
 **What fails a run.** A stage reports severities; whether the run fails is the engine's verdict,
-taken once every stage that runs before a write has reported and the triage has rated the findings,
+taken once every stage that runs before a write has reported and triage has been applied,
 and recorded as `Result.Failed`, so the CLI's exit status (`--fail-on`) and any other driver read
 one rule rather than each reading the diagnostics its own way. `RunOptions.FailOn` sets the
-threshold. At `error`, the default, a finding rated an error fails the run; `warning` and `info` are
-stricter gates, each failing it on a finding rated at or above that severity, and no threshold fails
-it on a finding a rule accepted; `none` fails only a run that produced no document, which fails at
+threshold. At `error`, the default, an error finding fails the run; `warning` and `info` are
+stricter gates, each failing it on a finding at or above that severity, and no threshold fails
+it on a finding a rule suppressed; `none` fails only a run that produced no document, which fails at
 every threshold. A diagnostic of a severity the IR does not declare is a stage breaking its contract
 and fails the run with a Go error: no threshold can rank it, and ranking it below them all would let
 a misspelt error through every gate. Failing withholds nothing: a failed run still returns its
 document and every diagnostic, to inspect or persist. What it stops is the emitters, which the
 engine starts only where the findings the passes leave have not failed the run. A run that generates
-is then judged over the whole list, what its targets report and what planning their writes finds
-rated with the rest: one verdict for every target, which `Result.Failed` records and which is taken
+is then evaluated over the whole list, what its targets report and what planning their writes finds
+among the rest: one verdict for every target, which `Result.Failed` records and which is taken
 before anything is written, so a run it fails writes nothing ([write /
 integrate](./emitters/write-integrate.md#every-write-is-planned-before-the-verdict)). A build check
-the run asks for comes after it, on the written tree: what it reports is rated as any finding is,
+the run asks for comes after it, on the written tree: what it reports is triaged as any finding is,
 and a run it fails keeps the files as written
 ([verification](./emitters/verification.md#the-output-builds)); where a driver reads that failure is
 the check's to state when it is built (#2260). The passes are not gated, since they run on every
@@ -877,12 +879,12 @@ SDK built on it is something a caller asks for with `none`, never a default.
   two-order check, and it is what catches an interning collision: two declarations minting one node
   at a single pointer produce the same document read either way only if neither is the one that got
   there first. Both pointer collisions the compiler has had were invisible to a single-order suite.
-  An error diagnostic stops none of the oracles, and an oracle with nothing to compare declines,
-  saying why, so a sweep's summary counts what each asked and what it could not. The order oracle
+  An error diagnostic stops none of the oracles, and an oracle with nothing to compare is skipped
+  with a reason, so a sweep's summary counts what each evaluated and skipped. The order oracle
   leaves sequences as written. A second, **sequence-order independence**, reverses each `allOf`
   and `required` sequence, which JSON Schema defines without position, unless it or an ancestor
   is anchored, a reference points into it or the source writes its path twice, and leaves every
-  other sequence, whose order the IR keeps as fact or presentation. It declines a spec read from
+  other sequence, whose order the IR keeps as fact or presentation. It skips a spec read from
   more than one file, since another file can name a reversed sequence's element by its index, and
   one whose nodes beneath a reversed sequence name each other in a cycle, which no digest tells
   apart whatever order it meets them in. It forgives which element of a reversed sequence a pointer
@@ -894,7 +896,7 @@ SDK built on it is something a caller asks for with `none`, never a default.
   above, among them the five layers of the OpenAPI compiler's packages, plus the rules the graph
   cannot express — which lowerings are mutually recursive (so a set that grows is noticed rather
   than measured), the method-per-type cap, that no function is
-  reached by tests alone, bar the test-support packages and the API kept, by name, for a caller to
+  reached by tests alone, bar the test-helper packages and the API kept, by name, for a caller to
   come, and how many calls each package makes into one it does not import, through a function, an
   interface or a type argument handed to it, held to a baseline that rises only for a call of a kind
   it keeps, such as a traversal callback.

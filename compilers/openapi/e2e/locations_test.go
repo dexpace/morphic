@@ -40,10 +40,10 @@ func TestCompile_AMappedURLIsTheDocumentItsLocationHolds(t *testing.T) {
 			rec := &recordingReader{inner: loopbackDisk{}}
 
 			doc, diags := compileWithReader(t, filepath.Join(dir, "spec.yaml"), locationSpec(mapped+"b.yaml#/B"),
-				openapi.Options{Locations: []openapi.Location{{Prefix: prefix, Location: "."}}}, rec)
+				openapi.Options{URIMappings: []openapi.URIMapping{{Prefix: prefix, Location: "."}}}, rec)
 
 			assertNoErrorDiags(t, diags)
-			want := ids.In("b.yaml").ForPointer("/B")
+			want := ids.ForDocument("b.yaml").ForPointer("/B")
 			assert.Equal(t, want, useTarget(t, doc, "p"), "the type b.yaml declares at /B, labelled as the file is")
 			assert.Equal(t, want, useTarget(t, doc, "q"))
 			require.Len(t, doc.Sources, 2, "%v", sourcePaths(doc))
@@ -68,7 +68,7 @@ func TestCompile_AMappedURLThatNormalizesOutOfItsPrefixIsRefused(t *testing.T) {
 	rec := &recordingReader{inner: loopbackDisk{}}
 
 	_, diags := compileWithReader(t, filepath.Join(dir, "spec.yaml"), locationSpec(mapped+"%2e%2e/secret.yaml#/B"),
-		openapi.Options{Locations: []openapi.Location{{Prefix: mapped, Location: "."}}}, rec)
+		openapi.Options{URIMappings: []openapi.URIMapping{{Prefix: mapped, Location: "."}}}, rec)
 
 	bad := unresolvedRefs(diags)
 	require.Len(t, bad, 1, "%+v", diags)
@@ -102,7 +102,7 @@ func TestCompile_AMappedSegmentThatDecodesToASeparatorNamesNothing(t *testing.T)
 					rec := &recordingReader{inner: loopbackDisk{}}
 
 					_, diags := compileWithReader(t, filepath.Join(root, "x", "spec.yaml"), locationSpec(tc.ref),
-						openapi.Options{AllowExternalRefs: allow, Locations: []openapi.Location{{Prefix: mapped, Location: location}}}, rec)
+						openapi.Options{AllowExternalRefs: allow, URIMappings: []openapi.URIMapping{{Prefix: mapped, Location: location}}}, rec)
 
 					var mine []ir.Diagnostic
 					for _, diagnostic := range unresolvedRefs(diags) {
@@ -135,7 +135,7 @@ func TestCompile_ALocationWithNoFinalSeparatorIsTheDirectoryItNames(t *testing.T
 			rec := &recordingReader{inner: loopbackDisk{}}
 
 			doc, diags := compileWithReader(t, filepath.Join(root, "x", "spec.yaml"), locationSpec(mapped+"b.yaml#/B"),
-				openapi.Options{AllowExternalRefs: true, Locations: []openapi.Location{{Prefix: mapped, Location: location}}}, rec)
+				openapi.Options{AllowExternalRefs: true, URIMappings: []openapi.URIMapping{{Prefix: mapped, Location: location}}}, rec)
 
 			assertNoErrorDiags(t, diags)
 			for _, loc := range rec.locations() {
@@ -168,7 +168,7 @@ func TestCompile_AFetchedDocumentsReferenceToAMappedURLIsNotAFile(t *testing.T) 
 	src := head31 + "paths: {}\ncomponents:\n  schemas:\n    p: {$ref: '" + srv.URL + "/net.yaml#/X'}\n"
 
 	_, diags := compileWithReader(t, filepath.Join(dir, "spec.yaml"), src,
-		openapi.Options{AllowExternalRefs: true, Locations: []openapi.Location{{Prefix: mapped, Location: "."}}}, rec)
+		openapi.Options{AllowExternalRefs: true, URIMappings: []openapi.URIMapping{{Prefix: mapped, Location: "."}}}, rec)
 
 	bad := unresolvedRefs(diags)
 	require.Len(t, bad, 1, "%+v", diags)
@@ -191,10 +191,10 @@ func TestCompile_ALocateOptionMapsTheURLsASelfPutsReadsAt(t *testing.T) {
 	rec := &recordingReader{inner: loopbackDisk{}}
 
 	doc, diags := compileWithReader(t, filepath.Join(dir, "spec.yaml"), src,
-		openapi.Options{Locations: []openapi.Location{{Prefix: mapped, Location: "."}}}, rec)
+		openapi.Options{URIMappings: []openapi.URIMapping{{Prefix: mapped, Location: "."}}}, rec)
 
 	assertNoErrorDiags(t, diags)
-	assert.Equal(t, ids.In("b.yaml").ForPointer("/B"), useTarget(t, doc, "p"))
+	assert.Equal(t, ids.ForDocument("b.yaml").ForPointer("/B"), useTarget(t, doc, "p"))
 	assert.Equal(t, []string{filepath.Join(dir, "b.yaml")}, rec.locations())
 
 	_, diags = compileWithReader(t, filepath.Join(dir, "spec.yaml"), src, openapi.Options{}, &recordingReader{inner: loopbackDisk{}})
@@ -222,7 +222,7 @@ func TestCompile_AMappedIdentifiersRelativeReferenceReadsTheFileBesideTheSpec(t 
 			rec := &recordingReader{inner: loopbackDisk{}}
 
 			doc, diags := compileWithReader(t, filepath.Join(dir, "spec.yaml"), spec,
-				openapi.Options{AllowExternalRefs: allow, Locations: []openapi.Location{{Prefix: mapped, Location: "."}}}, rec)
+				openapi.Options{AllowExternalRefs: allow, URIMappings: []openapi.URIMapping{{Prefix: mapped, Location: "."}}}, rec)
 
 			require.NotNil(t, doc, "%+v", diags)
 			bad := unresolvedRefs(diags)

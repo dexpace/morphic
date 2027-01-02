@@ -33,7 +33,7 @@ const unwritten = "no default, or a false, zero or empty one,"
 // reported returns the info finding the upgrade report writes for one moved
 // default.
 func reported(message string) ir.Diagnostic {
-	return ir.NewDiagnostic(ir.SeverityInfo, behindCode, message, ir.Provenance{Source: ir.NoSource})
+	return ir.NewDiagnostic(ir.SeverityInfo, upgradeCode, message, ir.Provenance{Source: ir.NoSource})
 }
 
 // line is the finding reporting one default as before under version 1 and
@@ -54,7 +54,7 @@ func lineBetween(stated, last int, pointer, before, after string) ir.Diagnostic 
 func reportOf[T any](t *testing.T, first, second T) []ir.Diagnostic {
 	t.Helper()
 	schema := options.Schema[T]{Versions: []options.Version[T]{{Defaults: first}, {Defaults: second}}}
-	_, _, report, err := options.Decode(schema, []byte(`{"version":1}`), behindCode)
+	_, _, report, err := options.Decode(schema, []byte(`{"version":1}`), upgradeCode)
 	require.NoError(t, err)
 	return report
 }
@@ -65,7 +65,7 @@ func reportedPointers(t *testing.T, report []ir.Diagnostic) []string {
 	t.Helper()
 	pointers := make([]string, 0, len(report))
 	for _, finding := range report {
-		assert.Equal(t, behindCode, finding.Code)
+		assert.Equal(t, upgradeCode, finding.Code)
 		assert.Equal(t, ir.SeverityInfo, finding.Severity)
 		assert.Equal(t, ir.NoSource, finding.Provenance.Source)
 		quoted, err := strconv.QuotedPrefix(finding.Message)
@@ -79,7 +79,7 @@ func reportedPointers(t *testing.T, report []ir.Diagnostic) []string {
 
 func TestDecode_ReportsEachUnsetSettingWhoseDefaultMoved(t *testing.T) {
 	t.Parallel()
-	value, stated, report, err := options.Decode(twoVersions(), []byte(`{"version":1}`), behindCode)
+	value, stated, report, err := options.Decode(twoVersions(), []byte(`{"version":1}`), upgradeCode)
 	require.NoError(t, err)
 	assert.Equal(t, 1, stated)
 	assert.Empty(t, cmp.Diff(firstSettings(), value), "the report moves no default into the value (-want +got)")
@@ -111,7 +111,7 @@ func TestDecode_ReportsNoSettingTheConfigurationSets(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, _, report, err := options.Decode(twoVersions(), []byte(tc.raw), behindCode)
+			_, _, report, err := options.Decode(twoVersions(), []byte(tc.raw), upgradeCode)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, reportedPointers(t, report))
 		})
@@ -120,7 +120,7 @@ func TestDecode_ReportsNoSettingTheConfigurationSets(t *testing.T) {
 
 func TestDecode_ReportsNothingAtTheCurrentVersion(t *testing.T) {
 	t.Parallel()
-	_, stated, report, err := options.Decode(twoVersions(), []byte(`{"version":2}`), behindCode)
+	_, stated, report, err := options.Decode(twoVersions(), []byte(`{"version":2}`), upgradeCode)
 	require.NoError(t, err)
 	assert.Equal(t, 2, stated)
 	assert.Nil(t, report)
@@ -149,7 +149,7 @@ func TestDecode_ReportsWhatMovedByTheLastVersion(t *testing.T) {
 			for _, number := range tc.defaults {
 				schema.Versions = append(schema.Versions, options.Version[member[int]]{Defaults: member[int]{F: number}})
 			}
-			_, _, report, err := options.Decode(schema, fmt.Appendf(nil, `{"version":%d}`, tc.stated), behindCode)
+			_, _, report, err := options.Decode(schema, fmt.Appendf(nil, `{"version":%d}`, tc.stated), upgradeCode)
 			require.NoError(t, err)
 			assert.Empty(t, cmp.Diff(tc.want, report, cmpopts.EquateEmpty()), "(-want +got)")
 		})
@@ -159,12 +159,12 @@ func TestDecode_ReportsWhatMovedByTheLastVersion(t *testing.T) {
 func TestDecode_ReportsASettingAMigrationRenamedUnderItsCurrentName(t *testing.T) {
 	t.Parallel()
 	var ran []int
-	_, _, report, err := options.Decode(migrating(&ran), []byte(`{"version":1}`), behindCode)
+	_, _, report, err := options.Decode(migrating(&ran), []byte(`{"version":1}`), upgradeCode)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"/name", "/raw/b", "/rows/b"}, reportedPointers(t, report))
 
 	ran = nil
-	_, _, report, err = options.Decode(migrating(&ran), []byte(`{"version":1,"title":"old"}`), behindCode)
+	_, _, report, err = options.Decode(migrating(&ran), []byte(`{"version":1,"title":"old"}`), upgradeCode)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"/raw/b", "/rows/b"}, reportedPointers(t, report),
 		"a setting written under its old name is set under its new one")
@@ -192,7 +192,7 @@ func TestDecode_OrdersTheReportByUnescapedSegments(t *testing.T) {
 
 	var first []ir.Diagnostic
 	for range orderRepeats {
-		_, _, report, err := options.Decode(schema, []byte(`{"version":1}`), behindCode)
+		_, _, report, err := options.Decode(schema, []byte(`{"version":1}`), upgradeCode)
 		require.NoError(t, err)
 		assert.Equal(t, want, reportedPointers(t, report))
 		if first == nil {
@@ -215,7 +215,7 @@ func TestDecode_EscapesPointerTokens(t *testing.T) {
 			Raw:  jsontext.Value(`{"a/b":{"c~d":1}}`),
 		}},
 	}}
-	_, _, report, err := options.Decode(schema, []byte(`{"version":1}`), behindCode)
+	_, _, report, err := options.Decode(schema, []byte(`{"version":1}`), upgradeCode)
 	require.NoError(t, err)
 	want := []string{
 		"/raw/a~1b/c~0d",
@@ -235,7 +235,7 @@ func TestDecode_ReportsSiblingsAtEveryDepth(t *testing.T) {
 		{Defaults: ordered{Raw: jsontext.Value(`{"a":{"b":{"c":{"x":1},"d":2,"e":3}}}`)}},
 		{Defaults: ordered{Raw: jsontext.Value(`{"a":{"b":{"c":{"x":9},"d":4,"e":3,"f":5}}}`)}},
 	}}
-	_, _, report, err := options.Decode(schema, []byte(`{"version":1}`), behindCode)
+	_, _, report, err := options.Decode(schema, []byte(`{"version":1}`), upgradeCode)
 	require.NoError(t, err)
 	want := []ir.Diagnostic{
 		reported(`"/raw/a/b/c/x": the default "1" at options version 1, the one stated, ` +
@@ -286,7 +286,7 @@ func TestDecode_RefusesAReportEitherDecodeOfWhichDoesNotEncode(t *testing.T) {
 	t.Parallel()
 	set, unset := options.Version[apart]{Defaults: apart{First: true}}, options.Version[apart]{}
 	for name, versions := range map[string][]options.Version[apart]{"the stated": {set, unset}, "the current": {unset, set}} {
-		_, _, report, err := options.Decode(options.Schema[apart]{Versions: versions}, []byte(`{"version":1,"second":true}`), behindCode)
+		_, _, report, err := options.Decode(options.Schema[apart]{Versions: versions}, []byte(`{"version":1,"second":true}`), upgradeCode)
 		require.ErrorIs(t, err, errFragile, name)
 		assert.Empty(t, report, name)
 	}
@@ -298,7 +298,7 @@ func TestDecode_RefusesAReportItCannotEncode(t *testing.T) {
 		{Defaults: member[fragile]{F: "one"}},
 		{Defaults: member[fragile]{F: "two"}},
 	}}
-	got, stated, report, err := options.Decode(schema, []byte(`{"version":1,"f":"refused"}`), behindCode)
+	got, stated, report, err := options.Decode(schema, []byte(`{"version":1,"f":"refused"}`), upgradeCode)
 	require.ErrorIs(t, err, errFragile, "never a report with a hole")
 	assert.EqualError(t, err, `upgrade report from options version 1: "/f": fragile refuses to encode`,
 		"a value neither decode encodes is named once")
@@ -306,7 +306,7 @@ func TestDecode_RefusesAReportItCannotEncode(t *testing.T) {
 	assert.Empty(t, report)
 	assert.Empty(t, cmp.Diff(member[fragile]{}, got), "(-want +got)")
 
-	got, _, _, err = options.Decode(schema, []byte(`{"version":2,"f":"refused"}`), behindCode)
+	got, _, _, err = options.Decode(schema, []byte(`{"version":2,"f":"refused"}`), upgradeCode)
 	require.NoError(t, err, "at the last version no report is encoded")
 	assert.Equal(t, fragile("refused"), got.F)
 }
@@ -496,7 +496,7 @@ func TestDecode_ReportsNoSettingWrittenAtItsZero(t *testing.T) {
 			List: []string{"x"}}},
 	}}
 	_, _, report, err := options.Decode(schema,
-		[]byte(`{"version":1,"flag":false,"name":"","inner":{"on":false},"rows":{"a":""},"list":[]}`), behindCode)
+		[]byte(`{"version":1,"flag":false,"name":"","inner":{"on":false},"rows":{"a":""},"list":[]}`), upgradeCode)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"/inner/limit", "/rows/b"}, reportedPointers(t, report))
 }
@@ -523,7 +523,7 @@ func TestDecode_ReportsNoMemberAtItsZeroOfAStructLeftOut(t *testing.T) {
 		{}, {Defaults: holdsPlainMembers{Nested: plainMembers{A: 1}}},
 	}}
 	for _, raw := range []string{`{"version":1}`, `{"version":1,"nested":{"b":0}}`} {
-		_, _, report, err := options.Decode(schema, []byte(raw), behindCode)
+		_, _, report, err := options.Decode(schema, []byte(raw), upgradeCode)
 		require.NoError(t, err)
 		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/nested/a", unwritten, `the default "1"`)}, report), "%s (-want +got)", raw)
 	}
@@ -592,7 +592,7 @@ func TestDecode_ReportsATypeWithACodecOfItsOwnByWhatIsWritten(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, _, report, err := options.Decode(schema, []byte(tc.raw), behindCode)
+			_, _, report, err := options.Decode(schema, []byte(tc.raw), upgradeCode)
 			require.NoError(t, err)
 			assert.Empty(t, cmp.Diff(tc.want, report), "(-want +got)")
 		})
@@ -692,7 +692,7 @@ func TestReportBetween_RefusesATextThatIsNotJSON(t *testing.T) {
 	for _, name := range []string{"written", "before", "after"} {
 		texts := map[string]jsontext.Value{"written": []byte(`{}`), "before": []byte(`{"a":1}`), "after": []byte(`{"a":2}`)}
 		texts[name] = []byte(`{"a":`)
-		report, err := options.ReportBetween(texts["written"], texts["before"], texts["after"], 1, 2, behindCode)
+		report, err := options.ReportBetween(texts["written"], texts["before"], texts["after"], 1, 2, upgradeCode)
 		require.EqualError(t, err, `"/a": invalid JSON after byte 5: unexpected EOF`, name)
 		assert.Nil(t, report, name)
 	}

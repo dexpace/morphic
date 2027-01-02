@@ -1,0 +1,132 @@
+{
+  "operations": {
+    "operation/openapi/paths/~1feed/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1feed/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1ingest/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1ingest/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1metrics/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1metrics/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1mixed/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1mixed/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1negotiated/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1negotiated/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1sequence-suffix/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1sequence-suffix/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1sequence/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1sequence/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1upload/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1upload/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    }
+  },
+  "types": {
+    "type/anonymous/paths/~1feed/get/responses/200/content/application~1x-ndjson/schema": {},
+    "type/anonymous/paths/~1ingest/post/requestBody/content/application~1x-ndjson/schema": {
+      "flattenedProperties": [
+        "property/openapi/paths/~1ingest/post/requestBody/content/application~1x-ndjson/schema/properties/row"
+      ]
+    },
+    "type/anonymous/paths/~1ingest/post/responses/200/content/text~1event-stream; charset=utf-8/schema": {
+      "flattenedProperties": [
+        "property/openapi/paths/~1ingest/post/responses/200/content/text~1event-stream; charset=utf-8/schema/properties/ack"
+      ]
+    },
+    "type/anonymous/paths/~1mixed/get/responses/200/content/application~1jsonl/schema": {
+      "flattenedProperties": [
+        "property/openapi/paths/~1mixed/get/responses/200/content/application~1jsonl/schema/properties/line"
+      ]
+    },
+    "type/anonymous/paths/~1mixed/get/responses/200/content/application~1x-ndjson/schema": {
+      "flattenedProperties": [
+        "property/openapi/paths/~1mixed/get/responses/200/content/application~1x-ndjson/schema/properties/row"
+      ]
+    },
+    "type/openapi/components/schemas/Frame": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Frame/properties/seq"
+      ]
+    },
+    "type/primitive/integer": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

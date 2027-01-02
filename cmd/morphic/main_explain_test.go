@@ -84,7 +84,7 @@ func TestRun_ExplainListsALoaderFindingAtItsDeclaration(t *testing.T) {
 	require.Equal(t, 1, code, "an error diagnostic fails the run, explained or not: %s", stderr.String())
 	out := stdout.String()
 	assert.Contains(t, out, "diagnostics (1)")
-	assert.Contains(t, out, "error openapi/validation/validation-required-field: "+
+	assert.Contains(t, out, "error openapi/validation/required-field: "+
 		`Security Scheme Object field "flows" is REQUIRED when type=oauth2`)
 }
 

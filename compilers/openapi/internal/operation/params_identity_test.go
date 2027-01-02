@@ -20,7 +20,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -177,7 +177,7 @@ func TestParams_RepeatedNameAndLocationKeepsEveryParameter(t *testing.T) {
 			first: "/paths/~1x/get/parameters/0", repeat: "/paths/~1x/get/parameters/1"},
 		{name: "an inline entry, then a component", operationLevel: []string{inline, limit},
 			first: "/paths/~1x/get/parameters/0", repeat: "/paths/~1x/get/parameters/1"},
-		{name: "two components holding one slot", operationLevel: []string{limit, limit2},
+		{name: "two components holding one key", operationLevel: []string{limit, limit2},
 			first: "/paths/~1x/get/parameters/0", repeat: "/paths/~1x/get/parameters/1"},
 		{name: "two inline entries", operationLevel: []string{inline, inline},
 			first: "/paths/~1x/get/parameters/0", repeat: "/paths/~1x/get/parameters/1"},
@@ -281,7 +281,7 @@ func TestParams_AHeaderRepeatedInAnotherDocumentInAnyCaseIsReported(t *testing.T
 
 	doc, diags, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: path, Data: []byte(root)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 	require.NoError(t, err)
 	operation := openapitest.FindOperation(t, doc, "q")
 	require.Len(t, operation.Params, 2)
@@ -299,7 +299,7 @@ func TestParams_AHeaderRepeatedInAnotherDocumentInAnyCaseIsReported(t *testing.T
 }
 
 // TestParams_RepeatsAreNumberedInListOrder holds the occurrence number to the
-// entry's place among the parameters holding its slot, and each report to the
+// entry's place among the parameters holding its key, and each report to the
 // first of them, not to the occurrence just before.
 func TestParams_RepeatsAreNumberedInListOrder(t *testing.T) {
 	t.Parallel()
@@ -399,7 +399,7 @@ paths:
 
 	doc, diags, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: path, Data: []byte(root)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 	require.NoError(t, err)
 
 	require.Len(t, doc.Sources, 2)

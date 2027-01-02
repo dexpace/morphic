@@ -107,7 +107,7 @@ a mechanism in prose, of surviving mutants or of a check's reach swept by
 
 - **Rule.** A round `references/later-rounds.md#nit-round-checks-its-fixes` narrows runs no angle:
   it reads CI's run, each fix since by `references/rounds.md#deep-and-broad`, wording included, and
-  each body sentence against the fixes, and runs each open cell, planting only for a fix's test. A
+  each body sentence against the fixes, and runs each open cell, mutating only for a fix's test. A
   merge adds `references/rounds.md#recheck-against-final-tree`.
 - **Why.** Reading each fix only against the tree gave it less than the round it replaced did, and
   "each body sentence against them" named nothing for "them" (#1617).
@@ -122,12 +122,12 @@ a mechanism in prose, of surviving mutants or of a check's reach swept by
   rule or normative text, or a test unable to catch a real failure. Any other, such as a false
   sentence in a body or comment, is fixed and the next round reads what moved.
 - **Why.** Only a whole-change round met an ask in #1506's comments round 2 reported reading
-  (#1522), while a body's clause sent a PR over its whole change for plants its reader called
+  (#1522), while a body's clause sent a PR over its whole change for mutants its reader called
   contrived (#1563).
 - **Probe.** For such a finding, the main session says from earlier reports and `git log` whether
   its cell was filled and unchanged; a body sentence needs no date (#1588).
 
-## Settle a mechanism found in two rounds with a derived sweep
+## Resolve a mechanism found in two rounds with a derived sweep
 `mechanism-found-twice-gets-a-sweep`
 
 - **Rule.** Once one mechanism has drawn findings in two rounds, the next round settles it with a
@@ -135,13 +135,13 @@ a mechanism in prose, of surviving mutants or of a check's reach swept by
   written where the review fixes and else asked for in an `issue:`, not by reading for its next
   site: rows derived from what the code declares (every registry, keyword or route) or the
   specification, held by `references/later-rounds.md#sweep-expects-what-no-row-reads`, and a
-  control, the fix reverted, reddening rows
+  control, the fix reverted, failing rows
   (`.claude/skills/morphic-verifying-changes/references/sweep-every-site.md#sweep-every-site-of-the-mechanism`).
 - **Why.** Five mechanisms drew findings each round until swept: unbudgeted
-  read paths (#1927), nondeterministic verdicts (#1926), readers of a registry key as an ID (#1938),
+  read paths (#1927), nondeterministic results (#1926), readers of a registry key as an ID (#1938),
   overlays erasing a source's errors, and the YAML 1.1 number comparison, swept against both
   specifications (#1940).
-- **Probe.** The report names the sweep test, its rows' source and the rows each control reddens,
+- **Probe.** The report names the sweep test, its rows' source and the rows each control fails,
   or the `issue:` asking for it.
 
 ## Name each mechanism found in two rounds in the next reader's brief

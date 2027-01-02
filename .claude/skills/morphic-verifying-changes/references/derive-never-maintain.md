@@ -22,13 +22,13 @@ two together both ways.
 
 - **Rule.** A hand-written list of fields, carriers, packages, kinds or keys mirroring a type
   graph, writer or the tree is derived from it (reflection, AST, the writer's own result; for pins,
-  `references/tests-that-bite.md#pin-hashes-what-is-derived`) or held to it by a test failing both
+  `references/effective-tests.md#pin-hashes-what-is-derived`) or held to it by a test failing both
   ways. A completeness test reads declarations, a test claiming "the only X" enumerates every X, and
   a parse discovering targets cross-checks an independent count.
 - **Why.** A hand-written reference-field list drifted behind the IR, and an announcement predicate
   restated a writer's construct list without parameters, so new members went unchecked with the
   suite green (#119, #382).
-- **Probe.** Add a member to the source without touching the list and confirm a test reddens; remove
+- **Probe.** Add a member to the source without touching the list and confirm a test fails; remove
   one from the list and confirm the same.
 
 ## Derive inventories in docs from the tree
@@ -42,7 +42,7 @@ two together both ways.
   tables in `README.md`, `CLAUDE.md` and `docs/architecture.md` drifted apart, and a pre-flight list
   omitted the coverage gate (#301, #837, #227).
 - **Probe.** Diff each list against `git ls-files '*/*.go' | xargs -n1 dirname | sort -u`,
-  `git ls-files 'docs/*.md'`, the `rules` map and `harness.Check`'s body.
+  `git ls-files 'docs/*.md'`, the `rules` map and `harness.Oracles`'s body.
 
 ## Make two implementations that must agree share one source
 `parallel-implementations-agree`

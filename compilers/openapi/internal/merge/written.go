@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/ir"
 )
@@ -19,7 +20,7 @@ import (
 // the registry, the run's source table, and the composing model's document.
 type placeContext struct {
 	registry ir.TypeRegistry
-	doc      provenance.Doc
+	doc      provenance.DocLocator
 	sources  []ir.SourceInfo
 }
 
@@ -131,9 +132,9 @@ func cutOrder(places placeContext, decls []declaration) []int {
 	slices.SortStableFunc(order, func(first, second int) int {
 		return cmp.Or(
 			cmp.Compare(locations[first].Source, locations[second].Source),
-			provenance.ComparePointers(jsontext.Pointer(erased[first]), jsontext.Pointer(erased[second])),
+			jsonpointer.ComparePointers(jsontext.Pointer(erased[first]), jsontext.Pointer(erased[second])),
 			strings.Compare(keys[first], keys[second]),
-			provenance.ComparePointers(locations[first].Pointer, locations[second].Pointer),
+			jsonpointer.ComparePointers(locations[first].Pointer, locations[second].Pointer),
 		)
 	})
 	return order
@@ -167,10 +168,10 @@ func sitelessNodeCopy(typeDef ir.TypeDef) any {
 
 // compareSourceOrder orders two places as a document set is written: by the
 // document listed first, which the load phase orders by name, not as
-// declarations reach it, then by pointer (provenance.ComparePointers). Two
+// declarations reach it, then by pointer (jsonpointer.ComparePointers). Two
 // files each holding one schema write the same pointers.
 func compareSourceOrder(a, b ir.Provenance) int {
-	return cmp.Or(cmp.Compare(a.Source, b.Source), provenance.ComparePointers(a.Pointer, b.Pointer))
+	return cmp.Or(cmp.Compare(a.Source, b.Source), jsonpointer.ComparePointers(a.Pointer, b.Pointer))
 }
 
 // compareWrittenTargets orders two nodes, a written at aAt and b at bAt, as a

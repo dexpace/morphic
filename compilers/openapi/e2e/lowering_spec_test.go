@@ -25,7 +25,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/internal/decls"
-	"github.com/dexpace/morphic/internal/keydoc"
+	"github.com/dexpace/morphic/internal/repodoc"
+	"github.com/dexpace/morphic/internal/specdoc"
 )
 
 // specRoot is the repository root, from this package's directory.
@@ -85,11 +86,11 @@ func readSpec(t *testing.T) []rule {
 	return rules
 }
 
-// parseSpec reads the rules of a specification through keydoc, and reports
-// each problem with their shape: keydoc's, a field naming nothing, and prose in
+// parseSpec reads the rules of a specification through specdoc, and reports
+// each problem with their shape: specdoc's, a field naming nothing, and prose in
 // a Cases, Codes or Tests field, which lists spans of code alone.
 func parseSpec(text string) ([]rule, []string) {
-	entries, problems := keydoc.Parse(text, casesField, codesField, testsField, statusField)
+	entries, problems := specdoc.Parse(text, casesField, codesField, testsField, statusField)
 	rules := make([]rule, 0, len(entries))
 	for _, entry := range entries {
 		ruleValue := rule{key: entry.Key, line: entry.Line, text: entry.Text}
@@ -102,7 +103,7 @@ func parseSpec(text string) ([]rule, []string) {
 				ruleValue.status = field.Text()
 				continue
 			}
-			spans := keydoc.Spans(field.Text())
+			spans := specdoc.InlineCodeSpans(field.Text())
 			switch field.Name {
 			case casesField:
 				ruleValue.cases = spans
@@ -168,7 +169,7 @@ func TestLoweringSpec_TextStatesEachCodeAndNoIssue(t *testing.T) {
 func textProblems(rules []rule) []string {
 	var problems []string
 	for _, rule := range rules {
-		spans := keydoc.Spans(rule.text)
+		spans := specdoc.InlineCodeSpans(rule.text)
 		for _, c := range rule.codes {
 			if !slices.Contains(spans, c) {
 				problems = append(problems, fmt.Sprintf("line %d: %s lists %q, which its text never writes "+
@@ -397,7 +398,7 @@ func isTestFunc(fn *ast.FuncDecl) bool {
 // to name a rule, so renaming or removing one fails until its citations follow.
 func TestLoweringSpec_CitationsNameARule(t *testing.T) {
 	t.Parallel()
-	cites, err := keydoc.Citations(specRoot, specDoc, specCitedAs)
+	cites, err := repodoc.Citations(specRoot, specDoc, specCitedAs)
 	require.NoError(t, err)
 	require.NotEmpty(t, cites, "found no citation of %s, so this proves nothing", specDoc)
 	report(t, citationProblems(readSpec(t), cites))
@@ -410,8 +411,8 @@ func TestLoweringSpec_CitationsAreReadInEveryForm(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	text := specDoc + "#from-the-root, compilers/openapi.md#from-the-parent and openapi.md#bare.\n"
-	layout(t, root, map[string]string{keydoc.SkillsTree + "/s/SKILL.md": text})
-	citations, err := keydoc.Citations(root, specDoc, specCitedAs)
+	layout(t, root, map[string]string{repodoc.SkillsTree + "/s/SKILL.md": text})
+	citations, err := repodoc.Citations(root, specDoc, specCitedAs)
 	require.NoError(t, err)
 	keys := make([]string, 0, len(citations))
 	for _, citation := range citations {
@@ -421,7 +422,7 @@ func TestLoweringSpec_CitationsAreReadInEveryForm(t *testing.T) {
 }
 
 // citationProblems reports each citation naming no rule.
-func citationProblems(rules []rule, cites []keydoc.Citation) []string {
+func citationProblems(rules []rule, cites []repodoc.Citation) []string {
 	keys := map[string]bool{}
 	for _, rule := range rules {
 		keys[rule.key] = true

@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -400,14 +400,14 @@ components:
 
 // TestUseOf_AReferenceTheTableDidNotReadFallsBackToNothing pins a use of a
 // chain of three aliases whose middle one, and a property beside it, write a
-// $ref merged in past nodeview.MergeDepthLimit, which the parser's model holds
+// $ref merged in past yamltree.MergeDepthLimit, which the parser's model holds
 // and the table never read: each lands nowhere and lends nothing past it, so a
 // property naming the chain takes its first hop's words and the other none, its
 // own lying past the bound too, and each such $ref is reported unresolved.
 func TestUseOf_AReferenceTheTableDidNotReadFallsBackToNothing(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, "openapi: 3.1.0\ninfo: {title: T, version: '1'}\npaths: {}\n"+
-		"x-deep: &deep "+openapitest.NestedMerges(nodeview.MergeDepthLimit,
+		"x-deep: &deep "+openapitest.NestedMerges(yamltree.MergeDepthLimit,
 		"{$ref: '#/components/schemas/C', description: deep}")+"\n"+
 		"components:\n  schemas:\n"+
 		"    A: {$ref: '#/components/schemas/B', description: a}\n"+

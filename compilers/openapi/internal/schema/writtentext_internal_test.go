@@ -8,9 +8,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 )
 
 // TestSameText_AStatementPlacedNowhereRestatesNone pins the guard before any
@@ -18,13 +18,13 @@ import (
 // written alike with none, whichever side it sits on.
 func TestSameText_AStatementPlacedNowhereRestatesNone(t *testing.T) {
 	t.Parallel()
-	placed := &statement.Statement{Schema: &statement.Schema{At: reftable.DocumentPointer{Pointer: "/components/schemas/A"}}}
-	for name, pair := range map[string][2]*statement.Statement{
+	placed := &schemaast.NormalizedSchema{Schema: &schemaast.Schema{At: reftable.DocumentPointer{Pointer: "/components/schemas/A"}}}
+	for name, pair := range map[string][2]*schemaast.NormalizedSchema{
 		"no schema on either side": {{}, {}},
 		"no schema on the first":   {{}, placed},
 		"no schema on the second":  {placed, {}},
-		"a schema placed nowhere":  {{Schema: &statement.Schema{}}, placed},
+		"a schema placed nowhere":  {{Schema: &schemaast.Schema{}}, placed},
 	} {
-		assert.False(t, sameText(lowering.Ctx{}, pair[0], pair[1]), name)
+		assert.False(t, sameText(schemactx.Context{}, pair[0], pair[1]), name)
 	}
 }

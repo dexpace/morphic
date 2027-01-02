@@ -22,7 +22,7 @@ import (
 // component sits under no declaration, so it reads as written by a $ref, and a
 // node hoisted at or under declaredAt(n) reads as written inline by the nth
 // declaration. Each model declares a property of its own, so no two are copies
-// of one another (typeJudge.models).
+// of one another (typeComparator.models).
 func composeRegistry() map[ir.TypeID]ir.TypeDef {
 	own := func(id ir.TypeID) []ir.Property { return []ir.Property{{WireName: string(id)}} }
 	inline := func(id ir.TypeID, pointer jsontext.Pointer) *ir.Model {
@@ -262,7 +262,7 @@ func TestFold_AComposedFieldKeepsEveryDeclarationsDetail(t *testing.T) {
 	assert.Equal(t, int64(4), *got.Constraints.MaxProperties, "a later declaration's keyword reaches the field")
 	assert.Equal(t, "^b$", got.Constraints.Pattern, "the last to set a keyword with no order keeps it")
 	require.Len(t, *recorded, 1)
-	assert.Equal(t, diag.ConflictingRedecl, (*recorded)[0].Code)
+	assert.Equal(t, diag.ConflictingRedeclaration, (*recorded)[0].Code)
 	assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+string(declaredAt(0)))
 }
 

@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // namedSteps is the bound the totals below are taken within, far above any
@@ -33,7 +33,7 @@ func namedTotal(t *testing.T, text string) (int, bool) {
 	t.Helper()
 	var doc yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(text), &doc))
-	return reftable.NamedPointerBytes(t.Context(), nodeview.DocumentRoot(&doc), namedSteps)
+	return reftable.NamedPointerBytes(t.Context(), yamltree.DocumentRoot(&doc), namedSteps)
 }
 
 // TestNamedPointerBytes_AValueKeptRawAddsItsRootAlone holds an anchored spine
@@ -101,7 +101,7 @@ func TestNamedPointerBytes_AKeywordJudgedByEntryIsNamedNodeByNode(t *testing.T) 
 // TestNamedPointerBytes_AMemberAMergeKeyBringsInIsNamedAtTheMapping holds a
 // schema merged in through `<<` to the total of the same schema mounted by an
 // alias, as the binder and the parser read the merged members as the mapping's
-// own, and a merge chain past nodeview.MergeDepthLimit to no total.
+// own, and a merge chain past yamltree.MergeDepthLimit to no total.
 func TestNamedPointerBytes_AMemberAMergeKeyBringsInIsNamedAtTheMapping(t *testing.T) {
 	t.Parallel()
 	const base = namedHead + "x-s: &s " + namedSpine + "\ncomponents:\n  schemas:\n"
@@ -124,9 +124,9 @@ func TestNamedPointerBytes_AMemberAMergeKeyBringsInIsNamedAtTheMapping(t *testin
 		fmt.Fprintf(&chain, "components:\n  schemas:\n    E: {<<: *a%d}\n", levels-1)
 		return chain.String()
 	}
-	_, complete = namedTotal(t, mergeDoc(nodeview.MergeDepthLimit))
+	_, complete = namedTotal(t, mergeDoc(yamltree.MergeDepthLimit))
 	assert.True(t, complete, "a merge chain at MergeDepthLimit expands completely")
-	_, complete = namedTotal(t, mergeDoc(nodeview.MergeDepthLimit+1))
+	_, complete = namedTotal(t, mergeDoc(yamltree.MergeDepthLimit+1))
 	assert.False(t, complete, "a merge chain one level past MergeDepthLimit leaves the total untaken")
 }
 
@@ -136,7 +136,7 @@ func TestNamedPointerBytes_StopsAtExactStepBound(t *testing.T) {
 	t.Parallel()
 	var doc yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(namedHead+"components:\n  schemas:\n    A: {type: object, properties: {x: {type: string}}}\n"), &doc))
-	root := nodeview.DocumentRoot(&doc)
+	root := yamltree.DocumentRoot(&doc)
 	full, ok := reftable.NamedPointerBytes(t.Context(), root, namedSteps)
 	require.True(t, ok)
 
@@ -242,7 +242,7 @@ func TestNamedPointerBytes_IsIncompleteWhereTheDocumentIsNotClosed(t *testing.T)
 		"    P: {$ref: \"#/x-p\", x-data: {type: string}}\n  schemas:\n    A: {$ref: \"#/components/parameters/P/x-data\"}\n")
 	_, beside := namedTotal(t, namedHead+"components:\n  parameters:\n    P: {name: n, in: query, x-data: {type: string}}\n"+
 		"  schemas:\n    A: {$ref: \"#/components/parameters/P/x-data\"}\n")
-	_, spent := reftable.NamedPointerBytes(t.Context(), nodeview.DocumentRoot(&doc), 1)
+	_, spent := reftable.NamedPointerBytes(t.Context(), yamltree.DocumentRoot(&doc), 1)
 
 	assert.True(t, whole)
 	assert.True(t, beside, "a pointer through an object that writes no $ref reads what the object writes")
@@ -375,7 +375,7 @@ func TestNamedPointerBytes_ARequirementKeyLandsAsTheBinderReadsIt(t *testing.T) 
 // TestNamedPointerBytes_CountsAKeyAsItIsWritten holds a key holding a `/` and
 // a `~`, which a JSON pointer escapes as two bytes each, to the total of a key
 // of its length that holds neither, as the grammar-free total it is compared
-// beside counts one (sourcetreestats.Measurements.PointerBytes).
+// beside counts one (treescan.TreeSummary.PointerBytes).
 func TestNamedPointerBytes_CountsAKeyAsItIsWritten(t *testing.T) {
 	t.Parallel()
 	const schema = namedHead + "components:\n  schemas:\n    A: {type: object, properties: {%q: {type: string}}}\n"

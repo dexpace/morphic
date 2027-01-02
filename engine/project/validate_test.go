@@ -18,8 +18,8 @@ import (
 )
 
 // validProject returns a project of two targets Validate admits.
-func validProject() project.Project {
-	return project.Project{Targets: map[emitters.TargetKey]project.Target{
+func validProject() project.Config {
+	return project.Config{Targets: map[emitters.TargetKey]project.Target{
 		"go": {Output: "/out/go", Options: jsontext.Value(`{}`)},
 		"ts": {Output: "/out/ts", Options: jsontext.Value(`{"version":1}`)},
 	}}
@@ -27,7 +27,7 @@ func validProject() project.Project {
 
 func TestValidate_AdmitsAProjectEveryRunCanUse(t *testing.T) {
 	t.Parallel()
-	require.NoError(t, project.Validate(project.Project{}), "a project of no targets")
+	require.NoError(t, project.Validate(project.Config{}), "a project of no targets")
 	require.NoError(t, project.Validate(validProject()))
 
 	besides := validProject()
@@ -36,7 +36,7 @@ func TestValidate_AdmitsAProjectEveryRunCanUse(t *testing.T) {
 	require.NoError(t, project.Validate(besides), "/out and /output share a prefix of bytes and no segment")
 
 	for _, key := range []emitters.TargetKey{"go", "kotlin-jvm", "mock/go"} {
-		keyed := project.Project{Targets: map[emitters.TargetKey]project.Target{
+		keyed := project.Config{Targets: map[emitters.TargetKey]project.Target{
 			key: {Output: "/out", Options: jsontext.Value(`{}`)},
 		}}
 		require.NoError(t, project.Validate(keyed), key)
@@ -45,7 +45,7 @@ func TestValidate_AdmitsAProjectEveryRunCanUse(t *testing.T) {
 
 func TestValidate_RefusesWhatNoRunCanUse(t *testing.T) {
 	t.Parallel()
-	withTarget := func(key emitters.TargetKey, target project.Target) project.Project {
+	withTarget := func(key emitters.TargetKey, target project.Target) project.Config {
 		valid := validProject()
 		valid.Targets[key] = target
 		return valid
@@ -53,7 +53,7 @@ func TestValidate_RefusesWhatNoRunCanUse(t *testing.T) {
 	object := jsontext.Value(`{}`)
 	for _, tc := range []struct {
 		name     string
-		project  project.Project
+		project  project.Config
 		want     error
 		contains string
 	}{
@@ -116,7 +116,7 @@ func TestValidate_RefusesTheLeastPairOfKeysFirst(t *testing.T) {
 	t.Parallel()
 	t.Run("nested roots", func(t *testing.T) {
 		t.Parallel()
-		shared := project.Project{Targets: map[emitters.TargetKey]project.Target{
+		shared := project.Config{Targets: map[emitters.TargetKey]project.Target{
 			"c": {Output: "/out", Options: jsontext.Value(`{}`)},
 			"b": {Output: "/out/b", Options: jsontext.Value(`{}`)},
 			"a": {Output: "/out/a", Options: jsontext.Value(`{}`)},
@@ -144,7 +144,7 @@ func TestValidate_RefusesTheLeastPairOfKeysFirst(t *testing.T) {
 				Output: "/m", Options: object,
 			}
 		}
-		shared := project.Project{Targets: targets}
+		shared := project.Config{Targets: targets}
 		for range 128 {
 			err := project.Validate(shared)
 			require.ErrorIs(t, err, project.ErrOverlappingRoots)
@@ -159,7 +159,7 @@ func TestValidate_RefusesTheLeastPairOfKeysFirst(t *testing.T) {
 func TestValidate_FindsRootsThatSortApartAsStrings(t *testing.T) {
 	t.Parallel()
 	object := jsontext.Value(`{}`)
-	err := project.Validate(project.Project{Targets: map[emitters.TargetKey]project.Target{
+	err := project.Validate(project.Config{Targets: map[emitters.TargetKey]project.Target{
 		"a": {Output: "/sdk", Options: object},
 		"b": {Output: "/sdk-x", Options: object},
 		"c": {Output: "/sdk/go", Options: object},
@@ -188,7 +188,7 @@ func TestValidate_QuotesAKeyBounded(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			err := project.Validate(project.Project{Targets: tc.targets})
+			err := project.Validate(project.Config{Targets: tc.targets})
 			require.ErrorContains(t, err, tc.contains)
 			assert.Less(t, len(err.Error()), 1024, "no key is quoted whole")
 		})
@@ -199,13 +199,13 @@ func TestValidate_QuotesAKeyBounded(t *testing.T) {
 // last characters, which tell it from another root of the project.
 func TestValidate_QuotesAnOutputBounded(t *testing.T) {
 	t.Parallel()
-	err := project.Validate(project.Project{Targets: map[emitters.TargetKey]project.Target{
+	err := project.Validate(project.Config{Targets: map[emitters.TargetKey]project.Target{
 		"go": {Output: strings.Repeat("x", 4096) + "/go", Options: jsontext.Value(`{}`)},
 	}})
 	require.ErrorContains(t, err, strconv.Quote("…"+strings.Repeat("x", 60)+"/go"))
 	assert.NotContains(t, err.Error(), strings.Repeat("x", 61), "an output is quoted at most 64 characters long")
 
-	err = project.Validate(project.Project{Targets: map[emitters.TargetKey]project.Target{
+	err = project.Validate(project.Config{Targets: map[emitters.TargetKey]project.Target{
 		"go": {Output: strings.Repeat("x", 4096) + "/go\xff", Options: jsontext.Value(`{}`)},
 	}})
 	assert.ErrorContains(t, err, `/go\xff"`, "a byte that is no UTF-8 stays itself")

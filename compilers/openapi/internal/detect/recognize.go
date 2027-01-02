@@ -10,7 +10,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -44,14 +44,14 @@ func Recognize(ctx context.Context, srcIndex int, data []byte, maxBytes, maxNode
 		return compilers.Recognition{}, []ir.Diagnostic{diag.Newf(
 			ir.SeverityError, diag.BudgetExceeded, atSource,
 			"source cannot be recognized: its root mapping merges through `<<` deeper than %d levels, "+
-				"past which a version it declares is not read", nodeview.MergeDepthLimit)}, false
+				"past which a version it declares is not read", yamltree.MergeDepthLimit)}, false
 	case probe.OpenAPI != "":
 		return recognized("openapi", probe.OpenAPI, parsed), nil, true
 	case probe.Swagger != "":
 		return recognized("swagger", probe.Swagger, parsed), nil, true
 	case err != nil && declaresProbeKey(data):
 		return compilers.Recognition{}, []ir.Diagnostic{diag.Newf(
-			ir.SeverityError, diag.UndecodableSource, atSource,
+			ir.SeverityError, diag.ParseError, atSource,
 			"source declares an OpenAPI or Swagger version and cannot be read: %s", diag.OneLine(err))}, false
 	default:
 		return compilers.Recognition{}, nil, false

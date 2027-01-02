@@ -302,7 +302,7 @@
   "diagnostics": [
     {
       "severity": "warning",
-      "code": "openapi/validation/validation-no-effect",
+      "code": "openapi/validation/no-effect",
       "message": "Media Type Object field \"encoding\" has no effect under \"application/json\", which the specification applies to multipart and application/x-www-form-urlencoded media types alone in OpenAPI 3.1 (Media Type Object)",
       "provenance": {
         "source": 0,
@@ -315,7 +315,7 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/validation/validation-no-effect",
+      "code": "openapi/validation/no-effect",
       "message": "Media Type Object field \"encoding\" has no effect under \"application/octet-stream\", which the specification applies to multipart and application/x-www-form-urlencoded media types alone in OpenAPI 3.1 (Media Type Object)",
       "provenance": {
         "source": 0,

@@ -650,7 +650,7 @@
   "diagnostics": [
     {
       "severity": "warning",
-      "code": "openapi/validation/validation-invalid-syntax",
+      "code": "openapi/validation/invalid-syntax",
       "message": "Components Object field \"schemas\" has the key \"\", which must be a name of letters, digits, '.', '-' and '_' in OpenAPI 3.1 (Components Object)",
       "provenance": {
         "source": 0,

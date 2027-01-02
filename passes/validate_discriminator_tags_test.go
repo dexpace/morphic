@@ -403,7 +403,7 @@ func TestValidate_AVariantManyUnionsListIsFlattenedOnce(t *testing.T) {
 			require.Len(t, withCode(diags, refusesTag), size, "each union must reach the variant's closure, or the sizes compare nothing")
 		})
 	}
-	costtest.AssertMarginalGrowth(t, sizes, bytes, "bytes")
+	costtest.AssertLinearScaling(t, sizes, bytes, "bytes")
 }
 
 // unionOfCatchAllVariants is one union with count catch-all variants and count
@@ -443,8 +443,8 @@ func TestValidate_CatchAllUnionRoutesCostLinearWork(t *testing.T) {
 			require.Len(t, withCode(diags, refusesTag), size, "each catch-all variant refuses its tag")
 		})
 	}
-	costtest.AssertMarginalGrowth(t, sizes, allocs, "allocations")
-	costtest.AssertMarginalGrowth(t, sizes, bytes, "bytes")
+	costtest.AssertLinearScaling(t, sizes, allocs, "allocations")
+	costtest.AssertLinearScaling(t, sizes, bytes, "bytes")
 }
 
 // TestValidate_ACancelInsideDiscriminatorChecksReportsNothing pins the per-type,

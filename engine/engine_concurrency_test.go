@@ -142,10 +142,10 @@ func TestEngine_ConcurrentGeneratingRunsShareOneEngine(t *testing.T) {
 		}
 		documents[worker] = &ir.Document{IRVersion: ir.IRVersion, Name: name}
 		options[worker] = engine.RunOptions{Project: configured, Targets: []emitters.TargetKey{"a"},
-			Triage: []triage.Rule{{Code: "emitters/a/options-behind", Severity: ir.SeverityWarning, Reason: name}}}
+			Triage: []triage.Rule{{Code: "emitters/a/outdated-options-version", Severity: ir.SeverityWarning, Reason: name}}}
 		alone, err := engineHolding(func() func() { return func() {} }).RunDocument(ctx, documents[worker], options[worker])
 		require.NoError(t, err)
-		require.Len(t, alone.WritePlans, 1)
+		require.Len(t, alone.Changesets, 1)
 		want[worker] = alone
 	}
 
@@ -187,12 +187,12 @@ func echoing(key emitters.TargetKey, configuring, generating func()) emittertest
 		Configure: func(raw []byte) (emitters.Configuration, []ir.Diagnostic, error) {
 			configuring()
 			return emitters.Configuration{Version: 1, Canonical: string(raw)}, []ir.Diagnostic{
-				ir.NewDiagnostic(ir.SeverityInfo, "emitters/"+string(key)+"/options-behind", string(raw), ir.Provenance{Source: ir.NoSource}),
+				ir.NewDiagnostic(ir.SeverityInfo, "emitters/"+string(key)+"/outdated-options-version", string(raw), ir.Provenance{Source: ir.NoSource}),
 			}, nil
 		},
-		Generate: func(_ context.Context, input emitters.EmitterInput) emitters.EmitterOutput {
+		Generate: func(_ context.Context, input emitters.Input) emitters.Output {
 			generating()
-			return emitters.EmitterOutput{Artifacts: []emitters.Artifact{
+			return emitters.Output{Artifacts: []emitters.Artifact{
 				{Path: "sdk.go", Content: []byte(generatedFile + "// " + input.Doc.Name + "\n"), Header: emitters.HeaderFirstLine},
 			}}
 		},

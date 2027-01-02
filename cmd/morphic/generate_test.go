@@ -38,8 +38,8 @@ const generatedHeader = "// " + emitters.GeneratedMarker + ". DO NOT EDIT.\n"
 
 // artifactsOf returns each of files, a path to its body, as an artifact
 // marked on its first line.
-func artifactsOf(files map[string]string) emitters.EmitterOutput {
-	var output emitters.EmitterOutput
+func artifactsOf(files map[string]string) emitters.Output {
+	var output emitters.Output
 	for _, path := range slices.Sorted(maps.Keys(files)) {
 		output.Artifacts = append(output.Artifacts, emitters.Artifact{
 			Path: path, Content: []byte(generatedHeader + files[path]), Header: emitters.HeaderFirstLine,
@@ -56,7 +56,7 @@ func writingTarget(key emitters.TargetKey, files map[string]string) emitters.Emi
 // changingTarget returns a stable target keyed key generating what files
 // holds when it runs, so a test changes it between runs.
 func changingTarget(key emitters.TargetKey, files *map[string]string) emitters.Emitter {
-	return emittertest.Fake{Key: key, Generate: func(context.Context, emitters.EmitterInput) emitters.EmitterOutput {
+	return emittertest.Fake{Key: key, Generate: func(context.Context, emitters.Input) emitters.Output {
 		return artifactsOf(*files)
 	}}.Emitter()
 }
@@ -83,7 +83,7 @@ func projectWith(t *testing.T, keys ...emitters.TargetKey) (path, directory stri
 	for _, key := range keys {
 		targets[string(key)] = map[string]any{"output": "sdk/" + string(key), "options": map[string]any{}}
 	}
-	raw, err := json.Marshal(map[string]any{"version": 1, "plan": map[string]any{"version": 1}, "targets": targets})
+	raw, err := json.Marshal(map[string]any{"version": 1, "planPolicy": map[string]any{"version": 1}, "targets": targets})
 	require.NoError(t, err)
 	path = filepath.Join(directory, "morphic.json")
 	require.NoError(t, os.WriteFile(path, raw, 0o644))
@@ -139,7 +139,7 @@ var (
 
 func TestGenerate_WritesEachTargetUnderItsRoot(t *testing.T) {
 	registering(t, writingTarget("go", goFiles), writingTarget("ts", tsFiles))
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	project, directory := projectWith(t, "go", "ts")
 
 	code, stdout, stderr := generate(t.Context(), spec, "--project", project)
@@ -151,7 +151,7 @@ func TestGenerate_WritesEachTargetUnderItsRoot(t *testing.T) {
 
 func TestGenerate_ASecondRunWritesNothing(t *testing.T) {
 	registering(t, writingTarget("go", goFiles), writingTarget("ts", tsFiles))
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	project, directory := projectWith(t, "go", "ts")
 	code, _, stderr := generate(t.Context(), spec, "--project", project)
 	require.Equal(t, 0, code, stderr)
@@ -166,7 +166,7 @@ func TestGenerate_ASecondRunWritesNothing(t *testing.T) {
 
 	code, _, stderr = generate(t.Context(), spec, "--project", project)
 	require.Equal(t, 0, code, stderr)
-	assert.Contains(t, stderr, "go: 0 written, 0 pruned, 0 kept, under ")
+	assert.Contains(t, stderr, "go: 0 written, 0 pruned, 0 preserved (modified), under ")
 	require.NoError(t, filepath.WalkDir(sdk, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -181,7 +181,7 @@ func TestGenerate_ASecondRunWritesNothing(t *testing.T) {
 
 func TestGenerate_WritesNoTargetsFilesWhenOneFails(t *testing.T) {
 	registering(t, writingTarget("go", goFiles), writingTarget("ts", tsFiles))
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	for _, named := range [][]string{{"go", "ts"}, {"ts", "go"}} {
 		t.Run(strings.Join(named, ","), func(t *testing.T) {
 			project, directory := projectWith(t, "go", "ts")
@@ -221,7 +221,7 @@ func TestGenerate_RefusesTheInvocation(t *testing.T) {
 	}{
 		{"no project", nil, "generate requires --project"},
 		{"a missing project file", []string{"--project", filepath.Join(t.TempDir(), "none.json")}, "read project file"},
-		{"a project file the rules refuse", []string{"--project", broken}, `no "plan" member`},
+		{"a project file the rules refuse", []string{"--project", broken}, `no "planPolicy" member`},
 		{"a project configuring no target", []string{"--project", empty}, "configures no target, and no --target names one"},
 		{"a key no target has", []string{"--project", configured, "--target", "rust"}, `the targets are "go", "picky", "ts"`},
 		{"a key named twice", []string{"--project", configured, "--target", "go", "--target", "go"}, `"go" is named twice`},
@@ -241,7 +241,7 @@ func TestGenerate_RefusesTheInvocation(t *testing.T) {
 
 func TestGenerate_NamesEveryConfiguredTargetWhenNoneIsGiven(t *testing.T) {
 	registering(t, writingTarget("go", goFiles), writingTarget("ts", tsFiles))
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 
 	project, directory := projectWith(t, "go", "ts")
 	code, _, stderr := generate(t.Context(), spec, "--project", project)
@@ -258,18 +258,18 @@ func TestGenerate_NamesEveryConfiguredTargetWhenNoneIsGiven(t *testing.T) {
 
 // TestGenerate_ReportsWhatItWrote holds the summary line, one per target in
 // key order after the findings, to what each root's plan did: a file kept as
-// its owner's counted kept, and a temporary file an interrupted write left,
+// its owner's counted preserved, and a temporary file an interrupted write left,
 // pruned, counted nowhere. The JSON report is all JSON writes to stderr.
 func TestGenerate_ReportsWhatItWrote(t *testing.T) {
 	generation := map[string]string{"a.go": "a\n", "b.go": "b\n", "c.go": "c\n", "e.go": "e\n"}
 	registering(t, changingTarget("go", &generation), writingTarget("ts", tsFiles))
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	project, directory := projectWith(t, "go", "ts")
 	goRoot, tsRoot := filepath.Join(directory, "sdk", "go"), filepath.Join(directory, "sdk", "ts")
 
 	code, _, stderr := generate(t.Context(), spec, "--project", project)
 	require.Equal(t, 0, code, stderr)
-	assert.True(t, strings.HasSuffix(stderr, fmt.Sprintf("go: 4 written, 0 pruned, 0 kept, under %s\nts: 1 written, 0 pruned, 0 kept, under %s\n",
+	assert.True(t, strings.HasSuffix(stderr, fmt.Sprintf("go: 4 written, 0 pruned, 0 preserved (modified), under %s\nts: 1 written, 0 pruned, 0 preserved (modified), under %s\n",
 		pathfmt.Quote(goRoot), pathfmt.Quote(tsRoot))), "one line per target, in key order, after the findings:\n%s", stderr)
 
 	require.NoError(t, os.WriteFile(filepath.Join(goRoot, "b.go"), []byte("b, edited by its owner\n"), 0o644))
@@ -279,7 +279,7 @@ func TestGenerate_ReportsWhatItWrote(t *testing.T) {
 	code, _, stderr = generate(t.Context(), spec, "--project", project)
 	require.Equal(t, 0, code, stderr)
 	assert.Contains(t, stderr, "engine/file-edited")
-	assert.Contains(t, stderr, fmt.Sprintf("go: 2 written, 2 pruned, 1 kept, under %s\n", pathfmt.Quote(goRoot)),
+	assert.Contains(t, stderr, fmt.Sprintf("go: 2 written, 2 pruned, 1 preserved (modified), under %s\n", pathfmt.Quote(goRoot)),
 		"c.go and e.go are pruned, b.go kept, and the temporary file counted nowhere")
 	assert.NoFileExists(t, filepath.Join(goRoot, manifest.TemporaryName), "the temporary file is pruned all the same")
 
@@ -292,13 +292,13 @@ func TestGenerate_ReportsWhatItWrote(t *testing.T) {
 
 // recordInterruptedWrite leaves at root what a write of path interrupted
 // after making its temporary file leaves: a file at the temporary name beside
-// it, and a pending manifest recording the digest path holds.
+// it, and a write journal recording the digest path holds.
 func recordInterruptedWrite(t *testing.T, root, path string) {
 	t.Helper()
 	held, err := os.ReadFile(filepath.Join(root, path))
 	require.NoError(t, err)
-	pending, err := manifest.EncodePending(manifest.Pending{
-		Schema: manifest.Schema, Target: "go", Known: map[string][]string{path: {manifest.Digest(held)}},
+	pending, err := manifest.EncodeJournal(manifest.WriteJournal{
+		SchemaVersion: manifest.SchemaVersion, Target: "go", FileDigests: map[string][]string{path: {manifest.Digest(held)}},
 	})
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(root, manifest.PendingName), pending, 0o644))
@@ -311,11 +311,11 @@ func recordInterruptedWrite(t *testing.T, root, path string) {
 // made, which planning reads as an absent root, and so as a first generation.
 func TestGenerate_ReportsAFailedApply(t *testing.T) {
 	registering(t, writingTarget("a", tsFiles), writingTarget("b", tsFiles), writingTarget("c", tsFiles))
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	directory, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	unwritable := "/proc/morphic-generate-test/b"
-	raw, err := json.Marshal(map[string]any{"version": 1, "plan": map[string]any{"version": 1}, "targets": map[string]any{
+	raw, err := json.Marshal(map[string]any{"version": 1, "planPolicy": map[string]any{"version": 1}, "targets": map[string]any{
 		"a": map[string]any{"output": "sdk/a", "options": map[string]any{}},
 		"b": map[string]any{"output": unwritable, "options": map[string]any{}},
 		"c": map[string]any{"output": "sdk/c", "options": map[string]any{}},
@@ -329,7 +329,7 @@ func TestGenerate_ReportsAFailedApply(t *testing.T) {
 	assert.Contains(t, stderr, fmt.Sprintf(`morphic: apply "b" under %q: `, unwritable))
 	assert.True(t, strings.HasSuffix(stderr, "; not reached: \"c\"\n"), stderr)
 	assert.NotContains(t, stderr, "may be part-written", "the reason names the root already")
-	assert.Contains(t, stderr, "a: 1 written, 0 pruned, 0 kept, under ")
+	assert.Contains(t, stderr, "a: 1 written, 0 pruned, 0 preserved (modified), under ")
 	generatedTree(t, filepath.Join(directory, "sdk", "a"), tsFiles)
 	assert.NoDirExists(t, filepath.Join(directory, "sdk", "c"), "the roots after the one that failed are left as they were")
 }
@@ -340,7 +340,7 @@ func interruptedAt(t *testing.T, left int) *ctxtest.Countdown {
 	t.Helper()
 	ctx, cancel := context.WithCancelCause(t.Context())
 	t.Cleanup(func() { cancel(nil) })
-	return &ctxtest.Countdown{Context: ctx, Left: left, OnRefuse: func() { cancel(errInterrupted) }}
+	return &ctxtest.Countdown{Context: ctx, Left: left, OnCancel: func() { cancel(errInterrupted) }}
 }
 
 // TestGenerate_StopsAtASignalAndTheNextRunRecovers stops a run at every check
@@ -351,7 +351,7 @@ func interruptedAt(t *testing.T, left int) *ctxtest.Countdown {
 // next run leaves every root whole and a third finds nothing to write.
 func TestGenerate_StopsAtASignalAndTheNextRunRecovers(t *testing.T) {
 	registering(t, writingTarget("go", goFiles), writingTarget("ts", tsFiles))
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	const before, inGo, between, inTS = "before the writes", "in the first root", "between the roots", "in the last root"
 	for _, format := range []string{"text", "json"} {
 		t.Run(format, func(t *testing.T) {
@@ -399,8 +399,8 @@ func TestGenerate_StopsAtASignalAndTheNextRunRecovers(t *testing.T) {
 				generatedTree(t, tsRoot, tsFiles)
 				code, _, stderr = generate(t.Context(), spec, "--project", project)
 				require.Equal(t, 0, code, stderr)
-				assert.Contains(t, stderr, "go: 0 written, 0 pruned, 0 kept, under ", "stopped at check %d", left)
-				assert.Contains(t, stderr, "ts: 0 written, 0 pruned, 0 kept, under ", "stopped at check %d", left)
+				assert.Contains(t, stderr, "go: 0 written, 0 pruned, 0 preserved (modified), under ", "stopped at check %d", left)
+				assert.Contains(t, stderr, "ts: 0 written, 0 pruned, 0 preserved (modified), under ", "stopped at check %d", left)
 			}
 			assert.Equal(t, []string{before, inGo, between, inTS}, slices.Compact(stops), "a stop falls in each, in turn")
 		})
@@ -412,7 +412,7 @@ func TestGenerate_StopsAtASignalAndTheNextRunRecovers(t *testing.T) {
 // the signal alone, as a stopped compile does, and writes to no root.
 func TestGenerate_AStopDuringItsFindingsWritesNothing(t *testing.T) {
 	registering(t, writingTarget("go", goFiles), writingTarget("ts", tsFiles))
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	for _, format := range []string{"text", "json"} {
 		t.Run(format, func(t *testing.T) {
 			project, directory := projectWith(t, "go", "ts")
@@ -423,7 +423,7 @@ func TestGenerate_AStopDuringItsFindingsWritesNothing(t *testing.T) {
 			assert.Equal(t, exitFailure, code)
 			findings, saysStopped := strings.CutSuffix(stderr.buf.String(), stoppedByInterrupt)
 			require.True(t, saysStopped, "stderr: %s", &stderr.buf)
-			assert.Equal(t, 2, strings.Count(findings, "engine/first-generation"), "the findings under way are finished")
+			assert.Equal(t, 2, strings.Count(findings, "engine/manifest-absent"), "the findings under way are finished")
 			assert.Nil(t, tree(t, filepath.Join(directory, "sdk")), "no root is written")
 		})
 	}
@@ -436,7 +436,7 @@ func TestGenerate_AStopDuringItsFindingsWritesNothing(t *testing.T) {
 func TestGenerate_AStopDuringTheFindingsOfAFailedRunComesTooLate(t *testing.T) {
 	registering(t, writingTarget("go", goFiles))
 	for _, format := range []string{"text", "json"} {
-		for name, spec := range map[string]string{"the compile's": unresolvedRefSpec, "a write's plan's": testspec.Tiny} {
+		for name, spec := range map[string]string{"the compile's": unresolvedRefSpec, "a write's plan's": testspec.OpenAPI31Ping} {
 			t.Run(name+" findings in "+format, func(t *testing.T) {
 				project, directory := projectWith(t, "go")
 				owned := filepath.Join(directory, "sdk", "go", "client.go")
@@ -477,7 +477,7 @@ func TestGenerate_NamesTheTargetsItDidNotReach(t *testing.T) {
 		targets[index], quoted[index] = writingTarget(keys[index], tsFiles), strconv.Quote(string(keys[index]))
 	}
 	registering(t, targets...)
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	for _, tc := range []struct {
 		name  string
 		after int

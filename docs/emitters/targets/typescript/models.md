@@ -17,7 +17,7 @@ an intersection are aliases too, so a model that starts to narrow a union keeps 
 caller declaration merging, and no time: the golden spec's types compiled in 2.7 s as interfaces and
 2.3 s as aliases (6.0.3).
 
-`TypePlan.Flattened` is written out in each model, as on the other targets
+`plan.Type.FlattenedProperties` is written out in each model, as on the other targets
 ([inheritance](../../refine/models.md#inheritance)). A member's documentation is its own, followed
 by its format, its default and its bounds.
 
@@ -116,7 +116,7 @@ A catch-all of `unknown` needs none added. 135 of the golden spec's models decla
 catch-all, 56 of them a typed one. Typing the whole model as an intersection keeps each exact and
 lets no literal be written.
 
-A member `TypePlan.Undeclared` lists is a required member of the catch-all's type.
+A member `plan.Type.UndeclaredRequired` lists is a required member of the catch-all's type.
 
 ## Unknown members
 

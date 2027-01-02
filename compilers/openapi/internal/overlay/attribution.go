@@ -11,8 +11,8 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // attribute records where each node the overlay wrote sits in root's tree,
@@ -24,9 +24,9 @@ import (
 // key's length (GitHub #875). A key the overlay introduced is placed at its
 // member's position too.
 func attribute(ctx context.Context, root *yaml.Node, written map[*yaml.Node]bool, walks budget.Limit,
-) (*provenance.Positions, bool) {
-	positions := provenance.NewPositions()
-	top := nodeview.DocumentRoot(root)
+) (*provenance.OverlayTrie, bool) {
+	positions := provenance.NewOverlayTrie()
+	top := yamltree.DocumentRoot(root)
 	if top == nil {
 		return positions, true
 	}
@@ -81,7 +81,7 @@ func (f *frame) token() string {
 
 // position returns f's position in positions, recording it and every position
 // above it that is not recorded yet, in as many steps as f is deep.
-func (f *frame) position(positions *provenance.Positions) *provenance.Position {
+func (f *frame) position(positions *provenance.OverlayTrie) *provenance.Position {
 	var pending []*frame
 	for at := f; at.at == nil; at = at.holder {
 		pending = append(pending, at)
@@ -96,8 +96,8 @@ func (f *frame) position(positions *provenance.Positions) *provenance.Position {
 	return f.at
 }
 
-// children returns the frames beneath frameValue, placed the way the compiler
-// places them: a mapping's values under their keys as nodeview.KeyOf names
+// children returns the frames beneath current, placed the way the compiler
+// places them: a mapping's values under their keys as yamltree.KeyOf names
 // them, a sequence's elements under their positions, and a `<<` merge's value
 // at the mapping merging it.
 //
@@ -105,19 +105,19 @@ func (f *frame) position(positions *provenance.Positions) *provenance.Position {
 // frame, since a member is added with its key. An alias node is a leaf,
 // because the content it names lives at the anchor's own position, which
 // the walk reaches there, and the overlay writes no alias.
-func children(frameValue *frame) []*frame {
-	switch frameValue.node.Kind {
+func children(current *frame) []*frame {
+	switch current.node.Kind {
 	case yaml.MappingNode:
-		out := make([]*frame, 0, len(frameValue.node.Content)/2)
-		for i := 0; i+1 < len(frameValue.node.Content); i += 2 {
-			key, own := nodeview.KeyOf(frameValue.node.Content[i])
-			out = append(out, &frame{node: frameValue.node.Content[i+1], key: frameValue.node.Content[i], holder: frameValue, name: key, merged: !own})
+		out := make([]*frame, 0, len(current.node.Content)/2)
+		for i := 0; i+1 < len(current.node.Content); i += 2 {
+			key, own := yamltree.KeyOf(current.node.Content[i])
+			out = append(out, &frame{node: current.node.Content[i+1], key: current.node.Content[i], holder: current, name: key, merged: !own})
 		}
 		return out
 	case yaml.SequenceNode:
-		out := make([]*frame, 0, len(frameValue.node.Content))
-		for i, child := range frameValue.node.Content {
-			out = append(out, &frame{node: child, holder: frameValue, index: i, element: !frameValue.merged, merged: frameValue.merged})
+		out := make([]*frame, 0, len(current.node.Content))
+		for i, child := range current.node.Content {
+			out = append(out, &frame{node: child, holder: current, index: i, element: !current.merged, merged: current.merged})
 		}
 		return out
 	default:

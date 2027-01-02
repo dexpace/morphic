@@ -72,7 +72,7 @@ func TestCompile_ALoneHalfOfASurrogatePairIsStillRefused(t *testing.T) {
 
 			assert.Nil(t, doc)
 			require.Len(t, diags, 1, "%+v", diags)
-			assert.Equal(t, diag.UndecodableSource, diags[0].Code)
+			assert.Equal(t, diag.ParseError, diags[0].Code)
 			assert.Equal(t, ir.SeverityError, diags[0].Severity)
 			assert.Contains(t, diags[0].Message, "found invalid Unicode character escape code")
 		})

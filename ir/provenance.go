@@ -250,7 +250,7 @@ func FirstOutsideTable(diags []Diagnostic, count int) (Diagnostic, bool) {
 
 // MergeDiagnostics returns stored followed by every diagnostic of produced
 // that stored does not already hold, identity being the whole value (Diagnostic.Key), the
-// one compilers/compile dedupes on. A compiler hands its findings back on two
+// one compilers/compilerkit dedupes on. A compiler hands its findings back on two
 // channels and need fill only one, so taking either list over the other loses
 // what the other held.
 //

@@ -14,8 +14,8 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/overlay"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // TestApply_KeepsTheAliasesACopyHolds pins a copy of an anchored node that
@@ -56,10 +56,10 @@ func TestApply_KeepsTheWriterOfAMergedMemberItWrote(t *testing.T) {
 func deepMerge() string {
 	var text strings.Builder
 	text.WriteString(head + "x-d0: &d0 {k0: 0}\n")
-	for i := 1; i <= nodeview.MergeDepthLimit+2; i++ {
+	for i := 1; i <= yamltree.MergeDepthLimit+2; i++ {
 		fmt.Fprintf(&text, "x-d%d: &d%d {<<: *d%d}\n", i, i, i-1)
 	}
-	fmt.Fprintf(&text, "x-m: {<<: *d%d}\n", nodeview.MergeDepthLimit+2)
+	fmt.Fprintf(&text, "x-m: {<<: *d%d}\n", yamltree.MergeDepthLimit+2)
 	text.WriteString("x-a: &a {k: {" + strings.Repeat("a: {", 20) + strings.Repeat("}", 20) + "}}\nx-c: {<<: *a, own: 1}\n")
 	return text.String()
 }
@@ -98,7 +98,7 @@ func TestApply_RefusesASelectorThroughMergesPastTheDepthItReads(t *testing.T) {
 	require.Len(t, diags, 1, "%+v", diags)
 	assert.Equal(t, diag.OverlayFailed, diags[0].Code)
 	assert.Equal(t, fmt.Sprintf(`overlay action 1 of 1 (update "$['x-m'].*"): it selects through a mapping whose `+
-		"`<<` merges run deeper than %d levels", nodeview.MergeDepthLimit), diags[0].Message)
+		"`<<` merges run deeper than %d levels", yamltree.MergeDepthLimit), diags[0].Message)
 }
 
 // TestApply_RefusesAnOverlayDocumentOfTheWrongShape pins the reader's
@@ -109,10 +109,10 @@ func TestApply_RefusesAnOverlayDocumentOfTheWrongShape(t *testing.T) {
 	const v12 = "overlay: 1.2.0\ninfo: {title: o, version: \"1\"}\n"
 	var chain strings.Builder
 	chain.WriteString("overlay: 1.1.0\nx-i0: &i0 {title: o, version: \"1\"}\n")
-	for i := 1; i <= nodeview.MergeDepthLimit+2; i++ {
+	for i := 1; i <= yamltree.MergeDepthLimit+2; i++ {
 		fmt.Fprintf(&chain, "x-i%d: &i%d {<<: *i%d}\n", i, i, i-1)
 	}
-	fmt.Fprintf(&chain, "info: {<<: *i%d}\nactions:\n  - target: $.info\n    update: {a: b}\n", nodeview.MergeDepthLimit+2)
+	fmt.Fprintf(&chain, "info: {<<: *i%d}\nactions:\n  - target: $.info\n    update: {a: b}\n", yamltree.MergeDepthLimit+2)
 	tests := map[string]struct{ overlay, at string }{
 		"an action that is no object": {v11 + "  - 1\n", "/actions/0"},
 		"an info merging too deep":    {chain.String(), "/info"},
@@ -195,7 +195,7 @@ func TestApply_KeepsAKeyThatIsNoScalarWhereItFlattensAMerge(t *testing.T) {
 			origin, root, diags := applied(t, src, v11+action, false)
 
 			require.True(t, origin.Applied(), "%+v", diags)
-			doc := nodeview.DocumentRoot(root)
+			doc := yamltree.DocumentRoot(root)
 			require.Equal(t, "x-m", doc.Content[8].Value)
 			node := doc.Content[9]
 			var sequences int
@@ -232,12 +232,12 @@ func TestApply_KeepsAMergeTheSourceRefusesWhereItFlattensOne(t *testing.T) {
 			origin, root, diags := applied(t, src, v11+"  - target: $['x-m']\n    update: {s: 4}\n", false)
 
 			require.True(t, origin.Applied(), "%+v", diags)
-			doc := nodeview.DocumentRoot(root)
+			doc := yamltree.DocumentRoot(root)
 			require.Equal(t, "x-m", doc.Content[6].Value)
 			node := doc.Content[7]
 			merges := 0
 			for i := 0; i+1 < len(node.Content); i += 2 {
-				if nodeview.IsMergeKey(node.Content[i]) {
+				if yamltree.IsMergeKey(node.Content[i]) {
 					merges++
 				}
 			}

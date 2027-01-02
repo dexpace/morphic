@@ -28,7 +28,7 @@ import (
 	"github.com/stretchr/testify/require"
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // decoded is what unmarshal reports for a document it decodes, whatever its
@@ -629,7 +629,7 @@ func nullTypeIsEmpty(t *testing.T) {
 // source winning and none overriding the mapping's own key; a source writing a
 // key twice gives its first copy; a `<<` naming no mapping merges nothing,
 // with no finding; and only a scalar `<<` tagged `!!merge` is a merge key,
-// which nodeview.IsMergeKey writes out.
+// which yamltree.IsMergeKey writes out.
 func mergeKeys(t *testing.T) {
 	t.Run("predicate", mergeKeyPredicate)
 	t.Run("spellings", mergeKeySpellings)
@@ -663,7 +663,7 @@ func mergeKeys(t *testing.T) {
 		"a source's repeated key gives its first copy: %s", revisit(t, result{}))
 }
 
-// mergeKeyPredicate holds nodeview.IsMergeKey to the library's over every
+// mergeKeyPredicate holds yamltree.IsMergeKey to the library's over every
 // kind, tag, value and style a key node carries, and requires the grid to
 // reach a true row so that agreement on false alone cannot pass.
 func mergeKeyPredicate(t *testing.T) {
@@ -672,7 +672,7 @@ func mergeKeyPredicate(t *testing.T) {
 	values := []string{"", "<", "<<", "<<<"}
 	styles := []yaml.Style{0, yaml.DoubleQuotedStyle}
 
-	assert.Equal(t, yml.IsMergeKey(nil), nodeview.IsMergeKey(nil), "nil: %s", revisit(t, result{}))
+	assert.Equal(t, yml.IsMergeKey(nil), yamltree.IsMergeKey(nil), "nil: %s", revisit(t, result{}))
 	merging := 0
 	for _, kind := range kinds {
 		for _, tag := range tags {
@@ -680,7 +680,7 @@ func mergeKeyPredicate(t *testing.T) {
 				for _, style := range styles {
 					node := &yaml.Node{Kind: kind, Tag: tag, Value: value, Style: style}
 					want := yml.IsMergeKey(node)
-					assert.Equal(t, want, nodeview.IsMergeKey(node),
+					assert.Equal(t, want, yamltree.IsMergeKey(node),
 						"kind %d tag %q value %q style %d: %s", kind, tag, value, style, revisit(t, result{}))
 					if want {
 						merging++

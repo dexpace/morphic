@@ -45,7 +45,7 @@ and every diagnostic is true, located, and decided from what actually happened.
 ## Compile and read every finding without per-code limits or shell distortion
 `compile-and-read-every-finding`
 
-- **Rule.** Pass `--diagnostics-per-code-limit 0` to `compile` and `validate`, keeping diagnostics
+- **Rule.** Pass `--diagnostics-limit 0` to `compile` and `validate`, keeping diagnostics
   beside the IR with `2>"$file"`, reading them via `validate --verify`, or counting from `compile`'s
   JSON (`jq '.diagnostics | length'`). Never `2>&1 >/dev/null | grep` (zsh `MULTIOS` sends IR into
   the pipe too, doubling counts). A JSON report takes
@@ -54,7 +54,7 @@ and every diagnostic is true, located, and decided from what actually happened.
 - **Why.** Default limits hid 3 of 7 findings (#1964), 2 of 5 (#2045) and 10 of 18 added warnings
   on #1977's sweep.
 - **Probe.** `go run ./cmd/morphic validate testdata/conformance/openapi/extension-promotion.yaml 2>&1 | tail -1`
-  beside `--diagnostics-per-code-limit 0` piped to `grep -c -E '^(error|warning|info) '` (4 of 7
+  beside `--diagnostics-limit 0` piped to `grep -c -E '^(error|warning|info) '` (4 of 7
   against 7).
 
 ## Prove each keyword the reader accepts changes the output
@@ -71,8 +71,8 @@ and every diagnostic is true, located, and decided from what actually happened.
   IR, `Sources` cleared, and diagnostics; byte-identical output is an unreported drop, which
   `$comment`, dropped by rule, must show. Enumerate the keywords from the source schema.
 
-## Compile each draft spelling beside its 2020-12 twin at every position
-`draft-spelling-beside-its-twin`
+## Compile each draft spelling alongside its 2020-12 twin at every position
+`draft-spelling-with-its-twin`
 
 - **Rule.** For a change to how a draft's spelling reads (`id`, `definitions`, `dependencies`, a
   list under `items`), compile it beside its 2020-12 twin (`$id`, `$defs`, `dependentRequired` or
@@ -96,7 +96,7 @@ and every diagnostic is true, located, and decided from what actually happened.
 - **Probe.** Each position draws the same code on both builds.
 
 ## Report malformed or unusable input instead of mapping it to a valid-looking value
-`no-silent-fallback-to-a-valid-looking-value`
+`no-unreported-fallback-to-valid-value`
 
 - **Rule.** A parser fallback, default switch arm or sentinel must never turn unreadable, forbidden
   or unusable input into a value that looks deliberate ({0,0} status, empty AuthRequirement, guessed
@@ -108,12 +108,12 @@ and every diagnostic is true, located, and decided from what actually happened.
 - **Probe.** Compile each malformed or forbidden spelling the parser can meet and diff its IR
   against the deliberate spelling; identical IR or an empty diagnostic list is the defect.
 
-## Make every early return, fast path and carrier constructor carry the shared path's data
+## Make every early return, fast path and usage-site constructor carry the shared path's data
 `fast-paths-carry-what-the-shared-path-does`
 
 - **Rule.** When a helper returns early (existing owner, interned node, zero children) or a new
-  construct builds its carrier inline or calls a shared constructor, check it applies everything the
-  main path applies: every argument at every call site, every fill function, every hook.
+  construct builds its usage site inline or calls a shared constructor, check it applies everything
+  the main path applies: every argument at every call site, every fill function, every hook.
 - **Why.** An early return on an existing owner and an interning short-circuit skipped the
   constraint path, and an inline-built header Property skipped the detail filler, dropping docs,
   extensions and constraints silently (#363, #149).
@@ -135,7 +135,7 @@ and every diagnostic is true, located, and decided from what actually happened.
   complementary keys from each side in both declaration orders and cmp.Diff the documents.
 
 ## Pair every new check with must-report-nothing fixtures for valid input
-`check-stays-silent-on-valid-input`
+`check-emits-nothing-on-valid-input`
 
 - **Rule.** A conflict detector, refusal or structural guard must flag only what it can prove wrong:
   test satisfiable narrowings, opaque types, every valid spelling a spec version allows,
@@ -196,7 +196,7 @@ and every diagnostic is true, located, and decided from what actually happened.
   claims.
 
 ## Lower into the IR's typed field, and pick the Unmodeled reason by its strength
-`unmodeled-reason-and-typed-home`
+`unmodeled-reason-and-typed-field`
 
 - **Rule.** Before keeping a keyword verbatim, check the IR for a typed field. When the design
   promises a lowering, compile each promised case. Classify a kept entry by whether the IR reflects
@@ -213,7 +213,7 @@ and every diagnostic is true, located, and decided from what actually happened.
 - **Rule.** Hold each kept entry's reason to the promise `docs/ir/unmodeled.md#what-a-key-promises`
   gives it, and to the reason the compiler gives the nearest construct of the same kind
   (`git grep -n 'ir.Reason' -- compilers/`; `keyClass` in
-  `compilers/openapi/internal/annotation/unknown.go`). A tracker Direction is no precedent.
+  `compilers/openapi/internal/unmodeled/unknown.go`). A tracker Direction is no precedent.
 - **Why.** #1498 kept unmapped encoding entries under `unimplemented` beside `out_of_scope` for
   undefined keys, following a Direction while saying the entries stay (#1791, #1792).
 - **Probe.** Compile #1791's reproduction spec and run
@@ -230,19 +230,19 @@ and every diagnostic is true, located, and decided from what actually happened.
   probe whether load already reports every instance (`references/openapi-lessons.md#validator-scope`).
 - **Why.** A bad numeric bound and an ill-formed string each drew two reports, and per-reader
   reports of a `null` schema missed positions load already reported (#539, #23, #1066).
-- **Probe.** Plant each defect the overlapping checks cover and assert exactly one entry for it
+- **Probe.** Inject each defect the overlapping checks cover and assert exactly one entry for it
   (`references/lossless-and-diagnostics.md#exactly-one-before-the-dedup`).
 
-## Assert a single finding before `compile.Diags` deduplicates
+## Assert a single finding before `compilerkit.Diags` deduplicates
 `exactly-one-before-the-dedup`
 
 - **Rule.** Assert "exactly one" where the reports are returned, before `Append` in
-  `compilers/compile/diags.go` drops an identical duplicate, or plant a duplicate differing in
+  `compilers/compilerkit/diags.go` drops an identical duplicate, or inject a duplicate differing in
   message or pointer so it survives deduplication.
 - **Why.** Duplicating `routeEntry`'s report in `compilers/openapi/internal/schema/mapping.go`
   passed compile-level tests (`ok`) and failed only the unit test (`FAIL`) (#1879).
-- **Probe.** Plant a second identical diagnostic in the returning function and confirm a unit test
-  fails before the slice reaches `compile.Diags`.
+- **Probe.** Inject a second identical diagnostic in the returning function and confirm a unit test
+  fails before the slice reaches `compilerkit.Diags`.
 
 ## Prove every return path and caller delivers its diagnostics
 `every-return-path-delivers-diagnostics`
@@ -255,7 +255,7 @@ and every diagnostic is true, located, and decided from what actually happened.
   operation-extension warning with no test failing (#480, #565). An anchor index returned its
   warning only from its first call, so a caller dropping the result lost it for good (#212).
 - **Probe.** Delete the report on each return path and each caller in turn and confirm a test
-  reddens.
+  fails.
 
 ## Read every ok flag, error and exit status
 `check-every-failure-signal`
@@ -315,18 +315,18 @@ and every diagnostic is true, located, and decided from what actually happened.
 - **Rule.** When a change reads a concept the source can spell several ways (nullability as a
   keyword or a null branch, `schema` or `content`, ASCII and non-ASCII twins, case-insensitive
   tokens in another case, both orders of an adjacency, a reference chain
-  (`references/lossless-and-diagnostics.md#reference-chain-beside-its-twin`)), write one case per
+  (`references/lossless-and-diagnostics.md#reference-chain-with-its-twin`)), write one case per
   spelling and assert identical IR, severities and exit codes.
 - **Why.** The null-spelling fix handled keyword spellings only, so a null `oneOf` branch dropped
   `Nullable` at every reference, and a header written with `content` lowered as untyped (#101,
   #185).
 - **Probe.** For a spelling `internal/harness/openapicases` writes (a named schema's `$ref` beside
   its keywords or in an `allOf`), `go run ./cmd/morphic-harness -cases full` reports no spelling
-  finding the records leave unexplained. For the others, build a table of the spellings and assert
+  finding the baselines leave unexplained. For the others, build a table of the spellings and assert
   identical IR and diagnostic codes.
 
-## Write a reference chain beside its one-hop twin until the schema cases write it
-`reference-chain-beside-its-twin`
+## Write a reference chain alongside its one-hop twin until the schema cases write it
+`reference-chain-with-its-twin`
 
 - **Rule.** A conjunct, branch or target written through a schema that is only a `$ref`, or in 3.1
   a `$dynamicRef`, is a spelling of its own: write it beside its twin naming the target, one case
@@ -385,7 +385,7 @@ and every diagnostic is true, located, and decided from what actually happened.
 - **Why.** #1498 kept whole an unmapped Encoding Object while its lowered twin drew two
   `unknown-object-key` warnings and a `reserved-header-name` (#1660); `main`'s other kept-whole
   objects drop them too (#1662).
-- **Probe.** `diff <(go run ./cmd/morphic validate --verify --diagnostics-per-code-limit 0 a.yaml 2>&1 | grep -E '^(error|warning|info) ' | cut -d' ' -f1,2) <(go run ./cmd/morphic validate --verify --diagnostics-per-code-limit 0 b.yaml 2>&1 | grep -E '^(error|warning|info) ' | cut -d' ' -f1,2)`.
+- **Probe.** `diff <(go run ./cmd/morphic validate --verify --diagnostics-limit 0 a.yaml 2>&1 | grep -E '^(error|warning|info) ' | cut -d' ' -f1,2) <(go run ./cmd/morphic validate --verify --diagnostics-limit 0 b.yaml 2>&1 | grep -E '^(error|warning|info) ' | cut -d' ' -f1,2)`.
 
 ## Decide and test the combination when keywords co-occur
 `test-co-declared-keywords-together`

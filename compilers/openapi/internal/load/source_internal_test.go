@@ -20,13 +20,13 @@ import (
 
 // TestTreeOf_IndexesUnderTheLoadsContext pins that the tree's pointer
 // index is built under the context the load runs under, once a node is first
-// asked about (scan.Pointers).
+// asked about (treescan.NewPointerIndex).
 func TestTreeOf_IndexesUnderTheLoadsContext(t *testing.T) {
 	t.Parallel()
 	root := decodeRoot(t, "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\n")
 	ctx := &ctxtest.Countdown{Context: t.Context(), Left: math.MaxInt}
 
-	tree := treeOf(ctx, provenance.Doc{}, root)
+	tree := treeOf(ctx, provenance.DocLocator{}, root)
 	require.Zero(t, ctx.Calls, "nothing is indexed before a node is asked about")
 
 	assert.True(t, treeHolds(tree, root.Content[0]))
@@ -39,7 +39,7 @@ func TestTreeOf_IndexesUnderTheLoadsContext(t *testing.T) {
 func TestWalkedFrom_AnswersAtTheLastNodeItReaches(t *testing.T) {
 	t.Parallel()
 	root := decodeRoot(t, "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\n")
-	tree := treeOf(t.Context(), provenance.Doc{}, root)
+	tree := treeOf(t.Context(), provenance.DocLocator{}, root)
 
 	for _, locate := range []specrules.Locator{walkedFrom(root, tree.Node), reachedLocator(tree, root)} {
 		got := locate("/info/nowhere/at/all")
@@ -47,9 +47,9 @@ func TestWalkedFrom_AnswersAtTheLastNodeItReaches(t *testing.T) {
 	}
 	assert.Equal(t, ir.Provenance{Source: 0}, walkedFrom(&yaml.Node{Kind: yaml.DocumentNode}, tree.Node)("/x"), "an empty tree is placed by source alone")
 
-	assert.False(t, treeHolds(provenance.Tree{}, root), "a tree that holds nothing holds no node")
+	assert.False(t, treeHolds(provenance.NodeLocator{}, root), "a tree that holds nothing holds no node")
 	assert.True(t, treeHolds(tree, root.Content[0]), "and one holds the nodes it indexed")
-	foreign := reachedLocator(provenance.Tree{}, root)("/info")
+	foreign := reachedLocator(provenance.NodeLocator{}, root)("/info")
 	assert.Equal(t, ir.Provenance{Source: foreign.Source, Position: foreign.Position}, foreign)
 	assert.Equal(t, 2, foreign.Position.Line)
 	assert.False(t, holds(ir.Diagnostic{Provenance: foreign}), "marked foreign")

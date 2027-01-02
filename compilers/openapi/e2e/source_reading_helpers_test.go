@@ -15,7 +15,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -33,7 +33,7 @@ const (
 
 	// srVersionReading is the code of a document read as YAML 1.2 that
 	// declares another version.
-	srVersionReading = "openapi/yaml-version-reading"
+	srVersionReading = "openapi/yaml-version-mismatch"
 )
 
 // compileText compiles data as the one source of a compile, with opts. A
@@ -55,7 +55,7 @@ func compileDir(t *testing.T, dir string, opts openapi.Options) (*ir.Document, [
 	require.NoError(t, err)
 	doc, diags, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: filepath.Join(dir, "main.yaml"), Data: data}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: opts})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: opts})
 	require.NoError(t, err)
 	return doc, diags
 }

@@ -14,7 +14,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpath"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -60,7 +60,7 @@ func TestReadSelector_SelectsWhatRFC9535sExamplesSelect(t *testing.T) {
 		require.Empty(t, diags, selector)
 
 		steps := budget.New(budget.Unbounded())
-		got, err := query.Select(t.Context(), nodeview.New(), &root, &steps)
+		got, err := query.Select(t.Context(), yamltree.New(), &root, &steps)
 		require.NoError(t, err, selector)
 		assert.Len(t, got, want.count, selector)
 		if want.holds == nil {

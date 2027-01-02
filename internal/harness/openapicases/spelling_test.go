@@ -20,18 +20,18 @@ import (
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
-// spellingRecord is the file listing what the spelling oracle finds, and
+// spellingFile is the file listing what the spelling oracle finds, and
 // spellingHeader the comment it opens with.
 const (
-	spellingRecord = "testdata/spelling.txt"
+	spellingFile   = "testdata/spelling.txt"
 	spellingHeader = "What the spelling oracle finds at the core cases, and the reason each finding\n" +
 		"stands: case name, what was found, reason (Reasons).\n"
 )
 
 // TestCore_SpellingsHoldTheRecord holds what the spelling oracle finds at the
-// core cases to its record: a finding it does not list, one it lists with
+// core cases to its baseline: a finding it does not list, one it lists with
 // another signature, a line naming no finding and a line whose reason Reasons
-// does not name each fail. -update rewrites the record, keeping each listed
+// does not name each fail. -update rewrites the baseline, keeping each listed
 // line's reason. No case faults.
 func TestCore_SpellingsHoldTheRecord(t *testing.T) {
 	results := slices.Concat(coreResults(t), groupResults(t))
@@ -39,15 +39,15 @@ func TestCore_SpellingsHoldTheRecord(t *testing.T) {
 		require.False(t, result.Faulted(), "%s: %s: %s", result.Spec, result.Outcome, result.Detail)
 	}
 	found := harness.Findings(results, harness.OracleSpelling)
-	record, err := openapicases.Record(harness.OracleSpelling)
+	baseline, err := openapicases.Baseline(harness.OracleSpelling)
 	require.NoError(t, err)
 
 	if irtest.Update() {
-		require.NoError(t, os.WriteFile(spellingRecord, record.Write(spellingHeader, found), 0o644))
+		require.NoError(t, os.WriteFile(spellingFile, baseline.Write(spellingHeader, found), 0o644))
 		return
 	}
-	unlisted, changed, stale, unreasoned := record.Judge(found, openapicases.Reasons())
-	assert.Empty(t, unlisted, "a finding the record does not list: fix the compiler, or list it with its reason (-update)")
+	unlisted, changed, stale, unreasoned := baseline.Compare(found, openapicases.Reasons())
+	assert.Empty(t, unlisted, "a finding the baseline does not list: fix the compiler, or list it with its reason (-update)")
 	assert.Empty(t, changed, changedAdvice)
 	assert.Empty(t, stale, "a line whose finding is gone: delete it (-update)")
 	assert.Empty(t, unreasoned, unreasonedAdvice)
@@ -64,14 +64,14 @@ var colliding = []string{
 }
 
 // TestCore_ARelocationCollidesAtTheListedGroupsAlone holds the core cases the
-// spelling oracle declines for a relocation that collides to colliding. No
-// record lists that decline, so a case starting to draw it would otherwise go
+// spelling oracle skips for a relocation that collides to colliding. No
+// baseline lists that skip, so a case starting to draw it would otherwise go
 // uncompared unseen. A case outside the core drawing it where the core case it
-// is like does not is held by nothing.
+// projects to does not is held by nothing.
 func TestCore_ARelocationCollidesAtTheListedGroupsAlone(t *testing.T) {
 	collides := func(result harness.Result) bool {
-		return slices.ContainsFunc(result.Verdicts, func(verdict harness.Verdict) bool {
-			return verdict.Declined == harness.DeclineRelocationCollides
+		return slices.ContainsFunc(result.OracleResults, func(oracleResult harness.OracleResult) bool {
+			return oracleResult.SkipReason == harness.SkipRelocationCollides
 		})
 	}
 	for _, result := range coreResults(t) {
@@ -95,9 +95,9 @@ func TestKindOnEntry_ClosureWithPropertiesEqualsFlat(t *testing.T) {
 	require.NoError(t, err)
 	const flat = `{"openapi":"3.1.0","info":{"title":"t","version":"1"},"paths":{},"components":{"schemas":{"C":{"type":"object","properties":{"a":{"type":"string"}},"additionalProperties":false}}}}`
 	const split = `{"openapi":"3.1.0","info":{"title":"t","version":"1"},"paths":{},"components":{"schemas":{"C":{"properties":{"a":{"type":"string"}},"additionalProperties":false,"allOf":[{"type":"object"}]}}}}`
-	flatResult, err := eng.RunSources(t.Context(), []compilers.Source{{Path: "openapi.json", Data: []byte(flat)}}, engine.RunOptions{Verify: true})
+	flatResult, err := eng.RunMemorySources(t.Context(), []compilers.Source{{Path: "openapi.json", Data: []byte(flat)}}, engine.RunOptions{Verify: true})
 	require.NoError(t, err)
-	splitResult, err := eng.RunSources(t.Context(), []compilers.Source{{Path: "openapi.json", Data: []byte(split)}}, engine.RunOptions{Verify: true})
+	splitResult, err := eng.RunMemorySources(t.Context(), []compilers.Source{{Path: "openapi.json", Data: []byte(split)}}, engine.RunOptions{Verify: true})
 	require.NoError(t, err)
 	assert.Empty(t, flatResult.Diagnostics)
 	assert.Empty(t, splitResult.Diagnostics)

@@ -18,15 +18,15 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers"
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx/servicectxtest"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/internal/ctxtest"
 	"github.com/dexpace/morphic/ir"
 )
@@ -310,7 +310,7 @@ func TestCompile_TheDocumentBudgetIsTheCallersToSet(t *testing.T) {
 		"components:\n  schemas:\n    A: {$ref: '" + srv.URL + "/0.yaml#/x'}\n"
 
 	_, diags, err := New().Compile(t.Context(), []compilers.Source{{Path: "spec.yaml", Data: []byte(src)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: Options{AllowExternalRefs: true, Limits: Limits{MaxExternalDocuments: 3}}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: Options{AllowExternalRefs: true, Limits: Limits{MaxExternalDocuments: 3}}})
 
 	require.NoError(t, err)
 	assert.Equal(t, int32(3), requests.Load())
@@ -387,8 +387,8 @@ func TestRun_RefusesAtEveryPhaseBoundaryOnCancellation(t *testing.T) {
 			t.Parallel()
 			ctx := &ctxtest.Countdown{Context: t.Context(), Left: tc.live}
 
-			doc, diags, err := run(ctx, servicetest.Context(t, openapitest.EmptySpec, service.Policy{}), inferences{},
-				compile.NewTypes(), compileddoc.New)
+			doc, diags, err := run(ctx, servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{}), inferences{},
+				compilerkit.NewTypeInterner(), irindex.New)
 
 			require.ErrorIs(t, err, context.Canceled)
 			assert.Nil(t, doc, "a partial registry is never assembled into a Document")
@@ -424,12 +424,12 @@ components:
 		loaded, _, err := load.Load(t.Context(), 0, source, loadOptions(Options{}.withDefaults(), nil, source))
 		require.NoError(t, err)
 		ctx := &ctxtest.Countdown{Context: t.Context(), Left: live}
-		_, diags, err := run(ctx, service.New(rootSrcIndex, loaded, loweringPolicy(Options{}.withDefaults())), inferencesOf(Options{}.withDefaults()),
-			compile.NewTypes(), compileddoc.New)
+		_, diags, err := run(ctx, servicectx.New(rootSrcIndex, loaded, loweringPolicy(Options{}.withDefaults())), inferencesOf(Options{}.withDefaults()),
+			compilerkit.NewTypeInterner(), irindex.New)
 		return ctx.Calls, diags, err
 	}
 	moved := func(diags []ir.Diagnostic) bool {
-		return openapitest.HasDiagCodeAt(diags, diag.UnhomedConstruct, "/components/schemas/Pet/discriminator/mapping/cat")
+		return openapitest.HasDiagCodeAt(diags, diag.UnmodeledConstruct, "/components/schemas/Pet/discriminator/mapping/cat")
 	}
 	// Uncancelled, Pet's settlement sets the entry routing to Cat, no subtype,
 	// aside; cancelling right

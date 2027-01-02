@@ -40,8 +40,8 @@ func FromOption(value, def int) Limit {
 // unbounded.
 func (l Limit) Max() (int, bool) { return l.most, l.bounded }
 
-// Admits reports whether a count of n is within l.
-func (l Limit) Admits(n int) bool { return !l.bounded || n <= l.most }
+// Allows reports whether a count of n is within l.
+func (l Limit) Allows(n int) bool { return !l.bounded || n <= l.most }
 
 // Cap returns l as the bound of a loop: its most, or math.MaxInt where l is
 // unbounded, which no count of what memory holds reaches.
@@ -52,13 +52,13 @@ func (l Limit) Cap() int {
 	return l.most
 }
 
-// Past returns the least count l does not admit, which is as far as a count
+// ExceedThreshold returns the least count l does not admit, which is as far as a count
 // need go to tell that it crosses l, or math.MaxInt where no int is past l.
-func (l Limit) Past() int { return sum(l.Cap(), 1) }
+func (l Limit) ExceedThreshold() int { return sum(l.Cap(), 1) }
 
-// Plus returns the Limit on two counts taken together, one within l and one
+// Add returns the Limit on two counts taken together, one within l and one
 // within limit: their sum, held at math.MaxInt, or unbounded where either is.
-func (l Limit) Plus(limit Limit) Limit {
+func (l Limit) Add(limit Limit) Limit {
 	if !l.bounded || !limit.bounded {
 		return Unbounded()
 	}

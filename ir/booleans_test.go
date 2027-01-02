@@ -27,7 +27,7 @@ var omittedWhenFalse = map[string]string{
 // declarations, so a boolean declared later meets it without an edit here.
 func TestIR_EveryBooleanIsWrittenWhenFalse(t *testing.T) {
 	t.Parallel()
-	shape, err := jsonshape.Read(irDecls(t), "Document")
+	shape, err := jsonshape.Extract(irDecls(t), "Document")
 	require.NoError(t, err)
 
 	reached := map[string]bool{}

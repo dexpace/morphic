@@ -1,6 +1,6 @@
 # Deciding once
 
-Where a fact is decided, once and by one implementation, what a remembered reading's key holds,
+Where a fact is decided, once and by one implementation, what a memoized reading's key holds,
 and how several declarations of one thing fold into it.
 `references/design-rules.md` holds the other design rules.
 
@@ -60,41 +60,42 @@ and how several declarations of one thing fold into it.
   step registered, ended in `compile/registry-refused` and kept the first fold's `b, c, d` where the
   intersection of all three is `c, d` (#2370).
 - **Probe.** `references/deciding-once.md#fold-the-whole-set`'s triple sweep compiles with no
-  `compile/registry-refused` and to one registry; with a plant registering each step's node, it
+  `compile/registry-refused` and to one registry; with a mutant registering each step's node, it
   reports that code.
 
-## Key a remembered reading on everything it reads that can vary
+## Key a memoized reading on everything it reads that can vary
 `remembered-reading-keys-what-it-reads`
 
-- **Rule.** A remembered reading's key (`ReadOncePerRun` in
-  `compilers/openapi/internal/lowering/lowering.go`) holds everything the reading reads that can
-  differ between callers: the context's document, through it its dialect, and what a function or
-  interface it is handed answers by (`references/deciding-once.md#handed-in-answers-join-the-key`).
-  `admissionsIn` in `compilers/openapi/internal/schema/admission.go` keys admissions by the asking
-  dialect.
+- **Rule.** A memoized reading's key (`Memoize` in
+  `compilers/openapi/internal/schemactx/schemactx.go`) holds everything the reading reads that can
+  differ between callers: the context's document, through it its dialect, and what any injected
+  callback or interface varies by (`references/deciding-once.md#injected-callbacks-in-cache-key`).
+  `admissionsIn` in `compilers/openapi/internal/schema/admission.go` keys admissions by the
+  asking dialect.
 - **Why.** #1996 keyed an `allOf` decision by schema alone while reading `c.SchemaRules()`, leaking
   the first caller's dialect across documents (#2093).
 - **Probe.** List what the reading and its callees read off the context
   (`references/deciding-once.md#context-reads-listed-by-type`); each that can differ between
   callers sits in the key.
 
-## Key a remembered reading on what a function or interface it is handed answers by
-`handed-in-answers-join-the-key`
+## Key a memoized reading on what an injected callback or interface varies by
+`injected-callbacks-in-cache-key`
 
-- **Rule.** A function or interface a remembered reading is handed, as the receiver or a parameter
-  of the caller of `ReadOncePerRun` or a field of one, is read too: the key holds what its answers
-  vary by, or it answers alike for every caller, listed by type
+- **Rule.** Any callback or interface passed to a memoized reading, as the receiver or a parameter
+  of the caller of `Memoize` or a field of one, is audited too: the cache key includes what its
+  results vary by, or it returns the same result for every caller, listed by type
   (`.claude/skills/morphic-verifying-changes/references/sweep-every-site.md#sweep-a-typed-mechanism-by-type`).
-- **Why.** `merge` reads through a handed-in `FieldDeclarationContext` answering per asking
-  document, which no context read shows (#2319).
-- **Probe.** `go run golang.org/x/tools/cmd/callgraph -algo cha -format '{{define "v"}}{{.Name}}{{$u:=.Type.Underlying}}{{if eq (printf "%T" $u) "*types.Pointer"}}{{$u = $u.Elem.Underlying}}{{end}}:{{printf "%T" $u}}{{if eq (printf "%T" $u) "*types.Struct"}}{{range $j := $u.NumFields}} .{{($u.Field $j).Name}}:{{printf "%T" ($u.Field $j).Type.Underlying}}{{end}}{{end}} {{end}}{{.Callee}}|{{.Caller}}|{{with .Caller.Signature.Recv}}{{template "v" .}}{{end}}{{range $i := $.Caller.Signature.Params.Len}}{{template "v" ($.Caller.Signature.Params.At $i)}}{{end}}' ./compilers/... | grep -E '^[^|]*ReadOncePerRun.*types\.(Interface|Signature)'`
+- **Why.** `merge` reads through an injected `FieldDeclarationContext` varying by asking document,
+  which no context read shows (#2319).
+- **Probe.** `go run golang.org/x/tools/cmd/callgraph -algo cha -format '{{define "v"}}{{.Name}}{{$u:=.Type.Underlying}}{{if eq (printf "%T" $u) "*types.Pointer"}}{{$u = $u.Elem.Underlying}}{{end}}:{{printf "%T" $u}}{{if eq (printf "%T" $u) "*types.Struct"}}{{range $j := $u.NumFields}} .{{($u.Field $j).Name}}:{{printf "%T" ($u.Field $j).Type.Underlying}}{{end}}{{end}} {{end}}{{.Callee}}|{{.Caller}}|{{with .Caller.Signature.Recv}}{{template "v" .}}{{end}}{{range $i := $.Caller.Signature.Params.Len}}{{template "v" ($.Caller.Signature.Params.At $i)}}{{end}}' ./compilers/... | grep -E '^[^|]*Memoize.*types\.(Interface|Signature)'`
   lists each, `error` and `any` included, a closure under its own: `operation.readSchema`, whose
   key's `part` pairs with `branch.read`.
 
-## List a remembered reading's context reads by type
+## List a memoized reading's context reads by type
 `context-reads-listed-by-type`
 
-- **Rule.** List what a reading and its callees read off a `lowering.Ctx` or `service.Ctx` by type
+- **Rule.** List what a reading and its callees read off a `schemactx.Context` or
+  `servicectx.Context` by type
   (`.claude/skills/morphic-verifying-changes/references/sweep-every-site.md#sweep-a-typed-mechanism-by-type`):
   each call to a method of a type those packages declare, by `callgraph -algo cha`, as
   `-algo static` skips a closure passed as a value, a reading's own body included; and each read
@@ -102,7 +103,7 @@ and how several declarations of one thing fold into it.
   read.
 - **Why.** A grep by the names most lowerings give a context missed `there.Rules()` and calls
   through `dc`, `use`, `in` and `entryCtx` (#2379).
-- **Probe.** `go run golang.org/x/tools/cmd/callgraph -algo cha -format '{{.Filename}}:{{.Line}} {{.Callee}}' ./compilers/... | grep -E '/(lowering|service)\.[[:alnum:]_]+\)\.'`
-  lists `compilers/openapi/internal/schema/twin.go:49`; with
-  `f=$(for p in ./compilers/openapi/internal/{lowering,service}; do go doc $p Ctx; done | awk '/^\t[A-Z]/ {print $1}' | paste -sd'|' -)`,
+- **Probe.** `go run golang.org/x/tools/cmd/callgraph -algo cha -format '{{.Filename}}:{{.Line}} {{.Callee}}' ./compilers/... | grep -E '/(schemactx|servicectx)\.[[:alnum:]_]+\)\.'`
+  lists `compilers/openapi/internal/schema/canonicalkeyword.go:49`; with
+  `f=$(for p in ./compilers/openapi/internal/{schemactx,servicectx}; do go doc $p Context; done | awk '/^\t[A-Z]/ {print $1}' | paste -sd'|' -)`,
   `grep -rnE "\.($f)([^[:alnum:]_]|$)" --include='*.go' compilers` lists the field reads.

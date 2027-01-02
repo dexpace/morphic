@@ -267,10 +267,10 @@ func assertPaginationInferred(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 
 	events := linkOperation(t, doc, "listEvents")
 	assert.Nil(t, events.Pagination, "two continuations settle no walk")
-	assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAt(diags, "openapi/undecided-pagination", "/paths/~1events/get"))
+	assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAt(diags, "openapi/ambiguous-pagination", "/paths/~1events/get"))
 	reported := 0
 	for _, diagnostic := range diags {
-		if diagnostic.Code == "openapi/undecided-pagination" {
+		if diagnostic.Code == "openapi/ambiguous-pagination" {
 			reported++
 		}
 	}
@@ -285,9 +285,9 @@ func assertPaginationInferred(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 // alone reported, as the one whose reading reached its trigger and stopped.
 func assertIdempotencyInference(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	assert.Equal(t, []jsontext.Pointer{"/paths/~1payments~1{id}/delete"},
-		openapitest.PointersOf(diags, "openapi/undecided-idempotency"))
+		openapitest.PointersOf(diags, "openapi/ambiguous-idempotency"))
 	assert.Equal(t, "no idempotency token is inferred: 2 header parameters are named Idempotency-Key, compared without case",
-		openapitest.DiagMessageAt(t, diags, "openapi/undecided-idempotency", ir.SeverityInfo,
+		openapitest.DiagMessageAt(t, diags, "openapi/ambiguous-idempotency", ir.SeverityInfo,
 			"/paths/~1payments~1{id}/delete"))
 	for _, tc := range []struct {
 		operation string

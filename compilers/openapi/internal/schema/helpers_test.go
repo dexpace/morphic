@@ -23,7 +23,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/passes"
 )
@@ -140,7 +140,7 @@ func unionReading(doc *ir.Document, name string) string {
 func conflictDiags(diags []ir.Diagnostic) []ir.Diagnostic {
 	var out []ir.Diagnostic
 	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.ConflictingRedecl {
+		if diagnostic.Code == diag.ConflictingRedeclaration {
 			out = append(out, diagnostic)
 		}
 	}
@@ -192,7 +192,7 @@ func compileFiles(t *testing.T, files map[string]string, root string, opts opena
 	}
 	doc, diags, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: opts})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: opts})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 	return doc, diags, dir

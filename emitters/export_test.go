@@ -3,10 +3,11 @@
 
 package emitters
 
-// BoundParts returns the key and the configuration bound holds, so a test
-// reads a Bound, which production code reads only by generating with it.
-func BoundParts(bound Bound) (TargetKey, Configuration) {
-	return bound.key, bound.configuration
+// ConfiguredTargetParts returns the key and the configuration target holds, so
+// a test reads a ConfiguredTarget, which production code reads only by
+// generating with it.
+func ConfiguredTargetParts(target ConfiguredTarget) (TargetKey, Configuration) {
+	return target.key, target.configuration
 }
 
 // QuoteBounded is quoteBounded, so a test holds the one bound every quote in

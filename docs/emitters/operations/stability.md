@@ -5,9 +5,9 @@ the tier of every member stating none, nearest group first, never copied down
 ([stability](../../ir/operations.md#stability)). A tier shapes how an SDK presents a call and
 nothing it sends: an operation of any tier is called alike.
 
-The plan resolves it once, `OpPlan.Stability` ([OpPlan](../plan/operations.md)): the operation's own
-tier, else the nearest group's that states one, else none. An unstated tier is never read as
-`stable`, so nothing renders a badge or an annotation for it.
+The plan resolves it once, `plan.Operation.Stability` ([plan.Operation](../plan/operations.md)): the
+operation's own tier, else the nearest group's that states one, else none. An unstated tier is never
+read as `stable`, so nothing renders a badge or an annotation for it.
 
 What a tier lowers to is each target's, with one floor every target keeps: an `alpha` or `beta`
 operation's documentation says its tier and what the tier means, in the generated code and in the

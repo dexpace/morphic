@@ -14,7 +14,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
 )
 
 // TestBindAll_BindsEveryRefInTheCorpus holds every spec under testdata to the
@@ -42,14 +42,14 @@ func TestBindAll_BindsEveryRefInTheCorpus(t *testing.T) {
 				continue
 			}
 			checked++
-			for item := range walkSource(t.Context(), doc.Doc, doc.Siblings, doc.MediaTypes) {
+			for item := range walkSource(t.Context(), doc.Doc, doc.PathItemSiblings, doc.MediaTypes) {
 				require.NoError(t, item.Match(soa.Matcher{Any: func(model any) error {
 					assertBound(t, doc.Bindings, model, fmt.Sprintf("%s (external %v) at %s", path, external,
 						item.Location.ToJSONPointer()))
 					return nil
 				}}), path)
 			}
-			for _, reference := range table.References() {
+			for _, reference := range table.ObjectRefs() {
 				assert.NotNil(t, doc.Bindings.ObjectAt(reference.Site, reference.Kind), "%s (external %v): a wrapper at %v",
 					path, external, reference.Site)
 			}
@@ -61,7 +61,7 @@ func TestBindAll_BindsEveryRefInTheCorpus(t *testing.T) {
 // assertBound requires model, a wrapper or a schema of the source's model,
 // written as a reference, to have the table's entry at the position it was
 // read at, named at.
-func assertBound(t *testing.T, b *typed.Bindings, model any, at string) {
+func assertBound(t *testing.T, b *refmodel.Bindings, model any, at string) {
 	t.Helper()
 	if js, ok := model.(*schemaRef); ok {
 		if js.IsReference() {

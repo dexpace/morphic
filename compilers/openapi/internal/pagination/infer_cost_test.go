@@ -15,7 +15,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
-	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
+	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/pagination"
 )
@@ -42,7 +42,7 @@ func searchSpec(n int) string {
 	return openapitest.PathsSpec(paths.String())
 }
 
-// inferBytes returns the fewest bytes InferWalks allocates in three runs over
+// inferBytes returns the fewest bytes Infer allocates in three runs over
 // the service src declares, compiled with inference off, the paginations each
 // run fills taken off again before the next.
 func inferBytes(t *testing.T, src string, operations int) float64 {
@@ -56,11 +56,11 @@ func inferBytes(t *testing.T, src string, operations int) float64 {
 	for range 3 {
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
-		diags := pagination.InferWalks(pagination.Inference{}, compileddoc.New(doc), nil)
+		diags := pagination.Infer(pagination.Inference{}, irindex.New(doc), nil)
 		runtime.ReadMemStats(&after)
 		require.Empty(t, diags, "every size fills its paginations alike")
 		filled := 0
-		for _, operation := range compileddoc.New(doc).Operations {
+		for _, operation := range irindex.New(doc).Operations {
 			if operation.Pagination != nil {
 				filled++
 			}

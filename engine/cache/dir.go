@@ -13,8 +13,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/engine/internal/atomicfile"
-	"github.com/dexpace/morphic/engine/reader"
 )
 
 // MaxBytes bounds a Dir's entries, and so one entry: room for eleven of the 96 MB
@@ -74,7 +74,7 @@ func (d *Dir) Load(ctx context.Context, key Key) ([]byte, bool, error) {
 	if d.path == "" {
 		return nil, false, errNoDirectory
 	}
-	entry, err := reader.ReadSource(ctx, d.fileOf(key), d.limit)
+	entry, err := docloader.ReadRegularFile(ctx, d.fileOf(key), d.limit)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, false, nil
 	}

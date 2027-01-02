@@ -15,7 +15,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ynode"
 	"github.com/dexpace/morphic/internal/ctxtest"
 	"github.com/dexpace/morphic/ir"
@@ -106,7 +106,7 @@ func TestSequence_CountsEachActionOnTheTreeItRunsAgainst(t *testing.T) {
 	var fresh yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(sequenceSpec), &fresh))
 	steps := budget.New(budget.Unbounded())
-	matched, err := planOf(t, head+later).actions[0].targets.Select(t.Context(), nodeview.New(), &fresh, &steps)
+	matched, err := planOf(t, head+later).actions[0].targets.Select(t.Context(), yamltree.New(), &fresh, &steps)
 	require.NoError(t, err)
 	require.Empty(t, matched, "on the source, the later filter matches nothing")
 
@@ -249,7 +249,7 @@ func TestSequence_AppliesNoActionOnceItsContextRefused(t *testing.T) {
 			err       error
 		)
 		ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
-		ctx.OnRefuse = func() { refusedOn, err = yaml.Marshal(root) }
+		ctx.OnCancel = func() { refusedOn, err = yaml.Marshal(root) }
 
 		_, diags, ok := runSequence(ctx, plan, root, false, limit, budget.AtMost(MaxSteps))
 

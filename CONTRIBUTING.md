@@ -14,7 +14,7 @@ rather than restating them.
   golangci-lint at the version `make print-lint-version` prints, built with the Go release
   `make print-go-version` prints, as CI builds it. Another build can fail to type-check this
   module, reporting `typecheck` errors rather than findings, or silently skip a rule that reads
-  types, which `make lint-planted` notices only where it plants a finding for that rule, so
+  types, which `make lint-selftest` notices only where it plants a finding for that rule, so
   `make lint` warns when yours is not CI's. To install CI's:
 
   ```bash
@@ -77,8 +77,8 @@ Read the documents for your layer, and skip the rest until you need them.
 - **A helper is written once.** One that several test files of a package share sits in one of
   them or, when it is new, in the package's `helpers_test.go`, or `helpers_internal_test.go` inside
   the package. One that several packages share is in `compilers/openapi/internal/openapitest`,
-  `compilers/openapi/internal/service/servicetest` or `ir/irtest`, as
-  `openapitest.SchemaFromYAML`, `servicetest.Context` and `irtest.RepoRoot` are, when it builds or
+  `compilers/openapi/internal/servicectx/servicectxtest` or `ir/irtest`, as
+  `openapitest.SchemaFromYAML`, `servicectxtest.Context` and `irtest.RepoRoot` are, when it builds or
   reads what those packages serve, a spec and its diagnostics, a lowering context or the IR. One
   that belongs there but cannot live there, as `parseFull`, which compiles through `openapi.New`,
   is written in each package that needs it, and each copy says why. A helper outside what any of
@@ -88,15 +88,15 @@ Read the documents for your layer, and skip the rest until you need them.
   *Fails if missed:* nothing. A copy compiles beside the original.
 - **Code only tests call is test code.** A production function no binary reaches, itself or
   through what calls it, is deleted or moved into the tests it serves: into the test file that
-  calls it, or into the package's `export_test.go` when an external test does, as `compile`'s
-  `Types.Len` is. One kept for a caller the module does not have yet, such as `ir`'s
+  calls it, or into the package's `export_test.go` when an external test does, as
+  `compilerkit`'s `TypeInterner.Len` is. One kept for a caller the module does not have yet, such as `ir`'s
   `ExposedProperties` for the emitters to come, is named with that caller in
-  `internal/archtest`'s `apiRoots`, and a package whose production files exist for tests, such as
-  `openapitest`, in its `testSupport`.
-  *Fails if missed:* `TestReachability_OnlyTestsReachNoFunction`, which also fails on an `apiRoots`
-  entry a binary reaches and on a `testSupport` entry that spares no function. Nothing fails for a
-  field or a constant only tests read, or for an exported method of a type the program converts to
-  an interface, which reflection could call.
+  `internal/archtest`'s `uncalledLibraryRoots`, and a package whose production files exist for
+  tests, such as `openapitest`, in its `testHelperPackages`.
+  *Fails if missed:* `TestReachability_OnlyTestsReachNoFunction`, which also fails on an
+  `uncalledLibraryRoots` entry a binary reaches and on a `testHelperPackages` entry that exempts no
+  function. Nothing fails for a field or a constant only tests read, or for an exported method of a
+  type the program converts to an interface, which reflection could call.
 - **An end-to-end test of the OpenAPI compiler goes in `compilers/openapi/e2e`,** in a file named
   for the construct or the property it checks: a test of what the compiler does as a whole, which no
   one package decides, such as the conformance corpus, the goldens, fuzzing, benchmarks and a
@@ -131,8 +131,8 @@ That is not a summary of CI; it is what CI runs. Every check in `.github/workflo
 `Makefile` target bar `lint`, which the golangci-lint action runs at the version the `Makefile`
 pins, so the local command and CI run the same steps; CI splits them across two jobs that run side
 by side. The race detector, every schema case and every interrupted write are outside it: a nightly
-job runs `make race`, then `make cases`, then `make interrupted`, on `main`. The `Makefile` holds
-the step list, and each target (`make coverage`, `make race`, `make cases`, `make fuzz`,
+job runs `make race`, then `make test-openapi-cases`, then `make test-crash-recovery`, on `main`. The `Makefile` holds
+the step list, and each target (`make coverage`, `make race`, `make test-openapi-cases`, `make fuzz`,
 `make bench` and the rest) runs on its own while iterating. Coverage is gated at exactly 100% of
 statements, counted from the profile rather than from `go test`'s rounded percentage, so one
 uncovered statement fails the build.
@@ -148,10 +148,10 @@ Run a single test with `go test ./ir -run TestName`. Beyond that:
   go test ./compilers/openapi/e2e -run 'TestGolden|TestConformance' -update
   ```
 
-  The plan is held to the same documents: `emitters/plan/plantest` builds the plan of each IR
+  The plan is held to the same documents: `emitters/plan/e2e` builds the plan of each IR
   golden, with no compiler in the loop, and compares it with a golden of its own under that
   package's `testdata/`. So a change that moves an IR golden, or adds one, runs
-  `go test ./emitters/plan/plantest -update` after the command above, which also removes the plan
+  `go test ./emitters/plan/e2e -update` after the command above, which also removes the plan
   golden of an IR golden that is gone.
 
 - **Conformance corpus.** Each case in `testdata/conformance/openapi/` is a minimal spec that
@@ -178,16 +178,17 @@ Run a single test with `go test ./ir -run TestName`. Beyond that:
   which scopes the first emitters (`docs/emitters/milestones.md`). Run it from inside the module:
   it reads the IR's declarations through the go command.
 - **Schema cases.** `go test ./internal/harness/openapicases`, in the gate, holds the core schema
-  cases to the records under its `testdata/`; `make cases`, which the nightly job runs on `main`,
-  holds every case, those in `testdata/full/` too. Every line of a record names an open issue: its
-  reason is a key of `Reasons` whose text opens `#<issue>: `. `TestReasons_EachCitesAnIssue` holds
-  that form; no test reads whether the issue is still open. When `make cases` fails, or the nightly
-  job opens `ci: the nightly cases run finds a difference on main`, each failure is a line naming
-  the case, what was found and the command writing it,
+  cases to the baselines under its `testdata/`; `make test-openapi-cases`, which the nightly job
+  runs on `main`, holds every case, those in `testdata/full/` too. Every line of a baseline names an
+  open issue: its reason is a key of `Reasons` whose text opens `#<issue>: `.
+  `TestReasons_EachCitesAnIssue` holds that form; no test reads whether the issue is still open.
+  When `make test-openapi-cases` fails, or the nightly job opens
+  `ci: the nightly cases run finds a difference on main`, each failure is a line naming the case,
+  what was found and the command writing it,
   `go run ./cmd/morphic-harness -cases full -case-index N`, which prints the case's sources and each
-  oracle's verdict: a spelling's with both spellings' sources and their difference, a presence
+  oracle's result: a spelling's with both spellings' sources and their difference, a presence
   finding's with the name of the neighbour it equals. `-case-index` takes an index alone, and no
-  command prints the index of a case named anywhere else, a recorded line's or a neighbour's. Then:
+  command prints the index of a case named anywhere else, a baselined line's or a neighbour's. Then:
   1. A line whose finding is gone is a fix landed: regenerate, and commit the deletion.
   2. A new finding the cases wrote themselves, a difference besides the spelling under test, is
      the cases' to fix, with a test of the writer in `internal/harness/openapicases`.
@@ -197,14 +198,14 @@ Run a single test with `go test ./ir -run TestName`. Beyond that:
      one to `Reasons` where none fits.
 
   ```bash
-  go test ./internal/harness/openapicases -update                   # the core records
+  go test ./internal/harness/openapicases -update                   # the core baselines
   go test ./internal/harness/openapicases -run TestFull_ -full -update  # testdata/full
   ```
 
-- **Interrupted writes.** `go test ./engine/artifacts`, in the gate, runs every scenario of the
+- **Interrupted writes.** `go test ./engine/filesync`, in the gate, runs every scenario of the
   planning model over every root, on three modelled volumes, one run cut after each operation it
   makes, and holds the runs after it to recovering the root. Beside that sweep it draws random
-  histories of runs, cuts, an owner's saves and power losses. `make interrupted`, which the nightly
+  histories of runs, cuts, an owner's saves and power losses. `make test-crash-recovery`, which the nightly
   job runs on `main`, cuts two runs, sweeps a disk too and draws more histories. When either fails,
   or the nightly job opens `ci: the nightly interrupted-write sweep fails on main`, the failing test
   says which of the two it was.
@@ -218,16 +219,16 @@ Run a single test with `go test ./ir -run TestName`. Beyond that:
 
   A run that is not cut shows its label alone. A line naming no cut reports a fault that needs no
   interruption, in what planning decides or applying does on an ordinary run. Where applying leaves
-  its pending manifest behind, the scenario `change, add, drop` prints these among its lines:
+  its write journal behind, the scenario `change, add, drop` prints these among its lines:
 
   ```text
-  root "empty", uninterrupted 1: a pending manifest left
+  root "empty", uninterrupted 1: a write journal left
   root "empty", (1): a run left 8 trees to cut it at, where its plan takes 9 operations or more
-  root "empty", (2) then 1: a pending manifest left
+  root "empty", (2) then 1: a write journal left
   ```
 
   The first is generation 1 run whole over the root, with no run before it. The second is the same
-  run, which made an operation fewer than its plan asks for, here the removal of that manifest: a
+  run, which made an operation fewer than its plan asks for, here the removal of that journal: a
   sweep has no more places to cut a run at than it makes operations, so where no line beside it says
   what is left undone, the modelled volume fails to record one. The third is generation 2 run whole,
   then 1. Read such lines first, since the same fault shows again in lines naming a cut. A line with
@@ -238,39 +239,39 @@ Run a single test with `go test ./ir -run TestName`. Beyond that:
   Rerun the scenario, which takes seconds, with `-full` where a line names two cut runs:
 
   ```bash
-  go test ./engine/artifacts -run 'TestInterrupted_EveryCutPointRecovers$/joins_none/change,_add,_drop$'
+  go test ./engine/filesync -run 'TestInterrupted_EveryCutPointRecovers$/joins_none/change,_add,_drop$'
   ```
 
   Under `TestInterrupted_EveryRandomHistoryRecovers` the subtest names the volume, and the lines
   above `seed N:` say what went wrong at the end of the history below it, one event a line: a run by
   its files, how it ended and after how many operations, and what it found; what its owner saved or
-  deleted; and what a power loss left. Where applying leaves its pending manifest behind, the first
+  deleted; and what a power loss left. Where applying leaves its write journal behind, the first
   history on the volume `joins_none` fails, and this is how its report opens:
 
   ```text
   the run after it did something: []
   seed 0:
   its owner saves A/a/B, mode L---------
-  a run of café="// Code generated by morphic\n2": finished after 6 operations, finding [engine/first-generation]
+  a run of café="// Code generated by morphic\n2": finished after 6 operations, finding [engine/manifest-absent]
   ```
 
   Every draw follows from the seed, so the volume run again stops at the same history, with `-full`
   where N is past those the gate draws:
 
   ```bash
-  go test ./engine/artifacts -run 'TestInterrupted_EveryRandomHistoryRecovers/joins_none$'
+  go test ./engine/filesync -run 'TestInterrupted_EveryRandomHistoryRecovers/joins_none$'
   ```
 
   A line `no history reached` names no seed. The histories drew nothing of the kind it goes on to
-  name, such as a run cut with its pending manifest landed, so they show nothing of it: mend the
+  name, such as a run cut with its write journal landed, so they show nothing of it: mend the
   draws.
 
   No record excuses a sequence or a history: the fault is in what planning decides or in the order
   applying does it, never the model's to accept. Find the first run whose plan is wrong, add its
-  root and generation as a row of `TestPlan_ReconcilesEachPathByTheRules`, or a records test where the
-  pending manifest lost what the next run needed, and fix it there, by the rules in
+  root and generation as a row of `TestReconcile_ReconcilesEachPathByTheRules`, or a records test where the
+  write journal lost what the next run needed, and fix it there, by the rules in
   `docs/emitters/write-integrate.md`. The sweep and the histories are what show a rule complete, so
-  run `make interrupted` before relying on a change to either half.
+  run `make test-crash-recovery` before relying on a change to either half.
 
 - **Fuzzing.** `make fuzz` runs every fuzz target for 5s each (`make fuzz FUZZTIME=5m` for a
   longer search). One target runs on its own with, for example,
@@ -315,7 +316,7 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
    responsibility it serves, as a visibility rule's joins `merge`'s `visibility.go`. A construct or
    responsibility no file holds yet starts a file named for it, however small, and a helper goes
    with what it serves, not with its caller. A rule reads a schema from its statement
-   (`compilers/openapi/internal/statement`), not from the parser library's model, and a keyword the
+   (`compilers/openapi/internal/schemaast`), not from the parser library's model, and a keyword the
    statement lacks is added to `specrules`'s rows and filled in the statement's `model.go`, the one
    file that reads the model. Two places outside it still read the model's fields: the load phase,
    which builds the bindings from it before any statement is read, and the operation walk. Wherever
@@ -325,8 +326,8 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
    may call `recover` outside its tests. The root guidance's caps apply: no function over 70 lines
    or a cognitive complexity of 20, no type under `compilers/` over 20 methods, no doc comment over
    100 words, and no lint suppression in the source. A call into a package the caller does not
-   import, through a function, an interface or a type argument handed to it, counts in
-   `callShapeBaseline` (`internal/archtest/callshape_test.go`): hand the caller a value instead, or,
+   import, through a function, an interface or a type argument passed to it, counts in
+   `unimportedCallBaseline` (`internal/archtest/callshape_test.go`): pass the caller a value instead, or,
    for a call of a kind the table keeps, such as an immediate callback, raise its pair's
    count. *Fails if missed:* `make lint`, a hand-written `recover` among its findings,
    `TestModelHolders_NoOtherPackageHoldsAParserSchema` for a package outside its list that holds the
@@ -338,20 +339,20 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
    A schema rule shares three readings with every other rule, and goes through each rather than
    reading for itself:
 
-   - **What a node keeps.** Record each keyword the rule keeps as a pending keep on the node's
-     `annotation.PendingKeeps`, through `schema`'s `pendingkeeps.go`. Where each is kept is decided
-     once, as the node's lowering finishes. Never write a node's `Unmodeled` yourself: a keyword two
-     conjuncts keep would then be kept twice, or under the wrong conjunct's key.
+   - **What a node keeps.** Record each keyword the rule keeps as a pending unmodeled entry in the
+     node's `unmodeled.Collector`, through `schema`'s `pendingkeeps.go`. Where each is kept is
+     decided once, as the node's lowering finishes. Never write a node's `Unmodeled` yourself: a
+     keyword two conjuncts keep would then be kept twice, or under the wrong conjunct's key.
      *Fails if missed:* `schema.TestEntryKeptOnce_EveryKeywordOfAGridIsKeptOnce`, for a keyword its
      grid writes. Nothing fails for a keyword the grid does not write, so add it to the grid's
      shapes.
-   - **Whether a schema admits null.** Ask `nullAnswerReadingsOf` in `schema`'s `nullanswermemo.go`, which
+   - **Whether a schema admits null.** Ask `nullAnswerReadingsOf` in `schema`'s `null_memo.go`, which
      reads each schema once a run, across its references and its `allOf`, under the
      nullable-inference policy. Never read `nullable`, or a `null` in a `type` list, yourself.
      *Fails if missed:* `TestCore_SpellingsHoldTheRecord` and
      `TestCore_EveryKeywordIsCarriedEverywhere` in `internal/harness/openapicases`, for a reading
      that differs at a case the core writes.
-   - **Which union a position lowers.** `readConjunction` in `schema`'s `unionbesidestructure.go` lists the
+   - **Which union a position lowers.** `readConjunction` in `schema`'s `union_beside_structure.go` lists the
      `oneOf`s and `anyOf`s a position and its inline `allOf` entries write, and chooses the one the
      position lowers. Never list them, or choose among them, yourself.
      *Fails if missed:* `e2e.TestUnionBesideRest_EverySpellingLowersAlike` and
@@ -396,12 +397,12 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
    ```
 
    The plan of each IR golden has a golden too, so a case added, or an IR golden the change moved,
-   moves `emitters/plan/plantest/testdata/`. Rewrite it once the IR goldens are settled, and read
+   moves `emitters/plan/e2e/testdata/`. Rewrite it once the IR goldens are settled, and read
    what the change did to the plan:
 
    ```bash
-   go test ./emitters/plan/plantest -update
-   git status --short emitters/plan/plantest/testdata/
+   go test ./emitters/plan/e2e -update
+   git status --short emitters/plan/e2e/testdata/
    ```
 
    *Fails if missed:* `TestGolden_PlanOfEveryCorpusDocument`, for an IR golden with no plan golden
@@ -409,7 +410,7 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
 
    A fix that makes two spellings lower alike, or carries a keyword that was dropped, leaves lines of
    `internal/harness/openapicases/testdata/` naming no finding, and the case oracles' tests fail on
-   them as stale. Regenerating the records deletes them; read what else it moved:
+   them as stale. Regenerating the baselines deletes them; read what else it moved:
 
    ```bash
    go test ./internal/harness/openapicases -update
@@ -422,7 +423,7 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
    check the reason still holds.
 
    The lines of `testdata/full` are the findings outside the core, which the gate does not run:
-   `make cases` checks them, as the nightly job does, and this rewrites them the same way, in a few
+   `make test-openapi-cases` checks them, as the nightly job does, and this rewrites them the same way, in a few
    minutes:
 
    ```bash
@@ -472,10 +473,10 @@ needless; a verified run catches one.
    and the package's `diag` helper in `passes/diag.go` builds a diagnostic on a node. Each of `ir`'s
    walks stops at a bound, of depth, of values a visitor is shown or of steps, and returns whether it
    did: a function calling one reports the stop, or names the report that covers it, in
-   `walkCallers` of `internal/archtest/walkcallers_test.go`, whose
+   `boundedWalkCallers` of `internal/archtest/walkcallers_test.go`, whose
    `TestWalks_EveryCallerAnswersForAStop` fails on a caller the table does not list. Each function
    the pass hands `ir`'s walks, and each method a walk calls on a visitor it is handed, `Visit` and,
-   for a `CycleVisitor`, `Cycle`, is a call from `ir` into `passes`, which `callShapeBaseline` in
+   for a `CycleVisitor`, `Cycle`, is a call from `ir` into `passes`, which `unimportedCallBaseline` in
    `internal/archtest/callshape_test.go` counts as a traversal callback: raise each count
    `TestCallShape_HeldToTheBaseline` reports over its baseline.
    A code names the defect, as `passes/doc.go` says: `pass/<defect>` for a finding the pass owns,
@@ -538,7 +539,7 @@ A compiler lowers one source format into an IR document ([`architecture.md`](doc
    build, once step 4 registers the compiler, for a missing method.
 2. **Rule its imports.** Add `compilers/<format>` to the `rules` map in
    `internal/archtest/arch_test.go`, allowing what it imports and nothing more: `ir`, `compilers`
-   and `compilers/compile` by exact path, its own internal tree once it has one, and its format
+   and `compilers/compilerkit` by exact path, its own internal tree once it has one, and its format
    libraries, with `panicguard` for a package that runs one of them behind `panicguard.Catch`, the one
    way to recover a panic outside a test. Give each package under its `internal/` an entry of its
    own. Run `gofmt -w` on the file afterwards: a longer key realigns its neighbours. A package of
@@ -551,19 +552,19 @@ A compiler lowers one source format into an IR document ([`architecture.md`](doc
    production file the rule audits imports. For a package of the OpenAPI compiler,
    `TestLayers_EveryCompilerPackageHasOne` fails for one with no row in `layers`, and
    `TestLayers_NoPackageImportsAboveItsLayer` for an import of a layer above its own.
-3. **Mint IDs and names through the framework.** Intern types through `compile.Types`, derive IDs
-   and canonical names with `compilers/compile`, declare in `Document.IDSpaces` every namespace an
+3. **Mint IDs and names through the framework.** Intern types through `compilerkit.TypeInterner`, derive IDs
+   and canonical names with `compilers/compilerkit`, declare in `Document.IDSpaces` every namespace an
    ID lives in, source-addressed as well as minted (`docs/ir/identity.md`), and stamp
-   `ir.IRVersion`. Once the last lowering returns, take the registry from `compile.Types.Finish` and
+   `ir.IRVersion`. Once the last lowering returns, take the registry from `compilerkit.TypeInterner.Finish` and
    report the diagnostics it returns beside it, as the OpenAPI compiler's `run` does. They carry a
-   `compile/alias-base-rewritten` error for each alias a settlement changed, itself or the node its
+   `compile/alias-base-rewritten` error for each alias a fixup changed, itself or the node its
    `Base` names, in what a reader of the alias chain takes from it, and a
    `compile/registry-refused` error for each entry the registry refused. Take
-   the `*compile.Types` as a parameter, as `run` does, so a test can drive the refusal no source
+   the `*compilerkit.TypeInterner` as a parameter, as `run` does, so a test can drive the refusal no source
    provokes. Name each source in `Document.Sources` with the format it was recognized as and
    `ir.SourceHash` of its bytes, in `SourceTable`'s order, and after them each document a reference
    read through `compilers.Options.Reader`.
-   *Fails if missed:* the `namechannels`, `idderivations` and `registrywrites` rules in
+   *Fails if missed:* the `namingfields`, `idderivations` and `registrywrites` rules in
    `internal/lintrules` (`make vet`) for the framework; `irverify`, in step 5's tests, for the
    namespaces, the version, the services and a malformed source table, with `irtest.UsedIDSpaces`
    holding `IDSpaces` to what the output uses; and `compilers.Detection.Compile`, which every engine
@@ -571,7 +572,7 @@ A compiler lowers one source format into an IR document ([`architecture.md`](doc
    be dropped apart from what settling reports, since `Finish` returns the two as one list.
 4. **Register it** in `engine.Compilers` (`engine/engine.go`), the one place built-in compilers are
    listed, and add the package to the `engine` entry of the `rules` map. The registry, which does
-   not import the compiler, then calls its methods: add those calls to `callShapeBaseline` in
+   not import the compiler, then calls its methods: add those calls to `unimportedCallBaseline` in
    `internal/archtest/callshape_test.go`, beside `compilers/openapi`'s, as the designed seam they
    are. A registered compiler is also held to its column of
    [`ir-spec-matrix.md`](docs/ir-spec-matrix.md): end the format's column header with its
@@ -601,7 +602,7 @@ A compiler lowers one source format into an IR document ([`architecture.md`](doc
    `docs/compilers/planned-lowerings.md`: move the format's list there into the new document, or add
    a row for a format that page does not list. The `TestLoweringSpec` tests read
    `docs/compilers/openapi.md` alone, so give the new specification tests of its own, reading it
-   through `internal/keydoc` as they do. Nothing fails if this step is missed.
+   through `internal/specdoc` and `internal/repodoc` as they do. Nothing fails if this step is missed.
 7. **Run the gate:** `make gate`.
 
 ## Merge a dependency update
@@ -624,7 +625,7 @@ and does not wait. Nothing proposes a Go or golangci-lint release: the `Makefile
    cannot read the new toolchain.
 3. **Set a call-shape count the update moves.** A release of `golang.org/x/tools`, or of Go, can
    change the wrappers and analyses `internal/archtest` builds its call graph from, and so a count
-   of `callShapeBaseline` with no change to the module's code. Read the calls the failure lists for
+   of `unimportedCallBaseline` with no change to the module's code. Read the calls the failure lists for
    each pair it names, set the count on the same branch, and say why in the commit.
    *Fails if missed:* `TestCallShape_HeldToTheBaseline`.
 4. **Rewrite the path fold's records on macOS** when an update moves `golang.org/x/text`, or Go

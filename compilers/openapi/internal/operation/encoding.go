@@ -12,10 +12,11 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -29,13 +30,13 @@ import (
 // second value rather than writing it, because PartEncoding carries no
 // Unmodeled map of its own; scope is where that belongs on the owning Content
 // (see encodingUnmodeled).
-func encodingConfig(serviceContext service.Ctx, loweringState operationLoweringState, enc *soa.Encoding, encPtr jsontext.Pointer, scope, mt string) (ir.PartEncoding, ir.Unmodeled, []ir.Diagnostic) {
+func encodingConfig(serviceContext servicectx.Context, loweringState operationLoweringState, enc *soa.Encoding, encPtr jsontext.Pointer, scope, mt string) (ir.PartEncoding, ir.Unmodeled, []ir.Diagnostic) {
 	pe := ir.PartEncoding{}
 	if enc == nil {
 		return pe, nil, nil
 	}
-	rules := service.EncodingRules(serviceContext)
-	unmodeled, diags := keepIgnoredFields(serviceContext, enc, encPtr, scope, mt, rules)
+	rules := servicectx.EncodingRules(serviceContext)
+	keptMap, diags := keepIgnoredFields(serviceContext, enc, encPtr, scope, mt, rules)
 	pe.ContentTypes = splitContentTypes(enc.GetContentTypeValue())
 	if !rules.Ignores("headers", mt) {
 		headers, headerDiags := lowerHeaders(serviceContext, loweringState, enc.GetHeaders(), encPtr)
@@ -46,7 +47,7 @@ func encodingConfig(serviceContext service.Ctx, loweringState operationLoweringS
 		pe.Style, pe.Explode, pe.AllowReserved = arrangement(enc)
 	}
 	encUnmodeled, encDiags := encodingUnmodeled(serviceContext, enc, encPtr, scope)
-	return pe, annotation.MergeUnmodeled(unmodeled, encUnmodeled), append(diags, encDiags...)
+	return pe, unmodeled.MergeUnmodeled(keptMap, encUnmodeled), append(diags, encDiags...)
 }
 
 // arrangingFields are the Encoding Object's RFC6570-style fields: where one is
@@ -80,7 +81,7 @@ func arrangement(enc *soa.Encoding) (style string, explode *bool, allowReserved 
 // RFC6570-style field outside the media types it applies to, and headers
 // outside multipart. Each is reported where it is written as the check reports
 // a field written where the specification gives it no effect.
-func keepIgnoredFields(serviceContext service.Ctx, enc *soa.Encoding, encPtr jsontext.Pointer, scope, mt string, rules specrules.EncodingRules) (ir.Unmodeled, []ir.Diagnostic) {
+func keepIgnoredFields(serviceContext servicectx.Context, enc *soa.Encoding, encPtr jsontext.Pointer, scope, mt string, rules specrules.EncodingRules) (ir.Unmodeled, []ir.Diagnostic) {
 	var kept ir.Unmodeled
 	var diags []ir.Diagnostic
 	for _, field := range append([]string{"headers"}, arrangingFields...) {
@@ -88,11 +89,11 @@ func keepIgnoredFields(serviceContext service.Ctx, enc *soa.Encoding, encPtr jso
 			continue
 		}
 		at := jsonpointer.Append(encPtr, field)
-		written, keepDiags := annotation.KeepNodeInto(&kept, annotation.EntryKey(scope, field),
-			nodeview.Child(enc.GetRootNode(), field), ir.ReasonUnimplemented, serviceContext.Place().At(at))
+		written, keepDiags := unmodeled.KeepNodeInto(&kept, unmodeled.EntryKey(scope, field),
+			yamltree.Child(enc.GetRootNode(), field), ir.ReasonUnimplemented, serviceContext.Place().At(at))
 		diags = append(diags, keepDiags...)
 		if written {
-			diags = append(diags, schema.KeptVerbatimAt(serviceContext.Ctx, at)...)
+			diags = append(diags, schema.KeptVerbatimAt(serviceContext.Context, at)...)
 			diags = append(diags, serviceContext.DiagAt(ir.SeverityWarning, specrules.NoEffect, at,
 				"Encoding Object field %q has no effect under %q, where the specification ignores it; kept verbatim under Unmodeled",
 				field, mt))
@@ -110,13 +111,13 @@ func keepIgnoredFields(serviceContext service.Ctx, enc *soa.Encoding, encPtr jso
 // Unmodeled map, keyed under scope: "encoding/<part>" or "itemEncoding". One
 // content can hold several such entries in the same map, so the part tells them
 // apart.
-func encodingUnmodeled(serviceContext service.Ctx, enc *soa.Encoding, encPtr jsontext.Pointer, scope string) (ir.Unmodeled, []ir.Diagnostic) {
+func encodingUnmodeled(serviceContext servicectx.Context, enc *soa.Encoding, encPtr jsontext.Pointer, scope string) (ir.Unmodeled, []ir.Diagnostic) {
 	var out ir.Unmodeled
 	diags := nestedEncodings(serviceContext, &out, enc, encPtr, scope)
 	ext, extDiags := annotation.ExtensionsUnder(enc.GetExtensions(), serviceContext.Place(), encPtr, scope)
-	out = annotation.MergeUnmodeled(out, ext)
+	out = unmodeled.MergeUnmodeled(out, ext)
 	diags = append(diags, extDiags...)
-	return out, append(diags, annotation.UnknownKeysUnder(&out, enc, serviceContext.Place(), encPtr, scope)...)
+	return out, append(diags, unmodeled.UnknownKeysUnder(&out, enc, serviceContext.Place(), encPtr, scope)...)
 }
 
 // nestedEncodingFields are the OpenAPI 3.2 Encoding Object fields that carry a
@@ -134,17 +135,17 @@ var nestedEncodingFields = []string{"encoding", "prefixEncoding", "itemEncoding"
 //
 // ReasonUnimplemented, since PartEncoding could grow the fields. Nothing is lowered:
 // a part inside a part has no shape here, and keeping the source is lossless.
-func nestedEncodings(serviceContext service.Ctx, out *ir.Unmodeled, enc *soa.Encoding, encPtr jsontext.Pointer, scope string) []ir.Diagnostic {
+func nestedEncodings(serviceContext servicectx.Context, out *ir.Unmodeled, enc *soa.Encoding, encPtr jsontext.Pointer, scope string) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, keyword := range nestedEncodingFields {
 		at := jsonpointer.Append(encPtr, keyword)
-		kept, keptDiags := annotation.KeepNodeInto(out, annotation.EntryKey(scope, keyword),
-			nodeview.Child(enc.GetRootNode(), keyword), ir.ReasonUnimplemented, serviceContext.Place().At(at))
+		kept, keptDiags := unmodeled.KeepNodeInto(out, unmodeled.EntryKey(scope, keyword),
+			yamltree.Child(enc.GetRootNode(), keyword), ir.ReasonUnimplemented, serviceContext.Place().At(at))
 		diags = append(diags, keptDiags...)
 		if !kept {
 			continue
 		}
-		diags = append(diags, schema.KeptVerbatimAt(serviceContext.Ctx, at)...)
+		diags = append(diags, schema.KeptVerbatimAt(serviceContext.Context, at)...)
 		diags = append(diags, serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
 			"encoding %s has no ir.PartEncoding home; kept verbatim under Unmodeled", keyword))
 	}

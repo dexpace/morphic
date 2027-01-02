@@ -12,8 +12,8 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -58,7 +58,7 @@ func (o *operationIDUses) add(src *soa.Operation, ptrs operationPointers) {
 // report judges every operationId claimed more than once, in first-claim order.
 // The document's text is read only once an id is claimed twice, which most
 // documents never do.
-func (o *operationIDUses) report(serviceContext service.Ctx) []ir.Diagnostic {
+func (o *operationIDUses) report(serviceContext servicectx.Context) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	var written *writtenTree
 	for _, name := range o.names {
@@ -92,7 +92,7 @@ type declaration struct {
 // merge key) is a warning at each mount but its first, the one where it is
 // written when it has one. The document writes the id once, but an emitter
 // renders every mount under one identifier.
-func judge(serviceContext service.Ctx, name string, decls []declaration) []ir.Diagnostic {
+func judge(serviceContext servicectx.Context, name string, decls []declaration) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for i, declaration := range decls {
 		if i > 0 {
@@ -198,7 +198,7 @@ func declaringNode(node *yaml.Node) *yaml.Node {
 }
 
 // writtenTree reads where the document's own text writes a node. Each step
-// reads only the pairs a mapping writes itself (nodeview.WrittenChildren),
+// reads only the pairs a mapping writes itself (yamltree.WrittenChildren),
 // following no $ref, alias or merge key, so a walk ends on a node only at the
 // pointer its text is at.
 //
@@ -211,7 +211,7 @@ type writtenTree struct {
 }
 
 func newWrittenTree(root *yaml.Node) *writtenTree {
-	return &writtenTree{root: nodeview.DocumentRoot(root), children: map[*yaml.Node]map[string]*yaml.Node{}}
+	return &writtenTree{root: yamltree.DocumentRoot(root), children: map[*yaml.Node]map[string]*yaml.Node{}}
 }
 
 // holds reports whether the document's text writes node at pointer.
@@ -220,7 +220,7 @@ func (w *writtenTree) holds(pointer jsontext.Pointer, node *yaml.Node) bool {
 	for token := range pointer.Tokens() {
 		children, indexed := w.children[at]
 		if !indexed {
-			children = nodeview.WrittenChildren(at)
+			children = yamltree.WrittenChildren(at)
 			w.children[at] = children
 		}
 		if at = children[token]; at == nil {

@@ -14,7 +14,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -30,8 +30,8 @@ func TestAllOfEntries_DepthCapKeepsWrapperVerbatim(t *testing.T) {
 		wrappers int
 		flat     bool
 	}{
-		{"at the cap", statement.MaxFlattenDepth, true},
-		{"one past the cap", statement.MaxFlattenDepth + 1, false},
+		{"at the cap", schemaast.MaxFlattenDepth, true},
+		{"one past the cap", schemaast.MaxFlattenDepth + 1, false},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
@@ -62,10 +62,10 @@ func TestAllOfEntries_DepthCapKeepsWrapperVerbatim(t *testing.T) {
 			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 			assert.Equal(t, jsontext.Pointer("/components/schemas/M/allOf"), entry.Provenance.Pointer)
 			assert.Len(t, top.Unmodeled, 1)
-			path := strings.TrimSuffix(strings.Repeat("allOf/0/", statement.MaxFlattenDepth+1), "/")
+			path := strings.TrimSuffix(strings.Repeat("allOf/0/", schemaast.MaxFlattenDepth+1), "/")
 			message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct,
 				ir.SeverityInfo, "/components/schemas/M/"+path)
-			assert.Equal(t, "inline allOf entry is nested past the flattening depth of "+strconv.Itoa(statement.MaxFlattenDepth)+
+			assert.Equal(t, "inline allOf entry is nested past the flattening depth of "+strconv.Itoa(schemaast.MaxFlattenDepth)+
 				", so its own allOf was not flattened, and the entry is kept verbatim under Unmodeled", message)
 		})
 	}
@@ -124,7 +124,7 @@ func TestAllOfRefEntries_StopsWhenTheConsumerDoes(t *testing.T) {
         - {$ref: '#/components/schemas/B'}
 `))
 	schema := StatedIn(lowerer, componentSchema(t, lowerer, "M"))
-	var all []*statement.Statement
+	var all []*schemaast.NormalizedSchema
 	for branch := range allOfRefEntries(lowerer.Ctx, schema) {
 		all = append(all, branch)
 	}
@@ -161,19 +161,19 @@ func TestAllOfEntries_DepthCapNamesWhatElseTheWrapperWrites(t *testing.T) {
 			t.Parallel()
 			var builder strings.Builder
 			builder.WriteString("    A: {type: object, properties: {a: {type: string}}}\n    M:\n      allOf:\n")
-			for i := range statement.MaxFlattenDepth {
+			for i := range schemaast.MaxFlattenDepth {
 				builder.WriteString(strings.Repeat("  ", i) + "        - allOf:\n")
 			}
-			pad := strings.Repeat("  ", statement.MaxFlattenDepth)
+			pad := strings.Repeat("  ", schemaast.MaxFlattenDepth)
 			builder.WriteString(pad + "        - " + testCase.sibling + "\n" + pad + "          allOf:\n" +
 				pad + "            - {$ref: '#/components/schemas/A'}\n")
 
 			_, diags := LowerSpec(t, openapitest.ComponentSpec(builder.String()))
 			openapitest.RequireNoErrorDiags(t, diags)
-			path := strings.TrimSuffix(strings.Repeat("allOf/0/", statement.MaxFlattenDepth+1), "/")
+			path := strings.TrimSuffix(strings.Repeat("allOf/0/", schemaast.MaxFlattenDepth+1), "/")
 			message := openapitest.DiagMessageAt(t, diags, testCase.code,
 				testCase.severity, "/components/schemas/M/"+path)
-			assert.Contains(t, message, "nested past the flattening depth of "+strconv.Itoa(statement.MaxFlattenDepth))
+			assert.Contains(t, message, "nested past the flattening depth of "+strconv.Itoa(schemaast.MaxFlattenDepth))
 			assert.Contains(t, message, "was not flattened")
 			assert.Contains(t, message, testCase.want)
 			assert.NotContains(t, message, "allOf)", "allOf is not listed as a kept keyword")

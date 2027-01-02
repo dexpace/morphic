@@ -27,11 +27,11 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   (`references/design-rules.md#functional-core`), unless every walk needs one, as a memo or a record
   read after walks return. Such a holder sits behind one pointer in the context, and its field says
   why copies share it and whether it can change what another lowering reads. One that cannot is
-  preferred; one that can, as a budget counted down across walks does, says which answer, and the
+  preferred; one that can, as a budget counted down across walks does, says which result, and the
   context's documentation stops calling it immutable.
-- **Why.** The rule named none of the holders `lowering.Ctx` already shared, and a context
-  documented as immutable gained one that changed an answer (#1436).
-- **Probe.** `awk '/^type (Ctx|shared|loaded|Promoter) struct/,/^}/' compilers/openapi/internal/{lowering,service,promotion}/*.go | grep -E '^[[:space:]]+[[:alnum:]_]+ '`
+- **Why.** The rule named none of the holders `schemactx.Context` already shared, and a context
+  documented as immutable gained one that changed a result (#1436).
+- **Probe.** `awk '/^type (Context|shared|loaded|Promoter) struct/,/^}/' compilers/openapi/internal/{schemactx,servicectx,promotion}/*.go | grep -E '^[[:space:]]+[[:alnum:]_]+ '`
   lists their fields, each holder among them read for both statements.
 
 ## Read a document once per run, through a shared walk or index
@@ -39,8 +39,8 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 
 - **Rule.** A new check, lowering or pass needing a whole-document fact reads a walk or index built
   once per run, adding a visitor to `ir.WalkDocument`
-  (`references/design-rules.md#prune-a-visitor-to-its-carriers`) or a field to the run's index,
-  never its own scan per query; a remembered reading takes
+  (`references/design-rules.md#prune-a-visitor-to-its-parent-types`) or a field to the run's index,
+  never its own scan per query; a memoized reading takes
   `references/deciding-once.md#remembered-reading-keys-what-it-reads`. Compute a fact once, at its
   owning level: a path item's, not per operation it mounts.
 - **Why.** Each repeat was removed later: two parses and four walks per compile (#340), seventeen
@@ -55,7 +55,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 `read-the-source-not-the-registry`
 
 - **Rule.** A lowering deciding one node's fields from another reads that node's source schema
-  through the bindings, not its registry node (`Node`, `NodeAt` in `compilers/compile/types.go`),
+  through the bindings, not its registry node (`Node`, `NodeAt` in `compilers/compilerkit/types.go`),
   except a node the position's build registered beforehand, its own or one at an ID only it mints,
   such as an inline variant `buildsVariants` in `compilers/openapi/internal/schema/variant.go` says
   the schema builds itself. A `$ref`'d variant is another declaration's node.
@@ -66,19 +66,20 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Probe.** `go run ./cmd/morphic-harness <spec>` over a spec declaring the read node after the
   reader, and #1978's `$ref` cycle.
 
-## Prune or filter a visitor to its carriers
-`prune-a-visitor-to-its-carriers`
+## Prune or filter a visitor to its parent types
+`prune-a-visitor-to-its-parent-types`
 
-- **Rule.** A visitor reading a type with few carriers names them: one selecting by type declares
-  an `ir.WalkFilter` (`ir.FilteredVisitor`), as `checkInferred` in `ir/irverify/inferred.go` does;
-  one selecting by path returns false off that path, as `checkStreamingModes` in
-  `ir/irverify/kinds.go` does, taking no filter since a filter descends past every skipped value.
-  Each takes a test failing on a missed carrier and a counting seam showing fewer values visited.
+- **Rule.** A visitor reading a type only a few others, its parent types, hold names them: one
+  selecting by type declares an `ir.WalkFilter` (`ir.FilteredVisitor`), as `checkInferred` in
+  `ir/irverify/inferred.go` does; one selecting by path returns false off that path, as
+  `checkStreamingModes` in `ir/irverify/kinds.go` does, taking no filter since a filter descends
+  past every skipped value. Each takes a test failing on a missed parent type and a counting seam
+  showing fewer values visited.
 - **Why.** `checkStability`, written unfiltered for a type only operations and groups carry, made
   `irverify.Verify` over the golden spec about 4% slower than the pruned walk (#1229); two more
   checks shared that shape (#1267).
-- **Probe.** A document holding more beside the carriers shows a pruned visitor the same values and
-  a filtered visitor fewer than the walk reaches.
+- **Probe.** A document holding more outside the parent types shows a pruned visitor the same values
+  and a filtered visitor fewer than the walk reaches.
 
 ## Give a value with a form a type of its own
 `type-the-form`
@@ -98,7 +99,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 `name-what-it-holds`
 
 - **Rule.** A name is the domain's term, written out, for what it declares: the specification's
-  (`allOfEntryFoldingOf`, not `voicesAmong`), true of the thing (`Measurements`, not an `Index`
+  (`allOfEntryFoldingOf`, not `voicesAmong`), true of the thing (`TreeSummary`, not an `Index`
   indexing nothing), a question for a bool (`HasFilename`), and its type's noun for a parameter
   (`schema`, not `s`). One letter names only a loop counter, receiver, comparison pair or
   standard-library convention (`t *testing.T`). Figurative words, abbreviations (bar `ctx`, `err`,
@@ -115,10 +116,11 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 ## Hold each word in a Words table to its one sense, and list new terms there
 `one-sense-per-word`
 
-- **Rule.** A word defined in `docs/ir/README.md#words` or the Words table opening
-  `docs/compilers/openapi.md` holds that sense in code, comments and documents. A change needing a
-  new term adds it there. A word that table retires is held by
-  `references/design-rules.md#retired-words-in-their-scope`.
+- **Rule.** Terms defined in `docs/ir/README.md#words`, the Words table opening
+  `docs/compilers/openapi.md`, and `docs/emitters/README.md#words` hold their fixed sense across
+  code, comments, and documents. A new term, chosen by
+  `references/design-rules.md#term-an-engineer-would-use`, joins the matching table. Retired words
+  are held by `references/design-rules.md#retired-words-in-their-scope`.
 - **Why.** At 7ac4686c7 (#2354), `docs/compilers/openapi.md` wrote *entry* for an `allOf` element
   and for an Unmodeled entry and *stand* in several senses, and the schema code's comments coined
   *voice* and *ledger*, which no document defined.
@@ -129,16 +131,16 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 `retired-words-in-their-scope`
 
 - **Rule.** In `docs/compilers/openapi.md` and `compilers/openapi`, which #2439 moved to the rules'
-  words, a word the Words table retires is not written, bar a diagnostic code, rule key or code
-  name retaining it; elsewhere it retires nothing. Read a hit of *reach*, *verdict*, *meet* or
+  words, a word retired under the Words table is not added, bar a diagnostic code, rule key or
+  code name retaining it; elsewhere it retires nothing. Read a hit of *reach*, *verdict*, *meet* or
   *join*, retired in one sense, or *body*, an HTTP body alone, for its sense.
 - **Why.** The probe read every path and sense, listing 54 lines of #2512's `e35765a34`, none in
   scope (#2517), and no file name, identifier part or unlisted inflection, passing
   `nullverdict`, `keeperSpec` and `meeting` (#2438).
 - **Probe.** The words, added lines with identifiers split, then files:
-  `w='stand(s|ing)?|stood|voic(e[sd]?|ing)|claim[a-z]*|ledgers?|elect[a-z]*|beat[a-z]*|win(s|ning|ners?)?|won|los(e(s|rs?)?|ing|t)|keepers?|meet[a-z]*|met|join[a-z]*|reach[a-z]*|silent|inert|verdicts?|bod(y|ies)'`;
+  `w='stand(s|ing)?|stood|voic(e[sd]?|ing)|claim[a-z]*|ledgers?|elect[a-z]*|beat[a-z]*|win(s|ning|ners?)?|won|los(e(s|rs?)?|ing|t)|keepers?|meet[a-z]*|met|join[a-z]*|reach[a-z]*|silent|inert|verdicts?|plant(s|ed|ing)?|witness(es|ed|ing)?|redden(s|ed|ing)?|bit(es?|ing)|bod(y|ies)'`;
   `git diff origin/main...HEAD -U0 -- docs/compilers/openapi.md compilers/openapi | sed -E '/^\+/!d; /^\+\+\+ /!s/([[:lower:][:digit:]])([[:upper:]])|([[:upper:]])([[:upper:]][[:lower:]])|_/\1\3 \2\4/g' | grep -iwE "^\+\+\+|$w"`;
-  `git diff origin/main...HEAD --name-only --diff-filter=AR -- compilers/openapi | grep -iE 'stand|stood|voice|claim|ledger|elect|beat|winner|loser|keeper|meet|join|silent|inert|verdict|reach|bod(y|ie)'`.
+  `git diff origin/main...HEAD --name-only --diff-filter=AR -- compilers/openapi | grep -iE 'stand|stood|voice|claim|ledger|elect|beat|winner|loser|keeper|meet|join|silent|inert|verdict|plant|witness|redden|bit(e|ing)|reach|bod(y|ie)'`.
 
 ## Read each name a change declares against what it holds
 `read-each-declared-name`
@@ -215,7 +217,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 `second-user`
 
 - **Rule.** Before code enters a layer every format or emitter shares (`engine`, `compilers`,
-  `compilers/compile`, `ir`, `passes`), name how a second format that is not YAML, or a second
+  `compilers/compilerkit`, `ir`, `passes`), name how a second format that is not YAML, or a second
   emitter, would call it. What fits only the first stays in its compiler. A duty every compiler
   owes is stated on `compilers.Compiler` and checked where its data is, and an identity every
   compiler must reach is derived in `ir`.
@@ -281,7 +283,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   implementation.
 - **Why.** `merge.Merger` relayed function fields its tests stubbed, one of them `Resolve`, a map
   read in production and in its stub alike, where a map served both (#1477, #1486).
-- **Probe.** `callShapeBaseline` in `internal/archtest` counts calls into packages a package does
+- **Probe.** `unimportedCallBaseline` in `internal/archtest` counts calls into packages a package does
   not import; each new one is argued here.
 
 ## Count on `panicguard.Catch` only for what it reaches
@@ -293,7 +295,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   What it cannot reach is refused before the call, or run in a child process.
 - **Why.** A `$ref` cycle overflowed the stack, a fatal error no recovery traps, so it had to be
   prevented before the parser ran (#19).
-- **Probe.** Plant the failure on a goroutine the called code starts, in a child process as
+- **Probe.** Inject the failure on a goroutine the called code starts, in a child process as
   `TestLibraryBehaviour` does, and read how the process ended.
 
 ## Bound the quantity the work grows with
@@ -309,7 +311,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   branch, as #931's table does, and take `references/design-rules.md#charge-each-part-to-its-cost`.
   A new recursion under `compilers/openapi` also joins `loweringRecursions` in
   `internal/archtest/recursion_test.go` with its bound
-  (`.claude/skills/morphic-checking-style/references/departures.md#bounded-recursion-stands`);
+  (`.claude/skills/morphic-checking-style/references/departures.md#bounded-recursion-allowed`);
   whether the pin covers other packages is #1525.
 
 ## Hold each part of a charge to the cost it represents
@@ -359,7 +361,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 
 - **Rule.** When a new caller reuses a reader, name the decision its fallback (its answer for what
   it does not read) was chosen for, and the caller's. Where the fallback is unsafe for the caller,
-  the reader reports that it fell back, as `Budget.Exhausted` reports a cut, and the caller takes
+  the reader reports that it fell back, as `Counter.Exhausted` reports a cut, and the caller takes
   its own safe answer.
 - **Why.** `conjunctTypes` answered `anyInstance` for what it skipped, leaving
   `allof-disjoint-conjuncts` unreported. #1656 reused it as `Merger.Untyped` (later `Walk.Untyped`,

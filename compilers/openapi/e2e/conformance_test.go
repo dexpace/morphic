@@ -29,9 +29,9 @@ import (
 // ir-spec-matrix.md, addressed relative to this test file.
 const conformanceDir = "../../../testdata/conformance/openapi"
 
-// witnessDoc is the file in the corpus directory that names the matrix rows each
-// spec witnesses. It is no spec, and internal/conformance reads it.
-const witnessDoc = "matrix.md"
+// coverageManifest is the file in the corpus directory that names the matrix
+// rows each spec witnesses. It is no spec, and internal/conformance reads it.
+const coverageManifest = "matrix.md"
 
 // TestConformance drives one minimal spec per OpenAPI-expressible capability
 // through the full compiler and asserts lossless capture: a focused
@@ -125,7 +125,7 @@ func corpusSpecNames(t *testing.T) []string {
 
 // requireSpecsHaveGoldens requires the corpus's specs and goldens to name the
 // same cases, and every file to be a .yaml spec, a golden beside one or the
-// witness document.
+// coverage manifest.
 //
 // The census of the corpus that cmd/morphic-census holds to its golden reads all
 // three extensions and would count a .yml or .json spec's facts as witnessed,
@@ -137,7 +137,7 @@ func requireSpecsHaveGoldens(t *testing.T) {
 	for _, e := range corpusEntries(t) {
 		name := e.Name()
 		switch {
-		case name == witnessDoc: // names rows, not a spec
+		case name == coverageManifest: // names rows, not a spec
 		case strings.HasSuffix(name, ".golden.json"):
 			goldens = append(goldens, strings.TrimSuffix(name, ".golden.json"))
 		case strings.HasSuffix(name, ".yaml"):
@@ -412,25 +412,24 @@ func assertJSONRoundTrip(t *testing.T, doc *ir.Document) {
 func invalidCases() map[string][]string {
 	return map[string][]string{
 		// A parameter and a header writing both schema and content: "but not both".
-		"codeclared-schema-content": {"openapi/validation/validation-mutually-exclusive-fields"},
+		"codeclared-schema-content": {"openapi/validation/mutually-exclusive-fields"},
 		// A parameter and a header whose content holds several entries, where the
 		// specification requires exactly one.
-		"content-several-entries": {"openapi/validation/validation-entry-count"},
+		"content-several-entries": {"openapi/validation/entry-count"},
 		// Header names no HTTP field can have: a headers map's key that is no
 		// token, and a header parameter spelled in two cases, a repeat OpenAPI
 		// forbids as it does any.
-		"header-name-syntax": {"openapi/validation/validation-invalid-format", "openapi/duplicate-parameter"},
+		"header-name-syntax": {"openapi/validation/invalid-format", "openapi/duplicate-parameter"},
 		// An operation binding Idempotency-Key in two cases, a repeat as header
 		// names compare in any case, whose token the policy then declines to infer.
 		"idempotency-inference": {"openapi/duplicate-parameter"},
 		// An allOf entry writing a length no JSON number spells, `.inf`: a
 		// Schema Object field "must be a non-negative integer".
-		"kept-ref-unrenderable": {"openapi/validation/validation-type-mismatch"},
-		// Requirements naming a scheme the document does not hold: each name
-		// "MUST correspond to a security scheme". An entry naming no mechanism
-		// and one whose $ref reaches nothing are among what they name.
+		"kept-ref-unrenderable": {"openapi/validation/type-mismatch"},
+		// An entry of securitySchemes naming no mechanism, and one whose $ref
+		// reaches nothing. A requirement naming either draws a warning.
 		"security-unresolved": {
-			"openapi/unresolved-security-scheme", "openapi/incomplete-security-scheme", "openapi/unresolved-ref",
+			"openapi/incomplete-security-scheme", "openapi/unresolved-ref",
 		},
 	}
 }

@@ -25,7 +25,7 @@ import (
 
 func TestRun_HelpForms(t *testing.T) {
 	t.Parallel()
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 
 	tests := []struct {
 		name string
@@ -111,7 +111,7 @@ func TestRun_HelpFlagAsFlagValue(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	var stdout, stderr bytes.Buffer
 
 	code := run(t.Context(), []string{"compile", "-o", "--help", spec}, &stdout, &stderr)
@@ -166,7 +166,7 @@ func TestRun_HelpFlagDoesNotMaskAMistypedCommand(t *testing.T) {
 func TestRun_OperandsAfterTerminatorAreRefused(t *testing.T) {
 	t.Parallel()
 
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	tests := []struct {
 		name string
 		args []string

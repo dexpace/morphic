@@ -242,7 +242,7 @@
   "diagnostics": [
     {
       "severity": "error",
-      "code": "openapi/validation/validation-entry-count",
+      "code": "openapi/validation/entry-count",
       "message": "Parameter Object field \"content\" must hold at most 1 entry in OpenAPI 3.1 (Parameter Object)",
       "provenance": {
         "source": 0,
@@ -255,7 +255,7 @@
     },
     {
       "severity": "error",
-      "code": "openapi/validation/validation-entry-count",
+      "code": "openapi/validation/entry-count",
       "message": "Header Object field \"content\" must hold at most 1 entry in OpenAPI 3.1 (Header Object)",
       "provenance": {
         "source": 0,

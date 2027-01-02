@@ -81,7 +81,7 @@ never meets a declared one, and the lower-case names meet no type.
 ## Files and entries
 
 An entry's name and a file's are rendered as [Go renders a
-package's](../go/naming.md#package-directories), by `naming.PathName`: the words joined, folded, in
+package's](../go/naming.md#package-directories), by `ident.RenderPathSegment`: the words joined, folded, in
 ASCII. A group `Zero Trust` is `src/zerotrust.ts`, and with `SplitByGroup` the entry
 `<package>/zerotrust`. A name beginning with a digit takes no leading word there, since a path may
 begin with one.

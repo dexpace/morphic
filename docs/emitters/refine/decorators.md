@@ -14,7 +14,7 @@ wherever no property or parameter holds the annotations
 annotation alone on a non-carrier position, `items: {type: string, example: x}`. None of these nodes
 says anything about a value that its `Base` does not. Lowered as written, each would be a type of
 its own — a struct repeating a wrapped model's fields, or a second name for a wrapped enum
-([scalars](scalars.md)), named from a hint — where every user expects the type it wraps.
+([scalars](scalars.md)), named for its place — where every user expects the type it wraps.
 
 **What a decorator is** is the IR's rule, stated by `ir.UnwrapDecorator`
 ([annotations](../../ir/annotations.md#decorators)): an anonymous `Model` or `Scalar` whose `Base`
@@ -31,7 +31,7 @@ otherwise. A named type is never a decorator: a model, an enum or a union the so
 surface under that name, and a named scalar, which [declares nothing](scalars.md), still states what
 binds each of its uses.
 
-**What the plan records.** A decorator's `TypePlan.Alias` is the first type along its `Base` chain
+**What the plan records.** A decorator's `plan.Type.Alias` is the first type along its `Base` chain
 that is not one, found by a walk bounded by the size of the registry. A chain that returns to a
 decorator it passed collapses nowhere, and each of its nodes lowers as it would otherwise. A dedup
 alias, once that pass exists, is followed the same way.

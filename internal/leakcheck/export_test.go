@@ -18,5 +18,5 @@ var PprofLookup = pprofLookup
 // Profile is profile, for the external tests.
 type Profile = profile
 
-// Verdict is verdict, for the external tests.
-var Verdict = verdict
+// EvaluateExitCode is evaluateExitCode, for the external tests.
+var EvaluateExitCode = evaluateExitCode

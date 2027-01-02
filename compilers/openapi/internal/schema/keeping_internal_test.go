@@ -10,15 +10,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
 // componentOf returns the fixture over a document declaring components, the
 // statement of the component schema named name, and its pointer.
-func componentOf(t *testing.T, components, name string) (*Lowerer, *statement.Statement, jsontext.Pointer) {
+func componentOf(t *testing.T, components, name string) (*Lowerer, *schemaast.NormalizedSchema, jsontext.Pointer) {
 	t.Helper()
 	lowerer, diags := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", components))
 	openapitest.RequireNoErrorDiags(t, diags)
@@ -34,7 +34,7 @@ func componentOf(t *testing.T, components, name string) (*Lowerer, *statement.St
 func TestAddPendingKeeping_AddsOnlyAKeyTheSchemaWrites(t *testing.T) {
 	t.Parallel()
 	lowerer, schema, at := lowererDeclaringS(t)
-	var pendingKeeps annotation.PendingKeeps
+	var pendingKeeps unmodeled.Collector
 	keepingValue := keeping{keys: []string{"exclusiveMinimum", "maxLength", "readOnly"}, reason: ir.ReasonDegradedLowering,
 		keep: func(*ir.Unmodeled, []string) []ir.Diagnostic { return nil }}
 	addPendingKeeping(lowerer.Ctx, &pendingKeeps, positionSite(at), schema, keepingValue)
@@ -51,10 +51,10 @@ func TestConjunctSiteAt_NamesTheEntryWritingAKeptValue(t *testing.T) {
 	principal := at + "/allOf/0"
 
 	beside := conjunctSiteAt(comp.pointer, comp.entries, at+"/allOf/1/description", principal)
-	assert.Equal(t, annotation.WritesBeside, beside.Role)
+	assert.Equal(t, unmodeled.WritesBeside, beside.Role)
 	assert.Equal(t, at+"/allOf/1", beside.Pointer)
 	lowered := conjunctSiteAt(comp.pointer, comp.entries, principal+"/type", principal)
-	assert.Equal(t, annotation.WritesLoweredFrom, lowered.Role)
+	assert.Equal(t, unmodeled.WritesLoweredFrom, lowered.Role)
 	assert.Equal(t, principal, lowered.Pointer)
 	assert.Equal(t, positionSite(at), conjunctSiteAt(comp.pointer, comp.entries, at+"/description", principal))
 }
@@ -67,7 +67,7 @@ func TestKeptAllOfEntrySite_ReportsWhatItKeepsApartByItsConjuncts(t *testing.T) 
 	lowerer, schemaStatement, at := componentOf(t, "    S: {allOf: [{type: string}, {x-k: 1}], x-k: 2}\n", "S")
 	comp := allOfEntries(lowerer.Ctx, schemaStatement.Schema, at)
 	entry := comp.entries[1]
-	held := keptEntrySite(lowerer.Ctx, comp.pointer, comp.subject(), keptEntry{entry: entry}, entrySiteAt(comp, entry.pointer, annotation.WritesBeside),
+	held := keptEntrySite(lowerer.Ctx, comp.pointer, comp.subject(), keptEntry{entry: entry}, entrySiteAt(comp, entry.pointer, unmodeled.WritesBeside),
 		func(keptEntry) ir.Diagnostic { return ir.Diagnostic{} })
 	require.NotZero(t, held.ApartReport)
 
@@ -81,7 +81,7 @@ type testCarrierXMLKeeper struct {
 	keptAt *[]jsontext.Pointer
 }
 
-func (target testCarrierXMLKeeper) KeepCarrierKeyword(keyword string, _ *ir.Unmodeled, _ *statement.Schema, pointer jsontext.Pointer) ([]ir.Diagnostic, bool) {
+func (target testCarrierXMLKeeper) KeepCarrierKeyword(keyword string, _ *ir.Unmodeled, _ *schemaast.Schema, pointer jsontext.Pointer) ([]ir.Diagnostic, bool) {
 	if keyword != "xml" {
 		return nil, false
 	}
@@ -98,7 +98,7 @@ func TestKeepRefSiteKeywords_AnEntryKeepsWhatItsCarrierKeeps(t *testing.T) {
 		"    P: {allOf: [{$ref: '#/components/schemas/Str'}, {xml: {name: a}}], xml: {name: b}}\n", "P")
 	target := ir.TypeRef{Target: lowerer.Ctx.IDs().ForPointer("/components/schemas/Str")}
 	var keptAt []jsontext.Pointer
-	var pendingKeeps annotation.PendingKeeps
+	var pendingKeeps unmodeled.Collector
 	KeepRefSiteKeywords(lowerer.Ctx, lowerer.Types, &pendingKeeps, schemaStatement, target, at, testCarrierXMLKeeper{keptAt: &keptAt})
 	assert.Equal(t, []jsontext.Pointer{at + "/allOf/1"}, keptAt, "the entry's xml is the carrier's to keep")
 }
@@ -111,11 +111,11 @@ func TestKeepRefSiteKeywords_AnEntryKeepsWhatItsCarrierKeeps(t *testing.T) {
 func TestKeepValidationOnlyKeyword_RecordsWhatItCannotKeep(t *testing.T) {
 	t.Parallel()
 	lowerer, schemaStatement, at := componentOf(t, "    S: {type: string, not: {foo: .nan}}\n", "S")
-	var unmodeled ir.Unmodeled
-	diags := keepValidationOnlyKeyword(lowerer.Ctx, &unmodeled, schemaStatement.Schema, "not", at)
+	var keptMap ir.Unmodeled
+	diags := keepValidationOnlyKeyword(lowerer.Ctx, &keptMap, schemaStatement.Schema, "not", at)
 	require.Len(t, diags, 1)
 	assert.Equal(t, at+"/not", diags[0].Provenance.Pointer)
-	assert.Empty(t, unmodeled)
+	assert.Empty(t, keptMap)
 	assert.Equal(t, []ir.Provenance{{Pointer: at + "/not"}}, DiscardedSites(lowerer.Ctx))
 }
 
@@ -126,5 +126,5 @@ func TestLoweredTypeKinds_ReadsAWordAsItsScalarLowers(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, ir.PrimitiveString, baseForType("file"))
 	assert.Equal(t, kindString, kindsOfTypeNameOrString("file"))
-	assert.Equal(t, kindObject, kindsOfTypeNameOrString(statement.KindObject))
+	assert.Equal(t, kindObject, kindsOfTypeNameOrString(schemaast.KindObject))
 }

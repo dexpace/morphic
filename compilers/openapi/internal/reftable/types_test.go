@@ -11,14 +11,14 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 )
 
-// TestReferenceSite_LandsWhereItsHopResolvesOffALoop pins Lands: a hop that
+// TestReferenceSite_LandsWhereItsHopResolvesOffALoop pins HasReadableTarget: a hop that
 // resolves lands, unless its position is a member of a loop of $refs, whose
 // chain resolves nowhere, and a hop that does not resolve lands nowhere.
 func TestReferenceSite_LandsWhereItsHopResolvesOffALoop(t *testing.T) {
 	t.Parallel()
 	resolved := reftable.Hop{Status: reftable.Resolved}
-	assert.True(t, reftable.ReferenceSite{Hop: resolved, Chain: reftable.Chain{Status: reftable.Resolved}}.Lands())
-	assert.True(t, reftable.ReferenceSite{Hop: resolved, Chain: reftable.Chain{Status: reftable.Cyclic}}.Lands(), "leading into a loop")
-	assert.False(t, reftable.ReferenceSite{Hop: resolved, Chain: reftable.Chain{Status: reftable.Cyclic, PositionLiesOnReferenceCycle: true}}.Lands())
-	assert.False(t, reftable.ReferenceSite{Hop: reftable.Hop{Status: reftable.Unresolved}}.Lands())
+	assert.True(t, reftable.SchemaRef{Hop: resolved, Chain: reftable.Chain{Status: reftable.Resolved}}.HasReadableTarget())
+	assert.True(t, reftable.SchemaRef{Hop: resolved, Chain: reftable.Chain{Status: reftable.Cyclic}}.HasReadableTarget(), "leading into a loop")
+	assert.False(t, reftable.SchemaRef{Hop: resolved, Chain: reftable.Chain{Status: reftable.Cyclic, PositionLiesOnReferenceCycle: true}}.HasReadableTarget())
+	assert.False(t, reftable.SchemaRef{Hop: reftable.Hop{Status: reftable.Unresolved}}.HasReadableTarget())
 }

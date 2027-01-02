@@ -47,7 +47,7 @@ func (p position) composition(registry registryReader) []conjunct {
 // member i's does: one narrower, or the same one representing it (represents).
 func (p position) heldByAnother(i int) bool {
 	for j := range p.members {
-		if p.rel[j][i] == firstTypeIsNarrower || (p.rel[j][i] == relSame && p.represents(j, i)) {
+		if p.rel[j][i] == relFirstNarrower || (p.rel[j][i] == relSame && p.represents(j, i)) {
 			return true
 		}
 	}
@@ -68,7 +68,7 @@ func (b *builder) compose(conjuncts []conjunct, pointer jsontext.Pointer) ir.Typ
 			refs = append(refs, index)
 		}
 	}
-	base, hasBase := SelectBase(refs, func(index int) bool { return b.reports.merger.Walk.InDiscriminatorHierarchy(parts[index].place) })
+	base, hasBase := SelectBase(refs, func(index int) bool { return b.reports.merger.Context.InDiscriminatorHierarchy(parts[index].place) })
 	composed := &ir.Model{}
 	var partPointers []jsontext.Pointer
 	for index, part := range parts {

@@ -58,7 +58,7 @@ func TestDecode_ACancelInTheTailIsTheContexts(t *testing.T) {
 	full := liveFor(t, 1<<30)
 	parsed, err := Decode(full, data, budget.Unbounded())
 	require.NoError(t, err)
-	require.Equal(t, 1, parsed.doc.Rest.Dropped, "the stream holds a document past the one lowered")
+	require.Equal(t, 1, parsed.doc.Trailing.Dropped, "the stream holds a document past the one lowered")
 
 	// The last ask is the check after the tail; the one before it is the
 	// tail's last read.

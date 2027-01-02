@@ -28,6 +28,7 @@ type Index struct {
 	components  *components
 	composition *composition
 	correlation *correlations
+	ownerPaths  map[ir.TypeID]*ownerStep
 
 	subtypeWalks  atomic.Int64 // steps left to walk subtype questions before indexing the hierarchy
 	exposureWalks atomic.Int64 // steps left to walk exposure questions before indexing them
@@ -39,6 +40,7 @@ type Index struct {
 	componentsOnce          sync.Once
 	compositionOnce         sync.Once
 	correlationOnce         sync.Once
+	ownerPathOnce           sync.Once
 	operationsTruncatedOnce sync.Once
 
 	operationsTruncated bool
@@ -91,9 +93,10 @@ func (x *Index) DirectSubtypes(base ir.TypeID) []ir.TypeID {
 }
 
 // OperationsTruncated reports whether the facts the index reads from the
-// document's operations, Usage and CorrelationKey, may answer for part of it:
-// whether ir.ForEachOperation, which reads at least what they read, stopped at
-// a bound. A caller taking those answers as the whole document's asks it first.
+// document's operations, Usage, CorrelationKey and OwnerPath, may answer for
+// part of it: whether ir.ForEachOperation, which reads at least what they read,
+// stopped at a bound. A caller taking those answers as the whole document's
+// asks it first.
 func (x *Index) OperationsTruncated() bool {
 	x.operationsTruncatedOnce.Do(func() { x.operationsTruncated = ir.ForEachOperation(x.doc, func(ir.Operation) {}) })
 	return x.operationsTruncated

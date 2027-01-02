@@ -18,7 +18,7 @@ import (
 )
 
 // typeMismatch is the code of a value of the wrong type for its field.
-const typeMismatch = diag.Validation + "/validation-type-mismatch"
+const typeMismatch = diag.Validation + "/type-mismatch"
 
 // refPosition is one place a Reference Object, or a Path Item's $ref, can be
 // written. body is the document after its header: a line starting with "@@"

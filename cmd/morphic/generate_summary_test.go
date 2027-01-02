@@ -18,15 +18,15 @@ import (
 	"github.com/dexpace/morphic/pathfmt"
 )
 
-// TestGenerate_SaysARootItLeftAsItWas holds the summary of a root whose plan
-// drew an error, rated below --fail-on so the run passes, to a line of its
+// TestGenerate_SaysARootItLeftUnchanged holds the summary of a root whose plan
+// drew an error, below --fail-on so the run passes, to a line of its
 // own: it writes, prunes and keeps nothing, and its owner's edit, reported a
 // warning, is no count of an applied plan, so a reader must not take it for a
 // root already up to date.
-func TestGenerate_SaysARootItLeftAsItWas(t *testing.T) {
+func TestGenerate_SaysARootItLeftUnchanged(t *testing.T) {
 	generation := map[string]string{"index.ts": "export {};\n"}
 	registering(t, writingTarget("go", goFiles), changingTarget("ts", &generation))
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	project, directory := projectWith(t, "go", "ts")
 	code, _, stderr := generate(t.Context(), spec, "--project", project)
 	require.Equal(t, 0, code, stderr)
@@ -40,9 +40,9 @@ func TestGenerate_SaysARootItLeftAsItWas(t *testing.T) {
 	require.Equal(t, 0, code, stderr)
 	assert.Contains(t, stderr, "engine/file-edited")
 	assert.Contains(t, stderr, "engine/artifact-would-overwrite")
-	assert.Contains(t, stderr, fmt.Sprintf("ts: left as it was, an error was reported for it, under %s\n", pathfmt.Quote(tsRoot)))
+	assert.Contains(t, stderr, fmt.Sprintf("ts: skipped (error reported), output root unchanged, under %s\n", pathfmt.Quote(tsRoot)))
 	assert.NotContains(t, stderr, "ts: 0 written", "a refused root reads apart from one up to date")
-	assert.Contains(t, stderr, fmt.Sprintf("go: 0 written, 0 pruned, 0 kept, under %s\n",
+	assert.Contains(t, stderr, fmt.Sprintf("go: 0 written, 0 pruned, 0 preserved (modified), under %s\n",
 		pathfmt.Quote(filepath.Join(directory, "sdk", "go"))))
 }
 
@@ -51,11 +51,11 @@ func TestGenerate_SaysARootItLeftAsItWas(t *testing.T) {
 // escape, which the project admits, is quoted as the findings quote it.
 func TestGenerate_QuotesTheRootItSummarizes(t *testing.T) {
 	registering(t, writingTarget("go", goFiles))
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	directory, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	root := filepath.Join(directory, "x\x1b[2Jy\nz")
-	raw, err := json.Marshal(map[string]any{"version": 1, "plan": map[string]any{"version": 1},
+	raw, err := json.Marshal(map[string]any{"version": 1, "planPolicy": map[string]any{"version": 1},
 		"targets": map[string]any{"go": map[string]any{"output": root, "options": map[string]any{}}}})
 	require.NoError(t, err)
 	project := filepath.Join(directory, "morphic.json")
@@ -63,7 +63,7 @@ func TestGenerate_QuotesTheRootItSummarizes(t *testing.T) {
 
 	code, _, stderr := generate(t.Context(), spec, "--project", project)
 	require.Equal(t, 0, code, stderr)
-	want := fmt.Sprintf("go: 2 written, 0 pruned, 0 kept, under %s\n", pathfmt.Quote(root))
+	want := fmt.Sprintf("go: 2 written, 0 pruned, 0 preserved (modified), under %s\n", pathfmt.Quote(root))
 	assert.True(t, strings.HasSuffix(stderr, want), "the summary is one quoted line:\n%q", stderr)
 	assert.NotContains(t, stderr, "\x1b", "no control sequence reaches the terminal")
 }

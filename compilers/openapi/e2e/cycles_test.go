@@ -22,10 +22,9 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
-	"github.com/dexpace/morphic/compilers/openapi/internal/scan"
-	"github.com/dexpace/morphic/compilers/openapi/internal/sourcetreestats"
+	"github.com/dexpace/morphic/compilers/openapi/internal/treescan"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ynode"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -100,7 +99,7 @@ var referenceObjectCycles = []struct {
 // cycle_*.yaml added to the corpus and left out of all is compiled by nothing
 // here, and the suite stays green while the corpus grows past it.
 //
-// The scan package keeps tables of the same fixtures for its own assertion and
+// The treescan package keeps tables of the same fixtures for its own assertion and
 // carries the twin of this test. Holding both to one directory is what stops the
 // two from drifting apart as well as from the corpus, which neither package can
 // check directly — a test package cannot import another's.
@@ -466,7 +465,7 @@ func TestCompile_ALoopThroughAnotherDocumentIsReportedOnce(t *testing.T) {
 				strings.Join(source, "")
 			doc, diags, err := openapi.New().Compile(t.Context(),
 				[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)}},
-				compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+				compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 			require.NoError(t, err, tc.name)
 			require.NotNil(t, doc, "%s: the rest of the document lowers", tc.name)
 			var sites []ir.Provenance
@@ -633,7 +632,7 @@ func TestDetectCycles_ComponentOnlyCyclesAreLoopsNotAliasCycles(t *testing.T) {
 	for _, tc := range componentOnlyCycles {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Empty(t, scan.Aliases(t.Context(), provenance.Tree{}, ir.Provenance{}, scanIndex(t, tc.data), budget.AtMost(openapi.DefaultMaxAliasSurplus),
+			assert.Empty(t, treescan.CheckAliases(t.Context(), provenance.NodeLocator{}, ir.Provenance{}, scanIndex(t, tc.data), budget.AtMost(openapi.DefaultMaxAliasSurplus),
 				budget.Unbounded()),
 				"a components-only cycle is no alias cycle")
 
@@ -738,11 +737,11 @@ func TestCompile_RefShapedDataNotRefused(t *testing.T) {
 
 // scanIndex decodes a spec and indexes it, which is what load hands the scan
 // once the compile's one decode has run.
-func scanIndex(t *testing.T, src string) sourcetreestats.Measurements {
+func scanIndex(t *testing.T, src string) treescan.TreeSummary {
 	t.Helper()
 	var root yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(src), &root))
-	return sourcetreestats.Build(t.Context(), &root, sourcetreestats.MaxIndexedNodes)
+	return treescan.Build(t.Context(), &root, treescan.MaxIndexedNodes)
 }
 
 // TestCompile_SchemaEmptyPointerSegmentIsUnresolved pins where reading the

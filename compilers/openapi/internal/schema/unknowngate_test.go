@@ -197,7 +197,7 @@ func takenKeys(t *testing.T, dialect gateDialect) []string {
 	const every = "{$ref: '#/components/schemas/T', definitions: {X: {type: string}}, $recursiveAnchor: true, $recursiveRef: '#'"
 	at := gatePositions[0].at
 	lowerer, _ := schema.LoweredFor(t, gateDocument(stringTarget, dialect, gatePositions[0], every+"}"))
-	if lowerer.Ctx.Rules().At(lowerer.Ctx.Position(at)).Takes("items", specrules.List) {
+	if lowerer.Ctx.Rules().RulesAt(lowerer.Ctx.DocPointer(at)).Takes("items", specrules.List) {
 		lowerer, _ = schema.LoweredFor(t, gateDocument(stringTarget, dialect, gatePositions[0], every+", items: [{type: string}], additionalItems: false}"))
 	}
 	statementValue := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: at})

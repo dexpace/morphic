@@ -29,9 +29,9 @@ func boundsRelation(a, b *ir.Constraints) relation {
 	case aHolds && bHolds:
 		return relSame
 	case aHolds:
-		return firstTypeIsNarrower
+		return relFirstNarrower
 	case bHolds:
-		return secondTypeIsNarrower
+		return relSecondNarrower
 	default:
 		return relIntersect
 	}
@@ -153,12 +153,12 @@ func enumAdmitsBounds(valueType ir.PrimitiveKind, constraints *ir.Constraints) b
 	case ir.PrimitiveString, ir.PrimitiveBytes:
 		allowed = typeformat.InstanceString
 	case ir.PrimitiveAny:
-		allowed = typeformat.InstanceString | typeformat.InstanceInteger | typeformat.InstanceNumber
+		allowed = typeformat.InstanceString | typeformat.InstanceInteger | typeformat.InstanceFraction
 	case ir.PrimitiveInt8, ir.PrimitiveInt16, ir.PrimitiveInt32, ir.PrimitiveInt64,
 		ir.PrimitiveUint8, ir.PrimitiveUint16, ir.PrimitiveUint32, ir.PrimitiveUint64,
 		ir.PrimitiveInteger, ir.PrimitiveFloat32, ir.PrimitiveFloat64, ir.PrimitiveFloat,
 		ir.PrimitiveNumber, ir.PrimitiveDecimal, ir.PrimitiveDecimal128:
-		allowed = typeformat.InstanceInteger | typeformat.InstanceNumber
+		allowed = typeformat.InstanceInteger | typeformat.InstanceFraction
 	case ir.PrimitiveBool, ir.PrimitiveDate, ir.PrimitiveTime, ir.PrimitiveDatetime,
 		ir.PrimitiveDatetimeOffset, ir.PrimitiveDuration, ir.PrimitiveURL, ir.PrimitiveUUID:
 	default:

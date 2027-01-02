@@ -19,12 +19,16 @@ policy, and reserved-word escaping. An emitter may read `Source` to recover the 
 words `Canonical` fixes (`iOS` in `iOSVersion`), segmenting it with this document's grammar rather
 than one of its own, and never to find where a word ends ([naming](../emitters/refine/naming.md)).
 Anonymous (hoisted) types have empty `Source` and a `Hint`; whether an emitter inlines them or names
-them is its choice.
+them is its choice, and one it names is named by its [owner path](./derived-facts.md#owner-paths),
+since types in positions of one name share a hint.
 
 **`Hint` is the same word sequence in the same grammar.** It is not a presentation affordance
-sitting outside the neutrality rule: a hoisted type has no other name, so `Hint` is exactly what an
-emitter renders that type's identifier from, which is the job `Canonical` does for a declared one.
-That matters because a hint is nearly always derived from something a source *did* spell — a
+sitting outside the neutrality rule. A hoisted type has no other name of its own, and an emitter
+renders identifiers from `Hint` as it does from `Canonical`: those of an operation, a variant, a
+response or a group with no `Source`, and of an anonymous type whose owner path is its own hint or
+holds one of these, or that has no path.
+
+The grammar matters because a hint is nearly always derived from something a source *did* spell — a
 component key, an `operationId`, a header name, a `$ref` target — so a compiler that passes the
 context through puts precisely the casing and punctuation this document rules out into the one
 channel that carries a name and no spelling (GitHub #54). What `Hint` is not held to is the

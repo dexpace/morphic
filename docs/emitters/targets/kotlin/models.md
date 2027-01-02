@@ -115,7 +115,7 @@ holds this section.
 ## Unknown members
 
 Unknown members follow [the shared rule](../../refine/models.md#unknown-members). Each model that is
-not `TypePlan.Closed` carries `@JsonIgnoreUnknownKeys`, which by default is every model, and the
+not `plan.Type.Closed` carries `@JsonIgnoreUnknownKeys`, which by default is every model, and the
 SDK's `Json` keeps its strict default. So a model reads the same under a caller's strict `Json`, and
 under `OpenModels` off a closed model nested in an open one stays strict and the reverse stays open.
 

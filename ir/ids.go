@@ -56,7 +56,7 @@ type EnumMemberID string
 // derivation from the defining occurrence.
 //
 // The vocabulary lives here because every consumer of a Document reads it, so a
-// compiler with its own spelling breaks all of them. compilers/compile owns the
+// compiler with its own spelling breaks all of them. compilers/compilerkit owns the
 // grammar that assembles an ID from these; irverify holds every compiler to the
 // shape fixed here (GitHub #141).
 const (
@@ -107,7 +107,7 @@ const IDSpaceUnresolved = "unresolved"
 // It is the one ID this package derives from no other, as an enum member's
 // extends its enum's ([EnumMemberIDFor]). Every other path is the compiler's own
 // — a JSON Pointer, a GraphQL path and a protobuf full name differ, and nothing
-// here can compute one — so compilers/compile owns those. A primitive has no
+// here can compute one — so compilers/compilerkit owns those. A primitive has no
 // source position: its identity is its kind, so its derivation is here (#73).
 //
 // That placement is what lets irverify hold every Document to this ID rather

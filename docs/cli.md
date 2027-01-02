@@ -34,30 +34,30 @@ cannot be read or holds a project the [project rules](emitters/contract/project.
 project configuring no target where no `--target` is given; a key given twice; a key no target has,
 whose message lists the targets there are; a key the project does not configure; and options a
 target refuses. The findings are written to stderr as `compile` writes them, what the targets and
-the planning of their writes report rated with the rest under one verdict ([write /
+reconciling their writes report evaluated with the rest under one verdict ([write /
 integrate](emitters/write-integrate.md#every-write-is-planned-before-the-verdict)). A run that
 verdict does not fail then writes each target's root, in byte order of key, and in text format
 follows the findings with one line per target, in key order:
 
 ```
-go: 41 written, 2 pruned, 1 kept, under "/srv/acme/sdk/go"
+go: 41 written, 2 pruned, 1 preserved (modified), under "/srv/acme/sdk/go"
 ```
 
 `written` counts the files written, `pruned` the files the target no longer writes that were
-removed, and `kept` the files a generation wrote that someone has edited since, left as they are and
-each reported as a warning (`engine/file-edited`). The root is quoted as a finding quotes a path,
-past 64 characters by its last 63 after an ellipsis. A root nothing is planned under because of an
-error, rated below the threshold so the run passes, is left as it was, and its line says so in place
-of counts that would read as a root already up to date:
+removed, and `preserved (modified)` the files a generation wrote that someone has edited since, left
+unchanged and each reported as a warning (`engine/file-edited`). The root is quoted as a finding
+quotes a path, past 64 characters by its last 63 after an ellipsis. A root nothing is written
+under because of an error, whose effective severity is below the threshold so the run passes, is
+skipped, and its line says so in place of counts that would read as a root already up to date:
 
 ```
-ts: left as it was, an error was reported for it, under "/srv/acme/sdk/ts"
+ts: skipped (error reported), output root unchanged, under "/srv/acme/sdk/ts"
 ```
 
 The JSON report is the one thing `--diagnostics-format json` writes to stderr, so it gets no summary
 line. A run whose verdict fails writes nothing at all, in any root. A root that cannot be written
 ends the run with exit `2` naming it and the targets not reached; the roots written before it stay
-written and those after it are left as they were. `generate` is not built for Windows ([write /
+written and those after it are left unchanged. `generate` is not built for Windows ([write /
 integrate](emitters/write-integrate.md#where-generation-runs)).
 
 `morphic help` lists the commands, and `morphic help <command>` or `morphic <command> --help`
@@ -75,16 +75,15 @@ completes commands, flags, spec files by extension and a project file as a `.jso
 
 | Flag | Commands | Meaning |
 |---|---|---|
-| `--fail-on error\|warning\|info\|none` | all three | Exit non-zero when a finding is rated at or above this severity and no `--triage` rule accepted it (default `error`). `none` exits non-zero only when the spec lowered to no document. |
+| `--fail-on error\|warning\|info\|none` | all three | Exit non-zero when a finding is at or above this severity and no `--triage` rule suppressed it (default `error`). `none` exits non-zero only when the spec lowered to no document. |
 | `--disable-pass <name>` | all three | Turn off the IR pass with this name, such as `validate`. Repeatable; a name no pass carries is refused with exit `2` and a message naming the passes there are. |
-| `--skip-validate` | all three | Alias for `--disable-pass validate`. |
-| `--verify` | all three | Check the IR the compiler and each pass return, and the findings each reports, against the IR's structural invariants, and that no pass changes the document it was handed. The first stage to break one ends the run with exit `2`, listing what it broke. For developing a compiler or a pass: it slows the run. |
+| `--verify` | all three | Check the IR the compiler and each pass return, and the diagnostics each reports, against the IR's structural invariants, and that no pass changes the document it was handed. The first stage to break one ends the run with exit `2`, listing what it broke. For developing a compiler or a pass: it slows the run. |
 | `--compiler-option <key>=<value>` | all three | Set one option on the compiler the spec selects. Repeatable; a repeated key is refused. |
 | `--cache-dir <dir>` | all three | Keep compiled documents in `<dir>`, and answer a later run from there while nothing a document depends on has changed: this build, the spec, where it lies and every document it reads, the settings, and the passes. Output and exit status are the same either way. A cache that cannot be used costs the time and a warning on stderr; a `--verify` run does not use it. The directory holds its entries to `cache.MaxBytes`, 1 GiB, those unused longest going first, though they can pass it by an eighth between prunes. It is safe to share between processes, but not with anyone you would not let replace the binary: an entry is trusted as it is. |
-| `--triage <file>` | all three | Rate or accept findings by the rules this JSON file lists ([Triage](#triage)). A file that cannot be read, or holds a rule no run can apply, is refused with exit `2` before anything compiles. |
+| `--triage <file>` | all three | Override severity or suppress diagnostics by the rules this JSON file lists ([Triage](#triage)). A file that cannot be read, or holds a rule no run can apply, is refused with exit `2` before anything compiles. |
 | `--diagnostics-format text\|json` | all three | Write the findings to stderr as text (the default), or as one [JSON report](#json-report). |
-| `--min-severity error\|warning\|info` | all three | In text, write each finding rated at or above this severity, and count the rest (default `info`). Refused beside `--diagnostics-format json`. |
-| `--diagnostics-per-code-limit <n>` | all three | In text, write the first `<n>` findings of each code and severity, and count the rest (default `3`); `0` writes every one. Refused beside `--diagnostics-format json`. |
+| `--min-severity error\|warning\|info` | all three | In text, write each finding at or above this severity, and count the rest (default `info`). Refused beside `--diagnostics-format json`. |
+| `--diagnostics-limit <n>` | all three | In text, write the first `<n>` findings of each code and severity, and count the rest (default `3`); `0` writes every one. Refused beside `--diagnostics-format json`. |
 | `--project <file>` | `generate` | The [project configuration](emitters/contract/project.md) to generate from: each target's output root and options, and the plan's policy. Required; a file that cannot be read, or holds a project the rules refuse, is refused with exit `2` before the spec is read. |
 | `--target <key>` | `generate` | Generate this target, which the project must configure. Repeatable, a key given twice refused; with none given, every target the project configures is generated, a hidden one included. |
 | `-o`, `--output <file>` | `compile` | Write IR JSON to `<file>` instead of stdout, compact rather than indented. |
@@ -93,8 +92,10 @@ completes commands, flags, spec files by extension and a project file as a `.jso
 
 ## Diagnostics
 
-Diagnostics print one per line as `<severity> <code> <location>: <message>`, or as
-`<severity> <code>: <message>` when a finding carries `ir.NoSource` and names no IR node:
+A stage reports a *diagnostic*; a *finding* is one with the run's [triage](#triage) rules applied,
+which is what the verdict reads and the output shows. Findings print one per line as `<severity>
+<code> <location>: <message>`, or as `<severity> <code>: <message>` when a finding carries
+`ir.NoSource` and names no IR node:
 
 ```
 error openapi/unresolved-ref openapi.yaml#/components/schemas/Pet/discriminator/mapping/dog: discriminator mapping "dog" references unresolved schema "#/components/schemas/Dog": it names nothing in the document it points into
@@ -113,7 +114,7 @@ error openapi/unresolved-ref openapi.yaml#/components/schemas/Pet/discriminator/
 - the bare IR location for one an IR pass or emitter made about an IR node.
 
 Findings that name no place in a spec or IR — carrying `ir.NoSource` and no node, such as project,
-target-lifecycle, upgrade-report and write-plan findings — omit `<location>` and print as
+target-lifecycle, upgrade-report and changeset findings — omit `<location>` and print as
 `<severity> <code>: <message>`.
 
 A finding that concerns more than its own place, as a conflict between two declarations does, has
@@ -121,19 +122,19 @@ one line all the same, at the place it sits: its message names the declaration i
 list of what else it concerns, each with its role, is in the [JSON report](#json-report) and the
 IR document ([provenance](ir/provenance.md#related-places)).
 
-Each finding is written at the severity it is rated at, which is the one its stage reported unless a
-[triage](#triage) rule rates it otherwise. A spec can draw thousands of findings, so the text format
+Each finding is written at its effective severity, which is the one its stage reported unless a
+[triage](#triage) rule overrides it. A spec can draw thousands of findings, so the text format
 writes the first three of each code and severity, in the order they were reported, and counts the
-rest; `--diagnostics-per-code-limit 0` writes every one, and `--min-severity warning` or
-`--min-severity error` counts the findings below that severity instead of writing them. After the
-findings, each on a line indented so no reader of `<severity> <code>` lines takes it for a finding,
-come a line for each code and severity some findings of which were not written, a line for each
-triage rule that matched no finding, and, once anything was left unwritten, a tally:
+rest; `--diagnostics-limit 0` writes every one, and `--min-severity warning` or `--min-severity
+error` counts the findings below that severity instead of writing them. After the findings, each on
+a line indented so no reader of `<severity> <code>` lines takes it for a finding, come a line for
+each code and severity some findings of which were not written, a line for each triage rule that
+matched no diagnostic, and, once anything was left unwritten, a tally:
 
 ```
   1303 more info openapi/degraded-construct not shown
-  triage rule for openapi/unresolved-ref at /components/schemas/Pet matched no finding
-  32 of 1890 findings shown: 4 error, 222 warning, 1664 info, 0 accepted
+  triage rule for openapi/unresolved-ref at /components/schemas/Pet matched no diagnostic
+  32 of 1890 findings shown: 4 error, 222 warning, 1664 info, 0 suppressed
 ```
 
 Every finding stays in the [JSON report](#json-report), which writes them all. A spec writes the
@@ -144,68 +145,69 @@ start a line of its own or send a terminal a control sequence.
 
 ## Triage
 
-A triage file lists rules about the findings of a run, each naming one diagnostic code, matched
+A triage file lists rules about the diagnostics of a run, each naming one diagnostic code, matched
 exactly, and a reason:
 
 ```json
 {"rules": [
-  {"code": "openapi/unresolved-security-scheme", "severity": "warning",
-   "reason": "the gateway names these schemes, and the SDK sends none of them"},
-  {"code": "openapi/degraded-construct", "pointer": "/components/schemas/Pet/readOnly", "accept": true,
+  {"code": "openapi/incomplete-security-scheme", "severity": "warning",
+   "reason": "the gateway applies these schemes, and the SDK sends none of them"},
+  {"code": "openapi/degraded-construct", "pointer": "/components/schemas/Pet/readOnly", "suppress": true,
    "reason": "Pet is only ever read"}
 ]}
 ```
 
-- `severity` rates the code's findings at `error`, `warning` or `info`, which is what `--fail-on`
-  and `--min-severity` then read. A finding a stage reported at a severity the IR does not declare
-  still ends the run with exit `2`, as a stage breaking its contract, whatever a rule says of it.
-- `accept: true` accepts the findings, which then fail the run at no `--fail-on`, `info` included,
-  and are counted rather than written. A rule accepting findings names their place, so it accepts
-  none its code reports elsewhere. It does accept every finding of its code at that place, one
-  reported later included, and a place can hold a whole scope: a pass reports a collision between
-  two of the document's types at `document`, so a rule accepting one there accepts the next
-  (#1825).
-- `pointer` places the rule at the findings this JSON Pointer locates in the spec, the file
-  compiled, an overlay's writing into it included; `node` places it at the findings an IR pass, the
-  plan or an emitter located at that IR node, such as `service/openapi/0`. A rule names at most one
-  place, and one naming a place outranks one naming only the code. A finding in a document a `$ref`
-  reads (#1804), or located by a line alone, can be ruled by its code only.
+- `severity` overrides the code's severity to `error`, `warning` or `info`, which is what
+  `--fail-on` and `--min-severity` then read. A diagnostic a stage reported at a severity the IR
+  does not declare still ends the run with exit `2`, as a stage breaking its contract, whatever a
+  rule says of it.
+- `suppress: true` suppresses the diagnostics, which then fail the run at no `--fail-on`, `info`
+  included, and are counted rather than written. A rule suppressing diagnostics names their place,
+  so it suppresses none its code reports elsewhere. It does suppress every diagnostic of its code
+  at that place, one reported later included, and a place can hold a whole scope: a pass reports a
+  collision between two of the document's types at `document`, so a rule suppressing one there
+  suppresses the next (#1825).
+- `pointer` places the rule at the diagnostics this JSON Pointer locates in the spec, the file
+  compiled, an overlay's writing into it included; `node` places it at the diagnostics an IR pass,
+  the plan or an emitter located at that IR node, such as `service/openapi/0`. A rule names at most
+  one place, and one naming a place outranks one naming only the code. A diagnostic in a document a
+  `$ref` reads (#1804), or located by a line alone, can be ruled by its code only.
 
-A rule names no pattern: a `*` in a code is refused, as is a rule both rating and accepting, an
-acceptance naming no place, two rules ruling the same findings, a pointer that is not RFC 6901, a
-member the file does not define and a missing reason. A file is read as a spec is, no further than
-16 MiB.
+A rule names no pattern: a `*` in a code is refused, as is a rule both overriding severity and
+suppressing, a suppression naming no place, two rules ruling the same diagnostics, a pointer that is
+not RFC 6901, a member the file does not define and a missing reason. A file is read as a spec is,
+no further than 16 MiB.
 
-A rule no finding matched is named after the findings, as many of each code as of a code's findings,
-and listed as `unusedRules` in the JSON report, where the run ran everything that reports its code:
-unless a pass it was written for is off, the finding it names is gone, and the rule can go too. A
-rule a run leaves out may still match on a run that does more:
+A rule that matched no diagnostic is named after the findings, as many of each code as of a code's
+findings, and listed as `unusedRules` in the JSON report, where the run ran everything that reports
+its code: unless a pass it was written for is off, the diagnostic it names is gone, and the rule
+can go too. A rule a run leaves out may still match on a run that does more:
 
-- A run that lowered no document stopped short of most findings, so it names no rule.
+- A run that lowered no document stopped short of most diagnostics, so it names no rule.
 - A run that generated nothing, a `compile`, a `validate` or a `generate` whose compile failed it
   before its targets ran, leaves out each rule of a code only generating reports: one under
   `emitters/`, or under `engine/` but for `engine/unrecognized-format` and
   `engine/no-compiler-for-format`.
 - A `generate` that ran some of the targets its project configures leaves those out too, but for a
   code under the `emitters/<target>/` of a target it ran. A target counts as one that did not run
-  where an error reported for it left nothing planned under its root, whether or not that failed the
-  run: the error can have ended the target's generation, or the planning of its writes before the
-  root was read.
+  where an error reported for it left its changeset blocked, whether or not that failed the run:
+  the error can have ended the target's generation, or reconciling its writes before the root was
+  read.
 - A `generate` that ran every one of them leaves out only a code of another target this build has.
 
-A file accepting each finding a run now draws at a place can start from the run's own report:
+A file suppressing each diagnostic a run now draws at a place can start from the run's own report:
 
 ```bash
 morphic validate openapi.yaml --diagnostics-format json 2>&1 >/dev/null |
   jq '{rules: [.findings[].diagnostic
     | if .provenance.source == 0 and .provenance.pointer then {code, pointer: .provenance.pointer}
       elif .provenance.node then {code, node: .provenance.node} else empty end
-    | . + {accept: true, reason: "accepted as found"}] | unique}' > triage.json
+    | . + {suppress: true, reason: "suppressed as found"}] | unique}' > triage.json
 ```
 
 Write each `reason` yourself before relying on it: it is what the next reader has to go on. A rule
-the recipe places at a scope, such as `document`, accepts every later finding of its code about that
-scope too.
+the recipe places at a scope, such as `document`, suppresses every later diagnostic of its code
+about that scope too.
 
 ## JSON report
 
@@ -220,22 +222,22 @@ run whose findings failed at `1`, as [Exit codes](#exit-codes) says, while a `ge
 verdict failed writes nothing and a failed `generate` write exits `2`.
 
 ```json
-{"version": 4, "failed": false,
+{"version": 5, "failed": false,
  "sources": [{"format": "openapi@3.1", "path": "openapi.yaml", "hash": "…"}],
- "findings": [{"diagnostic": {"severity": "error", "code": "openapi/unresolved-security-scheme",
-                              "message": "…", "provenance": {"source": 0, "pointer": "/security/0/key"}},
+ "findings": [{"diagnostic": {"severity": "error", "code": "openapi/incomplete-security-scheme",
+                              "message": "…", "provenance": {"source": 0, "pointer": "/components/securitySchemes/key"}},
                "severity": "warning",
-               "rule": {"code": "openapi/unresolved-security-scheme", "severity": "warning", "reason": "…"}}],
+               "rule": {"code": "openapi/incomplete-security-scheme", "severity": "warning", "reason": "…"}}],
  "unusedRules": [],
  "warnings": []}
 ```
 
 | Member | Holds |
 |---|---|
-| `version` | the report's schema version, `4` |
+| `version` | the report's schema version, `5` |
 | `failed` | the verdict, the one the exit status reads |
 | `sources` | the files each `provenance.source` indexes, as an IR document's `sources` |
-| `findings` | every finding, in the order reported: `diagnostic` as its stage reported it, an IR diagnostic, its `related` list naming what else the finding concerns ([provenance](ir/provenance.md#related-places)), `severity` as it is rated, `accepted` when a rule accepted it, and `rule`, the rule it met |
+| `findings` | every finding, in the order reported: `diagnostic` as its stage reported it, an IR diagnostic, its `related` list naming what else the finding concerns ([provenance](ir/provenance.md#related-places)), `severity`, its effective severity, `suppressed` when a rule suppressed it, and `rule`, the rule it met |
 | `unusedRules` | the triage rules the run shows unused ([Triage](#triage)) |
 | `warnings` | what kept the run from working as asked without failing it, such as a cache it could not use, one line each |
 
@@ -251,8 +253,8 @@ All three commands share them.
 
 | Code | Meaning |
 |---|---|
-| `0` | Clean, or a help request; for `generate`, every target's plan was applied, that of a root left as it was for an error rated below the threshold among them. |
-| `1` | The findings fail the run: a finding no triage rule accepted reached the `--fail-on` threshold, or the spec could not be lowered at all (an undecodable file, an unrecognized or unsupported format, a version no compiler claims). For `generate`, what its targets and the planning of their writes report is rated with the spec's findings, so a file it would overwrite fails the run too, and a run that fails writes nothing. |
+| `0` | Clean, or a help request; for `generate`, every target's changeset was applied, including a root skipped for an error whose effective severity is below the threshold. |
+| `1` | The findings fail the run: a finding no triage rule suppressed reached the `--fail-on` threshold, or the spec could not be lowered at all (an undecodable file, an unrecognized or unsupported format, a version no compiler claims). For `generate`, what its targets and reconciling their writes report is evaluated with the spec's diagnostics, so a file it would overwrite fails the run too, and a run that fails writes nothing. |
 | `2` | The invocation or the filesystem was wrong, the run was stopped, or something inside morphic failed: a bad flag or argument, a spec, triage or project file that could not be read, a target no build has or a project does not configure, options a target refuses, an output or an output root that could not be written, a SIGINT, SIGTERM or SIGHUP that stopped the run, or a compiler, pass or target that broke its contract; `--verify` also holds the compiler and the passes to the IR's invariants. Nothing in the spec's own contents leads to `2`. |
 
 One run can earn both `1` and `2`: a spec that reached the threshold, whose `-o` destination then
@@ -342,9 +344,9 @@ marks, what it yields to, and what it reports.
 | Option | Values | Meaning |
 |---|---|---|
 | `allow-external-refs` | `true`, `false` (default) | Let `$ref` resolution read documents outside the spec's directory: files anywhere (by path or local `file:` URI) and http(s) URLs. Off, only a relative `$ref` into another document is read, and only a regular file inside the spec's directory tree, symbolic links included; any other, an absolute path or `file:` URI among them, is reported unresolved, whatever another `$ref` names the same file by. Either way, a reference in a document read over http(s) reads only http(s) URLs. |
-| `locate` | `<uri-prefix>=<location>`, pairs separated by commas | Read the documents a URI prefix names from a location: a directory, relative to the spec's, or an http(s) URL ending in `/`. The prefix is an absolute URI ending in `/`, with no query or fragment, each written once. A `$ref` to `<uri-prefix>rest` reads `<location>rest`, segment by segment, never above the location, and with `allow-external-refs` off only inside the spec's directory; a segment decoding to a separator is refused. Nothing is mapped unless written here. |
+| `ref-map` | `<uri-prefix>=<location>`, pairs separated by commas | Read the documents a URI prefix names from a location: a directory, relative to the spec's, or an http(s) URL ending in `/`. The prefix is an absolute URI ending in `/`, with no query or fragment, each written once. A `$ref` to `<uri-prefix>rest` reads `<location>rest`, segment by segment, never above the location, and with `allow-external-refs` off only inside the spec's directory; a segment decoding to a separator is refused. Nothing is mapped unless written here. |
 | `overlay` | a file path | Apply an [OpenAPI Overlay](https://spec.openapis.org/overlay/latest.html) 1.0 or 1.1 document to the source before lowering. It is read as the spec is: a regular file, within `max-source-bytes`. |
-| `overlay-lax` | `true`, `false` (default) | Report an overlay action whose selector matches nothing as a warning, and apply the rest, rather than refuse the compile. |
+| `overlay-allow-unmatched` | `true`, `false` (default) | Report an overlay action whose selector matches nothing as a warning, and apply the rest, rather than refuse the compile. |
 
 ### Inference and naming
 
@@ -353,12 +355,12 @@ marks, what it yields to, and what it reports.
 | `nullable-inference` | `true` (default), `false` | Read `nullable: true`, and keywords admitting null, as widening what they are written on. Beside one `$ref` or expanded dynamic reference, written on the schema or on an inline `allOf` entry, they make the reference nullable only where no other conjunct excludes null. A union, a structure keyword such as `properties` or `items`, or a second reference widens nothing. A `type: "null"`, `const: null` or `enum: [null]` beside the one reference is said by it where its target admits no null. With no reference, `nullable: true` admits null for its whole schema. Each reference only this reading makes nullable is marked as inferred. `false` reads them only as the document's OpenAPI version does. [`nullable`](compilers/openapi.md#nullable) gives the whole rule. |
 | `discriminator-inference` | `true` (default), `false` | Read a union's tags off the strings each variant pins its tag property to: as the mapping of a `discriminator` declaring none, where OpenAPI's implicit mapping would route a variant by a component name it rejects, or not by every string it admits, and as a discriminator for a closed `oneOf` or `anyOf` declaring none, where every variant requires one property and pins it to strings no other variant admits; and read a subtype's tag off the strings it admits, where they rule out the component name its discriminator routes it by. What it reads is marked as inferred. `false` keeps only what the document declares. |
 | `kind-inference` | `true` (default), `false` | Lower a schema that names no kind as one writing the `type` its keywords giving a member, an element or a value a type speak of: an object for a `properties` or `patternProperties` naming a member or an `additionalProperties` holding a schema other than `true`, `{}` and `false`, an array for an `items` holding such a schema or a `prefixItems` naming a position, and a union of both where it writes keywords of each, marking each node as inferred. A `required`, a `discriminator`, a closure and a catch-all of `true` or `{}` infer nothing. `false` lowers such a schema to the top type, its shape keywords kept verbatim. |
-| `pagination-inference` | `true` (default), `false` | Read a `GET`'s or a `QUERY`'s pagination off the names it uses: a `page`, `page_number`, `offset`, `cursor`, `page_token`, `next_token` or `continuation_token` query parameter for where a walk continues and a `per_page`, `page_size` or `limit` one for the page size, and in each success response's body the list of items and, for a cursor or a token, the member handing back the next one. What it reads is marked as inferred, and an operation naming a walk it cannot settle is reported and left with none. An operation whose extensions, read under `extension-promotion`, speak of a pagination, filling one, failing to or stating it has none, is left to them. `false` keeps only what the document declares. |
+| `pagination-inference` | `true` (default), `false` | Read a `GET`'s or a `QUERY`'s pagination off the names it uses: a `page`, `page_number`, `offset`, `cursor`, `page_token`, `next_token` or `continuation_token` query parameter for where a walk continues and a `per_page`, `page_size` or `limit` one for the page size, and in each success response's body the list of items and, for a cursor or a token, the member handing back the next one. What it reads is marked as inferred, and an operation naming a walk it cannot settle is reported and left with none. An operation whose extensions, read under `promotions`, speak of a pagination, filling one, failing to or stating it has none, is left to them. `false` keeps only what the document declares. |
 | `idempotency-inference` | `true` (default), `false` | Read an operation's header parameter `Idempotency-Key`, in any letter case, as its idempotency token, where it states no idempotency and is sent by `POST`, `PUT`, `PATCH` or `DELETE`. What it reads is marked as inferred, and an operation it cannot settle, sent by a method only `additionalOperations` declares or carrying the header twice, is reported and left with none. `false` keeps only what the document declares. |
 | `secret-inference` | `true` (default), `false` | Redact a parameter, header or property whose name ends in a credential's, such as `password`, `client_secret`, `api_key` or `access_token`, and whose value is text or bytes, where the document asks nothing about its redaction. Each use it redacts is marked as inferred. `false` redacts only what the document asks for. |
 | `http-date-inference` | `true` (default), `false` | Write and read a `date-time` response header whose field an RFC defines as an HTTP-date, such as `Last-Modified` or `Expires`, as an HTTP-date, marking it as inferred and reporting it. `false` keeps the text its format names. |
 | `replacement-inference` | `true` (default), `false` | Read a deprecation's replacement out of its message: the method and path of an operation the document declares, for an operation, and a sibling named in a code span, for a parameter or a property. What it reads is marked as inferred, and a message naming one beside a name that names nothing, or several, is reported and fills none. `false` leaves the replacement in the message alone. |
-| `title-names` | `true` (default), `false` | Name an anonymous schema that writes a `title`, a union branch included, by the title's words, in place of the name its position composes (`variant_0`, its property's key, its owner's). `false` names every such schema by its position. The title is the schema's summary either way. |
+| `title-names` | `true` (default), `false` | Name an anonymous schema that writes a `title`, a union branch included, by the title's words, in place of the name its position composes (`variant_0`, its property's key, its owner's). `false` names every such schema by its position. The title is the schema's summary either way. The name is a hint, which a target names a type by only where the type's [owner path](ir/derived-facts.md#owner-paths) holds it, as at a union's branch, or where it has none. |
 
 ### Streams and files
 
@@ -373,7 +375,7 @@ marks, what it yields to, and what it reports.
 
 | Option | Values | Meaning |
 |---|---|---|
-| `extension-promotion` | `true` (default), `false` | Read the vendor extensions the promotion mapping names into the typed fields they fill, marking each node read as inferred. `false` keeps every extension verbatim and reads none. |
+| `promotions` | `true` (default), `false` | Read the vendor extensions the promotion mapping names into the typed fields they fill, marking each node read as inferred. `false` keeps every extension verbatim and reads none. |
 | `promotion-targets` | a JSON object | The promotion mapping, in place of the default: each target to its sources in order of precedence, each source a `key`, the `member` of its object value to read, and the `values` that state the target's fact, as `openapi.ExtensionPromotions.Targets` encodes as, such as `{"deprecation.message": [{"key": "x-why"}]}`. A target the compiler does not read is refused. |
 | `promotion-prefixes` | extension name prefixes, separated by commas | The prefixes the promotion policy owns: an extension under one that nothing reads, by the promotion mapping or by grouping, its aliases key included, is reported, naming the key read nearest it. |
 

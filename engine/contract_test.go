@@ -116,20 +116,20 @@ type entry struct {
 var (
 	runFromAFile = entry{"Run", func(t *testing.T, eng *engine.Engine, opts engine.RunOptions) (*engine.Result, error) {
 		t.Helper()
-		return eng.Run(t.Context(), writeSpec(t, testspec.Tiny), opts)
+		return eng.Run(t.Context(), writeSpec(t, testspec.OpenAPI31Ping), opts)
 	}}
-	runFromABuffer = entry{"RunSpec", func(t *testing.T, eng *engine.Engine, opts engine.RunOptions) (*engine.Result, error) {
+	runFromABuffer = entry{"RunMemorySpec", func(t *testing.T, eng *engine.Engine, opts engine.RunOptions) (*engine.Result, error) {
 		t.Helper()
-		spec := compilers.Source{Path: filepath.Join(t.TempDir(), "spec.yaml"), Data: []byte(testspec.Tiny)}
-		return eng.RunSpec(t.Context(), spec, opts)
+		spec := compilers.Source{Path: filepath.Join(t.TempDir(), "spec.yaml"), Data: []byte(testspec.OpenAPI31Ping)}
+		return eng.RunMemorySpec(t.Context(), spec, opts)
 	}}
-	runFromMemory = entry{"RunSources", func(t *testing.T, eng *engine.Engine, opts engine.RunOptions) (*engine.Result, error) {
+	runFromMemory = entry{"RunMemorySources", func(t *testing.T, eng *engine.Engine, opts engine.RunOptions) (*engine.Result, error) {
 		t.Helper()
-		return eng.RunSources(t.Context(), []compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.Tiny)}}, opts)
+		return eng.RunMemorySources(t.Context(), []compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.OpenAPI31Ping)}}, opts)
 	}}
 	runOverADocument = entry{"RunDocument", func(t *testing.T, eng *engine.Engine, opts engine.RunOptions) (*engine.Result, error) {
 		t.Helper()
-		doc := keptDocument([]compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.Tiny)}})
+		doc := keptDocument([]compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.OpenAPI31Ping)}})
 		return eng.RunDocument(t.Context(), doc, opts)
 	}}
 	compileEntries = []entry{runFromAFile, runFromABuffer, runFromMemory}
@@ -181,7 +181,7 @@ func TestEngine_RunReportsAPanicInACompilerAsAContractError(t *testing.T) {
 		{"SourceTable", faulty{table: func([]compilers.Source) []ir.SourceInfo { boom(); return nil }},
 			engine.RunOptions{}, "SourceTable: panic: boom"},
 		{"DecodeOptions", faulty{decode: func() (any, error) { boom(); return nil, nil }},
-			engine.RunOptions{CompilerOptions: map[string]string{"setting": "value"}}, "DecodeOptions: panic: boom"},
+			engine.RunOptions{TextCompilerOptions: map[string]string{"setting": "value"}}, "DecodeOptions: panic: boom"},
 		{"SourceLimit", faulty{limit: func() int { boom(); return 0 }},
 			engine.RunOptions{}, "SourceLimit: panic: boom"},
 	}
@@ -452,7 +452,7 @@ func TestEngine_RunRefusesWhatCompilersAlreadyHeldBreachesOf(t *testing.T) {
 // that writes through the pointer it was handed.
 func TestEngine_RunLeavesTheDocumentACompilerReturnedAlone(t *testing.T) {
 	t.Parallel()
-	shared := keptDocument([]compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.Tiny)}})
+	shared := keptDocument([]compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.OpenAPI31Ping)}})
 	stored := ir.Diagnostic{Severity: ir.SeverityInfo, Code: "stub/stored"}
 	shared.Diagnostics = []ir.Diagnostic{stored}
 	returned := ir.NewDiagnostic(ir.SeverityWarning, "stub/returned", "m", ir.Provenance{Source: 0})
@@ -524,7 +524,7 @@ func TestEngine_RunWaitsForACompilerThatIgnoresItsContext(t *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				res, err = eng.RunSources(ctx, []compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.Tiny)}},
+				res, err = eng.RunMemorySources(ctx, []compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.OpenAPI31Ping)}},
 					engine.RunOptions{DisablePasses: tt.disabled})
 			}()
 			<-started

@@ -4,8 +4,8 @@
 package operation
 
 import (
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -45,8 +45,8 @@ func newRunChains(registry ir.TypeRegistry, lookup ir.TypeLookup, index *ir.Alia
 // aliases, built at the first settlement reading them and shared by the rest,
 // as each form body, item and stream settles on its own. Readings built over
 // another index are not reused, so none answers for an index it does not read.
-func runChainsOf(serviceContext service.Ctx, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) *runChains {
-	chains := lowering.Settled(serviceContext.Ctx, func() *runChains { return newRunChains(registry, registry.Lookup, aliases) })
+func runChainsOf(serviceContext servicectx.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) *runChains {
+	chains := schemactx.FixupStore(serviceContext.Context, func() *runChains { return newRunChains(registry, registry.Lookup, aliases) })
 	if chains.index != aliases {
 		return newRunChains(registry, registry.Lookup, aliases)
 	}

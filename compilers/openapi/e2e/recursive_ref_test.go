@@ -20,7 +20,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -91,7 +91,7 @@ func compileRecursiveRef(t *testing.T, file, body string) (*ir.Document, []ir.Di
 	src := "openapi: 3.1.0\ninfo: {title: W, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n    S: {$ref: '" + file + "'}\n"
 	doc, diags, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(src)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 	openapitest.RequireNoErrorDiags(t, diags)
@@ -128,7 +128,7 @@ func recursiveRefsOf(diags []ir.Diagnostic) map[string]string {
 func TestOlderDrafts_ARecursiveRefExpandsWhereItsTargetIsStatic(t *testing.T) {
 	t.Parallel()
 	in := func(group int, pointer string) string {
-		return string(ids.In("g" + strconv.Itoa(group) + ".json").ForPointer(jsontext.Pointer(pointer)))
+		return string(ids.ForDocument("g" + strconv.Itoa(group) + ".json").ForPointer(jsontext.Pointer(pointer)))
 	}
 	const tail = "/anyOf/1/additionalProperties"
 	const kept = "kept: $recursiveRef was not expanded because $recursiveAnchor: true is also declared in a schema " +

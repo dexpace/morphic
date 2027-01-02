@@ -18,13 +18,13 @@ type Attribution struct {
 	// index is the overlay's position in Document.Sources.
 	index int
 	// written holds the positions, nil when the overlay supplied none.
-	written *Positions
+	written *OverlayTrie
 }
 
 // Attributed returns the attribution of the overlay at index in
 // Document.Sources, which supplied the positions written records. It keeps
 // written, which nothing may write afterwards; nil attributes nothing.
-func Attributed(index int, written *Positions) Attribution {
+func Attributed(index int, written *OverlayTrie) Attribution {
 	return Attribution{index: index, written: written}
 }
 
@@ -91,11 +91,11 @@ func (a Attribution) At(node *yaml.Node) (jsontext.Pointer, bool) {
 	return at.pointer(), true
 }
 
-// Doc places the pointers of one input document: at Source, the document's
+// DocLocator places the pointers of one input document: at Source, the document's
 // index in Document.Sources, the overlay applied to it named as the writer of a
-// position Overlay attributes to it. The zero Doc places every pointer in
+// position Overlay attributes to it. The zero DocLocator places every pointer in
 // source 0, with no overlay.
-type Doc struct {
+type DocLocator struct {
 	Source  int
 	Overlay Attribution
 }
@@ -108,18 +108,18 @@ type Doc struct {
 // entry folding several keywords. It lists the positions the record was
 // assembled from, so the record names the overlay as its writer only where the
 // overlay wrote all of them (Attribution.WriterOf).
-func (d Doc) At(pointer jsontext.Pointer, from ...jsontext.Pointer) ir.Provenance {
+func (d DocLocator) At(pointer jsontext.Pointer, from ...jsontext.Pointer) ir.Provenance {
 	return ir.Provenance{Source: d.Source, Pointer: pointer, WrittenBy: d.Overlay.WriterOf(pointer, from)}
 }
 
-// Tree places the nodes of one document's decoded tree, which Doc places the
+// NodeLocator places the nodes of one document's decoded tree, which Doc places the
 // pointers of. Pointers returns a node's pointer in the tree and whether the
 // tree holds it, and is nil for a tree that names no pointer.
 //
 // Pointers stays a function because the index behind it is built lazily, under
 // the context of the load reading the tree, which a struct may not hold.
-type Tree struct {
-	Doc      Doc
+type NodeLocator struct {
+	Doc      DocLocator
 	Pointers func(*yaml.Node) (jsontext.Pointer, bool)
 }
 
@@ -131,7 +131,7 @@ type Tree struct {
 //
 // The tree's root has the empty pointer, which beside a position reads as none,
 // so a finding on the document's top mapping is placed by position alone.
-func (t Tree) Node(node *yaml.Node) ir.Provenance {
+func (t NodeLocator) Node(node *yaml.Node) ir.Provenance {
 	prov := ir.Provenance{Source: t.Doc.Source}
 	if pointer, ok := t.Doc.Overlay.At(node); ok {
 		prov.Pointer, prov.WrittenBy = pointer, t.Doc.Overlay.index

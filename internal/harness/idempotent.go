@@ -55,12 +55,12 @@ type solo struct {
 // eachAlone returns, for each of ps in order, an engine running it alone.
 func eachAlone(ps []passes.Pass) ([]solo, error) {
 	alone := make([]solo, 0, len(ps))
-	for _, passValue := range ps {
-		compileEngine, err := newEngine([]passes.Pass{passValue})
+	for _, pass := range ps {
+		compileEngine, err := newEngine([]passes.Pass{pass})
 		if err != nil {
 			return nil, err
 		}
-		alone = append(alone, solo{name: passValue.Name(), engine: compileEngine})
+		alone = append(alone, solo{name: pass.Name(), engine: compileEngine})
 	}
 	return alone, nil
 }

@@ -27,8 +27,8 @@ var cites = regexp.MustCompile(`^#[0-9]+: \S`)
 // the key leaves with the fix that is under way.
 var uncited = map[string]string{}
 
-// TestReasons_EachCitesAnIssue holds each reason a record may give to the
-// issue tracking it, so a record grows no class nobody tracks: its text opens
+// TestReasons_EachCitesAnIssue holds each reason a baseline may give to the
+// issue tracking it, so a baseline grows no class nobody tracks: its text opens
 // "#<issue>: ", but for a key uncited names, which must still be a key and cite
 // none. And each key is given by some line, so one a fix leaves unused goes.
 func TestReasons_EachCitesAnIssue(t *testing.T) {
@@ -48,11 +48,11 @@ func TestReasons_EachCitesAnIssue(t *testing.T) {
 
 	given := givenReasons(t)
 	for _, key := range slices.Sorted(maps.Keys(reasons)) {
-		assert.True(t, given[key], "no line of a record gives %s: delete it from Reasons", key)
+		assert.True(t, given[key], "no line of a baseline gives %s: delete it from Reasons", key)
 	}
 }
 
-// givenReasons returns the reasons the lines of every record give, read from
+// givenReasons returns the reasons the lines of every baseline give, read from
 // the third field of each line that is no comment.
 func givenReasons(t *testing.T) map[string]bool {
 	t.Helper()
@@ -61,7 +61,7 @@ func givenReasons(t *testing.T) map[string]bool {
 	full, err := filepath.Glob("testdata/full/*.txt")
 	require.NoError(t, err)
 	paths := slices.Concat(core, full)
-	require.Len(t, paths, 2*len(harness.CaseOracles()), "a core and a full record per case oracle")
+	require.Len(t, paths, 2*len(harness.CaseOracles()), "a core and a full baseline per case oracle")
 	given := map[string]bool{}
 	for _, path := range paths {
 		data, err := os.ReadFile(path)

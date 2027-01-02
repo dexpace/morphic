@@ -20,7 +20,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -69,7 +69,7 @@ func compileMediaTypeUses(t *testing.T, other, paths string, withReader bool) (*
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "other.yaml"), []byte(other), 0o600))
 	opts := compilers.Options{}
 	if withReader {
-		opts.Reader = reader.Disk{}
+		opts.Reader = docloader.Default{}
 	}
 	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{
 		Path: filepath.Join(dir, "root.yaml"),
@@ -194,7 +194,7 @@ components:
 	assert.Equal(t, "/paths/~1a/get/parameters/0/content/application~1json/summary",
 		string(kept["openapi:content/application~1json/reference/0/summary"].Provenance.Pointer))
 	assert.False(t, openapitest.HasDiag(diags, diag.UnknownObjectKey))
-	assert.False(t, openapitest.HasDiag(diags, diag.UnknownKeyEntryAlreadyClaimed))
+	assert.False(t, openapitest.HasDiag(diags, diag.UnmodeledKeyCollision))
 }
 
 // TestMediaTypeRef_ReferencesInsideTheDeclarationResolve pins that what a
@@ -345,7 +345,7 @@ components:
 			kept := operation.Params[0].Unmodeled["openapi:content/application~1json/description"]
 			assert.JSONEq(t, `"From the declaration."`, string(kept.Value))
 			assert.Equal(t, "/components/mediaTypes/M/description", string(kept.Provenance.Pointer))
-			assert.False(t, openapitest.HasDiag(diags, diag.UnknownKeyEntryAlreadyClaimed))
+			assert.False(t, openapitest.HasDiag(diags, diag.UnmodeledKeyCollision))
 		})
 	}
 }
@@ -575,6 +575,6 @@ components:
 	const key = "/paths/~1a/get/parameters/0/content/application~1json/summary"
 	assert.Equal(t, []string{
 		"openapi/unpreservable-construct error " + key,
-		"openapi/validation/validation-type-mismatch warning " + key,
+		"openapi/validation/type-mismatch warning " + key,
 	}, findings(diags))
 }

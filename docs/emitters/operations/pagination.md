@@ -1,7 +1,7 @@
 # Pagination
 
-A paginated operation is a `PagePlan` ([OpPlan](../plan/operations.md)) and a pager each target
-builds from it ([Go](../targets/go/operations.md#pagination),
+A paginated operation is a `PagePlan` ([plan.Operation](../plan/operations.md)) and a pager each
+target builds from it ([Go](../targets/go/operations.md#pagination),
 [TypeScript](../targets/typescript/operations.md#pagination),
 [Kotlin](../targets/kotlin/operations.md)).
 
@@ -13,7 +13,7 @@ IR: `Operation{ Params:[limit, cursor], Responses:[200 → {items:[]User, next_c
 Pagination{Strategy:cursor, InputCursor:{cursor}, Items:{body→items}, NextCursor:{body→next_cursor}} }`,
 bound `HTTPBinding{GET /users, query limit+cursor}`.
 
-`OpPlan{ Return:{Shape:value, Type:ListUsersResponse}, Page:&PagePlan{Strategy:cursor,
+`plan.Operation{ Return:{Shape:value, Type:ListUsersResponse}, Page:&PagePlan{Strategy:cursor,
 ItemType:User, ItemPath:body→items, CursorIn:cursor, CursorOut:next_cursor}
 }`: `Return` is what it would be were `Page` nil, and `Page` says where a page's items and
 continuation are, each path starting at the whole body. Item-type unwrap is a plan decision. Pacing

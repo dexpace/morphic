@@ -118,14 +118,14 @@ func TestDocumentDialect_ASchemaIsReadInTheDialectItsRootNames(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, tc.src)
-			assert.Equal(t, tc.refused, openapitest.PointersOf(diags, diag.ExclusiveBoundForm))
+			assert.Equal(t, tc.refused, openapitest.PointersOf(diags, diag.InvalidExclusiveBound))
 			assert.Equal(t, tc.bounds, lowerBounds(doc))
 			for _, diagnostic := range diags {
-				if diagnostic.Code != diag.ExclusiveBoundForm {
+				if diagnostic.Code != diag.InvalidExclusiveBound {
 					assert.NotEqual(t, ir.SeverityError, diagnostic.Severity, "%s %s", diagnostic.Code, diagnostic.Message)
 				}
 			}
-			assert.False(t, openapitest.HasDiag(diags, diag.UnreadDialect))
+			assert.False(t, openapitest.HasDiag(diags, diag.UnsupportedSchemaDialect))
 		})
 	}
 }
@@ -177,7 +177,7 @@ func TestDocumentDialect_ADocumentOfSchemasNamesItsDialectAtItsRoot(t *testing.T
 
 // TestDocumentDialect_ADialectWithNoRowsIsReadAsTheMinorsOwn pins what a
 // dialect the table has no rows for, an earlier draft or one of the author's,
-// reads as: the minor's own, with an openapi/unread-dialect warning at the
+// reads as: the minor's own, with an openapi/unsupported-schema-dialect warning at the
 // `$schema` or jsonSchemaDialect naming it, and no error.
 func TestDocumentDialect_ADialectWithNoRowsIsReadAsTheMinorsOwn(t *testing.T) {
 	t.Parallel()
@@ -187,8 +187,8 @@ func TestDocumentDialect_ADialectWithNoRowsIsReadAsTheMinorsOwn(t *testing.T) {
 		"    U: {type: integer, exclusiveMinimum: 6}\n")
 	openapitest.RequireNoErrorDiags(t, diags)
 	assert.Equal(t, []jsontext.Pointer{"/components/schemas/T/$schema", "/jsonSchemaDialect"},
-		openapitest.PointersOf(diags, diag.UnreadDialect))
-	openapitest.AssertHasCode(t, diags, diag.UnreadDialect, ir.SeverityWarning)
+		openapitest.PointersOf(diags, diag.UnsupportedSchemaDialect))
+	openapitest.AssertHasCode(t, diags, diag.UnsupportedSchemaDialect, ir.SeverityWarning)
 	assert.Equal(t, map[jsontext.Pointer][2]ir.DecimalLiteral{"/components/schemas/T": {"", "5"}, "/components/schemas/U": {"", "6"}},
 		lowerBounds(doc))
 }
@@ -203,8 +203,8 @@ func TestDocumentDialect_AValueNamingNoDialectChoosesNothing(t *testing.T) {
 	doc, diags := parseFull(t, "openapi: 3.1.0\ninfo: {title: T, version: '1'}\njsonSchemaDialect: "+draft04+
 		"\npaths: {}\ncomponents:\n  schemas:\n    E: {$schema: '', "+bound+"    N: {$schema: 4, "+bound+
 		"    R: {$schema: 'rel/x', "+bound+"    M: {$schema: {x: 1}, "+bound)
-	assert.Empty(t, openapitest.PointersOf(diags, diag.ExclusiveBoundForm))
-	assert.False(t, openapitest.HasDiag(diags, diag.UnreadDialect))
+	assert.Empty(t, openapitest.PointersOf(diags, diag.InvalidExclusiveBound))
+	assert.False(t, openapitest.HasDiag(diags, diag.UnsupportedSchemaDialect))
 	want := map[jsontext.Pointer][2]ir.DecimalLiteral{}
 	for _, name := range []string{"E", "N", "R", "M"} {
 		want[jsontext.Pointer("/components/schemas/"+name)] = [2]ir.DecimalLiteral{"", "5"}
@@ -214,15 +214,15 @@ func TestDocumentDialect_AValueNamingNoDialectChoosesNothing(t *testing.T) {
 
 // TestDocumentDialect_AMalformedDialectIsValidationsFinding pins that a
 // `$schema` or jsonSchemaDialect no absolute URI names is reported once, by the
-// rule table's validation, and draws no openapi/unread-dialect besides: it
+// rule table's validation, and draws no openapi/unsupported-schema-dialect besides: it
 // names no dialect, and its schemas read their minor's own.
 func TestDocumentDialect_AMalformedDialectIsValidationsFinding(t *testing.T) {
 	t.Parallel()
 	_, diags := parseFull(t, "openapi: 3.1.0\ninfo: {title: T, version: '1'}\njsonSchemaDialect: 'rel/dialect'\n"+
 		"paths: {}\ncomponents:\n  schemas:\n    N: {$schema: 4, type: integer}\n    R: {$schema: '/rel/1.0.1', type: integer}\n")
-	assert.False(t, openapitest.HasDiag(diags, diag.UnreadDialect))
+	assert.False(t, openapitest.HasDiag(diags, diag.UnsupportedSchemaDialect))
 	assert.Equal(t, []jsontext.Pointer{"/components/schemas/N/$schema", "/components/schemas/R/$schema", "/jsonSchemaDialect"},
-		openapitest.PointersOf(diags, diag.Validation+"/validation-invalid-format"))
+		openapitest.PointersOf(diags, diag.Validation+"/invalid-format"))
 }
 
 // TestDocumentDialect_ASchemaIsReadInItsOwnDocumentsDialect pins that a schema

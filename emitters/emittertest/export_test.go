@@ -5,8 +5,8 @@ package emittertest
 
 import "io/fs"
 
-// BindOn is bind, for the external tests.
-var BindOn = bind
+// ConfigureOn is configure, for the external tests.
+var ConfigureOn = configure
 
 // CompareTreeOn is compareTree, for the external tests.
 var CompareTreeOn = compareTree

@@ -18,7 +18,7 @@ each package.
 ```
                      engine            Layer 3: orchestration, every read, write and process
         ┌──────────────┼───────────────┐
-  engine/project   engine/emit   engine/artifacts
+  engine/project   engine/generation   engine/filesync
         └──────────────┼───────────────┘
                      tier 4            the targets, and the harness they are held to; each
                        │               imports the contract and the kernel
@@ -40,8 +40,8 @@ each package.
 | `jsonerror` | 0 | an error of the JSON library, worded for whoever wrote the JSON ([target options](contract/options.md)) | `pathfmt` |
 | `emitters/symbolkey` | 0 | a symbol's key and its text form ([write / integrate](write-integrate.md)) | `ir` |
 | `emitters/options` | 0 | versioned, strict configuration decoding ([target options](contract/options.md)) | `ir`, `pathfmt`, `jsonerror` |
-| `emitters/plan` | 1 | the shared plan, its policy decoding, and under `plantest` its goldens ([the plan](plan/overview.md)) | `ir`, `ir/irfacts`, `emitters/options`, `jsonerror` |
-| `emitters/naming` | 2 | words, casing primitives, scopes, collisions ([naming](refine/naming.md)) | `ir`, `pathfold` |
+| `emitters/plan` | 1 | the shared plan, its policy decoding, and under `e2e` its goldens ([the plan](plan/overview.md)) | `ir`, `ir/irfacts`, `emitters/options`, `jsonerror` |
+| `emitters/ident` | 2 | words, casing primitives, scopes, collisions ([naming](refine/naming.md)) | `ir`, `pathfold` |
 | `emitters/typemap` | 2 | the type table: shape, merge, lookup ([type table](contract/type-table.md)) | `ir`, `emitters/options` |
 | `emitters/runtimepolicy` | 2 | runtime policy: vocabulary, layers, resolve ([runtime policy](contract/runtime-policy.md)) | `ir`, `emitters/options` |
 | `emitters/hints` | 2 | shaping hints: vocabulary, layers, resolve ([shaping hints](contract/shaping-hints.md)) | `ir`, `emitters/options` |
@@ -55,24 +55,24 @@ each package.
 | `emitters/emittertest` | 4 | the fake target, the golden tree, the oracles every target is held to | `ir`, `ir/irfacts`, `ir/irtest`, `emitters`, the kernel, go-cmp |
 | `emitters/<target>` | 4 | one target | `ir`, `ir/irfacts`, `emitters`, any kernel package, its own packages; `emitters/golang` also `github.com/dave/dst` and `golang.org/x/mod` |
 | `engine/project` | Layer 3 | the project configuration, decoded ([the project](contract/project.md)) | `ir`, `pathfold`, `pathfmt`, `emitters`, `emitters/options`, `emitters/plan`, `emitters/runtimepolicy`, `emitters/hints`, `emitters/vendorextensions` |
-| `engine/emit` | Layer 3 | the emit stage, with no I/O | `ir`, `ir/irfacts`, `pathfold`, `emitters`, `emitters/plan`, `emitters/runtimepolicy`, `emitters/hints`, `emitters/vendorextensions`, `engine/project` |
-| `engine/artifacts` | Layer 3 | planning and applying a generation's writes under its root ([write / integrate](write-integrate.md)) | `ir`, `panicguard`, `pathfold`, `pathfmt`, `emitters`, `emitters/manifest`, `engine/internal/atomicfile` |
+| `engine/generation` | Layer 3 | the emit stage, with no I/O | `ir`, `ir/irfacts`, `pathfold`, `emitters`, `emitters/plan`, `emitters/runtimepolicy`, `emitters/hints`, `emitters/vendorextensions`, `engine/project` |
+| `engine/filesync` | Layer 3 | planning and applying a generation's writes under its root ([write / integrate](write-integrate.md)) | `ir`, `panicguard`, `pathfold`, `pathfmt`, `emitters`, `emitters/manifest`, `engine/internal/atomicfile` |
 
 The kernel is tiers 0 to 2. What the table implies:
 
 - **No kernel package imports `emitters`.** The contract sits above the kernel, so a mechanism is
   tested with no target and no engine.
-- **No kernel package imports a sibling the table does not list.** `naming` does not know the
+- **No kernel package imports a sibling the table does not list.** `ident` does not know the
   manifest: a shipped name reaches it as a plain value its caller fills
   ([naming](refine/naming.md)). `typemap` does not know the plan: a refine helper resolves a
   reference to its key.
-- **`engine/emit` and `engine/artifacts` do not import each other.** The first has no I/O, the
+- **`engine/generation` and `engine/filesync` do not import each other.** The first has no I/O, the
   second no knowledge of how a generation was made.
 - **`ShapeHint` is `emitters/hints`'s**, not the contract's, so `vendorextensions` reads it without importing
   the contract, and runtime policy and hints are two packages of one shape.
 - **`pathfold`, `pathfmt` and `jsonerror` are top-level**, in Layer 0 beside `panicguard`, since
   none names a Morphic concept and packages outside `emitters/` import each. The engine, the
-  contract, `naming` and `manifest` compare by the fold; the engine, the CLI, the contract,
+  contract, `ident` and `manifest` compare by the fold; the engine, the CLI, the contract,
   `options` and `manifest` quote through `pathfmt`, and `typemap` is to (#2522); and `options`,
   `manifest`, `engine/triage` and the OpenAPI compiler's options refuse JSON a user wrote in
   `jsonerror`'s words.
@@ -87,7 +87,7 @@ holds it:
 
 ```bash
 git ls-files 'pathfold/*.go' 'pathfmt/*.go' 'jsonerror/*.go' 'emitters/*.go' \
-  'engine/project/*.go' 'engine/emit/*.go' 'engine/artifacts/*.go' | xargs -r -n1 dirname | sort -u
+  'engine/project/*.go' 'engine/generation/*.go' 'engine/filesync/*.go' | xargs -r -n1 dirname | sort -u
 ```
 
 Every other row is planned. The [milestone plan](milestones.md#the-foundation) says which land
@@ -125,7 +125,7 @@ emitters/
 
 `goast` lives *under* `emitters/golang`, not in the kernel, because a target AST is per-language by
 definition. The kernel's packages are shared because they are language-neutral: `typemap` holds a
-table's shape and rules, and each target its rows; `naming` holds the rules two targets must agree
+table's shape and rules, and each target its rows; `ident` holds the rules two targets must agree
 on, and each target the data it hands them. This document lays out Morphic's own packages; how a
 generated SDK divides into packages of its own, by source document or by group, is in [output
 units](refine/output-units.md).

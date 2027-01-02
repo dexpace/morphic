@@ -14,9 +14,9 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -45,7 +45,7 @@ components:
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			lowerer, _ := schema.LoweredFor(t, spec)
-			lowerer.Ctx.Limits = lowering.Limits{MaxEnumMembers: budget.AtMost(testCase.limit)}
+			lowerer.Ctx.Limits = schemactx.Limits{MaxEnumMembers: budget.AtMost(testCase.limit)}
 
 			diags := schema.LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas())
 
@@ -124,7 +124,7 @@ components:
 		t.Run(strconv.Itoa(limit), func(t *testing.T) {
 			t.Parallel()
 			lowerer, _ := schema.LoweredFor(t, spec)
-			lowerer.Ctx.Limits = lowering.Limits{MaxEnumMembers: budget.AtMost(limit)}
+			lowerer.Ctx.Limits = schemactx.Limits{MaxEnumMembers: budget.AtMost(limit)}
 			diags := schema.LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas())
 			doc := lowerer.Document(t)
 			for _, name := range []string{"Flat", "Entry"} {

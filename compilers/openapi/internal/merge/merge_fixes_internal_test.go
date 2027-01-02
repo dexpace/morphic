@@ -112,7 +112,7 @@ func TestSettleCompositionCycle_SelectiveAdoptionAndCancellation(t *testing.T) {
 	models[2].Discriminator = &ir.Discriminator{PropertyName: "shared_p"}
 
 	stubbed, _ := stubMerger(reg)
-	_, tables := SettleCompositionCycle(context.Background(), decls, stubbed.Merger,
+	_, tables := ReconcileCompositionCycle(context.Background(), decls, stubbed.Merger,
 		map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"shared_p": true})
 
 	assert.Len(t, models[0].Properties, 2, "M0 declares both shared_p and local_only")
@@ -154,7 +154,7 @@ func TestSettleCompositionCycle_SelectiveAdoptionAndCancellation(t *testing.T) {
 	ownMembers := cycleOf(ownReg,
 		cycleMember{name: "A", next: "B", target: "type/primitive/string"},
 		cycleMember{name: "B", next: "A", target: "type/primitive/integer"})
-	diagsCancel, _ := SettleCompositionCycle(cancelled, ownMembers, stubbedCancel.Merger,
+	diagsCancel, _ := ReconcileCompositionCycle(cancelled, ownMembers, stubbedCancel.Merger,
 		map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"id": true})
 	assert.Empty(t, diagsCancel, "cancelled before own loop performs zero folds")
 
@@ -175,7 +175,7 @@ func TestSettleCompositionCycle_SelectiveAdoptionAndCancellation(t *testing.T) {
 		"type/O2": {"ext": DeclaredAt(ir.PropertyDecl{Owner: "type/O2", Property: &pO2})},
 	}
 	stubbedEntry, _ := stubMerger(entryReg)
-	diagsEntryCancel, _ := SettleCompositionCycle(cancelled, []*ModelPropertyDeclarations{idxA, idxB}, stubbedEntry.Merger, outside, map[string]bool{"ext": true})
+	diagsEntryCancel, _ := ReconcileCompositionCycle(cancelled, []*ModelPropertyDeclarations{idxA, idxB}, stubbedEntry.Merger, outside, map[string]bool{"ext": true})
 	assert.Empty(t, diagsEntryCancel, "cancelled before entry loop performs zero folds")
 }
 
@@ -222,7 +222,7 @@ func TestEnumConstraints_PreservedInJudgeAndIntersection(t *testing.T) {
 
 // TestTypeJudge_ExamplesNotSilentlyLost holds that two nodes differing only in
 // Examples compare as relSame (preserving least-target canonical choice) while
-// AnnotationsCarried reports differing examples on the dropped copy so no
+// CompareTypeAnnotations reports differing examples on the dropped copy so no
 // example is passed over without a diagnostic.
 func TestTypeJudge_ExamplesNotSilentlyLost(t *testing.T) {
 	t.Parallel()
@@ -243,14 +243,14 @@ func TestTypeJudge_ExamplesNotSilentlyLost(t *testing.T) {
 	assert.Equal(t, relSame, judgment.relate(ref("type/s1"), ref("type/s2")), "scalars with differing examples keep relSame")
 	assert.Equal(t, relSame, judgment.relate(ref("type/e1"), ref("type/e2")), "enums with differing examples keep relSame")
 	assert.Equal(t, relSame, judgment.relate(ref("type/m1"), ref("type/m2")), "unrelatedNodes keeps relSame")
-	assert.Equal(t, AlikeAnnotatedApart, walk.AnnotationsCarried("type/s1", "type/s2"), "differing examples are detected by AnnotationsCarried")
+	assert.Equal(t, AnnotationsDiffer, walk.CompareTypeAnnotations("type/s1", "type/s2"), "differing examples are detected by CompareTypeAnnotations")
 
 	reg["type/s1-min"] = &ir.Scalar{ID: "type/s1-min", Base: &strRef, Constraints: &ir.Constraints{MinLength: new(int64(2))}, Examples: ex1}
 	reg["type/s2-max"] = &ir.Scalar{ID: "type/s2-max", Base: &strRef, Constraints: &ir.Constraints{MaxLength: new(int64(5))}, Examples: ex2}
 	assert.Equal(t, relUndecided, judgment.relate(ref("type/s1-min"), ref("type/s2-max")), "differing examples keep intersecting bounds from combining")
 
 	stubbed, recorded := stubMerger(reg)
-	stubbed.Walk = walk
+	stubbed.Context = walk
 	got := stubbed.fold(declsOf("type/s2", "type/s1"))
 	assert.Equal(t, ir.TypeID("type/s1"), got.Type.Target, "least target is kept regardless of order")
 	require.Len(t, *recorded, 1, "dropped declaration's differing example is reported")
@@ -410,7 +410,7 @@ func TestReportOnce_CapsNamedModelsInMessage(t *testing.T) {
 		}
 		diags = append(diags, ir.Diagnostic{
 			Severity:   ir.SeverityWarning,
-			Code:       diag.ConflictingRedecl,
+			Code:       diag.ConflictingRedeclaration,
 			Message:    `field "p": /a and /b disagree`,
 			Provenance: ptrAt("/a"),
 			Related: []ir.Related{
@@ -523,7 +523,7 @@ func TestTypeJudge_MaxJudgeDepthBoundary(t *testing.T) {
 	bPast := buildNested("b-past", "type/primitive/integer", maxJudgeDepth+1)
 
 	judgment := testJudge(stubResolve(reg), atRoot(&stubWalk{reg: reg}))
-	assert.Equal(t, firstTypeIsNarrower, judgment.relate(ref(aAt), ref(bAt)), "at exact maxJudgeDepth leaf primitives still compare")
+	assert.Equal(t, relFirstNarrower, judgment.relate(ref(aAt), ref(bAt)), "at exact maxJudgeDepth leaf primitives still compare")
 	assert.Equal(t, relUnrelated, judgment.relate(ref(aPast), ref(bPast)), "past maxJudgeDepth comparison returns relUnrelated")
 	assert.Equal(t, []ir.TypeID{aAt}, slices.Compact([]ir.TypeID{aAt}))
 }

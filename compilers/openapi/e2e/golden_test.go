@@ -15,10 +15,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers"
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irtest"
 )
@@ -101,7 +101,7 @@ func TestGolden_EncodingNestedReferences(t *testing.T) {
 		assert.Equal(t, ir.TypeID(ref.items), useTarget(t, doc, ref.name), ref.name)
 		items, ok := doc.Types[ir.TypeID(ref.items)]
 		require.True(t, ok, ref.name)
-		assert.Equal(t, compile.SubHint(ref.key, "item"), items.Common().Name.Hint, ref.name)
+		assert.Equal(t, compilerkit.SubHint(ref.key, "item"), items.Common().Name.Hint, ref.name)
 	}
 	operation := operationAt(t, doc, "POST", "/parts")
 	back, ok := headerByWire(operation.Responses[0].Headers, "X-Back")
@@ -133,7 +133,7 @@ func TestGolden_SplitSpec(t *testing.T) {
 		require.NoError(t, err)
 		sources = append(sources, compilers.Source{Path: "split/" + name, Data: data})
 	}
-	docs, err := reader.NewMemory(sources)
+	docs, err := docloader.NewMemory(sources)
 	require.NoError(t, err)
 	doc, diags, err := openapi.New().Compile(t.Context(), sources[:1], compilers.Options{Reader: docs})
 	require.NoError(t, err)

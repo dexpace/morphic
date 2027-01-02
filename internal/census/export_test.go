@@ -10,20 +10,20 @@ import (
 	"github.com/dexpace/morphic/internal/decls"
 )
 
-// ErrNoDeclaration is the error a census returns for a value its universe's
+// ErrNoDeclaration is the error a census returns for a value its schema's
 // declarations do not describe.
 var ErrNoDeclaration = errNoDeclaration
 
-// UniverseOf derives the universe of the named type root, which loadedPackage
-// declares.
-func UniverseOf(loadedPackage *decls.Package, root string) (Universe, error) {
-	return universeOf(loadedPackage, root)
+// SchemaOf derives the coverage schema of the named type root, which
+// loadedPackage declares.
+func SchemaOf(loadedPackage *decls.Package, root string) (IRCoverageSchema, error) {
+	return schemaOf(loadedPackage, root)
 }
 
-// NewUniverseOfVersion derives the IR's universe from declarations that must
-// be of the IRVersion version.
-func NewUniverseOfVersion(version string) (Universe, error) {
-	return newUniverse(version)
+// NewIRCoverageSchemaOfVersion derives the IR's coverage schema from
+// declarations that must be of the IRVersion version.
+func NewIRCoverageSchemaOfVersion(version string) (IRCoverageSchema, error) {
+	return newIRCoverageSchema(version)
 }
 
 // CheckVersion refuses loadedPackage unless its IRVersion constant is want.
@@ -36,29 +36,28 @@ func (c *Census) AddAny(root any) error {
 	return c.add(root)
 }
 
-// WithoutStruct returns u as declarations would that have no struct named
-// name.
-func (u Universe) WithoutStruct(name string) Universe {
-	u.structs = maps.Clone(u.structs)
-	delete(u.structs, name)
-	return u
+// WithoutStruct returns s as declarations would that have no struct named name.
+func (s IRCoverageSchema) WithoutStruct(name string) IRCoverageSchema {
+	s.structs = maps.Clone(s.structs)
+	delete(s.structs, name)
+	return s
 }
 
-// WithFields returns u as declarations would that give the struct name the
+// WithFields returns s as declarations would that give the struct name the
 // fields named.
-func (u Universe) WithFields(name string, fields ...string) Universe {
-	u.structs = maps.Clone(u.structs)
-	sf := *u.structs[name]
+func (s IRCoverageSchema) WithFields(name string, fields ...string) IRCoverageSchema {
+	s.structs = maps.Clone(s.structs)
+	sf := *s.structs[name]
 	sf.fields = slices.Clone(fields)
-	u.structs[name] = &sf
-	return u
+	s.structs[name] = &sf
+	return s
 }
 
-// WithoutVariant returns u as declarations would in which the sum holds no
+// WithoutVariant returns s as declarations would in which the sum holds no
 // variant named variant.
-func (u Universe) WithoutVariant(sum, variant string, byPointer bool) Universe {
-	u.sums = maps.Clone(u.sums)
-	u.sums[sum] = maps.Clone(u.sums[sum])
-	delete(u.sums[sum], variantKey{name: variant, byPointer: byPointer})
-	return u
+func (s IRCoverageSchema) WithoutVariant(sum, variant string, byPointer bool) IRCoverageSchema {
+	s.sums = maps.Clone(s.sums)
+	s.sums[sum] = maps.Clone(s.sums[sum])
+	delete(s.sums[sum], variantKey{name: variant, byPointer: byPointer})
+	return s
 }

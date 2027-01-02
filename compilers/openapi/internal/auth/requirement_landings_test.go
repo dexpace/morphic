@@ -30,12 +30,12 @@ x-schemes:
   broken: {$ref}
 `)
 	require.Len(t, svc.Auth, 4)
-	extra := ids.In("").Auth("/x-schemes/extra")
+	extra := ids.ForDocument("").AuthAt("/x-schemes/extra")
 	assert.Equal(t, []ir.AuthID{extra}, schemeUses(svc.Auth[0]))
 	assert.Equal(t, []ir.AuthID{extra}, schemeUses(svc.Auth[1]))
 	assert.Equal(t, ir.AuthKindHTTPBearer, doc.Auth[extra].Kind)
-	assert.Equal(t, []ir.AuthID{ids.In("").UnresolvedAuth("#/x-schemes/alias")}, schemeUses(svc.Auth[2]))
-	assert.Equal(t, []ir.AuthID{ids.In("").UnresolvedAuth("/x-schemes/broken")}, schemeUses(svc.Auth[3]))
+	assert.Equal(t, []ir.AuthID{ids.ForDocument("").UnresolvedAuthAt("#/x-schemes/alias")}, schemeUses(svc.Auth[2]))
+	assert.Equal(t, []ir.AuthID{ids.ForDocument("").UnresolvedAuthAt("/x-schemes/broken")}, schemeUses(svc.Auth[3]))
 	assert.Equal(t, []string{`security requirement references unresolved scheme "#/x-schemes/alias": the ` +
 		`requirement is kept, and the scheme has no mechanism; the chain of references it starts ends on no ` +
 		`Security Scheme Object`}, messagesAt(diags, diag.UnresolvedSecurityScheme))
@@ -55,10 +55,10 @@ x-schemes:
   bare: {type: http}
 `)
 	require.Len(t, svc.Auth, 1)
-	minted := ids.In("").UnresolvedAuth("/x-schemes/bare")
+	minted := ids.ForDocument("").UnresolvedAuthAt("/x-schemes/bare")
 	assert.Equal(t, []ir.AuthID{minted}, schemeUses(svc.Auth[0]))
 	assert.Equal(t, ir.AuthKindUnresolved, doc.Auth[minted].Kind)
-	assert.NotContains(t, doc.Auth, ids.In("").Auth("/x-schemes/bare"), "no scheme of a mechanism's ID")
+	assert.NotContains(t, doc.Auth, ids.ForDocument("").AuthAt("/x-schemes/bare"), "no scheme of a mechanism's ID")
 	assert.Empty(t, messagesAt(diags, diag.UnresolvedSecurityScheme))
 }
 
@@ -72,7 +72,7 @@ info: {title: T, version: "1"}
 security: [{"other.yaml": []}]
 paths: {}
 `, "type: http\nscheme: bearer\n")
-	scheme := doc.Auth[ids.In("other.yaml").Auth("")]
+	scheme := doc.Auth[ids.ForDocument("other.yaml").AuthAt("")]
 	assert.Equal(t, ir.AuthKindHTTPBearer, scheme.Kind)
 	assert.Equal(t, ir.NamingFor("other.yaml"), scheme.Name)
 }

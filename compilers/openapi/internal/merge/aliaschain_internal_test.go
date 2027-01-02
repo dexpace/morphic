@@ -81,9 +81,9 @@ func TestAgainstOtherInstance_ReadsAChainOnceAKind(t *testing.T) {
 	}
 	stubbed, _ := stubMerger(reg)
 	withMemos := stubbed.judgeAt(nil, nil)
-	for name, judgment := range map[string]typeJudge{"the run's memos": withMemos, "memos of its own": judge(stubbed)} {
+	for name, judgment := range map[string]typeComparator{"the run's memos": withMemos, "memos of its own": judge(stubbed)} {
 		for range 2 {
-			assert.Equal(t, secondTypeIsNarrower, judgment.againstOtherInstance(reg["type/alias"], nil, 1, InstanceString, true), name)
+			assert.Equal(t, relSecondNarrower, judgment.againstOtherInstance(reg["type/alias"], nil, 1, InstanceString, true), name)
 		}
 		assert.Equal(t, relDisjoint, judgment.againstOtherInstance(reg["type/typed"], nil, 1, InstanceString, true), name)
 	}
@@ -126,7 +126,7 @@ func TestSettleCompositionCycle_ReadsWhatPartsOutsideItBring(t *testing.T) {
 	}
 	stubbed, _ := stubMerger(reg)
 
-	diags, settled := SettleCompositionCycle(context.Background(), []*ModelPropertyDeclarations{bFields, aFields}, stubbed.Merger, tables,
+	diags, settled := ReconcileCompositionCycle(context.Background(), []*ModelPropertyDeclarations{bFields, aFields}, stubbed.Merger, tables,
 		map[string]bool{"id": true, "tag": true, "note": true, "solo": true})
 
 	assert.Equal(t, ir.PropertyID("property/A/properties/id"), idOf(t, reg, a.ID).ID, "A keeps its own declaration's identity")
@@ -183,7 +183,7 @@ func TestAgainstOtherInstance_ReadsAModelEndAsItIsWhenAsked(t *testing.T) {
 	}
 	stubbed, _ := stubMerger(reg)
 	judgment := stubbed.judgeAt(nil, nil)
-	assert.Equal(t, secondTypeIsNarrower, judgment.againstOtherInstance(reg["type/alias"], nil, 1, InstanceString, true))
+	assert.Equal(t, relSecondNarrower, judgment.againstOtherInstance(reg["type/alias"], nil, 1, InstanceString, true))
 
 	model.Unmodeled = ir.Unmodeled{"x-kept": {Reason: ir.ReasonUnimplemented, Value: ir.RawValue(`1`)}}
 	assert.Equal(t, relOverlap, judgment.againstOtherInstance(reg["type/alias"], nil, 1, InstanceString, true), "an entry kept since")
@@ -226,7 +226,7 @@ func TestAgainstOtherInstance_ReadsWhatAChainShows(t *testing.T) {
 	}
 	assert.Equal(t, relUndecided, acrossInstances(relUndecided, relUndecided))
 	assert.Equal(t, relDisjoint, acrossInstances(relDisjoint, relDisjoint))
-	assert.Equal(t, relOverlap, acrossInstances(relUndecided, secondTypeIsNarrower))
+	assert.Equal(t, relOverlap, acrossInstances(relUndecided, relSecondNarrower))
 }
 
 // TestKindOf_ReadsAnEnumEndAsItIsWhenAsked pins the kind walk's memo: it

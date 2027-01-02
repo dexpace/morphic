@@ -361,7 +361,7 @@ func deriveResolutionAPI() ([]resolutionMember, error) {
 	if err != nil {
 		return nil, err
 	}
-	pkgs, err := decls.LoadEach(paths...)
+	pkgs, err := decls.LoadIsolated(paths...)
 	if err != nil {
 		return nil, err
 	}
@@ -564,11 +564,11 @@ var productionLoad = sync.OnceValues(func() ([]*decls.Package, error) {
 	if err != nil {
 		return nil, err
 	}
-	return decls.LoadEach(paths...)
+	return decls.LoadIsolated(paths...)
 })
 
 // productionPaths lists the module's packages that hold a production Go file,
-// one the build leaves out included, so that decls.LoadEach refuses it rather
+// one the build leaves out included, so that decls.LoadIsolated refuses it rather
 // than the sweep passing over it.
 func productionPaths() ([]string, error) {
 	cfg := &packages.Config{Mode: packages.NeedName | packages.NeedFiles, Env: append(os.Environ(), "GOPACKAGESDRIVER=off")}
@@ -699,12 +699,12 @@ func (d *Doc) Promoted() bool { return d.cache != nil } // touches cache, promot
 func TestResolutionAPI_DerivesThePlantedLibrarysMembers(t *testing.T) {
 	t.Parallel()
 	fset := token.NewFileSet()
-	f := parsePlant(t, fset, "planted.go", plantedLibrary, 0)
+	f := parseSyntheticFile(t, fset, "planted.go", plantedLibrary, 0)
 	info := &types.Info{
 		Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{},
 		Selections: map[*ast.SelectorExpr]*types.Selection{},
 	}
-	typeCheckPlant(t, fset, "p", []*ast.File{f}, info, nil, nil)
+	typeCheckSyntheticPackage(t, fset, "p", []*ast.File{f}, info, nil, nil)
 	libGraphValue := libGraph{}
 	libGraphValue.addFuncs([]*ast.File{f}, info)
 

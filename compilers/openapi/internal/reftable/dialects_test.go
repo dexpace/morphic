@@ -27,8 +27,8 @@ func rootsOf(table *reftable.ReferenceTargetTable) map[reftable.DocumentPointer]
 
 // dialectRoots returns the dialect roots of every document table read.
 func dialectRoots(table *reftable.ReferenceTargetTable) []reftable.DialectRoot {
-	out := make([]reftable.DialectRoot, 0, table.Documents())
-	for id := range reftable.DocID(table.Documents()) {
+	out := make([]reftable.DialectRoot, 0, table.DocumentCount())
+	for id := range reftable.DocID(table.DocumentCount()) {
 		out = append(out, table.Document(id).Dialects...)
 	}
 	return out

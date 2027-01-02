@@ -12,7 +12,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // grafter writes the actions of one overlay into one tree as the Overlay
@@ -36,7 +36,7 @@ type grafter struct {
 	named map[*yaml.Node]int
 	// size is the sequence's count of the tree's nodes against the node
 	// budget, nil for no budget.
-	size *budget.Budget
+	size *budget.Counter
 	// copies holds the nodes a copy of a shared value built, which sit at
 	// a position the source does not write them at.
 	copies map[*yaml.Node]bool
@@ -53,10 +53,10 @@ type replacement struct {
 	with         *yaml.Node
 }
 
-// newGrafter returns a grafter of the rules of version versionValue over root,
+// newGrafter returns a grafter of the rules of version specVersion over root,
 // its node budget unbounded until the sequence sets it.
-func newGrafter(versionValue version, root *yaml.Node) *grafter {
-	return &grafter{version: versionValue, root: root, written: map[*yaml.Node]bool{}, named: map[*yaml.Node]int{},
+func newGrafter(specVersion version, root *yaml.Node) *grafter {
+	return &grafter{version: specVersion, root: root, written: map[*yaml.Node]bool{}, named: map[*yaml.Node]int{},
 		copies: map[*yaml.Node]bool{}}
 }
 
@@ -136,7 +136,7 @@ func where(node *yaml.Node) string {
 // update the rules refuse is an error naming why, and ends the action where
 // it is.
 func (g *grafter) write(ctx context.Context, targets []*yaml.Node, payload *yaml.Node) (bool, error) {
-	payload = nodeview.Deref(payload)
+	payload = yamltree.Deref(payload)
 	if payload == nil || payload.Kind == yaml.AliasNode {
 		return false, errors.New("it writes an alias that names nothing")
 	}
@@ -201,14 +201,14 @@ func (g *grafter) mergeObject(ctx context.Context, target, update *yaml.Node, de
 	}
 	held := map[string]int{}
 	for i := 0; i+1 < len(target.Content); i += 2 {
-		if name, own := nodeview.KeyOf(target.Content[i]); own {
+		if name, own := yamltree.KeyOf(target.Content[i]); own {
 			held[name] = i + 1
 		}
 	}
 	changed := false
 	for i := 0; i+1 < len(update.Content); i += 2 {
-		key, value := update.Content[i], nodeview.Deref(update.Content[i+1])
-		name, own := nodeview.KeyOf(key)
+		key, value := update.Content[i], yamltree.Deref(update.Content[i+1])
+		name, own := yamltree.KeyOf(key)
 		slot, found := held[name]
 		if !own || !found {
 			if err := g.attach(target, key, value, depth); err != nil {
@@ -297,11 +297,11 @@ func (g *grafter) attach(target, key, value *yaml.Node, depth int) error {
 	if err != nil {
 		return err
 	}
-	clonedValue, err := g.clone(value, depth+1)
+	cloned, err := g.clone(value, depth+1)
 	if err != nil {
 		return err
 	}
-	target.Content = append(target.Content, clonedKey, clonedValue)
+	target.Content = append(target.Content, clonedKey, cloned)
 	return nil
 }
 
@@ -325,7 +325,7 @@ func copyOf(node, holder *yaml.Node, depth int, built func(from, holder, copied 
 	if depth > maxPayloadDepth {
 		return nil, fmt.Errorf("it writes a value nested past %d levels", maxPayloadDepth)
 	}
-	from := nodeview.Deref(node)
+	from := yamltree.Deref(node)
 	if from == nil || from.Kind == yaml.AliasNode {
 		return nil, errors.New("it writes an alias that names nothing")
 	}
@@ -389,7 +389,7 @@ func detach(holder *yaml.Node, doomed map[*yaml.Node]bool) int {
 			if i+1 < len(holder.Content) && doomed[holder.Content[i+1]] {
 				continue
 			}
-			if key, own := nodeview.KeyOf(holder.Content[i]); own && gone[key] {
+			if key, own := yamltree.KeyOf(holder.Content[i]); own && gone[key] {
 				continue
 			}
 			kept = append(kept, holder.Content[i:min(i+2, len(holder.Content))]...)
@@ -417,7 +417,7 @@ func detach(holder *yaml.Node, doomed map[*yaml.Node]bool) int {
 func doomedKeys(holder *yaml.Node, doomed map[*yaml.Node]bool) map[string]bool {
 	gone := map[string]bool{}
 	for i := 0; i+1 < len(holder.Content); i += 2 {
-		if key, own := nodeview.KeyOf(holder.Content[i]); own && doomed[holder.Content[i+1]] {
+		if key, own := yamltree.KeyOf(holder.Content[i]); own && doomed[holder.Content[i+1]] {
 			gone[key] = true
 		}
 	}

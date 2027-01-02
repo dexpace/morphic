@@ -27,8 +27,8 @@ A tuple's tag is its element at `TupleElementIndex`, a literal type there, which
 narrows by.
 
 **An inclusive union is the same type.** A TypeScript union admits a value of several variants, so
-the value stays the one object it is, typed by each `in` in turn. So `TypePlan.Inclusive` decides
-nothing here, and neither does `Strict`: no variant is chosen, so none is chosen wrongly.
+the value stays the one object it is, typed by each `in` in turn. So `plan.Type.Inclusive` decides
+nothing here, and neither does `StrictOneOf`: no variant is chosen, so none is chosen wrongly.
 
 ## The unlisted variant
 
@@ -87,7 +87,7 @@ A numeric tag compares as JSON compares it, since `10016.0` is 10016 once read.
 
 ## A model narrowing a union
 
-A model composing a union beside members of its own is an intersection, so `TypePlan.Composed` is
+A model composing a union beside members of its own is an intersection, so `plan.Type.Composed` is
 not read ([inheritance](../../refine/models.md#inheritance)):
 
 ```ts

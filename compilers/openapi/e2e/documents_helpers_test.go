@@ -19,7 +19,7 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -132,7 +132,7 @@ func sourcePaths(doc *ir.Document) []string {
 // labelled is the ID of the type declared at pointer in the document labelled
 // label.
 func labelled(label, pointer string) ir.TypeID {
-	return ids.In(label).ForPointer(jsontext.Pointer(pointer))
+	return ids.ForDocument(label).ForPointer(jsontext.Pointer(pointer))
 }
 
 // failingReader fails every read it is asked for, so a compile that reads
@@ -144,19 +144,19 @@ func (failingReader) ReadDocument(_ context.Context, req compilers.DocumentReque
 	return compilers.DocumentRead{}, errors.New("no read is expected, got " + req.Location)
 }
 
-// loopbackDisk reads files as reader.Disk does, and URLs only on the loopback
+// loopbackDisk reads files as docloader.Default does, and URLs only on the loopback
 // address: an unconfined request for any other host fails here, so a compile
 // whose mapping or spelling is wrong cannot reach the network from a test. A
-// confined request is Disk's to refuse, which it does before any dial.
+// confined request is Default's to refuse, which it does before any dial.
 type loopbackDisk struct{}
 
-// ReadDocument reads req through reader.Disk unless it names a host other than
+// ReadDocument reads req through docloader.Default unless it names a host other than
 // 127.0.0.1.
 func (loopbackDisk) ReadDocument(ctx context.Context, req compilers.DocumentRequest) (compilers.DocumentRead, error) {
 	lower := strings.ToLower(req.Location)
 	isURL := strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://")
-	if isURL && req.Within == "" && !strings.HasPrefix(strings.SplitN(lower, "://", 2)[1], "127.0.0.1:") {
+	if isURL && req.RootDir == "" && !strings.HasPrefix(strings.SplitN(lower, "://", 2)[1], "127.0.0.1:") {
 		return compilers.DocumentRead{}, errors.New("a test reaches no host but the loopback, got " + req.Location)
 	}
-	return reader.Disk{}.ReadDocument(ctx, req)
+	return docloader.Default{}.ReadDocument(ctx, req)
 }

@@ -1,0 +1,52 @@
+{
+  "operations": {
+    "operation/openapi/paths/~1files~1{name}/put": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1files~1{name}/put",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "idempotent": true
+      }
+    }
+  },
+  "types": {
+    "type/anonymous/paths/~1files~1{name}/put/responses/204/headers/Retry-After/schema": {
+      "scalar": {
+        "encoding": {
+          "name": "unixTimestamp",
+          "wireType": {
+            "target": "type/primitive/integer",
+            "nullable": false
+          }
+        },
+        "root": "type/primitive/datetime_offset"
+      }
+    },
+    "type/anonymous/paths/~1files~1{name}/put/responses/204/headers/Sunset/schema": {
+      "scalar": {
+        "encoding": {
+          "name": "http-date"
+        },
+        "root": "type/primitive/datetime_offset"
+      }
+    },
+    "type/openapi/components/schemas/Instant": {
+      "scalar": {
+        "root": "type/primitive/datetime_offset"
+      }
+    },
+    "type/primitive/datetime_offset": {},
+    "type/primitive/integer": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

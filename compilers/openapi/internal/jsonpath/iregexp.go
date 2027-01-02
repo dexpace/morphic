@@ -175,20 +175,20 @@ func translate(pattern string) (translation, bool) {
 	if len(pattern) > maxPatternBytes || !utf8.ValidString(pattern) {
 		return translation{}, false
 	}
-	translatorValue := &translator{src: pattern, frames: []frame{{}}}
-	for translatorValue.pos < len(translatorValue.src) {
-		if !translatorValue.next() {
+	rewriter := &translator{src: pattern, frames: []frame{{}}}
+	for rewriter.pos < len(rewriter.src) {
+		if !rewriter.next() {
 			return translation{}, false
 		}
 	}
-	if len(translatorValue.frames) != 1 {
+	if len(rewriter.frames) != 1 {
 		return translation{}, false
 	}
-	translatorValue.anchors.settle()
-	tr := translation{source: translatorValue.out.String(), size: translatorValue.top().done + translatorValue.top().branch,
-		anchored: readAsAnchors(translatorValue.caret, translatorValue.dollar)}
-	if !translatorValue.anchors.alive {
-		tr.empty = translatorValue.anchors.none
+	rewriter.anchors.settle()
+	tr := translation{source: rewriter.out.String(), size: rewriter.top().done + rewriter.top().branch,
+		anchored: readAsAnchors(rewriter.caret, rewriter.dollar)}
+	if !rewriter.anchors.alive {
+		tr.empty = rewriter.anchors.none
 	}
 	return tr, true
 }

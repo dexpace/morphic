@@ -32,7 +32,7 @@ var conventionMarks = []ir.Inferred{openapi.IdempotencyInferenceHeuristic, opena
 	openapi.HTTPDateInferenceHeuristic, openapi.ReplacementInferenceHeuristic}
 
 // conventionCodes are what those policies report.
-var conventionCodes = []string{"openapi/undecided-idempotency", "openapi/undecided-replacement",
+var conventionCodes = []string{"openapi/ambiguous-idempotency", "openapi/ambiguous-replacement",
 	"openapi/inferred-http-date"}
 
 // useFacts is what the conventions fill on one operation, keyed by the ID of

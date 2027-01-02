@@ -87,7 +87,7 @@ func assertKept(t *testing.T, dir, dest string) {
 // met on the way is not reported.
 func TestRun_AStopSignalWritesNothing(t *testing.T) {
 	t.Parallel()
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	tests := []struct {
 		name string
 		args func(dest string) []string
@@ -119,7 +119,7 @@ func TestRun_AStopSignalWritesNothing(t *testing.T) {
 // the cancellation as its reason, and writes nothing.
 func TestRun_ACancelledRunIsAFailure(t *testing.T) {
 	t.Parallel()
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	dest := filepath.Join(t.TempDir(), "ir.json")
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -153,7 +153,7 @@ func (c capturingCompiler) Compile(ctx context.Context, sources []compilers.Sour
 // cannot end the process by its default action, and ended once an osExit that
 // returns, as this test's does, hands control back.
 func TestMain_KeepsTheSignalWatchUntilItHasExited(t *testing.T) {
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	var ranErr func() error
 	useEngine(t, engine.WithCompilers(capturingCompiler{ranErr: &ranErr}))
 	origArgs, origExit := os.Args, osExit
@@ -231,7 +231,7 @@ func TestRun_AStopSignalDuringTheReportAbandonsTheOutputAfterIt(t *testing.T) {
 // --explain report.
 func TestRun_AStopSignalOnceTheLastOutputHasBegunComesTooLate(t *testing.T) {
 	t.Parallel()
-	tiny := writeFile(t, "spec.yaml", testspec.Tiny)
+	tiny := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	findings := writeFile(t, "spec.yaml", unresolvedRefSpec)
 	unlowered := writeFile(t, "spec.yaml", "swagger: \"2.0\"\ninfo: {title: Old, version: \"1\"}\npaths: {}\n")
 	tests := []struct {
@@ -373,7 +373,7 @@ const unmodeled = "openapi/unknown-schema-keyword"
 // keyword no schema model has, and returns its path. Each keyword draws an info
 // diagnostic naming it twice, so the spec compiles quickly to a large report,
 // none of which reaches --fail-on: a run of it that finishes exits 0. A run
-// writes the whole report under --diagnostics-per-code-limit 0, as the text
+// writes the whole report under --diagnostics-limit 0, as the text
 // format otherwise counts all but the first few of one code.
 func reportingSpec(t *testing.T, n int) string {
 	t.Helper()
@@ -560,7 +560,7 @@ func TestMain_LaterSignalsDoNotEndARunThatIsStopping(t *testing.T) {
 	t.Parallel()
 	const schemas = 1000
 	dir, dest := destination(t)
-	cmd := morphic(t, "compile", reportingSpec(t, schemas), "-o", dest, "--diagnostics-per-code-limit", "0")
+	cmd := morphic(t, "compile", reportingSpec(t, schemas), "-o", dest, "--diagnostics-limit", "0")
 	report := holdIn(t, cmd, &cmd.Stderr)
 	waited := make(chan error, 1)
 	go func() { waited <- cmd.Wait() }()
@@ -617,7 +617,7 @@ func TestMain_AStopSignalDuringTheStdoutWriteComesTooLate(t *testing.T) {
 // could time from outside, and exits as though it had not come.
 func TestMain_AStopSignalAfterTheRunComesTooLate(t *testing.T) {
 	t.Parallel()
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	for _, sig := range caughtSignals() {
 		t.Run(sig.String(), func(t *testing.T) {
 			t.Parallel()
@@ -643,7 +643,7 @@ func TestMain_AnIgnoredSIGINTOrSIGHUPStaysIgnored(t *testing.T) {
 	t.Parallel()
 	const schemas = 1000
 	cmd := command(t, nil, "/bin/sh", "-c", `trap '' INT HUP; exec "$0" "$@"`,
-		os.Args[0], "compile", reportingSpec(t, schemas), "--diagnostics-per-code-limit", "0")
+		os.Args[0], "compile", reportingSpec(t, schemas), "--diagnostics-limit", "0")
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout
 	report := holdIn(t, cmd, &cmd.Stderr)

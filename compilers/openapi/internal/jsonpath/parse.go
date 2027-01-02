@@ -78,18 +78,18 @@ func Parse(text string) (Query, error) {
 	if bad := firstInvalid(text); bad < len(text) {
 		return Query{}, &SyntaxError{Offset: bad, Reason: "the text is not UTF-8"}
 	}
-	parserValue := &parser{text: text}
-	if !parserValue.eat('$') {
-		return Query{}, parserValue.fail("a query starts with $")
+	state := &parser{text: text}
+	if !state.eat('$') {
+		return Query{}, state.fail("a query starts with $")
 	}
-	segments, err := parserValue.segments()
+	segments, err := state.segments()
 	if err != nil {
 		return Query{}, err
 	}
-	if parserValue.pos < len(text) {
-		return Query{}, parserValue.fail(fmt.Sprintf("%q cannot follow the query before it", parserValue.rest()))
+	if state.pos < len(text) {
+		return Query{}, state.fail(fmt.Sprintf("%q cannot follow the query before it", state.rest()))
 	}
-	return Query{segments: segments, notes: parserValue.notes}, nil
+	return Query{segments: segments, notes: state.notes}, nil
 }
 
 // firstInvalid returns the offset of the first byte of text that is no part
@@ -158,19 +158,19 @@ func (s *scanner) blank() bool {
 	return s.pos > start
 }
 
-// enter counts one more nesting of kind nestingValue, refusing one past
+// enter counts one more nesting of kind kind, refusing one past
 // maxDepth.
-func (p *parser) enter(nestingValue nesting) error {
-	if p.open[nestingValue] == maxDepth {
+func (p *parser) enter(kind nesting) error {
+	if p.open[kind] == maxDepth {
 		return p.fail(fmt.Sprintf("the query nests %s past the depth of %d the compiler reads", [...]string{
-			"filters", "parentheses", "function calls"}[nestingValue], maxDepth))
+			"filters", "parentheses", "function calls"}[kind], maxDepth))
 	}
-	p.open[nestingValue]++
+	p.open[kind]++
 	return nil
 }
 
 // leave ends a nesting enter counted.
-func (p *parser) leave(nestingValue nesting) { p.open[nestingValue]-- }
+func (p *parser) leave(kind nesting) { p.open[kind]-- }
 
 // segments reads the segments following a root or current-node identifier, as
 // many as follow, each perhaps after blank space.
@@ -239,7 +239,7 @@ func isNameChar(r rune) bool {
 // by commas, blank space around each. One name or index selector written with
 // no blank space is a singular segment (RFC 9535 section 2.3.5.1).
 func (p *parser) bracketed(descendant bool) (segment, error) {
-	segmentValue := segment{descendant: descendant}
+	currentSegment := segment{descendant: descendant}
 	spaced := false
 	for {
 		spaced = p.blank() || spaced
@@ -247,7 +247,7 @@ func (p *parser) bracketed(descendant bool) (segment, error) {
 		if err != nil {
 			return segment{}, err
 		}
-		segmentValue.selectors = append(segmentValue.selectors, sel)
+		currentSegment.selectors = append(currentSegment.selectors, sel)
 		spaced = p.blank() || spaced
 		if p.eat(']') {
 			break
@@ -256,9 +256,9 @@ func (p *parser) bracketed(descendant bool) (segment, error) {
 			return segment{}, p.fail("a selector is followed by a comma or ]")
 		}
 	}
-	kind := segmentValue.selectors[0].kind
-	segmentValue.singular = !descendant && !spaced && len(segmentValue.selectors) == 1 && (kind == selName || kind == selIndex)
-	return segmentValue, nil
+	kind := currentSegment.selectors[0].kind
+	currentSegment.singular = !descendant && !spaced && len(currentSegment.selectors) == 1 && (kind == selName || kind == selIndex)
+	return currentSegment, nil
 }
 
 // selector reads one selector of a bracketed selection.

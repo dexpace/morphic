@@ -22,16 +22,16 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	refscope "github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
-	"github.com/dexpace/morphic/compilers/openapi/internal/doctree"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/compilers/openapi/internal/sourceparse"
+	"github.com/dexpace/morphic/engine/docloader"
 )
 
 // diskReader is a reader of the documents on disk and on the network, under
 // opts, that has read none.
 func diskReader(opts Options) *external {
-	opts.Reader = reader.Disk{}
+	opts.Reader = docloader.Default{}
 	return newExternal(opts, newExternalReads(sourceDocument{}, opts.MaxExternalDocuments), &aside{})
 }
 
@@ -41,7 +41,7 @@ func diskReader(opts Options) *external {
 func TestExternal_DocumentOfAMissingFilePassesTheReadersErrorThrough(t *testing.T) {
 	t.Parallel()
 	name := filepath.Join(t.TempDir(), "missing.yaml")
-	_, told := reader.Disk{}.ReadDocument(t.Context(), compilers.DocumentRequest{Location: name})
+	_, told := docloader.Default{}.ReadDocument(t.Context(), compilers.DocumentRequest{Location: name})
 	require.ErrorIs(t, told, fs.ErrNotExist, "sanity: the reader reports the file missing")
 
 	_, err := diskReader(Options{}).document(t.Context(), name, "spec.yaml")
@@ -128,7 +128,7 @@ func TestExternal_PrepareRefusesBytesThatDoNotParse(t *testing.T) {
 
 	data, err := newExternal(Options{}, read, &aside{}).prepare(t.Context(), "k", "k", []byte("a: [\n"))
 
-	var unparsable *reftable.UnparsableError
+	var unparsable *reftable.ParseError
 	require.ErrorAs(t, err, &unparsable)
 	assert.Equal(t, "yaml: line 1: did not find expected node content", unparsable.Err.Error())
 	assert.Nil(t, data)
@@ -175,7 +175,7 @@ func TestExternal_AdmitRefusesARecursiveAnchor(t *testing.T) {
 	root, err := parseTree(t.Context(), []byte("p: &a [*a]\n"))
 	require.NoError(t, err)
 
-	err = newExternal(Options{}, newExternalReads(sourceDocument{}, budget.Unbounded()), &aside{}).admit(t.Context(), "k", doctree.ParsedYAMLDocument{Root: root})
+	err = newExternal(Options{}, newExternalReads(sourceDocument{}, budget.Unbounded()), &aside{}).admit(t.Context(), "k", sourceparse.ParsedDocument{Root: root})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "refused")
@@ -192,7 +192,7 @@ func TestExternal_AdmitJoinsTwoFindings(t *testing.T) {
 	root, err := parseTree(t.Context(), []byte("p: &a [*a]\nq: !x {b: 1}\n"))
 	require.NoError(t, err)
 
-	err = newExternal(Options{}, newExternalReads(sourceDocument{}, budget.Unbounded()), &aside{}).admit(t.Context(), "k", doctree.ParsedYAMLDocument{Root: root})
+	err = newExternal(Options{}, newExternalReads(sourceDocument{}, budget.Unbounded()), &aside{}).admit(t.Context(), "k", sourceparse.ParsedDocument{Root: root})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(),
@@ -211,7 +211,7 @@ func TestExternal_AdmitOverTheNodeBudgetIsRefused(t *testing.T) {
 	nodes := nodeCount(t.Context(), root)
 	admit := func(limit int) error {
 		return newExternal(Options{MaxSourceNodes: budget.AtMost(limit)},
-			newExternalReads(sourceDocument{}, budget.Unbounded()), &aside{}).admit(t.Context(), "k", doctree.ParsedYAMLDocument{Root: root, Nodes: nodes})
+			newExternalReads(sourceDocument{}, budget.Unbounded()), &aside{}).admit(t.Context(), "k", sourceparse.ParsedDocument{Root: root, Nodes: nodes})
 	}
 
 	require.NoError(t, admit(nodes), "a document of the budget's nodes is within it")
@@ -229,7 +229,7 @@ func TestExternal_AdmitHoldsTheAliasBudget(t *testing.T) {
 	root, err := parseTree(t.Context(), []byte("a: &x {b: 1}\nc: *x\n"))
 	require.NoError(t, err)
 
-	err = newExternal(Options{MaxAliasSurplus: budget.AtMost(1)}, newExternalReads(sourceDocument{}, budget.Unbounded()), &aside{}).admit(t.Context(), "k", doctree.ParsedYAMLDocument{Root: root})
+	err = newExternal(Options{MaxAliasSurplus: budget.AtMost(1)}, newExternalReads(sourceDocument{}, budget.Unbounded()), &aside{}).admit(t.Context(), "k", sourceparse.ParsedDocument{Root: root})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "refused")
@@ -433,7 +433,7 @@ func TestExternal_DocumentReadsTheDocumentThePathNames(t *testing.T) {
 
 			assert.Empty(t, diags, "neither spelling fails, nor reads sub/other.yaml, whose R has no description")
 			for _, path := range []string{"/abs", "/rel"} {
-				resp := refscope.Object[soa.Response](got.Bindings, response200(t, got.Doc, path))
+				resp := refmodel.ResolveObject[soa.Response](got.Bindings, response200(t, got.Doc, path))
 				require.NotNil(t, resp, path)
 				assert.Equal(t, "beside root", resp.GetDescription(), "%s reads other.yaml beside root.yaml", path)
 			}

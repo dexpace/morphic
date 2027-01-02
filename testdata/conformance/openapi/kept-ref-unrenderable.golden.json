@@ -339,7 +339,7 @@
   "diagnostics": [
     {
       "severity": "error",
-      "code": "openapi/validation/validation-type-mismatch",
+      "code": "openapi/validation/type-mismatch",
       "message": "Schema Object field \"minLength\" must be a non-negative integer in OpenAPI 3.1 (Schema Object)",
       "provenance": {
         "source": 0,
@@ -352,7 +352,7 @@
     },
     {
       "severity": "error",
-      "code": "openapi/validation/validation-type-mismatch",
+      "code": "openapi/validation/type-mismatch",
       "message": "Schema Object field \"minLength\" must be a non-negative integer in OpenAPI 3.1 (Schema Object)",
       "provenance": {
         "source": 0,
@@ -365,7 +365,7 @@
     },
     {
       "severity": "error",
-      "code": "openapi/validation/validation-type-mismatch",
+      "code": "openapi/validation/type-mismatch",
       "message": "Schema Object field \"minLength\" must be a non-negative integer in OpenAPI 3.1 (Schema Object)",
       "provenance": {
         "source": 0,
@@ -378,7 +378,7 @@
     },
     {
       "severity": "error",
-      "code": "openapi/validation/validation-type-mismatch",
+      "code": "openapi/validation/type-mismatch",
       "message": "Schema Object field \"minLength\" must be a non-negative integer in OpenAPI 3.1 (Schema Object)",
       "provenance": {
         "source": 0,

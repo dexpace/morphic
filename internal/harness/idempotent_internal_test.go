@@ -191,7 +191,7 @@ func TestCheck_IdempotenceOutcome(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			withPasses(t, tc.passes...)
 
-			result := Check(context.Background(), "spec.yaml", []byte(testspec.Tiny))
+			result := Check(context.Background(), "spec.yaml", []byte(testspec.OpenAPI31Ping))
 
 			assert.Equal(t, tc.want, result.Outcome, result.Detail)
 			for _, want := range tc.detail {
@@ -207,7 +207,7 @@ func TestCheck_IdempotenceOutcome(t *testing.T) {
 func TestCheck_APassWritingIntoItsInputIsAContractError(t *testing.T) {
 	withPasses(t, stamping{})
 
-	result := Check(context.Background(), "spec.yaml", []byte(testspec.Tiny))
+	result := Check(context.Background(), "spec.yaml", []byte(testspec.OpenAPI31Ping))
 
 	assert.Equal(t, OutcomeError, result.Outcome, result.Detail)
 	assert.Contains(t, result.Detail, `run pass "stamping": changed the document it was handed`)
@@ -219,7 +219,7 @@ func TestCheck_APassWritingIntoItsInputIsAContractError(t *testing.T) {
 func TestCheck_ANondeterministicPassIsNotReadAsNonIdempotent(t *testing.T) {
 	withPasses(t, counting{n: new(atomic.Int32)})
 
-	result := Check(context.Background(), "spec.yaml", []byte(testspec.Tiny))
+	result := Check(context.Background(), "spec.yaml", []byte(testspec.OpenAPI31Ping))
 
 	assert.Equal(t, OutcomeNondeterministic, result.Outcome, result.Detail)
 }
@@ -247,16 +247,16 @@ func TestIdempotent_Faults(t *testing.T) {
 		{"no document over its own output", []passes.Pass{faulting{rerun: noDocument}},
 			`pass "faulting" over its own output: engine: run pass "faulting": returned no document`},
 		{"an output that does not encode", []passes.Pass{faulting{first: unencodable}},
-			`pass "faulting": engine: verify pass "faulting": the document breaks 2 invariants: ir/invalid-raw-value at "document.Unmodeled[openapi:x]"; engine/unencodable at "document"`},
+			`pass "faulting": engine: verify pass "faulting": the document breaks 2 invariants: ir/invalid-raw-value at "document.Unmodeled[openapi:x]"; engine/json-marshal-failed at "document"`},
 		{"a rerun output that does not encode", []passes.Pass{faulting{rerun: unencodable}},
-			`pass "faulting" over its own output: engine: verify pass "faulting": the document breaks 2 invariants: ir/invalid-raw-value at "document.Unmodeled[openapi:x]"; engine/unencodable at "document"`},
+			`pass "faulting" over its own output: engine: verify pass "faulting": the document breaks 2 invariants: ir/invalid-raw-value at "document.Unmodeled[openapi:x]"; engine/json-marshal-failed at "document"`},
 		{"a rerun writing into the document it is handed", []passes.Pass{faulting{rerun: stampsItsInput}},
 			`pass "faulting" over its own output: engine: run pass "faulting": changed the document it was handed`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			withPasses(t, tc.passes...)
 
-			detail, ok := idempotent(context.Background(), "spec.yaml", []byte(testspec.Tiny), nil)
+			detail, ok := idempotent(context.Background(), "spec.yaml", []byte(testspec.OpenAPI31Ping), nil)
 
 			assert.False(t, ok)
 			assert.Contains(t, detail, tc.want)
@@ -270,7 +270,7 @@ func TestIdempotent_Faults(t *testing.T) {
 func TestCheck_APassOverTheRunsResultThatFails(t *testing.T) {
 	withPasses(t, dropping{fault: func(*ir.Document) *ir.Document { return nil }}, flagging{})
 
-	result := Check(context.Background(), "spec.yaml", []byte(testspec.Tiny))
+	result := Check(context.Background(), "spec.yaml", []byte(testspec.OpenAPI31Ping))
 
 	assert.Equal(t, OutcomeNonIdempotent, result.Outcome, result.Detail)
 	assert.Contains(t, result.Detail, `pass "dropping" over the run's result: engine: run pass "dropping": returned no document`)
@@ -294,7 +294,7 @@ func TestCheck_APassesPanicIsAPanicOutcome(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			withPasses(t, tc.passes...)
 
-			result := Check(context.Background(), "spec.yaml", []byte(testspec.Tiny))
+			result := Check(context.Background(), "spec.yaml", []byte(testspec.OpenAPI31Ping))
 
 			assert.Equal(t, OutcomePanic, result.Outcome, result.Detail)
 			assert.Contains(t, result.Detail, "pass exploded")
@@ -325,7 +325,7 @@ func TestIdempotent_AnEncodingThatFails(t *testing.T) {
 			}
 			withPasses(t, lowering{})
 
-			detail, ok := idempotent(context.Background(), "spec.yaml", []byte(testspec.Tiny), result)
+			detail, ok := idempotent(context.Background(), "spec.yaml", []byte(testspec.OpenAPI31Ping), result)
 
 			assert.False(t, ok)
 			assert.Equal(t, tc.want, detail)
@@ -367,11 +367,11 @@ func TestIdempotent_ACompileWithoutThePassesThatFails(t *testing.T) {
 func TestIdempotent_PassesSeeWhatTheOnesBeforeThemReturned(t *testing.T) {
 	var seen []string
 	withPasses(t, lowering{}, reporting{}, recording{seen: &seen})
-	result, _, err := compile(context.Background(), "spec.yaml", []byte(testspec.Tiny), defaultPasses())
+	result, _, err := compile(context.Background(), "spec.yaml", []byte(testspec.OpenAPI31Ping), defaultPasses())
 	require.NoError(t, err)
 	seen = nil
 
-	detail, ok := idempotent(context.Background(), "spec.yaml", []byte(testspec.Tiny), result)
+	detail, ok := idempotent(context.Background(), "spec.yaml", []byte(testspec.OpenAPI31Ping), result)
 
 	require.True(t, ok, detail)
 	assert.Equal(t, []string{"tiny with 1 finding", "tiny with 1 finding", "tiny with 1 finding"}, seen,

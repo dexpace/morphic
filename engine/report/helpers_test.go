@@ -38,14 +38,14 @@ func diag(code string, prov ir.Provenance) ir.Diagnostic {
 	return ir.Diagnostic{Severity: ir.SeverityError, Code: code, Message: "m", Provenance: prov}
 }
 
-// rated returns diags as findings no rule met, each at its reported severity.
-func rated(diags []ir.Diagnostic) []triage.Finding {
-	findings, _ := triage.Ruleset{}.Rate(diags)
+// untriaged returns diags as findings no rule met, each at its reported severity.
+func untriaged(diags []ir.Diagnostic) []triage.Finding {
+	findings, _ := triage.Ruleset{}.Apply(diags)
 	return findings
 }
 
 // writeDiagnostics writes diags, as findings no rule met, the way WriteText
 // writes a run that withholds nothing: one line each.
 func writeDiagnostics(w io.Writer, diags []ir.Diagnostic, sources []ir.SourceInfo) error {
-	return report.WriteText(w, report.Report{Findings: rated(diags), Sources: sources}, report.TextOptions{})
+	return report.WriteText(w, report.Summary{Findings: untriaged(diags), Sources: sources}, report.TextOptions{})
 }

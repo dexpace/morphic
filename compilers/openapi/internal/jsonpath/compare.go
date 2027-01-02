@@ -11,8 +11,8 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -92,11 +92,11 @@ func countOf(n int) scalar {
 }
 
 // compare orders two numbers.
-func (n number) compare(numberValue number) int {
-	if c := cmp.Compare(n.class, numberValue.class); c != 0 || n.class*n.class != 4 {
+func (n number) compare(other number) int {
+	if c := cmp.Compare(n.class, other.class); c != 0 || n.class*n.class != 4 {
 		return c
 	}
-	return n.d.Cmp(numberValue.d)
+	return n.d.Cmp(other.d)
 }
 
 // scalarOf returns the scalar node node as the compiler reads it, read once an
@@ -108,12 +108,12 @@ func (r *reader) scalarOf(ctx context.Context, node *yaml.Node) (scalar, error) 
 	if err := r.spend(ctx, len(node.Value)/readBytes); err != nil {
 		return scalar{}, err
 	}
-	scalarValue := readScalar(node)
+	parsed := readScalar(node)
 	if r.scalars == nil {
 		r.scalars = map[*yaml.Node]scalar{}
 	}
-	r.scalars[node] = scalarValue
-	return scalarValue, nil
+	r.scalars[node] = parsed
+	return parsed, nil
 }
 
 // readScalar reads the scalar node node as the JSON value the compiler reads it
@@ -188,14 +188,14 @@ type jsonValue struct {
 	kind valueKind
 }
 
-// asScalar returns jsonValueValue as a scalar, and false for Nothing, an object
+// asScalar returns val as a scalar, and false for Nothing, an object
 // or an array.
-func (r *reader) asScalar(ctx context.Context, jsonValueValue jsonValue) (scalar, bool, error) {
+func (r *reader) asScalar(ctx context.Context, val jsonValue) (scalar, bool, error) {
 	switch {
-	case jsonValueValue.kind == valueScalar:
-		return jsonValueValue.lit, true, nil
-	case jsonValueValue.kind == valueNode && jsonValueValue.node.Kind == yaml.ScalarNode:
-		scalar, err := r.scalarOf(ctx, jsonValueValue.node)
+	case val.kind == valueScalar:
+		return val.lit, true, nil
+	case val.kind == valueNode && val.node.Kind == yaml.ScalarNode:
+		scalar, err := r.scalarOf(ctx, val.node)
 		return scalar, err == nil, err
 	default:
 		return scalar{}, false, nil
@@ -306,7 +306,7 @@ func (r *reader) shallowEqual(ctx context.Context, a, b *yaml.Node) (bool, []nod
 		}
 		pairs := make([]nodePair, len(a.Content))
 		for i := range a.Content {
-			pairs[i] = nodePair{nodeview.Deref(a.Content[i]), nodeview.Deref(b.Content[i])}
+			pairs[i] = nodePair{yamltree.Deref(a.Content[i]), yamltree.Deref(b.Content[i])}
 		}
 		return true, pairs, nil
 	default:

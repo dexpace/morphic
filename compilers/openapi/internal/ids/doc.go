@@ -7,6 +7,6 @@
 // The path is OpenAPI's and stays here — a JSON Pointer is not a GraphQL
 // structural path or a protobuf fully-qualified name, and nothing above this
 // package can compute one. The grammar wrapped around it belongs to the
-// framework (compilers/compile), which is all this package reaches besides ir
+// framework (compilers/compilerkit), which is all this package reaches besides ir
 // and jsonpointer.
 package ids

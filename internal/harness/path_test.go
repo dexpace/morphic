@@ -29,8 +29,8 @@ func writeSpec(t *testing.T, dir, name, content string) string {
 func TestCheckPath_DirectorySweepsGoodAndBroken(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	goodPath := writeSpec(t, dir, "good.yaml", testspec.Minimal)
-	brokenPath := writeSpec(t, dir, "broken.yaml", testspec.BadHeader)
+	goodPath := writeSpec(t, dir, "good.yaml", testspec.OpenAPI30Empty)
+	brokenPath := writeSpec(t, dir, "broken.yaml", testspec.OpenAPI31InvalidHeaderRequired)
 	// A golden snapshot in the same directory must be skipped, not checked.
 	writeSpec(t, dir, "good.golden.json", "{}")
 
@@ -51,7 +51,7 @@ func TestCheckPath_DirectorySweepsGoodAndBroken(t *testing.T) {
 func TestCheckPath_SingleFile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	goodPath := writeSpec(t, dir, "good.yaml", testspec.Minimal)
+	goodPath := writeSpec(t, dir, "good.yaml", testspec.OpenAPI30Empty)
 
 	results, err := harness.CheckPath(context.Background(), goodPath)
 	require.NoError(t, err)
@@ -126,7 +126,7 @@ func TestSpecFiles_ListsWhatARegisteredCompilerClaims(t *testing.T) {
 	dir := t.TempDir()
 	// A directory named like a spec is walked into, not listed.
 	require.NoError(t, os.Mkdir(filepath.Join(dir, "nested.yaml"), 0o750))
-	taken := writeSpec(t, filepath.Join(dir, "nested.yaml"), "taken.yml", testspec.Minimal)
+	taken := writeSpec(t, filepath.Join(dir, "nested.yaml"), "taken.yml", testspec.OpenAPI30Empty)
 	broken := writeSpec(t, dir, "broken.yaml", brokenOpenAPI)
 	unserved := writeSpec(t, dir, "swagger.json", swagger2)
 	// None of these is a spec: a file no compiler recognizes, a JSON file that
@@ -134,9 +134,9 @@ func TestSpecFiles_ListsWhatARegisteredCompilerClaims(t *testing.T) {
 	// dot-directory.
 	writeSpec(t, dir, "notes.txt", "not a spec")
 	writeSpec(t, dir, "data.json", `{"a": 1}`)
-	writeSpec(t, dir, "taken.golden.json", testspec.Minimal)
+	writeSpec(t, dir, "taken.golden.json", testspec.OpenAPI30Empty)
 	require.NoError(t, os.Mkdir(filepath.Join(dir, ".hidden"), 0o750))
-	writeSpec(t, filepath.Join(dir, ".hidden"), "spec.yaml", testspec.Minimal)
+	writeSpec(t, filepath.Join(dir, ".hidden"), "spec.yaml", testspec.OpenAPI30Empty)
 
 	files, err := harness.SpecFiles(context.Background(), dir)
 	require.NoError(t, err)
@@ -157,7 +157,7 @@ func TestSpecFiles_ListsWhatARegisteredCompilerClaims(t *testing.T) {
 func TestSpecFiles_ReadsPastTheExtension(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	spec := writeSpec(t, dir, "api.txt", testspec.Minimal)
+	spec := writeSpec(t, dir, "api.txt", testspec.OpenAPI30Empty)
 	writeSpec(t, dir, "api.yaml", "just: words\n")
 
 	files, err := harness.SpecFiles(context.Background(), dir)
@@ -177,7 +177,7 @@ func TestSpecFiles_FollowsLinksToFilesAndSkipsWhatItCannotRead(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 
-	target := writeSpec(t, dir, "target.txt", testspec.Minimal)
+	target := writeSpec(t, dir, "target.txt", testspec.OpenAPI30Empty)
 	link := filepath.Join(dir, "link.yaml")
 	require.NoError(t, os.Symlink(target, link))
 	require.NoError(t, os.Symlink(dir, filepath.Join(dir, "loop")))
@@ -237,7 +237,7 @@ func TestSpecFiles_NilContextIsRefused(t *testing.T) {
 func TestSpecFiles_CanceledContextStopsTheWalk(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	writeSpec(t, dir, "spec.yaml", testspec.Minimal)
+	writeSpec(t, dir, "spec.yaml", testspec.OpenAPI30Empty)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 

@@ -1,0 +1,160 @@
+{
+  "types": {
+    "type/anonymous/components/schemas/BareListFirst/allOf/1/properties/p": {},
+    "type/anonymous/components/schemas/BareMapFirst/allOf/1/properties/p": {},
+    "type/anonymous/components/schemas/BareScalarFirst/allOf/1/properties/p": {
+      "scalar": {
+        "encoding": {
+          "name": "x-custom"
+        },
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "maxLength": 5,
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
+    "type/anonymous/components/schemas/BareTupleFirst/allOf/1/properties/p": {},
+    "type/anonymous/components/schemas/BoundedListFirst/allOf/0/properties/p": {},
+    "type/composed/components/schemas/BothListBoundsLowerFirst/allOf/properties/p": {},
+    "type/composed/components/schemas/BothListBoundsUpperFirst/allOf/properties/p": {},
+    "type/composed/components/schemas/BothMapBounds/allOf/properties/p": {},
+    "type/composed/components/schemas/BothScalarBounds/allOf/properties/p": {
+      "scalar": {
+        "encoding": {
+          "name": "x-custom"
+        },
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "minLength": 1,
+            "maxLength": 5,
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
+    "type/composed/components/schemas/BothTupleBounds/allOf/properties/p": {},
+    "type/openapi/components/schemas/BareListFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/BareListFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/BareMapFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/BareMapFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/BareScalarFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/BareScalarFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/BareTupleFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/BareTupleFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/BothListBoundsLowerFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/BothListBoundsLowerFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/BothListBoundsUpperFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/BothListBoundsUpperFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/BothMapBounds": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/BothMapBounds/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/BothScalarBounds": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/BothScalarBounds/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/BothTupleBounds": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/BothTupleBounds/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/BoundedListFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/BoundedListFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/DefaultPastAnotherBoundBoundFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/DefaultPastAnotherBoundBoundFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/DefaultPastAnotherBoundDefaultFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/DefaultPastAnotherBoundDefaultFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/DefaultPastItsOwnBoundFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/DefaultPastItsOwnBoundFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/DefaultPastItsOwnBoundLast": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/DefaultPastItsOwnBoundLast/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/NumberBoundsLooserFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/NumberBoundsLooserFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/NumberBoundsTighterFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/NumberBoundsTighterFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/PatternsAThenB": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/PatternsAThenB/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/PatternsBThenA": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/PatternsBThenA/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/StepsLooserFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/StepsLooserFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/StepsTighterFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/StepsTighterFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/StringBoundsLooserFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/StringBoundsLooserFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/StringBoundsTighterFirst": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/StringBoundsTighterFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/primitive/any": {},
+    "type/primitive/number": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

@@ -17,7 +17,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -205,7 +205,7 @@ func TestPathItemRefSiblings_UnmountedCollisionKeepsTheUseSite(t *testing.T) {
 	for _, at := range []string{"x-both", "bogusBoth", "summary", "parameters/0"} {
 		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.PathItemRefCollision, "/paths/~1a/"+at), at)
 	}
-	assert.False(t, openapitest.HasDiag(diags, diag.UnknownKeyEntryAlreadyClaimed))
+	assert.False(t, openapitest.HasDiag(diags, diag.UnmodeledKeyCollision))
 }
 
 // TestPathItem_WithNoOperationIsReportedAtItsUseSite pins where a mount
@@ -240,7 +240,7 @@ paths:
       responses: {"200": {description: ok}}
       callbacks:
         cb: {$ref: './other.yaml#/components/callbacks/C'}
-`)}}, compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+`)}}, compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 

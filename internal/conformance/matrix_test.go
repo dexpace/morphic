@@ -20,7 +20,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/internal/keydoc"
+	"github.com/dexpace/morphic/internal/specdoc"
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
@@ -51,7 +51,7 @@ type matrixColumn struct {
 // keys returns the code spans the header carries. A well-formed header carries
 // exactly one; keeping them all is what lets a header with none or two be
 // reported rather than guessed at.
-func (c matrixColumn) keys() []string { return keydoc.Spans(c.header) }
+func (c matrixColumn) keys() []string { return specdoc.InlineCodeSpans(c.header) }
 
 // matrixRow is one capability row: its stable key, the capability it names and
 // one cell per format column, in column order.
@@ -193,21 +193,21 @@ func readMatrix(t *testing.T) matrix {
 	require.Equal(t, matrixKeyColumn, header[0], "the capability table's first column is the row key")
 	require.Equal(t, matrixCapabilityColumn, header[1], "and its second names the capability")
 
-	matrixValue := matrix{columns: make([]matrixColumn, 0, len(header)-2)}
+	table := matrix{columns: make([]matrixColumn, 0, len(header)-2)}
 	for _, h := range header[2:] {
-		matrixValue.columns = append(matrixValue.columns, matrixColumn{header: h})
+		table.columns = append(table.columns, matrixColumn{header: h})
 	}
 	for _, line := range lines[2:] {
 		cells := splitMatrixCells(line)
 		require.Len(t, cells, len(header), "row %q has a different cell count than the header", line)
-		matrixValue.rows = append(matrixValue.rows, matrixRow{
+		table.rows = append(table.rows, matrixRow{
 			key:        strings.Trim(cells[0], "`"),
 			capability: cells[1],
 			cells:      cells[2:],
 		})
 	}
-	require.NotEmpty(t, matrixValue.rows, "the capability table must hold data rows")
-	return matrixValue
+	require.NotEmpty(t, table.rows, "the capability table must hold data rows")
+	return table
 }
 
 // matrixTableLines returns the keyed capability table: its header, its

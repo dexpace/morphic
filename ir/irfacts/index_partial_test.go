@@ -26,10 +26,10 @@ func nestedGroupsDoc(depth int) *ir.Document {
 	return doc
 }
 
-// TestIndex_OperationsTruncatedSaysTheFactsReadPartOfTheDocument holds the index to telling
-// a caller when what it derives from operations, Usage and CorrelationKey, answers
-// for part of the document: operations nested past the groups' depth bound are
-// not read.
+// TestIndex_OperationsTruncatedSaysTheFactsReadPartOfTheDocument holds the index
+// to telling a caller when what it derives from operations, Usage,
+// CorrelationKey and OwnerPath, answers for part of the document: operations
+// nested past the groups' depth bound are not read.
 func TestIndex_OperationsTruncatedSaysTheFactsReadPartOfTheDocument(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -47,6 +47,7 @@ func TestIndex_OperationsTruncatedSaysTheFactsReadPartOfTheDocument(t *testing.T
 			facts := irfacts.New(nestedGroupsDoc(tc.depth))
 			facts.Usage("type/x/M")
 			facts.CorrelationKey("operation/x/o")
+			facts.OwnerPath("type/x/M")
 			assert.Equal(t, tc.want, facts.OperationsTruncated(), "asked after the facts that read operations")
 		})
 	}

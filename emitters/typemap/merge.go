@@ -11,8 +11,8 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// MovedRows is what Moved found, each list sorted.
-type MovedRows struct {
+// RowDiff is what Diff found, each list sorted.
+type RowDiff struct {
 	// Primitives holds the keys by primitive, then encoding name, in byte
 	// order; nil where none moved.
 	Primitives []PrimitiveKey
@@ -53,13 +53,13 @@ func withRows(table, from Table) Table {
 	return table
 }
 
-// Moved returns the keys whose built-in row differs between stated, the table
+// Diff returns the keys whose built-in row differs between stated, the table
 // of the options version a configuration states, and current, the latest
 // version's: a row changed, added or removed. A key user holds a row under is
 // left out, whatever the row, since the user's row replaces both. Rows compare
 // by value, nil Imports equal to empty ones.
-func Moved(stated, current, user Table) MovedRows {
-	return MovedRows{
+func Diff(stated, current, user Table) RowDiff {
+	return RowDiff{
 		Primitives: movedKeys(primitiveRows(stated), primitiveRows(current), primitiveRows(user),
 			comparePrimitiveKeys),
 		Externals: movedKeys(stated.Externals, current.Externals, user.Externals, cmp.Compare[string]),
@@ -129,11 +129,11 @@ func sameDependency(a, b *Dependency) bool {
 	return *a == *b
 }
 
-// Missing returns, in byte order, each kind ir declares that table holds no
-// default row for, the row under the encoding "". A kind only keyed rows name
-// is missing; a kind ir does not declare is never reported. It returns nil
-// where none is missing.
-func Missing(table Table) []ir.PrimitiveKind {
+// MissingDefaults returns, in byte order, each kind ir declares that table
+// holds no default row for, the row under the encoding "". A kind only keyed
+// rows name is missing; a kind ir does not declare is never reported. It
+// returns nil where none is missing.
+func MissingDefaults(table Table) []ir.PrimitiveKind {
 	var missing []ir.PrimitiveKind
 	for _, kind := range declaredKinds() {
 		if _, ok := table.Primitives[kind][""]; !ok {

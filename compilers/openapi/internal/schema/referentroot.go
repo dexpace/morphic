@@ -6,16 +6,16 @@ package schema
 import (
 	"slices"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 )
 
 // referentRoot returns the boundRoot that reading the schemas alone
 // (boundRootOf) leaves out of what starts reference, through their union
 // branches too, so a bound beside a reference or a union binds a kind only
 // where each referent's value is of it.
-func referentRoot(loweringContext lowering.Ctx, starts ...*statement.Statement) boundRoot {
+func referentRoot(loweringContext schemactx.Context, starts ...*schemaast.NormalizedSchema) boundRoot {
 	var out boundRoot
 	for _, target := range referencedFrom(loweringContext, starts) {
 		out |= reachedRoot(loweringContext, target.schemaStatement, target.at)
@@ -26,17 +26,17 @@ func referentRoot(loweringContext lowering.Ctx, starts ...*statement.Statement) 
 // reachedRoot returns the boundRoot of target, landed on at at, and of every
 // schema its $refs reach, each read where it is written (siteRoot), settled
 // once a run in component order so shared targets and cycles are walked once.
-func reachedRoot(loweringContext lowering.Ctx, target *statement.Statement, at reftable.DocumentPointer) boundRoot {
+func reachedRoot(loweringContext schemactx.Context, target *schemaast.NormalizedSchema, at reftable.DocumentPointer) boundRoot {
 	store := schemaRunStoresOf(loweringContext).reachedRoots
 	if root, settled := store[target]; settled {
 		return root
 	}
-	atOf := map[*statement.Statement]reftable.DocumentPointer{target: at}
-	edges := map[*statement.Statement][]*statement.Statement{}
+	atOf := map[*schemaast.NormalizedSchema]reftable.DocumentPointer{target: at}
+	edges := map[*schemaast.NormalizedSchema][]*schemaast.NormalizedSchema{}
 	walkComponentsIn(statementWalkPool(loweringContext), target,
-		func(from *statement.Statement) []*statement.Statement {
-			onward := referencedFrom(loweringContext, []*statement.Statement{from})
-			next := make([]*statement.Statement, 0, len(onward))
+		func(from *schemaast.NormalizedSchema) []*schemaast.NormalizedSchema {
+			onward := referencedFrom(loweringContext, []*schemaast.NormalizedSchema{from})
+			next := make([]*schemaast.NormalizedSchema, 0, len(onward))
 			for _, ref := range onward {
 				if _, known := atOf[ref.schemaStatement]; !known {
 					atOf[ref.schemaStatement] = ref.at
@@ -46,8 +46,8 @@ func reachedRoot(loweringContext lowering.Ctx, target *statement.Statement, at r
 			edges[from] = next
 			return next
 		},
-		func(next *statement.Statement) bool { _, settled := store[next]; return settled },
-		func(component closedComponent[*statement.Statement]) {
+		func(next *schemaast.NormalizedSchema) bool { _, settled := store[next]; return settled },
+		func(component closedComponent[*schemaast.NormalizedSchema]) {
 			var out boundRoot
 			for _, member := range component.members {
 				referentReadCount(loweringContext).reached++
@@ -68,24 +68,24 @@ func reachedRoot(loweringContext lowering.Ctx, target *statement.Statement, at r
 
 // referenced is a schema a $ref lands on, and where.
 type referenced struct {
-	schemaStatement *statement.Statement
+	schemaStatement *schemaast.NormalizedSchema
 	at              reftable.DocumentPointer
 }
 
 // referencedFrom returns what the $refs of starts and of their union branches
 // land on, without walking a $ref, visiting each statement at most once.
-func referencedFrom(loweringContext lowering.Ctx, starts []*statement.Statement) []referenced {
+func referencedFrom(loweringContext schemactx.Context, starts []*schemaast.NormalizedSchema) []referenced {
 	var out []referenced
-	seen := map[*statement.Statement]bool{}
+	seen := map[*schemaast.NormalizedSchema]bool{}
 	work := slices.Clone(starts)
 	for len(work) > 0 {
 		schemaStatement := work[len(work)-1]
 		work = work[:len(work)-1]
-		if seen[schemaStatement] || schemaStatement.Truth != statement.Stated {
+		if seen[schemaStatement] || schemaStatement.Form != schemaast.FormObject {
 			continue
 		}
 		seen[schemaStatement] = true
-		if next, at := declaredOf(loweringContext, schemaStatement); next != nil && next.Truth == statement.Stated {
+		if next, at := declaredOf(loweringContext, schemaStatement); next != nil && next.Form == schemaast.FormObject {
 			out = append(out, referenced{schemaStatement: next, at: at})
 		}
 		choice := schemaStatement.ChoiceKeywords()
@@ -98,7 +98,7 @@ func referencedFrom(loweringContext lowering.Ctx, starts []*statement.Statement)
 
 // siteKey keys siteRoot's reading of the schema written at at.
 type siteKey struct {
-	schema *statement.Schema
+	schema *schemaast.Schema
 	at     reftable.DocumentPointer
 }
 
@@ -112,18 +112,18 @@ type referentReads struct {
 type referentReadsKey struct{}
 
 // referentReadCount returns the run's referentReads.
-func referentReadCount(loweringContext lowering.Ctx) *referentReads {
-	return lowering.ReadOncePerRun(loweringContext, referentReadsKey{}, func() *referentReads { return &referentReads{} })
+func referentReadCount(loweringContext schemactx.Context) *referentReads {
+	return schemactx.Memoize(loweringContext, referentReadsKey{}, func() *referentReads { return &referentReads{} })
 }
 
 // siteRoot returns the boundRoot of the node schema, written at at, lowers to
 // that a reading of its schemas alone leaves out, read once a run: an Enum's or
 // a Literal's ValueType as every conjunct narrows it, and a conjoined union's
 // variants. The referents of its $refs are the caller's to walk.
-func siteRoot(loweringContext lowering.Ctx, schema *statement.Schema, at reftable.DocumentPointer) boundRoot {
-	return lowering.ReadOncePerRun(loweringContext, siteKey{schema, at}, func() boundRoot {
+func siteRoot(loweringContext schemactx.Context, schema *schemaast.Schema, at reftable.DocumentPointer) boundRoot {
+	return schemactx.Memoize(loweringContext, siteKey{schema, at}, func() boundRoot {
 		referentReadCount(loweringContext).sites++
-		inDocument, ok := lowering.InDocument(loweringContext, at.Doc)
+		inDocument, ok := schemactx.InDocument(loweringContext, at.Doc)
 		if !ok {
 			return rootIsValue
 		}
@@ -137,7 +137,7 @@ func siteRoot(loweringContext lowering.Ctx, schema *statement.Schema, at reftabl
 // live variant's, so a bound beside it binds a kind only where every variant of
 // that kind is its value. It returns false where the position lowers to another
 // node than the union its conjunction chooses (unionLoweredAlone).
-func unionNodeRoot(loweringContext lowering.Ctx, position *statement.Schema) (boundRoot, bool) {
+func unionNodeRoot(loweringContext schemactx.Context, position *schemaast.Schema) (boundRoot, bool) {
 	if !declaresUnion(position) && !writesConjuncts(position) && position.Ref == nil {
 		return rootIsValue, false
 	}
@@ -163,7 +163,7 @@ func unionNodeRoot(loweringContext lowering.Ctx, position *statement.Schema) (bo
 // conjoinedUnionRoot is unionNodeRoot for a union whose live branches are each
 // conjoined with the rest's one kind (unionConjoined), a $ref branch's
 // boundRoot read along its chain; false for any other union.
-func conjoinedUnionRoot(loweringContext lowering.Ctx, position *statement.Schema) (boundRoot, bool) {
+func conjoinedUnionRoot(loweringContext schemactx.Context, position *schemaast.Schema) (boundRoot, bool) {
 	variants, refs, conjoined := conjoinedVariantsRoot(loweringContext, position)
 	if !conjoined {
 		return rootIsValue, false
@@ -174,7 +174,7 @@ func conjoinedUnionRoot(loweringContext lowering.Ctx, position *statement.Schema
 // conjoinedVariantsRoot returns, for a union conjoined with the rest's one kind
 // (unionConjoined), the boundRoot of its live variants read without following
 // a $ref, and the live branches writing one; false for any other union.
-func conjoinedVariantsRoot(loweringContext lowering.Ctx, position *statement.Schema) (boundRoot, []*statement.Statement, bool) {
+func conjoinedVariantsRoot(loweringContext schemactx.Context, position *schemaast.Schema) (boundRoot, []*schemaast.NormalizedSchema, bool) {
 	if !declaresUnion(position) && !writesConjuncts(position) && position.Ref == nil {
 		return rootIsValue, nil, false
 	}
@@ -184,12 +184,12 @@ func conjoinedVariantsRoot(loweringContext lowering.Ctx, position *statement.Sch
 	if !ok || !isConjoined {
 		return rootIsValue, nil, false
 	}
-	var ref *statement.Statement
+	var ref *schemaast.NormalizedSchema
 	if _, hasRefRest := oneRefRestOf(loweringContext, position); hasRefRest {
 		ref, _ = oneRefEntry(loweringContext, position)
 	}
 	var out boundRoot
-	var refs []*statement.Statement
+	var refs []*schemaast.NormalizedSchema
 	for i, branch := range loweredUnion.branches() {
 		if reading.dead[i] {
 			continue
@@ -206,7 +206,7 @@ func conjoinedVariantsRoot(loweringContext lowering.Ctx, position *statement.Sch
 // conjoinedVariantRoot returns the boundRoot of the variant conjoinedVariant
 // builds over branch, a live branch conjoined with kind, as its schemas read;
 // ref, a $ref rest, conjoins with branch as refConjoinedVariant reads the two.
-func conjoinedVariantRoot(loweringContext lowering.Ctx, branch *statement.Statement, kind statement.JSONSchemaTypeName, ref *statement.Statement) boundRoot {
+func conjoinedVariantRoot(loweringContext schemactx.Context, branch *schemaast.NormalizedSchema, kind schemaast.JSONSchemaTypeName, ref *schemaast.NormalizedSchema) boundRoot {
 	switch {
 	case ref != nil:
 		return admissionOf(loweringContext, ref).admitted.and(admissionOf(loweringContext, branch).admitted).settledRoot(branch.Schema)

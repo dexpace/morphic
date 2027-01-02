@@ -86,7 +86,7 @@ a rate takes them from a native run, and reads a peak by
   noise. Its resident set is total allocation
   (`references/reading-a-run.md#resident-set-without-collector`).
 
-## A count holds across rounds and beside a control
+## A count holds across rounds and against a control
 `count-holds-across-rounds`
 
 - **Rule.** Alternate a control beside the two builds, a second build of the base or the head with

@@ -30,5 +30,5 @@ func TestAncestors_StepsGrowLinearlyWhereNoLevelComposesADiscriminator(t *testin
 		steps[k] = *ancestorStepCount(lowerer.Ctx)
 		require.GreaterOrEqual(t, steps[k], n-1, "at %d levels every level's edges are followed", n)
 	}
-	costtest.AssertMarginalGrowth(t, sizes, steps, "ancestor steps")
+	costtest.AssertLinearScaling(t, sizes, steps, "ancestor steps")
 }

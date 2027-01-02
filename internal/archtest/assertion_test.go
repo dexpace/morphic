@@ -134,7 +134,7 @@ func (P) String() string { return "" }
 		// Not in parallel: go/types can race when two checks share an
 		// import (golang/go#81122).
 		t.Run(tc.name, func(t *testing.T) {
-			loadedPackage := checkPlanted(t, base, filepath.Join(root, "passes", file), head+tc.src+tail)
+			loadedPackage := typeCheckSyntheticFile(t, base, filepath.Join(root, "passes", file), head+tc.src+tail)
 			got, _ := missingAssertions(loadedPackage, root)
 			var want []string
 			for _, iface := range tc.want {
@@ -146,13 +146,13 @@ func (P) String() string { return "" }
 	}
 }
 
-// checkPlanted type-checks base's package again with src added as the file at
-// planted, against the packages base imports, so a plant costs no go list. A
-// plant importing what base does not fails, as does one that does not
-// type-check.
-func checkPlanted(t *testing.T, base *decls.Package, planted, src string) *decls.Package {
+// typeCheckSyntheticFile type-checks base's package again with src added as
+// the file at filename, against the packages base imports, so a fixture costs
+// no go list. A fixture importing what base does not fails, as does one that
+// does not type-check.
+func typeCheckSyntheticFile(t *testing.T, base *decls.Package, filename, src string) *decls.Package {
 	t.Helper()
-	f := parsePlant(t, base.Fset, planted, src, parser.SkipObjectResolution)
+	f := parseSyntheticFile(t, base.Fset, filename, src, parser.SkipObjectResolution)
 	files := append(slices.Clone(base.Syntax), f)
 
 	imports := map[string]*types.Package{}
@@ -165,7 +165,7 @@ func checkPlanted(t *testing.T, base *decls.Package, planted, src string) *decls
 		Defs:  map[*ast.Ident]types.Object{},
 		Uses:  map[*ast.Ident]types.Object{},
 	}
-	pkg := typeCheckPlant(t, base.Fset, base.Types.Path(), files, info, imports, nil)
+	pkg := typeCheckSyntheticPackage(t, base.Fset, base.Types.Path(), files, info, imports, nil)
 	return &decls.Package{Types: pkg, Info: info, Syntax: files, Fset: base.Fset}
 }
 

@@ -6,9 +6,9 @@ package schema
 import (
 	"bytes"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -16,7 +16,7 @@ import (
 // it, each read in its own document (sameMeaning.text), so copies in two
 // documents differ where a reference they write lands apart. A schema placed
 // nowhere, a nil one among them, is written alike with none.
-func sameText(loweringContext lowering.Ctx, a, b *statement.Statement) bool {
+func sameText(loweringContext schemactx.Context, a, b *schemaast.NormalizedSchema) bool {
 	at, placed := siteOf(a.Schema)
 	bt, placedB := siteOf(b.Schema)
 	if !placed || !placedB {
@@ -33,14 +33,14 @@ func sameText(loweringContext lowering.Ctx, a, b *statement.Statement) bool {
 
 // textOf keys what writtenText rendered of one schema.
 type textOf struct {
-	schema *statement.Statement
+	schema *schemaast.NormalizedSchema
 }
 
 // writtenText renders schemaStatement, nil where it cannot be rendered. Every
 // position restating a shared schema asks, so it is rendered once a run.
-func writtenText(loweringContext lowering.Ctx, schemaStatement *statement.Statement) ir.RawValue {
-	return lowering.ReadOncePerRun(loweringContext, textOf{schemaStatement}, func() ir.RawValue {
-		raw, err := annotation.RawFromNode(schemaStatement.Node)
+func writtenText(loweringContext schemactx.Context, schemaStatement *schemaast.NormalizedSchema) ir.RawValue {
+	return schemactx.Memoize(loweringContext, textOf{schemaStatement}, func() ir.RawValue {
+		raw, err := unmodeled.RawFromNode(schemaStatement.Node)
 		if err != nil {
 			return nil
 		}

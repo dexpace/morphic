@@ -1585,6 +1585,23 @@ it sees. Changes made together in one bump are listed together under it.
       `ir/ir-version-incompatible` → `ir/incompatible-version`,
       `ir/related-names-no-node` → `ir/affected-node-absent`, and
       `ir/version-label-repeated` → `ir/version-label-duplicate`.
+    - OpenAPI compiler findings: `openapi/undecided-pagination` → `openapi/ambiguous-pagination`,
+      `openapi/undecided-idempotency` → `openapi/ambiguous-idempotency`,
+      `openapi/undecided-replacement` → `openapi/ambiguous-replacement`,
+      `openapi/undecodable-source` → `openapi/parse-error`,
+      `openapi/yaml-version-reading` → `openapi/yaml-version-mismatch`,
+      `openapi/unread-dialect` → `openapi/unsupported-schema-dialect`,
+      `openapi/unread-extension` → `openapi/unknown-extension`,
+      `openapi/unwidened-nullable` → `openapi/nullable-not-applied`,
+      `openapi/unhomed-construct` → `openapi/unmodeled-construct`,
+      `openapi/untyped-link` → `openapi/unmodeled-link`,
+      `openapi/partless-form-body` → `openapi/non-object-form-body`,
+      `openapi/item-schema-on-document` → `openapi/item-schema-on-non-stream`,
+      `openapi/unknown-key-budget` → `openapi/unknown-key-limit-exceeded`, and
+      `openapi/unknown-key-entry-already-claimed` → `openapi/unmodeled-key-collision`. Each
+      `openapi/validation/validation-<class>` is `openapi/validation/<class>`, and a bare
+      `openapi/validation`, which an object the parser cannot build and an error its walk returns
+      drew, is `openapi/validation/unreadable-object` and `openapi/validation/walk-failed`.
   - No ID form moves.
   - A consumer pinned to 0.75.0 refuses a 0.76.0 document on `irVersion`, and must update to the
     renamed JSON keys and enum spellings above.

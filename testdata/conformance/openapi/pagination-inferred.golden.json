@@ -1650,7 +1650,7 @@
   "diagnostics": [
     {
       "severity": "info",
-      "code": "openapi/undecided-pagination",
+      "code": "openapi/ambiguous-pagination",
       "message": "no pagination is inferred: query parameters \"cursor\" and \"page\" each name where a walk continues",
       "provenance": {
         "source": 0,

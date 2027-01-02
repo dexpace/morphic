@@ -47,7 +47,7 @@ beside a `Send`. A `StreamSide` holds:
   The plan, which every target shares, cannot hold one target's binding, and holding `protocol`
   wherever an operation has a binding other than HTTP framed such a transcoding as gRPC.
 - **`Element`**: `Content.Item` where the content declares one; else, on a side framed by its media
-  type, the `ElementType` of a content `Type` whose root ([TypePlan](types.md)), read through
+  type, the `ElementType` of a content `Type` whose root ([plan.Type](types.md)), read through
   `Alias`, is a list; else `StreamDetail.Events`; else the content's `Type`, of any kind. OpenAPI
   applies `schema` to the complete content (OpenAPI 3.2 §4.14.3) and maps a sequential body to an
   array of its values (§4.14.3.1), so a list describes the body and its `ElementType` one frame. A

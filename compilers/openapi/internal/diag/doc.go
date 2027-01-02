@@ -8,7 +8,7 @@
 // It sits at the bottom of the compiler's import graph because every package
 // that reports anything reaches it, and it reaches only ir and panicguard. The
 // codes are format-specific strings and stay here rather than promoting to
-// compilers/compile — that rule wants evidence from all three compilers, and
+// compilers/compilerkit — that rule wants evidence from all three compilers, and
 // the GraphQL and Protobuf drafts have not been compared. Whether Newf itself
 // later promotes is left open for the same reason.
 package diag

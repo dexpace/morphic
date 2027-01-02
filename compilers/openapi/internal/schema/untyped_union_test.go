@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -28,13 +28,13 @@ func TestLowerUntyped_KeywordsOfAnObjectAndAnArrayAreAMarkedUnion(t *testing.T) 
 
 	union, ok := typeByName(doc, "Both").(*ir.Union)
 	require.True(t, ok, "the keywords speak of two kinds")
-	assert.Equal(t, lowering.KindInferenceHeuristic, union.Provenance.Inferred)
+	assert.Equal(t, schemactx.KindInferenceHeuristic, union.Provenance.Inferred)
 	assert.Empty(t, union.Unmodeled)
 	require.Len(t, union.Variants, 2)
 	for i, kind := range []ir.TypeKind{ir.KindModel, ir.KindList} {
 		typeDef := doc.Types[union.Variants[i].Type.Target]
 		require.NotNil(t, typeDef, "variant %d", i)
 		assert.Equal(t, kind, typeDef.Kind(), "variant %d", i)
-		assert.Equal(t, lowering.KindInferenceHeuristic, typeDef.Common().Provenance.Inferred, "variant %d", i)
+		assert.Equal(t, schemactx.KindInferenceHeuristic, typeDef.Common().Provenance.Inferred, "variant %d", i)
 	}
 }

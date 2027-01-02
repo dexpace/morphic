@@ -58,6 +58,11 @@ paths:
 			assert.Empty(t, irverify.Verify(doc))
 			require.Len(t, doc.Auth, 1, "%+v", doc.Auth)
 			assert.Equal(t, ir.Provenance{Source: 0}, doc.Auth[minted].Provenance)
+			reported := byCode(diags, diag.UnresolvedSecurityScheme)
+			require.Len(t, reported, 2, "at each document's requirement: %+v", diags)
+			for _, diagnostic := range reported {
+				assert.Equal(t, ir.SeverityWarning, diagnostic.Severity, "in whichever document")
+			}
 			for _, id := range []string{"here", "there"} {
 				operation, ok := operationByName(doc, id)
 				require.True(t, ok, id)

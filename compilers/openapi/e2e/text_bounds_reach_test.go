@@ -56,7 +56,7 @@ func TestTextBounds_AReferenceToTextOfAnotherKindKeepsItsBounds(t *testing.T) {
 			require.NotNil(t, node, name)
 			assert.Nil(t, heldConstraints(node), "%s holds no bound of the text", name)
 			assert.Equal(t, kept, keptNoHome(node.Common().Unmodeled), "%s keeps", name)
-			assert.Equal(t, len(kept), infosAt(diags, diag.UnhomedConstruct, "/components/schemas/"+name, ""), "%s reports each once", name)
+			assert.Equal(t, len(kept), infosAt(diags, diag.UnmodeledConstruct, "/components/schemas/"+name, ""), "%s reports each once", name)
 		}
 		byLoose, ok := doc.Types["type/openapi/components/schemas/ByLoose"].(*ir.Scalar)
 		require.True(t, ok)
@@ -103,12 +103,12 @@ func TestTextBounds_AnEnumOrATypeListOfAnotherKindsTextKeepsIt(t *testing.T) {
 		assert.Equal(t, ir.PrimitiveUUID, enum.ValueType, name)
 		assert.Nil(t, enum.Constraints, name)
 		assert.Equal(t, []string{"openapi:maxLength"}, keptNoHome(enum.Unmodeled), name)
-		assert.Equal(t, 1, infosAt(diags, diag.UnhomedConstruct, "/components/schemas/"+name, ""), name)
+		assert.Equal(t, 1, infosAt(diags, diag.UnmodeledConstruct, "/components/schemas/"+name, ""), name)
 	}
 	both, ok := doc.Types["type/openapi/components/schemas/EP"].(*ir.Enum)
 	require.True(t, ok)
 	assert.Equal(t, []string{"openapi:maxLength", "openapi:minLength"}, keptNoHome(both.Unmodeled), "the position's and the principal's")
-	assert.Equal(t, 2, infosAt(diags, diag.UnhomedConstruct, "/components/schemas/EP", ""))
+	assert.Equal(t, 2, infosAt(diags, diag.UnmodeledConstruct, "/components/schemas/EP", ""))
 	union, ok := doc.Types["type/openapi/components/schemas/TL"].(*ir.Union)
 	require.True(t, ok)
 	assert.Empty(t, union.Unmodeled)

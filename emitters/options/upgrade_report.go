@@ -28,7 +28,7 @@ const (
 	unwrittenDefault = "no default, or a false, zero or empty one,"
 )
 
-// upgradeReport returns one info finding coded behindCode for each default
+// upgradeReport returns one info finding coded upgradeCode for each default
 // stated and current hold differently, by pointer
 // (docs/emitters/contract/options.md). stated is written, the configuration at
 // the current shape, decoded over its version's defaults, and current over the
@@ -36,7 +36,7 @@ const (
 // moved differs. The two are compared as they encode, so the codec alone reads
 // their types. A value that does not encode is an error rather than a report
 // with a hole.
-func upgradeReport[T any](written jsontext.Value, stated, current T, versionStated, lastVersion int, behindCode string) ([]ir.Diagnostic, error) {
+func upgradeReport[T any](written jsontext.Value, stated, current T, versionStated, lastVersion int, upgradeCode string) ([]ir.Diagnostic, error) {
 	before, err := encode(stated)
 	if err != nil {
 		return nil, err
@@ -45,7 +45,7 @@ func upgradeReport[T any](written jsontext.Value, stated, current T, versionStat
 	if err != nil {
 		return nil, err
 	}
-	return reportBetween(written, before, after, versionStated, lastVersion, behindCode)
+	return reportBetween(written, before, after, versionStated, lastVersion, upgradeCode)
 }
 
 // encode returns value's JSON text with each struct member at its zero left
@@ -59,7 +59,7 @@ func encode(value any) (jsontext.Value, error) {
 
 // reportBetween returns upgradeReport's findings for the texts of the two
 // decodes and of the configuration.
-func reportBetween(written, before, after jsontext.Value, versionStated, lastVersion int, behindCode string) ([]ir.Diagnostic, error) {
+func reportBetween(written, before, after jsontext.Value, versionStated, lastVersion int, upgradeCode string) ([]ir.Diagnostic, error) {
 	changes, err := changesBetween(written, before, after)
 	if err != nil {
 		return nil, err
@@ -67,7 +67,7 @@ func reportBetween(written, before, after jsontext.Value, versionStated, lastVer
 	diagnostics := make([]ir.Diagnostic, 0, len(changes))
 	for _, change := range changes {
 		beforeText, afterText := change.describe()
-		diagnostics = append(diagnostics, ir.NewDiagnostic(ir.SeverityInfo, behindCode,
+		diagnostics = append(diagnostics, ir.NewDiagnostic(ir.SeverityInfo, upgradeCode,
 			fmt.Sprintf("%s: %s at options version %d, the one stated, and %s at version %d, the current one",
 				pathfmt.Quote(change.pointer), beforeText, versionStated, afterText, lastVersion),
 			ir.Provenance{Source: ir.NoSource}))

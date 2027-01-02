@@ -73,7 +73,7 @@ func runPromoterPolicy() openapi.ExtensionPromotions {
 }
 
 // runPromoterOperations compiles runPromoterSpec under promotions and returns
-// its operations by ID, its api_key parameter, and its unread-extension
+// its operations by ID, its api_key parameter, and its unknown-extension
 // reports.
 func runPromoterOperations(t *testing.T, promotions openapi.ExtensionPromotions) (map[ir.OperationID]ir.Operation, ir.Parameter, int) {
 	t.Helper()
@@ -94,7 +94,7 @@ func runPromoterOperations(t *testing.T, promotions openapi.ExtensionPromotions)
 	require.NotEmpty(t, key.ID, "the spec's api_key parameter")
 	unread := 0
 	for _, diagnostic := range diags {
-		if diagnostic.Code == "openapi/unread-extension" {
+		if diagnostic.Code == "openapi/unknown-extension" {
 			unread++
 		}
 	}

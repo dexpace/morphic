@@ -21,10 +21,10 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -175,7 +175,7 @@ var twinRows = []twinRow{
 		// (unmodeled-dialect-fields, validation), where an extension's value
 		// is judged by no row.
 		nestedOnly: func(twinPlaceValue twinPlace) []string {
-			return []string{"diag error openapi/validation/validation-type-mismatch 0" + encodingAt + twinPlaceValue.header() +
+			return []string{"diag error openapi/validation/type-mismatch 0" + encodingAt + twinPlaceValue.header() +
 				"/schema:"}
 		},
 		twinOnly: none,
@@ -452,14 +452,14 @@ func twinAnswers(t *testing.T, twinPlaceValue twinPlace, twinDocValue twinDoc, n
 		return &node, yaml.Unmarshal([]byte(text), &node)
 	}}
 	root := openapitest.YAMLDocument(t, src)
-	table := reftable.Bind(t.Context(), root, cfg)
+	table := reftable.Build(t.Context(), root, cfg)
 	lines := bindAnswers(table)
 	// An incomplete total is never read, so its count says nothing.
-	if named, complete := reftable.NamedPointerBytes(t.Context(), nodeview.DocumentRoot(root), 1<<20); complete {
+	if named, complete := reftable.NamedPointerBytes(t.Context(), yamltree.DocumentRoot(root), 1<<20); complete {
 		lines = append(lines, fmt.Sprintf("named pointer bytes %d", named))
 	}
 
-	memoryReader, err := reader.NewMemory(sources)
+	memoryReader, err := docloader.NewMemory(sources)
 	require.NoError(t, err)
 	mainData := sources[0].Data
 	doc, diags := compileTwin(t, memoryReader, mainData, openapi.Options{})
@@ -480,7 +480,7 @@ func twinAnswers(t *testing.T, twinPlaceValue twinPlace, twinDocValue twinDoc, n
 
 // compileTwin compiles main.yaml from memory, reading what its references name
 // from memoryReader.
-func compileTwin(t *testing.T, memoryReader *reader.Memory, mainData []byte, options openapi.Options) (*ir.Document, []ir.Diagnostic) {
+func compileTwin(t *testing.T, memoryReader *docloader.Memory, mainData []byte, options openapi.Options) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
 	options.AllowExternalRefs = true
 	doc, diags, err := openapi.New().Compile(t.Context(),
@@ -553,18 +553,18 @@ func bindAnswers(table *reftable.ReferenceTargetTable) []string {
 	chain := func(chain reftable.Chain) string {
 		return fmt.Sprintf("chain %s %s %d", chain.Status, at(chain.End), chain.Hops)
 	}
-	lines := make([]string, 0, len(table.ReferenceSites())+len(table.Landings())+len(table.References())+
-		len(table.ObjectLandings()))
-	for _, referenceSite := range table.ReferenceSites() {
+	lines := make([]string, 0, len(table.SchemaRefs())+len(table.RawSchemaTargets())+len(table.ObjectRefs())+
+		len(table.RawObjectTargets()))
+	for _, referenceSite := range table.SchemaRefs() {
 		lines = append(lines, "entry "+at(referenceSite.Site)+": "+hop(referenceSite.Hop)+chain(referenceSite.Chain))
 	}
-	for _, landing := range table.Landings() {
+	for _, landing := range table.RawSchemaTargets() {
 		lines = append(lines, fmt.Sprintf("landing %s site %s reached %t", at(landing.At), at(landing.Site), landing.Reached))
 	}
-	for _, reference := range table.References() {
+	for _, reference := range table.ObjectRefs() {
 		lines = append(lines, "reference "+at(reference.Site)+" "+reference.Kind.String()+": "+hop(reference.Hop)+chain(reference.Chain))
 	}
-	for _, objectLanding := range table.ObjectLandings() {
+	for _, objectLanding := range table.RawObjectTargets() {
 		lines = append(lines, "object-landing "+at(objectLanding.At)+" "+objectLanding.Kind.String())
 	}
 	return lines
@@ -575,7 +575,7 @@ func bindAnswers(table *reftable.ReferenceTargetTable) []string {
 // (docs/compilers/openapi.md#source-budgets). When hint is positive, it checks
 // hint and hint-1 first and falls back to the full search on any mismatch so a
 // difference still reports the exact charge.
-func charged(t *testing.T, memoryReader *reader.Memory, mainData []byte, hint int) int {
+func charged(t *testing.T, memoryReader *docloader.Memory, mainData []byte, hint int) int {
 	t.Helper()
 	within := func(limit int) bool {
 		_, diags := compileTwin(t, memoryReader, mainData, openapi.Options{Limits: openapi.Limits{MaxReferenceExpansion: limit}})
@@ -606,7 +606,7 @@ func TestCharged_HintMatchesExactSearch(t *testing.T) {
 	t.Parallel()
 	place := twinPlace{f: unheldFields[0], key: unheldFields[0].key}
 	multiHopSource := []byte(twinRows[0].doc(place).source(place))
-	multiHopReader, err := reader.NewMemory([]compilers.Source{{Path: "main.yaml", Data: multiHopSource}})
+	multiHopReader, err := docloader.NewMemory([]compilers.Source{{Path: "main.yaml", Data: multiHopSource}})
 	require.NoError(t, err)
 
 	exact := charged(t, multiHopReader, multiHopSource, 0)
@@ -615,7 +615,7 @@ func TestCharged_HintMatchesExactSearch(t *testing.T) {
 	assert.Equal(t, exact, charged(t, multiHopReader, multiHopSource, exact-1), "mismatched hint falls back")
 
 	minimalSource := []byte("openapi: 3.2.0\ninfo: {title: t, version: '1'}\npaths: {}\n")
-	minimalReader, err := reader.NewMemory([]compilers.Source{{Path: "main.yaml", Data: minimalSource}})
+	minimalReader, err := docloader.NewMemory([]compilers.Source{{Path: "main.yaml", Data: minimalSource}})
 	require.NoError(t, err)
 	assert.Equal(t, 1, charged(t, minimalReader, minimalSource, 1), "charge-1 exact hint")
 }

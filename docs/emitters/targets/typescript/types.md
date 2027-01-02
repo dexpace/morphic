@@ -108,7 +108,7 @@ export type AccountType = "enterprise" | "standard" | runtime.Unlisted<string>;
   back.
 - **An enum the document itself declares open**, `Enum.Closed` false, ends in `(string & {})`
   instead, since there a caller may send any value.
-- **One member**, over any kind but `bool`, is its literal alone, whatever `TypePlan.Open` says. It
+- **One member**, over any kind but `bool`, is its literal alone, whatever `plan.Type.AllowsUnknown` says. It
   is a constant, as 1,948 of the 8,911 are. An anonymous one is written in place. A second member
   added later brings `Unlisted` with it.
 - **Over `bool`**, an open enum takes [the shared rule](../../refine/enums.md), and one a

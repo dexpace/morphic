@@ -32,45 +32,52 @@ gives the reason a code has no rule. [`CONTRIBUTING.md`](../../CONTRIBUTING.md) 
 
 ## Words the rules use
 
-The rules use each word below in this one sense. The IR's own words, node, admits, answer, alias
-chain, chain end, Unmodeled entry, holds and home, chosen and decided, and intersection, mean what
-[the IR design's words](../ir/README.md#words) say. A rule that needs a new term adds it here in the
-same change.
+Each row gives a term one fixed sense, and the last column names the word the rules below still
+write for it. Where a sentence uses that word in the term's sense, a change that edits the sentence
+writes the term; the word's other uses are plain English and stay. The IR's own terms (*type node*,
+*matches*, *match result*, *alias chain*, *chain target*, *Unmodeled entry*, *typed field*,
+*prevailing* and *affected node*, and *intersection*), with the words the rules still write for them,
+are in [the IR design's words](../ir/README.md#words). A rule that needs a new term adds it here in
+the same change, using standard OpenAPI, JSON Schema, or compiler terminology.
 
-| Word | Meaning |
-|---|---|
-| position | The place a schema is used: a component, a property, an array's items, a union branch, a parameter's or a body's schema. A `$ref`'s own place is its *reference site*. `ir.Position`, a line and column in a source, holds its own sense. |
-| allOf entry | One element of an `allOf`. An *entry* alone is always one; the other sense is always an *Unmodeled entry*. |
-| conjunct | One part of what a position says at once: its own keywords, an inline `allOf` entry, a `$ref`, or a union beside them. |
-| conjunction | The conjuncts of one position, together. |
-| principal | The conjunct that decides a refinement, the others read as said of it ([`allof-refinement`](#allof-refinement)). |
-| rest | The conjunction outside the union a position lowers. A *body* is only an HTTP body. |
-| flattened entry | An inline `allOf` entry merged into the node its position lowers to. [`allof-inline-residue`](#allof-inline-residue) is the rule for flattened entries and what they keep. |
-| keep, kept | Write verbatim into an Unmodeled entry, and nothing else. [`verbatim-preservation`](#verbatim-preservation) is the rule for what is kept. |
-| pending keep | One conjunct's keep of one keyword, resolved once its node's lowering finishes. `annotation.PendingKeeps` holds a node's pending keeps. |
-| chosen, passed over | What a rule takes over the others, and each it does not take. |
-| unread | Read by no lowering. |
-| unhomed | Without a field in the IR, and kept under `unimplemented`. |
-| says nothing | Narrows nothing beyond what the rest of the conjunction already says. |
-| settle | Decide in a step run once the type registry is whole. |
-| reading | How a version or a policy reads a keyword, as the nullable-inference policy reads `nullable: true`. |
-| fold | Take one member's declarations into one ([`allof-redeclared-property`](#allof-redeclared-property)). |
-| alike | Admitting exactly the same values. |
-| reference chain, hop, end, reference cycle | The `$ref`s followed from a position, one hop each, to the schema they lead to, the chain's end. A chain that comes back to where it started is a reference cycle ([`reference-cycles`](#reference-cycles)). |
-| link | A hyperlink, or an OpenAPI Link Object ([`links`](#links)), and nothing else. |
-| reaches | Graph reachability: one node reaches another along the references between them. |
-| keyword scope | The conjuncts a keyword's meaning depends on, as `additionalProperties` depends on the `properties` beside it. |
-| branch, variant | A `oneOf` or `anyOf` element in the source, and the element of the `Union` it lowers to. |
-| carrier | A property, a parameter or a header: a place that holds a reference to a type and the facts of that use. |
-| declaration | One place a schema or a member is written. A member several `allOf` entries write has several declarations, which a fold takes into one. |
-| restates | Writes what another conjunct already says, as a `type` naming the kind its `$ref`'s target declares. |
-| writer | An overlay action that writes into the document ([`overlays`](#overlays)), and nothing else. |
+| Term | Meaning | Still written |
+|---|---|---|
+| position | The place a schema is used: a component, a property, an array's items, a union branch, a parameter's or a body's schema. A `$ref`'s own location is its *reference site*. `ir.Position` (source line and column) keeps its own sense. | |
+| allOf entry | One element of an `allOf`. An *entry* alone is this one. A change writes the other sense in full, as an *Unmodeled entry*; an entry of a map, such as a component's, is plain English. | |
+| adjacent | Of a keyword, written in the same Schema Object as another. | beside |
+| conjunct | One constituent of a schema position's conjunction: its adjacent keywords, an inline `allOf` entry, a `$ref`, or a union alongside them. | |
+| conjunction | The conjuncts of one schema position together. | |
+| primary conjunct | The conjunct that decides a refinement, with the other conjuncts applied to it ([`allof-refinement`](#allof-refinement)). | principal |
+| outer conjunction | The conjunction outside the union a schema position lowers. A *body* is always an HTTP body. | rest |
+| flattened entry | An inline `allOf` entry merged into the node its position lowers to ([`allof-inline-residue`](#allof-inline-residue)). | |
+| preserve, preserved | Record verbatim into an `Unmodeled` entry, and nothing else ([`verbatim-preservation`](#verbatim-preservation)). | keep, kept |
+| pending unmodeled entry | One conjunct's deferred preservation of a keyword (`unmodeled.PendingUnmodeled`), resolved once its node's lowering finishes. `unmodeled.Collector` holds a node's, and its `Resolve` resolves them. | pending keep |
+| prevailing, superseded | What a rule takes over the others, such as a declaration, a union or a value set, and each it does not take. A fold's report of two declarations names the one taken under `ir.RelatedPrevailing`. | chosen, passed over; wins, loses |
+| unconsumed | Read by no lowering. | unread |
+| unimplemented | Without a typed field in the IR yet, preserved verbatim in `Unmodeled` under `ir.ReasonUnimplemented`. | |
+| unsupported keyword | A keyword without a typed field on the node its position lowers to, though another kind of node may have one. It is preserved verbatim in `Unmodeled`, under the reason its rule states ([`shape-applicator`](#shape-applicator), [`content-vocabulary`](#content-vocabulary)). | unhomed, no home |
+| no-op | Adds no constraint beyond what the rest of the conjunction already expresses. | says nothing |
+| fixup | A decision taken in a step run once the type registry is whole, most often a `compilerkit.Fixup`, as the fold of a model's members is. | settle, settlement |
+| interpretation | How a spec minor version or compiler policy interprets a keyword (for example, `nullable-inference` interpreting `nullable: true`). | reading |
+| fold | Reconcile multiple declarations of one property into a single property definition ([`allof-redeclared-property`](#allof-redeclared-property)), or several conjuncts' values of one keyword into one. | merge |
+| equivalent | Matching the exact same set of JSON values. | alike |
+| reference chain, hop, end, reference cycle | The `$ref` edges followed from a position, one hop each, to the resolved target schema at the chain's end. A chain returning to an earlier node is a reference cycle ([`reference-cycles`](#reference-cycles)). | loop |
+| link | A hyperlink or an OpenAPI Link Object ([`links`](#links)), and nothing else. | |
+| reachable | Graph reachability: one node reaches another along references between them. | reaches |
+| keyword scope | The conjuncts a keyword's meaning depends on (for example, `additionalProperties` depends on adjacent `properties`). | |
+| branch, variant | A `oneOf` or `anyOf` element in the source schema, and the corresponding `Union` variant in the IR. | |
+| usage site | A property, parameter, or header that holds a `TypeRef` and per-use metadata; of a vendor extension, any node that keeps its key, an operation among them. | carrier, use site |
+| declaration | One place a schema or property is written. A property declared in several `allOf` entries has multiple declarations reconciled by a fold. | |
+| redundant | Repeats a constraint another conjunct already declares (such as a `type` repeating its `$ref` target's kind). | restates |
+| overlay action | An OpenAPI Overlay action, which updates, copies or removes nodes in the document ([`overlays`](#overlays)). | |
 
-Retired from the rules, and renamed where met: *stand*, in every sense, for a literal word;
-*voice*; *claim* and *ledger*, for pending keep; *elect*, *beat*, *winner*, *loser* and *keeper*, for
-chosen and passed over; *meet* and *join*, for intersection; *silent* and *inert*, for says
-nothing; *verdict* outside the harness, for answer; and *reach* in the sense of scope, for keyword
-scope. Diagnostic codes, rule keys and code names retain the words they have.
+Retired in the senses given, so written in no rule: *stand*, in every sense (use a literal verb),
+*voice*, *claim* and *ledger* (for pending unmodeled entries), *elect* / *beat* / *winner* / *loser*
+/ *keeper* (use *prevailing* / *superseded*), *meet* and *join* (for an *intersection*), *silent* and
+*inert* (use *no-op*), *verdict* outside harness results (use *match result*), *reach* for scope
+(use *keyword scope*), *planted* (use *mutant* / *synthetic* / *fixture*), *witness* (use *coverage
+manifest* / *fixture*), and *redden* / *bite* (use *failing*). Existing diagnostic codes, stable
+rule keys and code names retain their identifiers.
 
 ## 1. Reading a document
 
@@ -85,7 +92,7 @@ its Encoding Objects take that minor's defaults, its objects are held to that mi
 a version the compiler does not read, such as `3.3.0` or a Swagger 2.0 file, is read at the source's
 minor, and the compile proceeds. A source declaring a version that is not three runs of digits,
 major, minor and patch, such as `3.0` or `3.1.0-rc1`, is reported as an `openapi/validation` error,
-of the class `validation-invalid-format` ([`validation`](#validation)), and still lowers under the
+of the class `invalid-format` ([`validation`](#validation)), and still lowers under the
 minor it names; a document a reference reaches is read at the minor such a version names too, with
 no finding, since only what a reference reaches is judged. Any other version is not this compiler's.
 The engine refuses a document declaring one before any compiler runs, as it refuses a Swagger 2.0
@@ -108,7 +115,7 @@ an `openapi/unsupported-version` error and compiles to no Document.
 
 A source is one YAML document, a JSON one included. A source that declares an `openapi` or `swagger`
 version and does not parse is reported, when the engine asks the compiler whether the source is its,
-as an `openapi/undecodable-source` error, and nothing compiles. Every input is read as a stream: the
+as an `openapi/parse-error` error, and nothing compiles. Every input is read as a stream: the
 source, an [overlay](#overlays) and a document a reference reads. Each takes the first of its
 documents that holds content; the documents after it that hold content reach the IR in no form,
 reported once as an `openapi/stream-documents-dropped` error in that input's own
@@ -141,7 +148,7 @@ written with the characters themselves, at the positions the text writes: a line
 CR LF alone, as JSON tools and editors end one, so a raw U+0085, U+2028 or U+2029 in a string ends
 none, where the parser ends a line at each, and a column counts characters. An escape that names
 half of a surrogate pair, one not paired with the other half it needs, names no character: it
-refuses the source as an `openapi/undecodable-source` error, the document a reference names as an
+refuses the source as an `openapi/parse-error` error, the document a reference names as an
 `openapi/unresolved-ref` error, and an overlay as an `openapi/invalid-overlay` error, each with a
 message that names the escape as written and the line and column it begins at. Text that is not one
 JSON text, YAML or JSON followed by anything else, is read as YAML, as before, its errors included.
@@ -153,7 +160,7 @@ naming the two halves of a surrogate pair is the one character it names there, a
 and the twelve characters as written anywhere else, while a half alone is refused as in JSON text
 above; a raw U+0085, U+2028 or U+2029 is a character and ends no line, and a `%YAML 1.2`
 directive is read. A document declaring a later
-minor is read as 1.2 with an `openapi/yaml-version-reading` warning at the directive, by position
+minor is read as 1.2 with an `openapi/yaml-version-mismatch` warning at the directive, by position
 alone, and one declaring another major is refused as the parser refuses it. A document declaring
 1.1 draws the same warning at each plain scalar YAML 1.1's types read as another JSON value than
 1.2's core schema, `0644`, `yes` or `1:30`, and at each scalar tagged `!!int` the two read as two
@@ -184,9 +191,9 @@ like any other. A `<<` key still merges ([`merge-keys`](../parser-library.md#mer
 scalar under any other tag keeps it.
 
 - Cases: `yaml-timestamp-scalars`, `numeric-precision`
-- Codes: `openapi/undecodable-source`, `openapi/stream-documents-dropped`, `openapi/tagged-mapping`,
+- Codes: `openapi/parse-error`, `openapi/stream-documents-dropped`, `openapi/tagged-mapping`,
   `openapi/budget-exceeded`, `openapi/unresolved-ref`, `openapi/invalid-overlay`,
-  `openapi/yaml-version-reading`
+  `openapi/yaml-version-mismatch`
 - Tests: `detect.TestRecognize_ABrokenDocumentIsReportedAtAnySize`,
   `openapi.TestDetect_ReadsTheVersionTheCompileReads`,
   `detect.TestRecognize_AReadCutShortIsReported`,
@@ -200,21 +207,21 @@ scalar under any other tag keeps it.
   `e2e.TestCompile_APlainDateAnOverlayWritesCompilesAsItsTwin`,
   `e2e.TestCompile_ADateTaggedOutrightKeepsItsTag`,
   `load.TestExternal_DocumentPreparesTheFile`,
-  `doctree.TestReadJSON_BuildsTheTreeYAMLBuilds`, `doctree.TestReadJSON_ReadsWhatYAMLRefusesOrMisreads`,
-  `doctree.TestReadJSON_ReportsALoneSurrogateWhereItIsWritten`,
-  `doctree.TestReadJSON_DeclinesWhatIsNotOneJSONText`,
-  `doctree.TestReadJSON_ReadsNestingAtTheDecoderBound`, `doctree.TestReadJSON_StopsOnceTheContextIsDone`,
-  `doctree.TestReadJSON_ReportsExactlyTheSurrogateEscapesAsHalves`,
-  `doctree.TestReadJSON_ReadsAFaultAfterAnEscapeAsTheFaultAlone`,
-  `doctree.TestReadJSON_KeepsTheDecodersReasonWhenItDeclines`,
-  `doctree.TestRead_AJSONTextReadsAlikeInEveryEncoding`,
-  `doctree.TestRead_ATailIsWhatTheStreamHoldsPastItsFirstDocument`,
-  `doctree.TestRead_AnEscapedSlashReadsAsASlashOnlyWhereTheStyleSaysSo`,
-  `doctree.TestRead_ALineBreakYAML11EndsALineAtIsACharacter`,
-  `doctree.TestRead_ADirectiveIsTheOneGoverningTheDocumentTaken`,
-  `doctree.TestRead_AYAML11DocumentRecordsWhatItReadsOtherwise`,
-  `doctree.TestRead_AYAML11DocumentRecordsAnIntegerTaggedOutrightThatReadsApart`,
-  `doctree.TestRead_ACoreScalarIsRetaggedAndNeverRewritten`,
+  `sourceparse.TestReadJSON_BuildsTheTreeYAMLBuilds`, `sourceparse.TestReadJSON_ReadsWhatYAMLRefusesOrMisreads`,
+  `sourceparse.TestReadJSON_ReportsALoneSurrogateWhereItIsWritten`,
+  `sourceparse.TestReadJSON_DeclinesWhatIsNotOneJSONText`,
+  `sourceparse.TestReadJSON_ReadsNestingAtTheDecoderBound`, `sourceparse.TestReadJSON_StopsOnceTheContextIsDone`,
+  `sourceparse.TestReadJSON_ReportsExactlyTheSurrogateEscapesAsHalves`,
+  `sourceparse.TestReadJSON_ReadsAFaultAfterAnEscapeAsTheFaultAlone`,
+  `sourceparse.TestReadJSON_KeepsTheDecodersReasonWhenItDeclines`,
+  `sourceparse.TestRead_AJSONTextReadsAlikeInEveryEncoding`,
+  `sourceparse.TestRead_ATailIsWhatTheStreamHoldsPastItsFirstDocument`,
+  `sourceparse.TestRead_AnEscapedSlashReadsAsASlashOnlyWhereTheStyleSaysSo`,
+  `sourceparse.TestRead_ALineBreakYAML11EndsALineAtIsACharacter`,
+  `sourceparse.TestRead_ADirectiveIsTheOneGoverningTheDocumentTaken`,
+  `sourceparse.TestRead_AYAML11DocumentRecordsWhatItReadsOtherwise`,
+  `sourceparse.TestRead_AYAML11DocumentRecordsAnIntegerTaggedOutrightThatReadsApart`,
+  `sourceparse.TestRead_ACoreScalarIsRetaggedAndNeverRewritten`,
   `e2e.TestCompile_AnOverlayStreamWithASecondDocumentIsRefused`,
   `e2e.TestCompile_AnExternalDocumentStreamIsReportedInItsOwnEntry`,
   `e2e.TestCompile_AStreamPastTheBoundIsAlwaysReported`,
@@ -239,9 +246,9 @@ scalar under any other tag keeps it.
   `e2e.TestCompile_ASurrogatePairOfEscapesInYAMLIsTheCharacterItNames`,
   `e2e.TestCompile_ALoneHalfOfASurrogatePairIsStillRefused`,
   `e2e.TestCompile_ASurrogatePairInAKeyAndBesideOtherRespellingsReadsEachAsItsOwn`,
-  `doctree.TestRead_ASurrogatePairIsTheCharacterOnlyInADoubleQuotedScalar`,
-  `doctree.TestRead_ASurrogatePairAfterAnEvenRunOfBackslashesIsNotOne`,
-  `doctree.TestRead_AnUnpairedHalfIsRefusedAsItIsToday`, `doctree.TestRead_ASurrogatePairInAKeyIsTheCharacter`
+  `sourceparse.TestRead_ASurrogatePairIsTheCharacterOnlyInADoubleQuotedScalar`,
+  `sourceparse.TestRead_ASurrogatePairAfterAnEvenRunOfBackslashesIsNotOne`,
+  `sourceparse.TestRead_AnUnpairedHalfIsRefusedAsItIsToday`, `sourceparse.TestRead_ASurrogatePairInAKeyIsTheCharacter`
 - Status: partly built: both order oracles in `internal/harness` parse a source as YAML to permute
   it as YAML 1.1 lexes it, and decline one only the compiler's reader reads as not YAML: a JSON
   text writing a surrogate pair, and a YAML text writing an escaped slash, a pair of surrogate
@@ -394,8 +401,8 @@ second holds each minor and counts what is allocated, not what is held at once.
   `e2e.TestCompile_AnOverlayDoesNotLiftTheNodeBudgetOfTheSource`,
   `e2e.TestCompile_AnOverlayIsHeldToTheNodeBudgetAsItIsRead`,
   `e2e.TestCompile_AnExternalDocumentIsHeldToTheNodeBudgetAsItIsRead`,
-  `doctree.TestRead_AJSONTextPastTheNodeBudgetStopsWhereItCrosses`,
-  `doctree.TestRead_AYAMLTextPastTheNodeBudgetIsCountedWhole`,
+  `sourceparse.TestRead_AJSONTextPastTheNodeBudgetStopsWhereItCrosses`,
+  `sourceparse.TestRead_AYAMLTextPastTheNodeBudgetIsCountedWhole`,
   `load.TestLoad_ANamedOverlayPastTheBudgetIsRefused`,
   `openapi.TestCompile_AnUnboundedAliasBudgetStillRefusesABomb`,
   `load.TestLoad_RefusesANestingPastTheBoundBeforeBuildingTheModel`,
@@ -410,15 +417,15 @@ second holds each minor and counts what is allocated, not what is held at once.
   `openapi.TestCompile_AReferenceExpansionRefusalIsTheSameInEitherOrder`,
   `openapi.TestCompile_AReferenceExpansionRefusalKeepsWhatItsTableCanPlace`,
   `openapi.TestCompile_ASchemaIsChargedAsOneNode`,
-  `openapi.TestCompile_AnAliasIsChargedBesideItsEnd`, `service.TestExpansion_ChargesEveryCopy`,
-  `service.TestExpansion_AHopWeighsWhatItWritesBesideItsRef`,
-  `service.TestDeclared_ChargesEachAliasWhatItWritesBesideItsRef`,
+  `openapi.TestCompile_AnAliasIsChargedBesideItsEnd`, `servicectx.TestExpansion_ChargesEveryCopy`,
+  `servicectx.TestExpansion_AHopWeighsWhatItWritesBesideItsRef`,
+  `servicectx.TestDeclared_ChargesEachAliasWhatItWritesBesideItsRef`,
   `e2e.TestCompile_ALongRefChainCompiles`,
   `e2e.TestCompile_AChainFarPastTheExpansionBudgetIsRefused`,
-  `service.TestReferenceExpansionSize_CostsTheBudgetNotTheDeclaration`,
-  `service.TestReferenceExpansionSize_CountsASchemaAsOneNode`,
-  `service.TestDeclared_ChargesEachDeclarationOfAChain`,
-  `service.TestDeclared_ResolvesNoReferencePastTheExpansionBudget`,
+  `servicectx.TestReferenceExpansionSize_CostsTheBudgetNotTheDeclaration`,
+  `servicectx.TestReferenceExpansionSize_CountsASchemaAsOneNode`,
+  `servicectx.TestDeclared_ChargesEachDeclarationOfAChain`,
+  `servicectx.TestDeclared_ResolvesNoReferencePastTheExpansionBudget`,
   `openapi.TestCompile_APathItemsAdditionalOperationsAreChargedWhatTheyCopy`,
   `openapi.TestCompile_APathItemsFixedMethodsAreNotCharged`,
   `openapi.TestCompile_AnItemsAdditionalOperationsAreChargedInAnyOrder`,
@@ -562,14 +569,14 @@ being taken of what each alias names. A primitive an action writes over one the 
 the same place, rather than adding a value the source lacks, is an `openapi/overlay-replaced-value`
 info naming both values, at the replacing value in the overlay; info, since overriding is a
 legitimate use, and `--fail-on` is a threshold over every code, so a run failing on this one alone
-needs a rating by code. A write over what an earlier action wrote is not reported, nor is one into a
-copy of a shared value lying at an alias's or a merge's position, nor an array an action appends to,
-which keeps what the source declares in it. An action that changes nothing is an
-`openapi/overlay-action` warning. An action whose target, or whose `copy`, selects nothing changes
-nothing, as the specification has it. Application is strict unless `Overlay.Lax` is set, and under
-strict such an action refuses the overlay as a likely typo, an `openapi/overlay-failed` error at
-each, once every action has applied; under lax it is an `openapi/overlay-action` warning, and the
-rest of the overlay applies.
+takes a triage rule overriding the code's severity. A write over what an earlier action wrote is not
+reported, nor is one into a copy of a shared value lying at an alias's or a merge's position, nor an
+array an action appends to, which keeps what the source declares in it. An action that changes
+nothing is an `openapi/overlay-action` warning. An action whose target, or whose `copy`, selects
+nothing changes nothing, as the specification has it. Application is strict unless `Overlay.Lax` is
+set, and under strict such an action refuses the overlay as a likely typo, an
+`openapi/overlay-failed` error at each, once every action has applied; under lax it is an
+`openapi/overlay-action` warning, and the rest of the overlay applies.
 
 An action writes the positions it selects and no other. Every target is selected before anything
 is written, and each is then made the action's own along its path from the root: a slot holding a
@@ -693,8 +700,6 @@ no overlay, reported as an `openapi/overlay-origin-incomplete` warning.
   does not count, so an overlay that deepens a chain by copies and selects down it can hold
   gigabytes (#1960); an overlay over a tree at the node budget's edge counts the tree at each action
   (#1959); a finding inside a shared node an action copies is repeated at each copy (#1970).
-  Rating
-  `openapi/overlay-replaced-value` apart from other codes, to fail a run on it alone, is #1812.
 
 ### `validation`
 
@@ -707,10 +712,13 @@ fields left unwritten that a lowering reads ([`multipart-encoding`](#multipart-e
 cannot state is written as code beside it, such as a path template against its path parameters, a
 server URL against its variables, a tag's parent, where an encoding applies, and whether a 3.0
 `nullable` has a `type` beside it to apply to ([`nullable`](#nullable)). Each finding is reported
-as `openapi/validation` suffixed with its class (`openapi/validation/validation-required-field`), at
+as `openapi/validation` suffixed with its class (`openapi/validation/required-field`), at
 the node it is about, its message naming the object, the field, the minor and the section of the
 specification it cites. A finding never refuses the document,
-which lowers as written.
+which lowers as written. Two classes report no rule of the table: `unreadable-object`, what the
+parser cannot build where a `$ref` lands, in a media type or from the fields beside a path item's
+`$ref`, and `walk-failed`, an error the parser's walk returns to the check of repeated parameters and
+servers.
 
 A finding is an error where the document's meaning is missing or contradicted: a REQUIRED field
 absent, a value of the wrong type, a value outside the set the specification allows, fields that
@@ -727,7 +735,7 @@ and so is a `<<` merge key naming neither a mapping nor a list of mappings, from
 merges nothing ([`merge-keys`](../parser-library.md#merge-keys)). It is a warning where the document
 breaks a rule of its version and still says what it means: a key outside the pattern the
 specification gives, a key a mapping writes twice, a number or a boolean where a string belongs, a
-field written where the specification gives it no effect (`validation-no-effect`), or a `null`
+field written where the specification gives it no effect (`no-effect`), or a `null`
 written for an optional field, which is read as the field left out, by the rules that bind it to
 other fields as well. Every keyword of a Schema Object is such a field, since the schema lowering
 reads its `null` as left out too ([`null-keywords`](#null-keywords)), a numeric bound included. A
@@ -834,7 +842,7 @@ gives it no effect is [`allow-reserved-locations`](#allow-reserved-locations)' a
   `specrules.TestCheck_JudgedTellsEachValueTheCheckRefusedWhereItIsWritten`,
   `specrules.TestCheck_ATagOutsideTheRulesetIsRefusedWithTheTagSaid`,
   `specrules.TestCheck_JudgedTellsEachValueAFrameSharesAcceptedOrRefused`,
-  `nodeview.TestUnread_ReadsAsNullAndWrittenReturnsWhatTheSourceWrote`,
+  `yamltree.TestUnread_ReadsAsNullAndWrittenReturnsWhatTheSourceWrote`,
   `e2e.TestCompile_ABooleanWrittenAsAStringIsReadAsTheFieldLeftOut`,
   `e2e.TestCompile_AScalarOrSequenceTaggedOutsideTheRulesetIsReadAsLeftOut`,
   `e2e.TestCompile_ANodeASchemaAndAPropertiesMapReadStaysAsWritten`,
@@ -844,7 +852,7 @@ gives it no effect is [`allow-reserved-locations`](#allow-reserved-locations)' a
   `e2e.TestCompile_ARefusedValueIsReadAlikeWhetherADocumentMayNameADialect`,
   `e2e.TestCompile_ANodeASchemaAcceptsIsKeptInADocumentThatMayNameADialect`,
   `specrules.TestCheckFormat_PlacesEachKeyAtItsOwnLine`,
-  `nodeview.TestKeyOf_AKeyThatIsNoScalarNamesNoKey`,
+  `yamltree.TestKeyOf_AKeyThatIsNoScalarNamesNoKey`,
   `e2e.TestCompile_AKeyThatIsNoScalarIsReportedOnceAndLeftOut`,
   `e2e.TestCompile_TwoKeysThatAreNoScalarAreEachReportedInEitherOrder`,
   `e2e.TestCompile_AKeyWrittenTwiceInAnotherDocumentIsReported`,
@@ -858,7 +866,7 @@ gives it no effect is [`allow-reserved-locations`](#allow-reserved-locations)' a
   `specrules.TestCheck_AFindingNamesTheLeastIndexThatReadItByItsNumber`,
   `specrules.TestCheck_ARepeatedEntryNamesItsFirstCopyWhereItIsPlaced`,
   `e2e.TestCompile_ARepeatedEntryNamesItsFirstCopyWhereItsDocumentHoldsIt`,
-  `scan.TestLeast_OrdersByThePointersTokens`, `scan.TestLeast_AgreesWithSortingEveryPointer`,
+  `treescan.TestLeast_OrdersByThePointersTokens`, `treescan.TestLeast_AgreesWithSortingEveryPointer`,
   `e2e.TestCompile_AValueARefLandsOnIsJudgedBeforeItIsBuilt`,
   `e2e.TestCompile_AValueAnotherDocumentsRefLandsOnIsJudgedBeforeItIsBuilt`,
   `e2e.TestCompile_ANullableARefLandsOnWritesWrongIsNotAdmitted`,
@@ -873,7 +881,7 @@ A document is held to the fields its declared minor requires, which its own Fixe
 Operation's `responses` is required in 3.0 and not from 3.1, and a Response's `description` up to
 3.1 and not in 3.2; 3.0 requires `paths`, while 3.1 and 3.2 require at least one of `paths`,
 `components` and `webhooks`. A required field left out is reported as an `openapi/validation`
-error, of the class `validation-required-field`, at the object ([`validation`](#validation)),
+error, of the class `required-field`, at the object ([`validation`](#validation)),
 and one a rule requires only beside another field's value, such as an oauth2 scheme's `flows`, only
 where that value is written. A required field written as the empty string, or as an empty map, is
 written, since every minor types it as a bare string or map, and is accepted unless the
@@ -1012,9 +1020,9 @@ only from an http(s) URL: one naming another location, by a `file:` URI, a drive
 `$id`, a draft 4 `id` or the source's `$self` moves onto one, fails unread where it is written, and
 the rest of the document is read. Nor does such a reference reach an address more private than the
 one its document was read from, a public address ranking below a private one and a private one below
-loopback: the reader bounds the read to that space (`compilers.DocumentRequest.Reach`), judging each
+loopback: the reader bounds the read to that space (`compilers.DocumentRequest.MaxAddressSpace`), judging each
 address it dials, redirects included. Each read states two spaces: where the address that answered
-lies (`compilers.DocumentRead.Space`), which ranks the document as a referrer, and the most private
+lies (`compilers.DocumentRead.AddressSpace`), which ranks the document as a referrer, and the most private
 it can have dialled, every hop of a redirect included (`compilers.DocumentRead.MostPrivate`), which
 ranks it as a target. A document
 read before is judged by the second, and where that read stated none, by a read of the reference's
@@ -1040,7 +1048,7 @@ by its own spelling, so what the default reads depends on no order references ar
 mode a `$ref` naming a URL whose scheme is none of `http`, `https` and `file` fails unread, where a
 reader would take it for a path; a file whose name holds a colon is written `./a:b.yaml`, and is
 read as that file. The caller may map a URI prefix to a location, a directory or an http(s) URL
-(`Options.Locations`, `--compiler-option locate=<uri-prefix>=<location>`); nothing is mapped by
+(`Options.URIMappings`, `--compiler-option ref-map=<uri-prefix>=<location>`); nothing is mapped by
 inference. A prefix that is no absolute URI ending in `/`, or holds a query or a fragment, a prefix
 mapped twice, and a URL location ending in no `/` are refused as an option error. The
 mapping is applied where a document a URL names is opened, once the URL is spelled one way, before
@@ -1095,8 +1103,8 @@ document, is read as the kind it is reached as where it is a mapping. It is held
 before anything is built for it, by the one judgement whose findings are reported, so a value that
 judgement refuses reads as left out there too, and a shape the model faults on is set aside there
 as in the source. An object is built there, and the references inside it are bound where it lies,
-as the source's are; one no object can be built from is reported as an `openapi/validation` error
-at the reference, and lowers nothing.
+as the source's are; one no object can be built from is reported as an
+`openapi/validation` error of the class `unreadable-object` at the reference, and lowers nothing.
 
 A schema `$ref`, and a discriminator mapping value naming no schema component of the entry document
 ([`discriminator`](#discriminator)), is bound by the compiler itself, never by the parser's resolver
@@ -1227,7 +1235,7 @@ Binding is held to one work budget, which every pass spends, reported as an
 `openapi/budget-exceeded` error once it runs out. The pass it runs out in is the last: the `$ref`s
 past it are left unresolved, and one it answered keeps that answer, though a later pass might have
 changed it. A `<<` merge chain deeper than the levels a mapping's merges are expanded to
-(`nodeview.MergeDepthLimit`) is reported as an `openapi/degraded-construct` warning, and a `$ref`
+(`yamltree.MergeDepthLimit`) is reported as an `openapi/degraded-construct` warning, and a `$ref`
 past it is left unresolved, as is one that reads a key past it: a key its pointer names, an `$id`
 that may give the base it is read against, or, for a `#/$defs/...` pointer, a definition the rule
 reads before the one that would answer. So is a plain name no schema declares where a schema merging
@@ -1300,8 +1308,8 @@ the same way: one that names nothing is read as left out, and the item as what e
   `openapi.TestDecodeOptions_LocateRefusesAPrefixThatIsNoURIPrefix`,
   `e2e.TestCompile_AFileURIIsRefusedByItsSpellingWhereReadsAreConfined`,
   `e2e.TestCompile_AnIdentifierAndAReferenceMeetInOneSpelling`,
-  `componentlookup.TestLocate_AnAbsoluteURLIsSpelledByRFC3986Normalization`,
-  `componentlookup.TestLocate_NormalizingTwiceChangesNothing`,
+  `docpath.TestLocate_AnAbsoluteURLIsSpelledByRFC3986Normalization`,
+  `docpath.TestLocate_NormalizingTwiceChangesNothing`,
   `reftable.TestNormalURI_IsIdempotentOverGeneratedURLs`,
   `reftable.TestNormalURI_SpellsEachEqualURLOneWay`,
   `reftable.TestNormalURI_KeepsWhatEachSchemeWrites`, `e2e.TestOlderDrafts_AnIDNamesAResource`,
@@ -1318,9 +1326,9 @@ the same way: one that names nothing is read as left out, and the item as what e
   `e2e.TestExternalContent_ARefInItNamesItsOwnDocument`,
   `e2e.TestCompile_AResolutionFailureIsReportedOnceAtItsRef`,
   `schema.TestMapping_InAnotherDocumentIsReportedWhereItIsWritten`,
-  `lowering.TestInDocument_PlacesWhatAnotherDocumentDeclares`,
-  `service.TestDeclared_LowersAReferencedObjectWhereItIsDeclared`,
-  `service.TestDeclared_ReadsTheEndOfTheDocumentWritingTheReference`,
+  `schemactx.TestInDocument_PlacesWhatAnotherDocumentDeclares`,
+  `servicectx.TestDeclared_LowersAReferencedObjectWhereItIsDeclared`,
+  `servicectx.TestDeclared_ReadsTheEndOfTheDocumentWritingTheReference`,
   `e2e.TestCompile_ASiblingRefResolvesWithinTheSourcesDirectory`,
   `e2e.TestCompile_ARefOutsideTheSourcesDirectoryIsRefused`,
   `e2e.TestCompile_ASymlinkOutOfTheSourcesDirectoryIsRefused`,
@@ -1328,9 +1336,9 @@ the same way: one that names nothing is read as left out, and the item as what e
   `e2e.TestCompile_ByDefaultOnlyARelativeReferenceIsFollowed`,
   `e2e.TestCompile_ByDefaultEachReferenceIsJudgedByItsOwnSpelling`,
   `e2e.TestCompile_AnAbsolutePathInANetworkDocumentNamesItsHost`,
-  `e2e.TestCompile_ANetworkDocumentReadsNoLocalFile`, `componentlookup.TestLocate`,
-  `componentlookup.TestFilePart`, `componentlookup.TestFileOf`, `componentlookup.TestSameDocument`,
-  `componentlookup.TestPlaces_PlacesAFileWhereItsDirectoryLies`,
+  `e2e.TestCompile_ANetworkDocumentReadsNoLocalFile`, `docpath.TestLocate`,
+  `docpath.TestFilePart`, `docpath.TestFileOf`, `docpath.TestSameDocument`,
+  `docpath.TestFileResolver_PlacesAFileWhereItsDirectoryLies`,
   `load.TestLoad_RejectsARelativeLocation`,
   `load.TestLabelOf_IsTheLocationTheSourcesDirectoryReachesADocumentBy`,
   `load.TestShownPathOf_NamesADocumentAsTheHandedPathNamesTheSource`,
@@ -1419,16 +1427,16 @@ the same way: one that names nothing is read as left out, and the item as what e
   `e2e.TestCompile_AFieldNoModelHoldsReadsAsAnExtension`,
   `e2e.TestCompile_ReadsThroughAReferenceIntoANestedEncodingKeptAsRawYAML`,
   `e2e.TestCompile_RefusesAReferenceToNoSchemaBeneathANestedEncoding`,
-  `statement.TestRead_PastTheMergeBoundNoKeywordIsHalfRead`,
-  `statement.TestRead_PastTheMergeBoundTheSchemasOwnKeysStay`,
-  `statement.TestRead_PastTheMergeBoundEachReaderReadsNeither`,
-  `statement.TestRead_PastTheMergeBoundEachSchemaIsReportedOnce`,
-  `statement.TestRead_AKeywordMergedPastTheBoundHasNoKeyAndNoValue`,
-  `statement.TestFill_ATruncatedSchemaHoldsNoKeywordItsKeysDoNotList`,
-  `statement.TestRead_PastTheMergeBoundAnOutrankedKeyIsLeftOut`,
-  `statement.TestRead_PastTheMergeBoundAKeyNoParserNodeTellsStaysOnlyWhereWritten`,
-  `statement.TestFillKeywords_EachComparesTheNodeTheParserReadItFrom`,
-  `statement.TestRead_PastTheMergeBoundABodyIsReadAsItsTypeIs`,
+  `schemaast.TestRead_PastTheMergeBoundNoKeywordIsHalfRead`,
+  `schemaast.TestRead_PastTheMergeBoundTheSchemasOwnKeysStay`,
+  `schemaast.TestRead_PastTheMergeBoundEachReaderReadsNeither`,
+  `schemaast.TestRead_PastTheMergeBoundEachSchemaIsReportedOnce`,
+  `schemaast.TestRead_AKeywordMergedPastTheBoundHasNoKeyAndNoValue`,
+  `schemaast.TestFill_ATruncatedSchemaHoldsNoKeywordItsKeysDoNotList`,
+  `schemaast.TestRead_PastTheMergeBoundAnOutrankedKeyIsLeftOut`,
+  `schemaast.TestRead_PastTheMergeBoundAKeyNoParserNodeTellsStaysOnlyWhereWritten`,
+  `schemaast.TestFillKeywords_EachComparesTheNodeTheParserReadItFrom`,
+  `schemaast.TestRead_PastTheMergeBoundABodyIsReadAsItsTypeIs`,
   `schema.TestRef_ASchemaMergingPastTheBoundIsReportedOnce`
 - Status: partly built: a redirected document is based at the URL requested (#1943). Through a proxy, the address the proxy gives a name is judged by nobody (#1947). No deadline bounds a compile's reads together (#1036). A name resolving to several address spaces is answered by the order of asking (#1969). The walk of a form body's parts reads what the parser expands past the merge bound, where every other reader reads the keys (#2038).
 
@@ -1514,7 +1522,7 @@ compile proceeds.
 `info.title` ([`naming`](#naming)).
 
 - Cases: `docs-summary-desc`
-- Tests: `document.TestMeta_FullDocumentMetadata`, `openapi.TestCompile_EndToEnd`
+- Tests: `docmeta.TestMeta_FullDocumentMetadata`, `openapi.TestCompile_EndToEnd`
 
 ### `self-uri`
 
@@ -1537,7 +1545,7 @@ never moves a fetched document's reference onto a file, which is an `openapi/unr
 error where the reference is written. A `$self` holding a `#` is the rule table's format error at
 `#/$self`, and names nothing. So a 3.2 document whose `$self` is an http(s) URL
 reads the documents its relative references name from that URL, not from the files beside it; a
-`locate` option ([`references`](#references)) maps the URL to them.
+`ref-map` option ([`references`](#references)) maps the URL to them.
 
 - Cases: `self-uri`
 - Codes: `openapi/later-version-construct`, `openapi/unresolved-ref`
@@ -1573,7 +1581,7 @@ or an alias is kept as a written one is. A key a mapping writes twice is held at
 reads, the mapping's own last and a merge source's first
 ([`duplicate-key`](../parser-library.md#duplicate-key)), so a kept value agrees with the typed IR
 read beside it, and the rule table warns of the repeat once, at its later copy, as an
-`openapi/validation` warning of the class `validation-duplicate-key`: in a value it reads as no
+`openapi/validation` warning of the class `duplicate-key`: in a value it reads as no
 object, an extension's, an undefined key's or an `example`'s, as in an object
 ([`validation`](#validation)). A node no JSON can hold — `.nan` or `.inf`, a scalar whose text its
 tag does not admit, which
@@ -1590,13 +1598,13 @@ extension that converts to no JSON is [`vendor-extensions`](#vendor-extensions)'
 - Tests: `schema.TestCoDeclaredFamily_UnpreservableIsNotAnnounced`,
   `schema.TestConstraints_ACountPastTheDecimalRangeIsRefused`,
   `schema.TestAllOf_TheBindingCountPastTheDecimalRangeIsRefusedInEveryOrder`,
-  `annotation.TestValidationOnlyAt_AnUnconvertibleKeywordIsReportedNotKept`,
-  `annotation.TestRawFromNode_PreservesMergeAndOrderingSemantics`,
-  `annotation.TestRawFromNode_KeepsTheLastCopyOfARepeatedKey`,
+  `unmodeled.TestValidationOnlyAt_AnUnconvertibleKeywordIsReportedNotKept`,
+  `unmodeled.TestRawFromNode_PreservesMergeAndOrderingSemantics`,
+  `unmodeled.TestRawFromNode_KeepsTheLastCopyOfARepeatedKey`,
   `annotation.TestScalarRenderers_AgreeOnKind`, `e2e.TestCompile_ARepeatedKeyIsKeptAsItsLastCopy`,
   `e2e.TestCompile_ARepeatedDefaultIsKeptAsItsLastCopy`,
   `e2e.TestCompile_ARepeatedKeyIsReadAsItsLastCopyInEverySpelling`,
-  `statement.TestSchema_KeyReadsAKeywordAsTheParserDoes`
+  `schemaast.TestSchema_KeyReadsAKeywordAsTheParserDoes`
 
 ### `unmodeled-dialect-fields`
 
@@ -1638,7 +1646,7 @@ from the raw YAML, as one an extension holds is.
 - Tests: `operation.TestResponses_SummaryNoReaderTakesIsStillReported`,
   `annotation.TestRead_NodeTypeOnlyADefinedValueIsPlaced`,
   `operation.TestContent_MediaTypeDescriptionReachesItsDocs`,
-  `document.TestComponentMediaTypes_AnUnreferencedEntryIsKept`,
+  `docmeta.TestComponentMediaTypes_AnUnreferencedEntryIsKept`,
   `e2e.TestCompile_AComponentWhoseRefIsNoStringIsKeptAsWritten`
 
 ### `unreferenced-components`
@@ -1661,7 +1669,7 @@ list among them, which every reader takes for the entry left out ([`references`]
 kept as the source wrote it, beside the rule table's error at the `$ref`. A key an entry writes that
 its object does not define is reported all the same, by the rule table
 ([`unknown-keys`](#unknown-keys)), and rides inside the kept entry. Where the components merge
-through `<<` deeper than the levels a mapping's merges are expanded to (`nodeview.MergeDepthLimit`),
+through `<<` deeper than the levels a mapping's merges are expanded to (`yamltree.MergeDepthLimit`),
 an `openapi/degraded-construct` warning at `components` says so, and an entry past that depth is not
 kept.
 
@@ -1685,12 +1693,12 @@ for an oversight.
 
 - Cases: `unreferenced-components`, `component-media-types-32`
 - Codes: `openapi/degraded-construct`, `openapi/unresolved-ref`
-- Tests: `document.TestUnreferencedComponents_ReferenceNothingFollowsKeepsItsTarget`,
+- Tests: `docmeta.TestUnreferencedComponents_ReferenceNothingFollowsKeepsItsTarget`,
   `schema.TestKeptDiscriminator_ResolvesItsValuesWhereverItIsKept`,
-  `document.TestUnreferencedComponents_ReadAsTheParserReadsThem`,
-  `document.TestUnreferencedComponents_SelfReferenceByFileNameReaches`,
-  `document.TestUnreferencedComponents_MergeDepthBoundIsReported`,
-  `document.TestComponentMediaTypes_AnUnreferencedEntryIsKept`,
+  `docmeta.TestUnreferencedComponents_ReadAsTheParserReadsThem`,
+  `docmeta.TestUnreferencedComponents_SelfReferenceByFileNameReaches`,
+  `docmeta.TestUnreferencedComponents_MergeDepthBoundIsReported`,
+  `docmeta.TestComponentMediaTypes_AnUnreferencedEntryIsKept`,
   `e2e.TestCompile_AComponentWhoseRefIsNoStringIsKeptAsWritten`
 
 ## 3. Names and values
@@ -1755,18 +1763,19 @@ component, so a pair meeting elsewhere is the names pass's to report (`pass/name
 comparing would resolve every sibling's chain for each branch. A hint composed from a position is
 mechanical, while one read from an annotation is a reading, so policy (invariant 6): JSON Schema
 declares `title` a label for display, a request body titled with a sentence under
-`operationId: createThing` is named by its dozen words where its position gives
-`create_thing_request`, and editing a title renames the node. The title-names policy, on by default,
+`operationId: createThing` is hinted by its dozen words where its position gives
+`create_thing_request`, and editing a title moves the hint. The title-names policy, on by default,
 is the Go option `Options.TitleNames`, whose `Disabled` names every anonymous schema by its
 position, and the text option `title-names`, which `false` turns off; the title is the node's
 `Docs.Summary` either way. A hint read under it is marked no `Inferred`, since a `Hint` with no
 `Source` is a suggestion already. A hint changes no ID. A const branch's title is its member's
 summary alone ([`string-const-union`](#string-const-union)).
 
-These names are what an emitter renders, so a change to how one is derived moves `IRVersion`
-([ir-version](../ir/ir-version.md)), and `testdata/golden/openapi/hint_positions.yaml` writes the
-positions within one document that a hint is composed from, one for each way the naming composes
-one.
+An emitter renders identifiers from these names, an anonymous type's by its [owner
+path](../ir/derived-facts.md#owner-paths), so a change to how a name here is derived moves
+`IRVersion` ([ir-version](../ir/ir-version.md)), and `testdata/golden/openapi/hint_positions.yaml`
+writes the positions within one document that a hint is composed from, one for each way the naming
+composes one.
 
 - Cases: `neutral-naming`, `empty-names`, `title-hints`
 - Tests: `ids.TestComponentSchema_ClassifiesEveryPointer`,
@@ -1775,13 +1784,13 @@ one.
   `operation.TestContent_ASharedBodyOrHeaderIsNamedForItsDeclaration`,
   `schema.TestComponentBody_SubtreeIsNamedByItsDeclaration`,
   `schema.TestUnionVariant_UnderPathsIsNamedAsTheNodeItHolds`,
-  `schema.TestUnionVariant_AWholeDocumentIsNamedForIt`, `naming.TestAt_NamesASchemaAfterItsOwner`,
-  `naming.TestAt_NamesABranchAfterItsTarget`, `naming.TestAt_NamesAStructureAReferenceReadsInsideRawYAML`,
-  `naming.TestAt_NamesASchemaByItsTitle`, `naming.TestAt_NamesNoSchemaByItsTitleWhereTitlesNameNothing`,
-  `lowering.TestTitleNames_TheZeroValueNamesByTitle`, `e2e.TestTitleNames_DisabledNamesByPosition`,
-  `naming.TestAt_ATitleNamesAlikeInEitherOrder`,
-  `naming.TestAt_ATitleNamesAcrossDocuments`, `naming.TestTitle_IsTheNameATitleGives`,
-  `naming.TestAt_NamesAHeaderAnEncodingNests`,
+  `schema.TestUnionVariant_AWholeDocumentIsNamedForIt`, `schemaname.TestAt_NamesASchemaAfterItsOwner`,
+  `schemaname.TestAt_NamesABranchAfterItsTarget`, `schemaname.TestAt_NamesAStructureAReferenceReadsInsideRawYAML`,
+  `schemaname.TestAt_NamesASchemaByItsTitle`, `schemaname.TestAt_NamesNoSchemaByItsTitleWhereTitlesNameNothing`,
+  `schemactx.TestTitleNames_TheZeroValueNamesByTitle`, `e2e.TestTitleNames_DisabledNamesByPosition`,
+  `schemaname.TestAt_ATitleNamesAlikeInEitherOrder`,
+  `schemaname.TestAt_ATitleNamesAcrossDocuments`, `schemaname.TestTitle_IsTheNameATitleGives`,
+  `schemaname.TestAt_NamesAHeaderAnEncodingNests`,
   `e2e.TestGolden_HintPositions`, `e2e.TestCompile_NamesAHeaderSchemaBeneathEveryEncodingByTheHeader`,
   `e2e.TestCompile_EmptySchemaCollidesWithEmpty`
 
@@ -1913,7 +1922,7 @@ lowers first, with no diagnostic. A chain of `$ref`s that never reaches a node w
 [`reference-cycles`](#reference-cycles) reports.
 
 - Cases: `recursive`
-- Tests: `schema.TestLower_RecursiveSchemaTerminates`, `scan.TestAliases_LegalRecursionClean`,
+- Tests: `schema.TestLower_RecursiveSchemaTerminates`, `treescan.TestAliases_LegalRecursionClean`,
   `e2e.TestCompile_SchemaRefCycleIsReportedAndStillCompiles`
 - Status: partly built: an `allOf` that names its own schema, or two schemas that are each other's
   `Base`, lowers to a base chain that returns to where it started with no diagnostic, and a cycle of
@@ -1990,7 +1999,7 @@ the `$ref` would lend written alone, since the visibility and `default` of the u
   `operation.TestParams_RefSchemaUseSiteWinsOverItsReferent`, `schema.TestUseOf_FallsBackToEachHopOfTheChain`,
   `schema.TestUseOf_FallsBackToEachHopAcrossTwoDocuments`, `schema.TestUseOf_AnAliasHopIsNoReadThrough`,
   `schema.TestUseOf_ReadThroughsAreBoundedAndAliasesSpendNone`,
-  `statement.TestRead_ASplitEntrysRestListsNoReference`,
+  `schemaast.TestRead_ASplitEntrysRestListsNoReference`,
   `e2e.TestRefConjunction_AnEntrysRefAndKeywordsLowerAsTwoEntries`,
   `e2e.TestRefConjunction_AValueSetBesideAnEntrysRefIsReportedOnce`,
   `e2e.TestRefConjunction_AnEntrysRefIsKeptOnOneNode`, `e2e.TestRefConjunction_AnEntrysRestIsReadInItsDialect`,
@@ -2024,7 +2033,7 @@ nearest first, so a use and an alias writing one key are two Unmodeled entries. 
 it; the rule table reports it ([`unknown-keys`](#unknown-keys)), and keeping it reports nothing
 more. Where the position has no docs field, a callback's and a parameter's or header's content
 entry's, the use folds nothing, so the `summary` and `description` each Reference Object writes are
-kept the same way, `unimplemented`, each reported as an info `openapi/unhomed-construct` at its key,
+kept the same way, `unimplemented`, each reported as an info `openapi/unmodeled-construct` at its key,
 and the Unmodeled entry leaves when a docs field arrives. The Media Type Object's own keys keep
 `openapi:content/<mt>/<key>`, which a key of the chain's never shares: a key is read whole, never by
 its prefix.
@@ -2044,13 +2053,13 @@ Rejected: keeping the keys on the Document by the use's coordinate, which nothin
 to; and one flat `reference/` scope, which would make a use and an alias writing one key one entry.
 
 - Cases: `ref-site-docs`, `later-version-constructs`, `component-media-types-32`, `ref-beside-keys`
-- Codes: `openapi/later-version-construct`, `openapi/unhomed-construct`
+- Codes: `openapi/later-version-construct`, `openapi/unmodeled-construct`
 - Tests: `operation.TestMediaTypeRef_UseSiteDocsFoldAlongTheChain`,
   `operation.TestMediaTypeRef_DocsAnotherDocumentsAliasWritesArePlacedThere`,
   `operation.TestContent_MediaTypeRefIsFollowed`,
   `operation.TestMediaTypeRef_ABodyFoldsAndAParameterKeepsEachPosition`,
-  `operation.TestLinks_UseSiteDocsFoldOverTheDeclaration`, `service.TestBeside_KeysTheUseAndEachAlias`,
-  `service.TestBeside_ABareReferenceCostsNothing`, `operation.TestContentDocs_ChainAndDeclarationKeepApart`,
+  `operation.TestLinks_UseSiteDocsFoldOverTheDeclaration`, `servicectx.TestBeside_KeysTheUseAndEachAlias`,
+  `servicectx.TestBeside_ABareReferenceCostsNothing`, `operation.TestContentDocs_ChainAndDeclarationKeepApart`,
   `operation.TestContentDocs_AKeyIsReadWhole`, `operation.TestCallbacks_AUseKeepsItsDocs`,
   `e2e.TestBeside_AnAliasInAnotherDocumentKeepsItsKeyThere`,
   `e2e.TestBeside_ASecuritySchemeKeepsTheKeysBesideItsRef`,
@@ -2117,7 +2126,7 @@ The replacement policy, `Options.ReplacementInference` and the text option `repl
 `Deprecation.ReplacedBy` ([replacements](../ir/annotations.md#replacements)). It reads the message
 [`extension-promotion`](#extension-promotion) fills on three classes of deprecated node, each where
 no key the promotion maps to `deprecation.replacedBy` is written beside it, and reports a message
-naming a replacement it cannot decide as an info `openapi/undecided-replacement`:
+naming a replacement it cannot decide as an info `openapi/ambiguous-replacement`:
 
 1. An operation's message names an operation by its route: a word that is a method an operation of
    the document is bound with, a backtick or a parenthesis before it aside, then, after white
@@ -2165,15 +2174,15 @@ nothing; 2 parameters and 32 members take the sibling a code span names. Each of
 replacement its message tells a caller to use, and no message is reported.
 
 - Cases: `replacement-inference`
-- Codes: `openapi/undecided-replacement`
-- Tests: `replacement.TestMessage_AnOperationsNamesItsReplacementByRoute`,
-  `replacement.TestMessage_ARouteTwoOperationsShareNamesNone`,
-  `replacement.TestMessage_AMembersAndAParametersNameSiblingsInCode`,
-  `replacement.TestMessage_ANameTwoParametersCarryIsReported`,
-  `replacement.TestMessage_YieldsToWhatTheDocumentSays`,
-  `replacement.TestCodeSpans_ReadsCommonMarksSpans`,
-  `replacement.TestMessage_ReadsOnlyIntroducedNames`, `replacement.TestMessage_ReadsEachCueAndNoNearMiss`,
-  `replacement.TestMessage_CostsItsLength`, `replacement.TestMessage_UseOpensItsSentence`,
+- Codes: `openapi/ambiguous-replacement`
+- Tests: `deprecation.TestMessage_AnOperationsNamesItsReplacementByRoute`,
+  `deprecation.TestMessage_ARouteTwoOperationsShareNamesNone`,
+  `deprecation.TestMessage_AMembersAndAParametersNameSiblingsInCode`,
+  `deprecation.TestMessage_ANameTwoParametersCarryIsReported`,
+  `deprecation.TestMessage_YieldsToWhatTheDocumentSays`,
+  `deprecation.TestCodeSpans_ReadsCommonMarksSpans`,
+  `deprecation.TestMessage_ReadsOnlyIntroducedNames`, `deprecation.TestMessage_ReadsEachCueAndNoNearMiss`,
+  `deprecation.TestMessage_CostsItsLength`, `deprecation.TestMessage_UseOpensItsSentence`,
   `e2e.TestConventions_DeclarationOrderChangesNothing`, `e2e.TestConventions_DisabledFillsNothing`
 - Status: open: a `use` after a colon, a parenthesis or a dash is no cue, so
   ``Deprecated: use `b` instead.``, which `main` read, names nothing (#1956).
@@ -2259,11 +2268,11 @@ then that nullable reference, the keyword said by it and kept nowhere, where wha
 lands on admits no null; beside a target admitting null it narrows the target to null, as written,
 and the position is the null type keeping the reference. A `nullable: true` beside a
 reference the policy widens nothing by, which then admits no null, is reported as a warning
-`openapi/unwidened-nullable` at the keyword, since the null its author wrote reaches no reference,
+`openapi/nullable-not-applied` at the keyword, since the null its author wrote reaches no reference,
 naming by its path from the position each conjunct excluding null, a `$ref` with the target it
 names and any other by the keyword that excludes it, and the reference left without a null. In 3.1
 and 3.2 (where the dialect does not define `nullable`), an unwidened `nullable: true` is kept
-verbatim under `openapi:nullable` (`out_of_scope`), reported by `openapi/unwidened-nullable` (not
+verbatim under `openapi:nullable` (`out_of_scope`), reported by `openapi/nullable-not-applied` (not
 `openapi/unknown-schema-keyword`) with its fate and remedy (`type: [..., "null"]` or `anyOf` with
 `{type: "null"}`); in 3.0 nothing keeps it and the warning suggests making the referenced schema
 nullable. It says nothing of the instance, as `nullable: false` does
@@ -2293,7 +2302,7 @@ does not read is a keyword its dialect does not define, kept verbatim under `ope
 keeps a keyword the schema model does not name: every one with the policy off, and with it on every
 one that is not the boolean `true`, a `false` among them, wherever it is written, beside a `$ref`
 included (an unwidened `nullable: true` with the policy on is kept under the same key and reported
-by `openapi/unwidened-nullable` alone, as above). Written on an inline `allOf` entry it is kept under its own key as beside the `allOf`
+by `openapi/nullable-not-applied` alone, as above). Written on an inline `allOf` entry it is kept under its own key as beside the `allOf`
 ([`allof-inline-residue`](#allof-inline-residue)), and on a union's null branch it keeps the branch
 whole, as the policy off does, since no fold reads it. Under either policy only the boolean `true` states a
 null: a `nullable` holding a string states none at any version, a YAML 1.1 truth word the parser
@@ -2304,7 +2313,7 @@ is no boolean. A `null` written for `nullable` is the keyword left out
 Whether a 3.0 `nullable: true` has an effect is a fact of the specification, not of the policy: with
 no `type` written in the same Schema Object, a `type` written `null` being none, it has none, beside
 an `allOf`, `oneOf`, `anyOf` or `enum` too, and is reported as an `openapi/validation` warning of the
-class `validation-no-effect`, at the keyword ([`validation`](#validation)), under either policy.
+class `no-effect`, at the keyword ([`validation`](#validation)), under either policy.
 With the policy on, its info sits at the same pointer. With the policy off nothing keeps it:
 `TypeRef.Nullable` holds its declared reading, `false`, and the warning is its record. Beside a
 `$ref` the keyword is a later minor's construct, warned of as one
@@ -2312,7 +2321,7 @@ With the policy on, its info sits at the same pointer. With the policy off nothi
 
 - Cases: `nullable-30`, `nullable-31-ref`, `nullable-enum-31`, `nullability-four-states`,
   `nullability-conjunction`, `nullable-keyword-30`, `nullable-keyword-31`
-- Codes: `openapi/inferred-nullable`, `openapi/unwidened-nullable`, `openapi/unknown-schema-keyword`,
+- Codes: `openapi/inferred-nullable`, `openapi/nullable-not-applied`, `openapi/unknown-schema-keyword`,
   `openapi/validation`
 - Tests: `schema.TestSchemaRef_NullableNormalization`,
   `schema.TestNullableInference_EachShapeReadsByItsVersion`,
@@ -3947,7 +3956,7 @@ schema's null answers fold under ([`nullable`](#nullable)).
 The fold waits for every type to lower because the judgment reads the nodes the declarations name, a
 component declared after the schema composing it or a node a `$ref` into another document promises
 among them; it finishes the model before any other decision reads it
-(`compile.Types.QueueSettlementBeforeDeferredOnes`), so a form part's flags read the merged field. A
+(`compilerkit.TypeInterner.QueueFixupFirst`), so a form part's flags read the merged field. A
 fold judges every pair of declarations, so it judges 64 of a field's declarations at most, the first
 64 written, in the document listed first and then at the pointer written first, as above, whatever
 the order of the entries; each written after them is kept verbatim, unjudged, under an
@@ -4493,7 +4502,7 @@ beside others: an inline entry, which nothing lowers apart from the `allOf`, and
 a schema that admits none and says nothing of it, such as a `type` other than `object` beside a
 union none of whose branches it admits, or beside a `$ref` to another kind. A read cut short decides
 nothing: a cycle of `allOf` entries, a value no reading converts, or an entry nested past
-`statement.MaxFlattenDepth`. An entry whose `$ref` lands on no schema, or on `$ref`s leading round a
+`schemaast.MaxFlattenDepth`. An entry whose `$ref` lands on no schema, or on `$ref`s leading round a
 loop, is read as admitting every kind, so the conjuncts beside it are still reported where they
 share no value. A `$dynamicRef` the bindings read as
 no `$ref` masks nothing, and a `not`, an `if` or a `dependentSchemas` is followed no further than
@@ -5199,7 +5208,7 @@ A `discriminator` beside any of these shapes whose rest lowers to a `Model`, sha
 `oneOf`'s branches where `oneOf` and `anyOf` are both declared, since `oneOf` wins. An inline branch,
 or one naming no component, is no route unless the `mapping` names it. A route to a type that is
 neither the model nor a subtype of it is set aside, as on any model: an entry or the `defaultMapping`
-kept verbatim, and a branch's route by name left unwritten, with one info `openapi/unhomed-construct`
+kept verbatim, and a branch's route by name left unwritten, with one info `openapi/unmodeled-construct`
 at the branch, the union already holding the `$ref` verbatim. Where every route is set aside and none
 stays typed, as at a position with no name of its own, the whole object (`propertyName`, `mapping`,
 `defaultMapping`) is kept verbatim in `Unmodeled["openapi:discriminator"]` on the node keeping the
@@ -5209,7 +5218,7 @@ rest that leaves holding a map and nothing else lowers to that map's `Map`
 ([containers](../ir/containers.md)). A union whose branches declare no shape (`validation_only`) is
 held to the same rule. A multi-typed rest leaves no discriminator to settle:
 [`type-arrays`](#type-arrays) keeps it on the `Union` the rest lowers to, beside the kept union. The
-compiler decides once every node is interned (`compile.Settlement`), because neither the walk nor the
+compiler decides once every node is interned (`compilerkit.Fixup`), because neither the walk nor the
 source schemas can answer it: a subtype declared after the `Model` has no `Base` while the `Model`
 lowers, and a schema whose `allOf` names the `Model` may still lower to no subtype — an `enum` or a
 `const` beside it.
@@ -5587,7 +5596,7 @@ routes each variant by the name of its type, unless
 
 A model's `Mapping` and `DecodeOnlyRoutes` together hold its whole route table, read once every node is interned by one settlement
 of the run's model discriminators against one index of the document's facts (`irfacts.Index`,
-`compile.Settlement`): each entry that routes to the model itself, which the compiler never makes
+`compilerkit.Fixup`): each entry that routes to the model itself, which the compiler never makes
 `Abstract`, or to a subtype of it (`ir.Supertypes`, which counts no mixin), then the model's own
 component name, then each subtype it routes by name — every component of the entry document composing
 it at any depth, or, beside a union, each one a branch names ([`discriminator-value`](#discriminator-value)).
@@ -5610,7 +5619,7 @@ that is neither the model nor a subtype of it is set aside, the others staying t
 kept verbatim in one object, `Unmodeled["openapi:discriminator/mapping"]`, spelled as the source's
 `mapping` writes them, the `defaultMapping` in `Unmodeled["openapi:discriminator/defaultMapping"]`,
 both `unimplemented` and each naming in its `Targets` the type it lowered to, and a route by the name a
-union's branch names left unwritten; each draws one info `openapi/unhomed-construct`, at the entry's
+union's branch names left unwritten; each draws one info `openapi/unmodeled-construct`, at the entry's
 value, the `defaultMapping` or the branch. A discriminator left with no typed route is kept whole
 instead, as [`union-beside-structure`](#union-beside-structure) keeps one. A discriminator an inline
 entry of the `allOf` writes, where no union is written with the conjunction, lowers as one written
@@ -5688,7 +5697,7 @@ but for an extension the promotion policy reads ([`extension-promotion`](#extens
 - Cases: `oneof-discriminated`, `discriminator-inheritance`, `discriminator-default-mapping`,
   `discriminator-alias-mapping`, `nullable-union-discriminator`, `discriminator-aliased-branch`,
   `discriminator-decode-only`
-- Codes: `openapi/degraded-construct`, `openapi/unresolved-ref`, `openapi/unhomed-construct`
+- Codes: `openapi/degraded-construct`, `openapi/unresolved-ref`, `openapi/unmodeled-construct`
 - Tests: `schema.TestHomelessDiscriminator_IsKeptBesideEveryOtherNode`,
   `schema.TestAllOf_AnEntrysDiscriminatorKeepsWhatItsFlatTwinKeeps`,
   `schema.TestUnplacedDiscriminator_IsKeptAtEveryUnionSite`,
@@ -5706,7 +5715,7 @@ but for an extension the promotion policy reads ([`extension-promotion`](#extens
   `reftable.TestDiscriminators_WithinFindsEachWrittenAtOrBeneath`,
   `reftable.TestDiscriminators_KeepsEachDocumentApart`,
   `reftable.TestDiscriminators_AreInPointerOrderAtEveryBinding`,
-  `statement.TestWrittenDiscriminator_ReadsWhatTheBindingReads`,
+  `schemaast.TestWrittenDiscriminator_ReadsWhatTheBindingReads`,
   `promotion.TestDropContainedWithin_DropsOnlyWhatLiesBeneath`,
   `openapi.TestWithoutRereported`,
   `schema.TestDiscriminator_AnEmptyPropertyNameIsKeptVerbatim`,
@@ -5830,7 +5839,7 @@ So the rest beside a union that redeclares the tag as a string, which its compos
 leaves each branch's pin in force ([`union-beside-structure`](#union-beside-structure)), and a tag
 written as a `oneOf` of `const`s reads as one written as an `enum`, the set
 [`string-const-union`](#string-const-union) later normalizes it to. A variant pins a property where
-it admits one or more strings and nothing else. The reading is a settlement (`compile.Settlement`):
+it admits one or more strings and nothing else. The reading is a fixup (`compilerkit.Fixup`):
 it waits for every node to be interned, since a variant lowered after its union has no node while
 the union lowers, and for every redeclared field to fold
 ([`allof-redeclared-property`](#allof-redeclared-property)). No settlement after it changes what it
@@ -6163,7 +6172,7 @@ validation logic; beside one writing patterns alone it closes the model after co
   `schema.TestObject_AClosureSayingNothingLeavesAMap`,
   `schema.TestModel_UnevaluatedPropertiesClosedAfterComposition`,
   `schema.TestAllOf_ACatchAllLeavesAClosureAfterCompositionSayingNothing`,
-  `annotation.TestClosesAfterComposition_OnlyWhereNoAdditionalPropertiesSitsBeside`,
+  `unmodeled.TestClosesAfterComposition_OnlyWhereNoAdditionalPropertiesSitsBeside`,
   `e2e.TestKindInference_AClosureRefusingWhatEveryBranchRequiresAdmitsNothing`,
   `e2e.TestKindInference_ACatchAllBesideAUnionOfObjectsDistributes`,
   `schema.TestCatchAllSourceOf_NamesTheObjectWhoseClosureTypesTheModel`,
@@ -6435,7 +6444,7 @@ report naming a union of models.
 - Codes: `openapi/degraded-construct`
 - Tests: `schema.TestObject_ACatchAllBesideARequiredNameStaysAModel`,
   `e2e.TestKeywordScope_AnApplicatorHoldingOnlyIdentifiersSaysNothing`,
-  `statement.TestSchema_WritesOnlyIdentifierAndMetaKeywords`,
+  `schemaast.TestSchema_WritesOnlyIdentifierAndMetaKeywords`,
   `e2e.TestKindInference_AnEntryClaimNamesNoKindItDoesNotHoldAlone`,
   `e2e.TestKindInference_ABoundBesideARefToAnInferredListIsPlacedByTheList`,
   `e2e.TestKindInference_AnUntypedPropertiesSchemaIsMarked`,
@@ -6504,7 +6513,7 @@ registry of formats beyond these, and the table leaves out `time`, RFC 3339's `f
 it carries an offset and the `time` primitive holds none
 ([primitives](../ir/primitives.md#offsets)). A `contentEncoding` beside a format names the encoding
 instead; where the format names another encoding, or reads a value from the text, it is kept
-verbatim under `openapi:format` (`unimplemented`) with an info `openapi/unhomed-construct` at it. A
+verbatim under `openapi:format` (`unimplemented`) with an info `openapi/unmodeled-construct` at it. A
 format reading a value from the text, an instant's, a date's, a time's, a duration's, `uuid`'s,
 `uri`'s, `http-date`'s, a string `unixtime`'s or a number's written as its text, so kept selects no
 base: the string is then that encoding's text, whose content once decoded is binary data (JSON Schema
@@ -6525,7 +6534,7 @@ is `string` ([`constraints`](#constraints)). Beside a string whose value is of a
 other pairing above (an instant, a date, a time, a duration, a `uuid`, a `url`, `byte`'s or
 `base64url`'s bytes, `http-date`'s or a string `unixtime`'s instant) and a number written as its
 text, it is kept verbatim under `openapi:<keyword>` (`unimplemented`) with an info
-`openapi/unhomed-construct` at it, on the node or carrier that wrote it: the `Scalar` hoisted for
+`openapi/unmodeled-construct` at it, on the node or carrier that wrote it: the `Scalar` hoisted for
 the format, the alias over a reference to one, decided from the referent's schema, or a property,
 parameter or header over a shared primitive, which keeps it in its own `Unmodeled` with no node
 hoisted for it. Where an inline principal speaking for its position writes one that the position
@@ -6553,7 +6562,7 @@ table pairs with `string`, `byte` and `http-date` among them, is the `string` va
 ([`type-arrays`](#type-arrays)).
 
 - Cases: `encoding-byte`, `scalar-format`
-- Codes: `openapi/degraded-construct`, `openapi/unhomed-construct`
+- Codes: `openapi/degraded-construct`, `openapi/unmodeled-construct`
 - Tests: `schema.TestLower_ATypeArraysFormatIsTheVariantsItPairsWith`,
   `e2e.TestNumberText_TwoConjunctsOfABoundIntersect`,
   `e2e.TestNumberText_TwoConjunctsIntersectingInAValueNoneWritesKeepIt`,
@@ -6603,7 +6612,7 @@ number's format it applies to strings alone and takes nothing from it
 ([`content-vocabulary`](#content-vocabulary)). A numeric bound beside `unixtime` on a `number` or an
 `integer` bounds the seconds the instant is written as, not the instant the `Scalar`'s
 `Constraints` speak of, so it is kept verbatim under `openapi:<keyword>` (`unimplemented`) with an
-info `openapi/unhomed-construct` at it, on the node or carrier that wrote it, as
+info `openapi/unmodeled-construct` at it, on the node or carrier that wrote it, as
 [`string-formats`](#string-formats) keeps a length beside an instant written as text: on the
 `Scalar` the format hoists, on an alias over a reference to one, decided from the referent's
 schema, on a carrier over such a reference, on a type list's variant and on a `Union` a branch of
@@ -6614,7 +6623,7 @@ listed number is that variant's alone, so a width beside `integer` and `number` 
 ([`type-arrays`](#type-arrays)).
 
 - Cases: `scalar-format`
-- Codes: `openapi/degraded-construct`, `openapi/unhomed-construct`
+- Codes: `openapi/degraded-construct`, `openapi/unmodeled-construct`
 - Tests: `schema.TestScalar_NumericFormatPairings`,
   `schema.TestScalar_EncodedFormatPairings`,
   `schema.TestScalar_AnEncodedFormatKeepsTheBoundsWrittenBesideIt`,
@@ -6665,8 +6674,8 @@ expression that finds a password in a request rather than a password, which its 
 apart (spec @86556f6f).
 
 - Cases: `secret-inference`
-- Tests: `convention.TestRedact_ReadsTheNamesTail`, `convention.TestRedact_ReadsTheValuesType`,
-  `convention.TestRedact_LeavesWhatTheDocumentSays`, `convention.TestRedact_ReachesEveryUse`,
+- Tests: `httpconventions.TestRedact_ReadsTheNamesTail`, `httpconventions.TestRedact_ReadsTheValuesType`,
+  `httpconventions.TestRedact_LeavesWhatTheDocumentSays`, `httpconventions.TestRedact_ReachesEveryUse`,
   `promotion.TestPromoter_WritesSeesAKeyWhateverItSays`,
   `e2e.TestConventions_DeclarationOrderChangesNothing`, `e2e.TestConventions_DisabledFillsNothing`
 
@@ -6690,7 +6699,7 @@ schema the document writes as a mapping where a keyword beneath it fails to deco
 name, such as an `items` above a JSON Schema draft's list of `items`
 ([`failure-beneath-itself`](../parser-library.md#failure-beneath-itself)). The load phase decodes
 each such schema again as written, and in turn each one that leaves `false` below it, up to
-`typed.MaxMends` of them one below another; one past them becomes the top type, reported as an
+`refmodel.MaxRepairDepth` of them one below another; one past them becomes the top type, reported as an
 `openapi/degraded-construct` error at it, since it is no `false` the document writes.
 
 That preservation is load-bearing, not decorative: a closed empty `Model` admits `{}`, and the
@@ -6748,7 +6757,7 @@ verbatim whole, a `dependentSchemas` entry, stays in that value, since nothing r
 
 - Tests: `e2e.TestCompile_ANullWhereASchemaBelongsIsNoSchema`,
   `schema.TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut`,
-  `statement.TestSubschema_TruthTellsNoSchemaFromFalse`,
+  `schemaast.TestSubschema_TruthTellsNoSchemaFromFalse`,
   `e2e.TestCompile_AValueWhereASchemaBelongsThatIsNoMappingIsNoSchema`
 
 ### `null-keywords`
@@ -6789,8 +6798,8 @@ kept verbatim.
 - Codes: `openapi/invalid-numeric-literal`
 - Tests: `e2e.TestCompile_ANullKeywordLowersAsTheKeywordLeftOut`,
   `e2e.TestCompile_ANullIdentifierLowersAsTheKeywordLeftOut`,
-  `statement.TestSchema_KeyReadsANullKeywordAsLeftOut`,
-  `statement.TestSchema_KeyTellsAValueEquatingToAbsence`,
+  `schemaast.TestSchema_KeyReadsANullKeywordAsLeftOut`,
+  `schemaast.TestSchema_KeyTellsAValueEquatingToAbsence`,
   `schema.TestRefinement_AKeywordSayingNothingLowersAsLeftOut`,
   `schema.TestRestatedReferent_AnEntryRestatingTheReferentsKeywordSaysNothing`,
   `specrules.TestSchemaRules_ReadEachKeyAsTheLoweringDoes`,
@@ -6874,7 +6883,7 @@ admits `array`, and `minProperties` and `maxProperties` where it admits `object`
 written as its text, a length and a `pattern`, beside a number written as text a numeric bound too,
 and beside a number whose value is of another kind, an instant's seconds, a numeric bound, reach no
 `Constraints`, each kept verbatim under `openapi:<keyword>` (`unimplemented`) with an info
-`openapi/unhomed-construct` on the node or carrier that wrote it ([`string-formats`](#string-formats),
+`openapi/unmodeled-construct` on the node or carrier that wrote it ([`string-formats`](#string-formats),
 [`numeric-formats`](#numeric-formats)). What the value is, is the settled node's, whichever
 conjunct, `$ref` target or union branch writes the `type`, the `format` or the `contentEncoding` it
 is read from, so every spelling places a bound as its flat one does:
@@ -6896,7 +6905,7 @@ and the members a union of value sets beside the rest admits, read the bounds of
 entries of its `allOf`, as an inline entry's are read, so they intersect as the same bounds written
 flat across `allOf` entries do. Of a kind the root holds, they reach its `Constraints`; one of text
 of another kind is kept verbatim on it under `openapi:<keyword>` (`unimplemented`), with one info
-`openapi/unhomed-construct` at the position, where one schema alone writes it and the position's own
+`openapi/unmodeled-construct` at the position, where one schema alone writes it and the position's own
 schema and inline entries do not, and otherwise stays with the `$ref`, as one two entries write
 keeps each entry whole. What the reading of such a schema reports is its own node's. The walk reads
 at most 256 schemas; one past that stops it, with an info `openapi/degraded-construct` at the
@@ -6985,7 +6994,7 @@ bound, and keeps the `$ref` verbatim ([`allof-refinement`](#allof-refinement)).
 - Cases: `constraints`, `numeric-precision`, `ref-chain-conjunction`, `ref-collection-bounds`,
   `reference-bounds`, `enum-bounds`
 - Codes: `openapi/invalid-numeric-literal`, `openapi/invalid-exclusive-bound`,
-  `openapi/degraded-construct`, `openapi/unhomed-construct`
+  `openapi/degraded-construct`, `openapi/unmodeled-construct`
 - Tests: `schema.TestConstraints_ABoundIsReadWhereItsTypeTakesIt`,
   `schema.TestBoundRoot_EverySpellingPlacesABoundAsTheFlatOneDoes`,
   `schema.TestBoundRoot_ABoundBesideAUnionBindsEachVariantsRoot`,
@@ -7159,23 +7168,23 @@ same way ([`discriminator`](#discriminator)).
 - Cases: `negation-not`, `dependent-required`, `schema-drafts`, `maps`, `tuples-prefixitems`,
   `unevaluated-at-every-outcome`, `kept-ref-landings`
 - Codes: `openapi/validation-only-keyword`
-- Tests: `annotation.TestValidationOnlyAt_KeepsEveryKeywordOfTheFamily`,
+- Tests: `unmodeled.TestValidationOnlyAt_KeepsEveryKeywordOfTheFamily`,
   `schema.TestUnevaluated_ACatchAllReadsTheMembersTheCompositionLeaves`,
   `e2e.TestUnevaluated_AnUntypedEvaluatorKeepsTheKeyword`,
   `e2e.TestUnevaluated_AKeywordSayingNothingOrComposedScopeIsKeptAsAtTheBase`,
   `e2e.TestOlderDrafts_DependenciesAreValidationOnly`,
   `e2e.TestEntryDialect_ADraftsDependenciesIsKeptAsFlat`,
   `schema.TestLower_ValidationOnlyKeywords`,
-  `annotation.TestValidationOnlyAt_AnUnconvertibleKeywordIsReportedNotKept`,
-  `annotation.TestUnevaluatedRaw_KeepsAKeywordSayingNothingBesideWhatLeavesItSo`,
-  `annotation.TestValidationOnlyAt_AnUnevaluatedKeywordSayingNothingNamesWhatLeavesItSo`,
-  `annotation.TestValidationOnlyAt_AttributesAnEntrySayingNothingByItsUnevaluatedKeyword`,
+  `unmodeled.TestValidationOnlyAt_AnUnconvertibleKeywordIsReportedNotKept`,
+  `unmodeled.TestUnevaluatedRaw_KeepsAKeywordSayingNothingBesideWhatLeavesItSo`,
+  `unmodeled.TestValidationOnlyAt_AnUnevaluatedKeywordSayingNothingNamesWhatLeavesItSo`,
+  `unmodeled.TestValidationOnlyAt_AttributesAnEntrySayingNothingByItsUnevaluatedKeyword`,
   `schema.TestClosureTyped_EveryOutcomeKeepsWhatItDoesNotType`,
   `schema.TestClosureTyped_ReadsAlikeInEitherEntryOrder`,
   `schema.TestFlattenedAllOfEntries_AnUnevaluatedKeywordStaysWithItsEntry`,
   `schema.TestUse_ADraftsTupleRestLeavesUnevaluatedItemsSayingNothing`,
-  `annotation.TestWritesEmptyDependencyMap_TellsAnEmptyMapFromAnEntry`,
-  `statement.TestKey_DefinedTellsAKeywordTheRowsDefine`,
+  `unmodeled.TestWritesEmptyDependencyMap_TellsAnEmptyMapFromAnEntry`,
+  `schemaast.TestKey_DefinedTellsAKeywordTheRowsDefine`,
   `e2e.TestEmptyDependencyMap_IsTheKeywordLeftOut`,
   `e2e.TestEmptyDependencyMap_AnEntryWritingOnlyOneSaysNothing`
 
@@ -7417,7 +7426,7 @@ the drafts before 2020-12 a tuple as a list of `items` ([`tuples`](#tuples)), th
 ([`references`](#references)), draft 4 the identifier as `id`, and drafts 4, 6 and 7 ignore the
 keywords beside a `$ref` ([`later-version-construct`](#later-version-construct)). A schema naming
 any other dialect by an absolute URI, an earlier draft or one of the author's, is read in its
-minor's own, with an `openapi/unread-dialect` warning at the `$schema` or the `jsonSchemaDialect`
+minor's own, with an `openapi/unsupported-schema-dialect` warning at the `$schema` or the `jsonSchemaDialect`
 naming it. A value no absolute URI names chooses nothing, as though it were not written, and draws
 no such warning: the rule table reports it where it judges it ([`validation`](#validation)), which
 in a document a reference reaches is only what the reference reaches
@@ -7461,8 +7470,8 @@ an `$anchor` — and so is 2019-09's `$recursiveAnchor`, where the schema's dial
 resolves to the schema declaring it.
 
 - Cases: `dialect-keywords`, `schema-dialects`
-- Codes: `openapi/degraded-construct`, `openapi/unread-dialect`
-- Tests: `schema.TestDialectKeywords_KeptOutOfScope`, `document.TestMeta_JSONSchemaDialectIsKept`,
+- Codes: `openapi/degraded-construct`, `openapi/unsupported-schema-dialect`
+- Tests: `schema.TestDialectKeywords_KeptOutOfScope`, `docmeta.TestMeta_JSONSchemaDialectIsKept`,
   `e2e.TestDocumentDialect_ASchemaIsReadInTheDialectItsRootNames`,
   `e2e.TestDocumentDialect_AParameterReadsItsSchemasDialect`,
   `e2e.TestDocumentDialect_AReferenceReadsWhatItNamesInItsRootsDialect`,
@@ -7500,8 +7509,8 @@ differs from it by them, so one dropped is found as a value discarded. A keyword
 being carried at any one position or in any one spelling fails there rather than waiting for a
 reader to notice, and a finding that remains is listed in the package's `testdata/presence.txt`
 with its reason, which names the open issue it is filed under. The test asks this of the core cases,
-which the gate runs; `make cases` asks it of every case, an entry written before the `$ref` and a
-second keyword written with the first among them, and fails on what the records, `testdata/full`
+which the gate runs; `make test-openapi-cases` asks it of every case, an entry written before the `$ref` and a
+second keyword written with the first among them, and fails on what the baselines, `testdata/full`
 among them, do not explain. The guarantee is a floor rather than an inventory: it compares one pair
 of values per keyword, so a lowering that carried one value and dropped another would still pass. It
 compares compiled documents with each other and never with the value written, so a value read
@@ -7845,8 +7854,8 @@ and neither's keys name a group.
   `operation.TestGrouping_ByExtensionRemountsAreIndependentOfDeclarationOrder`,
   `operation.TestGrouping_ByExtensionReadsAReferencedPathItemWhereItIsDeclared`,
   `operation.TestGrouping_ByExtensionTreeIsIndependentOfDeclarationOrder`,
-  `service.TestGroupingExtension_PathsReadEachSpelling`,
-  `service.TestGroupingExtension_AliasPathsReadEachSpelling`, `e2e.TestGolden_ExtensionGroups`,
+  `servicectx.TestGroupingExtension_PathsReadEachSpelling`,
+  `servicectx.TestGroupingExtension_AliasPathsReadEachSpelling`, `e2e.TestGolden_ExtensionGroups`,
   `e2e.TestGroupingByExtension_ReportsInTheDocumentDeclaringTheOperation`,
   `openapi.TestCompile_GroupingExtensionDefaultsAndRefusals`,
   `openapi.TestCompile_GroupingAliasesFollowTheKeysTheyRestate`
@@ -7917,7 +7926,7 @@ a document's qualifier where it is not the source (`degraded_lowering`), once ho
 reach it: such an Unmodeled entry belongs to the declaration, which no node represents, and a
 parameter or header lowers once per reference. Each is reported in one `openapi/degraded-construct`
 warning at the `content` map, beside the `openapi/validation` error ([`validation`](#validation))
-such a map draws, which names the lowest `annotation.MaxUnknownKeys` and counts the rest. The media
+such a map draws, which names the lowest `unmodeled.MaxUnknownKeys` and counts the rest. The media
 type serializes the value, so a parameter whose content entry is chosen states no style: its
 binding's `Style` is the one it writes, and empty where it writes none, where the `schema` spelling
 takes its location's default. A `style`, `explode` or `allowReserved` written beside `content`,
@@ -7960,7 +7969,7 @@ says the field SHALL be ignored, it still lowers as declared and is reported as 
 `openapi/inapplicable-location-keyword` warning at the keyword, as an `allowReserved` its version
 gives no effect is ([`allow-reserved-locations`](#allow-reserved-locations)). Written at any
 location but `query`, which OpenAPI forbids, it is an `openapi/validation` error of the class
-`validation-forbidden-field` ([`validation`](#validation)).
+`forbidden-field` ([`validation`](#validation)).
 
 - Cases: `param-styles`
 - Codes: `openapi/inapplicable-location-keyword`
@@ -8013,7 +8022,7 @@ request, and the key tells its receiver a delivery it has seen.
 A safe method needs no key, and its binding already states what a token would, the plan reading the
 operation as safe off it, so the document has spoken: `GET`, `HEAD`, `OPTIONS`, `TRACE` and `QUERY`
 take no token and draw no report. Two cases match the trigger and decline it, each reported as an
-info `openapi/undecided-idempotency` at the operation, saying why, the operation keeping the
+info `openapi/ambiguous-idempotency` at the operation, saying why, the operation keeping the
 idempotency it states, which is none: a method only an `additionalOperations` entry declares, whose
 safety the compiler does not know, and two header parameters of that name, which can differ only in
 case, a repeat the compiler reports as header names compare in any case ([`parameters`](#parameters)),
@@ -8023,10 +8032,10 @@ a request from applying twice, and 2 as a client command key whose reuse for ano
 refused with a `409`, as a reused idempotency key is (spec @86556f6f).
 
 - Cases: `idempotency-inference`
-- Codes: `openapi/undecided-idempotency`
-- Tests: `convention.TestIdempotency_TheKeyHeaderIsTheToken`,
-  `convention.TestIdempotency_ReportsWhatItCannotSettle`,
-  `convention.TestIdempotency_DisabledReadsNoToken`,
+- Codes: `openapi/ambiguous-idempotency`
+- Tests: `httpconventions.TestIdempotency_TheKeyHeaderIsTheToken`,
+  `httpconventions.TestIdempotency_ReportsWhatItCannotSettle`,
+  `httpconventions.TestIdempotency_DisabledReadsNoToken`,
   `openapi.TestDecodeOptions_TextReachesEveryField`,
   `e2e.TestConventions_DeclarationOrderChangesNothing`, `e2e.TestConventions_DisabledFillsNothing`
 
@@ -8038,7 +8047,7 @@ written there, which 3.2 forbids, lowers as declared and is reported as an
 `openapi/invalid-location-keyword` warning at the keyword: the parameter's `content` states its
 serialization, so the keyword has nothing left to qualify. A `schema` written there leaves the
 parameter no content to bind the query string by, and is reported as an `openapi/validation` error,
-of the class `validation-forbidden-field` ([`validation`](#validation)). Each Parameter
+of the class `forbidden-field` ([`validation`](#validation)). Each Parameter
 Object is judged where it is written, whether anything lowers it or not.
 
 - Cases: `param-querystring`, `querystring-forbidden-keywords`
@@ -8087,7 +8096,7 @@ did not expand ([`dynamic-ref`](#dynamic-ref)) and a keyword nothing reads
   `operation.TestParams_SchemaVisibilityKeptWhenTheSchemaOwnsANode`,
   `operation.TestParams_SchemaXMLHintsStayOnAnOwnedNode`,
   `operation.TestParameter_SchemaAndObjectSpellOneKey`, `e2e.TestUnknownKeys_ACarrierAndItsSchemaKeepOneKeyApart`,
-  `annotation.TestUnder_KeysEachEntryBeneathTheScope`, `promotion.TestDropContained_KeepsWhatIsNotInside`,
+  `unmodeled.TestUnder_KeysEachEntryBeneathTheScope`, `promotion.TestDropContained_KeepsWhatIsNotInside`,
   `promotion.TestDropContained_KeepsAKeyAPromotionReads`, `operation.TestPromotion_ReadsAKeyInABranchKeptWhole`,
   `operation.TestParameter_XMLKeptOnce`, `operation.TestParameter_BranchKeptOnce`,
   `schema.TestDiscriminator_KeptWholeOnce`
@@ -8118,7 +8127,7 @@ classified on a copy that is lowercased, since a media type's names are case-ins
 Response, Parameter or Header Object is a media type or a media type range (RFC 9110 §8.3.1,
 §12.5.1): a type and a subtype, each a token, a wildcard either side and parameters after a `;`
 admitted. Load's rule table reports a key that is neither as an `openapi/validation` warning of the
-class `validation-invalid-syntax` at the key ([`validation`](#validation)), and the entry lowers as
+class `invalid-syntax` at the key ([`validation`](#validation)), and the entry lowers as
 written.
 
 - Cases: `media-type-spelling`, `multi-content`, `component-media-types-32`
@@ -8126,9 +8135,9 @@ written.
 - Tests: `specrules.TestCheck_ContentKeyIsAMediaType`,
   `operation.TestContent_AllMediaTypesKeptInOrder`,
   `operation.TestContent_MixedCaseFormContentKeepsEncoding`,
-  `service.TestNormalizeMediaType_CollapsesTheSpellingsOneMediaTypeHas`,
+  `servicectx.TestNormalizeMediaType_CollapsesTheSpellingsOneMediaTypeHas`,
   `operation.TestContent_AMediaTypeRefHoldingNoStringLowersNothing`,
-  `naming.TestAt_NamesASchemaAfterItsOwner`
+  `schemaname.TestAt_NamesASchemaAfterItsOwner`
 
 ### `request-body`
 
@@ -8228,7 +8237,7 @@ entries separated by commas, and refuses one that is neither a media type nor a 
 `binary-inference=false` sets `Disabled`.
 
 - Cases: `file-media`
-- Tests: `service.TestMediaTypeBinary_AnswersFromThePolicy`,
+- Tests: `servicectx.TestMediaTypeBinary_AnswersFromThePolicy`,
   `openapi.TestDecodeOptions_TextReachesEveryField`
 
 ### `example-values`
@@ -8271,15 +8280,15 @@ and `openapi:prefixEncoding` (`unimplemented`), reported as one info `openapi/de
 the content, while `itemSchema` still lowers to `Content.Item`. On a media type whose body is one
 document, JSON's or XML's by name or `+json` or `+xml` suffix, and which the streaming policy
 ([`streaming-media`](#streaming-media)) does not name, `itemSchema` has no sequence to describe: it
-lowers all the same, with a warning `openapi/item-schema-on-document` at it. Which other media types
+lowers all the same, with a warning `openapi/item-schema-on-non-stream` at it. Which other media types
 repeat a structure is no closed set, so nothing else draws one.
 
 - Cases: `sequential-media`, `file-items-32`, `multipart-defaults-32`
-- Codes: `openapi/degraded-construct`, `openapi/item-schema-on-document`
+- Codes: `openapi/degraded-construct`, `openapi/item-schema-on-non-stream`
 - Tests: `operation.TestStreaming_AnItemSchemaOnOneDocumentIsReported`,
   `operation.TestStreaming_AnItemSchemaIsItsFrameWhateverItHolds`,
   `operation.TestStreaming_AnItemSchemaDeclaresItsContentAStream`,
-  `service.TestHoldsOneDocument_AnswersOnlyForJSONAndXML`,
+  `servicectx.TestHoldsOneDocument_AnswersOnlyForJSONAndXML`,
   `operation.TestItemFile_ReadsTheItemAsAPartDeclarationIs`,
   `operation.TestContent_AnItemEncodingOutsideMultipartIsKeptWhole`,
   `operation.TestFillSequential_AnItemEncodingWithNoNodeOutsideMultipartKeepsNothing`
@@ -8345,11 +8354,11 @@ offers a Content that does not stream beside one that does. Any other key is rep
   `operation.TestStreaming_ACallbackAndAWebhookMarkTheirContents`,
   `operation.TestStreaming_AMediaTypeRefStreamsByTheKeyItIsWrittenUnder`,
   `e2e.TestExternalContent_AStreamReadsAListAnotherDocumentHolds`,
-  `service.TestMediaTypeStreams_AnswersFromThePolicy`, `promotion.TestTextOf_ReadsTheFirstSourceStatingAText`,
-  `stream.TestPromote_FillsTheTerminator`, `stream.TestPromote_FillsTheTerminatorOfEveryStreamingContent`,
-  `stream.TestPromote_TerminatorIsAllOrNone`, `stream.TestPromote_OperationAndContentsMustAgree`,
-  `stream.TestPromote_FillsTheCondition`, `stream.TestPromote_AConditionNeedsAStream`,
-  `stream.TestPromote_ReadsPastAResponseWithNoBody`, `runtimeexpr.TestRequestValue_ResolvesEachSpelling`
+  `servicectx.TestMediaTypeStreams_AnswersFromThePolicy`, `promotion.TestTextOf_ReadsTheFirstSourceStatingAText`,
+  `streamext.TestPromote_FillsTheTerminator`, `streamext.TestPromote_FillsTheTerminatorOfEveryStreamingContent`,
+  `streamext.TestPromote_TerminatorIsAllOrNone`, `streamext.TestPromote_OperationAndContentsMustAgree`,
+  `streamext.TestPromote_FillsTheCondition`, `streamext.TestPromote_AConditionNeedsAStream`,
+  `streamext.TestPromote_ReadsPastAResponseWithNoBody`, `runtimeexpr.TestRequestValue_ResolvesEachSpelling`
 
 ### `multipart-encoding`
 
@@ -8437,7 +8446,7 @@ declares no part, so every form body stating a schema is settled, though the wal
 A `multipart/form-data` or `application/x-www-form-urlencoded` body stating a schema that is no
 file body, and whose type, read through its unions, resolves to no model, no map, no object value
 and not the top type, names no part to send, as an array of strings does, where an object `const`
-names its parts by its members: it is reported as a warning `openapi/partless-form-body` at the
+names its parts by its members: it is reported as a warning `openapi/non-object-form-body` at the
 schema and lowers as declared. A union read past its bound is not judged, and nor is a type reaching
 no node, which load reports.
 
@@ -8455,7 +8464,7 @@ explicit values, then they are to be treated as if they were present with their 
 `Explode` as written, nil reading as the style's default, and `AllowReserved` as written. A field
 written where it takes no effect is typed nowhere: it is kept verbatim under the content's
 `Unmodeled` at `openapi:encoding/<key>/<field>` (`unimplemented`) and reported there as an
-`openapi/validation` warning of the class `validation-no-effect`, and its part reads as one whose
+`openapi/validation` warning of the class `no-effect`, and its part reads as one whose
 entry does not write it. A part whose entry writes no `contentType`, or that has no entry, takes the
 default OpenAPI gives it in `ContentTypes`, unless its entry arranges its value. An entry writing an
 empty `contentType`, which load reports, takes none. A response's part takes its default too, at
@@ -8524,7 +8533,7 @@ a body that declares no encoding still gets entries for its parts, and an entry 
 for a part whose type takes no default leaves none. What an Encoding Object writes beyond those
 fields is [`encoding-allow-reserved`](#encoding-allow-reserved). An encoding written where OpenAPI
 gives it no effect is reported as an `openapi/validation` warning, of the class
-`validation-no-effect`, at the field ([`validation`](#validation)): an `encoding` under a media type
+`no-effect`, at the field ([`validation`](#validation)): an `encoding` under a media type
 that is neither multipart nor form, or before 3.2 outside a request body, and a 3.2 `prefixEncoding`
 or `itemEncoding` under one that is not multipart. A media type is read without its parameters and
 in any case.
@@ -8533,7 +8542,7 @@ in any case.
   `multipart-defaults-31`, `multipart-defaults-32`, `encoding-union-branches`, `encoding-outside-form`,
   `catch-all-encoding`
 - Codes: `openapi/degraded-construct`, `openapi/unknown-encoding-key`, `openapi/validation`,
-  `openapi/partless-form-body`
+  `openapi/non-object-form-body`
 - Tests: `operation.TestContent_MultipartPartEncoding`,
   `specrules.TestCheck_EncodingsApplyWhereTheSpecificationSays`,
   `specrules.TestEncodingRules_AnswerAsTheTableDoes`,
@@ -8676,7 +8685,7 @@ A header of a response or an encoding lowers to a `Header` of its headers, and i
 `explode` to that header's `Style` and `Explode` ([responses](../ir/responses.md)), read from
 its declaration and each left unset where the header writes none. A `style` other than `simple`, the
 one OpenAPI allows a header, is an `openapi/validation` error of the class
-`validation-allowed-values` ([`validation`](#validation)). A `style` or `explode` beside the
+`allowed-values` ([`validation`](#validation)). A `style` or `explode` beside the
 header's `content`, where neither has an effect, lowers as declared and is an
 `openapi/inapplicable-location-keyword` warning at the key
 ([`content-parameters`](#content-parameters)). A `Content-Type` entry in either headers
@@ -8686,10 +8695,10 @@ at the entry, and the compiler drops nothing for the name
 
 A key of either headers map is the header's name, so an HTTP field name: one that is no token, the
 empty key and one holding a space among them, lowers as declared and is an `openapi/validation`
-error of the class `validation-invalid-format` at the entry, as a header parameter's `name` is
+error of the class `invalid-format` at the entry, as a header parameter's `name` is
 ([`validation`](#validation)). Two keys of one map naming one header in different case, which HTTP
 compares in any case, both lower, and each but the one lowest in byte order is an
-`openapi/validation` warning of the class `validation-duplicate-key` at its entry, so which is
+`openapi/validation` warning of the class `duplicate-key` at its entry, so which is
 reported follows the spellings and not the order the map writes them in.
 
 - Cases: `header-content-schema`, `header-name-case`, `header-name-syntax`
@@ -8737,10 +8746,10 @@ path or cookie parameter is never read, whatever its name.
 
 - Cases: `http-date-inference`
 - Codes: `openapi/inferred-http-date`
-- Tests: `convention.TestHTTPDate_AFieldItsRFCDefinesAsADate`,
-  `convention.TestHTTPDate_ReadsEveryResponseAndNoPart`,
+- Tests: `httpconventions.TestHTTPDate_AFieldItsRFCDefinesAsADate`,
+  `httpconventions.TestHTTPDate_ReadsEveryResponseAndNoPart`,
   `e2e.TestConventions_DeclarationOrderChangesNothing`, `e2e.TestConventions_DisabledFillsNothing`,
-  `convention.TestHTTPDate_ReachesAHeaderParameter`, `convention.TestHTTPDate_ParameterRows`
+  `httpconventions.TestHTTPDate_ReachesAHeaderParameter`, `httpconventions.TestHTTPDate_ParameterRows`
 
 ### `links`
 
@@ -8777,7 +8786,7 @@ A link that does not lower whole is kept verbatim on its response under `openapi
    `operationRef` that is no JSON pointer, or its target, a parameter it names or a value it reads
    names nothing the document declares or names it more than once, or a value breaks the
    runtime-expression grammar or reads a response's query or path.
-2. An `openapi/untyped-link` info when the link is sound but reads what no link value spells: an
+2. An `openapi/unmodeled-link` info when the link is sound but reads what no link value spells: an
    operation of another document or one mounted more than once, a request value no parameter of the
    operation answered binds, a header the response does not declare once, a body the document does
    not describe, a member reached through an array index, a map, a union or any type but a model,
@@ -8786,7 +8795,7 @@ A link that does not lower whole is kept verbatim on its response under `openapi
    list or an object the value holds, or a constant the IR has no value for.
 
 - Cases: `response-links`, `body-alias`
-- Codes: `openapi/invalid-link`, `openapi/untyped-link`
+- Codes: `openapi/invalid-link`, `openapi/unmodeled-link`
 - Tests: `operation.TestLinks_AFindingKeepsTheLinkWhole`, `operation.TestLinks_ResolvedFormsLower`,
   `operation.TestLinks_EveryValueKindLowers`, `operation.TestLinks_ErrorsAndDefaultsCarryLinks`,
   `operation.TestLinks_ASharedResponseResolvesPerOperation`,
@@ -8800,12 +8809,12 @@ A link that does not lower whole is kept verbatim on its response under `openapi
   `runtimeexpr.TestEmbeds_FindsAnExpressionInBraces`,
   `runtimeexpr.TestEmbeds_AllocatesNothing`,
   `runtimeexpr.TestBodyPath_WalksEveryContentToTheSameMembers`,
-  `compileddoc.TestDocument_MemberAgreesWithMembers`,
-  `compileddoc.TestDocument_WalkNamesEachMemberFromTheRoot`,
-  `compileddoc.TestDocument_HeaderMatchesTheNameWithoutCase`,
-  `compileddoc.TestDocument_ReadsOnceAndAllocatesNothingAfter`,
-  `compileddoc.TestDocument_ABodyReadFlattensNoModel`,
-  `compileddoc.TestDocument_MembersFlattensAModelOnceWhateverNamesIt`,
+  `irindex.TestDocument_MemberAgreesWithMembers`,
+  `irindex.TestDocument_WalkNamesEachMemberFromTheRoot`,
+  `irindex.TestDocument_HeaderMatchesTheNameWithoutCase`,
+  `irindex.TestDocument_ReadsOnceAndAllocatesNothingAfter`,
+  `irindex.TestDocument_ABodyReadFlattensNoModel`,
+  `irindex.TestDocument_MembersFlattensAModelOnceWhateverNamesIt`,
   `e2e.TestBodyAlias_ReadsTheSameInEitherOrder`,
   `e2e.TestBodyAlias_ReadsAnOperationInANestedGroup`,
   `openapi.TestRun_ReadsTheFinishedDocumentOnce`, `openapi.TestRun_AppendsNothingAfterAFirstAsk`,
@@ -8852,7 +8861,7 @@ any are ([`source-budgets`](#source-budgets)), so one naming its callback severa
 copies multiply at each level, is refused once they pass the budget. A key is a runtime expression,
 by the grammar each minor gives, text embedding runtime expressions in braces, as OpenAPI's own
 example does, or a constant URL, which embeds none; one that is none of them is reported as an
-`openapi/validation` error, of the class `validation-invalid-format`, at the key
+`openapi/validation` error, of the class `invalid-format`, at the key
 ([`validation`](#validation)), and lowers as written.
 
 - Cases: `callbacks`
@@ -8881,28 +8890,55 @@ A requirement's key names an entry of the source's `securitySchemes`, whichever 
 requirement, matched exactly, in the specification's order. A key that is the name of an entry is
 that name, at every minor. From 3.2, which lets a key be the URI of a Security Scheme Object, any
 other key is a reference, read against the document holding the requirement
-([`references`](#references)), a bare word as a relative URI: one landing on an entry of the source's
-`securitySchemes`, or naming one that resolves to nothing, names that entry, as its name would, and
-one landing on a Security Scheme Object anywhere else, in the source or another document, names that
-object, lowered once where it is declared, under the ID its position there derives
+([`references`](#references)), a bare word as a relative URI: one landing on an entry of the
+source's `securitySchemes`, or naming one that resolves to nothing, names that entry, as its name
+would, and one landing on a Security Scheme Object anywhere else, in the source or another document,
+names that object, lowered once where it is declared, under the ID its position there derives
 ([identity](../ir/identity.md)), whichever requirement reaches it first. 3.0 and 3.1 define no URI
-form, so there a key is a name alone. A name that reaches no mechanism lowers to a
-scheme of kind `unresolved` ([auth](../ir/auth.md#unresolved-schemes)), one per name, and is
-reported as an `openapi/unresolved-security-scheme` error at each requirement, quoting the key as
-written. Where a declared scheme that reaches a mechanism is a near miss of the name, the error
+form, so there a key is a name alone. A name that reaches no mechanism lowers to a scheme of kind
+`unresolved` ([auth](../ir/auth.md#unresolved-schemes)), one per name, and is reported as
+`openapi/unresolved-security-scheme` at each requirement, quoting the key as written: a warning
+where the key is a name, and an error where it is a URI that names nothing. A URI landing outside
+the source's `securitySchemes` on an object that names no mechanism draws that object's own error
+alone. Where a declared scheme that reaches a mechanism is a near miss of the name, the finding
 names it, resolution staying exact: the first that holds of the same neutral name, the same letters
 and digits in any case, and, for a name of 4 to 64 bytes where at most 64 declared schemes reach a
 mechanism, a name one edit apart, an insertion, a deletion, a substitution or two adjacent runes
-swapped, the least in byte order where several do. A key read as a reference that lands on nothing adds why,
-in the words the reference's own report would use, and lowers to a scheme minted from the key and the
-document writing it, so one key in two documents is two schemes. Nothing else
-about the requirement changes: the option keeps its other schemes, its scopes and its place in the
-list, so an operation stating its own requirement does not read as inheriting, and an option whose
-name reaches no mechanism does not vanish from the options beside it. The error is reported however
-the rest lowers, since the specification requires the name to correspond to a scheme and what it
-means is missing ([`validation`](#validation)). A name holds whatever is beside it, whether or not
-it reaches a mechanism, since an option demands every scheme it names: a value that reads as no list
-of strings lists no scopes, a warning from the rule table for a `null` and an error for any other
+swapped, the least in byte order where several do. A key read as a reference that lands on nothing
+adds why, in the words the reference's own report would use, and lowers to a scheme minted from the
+key and the document writing it, so one key in two documents is two schemes. Nothing else about the
+requirement changes: the option keeps its other schemes, its scopes and its place in the list, so an
+operation stating its own requirement does not read as inheriting, and an option whose name reaches
+no mechanism does not vanish from the options beside it. The finding is reported however the rest
+lowers.
+
+A name is a warning, though the specification requires it to correspond to a scheme, since the
+document still says what it means ([`validation`](#validation)): the operation demands a credential,
+by that name. An SDK asks its caller for that credential and never sends the service's in its place:
+with none configured, a call takes the list's next option, and one left with no option is refused
+unsent ([auth](../emitters/operations/auth.md#unresolved-schemes)). As an error, one such name kept
+a project from generating any operation of the document, and the golden spec, where 4 of 4,159
+operations name one, generated nothing (spec @5b7e5e40, morphic @dafb5a08). The document's own
+`security` draws the same severity, since it says what it means there too, though a name nothing
+declares there has every operation inheriting it ask for a credential. A name that only the document
+holding the requirement declares draws it too, since a name is the source's, so the run passes
+without the mechanism that document states. `--fail-on warning` fails the run on each of them, and a
+triage rule can override the finding's severity to `error`, everywhere or at one requirement.
+
+A URI that names nothing is an error, as a `$ref` that does is ([`references`](#references)): the
+document it names may state the mechanism, which a file left out or a network failure would
+otherwise drop from a run that passes. One naming an entry of no mechanism, or a reference whose own
+`$ref` names nothing, is a warning beside the error at what it names. At 3.2 a key a component could
+be named by, such as `ghost` or `schemes.yaml`, may be a mistyped name or a relative URI, and `./`
+before it makes it a URI alone. It lowers as any key read as a reference does, and only its severity
+turns on what is there: an error where a document by that name is read, and a warning where none is,
+as for a name no entry declares. So a scheme file named that way passes the run where it is left out
+or refused, for its size among other reasons, with a warning saying why it could not be read. A
+declaration that names no mechanism is an error, as any REQUIRED field left out is.
+
+A name holds whatever is beside it, whether or not it reaches a mechanism, since an option demands
+every scheme it names: a value that reads as no list of strings lists no scopes, a warning from the
+rule table for a `null` and an error for any other
 ([`requirement-scopes`](../parser-library.md#requirement-scopes)). A scope is the text an item
 writes, so a plain date is one ([`undecoded-scalar`](../parser-library.md#undecoded-scalar)). The
 scopes an option lists for one scheme are a set: a scope written again is kept once, at its first
@@ -8949,6 +8985,7 @@ requirement naming no scheme and a scheme naming no mechanism, and leaves them t
   `auth.TestLowerSecuritySchemes_AnEntryNamingNoMechanismKeepsWhatItWrote`,
   `auth.TestLowerSecuritySchemes_AKeptTypeIsTheEntrysOwn`, `auth.TestLowerSecuritySchemes_ABrokenRefIsKept`,
   `auth.TestSecurityRequirement_AnUnresolvedMemberKeepsItsOption`,
+  `auth.TestSecurityRequirement_UnresolvedKeySeverity`,
   `auth.TestSecurityRequirement_AMemberWhoseScopesDoNotReadStaysInItsOption`,
   `auth.TestSecurityRequirement_AScalarTheModelDoesNotDecodeIsAScope`,
   `auth.TestLowerSecuritySchemes_ARefTheModelDoesNotDecodeIsReported`,
@@ -8972,10 +9009,10 @@ requirement naming no scheme and a scheme naming no mechanism, and leaves them t
   `auth.TestSecurityRequirement_AKeyAnotherDocumentMintsStillNamesTheSourcesEntry`,
   `specrules.TestSecurityRules_AnswerAsTheTableDoes`,
   `auth.TestSecurityRequirement_AnUnresolvedNameNamesADeclaredNearMiss`,
-  `auth.TestSecurityRequirement_EveryErrorForANameNamesItsNearMiss`,
+  `auth.TestSecurityRequirement_NearMissAtEveryRequirement`,
   `auth.TestNearest_TakesTheFirstReadingThatMatches`,
   `auth.TestNearest_ReadsOneEditWithinItsBounds`, `auth.TestOneEditApart_CountsOneEdit`,
-  `service.TestFirstOccurrences_KeepsEachEntryOnceAtItsFirst`,
+  `servicectx.TestFirstOccurrences_KeepsEachEntryOnceAtItsFirst`,
   `auth.TestAuth_RequirementsOrOfAnds`
 
 ### `security-scheme-fields`
@@ -9097,11 +9134,11 @@ it, where that node would keep it, a value no JSON value holds being reported at
 `$dynamicRef`, and 2019-09's `$recursiveAnchor` and `$recursiveRef` where the schema's dialect
 defines them, are decided elsewhere and left out. A keyword the model names and the dialect the
 schema is read in does not define, which only `nullable` is, where the nullable-inference policy is
-off or does not read its value ([`nullable`](#nullable)), is kept the same way. One object contributes at most `annotation.MaxUnknownKeys` keys,
+off or does not read its value ([`nullable`](#nullable)), is kept the same way. One object contributes at most `unmodeled.MaxUnknownKeys` keys,
 taken in byte order after the keys another reader already kept at the same pointer are set aside,
-and the rest reach the IR in no form, reported as one `openapi/unknown-key-budget` warning at the
+and the rest reach the IR in no form, reported as one `openapi/unknown-key-limit-exceeded` warning at the
 object.
-Two other outcomes also keep nothing and warn: `openapi/unknown-key-entry-already-claimed`, where
+Two other outcomes also keep nothing and warn: `openapi/unmodeled-key-collision`, where
 `openapi:<key>` is already held by a construct written elsewhere on a carrier two objects share, a
 parameter's own key and its schema's keyword, whichever lowered first surviving; and
 `openapi/unknown-key-unreachable`, where the key is merged in through a `<<` chain deeper than the
@@ -9112,7 +9149,7 @@ its entry, and the table reports each.
 
 - Cases: `path-item-anchored-key`, `unknown-keywords-at-shared-nodes`
 - Codes: `openapi/unknown-object-key`, `openapi/unknown-schema-keyword`,
-  `openapi/unknown-key-budget`, `openapi/unknown-key-entry-already-claimed`,
+  `openapi/unknown-key-limit-exceeded`, `openapi/unmodeled-key-collision`,
   `openapi/unknown-key-unreachable`
 - Tests: `e2e.TestUnknownKeys_KeptAtEveryObject`,
   `e2e.TestUnknownKeys_SchemaAndObjectAreGradedApart`, `e2e.TestUnknownKeys_UnreferencedComponents`,
@@ -9122,10 +9159,10 @@ its entry, and the table reports each.
   `e2e.TestUnknownKeys_SubObjectKeyMergedPastTheBoundIsReported`,
   `e2e.TestUnknownKeys_EveryKeptKeyIsReported`,
   `specrules.TestCheck_UnknownKeysAreReportedAtEveryObject`, `specrules.TestCheck_KeysBesideARef`,
-  `annotation.TestUnknownKeysIn_BudgetBoundsWhatOneObjectContributes`,
-  `annotation.TestUnknownKeywordsIn_AKeywordMergedPastTheBoundIsUnreachable`,
-  `annotation.TestUndefinedKeywordsIn_KeepsWhatTheCallerNames`,
-  `annotation.TestWritesUnknownKeyword_AsksWhatTheCensusWouldKeep`,
+  `unmodeled.TestUnknownKeysIn_BudgetBoundsWhatOneObjectContributes`,
+  `unmodeled.TestUnknownKeywordsIn_AKeywordMergedPastTheBoundIsUnreachable`,
+  `unmodeled.TestUndefinedKeywordsIn_KeepsWhatTheCallerNames`,
+  `unmodeled.TestWritesUnknownKeyword_AsksWhatTheCensusWouldKeep`,
   `e2e.TestNullableInference_DisabledKeepsItAtASharedNode`
 - Status: partly built: a parameter's key and its schema's keyword of one spelling share an entry
   (#396).
@@ -9143,8 +9180,9 @@ how operations are arranged rather than filling a fact a node holds.
 1. **Injection.** Each policy is one field of `Options`, a struct whose zero value is the policy
    switched on and whose `Disabled` switches it off, with a data member, such as the promotion's
    `Targets` or a list of media types, only where a caller sets one. Each policy also has a text
-   option, a row of the compiler's one table of switches, spelled as the marker the policy leaves,
-   which `false` turns off.
+   option, a row of the compiler's one table of switches, which `false` turns off. It is spelled as
+   the marker the policy leaves, but for two: `promotions`, named beside `promotion-targets` and
+   `promotion-prefixes`, whose marker is `extension-promotion`, and `title-names`, which leaves none.
 2. **Marking.** A fact is of one of three classes, which the `Inferred` list beside it tells apart
    ([promotion](../ir/unmodeled.md#promotion)): declared by a keyword, with no marker; promoted from
    an extension the document writes, marked `extension-promotion` on the node keeping the
@@ -9166,10 +9204,10 @@ how operations are arranged rather than filling a fact a node holds.
    reading replaces what the document writes, as an HTTP-date replaces the RFC 3339 text a written
    `date-time` names, reports an info `openapi/inferred-<fact>`. One whose trigger, the evidence its
 rule reads, is satisfied where the document has not spoken, and which then declines to fill the
-   fact, reports an info `openapi/undecided-<fact>` saying why.
+   fact, reports an info `openapi/ambiguous-<fact>` saying why.
 5. **Placement and order.** A fact read once the document is whole is read in a package named for
    the fact or for the convention, which imports only `ir`, the compiler's `diag`, `ids` and
-   `promotion`, and `compileddoc`, the one reading of the finished document every such step shares,
+   `promotion`, and `irindex`, the one reading of the finished document every such step shares,
    and `runtimeexpr` where it reads an expression the document writes, and so nothing of the walks
    that built the document. The compiler's run reads them in one block, in one order: links
    ([`links`](#links)), then the document's root, whose kept keys a promotion may read, then
@@ -9184,15 +9222,15 @@ rule reads, is satisfied where the document has not spoken, and which then decli
   `promotion.TestPromoter_WritesSeesAKeyWhateverItSays`, `promotion.TestPromoter_WritesKnowsEveryTarget`,
   `promotion.TestPromoter_WritesSeesEveryDefaultKey`,
   `pagination.TestInferWalks_LeavesWhatAnExtensionSpeaksOf`,
-  `replacement.TestMessage_YieldsToWhatTheDocumentSays`, `convention.TestRedact_LeavesWhatTheDocumentSays`,
-  `convention.TestIdempotency_ReportsWhatItCannotSettle`, `e2e.TestConventions_DisabledFillsNothing`,
+  `deprecation.TestMessage_YieldsToWhatTheDocumentSays`, `httpconventions.TestRedact_LeavesWhatTheDocumentSays`,
+  `httpconventions.TestIdempotency_ReportsWhatItCannotSettle`, `e2e.TestConventions_DisabledFillsNothing`,
   `openapi.TestSwitchOptions_EveryNameIsAMarker`, `openapi.TestDecodeOptions_RefusesARetiredName`,
   `e2e.TestMarkers_NameTheirOptions`
 
 ### `extension-promotion`
 
 A vendor extension the promotion policy, `Options.Promotions` and the text option
-`extension-promotion` ([`policies`](#policies)), maps to a typed field is read into that field as
+`promotions` ([`policies`](#policies)), maps to a typed field is read into that field as
 well as kept ([unmodeled](../ir/unmodeled.md#promotion) states the four rules a promotion keeps).
 Its `Targets` replace the default mapping. A target reads a list of sources, each an extension key
 and, where the key's value is an object holding several facts, the member of it to read. The list
@@ -9241,7 +9279,7 @@ option `promotion-targets`, the JSON object `Targets` encodes as, and the owned 
 record of what a run promoted.
 
 The policy may own extension name prefixes, `Prefixes`, none by default. An extension under one
-that the compiler reads no key of is reported as a warning `openapi/unread-extension` where it is
+that the compiler reads no key of is reported as a warning `openapi/unknown-extension` where it is
 written, naming the key it reads nearest it by edit distance, as the likeliest one it misspells:
 owning `x-deprecated` reports `x-deprecated-reasn` and names `x-deprecated-reason`. The keys read are
 each reader's own, the mapping's sources and, where grouping is by extension, the key and the
@@ -9375,7 +9413,7 @@ of another shape among them, is reported as an info `openapi/unpromoted-extensio
 saying why.
 
 - Cases: `extension-promotion`, `extension-stability`, `extension-redaction`, `extension-server-name`, `carried-keys`
-- Codes: `openapi/degraded-construct`, `openapi/unread-extension`, `openapi/unpromoted-extension`
+- Codes: `openapi/degraded-construct`, `openapi/unknown-extension`, `openapi/unpromoted-extension`
 - Tests: `promotion.TestPromoterDeprecation_ValueThatIsNotTextIsReported`,
   `promotion.TestShadowed_ReturnsWhatCarriedPassesOver`,
   `operation.TestPromotion_AMisfitBehindANearerKeyIsReported`,
@@ -9392,7 +9430,7 @@ saying why.
   `promotion.TestUnreadExtensions_NamesNoKeyAMappingDoesNotRead`,
   `promotion.TestUnreadExtensions_TheGroupingKeyIsRead`,
   `promotion.TestUnreadExtensions_TheAliasesKeyIsRead`,
-  `service.TestGroupingExtension_KeysAreWhatGroupingReads`,
+  `servicectx.TestGroupingExtension_KeysAreWhatGroupingReads`,
   `e2e.TestPromotion_AnOwnedPrefixIsJudgedAtEveryNode`,
   `e2e.TestPromotion_AnOwnedPrefixCountsEveryGroupingKeyRead`,
   `promotion.TestServerName_ReadsTheDefaultKey`,
@@ -9416,10 +9454,10 @@ saying why.
   `promotion.TestPromoter_ReferentFallsBackBeneathOwnKeys`,
   `promotion.TestPromoter_ReferentReadsWhatASchemaOffersAsFallback`,
   `promotion.TestExtensionTarget_EveryTargetIsInThePromotionTable`,
-  `promotion.TestPromoter_ReadsReplacementNames`, `compileddoc.TestParamIndex_NamedReadsALocationQualifiedName`,
-  `replacement.TestResolve_NamesEachReplacementInItsNodesScope`,
-  `replacement.TestResolve_ANameNamingNothingFillsNothing`,
-  `replacement.TestResolve_ANameNamingSeveralFillsNothing`,
+  `promotion.TestPromoter_ReadsReplacementNames`, `irindex.TestParamIndex_NamedReadsALocationQualifiedName`,
+  `deprecation.TestResolve_NamesEachReplacementInItsNodesScope`,
+  `deprecation.TestResolve_ANameNamingNothingFillsNothing`,
+  `deprecation.TestResolve_ANameNamingSeveralFillsNothing`,
   `e2e.TestPromotion_ReplacementsResolveOnceTheDocumentIsWhole`,
   `e2e.TestPromotion_RemovalDateAndVersionAreSeparateFacts`,
   `e2e.TestPromotion_AUseReadsItsReferentsKeys`,
@@ -9492,7 +9530,7 @@ A page walk an extension declares fills `Operation.Pagination`
 ([extension-promotion](#extension-promotion)), read once the document is whole, since its values are
 members of response bodies. Each field is a target of the policy: `pagination.cursor`,
 `pagination.offset` and `pagination.page` the input continuing a walk of strategy `cursor`, `offset`
-or `page`, `pagination.carriesPageSize` the page size, and `pagination.items`,
+or `page`, `pagination.limit` the page size, and `pagination.items`,
 `pagination.nextCursor`, `pagination.nextLink`, `pagination.totalCount` and `pagination.totalPages`
 the page values of the same names, and `pagination.hasMore` the flag a page states that another
 follows, which fills `HasMore` and ends the walk by it alone, `Stop: [no_more]`, and which no
@@ -9584,8 +9622,8 @@ streams, or as a mark on the operation itself, is read by no source, so it speak
   `pagination.TestPromote_ReadsAHeaderOffItsOwnOperation`,
   `pagination.TestPromote_AllocatesLinearInWhatItReads`,
   `pagination.TestPromote_ReadsAPageThroughAnAlias`,
-  `compileddoc.TestDocument_APromotionNoMemberMarksFlattensNoModel`,
-  `compileddoc.TestDocument_ListsEveryOperationOnce`,
+  `irindex.TestDocument_APromotionNoMemberMarksFlattensNoModel`,
+  `irindex.TestDocument_ListsEveryOperationOnce`,
   `pagination.TestMarker_AUseOfATypeTheRegistryLacksMarksNothing`,
   `promotion.TestPageStatementOf_ReadsAnExpressionOrAMark`,
   `promotion.TestPageStatementOf_ReportsWhatStatesNoValueOfAWalk`,
@@ -9604,7 +9642,7 @@ the registry is whole, and yields as [`policies`](#policies) orders every infere
 holding a `Pagination`, or one whose extensions speak of a pagination where
 [`extension-pagination`](#extension-pagination) reads them, is neither read nor reported, as the
 document has answered for it. Under a promotion policy mapping no pagination target,
-`extension-promotion=false` among them, no key is read, so no extension speaks and the policy reads
+`promotions=false` among them, no key is read, so no extension speaks and the policy reads
 every operation. A name is compared by its canonical words (`Naming.Canonical`), so `pageSize` and
 `page_size` are one name:
 
@@ -9709,7 +9747,7 @@ different members, or none or several of, is left unset, and the walk is left as
 What the policy fills is marked as [`policies`](#policies) marks an inference: `Pagination.IsInferred`
 is set, and the operation's `Provenance.Inferred` names `pagination-inference`. An operation whose
 query parameters name where a walk continues and that the policy cannot settle gets no `Pagination`,
-never a guess, reported as an info `openapi/undecided-pagination` at the operation's declaration
+never a guess, reported as an info `openapi/ambiguous-pagination` at the operation's declaration
 naming what stops it: a method other than `GET`, `QUERY` and `POST`, a condition a `POST` fails,
 two places naming a continuation or a page size, one of a type a walk does not send, a `page` string
 with no whole number for its
@@ -9721,7 +9759,7 @@ different members. A path item mounted twice is reported once, at the
 declaration both mounts share.
 
 - Cases: `pagination-inferred`, `pagination-flag`, `pagination-body`, `pagination-links`
-- Codes: `openapi/undecided-pagination`
+- Codes: `openapi/ambiguous-pagination`
 - Tests: `pagination.TestInferWalks_ReadsEachStrategy`,
   `pagination.TestInferWalks_MarksWhatItFills`,
   `pagination.TestInferWalks_LeavesWhatItCannotSettle`,
@@ -9747,8 +9785,8 @@ declaration both mounts share.
   `pagination.TestInferWalks_ReadsTheBodyMembersEveryContentHolds`,
   `pagination.TestInferWalks_SaysWhyAPostIsNoWalk`, `pagination.TestInferWalks_ReadsALinkWalkOnlyOffAPage`,
   `pagination.TestInferWalks_AllocatesLinearInTheBodiesItReads`,
-  `compileddoc.TestDocument_ChainEndNodeReadsThroughAliasScalarsToTheEnd`,
-  `compileddoc.TestDocument_ListsEveryOperationOnce`,
+  `irindex.TestDocument_ChainEndNodeReadsThroughAliasScalarsToTheEnd`,
+  `irindex.TestDocument_ListsEveryOperationOnce`,
   `pagination.TestInference_TheZeroValueHonoursThePolicy`,
   `openapi.TestDecodeOptions_TextReachesEveryField`
 

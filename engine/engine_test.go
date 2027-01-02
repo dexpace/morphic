@@ -78,7 +78,7 @@ func TestEngine_RunEndToEnd(t *testing.T) {
 	t.Parallel()
 	eng, err := engine.New()
 	require.NoError(t, err)
-	res, err := eng.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{})
+	res, err := eng.Run(t.Context(), writeSpec(t, testspec.OpenAPI31Ping), engine.RunOptions{})
 	require.NoError(t, err)
 	require.NotNil(t, res.Document)
 	assert.Equal(t, "Tiny", res.Document.Name)
@@ -172,7 +172,7 @@ func TestEngine_RunDetectionProblemsAreDiagnostics(t *testing.T) {
 		{"recognized but unserved", "swagger: \"2.0\"\ninfo: {}\n",
 			"engine/no-compiler-for-format", compilers.SourceFormat{Name: "swagger", Version: "2.0"}},
 		{"unrecognized", "hello: world\n", "engine/unrecognized-format", compilers.SourceFormat{}},
-		{"undecodable", "openapi: 3.1.0\ninfo: [unterminated\n", "openapi/undecodable-source", compilers.SourceFormat{}},
+		{"undecodable", "openapi: 3.1.0\ninfo: [unterminated\n", "openapi/parse-error", compilers.SourceFormat{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -230,8 +230,8 @@ x-a: &a [*a]
 // TestEngine_RunResultSourcesOnARefusedOverlay pins the gap #388 left: it
 // assumed the engine already knows every path a refusal could name, which
 // holds for the spec but not for an overlay, since that name reaches the
-// compiler only through RunOptions.CompilerOptions (or FormatOptions). The
-// compiler is what reports it, through SourceTable.
+// compiler only through RunOptions.TextCompilerOptions (or
+// TypedCompilerOptions). The compiler is what reports it, through SourceTable.
 func TestEngine_RunResultSourcesOnARefusedOverlay(t *testing.T) {
 	t.Parallel()
 	// The same recursive-anchor shape TestCompiler_SourceTableOnARefusal pins at
@@ -242,11 +242,11 @@ func TestEngine_RunResultSourcesOnARefusedOverlay(t *testing.T) {
 
 	eng, err := engine.New()
 	require.NoError(t, err)
-	spec := writeSpec(t, testspec.Tiny)
+	spec := writeSpec(t, testspec.OpenAPI31Ping)
 	overlay := writeNamed(t, "overlay.yaml", anchorCycle)
 
 	res, err := eng.Run(t.Context(), spec, engine.RunOptions{
-		CompilerOptions: map[string]string{"overlay": overlay},
+		TextCompilerOptions: map[string]string{"overlay": overlay},
 	})
 
 	require.NoError(t, err, "a cyclic overlay is a document problem, not a Go error")
@@ -376,9 +376,9 @@ func TestEngine_RunCompileError(t *testing.T) {
 	eng, err := engine.New(engine.WithCompilers(errCompiler{}))
 	require.NoError(t, err)
 
-	_, fromFile := eng.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{})
-	res, fromMemory := eng.RunSources(t.Context(),
-		[]compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.Tiny)}}, engine.RunOptions{})
+	_, fromFile := eng.Run(t.Context(), writeSpec(t, testspec.OpenAPI31Ping), engine.RunOptions{})
+	res, fromMemory := eng.RunMemorySources(t.Context(),
+		[]compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.OpenAPI31Ping)}}, engine.RunOptions{})
 
 	require.ErrorIs(t, fromFile, assert.AnError)
 	assert.Contains(t, fromFile.Error(), "engine: compile")
@@ -411,7 +411,7 @@ func TestEngine_RunNilDocument(t *testing.T) {
 	}))
 	require.NoError(t, err)
 	// No pass is disabled, but a nil Document must still short-circuit the passes.
-	res, err := eng.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{})
+	res, err := eng.Run(t.Context(), writeSpec(t, testspec.OpenAPI31Ping), engine.RunOptions{})
 	require.NoError(t, err)
 	assert.Nil(t, res.Document)
 	assert.True(t, hasDiagCode(res.Diagnostics, "x/none"))
@@ -473,7 +473,7 @@ func TestEngine_RunKeepsDiagnosticsFromEitherChannel(t *testing.T) {
 				eng, err := engine.New(engine.WithCompilers(tt.comp))
 				require.NoError(t, err)
 
-				res, err := eng.Run(t.Context(), writeSpec(t, testspec.Tiny),
+				res, err := eng.Run(t.Context(), writeSpec(t, testspec.OpenAPI31Ping),
 					engine.RunOptions{DisablePasses: disable})
 
 				require.NoError(t, err)
@@ -526,7 +526,7 @@ func TestEngine_ValidateRuns(t *testing.T) {
 	// removing the passes.Validate call from Run would break this test.
 	eng, err := engine.New(engine.WithCompilers(danglingCompiler{}))
 	require.NoError(t, err)
-	path := writeSpec(t, testspec.Tiny)
+	path := writeSpec(t, testspec.OpenAPI31Ping)
 
 	withPass, err := eng.Run(t.Context(), path, engine.RunOptions{})
 	require.NoError(t, err)
@@ -623,7 +623,7 @@ func TestEngine_RunNewFormatNeedsNoEngineEdit(t *testing.T) {
 	require.NoError(t, err)
 
 	res, err := eng.Run(t.Context(), writeNamed(t, "model.smithy", "$version: \"2\"\nnamespace demo\n"),
-		engine.RunOptions{CompilerOptions: map[string]string{"shape": "Widget"}})
+		engine.RunOptions{TextCompilerOptions: map[string]string{"shape": "Widget"}})
 	require.NoError(t, err)
 	require.NotNil(t, res.Document)
 	assert.Equal(t, compilers.SourceFormat{Name: "smithy", Version: "2.0"}, res.Format)
@@ -643,7 +643,7 @@ func TestEngine_RunHandsTheCompileAReaderForWhatASettingNames(t *testing.T) {
 	named := writeNamed(t, "shapes.txt", "Widget\n")
 
 	_, err = eng.Run(t.Context(), spec, engine.RunOptions{
-		CompilerOptions: map[string]string{"shape": named},
+		TextCompilerOptions: map[string]string{"shape": named},
 	})
 	require.NoError(t, err)
 	require.NotNil(t, comp.reader, "a compiler must be handed a reader it can use")
@@ -661,12 +661,12 @@ func TestEngine_EveryEntryPointRefusesANilContext(t *testing.T) {
 	var noContext context.Context
 	eng, err := engine.New()
 	require.NoError(t, err)
-	spec := compilers.Source{Path: writeSpec(t, testspec.Tiny), Data: []byte(testspec.Tiny)}
+	spec := compilers.Source{Path: writeSpec(t, testspec.OpenAPI31Ping), Data: []byte(testspec.OpenAPI31Ping)}
 	for name, call := range map[string]func() (any, error){
-		"Run":     func() (any, error) { return eng.Run(noContext, spec.Path, engine.RunOptions{}) },
-		"RunSpec": func() (any, error) { return eng.RunSpec(noContext, spec, engine.RunOptions{}) },
-		"RunSources": func() (any, error) {
-			return eng.RunSources(noContext, []compilers.Source{spec}, engine.RunOptions{})
+		"Run":           func() (any, error) { return eng.Run(noContext, spec.Path, engine.RunOptions{}) },
+		"RunMemorySpec": func() (any, error) { return eng.RunMemorySpec(noContext, spec, engine.RunOptions{}) },
+		"RunMemorySources": func() (any, error) {
+			return eng.RunMemorySources(noContext, []compilers.Source{spec}, engine.RunOptions{})
 		},
 		"RunDocument": func() (any, error) {
 			return eng.RunDocument(noContext, &ir.Document{IRVersion: ir.IRVersion}, engine.RunOptions{})
@@ -696,10 +696,10 @@ func TestEngine_RunRefusesTwoOptionChannelsWhateverTheSource(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = eng.Run(t.Context(), writeNamed(t, "notes.txt", "nobody's format\n"), engine.RunOptions{
-		FormatOptions:   "programmatic",
-		CompilerOptions: map[string]string{"shape": "Widget"},
+		TypedCompilerOptions: "programmatic",
+		TextCompilerOptions:  map[string]string{"shape": "Widget"},
 	})
-	require.EqualError(t, err, "engine: set FormatOptions or CompilerOptions, not both")
+	require.EqualError(t, err, "engine: set TypedCompilerOptions or TextCompilerOptions, not both")
 }
 
 // TestEngine_RunHoldsDetectionToTheCallersByteBudget pins the budget reaching
@@ -714,7 +714,7 @@ func TestEngine_RunHoldsDetectionToTheCallersByteBudget(t *testing.T) {
 	spec := writeSpec(t, "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\npaths: {}\n")
 
 	res, err := eng.Run(t.Context(), spec, engine.RunOptions{
-		FormatOptions: openapi.Options{Limits: openapi.Limits{MaxSourceBytes: 8}},
+		TypedCompilerOptions: openapi.Options{Limits: openapi.Limits{MaxSourceBytes: 8}},
 	})
 
 	require.NoError(t, err, "a source past the budget is a spec problem, not a Go error")
@@ -733,11 +733,11 @@ func TestEngine_RunOptionRefusals(t *testing.T) {
 		wantErr string
 	}{
 		{"both channels", engine.RunOptions{
-			FormatOptions:   "programmatic",
-			CompilerOptions: map[string]string{"shape": "Widget"},
-		}, "engine: set FormatOptions or CompilerOptions, not both"},
+			TypedCompilerOptions: "programmatic",
+			TextCompilerOptions:  map[string]string{"shape": "Widget"},
+		}, "engine: set TypedCompilerOptions or TextCompilerOptions, not both"},
 		{"undecodable setting", engine.RunOptions{
-			CompilerOptions: map[string]string{"boom": "yes"},
+			TextCompilerOptions: map[string]string{"boom": "yes"},
 		}, "options for smithy@2.0: decode: boom is not an option"},
 	}
 	for _, tc := range tests {
@@ -752,10 +752,10 @@ func TestEngine_RunOptionRefusals(t *testing.T) {
 	}
 }
 
-// TestEngine_RunCompilerOptionsReachTheOpenAPICompiler asserts through the real
-// compiler what the stubs assert through the seam: the same document compiles
-// differently under a setting no engine code understands.
-func TestEngine_RunCompilerOptionsReachTheOpenAPICompiler(t *testing.T) {
+// TestEngine_RunTextCompilerOptionsReachTheOpenAPICompiler asserts through the
+// real compiler what the stubs assert through the seam: the same document
+// compiles differently under a setting no engine code understands.
+func TestEngine_RunTextCompilerOptionsReachTheOpenAPICompiler(t *testing.T) {
 	t.Parallel()
 	eng, err := engine.New()
 	require.NoError(t, err)
@@ -769,7 +769,7 @@ paths:
 	byTag, err := eng.Run(t.Context(), spec, engine.RunOptions{})
 	require.NoError(t, err)
 	byPath, err := eng.Run(t.Context(), spec, engine.RunOptions{
-		CompilerOptions: map[string]string{"grouping": "path-prefix"},
+		TextCompilerOptions: map[string]string{"grouping": "path-prefix"},
 	})
 	require.NoError(t, err)
 
@@ -812,7 +812,7 @@ func TestEngine_RunNamesWhatItCanCompile(t *testing.T) {
 // it from a bug in the compiler it was calling.
 func TestEngine_RunOnAnUnbuiltEngine(t *testing.T) {
 	t.Parallel()
-	spec := writeSpec(t, testspec.Tiny)
+	spec := writeSpec(t, testspec.OpenAPI31Ping)
 	tests := []struct {
 		name string
 		eng  *engine.Engine
@@ -871,7 +871,7 @@ func TestEngine_RunDiagnosticsAreOneLineEach(t *testing.T) {
 			eng, err := engine.New()
 			require.NoError(t, err)
 
-			res, err := eng.Run(t.Context(), spec, engine.RunOptions{CompilerOptions: settings})
+			res, err := eng.Run(t.Context(), spec, engine.RunOptions{TextCompilerOptions: settings})
 
 			require.NoError(t, err)
 			require.NotNil(t, res)
@@ -957,7 +957,7 @@ func TestEngine_RunHoldsAThrowawayCompilerToItsContract(t *testing.T) {
 			eng, err := engine.New(engine.WithCompilers(throwawayCompiler{shape: tc.shape}))
 			require.NoError(t, err)
 
-			res, err := eng.Run(t.Context(), writeSpec(t, testspec.Tiny),
+			res, err := eng.Run(t.Context(), writeSpec(t, testspec.OpenAPI31Ping),
 				engine.RunOptions{DisablePasses: []string{engine.ValidatePass}})
 
 			if tc.violation == "" {
@@ -985,7 +985,7 @@ func TestEngine_RunASpecNoOneCanLocateIsAGoError(t *testing.T) {
 	boom := errors.New("no working directory")
 	eng, counter := cachedEngine(t, newMemoryCache(), "b1")
 	engine.FailLocate(eng, boom)
-	spec := writeSpec(t, testspec.Tiny)
+	spec := writeSpec(t, testspec.OpenAPI31Ping)
 
 	_, err := eng.Run(t.Context(), spec, engine.RunOptions{})
 
@@ -1042,7 +1042,7 @@ components:
 	}
 
 	for _, allow := range []string{"true", "false"} {
-		opts := engine.RunOptions{CompilerOptions: map[string]string{"allow-external-refs": allow}}
+		opts := engine.RunOptions{TextCompilerOptions: map[string]string{"allow-external-refs": allow}}
 		var first *ir.Document
 		for _, n := range namings {
 			t.Chdir(n.cwd)
@@ -1152,7 +1152,7 @@ func TestEngine_RunReadsASpecAlikeHoweverItIsNamed(t *testing.T) {
 	}
 
 	for _, allow := range []string{"true", "false"} {
-		opts := engine.RunOptions{CompilerOptions: map[string]string{"allow-external-refs": allow}}
+		opts := engine.RunOptions{TextCompilerOptions: map[string]string{"allow-external-refs": allow}}
 		var first *ir.Document
 		for _, n := range namings {
 			t.Chdir(n.cwd)

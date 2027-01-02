@@ -16,6 +16,6 @@ import (
 // Disabled as what turns it off.
 func TestInference_TheZeroValueHonoursThePolicy(t *testing.T) {
 	t.Parallel()
-	assert.True(t, pagination.Inference{}.Honours())
-	assert.False(t, pagination.Inference{Disabled: true}.Honours())
+	assert.True(t, pagination.Inference{}.Enabled())
+	assert.False(t, pagination.Inference{Disabled: true}.Enabled())
 }

@@ -138,7 +138,7 @@ func TestEngine_RunDocumentAgreesWithRun(t *testing.T) {
 		{"the compiler's findings", func() (*engine.Engine, error) { return engine.New() }, findingsSpec, ""},
 		{"the validate pass's findings", func() (*engine.Engine, error) {
 			return engine.New(engine.WithCompilers(notedDanglingCompiler{}))
-		}, testspec.Tiny, "ir/dangling-type-ref"},
+		}, testspec.OpenAPI31Ping, "ir/dangling-type-ref"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -239,9 +239,9 @@ func TestEngine_RunDocumentRefusals(t *testing.T) {
 		{"a finding at an undeclared sentinel", built, false, atSentinel, engine.RunOptions{},
 			"x/odd indexes source -2 of 1"},
 		{"format options", built, false, danglingDocument(),
-			engine.RunOptions{FormatOptions: struct{}{}}, "compiles nothing"},
+			engine.RunOptions{TypedCompilerOptions: struct{}{}}, "compiles nothing"},
 		{"compiler options", built, false, danglingDocument(),
-			engine.RunOptions{CompilerOptions: map[string]string{"grouping": "tags"}}, "compiles nothing"},
+			engine.RunOptions{TextCompilerOptions: map[string]string{"grouping": "tags"}}, "compiles nothing"},
 		{"a threshold naming none", built, false, danglingDocument(),
 			engine.RunOptions{FailOn: "fatal"}, "unknown fail-on threshold"},
 		{"an unbuilt engine", &engine.Engine{}, false, danglingDocument(), engine.RunOptions{}, "uninitialized"},

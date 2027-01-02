@@ -34,7 +34,7 @@ List skills with `grep '^description:' .claude/skills/*/SKILL.md`, not by hand.
 - **Rule.** What to do, stated so it can be checked.
 - **Why.** The failure it prevents, citing the PR or issue whose work showed it (#N), which its
   record may not describe.
-- **Probe.** The command or planted defect that shows whether it holds, unless the Rule is one.
+- **Probe.** The command or synthetic defect that shows whether it holds, unless the Rule is one.
 ```
 
 Word caps, evidence, citations, headings and routing live in `references/rule-format.md`.

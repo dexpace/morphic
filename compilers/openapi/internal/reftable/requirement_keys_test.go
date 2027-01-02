@@ -33,22 +33,22 @@ components:
 func TestBind_ARequirementKeyIsAReferenceWhereItsDocumentReadsOneAsAURI(t *testing.T) {
 	t.Parallel()
 	byURI := func(string) bool { return true }
-	table := reftable.Bind(t.Context(), openapitest.YAMLDocument(t, requirementSpec),
+	table := reftable.Build(t.Context(), openapitest.YAMLDocument(t, requirementSpec),
 		reftable.Config{Self: "spec.yaml", SecuritySchemes: []string{"named"}, KeysByURI: byURI})
-	reference, ok := table.Reference(reftable.DocumentPointer{Pointer: "/security/0/#~1x~1s"}, reftable.RefSecurityScheme)
+	reference, ok := table.ObjectRef(reftable.DocumentPointer{Pointer: "/security/0/#~1x~1s"}, reftable.RefSecurityScheme)
 	require.True(t, ok, "a key naming no entry is a reference")
 	assert.Equal(t, "#/x/s", reference.Hop.Ref)
 	assert.Equal(t, reftable.Resolved, reference.Chain.Status)
 	assert.Equal(t, reftable.DocumentPointer{Pointer: "/x/s"}, reference.Chain.End)
-	_, ok = table.Reference(reftable.DocumentPointer{Pointer: "/security/0/named"}, reftable.RefSecurityScheme)
+	_, ok = table.ObjectRef(reftable.DocumentPointer{Pointer: "/security/0/named"}, reftable.RefSecurityScheme)
 	assert.False(t, ok, "a key naming an entry is that entry's name")
 
 	for name, cfg := range map[string]reftable.Config{
 		"no reading":         {Self: "spec.yaml", SecuritySchemes: []string{"named"}},
 		"a reading of names": {Self: "spec.yaml", KeysByURI: func(string) bool { return false }},
 	} {
-		table := reftable.Bind(t.Context(), openapitest.YAMLDocument(t, requirementSpec), cfg)
-		_, ok := table.Reference(reftable.DocumentPointer{Pointer: "/security/0/#~1x~1s"}, reftable.RefSecurityScheme)
+		table := reftable.Build(t.Context(), openapitest.YAMLDocument(t, requirementSpec), cfg)
+		_, ok := table.ObjectRef(reftable.DocumentPointer{Pointer: "/security/0/#~1x~1s"}, reftable.RefSecurityScheme)
 		assert.False(t, ok, name)
 	}
 }

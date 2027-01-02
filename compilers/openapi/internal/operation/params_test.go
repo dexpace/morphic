@@ -164,7 +164,7 @@ func TestParams_AllLocationsAndStyles(t *testing.T) {
 
 	assert.Positive(t, openapitest.CountDiagsAt(diags, diag.UnloweredConstruct, ir.SeverityWarning), "malformed param default warns")
 	assert.Nil(t, logical["bad"].Default, "and is dropped with its warning, not kept as a zero value")
-	assert.True(t, openapitest.HasDiag(diags, diag.NumericPrecision), "malformed param constraint warns")
+	assert.True(t, openapitest.HasDiag(diags, diag.InvalidNumericLiteral), "malformed param constraint warns")
 }
 
 const componentParamRefSpec = `openapi: 3.1.0

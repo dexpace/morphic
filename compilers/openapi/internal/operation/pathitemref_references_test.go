@@ -19,7 +19,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irverify"
 )
@@ -44,7 +44,7 @@ func TestPathItemRefSiblings_ExternalRefFollowsTheCompilesPolicy(t *testing.T) {
 		t.Helper()
 		opts := compilers.Options{FormatOptions: openapi.Options{AllowExternalRefs: allow}}
 		if allow {
-			opts.Reader = reader.Disk{}
+			opts.Reader = docloader.Default{}
 		}
 		doc, diags, err := openapi.New().Compile(t.Context(),
 			[]compilers.Source{{Path: pathItemRefSiblingsExternalFixture, Data: append([]byte(nil), data...)}}, opts)
@@ -118,7 +118,7 @@ func TestPathItemRefSiblings_EachSideReadsInItsOwnDocument(t *testing.T) {
 	use := filepath.Join(dir, "main.yaml")
 	doc, _, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: use, Data: []byte(crossDocumentUse)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 
@@ -361,12 +361,12 @@ func TestPathItemRefSiblings_AForeignReferentKeepsItsOwnPositions(t *testing.T) 
 		"declared once": {
 			target:  "openapi: 3.1.0\ninfo: {title: Target, version: \"1\"}\npaths:\n  /b:" + item,
 			ref:     "./target.yaml#/paths/~1b",
-			refType: ids.In("target.yaml").AnonymousType("/paths/~1b/parameters/0/schema"),
+			refType: ids.ForDocument("target.yaml").AnonymousType("/paths/~1b/parameters/0/schema"),
 		},
 		"a key written twice": {
 			target:  "B: {}\nB:" + strings.ReplaceAll(item, "\n    ", "\n  "),
 			ref:     "./target.yaml#/B",
-			refType: ids.In("target.yaml").AnonymousType("/B/parameters/0/schema"),
+			refType: ids.ForDocument("target.yaml").AnonymousType("/B/parameters/0/schema"),
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -384,13 +384,13 @@ paths:
     get:
       operationId: useGet
       responses: {"200": {description: OK}}
-`)}}, compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+`)}}, compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 			require.NoError(t, err)
 			require.NotNil(t, doc)
 			assert.Empty(t, irverify.Verify(doc))
 
 			for _, operation := range []ir.Operation{operationByPath(t, doc, "GET", "/a"), operationByPath(t, doc, "POST", "/a")} {
-				assert.Equal(t, ids.DocumentIDNamespace{}.AnonymousType("/paths/~1a/parameters/0/schema"), paramNamed(t, operation, "useP").Type.Target)
+				assert.Equal(t, ids.DocNamespace{}.AnonymousType("/paths/~1a/parameters/0/schema"), paramNamed(t, operation, "useP").Type.Target)
 				assert.Equal(t, tc.refType, paramNamed(t, operation, "refP").Type.Target,
 					"the referent's parameter keeps its own schema, not the use site's at the same index")
 			}
@@ -420,7 +420,7 @@ paths:
     get:
       operationId: useGet
       responses: {"200": {description: OK}}
-`)}}, compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+`)}}, compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 
@@ -551,7 +551,7 @@ func TestPathItemRefSiblings_APointerBesideTheRefReadsTheFieldsInEitherOrder(t *
 // orders, with nothing reported.
 func TestPathItemRefSiblings_APointerIntoTheFieldsTakesWhatTheyDeclare(t *testing.T) {
 	t.Parallel()
-	for _, opts := range []compilers.Options{{}, {Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}}} {
+	for _, opts := range []compilers.Options{{}, {Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}}} {
 		compile := func(src string) (*ir.Document, []ir.Diagnostic) {
 			doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: "spec.yaml", Data: []byte(src)}}, opts)
 			require.NoError(t, err)
@@ -789,7 +789,7 @@ paths:
       responses: {"200": {description: OK}}
 `, "")
 	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: root, Data: []byte(src)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 

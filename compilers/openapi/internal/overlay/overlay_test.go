@@ -45,7 +45,7 @@ components:
 
 // applyTo overlays ov onto a fresh tree of spec and requires that it applied,
 // returning the attribution and the diagnostics it reported along the way.
-func applyTo(t *testing.T, ov string) (overlay.Origin, []ir.Diagnostic) {
+func applyTo(t *testing.T, ov string) (overlay.ApplyResult, []ir.Diagnostic) {
 	t.Helper()
 	origin, _, diags := applied(t, spec, ov, false)
 	require.False(t, diag.HasError(diags), "overlay did not apply: %+v", diags)
@@ -247,7 +247,7 @@ func TestApply_RejectsAnOverlayItCannotRead(t *testing.T) {
 
 			assert.False(t, origin.Applied())
 			require.True(t, diag.HasError(diags), "%q must be refused: %+v", data, diags)
-			assert.Equal(t, diag.OverlayInvalid, diags[0].Code)
+			assert.Equal(t, diag.InvalidOverlay, diags[0].Code)
 			assert.Equal(t, overlayIndex, diags[0].Provenance.Source,
 				"the diagnostic is about the overlay, not the spec")
 		})
@@ -265,7 +265,7 @@ func TestApply_RefusesASelectorBeforeApplyingAnything(t *testing.T) {
 			"  - target: \"$[\"\n    update: {a: b}\n", lax)
 
 		assert.False(t, origin.Applied(), "lax=%v", lax)
-		sameCodes(t, []string{"error " + diag.OverlayInvalid}, diags)
+		sameCodes(t, []string{"error " + diag.InvalidOverlay}, diags)
 		assert.Equal(t, jsontext.Pointer("/actions/1"), diags[0].Provenance.Pointer)
 		sameValue(t, spec, root)
 	}
@@ -292,11 +292,11 @@ func TestApply_RecordsTheOverlayAsAnInputDocument(t *testing.T) {
 }
 
 // TestOrigin_ZeroValueAttributesNothing pins the answer for every compile with
-// no overlay. It is what lets provenance.Doc ask the same question either way,
+// no overlay. It is what lets provenance.DocLocator ask the same question either way,
 // rather than each caller first asking whether there was an overlay at all.
 func TestOrigin_ZeroValueAttributesNothing(t *testing.T) {
 	t.Parallel()
-	var zero overlay.Origin
+	var zero overlay.ApplyResult
 
 	assert.False(t, zero.Applied())
 	assert.Equal(t, 0, zero.Attribution().WriterAt("/components/schemas/Pet"))
@@ -311,7 +311,7 @@ func TestOrigin_ZeroValueAttributesNothing(t *testing.T) {
 
 // applyKeeping is applyTo for a case that needs the tree the overlay left
 // behind, to hand At the nodes it will be asked about.
-func applyKeeping(t *testing.T, ov string) (overlay.Origin, *yaml.Node) {
+func applyKeeping(t *testing.T, ov string) (overlay.ApplyResult, *yaml.Node) {
 	t.Helper()
 	origin, root, diags := applied(t, spec, ov, false)
 	require.False(t, diag.HasError(diags), "overlay did not apply: %+v", diags)

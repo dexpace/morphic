@@ -80,7 +80,7 @@ func withoutAllOfIndices(pointer jsontext.Pointer) string {
 func (g *Merger) identify(merged *ir.Property, decls []declaration, schema, key jsontext.Pointer) {
 	chosenIdentity, inferred := identityDeclaration(decls).property, merged.Provenance.Inferred
 	merged.ID, merged.Provenance = chosenIdentity.ID, chosenIdentity.Provenance
-	if carriedApart(g.Walk, chosenIdentity.Provenance, schema) {
+	if carriedApart(g.Context, chosenIdentity.Provenance, schema) {
 		merged.ID, merged.Provenance = g.IDs.ComposedProperty(key), g.Doc.At(key, declarationPointers(decls)...)
 	}
 	merged.Provenance.Inferred = inferred

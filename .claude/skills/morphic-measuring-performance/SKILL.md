@@ -34,7 +34,7 @@ measured, against `main`, and in the build the gate runs.
 - Measure against a base the branch holds (`references/reading-a-run.md#check-the-base-build`),
   and build the head in the command that measures it
   (`references/reading-a-run.md#build-head-where-measured`).
-- Plant the defect a cost test names: a quadratic loop, an uncharged step, an eager render.
+- Inject the defect a cost test names: a quadratic loop, an uncharged step, an eager render.
 
 ## References
 

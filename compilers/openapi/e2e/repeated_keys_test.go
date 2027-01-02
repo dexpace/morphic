@@ -24,7 +24,7 @@ import (
 )
 
 // duplicateKeyCode is the finding load's table draws for a key written twice.
-const duplicateKeyCode = diag.Validation + "/validation-duplicate-key"
+const duplicateKeyCode = diag.Validation + "/duplicate-key"
 
 // repeatedKeysSpec writes a key twice in an extension of the root, in an
 // extension of an encoding entry, in an undefined key of that entry and in a

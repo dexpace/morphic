@@ -13,8 +13,8 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// rate is a rule rating every finding of code at sev.
-func rate(code string, sev ir.Severity) triage.Rule {
+// override is a rule overriding the severity of every finding of code to sev.
+func override(code string, sev ir.Severity) triage.Rule {
 	return triage.Rule{Code: code, Severity: sev, Reason: "r"}
 }
 
@@ -29,7 +29,7 @@ func TestNewRuleset_RefusesWhatNoRunCanApply(t *testing.T) {
 		want  string
 	}{
 		{"no code", []triage.Rule{{Severity: ir.SeverityWarning, Reason: "r"}}, "names no code"},
-		{"a wildcard", []triage.Rule{rate("openapi/*", ir.SeverityInfo)}, "writes a wildcard"},
+		{"a wildcard", []triage.Rule{override("openapi/*", ir.SeverityInfo)}, "writes a wildcard"},
 		{"a pointer that is no pointer",
 			[]triage.Rule{{Code: "c", Pointer: "components", Severity: ir.SeverityInfo, Reason: "r"}},
 			`pointer "components" is not an RFC 6901 JSON Pointer`},
@@ -39,21 +39,21 @@ func TestNewRuleset_RefusesWhatNoRunCanApply(t *testing.T) {
 		{"two places",
 			[]triage.Rule{{Code: "c", Pointer: "/a", Node: "service/x", Severity: ir.SeverityInfo, Reason: "r"}},
 			"names a pointer and a node"},
-		{"rates and accepts",
-			[]triage.Rule{{Code: "c", Pointer: "/a", Severity: ir.SeverityInfo, Accept: true, Reason: "r"}},
-			"both rates and accepts"},
-		{"accepts everywhere", []triage.Rule{{Code: "c", Accept: true, Reason: "r"}},
-			"accepts without naming a place"},
-		{"does nothing", []triage.Rule{{Code: "c", Pointer: "/a", Reason: "r"}}, "neither rates nor accepts"},
-		{"an unknown severity", []triage.Rule{rate("c", "fatal")},
+		{"overrides and suppresses",
+			[]triage.Rule{{Code: "c", Pointer: "/a", Severity: ir.SeverityInfo, Suppress: true, Reason: "r"}},
+			"both overrides severity and suppresses"},
+		{"suppresses everywhere", []triage.Rule{{Code: "c", Suppress: true, Reason: "r"}},
+			"suppresses without naming a place"},
+		{"does nothing", []triage.Rule{{Code: "c", Pointer: "/a", Reason: "r"}}, "neither overrides severity nor suppresses"},
+		{"an unknown severity", []triage.Rule{override("c", "fatal")},
 			`severity "fatal" is not one of error, warning, info`},
 		{"no reason", []triage.Rule{{Code: "c", Severity: ir.SeverityInfo}}, "gives no reason"},
 		{"a blank reason", []triage.Rule{{Code: "c", Severity: ir.SeverityInfo, Reason: " \t"}}, "gives no reason"},
 		{"one place twice", []triage.Rule{
 			{Code: "c", Pointer: "/a", Severity: ir.SeverityInfo, Reason: "r"},
-			{Code: "c", Pointer: "/a", Accept: true, Reason: "r"},
+			{Code: "c", Pointer: "/a", Suppress: true, Reason: "r"},
 		}, "rule 1 (code \"c\"): rules the findings rule 0 rules"},
-		{"one code twice", []triage.Rule{rate("c", ir.SeverityInfo), rate("d", ir.SeverityInfo), rate("c", ir.SeverityError)},
+		{"one code twice", []triage.Rule{override("c", ir.SeverityInfo), override("d", ir.SeverityInfo), override("c", ir.SeverityError)},
 			"rule 2 (code \"c\"): rules the findings rule 0 rules"},
 		{"one node twice", []triage.Rule{
 			{Code: "c", Node: "service/x", Severity: ir.SeverityInfo, Reason: "r"},
@@ -74,12 +74,12 @@ func TestNewRuleset_RefusesWhatNoRunCanApply(t *testing.T) {
 func TestNewRuleset_TakesEveryRuleItCanApply(t *testing.T) {
 	t.Parallel()
 	rules := []triage.Rule{
-		rate("c", ir.SeverityInfo),
+		override("c", ir.SeverityInfo),
 		{Code: "c", Pointer: "/a~1b~0", Severity: ir.SeverityWarning, Reason: "r"},
-		{Code: "c", Pointer: "/a", Accept: true, Reason: "r"},
-		{Code: "c", Node: "service/x", Accept: true, Reason: "r"},
+		{Code: "c", Pointer: "/a", Suppress: true, Reason: "r"},
+		{Code: "c", Node: "service/x", Suppress: true, Reason: "r"},
 		{Code: "c", Node: "service/y", Severity: ir.SeverityError, Reason: "r"},
-		rate("d", ir.SeverityError),
+		override("d", ir.SeverityError),
 	}
 	_, err := triage.NewRuleset(rules)
 	require.NoError(t, err)
@@ -88,15 +88,15 @@ func TestNewRuleset_TakesEveryRuleItCanApply(t *testing.T) {
 }
 
 // TestNewRuleset_CopiesTheRules holds a ruleset to what it was built from: a
-// caller writing into its list afterwards changes no rating.
+// caller writing into its list afterwards changes no severity.
 func TestNewRuleset_CopiesTheRules(t *testing.T) {
 	t.Parallel()
-	rules := []triage.Rule{rate("c", ir.SeverityInfo)}
+	rules := []triage.Rule{override("c", ir.SeverityInfo)}
 	ruleset, err := triage.NewRuleset(rules)
 	require.NoError(t, err)
 	rules[0].Severity = ir.SeverityError
 
-	findings, _ := ruleset.Rate([]ir.Diagnostic{{Severity: ir.SeverityError, Code: "c"}})
+	findings, _ := ruleset.Apply([]ir.Diagnostic{{Severity: ir.SeverityError, Code: "c"}})
 	require.Len(t, findings, 1)
 	assert.Equal(t, ir.SeverityInfo, findings[0].Severity)
 }

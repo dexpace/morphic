@@ -9,9 +9,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -43,7 +43,7 @@ func TestAllOf_PastTheFlatteningDepthOnlyTheWrapperFolds(t *testing.T) {
 	refused := func(diags []ir.Diagnostic) int {
 		n := 0
 		for _, diagnostic := range diags {
-			if diagnostic.Code == compile.RegistryRefused {
+			if diagnostic.Code == compilerkit.RegistryRefused {
 				n++
 			}
 		}
@@ -54,12 +54,12 @@ func TestAllOf_PastTheFlatteningDepthOnlyTheWrapperFolds(t *testing.T) {
 		depth int
 		want  int
 	}{
-		{"within the depth of both", statement.MaxFlattenDepth - 1, 0},
-		{"past the position's depth, within the wrapper's", statement.MaxFlattenDepth, 0},
+		{"within the depth of both", schemaast.MaxFlattenDepth - 1, 0},
+		{"past the position's depth, within the wrapper's", schemaast.MaxFlattenDepth, 0},
 	} {
 		doc, diags := parseFull(t, spec(tc.depth))
 		assert.Equal(t, tc.want, refused(diags), tc.name)
-		if tc.depth == statement.MaxFlattenDepth {
+		if tc.depth == schemaast.MaxFlattenDepth {
 			outer := requireComponentScalar(t, doc, "Outer", ir.PrimitiveTypeID(ir.PrimitiveAny))
 			assert.Contains(t, outer.Unmodeled, "openapi:allOf", "the position keeps its allOf whole")
 		}

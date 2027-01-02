@@ -18,7 +18,7 @@ import (
 
 // TestCheck_AFindingIsMadeOnceWhereItIsPlaced pins that a finding two positions
 // draw about one node, as an alias mounts it at both, is made once, and that
-// ReadAt names the position that read it first where that is not where it is
+// AnnotateReadPointer names the position that read it first where that is not where it is
 // placed, under Root, where the root is read. The locator takes the place of
 // the source's, placing both tags at the node an anchor writes.
 func TestCheck_AFindingIsMadeOnceWhereItIsPlaced(t *testing.T) {
@@ -31,7 +31,7 @@ func TestCheck_AFindingIsMadeOnceWhereItIsPlaced(t *testing.T) {
 			return ir.Provenance{Pointer: root + jsontext.Pointer(anchor.Replace(string(pointer)))}
 		}
 		for _, readAt := range []bool{false, true} {
-			diags := specrules.NewChecker().Check(t.Context(), &node, "3.1.0", specrules.Options{Locate: locate, ReadAt: readAt, Root: root})
+			diags := specrules.NewChecker().Check(t.Context(), &node, "3.1.0", specrules.Options{Locate: locate, AnnotateReadPointer: readAt, Root: root})
 			require.Len(t, diags, 1, "one node, one finding: %+v", diags)
 			assert.Equal(t, root+"/x-tag/name", diags[0].Provenance.Pointer)
 			want := `Tag Object field "name" must be a string in OpenAPI 3.1 (Tag Object)`
@@ -40,7 +40,7 @@ func TestCheck_AFindingIsMadeOnceWhereItIsPlaced(t *testing.T) {
 			}
 			assert.Equal(t, want, diags[0].Message)
 			assert.Equal(t, `Tag Object field "name" must be a string in OpenAPI 3.1 (Tag Object)`,
-				specrules.AsPlaced(diags[0]).Message, "the finding as placed, whichever position read it")
+				specrules.StripReadAtSuffix(diags[0]).Message, "the finding as placed, whichever position read it")
 		}
 	}
 }
@@ -55,10 +55,10 @@ func TestCheck_ReadAtNamesNoPositionAFindingIsPlacedAt(t *testing.T) {
 		func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: "/x-doc" + pointer} },
 		func(jsontext.Pointer) ir.Provenance { return ir.Provenance{} },
 	} {
-		diags := specrules.NewChecker().Check(t.Context(), &node, "3.1.0", specrules.Options{Locate: locate, ReadAt: true, Root: "/x-doc"})
+		diags := specrules.NewChecker().Check(t.Context(), &node, "3.1.0", specrules.Options{Locate: locate, AnnotateReadPointer: true, Root: "/x-doc"})
 		require.Len(t, diags, 1)
 		assert.NotContains(t, diags[0].Message, "read at")
-		assert.Equal(t, diags[0], specrules.AsPlaced(diags[0]))
+		assert.Equal(t, diags[0], specrules.StripReadAtSuffix(diags[0]))
 	}
 }
 

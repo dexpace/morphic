@@ -12,7 +12,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -60,7 +60,7 @@ func standardMethods() []string {
 // itself through its parents. A name declared twice is nested as its first
 // declaration says, as the lowering groups it.
 func tagParents(evaluator ruler, rule Rule) {
-	list := nodeview.Deref(evaluator.f.byKey["tags"])
+	list := yamltree.Deref(evaluator.f.byKey["tags"])
 	if list == nil || list.Kind != yaml.SequenceNode {
 		return
 	}
@@ -265,7 +265,7 @@ func (l paramList) answers(name string) bool {
 // pathParams reads the path parameters written in list, the parameter list of
 // operation, a $ref into the components read there.
 func pathParams(evaluator ruler, list *yaml.Node, operation operationAt) paramList {
-	node := nodeview.Deref(list)
+	node := yamltree.Deref(list)
 	if node == nil || node.Kind != yaml.SequenceNode {
 		return paramList{}
 	}
@@ -295,9 +295,9 @@ func localParameter(evaluator ruler, ref string) *yaml.Node {
 		return nil
 	}
 	name = jsontext.Pointer(name).LastToken() // name holds no '/', so it is the one token
-	node := evaluator.w.view.ChildByToken(nodeview.Deref(evaluator.w.root), "components")
-	node = evaluator.w.view.ChildByToken(nodeview.Deref(node), "parameters")
-	return evaluator.w.view.ChildByToken(nodeview.Deref(node), name)
+	node := evaluator.w.view.ChildByToken(yamltree.Deref(evaluator.w.root), "components")
+	node = evaluator.w.view.ChildByToken(yamltree.Deref(node), "parameters")
+	return evaluator.w.view.ChildByToken(yamltree.Deref(node), name)
 }
 
 // templateParameters reports a path parameter that names no template expression
@@ -482,7 +482,7 @@ func encodingApplies(evaluator ruler, rule Rule) {
 // minor's construct, warned of as one (walker.reference), so it is left alone
 // there.
 func nullableApplies(evaluator ruler, rule Rule) {
-	node := nodeview.Deref(evaluator.f.byKey["nullable"])
+	node := yamltree.Deref(evaluator.f.byKey["nullable"])
 	if node == nil || !matches(Boolean, node) || !strings.EqualFold(node.Value, "true") ||
 		evaluator.f.writes("type", evaluator.w.minor) || evaluator.f.writes("$ref", evaluator.w.minor) {
 		return
@@ -496,7 +496,7 @@ func nullableApplies(evaluator ruler, rule Rule) {
 // instance holding the entry's key must hold too.
 func dependentRequired(evaluator ruler, rule Rule) {
 	for _, pair := range evaluator.w.view.MappingPairs(evaluator.f.byKey["dependentRequired"]) {
-		list := nodeview.Deref(pair.Val)
+		list := yamltree.Deref(pair.Val)
 		if list == nil || !matches(StringList, list) {
 			evaluator.fail(rule, classType, evaluator.w.path.Child("dependentRequired", pair.Key),
 				"field \"dependentRequired\" entry "+quote(pair.Key)+" must be a list of strings")
@@ -520,7 +520,7 @@ func vocabulary(evaluator ruler, rule Rule) {
 			evaluator.fail(rule, classFormat, evaluator.w.path.Child("$vocabulary", pair.Key),
 				"field \"$vocabulary\" has the key "+quote(pair.Key)+", which must be "+describeFormat(AbsoluteURI))
 		}
-		if node := nodeview.Deref(pair.Val); node == nil || !matches(Boolean, node) {
+		if node := yamltree.Deref(pair.Val); node == nil || !matches(Boolean, node) {
 			evaluator.fail(rule, classType, evaluator.w.path.Child("$vocabulary", pair.Key),
 				"field \"$vocabulary\" entry "+quote(pair.Key)+" must be a boolean")
 		}
@@ -536,7 +536,7 @@ func dependencies(evaluator ruler, rule Rule) {
 		if evaluator.w.cancelled {
 			return
 		}
-		entry := nodeview.Deref(pair.Val)
+		entry := yamltree.Deref(pair.Val)
 		switch {
 		case entry != nil && entry.Kind == yaml.SequenceNode:
 			propertyDependency(evaluator, rule, pair.Key, entry)

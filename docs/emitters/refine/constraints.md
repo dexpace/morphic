@@ -8,7 +8,7 @@ and of every node along the reference the carrier names, each written once: a ca
 only where its use owns no node, so a field over a model or a map finds its counts on that node
 ([annotations](../../ir/annotations.md#one-structural-home-per-declaration)). A model's counts are
 the intersection of those of every model and map its composition brings, `ir.PropertyCountBounds`,
-which `TypePlan` reads ([the flattening](../../ir/models.md#the-flattening)): a model's own
+which `plan.Type` reads ([the flattening](../../ir/models.md#the-flattening)): a model's own
 `Constraints` hold only what its schema writes, so a check reading them alone misses a mixin's
 bound. An enum's bounds are its `Constraints` ([enums](../../ir/enums.md#bounds)). It *builds the
 structure* of a type's check, which bounds apply to which of its members, as typed AST. Each target

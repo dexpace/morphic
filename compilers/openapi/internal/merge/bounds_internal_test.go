@@ -121,18 +121,18 @@ func TestBoundsRelation_JudgesWhichSaysAllTheOtherDoes(t *testing.T) {
 	}{
 		{"neither says anything", nil, nil, relSame},
 		{"nothing against an empty set", nil, &ir.Constraints{}, relSame},
-		{"one bound against none", &ir.Constraints{MaxItems: count(5)}, nil, firstTypeIsNarrower},
-		{"a tighter upper bound", &ir.Constraints{MaxItems: count(5)}, &ir.Constraints{MaxItems: count(9)}, firstTypeIsNarrower},
-		{"a tighter lower bound", &ir.Constraints{MinItems: count(5)}, &ir.Constraints{MinItems: count(1)}, firstTypeIsNarrower},
+		{"one bound against none", &ir.Constraints{MaxItems: count(5)}, nil, relFirstNarrower},
+		{"a tighter upper bound", &ir.Constraints{MaxItems: count(5)}, &ir.Constraints{MaxItems: count(9)}, relFirstNarrower},
+		{"a tighter lower bound", &ir.Constraints{MinItems: count(5)}, &ir.Constraints{MinItems: count(1)}, relFirstNarrower},
 		{"one number spelled two ways", &ir.Constraints{Min: big("10")}, &ir.Constraints{Min: big("1e1")}, relSame},
-		{"a step that is a multiple of the other", &ir.Constraints{MultipleOf: big("6")}, &ir.Constraints{MultipleOf: big("2")}, firstTypeIsNarrower},
+		{"a step that is a multiple of the other", &ir.Constraints{MultipleOf: big("6")}, &ir.Constraints{MultipleOf: big("2")}, relFirstNarrower},
 		{"two steps neither divides", &ir.Constraints{MultipleOf: big("4")}, &ir.Constraints{MultipleOf: big("6")}, relIntersect},
-		{"uniqueItems against none", &ir.Constraints{UniqueItems: true}, nil, firstTypeIsNarrower},
+		{"uniqueItems against none", &ir.Constraints{UniqueItems: true}, nil, relFirstNarrower},
 		{"each adds a bound", &ir.Constraints{MinItems: count(1)}, &ir.Constraints{MaxItems: count(5)}, relIntersect},
 		{"one tighter on each keyword", &ir.Constraints{MinItems: count(2), MaxItems: count(9)}, &ir.Constraints{MinItems: count(1), MaxItems: count(5)}, relIntersect},
 		{"a bound beside an exclusive one", &ir.Constraints{Min: big("5")}, &ir.Constraints{ExclusiveMin: big("5")}, relIntersect},
-		{"one more keyword and the same bound", &ir.Constraints{Pattern: "^a$", MaxItems: count(5)}, &ir.Constraints{MaxItems: count(5)}, firstTypeIsNarrower},
-		{"one pattern against none", &ir.Constraints{Pattern: "^a$"}, nil, firstTypeIsNarrower},
+		{"one more keyword and the same bound", &ir.Constraints{Pattern: "^a$", MaxItems: count(5)}, &ir.Constraints{MaxItems: count(5)}, relFirstNarrower},
+		{"one pattern against none", &ir.Constraints{Pattern: "^a$"}, nil, relFirstNarrower},
 		{"two patterns", &ir.Constraints{Pattern: "^a$"}, &ir.Constraints{Pattern: "^b$"}, relIntersect},
 		{"two precisions", &ir.Constraints{Precision: count(4)}, &ir.Constraints{Precision: count(5)}, relIntersect},
 		{"a tighter bound against another pattern", &ir.Constraints{Pattern: "^a$", MaxLength: count(1)}, &ir.Constraints{Pattern: "^b$", MaxLength: count(9)}, relIntersect},
@@ -377,7 +377,7 @@ func TestFold_NodesDifferingInAKeywordNoOneValueStatesKeepTheChosenDeclaration(t
 		assert.Equal(t, decls[1].property.Type.Target, got.Type.Target, "the later is chosen")
 		assert.Len(t, reg, nodes, "and nothing is minted for it")
 		require.Len(t, *recorded, 1, "the keyword is reported once")
-		assert.Equal(t, diag.ConflictingRedecl, (*recorded)[0].Code)
+		assert.Equal(t, diag.ConflictingRedeclaration, (*recorded)[0].Code)
 		assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+string(declaredAt(0)))
 	})
 
@@ -613,7 +613,7 @@ func TestTypeJudge_ATuplesPositionsCompareOnlyAtAFieldsOwnDepth(t *testing.T) {
 	reg["type/held-bare"] = &ir.List{ID: "type/held-bare", ElementType: ref("type/tuple")}
 	judgment := testJudge(stubResolve(reg), atRoot(&stubWalk{}))
 
-	assert.Equal(t, firstTypeIsNarrower, judgment.relate(ref("type/tuple-min"), ref("type/tuple")), "as a field's own type")
+	assert.Equal(t, relFirstNarrower, judgment.relate(ref("type/tuple-min"), ref("type/tuple")), "as a field's own type")
 	assert.Equal(t, relUnrelated, judgment.relate(ref("type/held-min"), ref("type/held-bare")), "as what a list holds")
 }
 

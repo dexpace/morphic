@@ -19,7 +19,7 @@ import (
 )
 
 // paramRepeatComponents are the components every case below draws on: two
-// parameters holding one slot, and a third holding another.
+// parameters holding one key, and a third holding another.
 const paramRepeatComponents = `components:
   parameters:
     Limit: {name: limit, in: query, schema: {type: integer}}
@@ -48,7 +48,7 @@ func repeatsAt(t *testing.T, src string) map[jsontext.Pointer]string {
 // parameter list is written, lowered or not: a path item's entries an operation
 // shadows, a path item with no operation, a component path item nothing
 // mounts, a component callback, and a webhook. Each repeat is reported once, at
-// itself, naming the first entry holding its slot, whether its entries are
+// itself, naming the first entry holding its key, whether its entries are
 // inline or $refs.
 func TestParameterRepeats_ReportsEveryListTheSourceWrites(t *testing.T) {
 	t.Parallel()
@@ -198,10 +198,10 @@ func TestListRepeats_AWalkThatPanicsIsReported(t *testing.T) {
 	t.Parallel()
 	panics := func(func(soa.WalkItem) bool) { panic("walk fault") }
 	at := func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} }
-	diags := listRepeats(at, Siblings{}, nil, panics)
+	diags := listRepeats(at, PathItemSiblings{}, nil, panics)
 	require.Len(t, diags, 1)
 	assert.Equal(t, ir.SeverityError, diags[0].Severity)
-	assert.Equal(t, diag.Validation, diags[0].Code)
+	assert.Equal(t, diag.Validation+"/walk-failed", diags[0].Code)
 	assert.Contains(t, diags[0].Message, "repeat check panicked: walk fault")
 }
 
@@ -407,7 +407,7 @@ paths: {}
 // entry with no name or an empty one holds none, and a name may recur across
 // lists, since a path item's or an operation's servers replace the ones above
 // them rather than join them. Names equal only once canonicalized are the
-// document package's TestDuplicateServerName_CanonicalCollisionsAreNotReported,
+// servers package's TestDuplicateServerName_CanonicalCollisionsAreNotReported,
 // which proves each collision is real.
 func TestServerRepeats_ReportsOnlyANameOneListRepeatsExactly(t *testing.T) {
 	t.Parallel()

@@ -7,8 +7,8 @@ import (
 	"encoding/json/v2"
 	"strings"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -57,7 +57,7 @@ func (sourceFormatAdmissions) CheckEncoding(encoding *ir.Encoding, value ir.Valu
 // of a value admits it, and any other answers unknown, as does a value of no
 // JSON kind.
 func (sourceFormatAdmissions) CheckUnmodeled(key string, entry ir.UnmodeledEntry, value ir.Value) ir.MatchResult {
-	keyword, _ := annotation.EntryKeyword(key)
+	keyword, _ := unmodeled.EntryKeyword(key)
 	kinds, isInstance := typeformat.KindsOfValue(value)
 	switch {
 	case !isInstance:
@@ -100,7 +100,7 @@ func fieldNoteKeyword(keyword string) bool {
 func withoutShapeEntries(declared ir.Provenance, given ir.Unmodeled) ir.Unmodeled {
 	var out ir.Unmodeled
 	for key, entry := range given {
-		keyword, ok := strings.CutPrefix(key, annotation.EntryKey("", ""))
+		keyword, ok := strings.CutPrefix(key, unmodeled.EntryKey("", ""))
 		shape := ok && !strings.Contains(keyword, "/") && !fieldNoteKeyword(keyword) && writtenAtOrUnder(entry.Provenance, declared)
 		if shape {
 			continue

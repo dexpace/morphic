@@ -312,7 +312,7 @@ func TestScalarChains_CostGrowsWithTheRegistry(t *testing.T) {
 				for i, size := range sizes {
 					counts[i] = question.ask(t, size, order(size))
 				}
-				costtest.AssertMarginalGrowth(t, sizes, counts, question.name)
+				costtest.AssertLinearScaling(t, sizes, counts, question.name)
 			})
 		}
 	}

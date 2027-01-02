@@ -84,7 +84,7 @@ func TestKindInference_AClosureRefusingWhatEveryBranchRequiresAdmitsNothing(t *t
 						findings = append(findings, wantFinding{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/Nullable/oneOf",
 							contains: []string{"a", "b", "additionalProperties", "so no instance satisfies them"}})
 						if version == "3.0.3" {
-							findings = append(findings, wantFinding{code: "openapi/validation/validation-no-effect", pointer: "/components/schemas/Nullable/nullable"})
+							findings = append(findings, wantFinding{code: "openapi/validation/no-effect", pointer: "/components/schemas/Nullable/nullable"})
 						}
 						requireErrorsAndWarnings(t, diags, findings)
 						for _, name := range closed {

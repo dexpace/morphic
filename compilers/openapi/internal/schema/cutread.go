@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 )
 
 // entriesCut decides schema, whose allOf entries a choice cannot compare. An
@@ -19,9 +19,9 @@ import (
 // A false entry beside non-object conjuncts lowers as the closed empty bottom
 // model (composedBottomDecision), while one beside objects stays composed so
 // object properties stay intact.
-func entriesCut(loweringContext lowering.Ctx, schema *statement.Schema, entries []allOfEntry, one bool) refinementDecision {
+func entriesCut(loweringContext schemactx.Context, schema *schemaast.Schema, entries []allOfEntry, one bool) refinementDecision {
 	switch {
-	case slices.ContainsFunc(entries, func(entry allOfEntry) bool { return entry.schema.Truth.ReadsFalse() }):
+	case slices.ContainsFunc(entries, func(entry allOfEntry) bool { return entry.schema.Form.IsFalseSchema() }):
 		if falseEntryBottom(loweringContext, schema, entries) {
 			return composedBottomDecision{}
 		}
@@ -39,14 +39,14 @@ func entriesCut(loweringContext lowering.Ctx, schema *statement.Schema, entries 
 // falseEntryBottom reports whether the non-false conjuncts of schema's allOf
 // exclude objects (so the schema is not a composed object model and should
 // lower through composeBottom like its $ref twin).
-func falseEntryBottom(loweringContext lowering.Ctx, schema *statement.Schema, entries []allOfEntry) bool {
+func falseEntryBottom(loweringContext schemactx.Context, schema *schemaast.Schema, entries []allOfEntry) bool {
 	reader := newAdmissionReaderFor(loweringContext, schema)
 	kinds := reader.written(schema, reader.nullable).kinds
 	for _, entry := range entries {
 		if entry.capped {
 			return false
 		}
-		if entry.schema.Truth.ReadsFalse() || entry.wrapper {
+		if entry.schema.Form.IsFalseSchema() || entry.wrapper {
 			continue
 		}
 		if entry.schema.Ref != nil {
@@ -64,7 +64,7 @@ func falseEntryBottom(loweringContext lowering.Ctx, schema *statement.Schema, en
 // what the conjuncts say, choosing nothing from what the bound let in
 // (docs/compilers/openapi.md#allof-refinement). The kinds are read whole, and a
 // conjunct writing nothing past them says nothing.
-func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts []conjunct, entries int, bound string) refinementDecision {
+func cutRead(loweringContext schemactx.Context, schema *schemaast.Schema, conjuncts []conjunct, entries int, bound string) refinementDecision {
 	kinds, _ := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
 	whole := admitted{kinds: kinds}
 	remaining := declaringPastKinds(conjuncts)
@@ -115,7 +115,7 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 // after a cut read, admits no kind outside kinds (and does not admit null when
 // schema's conjunction forbids it): picking a wider conjunct as principal would
 // drop the narrowing conjuncts beside it without reporting them.
-func cutPrincipalFitsKinds(loweringContext lowering.Ctx, schema *statement.Schema, candidate *conjunct, kinds kindSet) bool {
+func cutPrincipalFitsKinds(loweringContext schemactx.Context, schema *schemaast.Schema, candidate *conjunct, kinds kindSet) bool {
 	if candidate.entry != nil {
 		principalKinds, _ := lowersTo(loweringContext, candidate.entry.schema)
 		if principalKinds&^kinds != 0 {
@@ -135,9 +135,9 @@ func declaringPastKinds(conjuncts []conjunct) []*conjunct {
 	var out []*conjunct
 	for i := range conjuncts {
 		conjunct := &conjuncts[i]
-		role := annotation.AllOfEntrySchema
+		role := unmodeled.AllOfEntrySchema
 		if conjunct.entry == nil {
-			role = annotation.PositionSchema
+			role = unmodeled.PositionSchema
 		}
 		if conjunct.writesRef() || writesPastKinds(conjunct.schema, role) {
 			out = append(out, conjunct)
@@ -149,10 +149,10 @@ func declaringPastKinds(conjuncts []conjunct) []*conjunct {
 // writesPastKinds reports whether schema writes a keyword the reading reads
 // other than its kinds and a key saying nothing; at the position, role
 // PositionSchema, its allOf is the conjunction itself and not counted.
-func writesPastKinds(schema *statement.Schema, role annotation.SchemaRole) bool {
-	return slices.ContainsFunc(schema.Keys, func(key statement.Key) bool {
+func writesPastKinds(schema *schemaast.Schema, role unmodeled.SchemaRole) bool {
+	return slices.ContainsFunc(schema.Keys, func(key schemaast.Key) bool {
 		switch {
-		case keySaysNothing(schema, key), role == annotation.PositionSchema && key.Name == "allOf", key.Name == "type", key.Name == "nullable":
+		case keySaysNothing(schema, key), role == unmodeled.PositionSchema && key.Name == "allOf", key.Name == "type", key.Name == "nullable":
 			return false
 		default:
 			return true
@@ -163,7 +163,7 @@ func writesPastKinds(schema *statement.Schema, role annotation.SchemaRole) bool 
 // soleValueSet returns the one inline conjunct stating a value set some
 // reading converts, the keywords beside the allOf among them, and nil where
 // none or several do.
-func soleValueSet(loweringContext lowering.Ctx, conjuncts []conjunct) *conjunct {
+func soleValueSet(loweringContext schemactx.Context, conjuncts []conjunct) *conjunct {
 	var set *conjunct
 	for i := range conjuncts {
 		conjunct := &conjuncts[i]

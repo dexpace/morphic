@@ -97,7 +97,7 @@ func TestMembers_ReadsGrowWithAHierarchysSizeNotItsDepthSquared(t *testing.T) {
 			return reads
 		}
 		a, b, c := read(100), read(200), read(400)
-		costtest.AssertMarginalGrowth(t, [3]int{100, 200, 400}, [3]int{a, b, c}, fmt.Sprintf("wide %v reads", wide))
+		costtest.AssertLinearScaling(t, [3]int{100, 200, 400}, [3]int{a, b, c}, fmt.Sprintf("wide %v reads", wide))
 	}
 }
 
@@ -334,7 +334,7 @@ func TestMembers_TheSettlementAsksItsContextBeforeEachModel(t *testing.T) {
 		lowerer.Diags.AppendAll(LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
 		rec := membersOf(lowerer.Ctx)
 		ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
-		ctx.OnRefuse = func() { settledAtRefusal = len(rec.settled) }
+		ctx.OnCancel = func() { settledAtRefusal = len(rec.settled) }
 		lowerer.Types.Finish(ctx)
 		return ctx.Calls, settledAtRefusal, len(rec.settled)
 	}

@@ -79,9 +79,9 @@ results.
   reader after its last design change. What it settles between askers is decided by a table of
   every order of askers by every route a read takes, redirects included, each row run; and that
   decision is a design change, read whole again.
-- **Why.** Point reviews of #1940's address guard, `engine/reader/netguard.go`, found four defects
+- **Why.** Point reviews of #1940's address guard, `engine/docloader/netguard.go`, found four defects
   while it was written; a whole reading found three more and a decision, settled by a table; reading
   it whole again found that decision serving a redirected read in one order and refusing it in the
   other (#1940).
 - **Probe.** The report names the guard's last design commit, the whole reading after it, and each
-  table row's verdict in both orders.
+  table row's result in both orders.

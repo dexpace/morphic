@@ -8,8 +8,8 @@
 // composes compilers, passes and targets, and it knows no source format or
 // target.
 //
-// It also owns every read, write and rendering a run needs: engine/reader
-// reads what references name, engine/output writes the document,
-// engine/artifacts plans and makes a generation's writes, engine/report renders
-// diagnostics, and engine/cache keeps what a run compiled.
+// It also owns every read, write and rendering a run needs: engine/docloader
+// loads what references name, engine/irwrite writes the document,
+// engine/filesync reconciles and applies a generation's writes, engine/report
+// renders diagnostics, and engine/cache keeps what a run compiled.
 package engine

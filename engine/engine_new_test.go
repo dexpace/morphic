@@ -57,7 +57,7 @@ func TestNew_LaterOptionWins(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	res, err := eng.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{})
+	res, err := eng.Run(t.Context(), writeSpec(t, testspec.OpenAPI31Ping), engine.RunOptions{})
 
 	require.NoError(t, err, "the failing compiler was replaced")
 	assert.Equal(t, []string{"test/second"}, codesOf(res))
@@ -74,7 +74,7 @@ func TestNew_OptionsCopyTheirLists(t *testing.T) {
 
 	eng, err := engine.New(withCompilers, withPasses)
 	require.NoError(t, err)
-	res, err := eng.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{})
+	res, err := eng.Run(t.Context(), writeSpec(t, testspec.OpenAPI31Ping), engine.RunOptions{})
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"test/kept"}, codesOf(res))
@@ -89,7 +89,7 @@ func TestNew_WithNoPassesRunsNone(t *testing.T) {
 	require.NoError(t, err)
 	defaulted, err := engine.New(engine.WithCompilers(danglingCompiler{}))
 	require.NoError(t, err)
-	path := writeSpec(t, testspec.Tiny)
+	path := writeSpec(t, testspec.OpenAPI31Ping)
 
 	none, err := bare.Run(t.Context(), path, engine.RunOptions{})
 	require.NoError(t, err)

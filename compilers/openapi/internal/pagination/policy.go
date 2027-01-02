@@ -7,7 +7,7 @@ import "github.com/dexpace/morphic/ir"
 
 // InferenceHeuristic is the name an operation's Provenance.Inferred carries
 // where the pagination-inference policy filled its Pagination. It is a
-// constant for the reason service.StreamingInferenceHeuristic is: an auditor
+// constant for the reason servicectx.StreamingInferenceHeuristic is: an auditor
 // greps for it.
 const InferenceHeuristic ir.Inferred = "pagination-inference"
 
@@ -25,6 +25,6 @@ type Inference struct {
 	Disabled bool `json:"disabled,omitzero"`
 }
 
-// Honours reports whether the policy is on, so that an operation's pagination
+// Enabled reports whether the policy is on, so that an operation's pagination
 // is read off the names it uses.
-func (p Inference) Honours() bool { return !p.Disabled }
+func (p Inference) Enabled() bool { return !p.Disabled }

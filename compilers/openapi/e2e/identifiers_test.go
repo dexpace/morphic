@@ -15,7 +15,7 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -51,7 +51,7 @@ func TestCompile_WhatAnotherDocumentDeclaresAnswersAReference(t *testing.T) {
 		doc, diags := compileOnDisk(t, filepath.Join(dir, "spec.yaml"), specNaming(schemas...), false)
 		assertNoErrorDiags(t, diags)
 
-		other := ids.In("other.yaml")
+		other := ids.ForDocument("other.yaml")
 		assert.Equal(t, other.ForPointer("/Pet"), useTarget(t, doc, "ById"))
 		model, ok := doc.Types[other.ForPointer("/Pet")].(*ir.Model)
 		require.True(t, ok)
@@ -81,7 +81,7 @@ func TestCompile_AnIdentifierIsNotRequested(t *testing.T) {
 	for _, schemas := range [][]string{{pet, byID}, {byID, pet}} {
 		dir := t.TempDir()
 		layout(t, dir, map[string]string{"other.yaml": splitPet})
-		recorded := &recordingReader{inner: reader.Disk{}}
+		recorded := &recordingReader{inner: docloader.Default{}}
 		doc, diags, err := openapi.New().Compile(t.Context(),
 			[]compilers.Source{{Path: filepath.Join(dir, "spec.yaml"), Data: []byte(specNaming(schemas...))}},
 			compilers.Options{Reader: recorded, FormatOptions: openapi.Options{AllowExternalRefs: true}})
@@ -146,7 +146,7 @@ components:
 		assertNoErrorDiags(t, diags)
 		docs = append(docs, doc)
 
-		in := ids.In("other.yaml")
+		in := ids.ForDocument("other.yaml")
 		target := in.ForPointer("/components/schemas/Tree")
 		children, ok := doc.Types[in.ForPointer("/components/schemas/Tree/properties/children")].(*ir.List)
 		require.True(t, ok, "%+v", diags)

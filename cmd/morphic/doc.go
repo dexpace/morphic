@@ -6,8 +6,8 @@
 //
 // It parses flags, runs the engine and turns the run into an exit code. What
 // it prints is the engine's to produce: engine/report renders the findings
-// and --explain, engine/output writes the document, and engine/artifacts
-// carries out the writes a run planned. The CLI chooses only the streams; every
-// stage below the engine emits typed ir.Diagnostic values and never writes to
-// stderr (architecture §4).
+// and --explain, engine/irwrite writes the document, and engine/filesync
+// applies the changesets a run reconciled. The CLI chooses only the streams;
+// every stage below the engine emits typed ir.Diagnostic values and never
+// writes to stderr (architecture §4).
 package main

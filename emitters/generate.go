@@ -15,12 +15,12 @@ import (
 	"github.com/dexpace/morphic/pathfold"
 )
 
-// Generation is one target's output, held to the contract
+// TargetOutput is one target's output, held to the contract
 // (docs/emitters/contract/emitter.md#the-checked-calls): the key and the
-// configuration of the Bound that generated it, and the artifacts and
-// findings its generator returned, copied once and checked. The caller owns
+// configuration of the ConfiguredTarget that generated it, and the artifacts
+// and findings its generator returned, copied once and checked. The caller owns
 // every byte of it.
-type Generation struct {
+type TargetOutput struct {
 	// Target is the key the generating target is registered under.
 	Target TargetKey
 	// Configuration is what the generator was configured with, as the
@@ -32,26 +32,26 @@ type Generation struct {
 	Diagnostics []ir.Diagnostic
 }
 
-// Generate runs b's generator on input behind a barrier and holds what it
+// Generate runs c's generator on input behind a barrier and holds what it
 // returns to the contract (docs/emitters/contract/emitter.md#the-checked-calls).
-// The zero Bound, a nil ctx and an input missing its document, facts or plan
-// are caller mistakes. A ctx done before the call yields ctx's error as it is,
-// the target not called. A panic in the target is a breach wrapping
+// The zero ConfiguredTarget, a nil ctx and an input missing its document, facts
+// or plan are caller mistakes. A ctx done before the call yields ctx's error as
+// it is, the target not called. A panic in the target is a breach wrapping
 // ErrContract, even where ctx is done; otherwise a ctx done once it returns
 // yields ctx's error, its output dropped unjudged, and an output breaking a
-// duty is a breach. Whatever fails, the Generation is zero.
-func (b Bound) Generate(ctx context.Context, input EmitterInput) (Generation, error) {
-	if b.generator == nil {
-		return Generation{}, errors.New("emitters: generate: the zero Bound names no target")
+// duty is a breach. Whatever fails, the TargetOutput is zero.
+func (c ConfiguredTarget) Generate(ctx context.Context, input Input) (TargetOutput, error) {
+	if c.generator == nil {
+		return TargetOutput{}, errors.New("emitters: generate: the zero ConfiguredTarget names no target")
 	}
 	if ctx == nil {
-		return Generation{}, fmt.Errorf("emitters: generate %s: nil context", b.key)
+		return TargetOutput{}, fmt.Errorf("emitters: generate %s: nil context", c.key)
 	}
 	if err := checkInput(input); err != nil {
-		return Generation{}, fmt.Errorf("emitters: generate %s: %w", b.key, err)
+		return TargetOutput{}, fmt.Errorf("emitters: generate %s: %w", c.key, err)
 	}
 	if err := ctx.Err(); err != nil {
-		return Generation{}, err
+		return TargetOutput{}, err
 	}
 
 	// The IR is read-only to a target, but nothing stops one writing it, so
@@ -60,22 +60,22 @@ func (b Bound) Generate(ctx context.Context, input EmitterInput) (Generation, er
 	// cannot widen which sources its findings may name. An entry holds
 	// strings alone, so the copy shares nothing a target can write.
 	sources := slices.Clone(input.Doc.Sources)
-	var output EmitterOutput
-	if caught := panicguard.Catch(func() { output = b.generator.Generate(ctx, input) }); caught != nil {
-		return Generation{}, contractf("emitters: generate %s: Generate: %w", b.key, caught)
+	var output Output
+	if caught := panicguard.Catch(func() { output = c.generator.Generate(ctx, input) }); caught != nil {
+		return TargetOutput{}, contractf("emitters: generate %s: Generate: %w", c.key, caught)
 	}
 	if err := ctx.Err(); err != nil {
-		return Generation{}, err
+		return TargetOutput{}, err
 	}
 	// The target may keep what it returned and change it later, so the output
 	// is copied before any check reads it, and the copy is what is checked and
 	// returned.
 	output = copyOutput(output)
-	if err := checkOutput(b.key, output, sources); err != nil {
-		return Generation{}, contractf("emitters: generate %s: %w", b.key, err)
+	if err := checkOutput(c.key, output, sources); err != nil {
+		return TargetOutput{}, contractf("emitters: generate %s: %w", c.key, err)
 	}
-	return Generation{
-		Target: b.key, Configuration: b.configuration,
+	return TargetOutput{
+		Target: c.key, Configuration: c.configuration,
 		Artifacts: output.Artifacts, Diagnostics: output.Diagnostics,
 	}, nil
 }
@@ -83,7 +83,7 @@ func (b Bound) Generate(ctx context.Context, input EmitterInput) (Generation, er
 // checkInput returns nil for an input holding the document, the facts and
 // the plan, the three the engine computes before any target runs, and
 // otherwise an error naming the first that is nil.
-func checkInput(input EmitterInput) error {
+func checkInput(input Input) error {
 	if input.Doc == nil {
 		return errors.New("input has a nil Doc")
 	}
@@ -100,12 +100,12 @@ func checkInput(input EmitterInput) error {
 // too, and its findings, each Related list copied too. A target may keep what
 // it returned and change it later, and what Generate checked must be what its
 // caller holds.
-func copyOutput(output EmitterOutput) EmitterOutput {
+func copyOutput(output Output) Output {
 	artifacts := slices.Clone(output.Artifacts)
 	for index := range artifacts {
 		artifacts[index].Content = bytes.Clone(artifacts[index].Content)
 	}
-	return EmitterOutput{Artifacts: artifacts, Diagnostics: copyDiagnostics(output.Diagnostics)}
+	return Output{Artifacts: artifacts, Diagnostics: copyDiagnostics(output.Diagnostics)}
 }
 
 // checkOutput returns nil for output the target keyed key may return from a
@@ -116,47 +116,47 @@ func copyOutput(output EmitterOutput) EmitterOutput {
 // findings, then whether the output says what it wrote or why it wrote
 // nothing, each check returning the first breach it finds, so an output
 // breaking several duties names the same one on every run.
-func checkOutput(key TargetKey, output EmitterOutput, sources []ir.SourceInfo) error {
-	if err := CheckArtifacts(output.Artifacts); err != nil {
+func checkOutput(key TargetKey, output Output, sources []ir.SourceInfo) error {
+	if err := ValidateArtifacts(output.Artifacts); err != nil {
 		return err
 	}
-	if err := checkFindings(key, output.Diagnostics, sources); err != nil {
+	if err := checkDiagnostics(key, output.Diagnostics, sources); err != nil {
 		return err
 	}
 	return checkNoArtifacts(key, output)
 }
 
-// CheckArtifacts returns nil for artifacts Bound.Generate admits: each path
-// one the emit rules admit, in byte order, no two folding alike and none
-// beneath a file (docs/emitters/emit/rules.md), and each header at its
+// ValidateArtifacts returns nil for artifacts ConfiguredTarget.Generate admits:
+// each path one the emit rules admit, in byte order, no two folding alike and
+// none beneath a file (docs/emitters/emit/rules.md), and each header at its
 // placement. Otherwise it returns an error naming the first artifact to break
 // a rule.
-func CheckArtifacts(artifacts []Artifact) error {
+func ValidateArtifacts(artifacts []Artifact) error {
 	if err := checkPaths(artifacts, pathfold.Fold); err != nil {
 		return err
 	}
 	return checkHeaders(artifacts)
 }
 
-// CheckGeneration returns nil for a generation whose target, configuration and
-// artifacts are ones Bound.Generate returns: a key TargetKey.Validate admits, a
-// version of 1 or later beside a canonical form, what CheckArtifacts admits, and
-// findings that follow the no-artifacts contract as checkNoArtifacts holds
-// Generate's to it, without which an SDK a target forgot to write would read as
-// one with nothing left in it. Otherwise it returns an error naming the rule
-// broken. A caller holds a Generation it did not get from Generate here; its
-// findings are held to that contract alone.
-func CheckGeneration(generation Generation) error {
-	if err := generation.Target.Validate(); err != nil {
+// ValidateTargetOutput returns nil for a target output whose target,
+// configuration and artifacts are ones ConfiguredTarget.Generate returns: a key
+// TargetKey.Validate admits, a version of 1 or later beside a canonical form,
+// what ValidateArtifacts admits, and findings that follow the no-artifacts
+// contract as checkNoArtifacts holds Generate's to it, without which an SDK a
+// target forgot to write would read as one with nothing left in it. Otherwise
+// it returns an error naming the rule broken. A caller holds a TargetOutput it
+// did not get from Generate here; its findings are held to that contract alone.
+func ValidateTargetOutput(output TargetOutput) error {
+	if err := output.Target.Validate(); err != nil {
 		return fmt.Errorf("target key: %w", err)
 	}
-	if err := checkConfiguration(generation.Configuration); err != nil {
+	if err := checkConfiguration(output.Configuration); err != nil {
 		return err
 	}
-	if err := CheckArtifacts(generation.Artifacts); err != nil {
+	if err := ValidateArtifacts(output.Artifacts); err != nil {
 		return err
 	}
-	return checkNoArtifacts(generation.Target, EmitterOutput{Artifacts: generation.Artifacts, Diagnostics: generation.Diagnostics})
+	return checkNoArtifacts(output.Target, Output{Artifacts: output.Artifacts, Diagnostics: output.Diagnostics})
 }
 
 // checkNoArtifacts returns nil for output of the target keyed key that follows
@@ -164,7 +164,7 @@ func CheckGeneration(generation Generation) error {
 // no finding is coded emitters/<key>/no-artifacts; with none, each finding so
 // coded is a warning, and an error or such a warning says why. Otherwise it
 // returns an error naming the rule broken.
-func checkNoArtifacts(key TargetKey, output EmitterOutput) error {
+func checkNoArtifacts(key TargetKey, output Output) error {
 	if len(output.Artifacts) > 0 {
 		return refuseNoArtifacts(key, output.Diagnostics, "a generation wrote an artifact")
 	}
