@@ -127,7 +127,7 @@ new term adds it here, as compilers, SDK generators, OpenAPI or Go already use i
 | manifest | The JSON record (`emitters/manifest`, `morphic.manifest.json`) at a target's output root tracking inputs, file digests, shipped symbols, and kept regions ([write / integrate](write-integrate.md)). |
 | surface | The language-neutral projection of an SDK's public API (`emitters/surface`), which a generation returns and an extractor reads from source, compared to find breaking changes ([surface verification](surface-verification.md)). |
 | symbol key | What the manifest, a span and a surface record name a declared symbol by: its entity's IR ID and, for a symbol derived from one, the derivation after it (`emitters/symbolkey`) ([write / integrate](write-integrate.md)). |
-| changeset | The writes, prunes and directory removals a generation needs under its output root, computed before the run's verdict and applied after it (`filesync.Changeset`, in `engine/filesync`) ([write / integrate](write-integrate.md#every-write-is-planned-before-the-verdict)). The documents still write it *write plan*, and that one *the plan*. |
+| changeset | The writes, prunes and directory removals a generation needs under its output root, computed before the run's verdict and applied after it (`filesync.Changeset`, in `engine/filesync`) ([write / integrate](write-integrate.md#every-write-is-planned-before-the-verdict)). The documents still write it *write plan*, and [write / integrate](write-integrate.md) also *the plan*. |
 
 ## Where the emitter sits
 

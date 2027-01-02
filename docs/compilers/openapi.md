@@ -55,7 +55,7 @@ the same change, using standard OpenAPI, JSON Schema, or compiler terminology.
 | precedent, superseded | What a rule takes over the others, such as a declaration, a union or a value set, and each it does not take. A fold's report of two declarations names the one taken under `ir.RelatedPrecedent`. | chosen, passed over |
 | unconsumed | Read by no lowering. | unread |
 | unimplemented | Without a typed field in the IR yet, preserved verbatim in `Unmodeled` under `ir.ReasonUnimplemented`. | |
-| unsupported keyword | A keyword without a typed field on the node its position lowers to, though another kind of node may have one. It is preserved verbatim in `Unmodeled`, under `ir.ReasonDegradedLowering` where one does. | unhomed, no home |
+| unsupported keyword | A keyword without a typed field on the node its position lowers to, though another kind of node may have one. It is preserved verbatim in `Unmodeled`, under the reason its rule states ([`shape-applicator`](#shape-applicator), [`content-vocabulary`](#content-vocabulary)). | unhomed, no home |
 | no-op | Adds no constraint beyond what the rest of the conjunction already expresses. | says nothing |
 | fixup | A decision taken in a step run once the type registry is whole, most often a `compilerkit.Fixup`, as the fold of a model's members is. | settle, settlement |
 | interpretation | How a spec minor version or compiler policy interprets a keyword (for example, `nullable-inference` interpreting `nullable: true`). | reading |
@@ -71,13 +71,13 @@ the same change, using standard OpenAPI, JSON Schema, or compiler terminology.
 | redundant | Repeats a constraint another conjunct already declares (such as a `type` repeating its `$ref` target's kind). | restates |
 | overlay action | An OpenAPI Overlay action, which updates, copies or removes nodes in the document ([`overlays`](#overlays)). | |
 
-Retired in the senses given, so written in no rule: *stand* (use a literal verb), *voice*, *claim*
-and *ledger* (for pending unmodeled entries), *elect* / *beat* / *winner* / *loser* / *keeper* (use
-*precedent* / *superseded*), *meet* and *join* (for an *intersection*), *silent* and *inert* (use
-*no-op*), *verdict* outside harness results (use *match result*), *reach* for scope (use *keyword
-scope*), *planted* (use *mutant* / *synthetic* / *fixture*), *witness* (use *coverage manifest* /
-*fixture*), and *redden* / *bite* (use *failing*). Existing diagnostic codes, stable rule keys and
-code names retain their identifiers.
+Retired in the senses given, so written in no rule: *stand*, in every sense (use a literal verb),
+*voice*, *claim* and *ledger* (for pending unmodeled entries), *elect* / *beat* / *winner* / *loser*
+/ *keeper* (use *precedent* / *superseded*), *meet* and *join* (for an *intersection*), *silent* and
+*inert* (use *no-op*), *verdict* outside harness results (use *match result*), *reach* for scope
+(use *keyword scope*), *planted* (use *mutant* / *synthetic* / *fixture*), *witness* (use *coverage
+manifest* / *fixture*), and *redden* / *bite* (use *failing*). Existing diagnostic codes, stable
+rule keys and code names retain their identifiers.
 
 ## 1. Reading a document
 

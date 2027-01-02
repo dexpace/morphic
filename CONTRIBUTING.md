@@ -43,15 +43,15 @@ Read the documents for your layer, and skip the rest until you need them.
 ### Where a test goes
 
 - **A unit test sits beside the code it tests,** in its package, in the `_test.go` named after the
-  file that declares what the test's name says it tests, as `TestTypes_RegisterTakesNoCoordinate`,
-  of `TypeInterner` in `compilers/compilerkit/types.go`, sits in `types_test.go`. Once a file's
-  tests split by topic, each part keeps that prefix, as `load_entry_internal_test.go` does beside
-  `load.go`. A scenario several files of a package decide together goes in a file named for the
-  scenario, as `passes/validate_propids_test.go` is, a check over a whole package in one named for
+  file that declares what the test's name says it tests, as `TestCheckDeclaredIDs_EmptyPropertyID`,
+  of `checkDeclaredIDs` in `ir/irverify/declared.go`, sits in `declared_internal_test.go`. Once a
+  file's tests split by topic, each part keeps that prefix, as `load_entry_internal_test.go` does
+  beside `load.go`. A scenario several files of a package decide together goes in a file named for
+  the scenario, as `passes/validate_propids_test.go` is, a check over a whole package in one named for
   what it checks, as `ir/nofloat_test.go` is, and in a package of one source file a test file needs
-  no prefix. *Fails if missed:* `make coverage`, for a test in another package than its code, since
-  coverage counts only a package's own tests. Nothing fails for a test in the wrong file of its
-  package.
+  no prefix.
+  *Fails if missed:* `make coverage`, for a test in another package than its code, since coverage
+  counts only a package's own tests. Nothing fails for a test in the wrong file of its package.
 - **A test is external, `package x_test`, unless it cannot be.** It reaches what it must of the
   package's internals through the package's `export_test.go`, which names each one once, under its
   exported spelling or, where that is taken, a name that says what it adds, as
