@@ -584,7 +584,7 @@ func encodedRegistry() map[ir.TypeID]ir.TypeDef {
 	return reg
 }
 
-// TestKindOf_AnEncodedScalarIsReadAsItsValuesTravel pins travelsAs and
+// TestKindOf_AnEncodedScalarIsReadAsItsValuesTravel pins instanceTypeOf and
 // rewritesText: a Scalar whose WireType does not spell its base is read as
 // that type, as seconds written as an integer are an integer, while a base
 // its WireType spells keeps its kind, as bytes do under base64; and a string
@@ -671,7 +671,7 @@ func TestValueKind_AnUnjudgedKindAnswersUnknown(t *testing.T) {
 	assert.Equal(t, relDisjoint, literalAgainst(stringValue("Sun, 06 Nov 1994 08:49:37 GMT"), offset, false))
 }
 
-// TestKindOf_ANumberAsTextIsAString pins travelsAs: a Scalar whose Encoding
+// TestKindOf_ANumberAsTextIsAString pins instanceTypeOf: a Scalar whose Encoding
 // carries a number as a string has a string's instances, so it relates to a
 // string and not to its number, while bytes, which JSON spells as a string
 // already, keeps its own kind however it is encoded, a kind with no judge

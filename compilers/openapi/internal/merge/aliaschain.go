@@ -218,10 +218,10 @@ func kindWalkEndAtChainEnd(id ir.TypeID, typeDef ir.TypeDef) kindWalkEnd {
 
 // kindWalkEndFrom is where the kind walk from the alias scalar ends, next where
 // it ends from scalar's Base: next, or the type scalar's values travel as
-// (travelsAs).
+// (instanceTypeOf).
 func kindWalkEndFrom(lookup ir.TypeLookup, scalar *ir.Scalar, next kindWalkEnd) kindWalkEnd {
-	if travels := travelsAs(lookup, scalar); travels != scalar.Base.Target {
-		next = kindWalkEnd{end: travels}
+	if instanceType := instanceTypeOf(lookup, scalar); instanceType != scalar.Base.Target {
+		next = kindWalkEnd{end: instanceType}
 	}
 	if next.end != "" && scalar.Encoding.Encodes() {
 		next.encoding = scalar.Encoding
@@ -256,12 +256,12 @@ type endKind struct {
 	read      bool
 }
 
-// travelsAs returns the type the values of scalar are instances of: its Base,
-// but for a Base its Encoding's WireType does not spell, whose values then
-// travel as that type, as an instant written as its seconds is a number. A Base
+// instanceTypeOf returns the type the values of scalar are instances of: its Base,
+// but for a Base its Encoding's WireType does not spell, whose values are then
+// of that type, as an instant written as its seconds is a number. A Base
 // the WireType spells keeps its own kind, as bytes written as a base64 string
 // do.
-func travelsAs(lookup ir.TypeLookup, scalar *ir.Scalar) ir.TypeID {
+func instanceTypeOf(lookup ir.TypeLookup, scalar *ir.Scalar) ir.TypeID {
 	if scalar.Encoding == nil || scalar.Encoding.WireType == nil {
 		return scalar.Base.Target
 	}

@@ -44,13 +44,13 @@ func primitiveKinds(primitiveKind ir.PrimitiveKind) typeformat.JSONInstanceKinds
 }
 
 // scalarKinds is the set of JSON instance kinds the values of scalar are:
-// those of the kind they travel as (travelsAs, registry.kindOf), every kind
+// those of the type they are instances of (instanceTypeOf, registry.kindOf), every kind
 // where the walk reads none.
 func (r registryReader) scalarKinds(scalar *ir.Scalar) typeformat.JSONInstanceKinds {
 	if scalar.Base == nil {
 		return typeformat.EveryInstanceKind
 	}
-	kind, ok := r.kindOf(ir.TypeRef{Target: travelsAs(r.lookup, scalar)})
+	kind, ok := r.kindOf(ir.TypeRef{Target: instanceTypeOf(r.lookup, scalar)})
 	if !ok {
 		return typeformat.EveryInstanceKind
 	}

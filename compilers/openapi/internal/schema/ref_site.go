@@ -343,7 +343,7 @@ type TypeTargetSite struct {
 	Pointer jsontext.Pointer
 }
 
-// TypeTarget is one resolved type target written at an TypeTargetSite: ID is the
+// TypeTarget is one resolved type target written at a TypeTargetSite: ID is the
 // lowered ir.TypeID, Path is the RFC 6901 JSON Pointer from TypeTargetSite.Pointer
 // to the reference string (such as "/$ref", "/mapping/cat", "/defaultMapping"),
 // Ref is the reference string written in the source, and Discriminator marks

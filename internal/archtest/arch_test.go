@@ -179,7 +179,9 @@ var rules = map[string][]string{
 	// The typed model bindings and reference-object lookup over a reftable:
 	// mapping each schema and wrapper to its position, building external schema
 	// targets behind diag's panic barrier, and resolving non-schema Reference
-	// Objects and their sibling docs.
+	// Objects and their sibling docs. It reaches nothing that lowers: following a
+	// reference far enough to lower its target recurses back into the schema
+	// walk, so that stays with the walk.
 	"compilers/openapi/internal/refmodel": {module + "/ir",
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/docpath",
@@ -239,7 +241,12 @@ var rules = map[string][]string{
 		"go.yaml.in/yaml/v3"},
 	// What a schema or use site says about itself rather than about its shape:
 	// docs, deprecation, redaction, visibility, XML hints, extensions, examples,
-	// and value constraints, delegating verbatim preservation to unmodeled.
+	// and value constraints, delegating verbatim preservation to unmodeled. It
+	// reads each schema from its statement, and holds no opinion about lowering,
+	// so it sits below the schema lowering that asks it questions and above
+	// nothing that asks it any. It reaches value for a scalar's reading, the
+	// library's extensions package for the extension map of an object that is no
+	// schema, and provenance for where what it keeps and reports is placed.
 	"compilers/openapi/internal/annotation": {module + "/ir",
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/jsonpointer",
@@ -294,14 +301,17 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/provenance",
 		module + "/compilers/openapi/internal/value", "go.yaml.in/yaml/v3",
 		module + "/compilers/openapi/internal/jsonpointer"},
-	// The entry side: parse, check, resolve. It indexes the tree its one decode
-	// produced through treescan, applies the caller's overlay through overlay,
-	// places what it finds through provenance, and holds the tree, and what its
-	// references reach, to the specification's rules through specrules, each
-	// within its budget through budget. It reaches docpath and refmodel to
-	// locate documents and build typed bindings, the library's marshaller to
+	// The entry side: parse, check, resolve. It summarizes the tree its one
+	// decode produced, and runs the pre-lowering refusals over that summary,
+	// through treescan, applies the caller's overlay through overlay, places what
+	// it finds through provenance, and holds the tree, and what its references
+	// reach, to the specification's rules through specrules, each within its
+	// budget through budget. It reaches docpath and refmodel to locate documents,
+	// to build the typed bindings and to read which mapping values name a
+	// position in the source as the lowering will, the library's marshaller to
 	// build the object a reference lands on in raw YAML, and the library's core
-	// models for media type references (load.MediaTypes).
+	// models for media type references (load.MediaTypes). It reaches nothing that
+	// lowers: at this point there is no document to lower.
 	"compilers/openapi/internal/load": {module + "/ir", module + "/compilers",
 		module + "/compilers/openapi/internal/reftable",
 		module + "/compilers/openapi/internal/docpath",
@@ -336,7 +346,9 @@ var rules = map[string][]string{
 	// and reference-key checks, budget for the model pairs a judgment compares,
 	// diag for what a fold reports, ids for the identity a field takes of its
 	// own, provenance to place what it reports, typeformat for how two primitive
-	// kinds relate, and rfc3339 for the time format's text.
+	// kinds relate, and rfc3339 for the time format's text, which no primitive
+	// kind holds. The registry and the walk that declared the field reach it as
+	// values, which is what keeps the conflict lattice drivable without a walk.
 	"compilers/openapi/internal/merge": {module + "/ir",
 		module + "/compilers/openapi/internal/unmodeled",
 		module + "/compilers/openapi/internal/budget",
@@ -361,8 +373,17 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/ids",
 		module + "/compilers/openapi/internal/jsonpointer"},
 	// What the schema lowering reads: the document whose content it reads, the
-	// caller's policies and the indexes derived at entry. It is the substrate
-	// the schema walk and the service walks share and so must reach neither.
+	// caller's policies and the indexes derived at entry. It is the substrate the
+	// schema walk and the service walks share and so must reach neither. It takes
+	// what the load phase read as values of the packages below, never load
+	// itself: reftable and refmodel for where each $ref lands, which its scope
+	// reads, docpath for where the compile's files lie, and dialect for the rows
+	// each schema is read with, which specrules states, the dialect question
+	// asked of the table, never of the version. It reaches schemaname for what
+	// each position is called, budget for the limits it holds, provenance and
+	// diag for where a position of its document is placed, ids for how the IDs of
+	// what that document declares are qualified, promotion for the policy it
+	// carries, and schemaast for what each schema says, read once for the run.
 	"compilers/openapi/internal/schemactx": {module + "/ir",
 		module + "/compilers/openapi/internal/reftable",
 		module + "/compilers/openapi/internal/docpath",
@@ -376,10 +397,15 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/promotion",
 		module + "/compilers/openapi/internal/provenance",
 		module + "/compilers/openapi/internal/schemaast"},
-	// What the service lowerings read beside the schema lowering's context,
-	// which it embeds: the parsed document, the source's index, how
-	// operations group, which media types stream or are binary, and the budget
-	// a $ref's copies are charged against.
+	// What the service lowerings read beside the schema lowering's context, which
+	// it embeds: the parsed document, the source's index, how operations group,
+	// which media types stream or are binary, and the budget a $ref's copies are
+	// charged against. It reaches load for what the load phase modelled beside
+	// path items' $refs and the media types it resolved, provenance and ids for
+	// where each document it read places its positions and how it qualifies their
+	// IDs, yamltree and yaml to weigh the declaration a $ref names, unmodeled to
+	// keep what a reference writes beside its $ref, and promotion for the list of
+	// texts a group path is read as. The schema walk reaches none of it.
 	"compilers/openapi/internal/servicectx": {module + "/ir",
 		module + "/compilers/openapi/internal/unmodeled",
 		module + "/compilers/openapi/internal/reftable",
@@ -419,6 +445,7 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/promotion",
 		module + "/compilers/openapi/internal/refmodel",
 		module + "/compilers/openapi/internal/servicectx",
+		module + "/compilers/openapi/internal/specrules",
 		"github.com/speakeasy-api/openapi/openapi",
 		module + "/compilers/openapi/internal/jsonpointer"},
 	// What a deprecation names as its replacement, by a key or in its message,
@@ -761,7 +788,7 @@ var rules = map[string][]string{
 	// What the analyzers refuse, planted in a tree laid out like the module. It
 	// reaches what the rules are about: ir's types, the framework, the parser
 	// library's reference readings, and its own packages, look-alikes of ir and
-	// compile among them.
+	// compilerkit among them.
 	"internal/lintrules/testdata/mod": {module + "/ir", module + "/compilers/compilerkit",
 		module + "/internal/lintrules/testdata/mod" + subtreeSuffix,
 		"github.com/speakeasy-api/openapi/expression", "github.com/speakeasy-api/openapi/references"},
