@@ -60,11 +60,10 @@ the implicit one in already: a `Discriminator` marked `IsInferred`
 ([unions](../../ir/unions.md#tag-modes)) tags the union, and refine reads it as an explicit one,
 since the payload names its variant by it all the same. The decisive divergence: ogen computes this
 *while building the Go model*, so a union it cannot discriminate aborts the whole generation.
-Because Morphic keeps `Union` lossless in the IR and only an emitter picks a strategy, a refiner
-that finds no strategy emits a coded diagnostic and decodes every value into the fallback
-below, which keeps its bytes as they arrived — a degrade, never a whole-document failure
-([T-7](../testing/mandatory-tests.md)). That graceful-degradation margin is exactly what the ABI
-seam buys and the fused-pipeline generator cannot have.
+Because Morphic keeps `Union` lossless in the IR and only an emitter picks a strategy, a union no
+step tells apart is generated all the same: its decoder asks [each variant](#variant-admission), and
+keeps a value none admits as it arrived. That margin is exactly what the ABI seam buys and the
+fused-pipeline generator cannot have.
 
 A `oneOf` value is valid in exactly one variant, yet two variants can admit it, since admitting
 leaves constraints to validation ([below](#variant-admission)) and a `pattern` may be all that tells
@@ -160,9 +159,9 @@ it is inclusive in the shape it travels in, which the plan proves once
   variant recognition names must admit the value: where it does not, as a unique-field strategy can
   when the value carries the field and fails the variant elsewhere, or the ladder finds no strategy,
   trying each variant as an inclusive union does recognizes the one, since at most one admits a
-  value. So no proven-disjoint union holds a value in a variant that refuses it, nor takes the
-  degrade a missing strategy forces. The ladder stays the fast path: one admission check confirms
-  what it names, where trying each of a union's variants would check them all.
+  value. So no proven-disjoint union holds a value in a variant that refuses it. The ladder stays
+  the fast path: one admission check confirms what it names, where trying each of a union's variants
+  would check them all.
 - **Inclusive.** The union holds every variant that admits the value, each whole and under its own
   name: an optional member per variant, set when that variant admits the value. Holding only the
   first would misname the value and drop what the others declare. A [free-form
