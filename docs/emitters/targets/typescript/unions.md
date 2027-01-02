@@ -167,8 +167,8 @@ Each is intersected with its tag as [a union's variant](#the-tag) is, a subtype 
 a plain string. Where `kind` is an enum of the subtypes' tags, `PetBase` has none of its own, its
 name being a tag the enum refuses, and it is `PetBase & { kind: runtime.Unlisted<string> }`: left as
 it stood it stayed in every `case`, so `pet.purr` did not compile, and `{ kind: "cat", id: "1" }`
-was a `Pet` (5.0.4 to 7.1.2). `PetBase` is the alias of the base's own members, its name the type's
-words and `base`, keyed as a symbol derived from the type. The golden spec has no polymorphic base.
+was a `Pet` (5.0.4 to 7.1.2). `PetBase` is the alias of the base's own members ([its
+name](../../refine/unions.md#a-polymorphic-base)). The golden spec has no polymorphic base.
 
 ## A null a variant admits
 

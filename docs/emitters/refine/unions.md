@@ -25,7 +25,8 @@ tag-mode matrix (each a distinct serializer) is normative ([unions](../../ir/uni
 A reference to a model with a `Discriminator`, or an `Abstract` one
 ([derived-facts](../../ir/derived-facts.md)), holds any of its subtypes, so it lowers as a union of
 them, and `plan.Type.Discriminator` routes it as a union's. The base's own shape, unless it is
-`Abstract`, is a variant too, a declaration of its flattened properties.
+`Abstract`, is a variant too, a declaration of its flattened properties named by the type's words
+and `base`, `PetBase` beside `Pet`, and keyed as a symbol derived from the type.
 
 ## Variant identity and recognition
 

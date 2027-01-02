@@ -948,24 +948,27 @@ them.
     under any verb and flag `fmt` takes, `%d`, `%s`, `%w` through `Sprintf`, `Errorf` and
     `log.Printf`, and `%p` of a value among them, of one held directly, by pointer, in an exported
     and an unexported field of the test's own type, in a slice and in a map, and of a failure
-    holding one, which a member held as a plain field or through a pointer fails; and it shows as
-    the marker in a sensitive type's own form where the target declares one, an enum's and a model's
-    among them, in the form of a response whose body's own type is sensitive, in that of each
-    wrapper of the runtime's a member is held in, in every logging event, one a structured logger
-    writes as JSON included, and in every error message, a transport failure's that quotes a
-    redacted path segment or query value included, a collection as the marker alone and a map whose
-    values alone are redacted with its keys shown, and two models holding equal secrets are equal to
-    a comparison by content, `reflect.DeepEqual` among them, and two holding different ones are not;
-    and it goes out and comes back on the wire byte for byte, an optional one left unset absent from
-    the request and one set to its zero value written, and in Go a redacted field of each form an
-    optional position takes, an `OptNil`, a map, a slice and a pointer left nil, a nil pointer to a
-    type declaring `IsZero` on its value and one declaring it on its pointer among them, and a
-    number under implicit presence, written and left out exactly as a plain field of its type and
-    tag is, never panicking; a member one variant of an inclusive union marks and another does not
-    is the marker in a log of it and shows in no other form of it, in Go under no verb and flag, one
-    a pointer has no form for among them, and held in an unexported field, and the fallback of a
-    union whose variant holds a redacted position shows none of what it holds; a raw body holding
-    one is never logged or printed ([redaction](../refine/redaction.md)).
+    holding one, which a member held as a plain field or through a pointer fails, nor in either
+    `log/slog` handler's output for a failure or an `OtherResponse` holding one, by value and by
+    pointer; and it shows as the marker in a sensitive type's own form where the target declares
+    one, an enum's and a model's among them, in the form of a response whose body's own type is
+    sensitive, in that of each wrapper of the runtime's a member is held in, in every logging event,
+    one a structured logger writes as JSON included, and in every error message, a transport
+    failure's that quotes a redacted path segment or query value included, a collection as the
+    marker alone and a map whose values alone are redacted with its keys shown, and two models
+    holding equal secrets are equal to a comparison by content, `reflect.DeepEqual` among them, and
+    two holding different ones are not; and it goes out and comes back on the wire byte for byte, an
+    optional one left unset absent from the request and one set to its zero value written, and in Go
+    a redacted field of each form an optional position takes, an `OptNil`, a map, a slice and a
+    pointer left nil, a nil pointer to a type declaring `IsZero` on its value and one declaring it
+    on its pointer among them, and a number under implicit presence, written and left out exactly as
+    a plain field of its type and tag is, never panicking; a member one variant of an inclusive
+    union marks and another does not is the marker in a log of it and shows in no other form of it,
+    in Go under no verb and flag, one a pointer has no form for among them, and held in an
+    unexported field, where the other states the position as a member no `json` tag can name, as a
+    tuple's against a list's element and within an `any`, and the fallback of a union whose variant
+    holds a redacted position shows none of what it holds; a raw body holding one is never logged or
+    printed ([redaction](../refine/redaction.md)).
 44. **T-44 · Stability** — an operation's own tier, its nearest group's when it states none, and
     none when no group states one, each resolved once in `plan.Operation.Stability`; an `alpha` and
     a `beta` operation's documentation names its tier and what it means on every target, an unstated
@@ -1483,30 +1486,30 @@ them.
     operation's settings type and, but in TypeScript, what a sub-client is built from. In Go the
     failure is the import of a package under `internal/`; no struct of `internal/state` has an
     exported field, no package outside `internal/` exports a function that builds a sub-client, and
-    a sub-client or a stream written as its zero value returns an error from each method. Read from
-    the packages' types, the method set of each exported type holds no method a package under
-    `internal/` declares, which a state struct embedding a type breaks; no two exported types
-    declared over a struct of `internal/state` convert to each other, which two sub-clients declared
-    over one struct break; no exported signature names an internal type; each field of such a struct
-    but its blank marker is a function; and no package outside `internal/` exports an operation's
-    row of the settings. In Kotlin the failure is the missing opt-in, in a caller's file and in a
-    generated file with its opt-in removed; Java cannot resolve a marked function; and the
-    framework's header holds no marked declaration. No class file of that caller's program, which
-    calls each inline function a caller can name and holds a model, a union, an open enum, a closed
-    one, `Bytes` and an `Optional` in a `@Serializable` class of its own, names a declaration the
-    unfiltered dump lists and the filtered one does not, as it would with an `inline` function
-    declared in a file that opts in or an alias of a marked declaration, and no caller-facing class
-    has a marked supertype; each declaration that program names, a failure's `body` and `headers`
-    and each codec among them, is in the filtered dump, which a function `inline` with a `reified`
-    parameter and a codec that is `internal` alone are not; and that class, compiled against one
-    generation, writes the same JSON against a next one whose enum lists its members in another
-    order. The surface each target's extractor reads, `apidiff`'s over the packages outside
-    `internal/` and the ABI dumps written with the marker excluded, holds none of them, is unchanged
-    when a helper's signature, a settings type or a state struct changes, and changes when a field
-    or a method of a caller-facing type does. A Gradle build asking for two modules of one Kotlin
-    SDK at different versions resolves every module to the newer and runs, as does a Maven build
-    importing the SDK's platform and naming no version, and of two SDKs in one program each failure
-    matches its own SDK's failure value and not the other's ([the runtime's
+    each call made through a sub-client or a stream written as its zero value returns an error, a
+    pager's at its first page. Read from the packages' types, the method set of each exported type
+    holds no method a package under `internal/` declares, which a state struct embedding a type
+    breaks; no two exported types declared over a struct of `internal/state` convert to each other,
+    which two sub-clients declared over one struct break; no exported signature names an internal
+    type; each field of such a struct but its blank marker is a function; and no package outside
+    `internal/` exports an operation's row of the settings. In Kotlin the failure is the missing
+    opt-in, in a caller's file and in a generated file with its opt-in removed; Java cannot resolve
+    a marked function; and the framework's header holds no marked declaration. No class file of that
+    caller's program, which calls each inline function a caller can name and holds a model, a union,
+    an open enum, a closed one, `Bytes` and an `Optional` in a `@Serializable` class of its own,
+    names a declaration the unfiltered dump lists and the filtered one does not, as it would with an
+    `inline` function declared in a file that opts in or an alias of a marked declaration, and no
+    caller-facing class has a marked supertype; each declaration that program names, a failure's
+    `body` and `headers` and each codec among them, is in the filtered dump, which a function
+    `inline` with a `reified` parameter and a codec that is `internal` alone are not; and that
+    class, compiled against one generation, writes the same JSON against a next one whose enum lists
+    its members in another order. The surface each target's extractor reads, `apidiff`'s over the
+    packages outside `internal/` and the ABI dumps written with the marker excluded, holds none of
+    them, is unchanged when a helper's signature, a settings type or a state struct changes, and
+    changes when a field or a method of a caller-facing type does. A Gradle build asking for two
+    modules of one Kotlin SDK at different versions resolves every module to the newer and runs, as
+    does a Maven build importing the SDK's platform and naming no version, and of two SDKs in one
+    program each failure matches its own SDK's failure value and not the other's ([the runtime's
     unit](../refine/output-units.md#the-runtimes-unit),
     [Go](../targets/go/overview.md#what-a-caller-reaches-of-the-runtime),
     [Kotlin](../targets/kotlin/overview.md#what-a-caller-reaches-of-the-runtime)).

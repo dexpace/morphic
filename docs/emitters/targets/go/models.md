@@ -51,9 +51,10 @@ morphic @dafb5a08). What the pointers give up, which the SDK's documentation say
 `omitempty` never keeps a presence state. json/v2 defines it by the encoded JSON, dropping a member
 that would encode as `null`, `""`, `{}` or `[]`, so a set and empty value would turn into an absent
 one, the conflation that reports nothing the shared rule forbids. `omitzero` is defined by the Go
-value, and asks the type's `IsZero` where it has one. Protobuf's `explicit` presence is a pointer,
-and `implicit` a plain field tagged `omitzero,omitempty`, both options since each alone misses a
-zero: `omitempty` keeps `0` and `false`, and `omitzero` keeps an empty non-nil list or map.
+value, and asks the type's `IsZero` where it has one. Protobuf's `explicit` presence takes the
+optional form above, and `implicit` a plain field tagged `omitzero,omitempty`, both options since
+each alone misses a zero: `omitempty` keeps `0` and `false`, and `omitzero` keeps an empty non-nil
+list or map.
 
 ## `User` in Go
 
@@ -125,8 +126,9 @@ the documentation of each says too. A model gains `LogValue` where a type below 
 - **A wire name no tag can state** is one that is empty or holds a comma, a backslash, a quote of
   either kind or a backtick. json/v2 1.27.5 wrote a member tagged `json:"a,b"` under `a`, and
   refused the whole struct over `json:"a'b"`. The pair writes and reads that model's members by
-  their names. A member named `-` needs no pair: alone in a tag the name drops its field, and beside
-  an option, `json:"-,case:strict"`, it is the name.
+  their names, each of which the field's `wire` tag holds too, for [the renderer](#rendering). A
+  member named `-` needs no pair: alone in a tag the name drops its field, and beside an option,
+  `json:"-,case:strict"`, it is the name.
 - **With `OpenModels` off**, a model `plan.Type.Closed` marks decodes its members under
   `json.RejectUnknownMembers(true)`. A json/v2 option reaches every value below the call that sets
   it, so an open model a closed one holds has to turn it off again, and every model pins the option
@@ -219,15 +221,18 @@ union's alias is its struct's alone, its variants being fields. T-60 holds this 
 
 **One renderer of the runtime's writes both a log and a print**, and it walks the value, not its
 JSON text. A struct the SDK declares, which opens with the blank field [below](#nesting), is written
-field by field, whatever codec it declares: each under the name its tag gives, or under the field's
-own where no tag names it, as of a request type, a tuple and a member whose wire name no tag can
-state, and an embedded catch-all's entries beside them. A list and a map are written entry by entry,
-and an `Opt`, an `OptNil`, a closed union and its wrapper as what they hold. A `Secret` is the
-marker, and so is a value whose type is sensitive. An inclusive union's set variants are walked
-together, one held [in a `Secret`](unions.md#an-inclusive-union) as the others are, so a position
-any of them marks is the marker, and a value two of them share is walked once. Any other value is
-its own JSON text, or its type's name where it has none, as a file's reader has. The walk counts its
-levels and its values, and writes `...` for one past either limit.
+field by field, whatever codec it declares: each under its member's wire name, which its `json` tag
+gives, or a tag of the runtime's, `wire:"a,b"`, where no `json` tag can; under the field's own where
+it has neither, as of a request type; and an embedded catch-all's entries beside them. A positional
+model and a tuple, which the blank field's own `wire:"[]"` marks, are written as a list. A list and
+a map are written entry by entry, as is a JSON text, an `any`'s or a fallback's, and an `Opt`, an
+`OptNil`, a closed union and its wrapper as what they hold. A `Secret` is the marker, and so is a
+value whose type is sensitive. An inclusive union's set variants are walked together, matched by
+those names and places, one held [in a `Secret`](unions.md#an-inclusive-union) as the others are, so
+a position any of them marks is the marker, whether another holds it as a member, a list's element
+or within an `any`, and a value two of them share is walked once. Any other value is what its codec
+writes, or its type's name where it has none, as a file's reader has. The walk counts its levels and
+its values, and writes `...` for one past either limit.
 
 Rendering through the wire codecs was built first and lost. An encoder hands its writer nothing
 until it flushes, so a value holding itself through a list reached json/v2's own limit and printed
@@ -284,18 +289,18 @@ to hold itself meets it.
 
 Go's `==` compares a pointer by identity, and is not defined over a list or a map. So no struct a
 caller holds is comparable, from its first generation: a model's, a tuple's positional struct, an
-operation's `<Operation>Params`, a response's headers type and a union's each open with a blank
-field `[0]func()` tagged `json:"-"`, which holds nothing and which `==` and a map's key refuse.
-Untagged, it would be the one field of a model with no member, as a closed one or a create shape can
-be, and json/v2 refuses such a struct both ways, and with it each value holding one (`Go struct has
-no exported fields`, Go 1.27.5). A struct that was comparable stops being so when it gains a list or
-a map, the commonest change an API makes, and a caller's `==` then fails to build, a break for a
-member added. Measured with Go 1.27.3 and x/exp `a52e3aef5920`: a struct of one string gaining a
-`[]string` member was reported incompatible by `apidiff` (`old is comparable, new is not`), and
-compatible with the field in place, as a `Params` struct gaining a list parameter was; the field
-left that struct's size as it was, raising only the alignment of one narrower than a pointer, and
-`reflect.DeepEqual` as it answers; and it refuses a literal written without field names, whose
-callers a member added would break as well.
+operation's `<Operation>Params`, a response's headers type, a receiver's response type and a union's
+each open with a blank field `[0]func()` tagged `json:"-"`, which holds nothing and which `==` and a
+map's key refuse. Untagged, it would be the one field of a model with no member, as a closed one or
+a create shape can be, and json/v2 refuses such a struct both ways, and with it each value holding
+one (`Go struct has no exported fields`, Go 1.27.5). A struct that was comparable stops being so
+when it gains a list or a map, the commonest change an API makes, and a caller's `==` then fails to
+build, a break for a member added. Measured with Go 1.27.3 and x/exp `a52e3aef5920`: a struct of one
+string gaining a `[]string` member was reported incompatible by `apidiff` (`old is comparable, new
+is not`), and compatible with the field in place, as a `Params` struct gaining a list parameter was;
+the field left that struct's size as it was, raising only the alignment of one narrower than a
+pointer, and `reflect.DeepEqual` as it answers; and it refuses a literal written without field
+names, whose callers a member added would break as well.
 
 T-63 holds these.
 

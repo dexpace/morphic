@@ -119,10 +119,10 @@ document says what that unit is in its build ([Go](../targets/go/overview.md#out
 
 What the runtime declares is of two kinds, and a caller of the SDK reaches one. The failure value
 and the exceptions under it, the response and stream types, the types a model may hold, the
-transport, the `Authenticator`, an event and the client's options are what a caller names: they are
-the runtime's API, compared from one generation to the next as the rest of the SDK's surface is
-([surface verification](../surface-verification.md)). The send and retry loop, the response
-decoders, the checks of a constraint ([constraints](constraints.md)), the URL expansion ([the
+transport, the `Authenticator` and an event are what a caller names: they are the runtime's API,
+compared from one generation to the next as the rest of the SDK's surface is ([surface
+verification](../surface-verification.md)). The send and retry loop, the response decoders, the
+checks of a constraint ([constraints](constraints.md)), the URL expansion ([the
 client](../operations/client.md)), the type of an operation's settings and what a sub-client is
 built from are for generated code alone. Every unit calls them, so the visibility a language gives
 one package or one module does not cover them, and left public they are API by accident: a caller

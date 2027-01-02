@@ -37,7 +37,7 @@ type PaymentBankTransfer struct{ Value BankTransfer }
   has](models.md#model-methods)).
 - **A polymorphic base lowers the same way** ([the shared
   rule](../../refine/unions.md#a-polymorphic-base)). `Pet` is a struct holding `PetVariant`, with a
-  wrapper per subtype.
+  wrapper per subtype and, for the base's own shape, `PetBase`, one more, `PetPetBase`.
 
 Whatever the [strategy that recognizes a
 variant](../../refine/unions.md#variant-identity-and-recognition), the codec is a
@@ -93,12 +93,13 @@ type Target struct {        // anyOf: [Zone, Account], which one value can fit
   no wrapper and no switch-completeness test.
 - **A member any set field redacts** ([redaction](../../refine/redaction.md#a-redacted-value)) is
   the marker where the union is [rendered](models.md#rendering), whichever set field holds it. A
-  variant that states plainly a position another redacts is held as a `runtime.Secret[*Account]`,
-  whose `Value()` is the pointer, nil where the variant does not admit the value. `fmt` prints a
-  pointer below the struct it is handed as an address, but follows it under a verb a pointer has no
-  form for, `%s` among them: held as an `*Account`, such a member showed in 2,107 of 2,912
-  renderings, an unexported field of a caller's struct included, where no method of the union's is
-  asked, and held so in none (Go 1.27.5).
+  variant that can hold plainly a value at a position another redacts, as a member, a list's element
+  or within a map, a catch-all or an `any`, is held as a `runtime.Secret[*Account]`, whose `Value()`
+  is the pointer, nil where the variant does not admit the value. `fmt` prints a pointer below the
+  struct it is handed as an address, but follows it under a verb a pointer has no form for, `%s`
+  among them: held as an `*Account`, such a member showed in 2,107 of 2,912 renderings, an
+  unexported field of a caller's struct included, where no method of the union's is asked, and held
+  so in none (Go 1.27.5).
 
 ## Discriminators
 

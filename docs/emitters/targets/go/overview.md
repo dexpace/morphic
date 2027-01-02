@@ -83,7 +83,7 @@ import of a package under `internal/` from outside the tree rooted at that direc
 runtime is three packages:
 
 ```
-<root>/runtime           what a caller names: APIError, Stream, Response, the options, …
+<root>/runtime           what a caller names: APIError, Stream, Response, Secret, …
 <root>/internal/runtime  what generated code alone calls: the send loop, the decoders, the
                          checks, the URL expansion, an operation's settings type
 <root>/internal/state    the structs the opaque types of the first are declared over, and the
@@ -168,8 +168,9 @@ Four other layouts were built, and each fails a caller's program or the tools re
   type from `users.New`'s own signature returned its zero value, which `users.New` then took.
 
 A caller can still write the zero value of any exported type, `users.Client{}` among them, as Go
-allows of every struct. A sub-client or a stream built so holds no client, and each of its methods
-returns an error saying so rather than dereference one. T-64 holds the three rules by reading the
+allows of every struct. A sub-client or a stream built so holds no client, and each call made
+through it fails with an error saying so rather than dereference one, a pager's at its first page,
+while a nested group's client it gives is a zero one too. T-64 holds the three rules by reading the
 packages' types: the method set of each exported type holds no method an `internal/` package
 declares, no two exported types declared over a state struct convert to each other, and no exported
 signature names an internal type.
