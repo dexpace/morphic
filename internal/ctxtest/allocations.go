@@ -27,7 +27,8 @@ var ErrNotRefused = errors.New("the work returned before its refusal")
 // limit, since one running inside it allocates for its own work and moves every
 // sync.Pool's cache aside, so that the pool's next Get allocates. The count is
 // the process's, a thread the runtime starts included, so a test calling it
-// runs alone, on one processor (costtest.UseOneProcessor).
+// runs alone, and one reading the count on one processor
+// (costtest.UseOneProcessor).
 func MostAllocatedAfterRefusal(parent context.Context, work func(*Countdown)) (uint64, error) {
 	if work == nil {
 		return 0, errors.New("no work to refuse")

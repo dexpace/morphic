@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/internal/ctxtest"
 )
 
@@ -20,8 +21,10 @@ import (
 // keep two objects for each ask answered and one for each refused: a run
 // refused from its first ask keeps one for every ask after its refusal, the
 // most of any, though a run refused later keeps more in all. The tests of the
-// helper run alone, as what they read is the process's.
+// helper run alone, as what they read is the process's, and this one on one
+// processor, as it holds the exact count.
 func TestMostAllocatedAfterRefusal_ReturnsTheMostOneRefusedRunAllocated(t *testing.T) {
+	costtest.UseOneProcessor(t)
 	const asks = 3
 	kept := make([][]byte, 0, 2*asks)
 	work := func(countdown *ctxtest.Countdown) {
@@ -75,7 +78,8 @@ func TestMostAllocatedAfterRefusal_TurnsCollectionOffForEachRefusedRun(t *testin
 // allocate beside the helper under a tight memory limit, so that a collection
 // is often starting as the helper turns collection off, and holds each refused
 // run to no cycle completed inside it. Work allocates as it asks, to give a
-// collection started there time to complete.
+// collection started there time to complete. It reads no allocation count and
+// keeps the processors it finds: the goroutine must run beside the helper.
 func TestMostAllocatedAfterRefusal_RunsNoCollectionInARefusedRun(t *testing.T) {
 	defer debug.SetMemoryLimit(debug.SetMemoryLimit(4 << 20))
 	var churn atomic.Pointer[[]byte]
