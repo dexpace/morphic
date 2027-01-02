@@ -199,6 +199,10 @@ var concurrentCalls = map[string]func(values coldValues) (string, error){
 		limit, err := ident.NewByteLimit(16)
 		return fmt.Sprint(limit), err
 	},
+	"FromOwnerPath": func(values coldValues) (string, error) {
+		name, err := ident.FromOwnerPath([]ir.Naming{ir.NamingFor(userSource), {Hint: "item"}}, values.tables)
+		return fmt.Sprint(name), err
+	},
 	"NewRuneSet": func(values coldValues) (string, error) {
 		set, err := ident.NewRuneSet(values.categories, values.ranges)
 		return fmt.Sprint(set.Contains(values.cases, 'b')), err

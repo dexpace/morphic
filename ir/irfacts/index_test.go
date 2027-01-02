@@ -244,6 +244,8 @@ func TestIndex_NoDocumentMeansNoFacts(t *testing.T) {
 			assert.False(t, facts.Recursive("a"))
 			assert.Nil(t, facts.TypeSCC("a"))
 			assert.False(t, facts.OperationsTruncated())
+			_, ok := facts.OwnerPath("a")
+			assert.False(t, ok)
 		})
 	}
 }
@@ -297,13 +299,14 @@ func newFactsIDs(count int) factsIDs {
 	return ids
 }
 
-// factsWorkShapes are the documents whose subtype, exposure or usage questions
-// have cost more than linear time or memory: GitHub #850's, a chain each of
-// whose models routes to the next (a closure per target is quadratic there), a
-// base routing to every model below it, alone and beside an unrelated model
-// naming two supertypes, a chain's properties asked of the models below them,
-// usage on a chain of discriminated bases, and GitHub #1993's chain mixing in
-// a fresh model at every level, asked whether the level below composes it.
+// factsWorkShapes are the documents whose subtype, exposure, usage or owner
+// path questions have cost more than linear time or memory: GitHub #850's, a
+// chain each of whose models routes to the next (a closure per target is
+// quadratic there), a base routing to every model below it, alone and beside an
+// unrelated model naming two supertypes, a chain's properties asked of the
+// models below them, usage on a chain of discriminated bases, GitHub #1993's
+// chain mixing in a fresh model at every level, asked whether the level below
+// composes it, and anonymous models holding or composing one another.
 func factsWorkShapes() map[string]factsWorkShape {
 	return map[string]factsWorkShape{
 		"each level of a chain asked of the fresh mixin above it": {
@@ -381,6 +384,56 @@ func factsWorkShapes() map[string]factsWorkShape {
 			ask: func(documentFacts *irfacts.Index, ids factsIDs, count int) (yes int) {
 				for i := range count {
 					yes += factsCount(documentFacts.Exposes(ids.chain[count], ids.properties[i]))
+				}
+				return yes
+			},
+		},
+		"the path to the bottom of a chain of anonymous models, each holding the next": {
+			doc: func(count int) *ir.Document {
+				return irtest.DocOf(factsChain(count, func(i int, model *ir.Model) {
+					model.Base, model.Anonymous, model.Name = nil, i > 0, ir.Naming{Hint: "level"}
+					if i < count {
+						model.Properties = []ir.Property{memberOf("next", factsChainID(i+1)), memberOf("again", factsChainID(i+1))}
+					}
+				})...)
+			},
+			ask: func(documentFacts *irfacts.Index, ids factsIDs, count int) (yes int) {
+				if path, _ := documentFacts.OwnerPath(ids.chain[count]); len(path) == count+1 {
+					return count
+				}
+				return 0
+			},
+		},
+		"the path to the bottom of a chain of anonymous models, each composing the next": {
+			doc: func(count int) *ir.Document {
+				return irtest.DocOf(factsChain(count, func(i int, model *ir.Model) {
+					model.Base, model.Anonymous, model.Name = nil, i > 0, ir.Naming{Hint: "level"}
+					if i < count {
+						model.Mixins = irtest.RefsTo(factsChainID(i + 1))
+					}
+				})...)
+			},
+			ask: func(documentFacts *irfacts.Index, ids factsIDs, count int) (yes int) {
+				if path, _ := documentFacts.OwnerPath(ids.chain[count]); len(path) == 2 {
+					return count
+				}
+				return 0
+			},
+		},
+		"the path to a member of one conjunct as many models compose as it has members": {
+			doc: func(count int) *ir.Document {
+				conjunct := inlineModel("conjunct", "part")
+				defs := factsChain(count, func(_ int, model *ir.Model) { model.Base, model.Mixins = nil, irtest.RefsTo("conjunct") })
+				for i := range count {
+					conjunct.Properties = append(conjunct.Properties, memberOf("member", factsBaseID(i)))
+					defs = append(defs, anonymousAny(factsBaseID(i)))
+				}
+				return irtest.DocOf(append(defs, conjunct)...)
+			},
+			ask: func(documentFacts *irfacts.Index, ids factsIDs, count int) (yes int) {
+				for i := range count {
+					_, ok := documentFacts.OwnerPath(ids.bases[i])
+					yes += factsCount(ok)
 				}
 				return yes
 			},
@@ -555,6 +608,7 @@ type factsAnswers struct {
 	exposes        map[ir.PropertyID]bool
 	key            string // the type's correlation key
 	keyed          string // the entity that key names
+	ownerPath      []ir.Naming
 	usage          irfacts.UsageFlags
 	recursive      bool
 	partial        bool
@@ -588,6 +642,7 @@ func factsAsk(facts *irfacts.Index, id ir.TypeID, universe []ir.TypeID) factsAns
 	}
 	got.key, _ = facts.CorrelationKey(string(id))
 	got.keyed, _ = facts.EntityByCorrelationKey(got.key)
+	got.ownerPath, _ = facts.OwnerPath(id)
 	return got
 }
 
@@ -611,6 +666,7 @@ func TestIndex_EveryMethodIsSafeForConcurrentUse(t *testing.T) {
 		func(facts *irfacts.Index) { _ = facts.CompositionReaches("deep", "mid") },
 		func(facts *irfacts.Index) { _, _ = facts.CorrelationKey("base") },
 		func(facts *irfacts.Index) { _ = facts.OperationsTruncated() },
+		func(facts *irfacts.Index) { _, _ = facts.OwnerPath("plan") },
 		func(facts *irfacts.Index) { _ = facts.Usage("base") },
 	} {
 		cold := irfacts.New(doc)
@@ -670,14 +726,16 @@ func TestIndex_EveryMethodIsSafeForConcurrentUse(t *testing.T) {
 // factsConcurrentDocument builds a document in which every fact has something
 // to derive: a discriminated hierarchy used by an operation, with a diamond,
 // which leaves some subtype and exposure question to the walk whichever side is
-// searched first; a cycle; an alias; a type nothing reaches; and a name to key.
+// searched first; a cycle; an alias; a type nothing reaches; a name to key; and
+// an anonymous type a member holds.
 func factsConcurrentDocument() (*ir.Document, []ir.TypeID) {
 	doc := irtest.DocOf(
 		irtest.ModelOf("base", func(model *ir.Model) {
 			model.Name = ir.Naming{Source: "Base"}
 			model.Discriminator = &ir.Discriminator{}
-			model.Properties = []ir.Property{{ID: "property/kind"}}
+			model.Properties = []ir.Property{{ID: "property/kind"}, memberOf("plan", "plan")}
 		}),
+		anonymousAny("plan"),
 		irtest.ModelOf("sub", func(model *ir.Model) { model.Base = &ir.TypeRef{Target: "alias"} }),
 		irtest.ScalarOf("alias", "base"),
 		irtest.ModelOf("mid", func(model *ir.Model) { model.Base = &ir.TypeRef{Target: "sub"} }),
@@ -697,5 +755,5 @@ func factsConcurrentDocument() (*ir.Document, []ir.TypeID) {
 		Params:    []ir.Parameter{{Type: ir.TypeRef{Target: "loopA"}}},
 		Responses: []ir.Response{{Payload: &ir.Payload{Contents: []ir.Content{{Type: ir.TypeRef{Target: "base"}}}}}},
 	}}}}}}
-	return doc, []ir.TypeID{"base", "sub", "alias", "mid", "side", "deep", "loopA", "loopB", "orphan", "ghost"}
+	return doc, []ir.TypeID{"base", "sub", "alias", "mid", "side", "deep", "loopA", "loopB", "orphan", "ghost", "plan"}
 }

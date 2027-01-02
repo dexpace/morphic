@@ -163,9 +163,9 @@ func TestVerify_UnsplitCamelCasePassesEveryOtherCheck(t *testing.T) {
 }
 
 // TestVerify_CasedOrPunctuatedHintIsAViolation holds the hint channel to the
-// same content rules as the canonical one. Hint is the *only* name an anonymous
-// type carries, so it is what an emitter renders that type's identifier from —
-// the same job Canonical does for a declared name, and so the same rules. While
+// same content rules as the canonical one. Hint is the *only* name of its own an
+// anonymous type carries, and an emitter renders identifiers from hints as it
+// does from Canonical, and so the same rules. While
 // it was held to none of them, casing and source punctuation reached the IR
 // through it: every value below but the first is a hint the compilers really
 // emitted into the committed goldens (GitHub #54).
