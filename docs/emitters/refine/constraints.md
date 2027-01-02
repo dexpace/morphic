@@ -21,7 +21,7 @@ v10.30.2, Go 1.27.3). Validation is therefore neither pure boilerplate (the chec
 spec) nor free-form template logic: refine decides the set of checks, and the individual check
 primitives (`checkMinLength`, `checkMultipleOf` on `big.Rat`) are runtime helpers. This is ogen's
 `oas_validators_gen.go` split, relocated to honor the structure-vs-boilerplate line ([structure and
-boilerplate](../emit/templates.md)). Numeric bounds flow through `BigVal`, **never float64** — ogen
+boilerplate](../emit/templates.md)). Numeric bounds flow through `DecimalLiteral`, **never float64** — ogen
 itself gets storage right yet leaks `Float64()` in its `minNum`/`maxNum` merge path, so any
 constraint intersection the plan or a refiner performs (a scalar chain's bounds, `allOf` bounds)
 compares them by `ir.Decimal`, never by a float or a rational, which cannot build `1e1000001`. A

@@ -24,10 +24,10 @@ func (r *IDReferences) Kept() []IDReference {
 	return kept
 }
 
-// CountingIDReader returns an IDReader that counts in reads each time it reads
+// CountingIDLookup returns an IDLookup that counts in reads each time it reads
 // where a struct type declares its identity.
-func CountingIDReader(reads *int) *IDReader {
-	return &IDReader{fieldOf: func(t reflect.Type) idField {
+func CountingIDLookup(reads *int) *IDLookup {
+	return &IDLookup{fieldOf: func(t reflect.Type) idField {
 		*reads++
 		return declaredIDField(t)
 	}}
@@ -81,7 +81,7 @@ func RequiredIDFields(t reflect.Type) []string {
 }
 
 // DeclaredIDField returns where struct type t declares its identity, the field's
-// index and class, read by the rule an IDReader remembers per type.
+// index and class, read by the rule an IDLookup remembers per type.
 func DeclaredIDField(t reflect.Type) (int, reflect.Type) {
 	idField := declaredIDField(t)
 	return idField.index, idField.class
@@ -89,12 +89,12 @@ func DeclaredIDField(t reflect.Type) (int, reflect.Type) {
 
 // FlattenSteps returns how many steps one FlattenedProperties walk of root
 // takes: each composition entry and model end it reads, each alias scalar it
-// reads through, each property and Requires name it reads, and each type it
+// reads through, each property and RequiredProperties name it reads, and each type it
 // reads a redaction off.
 func FlattenSteps(types TypeRegistry, root TypeID) int {
 	walk := flattener{
 		types:       types,
-		sensitivity: SensitivityReader{types: types},
+		sensitivity: SensitivityLookup{types: types},
 	}
 	walk.flatten(root)
 	return walk.steps
@@ -116,24 +116,24 @@ func IDListsSorted(editor *Editor) int { return editor.declared.sorted }
 // external tests can hold it to keeping each step a run of paths shares once.
 func (l *PathLog) StoredSteps() int { return len(l.tails) }
 
-// Steps returns how many steps the walks of r's Member calls have taken in all,
+// Steps returns how many steps the walks of r's Property calls have taken in all,
 // counted as FlattenSteps counts a flattening's, so ir's external tests can
 // hold the cost of one call to the composition it reads.
-func (r *MemberReader) Steps() int { return r.steps }
+func (r *PropertyLookup) Steps() int { return r.steps }
 
 // Steps returns how many turns r's Sensitive calls have taken in all, each
 // reading one type, so ir's external tests can hold repeated reads to linear
 // growth in the registry.
-func (r *SensitivityReader) Steps() int { return r.steps }
+func (r *SensitivityLookup) Steps() int { return r.steps }
 
 // Steps returns how many steps the walks of r's Flatten calls have taken in
 // all, counted as FlattenSteps counts a flattening's, so ir's external tests
 // can hold repeated flattens across models to linear growth in the registry.
-func (r *FlatteningReader) Steps() int { return r.steps }
+func (r *FlattenedView) Steps() int { return r.steps }
 
-// WalkValuesWithin is WalkValues showing each visitor at most limit values.
-func WalkValuesWithin(limit int, root any, path string, visitors ...Visitor) bool {
-	return walkValues(nil, limit, root, path, visitors).truncated
+// WalkDocumentWithin is WalkDocument showing each visitor at most limit values.
+func WalkDocumentWithin(limit int, root any, path string, visitors ...Visitor) bool {
+	return walkDocument(nil, limit, root, path, visitors).truncated
 }
 
 // ForEachGroupWithin is ForEachGroup within limit steps.
@@ -147,7 +147,7 @@ func ForEachOperationWithin(limit int, doc *Document, fn func(Operation)) bool {
 }
 
 // ForEachOperationAtWithin is ForEachOperationAt within limit steps.
-func ForEachOperationAtWithin(limit int, doc *Document, fn func(Operation, OperationPlace)) bool {
+func ForEachOperationAtWithin(limit int, doc *Document, fn func(Operation, OperationContext)) bool {
 	return forEachOperationAt(limit, doc, fn)
 }
 
@@ -176,3 +176,9 @@ func StepBoundWork(text string) (passes bool, work int, err error) {
 	passes, work = stepBound(decimal)
 	return passes, work, nil
 }
+
+// IsEmptyEnum exposes isEmptyEnum to ir's external tests.
+func IsEmptyEnum(typeDef TypeDef) bool { return isEmptyEnum(typeDef) }
+
+// MultipleOfAdmits exposes multipleOfAdmits to ir's external tests.
+func MultipleOfAdmits(step, value Decimal) MatchResult { return multipleOfAdmits(step, value) }

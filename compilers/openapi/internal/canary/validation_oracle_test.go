@@ -116,7 +116,7 @@ var validationReasons = map[string]string{
 	"numeric-literal": "the library holds a numeric keyword to a float64 and checks a schema as JSON text, so it " +
 		"refuses a literal YAML reads as a number that JSON spells otherwise (.5, 5., 0644) or float64 cannot hold " +
 		"(1e999); the table judges a bound as the schema lowering reads it, the literal exactly, and reports one " +
-		"that is no decimal a BigVal holds at the value, where the library reports the schema " +
+		"that is no decimal a DecimalLiteral holds at the value, where the library reports the schema " +
 		"(docs/compilers/openapi.md#constraints)",
 	"count-width": "the library holds a count keyword to an int64, so it refuses a non-negative integer past what " +
 		"one holds, though JSON Schema sets a count no upper limit; the table reads the literal's sign and " +

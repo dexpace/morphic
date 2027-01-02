@@ -46,7 +46,7 @@ func useHolder(id ir.TypeID, ids ...ir.TypeID) *ir.Model {
 }
 
 // usageGot reads the usage of every type of doc, leaving out those with none.
-func usageGot(facts *irfacts.DocumentFacts, doc *ir.Document) map[ir.TypeID]irfacts.UsageFlags {
+func usageGot(facts *irfacts.Index, doc *ir.Document) map[ir.TypeID]irfacts.UsageFlags {
 	got := map[ir.TypeID]irfacts.UsageFlags{}
 	for id := range doc.Types {
 		if flags := facts.Usage(id); flags != 0 {
@@ -266,7 +266,7 @@ func usageEdgeCases() map[string]usageEdge {
 		"additional pattern": {also: []ir.TypeID{"v"}, build: func(root ir.TypeID) ir.TypeDef {
 			return irtest.ModelOf(root, func(model *ir.Model) {
 				model.AdditionalProperties = &ir.AdditionalProperties{
-					Value: new(useRef("v")), Patterns: []ir.PatternProperties{{Pattern: "^a", Value: useRef("x")}},
+					Value: new(useRef("v")), Patterns: []ir.PatternProperty{{Pattern: "^a", Value: useRef("x")}},
 				}
 			})
 		}},
@@ -284,9 +284,9 @@ func usageEdgeCases() map[string]usageEdge {
 		}},
 		"list element": {build: func(root ir.TypeID) ir.TypeDef { return &ir.List{ID: root, ElementType: useRef("x")} }},
 		"map key": {also: []ir.TypeID{"v"}, build: func(root ir.TypeID) ir.TypeDef {
-			return &ir.MapT{ID: root, Key: &ir.TypeRef{Target: "x"}, Value: useRef("v")}
+			return &ir.Map{ID: root, Key: &ir.TypeRef{Target: "x"}, Value: useRef("v")}
 		}},
-		"map value":     {build: func(root ir.TypeID) ir.TypeDef { return &ir.MapT{ID: root, Value: useRef("x")} }},
+		"map value":     {build: func(root ir.TypeID) ir.TypeDef { return &ir.Map{ID: root, Value: useRef("x")} }},
 		"tuple element": {build: func(root ir.TypeID) ir.TypeDef { return &ir.Tuple{ID: root, ElementTypes: irtest.RefsTo("x")} }},
 		"tuple rest": {build: func(root ir.TypeID) ir.TypeDef {
 			return &ir.Tuple{ID: root, Rest: &ir.TypeRef{Target: "x"}}

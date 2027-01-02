@@ -200,10 +200,10 @@ func redactionEntry(node map[string]any) (map[string]any, bool) {
 	return entry, ok
 }
 
-// mapOf returns the component name as a MapT.
-func mapOf(t *testing.T, doc *ir.Document, name string) *ir.MapT {
+// mapOf returns the component name as a Map.
+func mapOf(t *testing.T, doc *ir.Document, name string) *ir.Map {
 	t.Helper()
-	mapT, ok := doc.Types[componentID(name)].(*ir.MapT)
+	mapT, ok := doc.Types[componentID(name)].(*ir.Map)
 	require.True(t, ok, "%s is a map", name)
 	return mapT
 }
@@ -266,7 +266,7 @@ func assertExtensionPagination(t *testing.T, doc *ir.Document, diags []ir.Diagno
 	page := byExpression.Pagination
 	require.NotNil(t, page)
 	assert.Equal(t, ir.PageStrategyCursor, page.Strategy)
-	assert.True(t, page.Inferred)
+	assert.True(t, page.IsInferred)
 	assert.Equal(t, "page_token", param(byExpression, page.InputCursor))
 	assert.Equal(t, []string{"result"}, wireNames(doc, page.Items.Segments))
 	assert.Equal(t, []string{"result_info", "next_page_token"}, wireNames(doc, page.NextCursor.Segments))

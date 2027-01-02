@@ -10,7 +10,7 @@ type Docs struct {
     Summary     string
     Description string        // CommonMark, exactly as the source wrote it
     Refs        []DocRef      // the spans of Description that name a type, ascending and disjoint
-    ExternalDocs []Link       // {URL, Description}
+    ExternalDocs []ExternalDoc // {URL, Description}
 }
 
 type DocRef struct {
@@ -59,14 +59,14 @@ type ErrorExample struct { Type TypeRef; Content Value }
 // Field legality is contextual, and `irverify` holds it (`ir/example-arm-misplaced`): Value/Headers
 // on types, properties, parameters, contents, and messages; Input/Output/Error on operations. An
 // Example never mixes the two arms, and never ends in both an Output and an Error
-// (`ir/example-outcome-twice`).
+// (`ir/multiple-example-outcomes`).
 ```
 
 A scenario's input states each value once. A parameter's value sits under its ID whatever its
 binding, a path, query or header parameter alike, and `Body` is the value of the request content.
 `Body` is nil on an operation that binds any parameter into its body, whole or by property: there
 the parameters state the body, so a `Body` beside them would state part of it twice
-(`ir/input-body-twice`), and a `Body` on an operation that sends no request has no content to be the
+(`ir/duplicate-input-body`), and a `Body` on an operation that sends no request has no content to be the
 value of (`ir/input-body-absent`). A nil `Input` is no operation scenario; an empty one sends
 nothing. The input is keyed by `ParameterID`, not by a parameter's source name, because a parameter
 and a body member can share a name; and it is a struct rather than an object `Value`, whose field
@@ -180,7 +180,7 @@ while the schema's describe its type.
 Constraints follow the same rule, value bounds and collection bounds alike. `Property.Constraints`
 and `Parameter.Constraints` hold the bounds their schema writes where it hoisted no node, over a
 reference or a primitive every use shares, and none where it did: the node holds them, a `Scalar`,
-a `Model`, a `MapT`, a `List`, a `Tuple`, an `Enum` or a `Union`, or the variants of a union the
+a `Model`, a `Map`, a `List`, a `Tuple`, an `Enum` or a `Union`, or the variants of a union the
 position builds do, or the node keeps them verbatim where its kind has no field for them, a
 `Literal` ([enums](./enums.md#bounds), [unions](./unions.md#bounds-beside-a-union)), a `Scalar`
 carrying a number as text, whose field speaks of the number
@@ -252,7 +252,7 @@ A keyword that binds only the use, `readOnly`, `writeOnly`, `default` or a `null
 as widening the reference, makes no decorator where a carrier holds the use: the carrier holds it
 and names `Status` itself.
 Neither node says anything about a value that its `Base` does not. Such a node is a **decorator**,
-and `ir.Decorated` is the one statement of the rule: an anonymous type whose `Base` is set, and
+and `ir.UnwrapDecorator` is the one statement of the rule: an anonymous type whose `Base` is set, and
 which is
 
 - a `Model` with every other field of its own zero, or a `Scalar` with no `Constraints` and no

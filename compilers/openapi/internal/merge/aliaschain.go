@@ -242,7 +242,7 @@ func kindWalkEndAtEnd(lookup ir.TypeLookup, id ir.TypeID) endKind {
 		return endKind{primitive: typed.PrimitiveKind, read: true}
 	case *ir.Enum:
 		return endKind{primitive: typed.ValueType, isEnum: true, read: true}
-	case *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return endKind{}

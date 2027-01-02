@@ -118,7 +118,7 @@ func TestParams_SchemaConstraints(t *testing.T) {
 	constraints := operation.Params[0].Constraints
 	require.NotNil(t, constraints, "param scalar constraints land via annotation.Constraints")
 	require.NotNil(t, constraints.Max)
-	assert.Equal(t, ir.BigVal("120"), *constraints.Max, "numeric bound read at full precision")
+	assert.Equal(t, ir.DecimalLiteral("120"), *constraints.Max, "numeric bound read at full precision")
 }
 
 // TestParams_SchemaAnnotationsReachTheParameter asserts a parameter schema's
@@ -295,7 +295,7 @@ func TestParams_SchemaXMLHintsKeptUnderUnmodeled(t *testing.T) {
 			t.Parallel()
 			entry, ok := params[tc.param].Unmodeled["openapi:"+tc.scope+"/xml"]
 			require.True(t, ok, "an xml hint with no Parameter field is kept raw, not dropped")
-			assert.Equal(t, ir.ReasonNoIRHome, entry.Reason)
+			assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 			assert.JSONEq(t, tc.want, string(entry.Value), "kept verbatim")
 			assert.Equal(t, jsontext.Pointer(tc.schemaPtr+"/xml"), entry.Provenance.Pointer,
 				"located at the xml keyword itself")
@@ -439,7 +439,7 @@ func TestParams_SchemaVisibilityKeptUnderUnmodeled(t *testing.T) {
 			at := tc.schemaPtr + "/" + tc.keyword
 			entry, ok := params[tc.param].Unmodeled["openapi:"+tc.scope+"/"+tc.keyword]
 			require.True(t, ok, "%s has no ir.Parameter field, so it is kept raw, not dropped", tc.keyword)
-			assert.Equal(t, ir.ReasonNoIRHome, entry.Reason)
+			assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 			assert.JSONEq(t, `true`, string(entry.Value), "kept verbatim")
 			assert.Equal(t, jsontext.Pointer(at), entry.Provenance.Pointer, "located at the keyword itself")
 			assert.Contains(t,
@@ -473,7 +473,7 @@ components:
 	params := paramsOf(t, svc)
 
 	require.Contains(t, params["enc"].Unmodeled, "openapi:schema/contentEncoding")
-	assert.Equal(t, ir.ReasonNoIRHome, params["enc"].Unmodeled["openapi:schema/contentEncoding"].Reason)
+	assert.Equal(t, ir.ReasonUnimplemented, params["enc"].Unmodeled["openapi:schema/contentEncoding"].Reason)
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo,
 		"/paths/~1x/get/parameters/0/schema/contentEncoding"), "content-vocabulary")
 
@@ -544,7 +544,7 @@ func TestParams_SchemaVisibilityKeptWhenTheSchemaOwnsANode(t *testing.T) {
 		param := operation.Params[i]
 		entry, ok := param.Unmodeled[want]
 		require.True(t, ok, "%s: %s kept on the carrier that has no field for it", param.Name.Source, want)
-		assert.Equal(t, ir.ReasonNoIRHome, entry.Reason)
+		assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 		openapitest.AssertInfoDiagAt(t, diags, string(entry.Provenance.Pointer))
 	}
 }
@@ -729,7 +729,7 @@ components:
 	for _, key := range []string{"openapi:schema/readOnly", "openapi:schema/xml"} {
 		entry, kept := param.Unmodeled[key]
 		if assert.True(t, kept, "%s: got %v", key, param.Unmodeled) {
-			assert.Equal(t, ir.ReasonNoIRHome, entry.Reason, key)
+			assert.Equal(t, ir.ReasonUnimplemented, entry.Reason, key)
 			assert.Contains(t, string(entry.Provenance.Pointer), "/allOf/1/", key)
 		}
 	}
@@ -761,7 +761,7 @@ components:
 		require.True(t, ok, source)
 		entry, kept := param.Unmodeled[key]
 		if assert.True(t, kept, "%s: got %v", source, param.Unmodeled) {
-			assert.Equal(t, ir.ReasonNoIRHome, entry.Reason, source)
+			assert.Equal(t, ir.ReasonUnimplemented, entry.Reason, source)
 			assert.Contains(t, string(entry.Provenance.Pointer), "/allOf/", source)
 		}
 	}
@@ -838,7 +838,7 @@ components:
 		require.True(t, ok, source)
 		got := map[string]string{}
 		for key, entry := range param.Unmodeled {
-			assert.Equal(t, ir.ReasonNoIRHome, entry.Reason, "%s: %s", source, key)
+			assert.Equal(t, ir.ReasonUnimplemented, entry.Reason, "%s: %s", source, key)
 			got[key] = string(entry.Value)
 		}
 		assert.Equal(t, want, got, source)

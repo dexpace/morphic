@@ -109,7 +109,7 @@ func TestGolden_EncodingNestedReferences(t *testing.T) {
 	assert.Equal(t, ir.TypeID(header), back.Type.Target)
 	for _, nested := range []string{"doc/encoding", "parts/prefixEncoding", "parts/itemEncoding"} {
 		entry := unmodeledEntry(t, requestContent(t, operation).Unmodeled, "openapi:encoding/"+nested)
-		assert.Equal(t, ir.ReasonNoIRHome, entry.Reason, nested)
+		assert.Equal(t, ir.ReasonUnimplemented, entry.Reason, nested)
 	}
 	assert.Contains(t, doc.Types, ir.TypeID("type/anonymous/x-defs/Kept"), "a schema a nested header references")
 	// Last: under -update the compare refuses a test whose assertions failed.

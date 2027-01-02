@@ -38,7 +38,7 @@ func TestFold_OverBudgetInlineEntriesAreOrderIndependent(t *testing.T) {
 		if count == maxFoldDeclarations {
 			assert.Empty(t, *recorded, "at exact maxFoldDeclarations no budget error fires")
 		} else {
-			assert.Equal(t, []string{diag.BudgetExceeded}, irtest.DiagCodes(*recorded), "at maxFoldDeclarations+1 one budget error fires")
+			assert.Equal(t, []string{diag.BudgetExceeded}, irtest.DiagnosticCodes(*recorded), "at maxFoldDeclarations+1 one budget error fires")
 		}
 	}
 
@@ -143,7 +143,7 @@ func TestSettleCompositionCycle_SelectiveAdoptionAndCancellation(t *testing.T) {
 	pastDecls := cycleOf(regPast, pastMembers...)
 	pastDecls[pastCount-1].byWire["id"].decls[0].source = nil
 	pastDiags, _ := settleCycle(regPast, pastDecls)
-	assert.Equal(t, []string{diag.BudgetExceeded, diag.UnpreservableConstruct}, irtest.DiagCodes(pastDiags))
+	assert.Equal(t, []string{diag.BudgetExceeded, diag.UnpreservableConstruct}, irtest.DiagnosticCodes(pastDiags))
 	assert.Len(t, decidedBy(pastDiags[1]), 1, "unpreservable diagnostic decides only the owning model's member")
 
 	// Cancelled ctx stops both own and entry loops cleanly.
@@ -186,8 +186,8 @@ func TestEnumConstraints_PreservedInJudgeAndIntersection(t *testing.T) {
 	t.Parallel()
 	// enumAdmitsBounds across primitive kinds.
 	assert.True(t, enumAdmitsBounds(ir.PrimitiveString, &ir.Constraints{MaxLength: new(int64(5))}))
-	assert.True(t, enumAdmitsBounds(ir.PrimitiveInteger, &ir.Constraints{Min: new(ir.BigVal("1"))}))
-	assert.True(t, enumAdmitsBounds(ir.PrimitiveAny, &ir.Constraints{MinLength: new(int64(1)), Max: new(ir.BigVal("9"))}))
+	assert.True(t, enumAdmitsBounds(ir.PrimitiveInteger, &ir.Constraints{Min: new(ir.DecimalLiteral("1"))}))
+	assert.True(t, enumAdmitsBounds(ir.PrimitiveAny, &ir.Constraints{MinLength: new(int64(1)), Max: new(ir.DecimalLiteral("9"))}))
 	assert.False(t, enumAdmitsBounds(ir.PrimitiveAny, &ir.Constraints{MinItems: new(int64(1))}))
 	assert.False(t, enumAdmitsBounds(ir.PrimitiveBool, &ir.Constraints{MinLength: new(int64(1))}))
 	assert.False(t, enumAdmitsBounds(ir.PrimitiveUUID, &ir.Constraints{MaxLength: new(int64(36))}))
@@ -276,7 +276,7 @@ func TestFold_OwnRefusedValueKeepsWarningSeverity(t *testing.T) {
 	d1 := declaration{
 		property: ir.Property{
 			WireName: "n", Type: primitiveRef(ir.PrimitiveInteger), Provenance: ptrAt("/b"),
-			Constraints: &ir.Constraints{Max: new(ir.BigVal("10"))},
+			Constraints: &ir.Constraints{Max: new(ir.DecimalLiteral("10"))},
 		},
 		source: written(`{"type":"integer","maximum":10}`),
 	}
@@ -300,8 +300,8 @@ func TestFold_BorrowedDetailsPreferChosenTypeOverDroppedReferent(t *testing.T) {
 	t.Parallel()
 	depChosen := &ir.Deprecation{Message: "chosen dep"}
 	depDropped := &ir.Deprecation{Message: "dropped dep"}
-	linksChosen := []ir.Link{{URL: "https://chosen.example"}}
-	linksDropped := []ir.Link{{URL: "https://dropped.example"}}
+	linksChosen := []ir.ExternalDoc{{URL: "https://chosen.example"}}
+	linksDropped := []ir.ExternalDoc{{URL: "https://dropped.example"}}
 	reg := map[ir.TypeID]ir.TypeDef{
 		"type/primitive/string":  &ir.Primitive{ID: "type/primitive/string", PrimitiveKind: ir.PrimitiveString},
 		"type/primitive/integer": &ir.Primitive{ID: "type/primitive/integer", PrimitiveKind: ir.PrimitiveInteger},
@@ -414,7 +414,7 @@ func TestReportOnce_CapsNamedModelsInMessage(t *testing.T) {
 			Message:    `field "p": /a and /b disagree`,
 			Provenance: ptrAt("/a"),
 			Related: []ir.Related{
-				{Role: ir.RelatedDecided, Provenance: ir.Provenance{Pointer: jsontext.Pointer("/" + name), Node: string(propID)}},
+				{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Pointer: jsontext.Pointer("/" + name), Node: string(propID)}},
 			},
 		})
 	}

@@ -105,7 +105,7 @@ func appendExampleValue(serviceContext, dc service.Ctx, out []ir.Example, proto 
 	re *soa.ReferencedExample, pointer, decl jsontext.Pointer, name string,
 ) ([]ir.Example, []ir.Diagnostic) {
 	serialized, diags := keepExampleSpelling(dc, &proto.Unmodeled, ex.GetCore().SerializedValue.ValueNode,
-		"serializedValue", ir.ReasonNoIRHome, decl, "serializedValue has no ir.Example home")
+		"serializedValue", ir.ReasonUnimplemented, decl, "serializedValue has no ir.Example home")
 	value, data := ex.GetValue(), ex.GetDataValue()
 	switch {
 	case value != nil:

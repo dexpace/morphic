@@ -37,11 +37,11 @@ func sensitivityChain(size int, end, sensitive ir.TypeID) ir.TypeRegistry {
 	return types
 }
 
-// TestSensitivityReader_FollowsTheBaseChain holds SensitivityReader to every
+// TestSensitivityLookup_FollowsTheBaseChain holds SensitivityLookup to every
 // relation a Base chain or composition can form, and to the non-base kinds,
 // nil entries, unset targets and cycles, matching the independent
 // reachesSensitive oracle.
-func TestSensitivityReader_FollowsTheBaseChain(t *testing.T) {
+func TestSensitivityLookup_FollowsTheBaseChain(t *testing.T) {
 	t.Parallel()
 	secret := irtest.ScalarOf("type/secret", "type/string")
 	secret.Sensitive = true
@@ -70,7 +70,7 @@ func TestSensitivityReader_FollowsTheBaseChain(t *testing.T) {
 		irtest.ModelOf("type/implements-secret", func(modelDef *ir.Model) { modelDef.Implements = irtest.RefsTo(secret.ID) }),
 		&ir.Union{ID: "type/union"},
 		&ir.Enum{ID: "type/enum"},
-		&ir.MapT{ID: "type/map"},
+		&ir.Map{ID: "type/map"},
 		&ir.Tuple{ID: "type/tuple"},
 		&ir.Literal{ID: "type/literal"},
 		&ir.External{ID: "type/external"},
@@ -115,22 +115,22 @@ func TestSensitivityReader_FollowsTheBaseChain(t *testing.T) {
 		"":                          false,
 	}
 
-	reader := ir.NewSensitivityReader(doc.Types)
+	reader := ir.NewSensitivityLookup(doc.Types)
 	got := make(map[ir.TypeID]bool, len(want))
 	for id := range want {
 		got[id] = reader.Sensitive(id)
 		assert.Equal(t, reachesSensitive(doc.Types, id), got[id], "agrees with reachesSensitive on %s", id)
 	}
 	assert.Empty(t, cmp.Diff(want, got), "(-want +got)")
-	assert.False(t, ir.NewSensitivityReader(nil).Sensitive("type/anything"), "a nil registry reports false")
-	var zero ir.SensitivityReader
+	assert.False(t, ir.NewSensitivityLookup(nil).Sensitive("type/anything"), "a nil registry reports false")
+	var zero ir.SensitivityLookup
 	assert.False(t, zero.Sensitive("type/anything"), "a zero reader reports false")
 }
 
-// TestSensitivityReader_AnswersAlikeInEveryOrder asks one reader every link of
+// TestSensitivityLookup_AnswersAlikeInEveryOrder asks one reader every link of
 // a chain, cycle or lasso in three orders so settled cache entries serve later
 // questions and must agree with reachesSensitive.
-func TestSensitivityReader_AnswersAlikeInEveryOrder(t *testing.T) {
+func TestSensitivityLookup_AnswersAlikeInEveryOrder(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name  string
@@ -150,7 +150,7 @@ func TestSensitivityReader_AnswersAlikeInEveryOrder(t *testing.T) {
 		for _, order := range [][]int{{0, 1, 2, 3}, {3, 2, 1, 0}, {2, 0, 3, 1}} {
 			t.Run(fmt.Sprintf("%s, asked as %v", tc.name, order), func(t *testing.T) {
 				t.Parallel()
-				reader := ir.NewSensitivityReader(tc.types)
+				reader := ir.NewSensitivityLookup(tc.types)
 				for _, index := range order {
 					got := reader.Sensitive(scalarAt(index))
 					assert.Equal(t, tc.want[index], got, "link %d", index)
@@ -161,11 +161,11 @@ func TestSensitivityReader_AnswersAlikeInEveryOrder(t *testing.T) {
 	}
 }
 
-// TestSensitivityReader_CostGrowsWithTheRegistry counts the turns Sensitive
+// TestSensitivityLookup_CostGrowsWithTheRegistry counts the turns Sensitive
 // takes over a chain of scalars, asked of each from either end across
 // sensitive, plain and cyclic chains, at size, 2*size and 4*size, and holds
 // their growth to linear.
-func TestSensitivityReader_CostGrowsWithTheRegistry(t *testing.T) {
+func TestSensitivityLookup_CostGrowsWithTheRegistry(t *testing.T) {
 	t.Parallel()
 	const baseSize = 400
 	orders := map[string]func(size int) []int{
@@ -199,7 +199,7 @@ func TestSensitivityReader_CostGrowsWithTheRegistry(t *testing.T) {
 			t.Run(chain.name+"/"+name, func(t *testing.T) {
 				t.Parallel()
 				steps := func(size int) int {
-					reader := ir.NewSensitivityReader(sensitivityChain(size, chain.end, chain.sensitive))
+					reader := ir.NewSensitivityLookup(sensitivityChain(size, chain.end, chain.sensitive))
 					for _, index := range order(size) {
 						require.Equal(t, chain.want, reader.Sensitive(scalarAt(index)))
 					}
@@ -213,13 +213,13 @@ func TestSensitivityReader_CostGrowsWithTheRegistry(t *testing.T) {
 	}
 }
 
-// TestSensitivityReader_AWalkSettlesEveryTypeItPassed holds that asking for
+// TestSensitivityLookup_AWalkSettlesEveryTypeItPassed holds that asking for
 // the head of a long chain settles every link along it, so each later question
 // on the chain takes one step from the cache.
-func TestSensitivityReader_AWalkSettlesEveryTypeItPassed(t *testing.T) {
+func TestSensitivityLookup_AWalkSettlesEveryTypeItPassed(t *testing.T) {
 	t.Parallel()
 	const chainSize = 1_000
-	reader := ir.NewSensitivityReader(sensitivityChain(chainSize, "type/end", "type/end"))
+	reader := ir.NewSensitivityLookup(sensitivityChain(chainSize, "type/end", "type/end"))
 
 	require.True(t, reader.Sensitive(scalarAt(0)))
 	afterFirst := reader.Steps()

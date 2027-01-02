@@ -114,7 +114,7 @@ func TestDiscriminatorRoutes_AnEntryRoutingToNoSubtypeIsKeptOnItsModel(t *testin
 func keptNamingTarget(kept ir.Unmodeled, target string) int {
 	count := 0
 	for _, entry := range kept {
-		if entry.Reason == ir.ReasonNoIRHome && strings.Contains(string(entry.Value), target) {
+		if entry.Reason == ir.ReasonUnimplemented && strings.Contains(string(entry.Value), target) {
 			count++
 		}
 	}
@@ -222,8 +222,8 @@ func TestDiscriminatorRoutes_AVariantOfAnotherDocumentIsRoutedAlikeUnderEither(t
 		"Mapped":   {Mapping: map[string]string{"c": "Cat"}, DecodeOnly: map[string]string{"Cat": "Cat"}},
 		"Unmapped": {Mapping: map[string]string{"Cat": "Cat"}},
 	}, map[string]routes{"Mapped": routesOf(t, doc, "Mapped"), "Unmapped": routesOf(t, doc, "Unmapped")}), "(-want +got)")
-	assert.Equal(t, []string{"pass/discriminator-unrouted-variant", "pass/discriminator-unrouted-variant"},
-		irtest.DiagCodes(validated(t, doc)), "Dog is reached by recognition alone, beneath either")
+	assert.Equal(t, []string{"pass/discriminator-unmapped-variant", "pass/discriminator-unmapped-variant"},
+		irtest.DiagnosticCodes(validated(t, doc)), "Dog is reached by recognition alone, beneath either")
 }
 
 // TestDiscriminatorRoutes_ASubtypeOfAnotherDocumentHasNoName pins GitHub
@@ -249,14 +249,14 @@ func TestDiscriminatorRoutes_ASubtypeOfAnotherDocumentHasNoName(t *testing.T) {
 	}
 	require.NotNil(t, dog, "other.yaml's Dog is lowered")
 	assert.Empty(t, dog.DiscriminatorValue, "no name of the entry document tags it")
-	assert.Equal(t, []string{"pass/discriminator-unrouted-variant"}, irtest.DiagCodes(validated(t, doc)))
+	assert.Equal(t, []string{"pass/discriminator-unmapped-variant"}, irtest.DiagnosticCodes(validated(t, doc)))
 }
 
 // TestDiscriminatorSettlement_LeavesEverySupertypeEdge holds the settlements
 // to the supertype edges the lowering built, which the model discriminators'
 // settlement reads them by: each model's Base, Mixins and Implements are the
 // same once the registry has settled, beside routes set aside, a discriminator
-// kept whole and a map body swapped for its MapT.
+// kept whole and a map body swapped for its Map.
 func TestDiscriminatorSettlement_LeavesEverySupertypeEdge(t *testing.T) {
 	t.Parallel()
 	src := openapitest.ComponentSpec(petWith("{propertyName: kind, mapping: {cat: '#/components/schemas/Cat'}}") + cat + subDog +
@@ -289,7 +289,7 @@ func TestDiscriminatorSettlement_LeavesEverySupertypeEdge(t *testing.T) {
 		assert.Empty(t, cmp.Diff(was, edges{base: model.Base, mixins: model.Mixins, implement: model.Implements},
 			cmp.AllowUnexported(edges{})), "%s (-want +got)", id)
 	}
-	assert.IsType(t, &ir.MapT{}, doc.Types["type/anonymous/components/schemas/Holder/properties/pet"], "the map body is swapped")
+	assert.IsType(t, &ir.Map{}, doc.Types["type/anonymous/components/schemas/Holder/properties/pet"], "the map body is swapped")
 }
 
 // TestDiscriminatorValue_ALoopOfTwoBasesTagsEachByTheNearest pins a

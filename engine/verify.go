@@ -14,7 +14,7 @@ import (
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irverify"
 	"github.com/dexpace/morphic/jsonerror"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 const (
@@ -39,7 +39,7 @@ var errInputChanged = errors.New("changed the document it was handed")
 // the IR's rules for findings, found on every run. These are not the spec's
 // problems but the stage's: a compiler or pass returned a document, or
 // findings, it should not have, so it wraps the stage's contract error,
-// compilers.ErrContract or pass.ErrContract, and none for a document handed to
+// compilers.ErrContract or passes.ErrContract, and none for a document handed to
 // RunDocument or a report handed beside a Project.
 type VerifyError struct {
 	// Stage names what returned the document: a compile of a source, a pass,
@@ -50,7 +50,7 @@ type VerifyError struct {
 	Violations []irverify.Violation
 	// Findings reports that the violations are in the findings the stage
 	// reported, on its document or beside it, which each Path reads as
-	// findings[i] (irverify.VerifyFindings), rather than in the document.
+	// diagnostics[i] (irverify.VerifyDiagnostics), rather than in the document.
 	Findings bool
 	// cause is the contract error the stage's breach wraps, or nil.
 	cause error
@@ -131,7 +131,7 @@ func (p plan) holdFindings(stage string, cause error, diags []ir.Diagnostic, sou
 	if p.verify == nil {
 		return nil
 	}
-	if violations := irverify.VerifyFindings(diags, sources); len(violations) > 0 {
+	if violations := irverify.VerifyDiagnostics(diags, sources); len(violations) > 0 {
 		return &VerifyError{Stage: stage, Violations: violations, Findings: true, cause: cause}
 	}
 	return nil
@@ -156,9 +156,9 @@ func (p plan) afterPass(np namedPass, before fingerprint, doc, next *ir.Document
 	stage := fmt.Sprintf("pass %q", np.name)
 	sum := before
 	if next != doc {
-		if sum, err = p.hold(stage, pass.ErrContract, next); err != nil {
+		if sum, err = p.hold(stage, passes.ErrContract, next); err != nil {
 			return sum, err
 		}
 	}
-	return sum, p.holdFindings(stage, pass.ErrContract, diags, next.Sources)
+	return sum, p.holdFindings(stage, passes.ErrContract, diags, next.Sources)
 }

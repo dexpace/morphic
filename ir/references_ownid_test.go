@@ -18,13 +18,13 @@ import (
 // TestIDReferences_AKeyedClassIsNamedIDOnlyWhereDeclared holds the premise the
 // rule "a registry node's own ID is no reference" rests on: it is read off the
 // field's name, so a struct of this package may carry a field named ID of a
-// class a registry is keyed by only where that field is the identity IDReader
+// class a registry is keyed by only where that field is the identity IDLookup
 // reads the struct's declaration from. A struct that held such a field and
 // declared nothing would have a reference skipped as a declaration.
 func TestIDReferences_AKeyedClassIsNamedIDOnlyWhereDeclared(t *testing.T) {
 	t.Parallel()
 	keyed := map[string]bool{}
-	for class := range ir.KeyedClasses() {
+	for class := range ir.RegistryIDTypes() {
 		keyed[class.Name()] = true
 	}
 	require.NotEmpty(t, keyed)
@@ -46,7 +46,7 @@ func TestIDReferences_AKeyedClassIsNamedIDOnlyWhereDeclared(t *testing.T) {
 	require.Equal(t, []string{"AuthScheme", "Channel", "Message", "Server", "TypeCommon"}, carriers,
 		"a struct naming a keyed class ID must declare an identity, and be read as such below")
 
-	var reader ir.IDReader
+	var reader ir.IDLookup
 	for _, v := range []reflect.Value{
 		reflect.ValueOf(&ir.AuthScheme{}).Elem(), reflect.ValueOf(&ir.Channel{}).Elem(),
 		reflect.ValueOf(&ir.Message{}).Elem(), reflect.ValueOf(&ir.Server{}).Elem(),
@@ -57,7 +57,7 @@ func TestIDReferences_AKeyedClassIsNamedIDOnlyWhereDeclared(t *testing.T) {
 		class, id, declares := reader.DeclaredIDOf(v)
 
 		assert.True(t, declares, "%s", v.Type())
-		assert.Equal(t, "sentinel", id, "%s: IDReader reads a different field", v.Type())
+		assert.Equal(t, "sentinel", id, "%s: IDLookup reads a different field", v.Type())
 		assert.True(t, keyed[class.Name()], "%s declares an ID of class %s", v.Type(), class)
 	}
 }

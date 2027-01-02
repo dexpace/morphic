@@ -30,10 +30,10 @@ const (
 	// kept beside it, so the degradation stays recoverable
 	// (docs/ir/boundaries.md#degraded-constructs).
 	ReasonDegradedLowering UnmodeledReason = "degraded_lowering"
-	// ReasonNoIRHome marks a construct target languages can express and the IR
+	// ReasonUnimplemented marks a construct target languages can express and the IR
 	// draws no deliberate boundary against: the position simply has no field for
 	// it yet. A gap expected to close, not a boundary.
-	ReasonNoIRHome UnmodeledReason = "no_ir_home"
+	ReasonUnimplemented UnmodeledReason = "unimplemented"
 	// ReasonOutOfScope marks a construct the IR excludes on purpose — runtime
 	// machinery or per-target SDK policy rather than API shape
 	// (docs/ir/boundaries.md#deliberate-exclusions: Smithy waiters and
@@ -50,7 +50,7 @@ const (
 func (r UnmodeledReason) Valid() bool {
 	switch r {
 	case ReasonVendorExtension, ReasonValidationOnly, ReasonDegradedLowering,
-		ReasonNoIRHome, ReasonOutOfScope:
+		ReasonUnimplemented, ReasonOutOfScope:
 		return true
 	default:
 		return false
@@ -105,14 +105,14 @@ type UnmodeledEntry struct {
 // UnmodeledReason records which flavour of unmodeled each entry is.
 type Unmodeled map[string]UnmodeledEntry
 
-// HasUnreadAssertion reports whether unmodeled holds a validation-only or
+// HasUnmodeledConstraint reports whether unmodeled holds a validation-only or
 // degraded-lowering entry that ir does not evaluate.
-func (unmodeled Unmodeled) HasUnreadAssertion() bool {
+func (unmodeled Unmodeled) HasUnmodeledConstraint() bool {
 	for _, entry := range unmodeled {
 		switch entry.Reason {
 		case ReasonValidationOnly, ReasonDegradedLowering:
 			return true
-		case ReasonVendorExtension, ReasonNoIRHome, ReasonOutOfScope:
+		case ReasonVendorExtension, ReasonUnimplemented, ReasonOutOfScope:
 		}
 	}
 	return false

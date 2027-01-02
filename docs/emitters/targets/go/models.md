@@ -45,7 +45,7 @@ The IR and the plan are in [TypePlan](../../plan/types.md#a-model-with-lifecycle
   pointer receiver's methods are not in a `User`'s method set, so `fmt` and `log/slog` would print
   field by field a `User` held by value, as `ListUsers` yields one and a slice holds one. `User`
   declares `Format(fmt.State, rune)` beside them, writing what `String` does, since `fmt` asks
-  `String` and `GoString` under some verbs alone. `Additional:"closed"` → the model's
+  `String` and `GoString` under some verbs alone. `AdditionalPropertiesMode:"closed"` → the model's
   `UnmarshalJSONFrom` decodes its members under `json.RejectUnknownMembers(true)`. Every model pins
   that option for itself ([the shared rule](../../refine/models.md#unknown-members)), `false` unless
   closed: a v2 option reaches every value below the call that sets it, so a closed model would

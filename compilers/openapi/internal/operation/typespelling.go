@@ -223,7 +223,7 @@ func byKey(a, b nodeview.Pair) int { return strings.Compare(a.Key, b.Key) }
 //
 // scope is the content entry's own path, so several media types and the
 // enclosing object cannot collide on one key. carrier and home name the
-// position in each content-only field's info, with ReasonNoIRHome.
+// position in each content-only field's info, with ReasonUnimplemented.
 func contentEntryFields(mediaDecl mediaDecl, scope, carrier, home string) ([]ir.Example, ir.Unmodeled, []ir.Diagnostic) {
 	serviceContext, media, mediaPtr := mediaDecl.ctx, mediaDecl.media, mediaDecl.pointer
 	examples, diags := exampleList(serviceContext, media.GetExample(), media.GetExamples(), mediaPtr)
@@ -234,7 +234,7 @@ func contentEntryFields(mediaDecl mediaDecl, scope, carrier, home string) ([]ir.
 	for _, field := range contentOnlyFields(media) {
 		at := jsonpointer.Append(mediaPtr, field.keyword)
 		kept, keptDiags := annotation.KeepNodeInto(&unmodeled,
-			annotation.EntryKey(scope, field.keyword), field.node, ir.ReasonNoIRHome, serviceContext.Place().At(at))
+			annotation.EntryKey(scope, field.keyword), field.node, ir.ReasonUnimplemented, serviceContext.Place().At(at))
 		diags = append(diags, keptDiags...)
 		if !kept {
 			continue

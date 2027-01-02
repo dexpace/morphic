@@ -31,7 +31,7 @@ func settleDefaulted(t *testing.T, merger Merger, reg ir.TypeRegistry, id ir.Typ
 }
 
 // TestFold_AReadingDoesNotOutliveTheSettlementAfterIt pins each fold's value
-// admission reader to that fold: a fold before a model's settlement adopts a
+// checker to that fold: a fold before a model's settlement adopts a
 // default the model then admits, and a fold after it, through the same
 // Merger, refuses that default once the settlement has placed a member
 // required by one declaration of it, which a reading held from the first
@@ -49,7 +49,7 @@ func TestFold_AReadingDoesNotOutliveTheSettlementAfterIt(t *testing.T) {
 	required.Required = true
 	members.MergeProperty(required, written(`{"type":"string"}`), "")
 	stubbed, _ := stubMerger(reg)
-	value := ir.Value{Kind: ir.ValueObject, Object: []ir.Field{{Name: "a", Value: stringValue("x")}}}
+	value := ir.Value{Kind: ir.ValueObject, Object: []ir.ObjectField{{Name: "a", Value: stringValue("x")}}}
 
 	require.NotNil(t, settleDefaulted(t, stubbed.Merger, reg, "type/before", settling.ID, value),
 		"before the settlement, b is not required")
@@ -66,12 +66,12 @@ func TestFold_AReadingDoesNotOutliveTheSettlementAfterIt(t *testing.T) {
 func TestMerger_WithFoldReaderLeavesTheRunsReader(t *testing.T) {
 	t.Parallel()
 	stubbed, _ := stubMerger(judgeRegistry())
-	run := stubbed.ValueAdmissionReader
+	run := stubbed.ValueChecker
 	fold := stubbed.withFoldReader()
-	require.NotNil(t, fold.ValueAdmissionReader)
-	assert.NotSame(t, run, fold.ValueAdmissionReader, "a fold reads through its own")
-	assert.Same(t, run, stubbed.ValueAdmissionReader, "the Merger keeps the run's")
-	assert.Panics(t, func() { (&Merger{}).withFoldReader() }, "a nil ValueAdmissionReader panics")
+	require.NotNil(t, fold.ValueChecker)
+	assert.NotSame(t, run, fold.ValueChecker, "a fold reads through its own")
+	assert.Same(t, run, stubbed.ValueChecker, "the Merger keeps the run's")
+	assert.Panics(t, func() { (&Merger{}).withFoldReader() }, "a nil ValueChecker panics")
 	assert.Panics(t, func() { newRegistryReader(nil, stubbed.AliasChainMemos, run) }, "nil lookup panics")
 	assert.Panics(t, func() { newRegistryReader(stubbed.resolve, nil, run) }, "nil memos panics")
 	assert.Panics(t, func() { newRegistryReader(stubbed.resolve, stubbed.AliasChainMemos, nil) }, "nil admission panics")

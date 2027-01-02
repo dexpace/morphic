@@ -114,7 +114,7 @@ func sameInput(a, b *ir.InputPath) bool {
 
 // sameOutput reports whether two page values name one value.
 func sameOutput(a, b *ir.PropertyPath) bool {
-	return a.In == b.In && slices.Equal(a.Segments, b.Segments)
+	return a.Location == b.Location && slices.Equal(a.Segments, b.Segments)
 }
 
 // responseValue resolves text, an expression naming a value every success
@@ -183,7 +183,7 @@ func headerOutput(compiledDocumentView *compileddoc.CompiledDocumentView, operat
 		case len(found) != 1:
 			return nil, "reads response header " + strconv.Quote(name) + ", which a success response does not declare once"
 		case out == nil:
-			out = &ir.PropertyPath{In: "header", Segments: found}
+			out = &ir.PropertyPath{Location: "header", Segments: found}
 		case out.Segments[0] != found[0]:
 			return nil, "reads response header " + strconv.Quote(name) + ", which the success responses declare apart"
 		}

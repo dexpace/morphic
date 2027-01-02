@@ -143,9 +143,9 @@ func assertRefSiteKeywords(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 
 	// Beside a $ref to an object each is the composed model's own.
 	required := requireModelNode(t, doc, componentID("RefRequired"))
-	assert.Equal(t, []string{"a"}, required.Requires)
+	assert.Equal(t, []string{"a"}, required.RequiredProperties)
 	closed := requireModelNode(t, doc, componentID("RefAdditionalProperties"))
-	assert.Equal(t, ir.AdditionalClosed, closed.Additional)
+	assert.Equal(t, ir.AdditionalClosed, closed.AdditionalPropertiesMode)
 	discriminated := requireModelNode(t, doc, componentID("RefDiscriminator"))
 	require.NotNil(t, discriminated.Discriminator)
 	assert.Equal(t, "a", discriminated.Discriminator.PropertyName)
@@ -272,7 +272,7 @@ func assertPickedLoweringKeywords(t *testing.T, doc *ir.Document, diags []ir.Dia
 func assertAllOfBooleanBranch(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	never, ok := doc.Types[componentID("Never")].(*ir.Model)
 	require.True(t, ok)
-	assert.Equal(t, ir.AdditionalClosed, never.Additional,
+	assert.Equal(t, ir.AdditionalClosed, never.AdditionalPropertiesMode,
 		"a false conjunct closes the composition, as a bare false schema closes its own model")
 	entry := unmodeledEntry(t, never.Unmodeled, "openapi:allOf/0")
 	assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
@@ -285,14 +285,14 @@ func assertAllOfBooleanBranch(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 
 	always, ok := doc.Types[componentID("Always")].(*ir.Model)
 	require.True(t, ok)
-	assert.Empty(t, always.Additional, "a true conjunct constrains nothing, so it closes nothing")
+	assert.Empty(t, always.AdditionalPropertiesMode, "a true conjunct constrains nothing, so it closes nothing")
 	assert.Empty(t, always.Unmodeled, "and there is nothing about it to keep")
 	assert.Empty(t, diagsAt(diags, "openapi/false-schema", "/components/schemas/Always/allOf/0"),
 		"nor anything to report")
 
 	bare, ok := doc.Types[componentID("BareFalse")].(*ir.Model)
 	require.True(t, ok)
-	assert.Equal(t, ir.AdditionalClosed, bare.Additional, "the rule the composed case is held to")
+	assert.Equal(t, ir.AdditionalClosed, bare.AdditionalPropertiesMode, "the rule the composed case is held to")
 	assert.Empty(t, bare.Properties)
 
 	// The whole-schema half keeps itself verbatim for the same reason the entry
@@ -310,7 +310,7 @@ func assertAllOfBooleanBranch(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 	// them, and asserting the pair is what stops the entry being dropped again.
 	closed, ok := doc.Types[componentID("ClosedEmpty")].(*ir.Model)
 	require.True(t, ok)
-	assert.Equal(t, bare.Additional, closed.Additional, "the two agree on everything else")
+	assert.Equal(t, bare.AdditionalPropertiesMode, closed.AdditionalPropertiesMode, "the two agree on everything else")
 	assert.Empty(t, closed.Properties)
 	assert.Empty(t, closed.Unmodeled,
 		"additionalProperties: false is exactly what the IR says, so it keeps nothing")
@@ -552,7 +552,7 @@ func assertAllOfNarrowingRedeclaration(t *testing.T, doc *ir.Document, diags []i
 			assert.False(t, property.Type.Nullable, "null is admitted only where both entries admit it")
 			require.NotNil(t, property.Constraints)
 			require.NotNil(t, property.Constraints.Min, "the broad entry's minimum is adopted")
-			assert.Equal(t, ir.BigVal("0"), *property.Constraints.Min)
+			assert.Equal(t, ir.DecimalLiteral("0"), *property.Constraints.Min)
 			assert.Empty(t, property.Unmodeled, "%s: nothing is kept", model)
 			assert.Empty(t, diagsUnder(diags, "/components/schemas/"+model+"/"), "%s: no diagnostic", model)
 		})
@@ -692,13 +692,13 @@ func assertInadmissibleDefault(t *testing.T, doc *ir.Document, diags []ir.Diagno
 // pattern stays kept and reported, and a default a bound refuses stays off the
 // field, whether another declaration wrote the bound or its own did.
 func assertAllOfRedeclaredBounds(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	lo, hi, step := new(int64(2)), new(int64(10)), new(ir.BigVal("12"))
+	lo, hi, step := new(int64(2)), new(int64(10)), new(ir.DecimalLiteral("12"))
 	for _, tc := range []struct {
 		model string
 		want  *ir.Constraints
 	}{
 		{"StringBounds", &ir.Constraints{MinLength: lo, MaxLength: hi}},
-		{"NumberBounds", &ir.Constraints{Min: new(ir.BigVal("2")), ExclusiveMax: new(ir.BigVal("10"))}},
+		{"NumberBounds", &ir.Constraints{Min: new(ir.DecimalLiteral("2")), ExclusiveMax: new(ir.DecimalLiteral("10"))}},
 		{"Steps", &ir.Constraints{MultipleOf: step}},
 	} {
 		for _, order := range []string{"LooserFirst", "TighterFirst"} {
@@ -874,13 +874,13 @@ func assertParamXMLKeptKeywords(t *testing.T, doc *ir.Document, diags []ir.Diagn
 	tag, ok := openapitest.ParamBySource(operation, "tag")
 	require.True(t, ok)
 	entry := unmodeledEntry(t, tag.Unmodeled, "openapi:schema/xml")
-	assert.Equal(t, ir.ReasonNoIRHome, entry.Reason)
+	assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 	assert.JSONEq(t, `{"name":"Tag","namespace":"urn:example:docs"}`, string(entry.Value))
 
 	body, ok := openapitest.ParamBySource(operation, "body")
 	require.True(t, ok)
 	entry = unmodeledEntry(t, body.Unmodeled, "openapi:content/application~1xml/schema/xml")
-	assert.Equal(t, ir.ReasonNoIRHome, entry.Reason)
+	assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 	assert.JSONEq(t, `{"name":"Body","attribute":true}`, string(entry.Value))
 	assert.Equal(t, "application/xml", operation.Bindings.HTTP[0].ParamBindings[1].ContentType,
 		"the media type the hints are conditioned on is the one the binding records")
@@ -935,7 +935,7 @@ func assertContentVocabulary(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) 
 	bag, ok := doc.Types[componentID("Bag")].(*ir.Model)
 	require.True(t, ok)
 	for _, key := range []string{"openapi:contentEncoding", "openapi:contentMediaType", "openapi:contentSchema"} {
-		assert.Equal(t, ir.ReasonNoIRHome, unmodeledEntry(t, bag.Unmodeled, key).Reason,
+		assert.Equal(t, ir.ReasonUnimplemented, unmodeledEntry(t, bag.Unmodeled, key).Reason,
 			"an object has no Encoding field, so %s is kept", key)
 	}
 
@@ -990,9 +990,9 @@ func assertSchemaDialects(t *testing.T, doc *ir.Document, diags []ir.Diagnostic)
 	}
 	positive := scalar("Positive")
 	assert.Nil(t, positive.Min, "the boolean moved the bound beside it")
-	assert.Equal(t, ir.BigVal("0"), *positive.ExclusiveMin)
-	assert.Equal(t, ir.BigVal("10"), *scalar("Bounded").ExclusiveMax)
-	assert.Equal(t, ir.BigVal("1"), *scalar("Custom").ExclusiveMin)
+	assert.Equal(t, ir.DecimalLiteral("0"), *positive.ExclusiveMin)
+	assert.Equal(t, ir.DecimalLiteral("10"), *scalar("Bounded").ExclusiveMax)
+	assert.Equal(t, ir.DecimalLiteral("1"), *scalar("Custom").ExclusiveMin)
 
 	legacy, ok := doc.Types[componentID("Legacy")].(*ir.Model)
 	require.True(t, ok)
@@ -1000,14 +1000,14 @@ func assertSchemaDialects(t *testing.T, doc *ir.Document, diags []ir.Diagnostic)
 	count := legacy.Properties[0].Constraints
 	require.NotNil(t, count)
 	assert.Nil(t, count.Max)
-	assert.Equal(t, ir.BigVal("100"), *count.ExclusiveMax)
+	assert.Equal(t, ir.DecimalLiteral("100"), *count.ExclusiveMax)
 
 	embedding, ok := doc.Types[componentID("Embedding")].(*ir.Model)
 	require.True(t, ok)
 	require.Len(t, embedding.Properties, 1)
 	inner := embedding.Properties[0].Constraints
 	require.NotNil(t, inner)
-	assert.Equal(t, ir.BigVal("3"), *inner.ExclusiveMin, "2020-12's bound, inside a document defaulting to draft 4")
+	assert.Equal(t, ir.DecimalLiteral("3"), *inner.ExclusiveMin, "2020-12's bound, inside a document defaulting to draft 4")
 
 	assert.Equal(t, []ir.Severity{ir.SeverityWarning},
 		diagsAt(diags, "openapi/unread-dialect", "/components/schemas/Custom/$schema"))
@@ -1051,7 +1051,7 @@ func assertSchemaDrafts(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	rest, ok := doc.Types[open.Rest.Target].(*ir.Scalar)
 	require.True(t, ok)
 	require.NotNil(t, rest.Constraints)
-	assert.Equal(t, ir.BigVal("0"), *rest.Constraints.ExclusiveMin, "draft 7's exclusive bound is a number")
+	assert.Equal(t, ir.DecimalLiteral("0"), *rest.Constraints.ExclusiveMin, "draft 7's exclusive bound is a number")
 
 	paired, ok := doc.Types[componentID("Paired")].(*ir.Model)
 	require.True(t, ok)
@@ -1230,7 +1230,7 @@ func assertInlineKeptKeywords(t *testing.T, doc *ir.Document, _ []ir.Diagnostic)
 	require.True(t, ok)
 	require.NotNil(t, property.Default)
 	require.Len(t, property.Default.List, 1)
-	assert.Equal(t, ir.BigVal("3"), property.Default.List[0].Number,
+	assert.Equal(t, ir.DecimalLiteral("3"), property.Default.List[0].Number,
 		"a carrier lands the default in its own field")
 	assert.Equal(t, []ir.Lifecycle{ir.LifecycleRead, ir.LifecycleDelete, ir.LifecycleQuery},
 		property.Visibility.Only)
@@ -1245,13 +1245,13 @@ func assertInlineKeptKeywords(t *testing.T, doc *ir.Document, _ []ir.Diagnostic)
 }
 
 // assertKeptKeywords requires unmodeled to hold exactly the given keys, each under
-// ReasonNoIRHome with the given JSON value.
+// ReasonUnimplemented with the given JSON value.
 func assertKeptKeywords(t *testing.T, unmodeled ir.Unmodeled, want map[string]string) {
 	t.Helper()
 	assert.Len(t, unmodeled, len(want))
 	for key, value := range want {
 		entry := unmodeledEntry(t, unmodeled, key)
-		assert.Equal(t, ir.ReasonNoIRHome, entry.Reason)
+		assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 		assert.JSONEq(t, value, string(entry.Value))
 	}
 }
@@ -1287,7 +1287,7 @@ func assertResponseLinks(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) 
 
 	location := create.Responses[0].Headers[0].ID
 	assertLink(t, byName["ByLocation"], get.ID, []ir.LinkParam{
-		{Param: orderID, Value: ir.LinkValue{Kind: ir.LinkResponse, Response: &ir.PropertyPath{In: "header", Segments: []ir.PropertyID{location}}}},
+		{Param: orderID, Value: ir.LinkValue{Kind: ir.LinkResponse, Response: &ir.PropertyPath{Location: "header", Segments: []ir.PropertyID{location}}}},
 	}, nil)
 	assert.Equal(t, jsontext.Pointer("/components/links/ByLocation"), byName["ByLocation"].Provenance.Pointer)
 
@@ -1309,7 +1309,7 @@ func assertResponseLinks(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) 
 	}, &ir.LinkValue{Kind: ir.LinkURL})
 
 	kept := unmodeledEntry(t, create.Responses[0].Unmodeled, "openapi:links/ByTag")
-	assert.Equal(t, ir.ReasonNoIRHome, kept.Reason)
+	assert.Equal(t, ir.ReasonUnimplemented, kept.Reason)
 	assert.JSONEq(t, `{"operationId":"getOrder","parameters":{"orderId":"$response.body#/tags/0"}}`, string(kept.Value))
 	assert.Equal(t, []ir.Severity{ir.SeverityInfo},
 		diagsAt(diags, "openapi/untyped-link", "/paths/~1orders/post/responses/201/links/ByTag"))
@@ -1608,7 +1608,7 @@ func assertMergeDepthBound(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 	for keyword, want := range map[string]string{"minLength": "1", "maxLength": "9", "pattern": `"^a"`} {
 		kept := unmodeledEntry(t, stringType.Unmodeled, "openapi:"+keyword)
 		assert.Equal(t, ir.RawValue(want), kept.Value, "a keyword merged in within the bound is read as written")
-		assert.Equal(t, ir.ReasonNoIRHome, kept.Reason, keyword)
+		assert.Equal(t, ir.ReasonUnimplemented, kept.Reason, keyword)
 	}
 
 	literal, ok := typeByName(doc, "Doc").(*ir.Literal)
@@ -1843,7 +1843,7 @@ func assertUnevaluatedAtEveryOutcome(t *testing.T, doc *ir.Document, diags []ir.
 	}
 	closed, ok := typeByName(doc, "ClosedByABranch").(*ir.Model)
 	require.True(t, ok)
-	assert.Equal(t, ir.AdditionalClosed, closed.Additional, "the false entry closes it outright")
+	assert.Equal(t, ir.AdditionalClosed, closed.AdditionalPropertiesMode, "the false entry closes it outright")
 }
 
 // assertUnknownKeywordsAtSharedNodes pins that a keyword no field of the model

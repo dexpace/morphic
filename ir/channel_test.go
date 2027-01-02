@@ -66,7 +66,7 @@ func TestMessage_JSONContract(t *testing.T) {
 			Payload: ir.Payload{Contents: []ir.Content{{MediaType: "application/json", Type: populatedTypeRef()}}},
 			Headers: &headers,
 			CorrelationID: &ir.PropertyPath{
-				In:       "header",
+				Location: "header",
 				Segments: []ir.PropertyID{"property/correlationId"},
 			},
 			ContentType: "application/json",

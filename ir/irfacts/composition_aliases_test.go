@@ -13,11 +13,11 @@ import (
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
-// TestCompositionStronglyConnectedComponents_ReadsAChainManyEdgesNameOnce pins
+// TestCompositionSCCs_ReadsAChainManyEdgesNameOnce pins
 // the aliases outside the IDs given: a chain two models name leads both to the
 // model at its end, however it is first entered, and a cycle of aliases leads
 // nowhere, so the model composing it is alone.
-func TestCompositionStronglyConnectedComponents_ReadsAChainManyEdgesNameOnce(t *testing.T) {
+func TestCompositionSCCs_ReadsAChainManyEdgesNameOnce(t *testing.T) {
 	t.Parallel()
 	doc := irtest.DocOf(
 		irtest.ModelOf("type/A", func(model *ir.Model) { model.Base = &ir.TypeRef{Target: "type/top"} }),
@@ -33,7 +33,7 @@ func TestCompositionStronglyConnectedComponents_ReadsAChainManyEdgesNameOnce(t *
 		{"type/A", "type/B", "type/C", "type/D"},
 		{"type/D", "type/C", "type/B", "type/A"},
 	} {
-		components := irfacts.CompositionStronglyConnectedComponents(doc.Types, ids)
+		components := irfacts.CompositionSCCs(doc.Types, ids)
 
 		assert.Equal(t, [][]ir.TypeID{{"type/A", "type/B", "type/C"}, {"type/D"}}, sortedComponents(components), "ids %v", ids)
 	}

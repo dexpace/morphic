@@ -77,7 +77,7 @@ components:
 
 		b, ok := typeByName(doc, "B").(*ir.Model)
 		require.True(t, ok)
-		assert.Empty(t, b.Additional, "a null branch closes nothing")
+		assert.Empty(t, b.AdditionalPropertiesMode, "a null branch closes nothing")
 		assert.NotContains(t, b.Unmodeled, "openapi:allOf/0", "and keeps nothing")
 
 		scalar, ok := typeByName(doc, "C").(*ir.Scalar)
@@ -177,10 +177,10 @@ func TestCompile_AValueThatIsNoSchemaInAnotherDocumentIsNoSchema(t *testing.T) {
 			require.NotNil(t, model, "the file's schema lowers to a model")
 			require.Len(t, model.Properties, 1)
 			if tt.closed {
-				assert.Equal(t, ir.AdditionalClosedAfterComposition, model.Additional)
+				assert.Equal(t, ir.AdditionalClosedAfterComposition, model.AdditionalPropertiesMode)
 				return
 			}
-			assert.Empty(t, model.Additional, "written as no schema, it closes nothing")
+			assert.Empty(t, model.AdditionalPropertiesMode, "written as no schema, it closes nothing")
 		})
 	}
 }

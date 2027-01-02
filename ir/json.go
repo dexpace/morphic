@@ -23,12 +23,12 @@ import (
 // encodes a Document held by value without calling MarshalJSONTo.
 
 var (
-	// ErrVersionAbsent reports a document that declares no irVersion: a
+	// ErrMissingIRVersion reports a document that declares no irVersion: a
 	// producer that never stamped it (docs/ir/ir-version.md).
-	ErrVersionAbsent = errors.New("no irVersion")
-	// ErrVersionIncompatible reports a document stamped with an irVersion
+	ErrMissingIRVersion = errors.New("no irVersion")
+	// ErrIncompatibleIRVersion reports a document stamped with an irVersion
 	// CompatibleVersion rejects: another generation's document.
-	ErrVersionIncompatible = errors.New("incompatible irVersion")
+	ErrIncompatibleIRVersion = errors.New("incompatible irVersion")
 )
 
 // MarshalJSONTo encodes the Document under CanonicalOptions, whatever options
@@ -105,10 +105,10 @@ func checkVersionOf(raw jsontext.Value) error {
 	case err != nil:
 		return fmt.Errorf("ir: document: %w", err)
 	case !found:
-		return fmt.Errorf("ir: this build reads irVersion %s: %w", IRVersion, ErrVersionAbsent)
+		return fmt.Errorf("ir: this build reads irVersion %s: %w", IRVersion, ErrMissingIRVersion)
 	case !CompatibleVersion(version):
 		return fmt.Errorf("ir: document declares irVersion %.32q, this build reads %s: %w",
-			version, IRVersion, ErrVersionIncompatible)
+			version, IRVersion, ErrIncompatibleIRVersion)
 	}
 	return nil
 }
@@ -232,16 +232,16 @@ func (l *List) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	return unmarshalKinded[List](dec, KindList, (*alias)(l))
 }
 
-// MarshalJSONTo encodes the MapT with an adjacent "kind" tag.
-func (m *MapT) MarshalJSONTo(enc *jsontext.Encoder) error {
-	type alias MapT
-	return marshalKinded[MapT](enc, KindMap, (*alias)(m))
+// MarshalJSONTo encodes the Map with an adjacent "kind" tag.
+func (m *Map) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type alias Map
+	return marshalKinded[Map](enc, KindMap, (*alias)(m))
 }
 
-// UnmarshalJSONFrom decodes a kind-tagged MapT.
-func (m *MapT) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
-	type alias MapT
-	return unmarshalKinded[MapT](dec, KindMap, (*alias)(m))
+// UnmarshalJSONFrom decodes a kind-tagged Map.
+func (m *Map) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type alias Map
+	return unmarshalKinded[Map](dec, KindMap, (*alias)(m))
 }
 
 // MarshalJSONTo encodes the Tuple with an adjacent "kind" tag.

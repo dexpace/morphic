@@ -17,7 +17,7 @@ import (
 	"github.com/dexpace/morphic/engine"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irfacts"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 // petsSpec declares a schema its one operation returns and one nothing uses.
@@ -104,7 +104,7 @@ func TestEngine_RunTransformsThroughTheEditor(t *testing.T) {
 	t.Parallel()
 	control := compiledPets(t)
 	require.True(t, holdsType(control, "Orphan"), "the control must hold the schema the transform removes")
-	eng, err := engine.New(engine.WithCompilers(openapi.New()), engine.WithPasses(pruneUnused{}, pass.Validator{}))
+	eng, err := engine.New(engine.WithCompilers(openapi.New()), engine.WithPasses(pruneUnused{}, passes.Validator{}))
 	require.NoError(t, err)
 
 	res, err := eng.Run(t.Context(), writeSpec(t, petsSpec), engine.RunOptions{})
@@ -197,7 +197,7 @@ func (editEveryPart) Run(_ context.Context, doc *ir.Document) (*ir.Document, []i
 		}
 	}
 	for _, id := range slices.Sorted(maps.Keys(doc.Servers)) {
-		editor.UpdateServer(id, func(server *ir.Server) { edited(&server.Description) })
+		editor.UpdateServer(id, func(server *ir.Server) { edited(&server.Docs) })
 	}
 	for _, id := range slices.Sorted(maps.Keys(doc.Auth)) {
 		editor.UpdateAuthScheme(id, func(a *ir.AuthScheme) { edited(&a.Docs) })
@@ -227,7 +227,7 @@ func (removeServers) Run(_ context.Context, doc *ir.Document) (*ir.Document, []i
 // name left dangling.
 func TestEngine_RunLeavesAServerStillNamedToValidate(t *testing.T) {
 	t.Parallel()
-	eng, err := engine.New(engine.WithCompilers(openapi.New()), engine.WithPasses(removeServers{}, pass.Validator{}))
+	eng, err := engine.New(engine.WithCompilers(openapi.New()), engine.WithPasses(removeServers{}, passes.Validator{}))
 	require.NoError(t, err)
 
 	res, err := eng.Run(t.Context(), writeSpec(t, shopSpec), engine.RunOptions{})
@@ -243,7 +243,7 @@ func TestEngine_RunLeavesAServerStillNamedToValidate(t *testing.T) {
 // invariants, validate finds nothing, and the edits reach the result.
 func TestEngine_RunTransformsEveryPartThroughTheEditor(t *testing.T) {
 	t.Parallel()
-	eng, err := engine.New(engine.WithCompilers(openapi.New()), engine.WithPasses(editEveryPart{}, pass.Validator{}))
+	eng, err := engine.New(engine.WithCompilers(openapi.New()), engine.WithPasses(editEveryPart{}, passes.Validator{}))
 	require.NoError(t, err)
 
 	res, err := eng.Run(t.Context(), writeSpec(t, shopSpec), engine.RunOptions{Verify: true})
@@ -263,7 +263,7 @@ func TestEngine_RunTransformsEveryPartThroughTheEditor(t *testing.T) {
 	}
 	require.NotEmpty(t, doc.Servers)
 	for id, server := range doc.Servers {
-		assert.Equal(t, "edited", server.Description.Summary, "server %s", id)
+		assert.Equal(t, "edited", server.Docs.Summary, "server %s", id)
 	}
 	require.Len(t, doc.Auth, 1)
 	for id, a := range doc.Auth {

@@ -111,7 +111,7 @@ func appendInputViolation(vs []Violation, in ir.InputPath, bodyless bool, at ir.
 // request, which has no content for it to be the value of
 // (ir/input-body-absent), and one on an operation binding a parameter into its
 // body, whole or by property, where the parameters state the body, so a Body
-// states part of it twice (ir/input-body-twice). A path is spelled only for a
+// states part of it twice (ir/duplicate-input-body). A path is spelled only for a
 // report.
 func appendScenarioViolations(vs []Violation, operation *ir.Operation, at ir.WalkPath) []Violation {
 	twice := bindsIntoBody(operation)
@@ -129,7 +129,7 @@ func appendScenarioViolations(vs []Violation, operation *ir.Operation, at ir.Wal
 		}
 		if twice {
 			vs = append(vs, Violation{
-				Code:    "ir/input-body-twice",
+				Code:    "ir/duplicate-input-body",
 				Message: "scenario states a request body beside a parameter bound into it, which states it already",
 				Path:    where,
 			})

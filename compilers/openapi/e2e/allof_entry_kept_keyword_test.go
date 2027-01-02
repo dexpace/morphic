@@ -118,7 +118,7 @@ func TestAllOfEntryKeptKeyword_ANoteWithNoFieldIsKeptUnderItsOwnKeyAndTheRestAre
 	runKeptCases(t, []keptKeywordCase{{
 		name: "docs-and-visibility", principal: keptString, twin: true,
 		keyword: "description: d, deprecated: true, readOnly: true, xml: {name: x}, example: q",
-		want:    map[string]ir.UnmodeledReason{"openapi:readOnly": ir.ReasonNoIRHome},
+		want:    map[string]ir.UnmodeledReason{"openapi:readOnly": ir.ReasonUnimplemented},
 		finds:   []keptFinding{keptDegraded("/allOf/{i}/readOnly", "readOnly")},
 		check: func(t *testing.T, doc *ir.Document, name string) {
 			t.Helper()
@@ -247,7 +247,7 @@ func TestAllOfEntryKeptKeyword_ContentVocabularyIsKeptUnderItsOwnKeyAndReportedA
 	t.Parallel()
 	runKeptCases(t, []keptKeywordCase{{
 		name: "media-type", principal: keptObj, keyword: "contentMediaType: text/html", versions: keptOnly31, twin: true,
-		want:  map[string]ir.UnmodeledReason{"openapi:contentMediaType": ir.ReasonNoIRHome},
+		want:  map[string]ir.UnmodeledReason{"openapi:contentMediaType": ir.ReasonUnimplemented},
 		finds: []keptFinding{keptDegraded("/allOf/{i}/contentMediaType", "contentMediaType")},
 	}})
 }
@@ -496,7 +496,7 @@ func TestAllOfEntryKeptKeyword_AKeywordWrittenAlikeBesideTheAllOfIsKeptAsThere(t
 		{"Format", "format: email", "format", ir.ReasonDegradedLowering, keptDegraded("", "format")},
 		{"Unknown", "foo: 1", "foo", ir.ReasonOutOfScope, keptInfo(diag.UnknownSchemaKeyword, "/foo", "foo")},
 		{
-			"Content", "contentMediaType: text/html", "contentMediaType", ir.ReasonNoIRHome,
+			"Content", "contentMediaType: text/html", "contentMediaType", ir.ReasonUnimplemented,
 			keptDegraded("/contentMediaType", "contentMediaType"),
 		},
 	}

@@ -83,15 +83,15 @@ func TestPlacementKept_EveryReaderKeepsUnderOneEntryKey(t *testing.T) {
 		{name: "TextAndUnread", schema: "{allOf: [{type: string, format: int64, minimum: 1, required: [a]}], minimum: 2, required: [b]}",
 			kept: map[string]string{
 				"openapi:allOf/0":  `{"required":["a"]} [degraded_lowering]`,
-				"openapi:minimum":  "2 [no_ir_home]",
+				"openapi:minimum":  "2 [unimplemented]",
 				"openapi:required": `["b"] [degraded_lowering]`,
 			}, atEntry: 1, atSelf: 1},
 		{name: "TextAlone", schema: "{allOf: [{type: string, format: int64, minimum: 1}], minimum: 2}",
-			kept: map[string]string{"openapi:minimum": "2 [no_ir_home]"}},
+			kept: map[string]string{"openapi:minimum": "2 [unimplemented]"}},
 		{name: "ContentAndUnread", schema: "{allOf: [{type: integer, contentEncoding: a, required: [a]}], contentEncoding: b, required: [b]}",
 			kept: map[string]string{
 				"openapi:allOf/0":         `{"contentEncoding":"a","required":["a"]} [degraded_lowering]`,
-				"openapi:contentEncoding": `"b" [no_ir_home]`,
+				"openapi:contentEncoding": `"b" [unimplemented]`,
 				"openapi:required":        `["b"] [degraded_lowering]`,
 			}, atEntry: 2, atSelf: 1},
 		{name: "OneOfTwo", schema: "{allOf: [{type: string, minimum: 1, maxItems: 4}], minimum: 2}",
@@ -118,7 +118,7 @@ func TestPlacementKept_AKeywordAlikeIsKeptOnce(t *testing.T) {
 		{name: "Unread", schema: "{allOf: [{type: string, minimum: 2}], minimum: 2}",
 			kept: map[string]string{"openapi:minimum": "2 [degraded_lowering]"}, atEntry: 1},
 		{name: "Content", schema: "{allOf: [{oneOf: [{type: string}, {type: integer}], contentEncoding: a}], contentEncoding: a}",
-			kept: map[string]string{"openapi:contentEncoding": `"a" [no_ir_home]`}},
+			kept: map[string]string{"openapi:contentEncoding": `"a" [unimplemented]`}},
 		{name: "Spelling", schema: "{allOf: [{type: string, minimum: 1}], minimum: 1.0}",
 			kept:    map[string]string{"openapi:allOf/0": `{"minimum":1} [degraded_lowering]`, "openapi:minimum": "1.0 [degraded_lowering]"},
 			atEntry: 1, atSelf: 1},
@@ -173,7 +173,7 @@ func TestPlacementKept_AValueThatCannotRenderIsRefusedAsWrittenFlat(t *testing.T
 	assert.Equal(t, map[string]string{"openapi:minimum": "2 [degraded_lowering]"}, keptOn(t, doc, "Unread"))
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnpreservableConstruct, "/components/schemas/Unread/allOf/0/minimum"))
 	assert.Empty(t, reportsAt(diags, "/components/schemas/Unread/allOf/0"))
-	assert.Equal(t, map[string]string{"openapi:contentSchema": `{"const":1} [no_ir_home]`}, keptOn(t, doc, "Content"))
+	assert.Equal(t, map[string]string{"openapi:contentSchema": `{"const":1} [unimplemented]`}, keptOn(t, doc, "Content"))
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnpreservableConstruct, "/components/schemas/Content/allOf/0/contentSchema"))
 }
 
@@ -254,10 +254,10 @@ func TestPlacementKept_APatternBesideThePrincipalsKeepsBoth(t *testing.T) {
 	assert.Equal(t, map[string]string{"openapi:allOf/0": `{"pattern":"^p$"} [degraded_lowering]`, "openapi:pattern": `"^b$" [degraded_lowering]`},
 		keptOn(t, doc, "List"))
 	for name, want := range map[string]map[string]string{
-		"Scalar":  {"openapi:allOf/0": `{"pattern":"^p$"} [no_ir_home]`, "openapi:pattern": `"^b$" [no_ir_home]`},
-		"Instant": {"openapi:allOf/0": `{"format":"date-time","pattern":"^p$","type":"string"} [no_ir_home]`, "openapi:pattern": `"^b$" [no_ir_home]`},
+		"Scalar":  {"openapi:allOf/0": `{"pattern":"^p$"} [unimplemented]`, "openapi:pattern": `"^b$" [unimplemented]`},
+		"Instant": {"openapi:allOf/0": `{"format":"date-time","pattern":"^p$","type":"string"} [unimplemented]`, "openapi:pattern": `"^b$" [unimplemented]`},
 		// One writing, kept once.
-		"InstantAlike": {"openapi:pattern": `"^p$" [no_ir_home]`},
+		"InstantAlike": {"openapi:pattern": `"^p$" [unimplemented]`},
 	} {
 		assert.Nil(t, doc.Types[componentID(name)].(*ir.Scalar).Constraints, name)
 		assert.Equal(t, want, keptOn(t, doc, name), name)
@@ -287,7 +287,7 @@ func TestPlacementKept_AKeywordTheNodeReadsIsNotAlsoKept(t *testing.T) {
 	assert.Equal(t, doc.Types[componentID("TagFlat")].(*ir.Union).Discriminator.PropertyName,
 		doc.Types[componentID("Tag")].(*ir.Union).Discriminator.PropertyName)
 
-	assert.Equal(t, map[string]string{"openapi:contentMediaType": `"text/html" [no_ir_home]`}, keptOn(t, doc, "Media"))
+	assert.Equal(t, map[string]string{"openapi:contentMediaType": `"text/html" [unimplemented]`}, keptOn(t, doc, "Media"))
 	media := reportsAt(diags, "/components/schemas/Media/contentMediaType")
 	require.Len(t, media, 1)
 	assert.Contains(t, media[0], "holds what its inline allOf entry writes")
@@ -357,7 +357,7 @@ func TestPlacementKept_EachKeywordHasOneKeeper(t *testing.T) {
 			"minLength: 2, dependencies: {b: [z]}, discriminator: {propertyName: b}}\n"))
 	assert.Equal(t, map[string]string{
 		"openapi:allOf/0":         `{"contentEncoding":"a","foo":1,"minLength":1} [degraded_lowering]`,
-		"openapi:contentEncoding": `"b" [no_ir_home]`,
+		"openapi:contentEncoding": `"b" [unimplemented]`,
 		"openapi:foo":             "2 [out_of_scope]",
 		"openapi:minLength":       "2 [degraded_lowering]",
 	}, keptOn(t, doc, "Three"))
@@ -528,7 +528,7 @@ func TestPlacementKept_WhatABuildKeepsIsHeldAgainstThePositions(t *testing.T) {
 			"    Free: {allOf: [{type: string, format: byte, contentEncoding: base64url}]}\n"+
 			"    WholeFree: {allOf: [{type: string, format: byte, contentEncoding: base64url, x-k: 1}], x-k: 2}\n"))
 	for _, testCase := range []struct{ name, keyword, entry, plain, flat string }{
-		{"Format", "format", `{"format":"byte"} [no_ir_home]`, `"uuid" [degraded_lowering]`, "format is kept verbatim under Unmodeled"},
+		{"Format", "format", `{"format":"byte"} [unimplemented]`, `"uuid" [degraded_lowering]`, "format is kept verbatim under Unmodeled"},
 		{"Union", "anyOf", `{"anyOf":[{"type":"string"},{"type":"boolean"}]} [degraded_lowering]`,
 			`[{"type":"number"},{"type":"string"}] [degraded_lowering]`, "with anyOf kept verbatim under Unmodeled"},
 		{"Prefix", "prefixItems", `{"prefixItems":[{"type":"integer"}]} [degraded_lowering]`, `[{"type":"boolean"}] [degraded_lowering]`,
@@ -543,7 +543,7 @@ func TestPlacementKept_WhatABuildKeepsIsHeldAgainstThePositions(t *testing.T) {
 		assert.NotContains(t, said, "otherwise than this inline entry", "%s: and no second report of it", testCase.name)
 		assert.Len(t, reportsAt(diags, at), 1, "%s: the position's once", testCase.name)
 	}
-	assert.Equal(t, map[string]string{"openapi:format": `"byte" [no_ir_home]`}, keptOn(t, doc, "Alike"))
+	assert.Equal(t, map[string]string{"openapi:format": `"byte" [unimplemented]`}, keptOn(t, doc, "Alike"))
 	assert.Empty(t, reportsAt(diags, "/components/schemas/Alike"), "one writing, reported at the entry alone")
 	assert.Equal(t, map[string]string{
 		"openapi:anyOf": `[{"type":"string"},{"type":"boolean"}] [degraded_lowering]`,
@@ -637,12 +637,12 @@ func TestPlacementKept_ANestedPrincipalKeepsEachLevelOnce(t *testing.T) {
 		// the value they intersect in once, the innermost principal's.
 		{name: "Text", schema: "{allOf: [{allOf: [{type: string, format: int64, minimum: 3}], minimum: 2, foo: 2}], minimum: 1, foo: 1}",
 			kept: map[string]string{
-				"openapi:minimum": "3 [no_ir_home]",
+				"openapi:minimum": "3 [unimplemented]",
 				"openapi:foo":     "1 [out_of_scope]",
 				"openapi:allOf/0": `{"foo":2} [out_of_scope]`,
 			}, atEntry: 1},
 		{name: "TextBound", schema: "{allOf: [{allOf: [{type: string, format: int64, minimum: 3}], minimum: 2}], minimum: 1}",
-			kept: map[string]string{"openapi:minimum": "3 [no_ir_home]"}},
+			kept: map[string]string{"openapi:minimum": "3 [unimplemented]"}},
 		{name: "Key", schema: "{allOf: [{allOf: [{type: string, foo: 3}], foo: 2}], foo: 1}", kept: map[string]string{
 			"openapi:foo":             "1 [out_of_scope]",
 			"openapi:allOf/0":         `{"foo":2} [out_of_scope]`,
@@ -804,7 +804,7 @@ func TestPlacementKept_AnAlikeKeywordSitsWithItsFirstKeeper(t *testing.T) {
 			"    NullOnly: {allOf: [{oneOf: [{type: 'null'}], anyOf: [{type: 'null', description: q}]}], "+
 			"anyOf: [{type: 'null', description: q}]}\n"))
 	for _, testCase := range []struct{ name, key, kept, at string }{
-		{"Content", "openapi:contentMediaType", `"text/x" [no_ir_home]`, "/contentMediaType"},
+		{"Content", "openapi:contentMediaType", `"text/x" [unimplemented]`, "/contentMediaType"},
 		{"Shapeless", "openapi:anyOf", `[{"maxLength":3}] [validation_only]`, "/allOf/0/anyOf"},
 		{"NullOnly", "openapi:anyOf", `[{"description":"q","type":"null"}] [degraded_lowering]`, "/allOf/0/anyOf"},
 	} {
@@ -988,7 +988,7 @@ func TestPlacementKept_ABoundATypeListVariantReadsIsKeptNowhere(t *testing.T) {
 		variant := doc.Types[ir.TypeID("type/anonymous/components/schemas/"+name+"/type/0")]
 		require.NotNil(t, variant, name)
 		require.Contains(t, variant.Common().Unmodeled, "openapi:minLength", "%s: kept once, on the text variant", name)
-		assert.Equal(t, ir.ReasonNoIRHome, variant.Common().Unmodeled["openapi:minLength"].Reason, name)
+		assert.Equal(t, ir.ReasonUnimplemented, variant.Common().Unmodeled["openapi:minLength"].Reason, name)
 		assert.Equal(t, 1, said(name, "minLength"), "%s: and reported once", name)
 	}
 }

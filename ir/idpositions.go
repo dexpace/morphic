@@ -110,23 +110,23 @@ var idPositions = map[string]idRule{
 	// holds an ID the flattening read, a model's, an entry's target or a type a
 	// redaction is read through, never an empty one: an unset entry is skipped,
 	// not recorded.
-	"Flattening.Unflattened": idRequired,
-	"PropertyDecl.Owner":     idRequired,
-	"flattener.types":        idElsewhere,
-	"flattener.met":          idRequired,
-	"flattener.unflattened":  idRequired,
-	"frame.id":               idRequired,
-	// A FlatteningReader runs that walk across models of one registry, sharing
+	"FlattenedModel.Unflattened": idRequired,
+	"PropertyDecl.Owner":         idRequired,
+	"flattener.types":            idElsewhere,
+	"flattener.met":              idRequired,
+	"flattener.unflattened":      idRequired,
+	"frame.id":                   idRequired,
+	// A FlattenedView runs that walk across models of one registry, sharing
 	// its alias and sensitivity caches.
-	"FlatteningReader.types": idElsewhere,
-	// A MemberReader runs that walk, and keeps the models it has read by the ID
+	"FlattenedView.types": idElsewhere,
+	// A PropertyLookup runs that walk, and keeps the models it has read by the ID
 	// the walk read, never an empty one.
-	"MemberReader.types": idElsewhere,
-	"MemberReader.own":   idRequired,
-	// A SensitivityReader walks Base chains across its registry, caching each
+	"PropertyLookup.types": idElsewhere,
+	"PropertyLookup.own":   idRequired,
+	// A SensitivityLookup walks Base chains across its registry, caching each
 	// type with a Base it passes by ID.
-	"SensitivityReader.types": idElsewhere,
-	"SensitivityReader.known": idRequired,
+	"SensitivityLookup.types": idElsewhere,
+	"SensitivityLookup.known": idRequired,
 
 	// A PropertyCountBounds' own state, which no Document holds: each model
 	// whose component has closed, by the ID an entry or a question read through
@@ -138,17 +138,17 @@ var idPositions = map[string]idRule{
 	// as its comment says, narrowState.root before the walk meets its root
 	// model, and a variantEnd until the walk reads its chain; every other holds
 	// an ID a walk read, a set variant's among them, an unset one being skipped.
-	"Narrowing.Union":      idOptional,
-	"NarrowedShape.Over":   idRequired,
-	"metUnion.id":          idRequired,
-	"narrowState.root":     idOptional,
-	"narrowState.at":       idRequired,
-	"narrowState.seen":     idRequired,
-	"narrowState.placed":   idRequired,
-	"substitution.union":   idRequired,
-	"substitution.variant": idRequired,
-	"variantEnd.target":    idOptional,
-	"variantEnd.id":        idOptional,
+	"Narrowing.Union":                idOptional,
+	"NarrowedShape.SelectedVariants": idRequired,
+	"metUnion.id":                    idRequired,
+	"narrowState.root":               idOptional,
+	"narrowState.at":                 idRequired,
+	"narrowState.seen":               idRequired,
+	"narrowState.placed":             idRequired,
+	"substitution.union":             idRequired,
+	"substitution.variant":           idRequired,
+	"variantEnd.target":              idOptional,
+	"variantEnd.id":                  idOptional,
 
 	// An AliasChainIndex's own state, which no Document holds: each type it has
 	// read, keyed and placed by the ID a question or a Base target named,
@@ -156,16 +156,16 @@ var idPositions = map[string]idRule{
 	"AliasChainIndex.at": idRequired,
 	"aliasChainEntry.id": idRequired,
 
-	// A ValueAdmissionReader's own state and its walks', which no Document
+	// A ValueChecker's own state and its walks', which no Document
 	// holds: each keyed or listed by an ID a reference or a composition entry
 	// named, never an empty one.
-	"ValueAdmissionReader.nodes":             idRequired,
-	"ValueAdmissionReader.modelCompositions": idRequired,
-	"ValueAdmissionReader.modelFlattenings":  idRequired,
-	"ValueAdmissionReader.unions":            idRequired,
-	"admissionKey.id":                        idRequired,
-	"admissionFrame.opened":                  idRequired,
-	"admissionSearch.frames":                 idRequired,
+	"ValueChecker.nodes":             idRequired,
+	"ValueChecker.modelCompositions": idRequired,
+	"ValueChecker.modelFlattenings":  idRequired,
+	"ValueChecker.unions":            idRequired,
+	"admissionKey.id":                idRequired,
+	"admissionFrame.opened":          idRequired,
+	"admissionSearch.frames":         idRequired,
 }
 
 // idShape is how a field holds its IDs.

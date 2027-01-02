@@ -89,7 +89,7 @@ member 0 0 LongRunning.finalType
 member 0 0 LongRunning.pollingOperation
 member 0 0 LongRunning.pollingType
 member 0 0 LongRunning.resultPath
-member 0 0 MapT.key
+member 0 0 Map.key
 member 0 0 Message.bindings
 member 0 0 Message.contentType
 member 0 0 Message.correlationID
@@ -217,10 +217,10 @@ member 0 0 Variant.unmodeled
 member 0 0 Variant.wireID
 member 0 0 Variant.wireName
 member 0 0 Variant.xml
-member 0 0 VersionedBool.version
-member 0 0 VersionedBool.wasRequired
 member 0 0 VersionedName.name
 member 0 0 VersionedName.version
+member 0 0 VersionedRequired.version
+member 0 0 VersionedRequired.wasRequired
 member 0 0 VersionedType.type
 member 0 0 VersionedType.version
 member 0 0 WireIDRange.from
@@ -251,6 +251,6 @@ value 0 0 TypeKind "external"
 value 0 0 ValueKind "constructor"
 value 0 0 ValueKind "infinity"
 value 0 0 ValueKind "nan"
-value 0 0 ValueKind "negative-infinity"
+value 0 0 ValueKind "negative_infinity"
 value 0 0 ValueKind "reference"
 value 0 0 ValueKind "symbol"

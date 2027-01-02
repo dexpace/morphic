@@ -17,7 +17,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 // useAt is the pointer of the use every spelling test writes, the schema C.
@@ -175,7 +175,7 @@ func TestSpelled_AStatedReportIsRequired(t *testing.T) {
 	}
 
 	var unswapped compileFunc
-	unswapped = swapCompile(t, func(ctx context.Context, spec string, data []byte, ps []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	unswapped = swapCompile(t, func(ctx context.Context, spec string, data []byte, ps []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		doc, diags, err := unswapped(ctx, spec, data, ps)
 		return doc, slicesDeleteCode(diags, "openapi/later-version-construct"), err
 	})
@@ -258,7 +258,7 @@ func swapUncompiled(t *testing.T) map[string]string {
 	how := map[string]string{}
 	boom := ir.Diagnostic{Severity: ir.SeverityError, Code: "x/refused", Message: "refused"}
 	var unswapped compileFunc
-	unswapped = swapCompile(t, func(ctx context.Context, spec string, data []byte, ps []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	unswapped = swapCompile(t, func(ctx context.Context, spec string, data []byte, ps []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		doc, diags, err := unswapped(ctx, spec, data, ps)
 		switch how[string(data)] {
 		case "refused":
@@ -287,7 +287,7 @@ func TestSpelled_WhatStopsAComparison(t *testing.T) {
 	assert.Equal(t, declined(OracleSpelling, DeclineNoPartner), spellingVerdict(t, unequal))
 
 	broken := errors.New("engine broke")
-	swapCompile(t, func(context.Context, string, []byte, []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		return nil, nil, broken
 	})
 	withAsked(t, spelled)
@@ -296,7 +296,7 @@ func TestSpelled_WhatStopsAComparison(t *testing.T) {
 	assert.True(t, result.Faulted(), "a compile's error is a fault")
 	assert.Contains(t, result.Detail, "harness: compile case [1] or its partner: engine broke")
 
-	swapCompile(t, func(context.Context, string, []byte, []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		return &ir.Document{Name: "\xff"}, nil, nil
 	})
 	result, ok = CheckCase(t.Context(), fakeValue, []int{1})

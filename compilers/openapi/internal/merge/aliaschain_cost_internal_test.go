@@ -64,7 +64,7 @@ func foldPerUse(t *testing.T, reg ir.TypeRegistry, count int, other ir.TypeID, d
 		diags, _ := idx.Settle(stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"f": true})
 		require.Len(t, model.Properties, 1, "W%d folds one f", i)
 		fields = append(fields, model.Properties[0])
-		codes = append(codes, irtest.DiagCodes(diags))
+		codes = append(codes, irtest.DiagnosticCodes(diags))
 	}
 	return reads, fields, codes
 }

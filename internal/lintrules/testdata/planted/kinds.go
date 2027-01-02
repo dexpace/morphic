@@ -16,7 +16,7 @@ const (
 func plantKinds(k ir.ValueKind, s shade) int {
 	switch k { // want "missing cases in expression switch: ir.ValueConstructor (exhaustive)"
 	case ir.ValueNull, ir.ValueBool, ir.ValueString, ir.ValueNumber, ir.ValueBytes, ir.ValueSymbol,
-		ir.ValueList, ir.ValueObject, ir.ValueRefKind, ir.ValueInfinity, ir.ValueNegativeInfinity, ir.ValueNaN:
+		ir.ValueList, ir.ValueObject, ir.ValueReference, ir.ValueInfinity, ir.ValueNegativeInfinity, ir.ValueNaN:
 		return 1
 	default:
 		return 0
@@ -46,7 +46,7 @@ func (*localB) localSum() {}
 func plantTypeDefSwitch(typeDef ir.TypeDef) int {
 	switch typeDef.(type) { // want "missing cases in type switch: *ir.Any (exhaustive)"
 	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.Enum,
-		*ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External:
+		*ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External:
 		return 1
 	default:
 		return 0

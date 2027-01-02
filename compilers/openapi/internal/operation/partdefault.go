@@ -117,7 +117,7 @@ func elementsOf(typeDef ir.TypeDef) (elements []ir.TypeRef, isArray bool) {
 			elements = append(elements, *typed.Rest)
 		}
 		return elements, true
-	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.Enum, *ir.MapT, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.Enum, *ir.Map, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return nil, false
@@ -198,7 +198,7 @@ func readNode(unions *partUnions, chains *runChains, rules specrules.EncodingRul
 		return byCase(rules, primitiveCase(typed.ValueType, encoding, encodedBy))
 	case *ir.Literal:
 		return readLiteral(rules, typed, encoding, encodedBy)
-	case *ir.Model, *ir.MapT:
+	case *ir.Model, *ir.Map:
 		return byCase(rules, specrules.DefaultObject)
 	case *ir.Union:
 		if members, ok := unions.membersOf(chains, typed); ok && len(members) > 0 {

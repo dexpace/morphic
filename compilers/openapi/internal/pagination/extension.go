@@ -171,7 +171,7 @@ func assemble(fields pageFields) (*ir.Pagination, string) {
 	}
 	walk := &ir.Pagination{
 		Strategy:   ir.PageStrategyNextLink,
-		Inferred:   true,
+		IsInferred: true,
 		InputLimit: fields.inputs[promotion.TargetPaginationLimit],
 		Items:      fields.outputs[promotion.TargetPaginationItems],
 		NextCursor: fields.outputs[promotion.TargetPaginationNextCursor],

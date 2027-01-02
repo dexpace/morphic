@@ -69,8 +69,8 @@ func TestLower_PropertyNamesPreserved(t *testing.T) {
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	mt, ok := typeByName(doc, "Codes").(*ir.MapT)
-	require.True(t, ok, "a map and nothing else is a MapT; got %T", typeByName(doc, "Codes"))
+	mt, ok := typeByName(doc, "Codes").(*ir.Map)
+	require.True(t, ok, "a map and nothing else is a Map; got %T", typeByName(doc, "Codes"))
 	entry, ok := mt.Unmodeled["openapi:propertyNames"]
 	require.True(t, ok, "propertyNames kept verbatim; got %v", mt.Unmodeled)
 	assert.JSONEq(t, `{"type":"string","pattern":"^[a-z]+$"}`, string(entry.Value))
@@ -690,7 +690,7 @@ func assertUseBoundKeywordKeptAndAnnounced(t *testing.T, unmodeled ir.Unmodeled,
 	entry, ok := unmodeled["openapi:"+keyword]
 	require.True(t, ok, "%s must be kept verbatim under Unmodeled", keyword)
 	assert.JSONEq(t, wantJSON, string(entry.Value))
-	assert.Equal(t, ir.ReasonNoIRHome, entry.Reason)
+	assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 
 	for _, diagnostic := range diags {
 		if diagnostic.Code == diag.DegradedConstruct && diagnostic.Severity == ir.SeverityInfo &&
@@ -829,7 +829,7 @@ func TestClosureTyped_ReadsAlikeInEitherEntryOrder(t *testing.T) {
 				openapitest.RequireNoErrorDiags(t, diags)
 				model, ok := doc.Types[componentID("C")].(*ir.Model)
 				require.True(t, ok, "got %T", doc.Types[componentID("C")])
-				return model.Additional, unevaluatedEntries(doc), slices.Sorted(maps.Keys(model.Unmodeled))
+				return model.AdditionalPropertiesMode, unevaluatedEntries(doc), slices.Sorted(maps.Keys(model.Unmodeled))
 			}
 			mode, kept, keys := read(live, testCase.other)
 			swappedMode, swappedKept, swappedKeys := read(testCase.other, live)

@@ -70,7 +70,7 @@ func TestPromote_ReadsTheRootForTrue(t *testing.T) {
 		operation := openapitest.FindOperation(t, doc, "listThings")
 		assert.Equal(t, &ir.Pagination{
 			Strategy:    ir.PageStrategyCursor,
-			Inferred:    true,
+			IsInferred:  true,
 			InputCursor: inputPath(queryParam("things", "page_token")),
 			Items:       propertyPath(bodyProperties("things", "get") + "/data"),
 			NextCursor:  propertyPath(bodyProperties("things", "get") + "/next_page_token"),
@@ -148,7 +148,7 @@ func TestPromote_TrueWithNoRootStatement(t *testing.T) {
 			require.NotNil(t, operation.Pagination)
 			assert.Equal(t, &ir.Pagination{
 				Strategy:    ir.PageStrategyToken,
-				Inferred:    true,
+				IsInferred:  true,
 				InputCursor: inputPath(queryParam("things", "page_token")),
 				Items:       propertyPath(bodyProperties("things", "get") + "/data"),
 				NextCursor:  propertyPath(bodyProperties("things", "get") + "/next_page_token"),

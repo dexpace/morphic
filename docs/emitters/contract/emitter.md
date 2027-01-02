@@ -88,7 +88,7 @@ type CheckMessage struct {
 
 type EmitterInput struct {
     Doc     *ir.Document           // the ABI — the ONLY structural input (INV1)
-    Facts   *irfacts.DocumentFacts // what Doc implies: subtypes, usage, recursion, correlation keys (docs/ir/derived-facts.md), indexed ONCE by the engine, shared with the plan (below)
+    Facts   *irfacts.Index // what Doc implies: subtypes, usage, recursion, correlation keys (docs/ir/derived-facts.md), indexed ONCE by the engine, shared with the plan (below)
     Plan    *plan.Plan             // language-neutral decisions, computed ONCE by the engine (../plan/overview.md)
     Policy  runtimepolicy.Resolved // runtime/SDK behavior per operation, its layers resolved —
                                    // a SEPARATE tree, never in the IR (INV10; runtime-policy.md,
@@ -285,7 +285,7 @@ finds broken:
 1. **A generator.** One returned with no error is not nil, nor a nil pointer, func or chan.
 2. **Findings.** They are copied before any is read, and the copy is what is checked and returned,
    so a target changing what it returned changes nothing checked. Then, in this order:
-   - on every call, not in a verified run alone, `irverify.VerifyFindings` runs its walking checks
+   - on every call, not in a verified run alone, `irverify.VerifyDiagnostics` runs its walking checks
      over them, the ones that read a finding alone, against no sources, and finds nothing: among
      its rules, a severity the IR declares, valid UTF-8 and a role on each `Related` entry, and here
      each provenance, a finding's own and each `Related` entry's, is `ir.NoSource`, since
@@ -305,7 +305,7 @@ finds broken:
 
 The checks run in the order above, so each reads only what it relies on: `Configuration` is called
 only on a generator found not nil, and the upgrade report's check reads only severities
-`irverify.VerifyFindings` admitted, and quotes none unbounded. Of several breaches, one is reported,
+`irverify.VerifyDiagnostics` admitted, and quotes none unbounded. Of several breaches, one is reported,
 the same on every run; which one is not part of the contract.
 
 `Bound.Generate` refuses its caller's mistakes first, the zero `Bound` before the others, whose
@@ -334,7 +334,7 @@ with a zero `Generation`, one it finds broken:
      a directory of another, and no directory is spelled two ways.
 2. **Headers**, over every artifact in order: each `Header` is one of the three placements, and the
    line it names holds the marker ([below](#the-generated-by-line)).
-3. **Findings.** On every call, not in a verified run alone, `irverify.VerifyFindings` runs its
+3. **Findings.** On every call, not in a verified run alone, `irverify.VerifyDiagnostics` runs its
    walking checks over them against `Doc.Sources` and finds nothing: among its rules, a severity the
    IR declares, valid UTF-8 and a role on each `Related` entry, and each provenance, a finding's own
    and each `Related` entry's, names a source the document holds or is `ir.NoSource`, the one in
@@ -354,7 +354,7 @@ leading segments: `emitters: generate go: artifact 1 path "a/b": segment 0 "a": 
 there, where a directory must pass: emitter broke its contract`. The checks run in the order above,
 so each reads only what it relies on: the tree folds only segments `pathfold.ValidateSegment` admitted,
 since the fold reads a byte that is not UTF-8 as U+FFFD and so joins names no file system joins, and
-what is said is judged only of findings whose severities `irverify.VerifyFindings` admitted, so no
+what is said is judged only of findings whose severities `irverify.VerifyDiagnostics` admitted, so no
 breach quotes one unbounded. Of several breaches, one is reported however many the output holds,
 the same on every run; which one is not part of the contract, since every breach wraps
 `ErrContract` and which is named changes only the message.
@@ -454,7 +454,7 @@ language. Plan policy is document-level, not per-target — the plan is language
 definition, so there is nothing per-language to vary in it. A single-target invocation may compute
 the plan inline; the function is the same.
 
-The derived facts work the same way. The engine builds one `irfacts.DocumentFacts` for the document
+The derived facts work the same way. The engine builds one `irfacts.Index` for the document
 once the last pass has run, since an index answers for the document it was built from and a pass may
 change it ([derived-facts](../../ir/derived-facts.md)), and hands that index to `plan.Build` and, as
 `EmitterInput.Facts`, to every `Generate`. So the strongly connected components a refiner reads to

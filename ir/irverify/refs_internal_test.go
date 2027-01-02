@@ -187,7 +187,7 @@ func TestCheckReferentialIntegrity_TruncatedWalkClaimsNoDeclarations(t *testing.
 
 // TestCheckReferentialIntegrity_PropertyIDStaysOutOfTheWalk pins the one class
 // left out of the registries. A PropertyID names a position inside its model,
-// and pass.Validate resolves one against the properties a document declares;
+// and passes.Validate resolves one against the properties a document declares;
 // adding a document-wide answer here would report one defect twice, under two
 // codes.
 func TestCheckReferentialIntegrity_PropertyIDStaysOutOfTheWalk(t *testing.T) {

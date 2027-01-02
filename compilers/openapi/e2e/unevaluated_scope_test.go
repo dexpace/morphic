@@ -112,7 +112,7 @@ func TestUnevaluated_AKeywordSayingNothingOrComposedScopeIsKeptAsAtTheBase(t *te
 			require.True(t, ok, "%s is the list of its items", name)
 			assert.Equal(t, elem, list.ElementType.Target, name)
 		}
-		catchEntry, ok := kindNode(t, doc, componentID("CatchEntry")).(*ir.MapT)
+		catchEntry, ok := kindNode(t, doc, componentID("CatchEntry")).(*ir.Map)
 		require.True(t, ok, "CatchEntry is the map of its catch-all")
 		assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), catchEntry.Value.Target)
 		for name, base := range map[string]string{"CB": "B", "X": "BU", "CS": "BC"} {
@@ -120,10 +120,10 @@ func TestUnevaluated_AKeywordSayingNothingOrComposedScopeIsKeptAsAtTheBase(t *te
 			require.NotNil(t, model.Base, name)
 			assert.Equal(t, componentID(base), model.Base.Target, name)
 		}
-		assert.Equal(t, ir.AdditionalClosedAfterComposition, requireModelOf(t, doc, "CB").Additional)
+		assert.Equal(t, ir.AdditionalClosedAfterComposition, requireModelOf(t, doc, "CB").AdditionalPropertiesMode)
 		assert.Nil(t, requireModelOf(t, doc, "CS").AdditionalProperties, "CS takes no catch-all of its own")
 		assert.Nil(t, requireModelOf(t, doc, "X").AdditionalProperties, "X takes no catch-all of its own")
-		assert.Equal(t, ir.AdditionalClosedAfterComposition, requireModelOf(t, doc, "BranchPatterns").Additional)
+		assert.Equal(t, ir.AdditionalClosedAfterComposition, requireModelOf(t, doc, "BranchPatterns").AdditionalPropertiesMode)
 	})
 }
 
@@ -144,7 +144,7 @@ func closedAfterCompositionUnder(doc *ir.Document, name string) []ir.TypeID {
 	var out []ir.TypeID
 	for id, td := range doc.Types {
 		model, ok := td.(*ir.Model)
-		if !ok || model.Additional != ir.AdditionalClosedAfterComposition {
+		if !ok || model.AdditionalPropertiesMode != ir.AdditionalClosedAfterComposition {
 			continue
 		}
 		at := "/components/schemas/" + name

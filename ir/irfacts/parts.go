@@ -37,7 +37,7 @@ func (p *typeParts) read(typeDef ir.TypeDef) {
 		}
 	case *ir.List:
 		p.held = appendDecoded(appendTarget(p.held, node.ElementType.Target), node.Encoding)
-	case *ir.MapT:
+	case *ir.Map:
 		p.held = appendTarget(appendRef(p.held, node.Key), node.Value.Target)
 	case *ir.Tuple:
 		p.held = appendRef(appendRefs(p.held, node.ElementTypes), node.Rest)

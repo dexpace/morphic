@@ -8,22 +8,22 @@ type AuthScheme struct {
     ID   AuthID
     Name Naming
     Kind AuthKind
-    // AuthKind: apiKey | http_basic | http_bearer | oauth2 | openid_connect | mutual_tls |
+    // AuthKind: api_key | http_basic | http_bearer | oauth2 | openid_connect | mutual_tls |
     //           user_password | x509 | symmetric_encryption | asymmetric_encryption |
     //           sasl_plain | sasl_scram_sha256 | sasl_scram_sha512 | sasl_gssapi | custom |
     //           unresolved
     // The SASL family, user_password, and x509 are how Kafka/AMQP clients authenticate
-    // (AsyncAPI securitySchemes). AsyncAPI `httpApiKey` lowers to apiKey; AsyncAPI `apiKey`
-    // (transport user/password slot) lowers to apiKey with In: user|password. X509 is distinct
+    // (AsyncAPI securitySchemes). AsyncAPI `httpApiKey` lowers to api_key; AsyncAPI `apiKey`
+    // (transport user/password slot) lowers to api_key with Location: user|password. X509 is distinct
     // from mutual_tls (certificate as credential vs mutual verification) — compilers must not
     // conflate them.
     Docs Docs
     Deprecation *Deprecation
-    // apiKey
-    In       string      // header | query | cookie | user | password
+    // api_key
+    Location string      // header | query | cookie | user | password
     KeyName  string
     // http
-    Scheme       string  // bearer, basic, digest…; also legal for apiKey (Smithy @httpApiKeyAuth scheme)
+    HTTPScheme   string  // bearer, basic, digest…; also legal for api_key (Smithy @httpApiKeyAuth scheme)
     BearerFormat string
     // oauth2 (Flows may be empty: OAuth2MetadataURL can name the authorization server
     // instead, and a source can state neither)

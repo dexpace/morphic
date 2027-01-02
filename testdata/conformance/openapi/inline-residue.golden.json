@@ -134,7 +134,7 @@
       "sensitive": false,
       "unmodeled": {
         "openapi:default": {
-          "reason": "no_ir_home",
+          "reason": "unimplemented",
           "value": 7,
           "provenance": {
             "source": 0,
@@ -142,7 +142,7 @@
           }
         },
         "openapi:writeOnly": {
-          "reason": "no_ir_home",
+          "reason": "unimplemented",
           "value": true,
           "provenance": {
             "source": 0,
@@ -188,7 +188,7 @@
       "sensitive": false,
       "unmodeled": {
         "openapi:default": {
-          "reason": "no_ir_home",
+          "reason": "unimplemented",
           "value": "x",
           "provenance": {
             "source": 0,
@@ -196,7 +196,7 @@
           }
         },
         "openapi:readOnly": {
-          "reason": "no_ir_home",
+          "reason": "unimplemented",
           "value": true,
           "provenance": {
             "source": 0,
@@ -267,7 +267,7 @@
               "delete",
               "query"
             ],
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "default": {
             "kind": "list",
@@ -325,7 +325,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }

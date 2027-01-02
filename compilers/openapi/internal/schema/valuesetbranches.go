@@ -213,7 +213,7 @@ func (u refusingUnion) keptAs() string {
 }
 
 // memberJudgments is how the union beside a value set judges its members:
-// those it keeps, which it admits or the reader cannot judge, whether one is
+// those it keeps, which it admits or the checker cannot judge, whether one is
 // such, and those it refuses.
 type memberJudgments struct {
 	kept    []setMember
@@ -222,7 +222,7 @@ type memberJudgments struct {
 }
 
 // judgeMembers returns how loweredUnion, a union members are conjoined with,
-// which a $ref names where referenced, judges each, as the value reader judges
+// which a $ref names where referenced, judges each, as the value checker judges
 // it against a Union of the union's branches (memberJudge), whatever kinds of
 // value they are, and false where the judgments pass maxMemberJudgments.
 func judgeMembers(loweringContext lowering.Ctx, loweredUnion conjunctionUnion, members []setMember, referenced bool) (memberJudgments, bool) {
@@ -235,18 +235,18 @@ func judgeMembers(loweringContext lowering.Ctx, loweredUnion conjunctionUnion, m
 	left := maxValueSetAdmissionJudgments
 	explainLeft := maxValueSetAdmissionJudgments
 	for _, member := range members {
-		admission, used, ok := judge.reader.Admits(judge.union, nil, member.value, left)
+		admission, used, ok := judge.reader.Check(judge.union, nil, member.value, left)
 		left -= used
 		if !ok {
 			return memberJudgments{}, false
 		}
 		switch admission {
-		case ir.AdmitsYes:
+		case ir.MatchValid:
 			out.kept = append(out.kept, member)
-		case ir.AdmitsUnknown:
+		case ir.MatchUnknown:
 			// Unknown is no refusal: the member stays.
 			out.kept, out.unknown = append(out.kept, member), true
-		case ir.AdmitsNo:
+		case ir.MatchInvalid:
 			out.refused = append(out.refused, refusedMember{setMember: member, admittedBy: judge.admittedBy(member.value, &explainLeft),
 				by: refusingUnion{keyword: loweredUnion.keyword, referenced: referenced}})
 		}
@@ -254,13 +254,13 @@ func judgeMembers(loweringContext lowering.Ctx, loweredUnion conjunctionUnion, m
 	return out, true
 }
 
-// memberJudge is a union of branches as the value reader judges a scalar
+// memberJudge is a union of branches as the value checker judges a scalar
 // against it: its own nodes, which are in no document (judgeLookup), their
 // IDs in a space of their own, a Union, exclusive for a oneOf and closed, of
 // one node per branch (branchRef).
 type memberJudge struct {
 	nodes    []ir.TypeDef
-	reader   *ir.ValueAdmissionReader
+	reader   *ir.ValueChecker
 	union    ir.TypeRef
 	branches []ir.TypeRef
 }
@@ -293,20 +293,20 @@ func newMemberJudge(loweringContext lowering.Ctx, loweredUnion conjunctionUnion)
 	return judge
 }
 
-// newReader returns a value reader over j's nodes as they are, wired with
-// OpenAPI SourceFormatAdmissions and a shared PatternCache.
-func (j *memberJudge) newReader(patterns *ir.PatternCache) *ir.ValueAdmissionReader {
+// newReader returns a value checker over j's nodes as they are, wired with
+// OpenAPI FormatChecker and a shared PatternCache.
+func (j *memberJudge) newReader(patterns *ir.PatternCache) *ir.ValueChecker {
 	node := judgeLookup(j.nodes)
-	return merge.NewFoldValueAdmissionReader(node, ir.NewAliasChainIndex(node), patterns)
+	return merge.NewFoldValueChecker(node, ir.NewAliasChainIndex(node), patterns)
 }
 
 // admittedBy is how many of j's branches admit val within *left judgments.
 func (j *memberJudge) admittedBy(val ir.Value, left *int) int {
 	count := 0
 	for _, branch := range j.branches {
-		admission, used, ok := j.reader.Admits(branch, nil, val, *left)
+		admission, used, ok := j.reader.Check(branch, nil, val, *left)
 		*left -= used
-		if ok && admission == ir.AdmitsYes {
+		if ok && admission == ir.MatchValid {
 			count++
 		}
 	}
@@ -318,7 +318,7 @@ func (j *memberJudge) admittedBy(val ir.Value, left *int) int {
 // no value for `false`, and the keywords of the schema object its $refs lead to
 // (branchFacts). A branch the judge does not read, one whose kinds the
 // kind-inference policy read among them, names a node the judge does not hold,
-// which the reader answers unknown for.
+// which the checker answers unknown for.
 func (j *memberJudge) branchRef(loweringContext lowering.Ctx, path string, schemaStatement *statement.Statement) ir.TypeRef {
 	id := compile.TypeID("union-judge", path)
 	unread := ir.TypeRef{Target: compile.TypeID("union-judge", path+"/unread")}
@@ -390,7 +390,7 @@ func saysNothingOfAValue(key statement.Key) bool {
 // holding it: a Scalar holding their bounds over what their type and value set
 // admit (branchCore), and false where branchCore reads none. A keyword
 // it reads no node of, a format, a content keyword or one its dialect does not
-// define among them, caps what the reader answers, a yes being unknown: the
+// define among them, caps what the checker answers, a valid one being unknown: the
 // keywords of a schema conjoin, so a value the others refuse it refuses too.
 func (j *memberJudge) branchFacts(at lowering.Ctx, path string, schema *statement.Schema) bool {
 	capped := slices.ContainsFunc(schema.Keys, func(key statement.Key) bool {
@@ -447,13 +447,13 @@ func (j *memberJudge) branchCore(path string, schema *statement.Schema) (ir.Type
 
 // scalarTypesAdmitValue reports whether types admits val: nil types admits
 // every value, and otherwise some scalar JSON type in types (via
-// typeformat.LookupBare) admits val under ir.PrimitiveAdmits.
+// typeformat.LookupBare) admits val under ir.CheckPrimitiveValue.
 func scalarTypesAdmitValue(types []statement.JSONSchemaTypeName, val ir.Value) bool {
 	if types == nil {
 		return true
 	}
 	for _, name := range types {
-		if primitive, scalar := typeformat.LookupBare(string(name)); scalar && ir.PrimitiveAdmits(primitive, val) == ir.AdmitsYes {
+		if primitive, scalar := typeformat.LookupBare(string(name)); scalar && ir.CheckPrimitiveValue(primitive, val) == ir.MatchValid {
 			return true
 		}
 	}

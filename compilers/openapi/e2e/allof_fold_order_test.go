@@ -139,7 +139,7 @@ func foldedField(t *testing.T, first, second string) (string, []string) {
 			desc += " " + string(primitiveAt(t, doc, *td.Encoding.WireType))
 		}
 		return desc, codes
-	case *ir.Model, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Model, *ir.Union, *ir.Enum, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return string(td.Kind()), codes

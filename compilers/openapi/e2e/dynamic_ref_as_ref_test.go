@@ -41,7 +41,7 @@ func dynScalar(t *testing.T, doc *ir.Document, name string) dynUse {
 	case *ir.Model:
 		require.Empty(t, n.Properties, "%s declares no member of its own", name)
 		return dynUse{Base: n.Base, Constraints: n.Constraints, Unmodeled: n.Unmodeled}
-	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	require.Failf(t, "no use", "%s lowers to %T, no use of what it names", name, td)

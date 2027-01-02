@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the repository root for details.
 
 // This file is a package-level suite, not a per-source-file test: it holds the
-// compiler and pass.ConstUnions together to one lowering rule, so it has no
+// compiler and passes.ConstUnions together to one lowering rule, so it has no
 // single source file to pair with.
 package e2e_test
 
@@ -16,11 +16,11 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 // TestStringConstUnion_NormalizesToItsEnumSpelling holds the union of string
-// values the compiler keeps to the Enum pass.ConstUnions makes of it
+// values the compiler keeps to the Enum passes.ConstUnions makes of it
 // (docs/compilers/openapi.md#string-const-union): for consts, one-member enums,
 // a branch of several values only the union names and a union of one value or
 // of several, the one the same values written as an enum lower to, member for
@@ -31,7 +31,7 @@ import (
 func TestStringConstUnion_NormalizesToItsEnumSpelling(t *testing.T) {
 	t.Parallel()
 	doc, _ := parseCorpus(t, "string-const-union")
-	got, diags := pass.ConstUnions{}.Run(t.Context(), doc)
+	got, diags := passes.ConstUnions{}.Run(t.Context(), doc)
 	require.Empty(t, diags)
 	spelled := compileComponentSpec(t, openapitest.ComponentSpec(`
     Color: {type: string, enum: [red, green]}
@@ -79,7 +79,7 @@ func TestStringConstUnion_NormalizesToItsEnumSpelling(t *testing.T) {
 // beside a union of string consts: the union is one value-set conjunct with
 // the bound, so the compiled node is the Enum of the consts the bound admits,
 // holding the bound in its Constraints, as the enum spelling's Enum holds it,
-// and the union whole, keeping nothing, which pass.ConstUnions leaves as it
+// and the union whole, keeping nothing, which passes.ConstUnions leaves as it
 // is. Neither carrier holds the bound, each leaving it to the node it
 // names (docs/compilers/openapi.md#string-const-union, GitHub #1924, #1988).
 func TestStringConstUnion_ABoundBesideTheSetFoldsIntoTheEnum(t *testing.T) {
@@ -93,7 +93,7 @@ func TestStringConstUnion_ABoundBesideTheSetFoldsIntoTheEnum(t *testing.T) {
         u: {oneOf: [{const: a}, {const: b}], maxLength: 1}
         e: {type: string, enum: [a, b], maxLength: 1}
 `))
-	got, diags := pass.ConstUnions{}.Run(t.Context(), doc)
+	got, diags := passes.ConstUnions{}.Run(t.Context(), doc)
 	require.Empty(t, diags)
 	want := &ir.Constraints{MaxLength: new(int64(1))}
 	for _, id := range []ir.TypeID{componentID("Union"), "type/anonymous/components/schemas/H/properties/u"} {

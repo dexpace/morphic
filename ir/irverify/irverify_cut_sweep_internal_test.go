@@ -57,7 +57,7 @@ func cutAt(count int) walkFunc {
 		for i, visitor := range visitors {
 			held[i] = &cuttingVisitor{inner: visitor, valuesLeft: count, cut: &cut}
 		}
-		return ir.WalkValues(root, path, held...) || cut
+		return ir.WalkDocument(root, path, held...) || cut
 	}
 }
 
@@ -98,7 +98,7 @@ func TestVerify_ACutWalkClaimsNothingTheWholeRunLacks(t *testing.T) {
 // nothing, the most any visitor of it is shown.
 func shownAll(root any) int {
 	var n int
-	ir.WalkValues(root, ir.DocumentPath, ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool { n++; return true }))
+	ir.WalkDocument(root, ir.DocumentPath, ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool { n++; return true }))
 	return n
 }
 

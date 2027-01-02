@@ -29,16 +29,16 @@ func intKeys(first, count int) map[int]int {
 // that does nothing. Not for parallel tests: AllocsPerRun measures the process.
 func walkAllocs(root any) float64 {
 	nothing := ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool { return true })
-	return testing.AllocsPerRun(10, func() { ir.WalkValues(root, "document", nothing) })
+	return testing.AllocsPerRun(10, func() { ir.WalkDocument(root, "document", nothing) })
 }
 
-// TestWalkValues_IntegerKeysCostNothingFromAHundredUp holds a map keyed by
+// TestWalkDocument_IntegerKeysCostNothingFromAHundredUp holds a map keyed by
 // integers to costing the same to walk however wide its keys are: a hundred
 // keys from 0 spell one or two digits, from 100 three, and from 1,000 four,
 // and a key that is rendered to a string to be ordered allocates once it is
 // past the digits Go keeps without allocating. It is not run in parallel:
 // AllocsPerRun measures the process.
-func TestWalkValues_IntegerKeysCostNothingFromAHundredUp(t *testing.T) {
+func TestWalkDocument_IntegerKeysCostNothingFromAHundredUp(t *testing.T) {
 	roots := map[string]func(map[int]int) any{
 		"a map":                     func(m map[int]int) any { return m },
 		"HTTPBinding.SuccessStatus": func(m map[int]int) any { return &ir.HTTPBinding{SuccessStatus: m} },
@@ -58,7 +58,7 @@ func TestWalkValues_IntegerKeysCostNothingFromAHundredUp(t *testing.T) {
 // keyOrder returns the paths a walk of m shows for its keys, in walk order.
 func keyOrder(m any) []string {
 	var keys []string
-	ir.WalkValues(m, "document", ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(m, "document", ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
 		if path := at.String(); strings.HasSuffix(path, ir.MapKeySuffix) {
 			keys = append(keys, path)
 		}
@@ -67,11 +67,11 @@ func keyOrder(m any) []string {
 	return keys
 }
 
-// TestWalkValues_IntegerKeysAreVisitedInTheOrderOfTheirLabels holds the order
+// TestWalkDocument_IntegerKeysAreVisitedInTheOrderOfTheirLabels holds the order
 // of a map keyed by integers to that of the decimal spellings the walk labels
 // them with, not to numeric order: "10" before "9", and "-1" first. The
 // orders are those the walk has always given, which paths and findings rest on.
-func TestWalkValues_IntegerKeysAreVisitedInTheOrderOfTheirLabels(t *testing.T) {
+func TestWalkDocument_IntegerKeysAreVisitedInTheOrderOfTheirLabels(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name string
@@ -94,12 +94,12 @@ func TestWalkValues_IntegerKeysAreVisitedInTheOrderOfTheirLabels(t *testing.T) {
 	}
 }
 
-// TestWalkValues_IntegerKeyValuesAreVisitedInKeyOrder holds each value to the
+// TestWalkDocument_IntegerKeyValuesAreVisitedInKeyOrder holds each value to the
 // path of its own key, in the same order as the keys.
-func TestWalkValues_IntegerKeyValuesAreVisitedInKeyOrder(t *testing.T) {
+func TestWalkDocument_IntegerKeyValuesAreVisitedInKeyOrder(t *testing.T) {
 	t.Parallel()
 	var got []string
-	ir.WalkValues(map[int]bool{-1: true, 9: true, 10: true}, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(map[int]bool{-1: true, 9: true, 10: true}, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 		if value.Kind() == reflect.Bool {
 			got = append(got, at.String())
 		}

@@ -174,7 +174,7 @@ the rule here rather than reading it across.
 ## Assert every type satisfying an optional interface; a test type may convert at call
 `optional-interface-converted`
 
-- **Rule.** An optional interface, found by a run-time assertion such as the one `ir.WalkValues`
+- **Rule.** An optional interface, found by a run-time assertion such as the one `ir.WalkDocument`
   makes for `ir.CycleVisitor`, is held by no build, so
   `references/departures.md#interface-assertions-stay-narrow` exempts nothing there: every type
   satisfying one, exported or not, generic or not, carries a `var _` of it, as `walkCheck` does; a

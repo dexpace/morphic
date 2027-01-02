@@ -49,36 +49,36 @@ var walkCallers = map[string]walkCaller{
 		readers: []string{"ir/irverify.checkReferentialIntegrity", "ir/irverify.checkEmptyRefs",
 			"ir/irverify.list", "ir/irverify.pathsAt"},
 	},
-	"ir/irverify.VerifyFindings": {answer: "one ir/walk-truncated at the root, through the walk Verify takes"},
+	"ir/irverify.VerifyDiagnostics": {answer: "one ir/walk-truncated at the root, through the walk Verify takes"},
 
-	"pass.Validate": {
+	"passes.Validate": {
 		answer: "checkDanglingRefs reports one ir/walk-truncated; a reader claims no absence after it",
-		readers: []string{"pass.checkDanglingRefs", "pass.checkEmptyRefs", "pass.reportedHere",
-			"pass.Visit", "pass.dangling"},
+		readers: []string{"passes.checkDanglingRefs", "passes.checkEmptyRefs", "passes.reportedHere",
+			"passes.Visit", "passes.dangling"},
 	},
-	"pass.Run":                     {answer: "reads the stop, as before"},
-	"pass.checkGroupWalkTruncated": {answer: "reads the stop through the facts' Partial, reporting nothing where the reference walk reported", optional: true},
-	"pass.forEachPayload":          {answer: validateReports},
-	"pass.checkIdempotency":        {answer: validateReports},
-	"pass.checkResponseIndices":    {answer: validateReports},
-	"pass.checkLinkTargets":        {answer: validateReports},
-	"pass.checkMessageBindings":    {answer: validateReports},
-	"pass.checkOneWay":             {answer: validateReports},
-	"pass.checkDefaultResponses":   {answer: validateReports},
-	"pass.checkParamBindings":      {answer: validateReports},
-	"pass.checkParamReferences":    {answer: validateReports},
-	"pass.groups":                  {answer: "validate, last in every run, reports for the name reader"},
-	"pass.headers":                 {answer: "validate, last in every run, reports for the name reader"},
-	"pass.sortedOperations":        {answer: validateReports},
-	"pass.graphqlReachableTypes":   {answer: "reads the stop; its type walks are cut only where the run's document walk is"},
-	"pass.appendTypeIDs":           {answer: "cut only where the run's document walk is"},
+	"passes.Run":                     {answer: "reads the stop, as before"},
+	"passes.checkGroupWalkTruncated": {answer: "reads the stop through the facts' OperationsTruncated, reporting nothing where the reference walk reported", optional: true},
+	"passes.forEachPayload":          {answer: validateReports},
+	"passes.checkIdempotency":        {answer: validateReports},
+	"passes.checkResponseIndices":    {answer: validateReports},
+	"passes.checkLinkTargets":        {answer: validateReports},
+	"passes.checkMessageBindings":    {answer: validateReports},
+	"passes.checkOneWay":             {answer: validateReports},
+	"passes.checkDefaultResponses":   {answer: validateReports},
+	"passes.checkParamBindings":      {answer: validateReports},
+	"passes.checkParamReferences":    {answer: validateReports},
+	"passes.groups":                  {answer: "validate, last in every run, reports for the name reader"},
+	"passes.headers":                 {answer: "validate, last in every run, reports for the name reader"},
+	"passes.sortedOperations":        {answer: validateReports},
+	"passes.graphqlReachableTypes":   {answer: "reads the stop; its type walks are cut only where the run's document walk is"},
+	"passes.appendTypeIDs":           {answer: "cut only where the run's document walk is"},
 
-	"ir/irfacts.document":           {answer: "Index.Partial says the facts read from operations answer for part"},
-	"ir/irfacts.callbackOperations": {answer: "Index.Partial says the facts read from operations answer for part"},
-	"ir/irfacts.seedGroups":         {answer: "Index.Partial says the facts read from operations answer for part"},
-	"ir/irfacts.Partial":            {answer: "returns the stop, for the callers above and for Validate's group check"},
+	"ir/irfacts.document":            {answer: "Index.OperationsTruncated says the facts read from operations answer for part"},
+	"ir/irfacts.callbackOperations":  {answer: "Index.OperationsTruncated says the facts read from operations answer for part"},
+	"ir/irfacts.seedGroups":          {answer: "Index.OperationsTruncated says the facts read from operations answer for part"},
+	"ir/irfacts.OperationsTruncated": {answer: "returns the stop, for the callers above and for Validate's group check"},
 
-	"ir/irtest.SpacesUsed":       {answer: "returns the stop beside the spaces", readers: []string{"ir/irtest.SpacesUsed"}},
+	"ir/irtest.UsedIDSpaces":     {answer: "returns the stop beside the spaces", readers: []string{"ir/irtest.UsedIDSpaces"}},
 	"ir/irtest.AllocatingVisits": {answer: "lists a stopped walk as a path"},
 	"internal/census.add":        {answer: "reads the stop"},
 	"internal/harness.appendPruned": {
@@ -280,7 +280,7 @@ func TestWalks_EveryCallerAnswersForAStop(t *testing.T) {
 	require.NoError(t, err)
 	ir := irDecls(t, pkgs)
 	walks, queries := walkNames(ir), collectorQueries(ir)
-	require.Equal(t, []string{"ForEachGroup", "ForEachOperation", "ForEachOperationAt", "TypeEdges", "WalkValues", "WalkValuesContext"}, walks,
+	require.Equal(t, []string{"ForEachGroup", "ForEachOperation", "ForEachOperationAt", "TypeEdges", "WalkDocument", "WalkDocumentContext"}, walks,
 		"the walks ir offers; a new one is held here once its callers are")
 	require.NotEmpty(t, queries, "ir's collectors answer questions")
 
@@ -293,30 +293,30 @@ func TestWalks_EveryCallerAnswersForAStop(t *testing.T) {
 }
 
 // TestWalkCallerFindings_ReportsWhatTheTableDoesNotHold plants the failures the
-// test above holds: a function added to pass that names a walk, whose result
+// test above holds: a function added to passes that names a walk, whose result
 // it drops, one asking a collector that no entry lists as a reader, and a
 // table entry, and a reader, that no function matches.
 func TestWalkCallerFindings_ReportsWhatTheTableDoesNotHold(t *testing.T) {
 	// Not in parallel: go/types can race when two checks share an import
 	// (golang/go#81122).
-	base, err := decls.Load(module + "/pass")
+	base, err := decls.Load(module + "/passes")
 	require.NoError(t, err)
 	irPkg, err := decls.Load(module + "/ir")
 	require.NoError(t, err)
-	planted := checkPlanted(t, base, "zz_planted_walk.go", `package pass
+	planted := checkPlanted(t, base, "zz_planted_walk.go", `package passes
 
 import "github.com/dexpace/morphic/ir"
 
-func plantedWalk(doc *ir.Document) { ir.WalkValues(doc, "") }
+func plantedWalk(doc *ir.Document) { ir.WalkDocument(doc, "") }
 
-var plantedValue = ir.WalkValues
+var plantedValue = ir.WalkDocument
 
 func plantedReader(refs *ir.IDReferences) bool { return refs.Declares(nil, "") }
 `)
 
-	table := map[string]walkCaller{"pass.ghost": {answer: "none", readers: []string{"pass.ghostReader"}}}
+	table := map[string]walkCaller{"passes.ghost": {answer: "none", readers: []string{"passes.ghostReader"}}}
 	for key, walkCaller := range walkCallers {
-		if strings.HasPrefix(key, "pass.") {
+		if strings.HasPrefix(key, "passes.") {
 			table[key] = walkCaller
 		}
 	}
@@ -324,10 +324,10 @@ func plantedReader(refs *ir.IDReferences) bool { return refs.Declares(nil, "") }
 	got := walkCallerFindings([]*decls.Package{planted}, walkNames(irPkg), collectorQueries(irPkg), table)
 
 	assert.Equal(t, []string{
-		"pass.plantedReader asks ir.IDReferences.Declares of what a walk collected and is no caller's reader in walkCallers",
-		"pass.plantedValue names ir.WalkValues and has no answer in walkCallers for a walk that stopped",
-		"pass.plantedWalk names ir.WalkValues and has no answer in walkCallers for a walk that stopped",
-		"walkCallers lists pass.ghost, which names no walk",
-		"walkCallers lists pass.ghostReader as a reader for pass.ghost, which asks no collector",
+		"passes.plantedReader asks ir.IDReferences.Declares of what a walk collected and is no caller's reader in walkCallers",
+		"passes.plantedValue names ir.WalkDocument and has no answer in walkCallers for a walk that stopped",
+		"passes.plantedWalk names ir.WalkDocument and has no answer in walkCallers for a walk that stopped",
+		"walkCallers lists passes.ghost, which names no walk",
+		"walkCallers lists passes.ghostReader as a reader for passes.ghost, which asks no collector",
 	}, got)
 }

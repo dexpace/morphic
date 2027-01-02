@@ -57,14 +57,14 @@ func describeDerivation() string {
 	for _, name := range slices.Sorted(maps.Keys(correlationFixtures)) {
 		doc := correlationFixtures[name]()
 		var declared ir.IDDeclarations
-		ir.WalkValues(doc, ir.DocumentPath, &declared)
+		ir.WalkDocument(doc, ir.DocumentPath, &declared)
 		ids := make([]string, 0, len(declared.List()))
 		for _, idDeclaration := range declared.List() {
 			ids = append(ids, idDeclaration.ID)
 		}
 		facts := irfacts.New(doc)
 		for _, id := range slices.Compact(slices.Sorted(slices.Values(ids))) {
-			key, ok := facts.Correlation(id)
+			key, ok := facts.CorrelationKey(id)
 			if !ok {
 				key = "-"
 			}

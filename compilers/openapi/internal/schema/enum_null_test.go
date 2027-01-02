@@ -122,7 +122,7 @@ func nullAloneUses(t *testing.T, doc *ir.Document) []nullAloneUse {
 	list, ok := doc.Types[propertyOf(t, doc, "Holder", "list").Type.Target].(*ir.List)
 	require.True(t, ok)
 	uses = append(uses, nullAloneUse{label: "list element", ref: list.ElementType})
-	mapT, ok := doc.Types[propertyOf(t, doc, "Holder", "map").Type.Target].(*ir.MapT)
+	mapT, ok := doc.Types[propertyOf(t, doc, "Holder", "map").Type.Target].(*ir.Map)
 	require.True(t, ok)
 	uses = append(uses, nullAloneUse{label: "map value", ref: mapT.Value})
 	union, ok := doc.Types[propertyOf(t, doc, "Holder", "variant").Type.Target].(*ir.Union)

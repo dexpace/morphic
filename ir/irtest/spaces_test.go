@@ -15,13 +15,13 @@ import (
 
 func model(id string) *ir.Model { return &ir.Model{ID: ir.TypeID(id)} }
 
-// TestSpacesUsed_ReadsEveryKindSortedWithoutRepeats holds the result to the
+// TestUsedIDSpaces_ReadsEveryKindSortedWithoutRepeats holds the result to the
 // form Document.IDSpaces takes: each kind's namespaces sorted, and each once
 // however many IDs live in it. The kinds are spread over a registry, a map and
 // nested nodes so that no one way of reaching an ID takes the place of the
 // rest, and the services are declared out of order because walk order is not
 // sorted order.
-func TestSpacesUsed_ReadsEveryKindSortedWithoutRepeats(t *testing.T) {
+func TestUsedIDSpaces_ReadsEveryKindSortedWithoutRepeats(t *testing.T) {
 	t.Parallel()
 	doc := &ir.Document{
 		Types: ir.TypeRegistry{"type/b/x": model("type/b/x"), "type/a/x": model("type/a/x"), "type/a/y": model("type/a/y")},
@@ -41,16 +41,16 @@ func TestSpacesUsed_ReadsEveryKindSortedWithoutRepeats(t *testing.T) {
 		ir.IDKindType: {"a", "b"}, ir.IDKindAuth: {"k"}, ir.IDKindService: {"api", "svc"},
 		ir.IDKindGroup: {"tags"}, ir.IDKindOperation: {"paths"},
 	}
-	got, cut := irtest.SpacesUsed(doc)
+	got, cut := irtest.UsedIDSpaces(doc)
 	assert.False(t, cut, "the walk read the whole document")
 	assert.Empty(t, cmp.Diff(want, got), "(-want +got)")
 }
 
-// TestSpacesUsed_LeavesOutWhatNeedsNoDeclaration pins the three kinds of ID that
+// TestUsedIDSpaces_LeavesOutWhatNeedsNoDeclaration pins the three kinds of ID that
 // add nothing: the primitive namespace, which ir owns, an ID too malformed to
 // have a namespace, and an ID of no kind. A kind none of whose IDs count is left
 // out altogether, and a document with no IDs gets nil.
-func TestSpacesUsed_LeavesOutWhatNeedsNoDeclaration(t *testing.T) {
+func TestUsedIDSpaces_LeavesOutWhatNeedsNoDeclaration(t *testing.T) {
 	t.Parallel()
 	primitive := &ir.Primitive{ID: ir.PrimitiveTypeID(ir.PrimitiveString), PrimitiveKind: ir.PrimitiveString}
 	tests := []struct {
@@ -72,7 +72,7 @@ func TestSpacesUsed_LeavesOutWhatNeedsNoDeclaration(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, cut := irtest.SpacesUsed(tc.doc)
+			got, cut := irtest.UsedIDSpaces(tc.doc)
 			assert.False(t, cut, "the walk read the whole document")
 			assert.Empty(t, cmp.Diff(tc.want, got), "(-want +got)")
 		})

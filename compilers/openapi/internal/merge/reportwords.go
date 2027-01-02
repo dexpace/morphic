@@ -72,7 +72,7 @@ func FormatScalarValue(value ir.Value) (string, bool) {
 		return strconv.FormatBool(value.Bool), true
 	case ir.ValueNull:
 		return "null", true
-	case ir.ValueBytes, ir.ValueList, ir.ValueObject, ir.ValueRefKind,
+	case ir.ValueBytes, ir.ValueList, ir.ValueObject, ir.ValueReference,
 		ir.ValueConstructor, ir.ValueInfinity, ir.ValueNegativeInfinity, ir.ValueNaN:
 	default:
 	}
@@ -126,7 +126,7 @@ func kindInWords(typeDef ir.TypeDef) string {
 	switch typeDef.(type) {
 	case *ir.Model:
 		return "an object"
-	case *ir.MapT:
+	case *ir.Map:
 		return "a map"
 	case *ir.List:
 		return "a list"

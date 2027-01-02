@@ -55,7 +55,7 @@ func TestParams_LocationsAndSerializationDefaults(t *testing.T) {
 	params := openapitest.IndexBy(operation.Params, func(parameter ir.Parameter) string { return parameter.Name.Source })
 	assert.True(t, params["id"].Required, "path params are always required")
 	require.NotNil(t, params["limit"].Default)
-	assert.Equal(t, ir.BigVal("20"), params["limit"].Default.Number)
+	assert.Equal(t, ir.DecimalLiteral("20"), params["limit"].Default.Number)
 }
 
 func TestParams_ContentStyleParameter(t *testing.T) {

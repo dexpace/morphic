@@ -42,7 +42,7 @@ func idSpaceViolations(doc *ir.Document, decls declarations) []Violation {
 	var carried int
 	var outside []int
 	for i, idDeclaration := range list {
-		prefix := kindPrefixes[idDeclaration.Class]
+		prefix := kindPrefixes[idDeclaration.IDType]
 		space, wellFormed := ir.IDSpace(prefix, idDeclaration.ID)
 		if prefix == "" || !wellFormed || (prefix == ir.IDKindType && space == ir.IDSpacePrimitive) {
 			// A class with no prefix and a malformed ID are reported where the
@@ -78,7 +78,7 @@ func appendUndeclaredSpaces(vs []Violation, list []ir.IDDeclaration, outside []i
 	paths := decls.pathsAt(at)
 	for _, i := range outside {
 		idDeclaration := list[i]
-		prefix := kindPrefixes[idDeclaration.Class]
+		prefix := kindPrefixes[idDeclaration.IDType]
 		space, _ := ir.IDSpace(prefix, idDeclaration.ID)
 		vs = append(vs, Violation{
 			Code: "ir/id-space-undeclared",

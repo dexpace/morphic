@@ -43,7 +43,7 @@ func heldDiscriminator(t *testing.T, doc *ir.Document, name string) *ir.Discrimi
 		return node.Discriminator
 	case *ir.Union:
 		return node.Discriminator
-	case nil, *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	case nil, *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		require.Failf(t, "no discriminator holder", "%s lowers to %T", name, node)
 	default:
 	}
@@ -414,7 +414,7 @@ var unionRows = []routeRow{
 			Mapping:    map[string]string{"Dog": "Cat"},
 			DecodeOnly: map[string]string{"Cat": "Cat"},
 		}},
-		told: []string{"pass/discriminator-unrouted-variant"},
+		told: []string{"pass/discriminator-unmapped-variant"},
 	},
 	{
 		// GitHub #1844: an inline variant has no name, and no entry routes it.
@@ -427,7 +427,7 @@ var unionRows = []routeRow{
 			Mapping:    map[string]string{"cat": "Cat"},
 			DecodeOnly: map[string]string{"Cat": "Cat"},
 		}},
-		told: []string{"pass/discriminator-unrouted-variant"},
+		told: []string{"pass/discriminator-unmapped-variant"},
 	},
 	{
 		// GitHub #1798: Dog, which no entry routes, pins dog, which no other
@@ -545,7 +545,7 @@ func TestDiscriminatorRoutes_KeptEntriesShareOneObject(t *testing.T) {
 		assert.Equal(t, routes{Mapping: map[string]string{"dog": "Dog", "Pet": "Pet"}, DecodeOnly: map[string]string{"Dog": "Dog"}},
 			routesOf(t, doc, "Pet"))
 		kept := typeByName(doc, "Pet").Common().Unmodeled[schema.KeptMappingKey]
-		assert.Equal(t, ir.ReasonNoIRHome, kept.Reason)
+		assert.Equal(t, ir.ReasonUnimplemented, kept.Reason)
 		assert.JSONEq(t, `{"a": "#/components/schemas/A", "b": "B"}`, string(kept.Value))
 		assert.Equal(t, map[jsontext.Pointer]ir.TypeID{"/a": componentID("A"), "/b": componentID("B")}, kept.Targets)
 		assert.Equal(t, ir.Provenance{Pointer: "/components/schemas/Pet/discriminator/mapping"}, kept.Provenance)

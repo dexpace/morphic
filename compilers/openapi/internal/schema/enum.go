@@ -82,7 +82,7 @@ func buildEnumDef(loweringContext lowering.Ctx, types *compile.Types, site value
 		}
 	case *ir.Enum:
 		diags = finishEnumNode(loweringContext, site, typed, takes, setsIntersect, keeps, diags)
-	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return node, diags
@@ -131,12 +131,12 @@ func boundsRefuseEveryMember(loweringContext lowering.Ctx, nodePointer jsontext.
 	reader := enumBoundsReader(loweringContext)
 	left := maxValueSetAdmissionJudgments
 	for _, enumMember := range enum.Members {
-		if ir.ConstraintsAdmitNoValue(enum.Constraints, enumMember.Value.Kind) {
+		if ir.ConstraintsUnsatisfiable(enum.Constraints, enumMember.Value.Kind) {
 			return nil
 		}
-		admission, used, ok := reader.ConstraintsAdmitWithin(enum.Constraints, enumMember.Value, left)
+		admission, used, ok := reader.CheckConstraintsWithin(enum.Constraints, enumMember.Value, left)
 		left -= used
-		if !ok || admission != ir.AdmitsNo {
+		if !ok || admission != ir.MatchInvalid {
 			return nil
 		}
 	}
@@ -278,7 +278,7 @@ func withValueSetBounds(loweringContext lowering.Ctx, schema *statement.Schema, 
 		text, textReports := heldTextKept(loweringContext, schema, flattenedEntries, pointer, homes.heldText, homes.root)
 		referredText, referredReports := reached.textKept(loweringContext, homes, nodePointer)
 		*target = annotation.MergeUnmodeled(annotation.MergeUnmodeled(annotation.MergeUnmodeled(*target, kept), text), referredText)
-		referredBounds := reached.constraints(loweringContext, homes.value).AgreedConstraints()
+		referredBounds := reached.constraints(loweringContext, homes.value).ConsistentConstraints()
 		cons = merge.Constraints(bounds, referredBounds)
 		return slices.Concat(reports, textReports, referredReports)
 	})...)
@@ -295,7 +295,7 @@ func valueSetBoundsRead(set *statement.Schema, typeDef ir.TypeDef, homes boundHo
 		return nodeBoundsRead(set, homes.value, node.Unmodeled) | held
 	case *ir.Union:
 		return nodeBoundsRead(set, homes.value, node.Unmodeled) | held
-	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return 0
@@ -496,7 +496,7 @@ func enumMemberPrimitive(entries []enumEntry) (ir.PrimitiveKind, bool) {
 // enumMembersAre asks of the members they lower to.
 func entriesAre(entries []enumEntry, primitive ir.PrimitiveKind) bool {
 	for _, enumEntry := range entries {
-		if ir.PrimitiveAdmits(primitive, enumEntry.val) != ir.AdmitsYes {
+		if ir.CheckPrimitiveValue(primitive, enumEntry.val) != ir.MatchValid {
 			return false
 		}
 	}
@@ -600,7 +600,7 @@ func lowerConst(loweringContext lowering.Ctx, types *compile.Types, site valueSe
 // an allOf keeps the keywords beside it (composeBottom).
 func lowerConstEnumBottom(loweringContext lowering.Ctx, types *compile.Types, nodePointer jsontext.Pointer) builtPosition {
 	return internNode(loweringContext, types, nodePointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		return &ir.Model{TypeCommon: common, Additional: ir.AdditionalClosed}, 0
+		return &ir.Model{TypeCommon: common, AdditionalPropertiesMode: ir.AdditionalClosed}, 0
 	})
 }
 
@@ -737,7 +737,7 @@ func hoistLiteral(loweringContext lowering.Ctx, types *compile.Types, schema *st
 // every conjunct (valueSetSite.valueType).
 func literalValueType(schema *statement.Schema, val ir.Value) ir.PrimitiveKind {
 	if primitive, ok := declaredPrimitive(schema, func(primitiveKind ir.PrimitiveKind) bool {
-		return ir.PrimitiveAdmits(primitiveKind, val) == ir.AdmitsYes
+		return ir.CheckPrimitiveValue(primitiveKind, val) == ir.MatchValid
 	}); ok {
 		return primitive
 	}
@@ -784,7 +784,7 @@ func valueSetReadsBeside(loweringContext lowering.Ctx, set, listed *statement.Sc
 		if valueTypeHoldsFormat(node.ValueType, set) {
 			read |= keyBit("format")
 		}
-	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.Map, *ir.Tuple, *ir.External, *ir.Any:
 		// The top type and the union of literals hold no ValueType.
 	default:
 	}
@@ -806,7 +806,7 @@ func valueSetTypeRead(loweringContext lowering.Ctx, set, listed *statement.Schem
 		return literalTyped(node, set)
 	case *ir.Any:
 		return true
-	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External:
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.Map, *ir.Tuple, *ir.External:
 	default:
 	}
 	_, union := typeDef.(*ir.Union)
@@ -870,7 +870,7 @@ func membersTyped(members []ir.EnumMember, schema *statement.Schema) bool {
 // enumMembersAre reports whether every member's value is a value of primitive.
 func enumMembersAre(members []ir.EnumMember, primitive ir.PrimitiveKind) bool {
 	for _, enumMember := range members {
-		if ir.PrimitiveAdmits(primitive, enumMember.Value) != ir.AdmitsYes {
+		if ir.CheckPrimitiveValue(primitive, enumMember.Value) != ir.MatchValid {
 			return false
 		}
 	}
@@ -902,7 +902,7 @@ func enumMemberForm(irValue ir.Value) (ir.PrimitiveKind, string, bool) {
 		kind = ir.PrimitiveBool
 	case ir.ValueBytes:
 		kind = ir.PrimitiveBytes
-	case ir.ValueNull, ir.ValueList, ir.ValueObject, ir.ValueRefKind, ir.ValueConstructor,
+	case ir.ValueNull, ir.ValueList, ir.ValueObject, ir.ValueReference, ir.ValueConstructor,
 		ir.ValueInfinity, ir.ValueNegativeInfinity, ir.ValueNaN:
 		// Composite, reference and null values are not enum members: none has a
 		// primitive to declare or a literal text form to name a member by. Nor
@@ -996,7 +996,7 @@ func valueKey(irValue ir.Value, depth int) (key string, ok bool) {
 		return listKey(irValue.List, depth)
 	case ir.ValueObject:
 		return objectKey(irValue.Object, depth)
-	case ir.ValueRefKind, ir.ValueConstructor, ir.ValueInfinity, ir.ValueNegativeInfinity, ir.ValueNaN:
+	case ir.ValueReference, ir.ValueConstructor, ir.ValueInfinity, ir.ValueNegativeInfinity, ir.ValueNaN:
 		return "", false
 	default:
 		return "", false
@@ -1020,7 +1020,7 @@ func listKey(elements []ir.Value, depth int) (string, bool) {
 
 // objectKey returns the key of an object at depth: "o", then each member's name
 // and its value's key, the members sorted so their order does not count.
-func objectKey(fields []ir.Field, depth int) (string, bool) {
+func objectKey(fields []ir.ObjectField, depth int) (string, bool) {
 	members := make([]string, 0, len(fields))
 	for _, field := range fields {
 		key, ok := valueKey(field.Value, depth+1)

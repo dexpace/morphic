@@ -16,7 +16,7 @@ import (
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
-// memberRow is a registry to hold MemberReader to, and the declarations it
+// memberRow is a registry to hold PropertyLookup to, and the declarations it
 // must take that a reader of the flattening alone would not show: a wire name
 // of a root and the property it must name.
 type memberRow struct {
@@ -101,7 +101,7 @@ func memberRows() map[string]memberRow {
 					model.Mixins = irtest.RefsTo("x", "enum", "ghost", "cycle1", "holey", "uuid")
 				}, wired("m.a", "a")),
 				irtest.ScalarOf("uuid", "string"), &ir.Primitive{ID: "string", PrimitiveKind: ir.PrimitiveString},
-				&ir.Union{ID: "u"}, owning("x", mixing("deep"), wired("x.a", "a")), &ir.MapT{ID: "deep"},
+				&ir.Union{ID: "u"}, owning("x", mixing("deep"), wired("x.a", "a")), &ir.Map{ID: "deep"},
 				&ir.Enum{ID: "enum"}, irtest.ScalarOf("cycle1", "cycle2"), irtest.ScalarOf("cycle2", "cycle1"),
 				&ir.Scalar{ID: "holey", Base: &ir.TypeRef{}},
 			).Types,
@@ -131,13 +131,13 @@ func declaredWires(types ir.TypeRegistry) []string {
 	return names
 }
 
-// TestMemberReader_AgreesWithFlattenedProperties holds Member to the
+// TestPropertyLookup_AgreesWithFlattenedProperties holds Property to the
 // declaration the flattening of the root takes for a wire name, and to false
 // where the flattening has none, for every root and every name any model
 // declares. A reader is asked twice: fresh for each question, and one reader
 // asked every question in each order of roots, since what it keeps from one
 // root must not change what it answers for another.
-func TestMemberReader_AgreesWithFlattenedProperties(t *testing.T) {
+func TestPropertyLookup_AgreesWithFlattenedProperties(t *testing.T) {
 	t.Parallel()
 	for name, row := range memberRows() {
 		t.Run(name, func(t *testing.T) {
@@ -156,7 +156,7 @@ func TestMemberReader_AgreesWithFlattenedProperties(t *testing.T) {
 					want[flatProperty.Property.EffectiveWireName()] = flatProperty.PropertyDecl
 				}
 				for _, wire := range names {
-					got, ok := ir.NewMemberReader(row.types).Member(root, wire)
+					got, ok := ir.NewPropertyLookup(row.types).Property(root, wire)
 					decl, held := want[wire]
 					require.Equal(t, held, ok, "root %q, name %q", root, wire)
 					assert.Equal(t, decl.Owner, got.Owner, "root %q, name %q", root, wire)
@@ -166,12 +166,12 @@ func TestMemberReader_AgreesWithFlattenedProperties(t *testing.T) {
 			backward := slices.Clone(roots)
 			slices.Reverse(backward)
 			for _, order := range [][]ir.TypeID{roots, backward} {
-				shared := ir.NewMemberReader(row.types)
+				shared := ir.NewPropertyLookup(row.types)
 				for _, root := range order {
 					flat := ir.FlattenedProperties(row.types, root)
 					for _, flatProperty := range flat.Properties {
 						wire := flatProperty.Property.EffectiveWireName()
-						got, ok := shared.Member(root, wire)
+						got, ok := shared.Property(root, wire)
 						require.True(t, ok, "root %q, name %q", root, wire)
 						assert.Same(t, flatProperty.Property, got.Property, "shared reader, root %q, name %q", root, wire)
 					}
@@ -179,14 +179,14 @@ func TestMemberReader_AgreesWithFlattenedProperties(t *testing.T) {
 						if !slices.ContainsFunc(flat.Properties, func(flatProperty ir.FlatProperty) bool {
 							return flatProperty.Property.EffectiveWireName() == wire
 						}) {
-							_, ok := shared.Member(root, wire)
+							_, ok := shared.Property(root, wire)
 							assert.False(t, ok, "shared reader, root %q, name %q", root, wire)
 						}
 					}
 				}
 			}
 			for key, id := range row.taken {
-				got, ok := ir.NewMemberReader(row.types).Member(ir.TypeID(key[0]), key[1])
+				got, ok := ir.NewPropertyLookup(row.types).Property(ir.TypeID(key[0]), key[1])
 				require.True(t, ok, "%v", key)
 				assert.Equal(t, id, got.Property.ID, "the declaration the row names for %v", key)
 			}
@@ -194,11 +194,11 @@ func TestMemberReader_AgreesWithFlattenedProperties(t *testing.T) {
 	}
 }
 
-// TestMemberReader_CostsTheCompositionNotTheWidth holds a read of one member
+// TestPropertyLookup_CostsTheCompositionNotTheWidth holds a read of one member
 // to the entries it walks: a model of P members that a root composes costs the
 // same at P, 2P and 4P once another read has met that model, so a read neither
 // scans the model's properties nor reads the flattening it takes from.
-func TestMemberReader_CostsTheCompositionNotTheWidth(t *testing.T) {
+func TestPropertyLookup_CostsTheCompositionNotTheWidth(t *testing.T) {
 	t.Parallel()
 	cost := make([]int, 0, 3)
 	for _, width := range []int{100, 200, 400} {
@@ -211,12 +211,12 @@ func TestMemberReader_CostsTheCompositionNotTheWidth(t *testing.T) {
 			owning("bj", mixing("wide")),
 			owning("bi", mixing("wide")),
 		).Types
-		memberReader := ir.NewMemberReader(types)
-		_, ok := memberReader.Member("bj", "a")
+		memberReader := ir.NewPropertyLookup(types)
+		_, ok := memberReader.Property("bj", "a")
 		require.True(t, ok)
 
 		before := memberReader.Steps()
-		got, ok := memberReader.Member("bi", "a")
+		got, ok := memberReader.Property("bi", "a")
 		require.True(t, ok)
 		assert.Equal(t, ir.PropertyID("wide.a"), got.Property.ID)
 		cost = append(cost, memberReader.Steps()-before)
@@ -225,18 +225,18 @@ func TestMemberReader_CostsTheCompositionNotTheWidth(t *testing.T) {
 	assert.Equal(t, []int{cost[0], cost[0], cost[0]}, cost, "steps of one read at 100, 200 and 400 members")
 }
 
-// TestMemberReader_SharesAliasCacheAcrossModels holds repeated Member calls
+// TestPropertyLookup_SharesAliasCacheAcrossModels holds repeated Property calls
 // across models whose Base heads one alias chain to linear step growth at n,
 // 2n and 4n, proving the reader reuses its alias cache across calls.
-func TestMemberReader_SharesAliasCacheAcrossModels(t *testing.T) {
+func TestPropertyLookup_SharesAliasCacheAcrossModels(t *testing.T) {
 	t.Parallel()
 	sizes := [3]int{100, 200, 400}
 	var steps [3]int
 	for index, size := range sizes {
 		types, roots := sharedBaseAliasChain(size)
-		memberReader := ir.NewMemberReader(types)
+		memberReader := ir.NewPropertyLookup(types)
 		for _, root := range roots {
-			got, ok := memberReader.Member(root, "a")
+			got, ok := memberReader.Property(root, "a")
 			require.True(t, ok, "root %q resolves base.a", root)
 			require.Equal(t, ir.PropertyID("base.a"), got.Property.ID)
 		}

@@ -50,7 +50,7 @@ func TestVerify_ReportsTruncationOnce(t *testing.T) {
 // check: in one walk that reads the declarations too. It returns what the check
 // reports and whether the walk was cut short.
 func runCheck(newCheck func(*ir.Document) walkCheck, doc *ir.Document) ([]Violation, bool) {
-	return walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, []func(*ir.Document) walkCheck{newCheck})
+	return walkWith(doc, doc, ir.DocumentPath, ir.WalkDocument, []func(*ir.Document) walkCheck{newCheck})
 }
 
 // TestVerify_WalksTheDocumentOnce counts the walks Verify makes, through the walk
@@ -65,7 +65,7 @@ func TestVerify_WalksTheDocumentOnce(t *testing.T) {
 	got := verify(doc, func(root any, path string, vs ...ir.Visitor) bool {
 		walks++
 		visitors = len(vs)
-		return ir.WalkValues(root, path, vs...)
+		return ir.WalkDocument(root, path, vs...)
 	})
 
 	assert.Equal(t, 1, walks, "every walking check must share one walk of the document")
@@ -84,7 +84,7 @@ func TestWalkWith_ReportsInTheOrderGiven(t *testing.T) {
 		}
 	}
 	doc := &ir.Document{}
-	got, truncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues,
+	got, truncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkDocument,
 		[]func(*ir.Document) walkCheck{reportingOnly("second"), reportingOnly("first")})
 	assert.False(t, truncated)
 	assert.Equal(t, []Violation{{Code: "second"}, {Code: "first"}}, got)
@@ -93,7 +93,7 @@ func TestWalkWith_ReportsInTheOrderGiven(t *testing.T) {
 // TestVerify_WalksOnlyThroughTheSharedWalk holds the other half, which counting
 // cannot see: a check that walked the document itself would not go through the
 // walk verify is handed. Of the traversals ir offers, irverify's production
-// code may name only ir.WalkValues, and only in Verify and VerifyFindings,
+// code may name only ir.WalkDocument, and only in Verify and VerifyDiagnostics,
 // which hand it on.
 func TestVerify_WalksOnlyThroughTheSharedWalk(t *testing.T) {
 	t.Parallel()
@@ -101,7 +101,7 @@ func TestVerify_WalksOnlyThroughTheSharedWalk(t *testing.T) {
 	irAsSeen, reaches := loadedPackage.Imported(irPath)
 	require.True(t, reaches, "this package must import ir")
 	for traversal, want := range map[string][]string{
-		"WalkValues":       {"Verify", "VerifyFindings"},
+		"WalkDocument":     {"Verify", "VerifyDiagnostics"},
 		"ForEachOperation": nil,
 		"TypeEdges":        nil,
 	} {

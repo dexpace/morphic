@@ -110,7 +110,7 @@ var pointerDerived = map[reflect.Type]bool{
 // classes that have no registry for checkIDs to read.
 func appendDeclaredIDViolations(vs []Violation, node reflect.Value, class reflect.Type, id string, at ir.WalkPath) []Violation {
 	if id == "" {
-		noun := ir.RefNoun(class)
+		noun := ir.EntityKindName(class)
 		return append(vs, Violation{
 			Code:    "ir/empty-" + noun + "-id",
 			Message: noun + " declares no identity of its own, so nothing can reference it",

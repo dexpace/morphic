@@ -128,7 +128,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -191,7 +191,7 @@
         "decodeOnlyRoutes": {
           "Bird": "type/openapi/components/schemas/Bird"
         },
-        "inferred": false
+        "isInferred": false
       },
       "inputOnly": false
     },
@@ -254,7 +254,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -301,7 +301,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -328,7 +328,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -375,7 +375,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -427,7 +427,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -474,7 +474,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -501,7 +501,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -548,7 +548,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -595,7 +595,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -629,7 +629,7 @@
       "sensitive": false,
       "unmodeled": {
         "openapi:discriminator/mapping": {
-          "reason": "no_ir_home",
+          "reason": "unimplemented",
           "value": {
             "cat": "#/components/schemas/Cat"
           },
@@ -673,7 +673,7 @@
           "Kitten": "type/openapi/components/schemas/Kitten",
           "Mixed": "type/openapi/components/schemas/Mixed"
         },
-        "inferred": false
+        "isInferred": false
       },
       "inputOnly": false
     },
@@ -724,7 +724,7 @@
         "decodeOnlyRoutes": {
           "Cat": "type/openapi/components/schemas/Cat"
         },
-        "inferred": false
+        "isInferred": false
       },
       "closed": true,
       "inputOnly": false
@@ -776,7 +776,7 @@
         "decodeOnlyRoutes": {
           "Circle": "type/openapi/components/schemas/Circle"
         },
-        "inferred": false
+        "isInferred": false
       },
       "inputOnly": false
     },
@@ -810,7 +810,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -868,7 +868,7 @@
         "decodeOnlyRoutes": {
           "Car": "type/composed/components/schemas/Vehicle/oneOf/0"
         },
-        "inferred": false
+        "isInferred": false
       },
       "closed": true,
       "inputOnly": false
@@ -929,7 +929,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }

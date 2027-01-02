@@ -210,7 +210,7 @@ func TestUnionBesideRest_ABranchDeclaringShapeBesideAStringMakesAUnion(t *testin
 	}
 	assert.Equal(t, view("TypedFormats").Variants, view("Formats").Variants, "a format alone is its flat twin")
 	assert.Empty(t, view("Bounded").Constraints, "the body's length binds no variant's value")
-	assert.Equal(t, ir.ReasonNoIRHome, view("Bounded").Kept["openapi:maxLength"], "the Union keeps the body's length")
+	assert.Equal(t, ir.ReasonUnimplemented, view("Bounded").Kept["openapi:maxLength"], "the Union keeps the body's length")
 	assert.Equal(t, []string{"component C1", "component C2"}, refsOf(view("Codes").Variants))
 	assert.Equal(t, []string{"component V4", "component V6"}, refsOf(view("Addresses").Variants))
 	encodings := make([]string, 0, len(view("Encodings").Variants))

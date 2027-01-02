@@ -224,7 +224,7 @@ func TestUnionBesideValueSet_TypedBranchesRefusingSomeMembersNarrowTheEnum(t *te
 
 // TestUnionBesideValueSet_AMemberTheReaderCannotJudgeLeavesTheUnion holds
 // that a union beside an enum refusing no member, some of which the value
-// reader cannot judge against it, by a pattern outside the subset it reads, a
+// checker cannot judge against it, by a pattern outside the subset it reads, a
 // format, a branch writing a
 // keyword it does not read, a $ref beside a keyword, or one whose kinds the
 // kind-inference policy read, lowers as it does with no judgment, in every

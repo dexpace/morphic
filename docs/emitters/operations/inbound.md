@@ -58,8 +58,8 @@ A parse method reads one request as it arrived, in an order a signature needs:
    ([auth](../../ir/auth.md)): an alternative is satisfied when each of its schemes is, and the
    request passes on the first alternative, in order, that is. The receiver satisfies a scheme
    itself, comparing in constant time, where the credential sits in the request's text and the
-   receiver was given its value: an `apiKey` with `In` `header`, `query` or `cookie`, after its
-   `Scheme` where it states one, an `http_basic` and an `http_bearer` ([where a credential can be
+   receiver was given its value: an `api_key` with `Location` `header`, `query` or `cookie`, after its
+   `HTTPScheme` where it states one, an `http_basic` and an `http_bearer` ([where a credential can be
    read](auth.md#where-a-credential-can-be-read)). The caller's check takes the place of exactly
    what the receiver has no means to compare: any other scheme, one of those whose value the
    receiver was not given, and an alternative naming no scheme, which an operation stating no
@@ -166,5 +166,5 @@ T-71 holds this document on every target.
   with the key, refused it without and passed an `admin` token without.
 - **Checking nothing where nothing is declared or configured.** A receiver built with no setting
   answered a forged body 200 for an operation stating no security, and a request with no key for an
-  `apiKey` scheme the receiver held no key for, since an absent key equals an unset one; a check
+  `api_key` scheme the receiver held no key for, since an absent key equals an unset one; a check
   handed the headers and body alone could not read a client certificate or a key in the query.

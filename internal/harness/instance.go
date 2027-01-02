@@ -15,7 +15,7 @@ import (
 
 // codeOutsideType is the validate pass's finding on a default its carrier's
 // type does not admit (docs/ir/values.md), which judges each instance.
-const codeOutsideType = "pass/default-outside-type"
+const codeOutsideType = "pass/invalid-default-value"
 
 // admitted is the instance oracle: each valid instance the case at writes as a
 // default must draw no codeOutsideType at its carrier. The validate pass is the
@@ -63,7 +63,7 @@ type carrier struct {
 // one at.
 func carriers(doc *ir.Document) map[string]carrier {
 	held := map[string]carrier{}
-	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(v reflect.Value, _ ir.WalkPath) bool {
+	ir.WalkDocument(doc, ir.DocumentPath, ir.VisitFunc(func(v reflect.Value, _ ir.WalkPath) bool {
 		if property, ok := reflect.TypeAssert[ir.Property](v); ok && property.Default != nil {
 			held[string(property.ID)] = carrier{typ: property.Type, def: property.Default}
 		}

@@ -10,7 +10,7 @@ and reports none of them:
 | `out_of_scope` | nothing, unless a policy names the key: emitter policy is the consumer the IR keeps these for |
 | `validation_only` | nothing; a validation emitter reads them ([docs and mocks](../docs-and-mock.md)) |
 | `degraded_lowering` | lowers the weaker shape the IR holds beside the entry, never the entry |
-| `no_ir_home` | nothing: honouring the construct waits for the field the IR lacks, never a key read by name |
+| `unimplemented` | nothing: honouring the construct waits for the field the IR lacks, never a key read by name |
 
 **Reporting is the compiler's.** The compiler is the stage that chose to keep a construct rather
 than model it, and its specification states the diagnostic each kept construct draws, or that it
@@ -27,5 +27,5 @@ keywords they are ([docs and mocks](../docs-and-mock.md)), which the same promis
 The copies of `readOnly` and `default` that the OpenAPI compiler keeps where they were declared,
 after applying them at every use
 ([`use-bound-annotations`](../../compilers/openapi.md#use-bound-annotations)), need no rule of their
-own: every use site already carries the fact, and an SDK reads no `no_ir_home` entry.
+own: every use site already carries the fact, and an SDK reads no `unimplemented` entry.
 [T-15](../testing/mandatory-tests.md) holds the table.

@@ -14,7 +14,7 @@ throughout these documents.
    declarations, or a diagnosed collapse.
 4. **T-4 · Wire fidelity** — serialized output uses wire names/IDs, never rendered identifiers;
    positional models serialize by index; `WireID==0` ≠ absent.
-5. **T-5 · No-float64** — numeric defaults/constraints/enum values round-trip through `BigVal` with
+5. **T-5 · No-float64** — numeric defaults/constraints/enum values round-trip through `DecimalLiteral` with
    no float parsing, including any constraint-merge path.
 6. **T-6 · Determinism / golden IR→artifact** — identical inputs, the prior manifest among them ⇒
    identical bytes; a scoped run equals the corresponding slice of a full run.
@@ -54,7 +54,7 @@ throughout these documents.
    `emitters/runtimepolicy/class-respelled`
    naming both, whatever order the rows are read in. A `Telemetry.ClientHeader`, and under `unsafe` an
    `Idempotency.Header`, naming in another letter case a header an operation declares as a parameter
-   or an `apiKey` scheme of its `Auth` writes, resolves that operation with `ClientHeader` empty or
+   or an `api_key` scheme of its `Auth` writes, resolves that operation with `ClientHeader` empty or
    `Generate` `declared` and draws the warning `emitters/runtimepolicy/header-taken` naming the member, the
    operation and the parameter or scheme, every other operation resolving as written, a `PUT`
    declaring that header under `unsafe` among them, which as an idempotent operation is given no
@@ -86,7 +86,7 @@ throughout these documents.
     same annotations beside it, at a property, a parameter, a header, a union variant, a list
     element, a map value and a content, generate byte-identical artifacts
     ([decorators](../refine/decorators.md)), a variant's name included. Which nodes are decorators
-    is `ir.Decorated`'s, whose own test enumerates the fields of `Model`, `Scalar` and `TypeCommon`
+    is `ir.UnwrapDecorator`'s, whose own test enumerates the fields of `Model`, `Scalar` and `TypeCommon`
     by reflection and fails on one [annotations](../../ir/annotations.md#decorators) has not
     classified.
 17. **T-17 · Type table** — each target's built-in table has, at every options version, a row for
@@ -306,7 +306,7 @@ throughout these documents.
     severity the IR does not declare, a provenance or a `Related` entry at a source past the table,
     or at source 0 of a document holding none, and a message that is not UTF-8; `no-artifacts`
     beside an artifact, and with no artifact at info beside an error, at error, or at a severity of
-    a thousand bytes, which `irverify.VerifyFindings` names, since what is said is judged only of
+    a thousand bytes, which `irverify.VerifyDiagnostics` names, since what is said is judged only of
     severities it admitted; and no artifact with nothing said, or with only a warning another
     namespace codes
     `no-artifacts`, `emitters/naming/no-artifacts`. `TestGenerate_AdmitsWhatTheFindingsAllow` admits
@@ -384,7 +384,7 @@ throughout these documents.
     merge-patch body and read in a response, is inclusive in its patch shape and a closed sum where
     it is read, and adding the `PATCH` operation changes no other declaration; sent as that body's
     list, its elements keep the member and it stays closed. A required member no shape holds
-    (`Visibility.InvisibleInEveryLifecycle`) is required of no value, and of two tuple variants, one
+    (`Visibility.None`) is required of no value, and of two tuple variants, one
     with two required positions and one with one and no `Rest`, each admits only its own length. A
     `null` that two nullable variants admit, one of them a nullable reference to an enum with no
     member, or a variant that is such a union does, is held by the reference, as a nullable one's
@@ -492,9 +492,9 @@ throughout these documents.
     one decoding where absent and left out unset, one declaring a `FallbackMember` reads an unlisted
     value as that member, and an open `Flags` enum keeps a bit no member names in its flags form; an
     enum declared open is `Open` wherever it is used, with no `Inferred` mark. On a non-flags enum
-    carrying `Enum.Constraints`, members returning `ir.AdmitsNo` under
-    `ir.ValueAdmissionReader.ConstraintsAdmit` are dropped from generated constants while members
-    returning `ir.AdmitsUnknown` are kept; a closed non-flags enum whose every listed member is
+    carrying `Enum.Constraints`, members returning `ir.MatchInvalid` under
+    `ir.ValueChecker.CheckConstraints` are dropped from generated constants while members
+    returning `ir.MatchUnknown` are kept; a closed non-flags enum whose every listed member is
     refused keeps `TypePlan.Open` false under `OpenEnums` and lowers as an enum with no members; an
     open one with every listed member refused stays open and holds unlisted values to `Constraints`;
     where `Enum.FallbackMember` names a refused member, `plan` treats the enum as having no
@@ -597,16 +597,17 @@ throughout these documents.
     words, `=` beside `==`, and in a scope compared folded two that render apart, types `Straße` and
     `Strasse` on Kotlin, each draw one `emitters/naming/collision` on a target that gives one a
     suffix, naming both and what each was given, two of one neutral name drawing none; members are
-    named rank by rank, each rank's own names before any suffix and the source's own before a
-    heuristic's or a hint's, whatever order they arrive in, so a type `UserCreate` keeps its name
-    beside the declaration a type `User`'s create shape takes, whose key sorts first and which is
-    `UserCreate2`, an operation `get2` keeps `Get2` beside two named `get`, `Get` and `Get3`, a
-    property spelled `field_1000` keeps `Field1000` beside a property `1000`, `user_i_d` keeps
-    `UserID` beside `user_id` under an acronym `ID`, and a declared type
-    keeps its name beside an anonymous type whose hint repeats it, whose ID sorts first; a thousand
-    names rendering alike in one scope resolve in work that grows as their count does, the search
-    for a suffix never starting again from `2`; and on Multiplatform a type added in another unit,
-    its ID sorting first, leaves an incumbent's Objective-C name as it shipped
+    named rank by rank, each rank's own names before any suffix, the source's before a hint's and,
+    of each, those neither inferred nor suffixed first, whatever order they arrive in, so a type
+    `UserCreate` keeps its name beside the declaration a type `User`'s create shape takes, whose key
+    sorts first and which is `UserCreate2`, as does an anonymous type hinted so, an operation
+    `get2` keeps `Get2` beside two named `get`, `Get` and `Get3`, a property spelled `field_1000`
+    keeps `Field1000` beside a property `1000`, `user_i_d` keeps `UserID` beside `user_id` under an
+    acronym `ID`, both declared or both hints, and a declared type keeps its name beside an
+    anonymous type whose hint repeats it, whose ID sorts first, under an acronym that cases both
+    too; a thousand names rendering alike in one scope resolve in work that grows as their count
+    does, the search for a suffix never starting again from `2`; and on Multiplatform a type added
+    in another unit, its ID sorting first, leaves an incumbent's Objective-C name as it shipped
     ([collisions](../refine/naming.md#collisions-and-the-names-a-generation-shipped),
     [breaks](../refine/naming.md#a-break-letter-case-cannot-mark-takes-an-underscore)).
 40. **T-40 · Manifest and integration** — a first generation writes every file and its manifest and
@@ -758,7 +759,7 @@ throughout these documents.
     as the golden spec's `<img src="cid:logo">` is, an `&#106;avascript:` destination refused once
     decoded and an image's `mailto:` source refused, and a `<td>` or `<li>` with no parent on the
     description's stack rendered as text so a description in a cell adds no cell to the page's
-    table, `Example.Description` and `Link.Description` read as CommonMark like `Docs.Description`,
+    table, `Example.Description` and `ExternalDoc.Description` read as CommonMark like `Docs.Description`,
     and an attribute outside the list, a comment and a placeholder such as `<key>` as text, a
     summary escaped as text; a link from spec text written only under `http`, `https` or `mailto`
     or, in a description, as a relative path resolved against the configured base, a relative URL in
@@ -1445,7 +1446,7 @@ throughout these documents.
     [Go](../targets/go/overview.md#what-a-caller-reaches-of-the-runtime),
     [Kotlin](../targets/kotlin/overview.md#what-a-caller-reaches-of-the-runtime)).
 65. **T-65 · Credentials** — on every target, against the behavior server (T-14), a client whose
-    credential is a value the test can search for, configured in turn for an `apiKey` in a header,
+    credential is a value the test can search for, configured in turn for an `api_key` in a header,
     in the query and in a cookie, for `http_basic` and `http_bearer`, and through an `Authenticator`
     writing a header, a query parameter and a cookie no document names, over a base URL holding a
     user, a password, a path segment and a query of that value, and over a server whose host holds a
@@ -1634,7 +1635,7 @@ throughout these documents.
     MiB body sent to a bound of 1,024 bytes no more than 1,025 are read or held, by Go's parse
     method and by a JVM server reading to the Kotlin receiver's `maxBodyBytes`, a body of exactly
     the bound parses, and a parse method refuses a body past its own operation's bound where another
-    operation's is larger; an `apiKey` in a header, a query parameter and a cookie, and basic and
+    operation's is larger; an `api_key` in a header, a query parameter and a cookie, and basic and
     bearer credentials, are each refused, a request carrying none among them, by a receiver given no
     value for that scheme and no check; an operation declaring no security, and an alternative of no
     scheme, are refused by a receiver given neither a check nor the unauthenticated setting and
@@ -1730,7 +1731,7 @@ throughout these documents.
     refuses as a breach each thing [the checked calls](../contract/emitter.md#the-checked-calls)
     list, a `Canonical` holding whitespace, members out of order or a name twice among them, and a
     finding breaking two duties for either, but one at a severity of a thousand bytes for the rule
-    `irverify.VerifyFindings` names, since the upgrade report's check reads only severities it
+    `irverify.VerifyDiagnostics` names, since the upgrade report's check reads only severities it
     admitted, and admits an info coded `emitters/go/no-artifacts-x`, since the code saying nothing
     was written is matched whole. As the caller's mistake it refuses a nil registry, an unknown key
     and a configuration that is not one valid JSON object, a name twice or invalid UTF-8 among them,

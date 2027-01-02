@@ -321,7 +321,7 @@ class LintTest(unittest.TestCase):
         write(self.root, "ir/codes.go", 'package ir\n\nconst (\n'
               '\tauth = "ir/unresolved-auth-space"\n\tdup = "ir/duplicate-property-id"\n'
               '\tstep = "ir/2-step"\n\tcapital = "ir/Bad-Code"\n\tdeep = "ir/no/such-code"\n)\n')
-        write(self.root, "pass/p.go", 'package pass\n\nvar code = "pass/example-outside-type"\n')
+        write(self.root, "pass/p.go", 'package pass\n\nvar code = "pass/invalid-example-value"\n')
         write(self.root, "engine/e.go",
               'package engine\n\nconst c = "engine/unrecognized-format"\n')
         write(self.root, "compilers/compile/c.go",
@@ -332,10 +332,10 @@ class LintTest(unittest.TestCase):
         write(self.root, "ir/testdata/f.go", 'package f\n\nconst c = "ir/fixture-code"\n')
         write(self.root, "ir/codes.md", 'Retired: "ir/document-only-code".\n')
         good = ("Codes `ir/unresolved-auth-space`, `ir/duplicate-property-id`, "
-                "`pass/example-outside-type`, `ir/2-step`, `compile/registry-refused`,\n"
+                "`pass/invalid-example-value`, `ir/2-step`, `compile/registry-refused`,\n"
                 "`engine/unrecognized-format`, `openapi/cyclic-ref`,\n"
                 "command `grep ir/unresolved-auth-space ir/a.go`, prose ir/unresolved-auth-space, "
-                "pass/example-outside-type.\n")
+                "pass/invalid-example-value.\n")
         bad = ("Not codes: `ir/duplicate-`, `ir/nosuchpkg`, `ir/Bad-Code`, `ir/no-such/a.go`, "
                "`ir/no/such-code`,\n"
                "decorated `./ir/unresolved-auth-space` and `ir/unresolved-auth-space:1`,\n"
@@ -377,7 +377,7 @@ class LintTest(unittest.TestCase):
         # binding heads it too; a join adds words below a code a name is bound to, and a name never
         # joined, bound to nothing or bound to more than a literal builds nothing. A name is read
         # whole, never as the tail of a longer identifier. A family is read with or without spaces
-        # around its plus signs, as pass/validate_refs.go writes one without.
+        # around its plus signs, as passes/validate_refs.go writes one without.
         write(self.root, "ir/irverify/dup.go", 'package irverify\n\nfunc code(c Class) string {\n'
               '\treturn "ir/duplicate-" + ir.RefNoun(c) + "-id"\n}\n')
         write(self.root, "ir/irverify/head.go",

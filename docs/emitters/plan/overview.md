@@ -15,7 +15,7 @@ the caller registers for `Plan` runs in their place.
 ```go
 package plan
 
-func Build(doc *ir.Document, facts *irfacts.DocumentFacts, policy Policy) (*Plan, []ir.Diagnostic)
+func Build(doc *ir.Document, facts *irfacts.Index, policy Policy) (*Plan, []ir.Diagnostic)
 
 type Plan struct {
     Ops       map[ir.OperationID]OpPlan // one entry per operation

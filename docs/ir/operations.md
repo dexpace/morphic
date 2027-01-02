@@ -137,7 +137,7 @@ listed twice in one (`ir/set-entry-duplicate`); a consumer keys a choice and a v
 two choices of an operation, or two variants of a choice, sharing a source name are
 `ir/param-choice-name-duplicate`, and two whose source names differ but share a neutral name,
 `fooBar` beside `foo_bar`, are `pass/name-collision` ([naming](./naming.md#names-one-scope-shares)).
-`pass.Validate` reports a choice naming another operation's
+`passes.Validate` reports a choice naming another operation's
 parameter (`pass/param-binding-mismatch`).
 
 Weighed and not taken: one logical `Parameter` typed by a `Union` of variant models, bound through
@@ -186,7 +186,7 @@ Designs this replaced, each with the fact it fails on:
 - **A field on `TypeDef` and `Property` as well.** The golden spec states a tier on no type, property
   or parameter: its 2 such values both say `deprecated`, beside `deprecated: true` (spec @319dc756).
   A tier stated there stays verbatim until a field lands for it: a format's own trait under
-  `no_ir_home`, and an OpenAPI key under the `vendor_extension` every key has.
+  `unimplemented`, and an OpenAPI key under the `vendor_extension` every key has.
 
 `irverify` reports a value outside the declared tiers (`ir/unknown-stability`), wherever the field
 sits. What a target does with a tier is in [the emitter

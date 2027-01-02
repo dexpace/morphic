@@ -16,7 +16,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 // Where instanceSpec writes its defaults.
@@ -89,7 +89,7 @@ func TestAdmitted_DeclinesWhatItCannotAsk(t *testing.T) {
 	orig := compileSources
 	t.Cleanup(func() { compileSources = orig })
 	compileSources = func(ctx context.Context, sources []compilers.Source, options map[string]string,
-		ps []pass.Pass,
+		ps []passes.Pass,
 	) (*ir.Document, []ir.Diagnostic, error) {
 		doc, diags, err := orig(ctx, sources, options, ps)
 		require.NoError(t, err)
@@ -107,7 +107,7 @@ func TestAdmitted_DeclinesWhatItCannotAsk(t *testing.T) {
 // TestAdmitted_ACompileErrorEndsTheCase pins a Go error compiling a case as
 // the case's fault, not a verdict on the source.
 func TestAdmitted_ACompileErrorEndsTheCase(t *testing.T) {
-	swapCompile(t, func(context.Context, string, []byte, []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		return nil, nil, errors.New("the engine is misconfigured")
 	})
 	res, ok := CheckCase(t.Context(), instanceCase(nil, Instance{Node: carriedA, Valid: true, Name: "a"}), []int{0})
@@ -188,7 +188,7 @@ func TestAdmitted_AnInferredKindRefusesNothingAndEveryOtherFindingRemains(t *tes
 			orig := compileSources
 			t.Cleanup(func() { compileSources = orig })
 			compileSources = func(ctx context.Context, sources []compilers.Source, options map[string]string,
-				ps []pass.Pass,
+				ps []passes.Pass,
 			) (*ir.Document, []ir.Diagnostic, error) {
 				doc, diags, err := orig(ctx, sources, options, ps)
 				if tc.drawn {

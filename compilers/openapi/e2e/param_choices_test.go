@@ -114,7 +114,7 @@ func TestParamChoices_ChangesNothingElse(t *testing.T) {
 	operationOn := &on.Services[0].Groups[0].Operations[0]
 	operationOn.ParamChoices = nil
 	operationOn.Provenance.Inferred = ""
-	assert.Empty(t, cmp.Diff(irtest.Encoded(t, off), irtest.Encoded(t, on)), "the promotion writes nothing else")
+	assert.Empty(t, cmp.Diff(irtest.MarshalJSON(t, off), irtest.MarshalJSON(t, on)), "the promotion writes nothing else")
 }
 
 // TestParamChoices_SourceOrderDecidesNothing compiles the fixture with the

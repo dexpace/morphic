@@ -123,7 +123,7 @@ An alias can also collide with *another* entity's name, and that is not a rule o
   answers to — by its wire name or by an alias of its own — leaves a reader resolving that name two
   fields to choose from, which is why Avro holds an alias to the same uniqueness as a name. A source
   can write one, and no lowering can drop either claim without choosing between them, so
-  `pass/validate` reports it (`pass/ambiguous-alias`) beside the duplicate wire names of the same
+  `passes.Validate` reports it (`pass/ambiguous-alias`) beside the duplicate wire names of the same
   scope, and `irverify` does not.
 - **Across the type registry** nothing reports it, because nothing in the IR decides it. A relative
   alias is qualified by its type's namespace under the format's grammar, so one string on two types
@@ -135,8 +135,7 @@ An alias can also collide with *another* entity's name, and that is not a rule o
 
 Two entities may share a neutral name. Words cannot tell `getUser`, `get_user` and `GetUser` apart,
 nor `-1` from `1`, and a source may write the same name twice. That is no defect of the IR: an
-emitter tells such names apart, by their rank, a name the source declared and nothing shaped first,
-and then by ID
+emitter tells such names apart by its collision rule
 ([naming](../emitters/refine/naming.md#collisions-and-the-names-a-generation-shipped)), and renames
 nothing in the document. But any target may meet the collision, since rendering a name from its
 words alone is conforming

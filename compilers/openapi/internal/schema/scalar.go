@@ -313,7 +313,7 @@ func keepTextAround(loweringContext lowering.Ctx, position *statement.Schema, po
 		if !computed {
 			continue
 		}
-		diags = append(diags, keepAround(loweringContext, position, positionPointer, built, textIntersection.consumed[keyword][0], pointer, keeping{keys: []string{keyword}, reason: ir.ReasonNoIRHome,
+		diags = append(diags, keepAround(loweringContext, position, positionPointer, built, textIntersection.consumed[keyword][0], pointer, keeping{keys: []string{keyword}, reason: ir.ReasonUnimplemented,
 			keep: func(unmodeled *ir.Unmodeled, _ []string) []ir.Diagnostic {
 				return keepIntersectedTextBound(loweringContext, unmodeled, schema, keyword, value, pointer, homes.root)
 			}})...)
@@ -325,7 +325,7 @@ func keepTextAround(loweringContext lowering.Ctx, position *statement.Schema, po
 // pointer, writes on a Scalar carrying text of root's kind, which holds none
 // of them (keepTextBounds).
 func textBoundKeeping(loweringContext lowering.Ctx, schema *statement.Schema, bounds []string, pointer jsontext.Pointer, root boundRoot) keeping {
-	return keeping{keys: bounds, reason: ir.ReasonNoIRHome, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
+	return keeping{keys: bounds, reason: ir.ReasonUnimplemented, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 		return keepTextBounds(loweringContext, unmodeled, schema, keys, pointer, root)
 	}}
 }
@@ -421,7 +421,7 @@ func encodingName(loweringContext lowering.Ctx, writing contentWriting, formatNa
 		return content, nil
 	}
 	at := jsonpointer.Append(writing.format.At, "format")
-	kept, diags := keepSchemaKeyword(loweringContext, unmodeled, writing.format.Node, "format", ir.ReasonNoIRHome, writing.format.At)
+	kept, diags := keepSchemaKeyword(loweringContext, unmodeled, writing.format.Node, "format", ir.ReasonUnimplemented, writing.format.At)
 	switch {
 	case !kept:
 		// No JSON value holds it, which the keep reported.
@@ -511,10 +511,10 @@ func recordUnplacedContent(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled
 
 // unplacedContent is the keeping of the content keywords schema, written at
 // pointer, writes where typeDef, the node it lowered to, holds no ir.Encoding
-// for them (unplacedContentKeys): each as no_ir_home, reported at the keyword.
+// for them (unplacedContentKeys): each as unimplemented, reported at the keyword.
 func unplacedContent(loweringContext lowering.Ctx, schema *statement.Schema, typeDef ir.TypeDef, pointer jsontext.Pointer) keeping {
 	keys, why := unplacedContentKeys(loweringContext, schema, typeDef, pointer)
-	return keeping{keys: keys, reason: ir.ReasonNoIRHome, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
+	return keeping{keys: keys, reason: ir.ReasonUnimplemented, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 		return keepContentKeywords(loweringContext, unmodeled, schema, keys, pointer, why)
 	}}
 }
@@ -578,11 +578,11 @@ func principalEncoding(loweringContext lowering.Ctx, schema *statement.Schema, t
 }
 
 // keepContentKeyword keeps the content keyword schema, the schema at pointer,
-// writes under keyword verbatim on unmodeled, as no_ir_home, and reports it at
+// writes under keyword verbatim on unmodeled, as unimplemented, and reports it at
 // the keyword, where no ir.Encoding holds it, for why (noEncodingField).
 func keepContentKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, keyword string, pointer jsontext.Pointer, why string,
 ) []ir.Diagnostic {
-	kept, diags := keepSchemaKeyword(loweringContext, unmodeled, schema, keyword, ir.ReasonNoIRHome, pointer)
+	kept, diags := keepSchemaKeyword(loweringContext, unmodeled, schema, keyword, ir.ReasonUnimplemented, pointer)
 	if !kept {
 		return diags
 	}
@@ -607,7 +607,7 @@ func holdsContent(loweringContext lowering.Ctx, schema *statement.Schema, typeDe
 		return node.Encoding != nil && (!refined || refinement.principal == nil)
 	case *ir.Union:
 		return lowersTypeArray(loweringContext, schema, pointer)
-	case *ir.Primitive, *ir.Model, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Model, *ir.Enum, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return false

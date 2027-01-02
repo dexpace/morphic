@@ -115,7 +115,7 @@ func TestInferWalks_MarksWhatItFills(t *testing.T) {
 	t.Parallel()
 	operation, _, _ := listOperation(t, listing(pageParams, envelope), openapi.Options{Grouping: openapi.GroupByPathPrefix})
 	require.NotNil(t, operation.Pagination)
-	assert.True(t, operation.Pagination.Inferred)
+	assert.True(t, operation.Pagination.IsInferred)
 	assert.Equal(t, ir.JoinInferred("group-path-prefix", pagination.InferenceHeuristic), operation.Provenance.Inferred)
 }
 

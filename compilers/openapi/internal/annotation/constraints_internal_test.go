@@ -110,9 +110,9 @@ func TestConstraints_ReadsEveryScalarKeyword(t *testing.T) {
 
 	require.Empty(t, diags)
 	require.NotNil(t, got)
-	assert.Equal(t, new(ir.BigVal("1")), got.Min)
-	assert.Equal(t, new(ir.BigVal("9")), got.Max)
-	assert.Equal(t, new(ir.BigVal("3")), got.MultipleOf)
+	assert.Equal(t, new(ir.DecimalLiteral("1")), got.Min)
+	assert.Equal(t, new(ir.DecimalLiteral("9")), got.Max)
+	assert.Equal(t, new(ir.DecimalLiteral("3")), got.MultipleOf)
 	assert.Equal(t, new(int64(2)), got.MinLength)
 	assert.Equal(t, new(int64(8)), got.MaxLength)
 	assert.Equal(t, "^a", got.Pattern)
@@ -148,8 +148,8 @@ func TestConstraints_KeepsTheExactLiteral(t *testing.T) {
 
 	require.Empty(t, diags)
 	require.NotNil(t, got)
-	assert.Equal(t, new(ir.BigVal("9007199254740993")), got.Min, "an integer past float64's exact range")
-	assert.Equal(t, new(ir.BigVal("0.30000000000000004")), got.Max, "and a decimal it cannot represent")
+	assert.Equal(t, new(ir.DecimalLiteral("9007199254740993")), got.Min, "an integer past float64's exact range")
+	assert.Equal(t, new(ir.DecimalLiteral("0.30000000000000004")), got.Max, "and a decimal it cannot represent")
 }
 
 // TestNumericBounds_AMalformedLiteralIsDropped pins what a bound no decimal
@@ -179,29 +179,29 @@ func TestApplyExclusive_BothDialects(t *testing.T) {
 		name             string
 		body             string
 		exclusiveBoolean bool
-		wantMin, wantMax *ir.BigVal
-		wantExclMin      *ir.BigVal
-		wantExclMax      *ir.BigVal
+		wantMin, wantMax *ir.DecimalLiteral
+		wantExclMin      *ir.DecimalLiteral
+		wantExclMax      *ir.DecimalLiteral
 	}{
 		{
 			name: "3.0 boolean turns the bound beside it exclusive", exclusiveBoolean: true,
 			body:        "minimum: 1\nexclusiveMinimum: true\nmaximum: 9\nexclusiveMaximum: true\n",
-			wantExclMin: new(ir.BigVal("1")), wantExclMax: new(ir.BigVal("9")),
+			wantExclMin: new(ir.DecimalLiteral("1")), wantExclMax: new(ir.DecimalLiteral("9")),
 		},
 		{
 			name: "3.0 flag the model reads from a string, as it reads yes", exclusiveBoolean: true,
 			body:        "minimum: 5\nexclusiveMinimum: yes\n",
-			wantExclMin: new(ir.BigVal("5")),
+			wantExclMin: new(ir.DecimalLiteral("5")),
 		},
 		{
 			name: "3.0 false leaves the bound inclusive", exclusiveBoolean: true,
 			body:    "minimum: 1\nexclusiveMinimum: false\n",
-			wantMin: new(ir.BigVal("1")),
+			wantMin: new(ir.DecimalLiteral("1")),
 		},
 		{
 			name: "2020-12 numeric carries the bound itself", exclusiveBoolean: false,
 			body:        "exclusiveMinimum: 1\nexclusiveMaximum: 9\n",
-			wantExclMin: new(ir.BigVal("1")), wantExclMax: new(ir.BigVal("9")),
+			wantExclMin: new(ir.DecimalLiteral("1")), wantExclMax: new(ir.DecimalLiteral("9")),
 		},
 	}
 	for _, tc := range tests {
@@ -249,7 +249,7 @@ func TestApplyExclusive_TheWrongFormForTheDialectIsDropped(t *testing.T) {
 			assert.Empty(t, diags)
 			require.NotNil(t, got, "the sibling minimum is still read")
 			assert.Nil(t, got.ExclusiveMin, "the mismatched value sets no bound")
-			assert.Equal(t, new(ir.BigVal("1")), got.Min, "and it stays inclusive, unmoved")
+			assert.Equal(t, new(ir.DecimalLiteral("1")), got.Min, "and it stays inclusive, unmoved")
 		})
 	}
 }
@@ -288,45 +288,45 @@ func TestConstraints_CoDeclaredBoundsBothReachAField(t *testing.T) {
 		{
 			name: "minimum is the tighter of the pair",
 			body: "minimum: 10\nexclusiveMinimum: 0\n",
-			want: ir.Constraints{Min: new(ir.BigVal("10")), ExclusiveMin: new(ir.BigVal("0"))},
+			want: ir.Constraints{Min: new(ir.DecimalLiteral("10")), ExclusiveMin: new(ir.DecimalLiteral("0"))},
 		},
 		{
 			name: "exclusiveMinimum is the tighter of the pair",
 			body: "minimum: 0\nexclusiveMinimum: 10\n",
-			want: ir.Constraints{Min: new(ir.BigVal("0")), ExclusiveMin: new(ir.BigVal("10"))},
+			want: ir.Constraints{Min: new(ir.DecimalLiteral("0")), ExclusiveMin: new(ir.DecimalLiteral("10"))},
 		},
 		{
 			name: "equal minimums are two keywords, not one",
 			body: "minimum: 5\nexclusiveMinimum: 5\n",
-			want: ir.Constraints{Min: new(ir.BigVal("5")), ExclusiveMin: new(ir.BigVal("5"))},
+			want: ir.Constraints{Min: new(ir.DecimalLiteral("5")), ExclusiveMin: new(ir.DecimalLiteral("5"))},
 		},
 		{
 			name: "maximum is the tighter of the pair",
 			body: "maximum: 10\nexclusiveMaximum: 100\n",
-			want: ir.Constraints{Max: new(ir.BigVal("10")), ExclusiveMax: new(ir.BigVal("100"))},
+			want: ir.Constraints{Max: new(ir.DecimalLiteral("10")), ExclusiveMax: new(ir.DecimalLiteral("100"))},
 		},
 		{
 			name: "exclusiveMaximum is the tighter of the pair",
 			body: "maximum: 100\nexclusiveMaximum: 10\n",
-			want: ir.Constraints{Max: new(ir.BigVal("100")), ExclusiveMax: new(ir.BigVal("10"))},
+			want: ir.Constraints{Max: new(ir.DecimalLiteral("100")), ExclusiveMax: new(ir.DecimalLiteral("10"))},
 		},
 		{
 			name: "both sides co-declared keep all four keywords",
 			body: "minimum: 10\nexclusiveMinimum: 20\nmaximum: 100\nexclusiveMaximum: 999\n",
 			want: ir.Constraints{
-				Min: new(ir.BigVal("10")), ExclusiveMin: new(ir.BigVal("20")),
-				Max: new(ir.BigVal("100")), ExclusiveMax: new(ir.BigVal("999")),
+				Min: new(ir.DecimalLiteral("10")), ExclusiveMin: new(ir.DecimalLiteral("20")),
+				Max: new(ir.DecimalLiteral("100")), ExclusiveMax: new(ir.DecimalLiteral("999")),
 			},
 		},
 		{
 			name: "a pair no float64 tells apart keeps both literals",
 			body: "minimum: 9007199254740993\nexclusiveMinimum: 9007199254740992\n",
-			want: ir.Constraints{Min: new(ir.BigVal("9007199254740993")), ExclusiveMin: new(ir.BigVal("9007199254740992"))},
+			want: ir.Constraints{Min: new(ir.DecimalLiteral("9007199254740993")), ExclusiveMin: new(ir.DecimalLiteral("9007199254740992"))},
 		},
 		{
 			name: "one value spelled two ways stays two keywords",
 			body: "minimum: 1e2\nexclusiveMinimum: 100\n",
-			want: ir.Constraints{Min: new(ir.BigVal("1e2")), ExclusiveMin: new(ir.BigVal("100"))},
+			want: ir.Constraints{Min: new(ir.DecimalLiteral("1e2")), ExclusiveMin: new(ir.DecimalLiteral("100"))},
 		},
 	}
 	for _, tc := range tests {
@@ -349,7 +349,7 @@ func TestConstraints_CoDeclaredBoundsBothReachAField(t *testing.T) {
 // the literal the source wrote at magnitudes nothing else here could carry.
 // math/big will not build 1e2000000 as a rational and float64 has no room for it
 // at all, so a lowering that reduced either bound to a number would have to
-// round or fail; ir.NewBigVal keeps the text, and both keywords keep their own.
+// round or fail; ir.NewDecimalLiteral keeps the text, and both keywords keep their own.
 func TestConstraints_ABoundNoFloatHoldsIsCarriedVerbatim(t *testing.T) {
 	t.Parallel()
 	got, kept, diagsReports := Constraints(standaloneSchema(schemaFromYAMLUnvalidated(t,
@@ -359,8 +359,8 @@ func TestConstraints_ABoundNoFloatHoldsIsCarriedVerbatim(t *testing.T) {
 
 	require.NotNil(t, got)
 	want := ir.Constraints{
-		Min: new(ir.BigVal("1.0e2000000")), ExclusiveMin: new(ir.BigVal("5")),
-		Max: new(ir.BigVal("1e-1000001")), ExclusiveMax: new(ir.BigVal("5")),
+		Min: new(ir.DecimalLiteral("1.0e2000000")), ExclusiveMin: new(ir.DecimalLiteral("5")),
+		Max: new(ir.DecimalLiteral("1e-1000001")), ExclusiveMax: new(ir.DecimalLiteral("5")),
 	}
 	if diff := cmp.Diff(want, *got); diff != "" {
 		t.Errorf("constraints (-want +got):\n%s", diff)
@@ -411,17 +411,17 @@ func TestApplyExclusiveFlag_ThreeZeroModifierMovesTheBound(t *testing.T) {
 		{
 			name: "both sides modified",
 			body: "minimum: 10\nexclusiveMinimum: true\nmaximum: 20\nexclusiveMaximum: true\n",
-			want: ir.Constraints{ExclusiveMin: new(ir.BigVal("10")), ExclusiveMax: new(ir.BigVal("20"))},
+			want: ir.Constraints{ExclusiveMin: new(ir.DecimalLiteral("10")), ExclusiveMax: new(ir.DecimalLiteral("20"))},
 		},
 		{
 			name: "only the side that wrote the modifier moves",
 			body: "minimum: 10\nexclusiveMinimum: true\nmaximum: 20\n",
-			want: ir.Constraints{ExclusiveMin: new(ir.BigVal("10")), Max: new(ir.BigVal("20"))},
+			want: ir.Constraints{ExclusiveMin: new(ir.DecimalLiteral("10")), Max: new(ir.DecimalLiteral("20"))},
 		},
 		{
 			name: "a false modifier leaves the bound where it is",
 			body: "minimum: 10\nexclusiveMinimum: false\nmaximum: 20\nexclusiveMaximum: false\n",
-			want: ir.Constraints{Min: new(ir.BigVal("10")), Max: new(ir.BigVal("20"))},
+			want: ir.Constraints{Min: new(ir.DecimalLiteral("10")), Max: new(ir.DecimalLiteral("20"))},
 		},
 	}
 	for _, tc := range tests {

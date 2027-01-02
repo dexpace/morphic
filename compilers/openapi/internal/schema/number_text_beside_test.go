@@ -17,7 +17,7 @@ import (
 
 // TestScalar_ABoundBesideANumberAsTextPrincipalIsKeptAsItsOwn pins the value
 // bounds written beside an allOf whose inline principal carries a number as
-// text: each kept on the Scalar under no_ir_home, as one written beside the
+// text: each kept on the Scalar under unimplemented, as one written beside the
 // principal's own keywords is, and a keyword no bound, a count of items,
 // kept as any keyword beside a refinement is, degraded_lowering.
 func TestScalar_ABoundBesideANumberAsTextPrincipalIsKeptAsItsOwn(t *testing.T) {
@@ -29,7 +29,7 @@ func TestScalar_ABoundBesideANumberAsTextPrincipalIsKeptAsItsOwn(t *testing.T) {
 	require.True(t, ok, "the principal's Scalar sits at the position")
 	assert.Nil(t, sc.Constraints)
 	for keyword, want := range map[string]ir.UnmodeledReason{
-		"openapi:minimum": ir.ReasonNoIRHome, "openapi:pattern": ir.ReasonNoIRHome, "openapi:minItems": ir.ReasonDegradedLowering,
+		"openapi:minimum": ir.ReasonUnimplemented, "openapi:pattern": ir.ReasonUnimplemented, "openapi:minItems": ir.ReasonDegradedLowering,
 	} {
 		entry, kept := sc.Unmodeled[keyword]
 		if assert.True(t, kept, "%s is kept", keyword) {
@@ -92,7 +92,7 @@ func TestScalar_ConjunctsWritingATextVariantsBoundIntersect(t *testing.T) {
 // TestScalar_StepsOnANumberAsTextKeepTheirCommonMultiple pins two steps on a
 // Scalar carrying a number as text, an inline principal's and a position's
 // own, whose common multiple neither writes: the Scalar keeps that multiple
-// under its own key, no_ir_home, its report naming it, and no conjunct apart.
+// under its own key, unimplemented, its report naming it, and no conjunct apart.
 func TestScalar_StepsOnANumberAsTextKeepTheirCommonMultiple(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", ""+
@@ -106,7 +106,7 @@ func TestScalar_StepsOnANumberAsTextKeepTheirCommonMultiple(t *testing.T) {
 		entry, kept := sc.Unmodeled["openapi:multipleOf"]
 		require.True(t, kept, name)
 		assert.Equal(t, "6", string(entry.Value), name)
-		assert.Equal(t, ir.ReasonNoIRHome, entry.Reason, name)
+		assert.Equal(t, ir.ReasonUnimplemented, entry.Reason, name)
 		message := openapitest.DiagMessageAt(t, diags, diag.UnhomedConstruct, ir.SeverityInfo, string(entry.Provenance.Pointer))
 		assert.Contains(t, message, "intersect in 6", name)
 	}
@@ -163,7 +163,7 @@ func TestScalar_AContentEncodingOnAnotherConjunctLeavesNoNumberAsText(t *testing
 	require.NotNil(t, encoded.Constraints)
 	assert.Equal(t, new(int64(3)), encoded.Constraints.MaxLength, "a length bounds the text")
 	require.Len(t, encoded.Unmodeled, 1)
-	assert.Equal(t, ir.ReasonNoIRHome, encoded.Unmodeled["openapi:format"].Reason)
+	assert.Equal(t, ir.ReasonUnimplemented, encoded.Unmodeled["openapi:format"].Reason)
 	assert.Equal(t, "/components/schemas/Encoded/allOf/0/format", string(encoded.Unmodeled["openapi:format"].Provenance.Pointer))
 	restated, ok := typeByName(doc, "Restated").(*ir.Scalar)
 	require.True(t, ok)

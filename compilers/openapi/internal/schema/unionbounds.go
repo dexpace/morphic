@@ -80,7 +80,7 @@ func unionBoundsRefuseEveryVariant(loweringContext lowering.Ctx, registry ir.Typ
 				}
 			}
 			continue
-		case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.Union, *ir.External, *ir.Any:
+		case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.List, *ir.Map, *ir.Tuple, *ir.Union, *ir.External, *ir.Any:
 		default:
 		}
 		return false
@@ -90,11 +90,11 @@ func unionBoundsRefuseEveryVariant(loweringContext lowering.Ctx, registry ir.Typ
 
 // constraintRefusesValue reports whether cons refuses val within *left
 // judgments while cons itself admits at least one value of val.Kind.
-func constraintRefusesValue(reader *ir.ValueAdmissionReader, cons *ir.Constraints, val ir.Value, left *int) bool {
-	if ir.ConstraintsAdmitNoValue(cons, val.Kind) {
+func constraintRefusesValue(reader *ir.ValueChecker, cons *ir.Constraints, val ir.Value, left *int) bool {
+	if ir.ConstraintsUnsatisfiable(cons, val.Kind) {
 		return false
 	}
-	admission, used, ok := reader.ConstraintsAdmitWithin(cons, val, *left)
+	admission, used, ok := reader.CheckConstraintsWithin(cons, val, *left)
 	*left -= used
-	return ok && admission == ir.AdmitsNo
+	return ok && admission == ir.MatchInvalid
 }

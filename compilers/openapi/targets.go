@@ -28,7 +28,7 @@ var unmodeledType = reflect.TypeFor[ir.Unmodeled]()
 // landing is visible in the IR to pruning, irverify, and emitters. It reports
 // whether the walk completed without truncation or cancellation.
 func attachUnmodeledTargets(ctx context.Context, doc *ir.Document, landings map[schema.LandingSite][]schema.Landing) bool {
-	return attachUnmodeledTargetsWith(ctx, doc, landings, ir.WalkValuesContext)
+	return attachUnmodeledTargetsWith(ctx, doc, landings, ir.WalkDocumentContext)
 }
 
 // attachUnmodeledTargetsWith is attachUnmodeledTargets walking with walk.

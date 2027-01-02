@@ -64,7 +64,7 @@ func checkProvenance(emptyTableReported bool) func(*ir.Document) walkCheck {
 // appendRelatedViolations reports a related entry whose Provenance names
 // nothing, whatever its role: no node, on ir.NoSource, where no pointer or
 // position may be set either, so the finding concerns no other place at all;
-// and one of role ir.RelatedDecided naming no node, wherever it points, since
+// and one of role ir.RelatedAffectedNode naming no node, wherever it points, since
 // the role says the finding decided one, and a consumer listing what a finding
 // decided reads the node and nothing else. An entry of that role naming neither
 // draws both.
@@ -78,29 +78,29 @@ func appendRelatedViolations(vs []Violation, related reflect.Value, at ir.WalkPa
 			Path:    at.String() + ".Provenance",
 		})
 	}
-	if ir.RelatedRole(related.FieldByName("Role").String()) != ir.RelatedDecided || named {
+	if ir.RelatedRole(related.FieldByName("Role").String()) != ir.RelatedAffectedNode || named {
 		return vs
 	}
 	return append(vs, Violation{
-		Code:    "ir/related-names-no-node",
+		Code:    "ir/affected-node-absent",
 		Message: "diagnostic's related entry says the finding decided a node and names none",
 		Path:    at.String() + ".Provenance",
 	})
 }
 
-// checkDecidedNodes asserts each related entry of a document's findings saying
+// checkAffectedNodes asserts each related entry of a document's findings saying
 // the finding decided a node names one the document holds: a type of its
 // registry, or a property one of its models declares
 // (docs/ir/provenance.md#related-places). A node pruning removed or no stage
 // minted leaves a consumer listing what a finding decided with nothing to
-// read. An entry naming no node is ir/related-names-no-node's.
-func checkDecidedNodes(doc *ir.Document) []Violation {
+// read. An entry naming no node is ir/affected-node-absent's.
+func checkAffectedNodes(doc *ir.Document) []Violation {
 	var vs []Violation
 	var held map[string]bool
 	for i, diagnostic := range doc.Diagnostics {
 		for j, related := range diagnostic.Related {
 			node := related.Provenance.Node
-			if related.Role != ir.RelatedDecided || node == "" {
+			if related.Role != ir.RelatedAffectedNode || node == "" {
 				continue
 			}
 			if held == nil {
@@ -110,7 +110,7 @@ func checkDecidedNodes(doc *ir.Document) []Violation {
 				continue
 			}
 			vs = append(vs, Violation{
-				Code:    "ir/dangling-decided-node",
+				Code:    "ir/dangling-affected-node",
 				Message: "diagnostic says it decided node " + strconv.Quote(node) + ", which the document does not hold",
 				Path:    ir.DocumentPath + ".Diagnostics[" + strconv.Itoa(i) + "].Related[" + strconv.Itoa(j) + "].Provenance",
 			})

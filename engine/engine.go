@@ -19,7 +19,7 @@ import (
 	"github.com/dexpace/morphic/engine/triage"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irverify"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 // RunOptions configures a single pipeline run.
@@ -53,7 +53,7 @@ type RunOptions struct {
 	// invariants ir/irverify states, with the findings each stage reports, a
 	// refusing compile's included, and each pass to leaving the document it was
 	// handed as it found it. The first stage to break one fails the run with a
-	// *VerifyError, or an error wrapping pass.ErrContract. It slows the run, and
+	// *VerifyError, or an error wrapping passes.ErrContract. It slows the run, and
 	// ctx does not interrupt it, though a run cancelled meanwhile still fails,
 	// so it is for developing a stage.
 	Verify bool `json:"verify,omitzero"`
@@ -190,7 +190,7 @@ type Option func(*config)
 type config struct {
 	compilers []compilers.Compiler
 	emitters  []emitters.Emitter
-	passes    []pass.Pass
+	passes    []passes.Pass
 	cache     *cacheBinding
 }
 
@@ -205,7 +205,7 @@ func WithCompilers(cs ...compilers.Compiler) Option {
 // adding a pass of its own composes the list from Passes, putting a transform
 // after any pass whose output it acts on and before validate, as Passes orders
 // its own. The list is copied, and an empty one runs no pass.
-func WithPasses(ps ...pass.Pass) Option {
+func WithPasses(ps ...passes.Pass) Option {
 	ps = slices.Clone(ps)
 	return func(configValue *config) { configValue.passes = ps }
 }
@@ -241,7 +241,7 @@ func New(opts ...Option) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	passes, err := bindPasses(cfg.passes)
+	boundPasses, err := bindPasses(cfg.passes)
 	if err != nil {
 		return nil, err
 	}
@@ -250,7 +250,7 @@ func New(opts ...Option) (*Engine, error) {
 			return nil, err
 		}
 	}
-	return &Engine{registry: reg, targets: targets, identity: readBuildIdentity(), passes: passes, verifier: irverify.Verify,
+	return &Engine{registry: reg, targets: targets, identity: readBuildIdentity(), passes: boundPasses, verifier: irverify.Verify,
 		cache: cfg.cache, locate: reader.SpecLocation}, nil
 }
 
@@ -262,7 +262,7 @@ func New(opts ...Option) (*Engine, error) {
 //
 // A Go error is reserved for I/O, cancellation and programmer errors: an
 // unreadable file, a cancelled ctx, a refused option or target, or a stage
-// breaking its contract (compilers.ErrContract, pass.ErrContract,
+// breaking its contract (compilers.ErrContract, passes.ErrContract,
 // emitters.ErrContract). Everything wrong with the spec is a diagnostic. Calls
 // may overlap; each owns the document it returns.
 func (e *Engine) Run(ctx context.Context, specPath string, opts RunOptions) (*Result, error) {
@@ -462,7 +462,7 @@ func (e *Engine) prepare(ctx context.Context, opts RunOptions) (plan, error) {
 		return plan{}, errOptionChannels
 	}
 
-	passes, err := e.enabledPasses(opts.DisablePasses)
+	enabled, err := e.enabledPasses(opts.DisablePasses)
 	if err != nil {
 		return plan{}, err
 	}
@@ -478,7 +478,7 @@ func (e *Engine) prepare(ctx context.Context, opts RunOptions) (plan, error) {
 	if err != nil {
 		return plan{}, err
 	}
-	planValue := plan{passes: passes, rules: rules, failOn: failOn, targetRun: generating}
+	planValue := plan{passes: enabled, rules: rules, failOn: failOn, targetRun: generating}
 	if opts.Verify {
 		planValue.verify = e.verifier
 	}

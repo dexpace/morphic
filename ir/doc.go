@@ -9,12 +9,12 @@
 // through an [Editor].
 //
 // Shared traversals and semantic readers live here so compilers, passes and
-// emitters share one reading without importing each other: [WalkValues],
+// emitters share one reading without importing each other: [WalkDocument],
 // [IDReferences], [ForEachGroup], [ForEachOperation], [ForEachOperationAt],
 // [TypeEdges], [AliasBase], [Supertypes], [IsSubtype], [ExposedProperties],
 // [FlattenedProperties], [NarrowedShapes], [AsMap], [AliasChainIndex],
 // [AliasChainValues], [PropertyCountBounds], [ConstraintIntersection],
-// [PatternCache] and [ValueAdmissionReader]/[Admission].
+// [PatternCache] and [ValueChecker]/[MatchResult].
 //
 // It imports the standard library, stronglyconnected and rfc3339 alone, does no
 // I/O, and keeps its plain-data types safe for concurrent reads.

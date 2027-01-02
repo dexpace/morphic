@@ -14,7 +14,7 @@ import (
 
 // TestCheckMaps_ReportsAModelThatIsAMap pins ir/map-as-model: a model whose
 // one member fact is a catch-all is reported, once, at its registry entry,
-// while the MapT it should be and a model with anything beside its catch-all
+// while the Map it should be and a model with anything beside its catch-all
 // are not.
 func TestCheckMaps_ReportsAModelThatIsAMap(t *testing.T) {
 	t.Parallel()
@@ -26,7 +26,7 @@ func TestCheckMaps_ReportsAModelThatIsAMap(t *testing.T) {
 	}{
 		{"a model that is a map", &ir.Model{AdditionalProperties: &ir.AdditionalProperties{Value: &stringType}},
 			[]string{"types[type/x]"}},
-		{"the map it should be", &ir.MapT{Value: stringType}, nil},
+		{"the map it should be", &ir.Map{Value: stringType}, nil},
 		{"a model with a property beside its catch-all", &ir.Model{
 			Properties:           []ir.Property{{ID: "property/x/a", Name: ir.Naming{Source: "a"}, WireName: "a", Type: stringType}},
 			AdditionalProperties: &ir.AdditionalProperties{Value: &stringType},
@@ -55,16 +55,16 @@ func TestCheckMapKeys_ReportsAStringKeySpelledOut(t *testing.T) {
 		typeDef ir.TypeDef
 		want    []string
 	}{
-		{"a map spelling its string key", &ir.MapT{Key: &stringType, Value: stringType}, []string{"types[type/x].Key"}},
+		{"a map spelling its string key", &ir.Map{Key: &stringType, Value: stringType}, []string{"types[type/x].Key"}},
 		{"a catch-all spelling its string key", &ir.Model{
 			Properties:           []ir.Property{{ID: "property/x/a", Name: ir.Naming{Source: "a"}, WireName: "a", Type: stringType}},
 			AdditionalProperties: &ir.AdditionalProperties{Key: &stringType, Value: &stringType},
 		}, []string{"types[type/x].AdditionalProperties.Key"}},
-		{"a map with a nil key", &ir.MapT{Value: stringType}, nil},
-		{"a map keyed by another type", &ir.MapT{Key: &ir.TypeRef{Target: "type/primitive/int64"}, Value: stringType}, nil},
-		{"a map keyed by a nullable string", &ir.MapT{Key: &ir.TypeRef{Target: stringType.Target, Nullable: true}, Value: stringType}, nil},
+		{"a map with a nil key", &ir.Map{Value: stringType}, nil},
+		{"a map keyed by another type", &ir.Map{Key: &ir.TypeRef{Target: "type/primitive/int64"}, Value: stringType}, nil},
+		{"a map keyed by a nullable string", &ir.Map{Key: &ir.TypeRef{Target: stringType.Target, Nullable: true}, Value: stringType}, nil},
 		{"a model with no catch-all", &ir.Model{}, nil},
-		{"a nil map", (*ir.MapT)(nil), nil},
+		{"a nil map", (*ir.Map)(nil), nil},
 		{"a nil model", (*ir.Model)(nil), nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -86,7 +86,7 @@ func TestCheckMapKeys_ReportsAStringKeySpelledOut(t *testing.T) {
 func TestCheckCatchAlls_ReportsACatchAllSayingTwoThings(t *testing.T) {
 	t.Parallel()
 	stringType := ir.TypeRef{Target: "type/primitive/string"}
-	patterns := []ir.PatternProperties{{Pattern: "^x-", Value: stringType}}
+	patterns := []ir.PatternProperty{{Pattern: "^x-", Value: stringType}}
 	var typedNil *ir.Model
 	for _, tc := range []struct {
 		name         string
@@ -95,17 +95,17 @@ func TestCheckCatchAlls_ReportsACatchAllSayingTwoThings(t *testing.T) {
 	}{
 		{"neither a value nor a pattern", &ir.Model{AdditionalProperties: &ir.AdditionalProperties{}},
 			[]string{"types[type/x].AdditionalProperties"}, nil},
-		{"a closed model's value", &ir.Model{Additional: ir.AdditionalClosed, AdditionalProperties: &ir.AdditionalProperties{
+		{"a closed model's value", &ir.Model{AdditionalPropertiesMode: ir.AdditionalClosed, AdditionalProperties: &ir.AdditionalProperties{
 			Value: &stringType, Patterns: patterns,
 		}}, nil, []string{"types[type/x].AdditionalProperties.Value"}},
-		{"patterns and no value beside a closure", &ir.Model{Additional: ir.AdditionalClosed,
+		{"patterns and no value beside a closure", &ir.Model{AdditionalPropertiesMode: ir.AdditionalClosed,
 			AdditionalProperties: &ir.AdditionalProperties{Patterns: patterns}}, nil, nil},
 		{"patterns and a value", &ir.Model{AdditionalProperties: &ir.AdditionalProperties{Value: &stringType, Patterns: patterns}}, nil, nil},
-		{"a value closed only after composition", &ir.Model{Additional: ir.AdditionalClosedAfterComposition,
+		{"a value closed only after composition", &ir.Model{AdditionalPropertiesMode: ir.AdditionalClosedAfterComposition,
 			AdditionalProperties: &ir.AdditionalProperties{Value: &stringType, Patterns: patterns}}, nil, nil},
-		{"no catch-all", &ir.Model{Additional: ir.AdditionalClosed}, nil, nil},
+		{"no catch-all", &ir.Model{AdditionalPropertiesMode: ir.AdditionalClosed}, nil, nil},
 		{"a nil model", typedNil, nil, nil},
-		{"a map", &ir.MapT{Value: stringType}, nil, nil},
+		{"a map", &ir.Map{Value: stringType}, nil, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

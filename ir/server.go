@@ -15,8 +15,8 @@ type Server struct {
 	Name Naming `json:"name"`
 	// URLTemplate is the endpoint URL, may contain {variables}.
 	URLTemplate string `json:"urlTemplate,omitempty"`
-	// Description is the server's documentation.
-	Description Docs `json:"description"`
+	// Docs is the server's documentation.
+	Docs Docs `json:"docs"`
 	// Variables are the URL template variables.
 	Variables []ServerVariable `json:"variables,omitempty"`
 	// Protocol is "https" (default); "kafka", "wss", … for messaging servers.

@@ -20,7 +20,7 @@ func TestContentDocs_ChainAndDeclarationKeepApart(t *testing.T) {
 	doc, diags := parseFull(t, specFrom(t, specsDir, "content_ref_summary_keys"))
 	q := namedItem(t, valueAtPath(operationTree(t, doc, "a"), "params"), "q")
 	assert.Empty(t, cmp.Diff(map[string]string{
-		"openapi:content/application~1json/reference/0/summary": `no_ir_home "The use." ` +
+		"openapi:content/application~1json/reference/0/summary": `unimplemented "The use." ` +
 			`/paths/~1a/get/parameters/0/content/application~1json/summary`,
 		"openapi:content/application~1json/summary": `out_of_scope "The declaration." /components/mediaTypes/M/summary`,
 	}, entries(t, valueAtPath(q, "unmodeled"))))
@@ -70,8 +70,8 @@ func TestCallbacks_AUseKeepsItsDocs(t *testing.T) {
 	doc, diags := parseFull(t, specFrom(t, conformanceSpecsDir, "ref-beside-keys"))
 	binding := valueAtPath(operationTree(t, doc, "a"), "bindings", "http", "0", "unmodeled")
 	assert.Empty(t, cmp.Diff(map[string]string{
-		"openapi:callbacks/cb/reference/0/description": `no_ir_home "cbd" /paths/~1a/post/callbacks/cb/description`,
-		"openapi:callbacks/cb/reference/0/summary":     `no_ir_home "cbs" /paths/~1a/post/callbacks/cb/summary`,
+		"openapi:callbacks/cb/reference/0/description": `unimplemented "cbd" /paths/~1a/post/callbacks/cb/description`,
+		"openapi:callbacks/cb/reference/0/summary":     `unimplemented "cbs" /paths/~1a/post/callbacks/cb/summary`,
 		"openapi:callbacks/cb/reference/0/x-cb":        `out_of_scope 1 /paths/~1a/post/callbacks/cb/x-cb`,
 	}, filterPrefix(entries(t, binding), "openapi:callbacks/cb/reference/")))
 	assert.Equal(t, []string{

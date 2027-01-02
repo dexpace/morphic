@@ -243,18 +243,18 @@ func assertPaginationInferred(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 		linkOperation(t, doc, "listJobs")
 	keysBody := ir.PropertyID("property/openapi/paths/~1keys/get/responses/200/content/application~1json/schema/properties/")
 	for operation, want := range map[*ir.Operation]*ir.Pagination{
-		&zones: {Strategy: ir.PageStrategyPage, Inferred: true, InputCursor: input(zones, "page"),
+		&zones: {Strategy: ir.PageStrategyPage, IsInferred: true, InputCursor: input(zones, "page"),
 			InputLimit: input(zones, "per_page"),
 			Items:      paths("property/openapi/paths/~1zones/get/responses/200/content/application~1json/schema/allOf/1/properties/result"),
 			TotalCount: paths(componentProperty("Collection/properties/result_info"), componentProperty("ResultInfo/properties/total_count")),
 			TotalPages: paths(componentProperty("Collection/properties/result_info"), componentProperty("ResultInfo/properties/total_pages"))},
-		&logs: {Strategy: ir.PageStrategyOffset, Inferred: true, InputCursor: input(logs, "offset"),
+		&logs: {Strategy: ir.PageStrategyOffset, IsInferred: true, InputCursor: input(logs, "offset"),
 			InputLimit: input(logs, "limit"), Items: paths()},
-		&keys: {Strategy: ir.PageStrategyCursor, Inferred: true, InputCursor: input(keys, "cursor"),
+		&keys: {Strategy: ir.PageStrategyCursor, IsInferred: true, InputCursor: input(keys, "cursor"),
 			InputLimit: input(keys, "limit"), Items: paths(keysBody + "result"),
 			NextCursor: paths(keysBody+"result_info", componentProperty("CursorInfo/properties/cursor")),
 			Stop:       []ir.PageStop{ir.PageStopNoNext}},
-		&jobs: {Strategy: ir.PageStrategyToken, Inferred: true, InputCursor: input(jobs, "pageToken"),
+		&jobs: {Strategy: ir.PageStrategyToken, IsInferred: true, InputCursor: input(jobs, "pageToken"),
 			InputLimit: input(jobs, "pageSize"),
 			Items:      paths(componentProperty("JobPage/properties/result"), componentProperty("JobPage/properties/result/properties/jobs")),
 			NextCursor: paths(componentProperty("JobPage/properties/result"),
