@@ -426,11 +426,10 @@ func invalidCases() map[string][]string {
 		// An allOf entry writing a length no JSON number spells, `.inf`: a
 		// Schema Object field "must be a non-negative integer".
 		"kept-ref-unrenderable": {"openapi/validation/validation-type-mismatch"},
-		// Requirements naming a scheme the document does not hold: each name
-		// "MUST correspond to a security scheme". An entry naming no mechanism
-		// and one whose $ref reaches nothing are among what they name.
+		// An entry of securitySchemes naming no mechanism, and one whose $ref
+		// reaches nothing. A requirement naming either draws a warning.
 		"security-unresolved": {
-			"openapi/unresolved-security-scheme", "openapi/incomplete-security-scheme", "openapi/unresolved-ref",
+			"openapi/incomplete-security-scheme", "openapi/unresolved-ref",
 		},
 	}
 }
