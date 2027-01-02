@@ -23,10 +23,11 @@ them is its choice, and one it names is named by its [owner path](./derived-fact
 since types in places of one name share a hint.
 
 **`Hint` is the same word sequence in the same grammar.** It is not a presentation affordance
-sitting outside the neutrality rule: a hoisted type has no other name of its own, and an emitter
-renders identifiers from `Hint` as it does from `Canonical`: an untitled variant, a response, a
-group and a type several operations hold are named by theirs, and an owner path holds the hint of
-each place along it that has no other name.
+sitting outside the neutrality rule. A hoisted type has no other name of its own, and an emitter
+renders identifiers from `Hint` as it does from `Canonical`. A variant, a response or a group with no
+`Source` is named by its hint, as is a type several operations hold, and an owner path holds the hint
+of each place along it that has no other name.
+
 That matters because a hint is nearly always derived from something a source *did* spell — a
 component key, an `operationId`, a header name, a `$ref` target — so a compiler that passes the
 context through puts precisely the casing and punctuation this document rules out into the one

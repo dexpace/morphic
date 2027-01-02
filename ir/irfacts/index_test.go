@@ -299,13 +299,14 @@ func newFactsIDs(count int) factsIDs {
 	return ids
 }
 
-// factsWorkShapes are the documents whose subtype, exposure or usage questions
-// have cost more than linear time or memory: GitHub #850's, a chain each of
-// whose models routes to the next (a closure per target is quadratic there), a
-// base routing to every model below it, alone and beside an unrelated model
-// naming two supertypes, a chain's properties asked of the models below them,
-// usage on a chain of discriminated bases, and GitHub #1993's chain mixing in
-// a fresh model at every level, asked whether the level below composes it.
+// factsWorkShapes are the documents whose subtype, exposure, usage or owner
+// path questions have cost more than linear time or memory: GitHub #850's, a
+// chain each of whose models routes to the next (a closure per target is
+// quadratic there), a base routing to every model below it, alone and beside an
+// unrelated model naming two supertypes, a chain's properties asked of the
+// models below them, usage on a chain of discriminated bases, GitHub #1993's
+// chain mixing in a fresh model at every level, asked whether the level below
+// composes it, and anonymous models holding or composing one another.
 func factsWorkShapes() map[string]factsWorkShape {
 	return map[string]factsWorkShape{
 		"each level of a chain asked of the fresh mixin above it": {
@@ -607,6 +608,7 @@ type factsAnswers struct {
 	exposes        map[ir.PropertyID]bool
 	key            string // the type's correlation key
 	keyed          string // the entity that key names
+	ownerPath      []ir.Naming
 	usage          irfacts.UsageFlags
 	recursive      bool
 	partial        bool
@@ -640,6 +642,7 @@ func factsAsk(facts *irfacts.DocumentFacts, id ir.TypeID, universe []ir.TypeID) 
 	}
 	got.key, _ = facts.Correlation(string(id))
 	got.keyed, _ = facts.Correlated(got.key)
+	got.ownerPath, _ = facts.OwnerPath(id)
 	return got
 }
 
@@ -663,7 +666,7 @@ func TestIndex_EveryMethodIsSafeForConcurrentUse(t *testing.T) {
 		func(facts *irfacts.DocumentFacts) { _ = facts.CompositionReaches("deep", "mid") },
 		func(facts *irfacts.DocumentFacts) { _, _ = facts.Correlation("base") },
 		func(facts *irfacts.DocumentFacts) { _ = facts.Partial() },
-		func(facts *irfacts.DocumentFacts) { _, _ = facts.OwnerPath("base") },
+		func(facts *irfacts.DocumentFacts) { _, _ = facts.OwnerPath("plan") },
 		func(facts *irfacts.DocumentFacts) { _ = facts.Usage("base") },
 	} {
 		cold := irfacts.New(doc)
@@ -723,14 +726,16 @@ func TestIndex_EveryMethodIsSafeForConcurrentUse(t *testing.T) {
 // factsConcurrentDocument builds a document in which every fact has something
 // to derive: a discriminated hierarchy used by an operation, with a diamond,
 // which leaves some subtype and exposure question to the walk whichever side is
-// searched first; a cycle; an alias; a type nothing reaches; and a name to key.
+// searched first; a cycle; an alias; a type nothing reaches; a name to key; and
+// an anonymous type a member holds.
 func factsConcurrentDocument() (*ir.Document, []ir.TypeID) {
 	doc := irtest.DocOf(
 		irtest.ModelOf("base", func(model *ir.Model) {
 			model.Name = ir.Naming{Source: "Base"}
 			model.Discriminator = &ir.Discriminator{}
-			model.Properties = []ir.Property{{ID: "property/kind"}}
+			model.Properties = []ir.Property{{ID: "property/kind"}, memberOf("plan", "plan")}
 		}),
+		anonymousAny("plan"),
 		irtest.ModelOf("sub", func(model *ir.Model) { model.Base = &ir.TypeRef{Target: "alias"} }),
 		irtest.ScalarOf("alias", "base"),
 		irtest.ModelOf("mid", func(model *ir.Model) { model.Base = &ir.TypeRef{Target: "sub"} }),
@@ -750,5 +755,5 @@ func factsConcurrentDocument() (*ir.Document, []ir.TypeID) {
 		Params:    []ir.Parameter{{Type: ir.TypeRef{Target: "loopA"}}},
 		Responses: []ir.Response{{Payload: &ir.Payload{Contents: []ir.Content{{Type: ir.TypeRef{Target: "base"}}}}}},
 	}}}}}}
-	return doc, []ir.TypeID{"base", "sub", "alias", "mid", "side", "deep", "loopA", "loopB", "orphan", "ghost"}
+	return doc, []ir.TypeID{"base", "sub", "alias", "mid", "side", "deep", "loopA", "loopB", "orphan", "ghost", "plan"}
 }

@@ -120,7 +120,7 @@ func newOwnerPaths(doc *ir.Document) map[ir.TypeID]*ownerStep {
 	if doc == nil {
 		return nil
 	}
-	walk := &ownerPathWalk{types: doc.Types, visited: map[ir.TypeID]bool{}, settled: map[ir.TypeID]*ownerStep{}}
+	walk := &ownerPathWalk{types: doc.Types, visited: map[*ir.Model]bool{}, settled: map[ir.TypeID]*ownerStep{}}
 	var declared []ownerCandidate
 	for id, typeDef := range doc.Types {
 		if !ir.IsNilTypeDef(typeDef) && !typeDef.Common().Anonymous {
@@ -129,13 +129,11 @@ func newOwnerPaths(doc *ir.Document) map[ir.TypeID]*ownerStep {
 	}
 	walk.expandAll(declared)
 	walk.settleAll()
-	roots := ownerRoots{types: doc.Types, places: map[ir.TypeID]*ownerPlace{}}
+	roots := ownerRoots{types: doc.Types, places: map[ir.TypeID]*ownerStep{}}
 	roots.document(doc)
+	roots.share()
 	for id, place := range roots.places {
-		if place.shared {
-			place.step = newOwnerStep(doc.Types[id].Common().Name)
-		}
-		walk.offer(place.step, id)
+		walk.offer(place, id)
 	}
 	walk.settleAll()
 	return walk.settled
@@ -181,11 +179,11 @@ func (visit ownerVisitor) headers(step *ownerStep, headers []ir.Header) {
 
 // isAnonymous reports whether types declares a type id the source does not name.
 func isAnonymous(types ir.TypeRegistry, id ir.TypeID) bool {
-	typeDef, ok := types[id]
-	return ok && !ir.IsNilTypeDef(typeDef) && typeDef.Common().Anonymous
+	typeDef := types[id]
+	return !ir.IsNilTypeDef(typeDef) && typeDef.Common().Anonymous
 }
 
-// ownerCandidate is a path of the type id, offered or taken.
+// ownerCandidate is a path of the type id, offered or selected.
 type ownerCandidate struct {
 	step *ownerStep
 	id   ir.TypeID
@@ -195,20 +193,20 @@ type ownerCandidate struct {
 // settled at one length offers what it holds a path one longer.
 type ownerPathWalk struct {
 	types   ir.TypeRegistry
-	visited map[ir.TypeID]bool // models whose members have been offered a path
+	visited map[*ir.Model]bool // models whose members have been offered a path
 	settled map[ir.TypeID]*ownerStep
 	pending [][]ownerCandidate // by the length of the path offered
 }
 
 // settleAll settles every candidate pending, the shortest paths first. Each
-// turn offers only longer ones, and a type is settled once, so it ends.
+// turn offers only longer ones, and a type is settled once, so it ends. It
+// drops each turn's candidates once read, so the next call starts from none.
 func (w *ownerPathWalk) settleAll() {
 	for length := 0; length < len(w.pending); length++ {
 		candidates := w.pending[length]
 		w.pending[length] = nil
 		w.settle(candidates)
 	}
-	w.pending = nil
 }
 
 // offer proposes step as the path of the type id, where it is anonymous.
@@ -226,36 +224,33 @@ func (w *ownerPathWalk) offer(step *ownerStep, id ir.TypeID) {
 // those offered, and then offers what the type holds.
 func (w *ownerPathWalk) settle(candidates []ownerCandidate) {
 	least := map[ir.TypeID]*ownerStep{}
-	for _, candidate := range candidates {
-		if w.settled[candidate.id] != nil {
+	for _, offered := range candidates {
+		if w.settled[offered.id] != nil {
 			continue
 		}
-		if current := least[candidate.id]; current == nil || compareOwnerSteps(candidate.step, current) < 0 {
-			least[candidate.id] = candidate.step
+		if current := least[offered.id]; current == nil || compareOwnerSteps(offered.step, current) < 0 {
+			least[offered.id] = offered.step
 		}
 	}
-	taken := make([]ownerCandidate, 0, len(least))
+	selected := make([]ownerCandidate, 0, len(least))
 	for id, step := range least {
 		w.settled[id] = step
-		taken = append(taken, ownerCandidate{step: step, id: id})
+		selected = append(selected, ownerCandidate{step: step, id: id})
 	}
-	w.expandAll(taken)
+	w.expandAll(selected)
 }
 
-// expandAll ranks the paths taken at one length and offers the path of what
-// each type taking one holds, the least path first, as model needs.
-func (w *ownerPathWalk) expandAll(taken []ownerCandidate) {
-	slices.SortFunc(taken, func(left, right ownerCandidate) int { return compareOwnerSteps(left.step, right.step) })
-	ranks := make([]int, len(taken))
-	for i := range taken {
-		ranks[i] = i + 1
-		if i > 0 && compareOwnerSteps(taken[i-1].step, taken[i].step) == 0 {
-			ranks[i] = ranks[i-1]
+// expandAll ranks the paths selected at one length and offers the path of what
+// each type of one holds, the least path first, as model needs.
+func (w *ownerPathWalk) expandAll(selected []ownerCandidate) {
+	slices.SortFunc(selected, func(left, right ownerCandidate) int { return compareOwnerSteps(left.step, right.step) })
+	for i, current := range selected {
+		rank := i + 1
+		if i > 0 && compareOwnerSteps(selected[i-1].step, current.step) == 0 {
+			rank = selected[i-1].step.rank
 		}
-	}
-	for i, candidate := range taken {
-		candidate.step.rank = ranks[i]
-		w.expand(candidate.step, w.types[candidate.id])
+		current.step.rank = rank
+		w.expand(current.step, w.types[current.id])
 	}
 }
 
@@ -292,20 +287,22 @@ func (w *ownerPathWalk) expand(step *ownerStep, typeDef ir.TypeDef) {
 // model offers the path of what irModel holds. The anonymous models it composes
 // in place are part of it, so what they declare is named as its own, a step
 // shorter than through the conjunct, and each conjunct takes a path of its own
-// too, a union irModel narrows among them. A model is read once, for the least
-// path reaching it, since any later one gives each member a greater path.
+// too, a union irModel narrows among them. A conjunct whose own path is settled
+// names what it declares itself. A model is read once, for the least path
+// reaching it, since any later one gives each member a greater path.
 func (w *ownerPathWalk) model(step *ownerStep, irModel *ir.Model) {
 	pending := []*ir.Model{irModel}
 	for len(pending) > 0 {
 		declaring := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
-		if w.visited[declaring.ID] {
+		if w.visited[declaring] {
 			continue
 		}
-		w.visited[declaring.ID] = true
+		w.visited[declaring] = true
 		for _, conjunct := range composed(declaring) {
 			w.offer(step.position("part"), conjunct.Target)
-			if model, ok := w.types[conjunct.Target].(*ir.Model); ok && model != nil && model.Anonymous {
+			model, ok := w.types[conjunct.Target].(*ir.Model)
+			if ok && model != nil && model.Anonymous && w.settled[conjunct.Target] == nil {
 				pending = append(pending, model)
 			}
 		}
@@ -352,204 +349,4 @@ func (w *ownerPathWalk) routes(step *ownerStep, discriminator *ir.Discriminator)
 		}
 	}
 	w.offer(step.position("default"), discriminator.Default)
-}
-
-// ownerPlace is where the document holds an anonymous type outside its
-// registry, as in an operation's response. One held at several such places is
-// no one place's: a place added later could have a lesser path, so the type is
-// named by its own name, the hint its compiler composed.
-type ownerPlace struct {
-	step   *ownerStep
-	shared bool // whether it is held at a place of another path too
-}
-
-// ownerRoots records the place of each anonymous type the document holds
-// outside its registry.
-type ownerRoots struct {
-	types  ir.TypeRegistry
-	places map[ir.TypeID]*ownerPlace
-}
-
-// hold records step as a place of the type id, where it is anonymous.
-func (r ownerRoots) hold(step *ownerStep, id ir.TypeID) {
-	if !isAnonymous(r.types, id) {
-		return
-	}
-	place := r.places[id]
-	if place == nil {
-		r.places[id] = &ownerPlace{step: step}
-		return
-	}
-	place.shared = place.shared || compareOwnerSteps(place.step, step) != 0
-}
-
-// restate is hold for a reference that can name again what a body of the same
-// operation holds, as a stream names its content's item, and which is then no
-// place of its own.
-func (r ownerRoots) restate(step *ownerStep, ref *ir.TypeRef) {
-	if ref == nil {
-		return
-	}
-	if place := r.places[ref.Target]; place == nil || place.step.root() != step.root() {
-		r.hold(step, ref.Target)
-	}
-}
-
-// document records what each operation, service, channel, message and auth
-// scheme of doc holds.
-func (r ownerRoots) document(doc *ir.Document) {
-	hold := ownerVisitor(r.hold)
-	ir.ForEachOperation(doc, func(operation ir.Operation) { r.operation(&operation) })
-	for i := range doc.Services {
-		r.errors(newOwnerStep(doc.Services[i].Name), doc.Services[i].CommonErrors)
-	}
-	for _, channel := range doc.Channels {
-		hold.params(newOwnerStep(channel.Name), channel.Params)
-	}
-	for _, message := range doc.Messages {
-		at := newOwnerStep(message.Name)
-		r.payload(at.position("payload"), &message.Payload)
-		hold.ref(at.position("headers"), message.Headers)
-	}
-	for _, scheme := range doc.Auth {
-		hold.ref(newOwnerStep(scheme.Name).position("credentials"), scheme.Credentials)
-	}
-}
-
-// operation records what operation holds, each named from the operation and the
-// role it plays there, the references that restate a body last.
-func (r ownerRoots) operation(operation *ir.Operation) {
-	hold, at := ownerVisitor(r.hold), newOwnerStep(operation.Name)
-	hold.params(at, operation.Params)
-	r.payload(at.position("request"), operation.Request)
-	if rpc := operation.Bindings.RPC; rpc != nil {
-		hold.ref(at.position("request"), rpc.InputType)
-	}
-	r.responses(at, operation.Responses)
-	if response := operation.Default; response != nil {
-		r.payload(at.position("default_response"), response.Payload)
-		hold.headers(at.position("default_response"), response.Headers)
-	}
-	r.errors(at, operation.Errors)
-	if stream := operation.RequestStream; stream != nil {
-		r.restate(at.position("request_event"), stream.Events)
-		r.restate(at.position("request_initial"), stream.Initial)
-	}
-	if stream := operation.ResponseStream; stream != nil {
-		r.restate(at.position("event"), stream.Events)
-		r.restate(at.position("initial"), stream.Initial)
-	}
-	if longRunning := operation.LongRunning; longRunning != nil {
-		r.restate(at.position("polling"), longRunning.PollingType)
-		r.restate(at.position("final"), longRunning.FinalType)
-	}
-}
-
-// responses records what each of responses holds, under the operation step
-// names. The one of the lowest success status is its response; any other says
-// its status, so one declared above the lowest renames none.
-func (r ownerRoots) responses(step *ownerStep, responses []ir.Response) {
-	lowest := lowestSuccessStatus(responses)
-	for i := range responses {
-		response := &responses[i]
-		at := step.position("response")
-		if lowestStatus(response.Conditions) != lowest || response.Name.Source != "" {
-			at = step.child(roleName(response.Name, "response"))
-		}
-		r.payload(at, response.Payload)
-		ownerVisitor(r.hold).headers(at, response.Headers)
-	}
-}
-
-// errors records what each of errorCases holds, under what step names. One
-// answering every 4xx is the error; any other says its status.
-func (r ownerRoots) errors(step *ownerStep, errorCases []ir.ErrorCase) {
-	for i := range errorCases {
-		errorCase := &errorCases[i]
-		at := step.position("error")
-		if !slices.Equal(errorCase.Conditions.StatusCodes, []ir.StatusRange{{From: 400, To: 499}}) || errorCase.Name.Source != "" {
-			at = step.child(roleName(errorCase.Name, "error"))
-		}
-		r.payload(at, errorCase.Payload)
-		ownerVisitor(r.hold).headers(at, errorCase.Headers)
-	}
-}
-
-// roleName is the name of a response or an error case that is not its
-// operation's plain one: its own where the source gives one, else its words,
-// which its status gives, and then role.
-func roleName(naming ir.Naming, role string) ir.Naming {
-	if naming.Source != "" {
-		return naming
-	}
-	if words := neutralWords(naming); words != "" {
-		return ir.Naming{Hint: words + "_" + role}
-	}
-	return ir.Naming{Hint: role}
-}
-
-// lowestStatus is the least range statuses names, by its first status and then
-// its last, so 200 is below 2XX. It is the zero range where it names none.
-func lowestStatus(statuses ir.ResponseConditions) ir.StatusRange {
-	if len(statuses.StatusCodes) == 0 {
-		return ir.StatusRange{}
-	}
-	return slices.MinFunc(statuses.StatusCodes, compareStatusRanges)
-}
-
-// lowestSuccessStatus is the least range any of responses answers, leaving out
-// the informational ones, which come before the response. One naming no status
-// has the zero range, the least. Where each is informational it is the zero
-// range too, which none of them answers.
-func lowestSuccessStatus(responses []ir.Response) ir.StatusRange {
-	var lowest ir.StatusRange
-	found := false
-	for i := range responses {
-		status := lowestStatus(responses[i].Conditions)
-		if status.From/100 == 1 || found && compareStatusRanges(status, lowest) >= 0 {
-			continue
-		}
-		lowest, found = status, true
-	}
-	return lowest
-}
-
-// compareStatusRanges orders two ranges by their first status, then their last.
-func compareStatusRanges(left, right ir.StatusRange) int {
-	return cmp.Or(cmp.Compare(left.From, right.From), cmp.Compare(left.To, right.To))
-}
-
-// payload records what each content of payload holds.
-func (r ownerRoots) payload(step *ownerStep, payload *ir.Payload) {
-	if payload == nil {
-		return
-	}
-	for i := range payload.Contents {
-		content := &payload.Contents[i]
-		r.hold(step, content.Type.Target)
-		ownerVisitor(r.hold).ref(step.position("item"), content.Item)
-		if content.File != nil {
-			ownerVisitor(r.hold).ref(step.position("file"), content.File.Contents)
-		}
-		r.parts(step, content)
-	}
-}
-
-// parts records the headers of each part of content.
-func (r ownerRoots) parts(step *ownerStep, content *ir.Content) {
-	hold := ownerVisitor(r.hold)
-	if content.ItemEncoding != nil {
-		hold.headers(step, content.ItemEncoding.Headers)
-	}
-	for _, encoding := range content.Encoding {
-		hold.headers(step, encoding.Headers)
-	}
-	for _, catchAll := range content.CatchAllEncoding {
-		if catchAll.Value != nil {
-			hold.headers(step, catchAll.Value.Headers)
-		}
-		for _, encoding := range catchAll.Patterns {
-			hold.headers(step, encoding.Headers)
-		}
-	}
 }

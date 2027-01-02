@@ -239,24 +239,27 @@ type with no owner path, which no declaration holds, is named from its `Hint` by
 
 A target always takes the whole path. Taking only as much as tells two types apart was weighed: its
 names are shorter, and a type added elsewhere lengthens one that stood alone, so an edit would rename
-types it does not touch. The hint alone, the rule before this one, gave 21,454 of the golden spec's
+types it does not touch. The hint alone, the rule before this one, gave 21,448 of the golden spec's
 29,549 models, enums and unions a numeric suffix, and an operation added to it renamed 8,447 of them,
-where owner paths give 53 a suffix and the operation renames none (spec @490dda2e, morphic
-@3afbe988, each name its words joined, in one scope).
+where owner paths give 52 a suffix and the operation renames none (spec @490dda2e, morphic
+@3afbe988, `Resolve` over each name's words joined, in one scope).
 
 A schema's `title` is its compiler's hint ([`title-names`](../../cli.md#inference-and-naming)), so it
 names a type only where a hint does: a union's branch, and a type several places hold.
 
 An operation's method, a response and a union's variant keep the names they have. A name a target
 derives from two others, as Go names a union's wrapper by the union and its variant, has the words of
-the variant's own type where that type is anonymous, so the wrapper needs a word of its own. None is
-chosen yet: it is the Go target's to settle with its unions (GitHub #2653).
+the variant's own type where that type is anonymous, so the wrapper needs a word of its own. Kotlin
+nests its wrapper, and only the Objective-C export of Multiplatform joins the two names
+([Swift](../targets/kotlin/swift.md)). No word is chosen yet: it is the first target with unions to
+settle (GitHub #2653).
 
 The owner path's words are no heuristic a target's options hold: every target shares them, and a
 change to one renames symbols in each, as a change to the [word
-grammar](../../ir/naming.md#the-word-grammar) does. `TestOwnerPath_IRTypePositions` holds them to a
-golden file. No version records such a change: no document holds them, so `IRVersion` does not, and
-no target has shipped a name yet. The first that does settles where it is recorded.
+grammar](../../ir/naming.md#the-word-grammar) does. The `TestOwnerPath` tests of `ir/irfacts` hold
+them, those of each position in a golden file. No version records such a change: no document holds
+them, so `IRVersion` does not, and no target has shipped a name yet. The first that does settles
+where it is recorded.
 
 ## Collisions, and the names a generation shipped
 
@@ -338,7 +341,10 @@ once found held, reserved or taken stays so. Names sharing one name by the thous
 `k` members sharing a name make `k(k-1)/2` probes searched from `2` and `k-1` with the counter,
 which over the golden spec's 30,773 model, enum, union and scalar types, taken as one scope by their
 neutral names, the largest group 3,432 types, is 10,263,929 probes against 20,797 (spec @68d5d773,
-morphic @9be567bdb):
+morphic @9be567bdb). That counts an anonymous type by its hint. By its [owner
+path](#anonymous-type-names) the largest group is 8 models, enums or unions (spec @490dda2e, morphic
+@3afbe988), and a document can still name thousands alike, as by components whose names differ in
+punctuation alone:
 
 ```bash
 morphic compile openapi.json -o ir.json   # exits 1 on the spec's errors and still writes
@@ -762,11 +768,11 @@ grows with the function's name, so no cap leaves it room: a method's body hands 
 function that is not inline, as the runtime's pager and stream are and as `flow` is, and only the
 runtime's unit, whose names are its own, calls an inline function that writes a class. The cap stays
 at 110, the shapes above taking 4 of the 12 bytes, and no name the golden spec declares reaches it:
-the longest name its `Canonical` or `Hint` gives is 99 bytes as words joined,
-106 with the `WithResponse` a method may add (spec @bc6fad24, morphic @fa253fe19). An owner path is
-longer: 44 of its 24,360 anonymous models, enums and unions pass the cap, the longest at 127 bytes,
-and are shortened as any name is, and its longest union and variant joined by `$` is 123 bytes
-before that, a wrapper being named for its variant and not for the type it wraps
+the longest name its `Canonical` or `Hint` gives is 99 bytes as words joined, 106 with the
+`WithResponse` a method may add (spec @bc6fad24, morphic @fa253fe19). An owner path is longer: 44 of
+its 24,360 anonymous models, enums and unions pass the cap, the longest at 127 bytes, and are
+shortened as any name is, and its longest union and variant joined by `$` is 123 bytes before that, a
+wrapper being named for its variant and not for the type it wraps
 ([Kotlin](../targets/kotlin/unions.md)) (spec @490dda2e, morphic @3afbe988). Any other class the
 target's own code makes kotlinc name past those 12 bytes is held by T-53, which lowers the cap in the
 options version adding it.

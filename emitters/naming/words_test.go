@@ -164,6 +164,13 @@ func TestNameOfOwnerPath_MultipleNames(t *testing.T) {
 				Neutral: "<_>_filter", FromHint: true, Inferred: naming.InferredCharacterNames,
 			},
 		},
+		"a name given by its characters, last": {
+			path: []ir.Naming{{Hint: "item"}, {Source: "<"}},
+			want: naming.Name{
+				Words:   []naming.Word{{Canonical: "item"}, {Canonical: "less"}, {Canonical: "than"}},
+				Neutral: "item_<", FromHint: true, Inferred: naming.InferredCharacterNames,
+			},
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

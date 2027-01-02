@@ -13,6 +13,23 @@ Document.Messages/Message.Payload/Payload.Contents/Content.Item	message payload 
 Document.Messages/Message.Payload/Payload.Contents/Content.ItemEncoding/PartEncoding.Headers/Property.Encoding/Encoding.Schema	message payload property content
 Document.Messages/Message.Payload/Payload.Contents/Content.ItemEncoding/PartEncoding.Headers/Property.Type	message payload property
 Document.Messages/Message.Payload/Payload.Contents/Content.Type	message payload
+List.ElementType	holder item
+List.Encoding/Encoding.Schema	holder content
+MapT.Key	holder key
+MapT.Value	holder value
+Model.AdditionalProperties/AdditionalProperties.Key	holder key
+Model.AdditionalProperties/AdditionalProperties.Patterns/PatternProperties.Value	holder pattern
+Model.AdditionalProperties/AdditionalProperties.Value	holder value
+Model.Base	holder part
+Model.Discriminator/Discriminator.DecodeOnlyRoutes	holder decode_only_tag
+Model.Discriminator/Discriminator.Default	holder default
+Model.Discriminator/Discriminator.Mapping	holder tag
+Model.Implements	holder part
+Model.Mixins	holder part
+Model.Properties/Property.Args/Parameter.Encoding/Encoding.Schema	holder property parameter content
+Model.Properties/Property.Args/Parameter.Type	holder property parameter
+Model.Properties/Property.Encoding/Encoding.Schema	holder property content
+Model.Properties/Property.Type	holder property
 Operation.Bindings/OperationBindings.RPC/RPCBinding.InputType	operation request
 Operation.Default/Response.Headers/Property.Encoding/Encoding.Schema	operation default_response property content
 Operation.Default/Response.Headers/Property.Type	operation default_response property
@@ -72,6 +89,8 @@ Operation.Responses/Response.Payload/Payload.Contents/Content.Item	operation res
 Operation.Responses/Response.Payload/Payload.Contents/Content.ItemEncoding/PartEncoding.Headers/Property.Encoding/Encoding.Schema	operation response property content
 Operation.Responses/Response.Payload/Payload.Contents/Content.ItemEncoding/PartEncoding.Headers/Property.Type	operation response property
 Operation.Responses/Response.Payload/Payload.Contents/Content.Type	operation response
+Scalar.Base	holder base
+Scalar.Encoding/Encoding.Schema	holder content
 Service.CommonErrors/ErrorCase.Headers/Property.Encoding/Encoding.Schema	service error_case_error property content
 Service.CommonErrors/ErrorCase.Headers/Property.Type	service error_case_error property
 Service.CommonErrors/ErrorCase.Payload/Payload.Contents/Content.CatchAllEncoding/CatchAllParts.Patterns/PartEncoding.Headers/Property.Encoding/Encoding.Schema	service error_case_error property content
@@ -85,20 +104,6 @@ Service.CommonErrors/ErrorCase.Payload/Payload.Contents/Content.Item	service err
 Service.CommonErrors/ErrorCase.Payload/Payload.Contents/Content.ItemEncoding/PartEncoding.Headers/Property.Encoding/Encoding.Schema	service error_case_error property content
 Service.CommonErrors/ErrorCase.Payload/Payload.Contents/Content.ItemEncoding/PartEncoding.Headers/Property.Type	service error_case_error property
 Service.CommonErrors/ErrorCase.Payload/Payload.Contents/Content.Type	service error_case_error
-list held	holder content
-list held	holder item
-map held	holder key
-map held	holder value
-model args	holder property parameter
-model args	holder property parameter content
-model composed	holder part
-model held	holder key
-model held	holder pattern
-model held	holder property
-model held	holder property content
-model held	holder value
-scalar alias	holder base
-scalar held	holder content
-tuple held	holder item_1
-tuple held	holder rest
-union held	holder variant
+Tuple.ElementTypes	holder item_1
+Tuple.Rest	holder rest
+Union.Variants/Variant.Type	holder variant

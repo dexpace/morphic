@@ -185,10 +185,11 @@ a renamed `operationId` is matched to itself. Deriving every key of the golden s
 
 ## Owner paths
 
-`OwnerPath(id)` returns the names that together name an anonymous type: its owner's first, a
-declared type or an operation, and its own place last. The enum that the member `plan` of the
-component `Zone` holds has the path `Zone`, `plan`, and a body written inline in the response of
-`getZone` has the path `getZone`, `response`. An emitter that declares the type names it by them
+`OwnerPath(id)` returns the names that together name an anonymous type: its owner's first, and its
+own place last. An owner is a declared type, an operation, a service, a channel, a message or an
+auth scheme. The enum that the member `plan` of the component `Zone` holds has the path `Zone`,
+`plan`, and a body written inline in the response of `getZone` has the path `getZone`, `response`.
+An emitter that declares the type names it by them
 ([naming](../emitters/refine/naming.md#anonymous-type-names)).
 
 A type's `Hint` alone does not tell it from others, since a compiler composes one of the nearest
@@ -200,14 +201,14 @@ kept, or a word for a place no source names:
 |---|---|
 | a model's property, a field argument, a parameter, a header, a union's variant | its name |
 | an operation's request body, or an RPC input | `request` |
-| the response of an operation's lowest success status, informational ones left out, or of no status | `response` |
-| any other response | its status and `response`, such as `202_response`, or `2_xx_response` beside a `200` |
+| an operation's response of no status, else the one of its lowest success status, informational ones left out | `response` |
+| any other response | the words of its hint, which in OpenAPI are its status, and `response`, such as `202_response`, or `2_xx_response` beside a `200` |
 | an operation's default | `default_response` |
 | an error case for exactly every 4xx | `error` |
-| any other error case | its status, or its hint where it has none, and `error`, such as `404_error` |
+| any other error case | the words of its hint and `error`, such as `404_error` |
 | a response or an error case the source names | that name |
-| a stream whose element no body of the operation holds | `event` and `initial`, a request's `request_event` and `request_initial` |
-| a long-running operation whose type no body of it holds | `polling` and `final` |
+| a stream whose element its operation holds nowhere else | `event` and `initial`, a request's `request_event` and `request_initial` |
+| a long-running operation's type it holds nowhere else | `polling` and `final` |
 | a service's common error, a channel's parameter | the service's or the channel's name, then the step as an operation's |
 | a message, an auth scheme | its name, then `payload`, `headers` or `credentials` |
 | a list; a tuple; a map or a catch-all | `item`; `item_1` and on, and `rest`; `key` and `value` |
@@ -223,20 +224,25 @@ kept, or a word for a place no source names:
   compared by their words, then their spelling, then the rest of what each name holds. No
   declaration order is read but the one a hint holds: a union's untitled branch is hinted by its
   index, `variant_0`, so what it holds is renamed with it.
-- **A type held at several places outside the declared types is no one place's.** A parameter, a
-  header or a body that two operations use, or that one operation uses under two statuses, could be
-  given a lesser path by a use added later. So where no declared type holds it, its path is its own
-  `Hint` alone. A compiler composes a component body's of the component's name and a parameter's of
-  its own name. One that composes no more than `response`, as for a body two path items share, leaves
-  the type to a numeric suffix (GitHub #2157).
-- **What a model composes in place is the model's own**: a member an anonymous conjunct declares is
-  named from the model.
+- **A type two owners reach is no one's.** A parameter, a header or a body that two operations use,
+  or a type that the bodies of two hold at any depth, could be given a lesser path by an operation
+  added later. So where no declared type holds it, its path is its own `Hint` alone, and it owns what
+  is reached through it alone. A body, a parameter or a header that one operation uses at two places,
+  such as under two statuses, is named so too. A compiler composes a component body's hint of the
+  component's name and a parameter's of its own name, and one that two such types share, such as
+  `direction` for eight parameters of the golden spec or `response` for a body two path items use
+  (GitHub #2157), leaves them to a numeric suffix.
+- **What a model composes in place is the model's own**: a member an anonymous model it composes
+  declares is named from it. What a union it composes holds is named through that union's `part`.
 
-Two places can have one path: the contents of one response under two media types, two patterns of a
-catch-all, and two parts of one body with a header of one name. Each type there shares its words with
-the other, and a suffix tells them apart. So do the operations of two groups with one name, where a
-source scopes an operation's name by its group: no compiler built yet lowers one, and the first that
-does settles whether the group's name leads the path.
+Two places can have one path: the contents of one response under two media types, two types one
+model composes, a composed model's member and the node lowered from its declarations together, two
+patterns of a catch-all, and two parts of one body with a header of one name. Each type there shares
+its words with the other, and a suffix tells them apart. So do two owners of one name: two OpenAPI
+operations that state no `operationId` and whose methods and paths have the same words, and, in a
+format that scopes a name by its group or channel, two operations or messages of one name. No
+compiler built yet lowers such a scope, and the first that does settles whether the group's or the
+channel's name leads the path.
 
 It has no path for a type the source names, nor for one no declaration holds, such as a schema only
 a `not` names. An emitter that declares such a type names it from its `Hint`. An operation past the
@@ -244,13 +250,17 @@ bounds of `ir.ForEachOperation` is not read, and `DocumentFacts.Partial` says so
 
 **What an edit renames.** An operation added to the golden spec renames none of its 29,549 models,
 enums and unions, whether it writes its bodies inline or uses the spec's shared parameters, where
-naming them by their hints renames thousands. 53 of them render as another type does and take a
-numeric suffix (spec @490dda2e, compiled by morphic @3afbe988, each name its words joined, in one
-scope). What renames a type is an edit to a name its path holds, and one that gives it another path:
+naming them by their hints renames thousands. 52 of them render as another type does and take a
+numeric suffix (spec @490dda2e, compiled by morphic @3afbe988, `naming.Resolve` over each name's
+words joined, in one scope). What renames a type is an edit to a name its path holds, and one that
+changes which places hold it or the shape its holder lowers to, such as:
 
-- a new reference giving it a shorter path than it had, or an equal one lesser by name, and the
-  first from what a declared type holds, whatever its length;
-- a second place for a type held at one, such as a second operation using a component's body, and
-  the removal of the second;
+- a second operation reaching a type one owned, as by using a component's body, and the removal of
+  the second; a third renames nothing;
+- a reference from a declared type: the first, whatever its length, and a later one giving a shorter
+  path, or an equal one lesser by name;
 - a success status lower than the one its response has;
-- a branch added to a union before its own, or a `oneOf` beside the `allOf` its member sits in.
+- a schema added between the type and its holder, or a place of it moved: a branch added to a union
+  or beside a `null`, which moves an index, a title or the union itself; a `oneOf` beside an object's
+  members, which its branches then hold; a second declaration of a member; and an element inserted in
+  a tuple.
